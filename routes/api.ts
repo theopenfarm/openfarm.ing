@@ -1,4 +1,5 @@
 import { route } from '@stacksjs/router'
+import PlanningFieldsAction from '../app/Actions/Drone/PlanningFieldsAction'
 import PlanningPreviewAction from '../app/Actions/Drone/PlanningPreviewAction'
 
 /**
@@ -32,6 +33,7 @@ route.get('/use-cases/{slug}', 'Actions/Catalog/UseCaseShowAction')
  */
 route.get('/field-report', 'Actions/Catalog/FieldReportAction')
 
+route.get('/agriculture/planning-fields', PlanningFieldsAction)
 route.post('/agriculture/planning-preview', PlanningPreviewAction).parseBody(false).requireCsrf()
 
 /**

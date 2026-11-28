@@ -19,6 +19,9 @@ const railPath = typeof railActive === 'string' ? railActive : ''
   <a href="/dashboard/flights" class="rail-item @if (railPath === 'flights') is-active @endif" @if (railPath === 'flights') aria-current="page" @endif aria-label="{t:dashboard.flightsTitle}">
     <i class="text-[1.15rem] i-hugeicons-calendar-03" aria-hidden="true"></i>
   </a>
+  <a href="/dashboard/planning" class="rail-item @if (railPath === 'planning') is-active @endif" @if (railPath === 'planning') aria-current="page" @endif aria-label="Field planner">
+    <i class="text-[1.15rem] i-hugeicons-search-area" aria-hidden="true"></i>
+  </a>
   <a href="/dashboard/detections" class="rail-item @if (railPath === 'detections') is-active @endif" @if (railPath === 'detections') aria-current="page" @endif aria-label="{t:dashboard.detections}">
     <i class="text-[1.15rem] i-hugeicons-search-area" aria-hidden="true"></i>
   </a>

@@ -1,0 +1,163 @@
+<script server>
+const title = 'Field planner - Open Farming'
+const description = 'Review a declared survey for one of your fields.'
+const activeNav = 'account'
+const pagePath = '/dashboard/planning'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'planning'
+</script>
+
+<script client>
+import { planningFormData, requestDronePlanningFields, requestDronePreview } from '../../functions/drone-preview'
+
+const preview = state<Awaited<ReturnType<typeof requestDronePreview>> | null>(null)
+const busy = state(false)
+const error = state('')
+const planningFields = state<NonNullable<Awaited<ReturnType<typeof requestDronePlanningFields>>>>([])
+const fieldState = state<'loading' | 'sign-in' | 'ready' | 'failed'>('loading')
+let fieldsRequest: AbortController | null = null
+let pending: AbortController | null = null
+
+function clearPreview() {
+  pending?.abort()
+  pending = null
+  preview.set(null)
+  error.set('')
+  busy.set(false)
+}
+
+async function showPreview(event: SubmitEvent) {
+  const form = planningFormData(event)
+  if (!form) return
+  clearPreview()
+  const request = new AbortController()
+  pending = request
+  busy.set(true)
+  try {
+    const result = await requestDronePreview(form, request.signal)
+    if (pending === request) preview.set(result)
+  }
+  catch (failure) {
+    if (pending === request) error.set(failure instanceof TypeError ? failure.message : 'The preview could not be loaded. Try again.')
+  }
+  finally {
+    if (pending === request) {
+      busy.set(false)
+      pending = null
+    }
+  }
+}
+
+const units = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 })
+function formatQuantity(value?: number) {
+  return value === undefined ? '' : units.format(value)
+}
+
+async function loadFields() {
+  fieldsRequest?.abort()
+  clearPreview()
+  const request = new AbortController()
+  fieldsRequest = request
+  planningFields.set([])
+  fieldState.set('loading')
+  try {
+    const fields = await requestDronePlanningFields(request.signal)
+    if (fieldsRequest !== request) return
+    if (fields) planningFields.set(fields)
+    fieldState.set(fields ? 'ready' : 'sign-in')
+  }
+  catch {
+    if (fieldsRequest === request) fieldState.set('failed')
+  }
+  finally {
+    if (fieldsRequest === request) fieldsRequest = null
+  }
+}
+
+onMount(() => { void loadFields() })
+onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() })
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+<section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+  <div class="console-shell">
+    @include('dashboard-rail.stx', { railActive: 'planning' })
+    <div class="min-w-0 console-body">
+      <header class="console-head">
+        <div>
+          <h1 class="text-[1.5rem] sm:text-[1.75rem]">Field planner</h1>
+          <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">Review a declared metric survey before a field visit.</p>
+        </div>
+      </header>
+
+      <p :if="fieldState() === 'loading'" role="status" class="mt-5 text-sm">Loading fields…</p>
+      <div :if="fieldState() === 'sign-in'">
+        <p class="mt-5">Sign in to preview a plan for your fields.</p>
+        <a href="/login" class="inline-flex mt-4 flight-submit">Sign in</a>
+      </div>
+      <div :if="fieldState() === 'failed'">
+        <p role="alert" class="mt-5">Fields could not be loaded.</p>
+        <button type="button" class="mt-4 flight-submit" @click="loadFields()">Try again</button>
+      </div>
+      <p :if="fieldState() === 'ready' && !planningFields().length" class="console-empty">There are no active fields available to plan for this account.</p>
+      <div :if="fieldState() === 'ready' && planningFields().length">
+        <section class="mt-4 p-5 console-panel">
+          <form method="post" action="/api/agriculture/planning-preview" enctype="multipart/form-data" class="grid gap-4 max-w-2xl min-w-0" @submit.prevent="showPreview($event)">
+            <label class="flight-field">
+              <span class="flight-label">Field</span>
+              <select name="field_scope" class="flight-input" required @change="clearPreview()">
+                <option value="" selected>Choose a field</option>
+                <option :for="field in planningFields()" :value="field.farmId + ':' + field.fieldId">{{ field.farmName }} · {{ field.fieldName }}</option>
+              </select>
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">Metric field declaration</span>
+              <input type="file" name="declaration" class="max-w-full min-w-0 w-full flight-input" accept=".json,application/json" required aria-describedby="planning-declaration-help" @change="clearPreview()">
+            </label>
+            <p id="planning-declaration-help" class="text-[var(--text-3)] text-sm">Choose the version 1 JSON declaration prepared for this field, up to 256 KB. It contains the metric bounds, origin and camera settings.</p>
+            <button id="field-preview-submit" type="submit" class="justify-self-start flight-submit" :disabled="busy()">Preview survey</button>
+          </form>
+          <p :if="busy()" role="status" class="mt-4 text-sm">Building the preview…</p>
+          <p :if="error()" role="alert" class="mt-4 text-sm">{{ error() }}</p>
+        </section>
+
+        <section :if="preview()" aria-labelledby="planning-result-title" class="mt-4 p-5 console-panel">
+          <h2 id="planning-result-title" class="console-panel-title">Declared survey preview</h2>
+          <p class="mt-2 text-[var(--text-3)] text-sm">This preview uses the geometry declared in your file. Verify it on site before planning a flight.</p>
+          <dl class="grid gap-4 grid-cols-2 lg:grid-cols-3 mt-5 text-sm">
+            <div><dt>Survey area</dt><dd data-planning-area>{{ formatQuantity(preview()?.survey.areaM2) }} m²</dd></div>
+            <div><dt>Survey route</dt><dd>{{ formatQuantity(preview()?.survey.distanceM) }} m</dd></div>
+            <div><dt>Estimated photos</dt><dd>{{ formatQuantity(preview()?.survey.estimatedPhotos) }}</dd></div>
+            <div><dt>Estimated time</dt><dd>{{ formatQuantity(preview()?.survey.estimatedSeconds) }} s</dd></div>
+            <div><dt>Ground sampling distance</dt><dd>{{ formatQuantity((preview()?.survey.gsdM ?? 0) * 1000) }} mm/px</dd></div>
+            <div><dt>Estimated energy</dt><dd>{{ formatQuantity(preview()?.survey.requiredWh) }} Wh</dd></div>
+          </dl>
+          <h3 class="mt-6 font-semibold text-sm">Survey lanes</h3>
+          <table class="mt-2 w-full text-sm">
+            <thead><tr><th scope="col" class="text-left">Lane</th><th scope="col" class="text-right">Heading</th><th scope="col" class="text-right">Length</th></tr></thead>
+            <tbody data-planning-lanes>
+              <tr :for="lane in (preview()?.survey.lanes ?? [])">
+                <td class="py-1">{{ lane.id }}</td><td class="py-1 text-right">{{ formatQuantity(lane.headingDeg) }}°</td><td class="py-1 text-right">{{ formatQuantity(lane.lengthM) }} m</td>
+              </tr>
+            </tbody>
+          </table>
+          <details class="mt-6 text-sm">
+            <summary class="font-medium">Source and assumptions</summary>
+            <dl class="grid gap-2 mt-3 break-all">
+              <div><dt>Declaration</dt><dd>{{ preview()?.declarationId }}</dd></div>
+              <div><dt>Source reference</dt><dd>{{ preview()?.sourceReference }}</dd></div>
+              <div><dt>File SHA-256</dt><dd data-planning-digest>{{ preview()?.sha256 }}</dd></div>
+            </dl>
+            <ul class="mt-3 pl-5 list-disc">
+              <li :for="assumption in (preview()?.assumptions ?? [])">{{ assumption }}</li>
+            </ul>
+          </details>
+        </section>
+      </div>
+    </div>
+  </div>
+</section>
+@endsection

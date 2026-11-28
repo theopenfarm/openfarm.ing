@@ -17,6 +17,7 @@ them is the demonstration field rather than theirs, which is why it carries
 | `/dashboard` | The holding: fields, hectares, detections, treated hectares, recent and upcoming flights |
 | `/dashboard/capabilities` | All 19 marketed capabilities and what this holding has done about each |
 | `/dashboard/flights` | The flight log and the schedule, with a form to book one outside the cadence |
+| `/dashboard/planning` | A survey preview for an active field and its explicit metric declaration |
 | `/dashboard/detections` | Findings, with resolve and reopen |
 
 ## Capabilities

@@ -57,9 +57,8 @@ the committed examples describe fictional synthetic geometry. Use the
 for the request contracts, retained files, exit codes and failure handling.
 A retained aborted or incomplete simulation is not a successful survey.
 
-The [authenticated app adapter](https://github.com/theopenfarm/openfarm.ing/issues/3)
-remains pending. Neither preview can mark an operational Mission completed or a
-treatment applied. A scheduled app row does not dispatch an aircraft.
+Use the authenticated app adapter below for a preview tied to a current farmer and field.
+Operational dispatch, survey collection and verified evidence ingestion have separate integration gates.
 
 Collection is also not reconstruction: capturing overlapping images does not
 produce an orthophoto or a surface model. NDVI samples do not diagnose disease.
@@ -68,6 +67,13 @@ prescription, actual application or measured crop response.
 
 ## Authenticated planning endpoint
 
+`/dashboard/planning` opens the **Field planner**. The field picker lists active fields owned
+by the signed-in farmer. Select a field and attach the version 1 JSON declaration prepared
+for it. The file's farm and field IDs must match the selection. The preview shows estimated
+flight distance, time, images and energy, ground sampling distance, survey lanes, and the original
+file digest. Its geometry remains a declared metric model.
+
+`GET /api/agriculture/planning-fields` returns the signed-in farmer's active fields only.
 `POST /api/agriculture/planning-preview` accepts the Drone v1 planning
 declaration as JSON. The server requires a current farmer session and the
 framework's CSRF token. The field and farm IDs select a current field owned by
@@ -86,7 +92,7 @@ until the operator provisions a matching executable.
 The route returns declared model estimates. Surveyed geometry, image
 collection, flight dispatch and operational record updates have separate
 requirements in the [farmer integration roadmap](https://github.com/theopenfarm/openfarm.ing/issues/2).
-The farmer console UI and production worker provisioning remain in
+Production worker provisioning and grower acceptance are tracked in
 [issue #3](https://github.com/theopenfarm/openfarm.ing/issues/3).
 
 ## Capability-specific routes

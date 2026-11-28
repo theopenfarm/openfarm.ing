@@ -1,13 +1,14 @@
 import { Action } from '@stacksjs/actions'
-import { Auth, authCookieName } from '@stacksjs/auth'
-import { db } from '@stacksjs/database'
+import { Auth } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
+import { planningFieldRevision } from '../../Support/drone/planning-fields'
+import { currentPlanningSession, planningResponseHeaders } from '../../Support/drone/planning-session'
 import { declarationLimit, parsePlanningDeclaration } from '../../Support/drone/planning-wire'
 import { planWithDroneWorker } from '../../Support/drone/planning-worker'
 import { holdingId } from '../../Support/farmer-ownership'
 
 const activePrincipals = new Set<number>()
-const headers = { 'Cache-Control': 'private, no-store', Vary: 'Cookie' }
+const headers = planningResponseHeaders
 
 class DeclarationBodyError extends Error {
   constructor(readonly status: 400 | 413 | 415) {
@@ -57,24 +58,6 @@ async function readDeclaration(request: Pick<RequestInstance, 'headers' | 'body'
   }
 }
 
-async function liveScope(principal: number, farmId: number, fieldId: number) {
-  const row = await db.selectFrom('fields')
-    .innerJoin('farms', 'farms.id', '=', 'fields.farm_id')
-    .select([
-      'farms.uuid as farmUuid', 'farms.updated_at as farmUpdatedAt', 'fields.uuid',
-      'fields.updated_at', 'fields.name', 'fields.slug', 'fields.crop', 'fields.status',
-      'fields.hectares', 'fields.latitude', 'fields.longitude', 'fields.boundary',
-    ])
-    .where('farms.id', '=', farmId)
-    .where('farms.user_id', '=', principal)
-    .where('fields.id', '=', fieldId)
-    .where('farms.deleted_at', 'is', null)
-    .where('fields.deleted_at', 'is', null)
-    .where('fields.status', '!=', 'archived')
-    .executeTakeFirst()
-  return row ? JSON.stringify(row) : null
-}
-
 export default new Action({
   name: 'DronePlanningPreviewAction',
   description: 'Preview an explicit metric field declaration for a current farmer session',
@@ -84,14 +67,11 @@ export default new Action({
     let acquired = false
     try {
       // This cookie-only action requires the native CSRF check, including when a caller supplies a bearer header.
-      if (request.headers.has('authorization'))
+      const session = await currentPlanningSession(request)
+      if (!session)
         return refusal(401, 'farmer-session-required')
-      const token = request.cookies?.get(authCookieName())
-      if (typeof token !== 'string' || !token)
-        return refusal(401, 'farmer-session-required')
-      principal = holdingId((await Auth.getUserFromToken(token))?.id)
-      if (!principal)
-        return refusal(401, 'farmer-session-required')
+      const { token } = session
+      principal = session.principal
       if (activePrincipals.size >= 4 || activePrincipals.has(principal))
         return refusal(429, 'preview-busy')
       activePrincipals.add(principal)
@@ -109,7 +89,7 @@ export default new Action({
         return refusal(error instanceof DeclarationBodyError ? error.status : 400, 'invalid-declaration')
       }
       const { farmId, fieldId } = declaration.context
-      const before = await liveScope(principal, farmId, fieldId)
+      const before = await planningFieldRevision(principal, farmId, fieldId)
       if (!before)
         return refusal(404, 'field-unavailable')
       const result = await planWithDroneWorker(text, declaration, signal)
@@ -118,7 +98,7 @@ export default new Action({
 
       // Re-read both the session and the joined live row before allowing a delayed result to leave the server.
       const currentPrincipal = holdingId((await Auth.getUserFromToken(token))?.id)
-      if (currentPrincipal !== principal || before !== await liveScope(principal, farmId, fieldId))
+      if (currentPrincipal !== principal || before !== await planningFieldRevision(principal, farmId, fieldId))
         return refusal(404, 'field-unavailable')
       if (signal.aborted)
         return refusal(408, 'preview-cancelled')

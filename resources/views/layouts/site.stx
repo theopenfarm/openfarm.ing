@@ -5,6 +5,7 @@ const layoutTitle = typeof title === 'string' ? title : 'Open Farming'
 const layoutDescription = typeof description === 'string' ? description : 'Autonomous drone scouting for farms. Scan the field, find the problem, treat only the square metres that need it.'
 const layoutPagePath = typeof pagePath === 'string' ? pagePath : '/'
 const layoutActiveNav = typeof activeNav === 'string' ? activeNav : ''
+const layoutRobots = typeof pageNoIndex !== 'undefined' && pageNoIndex === true ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'
 const siteUrl = 'https://openfarm.ing'
 // The locale prefix is a translation token for the same reason the share
 // card's is: this script runs once, and which locale is being rendered is
@@ -94,7 +95,7 @@ const alternates = [
       square on the home screen. -->
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
-  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="robots" content="{{ layoutRobots }}">
   <meta name="author" content="Open Farming">
 
   <link rel="preload" href="/fonts/satoshi/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>

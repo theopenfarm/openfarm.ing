@@ -64,6 +64,19 @@ try {
   }
 
   const input = requestFor(first)
+  const choices = async (token: string) => fetch(new URL('/api/agriculture/planning-fields', server.url), { headers: { Cookie: token ? `${authCookieName()}=${token}` : '' } })
+  assert.equal((await choices('')).status, 401)
+  const owned = await choices(first.token)
+  assert.equal(owned.status, 200, await owned.clone().text())
+  assert.match(owned.headers.get('cache-control') ?? '', /private, no-store/)
+  assert.deepEqual((await owned.json()).data.map((field: { fieldId: number }) => field.fieldId), [first.fieldId])
+  if (process.env.FARM_DRONE_WORKER_BROWSER === '1') {
+    await Field.create({ farm_id: first.farmId, name: 'Archived field', slug: 'browser-archived-field', crop: 'Fictional crop', hectares: 3, status: 'archived' })
+    const { listPlanningFields } = await import('../../app/Support/drone/planning-fields')
+    assert.deepEqual((await listPlanningFields(first.user)).map(field => field.fieldId), [first.fieldId])
+    const { verifyFarmerPlanningBrowser } = await import('./farmer-planning-browser')
+    await verifyFarmerPlanningBrowser(server.url, first, second, requestFor)
+  }
   assert.equal((await post(input, '', true)).status, 401)
   assert.equal((await post(input, first.token, false)).status, 403)
   assert.equal((await post(input, first.token, false, { Authorization: 'Bearer irrelevant' })).status, 401)
