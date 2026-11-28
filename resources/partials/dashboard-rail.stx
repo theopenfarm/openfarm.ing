@@ -22,6 +22,9 @@ const railPath = typeof railActive === 'string' ? railActive : ''
   <a href="/dashboard/planning" class="rail-item @if (railPath === 'planning') is-active @endif" @if (railPath === 'planning') aria-current="page" @endif aria-label="Field planner">
     <i class="text-[1.15rem] i-hugeicons-search-area" aria-hidden="true"></i>
   </a>
+  <a href="/dashboard/surveys" class="rail-item @if (railPath === 'surveys') is-active @endif" @if (railPath === 'surveys') aria-current="page" @endif aria-label="Saved surveys" title="Saved surveys">
+    <i class="text-[1.15rem] i-hugeicons-folder-open" aria-hidden="true"></i>
+  </a>
   <a href="/dashboard/detections" class="rail-item @if (railPath === 'detections') is-active @endif" @if (railPath === 'detections') aria-current="page" @endif aria-label="{t:dashboard.detections}">
     <i class="text-[1.15rem] i-hugeicons-search-area" aria-hidden="true"></i>
   </a>

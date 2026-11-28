@@ -1,0 +1,233 @@
+<script server>
+const title = 'Saved surveys - Open Farming'
+const description = 'Review saved survey evidence for your fields.'
+const activeNav = 'account'
+const pagePath = '/dashboard/surveys'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'surveys'
+</script>
+
+<script client>
+import type { SurveyEvidence, SurveyReceipt, SurveyStatus } from '../../functions/survey-evidence'
+import { requestDronePlanningFields } from '../../functions/drone-preview'
+import { requestSurveyEvidence, requestSurveyReceipts, surveyControlValue, surveyFieldScope, surveyFileUrl, surveyImportDate, surveySize } from '../../functions/survey-evidence'
+
+const fields = state<NonNullable<Awaited<ReturnType<typeof requestDronePlanningFields>>>>([])
+const fieldState = state<'loading' | 'sign-in' | 'ready' | 'failed'>('loading')
+const selection = state('')
+const receipts = state<SurveyReceipt[]>([])
+const receiptId = state<number | null>(null)
+const evidence = state<SurveyEvidence | null>(null)
+const fileSearch = state('')
+const listBusy = state(false)
+const detailBusy = state(false)
+const listError = state('')
+const detailError = state('')
+let fieldsRequest: AbortController | null = null
+let listRequest: AbortController | null = null
+let detailRequest: AbortController | null = null
+
+const units = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 })
+const labels: Record<SurveyStatus, string> = { completed: 'Complete', incomplete: 'Incomplete', aborted: 'Aborted', blocked: 'Blocked' }
+
+function statusLabel(status?: SurveyStatus) {
+  return status ? labels[status] : ''
+}
+
+function area(value?: number) {
+  return value === undefined ? '' : units.format(Math.max(0, value))
+}
+
+function resetDetail() {
+  detailRequest?.abort()
+  detailRequest = null
+  receiptId.set(null)
+  evidence.set(null)
+  detailBusy.set(false)
+  detailError.set('')
+  fileSearch.set('')
+}
+
+function resetList() {
+  listRequest?.abort()
+  listRequest = null
+  receipts.set([])
+  listBusy.set(false)
+  listError.set('')
+  resetDetail()
+}
+
+async function loadFields() {
+  fieldsRequest?.abort()
+  resetList()
+  selection.set('')
+  fields.set([])
+  fieldState.set('loading')
+  const request = new AbortController()
+  fieldsRequest = request
+  try {
+    const owned = await requestDronePlanningFields(request.signal)
+    if (fieldsRequest !== request) return
+    if (owned) fields.set(owned)
+    fieldState.set(owned ? 'ready' : 'sign-in')
+  }
+  catch {
+    if (fieldsRequest === request) fieldState.set('failed')
+  }
+  finally {
+    if (fieldsRequest === request) fieldsRequest = null
+  }
+}
+
+async function loadReceipts(value: string) {
+  resetList()
+  selection.set(value)
+  const scope = surveyFieldScope(value)
+  if (!scope || !fields().some(field => field.farmId === scope.farmId && field.fieldId === scope.fieldId)) return
+  const request = new AbortController()
+  listRequest = request
+  listBusy.set(true)
+  try {
+    const surveys = await requestSurveyReceipts(scope.farmId, scope.fieldId, request.signal)
+    if (listRequest === request) receipts.set(surveys)
+  }
+  catch (failure) {
+    if (listRequest === request) listError.set(failure instanceof TypeError ? failure.message : 'Survey evidence could not be loaded. Try again.')
+  }
+  finally {
+    if (listRequest === request) {
+      listBusy.set(false)
+      listRequest = null
+    }
+  }
+}
+
+async function openReceipt(id: number) {
+  const scope = surveyFieldScope(selection())
+  if (!scope || !receipts().some(receipt => receipt.id === id)) return
+  resetDetail()
+  receiptId.set(id)
+  const request = new AbortController()
+  detailRequest = request
+  detailBusy.set(true)
+  try {
+    const result = await requestSurveyEvidence(id, scope.farmId, scope.fieldId, request.signal)
+    if (detailRequest === request) evidence.set(result)
+  }
+  catch (failure) {
+    if (detailRequest === request) detailError.set(failure instanceof TypeError ? failure.message : 'Survey evidence could not be loaded. Try again.')
+  }
+  finally {
+    if (detailRequest === request) {
+      detailBusy.set(false)
+      detailRequest = null
+    }
+  }
+}
+
+function visibleFiles() {
+  const filter = fileSearch().trim().toLowerCase()
+  return (evidence()?.files ?? []).filter(file => file.path.toLowerCase().includes(filter))
+}
+
+onMount(() => { void loadFields() })
+onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+<section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+  <div class="console-shell">
+    @include('dashboard-rail.stx', { railActive: 'surveys' })
+    <div class="min-w-0 console-body">
+      <header class="console-head">
+        <div>
+          <h1 class="text-[1.5rem] sm:text-[1.75rem]">Saved surveys</h1>
+          <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">Review field coverage and download the original evidence.</p>
+        </div>
+      </header>
+
+      <p :if="fieldState() === 'loading'" role="status" class="mt-5 text-sm">Loading fields…</p>
+      <div :if="fieldState() === 'sign-in'">
+        <p class="mt-5">Sign in to review your saved surveys.</p>
+        <a href="/login" class="inline-flex mt-4 flight-submit">Sign in</a>
+      </div>
+      <div :if="fieldState() === 'failed'">
+        <p role="alert" class="mt-5">Fields could not be loaded.</p>
+        <button type="button" class="mt-4 flight-submit" @click="loadFields()">Try again</button>
+      </div>
+      <p :if="fieldState() === 'ready' && !fields().length" class="console-empty">There are no active fields available for this account.</p>
+      <div :if="fieldState() === 'ready' && fields().length">
+        <section class="mt-4 p-5 console-panel">
+          <label class="max-w-2xl flight-field">
+            <span class="flight-label">Field</span>
+            <select name="survey_field" class="max-w-full min-w-0 flight-input" @change="loadReceipts(surveyControlValue($event))">
+              <option value="" selected>Choose a field</option>
+              <option :for="field in fields()" :value="field.farmId + ':' + field.fieldId">{{ field.farmName }} · {{ field.fieldName }}</option>
+            </select>
+          </label>
+          <p :if="listBusy()" role="status" class="mt-4 text-sm">Loading saved surveys…</p>
+          <div :if="listError()" class="mt-4">
+            <p role="alert" class="text-sm">{{ listError() }}</p>
+            <button type="button" class="mt-3 flight-submit" @click="loadReceipts(selection())">Try again</button>
+          </div>
+          <p :if="selection() && !listBusy() && !listError() && !receipts().length" role="status" class="mt-4 text-sm">No saved surveys for this field revision.</p>
+          <div :if="receipts().length" class="mt-5">
+            <h2 class="console-panel-title">Survey receipts</h2>
+            <table class="mt-2 w-full text-sm">
+              <thead><tr><th scope="col" class="text-left">Imported</th><th scope="col" class="text-left">Outcome</th><th scope="col" class="text-right">Evidence</th></tr></thead>
+              <tbody>
+                <tr :for="survey in receipts()">
+                  <td class="py-2">{{ surveyImportDate(survey.createdAt) }}</td><td>{{ statusLabel(survey.status) }}</td>
+                  <td class="text-right"><button type="button" class="underline underline-offset-2" :data-survey-open="survey.id" :aria-pressed="receiptId() === survey.id ? 'true' : 'false'" @click="openReceipt(survey.id)">Review</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <p :if="detailBusy()" role="status" class="mt-4 text-sm">Loading survey evidence…</p>
+        <div :if="detailError()" class="mt-4 p-5 console-panel">
+          <p role="alert" class="text-sm">{{ detailError() }}</p>
+          <button type="button" class="mt-3 flight-submit" @click="openReceipt(receiptId() ?? 0)">Try again</button>
+        </div>
+        <section :if="evidence()" aria-labelledby="survey-review-title" class="mt-4 p-5 console-panel">
+          <h2 id="survey-review-title" class="console-panel-title">Simulated survey</h2>
+          <p class="mt-2 text-sm">{{ statusLabel(evidence()?.status) }} · Imported {{ surveyImportDate(evidence()?.createdAt ?? '') }}</p>
+          <dl class="grid gap-4 grid-cols-2 lg:grid-cols-4 mt-5 text-sm">
+            <div><dt>Declared area</dt><dd>{{ area(evidence()?.summary.fieldAreaM2) }} m²</dd></div>
+            <div><dt>Observed area</dt><dd data-survey-observed>{{ area(evidence()?.summary.observedAreaM2) }} m²</dd></div>
+            <div><dt>Unobserved area</dt><dd data-survey-unobserved>{{ area((evidence()?.summary.fieldAreaM2 ?? 0) - (evidence()?.summary.observedAreaM2 ?? 0)) }} m²</dd></div>
+            <div><dt>Captures</dt><dd>{{ evidence()?.summary.captures }}</dd></div>
+          </dl>
+          <details class="mt-5 text-sm">
+            <summary class="font-medium">Source identities</summary>
+            <dl class="grid gap-2 mt-3 break-all">
+              <div><dt>Attempt SHA-256</dt><dd data-survey-digest>{{ evidence()?.attemptSha256 }}</dd></div>
+              <div><dt>Declaration SHA-256</dt><dd>{{ evidence()?.sourceSha256 }}</dd></div>
+              <div><dt>Verifier SHA-256</dt><dd>{{ evidence()?.verifierSha256 }}</dd></div>
+            </dl>
+          </details>
+          <h3 class="mt-6 font-semibold text-sm">Original files</h3>
+          <label class="mt-3 max-w-2xl flight-field">
+            <span class="flight-label">Filter by file name</span>
+            <input name="survey_file_filter" type="search" class="flight-input" @input="fileSearch.set(surveyControlValue($event))">
+          </label>
+          <p class="mt-2 text-sm" aria-live="polite">{{ visibleFiles().length }} of {{ evidence()?.files.length }} files</p>
+          <table :if="visibleFiles().length" class="mt-2 w-full text-sm table-fixed">
+            <thead><tr><th scope="col" class="w-3/4 text-left">Download</th><th scope="col" class="w-1/4 text-right">Size</th></tr></thead>
+            <tbody>
+              <tr :for="file in visibleFiles()">
+                <td class="pr-2 py-2 break-all"><a :href="surveyFileUrl(evidence()?.id ?? 0, file.id)" download data-stx-no-router class="block underline underline-offset-2">{{ file.path }}</a></td>
+                <td class="text-right">{{ surveySize(file.byteLength) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+  </div>
+</section>
+@endsection

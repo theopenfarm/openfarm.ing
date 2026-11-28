@@ -1,0 +1,100 @@
+export type SurveyStatus = 'completed' | 'incomplete' | 'aborted' | 'blocked'
+
+export interface SurveyReceipt {
+  id: number
+  status: SurveyStatus
+  createdAt: string
+  attemptSha256: string
+  sourceSha256: string
+  verifierSha256: string
+  summary: {
+    status: SurveyStatus
+    captures: number
+    datasetFiles: number
+    fieldAreaM2: number
+    observedAreaM2: number
+    synthetic: true
+    physicalFlightEnabled: false
+  }
+}
+
+export interface SurveyFile {
+  id: number
+  path: string
+  byteLength: number
+  sha256: string
+}
+
+export interface SurveyEvidence extends SurveyReceipt {
+  farmId: number
+  fieldId: number
+  files: SurveyFile[]
+}
+
+const base = '/api/agriculture/survey-evidence'
+const isId = (value: number) => Number.isSafeInteger(value) && value > 0
+const isDigest = (value: string) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
+const isCount = (value: number) => Number.isSafeInteger(value) && value >= 0
+
+function isReceipt(row: SurveyReceipt) {
+  const summary = row?.summary
+  return row && summary && isId(row.id) && ['completed', 'incomplete', 'aborted', 'blocked'].includes(row.status)
+    && typeof row.createdAt === 'string' && [row.attemptSha256, row.sourceSha256, row.verifierSha256].every(isDigest)
+    && summary.status === row.status && summary.synthetic === true && summary.physicalFlightEnabled === false
+    && isCount(summary.captures) && isCount(summary.datasetFiles) && Number.isFinite(summary.fieldAreaM2) && summary.fieldAreaM2 > 0
+    && Number.isFinite(summary.observedAreaM2) && summary.observedAreaM2 >= 0
+    && summary.observedAreaM2 <= summary.fieldAreaM2 * (1 + 1e-9)
+}
+
+export function surveyControlValue(event: Event) {
+  const target = event.currentTarget
+  return target instanceof HTMLInputElement || target instanceof HTMLSelectElement ? target.value : ''
+}
+
+export function surveyFieldScope(scope: string) {
+  const [farmId, fieldId] = scope.split(':').map(Number)
+  return /^\d+:\d+$/.test(scope) && farmId && fieldId && isId(farmId) && isId(fieldId) ? { farmId, fieldId } : null
+}
+
+async function privateData(path: string, signal: AbortSignal) {
+  const response = await fetch(path, {
+    credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal,
+  })
+  if (response.status === 401)
+    throw new TypeError('Your session expired. Sign in to continue.')
+  if (response.status === 404)
+    throw new TypeError('This survey or field is no longer available.')
+  if (!response.ok)
+    throw new TypeError('Survey evidence could not be loaded. Try again.')
+  return (await response.json())?.data
+}
+
+export async function requestSurveyReceipts(farmId: number, fieldId: number, signal: AbortSignal): Promise<SurveyReceipt[]> {
+  const data = await privateData(`${base}/fields/${farmId}/${fieldId}`, signal)
+  if (!Array.isArray(data) || !data.every(isReceipt))
+    throw new TypeError('The service returned an invalid survey list.')
+  return data
+}
+
+export async function requestSurveyEvidence(id: number, farmId: number, fieldId: number, signal: AbortSignal): Promise<SurveyEvidence> {
+  const data: SurveyEvidence = await privateData(`${base}/${id}`, signal)
+  if (!isReceipt(data) || data.id !== id || data.farmId !== farmId || data.fieldId !== fieldId
+    || !Array.isArray(data.files) || !data.files.every(file => file && isId(file.id) && typeof file.path === 'string' && isCount(file.byteLength) && isDigest(file.sha256)))
+    throw new TypeError('The service returned invalid survey evidence.')
+  return data
+}
+
+export function surveyFileUrl(evidenceId: number, fileId: number) {
+  return `${base}/${evidenceId}/files/${fileId}`
+}
+
+export function surveyImportDate(value: string) {
+  const date = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value) ? `${value.replace(' ', 'T')}Z` : value)
+  return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+export function surveySize(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KiB`
+  return `${(bytes / 1048576).toFixed(1)} MiB`
+}

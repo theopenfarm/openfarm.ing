@@ -91,6 +91,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
           <h1 class="text-[1.5rem] sm:text-[1.75rem]">Field planner</h1>
           <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">Review a declared metric survey before a field visit.</p>
         </div>
+        <a :if="fieldState() === 'ready'" href="/dashboard/surveys" class="text-sm underline underline-offset-2">Saved surveys</a>
       </header>
 
       <p :if="fieldState() === 'loading'" role="status" class="mt-5 text-sm">Loading fields…</p>

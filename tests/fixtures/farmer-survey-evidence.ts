@@ -1,3 +1,4 @@
+import type { BrowserSurveyFixture } from './farmer-planning-browser'
 import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
@@ -15,7 +16,7 @@ async function run(argv: string[]) {
   return { stdout, stderr, code }
 }
 
-export async function verifyFarmerSurveyEvidence(api: URL, first: TestGrower, second: TestGrower, executable: string, sample: string, database: string) {
+export async function verifyFarmerSurveyEvidence(api: URL, first: TestGrower, second: TestGrower, executable: string, sample: string, database: string, checkBrowser?: (sample: BrowserSurveyFixture) => Promise<void>) {
   const root = tmpdir()
   const declaration = JSON.parse(await readFile(sample, 'utf8'))
   const request = join(root, 'evidence-request.json'), directory = join(root, 'retained-survey')
@@ -24,7 +25,7 @@ export async function verifyFarmerSurveyEvidence(api: URL, first: TestGrower, se
   const collected = await run([executable, 'farming:collect', request, directory])
   assert.equal(collected.code, 0, collected.stderr)
   const attempt = JSON.parse(collected.stdout).attempt.manifestSha256
-  const admit = (principal: number, sha256 = attempt) => run([process.execPath, '--no-install', '--no-env-file', 'node_modules/@stacksjs/buddy/dist/cli.js', 'surveys:import', String(principal), directory, sha256])
+  const admit = (principal: number, sha256 = attempt, retained = directory) => run([process.execPath, '--no-install', '--no-env-file', 'node_modules/@stacksjs/buddy/dist/cli.js', 'surveys:import', String(principal), retained, sha256])
   const requestAs = (path: string, token?: string) => fetch(new URL(path, api), { headers: token ? { Cookie: `${authCookieName()}=${token}` } : undefined })
   const list = `/api/agriculture/survey-evidence/fields/${first.farmId}/${first.fieldId}`
   assert.equal((await requestAs(list)).status, 401)
@@ -97,6 +98,19 @@ export async function verifyFarmerSurveyEvidence(api: URL, first: TestGrower, se
 
   const planePath = join(directory, plane.path)
   const original = await readFile(planePath)
+  if (checkBrowser) {
+    const partialRequest = join(root, 'evidence-partial-request.json'), partialDirectory = join(root, 'retained-partial-survey')
+    const partialDeclaration = JSON.parse(bytes.toString('utf8'))
+    partialDeclaration.simulation.scenario = 'camera-loss'
+    await writeFile(partialRequest, JSON.stringify(partialDeclaration), { mode: 0o600, flag: 'wx' })
+    const collectedPartial = await run([executable, 'farming:collect', partialRequest, partialDirectory])
+    assert.equal(collectedPartial.code, 2, collectedPartial.stderr)
+    const partial = await admit(first.user, JSON.parse(collectedPartial.stdout).attempt.manifestSha256, partialDirectory)
+    assert.equal(partial.code, 0, partial.stderr)
+    const partialReceipt = JSON.parse(partial.stdout)
+    assert.equal(partialReceipt.status, 'aborted')
+    await checkBrowser({ attemptSha256: attempt, receiptId: receipt.id, partialReceiptId: partialReceipt.id, fileId: plane.id, filePath: plane.path, fileSha256: plane.sha256 })
+  }
   const damaged = Buffer.from(original)
   damaged[0] = damaged[0]! ^ 0xff
   await writeFile(planePath, damaged)

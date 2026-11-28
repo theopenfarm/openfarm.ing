@@ -119,6 +119,9 @@ together. The files are stored as Base64 with their original byte length and
 SHA-256. A repeat import of the same attempt for the same field revision
 returns the original receipt.
 
+Signed-in growers can open **Saved surveys** at `/dashboard/surveys` and select
+a field to review coverage, filter original files, and download the evidence.
+
 Signed-in growers can request their current field's receipts at
 `/api/agriculture/survey-evidence/fields/{farmId}/{fieldId}`. The receipt
 detail at `/api/agriculture/survey-evidence/{evidenceId}` lists original file

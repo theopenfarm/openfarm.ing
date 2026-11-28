@@ -2,9 +2,7 @@
 
 Implementation and physical-operation limits are recorded in the [capability status and roadmap](/features/#implementation-status). Scheduling and status changes do not execute a flight.
 
-Signed-in farmers get `/dashboard`, plus three sub-pages. Everything is
-server-rendered stx with plain HTML forms, and every write answers with a `303`
-back to the page it came from.
+Signed-in farmers can open the dashboard and its field tools from the dashboard rail.
 
 ![The dashboard: hectares treated, fields, hectares and detections across the top, with the latest treatment map, the field list and recent flights below](/screenshots/dashboard.webp)
 
@@ -18,6 +16,7 @@ them is the demonstration field rather than theirs, which is why it carries
 | `/dashboard/capabilities` | All 19 marketed capabilities and what this holding has done about each |
 | `/dashboard/flights` | The flight log and the schedule, with a form to book one outside the cadence |
 | `/dashboard/planning` | A survey preview for an active field and its explicit metric declaration |
+| `/dashboard/surveys` | Saved simulated survey coverage, source identities, and private original-file downloads |
 | `/dashboard/detections` | Findings, with resolve and reopen |
 
 ## Capabilities

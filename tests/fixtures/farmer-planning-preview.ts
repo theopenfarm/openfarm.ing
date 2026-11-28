@@ -74,12 +74,15 @@ try {
   assert.equal(owned.status, 200, await owned.clone().text())
   assert.match(owned.headers.get('cache-control') ?? '', /private, no-store/)
   assert.deepEqual((await owned.json()).data.map((field: { fieldId: number }) => field.fieldId), [first.fieldId])
-  if (process.env.FARM_DRONE_WORKER_BROWSER === '1') {
+  const browser = process.env.FARM_DRONE_WORKER_BROWSER === '1'
+    ? (await import('./farmer-planning-browser')).verifyFarmerPlanningBrowser
+    : undefined
+  if (browser) {
     await Field.create({ farm_id: first.farmId, name: 'Archived field', slug: 'browser-archived-field', crop: 'Fictional crop', hectares: 3, status: 'archived' })
     const { listPlanningFields } = await import('../../app/Support/drone/planning-fields')
     assert.deepEqual((await listPlanningFields(first.user)).map(field => field.fieldId), [first.fieldId])
-    const { verifyFarmerPlanningBrowser } = await import('./farmer-planning-browser')
-    await verifyFarmerPlanningBrowser(server.url, first, second, requestFor)
+    if (!process.env.FARM_DRONE_WORKER_COLLECTION_DECLARATION)
+      await browser(server.url, first, second, requestFor)
   }
   assert.equal((await post(input, '', true)).status, 401)
   assert.equal((await post(input, first.token, false)).status, 403)
@@ -125,7 +128,8 @@ try {
     const worker = await resolvePlanningWorker()
     assert(worker, 'The same pinned worker must supply the evidence fixture')
     const { verifyFarmerSurveyEvidence } = await import('./farmer-survey-evidence')
-    await verifyFarmerSurveyEvidence(server.url, first, second, worker.path, process.env.FARM_DRONE_WORKER_COLLECTION_DECLARATION, privateDatabase)
+    await verifyFarmerSurveyEvidence(server.url, first, second, worker.path, process.env.FARM_DRONE_WORKER_COLLECTION_DECLARATION, privateDatabase,
+      browser && (sample => browser(server.url, first, second, requestFor, sample)))
   }
 
   const stagingDeadline = AbortSignal.timeout(6_000)

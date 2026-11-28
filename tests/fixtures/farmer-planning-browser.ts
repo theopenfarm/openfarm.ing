@@ -1,10 +1,11 @@
+import type { Cdp } from '@stacksjs/testing/browser'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { authCookieName } from '@stacksjs/auth'
 import { launch, waitFor } from '@stacksjs/testing/browser'
 
@@ -14,7 +15,109 @@ interface BrowserTenant {
   token: string
 }
 
-export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTenant, second: BrowserTenant, requestFor: (tenant: BrowserTenant) => string) {
+export interface BrowserSurveyFixture {
+  attemptSha256: string
+  receiptId: number
+  partialReceiptId: number
+  fileId: number
+  filePath: string
+  fileSha256: string
+}
+
+async function tap(cdp: Cdp, selector: string) {
+  const point = await waitFor(() => cdp.evaluate<{ x: number, y: number } | null>(`(() => {
+    const control = document.querySelector(${JSON.stringify(selector)})
+    if (!control || control.disabled) return null
+    control.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' })
+    const rect = control.getBoundingClientRect()
+    const point = { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) }
+    return control.contains(document.elementFromPoint(point.x, point.y)) ? point : null
+  })()`), 10000, { label: selector })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+}
+
+async function verifySurveyReview(cdp: Cdp, base: URL, first: BrowserTenant, second: BrowserTenant, sample: BrowserSurveyFixture) {
+  const page = new URL('/dashboard/surveys', base).href
+  const selector = 'select[name="survey_field"]'
+  const text = (selector: string) => cdp.evaluate<string>(`document.querySelector(${JSON.stringify(selector)})?.textContent?.trim() ?? ''`)
+  const open = async () => {
+    const navigation = await cdp.send('Page.navigate', { url: page })
+    assert(!navigation.errorText, navigation.errorText)
+    await waitFor(async () => (await text('h1')) === 'Saved surveys', 10000, { label: 'saved surveys heading' })
+  }
+  const signIn = async (tenant: BrowserTenant) => {
+    const cookie = await cdp.send('Network.setCookie', { name: authCookieName(), value: tenant.token, url: base.href, httpOnly: true, sameSite: 'Lax' })
+    assert.equal(cookie.success, true)
+    await open()
+    await waitFor(() => text(selector), 10000, { label: 'saved survey field choices' })
+  }
+  const choose = (value: string) => cdp.evaluate(`(() => {
+    const select = document.querySelector(${JSON.stringify(selector)})
+    select.value = ${JSON.stringify(value)}
+    select.dispatchEvent(new Event('change', { bubbles: true }))
+    if (select.value !== ${JSON.stringify(value)}) throw new Error('Field unavailable')
+  })()`)
+
+  await cdp.send('Network.deleteCookies', { name: authCookieName(), url: base.href })
+  await open()
+  await waitFor(async () => (await text('#main')).includes('Sign in to review'), 10000, { label: 'guest survey denial' })
+  assert.equal(await cdp.evaluate(`document.querySelector('meta[name="robots"]')?.content`), 'noindex, nofollow')
+  assert.equal(await cdp.evaluate(`Boolean(document.querySelector('.console-rail a[href="/dashboard/surveys"][aria-current="page"]'))`), true)
+  await signIn(first)
+  assert.match(await text(selector), /Private field 1/)
+  assert.doesNotMatch(await text(selector), /Private field 2|Archived field/)
+  await choose(`${first.farmId}:${first.fieldId}`)
+  await tap(cdp, `[data-survey-open="${sample.receiptId}"]`)
+  await waitFor(() => text('#survey-review-title'), 10000, { label: 'owned survey evidence' })
+  assert.equal(await text('#survey-review-title'), 'Simulated survey')
+  assert.match(await text('[data-survey-observed]'), /2\.56 m²/)
+  assert.equal(await text('[data-survey-digest]'), sample.attemptSha256)
+
+  const downloadPath = `/api/agriculture/survey-evidence/${sample.receiptId}/files/${sample.fileId}`
+  const link = `a[download][href="${downloadPath}"]`
+  const input = '[name="survey_file_filter"]'
+  await cdp.evaluate(`(() => {
+    const input = document.querySelector(${JSON.stringify(input)})
+    input.value = ${JSON.stringify(sample.filePath)}
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  await waitFor(async () => (await text(link)) === sample.filePath && await cdp.evaluate('document.querySelectorAll("a[download]").length === 1'), 10000, { label: 'filtered original file' })
+  assert.equal(await cdp.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth'), true)
+
+  if (process.env.FARM_SURVEY_REVIEW_CAPTURE === '1') {
+    const screenshot = await cdp.send('Page.captureScreenshot', { format: 'png' })
+    await writeFile(join(tmpdir(), 'survey-review-mobile.png'), Buffer.from(screenshot.data, 'base64'))
+  }
+  const directory = await mkdtemp(join(tmpdir(), 'survey-browser-downloads-'))
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: directory })
+  await tap(cdp, link)
+  const downloaded = await waitFor(async () => {
+    try { return await readFile(join(directory, basename(sample.filePath))) }
+    catch { return null }
+  }, 15000, { label: 'native browser download' })
+  assert.equal(createHash('sha256').update(downloaded).digest('hex'), sample.fileSha256)
+
+  await tap(cdp, `[data-survey-open="${sample.partialReceiptId}"]`)
+  await waitFor(async () => (await text('[data-survey-unobserved]')).includes('1.6 m²'), 10000, { label: 'stopped survey preserves unobserved area' })
+  assert.match(await text('[data-survey-observed]'), /0\.96 m²/)
+  assert.match(await text('[aria-labelledby="survey-review-title"]'), /Aborted/)
+  assert.equal(await text(link), '')
+
+  await choose('')
+  await waitFor(async () => !(await text('#survey-review-title')), 5000, { label: 'prior survey cleared on field change' })
+  await signIn(second)
+  assert.match(await text(selector), /Private field 2/)
+  assert.doesNotMatch(await text(selector), /Private field 1/)
+  await choose(`${second.farmId}:${second.fieldId}`)
+  await waitFor(async () => (await text('#main')).includes('No saved surveys'), 10000, { label: 'second grower empty result' })
+  assert.equal(await text(link), '')
+  const foreign = await cdp.evaluate<number>(`fetch(${JSON.stringify(downloadPath)}, { cache: 'no-store' }).then(response => response.status)`)
+  assert.equal(foreign, 404)
+  console.log(JSON.stringify({ oracle: 'farmer-survey-review-browser', twoTenants: true, coverage: true, partialCoverage: true, fileFilter: true, originalDownloadDigest: true }))
+}
+
+export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTenant, second: BrowserTenant, requestFor: (tenant: BrowserTenant) => string, survey?: BrowserSurveyFixture) {
   const reservation = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() })
   const base = new URL(`http://localhost:${reservation.port}`)
   await reservation.stop(true)
@@ -63,17 +166,7 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
         assert(nodeId)
         await cdp.send('DOM.setFileInputFiles', { nodeId, files: [path] })
       }
-      const submit = async () => {
-        const point = await waitFor(() => cdp.evaluate<{ x: number, y: number } | null>(`(() => {
-          const button = document.querySelector('#field-preview-submit')
-          if (!button || button.disabled) return null
-          const rect = button.getBoundingClientRect()
-          const point = { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2) }
-          return button.contains(document.elementFromPoint(point.x, point.y)) ? point : null
-        })()`), 10000, { label: 'visible, enabled Preview survey button' })
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
-        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-      }
+      const submit = () => tap(cdp, '#field-preview-submit')
       const fileA = join(tmpdir(), 'planning-browser-owned.json')
       const fileB = join(tmpdir(), 'planning-browser-foreign.json')
       const raw = requestFor(first)
@@ -85,6 +178,7 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
       await signIn(first)
       assert.match(await text(selector), /Private field 1/)
       assert.doesNotMatch(await text(selector), /Private field 2|Archived field/)
+      assert.equal(await text('header a[href="/dashboard/surveys"]'), 'Saved surveys')
       assert.equal(await cdp.evaluate('document.querySelector(\'meta[name="robots"]\')?.content'), 'noindex, nofollow')
       await selectField(first)
       await attach(fileB)
@@ -104,9 +198,10 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
       assert.match(await text(selector), /Private field 2/)
       assert.doesNotMatch(await text(selector), /Private field 1/)
       console.log(JSON.stringify({ oracle: 'farmer-planning-browser', nativeFrontend: true, genuineWorker: true, boundDeclaration: true, scopedTenantChoices: true, originalFileDigest: true }))
+      if (survey) await verifySurveyReview(cdp, base, first, second, survey)
     }
     catch (error) {
-      const controls = await cdp.evaluate(`[...document.querySelectorAll('button[type=submit], select[name=field_scope], input[name=declaration]')].map(element => {
+      const controls = await cdp.evaluate(`[...document.querySelectorAll('button[type=submit], select[name=field_scope], input[name=declaration], select[name=survey_field], button[data-survey-open], a[download]')].map(element => {
         const { x, y, width, height } = element.getBoundingClientRect()
         const top = document.elementFromPoint(x + width / 2, y + height / 2)
         return { element: element.tagName, disabled: element.disabled, value: element.value, files: element.files?.length, text: element.textContent.trim().slice(0, 150), x, y, width, height, hit: top?.tagName, hitClass: top?.className }
