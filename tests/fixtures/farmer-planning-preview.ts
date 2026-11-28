@@ -14,7 +14,7 @@ import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import Farm from '../../app/Models/Farm'
 import Field from '../../app/Models/Field'
-import { planningWorkerBundle } from '../../app/Support/drone/planning-worker'
+import { planningWorkerBundle, resolvePlanningWorker } from '../../app/Support/drone/planning-worker'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase)
@@ -122,9 +122,10 @@ try {
   assert.equal(resultBody.worker.sha256, digest)
 
   if (process.env.FARM_DRONE_WORKER_COLLECTION_DECLARATION) {
-    const executable = process.env.FARM_DRONE_WORKER_PATH ?? join(process.cwd(), planningWorkerBundle, 'drone')
+    const worker = await resolvePlanningWorker()
+    assert(worker, 'The same pinned worker must supply the evidence fixture')
     const { verifyFarmerSurveyEvidence } = await import('./farmer-survey-evidence')
-    await verifyFarmerSurveyEvidence(server.url, first, second, executable, process.env.FARM_DRONE_WORKER_COLLECTION_DECLARATION, privateDatabase)
+    await verifyFarmerSurveyEvidence(server.url, first, second, worker.path, process.env.FARM_DRONE_WORKER_COLLECTION_DECLARATION, privateDatabase)
   }
 
   const stagingDeadline = AbortSignal.timeout(6_000)
