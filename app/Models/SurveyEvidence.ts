@@ -1,0 +1,25 @@
+import { defineModel } from '@stacksjs/orm'
+import { schema } from '@stacksjs/validation'
+
+/** Immutable receipt for one verified synthetic survey and the field revision it used. */
+export default defineModel({
+  name: 'SurveyEvidence',
+  table: 'survey_evidence',
+  primaryKey: 'id',
+  autoIncrement: true,
+  traits: { useTimestamps: true },
+  indexes: [
+    { name: 'survey_evidence_scope_attempt_unique', columns: ['principal_id', 'farm_id', 'field_id', 'attempt_sha256'], unique: true },
+  ],
+  attributes: {
+    principal_id: { required: true, foreignKey: false, validation: { rule: schema.number() } },
+    farm_id: { required: true, foreignKey: false, validation: { rule: schema.number() } },
+    field_id: { required: true, foreignKey: false, validation: { rule: schema.number() } },
+    field_revision: { required: true, validation: { rule: schema.string().max(64) } },
+    attempt_sha256: { required: true, validation: { rule: schema.string().max(64) } },
+    source_sha256: { required: true, validation: { rule: schema.string().max(64) } },
+    verifier_sha256: { required: true, validation: { rule: schema.string().max(64) } },
+    status: { required: true, validation: { rule: schema.enum(['completed', 'incomplete', 'aborted', 'blocked']) } },
+    verification_json: { required: true, type: 'text', hidden: true, validation: { rule: schema.string() } },
+  },
+})

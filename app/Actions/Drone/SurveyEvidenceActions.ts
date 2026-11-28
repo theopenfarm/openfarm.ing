@@ -1,0 +1,145 @@
+import { basename } from 'node:path'
+import { Action } from '@stacksjs/actions'
+import { Auth } from '@stacksjs/auth'
+import { db } from '@stacksjs/database'
+import { log } from '@stacksjs/logging'
+import { planningFieldRevision } from '../../Support/drone/planning-fields'
+import { currentPlanningSession, planningResponseHeaders } from '../../Support/drone/planning-session'
+import { surveyEvidenceDigest } from '../../Support/drone/survey-evidence'
+import { holdingId } from '../../Support/farmer-ownership'
+
+type Session = NonNullable<Awaited<ReturnType<typeof currentPlanningSession>>>
+
+function failure(status: 401 | 404 | 503) {
+  const error = { 401: 'farmer-session-required', 404: 'survey-evidence-not-found', 503: 'survey-evidence-unavailable' }[status]
+  return Response.json({ error }, { status, headers: planningResponseHeaders })
+}
+
+async function currentRevision(session: Session, farmId: number, fieldId: number) {
+  const revision = await planningFieldRevision(session.principal, farmId, fieldId)
+  return revision ? surveyEvidenceDigest(revision) : null
+}
+
+async function stillAuthorized(session: Session, farmId: number, fieldId: number, revision: string) {
+  return holdingId((await Auth.getUserFromToken(session.token))?.id) === session.principal
+    && await currentRevision(session, farmId, fieldId) === revision
+}
+
+function fields(row: Record<string, unknown>) {
+  return {
+    id: row.id,
+    status: row.status,
+    summary: JSON.parse(String(row.verification_json)),
+    attemptSha256: row.attempt_sha256,
+    sourceSha256: row.source_sha256,
+    verifierSha256: row.verifier_sha256,
+    createdAt: row.created_at,
+  }
+}
+
+export const SurveyEvidenceListAction = new Action({
+  name: 'SurveyEvidenceListAction',
+  description: 'List verified synthetic survey receipts for the signed-in grower and current field revision',
+  method: 'GET',
+  async handle(request) {
+    try {
+      const session = await currentPlanningSession(request)
+      if (!session)
+        return failure(401)
+      const farmId = holdingId(request.getParam('farmId')), fieldId = holdingId(request.getParam('fieldId'))
+      if (!farmId || !fieldId)
+        return failure(404)
+      const revision = await currentRevision(session, farmId, fieldId)
+      if (!revision)
+        return failure(404)
+      const rows = await db.selectFrom('survey_evidence')
+        .select(['id', 'status', 'verification_json', 'attempt_sha256', 'source_sha256', 'verifier_sha256', 'created_at'])
+        .where('principal_id', '=', session.principal).where('farm_id', '=', farmId).where('field_id', '=', fieldId)
+        .where('field_revision', '=', revision).orderBy('id', 'desc').limit(50).execute()
+      if (!await stillAuthorized(session, farmId, fieldId, revision))
+        return failure(404)
+      return Response.json({ data: rows.map(fields) }, { headers: planningResponseHeaders })
+    }
+    catch {
+      log.warn('Survey evidence list unavailable')
+      return failure(503)
+    }
+  },
+})
+
+async function ownedReceipt(session: Session, id: number) {
+  const row = await db.selectFrom('survey_evidence')
+    .selectAll().where('principal_id', '=', session.principal).where('id', '=', id).executeTakeFirst()
+  const farmId = holdingId(row?.farm_id), fieldId = holdingId(row?.field_id)
+  return row && farmId && fieldId && typeof row.field_revision === 'string' && await currentRevision(session, farmId, fieldId) === row.field_revision
+    ? { row, farmId, fieldId, revision: row.field_revision }
+    : null
+}
+
+export const SurveyEvidenceDetailAction = new Action({
+  name: 'SurveyEvidenceDetailAction',
+  description: 'Read a private survey receipt and its original file identities',
+  method: 'GET',
+  async handle(request) {
+    try {
+      const session = await currentPlanningSession(request)
+      if (!session)
+        return failure(401)
+      const id = holdingId(request.getParam('evidenceId'))
+      const receipt = id && await ownedReceipt(session, id)
+      if (!receipt)
+        return failure(404)
+      const files = await db.selectFrom('survey_evidence_files').select(['id', 'relative_path', 'sha256', 'byte_length'])
+        .where('evidence_id', '=', id).orderBy('relative_path', 'asc').execute()
+      const { row, farmId, fieldId, revision } = receipt
+      if (!await stillAuthorized(session, farmId, fieldId, revision))
+        return failure(404)
+      return Response.json({ data: { ...fields(row), farmId, fieldId, files: files.map(file => ({
+        id: file.id, path: file.relative_path, sha256: file.sha256, byteLength: file.byte_length,
+      })) } }, { headers: planningResponseHeaders })
+    }
+    catch {
+      log.warn('Survey evidence detail unavailable')
+      return failure(503)
+    }
+  },
+})
+
+export const SurveyEvidenceDownloadAction = new Action({
+  name: 'SurveyEvidenceDownloadAction',
+  description: 'Download an original verified survey file after checking its stored byte identity',
+  method: 'GET',
+  async handle(request) {
+    try {
+      const session = await currentPlanningSession(request)
+      if (!session)
+        return failure(401)
+      const id = holdingId(request.getParam('evidenceId')), fileId = holdingId(request.getParam('fileId'))
+      const receipt = id && fileId && await ownedReceipt(session, id)
+      if (!receipt)
+        return failure(404)
+      const file = await db.selectFrom('survey_evidence_files').select(['relative_path', 'sha256', 'byte_length', 'content_base64'])
+        .where('evidence_id', '=', id).where('id', '=', fileId).executeTakeFirst()
+      if (!file)
+        return failure(404)
+      const name = basename(String(file.relative_path))
+      const bytes = Buffer.from(String(file.content_base64), 'base64')
+      if (!/^[A-Z0-9._-]+$/i.test(name) || bytes.toString('base64') !== file.content_base64
+        || bytes.length !== file.byte_length || surveyEvidenceDigest(bytes) !== file.sha256)
+        return failure(503)
+      const { farmId, fieldId, revision } = receipt
+      if (!await stillAuthorized(session, farmId, fieldId, revision))
+        return failure(404)
+      return new Response(new Uint8Array(bytes), {
+        headers: {
+          ...planningResponseHeaders, 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${name}"`,
+          'Content-Length': String(bytes.length), 'X-Content-Type-Options': 'nosniff',
+        },
+      })
+    }
+    catch {
+      log.warn('Survey evidence download unavailable')
+      return failure(503)
+    }
+  },
+})

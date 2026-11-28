@@ -100,6 +100,37 @@ requirements in the [farmer integration roadmap](https://github.com/theopenfarm/
 Production acceptance and grower testing are tracked in
 [issue #3](https://github.com/theopenfarm/openfarm.ing/issues/3).
 
+## Retain private survey evidence
+
+An operator can import a completed Drone collection or an intact aborted,
+blocked, or incomplete run. Use the collection directory and the attempt
+SHA-256 from the collector's original JSON. Run the import from the API
+release as its operator, with the same database and worker configuration:
+
+```sh
+./buddy surveys:import <grower-id> /absolute/path/to/retained-collection <attempt-sha256>
+```
+
+The importer checks the declared farm and field against the grower's current
+ownership, copies the original files into a private workspace, and runs the
+release-pinned `farming:verify` against that exact copy. The database transaction
+rechecks the field revision and stores the receipt and all original bytes
+together. The files are stored as Base64 with their original byte length and
+SHA-256. A repeat import of the same attempt for the same field revision
+returns the original receipt.
+
+Signed-in growers can request their current field's receipts at
+`/api/agriculture/survey-evidence/fields/{farmId}/{fieldId}`. The receipt
+detail at `/api/agriculture/survey-evidence/{evidenceId}` lists original file
+identities. Retrieve an original with
+`/api/agriculture/survey-evidence/{evidenceId}/files/{fileId}`. Downloads recheck
+current ownership, original field revision, byte length and checksum.
+Archived fields and transferred farms do not disclose prior receipts.
+
+The import preserves the synthetic outcome and missing coverage. Operational
+Mission status, physical measurements, and producer authentication have
+separate acceptance requirements in [issue #4](https://github.com/theopenfarm/openfarm.ing/issues/4).
+
 ## Capability-specific routes
 
 The [19 capability roadmaps](/features/#implementation-status) define intended

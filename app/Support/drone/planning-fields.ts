@@ -1,8 +1,8 @@
 import { db } from '@stacksjs/database'
 import { holdingId } from '../farmer-ownership'
 
-function ownedPlanningFields(principal: number) {
-  return db.selectFrom('fields')
+function ownedPlanningFields(principal: number, database: Pick<typeof db, 'selectFrom'> = db) {
+  return database.selectFrom('fields')
     .innerJoin('farms', 'farms.id', '=', 'fields.farm_id')
     .where('farms.user_id', '=', principal)
     .where('farms.deleted_at', 'is', null)
@@ -22,8 +22,8 @@ export async function listPlanningFields(principal: number) {
   })
 }
 
-export async function planningFieldRevision(principal: number, farmId: number, fieldId: number) {
-  const row = await ownedPlanningFields(principal)
+export async function planningFieldRevision(principal: number, farmId: number, fieldId: number, database: Pick<typeof db, 'selectFrom'> = db) {
+  const row = await ownedPlanningFields(principal, database)
     .select([
       'farms.uuid as farmUuid', 'farms.updated_at as farmUpdatedAt', 'fields.uuid',
       'fields.updated_at', 'fields.name', 'fields.slug', 'fields.crop', 'fields.status',

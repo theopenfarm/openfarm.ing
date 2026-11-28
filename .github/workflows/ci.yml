@@ -115,7 +115,7 @@ jobs:
         uses: actions/checkout@v6
         with:
           repository: stacksjs/drone
-          ref: ba9a32a43b4f002c972313bac39767d10fe1389d
+          ref: da15981ef3a6ef6b7cc76f7ea176a767a9adf89f
           path: .ci/drone
           persist-credentials: false
 
@@ -125,7 +125,7 @@ jobs:
           bun install --frozen-lockfile
           bun run runtime:cli
 
-      - name: Qualify farmer planning in Chrome with native sessions and the pinned worker
+      - name: Qualify private farmer planning and survey evidence with the pinned worker
         id: qualify-worker
         shell: bash
         run: |
@@ -141,6 +141,7 @@ jobs:
           test "$target" = linux-x64
           export FARM_DRONE_WORKER_SHA256="$(sha256sum "$bundle/drone" | cut -d ' ' -f 1)"
           export FARM_DRONE_WORKER_TEST_DECLARATION="$bundle/planning-declaration.json"
+          export FARM_DRONE_WORKER_COLLECTION_DECLARATION="$PWD/.ci/drone/examples/farming-collection.json"
           export FARM_DRONE_WORKER_BUNDLE=1 FARM_DRONE_WORKER_BROWSER=1
           printf '{"sha256":"%s","target":"%s","wireVersion":1}\n' "$FARM_DRONE_WORKER_SHA256" "$target" > "$bundle/manifest.json"
           bun --no-install --no-env-file cloud/qualify-planning-worker.ts

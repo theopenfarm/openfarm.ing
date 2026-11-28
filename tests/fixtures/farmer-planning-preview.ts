@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
 import { watch } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
@@ -120,6 +121,12 @@ try {
   assert.equal(resultBody.data.physicalFlightEnabled, false)
   assert.equal(resultBody.worker.sha256, digest)
 
+  if (process.env.FARM_DRONE_WORKER_COLLECTION_DECLARATION) {
+    const executable = process.env.FARM_DRONE_WORKER_PATH ?? join(process.cwd(), planningWorkerBundle, 'drone')
+    const { verifyFarmerSurveyEvidence } = await import('./farmer-survey-evidence')
+    await verifyFarmerSurveyEvidence(server.url, first, second, executable, process.env.FARM_DRONE_WORKER_COLLECTION_DECLARATION, privateDatabase)
+  }
+
   const stagingDeadline = AbortSignal.timeout(6_000)
   const attempts = watch(tmpdir(), { signal: stagingDeadline })
   const staging = new Promise<void>((resolve, reject) => {
@@ -130,13 +137,15 @@ try {
         resolve()
     })
   })
+  const fieldWriter = new Database(privateDatabase)
   const delayed = post(input)
   try {
     await staging
-    await db.updateTable('fields').set({ name: 'Changed while planning' }).where('id', '=', first.fieldId).execute()
+    fieldWriter.run('UPDATE fields SET name = ? WHERE id = ?', ['Changed while planning', first.fieldId])
     assert.equal((await delayed).status, 404, 'A changed revision cannot receive a delayed result')
   }
   finally {
+    fieldWriter.close()
     attempts.close()
     await delayed
   }

@@ -40,6 +40,10 @@ async function bundledWorker() {
   }
 }
 
+export function resolvePlanningWorker() {
+  return process.env.FARM_DRONE_WORKER_BUNDLE === '1' ? bundledWorker() : pinnedWorker()
+}
+
 function pinnedWorker() {
   const path = process.env.FARM_DRONE_WORKER_PATH
   const sha256 = process.env.FARM_DRONE_WORKER_SHA256
@@ -52,7 +56,7 @@ function pinnedWorker() {
 }
 
 /** Only the checked private copy is executable. Changing the configured name during staging cannot change those bytes. */
-async function stageWorker(path: string, expectedSha: string, staged: string, signal: AbortSignal) {
+export async function stageWorker(path: string, expectedSha: string, staged: string, signal: AbortSignal) {
   const input = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW)
   try {
     const info = await input.stat()
@@ -94,7 +98,7 @@ export async function planWithDroneWorker(text: string, declaration: Declaration
     | { status: 'planned', preview: ReturnType<typeof parsePlanningPreview>, worker: { sha256: string, target: string, wireVersion: 1 } }
     = { status: 'unavailable' }
   try {
-    const worker = process.env.FARM_DRONE_WORKER_BUNDLE === '1' ? await bundledWorker() : pinnedWorker()
+    const worker = await resolvePlanningWorker()
     attemptSignal.throwIfAborted()
     if (!worker)
       return result

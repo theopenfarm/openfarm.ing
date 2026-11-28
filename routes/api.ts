@@ -1,6 +1,7 @@
 import { route } from '@stacksjs/router'
 import PlanningFieldsAction from '../app/Actions/Drone/PlanningFieldsAction'
 import PlanningPreviewAction from '../app/Actions/Drone/PlanningPreviewAction'
+import { SurveyEvidenceDetailAction, SurveyEvidenceDownloadAction, SurveyEvidenceListAction } from '../app/Actions/Drone/SurveyEvidenceActions'
 
 /**
  * This file is the entry point for your application's API routes.
@@ -35,6 +36,9 @@ route.get('/field-report', 'Actions/Catalog/FieldReportAction')
 
 route.get('/agriculture/planning-fields', PlanningFieldsAction)
 route.post('/agriculture/planning-preview', PlanningPreviewAction).parseBody(false).requireCsrf()
+route.get('/agriculture/survey-evidence/fields/{farmId}/{fieldId}', SurveyEvidenceListAction)
+route.get('/agriculture/survey-evidence/{evidenceId}', SurveyEvidenceDetailAction)
+route.get('/agriculture/survey-evidence/{evidenceId}/files/{fileId}', SurveyEvidenceDownloadAction)
 
 /**
  * Herding.
