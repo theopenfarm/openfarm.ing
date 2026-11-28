@@ -81,18 +81,23 @@ that farmer. The worker sees the exact admitted UTF-8 JSON and returns the
 model and original byte digest. The app verifies the session and field snapshot
 again before delivering a private, no-store response.
 
-Provision a standalone Drone executable on the server and set its absolute
-path in `FARM_DRONE_WORKER_PATH`, the reviewed release SHA-256 in
-`FARM_DRONE_WORKER_SHA256`, the matching platform and architecture (for example
-`linux-x64`) in `FARM_DRONE_WORKER_TARGET`, and `1` in
-`FARM_DRONE_WORKER_WIRE_VERSION`. The app stages and verifies the executable
-before launching it in a private temporary directory. It returns unavailable
-until the operator provisions a matching executable.
+The Open Farming deployment builds the standalone Linux worker from the pinned
+Drone source revision. The native browser and HTTP tests use the same worker
+bundle as deployment. The deploy job verifies the binary, manifest and reference
+declaration against the test job's digests before packaging them with the API
+release. The API runs the reference survey on the server before the release is
+activated. Each release keeps its own worker and manifest for rollback.
+
+For a separately configured development installation, set the standalone
+executable's absolute path in `FARM_DRONE_WORKER_PATH`, its reviewed SHA-256 in
+`FARM_DRONE_WORKER_SHA256`, its platform and architecture in
+`FARM_DRONE_WORKER_TARGET`, and `1` in `FARM_DRONE_WORKER_WIRE_VERSION`.
+The API verifies and runs a private copy of the executable for each preview.
 
 The route returns declared model estimates. Surveyed geometry, image
 collection, flight dispatch and operational record updates have separate
 requirements in the [farmer integration roadmap](https://github.com/theopenfarm/openfarm.ing/issues/2).
-Production worker provisioning and grower acceptance are tracked in
+Production acceptance and grower testing are tracked in
 [issue #3](https://github.com/theopenfarm/openfarm.ing/issues/3).
 
 ## Capability-specific routes

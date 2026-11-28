@@ -68,6 +68,7 @@ storage/framework/stx/
 storage/framework/runtime/
 storage/framework/database/
 storage/cloud/
+/cloud/drone-worker/
 
 # Pre-relocation names of the three directories above. stx and ts-cloud each
 # take their state directory from config now (`stateDir` in config/ui.ts and

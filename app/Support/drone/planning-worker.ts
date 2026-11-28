@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { constants, createWriteStream } from 'node:fs'
 import { chmod, mkdtemp, open, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { runBoundedProcess } from '@stacksjs/cli/process'
@@ -12,13 +12,41 @@ import { parsePlanningPreview, previewLimit } from './planning-wire'
 const maxWorkerBytes = 256 * 1024 * 1024
 const rejectedDiagnostic = 'Farming planning preview unavailable: invalid declaration, rejected plan or output failure\n'
 
+export const planningWorkerBundle = 'cloud/drone-worker'
+const targetTriple = `${process.platform}-${process.arch}`
+
+function validWorkerDigest(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{64}$/.test(value)
+}
+
+async function bundledWorker() {
+  const directory = resolve(planningWorkerBundle)
+  const manifest = await open(join(directory, 'manifest.json'), constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW)
+  try {
+    const info = await manifest.stat()
+    if (!info.isFile() || !info.size || info.size > 256)
+      return null
+    const buffer = Buffer.alloc(257)
+    const { bytesRead } = await manifest.read(buffer, 0, buffer.length, 0)
+    if (bytesRead !== info.size)
+      return null
+    const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, bytesRead)))
+    if (value?.target !== targetTriple || value.wireVersion !== 1 || !validWorkerDigest(value.sha256))
+      return null
+    return { path: join(directory, 'drone'), sha256: value.sha256, target: targetTriple }
+  }
+  finally {
+    await manifest.close()
+  }
+}
+
 function pinnedWorker() {
   const path = process.env.FARM_DRONE_WORKER_PATH
   const sha256 = process.env.FARM_DRONE_WORKER_SHA256
   const target = process.env.FARM_DRONE_WORKER_TARGET
   const wire = process.env.FARM_DRONE_WORKER_WIRE_VERSION
-  if (!path || !isAbsolute(path) || !sha256 || !/^[0-9a-f]{64}$/.test(sha256)
-    || target !== `${process.platform}-${process.arch}` || wire !== '1')
+  if (!path || !isAbsolute(path) || !validWorkerDigest(sha256)
+    || target !== targetTriple || wire !== '1')
     return null
   return { path, sha256, target }
 }
@@ -58,10 +86,6 @@ type Declaration = Parameters<typeof parsePlanningPreview>[1]
 
 /** The native process helper returns only after exit and complete bounded output, or after cancellation and reaping. */
 export async function planWithDroneWorker(text: string, declaration: Declaration, signal: AbortSignal) {
-  const worker = pinnedWorker()
-  if (!worker)
-    return { status: 'unavailable' as const }
-
   const attemptSignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)])
   let directory: string | undefined
   let phase = 'stage'
@@ -70,7 +94,10 @@ export async function planWithDroneWorker(text: string, declaration: Declaration
     | { status: 'planned', preview: ReturnType<typeof parsePlanningPreview>, worker: { sha256: string, target: string, wireVersion: 1 } }
     = { status: 'unavailable' }
   try {
+    const worker = process.env.FARM_DRONE_WORKER_BUNDLE === '1' ? await bundledWorker() : pinnedWorker()
     attemptSignal.throwIfAborted()
+    if (!worker)
+      return result
     directory = await mkdtemp(join(tmpdir(), 'open-farming-drone-'))
     const executable = join(directory, 'drone')
     await stageWorker(worker.path, worker.sha256, executable, attemptSignal)

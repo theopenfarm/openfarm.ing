@@ -733,6 +733,7 @@ export const tsCloud: TsCloudConfig = {
     // enquiries survive a deploy; preStart migrates and seeds it in place.
     main: {
       root: '.',
+      exclude: ['cloud/drone-worker'],
       path: '/',
       domain: 'openfarm.ing',
       // Native ts-cloud resolves this release-local executable for systemd.
@@ -823,9 +824,16 @@ export const tsCloud: TsCloudConfig = {
       // ceiling as `main` above.
       memoryHigh: '512M',
       memoryMax: '768M',
-      preStart: ['bun install --frozen-lockfile', installAppRuntime, activateAppRuntime, checkAppRuntime],
+      preStart: [
+        'bun install --frozen-lockfile',
+        installAppRuntime,
+        activateAppRuntime,
+        checkAppRuntime,
+        `${appRuntime} cloud/qualify-planning-worker.ts`,
+      ],
       env: {
         PATH: appRuntimePath,
+        FARM_DRONE_WORKER_BUNDLE: '1',
         HOST: '127.0.0.1',
         APP_ENV: 'production',
         NODE_ENV: 'production',

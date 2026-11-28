@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { watch } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { Auth, authCookieName } from '@stacksjs/auth'
 import { database } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
@@ -11,6 +13,7 @@ import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import Farm from '../../app/Models/Farm'
 import Field from '../../app/Models/Field'
+import { planningWorkerBundle } from '../../app/Support/drone/planning-worker'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase)
@@ -21,7 +24,7 @@ const sampleText = await Bun.file(sampleFile).text()
 const sample = JSON.parse(sampleText)
 assert.equal(sample.version, 1)
 assert.equal(sample.operation, 'agriculture-observation-plan')
-assert(process.env.FARM_DRONE_WORKER_PATH)
+assert(process.env.FARM_DRONE_WORKER_PATH || process.env.FARM_DRONE_WORKER_BUNDLE === '1')
 
 mail.fake()
 await injectGlobalAutoImports()
@@ -87,9 +90,22 @@ try {
   assert.equal((await post(' '.repeat(262145))).status, 413)
   const digest = process.env.FARM_DRONE_WORKER_SHA256
   assert(digest)
-  process.env.FARM_DRONE_WORKER_SHA256 = '0'.repeat(64)
-  assert.equal((await post(input)).status, 503)
-  process.env.FARM_DRONE_WORKER_SHA256 = digest
+  const manifestPath = join(planningWorkerBundle, 'manifest.json')
+  const originalManifest = process.env.FARM_DRONE_WORKER_BUNDLE === '1' ? await readFile(manifestPath, 'utf8') : undefined
+  const badDigest = '0'.repeat(64)
+  try {
+    if (originalManifest)
+      await writeFile(manifestPath, JSON.stringify({ ...JSON.parse(originalManifest), sha256: badDigest }))
+    else
+      process.env.FARM_DRONE_WORKER_SHA256 = badDigest
+    assert.equal((await post(input)).status, 503)
+  }
+  finally {
+    if (originalManifest)
+      await writeFile(manifestPath, originalManifest)
+    else
+      process.env.FARM_DRONE_WORKER_SHA256 = digest
+  }
 
   const result = await post(input)
   assert.equal(result.status, 200, await result.clone().text())

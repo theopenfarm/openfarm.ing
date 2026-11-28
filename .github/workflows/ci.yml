@@ -89,7 +89,10 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
-
+    outputs:
+      worker-sha256: ${{ steps.qualify-worker.outputs.worker-sha256 }}
+      manifest-sha256: ${{ steps.qualify-worker.outputs.manifest-sha256 }}
+      declaration-sha256: ${{ steps.qualify-worker.outputs.declaration-sha256 }}
 
     steps:
       - name: Checkout Code
@@ -123,6 +126,7 @@ jobs:
           bun run runtime:cli
 
       - name: Qualify farmer planning in Chrome with native sessions and the pinned worker
+        id: qualify-worker
         shell: bash
         run: |
           set -euo pipefail
@@ -130,15 +134,35 @@ jobs:
           trap 'rm -rf "$trial_dir"' EXIT
           export TMPDIR="$trial_dir"
           export APP_ENV=test NODE_ENV=test DB_CONNECTION=sqlite DB_DATABASE_PATH="$trial_dir/planning.sqlite"
-          export FARM_DRONE_WORKER_PATH="$PWD/.ci/drone/storage/runtime-build/cli/drone"
-          export FARM_DRONE_WORKER_TEST_DECLARATION="$PWD/.ci/drone/examples/farming-plan.json"
-          export FARM_DRONE_WORKER_TARGET="$(bun --no-env-file -e 'console.log(process.platform + "-" + process.arch)')"
-          export FARM_DRONE_WORKER_SHA256="$(sha256sum "$FARM_DRONE_WORKER_PATH" | cut -d ' ' -f 1)"
-          export FARM_DRONE_WORKER_WIRE_VERSION=1 FARM_DRONE_WORKER_BROWSER=1
+          bundle="$PWD/cloud/drone-worker"
+          install -D -m 0755 .ci/drone/storage/runtime-build/cli/drone "$bundle/drone"
+          install -D -m 0644 .ci/drone/examples/farming-plan.json "$bundle/planning-declaration.json"
+          target="$(bun --no-env-file -e 'console.log(process.platform + "-" + process.arch)')"
+          test "$target" = linux-x64
+          export FARM_DRONE_WORKER_SHA256="$(sha256sum "$bundle/drone" | cut -d ' ' -f 1)"
+          export FARM_DRONE_WORKER_TEST_DECLARATION="$bundle/planning-declaration.json"
+          export FARM_DRONE_WORKER_BUNDLE=1 FARM_DRONE_WORKER_BROWSER=1
+          printf '{"sha256":"%s","target":"%s","wireVersion":1}\n' "$FARM_DRONE_WORKER_SHA256" "$target" > "$bundle/manifest.json"
+          bun --no-install --no-env-file cloud/qualify-planning-worker.ts
           CHROME_PATH="$(command -v google-chrome)"
           export CHROME_PATH
           bun --no-install --no-env-file node_modules/@stacksjs/buddy/dist/cli.js migrate
           bun --no-install --no-env-file tests/fixtures/farmer-planning-preview.ts
+          {
+            printf 'worker-sha256=%s\n' "$FARM_DRONE_WORKER_SHA256"
+            printf 'manifest-sha256=%s\n' "$(sha256sum "$bundle/manifest.json" | cut -d ' ' -f 1)"
+            printf 'declaration-sha256=%s\n' "$(sha256sum "$bundle/planning-declaration.json" | cut -d ' ' -f 1)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Pass the qualified planning worker to deployment
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: farmer-planning-worker
+          path: cloud/drone-worker/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 1
 
   deployment-target:
     if: >-
@@ -194,6 +218,24 @@ jobs:
 
       - name: Install Dependencies
         run: bun install --frozen-lockfile
+
+      - name: Download the qualified planning worker
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: farmer-planning-worker
+          path: cloud/drone-worker/
+
+      - name: Verify the planning worker before packaging the release
+        shell: bash
+        env:
+          WORKER_SHA256: ${{ needs.test.outputs.worker-sha256 }}
+          MANIFEST_SHA256: ${{ needs.test.outputs.manifest-sha256 }}
+          DECLARATION_SHA256: ${{ needs.test.outputs.declaration-sha256 }}
+        run: |
+          set -euo pipefail
+          cd cloud/drone-worker
+          printf '%s  %s\n' "$WORKER_SHA256" drone "$MANIFEST_SHA256" manifest.json "$DECLARATION_SHA256" planning-declaration.json | sha256sum --check --strict
+          chmod 0755 drone
 
       - name: Prepare Deploy SSH Key
         env:
