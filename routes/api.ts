@@ -1,4 +1,5 @@
 import { route } from '@stacksjs/router'
+import PlanningPreviewAction from '../app/Actions/Drone/PlanningPreviewAction'
 
 /**
  * This file is the entry point for your application's API routes.
@@ -30,6 +31,8 @@ route.get('/use-cases/{slug}', 'Actions/Catalog/UseCaseShowAction')
  * `sample: true` so nobody can present the figures as a customer's results.
  */
 route.get('/field-report', 'Actions/Catalog/FieldReportAction')
+
+route.post('/agriculture/planning-preview', PlanningPreviewAction).parseBody(false).requireCsrf()
 
 /**
  * Herding.

@@ -66,6 +66,29 @@ produce an orthophoto or a surface model. NDVI samples do not diagnose disease.
 A treatment-zone demonstration does not establish a detector, machine-ready
 prescription, actual application or measured crop response.
 
+## Authenticated planning endpoint
+
+`POST /api/agriculture/planning-preview` accepts the Drone v1 planning
+declaration as JSON. The server requires a current farmer session and the
+framework's CSRF token. The field and farm IDs select a current field owned by
+that farmer. The worker sees the exact admitted UTF-8 JSON and returns the
+model and original byte digest. The app verifies the session and field snapshot
+again before delivering a private, no-store response.
+
+Provision a standalone Drone executable on the server and set its absolute
+path in `FARM_DRONE_WORKER_PATH`, the reviewed release SHA-256 in
+`FARM_DRONE_WORKER_SHA256`, the matching platform and architecture (for example
+`linux-x64`) in `FARM_DRONE_WORKER_TARGET`, and `1` in
+`FARM_DRONE_WORKER_WIRE_VERSION`. The app stages and verifies the executable
+before launching it in a private temporary directory. It returns unavailable
+until the operator provisions a matching executable.
+
+The route returns declared model estimates. Surveyed geometry, image
+collection, flight dispatch and operational record updates have separate
+requirements in the [farmer integration roadmap](https://github.com/theopenfarm/openfarm.ing/issues/2).
+The farmer console UI and production worker provisioning remain in
+[issue #3](https://github.com/theopenfarm/openfarm.ing/issues/3).
+
 ## Capability-specific routes
 
 The [19 capability roadmaps](/features/#implementation-status) define intended

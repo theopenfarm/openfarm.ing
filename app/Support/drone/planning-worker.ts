@@ -1,0 +1,121 @@
+import { createHash } from 'node:crypto'
+import { constants, createWriteStream } from 'node:fs'
+import { chmod, mkdtemp, open, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join } from 'node:path'
+import { Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { runBoundedProcess } from '@stacksjs/cli/process'
+import { log } from '@stacksjs/logging'
+import { parsePlanningPreview, previewLimit } from './planning-wire'
+
+const maxWorkerBytes = 256 * 1024 * 1024
+const rejectedDiagnostic = 'Farming planning preview unavailable: invalid declaration, rejected plan or output failure\n'
+
+function pinnedWorker() {
+  const path = process.env.FARM_DRONE_WORKER_PATH
+  const sha256 = process.env.FARM_DRONE_WORKER_SHA256
+  const target = process.env.FARM_DRONE_WORKER_TARGET
+  const wire = process.env.FARM_DRONE_WORKER_WIRE_VERSION
+  if (!path || !isAbsolute(path) || !sha256 || !/^[0-9a-f]{64}$/.test(sha256)
+    || target !== `${process.platform}-${process.arch}` || wire !== '1')
+    return null
+  return { path, sha256, target }
+}
+
+/** Only the checked private copy is executable. Changing the configured name during staging cannot change those bytes. */
+async function stageWorker(path: string, expectedSha: string, staged: string, signal: AbortSignal) {
+  const input = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW)
+  try {
+    const info = await input.stat()
+    if (!info.isFile() || info.size < 1 || info.size > maxWorkerBytes || (info.mode & 0o111) === 0)
+      throw new Error('worker-file')
+
+    const hash = createHash('sha256')
+    let bytes = 0
+    const observe = new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        bytes += chunk.length
+        if (bytes > info.size) {
+          done(new Error('worker-size'))
+          return
+        }
+        hash.update(chunk)
+        done(null, chunk)
+      },
+    })
+    await pipeline(input.createReadStream({ autoClose: false }), observe, createWriteStream(staged, { flags: 'wx', mode: 0o600 }), { signal })
+    if (bytes !== info.size || hash.digest('hex') !== expectedSha)
+      throw new Error('worker-digest')
+    await chmod(staged, 0o500)
+  }
+  finally {
+    await input.close()
+  }
+}
+
+type Declaration = Parameters<typeof parsePlanningPreview>[1]
+
+/** The native process helper returns only after exit and complete bounded output, or after cancellation and reaping. */
+export async function planWithDroneWorker(text: string, declaration: Declaration, signal: AbortSignal) {
+  const worker = pinnedWorker()
+  if (!worker)
+    return { status: 'unavailable' as const }
+
+  const attemptSignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)])
+  let directory: string | undefined
+  let phase = 'stage'
+  let result:
+    | { status: 'unavailable' | 'rejected' }
+    | { status: 'planned', preview: ReturnType<typeof parsePlanningPreview>, worker: { sha256: string, target: string, wireVersion: 1 } }
+    = { status: 'unavailable' }
+  try {
+    attemptSignal.throwIfAborted()
+    directory = await mkdtemp(join(tmpdir(), 'open-farming-drone-'))
+    const executable = join(directory, 'drone')
+    await stageWorker(worker.path, worker.sha256, executable, attemptSignal)
+    phase = 'input'
+    const bytes = Buffer.from(text, 'utf8')
+    const source = { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.length }
+    const input = join(directory, 'request.json')
+    await writeFile(input, bytes, { mode: 0o400, flag: 'wx', signal: attemptSignal })
+    phase = 'worker'
+    const child = await runBoundedProcess([executable, 'farming:plan', input], {
+      cwd: directory,
+      env: { LC_ALL: 'C', TMPDIR: directory },
+      timeoutMs: 8_000,
+      stdoutBytes: previewLimit,
+      stderrBytes: 512,
+      strictUtf8: true,
+      signal: attemptSignal,
+      label: 'Drone planning preview',
+    })
+    attemptSignal.throwIfAborted()
+    if (child.exitCode === 1 && child.stdout === '' && child.stderr === rejectedDiagnostic) {
+      result = { status: 'rejected' }
+    }
+    else {
+      phase = 'response'
+      if (child.exitCode !== 0 || child.stderr !== '')
+        throw new Error('worker-result')
+      result = {
+        status: 'planned',
+        preview: parsePlanningPreview(child.stdout, declaration, source),
+        worker: { sha256: worker.sha256, target: worker.target, wireVersion: 1 },
+      }
+    }
+  }
+  catch {
+    log.warn(`Drone planning preview unavailable during ${phase}`)
+  }
+  if (directory) {
+    try {
+      await rm(directory, { recursive: true, force: true })
+    }
+    catch {
+      log.warn('Drone planning preview workspace cleanup failed')
+      result = { status: 'unavailable' }
+    }
+  }
+  return attemptSignal.aborted ? { status: 'unavailable' as const } : result
+}

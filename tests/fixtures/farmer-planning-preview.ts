@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { watch } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { Auth, authCookieName } from '@stacksjs/auth'
+import { database } from '@stacksjs/config'
+import { db } from '@stacksjs/database'
+import { mail } from '@stacksjs/email'
+import { log } from '@stacksjs/logging'
+import { serverResponse } from '@stacksjs/router'
+import { injectGlobalAutoImports } from '@stacksjs/server'
+import Farm from '../../app/Models/Farm'
+import Field from '../../app/Models/Field'
+
+const privateDatabase = process.env.DB_DATABASE_PATH
+assert(privateDatabase)
+assert.equal(database.connections?.sqlite.database, privateDatabase)
+const sampleFile = process.env.FARM_DRONE_WORKER_TEST_DECLARATION
+assert(sampleFile)
+const sampleText = await Bun.file(sampleFile).text()
+const sample = JSON.parse(sampleText)
+assert.equal(sample.version, 1)
+assert.equal(sample.operation, 'agriculture-observation-plan')
+assert(process.env.FARM_DRONE_WORKER_PATH)
+
+mail.fake()
+await injectGlobalAutoImports()
+
+async function tenant(index: number) {
+  const user = await db.insertInto('users').values({
+    name: `Private operator ${index}`, email: `planning-operator-${index}@example.test`, password: 'not-a-production-password-1234',
+  }).returningAll().executeTakeFirstOrThrow()
+  const session = await Auth.loginUsingId(user.id)
+  assert(session)
+  const farm = await Farm.create({ name: `Private farm ${index}`, slug: `planning-farm-${index}`, user_id: user.id })
+  const field = await Field.create({ farm_id: farm.id, name: `Private field ${index}`, slug: `planning-field-${index}`, crop: 'Fictional crop', hectares: 123, status: 'active' })
+  assert(farm.id && field.id)
+  return { user: user.id, token: String(session.token), farmId: farm.id, fieldId: field.id }
+}
+
+const first = await tenant(1), second = await tenant(2)
+const server = Bun.serve({
+  hostname: '127.0.0.1',
+  port: 0,
+  async fetch(request) {
+    const response = await serverResponse(request)
+    assert(response instanceof Response)
+    return response
+  },
+})
+try {
+  const csrfSeed = await fetch(new URL('/api/features', server.url), { headers: { Accept: 'application/json' } })
+  const csrf = csrfSeed.headers.getSetCookie().find(value => value.startsWith('X-CSRF-Token='))?.split(';')[0]?.slice('X-CSRF-Token='.length)
+  assert(csrf, 'Native router must issue a CSRF token')
+  const post = async (raw: string, token = first.token, includeCsrf = true, extra: Record<string, string> = {}) => {
+    const headers = new Headers({ Accept: 'application/json', 'Content-Type': 'application/json', ...extra })
+    headers.set('Cookie', [`X-CSRF-Token=${csrf}`, token ? `${authCookieName()}=${token}` : ''].filter(Boolean).join('; '))
+    if (includeCsrf)
+      headers.set('X-CSRF-Token', csrf)
+    return fetch(new URL('/api/agriculture/planning-preview', server.url), { method: 'POST', headers, body: raw })
+  }
+  function requestFor({ farmId, fieldId }: { farmId: number, fieldId: number }) {
+    return JSON.stringify({ ...sample, context: { ...sample.context, farmId, fieldId } })
+  }
+
+  const input = requestFor(first)
+  assert.equal((await post(input, '', true)).status, 401)
+  assert.equal((await post(input, first.token, false)).status, 403)
+  assert.equal((await post(input, first.token, false, { Authorization: 'Bearer irrelevant' })).status, 401)
+  assert.equal((await post(requestFor(second))).status, 404)
+  assert.equal((await post(requestFor({ farmId: first.farmId, fieldId: second.fieldId }))).status, 404)
+  assert.equal((await post(`\uFEFF${input}`)).status, 400)
+  assert.equal((await post(`{"version":1,${input.slice(1)}`)).status, 400)
+  assert.equal((await post(' '.repeat(262145))).status, 413)
+  const digest = process.env.FARM_DRONE_WORKER_SHA256
+  assert(digest)
+  process.env.FARM_DRONE_WORKER_SHA256 = '0'.repeat(64)
+  assert.equal((await post(input)).status, 503)
+  process.env.FARM_DRONE_WORKER_SHA256 = digest
+
+  const result = await post(input)
+  assert.equal(result.status, 200, await result.clone().text())
+  assert.match(result.headers.get('cache-control') ?? '', /private, no-store/)
+  const resultBody = await result.json()
+  assert.equal(resultBody.data.status, 'planned')
+  assert.equal(resultBody.data.source.sha256, createHash('sha256').update(input).digest('hex'))
+  assert.equal(resultBody.data.context.fieldId, first.fieldId)
+  assert.equal(resultBody.data.plan.survey.lanes.length, 5)
+  assert.equal(resultBody.data.dispatchPerformed, false)
+  assert.equal(resultBody.data.observationPerformed, false)
+  assert.equal(resultBody.data.physicalFlightEnabled, false)
+  assert.equal(resultBody.worker.sha256, digest)
+
+  const stagingDeadline = AbortSignal.timeout(6_000)
+  const attempts = watch(tmpdir(), { signal: stagingDeadline })
+  const staging = new Promise<void>((resolve, reject) => {
+    stagingDeadline.addEventListener('abort', () => reject(new Error('Private staging did not start')), { once: true })
+    attempts.on('error', reject)
+    attempts.on('change', (event, filename) => {
+      if (event === 'rename' && filename?.startsWith('open-farming-drone-'))
+        resolve()
+    })
+  })
+  const delayed = post(input)
+  try {
+    await staging
+    await db.updateTable('fields').set({ name: 'Changed while planning' }).where('id', '=', first.fieldId).execute()
+    assert.equal((await delayed).status, 404, 'A changed revision cannot receive a delayed result')
+  }
+  finally {
+    attempts.close()
+    await delayed
+  }
+
+  await db.updateTable('fields').set({ status: 'archived' }).where('id', '=', first.fieldId).execute()
+  assert.equal((await post(input)).status, 404)
+  await db.updateTable('fields').set({ status: 'active' }).where('id', '=', first.fieldId).execute()
+  await db.updateTable('farms').set({ user_id: second.user }).where('id', '=', first.farmId).execute()
+  assert.equal((await post(input)).status, 404)
+  assert.equal((await post(input, second.token)).status, 200)
+  console.log(JSON.stringify({ oracle: 'native-farmer-planning-preview', actualWorker: true, cookieAuthorization: true, nativeCsrf: true, archivedFieldDenied: true, scopeReassignment: true, delayedRevisionDenied: true, workerDigestPinned: true }))
+  await log.flush()
+}
+finally {
+  await server.stop(true)
+}

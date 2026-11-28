@@ -108,6 +108,36 @@ jobs:
       - name: Test Suite
         run: bun run test
 
+      - name: Check out the qualified Drone source
+        uses: actions/checkout@v6
+        with:
+          repository: stacksjs/drone
+          ref: ba9a32a43b4f002c972313bac39767d10fe1389d
+          path: .ci/drone
+          persist-credentials: false
+
+      - name: Build the native Drone planning worker
+        working-directory: .ci/drone
+        run: |
+          bun install --frozen-lockfile
+          bun run runtime:cli
+
+      - name: Qualify farmer planning with native sessions and the pinned worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          trial_dir="$(mktemp -d "$RUNNER_TEMP/farmer-planning.XXXXXX")"
+          trap 'rm -rf "$trial_dir"' EXIT
+          export TMPDIR="$trial_dir"
+          export APP_ENV=test NODE_ENV=test DB_CONNECTION=sqlite DB_DATABASE_PATH="$trial_dir/planning.sqlite"
+          export FARM_DRONE_WORKER_PATH="$PWD/.ci/drone/storage/runtime-build/cli/drone"
+          export FARM_DRONE_WORKER_TEST_DECLARATION="$PWD/.ci/drone/examples/farming-plan.json"
+          export FARM_DRONE_WORKER_TARGET="$(bun --no-env-file -e 'console.log(process.platform + "-" + process.arch)')"
+          export FARM_DRONE_WORKER_SHA256="$(sha256sum "$FARM_DRONE_WORKER_PATH" | cut -d ' ' -f 1)"
+          export FARM_DRONE_WORKER_WIRE_VERSION=1
+          bun --no-install --no-env-file node_modules/@stacksjs/buddy/dist/cli.js migrate
+          bun --no-install --no-env-file tests/fixtures/farmer-planning-preview.ts
+
   deployment-target:
     if: >-
       github.event_name == 'workflow_dispatch' ||
