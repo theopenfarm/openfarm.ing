@@ -5,9 +5,9 @@ import { env } from '@stacksjs/env'
 
 // Each atomic release owns its runtime. The shared server keeps its own Bun.
 const appRuntime = './pantry/.bin/bun'
-const installAppRuntime = 'bun node_modules/ts-pantry/dist/bin/cli.js install bun.sh@1.4.4 --install-dir pantry --quiet'
+const installAppRuntime = 'bun node_modules/ts-pantry/dist/bin/cli.js install bun.sh@1.4.5 --install-dir pantry --quiet'
 const activateAppRuntime = 'export PATH="$PWD/pantry/.bin:/usr/local/bin:/usr/bin:/bin"'
-const checkAppRuntime = `${appRuntime} --eval 'if (Bun.version !== "1.4.4") throw new Error("Application requires Bun 1.4.4"); const child = Bun.spawnSync(["bun", "--version"], { stdout: "pipe", stderr: "pipe", timeout: 10000 }); if (child.exitCode !== 0 || child.stdout.toString().trim() !== "1.4.4") throw new Error("Application child commands require Bun 1.4.4"); console.log("Application Bun " + Bun.version + " including child commands")'`
+const checkAppRuntime = `${appRuntime} --eval 'if (Bun.version !== "1.4.5") throw new Error("Application requires Bun 1.4.5"); const child = Bun.spawnSync(["bun", "--version"], { stdout: "pipe", stderr: "pipe", timeout: 10000 }); if (child.exitCode !== 0 || child.stdout.toString().trim() !== "1.4.5") throw new Error("Application child commands require Bun 1.4.5"); console.log("Application Bun " + Bun.version + " including child commands")'`
 const appRuntimePath = './pantry/.bin:/usr/local/bin:/usr/bin:/bin'
 
 /**
