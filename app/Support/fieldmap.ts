@@ -223,3 +223,84 @@ export function renderTreatedBar(report: FieldReport): string {
     '</svg>',
   ].join('')
 }
+
+/**
+ * Model confidence distribution computed directly from the flight's detections.
+ *
+ * Shows the review threshold (0.75) visually so a reader can verify how many
+ * detections were high confidence versus sent to human review.
+ */
+export function renderConfidenceHistogram(report: FieldReport, title?: string): string {
+  const buckets = [
+    { label: '<75%', min: 0, max: 0.75, review: true },
+    { label: '75-82%', min: 0.75, max: 0.82, review: false },
+    { label: '82-88%', min: 0.82, max: 0.88, review: false },
+    { label: '88-94%', min: 0.88, max: 0.94, review: false },
+    { label: '94-100%', min: 0.94, max: 1.01, review: false },
+  ]
+
+  const counts = buckets.map(bucket =>
+    report.detections.filter(d => d.confidence >= bucket.min && d.confidence < bucket.max).length,
+  )
+  const maxCount = Math.max(1, ...counts)
+  const label = title ?? `Model confidence distribution across ${report.detections.length} detections`
+
+  const barWidth = 44
+  const gap = 14
+  const left = 14
+  const baseY = 86
+  const maxBarH = 62
+
+  const parts: string[] = [
+    `<svg class="tech-diagram" viewBox="0 0 310 112" role="img" aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${esc(label)}</title>`,
+    '<rect class="td-map-plate" x="2" y="2" width="306" height="108" rx="6"/>',
+    `<line class="td-grid" x1="12" y1="${baseY}" x2="298" y2="${baseY}"/>`,
+  ]
+
+  buckets.forEach((bucket, index) => {
+    const count = counts[index] ?? 0
+    const h = count > 0 ? Math.max(6, Math.round((count / maxCount) * maxBarH)) : 2
+    const x = left + index * (barWidth + gap)
+    const y = baseY - h
+    const barClass = bucket.review ? 'td-bar-review' : 'td-bar-pass'
+    parts.push(
+      `<rect class="${barClass}" x="${x}" y="${y}" width="${barWidth}" height="${h}" rx="3"/>`,
+      `<text class="td-label" x="${x + barWidth / 2}" y="${Math.max(16, y - 4)}" text-anchor="middle">${count}</text>`,
+      `<text class="td-label-muted" x="${x + barWidth / 2}" y="${baseY + 14}" text-anchor="middle">${bucket.label}</text>`,
+    )
+  })
+
+  // Vertical dashed threshold line separating human-review bucket (<75%) from accepted detections
+  const thresholdX = left + barWidth + gap / 2
+  parts.push(
+    `<line class="td-flight" x1="${thresholdX}" y1="12" x2="${thresholdX}" y2="${baseY + 4}"/>`,
+    '</svg>',
+  )
+
+  return parts.join('')
+}
+
+/**
+ * Stacked area bar for high, medium and low severity weed area.
+ */
+export function renderSeverityBar(report: FieldReport): string {
+  const high = report.detections.filter(d => d.severity === 'high').reduce((sum, d) => sum + d.area_m2, 0)
+  const medium = report.detections.filter(d => d.severity === 'medium').reduce((sum, d) => sum + d.area_m2, 0)
+  const low = report.detections.filter(d => d.severity === 'low').reduce((sum, d) => sum + d.area_m2, 0)
+  const total = Math.max(1, high + medium + low)
+
+  const highPct = (high / total) * 100
+  const medPct = (medium / total) * 100
+  const lowPct = Math.max(0, 100 - highPct - medPct)
+  const label = `Mapped weed area by severity: ${Math.round(high)} m2 high, ${Math.round(medium)} m2 medium, ${Math.round(low)} m2 low`
+
+  return [
+    `<svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="${esc(label)}"`,
+    ' style="width:100%;height:0.5rem;display:block;border-radius:3px;overflow:hidden" xmlns="http://www.w3.org/2000/svg">',
+    `<rect x="0" y="0" width="${highPct.toFixed(2)}" height="6" fill="var(--accent)"/>`,
+    `<rect x="${highPct.toFixed(2)}" y="0" width="${medPct.toFixed(2)}" height="6" fill="var(--crop)"/>`,
+    `<rect x="${(highPct + medPct).toFixed(2)}" y="0" width="${lowPct.toFixed(2)}" height="6" fill="var(--line)"/>`,
+    '</svg>',
+  ].join('')
+}

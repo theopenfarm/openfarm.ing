@@ -9,6 +9,7 @@ const description = 'Your field visits, your flights and the reports that came o
 const activeNav = 'account'
 const pagePath = '/account'
 const ogCard = 'account'
+const pageNoIndex = true
 
 const farmer = await session.currentUser()
 
@@ -58,7 +59,7 @@ const report = farmer ? await catalog.fieldReport() : null
           </ul>
         @else
           <p class="mt-4 max-w-[46ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">{t:account.noVisits}</p>
-          <a href="/contact" class="inline-flex items-center mt-6 px-5 py-3 font-semibold no-underline text-[0.95rem] text-white bg-[var(--accent)] rounded-[10px]">{t:cta.book}</a>
+          <a href="/contact" class="mt-6 btn btn-primary">{t:cta.book}</a>
         @endif
       </div>
 
@@ -89,8 +90,8 @@ const report = farmer ? await catalog.fieldReport() : null
       <p class="mt-5 leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:account.signedOutBody}</p>
 
       <div class="flex flex-wrap gap-3 mt-8">
-        <a href="/login" class="inline-flex items-center px-5 py-3 font-semibold no-underline text-[0.95rem] text-white bg-[var(--accent)] rounded-[10px]">{t:auth.signIn}</a>
-        <a href="/register" class="inline-flex items-center px-5 py-3 font-semibold no-underline text-[0.95rem] text-[var(--text)] border border-[var(--line)] rounded-[10px]">{t:auth.signUp}</a>
+        <a href="/login" class="btn btn-primary">{t:auth.signIn}</a>
+        <a href="/register" class="btn btn-ghost">{t:auth.signUp}</a>
       </div>
     </div>
   @endif

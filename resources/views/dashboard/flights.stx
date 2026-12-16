@@ -9,6 +9,7 @@ const description = 'What has been flown over your fields, and what is scheduled
 const activeNav = 'account'
 const pagePath = '/dashboard/flights'
 const ogCard = 'account'
+const pageNoIndex = true
 const railActive = 'flights'
 
 const farmer = await session.currentUser()
@@ -68,7 +69,7 @@ const flown = flights.filter(flight => flight.status !== 'scheduled')
           </form>
         </section>
 
-        <div class="mt-4 console-panels">
+        <div class="mt-4 console-panels console-panels-two">
           <section class="console-panel">
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:flights.upcoming}</h2>
@@ -125,7 +126,7 @@ const flown = flights.filter(flight => flight.status !== 'scheduled')
   <section class="mx-auto pb-24 pt-14 px-5 md:pt-20 max-w-[1240px]">
     <div class="max-w-[46ch]">
       <h1 class="mt-4 leading-[1.07] text-[2.1rem] sm:text-[2.5rem]">{t:account.signedOutTitle}</h1>
-      <a href="/login" class="inline-flex items-center mt-8 px-5 py-3 font-semibold no-underline text-[0.95rem] text-white bg-[var(--accent)] rounded-[10px]">{t:auth.signIn}</a>
+      <a href="/login" class="mt-8 btn btn-primary">{t:auth.signIn}</a>
     </div>
   </section>
 @endif

@@ -33,13 +33,13 @@ export default new Action({
 
     if (name.length < 2) {
       return html
-        ? seeOther('/contact#book')
+        ? seeOther('/contact?e=name#book')
         : { success: false, message: 'Please give us a name we can use.' }
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return html
-        ? seeOther('/contact#book')
+        ? seeOther('/contact?e=email#book')
         : { success: false, message: 'That email address does not look right.' }
     }
 
@@ -64,7 +64,7 @@ export default new Action({
       // it belongs. Echoing a database error back would leak schema.
       console.error('[DemoRequestAction] could not record enquiry:', error instanceof Error ? error.message : error)
       return html
-        ? seeOther('/contact#book')
+        ? seeOther('/contact?e=error#book')
         : { success: false, message: 'We could not record that. Try again, or email hello@openfarm.ing.' }
     }
 

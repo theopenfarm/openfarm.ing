@@ -16,6 +16,9 @@ const subscribeSource = 'field-report'
 // under the same detections. Falls back to the plain map when there is none.
 const fullMap = report ? fieldmap.renderFieldMapSwitch(report, { title: `Weed map of ${report.field} with detections and treatment zones` }) : ''
 const treatedBar = report ? fieldmap.renderTreatedBar(report) : ''
+const confidenceChart = report ? fieldmap.renderConfidenceHistogram(report) : ''
+const severityBar = report ? fieldmap.renderSeverityBar(report) : ''
+const lowConfidenceCount = report ? report.detections.filter(d => d.confidence < 0.75).length : 0
 
 // The detection table would be 98 rows, which is a data dump rather than a
 // report. The severity summary answers the question people actually have,
@@ -155,7 +158,10 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
       <p class="mt-1.5 max-w-[44ch] leading-relaxed text-[0.88rem] text-[var(--text-3)]">
         Severity follows mapped area: over 900 m² is high, over 260 m² is medium.
       </p>
-      <ul class="mt-5 p-0 list-none divide-[var(--line)] divide-y">
+      <div class="mt-4">
+        {!! severityBar !!}
+      </div>
+      <ul class="mt-4 p-0 list-none divide-[var(--line)] divide-y">
         @foreach (bySeverity as row)
           <li class="flex gap-4 items-baseline justify-between py-3">
             <span class="capitalize font-semibold text-[0.97rem]">{{ row.level }}</span>
@@ -163,6 +169,16 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
           </li>
         @endforeach
       </ul>
+
+      <div class="mt-8 pt-7 border-[var(--line)] border-t">
+        <h3 class="text-[1.15rem]">{t:fieldReport.confidenceDist}</h3>
+        <p class="mt-1.5 max-w-[46ch] leading-relaxed text-[0.85rem] text-[var(--text-2)]">
+          {t:fieldReport.confidenceDistBodyBefore} {{ lowConfidenceCount }} {t:fieldReport.confidenceDistBodyAfter}
+        </p>
+        <div class="mt-4">
+          {!! confidenceChart !!}
+        </div>
+      </div>
     </div>
   </div>
 </section>

@@ -2,6 +2,7 @@
 const nodePath = require('node:path')
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
+const diagrams = await import(nodePath.join(process.cwd(), 'app/Support/diagrams.ts'))
 
 const title = 'How it works - Open Farming'
 const description = 'The loop, in order: an aircraft flies a fixed route, models locate the problem, the findings become a prescription, and the machine you already own treats only the marked ground.'
@@ -17,6 +18,7 @@ const stageScan = report ? fieldmap.renderFieldMap(report, { title: 'The field b
 const stageDetect = report ? fieldmap.renderFieldMap(report, { title: 'Every weed detection from the flight, sized by mapped area', showZones: false }) : ''
 const stageZones = report ? fieldmap.renderFieldMap(report, { title: 'Detections clustered into the treatment zones a boom can resolve', showDetections: false }) : ''
 const stageTreat = report ? fieldmap.renderFieldMap(report, { title: 'The finished prescription: zones over detections' }) : ''
+const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pipeline: sensor flight, model confidence score, human review or authorisation gate, and logged action')
 </script>
 
 @layout('layouts/site')
@@ -82,6 +84,23 @@ const stageTreat = report ? fieldmap.renderFieldMap(report, { title: 'The finish
   </div>
 </section>
 @endif
+
+<!-- Human-in-the-loop and regulatory gate. -->
+<section class="mx-auto pt-14 px-5 max-w-[1240px] reveal">
+  <div class="p-6 md:p-8 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    <div class="flex flex-wrap gap-4 items-end justify-between mb-6">
+      <div>
+        <span class="chip">{t:howItWorks.gateChip}</span>
+        <h2 class="mt-3 max-w-[26ch] text-[1.5rem] md:text-[1.85rem]">{t:howItWorks.gateTitle}</h2>
+      </div>
+      <div class="flex flex-wrap gap-2.5">
+        <a href="/playground/herding" class="btn btn-ghost">{t:home.herdingCta}</a>
+        <a href="/features/non-lethal-protection" class="btn btn-ghost">{t:home.protectionCta}</a>
+      </div>
+    </div>
+    {!! gateDiagram !!}
+  </div>
+</section>
 
 <!-- Who does what. A plain two-column split, no cards. -->
 <section class="mt-10 py-16 md:py-20 bg-[var(--panel)] border-[var(--line)] border-y">

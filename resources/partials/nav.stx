@@ -53,6 +53,7 @@ const navFarmer = await navSession.currentUser()
                 {t:megaMenu.flightBody}
               </p>
               <a href="/how-it-works" class="mt-4 w-full btn btn-primary">{t:cta.howItWorks}</a>
+              <a href="/docs/" data-stx-no-router class="mt-2 w-full btn btn-ghost">{t:footer.docs}</a>
             </div>
           </div>
         </div>

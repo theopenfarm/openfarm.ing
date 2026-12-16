@@ -25,7 +25,11 @@ function backTo(request: RequestInstance, outcome: string): Response {
   // query string to decide what to say. A real path can.
   if (outcome === 'invalid') {
     const source = String(request.get('source') || 'footer')
-    return seeOther(source === 'field-report' ? '/field-report#subscribe' : '/#subscribe')
+    if (source === 'field-report')
+      return seeOther('/field-report#subscribe-field-report')
+    if (source === 'booked')
+      return seeOther('/booked#subscribe-booked')
+    return seeOther('/#subscribe-footer')
   }
 
   return seeOther('/subscribed')
@@ -43,10 +47,10 @@ export default new Action({
     // is generous for a real human filling the same form repeatedly.
     await rateLimit('email-subscribe', 10).per('minute')
 
-    const email = request.get('email')
-    const source = request.get('source') || 'homepage'
+    const email = String(request.get('email') || '').trim().toLowerCase().slice(0, 255)
+    const source = String(request.get('source') || 'homepage').trim().slice(0, 80)
 
-    if (!email || !email.includes('@')) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       if (wantsHtml(request))
         return backTo(request, 'invalid')
 

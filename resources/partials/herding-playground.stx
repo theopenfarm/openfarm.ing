@@ -150,6 +150,19 @@
     <a href="/features/automated-herding">the capability</a> for how a move is planned, authorised
     and flown.
   </p>
+
+  <div class="grid gap-4 sm:grid-cols-2 mt-10">
+    <a href="/features/non-lethal-protection" class="block p-6 no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors">
+      <p class="mega-col-title">{t:home.protectionChip}</p>
+      <p class="mt-2 font-semibold text-[1.05rem] text-[var(--text)]">{t:home.protectionTitle}</p>
+      <p class="mt-1.5 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:features.non-lethal-protection.summary}</p>
+    </a>
+    <a href="/features/livestock-and-fences" class="block p-6 no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors">
+      <p class="mega-col-title">{t:groups.features.operate.label}</p>
+      <p class="mt-2 font-semibold text-[1.05rem] text-[var(--text)]">{t:features.livestock-and-fences.name}</p>
+      <p class="mt-1.5 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:features.livestock-and-fences.summary}</p>
+    </a>
+  </div>
 </section>
 @else
 <section class="mx-auto px-5 py-20 max-w-[1240px]">

@@ -99,7 +99,12 @@
     "limitsP1": "Drones bespuiten uw akkerbouwpercelen niet. Toediening van gewasbeschermingsmiddelen vanuit de lucht is onder Duits en EU-recht standaard verboden, met nauwe uitzonderingen vooral op steile wijngaarden. Onze kaarten zijn gebouwd voor de spuit, strooier en schoffel die u al bezit en mag inzetten.",
     "limitsP2": "Wij publiceren geen vast besparingspercentage. Wat een gerichte aanpak bespaart hangt af van uw onkruiddruk, uw schema en uw machine, en elk getal hier zou het perceel van iemand anders zijn. Wat wij wel publiceren is de meting: behandeld oppervlak tegenover totaal oppervlak, bij elke werkgang op uw percelen.",
     "limitsP3": "Een onzeker model wordt geen advies. Vondsten onder de betrouwbaarheidsgrens gaan eerst langs een menselijke beoordelaar voordat ze u bereiken, en elke vondst draagt zijn score zodat u ziet welke keuzes krap waren.",
-    "limitsP4": "Beschermingsvluchten zijn strikt niet-dodelijk en vliegen nooit buiten de lokale natuur- en luchtvaartregels. De cijfers en kuddesimulaties op deze site komen uit gemodelleerde demonstraties en zijn overal zo aangeduid, zodat u de exacte logica kunt controleren."
+    "limitsP4": "Beschermingsvluchten zijn strikt niet-dodelijk en vliegen nooit buiten de lokale natuur- en luchtvaartregels. De cijfers en kuddesimulaties op deze site komen uit gemodelleerde demonstraties en zijn overal zo aangeduid, zodat u de exacte logica kunt controleren.",
+    "payloadChip": "Open hardwarebasis",
+    "payloadTitle": "Eén toestel, modulaire ladingen voor elk seizoen",
+    "payloadBody": "Akkerverkenning, reekalfredding bij zonsopgang, geautomatiseerd vee verplaatsen en niet-dodelijke bescherming vliegen allemaal op hetzelfde RTK-toestel. Een wissel van de lading verandert de taak zonder vier aparte vloten te kopen.",
+    "payloadBuildGuide": "Lees de hardware-bouwgids",
+    "payloadCaption": "Snelwissel-ladingarchitectuur gedeeld over alle twintig toepassingen."
   },
   "subscribe": {
     "title": "Veldnotities",
@@ -137,7 +142,10 @@
     "hectares": "Hectare",
     "hectaresHelp": "Ongeveer is genoeg.",
     "message": "Van welk perceel heeft u last?",
-    "privacy": "Wij gebruiken dit om te antwoorden en het bezoek te plannen. Verder niets, en niemand anders."
+    "privacy": "Wij gebruiken dit om te antwoorden en het bezoek te plannen. Verder niets, en niemand anders.",
+    "errorName": "Vul een naam van minstens twee tekens in zodat wij weten wie wij bellen.",
+    "errorEmail": "Dat e-mailadres ziet er niet juist uit. Controleer het en probeer opnieuw.",
+    "errorGeneral": "Dat kon nu niet worden opgeslagen. Probeer opnieuw of mail hello@openfarm.ing."
   },
   "booked": {
     "title": "Geboekt. Wij nemen contact op.",
@@ -1049,7 +1057,10 @@
     "minutesAirborne": "minuten in de lucht",
     "viewPlan": "Kaart",
     "viewImagery": "Luchtbeeld",
-    "imageryCaption": "Samengesteld uit de vlucht, {resolution} cm/px"
+    "imageryCaption": "Samengesteld uit de vlucht, {resolution} cm/px",
+    "confidenceDist": "Verdeling van modelzekerheid",
+    "confidenceDistBodyBefore": "Elke detectie behoudt haar score. Vondsten onder 75% (",
+    "confidenceDistBodyAfter": "bij deze vlucht) gaan naar een menselijke beoordelaar voordat ze op een kaart komen."
   },
   "groups": {
     "features": {
@@ -1183,7 +1194,9 @@
     "yours4": "De kalender. Verzet een vlucht, sla een venster over, voeg een perceel toe.",
     "limits": "De grenzen, vooraf benoemd",
     "startOne": "Begin met één perceel en één vlucht",
-    "title": "Vier stappen, en aan het eind een kaart"
+    "title": "Vier stappen, en aan het eind een kaart",
+    "gateChip": "Menselijke controle",
+    "gateTitle": "Elke onzekere vondst en elke veevlucht passeert een menselijke poort"
   },
   "pricing": {
     "movesNumber": "Wat de prijs bepaalt",
@@ -1222,6 +1235,7 @@
   },
   "featuresPage": {
     "unsure": "Niet zeker wat uw seizoen hiervan nodig heeft",
+    "unsureBody": "De vluchtkalender wordt opgebouwd rond uw gewas, niet rond een pakket. Begin liever bij uw bedrijfstype.",
     "browseByOp": "Blader op werkgang",
     "ledeBefore": "Een vaste route vliegen, vinden wat er mis is, iets opleveren waarmee een machine kan werken. Wat er tussen de",
     "ledeAfter": "diensten hieronder verandert, is de sensor aan het toestel en waar het model naar zoekt.",
@@ -1230,6 +1244,7 @@
   },
   "useCasesPage": {
     "notListed": "Uw bouwplan staat niet in deze lijst",
+    "notListedBody": "Het meeste geldt alsnog. Noem uw gewas en hectares en wij zeggen eerlijk welke toepassingen zichzelf terugverdienen en welke niet.",
     "titleBefore": "Hetzelfde platform, op",
     "titleAfter": "manieren ingericht",
     "lede": "Een tarweperceel en een hopveld hebben vrijwel niets gemeen behalve dat beide gevlogen worden. Elke toepassing hieronder heeft zijn eigen vluchtkalender, eigen instrumenten en een eigen lijst van wat de moeite van het kijken waard is."
@@ -1248,7 +1263,9 @@
     "seeAll": "Bekijk alle diensten",
     "oneFlight": "Eén vlucht,",
     "weeds": "onkruiden,",
-    "zones": "zones"
+    "zones": "zones",
+    "buildGuide": "Lees onderdelenlijst en bouwgids",
+    "measuresNote": "Metingen die deze toepassing op uw percelen oplevert. Metingen, geen beloftes."
   },
   "useCaseDetail": {
     "wrong": "Wat er werkelijk misgaat",
@@ -1257,7 +1274,8 @@
     "endWith": "Wat u er uiteindelijk aan overhoudt",
     "notFound": "Die toepassing bestaat niet",
     "seeAll": "Bekijk alle toepassingen",
-    "setup": "Hoe wij het inrichten"
+    "setup": "Hoe wij het inrichten",
+    "outcomesNote": "Vastgelegd op uw percelen, vlucht na vlucht. Geen projectie."
   },
   "capabilities": {
     "title": "Mogelijkheden",

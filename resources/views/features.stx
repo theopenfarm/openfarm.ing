@@ -57,8 +57,7 @@ const description = `${total} agricultural capabilities in development: explore 
     <div>
       <h2 class="max-w-[22ch] text-[1.6rem] md:text-[1.9rem]">{t:featuresPage.unsure}</h2>
       <p class="mt-2 max-w-[52ch] leading-relaxed text-[0.98rem] text-[var(--text-2)]">
-        The flight calendar is built around your crop, not around a package. Start from your
-        operation instead.
+        {t:featuresPage.unsureBody}
       </p>
     </div>
     <a href="/use-cases" class="btn btn-primary">{t:featuresPage.browseByOp}</a>

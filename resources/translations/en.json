@@ -99,7 +99,12 @@
     "limitsP1": "Drones do not spray your arable fields. Aerial application of plant protection products is prohibited by default under German and EU law, with narrow exemptions, most of them for steep vineyard terrain. Our maps are built for the sprayer, spreader and hoe you already own and are already permitted to use.",
     "limitsP2": "We do not publish a savings percentage. What a targeted programme saves depends on your weed pressure, your programme and your machine, and any number printed here would be someone else's field. What we do publish is the measurement: treated area against total area, every pass, on your fields.",
     "limitsP3": "A model that is unsure does not become a recommendation. Detections below the confidence threshold go to a human reviewer before they reach you, and every finding carries the score it was given, so you can see which calls were close.",
-    "limitsP4": "Protection flights are strictly non-lethal and never operate outside local wildlife and aviation law. The figures and herding runs on this site come from modelled demonstrations, labelled wherever they appear, so you can inspect the exact logic before anything flies."
+    "limitsP4": "Protection flights are strictly non-lethal and never operate outside local wildlife and aviation law. The figures and herding runs on this site come from modelled demonstrations, labelled wherever they appear, so you can inspect the exact logic before anything flies.",
+    "payloadChip": "Open hardware bus",
+    "payloadTitle": "One airframe, modular payloads for every season",
+    "payloadBody": "Arable scouting, dawn wildlife rescue, automated herding and non-lethal protection all fly on the same RTK airframe. Swapping the payload bay changes the job without buying four separate fleets.",
+    "payloadBuildGuide": "Read the hardware build guide",
+    "payloadCaption": "Quick-release payload architecture shared across all twenty capabilities."
   },
   "subscribe": {
     "title": "Field notes",
@@ -137,7 +142,10 @@
     "hectares": "Hectares",
     "hectaresHelp": "Roughly is fine.",
     "message": "What is the field that annoys you",
-    "privacy": "We use this to reply and to plan the visit. Nothing else, and nobody else."
+    "privacy": "We use this to reply and to plan the visit. Nothing else, and nobody else.",
+    "errorName": "Please enter a name of at least two characters so we know who we are calling.",
+    "errorEmail": "That email address does not look right. Please check it and try again.",
+    "errorGeneral": "We could not record that right now. Try again, or email hello@openfarm.ing."
   },
   "booked": {
     "title": "Booked. We will be in touch.",
@@ -1049,7 +1057,10 @@
     "minutesAirborne": "minutes airborne",
     "viewPlan": "Plan",
     "viewImagery": "Imagery",
-    "imageryCaption": "Stitched from the flight at {resolution} cm/px"
+    "imageryCaption": "Stitched from the flight at {resolution} cm/px",
+    "confidenceDist": "Model confidence distribution",
+    "confidenceDistBodyBefore": "Every detection keeps its score. Findings below 75% (",
+    "confidenceDistBodyAfter": "on this flight) route to human review before reaching a prescription."
   },
   "groups": {
     "features": {
@@ -1183,7 +1194,9 @@
     "yours4": "The calendar. Move a flight, skip a window, add a field.",
     "limits": "The limits, stated up front",
     "startOne": "Start with one field and one flight",
-    "title": "Four steps, and a map at the end of them"
+    "title": "Four steps, and a map at the end of them",
+    "gateChip": "Human-in-the-loop",
+    "gateTitle": "Every uncertain finding and every livestock flight passes a human gate"
   },
   "pricing": {
     "movesNumber": "What moves the number",
@@ -1222,6 +1235,7 @@
   },
   "featuresPage": {
     "unsure": "Not sure which of these your season needs",
+    "unsureBody": "The flight calendar is built around your crop, not around a package. Start from your operation instead.",
     "browseByOp": "Browse by operation",
     "ledeBefore": "Fly a fixed route, find what is wrong, produce something a machine can act on. What changes between the",
     "ledeAfter": "capabilities below is the sensor on the aircraft and what the model is looking for.",
@@ -1230,6 +1244,7 @@
   },
   "useCasesPage": {
     "notListed": "Your rotation is not on this list",
+    "notListedBody": "Most of it still applies. Tell us the crop and the hectares and we will say plainly which capabilities earn their keep and which do not.",
     "titleBefore": "The same platform, set up",
     "titleAfter": "different ways",
     "lede": "A wheat field and a hop yard have almost nothing in common except that both are flown. Each operation below has its own flight calendar, its own instruments and its own set of things worth looking for."
@@ -1248,7 +1263,9 @@
     "seeAll": "See all capabilities",
     "oneFlight": "One flight,",
     "weeds": "weeds,",
-    "zones": "zones"
+    "zones": "zones",
+    "buildGuide": "Read parts list and build guide",
+    "measuresNote": "Readings this capability produces on your fields. Measurements, not promises."
   },
   "useCaseDetail": {
     "wrong": "What actually goes wrong",
@@ -1257,7 +1274,8 @@
     "endWith": "What you end up with",
     "notFound": "That use case does not exist",
     "seeAll": "See all use cases",
-    "setup": "How we set it up"
+    "setup": "How we set it up",
+    "outcomesNote": "Recorded on your fields, flight by flight. Not a projection."
   },
   "capabilities": {
     "title": "Capabilities",

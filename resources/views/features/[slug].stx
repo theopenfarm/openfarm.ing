@@ -42,6 +42,9 @@ const protectionVisual = feature && feature.slug === 'non-lethal-protection'
 const thermalVisual = feature && feature.slug === 'wildlife-rescue'
   ? diagrams.renderThermalSearchDiagram('Dawn thermal search pinning warm fawn signatures in tall grassland')
   : ''
+const capabilitySchematic = feature && !report && !hasPlayground && !protectionVisual && !thermalVisual
+  ? diagrams.renderCapabilityDiagram(feature.slug, `Technical schematic for ${feature.slug}`)
+  : ''
 const detailMap = report
   ? fieldmap.renderFieldMap(report, { title: `Weed map of ${report.field}: ${report.detections.length} detections across ${report.zones.length} treatment zones` })
   : ''
@@ -185,6 +188,26 @@ const siblings = feature
       </section>
     @endif
 
+    @if (capabilitySchematic)
+      <section class="py-14 bg-[var(--bg-2)] border-[var(--line)] border-y reveal">
+        <div class="grid gap-10 lg:grid-cols-[0.95fr_1.1fr] lg:items-center mx-auto px-5 max-w-[1240px]">
+          <div>
+            <span class="chip">{{ categoryLabel }}</span>
+            <h2 class="mt-4 max-w-[20ch] text-[1.7rem] md:text-[2rem]">{{ feature.tagline }}</h2>
+            <p class="mt-4 max-w-[48ch] leading-relaxed text-[0.98rem] text-[var(--text-2)]">
+              {{ feature.summary }}
+            </p>
+            <div class="flex flex-wrap gap-3 mt-7">
+              <a href="/docs/features/{{ feature.slug }}" data-stx-no-router class="btn btn-ghost">{t:featureDetail.buildGuide}</a>
+            </div>
+          </div>
+          <figure class="m-0 p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+            {!! capabilitySchematic !!}
+          </figure>
+        </div>
+      </section>
+    @endif
+
     <!-- How it runs: the steps, then the instruments and outputs side by side. -->
     <section class="mx-auto px-5 py-16 md:py-20 max-w-[1240px] reveal">
       <h2 class="max-w-[20ch] text-[1.7rem] md:text-[2.1rem]">{t:featureDetail.howRuns}</h2>
@@ -222,7 +245,7 @@ const siblings = feature
         <div>
           <h2 class="text-[1.15rem]">{t:featureDetail.measures}</h2>
           <p class="mt-1.5 leading-relaxed text-[0.85rem] text-[var(--text-3)]">
-            Readings this capability produces on your fields. Measurements, not promises.
+            {t:featureDetail.measuresNote}
           </p>
           <ul class="mt-4 p-0 space-y-2.5 list-none">
             @foreach (feature.readings as reading)

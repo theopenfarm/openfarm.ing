@@ -170,3 +170,235 @@ export function renderProtectionDiagram(title: string): string {
     '</svg>',
   ].join('')
 }
+
+/**
+ * One airframe, modular payloads schematic.
+ *
+ * Explains visually why scouting, wildlife rescue, automated herding and
+ * non-lethal protection share one open airframe and swap payloads per job.
+ */
+export function renderPayloadMatrixDiagram(title: string): string {
+  const payloads = [
+    { x: 18, label: 'RGB 1 CM/PX', sub: 'Weeds, yield, mapping' },
+    { x: 162, label: '5-BAND MS', sub: 'Disease, nitrogen, soil' },
+    { x: 306, label: 'THERMAL', sub: 'Wildlife, frost, leaks' },
+    { x: 450, label: 'AUDIO + SPOT', sub: 'Herding, non-lethal' },
+  ]
+
+  const parts: string[] = [
+    `<svg class="tech-diagram" viewBox="0 0 584 214" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${esc(title)}</title>`,
+    '<rect class="td-map-plate" x="4" y="4" width="576" height="206" rx="8"/>',
+    // Top shared airframe bus
+    '<rect class="td-field" x="176" y="22" width="232" height="44" rx="6"/>',
+    '<circle class="td-drone" cx="204" cy="44" r="5"/>',
+    '<circle class="td-drone-ring" cx="204" cy="44" r="11"/>',
+    '<text class="td-label" x="226" y="40">SHARED RTK AIRFRAME</text>',
+    '<text class="td-label-muted" x="226" y="54">QUICK-RELEASE PAYLOAD BAY</text>',
+    // Distribution rail
+    '<line class="td-fence" x1="292" y1="66" x2="292" y2="96"/>',
+    '<line class="td-fence" x1="80" y1="96" x2="512" y2="96"/>',
+  ]
+
+  for (const payload of payloads) {
+    const cx = payload.x + 62
+    parts.push(
+      `<line class="td-flight" x1="${cx}" y1="96" x2="${cx}" y2="122"/>`,
+      `<circle class="td-waypoint" cx="${cx}" cy="122" r="3"/>`,
+      `<rect class="td-card" x="${payload.x}" y="128" width="124" height="62" rx="6"/>`,
+      `<text class="td-label" x="${payload.x + 10}" y="152">${payload.label}</text>`,
+      `<text class="td-label-muted" x="${payload.x + 10}" y="170">${payload.sub}</text>`,
+    )
+  }
+
+  parts.push('</svg>')
+  return parts.join('')
+}
+
+/**
+ * Human-in-the-loop and regulatory gate diagram for How It Works.
+ */
+export function renderSafetyGateDiagram(title: string): string {
+  const nodes = [
+    { x: 16, tag: '01', name: 'SENSOR FLIGHT', sub: 'Fixed RTK grid', accent: false },
+    { x: 158, tag: '02', name: 'MODEL SCORE', sub: 'Confidence per find', accent: false },
+    { x: 300, tag: '03', name: 'HUMAN GATE', sub: 'Review or authorise', accent: true },
+    { x: 442, tag: '04', name: 'LOGGED ACTION', sub: 'Machine or non-lethal', accent: false },
+  ]
+
+  const parts: string[] = [
+    `<svg class="tech-diagram" viewBox="0 0 584 128" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${esc(title)}</title>`,
+    '<rect class="td-map-plate" x="4" y="4" width="576" height="120" rx="8"/>',
+  ]
+
+  nodes.forEach((node, index) => {
+    const cls = node.accent ? 'td-card-accent' : 'td-card'
+    parts.push(
+      `<rect class="${cls}" x="${node.x}" y="22" width="124" height="72" rx="6"/>`,
+      `<text class="td-label" x="${node.x + 10}" y="42">${node.tag}</text>`,
+      `<text class="td-label" x="${node.x + 10}" y="60">${node.name}</text>`,
+      `<text class="td-label-muted" x="${node.x + 10}" y="78">${node.sub}</text>`,
+    )
+    if (index < nodes.length - 1) {
+      const x1 = node.x + 124
+      const x2 = nodes[index + 1]!.x
+      parts.push(
+        `<line class="td-flight" x1="${x1}" y1="58" x2="${x2}" y2="58"/>`,
+        `<path class="td-retreat" d="M ${x2 - 6} 53 L ${x2 - 1} 58 L ${x2 - 6} 63"/>`,
+      )
+    }
+  })
+
+  parts.push(
+    '<text class="td-label-muted" x="18" y="114">LOW CONFIDENCE -> HUMAN REVIEW  |  LIVESTOCK MOVES -> EXPLICIT SIGN-OFF  |  EVERY ACTION -> AUDIT TRAIL</text>',
+    '</svg>',
+  )
+  return parts.join('')
+}
+
+/**
+ * Capability-specific technical schematic for every entry in the catalog.
+ */
+export function renderCapabilityDiagram(slug: string, title: string): string {
+  if (slug === 'non-lethal-protection')
+    return renderProtectionDiagram(title)
+
+  if (slug === 'wildlife-rescue')
+    return renderThermalSearchDiagram(title)
+
+  // Multispectral divergence: disease, pest, soil compaction
+  if (slug === 'plant-disease-detection' || slug === 'pest-monitoring' || slug === 'soil-compaction') {
+    return [
+      `<svg class="tech-diagram" viewBox="0 0 360 200" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+      `<title>${esc(title)}</title>`,
+      '<rect class="td-map-plate" x="6" y="6" width="348" height="188" rx="8"/>',
+      '<polygon class="td-field" points="24,26 220,20 228,162 30,168"/>',
+      // Divergent stress patches
+      '<ellipse class="td-heat-outer" cx="152" cy="76" rx="34" ry="22"/>',
+      '<ellipse class="td-heat-inner" cx="152" cy="76" rx="18" ry="11"/>',
+      '<circle class="td-dot" cx="152" cy="76" r="3.5"/>',
+      '<ellipse class="td-heat-outer" cx="84" cy="126" rx="22" ry="15"/>',
+      '<circle class="td-dot" cx="84" cy="126" r="3"/>',
+      // Ranked scouting path
+      '<path class="td-flight" d="M 38 156 L 84 126 L 152 76"/>',
+      '<circle class="td-waypoint" cx="38" cy="156" r="3.2"/>',
+      // Right-hand spectral comparison bars
+      '<rect class="td-card" x="242" y="26" width="98" height="138" rx="6"/>',
+      '<text class="td-label" x="252" y="44">RED-EDGE / NIR</text>',
+      '<rect class="td-bar-pass" x="252" y="56" width="76" height="10" rx="2"/>',
+      '<text class="td-label-muted" x="252" y="78">BASELINE 0.84</text>',
+      '<rect class="td-bar-review" x="252" y="92" width="46" height="10" rx="2"/>',
+      '<text class="td-label-muted" x="252" y="114">ANOMALY 0.52</text>',
+      '<text class="td-label" x="252" y="142">SCOUT ROUTE</text>',
+      '<text class="td-label-muted" x="252" y="156">2 ZONES RANKED</text>',
+      '<text class="td-label-muted" x="24" y="185">COMPARED AGAINST FIELD HISTORY, NOT A GENERIC THRESHOLD</text>',
+      '</svg>',
+    ].join('')
+  }
+
+  // Variable rate, terrain, seeding, yield counting
+  if (slug === 'precision-fertilisation' || slug === 'field-mapping' || slug === 'drone-seeding' || slug === 'yield-forecasting') {
+    return [
+      `<svg class="tech-diagram" viewBox="0 0 360 200" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+      `<title>${esc(title)}</title>`,
+      '<rect class="td-map-plate" x="6" y="6" width="348" height="188" rx="8"/>',
+      '<polygon class="td-field" points="24,26 334,22 338,164 28,168"/>',
+      // Contoured management zones
+      '<path class="td-zone" d="M 48 54 C 110 38 172 52 214 84 C 240 104 202 146 138 148 C 78 150 38 112 48 54 Z"/>',
+      '<path class="td-standoff" d="M 218 40 C 276 34 320 62 316 110 C 312 146 254 156 226 132 C 204 114 188 54 218 40 Z"/>',
+      // Contour / flow lines
+      '<path class="td-grid" d="M 32 76 Q 180 56 332 82"/>',
+      '<path class="td-grid" d="M 30 118 Q 184 98 334 124"/>',
+      '<text class="td-label" x="86" y="96">ZONE A: HIGH</text>',
+      '<text class="td-label" x="234" y="96">ZONE B: BASE</text>',
+      '<text class="td-label-muted" x="24" y="185">MANAGEMENT ZONES DERIVED FROM MEASURED CANOPY AND TERRAIN</text>',
+      '</svg>',
+    ].join('')
+  }
+
+  // Thermal cold-pocket / irrigation anomaly
+  if (slug === 'irrigation-analysis' || slug === 'frost-protection') {
+    return [
+      `<svg class="tech-diagram" viewBox="0 0 360 200" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+      `<title>${esc(title)}</title>`,
+      '<rect class="td-map-plate" x="6" y="6" width="348" height="188" rx="8"/>',
+      '<polygon class="td-field" points="24,26 334,26 334,162 24,162"/>',
+      '<path class="td-grid" d="M 24 60 L 334 60 M 24 94 L 334 94 M 24 128 L 334 128"/>',
+      // Thermal anomaly pockets
+      '<circle class="td-heat-outer" cx="106" cy="112" r="34"/>',
+      '<circle class="td-heat-inner" cx="106" cy="112" r="18"/>',
+      '<circle class="td-dot" cx="106" cy="112" r="4"/>',
+      '<circle class="td-standoff" cx="256" cy="68" r="28"/>',
+      '<circle class="td-waypoint" cx="256" cy="68" r="4"/>',
+      '<text class="td-label" x="72" y="156">STRESS / POCKET</text>',
+      '<text class="td-label" x="224" y="108">REFERENCE</text>',
+      '<text class="td-label-muted" x="24" y="185">RADIOMETRIC THERMAL NORMALISED AGAINST AMBIENT PROBE</text>',
+      '</svg>',
+    ].join('')
+  }
+
+  // Bird deterrence: block cameras + varied approach arcs
+  if (slug === 'bird-deterrence') {
+    return [
+      `<svg class="tech-diagram" viewBox="0 0 360 200" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+      `<title>${esc(title)}</title>`,
+      '<rect class="td-map-plate" x="6" y="6" width="348" height="188" rx="8"/>',
+      '<polygon class="td-field" points="28,32 256,28 260,158 32,162"/>',
+      // Crop rows
+      '<path class="td-grid" d="M 48 32 L 50 160 M 92 31 L 94 160 M 136 30 L 138 159 M 180 29 L 182 159 M 224 28 L 226 158"/>',
+      // Fixed block trigger camera
+      '<rect class="td-sensor" x="28" y="34" width="10" height="10" rx="2"/>',
+      '<path class="td-sensor-fov" d="M 38 39 L 194 56 L 172 132 Z"/>',
+      // Varied flight trajectories
+      '<path class="td-flight" d="M 314 146 C 270 112 224 94 176 88"/>',
+      '<path class="td-flight-alt" d="M 314 146 C 276 58 228 46 176 88"/>',
+      '<rect class="td-dock" x="308" y="140" width="14" height="14" rx="3"/>',
+      '<circle class="td-drone" cx="212" cy="96" r="4.5"/>',
+      '<circle class="td-intrusion-ring" cx="164" cy="88" r="14"/>',
+      '<path class="td-retreat" d="M 164 70 L 164 40 M 158 46 L 164 40 L 170 46"/>',
+      '<text class="td-label-muted" x="24" y="185">VARIED APPROACH PATHS TRIGGERED BY EDGE FLOCK DETECTION</text>',
+      '</svg>',
+    ].join('')
+  }
+
+  // Pollination support: controlled slow canopy airflow passes
+  if (slug === 'pollination-support') {
+    return [
+      `<svg class="tech-diagram" viewBox="0 0 360 200" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+      `<title>${esc(title)}</title>`,
+      '<rect class="td-map-plate" x="6" y="6" width="348" height="188" rx="8"/>',
+      '<polygon class="td-field" points="28,30 332,30 332,158 28,158"/>',
+      '<path class="td-grid" d="M 28 62 L 332 62 M 28 94 L 332 94 M 28 126 L 332 126"/>',
+      '<path class="td-flight" d="M 48 46 L 308 46 C 320 46 320 78 308 78 L 52 78 C 40 78 40 110 52 110 L 308 110"/>',
+      '<rect class="td-swath" x="150" y="66" width="44" height="24" rx="4"/>',
+      '<circle class="td-drone" cx="172" cy="78" r="4.5"/>',
+      '<text class="td-label-muted" x="24" y="185">LOW-SPEED CANOPY PASSES TIMED TO BLOOM STAGING</text>',
+      '</svg>',
+    ].join('')
+  }
+
+  // Docked fleet, flights as a service, livestock patrols
+  if (slug === 'autonomous-network' || slug === 'drone-service' || slug === 'livestock-and-fences') {
+    return [
+      `<svg class="tech-diagram" viewBox="0 0 360 200" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+      `<title>${esc(title)}</title>`,
+      '<rect class="td-map-plate" x="6" y="6" width="348" height="188" rx="8"/>',
+      // Battery range circle around central dock
+      '<circle class="td-standoff" cx="180" cy="96" r="78"/>',
+      // Scattered blocks inside coverage radius
+      '<polygon class="td-field" points="48,46 122,42 126,96 52,100"/>',
+      '<polygon class="td-field" points="228,38 308,44 302,102 232,96"/>',
+      '<polygon class="td-field" points="118,124 238,120 244,162 114,164"/>',
+      // Patrol tracks from dock
+      '<path class="td-flight" d="M 180 96 L 88 70 M 180 96 L 268 70 M 180 96 L 178 142"/>',
+      '<rect class="td-dock" x="171" y="87" width="18" height="18" rx="4"/>',
+      '<circle class="td-drone" cx="268" cy="70" r="4"/>',
+      '<text class="td-label-muted" x="24" y="185">CENTRAL WEATHERPROOF DOCK COVERING BLOCKS WITHIN ONE BATTERY</text>',
+      '</svg>',
+    ].join('')
+  }
+
+  // Sustainability reporting & field decision assistant (multi-layer evidence pipeline)
+  return renderSafetyGateDiagram(title)
+}

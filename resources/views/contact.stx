@@ -11,6 +11,11 @@ const pagePath = '/contact'
 // with the use cases, and the reply can be specific rather than generic.
 const useCases = await catalog.displayUseCases()
 
+const requestUrl = (typeof requestContext !== 'undefined' && requestContext.url) ? requestContext.url() : ''
+const reason = requestUrl.includes('e=name')
+  ? 'name'
+  : (requestUrl.includes('e=email') ? 'email' : (requestUrl.includes('e=error') ? 'error' : ''))
+
 </script>
 
 @layout('layouts/site')
@@ -50,14 +55,21 @@ const useCases = await catalog.displayUseCases()
 
     <div class="p-7 md:p-9 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       <!-- Server rendered, so the form exists without JavaScript and for a
-          crawler. `action`/`method` make the no-JS path a real submit; the
-          client script intercepts and posts in place when it is available. -->
+          crawler. `action`/`method` make the no-JS path a real submit. -->
+      @if (reason === 'name')
+        <p class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorName}</p>
+      @endif
+      @if (reason === 'email')
+        <p class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorEmail}</p>
+      @endif
+      @if (reason === 'error')
+        <p class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorGeneral}</p>
+      @endif
       <form id="book" method="post" action="/api/demo-requests">
         <div class="grid gap-5">
           <div class="grid gap-2">
             <label for="name" class="font-semibold text-[0.88rem]">{t:contact.name}</label>
-            <input id="name" name="name" type="text" required autocomplete="name"
-              :value="visitName()" @input="e => visitName.set(e.target.value)"
+            <input id="name" name="name" type="text" required minlength="2" autocomplete="name"
               class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
             <p class="text-[0.78rem] text-[var(--text-3)]">{t:contact.nameHelp}</p>
           </div>
@@ -65,14 +77,12 @@ const useCases = await catalog.displayUseCases()
           <div class="grid gap-2">
             <label for="email" class="font-semibold text-[0.88rem]">{t:contact.email}</label>
             <input id="email" name="email" type="email" required autocomplete="email"
-              :value="visitEmail()" @input="e => visitEmail.set(e.target.value)"
               class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
           </div>
 
           <div class="grid gap-2">
             <label for="farm_name" class="font-semibold text-[0.88rem]">{t:contact.holding}</label>
             <input id="farm_name" name="farm_name" type="text" autocomplete="organization"
-              :value="farmName()" @input="e => farmName.set(e.target.value)"
               class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
           </div>
 
@@ -91,7 +101,6 @@ const useCases = await catalog.displayUseCases()
             <div class="grid gap-2">
               <label for="hectares" class="font-semibold text-[0.88rem]">{t:contact.hectares}</label>
               <input id="hectares" name="hectares" type="number" min="0" step="1" inputmode="numeric"
-                :value="hectares()" @input="e => hectares.set(e.target.value)"
                 class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
               <p class="text-[0.78rem] text-[var(--text-3)]">{t:contact.hectaresHelp}</p>
             </div>
@@ -100,7 +109,6 @@ const useCases = await catalog.displayUseCases()
           <div class="grid gap-2">
             <label for="message" class="font-semibold text-[0.88rem]">{t:contact.message}</label>
             <textarea id="message" name="message" rows="4"
-              :value="visitMessage()" @input="e => visitMessage.set(e.target.value)"
               class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px] resize-y"></textarea>
           </div>
 

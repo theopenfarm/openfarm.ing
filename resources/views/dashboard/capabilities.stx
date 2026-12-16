@@ -9,6 +9,8 @@ const description = 'Every capability we fly, and which of them are running over
 const activeNav = 'account'
 const pagePath = '/dashboard/capabilities'
 const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'capabilities'
 
 const farmer = await session.currentUser()
 const farm = farmer ? await board.farmFor(Number(farmer.id)) : null
@@ -111,7 +113,7 @@ const fields = farm ? await board.fieldsFor(farm.id) : []
       <p class="mt-5 leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:account.signedOutBody}</p>
 
       <div class="flex flex-wrap gap-3 mt-8">
-        <a href="/login" class="inline-flex items-center px-5 py-3 font-semibold no-underline text-[0.95rem] text-white bg-[var(--accent)] rounded-[10px]">{t:auth.signIn}</a>
+        <a href="/login" class="btn btn-primary">{t:auth.signIn}</a>
       </div>
     </div>
   </section>

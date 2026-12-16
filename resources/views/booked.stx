@@ -5,6 +5,7 @@ const activeNav = 'contact'
 // No card of its own: this page is a confirmation, not a share target.
 const ogCard = 'contact'
 const pagePath = '/booked'
+const pageNoIndex = true
 const subscribeSource = 'booked'
 </script>
 

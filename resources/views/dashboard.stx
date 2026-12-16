@@ -11,6 +11,8 @@ const description = 'Your fields, your flights and the treatment maps that came 
 const activeNav = 'account'
 const pagePath = '/dashboard'
 const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'overview'
 
 const farmer = await session.currentUser()
 const data = farmer ? await board.dashboardFor(farmer.id) : null
@@ -41,23 +43,7 @@ const treatedShare = data?.totals?.hectares
       carrying the accent so the eye lands on the number that matters. -->
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
     <div class="console-shell">
-      <nav class="console-rail" aria-label="{t:dashboard.sections}">
-        <a href="/dashboard" class="is-active rail-item" aria-current="page" aria-label="{t:dashboard.overview}">
-          <i class="text-[1.15rem] i-hugeicons-dashboard-square-01" aria-hidden="true"></i>
-        </a>
-        <a href="/field-report" class="rail-item" aria-label="{t:nav.fieldReport}">
-          <i class="text-[1.15rem] i-hugeicons-document-validation" aria-hidden="true"></i>
-        </a>
-        <a href="/features" class="rail-item" aria-label="{t:nav.capabilities}">
-          <i class="text-[1.15rem] i-hugeicons-drone" aria-hidden="true"></i>
-        </a>
-        <a href="/use-cases" class="rail-item" aria-label="{t:nav.useCases}">
-          <i class="text-[1.15rem] i-hugeicons-maps" aria-hidden="true"></i>
-        </a>
-        <a href="/account" class="rail-item rail-item-last" aria-label="{t:dashboard.settings}">
-          <i class="text-[1.15rem] i-hugeicons-user" aria-hidden="true"></i>
-        </a>
-      </nav>
+      @include('dashboard-rail.stx')
 
       <div class="console-body">
         <header class="console-head">

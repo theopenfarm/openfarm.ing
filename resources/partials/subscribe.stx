@@ -12,7 +12,7 @@
   made after reading a field report is distinguishable from a footer one on
   the subscriber row. A successful post lands on /subscribed.
 -->
-<form id="subscribe" class="flex flex-wrap gap-2.5 mt-4" method="post" action="/api/email/subscribe">
+<form id="subscribe-{{ subscribeSource }}" class="flex flex-wrap gap-2.5 mt-4" method="post" action="/api/email/subscribe">
   <label for="subscribe-email-{{ subscribeSource }}" class="sr-only">{t:subscribe.emailLabel}</label>
   <input
     id="subscribe-email-{{ subscribeSource }}"

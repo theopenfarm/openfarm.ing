@@ -97,6 +97,9 @@ const alternates = [
   <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
   <meta name="robots" content="{{ layoutRobots }}">
   <meta name="author" content="Open Farming">
+  <script type="application/ld+json">
+    {"@context":"https://schema.org","@type":"Organization","name":"Open Farming","url":"https://openfarm.ing","logo":"https://openfarm.ing/icon-512.png","sameAs":["https://github.com/theopenfarm/openfarm.ing"]}
+  </script>
 
   <link rel="preload" href="/fonts/satoshi/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/site.css">
@@ -187,7 +190,7 @@ const alternates = [
   @include('nav.stx', { activeNav: layoutActiveNav })
 
   <main id="main">
-    <p class="mx-auto px-5 pt-5 max-w-[1240px] leading-relaxed text-[0.85rem] text-[var(--text-2)]">
+    <p class="mx-auto pt-5 px-5 max-w-[1240px] leading-relaxed text-[0.85rem] text-[var(--text-2)]">
       {t:implementationStatus.body}
       <a href="/docs/features/#implementation-status" data-stx-no-router class="inline-block underline underline-offset-2">{t:implementationStatus.link}</a>
     </p>

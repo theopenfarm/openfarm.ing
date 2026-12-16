@@ -33,6 +33,8 @@ const markDiagram = diagrams.renderLoopDiagram('mark', 'Detected problem cluster
 const treatDiagram = diagrams.renderLoopDiagram('treat', 'Prescription zones opening sprayer boom sections only over marked ground')
 const thermalDiagram = diagrams.renderThermalSearchDiagram('Dawn thermal search pinning two warm fawn signatures in tall grassland')
 const protectionDiagram = diagrams.renderProtectionDiagram('Non-lethal perimeter protection holding a hard minimum standoff with directional sound and spotlight cues')
+const payloadDiagram = diagrams.renderPayloadMatrixDiagram('One shared RTK airframe swapping between RGB, 5-band multispectral, radiometric thermal and directional audio plus spotlight payloads')
+const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.useCases.${u.segment}.label}` }))
 </script>
 
 @layout('layouts/site')
@@ -263,8 +265,32 @@ const protectionDiagram = diagrams.renderProtectionDiagram('Non-lethal perimeter
   </div>
 </section>
 
+<!-- One airframe, modular payloads: why twenty jobs share one open hardware bus. -->
+<section class="py-16 md:py-24 bg-[var(--panel)] border-[var(--line)] border-y reveal">
+  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[0.95fr_1.15fr] lg:items-center mx-auto px-5 max-w-[1240px]">
+    <div>
+      <span class="chip">{t:home.payloadChip}</span>
+      <h2 class="mt-4 max-w-[20ch] text-[1.9rem] md:text-[2.3rem]">{t:home.payloadTitle}</h2>
+      <p class="mt-4 max-w-[50ch] leading-relaxed text-[1rem] text-[var(--text-2)]">
+        {t:home.payloadBody}
+      </p>
+      <div class="flex flex-wrap gap-3 mt-7">
+        <a href="/how-it-works" class="btn btn-ghost">{t:cta.howItWorks}</a>
+        <a href="/docs/build/" data-stx-no-router class="btn btn-ghost">{t:home.payloadBuildGuide}</a>
+      </div>
+    </div>
+
+    <figure class="m-0 p-4 sm:p-5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
+      {!! payloadDiagram !!}
+      <figcaption class="mt-3 text-[0.78rem] text-[var(--text-3)]">
+        {t:home.payloadCaption}
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
 <!-- Capability bento: mixed tile sizes, three treatments (map, photo, schematic). -->
-<section class="mx-auto pb-20 px-5 md:pb-28 max-w-[1240px] reveal">
+<section class="mx-auto px-5 py-20 md:py-28 max-w-[1240px] reveal">
   <div class="flex flex-wrap gap-4 items-end justify-between mb-8">
     <h2 class="max-w-[20ch] text-[1.9rem] md:text-[2.4rem]">{t:home.bentoTitle}</h2>
     <a href="/features" class="btn btn-ghost">{t:cta.allCapabilities}</a>
@@ -337,9 +363,12 @@ const protectionDiagram = diagrams.renderProtectionDiagram('Non-lethal perimeter
 
   <div class="overflow-x-auto mt-8 snap-mandatory snap-x" style="scrollbar-width:none">
     <div class="flex gap-4 pb-2 px-5 w-max">
-      @foreach (useCases as u)
+      @foreach (useCasesWithSegment as u)
         <a href="/use-cases/{{ u.slug }}" class="shrink-0 p-6 w-[19rem] no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors snap-start">
-          <p class="mega-col-title">{{ u.tagline }}</p>
+          <div class="flex gap-2 items-center justify-between">
+            <span class="chip">{{ u.segmentLabel }}</span>
+          </div>
+          <p class="mt-3 mega-col-title">{{ u.tagline }}</p>
           <h3 class="mt-2 text-[1.1rem]">{{ u.name }}</h3>
           <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{{ u.summary }}</p>
           <p class="mt-4 text-[0.75rem] text-[var(--text-3)] telemetry">{{ u.scale }}</p>

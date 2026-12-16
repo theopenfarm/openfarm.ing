@@ -10,6 +10,7 @@ const description = 'Moves waiting on your say-so, and the record of every one t
 const activeNav = 'account'
 const pagePath = '/dashboard/herding'
 const ogCard = 'account'
+const pageNoIndex = true
 const railActive = 'herding'
 
 const farmer = await session.currentUser()
@@ -188,30 +189,32 @@ const history = all.filter(move => !['planned', 'authorised', 'flying'].includes
           </div>
 
           @if (history.length > 0)
-            <table class="console-table">
-              <thead>
-                <tr>
-                  <th>Mob</th><th>Move</th><th>Result</th><th>Closest</th><th>Fastest</th><th>Left behind</th>
-                </tr>
-              </thead>
-              <tbody>
-                @foreach (history as move)
+            <div class="console-table-wrap">
+              <table class="console-table">
+                <thead>
                   <tr>
-                    <td>{{ move.herd }}</td>
-                    <td>{{ move.from }} to {{ move.to }}</td>
-                    <td>
-                      {{ move.status }}
-                      @if (move.abortReason)
-                        <span class="block text-[0.78rem] text-[var(--text-3)]">{{ move.abortReason }}</span>
-                      @endif
-                    </td>
-                    <td class="telemetry">{{ move.outcome.closestApproachM }} m</td>
-                    <td class="telemetry">{{ move.outcome.peakMobSpeedMs }} m/s</td>
-                    <td class="telemetry">{{ move.outcome.stragglers }}</td>
+                    <th>Mob</th><th>Move</th><th>Result</th><th>Closest</th><th>Fastest</th><th>Left behind</th>
                   </tr>
-                @endforeach
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  @foreach (history as move)
+                    <tr>
+                      <td>{{ move.herd }}</td>
+                      <td>{{ move.from }} to {{ move.to }}</td>
+                      <td>
+                        {{ move.status }}
+                        @if (move.abortReason)
+                          <span class="block text-[0.78rem] text-[var(--text-3)]">{{ move.abortReason }}</span>
+                        @endif
+                      </td>
+                      <td class="telemetry">{{ move.outcome.closestApproachM }} m</td>
+                      <td class="telemetry">{{ move.outcome.peakMobSpeedMs }} m/s</td>
+                      <td class="telemetry">{{ move.outcome.stragglers }}</td>
+                    </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            </div>
           @else
             <p class="p-4 text-[0.9rem] text-[var(--text-2)]">
               Nothing has been flown yet. Every move that is will be listed here with the limits it
