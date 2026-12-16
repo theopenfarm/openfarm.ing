@@ -1,0 +1,21 @@
+<script server>
+const title = 'Temporarily unavailable - Open Farming'
+const description = 'Open Farming is briefly undergoing maintenance.'
+const pagePath = '/503'
+const pageNoIndex = true
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+<section class="mx-auto px-5 py-24 max-w-[1240px]">
+  <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase telemetry">503</p>
+  <h1 class="mt-3 max-w-[18ch] leading-[1.08] text-[2.1rem] sm:text-[2.6rem]">Back shortly</h1>
+  <p class="mt-4 max-w-[52ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">
+    Open Farming is completing a scheduled update. Refresh in a minute and your fields will be right where you left them.
+  </p>
+  <div class="flex flex-wrap gap-3 mt-8">
+    <a href="/" class="btn btn-primary">Try again</a>
+  </div>
+</section>
+@endsection

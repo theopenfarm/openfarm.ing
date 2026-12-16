@@ -364,11 +364,12 @@ a { color: inherit; }
     scrollbar-width: none;
     gap: 1.25rem;
     padding-bottom: 0.55rem;
-    /* Bleed to the viewport edges so the row reads as scrollable rather than
-     * as a list that happens to be clipped. */
+    /* Bleed to the viewport edges and fade the trailing edge so the row reads as scrollable. */
     margin: 0 -1.25rem;
     padding-left: 1.25rem;
     padding-right: 1.25rem;
+    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
   }
 
   .nav-scroll::-webkit-scrollbar { display: none; }
@@ -406,13 +407,6 @@ a { color: inherit; }
     min-height: 2.25rem;
   }
 
-  /* The row holds more than fits, and with the scrollbar hidden there is
-    nothing to say so. Fading the last few millimetres reads as "there is
-    more this way" without adding a control to tap. */
-  .site-nav .nav-scroll {
-    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
-  }
   .nav-scroll .nav-link { white-space: nowrap; }
   /* The chevrons point at panels that cannot open at this width. */
   .nav-scroll .nav-link svg,
@@ -643,12 +637,12 @@ a { color: inherit; }
 .console-card-accent {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
 }
 
 .console-card-accent .console-card-label,
 .console-card-accent .console-note,
-.console-card-accent .console-unit { color: rgb(255 255 255 / 0.82); }
+.console-card-accent .console-unit { color: color-mix(in srgb, var(--accent-ink) 86%, transparent); }
 
 .console-card-label {
   font-size: 0.74rem;
@@ -1380,7 +1374,53 @@ a { color: inherit; }
   font-size: 8px;
   font-weight: 600;
   letter-spacing: 0.06em;
-  opacity: 0.85;
+  opacity: 0.92;
+}
+
+html.dark .tech-diagram .td-label-muted {
+  fill: var(--text-2);
+  opacity: 0.9;
+}
+
+.herd-play-toggle {
+  margin-top: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-2);
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.herd-play-toggle:hover,
+.herd-play-toggle:focus-visible {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.console-banner {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.88rem;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--crop);
+  border-radius: 10px;
+}
+
+.console-banner-error {
+  background: var(--accent-wash);
+  border-color: var(--accent);
+}
+
+.rail {
+  mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
 }
 
 .tech-diagram .td-card {
@@ -1443,9 +1483,20 @@ a { color: inherit; }
     grid-template-columns: 1fr !important;
   }
 
+  .reveal,
+  .enter {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
   section,
   figure,
   article {
     break-inside: avoid;
   }
+}
+
+dd {
+  margin-left: 0;
 }

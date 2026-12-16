@@ -11,7 +11,7 @@ const railActive = 'surveys'
 <script client>
 import type { SurveyEvidence, SurveyReceipt, SurveyStatus } from '../../functions/survey-evidence'
 import { requestDronePlanningFields } from '../../functions/drone-preview'
-import { requestSurveyEvidence, requestSurveyReceipts, surveyControlValue, surveyFieldScope, surveyFileUrl, surveyImportDate, surveySize } from '../../functions/survey-evidence'
+import { SurveyEvidenceError, requestSurveyEvidence, requestSurveyReceipts, surveyControlValue, surveyFieldScope, surveyFileUrl, surveyImportDate, surveySize } from '../../functions/survey-evidence'
 
 const fields = state<NonNullable<Awaited<ReturnType<typeof requestDronePlanningFields>>>>([])
 const fieldState = state<'loading' | 'sign-in' | 'ready' | 'failed'>('loading')
@@ -93,7 +93,14 @@ async function loadReceipts(value: string) {
     if (listRequest === request) receipts.set(surveys)
   }
   catch (failure) {
-    if (listRequest === request) listError.set(failure instanceof TypeError ? failure.message : 'Survey evidence could not be loaded. Try again.')
+    if (listRequest === request) {
+      if (failure instanceof SurveyEvidenceError && failure.status === 401) {
+        fieldState.set('sign-in')
+        fields.set([])
+        return
+      }
+      listError.set(failure instanceof SurveyEvidenceError ? failure.message : 'Survey evidence could not be loaded. Try again.')
+    }
   }
   finally {
     if (listRequest === request) {
@@ -116,7 +123,14 @@ async function openReceipt(id: number) {
     if (detailRequest === request) evidence.set(result)
   }
   catch (failure) {
-    if (detailRequest === request) detailError.set(failure instanceof TypeError ? failure.message : 'Survey evidence could not be loaded. Try again.')
+    if (detailRequest === request) {
+      if (failure instanceof SurveyEvidenceError && failure.status === 401) {
+        fieldState.set('sign-in')
+        fields.set([])
+        return
+      }
+      detailError.set(failure instanceof SurveyEvidenceError ? failure.message : 'Survey evidence could not be loaded. Try again.')
+    }
   }
   finally {
     if (detailRequest === request) {
@@ -163,7 +177,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
         <section class="mt-4 p-5 console-panel">
           <label class="max-w-2xl flight-field">
             <span class="flight-label">Field</span>
-            <select name="survey_field" class="max-w-full min-w-0 flight-input" @change="loadReceipts(surveyControlValue($event))">
+            <select name="survey_field" :value="selection()" class="max-w-full min-w-0 flight-input" @change="loadReceipts(surveyControlValue($event))">
               <option value="" selected>Choose a field</option>
               <option :for="field in fields()" :value="field.farmId + ':' + field.fieldId">{{ field.farmName }} · {{ field.fieldName }}</option>
             </select>
@@ -176,15 +190,17 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
           <p :if="selection() && !listBusy() && !listError() && !receipts().length" role="status" class="mt-4 text-sm">No saved surveys for this field revision.</p>
           <div :if="receipts().length" class="mt-5">
             <h2 class="console-panel-title">Survey receipts</h2>
-            <table class="mt-2 w-full text-sm">
-              <thead><tr><th scope="col" class="text-left">Imported</th><th scope="col" class="text-left">Outcome</th><th scope="col" class="text-right">Evidence</th></tr></thead>
-              <tbody>
-                <tr :for="survey in receipts()">
-                  <td class="py-2">{{ surveyImportDate(survey.createdAt) }}</td><td>{{ statusLabel(survey.status) }}</td>
-                  <td class="text-right"><button type="button" class="underline underline-offset-2" :data-survey-open="survey.id" :aria-pressed="receiptId() === survey.id ? 'true' : 'false'" @click="openReceipt(survey.id)">Review</button></td>
-                </tr>
-              </tbody>
-            </table>
+            <div class="overflow-x-auto">
+              <table class="mt-2 w-full text-sm">
+                <thead><tr><th scope="col" class="text-left">Imported</th><th scope="col" class="text-left">Outcome</th><th scope="col" class="text-right">Evidence</th></tr></thead>
+                <tbody>
+                  <tr :for="survey in receipts()">
+                    <td class="py-2">{{ surveyImportDate(survey.createdAt) }}</td><td>{{ statusLabel(survey.status) }}</td>
+                    <td class="text-right"><button type="button" class="underline underline-offset-2" :data-survey-open="survey.id" :aria-pressed="receiptId() === survey.id ? 'true' : 'false'" @click="openReceipt(survey.id)">Review</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -213,18 +229,20 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
           <h3 class="mt-6 font-semibold text-sm">Original files</h3>
           <label class="mt-3 max-w-2xl flight-field">
             <span class="flight-label">Filter by file name</span>
-            <input name="survey_file_filter" type="search" class="flight-input" @input="fileSearch.set(surveyControlValue($event))">
+            <input name="survey_file_filter" type="search" :value="fileSearch()" class="flight-input" @input="fileSearch.set(surveyControlValue($event))">
           </label>
           <p class="mt-2 text-sm" aria-live="polite">{{ visibleFiles().length }} of {{ evidence()?.files.length }} files</p>
-          <table :if="visibleFiles().length" class="mt-2 w-full text-sm table-fixed">
-            <thead><tr><th scope="col" class="w-3/4 text-left">Download</th><th scope="col" class="w-1/4 text-right">Size</th></tr></thead>
-            <tbody>
-              <tr :for="file in visibleFiles()">
-                <td class="pr-2 py-2 break-all"><a :href="surveyFileUrl(evidence()?.id ?? 0, file.id)" download data-stx-no-router class="block underline underline-offset-2">{{ file.path }}</a></td>
-                <td class="text-right">{{ surveySize(file.byteLength) }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <div :if="visibleFiles().length" class="overflow-x-auto">
+            <table class="mt-2 w-full text-sm table-fixed">
+              <thead><tr><th scope="col" class="w-3/4 text-left">Download</th><th scope="col" class="w-1/4 text-right">Size</th></tr></thead>
+              <tbody>
+                <tr :for="file in visibleFiles()">
+                  <td class="pr-2 py-2 break-all"><a :href="surveyFileUrl(evidence()?.id ?? 0, file.id)" download data-stx-no-router class="block underline underline-offset-2">{{ file.path }}</a></td>
+                  <td class="text-right">{{ surveySize(file.byteLength) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </section>
       </div>
     </div>

@@ -16,7 +16,7 @@ const farmer = await session.currentUser()
 // Everything below is scoped to the signed-in address. A page rendered for a
 // signed-out visitor asks them to sign in rather than 302ing: stx renders the
 // page, and a redirect from inside a server script is not something it can do.
-const visits = farmer ? await account.visitsFor(farmer.email) : []
+const visits = farmer ? await account.visitsFor(farmer.email, { verified: farmer.emailVerified }) : []
 const report = farmer ? await catalog.fieldReport() : null
 </script>
 

@@ -3,9 +3,9 @@ const nodeFs = require('node:fs')
 const nodePath = require('node:path')
 const nodeCrypto = require('node:crypto')
 const siteCssPath = nodePath.join(process.cwd(), 'public/site.css')
-const siteCssHash = nodeFs.existsSync(siteCssPath)
+const siteCssHash = globalThis.__ofSiteCssHash || (globalThis.__ofSiteCssHash = nodeFs.existsSync(siteCssPath)
   ? nodeCrypto.createHash('sha256').update(nodeFs.readFileSync(siteCssPath)).digest('hex').slice(0, 10)
-  : '1'
+  : '1')
 
 // Fallback page meta. Every page sets these in its own server script and
 // those values win; this only fills the gaps.
@@ -78,8 +78,8 @@ const alternates = [
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="{{ layoutTitle }}">
   <meta property="og:locale" content="{t:og.locale}">
-  <meta property="og:locale:alternate" content="de_DE">
-  <meta property="og:locale:alternate" content="nl_NL">
+  <meta property="og:locale:alternate" content="{t:og.alt1}">
+  <meta property="og:locale:alternate" content="{t:og.alt2}">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{{ layoutTitle }}">
   <meta name="twitter:description" content="{{ layoutDescription }}">
@@ -103,10 +103,11 @@ const alternates = [
       square on the home screen. -->
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
+  <link rel="manifest" href="/manifest.webmanifest">
   <meta name="robots" content="{{ layoutRobots }}">
   <meta name="author" content="Open Farming">
   <script type="application/ld+json">
-    {"@context":"https://schema.org","@type":"Organization","name":"Open Farming","url":"https://openfarm.ing","logo":"https://openfarm.ing/icon-512.png","sameAs":["https://github.com/theopenfarm/openfarm.ing"]}
+    [{"@context":"https://schema.org","@type":"Organization","name":"Open Farming","url":"https://openfarm.ing","logo":"https://openfarm.ing/icon-512.png","sameAs":["https://github.com/theopenfarm/openfarm.ing"]},{"@context":"https://schema.org","@type":"WebSite","name":"Open Farming","url":"https://openfarm.ing","inLanguage":["en","de","nl"]}]
   </script>
 
   <link rel="preload" href="/fonts/satoshi/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
@@ -118,7 +119,7 @@ const alternates = [
      * stx injects its own pre-paint guard (configured in `site.config.ts`:
      * `auto` by default, stored under `of-theme`) and re-asserts it on every
      * SPA navigation. A second guard here read the same key a moment later and
-     * the two fought — which is how a chosen light theme survived a click and
+     * the two fought, which is how a chosen light theme survived a click and
      * then lost on the next refresh. One owner only.
      */
     ;(function () {
@@ -143,11 +144,16 @@ const alternates = [
           panel.dataset.megaBound = '1'
 
           panel.addEventListener('click', function (event) {
-            if (event.target.closest('.mega a')) panel.classList.add('mega-dismissed')
+            if (event.target instanceof Element && event.target.closest('.mega a')) panel.classList.add('mega-dismissed')
           })
 
           panel.addEventListener('pointerleave', function () {
             panel.classList.remove('mega-dismissed')
+          })
+
+          panel.addEventListener('focusout', function (event) {
+            if (!event.relatedTarget || !panel.contains(event.relatedTarget))
+              panel.classList.remove('mega-dismissed')
           })
         })
       }
@@ -162,22 +168,18 @@ const alternates = [
         if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
       })
 
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindMegaMenus)
-      else bindMegaMenus()
-      document.addEventListener('stx:load', bindMegaMenus)
-      window.addEventListener('stx:navigate', bindMegaMenus)
-
-      /*
-       * The button itself is stx's: it binds to `#theme-toggle` and owns the
-       * class, the stored choice, the browser-chrome colour and the tab icon.
-       * All that is left here is the label, which has to describe where the
-       * next click goes rather than where the theme is now.
-       */
       function labelThemeToggle() {
         var button = document.getElementById('theme-toggle')
         if (!button) return
         var dark = document.documentElement.classList.contains('dark')
-        button.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme')
+        var lightLabel = button.getAttribute('data-label-light') || 'Switch to light theme'
+        var darkLabel = button.getAttribute('data-label-dark') || 'Switch to dark theme'
+        button.setAttribute('aria-label', dark ? lightLabel : darkLabel)
+        var icon = button.querySelector('i')
+        if (icon) {
+          icon.classList.toggle('i-hugeicons-sun-03', dark)
+          icon.classList.toggle('i-hugeicons-moon-02', !dark)
+        }
       }
 
       document.addEventListener('click', function (event) {
@@ -185,14 +187,61 @@ const alternates = [
           setTimeout(labelThemeToggle, 0)
       })
 
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', labelThemeToggle)
-      else labelThemeToggle()
-      window.addEventListener('stx:navigate', labelThemeToggle)
+      /*
+       * Pause/play control and reduced-motion pause for SMIL herd maps.
+       * Keeps animated field diagrams accessible without replacing SMIL.
+       */
+      function bindHerdMaps() {
+        var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        var pauseText = document.body ? (document.body.getAttribute('data-pause-animation') || 'Pause animation') : 'Pause animation'
+        var playText = document.body ? (document.body.getAttribute('data-play-animation') || 'Play animation') : 'Play animation'
+
+        document.querySelectorAll('svg.herd-map').forEach(function (svg) {
+          if (svg.dataset.herdBound === '1') return
+          svg.dataset.herdBound = '1'
+          if (typeof svg.pauseAnimations !== 'function' || typeof svg.unpauseAnimations !== 'function') return
+
+          var paused = false
+          if (reduce) {
+            svg.pauseAnimations()
+            paused = true
+          }
+
+          var figure = svg.closest('figure')
+          if (!figure || figure.querySelector('.herd-play-toggle')) return
+
+          var button = document.createElement('button')
+          button.type = 'button'
+          button.className = 'herd-play-toggle'
+          button.setAttribute('aria-pressed', paused ? 'true' : 'false')
+          button.textContent = paused ? playText : pauseText
+          button.addEventListener('click', function () {
+            paused = !paused
+            if (paused) svg.pauseAnimations()
+            else svg.unpauseAnimations()
+            button.setAttribute('aria-pressed', paused ? 'true' : 'false')
+            button.textContent = paused ? playText : pauseText
+          })
+
+          svg.insertAdjacentElement('afterend', button)
+        })
+      }
+
+      function initChrome() {
+        bindMegaMenus()
+        labelThemeToggle()
+        bindHerdMaps()
+      }
+
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initChrome)
+      else initChrome()
+      document.addEventListener('stx:load', initChrome)
+      window.addEventListener('stx:navigate', initChrome)
     })()
   </script>
   @stack('head')
 </head>
-<body>
+<body data-pause-animation="{t:media.pauseAnimation}" data-play-animation="{t:media.playAnimation}">
   <a href="#main" class="focus:absolute focus:z-[60] focus:m-3 focus:px-4 focus:py-2 focus:bg-[var(--panel)] focus:rounded-[10px] sr-only focus:not-sr-only">{t:nav.skip}</a>
 
   @include('nav.stx', { activeNav: layoutActiveNav })

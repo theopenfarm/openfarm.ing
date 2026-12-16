@@ -9,7 +9,7 @@ const railActive = 'planning'
 </script>
 
 <script client>
-import { planningFormData, requestDronePlanningFields, requestDronePreview } from '../../functions/drone-preview'
+import { DronePreviewError, planningFormData, requestDronePlanningFields, requestDronePreview } from '../../functions/drone-preview'
 
 const preview = state<Awaited<ReturnType<typeof requestDronePreview>> | null>(null)
 const busy = state(false)
@@ -39,7 +39,14 @@ async function showPreview(event: SubmitEvent) {
     if (pending === request) preview.set(result)
   }
   catch (failure) {
-    if (pending === request) error.set(failure instanceof TypeError ? failure.message : 'The preview could not be loaded. Try again.')
+    if (pending === request) {
+      if (failure instanceof DronePreviewError && failure.status === 401) {
+        fieldState.set('sign-in')
+        planningFields.set([])
+        return
+      }
+      error.set(failure instanceof DronePreviewError ? failure.message : 'The preview could not be loaded. Try again.')
+    }
   }
   finally {
     if (pending === request) {
@@ -137,14 +144,16 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
             <div><dt>Estimated energy</dt><dd>{{ formatQuantity(preview()?.survey.requiredWh) }} Wh</dd></div>
           </dl>
           <h3 class="mt-6 font-semibold text-sm">Survey lanes</h3>
-          <table class="mt-2 w-full text-sm">
-            <thead><tr><th scope="col" class="text-left">Lane</th><th scope="col" class="text-right">Heading</th><th scope="col" class="text-right">Length</th></tr></thead>
-            <tbody data-planning-lanes>
-              <tr :for="lane in (preview()?.survey.lanes ?? [])">
-                <td class="py-1">{{ lane.id }}</td><td class="py-1 text-right">{{ formatQuantity(lane.headingDeg) }}°</td><td class="py-1 text-right">{{ formatQuantity(lane.lengthM) }} m</td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="overflow-x-auto">
+            <table class="mt-2 w-full text-sm">
+              <thead><tr><th scope="col" class="text-left">Lane</th><th scope="col" class="text-right">Heading</th><th scope="col" class="text-right">Length</th></tr></thead>
+              <tbody data-planning-lanes>
+                <tr :for="lane in (preview()?.survey.lanes ?? [])">
+                  <td class="py-1">{{ lane.id }}</td><td class="py-1 text-right">{{ formatQuantity(lane.headingDeg) }}°</td><td class="py-1 text-right">{{ formatQuantity(lane.lengthM) }} m</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
           <details class="mt-6 text-sm">
             <summary class="font-medium">Source and assumptions</summary>
             <dl class="grid gap-2 mt-3 break-all">

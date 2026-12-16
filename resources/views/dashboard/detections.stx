@@ -24,6 +24,19 @@ const open = all
   .filter(detection => !closedStates.has(detection.status))
   .sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3))
 const resolved = all.filter(detection => closedStates.has(detection.status))
+const detUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const detOk = detUrl.includes('ok=treated')
+  ? 'Detection marked as treated.'
+  : detUrl.includes('ok=dismissed')
+    ? 'Detection dismissed.'
+    : detUrl.includes('ok=open')
+      ? 'Detection reopened.'
+      : ''
+const detErr = detUrl.includes('e=notfound')
+  ? 'Detection not found on your holding.'
+  : detUrl.includes('e=unknown')
+    ? 'Invalid detection selected.'
+    : ''
 </script>
 
 @layout('layouts/site')
@@ -43,6 +56,13 @@ const resolved = all.filter(detection => closedStates.has(detection.status))
           </div>
         </header>
 
+        @if (detOk)
+          <p role="status" class="console-banner">{{ detOk }}</p>
+        @endif
+        @if (detErr)
+          <p role="alert" class="console-banner console-banner-error">{{ detErr }}</p>
+        @endif
+
         <div class="mt-4 console-panels console-panels-two">
           <section class="console-panel">
             <div class="console-panel-head">
@@ -59,7 +79,7 @@ const resolved = all.filter(detection => closedStates.has(detection.status))
                       <p class="console-row-title">{{ detection.label }}</p>
                       <p class="console-row-meta">{{ detection.field }} · {{ detection.kind }} · {{ detection.severity }}@if (detection.foundOn) · {{ detection.foundOn }}@endif</p>
                     </div>
-                    <form method="POST" action="/api/dashboard/detection">
+                    <form method="POST" action="/api/dashboard/detection" class="capability-controls">
                       <input type="hidden" name="detection_id" value="{{ detection.id }}">
                       <button type="submit" name="intent" value="treated" class="capability-button">{t:detections.markTreated}</button>
                       <button type="submit" name="intent" value="dismiss" class="capability-button">{t:detections.dismiss}</button>
@@ -86,7 +106,7 @@ const resolved = all.filter(detection => closedStates.has(detection.status))
                       <p class="console-row-title">{{ detection.label }}</p>
                       <p class="console-row-meta">{{ detection.field }} · {{ detection.kind }}@if (detection.foundOn) · {{ detection.foundOn }}@endif</p>
                     </div>
-                    <form method="POST" action="/api/dashboard/detection">
+                    <form method="POST" action="/api/dashboard/detection" class="capability-controls">
                       <input type="hidden" name="detection_id" value="{{ detection.id }}">
                       <button type="submit" name="intent" value="reopen" class="capability-button">{t:detections.reopen}</button>
                     </form>
@@ -98,6 +118,22 @@ const resolved = all.filter(detection => closedStates.has(detection.status))
             @endif
           </section>
         </div>
+      </div>
+    </div>
+  </section>
+@elseif (farmer)
+  <section class="console-wrap">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+      <div class="console-main">
+        <section class="console-panel">
+          <h1 class="console-title">{t:dashboard.detections}</h1>
+          <p class="mt-3 console-empty">{t:capabilities.noFields}</p>
+          <div class="flex flex-wrap gap-3 mt-5">
+            <a href="/contact" class="btn btn-primary">{t:cta.book}</a>
+            <a href="/dashboard" class="btn btn-ghost">{t:dashboard.overview}</a>
+          </div>
+        </section>
       </div>
     </div>
   </section>

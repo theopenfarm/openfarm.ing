@@ -1,0 +1,22 @@
+{
+  "name": "Open Farming",
+  "short_name": "Open Farming",
+  "description": "Autonomous drone scouting, targeted prescriptions, livestock herding, and yard security for farms.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f5ef",
+  "theme_color": "#2d5a3d",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

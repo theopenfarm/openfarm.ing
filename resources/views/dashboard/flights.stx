@@ -22,6 +22,21 @@ const capabilities = catalog.capabilityOptions()
 // Scheduled first: what is coming is the part a farmer can still change.
 const upcoming = flights.filter(flight => flight.status === 'scheduled')
 const flown = flights.filter(flight => flight.status !== 'scheduled')
+const flUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const flOk = flUrl.includes('ok=scheduled')
+  ? 'Flight scheduled.'
+  : flUrl.includes('ok=cancelled')
+    ? 'Scheduled flight cancelled.'
+    : ''
+const flErr = flUrl.includes('e=duplicate')
+  ? 'A flight for that field and capability is already scheduled.'
+  : flUrl.includes('e=visit')
+    ? 'That capability requires a site visit and active approval before flights can be scheduled.'
+    : flUrl.includes('e=notfound')
+      ? 'That flight or field could not be found on your holding.'
+      : flUrl.includes('e=unknown')
+        ? 'Select a valid field and flight capability.'
+        : ''
 </script>
 
 @layout('layouts/site')
@@ -41,32 +56,43 @@ const flown = flights.filter(flight => flight.status !== 'scheduled')
           </div>
         </header>
 
+        @if (flOk)
+          <p role="status" class="console-banner">{{ flOk }}</p>
+        @endif
+        @if (flErr)
+          <p role="alert" class="console-banner console-banner-error">{{ flErr }}</p>
+        @endif
+
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:flights.bookOne}</h2>
           </div>
 
-          <form method="POST" action="/api/dashboard/flight" class="flight-form">
-            <label class="flight-field">
-              <span class="flight-label">{t:dashboard.field}</span>
-              <select name="field_id" class="flight-input" required>
-                @foreach (fields as field)
-                  <option value="{{ field.id }}">{{ field.name }} · {{ field.crop }}</option>
-                @endforeach
-              </select>
-            </label>
+          @if (fields.length > 0)
+            <form method="POST" action="/api/dashboard/flight" class="flight-form">
+              <label class="flight-field">
+                <span class="flight-label">{t:dashboard.field}</span>
+                <select name="field_id" class="flight-input" required>
+                  @foreach (fields as field)
+                    <option value="{{ field.id }}">{{ field.name }} · {{ field.crop }}</option>
+                  @endforeach
+                </select>
+              </label>
 
-            <label class="flight-field">
-              <span class="flight-label">{t:flights.purpose}</span>
-              <select name="purpose" class="flight-input" required>
-                @foreach (capabilities as capability)
-                  <option value="{{ capability.slug }}">{{ capability.name }}</option>
-                @endforeach
-              </select>
-            </label>
+              <label class="flight-field">
+                <span class="flight-label">{t:flights.purpose}</span>
+                <select name="purpose" class="flight-input" required>
+                  @foreach (capabilities as capability)
+                    <option value="{{ capability.slug }}">{{ capability.name }}</option>
+                  @endforeach
+                </select>
+              </label>
 
-            <button type="submit" class="flight-submit">{t:flights.schedule}</button>
-          </form>
+              <button type="submit" class="flight-submit">{t:flights.schedule}</button>
+            </form>
+          @else
+            <p class="console-empty">{t:capabilities.noFields}</p>
+          @endif
         </section>
 
         <div class="mt-4 console-panels console-panels-two">
@@ -119,6 +145,22 @@ const flown = flights.filter(flight => flight.status !== 'scheduled')
             @endif
           </section>
         </div>
+      </div>
+    </div>
+  </section>
+@elseif (farmer)
+  <section class="console-wrap">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+      <div class="console-main">
+        <section class="console-panel">
+          <h1 class="console-title">{t:dashboard.flightsTitle}</h1>
+          <p class="mt-3 console-empty">{t:capabilities.noFields}</p>
+          <div class="flex flex-wrap gap-3 mt-5">
+            <a href="/contact" class="btn btn-primary">{t:cta.book}</a>
+            <a href="/dashboard" class="btn btn-ghost">{t:dashboard.overview}</a>
+          </div>
+        </section>
       </div>
     </div>
   </section>

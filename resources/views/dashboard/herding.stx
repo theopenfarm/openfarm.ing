@@ -43,6 +43,25 @@ if (farm) {
 const waiting = all.filter(move => move.status === 'planned' || move.status === 'authorised')
 const flying = all.filter(move => move.status === 'flying')
 const history = all.filter(move => !['planned', 'authorised', 'flying'].includes(move.status))
+const herdUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const herdOk = herdUrl.includes('ok=planned')
+  ? 'Move proposed. Review the corridor and limits below before authorising.'
+  : herdUrl.includes('ok=authorised')
+    ? 'Move authorised within its welfare window.'
+    : herdUrl.includes('ok=rejected')
+      ? 'Proposed move declined.'
+      : herdUrl.includes('ok=aborted')
+        ? 'Move stopped.'
+        : ''
+const herdErr = herdUrl.includes('e=plan')
+  ? 'Could not plan that move. Check that the mob is on another block and has no active move.'
+  : herdUrl.includes('e=authorise')
+    ? 'That move could not be authorised in its current state.'
+    : herdUrl.includes('e=reject')
+      ? 'That move could not be declined in its current state.'
+      : herdUrl.includes('e=abort')
+        ? 'That move could not be stopped in its current state.'
+        : ''
 </script>
 
 @layout('layouts/site')
@@ -63,6 +82,13 @@ const history = all.filter(move => !['planned', 'authorised', 'flying'].includes
             </p>
           </div>
         </header>
+
+        @if (herdOk)
+          <p role="status" class="console-banner">{{ herdOk }}</p>
+        @endif
+        @if (herdErr)
+          <p role="alert" class="console-banner console-banner-error">{{ herdErr }}</p>
+        @endif
 
         <!-- Nothing here can start an aircraft. A move only becomes flyable
             when somebody authorises it, which is what the panel below is. -->
@@ -130,6 +156,10 @@ const history = all.filter(move => !['planned', 'authorised', 'flying'].includes
                       <form method="POST" action="/api/herding/{{ move.id }}/authorise">
                         <button type="submit" class="flight-submit">Authorise</button>
                       </form>
+                      <form method="POST" action="/api/herding/{{ move.id }}/reject">
+                        <input type="hidden" name="reason" value="Declined from the dashboard.">
+                        <button type="submit" class="capability-button capability-button-off">Decline</button>
+                      </form>
                     @else
                       <form method="POST" action="/api/herding/{{ move.id }}/abort">
                         <input type="hidden" name="reason" value="Stopped from the dashboard.">
@@ -193,7 +223,7 @@ const history = all.filter(move => !['planned', 'authorised', 'flying'].includes
               <table class="console-table">
                 <thead>
                   <tr>
-                    <th>Mob</th><th>Move</th><th>Result</th><th>Closest</th><th>Fastest</th><th>Left behind</th>
+                    <th scope="col">Mob</th><th scope="col">Move</th><th scope="col">Result</th><th scope="col">Closest</th><th scope="col">Fastest</th><th scope="col">Left behind</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -227,6 +257,22 @@ const history = all.filter(move => !['planned', 'authorised', 'flying'].includes
           Curious how the aircraft decides where to sit? The controller runs in the open at
           <a href="/playground/herding">the playground</a>.
         </p>
+      </div>
+    </div>
+  </section>
+@elseif (farmer)
+  <section class="console-wrap">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+      <div class="console-main">
+        <section class="console-panel">
+          <h1 class="console-title">{t:dashboard.herding}</h1>
+          <p class="mt-3 console-empty">{t:capabilities.noFields}</p>
+          <div class="flex flex-wrap gap-3 mt-5">
+            <a href="/contact" class="btn btn-primary">{t:cta.book}</a>
+            <a href="/dashboard" class="btn btn-ghost">{t:dashboard.overview}</a>
+          </div>
+        </section>
       </div>
     </div>
   </section>

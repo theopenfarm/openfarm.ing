@@ -69,9 +69,9 @@ const reason = requestUrl.includes('e=name')
         <div class="grid gap-5">
           <div class="grid gap-2">
             <label for="name" class="font-semibold text-[0.88rem]">{t:contact.name}</label>
-            <input id="name" name="name" type="text" required minlength="2" autocomplete="name"
+            <input id="name" name="name" type="text" required minlength="2" autocomplete="name" aria-describedby="name-help"
               class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
-            <p class="text-[0.78rem] text-[var(--text-3)]">{t:contact.nameHelp}</p>
+            <p id="name-help" class="text-[0.78rem] text-[var(--text-3)]">{t:contact.nameHelp}</p>
           </div>
 
           <div class="grid gap-2">
@@ -100,9 +100,9 @@ const reason = requestUrl.includes('e=name')
 
             <div class="grid gap-2">
               <label for="hectares" class="font-semibold text-[0.88rem]">{t:contact.hectares}</label>
-              <input id="hectares" name="hectares" type="number" min="0" step="1" inputmode="numeric"
+              <input id="hectares" name="hectares" type="number" min="0" step="1" inputmode="numeric" aria-describedby="hectares-help"
                 class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
-              <p class="text-[0.78rem] text-[var(--text-3)]">{t:contact.hectaresHelp}</p>
+              <p id="hectares-help" class="text-[0.78rem] text-[var(--text-3)]">{t:contact.hectaresHelp}</p>
             </div>
           </div>
 

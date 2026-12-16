@@ -11,6 +11,7 @@ const title = useCase ? `${useCase.name} - Open Farming` : 'Use case not found -
 const description = useCase ? useCase.summary : `That use case does not exist. Browse all ${useCaseCount} instead.`
 const activeNav = 'use-cases'
 const pagePath = `/use-cases/${slug}`
+const pageNoIndex = !useCase
 
 // Resolved in the order the use case lists them, most load bearing first, so
 // the page leads with the capability that matters most here.

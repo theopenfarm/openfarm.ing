@@ -25,7 +25,7 @@ const navFarmer = await navSession.currentUser()
       <span class="font-bold text-[1.02rem] tracking-[-0.02em] brand-word">Open Farming</span>
     </a>
 
-    <nav class="flex flex-1 gap-6 items-center min-w-0 nav-scroll" aria-label="Main">
+    <nav class="flex flex-1 gap-6 items-center min-w-0 nav-scroll" aria-label="{t:nav.main}">
       <div class="has-mega">
         <a href="/features" class="nav-link" @if (activeNav === 'features') aria-current="page" @endif>
           {t:nav.capabilities}
@@ -105,9 +105,9 @@ const navFarmer = await navSession.currentUser()
           audience is half German and Dutch. In the row they ride along with
           the same horizontal scroll the links use, and `ml-auto` keeps them
           against the right edge on a desktop, where there is room to spare. -->
-      <button type="button" id="theme-toggle" aria-label="{t:nav.switchTheme}"
+      <button type="button" id="theme-toggle" aria-label="{t:nav.switchTheme}" data-label-light="{t:nav.switchToLight}" data-label-dark="{t:nav.switchToDark}"
         class="inline-flex items-center justify-center shrink-0 ml-auto h-9 w-9 text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] rounded-[10px]">
-        <i class="text-[1rem] i-hugeicons-sun-03" aria-hidden="true"></i>
+        <i class="text-[1rem] i-hugeicons-moon-02" aria-hidden="true"></i>
       </button>
 
       @if (navFarmer)
@@ -125,11 +125,11 @@ const navFarmer = await navSession.currentUser()
           /de/ instead of /nl/<same page>. A button carries no href to rewrite,
           and the injected picker script computes the destination itself from
           `data-lang` plus the current path. -->
-      <nav id="lang-picker" class="flex gap-0.5 items-center shrink-0 p-0.5 border border-[var(--line)] rounded-[10px]" aria-label="{t:nav.language}">
+      <div id="lang-picker" role="group" class="flex gap-0.5 items-center shrink-0 p-0.5 border border-[var(--line)] rounded-[10px]" aria-label="{t:nav.language}">
         <button type="button" data-lang="en" class="px-1.5 py-1 aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">EN</button>
         <button type="button" data-lang="de" class="px-1.5 py-1 aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">DE</button>
         <button type="button" data-lang="nl" class="px-1.5 py-1 aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">NL</button>
-      </nav>
+      </div>
       <!-- The label is the same promise either way; at 375px the long form
           pushed the locale picker off the row. -->
       <a href="/contact" class="btn btn-primary" aria-label="{t:cta.book}">

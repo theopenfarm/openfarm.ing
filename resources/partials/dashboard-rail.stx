@@ -6,7 +6,17 @@
  * scope in stx, so the value is read from the request path instead when the
  * page has not set one. That keeps the rail honest on a page that forgets.
  */
-const railPath = typeof railActive === 'string' ? railActive : ''
+const railRawPath = typeof globalThis.requestContext?.url === 'function'
+  ? new URL(globalThis.requestContext.url(), 'https://openfarm.ing').pathname.replace(/^\/(de|nl)(?=\/|$)/, '')
+  : ''
+const railFromUrl = railRawPath === '/dashboard'
+  ? 'overview'
+  : railRawPath.startsWith('/dashboard/')
+    ? railRawPath.slice('/dashboard/'.length).split('/')[0] || ''
+    : railRawPath === '/account'
+      ? 'account'
+      : ''
+const railPath = typeof railActive === 'string' && railActive ? railActive : railFromUrl
 </script>
 
 <nav class="console-rail" aria-label="{t:dashboard.sections}">
@@ -19,10 +29,10 @@ const railPath = typeof railActive === 'string' ? railActive : ''
   <a href="/dashboard/flights" class="rail-item @if (railPath === 'flights') is-active @endif" @if (railPath === 'flights') aria-current="page" @endif aria-label="{t:dashboard.flightsTitle}" title="{t:dashboard.flightsTitle}">
     <i class="text-[1.15rem] i-hugeicons-calendar-03" aria-hidden="true"></i>
   </a>
-  <a href="/dashboard/planning" class="rail-item @if (railPath === 'planning') is-active @endif" @if (railPath === 'planning') aria-current="page" @endif aria-label="Field planner" title="Field planner">
+  <a href="/dashboard/planning" class="rail-item @if (railPath === 'planning') is-active @endif" @if (railPath === 'planning') aria-current="page" @endif aria-label="{t:dashboard.planning}" title="{t:dashboard.planning}">
     <i class="text-[1.15rem] i-hugeicons-maps-square-01" aria-hidden="true"></i>
   </a>
-  <a href="/dashboard/surveys" class="rail-item @if (railPath === 'surveys') is-active @endif" @if (railPath === 'surveys') aria-current="page" @endif aria-label="Saved surveys" title="Saved surveys">
+  <a href="/dashboard/surveys" class="rail-item @if (railPath === 'surveys') is-active @endif" @if (railPath === 'surveys') aria-current="page" @endif aria-label="{t:dashboard.surveys}" title="{t:dashboard.surveys}">
     <i class="text-[1.15rem] i-hugeicons-folder-open" aria-hidden="true"></i>
   </a>
   <a href="/dashboard/detections" class="rail-item @if (railPath === 'detections') is-active @endif" @if (railPath === 'detections') aria-current="page" @endif aria-label="{t:dashboard.detections}" title="{t:dashboard.detections}">

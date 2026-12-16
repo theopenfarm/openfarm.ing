@@ -21,10 +21,31 @@ export function publicDiscoveryPaths(): string[] {
 
 /** Native stx serialization and static delivery support this app's older production server. */
 export function siteDiscoveryDocuments(): Record<string, string> {
+  const { locales, defaultLocale } = site.i18n ?? { locales: ['en'], defaultLocale: 'en' }
+  const origin = site.url.replace(/\/$/, '')
+  const entries = publicDiscoveryPaths().map((loc) => {
+    const basePath = loc.replace(/^\/(?:de|nl)(?=\/|$)/, '') || '/'
+    const alternates = [
+      ...locales.map(locale => ({
+        hreflang: locale,
+        href: `${origin}${locale === defaultLocale ? basePath : `/${locale}${basePath}`}`,
+      })),
+      { hreflang: 'x-default', href: `${origin}${basePath}` },
+    ]
+    return { loc, alternates }
+  })
+
   return {
-    'sitemap-pages.xml': generateSitemap(publicDiscoveryPaths().map(loc => ({ loc })), { baseUrl: site.url, includeLastmod: false }),
+    'sitemap-pages.xml': generateSitemap(entries, { baseUrl: site.url, includeLastmod: false }),
     'sitemap.xml': generateSitemapIndex(['/sitemap-pages.xml', '/docs/sitemap.xml'], site.url),
-    'robots.txt': generateRobotsTxt({ rules: [{ userAgent: '*', allow: ['/'], disallow: ['/api/'] }], sitemap: `${site.url}/sitemap.xml` }),
+    'robots.txt': generateRobotsTxt({
+      rules: [{
+        userAgent: '*',
+        allow: ['/'],
+        disallow: ['/api/', '/dashboard', '/account', '/login', '/register', '/booked', '/subscribed'],
+      }],
+      sitemap: `${site.url}/sitemap.xml`,
+    }),
   }
 }
 

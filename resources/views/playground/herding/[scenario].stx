@@ -11,6 +11,7 @@ const title = run ? `${run.world.name} - Herding playground - Open Farming` : 'S
 const description = run ? run.world.brief : 'That herding scenario does not exist.'
 const activeNav = 'playground'
 const pagePath = `/playground/herding/${slug}`
+const pageNoIndex = !run
 // The playground has no card of its own, so it borrows the capability's: same
 // subject, and `buddy og:generate` walks the catalog rather than every route,
 // so an invented slug here would unfurl as a broken image everywhere the link

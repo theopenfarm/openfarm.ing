@@ -20,8 +20,12 @@ const data = farmer ? await board.dashboardFor(farmer.id) : null
 // A farmer whose first flight has not happened yet still gets a dashboard:
 // their booked visits, and the demonstration field as the worked example of
 // what lands here afterwards.
-const visits = farmer ? await account.visitsFor(farmer.email) : []
+const visits = farmer ? await account.visitsFor(farmer.email, { verified: farmer.emailVerified }) : []
 const report = farmer ? await catalog.fieldReport() : null
+const dashUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const dashNotice = dashUrl.includes('e=noholding')
+  ? 'Your account does not have an active holding yet. Book a field visit to link your fields.'
+  : ''
 
 // The imagery panel. The same renderer the field report uses, so the picture
 // on the dashboard is the picture behind the numbers rather than a stock
@@ -62,6 +66,10 @@ const treatedShare = data?.totals?.hectares
             <a href="/contact" class="console-chip console-chip-link">{t:cta.book}</a>
           </div>
         </header>
+
+        @if (dashNotice)
+          <p role="alert" class="console-banner console-banner-error">{{ dashNotice }}</p>
+        @endif
 
         @if (data.farm)
           <div class="console-grid">
@@ -185,7 +193,7 @@ const treatedShare = data?.totals?.hectares
                 </ul>
               @else
                 <p class="console-empty">{t:account.noVisits}</p>
-                <a href="/contact" class="inline-flex items-center mt-5 px-5 py-3 font-semibold no-underline text-[0.95rem] text-white bg-[var(--accent)] rounded-[10px]">{t:cta.book}</a>
+                <a href="/contact" class="mt-5 btn btn-primary">{t:cta.book}</a>
               @endif
             </section>
 
@@ -223,8 +231,8 @@ const treatedShare = data?.totals?.hectares
       <p class="mt-5 leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:account.signedOutBody}</p>
 
       <div class="flex flex-wrap gap-3 mt-8">
-        <a href="/login" class="inline-flex items-center px-5 py-3 font-semibold no-underline text-[0.95rem] text-white bg-[var(--accent)] rounded-[10px]">{t:auth.signIn}</a>
-        <a href="/register" class="inline-flex items-center px-5 py-3 font-semibold no-underline text-[0.95rem] text-[var(--text)] border border-[var(--line)] rounded-[10px]">{t:auth.signUp}</a>
+        <a href="/login" class="btn btn-primary">{t:auth.signIn}</a>
+        <a href="/register" class="btn btn-ghost">{t:auth.signUp}</a>
       </div>
     </div>
   </section>

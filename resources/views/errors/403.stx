@@ -1,0 +1,22 @@
+<script server>
+const title = 'Access restricted - Open Farming'
+const description = 'You do not have permission to view this page.'
+const pagePath = '/403'
+const pageNoIndex = true
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+<section class="mx-auto px-5 py-24 max-w-[1240px]">
+  <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase telemetry">403</p>
+  <h1 class="mt-3 max-w-[18ch] leading-[1.08] text-[2.1rem] sm:text-[2.6rem]">Access restricted</h1>
+  <p class="mt-4 max-w-[52ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">
+    This resource belongs to another holding or requires a signed-in account with the right access.
+  </p>
+  <div class="flex flex-wrap gap-3 mt-8">
+    <a href="/dashboard" class="btn btn-primary">Go to dashboard</a>
+    <a href="/" class="btn btn-ghost">Return home</a>
+  </div>
+</section>
+@endsection

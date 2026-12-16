@@ -18,6 +18,7 @@ const catalogCount = (await catalog.displayFeatures()).length
 const description = feature ? feature.summary : `That capability does not exist. Browse all ${catalogCount} instead.`
 const activeNav = 'features'
 const pagePath = `/features/${slug}`
+const pageNoIndex = !feature
 
 // The related use cases are resolved to full records so the cards can carry
 // their own summary rather than a bare slug.
@@ -39,11 +40,14 @@ const herdingRun = hasPlayground ? herding.playgroundRun('rotation') : null
 const protectionVisual = feature && feature.slug === 'non-lethal-protection'
   ? diagrams.renderProtectionDiagram('Non-lethal perimeter protection holding a hard minimum standoff with directional sound and spotlight cues')
   : ''
+const intruderVisual = feature && feature.slug === 'intruder-detection'
+  ? diagrams.renderIntruderDetectionDiagram('Geofenced yard and perimeter intruder detection with privacy-masked boundaries and docked thermal verification')
+  : ''
 const thermalVisual = feature && feature.slug === 'wildlife-rescue'
   ? diagrams.renderThermalSearchDiagram('Dawn thermal search pinning warm fawn signatures in tall grassland')
   : ''
-const capabilitySchematic = feature && !report && !hasPlayground && !protectionVisual && !thermalVisual
-  ? diagrams.renderCapabilityDiagram(feature.slug, `Technical schematic for ${feature.slug}`)
+const capabilitySchematic = feature && !report && !hasPlayground && !protectionVisual && !intruderVisual && !thermalVisual
+  ? diagrams.renderCapabilityDiagram(feature.slug, `Technical schematic for ${feature.name}`)
   : ''
 const detailMap = report
   ? fieldmap.renderFieldMap(report, { title: `Weed map of ${report.field}: ${report.detections.length} detections across ${report.zones.length} treatment zones` })
@@ -167,6 +171,111 @@ const siblings = feature
               {t:home.protectionDiagramCaption}
             </figcaption>
           </figure>
+        </div>
+      </section>
+    @endif
+
+    @if (intruderVisual)
+      <!-- Hero aerial dusk visual for Perimeter & Intruder Detection -->
+      <section class="mx-auto pb-12 px-5 max-w-[1240px]">
+        <figure class="overflow-hidden m-0 bg-[var(--panel)] border border-[var(--line)] rounded-[12px] shadow-[var(--shadow)]">
+          <picture>
+            <source srcset="/images/photos/perimeter-yard-dusk.webp" type="image/webp">
+            <img src="/images/photos/perimeter-yard-dusk.jpg" alt="{t:intruderShowcase.heroAlt}" width="1344" height="756" fetchpriority="high" decoding="async" class="aspect-[16/9] object-cover w-full">
+          </picture>
+          <figcaption class="px-5 py-3.5 text-[0.82rem] text-[var(--text-2)] border-[var(--line-soft)] border-t">
+            {t:intruderShowcase.heroCaption}
+          </figcaption>
+        </figure>
+      </section>
+
+      <!-- Geofence & privacy-mask schematic plus the four non-negotiable rules -->
+      <section class="py-14 md:py-20 bg-[var(--bg-2)] border-[var(--line)] border-y reveal">
+        <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1fr_1.08fr] lg:items-center mx-auto px-5 max-w-[1240px]">
+          <div>
+            <span class="chip">{t:home.intruderChip}</span>
+            <h2 class="mt-4 max-w-[20ch] text-[1.7rem] md:text-[2.1rem]">{t:home.intruderTitle}</h2>
+            <p class="mt-4 max-w-[52ch] leading-relaxed text-[0.98rem] text-[var(--text-2)]">
+              {t:home.intruderBody}
+            </p>
+
+            <div class="grid gap-3.5 sm:grid-cols-2 mt-6">
+              <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+                <p class="font-semibold text-[0.88rem]">{t:intruderShowcase.rule1Title}</p>
+                <p class="mt-1 leading-relaxed text-[0.82rem] text-[var(--text-2)]">{t:intruderShowcase.rule1Body}</p>
+              </div>
+              <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+                <p class="font-semibold text-[0.88rem]">{t:intruderShowcase.rule2Title}</p>
+                <p class="mt-1 leading-relaxed text-[0.82rem] text-[var(--text-2)]">{t:intruderShowcase.rule2Body}</p>
+              </div>
+              <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+                <p class="font-semibold text-[0.88rem]">{t:intruderShowcase.rule3Title}</p>
+                <p class="mt-1 leading-relaxed text-[0.82rem] text-[var(--text-2)]">{t:intruderShowcase.rule3Body}</p>
+              </div>
+              <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+                <p class="font-semibold text-[0.88rem]">{t:intruderShowcase.rule4Title}</p>
+                <p class="mt-1 leading-relaxed text-[0.82rem] text-[var(--text-2)]">{t:intruderShowcase.rule4Body}</p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-3 mt-7">
+              <a href="/docs/features/intruder-detection" data-stx-no-router class="btn btn-primary">{t:home.intruderCta}</a>
+              <a href="/docs/build/regulation" data-stx-no-router class="btn btn-ghost">{t:home.protectionLaw}</a>
+            </div>
+          </div>
+          <figure class="m-0 p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
+            {!! intruderVisual !!}
+            <figcaption class="mt-3 text-[0.78rem] text-[var(--text-3)]">
+              {t:home.intruderDiagramCaption}
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- Three-stage visual gallery: gate trigger, night thermal verification, unified estate -->
+      <section class="mx-auto px-5 py-16 md:py-20 max-w-[1240px] reveal">
+        <div class="max-w-[54ch]">
+          <span class="chip">{t:intruderShowcase.galleryChip}</span>
+          <h2 class="mt-3 text-[1.7rem] md:text-[2.1rem]">{t:intruderShowcase.galleryTitle}</h2>
+          <p class="mt-3 leading-relaxed text-[0.98rem] text-[var(--text-2)]">{t:intruderShowcase.galleryBody}</p>
+        </div>
+
+        <div class="grid gap-6 md:grid-cols-3 mt-9">
+          <article class="flex overflow-hidden flex-col bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+            <picture>
+              <source srcset="/images/photos/perimeter-gate-sensor.webp" type="image/webp">
+              <img src="/images/photos/perimeter-gate-sensor.jpg" alt="{t:intruderShowcase.card1Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/9] object-cover w-full">
+            </picture>
+            <div class="p-5">
+              <p class="font-mono text-[0.74rem] text-[var(--accent)] tracking-[0.08em] uppercase">{t:intruderShowcase.card1Tag}</p>
+              <h3 class="mt-1.5 text-[1.05rem]">{t:intruderShowcase.card1Title}</h3>
+              <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:intruderShowcase.card1Body}</p>
+            </div>
+          </article>
+
+          <article class="flex overflow-hidden flex-col bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+            <picture>
+              <source srcset="/images/photos/perimeter-thermal-night.webp" type="image/webp">
+              <img src="/images/photos/perimeter-thermal-night.jpg" alt="{t:intruderShowcase.card2Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/9] object-cover w-full">
+            </picture>
+            <div class="p-5">
+              <p class="font-mono text-[0.74rem] text-[var(--accent)] tracking-[0.08em] uppercase">{t:intruderShowcase.card2Tag}</p>
+              <h3 class="mt-1.5 text-[1.05rem]">{t:intruderShowcase.card2Title}</h3>
+              <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:intruderShowcase.card2Body}</p>
+            </div>
+          </article>
+
+          <article class="flex overflow-hidden flex-col bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+            <picture>
+              <source srcset="/images/photos/perimeter-estate-overview.webp" type="image/webp">
+              <img src="/images/photos/perimeter-estate-overview.jpg" alt="{t:intruderShowcase.card3Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/9] object-cover w-full">
+            </picture>
+            <div class="p-5">
+              <p class="font-mono text-[0.74rem] text-[var(--accent)] tracking-[0.08em] uppercase">{t:intruderShowcase.card3Tag}</p>
+              <h3 class="mt-1.5 text-[1.05rem]">{t:intruderShowcase.card3Title}</h3>
+              <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:intruderShowcase.card3Body}</p>
+            </div>
+          </article>
         </div>
       </section>
     @endif
