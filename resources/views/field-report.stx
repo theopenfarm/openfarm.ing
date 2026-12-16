@@ -206,9 +206,9 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
 
       <p class="mt-8 mega-col-title">{t:fieldReport.endpoints}</p>
       <ul class="mt-3 p-0 space-y-2.5 list-none">
-        <li><a href="/api/field-report" class="no-underline text-[0.88rem] text-[var(--accent)] telemetry">/api/field-report</a></li>
-        <li><a href="/api/features" class="no-underline text-[0.88rem] text-[var(--accent)] telemetry">/api/features</a></li>
-        <li><a href="/api/use-cases" class="no-underline text-[0.88rem] text-[var(--accent)] telemetry">/api/use-cases</a></li>
+        <li><a href="/api/field-report" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] telemetry">/api/field-report</a></li>
+        <li><a href="/api/features" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] telemetry">/api/features</a></li>
+        <li><a href="/api/use-cases" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] telemetry">/api/use-cases</a></li>
       </ul>
       <a href="/contact" class="mt-6 w-full btn btn-primary">{t:fieldReport.bookFlight}</a>
     </div>

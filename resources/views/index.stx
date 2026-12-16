@@ -396,7 +396,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
     </div>
   </div>
 
-  <div class="overflow-x-auto mt-8 snap-mandatory snap-x" style="scrollbar-width:none">
+  <div class="overflow-x-auto mt-8 snap-mandatory snap-x rail" tabindex="0" aria-label="{t:nav.useCases}">
     <div class="flex gap-4 pb-2 px-5 w-max">
       @foreach (useCasesWithSegment as u)
         <a href="/use-cases/{{ u.slug }}" class="shrink-0 p-6 w-[19rem] no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors snap-start">
@@ -433,7 +433,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
   <div class="grid overflow-hidden md:grid-cols-2 border border-[var(--line)] rounded-[10px]">
     <picture>
       <source srcset="/images/photos/field-aerial.webp" type="image/webp">
-      <img src="/images/photos/field-aerial.jpg" alt="Aerial view of a wheat field divided by a track" width="1200" height="900" loading="lazy" decoding="async" class="object-cover h-full min-h-[16rem] w-full">
+      <img src="/images/photos/field-aerial.jpg" alt="{t:photos.arableAlt}" width="1600" height="1200" loading="lazy" decoding="async" class="object-cover h-full min-h-[16rem] w-full">
     </picture>
     <div class="flex flex-col justify-center p-8 md:p-11 bg-[var(--panel)]">
       <h2 class="max-w-[18ch] text-[1.7rem] md:text-[2.1rem]">{t:home.closeTitle}</h2>

@@ -149,7 +149,9 @@
     "body": "Was die Flüge in diesem Monat finden und wann sich die Fenster öffnen. Ein paar Mal pro Saison, sonst nichts.",
     "placeholder": "sie@ihrhof.de",
     "submit": "Notizen zusenden",
-    "emailLabel": "E-Mail-Adresse"
+    "emailLabel": "E-Mail-Adresse",
+    "invalidError": "Geben Sie eine gueltige E-Mail-Adresse ein.",
+    "saveError": "Ihre Anmeldung konnte gerade nicht gespeichert werden. Bitte versuchen Sie es erneut."
   },
   "footer": {
     "blurb": "Drohnenerkundung, Behandlungskarten und die Flüge, die sie erzeugen. Sie buchen den Kalender, wir bringen die Drohnen, die Piloten und den Papierkram.",
@@ -183,7 +185,9 @@
     "privacy": "Wir nutzen das, um zu antworten und den Termin zu planen. Sonst nichts, und niemand sonst.",
     "errorName": "Bitte geben Sie einen Namen mit mindestens zwei Zeichen an, damit wir wissen, wen wir anrufen.",
     "errorEmail": "Diese E-Mail-Adresse sieht nicht richtig aus. Bitte prüfen Sie sie und versuchen Sie es erneut.",
-    "errorGeneral": "Das konnte gerade nicht gespeichert werden. Bitte versuchen Sie es erneut oder schreiben Sie an hello@openfarm.ing."
+    "errorGeneral": "Das konnte gerade nicht gespeichert werden. Bitte versuchen Sie es erneut oder schreiben Sie an hello@openfarm.ing.",
+    "requiredLabel": "Pflichtfeld",
+    "optionalLabel": "Freiwillig"
   },
   "booked": {
     "title": "Gebucht. Wir melden uns.",
@@ -1208,7 +1212,15 @@
     "orContinue": "oder weiter mit",
     "google": "Weiter mit Google",
     "apple": "Weiter mit Apple",
-    "socialNote": "Beim ersten Anmelden mit Google oder Apple wird Ihr Konto angelegt."
+    "socialNote": "Beim ersten Anmelden mit Google oder Apple wird Ihr Konto angelegt.",
+    "unavailable": "Dieser Anmeldeanbieter ist auf dieser Instanz nicht eingerichtet. Melden Sie sich stattdessen mit E-Mail und Passwort an.",
+    "unverified": "Dieser Anbieter hat keine bestaetigte E-Mail-Adresse gemeldet. Bestaetigen Sie Ihre Adresse beim Anbieter oder melden Sie sich mit Passwort an.",
+    "unverifiedLocal": "Ein unbestaetigtes lokales Konto nutzt diese E-Mail-Adresse bereits. Melden Sie sich mit Ihrem Passwort an und bestaetigen Sie Ihre Adresse vor der Verknuepfung.",
+    "noemail": "Dieser Anbieter hat keine E-Mail-Adresse uebermittelt, sodass kein Betrieb zugeordnet werden konnte. Melden Sie sich mit E-Mail und Passwort an.",
+    "twoFactorRequired": "Die Zwei-Faktor-Anmeldung ist fuer dieses Konto aktiv. Schliessen Sie die Anmeldung ueber die API ab oder passen Sie 2FA in Ihren Kontoeinstellungen an.",
+    "passkeyRequired": "Dieses Konto erfordert eine Passkey-Anmeldung statt eines Passworts.",
+    "showPassword": "Passwort anzeigen",
+    "hidePassword": "Passwort verbergen"
   },
   "account": {
     "visitsTitle": "Ihre Feldtermine",
@@ -1369,7 +1381,14 @@
     "resume": "Fortsetzen",
     "turnOff": "Entfernen",
     "needsVisit": "Angefragt. Dafür braucht es Ausrüstung vor Ort oder eine Genehmigung, deshalb planen wir es mit Ihrem nächsten Besuch.",
-    "noFields": "Noch keine Schläge auf diesem Betrieb, also kann nichts geflogen werden. Sie erscheinen nach der ersten Befliegung."
+    "noFields": "Noch keine Schläge auf diesem Betrieb, also kann nichts geflogen werden. Sie erscheinen nach der ersten Befliegung.",
+    "save": "Speichern",
+    "okActive": "Zeitplan der Funktion gespeichert.",
+    "okRequested": "Anfrage vermerkt. Wir vereinbaren den erforderlichen Betriebsbesuch.",
+    "okPaused": "Funktion pausiert.",
+    "okOff": "Funktion abgeschaltet.",
+    "errUnknown": "Unbekannte Funktion oder ungueltige Aktion.",
+    "errField": "Dieser Schlag wurde in Ihrem Betrieb nicht gefunden."
   },
   "flights": {
     "scheduled": "geplant",
@@ -1380,7 +1399,14 @@
     "upcoming": "Demnächst",
     "history": "Bereits geflogen",
     "cancel": "Absagen",
-    "noneScheduled": "Nichts geplant. Ihre aktiven Leistungen setzen hier Flüge an, sobald sie fällig sind."
+    "noneScheduled": "Nichts geplant. Ihre aktiven Leistungen setzen hier Flüge an, sobald sie fällig sind.",
+    "okScheduled": "Flug eingeplant.",
+    "okAlready": "Fuer diesen Schlag und diese Funktion ist bereits ein Flug eingeplant.",
+    "okCancelled": "Geplanter Flug abgesagt.",
+    "errApproval": "Diese Funktion erfordert vor dem Einplanen einen Betriebsbesuch und eine aktive Freigabe fuer diesen Schlag.",
+    "errField": "Dieser aktive Schlag wurde in Ihrem Betrieb nicht gefunden.",
+    "errNotFound": "Dieser geplante Flug konnte nicht abgesagt werden (moeglicherweise bereits gestartet oder entfernt).",
+    "errUnknown": "Waehlen Sie einen gueltigen Schlag und eine Flugfunktion."
   },
   "detections": {
     "open": "offen",
@@ -1390,7 +1416,12 @@
     "noneOpen": "Nichts offen. Jeder Fund aus Ihren Flügen ist bearbeitet.",
     "noneResolved": "Noch nichts abgeschlossen.",
     "markTreated": "Behandelt",
-    "dismiss": "Kein Problem"
+    "dismiss": "Kein Problem",
+    "okTreated": "Befund als behandelt markiert.",
+    "okDismissed": "Befund verworfen.",
+    "okOpen": "Befund wieder geoeffnet.",
+    "errNotFound": "Befund wurde in Ihrem Betrieb nicht gefunden.",
+    "errUnknown": "Ungueltiger Befund ausgewaehlt."
   },
   "herdingDemo": {
     "label": "Modelliertes Gelände, modellierte Tiere",
@@ -1402,5 +1433,71 @@
   "media": {
     "pauseAnimation": "Animation pausieren",
     "playAnimation": "Animation abspielen"
+  },
+  "errors": {
+    "title403": "Zugriff eingeschraenkt",
+    "body403": "Diese Ressource gehoert zu einem anderen Betrieb oder erfordert ein angemeldetes Konto mit passender Berechtigung.",
+    "goDashboard": "Zum Dashboard",
+    "returnHome": "Zur Startseite",
+    "title404": "Seite nicht gefunden",
+    "body404": "Der Link ist moeglicherweise veraltet oder die Adresse fehlerhaft. Durchsuchen Sie den Katalog oder kehren Sie zum Feldbericht zurueck.",
+    "browseCapabilities": "Funktionen ansehen",
+    "title500": "Etwas ist schiefgelaufen",
+    "body500Before": "Die Anfrage konnte nicht abgeschlossen werden. Versuchen Sie es gleich noch einmal oder schreiben Sie an",
+    "body500After": "falls das Problem bleibt.",
+    "contactUs": "Kontakt",
+    "title503": "Gleich wieder da",
+    "body503": "Open Farming schliesst gerade eine geplante Wartung ab. Laden Sie die Seite in einer Minute neu.",
+    "tryAgain": "Erneut versuchen"
+  },
+  "photos": {
+    "arableAlt": "Luftbild eines Getreideschlags, geteilt durch einen Fahrweg",
+    "permanentAlt": "Luftbild von Rebzeilen entlang eines Hangs",
+    "protectedAlt": "Luftbild einer kleinteiligen Kulturlandschaft",
+    "livestockAlt": "Luftbild einer gemaehten Gruenlandflaeche",
+    "operatorAlt": "Eine Drohne im Tiefflug ueber einem Weizenbestand"
+  },
+  "planningConsole": {
+    "title": "Schlagplaner",
+    "subtitle": "Pruefen Sie eine metrische Flugdeklaration vor dem Betriebsbesuch.",
+    "savedSurveys": "Gespeicherte Befliegungen",
+    "loadingFields": "Schlaege werden geladen...",
+    "signInBody": "Melden Sie sich an, um eine Planung fuer Ihre Schlaege anzusehen.",
+    "loadFailed": "Schlaege konnten nicht geladen werden.",
+    "tryAgain": "Erneut versuchen",
+    "noFields": "Fuer dieses Konto sind keine aktiven Schlaege zur Planung vorhanden.",
+    "fieldLabel": "Schlag",
+    "chooseField": "Schlag waehlen",
+    "declarationLabel": "Metrische Schlagdeklaration",
+    "declarationHelp": "Waehlen Sie die JSON-Deklaration (Version 1, bis 256 KB) fuer diesen Schlag mit metrischen Grenzen, Ursprung und Kameradaten.",
+    "previewSubmit": "Befliegung pruefen",
+    "buildingPreview": "Vorschau wird berechnet...",
+    "resultTitle": "Vorschau der deklarierten Befliegung",
+    "resultNote": "Diese Vorschau nutzt die Geometrie aus Ihrer Datei. Vor jedem Flug vor Ort verifizieren.",
+    "noscriptNote": "Fuer das Hochladen und Pruefen einer metrischen Schlagdeklaration im Browser ist JavaScript erforderlich."
+  },
+  "surveysConsole": {
+    "title": "Gespeicherte Befliegungen",
+    "subtitle": "Flaechenabdeckung pruefen und originale Nachweisdateien herunterladen.",
+    "loadingFields": "Schlaege werden geladen...",
+    "signInBody": "Melden Sie sich an, um gespeicherte Befliegungen einzusehen.",
+    "loadFailed": "Schlaege konnten nicht geladen werden.",
+    "tryAgain": "Erneut versuchen",
+    "noFields": "Fuer dieses Konto sind keine aktiven Schlaege vorhanden.",
+    "fieldLabel": "Schlag",
+    "chooseField": "Schlag waehlen",
+    "loadingList": "Gespeicherte Befliegungen werden geladen...",
+    "emptyList": "Keine gespeicherten Befliegungen fuer diese Schlagrevision.",
+    "receiptsTitle": "Befliegungsnachweise",
+    "colImported": "Importiert",
+    "colOutcome": "Ergebnis",
+    "colEvidence": "Nachweis",
+    "reviewBtn": "Pruefen",
+    "loadingDetail": "Nachweisdaten werden geladen...",
+    "reviewTitle": "Simulierte Befliegung",
+    "originalFiles": "Originaldateien",
+    "filterLabel": "Nach Dateiname filtern",
+    "colDownload": "Herunterladen",
+    "colSize": "Groesse"
   }
 }

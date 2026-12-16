@@ -149,7 +149,9 @@
     "body": "What the flights are finding this month, and when the windows open. A few times a season, nothing else.",
     "placeholder": "you@yourfarm.de",
     "submit": "Send me the notes",
-    "emailLabel": "Email address"
+    "emailLabel": "Email address",
+    "invalidError": "Enter a valid email address to subscribe.",
+    "saveError": "Could not save your subscription right now. Please try again."
   },
   "footer": {
     "blurb": "Drone scouting, treatment maps and the flights that produce them. You book the calendar, we bring the aircraft, the pilots and the paperwork.",
@@ -183,7 +185,9 @@
     "privacy": "We use this to reply and to plan the visit. Nothing else, and nobody else.",
     "errorName": "Please enter a name of at least two characters so we know who we are calling.",
     "errorEmail": "That email address does not look right. Please check it and try again.",
-    "errorGeneral": "We could not record that right now. Try again, or email hello@openfarm.ing."
+    "errorGeneral": "We could not record that right now. Try again, or email hello@openfarm.ing.",
+    "requiredLabel": "Required",
+    "optionalLabel": "Optional"
   },
   "booked": {
     "title": "Booked. We will be in touch.",
@@ -1208,7 +1212,15 @@
     "orContinue": "or continue with",
     "google": "Continue with Google",
     "apple": "Continue with Apple",
-    "socialNote": "Signing in with Google or Apple creates your account the first time."
+    "socialNote": "Signing in with Google or Apple creates your account the first time.",
+    "unavailable": "That sign-in provider is not configured on this deployment. Sign in with your email and password instead.",
+    "unverified": "That provider did not confirm a verified email address. Verify your email with the provider or sign in with password.",
+    "unverifiedLocal": "An unverified local account already uses this email. Sign in with your password and verify your address before linking social sign-in.",
+    "noemail": "That provider did not share an email address, so we could not match your holding. Sign in with email and password instead.",
+    "twoFactorRequired": "Two-factor verification is enabled on this account. Complete sign-in through the API or disable 2FA from your account settings.",
+    "passkeyRequired": "This account requires passkey sign-in instead of a password.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password"
   },
   "account": {
     "visitsTitle": "Your field visits",
@@ -1369,7 +1381,14 @@
     "resume": "Resume",
     "turnOff": "Remove",
     "needsVisit": "Requested. This one needs equipment on site or a licence check, so we book it with your next visit.",
-    "noFields": "No fields on this holding yet, so nothing can be flown. They appear after the first survey."
+    "noFields": "No fields on this holding yet, so nothing can be flown. They appear after the first survey.",
+    "save": "Save",
+    "okActive": "Capability schedule saved.",
+    "okRequested": "Capability request logged. We will schedule the required site visit.",
+    "okPaused": "Capability paused.",
+    "okOff": "Capability turned off.",
+    "errUnknown": "Unknown capability or invalid action.",
+    "errField": "That field could not be found on your holding."
   },
   "flights": {
     "scheduled": "scheduled",
@@ -1380,7 +1399,14 @@
     "upcoming": "Coming up",
     "history": "Already flown",
     "cancel": "Call off",
-    "noneScheduled": "Nothing scheduled. Your active capabilities put flights here as each one comes due."
+    "noneScheduled": "Nothing scheduled. Your active capabilities put flights here as each one comes due.",
+    "okScheduled": "Flight scheduled.",
+    "okAlready": "A flight for that field and capability is already scheduled.",
+    "okCancelled": "Scheduled flight cancelled.",
+    "errApproval": "That capability requires a site visit and active approval on this field before flights can be scheduled.",
+    "errField": "That active field could not be found on your holding.",
+    "errNotFound": "That scheduled flight could not be cancelled (it may have already launched or been removed).",
+    "errUnknown": "Select a valid field and flight capability."
   },
   "detections": {
     "open": "open",
@@ -1390,7 +1416,12 @@
     "noneOpen": "Nothing open. Every finding from your flights has been dealt with.",
     "noneResolved": "Nothing closed yet.",
     "markTreated": "Treated",
-    "dismiss": "Not a problem"
+    "dismiss": "Not a problem",
+    "okTreated": "Detection marked as treated.",
+    "okDismissed": "Detection dismissed.",
+    "okOpen": "Detection reopened.",
+    "errNotFound": "Detection not found on your holding.",
+    "errUnknown": "Invalid detection selected."
   },
   "herdingDemo": {
     "label": "Modelled ground, modelled animals",
@@ -1402,5 +1433,71 @@
   "media": {
     "pauseAnimation": "Pause animation",
     "playAnimation": "Play animation"
+  },
+  "errors": {
+    "title403": "Access restricted",
+    "body403": "This resource belongs to another holding or requires a signed-in account with the right access.",
+    "goDashboard": "Go to dashboard",
+    "returnHome": "Return home",
+    "title404": "Page not found",
+    "body404": "The link may be out of date or the address mistyped. Browse the full catalog or return to the field report.",
+    "browseCapabilities": "Browse capabilities",
+    "title500": "Something went wrong",
+    "body500Before": "We could not finish that request. Try again in a moment, or email",
+    "body500After": "if the problem stays.",
+    "contactUs": "Contact us",
+    "title503": "Back shortly",
+    "body503": "Open Farming is completing a scheduled update. Refresh in a minute and your fields will be right where you left them.",
+    "tryAgain": "Try again"
+  },
+  "photos": {
+    "arableAlt": "Aerial view of a cereal field divided by a track",
+    "permanentAlt": "Aerial view of vineyard rows following a slope",
+    "protectedAlt": "Aerial view of a patchwork of cultivated blocks",
+    "livestockAlt": "Aerial view of a cut grass field",
+    "operatorAlt": "A drone flying low over a wheat crop"
+  },
+  "planningConsole": {
+    "title": "Field planner",
+    "subtitle": "Review a declared metric survey before a field visit.",
+    "savedSurveys": "Saved surveys",
+    "loadingFields": "Loading fields...",
+    "signInBody": "Sign in to preview a plan for your fields.",
+    "loadFailed": "Fields could not be loaded.",
+    "tryAgain": "Try again",
+    "noFields": "There are no active fields available to plan for this account.",
+    "fieldLabel": "Field",
+    "chooseField": "Choose a field",
+    "declarationLabel": "Metric field declaration",
+    "declarationHelp": "Choose the version 1 JSON declaration prepared for this field, up to 256 KB. It contains the metric bounds, origin and camera settings.",
+    "previewSubmit": "Preview survey",
+    "buildingPreview": "Building the preview...",
+    "resultTitle": "Declared survey preview",
+    "resultNote": "This preview uses the geometry declared in your file. Verify it on site before planning a flight.",
+    "noscriptNote": "JavaScript is required to upload and preview a metric field declaration in the browser."
+  },
+  "surveysConsole": {
+    "title": "Saved surveys",
+    "subtitle": "Review field coverage and download the original evidence.",
+    "loadingFields": "Loading fields...",
+    "signInBody": "Sign in to review your saved surveys.",
+    "loadFailed": "Fields could not be loaded.",
+    "tryAgain": "Try again",
+    "noFields": "There are no active fields available for this account.",
+    "fieldLabel": "Field",
+    "chooseField": "Choose a field",
+    "loadingList": "Loading saved surveys...",
+    "emptyList": "No saved surveys for this field revision.",
+    "receiptsTitle": "Survey receipts",
+    "colImported": "Imported",
+    "colOutcome": "Outcome",
+    "colEvidence": "Evidence",
+    "reviewBtn": "Review",
+    "loadingDetail": "Loading survey evidence...",
+    "reviewTitle": "Simulated survey",
+    "originalFiles": "Original files",
+    "filterLabel": "Filter by file name",
+    "colDownload": "Download",
+    "colSize": "Size"
   }
 }

@@ -11,6 +11,7 @@ const title = useCase ? `${useCase.name} - Open Farming` : 'Use case not found -
 const description = useCase ? useCase.summary : `That use case does not exist. Browse all ${useCaseCount} instead.`
 const activeNav = 'use-cases'
 const pagePath = `/use-cases/${slug}`
+const ogCard = useCase ? `use-cases/${slug}` : 'home'
 const pageNoIndex = !useCase
 
 // Resolved in the order the use case lists them, most load bearing first, so
@@ -28,11 +29,11 @@ const siblings = useCase
   : []
 
 const segmentPhotos = {
-  arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial.webp', alt: 'Aerial view of a cereal field divided by a track' },
-  permanent: { src: '/images/photos/vineyard-aerial.jpg', webp: '/images/photos/vineyard-aerial.webp', alt: 'Aerial view of vineyard rows following a slope' },
-  protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', alt: 'Aerial view of a patchwork of cultivated blocks' },
-  livestock: { src: '/images/photos/grassland-aerial.jpg', webp: '/images/photos/grassland-aerial.webp', alt: 'Aerial view of a cut grass field' },
-  operator: { src: '/images/photos/drone-over-wheat.jpg', webp: '/images/photos/drone-over-wheat.webp', alt: 'A drone flying low over a wheat crop' },
+  arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial.webp', alt: '{t:photos.arableAlt}', width: 1600, height: 1200 },
+  permanent: { src: '/images/photos/vineyard-aerial.jpg', webp: '/images/photos/vineyard-aerial.webp', alt: '{t:photos.permanentAlt}', width: 1600, height: 611 },
+  protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', alt: '{t:photos.protectedAlt}', width: 1600, height: 1199 },
+  livestock: { src: '/images/photos/grassland-aerial.jpg', webp: '/images/photos/grassland-aerial.webp', alt: '{t:photos.livestockAlt}', width: 1600, height: 1066 },
+  operator: { src: '/images/photos/drone-over-wheat.jpg', webp: '/images/photos/drone-over-wheat.webp', alt: '{t:photos.operatorAlt}', width: 1600, height: 1066 },
 }
 const photo = useCase ? segmentPhotos[useCase.segment] : null
 </script>
@@ -50,7 +51,11 @@ const photo = useCase ? segmentPhotos[useCase.segment] : null
 @if (useCase)
   <article>
     <section class="mx-auto pb-10 pt-12 px-5 md:pt-16 max-w-[1240px]">
-      <a href="/use-cases" class="no-underline text-[0.85rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.useCases}</a>
+      <nav aria-label="Breadcrumb" class="flex gap-2 items-center text-[0.85rem] text-[var(--text-2)]">
+        <a href="/use-cases" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.useCases}</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page" class="text-[var(--text)]">{{ useCase.name }}</span>
+      </nav>
       <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-center mt-4">
         <div>
           <span class="chip">{{ segmentLabel }}</span>
@@ -62,7 +67,7 @@ const photo = useCase ? segmentPhotos[useCase.segment] : null
         </div>
         <picture>
           <source srcset="{{ photo.webp }}" type="image/webp">
-          <img src="{{ photo.src }}" alt="{{ photo.alt }}" width="1200" height="800" fetchpriority="high" decoding="async" class="object-cover h-[17rem] w-full border border-[var(--line)] rounded-[10px]">
+          <img src="{{ photo.src }}" alt="{{ photo.alt }}" width="{{ photo.width }}" height="{{ photo.height }}" fetchpriority="high" decoding="async" class="object-cover h-[17rem] w-full border border-[var(--line)] rounded-[10px]">
         </picture>
       </div>
     </section>

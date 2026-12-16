@@ -77,7 +77,7 @@ const drivers = [
 </section>
 
 <section class="mx-auto pb-14 px-5 max-w-[1240px]">
-  <div class="grid gap-4 items-start lg:grid-cols-3">
+  <div class="grid gap-4 items-stretch lg:grid-cols-3">
     @foreach (tiers as tier)
       <article class="rounded-[10px] border p-7 h-full flex flex-col {{ tier.featured ? 'border-[var(--accent)] bg-[var(--panel)]' : 'border-[var(--line)] bg-[var(--panel-2)]' }}">
         <h2 class="text-[1.35rem]">{{ tier.name }}</h2>

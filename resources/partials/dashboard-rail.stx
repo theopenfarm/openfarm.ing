@@ -44,7 +44,7 @@ const railPath = typeof railActive === 'string' && railActive ? railActive : rai
   <a href="/field-report" class="rail-item" aria-label="{t:nav.fieldReport}" title="{t:nav.fieldReport}">
     <i class="text-[1.15rem] i-hugeicons-document-validation" aria-hidden="true"></i>
   </a>
-  <a href="/account" class="rail-item rail-item-last" aria-label="{t:dashboard.settings}" title="{t:dashboard.settings}">
+  <a href="/account" class="rail-item rail-item-last @if (railPath === 'account') is-active @endif" @if (railPath === 'account') aria-current="page" @endif aria-label="{t:dashboard.settings}" title="{t:dashboard.settings}">
     <i class="text-[1.15rem] i-hugeicons-user" aria-hidden="true"></i>
   </a>
 </nav>

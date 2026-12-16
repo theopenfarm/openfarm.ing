@@ -1,10 +1,13 @@
 <script server>
+const nodePath = require('node:path')
+const { features } = await import(nodePath.join(process.cwd(), 'app/Support/content/features.ts'))
 const email = props.email || ''
-const unsubscribeUrl = props.unsubscribeUrl || '#'
 const appName = props.appName || 'Open Farming'
-const appUrl = props.appUrl || 'https://openfarm.ing'
+const appUrl = (props.appUrl || 'https://openfarm.ing').replace(/\/$/, '')
+const unsubscribeUrl = props.unsubscribeUrl || `${appUrl}/contact`
 const primaryColor = props.primaryColor || '#b34614'
 const year = props.year || new Date().getFullYear()
+const capabilityCount = features.length
 </script>
 
 <!DOCTYPE html>
@@ -32,7 +35,7 @@ const year = props.year || new Date().getFullYear()
                 We will write a few times a season with what flights are finding, when scouting windows open, and what changed in the open hardware and software build guides.
               </p>
               <p style="color: #4c5745; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
-                While you wait, you can inspect the full demonstration field report or browse all twenty-one capabilities and build guides.
+                While you wait, you can inspect the full demonstration field report or browse all {{ capabilityCount }} capabilities and build guides.
               </p>
               <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 0 24px;">
                 <tr>

@@ -9,33 +9,26 @@ const pagePath = '/login'
 const ogCard = 'account'
 const pageNoIndex = true
 
-// A farmer who is already signed in has no business on this page.
 const farmer = await session.currentUser()
 
-// Which providers this deployment can offer, read from config rather than
-// hardcoded: a site without credentials shows the password form alone.
-const social = await import(nodePath.join(process.cwd(), 'app/Support/social.ts'))
-const socials = {
-  google: social.providerConfigured('google'),
-  apple: social.providerConfigured('apple'),
-  any: social.anyProviderConfigured(),
-}
-
-// The form posts here on failure with a reason in the query string. Reading
-// it needs the request URL, which `requestContext` carries; a page rendered
-// outside a request (a build, a test) simply has no reason.
 const requestUrl = (typeof requestContext !== 'undefined' && requestContext.url) ? requestContext.url() : ''
 const reason = requestUrl.includes('e=locked')
   ? 'locked'
   : requestUrl.includes('e=unavailable')
     ? 'unavailable'
-    : requestUrl.includes('e=unverified')
-      ? 'unverified'
-      : requestUrl.includes('e=noemail')
-        ? 'noemail'
-        : requestUrl.includes('e=failed')
-          ? 'failed'
-          : ''
+    : requestUrl.includes('e=unverified_local')
+      ? 'unverified_local'
+      : requestUrl.includes('e=unverified')
+        ? 'unverified'
+        : requestUrl.includes('e=noemail')
+          ? 'noemail'
+          : requestUrl.includes('e=2fa')
+            ? '2fa'
+            : requestUrl.includes('e=passkey')
+              ? 'passkey'
+              : requestUrl.includes('e=failed')
+                ? 'failed'
+                : ''
 </script>
 
 @layout('layouts/site')
@@ -81,23 +74,29 @@ const reason = requestUrl.includes('e=locked')
           <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.failed}</p>
         @endif
         @if (reason === 'unavailable')
-          <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">That sign-in provider is not configured on this deployment. Sign in with your email and password instead.</p>
+          <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.unavailable}</p>
         @endif
         @if (reason === 'unverified')
-          <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">That provider did not confirm a verified email address. Verify your email with the provider or sign in with password.</p>
+          <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.unverified}</p>
+        @endif
+        @if (reason === 'unverified_local')
+          <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.unverifiedLocal}</p>
         @endif
         @if (reason === 'noemail')
-          <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">That provider did not share an email address, so we could not match your holding. Sign in with email and password instead.</p>
+          <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.noemail}</p>
+        @endif
+        @if (reason === '2fa')
+          <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.twoFactorRequired}</p>
+        @endif
+        @if (reason === 'passkey')
+          <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.passkeyRequired}</p>
         @endif
 
-        <!-- Server-rendered and plain: the form works before any script has
-            loaded, which on a field connection is the difference between
-            signing in and not. -->
         <form method="post" action="/api/auth/sign-in">
           <div class="grid gap-5">
             <div class="grid gap-2">
               <label for="email" class="font-semibold text-[0.88rem]">{t:auth.email}</label>
-              <input id="email" name="email" type="email" required autocomplete="email" autofocus
+              <input id="email" name="email" type="email" required autocomplete="email"
                 class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
             </div>
 
@@ -111,17 +110,13 @@ const reason = requestUrl.includes('e=locked')
           </div>
         </form>
 
-
-        <!-- Always rendered. A provider without credentials answers with a
-            message rather than a dead end, and hiding the buttons until the
-            keys land makes the page look like it has no social sign-in at
-            all. -->
-          <div class="grid gap-2.5 mt-6">
-              <a href="/api/auth/google/redirect" class="inline-flex gap-2.5 items-center justify-center px-5 py-3 font-semibold no-underline text-[0.93rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+          <p class="mt-6 text-center text-[0.78rem] text-[var(--text-3)]">{t:auth.orContinue}</p>
+          <div class="grid gap-2.5 mt-3">
+              <a href="/api/auth/google/redirect" data-stx-no-router class="inline-flex gap-2.5 items-center justify-center px-5 py-3 font-semibold no-underline text-[0.93rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
                 <i class="text-[1.1rem] i-hugeicons-google" aria-hidden="true"></i>
                 {t:auth.google}
               </a>
-              <a href="/api/auth/apple/redirect" class="inline-flex gap-2.5 items-center justify-center px-5 py-3 font-semibold no-underline text-[0.93rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+              <a href="/api/auth/apple/redirect" data-stx-no-router class="inline-flex gap-2.5 items-center justify-center px-5 py-3 font-semibold no-underline text-[0.93rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
                 <i class="text-[1.1rem] i-hugeicons-apple" aria-hidden="true"></i>
                 {t:auth.apple}
               </a>

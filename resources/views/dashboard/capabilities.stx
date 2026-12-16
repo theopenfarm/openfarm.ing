@@ -25,17 +25,19 @@ const offered = caps.offeredCount(groups)
 const fields = farm ? await board.fieldsFor(farm.id) : []
 const capUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const capOk = capUrl.includes('ok=active')
-  ? 'Capability schedule saved.'
+  ? '{t:capabilities.okActive}'
   : capUrl.includes('ok=requested')
-    ? 'Capability request logged. We will schedule the required site visit.'
+    ? '{t:capabilities.okRequested}'
     : capUrl.includes('ok=paused')
-      ? 'Capability paused.'
+      ? '{t:capabilities.okPaused}'
       : capUrl.includes('ok=off')
-        ? 'Capability turned off.'
+        ? '{t:capabilities.okOff}'
         : ''
-const capErr = capUrl.includes('e=unknown')
-  ? 'Unknown capability or field selection.'
-  : ''
+const capErr = capUrl.includes('e=field')
+  ? '{t:capabilities.errField}'
+  : capUrl.includes('e=unknown')
+    ? '{t:capabilities.errUnknown}'
+    : ''
 </script>
 
 @layout('layouts/site')
@@ -77,8 +79,8 @@ const capErr = capUrl.includes('e=unknown')
               @foreach (group.capabilities as capability)
                 <li class="capability-row">
                   <div class="min-w-0">
-                    <p class="console-row-title">{{ capability.name }}</p>
-                    <p class="console-row-meta">{{ capability.tagline }}</p>
+                    <p class="console-row-title">{t:features.{{ capability.slug }}.name}</p>
+                    <p class="console-row-meta">{t:features.{{ capability.slug }}.tagline}</p>
 
                     @if (capability.status === 'active')
                       <p class="mt-1 console-row-meta">{t:capabilities.every} {{ capability.cadenceDays }} {t:capabilities.days}@if (capability.lastFlown) · {t:capabilities.lastFlown} {{ capability.lastFlown }}@endif@if (capability.flights) · {{ capability.flights }} {t:capabilities.flights}@endif</p>
@@ -109,8 +111,10 @@ const capErr = capUrl.includes('e=unknown')
                       @if (capability.status === 'paused')
                         <button type="submit" name="intent" value="enable" class="capability-button capability-button-on">{t:capabilities.resume}</button>
                       @else
-                        <button type="submit" name="intent" value="enable" class="capability-button capability-button-on">{t:capabilities.enable}</button>
-                        <button type="submit" name="intent" value="pause" class="capability-button">{t:capabilities.pause}</button>
+                        <button type="submit" name="intent" value="enable" class="capability-button capability-button-on">{t:capabilities.save}</button>
+                        @if (capability.status === 'active')
+                          <button type="submit" name="intent" value="pause" class="capability-button">{t:capabilities.pause}</button>
+                        @endif
                       @endif
 
                       <button type="submit" name="intent" value="disable" class="capability-button capability-button-off">{t:capabilities.turnOff}</button>
@@ -129,12 +133,12 @@ const capErr = capUrl.includes('e=unknown')
     </div>
   </section>
 @elseif (farmer)
-  <section class="console-wrap">
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
     <div class="console-shell">
       @include('dashboard-rail.stx')
-      <div class="console-main">
+      <div class="console-body">
         <section class="console-panel">
-          <h1 class="console-title">{t:capabilities.title}</h1>
+          <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:capabilities.title}</h1>
           <p class="mt-3 console-empty">{t:capabilities.noFields}</p>
           <div class="flex flex-wrap gap-3 mt-5">
             <a href="/contact" class="btn btn-primary">{t:cta.book}</a>

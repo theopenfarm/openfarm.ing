@@ -14,11 +14,11 @@ const total = groups.reduce((n, g) => n + g.items.length, 0)
 // One photograph per segment, chosen because it shows the ground being
 // described rather than to decorate the row.
 const segmentPhotos = {
-  arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial-thumb.webp', alt: 'Aerial view of a cereal field divided by a track' },
-  permanent: { src: '/images/photos/vineyard-aerial.jpg', webp: '/images/photos/vineyard-aerial.webp', alt: 'Aerial view of vineyard rows following a slope' },
-  protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', alt: 'Aerial view of a patchwork of cultivated blocks' },
-  livestock: { src: '/images/photos/grassland-aerial.jpg', webp: '/images/photos/grassland-aerial.webp', alt: 'Aerial view of a cut grass field' },
-  operator: { src: '/images/photos/drone-over-wheat.jpg', webp: '/images/photos/drone-over-wheat.webp', alt: 'A drone flying low over a wheat crop' },
+  arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial-thumb.webp', alt: '{t:photos.arableAlt}' },
+  permanent: { src: '/images/photos/vineyard-aerial.jpg', webp: '/images/photos/vineyard-aerial.webp', alt: '{t:photos.permanentAlt}' },
+  protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', alt: '{t:photos.protectedAlt}' },
+  livestock: { src: '/images/photos/grassland-aerial.jpg', webp: '/images/photos/grassland-aerial.webp', alt: '{t:photos.livestockAlt}' },
+  operator: { src: '/images/photos/drone-over-wheat.jpg', webp: '/images/photos/drone-over-wheat.webp', alt: '{t:photos.operatorAlt}' },
 }
 const groupsWithPhoto = groups.map((g, index) => ({ ...g, photo: segmentPhotos[g.key], eager: index === 0 }))
 const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''

@@ -149,7 +149,9 @@
     "body": "Wat de vluchten deze maand vinden en wanneer de vensters opengaan. Een paar keer per seizoen, verder niets.",
     "placeholder": "u@uwbedrijf.nl",
     "submit": "Stuur mij de notities",
-    "emailLabel": "E-mailadres"
+    "emailLabel": "E-mailadres",
+    "invalidError": "Vul een geldig e-mailadres in om je in te schrijven.",
+    "saveError": "Je inschrijving kon nu niet worden opgeslagen. Probeer het opnieuw."
   },
   "footer": {
     "blurb": "Droneverkenning, behandelkaarten en de vluchten die ze opleveren. U boekt de kalender, wij brengen de drones, de piloten en de papieren.",
@@ -183,7 +185,9 @@
     "privacy": "Wij gebruiken dit om te antwoorden en het bezoek te plannen. Verder niets, en niemand anders.",
     "errorName": "Vul een naam van minstens twee tekens in zodat wij weten wie wij bellen.",
     "errorEmail": "Dat e-mailadres ziet er niet juist uit. Controleer het en probeer opnieuw.",
-    "errorGeneral": "Dat kon nu niet worden opgeslagen. Probeer opnieuw of mail hello@openfarm.ing."
+    "errorGeneral": "Dat kon nu niet worden opgeslagen. Probeer opnieuw of mail hello@openfarm.ing.",
+    "requiredLabel": "Verplicht",
+    "optionalLabel": "Optioneel"
   },
   "booked": {
     "title": "Geboekt. Wij nemen contact op.",
@@ -1208,7 +1212,15 @@
     "orContinue": "of ga verder met",
     "google": "Verder met Google",
     "apple": "Verder met Apple",
-    "socialNote": "De eerste keer aanmelden met Google of Apple maakt uw account aan."
+    "socialNote": "De eerste keer aanmelden met Google of Apple maakt uw account aan.",
+    "unavailable": "Deze aanmeldprovider is niet geconfigureerd op deze omgeving. Meld je in plaats daarvan aan met e-mail en wachtwoord.",
+    "unverified": "Deze provider heeft geen geverifieerd e-mailadres bevestigd. Verifieer je adres bij de provider of meld je aan met een wachtwoord.",
+    "unverifiedLocal": "Er bestaat al een niet-geverifieerd lokaal account voor dit e-mailadres. Meld je eerst met je wachtwoord aan en verifieer je adres voordat je koppelt.",
+    "noemail": "Deze provider deelde geen e-mailadres, waardoor we je bedrijf niet konden koppelen. Meld je aan met e-mail en wachtwoord.",
+    "twoFactorRequired": "Tweefactorauthenticatie is ingeschakeld voor dit account. Voltooi de aanmelding via de API of pas 2FA aan in je accountinstellingen.",
+    "passkeyRequired": "Dit account vereist aanmelden met een passkey in plaats van een wachtwoord.",
+    "showPassword": "Wachtwoord tonen",
+    "hidePassword": "Wachtwoord verbergen"
   },
   "account": {
     "visitsTitle": "Uw veldbezoeken",
@@ -1369,7 +1381,14 @@
     "resume": "Hervatten",
     "turnOff": "Verwijderen",
     "needsVisit": "Aangevraagd. Hiervoor is apparatuur ter plaatse of een vergunning nodig, dus plannen we het bij uw volgende bezoek.",
-    "noFields": "Nog geen percelen op dit bedrijf, dus er kan niets gevlogen worden. Ze verschijnen na de eerste vlucht."
+    "noFields": "Nog geen percelen op dit bedrijf, dus er kan niets gevlogen worden. Ze verschijnen na de eerste vlucht.",
+    "save": "Opslaan",
+    "okActive": "Schema van de functie opgeslagen.",
+    "okRequested": "Aanvraag vastgelegd. We plannen het vereiste bedrijfsbezoek in.",
+    "okPaused": "Functie gepauzeerd.",
+    "okOff": "Functie uitgeschakeld.",
+    "errUnknown": "Onbekende functie of ongeldige actie.",
+    "errField": "Dat perceel is niet gevonden op je bedrijf."
   },
   "flights": {
     "scheduled": "gepland",
@@ -1380,7 +1399,14 @@
     "upcoming": "Binnenkort",
     "history": "Al gevlogen",
     "cancel": "Afzeggen",
-    "noneScheduled": "Niets gepland. Uw actieve mogelijkheden zetten hier vluchten klaar zodra ze aan de beurt zijn."
+    "noneScheduled": "Niets gepland. Uw actieve mogelijkheden zetten hier vluchten klaar zodra ze aan de beurt zijn.",
+    "okScheduled": "Vlucht ingepland.",
+    "okAlready": "Er staat al een vlucht gepland voor dat perceel en die functie.",
+    "okCancelled": "Geplande vlucht geannuleerd.",
+    "errApproval": "Deze functie vereist een bedrijfsbezoek en actieve goedkeuring voor dit perceel voordat vluchten gepland kunnen worden.",
+    "errField": "Dat actieve perceel is niet gevonden op je bedrijf.",
+    "errNotFound": "Die geplande vlucht kon niet worden geannuleerd (mogelijk al gestart of verwijderd).",
+    "errUnknown": "Kies een geldig perceel en vluchtfunctie."
   },
   "detections": {
     "open": "open",
@@ -1390,7 +1416,12 @@
     "noneOpen": "Niets open. Elke bevinding uit uw vluchten is afgehandeld.",
     "noneResolved": "Nog niets afgesloten.",
     "markTreated": "Behandeld",
-    "dismiss": "Geen probleem"
+    "dismiss": "Geen probleem",
+    "okTreated": "Waarneming gemarkeerd als behandeld.",
+    "okDismissed": "Waarneming afgewezen.",
+    "okOpen": "Waarneming heropend.",
+    "errNotFound": "Waarneming niet gevonden op je bedrijf.",
+    "errUnknown": "Ongeldige waarneming geselecteerd."
   },
   "herdingDemo": {
     "label": "Gemodelleerd terrein, gemodelleerde dieren",
@@ -1402,5 +1433,71 @@
   "media": {
     "pauseAnimation": "Animatie pauzeren",
     "playAnimation": "Animatie afspelen"
+  },
+  "errors": {
+    "title403": "Toegang beperkt",
+    "body403": "Deze bron behoort tot een ander bedrijf of vereist een aangemeld account met de juiste rechten.",
+    "goDashboard": "Naar dashboard",
+    "returnHome": "Terug naar start",
+    "title404": "Pagina niet gevonden",
+    "body404": "De link is mogelijk verouderd of het adres verkeerd getypt. Bekijk de catalogus of ga terug naar het veldrapport.",
+    "browseCapabilities": "Bekijk functies",
+    "title500": "Er ging iets mis",
+    "body500Before": "We konden dit verzoek niet afronden. Probeer het zo opnieuw of mail naar",
+    "body500After": "als het probleem blijft.",
+    "contactUs": "Neem contact op",
+    "title503": "Zo terug",
+    "body503": "Open Farming rondt een geplande update af. Vernieuw over een minuut en je percelen staan weer klaar.",
+    "tryAgain": "Opnieuw proberen"
+  },
+  "photos": {
+    "arableAlt": "Luchtfoto van een graanperceel doorsneden door een pad",
+    "permanentAlt": "Luchtfoto van wijngaardrijen langs een helling",
+    "protectedAlt": "Luchtfoto van een lappendeken van teeltpercelen",
+    "livestockAlt": "Luchtfoto van een gemaaid graslandperceel",
+    "operatorAlt": "Een drone die laag over een tarwegewas vliegt"
+  },
+  "planningConsole": {
+    "title": "Perceelplanner",
+    "subtitle": "Controleer een metrische vluchtdeclaratie voor een bedrijfsbezoek.",
+    "savedSurveys": "Opgeslagen vluchten",
+    "loadingFields": "Percelen laden...",
+    "signInBody": "Meld je aan om een planning voor je percelen te bekijken.",
+    "loadFailed": "Percelen konden niet worden geladen.",
+    "tryAgain": "Opnieuw proberen",
+    "noFields": "Er zijn geen actieve percelen beschikbaar om te plannen voor dit account.",
+    "fieldLabel": "Perceel",
+    "chooseField": "Kies een perceel",
+    "declarationLabel": "Metrische perceeldeclaratie",
+    "declarationHelp": "Kies de versie 1 JSON-declaratie voor dit perceel (tot 256 KB) met metrische grenzen, oorsprong en camera-instellingen.",
+    "previewSubmit": "Vlucht voorvertonen",
+    "buildingPreview": "Voorvertoning opbouwen...",
+    "resultTitle": "Voorvertoning van gedeclareerde vlucht",
+    "resultNote": "Deze voorvertoning gebruikt de geometrie uit je bestand. Controleer die ter plaatse voor een vlucht.",
+    "noscriptNote": "JavaScript is nodig om een metrische perceeldeclaratie in de browser te uploaden en voor te vertonen."
+  },
+  "surveysConsole": {
+    "title": "Opgeslagen vluchten",
+    "subtitle": "Bekijk perceeldekking en download het originele bewijsmateriaal.",
+    "loadingFields": "Percelen laden...",
+    "signInBody": "Meld je aan om je opgeslagen vluchten te bekijken.",
+    "loadFailed": "Percelen konden niet worden geladen.",
+    "tryAgain": "Opnieuw proberen",
+    "noFields": "Er zijn geen actieve percelen beschikbaar voor dit account.",
+    "fieldLabel": "Perceel",
+    "chooseField": "Kies een perceel",
+    "loadingList": "Opgeslagen vluchten laden...",
+    "emptyList": "Geen opgeslagen vluchten voor deze perceelrevisie.",
+    "receiptsTitle": "Vluchtontvangsten",
+    "colImported": "Geimporteerd",
+    "colOutcome": "Uitkomst",
+    "colEvidence": "Bewijs",
+    "reviewBtn": "Bekijken",
+    "loadingDetail": "Vluchtbewijs laden...",
+    "reviewTitle": "Gesimuleerde vlucht",
+    "originalFiles": "Originele bestanden",
+    "filterLabel": "Filteren op bestandsnaam",
+    "colDownload": "Downloaden",
+    "colSize": "Grootte"
   }
 }

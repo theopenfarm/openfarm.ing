@@ -11,15 +11,6 @@ const pageNoIndex = true
 
 const farmer = await session.currentUser()
 
-// Which providers this deployment can offer, read from config rather than
-// hardcoded: a site without credentials shows the password form alone.
-const social = await import(nodePath.join(process.cwd(), 'app/Support/social.ts'))
-const socials = {
-  google: social.providerConfigured('google'),
-  apple: social.providerConfigured('apple'),
-  any: social.anyProviderConfigured(),
-}
-
 const requestUrl = (typeof requestContext !== 'undefined' && requestContext.url) ? requestContext.url() : ''
 const reason = requestUrl.includes('e=exists')
   ? 'exists'
@@ -64,7 +55,7 @@ const reason = requestUrl.includes('e=exists')
           <div class="grid gap-5">
             <div class="grid gap-2">
               <label for="name" class="font-semibold text-[0.88rem]">{t:auth.name}</label>
-              <input id="name" name="name" type="text" required autocomplete="name" autofocus
+              <input id="name" name="name" type="text" required autocomplete="name"
                 class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
             </div>
 
@@ -90,12 +81,13 @@ const reason = requestUrl.includes('e=exists')
             message rather than a dead end, and hiding the buttons until the
             keys land makes the page look like it has no social sign-in at
             all. -->
-          <div class="grid gap-2.5 mt-6">
-              <a href="/api/auth/google/redirect" class="inline-flex gap-2.5 items-center justify-center px-5 py-3 font-semibold no-underline text-[0.93rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+          <p class="mt-6 text-center text-[0.78rem] text-[var(--text-3)]">{t:auth.orContinue}</p>
+          <div class="grid gap-2.5 mt-3">
+              <a href="/api/auth/google/redirect" data-stx-no-router class="inline-flex gap-2.5 items-center justify-center px-5 py-3 font-semibold no-underline text-[0.93rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
                 <i class="text-[1.1rem] i-hugeicons-google" aria-hidden="true"></i>
                 {t:auth.google}
               </a>
-              <a href="/api/auth/apple/redirect" class="inline-flex gap-2.5 items-center justify-center px-5 py-3 font-semibold no-underline text-[0.93rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+              <a href="/api/auth/apple/redirect" data-stx-no-router class="inline-flex gap-2.5 items-center justify-center px-5 py-3 font-semibold no-underline text-[0.93rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
                 <i class="text-[1.1rem] i-hugeicons-apple" aria-hidden="true"></i>
                 {t:auth.apple}
               </a>

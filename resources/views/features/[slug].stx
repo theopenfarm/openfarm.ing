@@ -18,6 +18,7 @@ const catalogCount = (await catalog.displayFeatures()).length
 const description = feature ? feature.summary : `That capability does not exist. Browse all ${catalogCount} instead.`
 const activeNav = 'features'
 const pagePath = `/features/${slug}`
+const ogCard = feature ? `features/${slug}` : 'home'
 const pageNoIndex = !feature
 
 // The related use cases are resolved to full records so the cards can carry
@@ -66,7 +67,11 @@ const siblings = feature
   <article>
     <!-- Header: category, name, the line, and the problem it addresses. -->
     <section class="mx-auto pb-10 pt-12 px-5 md:pt-16 max-w-[1240px]">
-      <a href="/features" class="no-underline text-[0.85rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.capabilities}</a>
+      <nav aria-label="Breadcrumb" class="flex gap-2 items-center text-[0.85rem] text-[var(--text-2)]">
+        <a href="/features" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.capabilities}</a>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page" class="text-[var(--text)]">{{ feature.name }}</span>
+      </nav>
       <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.1fr_1fr] lg:items-start mt-4">
         <div>
           <span class="chip">{{ categoryLabel }}</span>

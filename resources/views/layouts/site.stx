@@ -14,6 +14,10 @@ const layoutDescription = typeof description === 'string' ? description : 'Auton
 const layoutPagePath = typeof pagePath === 'string' ? pagePath : '/'
 const layoutActiveNav = typeof activeNav === 'string' ? activeNav : ''
 const layoutRobots = typeof pageNoIndex !== 'undefined' && pageNoIndex === true ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'
+const showStatusBanner = typeof hideStatusBanner !== 'undefined' && hideStatusBanner === true
+  ? false
+  : !(layoutPagePath === '/login' || layoutPagePath === '/register' || layoutPagePath === '/booked' || layoutPagePath === '/subscribed')
+const isConsolePage = layoutPagePath.startsWith('/dashboard') || layoutPagePath === '/account'
 const siteUrl = 'https://openfarm.ing'
 // The locale prefix is a translation token for the same reason the share
 // card's is: this script runs once, and which locale is being rendered is
@@ -107,7 +111,7 @@ const alternates = [
   <meta name="robots" content="{{ layoutRobots }}">
   <meta name="author" content="Open Farming">
   <script type="application/ld+json">
-    [{"@context":"https://schema.org","@type":"Organization","name":"Open Farming","url":"https://openfarm.ing","logo":"https://openfarm.ing/icon-512.png","sameAs":["https://github.com/theopenfarm/openfarm.ing"]},{"@context":"https://schema.org","@type":"WebSite","name":"Open Farming","url":"https://openfarm.ing","inLanguage":["en","de","nl"]}]
+    [{"@context":"https://schema.org","@type":"Organization","name":"Open Farming","url":"https://openfarm.ing","logo":"https://openfarm.ing/icon-512.png","sameAs":["https://github.com/theopenfarm/openfarm.ing"]},{"@context":"https://schema.org","@type":"WebSite","name":"Open Farming","url":"https://openfarm.ing","description":"Autonomous drone scouting, targeted treatment, and livestock and perimeter autonomy for working farms.","inLanguage":["en","de","nl"]}]
   </script>
 
   <link rel="preload" href="/fonts/satoshi/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
@@ -158,34 +162,42 @@ const alternates = [
         })
       }
 
-      // Keyboard users close it with Escape, which also drops focus so
-      // :focus-within stops holding it open.
+      // Keyboard users close it with Escape and return focus to the triggering link.
       document.addEventListener('keydown', function (event) {
         if (event.key !== 'Escape') return
-        var open = document.querySelector('.has-mega:focus-within')
+        const open = document.querySelector('.has-mega:focus-within')
         if (!open) return
         open.classList.add('mega-dismissed')
-        if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
+        const trigger = open.querySelector('.nav-link')
+        if (trigger && typeof trigger.focus === 'function') trigger.focus()
+        else if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
       })
 
       function labelThemeToggle() {
-        var button = document.getElementById('theme-toggle')
+        const button = document.getElementById('theme-toggle')
         if (!button) return
-        var dark = document.documentElement.classList.contains('dark')
-        var lightLabel = button.getAttribute('data-label-light') || 'Switch to light theme'
-        var darkLabel = button.getAttribute('data-label-dark') || 'Switch to dark theme'
+        const dark = document.documentElement.classList.contains('dark')
+        const lightLabel = button.getAttribute('data-label-light') || 'Switch to light theme'
+        const darkLabel = button.getAttribute('data-label-dark') || 'Switch to dark theme'
         button.setAttribute('aria-label', dark ? lightLabel : darkLabel)
-        var icon = button.querySelector('i')
+        const icon = button.querySelector('i')
         if (icon) {
           icon.classList.toggle('i-hugeicons-sun-03', dark)
           icon.classList.toggle('i-hugeicons-moon-02', !dark)
         }
       }
 
-      document.addEventListener('click', function (event) {
-        if (event.target && event.target.closest && event.target.closest('#theme-toggle'))
-          setTimeout(labelThemeToggle, 0)
-      })
+      if (typeof MutationObserver !== 'undefined') {
+        new MutationObserver(labelThemeToggle).observe(document.documentElement, {
+          attributes: true,
+          attributeFilter: ['class'],
+        })
+      }
+      if (window.matchMedia) {
+        const schemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
+        if (typeof schemeQuery.addEventListener === 'function')
+          schemeQuery.addEventListener('change', labelThemeToggle)
+      }
 
       /*
        * Pause/play control and reduced-motion pause for SMIL herd maps.
@@ -210,16 +222,19 @@ const alternates = [
           var figure = svg.closest('figure')
           if (!figure || figure.querySelector('.herd-play-toggle')) return
 
-          var button = document.createElement('button')
+          const button = document.createElement('button')
           button.type = 'button'
           button.className = 'herd-play-toggle'
+          const diagramName = svg.getAttribute('aria-label') || ''
           button.setAttribute('aria-pressed', paused ? 'true' : 'false')
+          button.setAttribute('aria-label', diagramName ? `${paused ? playText : pauseText}: ${diagramName}` : (paused ? playText : pauseText))
           button.textContent = paused ? playText : pauseText
           button.addEventListener('click', function () {
             paused = !paused
             if (paused) svg.pauseAnimations()
             else svg.unpauseAnimations()
             button.setAttribute('aria-pressed', paused ? 'true' : 'false')
+            button.setAttribute('aria-label', diagramName ? `${paused ? playText : pauseText}: ${diagramName}` : (paused ? playText : pauseText))
             button.textContent = paused ? playText : pauseText
           })
 
@@ -247,10 +262,12 @@ const alternates = [
   @include('nav.stx', { activeNav: layoutActiveNav })
 
   <main id="main">
-    <p class="mx-auto pt-5 px-5 max-w-[1240px] leading-relaxed text-[0.85rem] text-[var(--text-2)]">
-      {t:implementationStatus.body}
-      <a href="/docs/features/#implementation-status" data-stx-no-router class="inline-block underline underline-offset-2">{t:implementationStatus.link}</a>
-    </p>
+    @if (showStatusBanner)
+      <p class="dev-status-banner mx-auto pt-5 px-5 {{ isConsolePage ? 'max-w-[1500px]' : 'max-w-[1240px]' }} leading-relaxed text-[0.85rem] text-[var(--text-2)]">
+        {t:implementationStatus.body}
+        <a href="/docs/features/#implementation-status" data-stx-no-router class="inline-block underline underline-offset-2">{t:implementationStatus.link}</a>
+      </p>
+    @endif
     @yield('content')
   </main>
 

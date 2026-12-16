@@ -1,9 +1,9 @@
 <script server>
 const subUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const subError = subUrl.includes('e=invalid')
-  ? 'Enter a valid email address to subscribe.'
+  ? '{t:subscribe.invalidError}'
   : subUrl.includes('e=error')
-    ? 'Could not save your subscription right now. Please try again.'
+    ? '{t:subscribe.saveError}'
     : ''
 </script>
 

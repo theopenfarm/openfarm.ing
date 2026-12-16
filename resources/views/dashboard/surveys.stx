@@ -154,49 +154,51 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
 @section('content')
 <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
   <div class="console-shell">
-    @include('dashboard-rail.stx', { railActive: 'surveys' })
+    <div :if="fieldState() !== 'sign-in'">
+      @include('dashboard-rail.stx', { railActive: 'surveys' })
+    </div>
     <div class="min-w-0 console-body">
       <header class="console-head">
         <div>
-          <h1 class="text-[1.5rem] sm:text-[1.75rem]">Saved surveys</h1>
-          <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">Review field coverage and download the original evidence.</p>
+          <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:surveysConsole.title}</h1>
+          <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{t:surveysConsole.subtitle}</p>
         </div>
       </header>
 
-      <p :if="fieldState() === 'loading'" role="status" class="mt-5 text-sm">Loading fields…</p>
+      <p :if="fieldState() === 'loading'" role="status" class="mt-5 text-sm">{t:surveysConsole.loadingFields}</p>
       <div :if="fieldState() === 'sign-in'">
-        <p class="mt-5">Sign in to review your saved surveys.</p>
-        <a href="/login" class="inline-flex mt-4 flight-submit">Sign in</a>
+        <p class="mt-5">{t:surveysConsole.signInBody}</p>
+        <a href="/login" class="inline-flex mt-4 flight-submit">{t:auth.signIn}</a>
       </div>
       <div :if="fieldState() === 'failed'">
-        <p role="alert" class="mt-5">Fields could not be loaded.</p>
-        <button type="button" class="mt-4 flight-submit" @click="loadFields()">Try again</button>
+        <p role="alert" class="mt-5">{t:surveysConsole.loadFailed}</p>
+        <button type="button" class="mt-4 flight-submit" @click="loadFields()">{t:surveysConsole.tryAgain}</button>
       </div>
-      <p :if="fieldState() === 'ready' && !fields().length" class="console-empty">There are no active fields available for this account.</p>
+      <p :if="fieldState() === 'ready' && !fields().length" class="console-empty">{t:surveysConsole.noFields}</p>
       <div :if="fieldState() === 'ready' && fields().length">
         <section class="mt-4 p-5 console-panel">
           <label class="max-w-2xl flight-field">
-            <span class="flight-label">Field</span>
+            <span class="flight-label">{t:surveysConsole.fieldLabel}</span>
             <select name="survey_field" :value="selection()" class="max-w-full min-w-0 flight-input" @change="loadReceipts(surveyControlValue($event))">
-              <option value="" selected>Choose a field</option>
+              <option value="" selected>{t:surveysConsole.chooseField}</option>
               <option :for="field in fields()" :value="field.farmId + ':' + field.fieldId">{{ field.farmName }} · {{ field.fieldName }}</option>
             </select>
           </label>
-          <p :if="listBusy()" role="status" class="mt-4 text-sm">Loading saved surveys…</p>
+          <p :if="listBusy()" role="status" class="mt-4 text-sm">{t:surveysConsole.loadingList}</p>
           <div :if="listError()" class="mt-4">
             <p role="alert" class="text-sm">{{ listError() }}</p>
-            <button type="button" class="mt-3 flight-submit" @click="loadReceipts(selection())">Try again</button>
+            <button type="button" class="mt-3 flight-submit" @click="loadReceipts(selection())">{t:surveysConsole.tryAgain}</button>
           </div>
-          <p :if="selection() && !listBusy() && !listError() && !receipts().length" role="status" class="mt-4 text-sm">No saved surveys for this field revision.</p>
+          <p :if="selection() && !listBusy() && !listError() && !receipts().length" role="status" class="mt-4 text-sm">{t:surveysConsole.emptyList}</p>
           <div :if="receipts().length" class="mt-5">
-            <h2 class="console-panel-title">Survey receipts</h2>
+            <h2 class="console-panel-title">{t:surveysConsole.receiptsTitle}</h2>
             <div class="overflow-x-auto">
-              <table class="mt-2 w-full text-sm">
-                <thead><tr><th scope="col" class="text-left">Imported</th><th scope="col" class="text-left">Outcome</th><th scope="col" class="text-right">Evidence</th></tr></thead>
+              <table class="mt-2 w-full text-sm console-table">
+                <thead><tr><th scope="col" class="text-left">{t:surveysConsole.colImported}</th><th scope="col" class="text-left">{t:surveysConsole.colOutcome}</th><th scope="col" class="text-right">{t:surveysConsole.colEvidence}</th></tr></thead>
                 <tbody>
                   <tr :for="survey in receipts()">
-                    <td class="py-2">{{ surveyImportDate(survey.createdAt) }}</td><td>{{ statusLabel(survey.status) }}</td>
-                    <td class="text-right"><button type="button" class="underline underline-offset-2" :data-survey-open="survey.id" :aria-pressed="receiptId() === survey.id ? 'true' : 'false'" @click="openReceipt(survey.id)">Review</button></td>
+                    <td class="py-2 telemetry">{{ surveyImportDate(survey.createdAt) }}</td><td>{{ statusLabel(survey.status) }}</td>
+                    <td class="text-right"><button type="button" class="underline underline-offset-2" :data-survey-open="survey.id" :aria-pressed="receiptId() === survey.id ? 'true' : 'false'" @click="openReceipt(survey.id)">{t:surveysConsole.reviewBtn}</button></td>
                   </tr>
                 </tbody>
               </table>
@@ -204,41 +206,41 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
           </div>
         </section>
 
-        <p :if="detailBusy()" role="status" class="mt-4 text-sm">Loading survey evidence…</p>
+        <p :if="detailBusy()" role="status" class="mt-4 text-sm">{t:surveysConsole.loadingDetail}</p>
         <div :if="detailError()" class="mt-4 p-5 console-panel">
           <p role="alert" class="text-sm">{{ detailError() }}</p>
-          <button type="button" class="mt-3 flight-submit" @click="openReceipt(receiptId() ?? 0)">Try again</button>
+          <button type="button" class="mt-3 flight-submit" @click="openReceipt(receiptId() ?? 0)">{t:surveysConsole.tryAgain}</button>
         </div>
         <section :if="evidence()" aria-labelledby="survey-review-title" class="mt-4 p-5 console-panel">
-          <h2 id="survey-review-title" class="console-panel-title">Simulated survey</h2>
-          <p class="mt-2 text-sm">{{ statusLabel(evidence()?.status) }} · Imported {{ surveyImportDate(evidence()?.createdAt ?? '') }}</p>
+          <h2 id="survey-review-title" class="console-panel-title">{t:surveysConsole.reviewTitle}</h2>
+          <p class="mt-2 text-sm">{{ statusLabel(evidence()?.status) }} · {{ surveyImportDate(evidence()?.createdAt ?? '') }}</p>
           <dl class="grid gap-4 grid-cols-2 lg:grid-cols-4 mt-5 text-sm">
-            <div><dt>Declared area</dt><dd>{{ area(evidence()?.summary.fieldAreaM2) }} m²</dd></div>
-            <div><dt>Observed area</dt><dd data-survey-observed>{{ area(evidence()?.summary.observedAreaM2) }} m²</dd></div>
-            <div><dt>Unobserved area</dt><dd data-survey-unobserved>{{ area((evidence()?.summary.fieldAreaM2 ?? 0) - (evidence()?.summary.observedAreaM2 ?? 0)) }} m²</dd></div>
-            <div><dt>Captures</dt><dd>{{ evidence()?.summary.captures }}</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Declared area</dt><dd class="mt-1 font-semibold telemetry">{{ area(evidence()?.summary.fieldAreaM2) }} m²</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Observed area</dt><dd class="mt-1 font-semibold telemetry" data-survey-observed>{{ area(evidence()?.summary.observedAreaM2) }} m²</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Unobserved area</dt><dd class="mt-1 font-semibold telemetry" data-survey-unobserved>{{ area((evidence()?.summary.fieldAreaM2 ?? 0) - (evidence()?.summary.observedAreaM2 ?? 0)) }} m²</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Captures</dt><dd class="mt-1 font-semibold telemetry">{{ evidence()?.summary.captures }}</dd></div>
           </dl>
           <details class="mt-5 text-sm">
             <summary class="font-medium">Source identities</summary>
             <dl class="grid gap-2 mt-3 break-all">
-              <div><dt>Attempt SHA-256</dt><dd data-survey-digest>{{ evidence()?.attemptSha256 }}</dd></div>
-              <div><dt>Declaration SHA-256</dt><dd>{{ evidence()?.sourceSha256 }}</dd></div>
-              <div><dt>Verifier SHA-256</dt><dd>{{ evidence()?.verifierSha256 }}</dd></div>
+              <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Attempt SHA-256</dt><dd class="telemetry" data-survey-digest>{{ evidence()?.attemptSha256 }}</dd></div>
+              <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Declaration SHA-256</dt><dd class="telemetry">{{ evidence()?.sourceSha256 }}</dd></div>
+              <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Verifier SHA-256</dt><dd class="telemetry">{{ evidence()?.verifierSha256 }}</dd></div>
             </dl>
           </details>
-          <h3 class="mt-6 font-semibold text-sm">Original files</h3>
+          <h3 class="mt-6 font-semibold text-sm">{t:surveysConsole.originalFiles}</h3>
           <label class="mt-3 max-w-2xl flight-field">
-            <span class="flight-label">Filter by file name</span>
+            <span class="flight-label">{t:surveysConsole.filterLabel}</span>
             <input name="survey_file_filter" type="search" :value="fileSearch()" class="flight-input" @input="fileSearch.set(surveyControlValue($event))">
           </label>
-          <p class="mt-2 text-sm" aria-live="polite">{{ visibleFiles().length }} of {{ evidence()?.files.length }} files</p>
+          <p class="mt-2 text-sm telemetry" aria-live="polite">{{ visibleFiles().length }} / {{ evidence()?.files.length }}</p>
           <div :if="visibleFiles().length" class="overflow-x-auto">
-            <table class="mt-2 w-full text-sm table-fixed">
-              <thead><tr><th scope="col" class="w-3/4 text-left">Download</th><th scope="col" class="w-1/4 text-right">Size</th></tr></thead>
+            <table class="mt-2 w-full text-sm table-fixed console-table">
+              <thead><tr><th scope="col" class="w-3/4 text-left">{t:surveysConsole.colDownload}</th><th scope="col" class="w-1/4 text-right">{t:surveysConsole.colSize}</th></tr></thead>
               <tbody>
                 <tr :for="file in visibleFiles()">
                   <td class="pr-2 py-2 break-all"><a :href="surveyFileUrl(evidence()?.id ?? 0, file.id)" download data-stx-no-router class="block underline underline-offset-2">{{ file.path }}</a></td>
-                  <td class="text-right">{{ surveySize(file.byteLength) }}</td>
+                  <td class="text-right telemetry">{{ surveySize(file.byteLength) }}</td>
                 </tr>
               </tbody>
             </table>

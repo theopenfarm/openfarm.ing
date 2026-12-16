@@ -71,7 +71,7 @@ const subscribeSource = 'footer'
           <li><a href="/pricing" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.pricing}</a></li>
           <li><a href="/docs/" data-stx-no-router class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.docs}</a></li>
           <li><a href="/contact" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.contact}</a></li>
-          <li><a href="/api/features" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.publicApi}</a></li>
+          <li><a href="/api/features" data-stx-no-router class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.publicApi}</a></li>
           <!-- Also in the footer, because on a phone the navigation row
               scrolls and this sits at the far right of it. The footer is
               where people look for an account link on a small screen. -->

@@ -1,8 +1,10 @@
 <script server>
-const title = 'Page not found - Open Farming'
-const description = 'That page does not exist on Open Farming.'
+const title = '{t:errors.title404} - Open Farming'
+const description = '{t:errors.body404}'
 const pagePath = '/404'
+const ogCard = 'home'
 const pageNoIndex = true
+const hideStatusBanner = true
 </script>
 
 @layout('layouts/site')
@@ -10,13 +12,13 @@ const pageNoIndex = true
 @section('content')
 <section class="mx-auto px-5 py-24 max-w-[1240px]">
   <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase telemetry">404</p>
-  <h1 class="mt-3 max-w-[18ch] leading-[1.08] text-[2.1rem] sm:text-[2.6rem]">Page not found</h1>
+  <h1 class="mt-3 max-w-[18ch] leading-[1.08] text-[2.1rem] sm:text-[2.6rem]">{t:errors.title404}</h1>
   <p class="mt-4 max-w-[52ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">
-    The link may be out of date or the address mistyped. Browse the full catalog or return to the field report.
+    {t:errors.body404}
   </p>
   <div class="flex flex-wrap gap-3 mt-8">
-    <a href="/features" class="btn btn-primary">Browse capabilities</a>
-    <a href="/" class="btn btn-ghost">Return home</a>
+    <a href="/features" class="btn btn-primary">{t:errors.browseCapabilities}</a>
+    <a href="/" class="btn btn-ghost">{t:errors.returnHome}</a>
   </div>
 </section>
 @endsection

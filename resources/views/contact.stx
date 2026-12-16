@@ -68,14 +68,14 @@ const reason = requestUrl.includes('e=name')
       <form id="book" method="post" action="/api/demo-requests">
         <div class="grid gap-5">
           <div class="grid gap-2">
-            <label for="name" class="font-semibold text-[0.88rem]">{t:contact.name}</label>
+            <label for="name" class="font-semibold text-[0.88rem]">{t:contact.name} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
             <input id="name" name="name" type="text" required minlength="2" autocomplete="name" aria-describedby="name-help"
               class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
             <p id="name-help" class="text-[0.78rem] text-[var(--text-3)]">{t:contact.nameHelp}</p>
           </div>
 
           <div class="grid gap-2">
-            <label for="email" class="font-semibold text-[0.88rem]">{t:contact.email}</label>
+            <label for="email" class="font-semibold text-[0.88rem]">{t:contact.email} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
             <input id="email" name="email" type="email" required autocomplete="email"
               class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
           </div>

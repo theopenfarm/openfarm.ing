@@ -24,18 +24,20 @@ const upcoming = flights.filter(flight => flight.status === 'scheduled')
 const flown = flights.filter(flight => flight.status !== 'scheduled')
 const flUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const flOk = flUrl.includes('ok=scheduled')
-  ? 'Flight scheduled.'
-  : flUrl.includes('ok=cancelled')
-    ? 'Scheduled flight cancelled.'
-    : ''
-const flErr = flUrl.includes('e=duplicate')
-  ? 'A flight for that field and capability is already scheduled.'
-  : flUrl.includes('e=visit')
-    ? 'That capability requires a site visit and active approval before flights can be scheduled.'
+  ? '{t:flights.okScheduled}'
+  : flUrl.includes('ok=already')
+    ? '{t:flights.okAlready}'
+    : flUrl.includes('ok=cancelled')
+      ? '{t:flights.okCancelled}'
+      : ''
+const flErr = flUrl.includes('e=approval')
+  ? '{t:flights.errApproval}'
+  : flUrl.includes('e=field')
+    ? '{t:flights.errField}'
     : flUrl.includes('e=notfound')
-      ? 'That flight or field could not be found on your holding.'
+      ? '{t:flights.errNotFound}'
       : flUrl.includes('e=unknown')
-        ? 'Select a valid field and flight capability.'
+        ? '{t:flights.errUnknown}'
         : ''
 </script>
 
@@ -83,7 +85,7 @@ const flErr = flUrl.includes('e=duplicate')
                 <span class="flight-label">{t:flights.purpose}</span>
                 <select name="purpose" class="flight-input" required>
                   @foreach (capabilities as capability)
-                    <option value="{{ capability.slug }}">{{ capability.name }}</option>
+                    <option value="{{ capability.slug }}">{t:features.{{ capability.slug }}.name}</option>
                   @endforeach
                 </select>
               </label>
@@ -149,12 +151,12 @@ const flErr = flUrl.includes('e=duplicate')
     </div>
   </section>
 @elseif (farmer)
-  <section class="console-wrap">
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
     <div class="console-shell">
       @include('dashboard-rail.stx')
-      <div class="console-main">
+      <div class="console-body">
         <section class="console-panel">
-          <h1 class="console-title">{t:dashboard.flightsTitle}</h1>
+          <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.flightsTitle}</h1>
           <p class="mt-3 console-empty">{t:capabilities.noFields}</p>
           <div class="flex flex-wrap gap-3 mt-5">
             <a href="/contact" class="btn btn-primary">{t:cta.book}</a>
@@ -167,8 +169,13 @@ const flErr = flUrl.includes('e=duplicate')
 @else
   <section class="mx-auto pb-24 pt-14 px-5 md:pt-20 max-w-[1240px]">
     <div class="max-w-[46ch]">
+      <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:dashboard.eyebrow}</p>
       <h1 class="mt-4 leading-[1.07] text-[2.1rem] sm:text-[2.5rem]">{t:account.signedOutTitle}</h1>
-      <a href="/login" class="mt-8 btn btn-primary">{t:auth.signIn}</a>
+      <p class="mt-5 leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:account.signedOutBody}</p>
+      <div class="flex flex-wrap gap-3 mt-8">
+        <a href="/login" class="btn btn-primary">{t:auth.signIn}</a>
+        <a href="/register" class="btn btn-ghost">{t:auth.signUp}</a>
+      </div>
     </div>
   </section>
 @endif
