@@ -1,0 +1,166 @@
+<?xml version="1.0"?>
+<!--
+  OFR-1 Commercial Pilot - Parameterised URDF/Xacro Description
+  Open Farming (https://openfarm.ing/docs/robotics/configs-and-bringup)
+
+  Usage:
+    xacro ofr1.urdf.xacro variant:=wide toolhead:=scout
+    xacro ofr1.urdf.xacro variant:=narrow toolhead:=canopy
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="ofr1">
+
+  <xacro:arg name="variant" default="wide"/>
+  <xacro:arg name="toolhead" default="none"/>
+
+  <xacro:property name="is_wide" value="${'$(arg variant)' == 'wide'}"/>
+
+  <!-- Track kit dimensions (metres) -->
+  <xacro:property name="track_width" value="${1.35 if is_wide else 0.62}"/>
+  <xacro:property name="wheelbase" value="${0.98 if is_wide else 0.82}"/>
+  <xacro:property name="wheel_radius" value="${0.228 if is_wide else 0.203}"/>
+  <xacro:property name="wheel_width" value="${0.215 if is_wide else 0.165}"/>
+  <xacro:property name="belly_clearance" value="${0.55 if is_wide else 0.38}"/>
+
+  <!-- Shared IP65 Core Spine dimensions -->
+  <xacro:property name="spine_length" value="0.68"/>
+  <xacro:property name="spine_width" value="0.42"/>
+  <xacro:property name="spine_height" value="0.32"/>
+  <xacro:property name="spine_z_center" value="${belly_clearance + spine_height / 2.0}"/>
+
+  <material name="openfarming_sage">
+    <color rgba="0.90 0.92 0.88 1.0"/>
+  </material>
+  <material name="openfarming_orange">
+    <color rgba="0.70 0.27 0.08 1.0"/>
+  </material>
+  <material name="tyre_rubber">
+    <color rgba="0.14 0.14 0.14 1.0"/>
+  </material>
+
+  <!-- Ground projection frame -->
+  <link name="base_footprint"/>
+
+  <!-- Main IP65 Core Spine -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${spine_length} ${spine_width} ${spine_height}"/>
+      </geometry>
+      <material name="openfarming_sage"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="${spine_length} ${spine_width} ${spine_height}"/>
+      </geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0 0 -0.04" rpy="0 0 0"/>
+      <mass value="${115.0 if is_wide else 95.0}"/>
+      <inertia ixx="4.2" ixy="0.0" ixz="0.0" iyy="6.8" iyz="0.0" izz="7.5"/>
+    </inertial>
+  </link>
+
+  <joint name="base_footprint_to_base_link" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${spine_z_center}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Wheel macro -->
+  <xacro:macro name="ofr_wheel" params="name x_sign y_sign">
+    <link name="${name}_link">
+      <visual>
+        <origin xyz="0 0 0" rpy="1.5707963 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+        <material name="tyre_rubber"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="1.5707963 0 0"/>
+        <geometry>
+          <cylinder radius="${wheel_radius}" length="${wheel_width}"/>
+        </geometry>
+      </collision>
+      <inertial>
+        <mass value="14.0"/>
+        <inertia ixx="0.35" ixy="0.0" ixz="0.0" iyy="0.55" iyz="0.0" izz="0.35"/>
+      </inertial>
+    </link>
+    <joint name="${name}_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="${name}_link"/>
+      <origin xyz="${x_sign * wheelbase / 2.0} ${y_sign * track_width / 2.0} ${wheel_radius - spine_z_center}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:ofr_wheel name="wheel_fl" x_sign="1" y_sign="1"/>
+  <xacro:ofr_wheel name="wheel_fr" x_sign="1" y_sign="-1"/>
+  <xacro:ofr_wheel name="wheel_rl" x_sign="-1" y_sign="1"/>
+  <xacro:ofr_wheel name="wheel_rr" x_sign="-1" y_sign="-1"/>
+
+  <!-- IMU inside spine -->
+  <link name="imu_link"/>
+  <joint name="base_to_imu" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0.0 0.0 0.05" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Dual-antenna RTK GNSS (0.90 m longitudinal moving-baseline) -->
+  <link name="gps_rear_link"/>
+  <joint name="base_to_gps_rear" type="fixed">
+    <parent link="base_link"/>
+    <child link="gps_rear_link"/>
+    <origin xyz="-0.45 0.0 ${spine_height / 2.0 + 0.35}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="gps_front_link"/>
+  <joint name="base_to_gps_front" type="fixed">
+    <parent link="base_link"/>
+    <child link="gps_front_link"/>
+    <origin xyz="0.45 0.0 ${spine_height / 2.0 + 0.35}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Livox Mid-360 3D LiDAR (elevated unobstructed scan plane) -->
+  <link name="lidar_link"/>
+  <joint name="base_to_lidar" type="fixed">
+    <parent link="base_link"/>
+    <child link="lidar_link"/>
+    <origin xyz="0.32 0.0 ${spine_height / 2.0 + 0.28}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Front and Rear Luxonis OAK-D Pro W PoE stereo RGB-D cameras -->
+  <link name="oak_front_link"/>
+  <joint name="base_to_oak_front" type="fixed">
+    <parent link="base_link"/>
+    <child link="oak_front_link"/>
+    <origin xyz="${spine_length / 2.0 + 0.04} 0.0 0.08" rpy="0 0.1745 0"/>
+  </joint>
+
+  <link name="oak_rear_link"/>
+  <joint name="base_to_oak_rear" type="fixed">
+    <parent link="base_link"/>
+    <child link="oak_rear_link"/>
+    <origin xyz="${-spine_length / 2.0 - 0.04} 0.0 0.08" rpy="0 0.1745 3.14159"/>
+  </joint>
+
+  <!-- OFR-Mount universal quick-change toolhead bays -->
+  <link name="toolhead_belly_mount_link"/>
+  <joint name="base_to_toolhead_belly" type="fixed">
+    <parent link="base_link"/>
+    <child link="toolhead_belly_mount_link"/>
+    <origin xyz="0.0 0.0 ${-spine_height / 2.0}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="toolhead_top_mount_link"/>
+  <joint name="base_to_toolhead_top" type="fixed">
+    <parent link="base_link"/>
+    <child link="toolhead_top_mount_link"/>
+    <origin xyz="0.0 0.0 ${spine_height / 2.0}" rpy="0 0 0"/>
+  </joint>
+
+</robot>

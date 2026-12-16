@@ -115,6 +115,29 @@ allocations and are not legal in the EU. See
 | [TeeJet](https://www.teejet.com) | Worldwide | Spray nozzles and controllers |
 | [Lechler](https://www.lechler.com) | Worldwide | Nozzles, drift reduction |
 
+## Ground robotics: drivetrain, safety relays and connectors
+
+Components specific to the commercial-pilot `OFR-1` rover blueprint. See
+[Robotics costs and BOM](/robotics/costs-and-bom) for line-by-line quantities
+and planning allowances.
+
+| Vendor | Region | Sells |
+|---|---|---|
+| [Pilz](https://www.pilz.com) | DE, worldwide | PNOZ safety relays (PL d / Cat. 3), E-stops, safety switches |
+| [SICK](https://www.sick.com) | DE, worldwide | Flexi Soft safety controllers, safety LiDARs |
+| [Mayser](https://www.mayser.com) | DE, worldwide | ISO 13856-2 tactile safety bumpers and edges |
+| [Tyro Remotes](https://www.tyroremotes.com) | NL, EU | Certified EU 868 MHz wireless safety E-stop systems |
+| [Tele Radio](https://www.tele-radio.com) | SE, worldwide | Industrial PL d / SIL 3 wireless safety E-stop remotes |
+| [Roboteq](https://www.roboteq.com) | US, EU distributors | Dual-channel 48V BLDC CANopen motor drives with native STO |
+| [Nanotec](https://www.nanotec.com) | DE, worldwide | IP65 brushless gearmotors, encoders, fail-safe brakes |
+| [Oriental Motor](https://www.orientalmotor.com) | Worldwide | BLV-R 48V brushless wheel drives with electromagnetic brakes |
+| [Trampa Boards](https://trampaboards.com) | UK, worldwide | VESC 75/100 open-firmware motor controllers |
+| [ODrive Robotics](https://odriverobotics.com) | US, worldwide | ODrive Pro high-torque FOC servo controllers |
+| [REC BMS](https://www.rec-bms.com) | SI, EU | Industrial CAN LiFePO4 battery management systems |
+| [NKON](https://www.nkon.nl) | NL, EU | Grade-A EVE prismatic LiFePO4 cells |
+| [TE Connectivity / Deutsch](https://www.te.com) | Worldwide via Mouser/DigiKey | IP68 Deutsch DT/DTP connectors and Kilovac 48V contactors |
+| [MeanWell](https://www.meanwell.com) | Worldwide via Reichelt/DigiKey | DIN-rail isolated 48V-to-24V and 48V-to-12V DC-DC converters |
+
 ## Cases, transport, workshop
 
 | Vendor | Region | Sells |

@@ -1,0 +1,106 @@
+# OFR-1 Commercial Pilot - ArduRover 4.6 Reference Parameters
+# Open Farming (https://openfarm.ing/docs/robotics/configs-and-bringup)
+#
+# WARNING: This is a starting configuration template. Measure and update
+# GPS antenna offsets (GPS_POS1_*, GPS_POS2_*), wheel direction, battery
+# voltage calibration and geofence limits during Stage 0-3 commissioning
+# before arming a physical vehicle.
+
+# ------------------------------------------------------------------------------
+# Frame & 4WD Skid-Steer Geometry
+# ------------------------------------------------------------------------------
+FRAME_CLASS,1
+FRAME_TYPE,0
+SERVO1_FUNCTION,73
+SERVO3_FUNCTION,74
+MOT_THST_EXPO,0.20
+MOT_SLEWRATE,60
+ATC_STR_RAT_MAX,45.0
+ATC_STR_RAT_FF,0.20
+ATC_STR_RAT_P,0.20
+ATC_STR_RAT_I,0.10
+ATC_SPEED_MAX,1.50
+CRUISE_SPEED,1.20
+CRUISE_THROTTLE,45
+WP_SPEED,1.50
+WP_RADIUS,0.35
+WP_OVERSHOOT,0.50
+
+# ------------------------------------------------------------------------------
+# Dual-Antenna RTK GNSS Moving-Baseline Yaw (Zero Magnetometer Dependency)
+# Baseline: 0.90 m longitudinal (GPS1 rear moving base, GPS2 front rover)
+# ------------------------------------------------------------------------------
+COMPASS_ENABLE,0
+COMPASS_USE,0
+COMPASS_USE2,0
+COMPASS_USE3,0
+GPS_TYPE,17
+GPS_TYPE2,18
+GPS_AUTO_CONFIG,1
+GPS_AUTO_SWITCH,1
+GPS_RATE_MS,100
+GPS_RATE_MS2,100
+GPS_POS1_X,-0.45
+GPS_POS1_Y,0.00
+GPS_POS1_Z,-0.95
+GPS_POS2_X,0.45
+GPS_POS2_Y,0.00
+GPS_POS2_Z,-0.95
+
+# ------------------------------------------------------------------------------
+# EKF3 Sensor Fusion (Dual-GPS Yaw + Triple-IMU)
+# ------------------------------------------------------------------------------
+EK3_ENABLE,1
+EK3_IMU_MASK,7
+EK3_SRC1_POSXY,3
+EK3_SRC1_VELXY,3
+EK3_SRC1_POSZ,1
+EK3_SRC1_VELZ,3
+EK3_SRC1_YAW,2
+
+# ------------------------------------------------------------------------------
+# Internal Ethernet MAVLink Link to Jetson Orin NX (10.42.0.10:14540)
+# ------------------------------------------------------------------------------
+NET_ENABLE,1
+NET_DHCP,0
+NET_IPADDR0,10
+NET_IPADDR1,42
+NET_IPADDR2,0
+NET_IPADDR3,11
+NET_NETMASK,24
+NET_P1_TYPE,2
+NET_P1_PROTOCOL,2
+NET_P1_IP0,10
+NET_P1_IP1,42
+NET_P1_IP2,0
+NET_P1_IP3,10
+NET_P1_PORT,14540
+
+# ------------------------------------------------------------------------------
+# Hard ODD Geofence (Inclusion Polygon, 2.0 m internal margin, Hold on breach)
+# ------------------------------------------------------------------------------
+FENCE_ENABLE,1
+FENCE_TYPE,4
+FENCE_ACTION,1
+FENCE_MARGIN,2.0
+FENCE_AUTOENABLE,1
+
+# ------------------------------------------------------------------------------
+# 16S LiFePO4 Battery Failsafes (51.2V nominal, 44.8V empty cutoff)
+# ------------------------------------------------------------------------------
+BATT_MONITOR,4
+BATT_CAPACITY,60000
+BATT_LOW_VOLT,46.4
+BATT_CRT_VOLT,44.8
+BATT_FS_LOW_ACT,1
+BATT_FS_CRT_ACT,1
+
+# ------------------------------------------------------------------------------
+# RC, GCS & Safety-Relay Feedback Failsafes (Hold on link loss)
+# ------------------------------------------------------------------------------
+FS_ACTION,1
+FS_GCS_ENABLE,1
+FS_THR_ENABLE,1
+FS_TIMEOUT,3.0
+BRD_SAFETY_DEFLT,1
+ARMING_CHECK,1

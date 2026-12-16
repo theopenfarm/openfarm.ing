@@ -32,6 +32,7 @@ it is the one this guide is mostly about.
 | [Costs](/build/costs) | Four complete build tiers with running costs |
 | [Suppliers](/build/suppliers) | Where to buy, EU and US |
 | [Regulation](/build/regulation) | EU and German rules that change what you can build |
+| [Ground robotics (`OFR-1`)](/robotics/) | Modular commercial-pilot rover core, swappable toolheads, wiring, bring-up configs and EU Machinery Regulation safety |
 
 ## The build order that works
 

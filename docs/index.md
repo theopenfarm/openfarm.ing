@@ -58,6 +58,7 @@ workflow as an operational capability.
 | Run this repository locally | [Quickstart](/guide/quickstart) |
 | Know how a capability works | [Capabilities](/features/) |
 | Know what it costs to build | [Build guide](/build/) and [Costs](/build/costs) |
+| Build a modular ground rover | [Robotics (`OFR-1`)](/robotics/) and [Robotics BOM](/robotics/costs-and-bom) |
 | Buy the parts | [Suppliers](/build/suppliers) |
 | Fly legally in the EU | [Regulation](/build/regulation) |
 | Integrate with the API | [HTTP API](/guide/api) |

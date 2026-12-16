@@ -1,0 +1,117 @@
+# OFR-1 Commercial Pilot - ros2_canopen Bus Manifest (500 kbps)
+# Open Farming (https://openfarm.ing/docs/robotics/configs-and-bringup)
+#
+# Physical bus requirements:
+#   - 500 kbps ISO 11898-2 shielded twisted pair on Jetson can0
+#   - 120 ohm termination at both ends (Jetson spine end + OFR-Mount stub/plug)
+#   - Hardware STO is NOT controlled over CANopen; STO runs strictly through
+#     the hardwired Pilz PNOZ s4 safety relay.
+
+options:
+  dcf_path: "@BUS_CONFIG_PATH@"
+
+master:
+  node_id: 127
+  driver: "ros2_canopen::MasterDriver"
+  package: "canopen_master_driver"
+  baudrate: 500
+  sync_period: 10000 # 10 ms (100 Hz SYNC)
+
+defaults:
+  dcf: "cia402_drive.eds"
+  driver: "ros2_canopen::Cia402Driver"
+  package: "canopen_402_driver"
+  polling: false
+  period: 10
+  heartbeat_consumer: true
+  heartbeat_producer: 100 # ms
+  boot_time: 2000
+
+nodes:
+  # 48V LiFePO4 Smart BMS (telemetry & temperature/SoC safety monitor)
+  bms_pack_48v:
+    node_id: 0x01
+    dcf: "ofr1_bms_48v.eds"
+    driver: "ros2_canopen::ProxyDriver"
+    package: "canopen_proxy_driver"
+    heartbeat_producer: 500
+    period: 100
+
+  # 4WD Traction Drives (CiA 402 Profile Velocity Mode)
+  wheel_fl:
+    node_id: 0x11
+    scale_pos_to_dev: 1000.0
+    scale_pos_from_dev: 0.001
+    scale_vel_to_dev: 1000.0
+    scale_vel_from_dev: 0.001
+
+  wheel_fr:
+    node_id: 0x12
+    scale_pos_to_dev: -1000.0
+    scale_pos_from_dev: -0.001
+    scale_vel_to_dev: -1000.0
+    scale_vel_from_dev: -0.001
+
+  wheel_rl:
+    node_id: 0x13
+    scale_pos_to_dev: 1000.0
+    scale_pos_from_dev: 0.001
+    scale_vel_to_dev: 1000.0
+    scale_vel_from_dev: 0.001
+
+  wheel_rr:
+    node_id: 0x14
+    scale_pos_to_dev: -1000.0
+    scale_pos_from_dev: -0.001
+    scale_vel_to_dev: -1000.0
+    scale_vel_from_dev: -0.001
+
+  # Safety Relay Telemetry & Contactor Status I/O Monitor (Read-Only Telemetry)
+  safety_io_monitor:
+    node_id: 0x20
+    dcf: "ofr1_safety_io.eds"
+    driver: "ros2_canopen::ProxyDriver"
+    package: "canopen_proxy_driver"
+    heartbeat_producer: 100
+    period: 20
+
+  # Optional Swappable OFR-Mount Toolheads (auto-discovered at boot; fail-closed if absent)
+  toolhead_scout:
+    node_id: 0x31
+    dcf: "ofr1_th_scout.eds"
+    driver: "ros2_canopen::ProxyDriver"
+    package: "canopen_proxy_driver"
+    mandatory: false
+    heartbeat_producer: 250
+
+  toolhead_weed:
+    node_id: 0x32
+    dcf: "ofr1_th_weed.eds"
+    driver: "ros2_canopen::ProxyDriver"
+    package: "canopen_proxy_driver"
+    mandatory: false
+    heartbeat_producer: 250
+
+  toolhead_canopy:
+    node_id: 0x33
+    dcf: "ofr1_th_canopy.eds"
+    driver: "ros2_canopen::ProxyDriver"
+    package: "canopen_proxy_driver"
+    mandatory: false
+    heartbeat_producer: 250
+
+  toolhead_dock:
+    node_id: 0x34
+    dcf: "ofr1_th_dock.eds"
+    driver: "ros2_canopen::ProxyDriver"
+    package: "canopen_proxy_driver"
+    mandatory: false
+    heartbeat_producer: 250
+
+  toolhead_util:
+    node_id: 0x35
+    dcf: "ofr1_th_util.eds"
+    driver: "ros2_canopen::ProxyDriver"
+    package: "canopen_proxy_driver"
+    mandatory: false
+    heartbeat_producer: 250

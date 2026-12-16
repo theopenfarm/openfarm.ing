@@ -185,6 +185,15 @@ Most of that already has a home in this repository's
 [flight record](/guide/architecture#the-domain-model). Extending it is
 cheaper than a spreadsheet somebody maintains by hand.
 
+## Ground robotics and machinery law
+
+Autonomous ground vehicles are governed by industrial machinery law rather than
+EASA aviation law: EU Machinery Regulation `(EU) 2023/1230` (applying from 20
+January 2027), `ISO 18497` for highly automated agricultural machines,
+`ISO 13849-1` hardwired safety chains, and `StVZO` road-transport rules. See
+[Robotics safety and regulation](/robotics/safety-and-regulation) for the
+complete ground-vehicle framework.
+
 ## Non-EU operations
 
 The structure differs but the shape repeats: an operator registration, a pilot

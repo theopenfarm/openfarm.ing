@@ -62,3 +62,13 @@ grower's own terms, and the outcomes stated as measurements.
 | Contractors | Portfolios of 500 to 5,000 ha across many holdings |
 | Cooperatives | 2,000 to 40,000 ha across scattered member blocks |
 | Reforestation | Sites of 1 to 500 ha, including terrain with no vehicle access |
+
+## Pairing aerial scouting with ground robotics
+
+Where aerial drones hit weather, canopy, endurance or `Pflanzenschutzgesetz §18`
+spraying limits, the modular [`OFR-1` ground rover](/robotics/) pairs directly
+with the same field maps across all five segments: `OFR-1N` (780 mm narrow) for
+glasshouses, vineyards and orchards, and `OFR-1W` (1,250 to 1,500 mm straddle)
+for arable mechanical weeding, soil probing, pasture fence checks and mobile
+drone charging. See [Modular toolheads](/robotics/toolheads) for the full
+segment mapping.

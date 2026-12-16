@@ -139,10 +139,12 @@ const config: BunPressOptions = {
     { text: 'Capabilities', link: '/features/' },
     { text: 'Use cases', link: '/use-cases/' },
     { text: 'Build', link: '/build/' },
+    { text: 'Robotics', link: '/robotics/' },
     {
       text: 'More',
       items: [
         { text: 'Costs', link: '/build/costs' },
+        { text: 'Robotics BOM', link: '/robotics/costs-and-bom' },
         { text: 'Suppliers', link: '/build/suppliers' },
         { text: 'Regulation', link: '/build/regulation' },
         { text: 'HTTP API', link: '/guide/api' },
@@ -155,7 +157,7 @@ const config: BunPressOptions = {
   markdown: {
     title: 'Open Farming Documentation',
     meta: {
-      description: 'Autonomous drone scouting and targeted treatment for farms. How the platform works, how each capability is built, and what the hardware costs.',
+      description: 'Autonomous drone scouting, modular ground robotics and targeted treatment for farms. How the platform works, how each capability and prototype is built, and what the hardware costs.',
       author: 'Open Farming',
     },
     syntaxHighlightTheme: 'github-dark',
@@ -250,6 +252,22 @@ const config: BunPressOptions = {
             { text: 'Perception models', link: '/build/software/perception' },
             { text: 'Prescriptions', link: '/build/software/prescriptions' },
             { text: 'Platform', link: '/build/software/platform' },
+          ],
+        },
+        {
+          text: 'Robotics',
+          collapsed: false,
+          items: [
+            { text: 'Overview', link: '/robotics/' },
+            { text: 'Chassis and powertrain', link: '/robotics/chassis' },
+            { text: 'Modular toolheads', link: '/robotics/toolheads' },
+            { text: 'Sensors and compute', link: '/robotics/sensors-and-compute' },
+            { text: 'Safety and regulation', link: '/robotics/safety-and-regulation' },
+            { text: 'Software stack', link: '/robotics/software-stack' },
+            { text: 'Wiring and pinouts', link: '/robotics/wiring-and-pinouts' },
+            { text: 'Configs and bring-up', link: '/robotics/configs-and-bringup' },
+            { text: 'Costs and BOM', link: '/robotics/costs-and-bom' },
+            { text: 'Prototype roadmap', link: '/robotics/roadmap' },
           ],
         },
       ],
