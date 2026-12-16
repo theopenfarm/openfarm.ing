@@ -69,7 +69,7 @@ export const features: FeatureContent[] = [
     outputs: ['Weed density map', 'ISOXML / shapefile prescription', 'Species breakdown per zone', 'Before and after comparison'],
     cadence: 'Two to four scouting flights per crop, timed to the herbicide windows.',
     readings: ['Treated area as a share of field area', 'Product volume per hectare', 'Detections by species', 'Zone count and mean zone size'],
-    useCases: ['winter-wheat', 'maize', 'sugar-beet', 'organic-farms', 'contractors', 'vineyards'],
+    useCases: ['winter-wheat', 'maize', 'sugar-beet', 'organic-farms', 'contractors', 'vineyards', 'cooperatives'],
   },
   {
     slug: 'plant-disease-detection',
@@ -329,7 +329,7 @@ export const features: FeatureContent[] = [
     category: 'act',
     order: 7,
     tagline: 'Move the mob without the quad and the gate',
-    summary: 'A drone walks a mob from one grazing block to another on a route you approved, inside limits you set, and stops if it cannot do it calmly.',
+    summary: 'A drone walks a mob between grazing blocks on your approved route, inside your limits, and stops if pressure climbs.',
     problem:
       'Every rotational grazier\'s day has a move in it: fresh cover, a gate, a mob that would rather stay. It is twenty minutes and two people on a good day, and on a bad one it is an animal on a road at six in the morning after a fence has gone down. The blocks furthest from the yard get moved late for the same reason they get checked least.',
     steps: [
@@ -356,14 +356,14 @@ export const features: FeatureContent[] = [
     steps: [
       { title: 'Detect', text: 'Thermal perimeter cameras or scheduled night patrols spot warm intrusions at the fence line or crop edge.' },
       { title: 'Verify', text: 'On-board classification and optional operator confirmation separate predators or raiding wildlife from livestock and passers-by.' },
-      { title: 'Deter', text: 'The aircraft approaches along a varied path and uses directional sound and spotlight cues inside a strict standoff boundary, with zero physical contact.' },
-      { title: 'Log', text: 'Every alert, flight path, acoustic cue and outcome is recorded for welfare, wildlife law and insurance audits.' },
+      { title: 'Deter', text: 'The aircraft approaches along a varied path and uses directional sound and spotlight cues inside a strict standoff boundary, with zero physical contact. Wildlife deterrence never operates against people.' },
+      { title: 'Log', text: 'Every alert, flight path, acoustic cue and outcome is recorded for EASA Specific-category night BVLOS, BNatSchG section 44 species-protection limits, and insurance audits.' },
     ],
     sensors: ['Radiometric thermal camera', 'Directional acoustic speaker', 'High-output deterrent spotlight', 'RTK positioning'],
     outputs: ['Intrusion pressure map by block and hour', 'Timestamped deterrence log', 'Thermal confirmation clips', 'Compliance and audit trail'],
     cadence: 'On demand from perimeter detection, or scheduled dusk-to-dawn patrol during high-risk windows.',
     readings: ['Verified intrusions per week', 'Response time from detection to deterrence', 'Minimum standoff maintained', 'Repeat visits per block over time'],
-    useCases: ['dairy-pasture', 'grassland-and-hay', 'maize', 'vineyards', 'orchards', 'cooperatives'],
+    useCases: ['dairy-pasture', 'grassland-and-hay', 'maize', 'vineyards', 'orchards', 'cooperatives', 'potatoes', 'berries', 'reforestation'],
   },
   {
     slug: 'soil-compaction',
@@ -397,15 +397,15 @@ export const features: FeatureContent[] = [
       'GPS receivers, diesel, copper cable, livestock and stored harvests sit on open rural yards miles from the nearest patrol. Motion floodlights trigger on every fox and blowing branch until nobody checks the phone, while a single fixed camera misses the back gate where a van actually pulls up.',
     steps: [
       { title: 'Watch', text: 'Thermal perimeter sensors at gates, fuel bays and yard entries detect people or vehicles entering outside working hours.' },
-      { title: 'Mask', text: 'Property-line geofences and hardware privacy masks clip every frame to the holding, keeping public roads and neighbouring houses out of the record.' },
-      { title: 'Verify', text: 'On a confirmed trigger, a docked drone lifts to an observation standoff inside the boundary to check the gate, yard or outlying shed without approaching anyone.' },
+      { title: 'Mask', text: 'Property-line geofences, hardware privacy masks, and DSGVO / BDSG section 4 signage keep public roads and neighbouring houses out of the record.' },
+      { title: 'Verify', text: 'Under EASA Specific-category night BVLOS authorisation, a docked drone lifts to an observation standoff inside the boundary to check the gate or yard. Human detections are strictly observe-and-alert only and never trigger deterrence cues.' },
       { title: 'Alert', text: 'An encrypted alert with timestamped thermal and optical evidence lands on your phone or with your contracted security service, with every clip retention-bounded.' },
     ],
     sensors: ['Radiometric thermal camera', 'Low-light zoom RGB camera', 'Fixed perimeter thermal triggers', 'RTK geofencing'],
     outputs: ['Timestamped intrusion alert with clips', 'Perimeter event log by gate and hour', 'Privacy-masked evidence package for police or insurer', 'Coverage and patrol audit trail'],
     cadence: 'On demand from perimeter triggers after hours, or scheduled dusk-to-dawn yard and boundary checks.',
     readings: ['Verified alerts versus dismissed triggers', 'Seconds from gate trigger to confirmation clip', 'Boundary compliance across every flight', 'Retention-expired clips automatically purged'],
-    useCases: ['cooperatives', 'contractors', 'dairy-pasture', 'orchards', 'vineyards', 'greenhouses', 'winter-wheat'],
+    useCases: ['cooperatives', 'contractors', 'dairy-pasture', 'orchards', 'vineyards', 'greenhouses', 'winter-wheat', 'hops', 'potatoes', 'berries'],
   },
   {
     slug: 'sustainability-dashboard',
@@ -426,7 +426,7 @@ export const features: FeatureContent[] = [
     outputs: ['Input use per hectare and per tonne', 'Water applied per irrigated hectare', 'Treated area versus total area', 'Audit trail per figure'],
     cadence: 'Continuous, with reporting periods you define.',
     readings: ['Product applied per hectare', 'Share of field treated', 'Water per irrigated hectare', 'Records with complete evidence'],
-    useCases: ['cooperatives', 'organic-farms', 'contractors', 'winter-wheat', 'reforestation'],
+    useCases: ['cooperatives', 'organic-farms', 'contractors', 'winter-wheat', 'reforestation', 'dairy-pasture', 'vineyards', 'orchards', 'potatoes', 'sugar-beet'],
   },
   {
     slug: 'drone-service',

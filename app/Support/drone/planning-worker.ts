@@ -1,8 +1,10 @@
+import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { constants, createWriteStream } from 'node:fs'
-import { chmod, lstat, mkdtemp, open, rm, writeFile } from 'node:fs/promises'
+import { constants, createWriteStream, rmSync } from 'node:fs'
+import { chmod, lstat, mkdtemp, open, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
+import process from 'node:process'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { runBoundedProcess } from '@stacksjs/cli/process'
@@ -11,6 +13,7 @@ import { parseJsonText } from '@stacksjs/router'
 import { parsePlanningPreview, previewLimit } from './planning-wire'
 
 const maxWorkerBytes = 256 * 1024 * 1024
+const maxManifestBytes = 4096
 const rejectedDiagnostic = 'Farming planning preview unavailable: invalid declaration, rejected plan or output failure\n'
 
 export const planningWorkerBundle = 'cloud/drone-worker'
@@ -25,9 +28,11 @@ async function bundledWorker() {
   const manifest = await open(join(directory, 'manifest.json'), constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW)
   try {
     const info = await manifest.stat()
-    if (!info.isFile() || !info.size || info.size > 256)
+    if (!info.isFile() || !info.size || info.size > maxManifestBytes) {
+      log.warn('[drone-worker] bundled manifest size out of bounds')
       return null
-    const buffer = Buffer.alloc(257)
+    }
+    const buffer = Buffer.alloc(info.size + 1)
     let bytesRead = 0
     while (bytesRead < buffer.length) {
       const read = await manifest.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead)
@@ -38,8 +43,13 @@ async function bundledWorker() {
     if (bytesRead !== info.size)
       return null
     const value = parseJsonText(new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, bytesRead)), { rejectDuplicateKeys: true }) as Record<string, unknown>
-    if (value?.target !== targetTriple || value.wireVersion !== 1 || !validWorkerDigest(value.sha256))
+    const allowedKeys = new Set(['sha256', 'target', 'wireVersion'])
+    if (!value || typeof value !== 'object' || Array.isArray(value)
+      || Object.keys(value).some(key => !allowedKeys.has(key))
+      || value.target !== targetTriple || value.wireVersion !== 1 || !validWorkerDigest(value.sha256)) {
+      log.warn('[drone-worker] bundled manifest rejected by schema check')
       return null
+    }
     return { path: join(directory, 'drone'), sha256: value.sha256, target: targetTriple }
   }
   finally {
@@ -88,6 +98,10 @@ export async function stageWorker(path: string, expectedSha: string, staged: str
       throw new Error('worker-digest')
     await chmod(staged, 0o500)
   }
+  catch (error) {
+    await unlink(staged).catch(() => {})
+    throw error
+  }
   finally {
     await input.close()
   }
@@ -97,58 +111,142 @@ interface CachedWorker {
   key: string
   directory: string
   executable: string
+  activeUses: number
+  retired: boolean
 }
 
 let cachedWorker: CachedWorker | null = null
-let stagingInFlight: Promise<CachedWorker> | null = null
+let stagingInFlight: { key: string, promise: Promise<CachedWorker> } | null = null
+const trackedDirectories = new Set<string>()
+let exitHooksRegistered = false
 
-async function acquireVerifiedExecutable(path: string, expectedSha: string, signal: AbortSignal): Promise<string> {
+function removeWorkerDirectorySync(directory: string): void {
+  try {
+    rmSync(directory, { recursive: true, force: true })
+  }
+  catch {}
+  trackedDirectories.delete(directory)
+}
+
+export function cleanupPlanningWorkerCache(): void {
+  if (cachedWorker) {
+    removeWorkerDirectorySync(cachedWorker.directory)
+    cachedWorker = null
+  }
+  for (const dir of [...trackedDirectories])
+    removeWorkerDirectorySync(dir)
+}
+
+function registerExitCleanup(): void {
+  if (exitHooksRegistered)
+    return
+  exitHooksRegistered = true
+  process.once('exit', cleanupPlanningWorkerCache)
+}
+
+function retireWorker(entry: CachedWorker): void {
+  entry.retired = true
+  if (entry.activeUses <= 0) {
+    trackedDirectories.delete(entry.directory)
+    void rm(entry.directory, { recursive: true, force: true }).catch(() => {})
+  }
+}
+
+function leaseWorker(entry: CachedWorker): { executable: string, release: () => void } {
+  entry.activeUses++
+  let released = false
+  return {
+    executable: entry.executable,
+    release: () => {
+      if (released)
+        return
+      released = true
+      entry.activeUses = Math.max(0, entry.activeUses - 1)
+      if (entry.retired && entry.activeUses === 0) {
+        trackedDirectories.delete(entry.directory)
+        void rm(entry.directory, { recursive: true, force: true }).catch(() => {})
+      }
+    },
+  }
+}
+
+function raceWithSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted)
+    return Promise.reject(signal.reason ?? new Error('aborted'))
+  return new Promise<T>((resolvePromise, rejectPromise) => {
+    const onAbort = () => rejectPromise(signal.reason ?? new Error('aborted'))
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolvePromise(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        rejectPromise(error)
+      },
+    )
+  })
+}
+
+export async function acquireVerifiedExecutable(path: string, expectedSha: string, signal: AbortSignal): Promise<{ executable: string, release: () => void }> {
+  registerExitCleanup()
+  signal.throwIfAborted()
+
   const info = await lstat(path)
   if (!info.isFile() || info.size < 1 || info.size > maxWorkerBytes || (info.mode & 0o111) === 0)
     throw new Error('worker-file')
 
-  const key = `${path}:${expectedSha}:${info.size}:${info.mtimeMs}`
+  const key = `${path}:${expectedSha}:${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`
   if (cachedWorker?.key === key) {
     try {
       const stagedInfo = await lstat(cachedWorker.executable)
       if (stagedInfo.isFile() && stagedInfo.size === info.size && (stagedInfo.mode & 0o777) === 0o500)
-        return cachedWorker.executable
+        return leaseWorker(cachedWorker)
+      retireWorker(cachedWorker)
+      cachedWorker = null
     }
     catch {
+      retireWorker(cachedWorker)
       cachedWorker = null
     }
   }
 
-  if (stagingInFlight) {
-    const pending = await stagingInFlight
-    if (pending.key === key)
-      return pending.executable
+  if (stagingInFlight && stagingInFlight.key === key) {
+    const pending = await raceWithSignal(stagingInFlight.promise, signal)
+    return leaseWorker(pending)
   }
 
+  // Stage with an independent internal timeout so one caller disconnecting
+  // cannot abort staging for concurrent requests waiting on the same binary.
+  const stagingSignal = AbortSignal.timeout(30_000)
   const stagePromise = (async () => {
     const cacheDir = await mkdtemp(join(tmpdir(), 'open-farming-drone-bin-'))
+    trackedDirectories.add(cacheDir)
     const executable = join(cacheDir, 'drone')
     try {
-      await stageWorker(path, expectedSha, executable, signal)
+      await stageWorker(path, expectedSha, executable, stagingSignal)
       const previous = cachedWorker
-      const next: CachedWorker = { key, directory: cacheDir, executable }
+      const next: CachedWorker = { key, directory: cacheDir, executable, activeUses: 0, retired: false }
       cachedWorker = next
       if (previous && previous.directory !== cacheDir)
-        void rm(previous.directory, { recursive: true, force: true }).catch(() => {})
+        retireWorker(previous)
       return next
     }
     catch (error) {
+      trackedDirectories.delete(cacheDir)
       await rm(cacheDir, { recursive: true, force: true }).catch(() => {})
       throw error
     }
   })()
 
-  stagingInFlight = stagePromise
+  stagingInFlight = { key, promise: stagePromise }
   try {
-    return (await stagePromise).executable
+    const ready = await raceWithSignal(stagePromise, signal)
+    return leaseWorker(ready)
   }
   finally {
-    if (stagingInFlight === stagePromise)
+    if (stagingInFlight?.promise === stagePromise)
       stagingInFlight = null
   }
 }
@@ -159,6 +257,7 @@ type Declaration = Parameters<typeof parsePlanningPreview>[1]
 export async function planWithDroneWorker(text: string, declaration: Declaration, signal: AbortSignal) {
   const attemptSignal = AbortSignal.any([signal, AbortSignal.timeout(10_000)])
   let directory: string | undefined
+  let lease: { executable: string, release: () => void } | undefined
   let phase = 'stage'
   let result:
     | { status: 'unavailable' | 'rejected' | 'timed-out' }
@@ -170,14 +269,14 @@ export async function planWithDroneWorker(text: string, declaration: Declaration
     if (!worker)
       return result
     directory = await mkdtemp(join(tmpdir(), 'open-farming-drone-'))
-    const executable = await acquireVerifiedExecutable(worker.path, worker.sha256, attemptSignal)
+    lease = await acquireVerifiedExecutable(worker.path, worker.sha256, attemptSignal)
     phase = 'input'
     const bytes = Buffer.from(text, 'utf8')
     const source = { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.length }
     const input = join(directory, 'request.json')
     await writeFile(input, bytes, { mode: 0o400, flag: 'wx', signal: attemptSignal })
     phase = 'worker'
-    const child = await runBoundedProcess([executable, 'farming:plan', input], {
+    const child = await runBoundedProcess([lease.executable, 'farming:plan', input], {
       cwd: directory,
       env: { LC_ALL: 'C', TMPDIR: directory },
       timeoutMs: 8_000,
@@ -205,9 +304,15 @@ export async function planWithDroneWorker(text: string, declaration: Declaration
   catch (error) {
     const reason = error instanceof Error ? error.message.slice(0, 120) : 'unknown'
     log.warn(`Drone planning preview unavailable during ${phase}: ${reason}`)
-    if (attemptSignal.aborted)
+    if (attemptSignal.aborted || /timed?\s*out/i.test(reason))
       result = { status: 'timed-out' }
   }
+  finally {
+    lease?.release()
+  }
+
+  // Snapshot timeout state before cleanup so slow workspace `rm()` never discards a finished plan.
+  const timedOutBeforeCleanup = attemptSignal.aborted
   if (directory) {
     try {
       await rm(directory, { recursive: true, force: true })
@@ -217,5 +322,5 @@ export async function planWithDroneWorker(text: string, declaration: Declaration
       result = { status: 'unavailable' }
     }
   }
-  return attemptSignal.aborted ? { status: 'timed-out' as const } : result
+  return timedOutBeforeCleanup ? { status: 'timed-out' as const } : result
 }

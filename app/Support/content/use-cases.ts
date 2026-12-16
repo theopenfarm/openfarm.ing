@@ -140,7 +140,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Late season', focus: 'Compaction analysis over recorded traffic and the yield estimate.' },
       { window: 'Post lifting', focus: 'Traffic damage map for next season\'s remediation plan.' },
     ],
-    features: ['targeted-weed-control', 'soil-compaction', 'field-mapping', 'precision-fertilisation', 'plant-disease-detection'],
+    features: ['targeted-weed-control', 'soil-compaction', 'field-mapping', 'precision-fertilisation', 'plant-disease-detection', 'sustainability-dashboard'],
     outcomes: [
       'A prescription per herbicide pass rather than one blanket rate',
       'Treated area recorded pass by pass across the programme',
@@ -167,7 +167,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Bulking', focus: 'Thermal irrigation flights fortnightly, plus a check after every repair.' },
       { window: 'Pre lifting', focus: 'Yield estimate and the haulm destruction plan by zone.' },
     ],
-    features: ['plant-disease-detection', 'irrigation-analysis', 'yield-forecasting', 'precision-fertilisation', 'soil-compaction', 'field-assistant', 'pest-monitoring'],
+    features: ['plant-disease-detection', 'irrigation-analysis', 'yield-forecasting', 'precision-fertilisation', 'soil-compaction', 'field-assistant', 'pest-monitoring', 'non-lethal-protection', 'intruder-detection', 'sustainability-dashboard'],
     outcomes: [
       'Blight flags dated and located, with the change since the last flight attached',
       'Irrigation anomalies given coordinates instead of a general area',
@@ -194,7 +194,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Veraison', focus: 'Water status by thermal imaging and the harvest sequencing map.' },
       { window: 'Post harvest', focus: 'Missing and declining vine census for replanting.' },
     ],
-    features: ['plant-disease-detection', 'frost-protection', 'irrigation-analysis', 'field-mapping', 'targeted-weed-control', 'field-assistant', 'intruder-detection', 'bird-deterrence', 'non-lethal-protection', 'drone-service'],
+    features: ['plant-disease-detection', 'frost-protection', 'irrigation-analysis', 'field-mapping', 'targeted-weed-control', 'field-assistant', 'intruder-detection', 'bird-deterrence', 'non-lethal-protection', 'drone-service', 'sustainability-dashboard'],
     outcomes: [
       'Vigour reported per row and per panel, not as a block average',
       'Mildew surveillance tied to infection periods with dated evidence',
@@ -221,7 +221,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Pre harvest', focus: 'Fruit counts per row, sizing estimate and picking sequence.' },
       { window: 'Ripening', focus: 'Bird pressure monitoring and on-demand deterrence.' },
     ],
-    features: ['frost-protection', 'yield-forecasting', 'plant-disease-detection', 'irrigation-analysis', 'bird-deterrence', 'pollination-support', 'intruder-detection', 'non-lethal-protection', 'drone-service'],
+    features: ['frost-protection', 'yield-forecasting', 'plant-disease-detection', 'irrigation-analysis', 'bird-deterrence', 'pollination-support', 'intruder-detection', 'non-lethal-protection', 'drone-service', 'sustainability-dashboard'],
     outcomes: [
       'Frost protection deployed to mapped cold pockets',
       'Pack house and labour booked against counted fruit',
@@ -248,7 +248,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Ripening', focus: 'Counting flights for the picking forecast and active bird deterrence.' },
       { window: 'Between flushes', focus: 'Plant health census and replacement planting list.' },
     ],
-    features: ['yield-forecasting', 'irrigation-analysis', 'bird-deterrence', 'frost-protection', 'pollination-support', 'pest-monitoring'],
+    features: ['yield-forecasting', 'irrigation-analysis', 'bird-deterrence', 'frost-protection', 'pollination-support', 'pest-monitoring', 'non-lethal-protection', 'intruder-detection'],
     outcomes: [
       'Picking crews booked against a forecast that updates through ripening',
       'Irrigation faults under tunnels found in days rather than weeks',
@@ -275,7 +275,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Cone development', focus: 'Health surveillance and the yield estimate for the contract.' },
       { window: 'Pre harvest', focus: 'Picking sequence by block from measured maturity.' },
     ],
-    features: ['plant-disease-detection', 'pest-monitoring', 'precision-fertilisation', 'yield-forecasting', 'field-assistant'],
+    features: ['plant-disease-detection', 'pest-monitoring', 'precision-fertilisation', 'yield-forecasting', 'field-assistant', 'intruder-detection'],
     outcomes: [
       'The middle of the block surveyed as often as the edge rows',
       'Scouting routed to ranked areas rather than sampled at random',
@@ -321,20 +321,20 @@ export const useCases: UseCaseContent[] = [
     challenge:
       'The blocks furthest from the yard get checked least, and they are the ones where a fence going down matters most. A daily round of outlying grazing is an hour of driving that finds nothing on most days. On the days it would have found something, the delay between the event and the check is the whole cost: an animal through a fence onto a road, or a cow down in a corner since the previous evening.',
     approach:
-      'A scheduled patrol per block, flown from a dock rather than driven to. Head count against expected, fence line imagery, and thermal signatures that separate an animal lying and ruminating from an animal lying and not. Anything ambiguous goes to a person before it becomes an alert.',
+      'A scheduled patrol per block, flown from a dock rather than driven to. Head count against expected, fence line imagery, and thermal signatures separate a cow lying and ruminating from an animal in trouble. Human-authorised herding moves rotate mobs between blocks inside a fixed welfare envelope, night patrols deter predators non-lethally at the fence, and privacy-masked perimeter flights check yard gates and fuel stores after hours.',
     season: [
       { window: 'Turnout', focus: 'Fence line survey of every block before stock go out.' },
-      { window: 'Grazing season', focus: 'Daily patrols with head counts and flagged animal reports.' },
+      { window: 'Grazing season', focus: 'Daily patrols, human-authorised rotational herding moves, and night predator deterrence on outlying pasture.' },
       { window: 'Peak growth', focus: 'Grass cover mapping for the grazing rotation.' },
-      { window: 'Autumn', focus: 'Poaching and damage mapping for the reseeding plan.' },
+      { window: 'Autumn', focus: 'Poaching and damage mapping for the reseeding plan, plus after-hours yard and fuel-bay security.' },
       { window: 'Housing', focus: 'Fence and water point condition survey for the winter works list.' },
     ],
-    features: ['livestock-and-fences', 'automated-herding', 'non-lethal-protection', 'intruder-detection', 'wildlife-rescue', 'field-mapping', 'autonomous-network', 'drone-seeding'],
+    features: ['livestock-and-fences', 'automated-herding', 'non-lethal-protection', 'intruder-detection', 'wildlife-rescue', 'field-mapping', 'autonomous-network', 'drone-seeding', 'sustainability-dashboard'],
     outcomes: [
       'Head count per block recorded daily against expected',
       'Fence faults reported the morning they appear',
-      'Flagged animals delivered with imagery for a human decision',
-      'Grazing rotation planned from mapped cover',
+      'Rotational block moves flown inside a logged welfare envelope',
+      'Night perimeter and predator alerts logged with thermal clips',
     ],
     scale: 'Grazing platforms of 20 to 300 hectares, docks placed by battery range.',
   },
@@ -429,15 +429,15 @@ export const useCases: UseCaseContent[] = [
     challenge:
       'A cooperative or a large estate has the same problem repeated dozens of times, plus one of its own: nothing is comparable. Each holding records differently, applies differently and reports differently, so an aggregate figure is either unavailable or not defensible. The blocks are scattered, which makes a pilot in a van an expensive way to cover them.',
     approach:
-      'Docked aircraft placed to cover clusters of blocks, flying a schedule instead of a route driven by travel time. Every holding is measured the same way, so member comparison and benchmarking are meaningful. Reporting rolls up from field to holding to enterprise with the source flight still attached to each figure.',
+      'Docked aircraft placed to cover clusters of blocks, flying a schedule instead of a route driven by travel time. Every holding is measured the same way, so member comparison and benchmarking are meaningful. The same docked fleet adds targeted weed prescriptions, non-lethal wildlife deterrence on vulnerable blocks, human-authorised rotational herding, and privacy-masked night yard verification across shared depots. Reporting rolls up from field to holding to enterprise with the source flight still attached to each figure.',
     season: [
       { window: 'Planning', focus: 'Base mapping across every member block and a shared field register.' },
       { window: 'Growing season', focus: 'Scheduled coverage from docks, with a published weekly calendar.' },
-      { window: 'Treatment windows', focus: 'Prescriptions distributed to each holding\'s machines.' },
-      { window: 'Pre harvest', focus: 'Yield estimates aggregated for the marketing and logistics plan.' },
+      { window: 'Treatment windows', focus: 'Weed and fertiliser prescriptions distributed to each holding\'s machines.' },
+      { window: 'Pre harvest', focus: 'Yield estimates aggregated for logistics, plus night wild-boar deterrence and depot perimeter watch.' },
       { window: 'Year end', focus: 'Input, water and treated area reporting rolled up with evidence.' },
     ],
-    features: ['autonomous-network', 'drone-service', 'sustainability-dashboard', 'field-assistant', 'precision-fertilisation', 'yield-forecasting', 'intruder-detection', 'pest-monitoring', 'field-mapping', 'wildlife-rescue', 'livestock-and-fences', 'automated-herding', 'non-lethal-protection', 'soil-compaction'],
+    features: ['autonomous-network', 'drone-service', 'sustainability-dashboard', 'field-assistant', 'precision-fertilisation', 'targeted-weed-control', 'yield-forecasting', 'intruder-detection', 'pest-monitoring', 'field-mapping', 'wildlife-rescue', 'livestock-and-fences', 'automated-herding', 'non-lethal-protection', 'soil-compaction'],
     outcomes: [
       'Every holding measured the same way, so comparison means something',
       'Coverage set by schedule rather than by driving distance',
@@ -464,7 +464,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'End of season', focus: 'Survival count and the target area for the follow-up broadcast.' },
       { window: 'Following years', focus: 'Annual canopy development tracking against the restoration plan.' },
     ],
-    features: ['drone-seeding', 'field-mapping', 'yield-forecasting', 'sustainability-dashboard'],
+    features: ['drone-seeding', 'field-mapping', 'yield-forecasting', 'sustainability-dashboard', 'non-lethal-protection'],
     outcomes: [
       'Planting planned against measured slope, aspect and drainage',
       'As-applied coverage recorded for every broadcast',

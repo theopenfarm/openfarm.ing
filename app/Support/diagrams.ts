@@ -164,9 +164,9 @@ export function renderProtectionDiagram(title: string): string {
     '<circle class="td-drone" cx="264" cy="114" r="5"/>',
     // Retreat arrow away from fence
     '<path class="td-retreat" d="M 358 118 L 392 118 M 384 112 L 392 118 L 384 124"/>',
-    '<text class="td-label" x="220" y="174">HARD STANDOFF / NO CONTACT</text>',
+    '<text class="td-label" x="254" y="174">HARD STANDOFF / NO CONTACT</text>',
     // Footer telemetry strip
-    '<text class="td-label-muted" x="14" y="246">SENSORY CUES ONLY: AUDIO + LIGHT + VARIED PATH  |  ZERO CONTACT</text>',
+    '<text class="td-label-muted" x="210" y="246" text-anchor="middle">SENSORY CUES ONLY: AUDIO + LIGHT  |  ZERO CONTACT</text>',
     '</svg>',
   ].join('')
 }
@@ -189,17 +189,17 @@ export function renderIntruderDetectionDiagram(title: string): string {
     '<polygon class="td-field" points="26,28 292,28 292,208 26,208"/>',
     // Property line fence
     '<line class="td-fence" x1="292" y1="28" x2="292" y2="208"/>',
-    // Masked public road outside property boundary
-    '<rect class="td-card" x="304" y="28" width="90" height="180" rx="4"/>',
-    '<path class="td-grid" d="M 304 58 L 394 58 M 304 88 L 394 88 M 304 118 L 394 118 M 304 148 L 394 148 M 304 178 L 394 178"/>',
-    '<text class="td-label-muted" x="314" y="50">PRIVACY MASK</text>',
-    '<text class="td-label-muted" x="314" y="64">PUBLIC ROAD</text>',
-    '<text class="td-label-muted" x="314" y="78">NOT RECORDED</text>',
+    // Masked public road outside property boundary (shortened cleanly above alert badge)
+    '<rect class="td-card" x="304" y="28" width="90" height="118" rx="4"/>',
+    '<path class="td-grid" d="M 304 58 L 394 58 M 304 88 L 394 88 M 304 118 L 394 118"/>',
+    '<text class="td-label-muted" x="349" y="50" text-anchor="middle">PRIVACY MASK</text>',
+    '<text class="td-label-muted" x="349" y="64" text-anchor="middle">PUBLIC ROAD</text>',
+    '<text class="td-label-muted" x="349" y="78" text-anchor="middle">NOT RECORDED</text>',
     // Machinery shed & fuel bay inside yard
     '<rect class="td-card" x="44" y="54" width="76" height="44" rx="4"/>',
-    '<text class="td-label-muted" x="56" y="79">MACHINERY</text>',
-    '<rect class="td-card" x="44" y="112" width="56" height="32" rx="4"/>',
-    '<text class="td-label-muted" x="56" y="131">FUEL BAY</text>',
+    '<text class="td-label-muted" x="82" y="79" text-anchor="middle">MACHINERY</text>',
+    '<rect class="td-card" x="44" y="112" width="68" height="32" rx="4"/>',
+    '<text class="td-label-muted" x="78" y="131" text-anchor="middle">FUEL BAY</text>',
     '<text class="td-label-muted" x="40" y="44">GEOFENCED HOLDING</text>',
     // Fixed gate thermal trigger sensor on perimeter gate
     '<rect class="td-sensor" x="287" y="46" width="10" height="10" rx="2"/>',
@@ -216,12 +216,12 @@ export function renderIntruderDetectionDiagram(title: string): string {
     '<circle class="td-standoff" cx="184" cy="106" r="36"/>',
     '<circle class="td-drone" cx="184" cy="106" r="5"/>',
     '<text class="td-label" x="136" y="64">OBSERVE STANDOFF</text>',
-    // Encrypted alert handoff badge
-    '<rect class="td-card-accent" x="308" y="156" width="82" height="44" rx="4"/>',
-    '<text class="td-label" x="316" y="174">ALERT + CLIP</text>',
-    '<text class="td-label-muted" x="316" y="189">OWNER / SEC</text>',
+    // Encrypted alert handoff badge cleanly separated below privacy-mask block
+    '<rect class="td-card-accent" x="304" y="158" width="90" height="48" rx="4"/>',
+    '<text class="td-label" x="349" y="178" text-anchor="middle">ALERT + CLIP</text>',
+    '<text class="td-label-muted" x="349" y="193" text-anchor="middle">OWNER / SEC</text>',
     // Footer telemetry strip
-    '<text class="td-label-muted" x="14" y="246">PROPERTY-LINE GEOFENCE  |  HARDWARE PRIVACY MASK  |  OBSERVE AND ALERT ONLY</text>',
+    '<text class="td-label-muted" x="210" y="246" text-anchor="middle">GEOFENCED HOLDING  |  PRIVACY MASK  |  OBSERVE &amp; ALERT ONLY</text>',
     '</svg>',
   ].join('')
 }
@@ -261,8 +261,8 @@ export function renderPayloadMatrixDiagram(title: string): string {
       `<line class="td-flight" x1="${cx}" y1="96" x2="${cx}" y2="122"/>`,
       `<circle class="td-waypoint" cx="${cx}" cy="122" r="3"/>`,
       `<rect class="td-card" x="${payload.x}" y="128" width="124" height="62" rx="6"/>`,
-      `<text class="td-label" x="${payload.x + 10}" y="152">${payload.label}</text>`,
-      `<text class="td-label-muted" x="${payload.x + 10}" y="170">${payload.sub}</text>`,
+      `<text class="td-label" x="${payload.x + 10}" y="152">${esc(payload.label)}</text>`,
+      `<text class="td-label-muted" x="${payload.x + 10}" y="170">${esc(payload.sub)}</text>`,
     )
   }
 
@@ -278,7 +278,7 @@ export function renderSafetyGateDiagram(title: string): string {
     { x: 16, tag: '01', name: 'SENSOR FLIGHT', sub: 'Fixed RTK grid', accent: false },
     { x: 158, tag: '02', name: 'MODEL SCORE', sub: 'Confidence per find', accent: false },
     { x: 300, tag: '03', name: 'HUMAN GATE', sub: 'Review or authorise', accent: true },
-    { x: 442, tag: '04', name: 'LOGGED ACTION', sub: 'Machine or non-lethal', accent: false },
+    { x: 442, tag: '04', name: 'LOGGED ACTION', sub: 'Machine or deter', accent: false },
   ]
 
   const parts: string[] = [
@@ -291,9 +291,9 @@ export function renderSafetyGateDiagram(title: string): string {
     const cls = node.accent ? 'td-card-accent' : 'td-card'
     parts.push(
       `<rect class="${cls}" x="${node.x}" y="22" width="124" height="72" rx="6"/>`,
-      `<text class="td-label" x="${node.x + 10}" y="42">${node.tag}</text>`,
-      `<text class="td-label" x="${node.x + 10}" y="60">${node.name}</text>`,
-      `<text class="td-label-muted" x="${node.x + 10}" y="78">${node.sub}</text>`,
+      `<text class="td-label" x="${node.x + 10}" y="42">${esc(node.tag)}</text>`,
+      `<text class="td-label" x="${node.x + 10}" y="60">${esc(node.name)}</text>`,
+      `<text class="td-label-muted" x="${node.x + 10}" y="78">${esc(node.sub)}</text>`,
     )
     if (index < nodes.length - 1) {
       const x1 = node.x + 124
@@ -452,7 +452,7 @@ export function renderCapabilityDiagram(slug: string, title: string): string {
       '<path class="td-flight" d="M 180 96 L 88 70 M 180 96 L 268 70 M 180 96 L 178 142"/>',
       '<rect class="td-dock" x="171" y="87" width="18" height="18" rx="4"/>',
       '<circle class="td-drone" cx="268" cy="70" r="4"/>',
-      '<text class="td-label-muted" x="24" y="185">CENTRAL WEATHERPROOF DOCK COVERING BLOCKS WITHIN ONE BATTERY</text>',
+      '<text class="td-label-muted" x="180" y="185" text-anchor="middle">CENTRAL DOCK COVERING BLOCKS ON ONE BATTERY</text>',
       '</svg>',
     ].join('')
   }
@@ -466,7 +466,7 @@ export function renderCapabilityDiagram(slug: string, title: string): string {
       '<rect class="td-card" x="22" y="24" width="148" height="136" rx="6"/>',
       '<text class="td-label" x="34" y="44">APPLIED VS BROADCAST</text>',
       '<rect class="td-boom-off" x="34" y="60" width="122" height="14" rx="3"/>',
-      '<rect class="td-bar-review" x="34" y="60" width="24" height="14" rx="3"/>',
+      '<rect class="td-bar-review" x="34" y="60" width="22" height="14" rx="3"/>',
       '<text class="td-label-muted" x="34" y="88">HERBICIDE: 18% AREA</text>',
       '<rect class="td-boom-off" x="34" y="104" width="122" height="14" rx="3"/>',
       '<rect class="td-bar-pass" x="34" y="104" width="76" height="14" rx="3"/>',
@@ -477,7 +477,7 @@ export function renderCapabilityDiagram(slug: string, title: string): string {
       '<text class="td-label-muted" x="200" y="92">PRESCRIPTION ISOXML</text>',
       '<text class="td-label-muted" x="200" y="114">AS-APPLIED VERIFICATION</text>',
       '<text class="td-label" x="200" y="142">EXPORT: PDF / CSV / CAP</text>',
-      '<text class="td-label-muted" x="22" y="184">SEASON RECORDS DERIVED FROM MEASURED FLIGHTS AND PRESCRIPTIONS</text>',
+      '<text class="td-label-muted" x="180" y="184" text-anchor="middle">SEASON RECORDS FROM FLIGHTS &amp; PRESCRIPTIONS</text>',
       '</svg>',
     ].join('')
   }
@@ -488,22 +488,22 @@ export function renderCapabilityDiagram(slug: string, title: string): string {
       `<svg class="tech-diagram" viewBox="0 0 360 200" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
       `<title>${esc(title)}</title>`,
       '<rect class="td-map-plate" x="6" y="6" width="348" height="188" rx="8"/>',
-      '<rect class="td-card" x="22" y="26" width="112" height="36" rx="5"/>',
-      '<text class="td-label" x="32" y="42">FLIGHT LAYERS</text>',
-      '<text class="td-label-muted" x="32" y="54">RGB + NIR + THERMAL</text>',
-      '<rect class="td-card" x="22" y="74" width="112" height="36" rx="5"/>',
-      '<text class="td-label" x="32" y="90">WEATHER + SOIL</text>',
-      '<text class="td-label-muted" x="32" y="102">SPRAY WINDOWS</text>',
-      '<rect class="td-card" x="22" y="122" width="112" height="36" rx="5"/>',
-      '<text class="td-label" x="32" y="138">PARCEL HISTORY</text>',
-      '<text class="td-label-muted" x="32" y="150">MULTI-SEASON LOG</text>',
-      '<path class="td-flight" d="M 134 44 L 182 92 M 134 92 L 182 92 M 134 140 L 182 92"/>',
+      '<rect class="td-card" x="20" y="26" width="120" height="36" rx="5"/>',
+      '<text class="td-label" x="80" y="42" text-anchor="middle">FLIGHT LAYERS</text>',
+      '<text class="td-label-muted" x="80" y="54" text-anchor="middle">RGB + NIR + THERM</text>',
+      '<rect class="td-card" x="20" y="74" width="120" height="36" rx="5"/>',
+      '<text class="td-label" x="80" y="90" text-anchor="middle">WEATHER + SOIL</text>',
+      '<text class="td-label-muted" x="80" y="102" text-anchor="middle">SPRAY WINDOWS</text>',
+      '<rect class="td-card" x="20" y="122" width="120" height="36" rx="5"/>',
+      '<text class="td-label" x="80" y="138" text-anchor="middle">PARCEL HISTORY</text>',
+      '<text class="td-label-muted" x="80" y="150" text-anchor="middle">MULTI-SEASON LOG</text>',
+      '<path class="td-flight" d="M 140 44 L 182 92 M 140 92 L 182 92 M 140 140 L 182 92"/>',
       '<rect class="td-card-accent" x="182" y="42" width="156" height="104" rx="6"/>',
       '<text class="td-label" x="194" y="64">RANKED FIELD BRIEF</text>',
-      '<text class="td-label-muted" x="194" y="88">1. NORD: RUST PATCH</text>',
-      '<text class="td-label-muted" x="194" y="108">2. SUED: DRIP LINE</text>',
+      '<text class="td-label-muted" x="194" y="88">1. NORTH: RUST PATCH</text>',
+      '<text class="td-label-muted" x="194" y="108">2. SOUTH: DRIP LINE</text>',
       '<text class="td-label-muted" x="194" y="128">EVIDENCE LINKED</text>',
-      '<text class="td-label-muted" x="22" y="184">EVERY RECOMMENDATION CITES ITS UNDERLYING FLIGHT AND PARCEL</text>',
+      '<text class="td-label-muted" x="180" y="184" text-anchor="middle">EVERY NOTE CITES ITS FLIGHT AND PARCEL</text>',
       '</svg>',
     ].join('')
   }

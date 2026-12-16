@@ -1125,7 +1125,9 @@
     "imageryCaption": "Aus dem Flug zusammengesetzt, {resolution} cm/px",
     "confidenceDist": "Verteilung der Modellsicherheit",
     "confidenceDistBodyBefore": "Jeder Fund behält seinen Wert. Funde unter 75% (",
-    "confidenceDistBodyAfter": "bei diesem Flug) gehen an eine menschliche Prüfung, bevor sie eine Karte erreichen."
+    "confidenceDistBodyAfter": "bei diesem Flug) gehen an eine menschliche Prüfung, bevor sie eine Karte erreichen.",
+    "mapViewLabel": "Kartenansicht",
+    "confidenceChartTitle": "Verteilung der Modellkonfidenz"
   },
   "groups": {
     "features": {

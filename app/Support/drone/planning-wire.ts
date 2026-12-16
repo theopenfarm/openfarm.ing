@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { parseJsonText } from '@stacksjs/router'
 
 export const declarationLimit = 262_144
@@ -24,8 +25,12 @@ interface PlanningDeclaration {
   configId: string
 }
 
-function record(value: unknown, keys: string[]): value is Record<string, unknown> {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function record(value: unknown, keys: string[]): value is Record<string, unknown> {
+  return isPlainObject(value)
     && Object.keys(value).length === keys.length && keys.every(key => Object.hasOwn(value, key))
 }
 
@@ -39,10 +44,10 @@ function isRowId(value: unknown): value is number {
 
 function isConfig(value: unknown): value is Record<string, unknown> & { id: string } {
   return record(value, configKeys) && value.version === 1 && isId(value.id)
-    && value.survey !== null && typeof value.survey === 'object' && !Array.isArray(value.survey)
-    && Array.isArray(value.parcels)
-    && value.radiometry !== null && typeof value.radiometry === 'object' && !Array.isArray(value.radiometry)
-    && typeof value.gridResolutionM === 'number'
+    && isPlainObject(value.survey)
+    && Array.isArray(value.parcels) && value.parcels.length > 0 && value.parcels.every(isPlainObject)
+    && isPlainObject(value.radiometry)
+    && typeof value.gridResolutionM === 'number' && Number.isFinite(value.gridResolutionM) && value.gridResolutionM > 0
 }
 
 function isGeometry(value: unknown): value is Record<string, unknown> & { sourceReference: string } {
@@ -74,6 +79,9 @@ function boundedJson(value: unknown, depth = 0, budget = { remaining: MAX_JSON_N
 
 /** Scope is extracted before opening or launching the configured planner. The planner owns executable geometry and calibration validation. */
 export function parsePlanningDeclaration(text: string): PlanningDeclaration {
+  if (Buffer.byteLength(text, 'utf8') > declarationLimit)
+    throw new TypeError('invalid-declaration')
+
   const value = parseJsonText(text, { rejectDuplicateKeys: true })
   if (!record(value, ['version', 'operation', 'requestId', 'context', 'geometry', 'config'])
     || value.version !== 1 || value.operation !== operation || !isId(value.requestId)
@@ -88,15 +96,32 @@ function matchesDeclaredField(value: unknown, declaration: PlanningDeclaration):
     && value.declarationId === declaration.context.declarationId
 }
 
+function isPositiveFinite(value: unknown): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+}
+
+function isNonNegativeFinite(value: unknown): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
 function isSurvey(value: unknown): boolean {
   if (!record(value, ['version', 'config', 'areaM2', 'lanes', 'footprintM', 'gsdM', 'captureSpacingM', 'triggerIntervalMs',
     'estimatedPhotos', 'distanceM', 'estimatedSeconds', 'requiredWh', 'assumptions']) || value.version !== 1
+    || !isPlainObject(value.config)
+    || !(isPlainObject(value.footprintM) || isPositiveFinite(value.footprintM))
     || !Array.isArray(value.lanes) || value.lanes.length === 0
-    || value.lanes.some(lane => lane === null || typeof lane !== 'object' || Array.isArray(lane))
+    || value.lanes.some(lane => !isPlainObject(lane))
     || !Array.isArray(value.assumptions) || value.assumptions.some(item => typeof item !== 'string'))
     return false
-  return ['areaM2', 'gsdM', 'captureSpacingM', 'triggerIntervalMs', 'estimatedPhotos', 'distanceM', 'estimatedSeconds', 'requiredWh']
-    .every(key => typeof value[key] === 'number' && Number.isFinite(value[key]))
+
+  if (!['areaM2', 'gsdM', 'captureSpacingM', 'triggerIntervalMs'].every(key => isPositiveFinite(value[key])))
+    return false
+  if (!['distanceM', 'estimatedSeconds', 'requiredWh'].every(key => isNonNegativeFinite(value[key])))
+    return false
+  if (typeof value.estimatedPhotos !== 'number' || !Number.isSafeInteger(value.estimatedPhotos) || value.estimatedPhotos < 0)
+    return false
+
+  return true
 }
 
 /** Check the v1 envelope, independently measured source digest and the read-only result flags. */

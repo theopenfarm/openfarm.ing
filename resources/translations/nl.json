@@ -1113,7 +1113,7 @@
     "found": "Wat er gevonden is",
     "severity": "Hoe erg",
     "readYourself": "Lees het zelf na",
-    "endpoints": "Endpoints",
+    "endpoints": "Eindpunten",
     "bookFlight": "Boek een vlucht op uw perceel",
     "noRecord": "Nog geen vluchtrapport",
     "loadIt": "om het te laden.",
@@ -1125,7 +1125,9 @@
     "imageryCaption": "Samengesteld uit de vlucht, {resolution} cm/px",
     "confidenceDist": "Verdeling van modelzekerheid",
     "confidenceDistBodyBefore": "Elke detectie behoudt haar score. Vondsten onder 75% (",
-    "confidenceDistBodyAfter": "bij deze vlucht) gaan naar een menselijke beoordelaar voordat ze op een kaart komen."
+    "confidenceDistBodyAfter": "bij deze vlucht) gaan naar een menselijke beoordelaar voordat ze op een kaart komen.",
+    "mapViewLabel": "Kaartweergave",
+    "confidenceChartTitle": "Verdeling van modelzekerheid"
   },
   "groups": {
     "features": {

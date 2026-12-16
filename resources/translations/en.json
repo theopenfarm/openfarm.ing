@@ -1125,7 +1125,9 @@
     "imageryCaption": "Stitched from the flight at {resolution} cm/px",
     "confidenceDist": "Model confidence distribution",
     "confidenceDistBodyBefore": "Every detection keeps its score. Findings below 75% (",
-    "confidenceDistBodyAfter": "on this flight) route to human review before reaching a prescription."
+    "confidenceDistBodyAfter": "on this flight) route to human review before reaching a prescription.",
+    "mapViewLabel": "Map view",
+    "confidenceChartTitle": "Model confidence distribution"
   },
   "groups": {
     "features": {
