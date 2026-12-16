@@ -314,7 +314,10 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
     @endif
 
     <article class="overflow-hidden bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-      <img src="/images/photos/drone-over-wheat.jpg" alt="A drone flying low over a wheat crop" width="800" height="533" loading="lazy" class="object-cover h-40 w-full">
+      <picture>
+        <source srcset="/images/photos/drone-over-wheat.webp" type="image/webp">
+        <img src="/images/photos/drone-over-wheat.jpg" alt="A drone flying low over a wheat crop" width="800" height="533" loading="lazy" decoding="async" class="object-cover h-40 w-full">
+      </picture>
       <div class="p-6">
         <span class="chip">{t:groups.features.detect.label}</span>
         <h3 class="mt-3 text-[1.1rem]">{t:features.plant-disease-detection.name}</h3>
@@ -396,7 +399,10 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
 <!-- Close. -->
 <section class="mx-auto pb-24 px-5 max-w-[1240px] reveal">
   <div class="grid overflow-hidden md:grid-cols-2 border border-[var(--line)] rounded-[10px]">
-    <img src="/images/photos/field-aerial.jpg" alt="Aerial view of a wheat field divided by a track" width="1200" height="900" loading="lazy" class="object-cover h-full min-h-[16rem] w-full">
+    <picture>
+      <source srcset="/images/photos/field-aerial.webp" type="image/webp">
+      <img src="/images/photos/field-aerial.jpg" alt="Aerial view of a wheat field divided by a track" width="1200" height="900" loading="lazy" decoding="async" class="object-cover h-full min-h-[16rem] w-full">
+    </picture>
     <div class="flex flex-col justify-center p-8 md:p-11 bg-[var(--panel)]">
       <h2 class="max-w-[18ch] text-[1.7rem] md:text-[2.1rem]">{t:home.closeTitle}</h2>
       <p class="mt-3 max-w-[44ch] leading-relaxed text-[1rem] text-[var(--text-2)]">

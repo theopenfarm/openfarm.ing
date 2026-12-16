@@ -27,16 +27,22 @@ const siblings = useCase
   : []
 
 const segmentPhotos = {
-  arable: { src: '/images/photos/field-aerial.jpg', alt: 'Aerial view of a cereal field divided by a track' },
-  permanent: { src: '/images/photos/vineyard-aerial.jpg', alt: 'Aerial view of vineyard rows following a slope' },
-  protected: { src: '/images/photos/farm-patchwork.jpg', alt: 'Aerial view of a patchwork of cultivated blocks' },
-  livestock: { src: '/images/photos/grassland-aerial.jpg', alt: 'Aerial view of a cut grass field' },
-  operator: { src: '/images/photos/drone-over-wheat.jpg', alt: 'A drone flying low over a wheat crop' },
+  arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial.webp', alt: 'Aerial view of a cereal field divided by a track' },
+  permanent: { src: '/images/photos/vineyard-aerial.jpg', webp: '/images/photos/vineyard-aerial.webp', alt: 'Aerial view of vineyard rows following a slope' },
+  protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', alt: 'Aerial view of a patchwork of cultivated blocks' },
+  livestock: { src: '/images/photos/grassland-aerial.jpg', webp: '/images/photos/grassland-aerial.webp', alt: 'Aerial view of a cut grass field' },
+  operator: { src: '/images/photos/drone-over-wheat.jpg', webp: '/images/photos/drone-over-wheat.webp', alt: 'A drone flying low over a wheat crop' },
 }
 const photo = useCase ? segmentPhotos[useCase.segment] : null
 </script>
 
 @layout('layouts/site')
+
+@push('head')
+  @if (photo)
+    <link rel="preload" as="image" href="{{ photo.webp }}" type="image/webp" fetchpriority="high">
+  @endif
+@endpush
 
 @section('content')
 
@@ -53,7 +59,10 @@ const photo = useCase ? segmentPhotos[useCase.segment] : null
           <p class="mt-5 text-[0.82rem] text-[var(--text-3)] telemetry">{{ useCase.scale }}</p>
           <a href="/contact" class="mt-7 btn btn-primary">{t:cta.book}</a>
         </div>
-        <img src="{{ photo.src }}" alt="{{ photo.alt }}" width="1200" height="800" class="object-cover h-[17rem] w-full border border-[var(--line)] rounded-[10px]">
+        <picture>
+          <source srcset="{{ photo.webp }}" type="image/webp">
+          <img src="{{ photo.src }}" alt="{{ photo.alt }}" width="1200" height="800" fetchpriority="high" decoding="async" class="object-cover h-[17rem] w-full border border-[var(--line)] rounded-[10px]">
+        </picture>
       </div>
     </section>
 

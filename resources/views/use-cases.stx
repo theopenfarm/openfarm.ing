@@ -14,16 +14,23 @@ const total = groups.reduce((n, g) => n + g.items.length, 0)
 // One photograph per segment, chosen because it shows the ground being
 // described rather than to decorate the row.
 const segmentPhotos = {
-  arable: { src: '/images/photos/field-aerial.jpg', alt: 'Aerial view of a cereal field divided by a track' },
-  permanent: { src: '/images/photos/vineyard-aerial.jpg', alt: 'Aerial view of vineyard rows following a slope' },
-  protected: { src: '/images/photos/farm-patchwork.jpg', alt: 'Aerial view of a patchwork of cultivated blocks' },
-  livestock: { src: '/images/photos/grassland-aerial.jpg', alt: 'Aerial view of a cut grass field' },
-  operator: { src: '/images/photos/drone-over-wheat.jpg', alt: 'A drone flying low over a wheat crop' },
+  arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial.webp', alt: 'Aerial view of a cereal field divided by a track' },
+  permanent: { src: '/images/photos/vineyard-aerial.jpg', webp: '/images/photos/vineyard-aerial.webp', alt: 'Aerial view of vineyard rows following a slope' },
+  protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', alt: 'Aerial view of a patchwork of cultivated blocks' },
+  livestock: { src: '/images/photos/grassland-aerial.jpg', webp: '/images/photos/grassland-aerial.webp', alt: 'Aerial view of a cut grass field' },
+  operator: { src: '/images/photos/drone-over-wheat.jpg', webp: '/images/photos/drone-over-wheat.webp', alt: 'A drone flying low over a wheat crop' },
 }
-const groupsWithPhoto = groups.map(g => ({ ...g, photo: segmentPhotos[g.key] }))
+const groupsWithPhoto = groups.map((g, index) => ({ ...g, photo: segmentPhotos[g.key], eager: index === 0 }))
+const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''
 </script>
 
 @layout('layouts/site')
+
+@push('head')
+  @if (firstPhotoWebp)
+    <link rel="preload" as="image" href="{{ firstPhotoWebp }}" type="image/webp" fetchpriority="high">
+  @endif
+@endpush
 
 @section('content')
 
@@ -41,7 +48,14 @@ const groupsWithPhoto = groups.map(g => ({ ...g, photo: segmentPhotos[g.key] }))
     <div class="mx-auto px-5 max-w-[1240px]">
       <div class="grid gap-8 lg:gap-14 lg:grid-cols-[18rem_1fr]">
         <div class="lg:sticky lg:top-24 lg:self-start">
-          <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="576" height="324" loading="lazy" class="object-cover h-36 w-full border border-[var(--line)] rounded-[10px]">
+          <picture>
+            <source srcset="{{ group.photo.webp }}" type="image/webp">
+            @if (group.eager)
+              <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="576" height="324" fetchpriority="high" decoding="async" class="object-cover h-36 w-full border border-[var(--line)] rounded-[10px]">
+            @else
+              <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="576" height="324" loading="lazy" decoding="async" class="object-cover h-36 w-full border border-[var(--line)] rounded-[10px]">
+            @endif
+          </picture>
           <h2 class="mt-5 text-[1.6rem]">{{ group.label }}</h2>
           <p class="mt-2 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{{ group.blurb }}</p>
         </div>

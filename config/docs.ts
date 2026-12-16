@@ -18,11 +18,11 @@ import type { BunPressOptions } from '@stacksjs/bunpress'
  */
 const theme = `
 :root {
-  --bp-c-brand-1: #c7511b;
-  --bp-c-brand-2: #a8420f;
-  --bp-c-brand-3: #a8420f;
-  --bp-c-brand-soft: rgb(199 81 27 / 0.09);
-  --bp-c-brand: #c7511b;
+  --bp-c-brand-1: #b34614;
+  --bp-c-brand-2: #94380d;
+  --bp-c-brand-3: #94380d;
+  --bp-c-brand-soft: rgb(179 70 20 / 0.09);
+  --bp-c-brand: #b34614;
 
   --bp-c-bg: #f3f5ef;
   --bp-c-bg-alt: #e8ede0;
@@ -35,7 +35,7 @@ const theme = `
 
   --bp-c-text-1: #10160d;
   --bp-c-text-2: #4c5745;
-  --bp-c-text-3: #77836d;
+  --bp-c-text-3: #525d4a;
 
   --bp-c-tip-1: var(--bp-c-brand-1);
   --bp-c-tip-2: var(--bp-c-brand-2);
@@ -68,7 +68,11 @@ const theme = `
 
   --bp-c-text-1: #e9eee4;
   --bp-c-text-2: #a3b09a;
-  --bp-c-text-3: #76826d;
+  --bp-c-text-3: #8e9b84;
+}
+
+.dark .BPButton-brand {
+  color: #180a03 !important;
 }
 
 /*

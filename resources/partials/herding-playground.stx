@@ -86,7 +86,7 @@
             </dt>
             <dd class="telemetry @if (reading.breached) herd-breached @endif">{{ reading.value }}</dd>
             @if (reading.note)
-              <p class="herd-note">{{ reading.note }}</p>
+              <dd class="herd-note">{{ reading.note }}</dd>
             @endif
           </div>
         @endforeach
