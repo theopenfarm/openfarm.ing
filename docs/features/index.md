@@ -1,6 +1,6 @@
 # Capabilities
 
-Nineteen capabilities in three groups describe the intended jobs: what a route
+Twenty capabilities in three groups describe the intended jobs: what a route
 would collect, how often, the expected outputs and the readings to retain.
 These are development workflows, not a list of field-qualified services.
 
@@ -56,6 +56,7 @@ Authenticated app integration and hardware/field qualification have their own ga
 | [Soil compaction detection](/features/soil-compaction) | Catalog and records exist. Machine-traffic registration, repeated crop analysis and ground confirmation remain pending. | [#15](https://github.com/theopenfarm/openfarm.ing/issues/15) |
 | [Drone seeding](/features/drone-seeding) | Catalog and records exist. Aerial hopper control, calibrated swaths, actual application feedback and establishment checks remain pending. | [#16](https://github.com/theopenfarm/openfarm.ing/issues/16) |
 | [Automated livestock herding](/features/automated-herding) | Route approval, welfare-envelope logic and a modelled-animal playground exist. Fresh real tracks, metric vehicle integration and physical welfare qualification remain pending. | [#17](https://github.com/theopenfarm/openfarm.ing/issues/17) |
+| [Non-lethal protection](/features/non-lethal-protection) | Catalog, non-lethal standoff rules and documentation exist. Perimeter thermal trigger verification, acoustic/light payload control and local wildlife-law qualification remain pending. | [#2](https://github.com/theopenfarm/openfarm.ing/issues/2) |
 | [Irrigation analysis](/features/irrigation-analysis) | Catalog and records exist. Radiometric canopy analysis, environmental references and reviewed irrigation anomalies remain pending. | [#18](https://github.com/theopenfarm/openfarm.ing/issues/18) |
 | [Frost protection](/features/frost-protection) | Catalog and records exist. Calibrated crop-height temperatures, forecast integration and observed warning outcomes remain pending. | [#19](https://github.com/theopenfarm/openfarm.ing/issues/19) |
 | [Pollination support](/features/pollination-support) | Catalog and records exist. Indoor positioning, controlled airflow and reference-row fruit-set evidence remain pending. | [#20](https://github.com/theopenfarm/openfarm.ing/issues/20) |
@@ -94,6 +95,7 @@ Treatment that follows the map, so only the affected ground is touched.
 | [Pollination support](/features/pollination-support) | Assists pollination indoors and where pollinator activity is short | Daily through flowering |
 | [Autonomous bird deterrence](/features/bird-deterrence) | Clears birds on demand instead of a permanent noise source | Triggered by detection, not a timer |
 | [Automated livestock herding](/features/automated-herding) | Walks a mob between grazing blocks on a route you approved | Whenever the rotation is due |
+| [Non-lethal protection](/features/non-lethal-protection) | Deters predators, wild boar and flocks with varied acoustic, light and flight cues, strictly without harm | On demand or dusk-to-dawn patrol |
 
 ## Operate
 
@@ -116,7 +118,8 @@ what changes.
 |---|---|
 | High resolution RGB | Weed control, field mapping, yield forecasting, pest monitoring, compaction, bird deterrence |
 | Five band multispectral | Disease, fertilisation, pest monitoring, compaction, yield forecasting |
-| Radiometric thermal | Irrigation, wildlife, frost, livestock |
+| Radiometric thermal | Irrigation, wildlife, frost, livestock, herding, non-lethal protection |
+| Directional speaker and spotlight | Automated herding, non-lethal protection, bird deterrence |
 | LiDAR | Field mapping on wooded or tall canopy blocks, canopy height for weed control |
 | Hopper | Seeding |
 | Airflow | Pollination |

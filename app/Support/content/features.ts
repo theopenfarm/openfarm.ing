@@ -345,6 +345,27 @@ export const features: FeatureContent[] = [
     useCases: ['dairy-pasture', 'grassland-and-hay', 'cooperatives'],
   },
   {
+    slug: 'non-lethal-protection',
+    name: 'Non-lethal protection',
+    category: 'act',
+    order: 8,
+    tagline: 'Protect stock and crops without harm',
+    summary: 'Thermal sensors and varied acoustic, light and flight cues deter predators, wild boar and flocks without lethal force or physical contact.',
+    problem:
+      'Outlying pastures and ripening blocks face night-time predator approaches, wild boar rooting and persistent wildlife pressure. Static scarecrows, floodlights and gas cannons stop working within days once animals habituate, while lethal control is illegal for protected species and unwanted on working farms.',
+    steps: [
+      { title: 'Detect', text: 'Thermal perimeter cameras or scheduled night patrols spot warm intrusions at the fence line or crop edge.' },
+      { title: 'Verify', text: 'On-board classification and optional operator confirmation separate predators or raiding wildlife from livestock and passers-by.' },
+      { title: 'Deter', text: 'The aircraft approaches along a varied path and uses directional sound and spotlight cues inside a strict standoff boundary, with zero physical contact.' },
+      { title: 'Log', text: 'Every alert, flight path, acoustic cue and outcome is recorded for welfare, wildlife law and insurance audits.' },
+    ],
+    sensors: ['Radiometric thermal camera', 'Directional acoustic speaker', 'High-output deterrent spotlight', 'RTK positioning'],
+    outputs: ['Intrusion pressure map by block and hour', 'Timestamped deterrence log', 'Thermal confirmation clips', 'Compliance and audit trail'],
+    cadence: 'On demand from perimeter detection, or scheduled dusk-to-dawn patrol during high-risk windows.',
+    readings: ['Verified intrusions per week', 'Response time from detection to deterrence', 'Minimum standoff maintained', 'Repeat visits per block over time'],
+    useCases: ['dairy-pasture', 'grassland-and-hay', 'maize', 'vineyards', 'orchards', 'cooperatives'],
+  },
+  {
     slug: 'soil-compaction',
     name: 'Soil compaction detection',
     category: 'detect',

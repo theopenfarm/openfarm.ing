@@ -2,15 +2,19 @@
 const nodePath = require('node:path')
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
+const diagrams = await import(nodePath.join(process.cwd(), 'app/Support/diagrams.ts'))
+const herding = await import(nodePath.join(process.cwd(), 'app/Support/herding/playground.ts'))
 
-const title = 'Open Farming - drone scouting and targeted treatment for farms'
-const description = 'Explore a demonstration field, drone scouting plans and targeted treatment workflows. Read the build guides and current implementation status.'
+const title = 'Open Farming - drone scouting, automated herding and non-lethal protection for farms'
+const description = 'Explore a demonstration field, drone scouting plans, automated livestock herding and non-lethal crop and herd protection workflows.'
 const activeNav = ''
 const pagePath = '/'
 
 const groups = await catalog.displayFeatureGroups()
 const useCases = await catalog.displayUseCases()
 const report = await catalog.fieldReport()
+const herdingRun = herding.playgroundRun('rotation')
+const herdingSummaryReadings = herdingRun ? herdingRun.readings.slice(0, 3) : []
 
 // The hero map is the real prescription: boundary, tramlines, every detection
 // and every treatment zone from the seeded flight.
@@ -20,8 +24,15 @@ const heroMap = report
 const zonesOnlyMap = report
   ? fieldmap.renderFieldMap(report, { title: 'Treatment zones only, without the individual detections', showDetections: false })
   : ''
+const treatedBar = report ? fieldmap.renderTreatedBar(report) : ''
 const untreatedHectares = report ? Number((report.hectares - report.treatedHectares).toFixed(2)) : 0
 const untreatedPercent = report ? Number((100 - report.treatedPercent).toFixed(1)) : 0
+
+const scanDiagram = diagrams.renderLoopDiagram('scan', 'Fixed RTK flight grid scanning a field boundary')
+const markDiagram = diagrams.renderLoopDiagram('mark', 'Detected problem clusters marked with coordinates and confidence rings')
+const treatDiagram = diagrams.renderLoopDiagram('treat', 'Prescription zones opening sprayer boom sections only over marked ground')
+const thermalDiagram = diagrams.renderThermalSearchDiagram('Dawn thermal search pinning two warm fawn signatures in tall grassland')
+const protectionDiagram = diagrams.renderProtectionDiagram('Non-lethal perimeter protection holding a hard minimum standoff with directional sound and spotlight cues')
 </script>
 
 @layout('layouts/site')
@@ -72,28 +83,38 @@ const untreatedPercent = report ? Number((100 - report.treatedPercent).toFixed(1
 <!-- What that one flight measured. Hairline-separated readings, no cards. -->
 @if (report)
 <section class="bg-[var(--panel)] border-[var(--line)] border-y">
-  <div class="grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-4 mx-auto px-5 py-9 max-w-[1240px]">
-    <div>
-      <p class="font-bold leading-none text-[2rem] text-[var(--accent)] telemetry">{{ report.treatedPercent }}%</p>
-      <p class="mt-1.5 max-w-[26ch] text-[0.85rem] text-[var(--text-2)]">{t:home.statTreatedBefore} {{ untreatedPercent }}{t:home.statTreatedAfter}</p>
+  <div class="mx-auto px-5 py-9 max-w-[1240px]">
+    <div class="grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
+      <div>
+        <p class="font-bold leading-none text-[2rem] text-[var(--accent)] telemetry">{{ report.treatedPercent }}%</p>
+        <p class="mt-1.5 max-w-[26ch] text-[0.85rem] text-[var(--text-2)]">{t:home.statTreatedBefore} {{ untreatedPercent }}{t:home.statTreatedAfter}</p>
+      </div>
+      <div>
+        <p class="font-bold leading-none text-[2rem] telemetry">{{ report.detections.length }}</p>
+        <p class="mt-1.5 max-w-[26ch] text-[0.85rem] text-[var(--text-2)]">{t:home.statDetections}</p>
+      </div>
+      <div>
+        <p class="font-bold leading-none text-[2rem] telemetry">{{ report.durationMinutes }} min</p>
+        <p class="mt-1.5 max-w-[26ch] text-[0.85rem] text-[var(--text-2)]">{t:home.statFlightBefore} {{ report.hectares }} {t:home.statFlightMiddle} {{ report.resolutionCm }} {t:home.statFlightAfter}</p>
+      </div>
+      <div>
+        <p class="font-bold leading-none text-[2rem] telemetry">{{ report.zones.length }}</p>
+        <p class="mt-1.5 max-w-[26ch] text-[0.85rem] text-[var(--text-2)]">{t:home.statZones}</p>
+      </div>
     </div>
-    <div>
-      <p class="font-bold leading-none text-[2rem] telemetry">{{ report.detections.length }}</p>
-      <p class="mt-1.5 max-w-[26ch] text-[0.85rem] text-[var(--text-2)]">{t:home.statDetections}</p>
-    </div>
-    <div>
-      <p class="font-bold leading-none text-[2rem] telemetry">{{ report.durationMinutes }} min</p>
-      <p class="mt-1.5 max-w-[26ch] text-[0.85rem] text-[var(--text-2)]">{t:home.statFlightBefore} {{ report.hectares }} {t:home.statFlightMiddle} {{ report.resolutionCm }} {t:home.statFlightAfter}</p>
-    </div>
-    <div>
-      <p class="font-bold leading-none text-[2rem] telemetry">{{ report.zones.length }}</p>
-      <p class="mt-1.5 max-w-[26ch] text-[0.85rem] text-[var(--text-2)]">{t:home.statZones}</p>
+
+    <div class="mt-7 pt-6 border-[var(--line-soft)] border-t">
+      {!! treatedBar !!}
+      <div class="flex flex-wrap gap-x-6 gap-y-1 justify-between mt-2 text-[0.78rem] text-[var(--text-3)] telemetry">
+        <span class="font-semibold text-[var(--accent)]">{t:home.treated}: {{ report.treatedHectares }} ha ({{ report.treatedPercent }}%)</span>
+        <span>{t:home.leftAlone}: {{ untreatedHectares }} ha ({{ untreatedPercent }}%)</span>
+      </div>
     </div>
   </div>
 </section>
 @endif
 
-<!-- The thesis: three moves, hairline separated. -->
+<!-- The thesis: three moves, each paired with its own technical schematic. -->
 <section class="mx-auto px-5 py-20 md:py-28 max-w-[1240px] reveal">
   <h2 class="max-w-[18ch] text-[1.9rem] md:text-[2.4rem]">{t:home.loopTitle}</h2>
   <p class="mt-4 max-w-[58ch] text-[1.02rem] text-[var(--text-2)]">
@@ -101,21 +122,30 @@ const untreatedPercent = report ? Number((100 - report.treatedPercent).toFixed(1
   </p>
 
   <ol class="grid overflow-hidden gap-px md:grid-cols-3 mt-10 p-0 list-none bg-[var(--line)] rounded-[10px]">
-    <li class="p-7 bg-[var(--panel)]">
+    <li class="flex flex-col p-7 bg-[var(--panel)]">
+      <div class="mb-5 p-3 bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
+        {!! scanDiagram !!}
+      </div>
       <p class="font-semibold text-[0.75rem] text-[var(--accent)] telemetry">{t:home.scan}</p>
       <h3 class="mt-2 text-[1.15rem]">{t:home.scanTitle}</h3>
       <p class="mt-2 leading-relaxed text-[0.92rem] text-[var(--text-2)]">
         {t:home.scanBody}
       </p>
     </li>
-    <li class="p-7 bg-[var(--panel)]">
+    <li class="flex flex-col p-7 bg-[var(--panel)]">
+      <div class="mb-5 p-3 bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
+        {!! markDiagram !!}
+      </div>
       <p class="font-semibold text-[0.75rem] text-[var(--accent)] telemetry">{t:home.mark}</p>
       <h3 class="mt-2 text-[1.15rem]">{t:home.markTitle}</h3>
       <p class="mt-2 leading-relaxed text-[0.92rem] text-[var(--text-2)]">
         {t:home.markBody}
       </p>
     </li>
-    <li class="p-7 bg-[var(--panel)]">
+    <li class="flex flex-col p-7 bg-[var(--panel)]">
+      <div class="mb-5 p-3 bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
+        {!! treatDiagram !!}
+      </div>
       <p class="font-semibold text-[0.75rem] text-[var(--accent)] telemetry">{t:home.treat}</p>
       <h3 class="mt-2 text-[1.15rem]">{t:home.treatTitle}</h3>
       <p class="mt-2 leading-relaxed text-[0.92rem] text-[var(--text-2)]">
@@ -125,7 +155,115 @@ const untreatedPercent = report ? Number((100 - report.treatedPercent).toFixed(1
   </ol>
 </section>
 
-<!-- Capability bento: mixed tile sizes, three treatments (map, photo, tint). -->
+<!-- Automated livestock herding: live deterministic controller showcase. -->
+@if (herdingRun)
+<section class="py-20 md:py-28 bg-[var(--bg-2)] border-[var(--line)] border-y reveal">
+  <div class="mx-auto px-5 max-w-[1240px]">
+    <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-start">
+      <div>
+        <span class="chip">{t:home.herdingChip}</span>
+        <h2 class="mt-4 max-w-[20ch] text-[1.9rem] md:text-[2.4rem]">{t:home.herdingTitle}</h2>
+        <p class="mt-4 max-w-[54ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">
+          {t:home.herdingBody}
+        </p>
+
+        <ul class="mt-7 p-0 space-y-4 list-none">
+          <li class="pl-4 border-[var(--accent)] border-l-2">
+            <p class="font-semibold text-[0.95rem]">{t:home.herdingPoint1Title}</p>
+            <p class="mt-1 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:home.herdingPoint1Body}</p>
+          </li>
+          <li class="pl-4 border-[var(--line)] border-l-2">
+            <p class="font-semibold text-[0.95rem]">{t:home.herdingPoint2Title}</p>
+            <p class="mt-1 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:home.herdingPoint2Body}</p>
+          </li>
+          <li class="pl-4 border-[var(--line)] border-l-2">
+            <p class="font-semibold text-[0.95rem]">{t:home.herdingPoint3Title}</p>
+            <p class="mt-1 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:home.herdingPoint3Body}</p>
+          </li>
+        </ul>
+
+        <div class="flex flex-wrap gap-3 mt-8">
+          <a href="/playground/herding" class="btn btn-primary">{t:home.herdingCta}</a>
+          <a href="/features/automated-herding" class="btn btn-ghost">{t:home.herdingReadMore}</a>
+        </div>
+      </div>
+
+      <div class="space-y-4">
+        <figure class="m-0 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
+          <div class="flex gap-4 items-baseline justify-between mb-3">
+            <span class="font-semibold text-[0.85rem]">{{ herdingRun.world.name }}</span>
+            <span class="chip telemetry">{{ herdingRun.arrived }} / {{ herdingRun.head }}</span>
+          </div>
+          {!! herdingRun.map !!}
+          <figcaption class="mt-3.5 text-[0.78rem] text-[var(--text-2)]">
+            {t:home.herdingMapCaption}
+          </figcaption>
+        </figure>
+
+        <div class="p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          {!! herdingRun.trace !!}
+          <p class="mt-2 text-[0.76rem] text-[var(--text-3)]">{t:home.herdingTraceCaption}</p>
+          <dl class="grid gap-4 grid-cols-3 m-0 mt-4 pt-4 border-[var(--line-soft)] border-t">
+            @foreach (herdingSummaryReadings as reading)
+              <div>
+                <dt class="text-[0.72rem] text-[var(--text-3)]">{{ reading.label }}</dt>
+                <dd class="m-0 mt-0.5 font-bold text-[1.05rem] telemetry">{{ reading.value }}</dd>
+              </div>
+            @endforeach
+          </dl>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+@endif
+
+<!-- Non-lethal protection: perimeter, livestock and crop deterrence without harm. -->
+<section class="mx-auto px-5 py-20 md:py-28 max-w-[1240px] reveal">
+  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1fr_1.05fr] lg:items-center">
+    <figure class="m-0 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
+      {!! protectionDiagram !!}
+      <figcaption class="mt-3.5 text-[0.8rem] text-[var(--text-2)]">
+        {t:home.protectionDiagramCaption}
+      </figcaption>
+    </figure>
+
+    <div>
+      <span class="chip">{t:home.protectionChip}</span>
+      <h2 class="mt-4 max-w-[20ch] text-[1.9rem] md:text-[2.4rem]">{t:home.protectionTitle}</h2>
+      <p class="mt-4 max-w-[54ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">
+        {t:home.protectionBody}
+      </p>
+
+      <div class="grid gap-4 sm:grid-cols-2 mt-7">
+        <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <p class="font-semibold text-[0.9rem]">{t:home.protectionRule1Title}</p>
+          <p class="mt-1.5 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule1Body}</p>
+        </div>
+        <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <p class="font-semibold text-[0.9rem]">{t:home.protectionRule2Title}</p>
+          <p class="mt-1.5 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule2Body}</p>
+        </div>
+        <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <p class="font-semibold text-[0.9rem]">{t:home.protectionRule3Title}</p>
+          <p class="mt-1.5 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule3Body}</p>
+        </div>
+        <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <p class="font-semibold text-[0.9rem]">{t:home.protectionRule4Title}</p>
+          <p class="mt-1.5 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule4Body}</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-3 mt-8">
+        <a href="/features/non-lethal-protection" class="btn btn-primary">{t:home.protectionCta}</a>
+        <a href="/features/bird-deterrence" class="btn btn-ghost">{t:home.protectionBirds}</a>
+        <a href="/docs/build/regulation" data-stx-no-router class="btn btn-ghost">{t:home.protectionLaw}</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Capability bento: mixed tile sizes, three treatments (map, photo, schematic). -->
 <section class="mx-auto pb-20 px-5 md:pb-28 max-w-[1240px] reveal">
   <div class="flex flex-wrap gap-4 items-end justify-between mb-8">
     <h2 class="max-w-[20ch] text-[1.9rem] md:text-[2.4rem]">{t:home.bentoTitle}</h2>
@@ -136,11 +274,10 @@ const untreatedPercent = report ? Number((100 - report.treatedPercent).toFixed(1
     @if (report)
       <article class="flex overflow-hidden flex-col md:col-span-2 md:row-span-2 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
         <div class="p-6 pb-0">
-          <span class="chip">Act</span>
+          <span class="chip">{t:groups.features.act.label}</span>
           <h3 class="mt-3 text-[1.35rem]">{t:features.targeted-weed-control.name}</h3>
           <p class="mt-2 max-w-[52ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">
-            Cameras find weeds plant by plant. The prescription switches the boom on over
-            {{ report.treatedHectares }} hectares instead of all {{ report.hectares }}.
+            {t:home.bentoWeedBefore} {{ report.treatedHectares }} {t:home.bentoWeedMiddle} {{ report.hectares }}.
           </p>
         </div>
         <div class="mt-auto p-6 pt-5">
@@ -153,21 +290,23 @@ const untreatedPercent = report ? Number((100 - report.treatedPercent).toFixed(1
     <article class="overflow-hidden bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       <img src="/images/photos/drone-over-wheat.jpg" alt="A drone flying low over a wheat crop" width="800" height="533" loading="lazy" class="object-cover h-40 w-full">
       <div class="p-6">
-        <span class="chip">Detect</span>
+        <span class="chip">{t:groups.features.detect.label}</span>
         <h3 class="mt-3 text-[1.1rem]">{t:features.plant-disease-detection.name}</h3>
         <p class="mt-2 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
-          Multispectral imaging reads chlorophyll loss days before a symptom is visible from the cab.
+          {t:home.bentoDiseaseBody}
         </p>
         <a href="/features/plant-disease-detection" class="inline-block mt-3 font-semibold no-underline text-[0.875rem] text-[var(--accent)]">{t:home.flightCadence}</a>
       </div>
     </article>
 
     <article class="p-6 bg-[var(--accent-wash)] border border-[var(--line)] rounded-[10px]">
-      <span class="chip">Detect</span>
+      <div class="mb-4">
+        {!! thermalDiagram !!}
+      </div>
+      <span class="chip">{t:groups.features.detect.label}</span>
       <h3 class="mt-3 text-[1.1rem]">{t:features.wildlife-rescue.name}</h3>
       <p class="mt-2 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
-        A thermal search at dawn finds fawns pressed flat in the sward, and marks them live on the
-        phone of whoever is walking the field.
+        {t:home.bentoWildlifeBody}
       </p>
       <a href="/features/wildlife-rescue" class="inline-block mt-3 font-semibold no-underline text-[0.875rem] text-[var(--accent)]">{t:home.searchProc}</a>
     </article>
@@ -215,30 +354,12 @@ const untreatedPercent = report ? Number((100 - report.treatedPercent).toFixed(1
   <h2 class="max-w-[16ch] text-[1.9rem] md:text-[2.4rem]">{t:home.limitsTitle}</h2>
   <div class="grid gap-8 md:grid-cols-2 mt-8">
     <div class="prose">
-      <p>
-        Drones do not spray your arable fields. Aerial application of plant protection products is
-        prohibited by default under German and EU law, with narrow exemptions, most of them for
-        steep vineyard terrain. Our maps are built for the sprayer, spreader and hoe you already
-        own and are already permitted to use.
-      </p>
-      <p>
-        We do not publish a savings percentage. What a targeted programme saves depends on your
-        weed pressure, your programme and your machine, and any number printed here would be
-        someone else's field. What we do publish is the measurement: treated area against total
-        area, every pass, on your fields.
-      </p>
+      <p>{t:home.limitsP1}</p>
+      <p>{t:home.limitsP2}</p>
     </div>
     <div class="prose">
-      <p>
-        A model that is unsure does not become a recommendation. Detections below the confidence
-        threshold go to a human reviewer before they reach you, and every finding carries the score
-        it was given, so you can see which calls were close.
-      </p>
-      <p>
-        The figures on this site come from a modelled demonstration field, not a customer's. It is
-        labelled wherever it appears, and you can read the whole flight record, detection by
-        detection, on the field report page.
-      </p>
+      <p>{t:home.limitsP3}</p>
+      <p>{t:home.limitsP4}</p>
     </div>
   </div>
 </section>

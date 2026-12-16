@@ -302,7 +302,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Late summer', focus: 'Overseeding of thin areas by drone where machinery cannot travel.' },
       { window: 'Autumn', focus: 'Drainage and wet area mapping for the winter works list.' },
     ],
-    features: ['wildlife-rescue', 'field-mapping', 'drone-seeding', 'yield-forecasting', 'livestock-and-fences'],
+    features: ['wildlife-rescue', 'field-mapping', 'drone-seeding', 'yield-forecasting', 'livestock-and-fences', 'automated-herding', 'non-lethal-protection'],
     outcomes: [
       'A search record per field, signed off before the mower starts',
       'Finds logged with coordinates and outcome',
@@ -329,7 +329,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Autumn', focus: 'Poaching and damage mapping for the reseeding plan.' },
       { window: 'Housing', focus: 'Fence and water point condition survey for the winter works list.' },
     ],
-    features: ['livestock-and-fences', 'automated-herding', 'wildlife-rescue', 'field-mapping', 'autonomous-network', 'drone-seeding'],
+    features: ['livestock-and-fences', 'automated-herding', 'non-lethal-protection', 'wildlife-rescue', 'field-mapping', 'autonomous-network', 'drone-seeding'],
     outcomes: [
       'Head count per block recorded daily against expected',
       'Fence faults reported the morning they appear',

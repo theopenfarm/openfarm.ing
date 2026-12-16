@@ -6,7 +6,7 @@ import { features } from './content/features'
 /**
  * The bridge between what the site sells and what a farmer can switch on.
  *
- * `app/Support/content/features.ts` is the catalog: nineteen capabilities, each
+ * `app/Support/content/features.ts` is the catalog: twenty capabilities, each
  * described for someone deciding whether to buy. This module answers the other
  * question — for *this* holding, which of them are running, how often, over
  * which fields, and when they were last flown. Every capability on the
@@ -61,6 +61,10 @@ const NEEDS_A_VISIT = new Set([
   // is drawn, and an authorisation, because a drive over grazing is beyond
   // visual line of sight almost everywhere it is worth doing.
   'automated-herding',
+  // Non-lethal protection needs a site survey, local wildlife and nature
+  // protection clearance, and Specific-category authorisation for automated
+  // or night-time launch.
+  'non-lethal-protection',
 ])
 
 export function requiresVisit(slug: string): boolean {
@@ -152,7 +156,7 @@ export function activeCount(groups: CapabilityGroup[]): number {
   return groups.flatMap(group => group.capabilities).filter(capability => capability.status === 'active').length
 }
 
-/** The whole catalog's size, so the dashboard can say "6 of 19". */
+/** The whole catalog's size, so the dashboard can say "6 of 20". */
 export function offeredCount(groups: CapabilityGroup[]): number {
   return groups.flatMap(group => group.capabilities).length
 }

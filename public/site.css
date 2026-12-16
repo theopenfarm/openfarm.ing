@@ -415,7 +415,8 @@ a { color: inherit; }
   }
   .nav-scroll .nav-link { white-space: nowrap; }
   /* The chevrons point at panels that cannot open at this width. */
-  .nav-scroll .nav-link svg { display: none; }
+  .nav-scroll .nav-link svg,
+  .nav-scroll .nav-link i { display: none; }
 }
 
 /* -------------------------------------------------------------------------
@@ -1028,7 +1029,7 @@ a { color: inherit; }
   color: var(--text-2);
   background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   text-decoration: none;
 }
 
@@ -1147,4 +1148,201 @@ a { color: inherit; }
   margin: 0;
   font-size: 0.9rem;
   font-weight: 600;
+}
+
+/* -------------------------------------------------------------------------
+ * Technical schematics (loop steps, dawn thermal, non-lethal protection)
+ * ---------------------------------------------------------------------- */
+
+.tech-diagram {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--r-sm);
+}
+
+.tech-diagram .td-map-plate {
+  fill: var(--map-bg);
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.tech-diagram .td-field {
+  fill: var(--crop-soft);
+  stroke: var(--crop);
+  stroke-width: 1.4;
+}
+
+.tech-diagram .td-grid {
+  stroke: var(--crop);
+  stroke-opacity: 0.28;
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.tech-diagram .td-flight {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-dasharray: 4 3;
+}
+
+.tech-diagram .td-flight-alt {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.2;
+  stroke-dasharray: 3 4;
+  opacity: 0.65;
+}
+
+.tech-diagram .td-waypoint {
+  fill: var(--panel);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+
+.tech-diagram .td-swath {
+  fill: color-mix(in srgb, var(--accent) 16%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1;
+}
+
+.tech-diagram .td-drone-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  opacity: 0.55;
+}
+
+.tech-diagram .td-drone {
+  fill: var(--accent);
+  stroke: var(--accent-ink);
+  stroke-width: 1.5;
+}
+
+.tech-diagram .td-ring {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.2;
+}
+
+.tech-diagram .td-dot {
+  fill: var(--accent);
+}
+
+.tech-diagram .td-crosshair {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+.tech-diagram .td-zone {
+  fill: var(--accent);
+  fill-opacity: 0.45;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+}
+
+.tech-diagram .td-boom-off {
+  fill: var(--line);
+}
+
+.tech-diagram .td-boom-on {
+  fill: var(--accent);
+}
+
+.tech-diagram .td-thermal-bg {
+  fill: var(--map-bg);
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.tech-diagram .td-heat-outer {
+  fill: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.tech-diagram .td-heat-inner {
+  fill: color-mix(in srgb, var(--accent) 36%, transparent);
+}
+
+.tech-diagram .td-fence {
+  stroke: var(--text-2);
+  stroke-width: 2;
+  stroke-dasharray: 6 3;
+}
+
+.tech-diagram .td-stock {
+  fill: var(--crop);
+  opacity: 0.9;
+}
+
+.tech-diagram .td-sensor {
+  fill: var(--panel);
+  stroke: var(--text);
+  stroke-width: 1.5;
+}
+
+.tech-diagram .td-sensor-fov {
+  fill: color-mix(in srgb, var(--crop) 14%, transparent);
+  stroke: var(--crop);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+
+.tech-diagram .td-intrusion-ring {
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.tech-diagram .td-dock {
+  fill: var(--panel);
+  stroke: var(--crop);
+  stroke-width: 1.6;
+}
+
+.tech-diagram .td-standoff {
+  fill: color-mix(in srgb, var(--accent) 8%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  stroke-dasharray: 5 4;
+}
+
+.tech-diagram .td-beam {
+  fill: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.tech-diagram .td-wave {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  opacity: 0.8;
+}
+
+.tech-diagram .td-retreat {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tech-diagram .td-label {
+  fill: var(--text-3);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.tech-diagram .td-label-muted {
+  fill: var(--text-3);
+  font-family: var(--mono);
+  font-size: 8px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  opacity: 0.85;
 }

@@ -39,9 +39,9 @@ const tiers = [
     featured: true,
   },
   {
-    name: 'Fleet',
-    line: 'Docked aircraft across scattered blocks',
-    who: 'Cooperatives, estates and contractors covering many holdings at once.',
+    name: '{t:pricing.tier3.name}',
+    line: '{t:pricing.tier3.line}',
+    who: '{t:pricing.tier3.who}',
     includes: [
       'Charging docks placed to cover your blocks within a battery',
       'Daily scheduled coverage rather than routes driven by travel time',
@@ -49,8 +49,8 @@ const tiers = [
       'Reporting that rolls up from field to holding to enterprise',
       'A named operations contact',
     ],
-    note: 'Quoted per station plus per hectare. Scales down as coverage density goes up.',
-    cta: 'Talk about a fleet',
+    note: '{t:pricing.tier3.note}',
+    cta: '{t:pricing.tier3.cta}',
     featured: false,
   },
 ]

@@ -3,7 +3,7 @@ const footPath = require('node:path')
 const footCatalog = await import(footPath.join(process.cwd(), 'app/Support/catalog.ts'))
 
 // The footer lists the capabilities that answer the questions people arrive
-// with, not all nineteen: a full dump would be a sitemap, and there is one of
+// with, not all twenty: a full dump would be a sitemap, and there is one of
 // those at /features.
 const footFeatures = (await footCatalog.displayFeatures()).slice(0, 6)
 const footUseCases = (await footCatalog.displayUseCases()).slice(0, 6)
@@ -17,7 +17,7 @@ const subscribeSource = 'footer'
 
 <footer class="mt-24 bg-[var(--bg-2)] border-[var(--line)] border-t">
   <div class="mx-auto px-5 py-14 max-w-[1240px]">
-    <div class="grid gap-10 md:grid-cols-2 lg:grid-cols-[1.3fr_1fr_1fr_1fr]">
+    <div class="grid gap-10 md:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1.15fr_1fr]">
       <div>
         <div class="flex gap-2.5 items-center">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -67,7 +67,9 @@ const subscribeSource = 'footer'
         <ul class="mt-2 p-0 space-y-1.5 list-none">
           <li><a href="/how-it-works" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.howItWorks}</a></li>
           <li><a href="/field-report" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.fieldReport}</a></li>
+          <li><a href="/playground/herding" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.playground}</a></li>
           <li><a href="/pricing" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.pricing}</a></li>
+          <li><a href="/docs/" data-stx-no-router class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.docs}</a></li>
           <li><a href="/contact" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.contact}</a></li>
           <li><a href="/api/features" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.publicApi}</a></li>
           <!-- Also in the footer, because on a phone the navigation row

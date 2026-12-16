@@ -64,7 +64,7 @@ Any of these puts the operation in the **Specific** category:
 | Trigger | Capability affected |
 |---|---|
 | Beyond visual line of sight | [Livestock patrols](/features/livestock-and-fences), large area survey |
-| Unattended or automated launch | [The autonomous network](/features/autonomous-network), [bird deterrence](/features/bird-deterrence) |
+| Unattended or automated launch | [The autonomous network](/features/autonomous-network), [bird deterrence](/features/bird-deterrence), [non-lethal protection](/features/non-lethal-protection) |
 | Aircraft over 25 kg | [Seeding](/features/drone-seeding), spraying |
 | Over uninvolved people, or in a controlled zone | Varies |
 
@@ -124,6 +124,7 @@ See [Prescriptions](/build/software/prescriptions#legal-constraints-to-encode).
 | Fawn searches before mowing | The duty to take reasonable precautions before mowing sits with whoever runs the mower. A drone search with a coverage record is evidence that it was discharged |
 | Handling animals | Coordinate with the hunting tenant. Rules on approaching and handling wildlife apply, and a found fawn is handled without human scent |
 | Bird deterrence | Protected species may not be harmed. Permitted deterrent methods, breeding seasons and required consents vary by German federal state |
+| Non-lethal predator and wildlife protection | Strictly non-lethal cues only (directional sound, light, varied approach) with a hard minimum standoff and zero physical contact. Protected species (such as wolves) are governed by federal and state nature protection law; obtain written local clearance before deploying automated or assisted deterrence |
 | Flying over habitat | Nature reserves are frequently UAS geographical zones, and separate nature protection rules can restrict flying during breeding seasons. Relevant to [restoration work](/use-cases/operators#reforestation-and-land-restoration) |
 
 Germany has run federal support programmes for fawn rescue drones. The terms

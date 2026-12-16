@@ -83,6 +83,14 @@ const FEATURE_PHOTO: Record<string, string> = {
   operate: 'operator',
 }
 
+/** Per-capability photo overrides where livestock/grassland fits better than arable. */
+const FEATURE_SLUG_PHOTO: Record<string, string> = {
+  'automated-herding': 'livestock',
+  'non-lethal-protection': 'livestock',
+  'livestock-and-fences': 'livestock',
+  'wildlife-rescue': 'livestock',
+}
+
 /** Translations, read from the same files the stx translation pass uses. */
 function translations(locale: string): Record<string, Record<string, string>> {
   // eslint-disable-next-line ts/no-require-imports
@@ -266,7 +274,7 @@ async function collectCards(locale: string): Promise<Card[]> {
       eyebrow: t.nav!.capabilities,
       title: feature.name,
       subtitle: feature.tagline,
-      photo: PHOTOS[FEATURE_PHOTO[feature.category] ?? 'capabilities']!,
+      photo: PHOTOS[FEATURE_SLUG_PHOTO[feature.slug] ?? FEATURE_PHOTO[feature.category] ?? 'capabilities']!,
     })
   }
 
