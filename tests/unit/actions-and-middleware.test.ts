@@ -100,6 +100,6 @@ describe('Catalog show endpoints strict slug validation and caching', () => {
       getParam: () => 'intruder-detection',
     } as any) as Response
     expect(goodFeature.status).toBe(200)
-    expect(goodFeature.headers.get('cache-control')).toContain('public, max-age=300')
+    expect(goodFeature.headers.get('cache-control')).toContain('private, max-age=300')
   })
 })
