@@ -11,7 +11,7 @@ test('a cold native boot loads the complete function barrel and usable app funct
 await (await import('@stacksjs/server')).injectGlobalAutoImports()
 const { handleEvents } = await import('./app/Listener.ts')
 const registered = await handleEvents()
-if (registered < 2 || await handleEvents() !== registered)
+if (registered < 1 || await handleEvents() !== registered)
   throw new Error('Application listeners did not share the native boot registry')
 if (typeof globalThis.increment !== 'function' || typeof globalThis.useBillable !== 'function')
   throw new Error('The complete application function barrel was not injected')

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { authCookieName } from '@stacksjs/auth'
@@ -167,11 +167,13 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
         await cdp.send('DOM.setFileInputFiles', { nodeId, files: [path] })
       }
       const submit = () => tap(cdp, '#field-preview-submit')
-      const fileA = join(tmpdir(), 'planning-browser-owned.json')
-      const fileB = join(tmpdir(), 'planning-browser-foreign.json')
+      const scratch = await mkdtemp(join(tmpdir(), 'planning-browser-decl-'))
+      const fileA = join(scratch, 'owned.json')
+      const fileB = join(scratch, 'foreign.json')
       const raw = requestFor(first)
       await writeFile(fileA, raw, { mode: 0o600, flag: 'wx' })
       await writeFile(fileB, requestFor(second), { mode: 0o600, flag: 'wx' })
+      try {
 
       await openPlanner()
       await waitFor(async () => (await text('#main')).includes('Sign in to preview'), 10000, { label: 'guest planning gate' })
@@ -199,6 +201,10 @@ export async function verifyFarmerPlanningBrowser(apiUrl: URL, first: BrowserTen
       assert.doesNotMatch(await text(selector), /Private field 1/)
       console.log(JSON.stringify({ oracle: 'farmer-planning-browser', nativeFrontend: true, genuineWorker: true, boundDeclaration: true, scopedTenantChoices: true, originalFileDigest: true }))
       if (survey) await verifySurveyReview(cdp, base, first, second, survey)
+      }
+      finally {
+        await rm(scratch, { recursive: true, force: true }).catch(() => {})
+      }
     }
     catch (error) {
       const controls = await cdp.evaluate(`[...document.querySelectorAll('button[type=submit], select[name=field_scope], input[name=declaration], select[name=survey_field], button[data-survey-open], a[download]')].map(element => {

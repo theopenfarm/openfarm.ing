@@ -2,7 +2,7 @@ import type { BrowserSurveyFixture } from './farmer-planning-browser'
 import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { authCookieName } from '@stacksjs/auth'
@@ -17,7 +17,8 @@ async function run(argv: string[]) {
 }
 
 export async function verifyFarmerSurveyEvidence(api: URL, first: TestGrower, second: TestGrower, executable: string, sample: string, database: string, checkBrowser?: (sample: BrowserSurveyFixture) => Promise<void>) {
-  const root = tmpdir()
+  const root = await mkdtemp(join(tmpdir(), 'farmer-survey-evidence-'))
+  try {
   const declaration = JSON.parse(await readFile(sample, 'utf8'))
   const request = join(root, 'evidence-request.json'), directory = join(root, 'retained-survey')
   const bytes = Buffer.from(JSON.stringify({ ...declaration, context: { ...declaration.context, farmId: first.farmId, fieldId: first.fieldId } }) + '\n')
@@ -125,4 +126,8 @@ export async function verifyFarmerSurveyEvidence(api: URL, first: TestGrower, se
   assert.equal((await requestAs(download, second.token)).status, 404)
   await db.updateTable('farms').set({ user_id: first.user }).where('id', '=', first.farmId).execute()
   console.log(JSON.stringify({ oracle: 'native-farmer-survey-evidence', twoTenants: true, unchangedBinary: true, corruptSourceDenied: true, duplicateReused: true, partialWriteRolledBack: true, archiveAndTransferDenied: true }))
+  }
+  finally {
+    await rm(root, { recursive: true, force: true }).catch(() => {})
+  }
 }

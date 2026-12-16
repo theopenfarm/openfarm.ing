@@ -2,7 +2,11 @@ import { describe, expect, it } from 'bun:test'
 import { assessDistress, DISTRESS_THRESHOLD, smoothTurn } from '../../app/Support/herding/distress'
 import { assess, ENVELOPES, envelopeFor } from '../../app/Support/herding/envelope'
 import { distanceToNearestRing, pointInRing, vec } from '../../app/Support/herding/geometry'
+import { renderHerdMap, renderTrace, sampleFrames } from '../../app/Support/herding/herdmap'
+import { metresPerUnitFor } from '../../app/Support/herding/moves'
 import { corridorClearanceM, planCorridor } from '../../app/Support/herding/planner'
+import { createSim } from '../../app/Support/herding/sim'
+import { scenario } from '../../app/Support/herding/scenarios'
 import { expiryFrom, hasExpired, isTerminal, transition } from '../../app/Support/herding/state'
 
 /**
@@ -62,6 +66,9 @@ describe('the move state machine', () => {
     expect(hasExpired(move, now)).toBe(false)
     // Consent given at seven is not consent for dusk.
     expect(hasExpired(move, new Date('2026-08-24T20:00:00.000Z'))).toBe(true)
+    // Fail closed when expires_at is missing or unparseable.
+    expect(hasExpired({ status: 'authorised', expires_at: '' }, now)).toBe(true)
+    expect(hasExpired({ status: 'authorised', expires_at: 'not-a-date' }, now)).toBe(true)
     // A move already flying is not expired by its window passing.
     expect(hasExpired({ ...move, status: 'flying' }, new Date('2026-08-24T20:00:00.000Z'))).toBe(false)
   })
@@ -302,6 +309,28 @@ describe('the corridor planner', () => {
     expect(Number.isFinite(clearance)).toBe(true)
     // The gate itself is never moved: it is where the fence opens.
     expect(tight.points.some(([x, y]) => Math.abs(x - 0.5) < 0.01 && Math.abs(y - 0.1) < 0.01)).toBe(true)
+  })
+
+  it('detects a corridor segment cutting across a hazard even when endpoints sit outside it', () => {
+    const pond: [number, number][] = [[0.45, 0.45], [0.55, 0.45], [0.55, 0.55], [0.45, 0.55]]
+    const crossing = { points: [[0.2, 0.5], [0.8, 0.5]] as [number, number][], width: 0.04 }
+    expect(corridorClearanceM(crossing, [pond], METRES_PER_UNIT)).toBe(0)
+  })
+
+  it('guards non-finite hectares and sanitizes SVG ids and sample targets', () => {
+    expect(Number.isFinite(metresPerUnitFor(Number.NaN, -5))).toBe(true)
+    expect(metresPerUnitFor(Number.NaN, -5)).toBeGreaterThan(0)
+
+    const world = scenario('rotation')!
+    const sim = createSim(world)
+    expect(sampleFrames([sim, sim, sim], 1).length).toBe(2)
+
+    const svg = renderHerdMap([sim], world, { title: 'Test', id: 'bad"id><script>' })
+    expect(svg).not.toContain('<script>')
+    expect(svg).toContain('id="badidscript-clip"')
+
+    const trace = renderTrace([{ key: 'bad"key', label: 'Speed', values: [1, 2], limit: 3 }], { title: 'Trace', ticks: 2 })
+    expect(trace).toContain('herd-trace-badkey')
   })
 
   it('widens the corridor for a bigger mob, but sub-linearly', () => {

@@ -71,6 +71,21 @@ describe('seed factories', () => {
     }
   })
 
+  it('keeps herd name, species and mob class in agreement on the same row', () => {
+    for (let i = 0; i < 30; i++) {
+      const name = seed.herdName(faker)
+      const species = seed.herdSpecies(faker)
+      const mobClass = seed.mobClass()
+
+      if (species === 'sheep')
+        expect(name).toMatch(/ewes|store lambs|hoggets/)
+      if (species === 'goats')
+        expect(name).toContain('does')
+      if (species === 'cattle')
+        expect(mobClass).toMatch(/cow|heifer|calves/)
+    }
+  })
+
   it('spreads flights across the season', () => {
     const dates = Array.from({ length: 30 }, () => new Date(seed.flownOn(faker)))
 

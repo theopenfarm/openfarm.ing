@@ -329,9 +329,18 @@ describe('the playground does no work it was not asked for', () => {
       }
       console.log(JSON.stringify(timings))
     `
-    const proc = Bun.spawn(['bun', '-e', probe], { stdout: 'pipe', stderr: 'pipe' })
-    const out = await new Response(proc.stdout).text()
-    await proc.exited
+    const proc = Bun.spawn([process.execPath, '-e', probe], { stdout: 'pipe', stderr: 'pipe' })
+    let out = ''
+    try {
+      out = await new Response(proc.stdout).text()
+      await proc.exited
+    }
+    finally {
+      try {
+        proc.kill('SIGKILL')
+      }
+      catch {}
+    }
 
     const timings = JSON.parse(out.trim().split('\n').at(-1)!)
 

@@ -39,6 +39,23 @@ describe('capability catalog', () => {
       expect(useCaseSegments[useCase.segment]).toBeDefined()
   })
 
+  test('every use case and feature cross-reference is bidirectional', () => {
+    for (const f of features) {
+      for (const uSlug of f.useCases) {
+        const u = useCases.find(item => item.slug === uSlug)
+        expect(u).toBeDefined()
+        expect(u!.features).toContain(f.slug)
+      }
+    }
+    for (const u of useCases) {
+      for (const fSlug of u.features) {
+        const f = features.find(item => item.slug === fSlug)
+        expect(f).toBeDefined()
+        expect(f!.useCases).toContain(u.slug)
+      }
+    }
+  })
+
   test('no em-dashes reach a visitor', () => {
     // The single most common AI design tell, and a house rule. Checked here
     // rather than by eye because the copy is long and edited often.
@@ -194,17 +211,36 @@ describe('translations', () => {
         // Dutch spells "open" exactly as English does; German has "offen" and
         // is translated.
         'detections.open',
+        // Alternate Open Graph locale codes naturally overlap across two of the three locales.
+        'og.alt1',
+        'og.alt2',
+        // Viticulture, season and planning nouns spelled identically in target locales.
+        'useCases.vineyards.season.3.window',
+        'useCases.contractors.season.4.window',
+        'useCases.cooperatives.season.0.window',
       ])
+      const readKey = (root: Record<string, unknown>, path: string): unknown => {
+        let cur: unknown = root
+        const parts = path.split('.')
+        for (let i = 0; i < parts.length; i++) {
+          if (!cur || typeof cur !== 'object')
+            return undefined
+          const obj = cur as Record<string, unknown>
+          const remaining = parts.slice(i).join('.')
+          if (remaining in obj)
+            return obj[remaining]
+          cur = obj[parts[i]!]
+        }
+        return cur
+      }
+
       const untranslated = flatten(english)
         .filter(key => !allowed.has(key))
         // Only keys this locale actually declares: one it has not been given
         // yet renders the English by design, and is counted by the coverage
         // test above rather than here.
         .filter(key => flatten(translated).includes(key))
-        .filter((key) => {
-          const [group, leaf] = key.split('.') as [string, string]
-          return english[group]?.[leaf] === translated[group]?.[leaf]
-        })
+        .filter(key => readKey(english, key) === readKey(translated, key))
 
       expect({ locale, untranslated }).toEqual({ locale, untranslated: [] })
     }

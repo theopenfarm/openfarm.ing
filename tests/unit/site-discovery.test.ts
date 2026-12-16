@@ -60,8 +60,22 @@ test('the production stx transport serves public discovery files', async () => {
     }
   }
   finally {
-    child.kill()
-    await child.exited
+    try {
+      child.kill('SIGTERM')
+    }
+    catch {}
+    const force = setTimeout(() => {
+      try {
+        child.kill('SIGKILL')
+      }
+      catch {}
+    }, 3000)
+    try {
+      await child.exited
+    }
+    finally {
+      clearTimeout(force)
+    }
     const stderr = await errors
     if (stderr) console.error(stderr)
     await rm(root, { recursive: true, force: true })

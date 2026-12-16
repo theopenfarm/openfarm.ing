@@ -2,13 +2,14 @@ import { describe, expect, test } from 'bun:test'
 import { features } from '../../app/Support/content/features'
 import {
   renderCapabilityDiagram,
+  renderIntruderDetectionDiagram,
   renderLoopDiagram,
   renderPayloadMatrixDiagram,
   renderProtectionDiagram,
   renderSafetyGateDiagram,
   renderThermalSearchDiagram,
 } from '../../app/Support/diagrams'
-import { DEMO_FIELD, demoDetections, demoTreatedHectares, demoZones } from '../../app/Support/content/demo-field'
+import { DEMO_BOUNDARY, DEMO_FARM, DEMO_FIELD, demoDetections, demoTreatedHectares, demoZones } from '../../app/Support/content/demo-field'
 import { renderConfidenceHistogram, renderSeverityBar } from '../../app/Support/fieldmap'
 
 describe('marketing technical schematics', () => {
@@ -34,6 +35,17 @@ describe('marketing technical schematics', () => {
     expect(svg).toContain('td-standoff')
     expect(svg).toContain('td-wave')
     expect(svg).toContain('td-beam')
+    expect(svg).toContain('&lt;test&gt;')
+    expect(svg).not.toContain('—')
+    expect(svg).not.toContain('–')
+  })
+
+  test('perimeter and intruder detection diagram renders geofence, privacy mask and observation standoff', () => {
+    const svg = renderIntruderDetectionDiagram('Perimeter security <test>')
+    expect(svg).toContain('GEOFENCED HOLDING')
+    expect(svg).toContain('PRIVACY MASK')
+    expect(svg).toContain('OBSERVE STANDOFF')
+    expect(svg).toContain('td-standoff')
     expect(svg).toContain('&lt;test&gt;')
     expect(svg).not.toContain('—')
     expect(svg).not.toContain('–')
@@ -66,15 +78,15 @@ describe('marketing technical schematics', () => {
     const zones = demoZones(detections)
     const report = {
       sample: true as const,
-      farm: DEMO_FIELD.farm,
-      region: DEMO_FIELD.region,
+      farm: DEMO_FARM.name,
+      region: DEMO_FARM.region,
       field: DEMO_FIELD.name,
       crop: DEMO_FIELD.crop,
       hectares: DEMO_FIELD.hectares,
-      boundary: DEMO_FIELD.boundary,
-      flownAt: DEMO_FIELD.flownAt,
-      durationMinutes: DEMO_FIELD.durationMinutes,
-      resolutionCm: DEMO_FIELD.resolutionCm,
+      boundary: DEMO_BOUNDARY,
+      flownAt: '2026-04-14T06:40:00Z',
+      durationMinutes: 28,
+      resolutionCm: 1.0,
       treatedHectares: demoTreatedHectares(zones),
       treatedPercent: Number(((demoTreatedHectares(zones) / DEMO_FIELD.hectares) * 100).toFixed(1)),
       detections,
@@ -85,7 +97,7 @@ describe('marketing technical schematics', () => {
     const hist = renderConfidenceHistogram(report)
     expect(hist).toContain('td-bar-review')
     expect(hist).toContain('td-bar-pass')
-    expect(hist).toContain('<75%')
+    expect(hist).toContain('&lt;75%')
 
     const bar = renderSeverityBar(report)
     expect(bar).toContain('fill="var(--accent)"')
