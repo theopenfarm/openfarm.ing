@@ -198,17 +198,20 @@ export async function acquireVerifiedExecutable(path: string, expectedSha: strin
     throw new Error('worker-file')
 
   const key = `${path}:${expectedSha}:${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`
-  if (cachedWorker?.key === key) {
+  const current = cachedWorker
+  if (current?.key === key) {
     try {
-      const stagedInfo = await lstat(cachedWorker.executable)
+      const stagedInfo = await lstat(current.executable)
       if (stagedInfo.isFile() && stagedInfo.size === info.size && (stagedInfo.mode & 0o777) === 0o500)
-        return leaseWorker(cachedWorker)
-      retireWorker(cachedWorker)
-      cachedWorker = null
+        return leaseWorker(current)
+      retireWorker(current)
+      if (cachedWorker === current)
+        cachedWorker = null
     }
     catch {
-      retireWorker(cachedWorker)
-      cachedWorker = null
+      retireWorker(current)
+      if (cachedWorker === current)
+        cachedWorker = null
     }
   }
 
