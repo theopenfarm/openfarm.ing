@@ -21,8 +21,8 @@ export default new Action({
         return unauthorized()
       return Response.json({ data: fields }, { headers: planningResponseHeaders })
     }
-    catch {
-      log.warn('Drone planning fields unavailable')
+    catch (error) {
+      log.warn(`Drone planning fields unavailable: ${error instanceof Error ? error.message : String(error)}`)
       return Response.json({ error: 'planner-unavailable' }, { status: 503, headers: planningResponseHeaders })
     }
   },

@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { Action } from '@stacksjs/actions'
 import { Auth } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
@@ -39,7 +40,7 @@ async function readDeclaration(request: Pick<RequestInstance, 'headers' | 'body'
   signal.addEventListener('abort', cancel, { once: true })
   try {
     signal.throwIfAborted()
-    const bytes = new Uint8Array(declarationLimit)
+    const chunks: Uint8Array[] = []
     let length = 0
     while (true) {
       const chunk = await reader.read()
@@ -50,12 +51,13 @@ async function readDeclaration(request: Pick<RequestInstance, 'headers' | 'body'
       }
       if (chunk.value.byteLength > declarationLimit - length)
         throw new DeclarationBodyError(413)
-      bytes.set(chunk.value, length)
+      chunks.push(chunk.value)
       length += chunk.value.byteLength
     }
     if (!length || (declared !== null && Number(declared) !== length))
       throw new DeclarationBodyError(400)
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, length))
+    const combined = Buffer.concat(chunks, length)
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(combined)
   }
   finally {
     signal.removeEventListener('abort', cancel)
@@ -73,14 +75,21 @@ export default new Action({
     let principal: number | null = null
     let acquired = false
     try {
-      // This cookie-only action requires the native CSRF check, including when a caller supplies a bearer header.
       const session = await currentPlanningSession(request)
       if (!session)
         return refusal(401, 'farmer-session-required')
       const { token } = session
       principal = session.principal
 
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(12_000)])
+      // Enforce per-principal concurrency before reading or allocating body buffers.
+      if (activePrincipals.size >= 4 || activePrincipals.has(principal))
+        return refusal(429, 'preview-busy', { 'Retry-After': '2' })
+      activePrincipals.add(principal)
+      acquired = true
+
+      const timeout = AbortSignal.timeout(12_000)
+      const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout
+
       let text: string, declaration: ReturnType<typeof parsePlanningDeclaration>
       try {
         text = await readDeclaration(request, signal)
@@ -92,11 +101,6 @@ export default new Action({
         return refusal(error instanceof DeclarationBodyError ? error.status : 400, 'invalid-declaration')
       }
 
-      if (activePrincipals.size >= 4 || activePrincipals.has(principal))
-        return refusal(429, 'preview-busy', { 'Retry-After': '2' })
-      activePrincipals.add(principal)
-      acquired = true
-
       const { farmId, fieldId } = declaration.context
       const before = await planningFieldRevision(principal, farmId, fieldId)
       if (!before)
@@ -105,7 +109,6 @@ export default new Action({
       if (signal.aborted || result.status === 'timed-out')
         return refusal(408, 'preview-cancelled')
 
-      // Re-read both the session and the joined live row before allowing a delayed result to leave the server.
       const currentPrincipal = holdingId((await Auth.getUserFromToken(token))?.id)
       if (currentPrincipal !== principal)
         return refusal(401, 'farmer-session-required')
@@ -118,8 +121,8 @@ export default new Action({
 
       return Response.json({ data: result.preview, worker: result.worker }, { headers })
     }
-    catch {
-      log.warn('Drone planning preview request failed')
+    catch (error) {
+      log.warn(`Drone planning preview request failed: ${error instanceof Error ? error.message : String(error)}`)
       return refusal(503, 'planner-unavailable')
     }
     finally {

@@ -73,7 +73,7 @@ export default defineModel({
       order: 1,
       fillable: true,
       validation: {
-        rule: schema.enum(['weed', 'disease', 'pest', 'nutrient', 'moisture', 'compaction', 'wildlife', 'gap', 'livestock', 'fence']),
+        rule: schema.enum(['weed', 'disease', 'pest', 'nutrient', 'moisture', 'compaction', 'wildlife', 'gap', 'livestock', 'fence', 'intruder', 'perimeter']),
       },
       factory: faker => seed.findingKind(faker),
     },
@@ -136,7 +136,7 @@ export default defineModel({
       required: false,
       order: 8,
       fillable: true,
-      validation: { rule: schema.number() },
+      validation: { rule: schema.number().min(-90).max(90) },
       factory: faker => seed.latitude(faker),
     },
 
@@ -144,7 +144,7 @@ export default defineModel({
       required: false,
       order: 9,
       fillable: true,
-      validation: { rule: schema.number() },
+      validation: { rule: schema.number().min(-180).max(180) },
       factory: faker => seed.longitude(faker),
     },
 

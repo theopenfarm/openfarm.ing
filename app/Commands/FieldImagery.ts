@@ -1,5 +1,5 @@
 import type { CLI } from '@stacksjs/types'
-import { copyFile, mkdir, stat } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, stat, unlink } from 'node:fs/promises'
 import nodePath from 'node:path'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
@@ -109,11 +109,34 @@ function parseBounds(raw: string | undefined): [number, number, number, number] 
  * file is copied into `public/imagery/` under the field's slug, so the
  * attachment survives the working copy the file happened to be sitting in.
  */
+const ALLOWED_IMAGERY_EXTS = new Set(['.webp', '.jpg', '.jpeg', '.png', '.avif'])
+const SAFE_IMAGERY_PATH = /^\/imagery\/[a-z0-9][a-z0-9-]*\.(?:webp|jpe?g|png|avif)$/
+
+// eslint-disable-next-line pickier/no-unused-vars
 async function publish(source: string, fieldSlug: string): Promise<string> {
-  if (/^https?:\/\//.test(source) || source.startsWith('/imagery/'))
+  if (/^https?:\/\//i.test(source)) {
+    let parsed: URL
+    try {
+      parsed = new URL(source)
+    }
+    catch {
+      throw new Error(`Invalid imagery URL: ${source}`)
+    }
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password)
+      throw new Error('Remote imagery URLs must use https:// without embedded credentials.')
+    return parsed.toString()
+  }
+
+  if (source.startsWith('/imagery/')) {
+    if (!SAFE_IMAGERY_PATH.test(source))
+      throw new Error(`Invalid /imagery/ path "${source}". Only raster images under /imagery/ are allowed.`)
     return source
+  }
 
   const from = nodePath.resolve(process.cwd(), source)
+  const ext = nodePath.extname(from).toLowerCase()
+  if (!ALLOWED_IMAGERY_EXTS.has(ext))
+    throw new Error(`Unsupported imagery format "${ext}". Allowed: ${[...ALLOWED_IMAGERY_EXTS].join(', ')}.`)
 
   const info = await stat(from).catch(() => null)
   if (!info?.isFile())
@@ -122,11 +145,16 @@ async function publish(source: string, fieldSlug: string): Promise<string> {
   const target = nodePath.join(process.cwd(), 'public', IMAGERY_DIR)
   await mkdir(target, { recursive: true })
 
-  // Named for the field rather than for whatever the stitcher called it, so
-  // re-attaching a corrected stitch replaces the old one instead of leaving
-  // both on disk with the live map pointing at the wrong one.
-  const name = `${fieldSlug}${nodePath.extname(from).toLowerCase()}`
+  const name = fieldSlug + ext
+  const prefix = `${fieldSlug}.`
   await copyFile(from, nodePath.join(target, name))
+
+  // Remove stale sibling files for the same field slug with a different extension.
+  const entries = await readdir(target).catch(() => [] as string[])
+  for (const entry of entries) {
+    if (entry !== name && entry.startsWith(prefix))
+      await unlink(nodePath.join(target, entry)).catch(() => {})
+  }
 
   return `/${IMAGERY_DIR}/${name}`
 }
@@ -161,11 +189,13 @@ async function attach(source: string | undefined, options: Options): Promise<{ u
 
   const url = await publish(source, slug)
 
-  await Mission.where('id', Number(mission.id)).update({
-    orthomosaic_url: url,
-    orthomosaic_bounds: bounds ? JSON.stringify(bounds) : '',
-    orthomosaic_resolution_cm: resolution,
-  } as any)
+  const updates: Record<string, unknown> = { orthomosaic_url: url }
+  if (bounds !== null)
+    updates.orthomosaic_bounds = JSON.stringify(bounds)
+  if (resolution !== null)
+    updates.orthomosaic_resolution_cm = resolution
+
+  await Mission.where('id', Number(mission.id)).update(updates as any)
 
   return { url, field: String(field.name), mission: Number(mission.id) }
 }

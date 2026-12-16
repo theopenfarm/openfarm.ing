@@ -39,7 +39,11 @@ export async function sendSubscriptionConfirmation(options: SubscriptionConfirma
     subject: `Field notes from ${appName}`,
     html,
     text,
-  })
+    headers: {
+      'List-Unsubscribe': `<${unsubscribeUrl}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    },
+  } as any)
 }
 
 export default sendSubscriptionConfirmation

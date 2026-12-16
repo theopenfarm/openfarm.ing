@@ -1,3 +1,5 @@
+import { db } from '@stacksjs/database'
+
 /** Ownership is derived afresh from the server-authenticated caller. */
 export async function ownedFarmIds(user: unknown): Promise<number[]> {
   if (!user || typeof user !== 'object' || !('id' in user))
@@ -8,19 +10,21 @@ export async function ownedFarmIds(user: unknown): Promise<number[]> {
     return []
 
   const { default: Farm } = await import('../Models/Farm')
-  const farms = await Farm.where('user_id', userId).get()
+  const farms = await Farm.where('user_id', userId).orderBy('id', 'asc').get()
   return farms.map(farm => Number(farm.id))
 }
 
-/** Resolve children through app models, including the live holding scope. */
+/** Resolve owned mission IDs lightweightly without loading full Mission rows. */
 export async function ownedMissionIds(user: unknown): Promise<number[]> {
   const farms = await ownedFarmIds(user)
   if (farms.length === 0)
     return []
 
-  const { default: Mission } = await import('../Models/Mission')
-  const missions = await Mission.whereIn('farm_id', farms).get()
-  return missions.map(mission => Number(mission.id))
+  const rows = await db.selectFrom('missions')
+    .select(['id'])
+    .where('farm_id', 'in', farms)
+    .execute()
+  return rows.map(row => Number(row.id)).filter(id => Number.isSafeInteger(id) && id > 0)
 }
 
 /** Reject coercible, ambiguous, fractional and unsafe selector values. */

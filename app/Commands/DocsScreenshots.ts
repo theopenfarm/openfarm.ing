@@ -65,6 +65,8 @@ const SHOTS: Shot[] = [
   { name: 'features', path: '/features' },
   { name: 'feature-detail', path: '/features/targeted-weed-control' },
   { name: 'feature-detail-steps', path: '/features/targeted-weed-control', scroll: 850 },
+  { name: 'feature-intruder-detection', path: '/features/intruder-detection' },
+  { name: 'playground-herding', path: '/playground/herding' },
   { name: 'use-cases', path: '/use-cases' },
   { name: 'use-case-detail', path: '/use-cases/vineyards' },
   { name: 'use-case-season', path: '/use-cases/vineyards', scroll: 850 },
@@ -79,6 +81,9 @@ const SHOTS: Shot[] = [
   { name: 'dashboard-capabilities', path: '/dashboard/capabilities', auth: true },
   { name: 'dashboard-flights', path: '/dashboard/flights', auth: true },
   { name: 'dashboard-detections', path: '/dashboard/detections', auth: true },
+  { name: 'dashboard-herding', path: '/dashboard/herding', auth: true },
+  { name: 'dashboard-planning', path: '/dashboard/planning', auth: true },
+  { name: 'dashboard-surveys', path: '/dashboard/surveys', auth: true },
   { name: 'account', path: '/account', auth: true },
 ]
 
@@ -131,7 +136,7 @@ const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(r
 class Devtools {
   private nextId = 0
   private closed = false
-  private readonly pending = new Map<number, (result: any) => void>()
+  private readonly pending = new Map<number, { resolve: (result: any) => void, reject: (error: Error) => void, timer: ReturnType<typeof setTimeout> }>()
 
   private constructor(private readonly socket: WebSocket) {}
 
@@ -151,21 +156,29 @@ class Devtools {
     // working when it has not sent a byte in minutes.
     socket.onclose = () => {
       devtools.closed = true
-      for (const [id, resolve] of devtools.pending) {
+      for (const [id, entry] of devtools.pending) {
+        clearTimeout(entry.timer)
         devtools.pending.delete(id)
-        resolve({})
+        entry.reject(new Error('The browser closed its DevTools connection'))
       }
     }
 
     socket.onmessage = (event) => {
-      const message = JSON.parse(String(event.data)) as { id?: number, result?: unknown }
+      let message: { id?: number, result?: unknown }
+      try {
+        message = JSON.parse(String(event.data)) as { id?: number, result?: unknown }
+      }
+      catch {
+        return
+      }
       if (message.id == null)
         return
 
-      const resolve = devtools.pending.get(message.id)
-      if (resolve) {
+      const entry = devtools.pending.get(message.id)
+      if (entry) {
+        clearTimeout(entry.timer)
         devtools.pending.delete(message.id)
-        resolve(message.result ?? {})
+        entry.resolve(message.result ?? {})
       }
     }
 
@@ -183,16 +196,13 @@ class Devtools {
     const id = ++this.nextId
     this.socket.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }))
 
-    return await new Promise((resolve) => {
+    return await new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.pending.delete(id)
-        resolve({})
+        reject(new Error(`DevTools command timed out: ${method}`))
       }, timeoutMs)
 
-      this.pending.set(id, (result) => {
-        clearTimeout(timer)
-        resolve(result)
-      })
+      this.pending.set(id, { resolve, reject, timer })
     })
   }
 
@@ -297,6 +307,8 @@ async function capture(options: Options): Promise<number> {
   const out = String(options.out ?? 'docs/public/screenshots')
   const width = Number(options.width ?? 1280)
   const height = Number(options.height ?? 800)
+  if (!Number.isInteger(width) || width < 320 || width > 4096 || !Number.isInteger(height) || height < 240 || height > 4096)
+    throw new Error('--width and --height must be positive integers between 320x240 and 4096x4096')
 
   const binary = options.chrome ?? CHROME_CANDIDATES.find(candidate => existsSync(candidate))
   if (!binary)
@@ -329,11 +341,14 @@ async function capture(options: Options): Promise<number> {
     '--hide-scrollbars',
     '--force-color-profile=srgb',
     'about:blank',
-  ], { stdout: 'ignore', stderr: 'ignore' })
+  ], { stdout: 'ignore', stderr: 'ignore', detached: process.platform !== 'win32' })
 
-  const killChrome = () => {
+  const killChrome = (signal: 'SIGTERM' | 'SIGKILL' = 'SIGTERM') => {
     try {
-      chrome.kill('SIGTERM')
+      if (process.platform !== 'win32')
+        process.kill(-chrome.pid, signal)
+      else
+        chrome.kill(signal)
     }
     catch {}
   }
@@ -388,10 +403,7 @@ async function capture(options: Options): Promise<number> {
     devtools?.close()
     killChrome()
     const force = setTimeout(() => {
-      try {
-        chrome.kill('SIGKILL')
-      }
-      catch {}
+      killChrome('SIGKILL')
     }, 4000)
     try {
       await chrome.exited

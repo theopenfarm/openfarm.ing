@@ -1,5 +1,6 @@
 import type { FeatureCategory, FeatureContent, FeatureStep } from './content/features'
 import type { SeasonStage, UseCaseContent, UseCaseSegment } from './content/use-cases'
+import { log } from '@stacksjs/logging'
 import Detection from '../Models/Detection'
 import Farm from '../Models/Farm'
 import Feature from '../Models/Feature'
@@ -209,7 +210,8 @@ async function query<T, F>(run: () => T, fallback: F): Promise<Awaited<T> | F> {
   try {
     return await run()
   }
-  catch {
+  catch (error) {
+    log.warn(`[catalog] query fallback: ${error instanceof Error ? error.message : String(error)}`)
     return fallback
   }
 }
@@ -410,7 +412,11 @@ export async function fieldReport(): Promise<FieldReport | null> {
     // The latest flight, which is the one `buddy imagery:attach` attaches a
     // stitch to. Taking `first()` here could put the report on one flight and
     // the picture on another.
-    const mission = await Mission.where('field_id', field.id).orderBy('flown_at', 'desc').first()
+    const mission = await Mission
+      .where('field_id', field.id)
+      .where('status', 'complete')
+      .orderBy('flown_at', 'desc')
+      .first()
     if (!mission)
       return null
 

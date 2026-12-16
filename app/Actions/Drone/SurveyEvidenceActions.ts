@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import { basename } from 'node:path'
 import { Action } from '@stacksjs/actions'
 import { Auth } from '@stacksjs/auth'
@@ -9,6 +10,8 @@ import { surveyEvidenceDigest } from '../../Support/drone/survey-evidence'
 import { holdingId } from '../../Support/farmer-ownership'
 
 type Session = NonNullable<Awaited<ReturnType<typeof currentPlanningSession>>>
+
+const LIST_PAGE_SIZE = 50
 
 function failure(status: 401 | 404 | 503) {
   const error = { 401: 'farmer-session-required', 404: 'survey-evidence-not-found', 503: 'survey-evidence-unavailable' }[status]
@@ -40,11 +43,32 @@ function isCanonicalBase64(value: string): boolean {
   return value.length % 4 === 0 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
 }
 
+/** RFC 9110 §13.1.2 ETag matching (comma lists and optional W/ weak prefix). */
+function matchesIfNoneMatch(header: string | null, etag: string): boolean {
+  if (!header)
+    return false
+  const trimmed = header.trim()
+  if (trimmed === '*')
+    return true
+  const canonical = etag.replace(/^W\//, '')
+  return trimmed
+    .split(',')
+    .map(token => token.trim().replace(/^W\//, ''))
+    .some(token => token === canonical)
+}
+
 function fields(row: Record<string, unknown>) {
+  let summary: unknown = null
+  try {
+    summary = JSON.parse(String(row.verification_json))
+  }
+  catch (error) {
+    log.warn(`[survey-evidence] invalid verification_json on row ${row.id}: ${error instanceof Error ? error.message : String(error)}`)
+  }
   return {
     id: row.id,
     status: row.status,
-    summary: JSON.parse(String(row.verification_json)),
+    summary,
     attemptSha256: row.attempt_sha256,
     sourceSha256: row.source_sha256,
     verifierSha256: row.verifier_sha256,
@@ -67,17 +91,34 @@ export const SurveyEvidenceListAction = new Action({
       const revision = await currentRevision(session, farmId, fieldId)
       if (!revision)
         return failure(404)
-      const rows = await db.selectFrom('survey_evidence')
+
+      const beforeId = holdingId(request.get?.('beforeId') ?? new URL(request.url).searchParams.get('beforeId'))
+      let query = db.selectFrom('survey_evidence')
         .select(['id', 'status', 'verification_json', 'attempt_sha256', 'source_sha256', 'verifier_sha256', 'created_at'])
-        .where('principal_id', '=', session.principal).where('farm_id', '=', farmId).where('field_id', '=', fieldId)
-        .where('field_revision', '=', revision).orderBy('id', 'desc').limit(50).execute()
+        .where('principal_id', '=', session.principal)
+        .where('farm_id', '=', farmId)
+        .where('field_id', '=', fieldId)
+        .where('field_revision', '=', revision)
+
+      if (beforeId !== null)
+        query = query.where('id', '<', beforeId)
+
+      const rows = await query.orderBy('id', 'desc').limit(LIST_PAGE_SIZE + 1).execute()
       const authStatus = await reauthorizeStatus(session, farmId, fieldId, revision)
       if (authStatus !== 200)
         return failure(authStatus)
-      return Response.json({ data: rows.map(fields) }, { headers: planningResponseHeaders })
+
+      const hasMore = rows.length > LIST_PAGE_SIZE
+      const page = hasMore ? rows.slice(0, LIST_PAGE_SIZE) : rows
+      const nextBeforeId = hasMore ? Number(page[page.length - 1]?.id ?? 0) || null : null
+
+      return Response.json(
+        { data: page.map(fields), hasMore, nextBeforeId },
+        { headers: planningResponseHeaders },
+      )
     }
-    catch {
-      log.warn('Survey evidence list unavailable')
+    catch (error) {
+      log.warn(`Survey evidence list unavailable: ${error instanceof Error ? error.message : String(error)}`)
       return failure(503)
     }
   },
@@ -115,8 +156,8 @@ export const SurveyEvidenceDetailAction = new Action({
         id: file.id, path: file.relative_path, sha256: file.sha256, byteLength: file.byte_length,
       })) } }, { headers: planningResponseHeaders })
     }
-    catch {
-      log.warn('Survey evidence detail unavailable')
+    catch (error) {
+      log.warn(`Survey evidence detail unavailable: ${error instanceof Error ? error.message : String(error)}`)
       return failure(503)
     }
   },
@@ -135,29 +176,52 @@ export const SurveyEvidenceDownloadAction = new Action({
       const receipt = id && fileId && await ownedReceipt(session, id)
       if (!receipt)
         return failure(404)
-      const file = await db.selectFrom('survey_evidence_files').select(['relative_path', 'sha256', 'byte_length', 'content_base64'])
-        .where('evidence_id', '=', id).where('id', '=', fileId).executeTakeFirst()
-      if (!file)
+
+      // Check metadata + If-None-Match before reading/decoding potentially large base64 blobs.
+      const meta = await db.selectFrom('survey_evidence_files')
+        .select(['relative_path', 'sha256', 'byte_length'])
+        .where('evidence_id', '=', id)
+        .where('id', '=', fileId)
+        .executeTakeFirst()
+      if (!meta)
         return failure(404)
-      const relativePath = String(file.relative_path)
+
+      const relativePath = String(meta.relative_path)
       const name = downloadFilename(relativePath)
-      const encoded = String(file.content_base64)
-      if (!/^[A-Z0-9._-]+$/i.test(name) || !isCanonicalBase64(encoded))
+      if (!/^[A-Z0-9._-]+$/i.test(name))
         return failure(503)
-      const bytes = Buffer.from(encoded, 'base64')
-      if (bytes.length !== file.byte_length || surveyEvidenceDigest(bytes) !== file.sha256)
-        return failure(503)
+
       const { farmId, fieldId, revision } = receipt
-      const authStatus = await reauthorizeStatus(session, farmId, fieldId, revision)
-      if (authStatus !== 200)
-        return failure(authStatus)
-      const etag = `"sha256-${String(file.sha256)}"`
-      if (request.headers.get('if-none-match') === etag) {
+      const etag = `"sha256-${String(meta.sha256)}"`
+      if (matchesIfNoneMatch(request.headers.get('if-none-match'), etag)) {
+        const authStatus = await reauthorizeStatus(session, farmId, fieldId, revision)
+        if (authStatus !== 200)
+          return failure(authStatus)
         return new Response(null, {
           status: 304,
           headers: { ...planningResponseHeaders, ETag: etag },
         })
       }
+
+      const file = await db.selectFrom('survey_evidence_files')
+        .select(['content_base64', 'byte_length', 'sha256'])
+        .where('evidence_id', '=', id)
+        .where('id', '=', fileId)
+        .executeTakeFirst()
+      if (!file)
+        return failure(404)
+
+      const encoded = String(file.content_base64)
+      if (!isCanonicalBase64(encoded))
+        return failure(503)
+      const bytes = Buffer.from(encoded, 'base64')
+      if (bytes.length !== file.byte_length || surveyEvidenceDigest(bytes) !== file.sha256)
+        return failure(503)
+
+      const authStatus = await reauthorizeStatus(session, farmId, fieldId, revision)
+      if (authStatus !== 200)
+        return failure(authStatus)
+
       const view = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
       return new Response(view, {
         headers: {
@@ -171,8 +235,8 @@ export const SurveyEvidenceDownloadAction = new Action({
         },
       })
     }
-    catch {
-      log.warn('Survey evidence download unavailable')
+    catch (error) {
+      log.warn(`Survey evidence download unavailable: ${error instanceof Error ? error.message : String(error)}`)
       return failure(503)
     }
   },

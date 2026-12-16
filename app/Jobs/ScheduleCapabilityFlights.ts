@@ -1,29 +1,12 @@
+import { log } from '@stacksjs/logging'
+import { isUniqueViolation } from '@stacksjs/orm'
 import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
-import { log } from '@stacksjs/logging'
+import Farm from '../Models/Farm'
 import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
 import Mission from '../Models/Mission'
 
-/**
- * Turn each active capability into flights that are actually due.
- *
- * A capability is a standing instruction — "watch this crop for disease every
- * ten days" — and this is what converts it into work. It runs daily, looks at
- * what each holding has switched on, and puts a planned flight on the schedule
- * for anything whose cadence has come round.
- *
- * Three things it deliberately does not do:
- *
- *  - It does not schedule `requested` capabilities. Those need equipment on
- *    site or a licence check first; a planned flight would be a promise the
- *    schedule cannot keep.
- *  - It does not double-book. A field that already has a scheduled flight for
- *    the same capability is skipped, so a job that runs twice (a retry, a
- *    manual invocation) does not fill the calendar with duplicates.
- *  - It does not decide the aircraft. Which drone flies is an operations
- *    decision made when the flight is dispatched, not when it is planned.
- */
 const NON_SCHEDULED_CAPABILITIES = new Set([
   'automated-herding',
   'sustainability-dashboard',
@@ -43,27 +26,43 @@ export default new Job({
     if (active.length === 0)
       return
 
+    // Only schedule for live (non-soft-deleted) holdings.
+    const candidateFarmIds = [...new Set(active.map(row => Number(row.farm_id)).filter(id => id > 0))]
+    if (candidateFarmIds.length === 0)
+      return
+
+    const liveFarms = await Farm.whereIn('id', candidateFarmIds).get() as any[]
+    const liveFarmIds = new Set(liveFarms.map(farm => Number(farm.id)))
+    if (liveFarmIds.size === 0)
+      return
+
     const planned = await Mission.where('status', 'scheduled').get() as any[]
     const alreadyPlanned = new Set(
       planned.map(flight => `${flight.farm_id}:${flight.field_id}:${flight.purpose}`),
     )
 
+    const fieldsByFarm = new Map<number, any[]>()
     let created = 0
 
     for (const capability of active) {
       const farmId = Number(capability.farm_id)
       const slug = String(capability.feature_slug ?? '')
-      if (!farmId || !slug || NON_SCHEDULED_CAPABILITIES.has(slug))
+      if (!farmId || !liveFarmIds.has(farmId) || !slug || NON_SCHEDULED_CAPABILITIES.has(slug))
         continue
 
       if (!isDue(capability))
         continue
 
       try {
-        // Scope strictly to the capability's own farm and active fields.
+        let farmFields = fieldsByFarm.get(farmId)
+        if (!farmFields) {
+          farmFields = await Field.where('farm_id', farmId).where('status', 'active').get() as any[]
+          fieldsByFarm.set(farmId, farmFields)
+        }
+
         const fields = capability.field_id
-          ? await Field.where('id', Number(capability.field_id)).where('farm_id', farmId).where('status', 'active').get() as any[]
-          : await Field.where('farm_id', farmId).where('status', 'active').get() as any[]
+          ? farmFields.filter(field => Number(field.id) === Number(capability.field_id))
+          : farmFields
 
         let scheduledForCapability = 0
         for (const field of fields) {
@@ -71,14 +70,23 @@ export default new Job({
           if (alreadyPlanned.has(key))
             continue
 
-          await Mission.create({
-            farm_id: farmId,
-            field_id: Number(field.id),
-            purpose: slug,
-            status: 'scheduled',
-            hectares_covered: Number(field.hectares ?? 0),
-            summary: `Planned from the ${slug} schedule (every ${capability.cadence_days} days).`,
-          } as any)
+          try {
+            await Mission.create({
+              farm_id: farmId,
+              field_id: Number(field.id),
+              purpose: slug,
+              status: 'scheduled',
+              hectares_covered: Number(field.hectares ?? 0),
+              summary: `Planned from the ${slug} schedule (every ${capability.cadence_days} days).`,
+            } as any)
+          }
+          catch (error) {
+            if (isUniqueViolation(error)) {
+              alreadyPlanned.add(key)
+              continue
+            }
+            throw error
+          }
 
           alreadyPlanned.add(key)
           scheduledForCapability++
@@ -111,7 +119,7 @@ function isDue(capability: { cadence_days?: unknown, last_scheduled_at?: unknown
     return true
 
   const days = Number(capability.cadence_days ?? 14)
-  const cadenceDays = Number.isFinite(days) ? days : 14
+  const cadenceDays = Number.isFinite(days) && days > 0 ? days : 14
   const dueMs = previous.getTime() + cadenceDays * 86_400_000 - 3_600_000
 
   return dueMs <= Date.now()

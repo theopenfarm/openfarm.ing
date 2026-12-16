@@ -1,3 +1,4 @@
+import { log } from '@stacksjs/logging'
 import DemoRequest from '../Models/DemoRequest'
 
 /**
@@ -44,9 +45,8 @@ export async function visitsFor(email: string, options?: { verified?: boolean })
       requestedOn: requestedOn(row.created_at),
     }))
   }
-  catch {
-    // The account page's job is to show who is signed in. A query that fails
-    // should cost the visitor a panel, not the page.
+  catch (error) {
+    log.warn(`[account] visits lookup failed: ${error instanceof Error ? error.message : String(error)}`)
     return []
   }
 }

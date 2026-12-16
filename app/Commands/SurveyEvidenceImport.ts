@@ -18,9 +18,12 @@ export default defineCommand({
       const result = await importSurveyEvidence(id, directory, attemptSha256, controller.signal)
       await printAsync(JSON.stringify(result))
     }
-    catch {
+    catch (error) {
       process.exitCode = 1
-      try { await printErrorAsync('Survey evidence unavailable: scope, retained files or worker verification failed') }
+      const detail = error instanceof Error && error.message && error.message !== 'survey-evidence-unavailable'
+        ? ` (${error.message})`
+        : ''
+      try { await printErrorAsync(`Survey evidence unavailable: scope, retained files or worker verification failed${detail}`) }
       catch { /* Failure still exits 1 after a broken diagnostic pipe. */ }
     }
     finally {

@@ -104,7 +104,7 @@ async function safely<T, F>(run: () => T, fallback: F): Promise<Awaited<T> | F> 
 export async function managedCapabilities(farmId: number): Promise<CapabilityGroup[]> {
   const rows = await safely(() => FarmCapability.where('farm_id', farmId).get(), [])
   const fields = await safely(() => Field.where('farm_id', farmId).get(), [])
-  const flights = await safely(() => Mission.where('farm_id', farmId).get(), [])
+  const flights = await safely(() => Mission.where('farm_id', farmId).where('status', 'complete').get(), [])
 
   const fieldNames = new Map<number, string>()
   for (const field of fields)
@@ -183,6 +183,10 @@ export function nextDue(capability: ManagedCapability): string {
   if (Number.isNaN(last.getTime()))
     return ''
 
-  last.setUTCDate(last.getUTCDate() + capability.cadenceDays)
+  const cadence = Number(capability.cadenceDays)
+  if (!Number.isFinite(cadence) || cadence <= 0)
+    return ''
+
+  last.setUTCDate(last.getUTCDate() + Math.round(cadence))
   return last.toISOString().slice(0, 10)
 }

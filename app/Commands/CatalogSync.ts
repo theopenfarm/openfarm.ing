@@ -113,18 +113,18 @@ async function syncCatalog(): Promise<void> {
    */
   let publishedImagery: Record<string, unknown> | null = null
 
-  const demoFarm = await Farm.withTrashed().where('slug', DEMO_FARM.slug).first()
-  const demoField = await Field.withTrashed().where('slug', DEMO_FIELD.slug).first()
-  const demoDrone = await Drone.where('callsign', 'OF-K12').first()
-  if (demoFarm && demoFarm.user_id != null)
-    throw new Error('The reserved demonstration farm belongs to an account; refusing to overwrite it')
-  for (const record of [demoField, demoDrone]) {
-    if (record && (!demoFarm || Number(record.farm_id) !== Number(demoFarm.id)))
-      throw new Error('A reserved demonstration identity belongs to another farm; refusing to overwrite it')
-  }
-
-  // Ownership checks finish before the first destructive catalog write.
+  // Ownership checks and destructive publication execute atomically inside one transaction.
   await transaction(async () => {
+    const demoFarm = await Farm.withTrashed().where('slug', DEMO_FARM.slug).first()
+    const demoField = await Field.withTrashed().where('slug', DEMO_FIELD.slug).first()
+    const demoDrone = await Drone.where('callsign', 'OF-K12').first()
+    if (demoFarm && demoFarm.user_id != null)
+      throw new Error('The reserved demonstration farm belongs to an account; refusing to overwrite it')
+    for (const record of [demoField, demoDrone]) {
+      if (record && (!demoFarm || Number(record.farm_id) !== Number(demoFarm.id)))
+        throw new Error('A reserved demonstration identity belongs to another farm; refusing to overwrite it')
+    }
+
     await UseCase.truncate()
     await Feature.truncate()
     if (demoFarm?.id) {
@@ -137,13 +137,13 @@ async function syncCatalog(): Promise<void> {
         publishedImagery = {
           orthomosaic_url: String(stitched.orthomosaic_url),
           orthomosaic_bounds: String(stitched.orthomosaic_bounds ?? ''),
-          orthomosaic_resolution_cm: Number(stitched.orthomosaic_resolution_cm ?? 0),
+          orthomosaic_resolution_cm: stitched.orthomosaic_resolution_cm != null ? Number(stitched.orthomosaic_resolution_cm) : null,
         }
       }
 
-      for (const missionId of missionIds) {
-        await TreatmentMap.where('mission_id', missionId).delete()
-        await Detection.where('mission_id', missionId).delete()
+      if (missionIds.length > 0) {
+        await TreatmentMap.whereIn('mission_id', missionIds).delete()
+        await Detection.whereIn('mission_id', missionIds).delete()
       }
 
       await Mission.where('farm_id', farmId).delete()
@@ -240,7 +240,7 @@ async function syncCatalog(): Promise<void> {
     const mission = await Mission.create({
       purpose: 'targeted-weed-control',
       status: 'complete',
-      flown_at: '2026-04-18 06:40:00',
+      flown_at: '2026-04-18T06:40:00.000Z',
       hectares_covered: DEMO_FIELD.hectares,
       duration_minutes: 31,
       resolution_cm: 1,
