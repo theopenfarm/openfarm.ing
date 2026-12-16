@@ -3,6 +3,7 @@ import { rateLimit } from '@stacksjs/router'
 import Mission from '../../Models/Mission'
 import { farmFor } from '../../Support/dashboard'
 import { seeOther } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
 /**
@@ -22,6 +23,9 @@ export default new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
     await rateLimit('flight-cancel', 30).per('minute')
 
     const farmer = await userFromRequest(request as unknown as { headers: Headers })
@@ -47,10 +51,14 @@ export default new Action({
     if (!flight?.id)
       return seeOther('/dashboard/flights?e=notfound')
 
-    await Mission.where('id', Number(flight.id)).update({
-      status: 'weather_cancelled',
-      cancellation_reason: 'Called off from the dashboard.',
-    } as any)
+    await Mission
+      .where('id', Number(flight.id))
+      .where('farm_id', farm.id)
+      .where('status', 'scheduled')
+      .update({
+        status: 'weather_cancelled',
+        cancellation_reason: 'Called off from the dashboard.',
+      } as any)
 
     return seeOther('/dashboard/flights?ok=cancelled')
   },

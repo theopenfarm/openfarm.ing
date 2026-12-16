@@ -1,9 +1,11 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import FarmCapability from '../../Models/FarmCapability'
+import Field from '../../Models/Field'
 import { requiresVisit } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { seeOther } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 import { farmFor } from '../../Support/dashboard'
 
@@ -25,6 +27,9 @@ export default new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
     await rateLimit('capability-update', 60).per('minute')
 
     const farmer = await userFromRequest(request as unknown as { headers: Headers })
@@ -41,7 +46,9 @@ export default new Action({
 
     const intent = String(request.get('intent') ?? 'enable')
     const cadence = clampCadence(request.get('cadence_days'))
-    const fieldId = parseField(request.get('field_id'))
+    const rawField = request.get('field_id')
+    const hasFieldParam = rawField !== undefined && rawField !== null && String(rawField).trim() !== ''
+    const requestedFieldId = parseField(rawField)
 
     const existing = await FarmCapability
       .where('farm_id', Number(farm.id))
@@ -50,17 +57,33 @@ export default new Action({
 
     if (intent === 'disable') {
       if (existing?.id)
-        await FarmCapability.where('id', Number(existing.id)).delete()
+        await FarmCapability.where('id', Number(existing.id)).where('farm_id', Number(farm.id)).delete()
 
       return seeOther('/dashboard/capabilities?ok=off')
     }
 
-    // Some capabilities need equipment on site or a licence check before a
-    // first flight. Recording the request is honest; scheduling a flight that
-    // cannot happen is not.
+    // Verify ownership whenever a field_id is supplied (prevents cross-tenant
+    // scheduling over another farm's parcel); preserve existing scoping if the
+    // form did not include a field_id parameter.
+    let fieldId: number | null = existing?.field_id != null ? Number(existing.field_id) : null
+    if (hasFieldParam) {
+      if (requestedFieldId !== null) {
+        const ownedField = await Field.where('id', requestedFieldId).where('farm_id', Number(farm.id)).first()
+        if (!ownedField?.id)
+          return seeOther('/dashboard/capabilities?e=field')
+        fieldId = Number(ownedField.id)
+      }
+      else {
+        fieldId = null
+      }
+    }
+
+    // Preserve `active` when editing cadence/scoping on an already-approved
+    // visit-gated capability instead of silently demoting it to `requested`.
+    const alreadyApproved = existing?.status === 'active'
     const status = intent === 'pause'
       ? 'paused'
-      : requiresVisit(slug) ? 'requested' : 'active'
+      : requiresVisit(slug) && !alreadyApproved ? 'requested' : 'active'
 
     const payload = {
       farm_id: Number(farm.id),
@@ -71,7 +94,7 @@ export default new Action({
     } as any
 
     if (existing?.id)
-      await FarmCapability.where('id', Number(existing.id)).update(payload)
+      await FarmCapability.where('id', Number(existing.id)).where('farm_id', Number(farm.id)).update(payload)
     else
       await FarmCapability.create(payload)
 

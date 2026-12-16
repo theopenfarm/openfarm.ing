@@ -1,6 +1,7 @@
 import type { CLI } from '@stacksjs/types'
 import { existsSync } from 'node:fs'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import nodePath from 'node:path'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
@@ -313,12 +314,16 @@ async function capture(options: Options): Promise<number> {
   if (cookies.length === 0)
     log.info('No --password given, so the signed-in pages are skipped.')
 
-  const port = 9333
+  const reservation = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() })
+  const port = reservation.port
+  await reservation.stop(true)
+  const profileDir = await mkdtemp(nodePath.join(tmpdir(), 'openfarming-screenshots-'))
+
   const chrome = Bun.spawn([
     binary,
     '--headless=new',
     `--remote-debugging-port=${port}`,
-    `--user-data-dir=${nodePath.join(process.env.TMPDIR ?? '/tmp', 'openfarming-screenshots')}`,
+    `--user-data-dir=${profileDir}`,
     '--no-first-run',
     '--no-default-browser-check',
     '--hide-scrollbars',
@@ -326,6 +331,19 @@ async function capture(options: Options): Promise<number> {
     'about:blank',
   ], { stdout: 'ignore', stderr: 'ignore' })
 
+  const killChrome = () => {
+    try {
+      chrome.kill('SIGTERM')
+    }
+    catch {}
+  }
+  const onSignal = () => {
+    killChrome()
+  }
+  process.once('SIGINT', onSignal)
+  process.once('SIGTERM', onSignal)
+
+  let devtools: Devtools | null = null
   try {
     let endpoint = ''
     for (let attempt = 0; attempt < 60 && !endpoint; attempt++) {
@@ -341,7 +359,7 @@ async function capture(options: Options): Promise<number> {
     if (!endpoint)
       throw new Error('Chrome started but never exposed a DevTools endpoint')
 
-    const devtools = await Devtools.connect(endpoint)
+    devtools = await Devtools.connect(endpoint)
     const context = { base, host: new URL(base).hostname, width, height, cookies }
 
     await mkdir(out, { recursive: true })
@@ -362,10 +380,25 @@ async function capture(options: Options): Promise<number> {
       written++
     }
 
-    devtools.close()
     return written
   }
   finally {
-    chrome.kill()
+    process.off('SIGINT', onSignal)
+    process.off('SIGTERM', onSignal)
+    devtools?.close()
+    killChrome()
+    const force = setTimeout(() => {
+      try {
+        chrome.kill('SIGKILL')
+      }
+      catch {}
+    }, 4000)
+    try {
+      await chrome.exited
+    }
+    finally {
+      clearTimeout(force)
+      await rm(profileDir, { recursive: true, force: true }).catch(() => {})
+    }
   }
 }

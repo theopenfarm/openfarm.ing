@@ -64,7 +64,8 @@ function ring(value: unknown): Ring {
 
     return parsed
       .filter((point: unknown) => Array.isArray(point) && point.length >= 2)
-      .map((point: number[]) => [Number(point[0]), Number(point[1])] as [number, number])
+      .map((point: unknown[]) => [Number(point[0]), Number(point[1])] as [number, number])
+      .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
   }
   catch {
     // A boundary nobody can read is a boundary the planner treats as absent,
@@ -82,7 +83,9 @@ function ring(value: unknown): Ring {
  * limit, so it is computed from the acreage the farmer already told us.
  */
 export function metresPerUnitFor(fromHectares: number, toHectares: number): number {
-  const hectares = Math.max(Number(fromHectares) + Number(toHectares), 0.5)
+  const a = Number.isFinite(Number(fromHectares)) && Number(fromHectares) > 0 ? Number(fromHectares) : 0
+  const b = Number.isFinite(Number(toHectares)) && Number(toHectares) > 0 ? Number(toHectares) : 0
+  const hectares = Math.max(a + b, 0.5)
   return Math.sqrt(hectares * 10_000)
 }
 
@@ -150,6 +153,9 @@ export async function planMove(request: PlanRequest): Promise<MoveResult> {
   if (!REASONS.has(reason))
     return { ok: false, status: 422, error: `Unknown reason: ${reason}.` }
 
+  if (request.gate && (!Number.isFinite(request.gate.x) || !Number.isFinite(request.gate.y)))
+    return { ok: false, status: 422, error: 'Gate coordinates must be finite numbers.' }
+
   const herd = await Herd.where('id', Number(herdId)).where('farm_id', farmId).first() as any
   if (!herd?.id)
     return { ok: false, status: 404, error: 'No such mob on this holding.' }
@@ -185,9 +191,12 @@ export async function planMove(request: PlanRequest): Promise<MoveResult> {
   const planned = corridorFor(ring(from.boundary), ring(to.boundary), head, metresPerUnit, [], request.gate)
   const envelope = envelopeFor(herd.pressure_profile)
 
+  const clearanceText = Number.isFinite(planned.clearanceM)
+    ? `, ${planned.clearanceM} m clear of the nearest hazard.`
+    : ', with no recorded hazards along the corridor.'
   const summary = planned.gateAssumed
     ? `Route assumes the gate is midway between the two blocks. Check it before authorising.`
-    : `Route planned through the recorded gate, ${planned.clearanceM} m clear of the nearest hazard.`
+    : `Route planned through the recorded gate${clearanceText}`
 
   const move = await HerdMove.create({
     farm_id: farmId,
@@ -237,7 +246,7 @@ export async function authoriseMove(farmId: number, moveId: number, userId: numb
    * these numbers; a settings change tomorrow must not be able to rewrite what
    * they agreed to, and an audit a year from now has to read the same figures.
    */
-  await HerdMove.where('id', Number(move.id)).update({
+  await HerdMove.where('id', Number(move.id)).where('farm_id', farmId).where('status', String(move.status)).update({
     status: step.status,
     authorised_by: userId,
     authorised_at: now.toISOString(),
@@ -263,7 +272,7 @@ export async function abortMove(farmId: number, moveId: number, reason: string, 
   if (!step.ok)
     return { ok: false, status: 409, error: step.error }
 
-  await HerdMove.where('id', Number(move.id)).update({
+  await HerdMove.where('id', Number(move.id)).where('farm_id', farmId).where('status', String(move.status)).update({
     status: step.status,
     abort_reason: reason.slice(0, 300) || 'Stopped from the dashboard.',
     completed_at: now.toISOString(),
@@ -283,7 +292,7 @@ export async function rejectMove(farmId: number, moveId: number, reason: string)
   if (!step.ok)
     return { ok: false, status: 409, error: step.error }
 
-  await HerdMove.where('id', Number(move.id)).update({
+  await HerdMove.where('id', Number(move.id)).where('farm_id', farmId).where('status', String(move.status)).update({
     status: step.status,
     summary: reason.slice(0, 600) || String(move.summary ?? ''),
   } as any)
@@ -309,7 +318,7 @@ export async function expireStaleMoves(farmId: number, now = new Date()): Promis
     if (!hasExpired(move, now))
       continue
 
-    await HerdMove.where('id', Number(move.id)).update({ status: 'expired' } as any)
+    await HerdMove.where('id', Number(move.id)).where('farm_id', farmId).where('status', 'authorised').update({ status: 'expired' } as any)
     expired++
   }
 

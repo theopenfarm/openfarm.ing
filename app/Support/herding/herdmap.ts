@@ -108,14 +108,20 @@ function track(attribute: string, values: number[], duration: number): string {
  * biggest scenario is about thirty kilobytes of markup for movement nobody can
  * distinguish.
  */
+function safeId(value: string, fallback: string): string {
+  const cleaned = value.replace(/[^a-zA-Z0-9_-]/g, '')
+  return cleaned.length > 0 ? cleaned : fallback
+}
+
 export function sampleFrames(frames: SimState[], target = 32): SimState[] {
-  if (frames.length <= target)
+  const boundedTarget = Math.max(2, Math.floor(target))
+  if (frames.length <= boundedTarget)
     return frames
 
-  const stride = (frames.length - 1) / (target - 1)
+  const stride = (frames.length - 1) / (boundedTarget - 1)
   const sampled: SimState[] = []
 
-  for (let i = 0; i < target; i++)
+  for (let i = 0; i < boundedTarget; i++)
     sampled.push(frames[Math.round(i * stride)]!)
 
   // The last frame is the outcome, and rounding can drop it.
@@ -134,8 +140,10 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
 
   const first = frames[0]!
   const head = first.animals.length
-  const clip = `${id}-clip`
-  const hatch = `${id}-hatch`
+  const prefix = safeId(id, 'herd')
+  const clip = `${prefix}-clip`
+  const hatch = `${prefix}-hatch`
+  const scaleM = Number.isFinite(world.metresPerUnit) && world.metresPerUnit > 0 ? world.metresPerUnit : 1
 
   const parts: string[] = []
 
@@ -221,8 +229,8 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
    */
   const droneX = frames.map(frame => frame.drone.x)
   const droneY = frames.map(frame => frame.drone.y)
-  const standoff = frames.map(frame => frame.standoffM / world.metresPerUnit)
-  const altitude = frames.map(frame => frame.altitudeM / world.metresPerUnit)
+  const standoff = frames.map(frame => frame.standoffM / scaleM)
+  const altitude = frames.map(frame => frame.altitudeM / scaleM)
 
   parts.push(
     '<g class="herd-aircraft">',
@@ -281,19 +289,24 @@ export function renderTrace(series: TraceSeries[], options: { title: string, tic
     // Scaled against the limit rather than the data, so a trace that stays low
     // looks low. Normalising each series to its own peak would draw a mob that
     // never got above a walk as though it had been running.
-    const ceiling = Math.max(entry.limit ?? 0, ...entry.values, 1e-6)
+    let ceiling = Math.max(entry.limit ?? 0, 1e-6)
+    for (const value of entry.values) {
+      if (Number.isFinite(value) && value > ceiling)
+        ceiling = value
+    }
+    const key = safeId(entry.key, 'series')
     const step = entry.values.length > 1 ? width / (entry.values.length - 1) : width
 
     const points = entry.values
-      .map((value, index) => `${(index * step).toFixed(2)},${(height - (value / ceiling) * height).toFixed(2)}`)
+      .map((value, index) => `${(index * step).toFixed(2)},${(height - ((Number.isFinite(value) ? value : 0) / ceiling) * height).toFixed(2)}`)
       .join(' ')
 
     if (entry.limit != null) {
       const y = (height - (entry.limit / ceiling) * height).toFixed(2)
-      parts.push(`<line class="herd-trace-limit herd-trace-${entry.key}" x1="0" y1="${y}" x2="${width}" y2="${y}"/>`)
+      parts.push(`<line class="herd-trace-limit herd-trace-${key}" x1="0" y1="${y}" x2="${width}" y2="${y}"/>`)
     }
 
-    parts.push(`<polyline class="herd-trace-line herd-trace-${entry.key}" points="${points}"/>`)
+    parts.push(`<polyline class="herd-trace-line herd-trace-${key}" points="${points}"/>`)
   }
 
   parts.push('</svg>')

@@ -4,6 +4,7 @@ import Detection from '../../Models/Detection'
 import Mission from '../../Models/Mission'
 import { farmFor } from '../../Support/dashboard'
 import { seeOther } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
 /**
@@ -23,6 +24,9 @@ export default new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
     await rateLimit('detection-resolve', 120).per('minute')
 
     const farmer = await userFromRequest(request as unknown as { headers: Headers })

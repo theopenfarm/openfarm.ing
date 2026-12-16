@@ -118,7 +118,7 @@ export function hasExpired(move: { status?: unknown, expires_at?: unknown }, now
 
   const expires = move.expires_at ? new Date(String(move.expires_at)) : null
   if (!expires || Number.isNaN(expires.getTime()))
-    return false
+    return true
 
   return expires.getTime() <= now.getTime()
 }

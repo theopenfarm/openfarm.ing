@@ -24,7 +24,9 @@ import {
   clampToField,
   distanceToNearestRing,
   distanceToRing,
+  distanceToSegment,
   normalise,
+  pointInRing,
   ringCentroid,
   rotate,
   scale,
@@ -194,6 +196,51 @@ export function planCorridor(request: PlanRequest): Corridor {
  * person decide. Some moves genuinely do run along a road and the farmer knows
  * it better than the planner does.
  */
+function segmentsIntersect(a: Vec, b: Vec, c: Vec, d: Vec): boolean {
+  const cross = (p: Vec, q: Vec, r: Vec): number => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+  const onSegment = (p: Vec, q: Vec, r: Vec): boolean =>
+    q.x >= Math.min(p.x, r.x) - 1e-12 && q.x <= Math.max(p.x, r.x) + 1e-12
+    && q.y >= Math.min(p.y, r.y) - 1e-12 && q.y <= Math.max(p.y, r.y) + 1e-12
+
+  const d1 = cross(a, b, c)
+  const d2 = cross(a, b, d)
+  const d3 = cross(c, d, a)
+  const d4 = cross(c, d, b)
+
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)))
+    return true
+  if (Math.abs(d1) < 1e-12 && onSegment(a, c, b))
+    return true
+  if (Math.abs(d2) < 1e-12 && onSegment(a, d, b))
+    return true
+  if (Math.abs(d3) < 1e-12 && onSegment(c, a, d))
+    return true
+  if (Math.abs(d4) < 1e-12 && onSegment(c, b, d))
+    return true
+  return false
+}
+
+function segmentDistanceToRing(a: Vec, b: Vec, ring: Ring): number {
+  if (ring.length < 2)
+    return Number.POSITIVE_INFINITY
+  if (pointInRing(a, ring) || pointInRing(b, ring))
+    return 0
+
+  let nearest = Math.min(distanceToRing(a, ring), distanceToRing(b, ring))
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const p = vec(ring[j]![0], ring[j]![1])
+    const q = vec(ring[i]![0], ring[i]![1])
+    if (segmentsIntersect(a, b, p, q))
+      return 0
+    nearest = Math.min(
+      nearest,
+      distanceToSegment(p, a, b),
+      distanceToSegment(q, a, b),
+    )
+  }
+  return nearest
+}
+
 export function corridorClearanceM(corridor: Corridor, exclusions: Ring[], metresPerUnit: number): number {
   if (exclusions.length === 0)
     return Number.POSITIVE_INFINITY
@@ -201,6 +248,13 @@ export function corridorClearanceM(corridor: Corridor, exclusions: Ring[], metre
   let nearest = Number.POSITIVE_INFINITY
   for (const [x, y] of corridor.points)
     nearest = Math.min(nearest, distanceToNearestRing(vec(x, y), exclusions))
+
+  for (let i = 1; i < corridor.points.length; i++) {
+    const a = vec(corridor.points[i - 1]![0], corridor.points[i - 1]![1])
+    const b = vec(corridor.points[i]![0], corridor.points[i]![1])
+    for (const ring of exclusions)
+      nearest = Math.min(nearest, segmentDistanceToRing(a, b, ring))
+  }
 
   return Number((nearest * metresPerUnit).toFixed(1))
 }

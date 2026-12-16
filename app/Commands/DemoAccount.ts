@@ -1,6 +1,7 @@
 import type { CLI } from '@stacksjs/types'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
+import { transaction } from '@stacksjs/orm'
 import { ExitCode } from '@stacksjs/types'
 import Farm from '../Models/Farm'
 
@@ -54,50 +55,57 @@ export default function (cli: CLI) {
 
       const userId = Number(account.id)
 
-      // Start from a clean slate so re-running does not accumulate holdings,
-      // and so --detach is just this step on its own.
-      const held = await Farm.where('user_id', userId).get() as any[]
-      for (const farm of held)
-        await Farm.where('id', Number(farm.id)).update({ user_id: null } as any)
-
       if (options?.detach) {
-        log.success(`${address} now holds nothing (${held.length} released)`)
+        const released = await transaction(async () => {
+          const held = await Farm.where('user_id', userId).get() as any[]
+          for (const farm of held)
+            await Farm.where('id', Number(farm.id)).update({ user_id: null } as any)
+          return held.length
+        })
+        log.success(`${address} now holds nothing (${released} released)`)
         await log.flush()
         process.exit(ExitCode.Success)
       }
 
-      const farms = await Farm.orderBy('id').get() as any[]
-      const candidates = farms.filter((farm: any) =>
-        farm.user_id == null && String(farm.slug) !== DEMO_FARM_SLUG,
-      )
+      const { default: Mission } = await import('../Models/Mission')
+      const result = await transaction(async () => {
+        const held = await Farm.where('user_id', userId).get() as any[]
+        for (const farm of held)
+          await Farm.where('id', Number(farm.id)).update({ user_id: null } as any)
 
-      if (candidates.length === 0) {
+        const farms = await Farm.whereNull('user_id').orderBy('id').get() as any[]
+        const candidates = farms.filter((farm: any) => String(farm.slug) !== DEMO_FARM_SLUG)
+
+        if (candidates.length === 0)
+          return null
+
+        const candidateIds = candidates.map((farm: any) => Number(farm.id))
+        const flights = await Mission.whereIn('farm_id', candidateIds).get() as any[]
+        const flightsByFarm = new Map<number, number>()
+        for (const flight of flights) {
+          const id = Number((flight as any).farm_id)
+          flightsByFarm.set(id, (flightsByFarm.get(id) ?? 0) + 1)
+        }
+
+        const ranked = [...candidates].sort((a: any, b: any) =>
+          (flightsByFarm.get(Number(b.id)) ?? 0) - (flightsByFarm.get(Number(a.id)) ?? 0),
+        )
+
+        const chosen = options?.all ? ranked : ranked.slice(0, 1)
+        for (const farm of chosen)
+          await Farm.where('id', Number((farm as any).id)).update({ user_id: userId } as any)
+
+        return { chosen, flightsByFarm }
+      })
+
+      if (!result) {
         log.error('No unowned seeded farms to attach. Run `buddy seed` first.')
         await log.flush()
         process.exit(ExitCode.FatalError)
       }
 
-      // Busiest first: the point of the demo login is a dashboard with
-      // something on it, and an empty holding makes the product look empty.
-      const { default: Mission } = await import('../Models/Mission')
-      const flights = await Mission.orderBy('id').get() as any[]
-      const flightsByFarm = new Map<number, number>()
-      for (const flight of flights) {
-        const id = Number((flight as any).farm_id)
-        flightsByFarm.set(id, (flightsByFarm.get(id) ?? 0) + 1)
-      }
-
-      const ranked = [...candidates].sort((a: any, b: any) =>
-        (flightsByFarm.get(Number(b.id)) ?? 0) - (flightsByFarm.get(Number(a.id)) ?? 0),
-      )
-
-      const chosen = options?.all ? ranked : ranked.slice(0, 1)
-
-      for (const farm of chosen)
-        await Farm.where('id', Number((farm as any).id)).update({ user_id: userId } as any)
-
-      for (const farm of chosen)
-        log.success(`${address} now holds ${(farm as any).name} (${flightsByFarm.get(Number((farm as any).id)) ?? 0} flights)`)
+      for (const farm of result.chosen)
+        log.success(`${address} now holds ${(farm as any).name} (${result.flightsByFarm.get(Number((farm as any).id)) ?? 0} flights)`)
 
       await log.flush()
       process.exit(ExitCode.Success)

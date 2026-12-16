@@ -459,9 +459,13 @@ export function step(state: SimState): SimState {
   const status: SimStatus = abort ? 'aborted' : order?.arrived ? 'arrived' : state.status
 
   const mob = centroid(view.tracks.map(track => track.position))
+  const withdrawDir = (() => {
+    const away = normalise(sub(state.drone, mob))
+    return away.x === 0 && away.y === 0 ? vec(0, -1) : away
+  })()
   const target = order && !abort
     ? order.moveTo
-    : add(mob, scale(normalise(sub(state.drone, mob)), (FLIGHT_ZONE_M * 1.4) / scale2))
+    : add(mob, scale(withdrawDir, (FLIGHT_ZONE_M * 1.4) / scale2))
 
   const altitudeM = order && !abort
     ? order.altitudeM

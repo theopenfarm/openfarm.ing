@@ -135,26 +135,36 @@ async function attach(source: string | undefined, options: Options): Promise<{ u
   if (!source)
     throw new Error('Give it an image: buddy imagery:attach ./ortho.webp')
 
-  const slug = String(options.field || DEFAULT_FIELD_SLUG)
+  const slug = String(options.field || DEFAULT_FIELD_SLUG).trim()
+  if (!/^[a-z0-9][a-z0-9-]*$/i.test(slug))
+    throw new Error(`Invalid field slug "${slug}".`)
+
+  const resolution = options.resolution !== undefined ? Number(options.resolution) : null
+  if (resolution !== null && (!Number.isFinite(resolution) || resolution <= 0))
+    throw new Error(`--resolution must be a positive number, not "${String(options.resolution)}".`)
+
   const bounds = parseBounds(options.bounds)
 
   const field = await Field.where('slug', slug).first()
   if (!field?.id)
     throw new Error(`No field with slug "${slug}". Run \`buddy catalog:sync\` for the demonstration field.`)
 
-  // The most recent flight, because an orthomosaic is what the last pass over
-  // the field actually saw. An older flight's image would be a picture of a
-  // crop that has since been sprayed, harvested or drilled again.
-  const mission = await Mission.where('field_id', Number(field.id)).orderBy('flown_at', 'desc').first()
+  // The most recent completed flight, because an orthomosaic is what the last
+  // completed pass over the field actually saw.
+  const mission = await Mission
+    .where('field_id', Number(field.id))
+    .where('status', 'complete')
+    .orderBy('flown_at', 'desc')
+    .first()
   if (!mission?.id)
-    throw new Error(`No flight recorded for "${slug}" to attach an image to.`)
+    throw new Error(`No completed flight recorded for "${slug}" to attach an image to.`)
 
   const url = await publish(source, slug)
 
   await Mission.where('id', Number(mission.id)).update({
     orthomosaic_url: url,
     orthomosaic_bounds: bounds ? JSON.stringify(bounds) : '',
-    orthomosaic_resolution_cm: options.resolution ? Number(options.resolution) : null,
+    orthomosaic_resolution_cm: resolution,
   } as any)
 
   return { url, field: String(field.name), mission: Number(mission.id) }

@@ -280,25 +280,35 @@ const MOBS: { species: string, mobClass: string, label: string }[] = [
 ]
 
 let currentMob = MOBS[0]!
+let mobDrawnForRow = false
 let lastHerdName = ''
 
-export function herdSpecies(faker: Faker): string {
-  currentMob = pick(faker, MOBS)
-  return currentMob.species
-}
-
-/** Reads back the draw `herdSpecies` made, the way `findingLabel` does. */
-export function mobClass(): string {
-  return currentMob.mobClass
-}
-
+/**
+ * Draws the mob template first when `name` is built (attribute order 1 in
+ * `Herd.ts`), so `species` (order 3) and `mob_class` (order 4) always agree
+ * with the name on the same row rather than lagging by one record.
+ */
 export function herdName(faker: Faker): string {
+  currentMob = pick(faker, MOBS)
+  mobDrawnForRow = true
   lastHerdName = `${rotate(faker, PLACE_NAMES)} ${currentMob.label}`
   return lastHerdName
 }
 
 export function herdSlug(faker: Faker): string {
   return slugify(lastHerdName || herdName(faker), faker)
+}
+
+export function herdSpecies(faker: Faker): string {
+  if (!mobDrawnForRow)
+    currentMob = pick(faker, MOBS)
+  mobDrawnForRow = false
+  return currentMob.species
+}
+
+/** Reads back the draw `herdName` / `herdSpecies` made, the way `findingLabel` does. */
+export function mobClass(): string {
+  return currentMob.mobClass
 }
 
 const HERD_MOVE_NOTES = [

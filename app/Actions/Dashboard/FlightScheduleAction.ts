@@ -1,10 +1,13 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
 import Mission from '../../Models/Mission'
+import { requiresVisit } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { farmFor } from '../../Support/dashboard'
 import { seeOther } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
 /**
@@ -26,6 +29,9 @@ export default new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
     await rateLimit('flight-schedule', 30).per('minute')
 
     const farmer = await userFromRequest(request as unknown as { headers: Headers })
@@ -37,8 +43,19 @@ export default new Action({
       return seeOther('/dashboard?e=noholding')
 
     const purpose = String(request.get('purpose') ?? '').trim()
-    if (!features.some(feature => feature.slug === purpose))
+    const disallowedAdHoc = new Set(['automated-herding', 'sustainability-dashboard', 'field-assistant'])
+    if (!features.some(feature => feature.slug === purpose) || disallowedAdHoc.has(purpose))
       return seeOther('/dashboard/flights?e=unknown')
+
+    if (requiresVisit(purpose)) {
+      const approved = await FarmCapability
+        .where('farm_id', Number(farm.id))
+        .where('feature_slug', purpose)
+        .where('status', 'active')
+        .first()
+      if (!approved?.id)
+        return seeOther('/dashboard/flights?e=approval')
+    }
 
     const fieldId = Number(request.get('field_id'))
     const field = Number.isFinite(fieldId)

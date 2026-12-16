@@ -71,6 +71,10 @@ export default function (cli: CLI) {
     .option('--json', 'Print the raw outcome instead of a table', { default: false })
     .action((options: HerdingSimOptions) => {
       const maxTicks = Number(options.ticks ?? 1800)
+      if (!Number.isInteger(maxTicks) || maxTicks < 1 || maxTicks > 50_000) {
+        console.error(`Invalid --ticks value: ${String(options.ticks)} (expected integer between 1 and 50000)`)
+        process.exit(ExitCode.FatalError)
+      }
       const slugs = options.scenario ? [options.scenario] : scenarios.map(world => world.slug)
 
       const unknown = slugs.filter(slug => !scenario(slug))

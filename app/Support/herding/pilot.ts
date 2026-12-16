@@ -357,7 +357,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
    * on the other, which is exactly the wrong behaviour.
    */
   const agitation = Math.max(
-    distress.ratio / Math.max(envelope.maxDistressRatio, 1e-6) * EASE_AT,
+    distress.ratio / Math.max(envelope.maxDistressRatio * TOO_FAST, 1e-6) * EASE_AT,
     view.mobSpeedMs / Math.max(envelope.maxMobSpeedMs, 1e-6) * EASE_AT / TOO_FAST,
     distress.peak >= 0.8 ? EASE_AT * 1.05 : 0,
   )
@@ -424,7 +424,14 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   )
   const standoff = groundM / metresPerUnit
 
-  const heading = steerAround(middle, normalise(sub(target, middle)), exclusions, metresPerUnit)
+  const rawHeading = normalise(sub(target, middle))
+  const fallbackHeading = rawHeading.x === 0 && rawHeading.y === 0
+    ? (() => {
+        const awayFromMob = normalise(sub(middle, view.drone))
+        return awayFromMob.x === 0 && awayFromMob.y === 0 ? vec(0, -1) : awayFromMob
+      })()
+    : rawHeading
+  const heading = steerAround(middle, fallbackHeading, exclusions, metresPerUnit)
 
   /*
    * Off the back of the mob, weighted toward whoever is last.
@@ -441,7 +448,16 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     ? middle
     : add(middle, scale(lag > lagCap ? scale(normalise(rearOffset), lagCap) : rearOffset, REAR_WEIGHT))
 
-  const moveTo = clampToField(sub(anchor, scale(heading, standoff)))
+  let moveTo = clampToField(sub(anchor, scale(heading, standoff)))
+  // If clamping against a boundary edge pulled the target inside standoff,
+  // slide laterally around the anchor to stay inside [0, 1] without closing in.
+  if (distance(moveTo, middle) * metresPerUnit < groundM * 0.9) {
+    const left = clampToField(sub(anchor, scale(rotate(heading, -Math.PI / 2), standoff)))
+    const right = clampToField(sub(anchor, scale(rotate(heading, Math.PI / 2), standoff)))
+    const best = distance(left, middle) >= distance(right, middle) ? left : right
+    if (distance(best, middle) > distance(moveTo, middle))
+      moveTo = best
+  }
 
   return {
     moveTo,

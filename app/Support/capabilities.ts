@@ -1,3 +1,4 @@
+import { log } from '@stacksjs/logging'
 import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
 import Mission from '../Models/Mission'
@@ -6,7 +7,7 @@ import { features } from './content/features'
 /**
  * The bridge between what the site sells and what a farmer can switch on.
  *
- * `app/Support/content/features.ts` is the catalog: twenty capabilities, each
+ * `app/Support/content/features.ts` is the catalog: twenty-one capabilities, each
  * described for someone deciding whether to buy. This module answers the other
  * question — for *this* holding, which of them are running, how often, over
  * which fields, and when they were last flown. Every capability on the
@@ -65,6 +66,10 @@ const NEEDS_A_VISIT = new Set([
   // protection clearance, and Specific-category authorisation for automated
   // or night-time launch.
   'non-lethal-protection',
+  // Perimeter and intruder detection needs a property-line boundary and GDPR
+  // privacy-masking survey, mandatory signage verification, and
+  // Specific-category clearance for unattended night-time launch.
+  'intruder-detection',
 ])
 
 export function requiresVisit(slug: string): boolean {
@@ -83,8 +88,9 @@ async function safely<T, F>(run: () => T, fallback: F): Promise<Awaited<T> | F> 
   try {
     return await run()
   }
-  catch {
+  catch (error) {
     // One unmigrated table must not take the whole page down.
+    log.warn(`[capabilities] query fallback: ${error instanceof Error ? error.message : String(error)}`)
     return fallback
   }
 }
@@ -114,12 +120,14 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
   // capability to the work that actually happened over a field.
   const flownBySlug = new Map<string, { count: number, last: string }>()
   for (const flight of flights) {
+    if (String(flight.status ?? '') !== 'complete')
+      continue
     const slug = String(flight.purpose ?? '')
     const seen = flownBySlug.get(slug) ?? { count: 0, last: '' }
     const flown = day(flight.flown_at)
     flownBySlug.set(slug, {
       count: seen.count + 1,
-      last: flown > seen.last ? flown : seen.last,
+      last: flown && flown > seen.last ? flown : seen.last,
     })
   }
 
@@ -156,7 +164,7 @@ export function activeCount(groups: CapabilityGroup[]): number {
   return groups.flatMap(group => group.capabilities).filter(capability => capability.status === 'active').length
 }
 
-/** The whole catalog's size, so the dashboard can say "6 of 20". */
+/** The whole catalog's size, so the dashboard can say "6 of 21". */
 export function offeredCount(groups: CapabilityGroup[]): number {
   return groups.flatMap(group => group.capabilities).length
 }
@@ -175,6 +183,6 @@ export function nextDue(capability: ManagedCapability): string {
   if (Number.isNaN(last.getTime()))
     return ''
 
-  last.setDate(last.getDate() + capability.cadenceDays)
+  last.setUTCDate(last.getUTCDate() + capability.cadenceDays)
   return last.toISOString().slice(0, 10)
 }

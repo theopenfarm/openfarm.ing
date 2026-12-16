@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmFor } from '../../Support/dashboard'
 import { wantsHtml, seeOther } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { abortMove } from '../../Support/herding/moves'
 import { userFromRequest } from '../../Support/session'
 
@@ -21,6 +22,9 @@ export default new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
     await rateLimit('herding-abort', 240).per('minute')
 
     const farmer = await userFromRequest(request as unknown as { headers: Headers })

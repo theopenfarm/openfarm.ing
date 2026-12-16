@@ -24,6 +24,12 @@ import Mission from '../Models/Mission'
  *  - It does not decide the aircraft. Which drone flies is an operations
  *    decision made when the flight is dispatched, not when it is planned.
  */
+const NON_SCHEDULED_CAPABILITIES = new Set([
+  'automated-herding',
+  'sustainability-dashboard',
+  'field-assistant',
+])
+
 export default new Job({
   name: 'ScheduleCapabilityFlights',
   description: 'Plan the flights that each holding’s active capabilities are due',
@@ -39,46 +45,55 @@ export default new Job({
 
     const planned = await Mission.where('status', 'scheduled').get() as any[]
     const alreadyPlanned = new Set(
-      planned.map(flight => `${flight.field_id}:${flight.purpose}`),
+      planned.map(flight => `${flight.farm_id}:${flight.field_id}:${flight.purpose}`),
     )
 
     let created = 0
 
     for (const capability of active) {
       const farmId = Number(capability.farm_id)
-      if (!farmId)
+      const slug = String(capability.feature_slug ?? '')
+      if (!farmId || !slug || NON_SCHEDULED_CAPABILITIES.has(slug))
         continue
 
       if (!isDue(capability))
         continue
 
-      // A capability with no field named applies to the whole holding, which
-      // is the normal case; one with a field watches that parcel only.
-      const fields = capability.field_id
-        ? await Field.where('id', Number(capability.field_id)).get() as any[]
-        : await Field.where('farm_id', farmId).where('status', 'active').get() as any[]
+      try {
+        // Scope strictly to the capability's own farm and active fields.
+        const fields = capability.field_id
+          ? await Field.where('id', Number(capability.field_id)).where('farm_id', farmId).where('status', 'active').get() as any[]
+          : await Field.where('farm_id', farmId).where('status', 'active').get() as any[]
 
-      for (const field of fields) {
-        const key = `${field.id}:${capability.feature_slug}`
-        if (alreadyPlanned.has(key))
-          continue
+        let scheduledForCapability = 0
+        for (const field of fields) {
+          const key = `${farmId}:${field.id}:${slug}`
+          if (alreadyPlanned.has(key))
+            continue
 
-        await Mission.create({
-          farm_id: farmId,
-          field_id: Number(field.id),
-          purpose: String(capability.feature_slug),
-          status: 'scheduled',
-          hectares_covered: Number(field.hectares ?? 0),
-          summary: `Planned from the ${capability.feature_slug} schedule (every ${capability.cadence_days} days).`,
-        } as any)
+          await Mission.create({
+            farm_id: farmId,
+            field_id: Number(field.id),
+            purpose: slug,
+            status: 'scheduled',
+            hectares_covered: Number(field.hectares ?? 0),
+            summary: `Planned from the ${slug} schedule (every ${capability.cadence_days} days).`,
+          } as any)
 
-        alreadyPlanned.add(key)
-        created++
+          alreadyPlanned.add(key)
+          scheduledForCapability++
+          created++
+        }
+
+        if (scheduledForCapability > 0) {
+          await FarmCapability
+            .where('id', Number(capability.id))
+            .update({ last_scheduled_at: new Date().toISOString() } as any)
+        }
       }
-
-      await FarmCapability
-        .where('id', Number(capability.id))
-        .update({ last_scheduled_at: new Date().toISOString() } as any)
+      catch (error) {
+        log.error(`[capabilities] failed to schedule capability ${capability.id} for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
 
     if (created > 0)
@@ -86,14 +101,6 @@ export default new Job({
   },
 })
 
-/**
- * Has this capability's cadence come round?
- *
- * Measured from the last time the schedule produced a flight, not from the
- * last flight of any kind: a capability that was paused over winter should
- * resume on its own cadence rather than counting from whatever was flown for
- * another reason in March.
- */
 function isDue(capability: { cadence_days?: unknown, last_scheduled_at?: unknown }): boolean {
   const last = capability.last_scheduled_at
   if (!last)
@@ -104,8 +111,8 @@ function isDue(capability: { cadence_days?: unknown, last_scheduled_at?: unknown
     return true
 
   const days = Number(capability.cadence_days ?? 14)
-  const due = new Date(previous)
-  due.setDate(due.getDate() + (Number.isFinite(days) ? days : 14))
+  const cadenceDays = Number.isFinite(days) ? days : 14
+  const dueMs = previous.getTime() + cadenceDays * 86_400_000 - 3_600_000
 
-  return due.getTime() <= Date.now()
+  return dueMs <= Date.now()
 }

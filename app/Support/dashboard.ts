@@ -1,3 +1,4 @@
+import { log } from '@stacksjs/logging'
 import Detection from '../Models/Detection'
 import Farm from '../Models/Farm'
 import Field from '../Models/Field'
@@ -57,7 +58,8 @@ async function safely<T, F>(run: () => T, fallback: F): Promise<Awaited<T> | F> 
   try {
     return await run()
   }
-  catch {
+  catch (error) {
+    log.warn(`[dashboard] query fallback: ${error instanceof Error ? error.message : String(error)}`)
     return fallback
   }
 }
@@ -197,6 +199,9 @@ export async function dashboardFor(userId: number): Promise<Dashboard> {
   const treatedByField = new Map<number, number>()
   let treatedTotal = 0
   for (const map of maps) {
+    const status = String((map as { status?: unknown }).status ?? 'ready')
+    if (status === 'draft' || status === 'superseded')
+      continue
     const fieldId = Number(map.field_id)
     const treated = Number(map.treated_hectares ?? 0)
     treatedByField.set(fieldId, round((treatedByField.get(fieldId) ?? 0) + treated))
@@ -205,10 +210,15 @@ export async function dashboardFor(userId: number): Promise<Dashboard> {
 
   const lastFlownByField = new Map<number, string>()
   for (const mission of missionRows) {
+    if (String(mission.status ?? '') !== 'complete')
+      continue
+    const flown = day(mission.flown_at)
+    if (!flown)
+      continue
     const fieldId = Number(mission.field_id)
-    // Missions come back newest first, so the first one wins.
+    // Missions come back newest first, so the first completed flight wins.
     if (!lastFlownByField.has(fieldId))
-      lastFlownByField.set(fieldId, day(mission.flown_at))
+      lastFlownByField.set(fieldId, flown)
   }
 
   const fieldNames = new Map<number, string>()

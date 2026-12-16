@@ -74,6 +74,7 @@ const PHOTOS: Record<string, string> = {
   capabilities: 'public/images/photos/drone-over-wheat.jpg',
   home: 'public/images/photos/field-aerial.jpg',
   report: 'public/images/photos/farm-patchwork.jpg',
+  security: 'public/images/photos/perimeter-yard-dusk.jpg',
 }
 
 /** Which photograph suits a capability, by what the capability does. */
@@ -87,6 +88,7 @@ const FEATURE_PHOTO: Record<string, string> = {
 const FEATURE_SLUG_PHOTO: Record<string, string> = {
   'automated-herding': 'livestock',
   'non-lethal-protection': 'livestock',
+  'intruder-detection': 'security',
   'livestock-and-fences': 'livestock',
   'wildlife-rescue': 'livestock',
 }
@@ -150,14 +152,17 @@ export default function (cli: CLI) {
       const root = process.cwd()
 
       try {
-        const [titleFont, bodyFont] = await Promise.all([
+        const [titleFont, bodyFont, report, baseFeatures, baseUseCases] = await Promise.all([
           readFile(join(root, 'public/fonts/satoshi/Satoshi-Bold.ttf')).then(bytes => loadFont(new Uint8Array(bytes))),
           readFile(join(root, 'public/fonts/satoshi/Satoshi-Medium.ttf')).then(bytes => loadFont(new Uint8Array(bytes))),
+          fieldReport(),
+          allFeatures(),
+          allUseCases(),
         ])
 
         let built = 0
         for (const locale of LOCALES) {
-          const cards = await collectCards(locale)
+          const cards = collectCards(locale, report, baseFeatures, baseUseCases)
           built += cards.length
 
           for (const card of cards) {
@@ -192,15 +197,21 @@ export default function (cli: CLI) {
       }
       catch (error) {
         log.error(`Could not build the share cards: ${error instanceof Error ? error.message : String(error)}`)
+        await log.flush()
         process.exit(ExitCode.FatalError)
       }
 
+      await log.flush()
       process.exit(ExitCode.Success)
     })
 }
 
-async function collectCards(locale: string): Promise<Card[]> {
-  const report = await fieldReport()
+function collectCards(
+  locale: string,
+  report: Awaited<ReturnType<typeof fieldReport>>,
+  baseFeatures: Awaited<ReturnType<typeof allFeatures>>,
+  baseUseCases: Awaited<ReturnType<typeof allUseCases>>,
+): Card[] {
   const t = translations(locale)
 
   const cards: Card[] = [
@@ -268,7 +279,7 @@ async function collectCards(locale: string): Promise<Card[]> {
     },
   ]
 
-  for (const feature of localiseFeatures(await allFeatures(), locale)) {
+  for (const feature of localiseFeatures(baseFeatures, locale)) {
     cards.push({
       slug: `features/${feature.slug}`,
       eyebrow: t.nav!.capabilities,
@@ -278,7 +289,7 @@ async function collectCards(locale: string): Promise<Card[]> {
     })
   }
 
-  for (const useCase of localiseUseCases(await allUseCases(), locale)) {
+  for (const useCase of localiseUseCases(baseUseCases, locale)) {
     cards.push({
       slug: `use-cases/${useCase.slug}`,
       eyebrow: t.nav!.useCases,

@@ -72,8 +72,13 @@ const MAX_TICKS = 1800
 const FRAME_TARGET = 32
 
 function minutes(value: number): string {
-  const whole = Math.floor(value)
-  const seconds = Math.round((value - whole) * 60)
+  const safe = Number.isFinite(value) && value > 0 ? value : 0
+  let whole = Math.floor(safe)
+  let seconds = Math.round((safe - whole) * 60)
+  if (seconds >= 60) {
+    whole += Math.floor(seconds / 60)
+    seconds %= 60
+  }
   return `${whole} min ${String(seconds).padStart(2, '0')} s`
 }
 

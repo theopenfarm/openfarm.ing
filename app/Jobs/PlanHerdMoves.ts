@@ -55,62 +55,93 @@ export default new Job({
 
     let planned = 0
     let expired = 0
+    const expiredFarms = new Set<number>()
 
     for (const capability of active) {
       const farmId = Number(capability.farm_id)
       if (!farmId)
         continue
 
-      expired += await expireStaleMoves(farmId)
+      try {
+        if (!expiredFarms.has(farmId)) {
+          expired += await expireStaleMoves(farmId)
+          expiredFarms.add(farmId)
+        }
 
-      const herds = await Herd
-        .where('farm_id', farmId)
-        .where('status', 'grazing')
-        .get() as any[]
+        const scopeFieldId = Number(capability.field_id ?? 0)
+        const allHerds = await Herd
+          .where('farm_id', farmId)
+          .whereIn('status', ['grazing', 'moving'])
+          .get() as any[]
 
-      if (herds.length === 0)
-        continue
+        const herds = allHerds.filter(herd =>
+          String(herd.status) === 'grazing'
+          && (!scopeFieldId || Number(herd.field_id) === scopeFieldId),
+        )
 
-      const fields = await Field
-        .where('farm_id', farmId)
-        .where('status', 'active')
-        .get() as any[]
-
-      /*
-       * A block is available if no other mob is standing on it. Rotational
-       * grazing is the whole point of the move, and putting a second mob onto
-       * occupied ground is the one outcome a rotation must not produce.
-       */
-      const occupied = new Set(herds.map(herd => Number(herd.field_id)))
-
-      for (const herd of herds) {
-        if (!(await isDue(herd, capability)))
+        if (herds.length === 0)
           continue
 
-        const destination = fields.find(field =>
-          Number(field.id) !== Number(herd.field_id) && !occupied.has(Number(field.id)))
+        const fields = await Field
+          .where('farm_id', farmId)
+          .where('status', 'active')
+          .get() as any[]
 
-        if (!destination)
-          continue
+        const activeMoves = await HerdMove
+          .where('farm_id', farmId)
+          .whereIn('status', ['planned', 'authorised', 'flying'])
+          .get() as any[]
 
-        const result = await planMove({
-          farmId,
-          herdId: Number(herd.id),
-          toFieldId: Number(destination.id),
-          reason: 'rotation',
-        })
+        /*
+         * A block is available if no other mob is standing on it, moving off/on
+         * it, or already has an active move targeting it. Rotational grazing is
+         * the whole point of the move, and putting a second mob onto occupied
+         * ground is the one outcome a rotation must not produce.
+         */
+        const occupied = new Set<number>()
+        for (const herd of allHerds) {
+          const id = Number(herd.field_id)
+          if (id > 0)
+            occupied.add(id)
+        }
+        for (const move of activeMoves) {
+          const toId = Number(move.to_field_id)
+          if (toId > 0)
+            occupied.add(toId)
+        }
 
-        if (!result.ok)
-          continue
+        for (const herd of herds) {
+          if (!(await isDue(herd, capability)))
+            continue
 
-        // Claim the block so two mobs in the same run cannot be sent to it.
-        occupied.add(Number(destination.id))
-        planned++
+          const destination = fields.find(field =>
+            Number(field.id) !== Number(herd.field_id) && !occupied.has(Number(field.id)))
+
+          if (!destination)
+            continue
+
+          const result = await planMove({
+            farmId,
+            herdId: Number(herd.id),
+            toFieldId: Number(destination.id),
+            reason: 'rotation',
+          })
+
+          if (!result.ok)
+            continue
+
+          // Claim the block so two mobs in the same run cannot be sent to it.
+          occupied.add(Number(destination.id))
+          planned++
+        }
+
+        await FarmCapability
+          .where('id', Number(capability.id))
+          .update({ last_scheduled_at: new Date().toISOString() } as any)
       }
-
-      await FarmCapability
-        .where('id', Number(capability.id))
-        .update({ last_scheduled_at: new Date().toISOString() } as any)
+      catch (error) {
+        log.warn(`[herding] failed to plan moves for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
+      }
     }
 
     if (planned > 0 || expired > 0)
@@ -119,15 +150,31 @@ export default new Job({
 })
 
 /**
- * Has this mob been on its block long enough to move?
+ * Has this mob been on its block long enough to move, and rested after any abort?
  *
  * Measured from the last move that actually completed, not from the last one
  * proposed: a proposal a farmer declined should not count as having moved
- * them, and a mob whose move was aborted is still standing where it was.
+ * them, and a mob whose move was aborted must rest for `rest_after_minutes`
+ * before another proposal is raised.
  */
 async function isDue(herd: { id?: unknown }, capability: { cadence_days?: unknown }): Promise<boolean> {
   const days = Number(capability.cadence_days ?? 14)
   const cadence = Number.isFinite(days) && days > 0 ? days : 14
+  const now = Date.now()
+
+  const recentAbort = await HerdMove
+    .where('herd_id', Number(herd.id))
+    .where('status', 'aborted')
+    .orderByDesc('id')
+    .first() as any
+
+  if (recentAbort?.completed_at) {
+    const abortedAt = new Date(String(recentAbort.completed_at)).getTime()
+    const restMinutes = Number(recentAbort.rest_after_minutes ?? 120)
+    const restMs = (Number.isFinite(restMinutes) && restMinutes > 0 ? restMinutes : 120) * 60_000
+    if (Number.isFinite(abortedAt) && abortedAt + restMs > now)
+      return false
+  }
 
   const completed = await HerdMove
     .where('herd_id', Number(herd.id))
@@ -143,7 +190,8 @@ async function isDue(herd: { id?: unknown }, capability: { cadence_days?: unknow
     return true
 
   const due = new Date(last)
-  due.setDate(due.getDate() + cadence)
+  due.setUTCDate(due.getUTCDate() + cadence)
 
-  return due.getTime() <= Date.now()
+  // One-hour tolerance so small nightly cron jitter does not slip a day.
+  return due.getTime() - 3_600_000 <= now
 }
