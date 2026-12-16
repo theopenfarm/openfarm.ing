@@ -62,13 +62,16 @@ function esc(value: string): string {
  * the neighbour's ground is not ours to publish.
  */
 function imageryLayer(imagery: FieldImagery, clipId: string): string {
+  if (!/^(\/[^/]|https:\/\/)/.test(imagery.url) || imagery.url.includes('..'))
+    return ''
+
   const [minX, minY, maxX, maxY] = imagery.bounds
   const width = maxX - minX
   const height = maxY - minY
 
   // A footprint with no area cannot be drawn, and an inverted one would draw
   // the field mirrored, which is worse than showing no imagery at all.
-  if (!(width > 0) || !(height > 0))
+  if (!Number.isFinite(minX) || !Number.isFinite(minY) || !(width > 0) || !(height > 0))
     return ''
 
   return [
@@ -116,7 +119,8 @@ export function renderFieldMap(report: FieldReport, options: FieldMapOptions): s
 
   if (showZones && report.zones.length > 0) {
     const rects = report.zones
-      .map(z => `<rect class="zone" x="${z.x}" y="${z.y}" width="${z.w}" height="${z.h}"/>`)
+      .filter(z => [z.x, z.y, z.w, z.h].every(Number.isFinite))
+      .map(z => `<rect class="zone" x="${Number(z.x)}" y="${Number(z.y)}" width="${Number(z.w)}" height="${Number(z.h)}"/>`)
       .join('')
     parts.push(`<g clip-path="url(#${clipId})">${rects}</g>`)
   }
@@ -125,10 +129,11 @@ export function renderFieldMap(report: FieldReport, options: FieldMapOptions): s
     // Radius follows mapped area, floored so a small detection stays visible
     // and capped so a large patch does not swamp its neighbours.
     const dots = report.detections
+      .filter(d => [d.x, d.y, d.area_m2, d.confidence].every(Number.isFinite))
       .map((d) => {
-        const r = Math.min(0.014, Math.max(0.0035, Math.sqrt(d.area_m2) / 2600)) * markerScale
-        const opacity = 0.55 + d.confidence * 0.45
-        return `<circle class="detection" cx="${d.x}" cy="${d.y}" r="${r.toFixed(5)}" fill-opacity="${opacity.toFixed(2)}"/>`
+        const r = Math.min(0.014, Math.max(0.0035, Math.sqrt(Math.max(0, d.area_m2)) / 2600)) * markerScale
+        const opacity = 0.55 + Math.min(1, Math.max(0, d.confidence)) * 0.45
+        return `<circle class="detection" cx="${Number(d.x)}" cy="${Number(d.y)}" r="${r.toFixed(5)}" fill-opacity="${opacity.toFixed(2)}"/>`
       })
       .join('')
     parts.push(`<g clip-path="url(#${clipId})">${dots}</g>`)
@@ -186,7 +191,7 @@ export function renderFieldMapSwitch(report: FieldReport, options: MapSwitchOpti
     '<div class="mapswitch">',
     `<input type="radio" class="mapswitch-input mapswitch-input-plan" name="${id}" id="${id}-plan" checked>`,
     `<input type="radio" class="mapswitch-input mapswitch-input-imagery" name="${id}" id="${id}-imagery">`,
-    '<div class="mapswitch-tabs">',
+    '<div class="mapswitch-tabs" role="radiogroup" aria-label="Map view">',
     `<label class="mapswitch-tab mapswitch-tab-plan" for="${id}-plan">${esc(planLabel)}</label>`,
     `<label class="mapswitch-tab mapswitch-tab-imagery" for="${id}-imagery">${esc(imageryLabel)}</label>`,
     '</div>',
@@ -267,7 +272,7 @@ export function renderConfidenceHistogram(report: FieldReport, title?: string): 
     parts.push(
       `<rect class="${barClass}" x="${x}" y="${y}" width="${barWidth}" height="${h}" rx="3"/>`,
       `<text class="td-label" x="${x + barWidth / 2}" y="${Math.max(16, y - 4)}" text-anchor="middle">${count}</text>`,
-      `<text class="td-label-muted" x="${x + barWidth / 2}" y="${baseY + 14}" text-anchor="middle">${bucket.label}</text>`,
+      `<text class="td-label-muted" x="${x + barWidth / 2}" y="${baseY + 14}" text-anchor="middle">${esc(bucket.label)}</text>`,
     )
   })
 
@@ -288,16 +293,17 @@ export function renderSeverityBar(report: FieldReport): string {
   const high = report.detections.filter(d => d.severity === 'high').reduce((sum, d) => sum + d.area_m2, 0)
   const medium = report.detections.filter(d => d.severity === 'medium').reduce((sum, d) => sum + d.area_m2, 0)
   const low = report.detections.filter(d => d.severity === 'low').reduce((sum, d) => sum + d.area_m2, 0)
-  const total = Math.max(1, high + medium + low)
-
-  const highPct = (high / total) * 100
-  const medPct = (medium / total) * 100
-  const lowPct = Math.max(0, 100 - highPct - medPct)
+  const rawTotal = high + medium + low
+  const highPct = rawTotal > 0 ? (high / rawTotal) * 100 : 0
+  const medPct = rawTotal > 0 ? (medium / rawTotal) * 100 : 0
+  const lowPct = rawTotal > 0 ? Math.max(0, 100 - highPct - medPct) : 0
   const label = `Mapped weed area by severity: ${Math.round(high)} m2 high, ${Math.round(medium)} m2 medium, ${Math.round(low)} m2 low`
 
   return [
     `<svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="${esc(label)}"`,
     ' style="width:100%;height:0.5rem;display:block;border-radius:3px;overflow:hidden" xmlns="http://www.w3.org/2000/svg">',
+    `<title>${esc(label)}</title>`,
+    '<rect x="0" y="0" width="100" height="6" fill="var(--crop-soft)"/>',
     `<rect x="0" y="0" width="${highPct.toFixed(2)}" height="6" fill="var(--accent)"/>`,
     `<rect x="${highPct.toFixed(2)}" y="0" width="${medPct.toFixed(2)}" height="6" fill="var(--crop)"/>`,
     `<rect x="${(highPct + medPct).toFixed(2)}" y="0" width="${lowPct.toFixed(2)}" height="6" fill="var(--line)"/>`,

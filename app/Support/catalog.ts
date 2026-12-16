@@ -36,7 +36,7 @@ export { featureCategories, useCaseSegments }
 type LocalisedEntry = { name?: string, tagline?: string }
 
 function localisedCopy(locale: string): { features: Record<string, LocalisedEntry>, useCases: Record<string, LocalisedEntry> } {
-  if (!locale || locale === 'en')
+  if (!locale || locale === 'en' || !/^[a-z]{2}(?:-[A-Z]{2})?$/.test(locale))
     return { features: {}, useCases: {} }
 
   try {
@@ -462,5 +462,8 @@ export async function fieldReport(): Promise<FieldReport | null> {
  * synced would silently shrink if a sync had not run.
  */
 export function capabilityOptions(): { slug: string, name: string }[] {
-  return authoredFeatures.map(feature => ({ slug: feature.slug, name: feature.name }))
+  const nonFlight = new Set(['sustainability-dashboard', 'field-assistant', 'automated-herding'])
+  return authoredFeatures
+    .filter(feature => !nonFlight.has(feature.slug))
+    .map(feature => ({ slug: feature.slug, name: feature.name }))
 }

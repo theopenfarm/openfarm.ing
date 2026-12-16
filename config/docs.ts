@@ -113,7 +113,7 @@ body,
  * directory as the `docs` static site; see the note there for why `root`
  * points inside `dist/docs`.
  *
- * The sidebar is the table of contents for the whole product: 20 capabilities,
+ * The sidebar is the table of contents for the whole product: 21 capabilities,
  * 16 use cases across 5 segments, and the build guide. A capability added to
  * `app/Support/content/features.ts` needs a page here too - the dashboard
  * lists every marketed capability whether or not a farm has switched it on, so
@@ -193,6 +193,7 @@ const config: BunPressOptions = {
             { text: 'Livestock and fences', link: '/features/livestock-and-fences' },
             { text: 'Automated herding', link: '/features/automated-herding' },
             { text: 'Non-lethal protection', link: '/features/non-lethal-protection' },
+            { text: 'Perimeter and intruder detection', link: '/features/intruder-detection' },
             { text: 'Bird deterrence', link: '/features/bird-deterrence' },
             { text: 'Soil compaction', link: '/features/soil-compaction' },
             { text: 'Sustainability reporting', link: '/features/sustainability-dashboard' },

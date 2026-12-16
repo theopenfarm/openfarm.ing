@@ -11,7 +11,10 @@
     "language": "Language",
     "skip": "Skip to content",
     "account": "Account",
-    "dashboard": "Dashboard"
+    "dashboard": "Dashboard",
+    "main": "Main",
+    "switchToLight": "Switch to light theme",
+    "switchToDark": "Switch to dark theme"
   },
   "cta": {
     "book": "Book a field visit",
@@ -51,7 +54,7 @@
     "treat": "Treat",
     "treatTitle": "The machine follows the map",
     "treatBody": "Findings become zones and zones become a prescription your sprayer, spreader or hoe loads directly. Nothing outside a zone is touched.",
-    "bentoTitle": "Twenty jobs a drone does better than a walk",
+    "bentoTitle": "Twenty-one jobs a drone does better than a walk",
     "railTitle": "Set up around your crop, not a generic farm",
     "limitsTitle": "What we do not claim",
     "closeTitle": "Bring us one field and we will fly it",
@@ -93,18 +96,53 @@
     "protectionRule4Title": "Logged for wildlife law",
     "protectionRule4Body": "Every launch records trigger imagery, GPS track, standoff maintained and outcome against local nature-protection and EU aviation rules.",
     "protectionCta": "Read non-lethal protection",
+    "protectionIntruder": "Perimeter & intruder detection",
     "protectionBirds": "See bird deterrence",
     "protectionLaw": "Read legal boundaries",
     "protectionDiagramCaption": "Non-lethal perimeter response: thermal detection triggers a varied-path approach holding a hard minimum standoff with directional sound and light only.",
+    "intruderChip": "Yard & perimeter security",
+    "intruderTitle": "Watch gates, machinery yards and sheds without crossing the boundary",
+    "intruderBody": "Thermal gate triggers and docked verification flights alert you or your contracted security service when a vehicle or person enters after hours. Hardware privacy masks clip every frame to your property line, and the aircraft observes from a safe standoff without approaching anyone.",
+    "intruderCta": "Read perimeter security build guide",
+    "intruderDiagramCaption": "Geofenced yard verification: gate thermal trigger launches a docked check inside the property line while public roads remain privacy-masked.",
     "limitsP1": "Drones do not spray your arable fields. Aerial application of plant protection products is prohibited by default under German and EU law, with narrow exemptions, most of them for steep vineyard terrain. Our maps are built for the sprayer, spreader and hoe you already own and are already permitted to use.",
     "limitsP2": "We do not publish a savings percentage. What a targeted programme saves depends on your weed pressure, your programme and your machine, and any number printed here would be someone else's field. What we do publish is the measurement: treated area against total area, every pass, on your fields.",
     "limitsP3": "A model that is unsure does not become a recommendation. Detections below the confidence threshold go to a human reviewer before they reach you, and every finding carries the score it was given, so you can see which calls were close.",
     "limitsP4": "Protection flights are strictly non-lethal and never operate outside local wildlife and aviation law. The figures and herding runs on this site come from modelled demonstrations, labelled wherever they appear, so you can inspect the exact logic before anything flies.",
     "payloadChip": "Open hardware bus",
     "payloadTitle": "One airframe, modular payloads for every season",
-    "payloadBody": "Arable scouting, dawn wildlife rescue, automated herding and non-lethal protection all fly on the same RTK airframe. Swapping the payload bay changes the job without buying four separate fleets.",
+    "payloadBody": "Arable scouting, dawn wildlife rescue, automated herding, perimeter security and non-lethal protection all fly on the same RTK airframe. Swapping the payload bay changes the job without buying separate fleets.",
     "payloadBuildGuide": "Read the hardware build guide",
-    "payloadCaption": "Quick-release payload architecture shared across all twenty capabilities."
+    "payloadCaption": "Quick-release payload architecture shared across all twenty-one capabilities."
+  },
+  "intruderShowcase": {
+    "heroAlt": "Aerial dusk photograph of a European farmyard with machinery sheds, diesel tank, entrance gate and an autonomous quadcopter lifting from its dock",
+    "heroCaption": "Blue-hour yard verification: the same docked airframe that scouts crops by day checks gates, machinery bays and fuel tanks after dusk inside the holding boundary.",
+    "homeYardLabel": "Docked yard verification at dusk",
+    "homeThermalLabel": "Night thermal with masked public road",
+    "rule1Title": "Property-line geofence",
+    "rule1Body": "Flight corridors and optical footprints stay hard-clipped to the holding's registered boundary on every launch.",
+    "rule2Title": "Hardware privacy mask",
+    "rule2Body": "Public roads, footpaths and neighbouring homes are masked at sensor ingest under GDPR Art. 6(1)(f) and BDSG §4.",
+    "rule3Title": "Standoff observation only",
+    "rule3Body": "The aircraft confirms the trigger from altitude and never pursues, illuminates directly into faces or confronts anyone.",
+    "rule4Title": "Retention-bounded alerts",
+    "rule4Body": "Encrypted clips go straight to the owner or licensed security service and purge automatically once retention expires.",
+    "galleryChip": "Field & yard security in practice",
+    "galleryTitle": "From gate trigger to verified clip in under a minute",
+    "galleryBody": "Every layer is built to stop false alarms while keeping neighbouring land out of the record and reusing the farm's existing daytime fleet.",
+    "card1Tag": "01 / Perimeter sensor",
+    "card1Title": "Gate and fuel-bay thermal trigger",
+    "card1Body": "Fixed thermal sensors watch main drives, machinery bays and diesel tanks continuously so foxes and wind do not wake the farm.",
+    "card1Alt": "Weatherproof industrial thermal perimeter camera mounted on a galvanized steel farm gate post overlooking a gravel yard drive at dusk",
+    "card2Tag": "02 / Thermal verification",
+    "card2Title": "Warm targets inside, public road masked",
+    "card2Body": "Radiometric thermal imaging separates vehicles and people inside the gate from cool parked machinery while masking the public lane outside.",
+    "card2Alt": "High-altitude night radiometric thermal aerial view of a farmyard showing warm thermal signatures of a van at the gate and two figures near a shed with the public road masked dark",
+    "card3Tag": "03 / Shared fleet",
+    "card3Title": "Daytime field scouting, night yard watch",
+    "card3Body": "Arable blocks, outlying pastures, solar roofs and machinery sheds run off one RTK base, one dock and one open software stack.",
+    "card3Alt": "High-altitude late-afternoon aerial photograph of a European agricultural estate connecting arable fields, grazing paddocks, barns and perimeter tracks"
   },
   "subscribe": {
     "title": "Field notes",
@@ -499,7 +537,7 @@
       "name": "Automated livestock herding",
       "tagline": "Move the mob without the quad and the gate",
       "summary": "A drone walks a mob from one grazing block to another on a route you approved, inside limits you set, and stops if it cannot do it calmly.",
-      "problem": "Every rotational graziers day has a move in it: fresh cover, a gate, a mob that would rather stay. It is twenty minutes and two people on a good day, and on a bad one it is an animal on a road at six in the morning after a fence has gone down. The blocks furthest from the yard get moved late for the same reason they get checked least.",
+      "problem": "Every rotational grazier's day has a move in it: fresh cover, a gate, a mob that would rather stay. It is twenty minutes and two people on a good day, and on a bad one it is an animal on a road at six in the morning after a fence has gone down. The blocks furthest from the yard get moved late for the same reason they get checked least.",
       "cadence": "Whenever the rotation is due, proposed overnight and authorised in the morning.",
       "sensors.0": "Zoom RGB camera",
       "sensors.1": "Radiometric thermal camera",
@@ -576,6 +614,33 @@
       "steps.2.text": "Suspected areas are ranked by size and yield cost so the penetrometer goes to the worst first.",
       "steps.3.title": "Confirm",
       "steps.3.text": "Your ground measurements are recorded against each area and close the loop on the model."
+    },
+    "intruder-detection": {
+      "name": "Perimeter and intruder detection",
+      "tagline": "Know who is on the yard before morning",
+      "summary": "Thermal perimeter sensors and docked verification flights watch gates, machinery yards, fuel tanks and outlying sheds after dark without leaving the property line.",
+      "problem": "GPS receivers, diesel, copper cable, livestock and stored harvests sit on open rural yards miles from the nearest patrol. Motion floodlights trigger on every fox and blowing branch until nobody checks the phone, while a single fixed camera misses the back gate where a van actually pulls up.",
+      "cadence": "On demand from perimeter triggers after hours, or scheduled dusk-to-dawn yard and boundary checks.",
+      "sensors.0": "Radiometric thermal camera",
+      "sensors.1": "Low-light zoom RGB camera",
+      "sensors.2": "Fixed perimeter thermal triggers",
+      "sensors.3": "RTK geofencing",
+      "outputs.0": "Timestamped intrusion alert with clips",
+      "outputs.1": "Perimeter event log by gate and hour",
+      "outputs.2": "Privacy-masked evidence package for police or insurer",
+      "outputs.3": "Coverage and patrol audit trail",
+      "readings.0": "Verified alerts versus dismissed triggers",
+      "readings.1": "Seconds from gate trigger to confirmation clip",
+      "readings.2": "Boundary compliance across every flight",
+      "readings.3": "Retention-expired clips automatically purged",
+      "steps.0.title": "Watch",
+      "steps.0.text": "Thermal perimeter sensors at gates, fuel bays and yard entries detect people or vehicles entering outside working hours.",
+      "steps.1.title": "Mask",
+      "steps.1.text": "Property-line geofences and hardware privacy masks clip every frame to the holding, keeping public roads and neighbouring houses out of the record.",
+      "steps.2.title": "Verify",
+      "steps.2.text": "On a confirmed trigger, a docked drone lifts to an observation standoff inside the boundary to check the gate, yard or outlying shed without approaching anyone.",
+      "steps.3.title": "Alert",
+      "steps.3.text": "An encrypted alert with timestamped thermal and optical evidence lands on your phone or with your contracted security service, with every clip retention-bounded."
     },
     "sustainability-dashboard": {
       "name": "Sustainability reporting",
@@ -1103,7 +1168,9 @@
   "og": {
     "localePrefix": "",
     "locale": "en_GB",
-    "lang": "en"
+    "lang": "en",
+    "alt1": "de_DE",
+    "alt2": "nl_NL"
   },
   "auth": {
     "eyebrow": "Your account",
@@ -1175,7 +1242,9 @@
     "hectaresNote": "Flown across the season",
     "detectionsNote": "Marked across every flight",
     "mapTitle": "Latest treatment map",
-    "herding": "Herding"
+    "herding": "Herding",
+    "planning": "Field planner",
+    "surveys": "Saved surveys"
   },
   "detail": {
     "moreIn": "More in"
@@ -1227,7 +1296,14 @@
       "who": "Cooperatives, estates and contractors covering many holdings at once.",
       "note": "Quoted per station plus per hectare. Scales down as coverage density goes up.",
       "cta": "Talk about a fleet"
-    }
+    },
+    "lede": "We do not print a rate here, because the honest one depends on your block sizes, your travel distance and how many flights your season actually needs. What is printed is exactly what each way of buying includes, and what moves the number.",
+    "driversBody": "All four of these are visible from your field register, so a quote takes a conversation rather than a survey.",
+    "faq1Answer": "No. That is the point of the service model. The aircraft, the pilots, the registration and the insurance are ours, and they earn their keep across every farm we fly rather than sitting in one shed for forty-six weeks a year.",
+    "faq2Answer": "Cancelled flights are not billed and are rescheduled where the window allows. If a window closes entirely, the calendar and the invoice both shrink.",
+    "faq3Answer": "You do. It is exportable at any point, in full resolution, along with every derived layer and every record.",
+    "faq4Answer": "Yes. Prescriptions export in the formats terminals actually read, and contractors can be given access to the fields they work.",
+    "sendRegisterBody": "Block sizes and crops are enough for a real number. We will also tell you which capabilities we would not bother with on your rotation."
   },
   "implementationStatus": {
     "body": "In development: these capabilities describe intended workflows. Current software includes records and modelled simulations; field-ready outputs remain subject to the roadmap.",
@@ -1320,5 +1396,9 @@
     "body": "The module that decides where the aircraft sits runs in the open, against a modelled paddock, on this site. Six scenarios: a rotation move, a narrow gate, a road on the headland, ewes with lambs, a mob with flighty animals in it, and one the controller stops rather than finish.",
     "link": "Open the playground",
     "evidence": "Every scenario is generated deterministically, so the figures on it are the same ones asserted in the test suite rather than a good run somebody kept. That is the whole reason it is published: a claim about how a drone behaves around livestock is worth nothing if you cannot check it."
+  },
+  "media": {
+    "pauseAnimation": "Pause animation",
+    "playAnimation": "Play animation"
   }
 }

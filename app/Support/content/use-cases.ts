@@ -59,7 +59,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Flag leaf to ear', focus: 'Disease surveillance on a tight cadence, plus ear counts for the yield estimate.' },
       { window: 'Pre harvest', focus: 'Yield forecast update, lodging map and harvest sequencing.' },
     ],
-    features: ['plant-disease-detection', 'precision-fertilisation', 'targeted-weed-control', 'yield-forecasting', 'soil-compaction', 'field-mapping'],
+    features: ['plant-disease-detection', 'precision-fertilisation', 'targeted-weed-control', 'yield-forecasting', 'soil-compaction', 'field-mapping', 'intruder-detection', 'drone-seeding', 'sustainability-dashboard', 'drone-service', 'autonomous-network', 'field-assistant'],
     outcomes: [
       'Treated area recorded against total area for every herbicide pass',
       'Nitrogen prescribed per zone with the measured shortfall behind it',
@@ -86,7 +86,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Grain fill', focus: 'Bird pressure monitoring and on-demand deterrence.' },
       { window: 'Pre harvest', focus: 'Yield estimate and lodging assessment for the chopping order.' },
     ],
-    features: ['targeted-weed-control', 'yield-forecasting', 'pest-monitoring', 'bird-deterrence', 'precision-fertilisation', 'autonomous-network'],
+    features: ['targeted-weed-control', 'yield-forecasting', 'pest-monitoring', 'bird-deterrence', 'precision-fertilisation', 'autonomous-network', 'non-lethal-protection', 'drone-service', 'field-assistant'],
     outcomes: [
       'Establishment counted rather than estimated from a pacing walk',
       'Weed treatment confined to mapped zones before canopy closure',
@@ -167,7 +167,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Bulking', focus: 'Thermal irrigation flights fortnightly, plus a check after every repair.' },
       { window: 'Pre lifting', focus: 'Yield estimate and the haulm destruction plan by zone.' },
     ],
-    features: ['plant-disease-detection', 'irrigation-analysis', 'yield-forecasting', 'precision-fertilisation', 'soil-compaction', 'field-assistant'],
+    features: ['plant-disease-detection', 'irrigation-analysis', 'yield-forecasting', 'precision-fertilisation', 'soil-compaction', 'field-assistant', 'pest-monitoring'],
     outcomes: [
       'Blight flags dated and located, with the change since the last flight attached',
       'Irrigation anomalies given coordinates instead of a general area',
@@ -194,7 +194,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Veraison', focus: 'Water status by thermal imaging and the harvest sequencing map.' },
       { window: 'Post harvest', focus: 'Missing and declining vine census for replanting.' },
     ],
-    features: ['plant-disease-detection', 'frost-protection', 'irrigation-analysis', 'field-mapping', 'targeted-weed-control', 'field-assistant'],
+    features: ['plant-disease-detection', 'frost-protection', 'irrigation-analysis', 'field-mapping', 'targeted-weed-control', 'field-assistant', 'intruder-detection', 'bird-deterrence', 'non-lethal-protection', 'drone-service'],
     outcomes: [
       'Vigour reported per row and per panel, not as a block average',
       'Mildew surveillance tied to infection periods with dated evidence',
@@ -221,7 +221,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Pre harvest', focus: 'Fruit counts per row, sizing estimate and picking sequence.' },
       { window: 'Ripening', focus: 'Bird pressure monitoring and on-demand deterrence.' },
     ],
-    features: ['frost-protection', 'yield-forecasting', 'plant-disease-detection', 'irrigation-analysis', 'bird-deterrence', 'pollination-support'],
+    features: ['frost-protection', 'yield-forecasting', 'plant-disease-detection', 'irrigation-analysis', 'bird-deterrence', 'pollination-support', 'intruder-detection', 'non-lethal-protection', 'drone-service'],
     outcomes: [
       'Frost protection deployed to mapped cold pockets',
       'Pack house and labour booked against counted fruit',
@@ -329,7 +329,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Autumn', focus: 'Poaching and damage mapping for the reseeding plan.' },
       { window: 'Housing', focus: 'Fence and water point condition survey for the winter works list.' },
     ],
-    features: ['livestock-and-fences', 'automated-herding', 'non-lethal-protection', 'wildlife-rescue', 'field-mapping', 'autonomous-network', 'drone-seeding'],
+    features: ['livestock-and-fences', 'automated-herding', 'non-lethal-protection', 'intruder-detection', 'wildlife-rescue', 'field-mapping', 'autonomous-network', 'drone-seeding'],
     outcomes: [
       'Head count per block recorded daily against expected',
       'Fence faults reported the morning they appear',
@@ -383,7 +383,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Peak picking', focus: 'Counting flights for the picking and packing forecast.' },
       { window: 'Crop change', focus: 'End of cycle health census and a plan for the next planting.' },
     ],
-    features: ['pollination-support', 'irrigation-analysis', 'plant-disease-detection', 'yield-forecasting', 'field-assistant'],
+    features: ['pollination-support', 'irrigation-analysis', 'plant-disease-detection', 'yield-forecasting', 'field-assistant', 'intruder-detection'],
     outcomes: [
       'Pollination covered on the days natural activity would not be',
       'Fruit set counted against untreated reference rows',
@@ -410,7 +410,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Harvest', focus: 'Yield estimates that set the trailer and haulage plan per customer.' },
       { window: 'Winter', focus: 'Season reviews per customer and next year\'s flight calendar.' },
     ],
-    features: ['drone-service', 'wildlife-rescue', 'targeted-weed-control', 'precision-fertilisation', 'autonomous-network', 'sustainability-dashboard'],
+    features: ['drone-service', 'wildlife-rescue', 'targeted-weed-control', 'precision-fertilisation', 'autonomous-network', 'sustainability-dashboard', 'intruder-detection', 'drone-seeding'],
     outcomes: [
       'Search and treatment records held per customer and per field',
       'Prescriptions delivered in the format the customer\'s terminal expects',
@@ -437,7 +437,7 @@ export const useCases: UseCaseContent[] = [
       { window: 'Pre harvest', focus: 'Yield estimates aggregated for the marketing and logistics plan.' },
       { window: 'Year end', focus: 'Input, water and treated area reporting rolled up with evidence.' },
     ],
-    features: ['autonomous-network', 'drone-service', 'sustainability-dashboard', 'field-assistant', 'precision-fertilisation', 'yield-forecasting'],
+    features: ['autonomous-network', 'drone-service', 'sustainability-dashboard', 'field-assistant', 'precision-fertilisation', 'yield-forecasting', 'intruder-detection', 'pest-monitoring', 'field-mapping', 'wildlife-rescue', 'livestock-and-fences', 'automated-herding', 'non-lethal-protection', 'soil-compaction'],
     outcomes: [
       'Every holding measured the same way, so comparison means something',
       'Coverage set by schedule rather than by driving distance',

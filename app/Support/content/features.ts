@@ -69,7 +69,7 @@ export const features: FeatureContent[] = [
     outputs: ['Weed density map', 'ISOXML / shapefile prescription', 'Species breakdown per zone', 'Before and after comparison'],
     cadence: 'Two to four scouting flights per crop, timed to the herbicide windows.',
     readings: ['Treated area as a share of field area', 'Product volume per hectare', 'Detections by species', 'Zone count and mean zone size'],
-    useCases: ['winter-wheat', 'maize', 'sugar-beet', 'organic-farms', 'contractors'],
+    useCases: ['winter-wheat', 'maize', 'sugar-beet', 'organic-farms', 'contractors', 'vineyards'],
   },
   {
     slug: 'plant-disease-detection',
@@ -90,7 +90,7 @@ export const features: FeatureContent[] = [
     outputs: ['Index maps per flight', 'Change layer against the previous flight', 'Ranked scouting list', 'Ground truth capture form'],
     cadence: 'Weekly through the main growth stages, tightening around high risk weather.',
     readings: ['Affected area per flight', 'Change since the previous flight', 'Severity distribution', 'Days from flag to ground truth'],
-    useCases: ['winter-wheat', 'potatoes', 'vineyards', 'orchards', 'hops'],
+    useCases: ['winter-wheat', 'potatoes', 'vineyards', 'orchards', 'hops', 'oilseed-rape', 'sugar-beet', 'greenhouses'],
   },
   {
     slug: 'pest-monitoring',
@@ -111,7 +111,7 @@ export const features: FeatureContent[] = [
     outputs: ['Damage map with tracked areas', 'Threshold alerts', 'Season timeline per area', 'Scouting route export'],
     cadence: 'Every three to seven days during the risk window for your crop.',
     readings: ['Affected area and its trend', 'Number of tracked outbreaks', 'Time from first detection to alert', 'Share of field under threshold'],
-    useCases: ['maize', 'oilseed-rape', 'potatoes', 'berries', 'cooperatives'],
+    useCases: ['maize', 'oilseed-rape', 'potatoes', 'berries', 'cooperatives', 'hops'],
   },
   {
     slug: 'precision-fertilisation',
@@ -132,7 +132,7 @@ export const features: FeatureContent[] = [
     outputs: ['Biomass and chlorophyll maps', 'Management zone layer', 'Variable rate prescription', 'Applied versus planned report'],
     cadence: 'Before each split application, typically two to three times per season.',
     readings: ['Total product planned versus flat rate', 'Rate spread across zones', 'Zone area distribution', 'Uptake response after application'],
-    useCases: ['winter-wheat', 'maize', 'oilseed-rape', 'sugar-beet', 'cooperatives'],
+    useCases: ['winter-wheat', 'maize', 'oilseed-rape', 'sugar-beet', 'cooperatives', 'potatoes', 'hops', 'organic-farms', 'contractors'],
   },
   {
     slug: 'irrigation-analysis',
@@ -174,7 +174,7 @@ export const features: FeatureContent[] = [
     outputs: ['Plant or fruit count per zone', 'Yield estimate with a range', 'Establishment gap map', 'Harvest sequencing suggestion'],
     cadence: 'Once at establishment, then at two or three points through grain fill or fruit set.',
     readings: ['Counted objects per square metre', 'Estimate range width', 'Gap area as a share of the field', 'Estimate against final weighbridge'],
-    useCases: ['winter-wheat', 'maize', 'orchards', 'berries', 'cooperatives'],
+    useCases: ['winter-wheat', 'maize', 'orchards', 'berries', 'cooperatives', 'oilseed-rape', 'potatoes', 'hops', 'grassland-and-hay', 'organic-farms', 'greenhouses', 'reforestation'],
   },
   {
     slug: 'field-mapping',
@@ -195,7 +195,7 @@ export const features: FeatureContent[] = [
     outputs: ['Orthophoto', 'Digital surface and terrain models', 'Drainage and flow layer', 'Corrected field boundary with area'],
     cadence: 'Once per field, then refreshed after drainage work or a boundary change.',
     readings: ['Mapped area', 'Elevation range across the block', 'Depression area and volume', 'Boundary area against the registered area'],
-    useCases: ['winter-wheat', 'sugar-beet', 'grassland-and-hay', 'cooperatives', 'reforestation'],
+    useCases: ['winter-wheat', 'sugar-beet', 'grassland-and-hay', 'cooperatives', 'reforestation', 'vineyards', 'dairy-pasture'],
   },
   {
     slug: 'wildlife-rescue',
@@ -237,7 +237,7 @@ export const features: FeatureContent[] = [
     outputs: ['As applied coverage map', 'Rate achieved against rate planned', 'Establishment count', 'Reseeding list for the gaps'],
     cadence: 'On demand, mostly cover crop establishment and repair work.',
     readings: ['Area covered per flight', 'Seed applied per hectare', 'Establishment rate at the check flight', 'Area unreachable by machine'],
-    useCases: ['winter-wheat', 'grassland-and-hay', 'reforestation', 'organic-farms', 'contractors'],
+    useCases: ['winter-wheat', 'grassland-and-hay', 'reforestation', 'organic-farms', 'contractors', 'dairy-pasture'],
   },
   {
     slug: 'frost-protection',
@@ -331,7 +331,7 @@ export const features: FeatureContent[] = [
     tagline: 'Move the mob without the quad and the gate',
     summary: 'A drone walks a mob from one grazing block to another on a route you approved, inside limits you set, and stops if it cannot do it calmly.',
     problem:
-      'Every rotational graziers day has a move in it: fresh cover, a gate, a mob that would rather stay. It is twenty minutes and two people on a good day, and on a bad one it is an animal on a road at six in the morning after a fence has gone down. The blocks furthest from the yard get moved late for the same reason they get checked least.',
+      'Every rotational grazier\'s day has a move in it: fresh cover, a gate, a mob that would rather stay. It is twenty minutes and two people on a good day, and on a bad one it is an animal on a road at six in the morning after a fence has gone down. The blocks furthest from the yard get moved late for the same reason they get checked least.',
     steps: [
       { title: 'Plan', text: 'A route is drawn from the block the mob is on, through the gate, onto the block it is going to, with the ground it must be kept off marked.' },
       { title: 'Authorise', text: 'You look at the route and say yes. That freezes the limits the move is flown under and opens a window it has to happen in.' },
@@ -387,6 +387,27 @@ export const features: FeatureContent[] = [
     useCases: ['winter-wheat', 'sugar-beet', 'potatoes', 'cooperatives'],
   },
   {
+    slug: 'intruder-detection',
+    name: 'Perimeter and intruder detection',
+    category: 'detect',
+    order: 8,
+    tagline: 'Know who is on the yard before morning',
+    summary: 'Thermal perimeter sensors and docked verification flights watch gates, machinery yards, fuel tanks and outlying sheds after dark without leaving the property line.',
+    problem:
+      'GPS receivers, diesel, copper cable, livestock and stored harvests sit on open rural yards miles from the nearest patrol. Motion floodlights trigger on every fox and blowing branch until nobody checks the phone, while a single fixed camera misses the back gate where a van actually pulls up.',
+    steps: [
+      { title: 'Watch', text: 'Thermal perimeter sensors at gates, fuel bays and yard entries detect people or vehicles entering outside working hours.' },
+      { title: 'Mask', text: 'Property-line geofences and hardware privacy masks clip every frame to the holding, keeping public roads and neighbouring houses out of the record.' },
+      { title: 'Verify', text: 'On a confirmed trigger, a docked drone lifts to an observation standoff inside the boundary to check the gate, yard or outlying shed without approaching anyone.' },
+      { title: 'Alert', text: 'An encrypted alert with timestamped thermal and optical evidence lands on your phone or with your contracted security service, with every clip retention-bounded.' },
+    ],
+    sensors: ['Radiometric thermal camera', 'Low-light zoom RGB camera', 'Fixed perimeter thermal triggers', 'RTK geofencing'],
+    outputs: ['Timestamped intrusion alert with clips', 'Perimeter event log by gate and hour', 'Privacy-masked evidence package for police or insurer', 'Coverage and patrol audit trail'],
+    cadence: 'On demand from perimeter triggers after hours, or scheduled dusk-to-dawn yard and boundary checks.',
+    readings: ['Verified alerts versus dismissed triggers', 'Seconds from gate trigger to confirmation clip', 'Boundary compliance across every flight', 'Retention-expired clips automatically purged'],
+    useCases: ['cooperatives', 'contractors', 'dairy-pasture', 'orchards', 'vineyards', 'greenhouses', 'winter-wheat'],
+  },
+  {
     slug: 'sustainability-dashboard',
     name: 'Sustainability reporting',
     category: 'operate',
@@ -405,7 +426,7 @@ export const features: FeatureContent[] = [
     outputs: ['Input use per hectare and per tonne', 'Water applied per irrigated hectare', 'Treated area versus total area', 'Audit trail per figure'],
     cadence: 'Continuous, with reporting periods you define.',
     readings: ['Product applied per hectare', 'Share of field treated', 'Water per irrigated hectare', 'Records with complete evidence'],
-    useCases: ['cooperatives', 'organic-farms', 'contractors', 'winter-wheat'],
+    useCases: ['cooperatives', 'organic-farms', 'contractors', 'winter-wheat', 'reforestation'],
   },
   {
     slug: 'drone-service',
@@ -447,7 +468,7 @@ export const features: FeatureContent[] = [
     outputs: ['Daily coverage log', 'Missed flight report with the reason', 'Fleet and battery health', 'Escalation queue'],
     cadence: 'Daily, weather permitting, with the calendar published a week ahead.',
     readings: ['Flights completed against planned', 'Hectares per station per day', 'Weather cancelled flights', 'Battery cycles and dock uptime'],
-    useCases: ['cooperatives', 'contractors', 'maize', 'winter-wheat'],
+    useCases: ['cooperatives', 'contractors', 'maize', 'winter-wheat', 'dairy-pasture'],
   },
   {
     slug: 'field-assistant',
@@ -468,7 +489,7 @@ export const features: FeatureContent[] = [
     outputs: ['Written recommendations per field', 'Priority order across the farm', 'Evidence links back to the source flight', 'Outcome tracking per recommendation'],
     cadence: 'After every flight, plus a weekly farm level brief.',
     readings: ['Open recommendations by priority', 'Recommendations acted on', 'Outcome after action', 'Average lead time on a window'],
-    useCases: ['winter-wheat', 'maize', 'potatoes', 'vineyards', 'cooperatives'],
+    useCases: ['winter-wheat', 'maize', 'potatoes', 'vineyards', 'cooperatives', 'oilseed-rape', 'hops', 'greenhouses'],
   },
 ]
 

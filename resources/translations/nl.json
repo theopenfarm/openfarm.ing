@@ -11,7 +11,10 @@
     "language": "Taal",
     "skip": "Naar de inhoud",
     "account": "Account",
-    "dashboard": "Overzicht"
+    "dashboard": "Overzicht",
+    "main": "Hoofdnavigatie",
+    "switchToLight": "Overschakelen naar licht thema",
+    "switchToDark": "Overschakelen naar donker thema"
   },
   "cta": {
     "book": "Veldbezoek boeken",
@@ -51,7 +54,7 @@
     "treat": "Behandelen",
     "treatTitle": "De machine volgt de kaart",
     "treatBody": "Vondsten worden zones en zones worden een taakkaart die uw spuit, strooier of schoffel direct inleest. Buiten een zone wordt niets aangeraakt.",
-    "bentoTitle": "Twintig taken die een drone beter doet dan een rondje lopen",
+    "bentoTitle": "Eenentwintig taken die een drone beter doet dan een rondje lopen",
     "railTitle": "Ingericht op uw gewas, niet op een doorsneebedrijf",
     "limitsTitle": "Wat wij niet beweren",
     "closeTitle": "Geef ons één perceel en wij vliegen het",
@@ -93,18 +96,53 @@
     "protectionRule4Title": "Gelogd voor natuurwetgeving",
     "protectionRule4Body": "Elke start legt detectiebeelden, GPS-spoor, aangehouden afstand en uitkomst vast voor natuur- en EU-luchtvaartcontroles.",
     "protectionCta": "Lees niet-dodelijke bescherming",
+    "protectionIntruder": "Terrein- & inbraakdetectie",
     "protectionBirds": "Bekijk vogelverjaging",
     "protectionLaw": "Lees juridische grenzen",
     "protectionDiagramCaption": "Niet-dodelijke randbescherming: warmtebeelddetectie start een wisselende nadering met harde minimumafstand en alleen gericht geluid en licht.",
+    "intruderChip": "Erf- & terreinbeveiliging",
+    "intruderTitle": "Bewaak poorten, werktuigloodsen en erven zonder de erfgrens te overschrijden",
+    "intruderBody": "Thermische poortsensoren en verificatievluchten vanuit het dock waarschuwen u of uw beveiligingsdienst zodra buiten werktijd een voertuig of persoon het erf opkomt. Hardwarematige privacymaskers snijden elk beeld af op de erfgrens en het toestel observeert op veilige afstand zonder iemand te benaderen.",
+    "intruderCta": "Lees bouwgids terreinbeveiliging",
+    "intruderDiagramCaption": "Geofenced erfverificatie: een thermische poortmelding start een controle binnen de perceelgrens terwijl openbare wegen afgeschermd blijven.",
     "limitsP1": "Drones bespuiten uw akkerbouwpercelen niet. Toediening van gewasbeschermingsmiddelen vanuit de lucht is onder Duits en EU-recht standaard verboden, met nauwe uitzonderingen vooral op steile wijngaarden. Onze kaarten zijn gebouwd voor de spuit, strooier en schoffel die u al bezit en mag inzetten.",
     "limitsP2": "Wij publiceren geen vast besparingspercentage. Wat een gerichte aanpak bespaart hangt af van uw onkruiddruk, uw schema en uw machine, en elk getal hier zou het perceel van iemand anders zijn. Wat wij wel publiceren is de meting: behandeld oppervlak tegenover totaal oppervlak, bij elke werkgang op uw percelen.",
     "limitsP3": "Een onzeker model wordt geen advies. Vondsten onder de betrouwbaarheidsgrens gaan eerst langs een menselijke beoordelaar voordat ze u bereiken, en elke vondst draagt zijn score zodat u ziet welke keuzes krap waren.",
     "limitsP4": "Beschermingsvluchten zijn strikt niet-dodelijk en vliegen nooit buiten de lokale natuur- en luchtvaartregels. De cijfers en kuddesimulaties op deze site komen uit gemodelleerde demonstraties en zijn overal zo aangeduid, zodat u de exacte logica kunt controleren.",
     "payloadChip": "Open hardwarebasis",
     "payloadTitle": "Eén toestel, modulaire ladingen voor elk seizoen",
-    "payloadBody": "Akkerverkenning, reekalfredding bij zonsopgang, geautomatiseerd vee verplaatsen en niet-dodelijke bescherming vliegen allemaal op hetzelfde RTK-toestel. Een wissel van de lading verandert de taak zonder vier aparte vloten te kopen.",
+    "payloadBody": "Akkerverkenning, reekalfredding bij zonsopgang, geautomatiseerd vee verplaatsen, terreinbeveiliging en niet-dodelijke bescherming vliegen allemaal op hetzelfde RTK-toestel. Een wissel van de lading verandert de taak zonder aparte vloten te kopen.",
     "payloadBuildGuide": "Lees de hardware-bouwgids",
-    "payloadCaption": "Snelwissel-ladingarchitectuur gedeeld over alle twintig toepassingen."
+    "payloadCaption": "Snelwissel-ladingarchitectuur gedeeld over alle eenentwintig toepassingen."
+  },
+  "intruderShowcase": {
+    "heroAlt": "Luchtfoto in de avondschemering van een Europees agrarisch erf met werktuigloodsen, dieseltank, toegangspoort en een autonome drone die opstijgt vanaf het dock",
+    "heroCaption": "Erfverificatie in de schemering: hetzelfde gedockte toestel dat overdag percelen verkent, controleert na donker poorten, loodsen en tankplaatsen binnen de erfgrens.",
+    "homeYardLabel": "Gedockte erfcontrole bij schemering",
+    "homeThermalLabel": "Nachtwarmtebeeld met gemaskeerde weg",
+    "rule1Title": "Erfgrens-geofencing",
+    "rule1Body": "Vluchtcorridors en camerabeelden blijven bij iedere start hard begrensd tot de geregistreerde perceelgrens.",
+    "rule2Title": "Hardware-privacymasker",
+    "rule2Body": "Openbare wegen, paden en buurwoningen worden bij de sensor afgeschermd volgens AVG art. 6 lid 1 sub f.",
+    "rule3Title": "Alleen observatie op afstand",
+    "rule3Body": "Het toestel verifieert de melding op veilige hoogte en achtervolgt, verblindt of confronteert nooit personen.",
+    "rule4Title": "Meldingen met bewaartermijn",
+    "rule4Body": "Versleutelde clips gaan direct naar de ondernemer of erkende beveiligingsdienst en worden na afloop van de termijn automatisch gewist.",
+    "galleryChip": "Veld- en erfbeveiliging in de praktijk",
+    "galleryTitle": "Van poortmelding tot gecontroleerd beeld binnen een minuut",
+    "galleryBody": "Elke laag voorkomt valse meldingen, houdt buurpercelen buiten beeld en benut de bestaande dagvloot optimaal.",
+    "card1Tag": "01 / Randsensor",
+    "card1Title": "Thermische poort- en tanktrigger",
+    "card1Body": "Vaste warmtecamera's bewaken opritten, werktuigloodsen en dieseltanks continu zodat vossen en wind het erf niet wakker maken.",
+    "card1Alt": "Weerbestendige industriële thermische randcamera gemonteerd op een gegalvaniseerde poortpaal met zicht op een grindoprit in de schemering",
+    "card2Tag": "02 / Warmtebeeldcontrole",
+    "card2Title": "Warme doelen binnen, openbare weg gemaskeerd",
+    "card2Body": "Radiometrisch warmtebeeld onderscheidt voertuigen en personen bij de poort van koude geparkeerde trekkers, terwijl de openbare weg buiten de grens zwart blijft.",
+    "card2Alt": "Nachtelijke radiometrische warmtebeeld-luchtopname van een erf met warme signaturen van een busje bij de poort en twee personen bij een loods, met de openbare weg rechts afgeschermd",
+    "card3Tag": "03 / Gedeelde vloot",
+    "card3Title": "Overdag veldverkenning, 's nachts erfbewaking",
+    "card3Body": "Akkerbouwpercelen, afgelegen weiden, zonnedaken en werktuigloodsen draaien op één RTK-basis, één dock en één open softwareplatform.",
+    "card3Alt": "Luchtfoto in de namiddag van een Europees agrarisch bedrijf met akkers, weilanden, schuren en toegangswegen"
   },
   "subscribe": {
     "title": "Veldnotities",
@@ -577,6 +615,33 @@
       "steps.2.text": "Verdachte vlakken worden gerangschikt op omvang en opbrengstverlies zodat de penetrometer eerst naar het ergste gaat.",
       "steps.3.text": "Uw grondmetingen worden per vlak vastgelegd en sluiten de cirkel met het model."
     },
+    "intruder-detection": {
+      "name": "Terrein- en inbraakdetectie",
+      "tagline": "Weet wie er op het erf is voordat de ochtend begint",
+      "summary": "Thermische randsensoren en verificatievluchten vanuit het dock bewaken poorten, machineparken, dieseltanks en afgelegen loodsen in het donker binnen de erfgrens.",
+      "problem": "GPS-ontvangers, diesel, koperkabel, vee en opgeslagen oogst staan op open erven op kilometers van de dichtstbijzijnde surveillance. Bewegingslampen springen aan op elke vos en waaiende tak totdat niemand meer kijkt, terwijl één vaste camera de achterpoort mist waar daadwerkelijk een busje stopt.",
+      "cadence": "Op aanvraag via randsensoren buiten werktijd, of als geplande erf- en perceelronde tussen schemering en dageraad.",
+      "sensors.0": "Radiometrische warmtebeeldcamera",
+      "sensors.1": "Lichtsterke zoom-RGB-camera",
+      "sensors.2": "Vaste thermische randsensoren",
+      "sensors.3": "RTK-geofencing",
+      "outputs.0": "Tijdgestempelde inbraakmelding met clips",
+      "outputs.1": "Randlogboek per poort en uur",
+      "outputs.2": "Privacy-gemaskeerd bewijspakket voor politie of verzekeraar",
+      "outputs.3": "Dekkings- en vluchtcontroleverslag",
+      "readings.0": "Bevestigde meldingen tegenover afgewezen triggers",
+      "readings.1": "Seconden van poortmelding tot verificatiebeeld",
+      "readings.2": "Grensnaleving over elke vlucht",
+      "readings.3": "Clips automatisch gewist na bewaartermijn",
+      "steps.0.title": "Bewaken",
+      "steps.0.text": "Thermische randsensoren bij poorten, tankplaatsen en erfingangen herkennen personen of voertuigen buiten werktijd.",
+      "steps.1.title": "Maskeren",
+      "steps.1.text": "Erfgrens-geofences en hardwarematige privacymaskers beperken elk beeld tot het eigen bedrijf en houden openbare wegen en buren buiten beeld.",
+      "steps.2.title": "Verifiëren",
+      "steps.2.text": "Bij een bevestigde melding stijgt een drone uit het dock naar een veilige observatieafstand binnen de grens om poort, erf of loods te controleren zonder iemand te benaderen.",
+      "steps.3.title": "Alarmeren",
+      "steps.3.text": "Een versleutelde melding met tijdgestempelde warmte- en zichtbeelden gaat naar uw telefoon of beveiligingsdienst, waarbij elke clip een vaste bewaartermijn heeft."
+    },
     "sustainability-dashboard": {
       "name": "Duurzaamheidsrapportage",
       "tagline": "Het papierwerk schrijft zichzelf uit de vluchten",
@@ -730,7 +795,7 @@
       "scale": "Percelen van 10 tot 100 hectare.",
       "season.0.window": "Na de opkomst",
       "season.1.window": "Najaar",
-      "season.2.window": "Late winter",
+      "season.2.window": "Laat in de winter",
       "season.3.window": "Bloei",
       "season.4.window": "Peulvulling",
       "outcomes.0": "Blijven of opnieuw zaaien besloten op een gemeten opgekomen oppervlak",
@@ -1103,7 +1168,9 @@
   "og": {
     "localePrefix": "nl/",
     "locale": "nl_NL",
-    "lang": "nl"
+    "lang": "nl",
+    "alt1": "en_GB",
+    "alt2": "de_DE"
   },
   "auth": {
     "eyebrow": "Uw account",
@@ -1175,7 +1242,9 @@
     "hectaresNote": "Over het seizoen gevlogen",
     "detectionsNote": "Over alle vluchten gemarkeerd",
     "mapTitle": "Nieuwste behandelkaart",
-    "herding": "Kudde verplaatsen"
+    "herding": "Kudde verplaatsen",
+    "planning": "Perceelplanner",
+    "surveys": "Opgeslagen vluchten"
   },
   "detail": {
     "moreIn": "Meer in"
@@ -1227,7 +1296,14 @@
       "who": "Coöperaties, landgoederen en loonwerkers die veel bedrijven tegelijk bedienen.",
       "note": "Offerte per station plus per hectare. Daalt naarmate de dekkingsdichtheid stijgt.",
       "cta": "Praat over een vloot"
-    }
+    },
+    "lede": "We drukken hier geen standaardtarief af, omdat een eerlijke prijs afhangt van uw perceelgroottes, de reisafstand en het aantal vluchten dat uw seizoen vraagt. Hieronder staat precies wat elk model omvat en wat het bedrag bepaalt.",
+    "driversBody": "Alle vier de factoren staan al in uw perceelregister, dus voor een offerte volstaat een kort gesprek in plaats van een voorafgaande meting.",
+    "faq1Answer": "Nee. Dat is precies het punt van het servicemodel. De toestellen, piloten, registratie en verzekering zijn van ons en draaien op meerdere bedrijven in plaats van zesenveertig weken per jaar in een loods te staan.",
+    "faq2Answer": "Geannuleerde vluchten worden niet gefactureerd en waar mogelijk verplaatst. Sluit een venster volledig, dan krimpen zowel de kalender als de factuur mee.",
+    "faq3Answer": "U. Alle opnamen zijn op elk moment in volledige resolutie te exporteren, inclusief elke afgeleide kaart en elk logboek.",
+    "faq4Answer": "Ja. Taakkaarten worden geëxporteerd in de formaten die terminals werkelijk lezen, en loonwerkers kunnen toegang krijgen tot de percelen die zij bewerken.",
+    "sendRegisterBody": "Perceelgroottes en gewassen zijn genoeg voor een concreet bedrag. We zeggen ook eerlijk welke toepassingen wij op uw bouwplan zouden overslaan."
   },
   "implementationStatus": {
     "body": "In ontwikkeling: deze mogelijkheden beschrijven beoogde werkwijzen. De software bevat registraties en modelsimulaties; veldklare resultaten blijven onderdeel van de ontwikkelplanning.",
@@ -1320,5 +1396,9 @@
     "body": "De module die bepaalt waar het toestel zich bevindt, draait hier openbaar met een gemodelleerd weiland. Zes scenario’s: een verplaatsing tussen weideblokken, een smalle doorgang, een weg langs de kopakker, ooien met lammeren, een kudde met schrikachtige dieren en een verplaatsing die de regelaar afbreekt in plaats van af te maken.",
     "link": "Simulatie openen",
     "evidence": "Elk scenario wordt deterministisch gegenereerd. De getoonde cijfers zijn dezelfde als die in de testsuite worden gecontroleerd, geen zorgvuldig gekozen geslaagde uitvoering. Daarom staat de simulatie openbaar: uitspraken over gemodelleerd dronegedrag rond vee moeten controleerbaar zijn."
+  },
+  "media": {
+    "pauseAnimation": "Animatie pauzeren",
+    "playAnimation": "Animatie afspelen"
   }
 }

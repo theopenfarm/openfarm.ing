@@ -11,7 +11,10 @@
     "language": "Sprache",
     "skip": "Zum Inhalt springen",
     "account": "Konto",
-    "dashboard": "Übersicht"
+    "dashboard": "Übersicht",
+    "main": "Hauptnavigation",
+    "switchToLight": "Zum hellen Design wechseln",
+    "switchToDark": "Zum dunklen Design wechseln"
   },
   "cta": {
     "book": "Feldtermin buchen",
@@ -51,7 +54,7 @@
     "treat": "Behandeln",
     "treatTitle": "Die Maschine folgt der Karte",
     "treatBody": "Aus Funden werden Zonen und aus Zonen eine Applikationskarte, die Ihre Spritze, Ihr Streuer oder Ihre Hacke direkt lädt. Außerhalb einer Zone wird nichts angefasst.",
-    "bentoTitle": "Zwanzig Aufgaben, die eine Drohne besser erledigt als ein Feldgang",
+    "bentoTitle": "Einundzwanzig Aufgaben, die eine Drohne besser erledigt als ein Feldgang",
     "railTitle": "Eingerichtet für Ihre Kultur, nicht für einen Musterbetrieb",
     "limitsTitle": "Was wir nicht behaupten",
     "closeTitle": "Geben Sie uns ein Feld, und wir fliegen es",
@@ -93,18 +96,53 @@
     "protectionRule4Title": "Protokolliert nach Naturschutzrecht",
     "protectionRule4Body": "Jeder Start speichert Auslösebilder, GPS-Spur, eingehaltenen Abstand und Ausgang für Artenschutz- und Luftrechtsprüfungen.",
     "protectionCta": "Nicht-tödlichen Schutz lesen",
+    "protectionIntruder": "Gelände- & Einbruchserkennung",
     "protectionBirds": "Vogelvergrämung ansehen",
     "protectionLaw": "Rechtliche Grenzen lesen",
     "protectionDiagramCaption": "Nicht-tödliche Randabwehr: Wärmebilderkennung löst einen wechselnden Anflug mit hartem Mindestabstand sowie gerichtetem Schall und Licht aus.",
+    "intruderChip": "Hof- & Geländesicherheit",
+    "intruderTitle": "Tore, Maschinenhallen und Höfe sichern, ohne die Grundstücksgrenze zu überschreiten",
+    "intruderBody": "Thermische Torsensoren und Kontrollflüge aus dem Dock benachrichtigen Sie oder Ihren Sicherheitsdienst, sobald nach Feierabend Personen oder Fahrzeuge das Gelände betreten. Hardware-Datenschutzmasken schneiden jedes Bild exakt an der Grundstücksgrenze ab, und das Fluggerät beobachtet aus sicherem Abstand ohne jemanden anzusteuern.",
+    "intruderCta": "Bauanleitung Geländesicherheit lesen",
+    "intruderDiagramCaption": "Geofencing-Hofkontrolle: Ein thermischer Tor-Auslöser startet einen Kontrollflug innerhalb der Grundstücksgrenze, während öffentliche Straßen geschwärzt bleiben.",
     "limitsP1": "Drohnen spritzen Ihre Ackerflächen nicht. Die Ausbringung von Pflanzenschutzmitteln aus der Luft ist nach deutschem und EU-Recht grundsätzlich verboten, mit engen Ausnahmen vor allem im Steillagenweinbau. Unsere Karten sind für die Spritze, den Streuer und die Hacke gebaut, die Sie bereits besitzen und einsetzen dürfen.",
     "limitsP2": "Wir veröffentlichen keinen pauschalen Einsparprozentsatz. Was ein gezieltes Programm spart, hängt von Unkrautdruck, Strategie und Maschine ab, und jede Zahl hier wäre das Feld eines anderen. Was wir veröffentlichen, ist die Messung: behandelte Fläche im Verhältnis zur Gesamtfläche, bei jeder Überfahrt auf Ihren Schlägen.",
     "limitsP3": "Ein unsicheres Modell wird keine Empfehlung. Funde unterhalb der Konfidenzschwelle gehen an eine menschliche Prüfung, bevor sie Sie erreichen, und jeder Fund trägt seinen Wert, damit Sie sehen, welche Entscheidungen knapp waren.",
     "limitsP4": "Schutzflüge sind strikt nicht-tödlich und finden niemals außerhalb des geltenden Naturschutz- und Luftrechts statt. Die Zahlen und Umtriebsläufe auf dieser Seite stammen aus modellierten Demonstrationen und sind überall gekennzeichnet, damit Sie die genaue Logik prüfen können.",
     "payloadChip": "Offene Hardware-Basis",
     "payloadTitle": "Ein Fluggerät, modulare Nutzlasten für jede Saison",
-    "payloadBody": "Ackererkundung, Kitzrettung im Morgengrauen, automatisierter Viehtrieb und nicht-tödlicher Schutz fliegen alle auf demselben RTK-Träger. Ein Wechsel der Nutzlast ändert die Aufgabe, ohne vier Flotten zu kaufen.",
+    "payloadBody": "Ackererkundung, Kitzrettung im Morgengrauen, automatisierter Viehtrieb, Geländesicherheit und nicht-tödlicher Schutz fliegen alle auf demselben RTK-Träger. Ein Wechsel der Nutzlast ändert die Aufgabe, ohne mehrere Flotten zu kaufen.",
     "payloadBuildGuide": "Hardware-Bauanleitung lesen",
-    "payloadCaption": "Schnellwechsel-Nutzlastarchitektur für alle zwanzig Leistungen."
+    "payloadCaption": "Schnellwechsel-Nutzlastarchitektur für alle einundzwanzig Leistungen."
+  },
+  "intruderShowcase": {
+    "heroAlt": "Luftaufnahme eines europäischen landwirtschaftlichen Hofs in der Abenddämmerung mit Maschinenhallen, Dieseltank, Zufahrtstor und einer aus dem Dock startenden Drohne",
+    "heroCaption": "Hofkontrolle zur blauen Stunde: Dasselbe Dock-Fluggerät, das tagsüber Schläge erkundet, prüft nachts Tore, Maschinenhallen und Tankanlagen innerhalb der Grundstücksgrenze.",
+    "homeYardLabel": "Dock-Hofkontrolle in der Dämmerung",
+    "homeThermalLabel": "Nacht-Wärmebild mit geschwärzter Straße",
+    "rule1Title": "Grundstücks-Geofencing",
+    "rule1Body": "Flugkorridore und Kamerabildausschnitte bleiben bei jedem Start hart auf die eingetragene Betriebsgrenze begrenzt.",
+    "rule2Title": "Hardware-Datenschutzmaske",
+    "rule2Body": "Öffentliche Straßen, Wege und Nachbarhäuser werden bereits am Sensor nach DSGVO Art. 6 Abs. 1 lit. f und BDSG §4 geschwärzt.",
+    "rule3Title": "Nur Beobachtung auf Abstand",
+    "rule3Body": "Das Fluggerät prüft den Auslöser aus der Höhe und verfolgt, blendet oder konfrontiert niemals Personen.",
+    "rule4Title": "Fristgebundene Alarme",
+    "rule4Body": "Verschlüsselte Clips gehen direkt an den Betriebsleiter oder einen zugelassenen Sicherheitsdienst und werden nach Fristablauf automatisch gelöscht.",
+    "galleryChip": "Feld- und Hofsicherheit in der Praxis",
+    "galleryTitle": "Vom Tor-Auslöser zum geprüften Bild in unter einer Minute",
+    "galleryBody": "Jede Stufe vermeidet Fehlalarme, hält Nachbargrundstücke strikt aus der Aufnahme heraus und nutzt die vorhandene Tagesflotte weiter.",
+    "card1Tag": "01 / Randsensor",
+    "card1Title": "Thermischer Tor- und Tankauslöser",
+    "card1Body": "Feste Wärmesensoren überwachen Zufahrten, Maschinenhallen und Dieseltanks dauerhaft, damit Füchse und Wind keinen Fehlalarm auslösen.",
+    "card1Alt": "Wetterfeste industrielle Wärmebild-Randkamera an einem verzinkten Hoftorpfosten mit Blick auf die Schotterzufahrt in der Dämmerung",
+    "card2Tag": "02 / Wärmebildprüfung",
+    "card2Title": "Warme Ziele innen, öffentliche Straße maskiert",
+    "card2Body": "Radiometrische Wärmebilder trennen Fahrzeuge und Personen im Torbereich von kalten abgestellten Maschinen, während die öffentliche Straße außen geschwärzt bleibt.",
+    "card2Alt": "Nacht-Wärmebild-Luftaufnahme eines Hofes mit warmen Signaturen eines Transporters am Tor und zweier Personen an der Halle, während die öffentliche Straße rechts dunkel maskiert ist",
+    "card3Tag": "03 / Gemeinsame Flotte",
+    "card3Title": "Tagsüber Ackererkundung, nachts Hofschutz",
+    "card3Body": "Ackerschläge, entfernte Weiden, Solardächer und Maschinenhallen laufen über dieselbe RTK-Basis, dasselbe Dock und dieselbe offene Software.",
+    "card3Alt": "Luftaufnahme eines europäischen Agrarbetriebs am späten Nachmittag mit Ackerflächen, Weidekoppeln, Maschinenhallen und Zufahrtswegen"
   },
   "subscribe": {
     "title": "Feldnotizen",
@@ -576,6 +614,33 @@
       "steps.1.text": "Dauerhaft schwache Leistung entlang von Fahrspuren wird von schwacher Leistung entlang der Bodenart getrennt.",
       "steps.2.text": "Verdachtsflächen werden nach Größe und Ertragskosten priorisiert, damit das Penetrometer zuerst zur schlimmsten geht.",
       "steps.3.text": "Ihre Bodenmessungen werden je Fläche erfasst und schließen den Kreis zum Modell."
+    },
+    "intruder-detection": {
+      "name": "Gelände- und Einbruchserkennung",
+      "tagline": "Wissen, wer auf dem Hof ist, bevor der Morgen kommt",
+      "summary": "Thermische Randsensoren und Kontrollflüge aus dem Dock überwachen Tore, Maschinenhöfe, Dieseltanks und abgelegene Hallen nach Einbruch der Dunkelheit innerhalb der Grundstücksgrenze.",
+      "problem": "GPS-Empfänger, Diesel, Kupferkabel, Vieh und gelagerte Ernte stehen auf offenen ländlichen Höfen kilometerweit von der nächsten Streife entfernt. Bewegungsmelder lösen bei jedem Fuchs und Ast aus, bis niemand mehr aufs Telefon schaut, während eine einzelne feste Kamera das hintere Tor verpasst, an dem tatsächlich ein Transporter hält.",
+      "cadence": "Ereignisgesteuert nach Feierabend oder als geplanter Kontrollflug von der Dämmerung bis zum Morgengrauen.",
+      "sensors.0": "Radiometrische Wärmebildkamera",
+      "sensors.1": "Lichtstarke Zoom-RGB-Kamera",
+      "sensors.2": "Feste thermische Randsensoren",
+      "sensors.3": "RTK-Geofencing",
+      "outputs.0": "Zeitgestempelter Alarm mit Videoclips",
+      "outputs.1": "Ereignisprotokoll nach Tor und Uhrzeit",
+      "outputs.2": "Datenschutz-maskiertes Beweispaket für Polizei oder Versicherung",
+      "outputs.3": "Abdeckungs- und Kontrollflug-Nachweis",
+      "readings.0": "Bestätigte Alarme gegen verworfene Auslöser",
+      "readings.1": "Sekunden vom Tor-Auslöser bis zum Kontrollbild",
+      "readings.2": "Einhaltung der Grundstücksgrenze bei jedem Flug",
+      "readings.3": "Automatisch nach Frist gelöschte Clips",
+      "steps.0.title": "Beobachten",
+      "steps.0.text": "Thermische Randsensoren an Toren, Tankstellen und Hofzufahrten erkennen Personen oder Fahrzeuge außerhalb der Betriebszeiten.",
+      "steps.1.title": "Maskieren",
+      "steps.1.text": "Grundstücks-Geofences und Hardware-Datenschutzmasken begrenzen jede Aufnahme auf den eigenen Betrieb und blenden öffentliche Straßen und Nachbarhäuser aus.",
+      "steps.2.title": "Prüfen",
+      "steps.2.text": "Bei bestätigtem Auslöser steigt eine Drohne aus dem Dock auf Beobachtungsabstand innerhalb der Grenze, um Tor, Hof oder Nebengebäude zu prüfen, ohne sich jemandem zu nähern.",
+      "steps.3.title": "Alarmieren",
+      "steps.3.text": "Ein verschlüsselter Alarm mit zeitgestempelten Wärme- und Sichtbildern geht an Ihr Telefon oder Ihren Sicherheitsdienst, wobei jeder Clip automatisch fristgerecht gelöscht wird."
     },
     "sustainability-dashboard": {
       "name": "Nachhaltigkeitsberichte",
@@ -1103,7 +1168,9 @@
   "og": {
     "localePrefix": "de/",
     "locale": "de_DE",
-    "lang": "de"
+    "lang": "de",
+    "alt1": "en_GB",
+    "alt2": "nl_NL"
   },
   "auth": {
     "eyebrow": "Ihr Konto",
@@ -1175,7 +1242,9 @@
     "hectaresNote": "Über die Saison beflogen",
     "detectionsNote": "Über alle Flüge markiert",
     "mapTitle": "Neueste Behandlungskarte",
-    "herding": "Herdenführung"
+    "herding": "Herdenführung",
+    "planning": "Schlagplaner",
+    "surveys": "Gespeicherte Befliegungen"
   },
   "detail": {
     "moreIn": "Mehr in"
@@ -1227,7 +1296,14 @@
       "who": "Genossenschaften, Gutsbetriebe und Lohnunternehmer mit vielen Betrieben gleichzeitig.",
       "note": "Angebot je Station plus je Hektar. Sinkt mit steigender Flächendichte.",
       "cta": "Über eine Flotte sprechen"
-    }
+    },
+    "lede": "Wir drucken hier keinen Einheitspreis ab, weil ein ehrlicher Satz von Schlaggrößen, Anfahrt und der tatsächlichen Anzahl Flüge pro Saison abhängt. Hier steht genau, was jedes Modell enthält und was den Preis bewegt.",
+    "driversBody": "Alle vier Faktoren stehen bereits in Ihrer Schlagkartei, sodass ein Angebot ein kurzes Gespräch braucht und keine Vor-Ort-Vermessung.",
+    "faq1Answer": "Nein. Genau das ist der Sinn des Dienstleistungsmodells. Fluggeräte, Piloten, Zulassung und Versicherung liegen bei uns und arbeiten über viele Betriebe hinweg statt sechsundvierzig Wochen im Jahr in einer Halle zu stehen.",
+    "faq2Answer": "Ausgefallene Flüge werden nicht berechnet und nach Möglichkeit verschoben. Schließt sich ein Zeitfenster komplett, schrumpfen Kalender und Rechnung gleichermaßen.",
+    "faq3Answer": "Sie. Alle Daten lassen sich jederzeit in voller Auflösung mitsamt jeder abgeleiteten Karte und jedem Protokoll exportieren.",
+    "faq4Answer": "Ja. Applikationskarten werden in den Formaten ausgegeben, die Terminals tatsächlich lesen, und Lohnunternehmer erhalten Zugriff auf ihre bearbeiteten Schläge.",
+    "sendRegisterBody": "Schlaggrößen und Kulturen reichen für eine belastbare Zahl. Wir sagen Ihnen ebenso offen, welche Leistungen sich auf Ihrer Fruchtfolge nicht lohnen."
   },
   "implementationStatus": {
     "body": "In Entwicklung: Diese Leistungen beschreiben geplante Abläufe. Die Software umfasst Datensätze und modellierte Simulationen; feldtaugliche Ergebnisse bleiben Teil des Entwicklungsplans.",
@@ -1320,5 +1396,9 @@
     "body": "Das Modul, das die Position des Fluggeräts bestimmt, läuft hier offen zugänglich mit einer modellierten Weide. Sechs Szenarien: ein Weidewechsel, ein enges Tor, eine Straße am Vorgewende, Mutterschafe mit Lämmern, eine Herde mit schreckhaften Tieren und ein Ablauf, den der Regler abbricht, statt ihn zu Ende zu führen.",
     "link": "Simulation öffnen",
     "evidence": "Jedes Szenario wird deterministisch erzeugt. Die gezeigten Zahlen entsprechen den in der Testsuite geprüften Werten, statt einem ausgewählten guten Durchlauf. Deshalb ist die Simulation öffentlich: Aussagen über modelliertes Drohnenverhalten bei Nutztieren müssen überprüfbar sein."
+  },
+  "media": {
+    "pauseAnimation": "Animation pausieren",
+    "playAnimation": "Animation abspielen"
   }
 }

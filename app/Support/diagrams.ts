@@ -64,7 +64,7 @@ export function renderLoopDiagram(stage: 'scan' | 'mark' | 'treat', title: strin
       '<circle class="td-dot" cx="118" cy="76" r="3.2"/>',
       // Crosshair on highest confidence target
       '<path class="td-crosshair" d="M 164 19 L 164 25 M 164 47 L 164 53 M 147 36 L 153 36 M 175 36 L 181 36"/>',
-      '<text class="td-label" x="22" y="114">CONFIDENCE >= 0.82</text>',
+      '<text class="td-label" x="22" y="114">CONFIDENCE &gt;= 0.75</text>',
       '</svg>',
     ].join('')
   }
@@ -166,7 +166,62 @@ export function renderProtectionDiagram(title: string): string {
     '<path class="td-retreat" d="M 358 118 L 392 118 M 384 112 L 392 118 L 384 124"/>',
     '<text class="td-label" x="220" y="174">HARD STANDOFF / NO CONTACT</text>',
     // Footer telemetry strip
-    '<text class="td-label" x="14" y="246">SENSORY CUES ONLY: DIRECTIONAL AUDIO + LIGHT + VARIED PATH  |  ZERO CONTACT</text>',
+    '<text class="td-label-muted" x="14" y="246">SENSORY CUES ONLY: AUDIO + LIGHT + VARIED PATH  |  ZERO CONTACT</text>',
+    '</svg>',
+  ].join('')
+}
+
+/**
+ * Geofenced yard and perimeter intruder detection schematic.
+ *
+ * Shows a property-line geofence enclosing machinery sheds, fuel bay and gate,
+ * a hardware privacy-masked public road outside the boundary, fixed gate
+ * thermal trigger, docked verification flight holding observation standoff
+ * inside the holding, and encrypted alert handoff. Strictly observe and alert,
+ * zero autonomous pursuit or confrontation.
+ */
+export function renderIntruderDetectionDiagram(title: string): string {
+  return [
+    `<svg class="protection-diagram tech-diagram" viewBox="0 0 420 260" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${esc(title)}</title>`,
+    '<rect class="td-map-plate" x="12" y="12" width="396" height="214" rx="8"/>',
+    // Geofenced farmyard and sheds inside property boundary
+    '<polygon class="td-field" points="26,28 292,28 292,208 26,208"/>',
+    // Property line fence
+    '<line class="td-fence" x1="292" y1="28" x2="292" y2="208"/>',
+    // Masked public road outside property boundary
+    '<rect class="td-card" x="304" y="28" width="90" height="180" rx="4"/>',
+    '<path class="td-grid" d="M 304 58 L 394 58 M 304 88 L 394 88 M 304 118 L 394 118 M 304 148 L 394 148 M 304 178 L 394 178"/>',
+    '<text class="td-label-muted" x="314" y="50">PRIVACY MASK</text>',
+    '<text class="td-label-muted" x="314" y="64">PUBLIC ROAD</text>',
+    '<text class="td-label-muted" x="314" y="78">NOT RECORDED</text>',
+    // Machinery shed & fuel bay inside yard
+    '<rect class="td-card" x="44" y="54" width="76" height="44" rx="4"/>',
+    '<text class="td-label-muted" x="56" y="79">MACHINERY</text>',
+    '<rect class="td-card" x="44" y="112" width="56" height="32" rx="4"/>',
+    '<text class="td-label-muted" x="56" y="131">FUEL BAY</text>',
+    '<text class="td-label-muted" x="40" y="44">GEOFENCED HOLDING</text>',
+    // Fixed gate thermal trigger sensor on perimeter gate
+    '<rect class="td-sensor" x="287" y="46" width="10" height="10" rx="2"/>',
+    '<path class="td-sensor-fov" d="M 287 51 L 210 88 L 236 164 L 287 154 Z"/>',
+    // Intrusion trigger inside the gate
+    '<circle class="td-intrusion-ring" cx="256" cy="126" r="14"/>',
+    '<circle class="td-dot" cx="256" cy="126" r="4.5"/>',
+    '<path class="td-crosshair" d="M 256 106 L 256 112 M 256 140 L 256 146 M 236 126 L 242 126 M 270 126 L 276 126"/>',
+    '<text class="td-label" x="218" y="160">GATE TRIGGER</text>',
+    // Dock & verification flight holding observation standoff inside property line
+    '<rect class="td-dock" x="44" y="176" width="16" height="16" rx="3"/>',
+    '<text class="td-label-muted" x="66" y="188">DOCK</text>',
+    '<path class="td-flight" d="M 60 182 C 110 176 144 148 184 106"/>',
+    '<circle class="td-standoff" cx="184" cy="106" r="36"/>',
+    '<circle class="td-drone" cx="184" cy="106" r="5"/>',
+    '<text class="td-label" x="136" y="64">OBSERVE STANDOFF</text>',
+    // Encrypted alert handoff badge
+    '<rect class="td-card-accent" x="308" y="156" width="82" height="44" rx="4"/>',
+    '<text class="td-label" x="316" y="174">ALERT + CLIP</text>',
+    '<text class="td-label-muted" x="316" y="189">OWNER / SEC</text>',
+    // Footer telemetry strip
+    '<text class="td-label-muted" x="14" y="246">PROPERTY-LINE GEOFENCE  |  HARDWARE PRIVACY MASK  |  OBSERVE AND ALERT ONLY</text>',
     '</svg>',
   ].join('')
 }
@@ -179,10 +234,10 @@ export function renderProtectionDiagram(title: string): string {
  */
 export function renderPayloadMatrixDiagram(title: string): string {
   const payloads = [
-    { x: 18, label: 'RGB 1 CM/PX', sub: 'Weeds, yield, mapping' },
-    { x: 162, label: '5-BAND MS', sub: 'Disease, nitrogen, soil' },
-    { x: 306, label: 'THERMAL', sub: 'Wildlife, frost, leaks' },
-    { x: 450, label: 'AUDIO + SPOT', sub: 'Herding, non-lethal' },
+    { x: 18, label: 'RGB 1 CM/PX', sub: 'Weeds, yield, map' },
+    { x: 162, label: '5-BAND MS', sub: 'Disease, N, soil' },
+    { x: 306, label: 'THERMAL', sub: 'Wildlife, security' },
+    { x: 450, label: 'AUDIO + SPOT', sub: 'Herding, deter' },
   ]
 
   const parts: string[] = [
@@ -251,7 +306,7 @@ export function renderSafetyGateDiagram(title: string): string {
   })
 
   parts.push(
-    '<text class="td-label-muted" x="18" y="114">LOW CONFIDENCE -> HUMAN REVIEW  |  LIVESTOCK MOVES -> EXPLICIT SIGN-OFF  |  EVERY ACTION -> AUDIT TRAIL</text>',
+    '<text class="td-label-muted" x="18" y="114">LOW CONFIDENCE -&gt; REVIEW  |  LIVESTOCK MOVES -&gt; SIGN-OFF  |  ALL ACTIONS -&gt; AUDIT LOG</text>',
     '</svg>',
   )
   return parts.join('')
@@ -263,6 +318,9 @@ export function renderSafetyGateDiagram(title: string): string {
 export function renderCapabilityDiagram(slug: string, title: string): string {
   if (slug === 'non-lethal-protection')
     return renderProtectionDiagram(title)
+
+  if (slug === 'intruder-detection')
+    return renderIntruderDetectionDiagram(title)
 
   if (slug === 'wildlife-rescue')
     return renderThermalSearchDiagram(title)
@@ -399,6 +457,56 @@ export function renderCapabilityDiagram(slug: string, title: string): string {
     ].join('')
   }
 
-  // Sustainability reporting & field decision assistant (multi-layer evidence pipeline)
+  // Sustainability reporting: verified input reduction and audit ledger
+  if (slug === 'sustainability-dashboard') {
+    return [
+      `<svg class="tech-diagram" viewBox="0 0 360 200" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+      `<title>${esc(title)}</title>`,
+      '<rect class="td-map-plate" x="6" y="6" width="348" height="188" rx="8"/>',
+      '<rect class="td-card" x="22" y="24" width="148" height="136" rx="6"/>',
+      '<text class="td-label" x="34" y="44">APPLIED VS BROADCAST</text>',
+      '<rect class="td-boom-off" x="34" y="60" width="122" height="14" rx="3"/>',
+      '<rect class="td-bar-review" x="34" y="60" width="24" height="14" rx="3"/>',
+      '<text class="td-label-muted" x="34" y="88">HERBICIDE: 18% AREA</text>',
+      '<rect class="td-boom-off" x="34" y="104" width="122" height="14" rx="3"/>',
+      '<rect class="td-bar-pass" x="34" y="104" width="76" height="14" rx="3"/>',
+      '<text class="td-label-muted" x="34" y="132">NITROGEN: SPLIT RATE</text>',
+      '<rect class="td-card-accent" x="188" y="24" width="150" height="136" rx="6"/>',
+      '<text class="td-label" x="200" y="44">AUDIT EVIDENCE</text>',
+      '<text class="td-label-muted" x="200" y="70">FLIGHT LOGS + TIMESTAMPS</text>',
+      '<text class="td-label-muted" x="200" y="92">PRESCRIPTION ISOXML</text>',
+      '<text class="td-label-muted" x="200" y="114">AS-APPLIED VERIFICATION</text>',
+      '<text class="td-label" x="200" y="142">EXPORT: PDF / CSV / CAP</text>',
+      '<text class="td-label-muted" x="22" y="184">SEASON RECORDS DERIVED FROM MEASURED FLIGHTS AND PRESCRIPTIONS</text>',
+      '</svg>',
+    ].join('')
+  }
+
+  // Field assistant: multi-layer flight + weather + parcel history synthesis
+  if (slug === 'field-assistant') {
+    return [
+      `<svg class="tech-diagram" viewBox="0 0 360 200" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+      `<title>${esc(title)}</title>`,
+      '<rect class="td-map-plate" x="6" y="6" width="348" height="188" rx="8"/>',
+      '<rect class="td-card" x="22" y="26" width="112" height="36" rx="5"/>',
+      '<text class="td-label" x="32" y="42">FLIGHT LAYERS</text>',
+      '<text class="td-label-muted" x="32" y="54">RGB + NIR + THERMAL</text>',
+      '<rect class="td-card" x="22" y="74" width="112" height="36" rx="5"/>',
+      '<text class="td-label" x="32" y="90">WEATHER + SOIL</text>',
+      '<text class="td-label-muted" x="32" y="102">SPRAY WINDOWS</text>',
+      '<rect class="td-card" x="22" y="122" width="112" height="36" rx="5"/>',
+      '<text class="td-label" x="32" y="138">PARCEL HISTORY</text>',
+      '<text class="td-label-muted" x="32" y="150">MULTI-SEASON LOG</text>',
+      '<path class="td-flight" d="M 134 44 L 182 92 M 134 92 L 182 92 M 134 140 L 182 92"/>',
+      '<rect class="td-card-accent" x="182" y="42" width="156" height="104" rx="6"/>',
+      '<text class="td-label" x="194" y="64">RANKED FIELD BRIEF</text>',
+      '<text class="td-label-muted" x="194" y="88">1. NORD: RUST PATCH</text>',
+      '<text class="td-label-muted" x="194" y="108">2. SUED: DRIP LINE</text>',
+      '<text class="td-label-muted" x="194" y="128">EVIDENCE LINKED</text>',
+      '<text class="td-label-muted" x="22" y="184">EVERY RECOMMENDATION CITES ITS UNDERLYING FLIGHT AND PARCEL</text>',
+      '</svg>',
+    ].join('')
+  }
+
   return renderSafetyGateDiagram(title)
 }
