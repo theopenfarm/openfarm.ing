@@ -1,4 +1,12 @@
 <script server>
+const nodeFs = require('node:fs')
+const nodePath = require('node:path')
+const nodeCrypto = require('node:crypto')
+const siteCssPath = nodePath.join(process.cwd(), 'public/site.css')
+const siteCssHash = nodeFs.existsSync(siteCssPath)
+  ? nodeCrypto.createHash('sha256').update(nodeFs.readFileSync(siteCssPath)).digest('hex').slice(0, 10)
+  : '1'
+
 // Fallback page meta. Every page sets these in its own server script and
 // those values win; this only fills the gaps.
 const layoutTitle = typeof title === 'string' ? title : 'Open Farming'
@@ -102,7 +110,7 @@ const alternates = [
   </script>
 
   <link rel="preload" href="/fonts/satoshi/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/site.css">
+  <link rel="stylesheet" href="/site.css?v={{ siteCssHash }}">
   <script>
     /*
      * The theme is NOT set here.

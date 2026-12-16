@@ -14,7 +14,7 @@ const total = groups.reduce((n, g) => n + g.items.length, 0)
 // One photograph per segment, chosen because it shows the ground being
 // described rather than to decorate the row.
 const segmentPhotos = {
-  arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial.webp', alt: 'Aerial view of a cereal field divided by a track' },
+  arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial-thumb.webp', alt: 'Aerial view of a cereal field divided by a track' },
   permanent: { src: '/images/photos/vineyard-aerial.jpg', webp: '/images/photos/vineyard-aerial.webp', alt: 'Aerial view of vineyard rows following a slope' },
   protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', alt: 'Aerial view of a patchwork of cultivated blocks' },
   livestock: { src: '/images/photos/grassland-aerial.jpg', webp: '/images/photos/grassland-aerial.webp', alt: 'Aerial view of a cut grass field' },
