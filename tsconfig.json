@@ -30,7 +30,7 @@
     "noUnusedLocals": false,
 
     /* Performance - worth keeping `skipLibCheck` on */
-    "incremental": true,
+    "incremental": false,
     "skipLibCheck": true
   }
 }

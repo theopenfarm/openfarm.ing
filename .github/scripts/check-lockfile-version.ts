@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
-/** Native Bun 1.4.4 preserves this application lock in format 1. */
+/** Native Bun 1.4.5 preserves this application lock in format 1. */
 export const EXPECTED_LOCKFILE_VERSION = 1
 
 /** Parse the lockfileVersion field without requiring a successful install. */
@@ -19,8 +19,8 @@ if (import.meta.main) {
   }
   else {
     console.error(
-      `bun.lock uses format ${version ?? 'unknown'}, but the pinned Bun 1.4.4 toolchain uses format ${EXPECTED_LOCKFILE_VERSION} for this application.\n`
-      + 'Regenerate it with bunx bun@1.4.4 install --ignore-scripts, then commit bun.lock.\n'
+      `bun.lock uses format ${version ?? 'unknown'}, but the pinned Bun 1.4.5 toolchain uses format ${EXPECTED_LOCKFILE_VERSION} for this application.\n`
+      + 'Regenerate it with bunx bun@1.4.5 install --ignore-scripts, then commit bun.lock.\n'
       + 'Keep CI, the declared runtime and container Bun versions aligned.',
     )
     process.exit(1)

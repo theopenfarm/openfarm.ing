@@ -45,7 +45,7 @@ export const config: PantryConfig = {
      */
     database: {
       connection: "sqlite",
-      name: "stacks",
+      name: "openfarming",
       username: "root",
       password: "",
       authMethod: "trust",

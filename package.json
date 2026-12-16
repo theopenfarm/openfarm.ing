@@ -39,7 +39,7 @@
     "make": "./buddy make",
     "make:component": "./buddy make:component",
     "make:function": "./buddy make:function",
-    "make:database": "./buddy make:migration",
+    "make:database": "./buddy make:database",
     "make:migration": "./buddy make:migration",
     "make:notification": "./buddy make:notification",
     "make:factory": "./buddy make:factory",
@@ -63,24 +63,7 @@
     "test:coverage": "./buddy test:coverage",
     "test:types": "./buddy test:types",
     "deps:lockfile:check": "bun .github/scripts/check-lockfile-version.ts",
-    "protocol:sync": "./buddy protocol:sync",
-    "protocol:check": "./buddy protocol:check",
-    "protocol:conformance": "./buddy protocol:conformance",
-    "protocol:manifest": "./buddy protocol:manifest",
-    "protocol:manifest:check": "./buddy protocol:manifest:check",
-    "protocol:release": "./buddy protocol:release",
-    "protocol:release:check": "./buddy protocol:release:check",
-    "protocol:drivers": "./buddy protocol:drivers",
-    "protocol:drivers:check": "./buddy protocol:drivers:check",
-    "protocol:drivers:test": "./buddy protocol:drivers:test",
-    "protocol:desktop": "./buddy protocol:desktop",
-    "protocol:desktop:check": "./buddy protocol:desktop:check",
-    "protocol:pantry": "./buddy protocol:pantry",
-    "protocol:pantry:check": "./buddy protocol:pantry:check",
-    "protocol:craft": "./buddy protocol:craft",
-    "protocol:craft:check": "./buddy protocol:craft:check",
-    "bud": "./buddy",
-    "stx": "./buddy"
+    "bud": "./buddy"
   },
   "system": {
     "bun": "^1.4.4",
@@ -89,9 +72,9 @@
     "craft": "^0.0.19"
   },
   "dependencies": {
-    "stacks": "^0.75.628",
+    "stacks": "^0.75.852",
     "ts-pantry": "0.11.126",
-    "ts-images": "^0.2.12"
+    "ts-images": "^0.2.36"
   },
   "workspaces": [
     "storage/framework",
@@ -110,10 +93,6 @@
     "@iconify-json/hugeicons": "^1.2.33",
     "@stacksjs/bunpress": "0.2.25",
     "better-dx": "^0.2.37"
-  },
-  "overrides": {
-    "@stacksjs/stx": "0.2.913",
-    "bun-plugin-stx": "0.2.913"
   },
   "engines": {
     "bun": "^1.4.4"

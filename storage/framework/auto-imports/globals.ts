@@ -14,9 +14,18 @@ declare global {
   const decrement: typeof autoImports.decrement
   const reset: typeof autoImports.reset
   const count: typeof autoImports.count
-  const toggleDark: typeof autoImports.toggleDark
-  const isDark: typeof autoImports.isDark
-  const preferredDark: typeof autoImports.preferredDark
+  const requestDronePlanningFields: typeof autoImports.requestDronePlanningFields
+  const requestDronePreview: typeof autoImports.requestDronePreview
+  const planningFormData: typeof autoImports.planningFormData
+  const DronePreviewError: typeof autoImports.DronePreviewError
+  const requestSurveyReceipts: typeof autoImports.requestSurveyReceipts
+  const requestSurveyEvidence: typeof autoImports.requestSurveyEvidence
+  const surveyControlValue: typeof autoImports.surveyControlValue
+  const surveyFieldScope: typeof autoImports.surveyFieldScope
+  const surveyFileUrl: typeof autoImports.surveyFileUrl
+  const surveyImportDate: typeof autoImports.surveyImportDate
+  const surveySize: typeof autoImports.surveySize
+  const SurveyEvidenceError: typeof autoImports.SurveyEvidenceError
 }
 
 export {}
