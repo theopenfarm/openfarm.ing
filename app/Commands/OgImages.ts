@@ -5,26 +5,18 @@ import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
 import { createImageData, drawLine, encode, fillCircle, fillRoundedRect, generateSocialCard, loadFont, strokeRoundedRect } from 'ts-images'
+import site from '../../site.config'
 import { allFeatures, allUseCases, fieldReport, localiseFeatures, localiseUseCases } from '../Support/catalog'
 
 /**
- * `buddy og:generate` — build a share card for every page.
+ * `buddy og:generate` - build a share card for every page.
  *
  * One card per URL, carrying that page's own headline in the site's own
- * typeface over a photograph chosen for what the page is about: a vineyard
- * page shares a vineyard with the vineyard headline on it.
- *
- * Text is drawn by ts-images' rasteriser, which was added for this. Because
- * the cards are built from the same catalog the pages render, renaming a
- * capability updates its card on the next run, and the deploy runs this, so a
- * copy edit ships its card with it.
- *
- * One set per locale. Sharing a /de/ URL should not put an English card in a
- * German feed, so the headline, the eyebrow and the subtitle all come from
- * that locale's translations, falling back to the English where a string is
- * not translated.
+ * typeface over a photograph chosen for what the page is about. Run locally
+ * whenever copy or capabilities change and commit the generated cards under
+ * `public/images/og/`.
  */
-const LOCALES = ['en', 'de', 'nl'] as const
+const LOCALES = (site.i18n?.locales ?? ['en', 'de', 'nl']) as readonly string[]
 
 const BRAND = 'Open Farming'
 const ACCENT = { r: 226, g: 87, b: 30 }
@@ -153,12 +145,15 @@ export default function (cli: CLI) {
 
       try {
         const [titleFont, bodyFont, report, baseFeatures, baseUseCases] = await Promise.all([
-          readFile(join(root, 'public/fonts/satoshi/Satoshi-Bold.ttf')).then(bytes => loadFont(new Uint8Array(bytes))),
-          readFile(join(root, 'public/fonts/satoshi/Satoshi-Medium.ttf')).then(bytes => loadFont(new Uint8Array(bytes))),
+          readFile(join(root, 'resources/fonts/satoshi/Satoshi-Bold.ttf')).then(bytes => loadFont(new Uint8Array(bytes))),
+          readFile(join(root, 'resources/fonts/satoshi/Satoshi-Medium.ttf')).then(bytes => loadFont(new Uint8Array(bytes))),
           fieldReport(),
           allFeatures(),
           allUseCases(),
         ])
+
+        if (!report)
+          log.warn('fieldReport() returned null; field-report cards will use fallback copy. Run `buddy catalog:sync` first for measured numbers.')
 
         let built = 0
         for (const locale of LOCALES) {
@@ -183,14 +178,15 @@ export default function (cli: CLI) {
               bodyFont,
               accent: ACCENT,
               drawMark,
-              quality: 80,
+              quality: 70,
             })
           }
         }
 
-        // The home-screen icons come from the same mark, so they cannot drift
-        // from the one in the navigation or on the cards.
+        // The home-screen and PWA icons come from the same mark, so they cannot
+        // drift from the one in the navigation or on the cards.
         await writeTouchIcon(root, 180, 'public/apple-touch-icon.png')
+        await writeTouchIcon(root, 192, 'public/icon-192.png')
         await writeTouchIcon(root, 512, 'public/icon-512.png')
 
         log.success(`Built ${built} share cards across ${LOCALES.length} locales, plus the home-screen icons.`)
