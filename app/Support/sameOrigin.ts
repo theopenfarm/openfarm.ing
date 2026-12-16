@@ -1,4 +1,47 @@
 import { config } from '@stacksjs/config'
+import { env } from '@stacksjs/env'
+
+function isProduction(): boolean {
+  const mode = String(env.APP_ENV || config.app?.env || '').toLowerCase()
+  return mode === 'production' || mode === 'prod'
+}
+
+function readHeader(request: unknown, name: string): string | null {
+  const req = request as {
+    header?: (key: string) => string | undefined
+    headers?: { get?: (key: string) => string | null, [key: string]: unknown }
+  } | null | undefined
+
+  if (!req)
+    return null
+
+  if (typeof req.headers?.get === 'function') {
+    const value = req.headers.get(name)
+    return value === null ? null : String(value)
+  }
+
+  if (typeof req.header === 'function') {
+    const value = req.header(name)
+    return value === undefined ? null : String(value)
+  }
+
+  if (req.headers && typeof req.headers === 'object') {
+    const direct = req.headers[name] ?? req.headers[name.toLowerCase()]
+    if (direct !== undefined && direct !== null)
+      return String(direct)
+  }
+
+  return null
+}
+
+function hasReadableHeaders(request: unknown): boolean {
+  const req = request as { header?: unknown, headers?: unknown } | null | undefined
+  if (!req)
+    return false
+  return typeof (req.headers as { get?: unknown } | undefined)?.get === 'function'
+    || typeof req.header === 'function'
+    || (Boolean(req.headers) && typeof req.headers === 'object')
+}
 
 function normalizedAppOrigin(): string | null {
   const raw = String(config.app?.url ?? '').trim()
@@ -17,26 +60,31 @@ function normalizedAppOrigin(): string | null {
 function allowedOrigins(request: { headers?: Headers, url?: string }): Set<string> {
   const origins = new Set<string>()
   const appOrigin = normalizedAppOrigin()
-  if (appOrigin)
+  if (appOrigin) {
     origins.add(appOrigin)
-
-  if (request.url) {
     try {
-      origins.add(new URL(request.url).origin)
+      const parsed = new URL(appOrigin)
+      if (!parsed.hostname.startsWith('www.') && parsed.hostname.includes('.'))
+        origins.add(`${parsed.protocol}//www.${parsed.host}`)
     }
     catch {}
   }
 
-  const host = request.headers?.get?.('host')?.trim()
+  const prod = isProduction()
+  if (request.url) {
+    try {
+      const parsed = new URL(request.url)
+      if (!prod || parsed.protocol === 'https:')
+        origins.add(parsed.origin)
+    }
+    catch {}
+  }
+
+  const host = readHeader(request, 'host')?.trim()
   if (host) {
-    const forwardedProto = request.headers?.get?.('x-forwarded-proto')?.split(',')[0]?.trim()
-    if (forwardedProto === 'http' || forwardedProto === 'https') {
-      origins.add(`${forwardedProto}://${host}`)
-    }
-    else {
-      origins.add(`https://${host}`)
+    origins.add(`https://${host}`)
+    if (!prod)
       origins.add(`http://${host}`)
-    }
   }
 
   return origins
@@ -45,28 +93,28 @@ function allowedOrigins(request: { headers?: Headers, url?: string }): Set<strin
 /**
  * Fetch-Metadata + Origin CSRF guard for cookie-authenticated form POSTs.
  *
- * Browsers always attach `Origin` and `Sec-Fetch-Site` on cross-site POSTs.
- * Requests without either header (non-browser API clients or local tests) pass
- * through; cross-site browser requests are rejected with HTTP 403.
+ * Fails closed when headers are unreadable, when a cross-site Fetch-Metadata
+ * header or foreign Origin/Referer is present, or when a cookie-bearing state
+ * change omits all three browser origin signals (`Sec-Fetch-Site`, `Origin`,
+ * `Referer`). Non-cookie bearer API clients remain unaffected.
  */
-export function isSameOriginRequest(request: { headers?: Headers, url?: string } | null | undefined): boolean {
-  const headers = request?.headers
-  if (!headers || typeof headers.get !== 'function')
-    return true
+export function isSameOriginRequest(request: { headers?: Headers, url?: string, method?: string } | null | undefined): boolean {
+  if (!hasReadableHeaders(request))
+    return false
 
-  const fetchSite = headers.get('sec-fetch-site')?.trim().toLowerCase()
+  const fetchSite = readHeader(request, 'sec-fetch-site')?.trim().toLowerCase()
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')
     return false
 
   const origins = allowedOrigins(request!)
-  const origin = headers.get('origin')?.trim()
+  const origin = readHeader(request, 'origin')?.trim()
   if (origin) {
     if (origin === 'null')
       return false
     return origins.has(origin)
   }
 
-  const referer = headers.get('referer')?.trim()
+  const referer = readHeader(request, 'referer')?.trim()
   if (referer) {
     try {
       return origins.has(new URL(referer).origin)
@@ -76,12 +124,17 @@ export function isSameOriginRequest(request: { headers?: Headers, url?: string }
     }
   }
 
+  const hasCookie = Boolean(readHeader(request, 'cookie')?.trim())
+  const hasBearer = /^bearer\s+\S+/i.test(readHeader(request, 'authorization')?.trim() ?? '')
+  if (hasCookie && !hasBearer && !fetchSite)
+    return false
+
   return true
 }
 
 export function sameOriginRejection(): Response {
   return Response.json(
     { success: false, message: 'Cross-site form submission rejected.' },
-    { status: 403, headers: { 'Cache-Control': 'no-store' } },
+    { status: 403, headers: { 'Cache-Control': 'private, no-store' } },
   )
 }

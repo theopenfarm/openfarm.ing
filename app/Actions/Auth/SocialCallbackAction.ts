@@ -1,28 +1,73 @@
+import type { AppleProvider } from '@stacksjs/socials'
 import { Action } from '@stacksjs/actions'
 import { Auth, authCookie } from '@stacksjs/auth'
-import { rateLimit } from '@stacksjs/router'
 import User from '@stacksjs/defaults/app/Models/User.ts'
-import { clearPkceCookie, clearStateCookie, pkceFromRequest, providerFor, stateFromRequest, supportedProvider } from '../../Support/social'
-import { seeOther } from '../../Support/formResponse'
+import { dispatch } from '@stacksjs/events'
+import { log } from '@stacksjs/logging'
+import { isUniqueViolation } from '@stacksjs/orm'
+import { createCsrfCookie, rateLimit } from '@stacksjs/router'
+import { localizedLocation, seeOther } from '../../Support/formResponse'
+import {
+  clearNonceCookie,
+  clearPkceCookie,
+  clearStateCookie,
+  nonceFromRequest,
+  pkceFromRequest,
+  providerFor,
+  stateFromRequest,
+  supportedProvider,
+} from '../../Support/social'
+
+function sanitizeDisplayName(raw: unknown, fallback: string): string {
+  const cleaned = String(raw ?? '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 120)
+  return cleaned || fallback
+}
+
+function parseAppleUserName(raw: unknown): string {
+  if (!raw)
+    return ''
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw
+    const nameObj = (parsed as { name?: { firstName?: unknown, lastName?: unknown } })?.name
+    if (!nameObj || typeof nameObj !== 'object')
+      return ''
+    return [nameObj.firstName, nameObj.lastName]
+      .map(part => String(part ?? '').trim())
+      .filter(Boolean)
+      .join(' ')
+  }
+  catch {
+    return ''
+  }
+}
+
+function readCallbackParam(request: RequestInstance, key: string): string {
+  if (String(request.method || 'GET').toUpperCase() === 'POST') {
+    const body = (request as { formBody?: Record<string, unknown>, jsonBody?: Record<string, unknown> }).formBody
+      ?? (request as { jsonBody?: Record<string, unknown> }).jsonBody
+    if (body && typeof body === 'object' && key in body)
+      return String(body[key] ?? '')
+    return ''
+  }
+  return String(request.get(key) ?? '')
+}
 
 /**
- * Come back from Google or Apple, and sign the farmer in.
+ * Finish a Google or Apple sign-in.
  *
- * Three checks stand between the callback and a session:
- *
- * 1. The `state` has to match the one this browser was given on its way out.
- *    Without it, another site can walk a visitor through a callback that
- *    signs them into an account the attacker controls.
- * 2. The provider has to give us an email address. Nothing here can identify
- *    a farmer without one.
- * 3. The provider has to vouch for that email. An unverified address must
- *    never be matched against an existing account: anyone who can create an
- *    account at the provider claiming `someone@example.com` would otherwise
- *    inherit that farmer's farm.
- *
- * A matching account is signed in; a new address creates one, with a random
- * password nobody has, since these accounts are meant to come back the same
- * way (the password-reset flow issues one if they ever want the form).
+ * Security invariants enforced:
+ * 1. `state` cookie matches callback parameter.
+ * 2. Google requires PKCE verifier; Apple requires OIDC `nonce` verification
+ *    and reads parameters strictly from POST `formBody`.
+ * 3. Provider must vouch that the email is verified (`emailVerified === true`).
+ * 4. Refuses auto-linking onto an existing unverified local password account
+ *    (prevents OAuth pre-account takeover where an attacker pre-registers a
+ *    victim's email with a known password).
+ * 5. Rotates the `X-CSRF-Token` cookie on session issuance.
  */
 export default new Action({
   name: 'SocialCallbackAction',
@@ -34,25 +79,30 @@ export default new Action({
 
     const name = supportedProvider(String(request.getParam('provider') ?? ''))
     if (!name)
-      return seeOther('/login?e=failed')
+      return seeOther('/login?e=failed', request)
 
     const provider = providerFor(name)
     if (!provider)
-      return seeOther('/login?e=unavailable')
+      return seeOther('/login?e=unavailable', request)
 
-    const expected = stateFromRequest(request as unknown as { headers: Headers }, name)
-    const verifier = name === 'google' ? pkceFromRequest(request as unknown as { headers: Headers }, name) : null
-    const actual = String(request.get('state') ?? '')
-    const code = String(request.get('code') ?? '')
+    const reqWithHeaders = request as unknown as { headers: Headers }
+    const expected = stateFromRequest(reqWithHeaders, name)
+    const verifier = name === 'google' ? pkceFromRequest(reqWithHeaders, name) : null
+    const expectedNonce = name === 'apple' ? nonceFromRequest(reqWithHeaders, name) : null
+    const actual = readCallbackParam(request, 'state')
+    const code = readCallbackParam(request, 'code')
+    const appleUserField = name === 'apple' ? readCallbackParam(request, 'user') : ''
 
     const failed = (reason: string): Response => {
       const headers = new Headers({
-        'Location': `/login?e=${reason}`,
+        'Location': localizedLocation(`/login?e=${reason}`, request),
         'Cache-Control': 'private, no-store',
       })
       headers.append('Set-Cookie', clearStateCookie(name))
       if (name === 'google')
         headers.append('Set-Cookie', clearPkceCookie(name))
+      if (name === 'apple')
+        headers.append('Set-Cookie', clearNonceCookie(name))
       return new Response(null, { status: 303, headers })
     }
 
@@ -65,67 +115,98 @@ export default new Action({
       provider.withCodeVerifier(verifier)
     }
 
+    if (name === 'apple' && !expectedNonce)
+      return failed('failed')
+
     let socialUser
     try {
       const token = await provider.getAccessToken(code)
-      socialUser = await provider.getUserByToken(token)
+      socialUser = name === 'apple'
+        ? await (provider as AppleProvider).getUserByToken(token, { nonce: expectedNonce! })
+        : await provider.getUserByToken(token)
     }
-    catch {
-      // A bad code, a revoked consent, a provider outage: all the same to the
-      // farmer standing in a field, and none of them worth a stack trace.
+    catch (error) {
+      log.warn(`[SocialCallbackAction] ${name} token exchange failed: ${error instanceof Error ? error.message : String(error)}`)
       return failed('failed')
     }
 
     const email = String(socialUser?.email ?? '').trim().toLowerCase()
-    if (!email)
+    if (!email || email.length > 254)
       return failed('noemail')
 
-    // Fail closed: only link to an existing account when the provider
-    // explicitly vouches that the email address is verified.
     if (socialUser.emailVerified !== true)
       return failed('unverified')
 
     const existing = await User.where('email', email).first()
 
-    if (!existing) {
-      await User.create({
-        email,
-        name: String(socialUser.name || email.split('@')[0]),
-        // A password that cannot be guessed because nobody, including this
-        // farmer, ever knows it. Signing in happens through the provider;
-        // password reset issues a real one if they ever want the form. The
-        // model's own setter hashes it, so this is passed in the clear the
-        // way every other create does.
-        password: `${crypto.randomUUID()}${crypto.randomUUID()}`,
-        email_verified_at: new Date().toISOString(),
-      } as any)
+    // Pre-account takeover defense: never silently link or auto-verify an
+    // existing unverified local password account (an attacker could have
+    // pre-registered this email with an attacker-known password).
+    if (existing && !(existing as { email_verified_at?: unknown }).email_verified_at) {
+      log.warn(`[SocialCallbackAction] refused ${name} link onto unverified local account`)
+      return failed('unverified_local')
     }
-    else if (!(existing as { email_verified_at?: unknown }).email_verified_at && existing.id) {
-      await User.where('id', Number(existing.id)).update({
-        email_verified_at: new Date().toISOString(),
-      } as any)
+
+    let createdNew = false
+    const fallbackName = email.split('@')[0] || 'Farmer'
+    const displayName = sanitizeDisplayName(
+      socialUser.name || parseAppleUserName(appleUserField),
+      fallbackName,
+    )
+
+    if (!existing) {
+      try {
+        await User.create({
+          email,
+          name: displayName,
+          password: `${crypto.randomUUID()}${crypto.randomUUID()}`,
+          email_verified_at: new Date().toISOString(),
+        } as any)
+        createdNew = true
+      }
+      catch (error) {
+        if (!isUniqueViolation(error)) {
+          log.error(`[SocialCallbackAction] user create failed: ${error instanceof Error ? error.message : String(error)}`)
+          return failed('failed')
+        }
+      }
     }
 
     const account = existing ?? await User.where('email', email).first()
     if (!account?.id)
       return failed('failed')
 
+    // Re-check verification on concurrent race loser
+    if (!(account as { email_verified_at?: unknown }).email_verified_at)
+      return failed('unverified_local')
+
+    if (createdNew) {
+      void Promise.resolve(dispatch('user:registered', {
+        id: Number(account.id),
+        email,
+        to: email,
+        name: displayName,
+      })).catch((err) => {
+        log.warn(`[SocialCallbackAction] welcome event dispatch failed: ${err instanceof Error ? err.message : String(err)}`)
+      })
+    }
+
     const result = await Auth.loginUsingId(Number(account.id))
     if (!result)
       return failed('failed')
 
-    // Two Set-Cookie headers, appended rather than joined: the session, and
-    // the expiry of the one-shot state. Folding cookies into one header is
-    // the kind of thing that works until one of them carries a date.
     const headers = new Headers({
-      'Location': '/dashboard',
+      'Location': localizedLocation('/dashboard', request),
       'Cache-Control': 'private, no-store',
       'Vary': 'Cookie',
     })
     headers.append('Set-Cookie', authCookie(String(result.token)))
+    headers.append('Set-Cookie', createCsrfCookie(request as unknown as Request))
     headers.append('Set-Cookie', clearStateCookie(name))
     if (name === 'google')
       headers.append('Set-Cookie', clearPkceCookie(name))
+    if (name === 'apple')
+      headers.append('Set-Cookie', clearNonceCookie(name))
 
     return new Response(null, { status: 303, headers })
   },

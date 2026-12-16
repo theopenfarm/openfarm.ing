@@ -1,21 +1,18 @@
 import { Action } from '@stacksjs/actions'
+import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
-import Mission from '../../Models/Mission'
-import { farmFor } from '../../Support/dashboard'
+import { farmIdsFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
 /**
- * Call off a flight that has not happened yet.
+ * Call off a scheduled flight across any holding owned by the signed-in farmer.
  *
- * Cancelled rather than deleted: the plan said this field would be flown, and
- * a record that it was called off is worth more than a gap. `weather_cancelled`
- * is the model's existing vocabulary for a flight that was scheduled and did
- * not happen, which is exactly this — the reason differs, the state does not.
- *
- * Only a scheduled flight can be cancelled. One that has already flown is
- * history, and history is not editable from a dashboard.
+ * Uses an atomic guarded UPDATE (`WHERE status = 'scheduled'`) returning `id`
+ * so a flight that launched mid-request returns `?e=notfound` instead of
+ * falsely reporting cancellation.
  */
 export default new Action({
   name: 'FlightCancelAction',
@@ -30,36 +27,30 @@ export default new Action({
 
     const farmer = await userFromRequest(request as unknown as { headers: Headers })
     if (!farmer?.id)
-      return seeOther('/login')
+      return seeOther('/login', request)
 
-    const farm = await farmFor(Number(farmer.id))
-    if (!farm?.id)
-      return seeOther('/dashboard?e=noholding')
+    const ownedIds = await farmIdsFor(Number(farmer.id))
+    if (ownedIds.length === 0)
+      return seeOther('/dashboard?e=noholding', request)
 
-    const flightId = Number(request.get('flight_id'))
-    if (!Number.isFinite(flightId))
-      return seeOther('/dashboard/flights?e=unknown')
+    const flightId = holdingId(request.get('flight_id'))
+    if (flightId === null)
+      return seeOther('/dashboard/flights?e=unknown', request)
 
-    // Scoped by farm in the same query, so a flight belonging to someone else
-    // simply is not found.
-    const flight = await Mission
-      .where('id', flightId)
-      .where('farm_id', farm.id)
-      .where('status', 'scheduled')
-      .first()
-
-    if (!flight?.id)
-      return seeOther('/dashboard/flights?e=notfound')
-
-    await Mission
-      .where('id', Number(flight.id))
-      .where('farm_id', farm.id)
-      .where('status', 'scheduled')
-      .update({
+    const cancelled = await db.updateTable('missions')
+      .set({
         status: 'weather_cancelled',
         cancellation_reason: 'Called off from the dashboard.',
-      } as any)
+      })
+      .where('id', '=', flightId)
+      .where('farm_id', 'in', ownedIds)
+      .where('status', '=', 'scheduled')
+      .returning(['id'])
+      .executeTakeFirst()
 
-    return seeOther('/dashboard/flights?ok=cancelled')
+    if (!cancelled)
+      return seeOther('/dashboard/flights?e=notfound', request)
+
+    return seeOther('/dashboard/flights?ok=cancelled', request)
   },
 })

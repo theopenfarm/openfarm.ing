@@ -1,16 +1,14 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { pkceCookie, providerFor, stateCookie, supportedProvider } from '../../Support/social'
 import { seeOther } from '../../Support/formResponse'
+import { nonceCookie, pkceCookie, providerFor, stateCookie, supportedProvider } from '../../Support/social'
 
 /**
  * Start a Google or Apple sign-in.
  *
- * The provider classes come from `@stacksjs/socials`, so the URLs, scopes and
- * PKCE handling are the framework's. What this adds is the half OAuth cannot
- * do for you: a random `state` stashed in a short-lived, httpOnly cookie and
- * checked on the way back, which is what stops another site from driving a
- * visitor through a callback that signs them into someone else's account.
+ * Sets a short-lived, httpOnly `state` cookie for both providers, PKCE
+ * verifier for Google, and an OIDC `nonce` cookie for Apple so replay attacks
+ * against Apple's `id_token` are rejected on callback.
  */
 export default new Action({
   name: 'SocialRedirectAction',
@@ -22,13 +20,11 @@ export default new Action({
 
     const name = supportedProvider(String(request.getParam('provider') ?? ''))
     if (!name)
-      return seeOther('/login?e=failed')
+      return seeOther('/login?e=failed', request)
 
     const provider = providerFor(name)
     if (!provider)
-      // Not configured on this deployment: the buttons are hidden in that
-      // case, so this is somebody hitting the URL directly.
-      return seeOther('/login?e=unavailable')
+      return seeOther('/login?e=unavailable', request)
 
     const state = crypto.randomUUID()
     const headers = new Headers({
@@ -38,12 +34,20 @@ export default new Action({
     if (name === 'google')
       provider.enablePKCE()
 
+    let nonce: string | null = null
+    if (name === 'apple') {
+      nonce = crypto.randomUUID()
+      provider.with({ nonce })
+    }
+
     const url = await provider.withState(state).getAuthUrl()
     if (name === 'google') {
       const verifier = provider.getPkceVerifier()
       if (verifier)
         headers.append('Set-Cookie', pkceCookie(name, verifier))
     }
+    if (name === 'apple' && nonce)
+      headers.append('Set-Cookie', nonceCookie(name, nonce))
 
     headers.set('Location', url)
     headers.append('Set-Cookie', stateCookie(name, state))

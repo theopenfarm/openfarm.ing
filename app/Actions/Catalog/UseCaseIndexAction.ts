@@ -1,11 +1,8 @@
 import { Action } from '@stacksjs/actions'
 import { allUseCases, useCaseSegments } from '../../Support/catalog'
 
-/**
- * `GET /api/use-cases`
- *
- * Every operation the platform is set up for, grouped by segment.
- */
+const PUBLIC_CACHE = { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=60' }
+
 export default new Action({
   name: 'UseCaseIndexAction',
   description: 'List every operation the platform is set up for',
@@ -19,10 +16,10 @@ export default new Action({
       ? useCases.filter(u => u.segment === segment)
       : useCases
 
-    return {
+    return Response.json({
       segments: Object.entries(useCaseSegments).map(([key, meta]) => ({ key, ...meta })),
       count: filtered.length,
       data: filtered,
-    }
+    }, { headers: PUBLIC_CACHE })
   },
 })

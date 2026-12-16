@@ -1,3 +1,23 @@
+import site from '../../site.config'
+
+const NON_DEFAULT_LOCALES = (site.i18n?.locales ?? ['en']).filter(
+  locale => locale !== (site.i18n?.defaultLocale ?? 'en'),
+)
+
+function readHeader(request: unknown, name: string): string {
+  const req = request as {
+    header?: (key: string) => string | undefined
+    headers?: { get?: (key: string) => string | null, [key: string]: unknown }
+  } | null | undefined
+
+  return String(
+    req?.header?.(name)
+    ?? req?.headers?.get?.(name)
+    ?? req?.headers?.[name]
+    ?? '',
+  )
+}
+
 /**
  * Answering a form post the way the submitter asked to be answered.
  *
@@ -5,29 +25,9 @@
  * plain browser form submit (which wants to end up back on a page, not
  * staring at a JSON body). The distinguishing signal is the Accept header a
  * browser form sends: `text/html` first, and no `application/json`.
- *
- * Server-rendered redirects rather than client-side state on purpose. stx's
- * event directives bind inside client-rendered subtrees, not on server-
- * rendered markup, so an `@submit` handler on these forms never attaches;
- * and a marketing form that only works once a client bundle has hydrated is
- * a form that fails on the connection a farmer actually has.
  */
 export function wantsHtml(request: unknown): boolean {
-  // Deliberately structural and defensive: the request object differs between
-  // the router's RequestInstance and a bare Request, and this only ever needs
-  // one header off whichever one it was handed.
-  const req = request as {
-    header?: (name: string) => string | undefined
-    headers?: { get?: (name: string) => string | null, accept?: string }
-  }
-
-  const accept = String(
-    req?.header?.('accept')
-    ?? req?.headers?.get?.('accept')
-    ?? req?.headers?.accept
-    ?? '',
-  ).toLowerCase()
-
+  const accept = readHeader(request, 'accept').toLowerCase()
   if (!accept)
     return false
 
@@ -35,9 +35,69 @@ export function wantsHtml(request: unknown): boolean {
 }
 
 /**
- * 303 so the browser re-issues the follow-up as a GET: a refresh on the
- * result page must not repost the form.
+ * Derive the visitor's active locale prefix (`''`, `'/de'`, `'/nl'`) from the
+ * submitting request's `Referer` path or locale cookie so server-rendered form
+ * redirects keep German and Dutch farmers in their chosen language.
  */
-export function seeOther(location: string): Response {
-  return new Response(null, { status: 303, headers: { Location: location } })
+export function localePrefixFromRequest(request: unknown): string {
+  if (!request || NON_DEFAULT_LOCALES.length === 0)
+    return ''
+
+  const referer = readHeader(request, 'referer').trim()
+  if (referer) {
+    try {
+      const pathname = new URL(referer).pathname
+      for (const locale of NON_DEFAULT_LOCALES) {
+        if (pathname === `/${locale}` || pathname.startsWith(`/${locale}/`))
+          return `/${locale}`
+      }
+    }
+    catch {}
+  }
+
+  const cookie = readHeader(request, 'cookie')
+  if (cookie) {
+    for (const part of cookie.split(';')) {
+      const idx = part.indexOf('=')
+      if (idx === -1)
+        continue
+      const key = part.slice(0, idx).trim()
+      if (key !== 'locale' && key !== 'stx_locale')
+        continue
+      const val = part.slice(idx + 1).trim().toLowerCase()
+      if (NON_DEFAULT_LOCALES.includes(val))
+        return `/${val}`
+    }
+  }
+
+  return ''
+}
+
+export function localizedLocation(location: string, request?: unknown): string {
+  if (!request || !location.startsWith('/') || location.startsWith('//') || location.startsWith('/api/'))
+    return location
+
+  const prefix = localePrefixFromRequest(request)
+  if (!prefix)
+    return location
+
+  if (location === prefix || location.startsWith(`${prefix}/`) || location.startsWith(`${prefix}?`) || location.startsWith(`${prefix}#`))
+    return location
+
+  return location === '/' ? `${prefix}/` : `${prefix}${location}`
+}
+
+/**
+ * 303 so the browser re-issues the follow-up as a GET: a refresh on the
+ * result page must not repost the form. Always sets `Cache-Control: private, no-store`
+ * and preserves the caller's locale prefix when `request` is passed.
+ */
+export function seeOther(location: string, request?: unknown): Response {
+  return new Response(null, {
+    status: 303,
+    headers: {
+      'Location': localizedLocation(location, request),
+      'Cache-Control': 'private, no-store',
+    },
+  })
 }

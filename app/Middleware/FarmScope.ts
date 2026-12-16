@@ -29,7 +29,10 @@ export default new Middleware({
       let body: Record<string, unknown> | null = null
 
       if (contentType.includes('application/json')) {
-        const parsed: unknown = await request.json().catch(() => null)
+        const preParsed = (request as { jsonBody?: unknown }).jsonBody
+        const parsed: unknown = preParsed !== undefined
+          ? preParsed
+          : (typeof request.clone === 'function' ? await request.clone().json().catch(() => null) : null)
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
           body = parsed as Record<string, unknown>
       }

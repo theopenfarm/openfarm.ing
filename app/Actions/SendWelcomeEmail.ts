@@ -1,37 +1,38 @@
 import { Action } from '@stacksjs/actions'
-import { mail, template } from '@stacksjs/email'
-import { log } from '@stacksjs/logging'
+import SendWelcomeEmailJob from '../Jobs/SendWelcomeEmail'
+
+interface WelcomePayload {
+  to?: unknown
+  email?: unknown
+  name?: unknown
+  get?: (key: string) => unknown
+}
+
+function readField(input: WelcomePayload | null | undefined, key: 'to' | 'email' | 'name'): string {
+  if (!input)
+    return ''
+  if (typeof input.get === 'function')
+    return String(input.get(key) ?? '')
+  return String(input[key] ?? '')
+}
 
 export default new Action({
   name: 'SendWelcomeEmail',
   description: 'Sends a welcome email to newly registered users',
 
-  async handle(request) {
-    const to = String(request.get('to') || request.get('email') || '').trim().toLowerCase()
-    const name = String(request.get('name') || 'there').trim()
+  async handle(request: RequestInstance | WelcomePayload) {
+    const payload = request as WelcomePayload
+    const to = (readField(payload, 'to') || readField(payload, 'email')).trim().toLowerCase()
+    const name = readField(payload, 'name').trim() || 'there'
 
     if (!to)
       return { success: false, message: 'No recipient email provided' }
 
-    log.debug(`[action] Sending welcome email to ${to}`)
-
-    const { html, text } = await template('welcome', {
-      subject: 'Welcome to Open Farming',
-      variables: { name, email: to },
-    })
-
-    await mail.send({
-      to,
-      subject: 'Welcome to Open Farming',
-      html,
-      text,
-    })
-
-    log.info(`[action] Welcome email sent to ${to}`)
+    await SendWelcomeEmailJob.dispatch({ email: to, name })
 
     return {
       success: true,
-      message: `Welcome email sent to ${to}`,
+      message: `Welcome email queued for ${to}`,
     }
   },
 })

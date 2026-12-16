@@ -10,19 +10,20 @@ export default new Job({
   backoff: 60,
   timeout: 30,
 
-  async handle(payload: { email: string; name: string }) {
-    const { email, name } = payload
+  async handle(payload: { email: string, name: string }) {
+    const email = String(payload?.email ?? '').trim().toLowerCase()
+    const name = String(payload?.name ?? '').trim() || 'there'
 
     if (!email) {
       log.warn('[job] SendWelcomeEmail: no email provided')
       return
     }
 
-    log.debug(`[job] Sending welcome email to ${name || 'there'} <${email}>`)
+    log.debug(`[job] Sending welcome email to ${name} <${email}>`)
 
     const { html, text } = await template('welcome', {
       subject: 'Welcome to Open Farming',
-      variables: { name: name || 'there', email },
+      variables: { name, email },
     })
 
     await mail.send({
@@ -35,26 +36,3 @@ export default new Job({
     log.info(`[job] Welcome email sent to ${email}`)
   },
 })
-
-/**
- * Usage examples (no imports needed — jobs are auto-imported):
- *
- * // Dispatch to queue
- * await SendWelcomeEmail.dispatch({ email: 'user@example.com', name: 'Chris' })
- *
- * // Dispatch only if condition is met
- * await SendWelcomeEmail.dispatchIf(user.isNew, { email: user.email, name: user.name })
- *
- * // Dispatch with a 60-second delay
- * await SendWelcomeEmail.dispatchAfter(60, { email: user.email, name: user.name })
- *
- * // Execute immediately (bypass queue)
- * await SendWelcomeEmail.dispatchNow({ email: user.email, name: user.name })
- *
- * // Using the job() helper (by name, also auto-imported)
- * await job('SendWelcomeEmail', { email: 'user@example.com', name: 'Chris' })
- *   .onQueue('emails')
- *   .tries(5)
- *   .delay(30)
- *   .dispatch()
- */

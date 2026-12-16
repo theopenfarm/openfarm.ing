@@ -1,11 +1,13 @@
 import { Action } from '@stacksjs/actions'
+import { isUniqueViolation } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
 import Mission from '../../Models/Mission'
 import { requiresVisit } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
-import { farmFor } from '../../Support/dashboard'
+import { farmIdsFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
@@ -13,15 +15,9 @@ import { userFromRequest } from '../../Support/session'
 /**
  * Put one flight on the schedule, outside the cadence.
  *
- * The capability schedule covers the routine; this is the exception a farmer
- * actually needs — a block that looked wrong from the cab, a follow-up after
- * treatment, a check before a contractor arrives. The flight is created in
- * `scheduled`, exactly as the nightly job would create it, so operations sees
- * one queue rather than two.
- *
- * The field is re-read from the caller's own holding before anything is
- * written: a posted id that belongs to another farm is not an error to report
- * back in detail, it is simply not their field.
+ * Authorizes across all holdings owned by the signed-in farmer, refuses
+ * archived/fallow fields, and enforces field-level scope on visit-gated
+ * capabilities so an approval for Field A cannot schedule flights over Field B.
  */
 export default new Action({
   name: 'FlightScheduleAction',
@@ -36,36 +32,45 @@ export default new Action({
 
     const farmer = await userFromRequest(request as unknown as { headers: Headers })
     if (!farmer?.id)
-      return seeOther('/login')
+      return seeOther('/login', request)
 
-    const farm = await farmFor(Number(farmer.id))
-    if (!farm?.id)
-      return seeOther('/dashboard?e=noholding')
+    const ownedIds = await farmIdsFor(Number(farmer.id))
+    if (ownedIds.length === 0)
+      return seeOther('/dashboard?e=noholding', request)
 
     const purpose = String(request.get('purpose') ?? '').trim()
     const disallowedAdHoc = new Set(['automated-herding', 'sustainability-dashboard', 'field-assistant'])
     if (!features.some(feature => feature.slug === purpose) || disallowedAdHoc.has(purpose))
-      return seeOther('/dashboard/flights?e=unknown')
+      return seeOther('/dashboard/flights?e=unknown', request)
 
-    if (requiresVisit(purpose)) {
-      const approved = await FarmCapability
-        .where('farm_id', Number(farm.id))
-        .where('feature_slug', purpose)
-        .where('status', 'active')
-        .first()
-      if (!approved?.id)
-        return seeOther('/dashboard/flights?e=approval')
-    }
-
-    const fieldId = Number(request.get('field_id'))
-    const field = Number.isFinite(fieldId)
-      ? await Field.where('id', fieldId).where('farm_id', farm.id).first()
+    const fieldId = holdingId(request.get('field_id'))
+    const field = fieldId
+      ? await Field
+          .where('id', fieldId)
+          .whereIn('farm_id', ownedIds)
+          .where('status', 'active')
+          .first()
       : null
 
     if (!field?.id)
-      return seeOther('/dashboard/flights?e=field')
+      return seeOther('/dashboard/flights?e=field', request)
 
-    // A field that already has this flight waiting does not need a second one.
+    const fieldFarmId = Number((field as any).farm_id)
+
+    if (requiresVisit(purpose)) {
+      const approvals = await FarmCapability
+        .where('farm_id', fieldFarmId)
+        .where('feature_slug', purpose)
+        .where('status', 'active')
+        .get() as any[]
+
+      const coversField = approvals.some(
+        row => row.field_id == null || Number(row.field_id) === Number(field.id),
+      )
+      if (!coversField)
+        return seeOther('/dashboard/flights?e=approval', request)
+    }
+
     const waiting = await Mission
       .where('field_id', Number(field.id))
       .where('purpose', purpose)
@@ -73,17 +78,24 @@ export default new Action({
       .first()
 
     if (waiting?.id)
-      return seeOther('/dashboard/flights?ok=already')
+      return seeOther('/dashboard/flights?ok=already', request)
 
-    await Mission.create({
-      farm_id: farm.id,
-      field_id: Number(field.id),
-      purpose,
-      status: 'scheduled',
-      hectares_covered: Number((field as any).hectares ?? 0),
-      summary: 'Requested from the dashboard.',
-    } as any)
+    try {
+      await Mission.create({
+        farm_id: fieldFarmId,
+        field_id: Number(field.id),
+        purpose,
+        status: 'scheduled',
+        hectares_covered: Number((field as any).hectares ?? 0),
+        summary: 'Requested from the dashboard.',
+      } as any)
+    }
+    catch (error) {
+      if (isUniqueViolation(error))
+        return seeOther('/dashboard/flights?ok=already', request)
+      throw error
+    }
 
-    return seeOther('/dashboard/flights?ok=scheduled')
+    return seeOther('/dashboard/flights?ok=scheduled', request)
   },
 })

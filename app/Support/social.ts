@@ -16,9 +16,10 @@ export type ProviderName = 'google' | 'apple'
 
 const PROVIDERS: ProviderName[] = ['google', 'apple']
 
-/** The `state` and PKCE cookies: short-lived, httpOnly, and per provider. */
+/** The `state`, PKCE, and OIDC `nonce` cookies: short-lived, httpOnly, and per provider. */
 const STATE_PREFIX = 'of_oauth_'
 const PKCE_PREFIX = 'of_oauth_pkce_'
+const NONCE_PREFIX = 'of_oauth_nonce_'
 
 export function supportedProvider(value: string): ProviderName | null {
   return PROVIDERS.includes(value as ProviderName) ? (value as ProviderName) : null
@@ -134,6 +135,20 @@ export function clearPkceCookie(name: ProviderName): string {
   return `${PKCE_PREFIX}${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=${sameSite}${secure}`
 }
 
+export function nonceCookie(name: ProviderName, nonce: string): string {
+  const needsNone = name === 'apple'
+  const secure = needsNone || shouldSecureAuthCookie() ? '; Secure' : ''
+  const sameSite = needsNone ? 'None' : 'Lax'
+  return `${NONCE_PREFIX}${name}=${encodeURIComponent(nonce)}; Path=/; Max-Age=600; HttpOnly; SameSite=${sameSite}${secure}`
+}
+
+export function clearNonceCookie(name: ProviderName): string {
+  const needsNone = name === 'apple'
+  const secure = needsNone || shouldSecureAuthCookie() ? '; Secure' : ''
+  const sameSite = needsNone ? 'None' : 'Lax'
+  return `${NONCE_PREFIX}${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=${sameSite}${secure}`
+}
+
 function readCookieValue(header: string | null, cookieName: string): string | null {
   if (!header)
     return null
@@ -168,4 +183,9 @@ export function stateFromRequest(request: { headers: Headers }, name: ProviderNa
 /** The PKCE code verifier issued for this browser when it left for the provider. */
 export function pkceFromRequest(request: { headers: Headers }, name: ProviderName): string | null {
   return readCookieValue(request.headers.get('cookie'), `${PKCE_PREFIX}${name}`)
+}
+
+/** The OIDC nonce issued for this browser when it left for the provider. */
+export function nonceFromRequest(request: { headers: Headers }, name: ProviderName): string | null {
+  return readCookieValue(request.headers.get('cookie'), `${NONCE_PREFIX}${name}`)
 }

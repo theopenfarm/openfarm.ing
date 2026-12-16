@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import Detection from '../Models/Detection'
 import Farm from '../Models/Farm'
@@ -12,9 +13,6 @@ import TreatmentMap from '../Models/TreatmentMap'
  * fields, their own flights and nothing else. The demonstration farm has no
  * owner, so it appears on no dashboard, which is what keeps the worked
  * example out of somebody's real numbers.
- *
- * Each query is guarded on its own. A dashboard that 500s because one panel's
- * table is empty is worse than a dashboard with one empty panel.
  */
 export interface DashboardField {
   name: string
@@ -41,6 +39,10 @@ export interface Dashboard {
   totals: { fields: number, hectares: number, detections: number, treatedHectares: number }
 }
 
+const MAX_FLIGHTS_LIST = 200
+const MAX_DETECTIONS_LIST = 250
+const SQLITE_IN_CHUNK = 400
+
 /** ISO day, the one date format every locale on this site reads the same way. */
 function day(value: unknown): string {
   if (!value)
@@ -64,19 +66,43 @@ async function safely<T, F>(run: () => T, fallback: F): Promise<Awaited<T> | F> 
   }
 }
 
+function chunkIds(ids: number[], size = SQLITE_IN_CHUNK): number[][] {
+  const chunks: number[][] = []
+  for (let i = 0; i < ids.length; i += size)
+    chunks.push(ids.slice(i, i + size))
+  return chunks
+}
+
+/** All holdings owned by `userId`, ordered deterministically by ascending id. */
+export async function farmIdsFor(userId: number): Promise<number[]> {
+  if (!userId)
+    return []
+
+  const rows = await safely(
+    () => Farm.where('user_id', userId).orderBy('id', 'asc').get(),
+    [] as any[],
+  )
+  return rows
+    .map(row => Number(row.id))
+    .filter(id => Number.isSafeInteger(id) && id > 0)
+}
+
 /**
- * The holding a farmer manages.
+ * The primary holding a farmer manages (deterministic lowest `id`).
  *
- * Every scoped read and every write goes through this: a farmer's identity is
- * the only input, so no request can name a farm and therefore none can name
- * somebody else's. The demonstration farm has no owner and is returned to
- * nobody.
+ * For ID-addressed mutations (cancelling a flight, resolving a detection,
+ * aborting/authorising a herding move), actions authorize against all
+ * `farmIdsFor(userId)` so farmers with multiple holdings are never locked out.
  */
-export async function farmFor(userId: number): Promise<{ id: number, name: string } | null> {
+export async function farmFor(userId: number, requestedFarmId?: number | null): Promise<{ id: number, name: string } | null> {
   if (!userId)
     return null
 
-  const farm = await safely(() => Farm.where('user_id', userId).first(), null)
+  const query = Farm.where('user_id', userId)
+  const farm = requestedFarmId && Number.isSafeInteger(requestedFarmId) && requestedFarmId > 0
+    ? await safely(() => query.where('id', requestedFarmId).first(), null)
+    : await safely(() => query.orderBy('id', 'asc').first(), null)
+
   if (!farm?.id)
     return null
 
@@ -96,25 +122,29 @@ export async function fieldsFor(farmId: number): Promise<{ id: number, name: str
 }
 
 /**
- * Flights, newest first, with the field they cover.
- *
- * Scheduled ones come back too: a farmer needs to see what is coming as much
- * as what has been flown, and the capability schedule is what puts them there.
+ * Flights, newest first (capped to prevent unbounded memory loads), with the
+ * field they cover and per-mission detection count.
  */
-export async function flightsFor(farmId: number): Promise<{ id: number, field: string, purpose: string, status: string, flownOn: string, hectares: number, detections: number }[]> {
-  const rows = await safely(() => Mission.where('farm_id', farmId).orderByDesc('id').get(), [])
+export async function flightsFor(farmId: number, limit = MAX_FLIGHTS_LIST): Promise<{ id: number, field: string, purpose: string, status: string, flownOn: string, hectares: number, detections: number }[]> {
+  const rows = await safely(() => Mission.where('farm_id', farmId).orderByDesc('id').limit(limit).get(), [])
   const fields = await safely(() => Field.where('farm_id', farmId).get(), [])
   const names = new Map(fields.map(field => [Number(field.id), String(field.name ?? '')]))
 
-  const missionIds = rows.map(row => Number(row.id))
-  const detections = missionIds.length > 0
-    ? await safely(() => Detection.whereIn('mission_id', missionIds).get(), [])
-    : []
-
+  const missionIds = rows.map(row => Number(row.id)).filter(id => Number.isSafeInteger(id) && id > 0)
   const found = new Map<number, number>()
-  for (const detection of detections) {
-    const id = Number(detection.mission_id)
-    found.set(id, (found.get(id) ?? 0) + 1)
+
+  for (const chunk of chunkIds(missionIds)) {
+    const counts = await safely(
+      () => db.selectFrom('detections')
+        .select(['mission_id'])
+        .where('mission_id', 'in', chunk)
+        .execute(),
+      [] as { mission_id?: unknown }[],
+    )
+    for (const row of counts) {
+      const id = Number(row.mission_id)
+      found.set(id, (found.get(id) ?? 0) + 1)
+    }
   }
 
   return rows.map(row => ({
@@ -129,23 +159,30 @@ export async function flightsFor(farmId: number): Promise<{ id: number, field: s
 }
 
 /**
- * Everything the flights found, for triage.
- *
- * `open` and `review` still want a decision; `treated` and `dismissed` are
- * closed, and which of the two it was is kept because it tells the next flight
- * whether to look at that patch again.
+ * Recent findings across the holding's flights, newest first and bounded.
  */
-export async function detectionsFor(farmId: number): Promise<{ id: number, kind: string, label: string, severity: string, status: string, field: string, foundOn: string }[]> {
-  const flights = await safely(() => Mission.where('farm_id', farmId).get(), [])
-  const ids = flights.map(flight => Number(flight.id))
-  if (ids.length === 0)
-    return []
-
-  const flownAt = new Map(flights.map(flight => [Number(flight.id), day(flight.flown_at)]))
+export async function detectionsFor(farmId: number, limit = MAX_DETECTIONS_LIST): Promise<{ id: number, kind: string, label: string, severity: string, status: string, field: string, foundOn: string }[]> {
   const fields = await safely(() => Field.where('farm_id', farmId).get(), [])
   const names = new Map(fields.map(field => [Number(field.id), String(field.name ?? '')]))
 
-  const rows = await safely(() => Detection.whereIn('mission_id', ids).get(), [])
+  const rows = await safely(
+    () => db.selectFrom('detections')
+      .innerJoin('missions', 'missions.id', '=', 'detections.mission_id')
+      .select([
+        'detections.id as id',
+        'detections.kind as kind',
+        'detections.label as label',
+        'detections.severity as severity',
+        'detections.status as status',
+        'detections.field_id as field_id',
+        'missions.flown_at as flown_at',
+      ])
+      .where('missions.farm_id', '=', farmId)
+      .orderBy('detections.id', 'desc')
+      .limit(limit)
+      .execute(),
+    [] as Record<string, unknown>[],
+  )
 
   return rows.map(row => ({
     id: Number(row.id),
@@ -154,7 +191,7 @@ export async function detectionsFor(farmId: number): Promise<{ id: number, kind:
     severity: String(row.severity ?? ''),
     status: String(row.status ?? ''),
     field: names.get(Number(row.field_id)) ?? '',
-    foundOn: flownAt.get(Number(row.mission_id)) ?? '',
+    foundOn: day(row.flown_at),
   }))
 }
 
@@ -169,37 +206,62 @@ export async function dashboardFor(userId: number): Promise<Dashboard> {
   if (!userId)
     return empty
 
-  const farm = await safely(() => Farm.where('user_id', userId).first(), null)
+  const farm = await safely(() => Farm.where('user_id', userId).orderBy('id', 'asc').first(), null)
   if (!farm?.id)
     return empty
 
   const farmId = Number(farm.id)
   const fieldRows = await safely(() => Field.where('farm_id', farmId).orderBy('name').get(), [])
-  const missionRows = await safely(() => Mission.where('farm_id', farmId).orderByDesc('flown_at').get(), [])
+  // Order by id desc so newly scheduled flights (with NULL flown_at) appear
+  // at the top alongside recently flown missions rather than being pushed off.
+  const recentMissions = await safely(() => Mission.where('farm_id', farmId).orderByDesc('id').limit(8).get(), [])
+  const completedMissions = await safely(
+    () => db.selectFrom('missions')
+      .select(['field_id', 'flown_at'])
+      .where('farm_id', '=', farmId)
+      .where('status', '=', 'complete')
+      .orderBy('flown_at', 'desc')
+      .execute(),
+    [] as { field_id?: unknown, flown_at?: unknown }[],
+  )
 
-  // One query per collection rather than per field: a holding with forty
-  // blocks would otherwise issue eighty queries to draw one table.
-  const missionIds = missionRows.map(row => Number(row.id))
-  const detections = missionIds.length
-    ? await safely(() => Detection.whereIn('mission_id', missionIds).get(), [])
-    : []
-  const maps = missionIds.length
-    ? await safely(() => TreatmentMap.whereIn('mission_id', missionIds).get(), [])
-    : []
+  // Pull only lightweight ID/metric columns via joins instead of full ORM models
+  // and without huge `WHERE mission_id IN (...)` bind arrays.
+  const detectionSummary = await safely(
+    () => db.selectFrom('detections')
+      .innerJoin('missions', 'missions.id', '=', 'detections.mission_id')
+      .select(['detections.field_id as field_id', 'detections.mission_id as mission_id'])
+      .where('missions.farm_id', '=', farmId)
+      .execute(),
+    [] as { field_id?: unknown, mission_id?: unknown }[],
+  )
+
+  const mapRows = await safely(
+    () => db.selectFrom('treatment_maps')
+      .innerJoin('missions', 'missions.id', '=', 'treatment_maps.mission_id')
+      .select([
+        'treatment_maps.field_id as field_id',
+        'treatment_maps.treated_hectares as treated_hectares',
+        'treatment_maps.status as status',
+      ])
+      .where('missions.farm_id', '=', farmId)
+      .execute(),
+    [] as { field_id?: unknown, treated_hectares?: unknown, status?: unknown }[],
+  )
 
   const detectionsByField = new Map<number, number>()
   const detectionsByMission = new Map<number, number>()
-  for (const detection of detections) {
-    const fieldId = Number(detection.field_id)
-    const missionId = Number(detection.mission_id)
+  for (const row of detectionSummary) {
+    const fieldId = Number(row.field_id)
+    const missionId = Number(row.mission_id)
     detectionsByField.set(fieldId, (detectionsByField.get(fieldId) ?? 0) + 1)
     detectionsByMission.set(missionId, (detectionsByMission.get(missionId) ?? 0) + 1)
   }
 
   const treatedByField = new Map<number, number>()
   let treatedTotal = 0
-  for (const map of maps) {
-    const status = String((map as { status?: unknown }).status ?? 'ready')
+  for (const map of mapRows) {
+    const status = String(map.status ?? 'ready')
     if (status === 'draft' || status === 'superseded')
       continue
     const fieldId = Number(map.field_id)
@@ -209,14 +271,11 @@ export async function dashboardFor(userId: number): Promise<Dashboard> {
   }
 
   const lastFlownByField = new Map<number, string>()
-  for (const mission of missionRows) {
-    if (String(mission.status ?? '') !== 'complete')
-      continue
+  for (const mission of completedMissions) {
     const flown = day(mission.flown_at)
     if (!flown)
       continue
     const fieldId = Number(mission.field_id)
-    // Missions come back newest first, so the first completed flight wins.
     if (!lastFlownByField.has(fieldId))
       lastFlownByField.set(fieldId, flown)
   }
@@ -237,13 +296,17 @@ export async function dashboardFor(userId: number): Promise<Dashboard> {
     }
   })
 
-  const flights: DashboardFlight[] = missionRows.slice(0, 8).map(row => ({
+  const flights: DashboardFlight[] = recentMissions.map(row => ({
     field: fieldNames.get(Number(row.field_id)) ?? '',
     flownOn: day(row.flown_at),
     status: String(row.status ?? ''),
     detections: detectionsByMission.get(Number(row.id)) ?? 0,
     hectares: Number(row.hectares_covered ?? 0),
   }))
+
+  // Keep Detection & TreatmentMap imports used by ORM metadata registration if needed
+  void Detection
+  void TreatmentMap
 
   return {
     farm: {
@@ -257,7 +320,7 @@ export async function dashboardFor(userId: number): Promise<Dashboard> {
     totals: {
       fields: fields.length,
       hectares: round(fields.reduce((sum, field) => sum + field.hectares, 0)),
-      detections: detections.length,
+      detections: detectionSummary.length,
       treatedHectares: round(treatedTotal),
     },
   }

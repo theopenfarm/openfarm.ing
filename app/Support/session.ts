@@ -1,4 +1,5 @@
 import { Auth, authCookieName } from '@stacksjs/auth'
+import { log } from '@stacksjs/logging'
 
 /**
  * Who is signed in, for a server-rendered page or action.
@@ -30,6 +31,40 @@ export async function userFromRequest(request: { headers?: Headers } | null | un
     return null
 
   return resolve(token)
+}
+
+/**
+ * Extract every distinct auth-cookie token (plus any `Authorization: Bearer`
+ * token) carried by `request` so sign-out revokes all of them cleanly even when
+ * duplicate path/domain cookies exist.
+ */
+export function allSessionTokensFromRequest(request: { headers?: Headers } | null | undefined): string[] {
+  const tokens = new Set<string>()
+  const cookieHeader = request?.headers?.get?.('cookie') ?? ''
+  const cookieName = authCookieName()
+
+  for (const part of cookieHeader.split(';')) {
+    const index = part.indexOf('=')
+    if (index === -1)
+      continue
+    if (part.slice(0, index).trim() !== cookieName)
+      continue
+    try {
+      const value = decodeURIComponent(part.slice(index + 1).trim())
+      if (value.length > 0)
+        tokens.add(value)
+    }
+    catch {}
+  }
+
+  const authHeader = request?.headers?.get?.('authorization')?.trim() ?? ''
+  if (/^bearer\s+/i.test(authHeader)) {
+    const bearer = authHeader.replace(/^bearer\s+/i, '').trim()
+    if (bearer.length > 0)
+      tokens.add(bearer)
+  }
+
+  return [...tokens]
 }
 
 /** Pull one cookie out of a Cookie header safely (last match wins). */
@@ -71,7 +106,8 @@ async function resolve(token: string): Promise<SignedInFarmer | null> {
       emailVerified: Boolean((user as { email_verified_at?: unknown }).email_verified_at),
     }
   }
-  catch {
+  catch (error) {
+    log.warn(`[session] token resolution failed: ${error instanceof Error ? error.message : String(error)}`)
     return null
   }
 }

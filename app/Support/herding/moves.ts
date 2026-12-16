@@ -3,24 +3,23 @@
  *
  * The endpoints in `app/Actions/Herding/` are thin on purpose: each one reads a
  * request, calls one function here and turns the answer into a response. The
- * decisions - which fields a caller may name, what the corridor looks like,
- * whether a transition is legal, what the envelope was at the moment somebody
- * said yes - all live here, where a test can reach them without an HTTP layer.
+ * decisions - which fields a caller may name, what hazards and surveyed gates
+ * belong to those blocks, whether the mob has finished its mandatory rest
+ * window, whether weather/THI and species habituation allow flight, and the
+ * complete welfare envelope frozen at authorisation - all live here.
  *
  * Every function takes the farm id the caller has already been narrowed to.
- * None of them accepts a farm from the request, for the same reason
- * `app/Support/dashboard.ts` does not: a herding move drives somebody's
- * animals across their ground, and an endpoint that took the holding on trust
- * would let one account do that to another's stock.
+ * None of them accepts a farm from the request.
  */
 
+import type { EnvelopeContext, WeatherConditions } from './envelope'
 import type { Ring, Vec } from './geometry'
 import type { Corridor } from './planner'
 import type { MoveAction } from './state'
 import Field from '../../Models/Field'
 import Herd from '../../Models/Herd'
 import HerdMove from '../../Models/HerdMove'
-import { envelopeFor } from './envelope'
+import { assessPreflightWelfare, envelopeFor } from './envelope'
 import { ringCentroid, vec } from './geometry'
 import { corridorClearanceM, planCorridor } from './planner'
 import { expiryFrom, hasExpired, transition } from './state'
@@ -30,8 +29,18 @@ export interface MoveResult {
   /** The row, as the API serves it. */
   move?: Record<string, unknown>
   error?: string
+  /** Non-blocking welfare advisories surfaced to the operator. */
+  warnings?: string[]
   /** HTTP status the caller should answer with. */
   status?: number
+}
+
+export interface SurveyedGate {
+  toFieldId: number
+  x: number
+  y: number
+  widthM?: number
+  label?: string
 }
 
 export interface PlanRequest {
@@ -39,18 +48,14 @@ export interface PlanRequest {
   herdId: number
   toFieldId: number
   reason?: string
-  /**
-   * Where the fence opens between the two blocks, in normalised space.
-   *
-   * Optional, and the fallback is the midpoint between the two block centroids.
-   * That is a guess, and it is flagged as one on the plan rather than dressed
-   * up: a real deployment surveys its gates once and stores them, and until it
-   * has, a farmer looking at the proposed corridor is the check.
-   */
+  /** Optional explicit gate override, in normalised field space. */
   gate?: Vec
+  /** Optional weather conditions to evaluate pre-flight welfare against. */
+  weather?: WeatherConditions
 }
 
 const REASONS = new Set(['rotation', 'gather', 'hazard', 'fence_breach', 'weather', 'manual'])
+const EMERGENCY_REASONS = new Set(['hazard', 'fence_breach'])
 
 /** Parse a stored boundary ring, tolerating the empty and the malformed. */
 function ring(value: unknown): Ring {
@@ -68,19 +73,130 @@ function ring(value: unknown): Ring {
       .filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
   }
   catch {
-    // A boundary nobody can read is a boundary the planner treats as absent,
-    // which falls back to the block centroid. Better than refusing the move.
     return []
   }
 }
 
 /**
+ * Parse hazard exclusion rings from a field's `exclusions` JSON column.
+ * Supports both raw ring arrays (`[[[x, y], ...]]`) and labelled entries
+ * (`[{ label, kind, ring: [[x, y], ...] }]`).
+ */
+export function parseExclusions(...values: unknown[]): Ring[] {
+  const rings: Ring[] = []
+  for (const value of values) {
+    if (!value)
+      continue
+    try {
+      const parsed = typeof value === 'string' ? JSON.parse(value) : value
+      if (!Array.isArray(parsed))
+        continue
+      for (const item of parsed) {
+        const candidate = (item && typeof item === 'object' && !Array.isArray(item) && 'ring' in item)
+          ? ring((item as { ring?: unknown }).ring)
+          : ring(item)
+        if (candidate.length >= 3)
+          rings.push(candidate)
+      }
+    }
+    catch {
+      // Malformed exclusion JSON is ignored rather than crashing planning.
+    }
+  }
+  return rings
+}
+
+/** Parse surveyed gates from a field's `gates` JSON column. */
+export function parseGates(value: unknown): SurveyedGate[] {
+  if (!value)
+    return []
+
+  try {
+    const parsed = typeof value === 'string' ? JSON.parse(value) : value
+    if (!Array.isArray(parsed))
+      return []
+
+    const gates: SurveyedGate[] = []
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object')
+        continue
+      const rec = item as Record<string, unknown>
+      const toFieldId = Number(rec.to_field_id ?? rec.toFieldId ?? 0)
+      const x = Number(rec.x)
+      const y = Number(rec.y)
+      if (!Number.isFinite(toFieldId) || toFieldId <= 0 || !Number.isFinite(x) || !Number.isFinite(y))
+        continue
+      const widthM = rec.width_m != null || rec.widthM != null ? Number(rec.width_m ?? rec.widthM) : undefined
+      gates.push({
+        toFieldId,
+        x,
+        y,
+        widthM: widthM != null && Number.isFinite(widthM) && widthM > 0 ? widthM : undefined,
+        label: rec.label != null ? String(rec.label) : undefined,
+      })
+    }
+    return gates
+  }
+  catch {
+    return []
+  }
+}
+
+/** Find a surveyed gate connecting `fromFieldId` and `toFieldId` on either parcel. */
+export function findSurveyedGate(
+  fromGatesRaw: unknown,
+  toGatesRaw: unknown,
+  fromFieldId: number,
+  toFieldId: number,
+): SurveyedGate | null {
+  const fromMatch = parseGates(fromGatesRaw).find(g => g.toFieldId === toFieldId)
+  if (fromMatch)
+    return fromMatch
+  const toMatch = parseGates(toGatesRaw).find(g => g.toFieldId === fromFieldId)
+  if (toMatch)
+    return { ...toMatch, toFieldId }
+  return null
+}
+
+/** Build the ethological & physiological context for `envelopeFor` from a Herd row. */
+export function envelopeContextForHerd(herd: Record<string, unknown> | null | undefined, weather?: WeatherConditions): EnvelopeContext {
+  return {
+    species: herd?.species ? String(herd.species) : 'cattle',
+    hasYoungAtFoot: Boolean(herd?.has_young_at_foot),
+    heavilyPregnant: Boolean(herd?.heavily_pregnant),
+    lactatingDairy: Boolean(herd?.lactating_dairy),
+    droneHabituated: Boolean(herd?.drone_habituated),
+    observedFlightZoneM: Number(herd?.observed_flight_zone_m ?? 0) || undefined,
+    weather,
+  }
+}
+
+/**
+ * Check whether the mob is still inside its mandatory post-move rest period
+ * from a recently completed or aborted move.
+ */
+async function restCooldownMinutesRemaining(herdId: number, now: Date): Promise<number> {
+  const recent = await HerdMove
+    .where('herd_id', herdId)
+    .whereIn('status', ['complete', 'aborted'])
+    .orderByDesc('id')
+    .first() as any
+
+  if (!recent?.completed_at)
+    return 0
+
+  const finishedAt = new Date(String(recent.completed_at)).getTime()
+  const restMinutes = Number(recent.rest_after_minutes ?? 120)
+  const validRest = Number.isFinite(restMinutes) && restMinutes > 0 ? restMinutes : 120
+  if (!Number.isFinite(finishedAt))
+    return 0
+
+  const remainingMs = finishedAt + validRest * 60_000 - now.getTime()
+  return remainingMs > 0 ? Math.ceil(remainingMs / 60_000) : 0
+}
+
+/**
  * How many metres one unit of normalised space is worth.
- *
- * Derived from the two blocks' own areas rather than fixed, because standoff
- * is measured in metres and the same 0.03 units is 20 m on a paddock and 90 m
- * on a hill block. Getting this wrong would silently rescale every welfare
- * limit, so it is computed from the acreage the farmer already told us.
  */
 export function metresPerUnitFor(fromHectares: number, toHectares: number): number {
   const a = Number.isFinite(Number(fromHectares)) && Number(fromHectares) > 0 ? Number(fromHectares) : 0
@@ -141,12 +257,8 @@ export function corridorFor(
 
 /**
  * Propose a move. Writes a row in `planned` and nothing else happens.
- *
- * Deliberately cheap and reversible: planning is what the nightly job does
- * unattended, so it must not be able to start anything. The row it leaves is
- * a proposal a person looks at.
  */
-export async function planMove(request: PlanRequest): Promise<MoveResult> {
+export async function planMove(request: PlanRequest, now = new Date()): Promise<MoveResult> {
   const { farmId, herdId, toFieldId } = request
   const reason = String(request.reason ?? 'rotation')
 
@@ -175,9 +287,6 @@ export async function planMove(request: PlanRequest): Promise<MoveResult> {
   if (!from?.id)
     return { ok: false, status: 422, error: 'The block that mob is on is not on this holding.' }
 
-  // A mob with a move already waiting does not need a second one. Same
-  // reasoning as the duplicate check in FlightScheduleAction: a job that runs
-  // twice must not fill somebody's morning with proposals.
   const waiting = await HerdMove
     .where('herd_id', Number(herd.id))
     .whereIn('status', ['planned', 'authorised', 'flying'])
@@ -186,16 +295,41 @@ export async function planMove(request: PlanRequest): Promise<MoveResult> {
   if (waiting?.id)
     return { ok: false, status: 409, error: 'That mob already has a move planned or under way.' }
 
+  // Enforce mandatory rest cooldown after recent completed or aborted moves
+  // (emergency fence_breach / hazard moves may proceed with caution).
+  if (!EMERGENCY_REASONS.has(reason)) {
+    const restLeft = await restCooldownMinutesRemaining(Number(herd.id), now)
+    if (restLeft > 0) {
+      return {
+        ok: false,
+        status: 409,
+        error: `This mob is still inside its mandatory rest period (${restLeft} minute(s) remaining).`,
+      }
+    }
+  }
+
+  const context = envelopeContextForHerd(herd, request.weather)
+  const envelope = envelopeFor(herd.pressure_profile, context)
+  const preflight = assessPreflightWelfare(envelope, context)
+  if (!preflight.ok)
+    return { ok: false, status: 422, error: preflight.blockReasons[0]!, warnings: preflight.warnings }
+
+  // Pull real parcel hazards and any surveyed gate connecting these two blocks.
+  const exclusions = parseExclusions(from.exclusions, to.exclusions)
+  const surveyed = request.gate
+    ? null
+    : findSurveyedGate(from.gates, to.gates, fromFieldId, Number(to.id))
+  const gate = request.gate ?? (surveyed ? vec(surveyed.x, surveyed.y) : undefined)
+
   const head = Number(herd.head_count ?? 0)
   const metresPerUnit = metresPerUnitFor(Number(from.hectares ?? 0), Number(to.hectares ?? 0))
-  const planned = corridorFor(ring(from.boundary), ring(to.boundary), head, metresPerUnit, [], request.gate)
-  const envelope = envelopeFor(herd.pressure_profile)
+  const planned = corridorFor(ring(from.boundary), ring(to.boundary), head, metresPerUnit, exclusions, gate)
 
   const clearanceText = Number.isFinite(planned.clearanceM)
     ? `, ${planned.clearanceM} m clear of the nearest hazard.`
     : ', with no recorded hazards along the corridor.'
   const summary = planned.gateAssumed
-    ? `Route assumes the gate is midway between the two blocks. Check it before authorising.`
+    ? `Route assumes the gate is midway between the two blocks${clearanceText} Check it before authorising.`
     : `Route planned through the recorded gate${clearanceText}`
 
   const move = await HerdMove.create({
@@ -205,30 +339,47 @@ export async function planMove(request: PlanRequest): Promise<MoveResult> {
     to_field_id: Number(to.id),
     reason,
     status: 'planned',
-    corridor: JSON.stringify({ ...planned.corridor, gate: planned.gate, assumed: planned.gateAssumed }),
-    exclusions: '[]',
-    // The envelope is written now and frozen at authorisation. Writing it here
-    // too means the plan a farmer reads already shows what it would be flown
-    // under, rather than a blank they have to imagine.
+    corridor: JSON.stringify({
+      ...planned.corridor,
+      gate: planned.gate,
+      gateWidthM: surveyed?.widthM,
+      assumed: planned.gateAssumed,
+    }),
+    exclusions: JSON.stringify(exclusions),
     min_standoff_m: envelope.minStandoffM,
     max_mob_speed_ms: envelope.maxMobSpeedMs,
     max_drive_minutes: envelope.maxDriveMinutes,
     rest_after_minutes: envelope.restAfterMinutes,
+    min_altitude_m: envelope.minAltitudeM,
+    max_altitude_m: envelope.maxAltitudeM,
+    max_distress_ratio: envelope.maxDistressRatio,
+    max_received_spl_db: envelope.maxReceivedSplDb,
+    max_drone_speed_ms: envelope.maxApproachSpeedMs,
+    max_ease_offs: envelope.maxEaseOffs,
+    envelope_snapshot: JSON.stringify(envelope),
+    weather_snapshot: JSON.stringify(request.weather ?? {}),
     head_before: head,
     summary,
   } as any)
 
-  return { ok: true, move: move as any }
+  return { ok: true, move: move as any, warnings: preflight.warnings }
 }
 
 /**
  * The human act.
  *
- * Freezes the envelope onto the row and opens a window. From here the move may
- * fly; before here it may not, and no other function in this module can put it
- * in that state.
+ * Freezes the complete welfare envelope onto the row and opens an authorisation
+ * window. Refuses if the mob is inside a mandatory rest window or if pre-flight
+ * welfare gates (heat stress THI, high wind, icy footing, low light, or
+ * unhabituated horses) fail.
  */
-export async function authoriseMove(farmId: number, moveId: number, userId: number, now = new Date()): Promise<MoveResult> {
+export async function authoriseMove(
+  farmId: number,
+  moveId: number,
+  userId: number,
+  now = new Date(),
+  weather?: WeatherConditions,
+): Promise<MoveResult> {
   const move = await HerdMove.where('id', Number(moveId)).where('farm_id', farmId).first() as any
   if (!move?.id)
     return { ok: false, status: 404, error: 'No such move on this holding.' }
@@ -238,14 +389,24 @@ export async function authoriseMove(farmId: number, moveId: number, userId: numb
     return { ok: false, status: 409, error: step.error }
 
   const herd = await Herd.where('id', Number(move.herd_id)).first() as any
-  const envelope = envelopeFor(herd?.pressure_profile)
 
-  /*
-   * The envelope is copied onto the row rather than read from config when the
-   * aircraft launches. Somebody agreed to a drone working their stock under
-   * these numbers; a settings change tomorrow must not be able to rewrite what
-   * they agreed to, and an audit a year from now has to read the same figures.
-   */
+  if (!EMERGENCY_REASONS.has(String(move.reason ?? ''))) {
+    const restLeft = await restCooldownMinutesRemaining(Number(move.herd_id), now)
+    if (restLeft > 0) {
+      return {
+        ok: false,
+        status: 409,
+        error: `This mob is still resting from its last move (${restLeft} minute(s) remaining before another drive may be authorised).`,
+      }
+    }
+  }
+
+  const context = envelopeContextForHerd(herd, weather)
+  const envelope = envelopeFor(herd?.pressure_profile, context)
+  const preflight = assessPreflightWelfare(envelope, context)
+  if (!preflight.ok)
+    return { ok: false, status: 422, error: preflight.blockReasons[0]!, warnings: preflight.warnings }
+
   await HerdMove.where('id', Number(move.id)).where('farm_id', farmId).where('status', String(move.status)).update({
     status: step.status,
     authorised_by: userId,
@@ -255,11 +416,19 @@ export async function authoriseMove(farmId: number, moveId: number, userId: numb
     max_mob_speed_ms: envelope.maxMobSpeedMs,
     max_drive_minutes: envelope.maxDriveMinutes,
     rest_after_minutes: envelope.restAfterMinutes,
+    min_altitude_m: envelope.minAltitudeM,
+    max_altitude_m: envelope.maxAltitudeM,
+    max_distress_ratio: envelope.maxDistressRatio,
+    max_received_spl_db: envelope.maxReceivedSplDb,
+    max_drone_speed_ms: envelope.maxApproachSpeedMs,
+    max_ease_offs: envelope.maxEaseOffs,
+    envelope_snapshot: JSON.stringify(envelope),
+    weather_snapshot: JSON.stringify({ ...(weather ?? {}), thi: preflight.thi }),
     head_before: Number(herd?.head_count ?? move.head_before ?? 0),
   } as any)
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
-  return { ok: true, move: updated as any }
+  return { ok: true, move: updated as any, warnings: preflight.warnings }
 }
 
 /** Stop a move, from either side of the launch. */
@@ -300,13 +469,7 @@ export async function rejectMove(farmId: number, moveId: number, reason: string)
   return { ok: true, move: (await HerdMove.where('id', Number(move.id)).first()) as any }
 }
 
-/**
- * Lapse the authorisations nobody acted on.
- *
- * Called before any read of the move list, so a farmer never sees a move
- * described as authorised hours after the window closed. Cheap: it only ever
- * touches rows that are actually stale.
- */
+/** Lapse the authorisations nobody acted on. */
 export async function expireStaleMoves(farmId: number, now = new Date()): Promise<number> {
   const authorised = await HerdMove
     .where('farm_id', farmId)
@@ -326,13 +489,8 @@ export async function expireStaleMoves(farmId: number, now = new Date()): Promis
 }
 
 /**
- * The moves on a holding, newest first, with the blocks resolved to names.
- *
- * The two `Field` reads are by id rather than through the relation, and that is
- * deliberate rather than lazy: `from_field_id` and `to_field_id` are two
- * `belongsTo` entries pointing at the same model, which needs the framework
- * fix in `fix(orm): honour a declared foreignKey on belongsTo` to resolve.
- * Reading by id works on either side of that release.
+ * The moves on a holding, newest first, with the blocks resolved to names and
+ * the full welfare envelope and acoustic/flight outcome attached.
  */
 export async function movesFor(farmId: number, now = new Date()): Promise<Record<string, unknown>[]> {
   await expireStaleMoves(farmId, now)
@@ -361,11 +519,23 @@ export async function movesFor(farmId: number, now = new Date()): Promise<Record
       maxMobSpeedMs: Number(move.max_mob_speed_ms ?? 0),
       maxDriveMinutes: Number(move.max_drive_minutes ?? 0),
       restAfterMinutes: Number(move.rest_after_minutes ?? 0),
+      minAltitudeM: Number(move.min_altitude_m ?? 0),
+      maxAltitudeM: Number(move.max_altitude_m ?? 0),
+      maxDistressRatio: Number(move.max_distress_ratio ?? 0),
+      maxReceivedSplDb: Number(move.max_received_spl_db ?? 0),
+      maxDroneSpeedMs: Number(move.max_drone_speed_ms ?? 0),
+      maxEaseOffs: Number(move.max_ease_offs ?? 0),
     },
     outcome: {
       peakMobSpeedMs: Number(move.peak_mob_speed_ms ?? 0),
       driveMinutes: Number(move.drive_minutes ?? 0),
       closestApproachM: Number(move.closest_approach_m ?? 0),
+      peakAltitudeM: Number(move.peak_altitude_m ?? 0),
+      peakDistress: Number(move.peak_distress ?? 0),
+      peakReceivedSplDb: Number(move.peak_received_spl_db ?? 0),
+      easeOffs: Number(move.ease_offs ?? 0),
+      speakerCues: Number(move.speaker_cues ?? 0),
+      observedFlightZoneM: Number(move.observed_flight_zone_m ?? 0),
       headBefore: Number(move.head_before ?? 0),
       headAfter: Number(move.head_after ?? 0),
       stragglers: Number(move.head_stragglers ?? 0),
