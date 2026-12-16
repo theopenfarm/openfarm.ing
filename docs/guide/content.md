@@ -5,7 +5,7 @@ a documented shape, published into the database by `buddy catalog:sync`.
 
 ## features.ts
 
-The capability catalog. 19 entries, each one a `FeatureContent`.
+The capability catalog. 21 entries, each one a `FeatureContent`.
 
 ```ts
 export interface FeatureContent {

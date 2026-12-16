@@ -24,19 +24,36 @@ in development.
 | `GET /api/field-report` | The whole flight record: every detection and the prescription geometry |
 | `POST /api/demo-requests` | Records a field-visit enquiry. Rate limited |
 | `POST /api/email/subscribe` | Records a subscriber. Rate limited, deduplicated |
-| `GET /api/v1/status` | Version and liveness |
+| `POST /api/auth/sign-in`, `/sign-up`, `/sign-out` | Cookie-backed farmer session endpoints |
+| `GET/POST /api/auth/{provider}/redirect`, `/callback` | Google (with PKCE) and Apple OAuth sign-in |
 
-### Herding
+### Field planning & survey evidence
 
-Authenticated and scoped to the caller's own holding, unlike everything above.
+Authenticated (cookie session) and scoped to the caller's live field revision.
 
 | Endpoint | Returns |
 |---|---|
+| `GET /api/agriculture/planning-fields` | Active owned fields available for survey planning |
+| `POST /api/agriculture/planning-preview` | Native CSRF-protected metric survey preview via the digest-pinned Drone worker |
+| `GET /api/agriculture/survey-evidence/fields/{farmId}/{fieldId}` | Verified synthetic survey receipts for the current field revision |
+| `GET /api/agriculture/survey-evidence/{evidenceId}` | Receipt metadata and verified file manifest |
+| `GET /api/agriculture/survey-evidence/{evidenceId}/files/{fileId}` | Byte-verified private original file download (`ETag`, `CSP: sandbox`) |
+
+### Dashboard & herding
+
+Authenticated and scoped to the caller's own holding, unlike the public catalog above.
+
+| Endpoint | Returns |
+|---|---|
+| `POST /api/dashboard/capability` | Enable, pause, reschedule, or disable a capability |
+| `POST /api/dashboard/flight`, `/flight-cancel` | Schedule or cancel an ad-hoc flight |
+| `POST /api/dashboard/detection` | Mark a detection treated, dismissed, or reopen it |
 | `GET /api/herding` | Every move on the holding, each with the welfare envelope it was authorised under and what happened against it |
 | `POST /api/herding/plan` | Proposes a move. Answers with the row in `planned` and the corridor it would take |
 | `POST /api/herding/{id}/authorise` | The human act. Freezes the envelope onto the row and opens a window |
+| `POST /api/herding/{id}/reject` | Declines a planned proposal without authorising it |
 | `POST /api/herding/{id}/abort` | Stops a move, from either side of the launch |
-| `GET /api/herds` | The mobs on the holding |
+| `GET /api/herds`, `GET /api/herd-moves` | The mobs and move records on the holding |
 
 Three phases rather than one endpoint, because the thing being automated moves
 live animals. `plan` is free and reversible, which is what makes it safe for
@@ -64,7 +81,7 @@ curl https://openfarm.ing/api/features
     { "key": "act", "label": "Act", "blurb": "Treatment that follows the map, so only the affected ground is touched." },
     { "key": "operate", "label": "Operate", "blurb": "The service, the fleet and the reporting that keep it running." }
   ],
-  "count": 19,
+  "count": 21,
   "data": [
     {
       "slug": "targeted-weed-control",
@@ -186,8 +203,7 @@ An instance with no seeded flight record answers
 
 ## POST /api/demo-requests
 
-The only write this application accepts from the public internet, so everything
-about it is deliberately narrow.
+One of the two unauthenticated public write endpoints (alongside `POST /api/email/subscribe`), so everything about it is deliberately narrow.
 
 ![The contact page's booking form: name, email, holding, a segment picker, hectares and a message field](/screenshots/contact.webp)
 
@@ -224,26 +240,23 @@ The framework's subscribe handler, published into userland at
 `app/Actions/SubscriberEmailAction.ts`. Rate limited and deduplicated.
 Redirects a browser to `/subscribed`.
 
-## Why there is no CSRF token
+## CSRF protection
 
-`route.post(...).skipCsrf()` is on every form post on this site, which is
-worth explaining rather than hiding.
+API endpoints with client bundles, such as `POST /api/agriculture/planning-preview`,
+enforce native Stacks double-submit CSRF tokens via `.requireCsrf()`.
 
-CSRF protects a signed-in user from having their own authority used against
-them. `POST /api/demo-requests` carries no authority: it appends a lead and
-returns nothing an attacker could not post directly. The rate limit is what
-actually guards it.
+Server-rendered HTML forms (`POST /api/demo-requests`, `POST /api/email/subscribe`,
+`/api/auth/*`, `/api/dashboard/*`, and `/api/herding/*`) use `.skipCsrf()` so
+plain HTML forms continue working before any client script loads on a slow
+farmyard connection. Authenticated cookie-backed form actions (`sign-out`,
+`/api/dashboard/*`, and `/api/herding/*`) combine `SameSite=Lax` session
+cookies with an explicit Fetch-Metadata (`Sec-Fetch-Site`) and `Origin`/`Referer`
+same-origin guard in `app/Support/sameOrigin.ts` that rejects cross-site browser
+submissions with HTTP 403.
 
-For the console's own forms the reasoning is different: the session cookie is
-`SameSite=Lax`, so a cross-site form post carries no session at all. Sign-in
-and sign-up carry no authority to borrow either, since a forged cross-site post
-can only sign somebody in as themselves, and both are rate limited per IP and
-per email.
-
-The OAuth callbacks are GET because that is what an OAuth redirect is. Their
-CSRF defence is the `state` cookie the redirect sets and the callback checks,
-not a form token, because the provider posts the farmer back from another
-origin where a token from this site could not travel.
+The OAuth callbacks verify the one-shot `HttpOnly` `state` cookie (plus a PKCE
+S256 `code_verifier` cookie for Google, and `POST` `form_post` handling for
+Apple).
 
 ## Generated REST endpoints
 

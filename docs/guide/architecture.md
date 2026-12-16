@@ -30,17 +30,19 @@ ever disagree, that is a bug rather than a stale copy.
 
 | Path | What lives there |
 |---|---|
-| `app/Support/content/` | Authored content: 19 capabilities, 16 use cases, and the demonstration field's generator |
+| `app/Support/content/` | Authored content: 21 capabilities, 16 use cases, and the demonstration field's generator |
 | `app/Support/catalog.ts` | The shared read layer. Every page and every endpoint goes through it |
 | `app/Support/capabilities.ts` | The bridge from the marketed catalog to what one holding has switched on |
 | `app/Support/dashboard.ts` | The farmer's own holdings, scoped by `farms.user_id` |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
-| `app/Models/` | Twelve models: `Feature`, `UseCase`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `FarmCapability`, `Herd`, `HerdMove`) and `DemoRequest` |
+| `app/Models/` | Fourteen models: `Feature`, `UseCase`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `FarmCapability`, `Herd`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and `DemoRequest` |
 | `app/Actions/Catalog/` | The public read API |
 | `app/Actions/Dashboard/` | The console's four writes |
+| `app/Actions/Drone/` | Scoped field planning preview and private survey evidence APIs |
+| `app/Actions/Herding/` | Herding plan, authorise, reject, and abort endpoints |
 | `app/Actions/Leads/` | The field-visit booking endpoint |
-| `app/Commands/` | `catalog:sync`, `imagery:attach`, `demo:account`, `og:images` |
-| `app/Jobs/ScheduleCapabilityFlights.ts` | Turns a standing cadence into flights that are due |
+| `app/Commands/` | `catalog:sync`, `imagery:attach`, `demo:account`, `og:generate`, `site:discovery`, `docs:screenshots`, `herding:sim`, `surveys:import` |
+| `app/Jobs/` | `ScheduleCapabilityFlights` (routine scouting) and `PlanHerdMoves` (rotation proposals) |
 | `app/Middleware/FarmScope.ts` | Checks holding eligibility and requested selectors before generated REST handlers |
 | `app/Support/farmer-ownership.ts` | Resolves native model ownership from current holdings and missions |
 | `resources/views/` | The site. `features/[slug].stx` and `use-cases/[slug].stx` render every detail page |
@@ -49,12 +51,13 @@ ever disagree, that is a bug rather than a stale copy.
 
 ## The domain model
 
-Twelve models, of which ten describe the operation.
+Fourteen models, of which eleven describe the operation and retained survey evidence.
 
 ```
 Farm ──┬── Field ──┬── Mission ──┬── Detection
        │           │             └── TreatmentMap
-       │           │
+       │           ├── SurveyEvidence ── SurveyEvidenceFile
+       │           └── Herd ── HerdMove
        ├── Drone ──┘
        └── FarmCapability
 ```
@@ -65,9 +68,13 @@ Farm ──┬── Field ──┬── Mission ──┬── Detection
 | `Field` | The parcel: crop, hectares, boundary ring, latitude and longitude | `boundary` is a normalised 0..1 ring, not a projected polygon |
 | `Drone` | The aircraft in the fleet | Which drone flies is decided at dispatch, not at planning |
 | `Mission` | One flight: `purpose` (a feature slug), `status`, `flown_at`, `resolution_cm`, `duration_minutes`, and the orthomosaic fields | `status` is one of `scheduled`, `flying`, `processing`, `complete`, `weather_cancelled`, `failed` |
-| `Detection` | One finding: `kind`, `label`, `x`, `y`, `area_m2`, `severity`, `confidence`, `status` | `kind` is one of `weed`, `disease`, `pest`, `nutrient`, `moisture`, `compaction`, `wildlife`, `gap`, `livestock` |
+| `Detection` | One finding: `kind`, `label`, `x`, `y`, `area_m2`, `severity`, `confidence`, `status` | `kind` is one of `weed`, `disease`, `pest`, `nutrient`, `moisture`, `compaction`, `wildlife`, `gap`, `livestock`, `fence` |
 | `TreatmentMap` | The prescription: zone geometry and `treated_hectares` | The thing a sprayer actually loads |
 | `FarmCapability` | A standing instruction: feature slug, `status`, `cadence_days`, optional `field_id` | `status` is `active`, `paused` or `requested` |
+| `Herd` | A livestock mob: species, head count, current `field_id`, and `pressure_profile` | Moves update `field_id` on completion |
+| `HerdMove` | A proposed, authorised, flying, completed, rejected, expired, or aborted mob move | Freezes the welfare envelope at authorisation time |
+| `SurveyEvidence` | Verified synthetic survey receipt bound to a live field revision and SHA-256 digests | Never creates operational flights or prescriptions |
+| `SurveyEvidenceFile` | Retained original evidence files verified against stored SHA-256 on download | Private to the owning grower |
 
 `Mission.purpose` carries a **feature slug**. That is what connects the
 capability catalog on the marketing site to the flights that actually happened
@@ -117,9 +124,12 @@ of somebody's real numbers.
 
 ## Scheduling
 
-`app/Scheduler.ts` runs `ScheduleCapabilityFlights` daily at 05:30
-Europe/Berlin. It converts each active `FarmCapability` into planned
-`Mission` rows for the fields whose cadence has come round.
+`app/Scheduler.ts` runs `ScheduleCapabilityFlights` at 05:30 Europe/Berlin and
+`PlanHerdMoves` at 05:00 Europe/Berlin daily. `ScheduleCapabilityFlights`
+converts active flight-eligible `FarmCapability` rows into `Mission` rows when
+their cadence has come round; `PlanHerdMoves` proposes `planned` `HerdMove`
+records that still wait for human authorisation and lapses stale authorisations
+overnight.
 
 Three things it deliberately does not do:
 

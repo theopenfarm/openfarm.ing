@@ -59,7 +59,7 @@ they get checked least.
 
 ## Build it
 
-This is the only capability in the catalog that acts on live animals, and that
+This is the only capability in the catalog that actively drives farmed livestock, and that
 one fact decides the whole build. Everything else here scans ground or treats
 it. Get a weed map wrong and you spray four hectares you did not need to. Get
 this wrong and you have run somebody's in-calf heifers through a fence.

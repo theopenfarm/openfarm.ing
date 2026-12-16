@@ -13,11 +13,12 @@ them is the demonstration field rather than theirs, which is why it carries
 | Page | Shows |
 |---|---|
 | `/dashboard` | The holding: fields, hectares, detections, treated hectares, recent and upcoming flights |
-| `/dashboard/capabilities` | All 19 marketed capabilities and what this holding has done about each |
+| `/dashboard/capabilities` | All 21 marketed capabilities and what this holding has done about each |
 | `/dashboard/flights` | The flight log and the schedule, with a form to book one outside the cadence |
 | `/dashboard/planning` | A survey preview for an active field and its explicit metric declaration |
 | `/dashboard/surveys` | Saved simulated survey coverage, source identities, and private original-file downloads |
 | `/dashboard/detections` | Findings, with resolve and reopen |
+| `/dashboard/herding` | Proposed, authorised, active, and historical mob moves with welfare limits |
 
 ## Capabilities
 
@@ -29,11 +30,11 @@ establish operational availability.
 That ordering matters. Every capability on the marketing pages appears in the
 console whether or not the farm has turned it on, so the dashboard can never
 quietly offer less than the site advertises. That is also why the header can
-derive its active count and current total of 19 without a second source of truth.
+derive its active count and current total of 21 without a second source of truth.
 
 ![Historical screenshot showing 4 of 18 active: an active capability with its cadence and last flight, an unused one with a Turn on button, a paused one with Resume, and a requested one explaining that it needs a visit](/screenshots/dashboard-capabilities.webp)
 
-This older screenshot predates the nineteenth capability. The current list is derived from the catalog.
+This older screenshot predates the twentieth and twenty-first capabilities. The current list is derived from the catalog.
 
 All four states in one view. An active capability shows its cadence, its last
 flight and its flight count; an unused one shows a cadence box and Turn on; a
@@ -52,7 +53,7 @@ scheduled by the visit, not by the cadence.
 
 ### Capabilities that need a visit
 
-Six capabilities cannot simply be switched on. Turning one on records a
+Eight capabilities cannot simply be switched on. Turning one on records a
 **request** rather than promising a flight the schedule cannot keep.
 
 | Capability | Why |
@@ -63,6 +64,8 @@ Six capabilities cannot simply be switched on. Turning one on records a
 | [Wildlife detection before mowing](/features/wildlife-rescue) | Needs a licence check before a first flight |
 | [Livestock and fence checks](/features/livestock-and-fences) | Needs a licence check and a route survey |
 | [Automated livestock herding](/features/automated-herding) | Needs a route survey and a licence/authorisation check |
+| [Non-lethal protection](/features/non-lethal-protection) | Needs a perimeter survey, wildlife-law clearance and night aviation authorisation |
+| [Perimeter and intruder detection](/features/intruder-detection) | Needs a property-line GDPR privacy-masking survey, entrance signage and night aviation clearance |
 
 `requiresVisit(slug)` is the predicate. `ScheduleCapabilityFlights` skips
 `requested` rows entirely.
@@ -75,10 +78,10 @@ data.
 
 | Route | Does | Rate limit |
 |---|---|---|
-| `POST /dashboard/capability` | Enable, pause or switch off a capability, set its cadence and optional field scope | 60/min |
-| `POST /dashboard/flight` | Put one flight on the schedule outside the cadence | 30/min |
-| `POST /dashboard/flight-cancel` | Cancel a scheduled flight, which sets `weather_cancelled` | 30/min |
-| `POST /dashboard/detection` | Mark a detection treated, or reopen it | 120/min |
+| `POST /api/dashboard/capability` | Enable, pause or switch off a capability, set its cadence and optional field scope | 60/min |
+| `POST /api/dashboard/flight` | Put one flight on the schedule outside the cadence | 30/min |
+| `POST /api/dashboard/flight-cancel` | Cancel a scheduled flight, which sets `weather_cancelled` | 30/min |
+| `POST /api/dashboard/detection` | Mark a detection treated, dismissed, or reopen it | 120/min |
 
 ![The flights page: a Book one flight form with a field and a capability picker, one flight coming up with a Call off button, and seven already flown](/screenshots/dashboard-flights.webp)
 
@@ -102,7 +105,7 @@ the query string.
 
 | Flag | Meaning |
 |---|---|
-| `?ok=…` | The write succeeded. `off`, `already`, `cancelled`, `treated`, `reopen` |
+| `?ok=...` | The write succeeded: `active`, `paused`, `requested`, `off`, `scheduled`, `already`, `cancelled`, `treated`, `dismissed`, `open` |
 | `?e=noholding` | The account has no farm yet |
 | `?e=unknown` | The slug or id was not in the catalog |
 | `?e=notfound` | The row exists but not on this holding, or not in a state the action applies to |

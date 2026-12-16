@@ -67,10 +67,12 @@ aircraft so a failure does not cancel a morning.
 | Registration, A2 certificate, insurance, first year | €1,500 |
 | **Total** | **€23,400 to €37,600** |
 
-This covers 15 of the 19 capabilities. The four it does not are
+This covers 15 of the 21 capabilities. The six it does not are
 [seeding](/features/drone-seeding),
 [pollination](/features/pollination-support),
-[herding](/features/automated-herding) and unattended operation.
+[herding](/features/automated-herding),
+[non-lethal protection](/features/non-lethal-protection),
+[perimeter and intruder detection](/features/intruder-detection), and unattended operation.
 
 ## Tier 3: one dock station
 

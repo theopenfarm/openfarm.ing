@@ -103,7 +103,7 @@ needs. What is printed is what each way of buying includes.
 | Per report | Reporting and the field assistant, where no flight happened |
 
 Publish which capabilities are included at each tier and keep the dashboard's
-capability list as the contract. The console lists all 19 whether or
+capability list as the contract. The console lists all 21 whether or
 not the farm has switched them on, so the upgrade path is visible without a
 sales call.
 

@@ -1,12 +1,12 @@
 # Capabilities
 
-Twenty capabilities in three groups describe the intended jobs: what a route
+Twenty-one capabilities in three groups describe the intended jobs: what a route
 would collect, how often, the expected outputs and the readings to retain.
 These are development workflows, not a list of field-qualified services.
 
 ![Historical capabilities index, grouped into Detect, Act and Operate, showing the earlier 18-capability copy](/screenshots/features.webp)
 
-This screenshot predates the nineteenth capability and the implementation-status
+This screenshot predates the nineteenth, twentieth, and twenty-first capabilities and the implementation-status
 notice. It records an earlier interface, not the current catalog or evidence of
 available field services. The marketing catalog is at
 [openfarm.ing/features](https://openfarm.ing/features); the current software
@@ -54,6 +54,7 @@ Authenticated app integration and hardware/field qualification have their own ga
 | [Targeted weed control](/features/targeted-weed-control) | A modelled demonstration generates detections and coarse treatment zones. A qualified detector, machine-ready prescription and actual application comparison remain pending. | [#13](https://github.com/theopenfarm/openfarm.ing/issues/13) |
 | [Precision fertilisation](/features/precision-fertilisation) | Shared ground water/inert-granule application simulations exist. Crop nutrient decisions, terminal integration and actual application evidence remain pending. | [#14](https://github.com/theopenfarm/openfarm.ing/issues/14) |
 | [Soil compaction detection](/features/soil-compaction) | Catalog and records exist. Machine-traffic registration, repeated crop analysis and ground confirmation remain pending. | [#15](https://github.com/theopenfarm/openfarm.ing/issues/15) |
+| [Perimeter and intruder detection](/features/intruder-detection) | Catalog, property-line geofence rules and privacy-masking build guide exist. Gate-trigger ingest, encrypted alert vault and night Specific-category qualification remain pending. | [#2](https://github.com/theopenfarm/openfarm.ing/issues/2) |
 | [Drone seeding](/features/drone-seeding) | Catalog and records exist. Aerial hopper control, calibrated swaths, actual application feedback and establishment checks remain pending. | [#16](https://github.com/theopenfarm/openfarm.ing/issues/16) |
 | [Automated livestock herding](/features/automated-herding) | Route approval, welfare-envelope logic and a modelled-animal playground exist. Fresh real tracks, metric vehicle integration and physical welfare qualification remain pending. | [#17](https://github.com/theopenfarm/openfarm.ing/issues/17) |
 | [Non-lethal protection](/features/non-lethal-protection) | Catalog, non-lethal standoff rules and documentation exist. Perimeter thermal trigger verification, acoustic/light payload control and local wildlife-law qualification remain pending. | [#2](https://github.com/theopenfarm/openfarm.ing/issues/2) |
@@ -81,6 +82,7 @@ Sensing flights that find the problem while it is still small.
 | [Automated field mapping](/features/field-mapping) | One flight produces elevation, drainage, headlands and problem ground | Once per field, refreshed after drainage work |
 | [Wildlife detection before mowing](/features/wildlife-rescue) | Thermal search for fawns, hares and ground nesting birds ahead of the mower | Every first cut |
 | [Soil compaction detection](/features/soil-compaction) | Growth patterns over recorded machine traffic show where the soil has closed up | Once or twice per season, at peak biomass |
+| [Perimeter and intruder detection](/features/intruder-detection) | Thermal perimeter triggers and docked verification flights watch yards, gates and fuel bays after dark inside the property line | On demand after hours, or dusk-to-dawn patrol |
 
 ## Act
 
@@ -118,7 +120,7 @@ what changes.
 |---|---|
 | High resolution RGB | Weed control, field mapping, yield forecasting, pest monitoring, compaction, bird deterrence |
 | Five band multispectral | Disease, fertilisation, pest monitoring, compaction, yield forecasting |
-| Radiometric thermal | Irrigation, wildlife, frost, livestock, herding, non-lethal protection |
+| Radiometric thermal | Irrigation, wildlife, frost, livestock, herding, non-lethal protection, perimeter and intruder detection |
 | Directional speaker and spotlight | Automated herding, non-lethal protection, bird deterrence |
 | LiDAR | Field mapping on wooded or tall canopy blocks, canopy height for weed control |
 | Hopper | Seeding |

@@ -24,8 +24,11 @@ wrong here: this is authored content, and the field is a fixed dataset whose
 figures are quoted in the copy, so it has to come out identical on every
 machine. Publishing it is a deploy step, not a seed.
 
-Re-running is safe. Every table is truncated first, so this is also how a
-content edit reaches production. `preStart` runs it on every deploy.
+Re-running is safe. The command runs inside a database transaction, refreshes
+only the catalog tables (`features` and `use_cases`) and the demonstration
+farm's derived mission, detections, and treatment map, and leaves customer
+holdings untouched while preserving attached orthomosaic metadata. `preStart`
+runs it on every deploy.
 
 It validates every cross-reference between a feature and a use case before
 writing anything, so a rename that was mirrored in only one file fails the sync
@@ -62,14 +65,51 @@ a real database, hand a farmer somebody else's invented fields.
 The demonstration farm published by `catalog:sync` is left alone. It has no
 owner so that it shows up on no dashboard.
 
-## og:images
+## og:generate
 
 ```bash
-./buddy og:images
+./buddy og:generate
 ```
 
-Generates the Open Graph share cards. Covered by
+Generates the Open Graph share cards (`en`, `de`, `nl`) and touch icons. Covered by
 `tests/unit/share-cards.test.ts`.
+
+## site:discovery
+
+```bash
+./buddy site:discovery
+```
+
+Generates `public/robots.txt`, `public/sitemap.xml`, and `public/sitemap-pages.xml`
+(with `hreflang` alternates) from the authored public routes and catalogs.
+
+## herding:sim
+
+```bash
+./buddy herding:sim [--scenario <slug>] [--ticks <n>] [--json]
+```
+
+Runs the deterministic herding controller against the six modelled paddock
+scenarios and prints welfare and completion metrics.
+
+## surveys:import
+
+```bash
+./buddy surveys:import <principal> <directory> <attemptSha256>
+```
+
+Verifies a retained synthetic survey collection with the digest-pinned Drone
+worker and imports its receipt and original files privately for an owned field
+revision.
+
+## docs:screenshots
+
+```bash
+./buddy docs:screenshots --base http://localhost:3311 --email demo@openfarm.ing --password '...'
+```
+
+Captures 2x WebP documentation screenshots into `docs/public/screenshots/` using
+headless Chrome over DevTools Protocol.
 
 ## The usual sequence on a fresh machine
 

@@ -86,6 +86,15 @@ and perimeter trigger cameras.
 | Perimeter thermal or IR cameras | Trigger flights only when an intrusion is actually present | [Reolink](https://reolink.com), [Axis](https://www.axis.com) | [B&H](https://www.bhphotovideo.com) | €150 to €600 each |
 | Dock with weather station | Required for unattended dusk-to-dawn response | See [docks](/build/docks) | | €2,000 DIY to €35,000 |
 
+### In-house software
+
+| Component | Role |
+|---|---|
+| Perimeter trigger ingester | Consumes camera/sensor alerts, applies property-line geofence filters, and deduplicates events |
+| Verification classifier | Separates predators and raiding wildlife from livestock, dogs, and farm staff on thermal frames |
+| Non-lethal cue scheduler | Selects varied approach bearings, directional acoustic patterns, and spotlight pulses while enforcing the hard standoff floor |
+| Compliance & audit logger | Stores trigger timestamps, GPS track, minimum standoff maintained, cue used, and departure confirmation per event |
+
 ### Legal constraints
 
 - **Nature and species protection law applies first.** Protected predators

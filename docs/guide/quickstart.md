@@ -54,14 +54,15 @@ busiest one. `--detach` hands them back.
 
 | Command | Effect |
 |---|---|
-| `./buddy migrate` | Creates the schema for the twelve models |
-| `./buddy catalog:sync` | Truncates and rewrites `features`, `use_cases`, and the demonstration farm, field, mission, detections and treatment map |
+| `./buddy migrate` | Creates the schema for the fourteen models |
+| `./buddy catalog:sync` | Atomically replaces `features`, `use_cases`, and the demonstration farm's derived mission, detections, and treatment map while preserving customer data |
 | `./buddy seed` | Fills the operational models from the per-attribute factories with plausible random rows |
 | `./buddy demo:account` | Assigns ownership, which the seeder deliberately does not do |
 
 `catalog:sync` is safe to re-run and is the way a content edit reaches
-production. It truncates first, and it validates that every cross-reference
-between a feature and a use case resolves before writing anything. A deploy
+production. It validates that every cross-reference between a feature and a use
+case resolves before opening a transaction, refreshes the catalog and demo
+flight records atomically, and leaves customer holdings untouched. A deploy
 runs it automatically through `preStart`.
 
 ## Editing content

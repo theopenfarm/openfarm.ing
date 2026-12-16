@@ -38,7 +38,7 @@ follows the map.
 
 ![The capabilities index, grouped into Detect, Act and Operate, with a card per capability](/screenshots/features.webp)
 
-All 19 [capabilities](/features/), grouped exactly as
+All 21 [capabilities](/features/), grouped exactly as
 `featureCategories` orders them: Detect, Act, Operate. Each card carries the
 name, the tagline, the summary and the cadence, all read from
 `app/Support/content/features.ts` through the shared catalog layer. Nothing on
@@ -104,11 +104,16 @@ position are in [Costs](/build/costs#cost-per-hectare).
 
 ![The contact page: a three-step explanation beside the field-visit form](/screenshots/contact.webp)
 
-The only write the public internet can make. The form is plain server-rendered
-HTML with no client bundle, which is the point on a phone in a farmyard, and
-its fields map one to one onto the
+A plain server-rendered HTML form with no client bundle required, which is the
+point on a phone in a farmyard. Its fields map one to one onto the
 [`POST /api/demo-requests`](/guide/api#post-api-demo-requests) contract: name,
 email, holding, segment, hectares, message.
+
+### Herding playground
+
+`/playground/herding` and `/playground/herding/<scenario>` run the deterministic
+herding controller (`app/Support/herding/pilot.ts`) across six modelled
+scenarios, including one that cannot finish within welfare limits and aborts.
 
 ## The field report
 
@@ -158,10 +163,10 @@ farmer, which is what keeps one customer's console off another's data.
 
 This is [`app/Support/capabilities.ts`](/guide/dashboard#capabilities) made
 visible, and the single best illustration of how the catalog and the console
-relate. **All 19 marketed capabilities appear**, whether or not the farm has
+relate. **All 21 marketed capabilities appear**, whether or not the farm has
 switched them on, so the console can never quietly offer less than the site
 advertises. The older screenshot reads "4 of 18"; the current total is derived
-from the 19-entry catalog.
+from the 21-entry catalog.
 
 Four states are visible at once:
 
@@ -172,7 +177,7 @@ Four states are visible at once:
 | A Resume button | `paused` |
 | "Requested. This one needs equipment on site or a licence check, so we book it with your next visit." | `requested` |
 
-That last one is wildlife detection, and it is not a rejection: six
+That last one is wildlife detection, and it is not a rejection: eight
 capabilities [need a visit first](/guide/dashboard#capabilities-that-need-a-visit)
 because they need equipment on site or a licence check, so turning one on
 records a request rather than promising a flight the schedule cannot keep.
@@ -197,6 +202,17 @@ ways to close it. "Not a problem" matters as much as "Treated": a finding the
 farmer rejects is feedback about the model, and it belongs in the record
 rather than being silently dismissed. See
 [Perception models](/build/software/perception#confidence-and-what-to-do-with-it).
+
+### Field planner, saved surveys, and herding
+
+Beyond the original four console views, the dashboard rail links to:
+
+- `/dashboard/planning` for running a scoped metric survey preview against the
+  digest-pinned Drone worker.
+- `/dashboard/surveys` for inspecting verified synthetic survey coverage and
+  downloading byte-verified original files.
+- `/dashboard/herding` for proposing, authorising, declining, and aborting
+  livestock moves with frozen welfare limits.
 
 ### Account
 

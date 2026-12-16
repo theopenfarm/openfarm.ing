@@ -94,7 +94,7 @@ toward a smaller aircraft flying transects rather than a survey grid.
 | Item | Why | EU source | US source | Indicative |
 |---|---|---|---|---|
 | High resolution RGB, global shutter | Counting at 0.3 cm/px is unforgiving of motion blur | [Sony ILX-LR1](https://pro.sony/en_GB/products/industrial-cameras/ilx-lr1) | [B&H](https://www.bhphotovideo.com) | €2,500 to €3,200 |
-| Compact alternative | 12 MP, tiny, good enough for maize and orchards | [Raspberry Pi GS camera](https://www.raspberrypi.com/products/raspberry-pi-global-shutter-camera/) at [BerryBase](https://www.berrybase.de) | [Adafruit](https://www.adafruit.com) | €55 plus lens |
+| Compact alternative | 1.58 MP global shutter, tiny, good enough for low-speed maize and orchard passes | [Raspberry Pi GS camera](https://www.raspberrypi.com/products/raspberry-pi-global-shutter-camera/) at [BerryBase](https://www.berrybase.de) | [Adafruit](https://www.adafruit.com) | €55 plus lens |
 | Small airframe | Low, slow, close to the canopy | [Holybro X500 V2](https://holybro.com/products/x500-v2-kits) | [GetFPV](https://www.getfpv.com) | €400 to €600 |
 | Precision rangefinder | Constant AGL is what keeps the count per m² honest | [LightWare SF000/B](https://lightwarelidar.com) | [RobotShop](https://www.robotshop.com) | €200 to €300 |
 | Calibration frames | Quadrats hand counted on the ground, the ground truth for everything | wire and paint | same | negligible |

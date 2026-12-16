@@ -24,6 +24,8 @@ This repository already carries it. See
 ```
 Farm ──┬── Field ──┬── Mission ──┬── Detection
        │           │             └── TreatmentMap
+       │           ├── SurveyEvidence ── SurveyEvidenceFile
+       │           └── Herd ── HerdMove
        ├── Drone ──┘
        └── FarmCapability
 ```

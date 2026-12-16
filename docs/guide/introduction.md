@@ -100,7 +100,7 @@ for the same reason.
 | Section | Contents |
 |---|---|
 | [Guide](/guide/quickstart) | Running, extending and deploying this repository |
-| [Capabilities](/features/) | All 19, each with its sensors, cadence, readings, parts list and in-house software |
+| [Capabilities](/features/) | All 21, each with its sensors, cadence, readings, parts list and in-house software |
 | [Use cases](/use-cases/) | All 16, grouped by segment, with the season each one is flown to |
 | [Build](/build/) | Airframes, sensors, positioning, compute, docks, payloads, the software stack, costs, suppliers and regulation |
 

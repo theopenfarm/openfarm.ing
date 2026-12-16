@@ -136,7 +136,7 @@ separate acceptance requirements in [issue #4](https://github.com/theopenfarm/op
 
 ## Capability-specific routes
 
-The [19 capability roadmaps](/features/#implementation-status) define intended
+The [21 capability roadmaps](/features/#implementation-status) define intended
 routes, payloads and outputs. Survey grids, repeated scouting lanes, fence
 patrols, livestock moves and calibrated seeding swaths need different inputs
 and failure behavior. Those domain implementations and their evidence must be

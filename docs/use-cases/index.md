@@ -33,10 +33,10 @@ Ordered as the content declares them: most load bearing first.
 | Soft fruit and berries | Yield, irrigation, bird deterrence, frost, pollination, pest |
 | Hops | Disease, pest, fertilisation, yield, assistant |
 | Glasshouses | Pollination, irrigation, disease, yield, assistant |
-| Grassland and silage | Wildlife, field mapping, seeding, yield, livestock |
-| Dairy and grazing | Livestock, wildlife, field mapping, network, seeding |
-| Contractors | Service, wildlife, weed control, fertilisation, network, reporting |
-| Cooperatives | Network, service, reporting, assistant, fertilisation, yield |
+| Grassland and silage | Wildlife, field mapping, seeding, yield, livestock, herding, non-lethal protection |
+| Dairy and grazing | Livestock, herding, non-lethal protection, intruder detection, wildlife, field mapping, network, seeding |
+| Contractors | Service, wildlife, weed control, fertilisation, network, reporting, intruder detection |
+| Cooperatives | Network, service, reporting, assistant, fertilisation, yield, intruder detection, non-lethal protection |
 | Reforestation | Seeding, field mapping, yield, reporting |
 
 Each operation's page carries its full season calendar, the challenge in the

@@ -35,8 +35,11 @@ categories:
 | A3 | Under 25 kg | Far from people, buildings and infrastructure. **This is where most field work sits** |
 
 A3 is the practical home of agricultural scouting: an open field, away from
-people and structures. It requires the online training and the A1/A3 test. A2
-needs an additional certificate of competency, obtained at a recognised entity.
+people and structures (at least 150 m from residential, commercial, industrial,
+or recreational areas). It requires online training and the A1/A3 test. Note
+that **privately built (unclassed) aircraft above 250 g** are restricted to A3
+in the Open category and cannot operate under A2, which requires a C2 class-marked
+aircraft and an additional A2 certificate of competency.
 
 ### What always applies in the Open category
 
@@ -50,12 +53,15 @@ needs an additional certificate of competency, obtained at a recognised entity.
   published as UAS geographical zones and are the practical daily constraint
   near airfields, nature reserves and infrastructure.
 
-### Night flight
+### Night flight and noise
 
 Permitted in the Open category with a **green flashing light** on the aircraft.
 This matters directly: the
 [wildlife search](/features/wildlife-rescue) happens before sunrise and the
-whole capability depends on it.
+whole capability depends on it. Near villages or neighbouring farmsteads, local
+night-time noise rules (`Nachtruhe`, typically 22:00 to 06:00 under state
+immission law) also constrain acoustic deterrents and low-altitude hovering;
+keep acoustic cues directional, time-bounded, and logged.
 
 ### When you leave the Open category
 
@@ -64,7 +70,7 @@ Any of these puts the operation in the **Specific** category:
 | Trigger | Capability affected |
 |---|---|
 | Beyond visual line of sight | [Livestock patrols](/features/livestock-and-fences), large area survey |
-| Unattended or automated launch | [The autonomous network](/features/autonomous-network), [bird deterrence](/features/bird-deterrence), [non-lethal protection](/features/non-lethal-protection) |
+| Unattended or automated launch | [The autonomous network](/features/autonomous-network), [bird deterrence](/features/bird-deterrence), [non-lethal protection](/features/non-lethal-protection), [perimeter and intruder detection](/features/intruder-detection) |
 | Aircraft over 25 kg | [Seeding](/features/drone-seeding), spraying |
 | Over uninvolved people, or in a controlled zone | Varies |
 
@@ -123,9 +129,21 @@ See [Prescriptions](/build/software/prescriptions#legal-constraints-to-encode).
 |---|---|
 | Fawn searches before mowing | The duty to take reasonable precautions before mowing sits with whoever runs the mower. A drone search with a coverage record is evidence that it was discharged |
 | Handling animals | Coordinate with the hunting tenant. Rules on approaching and handling wildlife apply, and a found fawn is handled without human scent |
+| Livestock welfare (`Tierschutzgesetz` §3) | Driving livestock must never cause avoidable pain, suffering, or injury, nor force animals beyond their physiological capacity. For [automated herding](/features/automated-herding), enforce hard standoff, speed, distress, and drive-duration ceilings with human authorisation before launch |
 | Bird deterrence | Protected species may not be harmed. Permitted deterrent methods, breeding seasons and required consents vary by German federal state |
 | Non-lethal predator and wildlife protection | Strictly non-lethal cues only (directional sound, light, varied approach) with a hard minimum standoff and zero physical contact. Protected species (such as wolves) are governed by federal and state nature protection law; obtain written local clearance before deploying automated or assisted deterrence |
 | Flying over habitat | Nature reserves are frequently UAS geographical zones, and separate nature protection rules can restrict flying during breeding seasons. Relevant to [restoration work](/use-cases/operators#reforestation-and-land-restoration) |
+
+## Radio spectrum and occupational safety
+
+- **Radio compliance (EU RED / BNetzA):** Command, telemetry, and video links
+  must use EU-compliant frequencies and transmit power limits (e.g. 2.4 GHz /
+  5.8 GHz / 868 MHz CE-marked modules). Never run US FCC power settings in the
+  EU.
+- **Occupational safety (`ArbSchG` / `DGUV`):** Commercial operators and farm
+  staff working around automated docks, LiPo charging stations, and hopper
+  aircraft must maintain documented risk assessments, battery fire-containment
+  procedures, and emergency stop protocols.
 
 Germany has run federal support programmes for fawn rescue drones. The terms
 change year to year, so check the current programme before you build a purchase
@@ -143,6 +161,7 @@ are identifiable in it.
 | State retention in the contract | How long raw frames are kept, and what is deleted |
 | Name the processor | If any processing runs on somebody else's infrastructure, say so |
 | Blur or discard incidental capture | People and vehicles caught in transit frames |
+| Mask perimeter security cameras (GDPR Art. 6(1)(f) / BDSG §4) | For [perimeter and intruder detection](/features/intruder-detection), mask public roads and neighbours in hardware, post clear entrance signage, enforce short automatic clip retention, and never pursue or confront people |
 
 ## The compliance record to keep from day one
 

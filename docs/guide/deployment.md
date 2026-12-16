@@ -10,8 +10,9 @@ It attaches to the `stacks` project and ships:
 
 | Site | Port | Purpose |
 |---|---|---|
-| `main` | 3060 | The public site |
-| `api` | 3068 | Loopback only |
+| `main` | 3060 | The public site and scheduler host |
+| `api` | 3068 | Loopback API and Drone planning worker |
+| `docs` | static | Static documentation built to `/var/www/openfarming-docs` and mounted at `/docs` |
 | `www` | | Redirect to the apex |
 
 Plus its own rpx gateway fragment.
@@ -51,7 +52,7 @@ the generated renewal script on the box once, or the site serves another
 tenant's certificate:
 
 ```bash
-ssh root@178.105.248.188 'sh /etc/rpx/renew-certs-openfarming.sh'
+ssh root@<server-host> 'sh /etc/rpx/renew-certs-openfarming.sh'
 ```
 
 ## The documentation site
@@ -120,10 +121,14 @@ documentation navigation, not the flight pipeline.
 
 ## Application runtime
 
-Each atomic `main` and `api` release installs Bun 1.4.4 into its own `pantry/`
+Each atomic `main` and `api` release installs Bun 1.4.5 into its own `pantry/`
 directory using the pinned Pantry SDK. The shared host's Bun bootstraps the
 frozen JavaScript dependency install and that native runtime installer. The
 application build, commands and services then use `./pantry/.bin/bun`.
+
+Before deploying, CI qualifies the pinned Drone planning worker binary via
+`cloud/qualify-planning-worker.ts`, verifies its SHA-256 manifest, and passes
+the verified `cloud/drone-worker/` artifact to the deploy job.
 
 The startup hook exports the release's absolute runtime directory into its
 shell `PATH` and checks both the direct runtime and a real `bun` child before

@@ -8,13 +8,22 @@
 
 | File | Covers |
 |---|---|
-| `tests/unit/catalog.test.ts` | The content modules and the read layer: cross-references resolve, groups are ordered, slugs are unique |
+| `tests/unit/catalog.test.ts` | Content modules, bidirectional cross-references, translation parity, and the demonstration field figures |
+| `tests/unit/catalog-persistence.test.ts` | `catalog:sync` idempotency, ownership guards, and orthomosaic preservation |
 | `tests/unit/capabilities.test.ts` | The catalog-to-holding bridge: statuses, cadence, `nextDue`, `requiresVisit` |
-| `tests/unit/fieldmap.test.ts` | The SVG renderer, including the imagery layer and the switch |
-| `tests/unit/factories.test.ts` | The model factories the seeder uses |
-| `tests/unit/share-cards.test.ts` | Open Graph card generation |
-| `tests/unit/app.test.ts` | Application-level smoke checks |
-| `tests/dependency-commits.test.ts` | Dependency hygiene |
+| `tests/unit/diagrams.test.ts` | Technical SVG schematics for every capability, loop stage, and safety boundary |
+| `tests/unit/docs-search.test.ts` | BunPress `/docs` search index and navigation regressions |
+| `tests/unit/factories.test.ts` | Model factories used by `buddy seed` |
+| `tests/unit/farmer-access.test.ts` | End-to-end native cookie auth, multi-holding row ownership, and generic write refusal |
+| `tests/unit/fieldmap.test.ts` | SVG field map renderer, imagery bounds validation, histogram, and switcher |
+| `tests/unit/framework-functions.test.ts` | Event listeners, client functions, and Stacks runtime contracts |
+| `tests/unit/herding.test.ts` | Herding move state machine, welfare envelope, distress scoring, corridor planner |
+| `tests/unit/herding-sim.test.ts` | Deterministic herding simulation across all six scenarios and frame decimation |
+| `tests/unit/share-cards.test.ts` | Open Graph share card presence and dimensions across `en`, `de`, `nl` |
+| `tests/unit/site-discovery.test.ts` | `robots.txt` and `sitemap*.xml` generation and static serving |
+| `tests/unit/site-layout.test.ts` | Server-rendered layout, locale canonicals, and header/nav markup |
+| `tests/dependency-commits.test.ts` | Dependency commit and lockfile hygiene |
+| `tests/fixtures/` | Live qualification harnesses (`farmer-access`, `farmer-planning-preview`, `farmer-survey-evidence`, `farmer-planning-browser`) |
 
 ## What is worth testing here
 

@@ -35,7 +35,9 @@ a machine should not be on.
 [field mapping](/features/field-mapping),
 [seeding](/features/drone-seeding),
 [yield](/features/yield-forecasting),
-[livestock](/features/livestock-and-fences).
+[livestock](/features/livestock-and-fences),
+[herding](/features/automated-herding),
+[non-lethal protection](/features/non-lethal-protection).
 
 **Outcomes.** A search record per field, signed off before the mower starts.
 Finds logged with coordinates and outcome. Reseeding targeted at mapped thin
@@ -79,6 +81,8 @@ and not. Anything ambiguous goes to a person before it becomes an alert.
 
 **Capabilities:** [livestock](/features/livestock-and-fences),
 [herding](/features/automated-herding),
+[non-lethal protection](/features/non-lethal-protection),
+[intruder detection](/features/intruder-detection),
 [wildlife](/features/wildlife-rescue),
 [field mapping](/features/field-mapping),
 [network](/features/autonomous-network),

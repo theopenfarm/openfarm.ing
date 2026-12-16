@@ -1,6 +1,6 @@
 # Airframes
 
-These four working classes organise the build requirements for the 19 planned
+These four working classes organise the build requirements for the 21 planned
 capabilities. The mass and payload bands below are planning categories, not
 certified aircraft specifications or proof that one aircraft can carry every
 payload.
