@@ -10,7 +10,6 @@ import { defineEvents } from '@stacksjs/events'
 export default defineEvents({
   // eventName: ['Listener1', 'Listener2'] -> listeners default to ./app/actions/*
   'user:registered': ['SendWelcomeEmail'],
-  'user:created': ['NotifyUser'],
 
   /*
    * Herding moves.

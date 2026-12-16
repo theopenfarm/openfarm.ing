@@ -10,12 +10,6 @@ import { schedule } from '@stacksjs/scheduler'
  * @see https://docs.stacksjs.com/scheduling
  */
 export default function () {
-  // Run the Inspire job every hour
-  schedule
-    .job('Inspire')
-    .hourly()
-    .setTimeZone('America/Los_Angeles')
-
   /*
    * Turn each holding's active capabilities into flights that are due.
    *
@@ -52,6 +46,9 @@ export default function () {
   // schedule.command('echo "Daily maintenance complete"').daily()
 }
 
-process.on('SIGINT', () => {
+function shutdown(): void {
   schedule.gracefulShutdown().then(() => process.exit(0))
-})
+}
+
+process.on('SIGINT', shutdown)
+process.on('SIGTERM', shutdown)

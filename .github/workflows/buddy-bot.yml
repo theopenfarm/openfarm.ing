@@ -143,69 +143,30 @@ jobs:
             fi
           fi
 
-  # Shared setup job for common dependencies
-  setup:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    needs: determine-jobs
-    if: ${{ needs.determine-jobs.outputs.run_check == 'true' || needs.determine-jobs.outputs.run_update == 'true' || needs.determine-jobs.outputs.run_dashboard == 'true' }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          fetch-depth: 0 # Fetch full history for rebasing
-          persist-credentials: true
-
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@c1417d98f5613290bc3b1f96d35086b834684659 # v0.10.47 + the socket-hang-up retry fix
-        with:
-          version: '0.10.47'
-          install: 'false'
-
-      - name: Setup PHP and Composer (if needed)
-        if: ${{ hashFiles('composer.json') != '' }}
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          tools: composer
-          coverage: none
-
-      - name: Install Composer dependencies (if needed)
-        if: ${{ hashFiles('composer.json') != '' }}
-        run: composer install --prefer-dist --optimize-autoloader
-
-      - name: Install dependencies
-        run: bun install
-
-      - name: Configure Git
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-
   # Check job (handles both rebase requests and auto-closing PRs)
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [determine-jobs, setup]
+    needs: [determine-jobs]
     if: ${{ needs.determine-jobs.outputs.run_check == 'true' }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
           persist-credentials: true
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@c1417d98f5613290bc3b1f96d35086b834684659 # v0.10.47 + the socket-hang-up retry fix
+        uses: pantry-pm/pantry/packages/action@91ded221f8de3badd9fc5ab1d4072d561c1eb1d4 # v0.11.126
         with:
-          version: '0.10.47'
+          version: '0.11.126'
           install: 'false'
+          packages: 'bun.com@1.4.5 git-scm.org@2.53.0'
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Configure Git
         run: |
@@ -272,37 +233,26 @@ jobs:
   dependency-update:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    needs: [determine-jobs, setup]
+    needs: [determine-jobs]
     if: ${{ needs.determine-jobs.outputs.run_update == 'true' }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
           persist-credentials: true
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@c1417d98f5613290bc3b1f96d35086b834684659 # v0.10.47 + the socket-hang-up retry fix
+        uses: pantry-pm/pantry/packages/action@91ded221f8de3badd9fc5ab1d4072d561c1eb1d4 # v0.11.126
         with:
-          version: '0.10.47'
+          version: '0.11.126'
           install: 'false'
-
-      - name: Setup PHP and Composer (if needed)
-        if: ${{ hashFiles('composer.json') != '' }}
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          tools: composer
-          coverage: none
-
-      - name: Install Composer dependencies (if needed)
-        if: ${{ hashFiles('composer.json') != '' }}
-        run: composer install --prefer-dist --optimize-autoloader
+          packages: 'bun.com@1.4.5 git-scm.org@2.53.0'
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Configure Git
         run: |
@@ -385,23 +335,24 @@ jobs:
   dashboard-update:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [determine-jobs, setup, dependency-update]
+    needs: [determine-jobs, dependency-update]
     if: ${{ needs.determine-jobs.outputs.run_dashboard == 'true' && always() }}
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@c1417d98f5613290bc3b1f96d35086b834684659 # v0.10.47 + the socket-hang-up retry fix
+        uses: pantry-pm/pantry/packages/action@91ded221f8de3badd9fc5ab1d4072d561c1eb1d4 # v0.11.126
         with:
-          version: '0.10.47'
+          version: '0.11.126'
           install: 'false'
+          packages: 'bun.com@1.4.5 git-scm.org@2.53.0'
 
       - name: Install dependencies
-        run: bun install
+        run: bun install --frozen-lockfile
 
       - name: Display dashboard configuration
         run: |
@@ -442,12 +393,6 @@ jobs:
 
       - name: Update Dependency Dashboard
         run: |
-          PIN="${{ github.event.inputs.pin || 'true' }}"
-          TITLE="${{ github.event.inputs.title }}"
-          ISSUE_NUMBER="${{ github.event.inputs.issue_number }}"
-          VERBOSE="${{ github.event.inputs.verbose || 'true' }}"
-          DRY_RUN="${{ github.event.inputs.dry_run || 'false' }}"
-
           echo "📊 Updating dependency dashboard..."
           echo "Pin: $PIN"
           echo "Title: ${TITLE:-default}"
@@ -456,31 +401,23 @@ jobs:
           echo "Dry Run: $DRY_RUN"
           echo ""
 
-          set -e  # Exit on any error
+          set -e
 
-          # Build the command
-          COMMAND="bunx buddy-bot dashboard"
-
-          if [ "$TITLE" != "" ]; then
-            COMMAND="$COMMAND --title \"$TITLE\""
+          args=(bunx buddy-bot dashboard)
+          if [ -n "$TITLE" ]; then
+            args+=(--title "$TITLE")
           fi
-
-          if [ "$ISSUE_NUMBER" != "" ]; then
-            COMMAND="$COMMAND --issue-number \"$ISSUE_NUMBER\""
+          if [ -n "$ISSUE_NUMBER" ]; then
+            args+=(--issue-number "$ISSUE_NUMBER")
           fi
-
           if [ "$VERBOSE" = "true" ]; then
-            COMMAND="$COMMAND --verbose"
+            args+=(--verbose)
           fi
 
           if [ "$DRY_RUN" = "true" ]; then
             echo "📋 DRY RUN MODE - Command that would be executed:"
-            echo "$COMMAND"
+            printf '%q ' "${args[@]}"
             echo ""
-            echo "ℹ️ In dry run mode, dashboard content would be generated but no issue would be created/updated"
-
-            # Run scan to show what would be included
-            echo "🔍 Scanning for dependencies that would be included:"
             if [ "$VERBOSE" = "true" ]; then
               bunx buddy-bot scan --verbose
             else
@@ -488,14 +425,19 @@ jobs:
             fi
           else
             echo "🚀 Executing dashboard update:"
-            echo "$COMMAND"
+            printf '%q ' "${args[@]}"
             echo ""
-            eval "$COMMAND"
+            "${args[@]}"
           fi
 
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUDDY_BOT_TOKEN: ${{ secrets.BUDDY_BOT_TOKEN }}
+          PIN: ${{ github.event.inputs.pin || 'true' }}
+          TITLE: ${{ github.event.inputs.title }}
+          ISSUE_NUMBER: ${{ github.event.inputs.issue_number }}
+          VERBOSE: ${{ github.event.inputs.verbose || 'true' }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
 
       - name: Dry run notification
         if: ${{ github.event.inputs.dry_run == 'true' }}

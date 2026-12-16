@@ -45,5 +45,6 @@ export default {
   // Runs the herding controller against the modelled paddocks and prints what
   // it did. The same worlds the playground draws and the tests assert on.
   'herding:sim': 'HerdingSim',
-  'inspire': 'Inspire',
+  // Imports a verified survey evidence package for an owned farm field.
+  'surveys:import': 'SurveyEvidenceImport',
 } satisfies CommandRegistry

@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 env:
-  BUN_VERSION: '1.4.4'
+  BUN_VERSION: '1.4.5'
 
 jobs:
   lint:
@@ -270,30 +270,3 @@ jobs:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COPYFILE_DISABLE: '1'
-
-
-  publish-commit:
-    if: github.event_name == 'pull_request'
-    needs: [lint, typecheck, test]
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@91ded221f8de3badd9fc5ab1d4072d561c1eb1d4 # v0.11.126
-        with:
-          version: '0.11.126'
-          install: 'false'
-          packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
-
-      - name: Install Dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Build
-        run: bun run build
-
-      # App checkouts do not vendor public framework core packages.
-      - name: Publish Commit
-        if: ${{ hashFiles('storage/framework/core/*/package.json') != '' }}
-        run: bash ./storage/framework/scripts/publish-commit
