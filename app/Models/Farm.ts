@@ -16,7 +16,7 @@ export default defineModel({
     useSoftDeletes: true,
     useApi: {
       uri: 'farms',
-      routes: ['index', 'show', 'update'],
+      routes: ['index', 'show'],
       // A holding's operating data, never public.
       middleware: ['auth', 'farm-scope'],
     },

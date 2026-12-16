@@ -1,3 +1,4 @@
+import { shouldSecureAuthCookie } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { AppleProvider, GoogleProvider } from '@stacksjs/socials'
 
@@ -15,8 +16,9 @@ export type ProviderName = 'google' | 'apple'
 
 const PROVIDERS: ProviderName[] = ['google', 'apple']
 
-/** The `state` cookie: short-lived, httpOnly, and per provider. */
+/** The `state` and PKCE cookies: short-lived, httpOnly, and per provider. */
 const STATE_PREFIX = 'of_oauth_'
+const PKCE_PREFIX = 'of_oauth_pkce_'
 
 export function supportedProvider(value: string): ProviderName | null {
   return PROVIDERS.includes(value as ProviderName) ? (value as ProviderName) : null
@@ -103,32 +105,67 @@ export function providerFor(name: ProviderName): GoogleProvider | AppleProvider 
  * which `Strict` would drop, taking every sign-in with it.
  */
 export function stateCookie(name: ProviderName, state: string): string {
-  const secure = String(config.app?.env ?? '') === 'production' ? '; Secure' : ''
-  return `${STATE_PREFIX}${name}=${encodeURIComponent(state)}; Path=/; Max-Age=600; HttpOnly; SameSite=Lax${secure}`
+  // Apple sends `response_mode=form_post` (a cross-site POST) whenever scopes
+  // are requested, which browsers strip `SameSite=Lax` cookies from.
+  const needsNone = name === 'apple'
+  const secure = needsNone || shouldSecureAuthCookie() ? '; Secure' : ''
+  const sameSite = needsNone ? 'None' : 'Lax'
+  return `${STATE_PREFIX}${name}=${encodeURIComponent(state)}; Path=/; Max-Age=600; HttpOnly; SameSite=${sameSite}${secure}`
 }
 
 export function clearStateCookie(name: ProviderName): string {
-  const secure = String(config.app?.env ?? '') === 'production' ? '; Secure' : ''
-  return `${STATE_PREFIX}${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure}`
+  const needsNone = name === 'apple'
+  const secure = needsNone || shouldSecureAuthCookie() ? '; Secure' : ''
+  const sameSite = needsNone ? 'None' : 'Lax'
+  return `${STATE_PREFIX}${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=${sameSite}${secure}`
 }
 
-/** The state this browser was given when it left for the provider. */
-export function stateFromRequest(request: { headers: Headers }, name: ProviderName): string | null {
-  const header = request.headers.get('cookie')
+export function pkceCookie(name: ProviderName, verifier: string): string {
+  const needsNone = name === 'apple'
+  const secure = needsNone || shouldSecureAuthCookie() ? '; Secure' : ''
+  const sameSite = needsNone ? 'None' : 'Lax'
+  return `${PKCE_PREFIX}${name}=${encodeURIComponent(verifier)}; Path=/; Max-Age=600; HttpOnly; SameSite=${sameSite}${secure}`
+}
+
+export function clearPkceCookie(name: ProviderName): string {
+  const needsNone = name === 'apple'
+  const secure = needsNone || shouldSecureAuthCookie() ? '; Secure' : ''
+  const sameSite = needsNone ? 'None' : 'Lax'
+  return `${PKCE_PREFIX}${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=${sameSite}${secure}`
+}
+
+function readCookieValue(header: string | null, cookieName: string): string | null {
   if (!header)
     return null
 
+  let found: string | null = null
   for (const pair of header.split(';')) {
     const index = pair.indexOf('=')
     if (index === -1)
       continue
 
-    if (pair.slice(0, index).trim() !== `${STATE_PREFIX}${name}`)
+    if (pair.slice(0, index).trim() !== cookieName)
       continue
 
-    const value = decodeURIComponent(pair.slice(index + 1).trim())
-    return value.length > 0 ? value : null
+    try {
+      const value = decodeURIComponent(pair.slice(index + 1).trim())
+      if (value.length > 0)
+        found = value
+    }
+    catch {
+      return null
+    }
   }
 
-  return null
+  return found
+}
+
+/** The state this browser was given when it left for the provider. */
+export function stateFromRequest(request: { headers: Headers }, name: ProviderName): string | null {
+  return readCookieValue(request.headers.get('cookie'), `${STATE_PREFIX}${name}`)
+}
+
+/** The PKCE code verifier issued for this browser when it left for the provider. */
+export function pkceFromRequest(request: { headers: Headers }, name: ProviderName): string | null {
+  return readCookieValue(request.headers.get('cookie'), `${PKCE_PREFIX}${name}`)
 }

@@ -1,6 +1,5 @@
 import type { CloudConfig } from '@stacksjs/types'
 import type { CloudConfig as TsCloudConfig } from '@stacksjs/ts-cloud'
-import { servers } from '../cloud/servers'
 import { env } from '@stacksjs/env'
 
 // Each atomic release owns its runtime. The shared server keeps its own Bun.
@@ -258,7 +257,7 @@ export const tsCloud: TsCloudConfig = {
       proxy: {
         engine: 'rpx',
         onDemandTls: true,
-        onDemandTlsEmail: 'hello@stacksjs.com',
+        onDemandTlsEmail: env.LETSENCRYPT_EMAIL || 'hello@openfarm.ing',
         // rpx normally stays below 100M. Contain abnormal growth in its own
         // cgroup so it cannot compete with the mail server for the last RAM.
         memoryHigh: '512M',
@@ -288,12 +287,7 @@ export const tsCloud: TsCloudConfig = {
      * Server Definitions
      * EC2 instances for server mode deployment
      */
-    servers: {
-      app: servers.app,
-      // app2: servers.app2,
-      // web: servers.web,
-      // cache: servers.cache,
-    } as NonNullable<TsCloudConfig['infrastructure']>['servers'],
+    servers: {} as NonNullable<TsCloudConfig['infrastructure']>['servers'],
 
     /**
      * Jump Box / Bastion Host
@@ -409,11 +403,11 @@ export const tsCloud: TsCloudConfig = {
     ssl: {
       enabled: true,
       provider: 'acm', // 'acm' | 'letsencrypt'
-      domains: env.SSL_DOMAINS?.split(',') || ['stacksjs.com', 'www.stacksjs.com'],
+      domains: env.SSL_DOMAINS?.split(',') || ['openfarm.ing', 'www.openfarm.ing'],
       redirectHttp: true,
       // Let's Encrypt configuration (used when provider: 'letsencrypt' or loadBalancer.enabled: false)
       letsEncrypt: {
-        email: env.LETSENCRYPT_EMAIL || 'admin@stacksjs.com',
+        email: env.LETSENCRYPT_EMAIL || 'hello@openfarm.ing',
         staging: false, // Set to true for testing
         autoRenew: true,
       },
@@ -423,8 +417,8 @@ export const tsCloud: TsCloudConfig = {
      * DNS Configuration
      */
     dns: {
-      domain: env.APP_DOMAIN || 'stacksjs.com',
-      hostedZoneId: env.AWS_HOSTED_ZONE_ID || 'Z01455702Q7952O6RCY37', // Route53 hosted zone ID
+      domain: env.APP_DOMAIN || 'openfarm.ing',
+      hostedZoneId: env.AWS_HOSTED_ZONE_ID || '',
     },
 
     /**
@@ -778,6 +772,9 @@ export const tsCloud: TsCloudConfig = {
        * wedged one is cleared before the next release lands on top of it.
        */
       stopTimeout: '10s',
+      healthCheck: {
+        path: '/',
+      },
       // Runs after the repo and the resolved production env are in place and
       // before the systemd service starts. Migrate runs ONLY here: the API
       // site shares the same SQLite file, so migrating from both would put two
@@ -793,7 +790,8 @@ export const tsCloud: TsCloudConfig = {
         activateAppRuntime,
         checkAppRuntime,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js site:discovery`,
-        'mkdir -p /var/lib/openfarming',
+        'mkdir -p /var/lib/openfarming /var/lib/openfarming/backups',
+        'if [ -f /var/lib/openfarming/stacks.sqlite ] && command -v sqlite3 >/dev/null 2>&1; then sqlite3 /var/lib/openfarming/stacks.sqlite ".backup \'/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite\'" && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | xargs -r rm -f; fi',
         'mkdir -p storage/framework/runtime/production',
         `${appRuntime} build --production --target=bun --packages=external app/ProductionServer.ts --outdir storage/framework/runtime/production --entry-naming serve.js`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js migrate`,
@@ -810,6 +808,7 @@ export const tsCloud: TsCloudConfig = {
         PORT_API: '3068',
         DB_CONNECTION: 'sqlite',
         DB_DATABASE_PATH: '/var/lib/openfarming/stacks.sqlite',
+        DB_QUERY_LOGGING_ENABLED: 'false',
       },
     },
 
@@ -820,10 +819,14 @@ export const tsCloud: TsCloudConfig = {
       root: '.',
       start: `${appRuntime} node_modules/@stacksjs/actions/dist/serve/api.js`,
       port: 3068,
-      // The API is the same runtime serving JSON, so it wants the same
-      // ceiling as `main` above.
-      memoryHigh: '512M',
-      memoryMax: '768M',
+      // The API is the same runtime serving JSON, planning previews and
+      // survey downloads, so it carries the same headroom as `main`.
+      memoryHigh: '1G',
+      memoryMax: '1400M',
+      stopTimeout: '15s',
+      healthCheck: {
+        path: '/api/health',
+      },
       preStart: [
         'bun install --frozen-lockfile',
         installAppRuntime,
@@ -842,6 +845,8 @@ export const tsCloud: TsCloudConfig = {
         APP_KEY: env.APP_KEY || '',
         DB_CONNECTION: 'sqlite',
         DB_DATABASE_PATH: '/var/lib/openfarming/stacks.sqlite',
+        DB_QUERY_LOGGING_ENABLED: 'false',
+        STACKS_CSP: "default-src 'none'; frame-ancestors 'none'",
       },
     },
 

@@ -29,7 +29,7 @@ export default {
     mysql: {
       name: env.DB_DATABASE || 'stacks',
       host: env.DB_HOST || '127.0.0.1',
-      port: env.DB_PORT ||3306,
+      port: env.DB_PORT || 3306,
       username: env.DB_USERNAME || 'root',
       password: env.DB_PASSWORD || '',
       prefix: '',
@@ -49,7 +49,7 @@ export default {
     postgres: {
       name: env.DB_DATABASE || 'stacks',
       host: env.DB_HOST || '127.0.0.1',
-      port: env.DB_PORT ||5432,
+      port: env.DB_PORT || 5432,
       username: env.DB_USERNAME || '',
       password: env.DB_PASSWORD || '',
       prefix: '',
@@ -90,7 +90,7 @@ export default {
     /**
      * Enable query logging to database
      */
-    enabled: env.DB_QUERY_LOGGING_ENABLED ?? true,
+    enabled: env.DB_QUERY_LOGGING_ENABLED ?? (env.APP_ENV !== 'production'),
 
     /**
      * The threshold in milliseconds to mark a query as slow
@@ -122,7 +122,7 @@ export default {
       /**
        * Enable detailed query analysis
        */
-      enabled: env.DB_QUERY_LOGGING_ANALYSIS_ENABLED ?? true,
+      enabled: env.DB_QUERY_LOGGING_ANALYSIS_ENABLED ?? (env.APP_ENV !== 'production'),
 
       /**
        * Analyze all queries, not just slow ones
@@ -132,12 +132,12 @@ export default {
       /**
        * Collect EXPLAIN plans for SELECT queries
        */
-      explainPlan: env.DB_QUERY_LOGGING_EXPLAIN_PLAN ?? true,
+      explainPlan: env.DB_QUERY_LOGGING_EXPLAIN_PLAN ?? (env.APP_ENV !== 'production'),
 
       /**
        * Generate optimization suggestions
        */
-      suggestions: env.DB_QUERY_LOGGING_SUGGESTIONS ?? true,
+      suggestions: env.DB_QUERY_LOGGING_SUGGESTIONS ?? (env.APP_ENV !== 'production'),
     },
   },
 } satisfies DatabaseConfig

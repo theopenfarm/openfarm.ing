@@ -8,20 +8,11 @@ import type { Team } from '@stacksjs/types'
  * for each team member, email them their credentials, and add them to the team.
  */
 export default {
-  name: 'Stacks',
+  name: 'Open Farming',
 
-  // Our group of awesome team members
   members: {
-    chris: 'chris@stacksjs.com',
-    blake: 'blake@stacksjs.com',
-    zoltan: 'zoltan@stacksjs.com',
-    freddy: 'freddy@stacksjs.com',
-    glenn: 'glenn@stacksjs.com',
-    dorell: 'dorell@stacksjs.com',
-    avery: 'avery@stacksjs.com',
-    adelino: 'adelino@stacksjs.com',
-    germaine: 'germaine@stacksjs.com',
-    harley: 'harley@stacksjs.com',
-    michael: 'michael@stacksjs.com',
+    chris: 'chris@openfarm.ing',
+    aron: 'aron@openfarm.ing',
+    akshit: 'akshit@openfarm.ing',
   },
 } satisfies Team

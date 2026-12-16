@@ -17,7 +17,7 @@ export default new Action({
     const useCase = await findUseCase(slug)
 
     if (!useCase)
-      return { success: false, message: `No use case with the slug "${slug}"` }
+      return Response.json({ success: false, message: `No use case with the slug "${slug}"` }, { status: 404 })
 
     const features = await allFeatures()
 

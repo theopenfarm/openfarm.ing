@@ -36,25 +36,23 @@ export default new Action({
       if (wantsHtml(request))
         return seeOther('/login?e=failed')
 
-      return { success: false, message: 'Email and password are required' }
+      return Response.json({ success: false, message: 'Email and password are required' }, { status: 422, headers: { 'Cache-Control': 'private, no-store' } })
     }
 
     if (await RateLimiter.isRateLimited(email)) {
       if (wantsHtml(request))
         return seeOther('/login?e=locked')
 
-      return { success: false, message: 'Too many attempts. Try again later.' }
+      return Response.json({ success: false, message: 'Too many attempts. Try again later.' }, { status: 429, headers: { 'Cache-Control': 'private, no-store' } })
     }
 
     const result = await Auth.login({ email, password })
 
     if (!result) {
-      await RateLimiter.recordFailedAttempt(email)
-
       if (wantsHtml(request))
         return seeOther('/login?e=failed')
 
-      return { success: false, message: 'Those details did not match an account' }
+      return Response.json({ success: false, message: 'Those details did not match an account' }, { status: 401, headers: { 'Cache-Control': 'private, no-store' } })
     }
 
     if (wantsHtml(request)) {
@@ -62,11 +60,13 @@ export default new Action({
         status: 303,
         headers: {
           'Location': '/dashboard',
+          'Cache-Control': 'private, no-store',
+          'Vary': 'Cookie',
           'Set-Cookie': authCookie(String(result.token)),
         },
       })
     }
 
-    return { success: true, token: result.token }
+    return Response.json({ success: true, token: result.token }, { headers: { 'Cache-Control': 'private, no-store' } })
   },
 })

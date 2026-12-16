@@ -22,7 +22,7 @@ export default new Action({
     await rateLimit('demo-request', 5).per('minute')
 
     const name = String(request.get('name') || '').trim()
-    const email = String(request.get('email') || '').trim()
+    const email = String(request.get('email') || '').trim().toLowerCase()
 
     // A browser form post is answered with a redirect to a confirmation page
     // rather than a JSON body the visitor would be left staring at. A `fetch`
@@ -34,13 +34,13 @@ export default new Action({
     if (name.length < 2) {
       return html
         ? seeOther('/contact?e=name#book')
-        : { success: false, message: 'Please give us a name we can use.' }
+        : Response.json({ success: false, message: 'Please give us a name we can use.' }, { status: 422 })
     }
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return html
         ? seeOther('/contact?e=email#book')
-        : { success: false, message: 'That email address does not look right.' }
+        : Response.json({ success: false, message: 'That email address does not look right.' }, { status: 422 })
     }
 
     // `hectares` arrives from a number input, so it can be an empty string.
@@ -65,11 +65,11 @@ export default new Action({
       console.error('[DemoRequestAction] could not record enquiry:', error instanceof Error ? error.message : error)
       return html
         ? seeOther('/contact?e=error#book')
-        : { success: false, message: 'We could not record that. Try again, or email hello@openfarm.ing.' }
+        : Response.json({ success: false, message: 'We could not record that. Try again, or email hello@openfarm.ing.' }, { status: 500 })
     }
 
     return html
       ? seeOther('/booked')
-      : { success: true, message: 'Booked. We will be in touch within two working days.' }
+      : Response.json({ success: true, message: 'Booked. We will be in touch within two working days.' }, { status: 201 })
   },
 })

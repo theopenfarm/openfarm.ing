@@ -1,57 +1,61 @@
-import { Auth } from '@stacksjs/auth'
+import { Auth, authCookieName } from '@stacksjs/auth'
 
 /**
- * Who is signed in, for a server-rendered page.
+ * Who is signed in, for a server-rendered page or action.
  *
- * A `<script server>` block never sees the Request. What it does get is
- * `globalThis.requestContext`, which Stacks fills from a per-request snapshot,
- * so the cookie read here belongs to the request being rendered. The token in
- * that cookie is the same personal access token the API issues, so this is one
- * lookup against the same table `Auth` validates bearer tokens against: a
- * revoked token stops working on the next page load, everywhere.
+ * Uses `authCookieName()` from `@stacksjs/auth` so cookie reading always stays
+ * in lockstep with `authCookie()` and `logoutCookie()`.
  */
 export interface SignedInFarmer {
   id: number
   name: string
   email: string
+  emailVerified: boolean
 }
-
-/** The cookie `@stacksjs/auth` writes by default. */
-const COOKIE = 'stacks_auth'
 
 /**
  * The signed-in farmer, from a request that carries the login cookie.
  *
- * `currentUser()` reads the ambient context stx sets while rendering a page,
- * which exists only inside the frontend process. An Action runs in the API
- * process, where there is no such context — every dashboard mutation therefore
- * looked signed-out and bounced to /login. This takes the request it was
- * given instead, so the same session works from either side.
+ * Never falls back to ambient `globalThis.requestContext` when a request object
+ * is passed, preventing stale render context from leaking across requests.
  */
 export async function userFromRequest(request: { headers?: Headers } | null | undefined): Promise<SignedInFarmer | null> {
-  const header = request?.headers?.get?.('cookie') ?? ''
-  const token = readCookie(header, COOKIE)
+  if (!request)
+    return currentUser()
 
-  if (token) {
-    const user = await resolve(token)
-    if (user)
-      return user
-  }
+  const header = request.headers?.get?.('cookie') ?? ''
+  const token = readCookie(header, authCookieName())
 
-  // Fall back to the render-time context, so a helper called from a page keeps
-  // working exactly as before.
-  return currentUser()
+  if (!token)
+    return null
+
+  return resolve(token)
 }
 
-/** Pull one cookie out of a Cookie header. */
+/** Pull one cookie out of a Cookie header safely (last match wins). */
 function readCookie(header: string, name: string): string | null {
+  let found: string | null = null
+
   for (const part of header.split(';')) {
-    const [key, ...rest] = part.trim().split('=')
-    if (key === name)
-      return decodeURIComponent(rest.join('='))
+    const index = part.indexOf('=')
+    if (index === -1)
+      continue
+
+    const key = part.slice(0, index).trim()
+    if (key !== name)
+      continue
+
+    try {
+      const value = decodeURIComponent(part.slice(index + 1).trim())
+      if (value.length > 0)
+        found = value
+    }
+    catch {
+      return null
+    }
   }
 
-  return null
+  return found
 }
 
 async function resolve(token: string): Promise<SignedInFarmer | null> {
@@ -64,6 +68,7 @@ async function resolve(token: string): Promise<SignedInFarmer | null> {
       id: Number(user.id),
       name: String((user as { name?: unknown }).name ?? ''),
       email: String((user as { email?: unknown }).email ?? ''),
+      emailVerified: Boolean((user as { email_verified_at?: unknown }).email_verified_at),
     }
   }
   catch {
@@ -73,25 +78,10 @@ async function resolve(token: string): Promise<SignedInFarmer | null> {
 
 export async function currentUser(): Promise<SignedInFarmer | null> {
   const context = (globalThis as { requestContext?: { cookie?: (name: string) => string | null } }).requestContext
-  const token = context?.cookie?.(COOKIE)
+  const token = context?.cookie?.(authCookieName())
 
   if (!token)
     return null
 
-  try {
-    const user = await Auth.getUserFromToken(token)
-    if (!user?.id)
-      return null
-
-    return {
-      id: Number(user.id),
-      name: String(user.name ?? ''),
-      email: String(user.email ?? ''),
-    }
-  }
-  catch {
-    // A page must not 500 because a cookie is stale or the token table is
-    // briefly unavailable. Signed out is the safe reading of "cannot tell".
-    return null
-  }
+  return resolve(token)
 }

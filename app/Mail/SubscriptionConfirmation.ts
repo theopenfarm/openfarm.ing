@@ -15,24 +15,28 @@ export interface SubscriptionConfirmationOptions {
 export async function sendSubscriptionConfirmation(options: SubscriptionConfirmationOptions): Promise<void> {
   const { to, subscriberUuid } = options
 
-  const appName = config.app.name || 'Stacks'
+  const appName = config.app.name || 'Open Farming'
+  const rawUrl = String(config.app.url || 'https://openfarm.ing').replace(/\/$/, '')
+  const appUrl = /^https?:\/\//.test(rawUrl) ? rawUrl : `https://${rawUrl}`
   const unsubscribeUrl = url('email.unsubscribe', { token: subscriberUuid })
 
   const { html, text } = await template('subscription-confirmation', {
     variables: {
       email: to,
       unsubscribeUrl,
+      appName,
+      appUrl,
     },
-    subject: `Welcome to ${appName}!`,
+    subject: `Field notes from ${appName}`,
   })
 
   await mail.send({
     to: [to],
     from: {
       name: config.email.from?.name || appName,
-      address: config.email.from?.address || 'hello@stacksjs.com',
+      address: config.email.from?.address || 'hello@openfarm.ing',
     },
-    subject: `Welcome to ${appName}!`,
+    subject: `Field notes from ${appName}`,
     html,
     text,
   })

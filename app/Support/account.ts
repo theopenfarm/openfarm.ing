@@ -27,17 +27,18 @@ function requestedOn(value: unknown): string {
   return date.toISOString().slice(0, 10)
 }
 
-export async function visitsFor(email: string): Promise<Visit[]> {
-  if (!email)
+export async function visitsFor(email: string, options?: { verified?: boolean }): Promise<Visit[]> {
+  const normalized = email.trim().toLowerCase()
+  if (!normalized || options?.verified === false)
     return []
 
   try {
-    const rows = await DemoRequest.where('email', email).orderByDesc('created_at').get()
+    const rows = await DemoRequest.where('email', normalized).orderByDesc('created_at').get()
 
     return rows.map(row => ({
       // A visit booked without a farm name is still a visit; the address it
       // was booked with is the next best label for it.
-      farmName: String(row.farm_name || email),
+      farmName: String(row.farm_name || normalized),
       summary: [row.segment, row.hectares ? `${row.hectares} ha` : ''].filter(Boolean).join(' · '),
       status: String(row.status || 'new'),
       requestedOn: requestedOn(row.created_at),

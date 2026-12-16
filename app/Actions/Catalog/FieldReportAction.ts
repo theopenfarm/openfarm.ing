@@ -19,7 +19,7 @@ export default new Action({
     const report = await fieldReport()
 
     if (!report)
-      return { success: false, message: 'No flight record has been seeded on this instance.' }
+      return Response.json({ success: false, message: 'No flight record has been seeded on this instance.' }, { status: 404 })
 
     return { data: report }
   },

@@ -1,3 +1,4 @@
+import process from 'node:process'
 import type { CloudConfig, EnvironmentType } from '@stacksjs/ts-cloud'
 import { config } from '@stacksjs/config'
 import {
@@ -38,7 +39,8 @@ export class Cloud {
 
   constructor(cloudConfig?: CloudConfig) {
     this.cloudConfig = cloudConfig || tsCloud as CloudConfig
-    this.environment = ((config.app.env === 'local' ? 'development' : config.app.env) || 'production') as EnvironmentType
+    const rawEnv = process.env.CLOUD_ENV || process.env.NODE_ENV || config.app.env
+    this.environment = ((rawEnv === 'local' ? 'development' : rawEnv) || 'production') as EnvironmentType
 
     this.generator = new InfrastructureGenerator({
       config: this.cloudConfig,

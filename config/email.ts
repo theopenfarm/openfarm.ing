@@ -8,6 +8,10 @@ import { env } from '@stacksjs/env'
  * may hover any of the options below and the definitions will be provided. In case you
  * have any questions, feel free to reach out via Discord or GitHub Discussions.
  */
+const mailServerMode = (env.MAIL_SERVER_MODE || 'server') as 'serverless' | 'server'
+const rawAppUrl = String(env.APP_URL || 'https://openfarm.ing').trim()
+const normalizedAppUrl = /^https?:\/\//i.test(rawAppUrl) ? rawAppUrl : `https://${rawAppUrl}`
+
 export default {
   from: {
     name: env.MAIL_FROM_NAME || 'Open Farming',
@@ -22,8 +26,8 @@ export default {
    * After first deploy, passwords are synced to AWS Secrets Manager.
    *
    * Supported formats:
-   * - Simple usernames: ['chris', 'blake'] -> chris@{domain}, blake@{domain}
-   * - Full emails: ['chris@stacksjs.com']
+   * - Simple usernames: ['hello', 'chris'] -> hello@{domain}, chris@{domain}
+   * - Full emails: ['hello@openfarm.ing']
    * - Objects: [{ email: 'chris', password: '...' }]
    */
   /**
@@ -53,14 +57,14 @@ export default {
   forwards: {
     // Both keys on purpose. The mail server looks a forward up by the
     // mailbox it delivered to: the full address when that address is a
-    // registered mailbox, and the bare local part when it is not — which is
+    // registered mailbox, and the bare local part when it is not, which is
     // the case for an alias like this one. The full-address key is the one
     // that starts working if akki@ ever becomes a real mailbox.
     'akki': ['akshit@openfarm.ing'],
     'akki@openfarm.ing': ['akshit@openfarm.ing'],
   },
 
-  url: env.APP_URL || 'https://openfarm.ing',
+  url: normalizedAppUrl,
   charset: 'UTF-8',
 
   server: {
@@ -73,7 +77,7 @@ export default {
      * - 'server': Full-featured Zig mail server with IMAP, POP3, CalDAV, etc. (default)
      * - 'serverless': Lightweight TypeScript/Bun server (~$3/month)
      */
-    mode: (env.MAIL_SERVER_MODE || 'server') as 'serverless' | 'server',
+    mode: mailServerMode,
 
     storage: {
       retentionDays: 90,
@@ -84,7 +88,7 @@ export default {
     instance: {
       // For 'serverless' mode: t4g.nano ARM64 (~$3/month) is sufficient
       // For 'server' mode: t3.small x86_64 required for Zig binary
-      type: 't4g.nano',
+      type: mailServerMode === 'server' ? 't3.small' : 't4g.nano',
       spot: false, // set to true for ~50% cost savings (can be interrupted)
       diskSize: 8, // GB
       // keyPair: 'my-key-pair', // optional SSH access
@@ -143,10 +147,7 @@ export default {
           'bluesky.social',
         ],
         substrings: [
-          'notification@', 'notifications@',
-          'noreply@', 'no-reply@',
-          '@social.', '@notifications.',
-          'updates@', 'info@',
+          '@social.',
         ],
         headers: {
           'x-mailer': ['facebook', 'twitter', 'linkedin'],
@@ -229,7 +230,7 @@ export default {
       promotions: {
         domains: [
           'mailchimp.com', 'mail.mailchimp.com',
-          'sendgrid.net', 'sendgrid.com',
+          'sendgrid.net',
           'constantcontact.com',
           'mailerlite.com',
           'hubspot.com', 'hubspotmail.com',
@@ -243,7 +244,7 @@ export default {
           'activecampaign.com',
           'emarsys.net',
           'salesforce.com', 'exacttarget.com',
-          'amazon.com', 'amazonsellerservices.com',
+          'amazonsellerservices.com',
           'walmart.com',
           'target.com',
           'bestbuy.com',

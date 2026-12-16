@@ -25,12 +25,26 @@ export default new Middleware({
       requireOwnedHolding(value, ids)
 
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-      // The native request caches parsed JSON for the Action that follows.
-      const body: unknown = await request.json().catch(() => null)
-      if (body && typeof body === 'object') {
-        if ('farm_id' in body)
+      const contentType = request.headers.get('content-type')?.toLowerCase() ?? ''
+      let body: Record<string, unknown> | null = null
+
+      if (contentType.includes('application/json')) {
+        const parsed: unknown = await request.json().catch(() => null)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
+          body = parsed as Record<string, unknown>
+      }
+      else {
+        const all = typeof (request as { all?: () => unknown }).all === 'function'
+          ? (request as { all: () => unknown }).all()
+          : (request as { formBody?: unknown }).formBody
+        if (all && typeof all === 'object' && !Array.isArray(all))
+          body = all as Record<string, unknown>
+      }
+
+      if (body) {
+        if ('farm_id' in body && body.farm_id !== undefined && body.farm_id !== '')
           requireOwnedHolding(body.farm_id, ids)
-        if ('farmId' in body)
+        if ('farmId' in body && body.farmId !== undefined && body.farmId !== '')
           requireOwnedHolding(body.farmId, ids)
       }
     }

@@ -7,19 +7,22 @@ export default new Action({
   description: 'Sends a welcome email to newly registered users',
 
   async handle(request) {
-    const to = request.get('to')
-    const name = request.get('name') || 'there'
+    const to = String(request.get('to') || request.get('email') || '').trim().toLowerCase()
+    const name = String(request.get('name') || 'there').trim()
+
+    if (!to)
+      return { success: false, message: 'No recipient email provided' }
 
     log.debug(`[action] Sending welcome email to ${to}`)
 
     const { html, text } = await template('welcome', {
-      subject: 'Welcome!',
+      subject: 'Welcome to Open Farming',
       variables: { name, email: to },
     })
 
     await mail.send({
       to,
-      subject: 'Welcome to Stacks!',
+      subject: 'Welcome to Open Farming',
       html,
       text,
     })

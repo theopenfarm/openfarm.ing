@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { Auth, authCookie } from '@stacksjs/auth'
 import { rateLimit } from '@stacksjs/router'
 import User from '@stacksjs/defaults/app/Models/User.ts'
-import { clearStateCookie, providerFor, stateFromRequest, supportedProvider } from '../../Support/social'
+import { clearPkceCookie, clearStateCookie, pkceFromRequest, providerFor, stateFromRequest, supportedProvider } from '../../Support/social'
 import { seeOther } from '../../Support/formResponse'
 
 /**
@@ -41,16 +41,29 @@ export default new Action({
       return seeOther('/login?e=unavailable')
 
     const expected = stateFromRequest(request as unknown as { headers: Headers }, name)
+    const verifier = name === 'google' ? pkceFromRequest(request as unknown as { headers: Headers }, name) : null
     const actual = String(request.get('state') ?? '')
     const code = String(request.get('code') ?? '')
 
-    const failed = (reason: string): Response => new Response(null, {
-      status: 303,
-      headers: { 'Location': `/login?e=${reason}`, 'Set-Cookie': clearStateCookie(name) },
-    })
+    const failed = (reason: string): Response => {
+      const headers = new Headers({
+        'Location': `/login?e=${reason}`,
+        'Cache-Control': 'private, no-store',
+      })
+      headers.append('Set-Cookie', clearStateCookie(name))
+      if (name === 'google')
+        headers.append('Set-Cookie', clearPkceCookie(name))
+      return new Response(null, { status: 303, headers })
+    }
 
     if (!code || !provider.validateState(expected, actual))
       return failed('failed')
+
+    if (name === 'google') {
+      if (!verifier)
+        return failed('failed')
+      provider.withCodeVerifier(verifier)
+    }
 
     let socialUser
     try {
@@ -67,10 +80,9 @@ export default new Action({
     if (!email)
       return failed('noemail')
 
-    // `false` means the provider explicitly says the address is unverified.
-    // `null`/undefined means it did not say, which the providers here only do
-    // for addresses they control anyway.
-    if (socialUser.emailVerified === false)
+    // Fail closed: only link to an existing account when the provider
+    // explicitly vouches that the email address is verified.
+    if (socialUser.emailVerified !== true)
       return failed('unverified')
 
     const existing = await User.where('email', email).first()
@@ -85,7 +97,13 @@ export default new Action({
         // model's own setter hashes it, so this is passed in the clear the
         // way every other create does.
         password: `${crypto.randomUUID()}${crypto.randomUUID()}`,
-      })
+        email_verified_at: new Date().toISOString(),
+      } as any)
+    }
+    else if (!(existing as { email_verified_at?: unknown }).email_verified_at && existing.id) {
+      await User.where('id', Number(existing.id)).update({
+        email_verified_at: new Date().toISOString(),
+      } as any)
     }
 
     const account = existing ?? await User.where('email', email).first()
@@ -99,9 +117,15 @@ export default new Action({
     // Two Set-Cookie headers, appended rather than joined: the session, and
     // the expiry of the one-shot state. Folding cookies into one header is
     // the kind of thing that works until one of them carries a date.
-    const headers = new Headers({ Location: '/dashboard' })
+    const headers = new Headers({
+      'Location': '/dashboard',
+      'Cache-Control': 'private, no-store',
+      'Vary': 'Cookie',
+    })
     headers.append('Set-Cookie', authCookie(String(result.token)))
     headers.append('Set-Cookie', clearStateCookie(name))
+    if (name === 'google')
+      headers.append('Set-Cookie', clearPkceCookie(name))
 
     return new Response(null, { status: 303, headers })
   },

@@ -20,22 +20,22 @@ export default new Action({
   async handle(request: RequestInstance) {
     await rateLimit('sign-up', 10).per('minute')
 
-    const email = String(request.get('email') ?? '').trim().toLowerCase()
+    const email = String(request.get('email') ?? '').trim().toLowerCase().slice(0, 255)
     const password = String(request.get('password') ?? '')
     const name = String(request.get('name') ?? '').trim()
 
-    if (!name || name.length < 2) {
+    if (!name || name.length < 2 || name.length > 160 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       if (wantsHtml(request))
         return seeOther('/register?e=invalid')
 
-      return { success: false, message: 'A name is required' }
+      return Response.json({ success: false, message: 'A valid name and email are required' }, { status: 422, headers: { 'Cache-Control': 'private, no-store' } })
     }
 
     if (password.length < 8) {
       if (wantsHtml(request))
         return seeOther('/register?e=weak')
 
-      return { success: false, message: 'Passwords must be at least 8 characters' }
+      return Response.json({ success: false, message: 'Passwords must be at least 8 characters' }, { status: 422, headers: { 'Cache-Control': 'private, no-store' } })
     }
 
     try {
@@ -60,7 +60,7 @@ export default new Action({
         if (wantsHtml(request))
           return seeOther('/register?e=exists')
 
-        return { success: false, message: 'That account could not be created' }
+        return Response.json({ success: false, message: 'That account could not be created' }, { status, headers: { 'Cache-Control': 'private, no-store' } })
       }
 
       throw error
@@ -83,11 +83,13 @@ export default new Action({
         status: 303,
         headers: {
           'Location': '/dashboard',
+          'Cache-Control': 'private, no-store',
+          'Vary': 'Cookie',
           'Set-Cookie': authCookie(String(result.token)),
         },
       })
     }
 
-    return { success: true, token: result.token }
+    return Response.json({ success: true, token: result.token }, { status: 201, headers: { 'Cache-Control': 'private, no-store' } })
   },
 })

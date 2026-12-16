@@ -16,7 +16,7 @@ export default {
   /**
    * Key prefix for cache namespacing
    */
-  prefix: 'stacks',
+  prefix: 'openfarming',
 
   /**
    * Default TTL in seconds (0 = no expiration)
@@ -26,7 +26,7 @@ export default {
   /**
    * Maximum number of keys (-1 = unlimited)
    */
-  maxKeys: -1,
+  maxKeys: 10000,
 
   /**
    * Clone values on get/set (disable for better performance with immutable data)
@@ -38,7 +38,7 @@ export default {
      * Memory driver configuration
      */
     memory: {
-      maxKeys: -1,
+      maxKeys: 10000,
       checkPeriod: 600,
       deleteOnExpire: true,
     },
@@ -66,8 +66,8 @@ export default {
       port: 3306,
       username: 'root',
       password: '',
-      database: 'stacks',
-      table: 'stacks_cache',
+      database: 'openfarming',
+      table: 'openfarming_cache',
       ssl: false,
     },
   },

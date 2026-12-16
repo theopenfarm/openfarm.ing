@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { providerFor, stateCookie, supportedProvider } from '../../Support/social'
+import { pkceCookie, providerFor, stateCookie, supportedProvider } from '../../Support/social'
 import { seeOther } from '../../Support/formResponse'
 
 /**
@@ -31,14 +31,26 @@ export default new Action({
       return seeOther('/login?e=unavailable')
 
     const state = crypto.randomUUID()
+    const headers = new Headers({
+      'Cache-Control': 'private, no-store',
+    })
+
+    if (name === 'google')
+      provider.enablePKCE()
+
     const url = await provider.withState(state).getAuthUrl()
+    if (name === 'google') {
+      const verifier = provider.getPkceVerifier()
+      if (verifier)
+        headers.append('Set-Cookie', pkceCookie(name, verifier))
+    }
+
+    headers.set('Location', url)
+    headers.append('Set-Cookie', stateCookie(name, state))
 
     return new Response(null, {
       status: 303,
-      headers: {
-        'Location': url,
-        'Set-Cookie': stateCookie(name, state),
-      },
+      headers,
     })
   },
 })

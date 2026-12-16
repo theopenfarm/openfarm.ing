@@ -21,13 +21,13 @@ export default new Job({
     log.debug(`[job] Sending welcome email to ${name || 'there'} <${email}>`)
 
     const { html, text } = await template('welcome', {
-      subject: 'Welcome!',
+      subject: 'Welcome to Open Farming',
       variables: { name: name || 'there', email },
     })
 
     await mail.send({
       to: email,
-      subject: 'Welcome to Stacks!',
+      subject: 'Welcome to Open Farming',
       html,
       text,
     })

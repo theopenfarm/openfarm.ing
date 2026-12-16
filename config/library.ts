@@ -1,45 +1,32 @@
 import type { LibraryConfig } from '@stacksjs/types'
 
 /**
- * **Library Configuration**
+ * Library Configuration.
  *
- * This configuration defines all of your library options. Because Stacks is fully-typed, you
- * may hover any of the options below and the definitions will be provided. In case you
- * have any questions, feel free to reach out via Discord or GitHub Discussions.
+ * Open Farming is deployed as an application rather than a published npm library.
  */
 export default {
-  name: 'hello-world',
-  owner: '@stacksjs', // you may or may not add the @ prefix here (it is added automatically)
-  repository: 'stacksjs/stacks',
+  name: 'openfarming',
+  owner: '@theopenfarm',
+  repository: 'theopenfarm/openfarm.ing',
   license: 'MIT',
-  author: 'Chris Breuer',
-  contributors: ['Chris Breuer <chris@stacksjs.com>'],
+  author: 'Open Farming',
+  contributors: [],
   defaultLanguage: 'en',
-  releaseable: true,
+  releaseable: false,
 
   webComponents: {
-    name: 'hello-world-elements',
-    description: 'Your framework agnostic web component library description.',
-    keywords: ['custom-elements', 'web-components', 'library', 'framework-agnostic', 'typescript', 'javascript'],
-    tags: [
-      {
-        name: ['HelloWorld', 'AppHelloWorld'],
-        description: 'The Hello World custom element, built via this framework.',
-        attributes: [
-          {
-            name: 'greeting',
-            description: 'The greeting.',
-          },
-        ],
-      },
-    ],
+    name: 'openfarming-elements',
+    description: 'Open Farming elements.',
+    keywords: ['openfarming'],
+    tags: [],
   },
 
   functions: {
-    name: 'hello-world-fx',
-    description: 'Your function library description.',
-    keywords: ['functions', 'composables', 'library', 'typescript', 'javascript'],
+    name: 'openfarming-fx',
+    description: 'Open Farming functions.',
+    keywords: ['openfarming'],
     shouldGenerateSourcemap: false,
-    files: ['counter', 'dark'],
+    files: [],
   },
 } satisfies LibraryConfig

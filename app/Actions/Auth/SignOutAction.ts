@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { logoutCookie } from '@stacksjs/auth'
 import { wantsHtml } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
 /**
  * Sign out.
@@ -15,6 +16,9 @@ export default new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
     // `logoutCookie` only needs the Cookie header, which RequestInstance
     // carries on `headers` exactly as a raw Request does.
     const cleared = await logoutCookie(request as unknown as { headers: Headers })
@@ -22,13 +26,13 @@ export default new Action({
     if (wantsHtml(request)) {
       return new Response(null, {
         status: 303,
-        headers: { 'Location': '/', 'Set-Cookie': cleared },
+        headers: { 'Location': '/', 'Cache-Control': 'private, no-store', 'Set-Cookie': cleared },
       })
     }
 
     return new Response(JSON.stringify({ success: true }), {
       status: 200,
-      headers: { 'Content-Type': 'application/json', 'Set-Cookie': cleared },
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', 'Set-Cookie': cleared },
     })
   },
 })

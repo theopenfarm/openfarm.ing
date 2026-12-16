@@ -141,7 +141,7 @@ deploy to a new domain, run the generated renewal script on the box once, or
 the site serves another tenant's certificate:
 
 ```bash
-ssh root@178.105.248.188 'sh /etc/rpx/renew-certs-openfarming.sh'
+ssh root@<server-host> 'sh /etc/rpx/renew-certs-openfarming.sh'
 ```
 
 ---

@@ -23,4 +23,18 @@ export default {
     queryString: [],
     httpHeaders: [],
   },
+  api: {
+    rowScoping: 'deny',
+    models: [
+      'Farm',
+      'Field',
+      'Drone',
+      'Mission',
+      'Detection',
+      'TreatmentMap',
+      'FarmCapability',
+      'Herd',
+      'HerdMove',
+    ],
+  },
 } satisfies SecurityConfig

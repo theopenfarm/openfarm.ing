@@ -17,7 +17,7 @@ export default new Action({
     const feature = await findFeature(slug)
 
     if (!feature)
-      return { success: false, message: `No capability with the slug "${slug}"` }
+      return Response.json({ success: false, message: `No capability with the slug "${slug}"` }, { status: 404 })
 
     const useCases = await allUseCases()
 

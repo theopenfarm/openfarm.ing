@@ -19,7 +19,7 @@ const broadcastDriver = String(env.BROADCAST_DRIVER || 'bun')
 const broadcastScheme = String(env.BROADCAST_SCHEME || 'ws')
 
 export default {
-  enabled: true,
+  enabled: false,
 
   // Deployment mode: 'server' (ts-broadcasting) or 'serverless' (API Gateway)
   mode: realtimeMode as 'serverless' | 'server',
@@ -40,7 +40,7 @@ export default {
       host: String(env.REDIS_HOST || 'localhost'),
       port: Number(env.REDIS_PORT || 6379),
       password: String(env.REDIS_PASSWORD || ''),
-      prefix: String(env.BROADCAST_REDIS_PREFIX || 'stacks:realtime:'),
+      prefix: String(env.BROADCAST_REDIS_PREFIX || 'openfarm:realtime:'),
     },
 
     // Rate limiting
@@ -104,7 +104,7 @@ export default {
 
   // Application credentials (for Pusher-compatible servers)
   app: {
-    id: String(env.BROADCAST_APP_ID || 'stacks'),
+    id: String(env.BROADCAST_APP_ID || 'openfarm'),
     key: String(env.BROADCAST_APP_KEY || ''),
     secret: String(env.BROADCAST_APP_SECRET || ''),
   },
@@ -114,7 +114,7 @@ export default {
     port: Number(env.BROADCAST_PORT || 6001),
     host: String(env.BROADCAST_HOST || 'localhost'),
     cors: {
-      origin: String(env.BROADCAST_CORS_ORIGIN || env.APP_URL || 'http://localhost:3000'),
+      origin: String(env.BROADCAST_CORS_ORIGIN || env.APP_URL || 'https://openfarm.ing'),
       methods: ['GET', 'POST'],
     },
   },

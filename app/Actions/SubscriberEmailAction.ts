@@ -6,7 +6,7 @@ import { isUniqueViolation } from '@stacksjs/orm'
 import Subscriber from '@stacksjs/defaults/app/Models/Subscriber.ts'
 import SubscriberEmail from '@stacksjs/defaults/app/Models/SubscriberEmail.ts'
 import { rateLimit } from '@stacksjs/router'
-import { sendSubscriptionConfirmation } from '@stacksjs/defaults/app/Mail/SubscriptionConfirmation.ts'
+import { sendSubscriptionConfirmation } from '../Mail/SubscriptionConfirmation'
 import { seeOther, wantsHtml } from '../Support/formResponse'
 
 /**
@@ -54,7 +54,7 @@ export default new Action({
       if (wantsHtml(request))
         return backTo(request, 'invalid')
 
-      return { success: false, message: 'A valid email is required' }
+      return Response.json({ success: false, message: 'A valid email is required' }, { status: 422 })
     }
 
     // Check if subscriber already exists
@@ -100,6 +100,7 @@ export default new Action({
     if (wantsHtml(request))
       return backTo(request, 'yes')
 
-    return { success: true, subscriber }
+    // Never return `subscriber.uuid` (it acts as the unsubscribe bearer token).
+    return Response.json({ success: true, email, status: 'subscribed' }, { status: 201 })
   },
 })
