@@ -8,7 +8,7 @@ Only the latest major version receives security fixes.
 
 ## Reporting a Vulnerability
 
-If you discover a security vulnerability within this package, please send an email to Chris Breuer at <chris@stacksjs.com>. All security vulnerabilities will be promptly addressed.
+If you discover a security vulnerability within Open Farming, please send an email to <security@openfarm.ing> (or <hello@openfarm.ing>). All security vulnerabilities will be promptly addressed.
 
 ### Public PGP Key
 

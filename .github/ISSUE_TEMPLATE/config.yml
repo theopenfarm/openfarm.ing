@@ -1,10 +1,7 @@
 contact_links:
-  - name: 🙌 Contribution Guide
-    url: https://github.com/stacksjs/contribute
-    about: Please read through before making contributions.
-  - name: 💬 Stacks Discord Server
-    url: https://stacksjs.com/discord
-    about: Want to discuss / chat with the community? Here you go!
-  - name: ⁉️ Why & how to create a reproduction?
+  - name: Documentation & Build Guides
+    url: https://openfarm.ing/docs/
+    about: Open hardware, software, and regulatory documentation for Open Farming.
+  - name: Why & how to create a reproduction
     url: https://antfu.me/posts/why-reproductions-are-required
-    about: A reproduction is very important for maintainers to help on your issues!
+    about: A minimal reproduction helps maintainers resolve issues quickly.

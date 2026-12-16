@@ -41,7 +41,7 @@ which is the base layer everything else needs.
 | Cases, spares, charger | €700 | €700 |
 | Registration, training, insurance, first year | €700 | €700 |
 | Processing box (from Tier 0) | reuse | reuse |
-| **Total** | **€6,500 to €10,000** | **€4,350 to €5,250** |
+| **Total** | **€6,510 to €10,010** | **€4,350 to €5,250** |
 
 Both assume the Tier 0 processing box already exists.
 
@@ -54,7 +54,7 @@ aircraft so a failure does not cancel a morning.
 |---|---|
 | Integrated multispectral aircraft, e.g. Mavic 3M class | €5,000 to €7,000 |
 | Self-built class B aircraft, high resolution RGB | €3,000 to €5,000 |
-| Radiometric thermal payload, 640 x 512 | €3,000 to €6,000 |
+| Radiometric thermal payload, 640 x 512 | €2,500 to €6,000 |
 | RTK receivers and antennas, two aircraft | €600 |
 | Survey receiver for checkpoints | €0 to €3,000 |
 | Batteries, 8 packs | €2,000 to €3,200 |
@@ -65,14 +65,16 @@ aircraft so a failure does not cancel a morning.
 | Storage, 30 TB warm | €800 |
 | Vehicle fit-out | €1,000 |
 | Registration, A2 certificate, insurance, first year | €1,500 |
-| **Total** | **€23,400 to €37,600** |
+| **Total** | **€22,900 to €37,600** |
 
-This covers 15 of the 21 capabilities. The six it does not are
+This covers 13 of the 21 capabilities. The eight it does not are
 [seeding](/features/drone-seeding),
 [pollination](/features/pollination-support),
+[bird deterrence](/features/bird-deterrence),
+[frost protection](/features/frost-protection),
 [herding](/features/automated-herding),
 [non-lethal protection](/features/non-lethal-protection),
-[perimeter and intruder detection](/features/intruder-detection), and unattended operation.
+[perimeter and intruder detection](/features/intruder-detection), and unattended dock operation.
 
 ## Tier 3: one dock station
 
@@ -108,7 +110,7 @@ For a Tier 2 operator flying roughly 3,000 to 6,000 hectares a season.
 | Storage growth | €300 to €800 |
 | Vehicle and fuel | €3,000 to €8,000 |
 | Software licences | **€0** |
-| **Total** | **€6,000 to €16,900** |
+| **Total** | **€6,020 to €16,850** |
 
 Now the same operator on rented processing and analytics, at a typical
 per-hectare per-year platform rate:
@@ -133,12 +135,14 @@ The number that decides the business. Take a Tier 2 operator:
 | Pilot, one full-time equivalent | €45,000 to €65,000/yr |
 | **Total annual cost** | **€65,000 to €85,000** |
 
-| Hectares flown per year | Cost per hectare per flight |
+| Hectares flown per year | Indicative cost per hectare per flight |
 |---|---|
 | 3,000 | €22 to €28 |
-| 8,000 | €8 to €11 |
-| 15,000 | €4.30 to €5.70 |
-| 30,000 | €2.20 to €2.80 |
+| 8,000 | €8.50 to €11.50 |
+| 15,000 | €4.80 to €6.30 |
+| 30,000 | €2.60 to €3.50 |
+
+Above 6,000 hectares a year, battery replacement and vehicle fuel rise with flight hours; the table above includes an extra ~€0.40/ha of variable consumables above the baseline.
 
 Two things fall out of that table immediately.
 

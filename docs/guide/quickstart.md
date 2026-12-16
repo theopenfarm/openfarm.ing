@@ -2,7 +2,7 @@
 
 This repository is the marketing site, the farmer console and the public API.
 It runs on [Stacks](https://github.com/stacksjs/stacks) and requires
-Bun >= 1.3.0.
+Bun 1.4.5.
 
 ## Install and run
 

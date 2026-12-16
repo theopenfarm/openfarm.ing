@@ -19,7 +19,10 @@
 | `tests/unit/framework-functions.test.ts` | Event listeners, client functions, and Stacks runtime contracts |
 | `tests/unit/herding.test.ts` | Herding move state machine, welfare envelope, distress scoring, corridor planner |
 | `tests/unit/herding-sim.test.ts` | Deterministic herding simulation across all six scenarios and frame decimation |
-| `tests/unit/share-cards.test.ts` | Open Graph share card presence and dimensions across `en`, `de`, `nl` |
+| `tests/unit/actions-and-middleware.test.ts` | `FarmScope` non-destructive body checks, locale-preserving redirects, CSRF fail-closed rules, welcome event action, and strict catalog slugs |
+| `tests/unit/planning-fields.test.ts` | `bun-query-builder` planning field scoping and canonical revision hashing |
+| `tests/unit/security-and-wire.test.ts` | RBAC gates, same-origin CSRF guards, OAuth state/PKCE cookies, verified visit gating, and drone wire validation |
+| `tests/unit/share-cards.test.ts` | Open Graph share card presence, <= 300 KB size budget, and PWA icons across `en`, `de`, `nl` |
 | `tests/unit/site-discovery.test.ts` | `robots.txt` and `sitemap*.xml` generation and static serving |
 | `tests/unit/site-layout.test.ts` | Server-rendered layout, locale canonicals, and header/nav markup |
 | `tests/dependency-commits.test.ts` | Dependency commit and lockfile hygiene |
