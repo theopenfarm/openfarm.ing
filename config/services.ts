@@ -18,7 +18,7 @@ export default {
     accountId: String(env.AWS_ACCOUNT_ID || ''),
     appId: String(env.AWS_ACCESS_KEY_ID || ''),
     apiKey: String(env.AWS_SECRET_ACCESS_KEY || ''),
-    region: String(env.AWS_DEFAULT_REGION || 'us-east-1'),
+    region: String(env.AWS_DEFAULT_REGION || 'eu-central-1'),
   },
 
   github: {
@@ -99,7 +99,7 @@ export default {
   },
 
   ses: {
-    region: String(env.AWS_SES_REGION || 'us-east-1'),
+    region: String(env.AWS_SES_REGION || 'eu-central-1'),
     credentials: {
       accessKeyId: String(env.AWS_ACCESS_KEY_ID || ''),
       secretAccessKey: String(env.AWS_SECRET_ACCESS_KEY || ''),
@@ -112,7 +112,7 @@ export default {
    */
   smtp: {
     host: String(env.MAIL_HOST || '127.0.0.1'),
-    port: Number(env.MAIL_PORT || 2525),
+    port: Number(env.MAIL_PORT || 1025),
     // Handle "null" string from .env files (Laravel-style)
     username: String((env.MAIL_USERNAME && env.MAIL_USERNAME !== 'null') ? env.MAIL_USERNAME : ''),
     password: String((env.MAIL_PASSWORD && env.MAIL_PASSWORD !== 'null') ? env.MAIL_PASSWORD : ''),

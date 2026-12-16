@@ -31,46 +31,46 @@ export default {
 
   PORT_BACKEND: {
     validation: schema.number(),
-    default: 3000,
+    default: 3001,
   },
 
   PORT_ADMIN: {
     validation: schema.number(),
-    default: 3000,
+    default: 3002,
   },
 
   PORT_LIBRARY: {
     validation: schema.number(),
-    default: 3000,
+    default: 3003,
   },
 
   PORT_DESKTOP: {
     validation: schema.number(),
-    default: 3000,
+    default: 3004,
   },
 
   PORT_EMAIL: {
     validation: schema.number(),
-    default: 3000,
+    default: 3005,
   },
   PORT_DOCS: {
     validation: schema.number(),
-    default: 3000,
+    default: 3006,
   },
 
   PORT_INSPECT: {
     validation: schema.number(),
-    default: 3000,
+    default: 3007,
   },
 
   PORT_API: {
     validation: schema.number(),
-    default: 3000,
+    default: 3008,
   },
 
   PORT_SYSTEM_TRAY: {
     validation: schema.number(),
-    default: 3000,
+    default: 3009,
   },
 
   APP_MAINTENANCE: {
@@ -130,7 +130,7 @@ export default {
 
   DB_PORT: {
     validation: schema.number(),
-    default: 3306,
+    default: 5432,
   },
 
   AWS_ACCOUNT_ID: {
@@ -170,7 +170,7 @@ export default {
 
   MAIL_PORT: {
     validation: schema.number(),
-    default: 465,
+    default: 1025,
   },
 
   MAIL_USERNAME: {

@@ -114,7 +114,7 @@ export default {
       prefix: String(env.SQS_PREFIX || ''),
       suffix: String(env.SQS_SUFFIX || ''),
       queue: 'default',
-      region: String(env.AWS_REGION || 'us-east-1'),
+      region: String(env.AWS_REGION || 'eu-central-1'),
     },
 
     // Memory driver - in-memory queue (for testing)

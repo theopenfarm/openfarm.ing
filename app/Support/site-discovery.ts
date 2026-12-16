@@ -19,12 +19,26 @@ export function publicDiscoveryPaths(): string[] {
   return [...new Set(locales.flatMap(locale => pages.map(path => locale === defaultLocale ? path : `/${locale}${path}`)))]
 }
 
+function priorityFor(basePath: string): number {
+  if (basePath === '/')
+    return 1.0
+  if (basePath === '/features' || basePath === '/use-cases' || basePath === '/how-it-works' || basePath === '/field-report' || basePath === '/pricing')
+    return 0.9
+  if (basePath.startsWith('/features/') || basePath.startsWith('/use-cases/') || basePath === '/contact' || basePath === '/playground/herding')
+    return 0.8
+  return 0.6
+}
+
 /** Native stx serialization and static delivery support this app's older production server. */
 export function siteDiscoveryDocuments(): Record<string, string> {
   const { locales, defaultLocale } = site.i18n ?? { locales: ['en'], defaultLocale: 'en' }
+  const nonDefaultLocales = locales.filter(locale => locale !== defaultLocale)
+  const localePrefixPattern = nonDefaultLocales.length > 0
+    ? new RegExp(`^/(?:${nonDefaultLocales.map(locale => locale.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=/|$)`)
+    : null
   const origin = site.url.replace(/\/$/, '')
   const entries = publicDiscoveryPaths().map((loc) => {
-    const basePath = loc.replace(/^\/(?:de|nl)(?=\/|$)/, '') || '/'
+    const basePath = (localePrefixPattern ? loc.replace(localePrefixPattern, '') : loc) || '/'
     const alternates = [
       ...locales.map(locale => ({
         hreflang: locale,
@@ -32,8 +46,20 @@ export function siteDiscoveryDocuments(): Record<string, string> {
       })),
       { hreflang: 'x-default', href: `${origin}${basePath}` },
     ]
-    return { loc, alternates }
+    return {
+      loc,
+      priority: priorityFor(basePath),
+      changefreq: 'weekly' as const,
+      alternates,
+    }
   })
+
+  const privatePrefixes = ['/dashboard', '/account', '/login', '/register', '/booked', '/subscribed']
+  const disallow = [
+    '/api/',
+    ...privatePrefixes,
+    ...nonDefaultLocales.flatMap(locale => privatePrefixes.map(prefix => `/${locale}${prefix}`)),
+  ]
 
   return {
     'sitemap-pages.xml': generateSitemap(entries, { baseUrl: site.url, includeLastmod: false }),
@@ -42,7 +68,7 @@ export function siteDiscoveryDocuments(): Record<string, string> {
       rules: [{
         userAgent: '*',
         allow: ['/'],
-        disallow: ['/api/', '/dashboard', '/account', '/login', '/register', '/booked', '/subscribed'],
+        disallow,
       }],
       sitemap: `${site.url}/sitemap.xml`,
     }),

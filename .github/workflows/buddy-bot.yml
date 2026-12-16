@@ -7,11 +7,11 @@ on:
     types: [edited]
 
   schedule:
-    # Update dependencies every 2 hours
-    - cron: '0 */2 * * *'
+    # Update dependencies twice daily
+    - cron: '0 6,18 * * *'
     # Update dashboard 15 minutes after dependency updates (ensures updates are reflected)
-    - cron: '15 */2 * * *'
-    # Daily cleanup at 4am UTC — runs the check job for orphan-branch cleanup
+    - cron: '15 6,18 * * *'
+    # Daily cleanup at 4am UTC - runs the check job for orphan-branch cleanup
     # and obsolete-PR detection. The PR-edited trigger handles rebase requests
     # in real time, but cleanup needs a scheduled tick or stale branches pile up.
     - cron: '0 4 * * *'
@@ -73,12 +73,7 @@ env:
   BUDDY_BOT_TOKEN: ${{ secrets.BUDDY_BOT_TOKEN }}
 
 permissions:
-  contents: write
-  pull-requests: write
-  issues: write
-  actions: write
-  checks: read
-  statuses: read
+  contents: read
 
 # Serialize runs per ref so parallel scheduled + manual triggers don't race
 # on the same branches/PRs. cancel-in-progress: false lets the currently
@@ -134,9 +129,9 @@ jobs:
             fi
           elif [ "${{ github.event_name }}" = "schedule" ]; then
             # Determine based on cron schedule
-            if [ "${{ github.event.schedule }}" = "0 */2 * * *" ]; then
+            if [ "${{ github.event.schedule }}" = "0 6,18 * * *" ]; then
               echo "run_update=true" >> $GITHUB_OUTPUT
-            elif [ "${{ github.event.schedule }}" = "15 */2 * * *" ]; then
+            elif [ "${{ github.event.schedule }}" = "15 6,18 * * *" ]; then
               echo "run_dashboard=true" >> $GITHUB_OUTPUT
             elif [ "${{ github.event.schedule }}" = "0 4 * * *" ]; then
               echo "run_check=true" >> $GITHUB_OUTPUT
@@ -147,6 +142,12 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      checks: read
+      statuses: read
     needs: [determine-jobs]
     if: ${{ needs.determine-jobs.outputs.run_check == 'true' }}
 
@@ -233,6 +234,13 @@ jobs:
   dependency-update:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      actions: write
+      checks: read
+      statuses: read
     needs: [determine-jobs]
     if: ${{ needs.determine-jobs.outputs.run_update == 'true' }}
 
@@ -335,6 +343,10 @@ jobs:
   dashboard-update:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
     needs: [determine-jobs, dependency-update]
     if: ${{ needs.determine-jobs.outputs.run_dashboard == 'true' && always() }}
 

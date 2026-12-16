@@ -18,6 +18,12 @@ RUN mkdir -p storage/framework/runtime/production && \
     bun build --production --target=bun --packages=external app/ProductionServer.ts \
       --outdir storage/framework/runtime/production --entry-naming serve.js
 
+FROM oven/bun:${BUN_VERSION}-alpine AS prod-deps
+WORKDIR /usr/src
+
+COPY package.json bun.lock bunfig.toml ./
+RUN bun install --frozen-lockfile --production
+
 FROM oven/bun:${BUN_VERSION}-alpine AS release
 WORKDIR /usr/src
 
@@ -25,7 +31,8 @@ ENV APP_ENV=production
 ENV NODE_ENV=production
 
 COPY --chown=bun:bun --from=builder /usr/src/package.json ./package.json
-COPY --chown=bun:bun --from=builder /usr/src/node_modules ./node_modules
+COPY --chown=bun:bun --from=builder /usr/src/bunfig.toml ./bunfig.toml
+COPY --chown=bun:bun --from=prod-deps /usr/src/node_modules ./node_modules
 COPY --chown=bun:bun --from=builder /usr/src/app ./app
 COPY --chown=bun:bun --from=builder /usr/src/config ./config
 COPY --chown=bun:bun --from=builder /usr/src/routes ./routes
@@ -41,8 +48,8 @@ VOLUME ["/usr/src/storage"]
 
 USER bun
 
-EXPOSE 3100/tcp
+EXPOSE 3060/tcp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD bun -e "const r = await fetch('http://127.0.0.1:' + (process.env.PORT || 3100) + '/'); if (!r.ok) process.exit(1)"
+  CMD bun -e "const r = await fetch('http://127.0.0.1:' + (process.env.PORT || 3060) + '/'); if (!r.ok) process.exit(1)"
 
 ENTRYPOINT ["bun", "run", "storage/framework/runtime/production/serve.js"]

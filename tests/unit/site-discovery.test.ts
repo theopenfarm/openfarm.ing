@@ -24,6 +24,8 @@ test('discovery includes canonical public locales and omits private and result r
   expect(docs['sitemap.xml']).toContain('<loc>https://openfarm.ing/sitemap-pages.xml</loc>')
   expect(docs['sitemap-pages.xml']).not.toContain('<lastmod>')
   expect(docs['robots.txt']).toContain('Disallow: /api/')
+  expect(docs['robots.txt']).toContain('Disallow: /de/dashboard')
+  expect(docs['robots.txt']).toContain('Disallow: /nl/account')
   expect(docs['robots.txt']).toContain('Sitemap: https://openfarm.ing/sitemap.xml')
 })
 

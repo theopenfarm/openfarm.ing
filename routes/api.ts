@@ -2,6 +2,9 @@ import { route } from '@stacksjs/router'
 import PlanningFieldsAction from '../app/Actions/Drone/PlanningFieldsAction'
 import PlanningPreviewAction from '../app/Actions/Drone/PlanningPreviewAction'
 import { SurveyEvidenceDetailAction, SurveyEvidenceDownloadAction, SurveyEvidenceListAction } from '../app/Actions/Drone/SurveyEvidenceActions'
+import { ensureSqlitePragmas } from '../app/Support/sqlite-pragmas'
+
+void ensureSqlitePragmas()
 
 /**
  * This file is the entry point for your application's API routes.
@@ -23,10 +26,10 @@ import { SurveyEvidenceDetailAction, SurveyEvidenceDownloadAction, SurveyEvidenc
  * source: if `/api/features` and `/features` ever disagree, that is a bug
  * rather than a stale copy.
  */
-route.get('/features', 'Actions/Catalog/FeatureIndexAction')
-route.get('/features/{slug}', 'Actions/Catalog/FeatureShowAction')
-route.get('/use-cases', 'Actions/Catalog/UseCaseIndexAction')
-route.get('/use-cases/{slug}', 'Actions/Catalog/UseCaseShowAction')
+route.get('/features', 'Actions/Catalog/FeatureIndexAction').rateLimit(120, 'minute')
+route.get('/features/{slug}', 'Actions/Catalog/FeatureShowAction').rateLimit(120, 'minute')
+route.get('/use-cases', 'Actions/Catalog/UseCaseIndexAction').rateLimit(120, 'minute')
+route.get('/use-cases/{slug}', 'Actions/Catalog/UseCaseShowAction').rateLimit(120, 'minute')
 
 /**
  * The full flight record behind every map on the site. The payload carries
@@ -56,7 +59,7 @@ route.get('/agriculture/survey-evidence/{evidenceId}/files/{fileId}', SurveyEvid
  * The generated REST for `herds` and `herd-moves` comes from the models'
  * `useApi` traits and needs nothing here.
  */
-route.get('/herding', 'Actions/Herding/IndexAction')
+route.get('/herding', 'Actions/Herding/IndexAction').rateLimit(120, 'minute')
 route.post('/herding/plan', 'Actions/Herding/PlanAction').skipCsrf()
 route.post('/herding/{id}/authorise', 'Actions/Herding/AuthoriseAction').skipCsrf()
 route.post('/herding/{id}/reject', 'Actions/Herding/RejectAction').skipCsrf()

@@ -7,11 +7,11 @@ function ownedPlanningFields(principal: number, database: Pick<typeof db, 'selec
     .where('farms.user_id', '=', principal)
     .where('farms.deleted_at', 'is', null)
     .where('fields.deleted_at', 'is', null)
-    .where(eb => eb.or([eb('fields.status', 'is', null), eb('fields.status', '!=', 'archived')]))
+    .where((q: any) => q.where('fields.status', 'is', null).orWhere('fields.status', '!=', 'archived'))
 }
 
-export async function listPlanningFields(principal: number) {
-  const rows = await ownedPlanningFields(principal)
+export async function listPlanningFields(principal: number, database: Pick<typeof db, 'selectFrom'> = db) {
+  const rows = await ownedPlanningFields(principal, database)
     .select(['farms.id as farmId', 'farms.name as farmName', 'fields.id as fieldId', 'fields.name as fieldName'])
     .orderBy('farms.name', 'asc')
     .orderBy('fields.name', 'asc')
@@ -32,5 +32,30 @@ export async function planningFieldRevision(principal: number, farmId: number, f
     .where('farms.id', '=', farmId)
     .where('fields.id', '=', fieldId)
     .executeTakeFirst()
-  return row ? JSON.stringify(row) : null
+  if (!row)
+    return null
+
+  const normalized = (value: unknown): string | number | null => {
+    if (value === null || value === undefined)
+      return null
+    if (value instanceof Date)
+      return value.toISOString()
+    if (typeof value === 'number')
+      return Number.isFinite(value) ? value : null
+    return String(value)
+  }
+
+  return JSON.stringify([
+    normalized(row.farmUuid),
+    normalized(row.uuid),
+    normalized(row.updated_at),
+    normalized(row.name),
+    normalized(row.slug),
+    normalized(row.crop),
+    normalized(row.status),
+    normalized(row.hectares),
+    normalized(row.latitude),
+    normalized(row.longitude),
+    normalized(row.boundary),
+  ])
 }

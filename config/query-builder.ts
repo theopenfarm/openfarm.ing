@@ -2,6 +2,8 @@ import type { QueryBuilderConfig, SupportedDialect } from 'bun-query-builder'
 import { env } from '@stacksjs/env'
 
 const dialect = (env.DB_CONNECTION as SupportedDialect) || 'sqlite'
+const isProd = env.APP_ENV === 'production' || env.APP_ENV === 'prod'
+const queryLoggingEnabled = env.DB_QUERY_LOGGING_ENABLED === true || String(env.DB_QUERY_LOGGING_ENABLED) === 'true'
 
 // For SQLite, use file path; for other databases, use connection params
 const databaseConfig = dialect === 'sqlite'
@@ -15,7 +17,7 @@ const databaseConfig = dialect === 'sqlite'
     }
 
 export default {
-  verbose: true,
+  verbose: !isProd && queryLoggingEnabled,
   dialect,
   snapshotDir: '.qb',
   database: databaseConfig,
@@ -39,8 +41,8 @@ export default {
   },
   transactionDefaults: {
     retries: 2,
-    isolation: 'read committed',
-    sqlStates: ['40001', '40P01'],
+    isolation: dialect === 'sqlite' ? 'serializable' : 'read committed',
+    sqlStates: dialect === 'sqlite' ? [] : ['40001', '40P01'],
     backoff: {
       baseMs: 50,
       factor: 2,
@@ -50,14 +52,18 @@ export default {
   },
   sql: {
     randomFunction: 'RANDOM()',
-    sharedLockSyntax: 'FOR SHARE',
-    jsonContainsMode: 'operator',
+    ...(dialect === 'sqlite'
+      ? {}
+      : {
+          sharedLockSyntax: 'FOR SHARE',
+          jsonContainsMode: 'operator',
+        }),
   },
   features: {
-    distinctOn: true,
+    distinctOn: dialect === 'postgres',
   },
   debug: {
-    captureText: true,
+    captureText: !isProd && queryLoggingEnabled,
   },
   hooks: {},
   softDeletes: {

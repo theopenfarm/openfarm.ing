@@ -50,7 +50,7 @@ const config: BlogConfig = {
   defaultTheme: 'light',
   colophon: 'Open Farming · <a href="/blog/feed.xml">RSS</a>',
   social: {
-    github: 'openfarming',
+    github: 'theopenfarm',
   },
   theme: {
     primaryColor: '#2d5a3d',

@@ -24,6 +24,7 @@ env:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -58,8 +59,10 @@ jobs:
       - name: Lint
         run: bun buddy lint
 
-      - name: Generate public discovery files
-        run: bun buddy site:discovery
+      - name: Generate and verify public discovery files
+        run: |
+          bun buddy site:discovery
+          test -s public/robots.txt && test -s public/sitemap.xml && test -s public/sitemap-pages.xml
 
       # The deploy builds the docs site as part of shipping openfarm.ing/docs
       # (see the `docs` site in config/cloud.ts). Building it here too means a
@@ -69,6 +72,7 @@ jobs:
 
   typecheck:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout Code
@@ -89,6 +93,7 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     outputs:
       worker-sha256: ${{ steps.qualify-worker.outputs.worker-sha256 }}
       manifest-sha256: ${{ steps.qualify-worker.outputs.manifest-sha256 }}
@@ -170,6 +175,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       environment: ${{ steps.target.outputs.environment }}
       flag: ${{ steps.target.outputs.flag }}
@@ -252,6 +258,15 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh-keygen -y -f ~/.ssh/id_ed25519 > ~/.ssh/id_ed25519.pub
           chmod 644 ~/.ssh/id_ed25519.pub
+
+      - name: Verify required deploy secrets
+        env:
+          APP_KEY: ${{ secrets.APP_KEY }}
+        run: |
+          if [ -z "$APP_KEY" ]; then
+            echo "APP_KEY secret is required for production deployment." >&2
+            exit 1
+          fi
 
       - name: Deploy ${{ env.DEPLOY_ENVIRONMENT }}
         run: ./buddy deploy "$DEPLOY_FLAG" --yes

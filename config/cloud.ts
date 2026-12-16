@@ -30,7 +30,7 @@ export const tsCloud: TsCloudConfig = {
   project: {
     name: 'openfarming',
     slug: 'openfarming',
-    region: 'us-east-1', // Default AWS region
+    region: 'eu-central-1', // Default AWS region
   },
 
   /**
@@ -78,7 +78,7 @@ export const tsCloud: TsCloudConfig = {
       // Branch that deploys here (main = prod). `domainPrefix` is omitted, so
       // production sites keep their bare apex domains.
       deployBranch: 'main',
-      region: 'us-east-1',
+      region: 'eu-central-1',
       variables: {
         NODE_ENV: 'production',
         LOG_LEVEL: 'info',
