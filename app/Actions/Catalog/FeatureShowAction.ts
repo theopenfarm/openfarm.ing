@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { allUseCases, findFeature } from '../../Support/catalog'
 
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/
-const PUBLIC_CACHE = { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=60' }
+const CATALOG_CACHE = { 'Cache-Control': 'private, max-age=300, stale-while-revalidate=60' }
 
 export default new Action({
   name: 'FeatureShowAction',
@@ -27,6 +27,6 @@ export default new Action({
           .filter(u => feature.useCases.includes(u.slug))
           .map(u => ({ slug: u.slug, name: u.name, tagline: u.tagline, summary: u.summary })),
       },
-    }, { headers: PUBLIC_CACHE })
+    }, { headers: CATALOG_CACHE })
   },
 })

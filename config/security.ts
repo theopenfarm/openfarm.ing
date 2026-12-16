@@ -35,9 +35,6 @@ export default {
       'FarmCapability',
       'Herd',
       'HerdMove',
-      'SurveyEvidence',
-      'SurveyEvidenceFile',
-      'DemoRequest',
     ],
   },
 } satisfies SecurityConfig

@@ -1,7 +1,8 @@
 import { Action } from '@stacksjs/actions'
 import { allFeatures, featureCategories } from '../../Support/catalog'
 
-const PUBLIC_CACHE = { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=60' }
+// Browser-cacheable only: `public` suppresses router CSRF cookie seeding on GET /api/features.
+const CATALOG_CACHE = { 'Cache-Control': 'private, max-age=300, stale-while-revalidate=60' }
 
 export default new Action({
   name: 'FeatureIndexAction',
@@ -20,6 +21,6 @@ export default new Action({
       categories: Object.entries(featureCategories).map(([key, meta]) => ({ key, ...meta })),
       count: filtered.length,
       data: filtered,
-    }, { headers: PUBLIC_CACHE })
+    }, { headers: CATALOG_CACHE })
   },
 })

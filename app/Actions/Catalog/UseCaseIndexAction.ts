@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { allUseCases, useCaseSegments } from '../../Support/catalog'
 
-const PUBLIC_CACHE = { 'Cache-Control': 'public, max-age=300, stale-while-revalidate=60' }
+const CATALOG_CACHE = { 'Cache-Control': 'private, max-age=300, stale-while-revalidate=60' }
 
 export default new Action({
   name: 'UseCaseIndexAction',
@@ -20,6 +20,6 @@ export default new Action({
       segments: Object.entries(useCaseSegments).map(([key, meta]) => ({ key, ...meta })),
       count: filtered.length,
       data: filtered,
-    }, { headers: PUBLIC_CACHE })
+    }, { headers: CATALOG_CACHE })
   },
 })
