@@ -6,6 +6,7 @@ import { isAbsolute, join } from 'node:path'
 import { runBoundedProcess } from '@stacksjs/cli/process'
 import { sqliteWriteOptions } from '@stacksjs/database'
 import { transaction } from '@stacksjs/orm'
+import { parseJsonText } from '@stacksjs/router'
 import { holdingId } from '../farmer-ownership'
 import { planningFieldRevision } from './planning-fields'
 import { resolvePlanningWorker, stageWorker } from './planning-worker'
@@ -105,7 +106,7 @@ async function copyVerifiedInput(source: string, destination: string) {
 }
 
 function verifyEnvelope(stdout: string, exit: number | null, scope: EvidenceScope, attempt: EvidenceFile, request: EvidenceFile, datasetCount: number) {
-  const result = JSON.parse(stdout)
+  const result = parseJsonText(stdout, { rejectDuplicateKeys: true }) as Record<string, any>
   const record = result?.record
   const status = record?.outcome?.status
   const responseScope = scopeFrom(record?.context)
@@ -117,25 +118,28 @@ function verifyEnvelope(stdout: string, exit: number | null, scope: EvidenceScop
     || responseScope.farmId !== scope.farmId || responseScope.fieldId !== scope.fieldId
     || !statuses.includes(status) || exit !== (status === 'completed' ? 0 : 2)
     || [record.ownershipVerified, record.geometryVerified, record.physicalFlightEnabled, record.physicalCalibrationVerified, record.physicalAgronomyVerified, record.dispatchPerformed, record.operationalMissionCompleted, record.fullSensorReplayPerformed].some(flag => flag !== false)
-    || !Number.isFinite(record.layer?.fieldAreaM2) || !Number.isFinite(record.layer?.observedAreaM2)
-    || !Number.isSafeInteger(record.outcome?.captures) || typeof record.outcome?.reason !== 'string')
+    || !Number.isFinite(record.layer?.fieldAreaM2) || record.layer.fieldAreaM2 <= 0
+    || !Number.isFinite(record.layer?.observedAreaM2) || record.layer.observedAreaM2 < 0
+    || record.layer.observedAreaM2 > record.layer.fieldAreaM2 * (1 + 1e-9)
+    || !Number.isSafeInteger(record.outcome?.captures) || record.outcome.captures < 0 || typeof record.outcome?.reason !== 'string')
     return refused()
   return { status: status as typeof statuses[number], reason: String(record.outcome.reason), captures: Number(record.outcome.captures), fieldAreaM2: Number(record.layer.fieldAreaM2), observedAreaM2: Number(record.layer.observedAreaM2) }
 }
 
 /** Published metadata and every source file commit together under the same live field revision. */
-export async function importSurveyEvidence(principal: number, directory: string, attemptSha256: string) {
+export async function importSurveyEvidence(principal: number, directory: string, attemptSha256: string, outerSignal?: AbortSignal) {
   if (!holdingId(principal) || !isAbsolute(directory) || !digest(attemptSha256))
     return refused()
   const workspace = await mkdtemp(join(tmpdir(), 'open-farming-survey-'))
   try {
+    outerSignal?.throwIfAborted()
     const source = join(workspace, 'collection')
     const files = await copyVerifiedInput(directory, source)
     const attempt = files.find(file => file.path === 'attempt/manifest.json')
     const request = files.find(file => file.path === 'attempt/request.json')
     if (!attempt || !request || attempt.sha256 !== attemptSha256 || request.bytes.length > 262144)
       return refused()
-    const declaration = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(request.bytes))
+    const declaration = parseJsonText(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(request.bytes), { rejectDuplicateKeys: true }) as Record<string, unknown>
     const scope = scopeFrom(declaration?.context)
     const revision = await planningFieldRevision(principal, scope.farmId, scope.fieldId)
     if (!revision)
@@ -145,7 +149,7 @@ export async function importSurveyEvidence(principal: number, directory: string,
     if (!worker)
       return refused()
     const executable = join(workspace, 'drone')
-    const signal = AbortSignal.timeout(90_000)
+    const signal = outerSignal ? AbortSignal.any([outerSignal, AbortSignal.timeout(90_000)]) : AbortSignal.timeout(90_000)
     await stageWorker(worker.path, worker.sha256, executable, signal)
     const result = await runBoundedProcess([executable, 'farming:verify', source, attemptSha256, '--summary'], {
       cwd: workspace, env: { LC_ALL: 'C', TMPDIR: workspace }, timeoutMs: 75_000, stdoutBytes: 16384, stderrBytes: 512,
@@ -166,16 +170,17 @@ export async function importSurveyEvidence(principal: number, directory: string,
       if (existing) {
         if (existing.field_revision !== fieldRevision)
           return refused()
-        return { id: existing.id, imported: false, status: summary.status }
+        return { id: Number(existing.id), imported: false, status: summary.status }
       }
       const row = await tx.insertInto('survey_evidence').values({
         principal_id: principal, farm_id: scope.farmId, field_id: scope.fieldId, field_revision: fieldRevision,
         attempt_sha256: attemptSha256, source_sha256: request.sha256, verifier_sha256: worker.sha256, status: summary.status,
         verification_json: JSON.stringify({ ...summary, datasetFiles: count, synthetic: true, physicalFlightEnabled: false }),
       }).returning('id').executeTakeFirstOrThrow()
+      const evidenceId = Number(row.id)
       for (const file of files)
-        await tx.insertInto('survey_evidence_files').values({ evidence_id: row.id, relative_path: file.path, sha256: file.sha256, byte_length: file.bytes.length, content_base64: file.bytes.toString('base64') }).execute()
-      return { id: row.id, imported: true, status: summary.status }
+        await tx.insertInto('survey_evidence_files').values({ evidence_id: evidenceId, relative_path: file.path, sha256: file.sha256, byte_length: file.bytes.length, content_base64: file.bytes.toString('base64') }).execute()
+      return { id: evidenceId, imported: true, status: summary.status }
     }, { ...sqliteWriteOptions(), isolation: 'serializable' })
   }
   finally {

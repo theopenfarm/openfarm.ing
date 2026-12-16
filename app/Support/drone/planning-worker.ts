@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto'
 import { constants, createWriteStream } from 'node:fs'
-import { chmod, mkdtemp, open, rm, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdtemp, open, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { runBoundedProcess } from '@stacksjs/cli/process'
 import { log } from '@stacksjs/logging'
+import { parseJsonText } from '@stacksjs/router'
 import { parsePlanningPreview, previewLimit } from './planning-wire'
 
 const maxWorkerBytes = 256 * 1024 * 1024
@@ -27,10 +28,16 @@ async function bundledWorker() {
     if (!info.isFile() || !info.size || info.size > 256)
       return null
     const buffer = Buffer.alloc(257)
-    const { bytesRead } = await manifest.read(buffer, 0, buffer.length, 0)
+    let bytesRead = 0
+    while (bytesRead < buffer.length) {
+      const read = await manifest.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead)
+      if (!read.bytesRead)
+        break
+      bytesRead += read.bytesRead
+    }
     if (bytesRead !== info.size)
       return null
-    const value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, bytesRead)))
+    const value = parseJsonText(new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, bytesRead)), { rejectDuplicateKeys: true }) as Record<string, unknown>
     if (value?.target !== targetTriple || value.wireVersion !== 1 || !validWorkerDigest(value.sha256))
       return null
     return { path: join(directory, 'drone'), sha256: value.sha256, target: targetTriple }
@@ -86,6 +93,66 @@ export async function stageWorker(path: string, expectedSha: string, staged: str
   }
 }
 
+interface CachedWorker {
+  key: string
+  directory: string
+  executable: string
+}
+
+let cachedWorker: CachedWorker | null = null
+let stagingInFlight: Promise<CachedWorker> | null = null
+
+async function acquireVerifiedExecutable(path: string, expectedSha: string, signal: AbortSignal): Promise<string> {
+  const info = await lstat(path)
+  if (!info.isFile() || info.size < 1 || info.size > maxWorkerBytes || (info.mode & 0o111) === 0)
+    throw new Error('worker-file')
+
+  const key = `${path}:${expectedSha}:${info.size}:${info.mtimeMs}`
+  if (cachedWorker?.key === key) {
+    try {
+      const stagedInfo = await lstat(cachedWorker.executable)
+      if (stagedInfo.isFile() && stagedInfo.size === info.size && (stagedInfo.mode & 0o777) === 0o500)
+        return cachedWorker.executable
+    }
+    catch {
+      cachedWorker = null
+    }
+  }
+
+  if (stagingInFlight) {
+    const pending = await stagingInFlight
+    if (pending.key === key)
+      return pending.executable
+  }
+
+  const stagePromise = (async () => {
+    const cacheDir = await mkdtemp(join(tmpdir(), 'open-farming-drone-bin-'))
+    const executable = join(cacheDir, 'drone')
+    try {
+      await stageWorker(path, expectedSha, executable, signal)
+      const previous = cachedWorker
+      const next: CachedWorker = { key, directory: cacheDir, executable }
+      cachedWorker = next
+      if (previous && previous.directory !== cacheDir)
+        void rm(previous.directory, { recursive: true, force: true }).catch(() => {})
+      return next
+    }
+    catch (error) {
+      await rm(cacheDir, { recursive: true, force: true }).catch(() => {})
+      throw error
+    }
+  })()
+
+  stagingInFlight = stagePromise
+  try {
+    return (await stagePromise).executable
+  }
+  finally {
+    if (stagingInFlight === stagePromise)
+      stagingInFlight = null
+  }
+}
+
 type Declaration = Parameters<typeof parsePlanningPreview>[1]
 
 /** The native process helper returns only after exit and complete bounded output, or after cancellation and reaping. */
@@ -94,7 +161,7 @@ export async function planWithDroneWorker(text: string, declaration: Declaration
   let directory: string | undefined
   let phase = 'stage'
   let result:
-    | { status: 'unavailable' | 'rejected' }
+    | { status: 'unavailable' | 'rejected' | 'timed-out' }
     | { status: 'planned', preview: ReturnType<typeof parsePlanningPreview>, worker: { sha256: string, target: string, wireVersion: 1 } }
     = { status: 'unavailable' }
   try {
@@ -103,8 +170,7 @@ export async function planWithDroneWorker(text: string, declaration: Declaration
     if (!worker)
       return result
     directory = await mkdtemp(join(tmpdir(), 'open-farming-drone-'))
-    const executable = join(directory, 'drone')
-    await stageWorker(worker.path, worker.sha256, executable, attemptSignal)
+    const executable = await acquireVerifiedExecutable(worker.path, worker.sha256, attemptSignal)
     phase = 'input'
     const bytes = Buffer.from(text, 'utf8')
     const source = { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.length }
@@ -136,8 +202,11 @@ export async function planWithDroneWorker(text: string, declaration: Declaration
       }
     }
   }
-  catch {
-    log.warn(`Drone planning preview unavailable during ${phase}`)
+  catch (error) {
+    const reason = error instanceof Error ? error.message.slice(0, 120) : 'unknown'
+    log.warn(`Drone planning preview unavailable during ${phase}: ${reason}`)
+    if (attemptSignal.aborted)
+      result = { status: 'timed-out' }
   }
   if (directory) {
     try {
@@ -148,5 +217,5 @@ export async function planWithDroneWorker(text: string, declaration: Declaration
       result = { status: 'unavailable' }
     }
   }
-  return attemptSignal.aborted ? { status: 'unavailable' as const } : result
+  return attemptSignal.aborted ? { status: 'timed-out' as const } : result
 }

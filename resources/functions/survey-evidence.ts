@@ -56,23 +56,39 @@ export function surveyFieldScope(scope: string) {
   return /^\d+:\d+$/.test(scope) && farmId && fieldId && isId(farmId) && isId(fieldId) ? { farmId, fieldId } : null
 }
 
+export class SurveyEvidenceError extends Error {
+  readonly status?: number
+
+  constructor(message: string, status?: number) {
+    super(message)
+    this.name = 'SurveyEvidenceError'
+    this.status = status
+  }
+}
+
+function combinedSignal(signal: AbortSignal, timeoutMs = 20_000): AbortSignal {
+  return typeof AbortSignal.any === 'function' && typeof AbortSignal.timeout === 'function'
+    ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+    : signal
+}
+
 async function privateData(path: string, signal: AbortSignal) {
   const response = await fetch(path, {
-    credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal,
+    credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: combinedSignal(signal),
   })
   if (response.status === 401)
-    throw new TypeError('Your session expired. Sign in to continue.')
+    throw new SurveyEvidenceError('Your session expired. Sign in to continue.', 401)
   if (response.status === 404)
-    throw new TypeError('This survey or field is no longer available.')
+    throw new SurveyEvidenceError('This survey or field is no longer available.', 404)
   if (!response.ok)
-    throw new TypeError('Survey evidence could not be loaded. Try again.')
+    throw new SurveyEvidenceError('Survey evidence could not be loaded. Try again.', response.status)
   return (await response.json())?.data
 }
 
 export async function requestSurveyReceipts(farmId: number, fieldId: number, signal: AbortSignal): Promise<SurveyReceipt[]> {
   const data = await privateData(`${base}/fields/${farmId}/${fieldId}`, signal)
   if (!Array.isArray(data) || !data.every(isReceipt))
-    throw new TypeError('The service returned an invalid survey list.')
+    throw new SurveyEvidenceError('The service returned an invalid survey list.')
   return data
 }
 
@@ -80,7 +96,7 @@ export async function requestSurveyEvidence(id: number, farmId: number, fieldId:
   const data: SurveyEvidence = await privateData(`${base}/${id}`, signal)
   if (!isReceipt(data) || data.id !== id || data.farmId !== farmId || data.fieldId !== fieldId
     || !Array.isArray(data.files) || !data.files.every(file => file && isId(file.id) && typeof file.path === 'string' && isCount(file.byteLength) && isDigest(file.sha256)))
-    throw new TypeError('The service returned invalid survey evidence.')
+    throw new SurveyEvidenceError('The service returned invalid survey evidence.')
   return data
 }
 
@@ -89,7 +105,7 @@ export function surveyFileUrl(evidenceId: number, fileId: number) {
 }
 
 export function surveyImportDate(value: string) {
-  const date = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value) ? `${value.replace(' ', 'T')}Z` : value)
+  const date = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(value) ? `${value.replace(' ', 'T')}Z` : value)
   return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 

@@ -16,20 +16,25 @@ class DeclarationBodyError extends Error {
   }
 }
 
-function refusal(status: number, code: string) {
-  return Response.json({ error: code }, { status, headers })
+function refusal(status: number, code: string, extraHeaders?: Record<string, string>) {
+  return Response.json({ error: code }, { status, headers: extraHeaders ? { ...headers, ...extraHeaders } : headers })
 }
 
 async function readDeclaration(request: Pick<RequestInstance, 'headers' | 'body'>, signal: AbortSignal): Promise<string> {
   if (request.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() !== 'application/json')
     throw new DeclarationBodyError(415)
   const declared = request.headers.get('content-length')
-  if (declared !== null && (!/^\d+$/.test(declared) || Number(declared) > declarationLimit))
-    throw new DeclarationBodyError(413)
+  if (declared !== null) {
+    if (!/^\d+$/.test(declared))
+      throw new DeclarationBodyError(400)
+    if (Number(declared) > declarationLimit)
+      throw new DeclarationBodyError(413)
+  }
   if (!request.body)
     throw new DeclarationBodyError(400)
 
   const reader = request.body.getReader()
+  let finished = false
   const cancel = () => { void reader.cancel().catch(() => {}) }
   signal.addEventListener('abort', cancel, { once: true })
   try {
@@ -39,12 +44,12 @@ async function readDeclaration(request: Pick<RequestInstance, 'headers' | 'body'
     while (true) {
       const chunk = await reader.read()
       signal.throwIfAborted()
-      if (chunk.done)
+      if (chunk.done) {
+        finished = true
         break
-      if (chunk.value.byteLength > declarationLimit - length) {
-        cancel()
-        throw new DeclarationBodyError(413)
       }
+      if (chunk.value.byteLength > declarationLimit - length)
+        throw new DeclarationBodyError(413)
       bytes.set(chunk.value, length)
       length += chunk.value.byteLength
     }
@@ -54,6 +59,8 @@ async function readDeclaration(request: Pick<RequestInstance, 'headers' | 'body'
   }
   finally {
     signal.removeEventListener('abort', cancel)
+    if (!finished)
+      await reader.cancel().catch(() => {})
     reader.releaseLock()
   }
 }
@@ -72,10 +79,6 @@ export default new Action({
         return refusal(401, 'farmer-session-required')
       const { token } = session
       principal = session.principal
-      if (activePrincipals.size >= 4 || activePrincipals.has(principal))
-        return refusal(429, 'preview-busy')
-      activePrincipals.add(principal)
-      acquired = true
 
       const signal = AbortSignal.any([request.signal, AbortSignal.timeout(12_000)])
       let text: string, declaration: ReturnType<typeof parsePlanningDeclaration>
@@ -88,17 +91,25 @@ export default new Action({
           return refusal(408, 'preview-cancelled')
         return refusal(error instanceof DeclarationBodyError ? error.status : 400, 'invalid-declaration')
       }
+
+      if (activePrincipals.size >= 4 || activePrincipals.has(principal))
+        return refusal(429, 'preview-busy', { 'Retry-After': '2' })
+      activePrincipals.add(principal)
+      acquired = true
+
       const { farmId, fieldId } = declaration.context
       const before = await planningFieldRevision(principal, farmId, fieldId)
       if (!before)
         return refusal(404, 'field-unavailable')
       const result = await planWithDroneWorker(text, declaration, signal)
-      if (signal.aborted)
+      if (signal.aborted || result.status === 'timed-out')
         return refusal(408, 'preview-cancelled')
 
       // Re-read both the session and the joined live row before allowing a delayed result to leave the server.
       const currentPrincipal = holdingId((await Auth.getUserFromToken(token))?.id)
-      if (currentPrincipal !== principal || before !== await planningFieldRevision(principal, farmId, fieldId))
+      if (currentPrincipal !== principal)
+        return refusal(401, 'farmer-session-required')
+      if (before !== await planningFieldRevision(principal, farmId, fieldId))
         return refusal(404, 'field-unavailable')
       if (signal.aborted)
         return refusal(408, 'preview-cancelled')

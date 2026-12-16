@@ -55,13 +55,20 @@ function isContext(value: unknown): value is DeclaredField {
   return record(value, contextKeys) && isRowId(value.farmId) && isRowId(value.fieldId) && isId(value.declarationId)
 }
 
-function boundedJson(value: unknown, depth = 0): boolean {
-  if (depth > 24)
+const MAX_JSON_NODES = 25_000
+
+function boundedJson(value: unknown, depth = 0, budget = { remaining: MAX_JSON_NODES }): boolean {
+  if (depth > 24 || budget.remaining <= 0)
     return false
+  budget.remaining--
   if (typeof value === 'number')
     return Number.isFinite(value)
-  if (value !== null && typeof value === 'object')
-    return Object.values(value).every(child => boundedJson(child, depth + 1))
+  if (value !== null && typeof value === 'object') {
+    for (const child of Object.values(value)) {
+      if (!boundedJson(child, depth + 1, budget))
+        return false
+    }
+  }
   return true
 }
 
@@ -84,7 +91,9 @@ function matchesDeclaredField(value: unknown, declaration: PlanningDeclaration):
 function isSurvey(value: unknown): boolean {
   if (!record(value, ['version', 'config', 'areaM2', 'lanes', 'footprintM', 'gsdM', 'captureSpacingM', 'triggerIntervalMs',
     'estimatedPhotos', 'distanceM', 'estimatedSeconds', 'requiredWh', 'assumptions']) || value.version !== 1
-    || !Array.isArray(value.lanes) || value.lanes.length === 0 || !Array.isArray(value.assumptions))
+    || !Array.isArray(value.lanes) || value.lanes.length === 0
+    || value.lanes.some(lane => lane === null || typeof lane !== 'object' || Array.isArray(lane))
+    || !Array.isArray(value.assumptions) || value.assumptions.some(item => typeof item !== 'string'))
     return false
   return ['areaM2', 'gsdM', 'captureSpacingM', 'triggerIntervalMs', 'estimatedPhotos', 'distanceM', 'estimatedSeconds', 'requiredWh']
     .every(key => typeof value[key] === 'number' && Number.isFinite(value[key]))

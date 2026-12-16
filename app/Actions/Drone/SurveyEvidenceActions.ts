@@ -20,9 +20,24 @@ async function currentRevision(session: Session, farmId: number, fieldId: number
   return revision ? surveyEvidenceDigest(revision) : null
 }
 
-async function stillAuthorized(session: Session, farmId: number, fieldId: number, revision: string) {
-  return holdingId((await Auth.getUserFromToken(session.token))?.id) === session.principal
-    && await currentRevision(session, farmId, fieldId) === revision
+async function reauthorizeStatus(session: Session, farmId: number, fieldId: number, revision: string): Promise<200 | 401 | 404> {
+  if (holdingId((await Auth.getUserFromToken(session.token))?.id) !== session.principal)
+    return 401
+  if (await currentRevision(session, farmId, fieldId) !== revision)
+    return 404
+  return 200
+}
+
+function downloadFilename(relativePath: string): string {
+  if (relativePath === 'attempt/manifest.json')
+    return 'attempt-manifest.json'
+  if (relativePath === 'dataset/manifest.json')
+    return 'dataset-manifest.json'
+  return basename(relativePath)
+}
+
+function isCanonicalBase64(value: string): boolean {
+  return value.length % 4 === 0 && /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
 }
 
 function fields(row: Record<string, unknown>) {
@@ -56,8 +71,9 @@ export const SurveyEvidenceListAction = new Action({
         .select(['id', 'status', 'verification_json', 'attempt_sha256', 'source_sha256', 'verifier_sha256', 'created_at'])
         .where('principal_id', '=', session.principal).where('farm_id', '=', farmId).where('field_id', '=', fieldId)
         .where('field_revision', '=', revision).orderBy('id', 'desc').limit(50).execute()
-      if (!await stillAuthorized(session, farmId, fieldId, revision))
-        return failure(404)
+      const authStatus = await reauthorizeStatus(session, farmId, fieldId, revision)
+      if (authStatus !== 200)
+        return failure(authStatus)
       return Response.json({ data: rows.map(fields) }, { headers: planningResponseHeaders })
     }
     catch {
@@ -92,8 +108,9 @@ export const SurveyEvidenceDetailAction = new Action({
       const files = await db.selectFrom('survey_evidence_files').select(['id', 'relative_path', 'sha256', 'byte_length'])
         .where('evidence_id', '=', id).orderBy('relative_path', 'asc').execute()
       const { row, farmId, fieldId, revision } = receipt
-      if (!await stillAuthorized(session, farmId, fieldId, revision))
-        return failure(404)
+      const authStatus = await reauthorizeStatus(session, farmId, fieldId, revision)
+      if (authStatus !== 200)
+        return failure(authStatus)
       return Response.json({ data: { ...fields(row), farmId, fieldId, files: files.map(file => ({
         id: file.id, path: file.relative_path, sha256: file.sha256, byteLength: file.byte_length,
       })) } }, { headers: planningResponseHeaders })
@@ -122,18 +139,35 @@ export const SurveyEvidenceDownloadAction = new Action({
         .where('evidence_id', '=', id).where('id', '=', fileId).executeTakeFirst()
       if (!file)
         return failure(404)
-      const name = basename(String(file.relative_path))
-      const bytes = Buffer.from(String(file.content_base64), 'base64')
-      if (!/^[A-Z0-9._-]+$/i.test(name) || bytes.toString('base64') !== file.content_base64
-        || bytes.length !== file.byte_length || surveyEvidenceDigest(bytes) !== file.sha256)
+      const relativePath = String(file.relative_path)
+      const name = downloadFilename(relativePath)
+      const encoded = String(file.content_base64)
+      if (!/^[A-Z0-9._-]+$/i.test(name) || !isCanonicalBase64(encoded))
+        return failure(503)
+      const bytes = Buffer.from(encoded, 'base64')
+      if (bytes.length !== file.byte_length || surveyEvidenceDigest(bytes) !== file.sha256)
         return failure(503)
       const { farmId, fieldId, revision } = receipt
-      if (!await stillAuthorized(session, farmId, fieldId, revision))
-        return failure(404)
-      return new Response(new Uint8Array(bytes), {
+      const authStatus = await reauthorizeStatus(session, farmId, fieldId, revision)
+      if (authStatus !== 200)
+        return failure(authStatus)
+      const etag = `"sha256-${String(file.sha256)}"`
+      if (request.headers.get('if-none-match') === etag) {
+        return new Response(null, {
+          status: 304,
+          headers: { ...planningResponseHeaders, ETag: etag },
+        })
+      }
+      const view = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+      return new Response(view, {
         headers: {
-          ...planningResponseHeaders, 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${name}"`,
-          'Content-Length': String(bytes.length), 'X-Content-Type-Options': 'nosniff',
+          ...planningResponseHeaders,
+          'Content-Type': 'application/octet-stream',
+          'Content-Disposition': `attachment; filename="${name}"`,
+          'Content-Length': String(bytes.length),
+          'Content-Security-Policy': 'sandbox',
+          'ETag': etag,
+          'X-Content-Type-Options': 'nosniff',
         },
       })
     }

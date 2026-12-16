@@ -32,13 +32,13 @@ route.get('/use-cases/{slug}', 'Actions/Catalog/UseCaseShowAction')
  * The full flight record behind every map on the site. The payload carries
  * `sample: true` so nobody can present the figures as a customer's results.
  */
-route.get('/field-report', 'Actions/Catalog/FieldReportAction')
+route.get('/field-report', 'Actions/Catalog/FieldReportAction').rateLimit(120, 'minute')
 
-route.get('/agriculture/planning-fields', PlanningFieldsAction)
-route.post('/agriculture/planning-preview', PlanningPreviewAction).parseBody(false).requireCsrf()
-route.get('/agriculture/survey-evidence/fields/{farmId}/{fieldId}', SurveyEvidenceListAction)
-route.get('/agriculture/survey-evidence/{evidenceId}', SurveyEvidenceDetailAction)
-route.get('/agriculture/survey-evidence/{evidenceId}/files/{fileId}', SurveyEvidenceDownloadAction)
+route.get('/agriculture/planning-fields', PlanningFieldsAction).rateLimit(120, 'minute')
+route.post('/agriculture/planning-preview', PlanningPreviewAction).parseBody(false).requireCsrf().rateLimit(30, 'minute')
+route.get('/agriculture/survey-evidence/fields/{farmId}/{fieldId}', SurveyEvidenceListAction).rateLimit(120, 'minute')
+route.get('/agriculture/survey-evidence/{evidenceId}', SurveyEvidenceDetailAction).rateLimit(120, 'minute')
+route.get('/agriculture/survey-evidence/{evidenceId}/files/{fileId}', SurveyEvidenceDownloadAction).rateLimit(60, 'minute')
 
 /**
  * Herding.
@@ -59,6 +59,7 @@ route.get('/agriculture/survey-evidence/{evidenceId}/files/{fileId}', SurveyEvid
 route.get('/herding', 'Actions/Herding/IndexAction')
 route.post('/herding/plan', 'Actions/Herding/PlanAction').skipCsrf()
 route.post('/herding/{id}/authorise', 'Actions/Herding/AuthoriseAction').skipCsrf()
+route.post('/herding/{id}/reject', 'Actions/Herding/RejectAction').skipCsrf()
 route.post('/herding/{id}/abort', 'Actions/Herding/AbortAction').skipCsrf()
 
 /**
@@ -126,3 +127,5 @@ route.post('/auth/sign-out', 'Actions/Auth/SignOutAction').skipCsrf()
  */
 route.get('/auth/{provider}/redirect', 'Actions/Auth/SocialRedirectAction').skipCsrf()
 route.get('/auth/{provider}/callback', 'Actions/Auth/SocialCallbackAction').skipCsrf()
+// Sign in with Apple posts `response_mode=form_post` when name/email scopes are requested.
+route.post('/auth/{provider}/callback', 'Actions/Auth/SocialCallbackAction').skipCsrf()

@@ -7,7 +7,7 @@ function ownedPlanningFields(principal: number, database: Pick<typeof db, 'selec
     .where('farms.user_id', '=', principal)
     .where('farms.deleted_at', 'is', null)
     .where('fields.deleted_at', 'is', null)
-    .where('fields.status', '!=', 'archived')
+    .where(eb => eb.or([eb('fields.status', 'is', null), eb('fields.status', '!=', 'archived')]))
 }
 
 export async function listPlanningFields(principal: number) {
@@ -25,7 +25,7 @@ export async function listPlanningFields(principal: number) {
 export async function planningFieldRevision(principal: number, farmId: number, fieldId: number, database: Pick<typeof db, 'selectFrom'> = db) {
   const row = await ownedPlanningFields(principal, database)
     .select([
-      'farms.uuid as farmUuid', 'farms.updated_at as farmUpdatedAt', 'fields.uuid',
+      'farms.uuid as farmUuid', 'fields.uuid',
       'fields.updated_at', 'fields.name', 'fields.slug', 'fields.crop', 'fields.status',
       'fields.hectares', 'fields.latitude', 'fields.longitude', 'fields.boundary',
     ])

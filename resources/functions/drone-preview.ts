@@ -21,19 +21,35 @@ interface PlanningField {
   fieldName: string
 }
 
+export class DronePreviewError extends Error {
+  readonly status?: number
+
+  constructor(message: string, status?: number) {
+    super(message)
+    this.name = 'DronePreviewError'
+    this.status = status
+  }
+}
+
+function combinedSignal(signal: AbortSignal, timeoutMs = 20_000): AbortSignal {
+  return typeof AbortSignal.any === 'function' && typeof AbortSignal.timeout === 'function'
+    ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)])
+    : signal
+}
+
 export async function requestDronePlanningFields(signal: AbortSignal): Promise<PlanningField[] | null> {
   const response = await fetch('/api/agriculture/planning-fields', {
-    credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal,
+    credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: combinedSignal(signal),
   })
   if (response.status === 401)
     return null
   if (!response.ok)
-    throw new TypeError('Fields could not be loaded. Try again.')
+    throw new DronePreviewError('Fields could not be loaded. Try again.', response.status)
   const result = await response.json()
   if (!Array.isArray(result?.data) || result.data.some((field: PlanningField) =>
     !field || !Number.isSafeInteger(field.farmId) || !Number.isSafeInteger(field.fieldId) || typeof field.farmName !== 'string' || typeof field.fieldName !== 'string',
   ))
-    throw new TypeError('The planning service returned an invalid field list.')
+    throw new DronePreviewError('The planning service returned an invalid field list.')
   return result.data
 }
 
@@ -53,13 +69,15 @@ export function planningFormData(event: SubmitEvent): FormData | null {
 
 export async function requestDronePreview(form: FormData, signal: AbortSignal) {
   const scope = form.get('field_scope'), file = form.get('declaration')
-  const token = document.cookie.split(';').map(pair => pair.trim()).find(pair => pair.startsWith('X-CSRF-Token='))?.slice('X-CSRF-Token='.length)
+  // Match Csrf.ts: last duplicate X-CSRF-Token cookie wins.
+  const csrfPairs = document.cookie.split(';').map(pair => pair.trim()).filter(pair => pair.startsWith('X-CSRF-Token='))
+  const token = csrfPairs.length > 0 ? csrfPairs[csrfPairs.length - 1]!.slice('X-CSRF-Token='.length) : undefined
   if (typeof scope !== 'string' || !/^\d+:\d+$/.test(scope))
-    throw new TypeError('Choose a field to preview.')
+    throw new DronePreviewError('Choose a field to preview.')
   if (!(file instanceof File) || file.size < 1 || file.size > 262_144)
-    throw new TypeError('Choose a field declaration file within 256 KB.')
+    throw new DronePreviewError('Choose a field declaration file within 256 KB.')
   if (!token || !/^[0-9a-f]{64}$/i.test(token))
-    throw new TypeError('Reload this page to start a new planning session.')
+    throw new DronePreviewError('Reload this page to start a new planning session.')
 
   const [farmId, fieldId] = scope.split(':').map(Number)
   const bytes = await file.arrayBuffer()
@@ -69,10 +87,10 @@ export async function requestDronePreview(form: FormData, signal: AbortSignal) {
     context = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes))
   }
   catch {
-    throw new TypeError('Choose a valid UTF-8 field declaration file.')
+    throw new DronePreviewError('Choose a valid UTF-8 field declaration file.')
   }
   if (context?.context?.farmId !== farmId || context?.context?.fieldId !== fieldId)
-    throw new TypeError('The declaration names a different farm or field. Check the file or change your selection.')
+    throw new DronePreviewError('The declaration names a different farm or field. Check the file or change your selection.')
 
   const response = await fetch('/api/agriculture/planning-preview', {
     method: 'POST',
@@ -80,12 +98,12 @@ export async function requestDronePreview(form: FormData, signal: AbortSignal) {
     cache: 'no-store',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': token },
     body: bytes,
-    signal,
+    signal: combinedSignal(signal),
   })
   const result = await response.json().catch(() => ({})) as PreviewEnvelope
   if (!response.ok) {
     const message = result?.error && Object.hasOwn(failureMessages, result.error) ? failureMessages[result.error] : undefined
-    throw new TypeError(message ?? (response.status === 403 ? 'Reload this page to start a new planning session.' : 'The preview could not be loaded. Try again.'))
+    throw new DronePreviewError(message ?? (response.status === 403 ? 'Reload this page to start a new planning session.' : 'The preview could not be loaded. Try again.'), response.status)
   }
   const data = result?.data, plan = data?.plan, survey = plan?.survey, selected = data?.context
   if (!data || !plan || !survey || !selected || selected.farmId !== farmId || selected.fieldId !== fieldId
@@ -95,6 +113,6 @@ export async function requestDronePreview(form: FormData, signal: AbortSignal) {
     || ![survey.areaM2, survey.distanceM, survey.estimatedPhotos, survey.estimatedSeconds, survey.gsdM, survey.requiredWh].every(Number.isFinite)
     || !Array.isArray(survey.lanes) || !survey.lanes.length || survey.lanes.some(lane => typeof lane?.id !== 'string' || !Number.isFinite(lane.headingDeg) || !Number.isFinite(lane.lengthM))
     || !Array.isArray(plan.assumptions) || plan.assumptions.some(item => typeof item !== 'string'))
-    throw new TypeError('The planning service returned an invalid preview.')
+    throw new DronePreviewError('The planning service returned an invalid preview.')
   return { declarationId: selected.declarationId, sourceReference: data.geometry.sourceReference, sha256: data.source.sha256, survey, assumptions: plan.assumptions }
 }
