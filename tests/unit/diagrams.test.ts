@@ -11,6 +11,15 @@ import {
 } from '../../app/Support/diagrams'
 import { DEMO_BOUNDARY, DEMO_FARM, DEMO_FIELD, demoDetections, demoTreatedHectares, demoZones } from '../../app/Support/content/demo-field'
 import { renderConfidenceHistogram, renderSeverityBar } from '../../app/Support/fieldmap'
+import {
+  renderAcousticBudgetDiagram,
+  renderBraceGeometryDiagram,
+  renderControlLoopDiagram,
+  renderSafetyLadderDiagram,
+  renderScoreGauge,
+  renderVerticalPressureDiagram,
+} from '../../app/Support/herding/diagrams'
+import { ENVELOPES } from '../../app/Support/herding/envelope'
 
 describe('marketing technical schematics', () => {
   test('loop diagrams render accessible SVG for all three stages', () => {
@@ -102,5 +111,45 @@ describe('marketing technical schematics', () => {
     const bar = renderSeverityBar(report)
     expect(bar).toContain('fill="var(--accent)"')
     expect(bar).toContain('fill="var(--crop)"')
+  })
+
+  test('herding engineering schematics render accessible SVGs with live figures and zero em-dashes', () => {
+    const loop = renderControlLoopDiagram()
+    expect(loop).toContain('VISION + KALMAN')
+    expect(loop).toContain('STOCKDOG PILOT')
+    expect(loop).toContain('EASA SETPOINT')
+    expect(loop).toContain('TIERSCHG SEC. 3')
+
+    const vertical = renderVerticalPressureDiagram(ENVELOPES.shy, 68, 44.2)
+    expect(vertical).toContain('START 35 M')
+    expect(vertical).toContain('PEAK 68 M')
+    expect(vertical).toContain('SLANT &gt;= 40 M')
+    expect(vertical).toContain('44.2 DB(A)')
+
+    const acoustic = renderAcousticBudgetDiagram('sheep', ENVELOPES.shy, 44.2)
+    expect(acoustic).toContain('SHEEP (+3.0 DB)')
+    expect(acoustic).toContain('LIMIT 47 DB')
+    expect(acoustic).toContain('PEAK 44.2 DB')
+
+    const brace = renderBraceGeometryDiagram()
+    expect(brace).toContain('OPEN ESCAPE CONE')
+    expect(brace).toContain('MAX PINCER &lt;= 120 DEG')
+
+    const ladderOk = renderSafetyLadderDiagram(ENVELOPES.standard, 'arrived', 0, 24)
+    expect(ladderOk).toContain('ZERO EASE-OFFS NEEDED')
+
+    const ladderAbort = renderSafetyLadderDiagram(ENVELOPES.shy, 'aborted', 4, 82)
+    expect(ladderAbort).toContain('REACHED RUNG 05')
+
+    const gauge = renderScoreGauge(98, 'arrived')
+    expect(gauge).toContain('>98<')
+    expect(gauge).toContain('herd-gauge-arc-ok')
+
+    for (const svg of [loop, vertical, acoustic, brace, ladderOk, ladderAbort, gauge]) {
+      expect(svg).toContain('<svg')
+      expect(svg).toContain('role="img"')
+      expect(svg).not.toContain('—')
+      expect(svg).not.toContain('–')
+    }
   })
 })
