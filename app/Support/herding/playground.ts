@@ -320,6 +320,7 @@ export interface RunAggregates {
   sustainedPeakSpeed: number
   peakAltitude: number
   peakDistress: number
+  sustainedPeakDistress: number
   peakAgitated: number
   peakSplDb: number
   peakDroneSpeedMs: number
@@ -378,6 +379,7 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
     sustainedPeakSpeed: 0,
     peakAltitude: state.altitudeM,
     peakDistress: 0,
+    sustainedPeakDistress: 0,
     peakAgitated: 0,
     peakSplDb: state.receivedSplDb,
     peakDroneSpeedMs: 0,
@@ -393,6 +395,7 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
     aggregates.sustainedPeakSpeed = Math.max(aggregates.sustainedPeakSpeed, state.sustainedPeakMobSpeedMs)
     aggregates.peakAltitude = Math.max(aggregates.peakAltitude, state.altitudeM)
     aggregates.peakDistress = Math.max(aggregates.peakDistress, state.distress.peak)
+    aggregates.sustainedPeakDistress = Math.max(aggregates.sustainedPeakDistress, state.sustainedPeakDistress)
     aggregates.peakAgitated = Math.max(aggregates.peakAgitated, state.distress.ratio)
     aggregates.peakSplDb = Math.max(aggregates.peakSplDb, state.peakReceivedSplDb)
     aggregates.peakDroneSpeedMs = Math.max(aggregates.peakDroneSpeedMs, state.peakDroneSpeedMs)
@@ -746,7 +749,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
   const { frames, last, aggregates, timeline, entries, telemetry } = runScenario(world)
   const sampled = sampleFrames(frames, FRAME_TARGET)
 
-  const { peakSpeed, sustainedPeakSpeed, peakAltitude, peakDistress, peakAgitated, peakSplDb, peakDroneSpeedMs, closest } = aggregates
+  const { peakSpeed, sustainedPeakSpeed, peakAltitude, peakDistress, sustainedPeakDistress, peakAgitated, peakSplDb, peakDroneSpeedMs, closest } = aggregates
 
   const arrived = last.animals.filter(animal => pointInRing(vec(animal.x, animal.y), world.toBlock)).length
 
@@ -846,6 +849,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       speakerCues: last.memory.speakerCueCount,
       observedFlightZoneM: last.memory.observedFlightZoneM,
       peakDistress: Number(peakDistress.toFixed(3)),
+      sustainedPeakDistress: Number(sustainedPeakDistress.toFixed(3)),
       stragglers: last.stragglers,
       arrived,
       abortReason: last.abort?.reason ?? '',

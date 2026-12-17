@@ -320,9 +320,20 @@ export function assessDistress(
       && speed <= walkLimitMs
       && velLen > 1e-6
       && dot(normalise(track.velocity), normalise(radial)) < -0.75
+    // Calm animals walking along the dividing fence directly into the gate
+    // throat (< 34 m from gate) are funneling through the opening rather than
+    // scattering outward or zig-zagging in panic.
+    const gateDistM = context.gate != null ? distance(track.position, context.gate) * metresPerUnit : Number.POSITIVE_INFINITY
+    const funnelingToGate = context.gate != null
+      && gateDistM < 34
+      && gateDistM > 1
+      && speed <= walkLimitMs * 1.06
+      && velLen > 1e-6
+      && track.turnRate < 0.35
+      && dot(normalise(track.velocity), normalise(sub(context.gate, track.position))) > 0.60
     const inGateFunnel = context.gate != null
-      && leadingCorridor
-      && distance(track.position, context.gate) * metresPerUnit < 22
+      && gateDistM < 22
+      && speed <= walkLimitMs
     const erratic = clamp(track.turnRate / ERRATIC_TURN_RAD_S, 0, 1) * (inGateFunnel ? 0.45 : rejoiningCompany ? 0.60 : 1)
 
     // Animals clear of the close panic zone (> 40 m slant) walking straight
@@ -352,7 +363,7 @@ export function assessDistress(
       }
     }
 
-    const outward = radialLen < 1e-6 || approachingDrone || leadingCorridor || luredToFeed
+    const outward = radialLen < 1e-6 || approachingDrone || leadingCorridor || funnelingToGate || inGateFunnel || luredToFeed
       ? 0
       : clamp(dot(track.velocity, normalise(radial)) / Math.max(velLen, 1e-9), 0, 1)
 

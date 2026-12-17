@@ -243,6 +243,10 @@ export interface SimState {
   standoffM: number
   /** What the mob is telling us this tick, per animal. */
   distress: DistressReading
+  /** Rolling 3-second peak-distress buffer for sustained calmness scoring. */
+  recentPeakDistress: number[]
+  /** Peak 3-second rolling-mean individual distress across the move. */
+  sustainedPeakDistress: number
   /** The highest it had to climb, which the move record keeps. */
   peakAltitudeM: number
   /** How many separate times it had to ease off. */
@@ -734,6 +738,8 @@ export function createSim(world: World): SimState {
     abort: null,
     standoffM: envelope.minStandoffM,
     distress: assessDistress([], world.metresPerUnit, TICK_SECONDS),
+    recentPeakDistress: [],
+    sustainedPeakDistress: 0,
     peakAltitudeM: launchAltitudeM,
     easeOffs: 0,
     mobSpeedMs: 0,
@@ -1337,6 +1343,16 @@ export function step(state: SimState): SimState {
   const droneSpeedMs = length(droneVelMs)
   const driving = status === 'driving'
 
+  const stepDistress = order?.distress ?? assessDistress(tracksOf(animals), scale2, TICK_SECONDS, {
+    maxWalkMs: state.envelope.maxMobSpeedMs,
+    boltSpeedMs: state.envelope.boltSpeedMs,
+    drone,
+    altitudeM,
+  })
+  const recentPeakDistress = [...state.recentPeakDistress.slice(-2), stepDistress.peak]
+  const rollingDistress = recentPeakDistress.reduce((sum, v) => sum + v, 0) / recentPeakDistress.length
+  const sustainedPeakDistress = Math.max(state.sustainedPeakDistress, rollingDistress)
+
   return {
     ...state,
     tick: state.tick + 1,
@@ -1358,12 +1374,9 @@ export function step(state: SimState): SimState {
     status,
     abort,
     standoffM: order?.standoffM ?? state.standoffM,
-    distress: order?.distress ?? assessDistress(tracksOf(animals), scale2, TICK_SECONDS, {
-      maxWalkMs: state.envelope.maxMobSpeedMs,
-      boltSpeedMs: state.envelope.boltSpeedMs,
-      drone,
-      altitudeM,
-    }),
+    distress: stepDistress,
+    recentPeakDistress,
+    sustainedPeakDistress,
     peakAltitudeM: Math.max(state.peakAltitudeM, altitudeM),
     easeOffs: state.memory.easeOffs,
     mobSpeedMs,
@@ -1398,6 +1411,8 @@ export interface SimOutcome {
   observedFlightZoneM: number
   /** The worst individual distress reading seen across the move. */
   peakDistress: number
+  /** Peak 3-second rolling-mean individual distress (filters single-tick gatepost blips). */
+  sustainedPeakDistress?: number
   stragglers: number
   /** Animals that finished on the destination block. */
   arrived: number
@@ -1436,6 +1451,7 @@ export function run(world: World, maxTicks = 1800): SimOutcome {
     speakerCues: state.memory.speakerCueCount,
     observedFlightZoneM: state.memory.observedFlightZoneM,
     peakDistress: Number(peakDistress.toFixed(3)),
+    sustainedPeakDistress: Number(state.sustainedPeakDistress.toFixed(3)),
     stragglers: state.stragglers,
     arrived,
     abortReason: state.abort?.reason ?? '',
@@ -1485,6 +1501,7 @@ export function runWithReport(world: World, maxTicks = 1800): {
     speakerCues: state.memory.speakerCueCount,
     observedFlightZoneM: state.memory.observedFlightZoneM,
     peakDistress: Number(peakDistress.toFixed(3)),
+    sustainedPeakDistress: Number(state.sustainedPeakDistress.toFixed(3)),
     stragglers: state.stragglers,
     arrived,
     abortReason: state.abort?.reason ?? '',
