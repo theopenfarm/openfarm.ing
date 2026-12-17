@@ -336,13 +336,8 @@ jobs:
       - name: Install Dependencies
         run: bun install --frozen-lockfile --ignore-scripts
 
-      - name: Install XcodeGen
-        run: |
-          set -euo pipefail
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+      - name: Install XcodeGen via Pantry
+        run: pantry install --user --no-save "github.com/yonaskolb/XcodeGen@^2.46.0"
 
       - name: Build Craft native iOS project
         env:
