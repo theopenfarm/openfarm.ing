@@ -2,6 +2,10 @@ import { route } from '@stacksjs/router'
 import PlanningFieldsAction from '../app/Actions/Drone/PlanningFieldsAction'
 import PlanningPreviewAction from '../app/Actions/Drone/PlanningPreviewAction'
 import { SurveyEvidenceDetailAction, SurveyEvidenceDownloadAction, SurveyEvidenceListAction } from '../app/Actions/Drone/SurveyEvidenceActions'
+import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
+import NativeDashboardAction from '../app/Actions/Native/NativeDashboardAction'
+import NativeDetectionAction from '../app/Actions/Native/NativeDetectionAction'
+import { NativeFlightCancelAction, NativeFlightScheduleAction } from '../app/Actions/Native/NativeFlightAction'
 import { ensureSqlitePragmas } from '../app/Support/sqlite-pragmas'
 
 void ensureSqlitePragmas()
@@ -94,6 +98,19 @@ route.post('/dashboard/capability', 'Actions/Dashboard/CapabilityUpdateAction').
 route.post('/dashboard/flight', 'Actions/Dashboard/FlightScheduleAction').skipCsrf()
 route.post('/dashboard/flight-cancel', 'Actions/Dashboard/FlightCancelAction').skipCsrf()
 route.post('/dashboard/detection', 'Actions/Dashboard/DetectionResolveAction').skipCsrf()
+
+/**
+ * Native desktop & iOS JSON endpoints.
+ *
+ * Accepts Bearer tokens issued by `/api/auth/sign-in` (or the standard session
+ * cookie) so the Craft AppKit macOS app and iOS TestFlight app share the same
+ * holding-scoped authorisation and data layer without scraping HTML forms.
+ */
+route.get('/native/dashboard', NativeDashboardAction).rateLimit(120, 'minute')
+route.post('/native/detections/{id}', NativeDetectionAction).skipCsrf()
+route.post('/native/flights', NativeFlightScheduleAction).skipCsrf()
+route.post('/native/flights/{id}/cancel', NativeFlightCancelAction).skipCsrf()
+route.post('/native/capabilities', NativeCapabilityAction).skipCsrf()
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The

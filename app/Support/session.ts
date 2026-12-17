@@ -34,6 +34,27 @@ export async function userFromRequest(request: { headers?: Headers } | null | un
 }
 
 /**
+ * The signed-in farmer for native desktop/mobile JSON endpoints, accepting
+ * either an `Authorization: Bearer <token>` header or the standard session cookie.
+ */
+export async function userFromNativeRequest(request: { headers?: Headers } | null | undefined): Promise<SignedInFarmer | null> {
+  if (!request)
+    return currentUser()
+
+  const authHeader = request.headers?.get?.('authorization')?.trim() ?? ''
+  if (/^bearer\s+/i.test(authHeader)) {
+    const bearer = authHeader.replace(/^bearer\s+/i, '').trim()
+    if (bearer.length > 0) {
+      const resolved = await resolve(bearer)
+      if (resolved)
+        return resolved
+    }
+  }
+
+  return userFromRequest(request)
+}
+
+/**
  * Extract every distinct auth-cookie token (plus any `Authorization: Bearer`
  * token) carried by `request` so sign-out revokes all of them cleanly even when
  * duplicate path/domain cookies exist.

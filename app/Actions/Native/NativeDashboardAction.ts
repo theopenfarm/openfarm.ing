@@ -1,0 +1,194 @@
+import { Action } from '@stacksjs/actions'
+import Farm from '../../Models/Farm'
+import { managedCapabilities } from '../../Support/capabilities'
+import { fieldReport } from '../../Support/catalog'
+import { features } from '../../Support/content/features'
+import { dashboardFor, detectionsFor, farmIdsFor, fieldsFor, flightsFor } from '../../Support/dashboard'
+import { movesFor } from '../../Support/herding/moves'
+import { userFromNativeRequest } from '../../Support/session'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
+
+/**
+ * Unified JSON payload for the native macOS and iOS Open Farming apps.
+ *
+ * When authenticated via Bearer token or session cookie, returns the farmer's
+ * real holding, fields, flights, detections, capabilities, and herding log.
+ * When unauthenticated, returns the public demonstration field report and
+ * full capability catalog (`mode: 'demo'`) so the native app opens directly
+ * into real operational telemetry rather than a blank login wall.
+ */
+export default new Action({
+  name: 'NativeDashboardAction',
+  description: 'Return farm telemetry, detections, flights, capabilities, and herding moves for native apps',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    const report = await fieldReport()
+
+    if (farmer?.id) {
+      const ownedIds = await farmIdsFor(Number(farmer.id))
+      const requestedFarmId = Number(request.get('farm_id') ?? 0)
+      const selectedFarmId = ownedIds.includes(requestedFarmId) ? requestedFarmId : (ownedIds[0] ?? 0)
+
+      const ownedFarms = ownedIds.length > 0
+        ? await Farm.whereIn('id', ownedIds).orderBy('id', 'asc').get()
+        : []
+
+      const summary = await dashboardFor(Number(farmer.id))
+      const [fields, flights, detections, capabilities, herdingMoves] = selectedFarmId > 0
+        ? await Promise.all([
+            fieldsFor(selectedFarmId),
+            flightsFor(selectedFarmId),
+            detectionsFor(selectedFarmId),
+            managedCapabilities(selectedFarmId),
+            movesFor([selectedFarmId]),
+          ])
+        : [[], [], [], [], []]
+
+      const activeFarm = ownedFarms.find((f: any) => Number(f.id) === selectedFarmId) as any
+      const farm = activeFarm
+        ? {
+            id: Number(activeFarm.id),
+            name: String(activeFarm.name ?? ''),
+            region: String(activeFarm.region ?? ''),
+            hectares: Number(activeFarm.hectares ?? 0),
+            segment: String(activeFarm.segment ?? ''),
+          }
+        : summary.farm
+          ? { id: selectedFarmId, ...summary.farm }
+          : null
+
+      return Response.json({
+        ok: true,
+        authenticated: true,
+        mode: 'live',
+        fetchedAt: new Date().toISOString(),
+        user: {
+          id: farmer.id,
+          name: farmer.name,
+          email: farmer.email,
+        },
+        farm,
+        farms: ownedFarms.map((f: any) => ({
+          id: Number(f.id),
+          name: String(f.name ?? ''),
+          region: String(f.region ?? ''),
+          hectares: Number(f.hectares ?? 0),
+          segment: String(f.segment ?? ''),
+        })),
+        totals: summary.totals,
+        fields: summary.fields.map((field, index) => ({
+          id: fields[index]?.id ?? index + 1,
+          ...field,
+        })),
+        flights,
+        detections,
+        capabilities,
+        herdingMoves,
+        fieldReport: report,
+      }, { headers: PRIVATE_JSON })
+    }
+
+    // Public demonstration holding backed by the real sample flight record.
+    const demoFields = report
+      ? [
+          {
+            id: 1,
+            name: report.field,
+            crop: report.crop,
+            hectares: report.hectares,
+            status: 'active',
+            lastFlown: report.flownAt,
+            detections: report.detections.length,
+            treatedHectares: report.treatedHectares,
+          },
+        ]
+      : []
+
+    const demoFlights = report
+      ? [
+          {
+            id: 1,
+            field: report.field,
+            purpose: 'weed-mapping',
+            status: 'complete',
+            flownOn: report.flownAt,
+            hectares: report.hectares,
+            detections: report.detections.length,
+          },
+        ]
+      : []
+
+    const demoDetections = report
+      ? report.detections.map((item, idx) => ({
+          id: idx + 1,
+          kind: String(item.kind ?? 'weed'),
+          label: String(item.label ?? 'Detection'),
+          severity: String(item.severity ?? 'medium'),
+          status: 'open',
+          field: report.field,
+          foundOn: report.flownAt,
+          confidence: Number(item.confidence ?? 0.92),
+          hectares: Number(((item.area_m2 ?? 0) / 10_000).toFixed(3)),
+        }))
+      : []
+
+    const demoCapabilities = ['detect', 'act', 'operate'].map(key => ({
+      key,
+      capabilities: features
+        .filter(f => f.category === key)
+        .map((f, idx) => ({
+          slug: f.slug,
+          name: f.name,
+          category: key,
+          tagline: f.tagline,
+          status: idx < 2 ? 'active' : 'off',
+          cadenceDays: 14,
+          fieldIds: [],
+          fieldNames: [],
+          notes: '',
+          lastFlown: idx < 2 && report ? report.flownAt : '',
+          flights: idx < 2 ? 1 : 0,
+          id: null,
+        })),
+    }))
+
+    return Response.json({
+      ok: true,
+      authenticated: false,
+      mode: 'demo',
+      fetchedAt: new Date().toISOString(),
+      user: null,
+      farm: report
+        ? {
+            id: 0,
+            name: `${report.farm} (Sample)`,
+            region: report.region,
+            hectares: report.hectares,
+            segment: 'arable',
+          }
+        : {
+            id: 0,
+            name: 'Open Farming Demo',
+            region: 'Sample Holding',
+            hectares: 42,
+            segment: 'arable',
+          },
+      farms: [],
+      totals: {
+        fields: demoFields.length,
+        hectares: report?.hectares ?? 0,
+        detections: demoDetections.length,
+        treatedHectares: report?.treatedHectares ?? 0,
+      },
+      fields: demoFields,
+      flights: demoFlights,
+      detections: demoDetections,
+      capabilities: demoCapabilities,
+      herdingMoves: [],
+      fieldReport: report,
+    }, { headers: PRIVATE_JSON })
+  },
+})
