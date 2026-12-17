@@ -46,6 +46,8 @@ export interface MoveWelfareReport {
   /** Deterministic ISDS-inspired Stockmanship Score (0 to 100). */
   stockmanshipScore: number
   scoreBreakdown: StockmanshipBreakdown
+  /** Quietness headroom below maxReceivedSplDb in dB(A) (positive = quieter than limit). */
+  acousticHeadroomDb: number
   summary: string
   checks: ComplianceCheck[]
   healthFlags: HealthFlag[]
@@ -220,12 +222,15 @@ export function buildWelfareReport(
     ? `Compliant calm move (Stockmanship ${stockmanshipScore}/100): ${outcome.arrived}/${state.world.head} arrived in ${outcome.driveMinutes.toFixed(1)} min, ${outcome.stragglers} straggler(s), ${healthFlags.length} health flag(s).`
     : `Stopped safely (${outcome.abortKind}, Stockmanship ${stockmanshipScore}/100): ${outcome.abortReason} (${outcome.driveMinutes.toFixed(1)} min, ${healthFlags.length} health flag(s)).`
 
+  const acousticHeadroomDb = Number((env.maxReceivedSplDb - outcome.peakReceivedSplDb).toFixed(1))
+
   return {
     scenario: state.world.slug,
     status: outcome.status,
     tierSchGCompliant,
     stockmanshipScore,
     scoreBreakdown,
+    acousticHeadroomDb,
     summary,
     checks,
     healthFlags,

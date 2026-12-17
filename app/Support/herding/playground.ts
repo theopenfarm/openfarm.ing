@@ -372,7 +372,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       value: `${peakSplDb.toFixed(1)} dB(A)`,
       limit: `${envelope.maxReceivedSplDb} dB(A)`,
       breached: stoppedBy === 'acoustic',
-      note: 'Estimated A-weighted rotor and speaker sound level at the nearest animal, including climb thrust, acceleration, and wind.',
+      note: `${Math.max(0, envelope.maxReceivedSplDb - peakSplDb).toFixed(1)} dB quieter than ceiling. Estimated A-weighted rotor and speaker sound level at the nearest animal, including climb thrust, acceleration, and wind.`,
     },
     {
       label: 'Fastest the aircraft flew',
@@ -432,6 +432,14 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     value: `${report.stockmanshipScore} / 100`,
     note: `Arrival ${b.completeness}/25, standoff ${b.standoffMargin}/20, quietness ${b.quietness}/20, calmness ${b.calmness}/20, walk pace ${b.paceSmoothness}/15.`,
   })
+
+  if (last.memory.observedFlightZoneM > 0) {
+    readings.push({
+      label: 'Discovered flight zone',
+      value: `${Math.round(last.memory.observedFlightZoneM)} m`,
+      note: 'Measured live when the mob first stepped calmly onto the corridor during initial probe.',
+    })
+  }
 
   if (report.healthFlags.length > 0) {
     readings.push({

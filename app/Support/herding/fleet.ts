@@ -385,7 +385,7 @@ export function commandFleet(
     driver: driverCmd,
     wingman: {
       moveTo: wingmanPos,
-      altitudeM: Number(nextWingmanAltM.toFixed(1)),
+      altitudeM: Number(nextWingmanAltM.toFixed(2)),
       speedMs: Number(length(memory.wingmanVelMs).toFixed(2)),
       receivedSplDb: Number(wingmanSplDb.toFixed(1)),
       role: wingmanRole,

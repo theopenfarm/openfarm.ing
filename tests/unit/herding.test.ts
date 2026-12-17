@@ -1014,4 +1014,22 @@ describe('Round 3: wind shear, downwash, FOV, 3D obstacles, SpatialGrid, chained
     expect(lamePg.healthFlags.length).toBeGreaterThanOrEqual(1)
     expect(lamePg.readings.some(r => r.label === 'Veterinary gait flags')).toBe(true)
   })
+
+  it('Round 6: computes acoustic headroom, surfaces discovered flight zone, and completes multi-corner random gather without ease-off cascade', () => {
+    const { report } = runWithReport(scenario('rotation')!)
+    expect(report.acousticHeadroomDb).toBeGreaterThanOrEqual(7.5)
+    expect(report.stockmanshipScore).toBe(100)
+
+    const rotPg = playgroundRun('rotation')!
+    expect(rotPg.readings.some(r => r.label === 'Discovered flight zone')).toBe(true)
+    const soundReading = rotPg.readings.find(r => r.label === 'Loudest at the nearest animal')
+    expect(soundReading?.note).toContain('dB quieter than ceiling')
+
+    // Multi-corner random seed 345475333 must complete cleanly instead of
+    // aborting on a post-gather speed surge cascade.
+    const cornerPg = playgroundRun('rotation', { seed: 345475333 })!
+    expect(cornerPg.status).toBe('arrived')
+    expect(cornerPg.arrived).toBeGreaterThanOrEqual(34)
+    expect(cornerPg.stockmanshipScore).toBeGreaterThanOrEqual(65)
+  })
 })
