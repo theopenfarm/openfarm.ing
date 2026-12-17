@@ -43,8 +43,14 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
     expect(calls).toEqual([{ zone: 'openfarm.ing', body: { purgeEverything: true } }])
   })
 
-  it('wires CLOUDFLARE_API_TOKEN into the production deploy workflow', () => {
+  it('stores Cloudflare credentials encrypted in .env.production decrypted via DOTENV_PRIVATE_KEY_PRODUCTION', () => {
+    const prodEnv = readFileSync(resolve(process.cwd(), '.env.production'), 'utf8')
+    expect(prodEnv).toMatch(/^DOTENV_PUBLIC_KEY_PRODUCTION="x25519-public:/m)
+    expect(prodEnv).toMatch(/^CLOUDFLARE_API_TOKEN="encrypted:v2:/m)
+    expect(prodEnv).toMatch(/^CLOUDFLARE_ACCOUNT_ID="encrypted:v2:/m)
+
     const workflow = readFileSync(resolve(process.cwd(), '.github/workflows/ci.yml'), 'utf8')
-    expect(workflow).toContain('CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}')
+    expect(workflow).toContain('DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}')
+    expect(workflow).not.toContain('secrets.CLOUDFLARE_API_TOKEN')
   })
 })

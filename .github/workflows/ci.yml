@@ -262,14 +262,14 @@ jobs:
       - name: Verify required deploy secrets
         env:
           APP_KEY: ${{ secrets.APP_KEY }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
         run: |
           if [ -z "$APP_KEY" ]; then
             echo "APP_KEY secret is required for production deployment." >&2
             exit 1
           fi
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "CLOUDFLARE_API_TOKEN secret is required for Cloudflare DNS reconciliation and edge cache purge." >&2
+          if [ -z "$DOTENV_PRIVATE_KEY_PRODUCTION" ]; then
+            echo "DOTENV_PRIVATE_KEY_PRODUCTION secret is required to decrypt .env.production during deployment." >&2
             exit 1
           fi
 
@@ -280,12 +280,11 @@ jobs:
           APP_URL: openfarm.ing
           # This project attaches to the shared stacks box, so the deploy needs
           # the Hetzner token to find it, Porkbun credentials for registrar
-          # delegation, and CLOUDFLARE_API_TOKEN to reconcile openfarm.ing's
-          # authoritative Cloudflare zone and auto-purge its edge cache on every
-          # deploy. APP_KEY is read by config/cloud.ts and written into each
-          # site's env.
+          # delegation, and DOTENV_PRIVATE_KEY_PRODUCTION to decrypt
+          # .env.production (which holds CLOUDFLARE_API_TOKEN and
+          # CLOUDFLARE_ACCOUNT_ID for Cloudflare DNS and edge cache purge).
+          # APP_KEY is read by config/cloud.ts and written into each site's env.
           HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
           PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
           APP_KEY: ${{ secrets.APP_KEY }}
