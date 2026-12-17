@@ -1523,7 +1523,20 @@ html.dark .tech-diagram .td-label-muted {
   opacity: 0.9;
 }
 
-.herd-play-toggle {
+.herd-map-controls {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.herd-map-controls .herd-play-toggle {
+  margin-top: 0;
+}
+
+.herd-play-toggle,
+.herd-restart-btn {
   margin-top: 0.75rem;
   display: inline-flex;
   align-items: center;
@@ -1536,12 +1549,42 @@ html.dark .tech-diagram .td-label-muted {
   border: 1px solid var(--line);
   border-radius: 8px;
   cursor: pointer;
+  text-decoration: none;
+}
+
+.herd-restart-btn {
+  margin-top: 0;
 }
 
 .herd-play-toggle:hover,
-.herd-play-toggle:focus-visible {
+.herd-play-toggle:focus-visible,
+.herd-restart-btn:hover,
+.herd-restart-btn:focus-visible {
   color: var(--text);
   border-color: var(--accent);
+}
+
+.herd-reset-link {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-3);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.herd-reset-link:hover,
+.herd-reset-link:focus-visible {
+  color: var(--text);
+}
+
+.herd-formation-pill {
+  margin-left: auto;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.72rem;
+  color: var(--text-2);
+  background: var(--bg);
+  border: 1px solid var(--line-soft);
+  border-radius: 999px;
 }
 
 .console-banner {
@@ -1635,7 +1678,7 @@ html.dark .tech-diagram .td-label-muted {
   .console-panel-link,
   .mapswitch-tabs,
   .herd-play-toggle,
-  .dev-status-banner,
+  .herd-map-controls,
   .btn {
     display: none !important;
   }

@@ -13,13 +13,13 @@
  * worth publishing rather than a video.
  */
 
-import type { SimState, World } from './sim'
+import type { AnimalFormation, SimState, World } from './sim'
 import type { Envelope } from './envelope'
 import { pointInRing, vec } from './geometry'
 import { renderHerdMap, renderTrace, sampleFrames } from './herdmap'
 import { corridorClearanceM } from './planner'
 import { FlightRecorder } from './recorder'
-import { createSim, step, TICK_SECONDS, worldEnvelope } from './sim'
+import { createSim, formationLabel, pickRandomFormation, step, TICK_SECONDS, worldEnvelope } from './sim'
 import { scenario, scenarios } from './scenarios'
 import { buildWelfareReport } from './welfare-report'
 
@@ -62,6 +62,14 @@ export interface PlaygroundRun {
   stockmanshipScore: number
   /** Compact deterministic stockdog narrative timeline entries. */
   timeline: string[]
+  /** Deterministic PRNG seed used for this run. */
+  seed: number
+  /** Active animal spatial formation inside the origin block. */
+  formation: AnimalFormation
+  /** Human-readable label for the active formation. */
+  formationName: string
+  /** True when the visitor restarted with a custom random formation seed. */
+  randomized: boolean
   /** Every scenario, for the picker. */
   others: { slug: string, name: string, current: boolean }[]
 }
@@ -204,6 +212,40 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
  * which is exactly when the answer could have changed.
  */
 const cache = new Map<string, PlaygroundRun>()
+const customCache = new Map<string, PlaygroundRun>()
+const MAX_CUSTOM_CACHE = 16
+
+export interface PlaygroundRunOptions {
+  /** Optional custom PRNG seed for a randomized formation run (`1..999_999_999`). */
+  seed?: number
+  /** Optional explicit formation override (defaults to deterministic pick from `seed`). */
+  formation?: AnimalFormation
+}
+
+/** Parse and bound a visitor-supplied `?seed=` query parameter. */
+export function parsePlaygroundSeed(raw: unknown): number | undefined {
+  if (raw == null)
+    return undefined
+  const text = String(raw).trim()
+  if (!/^\d{1,9}$/.test(text))
+    return undefined
+  const value = Number.parseInt(text, 10)
+  if (!Number.isSafeInteger(value) || value < 1 || value > 999_999_999)
+    return undefined
+  return value
+}
+
+/** Generate a fresh random seed for the playground Restart button. */
+export function randomPlaygroundSeed(excludeSeed?: number): number {
+  const buf = new Uint32Array(1)
+  for (let i = 0; i < 6; i++) {
+    crypto.getRandomValues(buf)
+    const candidate = 100_000 + (buf[0]! % 899_900_000)
+    if (candidate !== excludeSeed)
+      return candidate
+  }
+  return ((excludeSeed ?? 100_000) + 7919) % 899_900_000 + 100_000
+}
 
 /*
  * There is deliberately no background warm here, and the reason is worth
@@ -230,14 +272,34 @@ const cache = new Map<string, PlaygroundRun>()
  * the warm was buying, without a burst that can wedge the process.
  */
 
-export function playgroundRun(slug: string): PlaygroundRun | null {
-  const cached = cache.get(slug)
-  if (cached)
-    return cached
+export function playgroundRun(slug: string, options?: PlaygroundRunOptions): PlaygroundRun | null {
+  const customSeed = parsePlaygroundSeed(options?.seed)
+  const isCustom = customSeed != null || (options?.formation != null && options.formation !== 'cluster')
 
-  const world = scenario(slug)
-  if (!world)
+  if (!isCustom) {
+    const cached = cache.get(slug)
+    if (cached)
+      return cached
+  }
+
+  const baseWorld = scenario(slug)
+  if (!baseWorld)
     return null
+
+  const activeSeed = customSeed ?? baseWorld.seed
+  const formation: AnimalFormation = options?.formation
+    ?? (customSeed != null ? pickRandomFormation(customSeed) : (baseWorld.formation ?? 'cluster'))
+  const customKey = isCustom ? `${slug}:${activeSeed}:${formation}` : ''
+
+  if (isCustom) {
+    const hit = customCache.get(customKey)
+    if (hit)
+      return hit
+  }
+
+  const world: World = isCustom
+    ? { ...baseWorld, seed: activeSeed, formation }
+    : baseWorld
 
   const envelope = worldEnvelope(world)
   const { frames, last, aggregates, timeline } = runScenario(world)
@@ -407,6 +469,10 @@ export function playgroundRun(slug: string): PlaygroundRun | null {
     stragglers: last.stragglers,
     stockmanshipScore: report.stockmanshipScore,
     timeline,
+    seed: activeSeed,
+    formation,
+    formationName: formationLabel(formation),
+    randomized: isCustom,
     others: scenarios.map(other => ({
       slug: other.slug,
       name: other.name,
@@ -414,7 +480,17 @@ export function playgroundRun(slug: string): PlaygroundRun | null {
     })),
   }
 
-  cache.set(slug, result)
+  if (isCustom) {
+    if (customCache.size >= MAX_CUSTOM_CACHE) {
+      const oldest = customCache.keys().next().value
+      if (oldest !== undefined)
+        customCache.delete(oldest)
+    }
+    customCache.set(customKey, result)
+  }
+  else {
+    cache.set(slug, result)
+  }
 
   return result
 }

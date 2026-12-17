@@ -488,6 +488,11 @@ export interface EnvelopeReading {
   juvenileSeparated?: boolean
   /** Fraction of expected head suddenly missing from tracker view, 0..1. */
   missingHeadRatio?: number
+  /**
+   * True while the aircraft is still completing its initial gather of a herd
+   * that started naturally dispersed across the origin grazing paddock.
+   */
+  suppressSplitDuringInitialGather?: boolean
 }
 
 /**
@@ -634,7 +639,10 @@ export function assess(
   const mainBody = bunches.reduce((largest, bunch) => Math.max(largest, bunch.length), 0)
   const together = reading.animals.length === 0 ? 1 : mainBody / reading.animals.length
 
-  if (held('split', together < SPLIT_MAIN_BODY)) {
+  if (reading.suppressSplitDuringInitialGather) {
+    memory.split = 0
+  }
+  else if (held('split', together < SPLIT_MAIN_BODY)) {
     const adrift = reading.animals.length - mainBody
     return {
       kind: 'split',

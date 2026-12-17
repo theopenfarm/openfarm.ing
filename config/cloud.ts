@@ -415,10 +415,25 @@ export const tsCloud: TsCloudConfig = {
 
     /**
      * DNS Configuration
+     *
+     * openfarm.ing is registered at Porkbun and served by Cloudflare
+     * nameservers with orange-cloud proxying on the apex and www. Declaring
+     * `provider: 'cloudflare'` with `registrar.proxied` lets `buddy deploy`
+     * reconcile DNS and mail records in the authoritative Cloudflare zone,
+     * enforce Full (strict) TLS, and automatically purge the Cloudflare edge
+     * cache on every deploy via Stacks' native `purgeCloudflareDnsCache`.
      */
     dns: {
+      provider: 'cloudflare',
       domain: env.APP_DOMAIN || 'openfarm.ing',
       hostedZoneId: env.AWS_HOSTED_ZONE_ID || '',
+      registrar: {
+        provider: 'porkbun',
+        proxied: ['openfarm.ing', 'www.openfarm.ing'],
+      },
+      zone: {
+        ssl: 'strict',
+      },
     },
 
     /**

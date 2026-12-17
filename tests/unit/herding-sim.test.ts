@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import { pointInRing, vec } from '../../app/Support/herding/geometry'
 import { scenario, scenarios } from '../../app/Support/herding/scenarios'
-import { createSim, run, step, worldEnvelope } from '../../app/Support/herding/sim'
-import { playgroundRun, runScenario } from '../../app/Support/herding/playground'
+import { createSim, RANDOM_FORMATIONS, run, step, worldEnvelope } from '../../app/Support/herding/sim'
+import { parsePlaygroundSeed, playgroundRun, randomPlaygroundSeed, runScenario } from '../../app/Support/herding/playground'
 
 /**
  * The controller, run against the modelled paddocks.
@@ -423,6 +423,40 @@ describe('the run is kept small enough to serve', () => {
     expect((page.map.match(/class="herd-animal/g) ?? []).length).toBe(40)
     expect(page.map).toContain('herd-flight-trail')
   })
+
+  it('restarts rotation cleanly with 40/40 arrival across all 5 random paddock-wide formations', () => {
+    expect(parsePlaygroundSeed('48192037')).toBe(48192037)
+    expect(parsePlaygroundSeed('abc')).toBeUndefined()
+    expect(parsePlaygroundSeed('0')).toBeUndefined()
+    expect(parsePlaygroundSeed('9999999999')).toBeUndefined()
+
+    const s1 = randomPlaygroundSeed(20260824)
+    const s2 = randomPlaygroundSeed(s1)
+    expect(s1).not.toBe(20260824)
+    expect(s2).not.toBe(s1)
+
+    const initialCenters: string[] = []
+    for (let fi = 0; fi < RANDOM_FORMATIONS.length; fi++) {
+      const formation = RANDOM_FORMATIONS[fi]!
+      const seed = 100001 + fi * 7919 + 8 * 131
+      const page = playgroundRun('rotation', { seed, formation })!
+
+      expect(page.randomized).toBe(true)
+      expect(page.seed).toBe(seed)
+      expect(page.formation).toBe(formation)
+      expect(page.status).toBe('arrived')
+      expect(page.arrived).toBe(40)
+      expect(page.stragglers).toBe(0)
+
+      const sim0 = createSim({ ...scenario('rotation')!, seed, formation })
+      const spanX = Math.max(...sim0.animals.map(a => a.x)) - Math.min(...sim0.animals.map(a => a.x))
+      const spanY = Math.max(...sim0.animals.map(a => a.y)) - Math.min(...sim0.animals.map(a => a.y))
+      // Every random formation spans broadly across the origin paddock.
+      expect(Math.max(spanX, spanY)).toBeGreaterThan(0.18)
+      initialCenters.push(`${sim0.animals[0]!.x.toFixed(3)},${sim0.animals[0]!.y.toFixed(3)}`)
+    }
+    expect(new Set(initialCenters).size).toBe(RANDOM_FORMATIONS.length)
+  }, 15_000)
 
   it('gives the same answer as it did before the decimation', () => {
     // Belt and braces: decimating frames must not change where the mob ended

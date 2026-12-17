@@ -67,6 +67,45 @@ export interface Hazard {
   label: string
 }
 
+export type AnimalFormation =
+  | 'cluster'
+  | 'scattered'
+  | 'split_pockets'
+  | 'fence_drift'
+  | 'corner_grazing'
+  | 'wide_band'
+
+export const RANDOM_FORMATIONS: readonly AnimalFormation[] = [
+  'scattered',
+  'split_pockets',
+  'fence_drift',
+  'corner_grazing',
+  'wide_band',
+]
+
+export function pickRandomFormation(seed: number): AnimalFormation {
+  const r = rng((Math.abs(Math.floor(seed)) ^ 0x5F3759DF) >>> 0)
+  const idx = Math.floor(r() * RANDOM_FORMATIONS.length)
+  return RANDOM_FORMATIONS[idx] ?? 'scattered'
+}
+
+export function formationLabel(formation: AnimalFormation): string {
+  switch (formation) {
+    case 'scattered':
+      return 'Scattered across paddock'
+    case 'split_pockets':
+      return 'Split grazing pockets'
+    case 'fence_drift':
+      return 'Fence-line drift'
+    case 'corner_grazing':
+      return 'Corner bunch & strays'
+    case 'wide_band':
+      return 'Diagonal grazing band'
+    default:
+      return 'Default formation'
+  }
+}
+
 export interface World {
   slug: string
   name: string
@@ -136,6 +175,8 @@ export interface World {
   strayPockets?: { center: Vec, count: number }[]
   /** Optional dynamic mid-move breakaway sprinters lured toward a flank grass patch. */
   breakaway?: { count: number, target: Vec, startTick: number, endTick: number }
+  /** Initial animal spatial formation inside `fromBlock` (defaults to canonical `'cluster'`). */
+  formation?: AnimalFormation
   seed: number
 }
 
@@ -277,11 +318,189 @@ export function worldEnvelope(world: World): Envelope {
   return envelopeFor(world.profile, ctx)
 }
 
+function blockBounds(ring: Ring): { minX: number, maxX: number, minY: number, maxY: number } {
+  let minX = Number.POSITIVE_INFINITY
+  let maxX = Number.NEGATIVE_INFINITY
+  let minY = Number.POSITIVE_INFINITY
+  let maxY = Number.NEGATIVE_INFINITY
+  for (const [x, y] of ring) {
+    if (x < minX)
+      minX = x
+    if (x > maxX)
+      maxX = x
+    if (y < minY)
+      minY = y
+    if (y > maxY)
+      maxY = y
+  }
+  return { minX, maxX, minY, maxY }
+}
+
+function isSafeFormationPoint(candidate: Vec, world: World): boolean {
+  if (!pointInRing(candidate, world.fromBlock))
+    return false
+  // Keep clear of hazards and the gate throat on initial spawn.
+  const gateClearUnits = 20 / Math.max(world.metresPerUnit, 1)
+  if (distance(candidate, world.gate) < gateClearUnits)
+    return false
+  for (const h of world.hazards) {
+    if (distanceToNearestRing(candidate, [h.ring]) * world.metresPerUnit < 16)
+      return false
+  }
+  return true
+}
+
+function placeFormationPositions(world: World, formation: AnimalFormation, count: number, random: () => number): Vec[] {
+  const middle = ringCentroid(world.fromBlock)
+  const bounds = blockBounds(world.fromBlock)
+  const width = Math.max(bounds.maxX - bounds.minX, 0.08)
+  const height = Math.max(bounds.maxY - bounds.minY, 0.08)
+  const padX = Math.min(width * 0.14, 0.045)
+  const padY = Math.min(height * 0.14, 0.06)
+  const minX = bounds.minX + padX
+  const maxX = bounds.maxX - padX
+  const minY = bounds.minY + padY
+  const maxY = bounds.maxY - padY
+  const scale2 = Math.max(world.metresPerUnit, 1)
+
+  const sampleSafe = (gen: () => Vec): Vec => {
+    for (let attempt = 0; attempt < 80; attempt++) {
+      const candidate = gen()
+      if (isSafeFormationPoint(candidate, world))
+        return candidate
+    }
+    return middle
+  }
+
+  const out: Vec[] = []
+
+  if (formation === 'scattered') {
+    // Organic pasture scatter: 5-6 loose grazing knots spread all throughout
+    // the origin paddock so animals look genuinely dispersed across the field
+    // while keeping natural social grazing company.
+    const knotCount = 5 + Math.floor(random() * 2)
+    const knots: Vec[] = []
+    for (let k = 0; k < knotCount; k++) {
+      knots.push(sampleSafe(() => vec(
+        minX + random() * (maxX - minX),
+        minY + random() * (maxY - minY),
+      )))
+    }
+    const knotRadius = clamp(24 / scale2, 0.022, 0.065)
+    for (let i = 0; i < count; i++) {
+      const center = knots[i % knots.length] ?? middle
+      out.push(sampleSafe(() => {
+        const angle = random() * Math.PI * 2
+        const r = Math.sqrt(random()) * knotRadius
+        return vec(center.x + Math.cos(angle) * r, center.y + Math.sin(angle) * r)
+      }))
+    }
+    return out
+  }
+
+  if (formation === 'split_pockets') {
+    const pocketCount = 2 + Math.floor(random() * 3) // 2, 3, or 4 grazing pockets
+    const pockets: Vec[] = []
+    for (let p = 0; p < pocketCount; p++) {
+      const chosen = sampleSafe(() => {
+        const candidate = vec(
+          minX + random() * (maxX - minX),
+          minY + random() * (maxY - minY),
+        )
+        // Spread pockets across distinct parts of the paddock.
+        if (pockets.some(existing => distance(existing, candidate) < Math.min(width, height) * 0.32))
+          return vec(-9, -9)
+        return candidate
+      })
+      pockets.push(chosen)
+    }
+    const pocketRadius = clamp((14 + Math.sqrt(Math.max(count / pocketCount, 1)) * 4.5) / scale2, 0.015, 0.06)
+    for (let i = 0; i < count; i++) {
+      const center = pockets[i % pockets.length] ?? middle
+      out.push(sampleSafe(() => {
+        const angle = random() * Math.PI * 2
+        const r = Math.sqrt(random()) * pocketRadius
+        return vec(center.x + Math.cos(angle) * r, center.y + Math.sin(angle) * r)
+      }))
+    }
+    return out
+  }
+
+  if (formation === 'fence_drift') {
+    // 0: north fence, 1: south fence, 2: far west back fence
+    const edge = Math.floor(random() * 3)
+    const wireInset = clamp(28 / scale2, 0.025, 0.06)
+    const bandWidth = clamp(26 / scale2, 0.022, 0.06)
+    for (let i = 0; i < count; i++) {
+      const t = 0.10 + random() * 0.80
+      out.push(sampleSafe(() => {
+        if (edge === 0)
+          return vec(minX + t * (maxX - minX), minY + wireInset + random() * bandWidth)
+        if (edge === 1)
+          return vec(minX + t * (maxX - minX), maxY - wireInset - random() * bandWidth)
+        return vec(minX + wireInset + random() * bandWidth, minY + t * (maxY - minY))
+      }))
+    }
+    return out
+  }
+
+  if (formation === 'corner_grazing') {
+    const corners: Vec[] = [
+      vec(minX + width * 0.14, minY + height * 0.14),
+      vec(minX + width * 0.14, maxY - height * 0.14),
+      vec(maxX - width * 0.16, minY + height * 0.14),
+      vec(maxX - width * 0.16, maxY - height * 0.14),
+    ]
+    const mainIdx = Math.floor(random() * corners.length)
+    const mainCorner = sampleSafe(() => corners[mainIdx]!)
+    const oppositeCorner = sampleSafe(() => corners[(mainIdx + 2) % corners.length]!)
+    const sideCorner = sampleSafe(() => corners[(mainIdx + 1) % corners.length]!)
+    const strayCount = Math.max(3, Math.min(8, Math.floor(count * 0.18)))
+    const mainRadius = clamp((16 + Math.sqrt(Math.max(count - strayCount, 1)) * 5) / scale2, 0.02, 0.075)
+    const strayRadius = clamp(14 / scale2, 0.012, 0.03)
+
+    for (let i = 0; i < count; i++) {
+      const center = i < strayCount
+        ? (i % 3 === 0 ? sideCorner : oppositeCorner)
+        : mainCorner
+      const rMax = i < strayCount ? strayRadius : mainRadius
+      out.push(sampleSafe(() => {
+        const angle = random() * Math.PI * 2
+        const r = Math.sqrt(random()) * rMax
+        return vec(center.x + Math.cos(angle) * r, center.y + Math.sin(angle) * r)
+      }))
+    }
+    return out
+  }
+
+  // 'wide_band': diagonal grazing ribbon stretching across the full paddock
+  const flip = random() < 0.5
+  const start = vec(minX + width * 0.06, flip ? maxY - height * 0.08 : minY + height * 0.08)
+  const end = vec(maxX - width * 0.06, flip ? minY + height * 0.08 : maxY - height * 0.08)
+  const dir = normalise(sub(end, start))
+  const perp = vec(-dir.y, dir.x)
+  const jitterUnits = clamp(22 / scale2, 0.018, 0.05)
+
+  for (let i = 0; i < count; i++) {
+    out.push(sampleSafe(() => {
+      const t = random()
+      const along = add(start, scale(sub(end, start), t))
+      const across = (random() * 2 - 1) * jitterUnits
+      return add(along, scale(perp, across))
+    }))
+  }
+  return out
+}
+
 function scatter(world: World): Animal[] {
   const random = rng(world.seed)
   const middle = ringCentroid(world.fromBlock)
   const radius = grazingRadiusM(world.head) / world.metresPerUnit
   const animals: Animal[] = []
+  const formation = world.formation ?? 'cluster'
+  const customPositions = formation !== 'cluster'
+    ? placeFormationPositions(world, formation, world.head, rng((world.seed ^ 0x9E3779B9) >>> 0))
+    : null
 
   const juvenileCount = Math.min(
     Math.floor(world.head * clamp(world.juvenileShare ?? 0, 0, 0.45)),
@@ -293,13 +512,18 @@ function scatter(world: World): Animal[] {
   while (animals.length < world.head) {
     let placed: Vec | null = null
 
-    for (let attempt = 0; attempt < 60 && !placed; attempt++) {
-      const angle = random() * Math.PI * 2
-      const spreadR = Math.sqrt(random()) * radius
-      const candidate = vec(middle.x + Math.cos(angle) * spreadR, middle.y + Math.sin(angle) * spreadR)
+    if (customPositions) {
+      placed = customPositions[animals.length] ?? middle
+    }
+    else {
+      for (let attempt = 0; attempt < 60 && !placed; attempt++) {
+        const angle = random() * Math.PI * 2
+        const spreadR = Math.sqrt(random()) * radius
+        const candidate = vec(middle.x + Math.cos(angle) * spreadR, middle.y + Math.sin(angle) * spreadR)
 
-      if (pointInRing(candidate, world.fromBlock))
-        placed = candidate
+        if (pointInRing(candidate, world.fromBlock))
+          placed = candidate
+      }
     }
 
     const at = placed ?? middle
@@ -338,7 +562,7 @@ function scatter(world: World): Animal[] {
 
   // Optional detached stray pockets (e.g. 4 animals grazing in a far corner
   // and 1 stray down the flank) to verify Border Collie outrun-lift-fetch.
-  if (world.strayPockets && world.strayPockets.length > 0) {
+  if (!customPositions && world.strayPockets && world.strayPockets.length > 0) {
     let cursor = immobileCount + defensiveCount
     for (const pocket of world.strayPockets) {
       for (let i = 0; i < pocket.count && cursor < animals.length - juvenileCount; i++, cursor++) {
@@ -399,7 +623,44 @@ export function createSim(world: World): SimState {
     (envelope.minStandoffM * LAUNCH_STANDOFF_MULTIPLE) / world.metresPerUnit,
     mobRadius + (envelope.minStandoffM * 1.4) / world.metresPerUnit,
   )
-  const drone = launchPosition(corridor, mob, launchOffset)
+  let drone = launchPosition(corridor, mob, launchOffset)
+  // On wide paddock-spanning random formations, clamping `drone` to field
+  // bounds can place the initial station close to a far-west animal; lift the
+  // entry altitude or step outside the nearest animal so tick 0 starts clear
+  // of `minStandoffM`.
+  if (world.formation && world.formation !== 'cluster') {
+    const minGroundM = (pos: Vec): number => {
+      let nearest = Number.POSITIVE_INFINITY
+      for (const a of animals)
+        nearest = Math.min(nearest, distance(toVec(a), pos) * world.metresPerUnit)
+      return nearest
+    }
+    if (Math.hypot(minGroundM(drone), memory.altitudeM) < envelope.minStandoffM + 8) {
+      const candidates = [
+        drone,
+        clampToField(vec(0.04, 0.06)),
+        clampToField(vec(0.04, 0.94)),
+        clampToField(vec(0.04, 0.50)),
+        clampToField(vec(0.46, 0.06)),
+        clampToField(vec(0.46, 0.94)),
+      ]
+      let best = drone
+      let bestGap = minGroundM(drone)
+      for (const c of candidates) {
+        const g = minGroundM(c)
+        if (g > bestGap) {
+          bestGap = g
+          best = c
+        }
+      }
+      drone = best
+      const slantNow = Math.hypot(bestGap, memory.altitudeM)
+      if (slantNow < envelope.minStandoffM + 8) {
+        const neededAlt = Math.sqrt(Math.max(0, (envelope.minStandoffM + 10) ** 2 - bestGap ** 2))
+        memory.altitudeM = clamp(Math.max(memory.altitudeM, neededAlt), envelope.minAltitudeM, Math.min(shearCap, envelope.maxAltitudeM))
+      }
+    }
+  }
   // Pre-flight vertical clearance: if the launch station sits near or over a 3D
   // airspace obstacle (power line or tall canopy), arrive above it safely.
   for (const obs of world.airspaceObstacles ?? []) {

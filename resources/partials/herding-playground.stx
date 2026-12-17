@@ -36,6 +36,17 @@
   <div class="grid gap-10 lg:gap-12 lg:grid-cols-[1.2fr_1fr] lg:items-start">
     <figure class="m-0 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       {!! run.map !!}
+      <div class="herd-map-controls">
+        <a
+          class="herd-restart-btn"
+          href="/playground/herding/{{ run.world.slug }}?seed={{ nextSeed }}"
+          aria-label="Restart {{ run.world.name }} with a random animal formation"
+        >Restart (random formation)</a>
+        @if (run.randomized)
+          <a class="herd-reset-link" href="/playground/herding/{{ run.world.slug }}">Reset default</a>
+          <span class="herd-formation-pill telemetry">{{ run.formationName }} · seed {{ run.seed }}</span>
+        @endif
+      </div>
       <figcaption class="mt-4 text-[0.8rem] text-[var(--text-2)]">
         <div class="flex flex-wrap gap-x-5 gap-y-2">
           <span class="flex gap-1.5 items-center"><span class="herd-key-animal legend-swatch"></span>An animal</span>

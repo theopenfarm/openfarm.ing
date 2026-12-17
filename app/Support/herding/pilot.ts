@@ -333,6 +333,13 @@ export interface PilotMemory {
   maternalCooldownSeconds: number
   /** Active stockdog maneuver label from the last tick. */
   maneuver: DogManeuver
+  /**
+   * Whether the mob has been gathered into one coherent body (`>= 75%` in the
+   * main group). Starts `true` when the mob begins gathered; when a mob starts
+   * naturally scattered across a paddock, stays `false` until the initial
+   * paddock gather merges it, then latches `true` so subsequent splits abort.
+   */
+  initialGatherComplete?: boolean
   /** Per-track persistent stress memory (`track.id -> 0..1`). */
   persistentStress: Map<string | number, number>
   /** Seconds of calm proximity where a stationary animal refused to move. */
@@ -712,6 +719,7 @@ function findGatherPlan(
   exclusions: Ring[],
   prevTarget: Vec | null,
   delegatedStrayCenter?: Vec,
+  initialGathering = false,
 ): GatherPlan | null {
   const active: Vec[] = []
   for (let i = 0; i < animals.length; i++) {
@@ -753,11 +761,14 @@ function findGatherPlan(
       continue
 
     // Never push lead animals BACKWARD when they are already ahead on the
-    // destination block (or striding ahead toward the gate). Only gather
-    // strays that are lagging behind or peeling off the flanks!
+    // destination block (or striding ahead toward the gate). During initial
+    // paddock gather or when a detached pocket sits far off to the flank on
+    // origin (`>= 52 m` laterally), gather it cleanly back into the main body.
     const onDest = destination ? pointInRing(subCenter, destination) : false
+    const onOrigin = origin ? pointInRing(subCenter, origin) : false
     const aheadM = dot(sub(subCenter, mainCenter), heading) * metresPerUnit
-    if (onDest || aheadM > 22)
+    const lateralOffM = Math.abs(cross(sub(subCenter, mainCenter), heading)) * metresPerUnit
+    if (onDest || (!initialGathering && aheadM > 22 && lateralOffM < 52))
       continue
 
     // Shortest edge-to-edge gap between this detached pocket and the main body.
@@ -767,9 +778,10 @@ function findGatherPlan(
         edgeGapM = Math.min(edgeGapM, distance(s, m) * metresPerUnit)
     }
 
-    const onOrigin = origin ? pointInRing(subCenter, origin) : false
     const behindM = -dot(sub(subCenter, mainCenter), heading) * metresPerUnit
-    const detached = edgeGapM >= 34 || (onOrigin && mainOnDestShare >= 0.65 && edgeGapM >= 22)
+    const detached = edgeGapM >= 34
+      || (initialGathering && onOrigin && edgeGapM >= 22)
+      || (onOrigin && mainOnDestShare >= 0.65 && edgeGapM >= 22)
     if (!detached)
       continue
 
@@ -1340,8 +1352,15 @@ function orbitOutsideMob(
   const toTarget = normalise(sub(target, drone))
   const tangent = dot(leftTangent, toTarget) >= dot(rightTangent, toTarget) ? leftTangent : rightTangent
 
-  const mobRadius = animals.reduce((r, a) => Math.max(r, distance(a, middle)), 0)
-  const orbitR = Math.max(distance(drone, middle), mobRadius + safeGround)
+  const rawRadius = animals.reduce((r, a) => Math.max(r, distance(a, middle)), 0)
+  // Cap the orbit circle so widely scattered paddock formations do not lock
+  // the aircraft 250 m away against the field boundary; per-animal CBF still
+  // enforces strict standoff around every individual animal.
+  const mobRadius = Math.min(rawRadius, safeGround * 2.2)
+  const orbitR = Math.min(
+    Math.max(distance(drone, middle), mobRadius + safeGround),
+    mobRadius + safeGround * 1.4,
+  )
   const arcTarget = add(middle, scale(normalise(add(scale(fromMob, orbitR), scale(tangent, chordDist))), orbitR))
   return clampToField(arcTarget)
 }
@@ -1728,6 +1747,21 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
 
     if (memory.calmStreakSeconds >= 6)
       memory.inEaseEpisode = false
+
+    // After sustained calm (`>= 18 s`) with sluggish mob pace (`< 0.34 m/s`),
+    // gently relax a previously ratcheted working-altitude floor back toward
+    // the envelope's normal working floor so an early transient climb does not
+    // starve pressure for the rest of the move.
+    if (
+      memory.calmStreakSeconds >= 18
+      && view.mobSpeedMs < 0.34
+      && memory.sessionMinAltitudeM > envelope.minAltitudeM
+    ) {
+      memory.sessionMinAltitudeM = Math.max(
+        envelope.minAltitudeM,
+        memory.sessionMinAltitudeM - 0.55 * dt,
+      )
+    }
   }
 
   // Evaluate hard welfare envelope limits.
@@ -1758,6 +1792,26 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     }
   }
 
+  // Initial paddock-gather latch: if the mob starts already gathered (`>= 75%`
+  // in one main body AND compact `<= 115 m` radius, not strung out 350 m along
+  // a fence), split protection is armed immediately from tick 0. If it starts
+  // naturally dispersed or ribboned across the origin grazing block, stay in
+  // initial gather until `>= 88%` are merged and compact.
+  const splitReachUnits = (envelope.minStandoffM * 2.4) / metresPerUnit
+  const activeBunches = groups(activeAnimals, splitReachUnits)
+  const largestActiveBunch = activeBunches.reduce((best, b) => Math.max(best, b.length), 0)
+  const activeTogether = activeAnimals.length === 0 ? 1 : largestActiveBunch / activeAnimals.length
+  const activeSpreadM = activeAnimals.reduce((r, a) => Math.max(r, distance(a, activeMiddle) * metresPerUnit), 0)
+  const compactRadiusM = Math.max(72, 26 + Math.sqrt(Math.max(activeAnimals.length, 1)) * 6.5)
+  if (memory.initialGatherComplete === undefined)
+    memory.initialGatherComplete = activeTogether >= 0.75 && activeSpreadM <= compactRadiusM
+  else if (!memory.initialGatherComplete && !easing && activeTogether >= 0.92 && activeSpreadM <= compactRadiusM)
+    memory.initialGatherComplete = true
+
+  const suppressSplitDuringInitialGather = !memory.initialGatherComplete
+    || memory.phase === 'gather_subgroup'
+    || (memory.gatherTargetCenter != null && (memory.phase === 'soft_backoff' || memory.phase === 'hold_settle' || memory.phase === 'freeze_yield'))
+
   const envelopeAbort = assess(
     {
       closestApproachM,
@@ -1775,6 +1829,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       crushCount: distress.crushCount,
       juvenileSeparated: distress.juvenileSeparated,
       missingHeadRatio,
+      suppressSplitDuringInitialGather,
     },
     envelope,
     memory.breaches,
@@ -1822,6 +1877,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
         activeExclusions,
         memory.gatherTargetCenter,
         view.delegatedStrayCenter,
+        !memory.initialGatherComplete,
       )
     : null
   if (gatherPlan)
@@ -2206,13 +2262,37 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
 
       const leftCand = clampToField(add(gatherPlan.strayCenter, scale(normalise(add(baseFrom, scale(leftTan, 0.95))), outrunRadiusM / metresPerUnit)))
       const rightCand = clampToField(add(gatherPlan.strayCenter, scale(normalise(add(baseFrom, scale(rightTan, 0.95))), outrunRadiusM / metresPerUnit)))
+      const directOrbitCand = orbitOutsideMob(
+        view.drone,
+        liftPos,
+        gatherPlan.strayCenter,
+        gatherPlan.strayPoints,
+        Math.max(effectiveBaseStandoffM * 1.15, strayRadiusM + 26),
+        metresPerUnit,
+      )
       const scoreOutrun = (cand: Vec): number => {
+        const stepM = distance(cand, view.drone) * metresPerUnit
+        const liftDistNow = distance(view.drone, liftPos) * metresPerUnit
+        // Penalize candidates pinned/clamped against a field border or inside a
+        // road hazard so the aircraft never deadlocks during an outrun cast.
+        const stuckPenalty = (stepM < 15 && liftDistNow > 25) ? -140 : 0
+        const borderPenalty = (cand.x <= 0.025 || cand.x >= 0.975 || cand.y <= 0.025 || cand.y >= 0.975) ? -75 : 0
+        const inHazardPenalty = activeExclusions.some(r => pointInRing(cand, r)) ? -220 : 0
         const alignLift = dot(normalise(sub(cand, view.drone)), toLift)
         const mainSep = distance(cand, gatherPlan.mainCenter) * metresPerUnit
         const hazSep = activeExclusions.length > 0 ? distanceToNearestRing(cand, activeExclusions) * metresPerUnit : 100
-        return alignLift * 50 + Math.min(mainSep, 120) * 0.4 + Math.min(hazSep, 60) * 0.8
+        return stuckPenalty + borderPenalty + inHazardPenalty + alignLift * 50 + Math.min(mainSep, 120) * 0.4 + Math.min(hazSep, 60) * 0.8
       }
-      desiredPos = scoreOutrun(leftCand) >= scoreOutrun(rightCand) ? leftCand : rightCand
+      let bestCand = leftCand
+      let bestScore = scoreOutrun(leftCand)
+      for (const cand of [rightCand, directOrbitCand]) {
+        const sc = scoreOutrun(cand)
+        if (sc > bestScore) {
+          bestScore = sc
+          bestCand = cand
+        }
+      }
+      desiredPos = bestCand
     }
     else if (memory.liftPauseSeconds > 0) {
       // Top-of-outrun ISDS Lift Pause: hold silently on balance point before walking up.
@@ -2362,6 +2442,12 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
 
   let speedCapMs = envelope.maxRepositionSpeedMs
   if (memory.phase === 'soft_backoff' || memory.phase === 'abort' || closingComponent < -0.25) {
+    speedCapMs = envelope.maxRetreatSpeedMs
+  }
+  else if (maneuver === 'outrun_cast' && closestApproachM >= 70 && currentSplDb <= envelope.maxReceivedSplDb - 3.5) {
+    // Wide Border Collie outrun cast well outside every animal's flight zone
+    // and well under the acoustic ceiling: glide briskly around the paddock
+    // perimeter, then slow to a quiet crawl before lifting the pocket.
     speedCapMs = envelope.maxRetreatSpeedMs
   }
   else if (closingComponent > 0.25) {
