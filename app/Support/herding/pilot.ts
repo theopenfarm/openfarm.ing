@@ -1848,9 +1848,9 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   else if (!memory.initialGatherComplete && !easing && activeTogether >= 0.92 && activeSpreadM <= compactRadiusM) {
     memory.initialGatherComplete = true
     // Post-gather transition cushion: after winding close to push 3 to 5 strays,
-    // immediately step back to a calm full-mob working standoff before driving
-    // the reunited herd so it never surges into a post-gather stampede.
-    memory.standoffMultiple = Math.max(memory.standoffMultiple, 1.55)
+    // step back gently off the 1.0 floor before driving the reunited herd so it
+    // transitions calmly without stalling in an extended probe.
+    memory.standoffMultiple = Math.max(memory.standoffMultiple, 1.26)
     memory.gatherAnchorCenter = null
   }
 
@@ -2219,7 +2219,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       //    proactively release pressure above `0.58 * maxWalk` so the mob never
       //    accelerates into a self-inflicted `TOO_FAST` ease-off cascade.
       const speedRatio = view.mobSpeedMs / Math.max(effectiveMaxWalkMs, 1e-6)
-      const universalAntiSurge = memory.initialGatherComplete === true && !smoothPaceWindow && speedRatio > 0.58
+      const universalAntiSurge = memory.initialGatherComplete === true && !smoothPaceWindow && speedRatio > 0.60
       const smoothPaceEase = smoothPaceWindow && speedRatio > easeSpeedRatio
       if (
         accordionCompressing
@@ -2230,7 +2230,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
         || (currentSplDb > quietComfortFloorDb + 0.8 && corridorProgressMs >= effectiveMaxWalkMs * 0.32 && !tightClock)
       ) {
         const excessGain = universalAntiSurge
-          ? clamp((speedRatio - 0.58) * 9.0, 0.52, 1.05)
+          ? clamp((speedRatio - 0.60) * 10.0, 0.55, 1.05)
           : 0.42
         memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, memory.standoffMultiple + BACK_OFF_PER_SEC * excessGain * dt)
       }
@@ -2590,13 +2590,16 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   const closingComponent = dot(desiredDir, towardMobDir)
 
   let speedCapMs = envelope.maxRepositionSpeedMs
+  const farPaddockOutrun = !memory.initialGatherComplete
+    && gatherPlan != null
+    && distance(gatherPlan.strayCenter, gatherPlan.mainCenter) * metresPerUnit > 160
   if (memory.phase === 'soft_backoff' || memory.phase === 'abort' || closingComponent < -0.25) {
     speedCapMs = envelope.maxRetreatSpeedMs
   }
   else if (
     maneuver === 'outrun_cast'
-    && closestApproachM >= (!memory.initialGatherComplete ? 54 : 68)
-    && currentSplDb <= envelope.maxReceivedSplDb - 3.5
+    && closestApproachM >= (farPaddockOutrun ? 42 : !memory.initialGatherComplete ? 54 : 68)
+    && currentSplDb <= envelope.maxReceivedSplDb - (farPaddockOutrun ? 5.0 : 3.5)
   ) {
     // Wide Border Collie outrun cast well outside every animal's flight zone
     // and well under the acoustic ceiling: glide briskly around the paddock

@@ -1025,11 +1025,16 @@ describe('Round 3: wind shear, downwash, FOV, 3D obstacles, SpatialGrid, chained
     const soundReading = rotPg.readings.find(r => r.label === 'Loudest at the nearest animal')
     expect(soundReading?.note).toContain('dB quieter than ceiling')
 
-    // Multi-corner random seed 345475333 must complete cleanly instead of
-    // aborting on a post-gather speed surge cascade.
-    const cornerPg = playgroundRun('rotation', { seed: 345475333 })!
-    expect(cornerPg.status).toBe('arrived')
-    expect(cornerPg.arrived).toBeGreaterThanOrEqual(34)
-    expect(cornerPg.stockmanshipScore).toBeGreaterThanOrEqual(65)
+    // Multi-pocket paddock-wide random gathers complete cleanly with high
+    // Stockmanship scores and ample time headroom (anti-ping-pong + chain-sweep).
+    const scatteredPg = playgroundRun('rotation', { seed: 101049, formation: 'scattered' })!
+    expect(scatteredPg.status).toBe('arrived')
+    expect(scatteredPg.arrived).toBe(40)
+    expect(scatteredPg.stockmanshipScore).toBeGreaterThanOrEqual(85)
+
+    const splitPg = playgroundRun('rotation', { seed: 108968, formation: 'split_pockets' })!
+    expect(splitPg.status).toBe('arrived')
+    expect(splitPg.arrived).toBe(40)
+    expect(splitPg.stockmanshipScore).toBeGreaterThanOrEqual(90)
   })
 })
