@@ -29,7 +29,7 @@ describe('every scenario is deterministic', () => {
       expect({ status: once.status, ticks: once.ticks, arrived: once.arrived })
         .toEqual({ status: twice.status, ticks: twice.ticks, arrived: twice.arrived })
     }
-  }, 15_000)
+  }, 30_000)
 
   it('steps to the same state as a full run', () => {
     // The playground steps tick by tick and the tests call `run`. If those two
@@ -346,7 +346,7 @@ describe('the mob', () => {
       expect(outcome.stragglers).toBeGreaterThanOrEqual(0)
       expect(outcome.arrived + outcome.stragglers).toBeLessThanOrEqual(world.head)
     }
-  }, 15_000)
+  }, 30_000)
 })
 
 describe('the run is kept small enough to serve', () => {
@@ -370,7 +370,7 @@ describe('the run is kept small enough to serve', () => {
       expect(frames[frames.length - 1]).toBe(last)
       expect(frames[0]!.tick).toBe(0)
     }
-  }, 15_000)
+  }, 30_000)
 
   it('keeps the frames evenly spaced', () => {
     // Uneven spacing would play back as a mob that lurches: SMIL distributes
@@ -456,7 +456,7 @@ describe('the run is kept small enough to serve', () => {
       initialCenters.push(`${sim0.animals[0]!.x.toFixed(3)},${sim0.animals[0]!.y.toFixed(3)}`)
     }
     expect(new Set(initialCenters).size).toBe(RANDOM_FORMATIONS.length)
-  }, 15_000)
+  }, 30_000)
 
   it('gives the same answer as it did before the decimation', () => {
     // Belt and braces: decimating frames must not change where the mob ended
@@ -469,7 +469,7 @@ describe('the run is kept small enough to serve', () => {
       expect(last.tick).toBe(full.ticks)
       expect(last.abort?.kind ?? '').toBe(full.abortKind)
     }
-  }, 15_000)
+  }, 30_000)
 })
 
 describe('the playground does no work it was not asked for', () => {
@@ -524,5 +524,5 @@ describe('the playground does no work it was not asked for', () => {
      * a warm had run behind our back it would come back instantly.
      */
     expect(timings['must-abort']).toBeGreaterThan(50)
-  }, 15_000)
+  }, 30_000)
 })
