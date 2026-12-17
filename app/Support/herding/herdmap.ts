@@ -160,12 +160,10 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   const scaleM = Number.isFinite(world.metresPerUnit) && world.metresPerUnit > 0 ? world.metresPerUnit : 1
 
   const parts: string[] = []
-  const interactiveAttrs = interactive
-    ? ` data-herd-interactive="1" data-duration="${durationSeconds}" data-frames="${frames.length}" data-hold="${holdFrames}"`
-    : ''
+  const timingAttrs = ` data-duration="${durationSeconds}" data-frames="${frames.length}" data-hold="${holdFrames}"${interactive ? ' data-herd-interactive="1"' : ''}`
 
   parts.push(
-    `<svg class="herd-map" viewBox="-0.05 -0.05 1.10 1.10" role="img" aria-label="${esc(title)}"${interactiveAttrs}`,
+    `<svg class="herd-map" viewBox="-0.05 -0.05 1.10 1.10" role="img" aria-label="${esc(title)}"${timingAttrs}`,
     ' xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">',
     `<title>${esc(title)}</title>`,
   )

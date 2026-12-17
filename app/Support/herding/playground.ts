@@ -13,15 +13,25 @@
  * worth publishing rather than a video.
  */
 
+import type { Envelope, LivestockSpecies, PressureProfile } from './envelope'
+import type { TraceEventMarker } from './herdmap'
+import type { FlightLogEntry } from './recorder'
 import type { AnimalFormation, SimState, World } from './sim'
-import type { Envelope } from './envelope'
-import type { AnimalTelemetry, HealthFlag, StockmanshipBreakdown } from './welfare-report'
-import { pointInRing, vec } from './geometry'
-import { renderHerdMap, renderTrace, sampleFrames } from './herdmap'
+import type { AnimalTelemetry, ComplianceCheck, HealthFlag, StockmanshipBreakdown } from './welfare-report'
+import {
+  renderAcousticBudgetDiagram,
+  renderBraceGeometryDiagram,
+  renderControlLoopDiagram,
+  renderSafetyLadderDiagram,
+  renderScoreGauge,
+  renderVerticalPressureDiagram,
+} from './diagrams'
+import { clamp, pointInRing, vec } from './geometry'
+import { DEFAULT_MAP_DURATION_S, renderHerdMap, renderInstrumentTraces, renderTrace, sampleFrames } from './herdmap'
 import { corridorClearanceM } from './planner'
-import { FlightRecorder } from './recorder'
-import { createSim, formationLabel, pickRandomFormation, step, TICK_SECONDS, worldEnvelope } from './sim'
+import { FlightRecorder, MANEUVER_LABELS } from './recorder'
 import { scenario, scenarios } from './scenarios'
+import { createSim, formationLabel, pickRandomFormation, RANDOM_FORMATIONS, step, TICK_SECONDS, worldEnvelope } from './sim'
 import { buildWelfareReport, createTelemetry, updateTelemetry } from './welfare-report'
 
 export interface Reading {
@@ -43,6 +53,98 @@ export interface Reading {
   note?: string
 }
 
+/** Compact per-frame telemetry snapshot for the live interactive HUD & scrubber. */
+export interface PlaygroundFrame {
+  tick: number
+  clock: string
+  phase: string
+  maneuver: string
+  maneuverLabel: string
+  altitudeM: number
+  standoffM: number
+  closestM: number
+  mobSpeedMs: number
+  receivedSplDb: number
+  peakDistress: number
+  arrived: number
+  easeOffs: number
+  speakerActive: boolean
+  wingmanAltitudeM?: number
+  pincerAngleDeg?: number
+  aircraftSeparationM?: number
+}
+
+/** Clickable black-box timeline event with normalized run fraction for instant seek. */
+export interface PlaygroundTimelineEvent {
+  tick: number
+  fraction: number
+  timestamp: string
+  kind: FlightLogEntry['kind']
+  maneuver: string
+  maneuverLabel: string
+  message: string
+  altitudeM: number
+  receivedSplDb: number
+  mobSpeedMs: number
+}
+
+export interface ScenarioPickerItem {
+  slug: string
+  name: string
+  current: boolean
+  head: number
+  species: LivestockSpecies
+  profile: PressureProfile
+  fleet: boolean
+  expectedStop: boolean
+  meta: string
+}
+
+export interface ScenarioGroup {
+  id: string
+  title: string
+  summary: string
+  items: ScenarioPickerItem[]
+}
+
+export interface GuidedTourStop {
+  step: number
+  slug: string
+  label: string
+  pitch: string
+  current: boolean
+}
+
+export interface GuidedTourState {
+  stops: GuidedTourStop[]
+  currentIndex: number
+  prevSlug: string | null
+  nextSlug: string | null
+}
+
+export interface PlaygroundDiagrams {
+  controlLoop: string
+  verticalPressure: string
+  acousticBudget: string
+  braceGeometry: string
+  safetyLadder: string
+  scoreGauge: string
+}
+
+export interface PlaygroundLabState {
+  formation: AnimalFormation
+  head: number
+  profile: PressureProfile
+  species: LivestockSpecies
+  windMs: number
+  slopeDeg: number
+  skittishPct: number
+  fleet: boolean
+  seed: number
+  customized: boolean
+  formations: { value: AnimalFormation, label: string, current: boolean }[]
+}
+
 export interface PlaygroundRun {
   world: World
   envelope: Envelope
@@ -53,9 +155,15 @@ export interface PlaygroundRun {
   abortReason: string
   map: string
   trace: string
+  /** Stacked 4-lane calibrated telemetry strip chart for the playground. */
+  instrumentTrace: string
   readings: Reading[]
   /** How long the modelled move took. */
   driveMinutes: number
+  /** Total modelled run duration in seconds. */
+  totalSeconds: number
+  /** SMIL animation loop duration in seconds. */
+  durationSeconds: number
   head: number
   arrived: number
   stragglers: number
@@ -63,19 +171,43 @@ export interface PlaygroundRun {
   stockmanshipScore: number
   /** Component-level Stockmanship breakdown (completeness, standoff, quietness, calmness, pace). */
   scoreBreakdown: StockmanshipBreakdown
+  /** Whether every TierSchG §3 regulatory check passed. */
+  tierSchGCompliant: boolean
+  /** Quietness headroom below maxReceivedSplDb in dB(A). */
+  acousticHeadroomDb: number
+  /** Explicit TierSchG §3 compliance check rows. */
+  complianceChecks: ComplianceCheck[]
   /** Post-move veterinary gait and outlier screening flags. */
   healthFlags: HealthFlag[]
   /** Compact deterministic stockdog narrative timeline entries. */
   timeline: string[]
+  /** Structured timeline entries for interactive seek-to-event jumping. */
+  timelineEntries: PlaygroundTimelineEvent[]
+  /** Frequency table of stockdog maneuvers executed during this run. */
+  maneuverCounts: { maneuver: string, label: string, count: number }[]
+  /** Per-sampled-frame HUD telemetry snapshots matching the map keyframes. */
+  frames: PlaygroundFrame[]
+  /** Safe HTML-escaped JSON payload of `frames` for client scrubber enhancement. */
+  framesJson: string
+  /** Safe JSON audit bundle for one-click shareholder / regulator export. */
+  auditJson: string
+  /** Live-parameterised engineering schematics for the graphical explainer. */
+  diagrams: PlaygroundDiagrams
   /** Deterministic PRNG seed used for this run. */
   seed: number
   /** Active animal spatial formation inside the origin block. */
   formation: AnimalFormation
   /** Human-readable label for the active formation. */
   formationName: string
-  /** True when the visitor restarted with a custom random formation seed. */
+  /** True when the visitor restarted with a custom random formation or lab override. */
   randomized: boolean
-  /** Every scenario, for the picker. */
+  /** Current state of the interactive Custom Mission Lab form controls. */
+  lab: PlaygroundLabState
+  /** Curated 4-stop guided walkthrough for shareholder presentations. */
+  tour: GuidedTourState
+  /** Scenarios grouped into 4 logical tracks (static metadata, zero extra sim runs). */
+  scenarioGroups: ScenarioGroup[]
+  /** Every scenario, flat, for backward compatibility. */
   others: { slug: string, name: string, current: boolean }[]
 }
 
@@ -90,6 +222,76 @@ const MAX_TICKS = 1800
  */
 const FRAME_TARGET = 32
 
+const ALL_FORMATIONS: readonly AnimalFormation[] = [
+  'cluster',
+  ...RANDOM_FORMATIONS,
+]
+
+const VALID_PROFILES: readonly PressureProfile[] = ['calm', 'standard', 'shy']
+const VALID_SPECIES: readonly LivestockSpecies[] = ['cattle', 'sheep', 'goats']
+
+const SCENARIO_TRACKS: readonly { id: string, title: string, summary: string, slugs: readonly string[] }[] = [
+  {
+    id: 'core',
+    title: 'Core pasture moves',
+    summary: 'Everyday grazing rotations, tight gate funnels, road protection, and bonded ewes with lambs.',
+    slugs: ['rotation', 'narrow-gate', 'road-hazard', 'shy-mob'],
+  },
+  {
+    id: 'environment',
+    title: 'Terrain, wind & sensors',
+    summary: 'Upwind acoustic refraction, downhill gravity pacing, 3D power-line avoidance, and noisy vision trackers.',
+    slugs: ['upwind-gusts', 'downhill-slope', 'powerline-canopy', 'noisy-tracker'],
+  },
+  {
+    id: 'stockmanship',
+    title: 'Stockmanship & brace fleet',
+    summary: 'Stray gathering, breakaway intercepts, defensive cows, lame animals, human yields, and two-drone Brace mode.',
+    slugs: [
+      'spooked',
+      'defensive-cow',
+      'lame-straggler',
+      'collective-startle',
+      'human-and-dog',
+      'gate-balk',
+      'stray-pockets',
+      'breakaway-sprinters',
+      'corner-pinned-ewes',
+      'two-drone-open-hill',
+      'brace-hill-gather',
+    ],
+  },
+  {
+    id: 'safety',
+    title: 'Safety limits & refusals',
+    summary: 'Moves that cannot be finished inside welfare or hardware limits. Stopping cleanly is the proof.',
+    slugs: ['must-abort', 'closed-gate'],
+  },
+]
+
+const GUIDED_TOUR_STOPS: readonly { slug: string, label: string, pitch: string }[] = [
+  {
+    slug: 'rotation',
+    label: '1. Everyday rotation',
+    pitch: '40 cattle moved onto fresh pasture with zero ease-offs, quiet rotor headroom, and a full welfare audit.',
+  },
+  {
+    slug: 'road-hazard',
+    label: '2. Road & bog protection',
+    pitch: 'The corridor bends around both hazards while the aircraft works the road-side flank so zero stock reach tarmac.',
+  },
+  {
+    slug: 'brace-hill-gather',
+    label: '3. Two-drone Brace fleet',
+    pitch: '110 head on a downhill slope with two stray pockets, one shared acoustic budget, and a 240 deg open escape cone.',
+  },
+  {
+    slug: 'must-abort',
+    label: '4. Safe refusal under limits',
+    pitch: 'An unsafe move against a public road hits the stress budget and hands off to a person rather than forcing stock.',
+  },
+]
+
 function minutes(value: number): string {
   const safe = Number.isFinite(value) && value > 0 ? value : 0
   let whole = Math.floor(safe)
@@ -99,6 +301,20 @@ function minutes(value: number): string {
     seconds %= 60
   }
   return `${whole} min ${String(seconds).padStart(2, '0')} s`
+}
+
+function clockMmSs(seconds: number): string {
+  const safe = Math.max(0, Math.floor(seconds))
+  const m = Math.floor(safe / 60)
+  const s = safe % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+function safeInlineJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
 }
 
 /** The whole-run figures the readings are made of. */
@@ -120,6 +336,8 @@ export interface ScenarioRun {
   aggregates: RunAggregates
   /** Compact black-box stockdog narrative timeline. */
   timeline: string[]
+  /** Structured black-box recorder entries for interactive seek & stats. */
+  entries: FlightLogEntry[]
   /** Per-animal gait and stress telemetry for veterinary screening. */
   telemetry: Map<number, AnimalTelemetry>
 }
@@ -203,7 +421,14 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
     frames[frames.length - 1] = state
 
   const timelineText = recorder.formatTimeline()
-  return { frames, last: state, aggregates, timeline: timelineText ? timelineText.split('\n') : [], telemetry }
+  return {
+    frames,
+    last: state,
+    aggregates,
+    timeline: timelineText ? timelineText.split('\n') : [],
+    entries: recorder.entries,
+    telemetry,
+  }
 }
 
 /**
@@ -230,6 +455,20 @@ export interface PlaygroundRunOptions {
   seed?: number
   /** Optional explicit formation override (defaults to deterministic pick from `seed`). */
   formation?: AnimalFormation
+  /** Optional bounded headcount override (`15..130`). */
+  head?: number
+  /** Optional welfare pressure profile override. */
+  profile?: PressureProfile
+  /** Optional livestock species override. */
+  species?: LivestockSpecies
+  /** Optional westerly wind magnitude override in m/s (`0..8`). */
+  windMs?: number
+  /** Optional terrain slope override in degrees (`-10..10`). */
+  slopeDeg?: number
+  /** Optional flighty/skittish share override in percent (`0..35`). */
+  skittishPct?: number
+  /** Optional cooperative two-drone Brace mode override. */
+  fleet?: boolean
 }
 
 /** Parse and bound a visitor-supplied `?seed=` query parameter. */
@@ -245,6 +484,78 @@ export function parsePlaygroundSeed(raw: unknown): number | undefined {
   return value
 }
 
+/** Parse a visitor-supplied `?formation=` query parameter. */
+export function parsePlaygroundFormation(raw: unknown): AnimalFormation | undefined {
+  if (raw == null)
+    return undefined
+  const text = String(raw).trim()
+  return ALL_FORMATIONS.find(item => item === text)
+}
+
+function parseBoundedNumber(raw: unknown, min: number, max: number, integer = false): number | undefined {
+  if (raw == null)
+    return undefined
+  const text = String(raw).trim()
+  if (!/^-?\d+(?:\.\d+)?$/.test(text))
+    return undefined
+  const num = Number(text)
+  if (!Number.isFinite(num))
+    return undefined
+  const bounded = clamp(num, min, max)
+  return integer ? Math.round(bounded) : Number(bounded.toFixed(1))
+}
+
+/** Parse and strictly bound all Mission Lab query overrides from a request query object. */
+export function parsePlaygroundOverrides(rawQuery: Record<string, unknown> | null | undefined): PlaygroundRunOptions | undefined {
+  if (!rawQuery || typeof rawQuery !== 'object')
+    return undefined
+
+  const opts: PlaygroundRunOptions = {}
+  const seed = parsePlaygroundSeed(rawQuery.seed)
+  if (seed != null)
+    opts.seed = seed
+
+  const formation = parsePlaygroundFormation(rawQuery.formation)
+  if (formation != null)
+    opts.formation = formation
+
+  const head = parseBoundedNumber(rawQuery.head, 15, 130, true)
+  if (head != null)
+    opts.head = head
+
+  const rawProfile = typeof rawQuery.profile === 'string' ? rawQuery.profile.trim() : ''
+  const profile = VALID_PROFILES.find(item => item === rawProfile)
+  if (profile != null)
+    opts.profile = profile
+
+  const rawSpecies = typeof rawQuery.species === 'string' ? rawQuery.species.trim() : ''
+  const species = VALID_SPECIES.find(item => item === rawSpecies)
+  if (species != null)
+    opts.species = species
+
+  const windMs = parseBoundedNumber(rawQuery.wind, 0, 8, false)
+  if (windMs != null)
+    opts.windMs = windMs
+
+  const slopeDeg = parseBoundedNumber(rawQuery.slope, -10, 10, false)
+  if (slopeDeg != null)
+    opts.slopeDeg = slopeDeg
+
+  const skittishPct = parseBoundedNumber(rawQuery.skittish, 0, 35, true)
+  if (skittishPct != null)
+    opts.skittishPct = skittishPct
+
+  if (rawQuery.fleet != null) {
+    const rawFleet = String(rawQuery.fleet).trim().toLowerCase()
+    if (rawFleet === '1' || rawFleet === 'true' || rawFleet === '2')
+      opts.fleet = true
+    else if (rawFleet === '0' || rawFleet === 'false' || rawFleet === 'single')
+      opts.fleet = false
+  }
+
+  return Object.keys(opts).length > 0 ? opts : undefined
+}
+
 /** Generate a fresh random seed for the playground Restart button. */
 export function randomPlaygroundSeed(excludeSeed?: number): number {
   const buf = new Uint32Array(1)
@@ -255,6 +566,82 @@ export function randomPlaygroundSeed(excludeSeed?: number): number {
       return candidate
   }
   return ((excludeSeed ?? 100_000) + 7919) % 899_900_000 + 100_000
+}
+
+function buildScenarioGroups(activeSlug: string): ScenarioGroup[] {
+  const bySlug = new Map(scenarios.map(w => [w.slug, w]))
+  const assigned = new Set<string>()
+  const groups: ScenarioGroup[] = []
+
+  const toItem = (w: World): ScenarioPickerItem => {
+    const species = w.species ?? 'cattle'
+    const expectedStop = w.slug === 'must-abort' || w.gateStatus === 'closed'
+    const bits = [`${w.head} ${species}`]
+    if (w.fleet)
+      bits.push('2 drones')
+    else if (w.profile === 'shy')
+      bits.push('shy envelope')
+    if (expectedStop)
+      bits.push('safe refusal')
+    return {
+      slug: w.slug,
+      name: w.name,
+      current: w.slug === activeSlug,
+      head: w.head,
+      species,
+      profile: w.profile,
+      fleet: Boolean(w.fleet),
+      expectedStop,
+      meta: bits.join(' · '),
+    }
+  }
+
+  for (const track of SCENARIO_TRACKS) {
+    const items: ScenarioPickerItem[] = []
+    for (const slug of track.slugs) {
+      const world = bySlug.get(slug)
+      if (world) {
+        assigned.add(slug)
+        items.push(toItem(world))
+      }
+    }
+    if (items.length > 0) {
+      groups.push({
+        id: track.id,
+        title: track.title,
+        summary: track.summary,
+        items,
+      })
+    }
+  }
+
+  const remaining = scenarios.filter(w => !assigned.has(w.slug))
+  if (remaining.length > 0) {
+    groups.push({
+      id: 'more',
+      title: 'Additional scenarios',
+      summary: 'Further test cases from the scenario registry.',
+      items: remaining.map(toItem),
+    })
+  }
+
+  return groups
+}
+
+function buildGuidedTour(activeSlug: string): GuidedTourState {
+  const stops: GuidedTourStop[] = GUIDED_TOUR_STOPS.map((stop, idx) => ({
+    step: idx + 1,
+    slug: stop.slug,
+    label: stop.label,
+    pitch: stop.pitch,
+    current: stop.slug === activeSlug,
+  }))
+  const currentIndex = stops.findIndex(stop => stop.current)
+  const prevSlug = currentIndex > 0 ? stops[currentIndex - 1]!.slug : null
+  const nextSlug = currentIndex >= 0 && currentIndex < stops.length - 1
+    ? stops[currentIndex + 1]!.slug
+    : (currentIndex === -1 ? stops[0]!.slug : null)
+  return { stops, currentIndex, prevSlug, nextSlug }
 }
 
 /*
@@ -283,8 +670,39 @@ export function randomPlaygroundSeed(excludeSeed?: number): number {
  */
 
 export function playgroundRun(slug: string, options?: PlaygroundRunOptions): PlaygroundRun | null {
+  const baseWorld = scenario(slug)
+  if (!baseWorld)
+    return null
+
   const customSeed = parsePlaygroundSeed(options?.seed)
-  const isCustom = customSeed != null || (options?.formation != null && options.formation !== 'cluster')
+  const defaultFormation: AnimalFormation = baseWorld.formation ?? 'cluster'
+  const activeSeed = customSeed ?? baseWorld.seed
+  const formation: AnimalFormation = options?.formation
+    ?? (customSeed != null ? pickRandomFormation(customSeed) : defaultFormation)
+
+  const baseSpecies: LivestockSpecies = baseWorld.species ?? 'cattle'
+  const baseWindMag = baseWorld.windMs ? Number(Math.hypot(baseWorld.windMs.x, baseWorld.windMs.y).toFixed(1)) : 0
+  const baseSlope = Number((baseWorld.terrainSlopeDeg ?? 0).toFixed(1))
+  const baseSkittishPct = Math.round((baseWorld.skittish ?? 0) * 100)
+  const baseFleet = Boolean(baseWorld.fleet)
+
+  const activeHead = options?.head != null ? Math.round(clamp(options.head, 15, 130)) : baseWorld.head
+  const activeProfile: PressureProfile = options?.profile ?? baseWorld.profile
+  const activeSpecies: LivestockSpecies = options?.species ?? baseSpecies
+  const activeWindMs = options?.windMs != null ? Number(clamp(options.windMs, 0, 8).toFixed(1)) : baseWindMag
+  const activeSlopeDeg = options?.slopeDeg != null ? Number(clamp(options.slopeDeg, -10, 10).toFixed(1)) : baseSlope
+  const activeSkittishPct = options?.skittishPct != null ? Math.round(clamp(options.skittishPct, 0, 35)) : baseSkittishPct
+  const activeFleet = options?.fleet != null ? options.fleet : baseFleet
+
+  const isCustom = (customSeed != null && customSeed !== baseWorld.seed)
+    || formation !== defaultFormation
+    || activeHead !== baseWorld.head
+    || activeProfile !== baseWorld.profile
+    || activeSpecies !== baseSpecies
+    || Math.abs(activeWindMs - baseWindMag) > 0.05
+    || Math.abs(activeSlopeDeg - baseSlope) > 0.05
+    || activeSkittishPct !== baseSkittishPct
+    || activeFleet !== baseFleet
 
   if (!isCustom) {
     const cached = cache.get(slug)
@@ -292,14 +710,9 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       return cached
   }
 
-  const baseWorld = scenario(slug)
-  if (!baseWorld)
-    return null
-
-  const activeSeed = customSeed ?? baseWorld.seed
-  const formation: AnimalFormation = options?.formation
-    ?? (customSeed != null ? pickRandomFormation(customSeed) : (baseWorld.formation ?? 'cluster'))
-  const customKey = isCustom ? `${slug}:${activeSeed}:${formation}` : ''
+  const customKey = isCustom
+    ? `${slug}:${activeSeed}:${formation}:${activeHead}:${activeProfile}:${activeSpecies}:${activeWindMs}:${activeSlopeDeg}:${activeSkittishPct}:${activeFleet ? 1 : 0}`
+    : ''
 
   if (isCustom) {
     const hit = customCache.get(customKey)
@@ -307,12 +720,27 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       return hit
   }
 
+  const windVec = Math.abs(activeWindMs - baseWindMag) > 0.05
+    ? (activeWindMs > 0 ? { x: activeWindMs, y: 0.3 } : undefined)
+    : baseWorld.windMs
+
   const world: World = isCustom
-    ? { ...baseWorld, seed: activeSeed, formation }
+    ? {
+        ...baseWorld,
+        seed: activeSeed,
+        formation,
+        head: activeHead,
+        profile: activeProfile,
+        species: activeSpecies,
+        windMs: windVec,
+        terrainSlopeDeg: activeSlopeDeg !== 0 ? activeSlopeDeg : undefined,
+        skittish: activeSkittishPct > 0 ? activeSkittishPct / 100 : undefined,
+        fleet: activeFleet || undefined,
+      }
     : baseWorld
 
   const envelope = worldEnvelope(world)
-  const { frames, last, aggregates, timeline, telemetry } = runScenario(world)
+  const { frames, last, aggregates, timeline, entries, telemetry } = runScenario(world)
   const sampled = sampleFrames(frames, FRAME_TARGET)
 
   const { peakSpeed, peakAltitude, peakDistress, peakAgitated, peakSplDb, peakDroneSpeedMs, closest } = aggregates
@@ -453,6 +881,164 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     ? `${arrived} of ${world.head} on the new block after ${minutes(last.driveMinutes)}.`
     : `Stopped after ${minutes(last.driveMinutes)} without finishing, and asked for a person.`
 
+  const totalTicks = Math.max(last.tick, 1)
+  const totalSeconds = Math.max(1, Math.round(last.tick * TICK_SECONDS))
+  const durationSeconds = DEFAULT_MAP_DURATION_S
+
+  const frameSnapshots: PlaygroundFrame[] = sampled.map((frame) => {
+    const frameArrived = frame.animals.filter(a => pointInRing(vec(a.x, a.y), world.toBlock)).length
+    const sepM = frame.wingman
+      ? Math.hypot(
+          (frame.drone.x - frame.wingman.x) * world.metresPerUnit,
+          (frame.drone.y - frame.wingman.y) * world.metresPerUnit,
+          frame.altitudeM - (frame.wingmanAltitudeM ?? frame.altitudeM),
+        )
+      : undefined
+    return {
+      tick: frame.tick,
+      clock: clockMmSs(frame.tick * TICK_SECONDS),
+      phase: frame.phase,
+      maneuver: frame.maneuver,
+      maneuverLabel: MANEUVER_LABELS[frame.maneuver] ?? frame.maneuver,
+      altitudeM: Number(frame.altitudeM.toFixed(1)),
+      standoffM: Number(frame.standoffM.toFixed(1)),
+      closestM: Number(frame.closestApproachM.toFixed(1)),
+      mobSpeedMs: Number(frame.mobSpeedMs.toFixed(2)),
+      receivedSplDb: Number(frame.receivedSplDb.toFixed(1)),
+      peakDistress: Number(frame.distress.peak.toFixed(2)),
+      arrived: frameArrived,
+      easeOffs: frame.easeOffs,
+      speakerActive: frame.speaker.active,
+      ...(frame.wingmanAltitudeM != null ? { wingmanAltitudeM: Number(frame.wingmanAltitudeM.toFixed(1)) } : {}),
+      ...(frame.pincerAngleDeg != null ? { pincerAngleDeg: Number(frame.pincerAngleDeg.toFixed(0)) } : {}),
+      ...(sepM != null ? { aircraftSeparationM: Number(sepM.toFixed(1)) } : {}),
+    }
+  })
+
+  const timelineEntries: PlaygroundTimelineEvent[] = entries.map(entry => ({
+    tick: entry.tick,
+    fraction: Number(clamp(entry.tick / totalTicks, 0, 1).toFixed(4)),
+    timestamp: entry.timestamp,
+    kind: entry.kind,
+    maneuver: entry.maneuver,
+    maneuverLabel: MANEUVER_LABELS[entry.maneuver] ?? entry.maneuver,
+    message: entry.message,
+    altitudeM: entry.altitudeM,
+    receivedSplDb: entry.receivedSplDb,
+    mobSpeedMs: entry.mobSpeedMs,
+  }))
+
+  const traceEvents: TraceEventMarker[] = entries
+    .filter(e => e.kind === 'ease_off' || e.kind === 'human_yield' || e.kind === 'abort')
+    .map(e => ({
+      fraction: clamp(e.tick / totalTicks, 0, 1),
+      kind: e.kind as 'ease_off' | 'human_yield' | 'abort',
+      label: `${e.timestamp} ${e.message}`,
+    }))
+
+  const maneuverMap = new Map<string, number>()
+  for (const e of entries)
+    maneuverMap.set(e.maneuver, (maneuverMap.get(e.maneuver) ?? 0) + 1)
+  const maneuverCounts = [...maneuverMap.entries()]
+    .map(([maneuver, count]) => ({
+      maneuver,
+      label: MANEUVER_LABELS[maneuver as keyof typeof MANEUVER_LABELS] ?? maneuver,
+      count,
+    }))
+    .sort((a, b) => b.count - a.count)
+
+  const instrumentTrace = renderInstrumentTraces(
+    [
+      {
+        key: 'speed',
+        label: 'Mob walk speed',
+        unit: 'm/s',
+        values: sampled.map(f => f.mobSpeedMs),
+        limit: envelope.maxMobSpeedMs,
+        peakValue: peakSpeed,
+        decimals: 2,
+      },
+      {
+        key: 'altitude',
+        label: 'Aircraft height AGL',
+        unit: 'm',
+        values: sampled.map(f => f.altitudeM),
+        limit: envelope.maxAltitudeM,
+        limitLabel: 'CEILING',
+        floor: envelope.minAltitudeM,
+        peakValue: peakAltitude,
+        decimals: 0,
+      },
+      {
+        key: 'noise',
+        label: 'Received sound at nearest animal',
+        unit: 'dB(A)',
+        values: sampled.map(f => f.receivedSplDb),
+        limit: envelope.maxReceivedSplDb,
+        peakValue: peakSplDb,
+        decimals: 1,
+      },
+      {
+        key: 'distress',
+        label: 'Peak individual distress',
+        unit: 'idx',
+        values: sampled.map(f => f.distress.peak),
+        limit: 0.55,
+        limitLabel: 'ALERT',
+        peakValue: peakDistress,
+        decimals: 2,
+      },
+    ],
+    {
+      title: `Four-lane telemetry strip chart: mob speed, aircraft height, received noise, and peak individual distress for ${world.name}`,
+      totalSeconds,
+      events: traceEvents,
+    },
+  )
+
+  const diagrams: PlaygroundDiagrams = {
+    controlLoop: renderControlLoopDiagram(),
+    verticalPressure: renderVerticalPressureDiagram(envelope, peakAltitude, peakSplDb),
+    acousticBudget: renderAcousticBudgetDiagram(activeSpecies, envelope, peakSplDb),
+    braceGeometry: renderBraceGeometryDiagram(),
+    safetyLadder: renderSafetyLadderDiagram(envelope, last.status, last.memory.easeOffs, peakAltitude),
+    scoreGauge: renderScoreGauge(report.stockmanshipScore, last.status),
+  }
+
+  const auditPayload = {
+    schema: 'openfarming.herding.audit.v1',
+    deterministic: true,
+    scenario: world.slug,
+    name: world.name,
+    seed: activeSeed,
+    formation,
+    species: activeSpecies,
+    profile: activeProfile,
+    head: world.head,
+    fleet: activeFleet,
+    status: last.status,
+    tierSchGCompliant: report.tierSchGCompliant,
+    stockmanshipScore: report.stockmanshipScore,
+    scoreBreakdown: report.scoreBreakdown,
+    acousticHeadroomDb: report.acousticHeadroomDb,
+    driveMinutes: Number(last.driveMinutes.toFixed(2)),
+    arrived,
+    stragglers: last.stragglers,
+    abortReason: last.abort?.reason ?? null,
+    envelope: {
+      minStandoffM: envelope.minStandoffM,
+      maxMobSpeedMs: envelope.maxMobSpeedMs,
+      minAltitudeM: envelope.minAltitudeM,
+      maxAltitudeM: envelope.maxAltitudeM,
+      maxReceivedSplDb: envelope.maxReceivedSplDb,
+      maxEaseOffs: envelope.maxEaseOffs,
+      maxDriveMinutes: envelope.maxDriveMinutes,
+    },
+    complianceChecks: report.checks,
+    healthFlags: report.healthFlags,
+    timeline: timelineEntries,
+  }
+
   const result: PlaygroundRun = {
     world,
     envelope,
@@ -461,6 +1047,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     abortReason: last.abort?.reason ?? '',
     map: renderHerdMap(sampled, world, {
       title: `${world.name}: ${world.head} head walked from one block to another by a drone holding a ${envelope.minStandoffM} m standoff`,
+      durationSeconds,
       id: `herd-${world.slug}`,
     }),
     trace: renderTrace(
@@ -489,19 +1076,57 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
         ticks: last.tick,
       },
     ),
+    instrumentTrace,
     readings,
     driveMinutes: Number(last.driveMinutes.toFixed(2)),
+    totalSeconds,
+    durationSeconds,
     head: world.head,
     arrived,
     stragglers: last.stragglers,
     stockmanshipScore: report.stockmanshipScore,
     scoreBreakdown: report.scoreBreakdown,
+    tierSchGCompliant: report.tierSchGCompliant,
+    acousticHeadroomDb: report.acousticHeadroomDb,
+    complianceChecks: report.checks,
     healthFlags: report.healthFlags,
     timeline,
+    timelineEntries,
+    maneuverCounts,
+    frames: frameSnapshots,
+    framesJson: safeInlineJson({
+      head: world.head,
+      durationSeconds,
+      totalSeconds,
+      maxSplDb: envelope.maxReceivedSplDb,
+      minStandoffM: envelope.minStandoffM,
+      frames: frameSnapshots,
+    }),
+    auditJson: safeInlineJson(auditPayload),
+    diagrams,
     seed: activeSeed,
     formation,
     formationName: formationLabel(formation),
     randomized: isCustom,
+    lab: {
+      formation,
+      head: activeHead,
+      profile: activeProfile,
+      species: activeSpecies,
+      windMs: activeWindMs,
+      slopeDeg: activeSlopeDeg,
+      skittishPct: activeSkittishPct,
+      fleet: activeFleet,
+      seed: activeSeed,
+      customized: isCustom,
+      formations: ALL_FORMATIONS.map(item => ({
+        value: item,
+        label: formationLabel(item),
+        current: item === formation,
+      })),
+    },
+    tour: buildGuidedTour(world.slug),
+    scenarioGroups: buildScenarioGroups(world.slug),
     others: scenarios.map(other => ({
       slug: other.slug,
       name: other.name,

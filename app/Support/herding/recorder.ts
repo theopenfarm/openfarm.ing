@@ -24,7 +24,7 @@ export interface FlightLogEntry {
   receivedSplDb: number
 }
 
-const MANEUVER_LABELS: Record<DogManeuver, string> = {
+export const MANEUVER_LABELS: Record<DogManeuver, string> = {
   acclimate_hold: 'Acclimate hold',
   outrun_cast: 'Wide outrun cast',
   lift_pause: 'Top-of-outrun lift pause',

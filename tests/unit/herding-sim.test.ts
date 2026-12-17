@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { pointInRing, vec } from '../../app/Support/herding/geometry'
 import { scenario, scenarios } from '../../app/Support/herding/scenarios'
 import { createSim, RANDOM_FORMATIONS, run, step, worldEnvelope } from '../../app/Support/herding/sim'
-import { parsePlaygroundSeed, playgroundRun, randomPlaygroundSeed, runScenario } from '../../app/Support/herding/playground'
+import { parsePlaygroundFormation, parsePlaygroundOverrides, parsePlaygroundSeed, playgroundRun, randomPlaygroundSeed, runScenario } from '../../app/Support/herding/playground'
 
 /**
  * The controller, run against the modelled paddocks.
@@ -525,4 +525,81 @@ describe('the playground does no work it was not asked for', () => {
      */
     expect(timings['must-abort']).toBeGreaterThan(50)
   }, 30_000)
+})
+
+describe('shareholder playground payload, custom mission lab, and telemetry', () => {
+  it('parses and strictly bounds Mission Lab query overrides', () => {
+    expect(parsePlaygroundFormation('split_pockets')).toBe('split_pockets')
+    expect(parsePlaygroundFormation('invalid_mode')).toBeUndefined()
+
+    const parsed = parsePlaygroundOverrides({
+      seed: '424242',
+      formation: 'fence_drift',
+      head: '500',
+      profile: 'shy',
+      species: 'sheep',
+      wind: '25',
+      slope: '-30',
+      skittish: '99',
+      fleet: '1',
+    })
+    expect(parsed).toEqual({
+      seed: 424242,
+      formation: 'fence_drift',
+      head: 130,
+      profile: 'shy',
+      species: 'sheep',
+      windMs: 8,
+      slopeDeg: -10,
+      skittishPct: 35,
+      fleet: true,
+    })
+
+    const lower = parsePlaygroundOverrides({ head: '2', wind: '-5', slope: '40', skittish: '-3', fleet: '0' })
+    expect(lower).toEqual({ head: 15, windMs: 0, slopeDeg: 10, skittishPct: 0, fleet: false })
+    expect(parsePlaygroundOverrides({})).toBeUndefined()
+  })
+
+  it('exposes frame telemetry, 4-lane strip chart, schematics, compliance checks, groups, and guided tour', () => {
+    const run = playgroundRun('rotation')!
+    expect(run.frames.length).toBeGreaterThanOrEqual(16)
+    expect(run.frames[0]!.tick).toBe(0)
+    expect(run.frames[run.frames.length - 1]!.arrived).toBe(40)
+    expect(run.framesJson).not.toContain('<')
+    expect(run.auditJson).not.toContain('<')
+    expect(run.instrumentTrace).toContain('herd-instrument-trace')
+    expect(run.instrumentTrace).toContain('data-trace-playhead="1"')
+    expect(run.map).toContain('herd-layer-labels')
+    expect(run.map).toContain('herd-layer-rings')
+    expect(run.map).toContain('herd-scale-bar')
+    expect(run.complianceChecks.length).toBe(6)
+    expect(run.tierSchGCompliant).toBe(true)
+    expect(run.timelineEntries.length).toBeGreaterThan(0)
+    expect(run.diagrams.controlLoop).toContain('<svg')
+    expect(run.diagrams.scoreGauge).toContain('<svg')
+    expect(run.tour.stops.length).toBe(4)
+    expect(run.tour.currentIndex).toBe(0)
+    expect(run.tour.nextSlug).toBe('road-hazard')
+
+    // Every registered scenario appears once across the grouped tracks.
+    const groupedSlugs = run.scenarioGroups.flatMap(g => g.items.map(i => i.slug))
+    expect(new Set(groupedSlugs).size).toBe(scenarios.length)
+  })
+
+  it('runs bounded custom Mission Lab overrides deterministically', () => {
+    const custom = playgroundRun('rotation', {
+      head: 30,
+      windMs: 3.5,
+      slopeDeg: -4,
+      formation: 'scattered',
+      seed: 777123,
+    })!
+    expect(custom.randomized).toBe(true)
+    expect(custom.head).toBe(30)
+    expect(custom.lab.customized).toBe(true)
+    expect(custom.lab.windMs).toBe(3.5)
+    expect(custom.lab.slopeDeg).toBe(-4)
+    expect(custom.lab.formation).toBe('scattered')
+    expect(custom.map).toContain('WIND 3.5 M/S')
+  })
 })
