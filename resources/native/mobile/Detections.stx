@@ -1,0 +1,217 @@
+<script client>
+import type { FarmDetection, FarmProfile } from '../openfarm-client'
+import {
+  activeProfile,
+  DEFAULT_OPENFARM_URL,
+  fetchFarmDashboard,
+  formatCount,
+  loadProfiles,
+  openExternalUrl,
+  readEventText,
+  selectProfile,
+  sortDetections,
+  triggerHaptic,
+  updateDetectionStatus,
+} from '../openfarm-client'
+
+const profile = state<FarmProfile>(activeProfile())
+const profiles = state<FarmProfile[]>(loadProfiles().profiles)
+const loading = state(false)
+const errorText = state('')
+const fetchedAt = state('')
+const detections = state<FarmDetection[]>([])
+const farmName = state('Open Farming')
+const statusFilter = state<'open' | 'treated' | 'dismissed' | 'all'>('open')
+const searchQuery = state('')
+const selectedId = state<number>(0)
+const actionBusy = state(false)
+const actionNotice = state('')
+const switcherOpen = state(false)
+
+const openCount = derived(() => detections().filter(d => d.status === 'open').length)
+const treatedCount = derived(() => detections().filter(d => d.status === 'treated').length)
+
+const filteredDetections = derived(() => {
+  const st = statusFilter()
+  const q = searchQuery().trim().toLowerCase()
+  const list = detections().filter((item) => {
+    if (st !== 'all' && item.status !== st)
+      return false
+    if (q) {
+      const hay = `${item.label} ${item.kind} ${item.field} ${item.severity}`.toLowerCase()
+      if (!hay.includes(q))
+        return false
+    }
+    return true
+  })
+  return sortDetections(list, 'severity')
+})
+
+async function refresh(): Promise<void> {
+  triggerHaptic('selection')
+  const current = activeProfile()
+  profile.set(current)
+  profiles.set(loadProfiles().profiles)
+  loading.set(true)
+  errorText.set('')
+  try {
+    const data = await fetchFarmDashboard(current)
+    detections.set(data.detections)
+    farmName.set(data.farm?.name || current.name || 'Open Farming')
+    fetchedAt.set(data.fetchedAt)
+    triggerHaptic('success')
+  }
+  catch (err) {
+    errorText.set(err instanceof Error ? err.message : 'Unable to sync Open Farming detections.')
+    triggerHaptic('error')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+function toggleDetection(item: FarmDetection): void {
+  triggerHaptic('selection')
+  actionNotice.set('')
+  selectedId.set(selectedId() === item.id ? 0 : item.id)
+}
+
+async function applyIntent(item: FarmDetection, intent: 'treated' | 'dismiss' | 'reopen'): Promise<void> {
+  if (actionBusy())
+    return
+  triggerHaptic('selection')
+  actionBusy.set(true)
+  actionNotice.set('')
+  try {
+    const res = await updateDetectionStatus(profile(), item.id, intent)
+    detections.set(detections().map(d => d.id === item.id ? { ...d, status: res.status } : d))
+    actionNotice.set(`Marked as ${res.status}.`)
+    triggerHaptic('success')
+  }
+  catch (err) {
+    actionNotice.set(err instanceof Error ? err.message : 'Sign in under Settings to update detections.')
+    triggerHaptic('error')
+  }
+  finally {
+    actionBusy.set(false)
+  }
+}
+
+function chooseProfile(id: string): void {
+  const picked = selectProfile(id)
+  if (!picked)
+    return
+  switcherOpen.set(false)
+  selectedId.set(0)
+  profile.set(picked)
+  profiles.set(loadProfiles().profiles)
+  void refresh()
+}
+
+onMount(() => {
+  void refresh()
+})
+</script>
+
+<scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+  <view class="pb-5 pt-5 px-4 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
+    <view class="flex-row items-center justify-between">
+      <view class="flex-1 pr-3">
+        <a class="flex-row gap-1.5 items-center" @click="profiles().length > 1 ? switcherOpen.set(!switcherOpen()) : null">
+          <text class="font-bold text-2xl text-white" :text="farmName()"></text>
+          @if(profiles().length > 1)
+            <text class="text-white/75 text-xs" :text="switcherOpen() ? '▲' : '▼'"></text>
+          @endif
+        </a>
+        <text class="text-white/80 text-xs" :text="fetchedAt() ? ('Updated ' + fetchedAt()) : 'Autonomous drone scouting'"></text>
+      </view>
+      <a class="px-3.5 py-2 bg-white/20 rounded-full" @click="refresh">
+        <text class="font-semibold text-white text-xs" :text="loading() ? 'Syncing...' : 'Refresh'"></text>
+      </a>
+    </view>
+
+    @if(switcherOpen() && profiles().length > 1)
+      <view class="gap-1 mt-3 p-2 bg-black/30 rounded-2xl">
+        @foreach(profiles() as item)
+          <a class="flex-row items-center justify-between px-3 py-2 rounded-xl" :class="profile().id === item.id ? 'bg-white/20' : ''" @click="chooseProfile(item.id)">
+            <text class="font-semibold text-white text-xs" :text="item.name"></text>
+            <text class="text-[11px] text-white/70" :text="item.url.replace(/^https?:\/\//, '')"></text>
+          </a>
+        @endforeach
+      </view>
+    @endif
+
+    <view class="flex-row gap-2.5 mt-4">
+      <view class="flex-1 p-3.5 bg-white/15 rounded-2xl">
+        <text class="text-white/75 text-xs">Open</text>
+        <text class="mt-1 font-bold text-2xl text-white" :text="formatCount(openCount())"></text>
+      </view>
+      <view class="flex-1 p-3.5 bg-white/15 rounded-2xl">
+        <text class="text-white/75 text-xs">Treated</text>
+        <text class="mt-1 font-bold text-2xl text-white" :text="formatCount(treatedCount())"></text>
+      </view>
+      <view class="flex-1 p-3.5 bg-white/15 rounded-2xl">
+        <text class="text-white/75 text-xs">Total</text>
+        <text class="mt-1 font-bold text-2xl text-white" :text="formatCount(detections().length)"></text>
+      </view>
+    </view>
+  </view>
+
+  <view class="pb-6 pt-4 px-4">
+    @if(errorText())
+      <view class="mb-3 p-3.5 bg-orange-50 dark:bg-orange-950 border border-orange-200 rounded-2xl dark:border-orange-800">
+        <text class="text-orange-700 text-xs dark:text-orange-200" :text="errorText()"></text>
+      </view>
+    @endif
+
+    <view class="flex-row flex-wrap gap-2 mb-3">
+      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'open' ? 'bg-[#b34614]' : 'bg-white dark:bg-[#151a13]'" @click="statusFilter.set('open')">
+        <text class="font-semibold text-xs" :class="statusFilter() === 'open' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="'Open (' + formatCount(openCount()) + ')'"></text>
+      </a>
+      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'treated' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#151a13]'" @click="statusFilter.set('treated')">
+        <text class="font-semibold text-xs" :class="statusFilter() === 'treated' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="'Treated (' + formatCount(treatedCount()) + ')'"></text>
+      </a>
+      <a class="px-3.5 py-2 rounded-full" :class="statusFilter() === 'all' ? 'bg-[#b34614]' : 'bg-white dark:bg-[#151a13]'" @click="statusFilter.set('all')">
+        <text class="font-semibold text-xs" :class="statusFilter() === 'all' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'" :text="'All'"></text>
+      </a>
+    </view>
+
+    <text-input class="mb-3 px-3.5 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-white dark:bg-[#151a13] rounded-xl" placeholder="Search field or detection..." :value="searchQuery()" @input="searchQuery.set(readEventText($event))"></text-input>
+
+    <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
+      @if(filteredDetections().length === 0)
+        <view class="items-center p-5">
+          <text class="text-neutral-500 text-sm dark:text-neutral-400">No matching detections.</text>
+        </view>
+      @else
+        @foreach(filteredDetections() as det)
+          <view class="px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
+            <a class="flex-row items-center justify-between" @click="toggleDetection(det)">
+              <view class="flex-1 gap-0.5 pr-3">
+                <text class="font-semibold text-neutral-900 text-sm dark:text-white" :numberOfLines="2" :text="det.label"></text>
+                <text class="text-neutral-500 text-xs dark:text-neutral-400" :numberOfLines="1" :text="det.kind + ' · ' + det.field + (det.foundOn ? (' · ' + det.foundOn) : '')"></text>
+              </view>
+              <text class="font-bold text-[#f0762f] text-xs" :text="det.severity.toUpperCase()"></text>
+            </a>
+
+            @if(selectedId() === det.id)
+              <view class="gap-3 mt-3 pt-3 border-neutral-100 border-t dark:border-neutral-800">
+                <view class="flex-row gap-2">
+                  <a class="flex-1 items-center py-2 bg-[#b34614] rounded-xl" @click="applyIntent(det, det.status === 'open' ? 'treated' : 'reopen')">
+                    <text class="font-semibold text-white text-xs" :text="actionBusy() ? 'Saving...' : (det.status === 'open' ? 'Mark Treated' : 'Reopen')"></text>
+                  </a>
+                  <a class="items-center justify-center px-3.5 py-2 bg-stone-100 dark:bg-neutral-800 rounded-xl" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/detections')">
+                    <text class="font-semibold text-neutral-800 text-xs dark:text-neutral-200">Open Web</text>
+                  </a>
+                </view>
+                @if(actionNotice())
+                  <text class="font-medium text-[#f0762f] text-xs" :text="actionNotice()"></text>
+                @endif
+              </view>
+            @endif
+          </view>
+        @endforeach
+      @endif
+    </view>
+  </view>
+</scroll-view>

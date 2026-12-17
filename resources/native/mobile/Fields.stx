@@ -1,0 +1,110 @@
+<script client>
+import type { FarmField, FarmFlight } from '../openfarm-client'
+import {
+  activeProfile,
+  DEFAULT_OPENFARM_URL,
+  fetchFarmDashboard,
+  formatCount,
+  formatHectares,
+  openExternalUrl,
+  triggerHaptic,
+} from '../openfarm-client'
+
+const loading = state(false)
+const fields = state<FarmField[]>([])
+const flights = state<FarmFlight[]>([])
+const totals = state({ fields: 0, hectares: 0, detections: 0, treatedHectares: 0 })
+const errorText = state('')
+
+async function refresh(): Promise<void> {
+  triggerHaptic('selection')
+  loading.set(true)
+  errorText.set('')
+  try {
+    const data = await fetchFarmDashboard(activeProfile())
+    fields.set(data.fields)
+    flights.set(data.flights)
+    totals.set(data.totals)
+    triggerHaptic('success')
+  }
+  catch (err) {
+    errorText.set(err instanceof Error ? err.message : 'Unable to load fields.')
+    triggerHaptic('error')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+onMount(() => {
+  void refresh()
+})
+</script>
+
+<scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+  <view class="pb-5 pt-5 px-4 bg-gradient-to-br from-[#0c0f0b] to-[#354f2a] via-[#1a2815]">
+    <view class="flex-row items-center justify-between">
+      <view>
+        <text class="font-bold text-2xl text-white">Fields & Flights</text>
+        <text class="text-white/80 text-xs" :text="formatCount(totals().fields) + ' parcels · ' + formatHectares(totals().hectares)"></text>
+      </view>
+      <a class="px-3.5 py-2 bg-white/20 rounded-full" @click="refresh">
+        <text class="font-semibold text-white text-xs" :text="loading() ? 'Syncing...' : 'Refresh'"></text>
+      </a>
+    </view>
+  </view>
+
+  <view class="gap-4 pb-6 pt-4 px-4">
+    @if(errorText())
+      <view class="p-3.5 bg-orange-50 dark:bg-orange-950 border border-orange-200 rounded-2xl dark:border-orange-800">
+        <text class="text-orange-700 text-xs dark:text-orange-200" :text="errorText()"></text>
+      </view>
+    @endif
+
+    <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
+      <view class="px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
+        <text class="font-semibold text-neutral-900 text-sm dark:text-white">Monitored Fields</text>
+      </view>
+      @if(fields().length === 0)
+        <view class="items-center p-5">
+          <text class="text-neutral-500 text-sm dark:text-neutral-400">No fields loaded yet.</text>
+        </view>
+      @else
+        @foreach(fields() as field)
+          <view class="flex-row items-center justify-between px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
+            <view class="flex-1 pr-3">
+              <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="field.name"></text>
+              <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="field.crop + ' · ' + formatCount(field.detections) + ' detections · ' + (field.lastFlown || 'Not flown')"></text>
+            </view>
+            <text class="font-bold text-[#4a6b3f] text-xs" :text="formatHectares(field.hectares)"></text>
+          </view>
+        @endforeach
+      @endif
+    </view>
+
+    <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
+      <view class="px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
+        <text class="font-semibold text-neutral-900 text-sm dark:text-white">Recent Flights</text>
+      </view>
+      @if(flights().length === 0)
+        <view class="items-center p-5">
+          <text class="text-neutral-500 text-sm dark:text-neutral-400">No flights recorded.</text>
+        </view>
+      @else
+        @foreach(flights() as fl)
+          <view class="flex-row items-center justify-between px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
+            <view class="flex-1 pr-3">
+              <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="fl.field + ' · ' + fl.purpose"></text>
+              <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="formatHectares(fl.hectares) + ' · ' + (fl.flownOn || fl.status)"></text>
+            </view>
+            <text class="font-semibold text-[#f0762f] text-xs" :text="fl.status"></text>
+          </view>
+        @endforeach
+      @endif
+    </view>
+
+    <a class="items-center py-3 bg-[#b34614] rounded-xl" @click="openExternalUrl((activeProfile().url || DEFAULT_OPENFARM_URL) + '/dashboard/planning')">
+      <text class="font-semibold text-sm text-white">Open Flight Planner in Web</text>
+    </a>
+  </view>
+</scroll-view>

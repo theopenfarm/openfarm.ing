@@ -1,0 +1,547 @@
+<script client>
+import type { DesktopUpdateStatus } from '../desktop-sync'
+import type { FarmProfile } from '../openfarm-client'
+import {
+  checkDesktopUpdate,
+  copyToClipboard,
+  getAppVersionLabel,
+  getDesktopUpdateStatus,
+  getInitialWindowParam,
+  getLaunchAtLogin,
+  getRefreshIntervalSec,
+  installDesktopUpdate,
+  notifyOtherWindows,
+  onDesktopMessage,
+  onDesktopUpdateChange,
+  relaunchDesktopForUpdate,
+  setLaunchAtLogin,
+  setRefreshIntervalSec,
+  sourceLabel,
+} from '../desktop-sync'
+import {
+  activeProfile,
+  DEFAULT_OPENFARM_URL,
+  loadProfiles,
+  maskToken,
+  openExternalUrl,
+  readEventText,
+  removeProfile,
+  saveFarmProfile,
+  selectProfile,
+  signInToOpenFarming,
+  syncLocalFarmProjects,
+  testFarmConnection,
+  updateDiscoverySettings,
+} from '../openfarm-client'
+
+const initialPaneParam = getInitialWindowParam('pane') || 'workspaces'
+const currentPane = state(initialPaneParam)
+
+const profile = state<FarmProfile>(activeProfile())
+const profiles = state<FarmProfile[]>(loadProfiles().profiles)
+const scanRoots = state<string[]>(['~/Code', '~/Code/Apps'])
+const autoScan = state(true)
+const agentAvailable = state(false)
+const scanning = state(false)
+const copiedToken = state(false)
+const statusNotice = state('')
+const newRootInput = state('')
+const refreshIntervalSec = state(getRefreshIntervalSec())
+const pingBusy = state(false)
+const pingSummary = state('')
+const launchAtLogin = state(false)
+const appVersion = getAppVersionLabel()
+const updateStatus = state<DesktopUpdateStatus | null>(null)
+
+const resetCopied = useTimeout(() => copiedToken.set(false), 1800)
+resetCopied.stop()
+
+const canSelfUpdate = derived(() => {
+  const s = updateStatus()
+  return Boolean(s && s.selfUpdating && s.state !== 'unavailable')
+})
+const updateBadge = derived(() => {
+  const s = updateStatus()
+  if (!s || !s.selfUpdating)
+    return ''
+  return s.state === 'available' || s.state === 'installed' ? '1' : ''
+})
+
+// Sign-In form
+const loginUrl = state(profile().url || DEFAULT_OPENFARM_URL)
+const loginEmail = state('')
+const loginPassword = state('')
+const loginName = state('')
+const manualToken = state('')
+const connectBusy = state(false)
+const connectNotice = state('')
+
+const activeWorkspaceLabel = derived(() => profile().name || 'Open Farming')
+const activeWorkspaceDesc = derived(() => {
+  const p = profile()
+  const parts = [p.url.replace(/^https?:\/\//, ''), sourceLabel(p.source)]
+  if (p.localPath)
+    parts.push(p.localPath)
+  return parts.filter(Boolean).join(' · ')
+})
+const activeSourceText = derived(() => sourceLabel(profile().source))
+const discoveredCountLabel = derived(() => `${profiles().length} holding${profiles().length === 1 ? '' : 's'} ready`)
+const dashboardUrl = derived(() => `${profile().url || DEFAULT_OPENFARM_URL}/dashboard`)
+
+function isProfileActive(item: FarmProfile): boolean {
+  return profile().id === item.id
+}
+
+function isRemovableProfile(item: FarmProfile): boolean {
+  return item.source === 'saved'
+}
+
+function rowDescription(item: FarmProfile): string {
+  const parts = [item.url.replace(/^https?:\/\//, ''), sourceLabel(item.source)]
+  if (item.localPath)
+    parts.push(item.localPath)
+  return parts.join(' · ')
+}
+
+async function copyActiveToken(): Promise<void> {
+  const token = profile().token || ''
+  if (!token)
+    return
+  if (await copyToClipboard(token)) {
+    copiedToken.set(true)
+    resetCopied.start()
+  }
+}
+
+async function runConnectionTest(): Promise<void> {
+  if (pingBusy())
+    return
+  pingBusy.set(true)
+  pingSummary.set('')
+  try {
+    const res = await testFarmConnection(profile())
+    if (res.ok)
+      pingSummary.set(`Connected (${res.latencyMs}ms · ${res.mode || 'live'} · ${res.detectionCount ?? 0} detections)`)
+    else
+      pingSummary.set(`Failed (${res.latencyMs}ms): ${res.error || 'Error'}`)
+  }
+  finally {
+    pingBusy.set(false)
+  }
+}
+
+async function refreshDiscovery(forceRescan = false): Promise<void> {
+  scanning.set(true)
+  statusNotice.set('')
+  try {
+    const { store, snapshot } = await syncLocalFarmProjects(forceRescan)
+    profiles.set(store.profiles)
+    profile.set(activeProfile())
+    scanRoots.set(snapshot.scanRoots)
+    autoScan.set(snapshot.autoScan)
+    agentAvailable.set(snapshot.agentAvailable)
+    if (typeof snapshot.refreshIntervalSec === 'number')
+      refreshIntervalSec.set(snapshot.refreshIntervalSec)
+    if (forceRescan) {
+      statusNotice.set(`Scanned local folders and found ${store.profiles.length} Open Farming workspace${store.profiles.length === 1 ? '' : 's'}.`)
+      notifyOtherWindows({ type: 'of:sync', reason: 'rescan' })
+    }
+  }
+  finally {
+    scanning.set(false)
+  }
+}
+
+function chooseWorkspace(id: string): void {
+  const picked = selectProfile(id)
+  if (!picked)
+    return
+  profile.set(picked)
+  profiles.set(loadProfiles().profiles)
+  pingSummary.set('')
+  statusNotice.set(`Switched to ${picked.name}.`)
+}
+
+function removeWorkspace(id: string): void {
+  removeProfile(id)
+  profile.set(activeProfile())
+  profiles.set(loadProfiles().profiles)
+  statusNotice.set('Removed saved holding.')
+}
+
+async function signInAccount(): Promise<void> {
+  if (!loginEmail().trim() || !loginPassword()) {
+    connectNotice.set('Enter your email and password.')
+    return
+  }
+  connectBusy.set(true)
+  connectNotice.set('')
+  try {
+    const res = await signInToOpenFarming(loginUrl(), loginEmail(), loginPassword(), loginName())
+    profile.set(res.profile)
+    profiles.set(loadProfiles().profiles)
+    loginPassword.set('')
+    connectNotice.set(res.message)
+    currentPane.set('workspaces')
+  }
+  catch (err) {
+    connectNotice.set(err instanceof Error ? err.message : 'Sign-in failed.')
+  }
+  finally {
+    connectBusy.set(false)
+  }
+}
+
+function saveManualConnection(): void {
+  const saved = saveFarmProfile({
+    url: loginUrl(),
+    token: manualToken(),
+    name: loginName() || undefined,
+  })
+  profile.set(saved)
+  profiles.set(loadProfiles().profiles)
+  manualToken.set('')
+  connectNotice.set(`Saved holding ${saved.name}.`)
+  currentPane.set('workspaces')
+}
+
+async function toggleAutoScan(nextVal: boolean): Promise<void> {
+  autoScan.set(nextVal)
+  const { store, snapshot } = await updateDiscoverySettings({ autoScan: nextVal })
+  profiles.set(store.profiles)
+  profile.set(activeProfile())
+  scanRoots.set(snapshot.scanRoots)
+}
+
+async function addScanRoot(): Promise<void> {
+  const candidate = newRootInput().trim()
+  if (!candidate)
+    return
+  const nextRoots = [...scanRoots(), candidate]
+  newRootInput.set('')
+  const { store, snapshot } = await updateDiscoverySettings({ scanRoots: nextRoots })
+  profiles.set(store.profiles)
+  profile.set(activeProfile())
+  scanRoots.set(snapshot.scanRoots)
+  statusNotice.set(`Added folder ${candidate}.`)
+}
+
+async function removeScanRoot(root: string): Promise<void> {
+  const nextRoots = scanRoots().filter(r => r !== root)
+  const { store, snapshot } = await updateDiscoverySettings({
+    ...(nextRoots.length > 0 ? { scanRoots: nextRoots } : { resetRoots: true }),
+  })
+  profiles.set(store.profiles)
+  profile.set(activeProfile())
+  scanRoots.set(snapshot.scanRoots)
+}
+
+async function resetScanRoots(): Promise<void> {
+  const { store, snapshot } = await updateDiscoverySettings({ resetRoots: true })
+  profiles.set(store.profiles)
+  profile.set(activeProfile())
+  scanRoots.set(snapshot.scanRoots)
+  statusNotice.set('Restored default project folders.')
+}
+
+async function setRefreshSec(sec: number): Promise<void> {
+  refreshIntervalSec.set(sec)
+  setRefreshIntervalSec(sec)
+  await updateDiscoverySettings({ refreshIntervalSec: sec })
+}
+
+async function toggleLaunchAtLogin(nextVal: boolean): Promise<void> {
+  const actual = await setLaunchAtLogin(nextVal)
+  launchAtLogin.set(actual)
+}
+
+async function checkForUpdates(): Promise<void> {
+  updateStatus.set(await checkDesktopUpdate())
+}
+
+async function installUpdate(): Promise<void> {
+  updateStatus.set(await installDesktopUpdate())
+}
+
+async function relaunchForUpdate(): Promise<void> {
+  await relaunchDesktopForUpdate()
+}
+
+onMount(() => {
+  void refreshDiscovery(false)
+  void getLaunchAtLogin().then(val => launchAtLogin.set(val))
+  void getDesktopUpdateStatus().then(val => updateStatus.set(val))
+  const stopUpdates = onDesktopUpdateChange(next => updateStatus.set(next))
+  const stopMessages = onDesktopMessage((msg) => {
+    if (msg.type === 'of:settings-pane' && typeof msg.pane === 'string' && msg.pane)
+      currentPane.set(msg.pane)
+    if (msg.type === 'of:sync') {
+      profiles.set(loadProfiles().profiles)
+      profile.set(activeProfile())
+    }
+  })
+  return () => {
+    stopUpdates()
+    stopMessages()
+  }
+})
+</script>
+
+<SettingsWindow title="Open Farming Settings" :pane="currentPane()" initialPane="workspaces" storageKey="openfarming-settings">
+  <template #sidebar>
+    <SettingsSidebarGroup>
+      <SettingsSidebarItem id="workspaces" label="Holdings" symbol="leaf.fill" tone="green" keywords="farms holdings switch local env" />
+      <SettingsSidebarItem id="connect" label="Connect" symbol="key.fill" tone="orange" keywords="sign in account token host" />
+      <SettingsSidebarItem id="discovery" label="Local Projects" symbol="magnifyingglass.circle.fill" tone="blue" keywords="dotenv folders auto scan stacks" />
+    </SettingsSidebarGroup>
+    <SettingsSidebarGroup>
+      <SettingsSidebarItem id="general" label="General" symbol="gearshape.fill" tone="grey" :badge="updateBadge()" keywords="refresh interval login startup about update software" />
+    </SettingsSidebarGroup>
+  </template>
+
+  <SettingsPane id="workspaces" title="Holdings" :active="true" keywords="farms holdings switch active">
+    <SettingsPaneHeader
+      symbol="leaf.fill"
+      tone="green"
+      title="Open Farming Holdings"
+      description="Switch between your connected Open Farming accounts, local Stacks instances, or the live sample field."
+    />
+
+    <SettingsGroup header="Active Holding">
+      <SettingsRow
+        :label="activeWorkspaceLabel()"
+        :description="activeWorkspaceDesc()"
+        symbol="checkmark.circle.fill"
+        tone="green"
+        setting="active-workspace"
+        keywords="active current farm holding"
+      >
+        <Text class="font-medium text-[12px]" style="color: secondaryLabel" :text="activeSourceText()" />
+      </SettingsRow>
+      <SettingsRow
+        label="Connection"
+        :description="pingSummary() || maskToken(profile().token)"
+        setting="active-token"
+        keywords="token test ping copy"
+      >
+        <View class="flex-row gap-[6px] items-center">
+          <Pressable class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]" style="border-color: separator" @click="runConnectionTest()">
+            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="pingBusy() ? 'Testing...' : 'Test'" />
+          </Pressable>
+          <Pressable :if="profile().token" class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]" style="border-color: separator" @click="copyActiveToken()">
+            <Text class="h-[15px] font-medium text-[12px] text-center" :style="copiedToken() ? 'color: #4a6b3f' : 'color: label'" :text="copiedToken() ? 'Copied' : 'Copy Token'" />
+          </Pressable>
+          <Pressable class="items-center justify-center px-[10px] h-[26px] rounded-[6px]" style="background-color: #b34614" @click="refreshDiscovery(true)">
+            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="scanning() ? 'Scanning...' : 'Rescan'" />
+          </Pressable>
+        </View>
+      </SettingsRow>
+    </SettingsGroup>
+
+    <SettingsGroup header="Available Holdings" :footer="statusNotice() || discoveredCountLabel()">
+      <SettingsRow
+        :for="item in profiles()"
+        :key="item.id"
+        :label="item.name"
+        :description="rowDescription(item)"
+        :setting="'workspace-' + item.id"
+        keywords="holding farm switch"
+      >
+        <View class="flex-row gap-[8px] items-center">
+          <Pressable
+            :if="!isProfileActive(item)"
+            class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]"
+            style="border-color: separator"
+            @click="chooseWorkspace(item.id)"
+          >
+            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Use'" />
+          </Pressable>
+          <View :if="isProfileActive(item)" class="items-center justify-center px-[9px] h-[24px] rounded-full" style="background-color: #4a6b3f24">
+            <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #4a6b3f" :text="'Active'" />
+          </View>
+          <Pressable
+            :if="isRemovableProfile(item)"
+            class="items-center justify-center px-[8px] h-[26px] rounded-[6px]"
+            @click="removeWorkspace(item.id)"
+          >
+            <Text class="h-[15px] text-[12px] text-center" style="color: #e2571e" :text="'Remove'" />
+          </Pressable>
+        </View>
+      </SettingsRow>
+    </SettingsGroup>
+  </SettingsPane>
+
+  <SettingsPane id="connect" title="Connect" keywords="sign in email password token host">
+    <SettingsGroup header="Sign In to Open Farming" :footer="connectNotice() || 'Authenticates directly against your Open Farming host and stores a scoped session token.'">
+      <SettingsRow label="Host URL" setting="login-host" keywords="url server host">
+        <TextInput
+          class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
+          style="border-color: separator"
+          placeholder="https://openfarm.ing"
+          :value="loginUrl()"
+          @input="loginUrl.set(readEventText($event))"
+        />
+      </SettingsRow>
+      <SettingsRow label="Email" setting="login-email" keywords="email farmer account">
+        <TextInput
+          class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
+          style="border-color: separator"
+          placeholder="farmer@example.com"
+          :value="loginEmail()"
+          @input="loginEmail.set(readEventText($event))"
+        />
+      </SettingsRow>
+      <SettingsRow label="Password" setting="login-password" keywords="password secret">
+        <TextInput
+          class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
+          style="border-color: separator"
+          placeholder="Password"
+          :secure="true"
+          :value="loginPassword()"
+          @input="loginPassword.set(readEventText($event))"
+        />
+      </SettingsRow>
+      <SettingsRow label="Display Name" description="Optional label shown in the sidebar." setting="login-name" keywords="name label">
+        <TextInput
+          class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
+          style="border-color: separator"
+          placeholder="North Valley Farm"
+          :value="loginName()"
+          @input="loginName.set(readEventText($event))"
+        />
+      </SettingsRow>
+      <SettingsRow label="Account Sign-In" setting="login-submit">
+        <Pressable class="items-center justify-center px-[14px] h-[28px] rounded-[6px]" style="background-color: #b34614" @click="signInAccount()">
+          <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="connectBusy() ? 'Signing In...' : 'Sign In'" />
+        </Pressable>
+      </SettingsRow>
+    </SettingsGroup>
+
+    <SettingsGroup header="Manual Token Connection" footer="Optional: paste a Bearer API token or connect to a self-hosted instance in demo mode.">
+      <SettingsRow label="API Token" setting="manual-token" keywords="bearer token api">
+        <TextInput
+          class="px-[8px] h-[28px] w-[240px] text-[12px] border rounded-[6px]"
+          style="border-color: separator"
+          placeholder="Optional Bearer token..."
+          :secure="true"
+          :value="manualToken()"
+          @input="manualToken.set(readEventText($event))"
+        />
+      </SettingsRow>
+      <SettingsRow label="Save Host" setting="manual-save">
+        <Pressable class="items-center justify-center px-[14px] h-[28px] border rounded-[6px]" style="border-color: separator" @click="saveManualConnection()">
+          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Save Holding'" />
+        </Pressable>
+      </SettingsRow>
+    </SettingsGroup>
+  </SettingsPane>
+
+  <SettingsPane id="discovery" title="Local Projects" keywords="dotenv env folders scan stacks">
+    <SettingsGroup header="Automatic Discovery" footer="Reads OPENFARM_URL and OPENFARM_API_TOKEN from local .env and .env.local files.">
+      <SettingsRow
+        label="Auto-discover local Open Farming configs"
+        description="Scan local project folders on launch."
+        symbol="sparkle.magnifyingglass"
+        tone="green"
+        setting="auto-scan"
+        keywords="auto scan launch dotenv"
+      >
+        <Switch variant="mac" :checked="autoScan()" @change="toggleAutoScan($event)" />
+      </SettingsRow>
+    </SettingsGroup>
+
+    <SettingsGroup header="Watched Folders" footer="Depth-limited scan that skips node_modules, .git, storage, and build directories.">
+      <SettingsRow
+        :for="root in scanRoots()"
+        :key="root"
+        :label="root"
+        symbol="folder.fill"
+        tone="grey"
+        :setting="'root-' + root"
+      >
+        <Pressable class="items-center justify-center px-[8px] h-[24px] rounded-[6px]" @click="removeScanRoot(root)">
+          <Text class="h-[15px] text-[12px] text-center" style="color: #e2571e" :text="'Remove'" />
+        </Pressable>
+      </SettingsRow>
+      <SettingsRow label="Add folder" description="Path such as ~/Code or ~/Work" setting="add-root" keywords="add folder path">
+        <View class="flex-row gap-[6px] items-center">
+          <TextInput
+            class="px-[8px] h-[26px] w-[180px] text-[12px] border rounded-[6px]"
+            style="border-color: separator"
+            placeholder="~/Code/Apps"
+            :value="newRootInput()"
+            @input="newRootInput.set(readEventText($event))"
+          />
+          <Pressable class="items-center justify-center px-[10px] h-[26px] rounded-[6px]" style="background-color: #b34614" @click="addScanRoot()">
+            <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="'Add'" />
+          </Pressable>
+        </View>
+      </SettingsRow>
+      <SettingsRow label="Reset default folders" setting="reset-roots">
+        <Pressable class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]" style="border-color: separator" @click="resetScanRoots()">
+          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Restore Defaults'" />
+        </Pressable>
+      </SettingsRow>
+    </SettingsGroup>
+  </SettingsPane>
+
+  <SettingsPane id="general" title="General" keywords="refresh interval login startup version">
+    <SettingsGroup header="Sync & Startup">
+      <SettingsRow label="Auto-refresh interval" description="Keep detections, flights, and field telemetry synced while Open Farming is open." setting="refresh-interval" keywords="poll refresh interval">
+        <View class="flex-row gap-[4px] items-center">
+          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 0 ? 'background-color: #b34614' : 'background-color: #80808020'" @click="setRefreshSec(0)">
+            <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 0 ? 'color: #ffffff' : 'color: label'" :text="'Off'" />
+          </Pressable>
+          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 30 ? 'background-color: #b34614' : 'background-color: #80808020'" @click="setRefreshSec(30)">
+            <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 30 ? 'color: #ffffff' : 'color: label'" :text="'30s'" />
+          </Pressable>
+          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 60 ? 'background-color: #b34614' : 'background-color: #80808020'" @click="setRefreshSec(60)">
+            <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 60 ? 'color: #ffffff' : 'color: label'" :text="'60s'" />
+          </Pressable>
+          <Pressable class="items-center justify-center px-[9px] h-[26px] rounded-[6px]" :style="refreshIntervalSec() === 300 ? 'background-color: #b34614' : 'background-color: #80808020'" @click="setRefreshSec(300)">
+            <Text class="h-[14px] font-medium text-[11px] text-center" :style="refreshIntervalSec() === 300 ? 'color: #ffffff' : 'color: label'" :text="'5m'" />
+          </Pressable>
+        </View>
+      </SettingsRow>
+      <SettingsRow label="Launch Open Farming at login" description="Start Open Farming automatically when you sign in to macOS." setting="launch-at-login" keywords="login startup">
+        <Switch variant="mac" :checked="launchAtLogin()" @change="toggleLaunchAtLogin($event)" />
+      </SettingsRow>
+    </SettingsGroup>
+
+    <SettingsGroup :if="canSelfUpdate()" header="Software Update">
+      <SettingsUpdateRow
+        appName="Open Farming"
+        symbol="arrow.down.circle.fill"
+        tone="blue"
+        :status="updateStatus()"
+        @check="checkForUpdates()"
+        @install="installUpdate()"
+        @relaunch="relaunchForUpdate()"
+      />
+    </SettingsGroup>
+
+    <SettingsGroup header="Keyboard Shortcuts">
+      <SettingsRow label="Switch sections" description="Jump between Overview, Detections, Flights, Fields, Capabilities, and Herding." setting="shortcut-sections" keywords="keyboard shortcut cmd">
+        <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="'⌘1 to ⌘6'" />
+      </SettingsRow>
+      <SettingsRow label="Quick holding switcher" description="Open the searchable holding switcher in the sidebar." setting="shortcut-switcher" keywords="keyboard shortcut switch holding">
+        <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="'⌘K'" />
+      </SettingsRow>
+      <SettingsRow label="Refresh live telemetry" description="Fetch the latest field detections, flights, and capabilities." setting="shortcut-refresh" keywords="keyboard shortcut reload refresh">
+        <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="'⌘R'" />
+      </SettingsRow>
+      <SettingsRow label="Open web console" description="Launch the active holding in your default browser." setting="shortcut-web" keywords="keyboard shortcut browser web">
+        <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="'⌘⇧O'" />
+      </SettingsRow>
+    </SettingsGroup>
+
+    <SettingsGroup header="About">
+      <SettingsRow label="Version" :description="appVersion" setting="version" keywords="version build" />
+      <SettingsRow label="Open Farming Web Console" description="Open the full Open Farming dashboard in your browser." setting="web-dashboard">
+        <Pressable class="items-center justify-center px-[10px] h-[26px] border rounded-[6px]" style="border-color: separator" @click="openExternalUrl(dashboardUrl())">
+          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Open Web'" />
+        </Pressable>
+      </SettingsRow>
+    </SettingsGroup>
+  </SettingsPane>
+</SettingsWindow>

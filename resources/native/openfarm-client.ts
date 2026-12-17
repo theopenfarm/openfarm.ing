@@ -1,0 +1,668 @@
+import type { LocalDiscoverySnapshot } from './desktop-sync'
+import {
+  deleteLocalProject,
+  fetchLocalDiscoverySnapshot,
+  notifyOtherWindows,
+  openNativeSettingsWindow,
+  postSaveLocalProject,
+  postSelectLocalProject,
+  readCraftStorage,
+  saveDesktopDiscoverySettings,
+  writeCraftStorage,
+} from './desktop-sync'
+
+export const DEFAULT_OPENFARM_URL = 'https://openfarm.ing'
+const STORE_KEY = 'openfarm.native.profiles.v1'
+
+export interface FarmProfile {
+  id: string
+  name: string
+  url: string
+  token: string
+  farm?: string
+  source?: 'saved' | 'stacks' | 'env' | 'default'
+  localPath?: string
+  updatedAt?: string
+}
+
+export interface FarmProfileStore {
+  activeId: string
+  profiles: FarmProfile[]
+}
+
+export interface FarmInfo {
+  id: number
+  name: string
+  region: string
+  hectares: number
+  segment: string
+}
+
+export interface FarmField {
+  id: number
+  name: string
+  crop: string
+  hectares: number
+  status: string
+  lastFlown: string
+  detections: number
+  treatedHectares: number
+}
+
+export interface FarmFlight {
+  id: number
+  field: string
+  purpose: string
+  status: string
+  flownOn: string
+  hectares: number
+  detections: number
+}
+
+export interface FarmDetection {
+  id: number
+  kind: string
+  label: string
+  severity: string
+  status: string
+  field: string
+  foundOn: string
+  confidence?: number
+  hectares?: number
+}
+
+export interface ManagedCapability {
+  slug: string
+  name: string
+  category: string
+  tagline: string
+  status: 'active' | 'paused' | 'requested' | 'off'
+  cadenceDays: number
+  fieldNames: string[]
+  lastFlown: string
+  flights: number
+}
+
+export interface CapabilityGroup {
+  key: string
+  capabilities: ManagedCapability[]
+}
+
+export interface HerdingMoveItem {
+  id: number
+  herdName: string
+  fromField: string
+  toField: string
+  status: string
+  scheduledFor?: string
+  completedAt?: string
+  welfareScore?: number
+  notes?: string
+}
+
+export interface FarmDashboardData {
+  authenticated: boolean
+  mode: 'live' | 'demo'
+  fetchedAt: string
+  user: { id: number, name: string, email: string } | null
+  farm: FarmInfo | null
+  farms: FarmInfo[]
+  totals: {
+    fields: number
+    hectares: number
+    detections: number
+    treatedHectares: number
+  }
+  fields: FarmField[]
+  flights: FarmFlight[]
+  detections: FarmDetection[]
+  capabilities: CapabilityGroup[]
+  herdingMoves: HerdingMoveItem[]
+}
+
+export type DetectionSortMode = 'recent' | 'severity' | 'field'
+
+function defaultProfile(): FarmProfile {
+  return {
+    id: 'openfarming:openfarm.ing:default',
+    name: 'Open Farming',
+    url: DEFAULT_OPENFARM_URL,
+    token: '',
+    farm: 'openfarm.ing',
+    source: 'default',
+  }
+}
+
+export function normalizeFarmUrl(raw: string): string {
+  const trimmed = String(raw || '').trim().replace(/\/+$/, '')
+  if (!trimmed)
+    return DEFAULT_OPENFARM_URL
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+}
+
+export function loadProfiles(): FarmProfileStore {
+  const raw = readCraftStorage(STORE_KEY)
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Partial<FarmProfileStore>
+      const list = Array.isArray(parsed.profiles) && parsed.profiles.length > 0
+        ? parsed.profiles
+        : [defaultProfile()]
+      const activeId = typeof parsed.activeId === 'string' && list.some(p => p.id === parsed.activeId)
+        ? parsed.activeId
+        : list[0]!.id
+      return { activeId, profiles: list }
+    }
+    catch {}
+  }
+  const fallback = defaultProfile()
+  return { activeId: fallback.id, profiles: [fallback] }
+}
+
+function saveStore(store: FarmProfileStore): void {
+  writeCraftStorage(STORE_KEY, JSON.stringify(store))
+}
+
+export function activeProfile(): FarmProfile {
+  const store = loadProfiles()
+  return store.profiles.find(p => p.id === store.activeId) ?? store.profiles[0] ?? defaultProfile()
+}
+
+export function selectProfile(id: string): FarmProfile | null {
+  const store = loadProfiles()
+  const match = store.profiles.find(p => p.id === id)
+  if (!match)
+    return null
+  store.activeId = match.id
+  saveStore(store)
+  void postSelectLocalProject(match.id)
+  notifyOtherWindows({ type: 'of:sync', reason: 'select' })
+  return match
+}
+
+export function saveFarmProfile(input: {
+  url: string
+  token: string
+  farm?: string
+  name?: string
+}): FarmProfile {
+  const store = loadProfiles()
+  const url = normalizeFarmUrl(input.url)
+  const host = url.replace(/^https?:\/\//i, '').replace(/[^\w.-]+/g, '-')
+  const farm = (input.farm || '').trim()
+  const name = (input.name || '').trim() || farm || host
+  const slug = (farm || name || 'default').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'default'
+  const id = `openfarming:${host}:${slug}`
+  const profile: FarmProfile = {
+    id,
+    name,
+    url,
+    token: input.token.trim(),
+    ...(farm ? { farm } : {}),
+    source: 'saved',
+    updatedAt: new Date().toISOString(),
+  }
+  store.profiles = [...store.profiles.filter(p => p.id !== id), profile]
+  store.activeId = id
+  saveStore(store)
+  void postSaveLocalProject({ url, token: profile.token, farm, name })
+  notifyOtherWindows({ type: 'of:sync', reason: 'save' })
+  return profile
+}
+
+export function removeProfile(id: string): void {
+  const store = loadProfiles()
+  store.profiles = store.profiles.filter(p => p.id !== id)
+  if (store.profiles.length === 0)
+    store.profiles = [defaultProfile()]
+  if (!store.profiles.some(p => p.id === store.activeId))
+    store.activeId = store.profiles[0]!.id
+  saveStore(store)
+  void deleteLocalProject(id)
+  notifyOtherWindows({ type: 'of:sync', reason: 'remove' })
+}
+
+export async function syncLocalFarmProjects(forceRescan = false): Promise<{ store: FarmProfileStore, snapshot: LocalDiscoverySnapshot }> {
+  const snapshot = await fetchLocalDiscoverySnapshot(forceRescan)
+  const store = loadProfiles()
+  if (snapshot.agentAvailable && snapshot.profiles.length > 0) {
+    const byId = new Map<string, FarmProfile>()
+    for (const p of snapshot.profiles) {
+      byId.set(p.id, {
+        id: p.id,
+        name: p.name,
+        url: p.url,
+        token: p.token || '',
+        farm: p.farm,
+        source: p.source,
+        localPath: p.localPath,
+        updatedAt: p.updatedAt,
+      })
+    }
+    for (const local of store.profiles) {
+      if (local.source === 'saved' || local.token)
+        byId.set(local.id, local)
+    }
+    store.profiles = [...byId.values()]
+    if (!store.profiles.some(p => p.id === store.activeId))
+      store.activeId = snapshot.activeProfileId || store.profiles[0]!.id
+    saveStore(store)
+  }
+  return { store, snapshot }
+}
+
+export async function updateDiscoverySettings(input: {
+  autoScan?: boolean
+  scanRoots?: string[]
+  refreshIntervalSec?: number
+  resetRoots?: boolean
+}): Promise<{ store: FarmProfileStore, snapshot: LocalDiscoverySnapshot }> {
+  const snapshot = await saveDesktopDiscoverySettings(input)
+  const store = loadProfiles()
+  return { store, snapshot }
+}
+
+function authHeaders(profile: FarmProfile): Record<string, string> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (profile.token)
+    headers.Authorization = `Bearer ${profile.token}`
+  return headers
+}
+
+function formatClock(iso?: string): string {
+  const date = iso ? new Date(iso) : new Date()
+  if (Number.isNaN(date.getTime()))
+    return ''
+  return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+export async function fetchFarmDashboard(profile: FarmProfile): Promise<FarmDashboardData> {
+  const baseUrl = normalizeFarmUrl(profile.url)
+  const headers = authHeaders(profile)
+
+  const nativeRes = await fetch(`${baseUrl}/api/native/dashboard`, { headers }).catch(() => null)
+  if (nativeRes && nativeRes.ok) {
+    const data = await nativeRes.json() as Partial<FarmDashboardData>
+    return {
+      authenticated: Boolean(data.authenticated),
+      mode: data.mode === 'live' ? 'live' : 'demo',
+      fetchedAt: formatClock(data.fetchedAt),
+      user: data.user ?? null,
+      farm: data.farm ?? null,
+      farms: Array.isArray(data.farms) ? data.farms : [],
+      totals: data.totals ?? { fields: 0, hectares: 0, detections: 0, treatedHectares: 0 },
+      fields: Array.isArray(data.fields) ? data.fields : [],
+      flights: Array.isArray(data.flights) ? data.flights : [],
+      detections: Array.isArray(data.detections) ? data.detections : [],
+      capabilities: Array.isArray(data.capabilities) ? data.capabilities : [],
+      herdingMoves: Array.isArray(data.herdingMoves) ? data.herdingMoves : [],
+    }
+  }
+
+  // Graceful fallback to public endpoints (/api/field-report + /api/features)
+  const [reportRes, featuresRes] = await Promise.all([
+    fetch(`${baseUrl}/api/field-report`, { headers }).catch(() => null),
+    fetch(`${baseUrl}/api/features`, { headers }).catch(() => null),
+  ])
+
+  const reportPayload = reportRes && reportRes.ok ? await reportRes.json().catch(() => null) as any : null
+  const featuresPayload = featuresRes && featuresRes.ok ? await featuresRes.json().catch(() => null) as any : null
+  const report = reportPayload?.data ?? null
+  const featureList: any[] = Array.isArray(featuresPayload?.data) ? featuresPayload.data : []
+
+  if (!report && featureList.length === 0)
+    throw new Error(`Unable to reach ${baseUrl}. Check your network connection or host URL.`)
+
+  const fieldName = typeof report?.field === 'string' ? report.field : String(report?.field?.name ?? 'North Parcel')
+  const cropName = typeof report?.crop === 'string' ? report.crop : String(report?.field?.crop ?? 'Winter Wheat')
+  const hectares = Number(report?.hectares ?? report?.field?.hectares ?? 42)
+  const flownAt = String(report?.flownAt ?? report?.mission?.flownAt ?? '')
+  const treatedHectares = Number(report?.treatedHectares ?? report?.treatment?.treatedHectares ?? 0)
+  const farmName = typeof report?.farm === 'string' ? report.farm : String(report?.farm?.name ?? 'Open Farming')
+  const farmRegion = typeof report?.region === 'string' ? report.region : String(report?.farm?.region ?? '')
+
+  const fields: FarmField[] = report
+    ? [{
+        id: 1,
+        name: fieldName,
+        crop: cropName,
+        hectares,
+        status: 'active',
+        lastFlown: flownAt,
+        detections: Array.isArray(report.detections) ? report.detections.length : 0,
+        treatedHectares,
+      }]
+    : []
+
+  const flights: FarmFlight[] = report
+    ? [{
+        id: 1,
+        field: fieldName,
+        purpose: String(report.mission?.purpose ?? 'weed-mapping'),
+        status: String(report.mission?.status ?? 'complete'),
+        flownOn: flownAt,
+        hectares: Number(report.mission?.hectaresCovered ?? hectares),
+        detections: Array.isArray(report.detections) ? report.detections.length : 0,
+      }]
+    : []
+
+  const detections: FarmDetection[] = Array.isArray(report?.detections)
+    ? report.detections.map((item: any, idx: number) => ({
+        id: idx + 1,
+        kind: String(item.kind ?? 'weed'),
+        label: String(item.label ?? 'Detection'),
+        severity: String(item.severity ?? 'medium'),
+        status: 'open',
+        field: fieldName,
+        foundOn: flownAt,
+        confidence: Number(item.confidence ?? 0.92),
+        hectares: Number(item.hectares ?? ((item.area_m2 ?? 0) / 10_000)),
+      }))
+    : []
+
+  const capabilities: CapabilityGroup[] = ['detect', 'act', 'operate'].map(key => ({
+    key,
+    capabilities: featureList
+      .filter(f => String(f.category ?? '') === key)
+      .map((f, idx) => ({
+        slug: String(f.slug ?? ''),
+        name: String(f.name ?? ''),
+        category: key,
+        tagline: String(f.tagline ?? ''),
+        status: idx < 2 ? 'active' as const : 'off' as const,
+        cadenceDays: 14,
+        fieldNames: [],
+        lastFlown: idx < 2 ? flownAt : '',
+        flights: idx < 2 ? 1 : 0,
+      })),
+  })).filter(g => g.capabilities.length > 0)
+
+  return {
+    authenticated: false,
+    mode: 'demo',
+    fetchedAt: formatClock(),
+    user: null,
+    farm: report
+      ? {
+          id: 0,
+          name: `${farmName} (Sample)`,
+          region: farmRegion,
+          hectares,
+          segment: 'arable',
+        }
+      : {
+          id: 0,
+          name: 'Open Farming',
+          region: 'openfarm.ing',
+          hectares: 0,
+          segment: 'arable',
+        },
+    farms: [],
+    totals: {
+      fields: fields.length,
+      hectares: fields.reduce((sum, f) => sum + f.hectares, 0),
+      detections: detections.length,
+      treatedHectares: fields.reduce((sum, f) => sum + f.treatedHectares, 0),
+    },
+    fields,
+    flights,
+    detections,
+    capabilities,
+    herdingMoves: [],
+  }
+}
+
+export async function signInToOpenFarming(
+  hostUrl: string,
+  email: string,
+  password: string,
+  displayName?: string,
+): Promise<{ profile: FarmProfile, message: string }> {
+  const baseUrl = normalizeFarmUrl(hostUrl)
+  const res = await fetch(`${baseUrl}/api/auth/sign-in`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+    body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
+  })
+  const body = await res.json().catch(() => ({})) as { success?: boolean, token?: string, message?: string, requires_two_factor?: boolean }
+  if (body.requires_two_factor)
+    throw new Error('This account requires 2FA. Paste an API token in Manual Connection or sign in on the web.')
+  if (!res.ok || !body.token)
+    throw new Error(body.message || 'Sign-in failed. Verify your email, password, and host URL.')
+
+  const profile = saveFarmProfile({
+    url: baseUrl,
+    token: body.token,
+    farm: email.trim().toLowerCase(),
+    name: displayName?.trim() || email.split('@')[0] || 'My Farm',
+  })
+  return { profile, message: `Signed in to ${profile.name}.` }
+}
+
+export async function testFarmConnection(profile: FarmProfile): Promise<{
+  ok: boolean
+  latencyMs: number
+  mode?: string
+  detectionCount?: number
+  error?: string
+}> {
+  const started = Date.now()
+  try {
+    const data = await fetchFarmDashboard(profile)
+    return {
+      ok: true,
+      latencyMs: Date.now() - started,
+      mode: data.mode,
+      detectionCount: data.detections.length,
+    }
+  }
+  catch (err) {
+    return {
+      ok: false,
+      latencyMs: Date.now() - started,
+      error: err instanceof Error ? err.message : 'Connection failed',
+    }
+  }
+}
+
+export async function updateDetectionStatus(
+  profile: FarmProfile,
+  detectionId: number,
+  intent: 'treated' | 'dismiss' | 'reopen',
+): Promise<{ ok: boolean, status: string }> {
+  const baseUrl = normalizeFarmUrl(profile.url)
+  const res = await fetch(`${baseUrl}/api/native/detections/${encodeURIComponent(String(detectionId))}`, {
+    method: 'POST',
+    headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ intent }),
+  })
+  const body = await res.json().catch(() => ({})) as { ok?: boolean, status?: string, message?: string }
+  if (!res.ok || !body.ok)
+    throw new Error(body.message || 'Sign in to your holding to update detections.')
+  return { ok: true, status: body.status || intent }
+}
+
+export async function scheduleFarmFlight(
+  profile: FarmProfile,
+  fieldId: number,
+  purpose: string,
+): Promise<{ ok: boolean, status: string }> {
+  const baseUrl = normalizeFarmUrl(profile.url)
+  const res = await fetch(`${baseUrl}/api/native/flights`, {
+    method: 'POST',
+    headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ field_id: fieldId, purpose }),
+  })
+  const body = await res.json().catch(() => ({})) as { ok?: boolean, status?: string, message?: string }
+  if (!res.ok || !body.ok)
+    throw new Error(body.message || 'Sign in to your holding to schedule flights.')
+  return { ok: true, status: body.status || 'scheduled' }
+}
+
+export async function cancelFarmFlight(
+  profile: FarmProfile,
+  flightId: number,
+): Promise<{ ok: boolean }> {
+  const baseUrl = normalizeFarmUrl(profile.url)
+  const res = await fetch(`${baseUrl}/api/native/flights/${encodeURIComponent(String(flightId))}/cancel`, {
+    method: 'POST',
+    headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
+  })
+  const body = await res.json().catch(() => ({})) as { ok?: boolean, message?: string }
+  if (!res.ok || !body.ok)
+    throw new Error(body.message || 'Could not cancel scheduled flight.')
+  return { ok: true }
+}
+
+export async function updateFarmCapability(
+  profile: FarmProfile,
+  slug: string,
+  intent: 'enable' | 'pause' | 'disable',
+  cadenceDays = 14,
+): Promise<{ ok: boolean, status: string }> {
+  const baseUrl = normalizeFarmUrl(profile.url)
+  const res = await fetch(`${baseUrl}/api/native/capabilities`, {
+    method: 'POST',
+    headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ slug, intent, cadence_days: cadenceDays }),
+  })
+  const body = await res.json().catch(() => ({})) as { ok?: boolean, status?: string, message?: string }
+  if (!res.ok || !body.ok)
+    throw new Error(body.message || 'Sign in to your holding to update capabilities.')
+  return { ok: true, status: body.status || intent }
+}
+
+export async function runHerdingAction(
+  profile: FarmProfile,
+  moveId: number,
+  action: 'authorise' | 'start' | 'complete' | 'abort',
+): Promise<{ ok: boolean }> {
+  const baseUrl = normalizeFarmUrl(profile.url)
+  const res = await fetch(`${baseUrl}/api/herding/${encodeURIComponent(String(moveId))}/${action}`, {
+    method: 'POST',
+    headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
+  })
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({})) as { message?: string }
+    throw new Error(body.message || `Could not ${action} herding move.`)
+  }
+  return { ok: true }
+}
+
+export function computeReadinessScore(detections: FarmDetection[], flights: FarmFlight[]): number {
+  const open = detections.filter(d => d.status === 'open')
+  const high = open.filter(d => d.severity === 'high' || d.severity === 'critical').length
+  const med = open.filter(d => d.severity === 'medium').length
+  const penalty = Math.min(60, high * 12 + med * 5 + Math.max(0, open.length - high - med) * 2)
+  const bonus = flights.some(f => f.status === 'complete') ? 4 : 0
+  return Math.max(20, Math.min(100, 100 - penalty + bonus))
+}
+
+export function formatCount(value: number): string {
+  const n = Number(value) || 0
+  if (n >= 1_000_000)
+    return `${(n / 1_000_000).toFixed(1)}M`
+  if (n >= 1000)
+    return `${(n / 1000).toFixed(1)}k`
+  return String(Math.round(n))
+}
+
+export function formatHectares(value: number): string {
+  const n = Number(value) || 0
+  if (n === 0)
+    return '0 ha'
+  return `${n >= 10 ? Math.round(n) : Number(n.toFixed(1))} ha`
+}
+
+export function maskToken(token: string): string {
+  const clean = String(token || '').trim()
+  if (!clean)
+    return 'Demo mode (no token)'
+  if (clean.length <= 10)
+    return '••••••••'
+  return `${clean.slice(0, 6)}••••${clean.slice(-4)}`
+}
+
+export function sortDetections(items: FarmDetection[], mode: DetectionSortMode): FarmDetection[] {
+  const rank = (sev: string): number => {
+    const s = sev.toLowerCase()
+    if (s === 'critical' || s === 'high')
+      return 3
+    if (s === 'medium')
+      return 2
+    return 1
+  }
+  return [...items].sort((a, b) => {
+    if (mode === 'severity')
+      return rank(b.severity) - rank(a.severity) || b.id - a.id
+    if (mode === 'field')
+      return a.field.localeCompare(b.field) || b.id - a.id
+    return b.id - a.id
+  })
+}
+
+export function buildFieldDigestMarkdown(
+  detections: FarmDetection[],
+  meta: { farmName: string, hostUrl: string, filterLabel: string },
+): string {
+  const lines = [
+    `# ${meta.farmName} - Field Detections (${meta.filterLabel})`,
+    `Source: ${meta.hostUrl}`,
+    '',
+  ]
+  for (const d of detections.slice(0, 25))
+    lines.push(`- [${d.severity.toUpperCase()}] ${d.label} (${d.kind}) in ${d.field} - ${d.status} (${d.foundOn || 'recent'})`)
+  return lines.join('\n')
+}
+
+export function readEventText(ev: unknown): string {
+  if (typeof ev === 'string')
+    return ev
+  if (ev && typeof ev === 'object') {
+    const rec = ev as Record<string, any>
+    if (typeof rec.value === 'string')
+      return rec.value
+    if (typeof rec.text === 'string')
+      return rec.text
+    if (typeof rec.target?.value === 'string')
+      return rec.target.value
+  }
+  return ''
+}
+
+export function openExternalUrl(url: string): void {
+  const target = String(url || '').trim()
+  if (!target)
+    return
+  try {
+    const craft = (globalThis as Record<string, any>).craft
+    if (typeof craft?.shell?.openExternal === 'function') {
+      void craft.shell.openExternal(target)
+      return
+    }
+    if (typeof craft?.desktop?.openExternal === 'function') {
+      void craft.desktop.openExternal(target)
+      return
+    }
+    if (typeof craft?.linking?.openURL === 'function') {
+      void craft.linking.openURL(target)
+      return
+    }
+  }
+  catch {}
+}
+
+export function triggerHaptic(kind: 'selection' | 'success' | 'error' = 'selection'): void {
+  try {
+    const haptics = (globalThis as Record<string, any>).craft?.haptics
+    if (typeof haptics?.trigger === 'function')
+      void haptics.trigger(kind)
+    else if (typeof haptics?.impact === 'function')
+      void haptics.impact(kind === 'error' ? 'heavy' : 'light')
+  }
+  catch {}
+}
+
+export function openOpenFarmSettings(pane?: string): boolean {
+  return openNativeSettingsWindow('Open Farming', pane)
+}

@@ -1,0 +1,98 @@
+<script client>
+import type { FarmProfile } from '../openfarm-client'
+import {
+  activeProfile,
+  DEFAULT_OPENFARM_URL,
+  loadProfiles,
+  maskToken,
+  openExternalUrl,
+  readEventText,
+  selectProfile,
+  signInToOpenFarming,
+  triggerHaptic,
+} from '../openfarm-client'
+
+const profile = state<FarmProfile>(activeProfile())
+const profiles = state<FarmProfile[]>(loadProfiles().profiles)
+const hostUrl = state(profile().url || DEFAULT_OPENFARM_URL)
+const email = state('')
+const password = state('')
+const busy = state(false)
+const notice = state('')
+
+async function signIn(): Promise<void> {
+  if (!email().trim() || !password()) {
+    notice.set('Enter your email and password.')
+    return
+  }
+  triggerHaptic('selection')
+  busy.set(true)
+  notice.set('')
+  try {
+    const res = await signInToOpenFarming(hostUrl(), email(), password())
+    profile.set(res.profile)
+    profiles.set(loadProfiles().profiles)
+    password.set('')
+    notice.set(res.message)
+    triggerHaptic('success')
+  }
+  catch (err) {
+    notice.set(err instanceof Error ? err.message : 'Sign-in failed.')
+    triggerHaptic('error')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+function choose(id: string): void {
+  const picked = selectProfile(id)
+  if (!picked)
+    return
+  triggerHaptic('selection')
+  profile.set(picked)
+  profiles.set(loadProfiles().profiles)
+  notice.set(`Switched to ${picked.name}.`)
+}
+</script>
+
+<scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+  <view class="pb-5 pt-5 px-4 bg-gradient-to-br from-[#0c0f0b] to-[#2c4226] via-[#182415]">
+    <text class="font-bold text-2xl text-white">Settings</text>
+    <text class="text-white/80 text-xs" :text="profile().name + ' · ' + maskToken(profile().token)"></text>
+  </view>
+
+  <view class="gap-4 pb-6 pt-4 px-4">
+    <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+      <text class="font-semibold text-base text-neutral-900 dark:text-white">Sign In to Your Holding</text>
+      <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" placeholder="https://openfarm.ing" :value="hostUrl()" @input="hostUrl.set(readEventText($event))"></text-input>
+      <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" placeholder="farmer@example.com" :value="email()" @input="email.set(readEventText($event))"></text-input>
+      <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" placeholder="Password" :secure="true" :value="password()" @input="password.set(readEventText($event))"></text-input>
+      <a class="items-center py-3 bg-[#b34614] rounded-xl" @click="signIn">
+        <text class="font-semibold text-sm text-white" :text="busy() ? 'Signing In...' : 'Sign In'"></text>
+      </a>
+      @if(notice())
+        <text class="font-medium text-[#f0762f] text-xs" :text="notice()"></text>
+      @endif
+    </view>
+
+    <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
+      <view class="px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
+        <text class="font-semibold text-neutral-900 text-sm dark:text-white">Saved Holdings</text>
+      </view>
+      @foreach(profiles() as item)
+        <a class="flex-row items-center justify-between px-4 py-3 border-b border-neutral-100 dark:border-neutral-800" @click="choose(item.id)">
+          <view>
+            <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="item.name"></text>
+            <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="item.url.replace(/^https?:\/\//, '')"></text>
+          </view>
+          <text class="font-semibold text-[#4a6b3f] text-xs" :text="profile().id === item.id ? 'Active' : 'Use'"></text>
+        </a>
+      @endforeach
+    </view>
+
+    <a class="items-center py-3 bg-white dark:bg-[#151a13] rounded-xl" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard')">
+      <text class="font-semibold text-neutral-900 text-sm dark:text-white">Open Web Console</text>
+    </a>
+  </view>
+</scroll-view>

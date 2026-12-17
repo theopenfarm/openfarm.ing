@@ -1,0 +1,1619 @@
+<script client>
+import type {
+  CapabilityGroup,
+  DetectionSortMode,
+  FarmDetection,
+  FarmField,
+  FarmFlight,
+  FarmInfo,
+  FarmProfile,
+  HerdingMoveItem,
+  ManagedCapability,
+} from '../openfarm-client'
+import {
+  activeProfile,
+  buildFieldDigestMarkdown,
+  cancelFarmFlight,
+  computeReadinessScore,
+  DEFAULT_OPENFARM_URL,
+  fetchFarmDashboard,
+  formatCount,
+  formatHectares,
+  loadProfiles,
+  openExternalUrl,
+  openOpenFarmSettings,
+  readEventText,
+  runHerdingAction,
+  scheduleFarmFlight,
+  selectProfile,
+  signInToOpenFarming,
+  sortDetections,
+  syncLocalFarmProjects,
+  updateDetectionStatus,
+  updateFarmCapability,
+} from '../openfarm-client'
+import {
+  copyToClipboard,
+  getDesktopUpdateStatus,
+  getRefreshIntervalSec,
+  onDesktopCommand,
+  onDesktopMessage,
+  onDesktopUpdateChange,
+  setNativeAppMenus,
+  sourceLabel,
+} from '../desktop-sync'
+
+type Section = 'overview' | 'detections' | 'flights' | 'fields' | 'capabilities' | 'herding'
+
+interface SectionTheme {
+  canvasFrom: string
+  canvasVia: string
+  canvasTo: string
+  accent: string
+  accentSoft: string
+  badgeText: string
+}
+
+const SECTION_THEMES: Record<Section, SectionTheme> = {
+  overview: {
+    canvasFrom: '#0c0f0b',
+    canvasVia: '#182415',
+    canvasTo: '#2c4226',
+    accent: '#f0762f',
+    accentSoft: '#f0762f26',
+    badgeText: '#94380d',
+  },
+  detections: {
+    canvasFrom: '#0c0f0b',
+    canvasVia: '#2b180e',
+    canvasTo: '#592c14',
+    accent: '#f0762f',
+    accentSoft: '#f0762f26',
+    badgeText: '#94380d',
+  },
+  flights: {
+    canvasFrom: '#0c0f0b',
+    canvasVia: '#142419',
+    canvasTo: '#23442c',
+    accent: '#f0762f',
+    accentSoft: '#f0762f26',
+    badgeText: '#142419',
+  },
+  fields: {
+    canvasFrom: '#0c0f0b',
+    canvasVia: '#1a2815',
+    canvasTo: '#354f2a',
+    accent: '#7ba36e',
+    accentSoft: '#7ba36e28',
+    badgeText: '#1a2815',
+  },
+  capabilities: {
+    canvasFrom: '#0c0f0b',
+    canvasVia: '#1a2018',
+    canvasTo: '#2f3d28',
+    accent: '#f0762f',
+    accentSoft: '#f0762f26',
+    badgeText: '#1a2018',
+  },
+  herding: {
+    canvasFrom: '#0c0f0b',
+    canvasVia: '#221c14',
+    canvasTo: '#453421',
+    accent: '#f0762f',
+    accentSoft: '#f0762f26',
+    badgeText: '#221c14',
+  },
+}
+
+const activeSection = state<Section>('overview')
+const activeTheme = derived(() => SECTION_THEMES[activeSection()])
+const rootCanvasStyle = derived(() => {
+  const t = activeTheme()
+  return `gradient-direction: to-br; gradient-from: ${t.canvasFrom}; gradient-via: ${t.canvasVia}; gradient-to: ${t.canvasTo}`
+})
+
+const profile = state<FarmProfile>(activeProfile())
+const profiles = state<FarmProfile[]>(loadProfiles().profiles)
+const loading = state(false)
+const errorText = state('')
+const fetchedAt = state('')
+const authMode = state<'live' | 'demo'>('demo')
+const farmInfo = state<FarmInfo | null>(null)
+const totals = state({ fields: 0, hectares: 0, detections: 0, treatedHectares: 0 })
+const fields = state<FarmField[]>([])
+const flights = state<FarmFlight[]>([])
+const detections = state<FarmDetection[]>([])
+const capabilityGroups = state<CapabilityGroup[]>([])
+const herdingMoves = state<HerdingMoveItem[]>([])
+
+const switcherOpen = state(false)
+const workspaceSearch = state('')
+const hasPendingUpdate = state(false)
+const actionBusy = state(false)
+const actionFeedback = state('')
+
+// Detection filters & inspector
+const detStatusFilter = state<'open' | 'treated' | 'dismissed' | 'all'>('open')
+const detSeverityFilter = state<'all' | 'high' | 'medium' | 'low'>('all')
+const detSortBy = state<DetectionSortMode>('recent')
+const detSearch = state('')
+const selectedDetectionId = state<number>(0)
+const digestCopied = state(false)
+const resetDigestCopied = useTimeout(() => digestCopied.set(false), 1800)
+resetDigestCopied.stop()
+
+// Flight filters & inspector
+const flightStatusFilter = state<'all' | 'scheduled' | 'complete' | 'cancelled'>('all')
+const flightSearch = state('')
+const selectedFlightId = state<number>(0)
+const schedulePurpose = state('weed-mapping')
+
+// Field inspector
+const fieldSearch = state('')
+const selectedFieldId = state<number>(0)
+
+// Capability filter & inspector
+const capCategoryFilter = state<'all' | 'detect' | 'act' | 'operate'>('all')
+const selectedCapSlug = state('')
+
+// Herding inspector
+const selectedHerdingId = state<number>(0)
+
+// Inline quick sign-in form
+const showQuickSignIn = state(false)
+const signInUrl = state(profile().url || DEFAULT_OPENFARM_URL)
+const signInEmail = state('')
+const signInPassword = state('')
+const signInNotice = state('')
+
+const resetFeedback = useTimeout(() => actionFeedback.set(''), 2800)
+resetFeedback.stop()
+
+function notifyAction(msg: string): void {
+  actionFeedback.set(msg)
+  resetFeedback.start()
+}
+
+const profileName = derived(() => farmInfo()?.name || profile().name || 'Open Farming')
+const profileHost = derived(() => (profile().url || DEFAULT_OPENFARM_URL).replace(/^https?:\/\//, ''))
+const profileConsoleUrl = derived(() => `${profile().url || DEFAULT_OPENFARM_URL}/dashboard`)
+
+const filteredProfiles = derived(() => {
+  const q = workspaceSearch().trim().toLowerCase()
+  if (!q)
+    return profiles()
+  return profiles().filter(p =>
+    p.name.toLowerCase().includes(q)
+    || p.url.toLowerCase().includes(q)
+    || (p.farm || '').toLowerCase().includes(q),
+  )
+})
+
+const openDetectionsCount = derived(() => detections().filter(d => d.status === 'open').length)
+const treatedDetectionsCount = derived(() => detections().filter(d => d.status === 'treated').length)
+const dismissedDetectionsCount = derived(() => detections().filter(d => d.status === 'dismissed').length)
+const scheduledFlightsCount = derived(() => flights().filter(f => f.status === 'scheduled').length)
+const completedFlightsCount = derived(() => flights().filter(f => f.status === 'complete').length)
+
+const allCapabilities = derived(() => capabilityGroups().flatMap(g => g.capabilities))
+const activeCapabilitiesCount = derived(() => allCapabilities().filter(c => c.status === 'active').length)
+
+const readinessScore = derived(() => computeReadinessScore(detections(), flights()))
+const readinessLabel = derived(() => {
+  const s = readinessScore()
+  if (s >= 88)
+    return 'FIELD READY'
+  if (s >= 70)
+    return 'ATTENTION'
+  return 'ACTION NEEDED'
+})
+const readinessRingColor = derived(() => {
+  const s = readinessScore()
+  if (s >= 88)
+    return '#7ba36e'
+  if (s >= 70)
+    return '#f0762f'
+  return '#e2571e'
+})
+
+const coveragePct = derived(() => {
+  const total = totals().hectares
+  if (!total || total <= 0)
+    return 0
+  return Math.min(100, Math.round((totals().treatedHectares / total) * 100))
+})
+
+const severityBreakdown = derived(() => {
+  const open = detections().filter(d => d.status === 'open')
+  const high = open.filter(d => d.severity === 'high' || d.severity === 'critical').length
+  const medium = open.filter(d => d.severity === 'medium').length
+  const low = open.filter(d => d.severity !== 'high' && d.severity !== 'critical' && d.severity !== 'medium').length
+  return { total: open.length, high, medium, low }
+})
+
+const priorityDetections = derived(() =>
+  detections()
+    .filter(d => d.status === 'open' && (d.severity === 'high' || d.severity === 'critical'))
+    .slice(0, 4),
+)
+
+const recentFlights = derived(() => flights().slice(0, 5))
+
+const filteredDetections = derived(() => {
+  const st = detStatusFilter()
+  const sev = detSeverityFilter()
+  const q = detSearch().trim().toLowerCase()
+  const list = detections().filter((item) => {
+    if (st !== 'all' && item.status !== st)
+      return false
+    if (sev === 'high' && item.severity !== 'high' && item.severity !== 'critical')
+      return false
+    if (sev === 'medium' && item.severity !== 'medium')
+      return false
+    if (sev === 'low' && (item.severity === 'high' || item.severity === 'critical' || item.severity === 'medium'))
+      return false
+    if (q) {
+      const hay = `${item.label} ${item.kind} ${item.field} ${item.severity} ${item.status}`.toLowerCase()
+      if (!hay.includes(q))
+        return false
+    }
+    return true
+  })
+  return sortDetections(list, detSortBy())
+})
+
+const selectedDetection = derived(() => {
+  const list = filteredDetections()
+  return list.find(d => d.id === selectedDetectionId()) ?? list[0] ?? null
+})
+
+const filteredFlights = derived(() => {
+  const st = flightStatusFilter()
+  const q = flightSearch().trim().toLowerCase()
+  return flights().filter((f) => {
+    if (st !== 'all' && f.status !== st)
+      return false
+    if (q) {
+      const hay = `${f.field} ${f.purpose} ${f.status} ${f.flownOn}`.toLowerCase()
+      if (!hay.includes(q))
+        return false
+    }
+    return true
+  })
+})
+
+const selectedFlight = derived(() => {
+  const list = filteredFlights()
+  return list.find(f => f.id === selectedFlightId()) ?? list[0] ?? null
+})
+
+const filteredFields = derived(() => {
+  const q = fieldSearch().trim().toLowerCase()
+  if (!q)
+    return fields()
+  return fields().filter(f =>
+    f.name.toLowerCase().includes(q)
+    || f.crop.toLowerCase().includes(q)
+    || f.status.toLowerCase().includes(q),
+  )
+})
+
+const selectedField = derived(() => {
+  const list = filteredFields()
+  return list.find(f => f.id === selectedFieldId()) ?? list[0] ?? null
+})
+
+const filteredCapabilities = derived(() => {
+  const cat = capCategoryFilter()
+  const list = allCapabilities()
+  if (cat === 'all')
+    return list
+  return list.filter(c => c.category === cat)
+})
+
+const selectedCapability = derived(() => {
+  const list = filteredCapabilities()
+  return list.find(c => c.slug === selectedCapSlug()) ?? list[0] ?? null
+})
+
+const selectedHerding = derived(() => {
+  const list = herdingMoves()
+  return list.find(m => m.id === selectedHerdingId()) ?? list[0] ?? null
+})
+
+const sectionTitle = derived(() => {
+  const map: Record<Section, string> = {
+    overview: 'Overview',
+    detections: 'Detections',
+    flights: 'Flights & Missions',
+    fields: 'Fields & Surveys',
+    capabilities: 'Capabilities',
+    herding: 'Herding Operations',
+  }
+  return map[activeSection()]
+})
+
+const detSortLabel = derived(() => {
+  const m = detSortBy()
+  if (m === 'severity')
+    return 'Sort: Severity'
+  if (m === 'field')
+    return 'Sort: Field'
+  return 'Sort: Recent'
+})
+
+function cycleDetSort(): void {
+  const m = detSortBy()
+  detSortBy.set(m === 'recent' ? 'severity' : (m === 'severity' ? 'field' : 'recent'))
+}
+
+function toggleSwitcher(): void {
+  switcherOpen.set(!switcherOpen())
+  if (!switcherOpen())
+    workspaceSearch.set('')
+}
+
+function openSettings(pane?: string): void {
+  switcherOpen.set(false)
+  openOpenFarmSettings(pane)
+}
+
+function chooseProfile(id: string): void {
+  const picked = selectProfile(id)
+  if (!picked)
+    return
+  profile.set(picked)
+  profiles.set(loadProfiles().profiles)
+  switcherOpen.set(false)
+  workspaceSearch.set('')
+  void refresh()
+}
+
+function openDetection(item: FarmDetection): void {
+  selectedDetectionId.set(item.id)
+  detStatusFilter.set('all')
+  activeSection.set('detections')
+}
+
+function filterBySeverityFromOverview(sev: 'high' | 'medium' | 'low'): void {
+  detStatusFilter.set('open')
+  detSeverityFilter.set(sev)
+  activeSection.set('detections')
+}
+
+function clearDetectionFilters(): void {
+  detSearch.set('')
+  detStatusFilter.set('all')
+  detSeverityFilter.set('all')
+}
+
+async function copyFilteredDigest(): Promise<void> {
+  const md = buildFieldDigestMarkdown(filteredDetections(), {
+    farmName: profileName(),
+    hostUrl: profile().url || DEFAULT_OPENFARM_URL,
+    filterLabel: detStatusFilter(),
+  })
+  if (await copyToClipboard(md)) {
+    digestCopied.set(true)
+    resetDigestCopied.start()
+  }
+}
+
+async function refresh(): Promise<void> {
+  const current = activeProfile()
+  profile.set(current)
+  profiles.set(loadProfiles().profiles)
+  loading.set(true)
+  errorText.set('')
+  try {
+    const data = await fetchFarmDashboard(current)
+    authMode.set(data.mode)
+    farmInfo.set(data.farm)
+    totals.set(data.totals)
+    fields.set(data.fields)
+    flights.set(data.flights)
+    detections.set(data.detections)
+    capabilityGroups.set(data.capabilities)
+    herdingMoves.set(data.herdingMoves)
+    fetchedAt.set(data.fetchedAt)
+  }
+  catch (err) {
+    errorText.set(err instanceof Error ? err.message : 'Unable to sync Open Farming telemetry.')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+async function submitQuickSignIn(): Promise<void> {
+  if (!signInEmail().trim() || !signInPassword()) {
+    signInNotice.set('Enter your email and password to sign in.')
+    return
+  }
+  actionBusy.set(true)
+  signInNotice.set('')
+  try {
+    const res = await signInToOpenFarming(signInUrl(), signInEmail(), signInPassword())
+    profile.set(res.profile)
+    profiles.set(loadProfiles().profiles)
+    signInPassword.set('')
+    showQuickSignIn.set(false)
+    notifyAction(res.message)
+    await refresh()
+  }
+  catch (err) {
+    signInNotice.set(err instanceof Error ? err.message : 'Sign-in failed.')
+  }
+  finally {
+    actionBusy.set(false)
+  }
+}
+
+async function handleDetectionIntent(item: FarmDetection, intent: 'treated' | 'dismiss' | 'reopen'): Promise<void> {
+  if (actionBusy())
+    return
+  actionBusy.set(true)
+  try {
+    const res = await updateDetectionStatus(profile(), item.id, intent)
+    detections.set(detections().map(d => d.id === item.id ? { ...d, status: res.status } : d))
+    notifyAction(`Marked "${item.label}" as ${res.status}.`)
+  }
+  catch (err) {
+    notifyAction(err instanceof Error ? err.message : 'Could not update detection.')
+  }
+  finally {
+    actionBusy.set(false)
+  }
+}
+
+async function handleScheduleFlight(field: FarmField): Promise<void> {
+  if (actionBusy())
+    return
+  actionBusy.set(true)
+  try {
+    const res = await scheduleFarmFlight(profile(), field.id, schedulePurpose())
+    notifyAction(res.status === 'already' ? `Flight already scheduled for ${field.name}.` : `Scheduled ${schedulePurpose()} flight over ${field.name}.`)
+    await refresh()
+  }
+  catch (err) {
+    notifyAction(err instanceof Error ? err.message : 'Could not schedule flight.')
+  }
+  finally {
+    actionBusy.set(false)
+  }
+}
+
+async function handleCancelFlight(flight: FarmFlight): Promise<void> {
+  if (actionBusy())
+    return
+  actionBusy.set(true)
+  try {
+    await cancelFarmFlight(profile(), flight.id)
+    flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'cancelled' } : f))
+    notifyAction(`Cancelled scheduled flight for ${flight.field}.`)
+  }
+  catch (err) {
+    notifyAction(err instanceof Error ? err.message : 'Could not cancel flight.')
+  }
+  finally {
+    actionBusy.set(false)
+  }
+}
+
+async function handleCapabilityIntent(cap: ManagedCapability, intent: 'enable' | 'pause' | 'disable'): Promise<void> {
+  if (actionBusy())
+    return
+  actionBusy.set(true)
+  try {
+    const res = await updateFarmCapability(profile(), cap.slug, intent, cap.cadenceDays || 14)
+    capabilityGroups.set(capabilityGroups().map(group => ({
+      ...group,
+      capabilities: group.capabilities.map(c => c.slug === cap.slug ? { ...c, status: res.status as ManagedCapability['status'] } : c),
+    })))
+    notifyAction(`${cap.name} set to ${res.status}.`)
+  }
+  catch (err) {
+    notifyAction(err instanceof Error ? err.message : 'Could not update capability.')
+  }
+  finally {
+    actionBusy.set(false)
+  }
+}
+
+async function handleHerdingAction(move: HerdingMoveItem, action: 'authorise' | 'start' | 'complete' | 'abort'): Promise<void> {
+  if (actionBusy())
+    return
+  actionBusy.set(true)
+  try {
+    await runHerdingAction(profile(), move.id, action)
+    notifyAction(`Herding move #${move.id}: ${action} confirmed.`)
+    await refresh()
+  }
+  catch (err) {
+    notifyAction(err instanceof Error ? err.message : `Could not ${action} move.`)
+  }
+  finally {
+    actionBusy.set(false)
+  }
+}
+
+function severityDotColor(sev: string): string {
+  const s = (sev || '').toLowerCase()
+  if (s === 'critical' || s === 'high')
+    return '#e2571e'
+  if (s === 'medium')
+    return '#f0762f'
+  return '#7ba36e'
+}
+
+function statusPillStyle(status: string): string {
+  const s = (status || '').toLowerCase()
+  if (s === 'active' || s === 'complete' || s === 'treated' || s === 'completed')
+    return 'background-color: #4a6b3f30'
+  if (s === 'scheduled' || s === 'requested' || s === 'authorised' || s === 'open')
+    return 'background-color: #f0762f2b'
+  return 'background-color: #80808024'
+}
+
+function statusPillText(status: string): string {
+  const s = (status || '').toLowerCase()
+  if (s === 'active' || s === 'complete' || s === 'treated' || s === 'completed')
+    return 'color: #4a6b3f'
+  if (s === 'scheduled' || s === 'requested' || s === 'authorised' || s === 'open')
+    return 'color: #f0762f'
+  return 'color: secondaryLabel'
+}
+
+const autoPoller = useInterval(() => {
+  const sec = getRefreshIntervalSec()
+  if (sec > 0 && !loading())
+    void refresh()
+}, 60_000)
+
+function registerMenus(): void {
+  setNativeAppMenus([
+    {
+      title: 'View',
+      items: [
+        { id: 'nav:overview', label: 'Overview', shortcut: 'cmd+1' },
+        { id: 'nav:detections', label: 'Detections', shortcut: 'cmd+2' },
+        { id: 'nav:flights', label: 'Flights & Missions', shortcut: 'cmd+3' },
+        { id: 'nav:fields', label: 'Fields & Surveys', shortcut: 'cmd+4' },
+        { id: 'nav:capabilities', label: 'Capabilities', shortcut: 'cmd+5' },
+        { id: 'nav:herding', label: 'Herding Operations', shortcut: 'cmd+6' },
+        { separator: true },
+        { id: 'action:switcher', label: 'Switch Workspace', shortcut: 'cmd+k' },
+        { id: 'action:refresh', label: 'Refresh Telemetry', shortcut: 'cmd+r' },
+        { id: 'action:settings', label: 'Settings...', shortcut: 'cmd+,' },
+        { id: 'action:web', label: 'Open Web Console', shortcut: 'cmd+shift+o' },
+      ],
+    },
+  ])
+}
+
+onMount(() => {
+  registerMenus()
+  void syncLocalFarmProjects(false).then(({ store }) => {
+    profiles.set(store.profiles)
+    profile.set(activeProfile())
+    void refresh()
+  }).catch(() => {
+    void refresh()
+  })
+
+  void getDesktopUpdateStatus().then((st) => {
+    hasPendingUpdate.set(st.state === 'available' || st.state === 'installed')
+  })
+
+  const stopUpdates = onDesktopUpdateChange((st) => {
+    hasPendingUpdate.set(st.state === 'available' || st.state === 'installed')
+  })
+
+  const stopCommands = onDesktopCommand((id) => {
+    if (id === 'nav:overview') activeSection.set('overview')
+    else if (id === 'nav:detections') activeSection.set('detections')
+    else if (id === 'nav:flights') activeSection.set('flights')
+    else if (id === 'nav:fields') activeSection.set('fields')
+    else if (id === 'nav:capabilities') activeSection.set('capabilities')
+    else if (id === 'nav:herding') activeSection.set('herding')
+    else if (id === 'action:switcher') toggleSwitcher()
+    else if (id === 'action:refresh') void refresh()
+    else if (id === 'action:settings') openSettings('workspaces')
+    else if (id === 'action:web') openExternalUrl(profileConsoleUrl())
+  })
+
+  const stopMessages = onDesktopMessage((msg) => {
+    if (msg.type === 'of:sync') {
+      profiles.set(loadProfiles().profiles)
+      profile.set(activeProfile())
+      void refresh()
+    }
+  })
+
+  return () => {
+    autoPoller.pause()
+    stopUpdates()
+    stopCommands()
+    stopMessages()
+  }
+})
+</script>
+
+<View class="flex-1 flex-row" :style="rootCanvasStyle()" testID="openfarm-main">
+  <!-- BugHQ-style Multi-Section Sidebar (220px, transparent macOS titlebar) -->
+  <View class="flex-col justify-between shrink-0 pb-[14px] pt-[46px] px-[12px] w-[220px]">
+    <View class="flex-col">
+      <!-- Top-Left Workspace / Farm Switcher -->
+      <View class="flex-col mb-[10px]">
+        <Pressable
+          testID="workspace-switcher"
+          class="flex-row gap-[8px] items-center px-[10px] h-[36px] active:bg-[#ffffff36] hover:bg-[#ffffff2b] border rounded-[10px]"
+          style="background-color: #ffffff1c; border-color: #ffffff2e"
+          @click="toggleSwitcher()"
+        >
+          <View class="items-center justify-center h-[20px] w-[20px] rounded-[6px]" style="background-color: #ffffff26">
+            <Icon symbol="leaf.fill" class="h-[11px] w-[11px]" style="color: #ffffff" />
+          </View>
+          <Text class="flex-1 font-semibold text-[12px]" style="color: #ffffff" :numberOfLines="1" :text="profileName()" />
+          <Text class="font-medium text-[10px]" style="color: #ffffff78" :text="'⌘K'" />
+          <Icon :if="switcherOpen()" symbol="chevron.up" class="h-[10px] w-[10px]" style="color: #ffffffbf" />
+          <Icon :if="!switcherOpen()" symbol="chevron.up.chevron.down" class="h-[10px] w-[10px]" style="color: #ffffffbf" />
+        </Pressable>
+
+        <!-- Searchable Switcher Popover Panel -->
+        <View :if="switcherOpen()" testID="workspace-switcher-panel" class="flex-col mt-[6px] p-[8px] border rounded-[12px]" style="background-color: #0000004d; border-color: #ffffff30">
+          <View class="flex-row gap-[6px] items-center px-[8px] h-[30px] border rounded-[8px]" style="background-color: #ffffff1a; border-color: #ffffff2e">
+            <Icon symbol="magnifyingglass" class="h-[11px] w-[11px]" style="color: #ffffffb8" />
+            <TextInput
+              testID="workspace-switcher-input"
+              class="flex-1 h-[18px] text-[12px]"
+              style="color: #ffffff"
+              :bordered="false"
+              :autoFocus="true"
+              placeholder="Switch holding..."
+              :value="workspaceSearch()"
+              @input="workspaceSearch.set(readEventText($event))"
+            />
+            <Pressable :if="workspaceSearch().length > 0" class="items-center justify-center h-[16px] w-[16px] rounded-full" style="background-color: #ffffff28" @click="workspaceSearch.set('')">
+              <Icon symbol="xmark" class="h-[8px] w-[8px]" style="color: #ffffff" />
+            </Pressable>
+          </View>
+
+          <ScrollView class="mt-[6px]" :style="'height: ' + Math.min(200, Math.max(36, filteredProfiles().length * 32)) + 'px'">
+            <View class="flex-col gap-[2px]">
+              <Pressable
+                :for="item in filteredProfiles()"
+                :key="item.id"
+                class="flex-row gap-[8px] items-center px-[8px] h-[30px] hover:bg-[#ffffff20] rounded-[7px]"
+                :style="profile().id === item.id ? 'background-color: #ffffff28' : 'background-color: transparent'"
+                @click="chooseProfile(item.id)"
+              >
+                <Icon :if="profile().id === item.id" symbol="checkmark" class="h-[10px] w-[10px]" style="color: #ffffff" />
+                <View :if="profile().id !== item.id" class="items-center justify-center w-[10px]">
+                  <View class="h-[5px] w-[5px] rounded-full" style="background-color: #ffffff4d" />
+                </View>
+                <Text class="flex-1 font-medium text-[12px]" :style="profile().id === item.id ? 'color: #ffffff' : 'color: #ffffffd6'" :numberOfLines="1" :text="item.name" />
+                <Text class="font-semibold text-[9px]" style="color: #ffffff85" :text="sourceLabel(item.source)" />
+              </Pressable>
+              <View :if="filteredProfiles().length === 0" class="items-center justify-center h-[34px]">
+                <Text class="text-[11px]" style="color: #ffffff99" :text="'No matching holdings'" />
+              </View>
+            </View>
+          </ScrollView>
+
+          <View class="my-[6px] h-[1px]" style="background-color: #ffffff22" />
+          <Pressable
+            class="flex-row gap-[6px] items-center px-[8px] h-[28px] hover:bg-[#ffffff1c] rounded-[7px]"
+            @click="switcherOpen.set(false); workspaceSearch.set(''); openSettings('workspaces')"
+          >
+            <Icon symbol="gearshape" class="h-[11px] w-[11px]" style="color: #ffffffb8" />
+            <Text class="font-medium text-[11px]" style="color: #ffffffd6" :text="'Manage Holdings...'" />
+          </Pressable>
+        </View>
+      </View>
+
+      <!-- Top Overview Group -->
+      <Pressable
+        testID="nav-overview"
+        class="flex-row gap-[10px] items-center px-[10px] h-[40px] hover:bg-[#ffffff1c] rounded-[10px]"
+        :style="activeSection() === 'overview' ? 'background-color: #ffffff2e' : 'background-color: transparent'"
+        @click="switcherOpen.set(false); activeSection.set('overview')"
+      >
+        <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#0c0f0b] to-[#4a6b3f] border rounded-[8px] shadow-sm" style="border-color: #dbe4d033">
+          <Icon symbol="sparkles" class="h-[14px] w-[14px]" style="color: #dbe4d0" />
+        </View>
+        <Text class="flex-1 font-semibold text-[13px]" style="color: #ffffff" :text="'Overview'" />
+        <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘1'" />
+      </Pressable>
+
+      <!-- Hairline Separator -->
+      <View class="mx-[4px] my-[10px] h-[1px]" style="background-color: #ffffff22" />
+
+      <!-- Primary Sections -->
+      <View class="flex-col gap-[3px]">
+        <Pressable
+          testID="nav-detections"
+          class="flex-row gap-[10px] items-center px-[10px] h-[40px] hover:bg-[#ffffff1c] rounded-[10px]"
+          :style="activeSection() === 'detections' ? 'background-color: #ffffff2e' : 'background-color: transparent'"
+          @click="switcherOpen.set(false); activeSection.set('detections')"
+        >
+          <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#b34614] to-[#f0762f] rounded-[8px] shadow-sm">
+            <Icon symbol="viewfinder.circle.fill" class="h-[14px] w-[14px]" style="color: #ffffff" />
+          </View>
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Detections'" />
+          <View :if="openDetectionsCount() > 0" class="items-center justify-center px-[6px] h-[20px] min-w-[20px] rounded-full" style="background-color: #ffffff">
+            <Text class="font-bold text-[11px] text-center" :style="'color: ' + activeTheme().badgeText" :text="formatCount(openDetectionsCount())" />
+          </View>
+          <Text :if="openDetectionsCount() === 0" class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘2'" />
+        </Pressable>
+
+        <Pressable
+          testID="nav-flights"
+          class="flex-row gap-[10px] items-center px-[10px] h-[40px] hover:bg-[#ffffff1c] rounded-[10px]"
+          :style="activeSection() === 'flights' ? 'background-color: #ffffff2e' : 'background-color: transparent'"
+          @click="switcherOpen.set(false); activeSection.set('flights')"
+        >
+          <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#2d4a25] to-[#4a6b3f] rounded-[8px] shadow-sm">
+            <Icon symbol="airplane" class="h-[14px] w-[14px]" style="color: #ffffff" />
+          </View>
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Flights'" />
+          <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘3'" />
+        </Pressable>
+
+        <Pressable
+          testID="nav-fields"
+          class="flex-row gap-[10px] items-center px-[10px] h-[40px] hover:bg-[#ffffff1c] rounded-[10px]"
+          :style="activeSection() === 'fields' ? 'background-color: #ffffff2e' : 'background-color: transparent'"
+          @click="switcherOpen.set(false); activeSection.set('fields')"
+        >
+          <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#4a6b3f] to-[#7ba36e] rounded-[8px] shadow-sm">
+            <Icon symbol="map.fill" class="h-[14px] w-[14px]" style="color: #0c0f0b" />
+          </View>
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Fields'" />
+          <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘4'" />
+        </Pressable>
+
+        <Pressable
+          testID="nav-capabilities"
+          class="flex-row gap-[10px] items-center px-[10px] h-[40px] hover:bg-[#ffffff1c] rounded-[10px]"
+          :style="activeSection() === 'capabilities' ? 'background-color: #ffffff2e' : 'background-color: transparent'"
+          @click="switcherOpen.set(false); activeSection.set('capabilities')"
+        >
+          <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#35442e] to-[#1a2216] border rounded-[8px] shadow-sm" style="border-color: #dbe4d044">
+            <Icon symbol="slider.horizontal.3" class="h-[14px] w-[14px]" style="color: #dbe4d0" />
+          </View>
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Capabilities'" />
+          <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘5'" />
+        </Pressable>
+
+        <Pressable
+          testID="nav-herding"
+          class="flex-row gap-[10px] items-center px-[10px] h-[40px] hover:bg-[#ffffff1c] rounded-[10px]"
+          :style="activeSection() === 'herding' ? 'background-color: #ffffff2e' : 'background-color: transparent'"
+          @click="switcherOpen.set(false); activeSection.set('herding')"
+        >
+          <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#94380d] to-[#f0762f] rounded-[8px] shadow-sm">
+            <Icon symbol="point.topleft.down.curvedto.point.bottomright.up" class="h-[14px] w-[14px]" style="color: #ffffff" />
+          </View>
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Herding'" />
+          <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘6'" />
+        </Pressable>
+      </View>
+    </View>
+
+    <!-- Bottom Sidebar Footer -->
+    <View class="flex-col gap-[8px]">
+      <Pressable
+        testID="nav-settings"
+        class="flex-row gap-[10px] items-center px-[10px] h-[34px] hover:bg-[#ffffff1c] rounded-[9px]"
+        @click="openSettings(hasPendingUpdate() ? 'general' : 'workspaces')"
+      >
+        <View class="items-center justify-center w-[28px]">
+          <Icon symbol="gearshape.fill" class="h-[14px] w-[14px]" style="color: #ffffffc8" />
+        </View>
+        <Text class="flex-1 font-medium text-[13px]" style="color: #ffffffe0" :text="'Settings'" />
+        <View :if="hasPendingUpdate()" class="h-[7px] w-[7px] rounded-full" style="background-color: #f0762f" />
+        <Text class="font-medium text-[10px]" style="color: #ffffff78" :text="'⌘,'" />
+      </Pressable>
+
+      <View class="mx-[4px] h-[1px]" style="background-color: #ffffff20" />
+
+      <Pressable
+        class="flex-col gap-[6px] p-[10px] rounded-[12px]"
+        style="background-color: #ffffff18"
+        @click="openSettings('workspaces')"
+      >
+        <View class="flex-row gap-[6px] items-center justify-between">
+          <Text class="flex-1 font-semibold text-[11px]" style="color: #ffffff" :numberOfLines="1" :text="formatHectares(totals().hectares)" />
+          <Text class="text-[10px]" style="color: #ffffffb8" :text="authMode() === 'live' ? 'Live' : 'Sample'" />
+        </View>
+        <View class="overflow-hidden h-[4px] rounded-full" style="background-color: #ffffff26">
+          <View class="h-[4px] rounded-full" :style="'background-color: #f0762f; width: ' + Math.max(10, coveragePct()) + '%'" />
+        </View>
+      </Pressable>
+
+      <View class="flex-row gap-[6px] items-center pt-[2px] px-[8px]">
+        <Icon symbol="lock.fill" class="h-[10px] w-[10px]" style="color: #ffffff99" />
+        <Text class="flex-1 text-[11px]" style="color: #ffffff99" :numberOfLines="1" :text="profileHost()" />
+      </View>
+    </View>
+  </View>
+
+  <!-- MODE A: Overview Hub (Full-bleed colored canvas matching BugHQ Overview) -->
+  <View :if="activeSection() === 'overview'" class="flex-1 flex-col min-w-0">
+    <View class="flex-row items-center justify-between px-[24px] h-[48px]">
+      <Text class="font-medium text-[12px]" style="color: #ffffffb0" :text="fetchedAt() ? ('Synced ' + fetchedAt()) : 'Open Farming'" />
+      <Text class="font-semibold text-[13px]" style="color: #ffffffe8" :text="'Overview'" />
+      <View class="flex-row gap-[8px] items-center">
+        <Pressable class="flex-row gap-[4px] items-center justify-center px-[12px] h-[28px] hover:bg-[#ffffff2c] rounded-full" style="background-color: #ffffff1c" @click="refresh()">
+          <Icon symbol="arrow.clockwise" class="h-[12px] w-[12px]" style="color: #ffffff" />
+          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="loading() ? 'Syncing' : 'Refresh'" />
+        </Pressable>
+        <Pressable class="flex-row gap-[4px] items-center justify-center px-[12px] h-[28px] hover:bg-[#ffffff2c] rounded-full" style="background-color: #ffffff1c" @click="openExternalUrl(profileConsoleUrl())">
+          <Icon symbol="safari" class="h-[12px] w-[12px]" style="color: #ffffff" />
+          <Text class="h-[15px] font-medium text-[12px] text-center" style="color: #ffffff" :text="'Web'" />
+        </Pressable>
+      </View>
+    </View>
+
+    <ScrollView class="flex-1">
+      <View class="flex-col gap-[24px] pb-[32px] pt-[12px] px-[32px]">
+        <View :if="errorText()" class="flex-row items-center justify-between p-[12px] border rounded-[12px]" style="background-color: #00000033; border-color: #ffffff38">
+          <Text class="flex-1 text-[12px]" style="color: #ffffff" :text="errorText()" />
+          <Pressable class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff24" @click="openSettings('connect')">
+            <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Settings'" />
+          </Pressable>
+        </View>
+
+        <View :if="actionFeedback()" class="px-[14px] py-[10px] border rounded-[12px]" style="background-color: #ffffff1c; border-color: #ffffff30">
+          <Text class="font-medium text-[12px]" style="color: #ffffff" :text="actionFeedback()" />
+        </View>
+
+        <!-- Hero Readiness Stage -->
+        <View class="flex-row gap-[28px] items-center pt-[6px]">
+          <View class="gap-[2px] items-center justify-center h-[132px] w-[132px] border-[10px] rounded-full" :style="'background-color: #00000028; border-color: ' + readinessRingColor()">
+            <Text class="font-bold text-[34px] text-center" style="color: #ffffff" :text="String(readinessScore())" />
+            <Text class="font-bold text-[9px] text-center" style="color: #ffffffc8" :text="readinessLabel()" />
+          </View>
+          <View class="flex-1 flex-col gap-[10px]">
+            <Text class="font-bold text-[28px]" style="color: #ffffff" :text="openDetectionsCount() === 0 ? 'All monitored fields are clear' : (openDetectionsCount() === 1 ? '1 open detection needs treatment' : (formatCount(openDetectionsCount()) + ' open detections across your fields'))" />
+            <Text class="text-[13px]" style="color: #ffffffcc" :text="(farmInfo()?.region ? (farmInfo()?.region + ' · ') : '') + 'Autonomous drone scouting, treatment maps, and herding synced from ' + profileHost() + '.'" />
+            <View class="flex-row flex-wrap gap-[8px] items-center pt-[2px]">
+              <View class="flex-row gap-[4px] items-center justify-center px-[10px] h-[26px] rounded-full" style="background-color: #ffffff1c">
+                <Icon symbol="map.fill" class="h-[11px] w-[11px]" style="color: #ffffff" />
+                <Text class="h-[14px] font-medium text-[11px] text-center" style="color: #ffffff" :text="formatCount(totals().fields) + ' fields · ' + formatHectares(totals().hectares)" />
+              </View>
+              <View class="flex-row gap-[4px] items-center justify-center px-[10px] h-[26px] rounded-full" style="background-color: #ffffff1c">
+                <Icon symbol="airplane" class="h-[11px] w-[11px]" style="color: #ffffff" />
+                <Text class="h-[14px] font-medium text-[11px] text-center" style="color: #ffffff" :text="formatCount(completedFlightsCount()) + ' flights flown'" />
+              </View>
+              <View class="flex-row gap-[4px] items-center justify-center px-[10px] h-[26px] rounded-full" style="background-color: #ffffff1c">
+                <Icon symbol="checkmark.circle.fill" class="h-[11px] w-[11px]" style="color: #ffffff" />
+                <Text class="h-[14px] font-medium text-[11px] text-center" style="color: #ffffff" :text="formatCount(activeCapabilitiesCount()) + ' active capabilities'" />
+              </View>
+            </View>
+            <View class="flex-row gap-[10px] items-center pt-[4px]">
+              <Pressable class="flex-row gap-[6px] items-center justify-center px-[16px] h-[34px] rounded-full" style="background-color: #ffffff" @click="activeSection.set('detections')">
+                <Icon symbol="viewfinder.circle.fill" class="h-[13px] w-[13px]" style="color: #94380d" />
+                <Text class="h-[15px] font-bold text-[12px] text-center" style="color: #94380d" :text="'Review Detections'" />
+              </Pressable>
+              <Pressable :if="authMode() === 'demo'" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[34px] border rounded-full" style="background-color: #f0762f33; border-color: #f0762f88" @click="showQuickSignIn.set(!showQuickSignIn())">
+                <Icon symbol="person.crop.circle" class="h-[13px] w-[13px]" style="color: #ffffff" />
+                <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="'Sign In to Holding'" />
+              </Pressable>
+              <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[34px] border rounded-full" style="background-color: #ffffff14; border-color: #ffffff30" @click="openExternalUrl(profileConsoleUrl())">
+                <Icon symbol="safari" class="h-[13px] w-[13px]" style="color: #ffffff" />
+                <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="'Open Web Console'" />
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        <!-- Inline Quick Sign-In Panel (when viewing sample data) -->
+        <View :if="showQuickSignIn()" class="flex-col gap-[10px] p-[18px] border rounded-[16px]" style="background-color: #00000038; border-color: #ffffff2e">
+          <Text class="font-semibold text-[14px]" style="color: #ffffff" :text="'Sign In to Your Open Farming Holding'" />
+          <View class="flex-row gap-[10px]">
+            <View class="flex-1 flex-col gap-[4px]">
+              <Text class="text-[11px]" style="color: #ffffffb8" :text="'Host URL'" />
+              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="https://openfarm.ing" :value="signInUrl()" @input="signInUrl.set(readEventText($event))" />
+            </View>
+            <View class="flex-1 flex-col gap-[4px]">
+              <Text class="text-[11px]" style="color: #ffffffb8" :text="'Email'" />
+              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="farmer@example.com" :value="signInEmail()" @input="signInEmail.set(readEventText($event))" />
+            </View>
+            <View class="flex-1 flex-col gap-[4px]">
+              <Text class="text-[11px]" style="color: #ffffffb8" :text="'Password'" />
+              <TextInput class="px-[10px] h-[32px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Password" :secure="true" :value="signInPassword()" @input="signInPassword.set(readEventText($event))" />
+            </View>
+          </View>
+          <View class="flex-row items-center justify-between pt-[2px]">
+            <Text class="text-[11px]" style="color: #fda4af" :text="signInNotice()" />
+            <View class="flex-row gap-[8px]">
+              <Pressable class="items-center justify-center px-[12px] h-[30px] rounded-full" style="background-color: #ffffff1c" @click="showQuickSignIn.set(false)">
+                <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Cancel'" />
+              </Pressable>
+              <Pressable class="items-center justify-center px-[14px] h-[30px] rounded-full" style="background-color: #f0762f" @click="submitQuickSignIn()">
+                <Text class="h-[14px] font-bold text-[11px] text-center" style="color: #ffffff" :text="actionBusy() ? 'Signing In...' : 'Sign In'" />
+              </Pressable>
+            </View>
+          </View>
+        </View>
+
+        <!-- 2x2 Glassmorphic Section Cards (exact BugHQ layout) -->
+        <View class="flex-col gap-[14px]">
+          <View class="flex-row gap-[14px]">
+            <Pressable class="flex-1 flex-col justify-between p-[18px] border rounded-[18px]" style="background-color: #ffffff14; border-color: #ffffff24" @click="detStatusFilter.set('open'); activeSection.set('detections')">
+              <View class="flex-row items-center justify-between">
+                <View class="flex-row gap-[8px] items-center">
+                  <View class="items-center justify-center h-[24px] w-[24px] bg-gradient-to-br from-[#f0762f] to-[#b34614] rounded-[7px]">
+                    <Icon symbol="viewfinder.circle.fill" class="h-[12px] w-[12px]" style="color: #ffffff" />
+                  </View>
+                  <Text class="font-semibold text-[13px]" style="color: #ffffff" :text="'Open Detections'" />
+                </View>
+                <View class="items-center justify-center h-[44px] w-[44px] bg-gradient-to-br from-[#f0762f] to-[#b34614] rounded-full shadow-md">
+                  <Icon symbol="exclamationmark.triangle.fill" class="h-[20px] w-[20px]" style="color: #ffffff" />
+                </View>
+              </View>
+              <View class="flex-row items-end justify-between pt-[16px]">
+                <View class="flex-col gap-[2px]">
+                  <Text class="font-bold text-[26px]" style="color: #ffffff" :text="formatCount(openDetectionsCount())" />
+                  <Text class="text-[12px]" style="color: #ffffffb8" :text="formatCount(treatedDetectionsCount()) + ' treated · ' + formatCount(detections().length) + ' total'" />
+                </View>
+                <View class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff22">
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Triage'" />
+                </View>
+              </View>
+            </Pressable>
+
+            <Pressable class="flex-1 flex-col justify-between p-[18px] border rounded-[18px]" style="background-color: #ffffff14; border-color: #ffffff24" @click="activeSection.set('flights')">
+              <View class="flex-row items-center justify-between">
+                <View class="flex-row gap-[8px] items-center">
+                  <View class="items-center justify-center h-[24px] w-[24px] bg-gradient-to-br from-[#7ba36e] to-[#4a6b3f] rounded-[7px]">
+                    <Icon symbol="airplane" class="h-[12px] w-[12px]" style="color: #ffffff" />
+                  </View>
+                  <Text class="font-semibold text-[13px]" style="color: #ffffff" :text="'Flights & Missions'" />
+                </View>
+                <View class="items-center justify-center h-[44px] w-[44px] bg-gradient-to-br from-[#7ba36e] to-[#4a6b3f] rounded-full shadow-md">
+                  <Icon symbol="airplane.departure" class="h-[20px] w-[20px]" style="color: #ffffff" />
+                </View>
+              </View>
+              <View class="flex-row items-end justify-between pt-[16px]">
+                <View class="flex-col gap-[2px]">
+                  <Text class="font-bold text-[26px]" style="color: #ffffff" :text="formatCount(flights().length)" />
+                  <Text class="text-[12px]" style="color: #ffffffb8" :text="formatCount(scheduledFlightsCount()) + ' scheduled · ' + formatCount(completedFlightsCount()) + ' complete'" />
+                </View>
+                <View class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff22">
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Schedule'" />
+                </View>
+              </View>
+            </Pressable>
+          </View>
+
+          <View class="flex-row gap-[14px]">
+            <Pressable class="flex-1 flex-col justify-between p-[18px] border rounded-[18px]" style="background-color: #ffffff14; border-color: #ffffff24" @click="activeSection.set('fields')">
+              <View class="flex-row items-center justify-between">
+                <View class="flex-row gap-[8px] items-center">
+                  <View class="items-center justify-center h-[24px] w-[24px] bg-gradient-to-br from-[#34d399] to-[#059669] rounded-[7px]">
+                    <Icon symbol="map.fill" class="h-[12px] w-[12px]" style="color: #ffffff" />
+                  </View>
+                  <Text class="font-semibold text-[13px]" style="color: #ffffff" :text="'Fields & Treatment'" />
+                </View>
+                <View class="items-center justify-center h-[44px] w-[44px] bg-gradient-to-br from-[#34d399] to-[#059669] rounded-full shadow-md">
+                  <Icon symbol="leaf.fill" class="h-[20px] w-[20px]" style="color: #ffffff" />
+                </View>
+              </View>
+              <View class="flex-row items-end justify-between pt-[16px]">
+                <View class="flex-col gap-[2px]">
+                  <Text class="font-bold text-[26px]" style="color: #ffffff" :text="formatHectares(totals().treatedHectares)" />
+                  <Text class="text-[12px]" style="color: #ffffffb8" :text="'treated of ' + formatHectares(totals().hectares) + ' (' + coveragePct() + '%)'" />
+                </View>
+                <View class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff22">
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Parcels'" />
+                </View>
+              </View>
+            </Pressable>
+
+            <Pressable class="flex-1 flex-col justify-between p-[18px] border rounded-[18px]" style="background-color: #ffffff14; border-color: #ffffff24" @click="activeSection.set('capabilities')">
+              <View class="flex-row items-center justify-between">
+                <View class="flex-row gap-[8px] items-center">
+                  <View class="items-center justify-center h-[24px] w-[24px] bg-gradient-to-br from-[#fb923c] to-[#b34614] rounded-[7px]">
+                    <Icon symbol="slider.horizontal.3" class="h-[12px] w-[12px]" style="color: #ffffff" />
+                  </View>
+                  <Text class="font-semibold text-[13px]" style="color: #ffffff" :text="'Autonomy Capabilities'" />
+                </View>
+                <View class="items-center justify-center h-[44px] w-[44px] bg-gradient-to-br from-[#fb923c] to-[#b34614] rounded-full shadow-md">
+                  <Icon symbol="cpu" class="h-[20px] w-[20px]" style="color: #ffffff" />
+                </View>
+              </View>
+              <View class="flex-row items-end justify-between pt-[16px]">
+                <View class="flex-col gap-[2px]">
+                  <Text class="font-bold text-[26px]" style="color: #ffffff" :text="formatCount(activeCapabilitiesCount()) + ' / ' + formatCount(allCapabilities().length)" />
+                  <Text class="text-[12px]" style="color: #ffffffb8" :text="'active scouting & treatment modules'" />
+                </View>
+                <View class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff22">
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'Configure'" />
+                </View>
+              </View>
+            </Pressable>
+          </View>
+        </View>
+
+        <!-- High-Priority Detections Strip -->
+        <View :if="priorityDetections().length > 0" class="flex-col gap-[8px] p-[16px] border rounded-[16px]" style="background-color: #00000034; border-color: #f0762f55">
+          <View class="flex-row items-center justify-between">
+            <View class="flex-row gap-[8px] items-center">
+              <Icon symbol="bolt.fill" class="h-[13px] w-[13px]" style="color: #f0762f" />
+              <Text class="font-bold text-[12px]" style="color: #ffffff" :text="'High-Severity Field Detections'" />
+            </View>
+            <Text class="text-[11px]" style="color: #ffffffa8" :text="priorityDetections().length + ' flagged'" />
+          </View>
+          <Pressable
+            :for="det in priorityDetections()"
+            :key="'pri-' + det.id"
+            class="flex-row items-center justify-between px-[10px] py-[8px] rounded-[10px]"
+            style="background-color: #ffffff12"
+            @click="openDetection(det)"
+          >
+            <View class="flex-1 flex-row gap-[8px] items-center pr-[10px] min-w-0">
+              <View class="items-center justify-center shrink-0 px-[6px] h-[18px] rounded-[4px]" style="background-color: #e2571e">
+                <Text class="h-[12px] font-bold text-[9px] text-center" style="color: #ffffff" :text="det.severity.toUpperCase()" />
+              </View>
+              <Text class="flex-1 font-semibold text-[12px]" style="color: #ffffff" :numberOfLines="1" :text="det.label" />
+            </View>
+            <View class="flex-row gap-[8px] items-center shrink-0">
+              <Text class="text-[11px]" style="color: #ffffffb0" :text="det.field" />
+              <Icon symbol="chevron.right" class="h-[10px] w-[10px]" style="color: #ffffff80" />
+            </View>
+          </Pressable>
+        </View>
+
+        <!-- Severity Breakdown Strip -->
+        <View :if="severityBreakdown().total > 0" class="flex-row gap-[10px] items-center justify-between px-[16px] py-[12px] border rounded-[14px]" style="background-color: #ffffff12; border-color: #ffffff22">
+          <Text class="font-semibold text-[12px]" style="color: #ffffffcc" :text="'Open Detections by Severity'" />
+          <View class="flex-row gap-[8px] items-center">
+            <Pressable class="flex-row gap-[5px] items-center justify-center px-[10px] h-[24px] rounded-full" style="background-color: #e2571e44" @click="filterBySeverityFromOverview('high')">
+              <View class="h-[6px] w-[6px] rounded-full" style="background-color: #f0762f" />
+              <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="severityBreakdown().high + ' High'" />
+            </Pressable>
+            <Pressable class="flex-row gap-[5px] items-center justify-center px-[10px] h-[24px] rounded-full" style="background-color: #d9770638" @click="filterBySeverityFromOverview('medium')">
+              <View class="h-[6px] w-[6px] rounded-full" style="background-color: #fcd34d" />
+              <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="severityBreakdown().medium + ' Medium'" />
+            </Pressable>
+            <Pressable class="flex-row gap-[5px] items-center justify-center px-[10px] h-[24px] rounded-full" style="background-color: #4a6b3f44" @click="filterBySeverityFromOverview('low')">
+              <View class="h-[6px] w-[6px] rounded-full" style="background-color: #7ba36e" />
+              <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="severityBreakdown().low + ' Low'" />
+            </Pressable>
+          </View>
+        </View>
+
+        <!-- Recent Flights Live Glass Panel -->
+        <View class="flex-col gap-[8px] p-[18px] border rounded-[18px]" style="background-color: #ffffff12; border-color: #ffffff22">
+          <View class="flex-row items-center justify-between pb-[4px]">
+            <Text class="font-semibold text-[14px]" style="color: #ffffff" :text="'Recent Drone Flights'" />
+            <Pressable class="items-center justify-center px-[12px] h-[24px] rounded-full" style="background-color: #ffffff18" @click="activeSection.set('flights')">
+              <Text class="h-[14px] font-semibold text-[11px] text-center" style="color: #ffffff" :text="'View All'" />
+            </Pressable>
+          </View>
+          <Text :if="recentFlights().length === 0" class="py-[12px] text-[13px]" style="color: #ffffffa8" :text="'No flights recorded yet for this holding.'" />
+          <Pressable
+            :for="flight in recentFlights()"
+            :key="'rf-' + flight.id"
+            class="flex-row items-center justify-between px-[10px] py-[10px] rounded-[10px]"
+            @click="selectedFlightId.set(flight.id); activeSection.set('flights')"
+          >
+            <View class="flex-1 flex-row gap-[10px] items-center pr-[12px] min-w-0">
+              <View class="shrink-0 h-[8px] w-[8px] rounded-full" :style="flight.status === 'complete' ? 'background-color: #7ba36e' : 'background-color: #f0762f'" />
+              <View class="flex-1 flex-col min-w-0">
+                <Text class="font-semibold text-[13px]" style="color: #ffffff" :numberOfLines="1" :text="flight.field + ' · ' + flight.purpose" />
+                <Text class="text-[11px]" style="color: #ffffffa8" :numberOfLines="1" :text="formatHectares(flight.hectares) + ' · ' + formatCount(flight.detections) + ' detections · ' + (flight.flownOn || flight.status)" />
+              </View>
+            </View>
+            <View class="flex-row gap-[8px] items-center shrink-0">
+              <Text class="font-semibold text-[11px]" style="color: #ffffffd0" :text="flight.status" />
+              <Icon symbol="chevron.right" class="h-[10px] w-[10px]" style="color: #ffffff80" />
+            </View>
+          </Pressable>
+        </View>
+      </View>
+    </ScrollView>
+  </View>
+
+  <!-- MODE B: Floating Inset Rounded Sheet (exact BugHQ Mode B sheet with STX SplitView) -->
+  <View :if="activeSection() !== 'overview'" class="overflow-hidden flex-1 flex-col m-[8px] ml-0 min-w-0 rounded-[14px] shadow-lg" style="background-color: windowBackground">
+    <!-- Sheet Top Bar -->
+    <View class="flex-row items-center justify-between shrink-0 px-[16px] h-[48px] border-b" style="border-color: separator">
+      <View class="flex-row gap-[8px] items-center">
+        <Text class="text-[13px]" style="color: secondaryLabel" :text="'Open Farming'" />
+        <Text class="text-[12px]" style="color: secondaryLabel" :text="'›'" />
+        <Text class="font-semibold text-[13px]" style="color: label" :text="sectionTitle()" />
+      </View>
+      <View class="flex-row gap-[8px] items-center">
+        <Text :if="actionFeedback()" class="font-medium text-[11px]" style="color: #f0762f" :text="actionFeedback()" />
+        <Text :if="!actionFeedback() && fetchedAt()" class="text-[11px]" style="color: secondaryLabel" :text="'Synced ' + fetchedAt()" />
+        <Pressable class="flex-row gap-[4px] items-center justify-center px-[10px] h-[26px] border rounded-[7px]" style="border-color: separator" @click="refresh()">
+          <Icon symbol="arrow.clockwise" class="h-[11px] w-[11px]" :style="'color: ' + activeTheme().accent" />
+          <Text class="h-[14px] font-medium text-[11px] text-center" style="color: label" :text="loading() ? 'Syncing...' : 'Refresh'" />
+        </Pressable>
+        <Pressable class="flex-row gap-[4px] items-center justify-center px-[10px] h-[26px] border rounded-[7px]" style="border-color: separator" @click="openExternalUrl(profileConsoleUrl())">
+          <Icon symbol="safari" class="h-[11px] w-[11px]" style="color: secondaryLabel" />
+          <Text class="h-[14px] font-medium text-[11px] text-center" style="color: label" :text="'Web'" />
+        </Pressable>
+      </View>
+    </View>
+
+    <!-- SECTION 1: DETECTIONS (Draggable STX SplitView Master-Detail) -->
+    <View :if="activeSection() === 'detections'" class="flex-1 flex-col min-h-0">
+      <SplitView
+        testID="detections-split"
+        orientation="horizontal"
+        dividerStyle="thin"
+        autosaveName="openfarm-detections-split-v1"
+        class="flex-1 min-h-0"
+      >
+        <View minSize="320" initialSize="420" class="flex-1 flex-col min-w-0">
+          <View class="flex-col gap-[8px] shrink-0 px-[12px] py-[10px] border-b" style="border-color: separator; background-color: windowBackground">
+            <View class="flex-row gap-[6px] items-center px-[9px] h-[30px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground">
+              <Icon symbol="magnifyingglass" class="h-[11px] w-[11px]" style="color: secondaryLabel" />
+              <TextInput testID="detections-search" class="flex-1 h-[20px] text-[12px]" :bordered="false" placeholder="Search field, crop pest, or weed..." :value="detSearch()" @input="detSearch.set(readEventText($event))" />
+              <Pressable :if="detSearch().length > 0" class="items-center justify-center h-[16px] w-[16px] rounded-full" style="background-color: #80808028" @click="detSearch.set('')">
+                <Icon symbol="xmark" class="h-[8px] w-[8px]" style="color: secondaryLabel" />
+              </Pressable>
+            </View>
+
+            <ScrollView horizontal :showsHorizontalScrollIndicator="false" class="h-[26px]">
+              <View class="flex-row gap-[5px] items-center pr-[6px]">
+                <Pressable class="items-center justify-center shrink-0 px-[9px] h-[24px] border rounded-full" :style="detStatusFilter() === 'open' ? 'background-color: #b34614; border-color: #b34614' : 'background-color: #80808012; border-color: separator'" @click="detStatusFilter.set('open')">
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" :style="detStatusFilter() === 'open' ? 'color: #ffffff' : 'color: label'" :text="'Open (' + formatCount(openDetectionsCount()) + ')'" />
+                </Pressable>
+                <Pressable class="items-center justify-center shrink-0 px-[9px] h-[24px] border rounded-full" :style="detStatusFilter() === 'treated' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'background-color: #80808012; border-color: separator'" @click="detStatusFilter.set('treated')">
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" :style="detStatusFilter() === 'treated' ? 'color: #ffffff' : 'color: label'" :text="'Treated (' + formatCount(treatedDetectionsCount()) + ')'" />
+                </Pressable>
+                <Pressable class="items-center justify-center shrink-0 px-[9px] h-[24px] border rounded-full" :style="detStatusFilter() === 'dismissed' ? 'background-color: #b34614; border-color: #b34614' : 'background-color: #80808012; border-color: separator'" @click="detStatusFilter.set('dismissed')">
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" :style="detStatusFilter() === 'dismissed' ? 'color: #ffffff' : 'color: label'" :text="'Dismissed (' + formatCount(dismissedDetectionsCount()) + ')'" />
+                </Pressable>
+                <Pressable class="items-center justify-center shrink-0 px-[9px] h-[24px] border rounded-full" :style="detStatusFilter() === 'all' ? 'background-color: #b34614; border-color: #b34614' : 'background-color: #80808012; border-color: separator'" @click="detStatusFilter.set('all')">
+                  <Text class="h-[14px] font-semibold text-[11px] text-center" :style="detStatusFilter() === 'all' ? 'color: #ffffff' : 'color: label'" :text="'All (' + formatCount(detections().length) + ')'" />
+                </Pressable>
+              </View>
+            </ScrollView>
+
+            <ScrollView horizontal :showsHorizontalScrollIndicator="false" class="h-[24px]">
+              <View class="flex-row gap-[6px] items-center pr-[6px]">
+                <Pressable class="items-center justify-center shrink-0 px-[7px] h-[22px] border rounded-[6px]" :style="detSeverityFilter() === 'high' ? 'background-color: #e2571e20; border-color: #e2571e' : 'border-color: separator'" @click="detSeverityFilter.set(detSeverityFilter() === 'high' ? 'all' : 'high')">
+                  <Text class="h-[13px] font-medium text-[10px] text-center" :style="detSeverityFilter() === 'high' ? 'color: #e2571e' : 'color: secondaryLabel'" :text="'High'" />
+                </Pressable>
+                <Pressable class="items-center justify-center shrink-0 px-[7px] h-[22px] border rounded-[6px]" :style="detSeverityFilter() === 'medium' ? 'background-color: #f0762f20; border-color: #f0762f' : 'border-color: separator'" @click="detSeverityFilter.set(detSeverityFilter() === 'medium' ? 'all' : 'medium')">
+                  <Text class="h-[13px] font-medium text-[10px] text-center" :style="detSeverityFilter() === 'medium' ? 'color: #f0762f' : 'color: secondaryLabel'" :text="'Medium'" />
+                </Pressable>
+                <Pressable class="items-center justify-center shrink-0 px-[7px] h-[22px] border rounded-[6px]" :style="detSeverityFilter() === 'low' ? 'background-color: #4a6b3f20; border-color: #4a6b3f' : 'border-color: separator'" @click="detSeverityFilter.set(detSeverityFilter() === 'low' ? 'all' : 'low')">
+                  <Text class="h-[13px] font-medium text-[10px] text-center" :style="detSeverityFilter() === 'low' ? 'color: #4a6b3f' : 'color: secondaryLabel'" :text="'Low'" />
+                </Pressable>
+                <View class="shrink-0 h-[14px] w-[1px]" style="background-color: separator" />
+                <Pressable class="items-center justify-center shrink-0 px-[7px] h-[22px] border rounded-[6px]" style="border-color: separator; background-color: controlBackground" @click="cycleDetSort()">
+                  <Text class="h-[13px] font-medium text-[10px] text-center" style="color: label" :text="detSortLabel()" />
+                </Pressable>
+                <Pressable :if="filteredDetections().length > 0" class="flex-row gap-[4px] items-center justify-center shrink-0 px-[7px] h-[22px] border rounded-[6px]" style="border-color: separator; background-color: controlBackground" @click="copyFilteredDigest()">
+                  <Icon :if="digestCopied()" symbol="checkmark" class="h-[9px] w-[9px]" style="color: #4a6b3f" />
+                  <Icon :if="!digestCopied()" symbol="doc.on.clipboard" class="h-[9px] w-[9px]" style="color: secondaryLabel" />
+                  <Text class="h-[13px] font-medium text-[10px] text-center" :style="digestCopied() ? 'color: #4a6b3f' : 'color: label'" :text="digestCopied() ? 'Copied' : 'Digest'" />
+                </Pressable>
+              </View>
+            </ScrollView>
+          </View>
+
+          <ScrollView class="flex-1">
+            <View class="flex-col gap-[4px] p-[10px]">
+              <View :if="filteredDetections().length === 0" class="gap-[8px] items-center justify-center py-[48px]">
+                <Icon symbol="checkmark.seal.fill" class="h-[28px] w-[28px]" style="color: #4a6b3f" />
+                <Text class="font-semibold text-[14px] text-center" style="color: label" :text="'No matching detections'" />
+                <Text class="text-[12px] text-center" style="color: secondaryLabel" :text="'Clear your search or switch status filters to inspect past findings.'" />
+                <Pressable :if="detSearch().length > 0 || detStatusFilter() !== 'all' || detSeverityFilter() !== 'all'" class="items-center justify-center mt-[4px] px-[12px] h-[28px] border rounded-full" style="border-color: separator; background-color: controlBackground" @click="clearDetectionFilters()">
+                  <Text class="font-semibold text-[11px] text-center" style="color: label" :text="'Show All Detections'" />
+                </Pressable>
+              </View>
+
+              <Pressable
+                :for="det in filteredDetections()"
+                :key="'det-' + det.id"
+                class="flex-col gap-[4px] p-[10px] border rounded-[10px]"
+                :style="selectedDetection()?.id === det.id ? 'background-color: #f0762f18; border-color: #f0762f66' : 'background-color: controlBackground; border-color: separator'"
+                @click="selectedDetectionId.set(det.id)"
+              >
+                <View class="flex-row gap-[8px] items-center justify-between">
+                  <View class="flex-1 flex-row gap-[6px] items-center min-w-0">
+                    <View class="shrink-0 h-[8px] w-[8px] rounded-full" :style="'background-color: ' + severityDotColor(det.severity)" />
+                    <Text class="flex-1 font-semibold text-[13px]" style="color: label" :numberOfLines="1" :text="det.label" />
+                  </View>
+                  <View class="px-[6px] py-[2px] rounded-[5px]" :style="statusPillStyle(det.status)">
+                    <Text class="font-semibold text-[10px]" :style="statusPillText(det.status)" :text="det.status" />
+                  </View>
+                </View>
+                <Text class="text-[11px]" style="color: secondaryLabel" :numberOfLines="1" :text="det.kind + ' · ' + det.field + (det.foundOn ? (' · ' + det.foundOn) : '')" />
+              </Pressable>
+            </View>
+          </ScrollView>
+        </View>
+
+        <!-- Right Detail Inspector -->
+        <ScrollView minSize="340" class="flex-1">
+          <View :if="!selectedDetection()" class="flex-1 items-center justify-center p-[40px]">
+            <Text class="text-[13px]" style="color: secondaryLabel" :text="'Select a detection to inspect coordinates, severity, and treatment actions.'" />
+          </View>
+
+          <View :if="selectedDetection()" class="flex-col gap-[16px] p-[20px]">
+            <View class="flex-row gap-[12px] items-start justify-between">
+              <View class="flex-1 flex-col gap-[4px]">
+                <Text class="font-bold text-[18px]" style="color: label" :text="selectedDetection()?.label || ''" />
+                <Text class="text-[12px]" style="color: secondaryLabel" :text="(selectedDetection()?.kind || '') + ' in ' + (selectedDetection()?.field || '') + (selectedDetection()?.foundOn ? (' · Detected ' + selectedDetection()?.foundOn) : '')" />
+              </View>
+              <View class="flex-row gap-[6px] items-center">
+                <View class="px-[8px] py-[3px] rounded-[6px]" :style="statusPillStyle(selectedDetection()?.status || '')">
+                  <Text class="font-semibold text-[11px]" :style="statusPillText(selectedDetection()?.status || '')" :text="(selectedDetection()?.status || '').toUpperCase()" />
+                </View>
+              </View>
+            </View>
+
+            <View class="flex-row gap-[8px]">
+              <Pressable
+                :if="selectedDetection()?.status === 'open'"
+                class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]"
+                style="background-color: #b34614"
+                @click="selectedDetection() && handleDetectionIntent(selectedDetection()!, 'treated')"
+              >
+                <Icon symbol="checkmark.circle.fill" class="h-[13px] w-[13px]" style="color: #ffffff" />
+                <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="actionBusy() ? 'Saving...' : 'Mark Treated'" />
+              </Pressable>
+              <Pressable
+                :if="selectedDetection()?.status === 'open'"
+                class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]"
+                style="border-color: separator; background-color: controlBackground"
+                @click="selectedDetection() && handleDetectionIntent(selectedDetection()!, 'dismiss')"
+              >
+                <Text class="font-medium text-[12px]" style="color: label" :text="'Dismiss'" />
+              </Pressable>
+              <Pressable
+                :if="selectedDetection()?.status !== 'open'"
+                class="items-center justify-center px-[14px] h-[32px] border rounded-[8px]"
+                style="border-color: separator; background-color: controlBackground"
+                @click="selectedDetection() && handleDetectionIntent(selectedDetection()!, 'reopen')"
+              >
+                <Text class="font-medium text-[12px]" style="color: label" :text="'Reopen Detection'" />
+              </Pressable>
+            </View>
+
+            <View class="flex-row gap-[10px]">
+              <View class="flex-1 flex-col gap-[2px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+                <Text class="text-[10px]" style="color: secondaryLabel" :text="'SEVERITY'" />
+                <Text class="font-bold text-[15px]" :style="'color: ' + severityDotColor(selectedDetection()?.severity || '')" :text="(selectedDetection()?.severity || 'medium').toUpperCase()" />
+              </View>
+              <View class="flex-1 flex-col gap-[2px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+                <Text class="text-[10px]" style="color: secondaryLabel" :text="'FIELD PARCEL'" />
+                <Text class="font-bold text-[15px]" style="color: label" :text="selectedDetection()?.field || 'Unknown'" />
+              </View>
+              <View class="flex-1 flex-col gap-[2px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+                <Text class="text-[10px]" style="color: secondaryLabel" :text="'CATEGORY'" />
+                <Text class="font-bold text-[15px]" style="color: label" :text="selectedDetection()?.kind || 'Scouting'" />
+              </View>
+            </View>
+
+            <View class="flex-col gap-[6px] p-[14px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+              <Text class="font-semibold text-[12px]" style="color: label" :text="'Targeted Treatment Guidance'" />
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="'Open Farming maps only the affected square metres so spray and mechanical passes stay off healthy crop. Export the prescription map or confirm treatment from the web console.'" />
+              <View class="flex-row gap-[8px] pt-[6px]">
+                <Pressable class="items-center justify-center px-[12px] h-[28px] border rounded-[7px]" style="border-color: separator" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/detections')">
+                  <Text class="font-medium text-[11px]" style="color: label" :text="'Open in Web Console'" />
+                </Pressable>
+                <Pressable class="items-center justify-center px-[12px] h-[28px] border rounded-[7px]" style="border-color: separator" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/field-report')">
+                  <Text class="font-medium text-[11px]" style="color: label" :text="'View Field Report'" />
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+      </SplitView>
+    </View>
+
+    <!-- SECTION 2: FLIGHTS & MISSIONS -->
+    <View :if="activeSection() === 'flights'" class="flex-1 flex-col min-h-0">
+      <SplitView orientation="horizontal" dividerStyle="thin" autosaveName="openfarm-flights-split-v1" class="flex-1 min-h-0">
+        <View minSize="320" initialSize="420" class="flex-1 flex-col min-w-0">
+          <View class="flex-col gap-[8px] shrink-0 px-[12px] py-[10px] border-b" style="border-color: separator">
+            <View class="flex-row gap-[6px] items-center px-[9px] h-[30px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground">
+              <Icon symbol="magnifyingglass" class="h-[11px] w-[11px]" style="color: secondaryLabel" />
+              <TextInput class="flex-1 h-[20px] text-[12px]" :bordered="false" placeholder="Filter flights by field or purpose..." :value="flightSearch()" @input="flightSearch.set(readEventText($event))" />
+            </View>
+            <View class="flex-row gap-[5px]">
+              <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="flightStatusFilter() === 'all' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator'" @click="flightStatusFilter.set('all')">
+                <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'all' ? 'color: #ffffff' : 'color: label'" :text="'All (' + flights().length + ')'" />
+              </Pressable>
+              <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="flightStatusFilter() === 'scheduled' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="flightStatusFilter.set('scheduled')">
+                <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'scheduled' ? 'color: #ffffff' : 'color: label'" :text="'Scheduled (' + scheduledFlightsCount() + ')'" />
+              </Pressable>
+              <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="flightStatusFilter() === 'complete' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator'" @click="flightStatusFilter.set('complete')">
+                <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'complete' ? 'color: #ffffff' : 'color: label'" :text="'Complete (' + completedFlightsCount() + ')'" />
+              </Pressable>
+            </View>
+          </View>
+          <ScrollView class="flex-1">
+            <View class="flex-col gap-[4px] p-[10px]">
+              <Pressable
+                :for="fl in filteredFlights()"
+                :key="'fl-' + fl.id"
+                class="flex-col gap-[4px] p-[10px] border rounded-[10px]"
+                :style="selectedFlight()?.id === fl.id ? 'background-color: #4a6b3f1a; border-color: #4a6b3f66' : 'background-color: controlBackground; border-color: separator'"
+                @click="selectedFlightId.set(fl.id)"
+              >
+                <View class="flex-row items-center justify-between">
+                  <Text class="font-semibold text-[13px]" style="color: label" :text="fl.field || 'Holding Flight'" />
+                  <View class="px-[6px] py-[2px] rounded-[5px]" :style="statusPillStyle(fl.status)">
+                    <Text class="font-semibold text-[10px]" :style="statusPillText(fl.status)" :text="fl.status" />
+                  </View>
+                </View>
+                <Text class="text-[11px]" style="color: secondaryLabel" :text="fl.purpose + ' · ' + formatHectares(fl.hectares) + ' · ' + (fl.flownOn || 'Queued')" />
+              </Pressable>
+              <View :if="filteredFlights().length === 0" class="items-center justify-center py-[40px]">
+                <Text class="text-[12px]" style="color: secondaryLabel" :text="'No flights match the current filter.'" />
+              </View>
+            </View>
+          </ScrollView>
+        </View>
+
+        <ScrollView minSize="340" class="flex-1">
+          <View class="flex-col gap-[16px] p-[20px]">
+            <View :if="selectedFlight()" class="flex-col gap-[12px]">
+              <Text class="font-bold text-[18px]" style="color: label" :text="(selectedFlight()?.field || 'Flight') + ' - ' + (selectedFlight()?.purpose || 'Scouting')" />
+              <View class="flex-row gap-[10px]">
+                <View class="flex-1 flex-col gap-[2px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+                  <Text class="text-[10px]" style="color: secondaryLabel" :text="'STATUS'" />
+                  <Text class="font-bold text-[15px]" style="color: label" :text="(selectedFlight()?.status || '').toUpperCase()" />
+                </View>
+                <View class="flex-1 flex-col gap-[2px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+                  <Text class="text-[10px]" style="color: secondaryLabel" :text="'AREA COVERED'" />
+                  <Text class="font-bold text-[15px]" style="color: label" :text="formatHectares(selectedFlight()?.hectares || 0)" />
+                </View>
+                <View class="flex-1 flex-col gap-[2px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+                  <Text class="text-[10px]" style="color: secondaryLabel" :text="'DETECTIONS'" />
+                  <Text class="font-bold text-[15px]" style="color: #f0762f" :text="formatCount(selectedFlight()?.detections || 0)" />
+                </View>
+              </View>
+              <View :if="selectedFlight()?.status === 'scheduled'" class="flex-row gap-[8px]">
+                <Pressable class="items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b34614" @click="selectedFlight() && handleCancelFlight(selectedFlight()!)">
+                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Cancel Scheduled Flight'" />
+                </Pressable>
+              </View>
+            </View>
+
+            <!-- Quick Flight Scheduler -->
+            <View class="flex-col gap-[10px] p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
+              <Text class="font-semibold text-[13px]" style="color: label" :text="'Schedule Ad-Hoc Scouting Flight'" />
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="'Pick a capability and trigger a mission over any active field in your holding.'" />
+              <View class="flex-row flex-wrap gap-[6px]">
+                <Pressable class="px-[10px] py-[5px] border rounded-[6px]" :style="schedulePurpose() === 'weed-mapping' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="schedulePurpose.set('weed-mapping')">
+                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'weed-mapping' ? 'color: #ffffff' : 'color: label'" :text="'Weed Mapping'" />
+                </Pressable>
+                <Pressable class="px-[10px] py-[5px] border rounded-[6px]" :style="schedulePurpose() === 'disease-scouting' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="schedulePurpose.set('disease-scouting')">
+                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'disease-scouting' ? 'color: #ffffff' : 'color: label'" :text="'Disease Scouting'" />
+                </Pressable>
+                <Pressable class="px-[10px] py-[5px] border rounded-[6px]" :style="schedulePurpose() === 'crop-vigour' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="schedulePurpose.set('crop-vigour')">
+                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'crop-vigour' ? 'color: #ffffff' : 'color: label'" :text="'Crop Vigour'" />
+                </Pressable>
+              </View>
+              <View class="flex-row flex-wrap gap-[8px] pt-[4px]">
+                <Pressable
+                  :for="fld in fields()"
+                  :key="'sched-' + fld.id"
+                  class="flex-row gap-[6px] items-center px-[12px] h-[30px] border rounded-[8px]"
+                  style="border-color: separator; background-color: windowBackground"
+                  @click="handleScheduleFlight(fld)"
+                >
+                  <Icon symbol="airplane" class="h-[11px] w-[11px]" style="color: #f0762f" />
+                  <Text class="font-medium text-[11px]" style="color: label" :text="'Fly ' + fld.name" />
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+      </SplitView>
+    </View>
+
+    <!-- SECTION 3: FIELDS & SURVEYS -->
+    <View :if="activeSection() === 'fields'" class="flex-1 flex-col min-h-0">
+      <SplitView orientation="horizontal" dividerStyle="thin" autosaveName="openfarm-fields-split-v1" class="flex-1 min-h-0">
+        <View minSize="300" initialSize="380" class="flex-1 flex-col min-w-0">
+          <View class="px-[12px] py-[10px] border-b" style="border-color: separator">
+            <View class="flex-row gap-[6px] items-center px-[9px] h-[30px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground">
+              <Icon symbol="magnifyingglass" class="h-[11px] w-[11px]" style="color: secondaryLabel" />
+              <TextInput class="flex-1 h-[20px] text-[12px]" :bordered="false" placeholder="Filter fields or crops..." :value="fieldSearch()" @input="fieldSearch.set(readEventText($event))" />
+            </View>
+          </View>
+          <ScrollView class="flex-1">
+            <View class="flex-col gap-[4px] p-[10px]">
+              <Pressable
+                :for="fld in filteredFields()"
+                :key="'fld-' + fld.id"
+                class="flex-col gap-[4px] p-[10px] border rounded-[10px]"
+                :style="selectedField()?.id === fld.id ? 'background-color: #4a6b3f1a; border-color: #4a6b3f66' : 'background-color: controlBackground; border-color: separator'"
+                @click="selectedFieldId.set(fld.id)"
+              >
+                <View class="flex-row items-center justify-between">
+                  <Text class="font-semibold text-[13px]" style="color: label" :text="fld.name" />
+                  <Text class="font-semibold text-[11px]" style="color: #4a6b3f" :text="formatHectares(fld.hectares)" />
+                </View>
+                <Text class="text-[11px]" style="color: secondaryLabel" :text="fld.crop + ' · ' + formatCount(fld.detections) + ' detections · ' + (fld.lastFlown || 'Not flown yet')" />
+              </Pressable>
+            </View>
+          </ScrollView>
+        </View>
+
+        <ScrollView minSize="340" class="flex-1">
+          <View :if="selectedField()" class="flex-col gap-[16px] p-[20px]">
+            <View class="flex-col gap-[4px]">
+              <Text class="font-bold text-[18px]" style="color: label" :text="selectedField()?.name || ''" />
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="(selectedField()?.crop || '') + ' · Status: ' + (selectedField()?.status || 'active')" />
+            </View>
+            <View class="flex-row gap-[10px]">
+              <View class="flex-1 flex-col gap-[2px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+                <Text class="text-[10px]" style="color: secondaryLabel" :text="'TOTAL AREA'" />
+                <Text class="font-bold text-[16px]" style="color: label" :text="formatHectares(selectedField()?.hectares || 0)" />
+              </View>
+              <View class="flex-1 flex-col gap-[2px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+                <Text class="text-[10px]" style="color: secondaryLabel" :text="'TREATED AREA'" />
+                <Text class="font-bold text-[16px]" style="color: #4a6b3f" :text="formatHectares(selectedField()?.treatedHectares || 0)" />
+              </View>
+              <View class="flex-1 flex-col gap-[2px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+                <Text class="text-[10px]" style="color: secondaryLabel" :text="'DETECTIONS'" />
+                <Text class="font-bold text-[16px]" style="color: #f0762f" :text="formatCount(selectedField()?.detections || 0)" />
+              </View>
+            </View>
+            <View class="flex-row gap-[8px]">
+              <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b34614" @click="selectedField() && handleScheduleFlight(selectedField()!)">
+                <Icon symbol="airplane" class="h-[12px] w-[12px]" style="color: #ffffff" />
+                <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Schedule Scout Flight'" />
+              </Pressable>
+              <Pressable class="items-center justify-center px-[14px] h-[32px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/surveys')">
+                <Text class="font-medium text-[12px]" style="color: label" :text="'Open Survey Evidence'" />
+              </Pressable>
+            </View>
+          </View>
+        </ScrollView>
+      </SplitView>
+    </View>
+
+    <!-- SECTION 4: CAPABILITIES -->
+    <View :if="activeSection() === 'capabilities'" class="flex-1 flex-col min-h-0">
+      <SplitView orientation="horizontal" dividerStyle="thin" autosaveName="openfarm-capabilities-split-v1" class="flex-1 min-h-0">
+        <View minSize="320" initialSize="420" class="flex-1 flex-col min-w-0">
+          <View class="flex-row gap-[6px] px-[12px] py-[10px] border-b" style="border-color: separator">
+            <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="capCategoryFilter() === 'all' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="capCategoryFilter.set('all')">
+              <Text class="font-semibold text-[11px]" :style="capCategoryFilter() === 'all' ? 'color: #ffffff' : 'color: label'" :text="'All (' + allCapabilities().length + ')'" />
+            </Pressable>
+            <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="capCategoryFilter() === 'detect' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="capCategoryFilter.set('detect')">
+              <Text class="font-semibold text-[11px]" :style="capCategoryFilter() === 'detect' ? 'color: #ffffff' : 'color: label'" :text="'Detect'" />
+            </Pressable>
+            <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="capCategoryFilter() === 'act' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="capCategoryFilter.set('act')">
+              <Text class="font-semibold text-[11px]" :style="capCategoryFilter() === 'act' ? 'color: #ffffff' : 'color: label'" :text="'Act'" />
+            </Pressable>
+            <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="capCategoryFilter() === 'operate' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="capCategoryFilter.set('operate')">
+              <Text class="font-semibold text-[11px]" :style="capCategoryFilter() === 'operate' ? 'color: #ffffff' : 'color: label'" :text="'Operate'" />
+            </Pressable>
+          </View>
+          <ScrollView class="flex-1">
+            <View class="flex-col gap-[4px] p-[10px]">
+              <Pressable
+                :for="cap in filteredCapabilities()"
+                :key="'cap-' + cap.slug"
+                class="flex-col gap-[4px] p-[10px] border rounded-[10px]"
+                :style="selectedCapability()?.slug === cap.slug ? 'background-color: #f0762f18; border-color: #f0762f66' : 'background-color: controlBackground; border-color: separator'"
+                @click="selectedCapSlug.set(cap.slug)"
+              >
+                <View class="flex-row items-center justify-between">
+                  <Text class="font-semibold text-[13px]" style="color: label" :text="cap.name" />
+                  <View class="px-[6px] py-[2px] rounded-[5px]" :style="statusPillStyle(cap.status)">
+                    <Text class="font-semibold text-[10px]" :style="statusPillText(cap.status)" :text="cap.status" />
+                  </View>
+                </View>
+                <Text class="text-[11px]" style="color: secondaryLabel" :numberOfLines="1" :text="cap.tagline" />
+              </Pressable>
+            </View>
+          </ScrollView>
+        </View>
+
+        <ScrollView minSize="340" class="flex-1">
+          <View :if="selectedCapability()" class="flex-col gap-[16px] p-[20px]">
+            <View class="flex-col gap-[4px]">
+              <Text class="font-bold text-[18px]" style="color: label" :text="selectedCapability()?.name || ''" />
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="selectedCapability()?.tagline || ''" />
+            </View>
+            <View class="flex-row gap-[10px]">
+              <View class="flex-1 flex-col gap-[2px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+                <Text class="text-[10px]" style="color: secondaryLabel" :text="'STATUS'" />
+                <Text class="font-bold text-[15px]" style="color: label" :text="(selectedCapability()?.status || 'off').toUpperCase()" />
+              </View>
+              <View class="flex-1 flex-col gap-[2px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+                <Text class="text-[10px]" style="color: secondaryLabel" :text="'CADENCE'" />
+                <Text class="font-bold text-[15px]" style="color: label" :text="(selectedCapability()?.cadenceDays || 14) + ' days'" />
+              </View>
+              <View class="flex-1 flex-col gap-[2px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+                <Text class="text-[10px]" style="color: secondaryLabel" :text="'FLIGHTS FLOWN'" />
+                <Text class="font-bold text-[15px]" style="color: label" :text="formatCount(selectedCapability()?.flights || 0)" />
+              </View>
+            </View>
+            <View class="flex-row gap-[8px]">
+              <Pressable
+                :if="selectedCapability()?.status !== 'active'"
+                class="items-center justify-center px-[14px] h-[32px] rounded-[8px]"
+                style="background-color: #4a6b3f"
+                @click="selectedCapability() && handleCapabilityIntent(selectedCapability()!, 'enable')"
+              >
+                <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Enable Capability'" />
+              </Pressable>
+              <Pressable
+                :if="selectedCapability()?.status === 'active'"
+                class="items-center justify-center px-[14px] h-[32px] border rounded-[8px]"
+                style="border-color: separator; background-color: controlBackground"
+                @click="selectedCapability() && handleCapabilityIntent(selectedCapability()!, 'pause')"
+              >
+                <Text class="font-medium text-[12px]" style="color: label" :text="'Pause'" />
+              </Pressable>
+              <Pressable
+                :if="selectedCapability()?.status !== 'off'"
+                class="items-center justify-center px-[14px] h-[32px] border rounded-[8px]"
+                style="border-color: separator; background-color: controlBackground"
+                @click="selectedCapability() && handleCapabilityIntent(selectedCapability()!, 'disable')"
+              >
+                <Text class="font-medium text-[12px]" style="color: #e2571e" :text="'Turn Off'" />
+              </Pressable>
+            </View>
+          </View>
+        </ScrollView>
+      </SplitView>
+    </View>
+
+    <!-- SECTION 5: HERDING OPERATIONS -->
+    <View :if="activeSection() === 'herding'" class="flex-1 flex-col min-h-0">
+      <ScrollView class="flex-1">
+        <View class="flex-col gap-[16px] p-[20px]">
+          <View class="flex-row items-center justify-between">
+            <View class="flex-col gap-[2px]">
+              <Text class="font-bold text-[18px]" style="color: label" :text="'Autonomous Herding Operations'" />
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="'Low-stress livestock moves with frozen welfare envelopes and immediate farmer abort.'" />
+            </View>
+            <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b34614" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/playground/herding')">
+              <Icon symbol="play.fill" class="h-[11px] w-[11px]" style="color: #ffffff" />
+              <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Open Herding Simulator'" />
+            </Pressable>
+          </View>
+
+          <View :if="herdingMoves().length === 0" class="flex-col gap-[8px] items-center justify-center p-[36px] border rounded-[14px]" style="border-color: separator; background-color: controlBackground">
+            <Icon symbol="point.topleft.down.curvedto.point.bottomright.up" class="h-[28px] w-[28px]" style="color: #f0762f" />
+            <Text class="font-semibold text-[14px]" style="color: label" :text="'No active herding moves'" />
+            <Text class="max-w-[440px] text-[12px] text-center" style="color: secondaryLabel" :text="'Sign in to a livestock holding or open the web herding console to plan, authorise, and monitor automated stockdog moves.'" />
+          </View>
+
+          <View
+            :for="move in herdingMoves()"
+            :key="'hm-' + move.id"
+            class="flex-row items-center justify-between p-[14px] border rounded-[12px]"
+            style="border-color: separator; background-color: controlBackground"
+          >
+            <View class="flex-col gap-[2px]">
+              <Text class="font-semibold text-[13px]" style="color: label" :text="(move.herdName || ('Move #' + move.id)) + ' (' + move.fromField + ' -> ' + move.toField + ')'" />
+              <Text class="text-[11px]" style="color: secondaryLabel" :text="'Status: ' + move.status + (move.scheduledFor ? (' · ' + move.scheduledFor) : '')" />
+            </View>
+            <View class="flex-row gap-[6px]">
+              <Pressable :if="move.status === 'planned'" class="items-center justify-center px-[10px] h-[28px] rounded-[7px]" style="background-color: #4a6b3f" @click="handleHerdingAction(move, 'authorise')">
+                <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="'Authorise'" />
+              </Pressable>
+              <Pressable :if="move.status === 'authorised'" class="items-center justify-center px-[10px] h-[28px] rounded-[7px]" style="background-color: #b34614" @click="handleHerdingAction(move, 'start')">
+                <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="'Start'" />
+              </Pressable>
+              <Pressable :if="move.status === 'active'" class="items-center justify-center px-[10px] h-[28px] rounded-[7px]" style="background-color: #e2571e" @click="handleHerdingAction(move, 'abort')">
+                <Text class="font-bold text-[11px]" style="color: #ffffff" :text="'Abort'" />
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+  </View>
+</View>
