@@ -1820,7 +1820,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     const relaxFloorM = memory.flightyMobDetected
       ? Math.max(envelope.minAltitudeM + 34, 54)
       : memory.defensiveMobDetected
-        ? Math.max(envelope.minAltitudeM + 20, 40)
+        ? Math.max(envelope.minAltitudeM + 26, 46)
         : envelope.minAltitudeM
     if (
       memory.calmStreakSeconds >= 18
@@ -1927,7 +1927,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     // Learn the protective animal's personal challenge boundary (~56 m slant) on
     // first warning: hold an elevated working floor + wider standoff so she
     // stays calm with the herd instead of repeatedly stepping out to challenge.
-    memory.sessionMinAltitudeM = Math.max(memory.sessionMinAltitudeM, Math.min(shearMaxAltM * 0.72, Math.max(envelope.minAltitudeM + 20, 40)))
+    memory.sessionMinAltitudeM = Math.max(memory.sessionMinAltitudeM, Math.min(shearMaxAltM * 0.72, Math.max(envelope.minAltitudeM + 26, 46)))
     memory.sessionMinStandoffM = Math.max(memory.sessionMinStandoffM, envelope.minStandoffM * 1.44)
   }
   const safeDefensiveMargin = defensiveApproach && closestApproachM > envelope.minStandoffM + 14
@@ -2123,7 +2123,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   const stalledRelaxFloorM = memory.flightyMobDetected
     ? Math.max(minHardwareAltM, envelope.minAltitudeM + 34)
     : memory.defensiveMobDetected
-      ? Math.max(minHardwareAltM, envelope.minAltitudeM + 20)
+      ? Math.max(minHardwareAltM, envelope.minAltitudeM + 26)
       : minHardwareAltM
   if (fullySettled && view.mobSpeedMs < 0.25 && corridorProgressMs < 0.12 && currentSplDb < envelope.maxReceivedSplDb - 3) {
     memory.stalledCalmSeconds += dt
