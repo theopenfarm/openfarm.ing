@@ -486,11 +486,15 @@ jobs:
           release-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Trigger Pantry desktop catalog sync
-        if: needs.meta.outputs.publish_pantry == 'true' && (secrets.PANTRY_DISPATCH_TOKEN != '' || secrets.GH_PAT != '')
+        if: needs.meta.outputs.publish_pantry == 'true'
         env:
           DISPATCH_TOKEN: ${{ secrets.PANTRY_DISPATCH_TOKEN || secrets.GH_PAT }}
         run: |
           set -euo pipefail
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "PANTRY_DISPATCH_TOKEN not configured; skipping cross-repo Pantry catalog workflow dispatch."
+            exit 0
+          fi
           curl -fsSL -X POST \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer ${DISPATCH_TOKEN}" \
