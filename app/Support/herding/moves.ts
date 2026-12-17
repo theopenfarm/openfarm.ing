@@ -11,12 +11,16 @@
  */
 
 import type { EnvelopeContext, GroundCondition, PressureProfile, WeatherConditions } from './envelope'
+import type { HerdPriorKnowledge } from './environment'
 import type { Ring, Vec } from './geometry'
 import type { Corridor, GateLink } from './planner'
 import type { MoveAction } from './state'
+import { db } from '@stacksjs/database'
+import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
 import Herd from '../../Models/Herd'
 import HerdMove from '../../Models/HerdMove'
+import Mission from '../../Models/Mission'
 import { assessPreflightWelfare, envelopeFor } from './envelope'
 import { ringCentroid, vec } from './geometry'
 import { corridorClearanceM, planChainedCorridor, planCorridor, shortestGatePath } from './planner'
@@ -28,6 +32,32 @@ export type FarmScope = number | number[]
 function normaliseFarmIds(scope: FarmScope): number[] {
   const raw = Array.isArray(scope) ? scope : [scope]
   return [...new Set(raw.map(Number).filter(id => Number.isInteger(id) && id > 0))]
+}
+
+export function herdPriorKnowledgeFromRow(
+  herd: {
+    observed_flight_zone_m?: number | null
+    calm_moves_completed?: number | null
+    has_breeding_male?: boolean | null
+    pressure_profile?: string | null
+  },
+  recentMoves?: { peak_altitude_m?: number | null, peak_distress?: number | null, closest_approach_m?: number | null }[],
+): HerdPriorKnowledge {
+  const observedFlightZoneM = Math.max(0, Number(herd.observed_flight_zone_m ?? 0))
+  const calmMovesCompleted = Math.max(0, Number(herd.calm_moves_completed ?? 0))
+  const validMoves = (recentMoves ?? []).filter(m => Number(m.peak_altitude_m ?? 0) > 0)
+  const preferredMinAltitudeM = validMoves.length > 0
+    ? Number((validMoves.reduce((sum, m) => sum + Number(m.peak_altitude_m ?? 0), 0) / validMoves.length * 0.72).toFixed(1))
+    : undefined
+  const flightyMobDetected = validMoves.some(m => Number(m.peak_distress ?? 0) >= 0.72)
+  const defensiveMobDetected = Boolean(herd.has_breeding_male)
+  return {
+    observedFlightZoneM,
+    preferredMinAltitudeM,
+    flightyMobDetected,
+    defensiveMobDetected,
+    calmMovesCompleted,
+  }
 }
 
 export interface MoveResult {
@@ -442,6 +472,19 @@ export async function planMove(request: PlanRequest, now = new Date()): Promise<
   if (waiting?.id)
     return { ok: false, status: 409, error: 'That mob already has a move planned or under way.' }
 
+  // Enforce ops visit-gated approval for automated herding.
+  const herdingApprovals = await FarmCapability
+    .where('farm_id', farmId)
+    .where('feature_slug', 'automated-herding')
+    .where('status', 'active')
+    .get() as any[]
+
+  const coversBlocks = herdingApprovals.some(
+    row => row.field_id == null || Number(row.field_id) === fromFieldId || Number(row.field_id) === Number(to.id),
+  )
+  if (!coversBlocks)
+    return { ok: false, status: 403, error: 'Automated herding requires an active on-site ops approval for this holding.' }
+
   if (!EMERGENCY_REASONS.has(reason)) {
     const restLeft = await restCooldownMinutesRemaining(Number(herd.id), now)
     if (restLeft > 0) {
@@ -583,7 +626,18 @@ export async function authoriseMove(
   if (!step.ok)
     return { ok: false, status: 409, error: step.error }
 
-  const herd = await Herd.where('id', Number(move.herd_id)).first() as any
+  const herd = await Herd.where('id', Number(move.herd_id)).where('farm_id', Number(move.farm_id)).first() as any
+
+  const herdingApprovals = await FarmCapability
+    .where('farm_id', Number(move.farm_id))
+    .where('feature_slug', 'automated-herding')
+    .where('status', 'active')
+    .get() as any[]
+  const coversBlocks = herdingApprovals.some(
+    row => row.field_id == null || Number(row.field_id) === Number(move.from_field_id) || Number(row.field_id) === Number(move.to_field_id),
+  )
+  if (!coversBlocks)
+    return { ok: false, status: 403, error: 'Automated herding requires an active on-site ops approval before authorising moves.' }
 
   if (!EMERGENCY_REASONS.has(String(move.reason ?? ''))) {
     const restLeft = await restCooldownMinutesRemaining(Number(move.herd_id), now)
@@ -602,25 +656,34 @@ export async function authoriseMove(
   if (!preflight.ok)
     return { ok: false, status: 422, error: preflight.blockReasons[0]!, warnings: preflight.warnings }
 
-  await HerdMove.where('id', Number(move.id)).where('farm_id', Number(move.farm_id)).where('status', String(move.status)).update({
-    status: step.status,
-    authorised_by: userId,
-    authorised_at: now.toISOString(),
-    expires_at: expiryFrom(now),
-    min_standoff_m: envelope.minStandoffM,
-    max_mob_speed_ms: envelope.maxMobSpeedMs,
-    max_drive_minutes: envelope.maxDriveMinutes,
-    rest_after_minutes: envelope.restAfterMinutes,
-    min_altitude_m: envelope.minAltitudeM,
-    max_altitude_m: envelope.maxAltitudeM,
-    max_distress_ratio: envelope.maxDistressRatio,
-    max_received_spl_db: envelope.maxReceivedSplDb,
-    max_drone_speed_ms: envelope.maxApproachSpeedMs,
-    max_ease_offs: envelope.maxEaseOffs,
-    envelope_snapshot: JSON.stringify(envelope),
-    weather_snapshot: JSON.stringify({ ...(weather ?? {}), thi: preflight.thi }),
-    head_before: Number(herd?.head_count ?? move.head_before ?? 0),
-  } as any)
+  const updatedRow = await db.updateTable('herd_moves')
+    .set({
+      status: step.status,
+      authorised_by: userId,
+      authorised_at: now.toISOString(),
+      expires_at: expiryFrom(now),
+      min_standoff_m: envelope.minStandoffM,
+      max_mob_speed_ms: envelope.maxMobSpeedMs,
+      max_drive_minutes: envelope.maxDriveMinutes,
+      rest_after_minutes: envelope.restAfterMinutes,
+      min_altitude_m: envelope.minAltitudeM,
+      max_altitude_m: envelope.maxAltitudeM,
+      max_distress_ratio: envelope.maxDistressRatio,
+      max_received_spl_db: envelope.maxReceivedSplDb,
+      max_drone_speed_ms: envelope.maxApproachSpeedMs,
+      max_ease_offs: envelope.maxEaseOffs,
+      envelope_snapshot: JSON.stringify(envelope),
+      weather_snapshot: JSON.stringify({ ...(weather ?? {}), thi: preflight.thi }),
+      head_before: Number(herd?.head_count ?? move.head_before ?? 0),
+    })
+    .where('id', '=', Number(move.id))
+    .where('farm_id', '=', Number(move.farm_id))
+    .where('status', '=', String(move.status))
+    .returning(['id'])
+    .executeTakeFirst()
+
+  if (!updatedRow)
+    return { ok: false, status: 409, error: 'Move state changed concurrently before authorisation completed.' }
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
   return { ok: true, move: updated as any, warnings: preflight.warnings }
@@ -653,13 +716,31 @@ export async function startMove(
   if (!step.ok)
     return { ok: false, status: 409, error: step.error }
 
-  await HerdMove.where('id', Number(move.id)).where('status', String(move.status)).update({
-    status: step.status,
-    mission_id: missionId ?? move.mission_id ?? null,
-    started_at: now.toISOString(),
-  } as any)
+  if (missionId != null) {
+    const ownedMission = await Mission
+      .where('id', missionId)
+      .where('farm_id', Number(move.farm_id))
+      .first() as any
+    if (!ownedMission?.id)
+      return { ok: false, status: 404, error: 'Mission not found on this holding.' }
+  }
 
-  await Herd.where('id', Number(move.herd_id)).update({ status: 'moving' } as any)
+  const startedRow = await db.updateTable('herd_moves')
+    .set({
+      status: step.status,
+      mission_id: missionId ?? move.mission_id ?? null,
+      started_at: now.toISOString(),
+    })
+    .where('id', '=', Number(move.id))
+    .where('farm_id', '=', Number(move.farm_id))
+    .where('status', '=', String(move.status))
+    .returning(['id'])
+    .executeTakeFirst()
+
+  if (!startedRow)
+    return { ok: false, status: 409, error: 'Move state changed concurrently before launch.' }
+
+  await Herd.where('id', Number(move.herd_id)).where('farm_id', Number(move.farm_id)).update({ status: 'moving' } as any)
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
   return { ok: true, move: updated as any }
@@ -703,25 +784,34 @@ export async function completeMove(
   const headAfter = Math.floor(safeNum(outcome.headAfter))
   const stragglers = Math.floor(safeNum(outcome.stragglers))
 
-  await HerdMove.where('id', Number(move.id)).where('status', String(move.status)).update({
-    status: step.status,
-    peak_mob_speed_ms: peakMobSpeedMs,
-    drive_minutes: driveMinutes,
-    closest_approach_m: closestApproachM,
-    peak_altitude_m: peakAltitudeM,
-    peak_distress: peakDistress,
-    peak_received_spl_db: peakReceivedSplDb,
-    ease_offs: easeOffs,
-    speaker_cues: speakerCues,
-    observed_flight_zone_m: observedFlightZoneM,
-    head_after: headAfter,
-    head_stragglers: stragglers,
-    completed_at: now.toISOString(),
-    summary: outcome.summary ? outcome.summary.slice(0, 600) : String(move.summary ?? ''),
-  } as any)
+  const completedRow = await db.updateTable('herd_moves')
+    .set({
+      status: step.status,
+      peak_mob_speed_ms: peakMobSpeedMs,
+      drive_minutes: driveMinutes,
+      closest_approach_m: closestApproachM,
+      peak_altitude_m: peakAltitudeM,
+      peak_distress: peakDistress,
+      peak_received_spl_db: peakReceivedSplDb,
+      ease_offs: easeOffs,
+      speaker_cues: speakerCues,
+      observed_flight_zone_m: observedFlightZoneM,
+      head_after: headAfter,
+      head_stragglers: stragglers,
+      completed_at: now.toISOString(),
+      summary: outcome.summary ? outcome.summary.slice(0, 600) : String(move.summary ?? ''),
+    })
+    .where('id', '=', Number(move.id))
+    .where('farm_id', '=', Number(move.farm_id))
+    .where('status', '=', String(move.status))
+    .returning(['id'])
+    .executeTakeFirst()
+
+  if (!completedRow)
+    return { ok: false, status: 409, error: 'Move state changed concurrently before completion.' }
 
   // Closed-loop learning on the Herd row.
-  const herd = await Herd.where('id', Number(move.herd_id)).first() as any
+  const herd = await Herd.where('id', Number(move.herd_id)).where('farm_id', Number(move.farm_id)).first() as any
   if (herd?.id) {
     const prevZone = Number(herd.observed_flight_zone_m ?? 0)
     const nextZone = observedFlightZoneM > 0
@@ -799,10 +889,19 @@ export async function abortMove(
       patch.head_stragglers = Math.floor(pos(telemetry.stragglers)!)
   }
 
-  await HerdMove.where('id', Number(move.id)).where('farm_id', Number(move.farm_id)).where('status', String(move.status)).update(patch as any)
+  const abortedRow = await db.updateTable('herd_moves')
+    .set(patch as any)
+    .where('id', '=', Number(move.id))
+    .where('farm_id', '=', Number(move.farm_id))
+    .where('status', '=', String(move.status))
+    .returning(['id'])
+    .executeTakeFirst()
+
+  if (!abortedRow)
+    return { ok: false, status: 409, error: 'Move state changed concurrently before abort.' }
 
   if (String(move.status) === 'flying')
-    await Herd.where('id', Number(move.herd_id)).update({ status: 'grazing' } as any)
+    await Herd.where('id', Number(move.herd_id)).where('farm_id', Number(move.farm_id)).update({ status: 'grazing' } as any)
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
   return { ok: true, move: updated as any }
@@ -822,10 +921,19 @@ export async function rejectMove(farmScope: FarmScope, moveId: number, reason: s
   if (!step.ok)
     return { ok: false, status: 409, error: step.error }
 
-  await HerdMove.where('id', Number(move.id)).where('farm_id', Number(move.farm_id)).where('status', String(move.status)).update({
-    status: step.status,
-    summary: reason.slice(0, 600) || String(move.summary ?? ''),
-  } as any)
+  const rejectedRow = await db.updateTable('herd_moves')
+    .set({
+      status: step.status,
+      summary: reason.slice(0, 600) || String(move.summary ?? ''),
+    } as any)
+    .where('id', '=', Number(move.id))
+    .where('farm_id', '=', Number(move.farm_id))
+    .where('status', '=', String(move.status))
+    .returning(['id'])
+    .executeTakeFirst()
+
+  if (!rejectedRow)
+    return { ok: false, status: 409, error: 'Move state changed concurrently before rejection.' }
 
   return { ok: true, move: (await HerdMove.where('id', Number(move.id)).first()) as any }
 }

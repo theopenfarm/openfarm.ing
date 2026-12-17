@@ -271,9 +271,20 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
       classes.push('herd-animal-defensive')
 
     const r = juvenile ? 0.0045 : animalRadius
+    const animalId = firstAnimal?.id ?? (index + 1)
+    const role = immobile
+      ? 'immobile'
+      : defensive
+        ? 'defensive'
+        : juvenile
+          ? 'juvenile'
+          : flighty
+            ? 'flighty'
+            : 'adult'
 
     parts.push(
       `<circle class="${classes.join(' ')}"`,
+      ` data-animal-id="${animalId}" data-animal-role="${role}"`,
       ` cx="${n(xs[0]!)}" cy="${n(ys[0]!)}" r="${r}">`,
       track('cx', xs, durationSeconds),
       track('cy', ys, durationSeconds),

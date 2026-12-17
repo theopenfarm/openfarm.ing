@@ -626,5 +626,71 @@ describe('shareholder playground payload, custom mission lab, and telemetry', ()
     expect(lame.stragglers).toBe(1)
     expect(lame.verdict).toStartWith('41 of 41 mobile (100%) on the new block')
     expect(lame.healthFlags.some(f => f.kind === 'immobile_or_lame')).toBe(true)
+    expect(lame.initialArrivedLabel).toBe('0 / 41 (0%)')
+    expect(lame.map).toContain('data-animal-id="1"')
+    expect(lame.map).toContain('data-animal-role="immobile"')
+    expect(lame.readings.some(r => r.label === 'Aircraft battery remaining')).toBe(true)
+    expect(lame.scenarioGroups.every(g => g.items.every(i => i.badge === (i.expectedStop ? 'Safe stop' : '100')))).toBe(true)
+  }, 30_000)
+
+  it('supports battery RTH safety, 2-drone Brace relief swap, herd prior memory, 2D terrain, weather coupling, and multi-gate chaining', () => {
+    const rot = scenario('rotation')!
+
+    // 1. Battery RTH safe abort before landing reserve floor
+    const lowBat = run({ ...rot, initialBatteryPct: 24 })
+    expect(lowBat.status).toBe('aborted')
+    expect(lowBat.abortKind).toBe('battery_rth')
+    expect(lowBat.batteryRemainingPct).toBeGreaterThanOrEqual(18)
+
+    // 2. Seamless 2-drone Brace low-battery relief handoff
+    const fleetWorld = scenario('two-drone-open-hill')!
+    const swapRun = run({ ...fleetWorld, initialBatteryPct: 28, wingmanInitialBatteryPct: 95 })
+    expect(swapRun.status).toBe('arrived')
+    expect(swapRun.arrived).toBe(fleetWorld.head)
+    expect(swapRun.braceReliefSwaps).toBe(1)
+    expect(swapRun.batteryRemainingPct).toBeGreaterThan(50)
+
+    // 3. Persistent per-herd prior knowledge warm-start (spooked move 1 -> move 2)
+    const spooked = scenario('spooked')!
+    const move1 = run(spooked)
+    expect(move1.learnedKnowledge?.flightyMobDetected).toBe(true)
+    const move2 = run({ ...spooked, priorKnowledge: move1.learnedKnowledge })
+    expect(move2.status).toBe('arrived')
+    expect(move2.arrived).toBe(spooked.head)
+    expect(move2.closestApproachM).toBeGreaterThanOrEqual(move1.closestApproachM)
+
+    // 4. 2D terrain heightfield (hill ridge + gully)
+    const terrainRun = run({
+      ...rot,
+      terrainFeatures: [
+        { center: { x: 0.25, y: 0.50 }, radiusM: 90, heightM: 18 },
+        { center: { x: 0.50, y: 0.50 }, radiusM: 60, heightM: -6 },
+      ],
+    })
+    expect(terrainRun.status).toBe('arrived')
+    expect(terrainRun.arrived).toBe(40)
+    expect(terrainRun.peakAltitudeM).toBeGreaterThanOrEqual(28)
+
+    // 5. Weather + perception confidence coupling (rain + fog + thermal crossover)
+    const weatherRun = run({
+      ...rot,
+      perceptionWeather: { rainMmHr: 4, visibilityM: 850, ambientTempC: 35.5 },
+    })
+    expect(weatherRun.status).toBe('arrived')
+    expect(weatherRun.arrived).toBe(40)
+    expect(weatherRun.closestApproachM).toBeGreaterThanOrEqual(45)
+
+    // 6. Multi-gate laneway chaining (Block A -> Laneway -> Block C)
+    const laneBlock: [number, number][] = [[0.46, 0.36], [0.56, 0.36], [0.56, 0.64], [0.46, 0.64]]
+    const blockC: [number, number][] = [[0.60, 0.14], [0.90, 0.14], [0.90, 0.86], [0.60, 0.86]]
+    const chainedRun = run({
+      ...rot,
+      gate: { x: 0.46, y: 0.50 },
+      toBlock: blockC,
+      chainedGates: [{ block: laneBlock, gate: { x: 0.58, y: 0.50 }, gateWidthM: 28 }],
+    })
+    expect(chainedRun.status).toBe('arrived')
+    expect(chainedRun.arrived).toBe(40)
+    expect(chainedRun.corridor.points.length).toBeGreaterThanOrEqual(7)
   }, 30_000)
 })

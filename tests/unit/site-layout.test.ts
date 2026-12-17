@@ -64,6 +64,10 @@ test('the herding playground view renders with zero warnings, zero em-dashes, an
     expect(html).toContain('herd-instrument-trace')
     expect(html).toContain('herd-gauge')
     expect(html).toContain('data-herd-scrubber="1"')
+    expect(html).toContain('data-herd-inspector="1"')
+    expect(html).toContain('data-herd-print-cert="1"')
+    expect(html).not.toContain('No such scenario')
+    expect(html).not.toContain('@else')
     expect(html).not.toContain('—')
     expect(html).not.toContain('–')
   }

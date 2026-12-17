@@ -97,6 +97,8 @@ export interface ScenarioPickerItem {
   profile: PressureProfile
   fleet: boolean
   expectedStop: boolean
+  /** Verified CI badge (`100` for finishing scenarios, `Safe stop` for refusals). */
+  badge: string
   meta: string
 }
 
@@ -192,6 +194,8 @@ export interface PlaygroundRun {
   frames: PlaygroundFrame[]
   /** Initial frame snapshot for zero-JS SSR initial HUD rendering. */
   initialFrame: PlaygroundFrame
+  /** Preformatted initial arrived HUD text (`0 / 41 (0%)` or `0 / 40`). */
+  initialArrivedLabel: string
   /** Formatted final clock (`mm:ss`) for zero-JS SSR initial HUD rendering. */
   finalClock: string
   /** Last frame index (`frames.length - 1`) for the scrubber max attribute. */
@@ -452,6 +456,22 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
 const cache = new Map<string, PlaygroundRun>()
 const customCache = new Map<string, PlaygroundRun>()
 const MAX_CUSTOM_CACHE = 16
+const CUSTOM_BUDGET_WINDOW_MS = 60_000
+const MAX_CUSTOM_COMPUTES_PER_WINDOW = 12
+let customWindowStart = Date.now()
+let customWindowCount = 0
+
+function tryConsumeCustomBudget(): boolean {
+  const now = Date.now()
+  if (now - customWindowStart >= CUSTOM_BUDGET_WINDOW_MS) {
+    customWindowStart = now
+    customWindowCount = 0
+  }
+  if (customWindowCount >= MAX_CUSTOM_COMPUTES_PER_WINDOW)
+    return false
+  customWindowCount++
+  return true
+}
 
 export interface PlaygroundRunOptions {
   /** Optional custom PRNG seed for a randomized formation run (`1..999_999_999`). */
@@ -595,6 +615,7 @@ function buildScenarioGroups(activeSlug: string): ScenarioGroup[] {
       profile: w.profile,
       fleet: Boolean(w.fleet),
       expectedStop,
+      badge: expectedStop ? 'Safe stop' : '100',
       meta: bits.join(' · '),
     }
   }
@@ -724,6 +745,12 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     const hit = customCache.get(customKey)
     if (hit)
       return hit
+    // Guard the single-threaded event loop against unauthenticated `?seed=` DoS bursts.
+    if (!tryConsumeCustomBudget()) {
+      const cachedBase = cache.get(slug)
+      if (cachedBase)
+        return cachedBase
+    }
   }
 
   const windVec = Math.abs(activeWindMs - baseWindMag) > 0.05
@@ -885,6 +912,15 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     })
   }
 
+  readings.push({
+    label: 'Aircraft battery remaining',
+    value: `${Math.round(last.batteryPct)}%`,
+    limit: `${Math.round(last.rthReservePct)}% RTH reserve`,
+    note: last.braceReliefSwaps > 0
+      ? `Completed ${last.braceReliefSwaps} seamless Brace low-battery relief handoff(s).`
+      : 'Wind-adjusted return-to-home reserve stays above the mandatory 18% landing floor.',
+  })
+
   const immobileCount = world.immobileCount ?? 0
   const mobileHead = Math.max(world.head - immobileCount, 1)
   const arrivalPct = Math.round(clamp(arrived / mobileHead, 0, 1) * 100)
@@ -928,6 +964,34 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     }
   })
 
+  const flagById = new Map(report.healthFlags.map(f => [f.animalId, f.note]))
+  const animalRoster = last.animals.map((a) => {
+    const stats = telemetry.get(a.id)
+    const meanSpeedMs = stats && stats.samples > 0 ? Number((stats.speedSum / stats.samples).toFixed(2)) : 0
+    const peakStress = stats ? Number(stats.peakStress.toFixed(2)) : 0
+    const role = a.immobile
+      ? 'Stationary / lame'
+      : a.defensive
+        ? 'Defensive cow'
+        : a.sizeClass === 'juvenile'
+          ? 'Young at foot'
+          : a.flighty
+            ? 'Flighty individual'
+            : 'Adult'
+    const onNewBlock = pointInRing(vec(a.x, a.y), world.toBlock)
+    return {
+      id: a.id,
+      role,
+      meanSpeedMs,
+      peakStress,
+      onNewBlock,
+      ...(flagById.has(a.id) ? { flag: flagById.get(a.id) } : {}),
+    }
+  })
+  const initialArrivedCount = frameSnapshots[0]?.arrived ?? 0
+  const initialArrivedLabel = immobileCount > 0
+    ? `${initialArrivedCount} / ${mobileHead} (${Math.round((initialArrivedCount / Math.max(mobileHead, 1)) * 100)}%)`
+    : `${initialArrivedCount} / ${mobileHead}`
   const timelineEntries: PlaygroundTimelineEvent[] = entries.map(entry => ({
     tick: entry.tick,
     fraction: Number(clamp(entry.tick / totalTicks, 0, 1).toFixed(4)),
@@ -1111,6 +1175,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     maneuverCounts,
     frames: frameSnapshots,
     initialFrame: frameSnapshots[0]!,
+    initialArrivedLabel,
     finalClock: frameSnapshots[frameSnapshots.length - 1]?.clock ?? clockMmSs(totalSeconds),
     maxFrameIndex: Math.max(frameSnapshots.length - 1, 1),
     framesJson: safeInlineJson({
@@ -1122,6 +1187,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       maxSplDb: envelope.maxReceivedSplDb,
       minStandoffM: envelope.minStandoffM,
       frames: frameSnapshots,
+      animals: animalRoster,
     }),
     auditJson: safeInlineJson(auditPayload),
     diagrams,

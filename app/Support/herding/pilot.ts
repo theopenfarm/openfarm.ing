@@ -36,6 +36,7 @@
 import type { AcousticState, GroundSurface } from './acoustics'
 import type { DistressReading, Track } from './distress'
 import type { Breach, BreachMemory, Envelope, LivestockSpecies } from './envelope'
+import type { HerdPriorKnowledge, PerceptionWeather, TerrainFeature } from './environment'
 import type { Ring, Vec } from './geometry'
 import type { Corridor } from './planner'
 import {
@@ -52,6 +53,7 @@ import {
 } from './acoustics'
 import { assessDistress } from './distress'
 import { assess } from './envelope'
+import { elevationAtM, perceptionDegradationFromWeather } from './environment'
 import {
   add,
   centroid,
@@ -249,6 +251,14 @@ export interface PilotView {
   braceHold?: boolean
   /** Optional indices/positions already delegated to the cooperative Wingman to fetch. */
   delegatedStrayCenter?: Vec
+  /** Optional aircraft battery remaining (0..100) for reserve-aware RTH safety. */
+  batteryPct?: number
+  /** Optional wind-adjusted RTH reserve floor (0..100) below which the aircraft withdraws safely. */
+  rthReservePct?: number
+  /** Optional weather factors degrading optical/thermal tracking confidence. */
+  perceptionWeather?: PerceptionWeather
+  /** Optional 2D terrain heightfield features (hills, ridges, gullies) for true AGL clearance. */
+  terrainFeatures?: TerrainFeature[]
 }
 
 export interface PilotMemory {
@@ -385,20 +395,45 @@ export interface PilotCommand {
   arrived: boolean
 }
 
-export function freshMemory(envelope?: Envelope): PilotMemory {
+export function extractPriorKnowledge(
+  memory: PilotMemory,
+  calmMovesCompleted = 0,
+): HerdPriorKnowledge {
+  return {
+    observedFlightZoneM: memory.observedFlightZoneM > 0 ? Number(memory.observedFlightZoneM.toFixed(1)) : 0,
+    preferredMinAltitudeM: Number(memory.sessionMinAltitudeM.toFixed(1)),
+    preferredMinStandoffM: Number(memory.sessionMinStandoffM.toFixed(1)),
+    flightyMobDetected: Boolean(memory.flightyMobDetected),
+    defensiveMobDetected: Boolean(memory.defensiveMobDetected),
+    calmMovesCompleted,
+  }
+}
+
+export function freshMemory(envelope?: Envelope, prior?: HerdPriorKnowledge): PilotMemory {
   const minAlt = envelope?.minAltitudeM ?? 20
   const maxAlt = envelope?.maxAltitudeM ?? 110
   // Tight acoustic envelopes with low floors (e.g. sheep with lambs at 35 m)
   // start at outrun height (53 m) so initial casts stay >= 8 dB below ceiling;
   // shy mobs (40 m floor) start at their quiet steady-cruise floor (+5 m) so
   // they never need mid-gate climbs (+1.4 dB thrust spikes).
-  const startAlt = (envelope && envelope.maxReceivedSplDb <= 46 && minAlt < 38)
+  const baseStartAlt = (envelope && envelope.maxReceivedSplDb <= 46 && minAlt < 38)
     ? Math.min(maxAlt, minAlt + 18)
     : Math.min(maxAlt, minAlt + 6)
+  const learnedAltFloor = prior?.preferredMinAltitudeM
+    ? clamp(prior.preferredMinAltitudeM, minAlt, Math.min(maxAlt * 0.75, minAlt + (prior.defensiveMobDetected ? 8 : 22)))
+    : minAlt
+  const startAlt = Math.min(maxAlt, Math.max(baseStartAlt, learnedAltFloor))
+  const baseStandoff = envelope?.minStandoffM ?? 25
+  const learnedStandoffFloor = prior?.preferredMinStandoffM
+    ? clamp(prior.preferredMinStandoffM, baseStandoff, baseStandoff * (prior.defensiveMobDetected ? 1.12 : 1.32))
+    : baseStandoff
+  // When warm-starting from prior herd memory, we already hold the mob's
+  // learned calm standoff floor, so start directly at 1.0x instead of stacking 1.35x.
+  const initialStandoffMult = (learnedStandoffFloor > baseStandoff + 1 || learnedAltFloor > minAlt + 4) ? 1.0 : 1.35
   return {
     breaches: {},
     phase: 'acclimate',
-    standoffMultiple: 1.35,
+    standoffMultiple: initialStandoffMult,
     altitudeM: startAlt,
     velocityMs: vec(0, 0),
     verticalVelMs: 0,
@@ -411,9 +446,11 @@ export function freshMemory(envelope?: Envelope): PilotMemory {
     acclimateElapsedSeconds: 0,
     easeOffs: 0,
     inEaseEpisode: false,
-    sessionMinStandoffM: envelope?.minStandoffM ?? 25,
-    sessionMinAltitudeM: minAlt,
-    observedFlightZoneM: 0,
+    sessionMinStandoffM: learnedStandoffFloor,
+    sessionMinAltitudeM: learnedAltFloor,
+    observedFlightZoneM: prior?.observedFlightZoneM ?? 0,
+    flightyMobDetected: prior?.flightyMobDetected ? true : undefined,
+    defensiveMobDetected: prior?.defensiveMobDetected ? true : undefined,
     speakerCooldownSeconds: 10,
     speakerActiveSeconds: 0,
     speakerCueCount: 0,
@@ -1443,7 +1480,19 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     ? minObservationAltitudeM(mobSpanM, Math.max(distance(view.drone, middle) * metresPerUnit, 20), view.cameraFovDeg, shearMaxAltM)
     : 0
   const thermalSigmaM = thermalContrastSigmaM(view.ambientTempC, view.sunElevationRad)
+  const weatherPerception = perceptionDegradationFromWeather(view.perceptionWeather)
   const airspaceObstacles = view.airspaceObstacles ?? []
+
+  // 2D terrain ridge clearance: when the drone sits over higher ground than
+  // the mob, raise its datum-referenced working floor by the ridge elevation
+  // delta so true AGL over hill crests never dips below the envelope floor.
+  const terrainRidgeClearanceM = (view.terrainFeatures && view.terrainFeatures.length > 0)
+    ? Math.max(
+        0,
+        elevationAtM(view.drone, metresPerUnit, view.terrainFeatures)
+        - elevationAtM(middle, metresPerUnit, view.terrainFeatures),
+      )
+    : 0
 
   // 3D vertical airspace obstacle clearance floor: if the aircraft is within
   // lateral approach range of a power line or tall canopy, raise the working
@@ -1458,7 +1507,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   memory.sessionMinStandoffM = Math.max(memory.sessionMinStandoffM, envelope.minStandoffM + slopeStandoffBonusM)
   memory.sessionMinAltitudeM = Math.min(
     shearMaxAltM,
-    Math.max(memory.sessionMinAltitudeM, envelope.minAltitudeM, dustMinAltM, fovMinAltM, obstacleAltFloorM),
+    Math.max(memory.sessionMinAltitudeM, envelope.minAltitudeM + terrainRidgeClearanceM, dustMinAltM, fovMinAltM, obstacleAltFloorM),
   )
 
   // Track per-animal confirmed immobility: only write off an animal as
@@ -1505,7 +1554,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   memory.prevCentroid = activeMiddle
 
   const windBonusM = windAcousticStandoffBonusM(view.drone, activeMiddle, effectiveWindMs)
-  const uncertaintySigmaM = (view.uncertaintySigmaM ?? 0) + thermalSigmaM
+  const uncertaintySigmaM = (view.uncertaintySigmaM ?? 0) + thermalSigmaM + weatherPerception.uncertaintySigmaM
 
   // Distress & ethological state assessment.
   const [curWx, curWy] = corridor.points[Math.min(memory.legIndex, corridor.points.length - 1)] ?? [activeMiddle.x, activeMiddle.y]
@@ -1911,7 +1960,17 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     envelope,
     memory.breaches,
   )
-  const abort = gateClosedBreach ?? envelopeAbort
+  const batteryRthBreach: Breach | null = (
+    view.batteryPct != null
+    && view.rthReservePct != null
+    && view.batteryPct <= view.rthReservePct
+  )
+    ? {
+        kind: 'battery_rth',
+        reason: `Battery reached ${view.batteryPct.toFixed(0)}% (wind-adjusted RTH reserve ${view.rthReservePct.toFixed(0)}%); climbing clear for safe return to home.`,
+      }
+    : null
+  const abort = gateClosedBreach ?? batteryRthBreach ?? envelopeAbort
 
   // Wind component toward the nearest animal for noise-bounded climb.
   const toNearestDir = normalise(sub(nearestAnimalPos, view.drone))
@@ -2290,7 +2349,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       && memory.easeOffs === 0
       && distress.approachingDroneIndices.length === 0
       && view.altitudeM <= envelope.minAltitudeM + 24
-      && view.driveMinutes < envelope.maxDriveMinutes * (tightClock ? (tracks.length <= 60 ? 0.62 : 0.45) : 0.43)
+      && view.driveMinutes < envelope.maxDriveMinutes * (tightClock ? (tracks.length <= 60 ? 0.62 : 0.45) : (tracks.length <= 60 ? 0.68 : 0.43))
     const closeProgressRatio = smoothPaceWindow ? (tightClock ? (tracks.length <= 60 ? 0.36 : 0.39) : 0.34) : 0.38
     const closeSpeedRatio = smoothPaceWindow ? (tightClock ? (tracks.length <= 60 ? 0.42 : 0.46) : 0.40) : 0.52
     const easeSpeedRatio = tightClock ? (tracks.length <= 60 ? 0.41 : 0.47) : 0.37
@@ -2337,7 +2396,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       //    `0.60 * maxWalk` so reunited mobs never surge into `TOO_FAST`.
       const speedRatio = view.mobSpeedMs / Math.max(effectiveMaxWalkMs, 1e-6)
       const predRatio = effectivePredSpeedMs / Math.max(effectiveMaxWalkMs, 1e-6)
-      const universalAntiSurge = memory.initialGatherComplete === true && !smoothPaceWindow && speedRatio > 0.60
+      const universalAntiSurge = memory.initialGatherComplete === true && !smoothPaceWindow && speedRatio > 0.48
       const smoothPaceEase = smoothPaceWindow && (predRatio > easeSpeedRatio + 0.02 || speedRatio > easeSpeedRatio)
       if (
         accordionCompressing
@@ -2764,7 +2823,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   else if (closingComponent > 0.25) {
     const marginM = Math.max(0, closestApproachM - targetSlantM)
     const creepScale = clamp(0.45 + marginM / 45, 0.45, 1.0)
-    speedCapMs = envelope.maxApproachSpeedMs * creepScale
+    speedCapMs = envelope.maxApproachSpeedMs * creepScale * weatherPerception.approachSpeedScale
   }
 
   // Quiet pass-by speed cap when gliding past a stationary lame animal.

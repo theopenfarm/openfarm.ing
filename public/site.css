@@ -1061,6 +1061,13 @@ fieldset.mapswitch {
 .herd-animal {
   fill: var(--text);
   opacity: 0.82;
+  cursor: pointer;
+}
+
+.herd-animal[data-selected="1"] {
+  stroke: var(--accent);
+  stroke-width: 0.004;
+  opacity: 1;
 }
 
 /* The flighty ones are marked because the whole argument of the distress

@@ -125,6 +125,7 @@ export type BreachKind
     | 'pair_split'
     | 'perception'
     | 'gate_closed'
+    | 'battery_rth'
 
 export interface Breach {
   kind: BreachKind

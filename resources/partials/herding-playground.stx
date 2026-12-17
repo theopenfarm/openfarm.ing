@@ -2,7 +2,6 @@
     pages. Both set `run` in their own server script and include this, so the
     two URLs cannot drift into showing different things. --}}
 
-@if (run)
 <div
   class="herd-deck"
   data-herd-deck="1"
@@ -89,11 +88,11 @@
                 <li>
                   @if (item.current)
                     <span class="herd-pick herd-pick-on" aria-current="page" title="{{ item.meta }}">
-                      {{ item.name }}
+                      {{ item.name }} <span class="opacity-80 text-[0.72em] telemetry">· {{ item.badge }}</span>
                     </span>
                   @else
                     <a class="herd-pick @if (item.expectedStop) herd-pick-stop @endif" href="/playground/herding/{{ item.slug }}" title="{{ item.meta }}">
-                      {{ item.name }}
+                      {{ item.name }} <span class="opacity-70 text-[0.72em] telemetry">· {{ item.badge }}</span>
                     </a>
                   @endif
                 </li>
@@ -124,7 +123,7 @@
             </div>
             <div class="herd-hud-cell">
               <span>ON NEW BLOCK</span>
-              <strong data-hud="arrived">{{ run.initialFrame.arrived }} / {{ run.mobileHead }}@if (run.world.immobileCount) (0%)@endif</strong>
+              <strong data-hud="arrived">{{ run.initialArrivedLabel }}</strong>
             </div>
             <div class="herd-hud-cell">
               <span>HEIGHT AGL</span>
@@ -162,6 +161,12 @@
         {{-- Server-rendered deterministic SMIL SVG map --}}
         <div class="mt-3 herd-map-stage" data-herd-map-stage="1">
           {!! run.map !!}
+        </div>
+
+        {{-- Interactive Animal Telemetry Inspector (click any animal dot on map) --}}
+        <div class="flex flex-wrap gap-2 items-center justify-between mt-2.5 px-3 py-2 text-[0.78rem] text-[var(--text-2)] bg-[var(--bg)] border border-[var(--line-soft)] rounded-[8px]" data-herd-inspector="1">
+          <span class="telemetry">Click any animal dot on the map to inspect individual gait speed, peak stress, and veterinary flags.</span>
+          <span class="text-[0.72rem] text-[var(--text-3)] telemetry">Keys: Space play/pause · Left/Right step · 1-4 speed</span>
         </div>
 
         {{-- Interactive Playback Deck (Play/Pause, Frame Step, Scrub Slider, Speed, Focus) --}}
@@ -306,6 +311,13 @@
               <button type="submit" class="flight-submit">Run deterministic simulation</button>
               <a href="/playground/herding/{{ run.world.slug }}" class="herd-reset-link">Reset defaults</a>
             </div>
+            <div class="flex flex-wrap gap-2 items-center pt-2 w-full border-[var(--line-soft)] border-t text-[0.76rem]">
+              <span class="text-[var(--text-3)]">Quick compare:</span>
+              <a class="herd-mini-btn" href="/playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;fleet=1">2-drone Brace</a>
+              <a class="herd-mini-btn" href="/playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;profile=shy">Shy envelope</a>
+              <a class="herd-mini-btn" href="/playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;wind=6">6 m/s upwind</a>
+              <a class="herd-mini-btn" href="/playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;slope=-8">-8 deg downhill</a>
+            </div>
           </form>
         </details>
 
@@ -365,6 +377,10 @@
               <button type="button" class="herd-mini-btn" data-herd-download-audit="1" title="Download deterministic TierSchG sec. 3 JSON audit record">
                 <i class="i-hugeicons-download-01" aria-hidden="true"></i>
                 <span>Audit JSON</span>
+              </button>
+              <button type="button" class="herd-mini-btn" data-herd-print-cert="1" title="Open printable TierSchG sec. 3 compliance certificate">
+                <i class="i-hugeicons-printer" aria-hidden="true"></i>
+                <span>Print cert</span>
               </button>
             </div>
           </div>
@@ -694,11 +710,3 @@
     </div>
   </section>
 </div>
-@else
-<section class="mx-auto px-5 py-20 max-w-[1240px]">
-  <h1 class="text-[2rem]">No such scenario</h1>
-  <p class="mt-4 text-[var(--text-2)]">
-    That playground scenario does not exist. <a href="/playground/herding">Start from the rotation move</a>.
-  </p>
-</section>
-@endif

@@ -321,16 +321,17 @@ export function assessDistress(
       && velLen > 1e-6
       && dot(normalise(track.velocity), normalise(radial)) < -0.75
     // Calm animals walking along the dividing fence directly into the gate
-    // throat (< 34 m from gate) are funneling through the opening rather than
+    // throat (< 42 m from gate) are funneling through the opening rather than
     // scattering outward or zig-zagging in panic.
     const gateDistM = context.gate != null ? distance(track.position, context.gate) * metresPerUnit : Number.POSITIVE_INFINITY
+    const toGateDot = (context.gate != null && gateDistM > 1 && velLen > 1e-6)
+      ? dot(normalise(track.velocity), normalise(sub(context.gate, track.position)))
+      : -1
     const funnelingToGate = context.gate != null
-      && gateDistM < 34
-      && gateDistM > 1
-      && speed <= walkLimitMs * 1.06
-      && velLen > 1e-6
-      && track.turnRate < 0.35
-      && dot(normalise(track.velocity), normalise(sub(context.gate, track.position))) > 0.60
+      && (
+        (gateDistM < 34 && speed <= walkLimitMs * 1.06 && track.turnRate < 0.35 && toGateDot > 0.52)
+        || (gateDistM < 44 && speed < boltSpeedMs * 0.85 && track.turnRate < 0.20 && toGateDot > 0.42)
+      )
     const inGateFunnel = context.gate != null
       && gateDistM < 22
       && speed <= walkLimitMs

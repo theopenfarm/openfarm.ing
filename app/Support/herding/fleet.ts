@@ -17,6 +17,7 @@
  */
 
 import type { Envelope } from './envelope'
+import type { HerdPriorKnowledge } from './environment'
 import type { Vec } from './geometry'
 import type { PilotCommand, PilotMemory, PilotView } from './pilot'
 import { combineSplDb, maxShearSafeAltitudeM, receivedSplDb } from './acoustics'
@@ -48,6 +49,10 @@ export interface FleetMemory {
   wingmanStandoffMultiple: number
   /** Which side of the corridor the wingman guards (-1 = left, +1 = right). */
   guardSide: -1 | 1
+  /** Count of seamless low-battery Driver/Wingman relief handoffs performed. */
+  roleSwapCount: number
+  /** True once the retired unit has handed over rear driver duty and is holding reserve standby. */
+  wingmanOnReserve: boolean
 }
 
 export interface WingmanCommand {
@@ -67,6 +72,8 @@ export interface FleetCommand {
   pincerAngleDeg: number
   /** 3D separation between Driver and Wingman, in metres. */
   aircraftSeparationM: number
+  /** True on the tick a fresh wingman seamlessly relieves a low-battery driver. */
+  roleSwapTriggered?: boolean
 }
 
 /** Maximum angle around the mob between Driver and Wingman (120 deg -> >= 240 deg open front). */
@@ -77,8 +84,8 @@ const NOMINAL_FLANK_ANGLE_RAD = (75 * Math.PI) / 180
 const MIN_AIR_HORIZ_M = 16
 const MIN_AIR_VERT_M = 10
 
-export function freshFleetMemory(envelope?: Envelope): FleetMemory {
-  const driver = freshMemory(envelope)
+export function freshFleetMemory(envelope?: Envelope, prior?: HerdPriorKnowledge): FleetMemory {
+  const driver = freshMemory(envelope, prior)
   const maxAlt = envelope?.maxAltitudeM ?? 110
   // Two cooperative rotors sum energetically (+3 dB when equidistant), so both
   // aircraft hold an elevated quiet working floor from tick 0.
@@ -91,6 +98,8 @@ export function freshFleetMemory(envelope?: Envelope): FleetMemory {
     wingmanAltM: Math.min(maxAlt, driver.altitudeM + 18),
     wingmanStandoffMultiple: 1.85,
     guardSide: -1,
+    roleSwapCount: 0,
+    wingmanOnReserve: false,
   }
 }
 
@@ -99,6 +108,10 @@ export interface FleetView extends PilotView {
   wingman: Vec
   /** Current altitude AGL of the wingman in metres. */
   wingmanAltitudeM: number
+  /** Optional wingman battery percentage remaining (0..100) for Brace relief handoff. */
+  wingmanBatteryPct?: number
+  /** Optional wingman wind-adjusted RTH reserve percentage. */
+  wingmanRthReservePct?: number
 }
 
 /**
@@ -142,6 +155,39 @@ export function commandFleet(
     }
   }
 
+  // Seamless 2-drone Brace battery relief handoff: when the Driver nears its
+  // wind-adjusted RTH reserve (+6% buffer) while the Wingman still carries
+  // healthy charge (+14% above its own reserve), swap airframe roles smoothly
+  // so the fresh unit takes rear Driver duty and the low-battery unit glides
+  // to high-altitude reserve standby without interrupting the herd.
+  let roleSwapTriggered = false
+  let effectiveDriverPos = view.drone
+  let effectiveDriverAlt = view.altitudeM
+  let effectiveDriverBat = view.batteryPct
+  let effectiveDriverRth = view.rthReservePct
+  let effectiveWingPos = view.wingman
+  let effectiveWingAlt = view.wingmanAltitudeM
+  const wingRth = view.wingmanRthReservePct ?? view.rthReservePct
+  if (
+    !memory.wingmanOnReserve
+    && view.batteryPct != null
+    && view.rthReservePct != null
+    && view.wingmanBatteryPct != null
+    && wingRth != null
+    && view.batteryPct <= view.rthReservePct + 6
+    && view.wingmanBatteryPct >= wingRth + 14
+  ) {
+    roleSwapTriggered = true
+    memory.roleSwapCount++
+    memory.wingmanOnReserve = true
+    effectiveDriverPos = view.wingman
+    effectiveDriverAlt = view.wingmanAltitudeM
+    effectiveDriverBat = view.wingmanBatteryPct
+    effectiveDriverRth = wingRth
+    effectiveWingPos = view.drone
+    effectiveWingAlt = view.altitudeM
+  }
+
   // Keep the cooperative driver's working altitude floor strictly elevated so
   // dual-rotor energetic summing stays silently below the acoustic comfort band.
   const quietDriverFloor = Math.min(envelope.maxAltitudeM, envelope.minAltitudeM + 12)
@@ -150,8 +196,12 @@ export function commandFleet(
   const driverCmd = command(
     {
       ...view,
-      delegatedStrayCenter: wingmanStray?.center,
-      braceHold: wingmanStray != null && animals.length >= 12 && distance(wingmanStray.center, wingmanStray.mainCenter) * view.metresPerUnit > 48,
+      drone: effectiveDriverPos,
+      altitudeM: effectiveDriverAlt,
+      batteryPct: effectiveDriverBat,
+      rthReservePct: effectiveDriverRth,
+      delegatedStrayCenter: memory.wingmanOnReserve ? undefined : wingmanStray?.center,
+      braceHold: !memory.wingmanOnReserve && wingmanStray != null && animals.length >= 12 && distance(wingmanStray.center, wingmanStray.mainCenter) * view.metresPerUnit > 48,
     },
     envelope,
     memory.driver,
@@ -189,15 +239,15 @@ export function commandFleet(
   const shearMaxAltM = maxShearSafeAltitudeM(view.windMs, envelope.maxWindMs, envelope.maxAltitudeM, envelope.minAltitudeM)
   const wingmanRole: WingmanCommand['role'] = aborting
     ? 'abort'
-    : calming
-      ? 'standby_high'
-      : wingmanStray
-        ? 'brace_fetch'
-        : nearGate
-          ? 'gate_post_guard'
-          : steepDownhill
-            ? 'downhill_header'
-            : 'flank_guard'
+    : (calming || memory.wingmanOnReserve)
+        ? 'standby_high'
+        : wingmanStray
+          ? 'brace_fetch'
+          : nearGate
+            ? 'gate_post_guard'
+            : steepDownhill
+              ? 'downhill_header'
+              : 'flank_guard'
 
   const activeWingman = wingmanRole === 'flank_guard'
     || wingmanRole === 'brace_fetch'
@@ -217,8 +267,8 @@ export function commandFleet(
   const maxDesc = envelope.maxDescentRateMs * dt
   const nextWingmanAltM = clamp(
     targetAltM,
-    view.wingmanAltitudeM - maxDesc,
-    view.wingmanAltitudeM + maxClimb,
+    effectiveWingAlt - maxDesc,
+    effectiveWingAlt + maxClimb,
   )
   memory.wingmanAltM = nextWingmanAltM
 
@@ -314,7 +364,7 @@ export function commandFleet(
   }
 
   // Smooth slow kinematics for wingman.
-  const toTargetM = scale(sub(wingmanDesired, view.wingman), view.metresPerUnit)
+  const toTargetM = scale(sub(wingmanDesired, effectiveWingPos), view.metresPerUnit)
   const distM = length(toTargetM)
   const speedCap = activeWingman ? envelope.maxRepositionSpeedMs : envelope.maxRetreatSpeedMs
   const desiredSpeed = Math.min(speedCap, Math.sqrt(2 * envelope.maxAccelMs2 * distM), distM / dt)
@@ -325,7 +375,7 @@ export function commandFleet(
   const wingAccel = length(sub(nextWingVel, memory.wingmanVelMs)) / dt
   memory.wingmanVelMs = nextWingVel
 
-  let wingmanPos = enforceWingmanSafety(add(view.wingman, scale(nextWingVel, dt / view.metresPerUnit)), wingmanRole === 'brace_fetch')
+  let wingmanPos = enforceWingmanSafety(add(effectiveWingPos, scale(nextWingVel, dt / view.metresPerUnit)), wingmanRole === 'brace_fetch')
 
   // Shared acoustic budget check at both the animal nearest the wingman AND
   // the animal nearest the driver so neither flank exceeds the fleet SPL cap.
@@ -398,5 +448,6 @@ export function commandFleet(
     combinedSplDb,
     pincerAngleDeg: finalAngleDeg,
     aircraftSeparationM: sep3dM,
+    roleSwapTriggered,
   }
 }

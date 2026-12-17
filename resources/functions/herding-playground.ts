@@ -31,6 +31,15 @@ interface FrameSnapshot {
   aircraftSeparationM?: number
 }
 
+interface AnimalRosterEntry {
+  id: number
+  role: string
+  meanSpeedMs: number
+  peakStress: number
+  onNewBlock: boolean
+  flag?: string
+}
+
 interface FramesPayload {
   head: number
   mobileHead?: number
@@ -40,6 +49,7 @@ interface FramesPayload {
   maxSplDb: number
   minStandoffM: number
   frames: FrameSnapshot[]
+  animals?: AnimalRosterEntry[]
 }
 
 function formatClock(seconds: number): string {
@@ -128,6 +138,8 @@ export function mountHerdingPlayground(): () => void {
   const presentBtn = deck.querySelector<HTMLButtonElement>('[data-herd-present]')
   const copyBtn = deck.querySelector<HTMLButtonElement>('[data-herd-copy-link]')
   const downloadBtn = deck.querySelector<HTMLButtonElement>('[data-herd-download-audit]')
+  const printCertBtn = deck.querySelector<HTMLButtonElement>('[data-herd-print-cert]')
+  const inspectorEl = deck.querySelector<HTMLElement>('[data-herd-inspector]')
   const mapStage = deck.querySelector<HTMLElement>('[data-herd-map-stage]')
   const traceSvg = deck.querySelector<SVGSVGElement>('svg.herd-instrument-trace')
   const playhead = traceSvg?.querySelector<SVGLineElement>('[data-trace-playhead="1"]') ?? null
@@ -405,6 +417,69 @@ export function mountHerdingPlayground(): () => void {
     catch {}
   })
 
+  // Printable TierSchG sec. 3 compliance certificate
+  on(printCertBtn, 'click', () => {
+    const auditScript = deck.querySelector<HTMLScriptElement>('script[data-herd-audit="1"]')
+    if (!auditScript?.textContent)
+      return
+    try {
+      const audit = JSON.parse(auditScript.textContent) as {
+        name?: string
+        scenario?: string
+        seed?: number
+        species?: string
+        profile?: string
+        head?: number
+        mobileHead?: number
+        arrived?: number
+        status?: string
+        tierSchGCompliant?: boolean
+        stockmanshipScore?: number
+        scoreBreakdown?: { completeness: number, standoffMargin: number, quietness: number, calmness: number, paceSmoothness: number }
+        driveMinutes?: number
+        complianceChecks?: { metric: string, measured: string, limit: string, compliant: boolean }[]
+        healthFlags?: { animalId: number, kind: string, note: string }[]
+      }
+      const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      const rows = (audit.complianceChecks ?? []).map(c =>
+        `<tr><td>${escHtml(c.metric)}</td><td>${escHtml(c.measured)}</td><td>${escHtml(c.limit)}</td><td>${c.compliant ? 'PASS' : 'FLAGGED'}</td></tr>`,
+      ).join('')
+      const flags = (audit.healthFlags ?? []).length > 0
+        ? `<ul>${(audit.healthFlags ?? []).map(f => `<li><strong>Animal #${f.animalId} (${escHtml(f.kind)}):</strong> ${escHtml(f.note)}</li>`).join('')}</ul>`
+        : '<p>No lameness, immobility, or severe stress outliers flagged.</p>'
+      const b = audit.scoreBreakdown
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>TierSchG sec. 3 Welfare Certificate - ${escHtml(audit.name ?? 'Herding Move')}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#1b1f1a;max-width:760px;margin:32px auto;padding:0 20px;line-height:1.5}h1{font-size:22px;margin:0 0 6px}h2{font-size:15px;margin:22px 0 8px;border-bottom:1px solid #d5ddd2;padding-bottom:4px}.meta{color:#4d574a;font-size:13px;margin:0 0 18px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e2e8df}th{font-weight:600;background:#f5f7f3}.score{font-size:16px;font-weight:700;padding:10px 14px;background:#eef4ec;border:1px solid #c4d6be;border-radius:6px;margin:14px 0}</style></head><body><h1>Open Farming: TierSchG sec. 3 Compliance Certificate</h1><p class="meta">Scenario: ${escHtml(audit.name ?? '')} (${escHtml(audit.scenario ?? '')}) · Seed: ${audit.seed ?? ''} · ${audit.head ?? ''} ${escHtml(audit.species ?? '')} (${escHtml(audit.profile ?? '')}) · Status: ${escHtml(audit.status ?? '')}</p><div class="score">Stockmanship Score: ${audit.stockmanshipScore ?? 0} / 100 · TierSchG sec. 3: ${audit.tierSchGCompliant ? 'COMPLIANT' : 'LIMIT ENGAGED'}</div>${b ? `<p class="meta">Breakdown: Arrival ${b.completeness}/25 · Standoff ${b.standoffMargin}/20 · Quietness ${b.quietness}/20 · Calmness ${b.calmness}/20 · Walk pace ${b.paceSmoothness}/15 · Duration ${audit.driveMinutes ?? 0} min · Arrived ${audit.arrived ?? 0}/${audit.mobileHead ?? audit.head ?? 0}</p>` : ''}<h2>Hard Welfare Envelope Checks</h2><table><thead><tr><th>Boundary</th><th>Measured</th><th>Limit</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table><h2>Veterinary Gait &amp; Health Screening</h2>${flags}<p class="meta" style="margin-top:24px">Deterministic URL: ${escHtml(window.location.href)}</p></body></html>`
+      const win = window.open('', '_blank', 'width=840,height=920')
+      if (win) {
+        win.document.write(html)
+        win.document.close()
+        win.focus()
+        win.print()
+      }
+    }
+    catch {}
+  })
+
+  // Interactive Animal Inspector: click any animal circle on the SVG map
+  const rosterById = new Map((payload.animals ?? []).map(a => [a.id, a]))
+  let selectedAnimalEl: Element | null = null
+  on(svg, 'click', (event) => {
+    const target = event.target instanceof Element ? event.target.closest('.herd-animal') : null
+    if (!target || !inspectorEl)
+      return
+    const id = Number(target.getAttribute('data-animal-id') ?? 0)
+    const entry = rosterById.get(id)
+    if (!entry)
+      return
+    if (selectedAnimalEl)
+      selectedAnimalEl.removeAttribute('data-selected')
+    selectedAnimalEl = target
+    target.setAttribute('data-selected', '1')
+    const statusText = entry.onNewBlock ? 'Arrived on new block' : 'Remained on origin block'
+    const flagPart = entry.flag ? ` · Flag: ${entry.flag}` : ''
+    inspectorEl.textContent = `Animal #${entry.id} (${entry.role}) · Mean walk ${entry.meanSpeedMs.toFixed(2)} m/s · Peak stress ${entry.peakStress.toFixed(2)} · ${statusText}${flagPart}`
+  })
+
   // Graphical architecture explainer tabs
   const tabBtns = Array.from(deck.querySelectorAll<HTMLButtonElement>('[data-herd-tab]'))
   const tabPanels = Array.from(deck.querySelectorAll<HTMLElement>('[data-herd-panel]'))
@@ -445,6 +520,12 @@ export function mountHerdingPlayground(): () => void {
       event.preventDefault()
       setPlaying(false)
       renderAtTime(timeForFrameIndex(Math.min(frames.length - 1, frameIndexForTime(currentTime) + 1)))
+    }
+    else if (event.key === '1' || event.key === '2' || event.key === '3' || event.key === '4') {
+      const idx = Number(event.key) - 1
+      const targetBtn = speedBtns[idx]
+      if (targetBtn)
+        targetBtn.click()
     }
   })
 

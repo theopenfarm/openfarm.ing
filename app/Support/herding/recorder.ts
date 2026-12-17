@@ -73,6 +73,7 @@ export class FlightRecorder {
   private lastManeuver: DogManeuver | null = null
   private lastEaseOffs = 0
   private lastSpeakerCues = 0
+  private lastBraceSwaps = 0
   private recordedOutcome = false
 
   record(state: SimState, tickSeconds = 1): void {
@@ -110,6 +111,14 @@ export class FlightRecorder {
         `Aborted (${state.abort?.kind ?? 'manual'}): ${state.abort?.reason ?? 'Stopped safely.'} Initiating quiet withdrawal.`,
       )
       return
+    }
+
+    if ((state.braceReliefSwaps ?? 0) > this.lastBraceSwaps) {
+      this.lastBraceSwaps = state.braceReliefSwaps ?? 0
+      push(
+        'maneuver',
+        `Brace battery relief swap #${this.lastBraceSwaps}: fresh wingman took rear driver station (${state.batteryPct.toFixed(0)}%) while low-battery unit climbed to reserve standby.`,
+      )
     }
 
     if (state.memory.easeOffs > this.lastEaseOffs) {

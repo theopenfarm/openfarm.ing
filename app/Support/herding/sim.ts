@@ -23,6 +23,7 @@
 
 import type { GroundSurface } from './acoustics'
 import type { Breach, Envelope, EnvelopeContext, LivestockSpecies, PressureProfile, VulnerabilityFlags } from './envelope'
+import type { HerdPriorKnowledge, PerceptionWeather, TerrainFeature } from './environment'
 import type { DistressReading, Track } from './distress'
 import type { FleetMemory } from './fleet'
 import type { Ring, Vec } from './geometry'
@@ -32,6 +33,12 @@ import type { MoveWelfareReport } from './welfare-report'
 import { combineSplDb, maxShearSafeAltitudeM, receivedSplDb } from './acoustics'
 import { assessDistress, smoothTurn } from './distress'
 import { envelopeFor } from './envelope'
+import {
+  computeBatteryDrainPct,
+  computeRthReservePct,
+  perceptionDegradationFromWeather,
+  terrainDownhillGradeAt,
+} from './environment'
 import { commandFleet, freshFleetMemory } from './fleet'
 import {
   add,
@@ -55,8 +62,8 @@ import {
   sub,
   vec,
 } from './geometry'
-import { command, freshMemory } from './pilot'
-import { LAUNCH_STANDOFF_MULTIPLE, launchPosition, planCorridor } from './planner'
+import { command, extractPriorKnowledge, freshMemory } from './pilot'
+import { LAUNCH_STANDOFF_MULTIPLE, launchPosition, planChainedCorridor, planCorridor } from './planner'
 import { FlightRecorder } from './recorder'
 import { TrackFilter } from './tracker'
 import { buildWelfareReport, createTelemetry, updateTelemetry } from './welfare-report'
@@ -177,6 +184,18 @@ export interface World {
   breakaway?: { count: number, target: Vec, startTick: number, endTick: number }
   /** Initial animal spatial formation inside `fromBlock` (defaults to canonical `'cluster'`). */
   formation?: AnimalFormation
+  /** Optional starting aircraft battery percentage (defaults to 100%). */
+  initialBatteryPct?: number
+  /** Optional starting wingman battery percentage in Brace fleet mode (defaults to 100%). */
+  wingmanInitialBatteryPct?: number
+  /** Optional learned per-herd prior knowledge from previous calm moves. */
+  priorKnowledge?: HerdPriorKnowledge
+  /** Optional 2D topographic hills/ridges/gullies for realistic rolling-terrain physics. */
+  terrainFeatures?: TerrainFeature[]
+  /** Optional weather conditions degrading optical/thermal tracking confidence. */
+  perceptionWeather?: PerceptionWeather
+  /** Optional intermediate chained paddock blocks & gates for multi-gate / laneway moves. */
+  chainedGates?: { block: Ring, gate: Vec, gateWidthM?: number }[]
   seed: number
 }
 
@@ -267,6 +286,16 @@ export interface SimState {
   wingman?: Vec
   wingmanAltitudeM?: number
   pincerAngleDeg?: number
+  /** Launch home coordinate for wind-adjusted Return-To-Home (RTH) energy reserve. */
+  home: Vec
+  /** Aircraft battery remaining (0..100). */
+  batteryPct: number
+  /** Current wind-adjusted RTH battery reserve floor (0..100). */
+  rthReservePct: number
+  /** Optional wingman battery remaining (0..100) when `world.fleet` is true. */
+  wingmanBatteryPct?: number
+  /** Count of seamless 2-drone Brace low-battery relief swaps performed. */
+  braceReliefSwaps: number
   /** Active non-livestock obstacles on this tick (for map rendering). */
   obstacles: ObstacleTrack[]
   /** Optional Kalman perception filter carried across ticks when jitter/dropout enabled. */
@@ -608,17 +637,27 @@ export function createSim(world: World): SimState {
   const envelope = worldEnvelope(world)
   const mob = centroid(animals.map(toVec))
 
-  const corridor = planCorridor({
-    fromBlock: world.fromBlock,
-    toBlock: world.toBlock,
-    gate: world.gate,
-    exclusions: world.hazards.map(hazard => hazard.ring),
-    metresPerUnit: world.metresPerUnit,
-    head: world.head,
-  })
+  const corridor = (world.chainedGates && world.chainedGates.length > 0)
+    ? planChainedCorridor(
+        [world.fromBlock, ...world.chainedGates.map(c => c.block), world.toBlock],
+        [world.gate, ...world.chainedGates.map(c => c.gate)],
+        world.metresPerUnit,
+        {
+          exclusions: world.hazards.map(hazard => hazard.ring),
+          head: world.head,
+        },
+      )
+    : planCorridor({
+        fromBlock: world.fromBlock,
+        toBlock: world.toBlock,
+        gate: world.gate,
+        exclusions: world.hazards.map(hazard => hazard.ring),
+        metresPerUnit: world.metresPerUnit,
+        head: world.head,
+      })
 
-  const fleetMemory = world.fleet ? freshFleetMemory(envelope) : undefined
-  const memory = fleetMemory ? fleetMemory.driver : freshMemory(envelope)
+  const fleetMemory = world.fleet ? freshFleetMemory(envelope, world.priorKnowledge) : undefined
+  const memory = fleetMemory ? fleetMemory.driver : freshMemory(envelope, world.priorKnowledge)
   // Respect wind-shear altitude ceiling from tick 0 so the aircraft never needs
   // to descend abruptly on tick 1.
   const shearCap = maxShearSafeAltitudeM(world.windMs, envelope.maxWindMs, envelope.maxAltitudeM, envelope.minAltitudeM)
@@ -704,7 +743,7 @@ export function createSim(world: World): SimState {
     ? clampToField(add(mob, scale(rotate(normalise(sub(drone, mob)), -1.25), launchOffset * 1.15)))
     : undefined
   const wingmanAltitudeM = fleetMemory?.wingmanAltM
-  const trackFilter = (world.trackerJitterM || world.trackerDropoutRate)
+  const trackFilter = (world.trackerJitterM || world.trackerDropoutRate || world.perceptionWeather)
     ? new TrackFilter({ alpha: 0.24, beta: 0.08, maxCoastSeconds: 4.5 })
     : undefined
 
@@ -752,6 +791,11 @@ export function createSim(world: World): SimState {
     wingman,
     wingmanAltitudeM,
     pincerAngleDeg: world.fleet ? 72 : undefined,
+    home: drone,
+    batteryPct: clamp(world.initialBatteryPct ?? 100, 1, 100),
+    rthReservePct: computeRthReservePct(drone, drone, world.metresPerUnit, world.windMs),
+    wingmanBatteryPct: world.fleet ? clamp(world.wingmanInitialBatteryPct ?? 100, 1, 100) : undefined,
+    braceReliefSwaps: 0,
     obstacles: [],
     trackFilter,
     fleetMemory,
@@ -767,10 +811,12 @@ export function tracksOf(
   world?: World,
   random?: () => number,
 ): Track[] {
-  const jitterUnits = world?.trackerJitterM && world.metresPerUnit > 0
-    ? world.trackerJitterM / world.metresPerUnit
+  const weatherDeg = perceptionDegradationFromWeather(world?.perceptionWeather)
+  const totalJitterM = (world?.trackerJitterM ?? 0) + weatherDeg.extraJitterM
+  const jitterUnits = totalJitterM > 0 && world && world.metresPerUnit > 0
+    ? totalJitterM / world.metresPerUnit
     : 0
-  const dropout = world?.trackerDropoutRate ?? 0
+  const dropout = clamp((world?.trackerDropoutRate ?? 0) + weatherDeg.extraDropoutRate, 0, 0.5)
 
   const tracks: Track[] = []
   for (const animal of animals) {
@@ -805,31 +851,62 @@ function fenceForce(here: Vec, world: World): Vec {
   const gateHalfWidth = ((world.gateWidthM ?? 24) * 0.5) / scale2
   const inFrom = pointInRing(here, world.fromBlock)
   const inTo = pointInRing(here, world.toBlock)
+  const inChained = world.chainedGates?.some(c => pointInRing(here, c.block)) ?? false
 
-  if (inFrom || inTo) {
+  if (inFrom || inTo || inChained) {
     if (!pointInRing(here, world.extent))
       return scale(normalise(sub(ringCentroid(world.extent), here)), FENCE_PUSH)
     return vec(0, 0)
   }
 
-  // Check if the animal is inside the open gateway passage between the blocks.
-  const axis = normalise(sub(ringCentroid(world.toBlock), ringCentroid(world.fromBlock)))
-  const perp = axis.x === 0 && axis.y === 0 ? vec(0, 1) : vec(-axis.y, axis.x)
-  const rel = sub(here, world.gate)
-  const lateralFromGate = Math.abs(dot(rel, perp))
-  const alongFromGate = Math.abs(dot(rel, axis))
-  const laneHalfLength = Math.max(distance(ringCentroid(world.fromBlock), ringCentroid(world.toBlock)) * 0.35, 0.08)
+  // Check if the animal is inside any open gateway passage between chained blocks.
+  const blockChain: Ring[] = world.chainedGates && world.chainedGates.length > 0
+    ? [world.fromBlock, ...world.chainedGates.map(c => c.block), world.toBlock]
+    : [world.fromBlock, world.toBlock]
+  const gateChain: { pos: Vec, halfW: number }[] = world.chainedGates && world.chainedGates.length > 0
+    ? [
+        { pos: world.gate, halfW: gateHalfWidth },
+        ...world.chainedGates.map(c => ({ pos: c.gate, halfW: ((c.gateWidthM ?? world.gateWidthM ?? 24) * 0.5) / scale2 })),
+      ]
+    : [{ pos: world.gate, halfW: gateHalfWidth }]
 
-  if (lateralFromGate <= gateHalfWidth && alongFromGate <= laneHalfLength)
-    return vec(0, 0)
+  for (let gi = 0; gi < gateChain.length; gi++) {
+    const g = gateChain[gi]!
+    const prevBlock = blockChain[gi]!
+    const nextBlock = blockChain[gi + 1]!
+    const axis = normalise(sub(ringCentroid(nextBlock), ringCentroid(prevBlock)))
+    const perp = axis.x === 0 && axis.y === 0 ? vec(0, 1) : vec(-axis.y, axis.x)
+    const rel = sub(here, g.pos)
+    const lateralFromGate = Math.abs(dot(rel, perp))
+    const alongFromGate = Math.abs(dot(rel, axis))
+    const laneHalfLength = Math.max(distance(ringCentroid(prevBlock), ringCentroid(nextBlock)) * 0.35, 0.08)
+
+    if (lateralFromGate <= g.halfW && alongFromGate <= laneHalfLength)
+      return vec(0, 0)
+  }
 
   // Solid fence beside the gate: cancel penetration smoothly and funnel along
-  // the fence line toward the gate mouth rather than kicking animals backwards.
-  const hitFrom = closestPointOnRing(here, world.fromBlock)
-  const hitTo = closestPointOnRing(here, world.toBlock)
-  const nearestBlockPoint = hitFrom.distance <= hitTo.distance ? hitFrom.point : hitTo.point
+  // the fence line toward the nearest gate mouth rather than kicking animals backwards.
+  let nearestBlockPoint = closestPointOnRing(here, world.fromBlock).point
+  let nearestBlockDist = closestPointOnRing(here, world.fromBlock).distance
+  for (let bi = 1; bi < blockChain.length; bi++) {
+    const hit = closestPointOnRing(here, blockChain[bi]!)
+    if (hit.distance < nearestBlockDist) {
+      nearestBlockDist = hit.distance
+      nearestBlockPoint = hit.point
+    }
+  }
+  let nearestGate = world.gate
+  let nearestGateDist = distance(here, world.gate)
+  for (let gi = 1; gi < gateChain.length; gi++) {
+    const d = distance(here, gateChain[gi]!.pos)
+    if (d < nearestGateDist) {
+      nearestGateDist = d
+      nearestGate = gateChain[gi]!.pos
+    }
+  }
   const backIn = normalise(sub(nearestBlockPoint, here))
-  const towardGate = normalise(sub(world.gate, here))
+  const towardGate = normalise(sub(nearestGate, here))
   return add(scale(backIn, FENCE_PUSH * 0.65), scale(towardGate, FENCE_PUSH * 0.75))
 }
 
@@ -1094,9 +1171,21 @@ function accelerate(
   // Outer extent and internal paddock dividing fence with gate opening.
   steer = add(steer, fenceForce(here, world))
 
-  // Terrain slope effect: downhill grade adds gentle gravitational pull along
-  // the corridor; uphill grade adds mild metabolic resistance.
-  if (world.terrainSlopeDeg && Math.abs(world.terrainSlopeDeg) > 1) {
+  // Terrain slope effect: 2D topographic heightfield (ridges/gullies) or
+  // uniform corridor slope adds gentle gravitational pull downhill and mild
+  // metabolic resistance uphill.
+  if (world.terrainFeatures && world.terrainFeatures.length > 0) {
+    const downhillGrade = terrainDownhillGradeAt(
+      here,
+      scale2,
+      world.terrainFeatures,
+      world.terrainSlopeDeg,
+      world.fromBlock,
+      world.toBlock,
+    )
+    steer = add(steer, scale(downhillGrade, 0.22))
+  }
+  else if (world.terrainSlopeDeg && Math.abs(world.terrainSlopeDeg) > 1) {
     const slopeAxis = normalise(sub(ringCentroid(world.toBlock), ringCentroid(world.fromBlock)))
     const slopeSin = Math.sin((clamp(world.terrainSlopeDeg, -20, 20) * Math.PI) / 180)
     // Negative terrainSlopeDeg = downhill toward destination (+push along axis).
@@ -1182,7 +1271,15 @@ export function step(state: SimState): SimState {
     obstacles: activeObstacles,
     attractors: world.attractors,
     uncertaintySigmaM: filtered?.uncertaintySigmaM ?? 0,
+    batteryPct: world.initialBatteryPct != null ? state.batteryPct : undefined,
+    rthReservePct: world.initialBatteryPct != null ? state.rthReservePct : undefined,
+    perceptionWeather: world.perceptionWeather,
+    terrainFeatures: world.terrainFeatures,
   }
+
+  const wingmanRthReservePct = (state.wingman && (world.initialBatteryPct != null || world.wingmanInitialBatteryPct != null))
+    ? computeRthReservePct(state.wingman, state.home, scale2, world.windMs)
+    : undefined
 
   const fleetOrder = (state.status === 'driving' && world.fleet && state.fleetMemory && state.wingman)
     ? commandFleet(
@@ -1190,6 +1287,8 @@ export function step(state: SimState): SimState {
           ...view,
           wingman: state.wingman,
           wingmanAltitudeM: state.wingmanAltitudeM ?? (state.altitudeM + 14),
+          wingmanBatteryPct: (world.initialBatteryPct != null || world.wingmanInitialBatteryPct != null) ? state.wingmanBatteryPct : undefined,
+          wingmanRthReservePct,
         },
         state.envelope,
         state.fleetMemory,
@@ -1246,12 +1345,35 @@ export function step(state: SimState): SimState {
     speaker = { active: false, spl1mDb: 0, cue: 'none' }
   }
 
-  const droneVelMs = scale(sub(drone, state.drone), scale2 / TICK_SECONDS)
-  const verticalVelMs = (altitudeM - state.altitudeM) / TICK_SECONDS
-  const droneAccelMs2 = Math.hypot(
-    length(sub(droneVelMs, state.droneVelMs)) / TICK_SECONDS,
-    (verticalVelMs - state.verticalVelMs) / TICK_SECONDS,
-  )
+  const swapped = Boolean(fleetOrder?.roleSwapTriggered)
+  const prevDriverPos = swapped && state.wingman ? state.wingman : state.drone
+  const prevDriverAlt = swapped && state.wingmanAltitudeM != null ? state.wingmanAltitudeM : state.altitudeM
+  const prevWingPos = swapped ? state.drone : state.wingman
+  const prevWingAlt = swapped ? state.altitudeM : state.wingmanAltitudeM
+
+  const droneVelMs = scale(sub(drone, prevDriverPos), scale2 / TICK_SECONDS)
+  const verticalVelMs = (altitudeM - prevDriverAlt) / TICK_SECONDS
+  const droneAccelMs2 = swapped
+    ? 0
+    : Math.hypot(
+        length(sub(droneVelMs, state.droneVelMs)) / TICK_SECONDS,
+        (verticalVelMs - state.verticalVelMs) / TICK_SECONDS,
+      )
+
+  // Battery discharge & seamless 2-drone Brace relief swap accounting.
+  const preDriverBat = swapped && state.wingmanBatteryPct != null ? state.wingmanBatteryPct : state.batteryPct
+  const preWingBat = swapped ? state.batteryPct : state.wingmanBatteryPct
+  const driverDrain = computeBatteryDrainPct(droneVelMs, verticalVelMs, world.windMs, TICK_SECONDS)
+  const batteryPct = Number(Math.max(0, preDriverBat - driverDrain).toFixed(2))
+  const rthReservePct = computeRthReservePct(drone, state.home, scale2, world.windMs)
+  let wingmanBatteryPct = preWingBat
+  if (wingman && prevWingPos && preWingBat != null) {
+    const wVel = scale(sub(wingman, prevWingPos), scale2 / TICK_SECONDS)
+    const wVz = ((wingmanAltitudeM ?? altitudeM) - (prevWingAlt ?? state.altitudeM)) / TICK_SECONDS
+    const wDrain = computeBatteryDrainPct(wVel, wVz, world.windMs, TICK_SECONDS)
+    wingmanBatteryPct = Number(Math.max(0, preWingBat - wDrain).toFixed(2))
+  }
+  const braceReliefSwaps = state.braceReliefSwaps + (swapped ? 1 : 0)
 
   const shadowPos = (world.sunAzimuthRad != null && world.sunElevationRad != null)
     ? groundShadowPosition(drone, altitudeM, world.sunAzimuthRad, world.sunElevationRad, scale2)
@@ -1364,6 +1486,10 @@ export function step(state: SimState): SimState {
     wingman,
     wingmanAltitudeM,
     pincerAngleDeg,
+    batteryPct,
+    rthReservePct,
+    wingmanBatteryPct,
+    braceReliefSwaps,
     obstacles: activeObstacles,
     phase,
     maneuver,
@@ -1413,6 +1539,12 @@ export interface SimOutcome {
   peakDistress: number
   /** Peak 3-second rolling-mean individual distress (filters single-tick gatepost blips). */
   sustainedPeakDistress?: number
+  /** Remaining aircraft battery percentage at end of move. */
+  batteryRemainingPct?: number
+  /** Count of seamless 2-drone Brace low-battery relief swaps performed. */
+  braceReliefSwaps?: number
+  /** Learned per-herd calm-handling knowledge ready to persist for future moves. */
+  learnedKnowledge?: HerdPriorKnowledge
   stragglers: number
   /** Animals that finished on the destination block. */
   arrived: number
@@ -1452,6 +1584,9 @@ export function run(world: World, maxTicks = 1800): SimOutcome {
     observedFlightZoneM: state.memory.observedFlightZoneM,
     peakDistress: Number(peakDistress.toFixed(3)),
     sustainedPeakDistress: Number(state.sustainedPeakDistress.toFixed(3)),
+    batteryRemainingPct: Number(state.batteryPct.toFixed(1)),
+    braceReliefSwaps: state.braceReliefSwaps,
+    learnedKnowledge: extractPriorKnowledge(state.memory, state.status === 'arrived' ? (world.priorKnowledge?.calmMovesCompleted ?? 0) + 1 : (world.priorKnowledge?.calmMovesCompleted ?? 0)),
     stragglers: state.stragglers,
     arrived,
     abortReason: state.abort?.reason ?? '',
@@ -1502,6 +1637,9 @@ export function runWithReport(world: World, maxTicks = 1800): {
     observedFlightZoneM: state.memory.observedFlightZoneM,
     peakDistress: Number(peakDistress.toFixed(3)),
     sustainedPeakDistress: Number(state.sustainedPeakDistress.toFixed(3)),
+    batteryRemainingPct: Number(state.batteryPct.toFixed(1)),
+    braceReliefSwaps: state.braceReliefSwaps,
+    learnedKnowledge: extractPriorKnowledge(state.memory, state.status === 'arrived' ? (world.priorKnowledge?.calmMovesCompleted ?? 0) + 1 : (world.priorKnowledge?.calmMovesCompleted ?? 0)),
     stragglers: state.stragglers,
     arrived,
     abortReason: state.abort?.reason ?? '',
