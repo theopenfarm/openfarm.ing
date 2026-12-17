@@ -206,6 +206,7 @@ const alternates = [
 
         document.querySelectorAll('svg.herd-map').forEach(function (svg) {
           if (svg.dataset.herdBound === '1') return
+          if (svg.closest('[data-herd-deck="1"]')) return
           svg.dataset.herdBound = '1'
           if (typeof svg.pauseAnimations !== 'function' || typeof svg.unpauseAnimations !== 'function') return
           if (typeof svg.setCurrentTime === 'function') {
