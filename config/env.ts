@@ -24,6 +24,111 @@ export default {
     default: '',
   },
 
+  ANALYTICSHQ_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  ANALYTICSHQ_SITE_ID: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  ANALYTICSHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  BUGHQ_HOST: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  BUGHQ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  BUGHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  BUGHQ_PROJECT_ID: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  BUGHQ_DSN: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  BUGHQ_PROJECT: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  BUGHQ_RELEASE: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  LOGHQ_BASE_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  LOGHQ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  LOGHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  LOGHQ_PROJECT_ID: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  LOGHQ_PROJECT: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  STATUSHQ_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  STATUSHQ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  STATUSHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  COMMSHQ_URL: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  COMMSHQ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  COMMSHQ_READ_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
   PORT: {
     validation: schema.number(),
     default: 3000,
@@ -159,7 +264,7 @@ export default {
   },
 
   MAIL_MAILER: {
-    validation: schema.enum(['ses', 'sendgrid', 'mailgun', 'mailtrap', 'smtp', 'postmark', 'sendmail', 'log']),
+    validation: schema.enum(['commshq', 'stacks-mail', 'ses', 'sendgrid', 'mailgun', 'mailtrap', 'smtp', 'postmark', 'sendmail', 'log', 'capture']),
     default: 'ses',
   },
 

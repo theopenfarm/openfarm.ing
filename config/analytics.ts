@@ -1,22 +1,25 @@
 import type { AnalyticsConfig } from '@stacksjs/types'
+import services from './services'
 
 /**
  * **Analytics Configuration**
  *
- * This configuration defines all of your Analytics options. Because Stacks is fully-typed,
- * you may hover any of the options below and the definitions will be provided. In case
- * you have any questions, feel free to reach out via Discord or GitHub Discussions.
+ * Uses AnalyticsHQ for privacy-first, cookieless analytics in production and
+ * staging. `injectHead: true` appends the script tag automatically on full
+ * HTML responses outside the dashboard. An empty `ANALYTICSHQ_SITE_ID` emits
+ * no tags.
  */
 export default {
-  driver: 'fathom',
+  driver: 'analyticshq',
+  environments: ['production', 'staging'],
+  injectHead: true,
 
   drivers: {
-    googleAnalytics: {
-      trackingId: '',
-    },
-
-    fathom: {
-      siteId: '',
+    analyticshq: {
+      siteId: services.analyticshq.project || '',
+      ...(services.analyticshq.url !== 'https://analyticshq.org'
+        ? { scriptUrl: `${services.analyticshq.url.replace(/\/+$/, '')}/script.js` }
+        : {}),
     },
   },
 } satisfies AnalyticsConfig

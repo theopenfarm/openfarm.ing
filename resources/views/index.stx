@@ -44,20 +44,27 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
 <!-- Hero: asymmetric split. The headline argues, the map proves. -->
 <section class="mx-auto pb-16 pt-14 px-5 md:pb-24 md:pt-20 max-w-[1240px]">
   <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-center">
-    <div>
+    <div id="waitlist">
+      <span class="chip enter" style="--i:0">{t:home.comingSoonChip}</span>
       <!-- The break is forced from `sm` up so the two sentences sit on two
           lines. Below that the column is too narrow for either sentence to
           fit anyway, so it wraps naturally instead of breaking twice. -->
-      <h1 class="leading-[1.08] text-[1.95rem] sm:text-[2.5rem] lg:text-[2.9rem] enter" style="--i:0">
+      <h1 class="mt-4 leading-[1.08] text-[1.95rem] sm:text-[2.5rem] lg:text-[2.9rem] enter" style="--i:1">
         {t:home.headlineOne}<br class="hidden sm:inline">
         {t:home.headlineTwo}
       </h1>
-      <p class="mt-5 max-w-[46ch] leading-relaxed text-[1.075rem] text-[var(--text-2)] enter" style="--i:1">
+      <p class="mt-5 max-w-[46ch] leading-relaxed text-[1.075rem] text-[var(--text-2)] enter" style="--i:2">
         {t:home.lede}
       </p>
-      <div class="flex flex-wrap gap-3 mt-8 enter" style="--i:2">
-        <a href="/contact" class="btn btn-primary">{t:cta.book}</a>
+      <div class="mt-7 max-w-[30rem] enter" style="--i:3">
+        @include('subscribe.stx', { subscribeSource: 'hero' })
+        <p class="mt-2.5 text-[0.8rem] text-[var(--text-3)]">
+          {t:home.waitlistNote}
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-3 mt-6 enter" style="--i:3">
         <a href="/field-report" class="btn btn-ghost">{t:cta.readReport}</a>
+        <a href="/contact" class="btn btn-ghost">{t:cta.registerFarm}</a>
       </div>
     </div>
 
@@ -436,11 +443,18 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
       <img src="/images/photos/field-aerial.jpg" alt="{t:photos.arableAlt}" width="1600" height="1200" loading="lazy" decoding="async" class="object-cover h-full min-h-[16rem] w-full">
     </picture>
     <div class="flex flex-col justify-center p-8 md:p-11 bg-[var(--panel)]">
-      <h2 class="max-w-[18ch] text-[1.7rem] md:text-[2.1rem]">{t:home.closeTitle}</h2>
+      <span class="self-start chip">{t:home.comingSoonChip}</span>
+      <h2 class="mt-4 max-w-[18ch] text-[1.7rem] md:text-[2.1rem]">{t:home.closeTitle}</h2>
       <p class="mt-3 max-w-[44ch] leading-relaxed text-[1rem] text-[var(--text-2)]">
         {t:home.closeBody}
       </p>
-      <a href="/contact" class="self-start mt-6 btn btn-primary">{t:cta.book}</a>
+      <div class="mt-2 max-w-[29rem]">
+        @include('subscribe.stx', { subscribeSource: 'closing' })
+      </div>
+      <p class="mt-4 text-[0.84rem] text-[var(--text-3)]">
+        {t:home.closeFarmPrompt}
+        <a href="/contact" class="font-semibold no-underline text-[var(--accent)] hover:underline">{t:cta.registerFarm}</a>
+      </p>
     </div>
   </div>
 </section>

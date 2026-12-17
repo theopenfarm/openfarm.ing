@@ -1,4 +1,6 @@
 import type { DashboardConfig } from '@stacksjs/types'
+import { env } from '@stacksjs/env'
+import services from './services'
 
 /**
  * **Dashboard Configuration**
@@ -38,6 +40,12 @@ export default {
       subscribers: { enabled: true },
       allModels: { enabled: true },
     },
+  },
+
+  providers: {
+    logs: { driver: env.APP_ENV === 'production' && services.loghq.readKey ? 'hq' : 'local' },
+    errors: { driver: env.APP_ENV === 'production' && services.bughq.readKey ? 'hq' : 'local' },
+    analytics: { driver: env.APP_ENV === 'production' && services.analyticshq.readKey && services.analyticshq.project ? 'hq' : 'local' },
   },
 
   // CI tracking — ports the standalone repo-dashboard into the dashboard

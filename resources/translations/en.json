@@ -17,13 +17,14 @@
     "switchToDark": "Switch to dark theme"
   },
   "cta": {
-    "book": "Book a field visit",
+    "book": "Join early access",
     "readReport": "Read a field report",
     "allCapabilities": "All capabilities",
     "allUseCases": "All use cases",
     "howItWorks": "See how it works",
     "browseByOperation": "Browse by operation",
-    "bookShort": "Book"
+    "bookShort": "Early access",
+    "registerFarm": "Register your farm"
   },
   "megaMenu": {
     "flightTitle": "The flight that ties it together",
@@ -57,8 +58,8 @@
     "bentoTitle": "Twenty-one jobs a drone does better than a walk",
     "railTitle": "Set up around your crop, not a generic farm",
     "limitsTitle": "What we do not claim",
-    "closeTitle": "Bring us one field and we will fly it",
-    "closeBody": "Tell us the crop and the hectares. We walk the block, agree a flight calendar around your season, and you get the first report before you commit to anything.",
+    "closeTitle": "Open Farming is launching soon",
+    "closeBody": "Leave your email to hear when rollout opens in your region, get seasonal field notes and follow open hardware and software releases.",
     "mapTitle": "How the map is built",
     "flightCadence": "See the flight cadence",
     "searchProc": "Read the search procedure",
@@ -113,7 +114,10 @@
     "payloadTitle": "One airframe, modular payloads for every season",
     "payloadBody": "Arable scouting, dawn wildlife rescue, automated herding, perimeter security and non-lethal protection all fly on the same RTK airframe. Swapping the payload bay changes the job without buying separate fleets.",
     "payloadBuildGuide": "Read the hardware build guide",
-    "payloadCaption": "Quick-release payload architecture shared across all twenty-one capabilities."
+    "payloadCaption": "Quick-release payload architecture shared across all twenty-one capabilities.",
+    "comingSoonChip": "Coming soon",
+    "waitlistNote": "Launching soon. Leave your email for rollout updates and early pilot windows. No spam.",
+    "closeFarmPrompt": "Want to share your crops and hectares for early pilot priority?"
   },
   "intruderShowcase": {
     "heroAlt": "Aerial dusk photograph of a European farmyard with machinery sheds, diesel tank, entrance gate and an autonomous quadcopter lifting from its dock",
@@ -145,16 +149,16 @@
     "card3Alt": "High-altitude late-afternoon aerial photograph of a European agricultural estate connecting arable fields, grazing paddocks, barns and perimeter tracks"
   },
   "subscribe": {
-    "title": "Field notes",
-    "body": "What the flights are finding this month, and when the windows open. A few times a season, nothing else.",
+    "title": "Coming soon",
+    "body": "Leave your email for launch updates, early pilot access and seasonal field notes. No spam.",
     "placeholder": "you@yourfarm.de",
-    "submit": "Send me the notes",
+    "submit": "Notify me",
     "emailLabel": "Email address",
     "invalidError": "Enter a valid email address to subscribe.",
     "saveError": "Could not save your subscription right now. Please try again."
   },
   "footer": {
-    "blurb": "Drone scouting, treatment maps and the flights that produce them. You book the calendar, we bring the aircraft, the pilots and the paperwork.",
+    "blurb": "Autonomous drone scouting, treatment maps, automated herding and non-lethal protection for working farms. Launching soon.",
     "capabilities": "Capabilities",
     "useCases": "Use cases",
     "company": "Company",
@@ -164,14 +168,14 @@
     "disclaimer": "Figures shown on this site come from a modelled demonstration field, labelled as such wherever they appear. Aerial application of plant protection products is restricted under EU and German law; our maps are built for the machines already permitted to apply them."
   },
   "contact": {
-    "title": "Bring us one field and we will fly it",
-    "lede": "We walk the block with you, agree what is worth looking for, and fly it. You read the report before anyone talks about a calendar.",
-    "step1": "We call within two working days",
-    "step1Body": "Enough to understand the rotation and whether we can fly where you are.",
-    "step2": "We walk one block with you",
-    "step2Body": "Pick the field that has been annoying you. That is the one worth flying first.",
-    "step3": "You get the report",
-    "step3Body": "Problem areas, recommendations, and a prescription if the capability produces one.",
+    "title": "Register your farm for early access",
+    "lede": "Open Farming is coming soon. Tell us your crop, hectares and region so we can reach out as our first rollout areas and pilot windows open.",
+    "step1": "Leave your farm details",
+    "step1Body": "Enough to understand your rotation, acreage and which workflows matter most on your ground.",
+    "step2": "Hear as rollout opens",
+    "step2Body": "We are sequencing launch regions around real farm demand rather than guessing from a map.",
+    "step3": "First in line for pilot flights",
+    "step3Body": "Registered holdings get early access to pilot flights, field reports and open build updates.",
     "writeInstead": "Would you rather write to a person?",
     "name": "Your name",
     "nameHelp": "So we know who we are calling.",
@@ -182,7 +186,7 @@
     "hectares": "Hectares",
     "hectaresHelp": "Roughly is fine.",
     "message": "What is the field that annoys you",
-    "privacy": "We use this to reply and to plan the visit. Nothing else, and nobody else.",
+    "privacy": "We use this only to keep you updated on launch rollout and early access. Nothing else, and nobody else.",
     "errorName": "Please enter a name of at least two characters so we know who we are calling.",
     "errorEmail": "That email address does not look right. Please check it and try again.",
     "errorGeneral": "We could not record that right now. Try again, or email hello@openfarm.ing.",
@@ -190,13 +194,13 @@
     "optionalLabel": "Optional"
   },
   "booked": {
-    "title": "Booked. We will be in touch.",
-    "body": "Someone will call within two working days to agree which block to walk first. Pick the field that has been annoying you: that is the one worth flying.",
+    "title": "You are on the early access list.",
+    "body": "We have recorded your holding details and will reach out as rollout opens in your region. Pick the field that has been annoying you: that is the one worth flying first.",
     "whileYouWait": "While you wait"
   },
   "subscribed": {
-    "title": "You are on the list.",
-    "body": "The next set of field notes will come to that address: what the flights are finding, and when the windows open. A few times a season, nothing else. Every one carries an unsubscribe link."
+    "title": "You are on the waitlist.",
+    "body": "We will write when rollout opens, along with seasonal field notes and updates to our open build guides. No spam, and every email carries an unsubscribe link."
   },
   "features": {
     "targeted-weed-control": {
@@ -1118,7 +1122,7 @@
     "severity": "How bad",
     "readYourself": "Read it yourself",
     "endpoints": "Endpoints",
-    "bookFlight": "Book a flight on your field",
+    "bookFlight": "Register your farm for early access",
     "noRecord": "No flight record yet",
     "loadIt": "to load it.",
     "backToStart": "Back to the start",
@@ -1276,7 +1280,7 @@
     "yours3": "The data. Your imagery and your records are yours, exportable at any point.",
     "yours4": "The calendar. Move a flight, skip a window, add a field.",
     "limits": "The limits, stated up front",
-    "startOne": "Start with one field and one flight",
+    "startOne": "Coming soon to your first field",
     "title": "Four steps, and a map at the end of them",
     "gateChip": "Human-in-the-loop",
     "gateTitle": "Every uncertain finding and every livestock flight passes a human gate"
@@ -1288,28 +1292,28 @@
     "faq2": "What if the season is a washout?",
     "faq3": "Who owns the imagery?",
     "faq4": "Can our contractor use the maps?",
-    "sendRegister": "Send us your field register",
+    "sendRegister": "Share your field register for launch priority",
     "title": "Priced by the hectare, not by the aircraft",
     "tier1": {
       "name": "Single field",
       "line": "One block, one flight, one report",
       "who": "Seeing whether the map tells you anything you did not already know.",
       "note": "Quoted per block. No calendar, no commitment.",
-      "cta": "Book a single flight"
+      "cta": "Register for single field"
     },
     "tier2": {
       "name": "Season calendar",
       "line": "A flight schedule built around your crop",
       "who": "A working holding that wants scouting to happen without anyone remembering to arrange it.",
       "note": "Quoted per hectare per season. Block size and travel distance move it most.",
-      "cta": "Get a season quote"
+      "cta": "Join season waitlist"
     },
     "tier3": {
       "name": "Fleet",
       "line": "Docked aircraft across scattered blocks",
       "who": "Cooperatives, estates and contractors covering many holdings at once.",
       "note": "Quoted per station plus per hectare. Scales down as coverage density goes up.",
-      "cta": "Talk about a fleet"
+      "cta": "Register fleet interest"
     },
     "lede": "We do not print a rate here, because the honest one depends on your block sizes, your travel distance and how many flights your season actually needs. What is printed is exactly what each way of buying includes, and what moves the number.",
     "driversBody": "All four of these are visible from your field register, so a quote takes a conversation rather than a survey.",
@@ -1317,11 +1321,7 @@
     "faq2Answer": "Cancelled flights are not billed and are rescheduled where the window allows. If a window closes entirely, the calendar and the invoice both shrink.",
     "faq3Answer": "You do. It is exportable at any point, in full resolution, along with every derived layer and every record.",
     "faq4Answer": "Yes. Prescriptions export in the formats terminals actually read, and contractors can be given access to the fields they work.",
-    "sendRegisterBody": "Block sizes and crops are enough for a real number. We will also tell you which capabilities we would not bother with on your rotation."
-  },
-  "implementationStatus": {
-    "body": "In development: these capabilities describe intended workflows. Current software includes records and modelled simulations; field-ready outputs remain subject to the roadmap.",
-    "link": "Implementation status and roadmap"
+    "sendRegisterBody": "Block sizes and crops help us plan our first launch regions and give you an honest estimate before rollout opens."
   },
   "featuresPage": {
     "unsure": "Not sure which of these your season needs",

@@ -27,7 +27,7 @@ export async function sendSubscriptionConfirmation(options: SubscriptionConfirma
       appName,
       appUrl,
     },
-    subject: `Field notes from ${appName}`,
+    subject: `You are on the ${appName} waitlist`,
   })
 
   await mail.send({
@@ -36,7 +36,7 @@ export async function sendSubscriptionConfirmation(options: SubscriptionConfirma
       name: config.email.from?.name || appName,
       address: config.email.from?.address || 'hello@openfarm.ing',
     },
-    subject: `Field notes from ${appName}`,
+    subject: `You are on the ${appName} waitlist`,
     html,
     text,
     headers: {

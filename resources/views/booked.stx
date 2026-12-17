@@ -1,6 +1,6 @@
 <script server>
-const title = 'Booked - Open Farming'
-const description = 'Your field visit is booked. Someone will call within two working days to agree which block to walk first.'
+const title = 'Early access registered - Open Farming'
+const description = 'Your holding is on the early access list. We will reach out as rollout opens in your region.'
 const activeNav = 'contact'
 // No card of its own: this page is a confirmation, not a share target.
 const ogCard = 'contact'

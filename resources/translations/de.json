@@ -17,13 +17,14 @@
     "switchToDark": "Zum dunklen Design wechseln"
   },
   "cta": {
-    "book": "Feldtermin buchen",
+    "book": "Frühzugang sichern",
     "readReport": "Feldbericht lesen",
     "allCapabilities": "Alle Leistungen",
     "allUseCases": "Alle Anwendungen",
     "howItWorks": "So funktioniert es",
     "browseByOperation": "Nach Betriebsart suchen",
-    "bookShort": "Termin"
+    "bookShort": "Frühzugang",
+    "registerFarm": "Betrieb vormerken"
   },
   "megaMenu": {
     "flightTitle": "Der Flug, der alles verbindet",
@@ -57,8 +58,8 @@
     "bentoTitle": "Einundzwanzig Aufgaben, die eine Drohne besser erledigt als ein Feldgang",
     "railTitle": "Eingerichtet für Ihre Kultur, nicht für einen Musterbetrieb",
     "limitsTitle": "Was wir nicht behaupten",
-    "closeTitle": "Geben Sie uns ein Feld, und wir fliegen es",
-    "closeBody": "Nennen Sie uns Kultur und Hektar. Wir gehen die Fläche mit Ihnen ab, stimmen einen Flugkalender auf Ihre Saison ab, und Sie erhalten den ersten Bericht, bevor Sie sich zu irgendetwas verpflichten.",
+    "closeTitle": "Open Farming startet bald",
+    "closeBody": "Hinterlassen Sie Ihre E-Mail, um zu erfahren, wann Ihre Region startet, und erhalten Sie saisonale Feldnotizen sowie Updates zu Hardware und Software.",
     "mapTitle": "Wie die Karte entsteht",
     "flightCadence": "Flugrhythmus ansehen",
     "searchProc": "Suchablauf lesen",
@@ -113,7 +114,10 @@
     "payloadTitle": "Ein Fluggerät, modulare Nutzlasten für jede Saison",
     "payloadBody": "Ackererkundung, Kitzrettung im Morgengrauen, automatisierter Viehtrieb, Geländesicherheit und nicht-tödlicher Schutz fliegen alle auf demselben RTK-Träger. Ein Wechsel der Nutzlast ändert die Aufgabe, ohne mehrere Flotten zu kaufen.",
     "payloadBuildGuide": "Hardware-Bauanleitung lesen",
-    "payloadCaption": "Schnellwechsel-Nutzlastarchitektur für alle einundzwanzig Leistungen."
+    "payloadCaption": "Schnellwechsel-Nutzlastarchitektur für alle einundzwanzig Leistungen.",
+    "comingSoonChip": "Demnächst",
+    "waitlistNote": "Startet bald. Hinterlassen Sie Ihre E-Mail für Starttermine und erste Pilotfenster. Kein Spam.",
+    "closeFarmPrompt": "Möchten Sie Kultur und Hektar für frühe Pilotflüge angeben?"
   },
   "intruderShowcase": {
     "heroAlt": "Luftaufnahme eines europäischen landwirtschaftlichen Hofs in der Abenddämmerung mit Maschinenhallen, Dieseltank, Zufahrtstor und einer aus dem Dock startenden Drohne",
@@ -145,16 +149,16 @@
     "card3Alt": "Luftaufnahme eines europäischen Agrarbetriebs am späten Nachmittag mit Ackerflächen, Weidekoppeln, Maschinenhallen und Zufahrtswegen"
   },
   "subscribe": {
-    "title": "Feldnotizen",
-    "body": "Was die Flüge in diesem Monat finden und wann sich die Fenster öffnen. Ein paar Mal pro Saison, sonst nichts.",
+    "title": "Demnächst",
+    "body": "Hinterlassen Sie Ihre E-Mail für Startinfos, frühen Pilotzugang und saisonale Feldnotizen. Kein Spam.",
     "placeholder": "sie@ihrhof.de",
-    "submit": "Notizen zusenden",
+    "submit": "Benachrichtigen",
     "emailLabel": "E-Mail-Adresse",
     "invalidError": "Geben Sie eine gueltige E-Mail-Adresse ein.",
     "saveError": "Ihre Anmeldung konnte gerade nicht gespeichert werden. Bitte versuchen Sie es erneut."
   },
   "footer": {
-    "blurb": "Drohnenerkundung, Behandlungskarten und die Flüge, die sie erzeugen. Sie buchen den Kalender, wir bringen die Drohnen, die Piloten und den Papierkram.",
+    "blurb": "Autonome Drohnenerkundung, Behandlungskarten, automatisiertes Hüten und nicht-tödlicher Schutz für landwirtschaftliche Betriebe. Startet bald.",
     "capabilities": "Leistungen",
     "useCases": "Anwendungen",
     "company": "Unternehmen",
@@ -164,14 +168,14 @@
     "disclaimer": "Die auf dieser Seite gezeigten Zahlen stammen von einem modellierten Demonstrationsschlag und sind überall entsprechend gekennzeichnet. Die Ausbringung von Pflanzenschutzmitteln aus der Luft ist nach EU- und deutschem Recht eingeschränkt; unsere Karten sind für die Maschinen gemacht, die bereits ausbringen dürfen."
   },
   "contact": {
-    "title": "Geben Sie uns ein Feld, und wir fliegen es",
-    "lede": "Wir gehen die Fläche mit Ihnen ab, stimmen ab, worauf es zu achten gilt, und fliegen sie. Sie lesen den Bericht, bevor jemand über einen Kalender spricht.",
-    "step1": "Wir melden uns innerhalb von zwei Werktagen",
-    "step1Body": "Genug, um die Fruchtfolge zu verstehen und zu klären, ob wir bei Ihnen fliegen dürfen.",
-    "step2": "Wir gehen eine Fläche mit Ihnen ab",
-    "step2Body": "Wählen Sie das Feld, das Ihnen Ärger macht. Genau das lohnt sich zuerst.",
-    "step3": "Sie erhalten den Bericht",
-    "step3Body": "Problemzonen, Handlungsempfehlungen und eine Applikationskarte, sofern die Leistung eine erzeugt.",
+    "title": "Betrieb für den Frühzugang vormerken",
+    "lede": "Open Farming startet bald. Nennen Sie uns Kultur, Hektar und Region, damit wir uns melden können, sobald die ersten Startregionen und Pilotfenster öffnen.",
+    "step1": "Betriebsdaten hinterlegen",
+    "step1Body": "So verstehen wir Ihre Fruchtfolge, Flächenstruktur und welche Abläufe auf Ihrem Betrieb am meisten bringen.",
+    "step2": "Info zum Regionsstart",
+    "step2Body": "Wir planen unsere ersten Startregionen nach echtem Bedarf auf den Betrieben.",
+    "step3": "Vorrang bei Pilotflügen",
+    "step3Body": "Vorgemerkte Betriebe erhalten zuerst Zugang zu Pilotflügen, Feldberichten und Bauanleitungen.",
     "writeInstead": "Lieber an einen Menschen schreiben?",
     "name": "Ihr Name",
     "nameHelp": "Damit wir wissen, wen wir anrufen.",
@@ -182,7 +186,7 @@
     "hectares": "Hektar",
     "hectaresHelp": "Ungefähr genügt.",
     "message": "Welches Feld macht Ihnen Ärger?",
-    "privacy": "Wir nutzen das, um zu antworten und den Termin zu planen. Sonst nichts, und niemand sonst.",
+    "privacy": "Wir nutzen diese Angaben nur für Informationen zum Start und Frühzugang. Sonst nichts, und niemand sonst.",
     "errorName": "Bitte geben Sie einen Namen mit mindestens zwei Zeichen an, damit wir wissen, wen wir anrufen.",
     "errorEmail": "Diese E-Mail-Adresse sieht nicht richtig aus. Bitte prüfen Sie sie und versuchen Sie es erneut.",
     "errorGeneral": "Das konnte gerade nicht gespeichert werden. Bitte versuchen Sie es erneut oder schreiben Sie an hello@openfarm.ing.",
@@ -190,13 +194,13 @@
     "optionalLabel": "Freiwillig"
   },
   "booked": {
-    "title": "Gebucht. Wir melden uns.",
-    "body": "Jemand ruft innerhalb von zwei Werktagen an, um zu klären, welche Fläche wir zuerst abgehen. Wählen Sie das Feld, das Ihnen Ärger macht: genau das lohnt sich zu fliegen.",
+    "title": "Sie stehen auf der Frühzugangsliste.",
+    "body": "Wir haben Ihre Betriebsdaten vermerkt und melden uns, sobald der Start in Ihrer Region öffnet. Merken Sie sich schon den Schlag, der Ihnen am meisten Ärger macht.",
     "whileYouWait": "Bis dahin"
   },
   "subscribed": {
-    "title": "Sie stehen auf der Liste.",
-    "body": "Die nächsten Feldnotizen gehen an diese Adresse: was die Flüge finden und wann sich die Fenster öffnen. Ein paar Mal pro Saison, sonst nichts. Jede Nachricht enthält einen Abmeldelink."
+    "title": "Sie stehen auf der Warteliste.",
+    "body": "Wir melden uns, sobald der Start in Ihrer Region näher rückt, zusammen mit saisonalen Feldnotizen und Updates zu den Bauanleitungen. Kein Spam, jederzeit abmeldbar."
   },
   "features": {
     "targeted-weed-control": {
@@ -1118,7 +1122,7 @@
     "severity": "Wie stark",
     "readYourself": "Selbst nachlesen",
     "endpoints": "Endpunkte",
-    "bookFlight": "Flug für Ihren Schlag buchen",
+    "bookFlight": "Betrieb für den Frühzugang vormerken",
     "noRecord": "Noch kein Flugprotokoll",
     "loadIt": "um ihn zu laden.",
     "backToStart": "Zurück zum Anfang",
@@ -1276,7 +1280,7 @@
     "yours3": "Die Daten. Ihre Aufnahmen und Aufzeichnungen gehören Ihnen, jederzeit exportierbar.",
     "yours4": "Der Kalender. Einen Flug verschieben, ein Fenster auslassen, einen Schlag ergänzen.",
     "limits": "Die Grenzen, vorab genannt",
-    "startOne": "Mit einem Schlag und einem Flug beginnen",
+    "startOne": "Bald auf Ihrem ersten Schlag",
     "title": "Vier Schritte, und am Ende eine Karte",
     "gateChip": "Menschliche Prüfung",
     "gateTitle": "Jeder unsichere Fund und jeder Viehflug durchläuft eine menschliche Freigabe"
@@ -1288,28 +1292,28 @@
     "faq2": "Und wenn die Saison ins Wasser fällt?",
     "faq3": "Wem gehören die Aufnahmen?",
     "faq4": "Kann unser Lohnunternehmer die Karten nutzen?",
-    "sendRegister": "Schicken Sie uns Ihr Schlagverzeichnis",
+    "sendRegister": "Schlagverzeichnis für Startpriorität teilen",
     "title": "Nach Hektar bepreist, nicht nach Fluggerät",
     "tier1": {
       "name": "Einzelner Schlag",
       "line": "Ein Schlag, ein Flug, ein Bericht",
       "who": "Um zu sehen, ob die Karte Ihnen etwas sagt, das Sie nicht schon wussten.",
       "note": "Angebot je Schlag. Kein Kalender, keine Bindung.",
-      "cta": "Einzelflug buchen"
+      "cta": "Für Einzelflug vormerken"
     },
     "tier2": {
       "name": "Saisonkalender",
       "line": "Ein Flugplan rund um Ihre Kultur",
       "who": "Ein laufender Betrieb, der will, dass die Erkundung passiert, ohne dass jemand daran denken muss.",
       "note": "Angebot je Hektar und Saison. Schlaggröße und Anfahrt bewegen es am stärksten.",
-      "cta": "Saisonangebot anfordern"
+      "cta": "Auf Saison-Warteliste"
     },
     "tier3": {
       "name": "Flotte",
       "line": "Stationierte Fluggeräte über verstreute Flächen",
       "who": "Genossenschaften, Gutsbetriebe und Lohnunternehmer mit vielen Betrieben gleichzeitig.",
       "note": "Angebot je Station plus je Hektar. Sinkt mit steigender Flächendichte.",
-      "cta": "Über eine Flotte sprechen"
+      "cta": "Flotteninteresse melden"
     },
     "lede": "Wir drucken hier keinen Einheitspreis ab, weil ein ehrlicher Satz von Schlaggrößen, Anfahrt und der tatsächlichen Anzahl Flüge pro Saison abhängt. Hier steht genau, was jedes Modell enthält und was den Preis bewegt.",
     "driversBody": "Alle vier Faktoren stehen bereits in Ihrer Schlagkartei, sodass ein Angebot ein kurzes Gespräch braucht und keine Vor-Ort-Vermessung.",
@@ -1317,11 +1321,7 @@
     "faq2Answer": "Ausgefallene Flüge werden nicht berechnet und nach Möglichkeit verschoben. Schließt sich ein Zeitfenster komplett, schrumpfen Kalender und Rechnung gleichermaßen.",
     "faq3Answer": "Sie. Alle Daten lassen sich jederzeit in voller Auflösung mitsamt jeder abgeleiteten Karte und jedem Protokoll exportieren.",
     "faq4Answer": "Ja. Applikationskarten werden in den Formaten ausgegeben, die Terminals tatsächlich lesen, und Lohnunternehmer erhalten Zugriff auf ihre bearbeiteten Schläge.",
-    "sendRegisterBody": "Schlaggrößen und Kulturen reichen für eine belastbare Zahl. Wir sagen Ihnen ebenso offen, welche Leistungen sich auf Ihrer Fruchtfolge nicht lohnen."
-  },
-  "implementationStatus": {
-    "body": "In Entwicklung: Diese Leistungen beschreiben geplante Abläufe. Die Software umfasst Datensätze und modellierte Simulationen; feldtaugliche Ergebnisse bleiben Teil des Entwicklungsplans.",
-    "link": "Umsetzungsstand und Entwicklungsplan"
+    "sendRegisterBody": "Schlaggrößen und Kulturen helfen uns bei der Planung der ersten Startregionen und ermöglichen eine ehrliche Einschätzung vor dem Start."
   },
   "featuresPage": {
     "unsure": "Unsicher, was Ihre Saison davon braucht",

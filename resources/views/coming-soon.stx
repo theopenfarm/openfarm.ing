@@ -1,0 +1,68 @@
+<script server>
+const nodePath = require('node:path')
+const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
+const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
+
+const title = 'Open Farming - Coming soon'
+const description = 'Autonomous drone scouting, targeted treatment, automated herding and non-lethal protection for working farms. Leave your email for early access.'
+const activeNav = ''
+const pagePath = '/coming-soon'
+const ogCard = 'home'
+const pageNoIndex = true
+
+const report = await catalog.fieldReport()
+const heroMap = report
+  ? fieldmap.renderFieldMapSwitch(report, { title: `Weed map of ${report.field}: ${report.detections.length} detections and ${report.zones.length} treatment zones` })
+  : ''
+const untreatedHectares = report ? Number((report.hectares - report.treatedHectares).toFixed(2)) : 0
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+<section class="mx-auto pb-24 pt-16 px-5 md:pt-24 max-w-[1240px]">
+  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-center">
+    <div>
+      <span class="chip enter" style="--i:0">{t:home.comingSoonChip}</span>
+      <h1 class="mt-4 leading-[1.08] text-[2rem] sm:text-[2.6rem] lg:text-[3rem] enter" style="--i:1">
+        {t:home.headlineOne}<br class="hidden sm:inline">
+        {t:home.headlineTwo}
+      </h1>
+      <p class="mt-5 max-w-[46ch] leading-relaxed text-[1.075rem] text-[var(--text-2)] enter" style="--i:2">
+        {t:home.closeBody}
+      </p>
+      <div class="mt-7 max-w-[30rem] enter" style="--i:3">
+        @include('subscribe.stx', { subscribeSource: 'coming-soon' })
+        <p class="mt-2.5 text-[0.8rem] text-[var(--text-3)]">
+          {t:home.waitlistNote}
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-3 mt-6 enter" style="--i:3">
+        <a href="/contact" class="btn btn-ghost">{t:cta.registerFarm}</a>
+        <a href="/field-report" class="btn btn-ghost">{t:cta.readReport}</a>
+      </div>
+    </div>
+
+    <div class="enter" style="--i:3">
+      @if (report)
+        <figure class="m-0 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
+          <div class="flex gap-4 items-baseline justify-between mb-3">
+            <figcaption class="text-[0.82rem] text-[var(--text-2)]">
+              <span class="font-semibold text-[var(--text)]">{{ report.field }}</span>, {{ report.crop }}, {{ report.hectares }} ha
+            </figcaption>
+            <span class="chip">{t:home.demoField}</span>
+          </div>
+          {!! heroMap !!}
+          <div class="flex flex-wrap gap-x-5 gap-y-2 mt-3.5 text-[0.78rem] text-[var(--text-2)]">
+            <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--accent)"></span>{t:home.treated}: {{ report.treatedHectares }} ha</span>
+            <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--crop-soft);border:1px solid var(--crop)"></span>{t:home.leftAlone}: {{ untreatedHectares }} ha</span>
+            <span class="ml-auto telemetry">{{ report.detections.length }} {t:home.detections}</span>
+          </div>
+        </figure>
+      @endif
+    </div>
+  </div>
+</section>
+
+@endsection

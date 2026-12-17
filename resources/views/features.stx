@@ -9,7 +9,7 @@ const pagePath = '/features'
 const groups = await catalog.displayFeatureGroups()
 
 const total = groups.reduce((n, g) => n + g.items.length, 0)
-const description = `${total} agricultural capabilities in development: explore intended workflows, current software and the implementation roadmap.`
+const description = `${total} autonomous agricultural capabilities: drone scouting, targeted treatment, automated herding, perimeter security and non-lethal protection.`
 </script>
 
 @layout('layouts/site')

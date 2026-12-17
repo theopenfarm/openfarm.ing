@@ -17,13 +17,14 @@
     "switchToDark": "Overschakelen naar donker thema"
   },
   "cta": {
-    "book": "Veldbezoek boeken",
+    "book": "Vroege toegang",
     "readReport": "Veldrapport lezen",
     "allCapabilities": "Alle toepassingen",
     "allUseCases": "Alle praktijkgevallen",
     "howItWorks": "Bekijk hoe het werkt",
     "browseByOperation": "Zoeken op bedrijfstype",
-    "bookShort": "Boek"
+    "bookShort": "Toegang",
+    "registerFarm": "Bedrijf aanmelden"
   },
   "megaMenu": {
     "flightTitle": "De vlucht die alles verbindt",
@@ -57,8 +58,8 @@
     "bentoTitle": "Eenentwintig taken die een drone beter doet dan een rondje lopen",
     "railTitle": "Ingericht op uw gewas, niet op een doorsneebedrijf",
     "limitsTitle": "Wat wij niet beweren",
-    "closeTitle": "Geef ons één perceel en wij vliegen het",
-    "closeBody": "Noem het gewas en de hectares. Wij lopen het perceel met u door, spreken een vluchtkalender af rond uw seizoen, en u krijgt het eerste rapport voordat u zich ergens aan vastlegt.",
+    "closeTitle": "Open Farming gaat binnenkort live",
+    "closeBody": "Laat uw e-mailadres achter om bericht te krijgen zodra uw regio opengaat, plus seizoensgebonden veldnotities en open hardware- en software-updates.",
     "mapTitle": "Hoe de kaart ontstaat",
     "flightCadence": "Bekijk het vluchtritme",
     "searchProc": "Lees de zoekprocedure",
@@ -113,7 +114,10 @@
     "payloadTitle": "Eén toestel, modulaire ladingen voor elk seizoen",
     "payloadBody": "Akkerverkenning, reekalfredding bij zonsopgang, geautomatiseerd vee verplaatsen, terreinbeveiliging en niet-dodelijke bescherming vliegen allemaal op hetzelfde RTK-toestel. Een wissel van de lading verandert de taak zonder aparte vloten te kopen.",
     "payloadBuildGuide": "Lees de hardware-bouwgids",
-    "payloadCaption": "Snelwissel-ladingarchitectuur gedeeld over alle eenentwintig toepassingen."
+    "payloadCaption": "Snelwissel-ladingarchitectuur gedeeld over alle eenentwintig toepassingen.",
+    "comingSoonChip": "Binnenkort",
+    "waitlistNote": "Binnenkort live. Laat uw e-mailadres achter voor lanceringsupdates en eerste pilotvensters. Geen spam.",
+    "closeFarmPrompt": "Wilt u uw gewassen en hectares delen voor voorrang bij pilots?"
   },
   "intruderShowcase": {
     "heroAlt": "Luchtfoto in de avondschemering van een Europees agrarisch erf met werktuigloodsen, dieseltank, toegangspoort en een autonome drone die opstijgt vanaf het dock",
@@ -145,16 +149,16 @@
     "card3Alt": "Luchtfoto in de namiddag van een Europees agrarisch bedrijf met akkers, weilanden, schuren en toegangswegen"
   },
   "subscribe": {
-    "title": "Veldnotities",
-    "body": "Wat de vluchten deze maand vinden en wanneer de vensters opengaan. Een paar keer per seizoen, verder niets.",
+    "title": "Binnenkort",
+    "body": "Laat uw e-mailadres achter voor lanceringsupdates, vroege toegang tot pilots en seizoensnotities. Geen spam.",
     "placeholder": "u@uwbedrijf.nl",
-    "submit": "Stuur mij de notities",
+    "submit": "Houd mij op de hoogte",
     "emailLabel": "E-mailadres",
     "invalidError": "Vul een geldig e-mailadres in om je in te schrijven.",
     "saveError": "Je inschrijving kon nu niet worden opgeslagen. Probeer het opnieuw."
   },
   "footer": {
-    "blurb": "Droneverkenning, behandelkaarten en de vluchten die ze opleveren. U boekt de kalender, wij brengen de drones, de piloten en de papieren.",
+    "blurb": "Autonome droneverkenning, behandelkaarten, geautomatiseerd hoeden en niet-dodelijk beschermen voor werkende bedrijven. Binnenkort beschikbaar.",
     "capabilities": "Toepassingen",
     "useCases": "Praktijk",
     "company": "Bedrijf",
@@ -164,14 +168,14 @@
     "disclaimer": "De cijfers op deze site komen van een gemodelleerd demonstratieperceel en zijn overal als zodanig aangeduid. Toediening van gewasbeschermingsmiddelen vanuit de lucht is onder EU- en Duits recht beperkt; onze kaarten zijn gemaakt voor de machines die het al mogen toepassen."
   },
   "contact": {
-    "title": "Geef ons één perceel en wij vliegen het",
-    "lede": "Wij lopen het perceel met u door, spreken af waar we op letten, en vliegen het. U leest het rapport voordat iemand het over een kalender heeft.",
-    "step1": "Wij bellen binnen twee werkdagen",
-    "step1Body": "Genoeg om het bouwplan te begrijpen en te weten of wij bij u mogen vliegen.",
-    "step2": "Wij lopen één perceel met u door",
-    "step2Body": "Kies het perceel waar u last van heeft. Dat is het perceel dat het eerst gevlogen moet worden.",
-    "step3": "U krijgt het rapport",
-    "step3Body": "Probleemzones, aanbevelingen, en een taakkaart als de toepassing er een oplevert.",
+    "title": "Meld uw bedrijf aan voor vroege toegang",
+    "lede": "Open Farming gaat binnenkort live. Deel uw gewas, hectares en regio zodat wij contact opnemen zodra de eerste uitrolgebieden en pilotvensters openen.",
+    "step1": "Deel uw bedrijfsgegevens",
+    "step1Body": "Genoeg om uw bouwplan, areaal en belangrijkste toepassingen op uw percelen te begrijpen.",
+    "step2": "Bericht bij start in uw regio",
+    "step2Body": "Wij plannen de eerste lanceringsregio’s op basis van echte vraag vanuit bedrijven.",
+    "step3": "Als eerste bij pilotvluchten",
+    "step3Body": "Aangemelde bedrijven krijgen als eerste toegang tot pilotvluchten, veldrapporten en updates.",
     "writeInstead": "Liever iemand schrijven?",
     "name": "Uw naam",
     "nameHelp": "Zodat wij weten wie wij bellen.",
@@ -182,7 +186,7 @@
     "hectares": "Hectare",
     "hectaresHelp": "Ongeveer is genoeg.",
     "message": "Van welk perceel heeft u last?",
-    "privacy": "Wij gebruiken dit om te antwoorden en het bezoek te plannen. Verder niets, en niemand anders.",
+    "privacy": "Wij gebruiken dit alleen voor updates over de lancering en vroege toegang. Verder niets, en niemand anders.",
     "errorName": "Vul een naam van minstens twee tekens in zodat wij weten wie wij bellen.",
     "errorEmail": "Dat e-mailadres ziet er niet juist uit. Controleer het en probeer opnieuw.",
     "errorGeneral": "Dat kon nu niet worden opgeslagen. Probeer opnieuw of mail hello@openfarm.ing.",
@@ -190,13 +194,13 @@
     "optionalLabel": "Optioneel"
   },
   "booked": {
-    "title": "Geboekt. Wij nemen contact op.",
-    "body": "Iemand belt binnen twee werkdagen om af te spreken welk perceel wij het eerst doorlopen. Kies het perceel waar u last van heeft: dat is het perceel dat het waard is om te vliegen.",
+    "title": "U staat op de lijst voor vroege toegang.",
+    "body": "Wij hebben uw bedrijfsgegevens vastgelegd en nemen contact op zodra de uitrol in uw regio start. Kies alvast het perceel waar u het meeste last van heeft.",
     "whileYouWait": "In de tussentijd"
   },
   "subscribed": {
-    "title": "U staat op de lijst.",
-    "body": "De volgende veldnotities gaan naar dat adres: wat de vluchten vinden en wanneer de vensters opengaan. Een paar keer per seizoen, verder niets. Elke mail bevat een afmeldlink."
+    "title": "U staat op de wachtlijst.",
+    "body": "Wij schrijven zodra de uitrol in uw regio opengaat, samen met veldnotities en updates van onze open bouwhandleidingen. Geen spam, en elke mail heeft een afmeldlink."
   },
   "features": {
     "targeted-weed-control": {
@@ -1118,7 +1122,7 @@
     "severity": "Hoe erg",
     "readYourself": "Lees het zelf na",
     "endpoints": "Eindpunten",
-    "bookFlight": "Boek een vlucht op uw perceel",
+    "bookFlight": "Meld uw bedrijf aan voor vroege toegang",
     "noRecord": "Nog geen vluchtrapport",
     "loadIt": "om het te laden.",
     "backToStart": "Terug naar het begin",
@@ -1276,7 +1280,7 @@
     "yours3": "De data. Uw beelden en registraties zijn van u, altijd exporteerbaar.",
     "yours4": "De kalender. Verzet een vlucht, sla een venster over, voeg een perceel toe.",
     "limits": "De grenzen, vooraf benoemd",
-    "startOne": "Begin met één perceel en één vlucht",
+    "startOne": "Binnenkort op uw eerste perceel",
     "title": "Vier stappen, en aan het eind een kaart",
     "gateChip": "Menselijke controle",
     "gateTitle": "Elke onzekere vondst en elke veevlucht passeert een menselijke poort"
@@ -1288,28 +1292,28 @@
     "faq2": "En als het seizoen in het water valt?",
     "faq3": "Van wie zijn de beelden?",
     "faq4": "Kan onze loonwerker de kaarten gebruiken?",
-    "sendRegister": "Stuur ons uw perceelsregister",
+    "sendRegister": "Deel uw perceelsregister voor voorrang",
     "title": "Geprijsd per hectare, niet per toestel",
     "tier1": {
       "name": "Eén perceel",
       "line": "Eén perceel, één vlucht, één rapport",
       "who": "Om te zien of de kaart u iets vertelt wat u nog niet wist.",
       "note": "Offerte per perceel. Geen kalender, geen verplichting.",
-      "cta": "Losse vlucht boeken"
+      "cta": "Aanmelden voor losse vlucht"
     },
     "tier2": {
       "name": "Seizoenskalender",
       "line": "Een vluchtschema rond uw gewas",
       "who": "Een draaiend bedrijf dat wil dat de verkenning gebeurt zonder dat iemand eraan moet denken.",
       "note": "Offerte per hectare per seizoen. Perceelsgrootte en reisafstand wegen het zwaarst.",
-      "cta": "Seizoensofferte aanvragen"
+      "cta": "Op seizoenswachtlijst"
     },
     "tier3": {
       "name": "Vloot",
       "line": "Gekoppelde toestellen over verspreide percelen",
       "who": "Coöperaties, landgoederen en loonwerkers die veel bedrijven tegelijk bedienen.",
       "note": "Offerte per station plus per hectare. Daalt naarmate de dekkingsdichtheid stijgt.",
-      "cta": "Praat over een vloot"
+      "cta": "Vlootinteresse melden"
     },
     "lede": "We drukken hier geen standaardtarief af, omdat een eerlijke prijs afhangt van uw perceelgroottes, de reisafstand en het aantal vluchten dat uw seizoen vraagt. Hieronder staat precies wat elk model omvat en wat het bedrag bepaalt.",
     "driversBody": "Alle vier de factoren staan al in uw perceelregister, dus voor een offerte volstaat een kort gesprek in plaats van een voorafgaande meting.",
@@ -1317,11 +1321,7 @@
     "faq2Answer": "Geannuleerde vluchten worden niet gefactureerd en waar mogelijk verplaatst. Sluit een venster volledig, dan krimpen zowel de kalender als de factuur mee.",
     "faq3Answer": "U. Alle opnamen zijn op elk moment in volledige resolutie te exporteren, inclusief elke afgeleide kaart en elk logboek.",
     "faq4Answer": "Ja. Taakkaarten worden geëxporteerd in de formaten die terminals werkelijk lezen, en loonwerkers kunnen toegang krijgen tot de percelen die zij bewerken.",
-    "sendRegisterBody": "Perceelgroottes en gewassen zijn genoeg voor een concreet bedrag. We zeggen ook eerlijk welke toepassingen wij op uw bouwplan zouden overslaan."
-  },
-  "implementationStatus": {
-    "body": "In ontwikkeling: deze mogelijkheden beschrijven beoogde werkwijzen. De software bevat registraties en modelsimulaties; veldklare resultaten blijven onderdeel van de ontwikkelplanning.",
-    "link": "Implementatiestatus en ontwikkelplanning"
+    "sendRegisterBody": "Perceelgroottes en gewassen helpen ons bij het plannen van de eerste regio’s en geven u vooraf een eerlijke indicatie."
   },
   "featuresPage": {
     "unsure": "Niet zeker wat uw seizoen hiervan nodig heeft",

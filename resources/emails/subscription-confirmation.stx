@@ -30,9 +30,9 @@ const capabilityCount = features.length
           </tr>
           <tr>
             <td style="background-color: #ffffff; border: 1px solid #d5ddc9; border-radius: 10px; padding: 36px;">
-              <h2 style="color: #10160d; font-size: 20px; font-weight: 700; margin: 0 0 14px;">You are on the field notes list</h2>
+              <h2 style="color: #10160d; font-size: 20px; font-weight: 700; margin: 0 0 14px;">You are on the early access waitlist</h2>
               <p style="color: #4c5745; font-size: 15px; line-height: 1.6; margin: 0 0 14px;">
-                We will write a few times a season with what flights are finding, when scouting windows open, and what changed in the open hardware and software build guides.
+                We will write as Open Farming opens its first launch regions, along with seasonal field notes and updates to the open hardware and software build guides.
               </p>
               <p style="color: #4c5745; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
                 While you wait, you can inspect the full demonstration field report or browse all {{ capabilityCount }} capabilities and build guides.
@@ -58,7 +58,7 @@ const capabilityCount = features.length
                     &nbsp;&middot;&nbsp;
                     <a href="{{ appUrl }}/docs/" style="color: #4c5745; text-decoration: none;">Build guides</a>
                     &nbsp;&middot;&nbsp;
-                    <a href="{{ appUrl }}/contact" style="color: #4c5745; text-decoration: none;">Book a field visit</a>
+                    <a href="{{ appUrl }}/contact" style="color: #4c5745; text-decoration: none;">Register your farm</a>
                   </td>
                 </tr>
               </table>
@@ -67,7 +67,7 @@ const capabilityCount = features.length
           <tr>
             <td style="text-align: left; padding-top: 24px;">
               <p style="color: #525d4a; font-size: 12px; margin: 0 0 6px;">
-                You received this email because {{ email }} subscribed to field notes at {{ appUrl }}.
+                You received this email because {{ email }} joined the waitlist at {{ appUrl }}.
               </p>
               <p style="margin: 0;">
                 <a href="{{ unsubscribeUrl }}" style="color: #4c5745; font-size: 12px; text-decoration: underline;">Unsubscribe</a>

@@ -163,8 +163,8 @@ const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pi
     <div>
       <h2 class="max-w-[22ch] text-[1.6rem] md:text-[1.9rem]">{t:howItWorks.startOne}</h2>
       <p class="mt-2 max-w-[50ch] leading-relaxed text-[0.98rem] text-[var(--text-2)]">
-        You get the report before you commit to a calendar. If the map does not tell you something
-        you did not know, there is nothing to sign.
+        We are opening our first launch regions and pilot blocks soon. Register your farm to hear
+        when flights open in your area.
       </p>
     </div>
     <a href="/contact" class="btn btn-primary">{t:cta.book}</a>

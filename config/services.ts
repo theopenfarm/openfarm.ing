@@ -184,4 +184,41 @@ export default {
     secretKey: String(env.STRIPE_SECRET_KEY || ''),
     publicKey: String(env.STRIPE_PUBLISHABLE_KEY || ''),
   },
+
+  /**
+   * HQ services. Each service keeps its own account, keys, plan, and billing.
+   * Run `./buddy hq:connect analyticshq bughq loghq statushq commshq --env production`
+   * to provision keys and `./buddy hq:status` to inspect usage.
+   */
+  bughq: {
+    url: env.BUGHQ_HOST || 'https://bughq.org',
+    key: env.BUGHQ_KEY || undefined,
+    readKey: env.BUGHQ_READ_KEY || undefined,
+    project: env.BUGHQ_PROJECT_ID || undefined,
+  },
+
+  loghq: {
+    url: env.LOGHQ_BASE_URL || 'https://loghq.org',
+    key: env.LOGHQ_KEY || undefined,
+    readKey: env.LOGHQ_READ_KEY || undefined,
+    project: env.LOGHQ_PROJECT_ID || undefined,
+  },
+
+  analyticshq: {
+    url: env.ANALYTICSHQ_URL || 'https://analyticshq.org',
+    readKey: env.ANALYTICSHQ_READ_KEY || undefined,
+    project: env.ANALYTICSHQ_SITE_ID || undefined,
+  },
+
+  statushq: {
+    url: env.STATUSHQ_URL || 'https://statushq.org',
+    key: env.STATUSHQ_KEY || undefined,
+    readKey: env.STATUSHQ_READ_KEY || undefined,
+  },
+
+  commshq: {
+    url: env.COMMSHQ_URL || 'https://commshq.org',
+    key: env.COMMSHQ_KEY || undefined,
+    readKey: env.COMMSHQ_READ_KEY || undefined,
+  },
 } satisfies ServicesConfig

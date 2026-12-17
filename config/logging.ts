@@ -1,31 +1,38 @@
-import type { LoggingConfig } from '@stacksjs/types'
+import type { LogHqLoggingOptions, LoggingConfig } from '@stacksjs/types'
+import { env, initializeIntegration, REMOTE_TELEMETRY_ENVIRONMENTS } from '@stacksjs/env'
+import { createLogHqTransport } from '@stacksjs/logging/loghq'
 import { storagePath } from '@stacksjs/path'
+import services from './services'
+
+const loghq = {
+  key: services.loghq.key,
+  baseUrl: services.loghq.url,
+  project: env.LOGHQ_PROJECT || env.APP_NAME,
+  level: 'info',
+  environments: REMOTE_TELEMETRY_ENVIRONMENTS,
+} satisfies LogHqLoggingOptions
+
+const loghqInitialization = loghq.key
+  ? initializeIntegration(loghq, ({ environment }) => createLogHqTransport({ ...loghq, environment }))
+  : null
+
+const remoteTransport = loghqInitialization?.initialized
+  ? loghqInitialization.value
+  : null
 
 /**
  * **Logging Configuration**
  *
- * This configuration defines all of your logging options. Because Stacks is fully-typed, you
- * may hover any of the options below and the definitions will be provided. In case you
- * have any questions, feel free to reach out via Discord or GitHub Discussions.
+ * Structured logs ship to LogHQ in production and staging when `LOGHQ_KEY` is
+ * set (via `./buddy hq:connect loghq --env production`). Local, test, and CI
+ * processes stay local.
  */
 export default {
-  /**
-   * **Log File Path**
-   *
-   * The path to the log file. This will be used to write logs to a file. If you do not want to
-   * write logs to a file, you may set this to `null`.
-   *
-   * @default 'storage/logs/stacks.log'
-   */
   logsPath: storagePath('logs/stacks.log'),
-
-  /**
-   * **Deployments Path**
-   *
-   * The path to the deployments folder. This will be used to write deployment logs to a file.
-   * If you do not want to write deployment logs to a file, you may set this to `null`.
-   *
-   * @default 'storage/logs/deployments.log'
-   */
   deploymentsPath: storagePath('logs/deployments.log'),
+  loghq,
+  transports: remoteTransport ? [remoteTransport] : [],
+  scrub: {
+    keys: [],
+  },
 } satisfies LoggingConfig

@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import DemoRequest from '../../Models/DemoRequest'
+import { syncCommsHqContact } from '../../Support/commshq'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 
 const MAX_HECTARES = 1_000_000
@@ -44,16 +45,20 @@ export default new Action({
         : Response.json({ success: false, message: 'Hectares must be a valid non-negative number.' }, { status: 422 })
     }
 
+    const farmName = String(request.get('farm_name') || '').trim().slice(0, 200)
+    const segment = String(request.get('segment') || '').trim().slice(0, 80)
+    const source = String(request.get('source') || 'contact').trim().slice(0, 160)
+
     try {
       await DemoRequest.create({
         name: name.slice(0, 160),
         email,
-        farm_name: String(request.get('farm_name') || '').trim().slice(0, 200),
-        segment: String(request.get('segment') || '').trim().slice(0, 80),
+        farm_name: farmName,
+        segment,
         ...(hectares !== null ? { hectares } : {}),
         message: String(request.get('message') || '').trim().slice(0, 2000),
         status: 'new',
-        source: String(request.get('source') || 'contact').trim().slice(0, 160),
+        source,
       })
     }
     catch (error) {
@@ -63,8 +68,24 @@ export default new Action({
         : Response.json({ success: false, message: 'We could not record that. Try again, or email hello@openfarm.ing.' }, { status: 500 })
     }
 
+    const [firstName, ...restName] = name.slice(0, 160).split(/\s+/)
+    syncCommsHqContact({
+      email,
+      ...(firstName ? { firstName } : {}),
+      ...(restName.length > 0 ? { lastName: restName.join(' ') } : {}),
+      properties: {
+        source,
+        list: 'early-access',
+        ...(farmName ? { farm_name: farmName } : {}),
+        ...(segment ? { segment } : {}),
+        ...(hectares !== null ? { hectares } : {}),
+      },
+    }).catch((error: unknown) => {
+      log.warn(`[DemoRequestAction] CommsHQ contact sync failed: ${error instanceof Error ? error.message : String(error)}`)
+    })
+
     return html
       ? seeOther('/booked', request)
-      : Response.json({ success: true, message: 'Booked. We will be in touch within two working days.' }, { status: 201 })
+      : Response.json({ success: true, message: 'Registered. We will reach out as early access opens in your region.' }, { status: 201 })
   },
 })

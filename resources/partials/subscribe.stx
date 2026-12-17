@@ -1,33 +1,27 @@
 <script server>
+const subSource = typeof subscribeSource === 'string' && subscribeSource ? subscribeSource : 'footer'
 const subUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
-const subError = subUrl.includes('e=invalid')
+const hasSourceFilter = subUrl.includes('s=')
+const matchesSource = !hasSourceFilter || subUrl.includes(`s=${subSource}`)
+const subError = matchesSource && subUrl.includes('e=invalid')
   ? '{t:subscribe.invalidError}'
-  : subUrl.includes('e=error')
+  : matchesSource && subUrl.includes('e=error')
     ? '{t:subscribe.saveError}'
     : ''
 </script>
 
 <!--
-  Email capture. Posts to the framework's own subscribe action (published into
-  app/Actions/SubscriberEmailAction.ts): rate limited per IP, deduplicated
-  against the subscribers table, and it sends the confirmation mail.
-
-  Plain server-rendered HTML with a real method and action. The action answers
-  a browser post with a redirect back to this page carrying the outcome, which
-  the including page reads out of the query string. No client bundle has to
-  hydrate for the form to work, which matters on a phone in a yard.
-
-  `subscribeSource` comes from the including page's server script, so a signup
-  made after reading a field report is distinguishable from a footer one on
-  the subscriber row. A successful post lands on /subscribed.
+  Waitlist and launch-update email capture. Posts to app/Actions/SubscriberEmailAction.ts:
+  rate limited per IP, honeypot-guarded, deduplicated against the subscribers table,
+  synced to CommsHQ contacts, and sends a confirmation email via CommsHQ.
 -->
 @if (subError)
   <p role="alert" class="mt-3 p-3 text-[0.84rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{{ subError }}</p>
 @endif
-<form id="subscribe-{{ subscribeSource }}" class="flex flex-wrap gap-2.5 mt-4" method="post" action="/api/email/subscribe">
-  <label for="subscribe-email-{{ subscribeSource }}" class="sr-only">{t:subscribe.emailLabel}</label>
+<form id="subscribe-{{ subSource }}" class="flex flex-wrap gap-2.5 mt-4" method="post" action="/api/email/subscribe">
+  <label for="subscribe-email-{{ subSource }}" class="sr-only">{t:subscribe.emailLabel}</label>
   <input
-    id="subscribe-email-{{ subscribeSource }}"
+    id="subscribe-email-{{ subSource }}"
     name="email"
     type="email"
     required
@@ -35,7 +29,10 @@ const subError = subUrl.includes('e=invalid')
     placeholder="{t:subscribe.placeholder}"
     class="flex-1 px-3.5 py-2.5 min-w-[13rem] text-[0.95rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]"
   >
-  <input type="hidden" name="source" value="{{ subscribeSource }}">
-  <button type="submit" class="btn btn-primary">{t:subscribe.submit}</button>
-
+  <div class="sr-only" aria-hidden="true">
+    <label for="subscribe-website-{{ subSource }}">Website</label>
+    <input id="subscribe-website-{{ subSource }}" name="website" type="text" tabindex="-1" autocomplete="off">
+  </div>
+  <input type="hidden" name="source" value="{{ subSource }}">
+  <button type="submit" class="btn btn-primary" data-analyticshq-event="waitlist_signup" data-analyticshq-source="{{ subSource }}">{t:subscribe.submit}</button>
 </form>

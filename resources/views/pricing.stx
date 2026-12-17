@@ -68,7 +68,8 @@ const drivers = [
 @section('content')
 
 <section class="mx-auto pb-10 pt-14 px-5 md:pt-20 max-w-[1240px]">
-  <h1 class="max-w-[20ch] leading-[1.07] text-[2.1rem] sm:text-[2.6rem] lg:text-[3rem]">
+  <span class="chip">{t:home.comingSoonChip}</span>
+  <h1 class="mt-4 max-w-[20ch] leading-[1.07] text-[2.1rem] sm:text-[2.6rem] lg:text-[3rem]">
     {t:pricing.title}
   </h1>
   <p class="mt-5 max-w-[60ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">

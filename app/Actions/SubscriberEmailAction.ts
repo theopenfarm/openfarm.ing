@@ -5,17 +5,24 @@ import { log } from '@stacksjs/logging'
 import { isUniqueViolation, transaction } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import { sendSubscriptionConfirmation } from '../Mail/SubscriptionConfirmation'
+import { syncCommsHqContact } from '../Support/commshq'
 import { seeOther, wantsHtml } from '../Support/formResponse'
 
 function backTo(request: RequestInstance, outcome: 'invalid' | 'error' | 'ok'): Response {
-  const source = String(request.get('source') || 'footer')
+  const source = String(request.get('source') || 'footer').trim()
   if (outcome === 'invalid' || outcome === 'error') {
     const code = outcome === 'invalid' ? 'invalid' : 'error'
+    if (source === 'hero')
+      return seeOther(`/?e=${code}&s=hero#subscribe-hero`, request)
+    if (source === 'closing')
+      return seeOther(`/?e=${code}&s=closing#subscribe-closing`, request)
+    if (source === 'coming-soon')
+      return seeOther(`/coming-soon?e=${code}&s=coming-soon#subscribe-coming-soon`, request)
     if (source === 'field-report')
-      return seeOther(`/field-report?e=${code}#subscribe-field-report`, request)
+      return seeOther(`/field-report?e=${code}&s=field-report#subscribe-field-report`, request)
     if (source === 'booked')
-      return seeOther(`/booked?e=${code}#subscribe-booked`, request)
-    return seeOther(`/?e=${code}#subscribe-footer`, request)
+      return seeOther(`/booked?e=${code}&s=booked#subscribe-booked`, request)
+    return seeOther(`/?e=${code}&s=footer#subscribe-footer`, request)
   }
 
   return seeOther('/subscribed', request)
@@ -23,11 +30,19 @@ function backTo(request: RequestInstance, outcome: 'invalid' | 'error' | 'ok'): 
 
 export default new Action({
   name: 'SubscriberEmailAction',
-  description: 'Save emails from subscribe page and send confirmation email',
+  description: 'Save waitlist emails, sync CommsHQ audience contacts, and send confirmation email',
   method: 'POST',
 
   async handle(request: RequestInstance) {
     await rateLimit('email-subscribe', 10).per('minute')
+
+    // Honeypot: bots filling the hidden website field get a silent ok and nothing is stored.
+    if (String(request.get('website') || '').trim()) {
+      if (wantsHtml(request))
+        return backTo(request, 'ok')
+
+      return Response.json({ success: true, status: 'subscribed' }, { status: 200 })
+    }
 
     const email = String(request.get('email') || '').trim().toLowerCase()
     const source = String(request.get('source') || 'homepage').trim().slice(0, 80)
@@ -67,6 +82,13 @@ export default new Action({
         return backTo(request, 'error')
       return Response.json({ success: false, message: 'Could not save subscription' }, { status: 500 })
     }
+
+    syncCommsHqContact({
+      email,
+      properties: { source, list: 'waitlist' },
+    }).catch((err: unknown) => {
+      log.warn(`[SubscriberEmailAction] CommsHQ contact sync failed: ${err instanceof Error ? err.message : String(err)}`)
+    })
 
     const uuid = String(subscriber?.uuid ?? '').trim()
     if (uuid) {
