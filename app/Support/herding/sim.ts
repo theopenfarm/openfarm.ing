@@ -30,7 +30,7 @@ import type { Ring, Vec } from './geometry'
 import type { AirspaceObstacle, DogManeuver, GateStatus, ObstacleTrack, PastureAttractor, PilotMemory, PilotPhase, SpeakerCommand } from './pilot'
 import type { Corridor } from './planner'
 import type { MoveWelfareReport } from './welfare-report'
-import { combineSplDb, maxShearSafeAltitudeM, receivedSplDb } from './acoustics'
+import { combineSplDb, combineTwoSplDb, maxShearSafeAltitudeM, receivedSplDb, receivedSplFromSourceDb, sourceRotorSplDb } from './acoustics'
 import { assessDistress, smoothTurn } from './distress'
 import { envelopeFor } from './envelope'
 import {
@@ -915,6 +915,14 @@ interface AnimalForceResult {
   arousal: number
 }
 
+interface TickAccelContext {
+  driverRotorSourceDb: number
+  wingmanRotorSourceDb: number
+  speakerSpl1mDb: number
+  slopeAxis: Vec
+  slopeForceScale: number
+}
+
 function accelerate(
   animal: Animal,
   index: number,
@@ -923,11 +931,9 @@ function accelerate(
   drone: Vec,
   droneVelMs: Vec,
   altitudeM: number,
-  verticalVelMs: number,
-  droneAccelMs2: number,
   wingman: Vec | undefined,
   wingmanAltitudeM: number | undefined,
-  speaker: SpeakerCommand,
+  ctx: TickAccelContext,
   shadowPos: Vec | null,
   externalStartle: boolean,
   tick: number,
@@ -939,7 +945,9 @@ function accelerate(
     return { steer: vec(0, 0), arousal: animal.arousal * 0.9 }
 
   const scale2 = world.metresPerUnit
-  const here = toVec(animal)
+  const here = animal
+  const hx = here.x
+  const hy = here.y
 
   let steer = vec(0, 0)
   let neighbours = 0
@@ -950,15 +958,17 @@ function accelerate(
   let headingY = 0
   let neighbourPanic = 0
 
-  // O(N) spatial-grid neighbour query (scales cleanly to 500+ head mobs).
-  const candidateIndices = spatialGrid.queryIndices(here)
-  for (let k = 0; k < candidateIndices.length; k++) {
-    const j = candidateIndices[k]!
+  const companyUnitsSq = (COMPANY_M / scale2) * (COMPANY_M / scale2)
+  // O(N) spatial-grid neighbour query (zero per-animal array allocations).
+  spatialGrid.forEachNearby(here, (j) => {
     if (j === index)
-      continue
+      return
     const other = animals[j]!
-    const dx = here.x - other.x
-    const dy = here.y - other.y
+    const dx = hx - other.x
+    const dy = hy - other.y
+    const distSq = dx * dx + dy * dy
+    if (distSq >= companyUnitsSq)
+      return
     const distUnits = Math.hypot(dx, dy)
     const gap = distUnits * scale2
 
@@ -981,14 +991,14 @@ function accelerate(
       if (other.arousal > 0.45)
         neighbourPanic = Math.max(neighbourPanic, other.arousal * (1 - gap / COMPANY_M))
     }
-  }
+  })
 
   // Mother-offspring bonding force: pairs stay tightly together and wait for each other.
   if (animal.bondedTo >= 0 && animal.bondedTo < animals.length) {
     const partner = animals[animal.bondedTo]!
-    const partnerGapM = distance(here, toVec(partner)) * scale2
+    const partnerGapM = distance(here, partner) * scale2
     if (partnerGapM > 6) {
-      const towardPartner = normalise(sub(toVec(partner), here))
+      const towardPartner = normalise(sub(partner, here))
       const pull = animal.sizeClass === 'juvenile' ? 0.34 : 0.24
       steer = add(steer, scale(towardPartner, pull * clamp(partnerGapM / 18, 0.3, 1.5)))
     }
@@ -998,30 +1008,29 @@ function accelerate(
   const groundGap = distance(here, drone) * scale2
   const droneGap = Math.hypot(groundGap, altitudeM)
 
-  const driverSplDb = receivedSplDb(
+  const driverSplDb = receivedSplFromSourceDb(
     drone,
     altitudeM,
     here,
     scale2,
-    {
-      horizontalVelMs: droneVelMs,
-      verticalVelMs,
-      accelMs2: droneAccelMs2,
-      windMs: world.windMs,
-      speakerSpl1mDb: speaker.active ? speaker.spl1mDb : 0,
-      surface: world.surface,
-    },
+    ctx.driverRotorSourceDb,
+    world.windMs,
+    world.surface,
+    ctx.speakerSpl1mDb,
   )
   const wingmanSplDb = wingman && wingmanAltitudeM != null
-    ? receivedSplDb(wingman, wingmanAltitudeM, here, scale2, {
-        horizontalVelMs: vec(0, 0),
-        verticalVelMs: 0,
-        accelMs2: 0,
-        windMs: world.windMs,
-        surface: world.surface,
-      })
+    ? receivedSplFromSourceDb(
+        wingman,
+        wingmanAltitudeM,
+        here,
+        scale2,
+        ctx.wingmanRotorSourceDb,
+        world.windMs,
+        world.surface,
+        0,
+      )
     : 0
-  const animalSplDb = wingmanSplDb > 0 ? combineSplDb([driverSplDb, wingmanSplDb]) : driverSplDb
+  const animalSplDb = wingmanSplDb > 0 ? combineTwoSplDb(driverSplDb, wingmanSplDb) : driverSplDb
 
   // Optical looming: closing speed of drone toward this animal.
   const toAnimalDir = groundGap > 1e-4 ? normalise(sub(here, drone)) : vec(0, 0)
@@ -1081,7 +1090,7 @@ function accelerate(
     // rear blind spot, response efficiency drops slightly (stock hesitate/peek back);
     // pressure cleanly on the rear quarter (15 to 45 deg off tail) drives smoothly.
     let visionEfficiency = 1.0
-    const animalSpeed = Math.hypot(animal.vx, animal.vy)
+    const animalSpeed = Math.sqrt(animal.vx * animal.vx + animal.vy * animal.vy)
     if (animalSpeed > (0.35 * TICK_SECONDS) / scale2 && groundGap > 1e-4) {
       const animalHeading = normalise(vec(animal.vx, animal.vy))
       const toDroneDir = scale(away, -1)
@@ -1103,7 +1112,7 @@ function accelerate(
   // without driving forward aggressively).
   if (wingman && wingmanAltitudeM != null) {
     const wGround = distance(here, wingman) * scale2
-    const wSlant = Math.hypot(wGround, wingmanAltitudeM)
+    const wSlant = Math.sqrt(wGround * wGround + wingmanAltitudeM * wingmanAltitudeM)
     if (wSlant < effectiveZone && wGround > 1e-6) {
       const wIntrusion = clamp(1 - wSlant / effectiveZone, 0, 1)
       const awayFromWing = normalise(sub(here, wingman))
@@ -1112,7 +1121,7 @@ function accelerate(
   }
 
   // Gentle speaker cue provides mild directional awareness at extended range without panicking.
-  if (speaker.active && droneGap < effectiveZone * 1.35 && groundGap > 1e-4 && !animal.defensive) {
+  if (ctx.speakerSpl1mDb > 0 && droneGap < effectiveZone * 1.35 && groundGap > 1e-4 && !animal.defensive) {
     const away = normalise(sub(here, drone))
     steer = add(steer, scale(away, 0.18 * (1 - droneGap / (effectiveZone * 1.35))))
   }
@@ -1185,11 +1194,10 @@ function accelerate(
     )
     steer = add(steer, scale(downhillGrade, 0.22))
   }
-  else if (world.terrainSlopeDeg && Math.abs(world.terrainSlopeDeg) > 1) {
-    const slopeAxis = normalise(sub(ringCentroid(world.toBlock), ringCentroid(world.fromBlock)))
-    const slopeSin = Math.sin((clamp(world.terrainSlopeDeg, -20, 20) * Math.PI) / 180)
+  else if (ctx.slopeForceScale !== 0) {
     // Negative terrainSlopeDeg = downhill toward destination (+push along axis).
-    steer = add(steer, scale(slopeAxis, -slopeSin * 0.22))
+    steer.x += ctx.slopeAxis.x * ctx.slopeForceScale
+    steer.y += ctx.slopeAxis.y * ctx.slopeForceScale
   }
 
   // Pasture attractors (e.g. water trough pull when nearby and calm).
@@ -1381,7 +1389,31 @@ export function step(state: SimState): SimState {
   const externalStartle = world.externalStartleTick != null && state.tick === world.externalStartleTick
 
   const maxStep = (MAX_SPEED_MS * TICK_SECONDS) / scale2
-  const spatialGrid = new SpatialGrid(state.animals.map(toVec), COMPANY_M / Math.max(scale2, 1))
+  const spatialGrid = new SpatialGrid(state.animals, COMPANY_M / Math.max(scale2, 1))
+  const driverRotorSourceDb = sourceRotorSplDb({
+    horizontalVelMs: droneVelMs,
+    verticalVelMs,
+    accelMs2: droneAccelMs2,
+    windMs: world.windMs,
+    surface: world.surface,
+  })
+  const wingmanRotorSourceDb = wingman && wingmanAltitudeM != null
+    ? sourceRotorSplDb({
+        horizontalVelMs: vec(0, 0),
+        verticalVelMs: 0,
+        accelMs2: 0,
+        windMs: world.windMs,
+        surface: world.surface,
+      })
+    : 0
+  const hasUniformSlope = !world.terrainFeatures?.length && world.terrainSlopeDeg != null && Math.abs(world.terrainSlopeDeg) > 1
+  const accelCtx: TickAccelContext = {
+    driverRotorSourceDb,
+    wingmanRotorSourceDb,
+    speakerSpl1mDb: speaker.active ? speaker.spl1mDb : 0,
+    slopeAxis: hasUniformSlope ? normalise(sub(ringCentroid(world.toBlock), ringCentroid(world.fromBlock))) : vec(0, 0),
+    slopeForceScale: hasUniformSlope ? -Math.sin((clamp(world.terrainSlopeDeg!, -20, 20) * Math.PI) / 180) * 0.22 : 0,
+  }
   const animals: Animal[] = state.animals.map((animal, index) => {
     const { steer, arousal } = accelerate(
       animal,
@@ -1391,11 +1423,9 @@ export function step(state: SimState): SimState {
       drone,
       droneVelMs,
       altitudeM,
-      verticalVelMs,
-      droneAccelMs2,
       wingman,
       wingmanAltitudeM,
-      speaker,
+      accelCtx,
       shadowPos,
       externalStartle,
       state.tick,
@@ -1407,7 +1437,7 @@ export function step(state: SimState): SimState {
     let vy = (animal.vy + steer.y * ((WALK_MS * animal.paceFactor * TICK_SECONDS) / scale2)) * DAMPING
 
     const animalMaxStep = maxStep * (animal.sizeClass === 'juvenile' ? 0.72 : 1.0)
-    const speed = Math.hypot(vx, vy)
+    const speed = Math.sqrt(vx * vx + vy * vy)
     if (speed > animalMaxStep) {
       vx = (vx / speed) * animalMaxStep
       vy = (vy / speed) * animalMaxStep
@@ -1426,38 +1456,36 @@ export function step(state: SimState): SimState {
     }
   })
 
-  const mobSpeedMs = animals.length === 0
-    ? 0
-    : (animals.reduce((sum, a) => sum + Math.hypot(a.vx, a.vy), 0) / animals.length) * scale2 / TICK_SECONDS
+  let speedSum = 0
+  let closestApproachM = Number.POSITIVE_INFINITY
+  let nearestPos: Vec = animals[0] ?? vec(0.5, 0.5)
+  let stragglers = 0
+  for (let i = 0; i < animals.length; i++) {
+    const a = animals[i]!
+    speedSum += Math.sqrt(a.vx * a.vx + a.vy * a.vy)
+    const gM = distance(a, drone) * scale2
+    const slant = Math.sqrt(gM * gM + altitudeM * altitudeM)
+    if (slant < closestApproachM) {
+      closestApproachM = slant
+      nearestPos = a
+    }
+    if (pointInRing(a, world.fromBlock))
+      stragglers++
+  }
+  const mobSpeedMs = animals.length === 0 ? 0 : (speedSum / animals.length) * scale2 / TICK_SECONDS
   const recentMobSpeeds = [...state.recentMobSpeeds.slice(-2), mobSpeedMs]
   const rollingMobSpeedMs = recentMobSpeeds.reduce((sum, v) => sum + v, 0) / recentMobSpeeds.length
   const sustainedPeakMobSpeedMs = Math.max(state.sustainedPeakMobSpeedMs, rollingMobSpeedMs)
 
-  // Slant range and received SPL at the nearest animal.
-  let closestApproachM = Number.POSITIVE_INFINITY
-  let nearestPos = centroid(animals.map(toVec))
-  for (const a of animals) {
-    const groundM = distance(toVec(a), drone) * scale2
-    const slant = Math.hypot(groundM, altitudeM)
-    if (slant < closestApproachM) {
-      closestApproachM = slant
-      nearestPos = toVec(a)
-    }
-  }
-
-  const driverSplDb = receivedSplDb(
+  const driverSplDb = receivedSplFromSourceDb(
     drone,
     altitudeM,
     nearestPos,
     scale2,
-    {
-      horizontalVelMs: droneVelMs,
-      verticalVelMs,
-      accelMs2: droneAccelMs2,
-      windMs: world.windMs,
-      speakerSpl1mDb: speaker.active ? speaker.spl1mDb : 0,
-      surface: world.surface,
-    },
+    driverRotorSourceDb,
+    world.windMs,
+    world.surface,
+    accelCtx.speakerSpl1mDb,
   )
   const stepSplDb = fleetOrder
     ? combineSplDb([driverSplDb, fleetOrder.wingman.receivedSplDb])
@@ -1511,7 +1539,7 @@ export function step(state: SimState): SimState {
     peakMobSpeedMs: Math.max(state.peakMobSpeedMs, mobSpeedMs),
     closestApproachM: Math.min(state.closestApproachM, closestApproachM),
     driveMinutes: driving ? ((state.tick + 1) * TICK_SECONDS) / 60 : state.driveMinutes,
-    stragglers: animals.filter(a => pointInRing(toVec(a), world.fromBlock)).length,
+    stragglers,
   }
 }
 

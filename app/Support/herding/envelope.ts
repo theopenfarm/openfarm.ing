@@ -494,6 +494,8 @@ export interface EnvelopeReading {
    * that started naturally dispersed across the origin grazing paddock.
    */
   suppressSplitDuringInitialGather?: boolean
+  /** Optional precomputed split clusters at `minStandoffM * SPLIT_REACH_MULTIPLE` reach. */
+  precomputedSplitBunches?: Vec[][]
 }
 
 /**
@@ -635,19 +637,21 @@ export function assess(
   }
 
   // 11. Split detection.
-  const reach = (envelope.minStandoffM * SPLIT_REACH_MULTIPLE) / reading.metresPerUnit
-  const bunches = groups(reading.animals, reach)
-  const mainBody = bunches.reduce((largest, bunch) => Math.max(largest, bunch.length), 0)
-  const together = reading.animals.length === 0 ? 1 : mainBody / reading.animals.length
-
   if (reading.suppressSplitDuringInitialGather) {
     memory.split = 0
   }
-  else if (held('split', together < SPLIT_MAIN_BODY)) {
-    const adrift = reading.animals.length - mainBody
-    return {
-      kind: 'split',
-      reason: `The mob came apart: ${adrift} of ${reading.animals.length} were away from the main body and did not rejoin.`,
+  else {
+    const bunches = reading.precomputedSplitBunches
+      ?? groups(reading.animals, (envelope.minStandoffM * SPLIT_REACH_MULTIPLE) / reading.metresPerUnit)
+    const mainBody = bunches.reduce((largest, bunch) => Math.max(largest, bunch.length), 0)
+    const together = reading.animals.length === 0 ? 1 : mainBody / reading.animals.length
+
+    if (held('split', together < SPLIT_MAIN_BODY)) {
+      const adrift = reading.animals.length - mainBody
+      return {
+        kind: 'split',
+        reason: `The mob came apart: ${adrift} of ${reading.animals.length} were away from the main body and did not rejoin.`,
+      }
     }
   }
 

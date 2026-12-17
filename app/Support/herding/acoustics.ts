@@ -105,6 +105,42 @@ export function sourceRotorSplDb(
   return airframe.hoverSpl1mDb + climbPenalty + bviPenalty + accelPenalty + jerkPenalty + speedPenalty
 }
 
+export function receivedSplFromSourceDb(
+  drone: Vec,
+  altitudeM: number,
+  animal: Vec,
+  metresPerUnit: number,
+  rotorSource: number,
+  windMs?: Vec,
+  surface?: GroundSurface,
+  speakerSpl1mDb = 0,
+): number {
+  const dx = animal.x - drone.x
+  const dy = animal.y - drone.y
+  const groundUnits = Math.sqrt(dx * dx + dy * dy)
+  const groundM = groundUnits * metresPerUnit
+  const slantM = Math.max(Math.hypot(groundM, altitudeM), 1)
+
+  const spreadingLoss = 20 * Math.log10(slantM) + 0.012 * slantM
+  const surfaceOffsetDb = surface === 'concrete' ? 2.0 : surface === 'soil' ? 0.5 : 0
+
+  let windPropagationDb = 0
+  if (windMs && groundM > 1e-4 && groundUnits > 1e-9) {
+    const inv = 1 / groundUnits
+    const windTowardAnimalMs = windMs.x * dx * inv + windMs.y * dy * inv
+    windPropagationDb = clamp(windTowardAnimalMs * 0.75, -3.5, 5.5)
+  }
+
+  const rotorRx = rotorSource - spreadingLoss + windPropagationDb + surfaceOffsetDb
+
+  if (speakerSpl1mDb <= 0)
+    return rotorRx > 20 ? rotorRx : 20
+
+  const speakerRx = speakerSpl1mDb - spreadingLoss + windPropagationDb * 0.8 + surfaceOffsetDb * 0.5
+  const combined = 10 * Math.log10(10 ** (rotorRx / 10) + 10 ** (speakerRx / 10))
+  return combined > 20 ? combined : 20
+}
+
 /**
  * Estimated received A-weighted sound pressure level (dB(A)) at an animal.
  */
@@ -116,29 +152,23 @@ export function receivedSplDb(
   state: AcousticState,
   airframe: AirframeAcoustics = DEFAULT_AIRFRAME_ACOUSTICS,
 ): number {
-  const groundOffset = sub(animal, drone)
-  const groundM = length(groundOffset) * metresPerUnit
-  const slantM = Math.max(Math.hypot(groundM, altitudeM), 1)
-
   const rotorSource = sourceRotorSplDb(state, airframe)
-  const spreadingLoss = 20 * Math.log10(slantM) + 0.012 * slantM
+  return receivedSplFromSourceDb(
+    drone,
+    altitudeM,
+    animal,
+    metresPerUnit,
+    rotorSource,
+    state.windMs,
+    state.surface,
+    state.speakerSpl1mDb ?? 0,
+  )
+}
 
-  // Soft grass absorbs high-frequency reflections relative to hard concrete.
-  const surfaceOffsetDb = state.surface === 'concrete' ? 2.0 : state.surface === 'soil' ? 0.5 : 0
-
-  const wind = state.windMs ?? { x: 0, y: 0 }
-  const toAnimalDir = groundM > 1e-4 ? normalise(groundOffset) : { x: 0, y: 0 }
-  const windTowardAnimalMs = dot(wind, toAnimalDir)
-  const windPropagationDb = clamp(windTowardAnimalMs * 0.75, -3.5, 5.5)
-
-  const rotorRx = rotorSource - spreadingLoss + windPropagationDb + surfaceOffsetDb
-
-  if (!state.speakerSpl1mDb || state.speakerSpl1mDb <= 0)
-    return Math.max(20, rotorRx)
-
-  const speakerRx = state.speakerSpl1mDb - spreadingLoss + windPropagationDb * 0.8 + surfaceOffsetDb * 0.5
-  const combined = 10 * Math.log10(10 ** (rotorRx / 10) + 10 ** (speakerRx / 10))
-  return Math.max(20, combined)
+/** Zero-allocation energetic decibel sum of two simultaneous acoustic sources. */
+export function combineTwoSplDb(aDb: number, bDb: number): number {
+  const sum = 10 * Math.log10(10 ** (aDb / 10) + 10 ** (bDb / 10))
+  return Number((sum > 20 ? sum : 20).toFixed(1))
 }
 
 /**

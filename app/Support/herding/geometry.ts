@@ -54,7 +54,9 @@ export function length(a: Vec): number {
 }
 
 export function distance(a: Vec, b: Vec): number {
-  return length(sub(a, b))
+  const dx = a.x - b.x
+  const dy = a.y - b.y
+  return Math.sqrt(dx * dx + dy * dy)
 }
 
 /** Unit vector, or the zero vector when there is no direction to give. */
@@ -371,41 +373,89 @@ export function spread(points: Vec[]): number {
 /**
  * Deterministic 2D uniform spatial hash grid for O(N) neighbour queries on
  * large commercial herds (300 to 1,000+ head).
+ *
+ * Uses a flat power-of-2 open-addressed `Int32Array` hash table plus an
+ * intrusive linked list built in reverse so construction and `forEachNearby`
+ * allocate zero JS Maps or per-cell arrays while visiting indices in exact
+ * ascending order (`0..N-1`).
  */
 export class SpatialGrid {
   private readonly invCellSize: number
-  private readonly cells = new Map<number, number[]>()
+  private readonly mask: number
+  private readonly keys: Int32Array
+  private readonly heads: Int32Array
+  private readonly next: Int32Array
 
-  constructor(points: Vec[], cellSize: number) {
+  constructor(points: readonly Vec[], cellSize: number) {
     this.invCellSize = 1 / Math.max(cellSize, 1e-4)
-    for (let i = 0; i < points.length; i++) {
+    const n = points.length
+    let cap = 64
+    const target = Math.max(64, n * 4)
+    while (cap < target)
+      cap <<= 1
+    const mask = cap - 1
+    const keys = new Int32Array(cap)
+    keys.fill(-1)
+    const heads = new Int32Array(cap)
+    heads.fill(-1)
+    const next = new Int32Array(n)
+    const inv = this.invCellSize
+
+    for (let i = n - 1; i >= 0; i--) {
       const p = points[i]!
-      const cx = Math.floor(p.x * this.invCellSize)
-      const cy = Math.floor(p.y * this.invCellSize)
-      const key = (cx + 32768) * 65536 + (cy + 32768)
-      const bucket = this.cells.get(key)
-      if (bucket)
-        bucket.push(i)
-      else
-        this.cells.set(key, [i])
+      const cx = (Math.floor(p.x * inv) + 16384) & 0x7FFF
+      const cy = (Math.floor(p.y * inv) + 16384) & 0x7FFF
+      const key = (cx << 15) | cy
+      let slot = ((key * 2654435761) >>> 0) & mask
+      while (keys[slot] !== -1 && keys[slot] !== key)
+        slot = (slot + 1) & mask
+      keys[slot] = key
+      next[i] = heads[slot]!
+      heads[slot] = i
+    }
+
+    this.mask = mask
+    this.keys = keys
+    this.heads = heads
+    this.next = next
+  }
+
+  /** Invoke `fn` for every point index in the 3x3 cell neighbourhood around `point` with zero allocations. */
+  forEachNearby(point: Vec, fn: (index: number) => void): void {
+    const cx0 = Math.floor(point.x * this.invCellSize) + 16384
+    const cy0 = Math.floor(point.y * this.invCellSize) + 16384
+    const mask = this.mask
+    const keys = this.keys
+    const heads = this.heads
+    const next = this.next
+
+    for (let dx = -1; dx <= 1; dx++) {
+      const cxShift = ((cx0 + dx) & 0x7FFF) << 15
+      for (let dy = -1; dy <= 1; dy++) {
+        const key = cxShift | ((cy0 + dy) & 0x7FFF)
+        let slot = ((key * 2654435761) >>> 0) & mask
+        while (true) {
+          const k = keys[slot]!
+          if (k === -1)
+            break
+          if (k === key) {
+            let idx = heads[slot]!
+            while (idx !== -1) {
+              fn(idx)
+              idx = next[idx]!
+            }
+            break
+          }
+          slot = (slot + 1) & mask
+        }
+      }
     }
   }
 
   /** Return all point indices in the 3x3 cell neighbourhood around `point`. */
   queryIndices(point: Vec): number[] {
-    const cx = Math.floor(point.x * this.invCellSize)
-    const cy = Math.floor(point.y * this.invCellSize)
     const result: number[] = []
-    for (let dx = -1; dx <= 1; dx++) {
-      const row = (cx + dx + 32768) * 65536
-      for (let dy = -1; dy <= 1; dy++) {
-        const bucket = this.cells.get(row + (cy + dy + 32768))
-        if (bucket) {
-          for (let k = 0; k < bucket.length; k++)
-            result.push(bucket[k]!)
-        }
-      }
-    }
+    this.forEachNearby(point, idx => result.push(idx))
     return result
   }
 }
@@ -422,6 +472,7 @@ export function groups(points: Vec[], reach: number): Vec[][] {
 
   const grid = new SpatialGrid(points, Math.max(reach, 1e-4))
   const visited = new Uint8Array(points.length)
+  const reachSq = reach * reach
   const found: Vec[][] = []
 
   for (let seed = 0; seed < points.length; seed++) {
@@ -435,18 +486,21 @@ export function groups(points: Vec[], reach: number): Vec[][] {
     while (queue.length > 0) {
       const current = queue.pop() as number
       const curPos = points[current]!
-      const candidates = grid.queryIndices(curPos)
-      for (let k = 0; k < candidates.length; k++) {
-        const index = candidates[k]!
+      const cx = curPos.x
+      const cy = curPos.y
+      grid.forEachNearby(curPos, (index) => {
         if (visited[index])
-          continue
-        if (distance(curPos, points[index]!) > reach)
-          continue
+          return
+        const p = points[index]!
+        const dx = cx - p.x
+        const dy = cy - p.y
+        if (dx * dx + dy * dy > reachSq)
+          return
 
         visited[index] = 1
         queue.push(index)
-        group.push(points[index]!)
-      }
+        group.push(p)
+      })
     }
 
     found.push(group)

@@ -1324,36 +1324,51 @@ function enforceStandoffBarrier(
   confirmedImmobileSet?: Set<number>,
 ): Vec {
   let pos = clampToField(candidate)
-  const approachSet = new Set(distress.approachingDroneIndices)
+  const approachSet = distress.approachingDroneIndices.length > 0 ? new Set(distress.approachingDroneIndices) : null
   const sigmaCushionM = clamp(uncertaintySigmaM * 1.5, 0, 6)
+  const baseRadiusM = baseMinStandoffM + STANDOFF_CUSHION_M + sigmaCushionM
+  const reqGroundFor = (factor: number): number => {
+    const reqSlantM = baseRadiusM * factor
+    return Math.max(
+      reqSlantM * 0.55,
+      Math.sqrt(Math.max(reqSlantM * reqSlantM - altitudeM * altitudeM, 0)),
+    ) / metresPerUnit
+  }
+  const reqBase = reqGroundFor(1.0)
+  const reqAnxious = reqGroundFor(1.25)
+  const reqApproach = reqGroundFor(1.45)
+  const reqImmobile = reqGroundFor(1.65)
+  const hasImmobile = (confirmedImmobileSet?.size ?? 0) > 0
 
   for (let pass = 0; pass < 4; pass++) {
     let pushed = false
 
     for (let i = 0; i < tracks.length; i++) {
-      const animal = tracks[i]!.position
-      const score = distress.scores[i] ?? 0
-      const memStress = tracks[i]!.id != null ? (persistentStress.get(tracks[i]!.id!) ?? 0) : 0
-      const isAnxious = score >= 0.4 || memStress >= 0.35 || approachSet.has(i)
+      const t = tracks[i]!
+      const animal = t.position
+      const isImmobile = hasImmobile && confirmedImmobileSet!.has(i)
+      const isApproaching = approachSet !== null && approachSet.has(i)
+      let reqGround = reqBase
+      if (isImmobile) {
+        reqGround = reqImmobile
+      }
+      else if (isApproaching) {
+        reqGround = reqApproach
+      }
+      else {
+        const score = distress.scores[i] ?? 0
+        const memStress = t.id != null ? (persistentStress.get(t.id) ?? 0) : 0
+        if (score >= 0.4 || memStress >= 0.35)
+          reqGround = reqAnxious
+      }
+      const dx = pos.x - animal.x
+      const dy = pos.y - animal.y
+      const gapSq = dx * dx + dy * dy
 
-      const personalFactor = confirmedImmobileSet?.has(i)
-        ? 1.65
-        : approachSet.has(i)
-          ? 1.45
-          : isAnxious
-            ? 1.25
-            : 1.0
-      const reqSlantM = (baseMinStandoffM + STANDOFF_CUSHION_M + sigmaCushionM) * personalFactor
-      const reqGroundM = Math.max(
-        reqSlantM * 0.55,
-        Math.sqrt(Math.max(reqSlantM * reqSlantM - altitudeM * altitudeM, 0)),
-      )
-      const reqGround = reqGroundM / metresPerUnit
-      const gap = distance(pos, animal)
-
-      if (gap < reqGround) {
+      if (gapSq < reqGround * reqGround) {
+        const gap = Math.sqrt(gapSq)
         const away = gap > 1e-6
-          ? normalise(sub(pos, animal))
+          ? { x: dx / gap, y: dy / gap }
           : normalise(sub(currentDrone, animal))
         const dir = away.x === 0 && away.y === 0 ? vec(0, -1) : away
         pos = clampToField(add(animal, scale(dir, reqGround)))
@@ -1523,7 +1538,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       continue
     const spdMs = length(t.velocity) * toMs
     const gM = distance(t.position, view.drone) * metresPerUnit
-    const sM = Math.hypot(gM, view.altitudeM)
+    const sM = Math.sqrt(gM * gM + view.altitudeM * view.altitudeM)
     if (spdMs >= 0.24) {
       memory.immobileAttemptSeconds.delete(t.id)
       memory.confirmedImmobileIds.delete(t.id)
@@ -1956,6 +1971,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       juvenileSeparated: distress.juvenileSeparated,
       missingHeadRatio,
       suppressSplitDuringInitialGather,
+      precomputedSplitBunches: confirmedImmobileSet.size === 0 ? activeBunches : undefined,
     },
     envelope,
     memory.breaches,

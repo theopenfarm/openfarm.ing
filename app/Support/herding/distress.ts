@@ -118,11 +118,9 @@ const DEFAULT_PERSONAL_SPACE_M = 7
 /** Maximum safe distance (m) between a juvenile and its nearest adult. */
 const JUVENILE_MAX_SEPARATION_M = 28
 
-function percentile(values: number[], p: number): number {
-  if (values.length === 0)
+function sortedPercentile(sorted: Float64Array, p: number): number {
+  if (sorted.length === 0)
     return 0
-
-  const sorted = [...values].sort((a, b) => a - b)
   const rank = clamp(p, 0, 1) * (sorted.length - 1)
   const low = Math.floor(rank)
   const high = Math.ceil(rank)
@@ -169,18 +167,28 @@ export function assessDistress(
   // from normal 2.5 to 4 m herd bunching while walking.
   const crushThresholdM = Math.min(1.3, personalSpaceM * 0.19)
 
-  const speeds = tracks.map(track => length(track.velocity) * toMs)
-  const medianSpeedMs = percentile(speeds, 0.5)
-  const p90SpeedMs = percentile(speeds, 0.9)
+  const nTracks = tracks.length
+  const speeds = new Float64Array(nTracks)
+  const sortedSpeeds = new Float64Array(nTracks)
+  let midX = 0
+  let midY = 0
+  for (let i = 0; i < nTracks; i++) {
+    const t = tracks[i]!
+    const spd = Math.sqrt(t.velocity.x * t.velocity.x + t.velocity.y * t.velocity.y) * toMs
+    speeds[i] = spd
+    sortedSpeeds[i] = spd
+    midX += t.position.x
+    midY += t.position.y
+  }
+  sortedSpeeds.sort()
+  const medianSpeedMs = sortedPercentile(sortedSpeeds, 0.5)
+  const p90SpeedMs = sortedPercentile(sortedSpeeds, 0.9)
   // Baseline walking reference: a calm 0.55 to 0.70 m/s walk (such as a stray
   // walking quietly back toward a grazing flock) is NOT bolting just because
   // the rest of the mob is standing still.
   const pace = Math.max(medianSpeedMs, Math.min(walkLimitMs * 0.62, 0.72), IDLE_MS)
 
-  const middle = tracks.reduce(
-    (sum, track) => ({ x: sum.x + track.position.x / tracks.length, y: sum.y + track.position.y / tracks.length }),
-    { x: 0, y: 0 },
-  )
+  const middle = { x: midX / nTracks, y: midY / nTracks }
 
   const mobMoving = medianSpeedMs >= IDLE_MS * 1.15
   const frozenIndices: number[] = []
@@ -201,21 +209,24 @@ export function assessDistress(
 
   for (let i = 0; i < tracks.length; i++) {
     const a = tracks[i]!
+    const ax = a.position.x
+    const ay = a.position.y
+    const isJuv = a.sizeClass === 'juvenile'
     let tightNeighbours = 0
     let nearestAdultM = Number.POSITIVE_INFINITY
-    const nearby = grid.queryIndices(a.position)
 
-    for (let k = 0; k < nearby.length; k++) {
-      const j = nearby[k]!
+    grid.forEachNearby(a.position, (j) => {
       if (i === j)
-        continue
+        return
       const b = tracks[j]!
-      const gapM = distance(a.position, b.position) * metresPerUnit
+      const dx = ax - b.position.x
+      const dy = ay - b.position.y
+      const gapM = Math.sqrt(dx * dx + dy * dy) * metresPerUnit
       if (gapM < crushThresholdM)
         tightNeighbours++
-      if (a.sizeClass === 'juvenile' && b.sizeClass !== 'juvenile' && gapM < nearestAdultM)
+      if (isJuv && b.sizeClass !== 'juvenile' && gapM < nearestAdultM)
         nearestAdultM = gapM
-    }
+    })
 
     if (tightNeighbours >= 2)
       crushCount++
@@ -244,7 +255,8 @@ export function assessDistress(
     if (context.drone && speed >= IDLE_MS * 1.2) {
       const toDrone = sub(context.drone, track.position)
       const groundM = length(toDrone) * metresPerUnit
-      const slantM = Math.hypot(groundM, context.altitudeM ?? 20)
+      const altM = context.altitudeM ?? 20
+      const slantM = Math.sqrt(groundM * groundM + altM * altM)
       const droneToMiddleM = distance(context.drone, middle) * metresPerUnit
       const closeWatchM = Math.min((context.flightZoneM ?? 85) * 1.05, 95)
       if (slantM < closeWatchM && groundM < droneToMiddleM && groundM > 1e-4) {
@@ -266,7 +278,8 @@ export function assessDistress(
 
       if (context.drone && mobMoving && medianSpeedMs >= 0.30) {
         const groundM = distance(track.position, context.drone) * metresPerUnit
-        const slantM = Math.hypot(groundM, context.altitudeM ?? 20)
+        const altM = context.altitudeM ?? 20
+        const slantM = Math.sqrt(groundM * groundM + altM * altM)
         const freezeZoneM = Math.min((context.flightZoneM ?? 85) * 0.72, 72)
         if (slantM < freezeZoneM)
           frozenIndices.push(index)
@@ -351,7 +364,9 @@ export function assessDistress(
       && speed < boltSpeedMs
       && track.turnRate < 0.18
     ) {
-      const slantM = Math.hypot(distance(track.position, context.drone) * metresPerUnit, context.altitudeM ?? 20)
+      const gM = distance(track.position, context.drone) * metresPerUnit
+      const altM = context.altitudeM ?? 20
+      const slantM = Math.sqrt(gM * gM + altM * altM)
       if (slantM > 40) {
         const velDir = normalise(track.velocity)
         for (const feed of context.feedAttractors) {
