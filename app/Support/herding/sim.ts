@@ -249,6 +249,10 @@ export interface SimState {
   easeOffs: number
   /** Mob speed this tick. */
   mobSpeedMs: number
+  /** Rolling 3-second mob speed buffer for sustained pace smoothness. */
+  recentMobSpeeds: number[]
+  /** Peak 3-second rolling-mean mob speed across the move. */
+  sustainedPeakMobSpeedMs: number
   /** The worst reading so far, which is what the move record keeps. */
   peakMobSpeedMs: number
   closestApproachM: number
@@ -624,6 +628,23 @@ export function createSim(world: World): SimState {
     mobRadius + (envelope.minStandoffM * 1.4) / world.metresPerUnit,
   )
   let drone = launchPosition(corridor, mob, launchOffset)
+  // Pre-flight cross-wind acoustic launch: when strong wind (> 3 m/s) blows
+  // directly from the launch station toward a shy mob, shift the pre-flight
+  // entry onto the cross-wind rear flank at shear-safe altitude so first
+  // contact never blasts downwind rotor noise into the herd.
+  if (world.windMs && length(world.windMs) > 3.0 && envelope.maxReceivedSplDb < 50) {
+    const launchToMob = normalise(sub(mob, drone))
+    if (dot(world.windMs, launchToMob) > 2.5) {
+      const fromMob = sub(drone, mob)
+      const crossWindLaunch = clampToField(add(mob, rotate(fromMob, -0.62)))
+      if (world.hazards.every(h => !pointInRing(crossWindLaunch, h.ring))) {
+        drone = crossWindLaunch
+        const windLaunchAlt = clamp(Math.max(memory.altitudeM, Math.min(shearCap - 0.5, envelope.minAltitudeM + 18)), envelope.minAltitudeM, Math.min(shearCap, envelope.maxAltitudeM))
+        memory.altitudeM = windLaunchAlt
+        memory.sessionMinAltitudeM = Math.max(memory.sessionMinAltitudeM, windLaunchAlt)
+      }
+    }
+  }
   // On wide paddock-spanning random formations, clamping `drone` to field
   // bounds can place the initial station close to a far-west animal; lift the
   // entry altitude or step outside the nearest animal so tick 0 starts clear
@@ -716,6 +737,8 @@ export function createSim(world: World): SimState {
     peakAltitudeM: launchAltitudeM,
     easeOffs: 0,
     mobSpeedMs: 0,
+    recentMobSpeeds: [],
+    sustainedPeakMobSpeedMs: 0,
     peakMobSpeedMs: 0,
     closestApproachM: initialClosestM,
     driveMinutes: 0,
@@ -1278,6 +1301,9 @@ export function step(state: SimState): SimState {
   const mobSpeedMs = animals.length === 0
     ? 0
     : (animals.reduce((sum, a) => sum + Math.hypot(a.vx, a.vy), 0) / animals.length) * scale2 / TICK_SECONDS
+  const recentMobSpeeds = [...state.recentMobSpeeds.slice(-2), mobSpeedMs]
+  const rollingMobSpeedMs = recentMobSpeeds.reduce((sum, v) => sum + v, 0) / recentMobSpeeds.length
+  const sustainedPeakMobSpeedMs = Math.max(state.sustainedPeakMobSpeedMs, rollingMobSpeedMs)
 
   // Slant range and received SPL at the nearest animal.
   let closestApproachM = Number.POSITIVE_INFINITY
@@ -1341,6 +1367,8 @@ export function step(state: SimState): SimState {
     peakAltitudeM: Math.max(state.peakAltitudeM, altitudeM),
     easeOffs: state.memory.easeOffs,
     mobSpeedMs,
+    recentMobSpeeds,
+    sustainedPeakMobSpeedMs,
     peakMobSpeedMs: Math.max(state.peakMobSpeedMs, mobSpeedMs),
     closestApproachM: Math.min(state.closestApproachM, closestApproachM),
     driveMinutes: driving ? ((state.tick + 1) * TICK_SECONDS) / 60 : state.driveMinutes,
@@ -1353,6 +1381,8 @@ export interface SimOutcome {
   ticks: number
   driveMinutes: number
   peakMobSpeedMs: number
+  /** Peak 3-second rolling-mean mob speed across the move (filters 1-tick external shocks). */
+  sustainedPeakMobSpeedMs?: number
   closestApproachM: number
   /** The highest the aircraft had to climb to keep the mob settled. */
   peakAltitudeM: number
@@ -1397,6 +1427,7 @@ export function run(world: World, maxTicks = 1800): SimOutcome {
     ticks: state.tick,
     driveMinutes: Number(state.driveMinutes.toFixed(2)),
     peakMobSpeedMs: Number(state.peakMobSpeedMs.toFixed(2)),
+    sustainedPeakMobSpeedMs: Number(state.sustainedPeakMobSpeedMs.toFixed(2)),
     closestApproachM: Number(state.closestApproachM.toFixed(1)),
     peakAltitudeM: Number(state.peakAltitudeM.toFixed(1)),
     peakReceivedSplDb: Number(state.peakReceivedSplDb.toFixed(1)),
@@ -1445,6 +1476,7 @@ export function runWithReport(world: World, maxTicks = 1800): {
     ticks: state.tick,
     driveMinutes: Number(state.driveMinutes.toFixed(2)),
     peakMobSpeedMs: Number(state.peakMobSpeedMs.toFixed(2)),
+    sustainedPeakMobSpeedMs: Number(state.sustainedPeakMobSpeedMs.toFixed(2)),
     closestApproachM: Number(state.closestApproachM.toFixed(1)),
     peakAltitudeM: Number(state.peakAltitudeM.toFixed(1)),
     peakReceivedSplDb: Number(state.peakReceivedSplDb.toFixed(1)),

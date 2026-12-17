@@ -166,6 +166,8 @@ export interface PlaygroundRun {
   /** SMIL animation loop duration in seconds. */
   durationSeconds: number
   head: number
+  /** Mobile headcount expected to cross (`head - immobileCount`). */
+  mobileHead: number
   arrived: number
   stragglers: number
   /** Deterministic ISDS-inspired Stockmanship Score (0 to 100). */
@@ -315,6 +317,7 @@ function safeInlineJson(value: unknown): string {
 /** The whole-run figures the readings are made of. */
 export interface RunAggregates {
   peakSpeed: number
+  sustainedPeakSpeed: number
   peakAltitude: number
   peakDistress: number
   peakAgitated: number
@@ -372,6 +375,7 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
 
   const aggregates: RunAggregates = {
     peakSpeed: 0,
+    sustainedPeakSpeed: 0,
     peakAltitude: state.altitudeM,
     peakDistress: 0,
     peakAgitated: 0,
@@ -386,6 +390,7 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
     updateTelemetry(telemetry, state, TICK_SECONDS)
 
     aggregates.peakSpeed = Math.max(aggregates.peakSpeed, state.mobSpeedMs)
+    aggregates.sustainedPeakSpeed = Math.max(aggregates.sustainedPeakSpeed, state.sustainedPeakMobSpeedMs)
     aggregates.peakAltitude = Math.max(aggregates.peakAltitude, state.altitudeM)
     aggregates.peakDistress = Math.max(aggregates.peakDistress, state.distress.peak)
     aggregates.peakAgitated = Math.max(aggregates.peakAgitated, state.distress.ratio)
@@ -741,7 +746,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
   const { frames, last, aggregates, timeline, entries, telemetry } = runScenario(world)
   const sampled = sampleFrames(frames, FRAME_TARGET)
 
-  const { peakSpeed, peakAltitude, peakDistress, peakAgitated, peakSplDb, peakDroneSpeedMs, closest } = aggregates
+  const { peakSpeed, sustainedPeakSpeed, peakAltitude, peakDistress, peakAgitated, peakSplDb, peakDroneSpeedMs, closest } = aggregates
 
   const arrived = last.animals.filter(animal => pointInRing(vec(animal.x, animal.y), world.toBlock)).length
 
@@ -832,6 +837,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       ticks: last.tick,
       driveMinutes: Number(last.driveMinutes.toFixed(2)),
       peakMobSpeedMs: Number(peakSpeed.toFixed(2)),
+      sustainedPeakMobSpeedMs: Number(sustainedPeakSpeed.toFixed(2)),
       closestApproachM: Number(closest.toFixed(1)),
       peakAltitudeM: Number(peakAltitude.toFixed(1)),
       peakReceivedSplDb: Number(peakSplDb.toFixed(1)),
@@ -875,8 +881,13 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     })
   }
 
+  const immobileCount = world.immobileCount ?? 0
+  const mobileHead = Math.max(world.head - immobileCount, 1)
+  const arrivalPct = Math.round(clamp(arrived / mobileHead, 0, 1) * 100)
   const verdict = last.status === 'arrived'
-    ? `${arrived} of ${world.head} on the new block after ${minutes(last.driveMinutes)}.`
+    ? (immobileCount > 0
+        ? `${arrived} of ${mobileHead} mobile (${arrivalPct}%) on the new block after ${minutes(last.driveMinutes)}.`
+        : `${arrived} of ${world.head} on the new block after ${minutes(last.driveMinutes)}.`)
     : `Stopped after ${minutes(last.driveMinutes)} without finishing, and asked for a person.`
 
   const totalTicks = Math.max(last.tick, 1)
@@ -1013,6 +1024,8 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     species: activeSpecies,
     profile: activeProfile,
     head: world.head,
+    mobileHead,
+    immobileCount,
     fleet: activeFleet,
     status: last.status,
     tierSchGCompliant: report.tierSchGCompliant,
@@ -1080,6 +1093,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     totalSeconds,
     durationSeconds,
     head: world.head,
+    mobileHead,
     arrived,
     stragglers: last.stragglers,
     stockmanshipScore: report.stockmanshipScore,
@@ -1097,6 +1111,8 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     maxFrameIndex: Math.max(frameSnapshots.length - 1, 1),
     framesJson: safeInlineJson({
       head: world.head,
+      mobileHead,
+      immobileCount,
       durationSeconds,
       totalSeconds,
       maxSplDb: envelope.maxReceivedSplDb,

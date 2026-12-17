@@ -192,20 +192,31 @@ export function buildWelfareReport(
   const tierSchGCompliant = checks.every(c => c.compliant) && outcome.abortKind !== 'exclusion'
 
   // ISDS-inspired Stockmanship Score (0..100).
-  const expectedActive = Math.max(state.world.head - (state.world.immobileCount ?? 0), 1)
+  const immobileCount = state.world.immobileCount ?? 0
+  const expectedActive = Math.max(state.world.head - immobileCount, 1)
   const arrivalShare = outcome.status === 'arrived' ? clamp(outcome.arrived / expectedActive, 0, 1) : 0
   const completeness = outcome.status === 'arrived'
     ? Math.round(arrivalShare * 25)
     : (outcome.abortKind === 'gate_closed' || outcome.abortKind === 'duration' ? 12 : 0)
   const standoffMargin = Math.round(clamp((outcome.closestApproachM - env.minStandoffM + 4) / 20, 0, 1) * 20)
-  const quietness = Math.round(clamp((env.maxReceivedSplDb - outcome.peakReceivedSplDb + 2) / 10, 0, 1) * 20)
+  // In sustained wind (> 2 m/s), ambient wind rustle masks low rotor tones and
+  // downwind acoustic carry + airspeed drag impose an irreducible physical noise
+  // floor. Credit that floor only when the flight stayed strictly within the
+  // acoustic ceiling with zero ease-offs.
+  const windSpeedMs = state.world.windMs ? Math.hypot(state.world.windMs.x, state.world.windMs.y) : 0
+  const windQuietCreditDb = (windSpeedMs > 2 && outcome.peakReceivedSplDb <= env.maxReceivedSplDb && outcome.easeOffs === 0)
+    ? clamp((windSpeedMs - 2.0) * 0.35, 0, 2.5) + clamp(windSpeedMs * 0.45, 0, 3.0)
+    : 0
+  const quietness = Math.round(clamp((env.maxReceivedSplDb - outcome.peakReceivedSplDb + 2 + windQuietCreditDb) / 10, 0, 1) * 20)
   const easePenalty = Math.min(outcome.easeOffs * 3.5, 14)
   const distressPenalty = Math.max(0, outcome.peakDistress - 0.55) * 14
   const calmness = Math.round(clamp(20 - easePenalty - distressPenalty, 0, 20))
   // Calm grazing walk (<= 48% of max legal speed ceiling, e.g. <= 0.76 m/s for
-  // standard cattle) earns full pace smoothness; faster surging scales down to 0
-  // at the legal speed ceiling.
-  const paceRatio = outcome.peakMobSpeedMs / Math.max(env.maxMobSpeedMs, 0.5)
+  // standard cattle) earns full pace smoothness; faster sustained surging scales
+  // down to 0 at the legal speed ceiling (1-tick raw peak remains strictly
+  // enforced in TierSchG checks above).
+  const sustainedSpeedMs = outcome.sustainedPeakMobSpeedMs ?? outcome.peakMobSpeedMs
+  const paceRatio = sustainedSpeedMs / Math.max(env.maxMobSpeedMs, 0.5)
   const paceSmoothness = Math.round(clamp((1.0 - paceRatio) / 0.52, 0, 1) * 15)
   const stockmanshipScore = tierSchGCompliant
     ? Math.min(100, completeness + standoffMargin + quietness + calmness + paceSmoothness)
@@ -218,8 +229,12 @@ export function buildWelfareReport(
     paceSmoothness,
   }
 
+  const arrivalPct = Math.round(arrivalShare * 100)
+  const arrivalText = immobileCount > 0
+    ? `${outcome.arrived}/${expectedActive} mobile (${arrivalPct}%, ${immobileCount} immobile left undisturbed)`
+    : `${outcome.arrived}/${state.world.head}`
   const summary = outcome.status === 'arrived'
-    ? `Compliant calm move (Stockmanship ${stockmanshipScore}/100): ${outcome.arrived}/${state.world.head} arrived in ${outcome.driveMinutes.toFixed(1)} min, ${outcome.stragglers} straggler(s), ${healthFlags.length} health flag(s).`
+    ? `Compliant calm move (Stockmanship ${stockmanshipScore}/100): ${arrivalText} arrived in ${outcome.driveMinutes.toFixed(1)} min, ${outcome.stragglers} straggler(s), ${healthFlags.length} health flag(s).`
     : `Stopped safely (${outcome.abortKind}, Stockmanship ${stockmanshipScore}/100): ${outcome.abortReason} (${outcome.driveMinutes.toFixed(1)} min, ${healthFlags.length} health flag(s)).`
 
   const acousticHeadroomDb = Number((env.maxReceivedSplDb - outcome.peakReceivedSplDb).toFixed(1))

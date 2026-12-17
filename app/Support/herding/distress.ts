@@ -53,6 +53,12 @@ export interface DistressContext {
   flightZoneM?: number
   /** Expected personal space in metres (for crush/pile-up detection). */
   personalSpaceM?: number
+  /** Optional planned corridor unit heading (calm corridor-aligned leaders are not scattering). */
+  corridorHeading?: Vec
+  /** Optional gate position in normalised space (calm funnel turns around gateposts are not panic zig-zag). */
+  gate?: Vec
+  /** Optional known feed-patch attractors (voluntary distant curiosity toward lush grass is not fear scatter). */
+  feedAttractors?: Vec[]
   /** Optional per-track persistent stress EMA map (`id -> 0..1`). */
   persistentStress?: Map<string | number, number>
 }
@@ -299,9 +305,54 @@ export function assessDistress(
       : 0
     const excess = Math.max(relativeExcess, absoluteExcess)
 
-    const erratic = clamp(track.turnRate / ERRATIC_TURN_RAD_S, 0, 1)
+    // Calm lead animals stepping purposefully forward along the planned
+    // corridor heading within the legal walk ceiling are leading the herd
+    // through the gate, not scattering outward in panic; likewise, smooth
+    // cornering right inside a gate throat (< 22 m from gate) is normal
+    // gate-funnel geometry rather than erratic zig-zagging.
+    const leadingCorridor = context.corridorHeading != null
+      && speed <= walkLimitMs
+      && velLen > 1e-6
+      && dot(normalise(track.velocity), context.corridorHeading) > 0.60
+    // Calm animals walking inward to rejoin the center of the herd at normal
+    // walking speed are bunching back into company, not bolting or panicking.
+    const rejoiningCompany = radialLen > 1e-6
+      && speed <= walkLimitMs
+      && velLen > 1e-6
+      && dot(normalise(track.velocity), normalise(radial)) < -0.75
+    const inGateFunnel = context.gate != null
+      && leadingCorridor
+      && distance(track.position, context.gate) * metresPerUnit < 22
+    const erratic = clamp(track.turnRate / ERRATIC_TURN_RAD_S, 0, 1) * (inGateFunnel ? 0.45 : rejoiningCompany ? 0.60 : 1)
 
-    const outward = radialLen < 1e-6 || approachingDrone
+    // Animals clear of the close panic zone (> 40 m slant) walking straight
+    // (low turn rate, below bolting speed) directly toward a known lush feed
+    // patch are displaying voluntary foraging pull rather than fear scatter;
+    // breakaway interception still heads them back via `head_breakaway`, while
+    // close-range pressure or erratic bolting retains full scatter weight.
+    let luredToFeed = false
+    if (
+      context.feedAttractors
+      && context.feedAttractors.length > 0
+      && context.drone
+      && velLen > 1e-6
+      && speed < boltSpeedMs
+      && track.turnRate < 0.18
+    ) {
+      const slantM = Math.hypot(distance(track.position, context.drone) * metresPerUnit, context.altitudeM ?? 20)
+      if (slantM > 40) {
+        const velDir = normalise(track.velocity)
+        for (const feed of context.feedAttractors) {
+          const toFeed = sub(feed, track.position)
+          if (length(toFeed) * metresPerUnit > 6 && dot(velDir, normalise(toFeed)) > 0.85) {
+            luredToFeed = true
+            break
+          }
+        }
+      }
+    }
+
+    const outward = radialLen < 1e-6 || approachingDrone || leadingCorridor || luredToFeed
       ? 0
       : clamp(dot(track.velocity, normalise(radial)) / Math.max(velLen, 1e-9), 0, 1)
 

@@ -33,6 +33,8 @@ interface FrameSnapshot {
 
 interface FramesPayload {
   head: number
+  mobileHead?: number
+  immobileCount?: number
   durationSeconds: number
   totalSeconds: number
   maxSplDb: number
@@ -185,8 +187,13 @@ export function mountHerdingPlayground(): () => void {
       hud.clock.textContent = `${frame.clock} / ${totalClock}`
     if (hud.maneuver)
       hud.maneuver.textContent = frame.maneuverLabel
-    if (hud.arrived)
-      hud.arrived.textContent = `${frame.arrived} / ${payload!.head}`
+    if (hud.arrived) {
+      const denom = payload!.mobileHead ?? payload!.head
+      const pct = Math.round((frame.arrived / Math.max(denom, 1)) * 100)
+      hud.arrived.textContent = (payload!.immobileCount ?? 0) > 0
+        ? `${frame.arrived} / ${denom} (${pct}%)`
+        : `${frame.arrived} / ${denom}`
+    }
     if (hud.altitude)
       hud.altitude.textContent = `${frame.altitudeM.toFixed(0)} m`
     if (hud.standoff)

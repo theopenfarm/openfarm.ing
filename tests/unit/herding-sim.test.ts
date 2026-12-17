@@ -602,4 +602,25 @@ describe('shareholder playground payload, custom mission lab, and telemetry', ()
     expect(custom.lab.formation).toBe('scattered')
     expect(custom.map).toContain('WIND 3.5 M/S')
   })
+
+  it('earns 100/100 Stockmanship across all 19 finishing scenarios and reports 100% mobile arrival on lame-straggler', () => {
+    const finishing = scenarios.filter(w => w.slug !== 'must-abort' && w.slug !== 'closed-gate')
+    expect(finishing.length).toBe(19)
+
+    for (const world of finishing) {
+      const page = playgroundRun(world.slug)!
+      expect(page.status).toBe('arrived')
+      expect(page.tierSchGCompliant).toBe(true)
+      expect(page.stockmanshipScore).toBe(100)
+      expect(page.arrived).toBe(page.mobileHead)
+    }
+
+    const lame = playgroundRun('lame-straggler')!
+    expect(lame.head).toBe(42)
+    expect(lame.mobileHead).toBe(41)
+    expect(lame.arrived).toBe(41)
+    expect(lame.stragglers).toBe(1)
+    expect(lame.verdict).toStartWith('41 of 41 mobile (100%) on the new block')
+    expect(lame.healthFlags.some(f => f.kind === 'immobile_or_lame')).toBe(true)
+  }, 30_000)
 })

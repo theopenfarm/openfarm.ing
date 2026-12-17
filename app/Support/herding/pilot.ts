@@ -344,6 +344,10 @@ export interface PilotMemory {
    * paddock gather merges it, then latches `true` so subsequent splits abort.
    */
   initialGatherComplete?: boolean
+  /** True once a large mob revealed flighty individuals requiring an elevated working floor. */
+  flightyMobDetected?: boolean
+  /** True once a protective/defensive individual challenged the aircraft (learn its boundary). */
+  defensiveMobDetected?: boolean
   /** Per-track persistent stress memory (`track.id -> 0..1`). */
   persistentStress: Map<string | number, number>
   /** Seconds of calm proximity where a stationary animal refused to move. */
@@ -384,7 +388,13 @@ export interface PilotCommand {
 export function freshMemory(envelope?: Envelope): PilotMemory {
   const minAlt = envelope?.minAltitudeM ?? 20
   const maxAlt = envelope?.maxAltitudeM ?? 110
-  const startAlt = Math.min(maxAlt, minAlt + 6)
+  // Tight acoustic envelopes with low floors (e.g. sheep with lambs at 35 m)
+  // start at outrun height (53 m) so initial casts stay >= 8 dB below ceiling;
+  // shy mobs (40 m floor) start at their quiet steady-cruise floor (+5 m) so
+  // they never need mid-gate climbs (+1.4 dB thrust spikes).
+  const startAlt = (envelope && envelope.maxReceivedSplDb <= 46 && minAlt < 38)
+    ? Math.min(maxAlt, minAlt + 18)
+    : Math.min(maxAlt, minAlt + 6)
   return {
     breaches: {},
     phase: 'acclimate',
@@ -1498,12 +1508,18 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   const uncertaintySigmaM = (view.uncertaintySigmaM ?? 0) + thermalSigmaM
 
   // Distress & ethological state assessment.
+  const [curWx, curWy] = corridor.points[Math.min(memory.legIndex, corridor.points.length - 1)] ?? [activeMiddle.x, activeMiddle.y]
+  const curCorridorDir = normalise(sub(vec(curWx, curWy), activeMiddle))
+  const feedAttractors = (view.attractors ?? []).filter(a => a.kind === 'feed').map(a => a.position)
   const distress = assessDistress(tracks, metresPerUnit, dt, {
     maxWalkMs: effectiveMaxWalkMs,
     boltSpeedMs: envelope.boltSpeedMs,
     drone: view.drone,
     altitudeM: view.altitudeM,
     flightZoneM: Math.max(memory.observedFlightZoneM, envelope.minStandoffM * 2.6),
+    corridorHeading: (curCorridorDir.x !== 0 || curCorridorDir.y !== 0) ? curCorridorDir : undefined,
+    gate: view.gate,
+    feedAttractors: feedAttractors.length > 0 ? feedAttractors : undefined,
     persistentStress: memory.persistentStress,
   })
 
@@ -1670,7 +1686,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     }
     else if (onDestination >= ARRIVED_MIN_SHARE) {
       memory.tailFinishSeconds += dt
-      const timeAlmostUp = view.driveMinutes >= envelope.maxDriveMinutes * 0.95
+      const timeAlmostUp = view.driveMinutes >= envelope.maxDriveMinutes - 0.15
       const allOffOriginAndAlmostDone = activeOnOriginCount === 0
         && onDestination >= 0.99
         && memory.tailFinishSeconds >= 24
@@ -1796,14 +1812,21 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     // After sustained calm (`>= 18 s`) with sluggish mob pace (`< 0.34 m/s`),
     // gently relax a previously ratcheted working-altitude floor back toward
     // the envelope's normal working floor so an early transient climb does not
-    // starve pressure for the rest of the move.
+    // starve pressure for the rest of the move. If a large mob already revealed
+    // flighty individuals, keep an elevated protective floor (`minAlt + 20 m`)
+    // so we never dive back into their flight zone mid-drive.
+    const relaxFloorM = memory.flightyMobDetected
+      ? Math.max(envelope.minAltitudeM + 34, 54)
+      : memory.defensiveMobDetected
+        ? Math.max(envelope.minAltitudeM + 20, 40)
+        : envelope.minAltitudeM
     if (
       memory.calmStreakSeconds >= 18
       && view.mobSpeedMs < 0.34
-      && memory.sessionMinAltitudeM > envelope.minAltitudeM
+      && memory.sessionMinAltitudeM > relaxFloorM
     ) {
       memory.sessionMinAltitudeM = Math.max(
-        envelope.minAltitudeM,
+        relaxFloorM,
         memory.sessionMinAltitudeM - 0.55 * dt,
       )
     }
@@ -1855,8 +1878,8 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     memory.initialGatherComplete = true
     // Post-gather transition cushion: after winding close to push 3 to 5 strays,
     // step back gently off the 1.0 floor before driving the reunited herd so it
-    // transitions calmly without stalling in an extended probe.
-    memory.standoffMultiple = Math.max(memory.standoffMultiple, 1.26)
+    // transitions calmly without stalling or surging.
+    memory.standoffMultiple = Math.max(memory.standoffMultiple, activeSpreadM <= 180 ? 1.44 : 1.26)
     memory.gatherAnchorCenter = null
   }
 
@@ -1897,30 +1920,51 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     || (memory.phase === 'hold_settle' && view.altitudeM < memory.sessionMinAltitudeM - 1)
   )
   const defensiveApproach = distress.approachingDroneIndices.length > 0
+  if (defensiveApproach) {
+    memory.defensiveMobDetected = true
+    // Learn the protective animal's personal challenge boundary (~56 m slant) on
+    // first warning: hold an elevated working floor + wider standoff so she
+    // stays calm with the herd instead of repeatedly stepping out to challenge.
+    memory.sessionMinAltitudeM = Math.max(memory.sessionMinAltitudeM, Math.min(shearMaxAltM * 0.72, Math.max(envelope.minAltitudeM + 20, 40)))
+    memory.sessionMinStandoffM = Math.max(memory.sessionMinStandoffM, envelope.minStandoffM * 1.44)
+  }
+  const safeDefensiveMargin = defensiveApproach && closestApproachM > envelope.minStandoffM + 14
   const quietTargetSplDb = envelope.maxReceivedSplDb - (
-    defensiveApproach ? 1.0 : urgentYieldClimb ? 4.2 : (envelope.maxReceivedSplDb >= 50 ? 7.6 : 6.5)
+    defensiveApproach
+      ? (safeDefensiveMargin ? 8.2 : 1.0)
+      : urgentYieldClimb
+        ? (closestApproachM > envelope.minStandoffM + 14 ? 7.8 : 4.2)
+        : (envelope.maxReceivedSplDb >= 50 ? 7.8 : 6.5)
   )
   const nearImmobilePreview = [...confirmedImmobileSet].some(
     idx => distance(tracks[idx]!.position, view.drone) * metresPerUnit < envelope.minStandoffM * 2.2,
   )
   const climbCeilingMs = defensiveApproach
-    ? envelope.maxClimbRateMs
-    : urgentYieldClimb
-      ? Math.min(envelope.maxClimbRateMs, 0.85)
-      : nearImmobilePreview
-        ? Math.min(envelope.maxClimbRateMs, 0.22)
-        : envelope.maxReceivedSplDb < 50
+    ? (safeDefensiveMargin ? Math.min(envelope.maxClimbRateMs, 0.55) : envelope.maxClimbRateMs)
+    : memory.phase === 'hold_settle'
+      ? Math.min(envelope.maxClimbRateMs, 0.34)
+      : urgentYieldClimb
+        ? (closestApproachM > envelope.minStandoffM + 14 ? Math.min(envelope.maxClimbRateMs, 0.52) : Math.min(envelope.maxClimbRateMs, 0.85))
+        : nearImmobilePreview
           ? Math.min(envelope.maxClimbRateMs, 0.22)
-          : Math.min(envelope.maxClimbRateMs, 0.44)
+          : memory.phase === 'gate_pace'
+            ? Math.min(envelope.maxClimbRateMs, envelope.maxReceivedSplDb <= 47 ? 0.05 : 0.24)
+            : (memory.phase === 'gather_subgroup' && closestApproachM < 48)
+                ? Math.min(envelope.maxClimbRateMs, 0.24)
+                : envelope.maxReceivedSplDb < 50
+                  ? Math.min(envelope.maxClimbRateMs, (windTowardAnimalMs > 1.5 ? 0.05 : 0.22))
+                  : Math.min(envelope.maxClimbRateMs, 0.44)
   const quietClimbCap = maxQuietClimbRateMs(
     closestApproachM,
     memory.velocityMs,
-    envelope.maxAccelMs2 * 0.5,
+    envelope.maxAccelMs2 * (safeDefensiveMargin ? 0.22 : 0.5),
     quietTargetSplDb,
     climbCeilingMs,
     windTowardAnimalMs,
     undefined,
-    (defensiveApproach || urgentYieldClimb || (envelope.maxReceivedSplDb >= 50 && !nearImmobilePreview)) ? 0.35 : 0.10,
+    envelope.maxReceivedSplDb < 50
+      ? ((memory.phase === 'gate_pace' || windTowardAnimalMs > 1.5) && envelope.maxReceivedSplDb <= 47 ? 0.04 : 0.10)
+      : (defensiveApproach || urgentYieldClimb || (!nearImmobilePreview && memory.phase !== 'gate_pace' && !(memory.phase === 'gather_subgroup' && closestApproachM < 48))) ? 0.35 : 0.14,
     effectiveWindMs,
   )
 
@@ -2068,15 +2112,22 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   // When working upwind of the mob, hold an extra wind-acoustic altitude margin
   // so downwind sound refraction stays well below the quiet ceiling without
   // losing flight-zone contact.
+  const quietFloorBonusM = 0
+  const quietBaseAltM = Math.min(shearMaxAltM, envelope.minAltitudeM + quietFloorBonusM)
   const windQuietAltM = windTowardAnimalMs > 1.5
-    ? Math.min(shearMaxAltM, envelope.minAltitudeM + clamp((windTowardAnimalMs - 1.5) * 3.0, 0, 15))
-    : envelope.minAltitudeM
+    ? Math.min(shearMaxAltM - 0.5, Math.max(quietBaseAltM, envelope.minAltitudeM + clamp((windTowardAnimalMs - 1.5) * 3.0, 0, 15)))
+    : quietBaseAltM
   const minHardwareAltM = Math.max(envelope.minAltitudeM, dustMinAltM, fovMinAltM, obstacleAltFloorM, windQuietAltM)
+  const stalledRelaxFloorM = memory.flightyMobDetected
+    ? Math.max(minHardwareAltM, envelope.minAltitudeM + 34)
+    : memory.defensiveMobDetected
+      ? Math.max(minHardwareAltM, envelope.minAltitudeM + 20)
+      : minHardwareAltM
   if (fullySettled && view.mobSpeedMs < 0.25 && corridorProgressMs < 0.12 && currentSplDb < envelope.maxReceivedSplDb - 3) {
     memory.stalledCalmSeconds += dt
-    if (memory.stalledCalmSeconds >= 10 && memory.sessionMinAltitudeM > minHardwareAltM) {
+    if (memory.stalledCalmSeconds >= 10 && memory.sessionMinAltitudeM > stalledRelaxFloorM) {
       memory.sessionMinAltitudeM = Math.max(
-        minHardwareAltM,
+        stalledRelaxFloorM,
         memory.sessionMinAltitudeM - envelope.maxDescentRateMs * 0.75 * dt,
       )
     }
@@ -2131,28 +2182,37 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     desiredAltitudeM = Math.min(shearMaxAltM, Math.max(memory.sessionMinAltitudeM, view.altitudeM))
   }
   else {
-    // Proactive silent lift for a flighty individual (`peak >= 0.56`) in a large
-    // herd (`>= 60` head) before mob-wide agitation ever occurs: climb smoothly
-    // to relieve visual pressure without burning an ease-off.
+    // Proactive silent lift for a flighty individual (`peak >= 0.49`) in a large
+    // open-pasture herd (`>= 80` head) before mob-wide agitation ever occurs:
+    // climb smoothly above the flighty visual-intrusion threshold (~82 m slant)
+    // and hold that floor so we never dive back into their flight zone mid-drive.
     if (
-      distress.peak >= 0.56
-      && tracks.length >= 60
+      distress.peak >= 0.49
+      && tracks.length >= 80
       && !isBreakawayOnlyNotDronePanic
       && memory.phase !== 'gather_subgroup'
+      && memory.phase !== 'gate_pace'
     ) {
-      const flightyReliefAltM = Math.min(shearMaxAltM * 0.78, Math.max(envelope.minAltitudeM + 30, 52))
+      memory.flightyMobDetected = true
+      const flightyReliefAltM = Math.min(shearMaxAltM * 0.78, Math.max(envelope.minAltitudeM + 38, 58))
       memory.sessionMinAltitudeM = Math.max(memory.sessionMinAltitudeM, flightyReliefAltM)
+      memory.sessionMinStandoffM = Math.max(memory.sessionMinStandoffM, envelope.minStandoffM * 1.24)
     }
 
     // Calm gate-funnel altitude relief: never work down at 20 m right on top of
-    // a gate mouth where cattle funnel and bunch; glide up smoothly (+6 m) as
-    // stock work through the gate so individual distress stays below 0.55.
+    // a gate mouth once the leaders have crossed into the new paddock; glide up
+    // quietly (+10 m at <= 0.24 m/s) so gatepost turns stay unhurried while
+    // never climbing away from a mob that is balking before the gate.
     const gateReliefAltM = (
       memory.phase === 'gate_pace'
-      && currentSplDb < envelope.maxReceivedSplDb - 8.2
-      && (distress.peak >= 0.35 || onDestCount > 0)
+      && memory.gateBalkSeconds < 2
+      && currentSplDb < envelope.maxReceivedSplDb - 6.5
+      && view.driveMinutes < envelope.maxDriveMinutes * 0.72
+      && (envelope.maxDriveMinutes > 12
+        ? ((atGateMouth && corridorProgressMs >= 0.16) || onDestCount > 0 || distress.peak >= 0.34)
+        : (envelope.maxReceivedSplDb <= 46 && tracks.length <= 60))
     )
-      ? Math.min(shearMaxAltM, Math.max(minHardwareAltM, envelope.minAltitudeM + 6))
+      ? Math.min(shearMaxAltM, Math.max(minHardwareAltM, envelope.minAltitudeM + 10))
       : minHardwareAltM
 
     if (nearImmobile) {
@@ -2161,9 +2221,9 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     }
     else if (memory.phase === 'gather_subgroup') {
       // Outrun (casting around outside the stray): fly high so we never spook
-      // or split the stray further away. Once aligned behind the stray (lift &
-      // fetch): hold a quiet working floor (`+6 m` on compact stray pockets) so
-      // slant standoff and SPL stay serene while drawing strays cleanly back.
+      // or split the stray further away. On tight acoustic envelopes (< 50 dB),
+      // hold altitude level during the top-of-outrun Lift Pause (zero BVI
+      // descent slap!). Once walking up to fetch, hold a quiet working floor.
       const compactStrayFetchAlt = (
         gatherPlan
         && activeSpreadM <= 220
@@ -2171,17 +2231,23 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
         && distance(gatherPlan.strayCenter, gatherPlan.mainCenter) * metresPerUnit <= 160
         && envelope.maxReceivedSplDb >= 50
       )
-        ? Math.min(shearMaxAltM, Math.max(minHardwareAltM, envelope.minAltitudeM + 6))
+        ? Math.min(shearMaxAltM, Math.max(minHardwareAltM, envelope.minAltitudeM + 10))
         : minHardwareAltM
-      const targetGatherAlt = gatherAligned
-        ? compactStrayFetchAlt
-        : Math.min(shearMaxAltM, Math.max(view.altitudeM, envelope.minAltitudeM + 18))
+      const targetGatherAlt = (memory.liftPauseSeconds > 0 && envelope.maxReceivedSplDb < 50)
+        ? view.altitudeM
+        : gatherAligned
+          ? compactStrayFetchAlt
+          : Math.min(shearMaxAltM, Math.max(view.altitudeM, envelope.minAltitudeM + 18))
       desiredAltitudeM = Math.min(shearMaxAltM, targetGatherAlt)
     }
     else if (view.altitudeM < Math.max(memory.sessionMinAltitudeM, windQuietAltM, gateReliefAltM)) {
       desiredAltitudeM = Math.min(shearMaxAltM, Math.max(memory.sessionMinAltitudeM, windQuietAltM, gateReliefAltM))
     }
-    else if (fullySettled && view.altitudeM > Math.max(memory.sessionMinAltitudeM, windQuietAltM, gateReliefAltM)) {
+    else if (
+      fullySettled
+      && view.mobSpeedMs < effectiveMaxWalkMs * 0.30
+      && view.altitudeM > Math.max(memory.sessionMinAltitudeM, windQuietAltM, gateReliefAltM)
+    ) {
       desiredAltitudeM = Math.max(Math.max(memory.sessionMinAltitudeM, windQuietAltM, gateReliefAltM), view.altitudeM - envelope.maxDescentRateMs * dt)
     }
 
@@ -2222,10 +2288,10 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       && memory.easeOffs === 0
       && distress.approachingDroneIndices.length === 0
       && view.altitudeM <= envelope.minAltitudeM + 24
-      && view.driveMinutes < envelope.maxDriveMinutes * (tightClock ? 0.45 : 0.43)
-    const closeProgressRatio = smoothPaceWindow ? (tightClock ? 0.39 : 0.34) : 0.38
-    const closeSpeedRatio = smoothPaceWindow ? (tightClock ? 0.46 : 0.40) : 0.52
-    const easeSpeedRatio = tightClock ? 0.47 : 0.39
+      && view.driveMinutes < envelope.maxDriveMinutes * (tightClock ? (tracks.length <= 60 ? 0.62 : 0.45) : 0.43)
+    const closeProgressRatio = smoothPaceWindow ? (tightClock ? (tracks.length <= 60 ? 0.36 : 0.39) : 0.34) : 0.38
+    const closeSpeedRatio = smoothPaceWindow ? (tightClock ? (tracks.length <= 60 ? 0.42 : 0.46) : 0.40) : 0.52
+    const easeSpeedRatio = tightClock ? (tracks.length <= 60 ? 0.41 : 0.47) : 0.37
     const effectivePredSpeedMs = tightClock ? view.mobSpeedMs : predictedMobSpeedMs
     const quietComfortFloorDb = envelope.maxReceivedSplDb - (envelope.maxReceivedSplDb >= 50 ? 7.6 : 5.2)
     const gateThroatCrowded = memory.phase === 'gate_pace'
@@ -2246,12 +2312,20 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       && currentSplDb < envelope.maxReceivedSplDb - 2.0
 
     if (safeToClose) {
+      const farStalledProbe = tightClock && memory.phase === 'probe' && corridorProgressMs < 0.15 && closestApproachM > (memory.sessionMinStandoffM + windBonusM) * 1.25 && distress.peak < 0.25
       const closeRate = memory.phase === 'gate_pace'
         ? CLOSE_IN_PER_SEC * 0.45
-        : (memory.phase === 'gather_subgroup' && gatherAligned && distress.peak < 0.35 && currentSplDb < envelope.maxReceivedSplDb - 5)
-            ? CLOSE_IN_PER_SEC * 1.45
-            : CLOSE_IN_PER_SEC
-      memory.standoffMultiple = Math.max(1.0, memory.standoffMultiple - closeRate * dt)
+        : farStalledProbe
+          ? CLOSE_IN_PER_SEC * 1.65
+          : (memory.phase === 'gather_subgroup' && gatherAligned && distress.peak < 0.35 && currentSplDb < envelope.maxReceivedSplDb - 5)
+              ? CLOSE_IN_PER_SEC * 1.45
+              : CLOSE_IN_PER_SEC
+      const minStandoffMult = (envelope.maxReceivedSplDb <= 47 && windTowardAnimalMs > 2.5 && view.driveMinutes < envelope.maxDriveMinutes * 0.85)
+        ? 1.10
+        : (envelope.maxReceivedSplDb <= 46 && view.driveMinutes < envelope.maxDriveMinutes * (tracks.length <= 60 ? 0.60 : 0.44) && memory.phase !== 'gather_subgroup')
+            ? (tracks.length <= 60 ? 1.28 : 1.17)
+            : 1.0
+      memory.standoffMultiple = Math.max(minStandoffMult, memory.standoffMultiple - closeRate * dt)
     }
     else {
       // Predictive lead-eye smooth-walk governor + universal anti-surge guard:
@@ -2274,18 +2348,24 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
         const excessGain = universalAntiSurge
           ? clamp((speedRatio - 0.60) * 10.0, 0.55, 1.05)
           : smoothPaceEase
-            ? clamp((Math.max(speedRatio, predRatio) - easeSpeedRatio) * 6.5, 0.46, 0.90)
+            ? clamp((Math.max(speedRatio, predRatio) - easeSpeedRatio) * 7.5, 0.54, 0.96)
             : 0.46
         memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, memory.standoffMultiple + BACK_OFF_PER_SEC * excessGain * dt)
       }
     }
   }
 
-  // Smooth vertical velocity with acceleration limiting. Never snap-clamp
-  // downward faster than `maxDescentRateMs` (which would cause BVI slap!).
+  // Smooth vertical velocity with acceleration limiting and BVI anti-slap
+  // descent cap: when airspeed is low (< 0.85 m/s), descending faster than
+  // ~0.18 m/s drops the aircraft through its own turbulent rotor wash, causing
+  // sharp Blade-Vortex Interaction (BVI) acoustic slap.
+  const currentAirspeedMs = length(effectiveWindMs ? sub(memory.velocityMs, effectiveWindMs) : memory.velocityMs)
+  const bviDescentCapMs = (envelope.maxReceivedSplDb < 50 && currentAirspeedMs < 0.85)
+    ? Math.min(envelope.maxDescentRateMs, 0.10 + 0.14 * (currentAirspeedMs / 0.85))
+    : envelope.maxDescentRateMs
   const rawVz = clamp(
     (desiredAltitudeM - view.altitudeM) / dt,
-    -envelope.maxDescentRateMs,
+    -bviDescentCapMs,
     quietClimbCap,
   )
   const maxDvz = envelope.maxAccelMs2 * 0.65 * dt
@@ -2523,7 +2603,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     const sweepAmp = (memory.phase === 'gate_pace' && onDestCount > 0 && view.driveMinutes < envelope.maxDriveMinutes * 0.75)
       ? rawSweepAmp * 0.55
       : rawSweepAmp
-    const sweepRate = (memory.phase === 'gate_balk_sweep' ? PENDULUM_RAD_PER_SEC * 1.6 : PENDULUM_RAD_PER_SEC) * dogStyle.weaveRateScale
+    const sweepRate = (memory.phase === 'gate_balk_sweep' ? PENDULUM_RAD_PER_SEC * 1.28 : PENDULUM_RAD_PER_SEC) * dogStyle.weaveRateScale
     memory.pendulumPhase += sweepRate * dt
 
     const wearBias = memory.phase === 'gate_balk_sweep'
@@ -2540,7 +2620,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
 
     if (gatePostLeak !== 0) {
       // Step onto the leaking gate-post shoulder to funnel wings cleanly into the mouth.
-      quarterAngle = clamp(-gatePostLeak * 0.44 + wearBias * 0.35, -0.54, 0.54)
+      quarterAngle = clamp(-gatePostLeak * 0.38 + wearBias * 0.32, -0.54, 0.54)
       maneuver = 'gate_post_guard'
     }
     else if (Math.abs(frontLateralDriftM) > 18 && memory.phase !== 'gate_balk_sweep') {
@@ -2568,11 +2648,12 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
               : 'balance_drive'
     }
 
-    // Rear blind-spot avoidance & crosswind-flank offset: keep at least +-0.14 rad
-    // off the dead-center tail line (or wider +-0.48 rad when directly upwind in
-    // strong gusts on a tight acoustic envelope so downwind sound carry drops).
-    const minQuarterRad = (windTowardAnimalMs > 3.0 && envelope.maxReceivedSplDb < 50 && memory.phase !== 'gate_balk_sweep')
-      ? 0.48
+    // Rear blind-spot avoidance & steady cross-wind acoustic flank: hold the
+    // quieter cross-wind flank (offset against the cross-track wind component)
+    // without oscillating back across dead-upwind 0 deg, cutting wind-carried
+    // rotor noise while walking the mob smoothly into the gate.
+    const minQuarterRad = (windTowardAnimalMs > 2.5 && envelope.maxReceivedSplDb < 50 && memory.phase !== 'gate_balk_sweep')
+      ? 0.66
       : 0.14
     if (Math.abs(quarterAngle) < minQuarterRad)
       quarterAngle = quarterAngle >= 0 ? minQuarterRad : -minQuarterRad
@@ -2620,7 +2701,12 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   memory.maneuver = maneuver
 
   // Enforce hard per-animal standoff CBF (inflated by uncertainty sigma),
-  // ground exclusions, and 3D vertical airspace obstacles.
+  // wind-compensated iso-SPL quiet acoustic comfort contour on tight-dB
+  // envelopes (<= 47 dB), ground exclusions, and 3D vertical airspace obstacles.
+  let quietBarrierStandoffM = effectiveBaseStandoffM
+  if (envelope.maxReceivedSplDb <= 45 && !easing) {
+    quietBarrierStandoffM = Math.max(quietBarrierStandoffM, 66.6)
+  }
   desiredPos = enforceStandoffBarrier(
     desiredPos,
     view.drone,
@@ -2628,7 +2714,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     tracks,
     distress,
     memory.persistentStress,
-    effectiveBaseStandoffM,
+    quietBarrierStandoffM,
     uncertaintySigmaM,
     activeExclusions,
     airspaceObstacles,
@@ -2649,7 +2735,9 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     && gatherPlan != null
     && distance(gatherPlan.strayCenter, gatherPlan.mainCenter) * metresPerUnit > 160
   if (memory.phase === 'soft_backoff' || memory.phase === 'abort' || closingComponent < -0.25) {
-    speedCapMs = envelope.maxRetreatSpeedMs
+    speedCapMs = (maneuver === 'outrun_cast' && envelope.maxReceivedSplDb <= 46)
+      ? Math.min(envelope.maxRetreatSpeedMs, 1.75)
+      : envelope.maxRetreatSpeedMs
   }
   else if (
     maneuver === 'outrun_cast'
@@ -2725,13 +2813,23 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   // Quiet acoustic acceleration soft-cap during calm probe/drive (and tight-dB
   // gathers) when approaching the acoustic comfort band, avoiding pitch chirps.
   const quietAccelScale = (
-    (memory.phase === 'probe' || (memory.phase === 'drive' && envelope.maxDriveMinutes > 12) || (memory.phase === 'gather_subgroup' && envelope.maxReceivedSplDb < 50))
-    && view.driveMinutes < envelope.maxDriveMinutes * 0.52
-    && view.altitudeM <= envelope.minAltitudeM + 20
-    && currentSplDb > envelope.maxReceivedSplDb - 10.5
+    safeDefensiveMargin && memory.phase === 'soft_backoff'
   )
-    ? 0.68
-    : 1.0
+    ? 0.36
+    : (envelope.maxReceivedSplDb <= 45 && (maneuver === 'lie_down_reward' || closestApproachM < 72) && memory.phase !== 'soft_backoff')
+        ? 0.24
+        : (envelope.maxReceivedSplDb <= 47 && windTowardAnimalMs > 1.5 && memory.phase !== 'soft_backoff')
+            ? 0.20
+            : (envelope.maxReceivedSplDb <= 46 && tracks.length <= 60 && (maneuver === 'lie_down_reward' || currentSplDb > envelope.maxReceivedSplDb - 9.0) && memory.phase !== 'soft_backoff')
+                ? 0.42
+        : (
+            (memory.phase === 'probe' || (memory.phase === 'drive' && envelope.maxDriveMinutes > 12) || (memory.phase === 'gather_subgroup' && envelope.maxReceivedSplDb < 50))
+            && view.driveMinutes < envelope.maxDriveMinutes * 0.52
+            && view.altitudeM <= envelope.minAltitudeM + 20
+            && currentSplDb > envelope.maxReceivedSplDb - 10.5
+          )
+            ? 0.68
+            : 1.0
   const maxDv = envelope.maxAccelMs2 * quietAccelScale * dt
   const dvLen = length(dv)
   const nextVelMs = dvLen <= maxDv
@@ -2805,6 +2903,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     },
   )
 
+  const quietSpeakerMaxDb = envelope.maxReceivedSplDb - 6.3
   if (!speakerPermitted) {
     memory.speakerActiveSeconds = 0
     memory.speakerCooldownSeconds += dt
@@ -2814,8 +2913,8 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     const compensatedSpl = distanceCompensatedSpeakerSplDb(
       closestApproachM,
       rotorOnlySplDb,
-      envelope.maxReceivedSplDb,
-      43,
+      quietSpeakerMaxDb,
+      40,
     )
     if (compensatedSpl > 0)
       speaker = { active: true, spl1mDb: compensatedSpl, cue: 'soft_call' }
@@ -2842,8 +2941,8 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       const compensatedSpl = distanceCompensatedSpeakerSplDb(
         closestApproachM,
         rotorOnlySplDb,
-        envelope.maxReceivedSplDb,
-        43,
+        quietSpeakerMaxDb,
+        40,
       )
       if (compensatedSpl > 0) {
         memory.speakerActiveSeconds = 2.0

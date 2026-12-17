@@ -81,8 +81,8 @@ export function freshFleetMemory(envelope?: Envelope): FleetMemory {
   const driver = freshMemory(envelope)
   const maxAlt = envelope?.maxAltitudeM ?? 110
   // Two cooperative rotors sum energetically (+3 dB when equidistant), so both
-  // aircraft hold a slightly higher quiet working floor from tick 0.
-  const quietDriverFloor = Math.min(maxAlt, (envelope?.minAltitudeM ?? 20) + 6)
+  // aircraft hold an elevated quiet working floor from tick 0.
+  const quietDriverFloor = Math.min(maxAlt, (envelope?.minAltitudeM ?? 20) + 12)
   driver.altitudeM = Math.max(driver.altitudeM, quietDriverFloor)
   driver.sessionMinAltitudeM = Math.max(driver.sessionMinAltitudeM, quietDriverFloor)
   return {
@@ -144,7 +144,7 @@ export function commandFleet(
 
   // Keep the cooperative driver's working altitude floor strictly elevated so
   // dual-rotor energetic summing stays silently below the acoustic comfort band.
-  const quietDriverFloor = Math.min(envelope.maxAltitudeM, envelope.minAltitudeM + 6)
+  const quietDriverFloor = Math.min(envelope.maxAltitudeM, envelope.minAltitudeM + 12)
   memory.driver.sessionMinAltitudeM = Math.max(memory.driver.sessionMinAltitudeM, quietDriverFloor)
 
   const driverCmd = command(
@@ -206,7 +206,7 @@ export function commandFleet(
 
   const targetAltM = clamp(
     wingmanRole === 'brace_fetch'
-      ? Math.max(driverCmd.altitudeM + MIN_AIR_VERT_M + 2, envelope.minAltitudeM + 16)
+      ? Math.max(driverCmd.altitudeM + MIN_AIR_VERT_M + 4, envelope.minAltitudeM + 20)
       : activeWingman
         ? Math.max(driverCmd.altitudeM + MIN_AIR_VERT_M + 8, envelope.minAltitudeM + 26)
         : Math.min(shearMaxAltM, view.wingmanAltitudeM + envelope.maxClimbRateMs * dt),

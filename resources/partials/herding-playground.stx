@@ -124,7 +124,7 @@
             </div>
             <div class="herd-hud-cell">
               <span>ON NEW BLOCK</span>
-              <strong data-hud="arrived">{{ run.initialFrame.arrived }} / {{ run.head }}</strong>
+              <strong data-hud="arrived">{{ run.initialFrame.arrived }} / {{ run.mobileHead }}@if (run.world.immobileCount) (0%)@endif</strong>
             </div>
             <div class="herd-hud-cell">
               <span>HEIGHT AGL</span>
@@ -381,7 +381,11 @@
           @endif
           @if (run.stragglers > 0)
             <p class="m-0 mt-1.5 text-[0.86rem]">
-              {{ run.stragglers }} left on the old block, reported for somebody to walk out to.
+              @if (run.world.immobileCount && run.stragglers <= run.world.immobileCount)
+                {{ run.stragglers }} immobile animal left undisturbed on the old block and flagged for veterinary inspection.
+              @else
+                {{ run.stragglers }} left on the old block, reported for somebody to walk out to.
+              @endif
             </p>
           @endif
         </div>
