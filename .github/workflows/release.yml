@@ -1,37 +1,499 @@
 name: Release
 
+# Unified macOS desktop, iOS mobile, Pantry binary registry, TestFlight, and
+# GitHub Release pipeline powered by Pantry (pantry-pm/pantry/packages/action).
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. v1.0.0-rc.1 or v1.0.0)
+        required: true
+        default: 'v1.0.0-rc.1'
+        type: string
+      build-number:
+        description: Optional explicit App Store Connect build number (defaults to GITHUB_RUN_NUMBER + 10)
+        required: false
+        default: ''
+        type: string
+      upload-stores:
+        description: Upload signed macOS .pkg and iOS .ipa to App Store Connect & TestFlight
+        required: false
+        default: true
+        type: boolean
+      publish-pantry:
+        description: Publish signed macOS desktop bundle to the Pantry binary registry
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
 
-jobs:
-  release:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
 
+env:
+  APP_ENV: production
+  NODE_ENV: production
+  MOBILE_URL: https://openfarm.ing
+
+jobs:
+  meta:
+    name: Resolve release metadata
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+      bundle_version: ${{ steps.resolve.outputs.bundle_version }}
+      build_number: ${{ steps.resolve.outputs.build_number }}
+      upload_stores: ${{ steps.resolve.outputs.upload_stores }}
+      publish_pantry: ${{ steps.resolve.outputs.publish_pantry }}
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v6
+      - id: resolve
+        env:
+          RAW_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          INPUT_BUILD_NUMBER: ${{ github.event.inputs.build-number }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_UPLOAD_STORES: ${{ github.event.inputs.upload-stores }}
+          INPUT_PUBLISH_PANTRY: ${{ github.event.inputs.publish-pantry }}
+        run: |
+          case "$RAW_TAG" in
+            v*[!a-zA-Z0-9.+-]*|'') echo "Invalid release tag: $RAW_TAG" >&2; exit 1 ;;
+          esac
+          version="${RAW_TAG#v}"
+          build_number="${INPUT_BUILD_NUMBER:-$((GITHUB_RUN_NUMBER + 10))}"
+          if printf '%s' "$version" | grep -q -- '-build\.'; then
+            build_number="${version##*-build.}"
+            version="${version%%-build.*}"
+          fi
+          # Apple CFBundleShortVersionString / MARKETING_VERSION requires strict X.Y.Z
+          bundle_version="${version%%-*}"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            upload_stores="${INPUT_UPLOAD_STORES:-true}"
+            publish_pantry="${INPUT_PUBLISH_PANTRY:-true}"
+          else
+            upload_stores="true"
+            publish_pantry="true"
+          fi
+          {
+            echo "tag=$RAW_TAG"
+            echo "version=$version"
+            echo "bundle_version=$bundle_version"
+            echo "build_number=$build_number"
+            echo "upload_stores=$upload_stores"
+            echo "publish_pantry=$publish_pantry"
+          } >> "$GITHUB_OUTPUT"
+
+  macos:
+    name: macOS Desktop (.dmg + Pantry Registry + TestFlight)
+    needs: meta
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
         with:
-          # The changelog is generated from commits since the previous tag, so
-          # the full history has to be present.
           fetch-depth: 0
 
-      - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@91ded221f8de3badd9fc5ab1d4072d561c1eb1d4 # v0.11.126
+      - name: Detect macOS signing and registry capabilities
+        id: flags
+        env:
+          DEV_ID_CERT: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 }}
+          APP_STORE_CERT: ${{ secrets.APPLE_APP_CERTIFICATE_BASE64 || secrets.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          INSTALLER_CERT: ${{ secrets.APPLE_INSTALLER_CERTIFICATE_BASE64 }}
+          MAC_PROFILE: ${{ secrets.APPLE_MACOS_PROVISIONING_PROFILE_BASE64 || secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
+          PANTRY_TOKEN: ${{ secrets.PANTRY_TOKEN }}
+        run: |
+          if [ -n "$DEV_ID_CERT" ]; then echo "has_dev_id=true" >> "$GITHUB_OUTPUT"; else echo "has_dev_id=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$APP_STORE_CERT" ] && [ -n "$INSTALLER_CERT" ] && [ -n "$MAC_PROFILE" ]; then echo "has_store_signing=true" >> "$GITHUB_OUTPUT"; else echo "has_store_signing=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_PRIVATE_KEY" ]; then echo "has_asc=true" >> "$GITHUB_OUTPUT"; else echo "has_asc=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$PANTRY_TOKEN" ]; then echo "has_pantry_token=true" >> "$GITHUB_OUTPUT"; else echo "has_pantry_token=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          version: '0.11.126'
+          bun-version: 1.4.5
+
+      - name: Setup Pantry and Developer ID signing
+        id: pantry_dev
+        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        with:
           install: 'false'
-          packages: 'bun.com@1.4.5 git-scm.org@2.53.0'
+          apple-signing: ${{ steps.flags.outputs.has_dev_id }}
+          apple-signing-application-certificate: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 }}
+          apple-signing-certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
 
       - name: Install Dependencies
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
 
-      - name: Create GitHub Release
-        uses: stacksjs/action-releaser@v1.2.9
+      - name: Checkout slim zig-js (v0.2.5) for compact Craft AppKit host
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/zig-js-slim"
+          git clone --depth 1 --branch v0.2.5 https://github.com/zig-utils/zig-js.git "$RUNNER_TEMP/zig-js-slim"
+
+      - name: Cache slim zig-js static library
+        id: slim_zigjs_cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/craft/toolchain/zig-js-slim-aarch64-macos.13.0
+          key: openfarm-zig-js-slim-v0.2.5-macos13-arm64
+
+      - name: Build slim zig-js static library (ReleaseSmall + slim)
+        if: steps.slim_zigjs_cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          zig_bin=$(bun -e "const m = await import('./node_modules/craft-native/dist/macos/src/index.js'); console.log(await m.resolveZig())")
+          cd "$RUNNER_TEMP/zig-js-slim"
+          "$zig_bin" build home-tool-bootstrap -j2 \
+            -Dtarget=aarch64-macos.13.0 \
+            -Doptimize=ReleaseSmall \
+            -Dslim=true \
+            --prefix "$HOME/.cache/craft/toolchain/zig-js-slim-aarch64-macos.13.0"
+          ls -lh "$HOME/.cache/craft/toolchain/zig-js-slim-aarch64-macos.13.0/lib/"
+
+      - name: Build native macOS app (Craft AppKit + Home runtime, zero Bun)
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MACOS_APP_VERSION: ${{ needs.meta.outputs.bundle_version }}
+          APPLE_BUILD_NUMBER: ${{ needs.meta.outputs.build_number }}
+          DESKTOP_DISTRIBUTION: ${{ steps.flags.outputs.has_dev_id == 'true' && 'developer-id' || 'development' }}
+          DESKTOP_SIGNING_IDENTITY: ${{ steps.pantry_dev.outputs.apple-signing-identity || '' }}
+          CRAFT_MACOS_SRC: ${{ github.workspace }}/node_modules/craft-native/dist/macos/src/index.js
+          CRAFT_ZIG_JS_SOURCE: ${{ runner.temp }}/zig-js-slim
+        run: bun scripts/build-desktop-home.ts
+
+      - name: Package, notarize, and staple macOS DMG and ZIP
+        id: package_macos
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          SIGN_ID: ${{ steps.pantry_dev.outputs.apple-signing-identity || '' }}
+          HAS_DEV_ID: ${{ steps.flags.outputs.has_dev_id }}
+          HAS_ASC: ${{ steps.flags.outputs.has_asc }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-macos
+          app_path="storage/framework/desktop/macos/Open Farming.app"
+          arch=$(uname -m)
+          case "$arch" in
+            arm64|aarch64) arch="arm64" ;;
+            x86_64) arch="x64" ;;
+          esac
+          zip_out="release-macos/OpenFarming-${VERSION}-darwin-${arch}.zip"
+          dmg_out="release-macos/OpenFarming-${VERSION}-darwin-${arch}.dmg"
+
+          ditto -c -k --keepParent "$app_path" "$zip_out"
+          if [ "$HAS_DEV_ID" = "true" ] && [ "$HAS_ASC" = "true" ]; then
+            key_file="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+            printf '%s\n' "$ASC_PRIVATE_KEY" > "$key_file"
+            chmod 600 "$key_file"
+            xcrun notarytool submit "$zip_out" --key "$key_file" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --wait
+            xcrun stapler staple "$app_path"
+            rm -f "$zip_out"
+            ditto -c -k --keepParent "$app_path" "$zip_out"
+          fi
+
+          staging="$RUNNER_TEMP/dmg-stage"
+          rm -rf "$staging"
+          mkdir -p "$staging"
+          cp -R "$app_path" "$staging/"
+          ln -s /Applications "$staging/Applications"
+          dmg_mb=$(du -sm "$staging" | awk '{print $1 + 32}')
+          hdiutil create -volname "Open Farming ${VERSION}" -srcfolder "$staging" -size "${dmg_mb}m" -ov -format UDZO "$dmg_out"
+          if [ "$HAS_DEV_ID" = "true" ] && [ -n "$SIGN_ID" ]; then
+            codesign --force --timestamp --sign "$SIGN_ID" "$dmg_out"
+          fi
+          if [ "$HAS_DEV_ID" = "true" ] && [ "$HAS_ASC" = "true" ]; then
+            xcrun notarytool submit "$dmg_out" --key "$key_file" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --wait
+            xcrun stapler staple "$dmg_out"
+            rm -f "$key_file"
+          fi
+
+          echo "dmg=$dmg_out" >> "$GITHUB_OUTPUT"
+          echo "zip=$zip_out" >> "$GITHUB_OUTPUT"
+
+      - name: Publish signed macOS app to Pantry binary registry
+        if: steps.flags.outputs.has_dev_id == 'true' && steps.flags.outputs.has_asc == 'true' && steps.flags.outputs.has_pantry_token == 'true' && needs.meta.outputs.publish_pantry == 'true'
+        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        with:
+          install: 'false'
+          token: ${{ secrets.PANTRY_TOKEN }}
+          release-pantry: 'true'
+          release-pantry-domain: openfarm.ing
+          release-pantry-artifact: ${{ steps.package_macos.outputs.dmg }}
+          release-pantry-version: ${{ needs.meta.outputs.version }}
+          release-pantry-platform: darwin-arm64
+
+      - name: Setup Mac App Store signing via Pantry
+        id: pantry_mas
+        if: steps.flags.outputs.has_store_signing == 'true'
+        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        with:
+          install: 'false'
+          apple-signing: 'true'
+          apple-signing-application-certificate: ${{ secrets.APPLE_APP_CERTIFICATE_BASE64 || secrets.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          apple-signing-installer-certificate: ${{ secrets.APPLE_INSTALLER_CERTIFICATE_BASE64 }}
+          apple-signing-certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          apple-signing-provisioning-profile: ${{ secrets.APPLE_MACOS_PROVISIONING_PROFILE_BASE64 || secrets.APPLE_PROVISIONING_PROFILE_BASE64 }}
+
+      - name: Package Mac App Store .pkg
+        id: mas_pkg
+        if: steps.flags.outputs.has_store_signing == 'true'
+        env:
+          DESKTOP_DISTRIBUTION: app-store
+          CRAFT_MACOS_SRC: ${{ github.workspace }}/node_modules/craft-native/dist/macos/src/index.js
+          BUNDLE_VERSION: ${{ needs.meta.outputs.bundle_version }}
+          BUILD_NUM: ${{ needs.meta.outputs.build_number }}
+          APP_SIGN_ID: ${{ steps.pantry_mas.outputs.apple-signing-identity }}
+          INSTALLER_SIGN_ID: ${{ steps.pantry_mas.outputs.apple-signing-installer-identity }}
+          PROFILE_PATH: ${{ steps.pantry_mas.outputs.apple-signing-provisioning-profile }}
+        run: |
+          set -euo pipefail
+          ./buddy desktop:apple package \
+            --app-name "Open Farming" \
+            --bundle-id "ing.openfarm.app" \
+            --team-id "${APPLE_TEAM_ID:-3JJRNQW6B7}" \
+            --app-version "$BUNDLE_VERSION" \
+            --build-number "$BUILD_NUM" \
+            --app-signing-identity "$APP_SIGN_ID" \
+            --installer-signing-identity "$INSTALLER_SIGN_ID" \
+            --provisioning-profile "$PROFILE_PATH"
+          pkg=$(find storage/framework/desktop/macos/apple -maxdepth 1 -name '*.pkg' | head -n 1)
+          echo "pkg=$pkg" >> "$GITHUB_OUTPUT"
+
+      - name: Deliver macOS .pkg to App Store Connect & TestFlight via Pantry
+        if: steps.mas_pkg.outputs.pkg != '' && steps.flags.outputs.has_asc == 'true' && needs.meta.outputs.upload_stores == 'true'
+        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        with:
+          install: 'false'
+          release-app-store: 'true'
+          release-app-store-platform: macos
+          release-app-store-package: ${{ steps.mas_pkg.outputs.pkg }}
+          release-app-store-bundle-id: ing.openfarm.app
+          release-app-store-version: ${{ needs.meta.outputs.bundle_version }}
+          release-app-store-build-number: ${{ needs.meta.outputs.build_number }}
+          release-app-store-validate-only: 'false'
+          release-app-store-testflight-group: Team
+          release-app-store-whats-new: 'Open Farming ${{ needs.meta.outputs.version }} (build ${{ needs.meta.outputs.build_number }})'
+          release-app-store-api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          release-app-store-issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          release-app-store-private-key: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
+
+      - name: Stage macOS release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: release-macos/*
+          if-no-files-found: error
+          retention-days: 7
+
+  ios:
+    name: iOS Mobile (.ipa + TestFlight)
+    needs: meta
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Detect iOS signing capabilities
+        id: flags
+        env:
+          CERT: ${{ secrets.APPLE_IOS_CERTIFICATE_BASE64 || secrets.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          PROFILE: ${{ secrets.APPLE_IOS_PROVISIONING_PROFILE_BASE64 }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          if [ -n "$CERT" ] && [ -n "$PROFILE" ]; then echo "has_signing=true" >> "$GITHUB_OUTPUT"; else echo "has_signing=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_PRIVATE_KEY" ]; then echo "has_asc=true" >> "$GITHUB_OUTPUT"; else echo "has_asc=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Setup Pantry and iOS signing
+        id: pantry
+        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        with:
+          install: 'false'
+          apple-signing: ${{ steps.flags.outputs.has_signing }}
+          apple-signing-application-certificate: ${{ secrets.APPLE_IOS_CERTIFICATE_BASE64 || secrets.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 }}
+          apple-signing-certificate-password: ${{ secrets.APPLE_IOS_CERTIFICATE_PASSWORD || secrets.APPLE_CERTIFICATE_PASSWORD }}
+          apple-signing-provisioning-profile: ${{ secrets.APPLE_IOS_PROVISIONING_PROFILE_BASE64 }}
+          apple-signing-install-profile: 'true'
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Install XcodeGen via Pantry
+        run: ./buddy setup:ios
+
+      - name: Build Craft native iOS project
+        env:
+          CRAFT_IOS_SRC: ${{ github.workspace }}/node_modules/craft-native/dist/ios/src/index.js
+          IOS_APP_VERSION: ${{ needs.meta.outputs.bundle_version }}
+          IOS_BUILD_NUMBER: ${{ needs.meta.outputs.build_number }}
+        run: ./buddy build:ios
+
+      - name: Archive and export signed iOS IPA
+        id: archive
+        if: steps.flags.outputs.has_signing == 'true'
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID || '3JJRNQW6B7' }}
+          SIGN_ID: ${{ steps.pantry.outputs.apple-signing-identity }}
+          PROFILE_PATH: ${{ steps.pantry.outputs.apple-signing-provisioning-profile }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          BUNDLE_VERSION: ${{ needs.meta.outputs.bundle_version }}
+          BUILD_NUM: ${{ needs.meta.outputs.build_number }}
+        run: |
+          set -euo pipefail
+          profile_plist="$RUNNER_TEMP/profile.plist"
+          security cms -D -i "$PROFILE_PATH" > "$profile_plist"
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$profile_plist")
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$profile_plist")
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          cp "$PROFILE_PATH" "$HOME/Library/MobileDevice/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          cp "$PROFILE_PATH" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/${PROFILE_UUID}.mobileprovision"
+          ios_dir="storage/framework/mobile/ios"
+          xcodeproj=$(find "$ios_dir" -maxdepth 2 -name '*.xcodeproj' | head -1)
+          scheme=$(xcodebuild -list -json -project "$xcodeproj" | bun -e 'const d = JSON.parse(await Bun.stdin.text()); console.log(d.project.schemes[0] || "Open Farming")')
+          archive_path="$RUNNER_TEMP/openfarming.xcarchive"
+          export_dir="$RUNNER_TEMP/ipa-export"
+          mkdir -p "$export_dir" release-ios
+
+          xcodebuild archive \
+            -project "$xcodeproj" \
+            -scheme "$scheme" \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$archive_path" \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="$SIGN_ID" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_NAME" \
+            MARKETING_VERSION="$BUNDLE_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUM"
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>teamID</key><string>${TEAM_ID}</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>${SIGN_ID}</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>ing.openfarm.app</key><string>${PROFILE_NAME}</string>
+            </dict>
+          </dict>
+          </plist>
+          EOF
+
+          xcodebuild -exportArchive \
+            -archivePath "$archive_path" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$export_dir"
+
+          ipa=$(find "$export_dir" -name '*.ipa' | head -1)
+          dest="release-ios/openfarming-${VERSION}-build.${BUILD_NUM}.ipa"
+          cp "$ipa" "$dest"
+          echo "ipa=$dest" >> "$GITHUB_OUTPUT"
+
+      - name: Deliver iOS IPA to App Store Connect & TestFlight via Pantry
+        if: steps.archive.outputs.ipa != '' && steps.flags.outputs.has_asc == 'true' && needs.meta.outputs.upload_stores == 'true'
+        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        with:
+          install: 'false'
+          release-app-store: 'true'
+          release-app-store-platform: ios
+          release-app-store-package: ${{ steps.archive.outputs.ipa }}
+          release-app-store-bundle-id: ing.openfarm.app
+          release-app-store-version: ${{ needs.meta.outputs.bundle_version }}
+          release-app-store-build-number: ${{ needs.meta.outputs.build_number }}
+          release-app-store-validate-only: 'false'
+          release-app-store-testflight-group: Team
+          release-app-store-whats-new: 'Open Farming ${{ needs.meta.outputs.version }} (build ${{ needs.meta.outputs.build_number }})'
+          release-app-store-api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          release-app-store-issuer-id: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          release-app-store-private-key: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
+
+      - name: Stage iOS release artifacts
+        if: steps.archive.outputs.ipa != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: release-ios/*
+          if-no-files-found: warn
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release & Trigger Pantry
+    needs: [meta, macos, ios]
+    if: always() && needs.meta.result == 'success' && (needs.macos.result == 'success' || needs.ios.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-macos
+          path: release-artifacts
+        continue-on-error: true
+
+      - name: Download iOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-ios
+          path: release-artifacts
+        continue-on-error: true
+
+      - name: List staged release artifacts
+        run: ls -la release-artifacts || true
+
+      - name: Publish GitHub Release via Pantry
+        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        with:
+          install: 'false'
+          release: 'true'
+          release-tag: ${{ needs.meta.outputs.tag }}
+          release-prerelease: auto
+          release-make-latest: auto
+          release-files: |
+            release-artifacts/*
+          release-checksums: 'true'
+          release-changelog: auto
+          release-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Trigger Pantry desktop catalog sync
+        if: needs.meta.outputs.publish_pantry == 'true' && (secrets.PANTRY_DISPATCH_TOKEN != '' || secrets.GH_PAT != '')
+        env:
+          DISPATCH_TOKEN: ${{ secrets.PANTRY_DISPATCH_TOKEN || secrets.GH_PAT }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/pantry-pm/pantry/actions/workflows/check-desktop-updates.yml/dispatches" \
+            -d '{"ref":"main","inputs":{"publish":"true","force":"openfarm.ing"}}'
