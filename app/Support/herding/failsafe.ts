@@ -16,6 +16,7 @@ import {
   centroid,
   clamp,
   clampToField,
+  cross,
   distance,
   distanceToNearestRing,
   distanceToSegment,
@@ -59,6 +60,12 @@ export interface FailsafeInput {
   burnPer100mPercent?: number
   /** Ambient wind velocity in m/s (direction wind blows toward). */
   windMs?: Vec
+  /** Optional ambient air temperature in Celsius (derates LiPo reserve in cold weather < 10 C). */
+  ambientTempC?: number
+  /** Optional GNSS horizontal position accuracy (CEP/HDOP in metres). */
+  gnssAccuracyM?: number
+  /** Optional ESC / propulsion fault flag triggering immediate quiet detour RTH. */
+  motorFault?: boolean
   /** Seconds since last valid ground-station / C2 heartbeat. */
   heartbeatAgeSeconds: number
 }
@@ -131,8 +138,8 @@ export function planQuietDetourRth(
   const right = rotate(dir, Math.PI / 2)
   const pivot = animals.length > 0 ? mobCenter : { x: (drone.x + dock.x) / 2, y: (drone.y + dock.y) / 2 }
 
-  const buildArcPoint = (side: Vec): Vec => {
-    let pt = clampToField(add(pivot, scale(side, avoidRadius * 1.15)))
+  const pushOutOfHazards = (raw: Vec): Vec => {
+    let pt = clampToField(raw)
     for (const ring of allHazards) {
       const gap = distanceToNearestRing(pt, [ring]) * metresPerUnit
       if (gap < 20) {
@@ -143,23 +150,50 @@ export function planQuietDetourRth(
     return pt
   }
 
-  const candLeft = buildArcPoint(left)
-  const candRight = buildArcPoint(right)
+  const buildArcWaypoints = (side: Vec): Vec[] => {
+    const mid = pushOutOfHazards(add(pivot, scale(side, avoidRadius * 1.18)))
+    const clipsWithSingle = animals.length > 0 && (
+      distanceToSegment(mobCenter, drone, mid) < avoidRadius * 0.96
+      || distanceToSegment(mobCenter, mid, dock) < avoidRadius * 0.96
+    )
+    if (!clipsWithSingle)
+      return [drone, mid, dock]
 
-  const scoreDetour = (pt: Vec): number => {
-    const mobClear = animals.length > 0
-      ? Math.min(distanceToSegment(mobCenter, drone, pt), distanceToSegment(mobCenter, pt, dock)) * metresPerUnit
-      : 200
-    const hazClear = allHazards.length > 0
-      ? Math.min(...allHazards.map(r => Math.min(segmentDistanceToRing(drone, pt, r), segmentDistanceToRing(pt, dock, r)))) * metresPerUnit
-      : 200
-    const pathLen = (distance(drone, pt) + distance(pt, dock)) * metresPerUnit
-    return Math.min(mobClear, 120) + Math.min(hazClear, 80) * 1.5 - pathLen * 0.08
+    // Wide mob directly between drone and dock: build a smooth 2-waypoint
+    // tangent perimeter arc so NEITHER leg ever cuts inside `avoidRadius`.
+    const entryDir = normalise(add(scale(side, 0.85), scale(dir, -0.52)))
+    const exitDir = normalise(add(scale(side, 0.85), scale(dir, 0.52)))
+    const entryPt = pushOutOfHazards(add(pivot, scale(entryDir, avoidRadius * 1.24)))
+    const exitPt = pushOutOfHazards(add(pivot, scale(exitDir, avoidRadius * 1.24)))
+    return [drone, entryPt, exitPt, dock]
   }
 
-  const detourPoint = scoreDetour(candLeft) >= scoreDetour(candRight) ? candLeft : candRight
-  const waypoints = [drone, detourPoint, dock]
-  const totalM = (distance(drone, detourPoint) + distance(detourPoint, dock)) * metresPerUnit
+  const leftPath = buildArcWaypoints(left)
+  const rightPath = buildArcWaypoints(right)
+
+  const pathLengthM = (pts: Vec[]): number => {
+    let sum = 0
+    for (let i = 1; i < pts.length; i++)
+      sum += distance(pts[i - 1]!, pts[i]!) * metresPerUnit
+    return sum
+  }
+
+  const scorePath = (pts: Vec[]): number => {
+    let mobClear = 200
+    let hazClear = 200
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1]!
+      const b = pts[i]!
+      if (animals.length > 0)
+        mobClear = Math.min(mobClear, distanceToSegment(mobCenter, a, b) * metresPerUnit)
+      for (const r of allHazards)
+        hazClear = Math.min(hazClear, segmentDistanceToRing(a, b, r) * metresPerUnit)
+    }
+    return Math.min(mobClear, 120) + Math.min(hazClear, 80) * 1.5 - pathLengthM(pts) * 0.08
+  }
+
+  const waypoints = scorePath(leftPath) >= scorePath(rightPath) ? leftPath : rightPath
+  const totalM = pathLengthM(waypoints)
 
   return {
     waypoints,
@@ -187,8 +221,8 @@ export function assessFailsafe(input: FailsafeInput): FailsafeAssessment {
   )
 
   const burnPer100m = input.burnPer100mPercent ?? 1.6
-  // Integrate altitude-sheared headwind penalty leg by leg across the actual
-  // detour path rather than approximating only the straight chord.
+  // Integrate altitude-sheared headwind AND crosswind crab drag leg by leg
+  // across the actual detour path.
   const transitWind = windAtAltitudeMs(input.windMs, rthPlan.altitudeM)
   let legEnergyPercent = 0
   for (let i = 1; i < rthPlan.waypoints.length; i++) {
@@ -197,12 +231,37 @@ export function assessFailsafe(input: FailsafeInput): FailsafeAssessment {
     const legDistM = distance(a, b) * input.metresPerUnit
     const legDir = normalise(sub(b, a))
     const headwindMs = input.windMs ? Math.max(0, -dot(transitWind, legDir)) : 0
-    const windFactor = 1 + clamp(headwindMs / Math.max(rthPlan.cruiseSpeedMs, 1), 0, 1.5) * 0.5
+    const crosswindMs = input.windMs ? Math.abs(cross(transitWind, legDir)) : 0
+    const windFactor = 1
+      + clamp(headwindMs / Math.max(rthPlan.cruiseSpeedMs, 1), 0, 1.5) * 0.5
+      + clamp(crosswindMs / Math.max(rthPlan.cruiseSpeedMs, 1), 0, 1.5) * 0.25
     legEnergyPercent += (legDistM / 100) * burnPer100m * windFactor
   }
   const climbReserve = Math.max(0, rthPlan.altitudeM - input.altitudeM) * 0.04
-  const safetyReserve = 20 // Never let battery drop below 20%
+  // Cold-weather LiPo voltage-sag derating below 10 C (up to +15% extra reserve at -5 C).
+  const coldReserveBonus = input.ambientTempC != null && input.ambientTempC < 10
+    ? clamp((10 - input.ambientTempC) * 1.0, 0, 15)
+    : 0
+  const safetyReserve = 20 + coldReserveBonus
   const requiredReturnPercent = Number((legEnergyPercent + climbReserve + safetyReserve).toFixed(1))
+
+  if (input.motorFault) {
+    return {
+      action: 'quiet_detour_rth',
+      reason: 'Propulsion / ESC fault reported; withdrawing calmly along quiet perimeter detour to dock.',
+      requiredReturnPercent,
+      rthPlan,
+    }
+  }
+
+  if (input.gnssAccuracyM != null && input.gnssAccuracyM > 8.0) {
+    return {
+      action: 'quiet_detour_rth',
+      reason: `GNSS horizontal accuracy degraded to ${input.gnssAccuracyM.toFixed(1)} m (> 8 m limit); returning quietly to dock.`,
+      requiredReturnPercent,
+      rthPlan,
+    }
+  }
 
   if (input.heartbeatAgeSeconds > 15) {
     return {
@@ -217,6 +276,15 @@ export function assessFailsafe(input: FailsafeInput): FailsafeAssessment {
     return {
       action: 'quiet_detour_rth',
       reason: `Battery at ${input.batteryPercent.toFixed(0)}% approaches quiet-detour return reserve (${requiredReturnPercent}%); initiating calm withdrawal before autopilot RTL.`,
+      requiredReturnPercent,
+      rthPlan,
+    }
+  }
+
+  if (input.gnssAccuracyM != null && input.gnssAccuracyM > 3.5) {
+    return {
+      action: 'hold_calm',
+      reason: `GNSS accuracy degraded (${input.gnssAccuracyM.toFixed(1)} m); holding quiet hover until lock tightens.`,
       requiredReturnPercent,
       rthPlan,
     }

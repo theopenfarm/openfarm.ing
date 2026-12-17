@@ -20,10 +20,12 @@
 import type { Ring, Vec } from './geometry'
 import {
   add,
+  clamp,
   clampToField,
   distance,
   distanceToNearestRing,
   distanceToRing,
+  dot,
   normalise,
   outwardNormalFromRing,
   pointInRing,
@@ -293,6 +295,59 @@ export function corridorClearanceM(corridor: Corridor, exclusions: Ring[], metre
   return Number((nearest * metresPerUnit).toFixed(1))
 }
 
+export interface CorridorMetrics {
+  /** Total planned walk distance in metres. */
+  distanceM: number
+  /** Estimated calm walking time in minutes at `walkPaceMs`. */
+  estimatedWalkMinutes: number
+  /** Sharpest corner turn angle along the corridor in degrees (0 = straight). */
+  maxTurnDeg: number
+  /** Tightest clearance to any exclusion ring in metres (`Infinity` when none). */
+  hazardClearanceM: number
+  /** Number of corridor waypoints. */
+  waypointCount: number
+}
+
+/**
+ * Summarise walking distance, estimated calm duration, sharpest turn, and
+ * hazard clearance for pre-authorisation farmer review.
+ */
+export function corridorMetrics(
+  corridor: Corridor,
+  exclusions: Ring[],
+  metresPerUnit: number,
+  walkPaceMs = 0.65,
+): CorridorMetrics {
+  let distanceM = 0
+  let maxTurnDeg = 0
+
+  for (let i = 1; i < corridor.points.length; i++) {
+    const a = vec(corridor.points[i - 1]![0], corridor.points[i - 1]![1])
+    const b = vec(corridor.points[i]![0], corridor.points[i]![1])
+    distanceM += distance(a, b) * metresPerUnit
+    if (i >= 2) {
+      const prev = vec(corridor.points[i - 2]![0], corridor.points[i - 2]![1])
+      const d1 = normalise(sub(a, prev))
+      const d2 = normalise(sub(b, a))
+      if ((d1.x !== 0 || d1.y !== 0) && (d2.x !== 0 || d2.y !== 0)) {
+        const turnDeg = (Math.acos(clamp(dot(d1, d2), -1, 1)) * 180) / Math.PI
+        if (turnDeg > maxTurnDeg)
+          maxTurnDeg = turnDeg
+      }
+    }
+  }
+
+  const pace = Math.max(walkPaceMs, 0.25)
+  const hazardClearanceM = corridorClearanceM(corridor, exclusions, metresPerUnit)
+  return {
+    distanceM: Number(distanceM.toFixed(1)),
+    estimatedWalkMinutes: Number((distanceM / (pace * 60)).toFixed(2)),
+    maxTurnDeg: Number(maxTurnDeg.toFixed(1)),
+    hazardClearanceM,
+    waypointCount: corridor.points.length,
+  }
+}
+
 /**
  * How far out the aircraft takes up station before it starts, as a multiple of
  * the standoff.
@@ -335,15 +390,17 @@ export interface GateLink {
 }
 
 /**
- * Shortest multi-hop paddock path over a farm's surveyed gate graph using BFS.
- * Enables moving a mob cleanly from Block 1 through Block 2/lane to Block 4
- * without inventing illegal fence crossings.
+ * Shortest multi-hop paddock path over a farm's surveyed gate graph.
+ * Uses Euclidean distance-weighted Dijkstra when `fieldCentroids` are supplied
+ * (preferring shorter walking distances over merely fewer hops), and falls back
+ * to unweighted BFS otherwise.
  */
 export function shortestGatePath(
   startFieldId: number,
   goalFieldId: number,
   links: GateLink[],
   blockedFieldIds: Set<number> = new Set(),
+  fieldCentroids?: Map<number, Vec>,
 ): { fieldIds: number[], gates: Vec[] } | null {
   if (startFieldId === goalFieldId)
     return { fieldIds: [startFieldId], gates: [] }
@@ -356,6 +413,47 @@ export function shortestGatePath(
     const b = adj.get(link.toFieldId) ?? []
     b.push({ next: link.fromFieldId, gate: link.gate })
     adj.set(link.toFieldId, b)
+  }
+
+  if (fieldCentroids && fieldCentroids.size > 0) {
+    interface Node {
+      id: number
+      cost: number
+      fieldIds: number[]
+      gates: Vec[]
+    }
+    const bestCost = new Map<number, number>([[startFieldId, 0]])
+    const open: Node[] = [{ id: startFieldId, cost: 0, fieldIds: [startFieldId], gates: [] }]
+
+    while (open.length > 0) {
+      open.sort((a, b) => a.cost - b.cost)
+      const cur = open.shift()!
+      if (cur.cost > (bestCost.get(cur.id) ?? Number.POSITIVE_INFINITY))
+        continue
+      if (cur.id === goalFieldId)
+        return { fieldIds: cur.fieldIds, gates: cur.gates }
+
+      const curPos = fieldCentroids.get(cur.id)
+      for (const edge of adj.get(cur.id) ?? []) {
+        if (edge.next !== goalFieldId && blockedFieldIds.has(edge.next))
+          continue
+        const nextPos = fieldCentroids.get(edge.next)
+        const hopCost = curPos && nextPos
+          ? distance(curPos, edge.gate) + distance(edge.gate, nextPos)
+          : 1
+        const nextCost = cur.cost + Math.max(hopCost, 1e-4)
+        if (nextCost < (bestCost.get(edge.next) ?? Number.POSITIVE_INFINITY)) {
+          bestCost.set(edge.next, nextCost)
+          open.push({
+            id: edge.next,
+            cost: nextCost,
+            fieldIds: [...cur.fieldIds, edge.next],
+            gates: [...cur.gates, edge.gate],
+          })
+        }
+      }
+    }
+    return null
   }
 
   const visited = new Set<number>([startFieldId])

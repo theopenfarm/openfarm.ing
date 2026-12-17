@@ -51,6 +51,8 @@ export interface TrackFilterResult {
   coastingCount: number
   /** Number of impossible ID-swap / teleport jumps rejected this tick. */
   rejectedJumps: number
+  /** Number of previously coasting tracks smoothly reacquired this tick. */
+  reacquiredCount: number
   /** 90th-percentile tracking uncertainty in metres (inflates standoff barrier). */
   uncertaintySigmaM: number
 }
@@ -88,6 +90,16 @@ export class TrackFilter {
     const seen = new Set<string | number>()
     let rejectedJumps = 0
     let coastingCount = 0
+    let reacquiredCount = 0
+
+    // Continuous-time equivalent alpha-beta gains so 5 Hz / 10 Hz onboard
+    // detectors match the exact physical smoothing time constant of 1 Hz.
+    const effAlpha = Math.abs(dt - 1) < 1e-6
+      ? this.alpha
+      : clamp(1 - (1 - this.alpha) ** dt, 0.04, 1.0)
+    const effBeta = Math.abs(dt - 1) < 1e-6
+      ? this.beta
+      : clamp(1 - (1 - this.beta) ** dt, 0.015, 0.9)
 
     const coastDecay = 0.80 ** dt
     const jumpDecay = 0.82 ** dt
@@ -124,6 +136,8 @@ export class TrackFilter {
       }
 
       // Predict position from previous smoothed velocity (units/tick).
+      const wasCoasting = existing.missedSeconds > 0
+      const gapTicks = Math.max(1, (dt + existing.missedSeconds) / dt)
       const predicted = add(existing.position, existing.velocity)
       const residual = sub(raw.position, predicted)
       const jumpM = distance(raw.position, existing.position) * metresPerUnit
@@ -141,9 +155,15 @@ export class TrackFilter {
         continue
       }
 
+      if (wasCoasting)
+        reacquiredCount++
+
       const prevVel = { ...existing.velocity }
-      const nextPos = add(predicted, scale(residual, this.alpha))
-      const nextVel = add(existing.velocity, scale(residual, this.beta))
+      const nextPos = add(predicted, scale(residual, effAlpha))
+      // Normalize velocity innovation across multi-tick occlusion gaps so
+      // reappearing from behind a tree/hedge never injects a fake 3x startle spike.
+      const velResidual = wasCoasting ? scale(residual, 1 / gapTicks) : residual
+      const nextVel = add(existing.velocity, scale(velResidual, effBeta))
       const residualM = distance(raw.position, predicted) * metresPerUnit
 
       existing.prevVelocity = prevVel
@@ -198,6 +218,7 @@ export class TrackFilter {
       tracks: output,
       coastingCount,
       rejectedJumps,
+      reacquiredCount,
       uncertaintySigmaM,
     }
   }

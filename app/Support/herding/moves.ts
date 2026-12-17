@@ -287,18 +287,23 @@ export function analyseHerdWelfareTrends(
   let recommendedProfile: PressureProfile | null = null
   let advisory = 'Recent moves stayed calm and within the mob welfare envelope.'
 
-  if (abortedCount >= 2 || avgEaseOffs >= 3.5) {
+  if (abortedCount >= 2 || avgEaseOffs >= 3.5 || (window.length >= 2 && avgPeakSplDb >= 51.5)) {
+    const acousticNote = avgPeakSplDb >= 51.5 ? ` and averaged ${avgPeakSplDb.toFixed(1)} dB(A)` : ''
     if (currentProfile === 'calm') {
       recommendedProfile = 'standard'
-      advisory = `This mob averaged ${avgEaseOffs.toFixed(1)} ease-offs (${abortedCount} aborted) across its last ${window.length} moves. Tighten pressure profile from calm to standard.`
+      advisory = `This mob averaged ${avgEaseOffs.toFixed(1)} ease-offs (${abortedCount} aborted)${acousticNote} across its last ${window.length} moves. Tighten pressure profile from calm to standard.`
     }
     else if (currentProfile === 'standard') {
       recommendedProfile = 'shy'
-      advisory = `This mob averaged ${avgEaseOffs.toFixed(1)} ease-offs (${abortedCount} aborted) across its last ${window.length} moves. Tighten pressure profile from standard to shy.`
+      advisory = `This mob averaged ${avgEaseOffs.toFixed(1)} ease-offs (${abortedCount} aborted)${acousticNote} across its last ${window.length} moves. Tighten pressure profile from standard to shy.`
     }
     else {
-      advisory = `This shy mob averaged ${avgEaseOffs.toFixed(1)} ease-offs (${abortedCount} aborted) recently. Consider manual droving or shorter blocks.`
+      advisory = `This shy mob averaged ${avgEaseOffs.toFixed(1)} ease-offs (${abortedCount} aborted)${acousticNote} recently. Consider manual droving or shorter blocks.`
     }
+  }
+  else if (window.length >= 5 && currentProfile === 'shy' && abortedCount === 0 && avgEaseOffs <= 0.4 && avgStragglerRate <= 0.02 && avgPeakSplDb <= 43) {
+    recommendedProfile = 'standard'
+    advisory = `${window.length} consecutive spotless quiet moves show strong habituation; this mob can safely step from shy to standard.`
   }
   else if (window.length >= 3 && abortedCount === 0 && avgEaseOffs <= 1.0 && avgStragglerRate <= 0.05) {
     advisory = `${window.length} consecutive calm moves with minimal ease-offs; mob shows strong drone habituation.`

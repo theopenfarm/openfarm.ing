@@ -8,7 +8,8 @@
 
 import type { World } from './sim'
 import { distanceToNearestRing, pointInRing, rng, vec } from './geometry'
-import { createSim, step, worldEnvelope } from './sim'
+import { createSim, RANDOM_FORMATIONS, step, worldEnvelope } from './sim'
+import { buildWelfareReport } from './welfare-report'
 
 export interface MonteCarloOptions {
   /** Number of deterministic seed trials to run (default 10). */
@@ -17,6 +18,8 @@ export interface MonteCarloOptions {
   windJitterMs?: number
   /** Perturb terrain slope by up to +-N degrees across trials. */
   slopeJitterDeg?: number
+  /** Cycle across all 5 paddock-wide random formations when true. */
+  randomFormations?: boolean
   /** Max ticks per trial. */
   maxTicks?: number
 }
@@ -33,7 +36,10 @@ export interface MonteCarloSummary {
   worstClosestM: number
   worstPeakSplDb: number
   worstDriveMinutes: number
+  maxPeakDistress: number
   maxEaseOffs: number
+  avgStockmanshipScore: number
+  minStockmanshipScore: number
   avgArrivedShare: number
   passRate: number
 }
@@ -61,7 +67,10 @@ export function verifyAcrossSeeds(
   let worstClosestM = Number.POSITIVE_INFINITY
   let worstPeakSplDb = 0
   let worstDriveMinutes = 0
+  let maxPeakDistress = 0
   let maxEaseOffs = 0
+  let scoreSum = 0
+  let minStockmanshipScore = 100
   let arrivedShareSum = 0
 
   for (let i = 0; i < trials; i++) {
@@ -82,11 +91,15 @@ export function verifyAcrossSeeds(
       seed: trialSeed,
       windMs,
       terrainSlopeDeg,
+      formation: options.randomFormations ? RANDOM_FORMATIONS[i % RANDOM_FORMATIONS.length] : baseWorld.formation,
     }
 
     let state = createSim(world)
+    let peakDistress = 0
     while (state.tick < maxTicks && state.status === 'driving') {
       state = step(state)
+      if (state.distress.peak > peakDistress)
+        peakDistress = state.distress.peak
       for (const hazard of world.hazards) {
         for (const a of state.animals) {
           if (pointInRing(vec(a.x, a.y), hazard.ring))
@@ -112,10 +125,35 @@ export function verifyAcrossSeeds(
     worstClosestM = Math.min(worstClosestM, state.closestApproachM)
     worstPeakSplDb = Math.max(worstPeakSplDb, state.peakReceivedSplDb)
     worstDriveMinutes = Math.max(worstDriveMinutes, state.driveMinutes)
+    maxPeakDistress = Math.max(maxPeakDistress, peakDistress)
     maxEaseOffs = Math.max(maxEaseOffs, state.easeOffs)
 
     const arrived = state.animals.filter(a => pointInRing(vec(a.x, a.y), world.toBlock)).length
     arrivedShareSum += arrived / Math.max(world.head, 1)
+
+    const report = buildWelfareReport({
+      status: state.status,
+      ticks: state.tick,
+      driveMinutes: Number(state.driveMinutes.toFixed(2)),
+      peakMobSpeedMs: Number(state.peakMobSpeedMs.toFixed(2)),
+      closestApproachM: Number(state.closestApproachM.toFixed(1)),
+      peakAltitudeM: Number(state.peakAltitudeM.toFixed(1)),
+      peakReceivedSplDb: Number(state.peakReceivedSplDb.toFixed(1)),
+      peakDroneSpeedMs: Number(state.peakDroneSpeedMs.toFixed(2)),
+      easeOffs: state.easeOffs,
+      speakerCues: state.memory.speakerCueCount,
+      observedFlightZoneM: state.memory.observedFlightZoneM,
+      peakDistress: Number(peakDistress.toFixed(3)),
+      stragglers: state.stragglers,
+      arrived,
+      abortReason: state.abort?.reason ?? '',
+      abortKind: state.abort?.kind ?? '',
+      standoffM: state.standoffM,
+      corridor: state.corridor,
+      state,
+    })
+    scoreSum += report.stockmanshipScore
+    minStockmanshipScore = Math.min(minStockmanshipScore, report.stockmanshipScore)
   }
 
   return {
@@ -130,7 +168,10 @@ export function verifyAcrossSeeds(
     worstClosestM: Number(worstClosestM.toFixed(1)),
     worstPeakSplDb: Number(worstPeakSplDb.toFixed(1)),
     worstDriveMinutes: Number(worstDriveMinutes.toFixed(2)),
+    maxPeakDistress: Number(maxPeakDistress.toFixed(2)),
     maxEaseOffs,
+    avgStockmanshipScore: Number((scoreSum / trials).toFixed(1)),
+    minStockmanshipScore,
     avgArrivedShare: Number((arrivedShareSum / trials).toFixed(3)),
     passRate: Number((arrivedCount / trials).toFixed(3)),
   }

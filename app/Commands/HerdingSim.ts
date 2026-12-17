@@ -1,11 +1,11 @@
 import type { CLI } from '@stacksjs/types'
 import type { LivestockSpecies, PressureProfile } from '../Support/herding/envelope'
-import type { World } from '../Support/herding/sim'
+import type { AnimalFormation, World } from '../Support/herding/sim'
 import process from 'node:process'
 import { ExitCode } from '@stacksjs/types'
 import { verifyAcrossSeeds } from '../Support/herding/monte-carlo'
 import { scenario, scenarios } from '../Support/herding/scenarios'
-import { run, runWithReport, worldEnvelope } from '../Support/herding/sim'
+import { RANDOM_FORMATIONS, run, runWithReport, worldEnvelope } from '../Support/herding/sim'
 
 /**
  * `buddy herding:sim`
@@ -30,6 +30,7 @@ interface HerdingSimOptions {
   skittish?: number
   fleet?: boolean
   seed?: number
+  formation?: string
   timeline?: boolean
   report?: boolean
   fuzz?: number
@@ -57,15 +58,18 @@ function applyOverrides(world: World, options: HerdingSimOptions): World {
     next.fleet = true
   if (options.seed != null && Number.isFinite(Number(options.seed)))
     next.seed = Math.floor(Number(options.seed))
+  if (options.formation && (options.formation === 'cluster' || (RANDOM_FORMATIONS as readonly string[]).includes(options.formation)))
+    next.formation = options.formation as AnimalFormation
   return next
 }
 
 function summaryRow(world: World, maxTicks: number): string {
   const envelope = worldEnvelope(world)
-  const outcome = run(world, maxTicks)
+  const { outcome, report } = runWithReport(world, maxTicks)
 
   return [
     world.slug.padEnd(19),
+    pad(`${report.stockmanshipScore}`, 5),
     outcome.status.padEnd(8),
     pad(`${(outcome.driveMinutes).toFixed(1)}m`, 6),
     pad(`${outcome.arrived}/${world.head}`, 8),
@@ -83,6 +87,7 @@ function summaryRow(world: World, maxTicks: number): string {
 
 const HEAD = [
   'scenario'.padEnd(19),
+  pad('score', 5),
   'result'.padEnd(8),
   pad('time', 6),
   pad('arrived', 8),
@@ -110,6 +115,7 @@ export default function (cli: CLI) {
     .option('--skittish <ratio>', 'Override flighty animal share (0..1)')
     .option('--fleet', 'Enable cooperative two-drone fleet mode', { default: false })
     .option('--seed <n>', 'Override deterministic RNG seed')
+    .option('--formation <name>', 'Override spatial formation (cluster|scattered|split_pockets|fence_drift|corner_grazing|wide_band)')
     .option('--timeline', 'Print the black-box narrative timeline for each scenario', { default: false })
     .option('--report', 'Print the TierSchG §3 compliance and health screening report', { default: false })
     .option('--fuzz <n>', 'Run a multi-seed Monte Carlo sweep across N seeds')
@@ -140,7 +146,7 @@ export default function (cli: CLI) {
         else {
           for (const s of summaries) {
             console.log(
-              `${s.scenario.padEnd(20)} trials=${s.trials} arrived=${s.arrivedCount} aborted=${s.abortedCount} roadTrespass=${s.roadTrespasses} standoffBreach=${s.standoffBreaches} noiseBreach=${s.noiseBreaches} obsBreach=${s.obstacleBreaches} worstClose=${s.worstClosestM}m worstSpl=${s.worstPeakSplDb}dB`,
+              `${s.scenario.padEnd(20)} trials=${s.trials} arrived=${s.arrivedCount} aborted=${s.abortedCount} avgScore=${s.avgStockmanshipScore} minScore=${s.minStockmanshipScore} roadTrespass=${s.roadTrespasses} standoffBreach=${s.standoffBreaches} noiseBreach=${s.noiseBreaches} obsBreach=${s.obstacleBreaches} worstClose=${s.worstClosestM}m worstSpl=${s.worstPeakSplDb}dB`,
             )
           }
         }

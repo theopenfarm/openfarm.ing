@@ -153,6 +153,59 @@ export class FlightRecorder {
     }
   }
 
+  /** Count how many times each stockdog maneuver was logged during the move. */
+  maneuverCounts(): Partial<Record<DogManeuver, number>> {
+    const counts: Partial<Record<DogManeuver, number>> = {}
+    for (const e of this.entries)
+      counts[e.maneuver] = (counts[e.maneuver] ?? 0) + 1
+    return counts
+  }
+
+  /** Structured summary of recorded black-box events for audits and dashboards. */
+  summaryStats(): {
+    totalEvents: number
+    easeOffEvents: number
+    speakerEvents: number
+    humanYieldEvents: number
+    peakAltitudeM: number
+    minClosestApproachM: number
+    peakReceivedSplDb: number
+    maneuvers: Partial<Record<DogManeuver, number>>
+  } {
+    let easeOffEvents = 0
+    let speakerEvents = 0
+    let humanYieldEvents = 0
+    let peakAltitudeM = 0
+    let minClosestApproachM = Number.POSITIVE_INFINITY
+    let peakReceivedSplDb = 0
+
+    for (const e of this.entries) {
+      if (e.kind === 'ease_off')
+        easeOffEvents++
+      else if (e.kind === 'speaker')
+        speakerEvents++
+      else if (e.kind === 'human_yield')
+        humanYieldEvents++
+      if (e.altitudeM > peakAltitudeM)
+        peakAltitudeM = e.altitudeM
+      if (e.closestApproachM < minClosestApproachM)
+        minClosestApproachM = e.closestApproachM
+      if (e.receivedSplDb > peakReceivedSplDb)
+        peakReceivedSplDb = e.receivedSplDb
+    }
+
+    return {
+      totalEvents: this.entries.length,
+      easeOffEvents,
+      speakerEvents,
+      humanYieldEvents,
+      peakAltitudeM,
+      minClosestApproachM: Number.isFinite(minClosestApproachM) ? minClosestApproachM : 0,
+      peakReceivedSplDb,
+      maneuvers: this.maneuverCounts(),
+    }
+  }
+
   /** Render a concise plain-text timeline suitable for CLI or audit logs. */
   formatTimeline(): string {
     return this.entries

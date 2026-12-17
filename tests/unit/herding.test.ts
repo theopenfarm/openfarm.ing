@@ -37,9 +37,10 @@ import {
   parseWeatherFromRequest,
 } from '../../app/Support/herding/moves'
 import { chooseBestFlankArc, dogStyleFor, minObservationAltitudeM } from '../../app/Support/herding/pilot'
-import { corridorClearanceM, planChainedCorridor, planCorridor, shortestGatePath } from '../../app/Support/herding/planner'
+import { corridorClearanceM, corridorMetrics, planChainedCorridor, planCorridor, shortestGatePath } from '../../app/Support/herding/planner'
 import { playgroundRun } from '../../app/Support/herding/playground'
-import { OPEN_CATEGORY_MAX_AGL_M, toFlightSetpoint } from '../../app/Support/herding/setpoint'
+import { FlightRecorder } from '../../app/Support/herding/recorder'
+import { MAX_HOVER_DESCENT_MS, MAX_QUIET_YAW_RATE_RAD_S, OPEN_CATEGORY_MAX_AGL_M, toFlightSetpoint } from '../../app/Support/herding/setpoint'
 import { createSim, runWithReport } from '../../app/Support/herding/sim'
 import { scenario } from '../../app/Support/herding/scenarios'
 import { expiryFrom, hasExpired, isTerminal, transition } from '../../app/Support/herding/state'
@@ -1036,5 +1037,192 @@ describe('Round 3: wind shear, downwash, FOV, 3D obstacles, SpatialGrid, chained
     expect(splitPg.status).toBe('arrived')
     expect(splitPg.arrived).toBe(40)
     expect(splitPg.stockmanshipScore).toBeGreaterThanOrEqual(90)
+  })
+
+  it('Round 7: hardens tracker occlusion/rate-invariance, setpoint aviation guards, 2-leg/cold/GNSS failsafe, weighted planner, recorder stats, trends, and Monte Carlo scores', () => {
+    // 1. TrackFilter post-occlusion velocity normalization & multi-Hz smoothness.
+    const tf = new TrackFilter()
+    tf.update([{ id: 1, position: vec(0.20, 0.50), velocity: vec(0.001, 0), turnRate: 0 }], METRES_PER_UNIT, 1)
+    // Coast 2 seconds behind a tree (animal moves calmly at 0.8 m/s = 0.001 units/s).
+    const c1 = tf.update([], METRES_PER_UNIT, 1)
+    expect(c1.coastingCount).toBe(1)
+    tf.update([], METRES_PER_UNIT, 1)
+    const reacquired = tf.update([{ id: 1, position: vec(0.203, 0.50), velocity: vec(0.001, 0), turnRate: 0 }], METRES_PER_UNIT, 1)
+    expect(reacquired.reacquiredCount).toBe(1)
+    const speedAfterReacq = Math.hypot(reacquired.tracks[0]!.velocity.x, reacquired.tracks[0]!.velocity.y) * METRES_PER_UNIT
+    expect(speedAfterReacq).toBeLessThan(1.4)
+
+    // 2. Setpoint BVI hover-descent cap, accel limit, yaw-rate limit, and obstacle-geofence climb escape.
+    const env = envelopeFor('standard')
+    const baseCmd = {
+      moveTo: vec(0.50, 0.50),
+      altitudeM: 20,
+      speedMs: 0.1,
+      verticalRateMs: -0.7,
+      standoffM: 35,
+      receivedSplDb: 44,
+      phase: 'drive' as const,
+      maneuver: 'balance_drive' as const,
+      speaker: { active: false, spl1mDb: 0, cue: 'none' as const },
+      visualStealth: { downwardLedsOff: true, strobeSuppressed: true },
+      distress: assessDistress([], METRES_PER_UNIT, 1),
+      abort: null,
+      arrived: false,
+    }
+    const bviSp = toFlightSetpoint(baseCmd, env, {
+      metresPerUnit: METRES_PER_UNIT,
+      currentDrone: vec(0.50, 0.50),
+      currentAltitudeM: 21,
+      currentYawRad: 0,
+      tickSeconds: 1,
+    }, vec(0.50, 0.60))
+    expect(bviSp.clampedBy).toContain('bvi_descent_cap')
+    expect(bviSp.velUpMs).toBeGreaterThanOrEqual(-MAX_HOVER_DESCENT_MS - 0.01)
+    expect(bviSp.clampedBy).toContain('yaw_rate')
+    expect(Math.abs(bviSp.yawRad)).toBeLessThanOrEqual(MAX_QUIET_YAW_RATE_RAD_S + 0.01)
+
+    const accelSp = toFlightSetpoint(
+      { ...baseCmd, moveTo: vec(0.503, 0.50) },
+      env,
+      {
+        metresPerUnit: METRES_PER_UNIT,
+        currentDrone: vec(0.50, 0.50),
+        currentVelMs: vec(0, 0),
+        currentAltitudeM: 25,
+        tickSeconds: 1,
+      },
+    )
+    expect(accelSp.clampedBy).toContain('horizontal_accel')
+    expect(Math.hypot(accelSp.velEastMs, accelSp.velNorthMs)).toBeLessThanOrEqual(env.maxAccelMs2 + 0.05)
+
+    // 3. Failsafe 2-leg wide-mob perimeter arc, crosswind & cold LiPo derating, GNSS & motor fault.
+    const wideMob = Array.from({ length: 40 }, (_, i) => vec(0.45 + (i % 8) * 0.015, 0.45 + Math.floor(i / 8) * 0.015))
+    const wideRth = planQuietDetourRth(vec(0.28, 0.50), vec(0.74, 0.50), wideMob, [], 35, 110, 2.8, METRES_PER_UNIT)
+    expect(wideRth.detoured).toBe(true)
+    expect(wideRth.waypoints.length).toBeGreaterThanOrEqual(3)
+
+    const warmFs = assessFailsafe({
+      drone: vec(0.3, 0.5),
+      dock: vec(0.7, 0.5),
+      altitudeM: 25,
+      animals: wideMob,
+      exclusions: [],
+      minStandoffM: 25,
+      maxAltitudeM: 110,
+      maxRetreatSpeedMs: 2.8,
+      metresPerUnit: METRES_PER_UNIT,
+      batteryPercent: 80,
+      windMs: vec(0, 6),
+      ambientTempC: 18,
+      heartbeatAgeSeconds: 0.5,
+    })
+    const coldFs = assessFailsafe({
+      drone: vec(0.3, 0.5),
+      dock: vec(0.7, 0.5),
+      altitudeM: 25,
+      animals: wideMob,
+      exclusions: [],
+      minStandoffM: 25,
+      maxAltitudeM: 110,
+      maxRetreatSpeedMs: 2.8,
+      metresPerUnit: METRES_PER_UNIT,
+      batteryPercent: 80,
+      windMs: vec(0, 6),
+      ambientTempC: -2,
+      heartbeatAgeSeconds: 0.5,
+    })
+    expect(coldFs.requiredReturnPercent).toBeGreaterThan(warmFs.requiredReturnPercent + 8)
+
+    const gnssHold = assessFailsafe({
+      drone: vec(0.3, 0.5),
+      dock: vec(0.7, 0.5),
+      altitudeM: 25,
+      animals: [],
+      exclusions: [],
+      minStandoffM: 25,
+      maxAltitudeM: 110,
+      maxRetreatSpeedMs: 2.8,
+      metresPerUnit: METRES_PER_UNIT,
+      batteryPercent: 80,
+      gnssAccuracyM: 5.0,
+      heartbeatAgeSeconds: 0.5,
+    })
+    expect(gnssHold.action).toBe('hold_calm')
+
+    const motorRth = assessFailsafe({
+      drone: vec(0.3, 0.5),
+      dock: vec(0.7, 0.5),
+      altitudeM: 25,
+      animals: [],
+      exclusions: [],
+      minStandoffM: 25,
+      maxAltitudeM: 110,
+      maxRetreatSpeedMs: 2.8,
+      metresPerUnit: METRES_PER_UNIT,
+      batteryPercent: 85,
+      motorFault: true,
+      heartbeatAgeSeconds: 0.5,
+    })
+    expect(motorRth.action).toBe('quiet_detour_rth')
+
+    // 4. Planner corridorMetrics and distance-weighted Dijkstra gate routing.
+    const corr = planCorridor({
+      fromBlock: [[0.08, 0.2], [0.45, 0.2], [0.45, 0.8], [0.08, 0.8]],
+      toBlock: [[0.55, 0.2], [0.92, 0.2], [0.92, 0.8], [0.55, 0.8]],
+      gate: vec(0.5, 0.5),
+      metresPerUnit: METRES_PER_UNIT,
+    })
+    const metrics = corridorMetrics(corr, [], METRES_PER_UNIT)
+    expect(metrics.distanceM).toBeGreaterThan(300)
+    expect(metrics.estimatedWalkMinutes).toBeGreaterThan(5)
+    expect(metrics.maxTurnDeg).toBeLessThan(15)
+
+    // Two 2-hop paths: 1 -> 2 -> 4 (short, 0.4 units) vs 1 -> 3 -> 4 (long, 1.4 units).
+    const centroids = new Map<number, ReturnType<typeof vec>>([
+      [1, vec(0.1, 0.5)],
+      [2, vec(0.3, 0.5)],
+      [3, vec(0.5, 0.95)],
+      [4, vec(0.5, 0.5)],
+    ])
+    const weighted = shortestGatePath(
+      1,
+      4,
+      [
+        { fromFieldId: 1, toFieldId: 3, gate: vec(0.3, 0.85) },
+        { fromFieldId: 3, toFieldId: 4, gate: vec(0.5, 0.75) },
+        { fromFieldId: 1, toFieldId: 2, gate: vec(0.2, 0.5) },
+        { fromFieldId: 2, toFieldId: 4, gate: vec(0.4, 0.5) },
+      ],
+      new Set(),
+      centroids,
+    )
+    expect(weighted?.fieldIds).toEqual([1, 2, 4])
+
+    // 5. FlightRecorder summaryStats, Monte Carlo Stockmanship stats, and habituated trend promotion.
+    const rec = new FlightRecorder()
+    const s0 = createSim(scenario('rotation')!)
+    rec.record(s0, 1)
+    const rStats = rec.summaryStats()
+    expect(rStats.totalEvents).toBeGreaterThanOrEqual(1)
+    expect(rStats.maneuvers.acclimate_hold).toBeGreaterThanOrEqual(1)
+
+    const mc = verifyAcrossSeeds(scenario('rotation')!, { trials: 2, windJitterMs: 0.5, slopeJitterDeg: 1 })
+    expect(mc.avgStockmanshipScore).toBeGreaterThanOrEqual(95)
+    expect(mc.minStockmanshipScore).toBeGreaterThanOrEqual(90)
+
+    const promo = analyseHerdWelfareTrends(
+      Array.from({ length: 5 }, () => ({ status: 'complete', easeOffs: 0, peakReceivedSplDb: 39, headBefore: 60, stragglers: 0 })),
+      'shy',
+    )
+    expect(promo.recommendedProfile).toBe('standard')
+
+    const loudTrend = analyseHerdWelfareTrends(
+      [
+        { status: 'complete', easeOffs: 1, peakReceivedSplDb: 52.2, headBefore: 40, stragglers: 0 },
+        { status: 'complete', easeOffs: 1, peakReceivedSplDb: 51.8, headBefore: 40, stragglers: 0 },
+      ],
+      'standard',
+    )
+    expect(loudTrend.recommendedProfile).toBe('shy')
   })
 })

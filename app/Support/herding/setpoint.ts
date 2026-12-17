@@ -28,8 +28,12 @@ export interface LocalFrame {
   airspaceObstacles?: AirspaceObstacle[]
   /** Current aircraft normalised position (for velocity computation). */
   currentDrone: Vec
+  /** Optional current horizontal velocity in m/s (+x East, +y South) for acceleration limiting. */
+  currentVelMs?: Vec
   /** Current aircraft altitude AGL in metres. */
   currentAltitudeM: number
+  /** Optional current nose/gimbal yaw in radians (0 = North, PI/2 = East) for smooth yaw-rate limiting. */
+  currentYawRad?: number
   /** Loop period in seconds. */
   tickSeconds: number
 }
@@ -61,6 +65,19 @@ export interface FlightSetpoint {
 
 /** EASA Open-category hard regulatory ceiling (metres AGL). */
 export const OPEN_CATEGORY_MAX_AGL_M = 120
+/** Maximum quiet nose/gimbal yaw rate (rad/s) to prevent rotor vortex spikes and tracker blur. */
+export const MAX_QUIET_YAW_RATE_RAD_S = 0.55
+/** Maximum straight-down near-hover descent speed (m/s) before BVI rotor slap becomes audible. */
+export const MAX_HOVER_DESCENT_MS = 0.22
+
+function wrapAngleRad(angle: number): number {
+  let a = angle
+  while (a > Math.PI)
+    a -= Math.PI * 2
+  while (a < -Math.PI)
+    a += Math.PI * 2
+  return a
+}
 
 /**
  * Convert a `PilotCommand` into a regulatory-clamped local ENU flight setpoint.
@@ -90,7 +107,7 @@ export function toFlightSetpoint(
   }
 
   const rawVz = (altAgl - frame.currentAltitudeM) / dt
-  const vz = clamp(rawVz, -envelope.maxDescentRateMs, envelope.maxClimbRateMs)
+  let vz = clamp(rawVz, -envelope.maxDescentRateMs, envelope.maxClimbRateMs)
   if (Math.abs(rawVz - vz) > 1e-3) {
     altAgl = clamp(frame.currentAltitudeM + vz * dt, envelope.minAltitudeM, maxAllowedAgl)
     clampedBy.push('vertical_rate')
@@ -98,7 +115,10 @@ export function toFlightSetpoint(
 
   // 2. Hard geofence containment and 3D vertical airspace obstacle clearance.
   let pos = { ...cmd.moveTo }
-  if (frame.airspaceObstacles) {
+  const pushOutsideAirspace = (): boolean => {
+    if (!frame.airspaceObstacles)
+      return false
+    let pushed = false
     for (const obs of frame.airspaceObstacles) {
       if (altAgl >= obs.maxHeightM + 10)
         continue
@@ -107,31 +127,69 @@ export function toFlightSetpoint(
       if (gapM < reqM) {
         const out = outwardNormalFromRing(pos, obs.ring)
         pos = add(pos, scale(out, (reqM + 2 - gapM) / frame.metresPerUnit))
+        pushed = true
         if (!clampedBy.includes('airspace_obstacle'))
           clampedBy.push('airspace_obstacle')
       }
     }
+    return pushed
   }
+
+  pushOutsideAirspace()
 
   if (frame.geofence && frame.geofence.length >= 3 && !pointInRing(pos, frame.geofence)) {
     pos = projectInsideRing(pos, frame.geofence, 0.005)
     clampedBy.push('geofence')
+
+    // If geofence projection pushed `pos` back inside a 3D obstacle clearance
+    // cylinder, prefer climbing vertically clear above the obstacle while
+    // respecting both vertical rate and EASA 120 m AGL limits.
+    if (frame.airspaceObstacles) {
+      for (const obs of frame.airspaceObstacles) {
+        const reqM = obs.clearanceM ?? 14
+        if (altAgl < obs.maxHeightM + 10 && distanceToNearestRing(pos, [obs.ring]) * frame.metresPerUnit < reqM) {
+          const climbTarget = Math.min(maxAllowedAgl, obs.maxHeightM + 10)
+          const escapeVz = clamp((climbTarget - frame.currentAltitudeM) / dt, 0, envelope.maxClimbRateMs)
+          altAgl = clamp(frame.currentAltitudeM + escapeVz * dt, envelope.minAltitudeM, maxAllowedAgl)
+          vz = (altAgl - frame.currentAltitudeM) / dt
+          if (!clampedBy.includes('airspace_climb_escape'))
+            clampedBy.push('airspace_climb_escape')
+        }
+      }
+    }
   }
 
-  // 3. Hard horizontal speed saturation.
+  // 3. Hard horizontal speed & acceleration saturation.
   const deltaUnits = sub(pos, frame.currentDrone)
-  const rawVelMs = scale(deltaUnits, frame.metresPerUnit / dt)
-  const rawSpeedMs = length(rawVelMs)
+  let rawVelMs = scale(deltaUnits, frame.metresPerUnit / dt)
   const maxSpeedMs = Math.max(envelope.maxRetreatSpeedMs, envelope.maxRepositionSpeedMs, envelope.maxApproachSpeedMs)
-  let velUnitsPerSec = scale(deltaUnits, 1 / dt)
-  if (rawSpeedMs > maxSpeedMs + 1e-4) {
-    const capped = scale(normalise(rawVelMs), maxSpeedMs)
-    velUnitsPerSec = scale(capped, 1 / frame.metresPerUnit)
-    pos = {
-      x: frame.currentDrone.x + velUnitsPerSec.x * dt,
-      y: frame.currentDrone.y + velUnitsPerSec.y * dt,
-    }
+  if (length(rawVelMs) > maxSpeedMs + 1e-4) {
+    rawVelMs = scale(normalise(rawVelMs), maxSpeedMs)
     clampedBy.push('horizontal_speed')
+  }
+
+  if (frame.currentVelMs) {
+    const dvMs = sub(rawVelMs, frame.currentVelMs)
+    const maxDvMs = envelope.maxAccelMs2 * dt
+    if (length(dvMs) > maxDvMs + 1e-4) {
+      rawVelMs = add(frame.currentVelMs, scale(normalise(dvMs), maxDvMs))
+      clampedBy.push('horizontal_accel')
+    }
+  }
+
+  const velUnitsPerSec = scale(rawVelMs, 1 / frame.metresPerUnit)
+  pos = {
+    x: frame.currentDrone.x + velUnitsPerSec.x * dt,
+    y: frame.currentDrone.y + velUnitsPerSec.y * dt,
+  }
+
+  // 4. BVI (Blade-Vortex Interaction) quiet descent guard: when near-hover
+  //    horizontal airspeed is low (< 0.6 m/s), cap vertical descent at 0.45 m/s
+  //    so the airframe never drops through its own rotor wash and slaps the herd.
+  if (vz < -MAX_HOVER_DESCENT_MS - 1e-3 && length(rawVelMs) < 0.6) {
+    vz = -MAX_HOVER_DESCENT_MS
+    altAgl = clamp(frame.currentAltitudeM + vz * dt, envelope.minAltitudeM, maxAllowedAgl)
+    clampedBy.push('bvi_descent_cap')
   }
 
   // Convert normalised field space (+x East, +y South) to local ENU (+x East, +y North).
@@ -141,13 +199,28 @@ export function toFlightSetpoint(
   const velNorthMs = -velUnitsPerSec.y * frame.metresPerUnit
   const groundMsl = frame.groundElevationM ?? 0
 
-  // Point nose/gimbal calmly toward the mob centroid.
-  let yawRad = 0
+  // Point nose/gimbal calmly toward the mob centroid with optional smooth yaw-rate limit.
+  let yawRad = frame.currentYawRad ?? 0
   if (mobCentroid) {
     const dEast = (mobCentroid.x - pos.x) * frame.metresPerUnit
     const dNorth = -(mobCentroid.y - pos.y) * frame.metresPerUnit
-    if (Math.hypot(dEast, dNorth) > 1e-3)
-      yawRad = Math.atan2(dEast, dNorth)
+    if (Math.hypot(dEast, dNorth) > 1e-3) {
+      const targetYaw = Math.atan2(dEast, dNorth)
+      if (frame.currentYawRad != null) {
+        const diff = wrapAngleRad(targetYaw - frame.currentYawRad)
+        const maxYawStep = MAX_QUIET_YAW_RATE_RAD_S * dt
+        if (Math.abs(diff) > maxYawStep + 1e-4) {
+          yawRad = wrapAngleRad(frame.currentYawRad + Math.sign(diff) * maxYawStep)
+          clampedBy.push('yaw_rate')
+        }
+        else {
+          yawRad = targetYaw
+        }
+      }
+      else {
+        yawRad = targetYaw
+      }
+    }
   }
 
   return {

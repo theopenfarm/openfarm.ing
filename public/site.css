@@ -355,7 +355,7 @@ a { color: inherit; }
 
   .nav-inner > a:first-child { margin-right: auto; }
 
-  /* Two classes deep on purpose: the markup carries Crosswind's `flex-1`,
+  /* Two classes deep on purpose: the markup carries ts-css's `flex-1`,
     whose `flex: 1 1 0%` shorthand overrode a bare `flex-basis` here, so the
     links never wrapped to their own row - they were squeezed to a sliver
     beside the CTA and clipped at the viewport edge. */
