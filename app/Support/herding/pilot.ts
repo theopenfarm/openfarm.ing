@@ -1671,12 +1671,14 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
         for (const a of activeAnimals)
           tailClearM = Math.min(tailClearM, dot(sub(a, view.gate), intoBlock) * metresPerUnit)
 
-        if (mobClearM >= desiredMobClearM && tailClearM >= desiredTailClearM) {
+        const defensiveClear = memory.defensiveMobDetected && tailClearM >= 30
+        if ((mobClearM >= desiredMobClearM && tailClearM >= desiredTailClearM) || defensiveClear) {
           arrived = true
         }
         else {
           memory.tailFinishSeconds += dt
-          if (memory.tailFinishSeconds >= 45)
+          const clearCapSec = memory.defensiveMobDetected ? 12 : 60
+          if (memory.tailFinishSeconds >= clearCapSec)
             arrived = true
         }
       }
