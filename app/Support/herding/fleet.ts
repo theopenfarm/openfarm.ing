@@ -142,6 +142,11 @@ export function commandFleet(
     }
   }
 
+  // Keep the cooperative driver's working altitude floor strictly elevated so
+  // dual-rotor energetic summing stays silently below the acoustic comfort band.
+  const quietDriverFloor = Math.min(envelope.maxAltitudeM, envelope.minAltitudeM + 6)
+  memory.driver.sessionMinAltitudeM = Math.max(memory.driver.sessionMinAltitudeM, quietDriverFloor)
+
   const driverCmd = command(
     {
       ...view,
