@@ -28,6 +28,10 @@
 import type { SimState, World } from './sim'
 import type { Envelope } from './envelope'
 import type { Ring } from './geometry'
+import { clamp, ringCentroid } from './geometry'
+
+export const DEFAULT_MAP_DURATION_S = 24
+export const MAP_HOLD_FRAMES = 3
 
 export interface HerdMapOptions {
   /** Accessible description. Required: the map carries real information. */
@@ -36,6 +40,8 @@ export interface HerdMapOptions {
   durationSeconds?: number
   /** Unique within a page, so two maps' gradients cannot collide. */
   id?: string
+  /** True when mounted inside the interactive playground scrubber deck. */
+  interactive?: boolean
 }
 
 /** Escape anything that reaches an attribute or a text node. */
@@ -133,7 +139,7 @@ export function sampleFrames(frames: SimState[], target = 32): SimState[] {
 }
 
 export function renderHerdMap(frames: SimState[], world: World, options: HerdMapOptions): string {
-  const { title, durationSeconds = 24, id = 'herd' } = options
+  const { title, durationSeconds = DEFAULT_MAP_DURATION_S, id = 'herd', interactive = false } = options
 
   if (frames.length === 0)
     return ''
@@ -141,8 +147,9 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   // Hold the final settled frame for ~2.1 s (3 extra keyframes) before the
   // SMIL loop restarts so visitors clearly see the arrived herd on the new
   // block rather than an instant snap back to tick 0.
-  const animFrames = frames.length >= 2
-    ? [...frames, frames[frames.length - 1]!, frames[frames.length - 1]!, frames[frames.length - 1]!]
+  const holdFrames = frames.length >= 2 ? MAP_HOLD_FRAMES : 0
+  const animFrames = holdFrames > 0
+    ? [...frames, ...Array.from({ length: holdFrames }, () => frames[frames.length - 1]!)]
     : frames
 
   const first = animFrames[0]!
@@ -153,9 +160,12 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   const scaleM = Number.isFinite(world.metresPerUnit) && world.metresPerUnit > 0 ? world.metresPerUnit : 1
 
   const parts: string[] = []
+  const interactiveAttrs = interactive
+    ? ` data-herd-interactive="1" data-duration="${durationSeconds}" data-frames="${frames.length}" data-hold="${holdFrames}"`
+    : ''
 
   parts.push(
-    `<svg class="herd-map" viewBox="-0.05 -0.05 1.10 1.10" role="img" aria-label="${esc(title)}"`,
+    `<svg class="herd-map" viewBox="-0.05 -0.05 1.10 1.10" role="img" aria-label="${esc(title)}"${interactiveAttrs}`,
     ' xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">',
     `<title>${esc(title)}</title>`,
   )
@@ -205,9 +215,11 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
 
   // The corridor: the route a farmer looked at before they authorised it.
   parts.push(
+    '<g class="herd-layer-corridor">',
     `<path class="herd-corridor-band" d="${linePath(first.corridor.points)}"`,
     ` stroke-width="${n(first.corridor.width)}"/>`,
     `<path class="herd-corridor" d="${linePath(first.corridor.points)}"/>`,
+    '</g>',
   )
 
   const gateClass = world.gateStatus === 'closed' ? 'herd-gate herd-gate-closed' : 'herd-gate'
@@ -280,7 +292,7 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     const wTrail: [number, number][] = frames.map(frame => [frame.wingman?.x ?? first.wingman!.x, frame.wingman?.y ?? first.wingman!.y])
     parts.push(
       '<g class="herd-wingman">',
-      `<path class="herd-flight-trail herd-wingman-trail" d="${linePath(wTrail)}"/>`,
+      `<path class="herd-flight-trail herd-layer-trail herd-wingman-trail" d="${linePath(wTrail)}"/>`,
       `<circle class="herd-drone herd-drone-wingman" cx="${n(wx[0]!)}" cy="${n(wy[0]!)}" r="0.008">`,
       track('cx', wx, durationSeconds),
       track('cy', wy, durationSeconds),
@@ -289,6 +301,47 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     )
   }
 
+  // Cartographic field annotations, wind vector, calibrated scale bar & north mark.
+  const fromCenter = ringCentroid(world.fromBlock)
+  const toCenter = ringCentroid(world.toBlock)
+  const scaleBarM = scaleM >= 500 ? 100 : 50
+  const scaleBarW = scaleBarM / scaleM
+  const gateText = world.gateStatus === 'closed'
+    ? 'GATE CLOSED'
+    : `GATE ${world.gateWidthM ?? 22} M`
+
+  parts.push('<g class="herd-layer-labels">')
+  parts.push(
+    `<text class="herd-map-label" x="${n(fromCenter.x)}" y="0.145" text-anchor="middle">FROM BLOCK · GRAZED</text>`,
+    `<text class="herd-map-label herd-map-label-to" x="${n(toCenter.x)}" y="0.145" text-anchor="middle">TO BLOCK · FRESH</text>`,
+    `<text class="herd-map-label herd-map-label-gate" x="${n(world.gate.x)}" y="${n(clamp(world.gate.y - 0.024, 0.08, 0.94))}" text-anchor="middle">${esc(gateText)}</text>`,
+  )
+
+  for (const hazard of world.hazards) {
+    const hc = ringCentroid(hazard.ring)
+    parts.push(
+      `<text class="herd-map-label herd-map-label-hazard" x="${n(hc.x)}" y="${n(hc.y + 0.007)}" text-anchor="middle">${esc(hazard.label.toUpperCase())}</text>`,
+    )
+  }
+
+  for (const obs of world.airspaceObstacles ?? []) {
+    const oc = ringCentroid(obs.ring)
+    parts.push(
+      `<text class="herd-map-label herd-map-label-hazard" x="${n(oc.x)}" y="${n(oc.y + 0.007)}" text-anchor="middle">${esc(`${obs.kind.toUpperCase()} ${obs.maxHeightM}M`)}</text>`,
+    )
+  }
+
+  // Calibrated ground scale bar along bottom margin + subtle north mark.
+  parts.push(
+    `<g class="herd-scale-bar" aria-hidden="true">`,
+    `<line x1="0.04" y1="1.015" x2="${n(0.04 + scaleBarW)}" y2="1.015"/>`,
+    '<line x1="0.04" y1="1.005" x2="0.04" y2="1.025"/>',
+    `<line x1="${n(0.04 + scaleBarW)}" y1="1.005" x2="${n(0.04 + scaleBarW)}" y2="1.025"/>`,
+    `<text class="herd-map-label" x="${n(0.04 + scaleBarW + 0.016)}" y="1.022">${scaleBarM} M</text>`,
+    '<text class="herd-map-label" x="0.96" y="1.022" text-anchor="end">N ^</text>',
+    '</g>',
+  )
+
   // Optional wind vector indicator in the upper-right corner.
   if (world.windMs && Math.hypot(world.windMs.x, world.windMs.y) > 0.5) {
     const mag = Math.hypot(world.windMs.x, world.windMs.y)
@@ -296,11 +349,13 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     const dy = (world.windMs.y / mag) * 0.045
     parts.push(
       `<g class="herd-wind" aria-label="Wind ${mag.toFixed(1)} m/s">`,
-      `<line x1="0.88" y1="0.08" x2="${n(0.88 + dx)}" y2="${n(0.08 + dy)}" stroke="currentColor" stroke-width="0.004"/>`,
-      `<circle cx="${n(0.88 + dx)}" cy="${n(0.08 + dy)}" r="0.005" fill="currentColor"/>`,
+      `<line x1="0.86" y1="0.075" x2="${n(0.86 + dx)}" y2="${n(0.075 + dy)}" stroke="currentColor" stroke-width="0.004"/>`,
+      `<circle cx="${n(0.86 + dx)}" cy="${n(0.075 + dy)}" r="0.005" fill="currentColor"/>`,
+      `<text class="herd-map-label" x="0.86" y="0.052" text-anchor="middle">WIND ${mag.toFixed(1)} M/S</text>`,
       '</g>',
     )
   }
+  parts.push('</g>')
 
   /*
    * The aircraft, its working distance and its height.
@@ -318,7 +373,8 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
 
   parts.push(
     '<g class="herd-aircraft">',
-    `<path class="herd-flight-trail" d="${linePath(droneTrail)}"/>`,
+    `<path class="herd-flight-trail herd-layer-trail" d="${linePath(droneTrail)}"/>`,
+    '<g class="herd-layer-rings">',
     `<circle class="herd-standoff" cx="${n(droneX[0]!)}" cy="${n(droneY[0]!)}" r="${n(standoff[0]!)}">`,
     track('cx', droneX, durationSeconds),
     track('cy', droneY, durationSeconds),
@@ -329,6 +385,7 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     track('cy', droneY, durationSeconds),
     track('r', altitude, durationSeconds),
     '</circle>',
+    '</g>',
     `<circle class="herd-drone" cx="${n(droneX[0]!)}" cy="${n(droneY[0]!)}" r="0.009">`,
     track('cx', droneX, durationSeconds),
     track('cy', droneY, durationSeconds),
@@ -402,4 +459,161 @@ export function renderTrace(series: TraceSeries[], options: { title: string, tic
 /** The envelope limits, for the strip chart's reference lines. */
 export function traceLimits(envelope: Envelope): { speed: number, altitude: number } {
   return { speed: envelope.maxMobSpeedMs, altitude: envelope.maxAltitudeM }
+}
+
+export interface InstrumentTraceLane {
+  key: string
+  label: string
+  unit: string
+  values: number[]
+  limit?: number
+  limitLabel?: string
+  /** Optional lower floor reference (e.g. minAltitudeM). */
+  floor?: number
+  /** Peak value across every tick (not just sampled frames). */
+  peakValue: number
+  /** Decimal digits for numeric display. */
+  decimals?: number
+}
+
+export interface TraceEventMarker {
+  /** Normalized 0..1 position along the run timeline. */
+  fraction: number
+  kind: 'ease_off' | 'human_yield' | 'abort'
+  label: string
+}
+
+function formatAxisClock(seconds: number): string {
+  const safe = Math.max(0, Math.round(seconds))
+  const m = Math.floor(safe / 60)
+  const s = safe % 60
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+/**
+ * Stacked 4-lane calibrated telemetry strip chart for the herding playground.
+ *
+ * Each physical quantity gets its own calibrated lane with its real unit,
+ * hard welfare limit line, measured peak, event markers, and a synchronized
+ * vertical playhead cursor driven by the playback scrubber.
+ */
+export function renderInstrumentTraces(
+  lanes: InstrumentTraceLane[],
+  options: {
+    title: string
+    totalSeconds: number
+    events?: TraceEventMarker[]
+  },
+): string {
+  const width = 600
+  const leftPad = 14
+  const rightPad = 14
+  const plotX = leftPad
+  const plotW = width - leftPad - rightPad
+  const laneH = 54
+  const laneGap = 10
+  const topPad = 10
+  const footerH = 24
+  const totalH = topPad + lanes.length * laneH + Math.max(0, lanes.length - 1) * laneGap + footerH
+
+  const parts: string[] = [
+    `<svg class="herd-instrument-trace" viewBox="0 0 ${width} ${totalH}" role="img" aria-label="${esc(options.title)}"`,
+    ` data-plot-x="${plotX}" data-plot-w="${plotW}" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">`,
+    `<title>${esc(options.title)}</title>`,
+  ]
+
+  const plotTopY = topPad
+  const plotBotY = totalH - footerH
+
+  lanes.forEach((lane, laneIdx) => {
+    const y0 = topPad + laneIdx * (laneH + laneGap)
+    const chartTop = y0 + 18
+    const chartBot = y0 + laneH - 5
+    const chartH = chartBot - chartTop
+    const key = safeId(lane.key, 'series')
+    const dec = lane.decimals ?? 1
+
+    let ceiling = Math.max(lane.limit ?? 0, lane.peakValue, 1e-6)
+    for (const v of lane.values) {
+      if (Number.isFinite(v) && v > ceiling)
+        ceiling = v
+    }
+    // Give 12% visual headroom above ceiling so lines near the limit stay distinct.
+    const yMax = ceiling * 1.12
+    const yFor = (val: number) => chartBot - clamp((Number.isFinite(val) ? val : 0) / yMax, 0, 1) * chartH
+
+    // Lane plate
+    parts.push(
+      `<rect class="herd-lane-bg" x="${plotX}" y="${y0}" width="${plotW}" height="${laneH}" rx="5"/>`,
+      `<text class="herd-lane-title" x="${plotX + 8}" y="${y0 + 12}">${esc(lane.label.toUpperCase())}</text>`,
+    )
+
+    const peakText = `PEAK ${lane.peakValue.toFixed(dec)} ${lane.unit}`
+    const limitText = lane.limit != null
+      ? `  |  ${lane.limitLabel ?? 'LIMIT'} ${lane.limit.toFixed(dec)} ${lane.unit}`
+      : ''
+    parts.push(
+      `<text class="herd-lane-stat" x="${plotX + plotW - 8}" y="${y0 + 12}" text-anchor="end">${esc(peakText + limitText)}</text>`,
+    )
+
+    // Optional floor reference line (e.g. minAltitudeM)
+    if (lane.floor != null && lane.floor > 0) {
+      const fy = yFor(lane.floor)
+      parts.push(`<line class="herd-lane-floor" x1="${plotX + 2}" y1="${fy.toFixed(1)}" x2="${plotX + plotW - 2}" y2="${fy.toFixed(1)}"/>`)
+    }
+
+    // Hard envelope limit line
+    if (lane.limit != null) {
+      const ly = yFor(lane.limit)
+      parts.push(`<line class="herd-trace-limit herd-trace-${key}" x1="${plotX + 2}" y1="${ly.toFixed(1)}" x2="${plotX + plotW - 2}" y2="${ly.toFixed(1)}"/>`)
+    }
+
+    // Shaded area + crisp polyline
+    if (lane.values.length > 0) {
+      const count = lane.values.length
+      const stepX = count > 1 ? plotW / (count - 1) : 0
+      const coords = lane.values.map((v, i) => ({
+        x: plotX + i * stepX,
+        y: yFor(v),
+      }))
+      const polyPoints = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ')
+      const areaD = [
+        `M ${coords[0]!.x.toFixed(1)} ${chartBot.toFixed(1)}`,
+        ...coords.map(c => `L ${c.x.toFixed(1)} ${c.y.toFixed(1)}`),
+        `L ${coords[coords.length - 1]!.x.toFixed(1)} ${chartBot.toFixed(1)} Z`,
+      ].join(' ')
+      parts.push(
+        `<path class="herd-lane-area herd-lane-area-${key}" d="${areaD}"/>`,
+        `<polyline class="herd-lane-line herd-trace-${key}" points="${polyPoints}"/>`,
+      )
+    }
+  })
+
+  // Event vertical tick markers (ease-offs, human yields, abort)
+  for (const ev of options.events ?? []) {
+    const ex = plotX + clamp(ev.fraction, 0, 1) * plotW
+    const cls = ev.kind === 'abort' ? 'herd-event-marker herd-event-abort' : 'herd-event-marker'
+    parts.push(
+      `<line class="${cls}" x1="${ex.toFixed(1)}" y1="${plotTopY}" x2="${ex.toFixed(1)}" y2="${plotBotY}">`,
+      `<title>${esc(ev.label)}</title>`,
+      '</line>',
+    )
+  }
+
+  // Synchronized vertical playhead cursor (moved live by playback scrubber)
+  parts.push(
+    `<line class="herd-trace-playhead" data-trace-playhead="1" x1="${plotX}" y1="${plotTopY}" x2="${plotX}" y2="${plotBotY}"/>`,
+  )
+
+  // Bottom time axis (00:00, midpoint, end)
+  const axisY = totalH - 8
+  const midSeconds = options.totalSeconds / 2
+  parts.push(
+    `<text class="herd-lane-axis" x="${plotX}" y="${axisY}">00:00</text>`,
+    `<text class="herd-lane-axis" x="${(plotX + plotW / 2).toFixed(1)}" y="${axisY}" text-anchor="middle">${formatAxisClock(midSeconds)}</text>`,
+    `<text class="herd-lane-axis" x="${plotX + plotW}" y="${axisY}" text-anchor="end">${formatAxisClock(options.totalSeconds)}</text>`,
+    '</svg>',
+  )
+
+  return parts.join('')
 }
