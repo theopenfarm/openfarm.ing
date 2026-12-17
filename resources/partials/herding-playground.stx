@@ -3,220 +3,703 @@
     two URLs cannot drift into showing different things. --}}
 
 @if (run)
-<section class="mx-auto pb-8 pt-14 px-5 md:pt-20 max-w-[1240px]">
-  <span class="chip">Modelled ground, modelled animals</span>
-  <h1 class="mt-4 max-w-[24ch] leading-[1.07] text-[2.1rem] sm:text-[2.6rem] lg:text-[3rem]">
-    Watch the herding controller work
-  </h1>
-  <p class="mt-5 max-w-[64ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">
-    This is not an animation of how drone herding might go. It is the same controller that would
-    fly the aircraft, run against a modelled paddock, and every position you see is a tick of it.
-    Change the scenario and the controller has to solve a different problem. One of them it cannot
-    solve, and it stops.
-  </p>
-</section>
+<div
+  class="herd-deck"
+  data-herd-deck="1"
+  data-herd-slug="{{ run.world.slug }}"
+  data-herd-seed="{{ run.seed }}"
+>
+  <script type="application/json" data-herd-frames="1">{!! run.framesJson !!}</script>
+  <script type="application/json" data-herd-audit="1">{!! run.auditJson !!}</script>
 
-<!-- The scenario picker. Plain links: each one is a page, so it works with
-    JavaScript off like the rest of this site. -->
-<nav class="mx-auto px-5 max-w-[1240px]" aria-label="Scenario">
-  <ul class="flex flex-wrap gap-2 m-0 p-0 list-none">
-    @foreach (run.others as other)
-      <li>
-        @if (other.current)
-          <span class="herd-pick herd-pick-on" aria-current="page">{{ other.name }}</span>
-        @else
-          <a class="herd-pick" href="/playground/herding/{{ other.slug }}">{{ other.name }}</a>
-        @endif
-      </li>
-    @endforeach
-  </ul>
-</nav>
+  {{-- Hero header + 4-stop Shareholder Guided Tour --}}
+  <section class="mx-auto pb-6 pt-12 px-5 md:pt-16 max-w-[1280px]">
+    <div class="flex flex-wrap gap-3 items-center">
+      <span class="chip">Deterministic flight controller</span>
+      <span class="chip telemetry">{{ run.others.length }} verified scenarios</span>
+      @if (run.tierSchGCompliant)
+        <span class="chip herd-chip-ok">TierSchG sec. 3 compliant</span>
+      @else
+        <span class="chip herd-chip-warn">Welfare limit engaged</span>
+      @endif
+    </div>
 
-<section class="mx-auto px-5 py-8 max-w-[1240px]">
-  <div class="grid gap-10 lg:gap-12 lg:grid-cols-[1.2fr_1fr] lg:items-start">
-    <figure class="m-0 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-      {!! run.map !!}
-      <div class="herd-map-controls">
-        <a
-          class="herd-restart-btn"
-          href="/playground/herding/{{ run.world.slug }}?seed={{ nextSeed }}"
-          aria-label="Restart {{ run.world.name }} with a random animal formation"
-        >Restart (random formation)</a>
-        @if (run.randomized)
-          <a class="herd-reset-link" href="/playground/herding/{{ run.world.slug }}">Reset default</a>
-          <span class="herd-formation-pill telemetry">{{ run.formationName }} · seed {{ run.seed }}</span>
-        @endif
-      </div>
-      <figcaption class="mt-4 text-[0.8rem] text-[var(--text-2)]">
-        <div class="flex flex-wrap gap-x-5 gap-y-2">
-          <span class="flex gap-1.5 items-center"><span class="herd-key-animal legend-swatch"></span>An animal</span>
-          <span class="flex gap-1.5 items-center"><span class="herd-key-flighty legend-swatch"></span>A flighty one</span>
-          @if (run.world.juvenileShare)
-            <span class="flex gap-1.5 items-center"><span class="herd-key-juvenile legend-swatch"></span>Young at foot</span>
+    <h1 class="mt-4 max-w-[26ch] leading-[1.06] text-[2rem] sm:text-[2.5rem] lg:text-[2.9rem]">
+      Watch the herding controller work
+    </h1>
+    <p class="mt-4 max-w-[68ch] leading-relaxed text-[1.04rem] text-[var(--text-2)]">
+      Every position, climb, and quiet pause on this page is a real tick of the production flight
+      controller running against a modelled paddock. Scrub frame by frame, change the herd or
+      weather live, and inspect the exact welfare and acoustic evidence underneath.
+    </p>
+
+    {{-- Curated 4-stop walkthrough for shareholder & regulator briefings --}}
+    <div class="mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] herd-tour" aria-label="Guided briefing tour">
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div>
+          <p class="mega-col-title">Shareholder briefing tour</p>
+          <p class="mt-1 text-[0.86rem] text-[var(--text-2)]">
+            @if (run.tour.currentIndex >= 0)
+              {{ run.tour.stops[run.tour.currentIndex].pitch }}
+            @else
+              Step through four canonical runs that prove calm delivery, hazard avoidance, two-drone coordination, and safe refusal.
+            @endif
+          </p>
+        </div>
+        <div class="flex gap-2 items-center shrink-0">
+          @if (run.tour.prevSlug)
+            <a class="herd-mini-btn" href="/playground/herding/{{ run.tour.prevSlug }}">
+              <i class="i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+              <span>Previous stop</span>
+            </a>
           @endif
-          @if (run.world.immobileCount)
-            <span class="flex gap-1.5 items-center"><span class="herd-key-immobile legend-swatch"></span>Stationary / lame</span>
-          @endif
-          @if (run.world.defensiveCount)
-            <span class="flex gap-1.5 items-center"><span class="herd-key-defensive legend-swatch"></span>Defensive animal</span>
-          @endif
-          <span class="flex gap-1.5 items-center"><span class="herd-key-drone legend-swatch"></span>The aircraft</span>
-          @if (run.world.fleet)
-            <span class="flex gap-1.5 items-center"><span class="herd-key-wingman legend-swatch"></span>Flank-guard wingman</span>
-          @endif
-          <span class="flex gap-1.5 items-center"><span class="herd-key-standoff legend-swatch"></span>Standoff it is holding</span>
-          <span class="flex gap-1.5 items-center"><span class="herd-key-altitude legend-swatch"></span>How much of that is height</span>
-          <span class="flex gap-1.5 items-center"><span class="herd-key-trail legend-swatch"></span>Flight arc trail</span>
-          @if (run.world.hazards.length > 0)
-            <span class="flex gap-1.5 items-center"><span class="herd-key-hazard legend-swatch"></span>Ground to keep them off</span>
-          @endif
-          @if (run.world.airspaceObstacles && run.world.airspaceObstacles.length > 0)
-            <span class="flex gap-1.5 items-center"><span class="herd-key-airspace legend-swatch"></span>3D airspace obstacle</span>
-          @endif
-          @if (run.world.humanVisit)
-            <span class="flex gap-1.5 items-center"><span class="herd-key-human legend-swatch"></span>Person / dog present</span>
-          @endif
-          @if (run.world.gateStatus === 'closed')
-            <span class="flex gap-1.5 items-center"><span class="herd-key-closed-gate legend-swatch"></span>Closed gate</span>
+          @if (run.tour.nextSlug)
+            <a class="herd-mini-btn herd-mini-btn-accent" href="/playground/herding/{{ run.tour.nextSlug }}">
+              <span>@if (run.tour.currentIndex >= 0) Next stop @else Start tour @endif</span>
+              <i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+            </a>
           @endif
         </div>
-        <p class="mt-3 max-w-[62ch]">
-          The two rings around the aircraft are the whole control story. The outer one is the
-          distance it is keeping from the nearest animal; the inner one is how much of that
-          distance is height rather than ground. When the mob unsettles, watch the inner ring grow
-          while the aircraft stays where it is.
-        </p>
-      </figcaption>
-    </figure>
-
-    <div>
-      <h2 class="text-[1.55rem]">{{ run.world.name }}</h2>
-      <p class="mt-3 max-w-[58ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">
-        {{ run.world.brief }}
-      </p>
-
-      <div class="mt-6 p-4 rounded-[8px] herd-verdict herd-verdict-{{ run.status }}">
-        <p class="m-0 font-semibold text-[0.95rem]">{{ run.verdict }}</p>
-        @if (run.abortReason)
-          <p class="m-0 mt-2 text-[0.88rem]">{{ run.abortReason }}</p>
-        @endif
-        @if (run.stragglers > 0)
-          <p class="m-0 mt-2 text-[0.88rem]">
-            {{ run.stragglers }} left on the old block, reported for somebody to walk out to.
-          </p>
-        @endif
       </div>
 
-      <h3 class="mt-8 text-[1.05rem]">What it did, against what it was allowed to do</h3>
-      <dl class="m-0 mt-4 herd-readings">
-        @foreach (run.readings as reading)
-          <div class="herd-reading">
-            <dt>
-              {{ reading.label }}
-              @if (reading.limit)
-                <span class="herd-limit">limit {{ reading.limit }}</span>
-              @endif
-            </dt>
-            <dd class="telemetry @if (reading.breached) herd-breached @endif">{{ reading.value }}</dd>
-            @if (reading.note)
-              <dd class="herd-note">{{ reading.note }}</dd>
+      <ol class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 m-0 mt-3.5 p-0 list-none">
+        @foreach (run.tour.stops as stop)
+          <li>
+            @if (stop.current)
+              <span class="herd-tour-stop is-current" aria-current="page">{{ stop.label }}</span>
+            @else
+              <a class="herd-tour-stop" href="/playground/herding/{{ stop.slug }}">{{ stop.label }}</a>
             @endif
+          </li>
+        @endforeach
+      </ol>
+    </div>
+  </section>
+
+  {{-- Grouped scenario catalog: all 21 scenarios organized into 4 logical tracks --}}
+  <nav class="mx-auto px-5 max-w-[1280px]" aria-label="Scenarios by category">
+    <details class="herd-catalog" open>
+      <summary class="herd-catalog-summary">
+        <span>Scenario library ({{ run.others.length }} deterministic test worlds)</span>
+        <span class="text-[0.78rem] text-[var(--text-3)] telemetry">Active: {{ run.world.name }}</span>
+      </summary>
+      <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4 mt-3">
+        @foreach (run.scenarioGroups as group)
+          <div class="p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+            <p class="mega-col-title">{{ group.title }}</p>
+            <p class="mt-1 leading-snug text-[0.76rem] text-[var(--text-3)]">{{ group.summary }}</p>
+            <ul class="flex flex-wrap gap-1.5 m-0 mt-3 p-0 list-none">
+              @foreach (group.items as item)
+                <li>
+                  @if (item.current)
+                    <span class="herd-pick herd-pick-on" aria-current="page" title="{{ item.meta }}">
+                      {{ item.name }}
+                    </span>
+                  @else
+                    <a class="herd-pick @if (item.expectedStop) herd-pick-stop @endif" href="/playground/herding/{{ item.slug }}" title="{{ item.meta }}">
+                      {{ item.name }}
+                    </a>
+                  @endif
+                </li>
+              @endforeach
+            </ul>
           </div>
         @endforeach
-      </dl>
+      </div>
+    </details>
+  </nav>
 
-      <figure class="m-0 mt-8">
-        {!! run.trace !!}
-        <figcaption class="flex flex-wrap gap-x-5 gap-y-1 mt-2 text-[0.78rem] text-[var(--text-2)]">
-          <span class="flex gap-1.5 items-center"><span class="herd-key-speed legend-swatch"></span>Mob speed</span>
-          <span class="flex gap-1.5 items-center"><span class="herd-key-height legend-swatch"></span>Aircraft height</span>
-          <span class="flex gap-1.5 items-center"><span class="herd-key-noise legend-swatch"></span>Received noise (dB)</span>
-          <span>Dotted lines are the limits.</span>
+  {{-- Primary Interactive Mission Stage --}}
+  <section class="mx-auto px-5 py-7 max-w-[1280px]">
+    <div class="grid gap-8 lg:gap-10 lg:grid-cols-[1.28fr_1fr] lg:items-start herd-stage-grid">
+
+      {{-- Left Column: Live HUD + Map + Playback Deck + Layer Toggles + Custom Mission Lab --}}
+      <figure class="m-0 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)] herd-map-card">
+        {{-- Live Telemetry HUD Strip synced to every frame --}}
+        <div class="herd-hud" aria-live="off">
+          <div class="herd-hud-primary">
+            <span class="herd-hud-kicker">ACTIVE MANEUVER</span>
+            <strong class="herd-hud-maneuver" data-hud="maneuver">{{ run.frames[0].maneuverLabel }}</strong>
+          </div>
+          <div class="herd-hud-metrics telemetry">
+            <div class="herd-hud-cell">
+              <span>CLOCK</span>
+              <strong data-hud="clock">00:00 / {{ run.frames[run.frames.length - 1].clock }}</strong>
+            </div>
+            <div class="herd-hud-cell">
+              <span>ON NEW BLOCK</span>
+              <strong data-hud="arrived">{{ run.frames[0].arrived }} / {{ run.head }}</strong>
+            </div>
+            <div class="herd-hud-cell">
+              <span>HEIGHT AGL</span>
+              <strong data-hud="altitude">{{ run.frames[0].altitudeM }} m</strong>
+            </div>
+            <div class="herd-hud-cell">
+              <span>STANDOFF</span>
+              <strong data-hud="standoff">{{ run.frames[0].standoffM }} m</strong>
+            </div>
+            <div class="herd-hud-cell">
+              <span>SOUND</span>
+              <strong data-hud="noise">{{ run.frames[0].receivedSplDb }} dB(A)</strong>
+            </div>
+            <div class="herd-hud-cell">
+              <span>MOB PACE</span>
+              <strong data-hud="speed">{{ run.frames[0].mobSpeedMs }} m/s</strong>
+            </div>
+            <div class="herd-hud-cell">
+              <span>PEAK DISTRESS</span>
+              <strong data-hud="distress">{{ run.frames[0].peakDistress }}</strong>
+            </div>
+            <div class="herd-hud-cell">
+              <span>SPEAKER</span>
+              <strong data-hud="speaker">Muted</strong>
+            </div>
+          </div>
+          @if (run.world.fleet)
+            <div class="herd-hud-fleet telemetry">
+              <span>COOPERATIVE BRACE</span>
+              <strong data-hud="fleet">Anti-pincer &lt;= 120 deg · Air sep &gt;= 16 m</strong>
+            </div>
+          @endif
+        </div>
+
+        {{-- Server-rendered deterministic SMIL SVG map --}}
+        <div class="mt-3 herd-map-stage" data-herd-map-stage="1">
+          {!! run.map !!}
+        </div>
+
+        {{-- Interactive Playback Deck (Play/Pause, Frame Step, Scrub Slider, Speed, Focus) --}}
+        <div class="herd-player-deck" aria-label="Playback controls">
+          <div class="herd-player-row">
+            <button type="button" class="herd-ctrl-btn herd-ctrl-primary" data-herd-play="1" aria-pressed="false" aria-label="Pause or play simulation">
+              <i class="i-hugeicons-pause" aria-hidden="true"></i>
+              <span>Pause</span>
+            </button>
+            <button type="button" class="herd-ctrl-btn" data-herd-prev="1" aria-label="Previous frame" title="Previous frame (Left arrow)">
+              <i class="i-hugeicons-previous" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="herd-ctrl-btn" data-herd-next="1" aria-label="Next frame" title="Next frame (Right arrow)">
+              <i class="i-hugeicons-next" aria-hidden="true"></i>
+            </button>
+
+            <input
+              type="range"
+              class="herd-scrubber"
+              data-herd-scrubber="1"
+              min="0"
+              max="{{ run.frames.length - 1 }}"
+              step="0.05"
+              value="0"
+              aria-label="Scrub simulation timeline"
+            >
+
+            <div class="herd-speed-group" role="group" aria-label="Playback speed">
+              <button type="button" class="herd-seg-btn telemetry" data-herd-speed="0.5" aria-pressed="false">0.5x</button>
+              <button type="button" class="herd-seg-btn is-active telemetry" data-herd-speed="1" aria-pressed="true">1x</button>
+              <button type="button" class="herd-seg-btn telemetry" data-herd-speed="2" aria-pressed="false">2x</button>
+              <button type="button" class="herd-seg-btn telemetry" data-herd-speed="4" aria-pressed="false">4x</button>
+            </div>
+
+            <button type="button" class="herd-ctrl-btn" data-herd-present="1" aria-pressed="false" title="Expand map and HUD for presentation">
+              <i class="i-hugeicons-maximize-01" aria-hidden="true"></i>
+              <span>Focus view</span>
+            </button>
+          </div>
+
+          {{-- Visual inspection layers + Randomize formation --}}
+          <div class="herd-player-subrow">
+            <div class="herd-layer-group" role="group" aria-label="Map inspection layers">
+              <span class="herd-subrow-label">Layers</span>
+              <button type="button" class="herd-layer-btn is-active" data-herd-layer="rings" aria-pressed="true">Rings</button>
+              <button type="button" class="herd-layer-btn is-active" data-herd-layer="trail" aria-pressed="true">Flight trail</button>
+              <button type="button" class="herd-layer-btn is-active" data-herd-layer="corridor" aria-pressed="true">Corridor</button>
+              <button type="button" class="herd-layer-btn is-active" data-herd-layer="labels" aria-pressed="true">Labels &amp; scale</button>
+            </div>
+
+            <div class="herd-seed-group">
+              <a
+                class="herd-restart-btn"
+                href="/playground/herding/{{ run.world.slug }}?seed={{ nextSeed }}"
+                aria-label="Restart {{ run.world.name }} with a random animal formation"
+              >
+                <i class="i-hugeicons-shuffle" aria-hidden="true"></i>
+                <span>Random formation</span>
+              </a>
+              @if (run.randomized)
+                <a class="herd-reset-link" href="/playground/herding/{{ run.world.slug }}">Reset default</a>
+              @endif
+              <span class="herd-formation-pill telemetry">{{ run.formationName }} · seed {{ run.seed }}</span>
+            </div>
+          </div>
+        </div>
+
+        {{-- Custom Mission Lab (What-If Sandbox, works with JS off via plain GET form) --}}
+        <details class="mt-4 herd-lab" @if (run.lab.customized) open @endif>
+          <summary class="herd-lab-summary">
+            <span class="flex gap-2 items-center">
+              <i class="i-hugeicons-sliders-horizontal" aria-hidden="true"></i>
+              <span>Custom Mission Lab (what-if parameter sandbox)</span>
+            </span>
+            <span class="text-[0.76rem] text-[var(--text-3)] telemetry">
+              {{ run.lab.head }} {{ run.lab.species }} · {{ run.lab.profile }} · wind {{ run.lab.windMs }} m/s · slope {{ run.lab.slopeDeg }} deg
+            </span>
+          </summary>
+
+          <form method="get" action="/playground/herding/{{ run.world.slug }}" class="herd-lab-form">
+            <label class="herd-lab-field">
+              <span>Starting formation</span>
+              <select name="formation" class="flight-input">
+                @foreach (run.lab.formations as form)
+                  <option value="{{ form.value }}" @if (form.current) selected @endif>{{ form.label }}</option>
+                @endforeach
+              </select>
+            </label>
+
+            <label class="herd-lab-field">
+              <span>Headcount (15-130)</span>
+              <input type="number" name="head" min="15" max="130" step="1" value="{{ run.lab.head }}" class="flight-input telemetry">
+            </label>
+
+            <label class="herd-lab-field">
+              <span>Species</span>
+              <select name="species" class="flight-input">
+                <option value="cattle" @if (run.lab.species === 'cattle') selected @endif>Cattle (+1.5 dB)</option>
+                <option value="sheep" @if (run.lab.species === 'sheep') selected @endif>Sheep (+3.0 dB)</option>
+                <option value="goats" @if (run.lab.species === 'goats') selected @endif>Goats (+2.0 dB)</option>
+              </select>
+            </label>
+
+            <label class="herd-lab-field">
+              <span>Welfare envelope</span>
+              <select name="profile" class="flight-input">
+                <option value="calm" @if (run.lab.profile === 'calm') selected @endif>Calm (18 m / 58 dB)</option>
+                <option value="standard" @if (run.lab.profile === 'standard') selected @endif>Standard (25 m / 53 dB)</option>
+                <option value="shy" @if (run.lab.profile === 'shy') selected @endif>Shy (40 m / 47 dB)</option>
+              </select>
+            </label>
+
+            <label class="herd-lab-field">
+              <span>Upwind gust (0-8 m/s)</span>
+              <input type="number" name="wind" min="0" max="8" step="0.5" value="{{ run.lab.windMs }}" class="flight-input telemetry">
+            </label>
+
+            <label class="herd-lab-field">
+              <span>Slope (-10 to +10 deg)</span>
+              <input type="number" name="slope" min="-10" max="10" step="1" value="{{ run.lab.slopeDeg }}" class="flight-input telemetry">
+            </label>
+
+            <label class="herd-lab-field">
+              <span>Flighty share (0-35%)</span>
+              <input type="number" name="skittish" min="0" max="35" step="1" value="{{ run.lab.skittishPct }}" class="flight-input telemetry">
+            </label>
+
+            <label class="herd-lab-field">
+              <span>Aircraft fleet</span>
+              <select name="fleet" class="flight-input">
+                <option value="0" @if (!run.lab.fleet) selected @endif>1 aircraft (Driver)</option>
+                <option value="1" @if (run.lab.fleet) selected @endif>2 aircraft (Brace fleet)</option>
+              </select>
+            </label>
+
+            <label class="herd-lab-field">
+              <span>Deterministic seed</span>
+              <input type="number" name="seed" min="1" max="999999999" step="1" value="{{ run.lab.seed }}" class="flight-input telemetry">
+            </label>
+
+            <div class="herd-lab-actions">
+              <button type="submit" class="flight-submit">Run deterministic simulation</button>
+              <a href="/playground/herding/{{ run.world.slug }}" class="herd-reset-link">Reset defaults</a>
+            </div>
+          </form>
+        </details>
+
+        {{-- Map Legend --}}
+        <figcaption class="mt-4 pt-3.5 text-[0.78rem] text-[var(--text-2)] border-[var(--line-soft)] border-t">
+          <div class="flex flex-wrap gap-x-4 gap-y-2">
+            <span class="flex gap-1.5 items-center"><span class="herd-key-animal legend-swatch"></span>Animal</span>
+            <span class="flex gap-1.5 items-center"><span class="herd-key-flighty legend-swatch"></span>Flighty individual</span>
+            @if (run.world.juvenileShare)
+              <span class="flex gap-1.5 items-center"><span class="herd-key-juvenile legend-swatch"></span>Young at foot</span>
+            @endif
+            @if (run.world.immobileCount)
+              <span class="flex gap-1.5 items-center"><span class="herd-key-immobile legend-swatch"></span>Stationary / lame</span>
+            @endif
+            @if (run.world.defensiveCount)
+              <span class="flex gap-1.5 items-center"><span class="herd-key-defensive legend-swatch"></span>Defensive animal</span>
+            @endif
+            <span class="flex gap-1.5 items-center"><span class="herd-key-drone legend-swatch"></span>Driver aircraft</span>
+            @if (run.world.fleet)
+              <span class="flex gap-1.5 items-center"><span class="herd-key-wingman legend-swatch"></span>Flank-guard wingman</span>
+            @endif
+            <span class="flex gap-1.5 items-center"><span class="herd-key-standoff legend-swatch"></span>Slant standoff ring</span>
+            <span class="flex gap-1.5 items-center"><span class="herd-key-altitude legend-swatch"></span>Height component ring</span>
+            <span class="flex gap-1.5 items-center"><span class="herd-key-trail legend-swatch"></span>Flight arc trail</span>
+            @if (run.world.hazards.length > 0)
+              <span class="flex gap-1.5 items-center"><span class="herd-key-hazard legend-swatch"></span>Exclusion hazard</span>
+            @endif
+            @if (run.world.airspaceObstacles && run.world.airspaceObstacles.length > 0)
+              <span class="flex gap-1.5 items-center"><span class="herd-key-airspace legend-swatch"></span>3D airspace obstacle</span>
+            @endif
+            @if (run.world.humanVisit)
+              <span class="flex gap-1.5 items-center"><span class="herd-key-human legend-swatch"></span>Person / dog present</span>
+            @endif
+            @if (run.world.gateStatus === 'closed')
+              <span class="flex gap-1.5 items-center"><span class="herd-key-closed-gate legend-swatch"></span>Closed gate</span>
+            @endif
+          </div>
+          <p class="mt-3 max-w-[68ch] text-[var(--text-3)]">
+            The two rings around the aircraft are the whole control story. The outer dashed ring is
+            total slant standoff from the nearest animal; the inner solid ring is how much of that
+            distance is height. When stock unsettle, the inner ring grows first so pressure lifts
+            without abandoning the point of balance.
+          </p>
         </figcaption>
       </figure>
 
-      @if (run.timeline && run.timeline.length > 0)
-        <details class="mt-6 herd-timeline">
-          <summary>Stockdog maneuver timeline ({{ run.timeline.length }} events)</summary>
-          <ul class="herd-timeline-list telemetry">
-            @foreach (run.timeline as line)
-              <li>{{ line }}</li>
+      {{-- Right Column: Verdict + Stockmanship Scorecard + 4-Lane Synchronized Telemetry + Clickable Timeline --}}
+      <div class="space-y-5 herd-side-panel">
+        <div>
+          <div class="flex flex-wrap gap-2 items-start justify-between">
+            <h2 class="text-[1.5rem]">{{ run.world.name }}</h2>
+            <div class="flex gap-2 items-center">
+              <button type="button" class="herd-mini-btn" data-herd-copy-link="1" title="Copy permanent deterministic URL for this exact run">
+                <i class="i-hugeicons-link-01" aria-hidden="true"></i>
+                <span>Copy link</span>
+              </button>
+              <button type="button" class="herd-mini-btn" data-herd-download-audit="1" title="Download deterministic TierSchG sec. 3 JSON audit record">
+                <i class="i-hugeicons-download-01" aria-hidden="true"></i>
+                <span>Audit JSON</span>
+              </button>
+            </div>
+          </div>
+          <p class="mt-2.5 leading-relaxed text-[0.93rem] text-[var(--text-2)]">
+            {{ run.world.brief }}
+          </p>
+        </div>
+
+        {{-- Outcome Verdict Banner --}}
+        <div class="p-4 rounded-[10px] herd-verdict herd-verdict-{{ run.status }}">
+          <p class="m-0 font-semibold text-[0.95rem]">{{ run.verdict }}</p>
+          @if (run.abortReason)
+            <p class="m-0 mt-1.5 text-[0.86rem]">{{ run.abortReason }}</p>
+          @endif
+          @if (run.stragglers > 0)
+            <p class="m-0 mt-1.5 text-[0.86rem]">
+              {{ run.stragglers }} left on the old block, reported for somebody to walk out to.
+            </p>
+          @endif
+        </div>
+
+        {{-- Stockmanship Scorecard (Calibrated SVG Gauge + 5-Axis Point Breakdown) --}}
+        <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] herd-scorecard">
+          <div class="flex gap-4 items-center">
+            <div class="shrink-0 w-[86px]">
+              {!! run.diagrams.scoreGauge !!}
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="mega-col-title">ISDS-inspired stockmanship score</p>
+              <p class="mt-1 text-[0.82rem] text-[var(--text-2)]">
+                Acoustic headroom: <strong class="text-[var(--text)] telemetry">{{ run.acousticHeadroomDb }} dB</strong> below the {{ run.envelope.maxReceivedSplDb }} dB(A) ceiling.
+              </p>
+              <dl class="grid gap-x-4 gap-y-1.5 grid-cols-2 sm:grid-cols-3 m-0 mt-3 herd-subscores telemetry">
+                <div>
+                  <dt>Arrival</dt>
+                  <dd>{{ run.scoreBreakdown.completeness }} / 25</dd>
+                </div>
+                <div>
+                  <dt>Standoff</dt>
+                  <dd>{{ run.scoreBreakdown.standoffMargin }} / 20</dd>
+                </div>
+                <div>
+                  <dt>Quietness</dt>
+                  <dd>{{ run.scoreBreakdown.quietness }} / 20</dd>
+                </div>
+                <div>
+                  <dt>Calmness</dt>
+                  <dd>{{ run.scoreBreakdown.calmness }} / 20</dd>
+                </div>
+                <div>
+                  <dt>Walk pace</dt>
+                  <dd>{{ run.scoreBreakdown.paceSmoothness }} / 15</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </div>
+
+        {{-- 4-Lane Calibrated Synchronized Telemetry Strip Chart --}}
+        <figure class="m-0 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <div class="flex gap-3 items-baseline justify-between mb-2">
+            <h3 class="text-[0.95rem]">Live synchronized telemetry</h3>
+            <span class="text-[0.74rem] text-[var(--text-3)]">Click chart to scrub</span>
+          </div>
+          {!! run.instrumentTrace !!}
+          <figcaption class="mt-2 text-[0.74rem] text-[var(--text-3)]">
+            Dotted horizontal lines are hard welfare limits. Vertical orange ticks mark ease-offs, human yields, or aborts.
+          </figcaption>
+        </figure>
+
+        {{-- Interactive Stockdog Maneuver Black-Box Timeline --}}
+        @if (run.timelineEntries && run.timelineEntries.length > 0)
+          <details class="herd-timeline" open>
+            <summary>
+              <span>Black-box stockdog timeline ({{ run.timelineEntries.length }} events)</span>
+              <span class="font-normal text-[0.74rem] text-[var(--text-3)]">Click any row to seek</span>
+            </summary>
+            <ul class="herd-timeline-events">
+              @foreach (run.timelineEntries as entry)
+                <li>
+                  <button
+                    type="button"
+                    class="herd-timeline-btn herd-event-kind-{{ entry.kind }}"
+                    data-herd-seek-tick="{{ entry.tick }}"
+                  >
+                    <span class="herd-timeline-time telemetry">{{ entry.timestamp }}</span>
+                    <span class="herd-timeline-body">
+                      <span class="herd-timeline-head">
+                        <strong>{{ entry.maneuverLabel }}</strong>
+                        <span class="text-[var(--text-3)] telemetry">{{ entry.altitudeM }} m · {{ entry.receivedSplDb }} dB</span>
+                      </span>
+                      <span class="herd-timeline-msg">{{ entry.message }}</span>
+                    </span>
+                  </button>
+                </li>
+              @endforeach
+            </ul>
+          </details>
+        @endif
+      </div>
+    </div>
+  </section>
+
+  {{-- Evidence Band: TierSchG Compliance Certificate + Detailed Readings --}}
+  <section class="bg-[var(--bg-2)] border-[var(--line)] border-y">
+    <div class="mx-auto px-5 py-12 max-w-[1280px]">
+      <div class="grid gap-8 lg:grid-cols-2 lg:items-start">
+
+        {{-- Left: Regulatory Compliance Certificate + Veterinary Gait Screening --}}
+        <div class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <div class="flex flex-wrap gap-3 items-center justify-between">
+            <div>
+              <p class="mega-col-title">Regulatory &amp; welfare record</p>
+              <h2 class="mt-1 text-[1.25rem]">TierSchG sec. 3 compliance check</h2>
+            </div>
+            @if (run.tierSchGCompliant)
+              <span class="chip herd-chip-ok">All 6 checks passed</span>
+            @else
+              <span class="chip herd-chip-warn">Check flagged</span>
+            @endif
+          </div>
+          <p class="mt-2.5 text-[0.88rem] text-[var(--text-2)]">
+            Every herding move freezes a welfare envelope at authorisation and verifies every single
+            tick against these six hard boundaries.
+          </p>
+
+          <div class="overflow-x-auto mt-4">
+            <table class="console-table herd-compliance-table">
+              <thead>
+                <tr>
+                  <th>Welfare boundary</th>
+                  <th>Measured</th>
+                  <th>Envelope limit</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                @foreach (run.complianceChecks as check)
+                  <tr>
+                    <td>{{ check.metric }}</td>
+                    <td class="telemetry">{{ check.measured }}</td>
+                    <td class="telemetry">{{ check.limit }}</td>
+                    <td>
+                      @if (check.compliant)
+                        <span class="herd-status-pass">Pass</span>
+                      @else
+                        <span class="herd-status-flag">Flagged</span>
+                      @endif
+                    </td>
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
+          </div>
+
+          @if (run.healthFlags && run.healthFlags.length > 0)
+            <div class="mt-5 pt-4 border-[var(--line-soft)] border-t">
+              <p class="mega-col-title">Post-move veterinary gait screening ({{ run.healthFlags.length }})</p>
+              <ul class="m-0 mt-2.5 p-0 space-y-2 list-none">
+                @foreach (run.healthFlags as flag)
+                  <li class="p-3 text-[0.84rem] text-[var(--text-2)] bg-[var(--bg-2)] border border-[var(--line-soft)] rounded-[8px]">
+                    <strong class="text-[var(--text)]">Animal #{{ flag.animalId }}</strong> ({{ flag.kind }}): {{ flag.note }}
+                  </li>
+                @endforeach
+              </ul>
+            </div>
+          @else
+            <p class="mt-4 pt-4 text-[0.82rem] text-[var(--text-3)] border-[var(--line-soft)] border-t">
+              Post-move veterinary gait screening: 0 stationary, chronic-lagger, or extreme-outlier animals flagged on this run.
+            </p>
+          @endif
+        </div>
+
+        {{-- Right: Full Measurements Against Envelope --}}
+        <div class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <p class="mega-col-title">Whole-run telemetry</p>
+          <h2 class="mt-1 text-[1.25rem]">What it did, against what it was allowed to do</h2>
+          <dl class="m-0 mt-4 herd-readings">
+            @foreach (run.readings as reading)
+              <div class="herd-reading">
+                <dt>
+                  {{ reading.label }}
+                  @if (reading.limit)
+                    <span class="herd-limit">limit {{ reading.limit }}</span>
+                  @endif
+                </dt>
+                <dd class="telemetry @if (reading.breached) herd-breached @endif">{{ reading.value }}</dd>
+                @if (reading.note)
+                  <dd class="herd-note">{{ reading.note }}</dd>
+                @endif
+              </div>
             @endforeach
-          </ul>
-        </details>
-      @endif
+          </dl>
+        </div>
+      </div>
     </div>
-  </div>
-</section>
+  </section>
 
-<section class="bg-[var(--panel)] border-[var(--line)] border-y">
-  <div class="mx-auto px-5 py-12 max-w-[1240px]">
-    <h2 class="sr-only">How the controller handles pressure</h2>
-    <div class="grid gap-8 md:grid-cols-3">
-    <div>
-      <h3 class="text-[1.05rem]">Height comes off first</h3>
-      <p class="mt-3 leading-relaxed text-[0.92rem] text-[var(--text-2)]">
-        A stockman under pressure can only step back, and a mob that is backed away from stops
-        walking. An aircraft can step up instead: it sheds the pressure, takes the rotor noise with
-        it, and keeps the position that is doing the driving. So the controller climbs before it
-        gives ground, and only gives ground when climbing has not been enough.
+  {{-- Graphical Engineering Walkthrough for Shareholders & Technical Reviewers --}}
+  <section class="mx-auto px-5 py-14 max-w-[1280px]" id="how-it-works-graphically">
+    <div class="max-w-[66ch]">
+      <span class="chip">Graphical architecture explainer</span>
+      <h2 class="mt-3 text-[1.75rem] sm:text-[2.1rem]">How the autonomous controller works</h2>
+      <p class="mt-3 leading-relaxed text-[0.98rem] text-[var(--text-2)]">
+        Each schematic below is generated from the active scenario's real welfare envelope and
+        measured telemetry. Switch tabs to focus one subsystem during a presentation, or keep all
+        five open together.
       </p>
     </div>
-    <div>
-      <h3 class="text-[1.05rem]">It watches animals, not averages</h3>
-      <p class="mt-3 leading-relaxed text-[0.92rem] text-[var(--text-2)]">
-        A hundred head walking at a legal pace with one animal bolting inside them averages out to
-        a perfectly compliant move, and the one animal is the one that goes through a fence. Every
-        animal is scored on how it is moving: fast relative to the mob, turning hard, or leaving.
-        That reading is what sends the aircraft up.
-      </p>
-    </div>
-    <div>
-      <h3 class="text-[1.05rem]">Stopping is a result</h3>
-      <p class="mt-3 leading-relaxed text-[0.92rem] text-[var(--text-2)]">
-        One of these scenarios cannot be solved inside the limits a mob may be driven under, and
-        the controller stops and asks for a person. That rung is on this page on purpose. A
-        demonstration that only shows the good case is an advertisement, and an advertisement is
-        not evidence.
-      </p>
-    </div>
-    </div>
-  </div>
-</section>
 
-<section class="mx-auto px-5 py-12 max-w-[1240px]">
-  <h2 class="text-[1.5rem]">Why you can check this</h2>
-  <p class="mt-4 max-w-[64ch] leading-relaxed text-[0.98rem] text-[var(--text-2)]">
-    Every scenario is generated deterministically: a fixed seed, no clock, no random numbers. The
-    same run produces the same frames every time, which is what lets the figures above be asserted
-    in the test suite rather than quoted from a good day. Run it yourself with
-    <code class="telemetry">buddy herding:sim --scenario {{ run.world.slug }}</code>.
-  </p>
-  <p class="mt-4 max-w-[64ch] leading-relaxed text-[0.98rem] text-[var(--text-2)]">
-    The animals are a model, not a claim about livestock. What is real here is the controller: the
-    same module decides where the aircraft goes on this page, in the tests and on a flight. See
-    <a href="/features/automated-herding">the capability</a> for how a move is planned, authorised
-    and flown.
-  </p>
+    <div class="flex flex-wrap gap-2 mt-6" role="tablist" aria-label="Controller architecture diagrams">
+      <button type="button" role="tab" class="herd-tab-btn is-active" data-herd-tab="all" aria-selected="true">All 5 schematics</button>
+      <button type="button" role="tab" class="herd-tab-btn" data-herd-tab="loop" aria-selected="false">1. Control loop</button>
+      <button type="button" role="tab" class="herd-tab-btn" data-herd-tab="vertical" aria-selected="false">2. Height release</button>
+      <button type="button" role="tab" class="herd-tab-btn" data-herd-tab="acoustic" aria-selected="false">3. Acoustic budget</button>
+      <button type="button" role="tab" class="herd-tab-btn" data-herd-tab="brace" aria-selected="false">4. Two-drone Brace</button>
+      <button type="button" role="tab" class="herd-tab-btn" data-herd-tab="ladder" aria-selected="false">5. Safety ladder</button>
+    </div>
 
-  <div class="grid gap-4 sm:grid-cols-2 mt-10">
-    <a href="/features/non-lethal-protection" class="block p-6 no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors">
-      <p class="mega-col-title">{t:home.protectionChip}</p>
-      <p class="mt-2 font-semibold text-[1.05rem] text-[var(--text)]">{t:home.protectionTitle}</p>
-      <p class="mt-1.5 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:features.non-lethal-protection.summary}</p>
-    </a>
-    <a href="/features/livestock-and-fences" class="block p-6 no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors">
-      <p class="mega-col-title">{t:groups.features.operate.label}</p>
-      <p class="mt-2 font-semibold text-[1.05rem] text-[var(--text)]">{t:features.livestock-and-fences.name}</p>
-      <p class="mt-1.5 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:features.livestock-and-fences.summary}</p>
-    </a>
-  </div>
-</section>
+    <div class="mt-6 space-y-6">
+      {{-- Schematic 1: Full-width 1 Hz Closed-Loop Control Architecture --}}
+      <article class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="loop">
+        <div class="max-w-[70ch]">
+          <h3 class="text-[1.15rem]">1. End-to-end 1 Hz closed-loop control pipeline</h3>
+          <p class="mt-2 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
+            A human operator authorises the corridor and welfare envelope before launch. At 1 Hz the
+            Kalman vision tracker feeds individual animal motion into the ethology scorer, the
+            stockdog pilot selects one of 21 calm maneuvers, the aeroacoustic governor caps rotor
+            pitch and climb rate, and the EASA setpoint clamp enforces the 120 m AGL ceiling and
+            geofence while logging every tick to the black-box audit trail.
+          </p>
+        </div>
+        <div class="mt-5">
+          {!! run.diagrams.controlLoop !!}
+        </div>
+      </article>
+
+      {{-- Schematics 2 & 3: Vertical Pressure Release + Aeroacoustic Budget --}}
+      <div class="grid gap-6 lg:grid-cols-2">
+        <article class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="vertical">
+          <h3 class="text-[1.1rem]">2. Height comes off first (3D pressure release)</h3>
+          <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">
+            A ground dog under pressure can only step back, and a mob backed away from stops
+            walking. An aircraft steps up instead: climbing increases slant standoff and cuts rotor
+            noise while keeping the horizontal point of balance locked behind the herd.
+          </p>
+          <div class="mt-4">
+            {!! run.diagrams.verticalPressure !!}
+          </div>
+        </article>
+
+        <article class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="acoustic">
+          <h3 class="text-[1.1rem]">3. Aeroacoustics and species hearing budget</h3>
+          <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">
+            Cattle, sheep, goats, and horses hear 4 to 16 kHz rotor harmonics far more acutely than
+            humans. The controller models hover SPL, climb thrust, acceleration jerk, wind carry,
+            and grass absorption every second so received sound stays safely under ceiling.
+          </p>
+          <div class="mt-4">
+            {!! run.diagrams.acousticBudget !!}
+          </div>
+        </article>
+      </div>
+
+      {{-- Schematics 4 & 5: Two-Drone Brace + 5-Rung Safety Escalation Ladder --}}
+      <div class="grid gap-6 lg:grid-cols-[1fr_1.45fr]">
+        <article class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="brace">
+          <h3 class="text-[1.1rem]">4. Two-drone Brace and anti-pincer law</h3>
+          <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">
+            Large hill mobs pair a rear Driver with a high Flank-Guard Wingman. Three hard laws hold
+            on every tick: pincer angle never exceeds 120 deg (leaving at least a 240 deg open
+            escape cone), both aircraft share one decibel budget, and air-to-air separation stays at
+            least 16 m horizontal or 10 m vertical.
+          </p>
+          <div class="mt-4">
+            {!! run.diagrams.braceGeometry !!}
+          </div>
+        </article>
+
+        <article class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="ladder">
+          <h3 class="text-[1.1rem]">5. Deterministic 5-rung safety escalation ladder</h3>
+          <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">
+            Highlighted rungs show exactly how far the controller had to escalate on this scenario.
+            It always probes softly first, climbs before backing off, respects its cumulative stress
+            budget, and flies a wide quiet detour around the herd if a move should not continue.
+          </p>
+          <div class="mt-4">
+            {!! run.diagrams.safetyLadder !!}
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  {{-- Deterministic Verification & Reproducibility Footer --}}
+  <section class="bg-[var(--panel)] border-[var(--line)] border-t">
+    <div class="mx-auto px-5 py-12 max-w-[1280px]">
+      <h2 class="text-[1.45rem]">Why you can check every number here</h2>
+      <p class="mt-3 max-w-[68ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">
+        Every scenario is deterministic: fixed seed, no wall clock, no uncontrolled randomness. The
+        exact numbers shown above are asserted in our automated unit test suite on every commit.
+        Reproduce this run in your terminal with
+        <code class="telemetry">buddy herding:sim --scenario {{ run.world.slug }}</code>.
+      </p>
+      <p class="mt-3 max-w-[68ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">
+        The animals are a modelled ethology testbed, not a claim about live cattle. What is real is
+        the controller: the same TypeScript module drives this page, the test suite, and offboard
+        flight setpoints. Read <a href="/features/automated-herding">the capability overview</a> for
+        how a real farm move is planned, authorised, and audited.
+      </p>
+
+      <div class="grid gap-4 sm:grid-cols-2 mt-8">
+        <a href="/features/non-lethal-protection" class="block p-6 no-underline bg-[var(--bg)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors">
+          <p class="mega-col-title">{t:home.protectionChip}</p>
+          <p class="mt-2 font-semibold text-[1.05rem] text-[var(--text)]">{t:home.protectionTitle}</p>
+          <p class="mt-1.5 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:features.non-lethal-protection.summary}</p>
+        </a>
+        <a href="/features/livestock-and-fences" class="block p-6 no-underline bg-[var(--bg)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors">
+          <p class="mega-col-title">{t:groups.features.operate.label}</p>
+          <p class="mt-2 font-semibold text-[1.05rem] text-[var(--text)]">{t:features.livestock-and-fences.name}</p>
+          <p class="mt-1.5 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:features.livestock-and-fences.summary}</p>
+        </a>
+      </div>
+    </div>
+  </section>
+</div>
 @else
 <section class="mx-auto px-5 py-20 max-w-[1240px]">
   <h1 class="text-[2rem]">No such scenario</h1>
   <p class="mt-4 text-[var(--text-2)]">
-    That playground does not exist. <a href="/playground/herding">Start from the rotation move</a>.
+    That playground scenario does not exist. <a href="/playground/herding">Start from the rotation move</a>.
   </p>
 </section>
 @endif

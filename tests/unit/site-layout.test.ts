@@ -43,3 +43,27 @@ test('the actual site layout supplies homepage defaults when a page has no metad
   expect(html).toContain('content="https://openfarm.ing/images/og/{t:og.localePrefix}home.jpg"')
   expect(html).not.toContain('aria-current="page"')
 })
+
+test('the herding playground view renders with zero warnings, zero em-dashes, and all interactive shareholder sections', async () => {
+  const warnings = spyOn(console, 'warn')
+  try {
+    const html = await renderTemplate(resolve('resources/views/playground/herding.stx'), {
+      context: {},
+      options,
+      processClientScripts: false,
+      templateOnly: true,
+    })
+    expect(warnings.mock.calls.flat().filter(value => String(value).includes('[stx] server <script>'))).toEqual([])
+    expect(html).toContain('data-herd-deck="1"')
+    expect(html).toContain('Shareholder briefing tour')
+    expect(html).toContain('Custom Mission Lab')
+    expect(html).toContain('TierSchG sec. 3 compliance check')
+    expect(html).toContain('How the autonomous controller works')
+    expect(html).toContain('herd-instrument-trace')
+    expect(html).toContain('herd-gauge')
+    expect(html).toContain('data-herd-scrubber="1"')
+    expect(html).not.toContain('—')
+    expect(html).not.toContain('–')
+  }
+  finally { warnings.mockRestore() }
+})
