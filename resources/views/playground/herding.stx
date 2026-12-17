@@ -9,6 +9,16 @@ const overrides = playground.parsePlaygroundOverrides(typeof query === 'object' 
 const run = playground.playgroundRun(scenarios.DEFAULT_SCENARIO, overrides)
 const nextSeed = playground.randomPlaygroundSeed(run ? run.seed : undefined)
 
+if (run && typeof setResponseHeader === 'function') {
+  const isCustomRun = Boolean(run.randomized || run.lab.customized)
+  setResponseHeader(
+    'Cache-Control',
+    isCustomRun
+      ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
+      : 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400',
+  )
+}
+
 const title = 'Herding playground - Open Farming'
 const description = 'Interactive deterministic herding simulator and graphical engineering explainer. Scrub every tick, inspect aeroacoustics and TierSchG compliance, and test custom scenarios.'
 const activeNav = 'playground'

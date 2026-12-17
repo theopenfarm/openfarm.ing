@@ -253,8 +253,8 @@ const SCENARIO_TRACKS: readonly { id: string, title: string, summary: string, sl
   {
     id: 'environment',
     title: 'Weather, terrain & fleet',
-    summary: 'Upwind acoustic carry, downhill gravity pacing, 3D power lines, noisy trackers, and wide flank guard.',
-    slugs: ['upwind-gusts', 'downhill-slope', 'powerline-canopy', 'noisy-tracker', 'two-drone-open-hill'],
+    summary: 'Upwind acoustic carry, rain/fog squalls, rolling ridges with chained gates, downhill pacing, 3D power lines, and wide flank guard.',
+    slugs: ['upwind-gusts', 'weather-squall', 'downhill-slope', 'rolling-ridge-chain', 'powerline-canopy', 'noisy-tracker', 'two-drone-open-hill'],
   },
   {
     id: 'stockmanship',

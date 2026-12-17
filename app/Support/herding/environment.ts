@@ -230,8 +230,8 @@ export function perceptionDegradationFromWeather(weather?: PerceptionWeather): {
     : 0
 
   const uncertaintySigmaM = Number((rainSigma + fogSigma + thermalCrossover).toFixed(2))
-  const extraJitterM = Number((uncertaintySigmaM * 0.35).toFixed(2))
-  const extraDropoutRate = Number(clamp(uncertaintySigmaM * 0.015, 0, 0.25).toFixed(3))
+  const extraJitterM = Number((uncertaintySigmaM * 0.15).toFixed(2))
+  const extraDropoutRate = Number(clamp(uncertaintySigmaM * 0.008, 0, 0.18).toFixed(3))
   // Slow approach smoothly as tracking confidence drops (down to 0.65x in dense fog/rain).
   const approachSpeedScale = Number(clamp(1 - uncertaintySigmaM * 0.025, 0.65, 1).toFixed(2))
 

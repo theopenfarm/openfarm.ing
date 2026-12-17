@@ -77,7 +77,12 @@ function linePath(points: [number, number][]): string {
  * thirty animals across dozens of frames those characters are tens of kilobytes.
  */
 function n(value: number): string {
-  return Number(value.toFixed(3)).toString()
+  const s = Number(value.toFixed(3)).toString()
+  if (s.startsWith('0.'))
+    return s.slice(1)
+  if (s.startsWith('-0.'))
+    return `-${s.slice(2)}`
+  return s
 }
 
 /**
@@ -95,7 +100,7 @@ function track(attribute: string, values: number[], duration: number): string {
   return [
     `<animate attributeName="${attribute}"`,
     ` values="${values.map(n).join(';')}"`,
-    ` dur="${duration}s" repeatCount="indefinite" calcMode="linear"/>`,
+    ` dur="${duration}s" repeatCount="indefinite"/>`,
   ].join('')
 }
 
@@ -184,7 +189,22 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   // The two blocks. The one they are leaving is drawn as grazed off, the one
   // they are going to as fresh, because that is the whole reason for the move.
   parts.push(`<path class="herd-block herd-block-from" d="${ringPath(world.fromBlock)}"/>`)
+  for (const chain of world.chainedGates ?? []) {
+    if (chain.block.length >= 3)
+      parts.push(`<path class="herd-block herd-block-chain" d="${ringPath(chain.block)}"/>`)
+  }
   parts.push(`<path class="herd-block herd-block-to" d="${ringPath(world.toBlock)}"/>`)
+
+  // Optional 2D topographic contour rings (ridges and gullies).
+  for (const feat of world.terrainFeatures ?? []) {
+    const rOuter = clamp(feat.radiusM / scaleM, 0.03, 0.40)
+    const rInner = rOuter * 0.55
+    const kindClass = feat.heightM >= 0 ? 'herd-terrain-ridge' : 'herd-terrain-gully'
+    parts.push(
+      `<circle class="herd-terrain-contour ${kindClass}" cx="${n(feat.center.x)}" cy="${n(feat.center.y)}" r="${n(rOuter)}"/>`,
+      `<circle class="herd-terrain-contour herd-terrain-contour-inner ${kindClass}" cx="${n(feat.center.x)}" cy="${n(feat.center.y)}" r="${n(rInner)}"/>`,
+    )
+  }
 
   for (const hazard of world.hazards) {
     parts.push(
@@ -221,8 +241,13 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   )
 
   const gateClass = world.gateStatus === 'closed' ? 'herd-gate herd-gate-closed' : 'herd-gate'
+  for (const chain of world.chainedGates ?? []) {
+    parts.push(
+      `<circle class="herd-gate herd-gate-chain" cx="${n(chain.gate.x)}" cy="${n(chain.gate.y)}" r=".011"/>`,
+    )
+  }
   parts.push(
-    `<circle class="${gateClass}" cx="${n(world.gate.x)}" cy="${n(world.gate.y)}" r="0.012"/>`,
+    `<circle class="${gateClass}" cx="${n(world.gate.x)}" cy="${n(world.gate.y)}" r=".012"/>`,
   )
 
   // Mid-move human, dog, or vehicle visit (shown only while active on screen).
@@ -337,6 +362,32 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     const oc = ringCentroid(obs.ring)
     parts.push(
       `<text class="herd-map-label herd-map-label-hazard" x="${n(oc.x)}" y="${n(oc.y + 0.007)}" text-anchor="middle">${esc(`${obs.kind.toUpperCase()} ${obs.maxHeightM}M`)}</text>`,
+    )
+  }
+
+  for (const feat of world.terrainFeatures ?? []) {
+    const sign = feat.heightM >= 0 ? '+' : ''
+    const label = `${sign}${Math.round(feat.heightM)}M ${feat.heightM >= 0 ? 'RIDGE' : 'GULLY'}`
+    parts.push(
+      `<text class="herd-map-label herd-map-label-terrain" x="${n(feat.center.x)}" y="${n(feat.center.y - 0.014)}" text-anchor="middle">${esc(label)}</text>`,
+    )
+  }
+
+  for (let gi = 0; gi < (world.chainedGates ?? []).length; gi++) {
+    const chain = world.chainedGates![gi]!
+    parts.push(
+      `<text class="herd-map-label herd-map-label-gate" x="${n(chain.gate.x)}" y="${n(clamp(chain.gate.y - 0.022, 0.08, 0.94))}" text-anchor="middle">${esc(`GATE ${gi + 1} · ${chain.gateWidthM ?? 24}M`)}</text>`,
+    )
+  }
+
+  if (world.perceptionWeather && ((world.perceptionWeather.rainMmHr ?? 0) > 0 || (world.perceptionWeather.visibilityM ?? 2000) < 1000)) {
+    const wParts: string[] = []
+    if ((world.perceptionWeather.rainMmHr ?? 0) > 0)
+      wParts.push(`RAIN ${world.perceptionWeather.rainMmHr!.toFixed(1)} MM/H`)
+    if ((world.perceptionWeather.visibilityM ?? 2000) < 1000)
+      wParts.push(`VIS ${Math.round(world.perceptionWeather.visibilityM!)}M`)
+    parts.push(
+      `<text class="herd-map-label herd-map-label-weather" x=".05" y=".052">${esc(wParts.join(' · '))}</text>`,
     )
   }
 

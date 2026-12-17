@@ -1249,6 +1249,25 @@ export function step(state: SimState): SimState {
     })
   }
 
+  // For multi-gate / laneway moves, feed the active next gate (and its width)
+  // to the pilot so `gate_pace`, `gate_post_guard`, and funnel decompression
+  // protect EVERY intermediate gate sequentially, not just the final gate.
+  let activeGate = world.gate
+  let activeGateWidthM = world.gateWidthM ?? 24
+  if (world.chainedGates && world.chainedGates.length > 0) {
+    const destCenter = ringCentroid(world.toBlock)
+    const mobCenter = centroid(state.animals)
+    const mobToDestM = distance(mobCenter, destCenter) * scale2
+    for (const chain of world.chainedGates) {
+      const gateToDestM = distance(chain.gate, destCenter) * scale2
+      if (mobToDestM > gateToDestM - 24) {
+        activeGate = chain.gate
+        activeGateWidthM = chain.gateWidthM ?? activeGateWidthM
+        break
+      }
+    }
+  }
+
   const view = {
     tracks: perceivedTracks,
     drone: state.drone,
@@ -1256,8 +1275,8 @@ export function step(state: SimState): SimState {
     corridor: state.corridor,
     origin: world.fromBlock,
     destination: world.toBlock,
-    gate: world.gate,
-    gateWidthM: world.gateWidthM ?? 24,
+    gate: activeGate,
+    gateWidthM: activeGateWidthM,
     gateStatus: world.gateStatus,
     exclusions: world.hazards.map(hazard => hazard.ring),
     airspaceObstacles: world.airspaceObstacles,

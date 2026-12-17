@@ -9,6 +9,22 @@ const overrides = playground.parsePlaygroundOverrides(typeof query === 'object' 
 const run = playground.playgroundRun(slug, overrides)
 const nextSeed = playground.randomPlaygroundSeed(run ? run.seed : undefined)
 
+if (!run) {
+  if (typeof notFound === 'function')
+    notFound()
+  if (typeof setResponseHeader === 'function')
+    setResponseHeader('Cache-Control', 'no-store')
+}
+else if (typeof setResponseHeader === 'function') {
+  const isCustomRun = Boolean(run.randomized || run.lab.customized)
+  setResponseHeader(
+    'Cache-Control',
+    isCustomRun
+      ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
+      : 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400',
+  )
+}
+
 const title = run ? `${run.world.name} - Herding playground - Open Farming` : 'Scenario not found - Open Farming'
 const description = run ? run.world.brief : 'That herding scenario does not exist.'
 const activeNav = 'playground'

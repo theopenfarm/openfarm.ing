@@ -71,7 +71,7 @@
     </div>
   </section>
 
-  {{-- Grouped scenario catalog: all 21 scenarios organized into 4 logical tracks --}}
+  {{-- Grouped scenario catalog: all scenarios organized into 4 logical tracks --}}
   <nav class="mx-auto px-5 max-w-[1280px]" aria-label="Scenarios by category">
     <details class="herd-catalog" open>
       <summary class="herd-catalog-summary">
@@ -88,11 +88,11 @@
                 <li>
                   @if (item.current)
                     <span class="herd-pick herd-pick-on" aria-current="page" title="{{ item.meta }}">
-                      {{ item.name }} <span class="opacity-80 text-[0.72em] telemetry">· {{ item.badge }}</span>
+                      {{ item.name }} <span class="text-[0.72em] opacity-80 telemetry">· {{ item.badge }}</span>
                     </span>
                   @else
                     <a class="herd-pick @if (item.expectedStop) herd-pick-stop @endif" href="/playground/herding/{{ item.slug }}" title="{{ item.meta }}">
-                      {{ item.name }} <span class="opacity-70 text-[0.72em] telemetry">· {{ item.badge }}</span>
+                      {{ item.name }} <span class="text-[0.72em] opacity-70 telemetry">· {{ item.badge }}</span>
                     </a>
                   @endif
                 </li>
@@ -311,7 +311,7 @@
               <button type="submit" class="flight-submit">Run deterministic simulation</button>
               <a href="/playground/herding/{{ run.world.slug }}" class="herd-reset-link">Reset defaults</a>
             </div>
-            <div class="flex flex-wrap gap-2 items-center pt-2 w-full border-[var(--line-soft)] border-t text-[0.76rem]">
+            <div class="flex flex-wrap gap-2 items-center pt-2 w-full text-[0.76rem] border-[var(--line-soft)] border-t">
               <span class="text-[var(--text-3)]">Quick compare:</span>
               <a class="herd-mini-btn" href="/playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;fleet=1">2-drone Brace</a>
               <a class="herd-mini-btn" href="/playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;profile=shy">Shy envelope</a>
@@ -347,6 +347,12 @@
             @endif
             @if (run.world.airspaceObstacles && run.world.airspaceObstacles.length > 0)
               <span class="flex gap-1.5 items-center"><span class="herd-key-airspace legend-swatch"></span>3D airspace obstacle</span>
+            @endif
+            @if (run.world.terrainFeatures && run.world.terrainFeatures.length > 0)
+              <span class="flex gap-1.5 items-center"><span class="herd-key-terrain legend-swatch"></span>2D terrain contour</span>
+            @endif
+            @if (run.world.chainedGates && run.world.chainedGates.length > 0)
+              <span class="flex gap-1.5 items-center"><span class="herd-key-chain-gate legend-swatch"></span>Chained laneway gate</span>
             @endif
             @if (run.world.humanVisit)
               <span class="flex gap-1.5 items-center"><span class="herd-key-human legend-swatch"></span>Person / dog present</span>

@@ -1039,6 +1039,57 @@ fieldset.mapswitch {
   stroke-dasharray: 0.008 0.004;
 }
 
+.herd-block-chain {
+  fill: color-mix(in srgb, var(--crop) 9%, transparent);
+  stroke: color-mix(in srgb, var(--crop) 42%, transparent);
+  stroke-width: 0.0025;
+  stroke-dasharray: 0.012 0.008;
+}
+
+.herd-gate-chain {
+  fill: var(--panel);
+  stroke: var(--crop);
+  stroke-width: 0.0035;
+  stroke-dasharray: 0.006 0.004;
+}
+
+.herd-terrain-contour {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-3) 45%, transparent);
+  stroke-width: 0.002;
+  stroke-dasharray: 0.014 0.009;
+}
+
+.herd-terrain-contour-inner {
+  stroke-dasharray: 0.008 0.007;
+  opacity: 0.85;
+}
+
+.herd-terrain-gully {
+  stroke: color-mix(in srgb, var(--accent-2) 50%, transparent);
+}
+
+.herd-map-label-terrain {
+  fill: var(--text-3);
+  font-size: 0.017px;
+}
+
+.herd-map-label-weather {
+  fill: var(--accent-2);
+  font-size: 0.018px;
+}
+
+.herd-key-terrain {
+  border: 1.5px dashed var(--text-3);
+  border-radius: 999px;
+}
+
+.herd-key-chain-gate {
+  background: var(--panel);
+  border: 1.5px dashed var(--crop);
+  border-radius: 999px;
+}
+
 .herd-airspace {
   fill: color-mix(in srgb, var(--accent-2) 16%, transparent);
   stroke: var(--accent-2);
@@ -2417,7 +2468,26 @@ html.dark .tech-diagram .td-label-muted {
   article,
   .console-panel {
     break-inside: avoid;
+    border: 1px solid #d5ddc9 !important;
+    box-shadow: none !important;
   }
+
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+}
+
+.print-only {
+  display: none;
 }
 
 dd {

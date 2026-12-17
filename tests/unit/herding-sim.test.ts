@@ -603,9 +603,9 @@ describe('shareholder playground payload, custom mission lab, and telemetry', ()
     expect(custom.map).toContain('WIND 3.5 M/S')
   })
 
-  it('earns 100/100 Stockmanship across all 19 finishing scenarios and reports 100% mobile arrival on lame-straggler', () => {
+  it('earns 100/100 Stockmanship across all 21 finishing scenarios and reports 100% mobile arrival on lame-straggler', () => {
     const finishing = scenarios.filter(w => w.slug !== 'must-abort' && w.slug !== 'closed-gate')
-    expect(finishing.length).toBe(19)
+    expect(finishing.length).toBe(21)
 
     for (const world of finishing) {
       const page = playgroundRun(world.slug)!
@@ -692,5 +692,20 @@ describe('shareholder playground payload, custom mission lab, and telemetry', ()
     expect(chainedRun.status).toBe('arrived')
     expect(chainedRun.arrived).toBe(40)
     expect(chainedRun.corridor.points.length).toBeGreaterThanOrEqual(7)
+
+    // 7. Canonical showcase scenarios for weather squall & rolling ridge chained gates
+    const squallPage = playgroundRun('weather-squall')!
+    expect(squallPage.status).toBe('arrived')
+    expect(squallPage.arrived).toBe(46)
+    expect(squallPage.stockmanshipScore).toBe(100)
+    expect(squallPage.map).toContain('RAIN 5.0 MM/H')
+    expect(squallPage.map).not.toContain('calcMode="linear"')
+
+    const ridgePage = playgroundRun('rolling-ridge-chain')!
+    expect(ridgePage.status).toBe('arrived')
+    expect(ridgePage.arrived).toBe(44)
+    expect(ridgePage.stockmanshipScore).toBe(100)
+    expect(ridgePage.map).toContain('herd-terrain-contour')
+    expect(ridgePage.map).toContain('herd-gate-chain')
   }, 30_000)
 })
