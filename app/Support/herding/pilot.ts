@@ -2101,7 +2101,6 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       && (distress.ratio > 0.02 || tracks.length >= 60)
       && !isBreakawayOnlyNotDronePanic
       && memory.phase !== 'gather_subgroup'
-      && memory.phase !== 'acclimate'
     ) {
       const flightyReliefAltM = Math.min(shearMaxAltM * 0.78, Math.max(envelope.minAltitudeM + 30, 52))
       memory.sessionMinAltitudeM = Math.max(memory.sessionMinAltitudeM, flightyReliefAltM)
