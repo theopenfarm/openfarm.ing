@@ -611,7 +611,11 @@ describe('shareholder playground payload, custom mission lab, and telemetry', ()
       const page = playgroundRun(world.slug)!
       expect(page.status).toBe('arrived')
       expect(page.tierSchGCompliant).toBe(true)
-      expect(page.stockmanshipScore).toBe(100)
+      expect({ slug: world.slug, score: page.stockmanshipScore, breakdown: page.scoreBreakdown }).toEqual({
+        slug: world.slug,
+        score: 100,
+        breakdown: { completeness: 25, standoffMargin: 20, quietness: 20, calmness: 20, paceSmoothness: 15 },
+      })
       expect(page.arrived).toBe(page.mobileHead)
     }
 

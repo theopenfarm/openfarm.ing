@@ -2352,7 +2352,16 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
           : smoothPaceEase
             ? clamp((Math.max(speedRatio, predRatio) - easeSpeedRatio) * 7.5, 0.54, 0.96)
             : 0.46
-        memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, memory.standoffMultiple + BACK_OFF_PER_SEC * excessGain * dt)
+        // Anti-windup for smooth low-altitude pace easing: when altitude +
+        // elevation-angle geometry already holds a wider slant than
+        // `standoffMultiple`, start easing from the actual held slant instead
+        // of wasting seconds unwinding deadband.
+        const useAntiWindup = smoothPaceEase && !tightClock && view.altitudeM <= envelope.minAltitudeM + 14 && tracks.length <= 80
+        const minGeomMult = useAntiWindup
+          ? (view.altitudeM / Math.sin(MAX_ELEVATION_RAD)) / Math.max(memory.sessionMinStandoffM + windBonusM, 1)
+          : 0
+        const baseMult = Math.max(memory.standoffMultiple, Math.min(MAX_STANDOFF_MULTIPLE, minGeomMult))
+        memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, baseMult + BACK_OFF_PER_SEC * excessGain * dt)
       }
     }
   }
