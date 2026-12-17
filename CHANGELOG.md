@@ -1,5 +1,100 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/theopenfarm/openfarm.ing/compare/v0.0.1...v1.0.0-rc.1)
+
+## ✨ Features
+
+- **native**: adopt BugHQ native macOS and iOS shell reusing STX components ([f802090](https://github.com/theopenfarm/openfarm.ing/commit/f802090)) _(by Chris)_
+- **native**: add native JSON endpoints and local workspace discovery agent ([a55ec93](https://github.com/theopenfarm/openfarm.ing/commit/a55ec93)) _(by Chris)_
+- **herding**: add native Cloudflare deploy auto-purge and random-formation playground restart ([6d7e12f](https://github.com/theopenfarm/openfarm.ing/commit/6d7e12f)) _(by Chris)_
+- **herding**: upgrade low-stress stockdog controller for 40/40 rotation and 100% active arrival ([ae0da86](https://github.com/theopenfarm/openfarm.ing/commit/ae0da86)) _(by Chris)_
+- **ui**: upgrade dashboard UX, SMIL a11y, SEO discovery, PWA manifest, and error views ([2152f71](https://github.com/theopenfarm/openfarm.ing/commit/2152f71)) _(by Chris)_
+- **security**: add perimeter and intruder detection capability, visuals, and symmetric catalog ([876ce24](https://github.com/theopenfarm/openfarm.ing/commit/876ce24)) _(by Chris)_
+- **platform**: add schematics across all capabilities, fix dashboard/form/SEO bugs and print styles ([88c71c8](https://github.com/theopenfarm/openfarm.ing/commit/88c71c8)) _(by Chris)_
+- **marketing**: showcase herding, non-lethal protection and technical graphics ([02d4134](https://github.com/theopenfarm/openfarm.ing/commit/02d4134)) _(by Chris)_
+- let growers review saved surveys and download originals ([001b7c4](https://github.com/theopenfarm/openfarm.ing/commit/001b7c4)) _(by Chris Breuer)_
+- retain verified farm surveys and private originals ([809ef7a](https://github.com/theopenfarm/openfarm.ing/commit/809ef7a)) _(by Chris Breuer)_
+- deploy the verified Drone planner with the API release ([c51b0dc](https://github.com/theopenfarm/openfarm.ing/commit/c51b0dc)) _(by Chris Breuer)_
+- give growers a scoped field planning console ([e8166ba](https://github.com/theopenfarm/openfarm.ing/commit/e8166ba)) _(by Chris Breuer)_
+- qualify owned field planning with the native Drone worker ([c115b2f](https://github.com/theopenfarm/openfarm.ing/commit/c115b2f)) _(by Chris Breuer)_
+
+## 🐛 Bug Fixes
+
+- **ui**: keep console rail directly in grid track on planning and surveys to prevent mobile overflow ([0749fd5](https://github.com/theopenfarm/openfarm.ing/commit/0749fd5)) _(by Chris)_
+- **api**: use private browser caching on catalog JSON so router seeds CSRF cookies ([2650fca](https://github.com/theopenfarm/openfarm.ing/commit/2650fca)) _(by Chris)_
+- **ci**: resolve planning-worker null narrowing and restore multi-holding moves.ts ([2d15871](https://github.com/theopenfarm/openfarm.ing/commit/2d15871)) _(by Chris)_
+- **ui**: repair console banners, OAuth routing, full i18n, WCAG contrast, and print CSS ([e7530e5](https://github.com/theopenfarm/openfarm.ing/commit/e7530e5)) _(by Chris)_
+- **drone**: stream survey evidence imports, harden worker cache, fix SVG layouts, and enrich catalog ([a51b574](https://github.com/theopenfarm/openfarm.ing/commit/a51b574)) _(by Chris)_
+- **backend**: add unique DB constraints, harden jobs, scheduler, drone APIs, mail, and CLIs ([53e54f6](https://github.com/theopenfarm/openfarm.ing/commit/53e54f6)) _(by Chris)_
+- **auth**: harden 2FA, OAuth pre-ATO, CSRF rotation, multi-holding ownership, and actions ([d2deff3](https://github.com/theopenfarm/openfarm.ing/commit/d2deff3)) _(by Chris)_
+- **infra**: fix planning-fields query crash, harden production config, SQLite PRAGMAs, and CI ([0843c6e](https://github.com/theopenfarm/openfarm.ing/commit/0843c6e)) _(by Chris)_
+- **herding**: harden controller, jobs, CLI commands, and add DB index migration ([c8c21c2](https://github.com/theopenfarm/openfarm.ing/commit/c8c21c2)) _(by Chris)_
+- **drone**: harden planning worker, wire validation, and survey evidence APIs ([dcaefb9](https://github.com/theopenfarm/openfarm.ing/commit/dcaefb9)) _(by Chris)_
+- **security**: harden RBAC gates, OAuth PKCE, CSRF guards, and app config ([942254f](https://github.com/theopenfarm/openfarm.ing/commit/942254f)) _(by Chris)_
+- **perf**: content-hash site.css for CDN cache busting and optimize use-cases LCP thumbnail ([42c46db](https://github.com/theopenfarm/openfarm.ing/commit/42c46db)) _(by Chris)_
+- qualify survey imports with the selected worker bundle ([df6fb39](https://github.com/theopenfarm/openfarm.ing/commit/df6fb39)) _(by Chris Breuer)_
+- scope farmer API reads to current holdings ([a208e90](https://github.com/theopenfarm/openfarm.ing/commit/a208e90)) _(by Chris Breuer)_ ([#3](https://github.com/theopenfarm/openfarm.ing/issues/3))
+- use release-local Bun for scheduled work ([7399f13](https://github.com/theopenfarm/openfarm.ing/commit/7399f13)) _(by Chris Breuer)_ ([#42](https://github.com/theopenfarm/openfarm.ing/issues/42), [stacksjs/ts-cloud#197](https://github.com/stacksjs/ts-cloud/issues/197))
+- restore demo catalog with native migration safeguards ([1109922](https://github.com/theopenfarm/openfarm.ing/commit/1109922)) _(by Chris Breuer)_
+- use maintained dependency bot config type ([7dc69d4](https://github.com/theopenfarm/openfarm.ing/commit/7dc69d4)) _(by Chris Breuer)_
+- declare shared application tooling ([e93cd7a](https://github.com/theopenfarm/openfarm.ing/commit/e93cd7a)) _(by Chris Breuer)_
+- load released native framework defaults ([4c155b7](https://github.com/theopenfarm/openfarm.ing/commit/4c155b7)) _(by Chris Breuer)_
+- consume released renderer in clean dependency builds ([488c0c9](https://github.com/theopenfarm/openfarm.ing/commit/488c0c9)) _(by Chris Breuer)_
+- preserve page metadata in layout defaults ([4a840e2](https://github.com/theopenfarm/openfarm.ing/commit/4a840e2)) _(by Chris Breuer)_
+- consume released docs engine without dependency patches ([0382845](https://github.com/theopenfarm/openfarm.ing/commit/0382845)) _(by Chris Breuer)_
+- keep docs search within its deployment path ([745bab6](https://github.com/theopenfarm/openfarm.ing/commit/745bab6)) _(by Chris Breuer)_
+- serve public sitemap and robots through native stx ([72d5a2c](https://github.com/theopenfarm/openfarm.ing/commit/72d5a2c)) _(by Chris Breuer)_
+- localize herding demo and navigation labels ([8b49904](https://github.com/theopenfarm/openfarm.ing/commit/8b49904)) _(by Chris Breuer)_
+- skip framework preview publishing in app checkouts ([b66fe78](https://github.com/theopenfarm/openfarm.ing/commit/b66fe78)) _(by Chris Breuer)_
+- align farming marketing and docs with implementation status ([9081d35](https://github.com/theopenfarm/openfarm.ing/commit/9081d35)) _(by Chris Breuer)_
+- **deps**: stacks 0.72.68 and ts-cloud 0.12.2, so deploys reconcile the slice ([703050b](https://github.com/theopenfarm/openfarm.ing/commit/703050b)) _(by Chris)_
+- **cloud**: give the app room to start, and stop waiting 90s on a wedged one ([f5c18d5](https://github.com/theopenfarm/openfarm.ing/commit/f5c18d5)) _(by Chris)_
+- **deps**: pin stacks to 0.72.64; 0.72.66 hangs the production server ([4dce5f6](https://github.com/theopenfarm/openfarm.ing/commit/4dce5f6)) _(by Chris)_
+
+## ⚡ Performance Improvements
+
+- **site**: optimize Lighthouse performance, contrast, a11y and favicon ([e870b89](https://github.com/theopenfarm/openfarm.ing/commit/e870b89)) _(by Chris)_
+
+## 📝 Documentation
+
+- **robotics**: add OFR-1 modular ground robotics blueprint and bring-up configs ([f9223ab](https://github.com/theopenfarm/openfarm.ing/commit/f9223ab)) _(by Chris)_
+- **repo**: refine docs fonts and guides, clean GitHub metadata, and add action regression tests ([9b1e647](https://github.com/theopenfarm/openfarm.ing/commit/9b1e647)) _(by Chris)_
+- reconcile capability counts, API/console guides, and regulatory coverage ([5827603](https://github.com/theopenfarm/openfarm.ing/commit/5827603)) _(by Chris)_
+- clarify demonstration and drone integration status ([e39c5d9](https://github.com/theopenfarm/openfarm.ing/commit/e39c5d9)) _(by Chris Breuer)_
+- correct airframe survey and licence reference claims ([a66b642](https://github.com/theopenfarm/openfarm.ing/commit/a66b642)) _(by Chris Breuer)_
+- correct survey hardware and software licence guidance ([c326c95](https://github.com/theopenfarm/openfarm.ing/commit/c326c95)) _(by Chris Breuer)_
+- describe implemented farming collection previews ([f54d835](https://github.com/theopenfarm/openfarm.ing/commit/f54d835)) _(by Chris Breuer)_
+- correct capability count in project overview ([c618262](https://github.com/theopenfarm/openfarm.ing/commit/c618262)) _(by Chris Breuer)_
+
+## ✅ Tests
+
+- **api**: align catalog cache-control expectation with private browser caching ([2eae96c](https://github.com/theopenfarm/openfarm.ing/commit/2eae96c)) _(by Chris)_
+- add security, wire, herding, and symmetry regression tests ([5761e93](https://github.com/theopenfarm/openfarm.ing/commit/5761e93)) _(by Chris)_
+
+## 💚 Continuous Integration
+
+- **release**: add Pantry registry, TestFlight, and v1.0.0-rc.1 native release pipeline ([e7b281a](https://github.com/theopenfarm/openfarm.ing/commit/e7b281a)) _(by Chris)_
+
+## 🔧 Chores
+
+- **assets**: compress OG cards under 300 KB, move fonts, add 192px icon, and clean unused starter assets ([6d2e615](https://github.com/theopenfarm/openfarm.ing/commit/6d2e615)) _(by Chris)_
+- **og**: refresh localized features index share cards for 21 capabilities ([62e4c3c](https://github.com/theopenfarm/openfarm.ing/commit/62e4c3c)) _(by Chris)_
+- prune unused Stacks starter boilerplate, workflows, and demo assets ([4f21dda](https://github.com/theopenfarm/openfarm.ing/commit/4f21dda)) _(by Chris)_
+- **deps**: upgrade stacks to 0.75.852, migrate to ts-css, and align Bun 1.4.5 ([ba7ce70](https://github.com/theopenfarm/openfarm.ing/commit/ba7ce70)) _(by Chris)_
+- **runtime**: bump Bun pin from 1.4.4 to 1.4.5 ([8b28e9e](https://github.com/theopenfarm/openfarm.ing/commit/8b28e9e)) _(by Chris)_
+- **deps**: stacks 0.75.628 ([6620762](https://github.com/theopenfarm/openfarm.ing/commit/6620762)) _(by Chris Breuer)_
+- **deps**: adopt released native process cancellation ([3e82158](https://github.com/theopenfarm/openfarm.ing/commit/3e82158)) _(by Chris Breuer)_ ([#3](https://github.com/theopenfarm/openfarm.ing/issues/3), [stacksjs/stacks#2988](https://github.com/stacksjs/stacks/issues/2988))
+- **deps**: upgrade stacks to 0.74.66 and let the release start in time ([a2739fe](https://github.com/theopenfarm/openfarm.ing/commit/a2739fe)) _(by Chris)_
+- **deps**: upgrade stacks to 0.74.64 ([7aac040](https://github.com/theopenfarm/openfarm.ing/commit/7aac040)) _(by Chris)_
+- **deps**: stacks 0.72.70, so the deploy log finally says what the box did ([ee269cf](https://github.com/theopenfarm/openfarm.ing/commit/ee269cf)) _(by Chris)_
+- **deps**: stacks 0.72.69 and ts-cloud 0.12.3, so deploys report the box ([94019fc](https://github.com/theopenfarm/openfarm.ing/commit/94019fc)) _(by Chris)_
+- sync pantry.lock with the stacks floor ([4d2bb25](https://github.com/theopenfarm/openfarm.ing/commit/4d2bb25)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
 ## v0.0.1
 
 ## ✨ Features
