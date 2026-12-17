@@ -40,6 +40,15 @@ export function scale(a: Vec, k: number): Vec {
   return { x: a.x * k, y: a.y * k }
 }
 
+export function dot(a: Vec, b: Vec): number {
+  return a.x * b.x + a.y * b.y
+}
+
+/** 2D scalar cross product (`a x b`), positive when `b` is counter-clockwise from `a`. */
+export function cross(a: Vec, b: Vec): number {
+  return a.x * b.y - a.y * b.x
+}
+
 export function length(a: Vec): number {
   return Math.sqrt(a.x * a.x + a.y * a.y)
 }
@@ -109,17 +118,76 @@ export function pointInRing(point: Vec, ring: Ring): boolean {
   return inside
 }
 
-/** Shortest distance from a point to a line segment. */
-export function distanceToSegment(point: Vec, a: Vec, b: Vec): number {
+/** Closest point on line segment AB to `point`. */
+export function closestPointOnSegment(point: Vec, a: Vec, b: Vec): Vec {
   const span = sub(b, a)
   const lengthSquared = span.x * span.x + span.y * span.y
 
   if (lengthSquared < 1e-12)
-    return distance(point, a)
+    return a
 
   const t = clamp(((point.x - a.x) * span.x + (point.y - a.y) * span.y) / lengthSquared, 0, 1)
 
-  return distance(point, add(a, scale(span, t)))
+  return add(a, scale(span, t))
+}
+
+/** Shortest distance from a point to a line segment. */
+export function distanceToSegment(point: Vec, a: Vec, b: Vec): number {
+  return distance(point, closestPointOnSegment(point, a, b))
+}
+
+/** Closest point on a ring's perimeter, its edge distance, and containment. */
+export function closestPointOnRing(point: Vec, ring: Ring): { point: Vec, distance: number, inside: boolean } {
+  if (ring.length < 2)
+    return { point, distance: Number.POSITIVE_INFINITY, inside: false }
+
+  const inside = pointInRing(point, ring)
+  let nearest = Number.POSITIVE_INFINITY
+  let best = vec(ring[0]![0], ring[0]![1])
+
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = vec(ring[j]![0], ring[j]![1])
+    const b = vec(ring[i]![0], ring[i]![1])
+    const candidate = closestPointOnSegment(point, a, b)
+    const gap = distance(point, candidate)
+    if (gap < nearest) {
+      nearest = gap
+      best = candidate
+    }
+  }
+
+  return { point: best, distance: nearest, inside }
+}
+
+/**
+ * True outward unit normal away from a hazard ring.
+ *
+ * Pushing away from a ring's centroid breaks on long, thin hazards such as a
+ * headland road (for a point near the west end of a northern road, away-from-
+ * centroid points mostly west along the road instead of south away from it).
+ * Using the closest point on the perimeter always points perpendicularly off
+ * the road edge.
+ */
+export function outwardNormalFromRing(point: Vec, ring: Ring): Vec {
+  const hit = closestPointOnRing(point, ring)
+  if (!Number.isFinite(hit.distance))
+    return vec(0, -1)
+
+  if (hit.inside) {
+    // Inside the hazard: push toward the nearest boundary edge to exit fastest.
+    const toEdge = normalise(sub(hit.point, point))
+    if (toEdge.x !== 0 || toEdge.y !== 0)
+      return toEdge
+    const fromCenter = normalise(sub(point, ringCentroid(ring)))
+    return fromCenter.x !== 0 || fromCenter.y !== 0 ? fromCenter : vec(0, -1)
+  }
+
+  const away = normalise(sub(point, hit.point))
+  if (away.x !== 0 || away.y !== 0)
+    return away
+
+  const fromCenter = normalise(sub(point, ringCentroid(ring)))
+  return fromCenter.x !== 0 || fromCenter.y !== 0 ? fromCenter : vec(0, -1)
 }
 
 /**
@@ -155,6 +223,128 @@ export function distanceToNearestRing(point: Vec, rings: Ring[]): number {
   return nearest
 }
 
+export function segmentsIntersect(a: Vec, b: Vec, c: Vec, d: Vec): boolean {
+  const orient = (p: Vec, q: Vec, r: Vec): number => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
+  const onSegment = (p: Vec, q: Vec, r: Vec): boolean =>
+    q.x >= Math.min(p.x, r.x) - 1e-12 && q.x <= Math.max(p.x, r.x) + 1e-12
+    && q.y >= Math.min(p.y, r.y) - 1e-12 && q.y <= Math.max(p.y, r.y) + 1e-12
+
+  const d1 = orient(a, b, c)
+  const d2 = orient(a, b, d)
+  const d3 = orient(c, d, a)
+  const d4 = orient(c, d, b)
+
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)))
+    return true
+  if (Math.abs(d1) < 1e-12 && onSegment(a, c, b))
+    return true
+  if (Math.abs(d2) < 1e-12 && onSegment(a, d, b))
+    return true
+  if (Math.abs(d3) < 1e-12 && onSegment(c, a, d))
+    return true
+  if (Math.abs(d4) < 1e-12 && onSegment(c, b, d))
+    return true
+  return false
+}
+
+/** Shortest distance from line segment AB to a closed ring. Zero if intersecting or inside. */
+export function segmentDistanceToRing(a: Vec, b: Vec, ring: Ring): number {
+  if (ring.length < 2)
+    return Number.POSITIVE_INFINITY
+  if (pointInRing(a, ring) || pointInRing(b, ring))
+    return 0
+
+  let nearest = Math.min(distanceToRing(a, ring), distanceToRing(b, ring))
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const p = vec(ring[j]![0], ring[j]![1])
+    const q = vec(ring[i]![0], ring[i]![1])
+    if (segmentsIntersect(a, b, p, q))
+      return 0
+    nearest = Math.min(
+      nearest,
+      distanceToSegment(p, a, b),
+      distanceToSegment(q, a, b),
+    )
+  }
+  return nearest
+}
+
+/**
+ * Closest point on a block's fence perimeter, excluding the gate opening.
+ *
+ * Used both by the simulator (so animals cannot walk straight through an
+ * internal paddock fence) and by the pilot controller (so it avoids pinning a
+ * mob into a fence corner away from the gate).
+ */
+export function closestFencePoint(
+  point: Vec,
+  ring: Ring,
+  gate?: Vec,
+  gateHalfWidth = 0,
+): { point: Vec, distance: number } {
+  if (ring.length < 2)
+    return { point, distance: Number.POSITIVE_INFINITY }
+
+  let nearest = Number.POSITIVE_INFINITY
+  let best = vec(ring[0]![0], ring[0]![1])
+
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = vec(ring[j]![0], ring[j]![1])
+    const b = vec(ring[i]![0], ring[i]![1])
+    const candidate = closestPointOnSegment(point, a, b)
+
+    // Ignore perimeter points that fall inside the open gate mouth.
+    if (gate && gateHalfWidth > 0 && distance(candidate, gate) <= gateHalfWidth)
+      continue
+
+    const gap = distance(point, candidate)
+    if (gap < nearest) {
+      nearest = gap
+      best = candidate
+    }
+  }
+
+  return { point: best, distance: nearest }
+}
+
+/**
+ * Keep a point inside a ring (with an optional inward margin).
+ * If already inside, returns it unchanged; otherwise projects toward the
+ * ring's interior from the nearest edge point.
+ */
+export function projectInsideRing(point: Vec, ring: Ring, margin = 0): Vec {
+  if (ring.length < 3)
+    return clampToField(point)
+
+  if (pointInRing(point, ring))
+    return clampToField(point)
+
+  const hit = closestPointOnRing(point, ring)
+  const inward = normalise(sub(ringCentroid(ring), hit.point))
+  const nudged = add(hit.point, scale(inward, Math.max(margin, 0.005)))
+  return clampToField(pointInRing(nudged, ring) ? nudged : ringCentroid(ring))
+}
+
+/**
+ * Ground position of the aircraft's shadow in normalised field space.
+ *
+ * `sunAzimuthRad` is the compass bearing the sun sits at (0 = North/-y,
+ * PI/2 = East/+x); the shadow falls on the opposite bearing. `sunElevationRad`
+ * is height above the horizon; very low sun casts long shadows.
+ */
+export function groundShadowPosition(
+  drone: Vec,
+  altitudeM: number,
+  sunAzimuthRad: number,
+  sunElevationRad: number,
+  metresPerUnit: number,
+): Vec {
+  const safeElevation = clamp(sunElevationRad, 0.14, Math.PI / 2 - 0.01)
+  const shadowLengthM = Math.min(altitudeM / Math.tan(safeElevation), 220)
+  const shadowDir = vec(-Math.sin(sunAzimuthRad), Math.cos(sunAzimuthRad))
+  return add(drone, scale(shadowDir, shadowLengthM / Math.max(metresPerUnit, 1)))
+}
+
 export function ringCentroid(ring: Ring): Vec {
   return centroid(ring.map(([x, y]) => vec(x, y)))
 }
@@ -179,31 +369,81 @@ export function spread(points: Vec[]): number {
 }
 
 /**
+ * Deterministic 2D uniform spatial hash grid for O(N) neighbour queries on
+ * large commercial herds (300 to 1,000+ head).
+ */
+export class SpatialGrid {
+  private readonly invCellSize: number
+  private readonly cells = new Map<number, number[]>()
+
+  constructor(points: Vec[], cellSize: number) {
+    this.invCellSize = 1 / Math.max(cellSize, 1e-4)
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i]!
+      const cx = Math.floor(p.x * this.invCellSize)
+      const cy = Math.floor(p.y * this.invCellSize)
+      const key = (cx + 32768) * 65536 + (cy + 32768)
+      const bucket = this.cells.get(key)
+      if (bucket)
+        bucket.push(i)
+      else
+        this.cells.set(key, [i])
+    }
+  }
+
+  /** Return all point indices in the 3x3 cell neighbourhood around `point`. */
+  queryIndices(point: Vec): number[] {
+    const cx = Math.floor(point.x * this.invCellSize)
+    const cy = Math.floor(point.y * this.invCellSize)
+    const result: number[] = []
+    for (let dx = -1; dx <= 1; dx++) {
+      const row = (cx + dx + 32768) * 65536
+      for (let dy = -1; dy <= 1; dy++) {
+        const bucket = this.cells.get(row + (cy + dy + 32768))
+        if (bucket) {
+          for (let k = 0; k < bucket.length; k++)
+            result.push(bucket[k]!)
+        }
+      }
+    }
+    return result
+  }
+}
+
+/**
  * Split the mob into groups of animals within `reach` of one another.
  *
- * Single-link clustering, which is the right notion here: two animals are in
- * the same mob if you can walk between them through other animals, whatever
- * shape the mob is standing in. A mob strung out along a fence is one mob; two
- * bunches with a hundred metres between them are not.
+ * Uses `SpatialGrid` for O(N) single-link clustering so 500-head mobs cluster
+ * in sub-millisecond time with identical deterministic results.
  */
 export function groups(points: Vec[], reach: number): Vec[][] {
-  const unvisited = new Set(points.map((_, index) => index))
+  if (points.length === 0)
+    return []
+
+  const grid = new SpatialGrid(points, Math.max(reach, 1e-4))
+  const visited = new Uint8Array(points.length)
   const found: Vec[][] = []
 
-  while (unvisited.size > 0) {
-    const seed = unvisited.values().next().value as number
-    unvisited.delete(seed)
+  for (let seed = 0; seed < points.length; seed++) {
+    if (visited[seed])
+      continue
 
-    const group = [points[seed]!]
-    const queue = [seed]
+    visited[seed] = 1
+    const group: Vec[] = [points[seed]!]
+    const queue: number[] = [seed]
 
     while (queue.length > 0) {
       const current = queue.pop() as number
-      for (const index of [...unvisited]) {
-        if (distance(points[current]!, points[index]!) > reach)
+      const curPos = points[current]!
+      const candidates = grid.queryIndices(curPos)
+      for (let k = 0; k < candidates.length; k++) {
+        const index = candidates[k]!
+        if (visited[index])
+          continue
+        if (distance(curPos, points[index]!) > reach)
           continue
 
-        unvisited.delete(index)
+        visited[index] = 1
         queue.push(index)
         group.push(points[index]!)
       }

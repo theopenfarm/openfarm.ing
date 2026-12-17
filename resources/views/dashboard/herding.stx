@@ -22,10 +22,32 @@ const all = farm ? await moves.movesFor(farm.id) : []
 const fields = farm ? await board.fieldsFor(farm.id) : []
 
 let mobs = []
+let advisories = []
 if (farm) {
   try {
     const rows = await Herd.where('farm_id', farm.id).orderBy('name').get()
-    mobs = rows.map(row => ({ id: Number(row.id), name: String(row.name ?? ''), head: Number(row.head_count ?? 0), profile: String(row.pressure_profile ?? 'standard') }))
+    mobs = rows.map(row => ({
+      id: Number(row.id),
+      name: String(row.name ?? ''),
+      head: Number(row.head_count ?? 0),
+      profile: String(row.pressure_profile ?? 'standard'),
+      species: String(row.species ?? 'cattle'),
+      birthing: Boolean(row.birthing_active),
+    }))
+    for (const mob of mobs) {
+      const mobHistory = all
+        .filter(m => m.herdId === mob.id)
+        .map(m => ({
+          status: m.status,
+          easeOffs: m.outcome?.easeOffs ?? 0,
+          peakReceivedSplDb: m.outcome?.peakReceivedSplDb ?? 0,
+          headBefore: m.outcome?.headBefore ?? mob.head,
+          stragglers: m.outcome?.stragglers ?? 0,
+        }))
+      const trend = moves.analyseHerdWelfareTrends(mobHistory, mob.profile)
+      if (trend.recommendedProfile)
+        advisories.push({ mob: mob.name, advisory: trend.advisory })
+    }
   }
   catch {
     // An unmigrated table must not take the whole console down, the same way
@@ -53,15 +75,21 @@ const herdOk = herdUrl.includes('ok=planned')
       : herdUrl.includes('ok=aborted')
         ? 'Move stopped.'
         : ''
-const herdErr = herdUrl.includes('e=plan')
-  ? 'Could not plan that move. Check that the mob is on another block and has no active move.'
-  : herdUrl.includes('e=authorise')
-    ? 'That move could not be authorised in its current state.'
-    : herdUrl.includes('e=reject')
-      ? 'That move could not be declined in its current state.'
-      : herdUrl.includes('e=abort')
-        ? 'That move could not be stopped in its current state.'
-        : ''
+const herdErr = herdUrl.includes('e=birthing')
+  ? 'Active calving or lambing is flagged on that mob. Automated drone drives are blocked until newborns are clear.'
+  : herdUrl.includes('e=rest')
+    ? 'That mob is still inside its mandatory post-move rest window.'
+    : herdUrl.includes('e=welfare')
+      ? 'Pre-flight welfare check blocked that move (heat stress, wind, footing, light, or habituation requirement).'
+      : herdUrl.includes('e=plan')
+        ? 'Could not plan that move. Check that the mob is on another block and has no active move.'
+        : herdUrl.includes('e=authorise')
+          ? 'That move could not be authorised in its current state.'
+          : herdUrl.includes('e=reject')
+            ? 'That move could not be declined in its current state.'
+            : herdUrl.includes('e=abort')
+              ? 'That move could not be stopped in its current state.'
+              : ''
 </script>
 
 @layout('layouts/site')
@@ -90,6 +118,14 @@ const herdErr = herdUrl.includes('e=plan')
           <p role="alert" class="console-banner console-banner-error">{{ herdErr }}</p>
         @endif
 
+        @if (advisories.length > 0)
+          @foreach (advisories as item)
+            <p role="status" class="console-banner">
+              <strong>{{ item.mob }}:</strong> {{ item.advisory }}
+            </p>
+          @endforeach
+        @endif
+
         <!-- Nothing here can start an aircraft. A move only becomes flyable
             when somebody authorises it, which is what the panel below is. -->
         <section class="mt-4 console-panel">
@@ -103,7 +139,7 @@ const herdErr = herdUrl.includes('e=plan')
                 <span class="flight-label">Mob</span>
                 <select name="herd_id" class="flight-input" required>
                   @foreach (mobs as mob)
-                    <option value="{{ mob.id }}">{{ mob.name }} · {{ mob.head }} head · {{ mob.profile }}</option>
+                    <option value="{{ mob.id }}">{{ mob.name }} · {{ mob.species }} · {{ mob.head }} head · {{ mob.profile }}@if (mob.birthing) · birthing (blocked)@endif</option>
                   @endforeach
                 </select>
               </label>
@@ -177,7 +213,11 @@ const herdErr = herdUrl.includes('e=plan')
                 <dl class="herd-envelope">
                   <div><dt>Standoff</dt><dd class="telemetry">{{ move.envelope.minStandoffM }} m</dd></div>
                   <div><dt>Top speed</dt><dd class="telemetry">{{ move.envelope.maxMobSpeedMs }} m/s</dd></div>
+                  <div><dt>Altitude band</dt><dd class="telemetry">{{ move.envelope.minAltitudeM }}-{{ move.envelope.maxAltitudeM }} m</dd></div>
+                  <div><dt>Noise cap</dt><dd class="telemetry">{{ move.envelope.maxReceivedSplDb }} dB(A)</dd></div>
+                  <div><dt>Drone speed</dt><dd class="telemetry">{{ move.envelope.maxDroneSpeedMs }} m/s</dd></div>
                   <div><dt>Longest drive</dt><dd class="telemetry">{{ move.envelope.maxDriveMinutes }} min</dd></div>
+                  <div><dt>Max ease-offs</dt><dd class="telemetry">{{ move.envelope.maxEaseOffs }}</dd></div>
                   <div><dt>Rest after</dt><dd class="telemetry">{{ move.envelope.restAfterMinutes }} min</dd></div>
                 </dl>
 
@@ -208,6 +248,14 @@ const herdErr = herdUrl.includes('e=plan')
                     <button type="submit" class="flight-submit">Stop it</button>
                   </form>
                 </div>
+
+                <dl class="herd-envelope">
+                  <div><dt>Standoff</dt><dd class="telemetry">{{ move.envelope.minStandoffM }} m</dd></div>
+                  <div><dt>Top speed</dt><dd class="telemetry">{{ move.envelope.maxMobSpeedMs }} m/s</dd></div>
+                  <div><dt>Altitude band</dt><dd class="telemetry">{{ move.envelope.minAltitudeM }}-{{ move.envelope.maxAltitudeM }} m</dd></div>
+                  <div><dt>Noise cap</dt><dd class="telemetry">{{ move.envelope.maxReceivedSplDb }} dB(A)</dd></div>
+                  <div><dt>Longest drive</dt><dd class="telemetry">{{ move.envelope.maxDriveMinutes }} min</dd></div>
+                </dl>
               </div>
             @endforeach
           </section>
@@ -223,7 +271,7 @@ const herdErr = herdUrl.includes('e=plan')
               <table class="console-table">
                 <thead>
                   <tr>
-                    <th scope="col">Mob</th><th scope="col">Move</th><th scope="col">Result</th><th scope="col">Closest</th><th scope="col">Fastest</th><th scope="col">Left behind</th>
+                    <th scope="col">Mob</th><th scope="col">Move</th><th scope="col">Result</th><th scope="col">Closest</th><th scope="col">Fastest</th><th scope="col">Peak noise</th><th scope="col">Peak height</th><th scope="col">Ease-offs</th><th scope="col">Left behind</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -239,6 +287,9 @@ const herdErr = herdUrl.includes('e=plan')
                       </td>
                       <td class="telemetry">{{ move.outcome.closestApproachM }} m</td>
                       <td class="telemetry">{{ move.outcome.peakMobSpeedMs }} m/s</td>
+                      <td class="telemetry">{{ move.outcome.peakReceivedSplDb }} dB</td>
+                      <td class="telemetry">{{ move.outcome.peakAltitudeM }} m</td>
+                      <td class="telemetry">{{ move.outcome.easeOffs }}</td>
                       <td class="telemetry">{{ move.outcome.stragglers }}</td>
                     </tr>
                   @endforeach

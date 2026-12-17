@@ -1,77 +1,130 @@
 /**
- * The welfare envelope: how hard a drone is allowed to push a mob, and what
- * counts as having pushed too hard.
+ * The welfare envelope: how hard a drone is allowed to push a mob, how quietly
+ * and slowly it must fly, and what counts as having pushed too hard.
  *
  * This module is the reason the capability is defensible. Under §3 TierSchG an
  * animal may not be driven beyond its capacity or caused avoidable distress,
  * and "the software was careful" is not an answer. So the limits are named,
- * stored on the move at authorisation, checked every tick, and reported
- * afterwards whether or not anything went wrong.
+ * tailored to species and physiological state, stored on the move at
+ * authorisation, checked every tick, and reported afterwards whether or not
+ * anything went wrong.
  *
- * The numbers come from how stock are actually handled rather than from what
- * an airframe can do:
- *
- *  - **Standoff.** A drone inside a mob's flight zone applies pressure; inside
- *    it too far, the mob runs. 25 m is a working default for cattle used to
- *    machinery. Sheep with lambs at foot need more.
- *  - **Mob speed.** A walk is roughly 1.2 m/s, a trot about 2.5. Driving stock
- *    at a trot is the thing that costs condition, causes injury on hard ground
- *    and separates lambs from ewes, so the limit sits between the two.
- *  - **Drive duration.** Twenty minutes is a long way for a mob to be walked
- *    under pressure. Past it the move stops, finished or not.
- *  - **Rest.** How long the mob is left alone afterwards before anything may
- *    drive it again, so two capabilities cannot take turns on the same animals.
- *  - **Altitude.** The second pressure axis, and the more useful one. Climbing
- *    sheds pressure without giving up position, and it takes the noise up with
- *    it, so the controller reaches for height before it reaches for distance.
- *    The ceiling is the Open category's, not the airframe's.
- *  - **Distress.** How much of the mob may be frightened, from `distress.ts`.
- *    Every other limit here is about the mob as a body; this is the one that
- *    notices a single animal coming apart, which is where a move actually
- *    starts to go wrong.
- *
- * A momentary excursion is not a breach. Animals accelerate for their own
- * reasons and a controller that aborted on one fast tick would abort on every
- * move. What counts is a limit held past `GRACE_TICKS`, which is what
- * separates "the mob briefly picked up" from "the mob is running".
+ * Beyond basic standoff and mob speed, real low-stress stockmanship requires:
+ *  - **Quiet slow kinematics**: capped approach/reposition/retreat speeds,
+ *    gentle acceleration, and a received sound-pressure ceiling (dB(A)).
+ *  - **Species and life-stage awareness**: ewes with lambs, full-udder dairy
+ *    cows, heavily pregnant heifers, goats, and horses cannot share one set of
+ *    numbers.
+ *  - **Cumulative stress budgets**: leaky-bucket breach integration and an
+ *    explicit cap on ease-off cycles so a controller cannot repeatedly spook
+ *    and re-approach the same nervous mob for twenty minutes.
+ *  - **Environmental welfare gates**: heat stress (THI), high wind, icy
+ *    footing, and low-light checks before launch.
  */
 
 import type { Ring, Vec } from './geometry'
-import { distanceToNearestRing, groups, pointInRing } from './geometry'
+import { clamp, distanceToNearestRing, groups, pointInRing } from './geometry'
 
 export type PressureProfile = 'calm' | 'standard' | 'shy'
+export type LivestockSpecies = 'cattle' | 'sheep' | 'goats' | 'horses'
+export type GroundCondition = 'dry' | 'wet' | 'muddy' | 'icy'
+
+export interface VulnerabilityFlags {
+  hasYoungAtFoot?: boolean
+  heavilyPregnant?: boolean
+  lactatingDairy?: boolean
+  lamePresent?: boolean
+  birthingActive?: boolean
+  hasBreedingMale?: boolean
+  droneHabituated?: boolean
+}
+
+export interface WeatherConditions {
+  /** Ambient air temperature in Celsius. */
+  temperatureC?: number
+  /** Relative humidity, 0..100. */
+  humidityPercent?: number
+  /** Ambient wind speed in m/s. */
+  windSpeedMs?: number
+  /** Peak wind gust speed in m/s. */
+  windGustMs?: number
+  /** Ground traction state. */
+  ground?: GroundCondition
+  /** Local hour 0..23 for quiet-hours (`Nachtruhe`) and daylight checks. */
+  localHour?: number
+  /** True during twilight or darkness when stock depth perception degrades. */
+  lowLight?: boolean
+}
+
+export interface EnvelopeContext extends VulnerabilityFlags {
+  species?: LivestockSpecies | string | null
+  observedFlightZoneM?: number
+  weather?: WeatherConditions
+}
 
 export interface Envelope {
-  /**
-   * How close the aircraft may come to the nearest animal, as SLANT range.
-   *
-   * Slant rather than ground distance, because that is what the animal
-   * experiences. A drone 20 m out and 15 m up is 25 m away from the animal, and
-   * treating it as 20 would let the controller buy horizontal room it has not
-   * actually given.
-   */
+  /** Minimum slant range from aircraft to nearest animal, in metres. */
   minStandoffM: number
-  /** Above this the mob is no longer walking. */
+  /** Above this the mob is no longer calmly walking, in m/s. */
   maxMobSpeedMs: number
-  /** A drive longer than this is stopped. */
+  /** Speed at which an individual counts as bolting, in m/s. */
+  boltSpeedMs: number
+  /** A drive longer than this is stopped, finished or not. */
   maxDriveMinutes: number
   /** How long the mob is left alone before it may be driven again. */
   restAfterMinutes: number
-  /** The lowest the aircraft will work. Below it the mob reacts to the airframe. */
+  /** Lowest working altitude AGL. Below it the mob reacts to the airframe. */
   minAltitudeM: number
-  /** The highest it will climb to shed pressure. Bounded by the Open category. */
+  /** Highest climb ceiling AGL. Bounded by the Open category (<= 120 m). */
   maxAltitudeM: number
-  /**
-   * Share of the mob that may show distress before the move stops.
-   *
-   * Small on purpose. This is not "how many animals may be frightened", it is
-   * "how many may be frightened for longer than a few seconds before a person
-   * gets involved", and for a shy mob the honest answer is barely any.
-   */
+  /** Share of the mob that may show distress before the move stops, 0..1. */
   maxDistressRatio: number
+  /** Maximum received A-weighted sound level at the nearest animal, dB(A). */
+  maxReceivedSplDb: number
+  /** Maximum closing speed toward livestock, m/s (prevents looming startle). */
+  maxApproachSpeedMs: number
+  /** Maximum lateral/orbiting speed around the mob, m/s. */
+  maxRepositionSpeedMs: number
+  /** Maximum retreat/withdrawal speed, m/s (smooth and quiet, never a sprint). */
+  maxRetreatSpeedMs: number
+  /** Maximum vertical climb rate, m/s (bounded so rotor RPM does not spike). */
+  maxClimbRateMs: number
+  /** Maximum vertical descent rate, m/s (avoids BVI slap through rotor wash). */
+  maxDescentRateMs: number
+  /** Maximum 3D acceleration, m/s^2 (keeps rotor pitch steady). */
+  maxAccelMs2: number
+  /** Maximum separate ease-off episodes allowed before stopping the move. */
+  maxEaseOffs: number
+  /** Maximum fraction of drive time spent agitated before stopping, 0..1. */
+  maxAgitatedFraction: number
+  /** Seconds of genuine calm required before descending or probing closer. */
+  settleSeconds: number
+  /** Seconds of high-altitude acclimation hold before applying drive pressure. */
+  acclimateSeconds: number
+  /** Maximum wind speed (m/s) under which automated driving is permitted. */
+  maxWindMs: number
+  /** Maximum Temperature-Humidity Index (THI) before heat-stress deferral. */
+  maxThi: number
+  /** Whether soft directional speaker cues are permitted for this profile. */
+  allowSpeaker: boolean
+  /** True when the species requires prior habituation before automated drives. */
+  requireHabituation: boolean
 }
 
-export type BreachKind = 'standoff' | 'speed' | 'duration' | 'split' | 'straggler' | 'exclusion' | 'distress'
+export type BreachKind
+  = | 'standoff'
+    | 'speed'
+    | 'duration'
+    | 'split'
+    | 'straggler'
+    | 'exclusion'
+    | 'distress'
+    | 'acoustic'
+    | 'stress_budget'
+    | 'crush'
+    | 'pair_split'
+    | 'perception'
+    | 'gate_closed'
 
 export interface Breach {
   kind: BreachKind
@@ -82,96 +135,327 @@ export interface Breach {
 /**
  * Defaults per profile.
  *
- * `shy` is the one that matters. Ewes with lambs at foot split under pressure
- * a mob of dry cows would walk away from, and a split mob with lambs left
- * behind is the worst outcome this capability can produce. So the shy profile
- * stands further off, accepts a slower move, and gives up sooner.
+ * `shy` stands further off, flies slower and quieter, gives stock longer to
+ * settle after an ease-off, and stops sooner rather than repeatedly harassing
+ * nervous animals.
  */
 export const ENVELOPES: Record<PressureProfile, Envelope> = {
   calm: {
     minStandoffM: 18,
     maxMobSpeedMs: 1.8,
+    boltSpeedMs: 2.5,
     maxDriveMinutes: 25,
     restAfterMinutes: 90,
     minAltitudeM: 15,
     maxAltitudeM: 110,
     maxDistressRatio: 0.12,
+    maxReceivedSplDb: 58,
+    maxApproachSpeedMs: 2.4,
+    maxRepositionSpeedMs: 3.0,
+    maxRetreatSpeedMs: 3.5,
+    maxClimbRateMs: 1.4,
+    maxDescentRateMs: 0.45,
+    maxAccelMs2: 0.75,
+    maxEaseOffs: 7,
+    maxAgitatedFraction: 0.35,
+    settleSeconds: 18,
+    acclimateSeconds: 6,
+    maxWindMs: 10.5,
+    maxThi: 76,
+    allowSpeaker: true,
+    requireHabituation: false,
   },
   standard: {
     minStandoffM: 25,
     maxMobSpeedMs: 1.6,
+    boltSpeedMs: 2.4,
     maxDriveMinutes: 20,
     restAfterMinutes: 120,
     minAltitudeM: 20,
     maxAltitudeM: 110,
     maxDistressRatio: 0.08,
+    maxReceivedSplDb: 53,
+    maxApproachSpeedMs: 1.7,
+    maxRepositionSpeedMs: 2.3,
+    maxRetreatSpeedMs: 2.8,
+    maxClimbRateMs: 1.1,
+    maxDescentRateMs: 0.35,
+    maxAccelMs2: 0.55,
+    maxEaseOffs: 6,
+    maxAgitatedFraction: 0.32,
+    settleSeconds: 24,
+    acclimateSeconds: 8,
+    maxWindMs: 9.0,
+    maxThi: 74,
+    allowSpeaker: true,
+    requireHabituation: false,
   },
   shy: {
     minStandoffM: 40,
     maxMobSpeedMs: 1.2,
+    boltSpeedMs: 1.85,
     maxDriveMinutes: 12,
     restAfterMinutes: 180,
     minAltitudeM: 35,
     maxAltitudeM: 110,
     maxDistressRatio: 0.04,
+    maxReceivedSplDb: 47,
+    maxApproachSpeedMs: 1.1,
+    maxRepositionSpeedMs: 1.6,
+    maxRetreatSpeedMs: 2.2,
+    maxClimbRateMs: 0.85,
+    maxDescentRateMs: 0.25,
+    maxAccelMs2: 0.40,
+    maxEaseOffs: 5,
+    maxAgitatedFraction: 0.30,
+    settleSeconds: 32,
+    acclimateSeconds: 10,
+    maxWindMs: 7.5,
+    maxThi: 72,
+    allowSpeaker: false,
+    requireHabituation: false,
   },
 }
 
-export function envelopeFor(profile: string | null | undefined): Envelope {
-  return ENVELOPES[(profile ?? 'standard') as PressureProfile] ?? ENVELOPES.standard
+/**
+ * Compute Temperature-Humidity Index (NRC / Thom formula for livestock).
+ * THI >= 72 indicates mild heat stress in dairy cattle; >= 78 is moderate to severe.
+ */
+export function temperatureHumidityIndex(temperatureC: number, humidityPercent: number): number {
+  const rh = clamp(humidityPercent, 0, 100)
+  return Number((0.8 * temperatureC + (rh / 100) * (temperatureC - 14.4) + 46.4).toFixed(1))
 }
 
 /**
- * How long a limit may be held before it counts as a breach.
+ * Resolve the welfare envelope for a pressure profile, optionally refined by
+ * species, physiological vulnerability flags, observed flight zone, and
+ * weather conditions.
  *
- * In ticks rather than seconds so the sim and the flight loop agree without
- * either having to know the other's rate; `TICK_SECONDS` in `sim.ts` converts.
+ * Called with only `profile` (no context), returns the exact canonical profile
+ * object from `ENVELOPES`.
+ */
+export function envelopeFor(profile: string | null | undefined, context?: EnvelopeContext): Envelope {
+  const base = ENVELOPES[(profile ?? 'standard') as PressureProfile] ?? ENVELOPES.standard
+  if (!context)
+    return base
+
+  const env: Envelope = { ...base }
+  const species = String(context.species ?? 'cattle').toLowerCase()
+
+  // Species-specific ethological adjustments.
+  if (species === 'sheep') {
+    env.minStandoffM = Math.max(env.minStandoffM, Math.round(base.minStandoffM * 1.15))
+    env.minAltitudeM = Math.min(env.maxAltitudeM - 15, Math.max(env.minAltitudeM, Math.round(base.minAltitudeM * 1.15)))
+    env.maxReceivedSplDb = Math.min(env.maxReceivedSplDb, base.maxReceivedSplDb - 2)
+    env.maxApproachSpeedMs = Number((env.maxApproachSpeedMs * 0.9).toFixed(2))
+    env.maxDistressRatio = Number(Math.min(env.maxDistressRatio, base.maxDistressRatio * 0.85).toFixed(3))
+  }
+  else if (species === 'goats') {
+    // Goats split easily under lateral surges and climb fences if cornered.
+    env.maxRepositionSpeedMs = Number((env.maxRepositionSpeedMs * 0.85).toFixed(2))
+    env.maxApproachSpeedMs = Number((env.maxApproachSpeedMs * 0.85).toFixed(2))
+    env.settleSeconds = Math.round(env.settleSeconds * 1.15)
+  }
+  else if (species === 'horses') {
+    // Horses have extreme flight reactivity and high fence-collision injury risk.
+    env.minStandoffM = Math.max(env.minStandoffM, 60)
+    env.minAltitudeM = Math.min(env.maxAltitudeM - 15, Math.max(env.minAltitudeM, 45))
+    env.maxMobSpeedMs = Math.min(env.maxMobSpeedMs, 1.3)
+    env.boltSpeedMs = Math.min(env.boltSpeedMs, 2.0)
+    env.maxApproachSpeedMs = Math.min(env.maxApproachSpeedMs, 0.8)
+    env.maxRepositionSpeedMs = Math.min(env.maxRepositionSpeedMs, 1.2)
+    env.maxClimbRateMs = Math.min(env.maxClimbRateMs, 0.7)
+    env.maxReceivedSplDb = Math.min(env.maxReceivedSplDb, 44)
+    env.maxDistressRatio = Math.min(env.maxDistressRatio, 0.03)
+    env.maxEaseOffs = Math.min(env.maxEaseOffs, 2)
+    env.allowSpeaker = false
+    env.requireHabituation = true
+    env.restAfterMinutes = Math.max(env.restAfterMinutes, 240)
+  }
+
+  // Structured physiological vulnerability flags.
+  if (context.hasYoungAtFoot) {
+    env.minStandoffM = Math.max(env.minStandoffM, 40)
+    env.minAltitudeM = Math.min(env.maxAltitudeM - 15, Math.max(env.minAltitudeM, 35))
+    env.maxMobSpeedMs = Math.min(env.maxMobSpeedMs, 1.05)
+    env.boltSpeedMs = Math.min(env.boltSpeedMs, 1.65)
+    env.maxDriveMinutes = Math.min(env.maxDriveMinutes, 12)
+    env.restAfterMinutes = Math.max(env.restAfterMinutes, 180)
+    env.maxDistressRatio = Math.min(env.maxDistressRatio, 0.04)
+    env.maxReceivedSplDb = Math.min(env.maxReceivedSplDb, 46)
+    env.maxApproachSpeedMs = Math.min(env.maxApproachSpeedMs, 1.0)
+    env.allowSpeaker = false
+  }
+
+  if (context.heavilyPregnant) {
+    env.maxMobSpeedMs = Math.min(env.maxMobSpeedMs, 1.15)
+    env.boltSpeedMs = Math.min(env.boltSpeedMs, 1.8)
+    env.maxDriveMinutes = Math.min(env.maxDriveMinutes, 14)
+    env.restAfterMinutes = Math.max(env.restAfterMinutes, 180)
+    env.minStandoffM = Math.max(env.minStandoffM, Math.round(base.minStandoffM * 1.2))
+  }
+
+  if (context.lactatingDairy) {
+    // Full-udder dairy cows must walk unhurriedly to avoid udder/hoof trauma.
+    env.maxMobSpeedMs = Math.min(env.maxMobSpeedMs, 1.05)
+    env.boltSpeedMs = Math.min(env.boltSpeedMs, 1.7)
+    env.maxApproachSpeedMs = Math.min(env.maxApproachSpeedMs, 1.2)
+    env.maxThi = Math.min(env.maxThi, 72)
+  }
+
+  if (context.lamePresent) {
+    env.maxMobSpeedMs = Math.min(env.maxMobSpeedMs, 0.9)
+    env.maxDriveMinutes = Math.min(env.maxDriveMinutes, 10)
+    env.maxApproachSpeedMs = Math.min(env.maxApproachSpeedMs, 0.9)
+  }
+
+  if (context.hasBreedingMale) {
+    // Breeding bulls/rams stand their ground or challenge low/loud aircraft.
+    env.minStandoffM = Math.max(env.minStandoffM, Math.round(base.minStandoffM * 1.35))
+    env.minAltitudeM = Math.min(env.maxAltitudeM - 15, Math.max(env.minAltitudeM, Math.round(base.minAltitudeM * 1.25)))
+    env.maxApproachSpeedMs = Math.min(env.maxApproachSpeedMs, 1.1)
+    env.allowSpeaker = false
+  }
+
+  // Empirical flight-zone calibration from prior moves (never loosens below base).
+  if (context.observedFlightZoneM && Number.isFinite(context.observedFlightZoneM) && context.observedFlightZoneM > 0) {
+    const calibratedStandoff = Math.round(context.observedFlightZoneM * 0.45)
+    env.minStandoffM = Math.max(env.minStandoffM, Math.min(calibratedStandoff, 75))
+  }
+
+  // Weather traction & heat adjustments.
+  if (context.weather) {
+    const w = context.weather
+    if (w.ground === 'wet' || w.ground === 'muddy')
+      env.maxMobSpeedMs = Number((env.maxMobSpeedMs * 0.85).toFixed(2))
+    if (w.temperatureC != null && w.humidityPercent != null) {
+      const thi = temperatureHumidityIndex(w.temperatureC, w.humidityPercent)
+      if (thi >= env.maxThi - 4) {
+        env.maxMobSpeedMs = Number((env.maxMobSpeedMs * 0.85).toFixed(2))
+        env.maxDriveMinutes = Math.max(8, Math.round(env.maxDriveMinutes * 0.75))
+      }
+    }
+  }
+
+  // Open-category regulatory ceiling is inviolable.
+  env.maxAltitudeM = Math.min(env.maxAltitudeM, 120)
+  env.minAltitudeM = Math.min(env.minAltitudeM, env.maxAltitudeM - 10)
+
+  return env
+}
+
+export interface PreflightWelfareResult {
+  ok: boolean
+  blockReasons: string[]
+  warnings: string[]
+  thi?: number
+}
+
+/**
+ * Pre-flight welfare gate checked before authorising or dispatching a move.
+ * Blocks moves in dangerous heat stress, high wind, icy footing, low light, or
+ * unhabituated horses.
+ */
+export function assessPreflightWelfare(
+  envelope: Envelope,
+  context: EnvelopeContext = {},
+): PreflightWelfareResult {
+  const blockReasons: string[] = []
+  const warnings: string[] = []
+  const weather = context.weather
+
+  if (context.birthingActive) {
+    blockReasons.push(
+      'Active calving or lambing is flagged on this mob. Automated drone drives are blocked so newborns hidden in grass are not disturbed or separated.',
+    )
+  }
+
+  if (envelope.requireHabituation && !context.droneHabituated) {
+    blockReasons.push(
+      'This species requires recorded calm habituation flights before automated herding is permitted.',
+    )
+  }
+
+  if (context.hasBreedingMale)
+    warnings.push('Breeding male present: standoff widened, speaker muted, and defensive-approach caution active.')
+
+  if (context.lamePresent)
+    warnings.push('Lame animals are flagged in this mob; pace and drive duration are tightened.')
+
+  let thi: number | undefined
+  if (weather) {
+    if (weather.temperatureC != null && weather.humidityPercent != null) {
+      thi = temperatureHumidityIndex(weather.temperatureC, weather.humidityPercent)
+      if (thi > envelope.maxThi) {
+        blockReasons.push(
+          `Heat stress risk: Temperature-Humidity Index is ${thi} (limit ${envelope.maxThi} for this mob). Defer until cooler hours.`,
+        )
+      }
+      else if (thi >= envelope.maxThi - 4) {
+        warnings.push(`Elevated heat load (THI ${thi}): walk speed and drive duration tightened.`)
+      }
+    }
+
+    const peakWind = Math.max(weather.windSpeedMs ?? 0, weather.windGustMs ?? 0)
+    if (peakWind > envelope.maxWindMs) {
+      blockReasons.push(
+        `Wind ${peakWind.toFixed(1)} m/s exceeds the ${envelope.maxWindMs} m/s quiet-flight ceiling for this mob.`,
+      )
+    }
+    else if (peakWind > envelope.maxWindMs * 0.75) {
+      warnings.push(`Gusty wind (${peakWind.toFixed(1)} m/s): upwind standoff will be widened to offset rotor noise.`)
+    }
+
+    if (weather.ground === 'icy')
+      blockReasons.push('Icy ground: driving livestock on ice carries severe fall and leg-injury risk.')
+    else if (weather.ground === 'muddy')
+      warnings.push('Muddy footing: walk speed cap tightened by 15 per cent.')
+
+    if (weather.lowLight)
+      blockReasons.push('Low light or dusk: livestock depth perception degrades and fence collision risk rises sharply.')
+
+    if (weather.localHour != null && (weather.localHour >= 22 || weather.localHour < 6))
+      warnings.push('Night quiet hours (Nachtruhe): directional speaker cues are automatically muted.')
+  }
+
+  return {
+    ok: blockReasons.length === 0,
+    blockReasons,
+    warnings,
+    thi,
+  }
+}
+
+/**
+ * How long a limit may be held before it counts as a breach, in seconds.
+ *
+ * At 1 Hz (`tickSeconds = 1`), 12 seconds equals 12 ticks. Scaling by
+ * `tickSeconds` ensures a 5 Hz or 10 Hz flight controller enforces the exact
+ * same physical time limits.
  */
 export const GRACE_TICKS = 12
+export const GRACE_SECONDS = 12
 
-/**
- * Limits that need longer than the default before they count.
- *
- * Distress gets by far the most, and the number is not arbitrary: the
- * controller's answer to an agitated mob is to climb, and climbing from the
- * working height to the ceiling takes about forty ticks. A grace shorter than
- * that would abort every move before its own remedy had finished being
- * applied, which is what the first version of this did - `spooked` stopped at
- * tick 14 with the aircraft still on its way up.
- *
- * A split gets a little more than the default for the same kind of reason: a
- * mob funnelling through a gate is in two pieces by definition, and it needs
- * long enough to come back together on the far side.
- */
-const LONGER_GRACE: Partial<Record<BreachKind, number>> = {
+const LONGER_GRACE_SECONDS: Partial<Record<BreachKind, number>> = {
   distress: 60,
   split: 25,
+  acoustic: 15,
+  crush: 8,
+  pair_split: 18,
+  perception: 10,
 }
 
-function graceFor(kind: BreachKind): number {
-  return LONGER_GRACE[kind] ?? GRACE_TICKS
+function graceSecondsFor(kind: BreachKind): number {
+  return LONGER_GRACE_SECONDS[kind] ?? GRACE_SECONDS
 }
 
 /**
  * How far apart two animals have to be before they are not in company, as a
  * multiple of the standoff distance.
- *
- * Tied to standoff rather than fixed, because it is the same question asked
- * from the other side: a gap the drone could stand in is a gap the mob is not
- * closing on its own.
  */
 const SPLIT_REACH_MULTIPLE = 2.5
 
-/**
- * Share of the mob the main body has to keep before it counts as split.
- *
- * A count of bunches is the wrong test and it was the first thing tried here.
- * A mob walking through a gate is briefly in two pieces by definition, and one
- * animal lagging thirty metres behind is a straggler rather than a split -
- * both would abort a perfectly good move. What matters is whether the mob is
- * still substantially together, so the test is on the size of the largest
- * bunch.
- */
+/** Share of the mob the main body has to keep before it counts as split. */
 const SPLIT_MAIN_BODY = 0.7
 
 export interface EnvelopeReading {
@@ -181,48 +465,70 @@ export interface EnvelopeReading {
   distressRatio: number
   /** Mob speed in metres per second, averaged across the animals. */
   mobSpeedMs: number
-  /** How long the mob has been under pressure. */
+  /** Optional 90th-percentile animal speed in m/s (catches fast subgroups). */
+  p90SpeedMs?: number
+  /** How long the mob has been under pressure, in minutes. */
   driveMinutes: number
   /** Where the animals are, in normalised field space. */
   animals: Vec[]
   /** Ground the mob must not be pushed onto. */
   exclusions: Ring[]
   metresPerUnit: number
+  /** Control loop period in seconds (defaults to 1 s for backward compatibility). */
+  tickSeconds?: number
+  /** Estimated A-weighted received SPL at the nearest animal, dB(A). */
+  receivedSplDb?: number
+  /** Separate ease-off episodes triggered so far this move. */
+  easeOffs?: number
+  /** Cumulative fraction of the drive spent agitated, 0..1. */
+  agitatedFraction?: number
+  /** Number of animals compressed tighter than safe personal space (pile-up). */
+  crushCount?: number
+  /** True when a juvenile (lamb/calf) is separated from adults during a drive. */
+  juvenileSeparated?: boolean
+  /** Fraction of expected head suddenly missing from tracker view, 0..1. */
+  missingHeadRatio?: number
 }
 
 /**
- * Per-kind counters, so a breach has to be sustained rather than instantaneous.
- *
- * Carried by the caller rather than kept in module state: two moves may be in
- * the air at once, and a controller whose memory is global would judge one mob
- * by another's behaviour.
+ * Per-kind consecutive timers (in seconds) plus leaky-bucket cumulative debt
+ * so chronic on-off harassment cannot evade breach detection by pausing for a
+ * single calm tick.
  */
-export type BreachMemory = Partial<Record<BreachKind, number>>
+export type BreachMemory = Partial<Record<BreachKind, number>> & {
+  /** Leaky-bucket cumulative distress seconds across the move. */
+  distressDebt?: number
+  /** Leaky-bucket cumulative speed-breach seconds across the move. */
+  speedDebt?: number
+  /** Leaky-bucket cumulative standoff-breach seconds across the move. */
+  standoffDebt?: number
+}
 
 /**
  * Check one tick against the envelope. Returns the breach that has been held
  * long enough to stop the move, or null.
  *
- * Order matters: an animal on a road is checked before an animal walking too
- * fast, because if both are true the first is what somebody needs told.
+ * Order matters: an animal on a road is checked first, followed by pile-up /
+ * standoff / acoustic / distress / speed / stress budget / duration / split.
  */
 export function assess(
   reading: EnvelopeReading,
   envelope: Envelope,
   memory: BreachMemory,
 ): Breach | null {
+  const dt = reading.tickSeconds && reading.tickSeconds > 0 ? reading.tickSeconds : 1
+
   const held = (kind: BreachKind, breached: boolean): boolean => {
-    memory[kind] = breached ? (memory[kind] ?? 0) + 1 : 0
-    return (memory[kind] ?? 0) > graceFor(kind)
+    memory[kind] = breached ? (memory[kind] ?? 0) + dt : 0
+    return (memory[kind] ?? 0) > graceSecondsFor(kind)
   }
 
-  // An animal inside a hazard is not a matter of degree, and not something to
-  // wait out: it is checked with no grace at all.
+  // 1. An animal inside a hazard has zero grace.
   const inHazard = reading.animals.some(animal =>
     reading.exclusions.some(ring => pointInRing(animal, ring)))
 
   if (inHazard) {
-    memory.exclusion = GRACE_TICKS + 1
+    memory.exclusion = GRACE_SECONDS + dt
     return {
       kind: 'exclusion',
       reason: 'An animal reached ground the move was told to keep it off.',
@@ -230,20 +536,53 @@ export function assess(
   }
   memory.exclusion = 0
 
-  if (held('standoff', reading.closestApproachM < envelope.minStandoffM)) {
+  // 2. Perception loss: never keep driving animals the tracker cannot see.
+  if (reading.missingHeadRatio != null && held('perception', reading.missingHeadRatio > 0.25)) {
+    return {
+      kind: 'perception',
+      reason: `Over ${Math.round(reading.missingHeadRatio * 100)} per cent of the mob dropped from tracker view; stopping rather than driving blind.`,
+    }
+  }
+
+  // 3. Pile-up / crushing risk at a narrow gate or fence corner.
+  const crushShare = reading.animals.length > 0 ? (reading.crushCount ?? 0) / reading.animals.length : 0
+  if (reading.crushCount != null && held('crush', reading.crushCount >= 4 && crushShare >= 0.12)) {
+    return {
+      kind: 'crush',
+      reason: `${reading.crushCount} animals compressed tightly together with pile-up risk; stopping immediately.`,
+    }
+  }
+
+  // 4. Standoff (consecutive + leaky bucket).
+  const standoffBreached = reading.closestApproachM < envelope.minStandoffM
+  memory.standoffDebt = Math.max(0, (memory.standoffDebt ?? 0) + (standoffBreached ? dt : -0.25 * dt))
+  if (held('standoff', standoffBreached) || memory.standoffDebt > graceSecondsFor('standoff') * 1.8) {
     return {
       kind: 'standoff',
       reason: `The aircraft was inside the ${envelope.minStandoffM} m standoff for longer than a moment.`,
     }
   }
 
-  /*
-   * Distress before speed, because it is the earlier signal and the more
-   * specific one. A mob whose average is still a walk but which has animals
-   * bolting inside it is coming apart, and "the average was fine" is not
-   * something to tell a farmer afterwards.
-   */
-  if (held('distress', reading.distressRatio > envelope.maxDistressRatio)) {
+  // 5. Acoustic ceiling at the nearest animal.
+  if (reading.receivedSplDb != null && held('acoustic', reading.receivedSplDb > envelope.maxReceivedSplDb)) {
+    return {
+      kind: 'acoustic',
+      reason: `Received sound reached ${reading.receivedSplDb.toFixed(0)} dB(A), above the ${envelope.maxReceivedSplDb} dB(A) quiet limit for this mob.`,
+    }
+  }
+
+  // 6. Mother-offspring pair separation.
+  if (reading.juvenileSeparated != null && held('pair_split', reading.juvenileSeparated)) {
+    return {
+      kind: 'pair_split',
+      reason: 'Young at foot separated from the adults during the move; stopping so pairs can reunite.',
+    }
+  }
+
+  // 7. Distress (consecutive + leaky bucket so on-off spooking cannot reset the fuse).
+  const distressBreached = reading.distressRatio > envelope.maxDistressRatio
+  memory.distressDebt = Math.max(0, (memory.distressDebt ?? 0) + (distressBreached ? dt : -0.25 * dt))
+  if (held('distress', distressBreached) || memory.distressDebt > graceSecondsFor('distress') * 1.5) {
     const share = Math.round(reading.distressRatio * 100)
     return {
       kind: 'distress',
@@ -251,13 +590,37 @@ export function assess(
     }
   }
 
-  if (held('speed', reading.mobSpeedMs > envelope.maxMobSpeedMs)) {
+  // 8. Speed (mob average above walk limit, or fast 90th-percentile subgroup outright bolting).
+  const subgroupBolting = reading.p90SpeedMs != null && reading.p90SpeedMs > envelope.boltSpeedMs * 1.15
+  const speedBreached = reading.mobSpeedMs > envelope.maxMobSpeedMs || subgroupBolting
+  memory.speedDebt = Math.max(0, (memory.speedDebt ?? 0) + (speedBreached ? dt : -0.25 * dt))
+  if (held('speed', speedBreached) || memory.speedDebt > graceSecondsFor('speed') * 2.0) {
     return {
       kind: 'speed',
       reason: `The mob held above ${envelope.maxMobSpeedMs} m/s, which is no longer a walk.`,
     }
   }
 
+  // 9. Cumulative stress budget: stop rather than repeatedly spooking a frightened mob.
+  if (reading.easeOffs != null && reading.easeOffs > envelope.maxEaseOffs) {
+    return {
+      kind: 'stress_budget',
+      reason: `The aircraft had to ease off ${reading.easeOffs} times (limit ${envelope.maxEaseOffs}); this mob is too unsettled to drive today.`,
+    }
+  }
+
+  if (
+    reading.agitatedFraction != null
+    && reading.driveMinutes >= 2.5
+    && reading.agitatedFraction > envelope.maxAgitatedFraction
+  ) {
+    return {
+      kind: 'stress_budget',
+      reason: `The mob spent ${Math.round(reading.agitatedFraction * 100)} per cent of the move agitated; stopping rather than forcing it.`,
+    }
+  }
+
+  // 10. Drive duration.
   if (reading.driveMinutes > envelope.maxDriveMinutes) {
     return {
       kind: 'duration',
@@ -265,6 +628,7 @@ export function assess(
     }
   }
 
+  // 11. Split detection.
   const reach = (envelope.minStandoffM * SPLIT_REACH_MULTIPLE) / reading.metresPerUnit
   const bunches = groups(reading.animals, reach)
   const mainBody = bunches.reduce((largest, bunch) => Math.max(largest, bunch.length), 0)

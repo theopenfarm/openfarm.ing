@@ -1,47 +1,60 @@
 /**
- * Reading distress off individual animals, rather than off the mob average.
+ * Reading distress, startle, freeze, milling and defensive posture off
+ * individual animals rather than solely off the mob average.
  *
- * The mob average is a lagging indicator and it hides the thing that matters.
- * A hundred head walking at 1.1 m/s with one animal bolting in circles at
- * three averages out to a perfectly compliant move, and the one animal is the
- * whole problem: it is the one that will go through a fence, and if it is a
- * ewe it is about to take her lambs with her. By the time the average crosses
- * a threshold the mob is already running.
- *
- * So distress is per animal, and it is kinematic. Three signals, because no
- * one of them is sufficient on its own:
- *
- *  - **Speed excess.** Fast relative to the mob, not fast in absolute terms.
- *    A mob trotting downhill together is not distress; one animal at twice
- *    everybody else's pace is.
- *  - **Turn rate.** A settled animal walks a line. A frightened one changes
- *    its mind: it turns, checks, turns back. Fast on its own is a keen animal
- *    heading for fresh grass; fast and turning hard is a frightened one.
- *  - **Breaking away.** Moving from the mob rather than with it. Stock under
- *    threat bunch. An animal actively leaving is the beginning of a split.
- *
- * The signals multiply where they should. Turning hard while standing still
- * scores nothing, because it is an animal looking around.
- *
- * All of this is computed from tracks, which is what a real pipeline has too:
- * positions and velocities per animal across frames. So the same function
- * reads the simulator and would read a detector.
+ * Key ethological upgrades over a basic speed/turn detector:
+ *  - **Dual-reference speed excess**: compares each animal against BOTH the
+ *    mob median (catches one bolter in a calm mob) AND the profile's absolute
+ *    walk ceiling (catches collective stampedes where >50% run together and
+ *    drag the median up with them).
+ *  - **Startle acceleration (`dv/dt`)**: catches sudden simultaneous jolts 2 to
+ *    4 seconds before speed or smoothed turn-rate reach threshold.
+ *  - **Prey freeze & immobile/downed detection**: standing rigidly still inside
+ *    the flight zone while the mob walks away is fear or lameness, never a
+ *    reason for the aircraft to fly closer.
+ *  - **Defensive / curious approach detection**: flags animals moving directly
+ *    toward the aircraft so the pilot yields immediately.
+ *  - **Milling vorticity & pile-up crush density**: detects circling sheep or
+ *    compressed queues at a gate before injuries occur.
+ *  - **dt-independent kinematics**: all rates and EMAs scale cleanly with
+ *    `tickSeconds`, so 1 Hz simulation and 10 Hz real trackers agree.
  */
 
 import type { Vec } from './geometry'
-import { clamp, distance, length, normalise, sub } from './geometry'
+import { clamp, cross, distance, dot, length, normalise, SpatialGrid, sub } from './geometry'
 
 export interface Track {
+  /** Optional persistent track ID for per-animal stress memory. */
+  id?: string | number
   position: Vec
   /** Normalised units per tick. */
   velocity: Vec
+  /** Optional velocity from the previous tick, for startle acceleration. */
+  prevVelocity?: Vec
   /**
-   * Smoothed absolute heading change, radians per tick.
-   *
-   * Smoothed rather than instantaneous because a single frame's heading change
-   * is mostly noise, and one noisy frame must not read as a frightened animal.
+   * Smoothed absolute heading change, in radians per second.
+   * (At `tickSeconds = 1`, numerically identical to radians per tick.)
    */
   turnRate: number
+  /** Optional size classification from thermal/RGB detection. */
+  sizeClass?: 'adult' | 'juvenile'
+}
+
+export interface DistressContext {
+  /** Profile walk speed ceiling in m/s (for collective-stampede detection). */
+  maxWalkMs?: number
+  /** Profile bolting speed threshold in m/s. */
+  boltSpeedMs?: number
+  /** Current aircraft position in normalised space (for approach/freeze checks). */
+  drone?: Vec
+  /** Current aircraft altitude AGL in metres. */
+  altitudeM?: number
+  /** Estimated flight zone radius in metres. */
+  flightZoneM?: number
+  /** Expected personal space in metres (for crush/pile-up detection). */
+  personalSpaceM?: number
+  /** Optional per-track persistent stress EMA map (`id -> 0..1`). */
+  persistentStress?: Map<string | number, number>
 }
 
 export interface DistressReading {
@@ -49,122 +62,332 @@ export interface DistressReading {
   scores: number[]
   /** The worst individual. What a stockman would actually be looking at. */
   peak: number
+  /** Index of the most distressed animal, or -1 when empty. */
+  worstIndex: number
   /** Share of the mob above `DISTRESS_THRESHOLD`. */
   ratio: number
   /** Animals running outright. */
   bolting: number
+  /** Median animal speed in m/s. */
+  medianSpeedMs: number
+  /** 90th-percentile animal speed in m/s (catches fast subgroups). */
+  p90SpeedMs: number
+  /** Share of the mob experiencing a sudden acceleration startle spike, 0..1. */
+  startleRatio: number
+  /** Collective circular milling index around the mob centroid, 0..1. */
+  millingIndex: number
+  /** Animals packed tighter than safe personal space (pile-up risk). */
+  crushCount: number
+  /** Indices of animals frozen rigidly inside the flight zone while others move. */
+  frozenIndices: number[]
+  /** Indices of animals actively moving toward the aircraft (defensive or curious). */
+  approachingDroneIndices: number[]
+  /** Indices of stationary animals left far behind the mob (potential injury/birthing). */
+  immobileIndices: number[]
+  /** True if any juvenile is separated far from the nearest adult while moving. */
+  juvenileSeparated: boolean
 }
 
 /** Above this an animal counts as distressed rather than merely brisk. */
 export const DISTRESS_THRESHOLD = 0.55
 
-/** Speed at which an animal is running rather than walking, in m/s. */
-const BOLT_SPEED_MS = 2.4
+/** Default speed at which an animal is running rather than walking, in m/s. */
+const DEFAULT_BOLT_SPEED_MS = 2.4
 
 /** How many times the mob's own pace counts as excessive. */
 const EXCESS_MULTIPLE = 1.8
 
-/** Turning harder than this, in radians per tick, is not purposeful walking. */
-const ERRATIC_TURN = 0.45
+/** Turning harder than this, in radians per second, is not purposeful walking. */
+const ERRATIC_TURN_RAD_S = 0.45
 
-/** Below this an animal is standing about and nothing it does is distress. */
+/** Below this an animal is standing about rather than walking. */
 const IDLE_MS = 0.35
 
-function median(values: number[]): number {
+/** Acceleration magnitude (m/s^2) indicating a sudden startle jolt. */
+const STARTLE_ACCEL_MS2 = 1.4
+
+/** Default personal space in metres for pile-up crush detection. */
+const DEFAULT_PERSONAL_SPACE_M = 7
+
+/** Maximum safe distance (m) between a juvenile and its nearest adult. */
+const JUVENILE_MAX_SEPARATION_M = 28
+
+function percentile(values: number[], p: number): number {
   if (values.length === 0)
     return 0
 
   const sorted = [...values].sort((a, b) => a - b)
-  const middle = Math.floor(sorted.length / 2)
-
-  return sorted.length % 2 === 0
-    ? (sorted[middle - 1]! + sorted[middle]!) / 2
-    : sorted[middle]!
+  const rank = clamp(p, 0, 1) * (sorted.length - 1)
+  const low = Math.floor(rank)
+  const high = Math.ceil(rank)
+  if (low === high)
+    return sorted[low]!
+  return sorted[low]! + (sorted[high]! - sorted[low]!) * (rank - low)
 }
 
 /**
- * Score the mob.
- *
- * The median is the reference rather than the mean, and deliberately: the mean
- * is dragged up by exactly the bolting animals we are trying to find, so a mob
- * with several of them would quietly raise its own bar and stop detecting
- * them.
+ * Score the mob individually and collectively.
  */
 export function assessDistress(
   tracks: Track[],
   metresPerUnit: number,
   tickSeconds: number,
+  context: DistressContext = {},
 ): DistressReading {
-  if (tracks.length === 0)
-    return { scores: [], peak: 0, ratio: 0, bolting: 0 }
+  if (tracks.length === 0) {
+    return {
+      scores: [],
+      peak: 0,
+      worstIndex: -1,
+      ratio: 0,
+      bolting: 0,
+      medianSpeedMs: 0,
+      p90SpeedMs: 0,
+      startleRatio: 0,
+      millingIndex: 0,
+      crushCount: 0,
+      frozenIndices: [],
+      approachingDroneIndices: [],
+      immobileIndices: [],
+      juvenileSeparated: false,
+    }
+  }
 
-  const toMs = metresPerUnit / tickSeconds
+  const dt = Math.max(tickSeconds, 1e-3)
+  const toMs = metresPerUnit / dt
+  const boltSpeedMs = context.boltSpeedMs ?? DEFAULT_BOLT_SPEED_MS
+  const walkLimitMs = context.maxWalkMs ?? boltSpeedMs * 0.68
+  const personalSpaceM = context.personalSpaceM ?? DEFAULT_PERSONAL_SPACE_M
+  // Genuine pile-up / smothering compression requires tight physical crowding
+  // (< ~1.25 m) with multiple neighbours pressed in simultaneously, distinct
+  // from normal 2.5 to 4 m herd bunching while walking.
+  const crushThresholdM = Math.min(1.3, personalSpaceM * 0.19)
+
   const speeds = tracks.map(track => length(track.velocity) * toMs)
-  const pace = Math.max(median(speeds), IDLE_MS)
+  const medianSpeedMs = percentile(speeds, 0.5)
+  const p90SpeedMs = percentile(speeds, 0.9)
+  // Baseline walking reference: a calm 0.55 to 0.70 m/s walk (such as a stray
+  // walking quietly back toward a grazing flock) is NOT bolting just because
+  // the rest of the mob is standing still.
+  const pace = Math.max(medianSpeedMs, Math.min(walkLimitMs * 0.62, 0.72), IDLE_MS)
 
   const middle = tracks.reduce(
     (sum, track) => ({ x: sum.x + track.position.x / tracks.length, y: sum.y + track.position.y / tracks.length }),
     { x: 0, y: 0 },
   )
 
+  const mobMoving = medianSpeedMs >= IDLE_MS * 1.15
+  const frozenIndices: number[] = []
+  const approachingDroneIndices: number[] = []
+  const immobileIndices: number[] = []
+
+  let startledCount = 0
+  let angularMomentumSum = 0
+  let angularDenomSum = 0
+  let millingActiveCount = 0
+  let crushCount = 0
+  let juvenileSeparated = false
+
+  // O(N) spatial-grid density (crush) and juvenile-to-adult proximity check.
+  const positions = tracks.map(t => t.position)
+  const searchCell = Math.max(JUVENILE_MAX_SEPARATION_M / Math.max(metresPerUnit, 1), crushThresholdM / Math.max(metresPerUnit, 1))
+  const grid = new SpatialGrid(positions, searchCell)
+
+  for (let i = 0; i < tracks.length; i++) {
+    const a = tracks[i]!
+    let tightNeighbours = 0
+    let nearestAdultM = Number.POSITIVE_INFINITY
+    const nearby = grid.queryIndices(a.position)
+
+    for (let k = 0; k < nearby.length; k++) {
+      const j = nearby[k]!
+      if (i === j)
+        continue
+      const b = tracks[j]!
+      const gapM = distance(a.position, b.position) * metresPerUnit
+      if (gapM < crushThresholdM)
+        tightNeighbours++
+      if (a.sizeClass === 'juvenile' && b.sizeClass !== 'juvenile' && gapM < nearestAdultM)
+        nearestAdultM = gapM
+    }
+
+    if (tightNeighbours >= 2)
+      crushCount++
+
+    if (a.sizeClass === 'juvenile') {
+      // Only fall back to full scan if no adult was found in the local grid cell.
+      if (!Number.isFinite(nearestAdultM)) {
+        for (let j = 0; j < tracks.length; j++) {
+          if (i === j || tracks[j]!.sizeClass === 'juvenile')
+            continue
+          nearestAdultM = Math.min(nearestAdultM, distance(a.position, tracks[j]!.position) * metresPerUnit)
+        }
+      }
+      if (Number.isFinite(nearestAdultM) && nearestAdultM > JUVENILE_MAX_SEPARATION_M)
+        juvenileSeparated = true
+    }
+  }
+
   const scores = tracks.map((track, index) => {
     const speed = speeds[index]!
 
-    // Standing still is not distress, whatever else it is doing.
-    if (speed < IDLE_MS)
+    // Track defensive or curious movement directly toward the drone.
+    // Must be on the drone-facing side of the mob and within close range so
+    // front animals walking inward to bunch with the herd are not misclassified.
+    let approachingDrone = false
+    if (context.drone && speed >= IDLE_MS * 1.2) {
+      const toDrone = sub(context.drone, track.position)
+      const groundM = length(toDrone) * metresPerUnit
+      const slantM = Math.hypot(groundM, context.altitudeM ?? 20)
+      const droneToMiddleM = distance(context.drone, middle) * metresPerUnit
+      const closeWatchM = Math.min((context.flightZoneM ?? 85) * 1.05, 95)
+      if (slantM < closeWatchM && groundM < droneToMiddleM && groundM > 1e-4) {
+        const closingCos = dot(normalise(track.velocity), normalise(toDrone))
+        if (closingCos > 0.70) {
+          approachingDrone = true
+          approachingDroneIndices.push(index)
+        }
+      }
+    }
+
+    // Track prey freeze or downed/immobile straggler while mob moves away.
+    if (speed < IDLE_MS * 0.65) {
+      const distFromMobM = distance(track.position, middle) * metresPerUnit
+      if (mobMoving && distFromMobM > 55)
+        immobileIndices.push(index)
+
+      if (context.drone && mobMoving) {
+        const groundM = distance(track.position, context.drone) * metresPerUnit
+        const slantM = Math.hypot(groundM, context.altitudeM ?? 20)
+        if (slantM < (context.flightZoneM ?? 85) * 0.95)
+          frozenIndices.push(index)
+      }
+    }
+
+    // Collective milling vorticity contribution (requires meaningful motion).
+    const radial = sub(track.position, middle)
+    const radialLen = length(radial)
+    const velLen = length(track.velocity)
+    if (radialLen > 1e-5 && velLen > 1e-6 && speed >= IDLE_MS * 1.45) {
+      millingActiveCount++
+      angularMomentumSum += cross(radial, track.velocity)
+      angularDenomSum += radialLen * velLen
+    }
+
+    // Instantaneous startle acceleration (dv/dt).
+    let startle = 0
+    if (track.prevVelocity) {
+      const dvMs = distance(track.velocity, track.prevVelocity) * toMs
+      const accelMs2 = dvMs / dt
+      if (accelMs2 >= STARTLE_ACCEL_MS2)
+        startledCount++
+      startle = clamp((accelMs2 - STARTLE_ACCEL_MS2 * 0.65) / (STARTLE_ACCEL_MS2 * 1.4), 0, 1)
+    }
+
+    // Standing still with no startle impulse is not kinetic distress.
+    if (speed < IDLE_MS && startle < 0.25)
       return 0
 
-    const excess = clamp((speed / pace - 1) / (EXCESS_MULTIPLE - 1), 0, 1)
-    const erratic = clamp(track.turnRate / ERRATIC_TURN, 0, 1)
+    // Dual-reference speed excess: catches BOTH a lone bolter against a calm
+    // median AND a collective stampede where the whole mob runs together.
+    const relativeExcess = clamp((speed / pace - 1) / (EXCESS_MULTIPLE - 1), 0, 1)
+    const absoluteExcess = speed > walkLimitMs
+      ? clamp((speed - walkLimitMs) / Math.max(boltSpeedMs - walkLimitMs, 0.35), 0, 1)
+      : 0
+    const excess = Math.max(relativeExcess, absoluteExcess)
 
-    // Away from the mob, as a fraction of this animal's own pace. An animal
-    // walking sideways is with the mob; one whose whole speed is outbound is
-    // leaving it.
-    const outward = distance(track.position, middle) < 1e-6
+    const erratic = clamp(track.turnRate / ERRATIC_TURN_RAD_S, 0, 1)
+
+    const outward = radialLen < 1e-6 || approachingDrone
       ? 0
-      : clamp(
-          (track.velocity.x * normalise(sub(track.position, middle)).x
-            + track.velocity.y * normalise(sub(track.position, middle)).y) / Math.max(length(track.velocity), 1e-9),
-          0,
-          1,
-        )
+      : clamp(dot(track.velocity, normalise(radial)) / Math.max(velLen, 1e-9), 0, 1)
 
-    /*
-     * Erratic and outward are both gated on speed rather than added to it.
-     * A slow animal turning is looking around and a slow animal drifting off
-     * is grazing, and neither is worth backing a drone off for. The scaling
-     * keeps a fast animal from scoring high on speed alone: something has to
-     * be odd about how it is moving, not just how fast.
-     */
-    const motion = clamp(speed / BOLT_SPEED_MS, 0, 1)
+    const motion = clamp(speed / boltSpeedMs, 0, 1)
 
-    return clamp(excess * 0.5 + motion * erratic * 0.3 + motion * outward * 0.35, 0, 1)
+    const rawScore = clamp(
+      excess * 0.50
+      + motion * erratic * 0.30
+      + motion * outward * 0.35
+      + startle * 0.25,
+      0,
+      1,
+    )
+    // A curious/defensive animal walking slowly toward the drone is handled
+    // via `approachingDroneIndices` rather than masquerading as a bolter.
+    const score = approachingDrone && speed < walkLimitMs ? Math.min(rawScore, 0.45) : rawScore
+
+    if (context.persistentStress && track.id != null) {
+      const prev = context.persistentStress.get(track.id) ?? 0
+      const alpha = 1 - Math.exp(-dt / 12)
+      context.persistentStress.set(track.id, prev * (1 - alpha) + score * alpha)
+    }
+
+    return score
   })
 
-  const distressed = scores.filter(score => score >= DISTRESS_THRESHOLD).length
+  let peak = 0
+  let worstIndex = -1
+  let distressed = 0
+  for (let i = 0; i < scores.length; i++) {
+    const s = scores[i]!
+    if (s > peak) {
+      peak = s
+      worstIndex = i
+    }
+    if (s >= DISTRESS_THRESHOLD)
+      distressed++
+  }
+
+  // Milling index is only meaningful when a substantial share of the mob (>= 30%)
+  // is actively moving; a single grazing animal strolling sideways is not milling.
+  const millingIndex = angularDenomSum > 1e-9 && millingActiveCount >= Math.max(3, Math.ceil(tracks.length * 0.30))
+    ? clamp(Math.abs(angularMomentumSum) / angularDenomSum, 0, 1)
+    : 0
 
   return {
     scores,
-    peak: scores.reduce((worst, score) => Math.max(worst, score), 0),
+    peak,
+    worstIndex,
     ratio: distressed / tracks.length,
-    bolting: speeds.filter(speed => speed >= BOLT_SPEED_MS).length,
+    bolting: speeds.filter(speed => speed >= boltSpeedMs).length,
+    medianSpeedMs,
+    p90SpeedMs,
+    startleRatio: startledCount / tracks.length,
+    millingIndex,
+    crushCount,
+    frozenIndices,
+    approachingDroneIndices,
+    immobileIndices,
+    juvenileSeparated,
   }
 }
 
 /**
- * Smooth a heading change into a turn rate.
+ * Smooth a heading change into a turn rate (radians per second).
  *
- * Exponential, with the previous value carrying most of the weight, so one
- * frame of tracker noise cannot read as a frightened animal but three seconds
- * of genuine zig-zag can.
+ * Uses a time-constant EMA when `tickSeconds` differs from 1 so a 10 Hz
+ * detector and a 1 Hz simulator produce the same turn-rate signal.
  */
-export function smoothTurn(previous: number, from: Vec, to: Vec, alpha = 0.25): number {
+export function smoothTurn(
+  previous: number,
+  from: Vec,
+  to: Vec,
+  alpha = 0.25,
+  tickSeconds = 1,
+): number {
+  const dt = Math.max(tickSeconds, 1e-3)
+  // Equivalent continuous-time decay when dt != 1.
+  const effectiveAlpha = Math.abs(dt - 1) < 1e-6
+    ? alpha
+    : 1 - (1 - clamp(alpha, 0.01, 0.99)) ** dt
+
   if (length(from) < 1e-9 || length(to) < 1e-9)
-    return previous * (1 - alpha)
+    return previous * (1 - effectiveAlpha)
 
   const a = normalise(from)
   const b = normalise(to)
-  const dot = clamp(a.x * b.x + a.y * b.y, -1, 1)
+  const cos = clamp(dot(a, b), -1, 1)
+  const rateRadPerSec = Math.acos(cos) / dt
 
-  return previous * (1 - alpha) + Math.acos(dot) * alpha
+  return previous * (1 - effectiveAlpha) + rateRadPerSec * effectiveAlpha
 }

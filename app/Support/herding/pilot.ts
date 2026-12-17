@@ -1,53 +1,55 @@
 /**
- * The controller. Given where the mob is, decide where the aircraft should be.
+ * The controller. Given where the mob is, how individuals are behaving, and
+ * what the terrain, weather, and obstacles are doing, decide where the
+ * aircraft should move, how slowly and quietly it must fly, and when to
+ * freeze, back off, yield, gather, or stop.
  *
- * This is the module the whole feature turns on, and it is written from
- * stockmanship rather than from path planning. Two ideas do almost all the
- * work:
+ * Built around real low-stress stockmanship (Grandin / Bud Williams),
+ * multirotor aeroacoustics, and formal standoff barriers:
  *
- *  - **The flight zone.** An animal has a radius inside which it moves away
- *    from you and outside which it ignores you. Pressure is applied by
- *    entering it and released by leaving. A drone is an aerial drover, so the
- *    control output is how much of that zone to occupy.
- *  - **The point of balance.** Stock move away from pressure applied behind
- *    the shoulder. For a mob that means the aircraft belongs on the opposite
- *    side from where you want them to go, which is why the drive position is
- *    computed from the heading and never from the destination directly.
- *
- * Two consequences that a naive "fly at the animals" controller gets wrong,
- * and that this one is built around:
- *
- *  - Pushing harder does not make a mob move better. Past a point it makes
- *    them run, and a running mob splits. So the response to a mob that has
- *    sped up is to back OFF, which reads backwards until you have watched it.
- *  - The mob is led by its slowest member. Anchoring on the centroid walks the
- *    front half away and leaves the back half standing, which is how you
- *    arrive two short. The anchor is weighted toward the rearmost animal.
- *
- * Pressure comes off along two axes, and **height is the one reached for
- * first**. Backing away horizontally gives up the point of balance and the mob
- * stops; climbing sheds pressure while holding station, and takes the rotor
- * noise up with it. A stockman can only step back. A drone can step up, and it
- * should. Which is why standoff is a SLANT range: an aircraft 20 m out and
- * 30 m up is 36 m from the animal, and the animal is the one who decides.
- *
- * The other thing this watches is individual animals rather than the mob
- * average, through `distress.ts`. One animal bolting inside an otherwise
- * compliant mob is the start of every bad outcome this capability has, and the
- * average will not show it until it is too late. The answer is a ladder rather
- * than a switch - climb, then climb and give ground, then stop - because a
- * controller whose only response to a frightened animal is to abort would
- * abort constantly and never move anything.
- *
- * The same module runs the playground and would run a real flight. That is the
- * point of the playground: it is not a separate demonstration of the idea, it
- * is this file under test.
+ *  1. **Staged first contact (`acclimate` -> `probe` -> `drive`)**: arrive
+ *     outside the flight zone at height, hold still to gauge baseline reaction,
+ *     and discover the mob's actual flight zone gently before driving.
+ *  2. **Quiet slow kinematics & visual stealth**: velocity, airspeed,
+ *     acceleration, noise-bounded climb/descent caps, and downward-LED/strobe
+ *     suppression live inside the controller itself.
+ *  3. **Zero-lag startle backoff & calm hysteresis (`freeze_yield` ->
+ *     `soft_backoff` -> `hold_settle`)**: freeze pursuit on agitation, back
+ *     away immediately on collective startles, ratchet working floors upward
+ *     with each ease-off, and hold for the full `settleSeconds` window.
+ *  4. **Expert stockmanship maneuvers**:
+ *     - Accordion compression guard (eases when rear catches a stalled front)
+ *     - Bud Williams pulse-and-release micro-reward during calm walking
+ *     - Lead-shoulder flank bending when leaders drift off-corridor
+ *     - Gate-balking recovery sweep & leader-follow release pause
+ *     - Wide-outrun `road_guard` intercept when stock trend toward a road
+ *     - Coherent `gather_subgroup` triage (never harassing immobile/lame stock)
+ *     - Quiet pass-by speed & altitude guard around stationary lame animals
+ *  5. **Terrain, attractors & obstacle deconfliction**: slope-aware downhill
+ *     caution, water-trough drinking grace, anti-solar shadow bias, and
+ *     immediate `human_yield` whenever a person, dog, or vehicle enters.
+ *  6. **Per-animal Control Barrier Function (CBF) & perimeter orbit**:
+ *     inflated by tracker uncertainty sigma, with wider bubbles around
+ *     frightened or approaching animals, and no-overflight perimeter arcing.
  */
 
-import type { Breach, BreachMemory, Envelope } from './envelope'
-import type { Corridor } from './planner'
+import type { AcousticState, GroundSurface } from './acoustics'
 import type { DistressReading, Track } from './distress'
+import type { Breach, BreachMemory, Envelope, LivestockSpecies } from './envelope'
 import type { Ring, Vec } from './geometry'
+import type { Corridor } from './planner'
+import {
+  distanceCompensatedSpeakerSplDb,
+  isQuietHours,
+  livestockPerceivedSplDb,
+  maxQuietClimbRateMs,
+  maxShearSafeAltitudeM,
+  minDownwashSafeAltitudeM,
+  receivedSplDb,
+  thermalContrastSigmaM,
+  windAcousticStandoffBonusM,
+  windAtAltitudeMs,
+} from './acoustics'
 import { assessDistress } from './distress'
 import { assess } from './envelope'
 import {
@@ -55,63 +57,311 @@ import {
   centroid,
   clamp,
   clampToField,
+  closestFencePoint,
+  closestPointOnSegment,
+  cross,
   distance,
   distanceToNearestRing,
+  distanceToSegment,
+  dot,
+  groundShadowPosition,
+  groups,
   length,
   normalise,
+  outwardNormalFromRing,
   pointInRing,
+  ringCentroid,
   rotate,
   scale,
   sub,
   vec,
 } from './geometry'
 
+export type PilotPhase
+  = | 'acclimate'
+    | 'probe'
+    | 'drive'
+    | 'gate_pace'
+    | 'gate_balk_sweep'
+    | 'gather_subgroup'
+    | 'head_breakaway'
+    | 'road_guard'
+    | 'freeze_yield'
+    | 'soft_backoff'
+    | 'hold_settle'
+    | 'human_yield'
+    | 'perception_hold'
+    | 'arrived'
+    | 'abort'
+
+/** Recognizable sheepdog stockmanship maneuver for telemetry, timelines, and UI. */
+export type DogManeuver
+  = | 'acclimate_hold'
+    | 'outrun_cast'
+    | 'lift_pause'
+    | 'fetch_strays'
+    | 'peel_corner'
+    | 'head_breakaway'
+    | 'flank_wear'
+    | 'balance_drive'
+    | 'gate_post_guard'
+    | 'gate_funnel'
+    | 'balk_sweep'
+    | 'lie_down_reward'
+    | 'maternal_pace'
+    | 'road_intercept'
+    | 'yield_climb'
+    | 'settle_hold'
+    | 'human_yield'
+    | 'perception_hold'
+    | 'brace_hold'
+    | 'arrived'
+    | 'abort'
+
+export type DogStyleKind = 'strong_eye' | 'loose_eye'
+
+export interface DogStyleProfile {
+  kind: DogStyleKind
+  weaveRateScale: number
+  lieDownSec: number
+  liftPauseSec: number
+  outrunMarginBonusM: number
+}
+
+/**
+ * Resolve species-adaptive working dog style:
+ *  - `strong_eye` (Border Collie style) for sheep, horses, and shy mobs
+ *  - `loose_eye` (Kelpie style) for calm/standard cattle and goats
+ */
+export function dogStyleFor(species: LivestockSpecies | undefined, envelope: Envelope): DogStyleProfile {
+  const strongEye = species === 'sheep' || species === 'horses' || envelope.minStandoffM >= 35
+  if (strongEye) {
+    return {
+      kind: 'strong_eye',
+      weaveRateScale: 0.82,
+      lieDownSec: 3.0,
+      liftPauseSec: 3.5,
+      outrunMarginBonusM: 8,
+    }
+  }
+  return {
+    kind: 'loose_eye',
+    weaveRateScale: 1.12,
+    lieDownSec: 2.0,
+    liftPauseSec: 2.5,
+    outrunMarginBonusM: 0,
+  }
+}
+
+export interface SpeakerCommand {
+  active: boolean
+  /** Distance-compensated output SPL at 1 m in dB(A) when active (0 when muted). */
+  spl1mDb: number
+  cue: 'none' | 'soft_call' | 'whistle'
+}
+
+export interface VisualStealthCommand {
+  /** Turn off downward-facing LEDs near livestock to prevent ground flash startle. */
+  downwardLedsOff: boolean
+  /** Switch bright flashing strobes to steady low-intensity navigation lights. */
+  strobeSuppressed: boolean
+}
+
+export interface ObstacleTrack {
+  kind: 'human' | 'dog' | 'vehicle' | 'wildlife' | 'fawn'
+  position: Vec
+  velocity?: Vec
+}
+
+export interface PastureAttractor {
+  kind: 'water' | 'shade' | 'feed'
+  position: Vec
+}
+
+export interface AirspaceObstacle {
+  kind: 'tree' | 'powerline' | 'building' | 'no_fly'
+  ring: Ring
+  /** Height of the obstacle top in metres AGL. */
+  maxHeightM: number
+  /** Horizontal lateral buffer in metres when flying below `maxHeightM + 10`. */
+  clearanceM?: number
+}
+
+export type GateStatus = 'verified_open' | 'unverified' | 'closed'
+
 export interface PilotView {
   /** Per-animal tracks. The same shape a real detector produces. */
   tracks: Track[]
   drone: Vec
-  /** Height above ground, in metres. */
+  /** Height above ground level (AGL), in metres. */
   altitudeM: number
   corridor: Corridor
-  /**
-   * The block the mob is being moved onto.
-   *
-   * Arrival is "the mob is on the new block", not "the mob's middle reached
-   * the last waypoint". They are not the same and the difference showed up as
-   * a move that had plainly finished being aborted for running out of time,
-   * with every animal already standing on fresh grass.
-   */
+  /** The block the mob is leaving (for fence-pinning avoidance and tail checks). */
+  origin?: Ring
+  /** The block the mob is being moved onto. */
   destination?: Ring
+  /** The gate opening between origin and destination, if known. */
+  gate?: Vec
+  /** Gate opening width in metres, if surveyed. */
+  gateWidthM?: number
+  /** Physical gate latch status (abort immediately if `closed`). */
+  gateStatus?: GateStatus
   exclusions: Ring[]
+  /** 3D vertical airspace obstacles (power lines, tall trees, barns, turbines). */
+  airspaceObstacles?: AirspaceObstacle[]
   metresPerUnit: number
   tickSeconds: number
   /** Mob speed this tick, averaged across the animals. */
   mobSpeedMs: number
-  /** How long the mob has been under pressure. */
+  /** How long the mob has been under pressure, in minutes. */
   driveMinutes: number
+  /** Expected head count for perception-dropout failsafe. */
+  expectedHead?: number
+  /** Species for audiometric awareness. */
+  species?: LivestockSpecies
+  /** Ambient 10 m wind velocity in m/s (direction wind blows toward). */
+  windMs?: Vec
+  /** Ambient air temperature in Celsius (for midday thermal-crossover uncertainty). */
+  ambientTempC?: number
+  /** True when pasture soil is dry/dusty (enforces rotor downwash altitude floor). */
+  dryDustyGround?: boolean
+  /** Optional camera horizontal FOV in degrees to keep 100% of herd inside frustum. */
+  cameraFovDeg?: number
+  /** Sun azimuth in radians (0 = North/-y, PI/2 = East/+x) for shadow avoidance. */
+  sunAzimuthRad?: number
+  /** Sun elevation above horizon in radians. */
+  sunElevationRad?: number
+  /** Local clock hour 0..23 for statutory quiet hours (`Nachtruhe`). */
+  localHour?: number
+  /** Terrain slope along the corridor in degrees (+uphill, -downhill). */
+  terrainSlopeDeg?: number
+  /** Ground elevation under the mob in metres MSL (for AGL awareness). */
+  groundElevationM?: number
+  /** Ground surface type for acoustic reflection modelling. */
+  surface?: GroundSurface
+  /** Optional non-livestock obstacles (humans, dogs, vehicles, bedded fawns). */
+  obstacles?: ObstacleTrack[]
+  /** Optional pasture attractors (water troughs, shade trees, feeders). */
+  attractors?: PastureAttractor[]
+  /** Optional tracking uncertainty sigma (m) from `TrackFilter` to inflate CBF. */
+  uncertaintySigmaM?: number
+  /** True when cooperative Brace mode asks Driver to hold main flock while Wingman fetches a stray. */
+  braceHold?: boolean
+  /** Optional indices/positions already delegated to the cooperative Wingman to fetch. */
+  delegatedStrayCenter?: Vec
 }
 
 export interface PilotMemory {
   breaches: BreachMemory
-  /** Current back-off, as a multiple of the envelope's minimum standoff. */
+  /** Current behavioral state in the de-escalation state machine. */
+  phase: PilotPhase
+  /** Current back-off, as a multiple of the session's working minimum standoff. */
   standoffMultiple: number
-  /** Current height, in metres. Ramped rather than jumped. */
+  /** Current target height AGL, in metres. Ramped smoothly within quiet climb caps. */
   altitudeM: number
+  /** Current commanded horizontal velocity in m/s (for accel/jerk smoothing). */
+  velocityMs: Vec
+  /** Current commanded vertical velocity in m/s (+up, -down). */
+  verticalVelMs: number
+  /** Previous acceleration magnitude (m/s^2) for jerk/tonal-whine monitoring. */
+  prevAccelMs2: number
   /** Which corridor waypoint the mob is being walked toward. */
   legIndex: number
-  /** Consecutive ticks the mob has been agitated, for the response ladder. */
+  /** Consecutive seconds the mob has been agitated, for the response ladder. */
   agitatedTicks: number
-  /** How many times this move has had to ease off. Kept for the move record. */
+  /** Consecutive seconds of genuine calm since the last agitation event. */
+  calmStreakSeconds: number
+  /** Total elapsed seconds in the current move. */
+  elapsedSeconds: number
+  /** Total cumulative seconds spent in an agitated / yield / backoff state. */
+  totalAgitatedSeconds: number
+  /** Seconds spent in the initial high-altitude acclimation hold. */
+  acclimateElapsedSeconds: number
+  /** How many separate times this move has had to ease off. Kept for the move record. */
   easeOffs: number
+  /** True while currently inside a counted ease-off episode (debounces flicker). */
+  inEaseEpisode: boolean
+  /** Ratcheted working standoff floor for this move (rises with each ease-off). */
+  sessionMinStandoffM: number
+  /** Ratcheted working altitude floor for this move (rises with each ease-off). */
+  sessionMinAltitudeM: number
+  /** Empirically observed flight-zone radius once the mob begins moving calmly. */
+  observedFlightZoneM: number
+  /** Seconds since the last directional speaker cue ended. */
+  speakerCooldownSeconds: number
+  /** Remaining duration of the currently active speaker cue. */
+  speakerActiveSeconds: number
+  /** Total discrete speaker cues emitted during this move. */
+  speakerCueCount: number
+  /** Consecutive speaker cues that produced no forward movement (fatigue cutoff). */
+  unansweredSpeakerCues: number
+  /** True once speaker is muted for the remainder of the move due to cue fatigue. */
+  speakerFatigued: boolean
+  /** Slow pendulum phase (radians) for subtle rear-quarter working arc. */
+  pendulumPhase: number
+  /** Seconds spent walking steadily in the ideal pace band (Bud Williams reward). */
+  idealWalkSeconds: number
+  /** Seconds spent calmly stalled right in front of a gate (balk detection). */
+  gateBalkSeconds: number
+  /** Seconds front animals pressed against an unverified gate with zero crossings. */
+  suspectedClosedGateSeconds: number
+  /** Remaining seconds of leader-follow pause right after first animals cross gate. */
+  leaderFollowPauseSeconds: number
+  /** True once leader-follow pause has already been granted for this gate. */
+  leaderFollowTriggered: boolean
+  /** Seconds spent pausing calmly while stock drink at a water trough. */
+  waterPauseSeconds: number
+  /** Seconds spent waiting for final tail animals after 80% crossed. */
+  tailFinishSeconds: number
+  /** Seconds spent calm and stalled (allows safe altitude floor relaxation). */
+  stalledCalmSeconds: number
+  /** Previous mob centroid for computing corridor progress velocity. */
+  prevCentroid: Vec | null
+  /** Committed stray-pocket centroid during active Border Collie gather. */
+  gatherTargetCenter: Vec | null
+  /** True when the drone was aligned behind the stray pocket on the prior tick. */
+  gatherWasAligned: boolean
+  /** Remaining seconds of ISDS top-of-outrun lift pause before walking up. */
+  liftPauseSeconds: number
+  /** Remaining seconds of Bud Williams "lie down / stand there" compliance pause. */
+  lieDownPauseSeconds: number
+  /** Cooldown between lie-down compliance pauses so forward progress stays brisk. */
+  lieDownCooldownSeconds: number
+  /** Remaining seconds of proactive maternal pair wait-and-call pacing pause. */
+  maternalPauseSeconds: number
+  /** Cooldown between maternal wait-and-call pauses. */
+  maternalCooldownSeconds: number
+  /** Active stockdog maneuver label from the last tick. */
+  maneuver: DogManeuver
+  /** Per-track persistent stress memory (`track.id -> 0..1`). */
+  persistentStress: Map<string | number, number>
+  /** Seconds of calm proximity where a stationary animal refused to move. */
+  immobileAttemptSeconds: Map<string | number, number>
+  /** Track IDs confirmed immobile/downed (never harassed, excluded from gather). */
+  confirmedImmobileIds: Set<string | number>
 }
 
 export interface PilotCommand {
-  /** Where the aircraft should be, in normalised field space. */
+  /** Where the aircraft should be next tick, in normalised field space. */
   moveTo: Vec
-  /** The height it should hold, in metres. */
+  /** The height AGL it should hold next tick, in metres. */
   altitudeM: number
+  /** Actual horizontal speed commanded this tick, in m/s. */
+  speedMs: number
+  /** Actual vertical rate commanded this tick, in m/s (+up, -down). */
+  verticalRateMs: number
   /** The slant standoff it is holding, in metres. Reported, not just used. */
   standoffM: number
+  /** Estimated A-weighted sound level received at the nearest animal, dB(A). */
+  receivedSplDb: number
+  /** Active behavioral phase of the de-escalation state machine. */
+  phase: PilotPhase
+  /** Specific recognizable stockdog maneuver executed this tick. */
+  maneuver: DogManeuver
+  /** Directional speaker command (silent by default). */
+  speaker: SpeakerCommand
+  /** Visual lighting stealth state near livestock. */
+  visualStealth: VisualStealthCommand
   /** What the mob is telling us, per animal. */
   distress: DistressReading
   /** Set when the move must stop. */
@@ -121,97 +371,98 @@ export interface PilotCommand {
 }
 
 export function freshMemory(envelope?: Envelope): PilotMemory {
+  const minAlt = envelope?.minAltitudeM ?? 20
+  const maxAlt = envelope?.maxAltitudeM ?? 110
+  const startAlt = Math.min(maxAlt, minAlt + 6)
   return {
     breaches: {},
-    standoffMultiple: 1.25,
-    altitudeM: envelope?.minAltitudeM ?? 20,
+    phase: 'acclimate',
+    standoffMultiple: 1.35,
+    altitudeM: startAlt,
+    velocityMs: vec(0, 0),
+    verticalVelMs: 0,
+    prevAccelMs2: 0,
     legIndex: 1,
     agitatedTicks: 0,
+    calmStreakSeconds: 0,
+    elapsedSeconds: 0,
+    totalAgitatedSeconds: 0,
+    acclimateElapsedSeconds: 0,
     easeOffs: 0,
+    inEaseEpisode: false,
+    sessionMinStandoffM: envelope?.minStandoffM ?? 25,
+    sessionMinAltitudeM: minAlt,
+    observedFlightZoneM: 0,
+    speakerCooldownSeconds: 10,
+    speakerActiveSeconds: 0,
+    speakerCueCount: 0,
+    unansweredSpeakerCues: 0,
+    speakerFatigued: false,
+    pendulumPhase: 0,
+    idealWalkSeconds: 0,
+    gateBalkSeconds: 0,
+    suspectedClosedGateSeconds: 0,
+    leaderFollowPauseSeconds: 0,
+    leaderFollowTriggered: false,
+    waterPauseSeconds: 0,
+    tailFinishSeconds: 0,
+    stalledCalmSeconds: 0,
+    prevCentroid: null,
+    gatherTargetCenter: null,
+    gatherWasAligned: false,
+    liftPauseSeconds: 0,
+    lieDownPauseSeconds: 0,
+    lieDownCooldownSeconds: 0,
+    maternalPauseSeconds: 0,
+    maternalCooldownSeconds: 0,
+    maneuver: 'acclimate_hold',
+    persistentStress: new Map(),
+    immobileAttemptSeconds: new Map(),
+    confirmedImmobileIds: new Set(),
   }
 }
 
-/** How close the mob's middle has to get before a waypoint counts as reached. */
-const ARRIVE_RADIUS_M = 35
-
-/**
- * Share of the mob that has to be on the new block for the move to be done.
- *
- * Not all of them. A move is finished when the body of the mob is across and
- * settling; whoever hung back is a straggler, and the answer to a straggler is
- * to report it so somebody walks out, not to keep an aircraft hanging over the
- * rest of the mob until the last one gives in.
- */
-const ARRIVED_SHARE = 0.8
-
-/** The most the aircraft will back off, as a multiple of minimum standoff. */
-const MAX_STANDOFF_MULTIPLE = 2.6
-
-/** How quickly the back-off responds. Per tick, so it is a smooth ramp. */
-const BACK_OFF_STEP = 0.06
-const CLOSE_IN_STEP = 0.02
-
-/**
- * Fractions of the speed limit that mean "too fast" and "stalled".
- *
- * The gap between them is deliberate. A single threshold makes the controller
- * hunt: it backs off, the mob slows below the line, it closes in, the mob
- * speeds up, forever. Stock walked by something that keeps surging at them do
- * not settle, so the dead band is a welfare property, not a tuning nicety.
- */
-const TOO_FAST = 0.85
-const STALLED = 0.4
-
-/**
- * How much of the anchor is the rearmost animal rather than the mob's middle.
- *
- * Entirely on the rear animal would have the aircraft chase one straggler and
- * abandon the mob; entirely on the centroid leaves stragglers behind. Weighted
- * toward the back is what a drover does.
- */
-const REAR_WEIGHT = 0.45
-
-/**
- * The furthest behind the mob's middle the anchor will sit, as a multiple of
- * the standoff distance.
- *
- * Without a cap, one animal that stops to graze drags the aircraft back with
- * it and the pressure comes off the whole mob to chase a single straggler.
- * That is not what a drover does: the mob is walked on, and the straggler
- * either follows or is reported.
- */
+const ARRIVE_RADIUS_M = 34
+const ARRIVED_MIN_SHARE = 0.85
+const ARRIVED_FULL_SHARE = 0.995
+const MAX_TAIL_FINISH_SECONDS = 75
+const MAX_STANDOFF_MULTIPLE = 2.8
+const BACK_OFF_PER_SEC = 0.08
+const CLOSE_IN_PER_SEC = 0.025
+const TOO_FAST = 0.66
+const STALLED = 0.38
+const REAR_WEIGHT = 0.48
 const MAX_ANCHOR_LAG = 2.2
-
-/**
- * The least ground distance the aircraft keeps, as a fraction of the standoff.
- *
- * Height buys slant range, but it must not buy so much that the aircraft ends
- * up directly over the mob: pressure from above has no direction in it, and
- * driving stock is entirely about which side the pressure comes from. So the
- * aircraft stays behind the point of balance whatever height it is at, and
- * climbing simply means the total distance grows.
- */
 const MIN_GROUND_FRACTION = 0.72
-
-/** Clearance the aircraft keeps from a hazard when steering the mob past it. */
-const STEER_LOOKAHEAD_M = 70
-
-/** How hard the heading is turned away from a hazard, in radians. */
-const MAX_STEER = 0.9
+const STEER_LOOKAHEAD_M = 72
+const MAX_STEER = 0.95
+const EASE_AT = 0.40
+const GIVE_GROUND_AT = 1.45
+const REAR_QUARTER_ANGLE_RAD = 0.24
+const GATE_BALK_SWEEP_RAD = 0.45 // ~26 deg wide eye-catching sweep
+const PENDULUM_RAD_PER_SEC = 0.055
+const STANDOFF_CUSHION_M = 3.2
+const MAX_ELEVATION_RAD = 1.01
 
 /**
- * The animal furthest back along the direction of travel.
- *
- * Furthest back, not furthest away: an animal off to one side is with the mob,
- * an animal behind it is not yet moving.
+ * The animal furthest back along the direction of travel, excluding stationary
+ * immobile stragglers far behind the mob.
  */
-function rearmost(animals: Vec[], middle: Vec, heading: Vec): Vec {
+function rearmostActive(
+  animals: Vec[],
+  middle: Vec,
+  heading: Vec,
+  immobileSet: Set<number>,
+): Vec {
   let furthest = middle
   let lowest = Number.POSITIVE_INFINITY
 
-  for (const animal of animals) {
+  for (let i = 0; i < animals.length; i++) {
+    if (immobileSet.has(i))
+      continue
+    const animal = animals[i]!
     const offset = sub(animal, middle)
-    const along = offset.x * heading.x + offset.y * heading.y
+    const along = dot(offset, heading)
     if (along < lowest) {
       lowest = along
       furthest = animal
@@ -221,248 +472,2096 @@ function rearmost(animals: Vec[], middle: Vec, heading: Vec): Vec {
   return furthest
 }
 
+/** Tail percentile along the corridor heading for tail-aware gate advancement. */
+function tailPercentilePoint(
+  animals: Vec[],
+  middle: Vec,
+  heading: Vec,
+  immobileSet: Set<number>,
+  quantile = 0.15,
+): Vec {
+  const projections: { along: number, pos: Vec }[] = []
+  for (let i = 0; i < animals.length; i++) {
+    if (immobileSet.has(i))
+      continue
+    const pos = animals[i]!
+    projections.push({ along: dot(sub(pos, middle), heading), pos })
+  }
+  if (projections.length === 0)
+    return middle
+
+  projections.sort((a, b) => a.along - b.along)
+  const idx = Math.floor(clamp(quantile, 0, 1) * (projections.length - 1))
+  return projections[idx]!.pos
+}
+
 /**
- * Turn the heading away from a hazard the mob would otherwise walk toward.
- *
- * Looks one lookahead ahead of the mob and, if that point is tight to a
- * hazard, rotates the heading to whichever side opens more room. Turning the
- * heading rather than moving the aircraft is what actually steers a mob: the
- * animals go where the pressure is not.
+ * Compute front-quarter vs. rear-quarter forward velocities (for accordion
+ * compression detection) and front lateral offset from the corridor leg (for
+ * lead-shoulder flank bending).
  */
-function steerAround(middle: Vec, heading: Vec, exclusions: Ring[], metresPerUnit: number): Vec {
+function herdFrontRearKinematics(
+  tracks: Track[],
+  middle: Vec,
+  heading: Vec,
+  target: Vec,
+  metresPerUnit: number,
+  dt: number,
+  immobileSet: Set<number>,
+): { frontVelMs: number, rearVelMs: number, frontLateralDriftM: number } {
+  if (tracks.length < 4)
+    return { frontVelMs: 0, rearVelMs: 0, frontLateralDriftM: 0 }
+
+  const items: { along: number, fwdMs: number, pos: Vec }[] = []
+  const toMs = metresPerUnit / dt
+  for (let i = 0; i < tracks.length; i++) {
+    if (immobileSet.has(i))
+      continue
+    const t = tracks[i]!
+    items.push({
+      along: dot(sub(t.position, middle), heading),
+      fwdMs: dot(t.velocity, heading) * toMs,
+      pos: t.position,
+    })
+  }
+  if (items.length < 4)
+    return { frontVelMs: 0, rearVelMs: 0, frontLateralDriftM: 0 }
+
+  items.sort((a, b) => a.along - b.along)
+  const q = Math.max(1, Math.floor(items.length * 0.25))
+  let rearSum = 0
+  let frontSum = 0
+  let frontX = 0
+  let frontY = 0
+  for (let i = 0; i < q; i++) {
+    rearSum += items[i]!.fwdMs
+    const f = items[items.length - 1 - i]!
+    frontSum += f.fwdMs
+    frontX += f.pos.x
+    frontY += f.pos.y
+  }
+
+  const frontPos = vec(frontX / q, frontY / q)
+  const closestOnLine = closestPointOnSegment(frontPos, middle, target)
+  const lateralVec = sub(frontPos, closestOnLine)
+  // Signed lateral offset: positive when front drifts right of heading.
+  const sign = cross(heading, lateralVec) >= 0 ? 1 : -1
+  const frontLateralDriftM = sign * length(lateralVec) * metresPerUnit
+
+  return {
+    frontVelMs: frontSum / q,
+    rearVelMs: rearSum / q,
+    frontLateralDriftM,
+  }
+}
+
+/**
+ * Shortest predicted time (seconds) until any moving animal enters an
+ * exclusion hazard, plus the critical hazard ring and animal position.
+ */
+function hazardInterceptCheck(
+  tracks: Track[],
+  exclusions: Ring[],
+  metresPerUnit: number,
+  dt: number,
+): { minTimeS: number, animalPos: Vec | null, hazardRing: Ring | null } {
+  if (exclusions.length === 0 || tracks.length === 0)
+    return { minTimeS: Number.POSITIVE_INFINITY, animalPos: null, hazardRing: null }
+
+  const toMs = metresPerUnit / dt
+  let minTimeS = Number.POSITIVE_INFINITY
+  let animalPos: Vec | null = null
+  let hazardRing: Ring | null = null
+
+  for (const track of tracks) {
+    const speedMs = length(track.velocity) * toMs
+    if (speedMs < 0.45)
+      continue
+    const velDir = normalise(track.velocity)
+
+    for (const ring of exclusions) {
+      const gapM = distanceToNearestRing(track.position, [ring]) * metresPerUnit
+      if (gapM > 45)
+        continue
+      const outward = outwardNormalFromRing(track.position, ring)
+      // Negative dot with outward normal means moving TOWARD the hazard.
+      const closingMs = -dot(velDir, outward) * speedMs
+      if (closingMs <= 0.35)
+        continue
+      const tti = gapM / closingMs
+      if (tti < minTimeS) {
+        minTimeS = tti
+        animalPos = track.position
+        hazardRing = ring
+      }
+    }
+  }
+
+  return { minTimeS, animalPos, hazardRing }
+}
+
+interface GatherPlan {
+  strayCenter: Vec
+  strayPoints: Vec[]
+  mainBody: Vec[]
+  mainCenter: Vec
+  rejoinTarget: Vec
+  /** True when the stray pocket is tucked into a fence corner and needs peel-and-draw. */
+  inCorner: boolean
+  /** True when chaining a distant pocket through an intermediate pocket in one sweep. */
+  lookBackChained: boolean
+}
+
+interface BreakawayPlan {
+  /** Predicted position of the breaking animal(s) 3.5 s ahead. */
+  predictedPos: Vec
+  /** Current position of the lead breakaway animal. */
+  animalPos: Vec
+  /** Direction the breakaway is escaping along. */
+  escapeDir: Vec
+  /** Direction back into the main flock. */
+  returnDir: Vec
+}
+
+/**
+ * Detect an early flank breakaway BEFORE it separates 34 m from the flock.
+ *
+ * Just like a trial Border Collie reading an outer ewe's shoulder, if 1 to 5
+ * outer-wing animals accelerate radially outward away from the main body (and
+ * NOT toward the destination gate), return a predictive shoulder-intercept plan.
+ */
+function findBreakaway(
+  tracks: Track[],
+  activeMiddle: Vec,
+  heading: Vec,
+  confirmedImmobileSet: Set<number>,
+  destination: Ring | undefined,
+  exclusions: Ring[],
+  metresPerUnit: number,
+  dt: number,
+): BreakawayPlan | null {
+  if (tracks.length < 8)
+    return null
+
+  const toMs = metresPerUnit / dt
+  let bestScore = 0
+  let best: BreakawayPlan | null = null
+
+  for (let i = 0; i < tracks.length; i++) {
+    if (confirmedImmobileSet.has(i))
+      continue
+    const t = tracks[i]!
+    if (destination && pointInRing(t.position, destination))
+      continue
+    if (exclusions.some(r => pointInRing(t.position, r)))
+      continue
+
+    const spdMs = length(t.velocity) * toMs
+    if (spdMs < 0.92)
+      continue
+
+    const fromCenter = sub(t.position, activeMiddle)
+    const distM = length(fromCenter) * metresPerUnit
+    if (distM < 18)
+      continue
+
+    const radialDir = normalise(fromCenter)
+    const velDir = normalise(t.velocity)
+    const radialOutMs = dot(velDir, radialDir) * spdMs
+    const alongCorridorCos = dot(velDir, heading)
+
+    // Must be peeling laterally or backward OUT of the flock, not striding ahead
+    // along the corridor toward the gate.
+    if (radialOutMs < 0.68 || alongCorridorCos > 0.55)
+      continue
+
+    const score = radialOutMs * 1.4 + Math.min(distM, 60) * 0.04
+    if (score > bestScore) {
+      bestScore = score
+      const lookaheadTicks = clamp(3.5 / dt, 1, 6)
+      const predictedPos = clampToField(add(t.position, scale(t.velocity, lookaheadTicks)))
+      best = {
+        predictedPos,
+        animalPos: t.position,
+        escapeDir: velDir,
+        returnDir: scale(radialDir, -1),
+      }
+    }
+  }
+
+  return best
+}
+
+/**
+ * Border Collie stray & pocket detector with:
+ *  - Single-stray sensitivity (>= 1 healthy detached animal)
+ *  - Multi-pocket look-back chaining (scoops two pockets on one flank in a single sweep)
+ *  - Fence-corner detection (`inCorner`) for wire-safe peel-and-draw extraction
+ *  - Optional cooperative Brace exclusion (`delegatedStrayCenter`)
+ */
+function findGatherPlan(
+  animals: Vec[],
+  confirmedImmobileSet: Set<number>,
+  drone: Vec,
+  heading: Vec,
+  reachUnits: number,
+  metresPerUnit: number,
+  origin: Ring | undefined,
+  destination: Ring | undefined,
+  gate: Vec | undefined,
+  exclusions: Ring[],
+  prevTarget: Vec | null,
+  delegatedStrayCenter?: Vec,
+): GatherPlan | null {
+  const active: Vec[] = []
+  for (let i = 0; i < animals.length; i++) {
+    if (!confirmedImmobileSet.has(i))
+      active.push(animals[i]!)
+  }
+  if (active.length < 4)
+    return null
+
+  const bunches = groups(active, reachUnits)
+  if (bunches.length < 2)
+    return null
+
+  bunches.sort((a, b) => b.length - a.length)
+  const mainBody = bunches[0]!
+  const mainCenter = centroid(mainBody)
+  const mainOnDestShare = destination
+    ? mainBody.filter(p => pointInRing(p, destination)).length / mainBody.length
+    : 0
+
+  interface Candidate {
+    points: Vec[]
+    center: Vec
+    edgeGapM: number
+    score: number
+  }
+  const candidates: Candidate[] = []
+
+  for (let i = 1; i < bunches.length; i++) {
+    const subGroup = bunches[i]!
+    const subCenter = centroid(subGroup)
+
+    // Skip pockets delegated to the cooperative Wingman in Brace mode.
+    if (delegatedStrayCenter && distance(subCenter, delegatedStrayCenter) * metresPerUnit < 45)
+      continue
+
+    // Never try to fetch an animal sitting inside an exclusion hazard; road_guard handles hazards.
+    if (exclusions.some(r => pointInRing(subCenter, r)))
+      continue
+
+    // Never push lead animals BACKWARD when they are already ahead on the
+    // destination block (or striding ahead toward the gate). Only gather
+    // strays that are lagging behind or peeling off the flanks!
+    const onDest = destination ? pointInRing(subCenter, destination) : false
+    const aheadM = dot(sub(subCenter, mainCenter), heading) * metresPerUnit
+    if (onDest || aheadM > 22)
+      continue
+
+    // Shortest edge-to-edge gap between this detached pocket and the main body.
+    let edgeGapM = Number.POSITIVE_INFINITY
+    for (const s of subGroup) {
+      for (const m of mainBody)
+        edgeGapM = Math.min(edgeGapM, distance(s, m) * metresPerUnit)
+    }
+
+    const onOrigin = origin ? pointInRing(subCenter, origin) : false
+    const behindM = -dot(sub(subCenter, mainCenter), heading) * metresPerUnit
+    const detached = edgeGapM >= 34 || (onOrigin && mainOnDestShare >= 0.65 && edgeGapM >= 22)
+    if (!detached)
+      continue
+
+    // Hysteresis bonus for finishing the pocket we already committed to;
+    // otherwise favour pockets behind the mob and closer to the aircraft.
+    const stickBonus = prevTarget && distance(subCenter, prevTarget) * metresPerUnit < 45 ? 120 : 0
+    const droneDistM = distance(drone, subCenter) * metresPerUnit
+    const sizeBonus = Math.min(subGroup.length * 6, 30)
+    const score = stickBonus + sizeBonus + Math.max(0, behindM) * 0.4 - droneDistM * 0.35
+    candidates.push({ points: subGroup, center: subCenter, edgeGapM, score })
+  }
+
+  if (candidates.length === 0)
+    return null
+
+  candidates.sort((a, b) => b.score - a.score)
+  let chosen = candidates[0]!
+
+  // Multi-pocket look-back sweep: if another candidate sits on the same flank
+  // roughly between a further pocket and the main body, start at the furthest
+  // pocket and sweep right through the intermediate pocket in one graceful arc!
+  const strayOnOrigin = origin ? pointInRing(chosen.center, origin) : false
+  let rejoinTarget = (destination && gate && mainOnDestShare >= 0.70 && strayOnOrigin)
+    ? gate
+    : mainCenter
+  let lookBackChained = false
+
+  if (candidates.length >= 2) {
+    for (let k = 1; k < candidates.length; k++) {
+      const other = candidates[k]!
+      const toMainA = sub(rejoinTarget, chosen.center)
+      const toMainB = sub(rejoinTarget, other.center)
+      const distA = length(toMainA) * metresPerUnit
+      const distB = length(toMainB) * metresPerUnit
+      const betweenM = distance(chosen.center, other.center) * metresPerUnit
+      if (betweenM < 120) {
+        if (distA > distB + 18 && dot(normalise(sub(other.center, chosen.center)), normalise(toMainA)) > 0.55) {
+          rejoinTarget = other.center
+          lookBackChained = true
+          break
+        }
+        if (distB > distA + 18 && dot(normalise(sub(chosen.center, other.center)), normalise(toMainB)) > 0.55 && (!prevTarget || distance(other.center, prevTarget) * metresPerUnit < 55)) {
+          rejoinTarget = chosen.center
+          chosen = other
+          lookBackChained = true
+          break
+        }
+      }
+    }
+  }
+
+  // Fence-corner check: detect if the stray pocket sits within 36 m of two
+  // orthogonal boundaries (a paddock corner) so the dog uses peel-and-draw.
+  let inCorner = false
+  if (origin && origin.length >= 3) {
+    const probe = 36 / metresPerUnit
+    let outsideDirs = 0
+    for (const [dx, dy] of [[probe, 0], [-probe, 0], [0, probe], [0, -probe]] as [number, number][]) {
+      if (!pointInRing(vec(chosen.center.x + dx, chosen.center.y + dy), origin))
+        outsideDirs++
+    }
+    inCorner = outsideDirs >= 2
+  }
+
+  return {
+    strayCenter: chosen.center,
+    strayPoints: chosen.points,
+    mainBody,
+    mainCenter,
+    rejoinTarget,
+    inCorner,
+    lookBackChained,
+  }
+}
+
+/**
+ * Compute dynamic balance-point bias from the leading 30% of active animals'
+ * actual heading vector (`leadHeading`), catching front-end drift before the
+ * flock swings off the corridor.
+ */
+function leadHeadingBalanceBiasRad(
+  tracks: Track[],
+  middle: Vec,
+  heading: Vec,
+  confirmedImmobileSet: Set<number>,
+  metresPerUnit: number,
+  dt: number,
+): number {
+  const toMs = metresPerUnit / dt
+  const scored: { along: number, vx: number, vy: number, spd: number }[] = []
+  for (let i = 0; i < tracks.length; i++) {
+    if (confirmedImmobileSet.has(i))
+      continue
+    const t = tracks[i]!
+    const spd = length(t.velocity) * toMs
+    scored.push({
+      along: dot(sub(t.position, middle), heading),
+      vx: t.velocity.x,
+      vy: t.velocity.y,
+      spd,
+    })
+  }
+  if (scored.length < 4)
+    return 0
+
+  scored.sort((a, b) => b.along - a.along)
+  const leadCount = Math.max(2, Math.floor(scored.length * 0.3))
+  let sumX = 0
+  let sumY = 0
+  let moving = 0
+  for (let i = 0; i < leadCount; i++) {
+    const item = scored[i]!
+    if (item.spd >= 0.35) {
+      // Weight faster natural leaders slightly stronger.
+      const w = 1 + clamp(item.spd / 1.5, 0, 1)
+      sumX += item.vx * w
+      sumY += item.vy * w
+      moving++
+    }
+  }
+  if (moving === 0)
+    return 0
+
+  const leadDir = normalise(vec(sumX, sumY))
+  const sinDrift = cross(heading, leadDir) // + when leaders veer right of corridor
+  if (Math.abs(sinDrift) < 0.24) // ~14 deg deadband
+    return 0
+
+  // Step onto the right rear quarter (negative angle) when leaders veer right,
+  // or left rear quarter (positive angle) when leaders veer left.
+  return clamp(-sinDrift * 0.36, -0.32, 0.32)
+}
+
+/**
+ * Measure the angular half-width of the active flock as seen from the rear
+ * working station so Border Collie wearing arcs automatically match mob width.
+ */
+function mobRearAngularSpanRad(
+  animals: Vec[],
+  middle: Vec,
+  heading: Vec,
+  standoffM: number,
+  confirmedImmobileSet: Set<number>,
+  metresPerUnit: number,
+): number {
+  let maxHalfWidthM = 0
+  for (let i = 0; i < animals.length; i++) {
+    if (confirmedImmobileSet.has(i))
+      continue
+    const rel = sub(animals[i]!, middle)
+    const acrossM = Math.abs(cross(heading, rel)) * metresPerUnit
+    if (acrossM > maxHalfWidthM)
+      maxHalfWidthM = acrossM
+  }
+  return clamp(Math.atan2(maxHalfWidthM * 0.85, Math.max(standoffM, 20)), 0.14, 0.48)
+}
+
+/**
+ * Detect animals sliding past the left or right gate post near the dividing
+ * fence so the aircraft glides onto that gate-post shoulder to funnel them in.
+ */
+function detectGatePostLeak(
+  animals: Vec[],
+  gate: Vec | undefined,
+  gateWidthM: number,
+  heading: Vec,
+  origin: Ring | undefined,
+  confirmedImmobileSet: Set<number>,
+  metresPerUnit: number,
+): -1 | 0 | 1 {
+  if (!gate)
+    return 0
+
+  const halfGateM = Math.max(gateWidthM * 0.5, 6)
+  let leftLeak = 0
+  let rightLeak = 0
+
+  for (let i = 0; i < animals.length; i++) {
+    if (confirmedImmobileSet.has(i))
+      continue
+    const pos = animals[i]!
+    if (origin && !pointInRing(pos, origin))
+      continue
+    const rel = sub(pos, gate)
+    const alongM = dot(rel, heading) * metresPerUnit
+    const acrossM = cross(heading, rel) * metresPerUnit
+    // Within 38 m in front of the dividing fence and spilling wider than the gate post.
+    if (alongM > -38 && alongM < 8 && Math.abs(acrossM) > halfGateM * 0.85) {
+      if (acrossM < 0)
+        leftLeak += Math.abs(acrossM) - halfGateM * 0.85
+      else
+        rightLeak += Math.abs(acrossM) - halfGateM * 0.85
+    }
+  }
+
+  if (leftLeak < 9 && rightLeak < 9)
+    return 0
+  return rightLeak >= leftLeak ? 1 : -1
+}
+
+/**
+ * Worst distance (m) from any juvenile (lamb/calf) to its nearest adult, for
+ * proactive maternal wait-and-call pacing BEFORE a pair split occurs.
+ */
+function maxJuvenileSeparationM(tracks: Track[], metresPerUnit: number): number {
+  let worst = 0
+  for (let i = 0; i < tracks.length; i++) {
+    const a = tracks[i]!
+    if (a.sizeClass !== 'juvenile')
+      continue
+    let nearestAdult = Number.POSITIVE_INFINITY
+    for (let j = 0; j < tracks.length; j++) {
+      if (i === j || tracks[j]!.sizeClass === 'juvenile')
+        continue
+      nearestAdult = Math.min(nearestAdult, distance(a.position, tracks[j]!.position) * metresPerUnit)
+    }
+    if (Number.isFinite(nearestAdult) && nearestAdult > worst)
+      worst = nearestAdult
+  }
+  return worst
+}
+
+/**
+ * Lightweight 3-arc predictive lookahead scorer (`left`, `center`, `right`).
+ * Evaluates candidate flanking arcs 4 seconds ahead against corridor push
+ * alignment, hazard clearance, and rear blind-spot avoidance.
+ */
+export function chooseBestFlankArc(
+  candidates: Vec[],
+  drone: Vec,
+  mobCenter: Vec,
+  heading: Vec,
+  exclusions: Ring[],
+  airspaceObstacles: AirspaceObstacle[],
+  altitudeM: number,
+  metresPerUnit: number,
+): Vec {
+  if (candidates.length === 0)
+    return drone
+
+  let best = candidates[0]!
+  let bestScore = Number.NEGATIVE_INFINITY
+
+  for (const cand of candidates) {
+    // Predicted push vector from candidate onto mob centroid.
+    const pushDir = normalise(sub(mobCenter, cand))
+    const align = dot(pushDir, heading)
+    // Prefer staying outside the dead-center rear blind spot (|cross| >= 0.16).
+    const offBlindSpot = Math.abs(cross(heading, pushDir)) >= 0.15 ? 0.12 : -0.08
+    const hazClear = exclusions.length > 0
+      ? Math.min(distanceToNearestRing(cand, exclusions) * metresPerUnit, 50) / 50
+      : 1
+    const obsPenalty = airspaceObstacles.some(o =>
+      altitudeM < o.maxHeightM + 10 && distanceToNearestRing(cand, [o.ring]) * metresPerUnit < (o.clearanceM ?? 14),
+    )
+      ? -2.0
+      : 0
+    const smoothCost = -distance(cand, drone) * metresPerUnit * 0.004
+    const score = align * 1.4 + offBlindSpot + hazClear * 0.65 + obsPenalty + smoothCost
+    if (score > bestScore) {
+      bestScore = score
+      best = cand
+    }
+  }
+
+  return best
+}
+
+/**
+ * Compute a smooth lateral flank-wearing angle based on the actual left/right
+ * width and trailing lag of active animals, just like a sheepdog weaving
+ * behind the wings of a flock to keep outer flanks tucked in.
+ */
+function flankWearingBiasRad(
+  animals: Vec[],
+  middle: Vec,
+  heading: Vec,
+  confirmedImmobileSet: Set<number>,
+  metresPerUnit: number,
+): number {
+  let leftLagScore = 0
+  let rightLagScore = 0
+
+  for (let i = 0; i < animals.length; i++) {
+    if (confirmedImmobileSet.has(i))
+      continue
+    const rel = sub(animals[i]!, middle)
+    const alongM = dot(rel, heading) * metresPerUnit
+    const acrossM = cross(heading, rel) * metresPerUnit // +right, -left
+    const absAcross = Math.abs(acrossM)
+
+    // Weight animals that are either spilling wide laterally (> 16 m) OR
+    // lagging behind the mob center (< -10 m).
+    if (absAcross > 16 || alongM < -12) {
+      const lagWeight = clamp((-alongM + 10) / 35, 0.3, 2.0) * clamp(absAcross / 24, 0.25, 2.0)
+      if (acrossM < 0)
+        leftLagScore += lagWeight
+      else if (acrossM > 0)
+        rightLagScore += lagWeight
+    }
+  }
+
+  const diff = rightLagScore - leftLagScore
+  const total = rightLagScore + leftLagScore
+  if (total < 1.2)
+    return 0
+  return clamp((-diff / Math.max(total, 1)) * 0.34, -0.34, 0.34)
+}
+
+/**
+ * Flank-aware hazard steering.
+ */
+function steerAround(
+  animals: Vec[],
+  middle: Vec,
+  heading: Vec,
+  exclusions: Ring[],
+  metresPerUnit: number,
+): Vec {
   if (exclusions.length === 0)
     return heading
 
   const lookahead = STEER_LOOKAHEAD_M / metresPerUnit
   const ahead = add(middle, scale(heading, lookahead))
-  const clearance = distanceToNearestRing(ahead, exclusions) * metresPerUnit
+  const aheadClearance = distanceToNearestRing(ahead, exclusions) * metresPerUnit
 
-  if (clearance >= STEER_LOOKAHEAD_M)
+  let nearestAnimalClearance = Number.POSITIVE_INFINITY
+  let nearestAnimal: Vec | null = null
+  let nearestRing: Ring | null = null
+
+  for (const animal of animals) {
+    for (const ring of exclusions) {
+      const gap = distanceToNearestRing(animal, [ring]) * metresPerUnit
+      if (gap < nearestAnimalClearance) {
+        nearestAnimalClearance = gap
+        nearestAnimal = animal
+        nearestRing = ring
+      }
+    }
+  }
+
+  const effectiveClearance = Math.min(aheadClearance, nearestAnimalClearance * 1.15)
+  if (effectiveClearance >= STEER_LOOKAHEAD_M)
     return heading
 
-  // How urgently to turn: none at full clearance, hardest with none left.
-  const urgency = clamp(1 - clearance / STEER_LOOKAHEAD_M, 0, 1)
+  const urgency = clamp(1 - effectiveClearance / STEER_LOOKAHEAD_M, 0, 1)
   const turn = MAX_STEER * urgency
 
-  const left = distanceToNearestRing(add(middle, scale(rotate(heading, -turn), lookahead)), exclusions)
-  const right = distanceToNearestRing(add(middle, scale(rotate(heading, turn), lookahead)), exclusions)
+  const leftHeading = rotate(heading, -turn)
+  const rightHeading = rotate(heading, turn)
+  const leftClear = distanceToNearestRing(add(middle, scale(leftHeading, lookahead)), exclusions)
+  const rightClear = distanceToNearestRing(add(middle, scale(rightHeading, lookahead)), exclusions)
 
-  return normalise(rotate(heading, left > right ? -turn : turn))
+  let chosen = normalise(leftClear > rightClear ? leftHeading : rightHeading)
+
+  if (nearestAnimal && nearestRing && nearestAnimalClearance < 45) {
+    const awayFromHazard = outwardNormalFromRing(nearestAnimal, nearestRing)
+    const flankUrgency = clamp(1 - nearestAnimalClearance / 45, 0, 1) * 0.65
+    chosen = normalise(add(scale(chosen, 1 - flankUrgency), scale(awayFromHazard, flankUrgency)))
+  }
+
+  return chosen.x === 0 && chosen.y === 0 ? heading : chosen
 }
 
-/*
- * The response ladder for a distressed mob.
- *
- * Graded rather than binary. Climbing is tried first because it sheds pressure
- * without giving up the point of balance, so the mob keeps walking; ground is
- * only given up when height alone has not settled them. Aborting is the last
- * rung and belongs to `envelope.ts`, which is watching the same signal on a
- * longer fuse.
- */
-
-/** Distress share above which the aircraft starts to ease off. */
-const EASE_AT = 0.4
-
-/** Multiple of `EASE_AT` at which it gives ground as well as height. */
-const GIVE_GROUND_AT = 1.6
-
-/** How fast it climbs and descends, in metres per tick. */
-const CLIMB_STEP = 2.5
-const DESCEND_STEP = 0.6
-
-/** Ticks of calm before it comes back down. Longer than the climb, on purpose. */
-const SETTLE_TICKS = 20
-
 /**
- * Slant range from the aircraft to the nearest animal, in metres.
- *
- * The number the whole standoff rule is written in. Ground distance alone
- * would let the controller claim room it has not given: a drone sitting 20 m
- * from a mob at 15 m up is 25 m away as far as the animal is concerned, and
- * the animal is the one the rule is for.
+ * Prevent fence-pinning and corner traps away from the gate mouth.
  */
-function slantRangeM(tracks: Track[], drone: Vec, altitudeM: number, metresPerUnit: number): number {
+function avoidFencePinning(
+  middle: Vec,
+  heading: Vec,
+  origin: Ring | undefined,
+  gate: Vec | undefined,
+  gateWidthM: number,
+  metresPerUnit: number,
+): Vec {
+  if (!origin || origin.length < 3)
+    return heading
+
+  if (gate && distance(middle, gate) * metresPerUnit < 75)
+    return heading
+
+  const gateHalf = (gateWidthM * 0.8) / metresPerUnit
+  const hit = closestFencePoint(middle, origin, gate, gateHalf)
+  const fenceGapM = hit.distance * metresPerUnit
+  if (fenceGapM > 26 || fenceGapM < 1e-4)
+    return heading
+
+  const toFence = normalise(sub(hit.point, middle))
+  const intoFence = dot(heading, toFence)
+  if (intoFence <= 0.3)
+    return heading
+
+  const tangentA = vec(-toFence.y, toFence.x)
+  const tangentB = vec(toFence.y, -toFence.x)
+  const goalDir = gate ? normalise(sub(gate, middle)) : heading
+  const alongFence = dot(tangentA, goalDir) >= dot(tangentB, goalDir) ? tangentA : tangentB
+
+  const blend = clamp((1 - fenceGapM / 26) * intoFence, 0, 0.85)
+  const steered = normalise(add(scale(heading, 1 - blend), scale(alongFence, blend)))
+  return steered.x === 0 && steered.y === 0 ? heading : steered
+}
+
+/** Slant range from the aircraft to the nearest animal, in metres. */
+function slantRangeM(tracks: Track[], drone: Vec, altitudeM: number, metresPerUnit: number): {
+  slantM: number
+  nearestIndex: number
+} {
   if (tracks.length === 0)
-    return Number.POSITIVE_INFINITY
+    return { slantM: Number.POSITIVE_INFINITY, nearestIndex: -1 }
 
-  const ground = Math.min(...tracks.map(track => distance(track.position, drone))) * metresPerUnit
+  let bestGround = Number.POSITIVE_INFINITY
+  let nearestIndex = 0
+  for (let i = 0; i < tracks.length; i++) {
+    const g = distance(tracks[i]!.position, drone)
+    if (g < bestGround) {
+      bestGround = g
+      nearestIndex = i
+    }
+  }
 
-  return Math.hypot(ground, altitudeM)
+  return {
+    slantM: Math.hypot(bestGround * metresPerUnit, altitudeM),
+    nearestIndex,
+  }
 }
 
 /**
- * One tick of control. Mutates `memory`, which is what carries the back-off
- * ramp, the altitude and the breach counters between ticks.
+ * Minimum working altitude AGL needed to keep the full width of the mob inside
+ * the camera's horizontal frustum so the front flank never goes blind.
+ */
+export function minObservationAltitudeM(
+  mobSpanM: number,
+  groundOffsetM: number,
+  horizontalFovDeg: number,
+  maxAltitudeM: number,
+): number {
+  const halfFovRad = (clamp(horizontalFovDeg, 35, 110) * Math.PI) / 360
+  const reqSlant = (mobSpanM * 0.55) / Math.max(Math.tan(halfFovRad), 0.25)
+  const reqAlt = Math.sqrt(Math.max(reqSlant * reqSlant - groundOffsetM * groundOffsetM, 0))
+  return Number(clamp(reqAlt, 0, maxAltitudeM * 0.75).toFixed(1))
+}
+
+/**
+ * Hard Control Barrier Function (CBF) projection: keeps `candidate` strictly
+ * outside every animal's standoff sphere (inflated by tracker uncertainty
+ * sigma and personal distress), outside airspace/road exclusions, and clear of
+ * any 3D vertical obstacle (power lines, tall trees, barns) when below its top.
+ */
+function enforceStandoffBarrier(
+  candidate: Vec,
+  currentDrone: Vec,
+  altitudeM: number,
+  tracks: Track[],
+  distress: DistressReading,
+  persistentStress: Map<string | number, number>,
+  baseMinStandoffM: number,
+  uncertaintySigmaM: number,
+  exclusions: Ring[],
+  airspaceObstacles: AirspaceObstacle[],
+  metresPerUnit: number,
+): Vec {
+  let pos = clampToField(candidate)
+  const approachSet = new Set(distress.approachingDroneIndices)
+  const sigmaCushionM = clamp(uncertaintySigmaM * 1.5, 0, 6)
+
+  for (let pass = 0; pass < 4; pass++) {
+    let pushed = false
+
+    for (let i = 0; i < tracks.length; i++) {
+      const animal = tracks[i]!.position
+      const score = distress.scores[i] ?? 0
+      const memStress = tracks[i]!.id != null ? (persistentStress.get(tracks[i]!.id!) ?? 0) : 0
+      const isAnxious = score >= 0.4 || memStress >= 0.35 || approachSet.has(i)
+
+      const personalFactor = approachSet.has(i)
+        ? 1.45
+        : isAnxious
+          ? 1.25
+          : 1.0
+      const reqSlantM = (baseMinStandoffM + STANDOFF_CUSHION_M + sigmaCushionM) * personalFactor
+      const reqGroundM = Math.max(
+        reqSlantM * 0.55,
+        Math.sqrt(Math.max(reqSlantM * reqSlantM - altitudeM * altitudeM, 0)),
+      )
+      const reqGround = reqGroundM / metresPerUnit
+      const gap = distance(pos, animal)
+
+      if (gap < reqGround) {
+        const away = gap > 1e-6
+          ? normalise(sub(pos, animal))
+          : normalise(sub(currentDrone, animal))
+        const dir = away.x === 0 && away.y === 0 ? vec(0, -1) : away
+        pos = clampToField(add(animal, scale(dir, reqGround)))
+        pushed = true
+      }
+    }
+
+    for (const ring of exclusions) {
+      const clearance = distanceToNearestRing(pos, [ring]) * metresPerUnit
+      if (clearance < 8) {
+        const out = outwardNormalFromRing(pos, ring)
+        pos = clampToField(add(pos, scale(out, (10 - clearance) / metresPerUnit)))
+        pushed = true
+      }
+    }
+
+    // 3D vertical airspace obstacles: keep lateral clearance whenever flying
+    // below `maxHeightM + 10 m` (prevents climbing into power lines or trees).
+    for (const obs of airspaceObstacles) {
+      if (altitudeM >= obs.maxHeightM + 10)
+        continue
+      const reqClear = obs.clearanceM ?? 14
+      const clearance = distanceToNearestRing(pos, [obs.ring]) * metresPerUnit
+      if (clearance < reqClear) {
+        const out = outwardNormalFromRing(pos, obs.ring)
+        pos = clampToField(add(pos, scale(out, (reqClear + 2 - clearance) / metresPerUnit)))
+        pushed = true
+      }
+    }
+
+    if (!pushed)
+      break
+  }
+
+  return pos
+}
+
+/**
+ * Prevent straight-line overflight across the herd when repositioning around
+ * a corner or hazard.
+ */
+function orbitOutsideMob(
+  drone: Vec,
+  target: Vec,
+  middle: Vec,
+  animals: Vec[],
+  safeGroundM: number,
+  metresPerUnit: number,
+): Vec {
+  if (animals.length === 0)
+    return target
+
+  const chordDist = distance(drone, target)
+  if (chordDist < 1e-5)
+    return target
+
+  const safeGround = safeGroundM / metresPerUnit
+  const cutsBody = distanceToSegment(middle, drone, target) < safeGround * 0.85
+  let closeCount = 0
+  if (!cutsBody) {
+    for (const animal of animals) {
+      if (distanceToSegment(animal, drone, target) < safeGround * 0.55) {
+        closeCount++
+        if (closeCount >= 3)
+          break
+      }
+    }
+  }
+  if (!cutsBody && closeCount < 3)
+    return target
+
+  const fromMob = normalise(sub(drone, middle))
+  if (fromMob.x === 0 && fromMob.y === 0)
+    return target
+
+  const leftTangent = vec(-fromMob.y, fromMob.x)
+  const rightTangent = vec(fromMob.y, -fromMob.x)
+  const toTarget = normalise(sub(target, drone))
+  const tangent = dot(leftTangent, toTarget) >= dot(rightTangent, toTarget) ? leftTangent : rightTangent
+
+  const mobRadius = animals.reduce((r, a) => Math.max(r, distance(a, middle)), 0)
+  const orbitR = Math.max(distance(drone, middle), mobRadius + safeGround)
+  const arcTarget = add(middle, scale(normalise(add(scale(fromMob, orbitR), scale(tangent, chordDist))), orbitR))
+  return clampToField(arcTarget)
+}
+
+/**
+ * One tick of control. Mutates `memory`, carrying the de-escalation state
+ * machine, quiet-flight velocity state, ratcheted floors, and breach timers.
  */
 export function command(view: PilotView, envelope: Envelope, memory: PilotMemory): PilotCommand {
+  const dt = Math.max(view.tickSeconds, 1e-3)
   const { tracks, corridor, exclusions, metresPerUnit } = view
   const animals = tracks.map(track => track.position)
   const middle = centroid(animals)
 
+  memory.elapsedSeconds += dt
+
+  // Terrain-slope welfare adjustments:
+  // Downhill grades (> 5 deg downhill) tighten safe walk pace and widen
+  // standoff to prevent slips/hoof trauma; steep uphill slows target pace.
+  const slopeDeg = view.terrainSlopeDeg ?? 0
+  const downhillFactor = slopeDeg < -5 ? clamp((-slopeDeg - 5) / 10, 0, 1) : 0
+  const uphillFactor = slopeDeg > 5 ? clamp((slopeDeg - 5) / 12, 0, 1) : 0
+  const effectiveMaxWalkMs = envelope.maxMobSpeedMs * (1 - 0.25 * downhillFactor - 0.15 * uphillFactor)
+  const slopeStandoffBonusM = envelope.minStandoffM * 0.20 * downhillFactor
+
+  // Altitude-sheared wind, dust-safe downwash floor, camera FOV floor, and
+  // thermal-crossover uncertainty inflation.
+  const effectiveWindMs = view.windMs ? windAtAltitudeMs(view.windMs, view.altitudeM) : undefined
+  const shearMaxAltM = maxShearSafeAltitudeM(view.windMs, envelope.maxWindMs, envelope.maxAltitudeM, envelope.minAltitudeM)
+  const dustMinAltM = minDownwashSafeAltitudeM(Boolean(view.dryDustyGround))
+  const mobSpanM = animals.length > 1
+    ? animals.reduce((r, a) => Math.max(r, distance(a, middle) * metresPerUnit), 0) * 2
+    : 0
+  const fovMinAltM = view.cameraFovDeg != null
+    ? minObservationAltitudeM(mobSpanM, Math.max(distance(view.drone, middle) * metresPerUnit, 20), view.cameraFovDeg, shearMaxAltM)
+    : 0
+  const thermalSigmaM = thermalContrastSigmaM(view.ambientTempC, view.sunElevationRad)
+  const airspaceObstacles = view.airspaceObstacles ?? []
+
+  // 3D vertical airspace obstacle clearance floor: if the aircraft is within
+  // lateral approach range of a power line or tall canopy, raise the working
+  // altitude floor smoothly above `maxHeightM + 11 m` so it clears safely overhead.
+  let obstacleAltFloorM = 0
+  for (const obs of airspaceObstacles) {
+    const bufferM = (obs.clearanceM ?? 14) + 22
+    if (distanceToNearestRing(view.drone, [obs.ring]) * metresPerUnit < bufferM)
+      obstacleAltFloorM = Math.max(obstacleAltFloorM, obs.maxHeightM + 11)
+  }
+
+  memory.sessionMinStandoffM = Math.max(memory.sessionMinStandoffM, envelope.minStandoffM + slopeStandoffBonusM)
+  memory.sessionMinAltitudeM = Math.min(
+    shearMaxAltM,
+    Math.max(memory.sessionMinAltitudeM, envelope.minAltitudeM, dustMinAltM, fovMinAltM, obstacleAltFloorM),
+  )
+
+  // Track per-animal confirmed immobility: only write off an animal as
+  // downed/lame if it stays completely motionless (< 0.14 m/s) for >= 16 s
+  // WHILE the aircraft is genuinely inside active working range (< 64 m slant)
+  // and NOT merely flying a wide high outrun cast around it.
+  const toMs = metresPerUnit / dt
+  const mobMovingNow = view.mobSpeedMs >= 0.22 || (memory.phase === 'gather_subgroup' && memory.gatherWasAligned)
+  const inOutrunCast = memory.phase === 'gather_subgroup' && !memory.gatherWasAligned
+  for (let i = 0; i < tracks.length; i++) {
+    const t = tracks[i]!
+    if (t.id == null)
+      continue
+    const spdMs = length(t.velocity) * toMs
+    const gM = distance(t.position, view.drone) * metresPerUnit
+    const sM = Math.hypot(gM, view.altitudeM)
+    if (spdMs >= 0.24) {
+      memory.immobileAttemptSeconds.delete(t.id)
+      memory.confirmedImmobileIds.delete(t.id)
+    }
+    else if (!inOutrunCast && spdMs < 0.14 && sM < 64 && mobMovingNow) {
+      const nextSec = (memory.immobileAttemptSeconds.get(t.id) ?? 0) + dt
+      memory.immobileAttemptSeconds.set(t.id, nextSec)
+      if (nextSec >= 16)
+        memory.confirmedImmobileIds.add(t.id)
+    }
+  }
+
+  const confirmedImmobileSet = new Set<number>()
+  for (let i = 0; i < tracks.length; i++) {
+    const id = tracks[i]!.id
+    if (id != null && memory.confirmedImmobileIds.has(id))
+      confirmedImmobileSet.add(i)
+  }
+  const activeAnimals = confirmedImmobileSet.size > 0
+    ? animals.filter((_, i) => !confirmedImmobileSet.has(i))
+    : animals
+  const activeMiddle = activeAnimals.length > 0 ? centroid(activeAnimals) : middle
+
+  // Compute true forward velocity along the corridor (using active herd).
+  const mobVelMs = memory.prevCentroid
+    ? scale(sub(activeMiddle, memory.prevCentroid), metresPerUnit / dt)
+    : vec(0, 0)
+  memory.prevCentroid = activeMiddle
+
+  const windBonusM = windAcousticStandoffBonusM(view.drone, activeMiddle, effectiveWindMs)
+  const uncertaintySigmaM = (view.uncertaintySigmaM ?? 0) + thermalSigmaM
+
+  // Distress & ethological state assessment.
+  const distress = assessDistress(tracks, metresPerUnit, dt, {
+    maxWalkMs: effectiveMaxWalkMs,
+    boltSpeedMs: envelope.boltSpeedMs,
+    drone: view.drone,
+    altitudeM: view.altitudeM,
+    flightZoneM: Math.max(memory.observedFlightZoneM, envelope.minStandoffM * 2.6),
+    persistentStress: memory.persistentStress,
+  })
+
+  const { slantM: closestApproachM, nearestIndex } = slantRangeM(tracks, view.drone, view.altitudeM, metresPerUnit)
+  const nearestAnimalPos = nearestIndex >= 0 ? tracks[nearestIndex]!.position : activeMiddle
+
+  // Acoustic propagation uses surface wind; rotor airspeed drag uses wind
+  // sheared to the aircraft's altitude AGL.
+  const currentAcoustic: AcousticState = {
+    horizontalVelMs: memory.velocityMs,
+    verticalVelMs: memory.verticalVelMs,
+    accelMs2: memory.prevAccelMs2,
+    windMs: view.windMs,
+    speakerSpl1mDb: memory.speakerActiveSeconds > 0 ? 74 : 0,
+    surface: view.surface,
+  }
+  const currentSplDb = receivedSplDb(
+    view.drone,
+    view.altitudeM,
+    nearestAnimalPos,
+    metresPerUnit,
+    currentAcoustic,
+  )
+  const perceivedSplDb = view.species
+    ? livestockPerceivedSplDb(currentSplDb, view.species, effectiveWindMs ? length(effectiveWindMs) : 0)
+    : currentSplDb
+
+  // Check for human, herding dog, vehicle, or bedded fawn/wildlife deconfliction.
+  const obstacles = view.obstacles ?? []
+  const humanOrDogNearby = obstacles.some(o =>
+    (o.kind === 'human' || o.kind === 'dog')
+    && (distance(o.position, middle) * metresPerUnit < 115 || distance(o.position, view.drone) * metresPerUnit < 115),
+  )
+  const vehicleNearby = obstacles.some(o =>
+    o.kind === 'vehicle' && distance(o.position, middle) * metresPerUnit < 95,
+  )
+  // Convert any bedded fawn/wildlife obstacle into a temporary exclusion ring
+  // so the mob is smoothly steered around it.
+  const wildlifeRings: Ring[] = obstacles
+    .filter(o => o.kind === 'fawn' || o.kind === 'wildlife')
+    .map((o) => {
+      const r = 18 / metresPerUnit
+      return [
+        [o.position.x - r, o.position.y - r],
+        [o.position.x + r, o.position.y - r],
+        [o.position.x + r, o.position.y + r],
+        [o.position.x - r, o.position.y + r],
+      ]
+    })
+  const activeExclusions = wildlifeRings.length > 0 ? [...exclusions, ...wildlifeRings] : exclusions
+
+  // Advance waypoints (tail-aware at gates).
   const arriveRadius = ARRIVE_RADIUS_M / metresPerUnit
   const last = corridor.points.length - 1
-
-  // Walk the waypoint on once the mob has reached it. A while loop rather than
-  // a single step because a short leg can be cleared inside one tick.
   while (memory.legIndex < last) {
     const [wx, wy] = corridor.points[memory.legIndex]!
-    if (distance(middle, vec(wx, wy)) > arriveRadius)
+    const wp = vec(wx, wy)
+    const isGateLeg = view.gate != null && distance(wp, view.gate) * metresPerUnit < 20
+    const legHeading = normalise(sub(wp, activeMiddle))
+
+    if (isGateLeg) {
+      const tailRef = tailPercentilePoint(animals, activeMiddle, legHeading, confirmedImmobileSet, 0.08)
+      const tailNearOrPast = distance(tailRef, wp) <= arriveRadius * 1.15
+        || (view.destination != null && pointInRing(tailRef, view.destination))
+      if (!tailNearOrPast)
+        break
+    }
+    else if (distance(activeMiddle, wp) > arriveRadius) {
       break
+    }
 
     memory.legIndex++
   }
 
-  const [tx, ty] = corridor.points[Math.min(memory.legIndex, last)] ?? [middle.x, middle.y]
+  const [tx, ty] = corridor.points[Math.min(memory.legIndex, last)] ?? [activeMiddle.x, activeMiddle.y]
   const target = vec(tx, ty)
 
-  /*
-   * Arrived when the mob is on the new block.
-   *
-   * The share, rather than every animal: a move is finished when the body of
-   * the mob is across, and one or two that hung back are stragglers to report
-   * rather than a reason to keep an aircraft over them. The waypoint test is
-   * kept as the fallback for a scenario with no destination ring.
-   */
-  const onDestination = view.destination
-    ? animals.filter(animal => pointInRing(animal, view.destination!)).length / Math.max(animals.length, 1)
+  const rawHeading = normalise(sub(target, activeMiddle))
+  const fallbackHeading = rawHeading.x === 0 && rawHeading.y === 0
+    ? (() => {
+        const awayFromMob = normalise(sub(activeMiddle, view.drone))
+        return awayFromMob.x === 0 && awayFromMob.y === 0 ? vec(0, -1) : awayFromMob
+      })()
+    : rawHeading
+  const corridorProgressMs = dot(mobVelMs, fallbackHeading)
+
+  // Front-vs-rear accordion compression & lead-shoulder lateral drift.
+  const { frontVelMs, rearVelMs, frontLateralDriftM } = herdFrontRearKinematics(
+    tracks,
+    activeMiddle,
+    fallbackHeading,
+    target,
+    metresPerUnit,
+    dt,
+    confirmedImmobileSet,
+  )
+  const accordionCompressing = rearVelMs > frontVelMs + 0.34 && frontVelMs < 0.35
+
+  // Empirical flight-zone discovery.
+  if (
+    memory.observedFlightZoneM === 0
+    && corridorProgressMs >= 0.35
+    && distress.ratio <= envelope.maxDistressRatio
+    && Number.isFinite(closestApproachM)
+  ) {
+    memory.observedFlightZoneM = Number(closestApproachM.toFixed(1))
+  }
+
+  // Destination arrival & leader-follow release detection (counted on active
+  // animals so healthy stragglers are never left behind, while genuinely
+  // confirmed immobile/downed animals do not block completion).
+  const onDestCount = view.destination
+    ? activeAnimals.filter(animal => pointInRing(animal, view.destination!)).length
+    : 0
+  const activeOnOriginCount = view.origin
+    ? activeAnimals.filter(animal => pointInRing(animal, view.origin!)).length
+    : 0
+  const onDestination = onDestCount / Math.max(activeAnimals.length, 1)
+
+  if (
+    !memory.leaderFollowTriggered
+    && view.destination
+    && onDestCount >= 3
+    && onDestination < 0.35
+  ) {
+    // First few leaders stepped through the gate: briefly hold steady pressure
+    // so the rest follow naturally via social attraction.
+    memory.leaderFollowTriggered = true
+    memory.leaderFollowPauseSeconds = 5
+  }
+  else if (memory.leaderFollowPauseSeconds > 0) {
+    memory.leaderFollowPauseSeconds = Math.max(0, memory.leaderFollowPauseSeconds - dt)
+  }
+
+  let arrived = false
+  if (view.destination) {
+    if (onDestination >= ARRIVED_FULL_SHARE) {
+      // A real stockdog does not call off while the tail is still 1 m inside
+      // the gate mouth; walk the mob clear of the gatepost throat so a farmer
+      // can shut the gate cleanly without stock drifting back out.
+      const hasTimeForClearance = view.driveMinutes < envelope.maxDriveMinutes * 0.85
+      if (view.gate && hasTimeForClearance && activeAnimals.length > 0) {
+        const destCenter = ringCentroid(view.destination)
+        const intoBlock = normalise(sub(destCenter, view.gate))
+        const desiredMobClearM = clamp(distance(destCenter, view.gate) * metresPerUnit * 0.52, 30, 82)
+        const desiredTailClearM = desiredMobClearM * 0.65
+        const mobClearM = dot(sub(activeMiddle, view.gate), intoBlock) * metresPerUnit
+        let tailClearM = Number.POSITIVE_INFINITY
+        for (const a of activeAnimals)
+          tailClearM = Math.min(tailClearM, dot(sub(a, view.gate), intoBlock) * metresPerUnit)
+
+        if (mobClearM >= desiredMobClearM && tailClearM >= desiredTailClearM) {
+          arrived = true
+        }
+        else {
+          memory.tailFinishSeconds += dt
+          if (memory.tailFinishSeconds >= 45)
+            arrived = true
+        }
+      }
+      else {
+        arrived = true
+      }
+    }
+    else if (onDestination >= ARRIVED_MIN_SHARE) {
+      memory.tailFinishSeconds += dt
+      const timeAlmostUp = view.driveMinutes >= envelope.maxDriveMinutes * 0.95
+      const allOffOriginAndAlmostDone = activeOnOriginCount === 0
+        && onDestination >= 0.99
+        && memory.tailFinishSeconds >= 24
+        && corridorProgressMs < 0.12
+      if (memory.tailFinishSeconds >= MAX_TAIL_FINISH_SECONDS || timeAlmostUp || allOffOriginAndAlmostDone)
+        arrived = true
+    }
+    else {
+      memory.tailFinishSeconds = 0
+    }
+  }
+  else {
+    arrived = memory.legIndex >= last && distance(activeMiddle, target) <= arriveRadius
+  }
+
+  // Water-trough drinking grace (up to 18 s if herd stops calmly at water).
+  const atWater = (view.attractors ?? []).some(a =>
+    a.kind === 'water' && distance(a.position, middle) * metresPerUnit < 28,
+  )
+  const drinkingGrace = atWater && view.mobSpeedMs < 0.35 && memory.waterPauseSeconds < 18
+  if (drinkingGrace)
+    memory.waterPauseSeconds += dt
+
+  // Perception-dropout ratio.
+  const missingHeadRatio = view.expectedHead && view.expectedHead > 0
+    ? clamp(1 - tracks.length / view.expectedHead, 0, 1)
     : 0
 
-  const arrived = view.destination
-    ? onDestination >= ARRIVED_SHARE
-    : memory.legIndex >= last && distance(middle, target) <= arriveRadius
+  // Compute early breakaway intercept BEFORE computing agitation so 1 to 3
+  // stubborn animals trotting away from a distant drone (> 1.45x standoff)
+  // toward flank grass are calmly headed off rather than triggering a false
+  // drone-panic backoff loop that lets them split unchecked.
+  const earlyBreakaway = !view.braceHold
+    ? findBreakaway(tracks, activeMiddle, fallbackHeading, confirmedImmobileSet, view.destination, activeExclusions, metresPerUnit, dt)
+    : null
+  const isBreakawayOnlyNotDronePanic = earlyBreakaway != null
+    && distress.ratio <= envelope.maxDistressRatio
+    && closestApproachM >= envelope.minStandoffM * 1.45
+    && view.mobSpeedMs < effectiveMaxWalkMs * 0.55
+    && distress.startleRatio < 0.14
+    && distress.approachingDroneIndices.length === 0
+    && currentSplDb < envelope.maxReceivedSplDb - 1.5
 
-  const distress = assessDistress(tracks, metresPerUnit, view.tickSeconds)
-  const closestApproachM = slantRangeM(tracks, view.drone, view.altitudeM, metresPerUnit)
+  // Agitation score.
+  const calmFarMob = closestApproachM > envelope.minStandoffM * 1.5 && view.mobSpeedMs < effectiveMaxWalkMs * 0.5
+  const distressEaseRatio = envelope.maxDistressRatio * (calmFarMob ? 0.88 : TOO_FAST)
+  const crushShare = tracks.length > 0 ? distress.crushCount / tracks.length : 0
+  const agitation = Math.max(
+    distress.ratio / Math.max(distressEaseRatio, 1e-6) * EASE_AT,
+    view.mobSpeedMs / Math.max(effectiveMaxWalkMs, 1e-6) * EASE_AT / TOO_FAST,
+    distress.p90SpeedMs / Math.max(effectiveMaxWalkMs * 1.35, 1e-6) * EASE_AT / TOO_FAST,
+    !isBreakawayOnlyNotDronePanic && distress.peak >= 0.75 ? EASE_AT * 1.15 : 0,
+    distress.startleRatio >= 0.16 ? EASE_AT * 1.55 : 0,
+    distress.millingIndex >= 0.68 && corridorProgressMs < 0.25 ? EASE_AT * 1.15 : 0,
+    distress.crushCount >= 4 && crushShare >= 0.08 ? EASE_AT * 1.4 : 0,
+    distress.juvenileSeparated ? EASE_AT * 1.5 : 0,
+    distress.approachingDroneIndices.length > 0 ? EASE_AT * 1.35 : 0,
+    distress.frozenIndices.length >= Math.max(2, Math.ceil(tracks.length * 0.12)) ? EASE_AT * 1.1 : 0,
+    (memory.breaches.split ?? 0) > 2 ? EASE_AT * 1.25 : 0,
+    (envelope.maxReceivedSplDb >= 50 ? Math.max(currentSplDb, perceivedSplDb - 2.0) : currentSplDb) > envelope.maxReceivedSplDb - 1.2 ? EASE_AT * 1.2 : 0,
+  )
 
-  const abort = assess(
+  const easing = agitation > EASE_AT
+  const isMobDistressEase = easing && !(
+    distress.approachingDroneIndices.length > 0
+    && distress.ratio <= envelope.maxDistressRatio * TOO_FAST
+    && view.mobSpeedMs <= effectiveMaxWalkMs * TOO_FAST
+    && distress.peak < 0.78
+    && distress.startleRatio < 0.16
+  )
+
+  if (easing) {
+    if (isMobDistressEase && !memory.inEaseEpisode) {
+      memory.inEaseEpisode = true
+      memory.easeOffs++
+      memory.sessionMinStandoffM = Math.min(
+        envelope.minStandoffM * 1.45,
+        memory.sessionMinStandoffM + envelope.minStandoffM * 0.04,
+      )
+      // On genuine individual distress (spooked flighty animals), step the
+      // working altitude floor up decisively so the aircraft climbs clear,
+      // while capping the persistent floor so a calm stalled herd can still be
+      // gently re-contacted once settled.
+      const altBump = distress.peak >= 0.72 || distress.ratio > envelope.maxDistressRatio * 0.5 ? 28.0 : 9.0
+      const workingAltFloorCap = Math.min(shearMaxAltM * 0.75, Math.max(envelope.minAltitudeM + 30, 56))
+      memory.sessionMinAltitudeM = Math.min(
+        workingAltFloorCap,
+        memory.sessionMinAltitudeM + altBump,
+      )
+    }
+    memory.agitatedTicks += dt
+    if (isMobDistressEase)
+      memory.totalAgitatedSeconds += dt
+    memory.calmStreakSeconds = 0
+    memory.idealWalkSeconds = 0
+  }
+  else {
+    memory.agitatedTicks = Math.max(0, memory.agitatedTicks - dt)
+    const trulyCalm = agitation <= EASE_AT * 0.85
+      && distress.ratio <= envelope.maxDistressRatio * 0.5
+      && distress.peak < 0.62
+      && distress.approachingDroneIndices.length === 0
+      && distress.startleRatio < 0.10
+      && closestApproachM >= envelope.minStandoffM
+    if (trulyCalm)
+      memory.calmStreakSeconds += dt
+    else
+      memory.calmStreakSeconds = Math.max(0, memory.calmStreakSeconds - dt * 0.5)
+
+    if (memory.calmStreakSeconds >= 6)
+      memory.inEaseEpisode = false
+  }
+
+  // Evaluate hard welfare envelope limits.
+  const agitatedFraction = memory.elapsedSeconds > 0
+    ? memory.totalAgitatedSeconds / memory.elapsedSeconds
+    : 0
+
+  // Closed-gate verification: never drive stock into a latched or blocked gate.
+  let gateClosedBreach: Breach | null = null
+  if (view.gateStatus === 'closed') {
+    gateClosedBreach = {
+      kind: 'gate_closed',
+      reason: 'The gate between blocks is closed; stopping immediately before applying pressure.',
+    }
+  }
+  else if (view.gateStatus === 'unverified' && view.gate && onDestCount === 0) {
+    const frontNearGate = animals.some(a => distance(a, view.gate!) * metresPerUnit < 14)
+    if (frontNearGate && corridorProgressMs < 0.08)
+      memory.suspectedClosedGateSeconds += dt
+    else
+      memory.suspectedClosedGateSeconds = Math.max(0, memory.suspectedClosedGateSeconds - dt)
+
+    if (memory.suspectedClosedGateSeconds >= 45) {
+      gateClosedBreach = {
+        kind: 'gate_closed',
+        reason: 'Lead animals stood against an unverified gate for 45 seconds without crossing; stopping for a gate check.',
+      }
+    }
+  }
+
+  const envelopeAbort = assess(
     {
       closestApproachM,
       distressRatio: distress.ratio,
       mobSpeedMs: view.mobSpeedMs,
+      p90SpeedMs: distress.p90SpeedMs,
       driveMinutes: view.driveMinutes,
       animals,
       exclusions,
       metresPerUnit,
+      tickSeconds: dt,
+      receivedSplDb: currentSplDb,
+      easeOffs: memory.easeOffs,
+      agitatedFraction,
+      crushCount: distress.crushCount,
+      juvenileSeparated: distress.juvenileSeparated,
+      missingHeadRatio,
     },
     envelope,
     memory.breaches,
   )
+  const abort = gateClosedBreach ?? envelopeAbort
 
-  /*
-   * How agitated the mob is, on one scale.
-   *
-   * The worse of the two readings rather than a blend. They are different
-   * failures - a mob moving fast together, and a mob moving oddly in pieces -
-   * and averaging them lets a bad score on one be talked down by a good score
-   * on the other, which is exactly the wrong behaviour.
-   */
-  const agitation = Math.max(
-    distress.ratio / Math.max(envelope.maxDistressRatio * TOO_FAST, 1e-6) * EASE_AT,
-    view.mobSpeedMs / Math.max(envelope.maxMobSpeedMs, 1e-6) * EASE_AT / TOO_FAST,
-    distress.peak >= 0.8 ? EASE_AT * 1.05 : 0,
+  // Wind component toward the nearest animal for noise-bounded climb.
+  const toNearestDir = normalise(sub(nearestAnimalPos, view.drone))
+  const windTowardAnimalMs = view.windMs ? dot(view.windMs, toNearestDir) : 0
+  const quietClimbCap = maxQuietClimbRateMs(
+    closestApproachM,
+    memory.velocityMs,
+    envelope.maxAccelMs2 * 0.5,
+    envelope.maxReceivedSplDb,
+    envelope.maxClimbRateMs,
+    windTowardAnimalMs,
   )
 
-  const easing = agitation > EASE_AT
-  if (easing) {
-    if (memory.agitatedTicks === 0)
-      memory.easeOffs++
+  // Check wide-outrun road-intercept need, gate-balking, and gatherable subgroups.
+  const hazardRisk = hazardInterceptCheck(tracks, exclusions, metresPerUnit, dt)
+  const needsRoadGuard = hazardRisk.minTimeS < 14 && hazardRisk.animalPos != null && hazardRisk.hazardRing != null
 
-    memory.agitatedTicks++
+  const nearGate = view.gate != null && distance(activeMiddle, view.gate) * metresPerUnit < 80
+  const atGateMouth = view.gate != null && distance(activeMiddle, view.gate) * metresPerUnit < 48
+  if (atGateMouth && !easing && corridorProgressMs < 0.14 && view.mobSpeedMs < 0.35)
+    memory.gateBalkSeconds += dt
+  else
+    memory.gateBalkSeconds = Math.max(0, memory.gateBalkSeconds - dt * 2)
+
+  // Border Collie stray & pocket detection (active throughout the move,
+  // including near gates and hazard paddocks, with look-back sweep and corner peel).
+  const dogStyle = dogStyleFor(view.species, envelope)
+  const gatherReachM = Math.max(36, Math.min(envelope.minStandoffM * 1.45, 52))
+  const gatherPlan = !easing
+    ? findGatherPlan(
+        animals,
+        confirmedImmobileSet,
+        view.drone,
+        fallbackHeading,
+        gatherReachM / metresPerUnit,
+        metresPerUnit,
+        view.origin,
+        view.destination,
+        view.gate,
+        activeExclusions,
+        memory.gatherTargetCenter,
+        view.delegatedStrayCenter,
+      )
+    : null
+  if (gatherPlan)
+    memory.gatherTargetCenter = gatherPlan.strayCenter
+  else if (!easing)
+    memory.gatherTargetCenter = null
+
+  // Proactive breakaway detection: reuse early check when not easing or gathering.
+  const breakawayPlan = (!easing && !gatherPlan && !view.braceHold) ? earlyBreakaway : null
+
+  // Proactive maternal wait-and-call pacing: if juveniles stretch > 14 m behind
+  // their nearest adult while moving, insert a calm 3 s regrouping pause BEFORE
+  // the 28 m pair_split alarm can ever trigger.
+  if (memory.maternalPauseSeconds > 0)
+    memory.maternalPauseSeconds = Math.max(0, memory.maternalPauseSeconds - dt)
+  if (memory.maternalCooldownSeconds > 0)
+    memory.maternalCooldownSeconds = Math.max(0, memory.maternalCooldownSeconds - dt)
+  const juvGapM = maxJuvenileSeparationM(tracks, metresPerUnit)
+  if (juvGapM > 14 && view.mobSpeedMs > 0.35 && memory.maternalPauseSeconds <= 0 && memory.maternalCooldownSeconds <= 0 && !easing) {
+    memory.maternalPauseSeconds = 3.0
+    memory.maternalCooldownSeconds = 18
+  }
+
+  // Decay lie-down compliance pause & cooldown timers.
+  if (memory.lieDownPauseSeconds > 0)
+    memory.lieDownPauseSeconds = Math.max(0, memory.lieDownPauseSeconds - dt)
+  if (memory.lieDownCooldownSeconds > 0)
+    memory.lieDownCooldownSeconds = Math.max(0, memory.lieDownCooldownSeconds - dt)
+
+  // Zero-lag backoff on collective startle (startleRatio >= 0.20).
+  const needsActiveRetreat = (
+    closestApproachM < envelope.minStandoffM + 2
+    || distress.approachingDroneIndices.length > 0
+    || distress.startleRatio >= 0.20
+    || agitation > EASE_AT * GIVE_GROUND_AT
+    || memory.agitatedTicks > 2
+    || memory.altitudeM >= envelope.maxAltitudeM * 0.75
+  )
+
+  // Behavioral state transitions.
+  if (abort) {
+    memory.phase = 'abort'
+  }
+  else if (arrived) {
+    memory.phase = 'arrived'
+  }
+  else if (humanOrDogNearby || vehicleNearby) {
+    memory.phase = 'human_yield'
+  }
+  else if (missingHeadRatio > 0.2) {
+    memory.phase = 'perception_hold'
+  }
+  else if (needsRoadGuard) {
+    memory.phase = 'road_guard'
+  }
+  else if (easing) {
+    memory.acclimateElapsedSeconds = envelope.acclimateSeconds
+    memory.phase = needsActiveRetreat ? 'soft_backoff' : 'freeze_yield'
+  }
+  else if (memory.acclimateElapsedSeconds < envelope.acclimateSeconds) {
+    memory.phase = 'acclimate'
+    memory.acclimateElapsedSeconds += dt
+  }
+  else if (
+    (memory.phase === 'freeze_yield' || memory.phase === 'soft_backoff' || memory.phase === 'hold_settle')
+    && memory.calmStreakSeconds < envelope.settleSeconds
+  ) {
+    memory.phase = 'hold_settle'
+  }
+  else if (gatherPlan) {
+    memory.phase = 'gather_subgroup'
+  }
+  else if (breakawayPlan) {
+    memory.phase = 'head_breakaway'
+  }
+  else if (memory.gateBalkSeconds >= 18) {
+    memory.phase = 'gate_balk_sweep'
+  }
+  else if (nearGate) {
+    memory.phase = 'gate_pace'
+  }
+  else if (corridorProgressMs < effectiveMaxWalkMs * STALLED && memory.standoffMultiple > 1.25) {
+    memory.phase = 'probe'
   }
   else {
-    memory.agitatedTicks = Math.max(0, memory.agitatedTicks - 1)
+    memory.phase = 'drive'
   }
 
-  /*
-   * Rung one: height.
-   *
-   * Climbs whenever the mob is unsettled, and comes back down only after it
-   * has been calm for a while. Asymmetric on purpose: going up is a response
-   * to an animal, coming down is a decision, and something that dropped back
-   * on the first quiet tick would sit there yo-yoing over their heads.
-   */
-  if (easing)
-    memory.altitudeM = Math.min(envelope.maxAltitudeM, memory.altitudeM + CLIMB_STEP)
-  else if (memory.agitatedTicks === 0 && memory.breaches.speed === 0)
-    memory.altitudeM = Math.max(envelope.minAltitudeM, memory.altitudeM - DESCEND_STEP)
-
-  /*
-   * Rung two: ground.
-   *
-   * Only once height has been tried and the mob is still unsettled, or once
-   * enough ticks have passed that climbing plainly is not the answer. Backing
-   * off costs the point of balance and the mob stops walking, so it is the
-   * expensive move and it goes second.
-   */
-  const heightSpent = memory.altitudeM >= envelope.maxAltitudeM * 0.75
-  const persistent = memory.agitatedTicks > SETTLE_TICKS
-
-  if (easing && (heightSpent || persistent || agitation > EASE_AT * GIVE_GROUND_AT))
-    memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, memory.standoffMultiple + BACK_OFF_STEP)
-  else if (!easing && view.mobSpeedMs < envelope.maxMobSpeedMs * STALLED && !arrived)
-    memory.standoffMultiple = Math.max(1, memory.standoffMultiple - CLOSE_IN_STEP)
-
-  // An animal that has walked toward the aircraft closes the gap on its own,
-  // and the aircraft yields rather than holding its ground.
-  if (closestApproachM < envelope.minStandoffM) {
-    memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, memory.standoffMultiple + BACK_OFF_STEP * 2)
-    memory.altitudeM = Math.min(envelope.maxAltitudeM, memory.altitudeM + CLIMB_STEP)
-  }
-
-  /*
-   * The slant standoff is the budget; height is already spent out of it.
-   *
-   * So the ground distance is whatever is left over once the altitude leg of
-   * the triangle is accounted for. An aircraft at 60 m up over a 40 m standoff
-   * has already met it and can sit almost directly above the mob, which is
-   * exactly what you want of something that has climbed to calm them down.
-   */
-  const standoffM = envelope.minStandoffM * memory.standoffMultiple
-  const groundM = Math.max(
-    standoffM * MIN_GROUND_FRACTION,
-    Math.sqrt(Math.max(standoffM * standoffM - memory.altitudeM * memory.altitudeM, 0)),
+  // Passing a confirmed stationary/immobile animal left behind? Enforce quiet high pass-by.
+  const nearImmobile = [...confirmedImmobileSet].some(
+    idx => distance(tracks[idx]!.position, view.drone) * metresPerUnit < envelope.minStandoffM * 1.55,
   )
-  const standoff = groundM / metresPerUnit
 
-  const rawHeading = normalise(sub(target, middle))
-  const fallbackHeading = rawHeading.x === 0 && rawHeading.y === 0
-    ? (() => {
-        const awayFromMob = normalise(sub(middle, view.drone))
-        return awayFromMob.x === 0 && awayFromMob.y === 0 ? vec(0, -1) : awayFromMob
-      })()
-    : rawHeading
-  const heading = steerAround(middle, fallbackHeading, exclusions, metresPerUnit)
+  // Altitude and standoff control by phase.
+  let desiredAltitudeM = memory.altitudeM
+  const fullySettled = memory.calmStreakSeconds >= envelope.settleSeconds
+    && memory.agitatedTicks === 0
+    && (memory.breaches.speed ?? 0) === 0
+    && distress.peak < 0.45
 
-  /*
-   * Off the back of the mob, weighted toward whoever is last.
-   *
-   * When the mob has arrived the aircraft still holds position rather than
-   * flying at them: the move is over, and the last thing a settling mob needs
-   * is something overhead.
-   */
-  const lagCap = (envelope.minStandoffM * MAX_ANCHOR_LAG) / metresPerUnit
-  const rearOffset = sub(rearmost(animals, middle, heading), middle)
-  const lag = length(rearOffset)
-
-  const anchor = arrived
-    ? middle
-    : add(middle, scale(lag > lagCap ? scale(normalise(rearOffset), lagCap) : rearOffset, REAR_WEIGHT))
-
-  let moveTo = clampToField(sub(anchor, scale(heading, standoff)))
-  // If clamping against a boundary edge pulled the target inside standoff,
-  // slide laterally around the anchor to stay inside [0, 1] without closing in.
-  if (distance(moveTo, middle) * metresPerUnit < groundM * 0.9) {
-    const left = clampToField(sub(anchor, scale(rotate(heading, -Math.PI / 2), standoff)))
-    const right = clampToField(sub(anchor, scale(rotate(heading, Math.PI / 2), standoff)))
-    const best = distance(left, middle) >= distance(right, middle) ? left : right
-    if (distance(best, middle) > distance(moveTo, middle))
-      moveTo = best
+  // Reversible altitude relaxation: if the mob has been completely calm AND
+  // stalled because a prior ease-off ratcheted the altitude floor above
+  // flight-zone reach, quietly step the floor down at a gentle descent rate.
+  const minHardwareAltM = Math.max(envelope.minAltitudeM, dustMinAltM, fovMinAltM, obstacleAltFloorM)
+  if (fullySettled && view.mobSpeedMs < 0.25 && corridorProgressMs < 0.12 && currentSplDb < envelope.maxReceivedSplDb - 3) {
+    memory.stalledCalmSeconds += dt
+    if (memory.stalledCalmSeconds >= 10 && memory.sessionMinAltitudeM > minHardwareAltM) {
+      memory.sessionMinAltitudeM = Math.max(
+        minHardwareAltM,
+        memory.sessionMinAltitudeM - envelope.maxDescentRateMs * 0.75 * dt,
+      )
+    }
   }
+  else {
+    memory.stalledCalmSeconds = 0
+  }
+
+  // Border Collie outrun vs. lift alignment check when gathering strays.
+  const gatherFetchDir = gatherPlan
+    ? normalise(sub(gatherPlan.rejoinTarget, gatherPlan.strayCenter))
+    : fallbackHeading
+  const droneToStrayDir = gatherPlan
+    ? normalise(sub(gatherPlan.strayCenter, view.drone))
+    : fallbackHeading
+  const gatherAligned = gatherPlan ? dot(droneToStrayDir, gatherFetchDir) >= 0.42 : false
+  // Classic ISDS "Lift Pause": when the aircraft first reaches the top of its
+  // wide outrun behind a stray pocket, pause silently for 2.5 to 3.5 s so the
+  // strays lift their heads calmly and gather before walking up.
+  if (memory.phase === 'gather_subgroup' && gatherAligned && !memory.gatherWasAligned)
+    memory.liftPauseSeconds = dogStyle.liftPauseSec
+  else if (memory.phase !== 'gather_subgroup' || !gatherAligned)
+    memory.liftPauseSeconds = 0
+  else if (memory.liftPauseSeconds > 0)
+    memory.liftPauseSeconds = Math.max(0, memory.liftPauseSeconds - dt)
+  memory.gatherWasAligned = gatherAligned
+
+  if (memory.phase === 'abort' || memory.phase === 'perception_hold' || memory.phase === 'human_yield') {
+    desiredAltitudeM = Math.min(shearMaxAltM, view.altitudeM + quietClimbCap * dt)
+  }
+  else if (memory.phase === 'road_guard') {
+    desiredAltitudeM = Math.min(shearMaxAltM, Math.max(view.altitudeM, envelope.minAltitudeM + 20))
+  }
+  else if (memory.phase === 'freeze_yield' || memory.phase === 'soft_backoff') {
+    desiredAltitudeM = Math.min(shearMaxAltM, view.altitudeM + quietClimbCap * dt)
+    if (memory.phase === 'soft_backoff') {
+      const step = (closestApproachM < envelope.minStandoffM || distress.startleRatio >= 0.20)
+        ? BACK_OFF_PER_SEC * 2.2 * dt
+        : BACK_OFF_PER_SEC * dt
+      memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, memory.standoffMultiple + step)
+    }
+  }
+  else if (memory.phase === 'acclimate' || memory.phase === 'hold_settle' || memory.phase === 'arrived') {
+    desiredAltitudeM = Math.min(shearMaxAltM, Math.max(memory.sessionMinAltitudeM, view.altitudeM))
+  }
+  else {
+    if (nearImmobile) {
+      // Quiet high glide around a confirmed immobile lame animal to stay well below dB cap.
+      desiredAltitudeM = Math.min(shearMaxAltM, Math.max(view.altitudeM, envelope.minStandoffM + 16))
+    }
+    else if (memory.phase === 'gather_subgroup') {
+      // Outrun (casting around outside the stray): fly high so we never spook
+      // or split the stray further away. Once aligned behind the stray (lift &
+      // fetch): descend gently to working altitude so the stray feels calm
+      // directional pressure back toward the flock.
+      const targetGatherAlt = gatherAligned
+        ? minHardwareAltM
+        : Math.min(shearMaxAltM, Math.max(view.altitudeM, envelope.minAltitudeM + 18))
+      desiredAltitudeM = Math.min(shearMaxAltM, targetGatherAlt)
+    }
+    else if (view.altitudeM < memory.sessionMinAltitudeM) {
+      desiredAltitudeM = Math.min(shearMaxAltM, memory.sessionMinAltitudeM)
+    }
+    else if (fullySettled && view.altitudeM > memory.sessionMinAltitudeM) {
+      desiredAltitudeM = Math.max(memory.sessionMinAltitudeM, view.altitudeM - envelope.maxDescentRateMs * dt)
+    }
+
+    // Bud Williams positive-reinforcement & Border Collie "lie down / stand there"
+    // micro-pause: when stock walk calmly in the ideal pace band, hold completely
+    // still briefly so pressure immediately turns off as a reward.
+    const inIdealWalkBand = corridorProgressMs >= effectiveMaxWalkMs * 0.45
+      && corridorProgressMs <= effectiveMaxWalkMs * 0.85
+      && !easing
+    if (inIdealWalkBand) {
+      memory.idealWalkSeconds += dt
+      if (memory.idealWalkSeconds >= 12) {
+        memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, memory.standoffMultiple + 0.03)
+        if (memory.lieDownCooldownSeconds <= 0 && memory.phase === 'drive') {
+          memory.lieDownPauseSeconds = dogStyle.lieDownSec
+          memory.lieDownCooldownSeconds = 26
+        }
+        memory.idealWalkSeconds = 0
+      }
+    }
+    else {
+      memory.idealWalkSeconds = Math.max(0, memory.idealWalkSeconds - dt)
+    }
+
+    // Only close standoff when genuinely calm, not compressing accordion-style,
+    // not during leader-follow or water-drinking grace, and not balking.
+    const safeToClose = !easing
+      && !accordionCompressing
+      && !drinkingGrace
+      && memory.leaderFollowPauseSeconds <= 0
+      && (memory.phase !== 'gate_balk_sweep' || memory.standoffMultiple > 1.45)
+      && memory.calmStreakSeconds >= Math.min(envelope.settleSeconds * 0.35, 8)
+      && distress.frozenIndices.length === 0
+      && distress.crushCount === 0
+      && !distress.juvenileSeparated
+      && corridorProgressMs < effectiveMaxWalkMs * STALLED
+      && view.mobSpeedMs < effectiveMaxWalkMs * (STALLED + 0.15)
+      && currentSplDb < envelope.maxReceivedSplDb - 2.0
+
+    if (safeToClose) {
+      const closeRate = memory.phase === 'gate_pace' ? CLOSE_IN_PER_SEC * 0.45 : CLOSE_IN_PER_SEC
+      memory.standoffMultiple = Math.max(1.0, memory.standoffMultiple - closeRate * dt)
+    }
+    else if (
+      accordionCompressing
+      || (memory.phase === 'gate_pace' && corridorProgressMs > effectiveMaxWalkMs * 0.45)
+    ) {
+      memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, memory.standoffMultiple + BACK_OFF_PER_SEC * 0.35 * dt)
+    }
+  }
+
+  // Smooth vertical velocity with acceleration limiting. Never snap-clamp
+  // downward faster than `maxDescentRateMs` (which would cause BVI slap!).
+  const rawVz = clamp(
+    (desiredAltitudeM - view.altitudeM) / dt,
+    -envelope.maxDescentRateMs,
+    quietClimbCap,
+  )
+  const maxDvz = envelope.maxAccelMs2 * 0.65 * dt
+  memory.verticalVelMs = clamp(rawVz, memory.verticalVelMs - maxDvz, memory.verticalVelMs + maxDvz)
+  const smoothMaxAlt = Math.max(shearMaxAltM, view.altitudeM - envelope.maxDescentRateMs * dt)
+  const nextAltitudeM = clamp(view.altitudeM + memory.verticalVelMs * dt, envelope.minAltitudeM, smoothMaxAlt)
+  memory.altitudeM = nextAltitudeM
+
+  // Steering heading: hazard-flank guard + fence-pinning avoidance.
+  let heading = steerAround(activeAnimals, activeMiddle, fallbackHeading, activeExclusions, metresPerUnit)
+  heading = avoidFencePinning(activeMiddle, heading, view.origin, view.gate, view.gateWidthM ?? 14, metresPerUnit)
+
+  // Standoff geometry (slant + max elevation angle cap).
+  const effectiveBaseStandoffM = memory.sessionMinStandoffM + windBonusM
+  const targetSlantM = effectiveBaseStandoffM * memory.standoffMultiple
+  const minGroundForElevation = nextAltitudeM / Math.tan(MAX_ELEVATION_RAD)
+  const groundM = Math.max(
+    targetSlantM * MIN_GROUND_FRACTION,
+    minGroundForElevation,
+    Math.sqrt(Math.max(targetSlantM * targetSlantM - nextAltitudeM * nextAltitudeM, 0)),
+  )
+  const trueSlantStandoffM = Math.hypot(groundM, nextAltitudeM)
+  const standoffUnits = groundM / metresPerUnit
+
+  // Compute nominal horizontal target and recognizable sheepdog maneuver.
+  let desiredPos = view.drone
+  let maneuver: DogManeuver = 'balance_drive'
+
+  if (memory.phase === 'abort') {
+    maneuver = 'abort'
+    const awayDir = normalise(sub(view.drone, middle))
+    const dir = awayDir.x === 0 && awayDir.y === 0 ? vec(0, -1) : awayDir
+    desiredPos = clampToField(add(middle, scale(dir, Math.max(trueSlantStandoffM * 1.4, envelope.minStandoffM * 3.0) / metresPerUnit)))
+  }
+  else if (
+    memory.phase === 'acclimate'
+    || memory.phase === 'perception_hold'
+    || memory.phase === 'hold_settle'
+    || memory.phase === 'human_yield'
+    || memory.phase === 'freeze_yield'
+    || drinkingGrace
+    || memory.leaderFollowPauseSeconds > 0
+    || memory.maternalPauseSeconds > 0
+    || memory.lieDownPauseSeconds > 0
+    || view.braceHold
+  ) {
+    desiredPos = view.drone
+    maneuver = memory.phase === 'acclimate'
+      ? 'acclimate_hold'
+      : memory.phase === 'human_yield'
+        ? 'human_yield'
+        : memory.phase === 'perception_hold'
+          ? 'perception_hold'
+          : memory.phase === 'freeze_yield'
+            ? 'yield_climb'
+            : memory.phase === 'hold_settle'
+              ? 'settle_hold'
+              : memory.maternalPauseSeconds > 0
+                ? 'maternal_pace'
+                : view.braceHold
+                  ? 'brace_hold'
+                  : 'lie_down_reward'
+  }
+  else if (memory.phase === 'arrived') {
+    maneuver = 'arrived'
+    const awayDir = normalise(sub(view.drone, middle))
+    const dir = awayDir.x === 0 && awayDir.y === 0 ? scale(heading, -1) : awayDir
+    desiredPos = clampToField(add(middle, scale(dir, Math.max(distance(view.drone, middle) * metresPerUnit, groundM * 1.15) / metresPerUnit)))
+  }
+  else if (memory.phase === 'road_guard' && hazardRisk.animalPos && hazardRisk.hazardRing) {
+    maneuver = 'road_intercept'
+    const awayFromHazard = outwardNormalFromRing(hazardRisk.animalPos, hazardRisk.hazardRing)
+    const roadClearanceM = distanceToNearestRing(hazardRisk.animalPos, [hazardRisk.hazardRing]) * metresPerUnit
+    if (roadClearanceM < envelope.minStandoffM + 12) {
+      const tangentA = rotate(awayFromHazard, Math.PI / 2)
+      const tangentB = rotate(awayFromHazard, -Math.PI / 2)
+      const shoulderDir = dot(tangentA, heading) >= dot(tangentB, heading) ? tangentA : tangentB
+      const safeDir = normalise(add(scale(shoulderDir, 0.78), scale(awayFromHazard, 0.62)))
+      desiredPos = clampToField(add(hazardRisk.animalPos, scale(safeDir, groundM / metresPerUnit)))
+    }
+    else {
+      const towardHazard = scale(awayFromHazard, -1)
+      desiredPos = clampToField(add(hazardRisk.animalPos, scale(towardHazard, (groundM * 0.9) / metresPerUnit)))
+    }
+    desiredPos = orbitOutsideMob(view.drone, desiredPos, middle, animals, groundM, metresPerUnit)
+  }
+  else if (memory.phase === 'soft_backoff') {
+    maneuver = 'yield_climb'
+    const defensiveOnly = distress.approachingDroneIndices.length > 0 && !isMobDistressEase
+    const focusIdx = distress.approachingDroneIndices[0] ?? (distress.worstIndex >= 0 ? distress.worstIndex : nearestIndex)
+    const focusPos = focusIdx >= 0 && focusIdx < animals.length ? animals[focusIdx]! : activeMiddle
+    const awayFromMob = normalise(sub(view.drone, activeMiddle))
+    const rawAway = normalise(sub(view.drone, focusPos))
+    // Never back off forward into the body of the mob: if retreating from one
+    // individual would aim toward `activeMiddle`, retreat strictly away from the mob.
+    const chosenAway = (awayFromMob.x !== 0 || awayFromMob.y !== 0) && dot(rawAway, awayFromMob) < 0.25
+      ? awayFromMob
+      : rawAway
+    const baseDir = chosenAway.x === 0 && chosenAway.y === 0 ? scale(heading, -1) : chosenAway
+    const dir = defensiveOnly
+      ? normalise(add(scale(baseDir, 0.55), scale(rotate(baseDir, Math.PI / 2), 0.85)))
+      : baseDir
+    const currentGapM = distance(view.drone, focusPos) * metresPerUnit
+    const retreatDistM = Math.max(groundM + 10, currentGapM + 14)
+    desiredPos = clampToField(add(focusPos, scale(dir, retreatDistM / metresPerUnit)))
+  }
+  else if (memory.phase === 'head_breakaway' && breakawayPlan) {
+    // Proactive Border Collie breakaway intercept: step smoothly ahead and
+    // outside of the breaking animal's shoulder to turn its head back into
+    // company BEFORE it ever separates 34 m from the flock.
+    maneuver = 'head_breakaway'
+    const interceptDir = normalise(add(scale(breakawayPlan.escapeDir, 0.72), scale(breakawayPlan.returnDir, -0.68)))
+    const safeDir = interceptDir.x === 0 && interceptDir.y === 0 ? breakawayPlan.escapeDir : interceptDir
+    const interceptGroundM = Math.max(groundM * 0.95, effectiveBaseStandoffM * 1.15)
+    desiredPos = clampToField(add(breakawayPlan.predictedPos, scale(safeDir, interceptGroundM / metresPerUnit)))
+    desiredPos = orbitOutsideMob(view.drone, desiredPos, activeMiddle, activeAnimals, groundM * 0.85, metresPerUnit)
+  }
+  else if (memory.phase === 'gather_subgroup' && gatherPlan) {
+    // True Border Collie Outrun -> Lift Pause -> Peel/Fetch:
+    const dir = gatherFetchDir.x === 0 && gatherFetchDir.y === 0 ? heading : gatherFetchDir
+    const strayRadiusM = gatherPlan.strayPoints.reduce(
+      (r, p) => Math.max(r, distance(p, gatherPlan.strayCenter) * metresPerUnit),
+      0,
+    )
+    const liftGroundM = Math.max(
+      Math.min(groundM * 0.90, effectiveBaseStandoffM * 1.25),
+      strayRadiusM + effectiveBaseStandoffM * (gatherPlan.inCorner ? 1.12 : 1.05),
+    )
+    let liftPos = clampToField(sub(gatherPlan.strayCenter, scale(dir, liftGroundM / metresPerUnit)))
+
+    // Fence-corner peel & draw: if tucked into a 90 deg paddock corner or
+    // clamped tight against a boundary, step wider onto the open-side shoulder
+    // so animals draw cleanly out along the wire rather than pinning into it.
+    if (gatherPlan.inCorner || distance(liftPos, gatherPlan.strayCenter) * metresPerUnit < effectiveBaseStandoffM * 1.15) {
+      const leftLift = clampToField(sub(gatherPlan.strayCenter, scale(rotate(dir, -0.62), liftGroundM / metresPerUnit)))
+      const rightLift = clampToField(sub(gatherPlan.strayCenter, scale(rotate(dir, 0.62), liftGroundM / metresPerUnit)))
+      const scoreCorner = (pt: Vec): number => {
+        const sep = distance(pt, gatherPlan.strayCenter) * metresPerUnit
+        const inOriginBonus = view.origin && pointInRing(pt, view.origin) ? 25 : 0
+        return sep + inOriginBonus
+      }
+      liftPos = scoreCorner(leftLift) >= scoreCorner(rightLift) ? leftLift : rightLift
+    }
+
+    if (!gatherAligned) {
+      maneuver = 'outrun_cast'
+      const outrunRadiusM = Math.max(strayRadiusM + 68 + dogStyle.outrunMarginBonusM, effectiveBaseStandoffM * 2.15)
+      const fromStray = normalise(sub(view.drone, gatherPlan.strayCenter))
+      const baseFrom = fromStray.x === 0 && fromStray.y === 0 ? scale(dir, -1) : fromStray
+      const leftTan = vec(-baseFrom.y, baseFrom.x)
+      const rightTan = vec(baseFrom.y, -baseFrom.x)
+      const toLift = normalise(sub(liftPos, view.drone))
+
+      const leftCand = clampToField(add(gatherPlan.strayCenter, scale(normalise(add(baseFrom, scale(leftTan, 0.95))), outrunRadiusM / metresPerUnit)))
+      const rightCand = clampToField(add(gatherPlan.strayCenter, scale(normalise(add(baseFrom, scale(rightTan, 0.95))), outrunRadiusM / metresPerUnit)))
+      const scoreOutrun = (cand: Vec): number => {
+        const alignLift = dot(normalise(sub(cand, view.drone)), toLift)
+        const mainSep = distance(cand, gatherPlan.mainCenter) * metresPerUnit
+        const hazSep = activeExclusions.length > 0 ? distanceToNearestRing(cand, activeExclusions) * metresPerUnit : 100
+        return alignLift * 50 + Math.min(mainSep, 120) * 0.4 + Math.min(hazSep, 60) * 0.8
+      }
+      desiredPos = scoreOutrun(leftCand) >= scoreOutrun(rightCand) ? leftCand : rightCand
+    }
+    else if (memory.liftPauseSeconds > 0) {
+      // Top-of-outrun ISDS Lift Pause: hold silently on balance point before walking up.
+      maneuver = 'lift_pause'
+      desiredPos = view.drone
+    }
+    else {
+      maneuver = gatherPlan.inCorner ? 'peel_corner' : 'fetch_strays'
+      desiredPos = liftPos
+      desiredPos = orbitOutsideMob(view.drone, desiredPos, gatherPlan.mainCenter, gatherPlan.mainBody, groundM * 0.85, metresPerUnit)
+    }
+  }
+  else {
+    // Active calm driving (`probe`, `drive`, `gate_pace`, `gate_balk_sweep`).
+    const finishingTail = view.destination != null && onDestination >= 0.70 && onDestination < ARRIVED_FULL_SHARE
+    const effectiveRearWeight = finishingTail ? 0.78 : REAR_WEIGHT
+    const lagCap = (effectiveBaseStandoffM * (finishingTail ? 3.2 : MAX_ANCHOR_LAG)) / metresPerUnit
+    const rearPos = rearmostActive(animals, activeMiddle, heading, confirmedImmobileSet)
+    const rearOffset = sub(rearPos, activeMiddle)
+    const lag = length(rearOffset)
+    const anchor = add(
+      activeMiddle,
+      scale(lag > lagCap ? scale(normalise(rearOffset), lagCap) : rearOffset, effectiveRearWeight),
+    )
+
+    // Adaptive width-matched Border Collie wearing + dynamic lead-heading balance
+    // + gate-post leak guarding + rear blind-spot avoidance.
+    const widthSpanRad = mobRearAngularSpanRad(animals, activeMiddle, heading, groundM, confirmedImmobileSet, metresPerUnit)
+    const sweepAmp = memory.phase === 'gate_balk_sweep'
+      ? GATE_BALK_SWEEP_RAD
+      : clamp(widthSpanRad * 0.78, 0.16, 0.44)
+    const sweepRate = (memory.phase === 'gate_balk_sweep' ? PENDULUM_RAD_PER_SEC * 1.6 : PENDULUM_RAD_PER_SEC) * dogStyle.weaveRateScale
+    memory.pendulumPhase += sweepRate * dt
+
+    const wearBias = memory.phase === 'gate_balk_sweep'
+      ? 0
+      : flankWearingBiasRad(animals, activeMiddle, heading, confirmedImmobileSet, metresPerUnit)
+    const leadBalanceBias = memory.phase === 'gate_balk_sweep'
+      ? 0
+      : leadHeadingBalanceBiasRad(tracks, activeMiddle, heading, confirmedImmobileSet, metresPerUnit, dt)
+    const gatePostLeak = memory.phase === 'gate_pace'
+      ? detectGatePostLeak(animals, view.gate, view.gateWidthM ?? 20, heading, view.origin, confirmedImmobileSet, metresPerUnit)
+      : 0
+
+    let quarterAngle = clamp(Math.sin(memory.pendulumPhase) * sweepAmp + wearBias + leadBalanceBias, -0.54, 0.54)
+
+    if (gatePostLeak !== 0) {
+      // Step onto the leaking gate-post shoulder to funnel wings cleanly into the mouth.
+      quarterAngle = clamp(-gatePostLeak * 0.44 + wearBias * 0.35, -0.54, 0.54)
+      maneuver = 'gate_post_guard'
+    }
+    else if (Math.abs(frontLateralDriftM) > 18 && memory.phase !== 'gate_balk_sweep') {
+      const bendBias = clamp((Math.abs(frontLateralDriftM) - 18) / 35, 0, 1) * 0.32
+      quarterAngle = clamp((frontLateralDriftM > 0 ? bendBias : -bendBias) + wearBias * 0.5 + leadBalanceBias * 0.5, -0.54, 0.54)
+      maneuver = 'flank_wear'
+    }
+    else if (view.sunAzimuthRad != null && view.sunElevationRad != null && memory.phase !== 'gate_balk_sweep' && Math.abs(wearBias) < 0.08) {
+      const leftPos = sub(anchor, scale(rotate(heading, -REAR_QUARTER_ANGLE_RAD), standoffUnits))
+      const rightPos = sub(anchor, scale(rotate(heading, REAR_QUARTER_ANGLE_RAD), standoffUnits))
+      const leftShadow = groundShadowPosition(leftPos, nextAltitudeM, view.sunAzimuthRad, view.sunElevationRad, metresPerUnit)
+      const rightShadow = groundShadowPosition(rightPos, nextAltitudeM, view.sunAzimuthRad, view.sunElevationRad, metresPerUnit)
+      quarterAngle = distance(leftShadow, activeMiddle) >= distance(rightShadow, activeMiddle)
+        ? -REAR_QUARTER_ANGLE_RAD
+        : REAR_QUARTER_ANGLE_RAD
+      maneuver = 'balance_drive'
+    }
+    else {
+      maneuver = memory.phase === 'gate_balk_sweep'
+        ? 'balk_sweep'
+        : memory.phase === 'gate_pace'
+          ? 'gate_funnel'
+          : (Math.abs(wearBias) > 0.12 || Math.abs(leadBalanceBias) > 0.12)
+              ? 'flank_wear'
+              : 'balance_drive'
+    }
+
+    // Rear blind-spot avoidance: keep at least +-0.14 rad off the dead-center
+    // tail line so livestock see the aircraft calmly in panoramic side vision.
+    if (Math.abs(quarterAngle) < 0.14)
+      quarterAngle = quarterAngle >= 0 ? 0.14 : -0.14
+
+    const workDir = rotate(heading, quarterAngle)
+    const primaryCandidate = clampToField(sub(anchor, scale(workDir, standoffUnits)))
+
+    // When near exclusions or 3D obstacles, score 3 predictive arcs (`primary`,
+    // `left`, `right`) to pick the smoothest, clearest stockdog flank line.
+    if (activeExclusions.length > 0 || airspaceObstacles.length > 0) {
+      const leftAlt = clampToField(sub(anchor, scale(rotate(heading, clamp(quarterAngle + 0.24, -0.62, 0.62)), standoffUnits)))
+      const rightAlt = clampToField(sub(anchor, scale(rotate(heading, clamp(quarterAngle - 0.24, -0.62, 0.62)), standoffUnits)))
+      desiredPos = chooseBestFlankArc(
+        [primaryCandidate, leftAlt, rightAlt],
+        view.drone,
+        activeMiddle,
+        heading,
+        activeExclusions,
+        airspaceObstacles,
+        nextAltitudeM,
+        metresPerUnit,
+      )
+    }
+    else {
+      desiredPos = primaryCandidate
+    }
+
+    if (distance(desiredPos, activeMiddle) * metresPerUnit < groundM * 0.9) {
+      const left = clampToField(sub(anchor, scale(rotate(heading, -Math.PI / 2), standoffUnits)))
+      const right = clampToField(sub(anchor, scale(rotate(heading, Math.PI / 2), standoffUnits)))
+      const best = distance(left, activeMiddle) >= distance(right, activeMiddle) ? left : right
+      if (distance(best, activeMiddle) > distance(desiredPos, activeMiddle))
+        desiredPos = best
+    }
+
+    desiredPos = orbitOutsideMob(
+      view.drone,
+      desiredPos,
+      activeMiddle,
+      activeAnimals,
+      Math.max(effectiveBaseStandoffM * 0.72, groundM * 0.8),
+      metresPerUnit,
+    )
+  }
+  memory.maneuver = maneuver
+
+  // Enforce hard per-animal standoff CBF (inflated by uncertainty sigma),
+  // ground exclusions, and 3D vertical airspace obstacles.
+  desiredPos = enforceStandoffBarrier(
+    desiredPos,
+    view.drone,
+    nextAltitudeM,
+    tracks,
+    distress,
+    memory.persistentStress,
+    effectiveBaseStandoffM,
+    uncertaintySigmaM,
+    activeExclusions,
+    airspaceObstacles,
+    metresPerUnit,
+  )
+
+  // Velocity, quiet pass-by, airspeed, and acceleration limiting.
+  const toTargetM = scale(sub(desiredPos, view.drone), metresPerUnit)
+  const distToTargetM = length(toTargetM)
+  const desiredDir = normalise(toTargetM)
+
+  const towardMobDir = normalise(sub(middle, view.drone))
+  const closingComponent = dot(desiredDir, towardMobDir)
+
+  let speedCapMs = envelope.maxRepositionSpeedMs
+  if (memory.phase === 'soft_backoff' || memory.phase === 'abort' || closingComponent < -0.25) {
+    speedCapMs = envelope.maxRetreatSpeedMs
+  }
+  else if (closingComponent > 0.25) {
+    const marginM = Math.max(0, closestApproachM - targetSlantM)
+    const creepScale = clamp(0.45 + marginM / 45, 0.45, 1.0)
+    speedCapMs = envelope.maxApproachSpeedMs * creepScale
+  }
+
+  // Quiet pass-by speed cap when gliding past a stationary lame animal.
+  if (nearImmobile && memory.phase !== 'soft_backoff' && memory.phase !== 'abort')
+    speedCapMs = Math.min(speedCapMs, 1.2)
+
+  const stoppingSpeedMs = Math.sqrt(2 * envelope.maxAccelMs2 * distToTargetM)
+  let desiredSpeedMs = Math.min(speedCapMs, stoppingSpeedMs, distToTargetM / dt)
+
+  let desiredVelMs = scale(desiredDir, desiredSpeedMs)
+  if (effectiveWindMs) {
+    const airVel = sub(desiredVelMs, effectiveWindMs)
+    const maxQuietAirspeedMs = speedCapMs + Math.min(length(effectiveWindMs) * 0.55, 2.5)
+    if (length(airVel) > maxQuietAirspeedMs) {
+      const headwindFactor = clamp(maxQuietAirspeedMs / length(airVel), 0.35, 1.0)
+      desiredSpeedMs *= headwindFactor
+      desiredVelMs = scale(desiredDir, desiredSpeedMs)
+    }
+  }
+
+  // Anti-raptor trajectory curvature smoothing: during calm driving, cap the
+  // horizontal velocity heading turn rate so lateral sweeps glide smoothly
+  // along wide arcs rather than darting sideways like a hunting hawk.
+  const prevSpeedMs = length(memory.velocityMs)
+  if (
+    prevSpeedMs > 0.35
+    && desiredSpeedMs > 0.35
+    && (memory.phase === 'drive' || memory.phase === 'probe' || memory.phase === 'gate_pace' || memory.phase === 'gate_balk_sweep')
+  ) {
+    const prevDir = normalise(memory.velocityMs)
+    const desDir = normalise(desiredVelMs)
+    const angle = Math.acos(clamp(dot(prevDir, desDir), -1, 1))
+    const maxTurn = 1.15 * dt
+    if (angle > maxTurn) {
+      const sign = cross(prevDir, desDir) >= 0 ? 1 : -1
+      desiredVelMs = scale(rotate(prevDir, sign * maxTurn), desiredSpeedMs)
+    }
+  }
+
+  const dv = sub(desiredVelMs, memory.velocityMs)
+  const maxDv = envelope.maxAccelMs2 * dt
+  const dvLen = length(dv)
+  const nextVelMs = dvLen <= maxDv
+    ? desiredVelMs
+    : add(memory.velocityMs, scale(normalise(dv), maxDv))
+
+  const accelMs2 = length(sub(nextVelMs, memory.velocityMs)) / dt
+  const jerkMs3 = Math.abs(accelMs2 - memory.prevAccelMs2) / dt
+  memory.prevAccelMs2 = accelMs2
+  memory.velocityMs = nextVelMs
+
+  let moveTo = clampToField(add(view.drone, scale(nextVelMs, dt / metresPerUnit)))
+
+  // Final immediate barrier guard in case an animal closed into standoff, or
+  // curvature/inertia carried `moveTo` near a ground exclusion or 3D obstacle.
+  const nextSlant = slantRangeM(tracks, moveTo, nextAltitudeM, metresPerUnit).slantM
+  const hitsAirspaceObstacle = airspaceObstacles.some(obs =>
+    nextAltitudeM < obs.maxHeightM + 10
+    && distanceToNearestRing(moveTo, [obs.ring]) * metresPerUnit < (obs.clearanceM ?? 14),
+  )
+  const hitsExclusion = activeExclusions.some(ring =>
+    distanceToNearestRing(moveTo, [ring]) * metresPerUnit < 8,
+  )
+  if (nextSlant < envelope.minStandoffM + 1.5 || hitsAirspaceObstacle || hitsExclusion) {
+    const safePos = enforceStandoffBarrier(
+      moveTo,
+      view.drone,
+      nextAltitudeM,
+      tracks,
+      distress,
+      memory.persistentStress,
+      effectiveBaseStandoffM,
+      uncertaintySigmaM,
+      activeExclusions,
+      airspaceObstacles,
+      metresPerUnit,
+    )
+    const escapeVec = sub(safePos, view.drone)
+    const maxEscapeUnits = (envelope.maxRetreatSpeedMs * dt) / metresPerUnit
+    moveTo = length(escapeVec) <= maxEscapeUnits
+      ? safePos
+      : clampToField(add(view.drone, scale(normalise(escapeVec), maxEscapeUnits)))
+    memory.velocityMs = scale(sub(moveTo, view.drone), metresPerUnit / dt)
+  }
+
+  // Distance-compensated minimal-cue directional speaker with cue-fatigue cutoff.
+  let speaker: SpeakerCommand = { active: false, spl1mDb: 0, cue: 'none' }
+  const quietNight = isQuietHours(view.localHour)
+  const speakerPermitted = envelope.allowSpeaker
+    && !quietNight
+    && !memory.speakerFatigued
+    && (memory.phase === 'drive' || memory.phase === 'probe' || memory.phase === 'gate_balk_sweep')
+    && !easing
+    && distress.peak < 0.30
+    && distress.frozenIndices.length === 0
+    && !arrived
+    && !abort
+
+  const rotorOnlySplDb = receivedSplDb(
+    moveTo,
+    nextAltitudeM,
+    nearestAnimalPos,
+    metresPerUnit,
+    {
+      horizontalVelMs: memory.velocityMs,
+      verticalVelMs: memory.verticalVelMs,
+      accelMs2,
+      jerkMs3,
+      windMs: view.windMs,
+      surface: view.surface,
+    },
+  )
+
+  if (!speakerPermitted) {
+    memory.speakerActiveSeconds = 0
+    memory.speakerCooldownSeconds += dt
+  }
+  else if (memory.speakerActiveSeconds > 0) {
+    memory.speakerActiveSeconds = Math.max(0, memory.speakerActiveSeconds - dt)
+    const compensatedSpl = distanceCompensatedSpeakerSplDb(
+      closestApproachM,
+      rotorOnlySplDb,
+      envelope.maxReceivedSplDb,
+      43,
+    )
+    if (compensatedSpl > 0)
+      speaker = { active: true, spl1mDb: compensatedSpl, cue: 'soft_call' }
+
+    if (memory.speakerActiveSeconds === 0) {
+      memory.speakerCooldownSeconds = 0
+      if (corridorProgressMs < 0.15) {
+        memory.unansweredSpeakerCues++
+        if (memory.unansweredSpeakerCues >= 3)
+          memory.speakerFatigued = true
+      }
+      else {
+        memory.unansweredSpeakerCues = 0
+      }
+    }
+  }
+  else {
+    memory.speakerCooldownSeconds += dt
+    if (
+      memory.speakerCooldownSeconds >= 16
+      && corridorProgressMs < effectiveMaxWalkMs * 0.25
+      && view.mobSpeedMs < effectiveMaxWalkMs * 0.30
+    ) {
+      const compensatedSpl = distanceCompensatedSpeakerSplDb(
+        closestApproachM,
+        rotorOnlySplDb,
+        envelope.maxReceivedSplDb,
+        43,
+      )
+      if (compensatedSpl > 0) {
+        memory.speakerActiveSeconds = 2.0
+        memory.speakerCooldownSeconds = 0
+        memory.speakerCueCount++
+        speaker = { active: true, spl1mDb: compensatedSpl, cue: 'soft_call' }
+      }
+    }
+  }
+
+  const finalSplDb = receivedSplDb(
+    moveTo,
+    nextAltitudeM,
+    nearestAnimalPos,
+    metresPerUnit,
+    {
+      horizontalVelMs: memory.velocityMs,
+      verticalVelMs: memory.verticalVelMs,
+      accelMs2,
+      jerkMs3,
+      windMs: view.windMs,
+      speakerSpl1mDb: speaker.spl1mDb,
+      surface: view.surface,
+    },
+  )
+
+  const nearLivestock = closestApproachM < 120
 
   return {
     moveTo,
-    altitudeM: Number(memory.altitudeM.toFixed(1)),
-    standoffM: Number(standoffM.toFixed(1)),
+    altitudeM: Number(nextAltitudeM.toFixed(1)),
+    speedMs: Number(length(memory.velocityMs).toFixed(2)),
+    verticalRateMs: Number(memory.verticalVelMs.toFixed(2)),
+    standoffM: Number(trueSlantStandoffM.toFixed(1)),
+    receivedSplDb: Number(finalSplDb.toFixed(1)),
+    phase: memory.phase,
+    maneuver: memory.maneuver,
+    speaker,
+    visualStealth: {
+      downwardLedsOff: nearLivestock,
+      strobeSuppressed: nearLivestock,
+    },
     distress,
     abort,
     arrived,

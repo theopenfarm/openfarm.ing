@@ -189,8 +189,8 @@ a { color: inherit; }
 .site-nav {
   position: sticky;
   top: 0;
-  z-index: 50;
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  z-index: 60;
+  background: color-mix(in srgb, var(--bg) 96%, transparent);
   backdrop-filter: saturate(140%) blur(12px);
   border-bottom: 1px solid var(--line-soft);
 }
@@ -1032,6 +1032,32 @@ fieldset.mapswitch {
   stroke-width: 0.004;
 }
 
+.herd-gate-closed {
+  fill: var(--accent-wash);
+  stroke: var(--accent);
+  stroke-width: 0.005;
+  stroke-dasharray: 0.008 0.004;
+}
+
+.herd-airspace {
+  fill: color-mix(in srgb, var(--accent-2) 16%, transparent);
+  stroke: var(--accent-2);
+  stroke-width: 0.003;
+  stroke-dasharray: 0.014 0.008;
+}
+
+.herd-attractor {
+  fill: color-mix(in srgb, var(--crop) 28%, transparent);
+  stroke: var(--crop);
+  stroke-width: 0.0025;
+}
+
+.herd-human {
+  fill: var(--accent);
+  stroke: var(--text);
+  stroke-width: 0.003;
+}
+
 .herd-animal {
   fill: var(--text);
   opacity: 0.82;
@@ -1044,10 +1070,53 @@ fieldset.mapswitch {
   opacity: 0.95;
 }
 
+.herd-animal-juvenile {
+  fill: var(--crop);
+  opacity: 0.92;
+}
+
+.herd-animal-immobile {
+  fill: var(--text-3);
+  stroke: var(--accent);
+  stroke-width: 0.0025;
+  opacity: 0.95;
+}
+
+.herd-animal-defensive {
+  fill: var(--accent-2);
+  stroke: var(--text);
+  stroke-width: 0.002;
+  opacity: 0.95;
+}
+
 .herd-drone {
   fill: var(--accent);
   stroke: var(--accent-ink);
   stroke-width: 0.002;
+}
+
+.herd-drone-wingman {
+  fill: var(--crop);
+  stroke: var(--accent-ink);
+  stroke-width: 0.002;
+}
+
+.herd-flight-trail {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 0.0022;
+  stroke-dasharray: 0.008 0.008;
+  opacity: 0.35;
+}
+
+.herd-wingman-trail {
+  stroke: var(--crop);
+  opacity: 0.32;
+}
+
+.herd-wind {
+  color: var(--text-2);
+  opacity: 0.85;
 }
 
 /* The distance it is keeping, and how much of that distance is height. */
@@ -1158,14 +1227,49 @@ fieldset.mapswitch {
 .herd-trace-limit { stroke-width: 0.5; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; opacity: 0.6; }
 .herd-trace-speed { stroke: var(--crop); }
 .herd-trace-altitude { stroke: var(--accent); }
+.herd-trace-noise { stroke: var(--text-2); }
 
 .herd-key-animal { background: var(--text); border-radius: 50%; }
 .herd-key-flighty { background: var(--accent); border-radius: 50%; }
+.herd-key-juvenile { background: var(--crop); border-radius: 50%; }
+.herd-key-immobile { background: var(--text-3); border: 1.5px solid var(--accent); border-radius: 50%; }
+.herd-key-defensive { background: var(--accent-2); border: 1.5px solid var(--text); border-radius: 50%; }
 .herd-key-drone { background: var(--accent); border: 2px solid var(--accent-ink); border-radius: 50%; }
+.herd-key-wingman { background: var(--crop); border: 2px solid var(--accent-ink); border-radius: 50%; }
 .herd-key-standoff { background: transparent; border: 1px dashed var(--accent); border-radius: 50%; }
 .herd-key-altitude { background: transparent; border: 2px solid var(--accent-2); border-radius: 50%; }
+.herd-key-noise { background: var(--text-2); border-radius: 50%; }
 .herd-key-hazard { background: var(--accent-wash); border: 1px dashed var(--accent); }
+.herd-key-airspace { background: color-mix(in srgb, var(--accent-2) 20%, transparent); border: 1px dashed var(--accent-2); }
+.herd-key-human { background: var(--accent); border: 1.5px solid var(--text); border-radius: 50%; }
+.herd-key-closed-gate { background: var(--accent-wash); border: 1.5px dashed var(--accent); border-radius: 50%; }
+.herd-key-trail { background: transparent; border-top: 2px dashed var(--accent); height: 0; border-radius: 0; }
 .herd-key-speed { background: var(--crop); }
+
+.herd-timeline {
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--panel);
+  padding: 0.65rem 0.9rem;
+}
+
+.herd-timeline summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.herd-timeline-list {
+  margin: 0.65rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.76rem;
+  line-height: 1.55;
+  color: var(--text-2);
+  max-height: 14rem;
+  overflow-y: auto;
+}
 .herd-key-height { background: var(--accent); }
 
 @media (max-width: 640px) {

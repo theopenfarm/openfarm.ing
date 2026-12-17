@@ -135,11 +135,10 @@ export default defineModel({
     /**
      * How close a drone may work this mob, and how hard it may push.
      *
-     * This is the one attribute the herding controller branches on, so it is
-     * an enum rather than prose. `shy` is not a nicety: ewes with lambs at
-     * foot split under pressure that a mob of dry cows would walk away from,
-     * and a split mob is the failure this whole capability has to avoid.
-     * `app/Support/herding/envelope.ts` turns it into the actual limits.
+     * This is combined with `species` and the vulnerability flags below by
+     * `app/Support/herding/envelope.ts` to derive the actual standoff, speed,
+     * acoustic and stress limits. `shy` is not a nicety: ewes with lambs at
+     * foot split under pressure that a mob of dry cows would walk away from.
      */
     pressure_profile: {
       required: false,
@@ -150,12 +149,109 @@ export default defineModel({
         rule: schema.enum(['calm', 'standard', 'shy']),
         message: { enum: 'Pressure profile must be calm, standard or shy' },
       },
-      factory: () => 'standard',
+      factory: () => seed.herdPressureProfile(),
+    },
+
+    /** Lambs, calves or foals at foot. Caps walk speed and enforces pair-split protection. */
+    has_young_at_foot: {
+      required: false,
+      order: 8,
+      fillable: true,
+      default: false,
+      validation: { rule: schema.boolean() },
+      factory: () => seed.herdHasYoung(),
+    },
+
+    /** Late-gestation stock (in-calf heifers, heavily pregnant ewes). Tightens pace and drive duration. */
+    heavily_pregnant: {
+      required: false,
+      order: 9,
+      fillable: true,
+      default: false,
+      validation: { rule: schema.boolean() },
+      factory: () => seed.herdHeavilyPregnant(),
+    },
+
+    /** Full-udder dairy cows that must never be hurried on tracks or yards. */
+    lactating_dairy: {
+      required: false,
+      order: 10,
+      fillable: true,
+      default: false,
+      validation: { rule: schema.boolean() },
+      factory: () => seed.herdLactatingDairy(),
+    },
+
+    /**
+     * Active calving or lambing window on this mob.
+     * Hard-blocks automated drone drives so mothers hiding newborns in tall
+     * grass are never pressured or separated.
+     */
+    birthing_active: {
+      required: false,
+      order: 11,
+      fillable: true,
+      default: false,
+      validation: { rule: schema.boolean() },
+      factory: () => false,
+    },
+
+    /**
+     * Mob contains an intact breeding bull, ram, or stallion.
+     * Tightens standoff, mutes audio cues, increases defensive-approach
+     * caution, and prevents adjacent-fence placement next to rival males.
+     */
+    has_breeding_male: {
+      required: false,
+      order: 12,
+      fillable: true,
+      default: false,
+      validation: { rule: schema.boolean() },
+      factory: () => false,
+    },
+
+    /**
+     * Whether this mob has completed calm habituation flights.
+     *
+     * Required before automated driving is allowed on horses, and lowers the
+     * initial first-contact caution multiplier for habituated cattle or sheep.
+     */
+    drone_habituated: {
+      required: false,
+      order: 13,
+      fillable: true,
+      default: false,
+      validation: { rule: schema.boolean() },
+      factory: () => false,
+    },
+
+    /**
+     * Empirically observed flight-zone radius (metres) from prior moves.
+     * Zero means uncalibrated, so the controller falls back to the species and
+     * profile baseline and measures it during the acclimation phase.
+     */
+    observed_flight_zone_m: {
+      required: false,
+      order: 14,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().min(0) },
+      factory: () => 0,
+    },
+
+    /** Count of calm moves finished without an abort or high-distress episode. */
+    calm_moves_completed: {
+      required: false,
+      order: 15,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().min(0) },
+      factory: () => 0,
     },
 
     status: {
       required: false,
-      order: 8,
+      order: 16,
       fillable: true,
       default: 'grazing',
       validation: { rule: schema.enum(['grazing', 'moving', 'housed', 'archived']) },
@@ -164,7 +260,7 @@ export default defineModel({
 
     notes: {
       required: false,
-      order: 9,
+      order: 17,
       fillable: true,
       validation: { rule: schema.string().max(500) },
       factory: () => '',

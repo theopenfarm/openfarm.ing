@@ -3,7 +3,7 @@ import { rateLimit } from '@stacksjs/router'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
-import { authoriseMove } from '../../Support/herding/moves'
+import { authoriseMove, parseWeatherFromRequest } from '../../Support/herding/moves'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
@@ -43,14 +43,26 @@ export default new Action({
         : Response.json({ success: false, message: 'Invalid move ID.' }, { status: 422, headers: PRIVATE_JSON })
     }
 
-    const result = await authoriseMove(ownedIds, moveId, Number(farmer.id))
+    const weather = parseWeatherFromRequest(key => request.get(key))
+    const result = await authoriseMove(ownedIds, moveId, Number(farmer.id), new Date(), weather)
 
-    if (wantsHtml(request))
-      return seeOther(result.ok ? '/dashboard/herding?ok=authorised' : '/dashboard/herding?e=authorise', request)
+    if (wantsHtml(request)) {
+      if (result.ok)
+        return seeOther('/dashboard/herding?ok=authorised', request)
+      const errMsg = String(result.error ?? '').toLowerCase()
+      const code = errMsg.includes('birthing') || errMsg.includes('calving')
+        ? 'birthing'
+        : errMsg.includes('rest')
+          ? 'rest'
+          : errMsg.includes('heat') || errMsg.includes('wind') || errMsg.includes('icy') || errMsg.includes('light') || errMsg.includes('habituation')
+            ? 'welfare'
+            : 'authorise'
+      return seeOther(`/dashboard/herding?e=${code}`, request)
+    }
 
     if (!result.ok)
-      return Response.json({ success: false, message: result.error }, { status: result.status ?? 409, headers: PRIVATE_JSON })
+      return Response.json({ success: false, message: result.error, warnings: result.warnings ?? [] }, { status: result.status ?? 409, headers: PRIVATE_JSON })
 
-    return Response.json({ data: result.move }, { headers: PRIVATE_JSON })
+    return Response.json({ data: result.move, warnings: result.warnings ?? [] }, { headers: PRIVATE_JSON })
   },
 })

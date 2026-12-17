@@ -7,29 +7,31 @@
  * at a proposed move needs to see the line it will take past the road before
  * they say yes, not afterwards.
  *
- * Deliberately not a shortest path. The straight line between two block
- * centroids is rarely the one you would walk stock along: it ignores the gate,
- * and it happily runs them along a road boundary because the road is not in
- * the way, only beside it. So the route is anchored on the gate, and then
- * pushed off every hazard until it has real clearance.
- *
- * Pure and deterministic, like everything else here. Same blocks in, same
- * corridor out, so the playground, the stored move and the map all draw one
- * line.
+ * Key properties:
+ *  - Anchored on the actual gate opening (never nudging the gate itself).
+ *  - Pushes waypoints along the true outward normal of the nearest hazard edge
+ *    (not the hazard centroid, which fails on long headland roads).
+ *  - Checks every intermediate segment against hazards (such as a bog or pond
+ *    mid-paddock) and bends segments cleanly around them.
+ *  - Keeps waypoints inside their traversable block polygons so nudging never
+ *    draws a corridor outside the paddock fence.
  */
 
 import type { Ring, Vec } from './geometry'
 import {
   add,
   clampToField,
+  distance,
   distanceToNearestRing,
   distanceToRing,
-  distanceToSegment,
   normalise,
+  outwardNormalFromRing,
   pointInRing,
+  projectInsideRing,
   ringCentroid,
   rotate,
   scale,
+  segmentDistanceToRing,
   sub,
   vec,
 } from './geometry'
@@ -64,7 +66,7 @@ export interface PlanRequest {
 const DEFAULT_CLEARANCE_M = 45
 
 /** How many times a waypoint is nudged before the planner gives up on it. */
-const MAX_NUDGES = 24
+const MAX_NUDGES = 28
 
 /**
  * How wide a mob travels, in normalised units.
@@ -79,19 +81,13 @@ function mobWidth(head: number, metresPerUnit: number): number {
 }
 
 /**
- * Push a point away from every hazard until it has the clearance asked for.
- *
- * Steps directly away from the nearest ring, which converges quickly for the
- * hazards this deals with (a road along one side, a pond, a boggy corner) and
- * cannot oscillate the way a combined-gradient step can when two hazards face
- * each other. If it cannot find clearance within `MAX_NUDGES` the point is
- * returned as it stands: a corridor drawn too close to a hazard is a corridor
- * a farmer can look at and refuse, which is better than no plan and better
- * than a plan that silently pretends the road is not there.
+ * Push a point perpendicularly away from the nearest hazard edge until it has
+ * the clearance asked for, while keeping it inside its traversable block when
+ * supplied.
  */
-function nudgeClear(point: Vec, exclusions: Ring[], clearance: number): Vec {
+function nudgeClear(point: Vec, exclusions: Ring[], clearance: number, stayInside?: Ring): Vec {
   if (exclusions.length === 0)
-    return point
+    return stayInside && stayInside.length >= 3 ? projectInsideRing(point, stayInside) : point
 
   let current = point
 
@@ -110,15 +106,96 @@ function nudgeClear(point: Vec, exclusions: Ring[], clearance: number): Vec {
     if (!nearestRing || nearest >= clearance)
       return current
 
-    // Away from the hazard's middle. Inside it (gap of zero) that is the only
-    // direction that means anything.
-    const away = normalise(sub(current, ringCentroid(nearestRing)))
-    const push = away.x === 0 && away.y === 0 ? vec(0, -1) : away
+    const push = outwardNormalFromRing(current, nearestRing)
+    const stepSize = Math.max(clearance - nearest + clearance * 0.08, clearance * 0.25)
+    let next = clampToField(add(current, scale(push, stepSize)))
 
-    current = clampToField(add(current, scale(push, Math.max(clearance - nearest, clearance * 0.25))))
+    // Keep waypoints inside their paddock block unless projecting back would
+    // shove the point inside a hazard.
+    if (stayInside && stayInside.length >= 3 && !pointInRing(next, stayInside)) {
+      const projected = projectInsideRing(next, stayInside)
+      if (distanceToNearestRing(projected, exclusions) > nearest)
+        next = projected
+    }
+
+    if (distance(next, current) < 1e-5)
+      break
+    current = next
   }
 
   return current
+}
+
+/**
+ * Bend a single corridor leg around any interior hazard it cuts across or
+ * brushes too closely.
+ */
+function bendSegmentAroundHazards(
+  a: Vec,
+  b: Vec,
+  exclusions: Ring[],
+  clearance: number,
+  stayInside?: Ring,
+): Vec[] {
+  if (exclusions.length === 0 || distance(a, b) < 1e-4)
+    return []
+
+  let worstRing: Ring | null = null
+  let worstGap = clearance
+
+  for (const ring of exclusions) {
+    const gap = segmentDistanceToRing(a, b, ring)
+    if (gap < worstGap) {
+      worstGap = gap
+      worstRing = ring
+    }
+  }
+
+  if (!worstRing)
+    return []
+
+  // Try deflecting the segment midpoint left vs. right of the leg, expanding
+  // the offset until both sub-segments (a -> cand) and (cand -> b) clear the
+  // hazard cleanly rather than clipping its corners.
+  const mid = vec((a.x + b.x) / 2, (a.y + b.y) / 2)
+  const dir = normalise(sub(b, a))
+  const leftNormal = rotate(dir, -Math.PI / 2)
+  const rightNormal = rotate(dir, Math.PI / 2)
+
+  const expandSide = (normal: Vec): Vec => {
+    let best = nudgeClear(clampToField(add(mid, scale(normal, clearance * 1.2))), exclusions, clearance, stayInside)
+    for (let mult = 1.6; mult <= 3.6; mult += 0.5) {
+      const segGap = Math.min(
+        ...exclusions.map(r => Math.min(segmentDistanceToRing(a, best, r), segmentDistanceToRing(best, b, r))),
+      )
+      if (segGap >= clearance)
+        break
+      const next = nudgeClear(clampToField(add(mid, scale(normal, clearance * mult))), exclusions, clearance, stayInside)
+      const nextGap = Math.min(
+        ...exclusions.map(r => Math.min(segmentDistanceToRing(a, next, r), segmentDistanceToRing(next, b, r))),
+      )
+      if (nextGap > segGap)
+        best = next
+    }
+    return best
+  }
+
+  const leftCand = expandSide(leftNormal)
+  const rightCand = expandSide(rightNormal)
+
+  const scoreCandidate = (cand: Vec): number => {
+    const segClear = Math.min(
+      ...exclusions.map(r => Math.min(segmentDistanceToRing(a, cand, r), segmentDistanceToRing(cand, b, r))),
+    )
+    const inBlockBonus = (!stayInside || stayInside.length < 3 || pointInRing(cand, stayInside)) ? 0.05 : 0
+    return segClear + inBlockBonus
+  }
+
+  const chosen = scoreCandidate(leftCand) >= scoreCandidate(rightCand) ? leftCand : rightCand
+  if (Math.min(distance(chosen, a), distance(chosen, b)) < 1e-3)
+    return []
+
+  return [chosen]
 }
 
 /**
@@ -161,17 +238,24 @@ export function planCorridor(request: PlanRequest): Corridor {
   /*
    * The gate itself is never nudged. It is a hole in a fence: if it sits close
    * to a hazard then the move is close to that hazard, and moving the drawn
-   * line off the only opening would draw a route the mob cannot take. The
-   * clearance the plan can honestly offer is on the approaches, and the
-   * hazard check that follows is what tells a farmer if even that is not
-   * enough.
+   * line off the only opening would draw a route the mob cannot take.
    */
+  const startClear = nudgeClear(start, exclusions, clearance, fromBlock)
+  const beforeClear = nudgeClear(before, exclusions, clearance, fromBlock)
+  const afterClear = nudgeClear(after, exclusions, clearance, toBlock)
+  const finishClear = nudgeClear(finish, exclusions, clearance, toBlock)
+
+  const preGateDetour = bendSegmentAroundHazards(startClear, beforeClear, exclusions, clearance, fromBlock)
+  const postGateDetour = bendSegmentAroundHazards(afterClear, finishClear, exclusions, clearance, toBlock)
+
   const route = [
-    nudgeClear(start, exclusions, clearance),
-    nudgeClear(before, exclusions, clearance),
+    startClear,
+    ...preGateDetour,
+    beforeClear,
     gate,
-    nudgeClear(after, exclusions, clearance),
-    nudgeClear(finish, exclusions, clearance),
+    afterClear,
+    ...postGateDetour,
+    finishClear,
   ]
 
   // Consecutive waypoints that landed on top of one another after nudging add
@@ -190,57 +274,7 @@ export function planCorridor(request: PlanRequest): Corridor {
 
 /**
  * The tightest the planned route comes to a hazard, in metres.
- *
- * Reported alongside the corridor rather than folded into a pass or fail, so
- * the dashboard can say "this route passes 30 m from the road" and let a
- * person decide. Some moves genuinely do run along a road and the farmer knows
- * it better than the planner does.
  */
-function segmentsIntersect(a: Vec, b: Vec, c: Vec, d: Vec): boolean {
-  const cross = (p: Vec, q: Vec, r: Vec): number => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x)
-  const onSegment = (p: Vec, q: Vec, r: Vec): boolean =>
-    q.x >= Math.min(p.x, r.x) - 1e-12 && q.x <= Math.max(p.x, r.x) + 1e-12
-    && q.y >= Math.min(p.y, r.y) - 1e-12 && q.y <= Math.max(p.y, r.y) + 1e-12
-
-  const d1 = cross(a, b, c)
-  const d2 = cross(a, b, d)
-  const d3 = cross(c, d, a)
-  const d4 = cross(c, d, b)
-
-  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0)))
-    return true
-  if (Math.abs(d1) < 1e-12 && onSegment(a, c, b))
-    return true
-  if (Math.abs(d2) < 1e-12 && onSegment(a, d, b))
-    return true
-  if (Math.abs(d3) < 1e-12 && onSegment(c, a, d))
-    return true
-  if (Math.abs(d4) < 1e-12 && onSegment(c, b, d))
-    return true
-  return false
-}
-
-function segmentDistanceToRing(a: Vec, b: Vec, ring: Ring): number {
-  if (ring.length < 2)
-    return Number.POSITIVE_INFINITY
-  if (pointInRing(a, ring) || pointInRing(b, ring))
-    return 0
-
-  let nearest = Math.min(distanceToRing(a, ring), distanceToRing(b, ring))
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const p = vec(ring[j]![0], ring[j]![1])
-    const q = vec(ring[i]![0], ring[i]![1])
-    if (segmentsIntersect(a, b, p, q))
-      return 0
-    nearest = Math.min(
-      nearest,
-      distanceToSegment(p, a, b),
-      distanceToSegment(q, a, b),
-    )
-  }
-  return nearest
-}
-
 export function corridorClearanceM(corridor: Corridor, exclusions: Ring[], metresPerUnit: number): number {
   if (exclusions.length === 0)
     return Number.POSITIVE_INFINITY
@@ -287,4 +321,106 @@ export function launchPosition(corridor: Corridor, mob: Vec, standoff: number): 
     return clampToField(add(mob, scale(rotate(vec(0, 1), 0), standoff)))
 
   return clampToField(sub(mob, scale(heading, standoff)))
+}
+
+export interface ChainedBlock {
+  id: number
+  boundary: Ring
+}
+
+export interface GateLink {
+  fromFieldId: number
+  toFieldId: number
+  gate: Vec
+}
+
+/**
+ * Shortest multi-hop paddock path over a farm's surveyed gate graph using BFS.
+ * Enables moving a mob cleanly from Block 1 through Block 2/lane to Block 4
+ * without inventing illegal fence crossings.
+ */
+export function shortestGatePath(
+  startFieldId: number,
+  goalFieldId: number,
+  links: GateLink[],
+  blockedFieldIds: Set<number> = new Set(),
+): { fieldIds: number[], gates: Vec[] } | null {
+  if (startFieldId === goalFieldId)
+    return { fieldIds: [startFieldId], gates: [] }
+
+  const adj = new Map<number, { next: number, gate: Vec }[]>()
+  for (const link of links) {
+    const a = adj.get(link.fromFieldId) ?? []
+    a.push({ next: link.toFieldId, gate: link.gate })
+    adj.set(link.fromFieldId, a)
+    const b = adj.get(link.toFieldId) ?? []
+    b.push({ next: link.fromFieldId, gate: link.gate })
+    adj.set(link.toFieldId, b)
+  }
+
+  const visited = new Set<number>([startFieldId])
+  const queue: { id: number, fieldIds: number[], gates: Vec[] }[] = [
+    { id: startFieldId, fieldIds: [startFieldId], gates: [] },
+  ]
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!
+    for (const edge of adj.get(cur.id) ?? []) {
+      if (visited.has(edge.next))
+        continue
+      if (edge.next !== goalFieldId && blockedFieldIds.has(edge.next))
+        continue
+
+      const nextPath = {
+        id: edge.next,
+        fieldIds: [...cur.fieldIds, edge.next],
+        gates: [...cur.gates, edge.gate],
+      }
+      if (edge.next === goalFieldId)
+        return { fieldIds: nextPath.fieldIds, gates: nextPath.gates }
+
+      visited.add(edge.next)
+      queue.push(nextPath)
+    }
+  }
+
+  return null
+}
+
+/**
+ * Plan a continuous multi-gate corridor across 2 or more chained paddocks.
+ */
+export function planChainedCorridor(
+  blocks: Ring[],
+  gates: Vec[],
+  metresPerUnit: number,
+  options: { exclusions?: Ring[], head?: number, clearanceM?: number } = {},
+): Corridor {
+  if (blocks.length < 2 || gates.length === 0)
+    return { points: blocks[0] ? [[Number(ringCentroid(blocks[0]).x.toFixed(4)), Number(ringCentroid(blocks[0]).y.toFixed(4))]] : [], width: 0.04 }
+
+  const combined: [number, number][] = []
+  let width = 0.04
+
+  const hops = Math.min(blocks.length - 1, gates.length)
+  for (let i = 0; i < hops; i++) {
+    const leg = planCorridor({
+      fromBlock: blocks[i]!,
+      toBlock: blocks[i + 1]!,
+      gate: gates[i]!,
+      exclusions: options.exclusions,
+      metresPerUnit,
+      head: options.head,
+      clearanceM: options.clearanceM,
+    })
+    width = leg.width
+    for (const pt of leg.points) {
+      const prev = combined[combined.length - 1]
+      if (prev && Math.abs(prev[0] - pt[0]) < 1e-4 && Math.abs(prev[1] - pt[1]) < 1e-4)
+        continue
+      combined.push(pt)
+    }
+  }
+
+  return { points: combined, width }
 }

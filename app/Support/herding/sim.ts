@@ -2,47 +2,64 @@
  * A modelled paddock with animals in it, so the controller can be watched and
  * asserted on without a drone, a field or a mob of somebody's cattle.
  *
- * The animals are a flocking model with a flight zone: they hold together,
- * keep out of each other's way, drift while they graze, and move away from the
- * aircraft in proportion to how far inside their flight zone it has come. That
- * is enough to reproduce the three behaviours the controller has to survive,
- * and all three are emergent rather than scripted:
+ * Realistic physical and ethological behaviours modelled emergently:
+ *  - **Aeroacoustics & optical looming**: animals react not only to slant
+ *    range, but also to received rotor/speaker sound pressure (dB(A)) and fast
+ *    closing speed. A loud climb or 12 m/s sprint spooks the mob; slow, quiet
+ *    flight keeps them calm.
+ *  - **Persistent arousal & social fear contagion**: frightened animals retain
+ *    adrenaline for tens of seconds (expanding their flight zone) and spread
+ *    alarm to nearby neighbours.
+ *  - **Real internal fences & gate funnel**: animals must actually pass through
+ *    the gate opening between `fromBlock` and `toBlock` rather than walking
+ *    across solid paddock fences.
+ *  - **Heterogeneous herds**: natural variation in walk speed and shyness,
+ *    plus optional bonded mother-offspring pairs, immobile/lame individuals,
+ *    defensive animals approaching the drone, wind, sun shadows, external
+ *    startles, and realistic tracker jitter/dropout.
  *
- *  - a mob **splits** when it is pushed too hard,
- *  - **stragglers** are left when the anchor sits too far forward,
- *  - a mob **pushed toward a hazard** keeps going until something turns it.
- *
- * It is a model of livestock, not a claim about them. What it is for is
- * regression: `pilot.ts` is the code that would fly, and this is the world it
- * is tested in. A controller that cannot be replayed has no business near
- * animals, so there is no `Date` and no `Math.random` anywhere in here - same
- * fixed-seed discipline as `app/Support/content/demo-field.ts`.
+ * Pure and deterministic: no `Date`, no `Math.random` anywhere.
  */
 
-import type { Breach, Envelope, PressureProfile } from './envelope'
-import type { Corridor } from './planner'
+import type { GroundSurface } from './acoustics'
+import type { Breach, Envelope, EnvelopeContext, LivestockSpecies, PressureProfile, VulnerabilityFlags } from './envelope'
 import type { DistressReading, Track } from './distress'
-import type { PilotMemory } from './pilot'
+import type { FleetMemory } from './fleet'
 import type { Ring, Vec } from './geometry'
+import type { AirspaceObstacle, DogManeuver, GateStatus, ObstacleTrack, PastureAttractor, PilotMemory, PilotPhase, SpeakerCommand } from './pilot'
+import type { Corridor } from './planner'
+import type { MoveWelfareReport } from './welfare-report'
+import { combineSplDb, maxShearSafeAltitudeM, receivedSplDb } from './acoustics'
 import { assessDistress, smoothTurn } from './distress'
 import { envelopeFor } from './envelope'
-import { command, freshMemory } from './pilot'
-import { LAUNCH_STANDOFF_MULTIPLE, launchPosition, planCorridor } from './planner'
+import { commandFleet, freshFleetMemory } from './fleet'
 import {
   add,
   centroid,
   clamp,
+  clampToField,
+  closestPointOnRing,
   distance,
   distanceToNearestRing,
+  dot,
+  groundShadowPosition,
   length,
   normalise,
+  outwardNormalFromRing,
   pointInRing,
   ringCentroid,
   rng,
+  rotate,
   scale,
+  SpatialGrid,
   sub,
   vec,
 } from './geometry'
+import { command, freshMemory } from './pilot'
+import { LAUNCH_STANDOFF_MULTIPLE, launchPosition, planCorridor } from './planner'
+import { FlightRecorder } from './recorder'
+import { TrackFilter } from './tracker'
+import { buildWelfareReport, createTelemetry, updateTelemetry } from './welfare-report'
 
 export interface Hazard {
   ring: Ring
@@ -61,39 +78,97 @@ export interface World {
   toBlock: Ring
   /** The opening between the two blocks. */
   gate: Vec
+  /** Gate mouth width in metres (defaults to 22 m for standard, narrower for bottlenecks). */
+  gateWidthM?: number
   hazards: Hazard[]
   /** How many metres one unit of normalised space is worth. */
   metresPerUnit: number
   head: number
   profile: PressureProfile
-  /**
-   * Share of the mob that is flighty, 0..1.
-   *
-   * Every real mob has a few. They carry a bigger flight zone and react harder
-   * to the same pressure, so they break first and pull others with them. This
-   * is the thing the mob average cannot see: a handful of animals coming apart
-   * inside a mob whose mean speed is a perfectly legal walk, which is exactly
-   * what `distress.ts` exists to catch.
-   */
+  /** Species of this mob (defaults to cattle). */
+  species?: LivestockSpecies
+  /** Optional physiological vulnerability flags. */
+  vulnerabilities?: VulnerabilityFlags
+  /** Share of the mob that is flighty, 0..1. */
   skittish?: number
+  /** Share of the mob that are bonded juveniles (lambs/calves at foot), 0..0.5. */
+  juvenileShare?: number
+  /** Count of stationary / lame individuals that will not move with the mob. */
+  immobileCount?: number
+  /** Count of defensive/curious animals that turn toward the aircraft when close. */
+  defensiveCount?: number
+  /** Optional tick at which an external startle (e.g. slammed gate / tractor) spooks the herd. */
+  externalStartleTick?: number
+  /** Ambient wind velocity in m/s (direction wind blows toward). */
+  windMs?: Vec
+  /** Optional sun azimuth/elevation (radians) for ground-shadow startle simulation. */
+  sunAzimuthRad?: number
+  sunElevationRad?: number
+  /** Optional local hour 0..23 for quiet-hours checks. */
+  localHour?: number
+  /** Optional tracker Gaussian-like position jitter in metres (tests perception robustness). */
+  trackerJitterM?: number
+  /** Optional per-tick track dropout probability (0..0.5) to test perception resilience. */
+  trackerDropoutRate?: number
+  /** Terrain slope along the corridor in degrees (+uphill, -downhill). */
+  terrainSlopeDeg?: number
+  /** Ground surface beneath the mob for acoustic reflections. */
+  surface?: GroundSurface
+  /** Optional pasture attractors (water trough, shade, feeder). */
+  attractors?: PastureAttractor[]
+  /** Optional hesitation strength (0..1) right at the gate mouth (gate balking). */
+  gateBalkStrength?: number
+  /** Optional timed non-livestock visit (stockman/dog/vehicle entering mid-move). */
+  humanVisit?: { startTick: number, endTick: number, position: Vec, kind: ObstacleTrack['kind'] }
+  /** Enable cooperative two-drone Driver + Flank-Guard mode. */
+  fleet?: boolean
+  /** Physical gate status (`closed` triggers immediate abort before driving). */
+  gateStatus?: GateStatus
+  /** 3D airspace obstacles (power lines, tall trees, barns) aircraft must avoid. */
+  airspaceObstacles?: AirspaceObstacle[]
+  /** Optional camera horizontal FOV in degrees for frustum coverage altitude floor. */
+  cameraFovDeg?: number
+  /** Ambient air temperature in Celsius (midday thermal crossover check). */
+  ambientTempC?: number
+  /** Dry/dusty ground flag (enforces rotor downwash altitude floor). */
+  dryDustyGround?: boolean
+  /** Optional detached stray pockets to start scattered away from the main mob. */
+  strayPockets?: { center: Vec, count: number }[]
+  /** Optional dynamic mid-move breakaway sprinters lured toward a flank grass patch. */
+  breakaway?: { count: number, target: Vec, startTick: number, endTick: number }
   seed: number
 }
 
 export interface Animal {
+  id: number
   x: number
   y: number
   vx: number
   vy: number
-  /**
-   * Smoothed heading change, radians per tick.
-   *
-   * Carried on the animal because that is where a real tracker would carry it
-   * too: distress is read off how an animal has been moving over several
-   * frames, not off where it is in this one.
-   */
+  prevVx: number
+  prevVy: number
+  /** Smoothed heading change, radians per second. */
   turn: number
+  /** Persistent fear / adrenaline level, 0..1. */
+  arousal: number
   /** A flighty one. Bigger flight zone, harder reaction to the same pressure. */
   flighty: boolean
+  /** Natural individual walking speed multiplier, ~0.86..1.14. */
+  paceFactor: number
+  /** Natural individual flight-zone multiplier, ~0.88..1.15. */
+  zoneFactor: number
+  /** Natural flock leadership weight (1.0 normal, ~2.3 for bellwether ewes / boss cows). */
+  leaderWeight: number
+  /** True when this animal has breakaway curiosity toward `world.breakaway.target`. */
+  breakawayCuriosity: boolean
+  /** Adult or juvenile (lamb/calf). */
+  sizeClass: 'adult' | 'juvenile'
+  /** Optional index of bonded mother/offspring partner. */
+  bondedTo: number
+  /** Stationary/lame individual that stays put. */
+  immobile: boolean
+  /** Defensive or curious individual that walks toward a close aircraft. */
+  defensive: boolean
 }
 
 export type SimStatus = 'driving' | 'arrived' | 'aborted'
@@ -102,8 +177,24 @@ export interface SimState {
   tick: number
   animals: Animal[]
   drone: Vec
-  /** Height above ground, in metres. The controller's other output. */
+  /** Previous drone position, for computing true physical velocity/acceleration. */
+  droneVelMs: Vec
+  /** Height above ground, in metres. */
   altitudeM: number
+  /** Vertical speed in m/s (+up, -down). */
+  verticalVelMs: number
+  /** Active pilot behavioral phase. */
+  phase: PilotPhase
+  /** Active stockdog maneuver executed on this tick. */
+  maneuver: DogManeuver
+  /** Active speaker command. */
+  speaker: SpeakerCommand
+  /** Estimated A-weighted received sound level at the nearest animal, dB(A). */
+  receivedSplDb: number
+  /** Peak received sound level recorded across the move, dB(A). */
+  peakReceivedSplDb: number
+  /** Peak horizontal drone speed recorded during the move, m/s. */
+  peakDroneSpeedMs: number
   corridor: Corridor
   status: SimStatus
   abort: Breach | null
@@ -123,6 +214,16 @@ export interface SimState {
   driveMinutes: number
   /** Animals still on the block they started from, once the move is over. */
   stragglers: number
+  /** Optional cooperative wingman position & height when `world.fleet` is true. */
+  wingman?: Vec
+  wingmanAltitudeM?: number
+  pincerAngleDeg?: number
+  /** Active non-livestock obstacles on this tick (for map rendering). */
+  obstacles: ObstacleTrack[]
+  /** Optional Kalman perception filter carried across ticks when jitter/dropout enabled. */
+  trackFilter?: TrackFilter
+  /** Cooperative fleet memory when `world.fleet` is true. */
+  fleetMemory?: FleetMemory
   memory: PilotMemory
   envelope: Envelope
   world: World
@@ -131,123 +232,140 @@ export interface SimState {
 /** One second per tick, which is the rate a real control loop would run at. */
 export const TICK_SECONDS = 1
 
-/*
- * The animals.
- *
- * Every distance here is in metres and converted at use, because these are the
- * numbers somebody with stock would recognise and argue with.
- */
-
-/**
- * How far inside this the aircraft starts to move them.
- *
- * Measured as SLANT range, so height counts. An aircraft directly overhead at
- * 90 m is outside the flight zone and an aircraft 30 m away at 20 m up is well
- * inside it, which is what makes climbing a real way to take pressure off
- * rather than a cosmetic one.
- */
 const FLIGHT_ZONE_M = 85
-/** Closer than this and they are leaving, hard. */
 const PANIC_ZONE_M = 30
-/** How close they will stand to one another. */
 const PERSONAL_SPACE_M = 7
-/** How far away another animal still counts as company. */
 const COMPANY_M = 55
-/** A walk, and the fastest they will go. */
 const WALK_MS = 1.25
 const MAX_SPEED_MS = 3.4
-/** How hard they avoid a road or a ditch. */
-const HAZARD_AVOID_M = 35
+const HAZARD_AVOID_M = 36
 
-/** How much bigger a flighty animal's flight zone is, and how much harder it goes. */
-const FLIGHTY_ZONE = 1.7
-const FLIGHTY_PUSH = 2.1
+const FLIGHTY_ZONE = 1.48
+const FLIGHTY_PUSH = 1.82
 
-const COHESION = 0.055
-const SEPARATION = 0.085
-const ALIGNMENT = 0.020
-
-/**
- * How much harder a threatened mob holds together.
- *
- * Bunching under threat is the single most important thing herd animals do,
- * and leaving it out was why an early version of this simulator would not move
- * at all: pressure applied to the back of a loose mob pushed three animals
- * into empty space and never reached the rest. Real stock close up first and
- * then move as a body, which is what lets one drover - or one aircraft - move
- * two hundred head from behind.
- */
-const THREAT_COHESION = 4.5
-const DRONE_PUSH = 0.85
-const HAZARD_PUSH = 0.9
-const FENCE_PUSH = 0.5
-const GRAZE_DRIFT = 0.010
-/** Velocity retained each tick. Stock stop when nothing is pushing them. */
+const COHESION = 0.058
+const SEPARATION = 0.088
+const ALIGNMENT = 0.042
+const THREAT_COHESION = 4.2
+const DRONE_PUSH = 0.84
+const HAZARD_PUSH = 0.95
+const FENCE_PUSH = 0.65
+const GRAZE_DRIFT = 0.009
 const DAMPING = 0.82
 
-/** How fast the aircraft repositions. Comfortably faster than the mob. */
-const DRONE_SPEED_MS = 12
+/** Quiet-airframe acoustic threshold above which noise adds fear arousal. */
+const NOISE_AROUSAL_THRESHOLD_DB = 48
 
 function toVec(animal: Animal): Vec {
   return { x: animal.x, y: animal.y }
 }
 
-/**
- * How much ground a grazing mob covers, in metres.
- *
- * Grows with the square root of head count, because a mob spreads over an area
- * rather than a line. Forty head sit in about a 90 m circle; a hundred and
- * sixty in about 180 m.
- */
 function grazingRadiusM(head: number): number {
   return 18 + Math.sqrt(Math.max(head, 1)) * 6
 }
 
 /**
- * Put the mob on the starting block, as a mob.
- *
- * Clustered rather than spread evenly across the block, because that is what
- * stock do: they are a herd animal and they graze in company. It also matters
- * for what this simulator is for. A mob sown uniformly over 30 hectares is
- * already in half a dozen disconnected bunches at tick zero, so every run
- * would abort on `split` before the aircraft had done anything, and the split
- * detector would be measuring the initial condition instead of the controller.
- *
- * Rejection sampling against the block ring rather than a bounding box, so a
- * scenario with an L-shaped or tapered block does not start with animals in a
- * hedge. The attempt cap keeps a badly drawn ring from spinning forever, and
- * falling back to the mob's middle is visibly wrong on the map, which is the
- * right way for a bad scenario to fail.
+ * Resolve the envelope for a World, including species and vulnerabilities.
  */
+export function worldEnvelope(world: World): Envelope {
+  const ctx: EnvelopeContext | undefined = (world.species || world.vulnerabilities)
+    ? {
+        species: world.species,
+        ...(world.vulnerabilities ?? {}),
+      }
+    : undefined
+  return envelopeFor(world.profile, ctx)
+}
+
 function scatter(world: World): Animal[] {
   const random = rng(world.seed)
   const middle = ringCentroid(world.fromBlock)
   const radius = grazingRadiusM(world.head) / world.metresPerUnit
   const animals: Animal[] = []
 
+  const juvenileCount = Math.min(
+    Math.floor(world.head * clamp(world.juvenileShare ?? 0, 0, 0.45)),
+    Math.floor(world.head / 2),
+  )
+  const immobileCount = Math.min(world.immobileCount ?? 0, Math.floor(world.head * 0.15))
+  const defensiveCount = Math.min(world.defensiveCount ?? 0, Math.floor(world.head * 0.15))
+
   while (animals.length < world.head) {
     let placed: Vec | null = null
 
     for (let attempt = 0; attempt < 60 && !placed; attempt++) {
-      // Square root of the draw, so the disc fills evenly rather than bunching
-      // everything at the middle.
       const angle = random() * Math.PI * 2
-      const spread = Math.sqrt(random()) * radius
-      const candidate = vec(middle.x + Math.cos(angle) * spread, middle.y + Math.sin(angle) * spread)
+      const spreadR = Math.sqrt(random()) * radius
+      const candidate = vec(middle.x + Math.cos(angle) * spreadR, middle.y + Math.sin(angle) * spreadR)
 
       if (pointInRing(candidate, world.fromBlock))
         placed = candidate
     }
 
     const at = placed ?? middle
+    const index = animals.length
+    const isJuvenile = index >= world.head - juvenileCount
+    const isImmobile = !isJuvenile && index < immobileCount
+    const isDefensive = !isJuvenile && !isImmobile && index < immobileCount + defensiveCount
+    const isLeader = !isJuvenile && !isImmobile && !isDefensive && index < immobileCount + defensiveCount + Math.min(4, Math.max(2, Math.floor(world.head * 0.06)))
+    const breakCount = world.breakaway?.count ?? 0
+    const isBreakaway = !isJuvenile && !isImmobile && !isDefensive && !isLeader
+      && breakCount > 0
+      && index >= immobileCount + defensiveCount + 4
+      && index < immobileCount + defensiveCount + 4 + breakCount
+
     animals.push({
+      id: index + 1,
       x: at.x,
       y: at.y,
       vx: 0,
       vy: 0,
+      prevVx: 0,
+      prevVy: 0,
       turn: 0,
-      flighty: random() < (world.skittish ?? 0),
+      arousal: 0,
+      flighty: !isImmobile && random() < (world.skittish ?? 0),
+      paceFactor: isJuvenile ? 0.78 + random() * 0.12 : 0.90 + random() * 0.20,
+      zoneFactor: 0.90 + random() * 0.20,
+      leaderWeight: isLeader ? 2.3 : 1.0,
+      breakawayCuriosity: isBreakaway,
+      sizeClass: isJuvenile ? 'juvenile' : 'adult',
+      bondedTo: -1,
+      immobile: isImmobile,
+      defensive: isDefensive,
     })
+  }
+
+  // Optional detached stray pockets (e.g. 4 animals grazing in a far corner
+  // and 1 stray down the flank) to verify Border Collie outrun-lift-fetch.
+  if (world.strayPockets && world.strayPockets.length > 0) {
+    let cursor = immobileCount + defensiveCount
+    for (const pocket of world.strayPockets) {
+      for (let i = 0; i < pocket.count && cursor < animals.length - juvenileCount; i++, cursor++) {
+        const angle = (i / Math.max(pocket.count, 1)) * Math.PI * 2
+        const r = (i === 0 ? 0 : 4 + (i % 3) * 2.5) / world.metresPerUnit
+        const px = pocket.center.x + Math.cos(angle) * r
+        const py = pocket.center.y + Math.sin(angle) * r
+        if (pointInRing(vec(px, py), world.fromBlock)) {
+          animals[cursor]!.x = px
+          animals[cursor]!.y = py
+        }
+      }
+    }
+  }
+
+  // Pair each juvenile with an adult mother and place it right beside her.
+  for (let i = 0; i < juvenileCount; i++) {
+    const juvIdx = world.head - 1 - i
+    const momIdx = immobileCount + defensiveCount + i
+    if (momIdx < juvIdx) {
+      const mom = animals[momIdx]!
+      const juv = animals[juvIdx]!
+      mom.bondedTo = juvIdx
+      juv.bondedTo = momIdx
+      juv.x = mom.x + (random() - 0.5) * (6 / world.metresPerUnit)
+      juv.y = mom.y + (random() - 0.5) * (6 / world.metresPerUnit)
+    }
   }
 
   return animals
@@ -255,7 +373,7 @@ function scatter(world: World): Animal[] {
 
 export function createSim(world: World): SimState {
   const animals = scatter(world)
-  const envelope = envelopeFor(world.profile)
+  const envelope = worldEnvelope(world)
   const mob = centroid(animals.map(toVec))
 
   const corridor = planCorridor({
@@ -267,242 +385,632 @@ export function createSim(world: World): SimState {
     head: world.head,
   })
 
-  const drone = launchPosition(
-    corridor,
-    mob,
+  const fleetMemory = world.fleet ? freshFleetMemory(envelope) : undefined
+  const memory = fleetMemory ? fleetMemory.driver : freshMemory(envelope)
+  // Respect wind-shear altitude ceiling from tick 0 so the aircraft never needs
+  // to descend abruptly on tick 1.
+  const shearCap = maxShearSafeAltitudeM(world.windMs, envelope.maxWindMs, envelope.maxAltitudeM, envelope.minAltitudeM)
+  memory.altitudeM = Math.min(memory.altitudeM, shearCap)
+  // Launch outside the herd's rear edge plus standoff margin (not just from
+  // the centroid, which drops the aircraft directly over the back of a large
+  // 120+ head mob).
+  const mobRadius = animals.reduce((r, a) => Math.max(r, distance(toVec(a), mob)), 0)
+  const launchOffset = Math.max(
     (envelope.minStandoffM * LAUNCH_STANDOFF_MULTIPLE) / world.metresPerUnit,
+    mobRadius + (envelope.minStandoffM * 1.4) / world.metresPerUnit,
+  )
+  const drone = launchPosition(corridor, mob, launchOffset)
+  // Pre-flight vertical clearance: if the launch station sits near or over a 3D
+  // airspace obstacle (power line or tall canopy), arrive above it safely.
+  for (const obs of world.airspaceObstacles ?? []) {
+    const gapM = distanceToNearestRing(drone, [obs.ring]) * world.metresPerUnit
+    if (gapM < (obs.clearanceM ?? 14) + 18) {
+      const safeAlt = Math.min(envelope.maxAltitudeM, obs.maxHeightM + 12)
+      if (safeAlt > memory.altitudeM) {
+        memory.altitudeM = safeAlt
+        memory.sessionMinAltitudeM = Math.max(memory.sessionMinAltitudeM, safeAlt)
+      }
+    }
+  }
+  const launchAltitudeM = memory.altitudeM
+
+  const wingman = world.fleet
+    ? clampToField(add(mob, scale(rotate(normalise(sub(drone, mob)), -1.25), launchOffset * 1.15)))
+    : undefined
+  const wingmanAltitudeM = fleetMemory?.wingmanAltM
+  const trackFilter = (world.trackerJitterM || world.trackerDropoutRate)
+    ? new TrackFilter({ alpha: 0.24, beta: 0.08, maxCoastSeconds: 4.5 })
+    : undefined
+
+  const nearestGroundM = animals.length === 0
+    ? 0
+    : Math.min(...animals.map(a => distance(toVec(a), drone))) * world.metresPerUnit
+  const initialClosestM = Math.hypot(nearestGroundM, launchAltitudeM)
+  const initialSplDb = receivedSplDb(
+    drone,
+    launchAltitudeM,
+    mob,
+    world.metresPerUnit,
+    { horizontalVelMs: vec(0, 0), verticalVelMs: 0, accelMs2: 0, windMs: world.windMs },
   )
 
   return {
     tick: 0,
     animals,
     drone,
-    altitudeM: envelope.minAltitudeM,
+    droneVelMs: vec(0, 0),
+    altitudeM: launchAltitudeM,
+    verticalVelMs: 0,
+    phase: memory.phase,
+    maneuver: memory.maneuver,
+    speaker: { active: false, spl1mDb: 0, cue: 'none' },
+    receivedSplDb: Number(initialSplDb.toFixed(1)),
+    peakReceivedSplDb: Number(initialSplDb.toFixed(1)),
+    peakDroneSpeedMs: 0,
     corridor,
     status: 'driving',
     abort: null,
     standoffM: envelope.minStandoffM,
-    distress: { scores: animals.map(() => 0), peak: 0, ratio: 0, bolting: 0 },
-    peakAltitudeM: envelope.minAltitudeM,
+    distress: assessDistress([], world.metresPerUnit, TICK_SECONDS),
+    peakAltitudeM: launchAltitudeM,
     easeOffs: 0,
     mobSpeedMs: 0,
     peakMobSpeedMs: 0,
-    closestApproachM: Math.hypot(distance(drone, mob) * world.metresPerUnit, envelope.minAltitudeM),
+    closestApproachM: initialClosestM,
     driveMinutes: 0,
     stragglers: 0,
-    memory: freshMemory(envelope),
+    wingman,
+    wingmanAltitudeM,
+    pincerAngleDeg: world.fleet ? 72 : undefined,
+    obstacles: [],
+    trackFilter,
+    fleetMemory,
+    memory,
     envelope,
     world,
   }
 }
 
 /** The animals as the controller sees them: positions, velocities, turn rates. */
-export function tracksOf(animals: Animal[]): Track[] {
-  return animals.map(animal => ({
-    position: { x: animal.x, y: animal.y },
-    velocity: { x: animal.vx, y: animal.vy },
-    turnRate: animal.turn,
-  }))
+export function tracksOf(
+  animals: Animal[],
+  world?: World,
+  random?: () => number,
+): Track[] {
+  const jitterUnits = world?.trackerJitterM && world.metresPerUnit > 0
+    ? world.trackerJitterM / world.metresPerUnit
+    : 0
+  const dropout = world?.trackerDropoutRate ?? 0
+
+  const tracks: Track[] = []
+  for (const animal of animals) {
+    if (dropout > 0 && random && random() < dropout)
+      continue
+    const jx = jitterUnits > 0 && random ? (random() - 0.5) * 2 * jitterUnits : 0
+    const jy = jitterUnits > 0 && random ? (random() - 0.5) * 2 * jitterUnits : 0
+
+    tracks.push({
+      id: animal.id,
+      position: { x: animal.x + jx, y: animal.y + jy },
+      velocity: { x: animal.vx, y: animal.vy },
+      prevVelocity: { x: animal.prevVx, y: animal.prevVy },
+      turnRate: animal.turn,
+      sizeClass: animal.sizeClass,
+    })
+  }
+  return tracks
 }
 
 /**
- * One animal's acceleration this tick.
+ * Internal paddock fence force: keeps animals from walking through the solid
+ * fence dividing `fromBlock` and `toBlock` except through the gate lane.
  *
- * Written as forces rather than as a scripted path because the behaviours that
- * matter are the ones nobody scripted. A mob splits here because separation
- * beat cohesion under pressure, not because a scenario said "split at tick
- * 300", and that is the only kind of split worth testing a controller against.
+ * The open gate passage runs along the axis connecting the two blocks, centred
+ * on `world.gate` with width `gateWidthM`. Anywhere outside that lateral lane
+ * in the dividing strip is solid fence that keeps stock inside their block and
+ * funnels them smoothly toward the opening.
  */
-/*
- * The suppression below is for a linter bug, not for dead code.
- *
- * Every parameter here is used: `animal` on the `animal.flighty` lines, and
- * the rest throughout the body. pickier reports all six as unused, on this one
- * function and nowhere else in the file. Reducing the body to a one-line stub
- * does not clear it, and the identical signature in a file on its own lints
- * clean, so it is scope analysis going wrong somewhere in the accumulated
- * file rather than anything wrong here. Worth re-checking on a pickier bump.
- */
-// eslint-disable-next-line pickier/no-unused-vars
+function fenceForce(here: Vec, world: World): Vec {
+  const scale2 = world.metresPerUnit
+  const gateHalfWidth = ((world.gateWidthM ?? 24) * 0.5) / scale2
+  const inFrom = pointInRing(here, world.fromBlock)
+  const inTo = pointInRing(here, world.toBlock)
+
+  if (inFrom || inTo) {
+    if (!pointInRing(here, world.extent))
+      return scale(normalise(sub(ringCentroid(world.extent), here)), FENCE_PUSH)
+    return vec(0, 0)
+  }
+
+  // Check if the animal is inside the open gateway passage between the blocks.
+  const axis = normalise(sub(ringCentroid(world.toBlock), ringCentroid(world.fromBlock)))
+  const perp = axis.x === 0 && axis.y === 0 ? vec(0, 1) : vec(-axis.y, axis.x)
+  const rel = sub(here, world.gate)
+  const lateralFromGate = Math.abs(dot(rel, perp))
+  const alongFromGate = Math.abs(dot(rel, axis))
+  const laneHalfLength = Math.max(distance(ringCentroid(world.fromBlock), ringCentroid(world.toBlock)) * 0.35, 0.08)
+
+  if (lateralFromGate <= gateHalfWidth && alongFromGate <= laneHalfLength)
+    return vec(0, 0)
+
+  // Solid fence beside the gate: cancel penetration smoothly and funnel along
+  // the fence line toward the gate mouth rather than kicking animals backwards.
+  const hitFrom = closestPointOnRing(here, world.fromBlock)
+  const hitTo = closestPointOnRing(here, world.toBlock)
+  const nearestBlockPoint = hitFrom.distance <= hitTo.distance ? hitFrom.point : hitTo.point
+  const backIn = normalise(sub(nearestBlockPoint, here))
+  const towardGate = normalise(sub(world.gate, here))
+  return add(scale(backIn, FENCE_PUSH * 0.65), scale(towardGate, FENCE_PUSH * 0.75))
+}
+
+interface AnimalForceResult {
+  steer: Vec
+  arousal: number
+}
+
 function accelerate(
   animal: Animal,
+  index: number,
   animals: Animal[],
+  spatialGrid: SpatialGrid,
   drone: Vec,
+  droneVelMs: Vec,
   altitudeM: number,
+  verticalVelMs: number,
+  droneAccelMs2: number,
+  wingman: Vec | undefined,
+  wingmanAltitudeM: number | undefined,
+  speaker: SpeakerCommand,
+  shadowPos: Vec | null,
+  externalStartle: boolean,
+  tick: number,
   world: World,
   random: () => number,
-): Vec {
+): AnimalForceResult {
+  // Stationary/lame animal remains where it is (tests non-harassment & reporting).
+  if (animal.immobile)
+    return { steer: vec(0, 0), arousal: animal.arousal * 0.9 }
+
   const scale2 = world.metresPerUnit
   const here = toVec(animal)
 
   let steer = vec(0, 0)
   let neighbours = 0
-  let flock = vec(0, 0)
-  let heading = vec(0, 0)
+  let leaderWeightSum = 0
+  let flockX = 0
+  let flockY = 0
+  let headingX = 0
+  let headingY = 0
+  let neighbourPanic = 0
 
-  for (const other of animals) {
-    if (other === animal)
+  // O(N) spatial-grid neighbour query (scales cleanly to 500+ head mobs).
+  const candidateIndices = spatialGrid.queryIndices(here)
+  for (let k = 0; k < candidateIndices.length; k++) {
+    const j = candidateIndices[k]!
+    if (j === index)
       continue
+    const other = animals[j]!
+    const dx = here.x - other.x
+    const dy = here.y - other.y
+    const distUnits = Math.hypot(dx, dy)
+    const gap = distUnits * scale2
 
-    const gap = distance(here, toVec(other)) * scale2
-
-    if (gap < PERSONAL_SPACE_M && gap > 1e-6) {
-      const away = normalise(sub(here, toVec(other)))
-      steer = add(steer, scale(away, SEPARATION * (1 - gap / PERSONAL_SPACE_M)))
+    if (gap < PERSONAL_SPACE_M && distUnits > 1e-6) {
+      const inv = 1 / distUnits
+      const sep = SEPARATION * (1 - gap / PERSONAL_SPACE_M) * (gap < 2.2 ? 2.2 : 1)
+      steer.x += dx * inv * sep
+      steer.y += dy * inv * sep
     }
 
     if (gap < COMPANY_M) {
       neighbours++
-      flock = add(flock, toVec(other))
-      heading = add(heading, vec(other.vx, other.vy))
+      const lw = other.leaderWeight
+      leaderWeightSum += lw
+      flockX += other.x
+      flockY += other.y
+      // Natural flock leaders (bellwether ewes / boss cows) carry stronger alignment pull.
+      headingX += other.vx * lw
+      headingY += other.vy * lw
+      if (other.arousal > 0.45)
+        neighbourPanic = Math.max(neighbourPanic, other.arousal * (1 - gap / COMPANY_M))
     }
   }
 
-  /*
-   * The aircraft.
-   *
-   * Squared falloff rather than linear: an animal barely notices something at
-   * the edge of its flight zone and leaves in earnest once it is well inside,
-   * which is exactly the non-linearity that makes standoff the right control
-   * output. Inside the panic zone the response is flat out, and that is where
-   * a mob comes apart.
-   */
+  // Mother-offspring bonding force: pairs stay tightly together and wait for each other.
+  if (animal.bondedTo >= 0 && animal.bondedTo < animals.length) {
+    const partner = animals[animal.bondedTo]!
+    const partnerGapM = distance(here, toVec(partner)) * scale2
+    if (partnerGapM > 6) {
+      const towardPartner = normalise(sub(toVec(partner), here))
+      const pull = animal.sizeClass === 'juvenile' ? 0.34 : 0.24
+      steer = add(steer, scale(towardPartner, pull * clamp(partnerGapM / 18, 0.3, 1.5)))
+    }
+  }
+
+  // Aircraft geometric, acoustic, looming, and shadow pressure.
   const groundGap = distance(here, drone) * scale2
   const droneGap = Math.hypot(groundGap, altitudeM)
-  const zone = FLIGHT_ZONE_M * (animal.flighty ? FLIGHTY_ZONE : 1)
-  const reaction = DRONE_PUSH * (animal.flighty ? FLIGHTY_PUSH : 1)
 
-  if (droneGap < zone) {
-    const intrusion = 1 - droneGap / zone
+  const driverSplDb = receivedSplDb(
+    drone,
+    altitudeM,
+    here,
+    scale2,
+    {
+      horizontalVelMs: droneVelMs,
+      verticalVelMs,
+      accelMs2: droneAccelMs2,
+      windMs: world.windMs,
+      speakerSpl1mDb: speaker.active ? speaker.spl1mDb : 0,
+      surface: world.surface,
+    },
+  )
+  const wingmanSplDb = wingman && wingmanAltitudeM != null
+    ? receivedSplDb(wingman, wingmanAltitudeM, here, scale2, {
+        horizontalVelMs: vec(0, 0),
+        verticalVelMs: 0,
+        accelMs2: 0,
+        windMs: world.windMs,
+        surface: world.surface,
+      })
+    : 0
+  const animalSplDb = wingmanSplDb > 0 ? combineSplDb([driverSplDb, wingmanSplDb]) : driverSplDb
+
+  // Optical looming: closing speed of drone toward this animal.
+  const toAnimalDir = groundGap > 1e-4 ? normalise(sub(here, drone)) : vec(0, 0)
+  const closingSpeedMs = Math.max(0, dot(droneVelMs, toAnimalDir))
+  const loomingFactor = closingSpeedMs > 1.8 && droneGap < FLIGHT_ZONE_M * 1.4
+    ? clamp((closingSpeedMs - 1.8) / 5.0, 0, 1)
+    : 0
+
+  // Shadow startle: if the aircraft's ground shadow lands within 14 m of the animal.
+  const shadowStartle = shadowPos && distance(here, shadowPos) * scale2 < 14 ? 0.35 : 0
+
+  // Arousal rises on acoustic spike, looming, close intrusion, shadow, contagion, or external startle.
+  const acousticExcess = Math.max(0, animalSplDb - NOISE_AROUSAL_THRESHOLD_DB) / 14
+  // Shy mobs and mothers with young at foot have a naturally wider protective
+  // flight zone than calm or standard dry stock.
+  const profileFlightZoneM = (world.profile === 'shy' || world.vulnerabilities?.hasYoungAtFoot)
+    ? FLIGHT_ZONE_M * 1.32
+    : world.profile === 'calm'
+      ? FLIGHT_ZONE_M * 0.92
+      : FLIGHT_ZONE_M
+  const baseZone = profileFlightZoneM * animal.zoneFactor * (animal.flighty ? FLIGHTY_ZONE : 1)
+  const effectiveZone = baseZone * (1 + 0.32 * animal.arousal)
+  const intrusion = clamp(1 - droneGap / effectiveZone, 0, 1)
+
+  const arousalGain = (
+    acousticExcess * 0.16
+    + loomingFactor * 0.42
+    + (droneGap < PANIC_ZONE_M ? 0.30 : 0)
+    + (animal.flighty && intrusion > 0.35 ? intrusion * 0.12 : 0)
+    // Contagion must stay strictly below decay (0.04 < 0.09) so a startled
+    // herd always recovers once the aircraft backs off and removes pressure.
+    + neighbourPanic * 0.04
+    + shadowStartle
+    + (externalStartle ? 0.65 : 0)
+  )
+  // Adrenaline decays cleanly (~11 s half-life) once threat is removed.
+  const nextArousal = clamp(animal.arousal * 0.91 + arousalGain, 0, 1)
+
+  // A protective/curious cow challenges a close aircraft (< 56 m slant); once
+  // the aircraft yields laterally and climbs clear, she settles back with the herd.
+  if (animal.defensive && droneGap < Math.min(effectiveZone * 0.85, 56) && groundGap > 1e-4) {
+    const towardDrone = normalise(sub(drone, here))
+    steer = add(steer, scale(towardDrone, DRONE_PUSH * 0.42))
+  }
+  else if (droneGap < effectiveZone) {
+    const reaction = DRONE_PUSH * (animal.flighty ? FLIGHTY_PUSH : 1) * (1 + 0.55 * nextArousal)
     const push = droneGap < PANIC_ZONE_M ? 1 : intrusion * intrusion
+    // Acoustic & looming amplify push when the aircraft is loud or charging.
+    const kinematicBoost = 1 + clamp(acousticExcess * 0.45 + loomingFactor * 0.8, 0, 1.3)
 
-    /*
-     * Away from the aircraft's position on the ground, not from the aircraft
-     * itself. An animal directly underneath one has no horizontal direction to
-     * run in and would otherwise get a zero vector and stand there, which is
-     * neither what a cow does nor what makes the overhead case testable.
-     */
     const away = groundGap > 1e-6
       ? normalise(sub(here, drone))
       : normalise(vec(random() - 0.5, random() - 0.5))
 
-    steer = add(steer, scale(away, reaction * push))
+    // Livestock 300 deg panoramic vision + rear blind spot:
+    // If an animal is walking and the aircraft sits dead-center inside its ~28 deg
+    // rear blind spot, response efficiency drops slightly (stock hesitate/peek back);
+    // pressure cleanly on the rear quarter (15 to 45 deg off tail) drives smoothly.
+    let visionEfficiency = 1.0
+    const animalSpeed = Math.hypot(animal.vx, animal.vy)
+    if (animalSpeed > (0.35 * TICK_SECONDS) / scale2 && groundGap > 1e-4) {
+      const animalHeading = normalise(vec(animal.vx, animal.vy))
+      const toDroneDir = scale(away, -1)
+      const behindCos = dot(toDroneDir, scale(animalHeading, -1))
+      if (behindCos > 0.97) // inside ~14 deg half-angle dead-center blind spot
+        visionEfficiency = 0.88
+    }
+
+    steer = add(steer, scale(away, reaction * push * kinematicBoost * visionEfficiency))
+
+    // High arousal introduces erratic zig-zag jitter.
+    if (nextArousal > 0.45) {
+      const jitter = (nextArousal - 0.45) * 0.35
+      steer = add(steer, vec((random() - 0.5) * jitter, (random() - 0.5) * jitter))
+    }
   }
 
-  // Bunching scales with how far inside the flight zone the aircraft is, so a
-  // mob nobody is pressing grazes loosely and a pressed one closes up.
-  const threat = clamp(1 - droneGap / zone, 0, 1)
+  // Gentle flank containment pressure from cooperative wingman (holds edge
+  // without driving forward aggressively).
+  if (wingman && wingmanAltitudeM != null) {
+    const wGround = distance(here, wingman) * scale2
+    const wSlant = Math.hypot(wGround, wingmanAltitudeM)
+    if (wSlant < effectiveZone && wGround > 1e-6) {
+      const wIntrusion = clamp(1 - wSlant / effectiveZone, 0, 1)
+      const awayFromWing = normalise(sub(here, wingman))
+      steer = add(steer, scale(awayFromWing, DRONE_PUSH * 0.45 * wIntrusion * wIntrusion))
+    }
+  }
+
+  // Gentle speaker cue provides mild directional awareness at extended range without panicking.
+  if (speaker.active && droneGap < effectiveZone * 1.35 && groundGap > 1e-4 && !animal.defensive) {
+    const away = normalise(sub(here, drone))
+    steer = add(steer, scale(away, 0.18 * (1 - droneGap / (effectiveZone * 1.35))))
+  }
+
+  // External startle (e.g. tractor backfire / gate bang) causes sudden scatter burst.
+  if (externalStartle) {
+    const burstAngle = random() * Math.PI * 2
+    steer = add(steer, scale(vec(Math.cos(burstAngle), Math.sin(burstAngle)), 0.90))
+  }
+
+  // Flocking cohesion (species-modulated: goats bunch less, sheep bunch strongly).
+  const speciesCohesionScale = world.species === 'sheep'
+    ? 1.25
+    : world.species === 'goats'
+      ? 0.65
+      : 1.0
+  const threat = clamp(Math.max(intrusion, nextArousal * 0.7), 0, 1)
 
   if (neighbours > 0) {
-    const middle = scale(flock, 1 / neighbours)
-    const pull = COHESION * (1 + THREAT_COHESION * threat * threat)
+    const middle = vec(flockX / neighbours, flockY / neighbours)
+    const pull = COHESION * speciesCohesionScale * (1 + THREAT_COHESION * threat * threat)
     steer = add(steer, scale(normalise(sub(middle, here)), pull))
-    steer = add(steer, scale(normalise(scale(heading, 1 / neighbours)), ALIGNMENT))
+    // Velocity-proportional alignment: propagates calm walking momentum across
+    // a large mob without acting as a self-sustaining thrust engine once the
+    // drone backs off and damping slows the herd down.
+    const avgHeading = vec(headingX / Math.max(leaderWeightSum, 1), headingY / Math.max(leaderWeightSum, 1))
+    const walkStep = (WALK_MS * TICK_SECONDS) / scale2
+    const alignScale = clamp(length(avgHeading) / Math.max(walkStep, 1e-6), 0, 1)
+    steer = add(steer, scale(normalise(avgHeading), ALIGNMENT * alignScale))
   }
 
-  // Hazards, and the outer fence. Both are ground the animal will not walk
-  // onto, but a road it can see is avoided from further out than a fence.
+  // Dynamic mid-move breakaway curiosity: stubborn flank individuals try to
+  // peel toward a lush grass patch until the sheepdog heads them off!
+  if (
+    animal.breakawayCuriosity
+    && world.breakaway
+    && tick >= world.breakaway.startTick
+    && tick <= world.breakaway.endTick
+    && droneGap > effectiveZone * 0.65
+    && pointInRing(here, world.fromBlock)
+  ) {
+    const toLure = sub(world.breakaway.target, here)
+    if (length(toLure) * scale2 > 8)
+      steer = add(steer, scale(normalise(toLure), 0.32))
+  }
+
+  // Hazards: push perpendicularly off the nearest edge (not centroid).
   for (const hazard of world.hazards) {
     const gap = distanceToNearestRing(here, [hazard.ring]) * scale2
     if (gap < HAZARD_AVOID_M) {
-      const away = normalise(sub(here, ringCentroid(hazard.ring)))
+      const away = outwardNormalFromRing(here, hazard.ring)
       steer = add(steer, scale(away, HAZARD_PUSH * (1 - gap / HAZARD_AVOID_M)))
     }
   }
 
-  if (!pointInRing(here, world.extent))
-    steer = add(steer, scale(normalise(sub(ringCentroid(world.extent), here)), FENCE_PUSH))
+  // Outer extent and internal paddock dividing fence with gate opening.
+  steer = add(steer, fenceForce(here, world))
 
-  // Grazing drift, so a mob nobody is pushing does not stand frozen.
+  // Terrain slope effect: downhill grade adds gentle gravitational pull along
+  // the corridor; uphill grade adds mild metabolic resistance.
+  if (world.terrainSlopeDeg && Math.abs(world.terrainSlopeDeg) > 1) {
+    const slopeAxis = normalise(sub(ringCentroid(world.toBlock), ringCentroid(world.fromBlock)))
+    const slopeSin = Math.sin((clamp(world.terrainSlopeDeg, -20, 20) * Math.PI) / 180)
+    // Negative terrainSlopeDeg = downhill toward destination (+push along axis).
+    steer = add(steer, scale(slopeAxis, -slopeSin * 0.22))
+  }
+
+  // Pasture attractors (e.g. water trough pull when nearby and calm).
+  if (world.attractors && nextArousal < 0.35) {
+    for (const attractor of world.attractors) {
+      const gapM = distance(here, attractor.position) * scale2
+      if (gapM < 32 && gapM > 5)
+        steer = add(steer, scale(normalise(sub(attractor.position, here)), 0.04))
+    }
+  }
+
+  // Gate-mouth balking hesitation when unfamiliar narrow opening causes pause.
+  if (world.gateBalkStrength && world.gateBalkStrength > 0) {
+    const gateGapM = distance(here, world.gate) * scale2
+    if (gateGapM < 34 && pointInRing(here, world.fromBlock) && intrusion < 0.45) {
+      const awayFromGate = normalise(sub(here, world.gate))
+      steer = add(steer, scale(awayFromGate, world.gateBalkStrength * 0.14))
+    }
+  }
+
+  // Grazing drift so an unpressed mob stays naturally alive.
   steer = add(steer, scale(vec(random() - 0.5, random() - 0.5), GRAZE_DRIFT))
 
-  return steer
+  return { steer, arousal: nextArousal }
 }
 
 /**
  * Advance the world one tick.
- *
- * Returns a new state object but reuses `memory`, which is what carries the
- * controller's back-off ramp and breach counters. Once the move is over the
- * animals keep being simulated for a few ticks so the picture settles rather
- * than freezing mid-stride, but the aircraft holds station.
  */
 export function step(state: SimState): SimState {
   const { world } = state
   const scale2 = world.metresPerUnit
 
+  // Seeded from the tick so scrubbing or replaying produces identical output.
+  const random = rng(world.seed + state.tick * 7919)
+  const perceptionRandom = rng(world.seed + state.tick * 104729 + 31)
+
+  const rawTracks = tracksOf(state.animals, world, perceptionRandom)
+  const filtered = state.trackFilter
+    ? state.trackFilter.update(rawTracks, scale2, TICK_SECONDS)
+    : null
+  const perceivedTracks = filtered ? filtered.tracks : rawTracks
+
+  const activeObstacles: ObstacleTrack[] = []
+  if (world.humanVisit && state.tick >= world.humanVisit.startTick && state.tick <= world.humanVisit.endTick) {
+    activeObstacles.push({
+      kind: world.humanVisit.kind,
+      position: world.humanVisit.position,
+    })
+  }
+
   const view = {
-    tracks: tracksOf(state.animals),
+    tracks: perceivedTracks,
     drone: state.drone,
     altitudeM: state.altitudeM,
     corridor: state.corridor,
+    origin: world.fromBlock,
     destination: world.toBlock,
+    gate: world.gate,
+    gateWidthM: world.gateWidthM ?? 24,
+    gateStatus: world.gateStatus,
     exclusions: world.hazards.map(hazard => hazard.ring),
+    airspaceObstacles: world.airspaceObstacles,
     metresPerUnit: scale2,
     tickSeconds: TICK_SECONDS,
     mobSpeedMs: state.mobSpeedMs,
     driveMinutes: state.driveMinutes,
+    expectedHead: world.head,
+    species: world.species,
+    windMs: world.windMs,
+    ambientTempC: world.ambientTempC,
+    dryDustyGround: world.dryDustyGround,
+    cameraFovDeg: world.cameraFovDeg,
+    sunAzimuthRad: world.sunAzimuthRad,
+    sunElevationRad: world.sunElevationRad,
+    localHour: world.localHour,
+    terrainSlopeDeg: world.terrainSlopeDeg,
+    surface: world.surface,
+    obstacles: activeObstacles,
+    attractors: world.attractors,
+    uncertaintySigmaM: filtered?.uncertaintySigmaM ?? 0,
   }
 
-  const order = state.status === 'driving'
-    ? command(view, state.envelope, state.memory)
+  const fleetOrder = (state.status === 'driving' && world.fleet && state.fleetMemory && state.wingman)
+    ? commandFleet(
+        {
+          ...view,
+          wingman: state.wingman,
+          wingmanAltitudeM: state.wingmanAltitudeM ?? (state.altitudeM + 14),
+        },
+        state.envelope,
+        state.fleetMemory,
+      )
     : null
 
-  /*
-   * An aborted move does not mean an aircraft that stops dead. It means one
-   * that leaves, and leaves UPWARDS first: climbing takes the pressure off
-   * fastest and does not drive the mob anywhere on the way out. So the abort
-   * behaviour is a climb to the ceiling plus a withdrawal to well outside the
-   * flight zone, which is also what you would want a person to do.
-   */
+  const order = fleetOrder
+    ? fleetOrder.driver
+    : state.status === 'driving'
+      ? command(view, state.envelope, state.memory)
+      : null
+
   const abort = order?.abort ?? state.abort
   const status: SimStatus = abort ? 'aborted' : order?.arrived ? 'arrived' : state.status
 
-  const mob = centroid(view.tracks.map(track => track.position))
-  const withdrawDir = (() => {
+  let drone = state.drone
+  let altitudeM = state.altitudeM
+  let wingman = state.wingman
+  let wingmanAltitudeM = state.wingmanAltitudeM
+  let pincerAngleDeg = state.pincerAngleDeg
+  let phase: PilotPhase = order?.phase ?? (abort ? 'abort' : 'arrived')
+  let maneuver: DogManeuver = order?.maneuver ?? (abort ? 'abort' : 'arrived')
+  let speaker: SpeakerCommand = order && !abort && !order.arrived
+    ? order.speaker
+    : { active: false, spl1mDb: 0, cue: 'none' }
+
+  if (order && !abort) {
+    drone = order.moveTo
+    altitudeM = order.altitudeM
+    if (fleetOrder) {
+      wingman = fleetOrder.wingman.moveTo
+      wingmanAltitudeM = fleetOrder.wingman.altitudeM
+      pincerAngleDeg = fleetOrder.pincerAngleDeg
+    }
+  }
+  else {
+    const mob = centroid(state.animals.map(toVec))
     const away = normalise(sub(state.drone, mob))
-    return away.x === 0 && away.y === 0 ? vec(0, -1) : away
-  })()
-  const target = order && !abort
-    ? order.moveTo
-    : add(mob, scale(withdrawDir, (FLIGHT_ZONE_M * 1.4) / scale2))
+    const withdrawDir = away.x === 0 && away.y === 0 ? vec(0, -1) : away
+    const target = clampToField(add(mob, scale(withdrawDir, (FLIGHT_ZONE_M * 1.45) / scale2)))
+    const toTargetM = scale(sub(target, state.drone), scale2)
+    const desiredVel = length(toTargetM) > 1e-4
+      ? scale(normalise(toTargetM), Math.min(state.envelope.maxRetreatSpeedMs, length(toTargetM) / TICK_SECONDS))
+      : vec(0, 0)
+    const dv = sub(desiredVel, state.droneVelMs)
+    const maxDv = state.envelope.maxAccelMs2 * TICK_SECONDS
+    const nextVel = length(dv) <= maxDv ? desiredVel : add(state.droneVelMs, scale(normalise(dv), maxDv))
+    drone = clampToField(add(state.drone, scale(nextVel, TICK_SECONDS / scale2)))
+    const maxVz = Math.min(state.envelope.maxClimbRateMs, 0.75)
+    const nextVz = clamp(maxVz, state.verticalVelMs - state.envelope.maxAccelMs2 * 0.5, state.verticalVelMs + state.envelope.maxAccelMs2 * 0.5)
+    altitudeM = Math.min(state.envelope.maxAltitudeM, state.altitudeM + nextVz * TICK_SECONDS)
+    phase = abort ? 'abort' : 'arrived'
+    maneuver = abort ? 'abort' : 'arrived'
+    speaker = { active: false, spl1mDb: 0, cue: 'none' }
+  }
 
-  const altitudeM = order && !abort
-    ? order.altitudeM
-    : Math.min(state.envelope.maxAltitudeM, state.altitudeM + 4)
+  const droneVelMs = scale(sub(drone, state.drone), scale2 / TICK_SECONDS)
+  const verticalVelMs = (altitudeM - state.altitudeM) / TICK_SECONDS
+  const droneAccelMs2 = Math.hypot(
+    length(sub(droneVelMs, state.droneVelMs)) / TICK_SECONDS,
+    (verticalVelMs - state.verticalVelMs) / TICK_SECONDS,
+  )
 
-  const droneStep = (DRONE_SPEED_MS * TICK_SECONDS) / scale2
-  const toTarget = sub(target, state.drone)
-  const drone = length(toTarget) <= droneStep
-    ? target
-    : add(state.drone, scale(normalise(toTarget), droneStep))
-
-  // Seeded from the tick, so a state stepped twice gives the same answer and
-  // the playground can be scrubbed backwards and forwards.
-  const random = rng(world.seed + state.tick * 7919)
+  const shadowPos = (world.sunAzimuthRad != null && world.sunElevationRad != null)
+    ? groundShadowPosition(drone, altitudeM, world.sunAzimuthRad, world.sunElevationRad, scale2)
+    : null
+  const externalStartle = world.externalStartleTick != null && state.tick === world.externalStartleTick
 
   const maxStep = (MAX_SPEED_MS * TICK_SECONDS) / scale2
-  const animals: Animal[] = state.animals.map((animal) => {
-    const steer = accelerate(animal, state.animals, drone, altitudeM, world, random)
+  const spatialGrid = new SpatialGrid(state.animals.map(toVec), COMPANY_M / Math.max(scale2, 1))
+  const animals: Animal[] = state.animals.map((animal, index) => {
+    const { steer, arousal } = accelerate(
+      animal,
+      index,
+      state.animals,
+      spatialGrid,
+      drone,
+      droneVelMs,
+      altitudeM,
+      verticalVelMs,
+      droneAccelMs2,
+      wingman,
+      wingmanAltitudeM,
+      speaker,
+      shadowPos,
+      externalStartle,
+      state.tick,
+      world,
+      random,
+    )
 
-    let vx = (animal.vx + steer.x * ((WALK_MS * TICK_SECONDS) / scale2)) * DAMPING
-    let vy = (animal.vy + steer.y * ((WALK_MS * TICK_SECONDS) / scale2)) * DAMPING
+    let vx = (animal.vx + steer.x * ((WALK_MS * animal.paceFactor * TICK_SECONDS) / scale2)) * DAMPING
+    let vy = (animal.vy + steer.y * ((WALK_MS * animal.paceFactor * TICK_SECONDS) / scale2)) * DAMPING
 
+    const animalMaxStep = maxStep * (animal.sizeClass === 'juvenile' ? 0.72 : 1.0)
     const speed = Math.hypot(vx, vy)
-    if (speed > maxStep) {
-      vx = (vx / speed) * maxStep
-      vy = (vy / speed) * maxStep
+    if (speed > animalMaxStep) {
+      vx = (vx / speed) * animalMaxStep
+      vy = (vy / speed) * animalMaxStep
     }
 
     return {
+      ...animal,
       x: animal.x + vx,
       y: animal.y + vy,
+      prevVx: animal.vx,
+      prevVy: animal.vy,
       vx,
       vy,
-      // How much this animal changed its mind, smoothed. This is the signal
-      // `distress.ts` reads to tell a frightened animal from a brisk one.
-      turn: smoothTurn(animal.turn, { x: animal.vx, y: animal.vy }, { x: vx, y: vy }),
-      flighty: animal.flighty,
+      arousal,
+      turn: smoothTurn(animal.turn, { x: animal.vx, y: animal.vy }, { x: vx, y: vy }, 0.25, TICK_SECONDS),
     }
   })
 
@@ -510,12 +1018,36 @@ export function step(state: SimState): SimState {
     ? 0
     : (animals.reduce((sum, a) => sum + Math.hypot(a.vx, a.vy), 0) / animals.length) * scale2 / TICK_SECONDS
 
-  // Slant range, so height counts as distance. Same measure the envelope's
-  // standoff rule is written in.
-  const closestApproachM = animals.length === 0
-    ? Number.POSITIVE_INFINITY
-    : Math.hypot(Math.min(...animals.map(a => distance(toVec(a), drone))) * scale2, altitudeM)
+  // Slant range and received SPL at the nearest animal.
+  let closestApproachM = Number.POSITIVE_INFINITY
+  let nearestPos = centroid(animals.map(toVec))
+  for (const a of animals) {
+    const groundM = distance(toVec(a), drone) * scale2
+    const slant = Math.hypot(groundM, altitudeM)
+    if (slant < closestApproachM) {
+      closestApproachM = slant
+      nearestPos = toVec(a)
+    }
+  }
 
+  const driverSplDb = receivedSplDb(
+    drone,
+    altitudeM,
+    nearestPos,
+    scale2,
+    {
+      horizontalVelMs: droneVelMs,
+      verticalVelMs,
+      accelMs2: droneAccelMs2,
+      windMs: world.windMs,
+      speakerSpl1mDb: speaker.active ? speaker.spl1mDb : 0,
+      surface: world.surface,
+    },
+  )
+  const stepSplDb = fleetOrder
+    ? combineSplDb([driverSplDb, fleetOrder.wingman.receivedSplDb])
+    : driverSplDb
+  const droneSpeedMs = length(droneVelMs)
   const driving = status === 'driving'
 
   return {
@@ -523,18 +1055,33 @@ export function step(state: SimState): SimState {
     tick: state.tick + 1,
     animals,
     drone,
+    droneVelMs,
     altitudeM,
+    verticalVelMs,
+    wingman,
+    wingmanAltitudeM,
+    pincerAngleDeg,
+    obstacles: activeObstacles,
+    phase,
+    maneuver,
+    speaker,
+    receivedSplDb: Number(stepSplDb.toFixed(1)),
+    peakReceivedSplDb: Number(Math.max(state.peakReceivedSplDb, stepSplDb).toFixed(1)),
+    peakDroneSpeedMs: Number(Math.max(state.peakDroneSpeedMs, droneSpeedMs).toFixed(2)),
     status,
     abort,
     standoffM: order?.standoffM ?? state.standoffM,
-    distress: order?.distress ?? assessDistress(tracksOf(animals), scale2, TICK_SECONDS),
+    distress: order?.distress ?? assessDistress(tracksOf(animals), scale2, TICK_SECONDS, {
+      maxWalkMs: state.envelope.maxMobSpeedMs,
+      boltSpeedMs: state.envelope.boltSpeedMs,
+      drone,
+      altitudeM,
+    }),
     peakAltitudeM: Math.max(state.peakAltitudeM, altitudeM),
     easeOffs: state.memory.easeOffs,
     mobSpeedMs,
     peakMobSpeedMs: Math.max(state.peakMobSpeedMs, mobSpeedMs),
     closestApproachM: Math.min(state.closestApproachM, closestApproachM),
-    // The clock stops when the move does. A mob standing in the destination
-    // block is not still being driven.
     driveMinutes: driving ? ((state.tick + 1) * TICK_SECONDS) / 60 : state.driveMinutes,
     stragglers: animals.filter(a => pointInRing(toVec(a), world.fromBlock)).length,
   }
@@ -548,8 +1095,16 @@ export interface SimOutcome {
   closestApproachM: number
   /** The highest the aircraft had to climb to keep the mob settled. */
   peakAltitudeM: number
+  /** Peak received A-weighted sound level at the nearest animal, dB(A). */
+  peakReceivedSplDb: number
+  /** Peak horizontal drone speed commanded during the move, m/s. */
+  peakDroneSpeedMs: number
   /** How many separate times it had to ease off. */
   easeOffs: number
+  /** Total directional speaker cues emitted. */
+  speakerCues: number
+  /** Observed flight-zone radius once the mob began moving calmly. */
+  observedFlightZoneM: number
   /** The worst individual distress reading seen across the move. */
   peakDistress: number
   stragglers: number
@@ -564,10 +1119,6 @@ export interface SimOutcome {
 
 /**
  * Run a world to a conclusion.
- *
- * `maxTicks` is a backstop, not the normal exit: a move that neither arrives
- * nor aborts inside it is itself a result worth seeing, and the returned
- * status says which of the three happened.
  */
 export function run(world: World, maxTicks = 1800): SimOutcome {
   let state = createSim(world)
@@ -587,7 +1138,11 @@ export function run(world: World, maxTicks = 1800): SimOutcome {
     peakMobSpeedMs: Number(state.peakMobSpeedMs.toFixed(2)),
     closestApproachM: Number(state.closestApproachM.toFixed(1)),
     peakAltitudeM: Number(state.peakAltitudeM.toFixed(1)),
+    peakReceivedSplDb: Number(state.peakReceivedSplDb.toFixed(1)),
+    peakDroneSpeedMs: Number(state.peakDroneSpeedMs.toFixed(2)),
     easeOffs: state.memory.easeOffs,
+    speakerCues: state.memory.speakerCueCount,
+    observedFlightZoneM: state.memory.observedFlightZoneM,
     peakDistress: Number(peakDistress.toFixed(3)),
     stragglers: state.stragglers,
     arrived,
@@ -597,6 +1152,59 @@ export function run(world: World, maxTicks = 1800): SimOutcome {
     corridor: state.corridor,
     state,
   }
+}
+
+/**
+ * Run a world while recording the black-box narrative timeline and per-animal
+ * veterinary health/lameness telemetry, returning both `SimOutcome` and a
+ * regulator-ready `MoveWelfareReport`.
+ */
+export function runWithReport(world: World, maxTicks = 1800): {
+  outcome: SimOutcome
+  report: MoveWelfareReport
+  timeline: string
+} {
+  let state = createSim(world)
+  const recorder = new FlightRecorder()
+  const telemetry = createTelemetry(state)
+  let peakDistress = 0
+
+  recorder.record(state, TICK_SECONDS)
+
+  while (state.tick < maxTicks && state.status === 'driving') {
+    state = step(state)
+    peakDistress = Math.max(peakDistress, state.distress.peak)
+    updateTelemetry(telemetry, state, TICK_SECONDS)
+    recorder.record(state, TICK_SECONDS)
+  }
+
+  const arrived = state.animals.filter(a => pointInRing(toVec(a), world.toBlock)).length
+  const outcome: SimOutcome = {
+    status: state.status,
+    ticks: state.tick,
+    driveMinutes: Number(state.driveMinutes.toFixed(2)),
+    peakMobSpeedMs: Number(state.peakMobSpeedMs.toFixed(2)),
+    closestApproachM: Number(state.closestApproachM.toFixed(1)),
+    peakAltitudeM: Number(state.peakAltitudeM.toFixed(1)),
+    peakReceivedSplDb: Number(state.peakReceivedSplDb.toFixed(1)),
+    peakDroneSpeedMs: Number(state.peakDroneSpeedMs.toFixed(2)),
+    easeOffs: state.memory.easeOffs,
+    speakerCues: state.memory.speakerCueCount,
+    observedFlightZoneM: state.memory.observedFlightZoneM,
+    peakDistress: Number(peakDistress.toFixed(3)),
+    stragglers: state.stragglers,
+    arrived,
+    abortReason: state.abort?.reason ?? '',
+    abortKind: state.abort?.kind ?? '',
+    standoffM: state.standoffM,
+    corridor: state.corridor,
+    state,
+  }
+
+  const timeline = recorder.formatTimeline()
+  const report = buildWelfareReport(outcome, telemetry, timeline ? timeline.split('\n') : [])
+
+  return { outcome, report, timeline }
 }
 
 /** Clearance from the mob to the nearest hazard right now, in metres. */

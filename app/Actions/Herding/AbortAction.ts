@@ -43,8 +43,29 @@ export default new Action({
         : Response.json({ success: false, message: 'Invalid move ID.' }, { status: 422, headers: PRIVATE_JSON })
     }
 
+    const optNum = (key: string): number | undefined => {
+      const raw = request.get(key)
+      if (raw == null || raw === '')
+        return undefined
+      const v = Number(raw)
+      return Number.isFinite(v) && v >= 0 ? v : undefined
+    }
+    const telemetry = {
+      peakMobSpeedMs: optNum('peak_mob_speed_ms'),
+      driveMinutes: optNum('drive_minutes'),
+      closestApproachM: optNum('closest_approach_m'),
+      peakAltitudeM: optNum('peak_altitude_m'),
+      peakDistress: optNum('peak_distress'),
+      peakReceivedSplDb: optNum('peak_received_spl_db'),
+      easeOffs: optNum('ease_offs'),
+      speakerCues: optNum('speaker_cues'),
+      observedFlightZoneM: optNum('observed_flight_zone_m'),
+      stragglers: optNum('head_stragglers'),
+    }
+    const hasTelemetry = Object.values(telemetry).some(v => v !== undefined)
+
     const reason = String(request.get('reason') ?? 'Stopped from the dashboard.').trim().slice(0, 300)
-    const result = await abortMove(ownedIds, moveId, reason)
+    const result = await abortMove(ownedIds, moveId, reason, new Date(), hasTelemetry ? telemetry : undefined)
 
     if (wantsHtml(request))
       return seeOther(result.ok ? '/dashboard/herding?ok=aborted' : '/dashboard/herding?e=abort', request)

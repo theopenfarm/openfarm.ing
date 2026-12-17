@@ -40,11 +40,33 @@
         <div class="flex flex-wrap gap-x-5 gap-y-2">
           <span class="flex gap-1.5 items-center"><span class="herd-key-animal legend-swatch"></span>An animal</span>
           <span class="flex gap-1.5 items-center"><span class="herd-key-flighty legend-swatch"></span>A flighty one</span>
+          @if (run.world.juvenileShare)
+            <span class="flex gap-1.5 items-center"><span class="herd-key-juvenile legend-swatch"></span>Young at foot</span>
+          @endif
+          @if (run.world.immobileCount)
+            <span class="flex gap-1.5 items-center"><span class="herd-key-immobile legend-swatch"></span>Stationary / lame</span>
+          @endif
+          @if (run.world.defensiveCount)
+            <span class="flex gap-1.5 items-center"><span class="herd-key-defensive legend-swatch"></span>Defensive animal</span>
+          @endif
           <span class="flex gap-1.5 items-center"><span class="herd-key-drone legend-swatch"></span>The aircraft</span>
+          @if (run.world.fleet)
+            <span class="flex gap-1.5 items-center"><span class="herd-key-wingman legend-swatch"></span>Flank-guard wingman</span>
+          @endif
           <span class="flex gap-1.5 items-center"><span class="herd-key-standoff legend-swatch"></span>Standoff it is holding</span>
           <span class="flex gap-1.5 items-center"><span class="herd-key-altitude legend-swatch"></span>How much of that is height</span>
+          <span class="flex gap-1.5 items-center"><span class="herd-key-trail legend-swatch"></span>Flight arc trail</span>
           @if (run.world.hazards.length > 0)
             <span class="flex gap-1.5 items-center"><span class="herd-key-hazard legend-swatch"></span>Ground to keep them off</span>
+          @endif
+          @if (run.world.airspaceObstacles && run.world.airspaceObstacles.length > 0)
+            <span class="flex gap-1.5 items-center"><span class="herd-key-airspace legend-swatch"></span>3D airspace obstacle</span>
+          @endif
+          @if (run.world.humanVisit)
+            <span class="flex gap-1.5 items-center"><span class="herd-key-human legend-swatch"></span>Person / dog present</span>
+          @endif
+          @if (run.world.gateStatus === 'closed')
+            <span class="flex gap-1.5 items-center"><span class="herd-key-closed-gate legend-swatch"></span>Closed gate</span>
           @endif
         </div>
         <p class="mt-3 max-w-[62ch]">
@@ -97,9 +119,21 @@
         <figcaption class="flex flex-wrap gap-x-5 gap-y-1 mt-2 text-[0.78rem] text-[var(--text-2)]">
           <span class="flex gap-1.5 items-center"><span class="herd-key-speed legend-swatch"></span>Mob speed</span>
           <span class="flex gap-1.5 items-center"><span class="herd-key-height legend-swatch"></span>Aircraft height</span>
+          <span class="flex gap-1.5 items-center"><span class="herd-key-noise legend-swatch"></span>Received noise (dB)</span>
           <span>Dotted lines are the limits.</span>
         </figcaption>
       </figure>
+
+      @if (run.timeline && run.timeline.length > 0)
+        <details class="mt-6 herd-timeline">
+          <summary>Stockdog maneuver timeline ({{ run.timeline.length }} events)</summary>
+          <ul class="herd-timeline-list telemetry">
+            @foreach (run.timeline as line)
+              <li>{{ line }}</li>
+            @endforeach
+          </ul>
+        </details>
+      @endif
     </div>
   </div>
 </section>

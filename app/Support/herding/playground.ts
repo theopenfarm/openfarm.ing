@@ -15,11 +15,13 @@
 
 import type { SimState, World } from './sim'
 import type { Envelope } from './envelope'
-import { envelopeFor } from './envelope'
+import { pointInRing, vec } from './geometry'
 import { renderHerdMap, renderTrace, sampleFrames } from './herdmap'
 import { corridorClearanceM } from './planner'
-import { createSim, step, TICK_SECONDS } from './sim'
+import { FlightRecorder } from './recorder'
+import { createSim, step, TICK_SECONDS, worldEnvelope } from './sim'
 import { scenario, scenarios } from './scenarios'
+import { buildWelfareReport } from './welfare-report'
 
 export interface Reading {
   label: string
@@ -56,6 +58,10 @@ export interface PlaygroundRun {
   head: number
   arrived: number
   stragglers: number
+  /** Deterministic ISDS-inspired Stockmanship Score (0 to 100). */
+  stockmanshipScore: number
+  /** Compact deterministic stockdog narrative timeline entries. */
+  timeline: string[]
   /** Every scenario, for the picker. */
   others: { slug: string, name: string, current: boolean }[]
 }
@@ -88,6 +94,8 @@ export interface RunAggregates {
   peakAltitude: number
   peakDistress: number
   peakAgitated: number
+  peakSplDb: number
+  peakDroneSpeedMs: number
   closest: number
 }
 
@@ -97,6 +105,8 @@ export interface ScenarioRun {
   last: SimState
   /** Computed across every tick, not just the drawn ones. */
   aggregates: RunAggregates
+  /** Compact black-box stockdog narrative timeline. */
+  timeline: string[]
 }
 
 /**
@@ -123,6 +133,8 @@ export interface ScenarioRun {
  */
 export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
   let state = createSim(world)
+  const recorder = new FlightRecorder()
+  recorder.record(state, TICK_SECONDS)
 
   const frames: SimState[] = [state]
   let stride = 1
@@ -133,16 +145,21 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
     peakAltitude: state.altitudeM,
     peakDistress: 0,
     peakAgitated: 0,
+    peakSplDb: state.receivedSplDb,
+    peakDroneSpeedMs: 0,
     closest: state.closestApproachM,
   }
 
   while (state.tick < MAX_TICKS && state.status === 'driving') {
     state = step(state)
+    recorder.record(state, TICK_SECONDS)
 
     aggregates.peakSpeed = Math.max(aggregates.peakSpeed, state.mobSpeedMs)
     aggregates.peakAltitude = Math.max(aggregates.peakAltitude, state.altitudeM)
     aggregates.peakDistress = Math.max(aggregates.peakDistress, state.distress.peak)
     aggregates.peakAgitated = Math.max(aggregates.peakAgitated, state.distress.ratio)
+    aggregates.peakSplDb = Math.max(aggregates.peakSplDb, state.peakReceivedSplDb)
+    aggregates.peakDroneSpeedMs = Math.max(aggregates.peakDroneSpeedMs, state.peakDroneSpeedMs)
     aggregates.closest = Math.min(aggregates.closest, state.closestApproachM)
 
     if (++since >= stride) {
@@ -167,7 +184,8 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
   if (frames[frames.length - 1] !== state)
     frames[frames.length - 1] = state
 
-  return { frames, last: state, aggregates }
+  const timelineText = recorder.formatTimeline()
+  return { frames, last: state, aggregates, timeline: timelineText ? timelineText.split('\n') : [] }
 }
 
 /**
@@ -221,23 +239,13 @@ export function playgroundRun(slug: string): PlaygroundRun | null {
   if (!world)
     return null
 
-  const envelope = envelopeFor(world.profile)
-  const { frames, last, aggregates } = runScenario(world)
+  const envelope = worldEnvelope(world)
+  const { frames, last, aggregates, timeline } = runScenario(world)
   const sampled = sampleFrames(frames, FRAME_TARGET)
 
-  const { peakSpeed, peakAltitude, peakDistress, peakAgitated, closest } = aggregates
+  const { peakSpeed, peakAltitude, peakDistress, peakAgitated, peakSplDb, peakDroneSpeedMs, closest } = aggregates
 
-  const arrived = last.animals.filter((animal) => {
-    const ring = world.toBlock
-    let inside = false
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [xi, yi] = ring[i]!
-      const [xj, yj] = ring[j]!
-      if ((yi > animal.y) !== (yj > animal.y) && animal.x < ((xj - xi) * (animal.y - yi)) / (yj - yi) + xi)
-        inside = !inside
-    }
-    return inside
-  }).length
+  const arrived = last.animals.filter(animal => pointInRing(vec(animal.x, animal.y), world.toBlock)).length
 
   const clearance = corridorClearanceM(
     last.corridor,
@@ -288,8 +296,22 @@ export function playgroundRun(slug: string): PlaygroundRun | null {
       note: 'A score out of one, from how that animal was moving. This is the reading the mob average cannot see.',
     },
     {
+      label: 'Loudest at the nearest animal',
+      value: `${peakSplDb.toFixed(1)} dB(A)`,
+      limit: `${envelope.maxReceivedSplDb} dB(A)`,
+      breached: stoppedBy === 'acoustic',
+      note: 'Estimated A-weighted rotor and speaker sound level at the nearest animal, including climb thrust, acceleration, and wind.',
+    },
+    {
+      label: 'Fastest the aircraft flew',
+      value: `${peakDroneSpeedMs.toFixed(1)} m/s`,
+      limit: `${envelope.maxRetreatSpeedMs} m/s cap`,
+    },
+    {
       label: 'Times it eased off',
       value: String(last.memory.easeOffs),
+      limit: `${envelope.maxEaseOffs} max`,
+      breached: stoppedBy === 'stress_budget',
     },
     {
       label: 'Time under pressure',
@@ -305,6 +327,38 @@ export function playgroundRun(slug: string): PlaygroundRun | null {
       value: Number.isFinite(clearance) ? `${clearance.toFixed(0)} m` : 'no hazard',
     })
   }
+
+  const report = buildWelfareReport(
+    {
+      status: last.status,
+      ticks: last.tick,
+      driveMinutes: Number(last.driveMinutes.toFixed(2)),
+      peakMobSpeedMs: Number(peakSpeed.toFixed(2)),
+      closestApproachM: Number(closest.toFixed(1)),
+      peakAltitudeM: Number(peakAltitude.toFixed(1)),
+      peakReceivedSplDb: Number(peakSplDb.toFixed(1)),
+      peakDroneSpeedMs: Number(peakDroneSpeedMs.toFixed(2)),
+      easeOffs: last.memory.easeOffs,
+      speakerCues: last.memory.speakerCueCount,
+      observedFlightZoneM: last.memory.observedFlightZoneM,
+      peakDistress: Number(peakDistress.toFixed(3)),
+      stragglers: last.stragglers,
+      arrived,
+      abortReason: last.abort?.reason ?? '',
+      abortKind: last.abort?.kind ?? '',
+      standoffM: last.standoffM,
+      corridor: last.corridor,
+      state: last,
+    },
+    undefined,
+    timeline,
+  )
+
+  readings.unshift({
+    label: 'Stockmanship score',
+    value: `${report.stockmanshipScore} / 100`,
+    note: 'Deterministic score across arrival completeness, standoff margin, acoustic quietness, calm distress, and walk smoothness.',
+  })
 
   const verdict = last.status === 'arrived'
     ? `${arrived} of ${world.head} on the new block after ${minutes(last.driveMinutes)}.`
@@ -334,9 +388,15 @@ export function playgroundRun(slug: string): PlaygroundRun | null {
           values: sampled.map(frame => frame.altitudeM),
           limit: envelope.maxAltitudeM,
         },
+        {
+          key: 'noise',
+          label: 'Received noise',
+          values: sampled.map(frame => frame.receivedSplDb),
+          limit: envelope.maxReceivedSplDb,
+        },
       ],
       {
-        title: `Mob speed against its ${envelope.maxMobSpeedMs} m/s limit, and aircraft height against the ${envelope.maxAltitudeM} m ceiling, across the whole move`,
+        title: `Mob speed (${envelope.maxMobSpeedMs} m/s limit), aircraft height (${envelope.maxAltitudeM} m ceiling), and received noise (${envelope.maxReceivedSplDb} dB limit) across the whole move`,
         ticks: last.tick,
       },
     ),
@@ -345,6 +405,8 @@ export function playgroundRun(slug: string): PlaygroundRun | null {
     head: world.head,
     arrived,
     stragglers: last.stragglers,
+    stockmanshipScore: report.stockmanshipScore,
+    timeline,
     others: scenarios.map(other => ({
       slug: other.slug,
       name: other.name,

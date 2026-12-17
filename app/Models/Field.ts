@@ -116,5 +116,38 @@ export default defineModel({
       validation: { rule: schema.string().max(8000) },
       factory: faker => seed.boundary(faker),
     },
+
+    /**
+     * Recorded hazards on or bordering this parcel: roads, watercourses, bogs,
+     * steep banks. JSON array of `{ label, kind, ring: [[x, y], ...] }`.
+     *
+     * Stored on the block so `planMove` automatically pulls real exclusions
+     * into every proposed corridor rather than starting from an empty list.
+     */
+    exclusions: {
+      required: false,
+      order: 9,
+      fillable: true,
+      default: '[]',
+      validation: { rule: schema.string().max(20000) },
+      factory: () => '[]',
+    },
+
+    /**
+     * Surveyed gate openings connecting this parcel to neighbouring blocks.
+     * JSON array of `{ to_field_id, x, y, width_m, label }`.
+     *
+     * Once a holding has walked its fences and recorded gates, both the
+     * corridor planner and the overnight rotation job only route through real
+     * openings instead of guessing the midpoint between centroids.
+     */
+    gates: {
+      required: false,
+      order: 10,
+      fillable: true,
+      default: '[]',
+      validation: { rule: schema.string().max(12000) },
+      factory: () => '[]',
+    },
   },
 })

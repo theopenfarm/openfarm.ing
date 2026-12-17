@@ -22,5 +22,5 @@ export default defineEvents({
    * dashboard refresh.
    */
   'herdmove:created': [],
-  'herdmove:updated': [],
+  'herdmove:updated': ['LogHerdMoveAlert'],
 })

@@ -267,16 +267,24 @@ export function flownOn(faker: Faker): string {
  * nonsense to anybody who keeps stock - so they are drawn together from one
  * table rather than independently.
  */
-const MOBS: { species: string, mobClass: string, label: string }[] = [
-  { species: 'cattle', mobClass: 'dairy cows', label: 'milkers' },
-  { species: 'cattle', mobClass: 'in-calf heifers', label: 'heifers' },
-  { species: 'cattle', mobClass: 'weaned calves', label: 'weanlings' },
-  { species: 'cattle', mobClass: 'suckler cows with calves', label: 'sucklers' },
-  { species: 'cattle', mobClass: 'dry cows', label: 'dry cows' },
-  { species: 'sheep', mobClass: 'ewes with lambs', label: 'ewes' },
-  { species: 'sheep', mobClass: 'store lambs', label: 'store lambs' },
-  { species: 'sheep', mobClass: 'ewe hoggets', label: 'hoggets' },
-  { species: 'goats', mobClass: 'milking does', label: 'does' },
+const MOBS: {
+  species: string
+  mobClass: string
+  label: string
+  profile: 'calm' | 'standard' | 'shy'
+  hasYoung: boolean
+  pregnant: boolean
+  lactatingDairy: boolean
+}[] = [
+  { species: 'cattle', mobClass: 'dairy cows', label: 'milkers', profile: 'calm', hasYoung: false, pregnant: false, lactatingDairy: true },
+  { species: 'cattle', mobClass: 'in-calf heifers', label: 'heifers', profile: 'standard', hasYoung: false, pregnant: true, lactatingDairy: false },
+  { species: 'cattle', mobClass: 'weaned calves', label: 'weanlings', profile: 'shy', hasYoung: false, pregnant: false, lactatingDairy: false },
+  { species: 'cattle', mobClass: 'suckler cows with calves', label: 'sucklers', profile: 'shy', hasYoung: true, pregnant: false, lactatingDairy: false },
+  { species: 'cattle', mobClass: 'dry cows', label: 'dry cows', profile: 'calm', hasYoung: false, pregnant: false, lactatingDairy: false },
+  { species: 'sheep', mobClass: 'ewes with lambs', label: 'ewes', profile: 'shy', hasYoung: true, pregnant: false, lactatingDairy: false },
+  { species: 'sheep', mobClass: 'store lambs', label: 'store lambs', profile: 'standard', hasYoung: false, pregnant: false, lactatingDairy: false },
+  { species: 'sheep', mobClass: 'ewe hoggets', label: 'hoggets', profile: 'standard', hasYoung: false, pregnant: false, lactatingDairy: false },
+  { species: 'goats', mobClass: 'milking does', label: 'does', profile: 'standard', hasYoung: false, pregnant: false, lactatingDairy: true },
 ]
 
 let currentMob = MOBS[0]!
@@ -285,8 +293,9 @@ let lastHerdName = ''
 
 /**
  * Draws the mob template first when `name` is built (attribute order 1 in
- * `Herd.ts`), so `species` (order 3) and `mob_class` (order 4) always agree
- * with the name on the same row rather than lagging by one record.
+ * `Herd.ts`), so `species` (order 3), `mob_class` (order 4) and the welfare
+ * flags always agree with the name on the same row rather than lagging by one
+ * record.
  */
 export function herdName(faker: Faker): string {
   currentMob = pick(faker, MOBS)
@@ -309,6 +318,22 @@ export function herdSpecies(faker: Faker): string {
 /** Reads back the draw `herdName` / `herdSpecies` made, the way `findingLabel` does. */
 export function mobClass(): string {
   return currentMob.mobClass
+}
+
+export function herdPressureProfile(): 'calm' | 'standard' | 'shy' {
+  return currentMob.profile
+}
+
+export function herdHasYoung(): boolean {
+  return currentMob.hasYoung
+}
+
+export function herdHeavilyPregnant(): boolean {
+  return currentMob.pregnant
+}
+
+export function herdLactatingDairy(): boolean {
+  return currentMob.lactatingDairy
 }
 
 const HERD_MOVE_NOTES = [

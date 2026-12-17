@@ -5,7 +5,7 @@ import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
 import Herd from '../Models/Herd'
 import HerdMove from '../Models/HerdMove'
-import { expireStaleMoves, planMove } from '../Support/herding/moves'
+import { expireStaleMoves, parseGates, planMove } from '../Support/herding/moves'
 
 /**
  * Propose the rotation moves each grazing holding is due, overnight.
@@ -110,12 +110,56 @@ export default new Job({
             occupied.add(toId)
         }
 
+        const fieldsById = new Map(fields.map(field => [Number(field.id), field]))
+
+        const herdsByField = new Map<number, any[]>()
+        for (const h of allHerds) {
+          const fid = Number(h.field_id)
+          if (fid > 0)
+            herdsByField.set(fid, [...(herdsByField.get(fid) ?? []), h])
+        }
+
+        // Check whether a candidate destination borders another block holding a
+        // rival breeding male (prevents fence-fighting between bulls/rams).
+        const bordersRivalMale = (candidateField: any, movingHerd: any): boolean => {
+          if (!movingHerd?.has_breeding_male)
+            return false
+          const neighbourIds = parseGates(candidateField?.gates).map(g => g.toFieldId)
+          for (const nid of neighbourIds) {
+            if (nid === Number(movingHerd.field_id))
+              continue
+            const neighbours = herdsByField.get(nid) ?? []
+            if (neighbours.some(n => Boolean(n.has_breeding_male) && String(n.species) === String(movingHerd.species)))
+              return true
+          }
+          return false
+        }
+
         for (const herd of herds) {
+          if (Boolean(herd.birthing_active))
+            continue
           if (!(await isDue(herd, capability)))
             continue
 
-          const destination = fields.find(field =>
-            Number(field.id) !== Number(herd.field_id) && !occupied.has(Number(field.id)))
+          const currentField = fieldsById.get(Number(herd.field_id))
+          const surveyedGates = currentField ? parseGates(currentField.gates) : []
+
+          // Prefer an unoccupied neighbouring block connected by a surveyed
+          // gate without bordering a rival breeding male.
+          let destination = surveyedGates
+            .map(gate => fieldsById.get(gate.toFieldId))
+            .find(field =>
+              field
+              && Number(field.id) !== Number(herd.field_id)
+              && !occupied.has(Number(field.id))
+              && !bordersRivalMale(field, herd))
+
+          if (!destination && surveyedGates.length === 0) {
+            destination = fields.find(field =>
+              Number(field.id) !== Number(herd.field_id)
+              && !occupied.has(Number(field.id))
+              && !bordersRivalMale(field, herd))
+          }
 
           if (!destination)
             continue
@@ -162,17 +206,17 @@ async function isDue(herd: { id?: unknown }, capability: { cadence_days?: unknow
   const cadence = Number.isFinite(days) && days > 0 ? days : 14
   const now = Date.now()
 
-  const recentAbort = await HerdMove
+  const recentFinished = await HerdMove
     .where('herd_id', Number(herd.id))
-    .where('status', 'aborted')
+    .whereIn('status', ['aborted', 'complete'])
     .orderByDesc('id')
     .first() as any
 
-  if (recentAbort?.completed_at) {
-    const abortedAt = new Date(String(recentAbort.completed_at)).getTime()
-    const restMinutes = Number(recentAbort.rest_after_minutes ?? 120)
+  if (recentFinished?.completed_at) {
+    const finishedAt = new Date(String(recentFinished.completed_at)).getTime()
+    const restMinutes = Number(recentFinished.rest_after_minutes ?? 120)
     const restMs = (Number.isFinite(restMinutes) && restMinutes > 0 ? restMinutes : 120) * 60_000
-    if (Number.isFinite(abortedAt) && abortedAt + restMs > now)
+    if (Number.isFinite(finishedAt) && finishedAt + restMs > now)
       return false
   }
 

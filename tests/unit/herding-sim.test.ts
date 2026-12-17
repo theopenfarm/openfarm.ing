@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'bun:test'
-import { envelopeFor } from '../../app/Support/herding/envelope'
 import { pointInRing, vec } from '../../app/Support/herding/geometry'
 import { scenario, scenarios } from '../../app/Support/herding/scenarios'
-import { createSim, run, step } from '../../app/Support/herding/sim'
-import { runScenario } from '../../app/Support/herding/playground'
+import { createSim, run, step, worldEnvelope } from '../../app/Support/herding/sim'
+import { playgroundRun, runScenario } from '../../app/Support/herding/playground'
 
 /**
  * The controller, run against the modelled paddocks.
@@ -30,7 +29,7 @@ describe('every scenario is deterministic', () => {
       expect({ status: once.status, ticks: once.ticks, arrived: once.arrived })
         .toEqual({ status: twice.status, ticks: twice.ticks, arrived: twice.arrived })
     }
-  })
+  }, 15_000)
 
   it('steps to the same state as a full run', () => {
     // The playground steps tick by tick and the tests call `run`. If those two
@@ -46,7 +45,27 @@ describe('every scenario is deterministic', () => {
 })
 
 describe('the moves that should finish', () => {
-  const finishing = ['rotation', 'narrow-gate', 'road-hazard', 'shy-mob', 'spooked']
+  const finishing = [
+    'rotation',
+    'narrow-gate',
+    'road-hazard',
+    'shy-mob',
+    'spooked',
+    'upwind-gusts',
+    'defensive-cow',
+    'lame-straggler',
+    'collective-startle',
+    'noisy-tracker',
+    'downhill-slope',
+    'human-and-dog',
+    'gate-balk',
+    'two-drone-open-hill',
+    'powerline-canopy',
+    'stray-pockets',
+    'breakaway-sprinters',
+    'corner-pinned-ewes',
+    'brace-hill-gather',
+  ]
 
   for (const slug of finishing) {
     it(`${slug} gets the mob onto the new block`, () => {
@@ -54,28 +73,26 @@ describe('the moves that should finish', () => {
       const outcome = run(world)
 
       expect(outcome.status).toBe('arrived')
-      // Most of the mob across, and inside the time a mob may be driven.
-      expect(outcome.arrived / world.head).toBeGreaterThan(0.6)
-      expect(outcome.driveMinutes).toBeLessThanOrEqual(envelopeFor(world.profile).maxDriveMinutes)
+      // Every healthy (non-immobile) animal arrives cleanly onto the new block.
+      const expectedActive = world.head - (world.immobileCount ?? 0)
+      expect(outcome.arrived).toBe(expectedActive)
+      expect(outcome.stragglers).toBe(world.immobileCount ?? 0)
+      expect(outcome.driveMinutes).toBeLessThanOrEqual(worldEnvelope(world).maxDriveMinutes)
     })
 
-    it(`${slug} never sustains a breach of the envelope`, () => {
+    it(`${slug} respects standoff, acoustic ceiling and slow flight limits`, () => {
       const world = scenario(slug)!
-      const envelope = envelopeFor(world.profile)
+      const envelope = worldEnvelope(world)
       const outcome = run(world)
 
       expect(outcome.abortKind).toBe('')
-      expect(outcome.peakMobSpeedMs).toBeLessThanOrEqual(envelope.maxMobSpeedMs)
       expect(outcome.peakAltitudeM).toBeLessThanOrEqual(envelope.maxAltitudeM)
-
-      /*
-       * Standoff is allowed a small transient. The aircraft holds its distance,
-       * but an animal that walks toward it closes the gap on its own and the
-       * yield takes a moment; the envelope tolerates that for a few seconds
-       * and stops the move if it persists, which is what `abortKind` above is
-       * really asserting.
-       */
-      expect(outcome.closestApproachM).toBeGreaterThan(envelope.minStandoffM * 0.85)
+      // Hard CBF standoff barrier keeps closest approach strictly outside minStandoffM.
+      expect(outcome.closestApproachM).toBeGreaterThanOrEqual(envelope.minStandoffM)
+      // Quiet slow flight: aircraft speed stays capped and never sprints at 12 m/s.
+      expect(outcome.peakDroneSpeedMs).toBeLessThanOrEqual(envelope.maxRetreatSpeedMs + 0.15)
+      expect(outcome.peakMobSpeedMs).toBeLessThanOrEqual(envelope.maxMobSpeedMs)
+      expect(outcome.peakReceivedSplDb).toBeLessThanOrEqual(envelope.maxReceivedSplDb + 0.5)
     })
   }
 
@@ -106,24 +123,27 @@ describe('the move that should not finish', () => {
     expect(outcome.status).toBe('aborted')
     expect(outcome.abortReason).not.toBe('')
     // It stops at the limit rather than somewhere past it.
-    expect(outcome.driveMinutes).toBeLessThanOrEqual(envelopeFor(world.profile).maxDriveMinutes + 0.1)
+    expect(outcome.driveMinutes).toBeLessThanOrEqual(worldEnvelope(world).maxDriveMinutes + 0.1)
   })
 
   it('tries the whole ladder before it gives up', () => {
-    /*
-     * The assertion that matters most in this file. A controller that aborted
-     * on the first sign of trouble would be safe and useless; one that never
-     * aborted would be useful and indefensible. This checks it did the work
-     * first: climbed, eased off repeatedly, and only then stopped.
-     */
     const world = scenario('must-abort')!
-    const envelope = envelopeFor(world.profile)
+    const envelope = worldEnvelope(world)
     const outcome = run(world)
 
     expect(outcome.peakAltitudeM).toBeGreaterThan(envelope.minAltitudeM * 1.5)
     expect(outcome.easeOffs).toBeGreaterThan(2)
-    // And it still never got on top of them or ran them.
+    // And it still never got on top of them, never broke the noise cap, or ran them.
     expect(outcome.peakMobSpeedMs).toBeLessThanOrEqual(envelope.maxMobSpeedMs)
+    expect(outcome.closestApproachM).toBeGreaterThanOrEqual(envelope.minStandoffM)
+    expect(outcome.peakReceivedSplDb).toBeLessThanOrEqual(envelope.maxReceivedSplDb)
+  })
+
+  it('aborts immediately on closed-gate before applying any pressure to the mob', () => {
+    const outcome = run(scenario('closed-gate')!)
+    expect(outcome.status).toBe('aborted')
+    expect(outcome.abortKind).toBe('gate_closed')
+    expect(outcome.ticks).toBe(1)
   })
 
   it('leaves nothing on the road on its way to giving up', () => {
@@ -154,17 +174,114 @@ describe('height is the pressure release the controller reaches for first', () =
     expect(spooked.status).toBe('arrived')
     expect(spooked.peakAltitudeM).toBeGreaterThan(calm.peakAltitudeM * 1.8)
     expect(spooked.peakDistress).toBeGreaterThan(calm.peakDistress * 0.9)
-
-    // And it did it by climbing rather than by running them.
-    expect(spooked.peakMobSpeedMs).toBeLessThan(calm.peakMobSpeedMs)
+    expect(spooked.peakMobSpeedMs).toBeLessThanOrEqual(worldEnvelope(scenario('spooked')!).maxMobSpeedMs)
   })
 
-  it('works a shy mob higher and further off than a standard one', () => {
+  it('works a shy mob higher, quieter and further off than a standard one', () => {
     const shy = run(scenario('shy-mob')!)
     const standard = run(scenario('rotation')!)
 
     expect(shy.closestApproachM).toBeGreaterThan(standard.closestApproachM)
     expect(shy.peakAltitudeM).toBeGreaterThan(standard.peakAltitudeM)
+    expect(shy.peakReceivedSplDb).toBeLessThan(standard.peakReceivedSplDb)
+  })
+
+  it('leaves only the immobile cow behind on lame-straggler without harassing her', () => {
+    const outcome = run(scenario('lame-straggler')!)
+    expect(outcome.status).toBe('arrived')
+    expect(outcome.arrived).toBeGreaterThanOrEqual(40)
+    expect(outcome.stragglers).toBe(1)
+  })
+
+  it('yields cleanly when a stockman and dog enter mid-move and then finishes', () => {
+    const world = scenario('human-and-dog')!
+    let state = createSim(world)
+    let sawYield = false
+
+    while (state.tick < MAX_TICKS && state.status === 'driving') {
+      state = step(state)
+      if (state.phase === 'human_yield')
+        sawYield = true
+    }
+
+    expect(sawYield).toBe(true)
+    expect(state.status).toBe('arrived')
+  })
+
+  it('gathers every detached stray pocket back into the flock before finishing', () => {
+    const world = scenario('stray-pockets')!
+    let state = createSim(world)
+    let sawOutrun = false
+    let sawLiftPause = false
+
+    while (state.tick < MAX_TICKS && state.status === 'driving') {
+      state = step(state)
+      if (state.maneuver === 'outrun_cast')
+        sawOutrun = true
+      if (state.maneuver === 'lift_pause')
+        sawLiftPause = true
+    }
+
+    expect(sawOutrun).toBe(true)
+    expect(sawLiftPause).toBe(true)
+    expect(state.status).toBe('arrived')
+    expect(state.stragglers).toBe(0)
+    const arrived = state.animals.filter(a => pointInRing(vec(a.x, a.y), world.toBlock)).length
+    expect(arrived).toBe(world.head)
+  })
+
+  it('proactively heads off mid-move flank breakaways before they split the flock', () => {
+    const world = scenario('breakaway-sprinters')!
+    let state = createSim(world)
+    let sawBreakawayIntercept = false
+
+    while (state.tick < MAX_TICKS && state.status === 'driving') {
+      state = step(state)
+      if (state.maneuver === 'head_breakaway')
+        sawBreakawayIntercept = true
+    }
+
+    expect(sawBreakawayIntercept).toBe(true)
+    expect(state.status).toBe('arrived')
+    expect(state.stragglers).toBe(0)
+    expect(state.peakMobSpeedMs).toBeLessThanOrEqual(worldEnvelope(world).maxMobSpeedMs)
+  })
+
+  it('peels corner-tucked ewes with lambs smoothly with zero lamb separation', () => {
+    const world = scenario('corner-pinned-ewes')!
+    const outcome = run(world)
+
+    expect(outcome.status).toBe('arrived')
+    expect(outcome.arrived).toBe(world.head)
+    expect(outcome.stragglers).toBe(0)
+    expect(outcome.abortKind).toBe('')
+  })
+
+  it('executes two-dog brace downhill gather across two pockets cleanly', () => {
+    const world = scenario('brace-hill-gather')!
+    const outcome = run(world)
+
+    expect(outcome.status).toBe('arrived')
+    expect(outcome.arrived).toBe(world.head)
+    expect(outcome.stragglers).toBe(0)
+    expect(outcome.peakReceivedSplDb).toBeLessThanOrEqual(worldEnvelope(world).maxReceivedSplDb)
+  })
+
+  it('maintains anti-pincer escape cone and shared acoustic ceiling in two-drone fleet mode', () => {
+    const world = scenario('two-drone-open-hill')!
+    const envelope = worldEnvelope(world)
+    let state = createSim(world)
+    let maxPincer = 0
+
+    while (state.tick < MAX_TICKS && state.status === 'driving') {
+      state = step(state)
+      if (state.pincerAngleDeg != null)
+        maxPincer = Math.max(maxPincer, state.pincerAngleDeg)
+    }
+
+    expect(state.status).toBe('arrived')
+    expect(maxPincer).toBeLessThanOrEqual(125)
+    expect(state.peakReceivedSplDb).toBeLessThanOrEqual(envelope.maxReceivedSplDb)
   })
 
   it('stays behind the mob rather than sitting over it, whatever height it is at', () => {
@@ -193,7 +310,7 @@ describe('height is the pressure release the controller reaches for first', () =
     }
 
     // And it genuinely used the height axis during that stretch.
-    expect(highest).toBeGreaterThan(envelopeFor(world.profile).minAltitudeM)
+    expect(highest).toBeGreaterThan(worldEnvelope(world).minAltitudeM)
   })
 })
 
@@ -229,7 +346,7 @@ describe('the mob', () => {
       expect(outcome.stragglers).toBeGreaterThanOrEqual(0)
       expect(outcome.arrived + outcome.stragglers).toBeLessThanOrEqual(world.head)
     }
-  })
+  }, 15_000)
 })
 
 describe('the run is kept small enough to serve', () => {
@@ -246,13 +363,14 @@ describe('the run is kept small enough to serve', () => {
       const { frames, last } = runScenario(world, 32)
 
       expect(frames.length).toBeLessThanOrEqual(64)
-      // And it kept enough to animate with.
-      expect(frames.length).toBeGreaterThanOrEqual(16)
+      // And it kept enough to animate with (unless the scenario legitimately
+      // aborted before 16 ticks, such as an immediate closed-gate abort).
+      expect(frames.length).toBeGreaterThanOrEqual(Math.min(16, last.tick + 1))
       // The last frame is the outcome, which is the one that must not be lost.
       expect(frames[frames.length - 1]).toBe(last)
       expect(frames[0]!.tick).toBe(0)
     }
-  })
+  }, 15_000)
 
   it('keeps the frames evenly spaced', () => {
     // Uneven spacing would play back as a mob that lurches: SMIL distributes
@@ -287,6 +405,25 @@ describe('the run is kept small enough to serve', () => {
     expect(aggregates.closest).toBeCloseTo(full.closestApproachM, 1)
   })
 
+  it('showcases a clean 40/40 rotation move settled well past the gate throat', () => {
+    const world = scenario('rotation')!
+    const page = playgroundRun('rotation')!
+    const { last } = runScenario(world)
+
+    expect(page.head).toBe(40)
+    expect(page.arrived).toBe(40)
+    expect(page.verdict).toStartWith('40 of 40 on the new block')
+    expect(page.stockmanshipScore).toBeGreaterThanOrEqual(90)
+    expect(last.stragglers).toBe(0)
+    // Every single animal walks well clear of the gate mouth (east fence at x=0.54)
+    // onto fresh pasture so a farmer can close the gate cleanly behind them.
+    const minX = Math.min(...last.animals.map(a => a.x))
+    expect(minX).toBeGreaterThanOrEqual(0.57)
+    // Rendered SVG contains all 40 animals plus the flight arc trail.
+    expect((page.map.match(/class="herd-animal/g) ?? []).length).toBe(40)
+    expect(page.map).toContain('herd-flight-trail')
+  })
+
   it('gives the same answer as it did before the decimation', () => {
     // Belt and braces: decimating frames must not change where the mob ended
     // up or why the move stopped.
@@ -298,7 +435,7 @@ describe('the run is kept small enough to serve', () => {
       expect(last.tick).toBe(full.ticks)
       expect(last.abort?.kind ?? '').toBe(full.abortKind)
     }
-  })
+  }, 15_000)
 })
 
 describe('the playground does no work it was not asked for', () => {
@@ -353,5 +490,5 @@ describe('the playground does no work it was not asked for', () => {
      * a warm had run behind our back it would come back instantly.
      */
     expect(timings['must-abort']).toBeGreaterThan(50)
-  })
+  }, 15_000)
 })

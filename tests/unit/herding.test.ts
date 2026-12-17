@@ -1,13 +1,49 @@
 import { describe, expect, it } from 'bun:test'
+import {
+  combineSplDb,
+  distanceCompensatedSpeakerSplDb,
+  downwashGroundSpeedMs,
+  isQuietHours,
+  livestockPerceivedSplDb,
+  maxQuietClimbRateMs,
+  maxShearSafeAltitudeM,
+  minDownwashSafeAltitudeM,
+  receivedSplDb,
+  sourceRotorSplDb,
+  thermalContrastSigmaM,
+  windAcousticStandoffBonusM,
+  windAtAltitudeMs,
+} from '../../app/Support/herding/acoustics'
 import { assessDistress, DISTRESS_THRESHOLD, smoothTurn } from '../../app/Support/herding/distress'
-import { assess, ENVELOPES, envelopeFor } from '../../app/Support/herding/envelope'
-import { distanceToNearestRing, pointInRing, vec } from '../../app/Support/herding/geometry'
+import {
+  assess,
+  assessPreflightWelfare,
+  ENVELOPES,
+  envelopeFor,
+  temperatureHumidityIndex,
+} from '../../app/Support/herding/envelope'
+import { assessFailsafe, planQuietDetourRth } from '../../app/Support/herding/failsafe'
+import { commandFleet, freshFleetMemory, MAX_PINCER_ANGLE_RAD } from '../../app/Support/herding/fleet'
+import { distanceToNearestRing, outwardNormalFromRing, pointInRing, SpatialGrid, vec } from '../../app/Support/herding/geometry'
 import { renderHerdMap, renderTrace, sampleFrames } from '../../app/Support/herding/herdmap'
-import { metresPerUnitFor } from '../../app/Support/herding/moves'
-import { corridorClearanceM, planCorridor } from '../../app/Support/herding/planner'
-import { createSim } from '../../app/Support/herding/sim'
+import { verifyAcrossSeeds } from '../../app/Support/herding/monte-carlo'
+import {
+  analyseHerdWelfareTrends,
+  envelopeContextForHerd,
+  findSurveyedGate,
+  metresPerUnitFor,
+  parseExclusions,
+  parseGates,
+  parseWeatherFromRequest,
+} from '../../app/Support/herding/moves'
+import { chooseBestFlankArc, dogStyleFor, minObservationAltitudeM } from '../../app/Support/herding/pilot'
+import { corridorClearanceM, planChainedCorridor, planCorridor, shortestGatePath } from '../../app/Support/herding/planner'
+import { playgroundRun } from '../../app/Support/herding/playground'
+import { OPEN_CATEGORY_MAX_AGL_M, toFlightSetpoint } from '../../app/Support/herding/setpoint'
+import { createSim, runWithReport } from '../../app/Support/herding/sim'
 import { scenario } from '../../app/Support/herding/scenarios'
 import { expiryFrom, hasExpired, isTerminal, transition } from '../../app/Support/herding/state'
+import { TrackFilter } from '../../app/Support/herding/tracker'
 
 /**
  * The rules that keep a drone off somebody's animals.
@@ -398,5 +434,533 @@ describe('the words a refusal uses', () => {
     // stop it, and the refusal is where they find that out.
     expect(transition('planned', 'abort').error).toContain('rejected')
     expect(transition('planned', 'start').error).toContain('authorised')
+  })
+})
+
+describe('aeroacoustics and quiet flight physics', () => {
+  it('penalises violent climb thrust and straight-down BVI slap', () => {
+    const hover = sourceRotorSplDb({ horizontalVelMs: vec(0, 0), verticalVelMs: 0, accelMs2: 0 })
+    const gentleClimb = sourceRotorSplDb({ horizontalVelMs: vec(0, 0), verticalVelMs: 0.6, accelMs2: 0.2 })
+    const hardClimb = sourceRotorSplDb({ horizontalVelMs: vec(0, 0), verticalVelMs: 4.0, accelMs2: 1.5 })
+    const straightDown = sourceRotorSplDb({ horizontalVelMs: vec(0, 0), verticalVelMs: -0.9, accelMs2: 0 })
+    const glidingDescent = sourceRotorSplDb({ horizontalVelMs: vec(1.0, 0), verticalVelMs: -0.9, accelMs2: 0 })
+
+    expect(hardClimb).toBeGreaterThan(gentleClimb + 6)
+    expect(gentleClimb).toBeGreaterThan(hover)
+    expect(straightDown).toBeGreaterThan(glidingDescent + 2)
+  })
+
+  it('models downwind sound carry as louder than upwind and widens standoff', () => {
+    const drone = vec(0.3, 0.5)
+    const animal = vec(0.4, 0.5)
+    const downwind = receivedSplDb(drone, 25, animal, METRES_PER_UNIT, {
+      horizontalVelMs: vec(0, 0),
+      verticalVelMs: 0,
+      accelMs2: 0,
+      windMs: vec(6, 0),
+    })
+    const upwind = receivedSplDb(drone, 25, animal, METRES_PER_UNIT, {
+      horizontalVelMs: vec(0, 0),
+      verticalVelMs: 0,
+      accelMs2: 0,
+      windMs: vec(-6, 0),
+    })
+
+    expect(downwind).toBeGreaterThan(upwind + 4)
+    expect(windAcousticStandoffBonusM(drone, animal, vec(6, 0))).toBeGreaterThan(3)
+    expect(windAcousticStandoffBonusM(drone, animal, vec(-6, 0))).toBe(0)
+  })
+
+  it('bounds climb rate to respect the quiet SPL ceiling and recognises Nachtruhe', () => {
+    const tightClimb = maxQuietClimbRateMs(22, vec(0, 0), 0.2, 47, 2.0, 2.0)
+    const highClimb = maxQuietClimbRateMs(80, vec(0, 0), 0.2, 55, 2.0, 0)
+    expect(tightClimb).toBeLessThan(highClimb)
+    expect(isQuietHours(23)).toBe(true)
+    expect(isQuietHours(4)).toBe(true)
+    expect(isQuietHours(10)).toBe(false)
+  })
+})
+
+describe('species, vulnerability flags and preflight welfare gates', () => {
+  it('tightens envelopes for sheep with young, lactating dairy cows and horses', () => {
+    const base = envelopeFor('standard')
+    const ewesWithLambs = envelopeFor('standard', { species: 'sheep', hasYoungAtFoot: true })
+    const dairy = envelopeFor('calm', { species: 'cattle', lactatingDairy: true })
+    const horses = envelopeFor('standard', { species: 'horses' })
+
+    expect(ewesWithLambs.minStandoffM).toBeGreaterThan(base.minStandoffM)
+    expect(ewesWithLambs.maxMobSpeedMs).toBeLessThanOrEqual(1.05)
+    expect(ewesWithLambs.allowSpeaker).toBe(false)
+    expect(dairy.maxMobSpeedMs).toBeLessThanOrEqual(1.05)
+    expect(horses.minStandoffM).toBeGreaterThanOrEqual(60)
+    expect(horses.requireHabituation).toBe(true)
+  })
+
+  it('blocks unhabituated horses, severe heat stress, icy ground, low light and high wind', () => {
+    const horseEnv = envelopeFor('standard', { species: 'horses' })
+    expect(assessPreflightWelfare(horseEnv, { species: 'horses', droneHabituated: false }).ok).toBe(false)
+    expect(assessPreflightWelfare(horseEnv, { species: 'horses', droneHabituated: true }).ok).toBe(true)
+
+    const standard = envelopeFor('standard')
+    expect(temperatureHumidityIndex(30, 70)).toBeGreaterThan(78)
+    expect(assessPreflightWelfare(standard, { weather: { temperatureC: 30, humidityPercent: 70 } }).ok).toBe(false)
+    expect(assessPreflightWelfare(standard, { weather: { windGustMs: 12 } }).ok).toBe(false)
+    expect(assessPreflightWelfare(standard, { weather: { ground: 'icy' } }).ok).toBe(false)
+    expect(assessPreflightWelfare(standard, { weather: { lowLight: true } }).ok).toBe(false)
+    expect(assessPreflightWelfare(standard, { weather: { temperatureC: 16, humidityPercent: 55, windSpeedMs: 3, ground: 'dry' } }).ok).toBe(true)
+  })
+
+  it('catches chronic on-off harassment via leaky-bucket debt and new welfare breaches', () => {
+    const memory: Record<string, number> = {}
+    const agitated = {
+      closestApproachM: 40,
+      distressRatio: 0.25,
+      mobSpeedMs: 1,
+      driveMinutes: 2,
+      animals: [vec(0.5, 0.5), vec(0.51, 0.5), vec(0.5, 0.51)],
+      exclusions: [],
+      metresPerUnit: METRES_PER_UNIT,
+    }
+    const calm = { ...agitated, distressRatio: 0 }
+
+    // 40 ticks distressed, 1 tick calm, repeat: consecutive timer resets each
+    // cycle, but leaky-bucket distressDebt still catches chronic harassment.
+    let breach = null
+    for (let cycle = 0; cycle < 4 && !breach; cycle++) {
+      for (let t = 0; t < 40 && !breach; t++)
+        breach = assess(agitated, ENVELOPES.standard, memory)
+      if (!breach)
+        breach = assess(calm, ENVELOPES.standard, memory)
+    }
+    expect(breach?.kind).toBe('distress')
+
+    // Stress budget breach on excessive ease-offs.
+    expect(assess({ ...calm, easeOffs: ENVELOPES.shy.maxEaseOffs + 1 }, ENVELOPES.shy, {})?.kind).toBe('stress_budget')
+  })
+})
+
+describe('advanced distress and planner checks', () => {
+  it('catches a collective stampede even when >50% run together at the same speed', () => {
+    const stampede = Array.from({ length: 20 }, (_, i) => ({
+      position: vec(0.5 + i * 0.002, 0.5),
+      velocity: vec(2.6 / METRES_PER_UNIT, 0),
+      prevVelocity: vec(0.4 / METRES_PER_UNIT, 0),
+      turnRate: 0.1,
+    }))
+    const reading = assessDistress(stampede, METRES_PER_UNIT, 1, {
+      maxWalkMs: 1.6,
+      boltSpeedMs: 2.4,
+    })
+    expect(reading.ratio).toBeGreaterThan(0.5)
+    expect(reading.startleRatio).toBeGreaterThan(0.5)
+  })
+
+  it('pushes waypoints perpendicularly off long headland roads and bends around interior ponds', () => {
+    const longRoad: [number, number][] = [[0.02, 0.02], [0.98, 0.02], [0.98, 0.07], [0.02, 0.07]]
+    const normal = outwardNormalFromRing(vec(0.15, 0.09), longRoad)
+    // Outward normal from the south edge of a northern road points straight south (+y).
+    expect(normal.y).toBeGreaterThan(0.95)
+
+    const west: [number, number][] = [[0.05, 0.1], [0.44, 0.1], [0.44, 0.9], [0.05, 0.9]]
+    const east: [number, number][] = [[0.56, 0.1], [0.95, 0.1], [0.95, 0.9], [0.56, 0.9]]
+    const midPond: [number, number][] = [[0.64, 0.44], [0.72, 0.44], [0.72, 0.56], [0.64, 0.56]]
+    const corridor = planCorridor({
+      fromBlock: west,
+      toBlock: east,
+      gate: { x: 0.5, y: 0.5 },
+      exclusions: [midPond],
+      metresPerUnit: METRES_PER_UNIT,
+      head: 50,
+    })
+    expect(corridorClearanceM(corridor, [midPond], METRES_PER_UNIT)).toBeGreaterThan(20)
+  })
+
+  it('parses parcel exclusions, surveyed gates and herd envelope context cleanly', () => {
+    const ex = parseExclusions(JSON.stringify([{ label: 'Road', ring: SQUARE }]))
+    expect(ex.length).toBe(1)
+
+    const gates = parseGates(JSON.stringify([{ to_field_id: 7, x: 0.5, y: 0.48, width_m: 16 }]))
+    expect(gates.length).toBe(1)
+    expect(findSurveyedGate(gates, [], 3, 7)?.widthM).toBe(16)
+
+    const ctx = envelopeContextForHerd({ species: 'sheep', has_young_at_foot: 1, observed_flight_zone_m: 95 })
+    expect(ctx.species).toBe('sheep')
+    expect(ctx.hasYoungAtFoot).toBe(true)
+    expect(ctx.observedFlightZoneM).toBe(95)
+  })
+})
+
+describe('Round 2: livestock audiograms, Kalman tracker, failsafe, ENU setpoint, fleet and trends', () => {
+  it('models species audiograms, jerk whine, energetic summing and distance-compensated speaker gain', () => {
+    const steady = sourceRotorSplDb({ horizontalVelMs: vec(1, 0), verticalVelMs: 0, accelMs2: 0.2, jerkMs3: 0 })
+    const jerky = sourceRotorSplDb({ horizontalVelMs: vec(1, 0), verticalVelMs: 0, accelMs2: 0.2, jerkMs3: 2.5 })
+    expect(jerky).toBeGreaterThan(steady + 1.5)
+
+    expect(livestockPerceivedSplDb(45, 'horses', 0)).toBeGreaterThan(livestockPerceivedSplDb(45, 'cattle', 0))
+    expect(combineSplDb([45, 45])).toBeCloseTo(48.0, 0)
+
+    const nearGain = distanceCompensatedSpeakerSplDb(25, 42, 53, 43)
+    const farGain = distanceCompensatedSpeakerSplDb(65, 38, 53, 43)
+    expect(farGain).toBeGreaterThan(nearGain)
+    expect(distanceCompensatedSpeakerSplDb(25, 52, 53, 43)).toBe(0)
+  })
+
+  it('smooths jitter, rejects ID-swap teleports and coasts brief occlusions in TrackFilter', () => {
+    const filter = new TrackFilter({ alpha: 0.25, beta: 0.1, maxPlausibleSpeedMs: 6.5, maxCoastSeconds: 3 })
+    filter.update([{ id: 1, position: vec(0.5, 0.5), velocity: vec(0.001, 0), turnRate: 0 }], METRES_PER_UNIT, 1)
+
+    // Inject an impossible 20 m single-tick ID-swap teleport: must be rejected.
+    const jump = filter.update([{ id: 1, position: vec(0.55, 0.5), velocity: vec(0.05, 0), turnRate: 0 }], METRES_PER_UNIT, 1)
+    expect(jump.rejectedJumps).toBe(1)
+    expect(jump.tracks[0]!.position.x).toBeLessThan(0.51)
+
+    // Drop the track for 2 ticks: must coast smoothly rather than disappearing.
+    const coast = filter.update([], METRES_PER_UNIT, 1)
+    expect(coast.coastingCount).toBe(1)
+    expect(coast.tracks.length).toBe(1)
+  })
+
+  it('plans quiet detour RTH outside the herd and triggers calm handoff before critical battery or C2 loss', () => {
+    const mob = [vec(0.5, 0.5), vec(0.51, 0.5), vec(0.5, 0.51)]
+    const rth = planQuietDetourRth(vec(0.2, 0.5), vec(0.8, 0.5), mob, [], 25, 110, 2.8, METRES_PER_UNIT)
+    expect(rth.detoured).toBe(true)
+    expect(rth.waypoints.length).toBe(3)
+
+    const linkLost = assessFailsafe({
+      drone: vec(0.2, 0.5),
+      dock: vec(0.8, 0.5),
+      altitudeM: 25,
+      animals: mob,
+      exclusions: [],
+      minStandoffM: 25,
+      maxAltitudeM: 110,
+      maxRetreatSpeedMs: 2.8,
+      metresPerUnit: METRES_PER_UNIT,
+      batteryPercent: 80,
+      heartbeatAgeSeconds: 20,
+    })
+    expect(linkLost.action).toBe('quiet_detour_rth')
+
+    const lowBatt = assessFailsafe({
+      drone: vec(0.2, 0.5),
+      dock: vec(0.8, 0.5),
+      altitudeM: 25,
+      animals: mob,
+      exclusions: [],
+      minStandoffM: 25,
+      maxAltitudeM: 110,
+      maxRetreatSpeedMs: 2.8,
+      metresPerUnit: METRES_PER_UNIT,
+      batteryPercent: 25,
+      windMs: vec(-6, 0),
+      heartbeatAgeSeconds: 0.5,
+    })
+    expect(lowBatt.action).toBe('quiet_detour_rth')
+  })
+
+  it('clamps ENU flight setpoints to the 120 m Open-category ceiling and geofence', () => {
+    const env = envelopeFor('standard')
+    const sp = toFlightSetpoint(
+      {
+        moveTo: vec(0.99, 0.99),
+        altitudeM: 160,
+        speedMs: 1.5,
+        verticalRateMs: 0.5,
+        standoffM: 30,
+        receivedSplDb: 45,
+        phase: 'drive',
+        speaker: { active: false, spl1mDb: 0, cue: 'none' },
+        visualStealth: { downwardLedsOff: true, strobeSuppressed: true },
+        distress: assessDistress([], METRES_PER_UNIT, 1),
+        abort: null,
+        arrived: false,
+      },
+      env,
+      {
+        metresPerUnit: METRES_PER_UNIT,
+        groundElevationM: 240,
+        geofence: SQUARE,
+        currentDrone: vec(0.5, 0.5),
+        currentAltitudeM: 109,
+        tickSeconds: 1,
+      },
+      vec(0.6, 0.5),
+    )
+
+    expect(sp.altitudeAglM).toBeLessThanOrEqual(OPEN_CATEGORY_MAX_AGL_M)
+    expect(sp.altitudeMslM).toBeCloseTo(240 + sp.altitudeAglM, 1)
+    expect(sp.clampedBy).toContain('geofence')
+    expect(sp.clampedBy).toContain('open_category_ceiling')
+    expect(sp.downwardLedsOff).toBe(true)
+  })
+
+  it('enforces anti-pincer angle, shared SPL and aircraft separation in cooperative fleet mode', () => {
+    const env = envelopeFor('standard')
+    const mem = freshFleetMemory(env)
+    const tracks = Array.from({ length: 12 }, (_, i) => ({
+      id: i + 1,
+      position: vec(0.5 + (i % 4) * 0.006, 0.5 + Math.floor(i / 4) * 0.006),
+      velocity: vec(0.001, 0),
+      turnRate: 0,
+    }))
+    const out = commandFleet(
+      {
+        tracks,
+        drone: vec(0.42, 0.5),
+        altitudeM: 26,
+        wingman: vec(0.52, 0.36),
+        wingmanAltitudeM: 42,
+        corridor: { points: [[0.45, 0.5], [0.8, 0.5]], width: 0.04 },
+        exclusions: [],
+        metresPerUnit: METRES_PER_UNIT,
+        tickSeconds: 1,
+        mobSpeedMs: 0.7,
+        driveMinutes: 1,
+      },
+      env,
+      mem,
+    )
+
+    expect(out.pincerAngleDeg).toBeLessThanOrEqual((MAX_PINCER_ANGLE_RAD * 180) / Math.PI + 5)
+    expect(out.combinedSplDb).toBeLessThanOrEqual(env.maxReceivedSplDb)
+    expect(out.aircraftSeparationM).toBeGreaterThanOrEqual(10)
+  })
+
+  it('recommends tightening pressure profile when recent moves show high ease-offs or aborts', () => {
+    const rough = analyseHerdWelfareTrends(
+      [
+        { status: 'aborted', easeOffs: 4, peakReceivedSplDb: 48, headBefore: 60, stragglers: 6 },
+        { status: 'complete', easeOffs: 4, peakReceivedSplDb: 49, headBefore: 60, stragglers: 4 },
+        { status: 'aborted', easeOffs: 5, peakReceivedSplDb: 47, headBefore: 60, stragglers: 8 },
+      ],
+      'standard',
+    )
+    expect(rough.recommendedProfile).toBe('shy')
+
+    const calm = analyseHerdWelfareTrends(
+      [
+        { status: 'complete', easeOffs: 0, peakReceivedSplDb: 42, headBefore: 60, stragglers: 0 },
+        { status: 'complete', easeOffs: 1, peakReceivedSplDb: 43, headBefore: 60, stragglers: 1 },
+        { status: 'complete', easeOffs: 0, peakReceivedSplDb: 42, headBefore: 60, stragglers: 0 },
+      ],
+      'standard',
+    )
+    expect(calm.recommendedProfile).toBeNull()
+    expect(calm.advisory).toContain('habituation')
+  })
+})
+
+describe('Round 3: wind shear, downwash, FOV, 3D obstacles, SpatialGrid, chained corridors, biology and reports', () => {
+  it('models boundary-layer wind shear, downwash dust floor, thermal crossover and camera FOV floor', () => {
+    const w10 = vec(5, 0)
+    const w80 = windAtAltitudeMs(w10, 80)
+    expect(w80.x).toBeGreaterThan(w10.x * 1.35)
+    expect(maxShearSafeAltitudeM(vec(7, 0), 9.0, 110, 20)).toBeLessThan(110)
+
+    expect(downwashGroundSpeedMs(10)).toBeGreaterThan(downwashGroundSpeedMs(30) * 2)
+    expect(minDownwashSafeAltitudeM(true)).toBeGreaterThan(minDownwashSafeAltitudeM(false))
+    expect(thermalContrastSigmaM(34, 0.9)).toBeGreaterThan(0.8)
+    expect(thermalContrastSigmaM(12, 0.4)).toBe(0)
+
+    expect(minObservationAltitudeM(140, 25, 70, 110)).toBeGreaterThan(45)
+  })
+
+  it('blocks active birthing mobs and tightens envelopes for breeding males', () => {
+    const env = envelopeFor('standard', { hasBreedingMale: true })
+    expect(env.minStandoffM).toBeGreaterThan(ENVELOPES.standard.minStandoffM)
+    expect(env.allowSpeaker).toBe(false)
+
+    const blocked = assessPreflightWelfare(ENVELOPES.standard, { birthingActive: true })
+    expect(blocked.ok).toBe(false)
+    expect(blocked.blockReasons[0]).toContain('calving or lambing')
+  })
+
+  it('finds multi-hop shortest gate paths and chains corridors across 3 paddocks', () => {
+    const b1: [number, number][] = [[0.05, 0.1], [0.30, 0.1], [0.30, 0.9], [0.05, 0.9]]
+    const b2: [number, number][] = [[0.35, 0.1], [0.65, 0.1], [0.65, 0.9], [0.35, 0.9]]
+    const b3: [number, number][] = [[0.70, 0.1], [0.95, 0.1], [0.95, 0.9], [0.70, 0.9]]
+
+    const path = shortestGatePath(1, 3, [
+      { fromFieldId: 1, toFieldId: 2, gate: vec(0.32, 0.5) },
+      { fromFieldId: 2, toFieldId: 3, gate: vec(0.68, 0.5) },
+    ])
+    expect(path?.fieldIds).toEqual([1, 2, 3])
+    expect(path?.gates.length).toBe(2)
+
+    const chained = planChainedCorridor([b1, b2, b3], path!.gates, METRES_PER_UNIT, { head: 60 })
+    expect(chained.points.length).toBeGreaterThanOrEqual(5)
+  })
+
+  it('enforces 3D airspace obstacle clearance in toFlightSetpoint and indexes points cleanly in SpatialGrid', () => {
+    const env = envelopeFor('standard')
+    const powerline: [number, number][] = [[0.48, 0.48], [0.52, 0.48], [0.52, 0.52], [0.48, 0.52]]
+    const sp = toFlightSetpoint(
+      {
+        moveTo: vec(0.5, 0.5),
+        altitudeM: 20,
+        speedMs: 1.0,
+        verticalRateMs: 0,
+        standoffM: 30,
+        receivedSplDb: 44,
+        phase: 'drive',
+        speaker: { active: false, spl1mDb: 0, cue: 'none' },
+        visualStealth: { downwardLedsOff: true, strobeSuppressed: true },
+        distress: assessDistress([], METRES_PER_UNIT, 1),
+        abort: null,
+        arrived: false,
+      },
+      env,
+      {
+        metresPerUnit: METRES_PER_UNIT,
+        currentDrone: vec(0.45, 0.5),
+        currentAltitudeM: 20,
+        tickSeconds: 1,
+        airspaceObstacles: [{ kind: 'powerline', ring: powerline, maxHeightM: 22, clearanceM: 16 }],
+      },
+    )
+    expect(sp.clampedBy).toContain('airspace_obstacle')
+
+    const pts = [vec(0.1, 0.1), vec(0.11, 0.11), vec(0.9, 0.9)]
+    const grid = new SpatialGrid(pts, 0.05)
+    expect(grid.queryIndices(vec(0.1, 0.1)).sort()).toEqual([0, 1])
+  })
+
+  it('produces a compliant welfare report with lameness flags, narrative timeline and clean Monte Carlo sweep', () => {
+    const { outcome, report, timeline } = runWithReport(scenario('lame-straggler')!)
+    expect(outcome.status).toBe('arrived')
+    expect(report.tierSchGCompliant).toBe(true)
+    expect(report.healthFlags.some(f => f.kind === 'immobile_or_lame')).toBe(true)
+    expect(timeline).toContain('[arrived')
+
+    const mc = verifyAcrossSeeds(scenario('road-hazard')!, { trials: 4, windJitterMs: 1.0, slopeJitterDeg: 1.5 })
+    expect(mc.roadTrespasses).toBe(0)
+    expect(mc.standoffBreaches).toBe(0)
+    expect(mc.obstacleBreaches).toBe(0)
+    expect(mc.arrivedCount).toBe(4)
+
+    const powerMc = verifyAcrossSeeds(scenario('powerline-canopy')!, { trials: 4, windJitterMs: 1.0 })
+    expect(powerMc.obstacleBreaches).toBe(0)
+    expect(powerMc.standoffBreaches).toBe(0)
+    expect(powerMc.arrivedCount).toBe(4)
+  })
+
+  it('orders altitude clamp before 3D obstacle check, guards tracker NaN, routes RTH clear of 3D obstacles, parses weather, and renders SVG layers', () => {
+    const env = envelopeFor('standard')
+    const powerline: [number, number][] = [[0.48, 0.48], [0.52, 0.48], [0.52, 0.52], [0.48, 0.52]]
+
+    // Controller requests 45 m AGL (above 22 m power line), but currentAltitudeM is 20 m so
+    // vertical_rate clamps true altAgl to ~21.1 m (BELOW 22+10 = 32 m). Setpoint MUST still
+    // trigger airspace_obstacle horizontal avoidance!
+    const sp = toFlightSetpoint(
+      {
+        moveTo: vec(0.5, 0.5),
+        altitudeM: 45,
+        speedMs: 1.0,
+        verticalRateMs: 1.1,
+        standoffM: 30,
+        receivedSplDb: 44,
+        phase: 'drive',
+        speaker: { active: false, spl1mDb: 0, cue: 'none' },
+        visualStealth: { downwardLedsOff: true, strobeSuppressed: true },
+        distress: assessDistress([], METRES_PER_UNIT, 1),
+        abort: null,
+        arrived: false,
+      },
+      env,
+      {
+        metresPerUnit: METRES_PER_UNIT,
+        currentDrone: vec(0.45, 0.5),
+        currentAltitudeM: 20,
+        tickSeconds: 1,
+        geofence: [[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]],
+        airspaceObstacles: [{ kind: 'powerline', ring: powerline, maxHeightM: 22, clearanceM: 16 }],
+      },
+    )
+    expect(sp.clampedBy).toContain('vertical_rate')
+    expect(sp.clampedBy).toContain('airspace_obstacle')
+
+    // RTH climbs above tall 3D obstacle when possible and accounts for per-leg wind.
+    const rth = planQuietDetourRth(
+      vec(0.1, 0.5),
+      vec(0.9, 0.5),
+      [vec(0.5, 0.5)],
+      [],
+      25,
+      110,
+      2.8,
+      METRES_PER_UNIT,
+      [{ kind: 'powerline', ring: powerline, maxHeightM: 52, clearanceM: 16 }],
+    )
+    expect(rth.altitudeM).toBeGreaterThanOrEqual(64)
+    expect(rth.detoured).toBe(true)
+
+    // Tracker rejects non-finite coordinates without poisoning output.
+    const filter = new TrackFilter()
+    const clean = filter.update(
+      [
+        { id: 1, position: vec(0.5, 0.5), velocity: vec(0.001, 0), turnRate: 0 },
+        { id: 2, position: vec(Number.NaN, 0.5), velocity: vec(0, 0), turnRate: 0 },
+      ],
+      METRES_PER_UNIT,
+      0.5,
+    )
+    expect(clean.tracks.length).toBe(1)
+    expect(Number.isFinite(clean.tracks[0]!.position.x)).toBe(true)
+
+    // Weather request parser sanitizes valid and invalid inputs.
+    const map = new Map<string, unknown>([
+      ['temperature_c', '29.5'],
+      ['humidity_percent', '75'],
+      ['wind_speed_ms', '6.2'],
+      ['ground', 'muddy'],
+      ['low_light', '1'],
+    ])
+    const w = parseWeatherFromRequest(k => map.get(k))
+    expect(w?.temperatureC).toBe(29.5)
+    expect(w?.ground).toBe('muddy')
+    expect(w?.lowLight).toBe(true)
+    expect(parseWeatherFromRequest(() => undefined)).toBeUndefined()
+
+    // SVG renderer draws 3D airspace obstacles, closed gate, flight trail, and unclipped viewBox.
+    const powerRun = playgroundRun('powerline-canopy')
+    expect(powerRun?.map).toContain('herd-airspace')
+    expect(powerRun?.map).toContain('herd-flight-trail')
+    expect(powerRun?.map).toContain('viewBox="-0.05 -0.05 1.10 1.10"')
+    const closedRun = playgroundRun('closed-gate')
+    expect(closedRun?.map).toContain('herd-gate-closed')
+    const humanRun = playgroundRun('human-and-dog')
+    expect(humanRun?.map).toContain('herd-human')
+  })
+
+  it('Round 4: selects strong-eye vs loose-eye dog style, scores 3-arc lookahead, computes Stockmanship Score, and records stockdog timeline', () => {
+    expect(dogStyleFor('sheep', envelopeFor('standard')).kind).toBe('strong_eye')
+    expect(dogStyleFor('cattle', envelopeFor('shy')).kind).toBe('strong_eye')
+    expect(dogStyleFor('cattle', envelopeFor('standard')).kind).toBe('loose_eye')
+
+    const obsRing: [number, number][] = [[0.40, 0.40], [0.46, 0.40], [0.46, 0.46], [0.40, 0.46]]
+    const chosen = chooseBestFlankArc(
+      [vec(0.43, 0.43), vec(0.32, 0.56), vec(0.32, 0.44)],
+      vec(0.30, 0.50),
+      vec(0.50, 0.50),
+      vec(1, 0),
+      [],
+      [{ kind: 'powerline', ring: obsRing, maxHeightM: 25, clearanceM: 16 }],
+      20,
+      METRES_PER_UNIT,
+    )
+    // Must reject (0.43, 0.43) inside the powerline obstacle.
+    expect(chosen.x).toBeLessThan(0.38)
+
+    const { report, timeline } = runWithReport(scenario('stray-pockets')!)
+    expect(report.tierSchGCompliant).toBe(true)
+    expect(report.stockmanshipScore).toBeGreaterThanOrEqual(80)
+    expect(report.scoreBreakdown.completeness).toBe(25)
+    expect(timeline).toContain('[outrun_cast')
+    expect(timeline).toContain('[lift_pause')
+
+    const strayPg = playgroundRun('stray-pockets')
+    expect(strayPg?.stockmanshipScore).toBeGreaterThanOrEqual(80)
+    expect(strayPg?.timeline.length).toBeGreaterThan(3)
+    expect(strayPg?.map).toContain('herd-flight-trail')
   })
 })

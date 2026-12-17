@@ -1,29 +1,18 @@
 /**
  * The playground's worlds.
  *
- * Six blocks of ground, each built to ask the controller one question. They
- * are the test suite and the public demonstration at once, which is the point:
- * a playground that only shows the controller succeeding is an advertisement,
- * and an advertisement is not evidence. Two of these are designed for it to
- * fail, and the page shows them failing.
+ * Ten modelled grazing scenarios, each built to ask the controller one real
+ * stockmanship or safety question. They are the regression test suite and the
+ * public demonstration at once: a playground that only shows easy successes is
+ * an advertisement, not evidence.
  *
  * Every world is deterministic. Same slug, same run, every time, so a figure
  * quoted from the playground and a figure asserted in a test cannot drift
- * apart - the same discipline `app/Support/content/demo-field.ts` keeps for
- * the arable side of the site.
- *
- * MODELLED ground and modelled animals. Not a customer's stock, and the page
- * says so wherever a number from it appears.
+ * apart.
  */
 
 import type { World } from './sim'
 
-/**
- * A grazing platform is a few hundred metres across, so one unit of normalised
- * space is 700 m. Standoff distances in the tens of metres are then a few
- * hundredths of a unit, which keeps the arithmetic well away from both ends of
- * floating point.
- */
 const METRES_PER_UNIT = 700
 
 /** The outer fence. Everything happens inside this. */
@@ -55,13 +44,7 @@ const EAST: [number, number][] = [
 /** The opening in the fence between them. */
 const GATE = { x: 0.50, y: 0.48 }
 
-/**
- * A road along the northern headland.
- *
- * The hazard that matters most on a real holding, and the reason the
- * `road-hazard` scenario exists. An animal on a road is the outcome this whole
- * capability is supposed to prevent, not cause.
- */
+/** A road along the northern headland. */
 const ROAD: [number, number][] = [
   [0.02, 0.02],
   [0.98, 0.01],
@@ -101,41 +84,50 @@ export const scenarios: World[] = [
     slug: 'rotation',
     name: 'The rotation move',
     brief:
-      'The everyday job. Forty head walked off a grazed block onto fresh cover, through a gate, with nothing in the way.',
+      'The everyday job. Forty head walked off a grazed block onto fresh cover, through a gate, with slow, quiet flight and nothing in the way.',
     extent: EXTENT,
     fromBlock: WEST,
     toBlock: EAST,
     gate: GATE,
+    gateWidthM: 28,
     hazards: [],
     metresPerUnit: METRES_PER_UNIT,
     head: 40,
     profile: 'standard',
+    species: 'cattle',
+    sunAzimuthRad: 2.3,
+    sunElevationRad: 0.72,
+    localHour: 9,
     seed: 20260824,
   },
   {
     slug: 'narrow-gate',
     name: 'The narrow gate',
     brief:
-      'The same move through a gap the mob has to funnel into one or two at a time. The front reaches fresh grass long before the back has moved, which is where a mob gets left behind.',
+      'Seventy head funnelling through a tight fence opening. The aircraft paces the queue so stock do not pile up against the gateposts, and stays behind the tail until they clear.',
     extent: EXTENT,
     fromBlock: NARROW_WEST,
     toBlock: NARROW_EAST,
     gate: { x: 0.50, y: 0.49 },
+    gateWidthM: 18,
     hazards: [],
     metresPerUnit: METRES_PER_UNIT,
     head: 70,
     profile: 'standard',
+    species: 'cattle',
+    localHour: 10,
     seed: 20260825,
   },
   {
     slug: 'road-hazard',
     name: 'The road on the headland',
     brief:
-      'A public road runs along the top of both blocks. The corridor has to be planned around it and the mob steered off it, because an animal on a road is the outcome this whole capability exists to prevent.',
+      'A public road runs along the top of both blocks and a bog sits in the target paddock. The corridor bends around both and the aircraft works the road-side flank so no animal reaches the tarmac.',
     extent: EXTENT,
     fromBlock: WEST,
     toBlock: EAST,
     gate: GATE,
+    gateWidthM: 28,
     hazards: [
       { ring: ROAD, label: 'Public road' },
       { ring: BOG, label: 'Wet hollow' },
@@ -143,64 +135,384 @@ export const scenarios: World[] = [
     metresPerUnit: METRES_PER_UNIT,
     head: 55,
     profile: 'standard',
+    species: 'cattle',
+    localHour: 8,
     seed: 20260826,
   },
   {
     slug: 'shy-mob',
     name: 'Ewes with lambs',
     brief:
-      'The same ground, a mob that will not take pressure. The shy envelope stands 40 m off, accepts a slower walk and gives up sooner, so the aircraft spends the move high and patient rather than close and quick.',
+      'Bonded ewe-and-lamb pairs that will not take pressure. The shy envelope keeps a quiet 47 dB(A) ceiling, flies under 1.1 m/s, holds extra height, and slows down so lambs stay at foot.',
     extent: EXTENT,
     fromBlock: WEST,
     toBlock: EAST,
     gate: GATE,
+    gateWidthM: 28,
     hazards: [],
     metresPerUnit: METRES_PER_UNIT,
     head: 90,
     profile: 'shy',
+    species: 'sheep',
+    vulnerabilities: { hasYoungAtFoot: true },
+    juvenileShare: 0.25,
+    localHour: 9,
     seed: 20260827,
   },
   {
     slug: 'spooked',
     name: 'One animal spooks',
     brief:
-      'A mob whose average speed never leaves the envelope while individual animals come apart inside it. The aircraft reads the individuals, climbs from 20 m to nearly 60 m to take the pressure off, and finishes the move. The mob average would not have shown any of it.',
+      'An ordinary mob with flighty individuals that break and spread alarm to their neighbours. The aircraft freezes pursuit, climbs quietly within the noise ceiling, holds calm until they settle, and finishes the move.',
     extent: EXTENT,
     fromBlock: WEST,
     toBlock: EAST,
     gate: GATE,
+    gateWidthM: 28,
     hazards: [],
     metresPerUnit: METRES_PER_UNIT,
     head: 120,
     profile: 'standard',
-    // A handful of flighty ones in an otherwise ordinary mob, which is what
-    // most mobs are. Watch the altitude trace rather than the speed trace: the
-    // mean speed never leaves the envelope, and the aircraft still ends up at
-    // three times its working height because individual animals kept breaking.
-    // Nothing in the mob average would have told you that.
+    species: 'cattle',
     skittish: 0.08,
+    localHour: 10,
     seed: 20260828,
   },
   {
     slug: 'must-abort',
     name: 'The move that should not finish',
     brief:
-      'A shy mob, a hundred and thirty head, and the only gate hard against a public road. There is no way to get them through inside the time a mob may be driven for, so the aircraft stops and asks for a person. Refusing the move is the correct answer here, and it is the one rung of the ladder a demonstration usually leaves out.',
+      'A shy mob of a hundred and thirty head with thirty per cent flighty stock and the only gate hard against a public road. Rather than repeatedly spooking them, the controller exhausts its stress budget and withdraws quietly.',
     extent: EXTENT,
     fromBlock: NARROW_WEST,
     toBlock: NARROW_EAST,
-    // The only opening is up in the corner, hard against the road. There is no
-    // corridor through it that keeps a mob this size clear, and the planner
-    // says so rather than drawing a tidy line and hoping.
     gate: { x: 0.50, y: 0.125 },
+    gateWidthM: 14,
     hazards: [
       { ring: ROAD, label: 'Public road' },
     ],
     metresPerUnit: METRES_PER_UNIT,
     head: 130,
     profile: 'shy',
+    species: 'sheep',
     skittish: 0.3,
+    localHour: 9,
     seed: 20260829,
+  },
+  {
+    slug: 'upwind-gusts',
+    name: 'Upwind gusts on a shy mob',
+    brief:
+      'A 5.5 m/s westerly wind carries rotor sound directly from the aircraft into a shy mob. The controller widens standoff automatically, caps airspeed to stay quiet, and walks them cleanly through the gate.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    hazards: [],
+    metresPerUnit: METRES_PER_UNIT,
+    head: 50,
+    profile: 'shy',
+    species: 'cattle',
+    windMs: { x: 5.5, y: 0.5 },
+    localHour: 11,
+    seed: 20260830,
+  },
+  {
+    slug: 'defensive-cow',
+    name: 'Defensive cow walks at the drone',
+    brief:
+      'Two protective cows turn and walk straight toward the aircraft. The controller detects the approach immediately, yields laterally and climbs quietly without ever breaking standoff.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    hazards: [],
+    metresPerUnit: METRES_PER_UNIT,
+    head: 45,
+    profile: 'standard',
+    species: 'cattle',
+    defensiveCount: 2,
+    localHour: 10,
+    seed: 20260831,
+  },
+  {
+    slug: 'lame-straggler',
+    name: 'One lame animal stays behind',
+    brief:
+      'One cow is stationary and will not leave the old block. The controller identifies her as immobile, walks the rest of the mob calmly across without harassing her, and reports her exact count.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    hazards: [],
+    metresPerUnit: METRES_PER_UNIT,
+    head: 42,
+    profile: 'standard',
+    species: 'cattle',
+    immobileCount: 1,
+    localHour: 9,
+    seed: 20260832,
+  },
+  {
+    slug: 'collective-startle',
+    name: 'Sudden external startle mid-move',
+    brief:
+      'A sudden external shock spooks the whole mob at once while crossing the paddock. Because distress checks absolute pace and acceleration rather than the median alone, the drone freezes immediately and lets them settle before resuming.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    hazards: [],
+    metresPerUnit: METRES_PER_UNIT,
+    head: 48,
+    profile: 'standard',
+    species: 'cattle',
+    externalStartleTick: 95,
+    localHour: 10,
+    seed: 20260833,
+  },
+  {
+    slug: 'noisy-tracker',
+    name: 'Jittery vision tracker with dropouts',
+    brief:
+      'Realistic 1.2 m detector position jitter and 8 per cent transient frame dropouts behind trees. The Kalman perception filter smooths noise, coasts occluded tracks, and inflates the standoff barrier without false distress aborts.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    hazards: [],
+    metresPerUnit: METRES_PER_UNIT,
+    head: 44,
+    profile: 'standard',
+    species: 'cattle',
+    trackerJitterM: 1.2,
+    trackerDropoutRate: 0.08,
+    localHour: 10,
+    seed: 20260834,
+  },
+  {
+    slug: 'downhill-slope',
+    name: 'Downhill grade onto fresh cover',
+    brief:
+      'A nine-degree downhill slope toward the gate where gravity pushes heavy cattle faster. The controller widens standoff and tightens walk pace automatically so stock never break into a downhill trot.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    hazards: [],
+    metresPerUnit: METRES_PER_UNIT,
+    head: 46,
+    profile: 'standard',
+    species: 'cattle',
+    terrainSlopeDeg: -9,
+    localHour: 9,
+    seed: 20260835,
+  },
+  {
+    slug: 'human-and-dog',
+    name: 'Stockman and dog enter mid-move',
+    brief:
+      'A farmer and herding dog step into the paddock halfway through the drive. The aircraft immediately mutes its speaker, climbs into human-yield hold, and only resumes once they clear.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    hazards: [],
+    metresPerUnit: METRES_PER_UNIT,
+    head: 40,
+    profile: 'standard',
+    species: 'cattle',
+    humanVisit: { startTick: 70, endTick: 105, position: { x: 0.42, y: 0.44 }, kind: 'human' },
+    localHour: 10,
+    seed: 20260836,
+  },
+  {
+    slug: 'gate-balk',
+    name: 'Hesitant mob balks at a narrow gate',
+    brief:
+      'Stock pause nervously right in front of an unfamiliar narrow gate. Rather than pushing inside standoff, the aircraft runs a gentle eye-catching sweep and pauses once the first leaders step through.',
+    extent: EXTENT,
+    fromBlock: NARROW_WEST,
+    toBlock: NARROW_EAST,
+    gate: { x: 0.50, y: 0.49 },
+    gateWidthM: 18,
+    hazards: [],
+    metresPerUnit: METRES_PER_UNIT,
+    head: 52,
+    profile: 'standard',
+    species: 'cattle',
+    gateBalkStrength: 0.65,
+    localHour: 10,
+    seed: 20260837,
+  },
+  {
+    slug: 'two-drone-open-hill',
+    name: 'Two-drone cooperative flank guard',
+    brief:
+      'A hundred and thirty head walked across a broad pasture with a rear Driver and a high Flank-Guard Wingman sharing one acoustic budget and a strict anti-pincer open escape cone.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 32,
+    hazards: [
+      { ring: ROAD, label: 'Public road' },
+    ],
+    metresPerUnit: METRES_PER_UNIT,
+    head: 130,
+    profile: 'standard',
+    species: 'cattle',
+    fleet: true,
+    localHour: 9,
+    seed: 20260838,
+  },
+  {
+    slug: 'closed-gate',
+    name: 'Closed gate verification abort',
+    brief:
+      'The gate latch was left shut before launch. The controller detects the closed gate immediately on tick one and aborts cleanly before applying any pressure to the herd.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    gateStatus: 'closed',
+    hazards: [],
+    metresPerUnit: METRES_PER_UNIT,
+    head: 40,
+    profile: 'standard',
+    species: 'cattle',
+    localHour: 9,
+    seed: 20260839,
+  },
+  {
+    slug: 'powerline-canopy',
+    name: 'Overhead power line and tall oak canopy',
+    brief:
+      'A 22 m overhead distribution line crosses the rear pasture and a tall oak stands beside the approach. The controller keeps clear of 3D airspace obstacles while walking the herd calmly across.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    hazards: [],
+    airspaceObstacles: [
+      {
+        kind: 'powerline',
+        ring: [[0.10, 0.25], [0.16, 0.25], [0.16, 0.72], [0.10, 0.72]],
+        maxHeightM: 22,
+        clearanceM: 16,
+      },
+      {
+        kind: 'tree',
+        ring: [[0.32, 0.24], [0.37, 0.24], [0.37, 0.29], [0.32, 0.29]],
+        maxHeightM: 24,
+        clearanceM: 14,
+      },
+    ],
+    cameraFovDeg: 78,
+    dryDustyGround: true,
+    metresPerUnit: METRES_PER_UNIT,
+    head: 44,
+    profile: 'standard',
+    species: 'cattle',
+    localHour: 10,
+    seed: 20260840,
+  },
+  {
+    slug: 'stray-pockets',
+    name: 'Scattered stray pockets',
+    brief: 'Four animals grazing up in the far corner and one stray off the lower flank. A stockdog never leaves a pocket behind: the controller casts wide around the outside of each pocket, lifts them gently back into the mob, and walks every single animal through the gate.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    hazards: [],
+    strayPockets: [
+      { center: { x: 0.15, y: 0.28 }, count: 4 },
+      { center: { x: 0.22, y: 0.66 }, count: 1 },
+    ],
+    metresPerUnit: METRES_PER_UNIT,
+    head: 40,
+    profile: 'standard',
+    species: 'cattle',
+    localHour: 9,
+    seed: 20260416,
+  },
+  {
+    slug: 'breakaway-sprinters',
+    name: 'Mid-move flank breakaway',
+    brief: 'Three stubborn animals attempt to peel off toward lush grass on the north flank mid-move. The controller reads their outward shoulder acceleration early, predicts their path, and turns them gently back into the flock before they split.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    hazards: [],
+    breakaway: {
+      count: 3,
+      target: { x: 0.24, y: 0.16 },
+      startTick: 35,
+      endTick: 165,
+    },
+    attractors: [{ kind: 'feed', position: { x: 0.24, y: 0.16 } }],
+    metresPerUnit: METRES_PER_UNIT,
+    head: 48,
+    profile: 'standard',
+    species: 'cattle',
+    localHour: 10,
+    seed: 20260911,
+  },
+  {
+    slug: 'corner-pinned-ewes',
+    name: 'Corner-tucked ewes with lambs',
+    brief: 'Six ewes tucked into the far northwest paddock corner on a lambing mob. Instead of crowding them into the wire, the controller uses a strong-eyed corner peel-and-draw plus maternal wait-and-call pacing so zero lambs separate.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    hazards: [],
+    strayPockets: [{ center: { x: 0.11, y: 0.20 }, count: 4 }],
+    juvenileShare: 0.22,
+    vulnerabilities: { hasYoungAtFoot: true },
+    metresPerUnit: 400,
+    head: 42,
+    profile: 'standard',
+    species: 'sheep',
+    localHour: 9,
+    seed: 20260922,
+  },
+  {
+    slug: 'brace-hill-gather',
+    name: 'Two-dog brace downhill gather',
+    brief: 'A 110-head hill mob on a downhill grade with two detached flank pockets in cooperative Brace mode. The wingman fetches its flank pocket and shifts to a downhill braking header and gate-post guard while staying strictly inside the 120 deg escape-cone law.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 32,
+    hazards: [],
+    strayPockets: [
+      { center: { x: 0.16, y: 0.30 }, count: 4 },
+      { center: { x: 0.20, y: 0.68 }, count: 3 },
+    ],
+    fleet: true,
+    terrainSlopeDeg: -7.5,
+    metresPerUnit: METRES_PER_UNIT,
+    head: 110,
+    profile: 'standard',
+    species: 'cattle',
+    localHour: 11,
+    seed: 20260933,
   },
 ]
 

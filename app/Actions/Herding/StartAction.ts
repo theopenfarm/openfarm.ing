@@ -1,0 +1,51 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { farmIdsFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
+import { startMove } from '../../Support/herding/moves'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { userFromRequest } from '../../Support/session'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store' }
+
+/**
+ * `POST /api/herding/{id}/start`
+ *
+ * Dispatch an authorised herding move into `flying`, refusing if the human
+ * authorisation window has lapsed.
+ */
+export default new Action({
+  name: 'HerdingStartAction',
+  description: 'Start an authorised herding move within its open window',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
+    await rateLimit('herding-start', 30).per('minute')
+
+    const farmer = await userFromRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return new Response(null, { status: 401, headers: PRIVATE_JSON })
+
+    const ownedIds = await farmIdsFor(Number(farmer.id))
+    if (ownedIds.length === 0)
+      return Response.json({ success: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
+
+    const moveId = holdingId(request.getParam('id') ?? request.get('id'))
+    if (moveId === null)
+      return Response.json({ success: false, message: 'Invalid move ID.' }, { status: 422, headers: PRIVATE_JSON })
+
+    const missionRaw = request.get('mission_id')
+    const missionId = missionRaw != null && Number.isFinite(Number(missionRaw)) && Number(missionRaw) > 0
+      ? Number(missionRaw)
+      : undefined
+
+    const result = await startMove(ownedIds, moveId, missionId)
+    if (!result.ok)
+      return Response.json({ success: false, message: result.error }, { status: result.status ?? 409, headers: PRIVATE_JSON })
+
+    return Response.json({ data: result.move }, { headers: PRIVATE_JSON })
+  },
+})

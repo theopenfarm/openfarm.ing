@@ -243,13 +243,87 @@ export default defineModel({
       factory: () => 120,
     },
 
+    /** Lowest working height AGL frozen at authorisation, in metres. */
+    min_altitude_m: {
+      required: false,
+      order: 9,
+      fillable: true,
+      default: 20,
+      validation: { rule: schema.number().min(0) },
+      factory: () => 20,
+    },
+
+    /** Highest climb ceiling AGL frozen at authorisation, bounded by Open category. */
+    max_altitude_m: {
+      required: false,
+      order: 10,
+      fillable: true,
+      default: 110,
+      validation: { rule: schema.number().min(0).max(120) },
+      factory: () => 110,
+    },
+
+    /** Maximum distressed share of the mob frozen at authorisation, 0..1. */
+    max_distress_ratio: {
+      required: false,
+      order: 11,
+      fillable: true,
+      default: 0.08,
+      validation: { rule: schema.number().min(0).max(1) },
+      factory: () => 0.08,
+    },
+
+    /** Maximum allowed received rotor/speaker sound level at the nearest animal, dB(A). */
+    max_received_spl_db: {
+      required: false,
+      order: 12,
+      fillable: true,
+      default: 52,
+      validation: { rule: schema.number().min(20).max(95) },
+      factory: () => 52,
+    },
+
+    /** Maximum commanded horizontal closing speed near livestock, m/s. */
+    max_drone_speed_ms: {
+      required: false,
+      order: 13,
+      fillable: true,
+      default: 1.6,
+      validation: { rule: schema.number().min(0) },
+      factory: () => 1.6,
+    },
+
+    /** Maximum separate ease-off / spook episodes allowed before stopping the move. */
+    max_ease_offs: {
+      required: false,
+      order: 14,
+      fillable: true,
+      default: 5,
+      validation: { rule: schema.number().min(0) },
+      factory: () => 5,
+    },
+
+    /**
+     * Full JSON snapshot of the resolved welfare envelope frozen at
+     * authorisation, including species, vulnerability flags, climb/descent
+     * caps, acoustic ceilings and stress budget.
+     */
+    envelope_snapshot: {
+      required: false,
+      order: 15,
+      fillable: true,
+      default: '{}',
+      validation: { rule: schema.string().max(8000) },
+      factory: () => '{}',
+    },
+
     /*
      * What actually happened, against the envelope above.
      */
 
     peak_mob_speed_ms: {
       required: false,
-      order: 9,
+      order: 16,
       fillable: true,
       default: 0,
       validation: { rule: schema.number().min(0) },
@@ -258,7 +332,7 @@ export default defineModel({
 
     drive_minutes: {
       required: false,
-      order: 10,
+      order: 17,
       fillable: true,
       default: 0,
       validation: { rule: schema.number().min(0) },
@@ -268,17 +342,87 @@ export default defineModel({
     /** The closest the aircraft came to an animal. Checked against standoff. */
     closest_approach_m: {
       required: false,
-      order: 11,
+      order: 18,
       fillable: true,
       default: 0,
       validation: { rule: schema.number().min(0) },
       factory: faker => faker.number.int({ min: 26, max: 60 }),
     },
 
+    /** Highest altitude AGL the aircraft climbed to during the move. */
+    peak_altitude_m: {
+      required: false,
+      order: 19,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().min(0) },
+      factory: faker => faker.number.int({ min: 22, max: 65 }),
+    },
+
+    /** Worst single-animal distress score recorded during the move, 0..1. */
+    peak_distress: {
+      required: false,
+      order: 20,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().min(0).max(1) },
+      factory: faker => faker.number.float({ min: 0.05, max: 0.55 }),
+    },
+
+    /** Peak estimated sound pressure level received at the nearest animal, dB(A). */
+    peak_received_spl_db: {
+      required: false,
+      order: 21,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().min(0).max(120) },
+      factory: faker => faker.number.float({ min: 38, max: 50 }),
+    },
+
+    /** Number of separate times the controller had to ease off or back away. */
+    ease_offs: {
+      required: false,
+      order: 22,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().min(0) },
+      factory: faker => faker.number.int({ min: 0, max: 3 }),
+    },
+
+    /** Total directional speaker cues emitted during the move. */
+    speaker_cues: {
+      required: false,
+      order: 23,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().min(0) },
+      factory: faker => faker.number.int({ min: 0, max: 4 }),
+    },
+
+    /** Flight-zone radius observed on this move, fed back to Herd calibration. */
+    observed_flight_zone_m: {
+      required: false,
+      order: 24,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().min(0) },
+      factory: () => 0,
+    },
+
+    /** JSON snapshot of wind, temperature, humidity, THI and daylight at launch. */
+    weather_snapshot: {
+      required: false,
+      order: 25,
+      fillable: true,
+      default: '{}',
+      validation: { rule: schema.string().max(4000) },
+      factory: () => '{}',
+    },
+
     /** Set when status is `aborted`, and says which limit stopped it. */
     abort_reason: {
       required: false,
-      order: 12,
+      order: 26,
       fillable: true,
       validation: { rule: schema.string().max(300) },
       factory: () => '',
@@ -286,7 +430,7 @@ export default defineModel({
 
     head_before: {
       required: false,
-      order: 13,
+      order: 27,
       fillable: true,
       default: 0,
       validation: { rule: schema.number().min(0) },
@@ -295,7 +439,7 @@ export default defineModel({
 
     head_after: {
       required: false,
-      order: 14,
+      order: 28,
       fillable: true,
       default: 0,
       validation: { rule: schema.number().min(0) },
@@ -311,7 +455,7 @@ export default defineModel({
      */
     head_stragglers: {
       required: false,
-      order: 15,
+      order: 29,
       fillable: true,
       default: 0,
       validation: { rule: schema.number().min(0) },
@@ -321,7 +465,7 @@ export default defineModel({
     /** The account that authorised it. Nothing flies without one. */
     authorised_by: {
       required: false,
-      order: 16,
+      order: 30,
       fillable: true,
       validation: { rule: schema.number() },
       factory: () => null,
@@ -338,7 +482,7 @@ export default defineModel({
      */
     authorised_at: {
       required: false,
-      order: 17,
+      order: 31,
       fillable: true,
       validation: { rule: schema.string().max(40) },
       factory: () => null,
@@ -348,12 +492,12 @@ export default defineModel({
      * When the authorisation lapses.
      *
      * An authorised move that has not started by this point becomes `expired`
-     * rather than flying. Somebody agreed to a drone working their stock at
+     * rather than flying late. Somebody agreed to a drone working their stock at
      * seven this morning; that is not consent to it happening at dusk.
      */
     expires_at: {
       required: false,
-      order: 18,
+      order: 32,
       fillable: true,
       validation: { rule: schema.string().max(40) },
       factory: () => null,
@@ -361,7 +505,7 @@ export default defineModel({
 
     started_at: {
       required: false,
-      order: 19,
+      order: 33,
       fillable: true,
       validation: { rule: schema.string().max(40) },
       factory: faker => seed.flownOn(faker),
@@ -369,7 +513,7 @@ export default defineModel({
 
     completed_at: {
       required: false,
-      order: 20,
+      order: 34,
       fillable: true,
       validation: { rule: schema.string().max(40) },
       factory: () => null,
@@ -378,7 +522,7 @@ export default defineModel({
     /** One line for the move log. */
     summary: {
       required: false,
-      order: 21,
+      order: 35,
       fillable: true,
       validation: { rule: schema.string().max(600) },
       factory: faker => seed.herdMoveNote(faker),

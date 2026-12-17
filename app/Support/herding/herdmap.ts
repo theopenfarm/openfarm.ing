@@ -138,7 +138,14 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   if (frames.length === 0)
     return ''
 
-  const first = frames[0]!
+  // Hold the final settled frame for ~2.1 s (3 extra keyframes) before the
+  // SMIL loop restarts so visitors clearly see the arrived herd on the new
+  // block rather than an instant snap back to tick 0.
+  const animFrames = frames.length >= 2
+    ? [...frames, frames[frames.length - 1]!, frames[frames.length - 1]!, frames[frames.length - 1]!]
+    : frames
+
+  const first = animFrames[0]!
   const head = first.animals.length
   const prefix = safeId(id, 'herd')
   const clip = `${prefix}-clip`
@@ -148,7 +155,7 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   const parts: string[] = []
 
   parts.push(
-    `<svg class="herd-map" viewBox="0 0 1 1" role="img" aria-label="${esc(title)}"`,
+    `<svg class="herd-map" viewBox="-0.05 -0.05 1.10 1.10" role="img" aria-label="${esc(title)}"`,
     ' xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">',
     `<title>${esc(title)}</title>`,
   )
@@ -178,6 +185,24 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     )
   }
 
+  // 3D vertical airspace obstacles (power lines, tall tree canopies, barns).
+  for (const obs of world.airspaceObstacles ?? []) {
+    parts.push(
+      `<path class="herd-airspace herd-airspace-${safeId(obs.kind, 'obs')}" d="${ringPath(obs.ring)}">`,
+      `<title>${esc(`${obs.kind} (${obs.maxHeightM} m AGL)`)}</title>`,
+      '</path>',
+    )
+  }
+
+  // Pasture attractors (water troughs, shade trees, feeders).
+  for (const attractor of world.attractors ?? []) {
+    parts.push(
+      `<circle class="herd-attractor" cx="${n(attractor.position.x)}" cy="${n(attractor.position.y)}" r="0.011">`,
+      `<title>${esc(attractor.kind)}</title>`,
+      '</circle>',
+    )
+  }
+
   // The corridor: the route a farmer looked at before they authorised it.
   parts.push(
     `<path class="herd-corridor-band" d="${linePath(first.corridor.points)}"`,
@@ -185,9 +210,22 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     `<path class="herd-corridor" d="${linePath(first.corridor.points)}"/>`,
   )
 
+  const gateClass = world.gateStatus === 'closed' ? 'herd-gate herd-gate-closed' : 'herd-gate'
   parts.push(
-    `<circle class="herd-gate" cx="${n(world.gate.x)}" cy="${n(world.gate.y)}" r="0.012"/>`,
+    `<circle class="${gateClass}" cx="${n(world.gate.x)}" cy="${n(world.gate.y)}" r="0.012"/>`,
   )
+
+  // Mid-move human, dog, or vehicle visit (shown only while active on screen).
+  if (world.humanVisit) {
+    const hv = world.humanVisit
+    const opacities = animFrames.map(f => (f.tick >= hv.startTick && f.tick <= hv.endTick ? 1 : 0))
+    parts.push(
+      `<circle class="herd-human" cx="${n(hv.position.x)}" cy="${n(hv.position.y)}" r="0.013" opacity="${opacities[0]}">`,
+      `<title>${esc(`${hv.kind} present`)}</title>`,
+      track('opacity', opacities, durationSeconds),
+      '</circle>',
+    )
+  }
 
   parts.push('</g>')
 
@@ -204,13 +242,29 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   parts.push('<g class="herd-mob">')
 
   for (let index = 0; index < head; index++) {
-    const xs = frames.map(frame => frame.animals[index]?.x ?? 0)
-    const ys = frames.map(frame => frame.animals[index]?.y ?? 0)
-    const flighty = first.animals[index]?.flighty ?? false
+    const xs = animFrames.map(frame => frame.animals[index]?.x ?? 0)
+    const ys = animFrames.map(frame => frame.animals[index]?.y ?? 0)
+    const firstAnimal = first.animals[index]
+    const flighty = firstAnimal?.flighty ?? false
+    const juvenile = firstAnimal?.sizeClass === 'juvenile'
+    const immobile = firstAnimal?.immobile ?? false
+    const defensive = firstAnimal?.defensive ?? false
+
+    const classes = ['herd-animal']
+    if (flighty)
+      classes.push('herd-animal-flighty')
+    if (juvenile)
+      classes.push('herd-animal-juvenile')
+    if (immobile)
+      classes.push('herd-animal-immobile')
+    if (defensive)
+      classes.push('herd-animal-defensive')
+
+    const r = juvenile ? 0.0045 : animalRadius
 
     parts.push(
-      `<circle class="herd-animal${flighty ? ' herd-animal-flighty' : ''}"`,
-      ` cx="${n(xs[0]!)}" cy="${n(ys[0]!)}" r="${animalRadius}">`,
+      `<circle class="${classes.join(' ')}"`,
+      ` cx="${n(xs[0]!)}" cy="${n(ys[0]!)}" r="${r}">`,
       track('cx', xs, durationSeconds),
       track('cy', ys, durationSeconds),
       '</circle>',
@@ -218,6 +272,35 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   }
 
   parts.push('</g>')
+
+  // Optional cooperative wingman aircraft & flight trail (two-drone Brace mode).
+  if (first.wingman) {
+    const wx = animFrames.map(frame => frame.wingman?.x ?? first.wingman!.x)
+    const wy = animFrames.map(frame => frame.wingman?.y ?? first.wingman!.y)
+    const wTrail: [number, number][] = frames.map(frame => [frame.wingman?.x ?? first.wingman!.x, frame.wingman?.y ?? first.wingman!.y])
+    parts.push(
+      '<g class="herd-wingman">',
+      `<path class="herd-flight-trail herd-wingman-trail" d="${linePath(wTrail)}"/>`,
+      `<circle class="herd-drone herd-drone-wingman" cx="${n(wx[0]!)}" cy="${n(wy[0]!)}" r="0.008">`,
+      track('cx', wx, durationSeconds),
+      track('cy', wy, durationSeconds),
+      '</circle>',
+      '</g>',
+    )
+  }
+
+  // Optional wind vector indicator in the upper-right corner.
+  if (world.windMs && Math.hypot(world.windMs.x, world.windMs.y) > 0.5) {
+    const mag = Math.hypot(world.windMs.x, world.windMs.y)
+    const dx = (world.windMs.x / mag) * 0.045
+    const dy = (world.windMs.y / mag) * 0.045
+    parts.push(
+      `<g class="herd-wind" aria-label="Wind ${mag.toFixed(1)} m/s">`,
+      `<line x1="0.88" y1="0.08" x2="${n(0.88 + dx)}" y2="${n(0.08 + dy)}" stroke="currentColor" stroke-width="0.004"/>`,
+      `<circle cx="${n(0.88 + dx)}" cy="${n(0.08 + dy)}" r="0.005" fill="currentColor"/>`,
+      '</g>',
+    )
+  }
 
   /*
    * The aircraft, its working distance and its height.
@@ -227,13 +310,15 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
    * one grow while the first stays put, which is the controller reaching for
    * the pressure release that does not cost it the point of balance.
    */
-  const droneX = frames.map(frame => frame.drone.x)
-  const droneY = frames.map(frame => frame.drone.y)
-  const standoff = frames.map(frame => frame.standoffM / scaleM)
-  const altitude = frames.map(frame => frame.altitudeM / scaleM)
+  const droneX = animFrames.map(frame => frame.drone.x)
+  const droneY = animFrames.map(frame => frame.drone.y)
+  const droneTrail: [number, number][] = frames.map(frame => [frame.drone.x, frame.drone.y])
+  const standoff = animFrames.map(frame => frame.standoffM / scaleM)
+  const altitude = animFrames.map(frame => Math.min(frame.altitudeM, frame.standoffM) / scaleM)
 
   parts.push(
     '<g class="herd-aircraft">',
+    `<path class="herd-flight-trail" d="${linePath(droneTrail)}"/>`,
     `<circle class="herd-standoff" cx="${n(droneX[0]!)}" cy="${n(droneY[0]!)}" r="${n(standoff[0]!)}">`,
     track('cx', droneX, durationSeconds),
     track('cy', droneY, durationSeconds),

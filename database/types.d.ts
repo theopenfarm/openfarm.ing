@@ -654,7 +654,7 @@ declare module '@stacksjs/database' {
       updated_at: string | null
       mission_id: number
       field_id: number
-      kind: "weed" | "disease" | "pest" | "nutrient" | "moisture" | "compaction" | "wildlife" | "gap" | "livestock" | "fence"
+      kind: "weed" | "disease" | "pest" | "nutrient" | "moisture" | "compaction" | "wildlife" | "gap" | "livestock" | "fence" | "intruder" | "perimeter"
       label: string
       confidence: number
       severity: "low" | "medium" | "high"
@@ -904,6 +904,8 @@ declare module '@stacksjs/database' {
       latitude: number
       longitude: number
       boundary: string
+      exclusions: string
+      gates: string
     }
     form_fields: {
       // columns
@@ -1004,9 +1006,23 @@ declare module '@stacksjs/database' {
       max_mob_speed_ms: number
       max_drive_minutes: number
       rest_after_minutes: number
+      min_altitude_m: number
+      max_altitude_m: number
+      max_distress_ratio: number
+      max_received_spl_db: number
+      max_drone_speed_ms: number
+      max_ease_offs: number
+      envelope_snapshot: string
       peak_mob_speed_ms: number
       drive_minutes: number
       closest_approach_m: number
+      peak_altitude_m: number
+      peak_distress: number
+      peak_received_spl_db: number
+      ease_offs: number
+      speaker_cues: number
+      observed_flight_zone_m: number
+      weather_snapshot: string
       abort_reason: string
       head_before: number
       head_after: number
@@ -1034,6 +1050,14 @@ declare module '@stacksjs/database' {
       head_count: number
       expected_head: number
       pressure_profile: "calm" | "standard" | "shy"
+      has_young_at_foot: number
+      heavily_pregnant: number
+      lactating_dairy: number
+      birthing_active: number
+      has_breeding_male: number
+      drone_habituated: number
+      observed_flight_zone_m: number
+      calm_moves_completed: number
       status: "grazing" | "moving" | "housed" | "archived"
       notes: string
     }

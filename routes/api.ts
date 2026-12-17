@@ -60,8 +60,11 @@ route.get('/agriculture/survey-evidence/{evidenceId}/files/{fileId}', SurveyEvid
  * `useApi` traits and needs nothing here.
  */
 route.get('/herding', 'Actions/Herding/IndexAction').rateLimit(120, 'minute')
+route.post('/herding/preflight', 'Actions/Herding/PreflightAction').skipCsrf()
 route.post('/herding/plan', 'Actions/Herding/PlanAction').skipCsrf()
 route.post('/herding/{id}/authorise', 'Actions/Herding/AuthoriseAction').skipCsrf()
+route.post('/herding/{id}/start', 'Actions/Herding/StartAction').skipCsrf()
+route.post('/herding/{id}/complete', 'Actions/Herding/CompleteAction').skipCsrf()
 route.post('/herding/{id}/reject', 'Actions/Herding/RejectAction').skipCsrf()
 route.post('/herding/{id}/abort', 'Actions/Herding/AbortAction').skipCsrf()
 

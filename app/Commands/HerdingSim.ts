@@ -1,65 +1,99 @@
 import type { CLI } from '@stacksjs/types'
+import type { LivestockSpecies, PressureProfile } from '../Support/herding/envelope'
+import type { World } from '../Support/herding/sim'
 import process from 'node:process'
 import { ExitCode } from '@stacksjs/types'
-import { envelopeFor } from '../Support/herding/envelope'
+import { verifyAcrossSeeds } from '../Support/herding/monte-carlo'
 import { scenario, scenarios } from '../Support/herding/scenarios'
-import { run } from '../Support/herding/sim'
+import { run, runWithReport, worldEnvelope } from '../Support/herding/sim'
 
 /**
  * `buddy herding:sim`
  *
  * Runs the herding controller against the modelled paddocks and prints what it
- * did, without a browser, a database or an aircraft.
- *
- * The same worlds the playground page draws and the same ones
- * `tests/unit/herding-sim.test.ts` asserts on, which is the point: a figure
- * quoted on the site, a figure in the test suite and a figure printed here are
- * the same figure by construction. Somebody changing a tuning constant can see
- * every scenario move in one command, before the change reaches a page.
+ * did, without a browser, a database or an aircraft. Supports live parameter
+ * overrides (`--head`, `--profile`, `--species`, `--wind`, `--slope`,
+ * `--skittish`, `--fleet`, `--seed`), narrative black-box timelines
+ * (`--timeline`), compliance/health certificates (`--report`), and multi-seed
+ * Monte Carlo sweeps (`--fuzz <n>`).
  */
 
 interface HerdingSimOptions {
   scenario?: string
   ticks?: number
   json?: boolean
+  head?: number
+  profile?: string
+  species?: string
+  wind?: number
+  slope?: number
+  skittish?: number
+  fleet?: boolean
+  seed?: number
+  timeline?: boolean
+  report?: boolean
+  fuzz?: number
 }
 
-/** Right-align a number under a fixed-width heading. */
 function pad(value: string | number, width: number): string {
   return String(value).padStart(width)
 }
 
-function summary(slug: string, maxTicks: number): string {
-  const world = scenario(slug)!
-  const envelope = envelopeFor(world.profile)
+function applyOverrides(world: World, options: HerdingSimOptions): World {
+  const next: World = { ...world }
+  if (options.head != null && Number.isFinite(Number(options.head)) && Number(options.head) > 0)
+    next.head = Math.floor(Number(options.head))
+  if (options.profile && ['calm', 'standard', 'shy'].includes(options.profile))
+    next.profile = options.profile as PressureProfile
+  if (options.species && ['cattle', 'sheep', 'goats', 'horses'].includes(options.species))
+    next.species = options.species as LivestockSpecies
+  if (options.wind != null && Number.isFinite(Number(options.wind)))
+    next.windMs = { x: Number(options.wind), y: 0 }
+  if (options.slope != null && Number.isFinite(Number(options.slope)))
+    next.terrainSlopeDeg = Number(options.slope)
+  if (options.skittish != null && Number.isFinite(Number(options.skittish)))
+    next.skittish = Math.min(1, Math.max(0, Number(options.skittish)))
+  if (options.fleet)
+    next.fleet = true
+  if (options.seed != null && Number.isFinite(Number(options.seed)))
+    next.seed = Math.floor(Number(options.seed))
+  return next
+}
+
+function summaryRow(world: World, maxTicks: number): string {
+  const envelope = worldEnvelope(world)
   const outcome = run(world, maxTicks)
 
   return [
-    slug.padEnd(13),
+    world.slug.padEnd(19),
     outcome.status.padEnd(8),
     pad(`${(outcome.driveMinutes).toFixed(1)}m`, 6),
     pad(`${outcome.arrived}/${world.head}`, 8),
-    pad(outcome.stragglers, 6),
-    pad(outcome.peakMobSpeedMs.toFixed(2), 7),
+    pad(outcome.stragglers, 5),
+    pad(outcome.peakMobSpeedMs.toFixed(2), 6),
     pad(`${envelope.maxMobSpeedMs}`, 6),
-    pad(`${outcome.closestApproachM.toFixed(0)}m`, 8),
-    pad(`${outcome.peakAltitudeM.toFixed(0)}m`, 6),
-    pad(outcome.easeOffs, 6),
+    pad(`${outcome.closestApproachM.toFixed(0)}m`, 7),
+    pad(`${outcome.peakAltitudeM.toFixed(0)}m`, 5),
+    pad(`${outcome.peakReceivedSplDb.toFixed(0)}dB`, 6),
+    pad(`${outcome.peakDroneSpeedMs.toFixed(1)}`, 6),
+    pad(outcome.easeOffs, 5),
     `  ${outcome.abortKind}`,
   ].join(' ')
 }
 
 const HEAD = [
-  'scenario'.padEnd(13),
+  'scenario'.padEnd(19),
   'result'.padEnd(8),
   pad('time', 6),
   pad('arrived', 8),
-  pad('left', 6),
-  pad('peak', 7),
+  pad('left', 5),
+  pad('peak', 6),
   pad('limit', 6),
-  pad('closest', 8),
-  pad('high', 6),
-  pad('eased', 6),
+  pad('closest', 7),
+  pad('high', 5),
+  pad('noise', 6),
+  pad('drone', 6),
+  pad('ease', 5),
   '  stopped by',
 ].join(' ')
 
@@ -68,6 +102,17 @@ export default function (cli: CLI) {
     .command('herding:sim', 'Run the drone herding controller against the modelled paddocks')
     .option('--scenario <slug>', 'One scenario by slug. Omit for all of them')
     .option('--ticks <n>', 'Give up after this many ticks', { default: 1800 })
+    .option('--head <n>', 'Override mob head count')
+    .option('--profile <name>', 'Override pressure profile (calm|standard|shy)')
+    .option('--species <name>', 'Override species (cattle|sheep|goats|horses)')
+    .option('--wind <ms>', 'Override westerly wind speed in m/s')
+    .option('--slope <deg>', 'Override terrain slope in degrees (+uphill, -downhill)')
+    .option('--skittish <ratio>', 'Override flighty animal share (0..1)')
+    .option('--fleet', 'Enable cooperative two-drone fleet mode', { default: false })
+    .option('--seed <n>', 'Override deterministic RNG seed')
+    .option('--timeline', 'Print the black-box narrative timeline for each scenario', { default: false })
+    .option('--report', 'Print the TierSchG §3 compliance and health screening report', { default: false })
+    .option('--fuzz <n>', 'Run a multi-seed Monte Carlo sweep across N seeds')
     .option('--json', 'Print the raw outcome instead of a table', { default: false })
     .action((options: HerdingSimOptions) => {
       const maxTicks = Number(options.ticks ?? 1800)
@@ -84,15 +129,60 @@ export default function (cli: CLI) {
         process.exit(ExitCode.FatalError)
       }
 
+      const worlds = slugs.map(slug => applyOverrides(scenario(slug)!, options))
+
+      if (options.fuzz != null && Number(options.fuzz) > 0) {
+        const trials = Math.min(50, Math.max(1, Math.floor(Number(options.fuzz))))
+        const summaries = worlds.map(w => verifyAcrossSeeds(w, { trials, windJitterMs: 1.5, slopeJitterDeg: 2, maxTicks }))
+        if (options.json) {
+          console.log(JSON.stringify(summaries, null, 2))
+        }
+        else {
+          for (const s of summaries) {
+            console.log(
+              `${s.scenario.padEnd(20)} trials=${s.trials} arrived=${s.arrivedCount} aborted=${s.abortedCount} roadTrespass=${s.roadTrespasses} standoffBreach=${s.standoffBreaches} noiseBreach=${s.noiseBreaches} obsBreach=${s.obstacleBreaches} worstClose=${s.worstClosestM}m worstSpl=${s.worstPeakSplDb}dB`,
+            )
+          }
+        }
+        process.exit(ExitCode.Success)
+      }
+
+      if (options.report || options.timeline) {
+        const results = worlds.map(w => runWithReport(w, maxTicks))
+        if (options.json) {
+          console.log(JSON.stringify(results.map(r => r.report), null, 2))
+        }
+        else {
+          for (const r of results) {
+            console.log(`\n=== ${r.report.scenario} (${r.report.status}, compliant=${r.report.tierSchGCompliant}, stockmanship=${r.report.stockmanshipScore}/100) ===`)
+            console.log(r.report.summary)
+            if (options.report) {
+              const b = r.report.scoreBreakdown
+              console.log(`  Stockmanship breakdown: completeness=${b.completeness}/25 standoff=${b.standoffMargin}/20 quiet=${b.quietness}/20 calm=${b.calmness}/20 pace=${b.paceSmoothness}/15`)
+              for (const check of r.report.checks)
+                console.log(`  [${check.compliant ? 'PASS' : 'FAIL'}] ${check.metric}: ${check.measured} (${check.limit})`)
+              if (r.report.healthFlags.length > 0) {
+                console.log('  Health flags:')
+                for (const flag of r.report.healthFlags)
+                  console.log(`    - ${flag.note}`)
+              }
+            }
+            if (options.timeline && r.timeline) {
+              console.log('  Timeline:')
+              for (const line of r.timeline.split('\n'))
+                console.log(`    ${line}`)
+            }
+          }
+        }
+        process.exit(ExitCode.Success)
+      }
+
       if (options.json) {
-        const rows = slugs.map((slug) => {
-          const world = scenario(slug)!
+        const rows = worlds.map((world) => {
           const outcome = run(world, maxTicks)
-          // `state` carries every animal's position and is megabytes of noise
-          // in a terminal; the summary beside it is the whole answer.
           // eslint-disable-next-line pickier/no-unused-vars
           const { state, ...rest } = outcome
-          return { slug, head: world.head, profile: world.profile, ...rest }
+          return { slug: world.slug, head: world.head, profile: world.profile, ...rest }
         })
 
         console.log(JSON.stringify(rows, null, 2))
@@ -103,8 +193,8 @@ export default function (cli: CLI) {
       console.log(HEAD)
       console.log('-'.repeat(HEAD.length))
 
-      for (const slug of slugs)
-        console.log(summary(slug, maxTicks))
+      for (const world of worlds)
+        console.log(summaryRow(world, maxTicks))
 
       console.log('')
       console.log('Modelled animals on modelled ground. The controller is the real one.')
