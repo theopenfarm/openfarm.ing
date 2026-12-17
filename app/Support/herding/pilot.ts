@@ -432,7 +432,7 @@ export function freshMemory(envelope?: Envelope): PilotMemory {
 const ARRIVE_RADIUS_M = 34
 const ARRIVED_MIN_SHARE = 0.85
 const ARRIVED_FULL_SHARE = 0.995
-const MAX_TAIL_FINISH_SECONDS = 75
+const MAX_TAIL_FINISH_SECONDS = 105
 const MAX_STANDOFF_MULTIPLE = 2.8
 const BACK_OFF_PER_SEC = 0.08
 const CLOSE_IN_PER_SEC = 0.025
@@ -1844,12 +1844,15 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     || memory.phase === 'soft_backoff'
     || (memory.phase === 'hold_settle' && view.altitudeM < memory.sessionMinAltitudeM - 1)
   )
+  const defensiveApproach = distress.approachingDroneIndices.length > 0
   const quietTargetSplDb = envelope.maxReceivedSplDb - (
-    urgentYieldClimb ? 3.5 : (envelope.maxReceivedSplDb >= 50 ? 6.5 : 3.0)
+    defensiveApproach ? 1.0 : urgentYieldClimb ? 3.5 : (envelope.maxReceivedSplDb >= 50 ? 6.5 : 3.0)
   )
-  const climbCeilingMs = (urgentYieldClimb || envelope.maxReceivedSplDb < 50)
-    ? Math.min(envelope.maxClimbRateMs, 1.0)
-    : Math.min(envelope.maxClimbRateMs, 0.65)
+  const climbCeilingMs = defensiveApproach
+    ? envelope.maxClimbRateMs
+    : (urgentYieldClimb || envelope.maxReceivedSplDb < 50)
+        ? Math.min(envelope.maxClimbRateMs, 1.0)
+        : Math.min(envelope.maxClimbRateMs, 0.65)
   const quietClimbCap = maxQuietClimbRateMs(
     closestApproachM,
     memory.velocityMs,
@@ -2092,6 +2095,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     const plentyOfTime = memory.initialGatherComplete === true
       && memory.easeOffs === 0
       && distress.approachingDroneIndices.length === 0
+      && view.altitudeM <= envelope.minAltitudeM + 14
       && view.driveMinutes < envelope.maxDriveMinutes * 0.38
     const safeToClose = !easing
       && !accordionCompressing
