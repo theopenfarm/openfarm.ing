@@ -251,15 +251,18 @@ export function assessDistress(
     }
 
     // Track prey freeze or downed/immobile straggler while mob moves away.
+    // Genuine prey-freeze only occurs well inside the active pressure zone
+    // while the mob is under sustained movement (not calm grazing 115 m away).
     if (speed < IDLE_MS * 0.65) {
       const distFromMobM = distance(track.position, middle) * metresPerUnit
       if (mobMoving && distFromMobM > 55)
         immobileIndices.push(index)
 
-      if (context.drone && mobMoving) {
+      if (context.drone && mobMoving && medianSpeedMs >= 0.30) {
         const groundM = distance(track.position, context.drone) * metresPerUnit
         const slantM = Math.hypot(groundM, context.altitudeM ?? 20)
-        if (slantM < (context.flightZoneM ?? 85) * 0.95)
+        const freezeZoneM = Math.min((context.flightZoneM ?? 85) * 0.72, 72)
+        if (slantM < freezeZoneM)
           frozenIndices.push(index)
       }
     }
@@ -338,9 +341,40 @@ export function assessDistress(
       distressed++
   }
 
-  // Milling index is only meaningful when a substantial share of the mob (>= 30%)
-  // is actively moving; a single grazing animal strolling sideways is not milling.
-  const millingIndex = angularDenomSum > 1e-9 && millingActiveCount >= Math.max(3, Math.ceil(tracks.length * 0.30))
+  // Milling index is only meaningful for a real panic vortex:
+  //  1. A substantial share of the mob (>= 30%) is actively moving,
+  //  2. The mob is moving briskly or showing real agitation (not a calm 0.3 m/s
+  //     fence-line ribbon walking around a bend), AND
+  //  3. Moving animals span opposite sides of the centroid (opposite-hemisphere
+  //     angular circulation rather than a one-sided line turning together).
+  const activeVortexKinematics = medianSpeedMs >= 0.45 || p90SpeedMs >= 0.78 || peak >= 0.42
+  let opposingHemisphereFlux = false
+  if (millingActiveCount >= 4 && activeVortexKinematics) {
+    let minX = Number.POSITIVE_INFINITY
+    let maxX = Number.NEGATIVE_INFINITY
+    let minY = Number.POSITIVE_INFINITY
+    let maxY = Number.NEGATIVE_INFINITY
+    for (let i = 0; i < tracks.length; i++) {
+      if (speeds[i]! < IDLE_MS * 1.45)
+        continue
+      const dx = tracks[i]!.position.x - middle.x
+      const dy = tracks[i]!.position.y - middle.y
+      if (dx < minX) minX = dx
+      if (dx > maxX) maxX = dx
+      if (dy < minY) minY = dy
+      if (dy > maxY) maxY = dy
+    }
+    // Compact circular vortex has moving animals on both sides of the centroid
+    // along both axes, rather than an elongated one-sided ribbon.
+    const spanX = Math.max(maxX - minX, 1e-6)
+    const spanY = Math.max(maxY - minY, 1e-6)
+    const aspect = Math.max(spanX, spanY) / Math.min(spanX, spanY)
+    opposingHemisphereFlux = minX < 0 && maxX > 0 && minY < 0 && maxY > 0 && aspect < 2.6
+  }
+  const millingIndex = angularDenomSum > 1e-9
+    && millingActiveCount >= Math.max(3, Math.ceil(tracks.length * 0.30))
+    && activeVortexKinematics
+    && opposingHemisphereFlux
     ? clamp(Math.abs(angularMomentumSum) / angularDenomSum, 0, 1)
     : 0
 

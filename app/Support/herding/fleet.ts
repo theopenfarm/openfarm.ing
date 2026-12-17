@@ -80,11 +80,16 @@ const MIN_AIR_VERT_M = 10
 export function freshFleetMemory(envelope?: Envelope): FleetMemory {
   const driver = freshMemory(envelope)
   const maxAlt = envelope?.maxAltitudeM ?? 110
+  // Two cooperative rotors sum energetically (+3 dB when equidistant), so both
+  // aircraft hold a slightly higher quiet working floor from tick 0.
+  const quietDriverFloor = Math.min(maxAlt, (envelope?.minAltitudeM ?? 20) + 6)
+  driver.altitudeM = Math.max(driver.altitudeM, quietDriverFloor)
+  driver.sessionMinAltitudeM = Math.max(driver.sessionMinAltitudeM, quietDriverFloor)
   return {
     driver,
     wingmanVelMs: vec(0, 0),
-    wingmanAltM: Math.min(maxAlt, driver.altitudeM + 14),
-    wingmanStandoffMultiple: 1.55,
+    wingmanAltM: Math.min(maxAlt, driver.altitudeM + 18),
+    wingmanStandoffMultiple: 1.85,
     guardSide: -1,
   }
 }
@@ -196,14 +201,14 @@ export function commandFleet(
 
   const targetAltM = clamp(
     wingmanRole === 'brace_fetch'
-      ? Math.max(driverCmd.altitudeM + MIN_AIR_VERT_M, envelope.minAltitudeM + 10)
+      ? Math.max(driverCmd.altitudeM + MIN_AIR_VERT_M + 2, envelope.minAltitudeM + 16)
       : activeWingman
-        ? Math.max(driverCmd.altitudeM + MIN_AIR_VERT_M + 4, envelope.minAltitudeM + 20)
+        ? Math.max(driverCmd.altitudeM + MIN_AIR_VERT_M + 8, envelope.minAltitudeM + 26)
         : Math.min(shearMaxAltM, view.wingmanAltitudeM + envelope.maxClimbRateMs * dt),
     envelope.minAltitudeM,
     shearMaxAltM,
   )
-  const maxClimb = Math.min(envelope.maxClimbRateMs, 0.45) * dt
+  const maxClimb = Math.min(envelope.maxClimbRateMs, 0.40) * dt
   const maxDesc = envelope.maxDescentRateMs * dt
   const nextWingmanAltM = clamp(
     targetAltM,
@@ -216,7 +221,7 @@ export function commandFleet(
   if (aborting || calming)
     memory.wingmanStandoffMultiple = Math.min(2.8, memory.wingmanStandoffMultiple + 0.08 * dt)
   else
-    memory.wingmanStandoffMultiple = Math.max(1.65, memory.wingmanStandoffMultiple - 0.02 * dt)
+    memory.wingmanStandoffMultiple = Math.max(1.85, memory.wingmanStandoffMultiple - 0.02 * dt)
 
   const airspaceObstacles = view.airspaceObstacles ?? []
   const enforceWingmanSafety = (pt: Vec, relaxPincerForStray = false): Vec => {
@@ -353,6 +358,10 @@ export function commandFleet(
   }
 
   let { wingmanSplDb, combinedSplDb } = evaluateFleetSpl(wingmanPos, nextWingVel)
+  const fleetQuietCeilingDb = envelope.maxReceivedSplDb - (envelope.maxReceivedSplDb >= 50 ? 7.5 : 5.0)
+  if (combinedSplDb > fleetQuietCeilingDb && wingmanRole !== 'brace_fetch') {
+    memory.wingmanStandoffMultiple = Math.min(2.8, memory.wingmanStandoffMultiple + 0.06 * dt)
+  }
   if (combinedSplDb > envelope.maxReceivedSplDb - 0.5) {
     // Wingman yields outward immediately and re-applies exclusions/anti-pincer.
     memory.wingmanStandoffMultiple = Math.min(2.8, memory.wingmanStandoffMultiple + 0.15)

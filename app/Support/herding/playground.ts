@@ -15,13 +15,14 @@
 
 import type { AnimalFormation, SimState, World } from './sim'
 import type { Envelope } from './envelope'
+import type { AnimalTelemetry, HealthFlag, StockmanshipBreakdown } from './welfare-report'
 import { pointInRing, vec } from './geometry'
 import { renderHerdMap, renderTrace, sampleFrames } from './herdmap'
 import { corridorClearanceM } from './planner'
 import { FlightRecorder } from './recorder'
 import { createSim, formationLabel, pickRandomFormation, step, TICK_SECONDS, worldEnvelope } from './sim'
 import { scenario, scenarios } from './scenarios'
-import { buildWelfareReport } from './welfare-report'
+import { buildWelfareReport, createTelemetry, updateTelemetry } from './welfare-report'
 
 export interface Reading {
   label: string
@@ -60,6 +61,10 @@ export interface PlaygroundRun {
   stragglers: number
   /** Deterministic ISDS-inspired Stockmanship Score (0 to 100). */
   stockmanshipScore: number
+  /** Component-level Stockmanship breakdown (completeness, standoff, quietness, calmness, pace). */
+  scoreBreakdown: StockmanshipBreakdown
+  /** Post-move veterinary gait and outlier screening flags. */
+  healthFlags: HealthFlag[]
   /** Compact deterministic stockdog narrative timeline entries. */
   timeline: string[]
   /** Deterministic PRNG seed used for this run. */
@@ -115,6 +120,8 @@ export interface ScenarioRun {
   aggregates: RunAggregates
   /** Compact black-box stockdog narrative timeline. */
   timeline: string[]
+  /** Per-animal gait and stress telemetry for veterinary screening. */
+  telemetry: Map<number, AnimalTelemetry>
 }
 
 /**
@@ -142,7 +149,9 @@ export interface ScenarioRun {
 export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
   let state = createSim(world)
   const recorder = new FlightRecorder()
+  const telemetry = createTelemetry(state)
   recorder.record(state, TICK_SECONDS)
+  updateTelemetry(telemetry, state, TICK_SECONDS)
 
   const frames: SimState[] = [state]
   let stride = 1
@@ -161,6 +170,7 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
   while (state.tick < MAX_TICKS && state.status === 'driving') {
     state = step(state)
     recorder.record(state, TICK_SECONDS)
+    updateTelemetry(telemetry, state, TICK_SECONDS)
 
     aggregates.peakSpeed = Math.max(aggregates.peakSpeed, state.mobSpeedMs)
     aggregates.peakAltitude = Math.max(aggregates.peakAltitude, state.altitudeM)
@@ -193,7 +203,7 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
     frames[frames.length - 1] = state
 
   const timelineText = recorder.formatTimeline()
-  return { frames, last: state, aggregates, timeline: timelineText ? timelineText.split('\n') : [] }
+  return { frames, last: state, aggregates, timeline: timelineText ? timelineText.split('\n') : [], telemetry }
 }
 
 /**
@@ -302,7 +312,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     : baseWorld
 
   const envelope = worldEnvelope(world)
-  const { frames, last, aggregates, timeline } = runScenario(world)
+  const { frames, last, aggregates, timeline, telemetry } = runScenario(world)
   const sampled = sampleFrames(frames, FRAME_TARGET)
 
   const { peakSpeed, peakAltitude, peakDistress, peakAgitated, peakSplDb, peakDroneSpeedMs, closest } = aggregates
@@ -412,15 +422,24 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       corridor: last.corridor,
       state: last,
     },
-    undefined,
+    telemetry,
     timeline,
   )
 
+  const b = report.scoreBreakdown
   readings.unshift({
     label: 'Stockmanship score',
     value: `${report.stockmanshipScore} / 100`,
-    note: 'Deterministic score across arrival completeness, standoff margin, acoustic quietness, calm distress, and walk smoothness.',
+    note: `Arrival ${b.completeness}/25, standoff ${b.standoffMargin}/20, quietness ${b.quietness}/20, calmness ${b.calmness}/20, walk pace ${b.paceSmoothness}/15.`,
   })
+
+  if (report.healthFlags.length > 0) {
+    readings.push({
+      label: 'Veterinary gait flags',
+      value: `${report.healthFlags.length} flagged`,
+      note: report.healthFlags[0]?.note,
+    })
+  }
 
   const verdict = last.status === 'arrived'
     ? `${arrived} of ${world.head} on the new block after ${minutes(last.driveMinutes)}.`
@@ -468,6 +487,8 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     arrived,
     stragglers: last.stragglers,
     stockmanshipScore: report.stockmanshipScore,
+    scoreBreakdown: report.scoreBreakdown,
+    healthFlags: report.healthFlags,
     timeline,
     seed: activeSeed,
     formation,

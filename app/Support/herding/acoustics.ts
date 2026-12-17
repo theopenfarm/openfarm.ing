@@ -205,21 +205,24 @@ export function maxQuietClimbRateMs(
   ceilingClimbMs: number,
   windTowardAnimalMs = 0,
   airframe: AirframeAcoustics = DEFAULT_AIRFRAME_ACOUSTICS,
+  minClimbMs = 0.12,
+  windMs?: Vec,
 ): number {
   const safeSlant = Math.max(slantM, 1)
   const spreadingLoss = 20 * Math.log10(safeSlant) + 0.012 * safeSlant
   const windProp = clamp(windTowardAnimalMs * 0.75, -3.5, 5.5)
   const hoverRx = sourceRotorSplDb(
-    { horizontalVelMs, verticalVelMs: 0, accelMs2 },
+    { horizontalVelMs, verticalVelMs: 0, accelMs2, windMs },
     airframe,
   ) - spreadingLoss + windProp
 
+  const floorClimb = Math.min(ceilingClimbMs, Math.max(0.05, minClimbMs))
   const headroomDb = maxSplDb - hoverRx
-  if (headroomDb <= 0.5)
-    return Math.min(ceilingClimbMs, 0.35)
+  if (headroomDb <= 0.4)
+    return floorClimb
 
   const allowedVz = 0.85 * (Math.exp(headroomDb / airframe.climbGainDb) - 1)
-  return clamp(allowedVz, 0.35, ceilingClimbMs)
+  return clamp(allowedVz, floorClimb, ceilingClimbMs)
 }
 
 /**

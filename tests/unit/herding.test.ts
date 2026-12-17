@@ -963,4 +963,55 @@ describe('Round 3: wind shear, downwash, FOV, 3D obstacles, SpatialGrid, chained
     expect(strayPg?.timeline.length).toBeGreaterThan(3)
     expect(strayPg?.map).toContain('herd-flight-trail')
   })
+
+  it('Round 5: accounts for wind drag in quiet climbs, suppresses ribbon-milling and distant-grazing false alarms, and exposes playground breakdown and vet flags', () => {
+    // Wind airspeed drag raises rotor SPL, so quiet climb cap must tighten in wind.
+    const calmClimb = maxQuietClimbRateMs(55, vec(0, 0), 0.2, 47, 1.0, 0, undefined, 0.12, vec(0, 0))
+    const windyClimb = maxQuietClimbRateMs(55, vec(0, 0), 0.2, 47, 1.0, 0, undefined, 0.12, vec(9, 0))
+    expect(windyClimb).toBeLessThan(calmClimb)
+
+    // Calm fence-line ribbon turning gently must not trigger vortex panic milling.
+    const ribbon = Array.from({ length: 16 }, (_, i) => ({
+      position: vec(0.15 + i * 0.015, 0.20),
+      velocity: vec(0.0002, 0.0003),
+      turnRate: 0,
+    }))
+    expect(assessDistress(ribbon, METRES_PER_UNIT, 1).millingIndex).toBe(0)
+
+    // Grazing stock standing 115 m from the aircraft must not be flagged as prey-frozen.
+    const distantMix = [
+      ...Array.from({ length: 10 }, (_, i) => ({
+        position: vec(0.50 + i * 0.004, 0.50),
+        velocity: vec(0.0005, 0),
+        turnRate: 0,
+      })),
+      ...Array.from({ length: 6 }, (_, i) => ({
+        position: vec(0.38 + i * 0.004, 0.50),
+        velocity: vec(0, 0),
+        turnRate: 0,
+      })),
+    ]
+    const distantReading = assessDistress(distantMix, METRES_PER_UNIT, 1, {
+      drone: vec(0.24, 0.50),
+      altitudeM: 40,
+      flightZoneM: 140,
+    })
+    expect(distantReading.frozenIndices.length).toBe(0)
+
+    // Playground run exposes 5-part Stockmanship breakdown and veterinary health flags.
+    const rotPg = playgroundRun('rotation')!
+    expect(rotPg.stockmanshipScore).toBe(100)
+    expect(rotPg.scoreBreakdown).toEqual({
+      completeness: 25,
+      standoffMargin: 20,
+      quietness: 20,
+      calmness: 20,
+      paceSmoothness: 15,
+    })
+    expect(rotPg.readings[0]?.note).toContain('Arrival 25/25')
+
+    const lamePg = playgroundRun('lame-straggler')!
+    expect(lamePg.healthFlags.length).toBeGreaterThanOrEqual(1)
+    expect(lamePg.readings.some(r => r.label === 'Veterinary gait flags')).toBe(true)
+  })
 })
