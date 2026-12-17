@@ -1839,12 +1839,23 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   // Wind component toward the nearest animal for noise-bounded climb.
   const toNearestDir = normalise(sub(nearestAnimalPos, view.drone))
   const windTowardAnimalMs = view.windMs ? dot(view.windMs, toNearestDir) : 0
+  const urgentYieldClimb = (
+    memory.phase === 'freeze_yield'
+    || memory.phase === 'soft_backoff'
+    || (memory.phase === 'hold_settle' && view.altitudeM < memory.sessionMinAltitudeM - 1)
+  )
+  const quietTargetSplDb = envelope.maxReceivedSplDb - (
+    urgentYieldClimb ? 3.5 : (envelope.maxReceivedSplDb >= 50 ? 6.5 : 3.0)
+  )
+  const climbCeilingMs = (urgentYieldClimb || envelope.maxReceivedSplDb < 50)
+    ? Math.min(envelope.maxClimbRateMs, 1.0)
+    : Math.min(envelope.maxClimbRateMs, 0.65)
   const quietClimbCap = maxQuietClimbRateMs(
     closestApproachM,
     memory.velocityMs,
     envelope.maxAccelMs2 * 0.5,
-    envelope.maxReceivedSplDb,
-    envelope.maxClimbRateMs,
+    quietTargetSplDb,
+    climbCeilingMs,
     windTowardAnimalMs,
   )
 
@@ -2076,7 +2087,12 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     }
 
     // Only close standoff when genuinely calm, not compressing accordion-style,
-    // not during leader-follow or water-drinking grace, and not balking.
+    // not during leader-follow or water-drinking grace, and not crowding a mob
+    // that is already walking smoothly or approaching the quiet SPL comfort target.
+    const plentyOfTime = memory.initialGatherComplete === true
+      && memory.easeOffs === 0
+      && distress.approachingDroneIndices.length === 0
+      && view.driveMinutes < envelope.maxDriveMinutes * 0.38
     const safeToClose = !easing
       && !accordionCompressing
       && !drinkingGrace
@@ -2086,8 +2102,8 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       && distress.frozenIndices.length === 0
       && distress.crushCount === 0
       && !distress.juvenileSeparated
-      && corridorProgressMs < effectiveMaxWalkMs * STALLED
-      && view.mobSpeedMs < effectiveMaxWalkMs * (STALLED + 0.15)
+      && corridorProgressMs < effectiveMaxWalkMs * (plentyOfTime && envelope.maxReceivedSplDb >= 50 ? 0.36 : 0.38)
+      && view.mobSpeedMs < effectiveMaxWalkMs * (plentyOfTime && envelope.maxReceivedSplDb >= 50 ? 0.44 : 0.53)
       && currentSplDb < envelope.maxReceivedSplDb - 2.0
 
     if (safeToClose) {
@@ -2096,9 +2112,10 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     }
     else if (
       accordionCompressing
-      || (memory.phase === 'gate_pace' && corridorProgressMs > effectiveMaxWalkMs * 0.45)
+      || (plentyOfTime && envelope.maxReceivedSplDb >= 50 && view.mobSpeedMs > effectiveMaxWalkMs * 0.41)
+      || (memory.phase === 'gate_pace' && corridorProgressMs > effectiveMaxWalkMs * (plentyOfTime && envelope.maxReceivedSplDb >= 50 ? 0.40 : 0.45))
     ) {
-      memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, memory.standoffMultiple + BACK_OFF_PER_SEC * 0.35 * dt)
+      memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, memory.standoffMultiple + BACK_OFF_PER_SEC * 0.40 * dt)
     }
   }
 

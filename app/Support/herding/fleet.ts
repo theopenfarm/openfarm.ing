@@ -203,7 +203,7 @@ export function commandFleet(
     envelope.minAltitudeM,
     shearMaxAltM,
   )
-  const maxClimb = envelope.maxClimbRateMs * dt
+  const maxClimb = Math.min(envelope.maxClimbRateMs, 0.45) * dt
   const maxDesc = envelope.maxDescentRateMs * dt
   const nextWingmanAltM = clamp(
     targetAltM,
@@ -216,7 +216,7 @@ export function commandFleet(
   if (aborting || calming)
     memory.wingmanStandoffMultiple = Math.min(2.8, memory.wingmanStandoffMultiple + 0.08 * dt)
   else
-    memory.wingmanStandoffMultiple = Math.max(1.45, memory.wingmanStandoffMultiple - 0.02 * dt)
+    memory.wingmanStandoffMultiple = Math.max(1.65, memory.wingmanStandoffMultiple - 0.02 * dt)
 
   const airspaceObstacles = view.airspaceObstacles ?? []
   const enforceWingmanSafety = (pt: Vec, relaxPincerForStray = false): Vec => {

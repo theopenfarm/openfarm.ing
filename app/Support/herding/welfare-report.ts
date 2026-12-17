@@ -200,8 +200,11 @@ export function buildWelfareReport(
   const easePenalty = Math.min(outcome.easeOffs * 3.5, 14)
   const distressPenalty = Math.max(0, outcome.peakDistress - 0.55) * 14
   const calmness = Math.round(clamp(20 - easePenalty - distressPenalty, 0, 20))
+  // Calm grazing walk (<= 48% of max legal speed ceiling, e.g. <= 0.76 m/s for
+  // standard cattle) earns full pace smoothness; faster surging scales down to 0
+  // at the legal speed ceiling.
   const paceRatio = outcome.peakMobSpeedMs / Math.max(env.maxMobSpeedMs, 0.5)
-  const paceSmoothness = Math.round(clamp(1.25 - paceRatio, 0, 1) * 15)
+  const paceSmoothness = Math.round(clamp((1.0 - paceRatio) / 0.52, 0, 1) * 15)
   const stockmanshipScore = tierSchGCompliant
     ? Math.min(100, completeness + standoffMargin + quietness + calmness + paceSmoothness)
     : Math.min(55, completeness + standoffMargin + quietness + calmness + paceSmoothness)
