@@ -54,7 +54,9 @@ test('the herding playground view renders with zero warnings, zero em-dashes, an
       templateOnly: true,
     })
     expect(warnings.mock.calls.flat().filter(value => String(value).includes('[stx] server <script>'))).toEqual([])
+    expect(warnings.mock.calls.flat().filter(value => String(value).includes('stx warning:'))).toEqual([])
     expect(html).toContain('data-herd-deck="1"')
+    expect(html).toContain('40 cattle moved onto fresh pasture')
     expect(html).toContain('Shareholder briefing tour')
     expect(html).toContain('Custom Mission Lab')
     expect(html).toContain('TierSchG sec. 3 compliance check')

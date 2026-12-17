@@ -102,6 +102,7 @@ export function mountHerdingPlayground(): () => void {
   let currentTime = 0
   let rafId = 0
   let lastTs = 0
+  let pinnedTimelineBtn: HTMLButtonElement | null = null
   const cleanups: (() => void)[] = []
 
   const on = <K extends keyof HTMLElementEventMap>(
@@ -201,16 +202,19 @@ export function mountHerdingPlayground(): () => void {
     if (hud.fleet && frame.pincerAngleDeg != null && frame.aircraftSeparationM != null)
       hud.fleet.textContent = `Pincer ${frame.pincerAngleDeg} deg · Sep ${frame.aircraftSeparationM.toFixed(0)} m`
 
-    // Highlight the most recent timeline event at or before the current tick.
-    let activeBtn: HTMLButtonElement | null = null
-    for (const btn of timelineBtns) {
-      const tick = Number(btn.dataset.herdSeekTick ?? 0)
-      if (tick <= frame.tick)
-        activeBtn = btn
-      btn.classList.remove('is-current')
+    // Highlight the clicked timeline event when pinned, otherwise the most recent event at or before the current tick.
+    let activeBtn: HTMLButtonElement | null = pinnedTimelineBtn
+    if (!activeBtn) {
+      const tickStep = frames.length > 1 ? totalTicks / (frames.length - 1) : 1
+      const tolerance = tickStep * 0.35
+      for (const btn of timelineBtns) {
+        const tick = Number(btn.dataset.herdSeekTick ?? 0)
+        if (tick <= frame.tick + tolerance)
+          activeBtn = btn
+      }
     }
-    if (activeBtn)
-      activeBtn.classList.add('is-current')
+    for (const btn of timelineBtns)
+      btn.classList.toggle('is-current', btn === activeBtn)
   }
 
   function updatePlayButton() {
@@ -249,6 +253,8 @@ export function mountHerdingPlayground(): () => void {
   }
 
   function setPlaying(next: boolean) {
+    if (next)
+      pinnedTimelineBtn = null
     playing = next
     updatePlayButton()
     if (playing) {
@@ -261,7 +267,8 @@ export function mountHerdingPlayground(): () => void {
     }
   }
 
-  function seekToFraction(fraction: number) {
+  function seekToFraction(fraction: number, pinned: HTMLButtonElement | null = null) {
+    pinnedTimelineBtn = pinned
     const clamped = clampVal(fraction, 0, 1)
     setPlaying(false)
     renderAtTime(activeSpanT * clamped)
@@ -272,12 +279,14 @@ export function mountHerdingPlayground(): () => void {
 
   // Step Back / Step Forward
   on(prevBtn, 'click', () => {
+    pinnedTimelineBtn = null
     setPlaying(false)
     const idx = frameIndexForTime(currentTime)
     renderAtTime(timeForFrameIndex(Math.max(0, idx - 1)))
   })
 
   on(nextBtn, 'click', () => {
+    pinnedTimelineBtn = null
     setPlaying(false)
     const idx = frameIndexForTime(currentTime)
     renderAtTime(timeForFrameIndex(Math.min(frames.length - 1, idx + 1)))
@@ -335,7 +344,7 @@ export function mountHerdingPlayground(): () => void {
   for (const btn of timelineBtns) {
     on(btn, 'click', () => {
       const tick = Number(btn.dataset.herdSeekTick ?? 0)
-      seekToFraction(tick / totalTicks)
+      seekToFraction(tick / totalTicks, btn)
     })
   }
 

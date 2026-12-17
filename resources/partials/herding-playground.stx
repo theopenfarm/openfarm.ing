@@ -39,11 +39,7 @@
         <div>
           <p class="mega-col-title">Shareholder briefing tour</p>
           <p class="mt-1 text-[0.86rem] text-[var(--text-2)]">
-            @if (run.tour.currentIndex >= 0)
-              {{ run.tour.stops[run.tour.currentIndex].pitch }}
-            @else
-              Step through four canonical runs that prove calm delivery, hazard avoidance, two-drone coordination, and safe refusal.
-            @endif
+            {{ run.tour.currentPitch }}
           </p>
         </div>
         <div class="flex gap-2 items-center shrink-0">
@@ -83,7 +79,7 @@
         <span>Scenario library ({{ run.others.length }} deterministic test worlds)</span>
         <span class="text-[0.78rem] text-[var(--text-3)] telemetry">Active: {{ run.world.name }}</span>
       </summary>
-      <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4 mt-3">
+      <div class="grid gap-3 md:grid-cols-2 mt-3">
         @foreach (run.scenarioGroups as group)
           <div class="p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
             <p class="mega-col-title">{{ group.title }}</p>
@@ -119,36 +115,36 @@
         <div class="herd-hud" aria-live="off">
           <div class="herd-hud-primary">
             <span class="herd-hud-kicker">ACTIVE MANEUVER</span>
-            <strong class="herd-hud-maneuver" data-hud="maneuver">{{ run.frames[0].maneuverLabel }}</strong>
+            <strong class="herd-hud-maneuver" data-hud="maneuver">{{ run.initialFrame.maneuverLabel }}</strong>
           </div>
           <div class="herd-hud-metrics telemetry">
             <div class="herd-hud-cell">
               <span>CLOCK</span>
-              <strong data-hud="clock">00:00 / {{ run.frames[run.frames.length - 1].clock }}</strong>
+              <strong data-hud="clock">00:00 / {{ run.finalClock }}</strong>
             </div>
             <div class="herd-hud-cell">
               <span>ON NEW BLOCK</span>
-              <strong data-hud="arrived">{{ run.frames[0].arrived }} / {{ run.head }}</strong>
+              <strong data-hud="arrived">{{ run.initialFrame.arrived }} / {{ run.head }}</strong>
             </div>
             <div class="herd-hud-cell">
               <span>HEIGHT AGL</span>
-              <strong data-hud="altitude">{{ run.frames[0].altitudeM }} m</strong>
+              <strong data-hud="altitude">{{ run.initialFrame.altitudeM }} m</strong>
             </div>
             <div class="herd-hud-cell">
               <span>STANDOFF</span>
-              <strong data-hud="standoff">{{ run.frames[0].standoffM }} m</strong>
+              <strong data-hud="standoff">{{ run.initialFrame.standoffM }} m</strong>
             </div>
             <div class="herd-hud-cell">
               <span>SOUND</span>
-              <strong data-hud="noise">{{ run.frames[0].receivedSplDb }} dB(A)</strong>
+              <strong data-hud="noise">{{ run.initialFrame.receivedSplDb }} dB(A)</strong>
             </div>
             <div class="herd-hud-cell">
               <span>MOB PACE</span>
-              <strong data-hud="speed">{{ run.frames[0].mobSpeedMs }} m/s</strong>
+              <strong data-hud="speed">{{ run.initialFrame.mobSpeedMs }} m/s</strong>
             </div>
             <div class="herd-hud-cell">
               <span>PEAK DISTRESS</span>
-              <strong data-hud="distress">{{ run.frames[0].peakDistress }}</strong>
+              <strong data-hud="distress">{{ run.initialFrame.peakDistress }}</strong>
             </div>
             <div class="herd-hud-cell">
               <span>SPEAKER</span>
@@ -187,7 +183,7 @@
               class="herd-scrubber"
               data-herd-scrubber="1"
               min="0"
-              max="{{ run.frames.length - 1 }}"
+              max="{{ run.maxFrameIndex }}"
               step="0.05"
               value="0"
               aria-label="Scrub simulation timeline"
@@ -606,60 +602,59 @@
         </div>
       </article>
 
-      {{-- Schematics 2 & 3: Vertical Pressure Release + Aeroacoustic Budget --}}
-      <div class="grid gap-6 lg:grid-cols-2">
-        <article class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="vertical">
-          <h3 class="text-[1.1rem]">2. Height comes off first (3D pressure release)</h3>
-          <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">
+      {{-- Schematics 2, 3 & 4: Three 420x232 physics & cooperative flight cards --}}
+      <div class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <article class="p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="vertical">
+          <h3 class="text-[1.08rem]">2. Height comes off first</h3>
+          <p class="mt-2 leading-relaxed text-[0.86rem] text-[var(--text-2)]">
             A ground dog under pressure can only step back, and a mob backed away from stops
             walking. An aircraft steps up instead: climbing increases slant standoff and cuts rotor
-            noise while keeping the horizontal point of balance locked behind the herd.
+            noise while keeping the point of balance locked.
           </p>
           <div class="mt-4">
             {!! run.diagrams.verticalPressure !!}
           </div>
         </article>
 
-        <article class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="acoustic">
-          <h3 class="text-[1.1rem]">3. Aeroacoustics and species hearing budget</h3>
-          <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">
-            Cattle, sheep, goats, and horses hear 4 to 16 kHz rotor harmonics far more acutely than
-            humans. The controller models hover SPL, climb thrust, acceleration jerk, wind carry,
-            and grass absorption every second so received sound stays safely under ceiling.
+        <article class="p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="acoustic">
+          <h3 class="text-[1.08rem]">3. Aeroacoustics &amp; hearing</h3>
+          <p class="mt-2 leading-relaxed text-[0.86rem] text-[var(--text-2)]">
+            Cattle, sheep, goats, and horses hear 4 to 16 kHz rotor harmonics more acutely than
+            humans. The controller models hover SPL, climb thrust, jerk, wind carry, and grass
+            absorption every second so sound stays under ceiling.
           </p>
           <div class="mt-4">
             {!! run.diagrams.acousticBudget !!}
           </div>
         </article>
-      </div>
 
-      {{-- Schematics 4 & 5: Two-Drone Brace + 5-Rung Safety Escalation Ladder --}}
-      <div class="grid gap-6 lg:grid-cols-[1fr_1.45fr]">
-        <article class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="brace">
-          <h3 class="text-[1.1rem]">4. Two-drone Brace and anti-pincer law</h3>
-          <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">
-            Large hill mobs pair a rear Driver with a high Flank-Guard Wingman. Three hard laws hold
-            on every tick: pincer angle never exceeds 120 deg (leaving at least a 240 deg open
-            escape cone), both aircraft share one decibel budget, and air-to-air separation stays at
-            least 16 m horizontal or 10 m vertical.
+        <article class="md:col-span-2 xl:col-span-1 p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="brace">
+          <h3 class="text-[1.08rem]">4. Two-drone Brace law</h3>
+          <p class="mt-2 leading-relaxed text-[0.86rem] text-[var(--text-2)]">
+            Large mobs pair a rear Driver with a high Flank-Guard Wingman. Pincer angle never
+            exceeds 120 deg (leaving at least a 240 deg open escape cone), both share one decibel
+            budget, and air separation stays at least 16 m H or 10 m V.
           </p>
           <div class="mt-4">
             {!! run.diagrams.braceGeometry !!}
           </div>
         </article>
-
-        <article class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="ladder">
-          <h3 class="text-[1.1rem]">5. Deterministic 5-rung safety escalation ladder</h3>
-          <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">
-            Highlighted rungs show exactly how far the controller had to escalate on this scenario.
-            It always probes softly first, climbs before backing off, respects its cumulative stress
-            budget, and flies a wide quiet detour around the herd if a move should not continue.
-          </p>
-          <div class="mt-4">
-            {!! run.diagrams.safetyLadder !!}
-          </div>
-        </article>
       </div>
+
+      {{-- Schematic 5: Full-width 5-Rung Safety Escalation Ladder --}}
+      <article class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="ladder">
+        <div class="max-w-[70ch]">
+          <h3 class="text-[1.15rem]">5. Deterministic 5-rung safety escalation ladder</h3>
+          <p class="mt-2 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
+            Highlighted rungs show how far the controller escalated on this scenario. It always
+            probes softly first, climbs before backing off, respects its cumulative stress budget,
+            and flies a wide quiet detour around the herd if a move should not continue.
+          </p>
+        </div>
+        <div class="mt-5">
+          {!! run.diagrams.safetyLadder !!}
+        </div>
+      </article>
     </div>
   </section>
 

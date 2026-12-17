@@ -132,7 +132,8 @@ describe('marketing technical schematics', () => {
     expect(acoustic).toContain('PEAK 44.2 DB')
 
     const brace = renderBraceGeometryDiagram()
-    expect(brace).toContain('OPEN ESCAPE CONE')
+    expect(brace).toContain('OPEN ESCAPE')
+    expect(brace).toContain('CONE')
     expect(brace).toContain('MAX PINCER &lt;= 120 DEG')
 
     const ladderOk = renderSafetyLadderDiagram(ENVELOPES.standard, 'arrived', 0, 24)

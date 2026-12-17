@@ -118,6 +118,7 @@ export interface GuidedTourStop {
 export interface GuidedTourState {
   stops: GuidedTourStop[]
   currentIndex: number
+  currentPitch: string
   prevSlug: string | null
   nextSlug: string | null
 }
@@ -187,6 +188,12 @@ export interface PlaygroundRun {
   maneuverCounts: { maneuver: string, label: string, count: number }[]
   /** Per-sampled-frame HUD telemetry snapshots matching the map keyframes. */
   frames: PlaygroundFrame[]
+  /** Initial frame snapshot for zero-JS SSR initial HUD rendering. */
+  initialFrame: PlaygroundFrame
+  /** Formatted final clock (`mm:ss`) for zero-JS SSR initial HUD rendering. */
+  finalClock: string
+  /** Last frame index (`frames.length - 1`) for the scrubber max attribute. */
+  maxFrameIndex: number
   /** Safe HTML-escaped JSON payload of `frames` for client scrubber enhancement. */
   framesJson: string
   /** Safe JSON audit bundle for one-click shareholder / regulator export. */
@@ -234,38 +241,26 @@ const SCENARIO_TRACKS: readonly { id: string, title: string, summary: string, sl
   {
     id: 'core',
     title: 'Core pasture moves',
-    summary: 'Everyday grazing rotations, tight gate funnels, road protection, and bonded ewes with lambs.',
-    slugs: ['rotation', 'narrow-gate', 'road-hazard', 'shy-mob'],
+    summary: 'Everyday grazing rotations, narrow gate pacing, road protection, and ewes with lambs.',
+    slugs: ['rotation', 'narrow-gate', 'road-hazard', 'shy-mob', 'gate-balk'],
   },
   {
     id: 'environment',
-    title: 'Terrain, wind & sensors',
-    summary: 'Upwind acoustic refraction, downhill gravity pacing, 3D power-line avoidance, and noisy vision trackers.',
-    slugs: ['upwind-gusts', 'downhill-slope', 'powerline-canopy', 'noisy-tracker'],
+    title: 'Weather, terrain & fleet',
+    summary: 'Upwind acoustic carry, downhill gravity pacing, 3D power lines, noisy trackers, and wide flank guard.',
+    slugs: ['upwind-gusts', 'downhill-slope', 'powerline-canopy', 'noisy-tracker', 'two-drone-open-hill'],
   },
   {
     id: 'stockmanship',
-    title: 'Stockmanship & brace fleet',
-    summary: 'Stray gathering, breakaway intercepts, defensive cows, lame animals, human yields, and two-drone Brace mode.',
-    slugs: [
-      'spooked',
-      'defensive-cow',
-      'lame-straggler',
-      'collective-startle',
-      'human-and-dog',
-      'gate-balk',
-      'stray-pockets',
-      'breakaway-sprinters',
-      'corner-pinned-ewes',
-      'two-drone-open-hill',
-      'brace-hill-gather',
-    ],
+    title: 'Stockmanship & stress',
+    summary: 'Flighty individuals, defensive cows, lame animals, startles, stray pockets, and breakaways.',
+    slugs: ['spooked', 'defensive-cow', 'lame-straggler', 'collective-startle', 'stray-pockets', 'breakaway-sprinters'],
   },
   {
     id: 'safety',
-    title: 'Safety limits & refusals',
-    summary: 'Moves that cannot be finished inside welfare or hardware limits. Stopping cleanly is the proof.',
-    slugs: ['must-abort', 'closed-gate'],
+    title: 'Brace, yields & refusals',
+    summary: 'Human/dog yields, corner-tucked lambing mobs, downhill Brace gathers, and safe stops under limits.',
+    slugs: ['human-and-dog', 'corner-pinned-ewes', 'brace-hill-gather', 'must-abort', 'closed-gate'],
   },
 ]
 
@@ -637,11 +632,14 @@ function buildGuidedTour(activeSlug: string): GuidedTourState {
     current: stop.slug === activeSlug,
   }))
   const currentIndex = stops.findIndex(stop => stop.current)
+  const currentPitch = currentIndex >= 0
+    ? stops[currentIndex]!.pitch
+    : 'Step through four canonical runs that prove calm delivery, hazard avoidance, two-drone coordination, and safe refusal.'
   const prevSlug = currentIndex > 0 ? stops[currentIndex - 1]!.slug : null
   const nextSlug = currentIndex >= 0 && currentIndex < stops.length - 1
     ? stops[currentIndex + 1]!.slug
     : (currentIndex === -1 ? stops[0]!.slug : null)
-  return { stops, currentIndex, prevSlug, nextSlug }
+  return { stops, currentIndex, currentPitch, prevSlug, nextSlug }
 }
 
 /*
@@ -1094,6 +1092,9 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     timelineEntries,
     maneuverCounts,
     frames: frameSnapshots,
+    initialFrame: frameSnapshots[0]!,
+    finalClock: frameSnapshots[frameSnapshots.length - 1]?.clock ?? clockMmSs(totalSeconds),
+    maxFrameIndex: Math.max(frameSnapshots.length - 1, 1),
     framesJson: safeInlineJson({
       head: world.head,
       durationSeconds,

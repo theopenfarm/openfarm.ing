@@ -32,57 +32,58 @@ function esc(value: string): string {
  */
 export function renderControlLoopDiagram(title = 'Closed-loop autonomous herding controller architecture'): string {
   const stages = [
-    { x: 18, step: '01 SENSE', name: 'VISION + KALMAN', detail: 'Per-animal track & velocity', detail2: 'Dropout coasting + jitter filter', accent: false },
-    { x: 162, step: '02 READ', name: 'INDIVIDUAL ETHOLOGY', detail: 'Bolt, hard-turn & split score', detail2: 'Watches worst animal, not mean', accent: false },
-    { x: 306, step: '03 DECIDE', name: 'STOCKDOG PILOT', detail: '21 maneuvers & flight zone', detail2: 'Point-of-balance + gate pacing', accent: true },
-    { x: 450, step: '04 GOVERN', name: 'ACOUSTIC + PACE', detail: 'Quiet climb & jerk soft-cap', detail2: 'Species audiogram + wind drag', accent: false },
-    { x: 594, step: '05 CLAMP', name: 'EASA SETPOINT', detail: 'Hard 120 m AGL & geofence', detail2: '3D obstacle & quiet-RTH guard', accent: false },
+    { x: 18, step: '01 SENSE', name: 'VISION + KALMAN', detail: 'Per-animal track + vel', detail2: 'Dropout coasting filter', accent: false },
+    { x: 190, step: '02 READ', name: 'INDIVIDUAL ETHOLOGY', detail: 'Bolt, turn & split idx', detail2: 'Watches worst animal', accent: false },
+    { x: 362, step: '03 DECIDE', name: 'STOCKDOG PILOT', detail: '21 stockdog maneuvers', detail2: 'Balance + gate pacing', accent: true },
+    { x: 534, step: '04 GOVERN', name: 'ACOUSTIC + PACE', detail: 'Climb & jerk soft-cap', detail2: 'Species audio + wind', accent: false },
+    { x: 706, step: '05 CLAMP', name: 'EASA SETPOINT', detail: '120 m AGL + geofence', detail2: '3D obs + quiet RTH', accent: false },
   ]
 
+  const boxW = 156
   const parts: string[] = [
-    `<svg class="herd-schematic tech-diagram" viewBox="0 0 740 226" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<svg class="herd-schematic tech-diagram" viewBox="0 0 880 232" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
     `<title>${esc(title)}</title>`,
-    '<rect class="td-map-plate" x="4" y="4" width="732" height="218" rx="8"/>',
+    '<rect class="td-map-plate" x="4" y="4" width="872" height="224" rx="8"/>',
     // Top human authorisation & welfare envelope rail
-    '<rect class="td-card" x="18" y="16" width="332" height="32" rx="5"/>',
+    '<rect class="td-card" x="18" y="16" width="406" height="34" rx="5"/>',
     '<text class="td-label" x="28" y="30">HUMAN AUTHORISATION GATE</text>',
-    '<text class="td-label-muted" x="28" y="42">FREEZES CORRIDOR + WELFARE ENVELOPE BEFORE TAKE-OFF</text>',
-    '<rect class="td-card-accent" x="390" y="16" width="332" height="32" rx="5"/>',
-    '<text class="td-label" x="400" y="30">TIERSCHG SEC. 3 BLACK-BOX RECORDER</text>',
-    '<text class="td-label-muted" x="400" y="42">LOGS EVERY TICK, MANEUVER, EASE-OFF &amp; VET GAIT FLAG</text>',
+    '<text class="td-label-muted" x="28" y="43">FREEZES CORRIDOR + WELFARE ENVELOPE BEFORE TAKE-OFF</text>',
+    '<rect class="td-card-accent" x="456" y="16" width="406" height="34" rx="5"/>',
+    '<text class="td-label" x="466" y="30">TIERSCHG SEC. 3 BLACK-BOX RECORDER</text>',
+    '<text class="td-label-muted" x="466" y="43">LOGS EVERY TICK, MANEUVER, EASE-OFF &amp; VET GAIT FLAG</text>',
     // Connectors from top rail into the control pipeline
-    '<line class="td-flight" x1="368" y1="48" x2="368" y2="66"/>',
-    '<path class="td-retreat" d="M 364 61 L 368 66 L 372 61"/>',
-    '<line class="td-flight-alt" x1="658" y1="68" x2="658" y2="48"/>',
-    '<path class="td-retreat" d="M 654 53 L 658 48 L 662 53"/>',
+    '<line class="td-flight" x1="440" y1="50" x2="440" y2="68"/>',
+    '<path class="td-retreat" d="M 436 63 L 440 68 L 444 63"/>',
+    '<line class="td-flight-alt" x1="784" y1="70" x2="784" y2="50"/>',
+    '<path class="td-retreat" d="M 780 55 L 784 50 L 788 55"/>',
   ]
 
   stages.forEach((stage, index) => {
     const cls = stage.accent ? 'td-card-accent' : 'td-card'
     parts.push(
-      `<rect class="${cls}" x="${stage.x}" y="68" width="128" height="86" rx="6"/>`,
-      `<text class="td-label" x="${stage.x + 10}" y="86">${esc(stage.step)}</text>`,
-      `<text class="td-label" x="${stage.x + 10}" y="104">${esc(stage.name)}</text>`,
-      `<text class="td-label-muted" x="${stage.x + 10}" y="124">${esc(stage.detail)}</text>`,
-      `<text class="td-label-muted" x="${stage.x + 10}" y="139">${esc(stage.detail2)}</text>`,
+      `<rect class="${cls}" x="${stage.x}" y="70" width="${boxW}" height="86" rx="6"/>`,
+      `<text class="td-label" x="${stage.x + 10}" y="88">${esc(stage.step)}</text>`,
+      `<text class="td-label" x="${stage.x + 10}" y="106">${esc(stage.name)}</text>`,
+      `<text class="td-label-muted" x="${stage.x + 10}" y="126">${esc(stage.detail)}</text>`,
+      `<text class="td-label-muted" x="${stage.x + 10}" y="141">${esc(stage.detail2)}</text>`,
     )
     if (index < stages.length - 1) {
-      const x1 = stage.x + 128
+      const x1 = stage.x + boxW
       const x2 = stages[index + 1]!.x
       parts.push(
-        `<line class="td-flight" x1="${x1}" y1="111" x2="${x2}" y2="111"/>`,
-        `<path class="td-retreat" d="M ${x2 - 5} 106 L ${x2 - 1} 111 L ${x2 - 5} 116"/>`,
+        `<line class="td-flight" x1="${x1}" y1="113" x2="${x2}" y2="113"/>`,
+        `<path class="td-retreat" d="M ${x2 - 5} 108 L ${x2 - 1} 113 L ${x2 - 5} 118"/>`,
       )
     }
   })
 
   // Closed-loop 1 Hz physical feedback arc along bottom
   parts.push(
-    '<path class="td-flight" d="M 658 154 L 658 184 L 82 184 L 82 154"/>',
-    '<path class="td-retreat" d="M 77 160 L 82 154 L 87 160"/>',
-    '<rect class="td-field" x="234" y="170" width="272" height="26" rx="5"/>',
-    '<text class="td-label" x="370" y="187" text-anchor="middle">1 HZ CLOSED LOOP: AIRCRAFT &lt;-&gt; PADDOCK &amp; HERD</text>',
-    '<text class="td-label-muted" x="370" y="212" text-anchor="middle">DETERMINISTIC CONTROLLER MODULE: SAME CODE ON THIS PAGE, IN UNIT TESTS &amp; ON OFFBOARD FLIGHT</text>',
+    '<path class="td-flight" d="M 784 156 L 784 188 L 96 188 L 96 156"/>',
+    '<path class="td-retreat" d="M 91 162 L 96 156 L 101 162"/>',
+    '<rect class="td-field" x="284" y="174" width="312" height="26" rx="5"/>',
+    '<text class="td-label" x="440" y="191" text-anchor="middle">1 HZ CLOSED LOOP: AIRCRAFT &lt;-&gt; PADDOCK &amp; HERD</text>',
+    '<text class="td-label-muted" x="440" y="216" text-anchor="middle">DETERMINISTIC CONTROLLER MODULE: SAME CODE ON THIS PAGE, IN UNIT TESTS &amp; ON OFFBOARD FLIGHT</text>',
     '</svg>',
   )
 
@@ -126,25 +127,26 @@ export function renderVerticalPressureDiagram(
     `<rect class="td-field" x="20" y="${groundY}" width="380" height="16" rx="2"/>`,
     '<text class="td-label-muted" x="28" y="196">GRAZED BLOCK</text>',
     '<text class="td-label-muted" x="314" y="196">FRESH BLOCK</text>',
-    // Herd cluster on ground (x=250..320)
-    '<circle class="td-stock" cx="260" cy="179" r="4"/>',
-    '<circle class="td-stock" cx="272" cy="178" r="4.2"/>',
-    '<circle class="td-stock" cx="285" cy="179" r="4"/>',
-    '<circle class="td-stock" cx="298" cy="178" r="4"/>',
-    '<circle class="td-dot" cx="278" cy="172" r="3.2"/>',
-    '<text class="td-label" x="252" y="164">HERD + FLIGHT ZONE</text>',
-    // Flight zone arc over herd
-    '<path class="td-standoff" d="M 192 184 A 88 88 0 0 1 368 184"/>',
-    // Forward drive direction arrow
-    '<path class="td-retreat" d="M 326 172 L 372 172 M 366 167 L 372 172 L 366 177"/>',
-    '<text class="td-label-muted" x="328" y="163">CALM WALK</text>',
+    // Flight zone arc over herd (centered at x=264, r=74)
+    '<path class="td-standoff" d="M 190 184 A 74 74 0 0 1 338 184"/>',
+    '<text class="td-label-muted" x="264" y="124" text-anchor="middle">FLIGHT ZONE</text>',
+    // Herd cluster on ground (x=242..286)
+    '<circle class="td-stock" cx="244" cy="179" r="4"/>',
+    '<circle class="td-stock" cx="256" cy="178" r="4.2"/>',
+    '<circle class="td-stock" cx="269" cy="179" r="4"/>',
+    '<circle class="td-stock" cx="282" cy="178" r="4"/>',
+    '<circle class="td-dot" cx="262" cy="171" r="3.2"/>',
+    '<text class="td-label" x="264" y="159" text-anchor="middle">HERD</text>',
+    // Forward drive direction arrow cleanly to the right of the flight zone
+    '<text class="td-label-muted" x="366" y="160" text-anchor="middle">CALM WALK</text>',
+    '<path class="td-retreat" d="M 344 172 L 390 172 M 384 167 L 390 172 L 384 177"/>',
     // Vertical climb column locked at same horizontal point-of-balance (x=114)
     `<line class="td-grid" x1="114" y1="${highY}" x2="114" y2="${groundY}"/>`,
     `<line class="td-flight" x1="114" y1="${lowY - 6}" x2="114" y2="${highY + 8}"/>`,
     `<path class="td-retreat" d="M 109 ${highY + 14} L 114 ${highY + 8} L 119 ${highY + 14}"/>`,
-    // Slant range lines from low and high drone positions to nearest animal (256, 178)
-    `<line class="td-flight-alt" x1="114" y1="${lowY}" x2="256" y2="178"/>`,
-    `<line class="td-flight" x1="114" y1="${highY}" x2="256" y2="178"/>`,
+    // Slant range lines from low and high drone positions to nearest animal (242, 178)
+    `<line class="td-flight-alt" x1="114" y1="${lowY}" x2="242" y2="178"/>`,
+    `<line class="td-flight" x1="114" y1="${highY}" x2="242" y2="178"/>`,
     // Low working drone ghost
     `<circle class="td-waypoint" cx="114" cy="${lowY}" r="5"/>`,
     `<text class="td-label-muted" x="24" y="${lowY + 3}">START ${minAlt} M</text>`,
@@ -154,10 +156,10 @@ export function renderVerticalPressureDiagram(
     `<text class="td-label" x="24" y="${highY - 4}">PEAK ${peakAlt} M</text>`,
     `<text class="td-label-muted" x="24" y="${highY + 9}">CLIMBS FIRST</text>`,
     // Slant standoff callout card
-    '<rect class="td-card" x="228" y="46" width="166" height="58" rx="6"/>',
-    `<text class="td-label" x="238" y="64">SLANT &gt;= ${standoff} M</text>`,
-    `<text class="td-label-muted" x="238" y="80">PEAK NOISE ${peakSplDb.toFixed(1)} DB(A)</text>`,
-    '<text class="td-label-muted" x="238" y="94">POSITION HELD BEHIND MOB</text>',
+    '<rect class="td-card" x="228" y="42" width="168" height="58" rx="6"/>',
+    `<text class="td-label" x="238" y="60">SLANT &gt;= ${standoff} M</text>`,
+    `<text class="td-label-muted" x="238" y="76">PEAK NOISE ${peakSplDb.toFixed(1)} DB(A)</text>`,
+    '<text class="td-label-muted" x="238" y="90">POSITION HELD BEHIND MOB</text>',
     // Footer
     '<text class="td-label-muted" x="210" y="218" text-anchor="middle">STEPPING UP CUTS ROTOR DB &amp; VISUAL LOOMING WITHOUT LOSING BALANCE</text>',
     '</svg>',
@@ -217,7 +219,7 @@ export function renderAcousticBudgetDiagram(
     `<circle class="td-drone" cx="${peakX.toFixed(1)}" cy="100" r="4.5"/>`,
     // Scale labels
     '<text class="td-label-muted" x="24" y="126">30 DB</text>',
-    `<text class="td-label" x="${Math.min(peakX - 18, ceilingX - 78).toFixed(1)}" y="138">PEAK ${peakSplDb.toFixed(1)} DB</text>`,
+    `<text class="td-label" x="${Math.max(76, Math.min(peakX - 18, ceilingX - 78)).toFixed(1)}" y="138">PEAK ${peakSplDb.toFixed(1)} DB</text>`,
     `<text class="td-label" x="${Math.min(ceilingX + 5, 314).toFixed(1)}" y="126">LIMIT ${ceiling} DB</text>`,
     `<text class="td-label-muted" x="24" y="152">QUIET HEADROOM: ${headroom.toFixed(1)} DB BELOW ENVELOPE CEILING</text>`,
     // Species audiogram pills row
@@ -254,7 +256,7 @@ export function renderBraceGeometryDiagram(title = 'Two-drone cooperative Brace 
     `<svg class="herd-schematic tech-diagram" viewBox="0 0 420 232" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
     `<title>${esc(title)}</title>`,
     '<rect class="td-map-plate" x="4" y="4" width="412" height="224" rx="8"/>',
-    // Open >= 240 degree escape cone shaded in soft crop green
+    // Open >= 240 degree escape cone shaded in soft crop green (centered at 218, 118, r=96)
     '<path class="td-field" d="M 218 118 L 138 64 A 96 96 0 1 1 138 172 Z"/>',
     // Prohibited pincer wedge behind mob (<= 120 deg)
     '<path class="td-standoff" d="M 218 118 L 138 64 A 96 96 0 0 0 138 172 Z"/>',
@@ -264,31 +266,32 @@ export function renderBraceGeometryDiagram(title = 'Two-drone cooperative Brace 
     '<circle class="td-stock" cx="218" cy="126" r="4.2"/>',
     '<circle class="td-stock" cx="230" cy="108" r="4"/>',
     '<circle class="td-stock" cx="206" cy="122" r="4"/>',
-    // Forward open escape arrow
-    '<path class="td-retreat" d="M 244 118 L 308 118 M 301 112 L 308 118 L 301 124"/>',
-    '<text class="td-label" x="256" y="102">&gt;= 240 DEG</text>',
-    '<text class="td-label-muted" x="256" y="138">OPEN ESCAPE CONE</text>',
+    // Forward open escape arrow & centered labels cleanly inside the circle
+    '<path class="td-retreat" d="M 244 118 L 296 118 M 289 112 L 296 118 L 289 124"/>',
+    '<text class="td-label" x="272" y="102" text-anchor="middle">&gt;= 240 DEG</text>',
+    '<text class="td-label-muted" x="272" y="138" text-anchor="middle">OPEN ESCAPE</text>',
+    '<text class="td-label-muted" x="272" y="149" text-anchor="middle">CONE</text>',
     // Driver aircraft at rear-left (108, 128)
     '<line class="td-flight" x1="108" y1="128" x2="218" y2="118"/>',
     '<circle class="td-drone-ring" cx="108" cy="128" r="13"/>',
     '<circle class="td-drone" cx="108" cy="128" r="5.5"/>',
-    '<text class="td-label" x="22" y="130">DRIVER</text>',
-    '<text class="td-label-muted" x="22" y="143">REAR BALANCE</text>',
+    '<text class="td-label" x="20" y="130">DRIVER</text>',
+    '<text class="td-label-muted" x="20" y="143">REAR BALANCE</text>',
     // Wingman aircraft at upper flank (148, 56)
     '<line class="td-flight-alt" x1="148" y1="56" x2="218" y2="118"/>',
     '<circle class="td-waypoint" cx="148" cy="56" r="6"/>',
-    '<text class="td-label" x="22" y="54">WINGMAN</text>',
-    '<text class="td-label-muted" x="22" y="67">HIGH FLANK GUARD</text>',
+    '<text class="td-label" x="20" y="54">WINGMAN</text>',
+    '<text class="td-label-muted" x="20" y="67">HIGH FLANK GUARD</text>',
     // Air-to-air separation line between Driver and Wingman
     '<line class="td-fence" x1="108" y1="128" x2="148" y2="56"/>',
-    '<text class="td-label" x="22" y="96">SEP &gt;= 16 M H</text>',
-    '<text class="td-label-muted" x="22" y="108">OR &gt;= 10 M V</text>',
+    '<text class="td-label" x="20" y="96">SEP &gt;= 16 M H</text>',
+    '<text class="td-label-muted" x="20" y="108">OR &gt;= 10 M V</text>',
     // Pincer angle annotation
-    '<text class="td-label" x="150" y="176">MAX PINCER &lt;= 120 DEG</text>',
+    '<text class="td-label" x="128" y="190">MAX PINCER &lt;= 120 DEG</text>',
     // Shared acoustic budget callout
-    '<rect class="td-card" x="286" y="18" width="116" height="44" rx="5"/>',
-    '<text class="td-label" x="294" y="34">1 SHARED BUDGET</text>',
-    '<text class="td-label-muted" x="294" y="50">DB1 + DB2 &lt;= LIMIT</text>',
+    '<rect class="td-card" x="288" y="16" width="116" height="44" rx="5"/>',
+    '<text class="td-label" x="296" y="33">1 SHARED BUDGET</text>',
+    '<text class="td-label-muted" x="296" y="49">DB1 + DB2 &lt;= LIMIT</text>',
     '<text class="td-label-muted" x="210" y="218" text-anchor="middle">NEVER SURROUNDS STOCK: BOTH AIRCRAFT SHARE ONE ACOUSTIC CEILING</text>',
     '</svg>',
   ].join('')
@@ -313,34 +316,36 @@ export function renderSafetyLadderDiagram(
   const stopped = status === 'aborted'
 
   const rungs = [
-    { tag: '01', name: 'ACCLIMATE & PROBE', desc: 'Discover live flight zone quietly', active: true },
-    { tag: '02', name: 'BALANCED WALK', desc: `Hold <= ${envelope.maxMobSpeedMs} m/s & >= ${envelope.minStandoffM} m`, active: !stopped || easeOffs > 0 },
-    { tag: '03', name: 'CLIMB FIRST', desc: `Shed pressure up to ${Math.round(envelope.maxAltitudeM)} m AGL`, active: climbed },
-    { tag: '04', name: 'EASE OFF & SETTLE', desc: `Back off & wait ${envelope.settleSeconds} s (${easeOffs}/${envelope.maxEaseOffs})`, active: eased },
-    { tag: '05', name: 'QUIET RTH + HUMAN', desc: 'Detour clear of mob & hand off', active: stopped },
+    { tag: '01', name: 'ACCLIMATE & PROBE', desc1: 'Discover live flight', desc2: 'zone softly first', active: true },
+    { tag: '02', name: 'BALANCED WALK', desc1: `Pace <= ${envelope.maxMobSpeedMs} m/s`, desc2: `Standoff >= ${envelope.minStandoffM} m`, active: !stopped || easeOffs > 0 },
+    { tag: '03', name: 'CLIMB FIRST', desc1: 'Shed pressure upward', desc2: `Up to ${Math.round(envelope.maxAltitudeM)} m AGL`, active: climbed },
+    { tag: '04', name: 'EASE OFF & SETTLE', desc1: `Hold calm ${envelope.settleSeconds} s`, desc2: `Budget ${easeOffs} / ${envelope.maxEaseOffs}`, active: eased },
+    { tag: '05', name: 'QUIET RTH + HUMAN', desc1: 'Wide detour clear of', desc2: 'mob + human handoff', active: stopped },
   ]
 
+  const boxW = 156
   const parts: string[] = [
-    `<svg class="herd-schematic tech-diagram" viewBox="0 0 740 132" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<svg class="herd-schematic tech-diagram" viewBox="0 0 880 144" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
     `<title>${esc(title)}</title>`,
-    '<rect class="td-map-plate" x="4" y="4" width="732" height="124" rx="8"/>',
+    '<rect class="td-map-plate" x="4" y="4" width="872" height="136" rx="8"/>',
   ]
 
   rungs.forEach((rung, index) => {
-    const x = 16 + index * 144
+    const x = 18 + index * 172
     const cls = rung.active ? 'td-card-accent' : 'td-card'
     parts.push(
-      `<rect class="${cls}" x="${x}" y="18" width="132" height="78" rx="6"/>`,
+      `<rect class="${cls}" x="${x}" y="18" width="${boxW}" height="88" rx="6"/>`,
       `<text class="td-label" x="${x + 10}" y="36">${esc(rung.tag)} ${rung.active ? 'ENGAGED' : 'STANDBY'}</text>`,
       `<text class="td-label" x="${x + 10}" y="54">${esc(rung.name)}</text>`,
-      `<text class="td-label-muted" x="${x + 10}" y="74">${esc(rung.desc)}</text>`,
+      `<text class="td-label-muted" x="${x + 10}" y="74">${esc(rung.desc1)}</text>`,
+      `<text class="td-label-muted" x="${x + 10}" y="89">${esc(rung.desc2)}</text>`,
     )
     if (index < rungs.length - 1) {
-      const x1 = x + 132
-      const x2 = x + 144
+      const x1 = x + boxW
+      const x2 = x + 172
       parts.push(
-        `<line class="td-flight" x1="${x1}" y1="57" x2="${x2}" y2="57"/>`,
-        `<path class="td-retreat" d="M ${x2 - 5} 52 L ${x2 - 1} 57 L ${x2 - 5} 62"/>`,
+        `<line class="td-flight" x1="${x1}" y1="62" x2="${x2}" y2="62"/>`,
+        `<path class="td-retreat" d="M ${x2 - 5} 57 L ${x2 - 1} 62 L ${x2 - 5} 67"/>`,
       )
     }
   })
@@ -354,7 +359,7 @@ export function renderSafetyLadderDiagram(
         : 'THIS RUN FINISHED ON RUNGS 01 TO 02 WITH ZERO EASE-OFFS NEEDED'
 
   parts.push(
-    `<text class="td-label-muted" x="370" y="116" text-anchor="middle">${esc(footer)}</text>`,
+    `<text class="td-label-muted" x="440" y="126" text-anchor="middle">${esc(footer)}</text>`,
     '</svg>',
   )
 
