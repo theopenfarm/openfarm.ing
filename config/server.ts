@@ -21,10 +21,10 @@ export default {
       reportOnly: false,
       directives: {
         'default-src': ['\'self\''],
-        'script-src': ['\'self\'', '\'unsafe-inline\'', 'https://analyticshq.org'],
+        'script-src': ['\'self\'', '\'unsafe-inline\'', 'https://analyticshq.org', 'https://static.cloudflareinsights.com'],
         'style-src': ['\'self\'', '\'unsafe-inline\''],
         'img-src': ['\'self\'', 'data:', 'blob:', 'https:'],
-        'connect-src': ['\'self\'', 'https://analyticshq.org'],
+        'connect-src': ['\'self\'', 'https://analyticshq.org', 'https://cloudflareinsights.com'],
         'object-src': ['\'none\''],
         'base-uri': ['\'self\''],
         'form-action': ['\'self\''],
