@@ -1,0 +1,149 @@
+import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
+
+/**
+ * Pre-Harvest Interval (PHI / Wartezeit) & Re-Entry Interval (REI / Wiederbetretungsfrist)
+ * Legal Lockout Gate under EU Regulation (EC) 1107/2009 and German PflSchG.
+ *
+ * Persists active spray treatment lockouts per parcel in SQLite so autonomous
+ * herding/grazing moves, human field scouting, and harvest lot releases are
+ * automatically blocked until statutory intervals expire.
+ */
+
+export type FieldEntryActivity = 'human_scout' | 'livestock_graze' | 'harvest'
+
+export interface FieldSprayLockout {
+  id: string
+  farmId: number
+  fieldId: number
+  fieldName: string
+  productName: string
+  activeIngredient: string
+  sprayedAt: string
+  reiHours: number
+  reiExpiresAt: string
+  grazingBanDays: number
+  grazingExpiresAt: string
+  phiDays: number
+  phiExpiresAt: string
+}
+
+export interface FieldEntryClearance {
+  cleared: boolean
+  activity: FieldEntryActivity
+  fieldId: number
+  checkedAt: string
+  blockedUntil: string | null
+  remainingHours: number
+  blockingLockouts: Array<{
+    productName: string
+    reason: string
+    expiresAt: string
+  }>
+}
+
+const NS = 'phi_rei_lockouts'
+const MAX_TTL_SECONDS = 180 * 86_400
+
+function storageKey(farmId: number, fieldId: number): string {
+  return `${farmId}:${fieldId}`
+}
+
+export function recordFieldSprayLockout(input: {
+  farmId: number
+  fieldId: number
+  fieldName?: string
+  productName: string
+  activeIngredient?: string
+  sprayedAt?: string
+  reiHours?: number
+  grazingBanDays?: number
+  phiDays?: number
+}): FieldSprayLockout {
+  const sprayedMs = input.sprayedAt ? Date.parse(input.sprayedAt) : Date.now()
+  const baseMs = Number.isFinite(sprayedMs) ? sprayedMs : Date.now()
+  const reiHours = Math.max(0, Math.min(720, Number(input.reiHours ?? 24)))
+  const phiDays = Math.max(0, Math.min(180, Number(input.phiDays ?? 21)))
+  const grazingBanDays = Math.max(Math.ceil(reiHours / 24), Math.min(180, Number(input.grazingBanDays ?? Math.min(phiDays, 14))))
+
+  const record: FieldSprayLockout = {
+    id: `lock-${input.farmId}-${input.fieldId}-${baseMs}`,
+    farmId: input.farmId,
+    fieldId: input.fieldId,
+    fieldName: (input.fieldName ?? `Field ${input.fieldId}`).trim().slice(0, 120),
+    productName: input.productName.trim().slice(0, 120),
+    activeIngredient: (input.activeIngredient ?? '').trim().slice(0, 120),
+    sprayedAt: new Date(baseMs).toISOString(),
+    reiHours,
+    reiExpiresAt: new Date(baseMs + reiHours * 3_600_000).toISOString(),
+    grazingBanDays,
+    grazingExpiresAt: new Date(baseMs + grazingBanDays * 86_400_000).toISOString(),
+    phiDays,
+    phiExpiresAt: new Date(baseMs + phiDays * 86_400_000).toISOString(),
+  }
+
+  const key = storageKey(input.farmId, input.fieldId)
+  const existing = opsKvGet<FieldSprayLockout[]>(NS, key) ?? []
+  const next = [...existing.slice(-24), record]
+  opsKvSet(NS, key, next, MAX_TTL_SECONDS)
+  return record
+}
+
+export function listFieldSprayLockouts(farmId: number, fieldId?: number): FieldSprayLockout[] {
+  if (fieldId !== undefined)
+    return opsKvGet<FieldSprayLockout[]>(NS, storageKey(farmId, fieldId)) ?? []
+  const prefix = `${farmId}:`
+  const out: FieldSprayLockout[] = []
+  for (const row of opsKvList<FieldSprayLockout[]>(NS)) {
+    if (row.key.startsWith(prefix))
+      out.push(...row.value)
+  }
+  return out.sort((a, b) => b.sprayedAt.localeCompare(a.sprayedAt))
+}
+
+export function checkFieldEntryClearance(
+  farmId: number,
+  fieldId: number,
+  activity: FieldEntryActivity,
+  atIso = new Date().toISOString(),
+): FieldEntryClearance {
+  const checkMs = Number.isFinite(Date.parse(atIso)) ? Date.parse(atIso) : Date.now()
+  const lockouts = listFieldSprayLockouts(farmId, fieldId)
+  const blockers: Array<{ productName: string, reason: string, expiresAt: string }> = []
+  let latestBlockMs = 0
+
+  for (const lock of lockouts) {
+    let expiryIso: string
+    let reason: string
+    if (activity === 'human_scout') {
+      expiryIso = lock.reiExpiresAt
+      reason = `Re-Entry Interval (REI ${lock.reiHours}h) active after ${lock.productName}`
+    }
+    else if (activity === 'livestock_graze') {
+      const grazingMs = Date.parse(lock.grazingExpiresAt)
+      const reiMs = Date.parse(lock.reiExpiresAt)
+      expiryIso = grazingMs >= reiMs ? lock.grazingExpiresAt : lock.reiExpiresAt
+      reason = `Livestock grazing lockout (${lock.grazingBanDays}d) active after ${lock.productName}`
+    }
+    else {
+      expiryIso = lock.phiExpiresAt
+      reason = `Pre-Harvest Interval (Wartezeit ${lock.phiDays}d) active after ${lock.productName}`
+    }
+
+    const expMs = Date.parse(expiryIso)
+    if (expMs > checkMs) {
+      blockers.push({ productName: lock.productName, reason, expiresAt: expiryIso })
+      if (expMs > latestBlockMs)
+        latestBlockMs = expMs
+    }
+  }
+
+  return {
+    cleared: blockers.length === 0,
+    activity,
+    fieldId,
+    checkedAt: new Date(checkMs).toISOString(),
+    blockedUntil: latestBlockMs > checkMs ? new Date(latestBlockMs).toISOString() : null,
+    remainingHours: latestBlockMs > checkMs ? Number(((latestBlockMs - checkMs) / 3_600_000).toFixed(1)) : 0,
+    blockingLockouts: blockers,
+  }
+}

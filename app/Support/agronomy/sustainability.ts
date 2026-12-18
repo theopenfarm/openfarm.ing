@@ -1,0 +1,202 @@
+import { toSafeCsv } from '../interoperability'
+
+/**
+ * Farm Sustainability, Herbicide/Nitrogen Savings, Düngeverordnung / GAP
+ * Eco-Scheme Ledger, Agronomic ROI Payback Calculator, and Spray/Flight
+ * Weather Window Planner.
+ */
+
+export interface SustainabilityLedgerInput {
+  farmName: string
+  totalHectares: number
+  scoutedHectares: number
+  treatedHectares: number
+  detectionsTotal: number
+  detectionsTreated: number
+  /** Optional baseline blanket herbicide rate (L/ha) & cost (EUR/ha). */
+  blanketHerbicideLHa?: number
+  blanketInputCostEurHa?: number
+  /** Seasonal nitrogen applied (kg N/ha) vs. Düngeverordnung ceiling. */
+  seasonNitrogenKgHa?: number
+  nitrateVulnerableZone?: boolean
+}
+
+export interface SustainabilityLedgerReport {
+  farmName: string
+  totalHectares: number
+  scoutedHectares: number
+  treatedHectares: number
+  unsprayedSharePercent: number
+  herbicideSavedLitres: number
+  inputCostSavedEur: number
+  co2eAvoidedKg: number
+  nitrogenCeilingKgHa: number
+  seasonNitrogenKgHa: number
+  nitrogenHeadroomKgHa: number
+  duengeverordnungCompliant: boolean
+  gapEcoSchemeEligible: boolean
+  csvRows: string
+}
+
+export function computeSustainabilityLedger(input: SustainabilityLedgerInput): SustainabilityLedgerReport {
+  const totalHa = Math.max(0, Number(input.totalHectares) || 0)
+  const scoutedHa = Math.max(0, Number(input.scoutedHectares) || 0)
+  const treatedHa = Math.max(0, Math.min(scoutedHa || totalHa, Number(input.treatedHectares) || 0))
+  const baseHa = scoutedHa > 0 ? scoutedHa : totalHa
+  const savedHa = Math.max(0, baseHa - treatedHa)
+  const unsprayedSharePercent = baseHa > 0 ? Math.round((savedHa / baseHa) * 100) : 0
+
+  const rateLHa = input.blanketHerbicideLHa ?? 2.4
+  const costEurHa = input.blanketInputCostEurHa ?? 78
+  const herbicideSavedLitres = Math.round(savedHa * rateLHa * 10) / 10
+  const inputCostSavedEur = Math.round(savedHa * costEurHa)
+  // Embodied herbicide manufacturing + avoided tractor pass diesel (~14.5 kg CO2e/ha saved).
+  const co2eAvoidedKg = Math.round(savedHa * 14.5)
+
+  const nitrogenCeilingKgHa = input.nitrateVulnerableZone ? 136 : 170
+  const seasonNitrogenKgHa = Math.max(0, Number(input.seasonNitrogenKgHa ?? 112))
+  const nitrogenHeadroomKgHa = Math.round((nitrogenCeilingKgHa - seasonNitrogenKgHa) * 10) / 10
+  const duengeverordnungCompliant = seasonNitrogenKgHa <= nitrogenCeilingKgHa
+  const gapEcoSchemeEligible = unsprayedSharePercent >= 40 && duengeverordnungCompliant
+
+  const csvRows = toSafeCsv(
+    ['metric', 'value', 'unit'],
+    [
+      ['farm_name', input.farmName, 'text'],
+      ['total_hectares', totalHa, 'ha'],
+      ['scouted_hectares', scoutedHa, 'ha'],
+      ['treated_hectares', treatedHa, 'ha'],
+      ['unsprayed_share', unsprayedSharePercent, 'percent'],
+      ['herbicide_saved', herbicideSavedLitres, 'litres'],
+      ['input_cost_saved', inputCostSavedEur, 'EUR'],
+      ['co2e_avoided', co2eAvoidedKg, 'kg_co2e'],
+      ['season_nitrogen', seasonNitrogenKgHa, 'kg_n_ha'],
+      ['nitrogen_ceiling', nitrogenCeilingKgHa, 'kg_n_ha'],
+      ['duengeverordnung_compliant', duengeverordnungCompliant, 'boolean'],
+      ['gap_eco_scheme_eligible', gapEcoSchemeEligible, 'boolean'],
+    ],
+  )
+
+  return {
+    farmName: input.farmName,
+    totalHectares: totalHa,
+    scoutedHectares: scoutedHa,
+    treatedHectares: treatedHa,
+    unsprayedSharePercent,
+    herbicideSavedLitres,
+    inputCostSavedEur,
+    co2eAvoidedKg,
+    nitrogenCeilingKgHa,
+    seasonNitrogenKgHa,
+    nitrogenHeadroomKgHa,
+    duengeverordnungCompliant,
+    gapEcoSchemeEligible,
+    csvRows,
+  }
+}
+
+export interface AgronomicRoiInput {
+  hectares: number
+  /** Annual blanket herbicide + fungicide + variable-N spend per ha (EUR). */
+  annualInputSpendEurHa?: number
+  /** Expected spot-treatment input savings share (0..0.9, default 0.55). */
+  expectedSavingsShare?: number
+  /** Expected annual theft / predator / fire risk avoided (EUR). */
+  annualSecurityLossAvoidedEur?: number
+}
+
+export interface AgronomicRoiResult {
+  annualInputSavingsEur: number
+  annualSecuritySavingsEur: number
+  totalAnnualBenefitEur: number
+  serviceNetBenefitEur: number
+  ownedDockPaybackMonths: number
+  ofr1RoverPaybackMonths: number
+  recommendedTier: 'scout_service' | 'owned_dock_fleet' | 'cooperative_air_ground'
+}
+
+export function calculateAgronomicRoi(input: AgronomicRoiInput): AgronomicRoiResult {
+  const ha = Math.max(5, Math.min(25_000, Number(input.hectares) || 120))
+  const spendHa = Math.max(20, Number(input.annualInputSpendEurHa ?? 140))
+  const share = Math.max(0.1, Math.min(0.85, Number(input.expectedSavingsShare ?? 0.55)))
+  const securitySaved = Math.max(0, Number(input.annualSecurityLossAvoidedEur ?? 2500))
+
+  const annualInputSavingsEur = Math.round(ha * spendHa * share)
+  const totalAnnualBenefitEur = annualInputSavingsEur + securitySaved
+
+  // Indicative 2026 cost assumptions grounded in docs/build/costs.md.
+  const annualServiceFeeEur = Math.round(ha * 18)
+  const serviceNetBenefitEur = totalAnnualBenefitEur - annualServiceFeeEur
+  const ownedDockCapexEur = 24_000
+  const ofr1CapexEur = 32_000
+
+  const ownedDockPaybackMonths = totalAnnualBenefitEur > 0
+    ? Math.max(1, Math.round((ownedDockCapexEur / totalAnnualBenefitEur) * 12))
+    : 999
+  const ofr1RoverPaybackMonths = totalAnnualBenefitEur > 0
+    ? Math.max(1, Math.round((ofr1CapexEur / totalAnnualBenefitEur) * 12))
+    : 999
+
+  const recommendedTier = ha < 150
+    ? 'scout_service'
+    : ha < 600
+      ? 'owned_dock_fleet'
+      : 'cooperative_air_ground'
+
+  return {
+    annualInputSavingsEur,
+    annualSecuritySavingsEur: securitySaved,
+    totalAnnualBenefitEur,
+    serviceNetBenefitEur,
+    ownedDockPaybackMonths,
+    ofr1RoverPaybackMonths,
+    recommendedTier,
+  }
+}
+
+export interface WeatherWindowInput {
+  windSpeedMs: number
+  gustSpeedMs: number
+  rainMmH: number
+  temperatureC: number
+  humidityPercent: number
+  dewPointC: number
+  visibilityM: number
+  /** True when temperature rises with altitude (thermal inversion -> high spray drift). */
+  inversionPresent?: boolean
+}
+
+export interface WeatherWindowVerdict {
+  scoutingPermitted: boolean
+  herdingPermitted: boolean
+  sprayingPermitted: boolean
+  ofr1GroundPermitted: boolean
+  thiHeatIndex: number
+  reasons: string[]
+}
+
+export function evaluateWeatherWindow(input: WeatherWindowInput): WeatherWindowVerdict {
+  const reasons: string[] = []
+  const thi = Math.round((input.temperatureC - (0.55 - 0.0055 * input.humidityPercent) * (input.temperatureC - 14.5)) * 10) / 10
+
+  const scoutingPermitted = input.windSpeedMs <= 11 && input.gustSpeedMs <= 14 && input.rainMmH <= 2 && input.visibilityM >= 500
+  const herdingPermitted = scoutingPermitted && thi < 72 && input.temperatureC >= -5
+  const sprayingPermitted = input.windSpeedMs <= 5 && input.gustSpeedMs <= 7 && input.rainMmH === 0 && !input.inversionPresent && input.humidityPercent >= 35 && input.temperatureC <= 25
+  const ofr1GroundPermitted = input.rainMmH <= 15 && input.temperatureC >= -5 && input.temperatureC <= 40
+
+  if (!scoutingPermitted)
+    reasons.push(`Aerial scouting gated by wind (${input.windSpeedMs} m/s), rain (${input.rainMmH} mm/h), or visibility (${input.visibilityM} m).`)
+  if (!herdingPermitted && thi >= 72)
+    reasons.push(`Livestock heat stress THI ${thi} >= 72: postpone automated herding.`)
+  if (!sprayingPermitted)
+    reasons.push(input.inversionPresent ? 'Thermal inversion detected: spray drift hazard.' : `Spray window closed (wind ${input.windSpeedMs} m/s, RH ${input.humidityPercent}%, temp ${input.temperatureC} C).`)
+
+  return {
+    scoutingPermitted,
+    herdingPermitted,
+    sprayingPermitted,
+    ofr1GroundPermitted,
+    thiHeatIndex: thi,
+    reasons,
+  }
+}

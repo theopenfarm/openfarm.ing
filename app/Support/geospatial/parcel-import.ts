@@ -1,0 +1,226 @@
+/**
+ * IACS / InVeKoS GeoJSON & KML Field Boundary Importer.
+ *
+ * Parses uploaded or pasted GeoJSON Polygon / FeatureCollection or KML Polygon
+ * coordinates, validates WGS84 bounds and non-self-intersection, calculates
+ * geodesic hectares and centroid, and projects the ring into normalized
+ * `[0..1]` field space for Open Farming maps and herding corridors.
+ */
+
+export type LonLat = [number, number]
+
+export interface ParsedParcelImport {
+  name: string
+  ring: LonLat[]
+  normalizedBoundary: Array<[number, number]>
+  centroidLat: number
+  centroidLon: number
+  hectares: number
+  bbox: [number, number, number, number]
+  sourceFormat: 'geojson' | 'kml'
+}
+
+function isValidLonLat(pt: unknown): pt is LonLat {
+  return Array.isArray(pt)
+    && pt.length >= 2
+    && typeof pt[0] === 'number'
+    && typeof pt[1] === 'number'
+    && Number.isFinite(pt[0])
+    && Number.isFinite(pt[1])
+    && pt[0] >= -180
+    && pt[0] <= 180
+    && pt[1] >= -90
+    && pt[1] <= 90
+}
+
+function orientation(p: LonLat, q: LonLat, r: LonLat): number {
+  const val = (q[1] - p[1]) * (r[0] - q[0]) - (q[0] - p[0]) * (r[1] - q[1])
+  if (Math.abs(val) < 1e-12)
+    return 0
+  return val > 0 ? 1 : 2
+}
+
+function segmentsIntersect(a1: LonLat, a2: LonLat, b1: LonLat, b2: LonLat): boolean {
+  const o1 = orientation(a1, a2, b1)
+  const o2 = orientation(a1, a2, b2)
+  const o3 = orientation(b1, b2, a1)
+  const o4 = orientation(b1, b2, a2)
+  return o1 !== o2 && o3 !== o4 && o1 !== 0 && o2 !== 0 && o3 !== 0 && o4 !== 0
+}
+
+export function hasSelfIntersection(ring: readonly LonLat[]): boolean {
+  const pts = ring.length > 1 && ring[0]![0] === ring[ring.length - 1]![0] && ring[0]![1] === ring[ring.length - 1]![1]
+    ? ring.slice(0, -1)
+    : ring
+  const n = pts.length
+  if (n < 4)
+    return false
+  for (let i = 0; i < n; i++) {
+    const a1 = pts[i]!
+    const a2 = pts[(i + 1) % n]!
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1)
+        continue
+      const b1 = pts[j]!
+      const b2 = pts[(j + 1) % n]!
+      if (segmentsIntersect(a1, a2, b1, b2))
+        return true
+    }
+  }
+  return false
+}
+
+export function computeGeodesicHectares(ring: readonly LonLat[]): number {
+  if (ring.length < 3)
+    return 0
+  const meanLatRad = (ring.reduce((acc, p) => acc + p[1], 0) / ring.length) * (Math.PI / 180)
+  const mPerDegLat = 111_132.92 - 559.82 * Math.cos(2 * meanLatRad)
+  const mPerDegLon = 111_412.84 * Math.cos(meanLatRad)
+
+  let sum = 0
+  for (let i = 0; i < ring.length; i++) {
+    const cur = ring[i]!
+    const next = ring[(i + 1) % ring.length]!
+    sum += (cur[0] * mPerDegLon) * (next[1] * mPerDegLat) - (next[0] * mPerDegLon) * (cur[1] * mPerDegLat)
+  }
+  return Math.round((Math.abs(sum) / 2 / 10_000) * 100) / 100
+}
+
+export function projectRingToFieldSpace(ring: readonly LonLat[]): {
+  normalizedBoundary: Array<[number, number]>
+  centroidLat: number
+  centroidLon: number
+  bbox: [number, number, number, number]
+} {
+  let minLon = Number.POSITIVE_INFINITY
+  let maxLon = Number.NEGATIVE_INFINITY
+  let minLat = Number.POSITIVE_INFINITY
+  let maxLat = Number.NEGATIVE_INFINITY
+  let sumLon = 0
+  let sumLat = 0
+
+  for (const [lon, lat] of ring) {
+    if (lon < minLon) minLon = lon
+    if (lon > maxLon) maxLon = lon
+    if (lat < minLat) minLat = lat
+    if (lat > maxLat) maxLat = lat
+    sumLon += lon
+    sumLat += lat
+  }
+
+  const spanLon = Math.max(1e-7, maxLon - minLon)
+  const spanLat = Math.max(1e-7, maxLat - minLat)
+
+  const normalizedBoundary: Array<[number, number]> = ring.map(([lon, lat]) => [
+    Math.round((((lon - minLon) / spanLon) * 0.92 + 0.04) * 10000) / 10000,
+    Math.round(((1 - (lat - minLat) / spanLat) * 0.92 + 0.04) * 10000) / 10000,
+  ])
+
+  return {
+    normalizedBoundary,
+    centroidLon: Math.round((sumLon / ring.length) * 1_000_000) / 1_000_000,
+    centroidLat: Math.round((sumLat / ring.length) * 1_000_000) / 1_000_000,
+    bbox: [minLon, minLat, maxLon, maxLat],
+  }
+}
+
+function finalizeRing(name: string, rawRing: LonLat[], sourceFormat: 'geojson' | 'kml'): { ok: true, parcel: ParsedParcelImport } | { ok: false, error: string } {
+  const deduped = rawRing.length > 1
+    && rawRing[0]![0] === rawRing[rawRing.length - 1]![0]
+    && rawRing[0]![1] === rawRing[rawRing.length - 1]![1]
+    ? rawRing.slice(0, -1)
+    : rawRing
+
+  if (deduped.length < 3)
+    return { ok: false, error: 'Polygon must have at least 3 distinct vertices.' }
+  if (deduped.length > 500)
+    return { ok: false, error: 'Polygon exceeds the 500-vertex safety ceiling; simplify boundary first.' }
+  if (hasSelfIntersection(deduped))
+    return { ok: false, error: 'Polygon boundary has a self-intersection (bowtie); fix geometry before importing.' }
+
+  const hectares = computeGeodesicHectares(deduped)
+  if (hectares <= 0.01)
+    return { ok: false, error: 'Polygon area is too small (< 0.01 ha).' }
+
+  const proj = projectRingToFieldSpace(deduped)
+  return {
+    ok: true,
+    parcel: {
+      name: name.trim().slice(0, 140) || 'Imported Parcel',
+      ring: deduped,
+      normalizedBoundary: proj.normalizedBoundary,
+      centroidLat: proj.centroidLat,
+      centroidLon: proj.centroidLon,
+      hectares,
+      bbox: proj.bbox,
+      sourceFormat,
+    },
+  }
+}
+
+export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Parcel'): { ok: true, parcels: ParsedParcelImport[] } | { ok: false, error: string } {
+  const trimmed = rawText.trim()
+  if (!trimmed)
+    return { ok: false, error: 'Provide GeoJSON or KML polygon content.' }
+  if (trimmed.length > 512 * 1024)
+    return { ok: false, error: 'Boundary payload exceeds 512 KiB limit.' }
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed) as Record<string, any>
+      const features = parsed.type === 'FeatureCollection' && Array.isArray(parsed.features)
+        ? parsed.features
+        : parsed.type === 'Feature'
+          ? [parsed]
+          : [{ type: 'Feature', properties: { name: fallbackName }, geometry: parsed }]
+
+      const parcels: ParsedParcelImport[] = []
+      for (let i = 0; i < Math.min(features.length, 25); i++) {
+        const feat = features[i]
+        const geom = feat?.geometry
+        if (!geom || (geom.type !== 'Polygon' && geom.type !== 'MultiPolygon'))
+          continue
+        const outer = geom.type === 'Polygon' ? geom.coordinates?.[0] : geom.coordinates?.[0]?.[0]
+        if (!Array.isArray(outer))
+          continue
+        const ring = outer.filter(isValidLonLat) as LonLat[]
+        const name = String(feat?.properties?.name ?? feat?.properties?.SCHLAGNAME ?? feat?.properties?.FLIK ?? `${fallbackName} ${i + 1}`)
+        const res = finalizeRing(name, ring, 'geojson')
+        if (!res.ok)
+          return res
+        parcels.push(res.parcel)
+      }
+      if (parcels.length === 0)
+        return { ok: false, error: 'No valid GeoJSON Polygon geometry found.' }
+      return { ok: true, parcels }
+    }
+    catch {
+      return { ok: false, error: 'Invalid GeoJSON JSON syntax.' }
+    }
+  }
+
+  if (trimmed.includes('<kml') || trimmed.includes('<coordinates>')) {
+    const matches = [...trimmed.matchAll(/<coordinates>([\s\S]*?)<\/coordinates>/gi)]
+    if (matches.length === 0)
+      return { ok: false, error: 'No <coordinates> block found in KML.' }
+    const nameMatch = trimmed.match(/<name>([\s\S]*?)<\/name>/i)
+    const baseName = nameMatch?.[1]?.replace(/<[^>]+>/g, '').trim() || fallbackName
+    const parcels: ParsedParcelImport[] = []
+    for (let i = 0; i < Math.min(matches.length, 25); i++) {
+      const tokens = matches[i]![1]!.trim().split(/\s+/)
+      const ring: LonLat[] = []
+      for (const tok of tokens) {
+        const parts = tok.split(',').map(Number)
+        if (parts.length >= 2 && isValidLonLat([parts[0], parts[1]]))
+          ring.push([parts[0]!, parts[1]!])
+      }
+      const res = finalizeRing(matches.length === 1 ? baseName : `${baseName} ${i + 1}`, ring, 'kml')
+      if (!res.ok)
+        return res
+      parcels.push(res.parcel)
+    }
+    return { ok: true, parcels }
+  }
+
+  return { ok: false, error: 'Unrecognized boundary format. Paste GeoJSON or KML.' }
+}

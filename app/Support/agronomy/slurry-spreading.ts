@@ -1,0 +1,104 @@
+/**
+ * German Duengeverordnung (DueV §6) Live Slurry / Manure Spreading Legal Gate.
+ *
+ * Evaluates autumn/winter blocking periods (Sperrfrist), the 1-hour bare-arable
+ * incorporation mandate (Einarbeitungsfrist, in force since Feb 2025), strip-hose
+ * / trailing-shoe / injection rules, frozen/snow-covered/waterlogged soil bans,
+ * steep-slope waterway buffers (>= 10% slope), and ammonia volatilization risk.
+ */
+
+export type SlurryApplicationMethod = 'broadcast_splash_plate' | 'trailing_hose' | 'trailing_shoe' | 'direct_injection'
+export type LandCoverKind = 'bare_arable' | 'growing_arable' | 'permanent_grassland'
+
+export interface SlurrySpreadingInput {
+  dateIso: string
+  landCover: LandCoverKind
+  applicationMethod: SlurryApplicationMethod
+  plannedIncorporationMinutes?: number
+  soilFrozen?: boolean
+  snowCovered?: boolean
+  waterlogged?: boolean
+  slopePercent?: number
+  distanceToWaterwayM?: number
+  airTempC?: number
+  windSpeedMs?: number
+  nRateKgHa?: number
+}
+
+export interface SlurrySpreadingVerdict {
+  permitted: boolean
+  inBlockingPeriod: boolean
+  incorporationDeadlineMinutes: number | null
+  ammoniaLossRisk: 'low' | 'moderate' | 'high'
+  blocks: string[]
+  advisories: string[]
+}
+
+function isInSperrfrist(date: Date, landCover: LandCoverKind): boolean {
+  const m = date.getUTCMonth() + 1 // 1..12
+  const d = date.getUTCDate()
+  if (landCover === 'permanent_grassland') {
+    // Nov 1 through Jan 31
+    return m === 11 || m === 12 || m === 1
+  }
+  // Arable land: Oct 1 through Jan 31 (simplified core DueV §6(8) window)
+  return m >= 10 || m === 1 || (m === 9 && d > 30)
+}
+
+export function evaluateSlurrySpreadingGate(input: SlurrySpreadingInput): SlurrySpreadingVerdict {
+  const dt = Number.isFinite(Date.parse(input.dateIso)) ? new Date(Date.parse(input.dateIso)) : new Date()
+  const blocks: string[] = []
+  const advisories: string[] = []
+  const inBlockingPeriod = isInSperrfrist(dt, input.landCover)
+
+  if (inBlockingPeriod)
+    blocks.push(`DueV §6(8) Sperrfrist active on ${dt.toISOString().slice(0, 10)} for ${input.landCover.replace(/_/g, ' ')}.`)
+
+  if (input.soilFrozen)
+    blocks.push('DueV §5(1): Spreading on frozen soil is prohibited (runoff risk).')
+  if (input.snowCovered)
+    blocks.push('DueV §5(1): Spreading on snow-covered ground is prohibited.')
+  if (input.waterlogged)
+    blocks.push('DueV §5(1): Spreading on waterlogged/saturated soil is prohibited.')
+
+  // Since 2025, splash-plate broadcast is prohibited on growing arable and grassland; strip-hose/injection required.
+  if (input.applicationMethod === 'broadcast_splash_plate' && input.landCover !== 'bare_arable')
+    blocks.push('DueV §6(3): Low-emission band spreading (Schleppschlauch/Schleppschuh) or injection is mandatory on growing crops and grassland.')
+
+  // Mandatory 1-hour incorporation on bare arable land (effective Feb 2025) unless direct injection used.
+  const incorporationDeadlineMinutes = input.landCover === 'bare_arable' && input.applicationMethod !== 'direct_injection' ? 60 : null
+  if (incorporationDeadlineMinutes !== null && input.plannedIncorporationMinutes !== undefined && input.plannedIncorporationMinutes > incorporationDeadlineMinutes) {
+    blocks.push(`DueV §6(1): Bare-arable slurry must be incorporated within 60 minutes (planned: ${input.plannedIncorporationMinutes} min).`)
+  }
+
+  const slope = Math.max(0, Number(input.slopePercent ?? 0))
+  const waterDist = Number(input.distanceToWaterwayM ?? 50)
+  if (slope >= 10 && waterDist < 10)
+    blocks.push(`DueV §5(3): Slope ${slope}% >= 10% requires >= 10 m zero-application waterway buffer (current: ${waterDist} m).`)
+  else if (waterDist < 4)
+    blocks.push(`DueV §5(2): Minimum 4 m waterway buffer violated (current: ${waterDist} m).`)
+
+  const tempC = Number(input.airTempC ?? 12)
+  const windMs = Number(input.windSpeedMs ?? 3)
+  let ammoniaLossRisk: SlurrySpreadingVerdict['ammoniaLossRisk'] = 'low'
+  if (input.applicationMethod !== 'direct_injection' && (tempC >= 20 || windMs >= 6)) {
+    ammoniaLossRisk = 'high'
+    advisories.push(`High NH3 volatilization risk (${tempC} C, wind ${windMs} m/s): shift spreading to cool evening or use direct injection.`)
+  }
+  else if (tempC >= 15 || windMs >= 4.5) {
+    ammoniaLossRisk = 'moderate'
+    advisories.push('Moderate ammonia loss conditions: keep boom low and incorporate immediately if on bare soil.')
+  }
+  else {
+    advisories.push('Low ammonia volatilization conditions.')
+  }
+
+  return {
+    permitted: blocks.length === 0,
+    inBlockingPeriod,
+    incorporationDeadlineMinutes,
+    ammoniaLossRisk,
+    blocks,
+    advisories,
+  }
+}

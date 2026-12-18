@@ -1,0 +1,306 @@
+import { Buffer } from 'node:buffer'
+import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto'
+import { canonicalJson, sha256Hex } from '../security/privacy'
+
+/**
+ * Precision-agriculture supply-chain integrity, ISOXML prescription signing,
+ * regulatory safety clamps (Düngeverordnung / Pflanzenschutzgesetz), read-only
+ * tractor CAN/ISOBUS diode validation, signed edge AI models, and optical/thermal
+ * camera anti-tamper & calibration watchdog.
+ */
+
+export type PrescriptionProductKind = 'nitrogen_fertiliser' | 'plant_protection' | 'seed' | 'lime'
+
+export interface PrescriptionZone {
+  zoneId: string
+  ratePerHa: number
+  unit: 'kg_n_ha' | 'l_ha' | 'kg_ha'
+  /** Minimum distance from this zone to nearest surface waterway or protected hedge (m). */
+  waterwayDistanceM: number
+  /** True when this zone lies in a nitrate-designated red zone (Rote Gebiete). */
+  nitrateVulnerableZone?: boolean
+}
+
+export interface PrescriptionSafetyInput {
+  farmId: number
+  fieldId: number
+  productKind: PrescriptionProductKind
+  productName: string
+  /** Whether a Pflanzenschutzgesetz §18 aerial exemption is on file (for aerial spraying). */
+  deliveryMode: 'tractor_isobus' | 'aerial_drone'
+  aerialSprayExemptionRef?: string | null
+  hopperPayloadKg?: number
+  zones: PrescriptionZone[]
+  /** Cumulative nitrogen already applied to this field this season (kg N/ha). */
+  seasonNitrogenAppliedKgHa?: number
+}
+
+export interface PrescriptionSafetyVerdict {
+  allowed: boolean
+  violations: string[]
+  warnings: string[]
+  maxAppliedRate: number
+}
+
+const LEGAL_LIMITS = {
+  /** Düngeverordnung general organic/zone N cap reference ceiling (kg N/ha). */
+  maxSingleNitrogenPassKgHa: 120,
+  maxSeasonNitrogenKgHa: 170,
+  maxNitrateZoneSeasonNitrogenKgHa: 136, // 20% reduction in Rote Gebiete
+  maxPlantProtectionLHa: 8.0,
+  minWaterwayBufferPlantProtectionM: 10,
+  minWaterwayBufferNitrogenM: 4,
+  maxHeavyLiftHopperKg: 40,
+}
+
+export function validateAgronomicSafetyClamps(input: PrescriptionSafetyInput): PrescriptionSafetyVerdict {
+  const violations: string[] = []
+  const warnings: string[] = []
+
+  if (!Array.isArray(input.zones) || input.zones.length === 0)
+    violations.push('Prescription must contain at least one treatment zone.')
+
+  if (input.deliveryMode === 'aerial_drone' && input.productKind === 'plant_protection' && !input.aerialSprayExemptionRef)
+    violations.push('Aerial application of plant protection products is prohibited under Pflanzenschutzgesetz sec. 18 without a recorded exemption reference.')
+
+  if (input.deliveryMode === 'aerial_drone' && (input.hopperPayloadKg ?? 0) > LEGAL_LIMITS.maxHeavyLiftHopperKg)
+    violations.push(`Hopper payload ${input.hopperPayloadKg} kg exceeds Class C heavy-lift cap (${LEGAL_LIMITS.maxHeavyLiftHopperKg} kg).`)
+
+  let maxAppliedRate = 0
+  const seasonBaseN = Math.max(0, Number(input.seasonNitrogenAppliedKgHa ?? 0))
+
+  for (const zone of input.zones) {
+    if (!Number.isFinite(zone.ratePerHa) || zone.ratePerHa < 0) {
+      violations.push(`Zone ${zone.zoneId}: invalid negative or non-finite dosage rate.`)
+      continue
+    }
+    maxAppliedRate = Math.max(maxAppliedRate, zone.ratePerHa)
+
+    if (input.productKind === 'nitrogen_fertiliser') {
+      if (zone.ratePerHa > LEGAL_LIMITS.maxSingleNitrogenPassKgHa)
+        violations.push(`Zone ${zone.zoneId}: ${zone.ratePerHa} kg N/ha exceeds single-pass safety clamp (${LEGAL_LIMITS.maxSingleNitrogenPassKgHa} kg N/ha).`)
+
+      const seasonCap = zone.nitrateVulnerableZone
+        ? LEGAL_LIMITS.maxNitrateZoneSeasonNitrogenKgHa
+        : LEGAL_LIMITS.maxSeasonNitrogenKgHa
+      if (seasonBaseN + zone.ratePerHa > seasonCap)
+        violations.push(`Zone ${zone.zoneId}: seasonal total ${seasonBaseN + zone.ratePerHa} kg N/ha exceeds Düngeverordnung cap (${seasonCap} kg N/ha).`)
+
+      if (zone.ratePerHa > 0 && zone.waterwayDistanceM < LEGAL_LIMITS.minWaterwayBufferNitrogenM)
+        violations.push(`Zone ${zone.zoneId}: ${zone.waterwayDistanceM} m waterway distance breaches ${LEGAL_LIMITS.minWaterwayBufferNitrogenM} m fertiliser setback.`)
+    }
+
+    if (input.productKind === 'plant_protection') {
+      if (zone.ratePerHa > LEGAL_LIMITS.maxPlantProtectionLHa)
+        violations.push(`Zone ${zone.zoneId}: ${zone.ratePerHa} L/ha exceeds plant-protection safety clamp (${LEGAL_LIMITS.maxPlantProtectionLHa} L/ha).`)
+
+      if (zone.ratePerHa > 0 && zone.waterwayDistanceM < LEGAL_LIMITS.minWaterwayBufferPlantProtectionM)
+        violations.push(`Zone ${zone.zoneId}: ${zone.waterwayDistanceM} m waterway distance breaches ${LEGAL_LIMITS.minWaterwayBufferPlantProtectionM} m Pflanzenschutzgesetz buffer strip.`)
+    }
+  }
+
+  if (input.zones.some(z => z.nitrateVulnerableZone))
+    warnings.push('Nitrate-designated zone (Rotes Gebiet) detected; 20% reduced Düngeverordnung cap enforced.')
+
+  return {
+    allowed: violations.length === 0,
+    violations,
+    warnings,
+    maxAppliedRate,
+  }
+}
+
+export interface SignedIsoxmlManifest {
+  version: 1
+  algorithm: 'ed25519'
+  keyId: string
+  farmId: number
+  fieldId: number
+  taskDataSha256: string
+  productKind: PrescriptionProductKind
+  productName: string
+  maxAppliedRate: number
+  createdAt: string
+  signatureBase64Url: string
+}
+
+export function signIsoxmlPrescription(input: {
+  taskDataXml: string
+  safetyInput: PrescriptionSafetyInput
+  privateKeyPem: string
+  keyId: string
+  now?: Date
+}): { ok: true, manifest: SignedIsoxmlManifest, safety: PrescriptionSafetyVerdict } | { ok: false, safety: PrescriptionSafetyVerdict } {
+  const safety = validateAgronomicSafetyClamps(input.safetyInput)
+  if (!safety.allowed)
+    return { ok: false, safety }
+
+  const body = {
+    version: 1 as const,
+    algorithm: 'ed25519' as const,
+    keyId: input.keyId,
+    farmId: input.safetyInput.farmId,
+    fieldId: input.safetyInput.fieldId,
+    taskDataSha256: sha256Hex(input.taskDataXml),
+    productKind: input.safetyInput.productKind,
+    productName: input.safetyInput.productName,
+    maxAppliedRate: safety.maxAppliedRate,
+    createdAt: (input.now ?? new Date()).toISOString(),
+  }
+
+  const sig = sign(null, Buffer.from(canonicalJson(body), 'utf8'), createPrivateKey(input.privateKeyPem))
+  return {
+    ok: true,
+    safety,
+    manifest: {
+      ...body,
+      signatureBase64Url: sig.toString('base64url'),
+    },
+  }
+}
+
+export function verifyIsoxmlPrescription(
+  taskDataXml: string,
+  manifest: SignedIsoxmlManifest,
+  publicKeyPem: string,
+): { valid: boolean, reason?: string } {
+  if (sha256Hex(taskDataXml) !== manifest.taskDataSha256)
+    return { valid: false, reason: 'TASKDATA.XML SHA-256 digest mismatch (file tampered or corrupted in transit).' }
+
+  const body = {
+    version: manifest.version,
+    algorithm: manifest.algorithm,
+    keyId: manifest.keyId,
+    farmId: manifest.farmId,
+    fieldId: manifest.fieldId,
+    taskDataSha256: manifest.taskDataSha256,
+    productKind: manifest.productKind,
+    productName: manifest.productName,
+    maxAppliedRate: manifest.maxAppliedRate,
+    createdAt: manifest.createdAt,
+  }
+
+  try {
+    const sig = Buffer.from(manifest.signatureBase64Url, 'base64url')
+    const ok = verify(null, Buffer.from(canonicalJson(body), 'utf8'), createPublicKey(publicKeyPem), sig)
+    return ok ? { valid: true } : { valid: false, reason: 'Ed25519 prescription signature verification failed.' }
+  }
+  catch {
+    return { valid: false, reason: 'Malformed signature or public key.' }
+  }
+}
+
+export interface SignedEdgeModelBundle {
+  modelId: string
+  runtime: 'onnx' | 'tensorrt' | 'hailo'
+  version: string
+  weightsSha256: string
+  labelsSha256: string
+  signedAt: string
+  signatureBase64Url: string
+}
+
+export function signEdgeModelBundle(
+  bundle: Omit<SignedEdgeModelBundle, 'signatureBase64Url'>,
+  privateKeyPem: string,
+): SignedEdgeModelBundle {
+  const sig = sign(null, Buffer.from(canonicalJson(bundle), 'utf8'), createPrivateKey(privateKeyPem))
+  return { ...bundle, signatureBase64Url: sig.toString('base64url') }
+}
+
+export function verifyEdgeModelBundle(
+  bundle: SignedEdgeModelBundle,
+  actualWeightsSha256: string,
+  actualLabelsSha256: string,
+  publicKeyPem: string,
+): { valid: boolean, reason?: string } {
+  if (actualWeightsSha256.toLowerCase() !== bundle.weightsSha256.toLowerCase())
+    return { valid: false, reason: 'Model weights SHA-256 mismatch (possible weight poisoning).' }
+  if (actualLabelsSha256.toLowerCase() !== bundle.labelsSha256.toLowerCase())
+    return { valid: false, reason: 'Model class-label manifest SHA-256 mismatch.' }
+
+  const unsigned = {
+    modelId: bundle.modelId,
+    runtime: bundle.runtime,
+    version: bundle.version,
+    weightsSha256: bundle.weightsSha256,
+    labelsSha256: bundle.labelsSha256,
+    signedAt: bundle.signedAt,
+  }
+  try {
+    const ok = verify(null, Buffer.from(canonicalJson(unsigned), 'utf8'), createPublicKey(publicKeyPem), Buffer.from(bundle.signatureBase64Url, 'base64url'))
+    return ok ? { valid: true } : { valid: false, reason: 'Edge model Ed25519 signature invalid.' }
+  }
+  catch {
+    return { valid: false, reason: 'Malformed model signature or key.' }
+  }
+}
+
+/**
+ * Validates hardware read-only CAN/ISOBUS telemetry gateway configuration (#21)
+ * so cloud/gateway compromise can never inject steering, PTO, or boom frames.
+ */
+export function validateCanTelemetryDiode(config: {
+  busName: string
+  txHardwareDisabled: boolean
+  optoIsolated: boolean
+  allowClass3Write: boolean
+}): { compliant: boolean, reasons: string[] } {
+  const reasons: string[] = []
+  if (!config.txHardwareDisabled)
+    reasons.push(`CAN bus "${config.busName}" must have TX pin hardware-disabled (listen-only diode).`)
+  if (!config.optoIsolated)
+    reasons.push(`CAN bus "${config.busName}" should be galvanically/opto-isolated from telemetry compute.`)
+  if (config.allowClass3Write)
+    reasons.push('Direct cloud-to-ISOBUS Class 3 steering/PTO/boom writes are prohibited.')
+  return { compliant: reasons.length === 0, reasons }
+}
+
+/**
+ * Optical & thermal camera anti-tamper, blinding, spray-paint occlusion,
+ * thermal-foil evasion, and radiometric calibration drift watchdog (#23 + #48).
+ */
+export interface VisionIntegritySnapshot {
+  /** Normalized Shannon entropy of frame (0..1); sudden drop < 0.18 indicates spray paint or lens cover. */
+  frameEntropy: number
+  /** Percentage of pixels clipped at max intensity (0..100); > 85% indicates IR/visible laser blinding. */
+  saturatedPixelsPercent: number
+  /** Moving cold-silhouette anomaly colder than ambient background (Mylar/thermal foil evasion). */
+  coldSilhouetteMoving?: boolean
+  /** Radiometric blackbody / reflectance calibration drift (degrees C or % reflectance). */
+  calibrationDriftC?: number
+}
+
+export function assessVisionCalibrationHealth(snapshot: VisionIntegritySnapshot): {
+  healthy: boolean
+  tamperSuspected: boolean
+  evasionSuspected: boolean
+  reasons: string[]
+} {
+  const reasons: string[] = []
+  let tamperSuspected = false
+  let evasionSuspected = false
+
+  if (snapshot.frameEntropy < 0.18) {
+    tamperSuspected = true
+    reasons.push(`Frame entropy collapsed (${snapshot.frameEntropy.toFixed(2)} < 0.18): lens occlusion or spray-paint tamper suspected.`)
+  }
+  if (snapshot.saturatedPixelsPercent > 85) {
+    tamperSuspected = true
+    reasons.push(`Sensor saturation ${snapshot.saturatedPixelsPercent}% (> 85%): IR/optical blinding attack suspected.`)
+  }
+  if (snapshot.coldSilhouetteMoving) {
+    evasionSuspected = true
+    reasons.push('Moving sub-ambient thermal silhouette detected (possible thermal-foil evasion attempt); cross-checking radar/gate triggers.')
+  }
+  if ((snapshot.calibrationDriftC ?? 0) > 3.5) {
+    reasons.push(`Radiometric calibration drift ${snapshot.calibrationDriftC} C exceeds 3.5 C tolerance; quarantining prescription outputs.`)
+  }
+
+  return {
+    healthy: reasons.length === 0,
+    tamperSuspected,
+    evasionSuspected,
+    reasons,
+  }
+}

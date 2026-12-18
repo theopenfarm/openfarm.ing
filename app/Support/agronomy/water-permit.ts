@@ -1,0 +1,94 @@
+import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
+
+/**
+ * Water Abstraction Permit (Wasserrechtliche Erlaubnis) & Seasonal Drought-Quota Ledger.
+ *
+ * Persists irrigation pump withdrawals (m^3) against each well/surface-water permit
+ * ceiling in SQLite, alerting at 80%/95% utilization and blocking dispatch at 100%.
+ */
+
+export interface WaterPermitRecord {
+  permitId: string
+  farmId: number
+  sourceName: string
+  seasonYear: number
+  annualLimitM3: number
+  usedM3: number
+  utilizationPct: number
+  status: 'ok' | 'warning_80' | 'critical_95' | 'exhausted_blocked'
+  updatedAt: string
+}
+
+const NS = 'water_abstraction_permits'
+
+function keyFor(farmId: number, permitId: string): string {
+  return `${farmId}:${permitId.trim().toUpperCase()}`
+}
+
+function classify(used: number, limit: number): WaterPermitRecord['status'] {
+  const pct = (used / Math.max(1, limit)) * 100
+  if (pct >= 100)
+    return 'exhausted_blocked'
+  if (pct >= 95)
+    return 'critical_95'
+  if (pct >= 80)
+    return 'warning_80'
+  return 'ok'
+}
+
+export function recordWaterAbstraction(input: {
+  farmId: number
+  permitId: string
+  sourceName?: string
+  seasonYear?: number
+  annualLimitM3: number
+  addVolumeM3: number
+}): { allowed: boolean, permit: WaterPermitRecord, reason?: string } {
+  const key = keyFor(input.farmId, input.permitId)
+  const existing = opsKvGet<WaterPermitRecord>(NS, key)
+  const limit = Math.max(1, Number(existing?.annualLimitM3 ?? input.annualLimitM3))
+  const addM3 = Math.max(0, Number(input.addVolumeM3))
+  const currentUsed = existing?.usedM3 ?? 0
+  const projected = Number((currentUsed + addM3).toFixed(1))
+  const now = new Date().toISOString()
+
+  if (projected > limit) {
+    const blocked: WaterPermitRecord = {
+      permitId: input.permitId.trim().toUpperCase(),
+      farmId: input.farmId,
+      sourceName: (existing?.sourceName ?? input.sourceName ?? 'Primary Well').trim(),
+      seasonYear: existing?.seasonYear ?? input.seasonYear ?? new Date().getUTCFullYear(),
+      annualLimitM3: limit,
+      usedM3: currentUsed,
+      utilizationPct: Number(((currentUsed / limit) * 100).toFixed(1)),
+      status: 'exhausted_blocked',
+      updatedAt: now,
+    }
+    return {
+      allowed: false,
+      permit: blocked,
+      reason: `Requested ${addM3} m^3 would exceed Wasserrechtliche Erlaubnis ceiling (${projected} > ${limit} m^3).`,
+    }
+  }
+
+  const updated: WaterPermitRecord = {
+    permitId: input.permitId.trim().toUpperCase(),
+    farmId: input.farmId,
+    sourceName: (existing?.sourceName ?? input.sourceName ?? 'Primary Well').trim(),
+    seasonYear: existing?.seasonYear ?? input.seasonYear ?? new Date().getUTCFullYear(),
+    annualLimitM3: limit,
+    usedM3: projected,
+    utilizationPct: Number(((projected / limit) * 100).toFixed(1)),
+    status: classify(projected, limit),
+    updatedAt: now,
+  }
+  opsKvSet(NS, key, updated, 400 * 86_400)
+  return { allowed: true, permit: updated }
+}
+
+export function listWaterPermits(farmId: number): WaterPermitRecord[] {
+  const prefix = `${farmId}:`
+  return opsKvList<WaterPermitRecord>(NS)
+    .filter(item => item.key.startsWith(prefix))
+    .map(item => item.value)
+}
