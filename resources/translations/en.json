@@ -1628,7 +1628,6 @@
     "statusPass": "Pass",
     "statusFlagged": "Flagged",
     "vetScreeningTitlePrefix": "Post-move veterinary gait screening (",
-    "vetScreeningTitleSuffix": ")",
     "vetAnimalPrefix": "Animal #",
     "vetScreeningNone": "Post-move veterinary gait screening: 0 stationary, chronic-lagger, or extreme-outlier animals flagged on this run.",
     "readingsKicker": "Whole-run telemetry",

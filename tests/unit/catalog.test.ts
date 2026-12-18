@@ -218,6 +218,8 @@ describe('translations', () => {
         'useCases.vineyards.season.3.window',
         'useCases.contractors.season.4.window',
         'useCases.cooperatives.season.0.window',
+        // International table header cognate spelled identically in EN, DE, and NL.
+        'herdingPlayground.colStatus',
       ])
       const readKey = (root: Record<string, unknown>, path: string): unknown => {
         let cur: unknown = root
