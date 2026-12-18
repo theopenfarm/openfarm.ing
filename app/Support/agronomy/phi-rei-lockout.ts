@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
 
 /**
@@ -66,7 +67,7 @@ export function recordFieldSprayLockout(input: {
   const grazingBanDays = Math.max(Math.ceil(reiHours / 24), Math.min(180, Number(input.grazingBanDays ?? Math.min(phiDays, 14))))
 
   const record: FieldSprayLockout = {
-    id: `lock-${input.farmId}-${input.fieldId}-${baseMs}`,
+    id: `lock-${input.farmId}-${input.fieldId}-${baseMs}-${randomBytes(2).toString('hex')}`,
     farmId: input.farmId,
     fieldId: input.fieldId,
     fieldName: (input.fieldName ?? `Field ${input.fieldId}`).trim().slice(0, 120),
@@ -83,7 +84,10 @@ export function recordFieldSprayLockout(input: {
 
   const key = storageKey(input.farmId, input.fieldId)
   const existing = opsKvGet<FieldSprayLockout[]>(NS, key) ?? []
-  const next = [...existing.slice(-24), record]
+  const nowMs = Date.now()
+  const active = existing.filter(item => Date.parse(item.phiExpiresAt) > nowMs)
+  const expired = existing.filter(item => Date.parse(item.phiExpiresAt) <= nowMs).slice(-12)
+  const next = [...expired, ...active, record]
   opsKvSet(NS, key, next, MAX_TTL_SECONDS)
   return record
 }

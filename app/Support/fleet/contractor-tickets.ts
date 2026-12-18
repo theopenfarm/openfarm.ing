@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { toSafeCsv } from '../interoperability'
 import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
 
@@ -39,7 +39,7 @@ export function createContractorTicket(input: {
   rateEurPerHa: number
 }): ContractorWorkTicket {
   const now = new Date().toISOString()
-  const ticketId = `MR-${Date.now().toString(36).toUpperCase()}`
+  const ticketId = `MR-${Date.now().toString(36).toUpperCase()}-${randomBytes(2).toString('hex').toUpperCase()}`
   const planned = Number(Math.max(0.1, input.plannedHectares).toFixed(2))
   const rate = Number(Math.max(1, input.rateEurPerHa).toFixed(2))
 
@@ -74,7 +74,7 @@ export function completeContractorTicket(input: {
 }): ContractorWorkTicket | null {
   const key = `${input.farmId}:${input.ticketId}`
   const existing = opsKvGet<ContractorWorkTicket>(NS, key)
-  if (!existing)
+  if (!existing || existing.status === 'completed')
     return null
 
   const actualHa = Number(Math.max(0.05, input.actualHectares).toFixed(2))

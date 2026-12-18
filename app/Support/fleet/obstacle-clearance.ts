@@ -36,24 +36,41 @@ function vde0105ClearanceM(voltageKv: number): number {
 }
 
 export function evaluateObstacleClearance(input: ObstacleClearanceInput): ObstacleClearanceVerdict {
-  const reqM = vde0105ClearanceM(input.lineVoltageKv)
-  const verticalGap = Math.max(0, input.lineHeightM - input.operatingHeightM)
-  const horizGap = Math.max(0, input.horizontalDistanceToLineM)
-  // Closest 2D distance from asset envelope to power line conductor.
-  const measuredClearanceM = Number(Math.hypot(verticalGap, horizGap).toFixed(2))
+  const voltageKv = Number(input.lineVoltageKv)
+  const operatingHeightM = Number(input.operatingHeightM)
+  const lineHeightM = Number(input.lineHeightM)
+  const boomWidthM = Number(input.boomOrSpanWidthM)
+  const horizontalDistM = Number(input.horizontalDistanceToLineM)
+
+  if (!Number.isFinite(voltageKv) || !Number.isFinite(operatingHeightM) || !Number.isFinite(lineHeightM) || !Number.isFinite(boomWidthM) || !Number.isFinite(horizontalDistM)) {
+    return {
+      cleared: false,
+      requiredElectricalClearanceM: 5.0,
+      measuredClearanceM: 0,
+      headlandClearanceOk: false,
+      blocks: ['Invalid non-finite obstacle clearance geometry; defaulting to blocked (fail-closed).'],
+      advisory: 'Provide valid finite clearance geometry before operating near overhead lines.',
+    }
+  }
+
+  const reqM = vde0105ClearanceM(voltageKv)
+  const verticalGap = Math.abs(lineHeightM - operatingHeightM)
+  // Measure horizontal gap to the closest boom or wing tip, not the machine centerline.
+  const effectiveHorizGap = Math.max(0, Math.max(0, horizontalDistM) - Math.max(0, boomWidthM) / 2)
+  const measuredClearanceM = Number(Math.hypot(verticalGap, effectiveHorizGap).toFixed(2))
   const blocks: string[] = []
 
-  if (input.lineVoltageKv > 0 && measuredClearanceM < reqM) {
-    blocks.push(`VDE 0105 electrical hazard: ${measuredClearanceM} m clearance to ${input.lineVoltageKv} kV line is below mandatory ${reqM} m minimum.`)
+  if (voltageKv > 0 && measuredClearanceM < reqM) {
+    blocks.push(`VDE 0105 electrical hazard: ${measuredClearanceM} m boom-tip clearance to ${voltageKv} kV line is below mandatory ${reqM} m minimum.`)
   }
-  if (input.lineVoltageKv > 0 && input.operatingHeightM >= input.lineHeightM - 1.0 && horizGap < reqM + input.boomOrSpanWidthM / 2) {
+  if (voltageKv > 0 && operatingHeightM >= lineHeightM - 1.0 && effectiveHorizGap < reqM) {
     blocks.push('Boom or drone span risks direct contact with overhead conductor during folding or turning.')
   }
 
-  const headland = Number(input.headlandWidthM ?? input.boomOrSpanWidthM)
-  const headlandClearanceOk = headland >= Math.max(6, input.boomOrSpanWidthM * 0.5)
+  const headland = Number(input.headlandWidthM ?? boomWidthM)
+  const headlandClearanceOk = Number.isFinite(headland) && headland >= Math.max(6, boomWidthM * 0.5)
   if (!headlandClearanceOk)
-    blocks.push(`Headland width ${headland} m is too narrow for safe ${input.boomOrSpanWidthM} m boom turn near ditch/hedgerow.`)
+    blocks.push(`Headland width ${headland} m is too narrow for safe ${boomWidthM} m boom turn near ditch/hedgerow.`)
 
   return {
     cleared: blocks.length === 0,

@@ -42,11 +42,27 @@ export interface AdrUn3481TransportManifest {
 }
 
 export function evaluateBatteryPackSoH(input: BatteryPackInput): BatterySoHAssessment {
+  const nominalAh = Number(input.nominalCapacityAh)
+  const measuredAh = Number(input.measuredCapacityAh)
+  const cellIr = Number(input.cellInternalResistanceMOhm)
+  const cycles = Number(input.cycleCount)
+  if (!Number.isFinite(nominalAh) || !Number.isFinite(measuredAh) || !Number.isFinite(cellIr) || !Number.isFinite(cycles) || nominalAh <= 0 || measuredAh < 0 || cellIr < 0 || cycles < 0) {
+    return {
+      packSerial: String(input.packSerial ?? 'UNKNOWN').trim(),
+      sohPercent: 0,
+      resistanceRatio: 9.99,
+      predictedRemainingCycles: 0,
+      status: 'retire_quarantine',
+      roadTransportAllowed: false,
+      reasons: ['Invalid or non-finite battery telemetry; defaulting to quarantine and road-transport ban (fail-closed).'],
+    }
+  }
+
   const maxCycles = Math.max(50, Number(input.maxRatedCycles ?? 300))
   const baseIr = Math.max(1, Number(input.baselineResistanceMOhm ?? 4.5))
-  const capacityPct = Math.max(0, Math.min(100, (input.measuredCapacityAh / Math.max(0.1, input.nominalCapacityAh)) * 100))
-  const resistanceRatio = Number((input.cellInternalResistanceMOhm / baseIr).toFixed(2))
-  const cyclePenalty = (input.cycleCount / maxCycles) * 18
+  const capacityPct = Math.max(0, Math.min(100, (measuredAh / Math.max(0.1, nominalAh)) * 100))
+  const resistanceRatio = Number((cellIr / baseIr).toFixed(2))
+  const cyclePenalty = (cycles / maxCycles) * 18
   const heatPenalty = Math.min(15, Number(input.highTempStorageHours ?? 0) * 0.04)
   const irPenalty = Math.max(0, (resistanceRatio - 1.2) * 15)
 

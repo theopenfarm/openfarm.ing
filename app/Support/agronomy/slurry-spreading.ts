@@ -34,25 +34,38 @@ export interface SlurrySpreadingVerdict {
   advisories: string[]
 }
 
+function berlinMonthDay(date: Date): { month: number, day: number, isoDate: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Berlin',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date)
+  const y = parts.find(p => p.type === 'year')?.value ?? '2026'
+  const m = Number(parts.find(p => p.type === 'month')?.value ?? (date.getUTCMonth() + 1))
+  const d = Number(parts.find(p => p.type === 'day')?.value ?? date.getUTCDate())
+  return { month: m, day: d, isoDate: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` }
+}
+
 function isInSperrfrist(date: Date, landCover: LandCoverKind): boolean {
-  const m = date.getUTCMonth() + 1 // 1..12
-  const d = date.getUTCDate()
+  const { month: m } = berlinMonthDay(date)
   if (landCover === 'permanent_grassland') {
-    // Nov 1 through Jan 31
+    // Nov 1 through Jan 31 (Europe/Berlin local date)
     return m === 11 || m === 12 || m === 1
   }
-  // Arable land: Oct 1 through Jan 31 (simplified core DueV §6(8) window)
-  return m >= 10 || m === 1 || (m === 9 && d > 30)
+  // Arable land: Oct 1 through Jan 31 (simplified core DueV §6(8) window, Europe/Berlin local date)
+  return m >= 10 || m === 1
 }
 
 export function evaluateSlurrySpreadingGate(input: SlurrySpreadingInput): SlurrySpreadingVerdict {
   const dt = Number.isFinite(Date.parse(input.dateIso)) ? new Date(Date.parse(input.dateIso)) : new Date()
+  const localDate = berlinMonthDay(dt).isoDate
   const blocks: string[] = []
   const advisories: string[] = []
   const inBlockingPeriod = isInSperrfrist(dt, input.landCover)
 
   if (inBlockingPeriod)
-    blocks.push(`DueV §6(8) Sperrfrist active on ${dt.toISOString().slice(0, 10)} for ${input.landCover.replace(/_/g, ' ')}.`)
+    blocks.push(`DueV §6(8) Sperrfrist active on ${localDate} for ${input.landCover.replace(/_/g, ' ')}.`)
 
   if (input.soilFrozen)
     blocks.push('DueV §5(1): Spreading on frozen soil is prohibited (runoff risk).')

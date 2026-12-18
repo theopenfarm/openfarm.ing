@@ -36,12 +36,12 @@ const METHANE_YIELD_NM3_PER_T_FM: Record<SilageBiogasInput['substrate'], number>
 }
 
 export function evaluateSilageAndBiogas(input: SilageBiogasInput): SilageBiogasVerdict {
-  const width = Math.max(2, Number(input.clampWidthM))
-  const height = Math.max(1, Number(input.clampHeightM))
-  const length = Math.max(5, Number(input.clampLengthM))
-  const fmT = Math.max(1, Number(input.freshMassTonnes))
-  const dmPct = Math.max(15, Math.min(60, Number(input.dryMatterPct)))
-  const dailyT = Math.max(0.1, Number(input.dailyFeedOutTonnes))
+  const width = Math.max(2, Number.isFinite(Number(input.clampWidthM)) ? Number(input.clampWidthM) : 10)
+  const height = Math.max(1, Number.isFinite(Number(input.clampHeightM)) ? Number(input.clampHeightM) : 3)
+  const length = Math.max(5, Number.isFinite(Number(input.clampLengthM)) ? Number(input.clampLengthM) : 30)
+  const fmT = Math.max(1, Number.isFinite(Number(input.freshMassTonnes)) ? Number(input.freshMassTonnes) : 100)
+  const dmPct = Math.max(15, Math.min(60, Number.isFinite(Number(input.dryMatterPct)) ? Number(input.dryMatterPct) : 32))
+  const dailyT = Math.max(0.1, Number.isFinite(Number(input.dailyFeedOutTonnes)) ? Number(input.dailyFeedOutTonnes) : 5)
 
   const clampVolumeM3 = Number((width * height * length).toFixed(1))
   const totalDmKg = fmT * 1000 * (dmPct / 100)
@@ -57,7 +57,10 @@ export function evaluateSilageAndBiogas(input: SilageBiogasInput): SilageBiogasV
     ? 'low'
     : 'high_increase_feedout'
 
-  const estimatedMethaneNm3 = Math.round(fmT * METHANE_YIELD_NM3_PER_T_FM[input.substrate])
+  const yieldPerT = Object.prototype.hasOwnProperty.call(METHANE_YIELD_NM3_PER_T_FM, input.substrate)
+    ? METHANE_YIELD_NM3_PER_T_FM[input.substrate]
+    : METHANE_YIELD_NM3_PER_T_FM.maize_silage
+  const estimatedMethaneNm3 = Math.round(fmT * yieldPerT)
   // 1 Nm^3 CH4 ~ 9.97 kWh thermal; 40% CHP electrical efficiency ~ 4.0 kWh_el
   const estimatedChpElectricKwh = Math.round(estimatedMethaneNm3 * 4.0)
 

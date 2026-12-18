@@ -29,9 +29,24 @@ function saturationVaporPressureKpa(tempC: number): number {
 }
 
 export function evaluateGreenhouseClimate(input: GreenhouseClimateInput): GreenhouseClimateVerdict {
-  const tAir = Number(input.airTempC)
-  const tLeaf = Number(input.leafTempC ?? tAir - 0.8)
-  const rh = Math.max(5, Math.min(100, Number(input.relativeHumidityPct)))
+  const rawAir = Number(input.airTempC)
+  const rawRh = Number(input.relativeHumidityPct)
+  if (!Number.isFinite(rawAir) || rawAir < -40 || rawAir > 70 || !Number.isFinite(rawRh) || rawRh < 0 || rawRh > 100) {
+    return {
+      houseName: input.houseName.trim().slice(0, 120),
+      vpdKpa: 0,
+      dewPointC: 0,
+      condensationMarginC: 0,
+      vpdBand: 'too_humid_fungal_risk',
+      botrytisRisk: 'high_heat_and_vent',
+      co2DosingAction: 'pause_vents_open',
+      actions: ['Invalid greenhouse sensor telemetry (airTempC / relativeHumidityPct); check climate probe calibration before automating vents or CO2.'],
+    }
+  }
+  const tAir = rawAir
+  const rawLeaf = input.leafTempC !== undefined ? Number(input.leafTempC) : tAir - 0.8
+  const tLeaf = Number.isFinite(rawLeaf) ? Math.max(-40, Math.min(70, rawLeaf)) : tAir - 0.8
+  const rh = Math.max(5, Math.min(100, rawRh))
 
   const svpAir = saturationVaporPressureKpa(tAir)
   const avpAir = svpAir * (rh / 100)

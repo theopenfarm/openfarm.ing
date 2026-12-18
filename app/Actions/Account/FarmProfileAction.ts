@@ -4,7 +4,7 @@ import Farm from '../../Models/Farm'
 import Mission from '../../Models/Mission'
 import SecurityIncident from '../../Models/SecurityIncident'
 import { evaluateFarmerGdprErasure } from '../../Support/account-gdpr'
-import { farmFor } from '../../Support/dashboard'
+import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { createFarmApiKey, listFarmApiKeys, revokeFarmApiKey, rotateFarmApiKey } from '../../Support/integrations/scoped-keys'
@@ -45,7 +45,8 @@ export const FarmProfileUpdateAction = new Action({
     if (haRaw !== undefined && haRaw !== '' && Number.isFinite(Number(haRaw)) && Number(haRaw) >= 0)
       patch.hectares = Math.round(Number(haRaw) * 10) / 10
 
-    await Farm.where('id', farm.id).where('user_id', Number(farmer.id)).update(patch as any)
+    if (Object.keys(patch).length > 0)
+      await Farm.where('id', farm.id).where('user_id', Number(farmer.id)).update(patch as any)
 
     if (wantsHtml(request))
       return seeOther('/account?ok=farm_saved', request)
@@ -131,20 +132,22 @@ export const GdprErasureAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id))
+    const ownedFarmIds = await farmIdsFor(Number(farmer.id))
     let legalHoldCount = 0
     let sprayRecordsCount = 0
-    if (farm?.id) {
+    if (ownedFarmIds.length > 0) {
       try {
-        const incidents = await SecurityIncident.where('farm_id', farm.id).get() as any[]
+        const incidents = await SecurityIncident.whereIn('farm_id', ownedFarmIds).get() as any[]
         legalHoldCount = incidents.filter(i => Boolean(i.legal_hold)).length
-      }
-      catch {}
-      try {
-        const missions = await Mission.where('farm_id', farm.id).where('status', 'completed').get() as any[]
+        const missions = await Mission.whereIn('farm_id', ownedFarmIds).where('status', 'complete').get() as any[]
         sprayRecordsCount = missions.length
       }
-      catch {}
+      catch {
+        // Fail closed: never claim an account can be immediately erased if statutory holds cannot be verified.
+        return wantsHtml(request)
+          ? seeOther('/account?e=erasure_unavailable', request)
+          : Response.json({ ok: false, message: 'Unable to verify statutory retention and legal holds. Please retry.' }, { status: 503, headers: PRIVATE_JSON })
+      }
     }
 
     const threeYearsAhead = new Date(Date.now() + 3 * 365 * 86_400_000).toISOString()

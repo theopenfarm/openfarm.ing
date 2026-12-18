@@ -34,16 +34,23 @@ const TILLAGE_C_FACTOR: Record<SoilErosionInput['tillageMode'], number> = {
 }
 
 export function evaluateSoilErosion(input: SoilErosionInput): SoilErosionVerdict {
-  const slope = Math.max(0.1, Number(input.slopePercent))
-  const length = Math.max(10, Number(input.slopeLengthM))
-  const R = Math.max(20, Number(input.rainfallErosivityR ?? 80))
-  const K = Math.max(0.05, Math.min(0.7, Number(input.soilErodibilityK ?? 0.38)))
+  const rawSlope = Number(input.slopePercent)
+  const rawLength = Number(input.slopeLengthM)
+  const rawR = Number(input.rainfallErosivityR ?? 80)
+  const rawK = Number(input.soilErodibilityK ?? 0.38)
+  const slope = Math.max(0.1, Number.isFinite(rawSlope) ? rawSlope : 5)
+  const length = Math.max(10, Number.isFinite(rawLength) ? rawLength : 100)
+  const R = Math.max(20, Number.isFinite(rawR) ? rawR : 80)
+  const K = Math.max(0.05, Math.min(0.7, Number.isFinite(rawK) ? rawK : 0.38))
 
   // Standard RUSLE LS approximation
   const theta = Math.atan(slope / 100)
   const L = (length / 22.13) ** 0.4
   const S = slope < 9 ? 10.8 * Math.sin(theta) + 0.03 : 16.8 * Math.sin(theta) - 0.5
-  const C = TILLAGE_C_FACTOR[input.tillageMode] * (input.winterCoverCrop ? 0.65 : 1.0)
+  const tillageC = Object.prototype.hasOwnProperty.call(TILLAGE_C_FACTOR, input.tillageMode)
+    ? TILLAGE_C_FACTOR[input.tillageMode]
+    : TILLAGE_C_FACTOR.moldboard_plow
+  const C = tillageC * (input.winterCoverCrop ? 0.65 : 1.0)
   const P = input.contourFarming ? 0.6 : 1.0
 
   const loss = Number((R * K * L * S * C * P).toFixed(2))

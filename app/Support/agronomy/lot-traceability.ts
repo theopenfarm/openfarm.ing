@@ -65,16 +65,20 @@ export function recordHarvestLotEvent(input: {
     : new Date().toISOString()
 
   const clearance = checkFieldEntryClearance(input.farmId, input.fieldId, 'harvest', timestamp)
-  const phiCleared = clearance.cleared
-  const phiBlockingReason = clearance.blockingLockouts[0]?.reason ?? null
-
-  let saleStatus: HarvestLotEvent['saleStatus'] = 'in_progress'
-  if (input.stage === 'harvest' || input.stage === 'silo_intake' || input.stage === 'buyer_delivery')
-    saleStatus = phiCleared ? 'cleared_for_sale' : 'quarantined_phi_active'
-
   const key = keyFor(input.farmId, lotCode)
   const list = opsKvGet<HarvestLotEvent[]>(NS, key) ?? []
   const prev = list[list.length - 1]
+  // Quarantine is sticky across the lot chain: a lot harvested during an active PHI
+  // must never silently become cleared_for_sale at silo intake or buyer delivery.
+  const priorQuarantined = list.find(e => e.saleStatus === 'quarantined_phi_active' || e.phiCleared === false)
+  const phiCleared = priorQuarantined ? false : clearance.cleared
+  const phiBlockingReason = priorQuarantined
+    ? (priorQuarantined.phiBlockingReason ?? 'Lot was previously quarantined due to an active PHI lockout.')
+    : (clearance.blockingLockouts[0]?.reason ?? null)
+
+  let saleStatus: HarvestLotEvent['saleStatus'] = priorQuarantined ? 'quarantined_phi_active' : 'in_progress'
+  if (input.stage === 'harvest' || input.stage === 'silo_intake' || input.stage === 'buyer_delivery')
+    saleStatus = phiCleared ? 'cleared_for_sale' : 'quarantined_phi_active'
 
   const body: Omit<HarvestLotEvent, 'eventHash'> = {
     step: (prev?.step ?? 0) + 1,

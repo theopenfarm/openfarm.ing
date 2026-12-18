@@ -21,8 +21,8 @@ export interface WaterPermitRecord {
 
 const NS = 'water_abstraction_permits'
 
-function keyFor(farmId: number, permitId: string): string {
-  return `${farmId}:${permitId.trim().toUpperCase()}`
+function keyFor(farmId: number, permitId: string, seasonYear: number): string {
+  return `${farmId}:${seasonYear}:${permitId.trim().toUpperCase()}`
 }
 
 function classify(used: number, limit: number): WaterPermitRecord['status'] {
@@ -44,7 +44,8 @@ export function recordWaterAbstraction(input: {
   annualLimitM3: number
   addVolumeM3: number
 }): { allowed: boolean, permit: WaterPermitRecord, reason?: string } {
-  const key = keyFor(input.farmId, input.permitId)
+  const seasonYear = Number.isInteger(input.seasonYear) ? Number(input.seasonYear) : new Date().getUTCFullYear()
+  const key = keyFor(input.farmId, input.permitId, seasonYear)
   const existing = opsKvGet<WaterPermitRecord>(NS, key)
   const limit = Math.max(1, Number(existing?.annualLimitM3 ?? input.annualLimitM3))
   const addM3 = Math.max(0, Number(input.addVolumeM3))
@@ -57,7 +58,7 @@ export function recordWaterAbstraction(input: {
       permitId: input.permitId.trim().toUpperCase(),
       farmId: input.farmId,
       sourceName: (existing?.sourceName ?? input.sourceName ?? 'Primary Well').trim(),
-      seasonYear: existing?.seasonYear ?? input.seasonYear ?? new Date().getUTCFullYear(),
+      seasonYear,
       annualLimitM3: limit,
       usedM3: currentUsed,
       utilizationPct: Number(((currentUsed / limit) * 100).toFixed(1)),
@@ -75,7 +76,7 @@ export function recordWaterAbstraction(input: {
     permitId: input.permitId.trim().toUpperCase(),
     farmId: input.farmId,
     sourceName: (existing?.sourceName ?? input.sourceName ?? 'Primary Well').trim(),
-    seasonYear: existing?.seasonYear ?? input.seasonYear ?? new Date().getUTCFullYear(),
+    seasonYear,
     annualLimitM3: limit,
     usedM3: projected,
     utilizationPct: Number(((projected / limit) * 100).toFixed(1)),

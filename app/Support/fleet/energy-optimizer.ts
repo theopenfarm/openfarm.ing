@@ -68,6 +68,19 @@ export function optimizeFarmEnergySchedule(input: {
     const kw = Math.max(0.5, Number(load.powerKw))
     baselineGridCostEur += kw * hoursNeeded * Math.max(0.05, avgPriceEurKwh)
 
+    // When UPS reserve drops below the 40% safety floor, shed flexible/non-critical loads until reserve recovers.
+    if (!upsProtected && load.priority !== 'critical') {
+      schedule.push({
+        loadId: load.loadId,
+        name: load.name,
+        scheduledHours: [],
+        gridKwh: 0,
+        pvSelfConsumedKwh: 0,
+        estimatedCostEur: 0,
+      })
+      continue
+    }
+
     // Score each hour by net grid cost after free PV surplus.
     const rankedSlots = [...slots].sort((a, b) => {
       const aGridKw = Math.max(0, kw - (remainingPv.get(a.hour) ?? 0))

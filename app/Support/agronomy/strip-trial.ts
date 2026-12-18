@@ -73,7 +73,7 @@ export function analyzeStripTrial(input: StripTrialInput): StripTrialResult {
   const meanDiff = diffs.reduce((s, d) => s + d, 0) / n
   const variance = diffs.reduce((s, d) => s + (d - meanDiff) ** 2, 0) / (n - 1)
   const se = Math.sqrt(variance / n)
-  const tStat = se > 1e-6 ? meanDiff / se : meanDiff !== 0 ? 99 : 0
+  const tStat = se > 1e-6 ? meanDiff / se : meanDiff !== 0 ? Math.sign(meanDiff) * 99 : 0
   const df = n - 1
   const tCrit = T_CRIT_05[df] ?? (df > 10 ? 2.09 : 2.57)
   const significant = Math.abs(tStat) >= tCrit

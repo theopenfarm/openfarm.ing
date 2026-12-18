@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import Mission from '../../Models/Mission'
+import TreatmentMap from '../../Models/TreatmentMap'
 import { planMultiSortieMission } from '../../Support/agronomy/mission-planner'
 import {
   buildSprayJournal,
@@ -33,6 +34,7 @@ export const SprayJournalAction = new Action({
 
     let fields: any[] = []
     let missions: any[] = []
+    let maps: any[] = []
     try {
       fields = await Field.where('farm_id', farm.id).get() as any[]
     }
@@ -41,22 +43,31 @@ export const SprayJournalAction = new Action({
       missions = await Mission.where('farm_id', farm.id).orderByDesc('id').get() as any[]
     }
     catch {}
+    const missionIds = missions.map(m => Number(m.id)).filter(id => Number.isSafeInteger(id) && id > 0)
+    if (missionIds.length > 0) {
+      try {
+        maps = await TreatmentMap.whereIn('mission_id', missionIds).get() as any[]
+      }
+      catch {}
+    }
     const fieldMap = new Map(fields.map(f => [Number(f.id), f]))
+    const mapByMission = new Map(maps.map(tm => [Number(tm.mission_id), tm]))
 
     const sprayPurposes = new Set(['targeted-weed-control', 'precision-fertilisation', 'plant-disease-detection'])
     const entries = missions
-      .filter(m => String(m.status) === 'completed' && sprayPurposes.has(String(m.purpose ?? '')))
+      .filter(m => String(m.status) === 'complete' && sprayPurposes.has(String(m.purpose ?? '')))
       .slice(0, 200)
       .map((m) => {
         const fld = fieldMap.get(Number(m.field_id))
-        const appliedIso = String(m.completed_at ?? m.updated_at ?? m.created_at ?? new Date().toISOString())
+        const tm = mapByMission.get(Number(m.id))
+        const appliedIso = String(m.flown_at ?? m.updated_at ?? m.created_at ?? new Date().toISOString())
         const retain = new Date(new Date(appliedIso).getTime() + 3 * 365 * 86_400_000).toISOString().slice(0, 10)
         return {
           entryId: `SPR-${farm.id}-${m.id}`,
           appliedAt: appliedIso,
           fieldName: String(fld?.name ?? `Field ${m.field_id}`),
           crop: String(fld?.crop ?? 'Arable'),
-          treatedHectares: Number(m.hectares_covered ?? fld?.hectares ?? 0),
+          treatedHectares: Number(tm?.treated_hectares ?? m.hectares_covered ?? fld?.hectares ?? 0),
           productName: String(m.purpose) === 'precision-fertilisation' ? 'Variable-rate KAS 27%' : 'Targeted spot herbicide (BVL registered)',
           bvlRegistrationNo: String(m.purpose) === 'precision-fertilisation' ? 'DÜV-N-27' : 'BVL-008412-00',
           rateLPerHa: String(m.purpose) === 'precision-fertilisation' ? 55 : 1.2,

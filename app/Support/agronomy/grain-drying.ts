@@ -47,10 +47,17 @@ export function estimateGrainEmcPct(ambientTempC: number, ambientRhPct: number, 
 }
 
 export function calculateGrainDrying(input: GrainDryingInput): GrainDryingResult {
-  const wetT = Math.max(0.1, Number(input.wetTonnes))
-  const mInit = Math.max(5, Math.min(45, Number(input.initialMoisturePct)))
-  const mTarget = Math.max(5, Math.min(20, Number(input.targetMoisturePct ?? DEFAULT_TARGET_MOISTURE[input.crop])))
-  const kwhPrice = Math.max(0.02, Number(input.energyPriceEurPerKwh ?? 0.11))
+  const defaultTarget = Object.prototype.hasOwnProperty.call(DEFAULT_TARGET_MOISTURE, input.crop)
+    ? DEFAULT_TARGET_MOISTURE[input.crop]
+    : 14.5
+  const rawWet = Number(input.wetTonnes)
+  const rawInit = Number(input.initialMoisturePct)
+  const rawTarget = Number(input.targetMoisturePct ?? defaultTarget)
+  const rawPrice = Number(input.energyPriceEurPerKwh ?? 0.11)
+  const wetT = Math.max(0.1, Number.isFinite(rawWet) ? rawWet : 1)
+  const mInit = Math.max(5, Math.min(45, Number.isFinite(rawInit) ? rawInit : defaultTarget))
+  const mTarget = Math.max(5, Math.min(20, Number.isFinite(rawTarget) ? rawTarget : defaultTarget))
+  const kwhPrice = Math.max(0.02, Number.isFinite(rawPrice) ? rawPrice : 0.11)
 
   const dryTonnes = mInit <= mTarget
     ? wetT
