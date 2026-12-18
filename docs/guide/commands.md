@@ -140,6 +140,15 @@ Reports platform rolling SLO availability, error-budget remaining percentage, bu
 active JIT break-glass elevation grants, tenant quota throttles, and per-holding OCSF
 SIEM feed SHA-256 digests.
 
+## ops:resilience
+
+```bash
+./buddy ops:resilience
+```
+
+Audits RFC 9116 `public/.well-known/security.txt` expiry headroom, computes each holding's
+SHA-256 Merkle audit root digest, and prints its Cyber-Physical Insurance Resilience Grade.
+
 Runs the deterministic herding controller against the six modelled paddock
 scenarios and prints welfare and completion metrics.
 

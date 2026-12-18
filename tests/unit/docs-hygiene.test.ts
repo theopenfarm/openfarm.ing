@@ -59,4 +59,17 @@ describe('Docs, UI copy hygiene, and PWA offline safety', () => {
     expect(sw).toContain("'/rescue'")
     expect(sw).toContain("if (req.method !== 'GET')")
   })
+
+  it('ships an RFC 9116 compliant /.well-known/security.txt with valid HTTPS canonical and unexpired window', () => {
+    const raw = readFileSync(join(ROOT, 'public/.well-known/security.txt'), 'utf8')
+    expect(raw).toMatch(/^Contact:\s*(?:mailto:|https:\/\/)/im)
+    expect(raw).toMatch(/^Canonical:\s*https:\/\//im)
+    const expMatch = /^Expires:\s*(.+)$/im.exec(raw)
+    expect(expMatch).not.toBeNull()
+    const expMs = Date.parse(expMatch![1]!.trim())
+    expect(Number.isFinite(expMs)).toBe(true)
+    const daysLeft = (expMs - Date.now()) / 86_400_000
+    expect(daysLeft).toBeGreaterThan(0)
+    expect(daysLeft).toBeLessThanOrEqual(366)
+  })
 })
