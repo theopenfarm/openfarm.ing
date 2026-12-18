@@ -3,6 +3,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../Support/fleet/battery-lifecycle'
 import { completeContractorTicket, contractorTicketsToCsv, createContractorTicket, listContractorTickets } from '../../Support/fleet/contractor-tickets'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { requireScopedHolding } from '../../Support/session'
 
@@ -77,17 +78,22 @@ export const ContractorTicketCreateAction = new Action({
 
     const body = getBody(request)
     const contractorName = String(body.contractorName ?? request.get('contractor_name') ?? '').trim()
-    if (!contractorName)
+    if (!contractorName) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=ticket`, request)
       return Response.json({ ok: false, message: 'Provide contractorName.' }, { status: 422, headers: scoped.headers })
+    }
 
     const ticket = createContractorTicket({
       farmId: scoped.farmId,
       contractorName,
-      taskKind: (body.taskKind ?? 'spot_spraying') as ContractorWorkTicket['taskKind'],
-      fieldName: String(body.fieldName ?? 'North Field'),
-      plannedHectares: Number(body.plannedHectares ?? 24),
-      rateEurPerHa: Number(body.rateEurPerHa ?? 28),
+      taskKind: (body.taskKind ?? request.get('task_kind') ?? 'spot_spraying') as ContractorWorkTicket['taskKind'],
+      fieldName: String(body.fieldName ?? request.get('field_name') ?? 'North Field').trim() || 'North Field',
+      plannedHectares: Number(body.plannedHectares ?? request.get('planned_hectares') ?? 24),
+      rateEurPerHa: Number(body.rateEurPerHa ?? request.get('rate_eur_per_ha') ?? 28),
     })
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&ok=ticket_created`, request)
     return Response.json({ ok: true, data: ticket }, { status: 201, headers: scoped.headers })
   },
 })
@@ -107,19 +113,27 @@ export const ContractorTicketCompleteAction = new Action({
 
     const body = getBody(request)
     const ticketId = String(body.ticketId ?? request.get('ticket_id') ?? '').trim()
-    if (!ticketId)
+    if (!ticketId) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=ticket`, request)
       return Response.json({ ok: false, message: 'Provide ticketId.' }, { status: 422, headers: scoped.headers })
+    }
 
     const completed = completeContractorTicket({
       farmId: scoped.farmId,
       ticketId,
-      actualHectares: Number(body.actualHectares ?? 24),
+      actualHectares: Number(body.actualHectares ?? request.get('actual_hectares') ?? 24),
       geofenceVerified: body.geofenceVerified !== false,
       windCompliant: body.windCompliant !== false,
     })
-    if (!completed)
+    if (!completed) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=ticket`, request)
       return Response.json({ ok: false, message: 'Ticket not found or already completed for this holding.' }, { status: 404, headers: scoped.headers })
+    }
 
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&ok=ticket_completed`, request)
     return Response.json({ ok: true, data: completed }, { headers: scoped.headers })
   },
 })

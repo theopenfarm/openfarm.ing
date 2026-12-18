@@ -51,8 +51,19 @@ const drill = overview
   : null
 const cert = farm && overview && drill ? ins.buildInsurerRiskCertificate(farm.name, overview, drill) : null
 const totalHaForCalc = summary ? Math.max(1, Number(summary.farm?.hectares ?? summary.totals.hectares ?? 50)) : 50
+const holdingFields = farm ? await board.fieldsFor(farm.id) : []
 const harvestLots = farm ? lotsMod.listHarvestLots(farm.id).slice(0, 8) : []
 const activeLockouts = farm ? phiMod.listFieldSprayLockouts(farm.id).slice(0, 6) : []
+const susOk = reqUrl.includes('ok=lot_recorded')
+  ? 'Harvest / silo traceability lot event sealed to the SHA-256 chain.'
+  : reqUrl.includes('ok=lockout_recorded')
+    ? 'Statutory spray REI/PHI/grazing lockout recorded.'
+    : ''
+const susErr = reqUrl.includes('e=lot')
+  ? 'Provide a valid lot code to record a traceability event.'
+  : reqUrl.includes('e=lockout')
+    ? 'Provide a plant protection product name to record a spray lockout.'
+    : ''
 const gapEstimate = farm
   ? gapSub.estimateGapEcoSchemeSubsidies({
       farmName: farm.name,
@@ -99,11 +110,18 @@ const grossMargin = farm
             </p>
           </div>
           <div class="flex flex-wrap gap-2 no-print">
-            <a href="/api/sustainability?farm={{ farm.id }}&format=csv" class="flight-submit">Export GAP CSV</a>
-            <a href="/api/compliance/spray-journal?farm={{ farm.id }}&format=csv" class="capability-button">PflSchG §11 Spritzbuch CSV</a>
-            <a href="/api/compliance/export?farm={{ farm.id }}" class="capability-button">Download annual compliance pack</a>
+            <a href="/api/sustainability?farm={{ farm.id }}&format=csv" data-stx-no-router download class="flight-submit">Export GAP CSV</a>
+            <a href="/api/compliance/spray-journal?farm={{ farm.id }}&format=csv" data-stx-no-router download class="capability-button">PflSchG §11 Spritzbuch CSV</a>
+            <a href="/api/compliance/export?farm={{ farm.id }}" data-stx-no-router download class="capability-button">Download annual compliance pack</a>
           </div>
         </header>
+
+        @if (susOk)
+          <p role="status" class="console-banner">{{ susOk }}</p>
+        @endif
+        @if (susErr)
+          <p role="alert" class="console-banner console-banner-error">{{ susErr }}</p>
+        @endif
 
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4">
           <div class="p-4 console-panel">
@@ -177,6 +195,40 @@ const grossMargin = farm
                 <h2 class="console-panel-title">EU EC 178/2002 Lot Traceability</h2>
                 <span class="console-panel-meta">{{ harvestLots.length }}</span>
               </div>
+              <form method="POST" action="/api/agronomy/lots" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b no-print">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <label class="grid gap-1 text-[0.78rem]">
+                  <span>Lot code</span>
+                  <input type="text" name="lot_code" required placeholder="LOT-2026-WW-01" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+                <label class="grid gap-1 text-[0.78rem]">
+                  <span>Stage</span>
+                  <select name="stage" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    <option value="seed">Seed</option>
+                    <option value="harvest" selected>Harvest</option>
+                    <option value="silo_intake">Silo intake</option>
+                    <option value="drying">Drying</option>
+                    <option value="buyer_delivery">Buyer delivery</option>
+                  </select>
+                </label>
+                <label class="grid gap-1 text-[0.78rem]">
+                  <span>Parcel</span>
+                  <select name="field_id" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    @if (holdingFields.length > 0)
+                      @foreach (holdingFields as f)
+                        <option value="{{ f.id }}">{{ f.name }} ({{ f.crop }})</option>
+                      @endforeach
+                    @else
+                      <option value="1">Primary parcel</option>
+                    @endif
+                  </select>
+                </label>
+                <label class="grid gap-1 text-[0.78rem]">
+                  <span>Crop</span>
+                  <input type="text" name="crop" value="{{ holdingFields[0]?.crop || 'Winter Wheat' }}" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+                <button type="submit" class="sm:col-span-2 w-fit flight-submit">Record lot event</button>
+              </form>
               @if (harvestLots.length > 0)
                 <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                   @foreach (harvestLots as lot)
@@ -187,7 +239,7 @@ const grossMargin = farm
                   @endforeach
                 </ul>
               @else
-                <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">No harvest lots chained yet. Record seed-to-silo lots via POST /api/agronomy/lots.</p>
+                <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">No harvest lots chained yet. Record your first seed-to-silo lot above.</p>
               @endif
             </section>
             <section class="p-4 console-panel">
@@ -195,6 +247,40 @@ const grossMargin = farm
                 <h2 class="console-panel-title">Active Spray PHI / REI Lockouts</h2>
                 <span class="console-panel-meta">{{ activeLockouts.length }}</span>
               </div>
+              <form method="POST" action="/api/agronomy/phi-rei" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b no-print">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                <label class="grid gap-1 text-[0.78rem]">
+                  <span>Parcel</span>
+                  <select name="field_id" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    @if (holdingFields.length > 0)
+                      @foreach (holdingFields as f)
+                        <option value="{{ f.id }}">{{ f.name }}</option>
+                      @endforeach
+                    @else
+                      <option value="1">Primary parcel</option>
+                    @endif
+                  </select>
+                </label>
+                <label class="grid gap-1 text-[0.78rem]">
+                  <span>Product name</span>
+                  <input type="text" name="product_name" required placeholder="Prothioconazole EC" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+                <div class="grid gap-2 grid-cols-3 sm:col-span-2">
+                  <label class="grid gap-1 text-[0.78rem]">
+                    <span>REI (h)</span>
+                    <input type="number" min="0" name="rei_hours" value="24" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                  </label>
+                  <label class="grid gap-1 text-[0.78rem]">
+                    <span>Graze ban (d)</span>
+                    <input type="number" min="0" name="grazing_ban_days" value="14" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                  </label>
+                  <label class="grid gap-1 text-[0.78rem]">
+                    <span>PHI (d)</span>
+                    <input type="number" min="0" name="phi_days" value="21" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                  </label>
+                </div>
+                <button type="submit" class="sm:col-span-2 w-fit flight-submit">Record spray lockout</button>
+              </form>
               @if (activeLockouts.length > 0)
                 <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                   @foreach (activeLockouts as lk)

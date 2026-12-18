@@ -6,6 +6,8 @@ const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/inci
 const regWatch = await import(nodePath.join(process.cwd(), 'app/Support/security/regional-watch.ts'))
 const edgeEnroll = await import(nodePath.join(process.cwd(), 'app/Support/security/edge-enrollment.ts'))
 const auditFeed = await import(nodePath.join(process.cwd(), 'app/Support/security/holding-audit.ts'))
+const killSwitches = await import(nodePath.join(process.cwd(), 'app/Support/security/feature-killswitch.ts'))
+const Field = (await import(nodePath.join(process.cwd(), 'app/Models/Field.ts'))).default
 
 const title = 'Property security - Open Farming'
 const description = 'Multi-sensor perimeter fusion, non-lethal predator and intrusion verification, authorized delivery passes, and GDPR evidence governance.'
@@ -30,9 +32,32 @@ const historyIncidents = overview
 const activePresences = overview
   ? overview.presences.filter(item => !item.revokedAt)
   : []
-const regionalFeed = regWatch.queryRegionalAdvisories(48.62, 12.18)
+let watchLat = 48.62
+let watchLon = 12.18
+if (farm) {
+  try {
+    const geoFields = await Field.where('farm_id', farm.id).get()
+    const located = geoFields.find(f => Number.isFinite(Number(f.latitude)) && Number.isFinite(Number(f.longitude)) && (Number(f.latitude) !== 0 || Number(f.longitude) !== 0))
+    if (located) {
+      watchLat = Number(located.latitude)
+      watchLon = Number(located.longitude)
+    }
+  }
+  catch {}
+}
+const regionalFeed = regWatch.queryRegionalAdvisories(watchLat, watchLon)
 const enrolledDevices = farm ? edgeEnroll.listEdgeDevices(farm.id).slice(0, 8) : []
 const holdingAuditEntries = farm ? auditFeed.listHoldingAudit(farm.id, 8) : []
+const holdingKillSwitches = farm
+  ? [
+      { key: 'autonomous_herding', label: 'Autonomous drone herding' },
+      { key: 'night_deterrence', label: 'Night perimeter deterrence' },
+      { key: 'automated_spray_dispatch', label: 'Automated spray dispatch' },
+    ].map(item => ({
+      ...item,
+      state: killSwitches.isHoldingFeatureEnabled(item.key, farm.id),
+    }))
+  : []
 
 const secParams = (() => {
   try {
@@ -70,7 +95,9 @@ const secOk = okParam === 'mode'
                       ? 'Privacy-preserving regional advisory published to the 5 km geohash watch.'
                       : okParam === 'drill'
                         ? `Silent cyber-physical readiness drill completed${drillScore ? ` (score ${drillScore}/100)` : ''} across UPS, failover links, fence baseline, masks, SORA permit, and TPM/OTA.`
-                        : ''
+                        : okParam === 'killswitch'
+                          ? 'Holding autonomous feature kill-switch updated and logged.'
+                          : ''
 const secErr = errParam === 'mode'
   ? 'Could not update the security mode.'
   : (errParam === 'respond' || errParam === 'incident')
@@ -85,12 +112,64 @@ const secErr = errParam === 'mode'
               ? 'Could not publish the regional advisory.'
               : errParam === 'halt'
                 ? 'Emergency halt could not be completed.'
-                : ''
+                : errParam === 'killswitch'
+                  ? 'Could not update the feature kill-switch.'
+                  : ''
 </script>
 
 <script client>
 const liveStreamStatus = state('Connecting live SSE...')
 const liveStreamAlert = state('')
+const bootstrapBusy = state(false)
+const bootstrapError = state('')
+const bootstrapTokenValue = state('')
+const bootstrapExpiresAt = state('')
+const bootstrapCopied = state(false)
+
+async function issueBootstrapToken(event: Event) {
+  event.preventDefault()
+  const form = event.currentTarget as HTMLFormElement | null
+  if (!form) return
+  bootstrapBusy.set(true)
+  bootstrapError.set('')
+  bootstrapCopied.set(false)
+  try {
+    const fd = new FormData(form)
+    const farmIdVal = String(fd.get('farm_id') || '')
+    const url = farmIdVal ? `/api/security/devices/bootstrap?farm=${encodeURIComponent(farmIdVal)}` : '/api/security/devices/bootstrap'
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        label: String(fd.get('label') || 'North Dock Node'),
+        deviceClass: String(fd.get('device_class') || 'dock_v2'),
+      }),
+    })
+    const payload = await res.json().catch(() => ({}))
+    if (!res.ok || !payload?.ok) {
+      bootstrapError.set(payload?.message || 'Could not issue edge bootstrap token.')
+      return
+    }
+    bootstrapTokenValue.set(String(payload.data?.token || ''))
+    bootstrapExpiresAt.set(String(payload.data?.expiresAt || ''))
+  }
+  catch {
+    bootstrapError.set('Network error issuing bootstrap token.')
+  }
+  finally {
+    bootstrapBusy.set(false)
+  }
+}
+
+async function copyBootstrapToken() {
+  const val = bootstrapTokenValue()
+  if (!val || typeof navigator === 'undefined' || !navigator.clipboard) return
+  try {
+    await navigator.clipboard.writeText(val)
+    bootstrapCopied.set(true)
+  }
+  catch {}
+}
 
 onMount(() => {
   if (typeof EventSource === 'undefined') {
@@ -139,7 +218,7 @@ onMount(() => {
           </div>
 
           <div class="flex flex-wrap gap-2 items-center">
-            <span class="console-chip">{{ liveStreamStatus() }}</span>
+            <span role="status" aria-live="polite" class="console-chip">{{ liveStreamStatus() }}</span>
             <form method="POST" action="/api/security/emergency-pass" class="inline">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="responder_kind" value="fire_brigade">
@@ -491,7 +570,7 @@ onMount(() => {
                       </td>
                       <td class="telemetry">
                         @if (item.evidenceSha256)
-                          <a href="/api/security/incidents/{{ item.id }}/evidence" class="underline">{{ item.evidenceSha256.slice(0, 12) }}...</a>
+                          <a href="/api/security/incidents/{{ item.id }}/evidence" data-stx-no-router download class="underline">{{ item.evidenceSha256.slice(0, 12) }}...</a>
                         @else
                           n/a
                         @endif
@@ -517,6 +596,9 @@ onMount(() => {
             Zero-PII neighborhood warnings coarsened to ~5 km Geohash cells (7-day TTL). Names, emails, phone numbers, and plates are automatically redacted.
           </p>
           <form method="POST" action="/api/security/regional-advisory" class="grid gap-3 items-end sm:grid-cols-4 mt-3">
+            <input type="hidden" name="farm_id" value="{{ farm.id }}">
+            <input type="hidden" name="latitude" value="{{ watchLat }}">
+            <input type="hidden" name="longitude" value="{{ watchLon }}">
             <label class="grid gap-1 text-[0.8rem]">
               <span>Category</span>
               <select name="category" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
@@ -545,11 +627,67 @@ onMount(() => {
           @endif
         </section>
 
+        <section class="mt-4 p-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Holding Autonomous Feature Kill-Switches</h2>
+            <span class="console-panel-meta">{{ holdingKillSwitches.length }}</span>
+          </div>
+          <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+            Immediately pause or re-enable autonomous workflows for {{ farm.name }} without redeploying.
+          </p>
+          <ul class="m-0 mt-3 p-0 list-none divide-[var(--line-soft)] divide-y">
+            @foreach (holdingKillSwitches as ks)
+              <li class="flex flex-wrap gap-3 items-center justify-between py-2.5">
+                <div>
+                  <p class="m-0 font-semibold text-[0.88rem]">{{ ks.label }}</p>
+                  <p class="m-0 text-[0.78rem] text-[var(--text-3)] telemetry">{{ ks.key }} · @if (ks.state.enabled) ENABLED @else PAUSED ({{ ks.state.reason }}) @endif</p>
+                </div>
+                <form method="POST" action="/api/security/kill-switches">
+                  <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                  <input type="hidden" name="feature_key" value="{{ ks.key }}">
+                  <input type="hidden" name="enabled" value="{{ ks.state.enabled ? 'false' : 'true' }}">
+                  <button type="submit" class="capability-button @if (ks.state.enabled) capability-button-off @else capability-button-on @endif">
+                    {{ ks.state.enabled ? 'Pause subsystem' : 'Re-enable subsystem' }}
+                  </button>
+                </form>
+              </li>
+            @endforeach
+          </ul>
+        </section>
+
         <div class="grid gap-4 md:grid-cols-2 mt-4">
           <section class="p-4 console-panel">
             <div class="console-panel-head">
               <h2 class="console-panel-title">Zero-Trust Edge Hardware Nodes</h2>
               <span class="console-panel-meta">{{ enrolledDevices.length }}</span>
+            </div>
+            <form @submit="issueBootstrapToken($event)" class="grid gap-2 items-end sm:grid-cols-3 mt-3 pb-3 border-[var(--line-soft)] border-b">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <label class="grid gap-1 text-[0.78rem]">
+                <span>Node label</span>
+                <input type="text" name="label" required value="North Dock Node" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 text-[0.78rem]">
+                <span>Hardware class</span>
+                <select name="device_class" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                  <option value="dock_v2">Dock v2</option>
+                  <option value="ofr1_rover">OFR-1 Rover</option>
+                  <option value="perimeter_sensor">Perimeter Sensor</option>
+                  <option value="drone_relay">Drone Relay</option>
+                </select>
+              </label>
+              <button type="submit" :disabled="bootstrapBusy()" class="flight-submit">Issue 15m token</button>
+            </form>
+            <p :if="bootstrapError()" role="alert" class="mt-2 text-[#991b1b] text-[0.8rem]">{{ bootstrapError() }}</p>
+            <div :if="bootstrapTokenValue()" role="status" class="mt-2 p-3 bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[var(--r-sm)]">
+              <p class="m-0 font-semibold text-[0.8rem]">One-time bootstrap token (expires {{ bootstrapExpiresAt() }})</p>
+              <div class="flex flex-wrap gap-2 items-center mt-1.5">
+                <code class="px-2 py-1 break-all text-[0.76rem] bg-[var(--bg)] border border-[var(--line)] rounded">{{ bootstrapTokenValue() }}</code>
+                <button type="button" @click="copyBootstrapToken()" class="capability-button">
+                  <span :if="!bootstrapCopied()">Copy token</span>
+                  <span :if="bootstrapCopied()">Copied</span>
+                </button>
+              </div>
             </div>
             @if (enrolledDevices.length > 0)
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
@@ -561,7 +699,7 @@ onMount(() => {
                 @endforeach
               </ul>
             @else
-              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">No Ed25519 edge hardware enrolled yet. Issue a 15-minute bootstrap token via POST /api/security/devices/bootstrap.</p>
+              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">No Ed25519 edge hardware enrolled yet. Issue a 15-minute bootstrap token above to pair a dock or rover.</p>
             @endif
           </section>
 

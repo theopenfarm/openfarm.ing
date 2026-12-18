@@ -102,7 +102,8 @@ export const FieldUpdateAction = new Action({
     if (hectaresRaw !== undefined && hectaresRaw !== '' && Number.isFinite(Number(hectaresRaw)) && Number(hectaresRaw) > 0)
       patch.hectares = Math.round(Number(hectaresRaw) * 100) / 100
 
-    await Field.where('id', fieldId).whereIn('farm_id', ownedIds).update(patch as any)
+    if (Object.keys(patch).length > 0)
+      await Field.where('id', fieldId).whereIn('farm_id', ownedIds).update(patch as any)
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/fields?farm=${existing.farm_id}&ok=field_updated`, request)

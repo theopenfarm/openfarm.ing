@@ -76,7 +76,7 @@ const bannerErr = reqUrl.includes('e=geo')
             </p>
           </div>
           <div class="flex flex-wrap gap-2 items-center">
-            <a href="/api/herding/register-export?farm={{ farm.id }}&format=csv" class="console-chip console-chip-link">
+            <a href="/api/herding/register-export?farm={{ farm.id }}&format=csv" data-stx-no-router download class="console-chip console-chip-link">
               <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>
               HI-Tier / VVVO pasture CSV
             </a>
@@ -157,24 +157,52 @@ const bannerErr = reqUrl.includes('e=geo')
           @if (fields.length > 0)
             <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
               @foreach (fields as field)
-                <li class="flex flex-wrap gap-3 items-center justify-between py-3">
-                  <div>
-                    <p class="m-0 font-semibold text-[0.92rem]">{{ field.name }}</p>
-                    <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ field.hectares }} ha · {{ field.status }}</p>
+                <li class="py-3">
+                  <div class="flex flex-wrap gap-3 items-center justify-between">
+                    <div>
+                      <p class="m-0 font-semibold text-[0.92rem]">{{ field.name }}</p>
+                      <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ field.hectares }} ha · {{ field.status }}</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                      <form method="POST" action="/api/wildlife/rescue-links">
+                        <input type="hidden" name="field_id" value="{{ field.id }}">
+                        <button type="submit" class="console-chip console-chip-link">
+                          <i class="mr-1 i-hugeicons-share-08" aria-hidden="true"></i>
+                          Kitzrettung rescue link
+                        </button>
+                      </form>
+                      <a href="/api/prescriptions/{{ field.id }}/isoxml?format=xml" data-stx-no-router download class="console-chip console-chip-link">
+                        <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>
+                        Signed ISOXML
+                      </a>
+                    </div>
                   </div>
-                  <div class="flex flex-wrap gap-2">
-                    <form method="POST" action="/api/wildlife/rescue-links">
-                      <input type="hidden" name="field_id" value="{{ field.id }}">
-                      <button type="submit" class="console-chip console-chip-link">
-                        <i class="mr-1 i-hugeicons-share-08" aria-hidden="true"></i>
-                        Kitzrettung rescue link
-                      </button>
+                  <details class="mt-2">
+                    <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">Edit parcel details</summary>
+                    <form method="POST" action="/api/dashboard/fields/{{ field.id }}" class="grid gap-2 items-end sm:grid-cols-5 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>Name</span>
+                        <input type="text" name="name" value="{{ field.name }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>Crop</span>
+                        <input type="text" name="crop" value="{{ field.crop }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>Hectares</span>
+                        <input type="number" step="0.1" min="0.1" name="hectares" value="{{ field.hectares }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      </label>
+                      <label class="grid gap-1 text-[0.76rem]">
+                        <span>Status</span>
+                        <select name="status" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                          <option value="active" @if (field.status === 'active') selected @endif>Active</option>
+                          <option value="fallow" @if (field.status === 'fallow') selected @endif>Fallow</option>
+                          <option value="archived" @if (field.status === 'archived') selected @endif>Archived</option>
+                        </select>
+                      </label>
+                      <button type="submit" class="py-1.5 text-[0.8rem] flight-submit">Save parcel</button>
                     </form>
-                    <a href="/api/prescriptions/{{ field.id }}/isoxml?format=xml" class="console-chip console-chip-link">
-                      <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>
-                      Signed ISOXML
-                    </a>
-                  </div>
+                  </details>
                 </li>
               @endforeach
             </ul>

@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { gates } from '../../Gates'
 import { evaluateObstacleClearance } from '../../Support/fleet/obstacle-clearance'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { evaluateFeedRationAndMethane } from '../../Support/herding/feed-ration'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
@@ -93,9 +94,12 @@ export const FeatureKillSwitchUpdateAction = new Action({
       return scoped.response
 
     const body = getBody(request)
-    const featureKey = String(body.featureKey ?? '').trim()
-    if (!featureKey)
+    const featureKey = String(body.featureKey ?? request.get('feature_key') ?? '').trim()
+    if (!featureKey) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/security?farm=${scoped.farmId}&e=killswitch`, request)
       return openFarmProblemResponse({ status: 422, code: 'missing_feature_key', title: 'Missing featureKey', detail: 'Provide featureKey.' })
+    }
 
     const { actor, farmId } = scoped
     if (body.globalKillSwitch !== undefined) {
@@ -112,18 +116,25 @@ export const FeatureKillSwitchUpdateAction = new Action({
       }
     }
 
+    const rawEnabled = body.enabled !== undefined ? body.enabled : request.get('enabled')
+    const parsedEnabled = rawEnabled === undefined || rawEnabled === ''
+      ? undefined
+      : (rawEnabled === true || rawEnabled === 'true' || rawEnabled === '1')
+
     const policy = setHoldingFeaturePolicy(featureKey, {
       globalKillSwitch: body.globalKillSwitch !== undefined ? Boolean(body.globalKillSwitch) : undefined,
-      holdingId: body.enabled !== undefined ? farmId : undefined,
-      enabled: body.enabled !== undefined ? Boolean(body.enabled) : undefined,
+      holdingId: parsedEnabled !== undefined ? farmId : undefined,
+      enabled: parsedEnabled,
     })
     recordHoldingAudit(farmId, {
       actor: actor.email ?? `key:${actor.apiKeyId ?? 'api'}`,
       action: 'security.feature_killswitch_updated',
       target: policy.featureKey,
-      outcome: policy.globalKillSwitch || body.enabled === false ? 'warn' : 'allow',
-      metadata: { globalKillSwitch: policy.globalKillSwitch, enabled: body.enabled },
+      outcome: policy.globalKillSwitch || parsedEnabled === false ? 'warn' : 'allow',
+      metadata: { globalKillSwitch: policy.globalKillSwitch, enabled: parsedEnabled },
     })
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/security?farm=${farmId}&ok=killswitch`, request)
     const scopedView = {
       featureKey: policy.featureKey,
       globalKillSwitch: policy.globalKillSwitch,

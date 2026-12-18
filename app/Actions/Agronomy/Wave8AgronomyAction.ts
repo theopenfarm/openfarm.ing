@@ -11,6 +11,7 @@ import { listHarvestLots, recordHarvestLotEvent, verifyHarvestLot } from '../../
 import { checkFieldEntryClearance, listFieldSprayLockouts, recordFieldSprayLockout } from '../../Support/agronomy/phi-rei-lockout'
 import { evaluateSoilLabReport } from '../../Support/agronomy/soil-lab'
 import { evaluateSpectralPass } from '../../Support/agronomy/spectral-indices'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { evaluateLivestockThermalWelfare } from '../../Support/herding/thermal-welfare'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
@@ -186,18 +187,27 @@ export const PhiReiLockoutCreateAction = new Action({
     const body = getBody(request)
     const { actor, farmId } = scoped
     const productName = String(body.productName ?? request.get('product_name') ?? '').trim()
-    if (!productName)
+    if (!productName) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/sustainability?farm=${farmId}&e=lockout`, request)
       return Response.json({ ok: false, message: 'Provide productName.' }, { status: 422, headers: scoped.headers })
+    }
+
+    const reiRaw = body.reiHours ?? request.get('rei_hours')
+    const grazeRaw = body.grazingBanDays ?? request.get('grazing_ban_days')
+    const phiRaw = body.phiDays ?? request.get('phi_days')
+    const fieldNameRaw = body.fieldName ?? request.get('field_name')
+    const activeRaw = body.activeIngredient ?? request.get('active_ingredient')
 
     const record = recordFieldSprayLockout({
       farmId,
       fieldId: Number(body.fieldId ?? request.get('field_id') ?? 1),
-      fieldName: body.fieldName ? String(body.fieldName) : undefined,
+      fieldName: fieldNameRaw ? String(fieldNameRaw) : undefined,
       productName,
-      activeIngredient: body.activeIngredient ? String(body.activeIngredient) : undefined,
-      reiHours: body.reiHours !== undefined ? Number(body.reiHours) : 24,
-      grazingBanDays: body.grazingBanDays !== undefined ? Number(body.grazingBanDays) : 14,
-      phiDays: body.phiDays !== undefined ? Number(body.phiDays) : 21,
+      activeIngredient: activeRaw ? String(activeRaw) : undefined,
+      reiHours: reiRaw !== undefined && reiRaw !== '' ? Number(reiRaw) : 24,
+      grazingBanDays: grazeRaw !== undefined && grazeRaw !== '' ? Number(grazeRaw) : 14,
+      phiDays: phiRaw !== undefined && phiRaw !== '' ? Number(phiRaw) : 21,
       sprayedAt: body.sprayedAt ? String(body.sprayedAt) : undefined,
     })
     recordHoldingAudit(farmId, {
@@ -206,6 +216,8 @@ export const PhiReiLockoutCreateAction = new Action({
       target: `field:${record.fieldId}`,
       metadata: { productName: record.productName, phiDays: record.phiDays, reiHours: record.reiHours },
     })
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/sustainability?farm=${farmId}&ok=lockout_recorded`, request)
     return Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
   },
 })
@@ -244,8 +256,17 @@ export const HarvestLotRecordAction = new Action({
 
     const body = getBody(request)
     const lotCode = String(body.lotCode ?? request.get('lot_code') ?? '').trim()
-    if (!lotCode)
+    if (!lotCode) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/sustainability?farm=${scoped.farmId}&e=lot`, request)
       return Response.json({ ok: false, message: 'Provide lotCode.' }, { status: 422, headers: scoped.headers })
+    }
+
+    const tonnesRaw = body.tonnes ?? request.get('tonnes')
+    const moistureRaw = body.moisturePct ?? request.get('moisture_pct')
+    const siloRaw = body.siloId ?? request.get('silo_id')
+    const buyerRaw = body.buyerRef ?? request.get('buyer_ref')
+    const varietyRaw = body.variety ?? request.get('variety')
 
     const event = recordHarvestLotEvent({
       farmId: scoped.farmId,
@@ -253,13 +274,15 @@ export const HarvestLotRecordAction = new Action({
       fieldId: Number(body.fieldId ?? request.get('field_id') ?? 1),
       stage: (body.stage ?? request.get('stage') ?? 'harvest') as LotStage,
       crop: String(body.crop ?? request.get('crop') ?? 'Winter Wheat'),
-      variety: body.variety ? String(body.variety) : undefined,
-      tonnes: body.tonnes !== undefined ? Number(body.tonnes) : undefined,
-      moisturePct: body.moisturePct !== undefined ? Number(body.moisturePct) : undefined,
-      siloId: body.siloId ? String(body.siloId) : undefined,
-      buyerRef: body.buyerRef ? String(body.buyerRef) : undefined,
+      variety: varietyRaw ? String(varietyRaw) : undefined,
+      tonnes: tonnesRaw !== undefined && tonnesRaw !== '' ? Number(tonnesRaw) : undefined,
+      moisturePct: moistureRaw !== undefined && moistureRaw !== '' ? Number(moistureRaw) : undefined,
+      siloId: siloRaw ? String(siloRaw) : undefined,
+      buyerRef: buyerRaw ? String(buyerRaw) : undefined,
       timestampIso: body.timestampIso ? String(body.timestampIso) : undefined,
     })
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/sustainability?farm=${scoped.farmId}&ok=lot_recorded`, request)
     return Response.json({ ok: true, data: event }, { status: 201, headers: scoped.headers })
   },
 })
