@@ -192,6 +192,21 @@ import {
   SeasonalCrewAction,
   SignedTreeHeadAction,
 } from '../app/Actions/Fleet/Wave18SafetySecurityAction'
+import {
+  AsparagusRidgeAction,
+  BeeProtectionAction,
+  OilseedRapeAutumnAction,
+  SlurryStorageCapacityAction,
+  ThermalInversionSprayAction,
+  TileDrainageAction,
+} from '../app/Actions/Agronomy/Wave19AgronomyAction'
+import {
+  DetachedJwsManifestAction,
+  FpeAttestationAction,
+  FuelTankAwsvAction,
+  PolicySunsetStatusAction,
+  TransitionCowDcadAction,
+} from '../app/Actions/Fleet/Wave19SafetySecurityAction'
 import { HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
 import { AlertRoutingUpdateAction, HoldingStreamAction, WebhookCreateAction, WebhookIndexAction, WebhookTestAction } from '../app/Actions/Integrations/WebhookManageAction'
 import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
@@ -623,6 +638,22 @@ route.post('/security/seasonal-crew', SeasonalCrewAction).skipCsrf()
 route.post('/security/macaroon', MacaroonCapabilityAction).skipCsrf()
 route.get('/security/signed-tree-head', SignedTreeHeadAction).rateLimit(60, 'minute')
 route.post('/security/chaos-drill', ChaosDrillAction).skipCsrf()
+
+// Wave 19: Thermal-inversion spray drift, tile-drainage ochre guard, asparagus Johanni foil,
+// winter oilseed rape autumn guard, BienenschutzV B1-B4 bee law, DueV §12 slurry storage,
+// transition-cow DCAD/BHB, AwSV diesel/AdBlue tank bunding, RFC 7797 detached JWS manifests,
+// format-preserving ID pseudonymization + edge attestation, and RFC 8594 policy sunset audit.
+route.post('/agronomy/thermal-inversion', ThermalInversionSprayAction).skipCsrf()
+route.post('/agronomy/tile-drainage', TileDrainageAction).skipCsrf()
+route.post('/agronomy/asparagus-ridge', AsparagusRidgeAction).skipCsrf()
+route.post('/agronomy/oilseed-rape', OilseedRapeAutumnAction).skipCsrf()
+route.post('/agronomy/bee-protection', BeeProtectionAction).skipCsrf()
+route.post('/agronomy/slurry-storage', SlurryStorageCapacityAction).skipCsrf()
+route.post('/herding/transition-cow', TransitionCowDcadAction).skipCsrf()
+route.post('/fleet/fuel-tank-awsv', FuelTankAwsvAction).skipCsrf()
+route.post('/security/detached-jws', DetachedJwsManifestAction).skipCsrf()
+route.post('/security/fpe-attestation', FpeAttestationAction).skipCsrf()
+route.get('/security/policy-sunsets', PolicySunsetStatusAction).rateLimit(60, 'minute')
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The
