@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions'
-import { computeSustainabilityLedger } from '../../Support/agronomy/sustainability'
+import { holdingReport } from '../../Support/agronomy/holding-report'
 import { dashboardFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { userFromNativeRequest } from '../../Support/session'
@@ -24,20 +24,16 @@ export default new Action({
 
     const ownedIds = await farmIdsFor(Number(farmer.id))
     const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
-    const selectedFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : (ownedIds[0] ?? null)
+    const selectedFarmId = requestedFarmId ?? ownedIds[0]
 
-    if (!selectedFarmId)
+    if (!selectedFarmId || !ownedIds.includes(selectedFarmId))
       return Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_HEADERS })
 
     const board = await dashboardFor(Number(farmer.id), selectedFarmId)
-    const ledger = computeSustainabilityLedger({
-      farmName: board.farm?.name ?? 'Open Farming Holding',
-      totalHectares: board.farm?.hectares ?? board.totals.hectares,
-      scoutedHectares: board.totals.hectares,
-      treatedHectares: board.totals.treatedHectares,
-      detectionsTotal: board.totals.detections,
-      detectionsTreated: Math.round(board.totals.detections * 0.7),
-    })
+    const report = await holdingReport(selectedFarmId, board.farm!.name).catch(() => null)
+    if (!report)
+      return Response.json({ ok: false, message: 'Check reporting sources and reconcile missing application evidence.' }, { status: 503, headers: PRIVATE_HEADERS })
+    const { ledger, activity } = report
 
     if (String(request.get('format') ?? '').toLowerCase() === 'csv') {
       return new Response(ledger.csvRows, {
@@ -50,6 +46,6 @@ export default new Action({
       })
     }
 
-    return Response.json({ ok: true, data: ledger }, { headers: PRIVATE_HEADERS })
+    return Response.json({ ok: true, data: { ...ledger, activity } }, { headers: PRIVATE_HEADERS })
   },
 })

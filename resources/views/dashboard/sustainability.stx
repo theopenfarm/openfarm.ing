@@ -2,7 +2,7 @@
 const nodePath = require('node:path')
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
-const sus = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/sustainability.ts'))
+const sus = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/holding-report.ts'))
 const gapSub = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/gap-subsidy.ts'))
 const gmCalc = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/gross-margin.ts'))
 const lotsMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/lot-traceability.ts'))
@@ -12,8 +12,7 @@ const biocharMod = await import(nodePath.join(process.cwd(), 'app/Support/agrono
 const rainMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/rainwater-harvest.ts'))
 const crcfMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/crcf-mrv.ts'))
 const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
-const res = await import(nodePath.join(process.cwd(), 'app/Support/security/resilience.ts'))
-const ins = await import(nodePath.join(process.cwd(), 'app/Support/security/insurance.ts'))
+const ins = await import(nodePath.join(process.cwd(), 'app/Support/security/measured-readiness.ts'))
 
 const title = 'Sustainability & Compliance - Open Farming'
 const description = 'Herbicide and nitrogen input savings, Düngeverordnung headroom, EU GAP eco-scheme audit export, and agricultural insurer risk certificate.'
@@ -28,36 +27,10 @@ const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 const summary = farmer && farm ? await board.dashboardFor(Number(farmer.id), farm.id, { email: farmer.email, emailVerified: farmer.emailVerified }) : null
-const ledger = summary && farm
-  ? sus.computeSustainabilityLedger({
-      farmName: farm.name,
-      totalHectares: summary.farm?.hectares ?? summary.totals.hectares,
-      scoutedHectares: summary.totals.hectares,
-      treatedHectares: summary.totals.treatedHectares,
-      detectionsTotal: summary.totals.detections,
-      detectionsTreated: Math.round(summary.totals.detections * 0.7),
-    })
-  : null
-
+const report = summary && farm ? await sus.holdingReport(farm.id, farm.name, new Date(), farm.allowedFieldIds).catch(() => null) : null
+const ledger = report?.ledger
 const overview = farm ? await sec.securityOverviewFor(farm.id) : null
-const upsSensor = overview ? overview.sensors.find(s => s.kind === 'ups_power') : undefined
-const lorawanSensors = overview ? overview.sensors.filter(s => s.transport === 'lorawan') : []
-const fenceSensor = overview ? overview.sensors.find(s => s.kind === 'fence_energiser') : undefined
-const parsedFenceKv = fenceSensor?.lastReading ? Number.parseFloat(String(fenceSensor.lastReading)) : Number.NaN
-const drill = overview
-  ? res.runSecurityReadinessDrill({
-      upsBatteryPercent: upsSensor ? Number(upsSensor.batteryPercent ?? 0) : 0,
-      secondarySimHealthy: overview.sensors.length > 0 && overview.sensors.every(s => s.status !== 'offline'),
-      outOfBandLorawanHealthy: lorawanSensors.length > 0 && lorawanSensors.some(s => s.status === 'online'),
-      fenceVoltageKv: Number.isFinite(parsedFenceKv) ? parsedFenceKv : null,
-      privacyMaskDigestValid: overview.zone.zoneDigestSha256.length === 64,
-      soraExpiresAt: overview.permit.soraExpiresAt || null,
-      gdprSignageVerified: Boolean(overview.permit.gdprSignageVerifiedAt),
-      tpmAttestationValid: overview.sensors.length > 0 && !overview.sensors.some(s => s.status === 'tampered'),
-      otaSignatureValid: overview.sensors.length > 0 && !overview.sensors.some(s => s.status === 'tampered'),
-    })
-  : null
-const cert = farm && overview && drill ? ins.buildInsurerRiskCertificate(farm.name, overview, drill) : null
+const cert = farm && overview ? ins.measuredCertificate(farm.name, overview).certificate : null
 const totalHaForCalc = summary ? Math.max(1, Number(summary.farm?.hectares ?? summary.totals.hectares ?? 50)) : 50
 const holdingFields = farm ? await board.fieldsFor(farm.id) : []
 const harvestLots = farm ? lotsMod.listHarvestLots(farm.id).slice(0, 8) : []
@@ -147,22 +120,24 @@ const crcfSnap = farm
 
 @section('content')
 
-@if (farmer && farm && ledger && cert)
+@if (farmer && farm && ledger)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
       <div class="console-body">
+        @if (cert)
         <div class="mb-4 pb-3 border-[#d5ddc9] border-b print-only">
           <p class="m-0 text-[0.75rem] tracking-wider uppercase">Open Farming Official Compliance &amp; Risk Certificate</p>
           <p class="m-0 mt-1 font-bold text-[1.1rem]">{{ farm.name }} · Certificate {{ cert.certificateId }} · Score {{ cert.riskMitigationScore }}/100 ({{ cert.tier }})</p>
         </div>
 
+        @endif
         <header class="flex flex-wrap gap-4 items-start justify-between console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">Sustainability, GAP &amp; Insurer Compliance</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
-              {{ farm.name }} · {{ ledger.unsprayedSharePercent }}% unsprayed · Düngeverordnung @if (ledger.duengeverordnungCompliant) compliant @else check required @endif
+              {{ farm.name }} · @if (ledger.coverageVerified) {{ ledger.unsprayedSharePercent }}% unsprayed @else Insufficient coverage evidence @endif · Düngeverordnung @if (ledger.duengeverordnungCompliant) compliant @else check required @endif
             </p>
           </div>
           <div class="flex flex-wrap gap-2 no-print">
@@ -181,27 +156,31 @@ const crcfSnap = farm
 
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4">
           <div class="p-4 console-panel">
-            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Herbicide saved</p>
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Modelled herbicide savings</p>
             <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ ledger.herbicideSavedLitres }} L</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ ledger.unsprayedSharePercent }}% of scouted area untouched</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ ledger.scoutedHectares }} ha verified scouting minimum</p>
           </div>
           <div class="p-4 console-panel">
-            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Input savings</p>
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Modelled input savings</p>
             <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">EUR {{ ledger.inputCostSavedEur }}</p>
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ ledger.co2eAvoidedKg }} kg CO2e avoided</p>
           </div>
           <div class="p-4 console-panel">
-            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Düngeverordnung N headroom</p>
-            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ ledger.nitrogenHeadroomKgHa }} kg N/ha</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ ledger.seasonNitrogenKgHa }} / {{ ledger.nitrogenCeilingKgHa }} kg N/ha cap</p>
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Recorded mineral nitrogen</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ report.nutrient.mineralNitrogenKg ?? 'Unknown' }} kg N</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">Annual balance requires complete inputs</p>
           </div>
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Insurer risk score</p>
-            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ cert.riskMitigationScore }} / 100</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ cert.tier }} · {{ cert.certificateId }}</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ cert ? cert.riskMitigationScore + ' / 100' : 'Unknown' }}</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ cert ? cert.tier : 'Missing control evidence' }}</p>
           </div>
         </div>
 
+        @if (summary.totals.treatmentPeriod)
+          <p class="mt-4 text-sm">Ready prescriptions {{ summary.totals.prescribedHectares }} ha · Year to date from {{ report.activity.from.slice(0, 10) }} UTC · Applied {{ summary.totals.treatedHectares }} pass-ha · Unique area {{ summary.totals.uniqueCoveredHectares ?? 'unknown' }} ha</p>
+        @endif
+        @if (cert)
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">Agricultural Insurer Risk-Mitigation Controls ({{ cert.certificateId }})</h2>
@@ -231,6 +210,7 @@ const crcfSnap = farm
           </p>
         </section>
 
+        @endif
         @if (gapEstimate && grossMargin)
           <div class="grid gap-3 sm:grid-cols-2 mt-4">
             <section class="p-4 console-panel">
@@ -260,28 +240,52 @@ const crcfSnap = farm
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>Stage</span>
                   <select name="stage" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
-                    <option value="seed">Seed</option>
+                    <option value="seeding">Seed</option>
                     <option value="harvest" selected>Harvest</option>
                     <option value="silo_intake">Silo intake</option>
-                    <option value="drying">Drying</option>
+                    <option value="quality_lab">Quality lab</option>
+                    <option value="harvest_review">Review late harvest</option>
                     <option value="buyer_delivery">Buyer delivery</option>
                   </select>
                 </label>
-                <label class="grid gap-1 text-[0.78rem]">
-                  <span>Parcel</span>
-                  @if (holdingFields.length > 0)
-                    <select name="field_id" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                @if (holdingFields.length > 0)
+                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                    <span>Parcel</span>
+                    <select name="field_id" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                       @foreach (holdingFields as f)
                         <option value="{{ f.id }}">{{ f.name }} ({{ f.crop }})</option>
                       @endforeach
                     </select>
-                  @else
+                  </label>
+                @else
+                  <div class="grid gap-1 min-w-0 text-[0.78rem]">
+                    <span>Parcel</span>
                     <a href="/dashboard/fields?farm={{ farm.id }}" class="px-2.5 py-1.5 text-[0.78rem] underline bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">Add a parcel first</a>
-                  @endif
-                </label>
+                  </div>
+                @endif
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>Crop</span>
                   <input type="text" name="crop" value="{{ holdingFields[0]?.crop || 'Winter Wheat' }}" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>Tonnes for harvest or delivery</span>
+                  <input type="number" min="0.000001" step="0.000001" name="tonnes" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>Event time in UTC, blank for now</span>
+                  <input type="text" placeholder="2026-06-01T14:00:00Z" name="occurred_at" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>Receiving silo</span>
+                  <input type="text" name="silo_id" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>Buyer reference</span>
+                  <input type="text" name="buyer_ref" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                  <span>Evidence reference for review</span>
+                  <input type="text" maxlength="200" name="evidence_ref" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                 </label>
                 <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-fit flight-submit">Record lot event</button>
               </form>
@@ -305,34 +309,37 @@ const crcfSnap = farm
               </div>
               <form method="POST" action="/api/agronomy/phi-rei" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b no-print">
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                <label class="grid gap-1 text-[0.78rem]">
-                  <span>Parcel</span>
-                  @if (holdingFields.length > 0)
-                    <select name="field_id" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                @if (holdingFields.length > 0)
+                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
+                    <span>Parcel</span>
+                    <select name="field_id" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                       @foreach (holdingFields as f)
                         <option value="{{ f.id }}">{{ f.name }}</option>
                       @endforeach
                     </select>
-                  @else
+                  </label>
+                @else
+                  <div class="grid gap-1 min-w-0 text-[0.78rem]">
+                    <span>Parcel</span>
                     <a href="/dashboard/fields?farm={{ farm.id }}" class="px-2.5 py-1.5 text-[0.78rem] underline bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">Add a parcel first</a>
-                  @endif
-                </label>
-                <label class="grid gap-1 text-[0.78rem]">
+                  </div>
+                @endif
+                <label class="grid gap-1 min-w-0 text-[0.78rem]">
                   <span>Product name</span>
-                  <input type="text" name="product_name" required placeholder="Prothioconazole EC" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                  <input type="text" name="product_name" required placeholder="Prothioconazole EC" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                 </label>
                 <div class="grid gap-2 grid-cols-3 sm:col-span-2">
-                  <label class="grid gap-1 text-[0.78rem]">
+                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
                     <span>REI (h)</span>
-                    <input type="number" min="0" name="rei_hours" value="24" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    <input type="number" min="0" name="rei_hours" value="24" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                   </label>
-                  <label class="grid gap-1 text-[0.78rem]">
+                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
                     <span>Graze ban (d)</span>
-                    <input type="number" min="0" name="grazing_ban_days" value="14" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    <input type="number" min="0" name="grazing_ban_days" value="14" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                   </label>
-                  <label class="grid gap-1 text-[0.78rem]">
+                  <label class="grid gap-1 min-w-0 text-[0.78rem]">
                     <span>PHI (d)</span>
-                    <input type="number" min="0" name="phi_days" value="21" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    <input type="number" min="0" name="phi_days" value="21" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                   </label>
                 </div>
                 <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-fit flight-submit">Record spray lockout</button>
@@ -377,7 +384,7 @@ const crcfSnap = farm
               @if (rainwaterSnap)
                 <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                   <p class="text-[var(--text-3)]">Rainwater Cistern Autonomy</p>
-                  <p class="mt-1 font-semibold telemetry">{{ rainwaterSnap.droughtAutonomyDays }} days ({{ rainwaterSnap.annualHarvestableM3 }} m^3/yr)</p>
+                  <p class="mt-1 font-semibold telemetry">{{ rainwaterSnap.droughtAutonomyDays }} days ({{ rainwaterSnap.annualHarvestableM3 }} m³/yr)</p>
                   <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Savings ~EUR {{ rainwaterSnap.estimatedAnnualSavingsEur }}/yr</p>
                 </div>
               @endif
@@ -393,6 +400,12 @@ const crcfSnap = farm
         @endif
       </div>
     </div>
+  </section>
+@elseif (farmer && farm)
+  <section class="mx-auto px-5 py-14 max-w-[1240px]">
+    <h1 class="text-[2rem]">Application history unavailable</h1>
+    <p role="alert" class="mt-4">Check the reporting sources and reconcile applied maps with missing evidence before exporting.</p>
+    <a class="mt-6 btn btn-primary" href="/dashboard">Go to dashboard</a>
   </section>
 @elseif (farmer)
   <section class="mx-auto pb-24 pt-14 px-5 max-w-[1240px]">

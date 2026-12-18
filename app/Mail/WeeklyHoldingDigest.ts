@@ -40,7 +40,7 @@ export function composeWeeklyHoldingDigest(input: WeeklyDigestInput): { subject:
     '',
     `- Flights completed: ${input.flightsCompleted}`,
     `- Open detections: ${input.openDetections}`,
-    `- Herbicide saved: ${input.herbicideSavedLitres} L (EUR ${input.inputCostSavedEur})`,
+    `- Modelled herbicide savings: ${input.herbicideSavedLitres} L (EUR ${input.inputCostSavedEur})`,
     `- Property security mode: ${input.securityMode} (${input.openSecurityIncidents} open incident(s))`,
     ...(input.expiryWarnings.length > 0
       ? ['', 'Upcoming expiries and maintenance:', ...input.expiryWarnings.map(w => `- ${cleanDashes(w)}`)]
@@ -56,7 +56,7 @@ export function composeWeeklyHoldingDigest(input: WeeklyDigestInput): { subject:
     '<table style="width:100%;border-collapse:collapse;margin:14px 0;">',
     `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Flights completed</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${input.flightsCompleted}</td></tr>`,
     `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Open detections</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${input.openDetections}</td></tr>`,
-    `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Herbicide saved</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${input.herbicideSavedLitres} L (EUR ${input.inputCostSavedEur})</td></tr>`,
+    `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Modelled herbicide savings</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${input.herbicideSavedLitres} L (EUR ${input.inputCostSavedEur})</td></tr>`,
     `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Security mode</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${escapeHtml(input.securityMode)} (${input.openSecurityIncidents} open)</td></tr>`,
     '</table>',
     input.expiryWarnings.length > 0

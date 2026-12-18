@@ -3,9 +3,7 @@ import { env } from '@stacksjs/env'
 import { rateLimit } from '@stacksjs/router'
 import HerdMove from '../../Models/HerdMove'
 import Mission from '../../Models/Mission'
-import { computeNutrientBalance } from '../../Support/agronomy/nutrient-balance'
-import { buildSprayJournal } from '../../Support/agronomy/spray-compliance'
-import { computeSustainabilityLedger } from '../../Support/agronomy/sustainability'
+import { holdingReport } from '../../Support/agronomy/holding-report'
 import { accessibleFarmsFor, detectionsFor, farmFor, farmIdsFor, fieldsFor, hasHoldingScopePermission } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
@@ -14,9 +12,8 @@ import { buildSignedComplianceBundle } from '../../Support/security/audit-bundle
 import { createEmergencyResponderPass, verifyEmergencyResponderPass } from '../../Support/security/emergency-pass'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { securityOverviewFor } from '../../Support/security/incidents'
-import { buildInsurerRiskCertificate } from '../../Support/security/insurance'
+import { measuredCertificate } from '../../Support/security/measured-readiness'
 import { canonicalJson, sha256Hex } from '../../Support/security/privacy'
-import { runSecurityReadinessDrill } from '../../Support/security/resilience'
 import { evaluateUspaceZones, parseEd269Zones } from '../../Support/security/uspace-ed269'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -130,113 +127,20 @@ export const SignedAuditBundleAction = new Action({
     if (!farm?.id)
       return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 
-    const [fields, detections, overview] = await Promise.all([
-      fieldsFor(farm.id),
-      detectionsFor(farm.id),
-      securityOverviewFor(farm.id),
-    ])
-    const totalHa = fields.reduce((acc, f) => acc + Math.max(0, Number(f.hectares ?? 0)), 0)
-    if (totalHa <= 0) {
-      return Response.json(
-        { ok: false, message: 'Cannot sign regulator audit bundle: holding has no registered parcel hectares.' },
-        { status: 422, headers: PRIVATE_JSON },
-      )
-    }
-
-    // Derive metrics strictly from real holding records and live sensor rows (no fabricated constants)
-    let treatmentMaps: Array<{
-      id?: number
-      field_id?: number
-      treatment_area_ha?: number
-      product_name?: string
-      rate_l_ha?: number
-      nitrogen_kg_ha?: number
-      applied_at?: string
-      created_at?: string
-    }> = []
-    try {
-      const TreatmentMapModel = (globalThis as unknown as { TreatmentMap?: { where: (col: string, val: unknown) => { get: () => Promise<any[]> } } }).TreatmentMap
-      if (TreatmentMapModel) {
-        treatmentMaps = await TreatmentMapModel.where('farm_id', farm.id).get()
-      }
-    }
-    catch {}
-
-    const treatedDetections = detections.filter(d => d.status === 'treated')
-    const treatedHectares = Math.round(
-      treatmentMaps.reduce((acc, t) => acc + Math.max(0, Number(t.treatment_area_ha ?? 0)), 0) * 10,
-    ) / 10
-    const recordedSeasonNitrogenKgHa = treatmentMaps.length > 0
-      ? Math.round(treatmentMaps.reduce((acc, t) => acc + Math.max(0, Number(t.nitrogen_kg_ha ?? 0)), 0) * 10) / 10
-      : 0
-
-    const upsSensor = overview.sensors.find(s => s.kind === 'ups_power')
-    const fenceSensor = overview.sensors.find(s => s.kind === 'fence_energiser')
-    const lorawanSensor = overview.sensors.find(s => s.kind === 'dock_tamper' || s.kind === 'rtk_tamper')
-    const hasOnlineSensors = overview.sensors.length > 0 && overview.sensors.every(s => s.status !== 'offline')
-
-    const ledger = computeSustainabilityLedger({
-      farmName: farm.name,
-      totalHectares: totalHa,
-      scoutedHectares: totalHa,
-      treatedHectares,
-      detectionsTotal: detections.length,
-      detectionsTreated: treatedDetections.length,
-      seasonNitrogenKgHa: recordedSeasonNitrogenKgHa,
-    })
-    const drill = runSecurityReadinessDrill({
-      upsBatteryPercent: upsSensor && upsSensor.batteryPercent !== null ? Number(upsSensor.batteryPercent) : 0,
-      secondarySimHealthy: hasOnlineSensors,
-      outOfBandLorawanHealthy: Boolean(lorawanSensor && lorawanSensor.status === 'online'),
-      fenceVoltageKv: fenceSensor && fenceSensor.batteryPercent !== null ? Number(fenceSensor.batteryPercent) / 10 : 0,
-      privacyMaskDigestValid: overview.zone.zoneDigestSha256.length === 64,
-      soraExpiresAt: overview.permit.soraExpiresAt || null,
-      gdprSignageVerified: Boolean(overview.permit.gdprSignageVerifiedAt),
-      tpmAttestationValid: overview.sensors.length > 0 && !overview.sensors.some(s => s.status === 'tampered'),
-      otaSignatureValid: Boolean(overview.permit.soraPermitRef && overview.zone.zoneDigestSha256.length === 64),
-    })
-    const cert = buildInsurerRiskCertificate(farm.name, overview, drill)
-    const nutrient = computeNutrientBalance({
-      farmName: farm.name,
-      seasonYear: new Date().getUTCFullYear(),
-      arableHectares: totalHa,
-      mineralNitrogenKg: Math.round(recordedSeasonNitrogenKgHa * totalHa),
-      organicManureNitrogenKg: 0,
-      harvestNitrogenOfftakeKg: 0,
-      mineralP2o5Kg: 0,
-      organicP2o5Kg: 0,
-      harvestP2o5OfftakeKg: 0,
-    })
-    const fieldNameById = new Map(fields.map(f => [f.id, f.name]))
-    const sprayEntries = treatmentMaps
-      .filter(t => Number(t.rate_l_ha ?? 0) > 0)
-      .map((t, idx) => {
-        const appliedAt = String(t.applied_at ?? t.created_at ?? new Date().toISOString())
-        const appliedDate = new Date(appliedAt)
-        const retainUntil = new Date((Number.isFinite(appliedDate.getTime()) ? appliedDate.getTime() : Date.now()) + 3 * 365 * 86_400_000).toISOString().slice(0, 10)
-        return {
-          entryId: `tm-${t.id ?? idx + 1}`,
-          appliedAt,
-          fieldName: fieldNameById.get(Number(t.field_id ?? 0)) ?? `Field #${t.field_id ?? 0}`,
-          crop: 'Arable',
-          treatedHectares: Math.max(0.1, Number(t.treatment_area_ha ?? 0.1)),
-          productName: String(t.product_name ?? 'Recorded treatment'),
-          bvlRegistrationNo: 'PENDING-BVL-ENTRY',
-          rateLPerHa: Number(t.rate_l_ha ?? 0),
-          beeClass: 'B4' as const,
-          operatorCertificateId: overview.permit.soraPermitRef || 'OPERATOR-ON-FILE',
-          windSpeedMs: 0,
-          deltaTC: 0,
-          waterwayBufferM: 10,
-          retainUntil,
-        }
-      })
-    const journal = buildSprayJournal(farm.name, sprayEntries)
+    const now = new Date()
+    const report = await holdingReport(farm.id, farm.name, now).catch(() => null)
+    if (!report?.journal)
+      return Response.json({ ok: false, message: 'Application or survey evidence unavailable. Nothing signed.' }, { status: 503, headers: PRIVATE_JSON })
+    const { ledger, nutrient, journal, activity } = report
+    if (!(ledger.totalHectares > 0))
+      return Response.json({ ok: false, message: 'Register parcel hectares before signing.' }, { status: 422, headers: PRIVATE_JSON })
+    const cert = measuredCertificate(farm.name, await securityOverviewFor(farm.id), now)
 
     const bundle = buildSignedComplianceBundle({
       bundleId: `OF-AUDIT-${farm.id}-${new Date().toISOString().slice(0, 10)}`,
       holdingName: farm.name,
       artifacts: [
+        { filename: 'activity.json', contentType: 'application/json', content: JSON.stringify(activity) },
         { filename: 'sustainability-gap.csv', contentType: 'text/csv', content: ledger.csvRows },
         { filename: 'pflschg-spritzbuch.csv', contentType: 'text/csv', content: journal.csv },
         { filename: 'stoffstrombilanz.json', contentType: 'application/json', content: JSON.stringify(nutrient, null, 2) },
@@ -273,6 +177,9 @@ export const HerdingWelfareReportAction = new Action({
     if (!move?.id)
       return Response.json({ ok: false, message: 'Herding move not found.' }, { status: 404, headers: PRIVATE_JSON })
 
+    if (!['complete', 'aborted'].includes(move.status) || !move.started_at || !move.completed_at)
+      return Response.json({ ok: false, message: 'A finished drive is required.' }, { status: 409, headers: PRIVATE_JSON })
+
     const reportCore = {
       standard: 'OpenFarming-AnimalWelfare-Audit-v1',
       moveId: Number(move.id),
@@ -281,15 +188,15 @@ export const HerdingWelfareReportAction = new Action({
       status: String(move.status ?? ''),
       reason: String(move.reason ?? 'rotation'),
       welfareLimits: {
-        maxReceivedSplDb: Number(move.max_received_spl_db ?? 72),
-        minStandoffM: Number(move.min_standoff_m ?? 18),
-        maxDurationMinutes: Number(move.max_duration_minutes ?? 35),
+        maxReceivedSplDb: move.max_received_spl_db ?? null,
+        minStandoffM: move.min_standoff_m ?? null,
+        maxDurationMinutes: move.max_drive_minutes ?? null,
       },
       observedOutcome: {
-        peakReceivedSplDb: Number(move.peak_received_spl_db ?? 0),
-        closestApproachM: Number(move.closest_approach_m ?? 0),
-        easeOffs: Number(move.ease_offs ?? 0),
-        stragglers: Number(move.head_stragglers ?? 0),
+        peakReceivedSplDb: move.peak_received_spl_db ?? null,
+        closestApproachM: move.closest_approach_m ?? null,
+        easeOffs: move.ease_offs ?? null,
+        stragglers: move.head_stragglers ?? null,
         abortReason: move.abort_reason ? String(move.abort_reason) : null,
       },
       completedAt: move.completed_at ? String(move.completed_at) : null,

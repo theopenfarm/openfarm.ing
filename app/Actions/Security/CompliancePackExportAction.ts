@@ -1,12 +1,11 @@
 import { Action } from '@stacksjs/actions'
-import { computeSustainabilityLedger } from '../../Support/agronomy/sustainability'
+import { holdingReport } from '../../Support/agronomy/holding-report'
 import { dashboardFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { movesFor } from '../../Support/herding/moves'
 import { securityOverviewFor } from '../../Support/security/incidents'
-import { buildInsurerRiskCertificate } from '../../Support/security/insurance'
+import { measuredCertificate } from '../../Support/security/measured-readiness'
 import { canonicalJson, sha256Hex } from '../../Support/security/privacy'
-import { runSecurityReadinessDrill } from '../../Support/security/resilience'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -30,8 +29,8 @@ export default new Action({
 
     const ownedIds = await farmIdsFor(Number(farmer.id))
     const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
-    const selectedFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : (ownedIds[0] ?? null)
-    if (!selectedFarmId)
+    const selectedFarmId = requestedFarmId ?? ownedIds[0]
+    if (!selectedFarmId || !ownedIds.includes(selectedFarmId))
       return Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_JSON })
 
     const [board, overview, herdingMoves] = await Promise.all([
@@ -40,32 +39,11 @@ export default new Action({
       movesFor([selectedFarmId]),
     ])
 
-    const sustainability = computeSustainabilityLedger({
-      farmName: board.farm?.name ?? 'Open Farming Holding',
-      totalHectares: board.farm?.hectares ?? board.totals.hectares,
-      scoutedHectares: board.totals.hectares,
-      treatedHectares: board.totals.treatedHectares,
-      detectionsTotal: board.totals.detections,
-      detectionsTreated: Math.round(board.totals.detections * 0.7),
-    })
-
-    const drill = runSecurityReadinessDrill({
-      upsBatteryPercent: overview.sensors.find(s => s.kind === 'ups_power')?.batteryPercent ?? 100,
-      secondarySimHealthy: overview.sensors.every(s => s.status !== 'offline'),
-      outOfBandLorawanHealthy: true,
-      fenceVoltageKv: (() => {
-        const raw = overview.sensors.find(s => s.kind === 'fence_energiser')?.lastReading
-        const parsed = raw ? Number.parseFloat(raw) : Number.NaN
-        return Number.isFinite(parsed) ? parsed : null
-      })(),
-      privacyMaskDigestValid: overview.zone.zoneDigestSha256.length === 64,
-      soraExpiresAt: overview.permit.soraExpiresAt || null,
-      gdprSignageVerified: Boolean(overview.permit.gdprSignageVerifiedAt),
-      tpmAttestationValid: !overview.sensors.some(s => s.status === 'tampered'),
-      otaSignatureValid: true,
-    })
-
-    const insurerCertificate = buildInsurerRiskCertificate(board.farm?.name ?? 'Open Farming Holding', overview, drill)
+    const report = await holdingReport(selectedFarmId, board.farm!.name).catch(() => null)
+    if (!report)
+      return Response.json({ ok: false, message: 'Check reporting sources and reconcile missing application evidence.' }, { status: 503, headers: PRIVATE_JSON })
+    const { ledger: sustainability, activity, nutrient } = report
+    const { certificate: insurerCertificate, drill } = measuredCertificate(board.farm!.name, overview)
     const generatedAt = new Date().toISOString()
 
     const pack = {
@@ -74,14 +52,7 @@ export default new Action({
       holding: { id: selectedFarmId, ...(board.farm ?? {}) },
       insurerCertificate,
       readinessDrill: drill,
-      sustainability: {
-        unsprayedSharePercent: sustainability.unsprayedSharePercent,
-        herbicideSavedLitres: sustainability.herbicideSavedLitres,
-        inputCostSavedEur: sustainability.inputCostSavedEur,
-        co2eAvoidedKg: sustainability.co2eAvoidedKg,
-        duengeverordnungCompliant: sustainability.duengeverordnungCompliant,
-        gapEcoSchemeEligible: sustainability.gapEcoSchemeEligible,
-      },
+      sustainability, activity, nutrient,
       tierSchGHerding: {
         totalMoves: herdingMoves.length,
         completedMoves: herdingMoves.filter(m => m.status === 'complete').length,

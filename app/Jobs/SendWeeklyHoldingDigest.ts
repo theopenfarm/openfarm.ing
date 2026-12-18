@@ -4,9 +4,7 @@ import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { composeWeeklyHoldingDigest } from '../Mail/WeeklyHoldingDigest'
 import Farm from '../Models/Farm'
-import TreatmentMap from '../Models/TreatmentMap'
-import { computeSustainabilityLedger } from '../Support/agronomy/sustainability'
-import { detectionsFor, fieldsFor, flightsFor } from '../Support/dashboard'
+import { holdingReport } from '../Support/agronomy/holding-report'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { securityOverviewFor } from '../Support/security/incidents'
 import { auditSecurityExpiries } from '../Support/security/insurance'
@@ -60,38 +58,9 @@ export default new Job({
         continue
 
       try {
-        const [fields, flights, detections, overview] = await Promise.all([
-          fieldsFor(farmId),
-          flightsFor(farmId),
-          detectionsFor(farmId),
-          securityOverviewFor(farmId),
-        ])
-        const completedFlights = flights.filter(f => f.status === 'complete')
-        const missionIds = completedFlights.map(f => f.id).filter(id => Number.isSafeInteger(id) && id > 0)
-        let treatedHectares = 0
-        if (missionIds.length > 0) {
-          try {
-            const maps = await TreatmentMap.whereIn('mission_id', missionIds).get() as any[]
-            const appliedMaps = maps.filter((tm) => {
-              const st = String(tm.status ?? 'active').toLowerCase()
-              return st !== 'draft' && st !== 'superseded' && st !== 'cancelled' && st !== 'rejected'
-            })
-            treatedHectares = Math.round(appliedMaps.reduce((sum, tm) => sum + Number(tm.treated_hectares ?? 0), 0) * 10) / 10
-          }
-          catch {}
-        }
-
-        const totalHa = Math.max(1, fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0))
-        const scoutedHa = Math.round(completedFlights.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0) * 10) / 10
-        const ledger = computeSustainabilityLedger({
-          farmName: String(farm.name ?? `Holding #${farmId}`),
-          totalHectares: totalHa,
-          scoutedHectares: scoutedHa > 0 ? scoutedHa : totalHa,
-          treatedHectares,
-          detectionsTotal: detections.length,
-          detectionsTreated: detections.filter(d => d.status === 'treated').length,
-          seasonNitrogenKgHa: 0,
-        })
+        const end = new Date()
+        const { ledger, activity } = await holdingReport(farmId, String(farm.name), end, undefined, new Date(end.getTime() - 7 * 86_400_000).toISOString())
+        const overview = await securityOverviewFor(farmId)
 
         let recipientEmail = ''
         let recipientName = 'Farm Operator'
@@ -109,8 +78,8 @@ export default new Job({
           recipientName,
           farmName: String(farm.name ?? `Holding #${farmId}`),
           weekLabel,
-          flightsCompleted: completedFlights.length,
-          openDetections: detections.filter(d => d.status === 'open').length,
+          flightsCompleted: activity.flightsCompleted,
+          openDetections: activity.openDetections,
           herbicideSavedLitres: ledger.herbicideSavedLitres,
           inputCostSavedEur: ledger.inputCostSavedEur,
           securityMode: overview.mode,
