@@ -326,7 +326,10 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/security/barn-fire': { post: { summary: 'Monitor hay-barn spontaneous-combustion probe (>= 70 C) and DIN EN 62305 lightning/PV SPD' } },
       '/api/security/seasonal-crew': { post: { summary: 'Audit seasonal harvest crew MiLoG wage floor, SvEV housing cap, and ArbStV quarters' } },
       '/api/security/macaroon': { post: { summary: 'Mint, offline-attenuate, or verify HMAC-chained holding contractor capability macaroons' } },
-      '/api/security/signed-tree-head': { get: { summary: 'Issue and verify an Ed25519 Signed Tree Head checkpoint over the holding audit Merkle root' } },
+      '/api/security/signed-tree-head': {
+        get: { summary: 'Read the latest persisted Ed25519 Signed Tree Head checkpoint over the holding audit Merkle root' },
+        post: { summary: 'Issue and persist a fresh Ed25519 Signed Tree Head checkpoint over the holding audit Merkle root' },
+      },
       '/api/security/chaos-drill': { post: { summary: 'Execute an opt-in deterministic cyber-physical chaos readiness drill' } },
       '/api/agronomy/thermal-inversion': { post: { summary: 'Detect nocturnal/dawn radiation temperature inversions and Delta-T spray drift lockouts' } },
       '/api/agronomy/tile-drainage': { post: { summary: 'Audit subsurface tile-drainage iron-ochre clogging, flow loss, and controlled-drainage weir' } },
@@ -384,30 +387,197 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/health/metrics': { get: { summary: 'Sanitized OpenMetrics / Prometheus process, SSE, WAL & job-heartbeat telemetry' } },
       '/api/auth/sign-in': { post: { summary: 'Sign in with farmer credentials' } },
       '/api/auth/two-factor': { post: { summary: 'Complete TOTP 2FA verification challenge' } },
+      '/api/auth/two-factor/enable': { post: { summary: 'Verify 6-digit TOTP setup code and enable native 2FA for the signed-in farmer' } },
+      '/api/auth/two-factor/disable': { post: { summary: 'Verify current TOTP code and disable native 2FA for the signed-in farmer' } },
       '/api/auth/sign-up': { post: { summary: 'Register a farmer account' } },
       '/api/auth/sign-out': { post: { summary: 'Sign out and revoke session cookies/tokens' } },
       '/api/auth/{provider}/redirect': { get: { summary: 'Start Google or Apple OAuth sign-in' } },
       '/api/auth/{provider}/callback': { get: { summary: 'Complete OAuth callback' }, post: { summary: 'Complete Apple form_post callback' } },
     }
 
-  const publicPrefixes = [
-    '/api/features',
-    '/api/use-cases',
-    '/api/field-report',
-    '/api/openapi.json',
-    '/api/sdk/',
-    '/api/demo-requests',
-    '/api/email/subscribe',
-    '/api/health/live',
-    '/api/health/ready',
-    '/api/auth/',
-    '/api/wildlife/rescue/',
-    '/api/security/emergency-pass/',
-    '/api/security/devices/enroll',
-  ]
+  const scopedApiKeyOps = new Set<string>([
+    'POST /api/security/preflight',
+    'POST /api/agronomy/briefing',
+    'GET /api/agronomy/phi-rei',
+    'POST /api/agronomy/phi-rei',
+    'GET /api/agronomy/lots',
+    'POST /api/agronomy/lots',
+    'GET /api/fleet/contractor-tickets',
+    'POST /api/fleet/contractor-tickets',
+    'POST /api/fleet/contractor-tickets/complete',
+    'GET /api/security/devices',
+    'POST /api/security/devices/bootstrap',
+    'POST /api/security/devices/rotate',
+    'GET /api/security/csp-report',
+    'GET /api/agronomy/water-permits',
+    'POST /api/agronomy/water-permits',
+    'GET /api/herding/veterinary',
+    'POST /api/herding/veterinary',
+    'POST /api/security/evidence/sanitize',
+    'POST /api/herding/dairy-tank',
+    'GET /api/security/kill-switches',
+    'POST /api/security/kill-switches',
+    'GET /api/security/canaries',
+    'POST /api/security/canaries',
+    'POST /api/security/lone-worker',
+    'GET /api/security/break-glass',
+    'POST /api/security/break-glass',
+    'GET /api/security/ai-act',
+    'POST /api/security/ai-act',
+    'POST /api/security/consents',
+    'GET /api/security/siem/export',
+    'GET /api/security/slo-quota',
+    'GET /api/security/merkle-anchor',
+    'POST /api/security/edge-entitlements',
+    'POST /api/security/commit-reveal',
+    'POST /api/security/insurance-actuarial',
+    'POST /api/security/shamir-escrow',
+    'GET /api/security/key-transparency',
+    'POST /api/security/key-transparency',
+    'POST /api/security/dpop-verify',
+    'POST /api/security/bloom-revocation',
+    'GET /api/security/fim-status',
+    'GET /api/security/sbom',
+    'POST /api/security/slsa-attest',
+    'POST /api/security/coop-benchmarks',
+    'POST /api/security/secret-leases',
+    'POST /api/security/macaroon',
+    'GET /api/security/signed-tree-head',
+    'POST /api/security/signed-tree-head',
+    'POST /api/security/chaos-drill',
+    'POST /api/security/detached-jws',
+    'POST /api/security/fpe-attestation',
+    'POST /api/security/envelope-kms',
+    'POST /api/security/signed-receipt',
+    'POST /api/security/clock-cert-guard',
+  ])
 
-  const isPublicPath = (p: string): boolean =>
-    publicPrefixes.some(prefix => p === prefix || p.startsWith(prefix))
+  const sessionOnlyOps = new Set<string>([
+    'GET /api/herding',
+    'POST /api/herding/preflight',
+    'POST /api/herding/plan',
+    'POST /api/herding/{id}/authorise',
+    'POST /api/herding/{id}/start',
+    'POST /api/herding/{id}/complete',
+    'POST /api/herding/{id}/reject',
+    'POST /api/herding/{id}/abort',
+    'GET /api/herding/export',
+    'GET /api/herding/{id}/audit',
+    'POST /api/dashboard/capability',
+    'POST /api/dashboard/flight',
+    'POST /api/dashboard/flight-cancel',
+    'POST /api/dashboard/detection',
+    'POST /api/dashboard/detections/bulk',
+    'GET /api/dashboard/detections/export',
+    'POST /api/dashboard/fields',
+    'POST /api/dashboard/fields/import-geo',
+    'POST /api/dashboard/fields/{id}',
+    'POST /api/dashboard/herds',
+    'POST /api/dashboard/herds/{id}',
+    'GET /api/herding/register-export',
+    'GET /api/herding/{id}/welfare-report',
+    'POST /api/account/onboarding',
+    'POST /api/account/farm',
+    'POST /api/account/api-keys',
+    'GET /api/account/gdpr-export',
+    'POST /api/account/gdpr-erasure',
+    'GET /api/team',
+    'POST /api/team/grants',
+    'POST /api/team/grants/{id}/revoke',
+    'GET /api/stream/holding',
+    'GET /api/integrations/webhooks',
+    'POST /api/integrations/webhooks',
+    'POST /api/integrations/webhooks/{id}/action',
+    'POST /api/integrations/alert-routing',
+    'GET /api/fleet/summary',
+    'POST /api/fleet/conflicts',
+    'GET /api/fleet/blackbox',
+    'POST /api/fleet/blackbox',
+    'GET /api/compliance/spray-journal',
+    'GET /api/compliance/signed-bundle',
+    'GET /api/portfolio/summary',
+    'POST /api/security/emergency-pass',
+    'POST /api/security/regional-advisory',
+    'GET /api/security/predator-dossier/{incidentId}',
+    'GET /api/calendar/holding.ics',
+    'GET /api/native/dashboard',
+    'POST /api/native/detections/{id}',
+    'POST /api/native/flights',
+    'POST /api/native/flights/{id}/cancel',
+    'POST /api/native/capabilities',
+    'GET /api/security',
+    'POST /api/security/mode',
+    'POST /api/security/incidents/{id}/respond',
+    'POST /api/security/incidents/{id}/legal-hold',
+    'GET /api/security/incidents/{id}/evidence',
+    'POST /api/security/passes',
+    'POST /api/security/passes/{id}/revoke',
+    'POST /api/security/permits',
+    'POST /api/security/readiness-drill',
+    'POST /api/security/duress-check',
+    'POST /api/security/prescriptions/verify',
+    'GET /api/security/island-snapshot',
+    'GET /api/prescriptions/{fieldId}/isoxml',
+    'GET /api/sustainability',
+    'POST /api/wildlife/rescue-links',
+    'GET /api/compliance/export',
+    'GET /api/health/metrics',
+    'POST /api/emergency/halt',
+    'GET /api/account/security-audit',
+    'POST /api/account/sessions/revoke-others',
+    'POST /api/auth/two-factor/enable',
+    'POST /api/auth/two-factor/disable',
+  ])
+
+  const hmacOrSessionOps = new Set<string>([
+    'POST /api/security/triggers',
+  ])
+
+  const integerPathParams = new Set(['id', 'fieldId', 'incidentId'])
+  const createdPostPaths = new Set([
+    '/api/demo-requests',
+    '/api/dashboard/fields',
+    '/api/dashboard/fields/import-geo',
+    '/api/dashboard/herds',
+    '/api/account/onboarding',
+    '/api/account/api-keys',
+    '/api/team/grants',
+    '/api/integrations/webhooks',
+    '/api/herding/plan',
+    '/api/agronomy/phi-rei',
+    '/api/agronomy/lots',
+    '/api/agronomy/water-permits',
+    '/api/herding/veterinary',
+    '/api/fleet/contractor-tickets',
+    '/api/security/passes',
+    '/api/security/emergency-pass',
+    '/api/security/signed-tree-head',
+    '/api/wildlife/rescue-links',
+  ])
+  const exportFormatPaths = new Set([
+    '/api/herding/export',
+    '/api/herding/register-export',
+    '/api/dashboard/detections/export',
+    '/api/compliance/spray-journal',
+    '/api/sustainability',
+    '/api/security/siem/export',
+    '/api/wildlife/rescue/{token}',
+  ])
+
+  const problemJsonContent = {
+    'application/problem+json': {
+      schema: {
+        type: 'object',
+        properties: {
+          type: { type: 'string' },
+          title: { type: 'string' },
+          status: { type: 'integer' },
+          detail: { type: 'string' },
+          code: { type: 'string' },
+        },
+      },
+    },
+  }
 
   const paths: Record<string, Record<string, unknown>> = {}
   for (const [pathKey, methods] of Object.entries(rawPaths)) {
@@ -416,34 +586,102 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       name,
       in: 'path',
       required: true,
-      schema: { type: 'string' },
+      schema: integerPathParams.has(name) ? { type: 'integer', minimum: 1 } : { type: 'string' },
     }))
-    const publicEndpoint = isPublicPath(pathKey)
     const enrichedMethods: Record<string, unknown> = {}
 
     for (const [method, meta] of Object.entries(methods)) {
       const m = method.toLowerCase()
-      const responses: Record<string, { description: string }> = {
-        200: { description: 'Successful response' },
+      const opKey = `${m.toUpperCase()} ${pathKey}`
+      const isScopedApiKey = scopedApiKeyOps.has(opKey)
+      const isSessionOnly = sessionOnlyOps.has(opKey)
+      const isHmacOrSession = hmacOrSessionOps.has(opKey)
+      const isAuthenticated = isScopedApiKey || isSessionOnly || isHmacOrSession
+
+      const security = isHmacOrSession
+        ? [{ hmacEdgeAuth: [] }, { bearerAuth: [] }, { cookieAuth: [] }]
+        : isScopedApiKey
+          ? [{ bearerAuth: [] }, { apiKeyAuth: [] }, { cookieAuth: [] }]
+          : isSessionOnly
+            ? [{ bearerAuth: [] }, { cookieAuth: [] }]
+            : []
+
+      const successMediaType = pathKey.endsWith('.ics')
+        ? 'text/calendar'
+        : pathKey === '/api/sdk/typescript'
+          ? 'text/typescript'
+          : pathKey === '/api/stream/holding'
+            ? 'text/event-stream'
+            : pathKey === '/api/health/metrics'
+              ? 'text/plain'
+              : 'application/json'
+
+      const successSchema = successMediaType === 'application/json'
+        ? { type: 'object', additionalProperties: true }
+        : { type: 'string' }
+
+      const responses: Record<string, Record<string, unknown>> = {
+        200: {
+          description: 'Successful response',
+          content: { [successMediaType]: { schema: successSchema } },
+        },
+        429: {
+          description: 'Rate limit exceeded',
+          content: problemJsonContent,
+        },
       }
-      if (!publicEndpoint) {
-        responses[401] = { description: 'Authentication required' }
-        responses[403] = { description: 'Insufficient holding or scope permissions' }
+      if (m === 'post' && createdPostPaths.has(pathKey)) {
+        responses[201] = {
+          description: 'Resource created',
+          content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } },
+        }
+      }
+      if (isAuthenticated) {
+        responses[401] = { description: 'Authentication required', content: problemJsonContent }
+        responses[403] = { description: 'Insufficient holding or scope permissions', content: problemJsonContent }
       }
       if (m === 'post' || m === 'put' || m === 'patch')
-        responses[422] = { description: 'Validation error' }
+        responses[422] = { description: 'Validation error', content: problemJsonContent }
       if (paramNames.length > 0)
-        responses[404] = { description: 'Resource not found' }
+        responses[404] = { description: 'Resource not found', content: problemJsonContent }
+
+      const parameters: Array<Record<string, unknown>> = [...pathParameters]
+      if (isAuthenticated && m === 'get') {
+        parameters.push({
+          name: 'farm_id',
+          in: 'query',
+          required: false,
+          description: 'Target holding ID when the account manages multiple holdings.',
+          schema: { type: 'integer', minimum: 1 },
+        })
+      }
+      if (exportFormatPaths.has(pathKey)) {
+        parameters.push({
+          name: 'format',
+          in: 'query',
+          required: false,
+          description: 'Output representation (for example json, csv, geojson, gpx, kml, ocsf, or cef).',
+          schema: { type: 'string' },
+        })
+      }
 
       const op: Record<string, unknown> = {
         summary: meta.summary,
         responses,
-        security: publicEndpoint
-          ? []
-          : [{ bearerAuth: [] }, { apiKeyAuth: [] }, { cookieAuth: [] }],
+        security,
       }
-      if (pathParameters.length > 0)
-        op.parameters = pathParameters
+      if (parameters.length > 0)
+        op.parameters = parameters
+      if (m === 'post' || m === 'put' || m === 'patch') {
+        op.requestBody = {
+          required: false,
+          content: {
+            'application/json': {
+              schema: { type: 'object', additionalProperties: true },
+            },
+          },
+        }
+      }
       enrichedMethods[m] = op
     }
     paths[pathKey] = enrichedMethods
@@ -468,13 +706,19 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
           type: 'apiKey',
           in: 'header',
           name: 'X-API-Key',
-          description: 'Scoped machine API key (`of_live_...`) passed via X-API-Key header.',
+          description: 'Scoped machine API key (`of_live_...`) passed via X-API-Key header on scoped endpoints.',
         },
         cookieAuth: {
           type: 'apiKey',
           in: 'cookie',
-          name: 'openfarming_session',
-          description: 'SameSite=Lax farmer web session cookie.',
+          name: 'auth-token',
+          description: 'HttpOnly SameSite=Lax farmer web session cookie issued by Stacks Auth.',
+        },
+        hmacEdgeAuth: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'X-OpenFarming-Signature',
+          description: 'HMAC-SHA256 edge sensor webhook signature (`t=<unix>,v1=<hex>`) verified with constant-time comparison and 5-minute replay guard.',
         },
       },
     },

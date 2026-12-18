@@ -20,9 +20,15 @@ export interface FarmProfile {
   url: string
   token: string
   farm?: string
+  farmId?: number
   source?: 'saved' | 'stacks' | 'env' | 'default'
   localPath?: string
   updatedAt?: string
+}
+
+function farmQuerySuffix(profile: FarmProfile): string {
+  const id = Number(profile.farmId)
+  return Number.isSafeInteger(id) && id > 0 ? `?farm_id=${id}` : ''
 }
 
 export interface FarmProfileStore {
@@ -320,8 +326,9 @@ export function normalizeHerdingMove(raw: Record<string, any>): HerdingMoveItem 
 export async function fetchFarmDashboard(profile: FarmProfile): Promise<FarmDashboardData> {
   const baseUrl = normalizeFarmUrl(profile.url)
   const headers = authHeaders(profile)
+  const qs = farmQuerySuffix(profile)
 
-  const nativeRes = await fetch(`${baseUrl}/api/native/dashboard`, { headers }).catch(() => null)
+  const nativeRes = await fetch(`${baseUrl}/api/native/dashboard${qs}`, { headers }).catch(() => null)
   if (nativeRes && nativeRes.ok) {
     const data = await nativeRes.json() as Partial<FarmDashboardData>
     return {
@@ -341,6 +348,9 @@ export async function fetchFarmDashboard(profile: FarmProfile): Promise<FarmDash
   }
   if (profile.token && nativeRes && (nativeRes.status === 401 || nativeRes.status === 403))
     throw new Error(`Authentication failed (HTTP ${nativeRes.status}). Sign in again or rotate your token in Settings.`)
+  // Never silently mask an authenticated 5xx backend outage with fake demo holding telemetry.
+  if (profile.token && nativeRes && nativeRes.status >= 500)
+    throw new Error(`Holding server temporarily unavailable (HTTP ${nativeRes.status}). Retry shortly; live data was not replaced with demo data.`)
 
   // Graceful fallback to public endpoints (/api/field-report + /api/features)
   const [reportRes, featuresRes] = await Promise.all([
@@ -762,7 +772,7 @@ export async function fetchFarmSecurity(profile: FarmProfile): Promise<FarmSecur
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (profile.token)
     headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetch(`${base}/api/security`, { headers })
+  const res = await fetch(`${base}/api/security${farmQuerySuffix(profile)}`, { headers })
   if (!res.ok)
     return null
   const json = await res.json() as { data?: FarmSecurityOverview }
@@ -774,10 +784,13 @@ export async function setFarmSecurityMode(profile: FarmProfile, mode: string): P
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
   if (profile.token)
     headers.Authorization = `Bearer ${profile.token}`
+  const body: Record<string, unknown> = { mode }
+  if (Number.isSafeInteger(profile.farmId) && Number(profile.farmId) > 0)
+    body.farm_id = Number(profile.farmId)
   const res = await fetch(`${base}/api/security/mode`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ mode }),
+    body: JSON.stringify(body),
   })
   return res.ok
 }
@@ -889,7 +902,7 @@ export async function fetchFarmFleetSummary(profile: FarmProfile): Promise<Nativ
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (profile.token)
     headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetch(`${base}/api/fleet/summary`, { headers })
+  const res = await fetch(`${base}/api/fleet/summary${farmQuerySuffix(profile)}`, { headers })
   if (!res.ok)
     return null
   const json = await res.json() as { data?: Record<string, any> }
@@ -922,24 +935,39 @@ export async function fetchFarmFleetSummary(profile: FarmProfile): Promise<Nativ
   }
 }
 
-const OFFLINE_QUEUE_KEY = 'openfarm.native.offlineQueue.v1'
+const OFFLINE_QUEUE_KEY_PREFIX = 'openfarm.native.offlineQueue.v2'
 
 export interface QueuedOfflineMutation {
   idempotencyKey: string
   path: string
   body: Record<string, unknown>
   queuedAt: string
+  profileScope?: string
 }
 
-function readOfflineQueue(): QueuedOfflineMutation[] {
+function offlineQueueScope(profile?: FarmProfile | null): string {
+  const resolved = profile ?? activeProfile()
+  if (!resolved)
+    return 'default'
+  const base = normalizeFarmUrl(resolved.url).toLowerCase()
+  const farmPart = Number.isSafeInteger(resolved.farmId) && Number(resolved.farmId) > 0 ? `:farm=${resolved.farmId}` : ''
+  return `${resolved.id}@${base}${farmPart}`
+}
+
+function offlineQueueKey(profile?: FarmProfile | null): string {
+  return `${OFFLINE_QUEUE_KEY_PREFIX}:${offlineQueueScope(profile)}`
+}
+
+function readOfflineQueue(profile?: FarmProfile | null): QueuedOfflineMutation[] {
+  const key = offlineQueueKey(profile)
   try {
     const craftStorage = (globalThis as Record<string, any>).craft?.storage
     const raw = typeof craftStorage?.getSync === 'function'
-      ? craftStorage.getSync(OFFLINE_QUEUE_KEY)
+      ? craftStorage.getSync(key)
       : typeof craftStorage?.get === 'function'
-        ? craftStorage.get(OFFLINE_QUEUE_KEY)
+        ? craftStorage.get(key)
         : typeof localStorage !== 'undefined'
-          ? localStorage.getItem(OFFLINE_QUEUE_KEY)
+          ? localStorage.getItem(key)
           : null
     if (typeof raw === 'string' && raw.length > 0) {
       const parsed = JSON.parse(raw)
@@ -950,39 +978,47 @@ function readOfflineQueue(): QueuedOfflineMutation[] {
   return []
 }
 
-function writeOfflineQueue(items: QueuedOfflineMutation[]): void {
+function writeOfflineQueue(items: QueuedOfflineMutation[], profile?: FarmProfile | null): void {
+  const key = offlineQueueKey(profile)
   try {
     const payload = JSON.stringify(items.slice(-50))
     const craftStorage = (globalThis as Record<string, any>).craft?.storage
     if (typeof craftStorage?.setSync === 'function')
-      craftStorage.setSync(OFFLINE_QUEUE_KEY, payload)
+      craftStorage.setSync(key, payload)
     else if (typeof craftStorage?.set === 'function')
-      craftStorage.set(OFFLINE_QUEUE_KEY, payload)
+      craftStorage.set(key, payload)
     else if (typeof localStorage !== 'undefined')
-      localStorage.setItem(OFFLINE_QUEUE_KEY, payload)
+      localStorage.setItem(key, payload)
   }
   catch {}
 }
 
-export function pendingOfflineMutationCount(): number {
-  return readOfflineQueue().length
+export function pendingOfflineMutationCount(profile?: FarmProfile | null): number {
+  return readOfflineQueue(profile).length
 }
 
-export function enqueueOfflineMutation(path: string, body: Record<string, unknown>): QueuedOfflineMutation {
+export function enqueueOfflineMutation(
+  path: string,
+  body: Record<string, unknown>,
+  profile?: FarmProfile | null,
+): QueuedOfflineMutation {
+  const scope = offlineQueueScope(profile)
   const item: QueuedOfflineMutation = {
     idempotencyKey: `of-q-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
     path,
     body,
     queuedAt: new Date().toISOString(),
+    profileScope: scope,
   }
-  const queue = readOfflineQueue()
+  const queue = readOfflineQueue(profile)
   queue.push(item)
-  writeOfflineQueue(queue)
+  writeOfflineQueue(queue, profile)
   return item
 }
 
 export async function flushOfflineMutations(profile: FarmProfile): Promise<{ flushed: number, remaining: number }> {
-  const queue = readOfflineQueue()
+  const expectedScope = offlineQueueScope(profile)
+  const queue = readOfflineQueue(profile)
   if (queue.length === 0)
     return { flushed: 0, remaining: 0 }
 
@@ -991,6 +1027,11 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<{ flu
   let flushed = 0
 
   for (const item of queue) {
+    // Defense-in-depth: never replay a mutation queued under a different holding/server profile.
+    if (item.profileScope && item.profileScope !== expectedScope) {
+      remaining.push(item)
+      continue
+    }
     try {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
@@ -1015,7 +1056,7 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<{ flu
     }
   }
 
-  writeOfflineQueue(remaining)
+  writeOfflineQueue(remaining, profile)
   return { flushed, remaining: remaining.length }
 }
 

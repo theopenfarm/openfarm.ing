@@ -16,6 +16,14 @@ const security = state<FarmSecurityOverview | null>(null)
 const offlineSnapshot = state<Record<string, unknown> | null>(null)
 const confirmHaltArmed = state(false)
 const loneWorkerSessionId = state('')
+let haltDisarmTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearHaltDisarmTimer() {
+  if (haltDisarmTimer !== null) {
+    clearTimeout(haltDisarmTimer)
+    haltDisarmTimer = null
+  }
+}
 
 async function refreshSecurity() {
   const profile = activeProfile()
@@ -62,9 +70,16 @@ async function switchMode(mode: string) {
 async function emergencyHalt() {
   if (!confirmHaltArmed()) {
     confirmHaltArmed.set(true)
+    clearHaltDisarmTimer()
+    haltDisarmTimer = setTimeout(() => {
+      confirmHaltArmed.set(false)
+      haltDisarmTimer = null
+      statusBanner.set('Emergency Halt confirmation window expired (disarmed).')
+    }, 10_000)
     statusBanner.set('Tap Confirm Halt again within 10s to ground all active fleet operations.')
     return
   }
+  clearHaltDisarmTimer()
   confirmHaltArmed.set(false)
   const profile = activeProfile()
   if (!profile)
@@ -113,6 +128,9 @@ async function startOrCheckInLoneWorker() {
 
 onMount(() => {
   void refreshSecurity()
+  return () => {
+    clearHaltDisarmTimer()
+  }
 })
 </script>
 

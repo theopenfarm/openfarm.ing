@@ -26,11 +26,14 @@ ${pathUnion}
 export interface OpenFarmClientOptions {
   baseUrl?: string
   apiKey?: string
+  authMode?: 'bearer' | 'api-key'
   csrfToken?: string
 }
 
 export interface OpenFarmRequestOptions {
   idempotencyKey?: string
+  params?: Record<string, string | number>
+  query?: Record<string, string | number | boolean | null | undefined>
   signal?: AbortSignal
   headers?: Record<string, string>
 }
@@ -38,26 +41,53 @@ export interface OpenFarmRequestOptions {
 export class OpenFarmClient {
   private readonly baseUrl: string
   private readonly apiKey?: string
+  private readonly authMode: 'bearer' | 'api-key'
   private readonly csrfToken?: string
 
   constructor(options: OpenFarmClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? 'https://openfarm.ing').replace(/\\/+$/, '')
     this.apiKey = options.apiKey
+    this.authMode = options.authMode ?? 'bearer'
     this.csrfToken = options.csrfToken
+  }
+
+  private resolveUrl(path: string, opts: OpenFarmRequestOptions): string {
+    const interpolated = path.replace(/\\{([a-zA-Z0-9_]+)\\}/g, (_, key: string) => {
+      const value = opts.params?.[key]
+      if (value === undefined || value === null || String(value).length === 0)
+        throw new Error(\`Missing required path parameter "\${key}" for \${path}\`)
+      return encodeURIComponent(String(value))
+    })
+    if (!opts.query)
+      return \`\${this.baseUrl}\${interpolated}\`
+    const search = new URLSearchParams()
+    for (const [k, v] of Object.entries(opts.query)) {
+      if (v !== undefined && v !== null)
+        search.set(k, String(v))
+    }
+    const qs = search.toString()
+    return qs ? \`\${this.baseUrl}\${interpolated}\${interpolated.includes('?') ? '&' : '?'}\${qs}\` : \`\${this.baseUrl}\${interpolated}\`
+  }
+
+  private normalizeOptions(idempotencyKeyOrOpts?: string | OpenFarmRequestOptions): OpenFarmRequestOptions {
+    return typeof idempotencyKeyOrOpts === 'string'
+      ? { idempotencyKey: idempotencyKeyOrOpts }
+      : (idempotencyKeyOrOpts ?? {})
   }
 
   private buildInit(
     method: 'GET' | 'POST',
     body?: Record<string, unknown>,
-    idempotencyKeyOrOpts?: string | OpenFarmRequestOptions,
+    opts: OpenFarmRequestOptions = {},
     accept = 'application/json',
   ): RequestInit {
-    const opts: OpenFarmRequestOptions = typeof idempotencyKeyOrOpts === 'string'
-      ? { idempotencyKey: idempotencyKeyOrOpts }
-      : (idempotencyKeyOrOpts ?? {})
     const headers: Record<string, string> = { Accept: accept, ...(opts.headers ?? {}) }
-    if (this.apiKey)
-      headers.Authorization = \`Bearer \${this.apiKey}\`
+    if (this.apiKey) {
+      if (this.authMode === 'api-key')
+        headers['X-API-Key'] = this.apiKey
+      else
+        headers.Authorization = \`Bearer \${this.apiKey}\`
+    }
     if (this.csrfToken && method !== 'GET')
       headers['X-CSRF-Token'] = this.csrfToken
     if (opts.idempotencyKey)
@@ -79,7 +109,8 @@ export class OpenFarmClient {
     body?: Record<string, unknown>,
     idempotencyKeyOrOpts?: string | OpenFarmRequestOptions,
   ): Promise<T> {
-    const res = await fetch(\`\${this.baseUrl}\${path}\`, this.buildInit(method, body, idempotencyKeyOrOpts, 'application/json'))
+    const opts = this.normalizeOptions(idempotencyKeyOrOpts)
+    const res = await fetch(this.resolveUrl(path, opts), this.buildInit(method, body, opts, 'application/json'))
     if (!res.ok)
       throw new Error(\`Open Farming API \${res.status}: \${await res.text()}\`)
     const ct = (res.headers.get('content-type') ?? '').toLowerCase()
@@ -94,7 +125,8 @@ export class OpenFarmClient {
     body?: Record<string, unknown>,
     idempotencyKeyOrOpts?: string | OpenFarmRequestOptions,
   ): Promise<string> {
-    const res = await fetch(\`\${this.baseUrl}\${path}\`, this.buildInit(method, body, idempotencyKeyOrOpts, '*/*'))
+    const opts = this.normalizeOptions(idempotencyKeyOrOpts)
+    const res = await fetch(this.resolveUrl(path, opts), this.buildInit(method, body, opts, '*/*'))
     if (!res.ok)
       throw new Error(\`Open Farming API \${res.status}: \${await res.text()}\`)
     return await res.text()

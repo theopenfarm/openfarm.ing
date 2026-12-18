@@ -411,8 +411,8 @@ function normalizeUpdateStatus(raw: DesktopUpdateStatus): DesktopUpdateStatus {
   if (raw.state === 'error' && typeof raw.error === 'string' && /\bHTTP 404\b/i.test(raw.error)) {
     return {
       ...raw,
-      state: 'current',
-      error: undefined,
+      state: 'unavailable',
+      reason: 'Update feed not published at this endpoint (HTTP 404).',
       lastCheckedAt: raw.lastCheckedAt || new Date().toISOString(),
     }
   }

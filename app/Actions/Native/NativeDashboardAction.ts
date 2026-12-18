@@ -30,16 +30,16 @@ export default new Action({
 
     if (farmer?.id) {
       const ownedIds = await farmIdsFor(Number(farmer.id))
-      const requestedFarmId = Number(request.get('farm_id') ?? 0)
+      const requestedFarmId = Number(request.get('farm_id') ?? request.get('farm') ?? 0)
       const selectedFarmId = ownedIds.includes(requestedFarmId) ? requestedFarmId : (ownedIds[0] ?? 0)
 
       const ownedFarms = ownedIds.length > 0
         ? await Farm.whereIn('id', ownedIds).orderBy('id', 'asc').get()
         : []
 
-      const summary = await dashboardFor(Number(farmer.id), selectedFarmId)
-      const [fields, flights, detections, capabilities, rawHerdingMoves, security] = selectedFarmId > 0
+      const [summary, fields, flights, detections, capabilities, rawHerdingMoves, security] = selectedFarmId > 0
         ? await Promise.all([
+            dashboardFor(Number(farmer.id), selectedFarmId),
             fieldsFor(selectedFarmId),
             flightsFor(selectedFarmId),
             detectionsFor(selectedFarmId),
@@ -47,7 +47,7 @@ export default new Action({
             movesFor([selectedFarmId]),
             securityOverviewFor(selectedFarmId),
           ])
-        : [[], [], [], [], [], null]
+        : [await dashboardFor(Number(farmer.id), selectedFarmId), [], [], [], [], [], null]
 
       const herdingMoves = rawHerdingMoves.map((move: any) => ({
         ...move,
@@ -114,8 +114,9 @@ export default new Action({
           segment: String(f.segment ?? ''),
         })),
         totals: summary.totals,
+        // Zip fields by index (both `summary.fields` and `fieldsFor` order by `name ASC`) so identically named parcels never collide on ID.
         fields: summary.fields.map((field, index) => ({
-          id: fields.find(item => item.name === field.name)?.id ?? fields[index]?.id ?? index + 1,
+          id: fields[index]?.id ?? index + 1,
           ...field,
         })),
         flights,
