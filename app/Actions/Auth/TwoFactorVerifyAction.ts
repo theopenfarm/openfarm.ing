@@ -2,15 +2,40 @@ import { Action } from '@stacksjs/actions'
 import { Auth, authCookie, consumeTwoFactorChallenge, verifyTwoFactorLoginCode } from '@stacksjs/auth'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
 import { localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store', 'Pragma': 'no-cache' }
+const TWO_FACTOR_COOKIE = 'of_2fa_challenge'
+
+function readTwoFactorCookie(request: { headers?: Headers } | null | undefined): string {
+  const raw = request?.headers?.get?.('cookie') ?? ''
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=')
+    if (idx === -1)
+      continue
+    if (part.slice(0, idx).trim() !== TWO_FACTOR_COOKIE)
+      continue
+    try {
+      return decodeURIComponent(part.slice(idx + 1).trim())
+    }
+    catch {
+      return ''
+    }
+  }
+  return ''
+}
+
+function clearTwoFactorCookie(): string {
+  const secure = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production' ? '; Secure' : ''
+  return `${TWO_FACTOR_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure}`
+}
 
 /**
  * `POST /api/auth/two-factor`
  *
  * Completes a browser or native TOTP 2FA login challenge initiated by
- * `SignInAction` (`requires_two_factor: true` / `/login?e=2fa`), issuing
- * the session auth cookie and rotating `X-CSRF-Token`.
+ * `SignInAction` or `SocialCallbackAction`, reading the challenge token from
+ * the HttpOnly cookie (browser) or request body (native JSON client).
  */
 export default new Action({
   name: 'TwoFactorVerifyAction',
@@ -18,9 +43,12 @@ export default new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (wantsHtml(request) && !isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('two-factor-verify', 15).per('minute')
 
-    const challengeToken = String(request.get('challenge_token') ?? '').trim()
+    const cookieChallenge = readTwoFactorCookie(request as unknown as { headers?: Headers })
+    const challengeToken = (cookieChallenge || String(request.get('challenge_token') ?? '')).trim()
     const code = String(request.get('code') ?? '').replace(/\s+/g, '')
 
     if (!challengeToken || !/^\d{6,8}$/.test(code)) {
@@ -60,6 +88,7 @@ export default new Action({
     })
     headers.append('Set-Cookie', authCookie(String(loginResult.token)))
     headers.append('Set-Cookie', csrfHeader)
+    headers.append('Set-Cookie', clearTwoFactorCookie())
 
     if (wantsHtml(request))
       return new Response(null, { status: 303, headers })

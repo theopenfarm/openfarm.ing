@@ -4,6 +4,7 @@ import { dispatch } from '@stacksjs/events'
 import { log } from '@stacksjs/logging'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
 import { localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
 const MAX_PASSWORD_LENGTH = 128
 
@@ -20,6 +21,8 @@ export default new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (wantsHtml(request) && !isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('sign-up', 10).per('minute')
 
     const email = String(request.get('email') ?? '').trim().toLowerCase()

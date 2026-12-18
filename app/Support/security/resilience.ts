@@ -1,6 +1,8 @@
 import { Buffer } from 'node:buffer'
-import { createPrivateKey, createPublicKey, randomBytes, scryptSync, sign, timingSafeEqual, verify } from 'node:crypto'
+import { createPrivateKey, createPublicKey, randomBytes, scrypt, scryptSync, sign, timingSafeEqual, verify } from 'node:crypto'
+import { promisify } from 'node:util'
 import type { SecurityMode } from './modes'
+import { opsKvGet, opsKvSet } from '../sqlite-kv'
 import { canonicalJson, sha256Hex } from './privacy'
 
 /**
@@ -18,35 +20,66 @@ const SCRYPT_N = 16_384
 const SCRYPT_R = 8
 const SCRYPT_P = 1
 const KEY_LEN = 32
+const MAX_SALT_LEN = 64
 const DUMMY_SALT = '00000000000000000000000000000000'
 const DUMMY_KEY = Buffer.alloc(KEY_LEN)
+const NS_DURESS_PINS = 'security:duress_pins'
+const scryptAsync = promisify(scrypt)
+
+export interface HoldingDuressPins {
+  primaryHash: string
+  duressHash: string | null
+  updatedAt: string
+}
+
+export function setHoldingDuressPins(
+  farmId: number,
+  pins: { primaryHash: string, duressHash?: string | null },
+): HoldingDuressPins {
+  const record: HoldingDuressPins = {
+    primaryHash: pins.primaryHash,
+    duressHash: pins.duressHash ?? null,
+    updatedAt: new Date().toISOString(),
+  }
+  opsKvSet(NS_DURESS_PINS, String(farmId), record)
+  return record
+}
+
+export function getHoldingDuressPins(farmId: number): HoldingDuressPins | null {
+  return opsKvGet<HoldingDuressPins>(NS_DURESS_PINS, String(farmId))
+}
 
 export function hashSecurityPin(pin: string, saltHex?: string): string {
   const clean = String(pin ?? '').trim()
   if (!clean)
     throw new Error('Security PIN cannot be empty.')
-  const salt = saltHex ?? randomBytes(16).toString('hex')
+  const salt = (saltHex ?? randomBytes(16).toString('hex')).slice(0, MAX_SALT_LEN)
   const derived = scryptSync(clean, salt, KEY_LEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P })
   return `scrypt$${salt}$${derived.toString('hex')}`
 }
 
-function checkPinHash(pin: string, encoded: string | null | undefined): boolean {
-  let salt = DUMMY_SALT
-  let expected = DUMMY_KEY
-  let okFormat = false
+function parsePinHash(encoded: string | null | undefined): { salt: string, expected: Buffer, okFormat: boolean } {
   if (typeof encoded === 'string') {
     const parts = encoded.split('$')
-    if (parts.length === 3 && parts[0] === 'scrypt' && parts[1] && parts[2]) {
+    if (parts.length === 3 && parts[0] === 'scrypt' && parts[1] && parts[1].length <= MAX_SALT_LEN && parts[2]) {
       const buf = Buffer.from(parts[2], 'hex')
-      if (buf.length === KEY_LEN) {
-        salt = parts[1]
-        expected = buf
-        okFormat = true
-      }
+      if (buf.length === KEY_LEN)
+        return { salt: parts[1], expected: buf, okFormat: true }
     }
   }
+  return { salt: DUMMY_SALT, expected: DUMMY_KEY, okFormat: false }
+}
+
+function checkPinHash(pin: string, encoded: string | null | undefined): boolean {
+  const { salt, expected, okFormat } = parsePinHash(encoded)
   const actual = scryptSync(pin, salt, KEY_LEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P })
   return timingSafeEqual(actual, expected) && okFormat
+}
+
+async function checkPinHashAsync(pin: string, encoded: string | null | undefined): Promise<boolean> {
+  const { salt, expected, okFormat } = parsePinHash(encoded)
+  const actual = await scryptAsync(pin, salt, KEY_LEN) as Buffer
+  return actual.length === expected.length && timingSafeEqual(actual, expected) && okFormat
 }
 
 export function verifyArmingCode(
@@ -58,6 +91,24 @@ export function verifyArmingCode(
     return { matched: 'none' }
   const isPrimary = checkPinHash(clean, hashes.primaryHash)
   const isDuress = checkPinHash(clean, hashes.duressHash)
+  if (isPrimary)
+    return { matched: 'primary' }
+  if (isDuress)
+    return { matched: 'duress' }
+  return { matched: 'none' }
+}
+
+export async function verifyArmingCodeAsync(
+  inputPin: string,
+  hashes: { primaryHash: string, duressHash?: string | null },
+): Promise<{ matched: 'primary' | 'duress' | 'none' }> {
+  const clean = String(inputPin ?? '').trim()
+  if (!clean || clean.length > 64)
+    return { matched: 'none' }
+  const [isPrimary, isDuress] = await Promise.all([
+    checkPinHashAsync(clean, hashes.primaryHash),
+    checkPinHashAsync(clean, hashes.duressHash),
+  ])
   if (isPrimary)
     return { matched: 'primary' }
   if (isDuress)

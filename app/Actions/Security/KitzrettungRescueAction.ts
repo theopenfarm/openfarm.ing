@@ -42,7 +42,7 @@ export const KitzrettungCreateLinkAction = new Action({
 
     const rawPins = request.get('pins')
     const pins = Array.isArray(rawPins) && rawPins.length > 0
-      ? rawPins.map((p: any, idx: number) => ({
+      ? rawPins.slice(0, 50).map((p: any, idx: number) => ({
           id: String(p.id || `fawn-${idx + 1}`).slice(0, 32),
           label: String(p.label || `Thermal fawn #${idx + 1}`).slice(0, 80),
           lat: Number(p.lat ?? 52.62),
@@ -62,6 +62,9 @@ export const KitzrettungCreateLinkAction = new Action({
       pins,
       ttlSeconds: Number(request.get('ttl_seconds') ?? 8 * 3600),
     })
+
+    if (wantsHtml(request))
+      return seeOther(`/rescue/${encodeURIComponent(created.token)}`, request)
 
     return Response.json({ ok: true, data: created }, { status: 201, headers: PRIVATE_JSON })
   },
@@ -118,6 +121,8 @@ export const KitzrettungConfirmAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('kitzrettung-confirm', 60).per('minute')
 
     const token = String(request.getParam('token') ?? '').trim()

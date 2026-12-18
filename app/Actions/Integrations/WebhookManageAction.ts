@@ -147,7 +147,7 @@ export const WebhookTestAction = new Action({
       test: true,
       farmId: farm.id,
       message: 'Signed Open Farming webhook verification ping.',
-    }, { dryRun: request.get('live') !== '1' })
+    }, { dryRun: request.get('live') !== '1', subscriptionId: subId || undefined })
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=webhook_tested`, request)

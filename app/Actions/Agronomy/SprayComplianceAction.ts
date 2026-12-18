@@ -96,7 +96,17 @@ export const WeatherWindowAction = new Action({
     const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
     const lat = Number(body.latitude ?? request.get('latitude') ?? 48.62)
     const lon = Number(body.longitude ?? request.get('longitude') ?? 12.18)
-    const live = body.live === true || request.get('live') === '1'
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180)
+      return Response.json({ ok: false, message: 'Provide valid latitude (-90..90) and longitude (-180..180).' }, { status: 422 })
+
+    const requestedLive = body.live === true || request.get('live') === '1'
+    let live = false
+    if (requestedLive) {
+      const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'fmis:read')
+      if (!actor)
+        return Response.json({ ok: false, message: 'Authentication required for live upstream weather queries.' }, { status: 401, headers: PRIVATE_JSON })
+      live = true
+    }
 
     const weather = await fetchFieldWeather(lat, lon, { live })
     const customDeltaT = body.airTempC !== undefined && body.relativeHumidityPercent !== undefined

@@ -67,7 +67,9 @@ export const FirmwareAttestAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('security-firmware-attest', 60).per('minute')
     const body = getBody(request)
-    if (!body.manifest || !body.publicKeyPem) {
+    const pinnedKey = String(process.env.OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM ?? '').trim()
+    const verifyPubKey = pinnedKey || String(body.publicKeyPem ?? '')
+    if (!body.manifest || !verifyPubKey) {
       return openFarmProblemResponse({
         status: 422,
         code: 'missing_firmware_manifest',
@@ -75,7 +77,7 @@ export const FirmwareAttestAction = new Action({
         detail: 'Provide signed manifest and Ed25519 publicKeyPem.',
       })
     }
-    const result = verifyEdgeFirmwarePreTakeoff(body.manifest, String(body.publicKeyPem), {
+    const result = verifyEdgeFirmwarePreTakeoff(body.manifest, verifyPubKey, {
       expectedDeviceClass: body.expectedDeviceClass ? String(body.expectedDeviceClass) : undefined,
       expectedArtifactSha256: body.expectedArtifactSha256 ? String(body.expectedArtifactSha256) : undefined,
       minVersion: body.minVersion ? String(body.minVersion) : undefined,

@@ -14,7 +14,7 @@ export function sanitizeCsvCell(value: unknown): string {
   if (value === null || value === undefined)
     return ''
   let str = String(value)
-  if (FORMULA_PREFIX.test(str))
+  if (FORMULA_PREFIX.test(str) || FORMULA_PREFIX.test(str.trimStart()))
     str = `'${str}`
   if (/[",\r\n]/.test(str))
     return `"${str.replace(/"/g, '""')}"`
@@ -82,7 +82,13 @@ function formatIcsDate(iso: string): string {
 }
 
 function escapeIcs(value: string): string {
-  return value.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
+  return value
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r\n|\r|\n/g, '\\n')
 }
 
 export interface CalendarEventItem {

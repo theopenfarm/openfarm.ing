@@ -200,8 +200,20 @@ export default new Action({
     const accountId = Number(account.id)
     const { enabled: twoFactorEnabled } = await getTwoFactorState(accountId)
     if (twoFactorEnabled) {
-      await createTwoFactorChallenge(accountId)
-      return failed('2fa')
+      const challengeToken = await createTwoFactorChallenge(accountId)
+      const secure = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production' ? '; Secure' : ''
+      const headers = new Headers({
+        'Location': localizedLocation('/login?e=2fa', request),
+        'Cache-Control': 'private, no-store',
+        'Vary': 'Cookie',
+      })
+      headers.append('Set-Cookie', `of_2fa_challenge=${encodeURIComponent(String(challengeToken))}; Path=/; Max-Age=300; HttpOnly; SameSite=Lax${secure}`)
+      headers.append('Set-Cookie', clearStateCookie(name))
+      if (name === 'google')
+        headers.append('Set-Cookie', clearPkceCookie(name))
+      if (name === 'apple')
+        headers.append('Set-Cookie', clearNonceCookie(name))
+      return new Response(null, { status: 303, headers })
     }
 
     if (await passkeySignInRequired(accountId))

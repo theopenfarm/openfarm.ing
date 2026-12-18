@@ -10,8 +10,15 @@ import {
 } from '@stacksjs/auth'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
 import { localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
 const MAX_PASSWORD_LENGTH = 128
+const TWO_FACTOR_COOKIE = 'of_2fa_challenge'
+
+function twoFactorChallengeCookie(token: string): string {
+  const secure = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production' ? '; Secure' : ''
+  return `${TWO_FACTOR_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=300; HttpOnly; SameSite=Lax${secure}`
+}
 
 /**
  * Sign in from the site's own form.
@@ -26,6 +33,8 @@ export default new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (wantsHtml(request) && !isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('sign-in', 20).per('minute')
 
     const email = String(request.get('email') ?? '').trim().toLowerCase()
@@ -90,8 +99,15 @@ export default new Action({
     }
 
     if (decision.kind === 'challenge') {
-      if (wantsHtml(request))
-        return seeOther(`/login?e=2fa&challenge=${encodeURIComponent(String(decision.token))}`, request)
+      if (wantsHtml(request)) {
+        const headers = new Headers({
+          'Location': localizedLocation('/login?e=2fa', request),
+          'Cache-Control': 'private, no-store',
+          'Vary': 'Cookie',
+        })
+        headers.append('Set-Cookie', twoFactorChallengeCookie(String(decision.token)))
+        return new Response(null, { status: 303, headers })
+      }
 
       return Response.json(
         { requires_two_factor: true, challenge_token: decision.token },

@@ -44,8 +44,14 @@ function loadConfirmations(sig: string): Record<string, { rescuedAt: string, res
 }
 
 function capabilitySecret(): string {
-  const key = String(env.APP_KEY || 'openfarming-dev-kitzrettung-secret-key')
-  return key.length >= 16 ? key : `${key}-kitzrettung-pad`
+  const configured = String(env.APP_KEY ?? process.env.APP_KEY ?? '').trim()
+  const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
+  if (configured.length < 16) {
+    if (isProd)
+      throw new Error('APP_KEY (>= 16 chars) is required in production to sign Kitzrettung capability links.')
+    return createHmac('sha256', 'openfarming-dev-kitzrettung-secret-key').update('kitzrettung:v1').digest('hex')
+  }
+  return createHmac('sha256', configured).update('openfarming:kitzrettung:v1').digest('hex')
 }
 
 export function createKitzrettungLink(input: {

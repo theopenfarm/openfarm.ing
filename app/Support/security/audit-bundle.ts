@@ -1,4 +1,5 @@
-import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto'
+import { Buffer } from 'node:buffer'
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto'
 import { canonicalJson } from './privacy'
 
 /**
@@ -35,6 +36,12 @@ export interface SignedComplianceBundle {
 let cachedKeyPair: { publicKey: string, privateKey: string } | null = null
 
 function signingKeys(): { publicKey: string, privateKey: string } {
+  const envPriv = String(process.env.OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM ?? '').trim()
+  if (envPriv) {
+    const privObj = createPrivateKey(envPriv)
+    const pubPem = createPublicKey(privObj).export({ type: 'spki', format: 'pem' }).toString()
+    return { publicKey: pubPem, privateKey: envPriv }
+  }
   if (!cachedKeyPair) {
     cachedKeyPair = generateKeyPairSync('ed25519', {
       publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -42,6 +49,10 @@ function signingKeys(): { publicKey: string, privateKey: string } {
     })
   }
   return cachedKeyPair
+}
+
+export function auditBundleSigningPublicKeyPem(): string {
+  return signingKeys().publicKey
 }
 
 export function buildSignedComplianceBundle(input: {
@@ -85,7 +96,10 @@ export function buildSignedComplianceBundle(input: {
   }
 }
 
-export function verifySignedComplianceBundle(bundle: SignedComplianceBundle): { valid: boolean, reason?: string } {
+export function verifySignedComplianceBundle(
+  bundle: SignedComplianceBundle,
+  trustedPublicKeyPem?: string,
+): { valid: boolean, reason?: string } {
   if (bundle.manifest.length !== bundle.artifacts.length)
     return { valid: false, reason: 'Artifact count does not match manifest.' }
 
@@ -108,10 +122,14 @@ export function verifySignedComplianceBundle(bundle: SignedComplianceBundle): { 
   if (expectedRoot !== bundle.rootSha256)
     return { valid: false, reason: 'Bundle root SHA-256 mismatch.' }
 
+  const verifyKey = trustedPublicKeyPem ?? process.env.OPENFARM_AUDIT_SIGNING_PUBLIC_KEY_PEM ?? bundle.publicKeyPem
+  if (trustedPublicKeyPem && bundle.publicKeyPem.trim() !== trustedPublicKeyPem.trim())
+    return { valid: false, reason: 'Bundle public key does not match trusted authority key.' }
+
   const sigOk = verify(
     null,
     Buffer.from(bundle.rootSha256, 'utf8'),
-    bundle.publicKeyPem,
+    verifyKey,
     Buffer.from(bundle.signatureBase64, 'base64'),
   )
   return sigOk ? { valid: true } : { valid: false, reason: 'Ed25519 signature invalid.' }

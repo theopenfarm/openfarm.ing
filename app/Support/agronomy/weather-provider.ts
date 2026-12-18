@@ -29,9 +29,22 @@ interface CacheItem {
   snapshot: FieldWeatherSnapshot
 }
 
+const MAX_WEATHER_CACHE_ENTRIES = 500
 const weatherCache = new Map<string, CacheItem>()
 let cbFailures = 0
 let cbOpenUntilMs = 0
+
+function setWeatherCache(key: string, item: CacheItem): void {
+  if (weatherCache.has(key))
+    weatherCache.delete(key)
+  weatherCache.set(key, item)
+  while (weatherCache.size > MAX_WEATHER_CACHE_ENTRIES) {
+    const oldest = weatherCache.keys().next().value
+    if (oldest === undefined)
+      break
+    weatherCache.delete(oldest)
+  }
+}
 
 export function weatherCircuitState(): { state: 'closed' | 'open', consecutiveFailures: number } {
   return {
@@ -89,17 +102,23 @@ export async function fetchFieldWeather(
   options: { live?: boolean, fetchImpl?: typeof fetch, now?: Date } = {},
 ): Promise<FieldWeatherSnapshot> {
   const now = options.now ?? new Date()
-  const lat = Math.round(latitude * 100) / 100
-  const lon = Math.round(longitude * 100) / 100
+  const safeLat = Number.isFinite(latitude) ? Math.max(-90, Math.min(90, latitude)) : 48.62
+  const safeLon = Number.isFinite(longitude) ? Math.max(-180, Math.min(180, longitude)) : 12.18
+  const lat = Math.round(safeLat * 100) / 100
+  const lon = Math.round(safeLon * 100) / 100
   const key = `${lat},${lon}`
 
   const cached = weatherCache.get(key)
-  if (cached && cached.expiresAtMs > now.getTime())
+  if (cached && cached.expiresAtMs > now.getTime()) {
+    // Refresh LRU order on hit
+    weatherCache.delete(key)
+    weatherCache.set(key, cached)
     return cached.snapshot
+  }
 
   if (!options.live || cbOpenUntilMs > now.getTime()) {
     const fallback = buildDeterministicFallbackWeather(lat, lon, now)
-    weatherCache.set(key, { expiresAtMs: now.getTime() + 5 * 60_000, snapshot: fallback })
+    setWeatherCache(key, { expiresAtMs: now.getTime() + 5 * 60_000, snapshot: fallback })
     return fallback
   }
 
@@ -157,7 +176,7 @@ export async function fetchFieldWeather(
         cloudCoverOctas,
       }),
     }
-    weatherCache.set(key, { expiresAtMs: now.getTime() + 15 * 60_000, snapshot })
+    setWeatherCache(key, { expiresAtMs: now.getTime() + 15 * 60_000, snapshot })
     return snapshot
   }
   catch {
@@ -165,7 +184,7 @@ export async function fetchFieldWeather(
     if (cbFailures >= 3)
       cbOpenUntilMs = now.getTime() + 5 * 60_000
     const fallback = buildDeterministicFallbackWeather(lat, lon, now)
-    weatherCache.set(key, { expiresAtMs: now.getTime() + 60_000, snapshot: fallback })
+    setWeatherCache(key, { expiresAtMs: now.getTime() + 60_000, snapshot: fallback })
     return fallback
   }
   finally {

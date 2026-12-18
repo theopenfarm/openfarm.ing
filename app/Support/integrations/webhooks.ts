@@ -115,6 +115,8 @@ export function validateOutboundWebhookUrl(rawUrl: string): { safe: boolean, rea
       return { safe: false, reason: 'Webhook destination must use HTTPS.' }
     if (parsed.username || parsed.password)
       return { safe: false, reason: 'Webhook URL must not embed credentials.' }
+    if (parsed.port && parsed.port !== '443')
+      return { safe: false, reason: 'Webhook destination must use standard HTTPS port 443.' }
     const host = parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
     if (isBlockedSsrfHost(host))
       return { safe: false, reason: 'Webhook destination blocked by SSRF private-network policy.' }
@@ -291,11 +293,13 @@ export async function dispatchHoldingWebhookEvent(
   farmId: number,
   event: string,
   payload: Record<string, unknown>,
-  options: { fetchImpl?: typeof fetch, dryRun?: boolean } = {},
+  options: { fetchImpl?: typeof fetch, dryRun?: boolean, subscriptionId?: string } = {},
 ): Promise<WebhookDeliveryReceipt[]> {
   const allSubs = loadSubs(farmId)
   const subs = allSubs.filter(
-    s => s.active && (s.events.includes('*') || s.events.includes(event)),
+    s => s.active
+      && (!options.subscriptionId || s.id === options.subscriptionId)
+      && (s.events.includes('*') || s.events.includes(event)),
   )
   const receipts: WebhookDeliveryReceipt[] = []
   const history = listWebhookReceiptsForFarm(farmId)
@@ -314,27 +318,33 @@ export async function dispatchHoldingWebhookEvent(
       status = 200
     }
     else {
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 4_000)
-      try {
-        const fetcher = options.fetchImpl ?? fetch
-        const res = await fetcher(sub.url, {
-          method: 'POST',
-          headers: signed.headers,
-          body: signed.body,
-          redirect: 'error',
-          signal: controller.signal,
-        })
-        ok = res.ok
-        status = res.status
-        if (!res.ok)
-          error = `HTTP ${res.status}`
+      const dnsCheck = options.fetchImpl ? { safe: true } : await validateOutboundWebhookDns(sub.url)
+      if (!dnsCheck.safe) {
+        error = dnsCheck.reason ?? 'Webhook DNS resolution blocked by SSRF policy.'
       }
-      catch (err) {
-        error = err instanceof Error ? err.message : 'Network error'
-      }
-      finally {
-        clearTimeout(timer)
+      else {
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), 4_000)
+        try {
+          const fetcher = options.fetchImpl ?? fetch
+          const res = await fetcher(sub.url, {
+            method: 'POST',
+            headers: signed.headers,
+            body: signed.body,
+            redirect: 'error',
+            signal: controller.signal,
+          })
+          ok = res.ok
+          status = res.status
+          if (!res.ok)
+            error = `HTTP ${res.status}`
+        }
+        catch (err) {
+          error = err instanceof Error ? err.message : 'Network error'
+        }
+        finally {
+          clearTimeout(timer)
+        }
       }
     }
 

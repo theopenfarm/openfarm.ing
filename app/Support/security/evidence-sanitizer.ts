@@ -133,8 +133,9 @@ export function sanitizeFieldEvidenceBinary(
     }
   }
 
-  const headText = Buffer.from(bytes.subarray(0, Math.min(bytes.length, 65_536))).toString('latin1')
-  const polyglotDetected = detectedType !== 'pdf' && POLYGLOT_RE.some(re => re.test(headText))
+  const scanText = Buffer.from(bytes.subarray(0, Math.min(bytes.length, 1024 * 1024))).toString('latin1')
+  const pdfActiveContent = detectedType === 'pdf' && /\/(?:JavaScript|JS|OpenAction|Launch|AA)\b/i.test(scanText)
+  const polyglotDetected = pdfActiveContent || (detectedType !== 'pdf' && POLYGLOT_RE.some(re => re.test(scanText)))
   if (polyglotDetected) {
     return {
       allowed: false,

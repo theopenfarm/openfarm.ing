@@ -1,4 +1,5 @@
 import { createHmac } from 'node:crypto'
+import { validateOutboundWebhookUrl } from '../integrations/webhooks'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
 
@@ -129,16 +130,8 @@ export function signOutboundAlertWebhook(url: string, secret: string, payload: u
   const body = canonicalJson(payload)
   const signatureHeader = `sha256=${createHmac('sha256', secret).update(`${timestamp}.${body}`, 'utf8').digest('hex')}`
 
-  try {
-    const parsed = new URL(url)
-    if (parsed.protocol !== 'https:')
-      return { safe: false, reason: 'Control-room webhook URL must use HTTPS.', timestamp, signatureHeader, body }
-    const host = parsed.hostname.toLowerCase()
-    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host.startsWith('10.') || host.startsWith('192.168.') || host.startsWith('169.254.'))
-      return { safe: false, reason: 'Webhook destination blocked by SSRF private-network policy.', timestamp, signatureHeader, body }
-    return { safe: true, timestamp, signatureHeader, body }
-  }
-  catch {
-    return { safe: false, reason: 'Malformed webhook URL.', timestamp, signatureHeader, body }
-  }
+  const check = validateOutboundWebhookUrl(url)
+  if (!check.safe)
+    return { safe: false, reason: check.reason, timestamp, signatureHeader, body }
+  return { safe: true, timestamp, signatureHeader, body }
 }

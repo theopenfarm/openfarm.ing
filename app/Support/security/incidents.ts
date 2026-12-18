@@ -2,7 +2,9 @@ import type { DeterrenceSpecies, ProtectedSpeciesRule, QuietZoneSector } from '.
 import type { AuthorizedPresenceRecord, SensorTriggerSignal, SiteWeatherSnapshot } from './fusion'
 import type { SecurityMode } from './modes'
 import { db } from '@stacksjs/database'
+import { createHmac } from 'node:crypto'
 import { env } from '@stacksjs/env'
+import { validateOutboundWebhookUrl } from '../integrations/webhooks'
 import { log } from '@stacksjs/logging'
 import AuthorizedPresence from '../../Models/AuthorizedPresence'
 import FarmCapability from '../../Models/FarmCapability'
@@ -50,7 +52,14 @@ function safeJsonArray<T = Record<string, unknown>>(raw: unknown): T[] {
 }
 
 function signingSecret(): string {
-  return String(env.APP_KEY || 'openfarming-dev-evidence-key')
+  const configured = String(env.APP_KEY ?? process.env.APP_KEY ?? '').trim()
+  const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
+  if (configured.length < 16) {
+    if (isProd)
+      throw new Error('APP_KEY (>= 16 chars) is required in production to sign security evidence manifests.')
+    return createHmac('sha256', 'openfarming-dev-evidence-key').update('evidence:v1').digest('hex')
+  }
+  return createHmac('sha256', configured).update('openfarming:evidence:v1').digest('hex')
 }
 
 function isFutureIso(value: unknown, now: Date): boolean {
@@ -649,14 +658,9 @@ export async function updateSecurityPermit(
 ) {
   const webhook = String(input.controlRoomWebhookUrl ?? '').trim()
   if (webhook) {
-    try {
-      const parsed = new URL(webhook)
-      if (parsed.protocol !== 'https:' || parsed.username || parsed.password)
-        return { ok: false as const, status: 422, error: 'Control-room webhook must be a clean https:// URL.' }
-    }
-    catch {
-      return { ok: false as const, status: 422, error: 'Control-room webhook URL is invalid.' }
-    }
+    const check = validateOutboundWebhookUrl(webhook)
+    if (!check.safe)
+      return { ok: false as const, status: 422, error: check.reason ?? 'Control-room webhook URL is invalid.' }
   }
 
   const existing = await SecurityPermit.where('farm_id', farmId).orderBy('id', 'asc').first() as any

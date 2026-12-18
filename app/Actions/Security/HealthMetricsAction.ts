@@ -1,6 +1,9 @@
+import { Buffer } from 'node:buffer'
+import { timingSafeEqual } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import { Action } from '@stacksjs/actions'
+import { gates } from '../../Gates'
 import { weatherCircuitState } from '../../Support/agronomy/weather-provider'
 import { activeApiKeyCount } from '../../Support/integrations/scoped-keys'
 import { activeWebhookCount, webhookFailureCounter } from '../../Support/integrations/webhooks'
@@ -9,7 +12,18 @@ import { holdingSseSubscriberCount } from '../../Support/realtime/stream-hub'
 import { activeBreakGlassCount } from '../../Support/security/breakglass-dlp'
 import { totalCanaryTriggers } from '../../Support/security/canary-mtls'
 import { evaluatePlatformSlo, quotaThrottledTotal } from '../../Support/security/slo-quota'
+import { userFromNativeRequest } from '../../Support/session'
 import { opsKvCount } from '../../Support/sqlite-kv'
+
+function hasValidScrapeBearer(headers: Headers | undefined, expectedToken: string): boolean {
+  const auth = headers?.get?.('authorization')?.trim() ?? ''
+  if (!/^bearer\s+/i.test(auth))
+    return false
+  const presented = auth.replace(/^bearer\s+/i, '').trim()
+  const a = Buffer.from(presented, 'utf8')
+  const b = Buffer.from(expectedToken, 'utf8')
+  return a.length === b.length && timingSafeEqual(a, b)
+}
 
 function sqliteWalBytes(): number {
   try {
@@ -33,6 +47,23 @@ export default new Action({
   method: 'GET',
 
   async handle(request: RequestInstance) {
+    const scrapeToken = String(process.env.METRICS_SCRAPE_TOKEN ?? '').trim()
+    const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
+    if (scrapeToken || isProd) {
+      const headers = (request as unknown as { headers?: Headers }).headers
+      const bearerOk = scrapeToken.length > 0 && hasValidScrapeBearer(headers, scrapeToken)
+      if (!bearerOk) {
+        const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+        const isAdmin = farmer?.id ? await gates['access-admin']({ id: farmer.id, email: farmer.email }) : false
+        if (!isAdmin) {
+          return new Response('Unauthorized', {
+            status: 401,
+            headers: { 'Cache-Control': 'no-store', 'WWW-Authenticate': 'Bearer realm="metrics"' },
+          })
+        }
+      }
+    }
+
     const heartbeats = getScheduledJobHeartbeats()
     const mem = process.memoryUsage()
     const uptimeSec = Math.round(process.uptime())
