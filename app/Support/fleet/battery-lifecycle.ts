@@ -59,12 +59,26 @@ export function evaluateBatteryPackSoH(input: BatteryPackInput): BatterySoHAsses
     }
   }
 
-  const maxCycles = Math.max(50, Number(input.maxRatedCycles ?? 300))
-  const baseIr = Math.max(1, Number(input.baselineResistanceMOhm ?? 4.5))
+  const rawMaxCycles = input.maxRatedCycles ?? 300
+  const rawBaseIr = input.baselineResistanceMOhm ?? 4.5
+  const rawHighTemp = input.highTempStorageHours ?? 0
+  if (!Number.isFinite(rawMaxCycles) || !Number.isFinite(rawBaseIr) || !Number.isFinite(rawHighTemp) || rawMaxCycles <= 0 || rawBaseIr <= 0 || rawHighTemp < 0) {
+    return {
+      packSerial: String(input.packSerial ?? 'UNKNOWN').trim(),
+      sohPercent: 0,
+      resistanceRatio: 9.99,
+      predictedRemainingCycles: 0,
+      status: 'retire_quarantine',
+      roadTransportAllowed: false,
+      reasons: ['Invalid optional battery parameters (maxRatedCycles/baselineResistanceMOhm/highTempStorageHours); quarantined fail-closed.'],
+    }
+  }
+  const maxCycles = Math.max(50, Number(rawMaxCycles))
+  const baseIr = Math.max(1, Number(rawBaseIr))
   const capacityPct = Math.max(0, Math.min(100, (measuredAh / Math.max(0.1, nominalAh)) * 100))
   const resistanceRatio = Number((cellIr / baseIr).toFixed(2))
   const cyclePenalty = (cycles / maxCycles) * 18
-  const heatPenalty = Math.min(15, Number(input.highTempStorageHours ?? 0) * 0.04)
+  const heatPenalty = Math.min(15, Number(rawHighTemp) * 0.04)
   const irPenalty = Math.max(0, (resistanceRatio - 1.2) * 15)
 
   const sohPercent = Number(Math.max(0, Math.min(100, Math.min(capacityPct, 100 - cyclePenalty - heatPenalty - irPenalty))).toFixed(1))

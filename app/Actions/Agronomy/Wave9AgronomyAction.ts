@@ -30,7 +30,7 @@ export const SeedingPlanAction = new Action({
       germinationPercent: body.germinationPercent !== undefined ? Number(body.germinationPercent) : 94,
       fieldEmergenceLossPercent: body.fieldEmergenceLossPercent !== undefined ? Number(body.fieldEmergenceLossPercent) : 10,
       seedPriceEurPerKg: body.seedPriceEurPerKg !== undefined ? Number(body.seedPriceEurPerKg) : 0.92,
-      zoneMultipliers: Array.isArray(body.zoneMultipliers) ? body.zoneMultipliers : undefined,
+      zoneMultipliers: Array.isArray(body.zoneMultipliers) ? body.zoneMultipliers.slice(0, 100) : undefined,
     })
     return Response.json({ ok: true, data })
   },
@@ -45,7 +45,7 @@ export const TankMixAction = new Action({
     await rateLimit('agronomy-tank-mix', 60).per('minute')
     const body = getBody(request)
     const components = Array.isArray(body.components) && body.components.length > 0
-      ? body.components
+      ? body.components.slice(0, 64)
       : [{ productName: 'Glyphosate 360', formulation: 'SL', chemicalFamily: 'glyphosate', ratePerHa: 3.0, unit: 'L' }]
     const data = evaluateTankMixPlan({
       waterVolumeLHa: Number(body.waterVolumeLHa ?? 200),
@@ -67,7 +67,7 @@ export const EudrCarbonAction = new Action({
     await rateLimit('agronomy-eudr-carbon', 40).per('minute')
     const body = getBody(request)
     const parcels = Array.isArray(body.parcels) && body.parcels.length > 0
-      ? body.parcels
+      ? body.parcels.slice(0, 200)
       : [{
           parcelId: 'P-01',
           commodity: 'cattle_beef',

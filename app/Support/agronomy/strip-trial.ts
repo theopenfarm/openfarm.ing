@@ -44,6 +44,18 @@ const T_CRIT_05: Record<number, number> = {
   8: 2.31,
   9: 2.26,
   10: 2.23,
+  11: 2.20,
+  12: 2.18,
+  13: 2.16,
+  14: 2.14,
+  15: 2.13,
+  16: 2.12,
+  17: 2.11,
+  18: 2.10,
+  19: 2.09,
+  20: 2.09,
+  25: 2.06,
+  30: 2.04,
 }
 
 export function analyzeStripTrial(input: StripTrialInput): StripTrialResult {
@@ -75,7 +87,7 @@ export function analyzeStripTrial(input: StripTrialInput): StripTrialResult {
   const se = Math.sqrt(variance / n)
   const tStat = se > 1e-6 ? meanDiff / se : meanDiff !== 0 ? Math.sign(meanDiff) * 99 : 0
   const df = n - 1
-  const tCrit = T_CRIT_05[df] ?? (df > 10 ? 2.09 : 2.57)
+  const tCrit = T_CRIT_05[df] ?? (df >= 30 ? 2.04 : df >= 25 ? 2.06 : df > 20 ? 2.08 : 2.57)
   const significant = Math.abs(tStat) >= tCrit
 
   const grossGain = Number((meanDiff * input.cropPriceEurPerDt).toFixed(2))

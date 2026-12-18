@@ -1,4 +1,5 @@
 import type { FertigationSalt } from '../../Support/agronomy/fertigation'
+import type { StripTrialPair } from '../../Support/agronomy/strip-trial'
 import { createHash } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
@@ -8,6 +9,7 @@ import { evaluateSoilErosion } from '../../Support/agronomy/soil-erosion'
 import { analyzeStripTrial } from '../../Support/agronomy/strip-trial'
 import { evaluateViticultureStatus } from '../../Support/agronomy/viticulture'
 import { generateTypeScriptSdkSource } from '../../Support/sdk-generator'
+import { clampArray } from '../../Support/validation-guards'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -46,6 +48,8 @@ export const ForestryWildfireAction = new Action({
       parcelName: String(body.parcelName ?? 'North Spruce Stand'),
       hectares: Number(body.hectares ?? 14),
       dominantSpecies: (body.dominantSpecies ?? 'spruce') as 'spruce' | 'pine' | 'oak' | 'beech',
+      standingVolumeFmPerHa: body.standingVolumeFmPerHa !== undefined ? Number(body.standingVolumeFmPerHa) : undefined,
+      timberPriceEurPerFm: body.timberPriceEurPerFm !== undefined ? Number(body.timberPriceEurPerFm) : undefined,
       airTempMaxC: Number(body.airTempMaxC ?? 25),
       relativeHumidityPct: Number(body.relativeHumidityPct ?? 42),
       daysSinceRain: Number(body.daysSinceRain ?? 9),
@@ -84,8 +88,8 @@ export const StripTrialAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-strip-trial', 60).per('minute')
     const body = getBody(request)
-    const pairs = Array.isArray(body.pairs) && body.pairs.length > 0
-      ? body.pairs
+    const pairs: StripTrialPair[] = Array.isArray(body.pairs) && body.pairs.length > 0
+      ? clampArray(body.pairs, 500) as StripTrialPair[]
       : [
           { stripLabel: 'Rep 1', controlYieldDtHa: 78, treatmentYieldDtHa: 83 },
           { stripLabel: 'Rep 2', controlYieldDtHa: 76, treatmentYieldDtHa: 81.5 },
@@ -111,12 +115,13 @@ export const FertigationAction = new Action({
     await rateLimit('agronomy-fertigation', 60).per('minute')
     const body = getBody(request)
     const salts = (Array.isArray(body.salts) && body.salts.length > 0
-      ? body.salts
+      ? clampArray(body.salts, 32)
       : ['calcium_nitrate', 'potassium_nitrate']) as FertigationSalt[]
     const data = evaluateFertigationMix({
       targetEcMsCm: Number(body.targetEcMsCm ?? 2.2),
       sourceWaterEcMsCm: Number(body.sourceWaterEcMsCm ?? 0.5),
       dripLinePh: Number(body.dripLinePh ?? 5.9),
+      injectionRatio1ToN: body.injectionRatio1ToN !== undefined ? Number(body.injectionRatio1ToN) : undefined,
       singleStockTankMode: Boolean(body.singleStockTankMode),
       salts,
     })

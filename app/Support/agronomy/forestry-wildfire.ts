@@ -26,6 +26,23 @@ export interface ForestryWildfireVerdict {
 }
 
 export function evaluateForestryAndWildfire(input: ForestryWildfireInput): ForestryWildfireVerdict {
+  const numericsOk = [
+    input.hectares,
+    input.airTempMaxC,
+    input.relativeHumidityPct,
+    input.daysSinceRain,
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+  if (!numericsOk) {
+    return {
+      parcelName: input.parcelName.trim().slice(0, 120),
+      wildfireIndexWbi1To5: 5,
+      hotMachineryPermitted: false,
+      barkBeetleSwarmingRisk: 'swarming_active_scout_now',
+      totalTimberVolumeFm: 0,
+      estimatedTimberValueEur: 0,
+      advisories: ['Fail-closed WBI 5 wildfire lockout: non-finite forestry weather telemetry.'],
+    }
+  }
   const ha = Math.max(0.1, Number(input.hectares))
   const fmHa = Math.max(50, Number(input.standingVolumeFmPerHa ?? 280))
   const priceFm = Math.max(20, Number(input.timberPriceEurPerFm ?? 95))

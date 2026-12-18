@@ -58,7 +58,7 @@ export const SpectralPassAction = new Action({
     await rateLimit('agronomy-spectral', 60).per('minute')
     const body = getBody(request)
     const zones = Array.isArray(body.zones) && body.zones.length > 0
-      ? body.zones
+      ? body.zones.slice(0, 250)
       : [{
           zoneId: 'Z-1',
           fieldName: String(body.fieldName ?? 'North Wheat'),
@@ -83,7 +83,7 @@ export const DamageClaimAction = new Action({
     await rateLimit('agronomy-damage-claim', 40).per('minute')
     const body = getBody(request)
     const polygons = Array.isArray(body.polygons) && body.polygons.length > 0
-      ? body.polygons
+      ? body.polygons.slice(0, 200)
       : [{ label: 'Damaged Strip A', areaHectares: Number(body.areaHectares ?? 2.4), severityPct: Number(body.severityPct ?? 75) }]
 
     const data = buildAgriculturalDamageClaim({

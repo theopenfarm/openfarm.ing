@@ -64,11 +64,12 @@ export function buildGroundedFarmBriefing(input: GroundedBriefingInput): Grounde
   const crop = input.crop ?? 'winter_wheat'
   const items: GroundedBriefingItem[] = []
 
-  // 1. PHI / REI lockout check
+  // 1. PHI / REI lockout check (check all 3 activities: scout, graze, harvest)
+  const scoutClearance = checkFieldEntryClearance(input.farmId, fieldId, 'human_scout')
   const grazeClearance = checkFieldEntryClearance(input.farmId, fieldId, 'livestock_graze')
   const harvestClearance = checkFieldEntryClearance(input.farmId, fieldId, 'harvest')
-  if (!grazeClearance.cleared || !harvestClearance.cleared) {
-    const blocker = grazeClearance.blockingLockouts[0] ?? harvestClearance.blockingLockouts[0]
+  if (!scoutClearance.cleared || !grazeClearance.cleared || !harvestClearance.cleared) {
+    const blocker = scoutClearance.blockingLockouts[0] ?? grazeClearance.blockingLockouts[0] ?? harvestClearance.blockingLockouts[0]
     items.push({
       category: 'legal_lockout',
       severity: 'block',

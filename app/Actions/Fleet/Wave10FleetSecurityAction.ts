@@ -42,7 +42,7 @@ export const SwarmRouteAction = new Action({
     await rateLimit('fleet-swarm-route', 60).per('minute')
     const body = getBody(request)
     const fields = Array.isArray(body.fields) && body.fields.length > 0
-      ? body.fields
+      ? body.fields.slice(0, 200)
       : [
           { fieldId: 1, fieldName: 'Far East', lat: 48.66, lon: 12.24, hectares: 16 },
           { fieldId: 2, fieldName: 'Near Home', lat: 48.622, lon: 12.185, hectares: 12 },
@@ -112,8 +112,8 @@ export const FarmGovernanceAction = new Action({
     await rateLimit('security-governance', 60).per('minute')
     const body = getBody(request)
     const data = evaluateFarmGovernance({
-      leases: Array.isArray(body.leases) ? body.leases : [],
-      harvestShifts: Array.isArray(body.harvestShifts) ? body.harvestShifts : [],
+      leases: Array.isArray(body.leases) ? body.leases.slice(0, 200) : [],
+      harvestShifts: Array.isArray(body.harvestShifts) ? body.harvestShifts.slice(0, 200) : [],
     })
     return Response.json({ ok: true, data })
   },

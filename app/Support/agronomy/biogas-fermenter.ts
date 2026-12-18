@@ -25,6 +25,27 @@ export interface BiogasFermenterEvaluation {
 
 export function evaluateBiogasFermenter(input: BiogasFermenterInput): BiogasFermenterEvaluation {
   const alerts: string[] = []
+  const validRegime = input.regime === 'mesophilic' || input.regime === 'thermophilic'
+  const numericsOk = [
+    input.digesterTempC,
+    input.fosMgPerL,
+    input.tacMgPerL,
+    input.rawBiogasH2sPpm,
+    input.cleanedBiogasH2sPpm,
+    input.methanePct,
+    input.gasholderFillPct,
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+
+  if (!validRegime || !numericsOk) {
+    return {
+      fosTacRatio: 1,
+      biologyStatus: 'acidosis_crash_risk',
+      thermalStatus: 'drift_alert',
+      chpDesulfurizationSafe: false,
+      flareTriggerRecommended: true,
+      alerts: ['Fail-closed biogas safety interlock: unknown regime or non-finite digester/H2S/gasholder telemetry.'],
+    }
+  }
   const fosTacRatio = Number((Math.max(0, input.fosMgPerL) / Math.max(100, input.tacMgPerL)).toFixed(3))
 
   let biologyStatus: BiogasFermenterEvaluation['biologyStatus'] = 'optimal'

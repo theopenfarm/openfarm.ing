@@ -80,6 +80,7 @@ export const PumpHydraulicsAction = new Action({
       staticElevationHeadM: Number(body.staticElevationHeadM ?? 14),
       pipeLengthM: Number(body.pipeLengthM ?? 420),
       pipeInternalDiameterMm: Number(body.pipeInternalDiameterMm ?? 110),
+      hazenWilliamsC: body.hazenWilliamsC !== undefined ? Number(body.hazenWilliamsC) : undefined,
       electricalInputKw: Number(body.electricalInputKw ?? 24),
     })
     return Response.json({ ok: true, data })
@@ -110,13 +111,13 @@ export const NetworkThreatCheckAction = new Action({
     await rateLimit('security-network-threat', 60).per('minute')
     const body = getBody(request)
     const clientIp = body.xForwardedFor
-      ? resolveRightmostUntrustedIp(String(body.xForwardedFor), Array.isArray(body.trustedProxyCidrs) ? body.trustedProxyCidrs.map(String) : undefined)
+      ? resolveRightmostUntrustedIp(String(body.xForwardedFor), Array.isArray(body.trustedProxyCidrs) ? body.trustedProxyCidrs.slice(0, 100).map(String) : undefined)
       : String(body.clientIp ?? '198.51.100.10')
 
     const ipPolicy = evaluateHoldingIpAccess({
       clientIp,
-      allowCidrs: Array.isArray(body.allowCidrs) ? body.allowCidrs.map(String) : undefined,
-      denyCidrs: Array.isArray(body.denyCidrs) ? body.denyCidrs.map(String) : undefined,
+      allowCidrs: Array.isArray(body.allowCidrs) ? body.allowCidrs.slice(0, 100).map(String) : undefined,
+      denyCidrs: Array.isArray(body.denyCidrs) ? body.denyCidrs.slice(0, 100).map(String) : undefined,
     })
     const loginThreat = evaluateLoginAnomaly({
       distinctAccountsFailedByIp15m: Number(body.distinctAccountsFailedByIp15m ?? 0),

@@ -25,6 +25,24 @@ export interface WoodchipBiomassEvaluation {
 
 export function evaluateWoodchipBiomass(input: WoodchipBiomassInput): WoodchipBiomassEvaluation {
   const alerts: string[] = []
+  const numericsOk = [
+    input.moisturePct,
+    input.ashPct,
+    input.bulkVolumeSrm,
+    input.pileCoreTempC,
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+  if (!numericsOk) {
+    return {
+      iso17225Grade: 'below_standard',
+      lowerHeatingValueKwhPerKg: 0,
+      energyKwhPerSrm: 0,
+      totalStoredEnergyMwh: 0,
+      heatingOilEquivalentLiters: 0,
+      estimatedOilSavingsEur: 0,
+      selfHeatingFireRisk: 'spontaneous_combustion_risk',
+      alerts: ['Fail-closed woodchip bunker alarm: non-finite moisture, ash, volume, or core temperature telemetry.'],
+    }
+  }
   const w = Math.max(5, Math.min(65, input.moisturePct)) / 100
   // Dry wood LHV ~5.2 kWh/kg softwood, 5.0 kWh/kg hardwood; latent heat of water 0.68 kWh/kg
   const dryLhv = input.speciesGroup === 'spruce_softwood' ? 5.2 : 5.0

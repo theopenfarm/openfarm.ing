@@ -66,6 +66,7 @@ export const NoiseBudgetAction = new Action({
       aircraftSourceLwaDb: Number(body.aircraftSourceLwaDb ?? 86),
       distanceToNearestDwellingM: Number(body.distanceToNearestDwellingM ?? 120),
       localHour24: Number(body.localHour24 ?? 10),
+      flightMinutesPerDay: body.flightMinutesPerDay !== undefined ? Number(body.flightMinutesPerDay) : undefined,
       villageZone: (body.villageZone ?? 'mixed_rural_dorfgebiet') as 'pure_residential' | 'mixed_rural_dorfgebiet',
     })
     return Response.json({ ok: true, data })
@@ -115,7 +116,7 @@ export const MtlsVerifyAction = new Action({
     const body = getBody(request)
     const result = verifyDockMtlsPin({
       presentedSha256: String(body.presentedSha256 ?? ''),
-      pinnedSha256List: Array.isArray(body.pinnedSha256List) ? body.pinnedSha256List.map(String) : [],
+      pinnedSha256List: Array.isArray(body.pinnedSha256List) ? body.pinnedSha256List.slice(0, 64).map(String) : [],
       certNotAfterIso: body.certNotAfterIso ? String(body.certNotAfterIso) : undefined,
     })
     if (!result.valid) {
