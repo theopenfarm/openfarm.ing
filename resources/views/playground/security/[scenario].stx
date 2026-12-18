@@ -1,10 +1,13 @@
 <script server>
 const nodePath = require('node:path')
 const playground = await import(nodePath.join(process.cwd(), 'app/Support/security/playground.ts'))
+const herdingI18n = await import(nodePath.join(process.cwd(), 'app/Support/herding/i18n.ts'))
 
+const serveCtx = typeof globalThis === 'object' ? (globalThis as { __stxServeContext?: { locale?: string } }).__stxServeContext : null
+const activeLocale = herdingI18n.normalizeHerdingLocale(serveCtx?.locale)
 const slug = String((typeof params === 'object' && params && params.scenario) || '').replace(/[^a-z0-9-]/gi, '')
 const overrides = playground.parseSecurityPlaygroundOverrides(typeof query === 'object' && query ? query : undefined)
-const run = playground.securityPlaygroundRun(slug, overrides)
+const run = playground.securityPlaygroundRun(slug, overrides, activeLocale)
 
 if (!run) {
   if (typeof notFound === 'function')
@@ -21,12 +24,27 @@ else if (typeof setResponseHeader === 'function') {
   )
 }
 
-const title = run ? `${run.scenario.name} - Security playground - Open Farming` : 'Scenario not found - Open Farming'
-const description = run ? run.scenario.brief : 'That property security scenario does not exist.'
+const title = run ? `${run.scenario.name} - {t:securityPlayground.title} - Open Farming` : '{t:securityPlayground.notFoundTitle} - Open Farming'
+const description = run ? run.scenario.brief : '{t:securityPlayground.notFoundBody}'
 const activeNav = 'playground'
 const pagePath = `/playground/security/${slug}`
 const pageNoIndex = !run || Boolean(run.customized)
 const ogCard = 'features/intruder-detection'
+</script>
+
+<script client>
+import { mountSecurityPlayground } from '../../../functions/security-playground'
+
+let teardown: (() => void) | null = null
+
+onMount(() => {
+  teardown = mountSecurityPlayground()
+})
+
+onDestroy(() => {
+  teardown?.()
+  teardown = null
+})
 </script>
 
 @layout('layouts/site')

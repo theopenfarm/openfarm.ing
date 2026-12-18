@@ -91,6 +91,13 @@ onDestroy(() => {
     <button type="submit" class="flight-submit">{t:herdingPlayground.compareSubmit}</button>
   </form>
 
+  <div class="flex flex-wrap gap-2 items-center mt-3 text-[0.78rem]">
+    <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/compare?a=rotation&amp;b=upwind-gusts">{t:herdingPlayground.comparePresetWind}</a>
+    <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/compare?a=rotation&amp;b=brace-hill-gather">{t:herdingPlayground.comparePresetBrace}</a>
+    <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/compare?a=rotation&amp;b=equine-habituated">{t:herdingPlayground.comparePresetHorses}</a>
+    <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/compare?a=rotation&amp;b=muddy-gusty-slope">{t:herdingPlayground.comparePresetMuddy}</a>
+  </div>
+
   {{-- Synchronized lockstep playback bar --}}
   <div class="mt-5 p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] herd-player-row">
     <button
@@ -161,7 +168,7 @@ onDestroy(() => {
             <th class="pr-4 py-2">{t:herdingPlayground.colBoundary}</th>
             <th class="pr-4 py-2">A: {{ runA.world.name }}</th>
             <th class="pr-4 py-2">B: {{ runB.world.name }}</th>
-            <th class="py-2">Delta (B - A)</th>
+            <th class="py-2">{t:herdingPlayground.compareDeltaCol}</th>
           </tr>
         </thead>
         <tbody>

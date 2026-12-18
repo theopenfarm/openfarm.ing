@@ -226,6 +226,9 @@ export function mountHerdingPlayground(): () => void {
     loopOff: i18nDs.loopOff || 'Loop off',
     soundOn: i18nDs.soundOn || 'Sound active',
     soundOff: i18nDs.soundOff || 'Preview sound',
+    pickGate: i18nDs.pickGate || 'Click map to place gate',
+    pickGateActive: i18nDs.pickGateActive || 'Click paddock map now...',
+    robustnessLoading: i18nDs.robustnessLoading || 'Running deterministic 6-seed sweep...',
     inspectorAnimal: i18nDs.inspectorAnimal || 'Animal',
     inspectorMeanWalk: i18nDs.inspectorMeanWalk || 'Mean walk',
     inspectorPeakStress: i18nDs.inspectorPeakStress || 'Peak stress',
@@ -315,7 +318,11 @@ export function mountHerdingPlayground(): () => void {
   const printCertBtn = deck.querySelector<HTMLButtonElement>('[data-herd-print-cert]')
   const planBtn = deck.querySelector<HTMLButtonElement>('[data-herd-download-plan]')
   const gpxBtn = deck.querySelector<HTMLButtonElement>('[data-herd-download-gpx]')
+  const csvBtn = deck.querySelector<HTMLButtonElement>('[data-herd-download-csv]')
   const pngBtn = deck.querySelector<HTMLButtonElement>('[data-herd-download-png]')
+  const pickGateBtn = deck.querySelector<HTMLButtonElement>('[data-herd-pick-gate]')
+  const robustnessBtn = deck.querySelector<HTMLButtonElement>('[data-herd-robustness-btn]')
+  const robustnessOut = deck.querySelector<HTMLElement>('[data-herd-robustness-out]')
   const selectedHalo = svg.querySelector<SVGCircleElement>('[data-selected-halo="1"]')
   const inspectorEl = deck.querySelector<HTMLElement>('[data-herd-inspector]')
   const mapStage = deck.querySelector<HTMLElement>('[data-herd-map-stage]')
@@ -795,6 +802,60 @@ export function mountHerdingPlayground(): () => void {
     triggerDownload(`openfarming-herding-${slug}-seed-${seed}.gpx`, gpx, 'application/gpx+xml')
   })
 
+  // Formula-safe tick-by-tick telemetry CSV download
+  on(csvBtn, 'click', () => {
+    const slug = deck.dataset.herdSlug || 'scenario'
+    const seed = deck.dataset.herdSeed || 'default'
+    const safeCell = (val: string | number | boolean): string => {
+      const s = String(val)
+      const neutralized = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
+      return /[",\n\r]/.test(neutralized) ? `"${neutralized.replace(/"/g, '""')}"` : neutralized
+    }
+    const header = 'tick,clock,maneuver,altitude_m,standoff_m,mob_speed_ms,received_spl_db,peak_distress,arrived,speaker_active'
+    const lines = frames.map(f => [
+      f.tick,
+      f.clock,
+      f.maneuverLabel,
+      f.altitudeM.toFixed(1),
+      f.standoffM.toFixed(1),
+      f.mobSpeedMs.toFixed(2),
+      f.receivedSplDb.toFixed(1),
+      f.peakDistress.toFixed(2),
+      f.arrived,
+      f.speakerActive ? 1 : 0,
+    ].map(safeCell).join(','))
+    triggerDownload(`openfarming-herding-${slug}-seed-${seed}.csv`, `${[header, ...lines].join('\n')}\n`, 'text/csv;charset=utf-8')
+  })
+
+  // Interactive click-map-to-place-gate helper for Mission Lab
+  let pickingGate = false
+  on(pickGateBtn, 'click', () => {
+    pickingGate = !pickingGate
+    if (pickGateBtn) {
+      pickGateBtn.classList.toggle('is-active', pickingGate)
+      pickGateBtn.textContent = pickingGate ? L.pickGateActive : L.pickGate
+    }
+  })
+
+  // On-demand 6-seed deterministic Monte Carlo robustness proof fetch
+  on(robustnessBtn, 'click', () => {
+    if (!robustnessOut)
+      return
+    const slug = deck.dataset.herdSlug || 'rotation'
+    robustnessOut.textContent = L.robustnessLoading
+    void fetch(`/api/herding/playground/robustness?scenario=${encodeURIComponent(slug)}`, { headers: { Accept: 'application/json' } })
+      .then(r => r.json())
+      .then((data: { trials?: number, arrivedCount?: number, avgStockmanshipScore?: number, minStockmanshipScore?: number, worstClosestM?: number, worstPeakSplDb?: number, roadTrespasses?: number }) => {
+        if (!robustnessOut)
+          return
+        robustnessOut.textContent = `${data.arrivedCount ?? 0} / ${data.trials ?? 6} arrived · avg ${data.avgStockmanshipScore ?? 0}/100 (min ${data.minStockmanshipScore ?? 0}) · worst standoff ${data.worstClosestM ?? 0} m · worst SPL ${data.worstPeakSplDb ?? 0} dB(A) · road trespasses ${data.roadTrespasses ?? 0}`
+      })
+      .catch(() => {
+        if (robustnessOut)
+          robustnessOut.textContent = 'Unavailable right now.'
+      })
+  })
+
   // Localized printable TierSchG sec. 3 compliance certificate
   on(printCertBtn, 'click', () => {
     const audit = readAudit()
@@ -1018,6 +1079,27 @@ export function mountHerdingPlayground(): () => void {
   }
 
   on(svg, 'click', (event) => {
+    if (pickingGate && event instanceof MouseEvent) {
+      const rect = svg.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        const vx = -0.05 + ((event.clientX - rect.left) / rect.width) * 1.10
+        const vy = -0.05 + ((event.clientY - rect.top) / rect.height) * 1.10
+        const gx = clampVal(vx, 0.20, 0.80).toFixed(2)
+        const gy = clampVal(vy, 0.18, 0.82).toFixed(2)
+        const inX = deck.querySelector<HTMLInputElement>('input[name="gateX"]')
+        const inY = deck.querySelector<HTMLInputElement>('input[name="gateY"]')
+        if (inX)
+          inX.value = gx
+        if (inY)
+          inY.value = gy
+        pickingGate = false
+        if (pickGateBtn) {
+          pickGateBtn.classList.remove('is-active')
+          pickGateBtn.textContent = L.pickGate
+        }
+        return
+      }
+    }
     const target = event.target instanceof SVGCircleElement
       ? (event.target.classList.contains('herd-animal') ? event.target : null)
       : (event.target instanceof Element ? event.target.closest<SVGCircleElement>('.herd-animal') : null)

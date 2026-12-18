@@ -15,11 +15,16 @@ function esc(value: string): string {
     .replace(/"/g, '&quot;')
 }
 
+export type DiagramLocale = 'en' | 'de' | 'nl'
+
 /**
  * Three-step loop schematic: Scan (grid flight), Mark (detections), Treat (zones).
  */
-export function renderLoopDiagram(stage: 'scan' | 'mark' | 'treat', title: string): string {
+export function renderLoopDiagram(stage: 'scan' | 'mark' | 'treat', title: string, locale: DiagramLocale = 'en'): string {
   const fieldPoly = '18,22 214,14 226,96 28,104'
+  const scanLabel = locale === 'de' ? 'RTK-RASTER 1,0 CM/PX' : locale === 'nl' ? 'RTK-RASTER 1,0 CM/PX' : 'RTK GRID 1.0 CM/PX'
+  const markLabel = locale === 'de' ? 'KONFIDENZ >= 0,75' : locale === 'nl' ? 'ZEKERHEID >= 0,75' : 'CONFIDENCE >= 0.75'
+  const treatLabel = locale === 'de' ? 'ISOXML TEILBREITEN' : locale === 'nl' ? 'ISOXML SECTIEBESTURING' : 'ISOXML SECTION CONTROL'
 
   if (stage === 'scan') {
     return [
@@ -38,7 +43,7 @@ export function renderLoopDiagram(stage: 'scan' | 'mark' | 'treat', title: strin
       '<rect class="td-swath" x="112" y="34" width="32" height="22" rx="3"/>',
       '<circle class="td-drone-ring" cx="128" cy="45" r="9"/>',
       '<circle class="td-drone" cx="128" cy="45" r="3.6"/>',
-      '<text class="td-label" x="22" y="114">RTK GRID 1.0 CM/PX</text>',
+      `<text class="td-label" x="22" y="114">${esc(scanLabel)}</text>`,
       '</svg>',
     ].join('')
   }
@@ -64,7 +69,7 @@ export function renderLoopDiagram(stage: 'scan' | 'mark' | 'treat', title: strin
       '<circle class="td-dot" cx="118" cy="76" r="3.2"/>',
       // Crosshair on highest confidence target
       '<path class="td-crosshair" d="M 164 19 L 164 25 M 164 47 L 164 53 M 147 36 L 153 36 M 175 36 L 181 36"/>',
-      '<text class="td-label" x="22" y="114">CONFIDENCE &gt;= 0.75</text>',
+      `<text class="td-label" x="22" y="114">${esc(markLabel)}</text>`,
       '</svg>',
     ].join('')
   }
@@ -86,7 +91,7 @@ export function renderLoopDiagram(stage: 'scan' | 'mark' | 'treat', title: strin
     '<rect class="td-boom-off" x="44" y="96" width="152" height="5" rx="2"/>',
     '<rect class="td-boom-on" x="44" y="96" width="38" height="5" rx="2"/>',
     '<rect class="td-boom-on" x="142" y="96" width="44" height="5" rx="2"/>',
-    '<text class="td-label" x="22" y="114">ISOXML SECTION CONTROL</text>',
+    `<text class="td-label" x="22" y="114">${esc(treatLabel)}</text>`,
     '</svg>',
   ].join('')
 }
@@ -94,7 +99,12 @@ export function renderLoopDiagram(stage: 'scan' | 'mark' | 'treat', title: strin
 /**
  * Thermal dawn search schematic for wildlife detection before mowing.
  */
-export function renderThermalSearchDiagram(title: string): string {
+export function renderThermalSearchDiagram(title: string, locale: DiagramLocale = 'en'): string {
+  const thermalLabel = locale === 'de'
+    ? 'MORGEN-THERMIK  37,4 C  2 PINS LIVE'
+    : locale === 'nl'
+      ? 'OCHTEND-THERMIEK  37,4 C  2 PINS LIVE'
+      : 'DAWN THERMAL  37.4 C  2 PINS LIVE'
   return [
     `<svg class="tech-diagram" viewBox="0 0 240 104" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
     `<title>${esc(title)}</title>`,
@@ -111,7 +121,7 @@ export function renderThermalSearchDiagram(title: string): string {
     // GPS pin brackets
     '<path class="td-crosshair" d="M 52 24 L 58 24 M 52 24 L 52 30 M 84 48 L 78 48 M 84 48 L 84 42"/>',
     '<path class="td-crosshair" d="M 154 46 L 160 46 M 154 46 L 154 52 M 182 70 L 176 70 M 182 70 L 182 64"/>',
-    '<text class="td-label" x="10" y="99">DAWN THERMAL  37.4 C  2 PINS LIVE</text>',
+    `<text class="td-label" x="10" y="99">${esc(thermalLabel)}</text>`,
     '</svg>',
   ].join('')
 }
@@ -123,7 +133,12 @@ export function renderThermalSearchDiagram(title: string): string {
  * non-lethal aerial approach, hard minimum standoff circle, directional
  * acoustic wave arcs and spotlight cone. Strictly zero contact.
  */
-export function renderProtectionDiagram(title: string): string {
+export function renderProtectionDiagram(title: string, locale: DiagramLocale = 'en'): string {
+  const c = locale === 'de'
+    ? { block: 'GESCHÜTZTER SCHLAG', det: 'ERKANNT', standoff: 'MINDESTABSTAND / KEIN KONTAKT', foot: 'NUR SINNESREIZE: TON + LICHT  |  KEIN KONTAKT' }
+    : locale === 'nl'
+      ? { block: 'BESCHERMD PERCEEL', det: 'GEDETECTEERD', standoff: 'HARDE AFSTAND / GEEN CONTACT', foot: 'ALLEEN ZINTUIGSIGNALEN: GELUID + LICHT  |  GEEN CONTACT' }
+      : { block: 'PROTECTED BLOCK', det: 'DETECTED', standoff: 'HARD STANDOFF / NO CONTACT', foot: 'SENSORY CUES ONLY: AUDIO + LIGHT  |  ZERO CONTACT' }
   return [
     `<svg class="protection-diagram tech-diagram" viewBox="0 0 420 260" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
     `<title>${esc(title)}</title>`,
@@ -141,14 +156,14 @@ export function renderProtectionDiagram(title: string): string {
     '<circle class="td-stock" cx="92" cy="128" r="4"/>',
     '<circle class="td-stock" cx="120" cy="116" r="4"/>',
     '<circle class="td-stock" cx="106" cy="136" r="4"/>',
-    '<text class="td-label-muted" x="42" y="48">PROTECTED BLOCK</text>',
+    `<text class="td-label-muted" x="42" y="48">${esc(c.block)}</text>`,
     // Fixed thermal perimeter sensor on fence corner
     '<rect class="td-sensor" x="233" y="34" width="10" height="10" rx="2"/>',
     '<path class="td-sensor-fov" d="M 243 39 L 372 64 L 352 164 Z"/>',
     // Detected intrusion outside the fence
     '<circle class="td-intrusion-ring" cx="342" cy="118" r="14"/>',
     '<circle class="td-dot" cx="342" cy="118" r="4.5"/>',
-    '<text class="td-label" x="304" y="148">DETECTED</text>',
+    `<text class="td-label" x="304" y="148">${esc(c.det)}</text>`,
     // Varied non-lethal approach path from dock
     '<rect class="td-dock" x="44" y="178" width="16" height="16" rx="3"/>',
     '<text class="td-label-muted" x="66" y="190">DOCK</text>',
@@ -164,9 +179,9 @@ export function renderProtectionDiagram(title: string): string {
     '<circle class="td-drone" cx="264" cy="114" r="5"/>',
     // Retreat arrow away from fence
     '<path class="td-retreat" d="M 358 118 L 392 118 M 384 112 L 392 118 L 384 124"/>',
-    '<text class="td-label" x="254" y="174">HARD STANDOFF / NO CONTACT</text>',
+    `<text class="td-label" x="254" y="174">${esc(c.standoff)}</text>`,
     // Footer telemetry strip
-    '<text class="td-label-muted" x="210" y="246" text-anchor="middle">SENSORY CUES ONLY: AUDIO + LIGHT  |  ZERO CONTACT</text>',
+    `<text class="td-label-muted" x="210" y="246" text-anchor="middle">${esc(c.foot)}</text>`,
     '</svg>',
   ].join('')
 }
@@ -232,13 +247,40 @@ export function renderIntruderDetectionDiagram(title: string): string {
  * Explains visually why scouting, wildlife rescue, automated herding and
  * non-lethal protection share one open airframe and swap payloads per job.
  */
-export function renderPayloadMatrixDiagram(title: string): string {
-  const payloads = [
-    { x: 18, label: 'RGB 1 CM/PX', sub: 'Weeds, yield, map' },
-    { x: 162, label: '5-BAND MS', sub: 'Disease, N, soil' },
-    { x: 306, label: 'THERMAL', sub: 'Wildlife, security' },
-    { x: 450, label: 'AUDIO + SPOT', sub: 'Herding, deter' },
-  ]
+export function renderPayloadMatrixDiagram(title: string, locale: DiagramLocale = 'en'): string {
+  const c = locale === 'de'
+    ? {
+        airframe: 'GEMEINSAME RTK-PLATTFORM',
+        bay: 'SCHNELLWECHSEL-NUTZLASTSCHACHT',
+        payloads: [
+          { x: 18, label: 'RGB 1 CM/PX', sub: 'Unkraut, Bestand' },
+          { x: 162, label: '5-BAND MS', sub: 'Krankheit, N, Boden' },
+          { x: 306, label: 'THERMIK', sub: 'Wild, Schutz' },
+          { x: 450, label: 'TON + LICHT', sub: 'Hüten, Abwehr' },
+        ],
+      }
+    : locale === 'nl'
+      ? {
+          airframe: 'GEDEELD RTK-PLATFORM',
+          bay: 'SNELWISSEL-NUTTIGE-LAST',
+          payloads: [
+            { x: 18, label: 'RGB 1 CM/PX', sub: 'Onkruid, opkomst' },
+            { x: 162, label: '5-BAND MS', sub: 'Ziekte, N, bodem' },
+            { x: 306, label: 'THERMIEK', sub: 'Wild, bewaking' },
+            { x: 450, label: 'GELUID + LICHT', sub: 'Drijven, afweren' },
+          ],
+        }
+      : {
+          airframe: 'SHARED RTK AIRFRAME',
+          bay: 'QUICK-RELEASE PAYLOAD BAY',
+          payloads: [
+            { x: 18, label: 'RGB 1 CM/PX', sub: 'Weeds, yield, map' },
+            { x: 162, label: '5-BAND MS', sub: 'Disease, N, soil' },
+            { x: 306, label: 'THERMAL', sub: 'Wildlife, security' },
+            { x: 450, label: 'AUDIO + SPOT', sub: 'Herding, deter' },
+          ],
+        }
+  const payloads = c.payloads
 
   const parts: string[] = [
     `<svg class="tech-diagram" viewBox="0 0 584 214" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
@@ -248,8 +290,8 @@ export function renderPayloadMatrixDiagram(title: string): string {
     '<rect class="td-field" x="176" y="22" width="232" height="44" rx="6"/>',
     '<circle class="td-drone" cx="204" cy="44" r="5"/>',
     '<circle class="td-drone-ring" cx="204" cy="44" r="11"/>',
-    '<text class="td-label" x="226" y="40">SHARED RTK AIRFRAME</text>',
-    '<text class="td-label-muted" x="226" y="54">QUICK-RELEASE PAYLOAD BAY</text>',
+    `<text class="td-label" x="226" y="40">${esc(c.airframe)}</text>`,
+    `<text class="td-label-muted" x="226" y="54">${esc(c.bay)}</text>`,
     // Distribution rail
     '<line class="td-fence" x1="292" y1="66" x2="292" y2="96"/>',
     '<line class="td-fence" x1="80" y1="96" x2="512" y2="96"/>',

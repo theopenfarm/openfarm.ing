@@ -7,8 +7,10 @@
 
 import type { Envelope, LivestockSpecies } from './envelope'
 import type { HerdingLocale } from './i18n'
+import type { SimState, World } from './sim'
 import { DEFAULT_AIRFRAME_ACOUSTICS, SPECIES_AUDIOMETRIC_OFFSET_DB } from './acoustics'
-import { clamp } from './geometry'
+import { elevationAtM } from './environment'
+import { clamp, vec } from './geometry'
 
 function esc(value: string): string {
   return value
@@ -562,6 +564,93 @@ export function renderScoreGauge(score: number, status: string, locale: HerdingL
     ` stroke-dasharray="${dash.toFixed(2)} ${gap.toFixed(2)}" transform="rotate(-90 48 48)"/>`,
     `<text class="herd-gauge-num" x="48" y="48" text-anchor="middle" dominant-baseline="central">${safeScore}</text>`,
     '<text class="herd-gauge-sub" x="48" y="66" text-anchor="middle">/ 100</text>',
+    '</svg>',
+  ])
+}
+
+/**
+ * Longitudinal terrain elevation cross-section showing ground contour height
+ * alongside aircraft AGL flight altitude along the drive corridor.
+ */
+export function renderTerrainProfileDiagram(
+  world: World,
+  frames: readonly SimState[],
+  locale: HerdingLocale = 'en',
+): string {
+  const w = 600
+  const h = 112
+  const padL = 36
+  const padR = 16
+  const padT = 18
+  const padB = 22
+  const plotW = w - padL - padR
+  const plotH = h - padT - padB
+
+  const samples = 24
+  const groundPts: { x: number, elevM: number }[] = []
+  let minElev = 0
+  let maxElev = 10
+  for (let i = 0; i <= samples; i++) {
+    const frac = i / samples
+    const fx = 0.08 + frac * 0.84
+    const fy = world.gate.y
+    const elev = elevationAtM(
+      vec(fx, fy),
+      world.metresPerUnit,
+      world.terrainFeatures,
+      world.terrainSlopeDeg,
+      world.fromBlock,
+      world.toBlock,
+    )
+    groundPts.push({ x: frac, elevM: elev })
+    minElev = Math.min(minElev, elev)
+    maxElev = Math.max(maxElev, elev)
+  }
+
+  const dronePts = frames.map((f) => {
+    const gElev = elevationAtM(
+      f.drone,
+      world.metresPerUnit,
+      world.terrainFeatures,
+      world.terrainSlopeDeg,
+      world.fromBlock,
+      world.toBlock,
+    )
+    const totalZ = gElev + f.altitudeM
+    maxElev = Math.max(maxElev, totalZ)
+    return { frac: clamp((f.drone.x - 0.08) / 0.84, 0, 1), z: totalZ }
+  })
+
+  const span = Math.max(maxElev - minElev, 20)
+  const yOf = (z: number) => padT + plotH - ((z - minElev) / span) * plotH
+  const xOf = (frac: number) => padL + frac * plotW
+
+  const groundLine = groundPts.map(p => `${xOf(p.x).toFixed(1)},${yOf(p.elevM).toFixed(1)}`).join(' ')
+  const groundFill = `${padL.toFixed(1)},${(padT + plotH).toFixed(1)} ${groundLine} ${(padL + plotW).toFixed(1)},${(padT + plotH).toFixed(1)}`
+  const droneLine = dronePts.map(p => `${xOf(p.frac).toFixed(1)},${yOf(p.z).toFixed(1)}`).join(' ')
+  const gateFrac = clamp((world.gate.x - 0.08) / 0.84, 0, 1)
+  const gateX = xOf(gateFrac)
+
+  const copy = locale === 'de'
+    ? { title: 'Gelände- und Höhenprofil über Grund', ground: 'Gelände', aircraft: 'Flughöhe', gate: 'Tor' }
+    : locale === 'nl'
+      ? { title: 'Terrein- en hoogteprofiel boven grond', ground: 'Terrein', aircraft: 'Vlieghoogte', gate: 'Hek' }
+      : { title: 'Longitudinal terrain and aircraft AGL profile', ground: 'Ground', aircraft: 'Aircraft AGL', gate: 'Gate' }
+
+  return compactSvg([
+    `<svg class="herd-schematic tech-diagram" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${esc(copy.title)}</title>`,
+    `<rect class="td-map-plate" x="2" y="2" width="${w - 4}" height="${h - 4}" rx="8"/>`,
+    `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" class="td-axis"/>`,
+    `<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" class="td-axis"/>`,
+    `<polygon points="${groundFill}" class="td-band-soft"/>`,
+    `<polyline points="${groundLine}" fill="none" class="td-outline"/>`,
+    `<line x1="${gateX.toFixed(1)}" y1="${padT}" x2="${gateX.toFixed(1)}" y2="${padT + plotH}" class="td-divider"/>`,
+    `<polyline points="${droneLine}" fill="none" class="td-flight"/>`,
+    `<text class="td-label-muted" x="${padL - 4}" y="${padT + 6}" text-anchor="end">${Math.round(maxElev)}m</text>`,
+    `<text class="td-label-muted" x="${padL - 4}" y="${padT + plotH}" text-anchor="end">${Math.round(minElev)}m</text>`,
+    `<text class="td-label-muted" x="${gateX.toFixed(1)}" y="${h - 6}" text-anchor="middle">${esc(copy.gate)}</text>`,
+    `<text class="td-label" x="${padL + 6}" y="13">${esc(copy.aircraft)} / ${esc(copy.ground)}</text>`,
     '</svg>',
   ])
 }

@@ -1,9 +1,12 @@
 <script server>
 const nodePath = require('node:path')
 const playground = await import(nodePath.join(process.cwd(), 'app/Support/security/playground.ts'))
+const herdingI18n = await import(nodePath.join(process.cwd(), 'app/Support/herding/i18n.ts'))
 
+const serveCtx = typeof globalThis === 'object' ? (globalThis as { __stxServeContext?: { locale?: string } }).__stxServeContext : null
+const activeLocale = herdingI18n.normalizeHerdingLocale(serveCtx?.locale)
 const overrides = playground.parseSecurityPlaygroundOverrides(typeof query === 'object' && query ? query : undefined)
-const run = playground.securityPlaygroundRun(playground.DEFAULT_SECURITY_SCENARIO, overrides)
+const run = playground.securityPlaygroundRun(playground.DEFAULT_SECURITY_SCENARIO, overrides, activeLocale)
 
 if (run && typeof setResponseHeader === 'function') {
   setResponseHeader(
@@ -14,12 +17,27 @@ if (run && typeof setResponseHeader === 'function') {
   )
 }
 
-const title = 'Property security playground - Open Farming'
-const description = 'Interactive deterministic farm and property security simulator. Inspect multi-sensor fusion, observation-only standoff, guardian-dog awareness, OFR-1 rover fallback, and GDPR privacy masks.'
+const title = '{t:securityPlayground.title} - Open Farming'
+const description = '{t:securityPlayground.lede}'
 const activeNav = 'playground'
 const pagePath = '/playground/security'
 const pageNoIndex = Boolean(run && run.customized)
 const ogCard = 'features/intruder-detection'
+</script>
+
+<script client>
+import { mountSecurityPlayground } from '../../functions/security-playground'
+
+let teardown: (() => void) | null = null
+
+onMount(() => {
+  teardown = mountSecurityPlayground()
+})
+
+onDestroy(() => {
+  teardown?.()
+  teardown = null
+})
 </script>
 
 @layout('layouts/site')

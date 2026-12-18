@@ -1,13 +1,18 @@
 import { describe, expect, test } from 'bun:test'
+import { renderLoopDiagram, renderPayloadMatrixDiagram, renderProtectionDiagram, renderThermalSearchDiagram } from '../../app/Support/diagrams'
 import { directivityAdjustmentDb, dopplerPitchFactor } from '../../app/Support/herding/acoustics'
 import { gateCrowdDensityPerM2 } from '../../app/Support/herding/distress'
 import { hasTerrainLineOfSight } from '../../app/Support/herding/environment'
 import { buildGpxTrack, buildMoveGpxTrack, buildMoveQgcPlan, buildQGroundControlPlan } from '../../app/Support/herding/mavlink'
+import { renderMovePreviewSvg } from '../../app/Support/herding/moves'
+import { upcomingCorridorBendDeg } from '../../app/Support/herding/pilot'
 import { corridorClearanceM, planCorridor } from '../../app/Support/herding/planner'
 import { parsePlaygroundOverrides, playgroundRun, runScenario } from '../../app/Support/herding/playground'
 import { scenario } from '../../app/Support/herding/scenarios'
 import { worldEnvelope } from '../../app/Support/herding/sim'
 import { scoreMoveOutcome } from '../../app/Support/herding/welfare-report'
+import { securityPlaygroundRun } from '../../app/Support/security/playground'
+import { publicDiscoveryPaths } from '../../app/Support/site-discovery'
 
 describe('Wave A: complete EN / DE / NL herding playground localization', () => {
   test('localizes scenario copy, verdicts, compliance metrics, readings, and SVG maps for DE and NL without em-dashes', () => {
@@ -259,5 +264,62 @@ describe('Round 2 Waves B, C & E: acoustics, LOS, gate density, new canonical sc
     })
     expect(gpx).toContain('<gpx version="1.1"')
     expect(gpx).toContain('<trkpt lat="')
+  })
+})
+
+describe('Round 3 Waves 1-5: wildlife scenario, terrain profile, localized security/diagrams, dashboard preview & sitemap', () => {
+  test('wildlife-predator-alert arrives 44/44 at 100/100 and upcomingCorridorBendDeg detects 90 deg laneway bends', () => {
+    const wildlife = playgroundRun('wildlife-predator-alert')!
+    expect(wildlife.status).toBe('arrived')
+    expect(wildlife.arrived).toBe(44)
+    expect(wildlife.stockmanshipScore).toBe(100)
+    expect(wildlife.tierSchGCompliant).toBe(true)
+
+    const bend = upcomingCorridorBendDeg(
+      { points: [[0.2, 0.5], [0.5, 0.5], [0.5, 0.8]], width: 0.08 },
+      { x: 0.35, y: 0.5 },
+    )
+    expect(Math.round(bend)).toBe(90)
+  })
+
+  test('renders terrain elevation cross-section, localizes density units, parses footing, and advertises /playground/herding/compare in sitemap', () => {
+    const ridgeDe = playgroundRun('rolling-ridge-chain', undefined, 'de')!
+    expect(ridgeDe.terrainProfileSvg).toContain('<svg')
+    expect(ridgeDe.terrainProfileSvg).toContain('Flughöhe')
+    const densityCheck = ridgeDe.complianceChecks.find(c => c.measured.includes('Tiere/m2'))
+    expect(densityCheck).toBeDefined()
+
+    const ov = parsePlaygroundOverrides({ footing: 'muddy', gateX: '0.48', gateY: '0.52' })
+    expect(ov?.footing).toBe('muddy')
+
+    const paths = publicDiscoveryPaths()
+    expect(paths).toContain('/playground/herding/compare')
+    expect(paths).toContain('/de/playground/herding/compare')
+    expect(paths).toContain('/nl/playground/herding/compare')
+    expect(paths).toContain('/playground/herding/wildlife-predator-alert')
+  })
+
+  test('localizes Security Playground scenarios & homepage engineering diagrams in DE and NL without em-dashes', () => {
+    const secDe = securityPlaygroundRun('yard-intruder-diesel', {}, 'de')!
+    const secNl = securityPlaygroundRun('yard-intruder-diesel', {}, 'nl')!
+    expect(secDe.scenario.name).toContain('Dieseldiebstahl')
+    expect(secNl.scenario.name).toContain('dieseldiefstal')
+    expect(secDe.scenario.brief).not.toMatch(/[—–]/)
+    expect(secNl.scenario.brief).not.toMatch(/[—–]/)
+
+    expect(renderLoopDiagram('treat', 'T', 'de')).toContain('ISOXML TEILBREITEN')
+    expect(renderThermalSearchDiagram('T', 'nl')).toContain('OCHTEND-THERMIEK')
+    expect(renderProtectionDiagram('T', 'de')).toContain('GESCHÜTZTER SCHLAG')
+    expect(renderPayloadMatrixDiagram('T', 'nl')).toContain('GEDEELD RTK-PLATFORM')
+
+    const preview = renderMovePreviewSvg(
+      JSON.stringify({ points: [[0.2, 0.5], [0.5, 0.5], [0.8, 0.5]], gate: { x: 0.5, y: 0.5 } }),
+      JSON.stringify([]),
+      'West',
+      'East',
+    )
+    expect(preview).toContain('<svg')
+    expect(preview).toContain('West')
+    expect(preview).toContain('East')
   })
 })

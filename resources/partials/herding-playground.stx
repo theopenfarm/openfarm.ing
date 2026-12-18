@@ -26,6 +26,9 @@
     data-loop-off="{t:herdingPlayground.loopOff}"
     data-sound-on="{t:herdingPlayground.soundOn}"
     data-sound-off="{t:herdingPlayground.soundOff}"
+    data-pick-gate="{t:herdingPlayground.pickGateBtn}"
+    data-pick-gate-active="{t:herdingPlayground.pickGateActive}"
+    data-robustness-loading="{t:herdingPlayground.robustnessLoading}"
     data-inspector-animal="{t:herdingPlayground.inspectorAnimal}"
     data-inspector-mean-walk="{t:herdingPlayground.inspectorMeanWalk}"
     data-inspector-peak-stress="{t:herdingPlayground.inspectorPeakStress}"
@@ -364,6 +367,15 @@
             </label>
 
             <label class="herd-lab-field">
+              <span>{t:herdingPlayground.labFooting}</span>
+              <select name="footing" class="flight-input">
+                <option value="dry" @if (run.lab.footing === 'dry') selected @endif>{t:herdingPlayground.footingDry}</option>
+                <option value="wet" @if (run.lab.footing === 'wet') selected @endif>{t:herdingPlayground.footingWet}</option>
+                <option value="muddy" @if (run.lab.footing === 'muddy') selected @endif>{t:herdingPlayground.footingMuddy}</option>
+              </select>
+            </label>
+
+            <label class="herd-lab-field">
               <span>{t:herdingPlayground.labSeed}</span>
               <input type="number" name="seed" min="1" max="999999999" step="1" value="{{ run.lab.seed }}" class="flight-input telemetry">
             </label>
@@ -380,6 +392,7 @@
 
             <div class="herd-lab-actions">
               <button type="submit" class="flight-submit">{t:herdingPlayground.labRunBtn}</button>
+              <button type="button" class="herd-mini-btn" data-herd-pick-gate="1">{t:herdingPlayground.pickGateBtn}</button>
               <a href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}" class="herd-reset-link">{t:herdingPlayground.labResetBtn}</a>
             </div>
             <div class="flex flex-wrap gap-2 items-center pt-2 w-full text-[0.76rem] border-[var(--line-soft)] border-t">
@@ -465,6 +478,10 @@
               <button type="button" class="herd-mini-btn" data-herd-download-gpx="1" title="{t:herdingPlayground.downloadGpxTitle}">
                 <i class="i-hugeicons-route-01" aria-hidden="true"></i>
                 <span>{t:herdingPlayground.downloadGpx}</span>
+              </button>
+              <button type="button" class="herd-mini-btn" data-herd-download-csv="1" title="{t:herdingPlayground.downloadCsvTitle}">
+                <i class="i-hugeicons-file-01" aria-hidden="true"></i>
+                <span>{t:herdingPlayground.downloadCsv}</span>
               </button>
               <button type="button" class="herd-mini-btn" data-herd-download-png="1" title="{t:herdingPlayground.savePngTitle}">
                 <i class="i-hugeicons-image-download" aria-hidden="true"></i>
@@ -554,6 +571,23 @@
             {t:herdingPlayground.telemetryCaption}
           </figcaption>
         </figure>
+
+        @if (run.terrainProfileSvg)
+          <figure class="m-0 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+            <h3 class="mb-2 text-[0.95rem]">{t:herdingPlayground.terrainProfileTitle}</h3>
+            {!! run.terrainProfileSvg !!}
+          </figure>
+        @endif
+
+        <details class="p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-robustness="1">
+          <summary class="flex gap-2 items-center justify-between font-semibold text-[0.88rem] cursor-pointer">
+            <span>{t:herdingPlayground.robustnessSummary}</span>
+          </summary>
+          <div class="mt-3 space-y-2.5 text-[0.82rem] text-[var(--text-2)]">
+            <button type="button" class="herd-mini-btn" data-herd-robustness-btn="1">{t:herdingPlayground.robustnessRunBtn}</button>
+            <div class="telemetry" data-herd-robustness-out="1" aria-live="polite"></div>
+          </div>
+        </details>
 
         {{-- Interactive Stockdog Maneuver Black-Box Timeline --}}
         @if (run.timelineEntries && run.timelineEntries.length > 0)

@@ -131,6 +131,10 @@ const SCENARIO_COPY: Record<'de' | 'nl', Record<string, LocalizedScenarioCopy>> 
       name: 'Leise RTH-Rückkehr bei Akkureserve',
       brief: 'Die Drohne startet mit geringer Restladung und erreicht unterwegs ihre windkorrigierte RTH-Reserve. Statt über die Herde heimzufliegen, stoppt sie sauber und kehrt weiträumig leise zum Dock zurück.',
     },
+    'wildlife-predator-alert': {
+      name: 'Wildtier-Alarm nahe Lämmerherde',
+      brief: 'Ein Wildtier kreuzt mitten im Umtrieb den Nordrand der Weide. Die Drohne steigt still in die Warteposition bis die Störung vorüber ist und führt alle Mutterschafe mit Lämmern ruhig weiter.',
+    },
   },
   nl: {
     'rotation': {
@@ -236,6 +240,10 @@ const SCENARIO_COPY: Record<'de' | 'nl', Record<string, LocalizedScenarioCopy>> 
     'quiet-rth-failsafe': {
       name: 'Stille RTH-terugkeer op accureserve',
       brief: 'De drone start met beperkte acculading en bereikt onderweg zijn windgecorrigeerde RTH-reserve. In plaats van over de koppel terug te vliegen, stopt hij netjes en keert ruim om het vee terug.',
+    },
+    'wildlife-predator-alert': {
+      name: 'Wildalarm bij ooien met lammeren',
+      brief: 'Een wild dier passeert halverwege langs de noordrand van het perceel. De drone klimt stil in wachtpositie tot de rust terugkeert en rondt het verweiden daarna zonder lammerscheiding af.',
     },
   },
 }

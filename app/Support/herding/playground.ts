@@ -25,6 +25,7 @@ import {
   renderControlLoopDiagram,
   renderSafetyLadderDiagram,
   renderScoreGauge,
+  renderTerrainProfileDiagram,
   renderVerticalPressureDiagram,
 } from './diagrams'
 import { clamp, pointInRing, vec } from './geometry'
@@ -165,6 +166,7 @@ export interface PlaygroundLabState {
   slopeDeg: number
   skittishPct: number
   fleet: boolean
+  footing: 'dry' | 'wet' | 'muddy'
   seed: number
   gateX: number
   gateY: number
@@ -196,6 +198,8 @@ export interface PlaygroundRun {
   trace: string
   /** Stacked 4-lane calibrated telemetry strip chart for the playground. */
   instrumentTrace: string
+  /** Optional longitudinal terrain & AGL profile diagram on sloped/hilly worlds. */
+  terrainProfileSvg?: string
   readings: Reading[]
   /** How long the modelled move took. */
   driveMinutes: number
@@ -305,8 +309,8 @@ const SCENARIO_TRACKS: readonly { id: string, title: string, summary: string, sl
   {
     id: 'safety',
     title: 'Brace, yields & refusals',
-    summary: 'Human/dog yields, corner-tucked lambing mobs, downhill Brace gathers, battery/quiet-hour fail-safes, and safe stops under limits.',
-    slugs: ['human-and-dog', 'corner-pinned-ewes', 'brace-hill-gather', 'quiet-rth-failsafe', 'must-abort', 'closed-gate'],
+    summary: 'Human/dog and wildlife yields, corner-tucked lambing mobs, downhill Brace gathers, battery/quiet-hour fail-safes, and safe stops under limits.',
+    slugs: ['human-and-dog', 'wildlife-predator-alert', 'corner-pinned-ewes', 'brace-hill-gather', 'quiet-rth-failsafe', 'must-abort', 'closed-gate'],
   },
 ]
 
@@ -551,6 +555,8 @@ export interface PlaygroundRunOptions {
   skittishPct?: number
   /** Optional cooperative two-drone Brace mode override. */
   fleet?: boolean
+  /** Optional ground footing override (`dry`, `wet`, `muddy`). */
+  footing?: 'dry' | 'wet' | 'muddy'
   /** Optional custom gate X coordinate (`0.2..0.8`). */
   gateX?: number
   /** Optional custom gate Y coordinate (`0.18..0.82`). */
@@ -638,6 +644,10 @@ export function parsePlaygroundOverrides(rawQuery: Record<string, unknown> | nul
     else if (rawFleet === '0' || rawFleet === 'false' || rawFleet === 'single')
       opts.fleet = false
   }
+
+  const rawFooting = typeof rawQuery.footing === 'string' ? rawQuery.footing.trim().toLowerCase() : ''
+  if (rawFooting === 'dry' || rawFooting === 'wet' || rawFooting === 'muddy')
+    opts.footing = rawFooting
 
   const gateX = parseBoundedNumber(rawQuery.gateX, 0.2, 0.8, false, 2)
   if (gateX != null)
@@ -789,6 +799,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   const baseSlope = Number((baseWorld.terrainSlopeDeg ?? 0).toFixed(1))
   const baseSkittishPct = Math.round((baseWorld.skittish ?? 0) * 100)
   const baseFleet = Boolean(baseWorld.fleet)
+  const baseFooting: 'dry' | 'wet' | 'muddy' = baseWorld.footing === 'wet' || baseWorld.footing === 'muddy' ? baseWorld.footing : 'dry'
   const baseGateX = Number(baseWorld.gate.x.toFixed(2))
   const baseGateY = Number(baseWorld.gate.y.toFixed(2))
 
@@ -799,6 +810,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   const activeSlopeDeg = options?.slopeDeg != null ? Number(clamp(options.slopeDeg, -10, 10).toFixed(1)) : baseSlope
   const activeSkittishPct = options?.skittishPct != null ? Math.round(clamp(options.skittishPct, 0, 35)) : baseSkittishPct
   const activeFleet = options?.fleet != null ? options.fleet : baseFleet
+  const activeFooting: 'dry' | 'wet' | 'muddy' = options?.footing ?? baseFooting
   const activeGateX = options?.gateX != null ? Number(clamp(options.gateX, 0.2, 0.8).toFixed(2)) : baseGateX
   const activeGateY = options?.gateY != null ? Number(clamp(options.gateY, 0.18, 0.82).toFixed(2)) : baseGateY
 
@@ -811,6 +823,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     || Math.abs(activeSlopeDeg - baseSlope) > 0.05
     || activeSkittishPct !== baseSkittishPct
     || activeFleet !== baseFleet
+    || activeFooting !== baseFooting
     || Math.abs(activeGateX - baseGateX) > 0.015
     || Math.abs(activeGateY - baseGateY) > 0.015
 
@@ -822,7 +835,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   }
 
   const simKey = isCustom
-    ? `${slug}:${activeSeed}:${formation}:${activeHead}:${activeProfile}:${activeSpecies}:${activeWindMs}:${activeSlopeDeg}:${activeSkittishPct}:${activeFleet ? 1 : 0}:${activeGateX}:${activeGateY}`
+    ? `${slug}:${activeSeed}:${formation}:${activeHead}:${activeProfile}:${activeSpecies}:${activeWindMs}:${activeSlopeDeg}:${activeSkittishPct}:${activeFleet ? 1 : 0}:${activeFooting}:${activeGateX}:${activeGateY}`
     : slug
   const customKey = isCustom ? `${locale}:${simKey}` : ''
 
@@ -857,6 +870,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
         terrainSlopeDeg: activeSlopeDeg !== 0 ? activeSlopeDeg : undefined,
         skittish: activeSkittishPct > 0 ? activeSkittishPct / 100 : undefined,
         fleet: activeFleet || undefined,
+        footing: activeFooting !== 'dry' ? activeFooting : undefined,
         gate: (Math.abs(activeGateX - baseGateX) > 0.015 || Math.abs(activeGateY - baseGateY) > 0.015)
           ? vec(activeGateX, activeGateY)
           : baseWorld.gate,
@@ -986,9 +1000,12 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     timeline,
   )
 
+  const densityUnit = locale === 'de' ? 'Tiere/m2' : locale === 'nl' ? 'dieren/m2' : 'head/m2'
   const localizedChecks: ComplianceCheck[] = report.checks.map(check => ({
     ...check,
     metric: localizedComplianceMetric(check.metric, locale),
+    measured: check.measured.replace(/\bhead\/m2\b/g, densityUnit),
+    limit: check.limit.replace(/\bhead\/m2\b/g, densityUnit),
   }))
   const localizedFlags: HealthFlag[] = report.healthFlags.map(flag => ({
     ...flag,
@@ -1187,6 +1204,11 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     },
   )
 
+  const hasTerrainProfile = Boolean((world.terrainFeatures && world.terrainFeatures.length > 0) || Math.abs(world.terrainSlopeDeg ?? 0) >= 3)
+  const terrainProfileSvg = hasTerrainProfile
+    ? renderTerrainProfileDiagram(world, sampled, locale)
+    : undefined
+
   const diagrams: PlaygroundDiagrams = {
     controlLoop: renderControlLoopDiagram(undefined, locale),
     verticalPressure: renderVerticalPressureDiagram(envelope, peakAltitude, peakSplDb, undefined, locale),
@@ -1335,6 +1357,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
       },
     ),
     instrumentTrace,
+    ...(terrainProfileSvg ? { terrainProfileSvg } : {}),
     readings,
     driveMinutes: Number(last.driveMinutes.toFixed(2)),
     totalSeconds,
@@ -1391,6 +1414,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
       slopeDeg: activeSlopeDeg,
       skittishPct: activeSkittishPct,
       fleet: activeFleet,
+      footing: activeFooting,
       seed: activeSeed,
       gateX: activeGateX,
       gateY: activeGateY,

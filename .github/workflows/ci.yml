@@ -322,6 +322,10 @@ jobs:
           set -euo pipefail
           for path in \
             / \
+            /de \
+            /nl \
+            /field-report \
+            /pricing \
             /playground/herding \
             /playground/herding/rotation \
             /playground/herding/road-hazard \
@@ -330,11 +334,16 @@ jobs:
             /playground/herding/equine-habituated \
             /playground/herding/muddy-gusty-slope \
             /playground/herding/quiet-rth-failsafe \
+            /playground/herding/wildlife-predator-alert \
             /playground/herding/spooked \
             /playground/herding/must-abort \
             /playground/herding/compare \
             /playground/security \
+            /de/playground/security \
+            /nl/playground/security \
             /playground/agronomy \
+            /de/playground/agronomy \
+            /nl/playground/agronomy \
             /de/playground/herding \
             /de/playground/herding/rolling-ridge-chain \
             /de/playground/herding/compare \

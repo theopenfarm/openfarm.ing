@@ -606,9 +606,9 @@ describe('shareholder playground payload, custom mission lab, and telemetry', ()
     expect(custom.map).toContain('WIND 3.5 M/S')
   })
 
-  it('earns 100/100 Stockmanship across all 23 finishing scenarios and reports 100% mobile arrival on lame-straggler', () => {
+  it('earns 100/100 Stockmanship across all 24 finishing scenarios and reports 100% mobile arrival on lame-straggler', () => {
     const finishing = scenarios.filter(w => w.slug !== 'must-abort' && w.slug !== 'closed-gate' && w.slug !== 'quiet-rth-failsafe')
-    expect(finishing.length).toBe(23)
+    expect(finishing.length).toBe(24)
 
     for (const world of finishing) {
       const page = playgroundRun(world.slug)!

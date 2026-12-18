@@ -37,17 +37,40 @@ let advisories = []
 if (farm) {
   try {
     const rows = await Herd.where('farm_id', farm.id).orderBy('name').get()
-    mobs = rows.map(row => ({
-      id: Number(row.id),
-      name: String(row.name ?? ''),
-      head: Number(row.head_count ?? 0),
-      profile: String(row.pressure_profile ?? 'standard'),
-      species: String(row.species ?? 'cattle'),
-      birthing: Boolean(row.birthing_active),
-      observedFlightZoneM: Number(row.observed_flight_zone_m ?? 0),
-      calmMovesCompleted: Number(row.calm_moves_completed ?? 0),
-      habituated: Boolean(row.drone_habituated),
-    }))
+    const lockedFieldIds = new Set(activeGrazingLocks.map(l => Number(l.fieldId)))
+    mobs = rows.map((row) => {
+      const id = Number(row.id)
+      const currentFieldId = Number(row.field_id ?? 0)
+      const mobMoves = all.filter(m => m.herdId === id)
+      const scoredMoves = mobMoves.filter(m => Number(m.stockmanshipScore ?? 0) > 0)
+      const avgScore = scoredMoves.length > 0
+        ? Math.round(scoredMoves.reduce((sum, m) => sum + Number(m.stockmanshipScore ?? 0), 0) / scoredMoves.length)
+        : 0
+      const latestDone = mobMoves.find(m => m.completedAt && (m.status === 'complete' || m.status === 'aborted'))
+      let restMinutesLeft = 0
+      if (latestDone?.completedAt) {
+        const restReqMin = Number(latestDone.envelope?.restAfterMinutes ?? 120)
+        const elapsedMin = (nowMs - Date.parse(String(latestDone.completedAt))) / 60_000
+        if (Number.isFinite(elapsedMin) && elapsedMin < restReqMin)
+          restMinutesLeft = Math.ceil(restReqMin - elapsedMin)
+      }
+      const candidateField = fields.find(f => Number(f.id) !== currentFieldId && !lockedFieldIds.has(Number(f.id)))
+      return {
+        id,
+        name: String(row.name ?? ''),
+        head: Number(row.head_count ?? 0),
+        profile: String(row.pressure_profile ?? 'standard'),
+        species: String(row.species ?? 'cattle'),
+        birthing: Boolean(row.birthing_active),
+        observedFlightZoneM: Number(row.observed_flight_zone_m ?? 0),
+        calmMovesCompleted: Number(row.calm_moves_completed ?? 0),
+        habituated: Boolean(row.drone_habituated),
+        avgScore,
+        restMinutesLeft,
+        suggestedFieldId: candidateField ? Number(candidateField.id) : 0,
+        suggestedFieldName: candidateField ? String(candidateField.name ?? '') : '',
+      }
+    })
     for (const mob of mobs) {
       const mobHistory = all
         .filter(m => m.herdId === mob.id)
@@ -219,8 +242,24 @@ const herdErr = herdUrl.includes('e=birthing')
                     @if (mob.habituated) · habituated@endif
                   </p>
                   <p class="m-0 mt-2 text-[0.8rem] text-[var(--text-2)] telemetry">
-                    Flight zone: @if (mob.observedFlightZoneM > 0){{ mob.observedFlightZoneM }} m learned@else calibrating on first move@endif · Calm streak: {{ mob.calmMovesCompleted }}
+                    Flight zone: @if (mob.observedFlightZoneM > 0){{ mob.observedFlightZoneM }} m learned@else calibrating on first move@endif · Calm streak: {{ mob.calmMovesCompleted }}@if (mob.avgScore > 0) · Avg score: {{ mob.avgScore }}/100@endif
                   </p>
+                  <p class="m-0 mt-1.5 text-[0.78rem] text-[var(--text-3)] telemetry">
+                    @if (mob.restMinutesLeft > 0)
+                      Rest window: {{ mob.restMinutesLeft }} min remaining
+                    @else
+                      Preflight rest: clear
+                    @endif
+                  </p>
+                  @if (mob.suggestedFieldId > 0 && !mob.birthing && mob.restMinutesLeft === 0)
+                    <form method="POST" action="/api/herding/plan" class="mt-2.5">
+                      <input type="hidden" name="herd_id" value="{{ mob.id }}">
+                      <input type="hidden" name="to_field_id" value="{{ mob.suggestedFieldId }}">
+                      <input type="hidden" name="reason" value="rotation">
+                      <input type="hidden" name="fleet_mode" value="single">
+                      <button type="submit" class="herd-mini-btn">Plan rotation to {{ mob.suggestedFieldName }}</button>
+                    </form>
+                  @endif
                 </div>
               @endforeach
             </div>
@@ -262,6 +301,9 @@ const herdErr = herdUrl.includes('e=birthing')
                 </div>
 
                 <p class="m-0 mt-2 text-[0.85rem] text-[var(--text-2)]">{{ move.summary }}</p>
+                @if (move.previewSvg)
+                  {!! move.previewSvg !!}
+                @endif
 
                 <!-- The envelope is what authorising actually agrees to, so it
                     is on the screen where the decision is made rather than

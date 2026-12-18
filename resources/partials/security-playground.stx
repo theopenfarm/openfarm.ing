@@ -119,9 +119,19 @@
       <figure class="m-0 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
         <div class="flex flex-wrap gap-2 items-center justify-between mb-3">
           <strong class="text-[0.98rem]">{{ run.scenario.name }}</strong>
-          <span class="text-[0.78rem] text-[var(--text-3)] telemetry">
-            Zone digest {{ run.zoneDigestSha256.slice(0, 12) }}...
-          </span>
+          <div class="flex flex-wrap gap-2 items-center">
+            <button type="button" class="herd-mini-btn" data-security-download-json="1">
+              <i class="i-hugeicons-download-01" aria-hidden="true"></i>
+              <span>{t:securityPlayground.downloadManifest}</span>
+            </button>
+            <button type="button" class="herd-mini-btn" data-security-download-png="1">
+              <i class="i-hugeicons-image-download" aria-hidden="true"></i>
+              <span>{t:securityPlayground.saveMapPng}</span>
+            </button>
+            <span class="text-[0.78rem] text-[var(--text-3)] telemetry">
+              Zone digest {{ run.zoneDigestSha256.slice(0, 12) }}...
+            </span>
+          </div>
         </div>
 
         <div class="overflow-hidden bg-[#0f172a] border border-[var(--line)] rounded-[8px]">

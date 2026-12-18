@@ -640,6 +640,25 @@ export const scenarios: World[] = [
     localHour: 10,
     seed: 20260988,
   },
+  {
+    slug: 'wildlife-predator-alert',
+    name: 'Wildlife predator alert near lambing ewes',
+    brief: 'A passing fox/wildlife intrusion appears along the northern pasture edge mid-move. The aircraft climbs quietly into non-intrusive hold until the wildlife clears, then resumes calm delivery with zero lamb separation.',
+    extent: EXTENT,
+    fromBlock: WEST,
+    toBlock: EAST,
+    gate: GATE,
+    gateWidthM: 28,
+    hazards: [],
+    humanVisit: { startTick: 75, endTick: 130, position: { x: 0.36, y: 0.19 }, kind: 'wildlife' },
+    juvenileShare: 0.22,
+    metresPerUnit: METRES_PER_UNIT,
+    head: 44,
+    profile: 'standard',
+    species: 'sheep',
+    localHour: 9,
+    seed: 20260999,
+  },
 ]
 
 export function scenario(slug: string): World | null {

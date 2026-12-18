@@ -86,6 +86,7 @@ import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashb
 import { FieldCreateAction, FieldGeoImportAction, FieldUpdateAction } from '../app/Actions/Dashboard/FieldManageAction'
 import { HerdCreateAction, HerdRegisterExportAction, HerdUpdateAction } from '../app/Actions/Dashboard/HerdManageAction'
 import AuditAction from '../app/Actions/Herding/AuditAction'
+import PlaygroundRobustnessAction from '../app/Actions/Herding/PlaygroundRobustnessAction'
 import { GrazingPlanAction, VeterinaryClearanceAction, VeterinaryTreatmentRecordAction } from '../app/Actions/Herding/Wave9LivestockAction'
 import PlanningFieldsAction from '../app/Actions/Drone/PlanningFieldsAction'
 import PlanningPreviewAction from '../app/Actions/Drone/PlanningPreviewAction'
@@ -273,6 +274,7 @@ route.post('/herding/{id}/complete', 'Actions/Herding/CompleteAction').skipCsrf(
 route.post('/herding/{id}/reject', 'Actions/Herding/RejectAction').skipCsrf()
 route.post('/herding/{id}/abort', 'Actions/Herding/AbortAction').skipCsrf()
 route.get('/herding/{id}/audit', AuditAction).rateLimit(60, 'minute')
+route.get('/herding/playground/robustness', PlaygroundRobustnessAction).rateLimit(30, 'minute')
 
 /**
  * The only write accepted from the public internet. Rate limited per IP and

@@ -9,6 +9,9 @@ import services from './services'
  * HTML responses outside the dashboard. An empty `ANALYTICSHQ_SITE_ID` emits
  * no tags.
  */
+const rawSiteId = String(services.analyticshq.project || '').trim()
+const siteId = rawSiteId === 'test-site' ? '' : rawSiteId
+
 export default {
   driver: 'analyticshq',
   environments: ['production', 'staging'],
@@ -16,7 +19,7 @@ export default {
 
   drivers: {
     analyticshq: {
-      siteId: services.analyticshq.project || '',
+      siteId,
       ...(services.analyticshq.url !== 'https://analyticshq.org'
         ? { scriptUrl: `${services.analyticshq.url.replace(/\/+$/, '')}/script.js` }
         : {}),

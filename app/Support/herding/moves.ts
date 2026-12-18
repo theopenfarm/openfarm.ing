@@ -1058,6 +1058,61 @@ export async function expireStaleMoves(farmScope: FarmScope, now = new Date()): 
  * The moves across owned holding(s), newest first, with the blocks resolved to
  * names and the full welfare envelope and acoustic/flight outcome attached.
  */
+/**
+ * Render a lightweight inline SVG preview of a planned farm move corridor,
+ * gate point, and exclusion polygons for the dashboard authorisation card.
+ */
+export function renderMovePreviewSvg(
+  rawCorridor: unknown,
+  rawExclusions: unknown,
+  fromName: string,
+  toName: string,
+): string {
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  let pts: [number, number][] = [[0.22, 0.5], [0.5, 0.5], [0.78, 0.5]]
+  let gate: { x: number, y: number } | null = { x: 0.5, y: 0.5 }
+  let excl: Ring[] = []
+  try {
+    const parsed = typeof rawCorridor === 'string' && rawCorridor ? JSON.parse(rawCorridor) : null
+    if (Array.isArray(parsed?.points) && parsed.points.length >= 2)
+      pts = parsed.points
+    if (parsed?.gate && typeof parsed.gate.x === 'number' && typeof parsed.gate.y === 'number')
+      gate = parsed.gate
+  }
+  catch {}
+  try {
+    const parsed = typeof rawExclusions === 'string' && rawExclusions ? JSON.parse(rawExclusions) : null
+    if (Array.isArray(parsed))
+      excl = parsed
+  }
+  catch {}
+
+  const w = 320
+  const h = 96
+  const xOf = (x: number) => (14 + Math.max(0, Math.min(1, x)) * (w - 28)).toFixed(1)
+  const yOf = (y: number) => (14 + Math.max(0, Math.min(1, y)) * (h - 28)).toFixed(1)
+  const line = pts.map(([x, y]) => `${xOf(x)},${yOf(y)}`).join(' ')
+  const exclPolys = excl
+    .filter(ring => Array.isArray(ring) && ring.length >= 3)
+    .map(ring => `<polygon class="td-zone" points="${ring.map(([x, y]) => `${xOf(x)},${yOf(y)}`).join(' ')}"/>`)
+    .join('')
+  const label = `${fromName || 'Origin'} to ${toName || 'Destination'}`
+
+  return [
+    `<svg class="mt-2.5 max-w-[360px] tech-diagram" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${esc(label)}</title>`,
+    `<rect class="td-map-plate" x="2" y="2" width="${w - 4}" height="${h - 4}" rx="6"/>`,
+    exclPolys,
+    `<polyline points="${line}" fill="none" class="td-flight"/>`,
+    `<circle class="td-waypoint" cx="${xOf(pts[0]![0])}" cy="${yOf(pts[0]![1])}" r="3.5"/>`,
+    `<circle class="td-waypoint" cx="${xOf(pts[pts.length - 1]![0])}" cy="${yOf(pts[pts.length - 1]![1])}" r="3.5"/>`,
+    gate ? `<circle class="td-drone" cx="${xOf(gate.x)}" cy="${yOf(gate.y)}" r="4.2"/>` : '',
+    `<text class="td-label-muted" x="14" y="${h - 6}">${esc(fromName || 'From')}</text>`,
+    `<text class="td-label-muted" x="${w - 14}" y="${h - 6}" text-anchor="end">${esc(toName || 'To')}</text>`,
+    '</svg>',
+  ].join('')
+}
+
 export async function movesFor(farmScope: FarmScope, now = new Date()): Promise<Record<string, unknown>[]> {
   const farmIds = normaliseFarmIds(farmScope)
   if (farmIds.length === 0)
@@ -1127,6 +1182,13 @@ export async function movesFor(farmScope: FarmScope, now = new Date()): Promise<
       fleetMode: String(move.fleet_mode ?? 'single') === 'brace' ? 'brace' : 'single',
       from: names.get(Number(move.from_field_id)) ?? '',
       to: names.get(Number(move.to_field_id)) ?? '',
+      toFieldId: Number(move.to_field_id),
+      previewSvg: renderMovePreviewSvg(
+        move.corridor,
+        move.exclusions,
+        names.get(Number(move.from_field_id)) ?? '',
+        names.get(Number(move.to_field_id)) ?? '',
+      ),
       reason: String(move.reason ?? ''),
       status: String(move.status ?? ''),
       summary: String(move.summary ?? ''),

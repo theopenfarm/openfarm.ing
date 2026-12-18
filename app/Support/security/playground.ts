@@ -475,10 +475,162 @@ function safeInlineJson(value: unknown): string {
     .replace(/&/g, '\\u0026')
 }
 
-export function securityPlaygroundRun(slug: string, overrides: SecurityPlaygroundOverrides = {}): SecurityPlaygroundRun | null {
-  const chosen = SECURITY_SCENARIOS.find(s => s.slug === slug)
-  if (!chosen)
+export type SecurityLocale = 'en' | 'de' | 'nl'
+
+const SECURITY_SCENARIO_I18N: Record<'de' | 'nl', Record<string, { name: string, brief: string }>> = {
+  de: {
+    'yard-intruder-diesel': {
+      name: '02:15 Hof-Transporter & Dieseldiebstahl',
+      brief: 'Hoftor-Radar, Wärmebild und Ultraschall-Tankabfall lösen Stufe 3 aus. Die Drohne dokumentiert im 30-m-Beobachtungsabstand nach GewO §34a ohne Verfolgung.',
+    },
+    'wolf-lambing-paddock': {
+      name: 'Wolf nähert sich Lämmerweide',
+      brief: 'Registrierte Herdenschutzhunde werden per Halsband-Transponder ausgespart, während der Lammzeit-Modus laute Akustik stumm schaltet und das Tierwohl wahrt.',
+    },
+    'boar-fence-breach': {
+      name: 'Wildschweinrotte & Elektrozaun-Abfall',
+      brief: 'Zaunspannung fällt ab und Wärmebild erkennt eine Rotte am Maisrand. Gerichtete nicht-letale Licht- und Schallreize lenken die Tiere vom Bestand ab.',
+    },
+    'authorized-milk-tanker': {
+      name: '04:45 Milchtankwagen (Lieferpass)',
+      brief: 'Ein gültiger digitaler Lieferpass unterdrückt den Alarm automatisch ohne Fehlalarm oder Drohnenstart, während der Hofzugang protokolliert bleibt.',
+    },
+    'barn-hay-fire': {
+      name: 'Heuscheune Selbstentzündungs-Hotspot',
+      brief: 'Radiometrische Thermik meldet einen überhitzten Heuballen frühzeitig und alarmiert Hofleitung sowie Feuerwehr vor offenem Brandausbruch.',
+    },
+    'fog-rover-fallback': {
+      name: 'Dichter Nebel -> OFR-1 Bodenrover-Fallback',
+      brief: 'Bei 80 m Gefriernebel bleibt die Drohne am Boden und übergibt die Hallenkontrolle automatisch an den LiDAR-gestützten OFR-1 Bodenrover.',
+    },
+    'jammer-sabotage': {
+      name: 'Organisierter GSM/GNSS-Störsender & Stromausfall',
+      brief: 'Gleichzeitiger Netzausfall und Funkstörung lösen den manipulationssicheren Offline-Eskalationspfad über redundante Kanäle aus.',
+    },
+    'gnss-spoof-ntrip-drift': {
+      name: 'SDR-GNSS-Spoofing & NTRIP-Basisdrift',
+      brief: 'Die Positions-Plausibilitätsprüfung erkennt verfälschte Satellitendaten sofort, sperrt autonome Flüge und schaltet auf lokale Sensorik um.',
+    },
+    'dock-battery-thermal-runaway': {
+      name: 'Dock-LiPo Vorwarnung Überhitzung',
+      brief: 'Zelltemperatur-Anstieg im Dock löst sofortige Trennung des Ladestroms, Entlüftung und Service-Alarm aus.',
+    },
+    'rogue-drone-adsb-yield': {
+      name: 'Fremde Spähdrohne über dem Hof (passiv)',
+      brief: 'Remote-ID und ADS-B erkennen ein fremdes Luftfahrzeug. Die eigene Drohne bleibt passiv am Boden und protokolliert nur Flugdaten.',
+    },
+    'barn-ventilation-life-support': {
+      name: 'Stalllüftung & Milchtank-Stromausfall',
+      brief: 'Kritischer Lüftungsausfall im Tierstall umgeht Ruhezeiten, startet die Quittierungs-Eskalationskette und entsendet OFR-1 zur Gangprüfung.',
+    },
+    'chemical-bunker-breach': {
+      name: 'Einbruch in Pflanzenschutz- und Düngerlager',
+      brief: 'Türkontakt ohne Zwei-Faktor-Freigabe plus Wärmebild löst sofort Stufe 3 nach EU-VO 2019/1148 aus bei striktem 30-m-Beobachtungsabstand.',
+    },
+  },
+  nl: {
+    'yard-intruder-diesel': {
+      name: '02:15 erfbusje & dieseldiefstal',
+      brief: 'Poortradar, warmtebeeld en ultrasone tankdaling escaleren naar niveau 3. De drone observeert op 30 m afstand zonder achtervolging.',
+    },
+    'wolf-lambing-paddock': {
+      name: 'Wolf nadert lammerweide',
+      brief: 'Geregistreerde kuddewaakhonden worden via hun halsband uitgesloten terwijl de lammerstand luide akoestiek dempt voor rust in de koppel.',
+    },
+    'boar-fence-breach': {
+      name: 'Wilde zwijnen & rasterspanning weggevallen',
+      brief: 'Spanningsval op het raster en warmtebeeld detecteren zwijnen aan de maïsrand. Gerichte niet-dodende signalen sturen ze weg.',
+    },
+    'authorized-milk-tanker': {
+      name: '04:45 melktankwagen (leveringspas)',
+      brief: 'Een geldige digitale leveringspas onderdrukt het alarm automatisch zonder vals alarm of dronestart, met volledige auditregistratie.',
+    },
+    'barn-hay-fire': {
+      name: 'Hooischuur broeihaard-hotspot',
+      brief: 'Radiometrische thermografie signaleert een broeiende baal vroegtijdig en alarmeert bedrijf en brandweer nog voor open vuur.',
+    },
+    'fog-rover-fallback': {
+      name: 'Dichte mist -> OFR-1 grondrover-terugval',
+      brief: 'Bij 80 m aanvriezende mist blijft de drone aan de grond en neemt de LiDAR OFR-1 grondrover de controle bij de loods automatisch over.',
+    },
+    'jammer-sabotage': {
+      name: 'Georganiseerde GSM/GNSS-jammer & stroomuitval',
+      brief: 'Gelijktijdige stroomuitval en signaalverstoring activeren het sabotagebestendige noodpad via redundante meldingen.',
+    },
+    'gnss-spoof-ntrip-drift': {
+      name: 'SDR GNSS-spoofing & NTRIP-basisdrift',
+      brief: 'Positiecontrole detecteert gemanipuleerde satellietsignalen direct, blokkeert autonome vlucht en schakelt over op lokale sensoren.',
+    },
+    'dock-battery-thermal-runaway': {
+      name: 'Dock LiPo voorwaarschuwing oververhitting',
+      brief: 'Oplopende celtemperatuur in het dock schakelt het laden onmiddellijk af en stuurt direct een veiligheidsmelding.',
+    },
+    'rogue-drone-adsb-yield': {
+      name: 'Onbevoegde verkenningsdrone boven erf (passief)',
+      brief: 'Remote-ID en ADS-B signaleren een vreemde drone. Het eigen toestel blijft passief aan de grond en logt alleen vluchtgegevens.',
+    },
+    'barn-ventilation-life-support': {
+      name: 'Stalventilatie & melktank-stroomstoring',
+      brief: 'Kritieke ventilatiestoring in de stal omzeilt stilte-uren, start de bevestigingsladder en stuurt OFR-1 de stal in.',
+    },
+    'chemical-bunker-breach': {
+      name: 'Inbraak in gewasbeschermings- en kunstmestloods',
+      brief: 'Deurcontact zonder dubbele ontgrendeling plus warmtebeeld escaleert direct naar niveau 3 onder EU-verordening 2019/1148 met 30 m observatieafstand.',
+    },
+  },
+}
+
+const SECURITY_TOUR_I18N: Record<'de' | 'nl', Record<string, { label: string, pitch: string }>> = {
+  de: {
+    'yard-intruder-diesel': {
+      label: '1. Dieseldiebstahl & 30-m-Abstand',
+      pitch: 'Tor-, Thermik- und Tank-Sensoren eskalieren auf Stufe 3 bei striktem 30-m-Beobachtungsabstand nach GewO §34a.',
+    },
+    'wolf-lambing-paddock': {
+      label: '2. Wolf & Herdenschutzhund-Schutz',
+      pitch: 'Registrierte Herdenschutzhund-Halsbänder bestätigen die Lage ohne je vergrämt zu werden, während Lammzeit-Ruhe aktiv ist.',
+    },
+    'fog-rover-fallback': {
+      label: '3. Dichter Nebel -> OFR-1 Rover',
+      pitch: 'Wenn 80 m Gefriernebel den Flug sperrt, übernimmt der LiDAR-Bodenrover OFR-1 die Kontrolle an der Maschinenhalle.',
+    },
+    'barn-ventilation-life-support': {
+      label: '4. Stalllüftungs-Notfall',
+      pitch: 'Ein Lüftungsausfall um 03:20 Uhr umgeht Ruhezeiten, startet die garantierte Quittierungskette und entsendet OFR-1.',
+    },
+  },
+  nl: {
+    'yard-intruder-diesel': {
+      label: '1. Dieseldiefstal & 30 m afstand',
+      pitch: 'Poort-, warmte- en tanksensoren escaleren naar niveau 3 terwijl mensen op 30 m observatieafstand blijven.',
+    },
+    'wolf-lambing-paddock': {
+      label: '2. Wolf & kuddewaakhond-bescherming',
+      pitch: 'Geregistreerde waakhondhalsbanden bevestigen meldingen zonder ooit afgeschrikt te worden terwijl lammerstand actief is.',
+    },
+    'fog-rover-fallback': {
+      label: '3. Dichte mist -> OFR-1 rover',
+      pitch: 'Wanneer 80 m mist vluchten blokkeert, neemt de LiDAR OFR-1 grondrover de controle bij de loods automatisch over.',
+    },
+    'barn-ventilation-life-support': {
+      label: '4. Stalventilatie-noodmelding',
+      pitch: 'Een ventilatiestoring om 03:20 omzeilt stilte-uren, activeert de bevestigingsladder en stuurt OFR-1 de stal in.',
+    },
+  },
+}
+
+export function securityPlaygroundRun(
+  slug: string,
+  overrides: SecurityPlaygroundOverrides = {},
+  locale: SecurityLocale = 'en',
+): SecurityPlaygroundRun | null {
+  const rawChosen = SECURITY_SCENARIOS.find(s => s.slug === slug)
+  if (!rawChosen)
     return null
+  const localizedCopy = locale === 'en' ? undefined : SECURITY_SCENARIO_I18N[locale][rawChosen.slug]
+  const chosen: SecurityScenario = localizedCopy
+    ? { ...rawChosen, name: localizedCopy.name, brief: localizedCopy.brief }
+    : rawChosen
 
   const activeMode = overrides.mode ?? chosen.mode
   const activeWeatherPreset = overrides.weather ?? 'default'
@@ -587,20 +739,28 @@ export function securityPlaygroundRun(slug: string, overrides: SecurityPlaygroun
   ]
 
   const tourIdx = BRIEFING_TOUR.findIndex(stop => stop.slug === chosen.slug)
+  const tourDefaultPitch = locale === 'de'
+    ? 'Folgen Sie dem 4-Stationen-Rundgang zu Diebstahlschutz, Herdenschutzhund-Aussparung, Nebel-Rover-Fallback und Stall-Notfall.'
+    : locale === 'nl'
+      ? 'Volg de 4-staps rondleiding langs diefstaldetectie, waakhondbescherming, mist-rover-terugval en stalnoodmeldingen.'
+      : 'Walk the 4-stop briefing tour covering asset theft standoff, guardian-dog wolf protection, fog rover fallback, and barn life-support.'
+  const localizedTourStops = BRIEFING_TOUR.map((stop) => {
+    const loc = locale === 'en' ? undefined : SECURITY_TOUR_I18N[locale][stop.slug]
+    return {
+      slug: stop.slug,
+      label: loc?.label ?? stop.label,
+      pitch: loc?.pitch ?? stop.pitch,
+      current: stop.slug === chosen.slug,
+    }
+  })
   const tour: SecurityPlaygroundTour = {
     currentIndex: tourIdx,
-    currentPitch: tourIdx >= 0
-      ? BRIEFING_TOUR[tourIdx]!.pitch
-      : 'Walk the 4-stop briefing tour covering asset theft standoff, guardian-dog wolf protection, fog rover fallback, and barn life-support.',
-    prevSlug: tourIdx > 0 ? BRIEFING_TOUR[tourIdx - 1]!.slug : null,
+    currentPitch: tourIdx >= 0 ? localizedTourStops[tourIdx]!.pitch : tourDefaultPitch,
+    prevSlug: tourIdx > 0 ? localizedTourStops[tourIdx - 1]!.slug : null,
     nextSlug: tourIdx >= 0
-      ? (tourIdx + 1 < BRIEFING_TOUR.length ? BRIEFING_TOUR[tourIdx + 1]!.slug : null)
-      : BRIEFING_TOUR[0]!.slug,
-    stops: BRIEFING_TOUR.map(stop => ({
-      slug: stop.slug,
-      label: stop.label,
-      current: stop.slug === chosen.slug,
-    })),
+      ? (tourIdx + 1 < localizedTourStops.length ? localizedTourStops[tourIdx + 1]!.slug : null)
+      : localizedTourStops[0]!.slug,
+    stops: localizedTourStops.map(({ slug: s, label, current }) => ({ slug: s, label, current })),
   }
 
   return {
@@ -617,11 +777,14 @@ export function securityPlaygroundRun(slug: string, overrides: SecurityPlaygroun
     complianceChecks,
     auditJson: safeInlineJson({ scenario: chosen.slug, mode: activeMode, weather: activeWeatherPreset, soraActive, decision, deterrence, evidenceManifest }),
     tour,
-    others: SECURITY_SCENARIOS.map(item => ({
-      slug: item.slug,
-      name: item.name,
-      category: item.category,
-      current: item.slug === chosen.slug,
-    })),
+    others: SECURITY_SCENARIOS.map((item) => {
+      const loc = locale === 'en' ? undefined : SECURITY_SCENARIO_I18N[locale][item.slug]
+      return {
+        slug: item.slug,
+        name: loc?.name ?? item.name,
+        category: item.category,
+        current: item.slug === chosen.slug,
+      }
+    }),
   }
 }
