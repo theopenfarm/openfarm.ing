@@ -6,6 +6,7 @@ import site from '../../site.config'
 import { features } from './content/features'
 import { useCases } from './content/use-cases'
 import { scenarios } from './herding/scenarios'
+import { buildOpenApi31Spec } from './interoperability'
 import { SECURITY_SCENARIOS } from './security/playground'
 
 /** Only authored public pages. Auth, operations and form receipts are never advertised. */
@@ -63,6 +64,56 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     ...nonDefaultLocales.flatMap(locale => privatePrefixes.map(prefix => `/${locale}${prefix}`)),
   ]
 
+  const openApi = buildOpenApi31Spec(origin)
+  const apiEntries = Object.entries(openApi.paths || {}).flatMap(([path, methods]) =>
+    Object.entries(methods || {}).map(([method, meta]) => ({
+      method: method.toUpperCase(),
+      path,
+      summary: String((meta as { summary?: string } | null)?.summary ?? ''),
+    })),
+  )
+
+  const llmsTxt = [
+    '# Open Farming',
+    '',
+    '> Autonomous drone scouting, precision agronomy, non-lethal farm security, and TierSchG-compliant autonomous livestock herding for working farms (EN / DE / NL).',
+    '',
+    '## Core Pages',
+    `- [Home](${origin}/): Autonomous farm operations overview`,
+    `- [Field Report](${origin}/field-report): Live demonstration field record and flight log`,
+    `- [How It Works](${origin}/how-it-works): Docked aerial + OFR-1 ground rover architecture`,
+    `- [Pricing](${origin}/pricing): Per-hectare seasonal service and dock pricing`,
+    `- [Features](${origin}/features): ${features.length} platform capabilities`,
+    `- [Use Cases](${origin}/use-cases): ${useCases.length} working farm deployments`,
+    '',
+    '## Interactive Deterministic Simulators',
+    `- [Herding Playground](${origin}/playground/herding): ${scenarios.length} deterministic TierSchG sec. 3 herding scenarios with 100-point Stockmanship scoring, MAVLink .plan / GPX / CSV export, and 6-seed Monte Carlo robustness proof`,
+    `- [Herding Scenario Comparator](${origin}/playground/herding/compare): Synchronized side-by-side SMIL playback and welfare delta table`,
+    `- [Security Playground](${origin}/playground/security): ${SECURITY_SCENARIOS.length} multi-sensor perimeter fusion, GDPR privacy-mask, and GewO sec. 34a standoff scenarios`,
+    `- [Precision Agronomy Lab](${origin}/playground/agronomy): Live 15-endpoint Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch simulator`,
+    '',
+    '## Machine-Readable APIs',
+    `- [OpenAPI 3.1 Spec](${origin}/api/openapi.json): ${apiEntries.length} documented HTTP operations`,
+    `- [Interactive API Explorer](${origin}/api-docs): Searchable tag-grouped HTTP endpoint explorer`,
+    `- [Herding Robustness Proof API](${origin}/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary`,
+    `- [Full Index](${origin}/llms-full.txt): Complete scenario and API reference`,
+    '',
+  ].join('\n')
+
+  const llmsFullTxt = [
+    llmsTxt.trimEnd(),
+    '',
+    `## Herding Scenarios (${scenarios.length})`,
+    ...scenarios.map(s => `- [${s.name}](${origin}/playground/herding/${s.slug}): ${s.brief}`),
+    '',
+    `## Security Scenarios (${SECURITY_SCENARIOS.length})`,
+    ...SECURITY_SCENARIOS.map(s => `- [${s.name}](${origin}/playground/security/${s.slug}): ${s.brief}`),
+    '',
+    `## HTTP API Operations (${apiEntries.length})`,
+    ...apiEntries.map(ep => `- \`${ep.method} ${ep.path}\`: ${ep.summary}`),
+    '',
+  ].join('\n')
+
   return {
     'sitemap-pages.xml': generateSitemap(entries, { baseUrl: site.url, includeLastmod: false }),
     'sitemap.xml': generateSitemapIndex(['/sitemap-pages.xml', '/docs/sitemap.xml'], site.url),
@@ -74,6 +125,8 @@ export function siteDiscoveryDocuments(): Record<string, string> {
       }],
       sitemap: `${site.url}/sitemap.xml`,
     }),
+    'llms.txt': llmsTxt,
+    'llms-full.txt': llmsFullTxt,
   }
 }
 

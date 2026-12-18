@@ -127,14 +127,32 @@
         <span>{t:herdingPlayground.catalogTitlePrefix}{{ run.others.length }} {t:herdingPlayground.catalogTitleSuffix}</span>
         <span class="text-[0.78rem] text-[var(--text-3)] telemetry">{t:herdingPlayground.catalogActive} {{ run.world.name }}</span>
       </summary>
-      <div class="grid gap-3 md:grid-cols-2 mt-3">
+      <div class="flex flex-wrap gap-2 items-center justify-between mt-3">
+        <input
+          type="search"
+          data-herd-catalog-search="1"
+          placeholder="{t:herdingPlayground.filterSearchPlaceholder}"
+          aria-label="{t:herdingPlayground.filterSearchPlaceholder}"
+          class="px-3 py-1.5 min-w-[200px] text-[0.82rem] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
+        >
+        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Scenario category filter">
+          <button type="button" class="herd-seg-btn is-active" data-herd-cat="all" aria-pressed="true">{t:herdingPlayground.filterAll}</button>
+          <button type="button" class="herd-seg-btn" data-herd-cat="sheep" aria-pressed="false">{t:herdingPlayground.filterSheep}</button>
+          <button type="button" class="herd-seg-btn" data-herd-cat="cattle" aria-pressed="false">{t:herdingPlayground.filterCattle}</button>
+          <button type="button" class="herd-seg-btn" data-herd-cat="horses" aria-pressed="false">{t:herdingPlayground.filterHorses}</button>
+          <button type="button" class="herd-seg-btn" data-herd-cat="brace" aria-pressed="false">{t:herdingPlayground.filterBrace}</button>
+          <button type="button" class="herd-seg-btn" data-herd-cat="weather" aria-pressed="false">{t:herdingPlayground.filterWeather}</button>
+          <button type="button" class="herd-seg-btn" data-herd-cat="refusal" aria-pressed="false">{t:herdingPlayground.filterRefusals}</button>
+        </div>
+      </div>
+      <div class="grid gap-3 md:grid-cols-2 mt-3" data-herd-catalog-grid="1">
         @foreach (run.scenarioGroups as group)
-          <div class="p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <div class="p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-catalog-group="1">
             <p class="mega-col-title">{{ group.title }}</p>
             <p class="mt-1 leading-snug text-[0.76rem] text-[var(--text-3)]">{{ group.summary }}</p>
             <ul class="flex flex-wrap gap-1.5 m-0 mt-3 p-0 list-none">
               @foreach (group.items as item)
-                <li>
+                <li data-herd-catalog-item="1" data-search="{{ item.slug }} {{ item.name }} {{ item.meta }} {{ item.badge }}" data-stop="{{ item.expectedStop ? '1' : '0' }}">
                   @if (item.current)
                     <span class="herd-pick herd-pick-on" aria-current="page" title="{{ item.meta }}">
                       {{ item.name }} <span class="text-[0.72em] opacity-80 telemetry">· {{ item.badge }}</span>
@@ -264,6 +282,26 @@
               <i class="i-hugeicons-maximize-01" aria-hidden="true"></i>
               <span>{t:herdingPlayground.focusView}</span>
             </button>
+
+            <button type="button" class="herd-ctrl-btn" data-herd-shortcuts-btn="1" aria-expanded="false" aria-controls="herd-shortcuts-dialog" title="{t:herdingPlayground.shortcutsTitle}">
+              <span class="font-mono">?</span>
+              <span>{t:herdingPlayground.shortcutsBtn}</span>
+            </button>
+          </div>
+
+          <div id="herd-shortcuts-dialog" data-herd-shortcuts-pop="1" hidden class="mt-2.5 p-3 text-[0.78rem] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]">
+            <div class="flex gap-2 items-center justify-between mb-2">
+              <strong>{t:herdingPlayground.shortcutsTitle}</strong>
+              <button type="button" class="herd-mini-btn" data-herd-shortcuts-close="1">{t:herdingPlayground.shortcutsClose}</button>
+            </div>
+            <div class="grid gap-x-4 gap-y-1 sm:grid-cols-2 text-[var(--text-2)] telemetry">
+              <span><code>Space</code>: {t:herdingPlayground.play} / {t:herdingPlayground.pause}</span>
+              <span><code>Left / Right</code>: {t:herdingPlayground.prevFrame} / {t:herdingPlayground.nextFrame}</span>
+              <span><code>1 - 4</code>: 0.5x / 1x / 2x / 4x</span>
+              <span><code>Home / End</code>: 0% / 100%</span>
+              <span><code>L</code>: {t:herdingPlayground.loopOn} / {t:herdingPlayground.loopOff}</span>
+              <span><code>?</code> / <code>Esc</code>: {t:herdingPlayground.shortcutsTitle}</span>
+            </div>
           </div>
 
           {{-- Visual inspection layers + Randomize formation --}}
@@ -573,7 +611,7 @@
         </figure>
 
         @if (run.terrainProfileSvg)
-          <figure class="m-0 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <figure class="m-0 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-terrain-profile="1">
             <h3 class="mb-2 text-[0.95rem]">{t:herdingPlayground.terrainProfileTitle}</h3>
             {!! run.terrainProfileSvg !!}
           </figure>

@@ -330,6 +330,22 @@ export function mountHerdingPlayground(): () => void {
   const playhead = traceSvg?.querySelector<SVGLineElement>('[data-trace-playhead="1"]') ?? null
   const plotX = Number(traceSvg?.dataset.plotX ?? 14)
   const plotW = Number(traceSvg?.dataset.plotW ?? 572)
+  const terrainSvg = deck.querySelector<SVGSVGElement>('[data-herd-terrain-profile="1"] svg')
+  let terrainPlayhead: SVGLineElement | null = null
+  if (terrainSvg) {
+    const ns = 'http://www.w3.org/2000/svg'
+    terrainPlayhead = document.createElementNS(ns, 'line')
+    terrainPlayhead.setAttribute('x1', '36')
+    terrainPlayhead.setAttribute('x2', '36')
+    terrainPlayhead.setAttribute('y1', '14')
+    terrainPlayhead.setAttribute('y2', '128')
+    terrainPlayhead.setAttribute('stroke', 'var(--accent)')
+    terrainPlayhead.setAttribute('stroke-width', '1.5')
+    terrainPlayhead.setAttribute('stroke-dasharray', '3 2')
+    terrainPlayhead.setAttribute('pointer-events', 'none')
+    terrainSvg.appendChild(terrainPlayhead)
+    terrainSvg.style.cursor = 'ew-resize'
+  }
 
   const hud = {
     clock: deck.querySelector<HTMLElement>('[data-hud="clock"]'),
@@ -403,6 +419,11 @@ export function mountHerdingPlayground(): () => void {
       const px = (plotX + runFrac * plotW).toFixed(1)
       playhead.setAttribute('x1', px)
       playhead.setAttribute('x2', px)
+    }
+    if (terrainPlayhead) {
+      const tx = (36 + runFrac * (584 - 36)).toFixed(1)
+      terrainPlayhead.setAttribute('x1', tx)
+      terrainPlayhead.setAttribute('x2', tx)
     }
 
     if (hud.clock)
@@ -618,6 +639,76 @@ export function mountHerdingPlayground(): () => void {
   on(traceSvg, 'pointercancel', () => {
     scrubbingTrace = false
   })
+
+  // Click-to-seek on the terrain elevation cross-section SVG
+  on(terrainSvg, 'pointerdown', (event) => {
+    if (!terrainSvg || !(event instanceof PointerEvent))
+      return
+    const rect = terrainSvg.getBoundingClientRect()
+    if (rect.width <= 0)
+      return
+    const viewX = ((event.clientX - rect.left) / rect.width) * 600
+    seekToFraction((viewX - 36) / (584 - 36))
+  })
+
+  // Scenario catalog search and category filter pills
+  const catSearch = deck.querySelector<HTMLInputElement>('[data-herd-catalog-search]')
+  const catBtns = Array.from(deck.querySelectorAll<HTMLButtonElement>('[data-herd-cat]'))
+  const catGroups = Array.from(deck.querySelectorAll<HTMLElement>('[data-herd-catalog-group]'))
+  const catItems = Array.from(deck.querySelectorAll<HTMLElement>('[data-herd-catalog-item]'))
+  let activeCat = 'all'
+  function filterCatalog() {
+    const q = (catSearch?.value ?? '').trim().toLowerCase()
+    for (const item of catItems) {
+      const hay = (item.dataset.search ?? '').toLowerCase()
+      const isStop = item.dataset.stop === '1'
+      let catMatch = true
+      if (activeCat === 'sheep')
+        catMatch = /\b(sheep|ewe|lamb|schaf|lamm|schaap|ooi)\b/.test(hay)
+      else if (activeCat === 'cattle')
+        catMatch = /\b(cattle|cow|rind|kuh|vee|koe|rotation|upwind|downhill|narrow-gate|road-hazard|spooked|stray|breakaway|weather-squall|muddy|rolling)\b/.test(hay) && !/\b(sheep|ewe|lamb|horse|equine|pferd|paard)\b/.test(hay)
+      else if (activeCat === 'horses')
+        catMatch = /\b(horse|equine|pferd|paard)\b/.test(hay)
+      else if (activeCat === 'brace')
+        catMatch = /\b(brace|two-drone|gespann|koppel)\b/.test(hay)
+      else if (activeCat === 'weather')
+        catMatch = /\b(wind|gust|slope|muddy|squall|ridge|hill|wet|wetter|hang|weer|helling)\b/.test(hay)
+      else if (activeCat === 'refusal')
+        catMatch = isStop
+      const show = catMatch && (!q || hay.includes(q))
+      item.hidden = !show
+    }
+    for (const grp of catGroups) {
+      const hasVisible = Array.from(grp.querySelectorAll<HTMLElement>('[data-herd-catalog-item]')).some(el => !el.hidden)
+      grp.hidden = !hasVisible
+    }
+  }
+  on(catSearch, 'input', filterCatalog)
+  for (const btn of catBtns) {
+    on(btn, 'click', () => {
+      activeCat = btn.dataset.herdCat ?? 'all'
+      for (const b of catBtns) {
+        const onNow = b === btn
+        b.classList.toggle('is-active', onNow)
+        b.setAttribute('aria-pressed', onNow ? 'true' : 'false')
+      }
+      filterCatalog()
+    })
+  }
+
+  // Keyboard shortcuts legend popover
+  const shortcutsBtn = deck.querySelector<HTMLButtonElement>('[data-herd-shortcuts-btn]')
+  const shortcutsPop = deck.querySelector<HTMLElement>('[data-herd-shortcuts-pop]')
+  const shortcutsClose = deck.querySelector<HTMLButtonElement>('[data-herd-shortcuts-close]')
+  function toggleShortcuts(open?: boolean) {
+    if (!shortcutsPop || !shortcutsBtn)
+      return
+    const next = open === undefined ? shortcutsPop.hidden : open
+    shortcutsPop.hidden = !next
+    shortcutsBtn.setAttribute('aria-expanded', next ? 'true' : 'false')
+  }
+  on(shortcutsBtn, 'click', () => toggleShortcuts())
+  on(shortcutsClose, 'click', () => toggleShortcuts(false))
 
   // Playback speed buttons (0.5x / 1x / 2x / 4x)
   for (const btn of speedBtns) {
@@ -1184,6 +1275,11 @@ export function mountHerdingPlayground(): () => void {
   on(document, 'keydown', (event) => {
     if (!(event instanceof KeyboardEvent))
       return
+    if (event.key === 'Escape' && shortcutsPop && !shortcutsPop.hidden) {
+      event.preventDefault()
+      toggleShortcuts(false)
+      return
+    }
     if (event.key === 'Escape' && deck.classList.contains('herd-present-mode')) {
       event.preventDefault()
       setPresentMode(false)
@@ -1192,6 +1288,11 @@ export function mountHerdingPlayground(): () => void {
     const tag = (event.target instanceof HTMLElement ? event.target.tagName : '').toLowerCase()
     if (tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button' || tag === 'a')
       return
+    if (event.key === '?') {
+      event.preventDefault()
+      toggleShortcuts()
+      return
+    }
     const stepSize = event.shiftKey ? 10 : 1
     if (event.key === ' ') {
       event.preventDefault()
@@ -1274,6 +1375,25 @@ export function mountHerdingCompare(): () => void {
   const playBtn = root.querySelector<HTMLButtonElement>('[data-compare-play]')
   const scrubber = root.querySelector<HTMLInputElement>('[data-compare-scrubber]')
   const speedBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-compare-speed]'))
+  const liveEl = root.querySelector<HTMLElement>('[data-compare-live]')
+  const framesA = (() => {
+    try {
+      const txt = root.querySelector<HTMLScriptElement>('script[data-compare-frames-a="1"]')?.textContent ?? ''
+      return txt ? decodePayload(JSON.parse(txt)).frames : []
+    }
+    catch {
+      return []
+    }
+  })()
+  const framesB = (() => {
+    try {
+      const txt = root.querySelector<HTMLScriptElement>('script[data-compare-frames-b="1"]')?.textContent ?? ''
+      return txt ? decodePayload(JSON.parse(txt)).frames : []
+    }
+    catch {
+      return []
+    }
+  })()
   const duration = Math.max(...svgs.map(s => Number(s.dataset.duration) || 24), 24)
   const reduceMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
 
@@ -1313,6 +1433,15 @@ export function mountHerdingCompare(): () => void {
     }
     if (scrubber)
       scrubber.value = (currentTime / duration * 100).toFixed(1)
+    if (liveEl && framesA.length > 0 && framesB.length > 0) {
+      const frac = clampVal(currentTime / Math.max(duration, 0.01), 0, 1)
+      const fa = framesA[Math.min(framesA.length - 1, Math.round(frac * (framesA.length - 1)))]!
+      const fb = framesB[Math.min(framesB.length - 1, Math.round(frac * (framesB.length - 1)))]!
+      const dSpl = Number((fb.receivedSplDb - fa.receivedSplDb).toFixed(1))
+      const dStd = Number((fb.standoffM - fa.standoffM).toFixed(1))
+      const label = liveEl.dataset.label || 'Live tick delta'
+      liveEl.textContent = `${label} (${Math.round(frac * 100)}%): A ${fa.standoffM} m / ${fa.receivedSplDb} dB(A) vs B ${fb.standoffM} m / ${fb.receivedSplDb} dB(A) · delta ${dStd >= 0 ? '+' : ''}${dStd} m, ${dSpl >= 0 ? '+' : ''}${dSpl} dB`
+    }
   }
 
   function stopLoop() {

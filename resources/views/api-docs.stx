@@ -1,6 +1,7 @@
 <script server>
 const nodePath = require('node:path')
 const interop = await import(nodePath.join(process.cwd(), 'app/Support/interoperability.ts'))
+const explorer = await import(nodePath.join(process.cwd(), 'resources/functions/api-explorer.ts'))
 
 const title = '{t:pageMeta.apiDocsTitle}'
 const description = '{t:pageMeta.apiDocsDesc}'
@@ -10,44 +11,118 @@ const ogCard = 'field-report'
 
 const spec = interop.buildOpenApi31Spec('https://openfarm.ing')
 const endpoints = Object.entries(spec.paths || {}).flatMap(([path, methods]) =>
-  Object.entries(methods || {}).map(([method, meta]) => ({
-    method: method.toUpperCase(),
-    path,
-    summary: String(meta?.summary ?? ''),
-  })),
+  Object.entries(methods || {}).map(([method, meta]) => {
+    const upper = method.toUpperCase()
+    const summary = String(meta?.summary ?? '')
+    const domain = explorer.classifyApiDomain(path)
+    return {
+      method: upper,
+      path,
+      summary,
+      domain,
+      search: `${upper} ${path} ${summary} ${domain}`.toLowerCase(),
+    }
+  }),
 )
+
+const groupMap = new Map<string, typeof endpoints>()
+for (const ep of endpoints) {
+  const list = groupMap.get(ep.domain) ?? []
+  list.push(ep)
+  groupMap.set(ep.domain, list)
+}
+const endpointGroups = Array.from(groupMap.entries()).map(([domain, items]) => ({
+  domain,
+  items,
+}))
+</script>
+
+<script client>
+import { mountApiExplorer } from '../functions/api-explorer'
+
+let teardown: (() => void) | null = null
+
+onMount(() => {
+  teardown = mountApiExplorer()
+})
+
+onDestroy(() => {
+  teardown?.()
+  teardown = null
+})
 </script>
 
 @layout('layouts/site')
 
 @section('content')
-<section class="mx-auto px-4 py-10 max-w-[1140px]">
+<section class="mx-auto px-4 py-10 max-w-[1140px]" data-api-explorer="1">
   <div class="flex flex-wrap gap-3 items-end justify-between">
     <div>
       <p class="m-0 font-semibold text-[0.78rem] text-[var(--accent)] tracking-wider uppercase">{t:apiDocs.eyebrow}</p>
-      <h1 class="mt-1 text-[1.9rem] sm:text-[2.3rem]">{t:apiDocs.heading}</h1>
+      <h1 class="mt-1 text-[1.9rem] sm:text-[2.3rem]">{t:apiDocs.title}</h1>
       <p class="mt-2 max-w-[66ch] text-[var(--text-2)]">
-        {{ endpoints.length }} {t:apiDocs.subtitleSuffix}
+        <span class="font-semibold telemetry" data-api-visible-count="1">{{ endpoints.length }}</span> / {{ endpoints.length }} {t:apiDocs.ledeSuffix}
       </p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <a href="/api/openapi.json" data-stx-no-router download="openfarming-openapi.json" class="btn btn-primary">{t:apiDocs.downloadSpec}</a>
+      <a href="/api/openapi.json" data-stx-no-router download="openfarming-openapi.json" class="btn btn-primary">{t:apiDocs.downloadJson}</a>
       <a href="/api/field-report" data-stx-no-router class="console-chip console-chip-link">{t:apiDocs.tryFieldReport}</a>
+      <a href="/llms.txt" data-stx-no-router class="console-chip console-chip-link">llms.txt</a>
     </div>
   </div>
 
-  <div class="overflow-hidden mt-6 console-panel">
-    <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
-      @foreach (endpoints as ep)
-        <li class="flex flex-wrap gap-3 items-center justify-between px-4 py-3">
-          <div class="flex flex-wrap gap-2.5 items-center min-w-0">
-            <span class="px-2 py-0.5 font-bold font-mono text-[0.72rem] text-[var(--accent)] bg-[var(--accent-wash)] rounded-[var(--r-sm)]">{{ ep.method }}</span>
-            <code class="break-all font-mono text-[0.86rem]">{{ ep.path }}</code>
-          </div>
-          <span class="text-[0.82rem] text-[var(--text-2)]">{{ ep.summary }}</span>
-        </li>
-      @endforeach
-    </ul>
+  <div class="flex flex-wrap gap-3 items-center justify-between mt-6 p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    <input
+      type="search"
+      data-api-search="1"
+      placeholder="{t:apiDocs.searchPlaceholder}"
+      aria-label="{t:apiDocs.searchPlaceholder}"
+      class="flex-1 px-3 py-2 min-w-[240px] text-[0.88rem] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
+    >
+    <div class="flex flex-wrap gap-1.5" role="group" aria-label="HTTP method filter">
+      <button type="button" class="herd-seg-btn is-active telemetry" data-api-method-filter="ALL" aria-pressed="true">{t:apiDocs.allMethods}</button>
+      <button type="button" class="herd-seg-btn telemetry" data-api-method-filter="GET" aria-pressed="false">GET</button>
+      <button type="button" class="herd-seg-btn telemetry" data-api-method-filter="POST" aria-pressed="false">POST</button>
+      <button type="button" class="herd-seg-btn telemetry" data-api-method-filter="PATCH" aria-pressed="false">PATCH</button>
+      <button type="button" class="herd-seg-btn telemetry" data-api-method-filter="DELETE" aria-pressed="false">DELETE</button>
+    </div>
+  </div>
+
+  <p class="mt-5 p-5 text-[0.9rem] text-[var(--text-2)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-api-empty="1" hidden>
+    {t:apiDocs.emptyResults}
+  </p>
+
+  <div class="mt-6 space-y-5">
+    @foreach (endpointGroups as group)
+      <section class="overflow-hidden console-panel" data-api-group="1">
+        <div class="flex gap-2 items-center justify-between px-4 py-3 bg-[var(--panel-2)] border-[var(--line-soft)] border-b">
+          <h2 class="m-0 text-[0.96rem]">{{ group.domain }}</h2>
+          <span class="text-[0.76rem] text-[var(--text-3)] telemetry">{{ group.items.length }}</span>
+        </div>
+        <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
+          @foreach (group.items as ep)
+            <li class="flex flex-wrap gap-3 items-center justify-between px-4 py-2.5" data-api-row="1" data-method="{{ ep.method }}" data-search="{{ ep.search }}">
+              <div class="flex flex-wrap gap-2.5 items-center min-w-0">
+                <span class="px-2 py-0.5 font-bold font-mono text-[0.72rem] text-[var(--accent)] bg-[var(--accent-wash)] rounded-[var(--r-sm)]">{{ ep.method }}</span>
+                <code class="break-all font-mono text-[0.84rem]">{{ ep.path }}</code>
+              </div>
+              <div class="flex flex-wrap gap-2.5 items-center">
+                <span class="text-[0.8rem] text-[var(--text-2)]">{{ ep.summary }}</span>
+                <button
+                  type="button"
+                  class="herd-mini-btn telemetry"
+                  data-api-copy-curl="1"
+                  data-method="{{ ep.method }}"
+                  data-path="{{ ep.path }}"
+                  data-label-copy="{t:apiDocs.copyCurl}"
+                  data-label-copied="{t:apiDocs.copied}"
+                >{t:apiDocs.copyCurl}</button>
+              </div>
+            </li>
+          @endforeach
+        </ul>
+      </section>
+    @endforeach
   </div>
 </section>
 @endsection

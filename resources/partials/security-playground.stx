@@ -9,14 +9,14 @@
     <div class="flex flex-wrap gap-3 items-center">
       <span class="chip">{t:securityPlayground.chipEngine}</span>
       <span class="chip telemetry">{{ run.others.length }} {t:securityPlayground.chipScenariosSuffix}</span>
-      <span class="chip telemetry">{t:securityPlayground.chipModePrefix}: {{ run.activeMode }}</span>
+      <span class="chip telemetry">{t:securityPlayground.chipModePrefix}: {{ run.displayMode }}</span>
       @if (run.customized)
         <span class="chip">{t:securityPlayground.chipOverride}</span>
       @endif
       @if (run.decision.suppressed)
         <span class="chip herd-chip-ok">{t:securityPlayground.chipSuppressed}</span>
       @else
-        <span class="chip herd-chip-warn">Tier {{ run.decision.escalationTier }} · {{ run.decision.verificationPlatform }}</span>
+        <span class="chip herd-chip-warn">{t:securityPlayground.tierPrefix} {{ run.decision.escalationTier }} · {{ run.displayPlatform }}</span>
       @endif
     </div>
 
@@ -129,7 +129,7 @@
               <span>{t:securityPlayground.saveMapPng}</span>
             </button>
             <span class="text-[0.78rem] text-[var(--text-3)] telemetry">
-              Zone digest {{ run.zoneDigestSha256.slice(0, 12) }}...
+              {t:securityPlayground.zoneDigestLabel} {{ run.zoneDigestSha256.slice(0, 12) }}...
             </span>
           </div>
         </div>
@@ -147,12 +147,12 @@
         <section class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
           <h2 class="m-0 mega-col-title">{t:securityPlayground.verdictTitle}</h2>
           <dl class="mt-3 herd-envelope">
-            <div><dt>Threat</dt><dd class="telemetry">{{ run.decision.threatKind }}</dd></div>
-            <div><dt>Severity</dt><dd class="telemetry">{{ run.decision.severity }}</dd></div>
-            <div><dt>Escalation</dt><dd class="telemetry">Tier {{ run.decision.escalationTier }}</dd></div>
-            <div><dt>Fused confidence</dt><dd class="telemetry">{{ Math.round(run.decision.fusedConfidence * 100) }}%</dd></div>
-            <div><dt>Platform</dt><dd class="telemetry">{{ run.decision.verificationPlatform }}</dd></div>
-            <div><dt>Corroborated</dt><dd class="telemetry">{{ run.decision.corroboratingSensors }} sensor(s)</dd></div>
+            <div><dt>{t:securityPlayground.dtThreat}</dt><dd class="telemetry">{{ run.displayThreat }}</dd></div>
+            <div><dt>{t:securityPlayground.dtSeverity}</dt><dd class="telemetry">{{ run.displaySeverity }}</dd></div>
+            <div><dt>{t:securityPlayground.dtEscalation}</dt><dd class="telemetry">{t:securityPlayground.tierPrefix} {{ run.decision.escalationTier }}</dd></div>
+            <div><dt>{t:securityPlayground.dtConfidence}</dt><dd class="telemetry">{{ Math.round(run.decision.fusedConfidence * 100) }}%</dd></div>
+            <div><dt>{t:securityPlayground.dtPlatform}</dt><dd class="telemetry">{{ run.displayPlatform }}</dd></div>
+            <div><dt>{t:securityPlayground.dtCorroborated}</dt><dd class="telemetry">{{ run.decision.corroboratingSensors }} {t:securityPlayground.sensorsUnit}</dd></div>
           </dl>
           <p class="m-0 mt-3 text-[0.86rem] text-[var(--text-2)]">{{ run.decision.summary }}</p>
           <p class="m-0 mt-2 text-[0.8rem] text-[var(--text-3)]">{{ run.decision.platformReason }}</p>
@@ -169,12 +169,12 @@
           <section class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
             <h2 class="m-0 mega-col-title">{t:securityPlayground.standoffTitle}</h2>
             <dl class="mt-3 herd-envelope">
-              <div><dt>Policy</dt><dd class="telemetry">@if (run.deterrence.observationOnly) Observation-only @else Non-lethal sensory @endif</dd></div>
-              <div><dt>Cue</dt><dd class="telemetry">{{ run.deterrence.selectedCue }}</dd></div>
-              <div><dt>Min standoff</dt><dd class="telemetry">{{ run.deterrence.minHorizontalStandoffM }} m</dd></div>
-              <div><dt>Altitude AGL</dt><dd class="telemetry">{{ run.deterrence.altitudeAglM }} m</dd></div>
-              <div><dt>Acoustic cap</dt><dd class="telemetry">{{ run.deterrence.maxSpeakerSplDb }} dB(A)</dd></div>
-              <div><dt>Approach bearing</dt><dd class="telemetry">{{ run.deterrence.approachBearingDeg }} deg</dd></div>
+              <div><dt>{t:securityPlayground.dtPolicy}</dt><dd class="telemetry">@if (run.deterrence.observationOnly) {t:securityPlayground.policyObservationOnly} @else {t:securityPlayground.policyNonLethal} @endif</dd></div>
+              <div><dt>{t:securityPlayground.dtCue}</dt><dd class="telemetry">{{ run.displayCue }}</dd></div>
+              <div><dt>{t:securityPlayground.dtMinStandoff}</dt><dd class="telemetry">{{ run.deterrence.minHorizontalStandoffM }} m</dd></div>
+              <div><dt>{t:securityPlayground.dtAltitudeAgl}</dt><dd class="telemetry">{{ run.deterrence.altitudeAglM }} m</dd></div>
+              <div><dt>{t:securityPlayground.dtAcousticCap}</dt><dd class="telemetry">{{ run.deterrence.maxSpeakerSplDb }} dB(A)</dd></div>
+              <div><dt>{t:securityPlayground.dtApproachBearing}</dt><dd class="telemetry">{{ run.deterrence.approachBearingDeg }} deg</dd></div>
             </dl>
             @if (run.deterrence.complianceNotes.length > 0)
               <ul class="m-0 mt-3 pl-4 text-[0.82rem] text-[var(--text-2)]">
@@ -191,7 +191,7 @@
           <ul class="m-0 mt-3 p-0 space-y-2.5 list-none">
             @foreach (run.complianceChecks as check)
               <li class="flex gap-2.5 items-start text-[0.85rem]">
-                <span class="mt-0.5 font-semibold telemetry">@if (check.pass) PASS @else HOLD @endif</span>
+                <span class="mt-0.5 font-semibold telemetry">@if (check.pass) {t:securityPlayground.badgePass} @else {t:securityPlayground.badgeHold} @endif</span>
                 <div>
                   <strong class="block">{{ check.label }}</strong>
                   <span class="text-[var(--text-3)]">{{ check.detail }}</span>
@@ -209,27 +209,27 @@
         <table class="console-table">
           <thead>
             <tr>
-              <th scope="col">Sensor</th>
-              <th scope="col">Kind</th>
-              <th scope="col">Zone</th>
-              <th scope="col">Subject</th>
-              <th scope="col">Confidence</th>
-              <th scope="col">Reading</th>
+              <th scope="col">{t:securityPlayground.colSensor}</th>
+              <th scope="col">{t:securityPlayground.colKind}</th>
+              <th scope="col">{t:securityPlayground.colZone}</th>
+              <th scope="col">{t:securityPlayground.colSubject}</th>
+              <th scope="col">{t:securityPlayground.colConfidence}</th>
+              <th scope="col">{t:securityPlayground.colReading}</th>
             </tr>
           </thead>
           <tbody>
-            @foreach (run.scenario.signals as sig)
+            @foreach (run.signalsDisplay as sig)
               <tr>
                 <td>{{ sig.sensorName }}</td>
-                <td class="telemetry">{{ sig.kind }}</td>
+                <td class="telemetry">{{ sig.kindLabel }}</td>
                 <td>{{ sig.zoneLabel }}</td>
-                <td class="telemetry">{{ sig.subject }}</td>
-                <td class="telemetry">{{ Math.round(sig.confidence * 100) }}%</td>
+                <td class="telemetry">{{ sig.subjectLabel }}</td>
+                <td class="telemetry">{{ sig.confidencePct }}%</td>
                 <td class="telemetry">
-                  @if (sig.readingValue !== undefined)
-                    {{ sig.readingValue }} {{ sig.readingUnit }}
+                  @if (sig.readingText)
+                    {{ sig.readingText }}
                   @else
-                    triggered
+                    {t:securityPlayground.readingTriggered}
                   @endif
                 </td>
               </tr>
@@ -238,7 +238,7 @@
         </table>
       </div>
       <p class="m-0 mt-3 break-all text-[0.78rem] text-[var(--text-3)] telemetry">
-        Manifest SHA-256: {{ run.evidenceManifest.manifestSha256 }}
+        {t:securityPlayground.manifestShaLabel}: {{ run.evidenceManifest.manifestSha256 }}
       </p>
     </section>
 

@@ -15,6 +15,10 @@ export default new Action({
 
   async handle(request: RequestInstance) {
     const baseUrl = normalizedAppUrl(env.APP_URL)
-    return jsonWithEtag(request as unknown as { headers?: Headers | null }, buildOpenApi31Spec(baseUrl))
+    return jsonWithEtag(
+      request as unknown as { headers?: Headers | null },
+      buildOpenApi31Spec(baseUrl),
+      'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400',
+    )
   },
 })

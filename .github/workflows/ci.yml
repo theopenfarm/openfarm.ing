@@ -349,6 +349,11 @@ jobs:
             /nl \
             /field-report \
             /pricing \
+            /contact \
+            /api-docs \
+            /llms.txt \
+            /api/openapi.json \
+            /api/field-report \
             /playground/herding \
             /playground/herding/rotation \
             /playground/herding/road-hazard \

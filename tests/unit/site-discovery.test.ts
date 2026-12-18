@@ -27,6 +27,9 @@ test('discovery includes canonical public locales and omits private and result r
   expect(docs['robots.txt']).toContain('Disallow: /de/dashboard')
   expect(docs['robots.txt']).toContain('Disallow: /nl/account')
   expect(docs['robots.txt']).toContain('Sitemap: https://openfarm.ing/sitemap.xml')
+  expect(docs['llms.txt']).toContain('# Open Farming')
+  expect(docs['llms.txt']).toContain('/api/openapi.json')
+  expect(docs['llms-full.txt']).toContain('/playground/herding/wildlife-predator-alert')
 })
 
 test('the production stx transport serves public discovery files', async () => {

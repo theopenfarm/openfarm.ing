@@ -70,6 +70,54 @@ const alternates = [
   { hreflang: 'nl', href: `${siteUrl}/nl${localePath === '/' ? '/' : localePath}` },
   { hreflang: 'x-default', href: `${siteUrl}${localePath}` },
 ]
+
+const structuredDataNodes: Record<string, unknown>[] = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    'name': 'Open Farming',
+    'url': siteUrl,
+    'logo': `${siteUrl}/icon-512.png`,
+    'sameAs': ['https://github.com/theopenfarm/openfarm.ing'],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    'name': 'Open Farming',
+    'url': siteUrl,
+    'description': '{t:pageMeta.siteJsonLdDesc}',
+    'inLanguage': ['en', 'de', 'nl'],
+  },
+]
+const pathSegments = layoutPagePath.split('/').filter(Boolean)
+if (pathSegments.length > 0 && !layoutPageNoIndex) {
+  const crumbItems = [
+    { '@type': 'ListItem', 'position': 1, 'name': 'Open Farming', 'item': `${siteUrl}/` },
+    ...pathSegments.map((seg, idx) => ({
+      '@type': 'ListItem',
+      'position': idx + 2,
+      'name': seg.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+      'item': `${siteUrl}/${pathSegments.slice(0, idx + 1).join('/')}`,
+    })),
+  ]
+  structuredDataNodes.push({
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    'itemListElement': crumbItems,
+  })
+}
+if (layoutPagePath.startsWith('/playground/')) {
+  structuredDataNodes.push({
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    'name': layoutTitle,
+    'applicationCategory': 'BusinessApplication',
+    'operatingSystem': 'Web',
+    'url': `${siteUrl}${layoutPagePath}`,
+    'offers': { '@type': 'Offer', 'price': '0', 'priceCurrency': 'EUR' },
+  })
+}
+const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\u003c')
 </script>
 
 <!DOCTYPE html>
@@ -119,9 +167,7 @@ const alternates = [
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="robots" content="{{ layoutRobots }}">
   <meta name="author" content="Open Farming">
-  <script type="application/ld+json">
-    [{"@context":"https://schema.org","@type":"Organization","name":"Open Farming","url":"https://openfarm.ing","logo":"https://openfarm.ing/icon-512.png","sameAs":["https://github.com/theopenfarm/openfarm.ing"]},{"@context":"https://schema.org","@type":"WebSite","name":"Open Farming","url":"https://openfarm.ing","description":"{t:pageMeta.siteJsonLdDesc}","inLanguage":["en","de","nl"]}]
-  </script>
+  <script type="application/ld+json">{!! structuredDataJson !!}</script>
 
   <link rel="preload" href="/fonts/satoshi/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/site.css?v={{ siteCssHash }}">

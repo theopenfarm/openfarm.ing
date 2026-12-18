@@ -1,0 +1,111 @@
+/**
+ * Externalized client interactivity for `/api-docs`: instant search, HTTP
+ * method filtering, domain section collapse-free visibility, and one-click
+ * `curl` snippet copy.
+ */
+
+export function classifyApiDomain(path: string): string {
+  if (path.startsWith('/api/herding'))
+    return 'Herding & Livestock'
+  if (path.startsWith('/api/agronomy'))
+    return 'Precision Agronomy'
+  if (path.startsWith('/api/security'))
+    return 'Farm & Property Security'
+  if (path.startsWith('/api/fleet') || path.startsWith('/api/telemetry') || path.startsWith('/api/flights') || path.startsWith('/api/surveys'))
+    return 'Fleet & Telemetry'
+  if (path.startsWith('/api/auth') || path.startsWith('/api/account') || path.startsWith('/api/holding') || path.startsWith('/api/onboarding') || path.startsWith('/api/gdpr'))
+    return 'Account & Governance'
+  return 'Platform & Interoperability'
+}
+
+export function buildCurlSnippet(method: string, path: string, origin = 'https://openfarm.ing'): string {
+  const upper = method.toUpperCase()
+  const url = `${origin.replace(/\/$/, '')}${path}`
+  if (upper === 'GET' || upper === 'HEAD')
+    return `curl -sS -H 'Accept: application/json' '${url}'`
+  return `curl -sS -X ${upper} -H 'Content-Type: application/json' -H 'Accept: application/json' -d '{}' '${url}'`
+}
+
+export function mountApiExplorer(): () => void {
+  if (typeof document === 'undefined')
+    return () => {}
+
+  const root = document.querySelector<HTMLElement>('[data-api-explorer="1"]')
+  if (!root)
+    return () => {}
+
+  const searchInput = root.querySelector<HTMLInputElement>('[data-api-search]')
+  const methodBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-api-method-filter]'))
+  const groups = Array.from(root.querySelectorAll<HTMLElement>('[data-api-group]'))
+  const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-api-row]'))
+  const countEl = root.querySelector<HTMLElement>('[data-api-visible-count]')
+  const emptyEl = root.querySelector<HTMLElement>('[data-api-empty]')
+  const copyBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-api-copy-curl]'))
+
+  let activeMethod = 'ALL'
+  const cleanups: (() => void)[] = []
+  const on = (el: EventTarget | null, ev: string, fn: EventListener) => {
+    if (!el)
+      return
+    el.addEventListener(ev, fn)
+    cleanups.push(() => el.removeEventListener(ev, fn))
+  }
+
+  function applyFilter() {
+    const q = (searchInput?.value ?? '').trim().toLowerCase()
+    let visible = 0
+    for (const row of rows) {
+      const m = (row.dataset.method ?? '').toUpperCase()
+      const hay = (row.dataset.search ?? '').toLowerCase()
+      const show = (activeMethod === 'ALL' || m === activeMethod) && (!q || hay.includes(q))
+      row.hidden = !show
+      if (show)
+        visible++
+    }
+    for (const group of groups) {
+      const hasAny = Array.from(group.querySelectorAll<HTMLElement>('[data-api-row]')).some(r => !r.hidden)
+      group.hidden = !hasAny
+    }
+    if (countEl)
+      countEl.textContent = String(visible)
+    if (emptyEl)
+      emptyEl.hidden = visible > 0
+  }
+
+  on(searchInput, 'input', applyFilter)
+
+  for (const btn of methodBtns) {
+    on(btn, 'click', () => {
+      activeMethod = (btn.dataset.apiMethodFilter ?? 'ALL').toUpperCase()
+      for (const b of methodBtns) {
+        const onNow = b === btn
+        b.classList.toggle('is-active', onNow)
+        b.setAttribute('aria-pressed', onNow ? 'true' : 'false')
+      }
+      applyFilter()
+    })
+  }
+
+  for (const btn of copyBtns) {
+    on(btn, 'click', async () => {
+      const method = btn.dataset.method ?? 'GET'
+      const path = btn.dataset.path ?? '/'
+      const origin = typeof location !== 'undefined' ? location.origin : 'https://openfarm.ing'
+      const snippet = buildCurlSnippet(method, path, origin)
+      try {
+        await navigator.clipboard?.writeText(snippet)
+        const original = btn.dataset.labelCopy ?? btn.textContent ?? 'Copy curl'
+        btn.textContent = btn.dataset.labelCopied ?? 'Copied'
+        setTimeout(() => {
+          btn.textContent = original
+        }, 1600)
+      }
+      catch {}
+    })
+  }
+
+  return () => {
+    for (const fn of cleanups)
+      fn()
+  }
+}

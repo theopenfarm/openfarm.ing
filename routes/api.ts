@@ -92,6 +92,7 @@ import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
 import { FieldCreateAction, FieldGeoImportAction, FieldUpdateAction } from '../app/Actions/Dashboard/FieldManageAction'
 import { HerdCreateAction, HerdRegisterExportAction, HerdUpdateAction } from '../app/Actions/Dashboard/HerdManageAction'
+import ArchiveExportAction from '../app/Actions/Herding/ArchiveExportAction'
 import AuditAction from '../app/Actions/Herding/AuditAction'
 import PlaygroundRobustnessAction from '../app/Actions/Herding/PlaygroundRobustnessAction'
 import { GrazingPlanAction, VeterinaryClearanceAction, VeterinaryTreatmentRecordAction } from '../app/Actions/Herding/Wave9LivestockAction'
@@ -345,6 +346,7 @@ route.post('/herding/{id}/start', 'Actions/Herding/StartAction').skipCsrf()
 route.post('/herding/{id}/complete', 'Actions/Herding/CompleteAction').skipCsrf()
 route.post('/herding/{id}/reject', 'Actions/Herding/RejectAction').skipCsrf()
 route.post('/herding/{id}/abort', 'Actions/Herding/AbortAction').skipCsrf()
+route.get('/herding/export', ArchiveExportAction).rateLimit(30, 'minute')
 route.get('/herding/{id}/audit', AuditAction).rateLimit(60, 'minute')
 route.get('/herding/playground/robustness', PlaygroundRobustnessAction).rateLimit(30, 'minute')
 

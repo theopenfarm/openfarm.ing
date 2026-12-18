@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { fieldReport } from '../../Support/catalog'
 import { jsonWithEtag } from '../../Support/notifications/dispatcher'
 
-const PUBLIC_CACHE_CONTROL = 'public, max-age=300, stale-while-revalidate=60'
+const PUBLIC_CACHE_CONTROL = 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
 
 export default new Action({
   name: 'FieldReportAction',

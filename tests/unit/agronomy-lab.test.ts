@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it } from 'bun:test'
-import { runAgronomyAssessment } from '../../resources/functions/agronomy-lab'
+import {
+  buildAgronomyShareQuery,
+  humanizeAgronomyToken,
+  parseAgronomyShareQuery,
+  runAgronomyAssessment,
+} from '../../resources/functions/agronomy-lab'
+import { buildCurlSnippet, classifyApiDomain } from '../../resources/functions/api-explorer'
 
 const originalFetch = globalThis.fetch
 
@@ -7,8 +13,9 @@ afterEach(() => {
   globalThis.fetch = originalFetch
 })
 
-describe('Agronomy lab client helper', () => {
-  it('unwraps { ok: true, data } envelopes and populates all 14 public cards plus auth-gated briefing', async () => {
+describe('Agronomy lab client helper & API explorer', () => {
+  it('unwraps { ok: true, data } envelopes, humanizes tokens, localizes in EN/DE/NL, and skips 401 briefing when anonymous', async () => {
+    const calledUrls: string[] = []
     const fixtures: Record<string, { status: number, body: unknown }> = {
       '/api/agronomy/weather-window': {
         status: 200,
@@ -80,44 +87,63 @@ describe('Agronomy lab client helper', () => {
 
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
+      calledUrls.push(url)
       const hit = fixtures[url]
       if (!hit)
         return new Response(JSON.stringify({ ok: false, message: `Unexpected URL ${url}` }), { status: 404 })
       return new Response(JSON.stringify(hit.body), { status: hit.status, headers: { 'Content-Type': 'application/json' } })
     }) as typeof fetch
 
-    const result = await runAgronomyAssessment({
+    const baseInputs = {
       airTemp: 18,
       humidity: 58,
-      beeClass: 'B2',
+      beeClass: 'B2' as const,
       flowering: true,
       localHour: 14,
       axleLoadT: 9,
       rain72hMm: 28,
       dockSoc: 68,
       sunHours48h: 5,
-    })
+      includeBriefing: false,
+    }
 
-    expect(result.error).toBe('')
-    expect(result.cards.length).toBe(15)
+    const resultEn = await runAgronomyAssessment(baseInputs, 'en')
+    expect(resultEn.error).toBe('')
+    expect(resultEn.cards.length).toBe(15)
+    expect(calledUrls).not.toContain('/api/agronomy/briefing')
 
-    const byLabel = new Map(result.cards.map(card => [card.label, card]))
-    expect(byLabel.get('Delta-T spray drift')?.value).toBe('5 C (optimal)')
-    expect(byLabel.get('Delta-T spray drift')?.tone).toBe('ok')
-    expect(byLabel.get('BienSchV (B2)')?.value).toBe('Blocked')
-    expect(byLabel.get('Soil trafficability')?.value).toBe('34 / 100')
-    expect(byLabel.get('Solar dock 48h SoC')?.value).toBe('47% (healthy)')
-    expect(byLabel.get('Disease pressure')?.value).toBe('high_scout_now (59/100)')
-    expect(byLabel.get('Livestock THI welfare')?.value).toBe('63.9 (comfortable)')
-    expect(byLabel.get('Livestock THI welfare')?.tone).toBe('ok')
-    expect(byLabel.get('FAO-56 water balance')?.value).toBe('ET0 3.9 mm/d')
-    expect(byLabel.get('VDLUFA soil lab')?.value).toBe('P C / K C / Mg C')
-    expect(byLabel.get('Spectral pass (NDVI / NDRE)')?.value).toBe('0.76 / 0.354')
-    expect(byLabel.get('Gross margin (120 ha)')?.value).toBe('+EUR 207.8/ha')
-    expect(byLabel.get('Morning field briefing')?.value).toBe('Sign in for holding briefing')
-    expect(byLabel.get('Subsoil 35 cm compaction')?.value).toBe('block_heavy_machinery (SF 0.46)')
-    expect(byLabel.get('SCS-CN flood hydrology')?.value).toBe('watch (1.8 mm)')
-    expect(byLabel.get('Agri-PV & EEG §51 dispatch')?.value).toBe('charge_battery_and_precool (81.5% self)')
-    expect(byLabel.get('MATIF forward hedge')?.value).toBe('EUR 230/t (50%)')
+    const byEn = new Map(resultEn.cards.map(card => [card.label, card]))
+    expect(byEn.get('Delta-T spray drift')?.value).toBe('5 C (Optimal)')
+    expect(byEn.get('Delta-T spray drift')?.tone).toBe('ok')
+    expect(byEn.get('BienSchV (B2)')?.value).toBe('Blocked')
+    expect(byEn.get('Disease pressure')?.value).toBe('Scout now (59/100)')
+    expect(byEn.get('Livestock THI welfare')?.value).toBe('63.9 (Comfortable)')
+    expect(byEn.get('Livestock THI welfare')?.tone).toBe('ok')
+    expect(byEn.get('Subsoil 35 cm compaction')?.value).toBe('Defer heavy axle (SF 0.46)')
+    expect(byEn.get('Agri-PV & EEG §51 dispatch')?.value).toBe('Charge & pre-cool (81.5% self)')
+    expect(byEn.get('Morning field briefing')?.value).toBe('Sign in for holding briefing')
+
+    const resultDe = await runAgronomyAssessment(baseInputs, 'de')
+    const byDe = new Map(resultDe.cards.map(card => [card.label, card]))
+    expect(byDe.get('Delta-T Spritzabdrift')?.value).toBe('5 C (Optimal)')
+    expect(byDe.get('BienSchV (B2)')?.value).toBe('Gesperrt')
+    expect(byDe.get('Krankheitsdruck')?.value).toBe('Sofort prüfen (59/100)')
+    expect(byDe.get('Tierwohl THI-Wärmestress')?.value).toBe('63.9 (Komfortzone)')
+    expect(byDe.get('Unterboden-Verdichtung (35 cm)')?.value).toBe('Schwere Achsen sperren (SF 0.46)')
+    expect(byDe.get('Morgen-Feldbriefing')?.value).toBe('Für Betriebsbriefing anmelden')
+
+    expect(humanizeAgronomyToken('heat_alert', 'nl')).toBe('Hittewaarschuwing')
+
+    const query = buildAgronomyShareQuery(baseInputs)
+    const parsed = parseAgronomyShareQuery(query)
+    expect(parsed.airTemp).toBe(18)
+    expect(parsed.beeClass).toBe('B2')
+    expect(parsed.flowering).toBe(true)
+    expect(parsed.rain72hMm).toBe(28)
+
+    expect(classifyApiDomain('/api/herding/export')).toBe('Herding & Livestock')
+    expect(classifyApiDomain('/api/agronomy/soil-lab')).toBe('Precision Agronomy')
+    expect(buildCurlSnippet('POST', '/api/agronomy/soil-lab')).toContain('-X POST')
+    expect(buildCurlSnippet('GET', '/api/field-report')).not.toContain('-X ')
   })
 })

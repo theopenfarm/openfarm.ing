@@ -408,6 +408,19 @@ export interface SecurityPlaygroundTour {
 export interface SecurityPlaygroundRun {
   scenario: SecurityScenario
   activeMode: SecurityMode
+  displayMode: string
+  displayThreat: string
+  displaySeverity: string
+  displayPlatform: string
+  displayCue: string
+  signalsDisplay: Array<{
+    sensorName: string
+    kindLabel: string
+    zoneLabel: string
+    subjectLabel: string
+    confidencePct: number
+    readingText: string | null
+  }>
   activeWeatherPreset: 'default' | 'calm' | 'fog' | 'storm'
   soraActive: boolean
   customized: boolean
@@ -683,15 +696,41 @@ export function securityPlaygroundRun(
     quietZones: chosen.quietZones,
   })
 
+  const localizedMasks = chosen.privacyMasks.map((mask) => {
+    if (locale === 'en')
+      return mask
+    const label = mask.kind === 'public_road'
+      ? (locale === 'de' ? 'Öffentliche Straße (maskiert)' : 'Openbare weg (gemaskeerd)')
+      : mask.kind === 'neighbour_house'
+        ? (locale === 'de' ? 'Nachbarhaus (maskiert)' : 'Buurwoning (gemaskeerd)')
+        : mask.label
+    return { ...mask, label }
+  })
+
+  const localizedStandoffRing = chosen.standoffRing
+    ? {
+        ...chosen.standoffRing,
+        label: locale === 'de'
+          ? chosen.standoffRing.label
+              .replace('observation-only standoff', 'Beobachtungsabstand')
+              .replace('non-lethal standoff', 'Schutzabstand')
+          : locale === 'nl'
+            ? chosen.standoffRing.label
+                .replace('observation-only standoff', 'observatieafstand')
+                .replace('non-lethal standoff', 'veilige afstand')
+            : chosen.standoffRing.label,
+      }
+    : undefined
+
   const mapSvg = renderSecurityMap({
     id: chosen.slug,
-    title: `${chosen.name} tactical property security map`,
+    title: `${chosen.name} (${locale === 'de' ? 'Taktische Hofsicherheitskarte' : locale === 'nl' ? 'Tactische erfbeveiligingskaart' : 'tactical property security map'})`,
     propertyBoundary: chosen.propertyBoundary,
-    privacyMasks: chosen.privacyMasks,
+    privacyMasks: localizedMasks,
     points: chosen.points,
     droneTrack: chosen.droneTrack,
     roverTrack: chosen.roverTrack,
-    standoffRing: chosen.standoffRing,
+    standoffRing: localizedStandoffRing,
     acousticCone: chosen.acousticCone,
   })
 
@@ -711,32 +750,86 @@ export function securityPlaygroundRun(
     { now: FIXED_NOW },
   )
 
-  const complianceChecks = [
-    {
-      label: 'Property-line geofence & GDPR privacy masks',
-      pass: chosen.compliance.privacyMaskDigestValid && chosen.privacyMasks.length > 0,
-      detail: `${chosen.privacyMasks.length} road/neighbour masks clipped at ingest (digest ${zoneDigestSha256.slice(0, 12)}...).`,
-    },
-    {
-      label: 'Observation-only human boundary (GewO §34a)',
-      pass: !deterrence || deterrence.pursuitAllowed === false,
-      detail: deterrence?.observationOnly
-        ? `Locked to ${deterrence.minHorizontalStandoffM} m horizontal / ${deterrence.altitudeAglM} m AGL; no pursuit or direct spotlight.`
-        : 'Strictly non-lethal wildlife sensory cues only; zero physical contact.',
-    },
-    {
-      label: 'Night aviation & signage gate (EASA / BDSG §4)',
-      pass: effectiveCompliance.soraPermitValid && effectiveCompliance.nightStrobeVerified && effectiveCompliance.gdprSignageVerified,
-      detail: effectiveCompliance.soraPermitValid
-        ? 'Specific-category SORA permit, green night strobe, and entrance signage verified.'
-        : 'SORA night permit disabled in What-If Lab; aerial launch blocked and diverted to OFR-1 rover.',
-    },
-    {
-      label: 'Tamper-evident chain-of-custody manifest',
-      pass: evidenceManifest.manifestSha256.length === 64,
-      detail: `SHA-256 manifest ${evidenceManifest.manifestSha256.slice(0, 16)}... ready for police/insurer Legal Hold.`,
-    },
-  ]
+  const complianceChecks = locale === 'de'
+    ? [
+        {
+          label: 'Grundstücks-Geofence & DSGVO-Privatsphärenmasken',
+          pass: chosen.compliance.privacyMaskDigestValid && chosen.privacyMasks.length > 0,
+          detail: `${chosen.privacyMasks.length} Straßen-/Nachbarmasken direkt bei Aufnahme beschnitten (Hash ${zoneDigestSha256.slice(0, 12)}...).`,
+        },
+        {
+          label: 'Reine Beobachtung bei Personen (GewO §34a)',
+          pass: !deterrence || deterrence.pursuitAllowed === false,
+          detail: deterrence?.observationOnly
+            ? `Festgelegt auf ${deterrence.minHorizontalStandoffM} m horizontal / ${deterrence.altitudeAglM} m AGL; keine Verfolgung oder Blendung.`
+            : 'Ausschließlich nicht-letale Wildtier-Sensorik; keinerlei physischer Kontakt.',
+        },
+        {
+          label: 'Nachtflug- & Hinweisschild-Prüfung (EASA / BDSG §4)',
+          pass: effectiveCompliance.soraPermitValid && effectiveCompliance.nightStrobeVerified && effectiveCompliance.gdprSignageVerified,
+          detail: effectiveCompliance.soraPermitValid
+            ? 'SORA-Nachtgenehmigung, grünes Positionslicht und DSGVO-Eingangsschild verifiziert.'
+            : 'SORA-Nachtgenehmigung im Was-wäre-wenn deaktiviert; Drohnenstart gesperrt und an OFR-1 Rover übergeben.',
+        },
+        {
+          label: 'Manipulationssicheres Beweisketten-Manifest',
+          pass: evidenceManifest.manifestSha256.length === 64,
+          detail: `SHA-256-Manifest ${evidenceManifest.manifestSha256.slice(0, 16)}... bereit für Polizei-/Versicherungs-Legal-Hold.`,
+        },
+      ]
+    : locale === 'nl'
+      ? [
+          {
+            label: 'Erfgrens-geofence & AVG-privacymaskers',
+            pass: chosen.compliance.privacyMaskDigestValid && chosen.privacyMasks.length > 0,
+            detail: `${chosen.privacyMasks.length} weg-/buurmaskers direct bij opname gemaskeerd (hash ${zoneDigestSha256.slice(0, 12)}...).`,
+          },
+          {
+            label: 'Alleen observatie bij personen (GewO §34a)',
+            pass: !deterrence || deterrence.pursuitAllowed === false,
+            detail: deterrence?.observationOnly
+              ? `Begrensd op ${deterrence.minHorizontalStandoffM} m horizontaal / ${deterrence.altitudeAglM} m AGL; geen achtervolging of verblinding.`
+              : 'Uitsluitend niet-dodelijke wild-signalen; nul fysiek contact.',
+          },
+          {
+            label: 'Nachtvlucht- & bordjescontrole (EASA / AVG)',
+            pass: effectiveCompliance.soraPermitValid && effectiveCompliance.nightStrobeVerified && effectiveCompliance.gdprSignageVerified,
+            detail: effectiveCompliance.soraPermitValid
+              ? 'SORA-nachtvergunning, groen nachtlicht en AVG-toegangsbord geverifieerd.'
+              : 'SORA-nachtvergunning uitgeschakeld in scenario-test; luchtstart geblokkeerd en overgedragen aan OFR-1 rover.',
+          },
+          {
+            label: 'Fraude-onbestendig bewijsketen-manifest',
+            pass: evidenceManifest.manifestSha256.length === 64,
+            detail: `SHA-256-manifest ${evidenceManifest.manifestSha256.slice(0, 16)}... gereed voor politie- of verzekerings-Legal Hold.`,
+          },
+        ]
+      : [
+          {
+            label: 'Property-line geofence & GDPR privacy masks',
+            pass: chosen.compliance.privacyMaskDigestValid && chosen.privacyMasks.length > 0,
+            detail: `${chosen.privacyMasks.length} road/neighbour masks clipped at ingest (digest ${zoneDigestSha256.slice(0, 12)}...).`,
+          },
+          {
+            label: 'Observation-only human boundary (GewO §34a)',
+            pass: !deterrence || deterrence.pursuitAllowed === false,
+            detail: deterrence?.observationOnly
+              ? `Locked to ${deterrence.minHorizontalStandoffM} m horizontal / ${deterrence.altitudeAglM} m AGL; no pursuit or direct spotlight.`
+              : 'Strictly non-lethal wildlife sensory cues only; zero physical contact.',
+          },
+          {
+            label: 'Night aviation & signage gate (EASA / BDSG §4)',
+            pass: effectiveCompliance.soraPermitValid && effectiveCompliance.nightStrobeVerified && effectiveCompliance.gdprSignageVerified,
+            detail: effectiveCompliance.soraPermitValid
+              ? 'Specific-category SORA permit, green night strobe, and entrance signage verified.'
+              : 'SORA night permit disabled in What-If Lab; aerial launch blocked and diverted to OFR-1 rover.',
+          },
+          {
+            label: 'Tamper-evident chain-of-custody manifest',
+            pass: evidenceManifest.manifestSha256.length === 64,
+            detail: `SHA-256 manifest ${evidenceManifest.manifestSha256.slice(0, 16)}... ready for police/insurer Legal Hold.`,
+          },
+        ]
 
   const tourIdx = BRIEFING_TOUR.findIndex(stop => stop.slug === chosen.slug)
   const tourDefaultPitch = locale === 'de'
@@ -763,9 +856,194 @@ export function securityPlaygroundRun(
     stops: localizedTourStops.map(({ slug: s, label, current }) => ({ slug: s, label, current })),
   }
 
+  const humanizeSecurityToken = (raw: string): string => {
+    const map: Record<SecurityLocale, Record<string, string>> = {
+      en: {
+        working_day: 'Working day',
+        night_armed: 'Night armed',
+        harvest_rush: 'Harvest rush',
+        lambing_calving: 'Lambing / calving',
+        away_holiday: 'Away / holiday',
+        theft_fuel: 'Fuel theft',
+        theft_machinery: 'Machinery theft',
+        theft_chemical: 'Chemical store breach',
+        intrusion_human: 'Human intrusion',
+        intrusion_vehicle: 'Vehicle intrusion',
+        predator_wolf: 'Wolf predator',
+        predator_boar: 'Wild boar',
+        hazard_fire: 'Fire / thermal hotspot',
+        hazard_battery: 'Battery thermal warning',
+        hazard_life_support: 'Barn life-support fault',
+        resilience_jamming: 'RF / GNSS jamming',
+        resilience_spoofing: 'GNSS spoofing',
+        airspace_unknown_drone: 'Unknown drone overhead',
+        benign_authorized: 'Authorized presence',
+        critical: 'Critical',
+        high: 'High',
+        medium: 'Medium',
+        low: 'Low',
+        info: 'Info',
+        dual_air_ground: 'Drone + OFR-1 rover',
+        aerial_drone: 'Aerial drone',
+        ground_rover: 'OFR-1 ground rover',
+        static_only: 'Static sensors only',
+        none: 'No dispatch',
+        observation_only_standoff: 'Observation-only orbit',
+        modulated_spotlight_sweep: 'Modulated spotlight sweep',
+        directional_acoustic_sweep: 'Directional acoustic sweep',
+        visual_strobe_sweep: 'Visual strobe sweep',
+        silent_thermal_shadow: 'Silent thermal hold',
+        gate_contact: 'Gate contact',
+        thermal_camera: 'Thermal camera',
+        fuel_ultrasonic: 'Fuel ultrasonic',
+        guardian_collar: 'Guardian dog collar',
+        acoustic_node: 'Acoustic node',
+        fence_energizer: 'Fence energizer',
+        chemical_store: 'Chemical bunker door',
+        barn_environment: 'Barn life-support sensor',
+        rf_spectrum: 'RF spectrum guard',
+        gnss_integrity: 'GNSS integrity monitor',
+        dock_bms: 'Dock BMS thermal',
+        radar_airspace: 'Passive airspace radar',
+        unknown_vehicle: 'Unknown vehicle',
+        human: 'Person',
+        diesel_siphon_anomaly: 'Diesel siphon drop',
+        wolf: 'Wolf',
+        guardian_dog: 'Guardian dog',
+        wild_boar: 'Wild boar',
+        unauthorised_chemical_store_entry: 'Unauthorised door opening',
+      },
+      de: {
+        working_day: 'Arbeitstag',
+        night_armed: 'Nachtscharfschaltung',
+        harvest_rush: 'Erntebetrieb',
+        lambing_calving: 'Lamm- / Kalbezeit',
+        away_holiday: 'Abwesenheit / Urlaub',
+        theft_fuel: 'Dieseldiebstahl',
+        theft_machinery: 'Maschinendiebstahl',
+        theft_chemical: 'Einbruch Pflanzenschutzlager',
+        intrusion_human: 'Personen-Eindringen',
+        intrusion_vehicle: 'Fahrzeug-Eindringen',
+        predator_wolf: 'Wolf-Annäherung',
+        predator_boar: 'Wildschweinrotte',
+        hazard_fire: 'Brand- / Hitze-Hotspot',
+        hazard_battery: 'Akku-Überhitzung',
+        hazard_life_support: 'Stall-Lebenserhaltung',
+        resilience_jamming: 'Funk-/GNSS-Störung',
+        resilience_spoofing: 'GNSS-Spoofing',
+        airspace_unknown_drone: 'Fremde Drohne',
+        benign_authorized: 'Freigegebener Besuch',
+        critical: 'Kritisch',
+        high: 'Hoch',
+        medium: 'Mittel',
+        low: 'Niedrig',
+        info: 'Hinweis',
+        dual_air_ground: 'Drohne + OFR-1 Rover',
+        aerial_drone: 'Drohne',
+        ground_rover: 'OFR-1 Bodenrover',
+        static_only: 'Nur Hofsensoren',
+        none: 'Kein Ausrücken',
+        observation_only_standoff: 'Reine Beobachtungsbahn',
+        modulated_spotlight_sweep: 'Modulierter Lichtkegel',
+        directional_acoustic_sweep: 'Gerichtetes Akustiksignal',
+        visual_strobe_sweep: 'Visuelles Blitzsignal',
+        silent_thermal_shadow: 'Lautlose Thermik-Beobachtung',
+        gate_contact: 'Torkontakt',
+        thermal_camera: 'Wärmebildkamera',
+        fuel_ultrasonic: 'Tank-Ultraschall',
+        guardian_collar: 'Herdenschutzhund-Sender',
+        acoustic_node: 'Akustik-Knoten',
+        fence_energizer: 'Weidezaungerät',
+        chemical_store: 'Lager-Sicherheitstür',
+        barn_environment: 'Stall-Klima-Sensor',
+        rf_spectrum: 'Funk-Spektrumwächter',
+        gnss_integrity: 'GNSS-Integritätswächter',
+        dock_bms: 'Dock-BMS-Sensorik',
+        radar_airspace: 'Passives Luftraumradar',
+        unknown_vehicle: 'Unbekanntes Fahrzeug',
+        human: 'Person',
+        diesel_siphon_anomaly: 'Diesel-Abpumpabfall',
+        wolf: 'Wolf',
+        guardian_dog: 'Herdenschutzhund',
+        wild_boar: 'Wildschwein',
+        unauthorised_chemical_store_entry: 'Unbefugte Türöffnung',
+      },
+      nl: {
+        working_day: 'Werkdag',
+        night_armed: 'Nachtbewaking',
+        harvest_rush: 'Oogstdrukte',
+        lambing_calving: 'Lammertijd / afkalven',
+        away_holiday: 'Afwezig / vakantie',
+        theft_fuel: 'Dieseldiefstal',
+        theft_machinery: 'Machinediefstal',
+        theft_chemical: 'Inbraak middelenopslag',
+        intrusion_human: 'Persoon op erf',
+        intrusion_vehicle: 'Onbekend voertuig',
+        predator_wolf: 'Wolf nadert',
+        predator_boar: 'Wilde zwijnen',
+        hazard_fire: 'Brand- / broeihaard',
+        hazard_battery: 'Accu-oververhitting',
+        hazard_life_support: 'Stalventilatie-alarm',
+        resilience_jamming: 'RF-/GNSS-storing',
+        resilience_spoofing: 'GNSS-spoofing',
+        airspace_unknown_drone: 'Onbekende drone',
+        benign_authorized: 'Geautoriseerd bezoek',
+        critical: 'Kritiek',
+        high: 'Hoog',
+        medium: 'Gemiddeld',
+        low: 'Laag',
+        info: 'Info',
+        dual_air_ground: 'Drone + OFR-1 rover',
+        aerial_drone: 'Drone',
+        ground_rover: 'OFR-1 grondrover',
+        static_only: 'Alleen vaste sensoren',
+        none: 'Geen inzet',
+        observation_only_standoff: 'Observatiebaan op afstand',
+        modulated_spotlight_sweep: 'Gemoduleerde lichtbundel',
+        directional_acoustic_sweep: 'Gericht geluidssignaal',
+        visual_strobe_sweep: 'Visueel flitssignaal',
+        silent_thermal_shadow: 'Stille thermische observatie',
+        gate_contact: 'Poortcontact',
+        thermal_camera: 'Warmtebeeldcamera',
+        fuel_ultrasonic: 'Tank-ultrasoon',
+        guardian_collar: 'Waakhond-halsband',
+        acoustic_node: 'Akoestische sensor',
+        fence_energizer: 'Schrikdraadapparaat',
+        chemical_store: 'Opslagdeur-sensor',
+        barn_environment: 'Stalklimaat-sensor',
+        rf_spectrum: 'RF-spectrumwacht',
+        gnss_integrity: 'GNSS-integriteit',
+        dock_bms: 'Dock-BMS-thermiek',
+        radar_airspace: 'Passieve luchtruimradar',
+        unknown_vehicle: 'Onbekend voertuig',
+        human: 'Persoon',
+        diesel_siphon_anomaly: 'Diesel-afpompdaling',
+        wolf: 'Wolf',
+        guardian_dog: 'Waakhond',
+        wild_boar: 'Wild zwijn',
+        unauthorised_chemical_store_entry: 'Ongeoorloofde deuropening',
+      },
+    }
+    const key = String(raw ?? '').trim().toLowerCase()
+    return map[locale][key] ?? key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())
+  }
+
   return {
     scenario: chosen,
     activeMode,
+    displayMode: humanizeSecurityToken(activeMode),
+    displayThreat: humanizeSecurityToken(decision.threatKind),
+    displaySeverity: humanizeSecurityToken(decision.severity),
+    displayPlatform: humanizeSecurityToken(decision.verificationPlatform),
+    displayCue: deterrence ? humanizeSecurityToken(String(deterrence.selectedCue ?? '')) : '',
+    signalsDisplay: chosen.signals.map(sig => ({
+      sensorName: sig.sensorName,
+      kindLabel: humanizeSecurityToken(sig.kind),
+      zoneLabel: sig.zoneLabel,
+      subjectLabel: humanizeSecurityToken(String(sig.subject ?? '')),
+      confidencePct: Math.round(sig.confidence * 100),
+      readingText: sig.readingValue !== undefined ? `${sig.readingValue} ${sig.readingUnit ?? ''}`.trim() : null,
+    })),
     activeWeatherPreset,
     soraActive,
     customized,

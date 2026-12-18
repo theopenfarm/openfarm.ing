@@ -148,6 +148,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/herding/{id}/reject': { post: { summary: 'Decline a planned herding move' } },
       '/api/herding/{id}/abort': { post: { summary: 'Abort an active or authorised herding move' } },
       '/api/herding/{id}/audit': { get: { summary: 'Download TierSchG sec. 3 Stockmanship compliance audit JSON, QGroundControl .plan, or GPX track for a herding move' } },
+      '/api/herding/export': { get: { summary: 'Export completed farm herding moves as a formula-safe TierSchG CSV or Audit JSON archive' } },
       '/api/herding/playground/robustness': { get: { summary: 'Return cached deterministic multi-seed Monte Carlo robustness proof for a public herding playground scenario' } },
       '/api/herding/register-export': { get: { summary: 'Export HI-Tier / VVVO livestock pasture movement register (CSV/JSON)' } },
       '/api/herding/{id}/welfare-report': { get: { summary: 'Export signed animal-welfare audit report for a herding move' } },

@@ -41,7 +41,7 @@ const scenarioOptions = scenariosMod.scenarios.map((w: { slug: string, name: str
 })
 
 const title = `${runA.world.name} vs ${runB.world.name} - Open Farming`
-const description = '{t:herdingPlayground.compareLede}'
+const description = '{t:herdingPlayground.compareMetaDesc}'
 const activeNav = 'playground'
 const pagePath = '/playground/herding/compare'
 const ogCard = 'features/automated-herding'
@@ -99,11 +99,18 @@ onDestroy(() => {
   </form>
 
   <div class="flex flex-wrap gap-2 items-center mt-3 text-[0.78rem]">
+    <a class="herd-mini-btn" data-compare-swap="1" href="/{t:og.localePrefix}playground/herding/compare?a={{ runB.world.slug }}&amp;b={{ runA.world.slug }}">
+      <i class="i-hugeicons-arrow-left-right" aria-hidden="true"></i>
+      <span>{t:herdingPlayground.compareSwap}</span>
+    </a>
     <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/compare?a=rotation&amp;b=upwind-gusts">{t:herdingPlayground.comparePresetWind}</a>
     <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/compare?a=rotation&amp;b=brace-hill-gather">{t:herdingPlayground.comparePresetBrace}</a>
     <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/compare?a=rotation&amp;b=equine-habituated">{t:herdingPlayground.comparePresetHorses}</a>
     <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/compare?a=rotation&amp;b=muddy-gusty-slope">{t:herdingPlayground.comparePresetMuddy}</a>
   </div>
+
+  <script type="application/json" data-compare-frames-a="1">{!! runA.framesJson !!}</script>
+  <script type="application/json" data-compare-frames-b="1">{!! runB.framesJson !!}</script>
 
   {{-- Synchronized lockstep playback bar --}}
   <div class="mt-5 p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] herd-player-row">
@@ -134,6 +141,10 @@ onDestroy(() => {
       <button type="button" class="herd-seg-btn telemetry" data-compare-speed="4" aria-pressed="false">4x</button>
     </div>
   </div>
+
+  <p class="m-0 mt-2.5 px-3.5 py-2 text-[0.8rem] text-[var(--text-2)] bg-[var(--panel)] border border-[var(--line-soft)] rounded-[8px] telemetry" data-compare-live="1" data-label="{t:herdingPlayground.compareLiveDelta}" aria-live="polite">
+    {t:herdingPlayground.compareLiveDelta}: 0%
+  </p>
 
   {{-- Dual live SMIL maps --}}
   <div class="grid gap-6 lg:grid-cols-2 mt-6">

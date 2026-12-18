@@ -304,6 +304,11 @@ describe('Round 3 Waves 1-5: wildlife scenario, terrain profile, localized secur
     const secNl = securityPlaygroundRun('yard-intruder-diesel', {}, 'nl')!
     expect(secDe.scenario.name).toContain('Dieseldiebstahl')
     expect(secNl.scenario.name).toContain('dieseldiefstal')
+    expect(secDe.displayThreat).toBe('Dieseldiebstahl')
+    expect(secDe.displayPlatform).toBe('Drohne + OFR-1 Rover')
+    expect(secDe.mapSvg).toContain('Öffentliche Straße (maskiert)')
+    expect(secNl.displayThreat).toBe('Dieseldiefstal')
+    expect(secNl.mapSvg).toContain('Openbare weg (gemaskeerd)')
     expect(secDe.scenario.brief).not.toMatch(/[—–]/)
     expect(secNl.scenario.brief).not.toMatch(/[—–]/)
 

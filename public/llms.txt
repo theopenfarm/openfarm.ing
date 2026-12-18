@@ -1,0 +1,23 @@
+# Open Farming
+
+> Autonomous drone scouting, precision agronomy, non-lethal farm security, and TierSchG-compliant autonomous livestock herding for working farms (EN / DE / NL).
+
+## Core Pages
+- [Home](https://openfarm.ing/): Autonomous farm operations overview
+- [Field Report](https://openfarm.ing/field-report): Live demonstration field record and flight log
+- [How It Works](https://openfarm.ing/how-it-works): Docked aerial + OFR-1 ground rover architecture
+- [Pricing](https://openfarm.ing/pricing): Per-hectare seasonal service and dock pricing
+- [Features](https://openfarm.ing/features): 21 platform capabilities
+- [Use Cases](https://openfarm.ing/use-cases): 16 working farm deployments
+
+## Interactive Deterministic Simulators
+- [Herding Playground](https://openfarm.ing/playground/herding): 27 deterministic TierSchG sec. 3 herding scenarios with 100-point Stockmanship scoring, MAVLink .plan / GPX / CSV export, and 6-seed Monte Carlo robustness proof
+- [Herding Scenario Comparator](https://openfarm.ing/playground/herding/compare): Synchronized side-by-side SMIL playback and welfare delta table
+- [Security Playground](https://openfarm.ing/playground/security): 12 multi-sensor perimeter fusion, GDPR privacy-mask, and GewO sec. 34a standoff scenarios
+- [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 15-endpoint Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch simulator
+
+## Machine-Readable APIs
+- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 267 documented HTTP operations
+- [Interactive API Explorer](https://openfarm.ing/api-docs): Searchable tag-grouped HTTP endpoint explorer
+- [Herding Robustness Proof API](https://openfarm.ing/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary
+- [Full Index](https://openfarm.ing/llms-full.txt): Complete scenario and API reference

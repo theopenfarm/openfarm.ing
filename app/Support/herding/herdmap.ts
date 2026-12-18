@@ -61,14 +61,14 @@ function ringPath(ring: Ring): string {
   if (ring.length === 0)
     return ''
 
-  return `${ring.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(4)} ${y.toFixed(4)}`).join(' ')} Z`
+  return `${ring.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${n(x)} ${n(y)}`).join('')}Z`
 }
 
 function linePath(points: [number, number][]): string {
   if (points.length === 0)
     return ''
 
-  return points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(4)} ${y.toFixed(4)}`).join(' ')
+  return points.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${n(x)} ${n(y)}`).join('')
 }
 
 /**

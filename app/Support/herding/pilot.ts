@@ -362,6 +362,8 @@ export interface PilotMemory {
   flightyMobDetected?: boolean
   /** True once a protective/defensive individual challenged the aircraft (learn its boundary). */
   defensiveMobDetected?: boolean
+  /** Committed orbit side (`-1` left / `1` right) during an `outrun_cast` to prevent symmetry oscillation. */
+  outrunSide?: -1 | 1
   /** Per-track persistent stress memory (`track.id -> 0..1`). */
   persistentStress: Map<string | number, number>
   /** Seconds of calm proximity where a stationary animal refused to move. */
@@ -1907,7 +1909,12 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       // working altitude floor up decisively so the aircraft climbs clear,
       // while capping the persistent floor so a calm stalled herd can still be
       // gently re-contacted once settled.
-      const altBump = distress.peak >= 0.72 || distress.ratio > envelope.maxDistressRatio * 0.5 ? 28.0 : 9.0
+      const isMidGateLocalizedSqueeze = memory.phase === 'gate_pace'
+        && distress.ratio <= envelope.maxDistressRatio
+        && distress.startleRatio < 0.15
+      const altBump = isMidGateLocalizedSqueeze
+        ? 10.0
+        : (distress.peak >= 0.72 || distress.ratio > envelope.maxDistressRatio * 0.5 ? 28.0 : 9.0)
       const workingAltFloorCap = Math.min(shearMaxAltM * 0.75, Math.max(envelope.minAltitudeM + 30, 56))
       memory.sessionMinAltitudeM = Math.min(
         workingAltFloorCap,
@@ -2291,12 +2298,22 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   // losing flight-zone contact.
   const quietFloorBonusM = (widePaddockGather && envelope.maxReceivedSplDb >= 50) ? 8 : 0
   const quietBaseAltM = Math.min(shearMaxAltM, envelope.minAltitudeM + quietFloorBonusM)
-  const windQuietAltM = windTowardAnimalMs > 1.5
-    ? Math.min(shearMaxAltM - 0.5, Math.max(quietBaseAltM, envelope.minAltitudeM + clamp((windTowardAnimalMs - 1.5) * 3.0, 0, 15)))
+  const rawWindBonusM = windTowardAnimalMs > 1.5
+    ? clamp((windTowardAnimalMs - 1.5) * 3.0, 0, 15)
+    : 0
+  const windAcousticHeadroomDb = envelope.maxReceivedSplDb - currentSplDb
+  const windBonusScale = (windAcousticHeadroomDb >= 2.0 && view.mobSpeedMs < effectiveMaxWalkMs * 0.45 && distress.peak < 0.55)
+    ? clamp(1 - (windAcousticHeadroomDb - 1.5) * 0.28, 0.2, 1)
+    : 1
+  const windQuietAltM = rawWindBonusM > 0
+    ? Math.min(shearMaxAltM - 0.5, Math.max(quietBaseAltM, envelope.minAltitudeM + rawWindBonusM * windBonusScale))
     : quietBaseAltM
   const minHardwareAltM = Math.max(envelope.minAltitudeM, dustMinAltM, fovMinAltM, obstacleAltFloorM, windQuietAltM)
+  const flightyStallBonusM = (memory.stalledCalmSeconds >= 28 && distress.peak < 0.18 && windAcousticHeadroomDb >= 3.5)
+    ? 14
+    : 34
   const stalledRelaxFloorM = memory.flightyMobDetected
-    ? Math.max(minHardwareAltM, envelope.minAltitudeM + 34)
+    ? Math.max(minHardwareAltM, envelope.minAltitudeM + flightyStallBonusM)
     : memory.defensiveMobDetected
       ? Math.max(minHardwareAltM, envelope.minAltitudeM + 26)
       : minHardwareAltM
@@ -2432,8 +2449,8 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       // descent slap!). Once walking up to fetch, hold a calm working floor
       // (+10 to +12 m above minimum on standard envelopes) so cornered or
       // scattered pockets lift calmly without low-altitude visual stress.
-      const wideFetchCalmAltBonusM = ((memory.initialSpreadM ?? 0) > 220 && animals.length <= 60 && !memory.flightyMobDetected && distress.peak < 0.28 && !gatherPlan?.inCorner)
-        ? 4
+      const wideFetchCalmAltBonusM = ((memory.initialSpreadM ?? 0) > 220 && animals.length <= 60 && !memory.flightyMobDetected && distress.peak < 0.52 && windAcousticHeadroomDb >= 3.0 && !gatherPlan?.inCorner)
+        ? 5
         : (widePaddockGather ? 12 : 10)
       const compactStrayFetchAlt = (
         gatherPlan
@@ -2549,7 +2566,12 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
           : (memory.phase === 'gather_subgroup' && gatherAligned && distress.peak < 0.35 && currentSplDb < envelope.maxReceivedSplDb - 5)
               ? CLOSE_IN_PER_SEC * (widePaddockGather ? 1.85 : 1.45)
               : CLOSE_IN_PER_SEC
-      const minStandoffMult = (envelope.maxReceivedSplDb <= 47 && windTowardAnimalMs > 2.5 && view.driveMinutes < envelope.maxDriveMinutes * 0.85)
+      const upwindNeedsContact = windTowardAnimalMs > 2.5
+        && corridorProgressMs < effectiveMaxWalkMs * 0.28
+        && currentSplDb < envelope.maxReceivedSplDb - 1.5
+        && distress.peak < 0.52
+        && view.driveMinutes > 0.6
+      const minStandoffMult = (envelope.maxReceivedSplDb <= 47 && windTowardAnimalMs > 2.5 && !upwindNeedsContact && view.driveMinutes < envelope.maxDriveMinutes * 0.85)
         ? 1.10
         : (envelope.maxReceivedSplDb <= 46 && view.driveMinutes < envelope.maxDriveMinutes * (tracks.length <= 60 ? 0.60 : 0.44) && memory.phase !== 'gather_subgroup')
             ? (tracks.length <= 60 ? 1.28 : 1.17)
@@ -2617,7 +2639,13 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   heading = avoidFencePinning(activeMiddle, heading, view.origin, view.gate, view.gateWidthM ?? 14, metresPerUnit)
 
   // Standoff geometry (slant + max elevation angle cap).
-  const effectiveBaseStandoffM = memory.sessionMinStandoffM + windBonusM
+  // When working upwind with ample acoustic headroom (>= 2 dB below ceiling)
+  // and a slow/stalled calm mob, trim excess upwind standoff bonus so flight-zone
+  // contact is preserved without approaching the acoustic ceiling.
+  const effectiveWindBonusM = (windBonusM > 0 && windAcousticHeadroomDb >= 2.0 && view.mobSpeedMs < effectiveMaxWalkMs * 0.42 && distress.peak < 0.55)
+    ? windBonusM * clamp(1 - (windAcousticHeadroomDb - 1.5) * 0.24, 0.30, 1)
+    : windBonusM
+  const effectiveBaseStandoffM = memory.sessionMinStandoffM + effectiveWindBonusM
   const targetSlantM = effectiveBaseStandoffM * memory.standoffMultiple
   const minGroundForElevation = nextAltitudeM / Math.tan(MAX_ELEVATION_RAD)
   const groundM = Math.max(
@@ -2803,6 +2831,9 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
         return stuckPenalty + borderPenalty + inHazardPenalty + alignLift * 50 + Math.min(mainSep, 120) * 0.4 + Math.min(hazSep, 60) * 0.8
       }
       const liftDistNowM = distance(view.drone, liftPos) * metresPerUnit
+      const leftScore = scoreOutrun(leftCand) + (memory.outrunSide === -1 ? 28 : 0)
+      const rightScore = scoreOutrun(rightCand) + (memory.outrunSide === 1 ? 28 : 0)
+      const directScore = scoreOutrun(directOrbitCand)
       if (widePaddockGather && liftDistNowM > 85) {
         const wideDirect = orbitOutsideMob(
           view.drone,
@@ -2812,36 +2843,37 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
           Math.max(effectiveBaseStandoffM * 2.2, 56),
           metresPerUnit,
         )
-        if (!activeExclusions.some(r => pointInRing(wideDirect, r))) {
+        const wideProgressM = distance(wideDirect, view.drone) * metresPerUnit
+        const wideTowardLift = dot(normalise(sub(wideDirect, view.drone)), toLift)
+        if (!activeExclusions.some(r => pointInRing(wideDirect, r)) && wideProgressM >= 14 && wideTowardLift > 0.15) {
           desiredPos = wideDirect
         }
+        else if (rightScore > leftScore && rightScore >= directScore) {
+          memory.outrunSide = 1
+          desiredPos = rightCand
+        }
+        else if (leftScore >= directScore) {
+          memory.outrunSide = -1
+          desiredPos = leftCand
+        }
         else {
-          let bestCand = leftCand
-          let bestScore = scoreOutrun(leftCand)
-          for (const cand of [rightCand, directOrbitCand]) {
-            const sc = scoreOutrun(cand)
-            if (sc > bestScore) {
-              bestScore = sc
-              bestCand = cand
-            }
-          }
-          desiredPos = bestCand
+          desiredPos = directOrbitCand
         }
       }
+      else if (rightScore > leftScore && rightScore >= directScore) {
+        memory.outrunSide = 1
+        desiredPos = rightCand
+      }
+      else if (leftScore >= directScore) {
+        memory.outrunSide = -1
+        desiredPos = leftCand
+      }
       else {
-        let bestCand = leftCand
-        let bestScore = scoreOutrun(leftCand)
-        for (const cand of [rightCand, directOrbitCand]) {
-          const sc = scoreOutrun(cand)
-          if (sc > bestScore) {
-            bestScore = sc
-            bestCand = cand
-          }
-        }
-        desiredPos = bestCand
+        desiredPos = directOrbitCand
       }
     }
     else if (memory.liftPauseSeconds > 0) {
+      memory.outrunSide = undefined
       // Top-of-outrun ISDS Lift Pause: hold silently on balance point before walking up.
       maneuver = 'lift_pause'
       desiredPos = view.drone

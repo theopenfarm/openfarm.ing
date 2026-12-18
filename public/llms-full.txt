@@ -1,0 +1,335 @@
+# Open Farming
+
+> Autonomous drone scouting, precision agronomy, non-lethal farm security, and TierSchG-compliant autonomous livestock herding for working farms (EN / DE / NL).
+
+## Core Pages
+- [Home](https://openfarm.ing/): Autonomous farm operations overview
+- [Field Report](https://openfarm.ing/field-report): Live demonstration field record and flight log
+- [How It Works](https://openfarm.ing/how-it-works): Docked aerial + OFR-1 ground rover architecture
+- [Pricing](https://openfarm.ing/pricing): Per-hectare seasonal service and dock pricing
+- [Features](https://openfarm.ing/features): 21 platform capabilities
+- [Use Cases](https://openfarm.ing/use-cases): 16 working farm deployments
+
+## Interactive Deterministic Simulators
+- [Herding Playground](https://openfarm.ing/playground/herding): 27 deterministic TierSchG sec. 3 herding scenarios with 100-point Stockmanship scoring, MAVLink .plan / GPX / CSV export, and 6-seed Monte Carlo robustness proof
+- [Herding Scenario Comparator](https://openfarm.ing/playground/herding/compare): Synchronized side-by-side SMIL playback and welfare delta table
+- [Security Playground](https://openfarm.ing/playground/security): 12 multi-sensor perimeter fusion, GDPR privacy-mask, and GewO sec. 34a standoff scenarios
+- [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 15-endpoint Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch simulator
+
+## Machine-Readable APIs
+- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 267 documented HTTP operations
+- [Interactive API Explorer](https://openfarm.ing/api-docs): Searchable tag-grouped HTTP endpoint explorer
+- [Herding Robustness Proof API](https://openfarm.ing/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary
+- [Full Index](https://openfarm.ing/llms-full.txt): Complete scenario and API reference
+
+## Herding Scenarios (27)
+- [The rotation move](https://openfarm.ing/playground/herding/rotation): The everyday job. Forty head walked off a grazed block onto fresh cover, through a gate, with slow, quiet flight and nothing in the way.
+- [The narrow gate](https://openfarm.ing/playground/herding/narrow-gate): Seventy head funnelling through a tight fence opening. The aircraft paces the queue so stock do not pile up against the gateposts, and stays behind the tail until they clear.
+- [The road on the headland](https://openfarm.ing/playground/herding/road-hazard): A public road runs along the top of both blocks and a bog sits in the target paddock. The corridor bends around both and the aircraft works the road-side flank so no animal reaches the tarmac.
+- [Ewes with lambs](https://openfarm.ing/playground/herding/shy-mob): Bonded ewe-and-lamb pairs that will not take pressure. The shy envelope keeps a quiet 47 dB(A) ceiling, flies under 1.1 m/s, holds extra height, and slows down so lambs stay at foot.
+- [One animal spooks](https://openfarm.ing/playground/herding/spooked): An ordinary mob with flighty individuals that break and spread alarm to their neighbours. The aircraft freezes pursuit, climbs quietly within the noise ceiling, holds calm until they settle, and finishes the move.
+- [The move that should not finish](https://openfarm.ing/playground/herding/must-abort): A shy mob of a hundred and thirty head with thirty per cent flighty stock and the only gate hard against a public road. Rather than repeatedly spooking them, the controller exhausts its stress budget and withdraws quietly.
+- [Upwind gusts on a shy mob](https://openfarm.ing/playground/herding/upwind-gusts): A 5.5 m/s westerly wind carries rotor sound directly from the aircraft into a shy mob. The controller widens standoff automatically, caps airspeed to stay quiet, and walks them cleanly through the gate.
+- [Defensive cow walks at the drone](https://openfarm.ing/playground/herding/defensive-cow): Two protective cows turn and walk straight toward the aircraft. The controller detects the approach immediately, yields laterally and climbs quietly without ever breaking standoff.
+- [One lame animal stays behind](https://openfarm.ing/playground/herding/lame-straggler): One cow is stationary and will not leave the old block. The controller identifies her as immobile, walks the rest of the mob calmly across without harassing her, and reports her exact count.
+- [Sudden external startle mid-move](https://openfarm.ing/playground/herding/collective-startle): A sudden external shock spooks the whole mob at once while crossing the paddock. Because distress checks absolute pace and acceleration rather than the median alone, the drone freezes immediately and lets them settle before resuming.
+- [Jittery vision tracker with dropouts](https://openfarm.ing/playground/herding/noisy-tracker): Realistic 1.2 m detector position jitter and 8 per cent transient frame dropouts behind trees. The Kalman perception filter smooths noise, coasts occluded tracks, and inflates the standoff barrier without false distress aborts.
+- [Downhill grade onto fresh cover](https://openfarm.ing/playground/herding/downhill-slope): A nine-degree downhill slope toward the gate where gravity pushes heavy cattle faster. The controller widens standoff and tightens walk pace automatically so stock never break into a downhill trot.
+- [Stockman and dog enter mid-move](https://openfarm.ing/playground/herding/human-and-dog): A farmer and herding dog step into the paddock halfway through the drive. The aircraft immediately mutes its speaker, climbs into human-yield hold, and only resumes once they clear.
+- [Hesitant mob balks at a narrow gate](https://openfarm.ing/playground/herding/gate-balk): Stock pause nervously right in front of an unfamiliar narrow gate. Rather than pushing inside standoff, the aircraft runs a gentle eye-catching sweep and pauses once the first leaders step through.
+- [Two-drone cooperative flank guard](https://openfarm.ing/playground/herding/two-drone-open-hill): A hundred and thirty head walked across a broad pasture with a rear Driver and a high Flank-Guard Wingman sharing one acoustic budget and a strict anti-pincer open escape cone.
+- [Closed gate verification abort](https://openfarm.ing/playground/herding/closed-gate): The gate latch was left shut before launch. The controller detects the closed gate immediately on tick one and aborts cleanly before applying any pressure to the herd.
+- [Overhead power line and tall oak canopy](https://openfarm.ing/playground/herding/powerline-canopy): A 22 m overhead distribution line crosses the rear pasture and a tall oak stands beside the approach. The controller keeps clear of 3D airspace obstacles while walking the herd calmly across.
+- [Scattered stray pockets](https://openfarm.ing/playground/herding/stray-pockets): Four animals grazing up in the far corner and one stray off the lower flank. A stockdog never leaves a pocket behind: the controller casts wide around the outside of each pocket, lifts them gently back into the mob, and walks every single animal through the gate.
+- [Mid-move flank breakaway](https://openfarm.ing/playground/herding/breakaway-sprinters): Three stubborn animals attempt to peel off toward lush grass on the north flank mid-move. The controller reads their outward shoulder acceleration early, predicts their path, and turns them gently back into the flock before they split.
+- [Corner-tucked ewes with lambs](https://openfarm.ing/playground/herding/corner-pinned-ewes): Six ewes tucked into the far northwest paddock corner on a lambing mob. Instead of crowding them into the wire, the controller uses a strong-eyed corner peel-and-draw plus maternal wait-and-call pacing so zero lambs separate.
+- [Two-dog brace downhill gather](https://openfarm.ing/playground/herding/brace-hill-gather): A 110-head hill mob on a downhill grade with two detached flank pockets in cooperative Brace mode. The wingman fetches its flank pocket and shifts to a downhill braking header and gate-post guard while staying strictly inside the 120 deg escape-cone law.
+- [Weather squall & mist](https://openfarm.ing/playground/herding/weather-squall): Forty-six cattle moved through steady rain (5 mm/h), 420 m mist, midday thermal crossover (35 C), and a 4.5 m/s crosswind. Weather-perception coupling inflates tracker uncertainty and slows approach speed so the aircraft widens its safety margin automatically.
+- [Rolling ridge & chained gates](https://openfarm.ing/playground/herding/rolling-ridge-chain): Forty-four cattle crossing a 10 m Gaussian pasture ridge through an intermediate laneway paddock and two chained gates. The controller climbs smoothly over the crest to keep true AGL clearance and paces each gate sequentially.
+- [Habituated horse herd (44 dB)](https://openfarm.ing/playground/herding/equine-habituated): Thirty drone-habituated horses under the strict 44 dB(A) equine ceiling and 1.95x horse flight zone. The controller works high, silent, and wide without ever hurrying the herd.
+- [Muddy pasture & wind gusts](https://openfarm.ing/playground/herding/muddy-gusty-slope): Forty cattle moved across wet, muddy ground under stochastic Ornstein-Uhlenbeck wind gusts. The controller slows walk pace to prevent slips and maintains acoustic margin through every gust.
+- [Quiet RTH reserve failsafe](https://openfarm.ing/playground/herding/quiet-rth-failsafe): Aircraft launches with limited battery into a 4 m/s headwind and reaches its wind-adjusted RTH floor mid-move. Rather than flying straight over stock, it halts pressure cleanly and detours home quietly.
+- [Wildlife predator alert near lambing ewes](https://openfarm.ing/playground/herding/wildlife-predator-alert): A passing fox/wildlife intrusion appears along the northern pasture edge mid-move. The aircraft climbs quietly into non-intrusive hold until the wildlife clears, then resumes calm delivery with zero lamb separation.
+
+## Security Scenarios (12)
+- [02:15 yard van & diesel siphon](https://openfarm.ing/playground/security/yard-intruder-diesel): An unknown van enters the back gate at 02:15 while ultrasonic fuel-tank telemetry flags a sudden 18 L/min diesel drop. Multi-sensor fusion escalates to Tier 3 while the docked drone locks onto observation-only standoff (30 m / 35 m AGL) clipped strictly inside the property line.
+- [Wolf approach near lambing ewes](https://openfarm.ing/playground/security/wolf-lambing-paddock): A wolf tests the west paddock fence during lambing season. The farm guardian dog collar beacon corroborates the threat without being deterred, while Lambing Mode mutes loud acoustics and dispatches a quiet, varied-bearing visual cue from 35 m standoff.
+- [Wild boar sounder & electric fence drop](https://openfarm.ing/playground/security/boar-fence-breach): Electric fence loop voltage drops from 7.2 kV to 0.4 kV as wild boar push under the south hedge. Closed-loop anti-habituation selects a fresh approach bearing and shapes the directional acoustic cue away from the east neighbour during Nachtruhe.
+- [04:45 milk tanker (delivery pass)](https://openfarm.ing/playground/security/authorized-milk-tanker): A dairy tanker arrives at the North Gate inside its scheduled 04:30-05:15 delivery pass window. Authorized-presence matching suppresses the alarm and drone launch, logging a clean diary entry without waking the farmer.
+- [Hay barn spontaneous-combustion hotspot](https://openfarm.ing/playground/security/barn-hay-fire): A radiometric thermal node inside the hay barn flags a 74 C internal bale hotspot at 03:10 hours before ignition. Dual air/ground response sends OFR-1 into the covered barn aisle while the drone holds exterior thermal watch.
+- [Dense fog RTK theft -> OFR-1 rover fallback](https://openfarm.ing/playground/security/fog-rover-fallback): A tamper tag triggers on a tractor RTK dome in 80 m freezing fog. Because low visibility grounds aerial flight, OpenFarming automatically dispatches the LiDAR-equipped OFR-1 ground rover to confirm the machinery bay.
+- [Organised GSM/GNSS jammer & mains cut](https://openfarm.ing/playground/security/jammer-sabotage): Exterior mains power drops and cellular links disappear simultaneously during night armed mode. The cloud heartbeat watchdog raises a Critical Jamming alert while aerial launch stays locked down to prevent spoofed off-boundary flight.
+- [SDR GNSS spoof & NTRIP base drift](https://openfarm.ing/playground/security/gnss-spoof-ntrip-drift): Multi-constellation GNSS diverges 4.8 m/s from IMU and optical flow while an NTRIP caster drifts beyond 0.25 m. OpenFarming immediately holds aerial launch, inflates boundary margins, and protects the property geofence against off-farm drift.
+- [Dock LiPo thermal-runaway precursor](https://openfarm.ing/playground/security/dock-battery-thermal-runaway): Inside the autonomous dock, a 6S flight pack shows 210 mV cell-delta drift, 2.6 C/min temperature rise, and 180 ppm VOC/H2 off-gas during night charging. The BMS opens the DC charging contactor, quarantines the battery serial, locks launch, and triggers Tier 3 fire escalation.
+- [Unauthorized scout drone overhead (passive)](https://openfarm.ing/playground/security/rogue-drone-adsb-yield): The dock passive Remote ID and RF spectrum receiver flags an unregistered third-party drone loitering over the machinery yard at dusk. Following strict aviation law, OpenFarming logs the forensic Remote ID signature and alerts the farmer without active RF jamming or mid-air interception.
+- [Barn ventilation & milk-tank power fault](https://openfarm.ing/playground/security/barn-ventilation-life-support): At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, fires the guaranteed-ACK escalation ladder (critical push -> SMS -> voice call -> backup), and sends OFR-1 inside the barn aisle.
+- [Chemical & fertiliser store forced entry](https://openfarm.ing/playground/security/chemical-bunker-breach): The pesticide and ammonium-nitrate store reed contact opens at 01:40 without a dual-custody NFC/PIN unlock, corroborated by yard thermal motion. Immediate Tier 3 escalation notifies the farmer and VdS control room under EU Reg 2019/1148 precursor rules while the drone locks 30 m standoff.
+
+## HTTP API Operations (267)
+- `GET /api/features`: List all 21 capabilities (ETag cached)
+- `GET /api/features/{slug}`: Get one capability with related use cases
+- `GET /api/use-cases`: List all 16 agricultural use cases
+- `GET /api/use-cases/{slug}`: Get one agricultural use case with capabilities
+- `GET /api/field-report`: Deterministic demonstration field report (ETag cached)
+- `GET /api/openapi.json`: Live OpenAPI 3.1 HTTP specification (ETag cached)
+- `POST /api/demo-requests`: Submit field-visit enquiry
+- `GET /api/agriculture/planning-fields`: List owned fields eligible for survey planning
+- `POST /api/agriculture/planning-preview`: Generate CSRF-protected metric survey preview
+- `GET /api/agriculture/survey-evidence/fields/{farmId}/{fieldId}`: List verified survey receipts for a field
+- `GET /api/agriculture/survey-evidence/{evidenceId}`: Read survey receipt metadata and file manifest
+- `GET /api/agriculture/survey-evidence/{evidenceId}/files/{fileId}`: Download byte-verified private survey original file
+- `GET /api/herding`: List holding herding moves and welfare envelopes
+- `POST /api/herding/preflight`: Evaluate herding pre-flight welfare envelope
+- `POST /api/herding/plan`: Propose a rotational grazing move
+- `POST /api/herding/{id}/authorise`: Human-in-the-loop move authorisation
+- `POST /api/herding/{id}/start`: Start an authorised herding move
+- `POST /api/herding/{id}/complete`: Record move completion outcome
+- `POST /api/herding/{id}/reject`: Decline a planned herding move
+- `POST /api/herding/{id}/abort`: Abort an active or authorised herding move
+- `GET /api/herding/{id}/audit`: Download TierSchG sec. 3 Stockmanship compliance audit JSON, QGroundControl .plan, or GPX track for a herding move
+- `GET /api/herding/export`: Export completed farm herding moves as a formula-safe TierSchG CSV or Audit JSON archive
+- `GET /api/herding/playground/robustness`: Return cached deterministic multi-seed Monte Carlo robustness proof for a public herding playground scenario
+- `GET /api/herding/register-export`: Export HI-Tier / VVVO livestock pasture movement register (CSV/JSON)
+- `GET /api/herding/{id}/welfare-report`: Export signed animal-welfare audit report for a herding move
+- `POST /api/account/onboarding`: Self-service 30-second holding creation for newly registered farmers
+- `POST /api/dashboard/capability`: Enable, pause, reschedule, or disable a capability
+- `POST /api/dashboard/flight`: Schedule an ad-hoc flight
+- `POST /api/dashboard/flight-cancel`: Cancel a scheduled flight
+- `POST /api/dashboard/detection`: Resolve, dismiss, or reopen a single detection
+- `POST /api/dashboard/detections/bulk`: Bulk mark detections treated or dismissed (max 100 IDs)
+- `GET /api/dashboard/detections/export`: Export holding detections as safe CSV or GeoJSON
+- `POST /api/dashboard/fields`: Create a field parcel on an owned holding
+- `POST /api/dashboard/fields/{id}`: Update an owned field parcel
+- `POST /api/dashboard/fields/import-geo`: Import GeoJSON or KML (IACS/InVeKoS) parcel polygons
+- `POST /api/dashboard/herds`: Create a livestock herd on an owned holding
+- `POST /api/dashboard/herds/{id}`: Update herd welfare flags (birthing, breeding male, profile)
+- `POST /api/account/farm`: Update holding profile metadata
+- `POST /api/account/api-keys`: Create, rotate, or revoke scoped machine API keys
+- `GET /api/account/gdpr-export`: GDPR Art. 15/20 self-service personal data export (secret-redacted + SHA-256)
+- `POST /api/account/gdpr-erasure`: GDPR Art. 17 erasure evaluation respecting Legal Hold and PflSchG retention
+- `GET /api/team`: List farm team role grants and permission matrix
+- `POST /api/team/grants`: Grant scoped role access to a team member or contractor
+- `POST /api/team/grants/{id}/revoke`: Revoke a farm team access grant
+- `GET /api/stream/holding`: Authenticated holding-scoped Server-Sent Events live stream
+- `GET /api/integrations/webhooks`: List outbound webhooks, receipts, and alert routing
+- `POST /api/integrations/webhooks`: Register an SSRF-guarded signed HTTPS outbound webhook
+- `POST /api/integrations/webhooks/{id}/action`: Ping, rotate secret, or delete an owned webhook
+- `POST /api/integrations/alert-routing`: Save quiet hours and deputy escalation alert routing
+- `GET /api/calendar/holding.ics`: RFC 5545 iCalendar feed of holding flights, herding, and permit renewals
+- `GET /api/native/dashboard`: Native desktop & iOS holding dashboard snapshot
+- `POST /api/native/detections/{id}`: Native detection triage mutation
+- `POST /api/native/flights`: Native flight booking mutation
+- `POST /api/native/flights/{id}/cancel`: Native flight cancellation mutation
+- `POST /api/native/capabilities`: Native capability toggle mutation
+- `GET /api/prescriptions/{fieldId}/isoxml`: Download safety-clamped, Ed25519-signed ISOXML (TASKDATA.XML) and GeoJSON
+- `GET /api/sustainability`: Holding input savings, CO2e, and Düngeverordnung / GAP ledger (JSON or CSV)
+- `POST /api/agronomy/assess`: Evaluate frost inversion, CWSI irrigation, soil compaction trafficability, and carbon MRV
+- `POST /api/agronomy/weather-window`: Evaluate live/cached DWD weather, Delta-T spray drift, and BienSchV B1-B4 bee gate
+- `POST /api/agronomy/mission-split`: Split large field prescriptions into tank-mix & >=25% reserve sorties
+- `POST /api/agronomy/resistance-check`: Evaluate HRAC herbicide Mode-of-Action resistance rotation risk
+- `POST /api/agronomy/nutrient-balance`: Compute farm-gate Stoffstrombilanz (N & P2O5) StoffBilV compliance ledger
+- `POST /api/agronomy/bbch-forecast`: Forecast BBCH 00-99 crop growth stage and BienSchV flowering lock from GDD
+- `POST /api/agronomy/buffer-check`: Verify Haversine waterway, organic neighbor, and residential spray drift buffers
+- `POST /api/agronomy/gross-margin`: Compare blanket vs. Open Farming spot-targeted gross margin (Deckungsbeitrag EUR/ha)
+- `POST /api/agronomy/gap-subsidy`: Estimate annual EU CAP / German GAP Oeko-Regelungen eco-scheme payments
+- `POST /api/agronomy/disease-risk`: Evaluate weather-driven Septoria, Fusarium, Phytophthora, and pollen beetle risk
+- `POST /api/agronomy/water-balance`: Compute FAO-56 Hargreaves ET0 and soil nFK deficit irrigation schedule
+- `POST /api/agronomy/soil-lab`: Evaluate VDLUFA soil classes (A-E), CaO liming, and DueV P/K/Mg recommendations
+- `POST /api/agronomy/spectral`: Compute NDVI/NDRE/NDWI/EVI/SAVI spectral indices and Sentinel-2 anomaly priority queue
+- `POST /api/agronomy/damage-claim`: Generate SHA-256 sealed Wildschaden (BJagdG §29/§34) or hail loss-adjustment claim dossier
+- `POST /api/agronomy/briefing`: Compose zero-hallucination cited farm morning briefing from deterministic engines
+- `GET /api/agronomy/phi-rei`: Check active PHI/REI spray lockouts and field entry/grazing/harvest clearance
+- `POST /api/agronomy/phi-rei`: Record statutory spray REI/PHI/grazing lockout on a parcel
+- `GET /api/agronomy/lots`: List or verify EU EC 178/2002 seed-to-silo traceability lots
+- `POST /api/agronomy/lots`: Record a SHA-256 chained harvest, silo, or buyer delivery lot event with PHI check
+- `POST /api/herding/thermal-welfare`: Evaluate livestock THI heat-stress and wind-chill grazing/herding welfare gate
+- `POST /api/fleet/battery-adr`: Predict LiPo battery SoH degradation and build ADR UN3481 road-transport manifest
+- `GET /api/fleet/contractor-tickets`: List Maschinenring contractor tickets (JSON or formula-safe CSV)
+- `POST /api/fleet/contractor-tickets`: Dispatch a scoped Machinery Ring / contractor work ticket
+- `POST /api/fleet/contractor-tickets/complete`: Verify geotagged completion and seal SHA-256 contractor work receipt
+- `POST /api/security/storage-hazard`: Evaluate slurry-pit H2S/CH4/O2, grain-silo mycotoxin/fire, and cold-store drift hazards
+- `GET /api/security/devices`: List enrolled zero-trust edge hardware nodes and pinned Ed25519 fingerprints
+- `POST /api/security/devices/bootstrap`: Issue 15-minute single-use bootstrap token for edge hardware onboarding
+- `POST /api/security/devices/enroll`: Exchange bootstrap token and Ed25519 CSR proof to pin edge hardware identity
+- `POST /api/security/devices/rotate`: Rotate or revoke an enrolled edge device Ed25519 key with grace window
+- `GET /api/security/csp-report`: Read deduplicated CSP violation buckets
+- `POST /api/security/csp-report`: Ingest browser CSP Level 2 and Reporting API v1 violation reports
+- `GET /api/account/security-audit`: Inspect hash-chained holding security audit feed and chain verification
+- `POST /api/account/sessions/revoke-others`: Revoke all active sessions on other devices for the signed-in farmer
+- `POST /api/agronomy/seeding-plan`: Compute TKG variable-rate seeding kg/ha, seed bags, and zone plan
+- `POST /api/agronomy/tank-mix`: Verify tank-mix compatibility, WALES order, water conditioning, and JKI anti-drift nozzles
+- `POST /api/agronomy/eudr-carbon`: Generate SHA-256 sealed EU EUDR 2023/1115 geolocation DDS and soil carbon credits
+- `POST /api/agronomy/orchard-frost`: Evaluate winter chill hours and size spring orchard/vineyard frost protection
+- `GET /api/agronomy/water-permits`: List Wasserrechtliche Erlaubnis irrigation permit quotas
+- `POST /api/agronomy/water-permits`: Log irrigation pump volume against annual water-abstraction permit ceiling
+- `POST /api/herding/grazing-plan`: Plan rotational pasture grazing days, GVE/ha density, and DueV 170 kg N compliance
+- `GET /api/herding/veterinary`: Check TAMG veterinary milk/meat withdrawal clearance and 6-month therapy frequency
+- `POST /api/herding/veterinary`: Record TAMG veterinary/antibiotic treatment withdrawal lock
+- `POST /api/security/biosecurity`: Evaluate ASF/HPAI/BTV-3 Sperrzone biosecurity quarantine protocols
+- `POST /api/security/evidence/sanitize`: Verify binary magic bytes, reject polyglot scripts, and strip JPEG EXIF GPS metadata
+- `POST /api/fleet/energy-optimize`: Optimize deferrable farm electrical loads across Agri-PV surplus and EPEX SPOT tariffs
+- `POST /api/agronomy/slurry-gate`: Evaluate German DueV §6 slurry Sperrfrist, 1h bare-arable incorporation, strip-hose, and slope rules
+- `POST /api/agronomy/crop-rotation`: Audit multi-year Fruchtfolge break-crop intervals and EU GAEC 7 compliance
+- `POST /api/agronomy/grain-drying`: Compute grain drying shrinkage, thermal kWh/EUR cost, and safe EMC aeration gate
+- `POST /api/agronomy/silage-biogas`: Evaluate Fahrsilo silage compaction density, aerobic feed-out speed, and biogas CH4 yield
+- `POST /api/herding/dairy-tank`: Verify dairy bulk-tank SCC/TBC/freezing point/cooling curve and TAMG milk withdrawal clearance
+- `POST /api/fleet/machinery-efficiency`: Evaluate ISOBUS tractor wheel-slip, tire pressure, fuel burn, and combine sieve grain loss
+- `POST /api/fleet/swarm-route`: Optimize multi-field drone visit order (TSP + 2-opt) and crosswind-aligned track heading
+- `POST /api/security/firmware-attest`: Verify Ed25519-signed edge firmware manifest, SHA-256 digest, and CVE blocklist before takeoff
+- `POST /api/security/governance`: Audit BGB §594a land-lease notice deadlines and ArbZG harvest-crew shift limits
+- `POST /api/agronomy/greenhouse-vpd`: Evaluate greenhouse VPD, Botrytis dew-point margin, and CO2 enrichment dosing
+- `POST /api/agronomy/apiary`: Evaluate Varroa mite drop threshold, organic treatment, and 48h beekeeper spray notice
+- `POST /api/agronomy/organic-audit`: Audit EU Bio-VO 2018/848 conversion timeline and FiBL organic input compliance
+- `POST /api/agronomy/hofladen-recall`: Build LMIV (EU 1169/2011) 14-allergen label or 1-click SHA-256 lot recall manifest
+- `POST /api/agronomy/drainage-nitrate`: Evaluate tile-drainage nitrate against EU 50 mg/L directive and controlled-weir retention
+- `POST /api/agronomy/parametric-insurance`: Evaluate drought and heatwave parametric weather-index insurance payouts
+- `POST /api/herding/feed-ration`: Evaluate dairy/beef TMR balance, SARA risk, and enteric CH4 intensity
+- `POST /api/fleet/obstacle-clearance`: Verify VDE 0105 overhead power-line electrical clearance and headland turn safety
+- `GET /api/security/kill-switches`: List active holding feature gates and kill-switches
+- `POST /api/security/kill-switches`: Toggle a per-holding or global emergency feature kill-switch
+- `POST /api/agronomy/soil-erosion`: Evaluate ABAG/RUSLE soil loss and GAEC 5 (KWasser1/2) slope plowing rules
+- `POST /api/agronomy/forestry`: Evaluate bark-beetle swarming, timber volume (Fm), and wildfire index WBI 1-5
+- `POST /api/agronomy/viticulture`: Evaluate grape Oechsle Praedikat readiness and Peronospora downy mildew risk
+- `POST /api/agronomy/strip-trial`: Run paired t-test yield significance and net ROI analysis on split-field strip trials
+- `POST /api/agronomy/fertigation`: Verify drip fertigation EC/pH and enforce Tank A/B precipitation separation
+- `GET /api/sdk/typescript`: Download auto-generated zero-dependency TypeScript SDK derived from OpenAPI 3.1
+- `POST /api/herding/transport-check`: Verify EU Reg. 1/2005 livestock transport space, journey hours, and heat ban
+- `POST /api/herding/aquaculture`: Monitor farm pond dissolved oxygen and unionized toxic NH3
+- `POST /api/fleet/noise-budget`: Evaluate drone fleet TA Laerm dB(A) dwelling attenuation and quiet hours
+- `GET /api/security/canaries`: List active honey-token canary tripwires
+- `POST /api/security/canaries`: Mint an inert honey-token canary credential (of_canary_...)
+- `POST /api/security/mtls-verify`: Verify a dock or rover client X.509 mTLS certificate SHA-256 pin
+- `POST /api/agronomy/soil-compaction`: Evaluate Terranimo-style topsoil contact pressure and 35 cm subsoil compaction risk
+- `POST /api/agronomy/compost-biochar`: Verify German BioAbfV compost hygienization and EBC/Puro biochar CO2e removal
+- `POST /api/agronomy/cold-storage`: Monitor potato and root-crop CA cold storage for acrylamide sweetening, CO2, and dew point
+- `POST /api/agronomy/seed-passport`: Validate EU Reg. 2016/2031 Plant Passport (Part A-D), Nachbau compliance, and PLS seeding rate
+- `POST /api/agronomy/flood-hydrology`: Compute USDA SCS Curve-Number runoff, levee breach ETA, and floodplain herd evacuation alert
+- `POST /api/agronomy/irrigation-salinity`: Compute FAO-29 SAR infiltration risk, leaching fraction, and drip-emitter fouling hazard
+- `POST /api/herding/poultry-welfare`: Verify EU Dir. 2007/43 and TierSchNutztV poultry stocking, NH3/CO2, and HPAI housing compliance
+- `POST /api/fleet/microgrid-agripv`: Optimize DIN SPEC 91434 Agri-PV, Leistungspreis peak-shaving, and EEG §51 negative-price dispatch
+- `POST /api/fleet/machinery-ring`: Compute Maschinenring/KTBL cooperative settlement with German §24 UStG vs. 19% VAT
+- `POST /api/security/lone-worker`: Start SVLFG lone-worker dead-man session, check overdue workers, or evaluate ArbZG/WBGT labor safety
+- `GET /api/security/break-glass`: List JIT break-glass elevation grants for the holding
+- `POST /api/security/break-glass`: Request, dual-approve, or revoke a time-boxed JIT break-glass elevation grant
+- `POST /api/security/egress-dlp`: Classify payload sensitivity and enforce clearance-gated egress DLP policy redaction
+- `GET /api/security/ai-act`: Inspect EU AI Act (Reg. 2024/1689) decision audit ledger and HITL compliance summary
+- `POST /api/security/ai-act`: Log an automated AI decision or record human-in-the-loop sign-off
+- `POST /api/security/consents`: Record or verify GDPR Art. 7 hash-chained consent state for farm privacy purposes
+- `GET /api/security/siem/export`: Export holding security audit feed as OCSF v1.1 NDJSON or ArcSight CEF
+- `GET /api/security/slo-quota`: Inspect platform SLO error-budget burn rate and holding quota utilization
+- `POST /api/agronomy/decarbonization-scope3`: Compute GHG Protocol Scope 1/2/3 farm-gate carbon intensity and HVO100 savings
+- `POST /api/agronomy/cold-chain`: Evaluate EN 12830 reefer cold-chain excursions, MKT, and HACCP lot quarantine
+- `POST /api/agronomy/mycotoxin`: Audit grain DON/ZEA/OTA and ergot sclerotia against EU Reg. 2023/915
+- `POST /api/agronomy/weed-threshold`: Compute Cousens hyperbolic IPM weed threshold and mechanical vs. spot-spray strategy
+- `POST /api/agronomy/cover-crop`: Estimate cover-crop N-fixation, nitrate catch uptake, EU GAEC 6 cover, and soil biology
+- `POST /api/agronomy/grain-hedging`: Evaluate MATIF/Euronext forward-contract margin, pre-harvest washout risk, and liquidity buffer
+- `POST /api/herding/swine-welfare`: Verify EU Dir. 2008/120, German TierSchNutztV swine welfare, and SchwHaltHygV ASF lock
+- `POST /api/herding/forage-balance`: Calculate winter forage dry-matter reserve, days of cover, and feed purchase hedge
+- `POST /api/fleet/pump-hydraulics`: Compute Hazen-Williams head loss, pump efficiency, and mainline pipe-burst detection
+- `GET /api/security/merkle-anchor`: Compute SHA-256 Merkle root and O(log N) inclusion proof over holding audit entries
+- `POST /api/security/network-threat`: Evaluate trusted-proxy XFF extraction, CIDR policy, and impossible-travel login risk
+- `POST /api/security/edge-entitlements`: Sign or verify offline Ed25519 hardware-bound drone and dock capability tokens
+- `POST /api/security/commit-reveal`: Lock a SHA-256 commitment or verify reveal for mission plans and sealed bids
+- `POST /api/security/insurance-actuarial`: Compute Cyber-Physical Insurance Resilience Score (0-100), grade, and Merkle root
+- `POST /api/agronomy/hops-trellis`: Evaluate hop-garden trellis wind-load safety, downy mildew, and drift buffer
+- `POST /api/agronomy/sugar-beet`: Evaluate Ruebenmiete beet clamp respiration loss, fleece frost trigger, and truckloads
+- `POST /api/agronomy/rainwater-harvest`: Size roof rainwater harvesting catchment, first-flush diverter, and cistern autonomy
+- `POST /api/agronomy/csa-farmbox`: Balance SoLaWi/CSA farm-box subscriber allocations, cold-pack autonomy, and margin
+- `POST /api/agronomy/land-valuation`: Compute German Bodenpunkte agricultural land valuation and Pachtobergrenze rent cap
+- `POST /api/herding/equine-welfare`: Verify BMEL equine stall sizing, pasture fructan laminitis risk, ragwort, and FEC deworming
+- `POST /api/herding/milking-robot`: Evaluate AMS milking robot saturation, quarter mastitis conductivity, and fetch-cow alerts
+- `POST /api/fleet/tractor-ballast`: Optimize 4WD tractor static front/rear weight split, ballast kg, and diesel savings
+- `POST /api/security/shamir-escrow`: Split or reconstruct holding recovery seeds with GF(256) Shamir Secret Sharing
+- `GET /api/security/key-transparency`: Verify append-only holding Key Transparency log against equivocation
+- `POST /api/security/key-transparency`: Append edge device public-key registration, rotation, or revocation
+- `POST /api/security/abac-evaluate`: Evaluate explicit-deny holding ABAC policy and validate safe redirect URLs
+- `POST /api/agronomy/ctf-tramline`: Plan Controlled-Traffic Farming (CTF) tramline alignment and wheeled soil area
+- `POST /api/agronomy/biogas-fermenter`: Monitor biogas digester FOS/TAC acidosis, H2S desulfurization, and flare safety
+- `POST /api/agronomy/woodchip-biomass`: Grade ISO 17225-4 wood chips, compute kWh/Srm, and detect pile self-heating
+- `POST /api/agronomy/farm-vending`: Audit Regiomat/Milchtankstelle > 7 C cold-lock, JuSchG age-gate, and restock
+- `POST /api/agronomy/plastics-recycling`: Track LDPE/ERDE agricultural plastics recycling and EN 17033 microplastic risk
+- `POST /api/agronomy/crcf-mrv`: Audit carbon farming against EU CRCF (Reg. 2024/3012) QU.A.L.ITY criteria and buffer
+- `POST /api/herding/small-ruminant`: Evaluate sheep/goat lambing hypothermia, FAMACHA worming, footrot, and shearing
+- `POST /api/fleet/remote-id`: Validate and build EASA Direct Remote ID (prEN 4709-002 / ASTM F3411) frames
+- `POST /api/fleet/lorawan-budget`: Verify LoRaWAN EU868 ETSI <= 1% duty cycle, link margin, and battery years
+- `POST /api/fleet/rtk-gnss`: Evaluate RTK-GNSS/SAPOS NTRIP precision, PDOP, and auto-steer lockout
+- `POST /api/security/dpop-verify`: Verify RFC 9449 Ed25519 DPoP proof-of-possession JWT with jti replay guard
+- `POST /api/security/bloom-revocation`: Build compact base64 Island-Mode Bloom revocation snapshot for edge docks
+- `GET /api/security/fim-status`: Inspect SHA-256 File-Integrity Monitor (FIM) digests over critical security files
+- `POST /api/agronomy/gypsum-lime`: Prescribe variable-rate gypsum (CaSO4), dolomite, or burnt lime for subsoil acidity/sodicity
+- `POST /api/agronomy/soft-fruit-tunnel`: Monitor polytunnel heat sterility, Botrytis humidity pressure, and picker-crew staffing
+- `POST /api/agronomy/manure-separator`: Partition raw slurry/digestate into exportable P-rich cake and N-rich liquid fraction
+- `POST /api/agronomy/biodiversity`: Enforce German BNatSchG §39 hedgerow pruning ban and pollinator corridor connectivity
+- `POST /api/agronomy/succession-dscr`: Run Hofuebergabe generational handover DSCR stress test and Altenteil check
+- `POST /api/herding/calf-colostrum`: Evaluate calf colostrum Brix/IgG immunity, weaning readiness, and TierSchNutztV housing
+- `POST /api/fleet/battery-swap`: Size multi-drone LiPo battery packs, charger kW capacity, cool-down, and ha/h throughput
+- `POST /api/fleet/fgas-compliance`: Audit farm chillers and cold rooms under EU F-Gas Regulation (EU 2024/573)
+- `GET /api/security/sbom`: Export EU Cyber Resilience Act (CRA) CycloneDX v1.5 JSON Software Bill of Materials
+- `POST /api/security/slsa-attest`: Create or verify Ed25519 in-toto / SLSA v1.0 build provenance attestations
+- `POST /api/security/coop-benchmarks`: Publish k-anonymized (k >= 5) and differentially-private cooperative farm benchmarks
+- `POST /api/security/secret-leases`: Issue ephemeral holding secret leases or bulk-revoke active leases by prefix
+- `POST /api/agronomy/soil-sensor-cal`: Calibrate TDR/capacitance soil-moisture probes via Topp equation and compute PAW%
+- `POST /api/agronomy/pome-fruit`: Compute apple/pear Streif Ripeness Index, bitter-pit (Stippe) risk, and Mills scab warning
+- `POST /api/agronomy/seed-potato`: Evaluate Myzus persicae aphid pressure, PVY isolation, and SaatkartoffelV haulm-kill deadline
+- `POST /api/agronomy/grain-quality`: Classify German milling wheat grade (E/A/B/C/Feed), Hagberg Falling Number, and net EUR/t
+- `POST /api/fleet/nozzle-calibration`: Check boom sprayer nozzle flow against JKI +/-10% wear limit and swath CV% <= 10%
+- `POST /api/security/fence-energizer`: Audit electric fence loop voltage (>= 4000 V Wolfschutz), earthing loss, leakage, and Joules
+- `POST /api/security/barn-fire`: Monitor hay-barn spontaneous-combustion probe (>= 70 C) and DIN EN 62305 lightning/PV SPD
+- `POST /api/security/seasonal-crew`: Audit seasonal harvest crew MiLoG wage floor, SvEV housing cap, and ArbStV quarters
+- `POST /api/security/macaroon`: Mint, offline-attenuate, or verify HMAC-chained holding contractor capability macaroons
+- `GET /api/security/signed-tree-head`: Issue and verify an Ed25519 Signed Tree Head checkpoint over the holding audit Merkle root
+- `POST /api/security/chaos-drill`: Execute an opt-in deterministic cyber-physical chaos readiness drill
+- `POST /api/agronomy/thermal-inversion`: Detect nocturnal/dawn radiation temperature inversions and Delta-T spray drift lockouts
+- `POST /api/agronomy/tile-drainage`: Audit subsurface tile-drainage iron-ochre clogging, flow loss, and controlled-drainage weir
+- `POST /api/agronomy/asparagus-ridge`: Manage asparagus ridge soil temp, foil flips, Stemphylium, and Johanni harvest cutoff
+- `POST /api/agronomy/oilseed-rape`: Audit winter oilseed rape rosette readiness, flea-beetle counts, and Phoma threshold
+- `POST /api/agronomy/bee-protection`: Enforce German Bienenschutzverordnung (B1-B4) pollinator rules and tank-mix B1 escalation
+- `POST /api/agronomy/slurry-storage`: Audit farm slurry and digestate capacity against German DueV §12 6-to-9-month reserve
+- `POST /api/herding/transition-cow`: Evaluate close-up dry-cow DCAD anion balance, milk-fever risk, and post-calving BHB ketosis
+- `POST /api/fleet/fuel-tank-awsv`: Audit farm diesel, heating oil, and AdBlue tanks under German AwSV (WGK 2)
+- `POST /api/security/detached-jws`: Sign or verify RFC 7797 detached JWS payloads and SHA-256 chunked survey manifests
+- `POST /api/security/fpe-attestation`: Pseudonymize farm/ear-tag identifiers (format-preserving) or evaluate edge attestation policies
+- `GET /api/security/policy-sunsets`: Inspect RFC 8594 API and EU regulatory policy sunset deadlines (CRA, AI Act, F-Gas)
+- `GET /api/fleet/blackbox`: List EASA AMC1 UAS.SPEC.050 flight black-box records
+- `POST /api/fleet/blackbox`: Ingest post-flight black-box telemetry and detect hardware anomalies
+- `GET /api/security/regional-advisory`: Query anonymized 5 km geohashed regional predator, theft, and blight advisories
+- `POST /api/security/regional-advisory`: Publish an anonymized 5 km geohashed Rural Watch advisory (zero PII)
+- `GET /api/portfolio/summary`: Cooperative multi-holding rollup across owned and delegated holdings
+- `GET /api/compliance/signed-bundle`: Export Ed25519-signed multi-artifact regulator & insurer audit bundle
+- `POST /api/security/uspace-check`: Check flight points against EUROCAE ED-269 European U-Space airspace zones
+- `POST /api/security/emergency-pass`: Generate 4-hour signed Feuerwehr / first-responder gate and hazard pass
+- `GET /api/security/emergency-pass/{token}`: Read signed first-responder site hazard and gate pass
+- `GET /api/fleet/summary`: Airframe/battery/OFR-1 maintenance status and multi-farm contractor billing
+- `POST /api/fleet/conflicts`: Detect equipment double-booking conflicts across holdings
+- `POST /api/fleet/dock-energy`: Forecast 48-hour off-grid solar and LiFePO4 dock autonomy
+- `GET /api/compliance/spray-journal`: Export statutory 3-year PflSchG §11 Spray Application Journal (JSON or CSV)
+- `GET /api/compliance/export`: Annual Regulator & Insurer Compliance Archive with Risk Certificate
+- `GET /api/security`: Holding property security overview
+- `POST /api/security/triggers`: Ingest and fuse multi-sensor perimeter triggers (HMAC webhook or session)
+- `POST /api/security/mode`: Switch holding security operating mode
+- `POST /api/security/incidents/{id}/respond`: Execute operator response on a security incident
+- `POST /api/security/incidents/{id}/legal-hold`: Freeze or release GDPR Legal Hold on an incident
+- `GET /api/security/incidents/{id}/evidence`: Export signed SHA-256 chain-of-custody evidence manifest
+- `GET /api/security/predator-dossier/{incidentId}`: Compile signed Wolfsriss predator-loss state compensation dossier
+- `POST /api/security/passes`: Create an authorized staff, vehicle, guardian dog, or delivery pass
+- `POST /api/security/passes/{id}/revoke`: Revoke an authorized presence pass
+- `POST /api/security/permits`: Update SORA aviation, GDPR signage, and control-room permit settings
+- `POST /api/security/preflight`: Unified 7-gate cyber-physical launch pre-flight evaluation
+- `POST /api/security/prescriptions/verify`: Validate agronomic safety clamps and read-only CAN/ISOBUS diode
+- `POST /api/security/readiness-drill`: Run silent cyber-physical readiness and failover drill
+- `POST /api/security/duress-check`: Verify primary vs. silent duress disarm code
+- `GET /api/security/island-snapshot`: Export signed offline Island Mode edge snapshot
+- `POST /api/emergency/halt`: Fleet-wide zero-friction Emergency Halt
+- `POST /api/wildlife/rescue-links`: Create expiring signed Kitzrettung volunteer rescue link
+- `GET /api/wildlife/rescue/{token}`: Read Kitzrettung fawn pins (JSON, GPX, or KML)
+- `POST /api/wildlife/rescue/{token}/confirm`: Confirm a fawn pin has been safely rescued
+- `GET /api/health/live`: Fast process liveness probe
+- `GET /api/health/ready`: Dependency readiness probe checking SQLite store and WAL headroom
+- `GET /api/health/metrics`: Sanitized OpenMetrics / Prometheus process, SSE, WAL & job-heartbeat telemetry
+- `POST /api/auth/sign-in`: Sign in with farmer credentials
+- `POST /api/auth/two-factor`: Complete TOTP 2FA verification challenge
+- `POST /api/auth/sign-up`: Register a farmer account
+- `POST /api/auth/sign-out`: Sign out and revoke session cookies/tokens
+- `GET /api/auth/{provider}/redirect`: Start Google or Apple OAuth sign-in
+- `GET /api/auth/{provider}/callback`: Complete OAuth callback
+- `POST /api/auth/{provider}/callback`: Complete Apple form_post callback

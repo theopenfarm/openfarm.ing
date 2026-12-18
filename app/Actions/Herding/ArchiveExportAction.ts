@@ -1,0 +1,113 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { farmFor } from '../../Support/dashboard'
+import { movesFor } from '../../Support/herding/moves'
+import { userFromRequest } from '../../Support/session'
+
+const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store' }
+
+function csvSafeCell(value: unknown): string {
+  const raw = String(value ?? '')
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
+  if (/[",\n\r]/.test(safe))
+    return `"${safe.replace(/"/g, '""')}"`
+  return safe
+}
+
+/**
+ * `GET /api/herding/export?format=csv|json`
+ *
+ * Holding-scoped TierSchG annual archive export of completed and aborted
+ * herding moves for veterinary / authority inspection.
+ */
+export default new Action({
+  name: 'HerdingArchiveExportAction',
+  description: 'Export completed herding moves as a formula-safe TierSchG CSV or Audit JSON archive',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('herding-export', 30).per('minute')
+
+    const farmer = await userFromRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return new Response(null, { status: 401, headers: PRIVATE_HEADERS })
+
+    const rawFarmId = Number(request.get('farm') ?? 0)
+    const farm = await farmFor(Number(farmer.id), Number.isFinite(rawFarmId) && rawFarmId > 0 ? rawFarmId : null)
+    if (!farm)
+      return Response.json({ success: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_HEADERS })
+
+    const all = await movesFor(farm.id)
+    const history = all.filter(move => !['planned', 'authorised', 'flying'].includes(String(move.status ?? '')))
+    const format = String(request.get('format') ?? 'csv').trim().toLowerCase()
+
+    if (format === 'json') {
+      const payload = {
+        schema: 'openfarming.herding.archive.v1',
+        exportedAt: new Date().toISOString(),
+        farmId: farm.id,
+        farmName: farm.name,
+        moveCount: history.length,
+        moves: history,
+      }
+      return new Response(JSON.stringify(payload, null, 2), {
+        status: 200,
+        headers: {
+          ...PRIVATE_HEADERS,
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Disposition': `attachment; filename="openfarming-herding-archive-farm-${farm.id}.json"`,
+        },
+      })
+    }
+
+    const header = [
+      'move_id',
+      'herd',
+      'from_block',
+      'to_block',
+      'status',
+      'stockmanship_score',
+      'fleet_mode',
+      'closest_approach_m',
+      'peak_mob_speed_ms',
+      'peak_received_spl_db',
+      'peak_altitude_m',
+      'ease_offs',
+      'stragglers',
+      'completed_at',
+      'abort_reason',
+    ]
+    const lines = [
+      header.join(','),
+      ...history.map((move) => {
+        const out = (move.outcome ?? {}) as Record<string, unknown>
+        return [
+          move.id,
+          move.herd,
+          move.from,
+          move.to,
+          move.status,
+          move.stockmanshipScore,
+          move.fleetMode,
+          out.closestApproachM ?? '',
+          out.peakMobSpeedMs ?? '',
+          out.peakReceivedSplDb ?? '',
+          out.peakAltitudeM ?? '',
+          out.easeOffs ?? 0,
+          out.stragglers ?? 0,
+          move.completedAt ?? '',
+          move.abortReason ?? '',
+        ].map(csvSafeCell).join(',')
+      }),
+    ]
+
+    return new Response(`${lines.join('\n')}\n`, {
+      status: 200,
+      headers: {
+        ...PRIVATE_HEADERS,
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="openfarming-herding-archive-farm-${farm.id}.csv"`,
+      },
+    })
+  },
+})

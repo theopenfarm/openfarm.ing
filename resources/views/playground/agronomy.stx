@@ -1,6 +1,14 @@
 <script server>
+const nodePath = require('node:path')
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const agroFarmer = await session.currentUser()
+const agroSignedIn = Boolean(agroFarmer)
+
 if (typeof setResponseHeader === 'function') {
-  setResponseHeader('Cache-Control', 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400')
+  setResponseHeader(
+    'Cache-Control',
+    agroSignedIn ? 'private, no-store' : 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400',
+  )
 }
 const title = '{t:agronomyLab.title} - Open Farming'
 const description = '{t:agronomyLab.lede}'
@@ -10,7 +18,14 @@ const ogCard = 'field-report'
 </script>
 
 <script client>
-import { runAgronomyAssessment } from '../../functions/agronomy-lab'
+import {
+  AGRONOMY_PRESETS,
+  copyAgronomyShareUrl,
+  downloadAgronomyJson,
+  readAgronomyClientContext,
+  runAgronomyAssessment,
+  syncAgronomyUrl,
+} from '../../functions/agronomy-lab'
 
 const airTemp = state(18)
 const humidity = state(58)
@@ -22,25 +37,40 @@ const rain72hMm = state(28)
 const dockSoc = state(68)
 const sunHours48h = state(5)
 const cards = state<Array<{ label: string, value: string, detail: string, tone: 'ok' | 'warn' | 'neutral' }>>([])
+const lastRaw = state<Record<string, unknown> | null>(null)
 const errorText = state('')
 const busy = state(false)
+const copied = state(false)
+const includeBriefing = state(false)
+const clientLocale = state<'en' | 'de' | 'nl'>('en')
 
-async function runAssessment() {
+function currentInputs() {
+  return {
+    airTemp: Number(airTemp()),
+    humidity: Number(humidity()),
+    beeClass: beeClass(),
+    flowering: Boolean(flowering()),
+    localHour: Number(localHour()),
+    axleLoadT: Number(axleLoadT()),
+    rain72hMm: Number(rain72hMm()),
+    dockSoc: Number(dockSoc()),
+    sunHours48h: Number(sunHours48h()),
+  }
+}
+
+async function runAssessment(syncUrl = false) {
   busy.set(true)
   errorText.set('')
   try {
+    const inputs = currentInputs()
+    if (syncUrl)
+      syncAgronomyUrl(inputs)
     const out = await runAgronomyAssessment({
-      airTemp: Number(airTemp()),
-      humidity: Number(humidity()),
-      beeClass: beeClass(),
-      flowering: Boolean(flowering()),
-      localHour: Number(localHour()),
-      axleLoadT: Number(axleLoadT()),
-      rain72hMm: Number(rain72hMm()),
-      dockSoc: Number(dockSoc()),
-      sunHours48h: Number(sunHours48h()),
-    })
+      ...inputs,
+      includeBriefing: includeBriefing(),
+    }, clientLocale())
     cards.set(out.cards)
+    lastRaw.set(out.raw)
     if (out.error)
       errorText.set(out.error)
   }
@@ -52,15 +82,64 @@ async function runAssessment() {
   }
 }
 
+function applyPreset(presetId: 'spring' | 'heatwave' | 'wet_clay' | 'frost') {
+  const hit = AGRONOMY_PRESETS.find(p => p.id === presetId)
+  if (!hit)
+    return
+  airTemp.set(hit.inputs.airTemp)
+  humidity.set(hit.inputs.humidity)
+  beeClass.set(hit.inputs.beeClass)
+  flowering.set(hit.inputs.flowering)
+  localHour.set(hit.inputs.localHour)
+  axleLoadT.set(hit.inputs.axleLoadT)
+  rain72hMm.set(hit.inputs.rain72hMm)
+  dockSoc.set(hit.inputs.dockSoc)
+  sunHours48h.set(hit.inputs.sunHours48h)
+  runAssessment(true)
+}
+
+function exportJson() {
+  downloadAgronomyJson(lastRaw())
+}
+
+async function copyShareLink() {
+  if (await copyAgronomyShareUrl(currentInputs())) {
+    copied.set(true)
+    setTimeout(() => copied.set(false), 2000)
+  }
+}
+
 onMount(() => {
-  runAssessment()
+  const ctx = readAgronomyClientContext()
+  clientLocale.set(ctx.locale)
+  includeBriefing.set(ctx.signedIn)
+  const parsed = ctx.queryOverrides
+  if (parsed.airTemp !== undefined)
+    airTemp.set(parsed.airTemp)
+  if (parsed.humidity !== undefined)
+    humidity.set(parsed.humidity)
+  if (parsed.beeClass !== undefined)
+    beeClass.set(parsed.beeClass)
+  if (parsed.flowering !== undefined)
+    flowering.set(parsed.flowering)
+  if (parsed.localHour !== undefined)
+    localHour.set(parsed.localHour)
+  if (parsed.axleLoadT !== undefined)
+    axleLoadT.set(parsed.axleLoadT)
+  if (parsed.rain72hMm !== undefined)
+    rain72hMm.set(parsed.rain72hMm)
+  if (parsed.dockSoc !== undefined)
+    dockSoc.set(parsed.dockSoc)
+  if (parsed.sunHours48h !== undefined)
+    sunHours48h.set(parsed.sunHours48h)
+  runAssessment(false)
 })
 </script>
 
 @layout('layouts/site')
 
 @section('content')
-<section class="mx-auto pb-16 pt-12 px-5 md:pt-16 max-w-[1240px]">
+<section class="mx-auto pb-16 pt-12 px-5 md:pt-16 max-w-[1240px]" data-agronomy-lab="1" data-signed-in="{{ agroSignedIn ? '1' : '0' }}">
   <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
     <div>
       <span class="chip">{t:agronomyLab.chip}</span>
@@ -70,6 +149,13 @@ onMount(() => {
       <p class="mt-4 max-w-[62ch] leading-relaxed text-[1.04rem] text-[var(--text-2)]">
         {t:agronomyLab.lede}
       </p>
+      <div class="flex flex-wrap gap-2 items-center mt-5 text-[0.8rem]">
+        <span class="text-[var(--text-3)]">{t:agronomyLab.presetsLabel}</span>
+        <button type="button" class="herd-mini-btn" @click="applyPreset('spring')">{t:agronomyLab.presetSpring}</button>
+        <button type="button" class="herd-mini-btn" @click="applyPreset('heatwave')">{t:agronomyLab.presetHeatwave}</button>
+        <button type="button" class="herd-mini-btn" @click="applyPreset('wet_clay')">{t:agronomyLab.presetWetClay}</button>
+        <button type="button" class="herd-mini-btn" @click="applyPreset('frost')">{t:agronomyLab.presetFrost}</button>
+      </div>
     </div>
 
     <figure class="m-0">
@@ -91,7 +177,7 @@ onMount(() => {
   </div>
 
   <div class="grid gap-6 lg:grid-cols-[22rem_1fr] lg:items-start mt-10">
-    <form class="space-y-5" @submit.prevent="runAssessment()">
+    <form class="space-y-5" @submit.prevent="runAssessment(true)">
       <div class="p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
         <h2 class="text-[1.05rem]">{t:agronomyLab.sprayHeading}</h2>
         <div class="grid gap-3.5 mt-4 text-[0.86rem]">
@@ -149,9 +235,21 @@ onMount(() => {
     </form>
 
     <div class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]" aria-live="polite" :aria-busy="busy()">
-      <div class="flex flex-wrap gap-3 items-baseline justify-between mb-5">
-        <h2 class="text-[1.2rem]">{t:agronomyLab.verdictsHeading}</h2>
-        <span class="text-[0.78rem] text-[var(--text-3)] telemetry">{t:agronomyLab.endpointsCount}</span>
+      <div class="flex flex-wrap gap-3 items-center justify-between mb-5">
+        <div>
+          <h2 class="text-[1.2rem]">{t:agronomyLab.verdictsHeading}</h2>
+          <span class="text-[0.78rem] text-[var(--text-3)] telemetry">{t:agronomyLab.endpointsCount}</span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="herd-mini-btn" data-agronomy-export-json="1" @click="exportJson()">
+            <i class="i-hugeicons-download-01" aria-hidden="true"></i>
+            <span>{t:agronomyLab.exportJson}</span>
+          </button>
+          <button type="button" class="herd-mini-btn" data-agronomy-copy-link="1" @click="copyShareLink()">
+            <i class="i-hugeicons-link-01" aria-hidden="true"></i>
+            <span>@if (copied()) {t:agronomyLab.copiedLink} @else {t:agronomyLab.copyLink} @endif</span>
+          </button>
+        </div>
       </div>
 
       @if (errorText())

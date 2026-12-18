@@ -28,6 +28,20 @@ const nowMs = Date.now()
 const activeGrazingLocks = farm
   ? phiRei.listFieldSprayLockouts(farm.id).filter(l => Date.parse(l.grazingExpiresAt) > nowMs)
   : []
+const lockUntilByFieldId = new Map<number, string>()
+for (const lock of activeGrazingLocks) {
+  const fid = Number(lock.fieldId)
+  const exp = new Date(lock.grazingExpiresAt)
+  const hhmm = Number.isFinite(exp.getTime())
+    ? exp.toISOString().slice(11, 16)
+    : ''
+  if (fid > 0 && hhmm)
+    lockUntilByFieldId.set(fid, `${hhmm} UTC`)
+}
+const planFields = fields.map(field => ({
+  ...field,
+  lockedUntil: lockUntilByFieldId.get(Number(field.id)) ?? '',
+}))
 const activeVetWithdrawals = farm
   ? vetMod.listVeterinaryTreatments(farm.id).filter(v => Date.parse(v.milkClearedAt) > nowMs || Date.parse(v.meatClearedAt) > nowMs)
   : []
@@ -220,7 +234,7 @@ const herdErr = herdUrl.includes('e=birthing')
                 <span class="flight-label">Mob</span>
                 <select name="herd_id" class="flight-input" required>
                   @foreach (mobs as mob)
-                    <option value="{{ mob.id }}">{{ mob.name }} · {{ mob.species }} · {{ mob.head }} head · {{ mob.profile }}@if (mob.birthing) · birthing (blocked)@endif</option>
+                    <option value="{{ mob.id }}" @if (mob.birthing || mob.restMinutesLeft > 0) disabled @endif>{{ mob.name }} · {{ mob.species }} · {{ mob.head }} head · {{ mob.profile }}@if (mob.birthing) · birthing (blocked)@elseif (mob.restMinutesLeft > 0) · resting: {{ mob.restMinutesLeft }} min left@endif</option>
                   @endforeach
                 </select>
               </label>
@@ -228,8 +242,8 @@ const herdErr = herdUrl.includes('e=birthing')
               <label class="flight-field">
                 <span class="flight-label">Onto</span>
                 <select name="to_field_id" class="flight-input" required>
-                  @foreach (fields as field)
-                    <option value="{{ field.id }}">{{ field.name }} · {{ field.hectares }} ha</option>
+                  @foreach (planFields as field)
+                    <option value="{{ field.id }}" @if (field.lockedUntil) disabled @endif>{{ field.name }} · {{ field.hectares }} ha@if (field.lockedUntil) (spray REI locked until {{ field.lockedUntil }})@endif</option>
                   @endforeach
                 </select>
               </label>
@@ -397,6 +411,12 @@ const herdErr = herdUrl.includes('e=birthing')
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">The record</h2>
+            @if (history.length > 0)
+              <div class="flex flex-wrap gap-2">
+                <a href="/api/herding/export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="console-chip console-chip-link">Export TierSchG CSV</a>
+                <a href="/api/herding/export?farm={{ farm.id }}&amp;format=json" data-stx-no-router download class="console-chip console-chip-link">Export Audit JSON</a>
+              </div>
+            @endif
           </div>
 
           @if (history.length > 0)
