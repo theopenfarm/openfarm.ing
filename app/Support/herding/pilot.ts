@@ -2449,8 +2449,8 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       // descent slap!). Once walking up to fetch, hold a calm working floor
       // (+10 to +12 m above minimum on standard envelopes) so cornered or
       // scattered pockets lift calmly without low-altitude visual stress.
-      const wideFetchCalmAltBonusM = ((memory.initialSpreadM ?? 0) > 220 && animals.length <= 60 && !memory.flightyMobDetected && distress.peak < 0.52 && windAcousticHeadroomDb >= 3.0 && !gatherPlan?.inCorner)
-        ? 5
+      const wideFetchCalmAltBonusM = ((memory.initialSpreadM ?? 0) > 220 && animals.length <= 60 && !memory.flightyMobDetected && distress.peak < 0.28 && !gatherPlan?.inCorner)
+        ? 4
         : (widePaddockGather ? 12 : 10)
       const compactStrayFetchAlt = (
         gatherPlan
@@ -2844,8 +2844,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
           metresPerUnit,
         )
         const wideProgressM = distance(wideDirect, view.drone) * metresPerUnit
-        const wideTowardLift = dot(normalise(sub(wideDirect, view.drone)), toLift)
-        if (!activeExclusions.some(r => pointInRing(wideDirect, r)) && wideProgressM >= 14 && wideTowardLift > 0.15) {
+        if (!activeExclusions.some(r => pointInRing(wideDirect, r)) && wideProgressM >= 14) {
           desiredPos = wideDirect
         }
         else if (rightScore > leftScore && rightScore >= directScore) {
