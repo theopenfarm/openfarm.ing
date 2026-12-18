@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'bun:test'
 import { pointInRing, vec } from '../../app/Support/herding/geometry'
 import { scenario, scenarios } from '../../app/Support/herding/scenarios'
@@ -748,5 +750,25 @@ describe('shareholder playground payload, custom mission lab, and telemetry', ()
     expect(skittish25.status).toBe('arrived')
     expect(skittish25.arrived).toBe(40)
     expect(buildWelfareReport(skittish25).stockmanshipScore).toBeGreaterThanOrEqual(90)
+
+    // 10. All herdingPlayground translation tokens exist across EN, DE, and NL with locale-prefixed links
+    const partialSrc = readFileSync(resolve('resources/partials/herding-playground.stx'), 'utf8')
+    const routeSrc = readFileSync(resolve('resources/views/playground/herding/[scenario].stx'), 'utf8')
+    expect(partialSrc).not.toContain('href="/playground/herding')
+    expect(partialSrc).not.toContain('action="/playground/herding')
+    const referencedKeys = new Set(
+      [...`${partialSrc}\n${routeSrc}`.matchAll(/\{t:herdingPlayground\.([a-zA-Z0-9_]+)\}/g)].map(m => m[1]!),
+    )
+    expect(referencedKeys.size).toBeGreaterThanOrEqual(150)
+    for (const locale of ['en', 'de', 'nl']) {
+      const json = JSON.parse(readFileSync(resolve(`resources/translations/${locale}.json`), 'utf8'))
+      const dict = json.herdingPlayground as Record<string, string>
+      expect(dict).toBeDefined()
+      for (const key of referencedKeys) {
+        expect(typeof dict[key]).toBe('string')
+        expect(dict[key]!.length).toBeGreaterThan(0)
+        expect(dict[key]).not.toMatch(/[—–]/)
+      }
+    }
   }, 30_000)
 })
