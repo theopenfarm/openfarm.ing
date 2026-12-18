@@ -527,5 +527,55 @@ export default defineModel({
       validation: { rule: schema.string().max(600) },
       factory: faker => seed.herdMoveNote(faker),
     },
+
+    /** Aircraft coordination mode (`single` or cooperative 2-drone `brace`). */
+    fleet_mode: {
+      required: false,
+      order: 36,
+      fillable: true,
+      default: 'single',
+      validation: { rule: schema.enum(['single', 'brace']) },
+      factory: () => 'single',
+    },
+
+    /** Deterministic ISDS-inspired Stockmanship Score (0..100) computed on finish/abort. */
+    stockmanship_score: {
+      required: false,
+      order: 37,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().min(0).max(100) },
+      factory: faker => faker.number.int({ min: 82, max: 100 }),
+    },
+
+    /** JSON breakdown of Stockmanship points (`completeness`, `standoffMargin`, `quietness`, `calmness`, `paceSmoothness`). */
+    score_breakdown: {
+      required: false,
+      order: 38,
+      fillable: true,
+      default: '{}',
+      validation: { rule: schema.string().max(2000) },
+      factory: () => '{}',
+    },
+
+    /** Remaining primary aircraft battery percentage at landing/completion (0..100). */
+    battery_end_pct: {
+      required: false,
+      order: 39,
+      fillable: true,
+      default: 100,
+      validation: { rule: schema.number().min(0).max(100) },
+      factory: faker => faker.number.int({ min: 45, max: 92 }),
+    },
+
+    /** Count of seamless 2-drone Brace low-battery relief handoffs performed during the move. */
+    relief_swaps: {
+      required: false,
+      order: 40,
+      fillable: true,
+      default: 0,
+      validation: { rule: schema.number().min(0) },
+      factory: () => 0,
+    },
   },
 })

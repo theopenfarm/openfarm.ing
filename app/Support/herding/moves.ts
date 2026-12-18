@@ -25,6 +25,7 @@ import { assessPreflightWelfare, envelopeFor } from './envelope'
 import { ringCentroid, vec } from './geometry'
 import { corridorClearanceM, planChainedCorridor, planCorridor, shortestGatePath } from './planner'
 import { expiryFrom, hasExpired, transition } from './state'
+import { scoreMoveOutcome } from './welfare-report'
 
 /** Single holding ID or list of owned holding IDs for multi-holding accounts. */
 export type FarmScope = number | number[]
@@ -88,6 +89,8 @@ export interface PlanRequest {
   gate?: Vec
   /** Optional weather conditions to evaluate pre-flight welfare against. */
   weather?: WeatherConditions
+  /** Aircraft coordination mode (`single` or cooperative 2-drone `brace`). */
+  fleetMode?: 'single' | 'brace'
 }
 
 export interface CompleteMoveOutcome {
@@ -102,6 +105,8 @@ export interface CompleteMoveOutcome {
   observedFlightZoneM?: number
   headAfter: number
   stragglers: number
+  batteryEndPct?: number
+  reliefSwaps?: number
   summary?: string
 }
 
@@ -126,6 +131,8 @@ export interface AbortMoveTelemetry {
   speakerCues?: number
   observedFlightZoneM?: number
   stragglers?: number
+  batteryEndPct?: number
+  reliefSwaps?: number
 }
 
 const VALID_GROUNDS = new Set<GroundCondition>(['dry', 'wet', 'muddy', 'icy'])
@@ -597,6 +604,7 @@ export async function planMove(request: PlanRequest, now = new Date()): Promise<
     envelope_snapshot: JSON.stringify(envelope),
     weather_snapshot: JSON.stringify(request.weather ?? {}),
     head_before: head,
+    fleet_mode: request.fleetMode === 'brace' ? 'brace' : 'single',
     summary,
   } as any)
 
@@ -783,6 +791,29 @@ export async function completeMove(
   const observedFlightZoneM = safeNum(outcome.observedFlightZoneM)
   const headAfter = Math.floor(safeNum(outcome.headAfter))
   const stragglers = Math.floor(safeNum(outcome.stragglers))
+  const batteryEndPct = outcome.batteryEndPct != null ? Math.min(100, Math.round(safeNum(outcome.batteryEndPct, 100))) : 100
+  const reliefSwaps = Math.floor(safeNum(outcome.reliefSwaps))
+
+  const scored = scoreMoveOutcome({
+    status: 'complete',
+    headBefore: Number(move.head_before ?? headAfter ?? 1),
+    headAfter,
+    stragglers,
+    closestApproachM,
+    peakMobSpeedMs,
+    peakReceivedSplDb,
+    peakAltitudeM,
+    peakDistress,
+    easeOffs,
+    driveMinutes,
+    envelope: {
+      minStandoffM: Number(move.min_standoff_m ?? 25),
+      maxMobSpeedMs: Number(move.max_mob_speed_ms ?? 1.6),
+      maxReceivedSplDb: Number(move.max_received_spl_db ?? 52),
+      maxAltitudeM: Number(move.max_altitude_m ?? 110),
+      maxDriveMinutes: Number(move.max_drive_minutes ?? 20),
+    },
+  })
 
   const completedRow = await db.updateTable('herd_moves')
     .set({
@@ -798,6 +829,10 @@ export async function completeMove(
       observed_flight_zone_m: observedFlightZoneM,
       head_after: headAfter,
       head_stragglers: stragglers,
+      stockmanship_score: scored.stockmanshipScore,
+      score_breakdown: JSON.stringify(scored.scoreBreakdown),
+      battery_end_pct: batteryEndPct,
+      relief_swaps: reliefSwaps,
       completed_at: now.toISOString(),
       summary: outcome.summary ? outcome.summary.slice(0, 600) : String(move.summary ?? ''),
     })
@@ -887,6 +922,33 @@ export async function abortMove(
       patch.observed_flight_zone_m = pos(telemetry.observedFlightZoneM)
     if (pos(telemetry.stragglers) !== undefined)
       patch.head_stragglers = Math.floor(pos(telemetry.stragglers)!)
+    if (pos(telemetry.batteryEndPct) !== undefined)
+      patch.battery_end_pct = Math.min(100, Math.round(pos(telemetry.batteryEndPct)!))
+    if (pos(telemetry.reliefSwaps) !== undefined)
+      patch.relief_swaps = Math.floor(pos(telemetry.reliefSwaps)!)
+
+    const scored = scoreMoveOutcome({
+      status: 'aborted',
+      headBefore: Number(move.head_before ?? 1),
+      headAfter: 0,
+      stragglers: Number(patch.head_stragglers ?? move.head_stragglers ?? 0),
+      closestApproachM: Number(patch.closest_approach_m ?? move.closest_approach_m ?? 0),
+      peakMobSpeedMs: Number(patch.peak_mob_speed_ms ?? move.peak_mob_speed_ms ?? 0),
+      peakReceivedSplDb: Number(patch.peak_received_spl_db ?? move.peak_received_spl_db ?? 0),
+      peakAltitudeM: Number(patch.peak_altitude_m ?? move.peak_altitude_m ?? 0),
+      peakDistress: Number(patch.peak_distress ?? move.peak_distress ?? 0),
+      easeOffs: Number(patch.ease_offs ?? move.ease_offs ?? 0),
+      driveMinutes: Number(patch.drive_minutes ?? move.drive_minutes ?? 0),
+      envelope: {
+        minStandoffM: Number(move.min_standoff_m ?? 25),
+        maxMobSpeedMs: Number(move.max_mob_speed_ms ?? 1.6),
+        maxReceivedSplDb: Number(move.max_received_spl_db ?? 52),
+        maxAltitudeM: Number(move.max_altitude_m ?? 110),
+        maxDriveMinutes: Number(move.max_drive_minutes ?? 20),
+      },
+    })
+    patch.stockmanship_score = scored.stockmanshipScore
+    patch.score_breakdown = JSON.stringify(scored.scoreBreakdown)
   }
 
   const abortedRow = await db.updateTable('herd_moves')
@@ -981,48 +1043,200 @@ export async function movesFor(farmScope: FarmScope, now = new Date()): Promise<
 
   const herds = await Herd.whereIn('farm_id', farmIds).get() as any[]
   const mobs = new Map(herds.map(herd => [Number(herd.id), String(herd.name ?? '')]))
+  const mobMeta = new Map(herds.map(herd => [Number(herd.id), {
+    species: String(herd.species ?? 'cattle'),
+    profile: String(herd.pressure_profile ?? 'standard'),
+    head: Number(herd.head_count ?? 40),
+  }]))
 
-  return moves.map(move => ({
-    id: Number(move.id),
-    herdId: Number(move.herd_id),
-    herd: mobs.get(Number(move.herd_id)) ?? '',
-    from: names.get(Number(move.from_field_id)) ?? '',
-    to: names.get(Number(move.to_field_id)) ?? '',
-    reason: String(move.reason ?? ''),
+  const parseBreakdown = (raw: unknown): Record<string, number> | null => {
+    if (!raw || typeof raw !== 'string')
+      return null
+    try {
+      const parsed = JSON.parse(raw)
+      return parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0 ? parsed : null
+    }
+    catch {
+      return null
+    }
+  }
+
+  return moves.map((move) => {
+    const meta = mobMeta.get(Number(move.herd_id))
+    const storedScore = Number(move.stockmanship_score ?? 0)
+    const computedScore = (move.status === 'complete' || move.status === 'aborted') && storedScore <= 0
+      ? scoreMoveOutcome({
+          status: String(move.status),
+          headBefore: Number(move.head_before ?? meta?.head ?? 1),
+          headAfter: Number(move.head_after ?? 0),
+          stragglers: Number(move.head_stragglers ?? 0),
+          closestApproachM: Number(move.closest_approach_m ?? 0),
+          peakMobSpeedMs: Number(move.peak_mob_speed_ms ?? 0),
+          peakReceivedSplDb: Number(move.peak_received_spl_db ?? 0),
+          peakAltitudeM: Number(move.peak_altitude_m ?? 0),
+          peakDistress: Number(move.peak_distress ?? 0),
+          easeOffs: Number(move.ease_offs ?? 0),
+          driveMinutes: Number(move.drive_minutes ?? 0),
+          envelope: {
+            minStandoffM: Number(move.min_standoff_m ?? 25),
+            maxMobSpeedMs: Number(move.max_mob_speed_ms ?? 1.6),
+            maxReceivedSplDb: Number(move.max_received_spl_db ?? 52),
+            maxAltitudeM: Number(move.max_altitude_m ?? 110),
+            maxDriveMinutes: Number(move.max_drive_minutes ?? 20),
+          },
+        })
+      : null
+    return {
+      id: Number(move.id),
+      herdId: Number(move.herd_id),
+      herd: mobs.get(Number(move.herd_id)) ?? '',
+      species: meta?.species ?? 'cattle',
+      profile: meta?.profile ?? 'standard',
+      head: Number(move.head_before ?? meta?.head ?? 0),
+      fleetMode: String(move.fleet_mode ?? 'single') === 'brace' ? 'brace' : 'single',
+      from: names.get(Number(move.from_field_id)) ?? '',
+      to: names.get(Number(move.to_field_id)) ?? '',
+      reason: String(move.reason ?? ''),
+      status: String(move.status ?? ''),
+      summary: String(move.summary ?? ''),
+      abortReason: String(move.abort_reason ?? ''),
+      stockmanshipScore: storedScore > 0 ? storedScore : (computedScore?.stockmanshipScore ?? 0),
+      scoreBreakdown: parseBreakdown(move.score_breakdown) ?? computedScore?.scoreBreakdown ?? null,
+      envelope: {
+        minStandoffM: Number(move.min_standoff_m ?? 0),
+        maxMobSpeedMs: Number(move.max_mob_speed_ms ?? 0),
+        maxDriveMinutes: Number(move.max_drive_minutes ?? 0),
+        restAfterMinutes: Number(move.rest_after_minutes ?? 0),
+        minAltitudeM: Number(move.min_altitude_m ?? 0),
+        maxAltitudeM: Number(move.max_altitude_m ?? 0),
+        maxDistressRatio: Number(move.max_distress_ratio ?? 0),
+        maxReceivedSplDb: Number(move.max_received_spl_db ?? 0),
+        maxDroneSpeedMs: Number(move.max_drone_speed_ms ?? 0),
+        maxEaseOffs: Number(move.max_ease_offs ?? 0),
+      },
+      outcome: {
+        peakMobSpeedMs: Number(move.peak_mob_speed_ms ?? 0),
+        driveMinutes: Number(move.drive_minutes ?? 0),
+        closestApproachM: Number(move.closest_approach_m ?? 0),
+        peakAltitudeM: Number(move.peak_altitude_m ?? 0),
+        peakDistress: Number(move.peak_distress ?? 0),
+        peakReceivedSplDb: Number(move.peak_received_spl_db ?? 0),
+        easeOffs: Number(move.ease_offs ?? 0),
+        speakerCues: Number(move.speaker_cues ?? 0),
+        observedFlightZoneM: Number(move.observed_flight_zone_m ?? 0),
+        headBefore: Number(move.head_before ?? 0),
+        headAfter: Number(move.head_after ?? 0),
+        stragglers: Number(move.head_stragglers ?? 0),
+        batteryEndPct: Number(move.battery_end_pct ?? 100),
+        reliefSwaps: Number(move.relief_swaps ?? 0),
+      },
+      authorisedAt: String(move.authorised_at ?? ''),
+      expiresAt: String(move.expires_at ?? ''),
+      startedAt: String(move.started_at ?? ''),
+      completedAt: String(move.completed_at ?? ''),
+    }
+  })
+}
+
+/**
+ * Build a regulator-ready TierSchG §3 compliance audit bundle for a single
+ * farm-scoped move row.
+ */
+export async function auditMoveRecord(
+  farmScope: FarmScope,
+  moveId: number,
+): Promise<{ ok: true, audit: Record<string, unknown> } | { ok: false, status: number, error: string }> {
+  const farmIds = normaliseFarmIds(farmScope)
+  if (farmIds.length === 0)
+    return { ok: false, status: 403, error: 'No holding in scope.' }
+
+  const move = await HerdMove.where('id', Number(moveId)).whereIn('farm_id', farmIds).first() as any
+  if (!move?.id)
+    return { ok: false, status: 404, error: 'No such move on this holding.' }
+
+  const herd = await Herd.where('id', Number(move.herd_id)).first() as any
+  const fromField = await Field.where('id', Number(move.from_field_id)).first() as any
+  const toField = await Field.where('id', Number(move.to_field_id)).first() as any
+
+  const envelope = {
+    minStandoffM: Number(move.min_standoff_m ?? 25),
+    maxMobSpeedMs: Number(move.max_mob_speed_ms ?? 1.6),
+    maxDriveMinutes: Number(move.max_drive_minutes ?? 20),
+    restAfterMinutes: Number(move.rest_after_minutes ?? 120),
+    minAltitudeM: Number(move.min_altitude_m ?? 20),
+    maxAltitudeM: Number(move.max_altitude_m ?? 110),
+    maxDistressRatio: Number(move.max_distress_ratio ?? 0.08),
+    maxReceivedSplDb: Number(move.max_received_spl_db ?? 52),
+    maxDroneSpeedMs: Number(move.max_drone_speed_ms ?? 1.6),
+    maxEaseOffs: Number(move.max_ease_offs ?? 5),
+  }
+
+  const scored = scoreMoveOutcome({
     status: String(move.status ?? ''),
-    summary: String(move.summary ?? ''),
-    abortReason: String(move.abort_reason ?? ''),
-    envelope: {
-      minStandoffM: Number(move.min_standoff_m ?? 0),
-      maxMobSpeedMs: Number(move.max_mob_speed_ms ?? 0),
-      maxDriveMinutes: Number(move.max_drive_minutes ?? 0),
-      restAfterMinutes: Number(move.rest_after_minutes ?? 0),
-      minAltitudeM: Number(move.min_altitude_m ?? 0),
-      maxAltitudeM: Number(move.max_altitude_m ?? 0),
-      maxDistressRatio: Number(move.max_distress_ratio ?? 0),
-      maxReceivedSplDb: Number(move.max_received_spl_db ?? 0),
-      maxDroneSpeedMs: Number(move.max_drone_speed_ms ?? 0),
-      maxEaseOffs: Number(move.max_ease_offs ?? 0),
+    headBefore: Number(move.head_before ?? herd?.head_count ?? 1),
+    headAfter: Number(move.head_after ?? 0),
+    stragglers: Number(move.head_stragglers ?? 0),
+    closestApproachM: Number(move.closest_approach_m ?? 0),
+    peakMobSpeedMs: Number(move.peak_mob_speed_ms ?? 0),
+    peakReceivedSplDb: Number(move.peak_received_spl_db ?? 0),
+    peakAltitudeM: Number(move.peak_altitude_m ?? 0),
+    peakDistress: Number(move.peak_distress ?? 0),
+    easeOffs: Number(move.ease_offs ?? 0),
+    driveMinutes: Number(move.drive_minutes ?? 0),
+    envelope,
+  })
+
+  return {
+    ok: true,
+    audit: {
+      schema: 'openfarming.herding.move-audit.v1',
+      moveId: Number(move.id),
+      status: String(move.status ?? ''),
+      reason: String(move.reason ?? ''),
+      fleetMode: String(move.fleet_mode ?? 'single'),
+      herd: {
+        id: Number(move.herd_id),
+        name: String(herd?.name ?? ''),
+        species: String(herd?.species ?? 'cattle'),
+        profile: String(herd?.pressure_profile ?? 'standard'),
+      },
+      route: {
+        from: String(fromField?.name ?? ''),
+        to: String(toField?.name ?? ''),
+      },
+      authorisation: {
+        authorisedBy: move.authorised_by ? Number(move.authorised_by) : null,
+        authorisedAt: String(move.authorised_at ?? ''),
+        expiresAt: String(move.expires_at ?? ''),
+        startedAt: String(move.started_at ?? ''),
+        completedAt: String(move.completed_at ?? ''),
+      },
+      tierSchGCompliant: scored.tierSchGCompliant,
+      stockmanshipScore: Number(move.stockmanship_score ?? 0) > 0 ? Number(move.stockmanship_score) : scored.stockmanshipScore,
+      scoreBreakdown: scored.scoreBreakdown,
+      acousticHeadroomDb: scored.acousticHeadroomDb,
+      envelope,
+      outcome: {
+        headBefore: Number(move.head_before ?? 0),
+        headAfter: Number(move.head_after ?? 0),
+        stragglers: Number(move.head_stragglers ?? 0),
+        closestApproachM: Number(move.closest_approach_m ?? 0),
+        peakMobSpeedMs: Number(move.peak_mob_speed_ms ?? 0),
+        peakReceivedSplDb: Number(move.peak_received_spl_db ?? 0),
+        peakAltitudeM: Number(move.peak_altitude_m ?? 0),
+        peakDistress: Number(move.peak_distress ?? 0),
+        easeOffs: Number(move.ease_offs ?? 0),
+        speakerCues: Number(move.speaker_cues ?? 0),
+        observedFlightZoneM: Number(move.observed_flight_zone_m ?? 0),
+        driveMinutes: Number(move.drive_minutes ?? 0),
+        batteryEndPct: Number(move.battery_end_pct ?? 100),
+        reliefSwaps: Number(move.relief_swaps ?? 0),
+        abortReason: String(move.abort_reason ?? ''),
+      },
+      complianceChecks: scored.checks,
+      summary: String(move.summary ?? ''),
     },
-    outcome: {
-      peakMobSpeedMs: Number(move.peak_mob_speed_ms ?? 0),
-      driveMinutes: Number(move.drive_minutes ?? 0),
-      closestApproachM: Number(move.closest_approach_m ?? 0),
-      peakAltitudeM: Number(move.peak_altitude_m ?? 0),
-      peakDistress: Number(move.peak_distress ?? 0),
-      peakReceivedSplDb: Number(move.peak_received_spl_db ?? 0),
-      easeOffs: Number(move.ease_offs ?? 0),
-      speakerCues: Number(move.speaker_cues ?? 0),
-      observedFlightZoneM: Number(move.observed_flight_zone_m ?? 0),
-      headBefore: Number(move.head_before ?? 0),
-      headAfter: Number(move.head_after ?? 0),
-      stragglers: Number(move.head_stragglers ?? 0),
-    },
-    authorisedAt: String(move.authorised_at ?? ''),
-    expiresAt: String(move.expires_at ?? ''),
-    startedAt: String(move.started_at ?? ''),
-    completedAt: String(move.completed_at ?? ''),
-  }))
+  }
 }
 
 export type { MoveAction }

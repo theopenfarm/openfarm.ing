@@ -1048,6 +1048,11 @@ declare module '@stacksjs/database' {
       started_at: string
       completed_at: string
       summary: string
+      fleet_mode: "single" | "brace"
+      stockmanship_score: number
+      score_breakdown: string
+      battery_end_pct: number
+      relief_swaps: number
     }
     herds: {
       // columns

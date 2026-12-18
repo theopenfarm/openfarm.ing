@@ -54,6 +54,8 @@ export default new Action({
       observedFlightZoneM: num('observed_flight_zone_m'),
       headAfter: Math.floor(num('head_after')),
       stragglers: Math.floor(num('head_stragglers')),
+      batteryEndPct: request.get('battery_end_pct') != null ? num('battery_end_pct', 100) : undefined,
+      reliefSwaps: request.get('relief_swaps') != null ? Math.floor(num('relief_swaps')) : undefined,
       summary: request.get('summary') != null ? String(request.get('summary')).trim() : undefined,
     })
 

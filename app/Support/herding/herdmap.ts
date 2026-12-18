@@ -28,10 +28,12 @@
 import type { SimState, World } from './sim'
 import type { Envelope } from './envelope'
 import type { Ring } from './geometry'
+import type { HerdingLocale } from './i18n'
 import { clamp, ringCentroid } from './geometry'
+import { localizedHazardLabel, localizedMapStrings, localizedTraceStrings } from './i18n'
 
 export const DEFAULT_MAP_DURATION_S = 24
-export const MAP_HOLD_FRAMES = 3
+export const MAP_HOLD_FRAMES = 2
 
 export interface HerdMapOptions {
   /** Accessible description. Required: the map carries real information. */
@@ -42,6 +44,8 @@ export interface HerdMapOptions {
   id?: string
   /** True when mounted inside the interactive playground scrubber deck. */
   interactive?: boolean
+  /** Display locale for cartographic annotations (`en`, `de`, or `nl`). */
+  locale?: HerdingLocale
 }
 
 /** Escape anything that reaches an attribute or a text node. */
@@ -144,7 +148,8 @@ export function sampleFrames(frames: SimState[], target = 32): SimState[] {
 }
 
 export function renderHerdMap(frames: SimState[], world: World, options: HerdMapOptions): string {
-  const { title, durationSeconds = DEFAULT_MAP_DURATION_S, id = 'herd', interactive = false } = options
+  const { title, durationSeconds = DEFAULT_MAP_DURATION_S, id = 'herd', interactive = false, locale = 'en' } = options
+  const mapStrings = localizedMapStrings(locale)
 
   if (frames.length === 0)
     return ''
@@ -256,7 +261,7 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     const opacities = animFrames.map(f => (f.tick >= hv.startTick && f.tick <= hv.endTick ? 1 : 0))
     parts.push(
       `<circle class="herd-human" cx="${n(hv.position.x)}" cy="${n(hv.position.y)}" r="0.013" opacity="${opacities[0]}">`,
-      `<title>${esc(`${hv.kind} present`)}</title>`,
+      `<title>${esc(`${hv.kind} ${mapStrings.present}`)}</title>`,
       track('opacity', opacities, durationSeconds),
       '</circle>',
     )
@@ -342,23 +347,24 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   const scaleBarW = scaleBarM / scaleM
   const hasChainedGates = (world.chainedGates?.length ?? 0) > 0
   const gateText = world.gateStatus === 'closed'
-    ? 'GATE CLOSED'
+    ? mapStrings.gateClosed
     : hasChainedGates
-      ? `GATE ${(world.chainedGates?.length ?? 0) + 1} · ${world.gateWidthM ?? 22}M`
-      : `GATE ${world.gateWidthM ?? 22} M`
+      ? `${mapStrings.gate} ${(world.chainedGates?.length ?? 0) + 1} · ${world.gateWidthM ?? 22}M`
+      : `${mapStrings.gate} ${world.gateWidthM ?? 22} M`
   const gateLabelOffsetY = hasChainedGates ? 0.038 : 0.026
 
   parts.push('<g class="herd-layer-labels">')
   parts.push(
-    `<text class="herd-map-label" x="${n(fromCenter.x)}" y="0.145" text-anchor="middle">FROM BLOCK · GRAZED</text>`,
-    `<text class="herd-map-label herd-map-label-to" x="${n(toCenter.x)}" y="0.145" text-anchor="middle">TO BLOCK · FRESH</text>`,
+    `<text class="herd-map-label" x="${n(fromCenter.x)}" y="0.145" text-anchor="middle">${esc(mapStrings.fromBlock)}</text>`,
+    `<text class="herd-map-label herd-map-label-to" x="${n(toCenter.x)}" y="0.145" text-anchor="middle">${esc(mapStrings.toBlock)}</text>`,
     `<text class="herd-map-label herd-map-label-gate" x="${n(world.gate.x)}" y="${n(clamp(world.gate.y - gateLabelOffsetY, 0.08, 0.94))}" text-anchor="middle">${esc(gateText)}</text>`,
   )
 
   for (const hazard of world.hazards) {
     const hc = ringCentroid(hazard.ring)
+    const hzLabel = localizedHazardLabel(hazard.label, locale)
     parts.push(
-      `<text class="herd-map-label herd-map-label-hazard" x="${n(hc.x)}" y="${n(hc.y + 0.007)}" text-anchor="middle">${esc(hazard.label.toUpperCase())}</text>`,
+      `<text class="herd-map-label herd-map-label-hazard" x="${n(hc.x)}" y="${n(hc.y + 0.007)}" text-anchor="middle">${esc(hzLabel.toUpperCase())}</text>`,
     )
   }
 
@@ -371,7 +377,7 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
 
   for (const feat of world.terrainFeatures ?? []) {
     const sign = feat.heightM >= 0 ? '+' : ''
-    const label = `${sign}${Math.round(feat.heightM)}M ${feat.heightM >= 0 ? 'RIDGE' : 'GULLY'}`
+    const label = `${sign}${Math.round(feat.heightM)}M ${feat.heightM >= 0 ? mapStrings.ridge : mapStrings.gully}`
     // If a ridge/gully sits directly on the drive corridor, lift its label into
     // the upper half of its contour ring so it never collides with corridor dashes.
     const onCorridorBand = Math.abs(feat.center.y - world.gate.y) < 0.08
@@ -386,16 +392,16 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   for (let gi = 0; gi < (world.chainedGates ?? []).length; gi++) {
     const chain = world.chainedGates![gi]!
     parts.push(
-      `<text class="herd-map-label herd-map-label-gate" x="${n(chain.gate.x)}" y="${n(clamp(chain.gate.y - 0.038, 0.08, 0.94))}" text-anchor="middle">${esc(`GATE ${gi + 1} · ${chain.gateWidthM ?? 24}M`)}</text>`,
+      `<text class="herd-map-label herd-map-label-gate" x="${n(chain.gate.x)}" y="${n(clamp(chain.gate.y - 0.038, 0.08, 0.94))}" text-anchor="middle">${esc(`${mapStrings.gate} ${gi + 1} · ${chain.gateWidthM ?? 24}M`)}</text>`,
     )
   }
 
   if (world.perceptionWeather && ((world.perceptionWeather.rainMmHr ?? 0) > 0 || (world.perceptionWeather.visibilityM ?? 2000) < 1000)) {
     const wParts: string[] = []
     if ((world.perceptionWeather.rainMmHr ?? 0) > 0)
-      wParts.push(`RAIN ${world.perceptionWeather.rainMmHr!.toFixed(1)} MM/H`)
+      wParts.push(`${mapStrings.rain} ${world.perceptionWeather.rainMmHr!.toFixed(1)} MM/H`)
     if ((world.perceptionWeather.visibilityM ?? 2000) < 1000)
-      wParts.push(`VIS ${Math.round(world.perceptionWeather.visibilityM!)}M`)
+      wParts.push(`${mapStrings.vis} ${Math.round(world.perceptionWeather.visibilityM!)}M`)
     parts.push(
       `<text class="herd-map-label herd-map-label-weather" x=".05" y=".052">${esc(wParts.join(' · '))}</text>`,
     )
@@ -418,10 +424,10 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     const dx = (world.windMs.x / mag) * 0.045
     const dy = (world.windMs.y / mag) * 0.045
     parts.push(
-      `<g class="herd-wind" aria-label="Wind ${mag.toFixed(1)} m/s">`,
+      `<g class="herd-wind" aria-label="${esc(mapStrings.wind)} ${mag.toFixed(1)} m/s">`,
       `<line x1="0.86" y1="0.075" x2="${n(0.86 + dx)}" y2="${n(0.075 + dy)}" stroke="currentColor" stroke-width="0.004"/>`,
       `<circle cx="${n(0.86 + dx)}" cy="${n(0.075 + dy)}" r="0.005" fill="currentColor"/>`,
-      `<text class="herd-map-label" x="0.86" y="0.052" text-anchor="middle">WIND ${mag.toFixed(1)} M/S</text>`,
+      `<text class="herd-map-label" x="0.86" y="0.052" text-anchor="middle">${esc(mapStrings.wind)} ${mag.toFixed(1)} M/S</text>`,
       '</g>',
     )
   }
@@ -573,8 +579,10 @@ export function renderInstrumentTraces(
     title: string
     totalSeconds: number
     events?: TraceEventMarker[]
+    locale?: HerdingLocale
   },
 ): string {
+  const traceStrings = localizedTraceStrings(options.locale ?? 'en')
   const width = 600
   const leftPad = 14
   const rightPad = 14
@@ -618,9 +626,9 @@ export function renderInstrumentTraces(
       `<text class="herd-lane-title" x="${plotX + 8}" y="${y0 + 12}">${esc(lane.label.toUpperCase())}</text>`,
     )
 
-    const peakText = `PEAK ${lane.peakValue.toFixed(dec)} ${lane.unit}`
+    const peakText = `${traceStrings.peak} ${lane.peakValue.toFixed(dec)} ${lane.unit}`
     const limitText = lane.limit != null
-      ? `  |  ${lane.limitLabel ?? 'LIMIT'} ${lane.limit.toFixed(dec)} ${lane.unit}`
+      ? `  |  ${lane.limitLabel ?? traceStrings.limit} ${lane.limit.toFixed(dec)} ${lane.unit}`
       : ''
     parts.push(
       `<text class="herd-lane-stat" x="${plotX + plotW - 8}" y="${y0 + 12}" text-anchor="end">${esc(peakText + limitText)}</text>`,

@@ -253,3 +253,101 @@ export function buildWelfareReport(
     timeline: timelineLines,
   }
 }
+
+export interface PersistedMoveScoreInput {
+  status: 'complete' | 'aborted' | string
+  headBefore: number
+  headAfter: number
+  stragglers: number
+  closestApproachM: number
+  peakMobSpeedMs: number
+  peakReceivedSplDb: number
+  peakAltitudeM: number
+  peakDistress: number
+  easeOffs: number
+  driveMinutes: number
+  envelope: {
+    minStandoffM: number
+    maxMobSpeedMs: number
+    maxReceivedSplDb: number
+    maxAltitudeM: number
+    maxDriveMinutes: number
+    maxDroneSpeedMs?: number
+  }
+}
+
+export interface PersistedMoveScoreResult {
+  stockmanshipScore: number
+  scoreBreakdown: StockmanshipBreakdown
+  tierSchGCompliant: boolean
+  acousticHeadroomDb: number
+  checks: ComplianceCheck[]
+}
+
+/**
+ * Score a real farm move recorded in `herd_moves` using the exact same
+ * TierSchG §3 boundary checks and ISDS-inspired 100-point Stockmanship
+ * rubric as the deterministic simulator.
+ */
+export function scoreMoveOutcome(input: PersistedMoveScoreInput): PersistedMoveScoreResult {
+  const env = input.envelope
+  const checks: ComplianceCheck[] = [
+    {
+      metric: 'Minimum slant standoff',
+      measured: `${input.closestApproachM.toFixed(1)} m`,
+      limit: `>= ${env.minStandoffM} m`,
+      compliant: input.closestApproachM <= 0 || input.closestApproachM >= env.minStandoffM - 0.1,
+    },
+    {
+      metric: 'Peak mob speed',
+      measured: `${input.peakMobSpeedMs.toFixed(2)} m/s`,
+      limit: `<= ${env.maxMobSpeedMs} m/s`,
+      compliant: input.peakMobSpeedMs <= env.maxMobSpeedMs + 0.05,
+    },
+    {
+      metric: 'Peak received sound (nearest animal)',
+      measured: `${input.peakReceivedSplDb.toFixed(1)} dB(A)`,
+      limit: `<= ${env.maxReceivedSplDb} dB(A)`,
+      compliant: input.peakReceivedSplDb <= env.maxReceivedSplDb + 0.5,
+    },
+    {
+      metric: 'Maximum altitude AGL (Open category)',
+      measured: `${input.peakAltitudeM.toFixed(1)} m`,
+      limit: `<= ${env.maxAltitudeM} m`,
+      compliant: input.peakAltitudeM <= Math.min(env.maxAltitudeM || 120, 120),
+    },
+    {
+      metric: 'Drive duration',
+      measured: `${input.driveMinutes.toFixed(2)} min`,
+      limit: `<= ${env.maxDriveMinutes} min`,
+      compliant: input.driveMinutes <= env.maxDriveMinutes + 0.1,
+    },
+  ]
+
+  const tierSchGCompliant = checks.every(c => c.compliant)
+  const expected = Math.max(input.headBefore, 1)
+  const arrived = input.headAfter > 0 ? input.headAfter : Math.max(0, expected - input.stragglers)
+  const completeness = input.status === 'complete'
+    ? Math.round(clamp(arrived / expected, 0, 1) * 25)
+    : 0
+  const standoffVal = input.closestApproachM > 0 ? input.closestApproachM : env.minStandoffM + 16
+  const standoffMargin = Math.round(clamp((standoffVal - env.minStandoffM + 4) / 20, 0, 1) * 20)
+  const splVal = input.peakReceivedSplDb > 0 ? input.peakReceivedSplDb : Math.max(30, env.maxReceivedSplDb - 8)
+  const quietness = Math.round(clamp((env.maxReceivedSplDb - splVal + 2) / 10, 0, 1) * 20)
+  const easePenalty = Math.min(input.easeOffs * 3.5, 14)
+  const distressPenalty = Math.max(0, input.peakDistress - 0.55) * 14
+  const calmness = Math.round(clamp(20 - easePenalty - distressPenalty, 0, 20))
+  const paceRatio = input.peakMobSpeedMs / Math.max(env.maxMobSpeedMs, 0.5)
+  const paceSmoothness = Math.round(clamp((1.0 - paceRatio) / 0.52, 0, 1) * 15)
+  const total = completeness + standoffMargin + quietness + calmness + paceSmoothness
+  const stockmanshipScore = tierSchGCompliant ? Math.min(100, total) : Math.min(55, total)
+  const acousticHeadroomDb = Number((env.maxReceivedSplDb - splVal).toFixed(1))
+
+  return {
+    stockmanshipScore,
+    scoreBreakdown: { completeness, standoffMargin, quietness, calmness, paceSmoothness },
+    tierSchGCompliant,
+    acousticHeadroomDb,
+    checks,
+  }
+}

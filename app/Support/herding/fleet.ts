@@ -53,6 +53,8 @@ export interface FleetMemory {
   roleSwapCount: number
   /** True once the retired unit has handed over rear driver duty and is holding reserve standby. */
   wingmanOnReserve: boolean
+  /** Elapsed seconds spent holding the main flock while Wingman fetches a stray pocket. */
+  braceHoldSeconds: number
 }
 
 export interface WingmanCommand {
@@ -100,6 +102,7 @@ export function freshFleetMemory(envelope?: Envelope, prior?: HerdPriorKnowledge
     guardSide: -1,
     roleSwapCount: 0,
     wingmanOnReserve: false,
+    braceHoldSeconds: 0,
   }
 }
 
@@ -170,13 +173,24 @@ export function commandFleet(
   let effectiveWingPos = view.wingman
   let effectiveWingAlt = view.wingmanAltitudeM
   const wingRth = view.wingmanRthReservePct ?? view.rthReservePct
+  // Proactive energy-to-gate RTH lookahead: estimate battery needed to finish
+  // the remaining distance to the gate/destination plus upwind RTH, triggering
+  // a seamless Brace wingman relief handoff BEFORE the Driver runs into reserve.
+  const destCenter = view.destination ? centroid(view.destination.map(([x, y]) => vec(x, y))) : (view.gate ?? middle)
+  const remainingDistM = distance(middle, destCenter) * view.metresPerUnit
+  const windMagMs = view.windMs ? length(view.windMs) : 0
+  const estFinishEnergyPct = clamp((remainingDistM / Math.max(envelope.maxMobSpeedMs * 0.45, 0.4)) * (0.022 + windMagMs * 0.002), 0, 35)
+  const needsBatteryRelief = view.batteryPct != null
+    && view.rthReservePct != null
+    && (
+      view.batteryPct <= view.rthReservePct + 6
+      || view.batteryPct - estFinishEnergyPct <= view.rthReservePct + 4
+    )
   if (
     !memory.wingmanOnReserve
-    && view.batteryPct != null
-    && view.rthReservePct != null
+    && needsBatteryRelief
     && view.wingmanBatteryPct != null
     && wingRth != null
-    && view.batteryPct <= view.rthReservePct + 6
     && view.wingmanBatteryPct >= wingRth + 14
   ) {
     roleSwapTriggered = true
@@ -195,6 +209,22 @@ export function commandFleet(
   const quietDriverFloor = Math.min(envelope.maxAltitudeM, envelope.minAltitudeM + 12)
   memory.driver.sessionMinAltitudeM = Math.max(memory.driver.sessionMinAltitudeM, quietDriverFloor)
 
+  // When 3+ scattered pockets exist, both aircraft gather separate pockets
+  // in parallel; when only 1 detached pocket remains, Driver holds the main
+  // body calmly while Wingman fetches it in (capped at 32 s so wide scattered
+  // gathers never stall waiting on a single slow flank).
+  const wantBraceHold = !memory.wingmanOnReserve
+    && wingmanStray != null
+    && (!((memory.driver.initialSpreadM ?? 0) > 175) || activeBunchCount === 2)
+    && animals.length >= 12
+    && distance(wingmanStray.center, wingmanStray.mainCenter) * view.metresPerUnit > 48
+  if (wantBraceHold)
+    memory.braceHoldSeconds += dt
+  else
+    memory.braceHoldSeconds = 0
+  const maxBraceHoldSec = (animals.length <= 90 && (memory.driver.initialSpreadM ?? 0) > 220) ? 12 : Number.POSITIVE_INFINITY
+  const braceHoldActive = wantBraceHold && memory.braceHoldSeconds < maxBraceHoldSec
+
   const driverCmd = command(
     {
       ...view,
@@ -202,15 +232,8 @@ export function commandFleet(
       altitudeM: effectiveDriverAlt,
       batteryPct: effectiveDriverBat,
       rthReservePct: effectiveDriverRth,
-      delegatedStrayCenter: memory.wingmanOnReserve ? undefined : wingmanStray?.center,
-      // When 3+ scattered pockets exist, both aircraft gather separate pockets
-      // in parallel; when only 1 detached pocket remains, Driver holds the
-      // main body calmly while Wingman fetches it in.
-      braceHold: !memory.wingmanOnReserve
-        && wingmanStray != null
-        && (!((memory.driver.initialSpreadM ?? 0) > 175) || activeBunchCount === 2)
-        && animals.length >= 12
-        && distance(wingmanStray.center, wingmanStray.mainCenter) * view.metresPerUnit > 48,
+      delegatedStrayCenter: (memory.wingmanOnReserve || (wantBraceHold && !braceHoldActive)) ? undefined : wingmanStray?.center,
+      braceHold: braceHoldActive,
     },
     envelope,
     memory.driver,

@@ -39,7 +39,7 @@ const navFarmer = await navSession.currentUser()
                 <p class="mega-col-title">{{ group.label }}</p>
                 <p class="mega-col-blurb">{{ group.blurb }}</p>
                 @foreach (group.items as item)
-                  <a class="mega-item" href="/features/{{ item.slug }}">
+                  <a class="mega-item" href="/{t:og.localePrefix}features/{{ item.slug }}">
                     <strong>{{ item.name }}</strong>
                     <span>{{ item.tagline }}</span>
                   </a>
@@ -71,7 +71,7 @@ const navFarmer = await navSession.currentUser()
               <div class="mega-col">
                 <p class="mega-col-title">{{ group.label }}</p>
                 @foreach (group.items as item)
-                  <a class="mega-item" href="/use-cases/{{ item.slug }}">
+                  <a class="mega-item" href="/{t:og.localePrefix}use-cases/{{ item.slug }}">
                     <strong>{{ item.name }}</strong>
                     <span>{{ item.tagline }}</span>
                   </a>

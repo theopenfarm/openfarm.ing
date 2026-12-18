@@ -292,3 +292,27 @@ jobs:
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COPYFILE_DISABLE: '1'
+
+      - name: Warm production edge and render caches
+        if: env.DEPLOY_ENVIRONMENT == 'production'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in \
+            / \
+            /playground/herding \
+            /playground/herding/rotation \
+            /playground/herding/road-hazard \
+            /playground/herding/brace-hill-gather \
+            /playground/herding/rolling-ridge-chain \
+            /playground/herding/spooked \
+            /playground/herding/must-abort \
+            /de/playground/herding \
+            /de/playground/herding/rolling-ridge-chain \
+            /nl/playground/herding \
+            /nl/playground/herding/rolling-ridge-chain
+          do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://openfarm.ing${path}" || echo "000")
+            echo "warm ${path} -> ${code}"
+            sleep 0.25
+          done

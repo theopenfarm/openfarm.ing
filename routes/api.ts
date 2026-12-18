@@ -41,12 +41,13 @@ import {
   OrganicAuditAction,
   ParametricInsuranceAction,
 } from '../app/Actions/Agronomy/Wave11AgronomyAction'
-import { GrazingPlanAction, VeterinaryClearanceAction, VeterinaryTreatmentRecordAction } from '../app/Actions/Herding/Wave9LivestockAction'
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
 import { FieldCreateAction, FieldGeoImportAction, FieldUpdateAction } from '../app/Actions/Dashboard/FieldManageAction'
 import { HerdCreateAction, HerdRegisterExportAction, HerdUpdateAction } from '../app/Actions/Dashboard/HerdManageAction'
+import AuditAction from '../app/Actions/Herding/AuditAction'
+import { GrazingPlanAction, VeterinaryClearanceAction, VeterinaryTreatmentRecordAction } from '../app/Actions/Herding/Wave9LivestockAction'
 import PlanningFieldsAction from '../app/Actions/Drone/PlanningFieldsAction'
 import PlanningPreviewAction from '../app/Actions/Drone/PlanningPreviewAction'
 import { SurveyEvidenceDetailAction, SurveyEvidenceDownloadAction, SurveyEvidenceListAction } from '../app/Actions/Drone/SurveyEvidenceActions'
@@ -182,6 +183,7 @@ route.post('/herding/{id}/start', 'Actions/Herding/StartAction').skipCsrf()
 route.post('/herding/{id}/complete', 'Actions/Herding/CompleteAction').skipCsrf()
 route.post('/herding/{id}/reject', 'Actions/Herding/RejectAction').skipCsrf()
 route.post('/herding/{id}/abort', 'Actions/Herding/AbortAction').skipCsrf()
+route.get('/herding/{id}/audit', AuditAction).rateLimit(60, 'minute')
 
 /**
  * The only write accepted from the public internet. Rate limited per IP and

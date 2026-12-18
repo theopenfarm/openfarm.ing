@@ -2,31 +2,25 @@
  * Client-side progressive enhancement for the herding playground.
  *
  * Drives the server-rendered SMIL map SVG with a synchronized virtual clock,
- * frame-accurate scrubber, variable speed (0.5x to 4x), live telemetry HUD,
- * 4-lane strip-chart playhead cursor, clickable black-box timeline seek, map
- * layer toggles, presentation focus mode, and one-click TierSchG §3 JSON audit
- * export.
- *
- * If JavaScript is off, the SMIL map still animates natively, all links and
- * Mission Lab GET forms work, and all schematics remain visible.
+ * frame-accurate scrubber, pointer-drag strip-chart scrubbing, variable speed
+ * (0.5x to 4x), loop toggle, visibility + viewport auto-pause, `#t=MM:SS`
+ * deep-link sharing, live localized telemetry HUD, clickable black-box timeline
+ * seek, interactive animal inspector, map layer toggles, presentation focus
+ * mode, TierSchG §3 JSON / printable certificate export, and QGroundControl
+ * MAVLink `.plan` + GPX 1.1 mission downloads.
  */
 
 interface FrameSnapshot {
   tick: number
   clock: string
-  phase: string
-  maneuver: string
   maneuverLabel: string
   altitudeM: number
   standoffM: number
-  closestM: number
   mobSpeedMs: number
   receivedSplDb: number
   peakDistress: number
   arrived: number
-  easeOffs: number
   speakerActive: boolean
-  wingmanAltitudeM?: number
   pincerAngleDeg?: number
   aircraftSeparationM?: number
 }
@@ -40,7 +34,8 @@ interface AnimalRosterEntry {
   flag?: string
 }
 
-interface FramesPayload {
+interface FramesPayloadV1 {
+  v?: 1
   head: number
   mobileHead?: number
   immobileCount?: number
@@ -52,6 +47,47 @@ interface FramesPayload {
   animals?: AnimalRosterEntry[]
 }
 
+interface FramesPayloadV2 {
+  v: 2
+  head: number
+  mobileHead?: number
+  immobileCount?: number
+  durationSeconds: number
+  totalSeconds: number
+  maxSplDb: number
+  minStandoffM: number
+  maneuvers: string[]
+  rows: (number | null)[][]
+  animals?: (number | string)[][]
+}
+
+type RawFramesPayload = FramesPayloadV1 | FramesPayloadV2
+
+interface AuditBundle {
+  name?: string
+  scenario?: string
+  seed?: number
+  species?: string
+  profile?: string
+  head?: number
+  mobileHead?: number
+  arrived?: number
+  status?: string
+  tierSchGCompliant?: boolean
+  stockmanshipScore?: number
+  scoreBreakdown?: { completeness: number, standoffMargin: number, quietness: number, calmness: number, paceSmoothness: number }
+  driveMinutes?: number
+  envelope?: { maxDroneSpeedMs?: number, minAltitudeM?: number, maxAltitudeM?: number }
+  complianceChecks?: { metric: string, measured: string, limit: string, compliant: boolean }[]
+  healthFlags?: { animalId: number, kind: string, note: string }[]
+  flightPlan?: {
+    metresPerUnit: number
+    extent: [number, number][]
+    hazards: [number, number][][]
+    waypoints: [number, number, number, number][]
+  }
+}
+
 function formatClock(seconds: number): string {
   const safe = Math.max(0, Math.round(seconds))
   const m = Math.floor(safe / 60)
@@ -59,8 +95,94 @@ function formatClock(seconds: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
 }
 
+function parseClockHash(hash: string): number | null {
+  const match = /^#t=(\d{1,2}):(\d{2})$/.exec(hash.trim())
+  if (!match)
+    return null
+  return Number(match[1]) * 60 + Number(match[2])
+}
+
 function clampVal(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
+}
+
+function decodePayload(raw: RawFramesPayload): {
+  head: number
+  mobileHead: number
+  immobileCount: number
+  durationSeconds: number
+  totalSeconds: number
+  frames: FrameSnapshot[]
+  animals: AnimalRosterEntry[]
+} {
+  if (raw.v === 2) {
+    const dict = raw.maneuvers ?? []
+    const frames: FrameSnapshot[] = (raw.rows ?? []).map((r) => {
+      const tick = Number(r[0] ?? 0)
+      return {
+        tick,
+        clock: formatClock(tick),
+        maneuverLabel: dict[Number(r[1] ?? 0)] ?? '',
+        altitudeM: Number(r[2] ?? 0),
+        standoffM: Number(r[3] ?? 0),
+        mobSpeedMs: Number(r[4] ?? 0),
+        receivedSplDb: Number(r[5] ?? 0),
+        peakDistress: Number(r[6] ?? 0),
+        arrived: Number(r[7] ?? 0),
+        speakerActive: Number(r[8] ?? 0) === 1,
+        ...(r[9] != null ? { pincerAngleDeg: Number(r[9]) } : {}),
+        ...(r[10] != null ? { aircraftSeparationM: Number(r[10]) } : {}),
+      }
+    })
+    const animals: AnimalRosterEntry[] = (raw.animals ?? []).map(a => ({
+      id: Number(a[0] ?? 0),
+      role: String(a[1] ?? ''),
+      meanSpeedMs: Number(a[2] ?? 0),
+      peakStress: Number(a[3] ?? 0),
+      onNewBlock: Number(a[4] ?? 0) === 1,
+      ...(a[5] ? { flag: String(a[5]) } : {}),
+    }))
+    return {
+      head: raw.head,
+      mobileHead: raw.mobileHead ?? raw.head,
+      immobileCount: raw.immobileCount ?? 0,
+      durationSeconds: raw.durationSeconds,
+      totalSeconds: raw.totalSeconds,
+      frames,
+      animals,
+    }
+  }
+  return {
+    head: raw.head,
+    mobileHead: raw.mobileHead ?? raw.head,
+    immobileCount: raw.immobileCount ?? 0,
+    durationSeconds: raw.durationSeconds,
+    totalSeconds: raw.totalSeconds,
+    frames: raw.frames ?? [],
+    animals: raw.animals ?? [],
+  }
+}
+
+function fieldToLatLon(x: number, y: number, metresPerUnit: number): [number, number] {
+  const originLat = 53.1435
+  const originLon = 8.2146
+  const eastM = (x - 0.5) * metresPerUnit
+  const northM = (0.5 - y) * metresPerUnit
+  const dLat = northM / 111_320
+  const dLon = eastM / (111_320 * Math.cos((originLat * Math.PI) / 180))
+  return [Number((originLat + dLat).toFixed(6)), Number((originLon + dLon).toFixed(6))]
+}
+
+function triggerDownload(filename: string, content: string, mime: string) {
+  const blob = new Blob([content], { type: mime })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function mountHerdingPlayground(): () => void {
@@ -76,28 +198,74 @@ export function mountHerdingPlayground(): () => void {
   if (!svg || !framesScript?.textContent)
     return () => {}
 
-  let payload: FramesPayload | null = null
+  let decoded: ReturnType<typeof decodePayload> | null = null
   try {
-    payload = JSON.parse(framesScript.textContent) as FramesPayload
+    decoded = decodePayload(JSON.parse(framesScript.textContent) as RawFramesPayload)
   }
   catch {
     return () => {}
   }
 
-  const frames = payload?.frames ?? []
+  const frames = decoded.frames
   if (frames.length === 0)
     return () => {}
 
-  const duration = Number(svg.dataset.duration) || payload.durationSeconds || 24
+  // Read localized client labels from the hidden SSR-translated element.
+  const i18nDs = deck.querySelector<HTMLElement>('[data-herd-i18n="1"]')?.dataset ?? {}
+  const L = {
+    play: i18nDs.play || 'Play',
+    pause: i18nDs.pause || 'Pause',
+    focusView: i18nDs.focusView || 'Focus view',
+    exitFocus: i18nDs.exitFocus || 'Exit focus',
+    linkCopied: i18nDs.linkCopied || 'Link copied',
+    hudMuted: i18nDs.hudMuted || 'Muted',
+    hudSoftCall: i18nDs.hudSoftCall || 'Soft call',
+    hudPincer: i18nDs.hudPincer || 'Pincer',
+    hudSep: i18nDs.hudSep || 'Sep',
+    loopOn: i18nDs.loopOn || 'Loop on',
+    loopOff: i18nDs.loopOff || 'Loop off',
+    inspectorAnimal: i18nDs.inspectorAnimal || 'Animal',
+    inspectorMeanWalk: i18nDs.inspectorMeanWalk || 'Mean walk',
+    inspectorPeakStress: i18nDs.inspectorPeakStress || 'Peak stress',
+    inspectorArrived: i18nDs.inspectorArrived || 'Arrived on new block',
+    inspectorOrigin: i18nDs.inspectorOrigin || 'Remained on origin block',
+    inspectorFlag: i18nDs.inspectorFlag || 'Flag',
+    certHeading: i18nDs.certHeading || 'Open Farming: TierSchG sec. 3 Compliance Certificate',
+    certScenario: i18nDs.certScenario || 'Scenario',
+    certSeed: i18nDs.certSeed || 'Seed',
+    certStatus: i18nDs.certStatus || 'Status',
+    certScore: i18nDs.certScore || 'Stockmanship Score',
+    certCompliant: i18nDs.certCompliant || 'COMPLIANT',
+    certLimitEngaged: i18nDs.certLimitEngaged || 'LIMIT ENGAGED',
+    certBreakdown: i18nDs.certBreakdown || 'Breakdown',
+    certDuration: i18nDs.certDuration || 'Duration',
+    certArrived: i18nDs.certArrived || 'Arrived',
+    certChecksHeading: i18nDs.certChecksHeading || 'Hard Welfare Envelope Checks',
+    certVetHeading: i18nDs.certVetHeading || 'Veterinary Gait & Health Screening',
+    certVetNone: i18nDs.certVetNone || 'No lameness, immobility, or severe stress outliers flagged.',
+    certUrl: i18nDs.certUrl || 'Deterministic URL',
+    colBoundary: i18nDs.colBoundary || 'Boundary',
+    colMeasured: i18nDs.colMeasured || 'Measured',
+    colLimit: i18nDs.colLimit || 'Limit',
+    colStatus: i18nDs.colStatus || 'Status',
+    statusPass: i18nDs.statusPass || 'PASS',
+    statusFlagged: i18nDs.statusFlagged || 'FLAGGED',
+    scoreArrival: i18nDs.scoreArrival || 'Arrival',
+    scoreStandoff: i18nDs.scoreStandoff || 'Standoff',
+    scoreQuietness: i18nDs.scoreQuietness || 'Quietness',
+    scoreCalmness: i18nDs.scoreCalmness || 'Calmness',
+    scoreWalkPace: i18nDs.scoreWalkPace || 'Walk pace',
+  }
+
+  const duration = Number(svg.dataset.duration) || decoded.durationSeconds || 24
   const holdFrames = Number(svg.dataset.hold) || 0
   const totalKeyframes = Math.max(2, frames.length + holdFrames)
   const activeSpanT = frames.length >= 2
     ? duration * ((frames.length - 1) / (totalKeyframes - 1))
     : duration
   const totalTicks = Math.max(frames[frames.length - 1]?.tick ?? 1, 1)
-  const totalClock = formatClock(payload.totalSeconds)
+  const totalClock = formatClock(decoded.totalSeconds)
 
-  // Pause native SMIL timeline so our virtual clock owns exact speed & scrub.
   if (typeof svg.pauseAnimations === 'function') {
     try {
       svg.pauseAnimations()
@@ -110,6 +278,8 @@ export function mountHerdingPlayground(): () => void {
   )
 
   let playing = !reduceMotion
+  let looping = true
+  let inViewport = true
   let speed = 1
   let currentTime = 0
   let rafId = 0
@@ -131,6 +301,7 @@ export function mountHerdingPlayground(): () => void {
   const playBtn = deck.querySelector<HTMLButtonElement>('[data-herd-play]')
   const prevBtn = deck.querySelector<HTMLButtonElement>('[data-herd-prev]')
   const nextBtn = deck.querySelector<HTMLButtonElement>('[data-herd-next]')
+  const loopBtn = deck.querySelector<HTMLButtonElement>('[data-herd-loop]')
   const scrubber = deck.querySelector<HTMLInputElement>('[data-herd-scrubber]')
   const speedBtns = Array.from(deck.querySelectorAll<HTMLButtonElement>('[data-herd-speed]'))
   const layerBtns = Array.from(deck.querySelectorAll<HTMLButtonElement>('[data-herd-layer]'))
@@ -139,6 +310,8 @@ export function mountHerdingPlayground(): () => void {
   const copyBtn = deck.querySelector<HTMLButtonElement>('[data-herd-copy-link]')
   const downloadBtn = deck.querySelector<HTMLButtonElement>('[data-herd-download-audit]')
   const printCertBtn = deck.querySelector<HTMLButtonElement>('[data-herd-print-cert]')
+  const planBtn = deck.querySelector<HTMLButtonElement>('[data-herd-download-plan]')
+  const gpxBtn = deck.querySelector<HTMLButtonElement>('[data-herd-download-gpx]')
   const inspectorEl = deck.querySelector<HTMLElement>('[data-herd-inspector]')
   const mapStage = deck.querySelector<HTMLElement>('[data-herd-map-stage]')
   const traceSvg = deck.querySelector<SVGSVGElement>('svg.herd-instrument-trace')
@@ -159,6 +332,18 @@ export function mountHerdingPlayground(): () => void {
     fleet: deck.querySelector<HTMLElement>('[data-hud="fleet"]'),
   }
 
+  function readAudit(): AuditBundle | null {
+    const auditScript = deck?.querySelector<HTMLScriptElement>('script[data-herd-audit="1"]')
+    if (!auditScript?.textContent)
+      return null
+    try {
+      return JSON.parse(auditScript.textContent) as AuditBundle
+    }
+    catch {
+      return null
+    }
+  }
+
   function frameIndexForTime(t: number): number {
     if (frames.length <= 1 || activeSpanT <= 0)
       return 0
@@ -174,7 +359,20 @@ export function mountHerdingPlayground(): () => void {
   }
 
   function renderAtTime(t: number) {
-    currentTime = ((t % duration) + duration) % duration
+    if (looping) {
+      currentTime = ((t % duration) + duration) % duration
+    }
+    else {
+      if (t >= activeSpanT) {
+        currentTime = activeSpanT
+        if (playing)
+          setPlaying(false)
+      }
+      else {
+        currentTime = Math.max(0, t)
+      }
+    }
+
     if (typeof svg?.setCurrentTime === 'function') {
       try {
         svg.setCurrentTime(currentTime)
@@ -200,9 +398,9 @@ export function mountHerdingPlayground(): () => void {
     if (hud.maneuver)
       hud.maneuver.textContent = frame.maneuverLabel
     if (hud.arrived) {
-      const denom = payload!.mobileHead ?? payload!.head
+      const denom = decoded!.mobileHead
       const pct = Math.round((frame.arrived / Math.max(denom, 1)) * 100)
-      hud.arrived.textContent = (payload!.immobileCount ?? 0) > 0
+      hud.arrived.textContent = decoded!.immobileCount > 0
         ? `${frame.arrived} / ${denom} (${pct}%)`
         : `${frame.arrived} / ${denom}`
     }
@@ -217,11 +415,11 @@ export function mountHerdingPlayground(): () => void {
     if (hud.distress)
       hud.distress.textContent = frame.peakDistress.toFixed(2)
     if (hud.speaker)
-      hud.speaker.textContent = frame.speakerActive ? 'Soft call' : 'Muted'
+      hud.speaker.textContent = frame.speakerActive ? L.hudSoftCall : L.hudMuted
     if (hud.fleet && frame.pincerAngleDeg != null && frame.aircraftSeparationM != null)
-      hud.fleet.textContent = `Pincer ${frame.pincerAngleDeg} deg · Sep ${frame.aircraftSeparationM.toFixed(0)} m`
+      hud.fleet.textContent = `${L.hudPincer} ${frame.pincerAngleDeg} deg · ${L.hudSep} ${frame.aircraftSeparationM.toFixed(0)} m`
 
-    // Highlight the clicked timeline event when pinned, otherwise the most recent event at or before the current tick.
+    // Highlight pinned timeline event or most recent event at or before current tick.
     let activeBtn: HTMLButtonElement | null = pinnedTimelineBtn
     if (!activeBtn) {
       const tickStep = frames.length > 1 ? totalTicks / (frames.length - 1) : 1
@@ -240,6 +438,7 @@ export function mountHerdingPlayground(): () => void {
     if (!playBtn)
       return
     playBtn.setAttribute('aria-pressed', playing ? 'false' : 'true')
+    playBtn.setAttribute('aria-label', playing ? L.pause : L.play)
     const icon = playBtn.querySelector('i')
     const label = playBtn.querySelector('span')
     if (icon) {
@@ -247,7 +446,17 @@ export function mountHerdingPlayground(): () => void {
       icon.classList.toggle('i-hugeicons-play', !playing)
     }
     if (label)
-      label.textContent = playing ? 'Pause' : 'Play'
+      label.textContent = playing ? L.pause : L.play
+  }
+
+  function updateLoopButton() {
+    if (!loopBtn)
+      return
+    loopBtn.setAttribute('aria-pressed', looping ? 'true' : 'false')
+    loopBtn.classList.toggle('is-active', looping)
+    const label = loopBtn.querySelector('span')
+    if (label)
+      label.textContent = looping ? L.loopOn : L.loopOff
   }
 
   function stopLoop() {
@@ -258,8 +467,12 @@ export function mountHerdingPlayground(): () => void {
     lastTs = 0
   }
 
+  function shouldAnimateNow(): boolean {
+    return playing && inViewport && !document.hidden
+  }
+
   function tickLoop(ts: number) {
-    if (!playing) {
+    if (!shouldAnimateNow()) {
       stopLoop()
       return
     }
@@ -268,15 +481,14 @@ export function mountHerdingPlayground(): () => void {
     const dtSec = Math.min(0.1, (ts - lastTs) / 1000)
     lastTs = ts
     renderAtTime(currentTime + dtSec * speed)
-    rafId = window.requestAnimationFrame(tickLoop)
+    if (shouldAnimateNow())
+      rafId = window.requestAnimationFrame(tickLoop)
+    else
+      stopLoop()
   }
 
-  function setPlaying(next: boolean) {
-    if (next)
-      pinnedTimelineBtn = null
-    playing = next
-    updatePlayButton()
-    if (playing) {
+  function syncAnimationLoop() {
+    if (shouldAnimateNow()) {
       lastTs = 0
       if (!rafId)
         rafId = window.requestAnimationFrame(tickLoop)
@@ -286,6 +498,17 @@ export function mountHerdingPlayground(): () => void {
     }
   }
 
+  function setPlaying(next: boolean) {
+    if (next) {
+      pinnedTimelineBtn = null
+      if (!looping && currentTime >= activeSpanT - 0.05)
+        currentTime = 0
+    }
+    playing = next
+    updatePlayButton()
+    syncAnimationLoop()
+  }
+
   function seekToFraction(fraction: number, pinned: HTMLButtonElement | null = null) {
     pinnedTimelineBtn = pinned
     const clamped = clampVal(fraction, 0, 1)
@@ -293,8 +516,23 @@ export function mountHerdingPlayground(): () => void {
     renderAtTime(activeSpanT * clamped)
   }
 
-  // Play / Pause
+  // Power-saving auto-pause when browser tab is hidden or map is scrolled off-screen.
+  on(document, 'visibilitychange', () => syncAnimationLoop())
+  if (typeof IntersectionObserver !== 'undefined' && mapStage) {
+    const observer = new IntersectionObserver((entries) => {
+      inViewport = entries.some(entry => entry.isIntersecting)
+      syncAnimationLoop()
+    }, { threshold: 0.05 })
+    observer.observe(mapStage)
+    cleanups.push(() => observer.disconnect())
+  }
+
+  // Play / Pause & Loop
   on(playBtn, 'click', () => setPlaying(!playing))
+  on(loopBtn, 'click', () => {
+    looping = !looping
+    updateLoopButton()
+  })
 
   // Step Back / Step Forward
   on(prevBtn, 'click', () => {
@@ -320,16 +558,50 @@ export function mountHerdingPlayground(): () => void {
     seekToFraction(val / denom)
   })
 
-  // Direct click on the 4-lane telemetry strip chart to jump playhead
-  on(traceSvg, 'click', (event) => {
-    if (!traceSvg || !(event instanceof MouseEvent))
+  // Click AND pointer-drag scrubbing directly on the 4-lane telemetry strip chart
+  let scrubbingTrace = false
+  function seekTraceFromClientX(clientX: number) {
+    if (!traceSvg)
       return
     const rect = traceSvg.getBoundingClientRect()
     if (rect.width <= 0)
       return
-    const viewX = ((event.clientX - rect.left) / rect.width) * 600
+    const viewX = ((clientX - rect.left) / rect.width) * 600
     const frac = (viewX - plotX) / Math.max(plotW, 1)
     seekToFraction(frac)
+  }
+
+  on(traceSvg, 'pointerdown', (event) => {
+    if (!traceSvg || !(event instanceof PointerEvent))
+      return
+    scrubbingTrace = true
+    try {
+      traceSvg.setPointerCapture(event.pointerId)
+    }
+    catch {}
+    seekTraceFromClientX(event.clientX)
+  })
+
+  on(traceSvg, 'pointermove', (event) => {
+    if (!scrubbingTrace || !(event instanceof PointerEvent))
+      return
+    seekTraceFromClientX(event.clientX)
+  })
+
+  on(traceSvg, 'pointerup', (event) => {
+    if (!scrubbingTrace)
+      return
+    scrubbingTrace = false
+    if (traceSvg && event instanceof PointerEvent) {
+      try {
+        traceSvg.releasePointerCapture(event.pointerId)
+      }
+      catch {}
+    }
+  })
+
+  on(traceSvg, 'pointercancel', () => {
+    scrubbingTrace = false
   })
 
   // Playback speed buttons (0.5x / 1x / 2x / 4x)
@@ -367,28 +639,36 @@ export function mountHerdingPlayground(): () => void {
     })
   }
 
-  // Presentation / focus mode toggle for conference rooms
-  on(presentBtn, 'click', () => {
-    const active = deck.classList.toggle('herd-present-mode')
+  // Presentation / focus mode toggle (also exits on Escape)
+  function setPresentMode(active: boolean) {
+    deck?.classList.toggle('herd-present-mode', active)
     if (presentBtn) {
       presentBtn.setAttribute('aria-pressed', active ? 'true' : 'false')
       presentBtn.classList.toggle('is-active', active)
       const label = presentBtn.querySelector('span')
       if (label)
-        label.textContent = active ? 'Exit focus' : 'Focus view'
+        label.textContent = active ? L.exitFocus : L.focusView
     }
+  }
+
+  on(presentBtn, 'click', () => {
+    setPresentMode(!deck.classList.contains('herd-present-mode'))
   })
 
-  // Copy deterministic share link
+  // Copy deterministic share link (including current `#t=MM:SS` playhead timestamp!)
   on(copyBtn, 'click', () => {
     if (!copyBtn || !navigator.clipboard)
       return
-    void navigator.clipboard.writeText(window.location.href).then(() => {
+    const idx = frameIndexForTime(currentTime)
+    const frame = frames[idx] ?? frames[0]!
+    const shareUrl = new URL(window.location.href)
+    shareUrl.hash = frame.tick > 0 ? `#t=${frame.clock}` : ''
+    void navigator.clipboard.writeText(shareUrl.toString()).then(() => {
       const label = copyBtn.querySelector('span')
       if (!label)
         return
       const original = label.textContent
-      label.textContent = 'Link copied'
+      label.textContent = L.linkCopied
       window.setTimeout(() => {
         label.textContent = original
       }, 1800)
@@ -397,58 +677,131 @@ export function mountHerdingPlayground(): () => void {
 
   // Download TierSchG §3 JSON compliance audit bundle
   on(downloadBtn, 'click', () => {
-    const auditScript = deck.querySelector<HTMLScriptElement>('script[data-herd-audit="1"]')
-    if (!auditScript?.textContent)
+    const parsed = readAudit()
+    if (!parsed)
       return
     const slug = deck.dataset.herdSlug || 'scenario'
     const seed = deck.dataset.herdSeed || 'default'
-    try {
-      const parsed = JSON.parse(auditScript.textContent)
-      const blob = new Blob([`${JSON.stringify(parsed, null, 2)}\n`], { type: 'application/json' })
-      const url = URL.createObjectURL(blob)
-      const link = document.createElement('a')
-      link.href = url
-      link.download = `openfarming-herding-${slug}-seed-${seed}.json`
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    }
-    catch {}
+    triggerDownload(`openfarming-herding-${slug}-seed-${seed}.json`, `${JSON.stringify(parsed, null, 2)}\n`, 'application/json')
   })
 
-  // Printable TierSchG sec. 3 compliance certificate
+  // Download QGroundControl MAVLink .plan mission file
+  on(planBtn, 'click', () => {
+    const audit = readAudit()
+    const fp = audit?.flightPlan
+    if (!audit || !fp || fp.waypoints.length === 0)
+      return
+    const slug = deck.dataset.herdSlug || 'scenario'
+    const seed = deck.dataset.herdSeed || 'default'
+    const first = fp.waypoints[0]!
+    const home = fieldToLatLon(first[0], first[1], fp.metresPerUnit)
+    const maxSpeed = Number((audit.envelope?.maxDroneSpeedMs ?? 1.6).toFixed(2))
+    const items: Record<string, unknown>[] = [
+      {
+        AMSLAltAboveTerrain: null,
+        Altitude: first[2],
+        AltitudeMode: 1,
+        autoContinue: true,
+        command: 22,
+        doJumpId: 1,
+        frame: 3,
+        params: [0, 0, 0, null, home[0], home[1], first[2]],
+        type: 'SimpleItem',
+      },
+      {
+        autoContinue: true,
+        command: 178,
+        doJumpId: 2,
+        frame: 2,
+        params: [1, maxSpeed, -1, 0, 0, 0, 0],
+        type: 'SimpleItem',
+      },
+    ]
+    let seq = 3
+    for (const wp of fp.waypoints) {
+      const [lat, lon] = fieldToLatLon(wp[0], wp[1], fp.metresPerUnit)
+      items.push({
+        AMSLAltAboveTerrain: null,
+        Altitude: wp[2],
+        AltitudeMode: 1,
+        autoContinue: true,
+        command: 16,
+        doJumpId: seq++,
+        frame: 3,
+        params: [0, 2, 0, null, lat, lon, wp[2]],
+        type: 'SimpleItem',
+      })
+    }
+    items.push({
+      autoContinue: true,
+      command: 20,
+      doJumpId: seq,
+      frame: 2,
+      params: [0, 0, 0, 0, 0, 0, 0],
+      type: 'SimpleItem',
+    })
+    const polygons = [
+      ...(fp.extent.length >= 3
+        ? [{ inclusion: true, polygon: fp.extent.map(([x, y]) => fieldToLatLon(x, y, fp.metresPerUnit)), version: 1 }]
+        : []),
+      ...fp.hazards
+        .filter(h => h.length >= 3)
+        .map(h => ({ inclusion: false, polygon: h.map(([x, y]) => fieldToLatLon(x, y, fp.metresPerUnit)), version: 1 })),
+    ]
+    const plan = {
+      fileType: 'Plan',
+      groundStation: 'OpenFarming Herding Controller',
+      version: 1,
+      geoFence: { circles: [], polygons, version: 2 },
+      mission: {
+        cruiseSpeed: maxSpeed,
+        firmwareType: 12,
+        globalPlanAltitudeMode: 1,
+        hoverSpeed: Number(Math.min(maxSpeed, 1.5).toFixed(2)),
+        items,
+        plannedHomePosition: [home[0], home[1], 12],
+        vehicleType: 2,
+        version: 2,
+      },
+      rallyPoints: { points: [], version: 2 },
+    }
+    triggerDownload(`openfarming-herding-${slug}-seed-${seed}.plan`, `${JSON.stringify(plan, null, 2)}\n`, 'application/json')
+  })
+
+  // Download GPX 1.1 flight track
+  on(gpxBtn, 'click', () => {
+    const audit = readAudit()
+    const fp = audit?.flightPlan
+    if (!audit || !fp || fp.waypoints.length === 0)
+      return
+    const slug = deck.dataset.herdSlug || 'scenario'
+    const seed = deck.dataset.herdSeed || 'default'
+    const escXml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+    const startMs = Date.UTC(2026, 5, 1, 6, 0, 0)
+    const pts = fp.waypoints.map((wp) => {
+      const [lat, lon] = fieldToLatLon(wp[0], wp[1], fp.metresPerUnit)
+      const timeIso = new Date(startMs + wp[3] * 1000).toISOString()
+      return `      <trkpt lat="${lat}" lon="${lon}"><ele>${(12 + wp[2]).toFixed(1)}</ele><time>${timeIso}</time></trkpt>`
+    }).join('\n')
+    const gpx = `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Open Farming Herding Controller" xmlns="http://www.topografix.com/GPX/1/1">\n  <metadata><name>${escXml(audit.name ?? slug)}</name></metadata>\n  <trk>\n    <name>${escXml(slug)}</name>\n    <trkseg>\n${pts}\n    </trkseg>\n  </trk>\n</gpx>\n`
+    triggerDownload(`openfarming-herding-${slug}-seed-${seed}.gpx`, gpx, 'application/gpx+xml')
+  })
+
+  // Localized printable TierSchG sec. 3 compliance certificate
   on(printCertBtn, 'click', () => {
-    const auditScript = deck.querySelector<HTMLScriptElement>('script[data-herd-audit="1"]')
-    if (!auditScript?.textContent)
+    const audit = readAudit()
+    if (!audit)
       return
     try {
-      const audit = JSON.parse(auditScript.textContent) as {
-        name?: string
-        scenario?: string
-        seed?: number
-        species?: string
-        profile?: string
-        head?: number
-        mobileHead?: number
-        arrived?: number
-        status?: string
-        tierSchGCompliant?: boolean
-        stockmanshipScore?: number
-        scoreBreakdown?: { completeness: number, standoffMargin: number, quietness: number, calmness: number, paceSmoothness: number }
-        driveMinutes?: number
-        complianceChecks?: { metric: string, measured: string, limit: string, compliant: boolean }[]
-        healthFlags?: { animalId: number, kind: string, note: string }[]
-      }
       const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       const rows = (audit.complianceChecks ?? []).map(c =>
-        `<tr><td>${escHtml(c.metric)}</td><td>${escHtml(c.measured)}</td><td>${escHtml(c.limit)}</td><td>${c.compliant ? 'PASS' : 'FLAGGED'}</td></tr>`,
+        `<tr><td>${escHtml(c.metric)}</td><td>${escHtml(c.measured)}</td><td>${escHtml(c.limit)}</td><td>${c.compliant ? escHtml(L.statusPass) : escHtml(L.statusFlagged)}</td></tr>`,
       ).join('')
       const flags = (audit.healthFlags ?? []).length > 0
-        ? `<ul>${(audit.healthFlags ?? []).map(f => `<li><strong>Animal #${f.animalId} (${escHtml(f.kind)}):</strong> ${escHtml(f.note)}</li>`).join('')}</ul>`
-        : '<p>No lameness, immobility, or severe stress outliers flagged.</p>'
+        ? `<ul>${(audit.healthFlags ?? []).map(f => `<li><strong>${escHtml(L.inspectorAnimal)} #${f.animalId} (${escHtml(f.kind)}):</strong> ${escHtml(f.note)}</li>`).join('')}</ul>`
+        : `<p>${escHtml(L.certVetNone)}</p>`
       const b = audit.scoreBreakdown
-      const html = `<!doctype html><html><head><meta charset="utf-8"><title>TierSchG sec. 3 Welfare Certificate - ${escHtml(audit.name ?? 'Herding Move')}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#1b1f1a;max-width:760px;margin:32px auto;padding:0 20px;line-height:1.5}h1{font-size:22px;margin:0 0 6px}h2{font-size:15px;margin:22px 0 8px;border-bottom:1px solid #d5ddd2;padding-bottom:4px}.meta{color:#4d574a;font-size:13px;margin:0 0 18px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e2e8df}th{font-weight:600;background:#f5f7f3}.score{font-size:16px;font-weight:700;padding:10px 14px;background:#eef4ec;border:1px solid #c4d6be;border-radius:6px;margin:14px 0}</style></head><body><h1>Open Farming: TierSchG sec. 3 Compliance Certificate</h1><p class="meta">Scenario: ${escHtml(audit.name ?? '')} (${escHtml(audit.scenario ?? '')}) · Seed: ${audit.seed ?? ''} · ${audit.head ?? ''} ${escHtml(audit.species ?? '')} (${escHtml(audit.profile ?? '')}) · Status: ${escHtml(audit.status ?? '')}</p><div class="score">Stockmanship Score: ${audit.stockmanshipScore ?? 0} / 100 · TierSchG sec. 3: ${audit.tierSchGCompliant ? 'COMPLIANT' : 'LIMIT ENGAGED'}</div>${b ? `<p class="meta">Breakdown: Arrival ${b.completeness}/25 · Standoff ${b.standoffMargin}/20 · Quietness ${b.quietness}/20 · Calmness ${b.calmness}/20 · Walk pace ${b.paceSmoothness}/15 · Duration ${audit.driveMinutes ?? 0} min · Arrived ${audit.arrived ?? 0}/${audit.mobileHead ?? audit.head ?? 0}</p>` : ''}<h2>Hard Welfare Envelope Checks</h2><table><thead><tr><th>Boundary</th><th>Measured</th><th>Limit</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table><h2>Veterinary Gait &amp; Health Screening</h2>${flags}<p class="meta" style="margin-top:24px">Deterministic URL: ${escHtml(window.location.href)}</p></body></html>`
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escHtml(L.certHeading)} - ${escHtml(audit.name ?? '')}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#1b1f1a;max-width:760px;margin:32px auto;padding:0 20px;line-height:1.5}h1{font-size:22px;margin:0 0 6px}h2{font-size:15px;margin:22px 0 8px;border-bottom:1px solid #d5ddd2;padding-bottom:4px}.meta{color:#4d574a;font-size:13px;margin:0 0 18px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e2e8df}th{font-weight:600;background:#f5f7f3}.score{font-size:16px;font-weight:700;padding:10px 14px;background:#eef4ec;border:1px solid #c4d6be;border-radius:6px;margin:14px 0}</style></head><body><h1>${escHtml(L.certHeading)}</h1><p class="meta">${escHtml(L.certScenario)}: ${escHtml(audit.name ?? '')} (${escHtml(audit.scenario ?? '')}) · ${escHtml(L.certSeed)}: ${audit.seed ?? ''} · ${audit.head ?? ''} ${escHtml(audit.species ?? '')} (${escHtml(audit.profile ?? '')}) · ${escHtml(L.certStatus)}: ${escHtml(audit.status ?? '')}</p><div class="score">${escHtml(L.certScore)}: ${audit.stockmanshipScore ?? 0} / 100 · TierSchG §3: ${audit.tierSchGCompliant ? escHtml(L.certCompliant) : escHtml(L.certLimitEngaged)}</div>${b ? `<p class="meta">${escHtml(L.certBreakdown)}: ${escHtml(L.scoreArrival)} ${b.completeness}/25 · ${escHtml(L.scoreStandoff)} ${b.standoffMargin}/20 · ${escHtml(L.scoreQuietness)} ${b.quietness}/20 · ${escHtml(L.scoreCalmness)} ${b.calmness}/20 · ${escHtml(L.scoreWalkPace)} ${b.paceSmoothness}/15 · ${escHtml(L.certDuration)} ${audit.driveMinutes ?? 0} min · ${escHtml(L.certArrived)} ${audit.arrived ?? 0}/${audit.mobileHead ?? audit.head ?? 0}</p>` : ''}<h2>${escHtml(L.certChecksHeading)}</h2><table><thead><tr><th>${escHtml(L.colBoundary)}</th><th>${escHtml(L.colMeasured)}</th><th>${escHtml(L.colLimit)}</th><th>${escHtml(L.colStatus)}</th></tr></thead><tbody>${rows}</tbody></table><h2>${escHtml(L.certVetHeading)}</h2>${flags}<p class="meta" style="margin-top:24px">${escHtml(L.certUrl)}: ${escHtml(window.location.href)}</p></body></html>`
       const win = window.open('', '_blank', 'width=840,height=920')
       if (win) {
         win.document.write(html)
@@ -461,7 +814,7 @@ export function mountHerdingPlayground(): () => void {
   })
 
   // Interactive Animal Inspector: click any animal circle on the SVG map
-  const rosterById = new Map((payload.animals ?? []).map(a => [a.id, a]))
+  const rosterById = new Map(decoded.animals.map(a => [a.id, a]))
   let selectedAnimalEl: Element | null = null
   on(svg, 'click', (event) => {
     const target = event.target instanceof Element ? event.target.closest('.herd-animal') : null
@@ -475,9 +828,9 @@ export function mountHerdingPlayground(): () => void {
       selectedAnimalEl.removeAttribute('data-selected')
     selectedAnimalEl = target
     target.setAttribute('data-selected', '1')
-    const statusText = entry.onNewBlock ? 'Arrived on new block' : 'Remained on origin block'
-    const flagPart = entry.flag ? ` · Flag: ${entry.flag}` : ''
-    inspectorEl.textContent = `Animal #${entry.id} (${entry.role}) · Mean walk ${entry.meanSpeedMs.toFixed(2)} m/s · Peak stress ${entry.peakStress.toFixed(2)} · ${statusText}${flagPart}`
+    const statusText = entry.onNewBlock ? L.inspectorArrived : L.inspectorOrigin
+    const flagPart = entry.flag ? ` · ${L.inspectorFlag}: ${entry.flag}` : ''
+    inspectorEl.textContent = `${L.inspectorAnimal} #${entry.id} (${entry.role}) · ${L.inspectorMeanWalk} ${entry.meanSpeedMs.toFixed(2)} m/s · ${L.inspectorPeakStress} ${entry.peakStress.toFixed(2)} · ${statusText}${flagPart}`
   })
 
   // Graphical architecture explainer tabs
@@ -518,13 +871,19 @@ export function mountHerdingPlayground(): () => void {
     })
   }
 
-  // Keyboard shortcuts: Space (play/pause), Left/Right (step frame)
+  // Keyboard shortcuts: Space, ArrowLeft/Right (+Shift for 10x), Home/End, 1-4, L (loop), Escape (exit focus)
   on(document, 'keydown', (event) => {
     if (!(event instanceof KeyboardEvent))
       return
+    if (event.key === 'Escape' && deck.classList.contains('herd-present-mode')) {
+      event.preventDefault()
+      setPresentMode(false)
+      return
+    }
     const tag = (event.target instanceof HTMLElement ? event.target.tagName : '').toLowerCase()
     if (tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button' || tag === 'a')
       return
+    const stepSize = event.shiftKey ? 10 : 1
     if (event.key === ' ') {
       event.preventDefault()
       setPlaying(!playing)
@@ -532,12 +891,27 @@ export function mountHerdingPlayground(): () => void {
     else if (event.key === 'ArrowLeft') {
       event.preventDefault()
       setPlaying(false)
-      renderAtTime(timeForFrameIndex(Math.max(0, frameIndexForTime(currentTime) - 1)))
+      renderAtTime(timeForFrameIndex(Math.max(0, frameIndexForTime(currentTime) - stepSize)))
     }
     else if (event.key === 'ArrowRight') {
       event.preventDefault()
       setPlaying(false)
-      renderAtTime(timeForFrameIndex(Math.min(frames.length - 1, frameIndexForTime(currentTime) + 1)))
+      renderAtTime(timeForFrameIndex(Math.min(frames.length - 1, frameIndexForTime(currentTime) + stepSize)))
+    }
+    else if (event.key === 'Home') {
+      event.preventDefault()
+      setPlaying(false)
+      renderAtTime(0)
+    }
+    else if (event.key === 'End') {
+      event.preventDefault()
+      setPlaying(false)
+      renderAtTime(activeSpanT)
+    }
+    else if (event.key === 'l' || event.key === 'L') {
+      event.preventDefault()
+      looping = !looping
+      updateLoopButton()
     }
     else if (event.key === '1' || event.key === '2' || event.key === '3' || event.key === '4') {
       const idx = Number(event.key) - 1
@@ -547,15 +921,24 @@ export function mountHerdingPlayground(): () => void {
     }
   })
 
-  // Initial paint at tick 0 and start loop if motion is allowed.
-  renderAtTime(0)
-  updatePlayButton()
-  if (playing)
-    rafId = window.requestAnimationFrame(tickLoop)
+  // Restore `#t=MM:SS` deep link if present in URL hash.
+  const hashSeconds = parseClockHash(window.location.hash)
+  if (hashSeconds != null && decoded.totalSeconds > 0) {
+    const frac = clampVal(hashSeconds / decoded.totalSeconds, 0, 1)
+    playing = false
+    updateLoopButton()
+    updatePlayButton()
+    renderAtTime(activeSpanT * frac)
+  }
+  else {
+    updateLoopButton()
+    renderAtTime(0)
+    setPlaying(playing)
+  }
 
   return () => {
     stopLoop()
-    for (const off of cleanups)
-      off()
+    for (const fn of cleanups)
+      fn()
   }
 }

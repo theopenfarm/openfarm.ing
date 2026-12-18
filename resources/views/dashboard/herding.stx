@@ -44,6 +44,9 @@ if (farm) {
       profile: String(row.pressure_profile ?? 'standard'),
       species: String(row.species ?? 'cattle'),
       birthing: Boolean(row.birthing_active),
+      observedFlightZoneM: Number(row.observed_flight_zone_m ?? 0),
+      calmMovesCompleted: Number(row.calm_moves_completed ?? 0),
+      habituated: Boolean(row.drone_habituated),
     }))
     for (const mob of mobs) {
       const mobHistory = all
@@ -184,6 +187,14 @@ const herdErr = herdUrl.includes('e=birthing')
                 </select>
               </label>
 
+              <label class="flight-field">
+                <span class="flight-label">Fleet</span>
+                <select name="fleet_mode" class="flight-input">
+                  <option value="single">Single aircraft</option>
+                  <option value="brace">Two-drone Brace</option>
+                </select>
+              </label>
+
               <button type="submit" class="flight-submit">Plan it</button>
             </form>
           @else
@@ -193,6 +204,28 @@ const herdErr = herdUrl.includes('e=birthing')
             </p>
           @endif
         </section>
+
+        @if (mobs.length > 0)
+          <section class="mt-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">Herd calibration &amp; learned flight zones</h2>
+            </div>
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 p-4">
+              @foreach (mobs as mob)
+                <div class="p-3.5 bg-[var(--bg)] border border-[var(--line-soft)] rounded-[8px]">
+                  <p class="m-0 font-semibold text-[0.92rem]">{{ mob.name }}</p>
+                  <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)] telemetry">
+                    {{ mob.head }} {{ mob.species }} · {{ mob.profile }}
+                    @if (mob.habituated) · habituated@endif
+                  </p>
+                  <p class="m-0 mt-2 text-[0.8rem] text-[var(--text-2)] telemetry">
+                    Flight zone: @if (mob.observedFlightZoneM > 0){{ mob.observedFlightZoneM }} m learned@else calibrating on first move@endif · Calm streak: {{ mob.calmMovesCompleted }}
+                  </p>
+                </div>
+              @endforeach
+            </div>
+          </section>
+        @endif
 
         @if (waiting.length > 0)
           <section class="mt-4 console-panel">
@@ -205,7 +238,10 @@ const herdErr = herdUrl.includes('e=birthing')
                 <div class="herd-move-head">
                   <div>
                     <p class="m-0 font-semibold text-[0.95rem]">{{ move.herd }}: {{ move.from }} to {{ move.to }}</p>
-                    <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">{{ move.reason }} · {{ move.status }}</p>
+                    <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
+                      {{ move.reason }} · {{ move.status }} · {{ move.fleetMode }}
+                      · <a href="/playground/herding/rotation?head={{ move.head }}&amp;species={{ move.species }}&amp;profile={{ move.profile }}@if (move.fleetMode === 'brace')&amp;fleet=1@endif">Preview in simulator</a>
+                    </p>
                   </div>
                   <div class="flex gap-2">
                     @if (move.status === 'planned')
@@ -291,7 +327,7 @@ const herdErr = herdUrl.includes('e=birthing')
               <table class="console-table">
                 <thead>
                   <tr>
-                    <th scope="col">Mob</th><th scope="col">Move</th><th scope="col">Result</th><th scope="col">Closest</th><th scope="col">Fastest</th><th scope="col">Peak noise</th><th scope="col">Peak height</th><th scope="col">Ease-offs</th><th scope="col">Left behind</th>
+                    <th scope="col">Mob</th><th scope="col">Move</th><th scope="col">Result</th><th scope="col">Score</th><th scope="col">Fleet</th><th scope="col">Closest</th><th scope="col">Fastest</th><th scope="col">Peak noise</th><th scope="col">Peak height</th><th scope="col">Ease-offs</th><th scope="col">Left behind</th><th scope="col">Audit</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -305,14 +341,16 @@ const herdErr = herdUrl.includes('e=birthing')
                           <span class="block text-[0.78rem] text-[var(--text-3)]">{{ move.abortReason }}</span>
                         @endif
                       </td>
+                      <td class="telemetry"><strong>{{ move.stockmanshipScore }} / 100</strong></td>
+                      <td class="telemetry">{{ move.fleetMode }}</td>
                       <td class="telemetry">{{ move.outcome.closestApproachM }} m</td>
                       <td class="telemetry">{{ move.outcome.peakMobSpeedMs }} m/s</td>
                       <td class="telemetry">{{ move.outcome.peakReceivedSplDb }} dB</td>
                       <td class="telemetry">{{ move.outcome.peakAltitudeM }} m</td>
                       <td class="telemetry">{{ move.outcome.easeOffs }}</td>
-                      <td class="telemetry">
-                        {{ move.outcome.stragglers }}
-                        <a href="/api/herding/{{ move.id }}/welfare-report" class="ml-2 text-[0.76rem] text-[var(--accent)]">Audit JSON</a>
+                      <td class="telemetry">{{ move.outcome.stragglers }}</td>
+                      <td>
+                        <a href="/api/herding/{{ move.id }}/audit?download=1" class="text-[0.8rem] text-[var(--accent)]">TierSchG JSON</a>
                       </td>
                     </tr>
                   @endforeach

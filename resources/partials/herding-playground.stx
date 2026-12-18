@@ -10,6 +10,52 @@
 >
   <script type="application/json" data-herd-frames="1">{!! run.framesJson !!}</script>
   <script type="application/json" data-herd-audit="1">{!! run.auditJson !!}</script>
+  <div
+    hidden
+    data-herd-i18n="1"
+    data-play="{t:herdingPlayground.play}"
+    data-pause="{t:herdingPlayground.pause}"
+    data-focus-view="{t:herdingPlayground.focusView}"
+    data-exit-focus="{t:herdingPlayground.exitFocus}"
+    data-link-copied="{t:herdingPlayground.linkCopied}"
+    data-hud-muted="{t:herdingPlayground.hudMuted}"
+    data-hud-soft-call="{t:herdingPlayground.hudSoftCall}"
+    data-hud-pincer="{t:herdingPlayground.hudPincer}"
+    data-hud-sep="{t:herdingPlayground.hudSep}"
+    data-loop-on="{t:herdingPlayground.loopOn}"
+    data-loop-off="{t:herdingPlayground.loopOff}"
+    data-inspector-animal="{t:herdingPlayground.inspectorAnimal}"
+    data-inspector-mean-walk="{t:herdingPlayground.inspectorMeanWalk}"
+    data-inspector-peak-stress="{t:herdingPlayground.inspectorPeakStress}"
+    data-inspector-arrived="{t:herdingPlayground.inspectorArrived}"
+    data-inspector-origin="{t:herdingPlayground.inspectorOrigin}"
+    data-inspector-flag="{t:herdingPlayground.inspectorFlag}"
+    data-cert-heading="{t:herdingPlayground.certHeading}"
+    data-cert-scenario="{t:herdingPlayground.certScenario}"
+    data-cert-seed="{t:herdingPlayground.certSeed}"
+    data-cert-status="{t:herdingPlayground.certStatus}"
+    data-cert-score="{t:herdingPlayground.certScore}"
+    data-cert-compliant="{t:herdingPlayground.certCompliant}"
+    data-cert-limit-engaged="{t:herdingPlayground.certLimitEngaged}"
+    data-cert-breakdown="{t:herdingPlayground.certBreakdown}"
+    data-cert-duration="{t:herdingPlayground.certDuration}"
+    data-cert-arrived="{t:herdingPlayground.certArrived}"
+    data-cert-checks-heading="{t:herdingPlayground.certChecksHeading}"
+    data-cert-vet-heading="{t:herdingPlayground.certVetHeading}"
+    data-cert-vet-none="{t:herdingPlayground.certVetNone}"
+    data-cert-url="{t:herdingPlayground.certDeterministicUrl}"
+    data-col-boundary="{t:herdingPlayground.colBoundary}"
+    data-col-measured="{t:herdingPlayground.colMeasured}"
+    data-col-limit="{t:herdingPlayground.colLimit}"
+    data-col-status="{t:herdingPlayground.colStatus}"
+    data-status-pass="{t:herdingPlayground.statusPass}"
+    data-status-flagged="{t:herdingPlayground.statusFlagged}"
+    data-score-arrival="{t:herdingPlayground.scoreArrival}"
+    data-score-standoff="{t:herdingPlayground.scoreStandoff}"
+    data-score-quietness="{t:herdingPlayground.scoreQuietness}"
+    data-score-calmness="{t:herdingPlayground.scoreCalmness}"
+    data-score-walk-pace="{t:herdingPlayground.scoreWalkPace}"
+  ></div>
 
   {{-- Hero header + 4-stop Shareholder Guided Tour --}}
   <section class="mx-auto pb-6 pt-12 px-5 md:pt-16 max-w-[1280px]">
@@ -162,7 +208,7 @@
         </div>
 
         {{-- Interactive Animal Telemetry Inspector (click any animal dot on map) --}}
-        <div class="flex flex-wrap gap-2 items-center justify-between mt-2.5 px-3 py-2 text-[0.78rem] text-[var(--text-2)] bg-[var(--bg)] border border-[var(--line-soft)] rounded-[8px]" data-herd-inspector="1">
+        <div class="flex flex-wrap gap-2 items-center justify-between mt-2.5 px-3 py-2 text-[0.78rem] text-[var(--text-2)] bg-[var(--bg)] border border-[var(--line-soft)] rounded-[8px]" data-herd-inspector="1" aria-live="polite">
           <span class="telemetry">{t:herdingPlayground.inspectorHint}</span>
           <span class="text-[0.72rem] text-[var(--text-3)] telemetry">{t:herdingPlayground.inspectorKeys}</span>
         </div>
@@ -198,6 +244,11 @@
               <button type="button" class="herd-seg-btn telemetry" data-herd-speed="2" aria-pressed="false">2x</button>
               <button type="button" class="herd-seg-btn telemetry" data-herd-speed="4" aria-pressed="false">4x</button>
             </div>
+
+            <button type="button" class="herd-ctrl-btn is-active" data-herd-loop="1" aria-pressed="true" title="{t:herdingPlayground.loopTitle}">
+              <i class="i-hugeicons-repeat" aria-hidden="true"></i>
+              <span>{t:herdingPlayground.loopOn}</span>
+            </button>
 
             <button type="button" class="herd-ctrl-btn" data-herd-present="1" aria-pressed="false" title="{t:herdingPlayground.focusTitle}">
               <i class="i-hugeicons-maximize-01" aria-hidden="true"></i>
@@ -240,7 +291,7 @@
               <span>{t:herdingPlayground.labTitle}</span>
             </span>
             <span class="text-[0.76rem] text-[var(--text-3)] telemetry">
-              {{ run.lab.head }} {{ run.lab.species }} · {{ run.lab.profile }} · {t:herdingPlayground.labWind} {{ run.lab.windMs }} m/s · {t:herdingPlayground.labSlope} {{ run.lab.slopeDeg }} {t:herdingPlayground.labDeg}
+              {{ run.lab.head }} {{ run.lab.speciesLabel }} · {{ run.lab.profileLabel }} · {t:herdingPlayground.labWind} {{ run.lab.windMs }} m/s · {t:herdingPlayground.labSlope} {{ run.lab.slopeDeg }} {t:herdingPlayground.labDeg}
             </span>
           </summary>
 
@@ -316,6 +367,8 @@
               <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;profile=shy">{t:herdingPlayground.quickShy}</a>
               <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;wind=6">{t:herdingPlayground.quickWind}</a>
               <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;slope=-8">{t:herdingPlayground.quickDownhill}</a>
+              <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?head=30&amp;species=horses&amp;formation=cluster">{t:herdingPlayground.quickHorses}</a>
+              <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?head=80&amp;fleet=1&amp;formation=scattered&amp;seed=412001">{t:herdingPlayground.quickBraceScattered}</a>
             </div>
           </form>
         </details>
@@ -371,7 +424,7 @@
         <div>
           <div class="flex flex-wrap gap-2 items-start justify-between">
             <h2 class="text-[1.5rem]">{{ run.world.name }}</h2>
-            <div class="flex gap-2 items-center">
+            <div class="flex flex-wrap gap-2 items-center">
               <button type="button" class="herd-mini-btn" data-herd-copy-link="1" title="{t:herdingPlayground.copyLinkTitle}">
                 <i class="i-hugeicons-link-01" aria-hidden="true"></i>
                 <span>{t:herdingPlayground.copyLink}</span>
@@ -383,6 +436,14 @@
               <button type="button" class="herd-mini-btn" data-herd-print-cert="1" title="{t:herdingPlayground.printCertTitle}">
                 <i class="i-hugeicons-printer" aria-hidden="true"></i>
                 <span>{t:herdingPlayground.printCert}</span>
+              </button>
+              <button type="button" class="herd-mini-btn" data-herd-download-plan="1" title="{t:herdingPlayground.downloadPlanTitle}">
+                <i class="i-hugeicons-navigation-03" aria-hidden="true"></i>
+                <span>{t:herdingPlayground.downloadPlan}</span>
+              </button>
+              <button type="button" class="herd-mini-btn" data-herd-download-gpx="1" title="{t:herdingPlayground.downloadGpxTitle}">
+                <i class="i-hugeicons-route-01" aria-hidden="true"></i>
+                <span>{t:herdingPlayground.downloadGpx}</span>
               </button>
             </div>
           </div>
@@ -404,6 +465,14 @@
               @else
                 {{ run.stragglers }} {t:herdingPlayground.stragglerNoteSuffix}
               @endif
+            </p>
+          @endif
+          @if (run.baselineDelta)
+            <p class="m-0 mt-2 pt-2 text-[0.78rem] border-t border-current/15 telemetry">
+              <span>{t:herdingPlayground.deltaHeading}</span>
+              <strong> {t:herdingPlayground.deltaScore} {{ run.baselineDelta.scoreDeltaText }}</strong>
+              <span> · {t:herdingPlayground.deltaSound} {{ run.baselineDelta.splDeltaText }}</span>
+              <span> · {t:herdingPlayground.deltaDuration} {{ run.baselineDelta.durationDeltaText }}</span>
             </p>
           @endif
         </div>

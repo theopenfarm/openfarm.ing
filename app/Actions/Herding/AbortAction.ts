@@ -61,6 +61,8 @@ export default new Action({
       speakerCues: optNum('speaker_cues'),
       observedFlightZoneM: optNum('observed_flight_zone_m'),
       stragglers: optNum('head_stragglers'),
+      batteryEndPct: optNum('battery_end_pct'),
+      reliefSwaps: optNum('relief_swaps'),
     }
     const hasTelemetry = Object.values(telemetry).some(v => v !== undefined)
 

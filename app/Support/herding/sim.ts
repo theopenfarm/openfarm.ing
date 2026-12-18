@@ -147,6 +147,10 @@ export interface World {
   externalStartleTick?: number
   /** Ambient wind velocity in m/s (direction wind blows toward). */
   windMs?: Vec
+  /** Optional stochastic wind-gust standard deviation in m/s (Ornstein-Uhlenbeck turbulence). */
+  windGustStdMs?: number
+  /** Optional ground footing condition affecting traction, safe walk stride, and slip stress. */
+  footing?: 'dry' | 'wet' | 'muddy' | 'icy'
   /** Optional sun azimuth/elevation (radians) for ground-shadow startle simulation. */
   sunAzimuthRad?: number
   sunElevationRad?: number
@@ -296,6 +300,8 @@ export interface SimState {
   wingmanBatteryPct?: number
   /** Count of seamless 2-drone Brace low-battery relief swaps performed. */
   braceReliefSwaps: number
+  /** Instantaneous wind velocity (m/s) including stochastic gusts when `world.windGustStdMs > 0`. */
+  activeWindMs?: Vec
   /** Active non-livestock obstacles on this tick (for map rendering). */
   obstacles: ObstacleTrack[]
   /** Optional Kalman perception filter carried across ticks when jitter/dropout enabled. */
@@ -346,10 +352,12 @@ function grazingRadiusM(head: number): number {
  * Resolve the envelope for a World, including species and vulnerabilities.
  */
 export function worldEnvelope(world: World): Envelope {
-  const ctx: EnvelopeContext | undefined = (world.species || world.vulnerabilities)
+  const hasWeather = world.footing != null
+  const ctx: EnvelopeContext | undefined = (world.species || world.vulnerabilities || hasWeather)
     ? {
         species: world.species,
         ...(world.vulnerabilities ?? {}),
+        ...(hasWeather ? { weather: { ground: world.footing, temperatureC: world.ambientTempC } } : {}),
       }
     : undefined
   return envelopeFor(world.profile, ctx)
@@ -796,6 +804,7 @@ export function createSim(world: World): SimState {
     rthReservePct: computeRthReservePct(drone, drone, world.metresPerUnit, world.windMs),
     wingmanBatteryPct: world.fleet ? clamp(world.wingmanInitialBatteryPct ?? 100, 1, 100) : undefined,
     braceReliefSwaps: 0,
+    activeWindMs: world.windMs ? { ...world.windMs } : undefined,
     obstacles: [],
     trackFilter,
     fleetMemory,
@@ -921,6 +930,7 @@ interface TickAccelContext {
   speakerSpl1mDb: number
   slopeAxis: Vec
   slopeForceScale: number
+  activeWindMs?: Vec
 }
 
 function accelerate(
@@ -994,6 +1004,7 @@ function accelerate(
   })
 
   // Mother-offspring bonding force: pairs stay tightly together and wait for each other.
+  let separationAnxiety = 0
   if (animal.bondedTo >= 0 && animal.bondedTo < animals.length) {
     const partner = animals[animal.bondedTo]!
     const partnerGapM = distance(here, partner) * scale2
@@ -1001,6 +1012,8 @@ function accelerate(
       const towardPartner = normalise(sub(partner, here))
       const pull = animal.sizeClass === 'juvenile' ? 0.34 : 0.24
       steer = add(steer, scale(towardPartner, pull * clamp(partnerGapM / 18, 0.3, 1.5)))
+      if (partnerGapM > 30)
+        separationAnxiety = clamp((partnerGapM - 30) / 45, 0, 0.12)
     }
   }
 
@@ -1008,13 +1021,14 @@ function accelerate(
   const groundGap = distance(here, drone) * scale2
   const droneGap = Math.hypot(groundGap, altitudeM)
 
+  const windNow = ctx.activeWindMs ?? world.windMs
   const driverSplDb = receivedSplFromSourceDb(
     drone,
     altitudeM,
     here,
     scale2,
     ctx.driverRotorSourceDb,
-    world.windMs,
+    windNow,
     world.surface,
     ctx.speakerSpl1mDb,
   )
@@ -1025,7 +1039,7 @@ function accelerate(
         here,
         scale2,
         ctx.wingmanRotorSourceDb,
-        world.windMs,
+        windNow,
         world.surface,
         0,
       )
@@ -1057,6 +1071,12 @@ function accelerate(
   const effectiveZone = baseZone * (1 + 0.32 * animal.arousal)
   const intrusion = clamp(1 - droneGap / effectiveZone, 0, 1)
 
+  // Footing slip-stress: pushing animals quickly on muddy or icy footing raises anxiety.
+  const animalSpeedNowMs = Math.hypot(animal.vx, animal.vy) * (scale2 / TICK_SECONDS)
+  const slipArousal = (world.footing === 'muddy' || world.footing === 'icy') && animalSpeedNowMs > (world.footing === 'icy' ? 0.7 : 0.95)
+    ? clamp((animalSpeedNowMs - 0.7) * 0.12, 0, 0.16)
+    : 0
+
   const arousalGain = (
     acousticExcess * 0.16
     + loomingFactor * 0.42
@@ -1066,6 +1086,8 @@ function accelerate(
     // herd always recovers once the aircraft backs off and removes pressure.
     + neighbourPanic * 0.04
     + shadowStartle
+    + separationAnxiety
+    + slipArousal
     + (externalStartle ? 0.65 : 0)
   )
   // Adrenaline decays cleanly (~11 s half-life) once threat is removed.
@@ -1152,7 +1174,8 @@ function accelerate(
     const avgHeading = vec(headingX / Math.max(leaderWeightSum, 1), headingY / Math.max(leaderWeightSum, 1))
     const walkStep = (WALK_MS * TICK_SECONDS) / scale2
     const alignScale = clamp(length(avgHeading) / Math.max(walkStep, 1e-6), 0, 1)
-    steer = add(steer, scale(normalise(avgHeading), ALIGNMENT * alignScale))
+    const speciesAlignBoost = (world.species === 'sheep' && world.profile === 'calm') ? 1.12 : 1.0
+    steer = add(steer, scale(normalise(avgHeading), ALIGNMENT * speciesAlignBoost * alignScale))
   }
 
   // Dynamic mid-move breakaway curiosity: stubborn flank individuals try to
@@ -1202,12 +1225,16 @@ function accelerate(
     steer.y += ctx.slopeAxis.y * ctx.slopeForceScale
   }
 
-  // Pasture attractors (e.g. water trough pull when nearby and calm).
+  // Pasture attractors: water troughs and shade trees exert stronger pull in warm weather (THI heat stress).
   if (world.attractors && nextArousal < 0.35) {
+    const heatScale = (world.ambientTempC != null && world.ambientTempC >= 24)
+      ? 1 + clamp((world.ambientTempC - 24) / 8, 0, 2.5)
+      : 1
     for (const attractor of world.attractors) {
       const gapM = distance(here, attractor.position) * scale2
+      const thermalMult = (attractor.kind === 'water' || attractor.kind === 'shade') ? heatScale : 1
       if (gapM < 32 && gapM > 5)
-        steer = add(steer, scale(normalise(sub(attractor.position, here)), 0.04))
+        steer = add(steer, scale(normalise(sub(attractor.position, here)), 0.04 * thermalMult))
     }
   }
 
@@ -1220,8 +1247,9 @@ function accelerate(
     }
   }
 
-  // Grazing drift so an unpressed mob stays naturally alive.
-  steer = add(steer, scale(vec(random() - 0.5, random() - 0.5), GRAZE_DRIFT))
+  // Grazing drift so an unpressed mob stays naturally alive (goats browse wider).
+  const speciesDrift = world.species === 'goats' ? GRAZE_DRIFT * 1.35 : GRAZE_DRIFT
+  steer = add(steer, scale(vec(random() - 0.5, random() - 0.5), speciesDrift))
 
   return { steer, arousal: nextArousal }
 }
@@ -1236,6 +1264,22 @@ export function step(state: SimState): SimState {
   // Seeded from the tick so scrubbing or replaying produces identical output.
   const random = rng(world.seed + state.tick * 7919)
   const perceptionRandom = rng(world.seed + state.tick * 104729 + 31)
+
+  // Deterministic Ornstein-Uhlenbeck wind-gust evolution when `windGustStdMs > 0`.
+  let tickWindMs = world.windMs
+  if (world.windGustStdMs && world.windGustStdMs > 0) {
+    const meanWind = world.windMs ?? vec(0, 0)
+    const prevWind = state.activeWindMs ?? meanWind
+    const gustRng = rng(world.seed + state.tick * 48611 + 17)
+    const theta = 0.25
+    const sigma = world.windGustStdMs
+    const cap = sigma * 2.5
+    const nx = (gustRng() + gustRng() + gustRng() - 1.5) * 1.15
+    const ny = (gustRng() + gustRng() + gustRng() - 1.5) * 1.15
+    const gx = clamp((prevWind.x - meanWind.x) * (1 - theta) + nx * sigma * 0.65, -cap, cap)
+    const gy = clamp((prevWind.y - meanWind.y) * (1 - theta) + ny * sigma * 0.65, -cap, cap)
+    tickWindMs = vec(meanWind.x + gx, meanWind.y + gy)
+  }
 
   const rawTracks = tracksOf(state.animals, world, perceptionRandom)
   const filtered = state.trackFilter
@@ -1288,7 +1332,7 @@ export function step(state: SimState): SimState {
     driveMinutes: state.driveMinutes,
     expectedHead: world.head,
     species: world.species,
-    windMs: world.windMs,
+    windMs: tickWindMs,
     ambientTempC: world.ambientTempC,
     dryDustyGround: world.dryDustyGround,
     cameraFovDeg: world.cameraFovDeg,
@@ -1392,14 +1436,14 @@ export function step(state: SimState): SimState {
   // Battery discharge & seamless 2-drone Brace relief swap accounting.
   const preDriverBat = swapped && state.wingmanBatteryPct != null ? state.wingmanBatteryPct : state.batteryPct
   const preWingBat = swapped ? state.batteryPct : state.wingmanBatteryPct
-  const driverDrain = computeBatteryDrainPct(droneVelMs, verticalVelMs, world.windMs, TICK_SECONDS)
+  const driverDrain = computeBatteryDrainPct(droneVelMs, verticalVelMs, tickWindMs, TICK_SECONDS)
   const batteryPct = Number(Math.max(0, preDriverBat - driverDrain).toFixed(2))
-  const rthReservePct = computeRthReservePct(drone, state.home, scale2, world.windMs)
+  const rthReservePct = computeRthReservePct(drone, state.home, scale2, tickWindMs)
   let wingmanBatteryPct = preWingBat
   if (wingman && prevWingPos && preWingBat != null) {
     const wVel = scale(sub(wingman, prevWingPos), scale2 / TICK_SECONDS)
     const wVz = ((wingmanAltitudeM ?? altitudeM) - (prevWingAlt ?? state.altitudeM)) / TICK_SECONDS
-    const wDrain = computeBatteryDrainPct(wVel, wVz, world.windMs, TICK_SECONDS)
+    const wDrain = computeBatteryDrainPct(wVel, wVz, tickWindMs, TICK_SECONDS)
     wingmanBatteryPct = Number(Math.max(0, preWingBat - wDrain).toFixed(2))
   }
   const braceReliefSwaps = state.braceReliefSwaps + (swapped ? 1 : 0)
@@ -1409,13 +1453,20 @@ export function step(state: SimState): SimState {
     : null
   const externalStartle = world.externalStartleTick != null && state.tick === world.externalStartleTick
 
-  const maxStep = (MAX_SPEED_MS * TICK_SECONDS) / scale2
+  const footingSpeedFactor = world.footing === 'icy'
+    ? 0.62
+    : world.footing === 'muddy'
+      ? 0.72
+      : world.footing === 'wet'
+        ? 0.84
+        : 1.0
+  const maxStep = (MAX_SPEED_MS * footingSpeedFactor * TICK_SECONDS) / scale2
   const spatialGrid = new SpatialGrid(state.animals, COMPANY_M / Math.max(scale2, 1))
   const driverRotorSourceDb = sourceRotorSplDb({
     horizontalVelMs: droneVelMs,
     verticalVelMs,
     accelMs2: droneAccelMs2,
-    windMs: world.windMs,
+    windMs: tickWindMs,
     surface: world.surface,
   })
   const wingmanRotorSourceDb = wingman && wingmanAltitudeM != null
@@ -1423,7 +1474,7 @@ export function step(state: SimState): SimState {
         horizontalVelMs: vec(0, 0),
         verticalVelMs: 0,
         accelMs2: 0,
-        windMs: world.windMs,
+        windMs: tickWindMs,
         surface: world.surface,
       })
     : 0
@@ -1434,7 +1485,13 @@ export function step(state: SimState): SimState {
     speakerSpl1mDb: speaker.active ? speaker.spl1mDb : 0,
     slopeAxis: hasUniformSlope ? normalise(sub(ringCentroid(world.toBlock), ringCentroid(world.fromBlock))) : vec(0, 0),
     slopeForceScale: hasUniformSlope ? -Math.sin((clamp(world.terrainSlopeDeg!, -20, 20) * Math.PI) / 180) * 0.22 : 0,
+    activeWindMs: tickWindMs,
   }
+  const effectiveDamping = world.footing === 'muddy' || world.footing === 'icy'
+    ? 0.86
+    : world.species === 'horses'
+      ? 0.84
+      : DAMPING
   const animals: Animal[] = state.animals.map((animal, index) => {
     const { steer, arousal } = accelerate(
       animal,
@@ -1454,8 +1511,8 @@ export function step(state: SimState): SimState {
       random,
     )
 
-    let vx = (animal.vx + steer.x * ((WALK_MS * animal.paceFactor * TICK_SECONDS) / scale2)) * DAMPING
-    let vy = (animal.vy + steer.y * ((WALK_MS * animal.paceFactor * TICK_SECONDS) / scale2)) * DAMPING
+    let vx = (animal.vx + steer.x * ((WALK_MS * footingSpeedFactor * animal.paceFactor * TICK_SECONDS) / scale2)) * effectiveDamping
+    let vy = (animal.vy + steer.y * ((WALK_MS * footingSpeedFactor * animal.paceFactor * TICK_SECONDS) / scale2)) * effectiveDamping
 
     const animalMaxStep = maxStep * (animal.sizeClass === 'juvenile' ? 0.72 : 1.0)
     const speed = Math.sqrt(vx * vx + vy * vy)
@@ -1504,7 +1561,7 @@ export function step(state: SimState): SimState {
     nearestPos,
     scale2,
     driverRotorSourceDb,
-    world.windMs,
+    tickWindMs,
     world.surface,
     accelCtx.speakerSpl1mDb,
   )
@@ -1539,6 +1596,7 @@ export function step(state: SimState): SimState {
     rthReservePct,
     wingmanBatteryPct,
     braceReliefSwaps,
+    activeWindMs: tickWindMs,
     obstacles: activeObstacles,
     phase,
     maneuver,

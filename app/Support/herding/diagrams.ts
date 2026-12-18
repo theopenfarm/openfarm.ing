@@ -23,6 +23,14 @@ function esc(value: string): string {
     .replace(/"/g, '&quot;')
 }
 
+function compactSvg(parts: string[]): string {
+  return parts
+    .join('')
+    .replace(/>\s+</g, '><')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
 /**
  * End-to-end 1 Hz closed-loop autonomous herding architecture schematic.
  *
@@ -87,7 +95,7 @@ export function renderControlLoopDiagram(title = 'Closed-loop autonomous herding
     '</svg>',
   )
 
-  return parts.join('')
+  return compactSvg(parts)
 }
 
 /**
@@ -240,7 +248,7 @@ export function renderAcousticBudgetDiagram(
     '</svg>',
   )
 
-  return parts.join('')
+  return compactSvg(parts)
 }
 
 /**
@@ -363,7 +371,7 @@ export function renderSafetyLadderDiagram(
     '</svg>',
   )
 
-  return parts.join('')
+  return compactSvg(parts)
 }
 
 /**

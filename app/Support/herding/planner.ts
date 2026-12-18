@@ -194,6 +194,77 @@ function bendSegmentAroundHazards(
   }
 
   const chosen = scoreCandidate(leftCand) >= scoreCandidate(rightCand) ? leftCand : rightCand
+  const chosenGap = Math.min(
+    ...exclusions.map(r => Math.min(segmentDistanceToRing(a, chosen, r), segmentDistanceToRing(chosen, b, r))),
+  )
+
+  // Multi-obstacle visibility-graph shortest-path fallback: when 2+ hazards
+  // create a narrow channel or concave trap that a single midpoint bend still
+  // brushes (< 90% of requested clearance), route through Minkowski-inflated
+  // hazard vertices via Dijkstra.
+  if (exclusions.length >= 2 && chosenGap < clearance * 0.9) {
+    const graphNodes: Vec[] = [a, b]
+    const inflate = clearance * 1.18
+    for (const ring of exclusions) {
+      for (const [vx, vy] of ring) {
+        const pt = vec(vx, vy)
+        const out = outwardNormalFromRing(pt, ring)
+        const cand = nudgeClear(clampToField(add(pt, scale(out, inflate))), exclusions, clearance, stayInside)
+        if (distanceToNearestRing(cand, exclusions) >= clearance * 0.85)
+          graphNodes.push(cand)
+      }
+    }
+
+    const n = graphNodes.length
+    const dist = Array.from({ length: n }, () => Number.POSITIVE_INFINITY)
+    const prev = Array.from({ length: n }, () => -1)
+    const visited = Array.from({ length: n }, () => false)
+    dist[0] = 0
+
+    const segClear = (u: Vec, v: Vec): boolean => {
+      for (const ring of exclusions) {
+        if (segmentDistanceToRing(u, v, ring) < clearance * 0.85)
+          return false
+      }
+      return true
+    }
+
+    for (let iter = 0; iter < n; iter++) {
+      let u = -1
+      let bestD = Number.POSITIVE_INFINITY
+      for (let i = 0; i < n; i++) {
+        if (!visited[i] && dist[i]! < bestD) {
+          bestD = dist[i]!
+          u = i
+        }
+      }
+      if (u === -1 || u === 1)
+        break
+      visited[u] = true
+      for (let v = 0; v < n; v++) {
+        if (visited[v] || v === u)
+          continue
+        const w = distance(graphNodes[u]!, graphNodes[v]!)
+        if (dist[u]! + w < dist[v]! && segClear(graphNodes[u]!, graphNodes[v]!)) {
+          dist[v] = dist[u]! + w
+          prev[v] = u
+        }
+      }
+    }
+
+    if (prev[1] !== -1) {
+      const path: Vec[] = []
+      let cur = prev[1]!
+      while (cur > 0) {
+        path.push(graphNodes[cur]!)
+        cur = prev[cur]!
+      }
+      path.reverse()
+      if (path.length > 0)
+        return path
+    }
+  }
+
   if (Math.min(distance(chosen, a), distance(chosen, b)) < 1e-3)
     return []
 

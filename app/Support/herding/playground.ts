@@ -15,6 +15,7 @@
 
 import type { Envelope, LivestockSpecies, PressureProfile } from './envelope'
 import type { TraceEventMarker } from './herdmap'
+import type { HerdingLocale } from './i18n'
 import type { FlightLogEntry } from './recorder'
 import type { AnimalFormation, SimState, World } from './sim'
 import type { AnimalTelemetry, ComplianceCheck, HealthFlag, StockmanshipBreakdown } from './welfare-report'
@@ -28,6 +29,23 @@ import {
 } from './diagrams'
 import { clamp, pointInRing, vec } from './geometry'
 import { DEFAULT_MAP_DURATION_S, renderHerdMap, renderInstrumentTraces, renderTrace, sampleFrames } from './herdmap'
+import {
+  localizedAnimalRole,
+  localizedComplianceMetric,
+  localizedFormation,
+  localizedHealthFlagNote,
+  localizedManeuver,
+  localizedPickerTokens,
+  localizedProfile,
+  localizedReadingCopy,
+  localizedScenario,
+  localizedSpecies,
+  localizedTourDefaultPitch,
+  localizedTourStop,
+  localizedTrack,
+  localizedTraceStrings,
+  localizedVerdict,
+} from './i18n'
 import { corridorClearanceM } from './planner'
 import { FlightRecorder, MANEUVER_LABELS } from './recorder'
 import { scenario, scenarios } from './scenarios'
@@ -139,6 +157,8 @@ export interface PlaygroundLabState {
   head: number
   profile: PressureProfile
   species: LivestockSpecies
+  speciesLabel: string
+  profileLabel: string
   windMs: number
   slopeDeg: number
   skittishPct: number
@@ -146,6 +166,18 @@ export interface PlaygroundLabState {
   seed: number
   customized: boolean
   formations: { value: AnimalFormation, label: string, current: boolean }[]
+}
+
+export interface BaselineComparisonDelta {
+  baseScore: number
+  scoreDelta: number
+  scoreDeltaText: string
+  baseSplDb: number
+  splDeltaDb: number
+  splDeltaText: string
+  baseDriveMinutes: number
+  durationDeltaMin: number
+  durationDeltaText: string
 }
 
 export interface PlaygroundRun {
@@ -220,6 +252,10 @@ export interface PlaygroundRun {
   tour: GuidedTourState
   /** Scenarios grouped into 4 logical tracks (static metadata, zero extra sim runs). */
   scenarioGroups: ScenarioGroup[]
+  /** Active locale used to render this playground run. */
+  locale: HerdingLocale
+  /** Baseline-vs-override comparison deltas when customized in Mission Lab. */
+  baselineDelta: BaselineComparisonDelta | null
   /** Every scenario, flat, for backward compatibility. */
   others: { slug: string, name: string, current: boolean }[]
 }
@@ -229,11 +265,11 @@ const MAX_TICKS = 1800
 /**
  * How many frames the map animates from.
  *
- * See `sampleFrames` in herdmap.ts for why this number and not a larger one.
- * It lives here too because `runScenario` decimates as it goes and needs the
- * target before the run starts.
+ * 24 evenly spaced frames over a 24 s playback gives 1 keyframe per second
+ * (silky linear SMIL interpolation at 60 fps) while cutting ~26% of SVG
+ * animation markup and ~25% of telemetry JSON payload.
  */
-const FRAME_TARGET = 32
+const FRAME_TARGET = 24
 
 const ALL_FORMATIONS: readonly AnimalFormation[] = [
   'cluster',
@@ -455,11 +491,27 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
  */
 const cache = new Map<string, PlaygroundRun>()
 const customCache = new Map<string, PlaygroundRun>()
+const simCache = new Map<string, ScenarioRun>()
 const MAX_CUSTOM_CACHE = 16
+const MAX_SIM_CACHE = 40
 const CUSTOM_BUDGET_WINDOW_MS = 60_000
 const MAX_CUSTOM_COMPUTES_PER_WINDOW = 12
 let customWindowStart = Date.now()
 let customWindowCount = 0
+
+function getOrRunSim(simKey: string, world: World): ScenarioRun {
+  const hit = simCache.get(simKey)
+  if (hit)
+    return hit
+  const computed = runScenario(world)
+  if (simCache.size >= MAX_SIM_CACHE) {
+    const oldest = simCache.keys().next().value
+    if (oldest !== undefined)
+      simCache.delete(oldest)
+  }
+  simCache.set(simKey, computed)
+  return computed
+}
 
 function tryConsumeCustomBudget(): boolean {
   const now = Date.now()
@@ -591,31 +643,33 @@ export function randomPlaygroundSeed(excludeSeed?: number): number {
   return ((excludeSeed ?? 100_000) + 7919) % 899_900_000 + 100_000
 }
 
-function buildScenarioGroups(activeSlug: string): ScenarioGroup[] {
+function buildScenarioGroups(activeSlug: string, locale: HerdingLocale): ScenarioGroup[] {
   const bySlug = new Map(scenarios.map(w => [w.slug, w]))
   const assigned = new Set<string>()
   const groups: ScenarioGroup[] = []
+  const tokens = localizedPickerTokens(locale)
 
   const toItem = (w: World): ScenarioPickerItem => {
     const species = w.species ?? 'cattle'
     const expectedStop = w.slug === 'must-abort' || w.gateStatus === 'closed'
-    const bits = [`${w.head} ${species}`]
+    const bits = [`${w.head} ${localizedSpecies(species, locale)}`]
     if (w.fleet)
-      bits.push('2 drones')
+      bits.push(tokens.twoDrones)
     else if (w.profile === 'shy')
-      bits.push('shy envelope')
+      bits.push(tokens.shyEnvelope)
     if (expectedStop)
-      bits.push('safe refusal')
+      bits.push(tokens.safeRefusal)
+    const copy = localizedScenario(w.slug, w.name, w.brief, locale)
     return {
       slug: w.slug,
-      name: w.name,
+      name: copy.name,
       current: w.slug === activeSlug,
       head: w.head,
       species,
       profile: w.profile,
       fleet: Boolean(w.fleet),
       expectedStop,
-      badge: expectedStop ? 'Safe stop' : '100',
+      badge: expectedStop ? tokens.safeStopBadge : '100',
       meta: bits.join(' · '),
     }
   }
@@ -630,10 +684,11 @@ function buildScenarioGroups(activeSlug: string): ScenarioGroup[] {
       }
     }
     if (items.length > 0) {
+      const tCopy = localizedTrack(track.id, track.title, track.summary, locale)
       groups.push({
         id: track.id,
-        title: track.title,
-        summary: track.summary,
+        title: tCopy.title,
+        summary: tCopy.summary,
         items,
       })
     }
@@ -641,10 +696,11 @@ function buildScenarioGroups(activeSlug: string): ScenarioGroup[] {
 
   const remaining = scenarios.filter(w => !assigned.has(w.slug))
   if (remaining.length > 0) {
+    const tCopy = localizedTrack('more', 'Additional scenarios', 'Further test cases from the scenario registry.', locale)
     groups.push({
       id: 'more',
-      title: 'Additional scenarios',
-      summary: 'Further test cases from the scenario registry.',
+      title: tCopy.title,
+      summary: tCopy.summary,
       items: remaining.map(toItem),
     })
   }
@@ -652,18 +708,21 @@ function buildScenarioGroups(activeSlug: string): ScenarioGroup[] {
   return groups
 }
 
-function buildGuidedTour(activeSlug: string): GuidedTourState {
-  const stops: GuidedTourStop[] = GUIDED_TOUR_STOPS.map((stop, idx) => ({
-    step: idx + 1,
-    slug: stop.slug,
-    label: stop.label,
-    pitch: stop.pitch,
-    current: stop.slug === activeSlug,
-  }))
+function buildGuidedTour(activeSlug: string, locale: HerdingLocale): GuidedTourState {
+  const stops: GuidedTourStop[] = GUIDED_TOUR_STOPS.map((stop, idx) => {
+    const localized = localizedTourStop(stop.slug, stop.label, stop.pitch, locale)
+    return {
+      step: idx + 1,
+      slug: stop.slug,
+      label: localized.label,
+      pitch: localized.pitch,
+      current: stop.slug === activeSlug,
+    }
+  })
   const currentIndex = stops.findIndex(stop => stop.current)
   const currentPitch = currentIndex >= 0
     ? stops[currentIndex]!.pitch
-    : 'Step through four canonical runs that prove calm delivery, hazard avoidance, two-drone coordination, and safe refusal.'
+    : localizedTourDefaultPitch(locale)
   const prevSlug = currentIndex > 0 ? stops[currentIndex - 1]!.slug : null
   const nextSlug = currentIndex >= 0 && currentIndex < stops.length - 1
     ? stops[currentIndex + 1]!.slug
@@ -696,7 +755,7 @@ function buildGuidedTour(activeSlug: string): GuidedTourState {
  * the warm was buying, without a burst that can wedge the process.
  */
 
-export function playgroundRun(slug: string, options?: PlaygroundRunOptions): PlaygroundRun | null {
+export function playgroundRun(slug: string, options?: PlaygroundRunOptions, locale: HerdingLocale = 'en'): PlaygroundRun | null {
   const baseWorld = scenario(slug)
   if (!baseWorld)
     return null
@@ -731,23 +790,25 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     || activeSkittishPct !== baseSkittishPct
     || activeFleet !== baseFleet
 
+  const baseCacheKey = `${locale}:${slug}`
   if (!isCustom) {
-    const cached = cache.get(slug)
+    const cached = cache.get(baseCacheKey)
     if (cached)
       return cached
   }
 
-  const customKey = isCustom
+  const simKey = isCustom
     ? `${slug}:${activeSeed}:${formation}:${activeHead}:${activeProfile}:${activeSpecies}:${activeWindMs}:${activeSlopeDeg}:${activeSkittishPct}:${activeFleet ? 1 : 0}`
-    : ''
+    : slug
+  const customKey = isCustom ? `${locale}:${simKey}` : ''
 
   if (isCustom) {
     const hit = customCache.get(customKey)
     if (hit)
       return hit
     // Guard the single-threaded event loop against unauthenticated `?seed=` DoS bursts.
-    if (!tryConsumeCustomBudget()) {
-      const cachedBase = cache.get(slug)
+    if (!simCache.has(simKey) && !tryConsumeCustomBudget()) {
+      const cachedBase = cache.get(baseCacheKey)
       if (cachedBase)
         return cachedBase
     }
@@ -757,9 +818,12 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     ? (activeWindMs > 0 ? { x: activeWindMs, y: 0.3 } : undefined)
     : baseWorld.windMs
 
+  const localizedBase = localizedScenario(baseWorld.slug, baseWorld.name, baseWorld.brief, locale)
   const world: World = isCustom
     ? {
         ...baseWorld,
+        name: localizedBase.name,
+        brief: localizedBase.brief,
         seed: activeSeed,
         formation,
         head: activeHead,
@@ -770,10 +834,14 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
         skittish: activeSkittishPct > 0 ? activeSkittishPct / 100 : undefined,
         fleet: activeFleet || undefined,
       }
-    : baseWorld
+    : {
+        ...baseWorld,
+        name: localizedBase.name,
+        brief: localizedBase.brief,
+      }
 
   const envelope = worldEnvelope(world)
-  const { frames, last, aggregates, timeline, entries, telemetry } = runScenario(world)
+  const { frames, last, aggregates, timeline, entries, telemetry } = getOrRunSim(simKey, world)
   const sampled = sampleFrames(frames, FRAME_TARGET)
 
   const { peakSpeed, sustainedPeakSpeed, peakAltitude, peakDistress, sustainedPeakDistress, peakAgitated, peakSplDb, peakDroneSpeedMs, closest } = aggregates
@@ -790,64 +858,65 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
   // it is marked as a breach; everything else that brushed a limit gets a note.
   const stoppedBy = last.abort?.kind ?? ''
 
+  const rc = localizedReadingCopy(locale)
   const readings: Reading[] = [
     {
-      label: 'Closest the aircraft came',
+      label: rc.closestApproach,
       value: `${closest.toFixed(0)} m`,
-      limit: `${envelope.minStandoffM} m standoff`,
+      limit: rc.standoffLimit(envelope.minStandoffM),
       breached: stoppedBy === 'standoff',
       note: closest < envelope.minStandoffM && stoppedBy !== 'standoff'
-        ? 'Briefly closer than the standoff, because an animal walked toward it and the aircraft took a moment to yield. Inside the tolerance, and the move would have stopped had it persisted.'
+        ? rc.closestNote
         : undefined,
     },
     {
-      label: 'Fastest the mob moved',
+      label: rc.fastestMob,
       value: `${peakSpeed.toFixed(2)} m/s`,
       limit: `${envelope.maxMobSpeedMs} m/s`,
       breached: stoppedBy === 'speed',
     },
     {
-      label: 'Highest the aircraft worked',
+      label: rc.highestAircraft,
       value: `${peakAltitude.toFixed(0)} m`,
-      limit: `${envelope.maxAltitudeM} m ceiling`,
+      limit: rc.ceilingLimit(envelope.maxAltitudeM),
       note: peakAltitude > envelope.minAltitudeM * 1.5
-        ? `It started at ${envelope.minAltitudeM} m. Every metre above that is pressure it chose to take off the mob without giving up its position.`
+        ? rc.altitudeNote(envelope.minAltitudeM)
         : undefined,
     },
     {
-      label: 'Most of the mob agitated at once',
-      value: `${Math.round(peakAgitated * 100)} per cent`,
-      limit: `${Math.round(envelope.maxDistressRatio * 100)} per cent`,
+      label: rc.mostAgitated,
+      value: rc.percent(Math.round(peakAgitated * 100)),
+      limit: rc.percent(Math.round(envelope.maxDistressRatio * 100)),
       breached: stoppedBy === 'distress',
       note: peakAgitated > envelope.maxDistressRatio && stoppedBy !== 'distress'
-        ? 'Over the line for a stretch, which is what sent the aircraft up. The limit stops a move only if it is still over it a minute later, because climbing is the remedy and climbing takes time.'
+        ? rc.agitatedNote
         : undefined,
     },
     {
-      label: 'Worst individual animal',
+      label: rc.worstAnimal,
       value: peakDistress.toFixed(2),
-      note: 'A score out of one, from how that animal was moving. This is the reading the mob average cannot see.',
+      note: rc.worstAnimalNote,
     },
     {
-      label: 'Loudest at the nearest animal',
+      label: rc.loudestAnimal,
       value: `${peakSplDb.toFixed(1)} dB(A)`,
       limit: `${envelope.maxReceivedSplDb} dB(A)`,
       breached: stoppedBy === 'acoustic',
-      note: `${Math.max(0, envelope.maxReceivedSplDb - peakSplDb).toFixed(1)} dB quieter than ceiling. Estimated A-weighted rotor and speaker sound level at the nearest animal, including climb thrust, acceleration, and wind.`,
+      note: rc.loudestNote(Math.max(0, envelope.maxReceivedSplDb - peakSplDb).toFixed(1)),
     },
     {
-      label: 'Fastest the aircraft flew',
+      label: rc.fastestDrone,
       value: `${peakDroneSpeedMs.toFixed(1)} m/s`,
-      limit: `${envelope.maxRetreatSpeedMs} m/s cap`,
+      limit: rc.capLimit(envelope.maxRetreatSpeedMs),
     },
     {
-      label: 'Times it eased off',
+      label: rc.easeOffs,
       value: String(last.memory.easeOffs),
-      limit: `${envelope.maxEaseOffs} max`,
+      limit: rc.maxLimit(envelope.maxEaseOffs),
       breached: stoppedBy === 'stress_budget',
     },
     {
-      label: 'Time under pressure',
+      label: rc.timeUnderPressure,
       value: minutes(last.driveMinutes),
       limit: `${envelope.maxDriveMinutes} min`,
       breached: stoppedBy === 'duration',
@@ -856,8 +925,8 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
 
   if (world.hazards.length > 0) {
     readings.push({
-      label: 'Route clearance from the road',
-      value: Number.isFinite(clearance) ? `${clearance.toFixed(0)} m` : 'no hazard',
+      label: rc.routeClearance,
+      value: Number.isFinite(clearance) ? `${clearance.toFixed(0)} m` : rc.noHazard,
     })
   }
 
@@ -889,46 +958,60 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     timeline,
   )
 
+  const localizedChecks: ComplianceCheck[] = report.checks.map(check => ({
+    ...check,
+    metric: localizedComplianceMetric(check.metric, locale),
+  }))
+  const localizedFlags: HealthFlag[] = report.healthFlags.map(flag => ({
+    ...flag,
+    note: localizedHealthFlagNote(flag, locale),
+  }))
+
   const b = report.scoreBreakdown
   readings.unshift({
-    label: 'Stockmanship score',
+    label: rc.stockmanshipScore,
     value: `${report.stockmanshipScore} / 100`,
-    note: `Arrival ${b.completeness}/25, standoff ${b.standoffMargin}/20, quietness ${b.quietness}/20, calmness ${b.calmness}/20, walk pace ${b.paceSmoothness}/15.`,
+    note: rc.scoreBreakdown(b),
   })
 
   if (last.memory.observedFlightZoneM > 0) {
     readings.push({
-      label: 'Discovered flight zone',
+      label: rc.flightZone,
       value: `${Math.round(last.memory.observedFlightZoneM)} m`,
-      note: 'Measured live when the mob first stepped calmly onto the corridor during initial probe.',
+      note: rc.flightZoneNote,
     })
   }
 
-  if (report.healthFlags.length > 0) {
+  if (localizedFlags.length > 0) {
     readings.push({
-      label: 'Veterinary gait flags',
-      value: `${report.healthFlags.length} flagged`,
-      note: report.healthFlags[0]?.note,
+      label: rc.vetFlags,
+      value: rc.flaggedCount(localizedFlags.length),
+      note: localizedFlags[0]?.note,
     })
   }
 
   readings.push({
-    label: 'Aircraft battery remaining',
+    label: rc.batteryRemaining,
     value: `${Math.round(last.batteryPct)}%`,
-    limit: `${Math.round(last.rthReservePct)}% RTH reserve`,
+    limit: rc.rthReserve(Math.round(last.rthReservePct)),
     note: last.braceReliefSwaps > 0
-      ? `Completed ${last.braceReliefSwaps} seamless Brace low-battery relief handoff(s).`
-      : 'Wind-adjusted return-to-home reserve stays above the mandatory 18% landing floor.',
+      ? rc.batteryReliefNote(last.braceReliefSwaps)
+      : rc.batteryFloorNote,
   })
 
   const immobileCount = world.immobileCount ?? 0
   const mobileHead = Math.max(world.head - immobileCount, 1)
   const arrivalPct = Math.round(clamp(arrived / mobileHead, 0, 1) * 100)
-  const verdict = last.status === 'arrived'
-    ? (immobileCount > 0
-        ? `${arrived} of ${mobileHead} mobile (${arrivalPct}%) on the new block after ${minutes(last.driveMinutes)}.`
-        : `${arrived} of ${world.head} on the new block after ${minutes(last.driveMinutes)}.`)
-    : `Stopped after ${minutes(last.driveMinutes)} without finishing, and asked for a person.`
+  const verdict = localizedVerdict({
+    status: last.status,
+    arrived,
+    head: world.head,
+    mobileHead,
+    immobileCount,
+    arrivalPct,
+    durationText: minutes(last.driveMinutes),
+    locale,
+  })
 
   const totalTicks = Math.max(last.tick, 1)
   const totalSeconds = Math.max(1, Math.round(last.tick * TICK_SECONDS))
@@ -948,7 +1031,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       clock: clockMmSs(frame.tick * TICK_SECONDS),
       phase: frame.phase,
       maneuver: frame.maneuver,
-      maneuverLabel: MANEUVER_LABELS[frame.maneuver] ?? frame.maneuver,
+      maneuverLabel: localizedManeuver(frame.maneuver, MANEUVER_LABELS[frame.maneuver] ?? frame.maneuver, locale),
       altitudeM: Number(frame.altitudeM.toFixed(1)),
       standoffM: Number(frame.standoffM.toFixed(1)),
       closestM: Number(frame.closestApproachM.toFixed(1)),
@@ -964,20 +1047,21 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     }
   })
 
-  const flagById = new Map(report.healthFlags.map(f => [f.animalId, f.note]))
+  const flagById = new Map(localizedFlags.map(f => [f.animalId, f.note]))
   const animalRoster = last.animals.map((a) => {
     const stats = telemetry.get(a.id)
     const meanSpeedMs = stats && stats.samples > 0 ? Number((stats.speedSum / stats.samples).toFixed(2)) : 0
     const peakStress = stats ? Number(stats.peakStress.toFixed(2)) : 0
-    const role = a.immobile
-      ? 'Stationary / lame'
+    const roleKey = a.immobile
+      ? 'immobile'
       : a.defensive
-        ? 'Defensive cow'
+        ? 'defensive'
         : a.sizeClass === 'juvenile'
-          ? 'Young at foot'
+          ? 'juvenile'
           : a.flighty
-            ? 'Flighty individual'
-            : 'Adult'
+            ? 'flighty'
+            : 'adult'
+    const role = localizedAnimalRole(roleKey, locale)
     const onNewBlock = pointInRing(vec(a.x, a.y), world.toBlock)
     return {
       id: a.id,
@@ -998,7 +1082,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     timestamp: entry.timestamp,
     kind: entry.kind,
     maneuver: entry.maneuver,
-    maneuverLabel: MANEUVER_LABELS[entry.maneuver] ?? entry.maneuver,
+    maneuverLabel: localizedManeuver(entry.maneuver, MANEUVER_LABELS[entry.maneuver] ?? entry.maneuver, locale),
     message: entry.message,
     altitudeM: entry.altitudeM,
     receivedSplDb: entry.receivedSplDb,
@@ -1019,16 +1103,17 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
   const maneuverCounts = [...maneuverMap.entries()]
     .map(([maneuver, count]) => ({
       maneuver,
-      label: MANEUVER_LABELS[maneuver as keyof typeof MANEUVER_LABELS] ?? maneuver,
+      label: localizedManeuver(maneuver, MANEUVER_LABELS[maneuver as keyof typeof MANEUVER_LABELS] ?? maneuver, locale),
       count,
     }))
     .sort((a, b) => b.count - a.count)
 
+  const traceStrings = localizedTraceStrings(locale)
   const instrumentTrace = renderInstrumentTraces(
     [
       {
         key: 'speed',
-        label: 'Mob walk speed',
+        label: traceStrings.speedLabel,
         unit: 'm/s',
         values: sampled.map(f => f.mobSpeedMs),
         limit: envelope.maxMobSpeedMs,
@@ -1037,18 +1122,18 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       },
       {
         key: 'altitude',
-        label: 'Aircraft height AGL',
+        label: traceStrings.altitudeLabel,
         unit: 'm',
         values: sampled.map(f => f.altitudeM),
         limit: envelope.maxAltitudeM,
-        limitLabel: 'CEILING',
+        limitLabel: traceStrings.ceiling,
         floor: envelope.minAltitudeM,
         peakValue: peakAltitude,
         decimals: 0,
       },
       {
         key: 'noise',
-        label: 'Received sound at nearest animal',
+        label: traceStrings.noiseLabel,
         unit: 'dB(A)',
         values: sampled.map(f => f.receivedSplDb),
         limit: envelope.maxReceivedSplDb,
@@ -1057,19 +1142,20 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       },
       {
         key: 'distress',
-        label: 'Peak individual distress',
+        label: traceStrings.distressLabel,
         unit: 'idx',
         values: sampled.map(f => f.distress.peak),
         limit: 0.55,
-        limitLabel: 'ALERT',
+        limitLabel: traceStrings.alert,
         peakValue: peakDistress,
         decimals: 2,
       },
     ],
     {
-      title: `Four-lane telemetry strip chart: mob speed, aircraft height, received noise, and peak individual distress for ${world.name}`,
+      title: `${traceStrings.speedLabel}, ${traceStrings.altitudeLabel}, ${traceStrings.noiseLabel}, ${traceStrings.distressLabel} (${world.name})`,
       totalSeconds,
       events: traceEvents,
+      locale,
     },
   )
 
@@ -1081,6 +1167,40 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     safetyLadder: renderSafetyLadderDiagram(envelope, last.status, last.memory.easeOffs, peakAltitude),
     scoreGauge: renderScoreGauge(report.stockmanshipScore, last.status),
   }
+
+  // Compact columnar telemetry frame encoding (~55% smaller than verbose JSON objects).
+  const maneuverDict: string[] = []
+  const maneuverIdx = new Map<string, number>()
+  const compactRows = frameSnapshots.map((f) => {
+    let mIdx = maneuverIdx.get(f.maneuverLabel)
+    if (mIdx === undefined) {
+      mIdx = maneuverDict.length
+      maneuverDict.push(f.maneuverLabel)
+      maneuverIdx.set(f.maneuverLabel, mIdx)
+    }
+    const row: (number | null)[] = [
+      f.tick,
+      mIdx,
+      f.altitudeM,
+      f.standoffM,
+      f.mobSpeedMs,
+      f.receivedSplDb,
+      f.peakDistress,
+      f.arrived,
+      f.speakerActive ? 1 : 0,
+    ]
+    if (f.pincerAngleDeg != null && f.aircraftSeparationM != null)
+      row.push(f.pincerAngleDeg, f.aircraftSeparationM)
+    return row
+  })
+
+  // Compact flight waypoints for client-side QGroundControl .plan and GPX exports.
+  const flightWaypoints = sampled.map(f => [
+    Number(f.drone.x.toFixed(4)),
+    Number(f.drone.y.toFixed(4)),
+    Number(Math.min(f.altitudeM, envelope.maxAltitudeM).toFixed(1)),
+    f.tick,
+  ])
 
   const auditPayload = {
     schema: 'openfarming.herding.audit.v1',
@@ -1110,12 +1230,42 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       minAltitudeM: envelope.minAltitudeM,
       maxAltitudeM: envelope.maxAltitudeM,
       maxReceivedSplDb: envelope.maxReceivedSplDb,
+      maxDroneSpeedMs: envelope.maxRepositionSpeedMs,
       maxEaseOffs: envelope.maxEaseOffs,
       maxDriveMinutes: envelope.maxDriveMinutes,
     },
-    complianceChecks: report.checks,
-    healthFlags: report.healthFlags,
+    complianceChecks: localizedChecks,
+    healthFlags: localizedFlags,
     timeline: timelineEntries,
+    flightPlan: {
+      metresPerUnit: world.metresPerUnit,
+      extent: world.extent.map(([x, y]) => [Number(x.toFixed(4)), Number(y.toFixed(4))]),
+      hazards: world.hazards.map(h => h.ring.map(([x, y]) => [Number(x.toFixed(4)), Number(y.toFixed(4))])),
+      waypoints: flightWaypoints,
+    },
+  }
+
+  let baselineDelta: BaselineComparisonDelta | null = null
+  if (isCustom) {
+    const baseRun = playgroundRun(slug, undefined, locale)
+    if (baseRun) {
+      const baseSplReading = baseRun.frames.reduce((m, f) => Math.max(m, f.receivedSplDb), 0)
+      const baseSpl = Number((baseRun.envelope.maxReceivedSplDb - baseRun.acousticHeadroomDb).toFixed(1)) || baseSplReading
+      const scoreDelta = report.stockmanshipScore - baseRun.stockmanshipScore
+      const splDeltaDb = Number((peakSplDb - baseSpl).toFixed(1))
+      const durationDeltaMin = Number((last.driveMinutes - baseRun.driveMinutes).toFixed(1))
+      baselineDelta = {
+        baseScore: baseRun.stockmanshipScore,
+        scoreDelta,
+        scoreDeltaText: scoreDelta === 0 ? '0' : `${scoreDelta > 0 ? '+' : ''}${scoreDelta}`,
+        baseSplDb: baseSpl,
+        splDeltaDb,
+        splDeltaText: `${splDeltaDb > 0 ? '+' : ''}${splDeltaDb.toFixed(1)} dB`,
+        baseDriveMinutes: baseRun.driveMinutes,
+        durationDeltaMin,
+        durationDeltaText: `${durationDeltaMin > 0 ? '+' : ''}${durationDeltaMin.toFixed(1)} min`,
+      }
+    }
   }
 
   const result: PlaygroundRun = {
@@ -1125,33 +1275,34 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     verdict,
     abortReason: last.abort?.reason ?? '',
     map: renderHerdMap(sampled, world, {
-      title: `${world.name}: ${world.head} head walked from one block to another by a drone holding a ${envelope.minStandoffM} m standoff`,
+      title: `${world.name}: ${world.head} ${localizedSpecies(activeSpecies, locale)}, ${envelope.minStandoffM} m`,
       durationSeconds,
       id: `herd-${world.slug}`,
+      locale,
     }),
     trace: renderTrace(
       [
         {
           key: 'speed',
-          label: 'Mob speed',
+          label: traceStrings.speedLabel,
           values: sampled.map(frame => frame.mobSpeedMs),
           limit: envelope.maxMobSpeedMs,
         },
         {
           key: 'altitude',
-          label: 'Aircraft height',
+          label: traceStrings.altitudeLabel,
           values: sampled.map(frame => frame.altitudeM),
           limit: envelope.maxAltitudeM,
         },
         {
           key: 'noise',
-          label: 'Received noise',
+          label: traceStrings.noiseLabel,
           values: sampled.map(frame => frame.receivedSplDb),
           limit: envelope.maxReceivedSplDb,
         },
       ],
       {
-        title: `Mob speed (${envelope.maxMobSpeedMs} m/s limit), aircraft height (${envelope.maxAltitudeM} m ceiling), and received noise (${envelope.maxReceivedSplDb} dB limit) across the whole move`,
+        title: `${traceStrings.speedLabel} (${envelope.maxMobSpeedMs} m/s), ${traceStrings.altitudeLabel} (${envelope.maxAltitudeM} m), ${traceStrings.noiseLabel} (${envelope.maxReceivedSplDb} dB)`,
         ticks: last.tick,
       },
     ),
@@ -1168,8 +1319,8 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     scoreBreakdown: report.scoreBreakdown,
     tierSchGCompliant: report.tierSchGCompliant,
     acousticHeadroomDb: report.acousticHeadroomDb,
-    complianceChecks: report.checks,
-    healthFlags: report.healthFlags,
+    complianceChecks: localizedChecks,
+    healthFlags: localizedFlags,
     timeline,
     timelineEntries,
     maneuverCounts,
@@ -1179,6 +1330,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     finalClock: frameSnapshots[frameSnapshots.length - 1]?.clock ?? clockMmSs(totalSeconds),
     maxFrameIndex: Math.max(frameSnapshots.length - 1, 1),
     framesJson: safeInlineJson({
+      v: 2,
       head: world.head,
       mobileHead,
       immobileCount,
@@ -1186,20 +1338,27 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       totalSeconds,
       maxSplDb: envelope.maxReceivedSplDb,
       minStandoffM: envelope.minStandoffM,
-      frames: frameSnapshots,
-      animals: animalRoster,
+      maneuvers: maneuverDict,
+      rows: compactRows,
+      animals: animalRoster.map(a => a.flag
+        ? [a.id, a.role, a.meanSpeedMs, a.peakStress, a.onNewBlock ? 1 : 0, a.flag]
+        : [a.id, a.role, a.meanSpeedMs, a.peakStress, a.onNewBlock ? 1 : 0]),
     }),
     auditJson: safeInlineJson(auditPayload),
     diagrams,
     seed: activeSeed,
     formation,
-    formationName: formationLabel(formation),
+    formationName: localizedFormation(formation, formationLabel(formation), locale),
     randomized: isCustom,
+    locale,
+    baselineDelta,
     lab: {
       formation,
       head: activeHead,
       profile: activeProfile,
       species: activeSpecies,
+      speciesLabel: localizedSpecies(activeSpecies, locale),
+      profileLabel: localizedProfile(activeProfile, locale),
       windMs: activeWindMs,
       slopeDeg: activeSlopeDeg,
       skittishPct: activeSkittishPct,
@@ -1208,17 +1367,20 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
       customized: isCustom,
       formations: ALL_FORMATIONS.map(item => ({
         value: item,
-        label: formationLabel(item),
+        label: localizedFormation(item, formationLabel(item), locale),
         current: item === formation,
       })),
     },
-    tour: buildGuidedTour(world.slug),
-    scenarioGroups: buildScenarioGroups(world.slug),
-    others: scenarios.map(other => ({
-      slug: other.slug,
-      name: other.name,
-      current: other.slug === world.slug,
-    })),
+    tour: buildGuidedTour(world.slug, locale),
+    scenarioGroups: buildScenarioGroups(world.slug, locale),
+    others: scenarios.map((other) => {
+      const c = localizedScenario(other.slug, other.name, other.brief, locale)
+      return {
+        slug: other.slug,
+        name: c.name,
+        current: other.slug === world.slug,
+      }
+    }),
   }
 
   if (isCustom) {
@@ -1230,7 +1392,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions): Pla
     customCache.set(customKey, result)
   }
   else {
-    cache.set(slug, result)
+    cache.set(baseCacheKey, result)
   }
 
   return result

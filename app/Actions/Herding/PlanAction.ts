@@ -59,6 +59,8 @@ export default new Action({
       ? vec(Number(gx), Number(gy))
       : undefined
     const weather = parseWeatherFromRequest(key => request.get(key))
+    const rawFleetMode = String(request.get('fleet_mode') ?? 'single').trim().toLowerCase()
+    const fleetMode: 'single' | 'brace' = rawFleetMode === 'brace' ? 'brace' : 'single'
 
     const result = await planMove({
       farmId: Number(ownedHerd.farm_id),
@@ -67,6 +69,7 @@ export default new Action({
       reason: String(request.get('reason') ?? 'rotation').trim(),
       gate,
       weather,
+      fleetMode,
     })
 
     if (wantsHtml(request)) {
