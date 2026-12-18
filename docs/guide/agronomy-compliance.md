@@ -1,0 +1,106 @@
+# Precision Agronomy & EU Farm Compliance
+
+Open Farming pairs autonomous scouting and targeted treatment with deterministic compliance engines modeled on German and European agricultural law. Every engine runs server-side with zero external dependencies and can be tested interactively at [/playground/agronomy](/playground/agronomy).
+
+## Delta-T spray microclimate (`POST /api/agronomy/weather-window`)
+
+Wet-bulb depression (`Delta-T = T_dry - T_wet`, computed via Stull's empirical wet-bulb formula) determines whether fine spray droplets reach the target leaf or evaporate/drift off-target:
+
+| Delta-T band | Verdict | Operational guidance |
+|---|---|---|
+| `< 2.0 C` | `inversion_drift_risk` (blocked) | High humidity or thermal inversion layer suspends droplets; delay application |
+| `2.0 - 8.0 C` | `optimal` (permitted) | Ideal droplet survival and minimal off-target drift |
+| `8.0 - 10.0 C` | `marginal_evaporation` (permitted with caution) | Use coarse anti-drift nozzles and lower boom/flight height |
+| `> 10.0 C` | `prohibited_evaporation` (blocked) | Rapid evaporation causes poor coverage and vapor drift |
+
+Live field-centroid weather is fetched from Open-Meteo / DWD ICON-D2 behind a sliding-window circuit breaker with a 15-minute cache and a deterministic offline fallback so operations never fail during upstream outages.
+
+## Pollinator protection (`Bienenschutzverordnung` `B1` / `B2` / `B4`)
+
+- **`B1` (bee-hazardous):** Hard-blocked whenever flowering crops, honeydew stands, or flowering weeds are present in the parcel.
+- **`B2` (evening restriction):** Blocked during daytime foraging hours on flowering stands; permitted strictly after daily bee flight ends (post-sunset until 23:00 local time).
+- **`B4` (non-hazardous to bees):** Permitted in any compliant weather window at registered rates.
+
+## Statutory 3-year Spray Journal (`PflSchG §11 Spritzbuch`)
+
+`GET /api/compliance/spray-journal` (JSON or `?format=csv`) exports legally required plant-protection logs (`Datum`, `Schlag`, `Kultur`, `Mittel`, `BVL-Zulassungsnr`, `Aufwandmenge`, `Anwender-Sachkundenachweis`, `Wind`, `Delta-T`, `Gewässerabstand`, `B-Einstufung`, and 3-year `retainUntil` dates) sealed with a SHA-256 digest (`X-Journal-Sha256`) and DDE formula-injection protection.
+
+## Multi-sortie tank-mix & battery mission splitter (`POST /api/agronomy/mission-split`)
+
+Splits large prescriptions (`> 10 ha`) into realistic multi-sortie plans that strictly honor payload tank capacity (L), aircraft battery endurance, and a mandatory `>= 25%` return-to-dock battery reserve.
+
+## Off-grid solar & LiFePO4 dock autonomy (`POST /api/fleet/dock-energy`)
+
+Models 48-hour battery state-of-charge combining solar array Wp, expected sun hours, winter battery-heater load (`< 5 C`), always-on LTE/camera draw, and planned drone recharges. When projected reserve falls below 40% SoC or 30 hours of autonomy, Open Farming automatically flags `throttleNonCriticalFlights: true` to guarantee uninterrupted night-watch security power.
+
+## Livestock compliance: `Wolfsriss` dossier & `HI-Tier` / `VVVO` pasture register
+
+- **`GET /api/security/predator-dossier/{incidentId}`:** Compiles a signed SHA-256 state compensation dossier (`DE-Wolfsriss-Dossier-v1`) linking the tamper-evident `SecurityIncident` chain, proof of wolf-deterrent electric fence voltage (`>= 4.0 kV` baseline), Legal Hold case reference, and livestock counts.
+- **`GET /api/herding/register-export`:** Exports completed rotational grazing moves and herd inventories as CSV/JSON ready for German/EU `HI-Tier` / `VVVO` pasture registers (`Bestandsregister`) and organic grazing logs (`Bio-Weidejournal`).
+
+## HRAC herbicide resistance guard (`POST /api/agronomy/resistance-check`)
+
+Tracks historical HRAC Mode-of-Action groups (`1`, `2`, `3`, `5`, `12`, `15`, `23`) per parcel across seasons and flags consecutive single-MoA applications on high-resistance weeds (`Alopecurus myosuroides` / blackgrass, ryegrass, `Apera`), proposing safe rotation groups.
+
+## Farm-gate nutrient balance (`POST /api/agronomy/nutrient-balance`)
+
+Computes annual and 3-year rolling Nitrogen (kg N/ha) and Phosphate (kg P2O5/ha) balances (`Stoffstrombilanz` / `StoffBilV`) across mineral fertiliser, organic manure (`<= 170 kg N/ha` EU Nitrates cap), legume fixation, and harvest off-take against the `175 kg N/ha` rolling compliance ceiling.
+
+## BBCH 00-99 growth-stage & GDD forecaster (`POST /api/agronomy/bbch-forecast`)
+
+Models crop phenology from accumulated Growing Degree Days for winter wheat, oilseed rape, maize, and orchards, automatically triggering `floweringBeeLockActive: true` during BBCH 61-69 so `BienSchV` pollinator gates engage before any treatment flight.
+
+## Statutory waterway & neighbor drift buffers (`POST /api/agronomy/buffer-check`)
+
+Computes minimum Haversine distances from parcel vertices to mapped waterways (`10 m`), organic neighbors (`10 m`), residential zones (`20 m`), and nature reserves (`20 m`), returning required zero-rate buffer strips and anti-drift nozzle classes (`50%`, `75%`, `90%`).
+
+## Disease & pest infection models (`POST /api/agronomy/disease-risk`)
+
+Deterministic risk scoring (`low`, `moderate`, `high_scout_now`) for Winter Wheat `Septoria tritici`, flowering `Fusarium graminearum` (BBCH 61-69), Potato `Phytophthora infestans` Late Blight, and Oilseed Rape Pollen Beetle (`Rapsglanzkäfer`, BBCH 50-59).
+
+## FAO-56 water balance (`POST /api/agronomy/water-balance`)
+
+Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`), 7-day net deficit, projected plant-available soil water (`nFK` %), and days until moisture stress.
+
+## Farm finance: Gross margin (`Deckungsbeitrag`) & GAP `Öko-Regelungen`
+
+- **`POST /api/agronomy/gross-margin`:** Side-by-side EUR/ha profitability comparison of Conventional Blanket vs. Open Farming Spot-Targeted management, including chemical savings, fuel-pass savings, and own-dock break-even hectares.
+- **`POST /api/agronomy/gap-subsidy`:** Indicative annual EUR/year EU CAP / German GAP `Öko-Regelungen` (`ÖR 1a`, `ÖR 2`, `ÖR 3`, `ÖR 4`, `ÖR 6`) eco-scheme revenue calculator.
+
+## PHI/REI Spray Lockouts, Soil Lab, Spectral Indices & Lot Traceability
+
+- **Pre-Harvest (`Wartezeit` / PHI) & Re-Entry (`Wiederbetretungsfrist` / REI) Lockouts (`GET/POST /api/agronomy/phi-rei`):** Persists statutory EU Reg. (EC) 1107/2009 / `PflSchG` spray intervals per parcel in SQLite. Herding preflight (`POST /api/herding/preflight`) automatically blocks grazing/herding onto REI- or grazing-locked parcels, and harvest lots refuse `cleared_for_sale` status while PHI is active.
+- **Livestock Thermal Welfare (`POST /api/herding/thermal-welfare`):** Computes NRC/NOAA cattle & small-ruminant Temperature-Humidity Index (`THI`) and lamb wind chill, blocking non-emergency midday herding at `THI >= 78` and sizing extra drinking-water demand.
+- **VDLUFA Soil Lab & Liming (`POST /api/agronomy/soil-lab`):** Classifies `P2O5`, `K2O`, and `Mg` into German VDLUFA `Gehaltsklassen A-E`, enforces zero mineral P on Class E (`DueV §4`), and computes texture-specific `CaO` liming rates.
+- **Multispectral Indices & Sentinel-2 Priority Queue (`POST /api/agronomy/spectral`):** Computes `NDVI`, `NDRE`, `NDWI`, `EVI`, and `SAVI` per parcel zone and ranks abrupt inter-pass drops for urgent drone dispatch.
+- **`Wildschaden` & Hail Claim Dossier (`POST /api/agronomy/damage-claim`):** Calculates net EUR crop loss from drone-measured damaged polygons, tracks Germany's strict 7-day statutory `BJagdG §34` reporting deadline, and seals the dossier with SHA-256.
+- **EU EC 178/2002 Seed-to-Silo Lot Traceability (`GET/POST /api/agronomy/lots`):** Hash-chained harvest, silo-intake, quality-lab, and buyer-delivery ledger with automatic PHI verification.
+- **Zero-Hallucination Morning Briefing (`POST /api/agronomy/briefing`):** Synthesizes cited operational guidance strictly from verified safety, spray, THI, disease, irrigation, and storage engines.
+
+## Veterinary Withdrawals, Grazing, Seeding, Tank-Mix, Water Quotas & EUDR
+
+- **Veterinary Medicine & Antibiotic Withdrawal (`GET/POST /api/herding/veterinary`):** Persists German `TAMG` / EU Reg. 2019/6 veterinary treatment records (`Abgabebeleg`), blocks milk-tank release (`Wartezeit Milch`) and slaughter dispatch (`Wartezeit Fleisch`) while withdrawal is active, and computes 6-month antibiotic therapy frequency (`Therapiehaeufigkeit`).
+- **Rotational Grazing & Stocking Density (`POST /api/herding/grazing-plan`):** Computes available paddock grazing days from dry-matter cover, `GVE/ha`, `DueV` 170 kg N/ha compliance, and optimal next-paddock move dates.
+- **Variable-Rate `TKG` Seeding (`POST /api/agronomy/seeding-plan`):** Calculates exact `kg/ha`, multi-zone soil adjustments, seed bag count, and EUR cost from target plants/m^2, germination %, and field emergence loss.
+- **Tank-Mix `WALES` & JKI Nozzles (`POST /api/agronomy/tank-mix`):** Flags incompatible mixtures (such as copper + mineral oil or low-pH sulfonylurea hydrolysis), prescribes water conditioning (AMS / citric acid), emits `WALES` mixing order, and selects JKI 50/75/90% anti-drift nozzles.
+- **Water Abstraction Permit Quota (`GET/POST /api/agronomy/water-permits`):** Persists seasonal `m^3` irrigation withdrawals against the holding's `Wasserrechtliche Erlaubnis` ceiling, alerting at 80%/95% and blocking above 100% with RFC 9457 `application/problem+json`.
+- **EU EUDR 2023/1115 DDS & Soil Carbon (`POST /api/agronomy/eudr-carbon`):** Emits SHA-256 sealed deforestation-free geolocation due-diligence statements and regenerative SOC sequestration estimates.
+- **Orchard & Vineyard Chill/Frost Protection (`POST /api/agronomy/orchard-frost`):** Tracks `< 7.2 C` winter chill hours and sizes spring frost countermeasures (drone inversion mixing, overhead frost sprinklers in `mm/h` & `m^3`, or paraffin candles/ha).
+
+## Slurry Spreading (`DueV §6`), Crop Rotation (`GAEC 7`), Grain Drying, Silage & Dairy Bulk-Tank
+
+- **Live `DueV §6` Slurry Spreading Gate (`POST /api/agronomy/slurry-gate`):** Enforces autumn/winter blocking periods (`Sperrfrist`), the mandatory 1-hour bare-arable incorporation deadline (`Einarbeitungsfrist`), strip-hose/injection mandates, frozen/snow/waterlogged bans, steep-slope waterway buffers (`>= 10%`), and ammonia volatilization advisories.
+- **Multi-Year Crop Rotation & `GAEC 7` Guard (`POST /api/agronomy/crop-rotation`):** Audits 4-to-6-year parcel crop sequences for oilseed rape clubroot (`Kohlhernie`), sugar-beet cyst nematode, potato carryover, wheat-after-maize *Fusarium* risk, and EU `GAEC 7` (`GLOEEZ 7`) eligibility.
+- **Grain Drying & Psychrometric `EMC` Aeration (`POST /api/agronomy/grain-drying`):** Computes wet-to-dry shrinkage (`Trocknungsschwund`), thermal drying kWh/EUR cost, and ambient aeration safety (blocking aeration when ambient air equilibrium moisture exceeds stored grain moisture).
+- **Silage Clamp (`Fahrsilo`) & Biogas Yield (`POST /api/agronomy/silage-biogas`):** Checks compaction density (`>= 220 kg DM/m^3`), weekly feed-out face advance (`>= 1.5 m/wk` winter, `>= 2.5 m/wk` summer), and biogas `CH4` Nm^3 + CHP electrical kWh output.
+- **Cold-Chain Dairy Bulk-Tank Pickup Gate (`POST /api/herding/dairy-tank`):** Verifies EU Reg. 853/2004 `SCC`/`TBC` ceilings, freezing point (wash-water detection), `<= 6 C within 2h` cooling curve, and active TAMG veterinary milk withdrawal locks before clearing dairy tanker pickup.
+
+## Greenhouse CEA, Apiary, Organic Bio-VO, Hofladen Recall, Drainage, TMR & Parametric Insurance
+
+- **Greenhouse / CEA `VPD` & Botrytis Guard (`POST /api/agronomy/greenhouse-vpd`):** Computes leaf-to-air Vapor Pressure Deficit (`VPD kPa`), Botrytis dew-point margin (`< 1.5 C`), and `CO2` dosing vs. roof-vent efficiency.
+- **Apiary `Varroa` & Pollinator Coordination (`POST /api/agronomy/apiary`):** Evaluates daily Varroa mite drop, organic formic/oxalic acid windows, and 48-hour advance beekeeper (`Imker`) spray notices.
+- **EU Organic Certification (`EU Bio-VO 2018/848`) & `FiBL` Audit (`POST /api/agronomy/organic-audit`):** Tracks 24/36-month conversion timelines, blocks non-organic synthetic substances, and checks conventional-neighbor drift buffers.
+- **Farm-Shop (`Hofladen`) `LMIV` 14-Allergen & Lot Recall (`POST /api/agronomy/hofladen-recall`):** Builds EU Reg. 1169/2011 allergen-emphasized labels with `MHD` dates and 1-click SHA-256 recall manifests.
+- **Tile-Drainage Nitrate (`EU 50 mg/L`) & Controlled Weir (`POST /api/agronomy/drainage-nitrate`):** Evaluates subsurface nitrate leaching, autumn `Nmin` catch-crop need, and weir retention.
+- **Precision `TMR` Feed Ration & Enteric `CH4` (`POST /api/herding/feed-ration`):** Checks `SARA` acidosis (`NDF < 28%`), protein excess, `g CH4 / kg ECM`, and 3-NOP (`Bovaer`) CO2e savings.
+- **Parametric Weather-Index Insurance (`POST /api/agronomy/parametric-insurance`):** Computes drought-deficit and flowering heat-day payout triggers sealed with SHA-256.

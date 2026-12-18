@@ -1,0 +1,73 @@
+# Integrations, Live Streams, Team Access & Parcel Imports
+
+Open Farming connects cleanly with European farm portals (`InVeKoS`, `FIONA`, `ELAN`, `iBALIS`), VdS alarm control rooms, Agrirouter / FMIS software, and multi-person farm teams without exposing raw database credentials or weakening multi-tenant isolation.
+
+## IACS / InVeKoS GeoJSON & KML parcel import (`/dashboard/fields`)
+
+Paste or post a GeoJSON `Polygon` / `FeatureCollection` or KML `<Polygon>` to `POST /api/dashboard/fields/import-geo`. The importer:
+
+1. Validates WGS84 bounds and rejects self-intersecting (bowtie) geometries or oversized vertex rings (`> 500` vertices).
+2. Computes geodesic parcel area in hectares and WGS84 centroid coordinates.
+3. Projects the boundary into normalized `[0..1]` field space for Open Farming maps, survey previews, and herding corridors.
+
+## Holding-scoped Live Operations Stream (`GET /api/stream/holding`)
+
+Authenticated holding owners can subscribe to a zero-dependency Server-Sent Events (SSE) stream delivering real-time security alerts, operating mode changes, Emergency Fleet Halts, and herding state changes.
+
+- Supports `Last-Event-ID` reconnect replay from a bounded 50-event per-holding ring buffer.
+- Emits 25-second `: keep-alive` comments for rural LTE NAT traversal.
+- Enforces a cap of 25 concurrent streams per holding (`HTTP 429` if exceeded).
+
+## Signed outbound webhooks (`/dashboard/integrations`)
+
+Register HTTPS webhooks via `POST /api/integrations/webhooks` for events including `incident.created`, `incident.escalated`, `emergency.halt`, `security.mode_changed`, `flight.completed`, `prescription.ready`, `herd_move.aborted`, and `sensor.offline`.
+
+- **SSRF protection:** Rejects non-HTTPS, loopback (`127.0.0.1`, `::1`), RFC 1918 (`10/8`, `172.16/12`, `192.168/16`), link-local (`169.254/16`), `.local`, and `.internal` URLs.
+- **HMAC-SHA256 dual-secret rotation:** Signs every payload with `X-OpenFarming-Timestamp` and `X-OpenFarming-Signature: v1=<hex>[,v1_prev=<hex>]` so receivers can rotate secrets with zero downtime.
+- **Automatic circuit-breaker pause:** Endpoints failing 5 consecutive deliveries are automatically paused with a recorded reason in the delivery ledger.
+
+## Scoped machine API keys (`of_live_...`)
+
+Mint least-privilege machine tokens from `/dashboard/integrations` or `POST /api/account/api-keys` scoped to `edge:ingest`, `fmis:read`, `prescriptions:read`, `security:read`, `calendar:read`, or `fleet:read`. Only the display prefix and SHA-256 hash are stored; rotation preserves a 60-minute overlap grace window for unattended edge docks.
+
+## Multi-user farm team delegation (`/dashboard/team`)
+
+Grant explicit, optional field-scoped and time-bounded roles to collaborators:
+
+| Role | Permitted operations |
+|---|---|
+| `owner` | Full holding administration |
+| `co_manager` | Fields, flights, detections, herding authorisation, security, sustainability, fleet |
+| `agronomist` | Read fields & sustainability, triage detections, download signed prescriptions |
+| `contractor` | Field-scoped read access to flights, signed ISOXML prescriptions, and fleet summary |
+| `night_watch` | Security console read/respond and Fleet Emergency Halt |
+
+## OpenAPI 3.1 explorer (`/api-docs`)
+
+Visit [/api-docs](/api-docs) or fetch `GET /api/openapi.json` (`ETag` cached) for the complete machine-readable HTTP contract.
+
+## Crash-safe SQLite persistence & scoped Bearer auth
+
+All operational registries (webhooks, delivery receipts, alert routing, scoped `of_live_...` API keys, delegated team grants, Kitzrettung rescue confirmations, `Idempotency-Key` records, and job heartbeats) persist in `operational_kv_store` (`0000000167-create-wave6-operational-tables.sql`) so state survives deploys and restarts cleanly.
+
+Machine clients authenticate directly with `Authorization: Bearer of_live_...` or `X-API-Key: of_live_...` on `POST /api/security/triggers` (`edge:ingest`), `GET /api/security` (`security:read`), `GET /api/prescriptions/{fieldId}/isoxml` (`prescriptions:read`), `GET /api/fleet/summary` (`fleet:read`), and `GET /api/calendar/holding.ics` (`calendar:read`), receiving standard `X-RateLimit-*` quota headers.
+
+## EU U-Space (ED-269) & First-Responder (`Feuerwehr`) emergency passes
+
+- **`POST /api/security/uspace-check`:** Evaluates EUROCAE ED-269 European U-Space geographical zone JSON (`PROHIBITED`, `REQ_AUTHORISATION`, `CONDITIONAL`) against flight coordinates and reports maximum AGL ceilings.
+- **`POST /api/security/emergency-pass` & `GET /api/security/emergency-pass/{token}`:** Issues a 4-hour HMAC-signed pass for fire brigades (`Feuerwehr`), emergency vets, or police displaying gate GPS coordinates, fire-cistern/hydrant locations, `ADR`/`GHS` chemical-store hazards, and LiFePO4 dock electrical isolation switch placement.
+
+## Flight black-box logbook & Regional Rural-Watch advisories
+
+- **`GET/POST /api/fleet/blackbox`:** Ingests post-flight drone/rover telemetry summaries (accepting `edge:ingest` scoped API keys), flags voltage sag (`> 0.35 V/cell`), ESC thermal delta (`> 14 C`), RMS vibration (`> 35 m/s^2`), and RTK fix loss (`> 15%`), and seals SHA-256 `EASA AMC1 UAS.SPEC.050` logbook records in SQLite.
+- **`GET/POST /api/security/regional-advisory`:** Privacy-preserving neighborhood advisory network coarsening farm coordinates into precision-5 Geohash cells (~4.9 km, querying 9-cell neighborhoods) with automatic PII redaction and 7-day SQLite TTL.
+
+## Zero-Trust Edge Hardware, Battery ADR UN3481 & Maschinenring Tickets
+
+- **Zero-Trust Edge Onboarding (`GET /api/security/devices`, `POST /api/security/devices/bootstrap`, `/enroll`, `/rotate`):** Replaces static shared secrets with 15-minute single-use `of_boot_...` bootstrap tokens, Ed25519 challenge-response proof of possession, SHA-256 SPKI fingerprint pinning, dual-key rotation grace windows, and instant revocation.
+- **LiPo Battery SoH & ADR UN3481 Manifest (`POST /api/fleet/battery-adr`):** Predicts pack State-of-Health from cycle count, measured capacity, and cell internal resistance (`mOhm`), blocks swollen/damaged packs under ADR SV 376, and emits an ADR Special Provision 188 / UN3481 road-transport manifest.
+- **Maschinenring Contractor Work Tickets (`GET/POST /api/fleet/contractor-tickets`, `POST /api/fleet/contractor-tickets/complete`):** Dispatches scoped custom-contractor jobs, verifies geotagged completion with SHA-256 proof-of-work receipts, and exports formula-safe CSV billing sheets.
+- **Agri-PV & `EPEX SPOT` Energy Optimizer (`POST /api/fleet/energy-optimize`):** Schedules deferrable farm electrical loads (drone docks, grain dryers, pumps, cold stores) into cheapest PV surplus and hourly EPEX SPOT slots while preserving a >= 40% emergency security UPS reserve.
+- **Native Desktop & iOS Parity (`resources/native/openfarm-client.ts`, `resources/native/mobile/Briefing.stx`):** Native apps fetch live cited morning briefings, PHI/REI & TAMG clearances, anonymized Regional Watch advisories, and 4-hour Feuerwehr emergency passes.
+- **ISOBUS Machinery Efficiency (`POST /api/fleet/machinery-efficiency`):** Evaluates tractor wheel slip (> 15%), CTIS field tire-pressure reduction, idle ratio, and combine sieve/walker grain loss (> 1.5% EUR/ha impact).
+- **Multi-Field Swarm Route & Crosswind Track Planner (`POST /api/fleet/swarm-route`):** Sequences multi-field drone visits via nearest-neighbor + 2-opt TSP refinement, estimates battery swaps, and computes crosswind-aligned track headings.

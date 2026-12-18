@@ -87,14 +87,19 @@ thermal triggers, hardware privacy masks and encrypted alerting.
 | Weatherproof dock with UPS | Required for unattended dusk-to-dawn verification flights and power-cut resilience | See [docks](/build/docks) | | €2,000 DIY to €40,000 |
 | Tamper-evident signage | Mandatory visible video-monitoring notices at every yard and gate entry | Local safety print supplier | Local safety print supplier | €20 to €60 |
 
-### In-house software
+### In-house software (implemented in OpenFarming)
 
 | Component | Job | Replaces |
 |---|---|---|
-| Perimeter trigger ingest | Filters gate sensor events by working-hours schedule and person/vehicle classifier so foxes and wind do not wake the farm | Proprietary VMS per-camera licence |
-| Geofence & privacy mask pipeline | Enforces property-line flight polygons and clips/masks neighbouring ground and roads before clips are written | Manual redaction |
-| Encrypted alert & evidence vault | Pushes signed alerts (push, SMS, email or webhook to a security control centre) with automatic TTL purge | Cloud NVR subscription |
-| Access & retention audit log | Records who viewed or exported each clip and proves automatic deletion after expiry | Spreadsheet compliance logs |
+| Multi-sensor fusion engine (`app/Support/security/fusion.ts`) | Corroborates independent gate, thermal, mmWave radar, fence-energiser, RTK tamper, diesel ultrasonic, and fire-thermal triggers using noisy-OR fusion and tiered escalation (Tier 1 quiet log, Tier 2 alert, Tier 3 active dispatch) | Proprietary VMS per-camera licence |
+| Authorized presence & delivery passes (`AuthorizedPresence`) | Matches worker BLE/phone beacons, family vehicles, and scheduled time-boxed delivery passes (such as 04:30 milk tankers) to suppress nuisance alarms cleanly | Manual alarm arming/disarming |
+| Operating modes (`working_day`, `night_armed`, `harvest_rush`, `lambing_calving`, `away_holiday`) | Adapts arming sensitivity, acoustic caps, and night verification behaviour to the farm's real seasonal calendar | Static rigid alarm schedules |
+| All-weather air + `OFR-1` ground fallback | Automatically hands verification off to the LiDAR-equipped `OFR-1` rover during dense fog, storm winds, or inside covered machinery sheds and hay barns | Weather-grounded single-mode patrol |
+| Jamming, power-cut & heartbeat watchdog (`MonitorSecurityHeartbeats`) | Flags simultaneous mains-power loss and RF/cellular link loss as Critical Jamming while holding aerial launch to prevent spoofed off-boundary flight | Unmonitored single-SIM alarms |
+| Geofence, GDPR privacy mask & Legal Hold vault (`app/Support/security/privacy.ts`) | Enforces property-line polygons, computes signed zone digests, exports SHA-256 chain-of-custody manifests for police/insurers, and purges expired clips automatically (`PurgeExpiredSecurityClips`) unless placed under Legal Hold | Cloud NVR subscription and manual redaction |
+| Cooperative Rural Watch advisories | Emits privacy-stripped regional pattern alerts (no farm names, faces, plates, or coordinates) so neighbouring holdings can watch for the same theft vector | Fragmented WhatsApp rumours |
+| Security Console & Deterministic Playground | Manage modes, sensors, passes, permits, Legal Holds, silent readiness drills, Island Mode snapshots, and Fleet Emergency Halt at [/dashboard/security](/dashboard/security), or inspect 12 live cyber-physical scenarios at [/playground/security](/playground/security) | Opaque vendor black-box controllers |
+| Cyber-physical safety & resilience stack | GNSS anti-spoofing, NTRIP anchor checks, MAVLink v2 + Ed25519 mission signing, dock BMS thermal-runaway isolation, `ISO 18497` rover safety + air-ground deconfliction, barn life-support sub-minute escalation, silent duress PIN, asymmetric Passkey step-up, and C2PA origin provenance | Unverified single-layer alarms |
 
 ### Legal constraints
 

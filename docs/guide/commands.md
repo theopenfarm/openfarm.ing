@@ -89,6 +89,47 @@ Generates `public/robots.txt`, `public/sitemap.xml`, and `public/sitemap-pages.x
 ./buddy herding:sim [--scenario <slug>] [--ticks <n>] [--json]
 ```
 
+## security:ops
+
+```bash
+./buddy security:ops
+```
+
+Seeds realistic baseline perimeter sensors, delivery passes, and SORA/GDPR
+permits for any holding without them, evaluates each holding's cyber-physical
+readiness drill score, runs GDPR retention clip purging (skipping active Legal
+Holds), and checks sensor heartbeats.
+
+## ops:audit
+
+```bash
+./buddy ops:audit
+```
+
+Audits every holding for active spray PHI/REI lockouts, active TAMG veterinary
+milk/meat withdrawals, Ed25519 edge hardware keys exceeding the 180-day rotation
+SLA, seasonal water-abstraction permit utilization >= 80%, holding audit-chain
+integrity, and aggregated CSP violation buckets.
+
+## db:stats
+
+```bash
+./buddy db:stats
+```
+
+Inspects SQLite database file size, WAL size, page/freelist counts, and
+`operational_kv_store` row counts per namespace, recommending `./buddy db:backup`
+when WAL exceeds 64 MiB or freelist fragmentation exceeds 20%.
+
+## i18n:audit
+
+```bash
+./buddy i18n:audit
+```
+
+Verifies EN/DE/NL translation key parity and `{placeholder}` consistency across
+`resources/translations/{en,de,nl}.json`.
+
 Runs the deterministic herding controller against the six modelled paddock
 scenarios and prints welfare and completion metrics.
 

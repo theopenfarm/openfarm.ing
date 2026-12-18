@@ -86,14 +86,16 @@ and perimeter trigger cameras.
 | Perimeter thermal or IR cameras | Trigger flights only when an intrusion is actually present | [Reolink](https://reolink.com), [Axis](https://www.axis.com) | [B&H](https://www.bhphotovideo.com) | €150 to €600 each |
 | Dock with weather station | Required for unattended dusk-to-dawn response | See [docks](/build/docks) | | €2,000 DIY to €35,000 |
 
-### In-house software
+### In-house software (implemented in OpenFarming)
 
 | Component | Role |
 |---|---|
-| Perimeter trigger ingester | Consumes camera/sensor alerts, applies property-line geofence filters, and deduplicates events |
-| Verification classifier | Separates predators and raiding wildlife from livestock, dogs, and farm staff on thermal frames |
-| Non-lethal cue scheduler | Selects varied approach bearings, directional acoustic patterns, and spotlight pulses while enforcing the hard standoff floor |
-| Compliance & audit logger | Stores trigger timestamps, GPS track, minimum standoff maintained, cue used, and departure confirmation per event |
+| Multi-sensor perimeter & fence fusion (`app/Support/security/fusion.ts`) | Combines fence-energiser voltage drops, thermal detections, acoustic nodes, and guardian-dog collar telemetry to suppress noise and avoid false alarms on farm animals |
+| Livestock Guardian Dog (HSH) awareness | Recognizes registered farm guardian dogs (`guardian_collar`), treats their alerts as predator corroboration, and never triggers deterrent cues against working dogs |
+| Closed-loop anti-habituation planner (`app/Support/security/deterrence.ts`) | Rotates approach bearing and sensory cues (modulated spotlight, directional acoustic burst, varied presence) based on logged departure outcomes while enforcing hard standoff floors |
+| Lambing & Nachtruhe acoustic shaping | Mutes loud acoustics in `lambing_calving` mode, steers directional cones away from neighbour quiet-zone sectors, and applies wind-aware dB reductions between 22:00 and 06:00 |
+| Protected-species & seasonal guardrails | Blocks active deterrence on strictly protected species (such as wolves under `BNatSchG`) unless an explicit written regional permit is recorded, and applies spring breeding-season caps |
+| Security Console & Playground | Inspect and simulate wolf, wild boar, hay-barn fire, fog rover fallback, and delivery-pass scenarios at [/playground/security](/playground/security) and manage live holding rules at [/dashboard/security](/dashboard/security) |
 
 ### Legal constraints
 

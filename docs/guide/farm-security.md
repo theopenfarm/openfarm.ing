@@ -1,0 +1,146 @@
+# Farm and property security
+
+Open Farming's Property Security System turns the same docked drones, `OFR-1`
+ground rovers, and thermal perimeter sensors used for daytime agronomy into a
+privacy-first, legally bounded farm protection layer. It covers intrusion
+verification, rural asset theft (RTK domes, diesel, copper, machinery,
+livestock), non-lethal predator deterrence, spontaneous hay-barn fire detection,
+barn life-support failures, and jamming resilience.
+
+> **Interactive simulator:** Inspect all 12 deterministic scenarios running live
+> through the production fusion, standoff, and compliance engines at
+> [openfarm.ing/playground/security](https://openfarm.ing/playground/security).
+> Manage a holding's armed modes, delivery passes, SORA/GDPR permits, Legal
+> Holds, readiness drills, and Fleet Emergency Halt at `/dashboard/security`.
+
+## Architecture overview
+
+```
+  Perimeter, Asset & Barn Sensors (24 kinds: thermal, gate, fence kV,
+  diesel ultrasonic, RTK tamper, copper loop, hay fire, barn CO2/airflow,
+  dock BMS, chemical store, wash bay, guardian-dog collars, passive RF)
+                                |
+                                v
+  +-------------------------------------------------------------------+
+  |  Multi-Sensor Fusion Engine  (app/Support/security/fusion.ts)     |
+  |  - Authorized presence & delivery-pass suppression                |
+  |  - Livestock Guardian Dog (HSH) exclusion & corroboration         |
+  |  - Noisy-OR probability fusion + multi-modality bonus             |
+  |  - Weather / indoor / permit platform routing (Drone / OFR-1)     |
+  +-------------------------------------------------------------------+
+          |                       |                        |
+          v                       v                        v
+  Observation-Only        Non-Lethal Wildlife      GDPR Evidence Vault
+  Human Standoff          Deterrence               & Resilience Stack
+  (GewO sec. 34a)         (deterrence.ts)          (privacy.ts / resilience.ts)
+  - >= 30 m / 35 m AGL    - Cue & bearing rotate   - Hardware masks + digest
+  - Zero pursuit          - Nachtruhe dB shaping   - 72 h TTL auto-purge
+  - Human escalation      - Protected-species gate - Legal Hold + SHA-256 chain
+```
+
+## Context-aware farm operating modes
+
+Static residential alarm schedules fail on working farms: a combine returning at
+23:30 during harvest is normal, whereas an unknown van at the diesel bay at
+02:15 is not, and lambing paddocks require quiet predator protection. Five
+presets in `app/Support/security/modes.ts` govern arming sensitivity:
+
+| Mode | Yard motion | Critical assets (fire, RTK, fuel, barn, chem, fence) | Maternity quiet cues | Auto-escalate Tier 3 |
+|---|---|---|---|---|
+| `working_day` | Suppressed (silent diary) | Always armed | No | Critical life-safety/fire only |
+| `night_armed` | Active perimeter fusion | Always armed | No | Yes |
+| `harvest_rush` | Allows after-hours allowlisted harvest traffic | Always armed | No | Yes |
+| `lambing_calving` | Active perimeter fusion | Always armed | Yes (0 dB acoustics; visual cues only) | Yes |
+| `away_holiday` | Heightened sensitivity + randomized patrols | Always armed | No | Yes (immediate control room / backup) |
+
+## Multi-sensor fusion and threat taxonomy
+
+A single motion floodlight or lone camera blob produces false alarms on foxes
+and wind-blown branches until nobody checks alerts. `fuseSecurityTriggers()`
+correlates independent sensor modalities with noisy-OR fusion:
+
+- **Single low-confidence trigger** on a non-critical sensor stays **Tier 1** (silent diary review; never wakes the farmer or launches an aircraft).
+- **Corroborated multi-sensor trigger** (e.g., gate contact + yard thermal + ultrasonic fuel drop) receives a multi-modality corroboration bonus and escalates to **Tier 2** (farmer critical alert) or **Tier 3** (guaranteed-ACK ladder + VdS EN 50518 control room).
+- **Life-safety and catastrophic hazards** (`fire_hotspot`, `barn_life_support`, `battery_thermal_runaway`, `duress_coercion`, `chemical_breach`) bypass quiet hours and escalate straight to **Tier 3** even from `working_day`.
+
+### Supported sensor and threat categories
+
+| Domain | Sensor kinds (`SecuritySensor.kind`) | Threat kinds (`SecurityIncident.threat_kind`) | Verification platform |
+|---|---|---|---|
+| Yard & perimeter | `thermal_camera`, `gate_contact`, `seismic_radar`, `acoustic_node`, `camera_tamper` | `intruder`, `vandalism`, `gate_stuck_open` | Drone (30 m standoff) or `OFR-1` in fog/wind |
+| Rural asset theft | `fuel_ultrasonic`, `rtk_tamper`, `copper_loop`, `machinery_tracker`, `chemical_store` | `theft_fuel`, `theft_rtk`, `theft_machinery`, `chemical_breach` | Dual air+ground or drone standoff |
+| Predators & stock | `fence_energiser`, `guardian_collar`, `thermal_camera`, `acoustic_node` | `predator`, `fence_fault`, `theft_livestock` | Drone non-lethal cues + herd containment suggestion |
+| Fire & barn life-support | `fire_thermal`, `barn_life_support`, `silo_thermal`, `slurry_gas`, `water_trough` | `fire_hotspot`, `barn_life_support` | Dual air+ground (`OFR-1` inside barn aisle + drone roof watch) |
+| Biosecurity & irrigation | `wash_bay`, `irrigation_valve` | `biosecurity`, `irrigation_sabotage` | Fixed + drone span inspection |
+| Cyber-physical & airspace | `battery_bms`, `dock_tamper`, `ups_power`, `rf_spectrum`, `adsb_flarm` | `battery_thermal_runaway`, `jamming`, `gnss_spoof`, `power_cut`, `rogue_drone`, `duress_coercion` | Aerial held (`fixed_only` + out-of-band alert) |
+
+## Authorized presence, delivery passes, and guardian dogs
+
+False alarms erode trust faster than missed alerts. The `AuthorizedPresence`
+model lets a holding allowlist known people, vehicles, and working animals:
+
+- **Scheduled delivery passes (`delivery_pass`):** Issue time-boxed, gate-scoped passes for recurring early-morning visits (such as a 04:30-05:15 milk tanker). Matching triggers suppress alarms and drone launches while recording a clean diary entry.
+- **Staff beacons, farm vehicles, and contractor passes (`staff_fob`, `farm_vehicle`, `contractor_pass`):** Allow harvest traffic and scheduled vets without disarming critical assets.
+- **Livestock Guardian Dog (HSH) protection (`guardian_dog`):** Registered guardian dogs (Kangal, Pyrenäenberghund, Maremmano) wearing a collar beacon are never deterred. When a guardian dog alerts alongside a perimeter thermal or acoustic predator trigger, the system treats the dog's alert as corroboration while locking deterrent cues clear of the dog.
+
+## Non-negotiable legal and ethical boundaries
+
+### 1. Humans: observation-only standoff (`GewO §34a`)
+
+In `app/Support/security/deterrence.ts`, any encounter classified as `human` is
+hard-locked in software:
+
+- `observationOnly: true`, `pursuitAllowed: false`, `spotlightAllowed: false`, `maxSpeakerSplDb: 0`.
+- Hard minimum standoff floor: **30 m horizontal** and **35 m AGL** (inflated automatically by `3x hAcc` if positioning degrades).
+- Flight paths and camera fields of view are hard-clipped inside the holding's registered property boundary.
+- Escalation to police or a licensed security guard belongs strictly to a human operator or contracted VdS control room.
+
+### 2. Wildlife and predators: strictly non-lethal (`BNatSchG` & `Nachtruhe`)
+
+- **Zero physical contact:** No projectiles, chemical agents, or dive maneuvers.
+- **Closed-loop anti-habituation:** Rotates sensory cues (`modulated_spotlight_sweep`, `directional_bioacoustic`, `varied_bearing_presence`, `low_freq_rotor_pulse`) and approach bearings based on historical departure times so predators and wild boar do not habituate.
+- **Protected-species gate:** Strictly protected species (such as wolves under German `BNatSchG`) default to `standoff_observation_only` unless an explicit written regional permit is recorded in `SecurityPermit`.
+- **Neighbour acoustic shaping (`Nachtruhe`):** Between 22:00 and 06:00, directional speaker headings avoid registered residential `quiet_zones` sectors and apply wind-aware dB reductions.
+
+### 3. Privacy-by-design and GDPR (`Art. 6(1)(f)` & `BDSG §4`)
+
+- **Property-line privacy masks:** Public roads, footpaths, and neighbouring homes are stored as `privacy_masks` polygons on `PerimeterZone`, hashed into a signed `zoneDigestSha256`, and masked out before storage.
+- **Automatic retention purge:** `PurgeExpiredSecurityClips` runs hourly (`app/Scheduler.ts`), erasing raw trigger payloads and media references past `retention_expires_at` (default 72 hours) and writing a SHA-256 deletion receipt onto the audit chain.
+- **Legal Hold & tamper-evident export:** Operators can freeze any incident under **Legal Hold** with a police or insurer case reference, exempting it from automatic purge, and export a signed SHA-256 chain-of-custody manifest (`GET /api/security/incidents/{id}/evidence`) with optional C2PA hardware origin provenance claims.
+
+## Operational resilience and human-factor controls
+
+- **Fleet-Wide Emergency Halt (`POST /api/emergency/halt`):** Instant, zero-friction kill switch (explicitly exempted from step-up authentication) that atomically aborts active herding moves, cancels scheduled flights, pauses active capabilities, and logs an immutable halt event.
+- **Asymmetric Passkey Step-Up (`evaluateSecurityStepUp`):** Disarming `away_holiday`, editing privacy masks or geofences, releasing a Legal Hold, or exporting police evidence requires fresh Passkey/TOTP re-verification (within 5 minutes).
+- **Silent Duress / Coercion Code (`POST /api/security/duress-check`):** If coerced into disarming, entering the duress PIN displays an indistinguishable "Disarmed" response locally while silently raising a Tier 3 `duress_coercion` incident and locking recent evidence under Legal Hold.
+- **Offline "Island Mode" Edge Sync (`GET /api/security/island-snapshot`):** Exports a signed 24-hour snapshot of the active mode, delivery passes, and privacy mask digest so the local edge hub survives severed fiber and jammed LTE.
+- **Guaranteed-ACK Escalation Ladder:** Unacknowledged critical incidents step automatically from Critical Push (0 s) -> SMS (+45 s) -> Voice Call (+90 s) -> Backup Contact (+150 s) -> LoRaWAN Neighbour Relay (+180 s) -> VdS EN 50518 Control Room (+210 s), issuing a cryptographic ACK receipt when confirmed.
+- **Weekly Silent Readiness & Chaos Drill (`RunSecurityReadinessDrill`):** Runs every Sunday at 03:00 (and on demand via `POST /api/security/readiness-drill`) to audit dock UPS reserve, dual-SIM/LoRaWAN failover, electric fence baseline voltage, privacy-mask digest, SORA permit expiry (`< 30 days` warning), and TPM2/OTA integrity without waking neighbours.
+- **Privacy-Preserving Cooperative Rural Watch:** Emits district-level pattern advisories quantized to 10-15 km grid cells and 15-minute buckets with `k >= 2` anonymity and zero farm names, coordinates, or imagery.
+
+## Deterministic Security Playground (12 scenarios)
+
+Every scenario at `/playground/security/<slug>` runs the exact production modules (`fusion.ts`, `deterrence.ts`, `privacy.ts`, `securitymap.ts`) with deterministic outputs:
+
+| Slug | Category | What it proves |
+|---|---|---|
+| `yard-intruder-diesel` | `asset_theft` | Multi-sensor gate + thermal + diesel siphon -> Tier 3 + 30 m observation-only standoff |
+| `wolf-lambing-paddock` | `predator` | Guardian dog collar corroboration without deterring the dog + quiet Lambing Mode visual cue |
+| `boar-fence-breach` | `predator` | Electric fence 0.4 kV drop + anti-habituation bearing rotation + `Nachtruhe` neighbour cone |
+| `authorized-milk-tanker` | `intrusion` | Scheduled 04:30-05:15 delivery pass suppresses alarm and keeps dock idle |
+| `barn-hay-fire` | `hazard` | 74 C internal hay bale hotspot -> dual `OFR-1` barn aisle + exterior drone roof watch |
+| `fog-rover-fallback` | `resilience` | RTK dome tamper in 80 m freezing fog -> automatic `OFR-1` LiDAR rover handoff |
+| `jammer-sabotage` | `resilience` | Mains power loss + cellular drop -> Critical Jamming alert with aerial launch held |
+| `gnss-spoof-ntrip-drift` | `resilience` | SDR GNSS vs. IMU divergence + NTRIP drift -> inertial/optical hold and margin inflation |
+| `dock-battery-thermal-runaway` | `hazard` | 6S LiPo cell delta + VOC/H2 gas -> charger contactor open + battery serial quarantine |
+| `rogue-drone-adsb-yield` | `intrusion` | Unauthorized third-party scout drone -> passive legal Remote ID log, farm fleet held |
+| `barn-ventilation-life-support` | `hazard` | 03:20 poultry barn CO2 / airflow failure -> bypasses quiet hours, fires escalation ladder + `OFR-1` |
+| `chemical-bunker-breach` | `asset_theft` | Forced chemical/ammonium-nitrate store entry -> Tier 3 precursor escalation + 30 m standoff |
+
+## Related pages
+
+- [Cyber-physical and hardware security](/guide/cyber-physical-security)
+- [Perimeter and intruder detection](/features/intruder-detection)
+- [Non-lethal protection](/features/non-lethal-protection)
+- [HTTP API reference](/guide/api)
+- [The farmer console](/guide/dashboard)

@@ -161,3 +161,16 @@ When any safety input opens:
 | Battery cycle count, BMS cell-balance health and charger log | Battery cassette serial number |
 | Maintenance log: brake pad/torque check, fastener torque, IP65 gasket check | Chassis serial number |
 | Prescription input digest and ground as-applied / ground-truth record | Field and pass |
+
+## Cyber-physical software interlocks and air-ground coordination
+
+Implemented in `app/Support/security/rover-safety.ts` alongside the hardwired
+`ISO 13849-1` safety relay:
+
+- **Unified safety supervisor (`evaluateRoverSafety`):** Enforces software-layer corroboration of the dual-channel PLC, E-stop, tactile bumper, LiDAR protective field, `18 deg` rollover tilt cutoff, slurry/ditch no-go geofences, and `> 65%` wheel-slip mud-entrapment halts.
+- **Anti-theft immobilizer & recovery beacon:** Uncommanded lift/tow while disarmed or movement outside the holding boundary shorts motor phases (electromagnetic brake), triggers an alarm, and activates low-power LoRa/LTE recovery beacons.
+- **Autonomous gate anti-tailgating:** After passing an automatic farm gate, `OFR-1` requires `closed_locked` confirmation within `20 s`; if the gate sticks open, the rover holds at the threshold and fires a Tier 3 alert so stock cannot escape.
+- **3D air-ground deconfliction (`checkAirGroundDeconfliction`):** Enforces a dynamic `15 m` horizontal / `12 m` vertical exclusion cylinder around `OFR-1` during dual barn/yard security responses so drones never collide with the rover or blind LiDAR optics with rotor downwash.
+
+See [Cyber-physical and hardware security](/guide/cyber-physical-security) and
+[Farm and property security](/guide/farm-security) for the complete system.

@@ -14,11 +14,22 @@ them is the demonstration field rather than theirs, which is why it carries
 |---|---|
 | `/dashboard` | The holding: fields, hectares, detections, treated hectares, recent and upcoming flights |
 | `/dashboard/capabilities` | All 21 marketed capabilities and what this holding has done about each |
-| `/dashboard/flights` | The flight log and the schedule, with a form to book one outside the cadence |
+| `/dashboard/flights` | The flight log and the schedule, with a form to book one outside the cadence and an `.ics` calendar export |
 | `/dashboard/planning` | A survey preview for an active field and its explicit metric declaration |
 | `/dashboard/surveys` | Saved simulated survey coverage, source identities, and private original-file downloads |
-| `/dashboard/detections` | Findings, with resolve and reopen |
+| `/dashboard/detections` | Findings with single and bulk resolution (`POST /api/dashboard/detections/bulk`) plus safe CSV and GeoJSON exports |
 | `/dashboard/herding` | Proposed, authorised, active, and historical mob moves with welfare limits |
+| `/dashboard/security` | Property security modes, Fleet Emergency Halt, sensors, incidents, Legal Hold, delivery passes, SORA/GDPR permits, readiness drills, and Island Mode snapshots |
+| `/dashboard/sustainability` | Herbicide and nitrogen savings, `Düngeverordnung` headroom, EU GAP CSV export, and 0-100 Agricultural Insurer Risk Certificate |
+| `/dashboard/fleet` | Aircraft and rover airworthiness checks, battery cycle health, recurring weed/disease hotspot insights, and contractor billing CSV export |
+| `/dashboard/fields` | Self-service field parcel & herd management, IACS/InVeKoS GeoJSON/KML boundary importer, and `HI-Tier`/`VVVO` pasture register export |
+| `/dashboard/team` | Multi-user holding delegation for co-managers, agronomists, contractors, and night watch |
+| `/dashboard/integrations` | Signed outbound webhooks, delivery ledger, scoped `of_live_...` API keys, quiet-hours routing, and live SSE stream |
+| `/dashboard/portfolio` | Cooperative multi-holding rollup across all owned and delegated holdings with Ed25519 signed audit bundle export |
+| `/playground/agronomy` | Public interactive Delta-T, `BienSchV` bee safety, frost inversion, soil compaction, and solar dock lab |
+| `/api-docs` | Interactive OpenAPI 3.1 API explorer |
+| `/account` | Holding profile editor, API keys shortcut, GDPR Art. 15/20 data download, and GDPR Art. 17 erasure check |
+| `/rescue/{token}` | Expiring zero-login Kitzrettung volunteer fawn-rescue pin map with GPX/KML handheld GPS downloads and 1-tap Mark Rescued controls |
 
 ## Capabilities
 
@@ -110,6 +121,20 @@ the query string.
 | `?e=unknown` | The slug or id was not in the catalog |
 | `?e=notfound` | The row exists but not on this holding, or not in a state the action applies to |
 | `?e=field` | The named field does not belong to this holding |
+
+## Property security console (`/dashboard/security`)
+
+The security console gives holding owners one place to manage physical and
+cyber-physical protection without client-side state drift:
+
+- **Fleet Emergency Halt:** Always-visible red kill switch (`POST /api/emergency/halt`) exempted from step-up friction.
+- **Operating modes:** Switch between `working_day`, `night_armed`, `harvest_rush`, `lambing_calving`, and `away_holiday`.
+- **Incidents & GDPR Evidence Vault:** Confirm, illuminate, verify via drone or `OFR-1` rover, dismiss with false-positive feedback, freeze under Legal Hold, or export signed SHA-256 chain-of-custody manifests.
+- **Authorized presence & delivery passes:** Register scheduled milk tankers, worker beacons, farm vehicles, and Livestock Guardian Dog collars.
+- **Cyber-physical readiness & Island Mode:** Run an on-demand silent readiness drill (`POST /api/security/readiness-drill`) or export a signed offline Island Mode snapshot (`GET /api/security/island-snapshot`).
+- **Multi-holding switcher:** Farmers and cooperatives managing multiple holdings can switch active holdings via `?farm=<id>` across every page in the dashboard rail (`/dashboard`, `/dashboard/capabilities`, `/dashboard/flights`, `/dashboard/detections`, `/dashboard/herding`, `/dashboard/security`, `/dashboard/sustainability`, and `/dashboard/fleet`).
+
+See [Farm and property security](/guide/farm-security) for the full architecture.
 
 `?e=notfound` deliberately covers both "does not exist" and "is not yours".
 Distinguishing them would tell a caller whether an id exists on somebody else's

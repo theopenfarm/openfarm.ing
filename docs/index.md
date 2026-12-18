@@ -59,6 +59,7 @@ workflow as an operational capability.
 | Know how a capability works | [Capabilities](/features/) |
 | Know what it costs to build | [Build guide](/build/) and [Costs](/build/costs) |
 | Build a modular ground rover | [Robotics (`OFR-1`)](/robotics/) and [Robotics BOM](/robotics/costs-and-bom) |
+| Protect a farm and its assets | [Farm and property security](/guide/farm-security) and [Cyber-physical security](/guide/cyber-physical-security) |
 | Buy the parts | [Suppliers](/build/suppliers) |
 | Fly legally in the EU | [Regulation](/build/regulation) |
 | Integrate with the API | [HTTP API](/guide/api) |

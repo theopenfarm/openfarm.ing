@@ -22,9 +22,10 @@ in development.
 | `GET /api/use-cases` | Every operation, grouped by segment |
 | `GET /api/use-cases/{slug}` | One operation with its capabilities in priority order |
 | `GET /api/field-report` | The whole flight record: every detection and the prescription geometry |
+| `GET /api/openapi.json` | Machine-readable OpenAPI 3.1 specification covering public, agronomy, fleet, security, and GDPR endpoints (`ETag` cached) |
 | `POST /api/demo-requests` | Records a field-visit enquiry. Rate limited |
 | `POST /api/email/subscribe` | Records a subscriber. Rate limited, deduplicated |
-| `POST /api/auth/sign-in`, `/sign-up`, `/sign-out` | Cookie-backed farmer session endpoints |
+| `POST /api/auth/sign-in`, `/two-factor`, `/sign-up`, `/sign-out` | Cookie-backed farmer session endpoints with TOTP 2FA challenge completion |
 | `GET/POST /api/auth/{provider}/redirect`, `/callback` | Google (with PKCE) and Apple OAuth sign-in |
 
 ### Field planning & survey evidence
@@ -48,6 +49,19 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `POST /api/dashboard/capability` | Enable, pause, reschedule, or disable a capability |
 | `POST /api/dashboard/flight`, `/flight-cancel` | Schedule or cancel an ad-hoc flight |
 | `POST /api/dashboard/detection` | Mark a detection treated, dismissed, or reopen it |
+| `POST /api/dashboard/detections/bulk` | Bulk update up to 100 detections on the caller's holding (`treated`, `dismissed`, `open`) |
+| `GET /api/dashboard/detections/export` | Export holding detections as formula-safe CSV (`?format=csv`) or WGS84 GeoJSON (`?format=geojson`) |
+| `POST /api/dashboard/fields`, `/{id}`, `/import-geo` | Create/update owned field parcels or import IACS/InVeKoS GeoJSON/KML boundaries |
+| `POST /api/dashboard/herds`, `/{id}` | Register livestock herds and toggle calving/lambing or breeding-male guards |
+| `GET /api/herding/register-export` | Export `HI-Tier` / `VVVO` livestock pasture movement register (`?format=csv\|json`) |
+| `POST /api/account/onboarding`, `/farm`, `/api-keys`, `/gdpr-erasure` | 30-second self-service holding onboarding, profile editor, scoped `of_live_...` API keys, or GDPR Art. 17 erasure |
+| `GET /api/portfolio/summary` | Cooperative multi-holding operational rollup across owned and delegated holdings |
+| `GET /api/herding/{id}/welfare-report` | Signed animal-welfare audit report for a completed or aborted herding move |
+| `GET /api/account/gdpr-export` | GDPR Art. 15/20 farmer personal data export (JSON with recursive secret redaction and SHA-256 integrity digest) |
+| `GET /api/team`, `POST /api/team/grants`, `/{id}/revoke` | Multi-user farm team role delegation (`co_manager`, `agronomist`, `contractor`, `night_watch`) |
+| `GET /api/stream/holding` | Authenticated holding-scoped Server-Sent Events (SSE) live operations stream (`Last-Event-ID` replay) |
+| `GET/POST /api/integrations/webhooks`, `/{id}/action`, `/alert-routing` | Signed SSRF-guarded outbound webhooks, secret rotation, delivery ledger, and quiet-hours routing |
+| `GET /api/calendar/holding.ics` | RFC 5545 iCalendar (`.ics`) feed of scheduled flights, planned herding moves, and SORA permit reminders |
 | `GET /api/herding` | Every move on the holding, each with the welfare envelope it was authorised under and what happened against it |
 | `POST /api/herding/plan` | Proposes a move. Answers with the row in `planned` and the corridor it would take |
 | `POST /api/herding/{id}/authorise` | The human act. Freezes the envelope onto the row and opens a window |
@@ -67,6 +81,57 @@ wrong, and it is the one request that must never be refused.
 
 See [automated herding](/features/automated-herding) for what the envelope
 means, and [the playground](https://openfarm.ing/playground/herding) for the controller running.
+
+### Farm and property security
+
+Authenticated via farmer cookie session or native Bearer token (holding-scoped),
+except `POST /api/security/triggers` which also accepts replay-bounded
+HMAC-SHA256 edge-hub webhooks (`X-OpenFarming-Timestamp` +
+`X-OpenFarming-Signature: sha256=...`).
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/security` | Holding security overview: active mode, sensors, open & recent incidents, passes, permits, and metrics |
+| `POST /api/security/triggers` | Ingest and fuse multi-sensor triggers (edge HMAC webhook or authenticated operator) |
+| `POST /api/security/mode` | Switch operating mode (`working_day`, `night_armed`, `harvest_rush`, `lambing_calving`, `away_holiday`) |
+| `POST /api/security/incidents/{id}/respond` | Operator response (`floodlights`, `verify_drone`, `verify_rover`, `dispatch_control_room`, `acknowledge`, `dismiss`) |
+| `POST /api/security/incidents/{id}/legal-hold` | Freeze or release GDPR Legal Hold on an incident with police/insurer case reference |
+| `GET /api/security/incidents/{id}/evidence` | Export signed SHA-256 chain-of-custody evidence manifest |
+| `POST /api/security/passes`, `/{id}/revoke` | Create or revoke authorized presence, guardian-dog, and scheduled delivery passes |
+| `POST /api/security/permits` | Save SORA night-aviation permit, green strobe, GDPR signage, and VdS control-room settings |
+| `POST /api/security/preflight` | Unified 7-gate cyber-physical pre-flight check (GNSS/NTRIP, geofence, RF/FTS, dock BMS/tamper/icing, airspace/ADS-B/lightning, `OFR-1` deconfliction) |
+| `POST /api/security/prescriptions/verify` | Validate `Düngeverordnung` / `Pflanzenschutzgesetz` agronomic safety clamps and read-only CAN/ISOBUS diode rules |
+| `POST /api/security/readiness-drill` | Run a silent cyber-physical readiness and failover drill across the holding |
+| `POST /api/security/duress-check` | Verify primary vs. silent duress disarm PIN (indistinguishable response on coercion; silently raises Tier 3 + Legal Hold) |
+| `GET /api/security/island-snapshot` | Export signed offline "Island Mode" edge snapshot for severed fiber/LTE survival |
+| `POST /api/emergency/halt` | Fleet-wide zero-friction Emergency Halt: aborts active moves, cancels flights, and pauses active capabilities across owned holdings |
+
+### Prescriptions, sustainability, wildlife rescue & observability
+
+Public catalog endpoints (`GET /api/features`, `GET /api/field-report`) emit
+weak SHA-256 `ETag` headers and return `304 Not Modified` on matching
+`If-None-Match`.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/prescriptions/{fieldId}/isoxml` | Export safety-clamped, Ed25519-signed ISO 11783-10 (`TASKDATA.XML`) and GeoJSON prescription (`fieldId=demo` serves the sample field; `?format=xml` downloads XML directly) |
+| `GET /api/sustainability` | Holding herbicide/nitrogen/CO2e savings and `Düngeverordnung` / EU GAP ledger (`?format=csv` downloads CSV) |
+| `POST /api/wildlife/rescue-links` | Create an expiring HMAC-signed volunteer Kitzrettung rescue link (`/rescue/{token}`) |
+| `GET /api/wildlife/rescue/{token}`, `POST .../confirm` | Read thermal fawn coordinates (`?format=gpx` or `?format=kml` for handheld GPS/QGIS downloads) and record volunteer rescue confirmations without full farm account access |
+| `GET /api/fleet/summary` | Holding fleet airworthiness, battery cycle health, recurring weed/disease hotspots, and contractor billing CSV (`?format=csv`) |
+| `POST /api/fleet/conflicts`, `POST /api/fleet/dock-energy` | Asset double-booking conflict detector and 48-hour off-grid solar/LiFePO4 dock autonomy forecaster |
+| `POST /api/agronomy/assess`, `/weather-window`, `/mission-split`, `/resistance-check`, `/nutrient-balance`, `/bbch-forecast`, `/buffer-check`, `/gross-margin`, `/gap-subsidy`, `/disease-risk`, `/water-balance` | Full field science and finance suite: frost, CWSI, compaction, carbon MRV, Delta-T & `BienSchV`, multi-sortie splitter, HRAC resistance, `StoffBilV` nutrient balance, BBCH/GDD, drift buffers, `Deckungsbeitrag` gross margin, GAP `Öko-Regelungen` subsidies, disease risk, and FAO-56 water balance |
+| `GET/POST /api/fleet/blackbox` | Post-flight `EASA AMC1 UAS.SPEC.050` telemetry anomaly analyzer and SHA-256 logbook |
+| `GET/POST /api/security/regional-advisory` | Privacy-preserving 5 km Geohash Rural-Watch and biosecurity advisory network (zero PII, 7-day TTL) |
+| `GET /api/compliance/spray-journal`, `/signed-bundle` | Statutory 3-year `PflSchG §11` Spray Journal and Ed25519-signed multi-artifact regulator & insurer audit bundle |
+| `POST /api/security/uspace-check`, `/emergency-pass`, `GET /emergency-pass/{token}` | EUROCAE ED-269 U-Space airspace zone check and 4-hour signed `Feuerwehr` / first-responder hazard pass |
+| `GET /api/security/predator-dossier/{incidentId}` | Signed `Wolfsriss` predator-loss state compensation dossier with fence voltage and hash-chain proof |
+| `GET /api/compliance/export` | Export unified Annual Regulator & Insurer Compliance Archive with SHA-256 hash and 0-100 Insurer Risk Certificate |
+| `GET /api/health/live`, `/ready`, `/metrics` | Fast liveness probe, SQLite/WAL readiness probe (`200`/`503`), and sanitized OpenMetrics telemetry |
+
+See [Farm and property security](/guide/farm-security),
+[Cyber-physical security](/guide/cyber-physical-security), and
+[the security playground](https://openfarm.ing/playground/security).
 
 ## GET /api/features
 
@@ -267,3 +332,28 @@ to the caller's current holdings. Fields, drones, capabilities, herds, herd
 moves, missions, detections and treatment maps expose `index` and `show` only;
 domain Actions own mutations. See
 [Architecture](/guide/architecture#multi-tenancy).
+
+## Wave 8 Agronomy, Fleet, Storage Safety & Zero-Trust Edge Endpoints
+
+All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
+
+- `POST /api/agronomy/soil-lab` (VDLUFA A-E soil lab + `CaO` liming), `POST /api/agronomy/spectral` (NDVI/NDRE/NDWI/EVI/SAVI priority queue), `POST /api/agronomy/damage-claim` (`Wildschaden` BJagdG §34 / hail SHA-256 dossier), `POST /api/agronomy/briefing` (cited deterministic farm morning briefing).
+- `GET/POST /api/agronomy/phi-rei` (statutory spray REI/PHI/grazing lockouts), `GET/POST /api/agronomy/lots` (EU EC 178/2002 seed-to-silo lot traceability ledger), `POST /api/herding/thermal-welfare` (livestock THI heat-stress & wind-chill gate).
+- `POST /api/fleet/battery-adr` (LiPo SoH predictor + ADR UN3481 manifest), `GET/POST /api/fleet/contractor-tickets` and `POST /api/fleet/contractor-tickets/complete` (Maschinenring proof-of-work tickets).
+- `POST /api/security/storage-hazard` (slurry H2S/CH4/O2, grain silo, cold store), `GET /api/security/devices` + `POST /api/security/devices/{bootstrap,enroll,rotate}` (zero-trust Ed25519 edge hardware onboarding), `GET/POST /api/security/csp-report` (CSP telemetry), `GET /api/account/security-audit`, and `POST /api/account/sessions/revoke-others`.
+
+## Wave 9 Veterinary, Biosecurity, Grazing, Seeding, Water & Energy Endpoints
+
+- `GET/POST /api/herding/veterinary` (TAMG milk/meat withdrawal locks & 6-month antibiotic therapy frequency), `POST /api/herding/grazing-plan` (rotational pasture biomass, `GVE/ha`, and `DueV` 170 kg N ceiling).
+- `POST /api/agronomy/seeding-plan` (`TKG` variable-rate seeding), `POST /api/agronomy/tank-mix` (`WALES` mixing sequence, water pH/hardness conditioning, JKI anti-drift nozzles), `GET/POST /api/agronomy/water-permits` (`Wasserrechtliche Erlaubnis` quota ledger), `POST /api/agronomy/eudr-carbon` (EU EUDR 2023/1115 DDS + soil carbon credits), `POST /api/agronomy/orchard-frost` (winter chill & late-frost protection sizing).
+- `POST /api/security/biosecurity` (ASF/HPAI/BTV-3 `Sperrzone` protocols), `POST /api/security/evidence/sanitize` (magic-byte + polyglot check + lossless JPEG EXIF GPS stripper), `POST /api/fleet/energy-optimize` (Agri-PV & `EPEX SPOT` dynamic load scheduling).
+
+## Wave 10 Slurry, Dairy, Rotation, Drying, Machinery & Firmware Endpoints
+
+- `POST /api/agronomy/slurry-gate` (`DueV §6` slurry spreading gate), `POST /api/agronomy/crop-rotation` (`Fruchtfolge` + EU `GAEC 7`), `POST /api/agronomy/grain-drying` (shrinkage + `EMC` aeration safety), `POST /api/agronomy/silage-biogas` (`Fahrsilo` compaction + biogas yield), `POST /api/herding/dairy-tank` (bulk-tank `SCC`/`TBC`/cooling + TAMG milk withdrawal pickup gate).
+- `POST /api/fleet/machinery-efficiency` (ISOBUS wheel slip & combine grain loss), `POST /api/fleet/swarm-route` (TSP + 2-opt multi-field drone routing & crosswind heading), `POST /api/security/firmware-attest` (Ed25519 firmware + CVE pre-takeoff gate), `POST /api/security/governance` (`BGB §594a` land leases + `ArbZG` harvest crew shifts).
+
+## Wave 11 CEA, Organic, Hofladen Recall, Drainage, TMR, Obstacle & Kill-Switch Endpoints
+
+- `POST /api/agronomy/greenhouse-vpd`, `POST /api/agronomy/apiary`, `POST /api/agronomy/organic-audit`, `POST /api/agronomy/hofladen-recall`, `POST /api/agronomy/drainage-nitrate`, `POST /api/agronomy/parametric-insurance`.
+- `POST /api/herding/feed-ration` (TMR & enteric `CH4`), `POST /api/fleet/obstacle-clearance` (`VDE 0105` overhead power-line clearance), `GET/POST /api/security/kill-switches` (per-holding & global emergency feature kill-switches).

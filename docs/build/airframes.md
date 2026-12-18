@@ -135,3 +135,11 @@ A universal flight count, hour interval or remaining-capacity percentage is not
 a substitute for component instructions and condition checks. Keep a per-airframe
 log of hours, battery cycles, inspections, findings and part changes. Use those
 records and actual invoices to calculate cost per hectare.
+
+## Command-and-Control (C2), Airspace & FTS security
+
+- **Mandatory MAVLink v2 signing (`verifyMavlinkV2Frame`):** Rejects unsigned MAVLink v1 frames and enforces 48-bit HMAC-SHA256 link signatures with monotonic timestamps across reboots.
+- **Ed25519 signed mission & authorization bundles (`signMissionBundle`):** Every herding move, survey, and security verification carries a short-lived signed payload bound to aircraft serial, `zoneDigestSha256`, and single-use nonce.
+- **Dual-plane geofence & independent FTS watchdog (`verifyDualPlaneGeofence`, `assessRfLinkHealth`):** Both flight-controller NVRAM and companion computer must match the registered holding boundary digest; loss of signed companion heartbeat (`> 2000 ms`) revokes offboard control and executes safe Return-to-Dock.
+- **Airspace DAA & passive counter-UAS (`app/Support/security/airspace.ts`):** Live NOTAM/geo-zone pre-flight gating, ADS-B/FLARM yield to low-flying manned traffic (`< 3 km` / `< 300 m AGL`), EASA Direct Remote ID self-check, 15 km lightning-radius auto-grounding, and strictly passive legal logging of unauthorized third-party drones.
+- **Agronomy & ISOBUS supply chain (`app/Support/agronomy/prescriptions.ts`):** Ed25519-signed `TASKDATA.XML` prescriptions, non-bypassable `Düngeverordnung` / `Pflanzenschutzgesetz` safety clamps, and hardware read-only CAN/ISOBUS telemetry diodes.

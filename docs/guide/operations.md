@@ -1,0 +1,69 @@
+# Production Operations, Backups & Integrity Runbook
+
+This runbook covers day-two operational commands, SQLite WAL backups, cryptographic hash-chain verification, GDPR Art. 15/17 self-service workflows, and Prometheus/OpenMetrics alerting.
+
+## Operator CLI commands
+
+```bash
+# Run security readiness drills, GDPR retention purge, and heartbeat check
+./buddy security:ops
+
+# Checkpoint SQLite WAL and create a SHA-256 verified hot backup in storage/backups/
+./buddy db:backup
+
+# Dry-run verify latest backup SHA-256 checksum and read-only PRAGMA integrity_check
+./buddy db:verify-backup
+
+# Walk every holding's SecurityIncident SHA-256 hash chain for tamper-evidence
+./buddy security:verify-chain
+```
+
+## Scheduled jobs (`app/Scheduler.ts`)
+
+Every critical background job records a live heartbeat visible on `GET /api/health/metrics`:
+
+| Job | Schedule (`Europe/Berlin`) | Purpose |
+|---|---|---|
+| `AuditIntegrityAndEnergy` | Daily `02:30` | Verifies incident hash chains, audits SQLite WAL size, checks off-grid solar dock autonomy |
+| `RunSecurityReadinessDrill` | Weekly `03:00` | Silent UPS, failover, fence, privacy mask, SORA, and TPM/OTA readiness audit |
+| `ScheduleCapabilityFlights` | Daily `05:30` | Plans due seasonal capability flights for live holdings |
+| `PlanHerdMoves` | Daily `06:00` | Proposes rotational grazing moves (avoiding threatened blocks and rival males) |
+| `CheckSecurityExpiries` | Daily `07:00` | Flags SORA permit expiries and low sensor/UPS batteries |
+| `SendWeeklyHoldingDigest` | Weekly `06:30` | Composes Monday executive operations, savings, security, and expiry digests |
+| `PurgeExpiredSecurityClips` | Hourly | Purges GDPR-expired incident payloads while preserving Legal Hold rows |
+| `MonitorSecurityHeartbeats` | Every 5 minutes | Flags offline perimeter sensors and raises multi-sensor jamming alerts |
+
+## Liveness & readiness probes (`GET /api/health/live`, `GET /api/health/ready`)
+
+- **`GET /api/health/live`:** Fast `< 5 ms` process liveness probe returning HTTP `200` and a validated `X-Request-Id` correlation header.
+- **`GET /api/health/ready`:** Dependency readiness probe verifying SQLite operational store availability, WAL headroom (`< 128 MiB`), and external weather circuit-breaker state (HTTP `200` when `ok`/`degraded`, HTTP `503` when a critical dependency fails).
+
+## OpenMetrics / Prometheus telemetry (`GET /api/health/metrics`)
+
+Sanitized metrics exported without PII or tenant identifiers:
+
+- `openfarming_uptime_seconds` and `openfarming_rss_bytes`
+- `openfarming_sse_subscribers` (active authenticated SSE streams)
+- `openfarming_circuit_breaker_open{dependency="weather"}` (`1` when upstream weather tripped)
+- `openfarming_webhook_failures_total` (cumulative outbound webhook delivery failures)
+- `openfarming_sqlite_wal_bytes` (alert if `> 67108864` / 64 MiB and run `./buddy db:backup`)
+- `openfarming_job_heartbeat_ok{job="..."}` (`1` healthy, `0` failed)
+
+## GDPR Art. 15/20 Export & Art. 17 Erasure
+
+- **Data Access & Portability (`GET /api/account/gdpr-export`):** Recursively strips all password, token, secret, TOTP, and hash keys before issuing a SHA-256 sealed JSON archive.
+- **Right to Erasure (`POST /api/account/gdpr-erasure`):** Evaluates active Legal Hold locks (GDPR Art. 17(3)(e)) and 3-year statutory `PflSchG §11` spray-journal retention (GDPR Art. 17(3)(b)), returning a deterministic category-by-category erasure plan and SHA-256 receipt.
+
+## Persistent Replay Safety, Storage Gas Hazards, CSP Telemetry & Audit Trail
+
+- **Crash-Safe C2 Nonces & SSE Reconnect Replay:** `SqliteNonceStore` persists consumed Ed25519 mission nonces in SQLite across restarts, and the holding SSE ring buffer (`holding_sse_ring`) persists the latest 50 events per holding so `Last-Event-ID` recovery survives deploys.
+- **Slurry-Pit (`Guellegrube`), Grain-Silo & Cold-Store Guard (`POST /api/security/storage-hazard`):** Enforces immediate human-entry lockout and forced ventilation when slurry `H2S >= 10 ppm`, `CH4 >= 10% LEL`, or `O2 < 19.5%`, and alerts on grain-silo mycotoxin/self-heating (`CO >= 25 ppm` or rapid temperature climb) or cold-store drift.
+- **CSP Violation Collector (`GET/POST /api/security/csp-report`):** Safely ingests CSP Level 2 and Reporting API v1 payloads while stripping query parameters and capability tokens from URIs before aggregating buckets.
+- **Holding Security Audit Feed & Session Revocation (`GET /api/account/security-audit`, `POST /api/account/sessions/revoke-others`):** Provides a secret-scrubbed, SHA-256 hash-chained holding activity log and one-click invalidation of all other active farmer sessions.
+- **Epidemic Biosecurity Quarantine (`POST /api/security/biosecurity`):** Enforces official `Sperrzone I/II/III` protocols for African Swine Fever (`ASP`), Avian Influenza (`Aufstallungspflicht`), and Bluetongue (`BTV-3`).
+- **Evidence Magic-Byte & EXIF GPS Scrubber (`POST /api/security/evidence/sanitize`):** Verifies uploaded binary magic signatures, blocks polyglot HTML/SVG scripts, strips JPEG EXIF APP1 metadata before public sharing, and returns RFC 9457 `application/problem+json` on rejection.
+- **Daily Compliance Watchdog (`RunWave9ComplianceWatchdog` & `./buddy ops:audit`):** Scheduled at `06:45 Europe/Berlin` to audit active PHI/REI & TAMG locks, Ed25519 device key age (> 180d SLA), water-permit quotas (>= 80%), CSP violation spikes, and holding audit-chain integrity.
+- **Persistent Scoped API Key Rate Quotas:** Sliding-window API key rate budgets (`api_key_quota_hits`) persist in SQLite across restarts, preventing quota resets during deploys.
+- **Edge Firmware Attestation (`POST /api/security/firmware-attest`) & Governance (`POST /api/security/governance`):** Verifies Ed25519-signed dock/drone firmware manifests against CVE blocklists and minimum semver floors before takeoff, tracks German `BGB §594a` 2-year land-lease notice deadlines, and checks seasonal harvest-crew shifts against `ArbZG` daily/rest ceilings.
+- **Overhead Power-Line (`VDE 0105`) Clearance (`POST /api/fleet/obstacle-clearance`) & Feature Kill-Switches (`GET/POST /api/security/kill-switches`):** Blocks booms and spray drones from violating `VDE 0105` high-voltage clearances (3-5 m) and lets operators toggle per-holding or global emergency kill-switches in SQLite without redeploying.
+- **Production Boot Posture Check:** [ProductionServer.ts](file:///Users/chris/Code/Apps/openfarm.ing/app/ProductionServer.ts) evaluates `APP_DEBUG` and `APP_KEY` strength at production startup.
