@@ -69,4 +69,6 @@ export default {
   'ops:readiness': 'OpsFullReadiness',
   // Audits SHA-256 File-Integrity Monitor (FIM) digests over critical security config and middleware files.
   'ops:fim-audit': 'OpsFimAudit',
+  // Generates an EU Cyber Resilience Act (CRA) CycloneDX v1.5 Software Bill of Materials digest.
+  'ops:sbom': 'OpsSbomExport',
 } satisfies CommandRegistry
