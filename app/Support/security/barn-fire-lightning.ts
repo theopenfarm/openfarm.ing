@@ -16,7 +16,7 @@ export interface BarnFireLightningInput {
   hasPvArray: boolean
   pvSpdType12Installed: boolean
   daysSinceLightningInspection: number
-  lightningClass?: 'LPS-II' | 'LPS-III'
+  lightningClass?: 'LPS-I' | 'LPS-II' | 'LPS-III'
 }
 
 export interface BarnFireLightningResult {
@@ -30,10 +30,40 @@ export interface BarnFireLightningResult {
   actions: string[]
 }
 
+const LIGHTNING_MAX_DAYS: Record<'LPS-I' | 'LPS-II' | 'LPS-III', number> = {
+  'LPS-I': 730,
+  'LPS-II': 730,
+  'LPS-III': 1460,
+}
+
 export function evaluateBarnFireAndLightning(input: BarnFireLightningInput): BarnFireLightningResult {
   const findings: string[] = []
   const actions: string[] = []
-  const maxInspectionDays = (input.lightningClass ?? 'LPS-III') === 'LPS-II' ? 730 : 1460
+
+  const invalidTelemetry = !Number.isFinite(input.baleCoreTempC)
+    || !Number.isFinite(input.baleMoisturePct)
+    || input.baleMoisturePct < 0
+    || input.baleMoisturePct > 100
+    || !Number.isFinite(input.daysSinceLightningInspection)
+    || input.daysSinceLightningInspection < 0
+
+  if (invalidTelemetry) {
+    return {
+      barnName: input.barnName,
+      fireRiskLevel: 'imminent_ignition',
+      doNotMoveBales: true,
+      lightningCompliant: false,
+      pvSurgeCompliant: false,
+      nextLightningInspectionDueDays: -1,
+      findings: ['CRITICAL: Non-finite or out-of-range barn fire-probe telemetry; failing closed to hold bales until manual Heusonde check.'],
+      actions: ['Perform manual Heusonde core temperature inspection immediately and verify probe wiring before moving bales.'],
+    }
+  }
+
+  const lpsClass = input.lightningClass ?? 'LPS-III'
+  const maxInspectionDays = Object.prototype.hasOwnProperty.call(LIGHTNING_MAX_DAYS, lpsClass)
+    ? LIGHTNING_MAX_DAYS[lpsClass]
+    : 730
   const nextLightningInspectionDueDays = maxInspectionDays - input.daysSinceLightningInspection
   const lightningCompliant = nextLightningInspectionDueDays >= 0
   const pvSurgeCompliant = !input.hasPvArray || input.pvSpdType12Installed

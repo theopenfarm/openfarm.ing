@@ -3,7 +3,8 @@
  *
  * Evaluates perimeter electric fences against German Wolf-Deterrence Baseline
  * (Wolfschutz Grundschutz: >= 4000 V under load, ground-rod loss <= 300 V,
- * vegetation leakage current, and stored/output Joule energy).
+ * vegetation leakage current, stored/output Joule energy) and IEC 60335-2-76
+ * upper safety ceilings (<= 15,000 V peak, <= 15 J output into 500 Ohm).
  */
 
 export interface FenceEnergizerInput {
@@ -27,19 +28,54 @@ export interface FenceEnergizerResult {
   recommendations: string[]
 }
 
+const IEC_MAX_VOLTAGE_V = 15_000
+const IEC_MAX_OUTPUT_JOULES = 15.0
+
 export function evaluateFenceEnergizer(input: FenceEnergizerInput): FenceEnergizerResult {
   const wolfRequired = input.wolfProtectionRequired ?? true
   const minVoltage = wolfRequired ? 4000 : 2500
   const findings: string[] = []
   const recommendations: string[] = []
 
-  const wolfProtectionCompliant = input.fenceVoltageV >= 4000
+  const invalidTelemetry = !Number.isFinite(input.fenceVoltageV)
+    || !Number.isFinite(input.earthRodVoltageV)
+    || !Number.isFinite(input.leakageCurrentMa)
+    || !Number.isFinite(input.outputEnergyJoules)
+    || !Number.isFinite(input.fenceLengthKm)
+    || input.fenceVoltageV < 0
+    || input.earthRodVoltageV < 0
+    || input.leakageCurrentMa < 0
+    || input.outputEnergyJoules < 0
+    || input.fenceLengthKm <= 0
+
+  if (invalidTelemetry) {
+    return {
+      paddockName: input.paddockName,
+      status: 'critical',
+      wolfProtectionCompliant: false,
+      minRequiredVoltageV: minVoltage,
+      earthingHealthy: false,
+      estimatedLoadOhms: 0,
+      findings: ['CRITICAL: Non-finite or negative electric fence telemetry; fail-closed breach assumed.'],
+      recommendations: ['Inspect energizer telemetry node and test fence line manually with a digital fence voltmeter before dusk.'],
+    }
+  }
+
+  const iecVoltageExceeded = input.fenceVoltageV > IEC_MAX_VOLTAGE_V
+  const iecEnergyExceeded = input.outputEnergyJoules > IEC_MAX_OUTPUT_JOULES
+  const wolfProtectionCompliant = input.fenceVoltageV >= 4000 && !iecVoltageExceeded && !iecEnergyExceeded
   const earthingHealthy = input.earthRodVoltageV <= 300
   const estimatedLoadOhms = input.leakageCurrentMa > 0
     ? Math.round((input.fenceVoltageV / (input.leakageCurrentMa / 1000)))
     : 99999
 
   let status: 'compliant' | 'warning' | 'critical' = 'compliant'
+
+  if (iecVoltageExceeded || iecEnergyExceeded) {
+    status = 'critical'
+    findings.push(`CRITICAL: Energizer output (${input.fenceVoltageV} V / ${input.outputEnergyJoules} J) exceeds IEC 60335-2-76 safety limit (${IEC_MAX_VOLTAGE_V} V / ${IEC_MAX_OUTPUT_JOULES} J).`)
+    recommendations.push('Disconnect energizer immediately; non-compliant high-energy shock hazard to humans and livestock.')
+  }
 
   if (input.fenceVoltageV < minVoltage) {
     status = 'critical'

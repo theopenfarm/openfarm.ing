@@ -1,6 +1,6 @@
 /**
  * German StVZO §32 / §34 & StVO §29 Agricultural Road-Transport
- * Axle-Load, Gross Weight & Over-Width Escort Compliance Guard.
+ * Axle-Load (10.0 t non-driven / 11.5 t driven), Gross Weight & Over-Width Escort Compliance Guard.
  */
 
 export interface RoadTransportStvzoInput {
@@ -13,6 +13,8 @@ export interface RoadTransportStvzoInput {
   maxDesignSpeedKmh: number
   hasSection70ExemptionPermit: boolean
   warningBoardsAndBeaconActive: boolean
+  axleIsDriven?: boolean
+  escortVehicleAssigned?: boolean
 }
 
 export interface RoadTransportStvzoResult {
@@ -28,16 +30,38 @@ export function evaluateRoadTransportStvzo(input: RoadTransportStvzoInput): Road
   const violations: string[] = []
   const recommendations: string[] = []
 
-  // German StVZO §32/§34 ceilings for LoF agricultural combinations:
-  // Width <= 3.00 m standard LoF (<= 2.55 m general), > 3.00 m requires §70 StVZO + §29 StVO permit; > 3.50 m escort vehicle
+  const invalid = !Number.isFinite(input.grossWeightTonnes) || input.grossWeightTonnes <= 0
+    || !Number.isFinite(input.heaviestSingleAxleTonnes) || input.heaviestSingleAxleTonnes <= 0
+    || !Number.isFinite(input.widthMeters) || input.widthMeters <= 0
+    || !Number.isFinite(input.heightMeters) || input.heightMeters <= 0
+    || !Number.isFinite(input.lengthMeters) || input.lengthMeters <= 0
+    || !Number.isFinite(input.maxDesignSpeedKmh) || input.maxDesignSpeedKmh <= 0
+
+  if (invalid) {
+    return {
+      combinationLabel: input.combinationLabel,
+      roadLegal: false,
+      requiresSection70Permit: true,
+      requiresEscortVehicle: true,
+      violations: ['Non-finite or non-positive vehicle weight/dimension telemetry; public-road transit blocked fail-closed.'],
+      recommendations: ['Verify weighbridge ticket and transport dimensions before entering public roads.'],
+    }
+  }
+
+  // German StVZO §32/§34 ceilings for LoF agricultural combinations
+  const axleLimitT = input.axleIsDriven ? 11.5 : 10.0
   const requiresSection70Permit = input.widthMeters > 3.0 || input.lengthMeters > 18.0 || input.grossWeightTonnes > 40.0
   const requiresEscortVehicle = input.widthMeters > 3.5
 
-  if (input.grossWeightTonnes > 40.0) {
-    violations.push(`Gross combination weight ${input.grossWeightTonnes} t exceeds 40.0 t StVZO §34 statutory limit.`)
+  if (input.grossWeightTonnes > 40.0 && !input.hasSection70ExemptionPermit) {
+    violations.push(`Gross combination weight ${input.grossWeightTonnes} t exceeds 40.0 t StVZO §34 statutory limit without §70/§29 permit.`)
   }
-  if (input.heaviestSingleAxleTonnes > 11.5) {
-    violations.push(`Single axle load ${input.heaviestSingleAxleTonnes} t exceeds 11.5 t maximum driven-axle limit (10.0 t non-driven).`)
+  else if (input.grossWeightTonnes > 44.0) {
+    violations.push(`Gross combination weight ${input.grossWeightTonnes} t exceeds 44.0 t permitted agricultural heavy-load ceiling.`)
+  }
+
+  if (input.heaviestSingleAxleTonnes > axleLimitT) {
+    violations.push(`Single axle load ${input.heaviestSingleAxleTonnes} t exceeds ${axleLimitT.toFixed(1)} t StVZO §34 limit (${input.axleIsDriven ? 'driven' : 'non-driven'} axle).`)
   }
   if (input.heightMeters > 4.0) {
     violations.push(`Transport height ${input.heightMeters} m exceeds 4.0 m StVZO §32 statutory limit.`)
@@ -49,6 +73,9 @@ export function evaluateRoadTransportStvzo(input: RoadTransportStvzoInput): Road
     violations.push('Agricultural vehicle > 2.55 m wide must display retroreflective red/white warning boards and amber rotating beacon.')
   }
   if (requiresEscortVehicle) {
+    if (input.escortVehicleAssigned === false) {
+      violations.push(`Width ${input.widthMeters} m > 3.50 m requires a lead escort vehicle (BF2/BF3) before entering public roads.`)
+    }
     recommendations.push(`Width ${input.widthMeters} m > 3.50 m requires a lead escort vehicle with flashing warning signage on public roads.`)
   }
   if (input.maxDesignSpeedKmh > 40) {

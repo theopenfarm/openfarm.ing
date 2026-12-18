@@ -29,6 +29,7 @@ export interface FlightBlackboxRecord extends FlightBlackboxInput {
 }
 
 const NS_BLACKBOX = 'fleet:blackbox'
+export const FLEET_BLACKBOX_NS = NS_BLACKBOX
 
 export function analyzeAndRecordFlightBlackbox(input: FlightBlackboxInput, now = new Date()): FlightBlackboxRecord {
   const anomalies: string[] = []

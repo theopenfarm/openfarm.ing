@@ -1,6 +1,6 @@
 /**
- * Seasonal Harvest-Crew MiLoG Minimum Wage, Piece-Rate Floor &
- * ArbStV / SvEV Housing Compliance Auditor.
+ * Seasonal Harvest-Crew MiLoG Minimum Wage (2026 floor: 13.90 EUR/h),
+ * Piece-Rate Floor & ArbStV / SvEV Housing Compliance Auditor.
  */
 
 export interface SeasonalCrewInput {
@@ -11,6 +11,7 @@ export interface SeasonalCrewInput {
   monthlyHousingDeductionEur: number
   bunkroomTotalSqm: number
   toiletCount: number
+  sharedBunkroom?: boolean
   statutoryMinWageEur?: number
   maxMonthlyHousingDeductionEur?: number
 }
@@ -29,15 +30,50 @@ export interface SeasonalCrewResult {
   recommendations: string[]
 }
 
+const GERMAN_2026_MILOG_FLOOR_EUR = 13.90
+const SVEV_SHARED_BUNKROOM_MAX_EUR = 114.0
+const SVEV_SINGLE_ROOM_MAX_EUR = 278.0
+
 export function evaluateSeasonalCrewCompliance(input: SeasonalCrewInput): SeasonalCrewResult {
-  const statutoryMinWageEur = input.statutoryMinWageEur ?? 12.82
-  const maxHousingDeduction = input.maxMonthlyHousingDeductionEur ?? 278 // SvEV benchmark
-  const effectiveHourlyWageEur = input.hoursWorkedPerWorker > 0
-    ? Number((input.grossPayPerWorkerEur / input.hoursWorkedPerWorker).toFixed(2))
-    : 0
-  const sqmPerWorker = input.workerCount > 0
-    ? Number((input.bunkroomTotalSqm / input.workerCount).toFixed(2))
-    : 0
+  const invalid = !Number.isFinite(input.workerCount) || input.workerCount <= 0
+    || !Number.isFinite(input.hoursWorkedPerWorker) || input.hoursWorkedPerWorker <= 0
+    || !Number.isFinite(input.grossPayPerWorkerEur) || input.grossPayPerWorkerEur < 0
+    || !Number.isFinite(input.monthlyHousingDeductionEur) || input.monthlyHousingDeductionEur < 0
+    || !Number.isFinite(input.bunkroomTotalSqm) || input.bunkroomTotalSqm < 0
+    || !Number.isFinite(input.toiletCount) || input.toiletCount < 0
+
+  if (invalid) {
+    return {
+      crewLabel: input.crewLabel,
+      compliant: false,
+      effectiveHourlyWageEur: 0,
+      statutoryMinWageEur: GERMAN_2026_MILOG_FLOOR_EUR,
+      wageCompliant: false,
+      housingDeductionCompliant: false,
+      sqmPerWorker: 0,
+      arbStvSpaceCompliant: false,
+      sanitaryCompliant: false,
+      violations: ['Non-finite or invalid seasonal crew payroll/housing inputs; compliance check failed closed.'],
+      recommendations: ['Verify worker count, hours, gross pay, housing deduction, and bunkroom area.'],
+    }
+  }
+
+  // Enforce statutory German 2026 MiLoG floor (caller cannot spoof statutoryMinWageEur below 13.90 EUR/h)
+  const requestedMinWage = input.statutoryMinWageEur
+  const statutoryMinWageEur = typeof requestedMinWage === 'number' && Number.isFinite(requestedMinWage)
+    ? Math.max(GERMAN_2026_MILOG_FLOOR_EUR, requestedMinWage)
+    : GERMAN_2026_MILOG_FLOOR_EUR
+
+  // SvEV §2(3): shared bunkroom / multi-occupancy seasonal quarters cap at <= 114 EUR/mo (vs 278 EUR single room)
+  const isShared = input.sharedBunkroom !== false
+  const statutoryHousingCap = isShared ? SVEV_SHARED_BUNKROOM_MAX_EUR : SVEV_SINGLE_ROOM_MAX_EUR
+  const requestedHousingCap = input.maxMonthlyHousingDeductionEur
+  const maxHousingDeduction = typeof requestedHousingCap === 'number' && Number.isFinite(requestedHousingCap) && requestedHousingCap > 0
+    ? Math.min(statutoryHousingCap, requestedHousingCap)
+    : statutoryHousingCap
+
+  const effectiveHourlyWageEur = Number((input.grossPayPerWorkerEur / input.hoursWorkedPerWorker).toFixed(2))
+  const sqmPerWorker = Number((input.bunkroomTotalSqm / input.workerCount).toFixed(2))
 
   const wageCompliant = effectiveHourlyWageEur >= statutoryMinWageEur
   const housingDeductionCompliant = input.monthlyHousingDeductionEur <= maxHousingDeduction
@@ -51,11 +87,11 @@ export function evaluateSeasonalCrewCompliance(input: SeasonalCrewInput): Season
   const recommendations: string[] = []
 
   if (!wageCompliant) {
-    violations.push(`Effective hourly pay EUR ${effectiveHourlyWageEur}/h is below MiLoG floor EUR ${statutoryMinWageEur}/h.`)
+    violations.push(`Effective hourly pay EUR ${effectiveHourlyWageEur}/h is below 2026 MiLoG floor EUR ${statutoryMinWageEur.toFixed(2)}/h.`)
     recommendations.push('Top up piece-rate payroll immediately so every worker meets or exceeds the statutory MiLoG floor.')
   }
   if (!housingDeductionCompliant) {
-    violations.push(`Monthly housing deduction EUR ${input.monthlyHousingDeductionEur} exceeds SvEV cap EUR ${maxHousingDeduction}.`)
+    violations.push(`Monthly housing deduction EUR ${input.monthlyHousingDeductionEur} exceeds SvEV ${isShared ? 'shared bunkroom' : 'single room'} cap EUR ${maxHousingDeduction}.`)
     recommendations.push('Cap accommodation payroll deductions at the current SvEV statutory value.')
   }
   if (!arbStvSpaceCompliant) {

@@ -30,24 +30,38 @@ export interface NozzleCalibrationResult {
   recommendations: string[]
 }
 
+const MAX_NOZZLES = 256
+
 export function evaluateNozzleCalibration(input: NozzleCalibrationInput): NozzleCalibrationResult {
+  const rawFlows = Array.isArray(input.measuredNozzleFlowsLMin) ? input.measuredNozzleFlowsLMin.slice(0, MAX_NOZZLES) : []
+  const validHeader = Number.isFinite(input.nominalFlowAt3BarLMin) && input.nominalFlowAt3BarLMin > 0
+    && Number.isFinite(input.operatingPressureBar) && input.operatingPressureBar > 0
+  const allFlowsValid = rawFlows.length >= 2 && rawFlows.every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+
+  if (!validHeader || !allFlowsValid) {
+    return {
+      sprayerId: input.sprayerId,
+      isoNozzleSize: input.isoNozzleSize,
+      expectedNominalLMin: 0,
+      meanFlowLMin: 0,
+      swathCvPct: 100,
+      jkiInspectionPass: false,
+      wornNozzleIndices: [],
+      nozzles: [],
+      recommendations: ['Invalid nozzle calibration input: provide finite positive pressure/nominal flow and at least 2 finite non-negative nozzle readings.'],
+    }
+  }
+
   // Flow scales with sqrt(P / P_ref) where ISO reference pressure = 3.0 bar
-  const expectedNominalLMin = Number((input.nominalFlowAt3BarLMin * Math.sqrt(Math.max(0.1, input.operatingPressureBar) / 3.0)).toFixed(3))
-  const flows = input.measuredNozzleFlowsLMin
-  const meanFlowLMin = flows.length > 0
-    ? Number((flows.reduce((sum, v) => sum + v, 0) / flows.length).toFixed(3))
-    : 0
+  const expectedNominalLMin = Number((input.nominalFlowAt3BarLMin * Math.sqrt(input.operatingPressureBar / 3.0)).toFixed(3))
+  const meanFlowLMin = Number((rawFlows.reduce((sum, v) => sum + v, 0) / rawFlows.length).toFixed(3))
 
-  const variance = flows.length > 1
-    ? flows.reduce((acc, v) => acc + (v - meanFlowLMin) ** 2, 0) / (flows.length - 1)
-    : 0
+  const variance = rawFlows.reduce((acc, v) => acc + (v - meanFlowLMin) ** 2, 0) / (rawFlows.length - 1)
   const stdDev = Math.sqrt(variance)
-  const swathCvPct = meanFlowLMin > 0 ? Number(((stdDev / meanFlowLMin) * 100).toFixed(2)) : 0
+  const swathCvPct = meanFlowLMin > 0 ? Number(((stdDev / meanFlowLMin) * 100).toFixed(2)) : 100
 
-  const nozzles: NozzleDeviationItem[] = flows.map((measured, idx) => {
-    const deviationPct = expectedNominalLMin > 0
-      ? Number((((measured - expectedNominalLMin) / expectedNominalLMin) * 100).toFixed(2))
-      : 0
+  const nozzles: NozzleDeviationItem[] = rawFlows.map((measured, idx) => {
+    const deviationPct = Number((((measured - expectedNominalLMin) / expectedNominalLMin) * 100).toFixed(2))
     const wornExceedsJkiLimit = Math.abs(deviationPct) > 10.0
     return {
       nozzleIndex: idx + 1,
@@ -58,7 +72,7 @@ export function evaluateNozzleCalibration(input: NozzleCalibrationInput): Nozzle
   })
 
   const wornNozzleIndices = nozzles.filter(n => n.wornExceedsJkiLimit).map(n => n.nozzleIndex)
-  const jkiInspectionPass = wornNozzleIndices.length === 0 && swathCvPct <= 10.0 && flows.length > 0
+  const jkiInspectionPass = wornNozzleIndices.length === 0 && swathCvPct <= 10.0 && meanFlowLMin > 0
   const recommendations: string[] = []
 
   if (wornNozzleIndices.length > 0) {

@@ -30,10 +30,33 @@ export function evaluateSilageFermentation(input: SilageFermentationInput): Sila
   const findings: string[] = []
   const recommendations: string[] = []
 
+  const invalid = !Number.isFinite(input.dryMatterPct) || input.dryMatterPct <= 0 || input.dryMatterPct > 100
+    || !Number.isFinite(input.ph) || input.ph <= 0 || input.ph > 14
+    || !Number.isFinite(input.nh3NPercentOfTotalN) || input.nh3NPercentOfTotalN < 0
+    || !Number.isFinite(input.butyricAcidGPerKgDm) || input.butyricAcidGPerKgDm < 0
+    || !Number.isFinite(input.lacticToAceticRatio) || input.lacticToAceticRatio < 0
+    || !Number.isFinite(input.yeastLog10CfuPerG) || input.yeastLog10CfuPerG < 0
+    || !Number.isFinite(input.clampFaceTempDeltaC)
+
+  if (invalid) {
+    return {
+      clampOrLotId: input.clampOrLotId,
+      qualityGrade: 'spoiled_reject',
+      clostridiaRisk: true,
+      listeriaRisk: true,
+      aerobicHeatingActive: true,
+      feedOutSafe: false,
+      findings: ['Non-finite or out-of-range silage lab telemetry; feed-out blocked fail-closed.'],
+      recommendations: ['Re-sample silage lot and verify pH, DM%, butyric acid, and clamp temperature before feeding.'],
+    }
+  }
+
   // Target pH scales with dry matter (higher DM tolerates slightly higher pH)
   const maxSafePh = input.forageType === 'maize_silage' ? 4.2 : input.dryMatterPct >= 40 ? 4.8 : 4.4
   const clostridiaRisk = input.butyricAcidGPerKgDm >= 3.0 || input.nh3NPercentOfTotalN >= 10.0
-  const listeriaRisk = input.ph > 5.2 && (input.forageType === 'baled_haylage' || input.dryMatterPct >= 35)
+  // Listeria monocytogenes proliferates whenever silage pH > 5.0 (wet or wilted) or > 5.2 in baled haylage
+  const listeriaRisk = input.ph > 5.2 || (input.ph > 5.0 && input.dryMatterPct < 35)
+  const severeClampHeating = input.clampFaceTempDeltaC >= 15.0
   const aerobicHeatingActive = input.yeastLog10CfuPerG >= 5.0 || input.clampFaceTempDeltaC >= 6.0
 
   if (clostridiaRisk) {
@@ -41,10 +64,14 @@ export function evaluateSilageFermentation(input: SilageFermentationInput): Sila
     recommendations.push('Exclude spoiled layers from dairy/cheese-milk rations (butyric spores cause late-blowing cheese defects) and verify wilting/compaction.')
   }
   if (listeriaRisk) {
-    findings.push(`High pH (${input.ph} > 5.2) in ${input.forageType} elevates Listeria monocytogenes encephalitis risk for sheep and youngstock.`)
-    recommendations.push('Do not feed suspect high-pH bales to sheep or pregnant ruminants; inspect bale wrap for punctures.')
+    findings.push(`High pH (${input.ph}) in ${input.forageType} (${input.dryMatterPct}% DM) elevates Listeria monocytogenes encephalitis risk for sheep and youngstock.`)
+    recommendations.push('Do not feed suspect high-pH silage/bales to sheep or pregnant ruminants; inspect clamp sealing and bale wrap.')
   }
-  if (aerobicHeatingActive) {
+  if (severeClampHeating) {
+    findings.push(`Severe aerobic spoilage heating (+${input.clampFaceTempDeltaC} C >= +15 C) renders clamp face unsafe for feed-out (mycotoxin / yeast load).`)
+    recommendations.push('Discard heated surface layer immediately before mixing TMR.')
+  }
+  else if (aerobicHeatingActive) {
     findings.push(`Aerobic instability detected (yeast 10^${input.yeastLog10CfuPerG} CFU/g, face heating +${input.clampFaceTempDeltaC} C).`)
     recommendations.push('Increase clamp feed-out progression rate to >= 2.0 m/week in summer and keep face clean-cut.')
   }
@@ -56,7 +83,7 @@ export function evaluateSilageFermentation(input: SilageFermentationInput): Sila
   }
 
   let qualityGrade: SilageFermentationResult['qualityGrade'] = 'excellent'
-  if (listeriaRisk || input.butyricAcidGPerKgDm >= 10 || input.yeastLog10CfuPerG >= 7.0) {
+  if (listeriaRisk || severeClampHeating || input.butyricAcidGPerKgDm >= 10 || input.yeastLog10CfuPerG >= 7.0) {
     qualityGrade = 'spoiled_reject'
   }
   else if (clostridiaRisk || aerobicHeatingActive) {

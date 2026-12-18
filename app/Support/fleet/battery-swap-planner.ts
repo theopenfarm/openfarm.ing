@@ -26,12 +26,15 @@ export interface BatterySwapPlannerEvaluation {
 }
 
 export function evaluateBatterySwapPlan(input: BatterySwapPlannerInput): BatterySwapPlannerEvaluation {
-  const drones = Math.max(1, Math.round(input.activeDroneCount))
-  const flightMin = Math.max(5, input.flightTimeMinutes)
-  const swapMin = Math.max(1, input.swapOverheadMinutes)
-  // Mandatory thermal cool-down (15 min) before fast charging protects LiPo cells from thermal runaway
-  const coolMin = Math.max(5, input.coolDownMinutesBeforeCharge ?? 15)
-  const chargeMin = Math.max(10, input.chargeTimeMinutes)
+  const drones = Number.isFinite(input.activeDroneCount) ? Math.max(1, Math.round(input.activeDroneCount)) : 1
+  const flightMin = Number.isFinite(input.flightTimeMinutes) ? Math.max(5, input.flightTimeMinutes) : 20
+  const swapMin = Number.isFinite(input.swapOverheadMinutes) ? Math.max(1, input.swapOverheadMinutes) : 4
+  const coolMin = Number.isFinite(input.coolDownMinutesBeforeCharge) ? Math.max(5, input.coolDownMinutesBeforeCharge!) : 15
+  const chargeMin = Number.isFinite(input.chargeTimeMinutes) ? Math.max(10, input.chargeTimeMinutes) : 40
+  const packWh = Number.isFinite(input.packCapacityWh) && input.packCapacityWh > 0 ? input.packCapacityWh : 980
+  const haPerSortie = Number.isFinite(input.hectaresPerSortie) && input.hectaresPerSortie > 0 ? input.hectaresPerSortie : 0
+  const availPacks = Number.isFinite(input.availablePacksTotal) && input.availablePacksTotal > 0 ? input.availablePacksTotal : 0
+  const availKw = Number.isFinite(input.availableChargerKw) && input.availableChargerKw > 0 ? input.availableChargerKw : 0
 
   const sortieCycleMin = flightMin + swapMin
   const packTurnaroundMin = flightMin + swapMin + coolMin + chargeMin
@@ -40,17 +43,18 @@ export function evaluateBatterySwapPlan(input: BatterySwapPlannerInput): Battery
 
   // Average continuous charge power (kW) accounting for 88% charger efficiency
   const sortiesPerHourAllDrones = (60 / sortieCycleMin) * drones
-  const requiredChargerKw = Number((((sortiesPerHourAllDrones * input.packCapacityWh) / 1000) / 0.88).toFixed(2))
+  const requiredChargerKw = Number((((sortiesPerHourAllDrones * packWh) / 1000) / 0.88).toFixed(2))
 
-  const packsSufficient = input.availablePacksTotal >= minPacksForContinuousOps
-  const chargerPowerSufficient = input.availableChargerKw >= requiredChargerKw
+  const packsSufficient = availPacks >= minPacksForContinuousOps
+  const chargerPowerSufficient = availKw >= requiredChargerKw
 
-  const packScale = packsSufficient ? 1 : Math.max(0.2, input.availablePacksTotal / minPacksForContinuousOps)
-  const powerScale = chargerPowerSufficient ? 1 : Math.max(0.2, input.availableChargerKw / Math.max(0.1, requiredChargerKw))
+  // Zero packs or zero charger power yields zero continuous throughput (never a phantom 20% floor!)
+  const packScale = packsSufficient ? 1 : (availPacks <= 0 ? 0 : Math.min(1, availPacks / minPacksForContinuousOps))
+  const powerScale = chargerPowerSufficient ? 1 : (availKw <= 0 ? 0 : Math.min(1, availKw / Math.max(0.1, requiredChargerKw)))
   const effScale = Math.min(packScale, powerScale)
 
   const continuousSortiesPerHour = Number((sortiesPerHourAllDrones * effScale).toFixed(1))
-  const continuousHectaresPerHour = Number((continuousSortiesPerHour * Math.max(0.5, input.hectaresPerSortie)).toFixed(1))
+  const continuousHectaresPerHour = Number((continuousSortiesPerHour * haPerSortie).toFixed(1))
 
   let bottleneck: BatterySwapPlannerEvaluation['bottleneck'] = 'none'
   if (!packsSufficient && !chargerPowerSufficient) bottleneck = 'both_short'

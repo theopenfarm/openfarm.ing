@@ -67,7 +67,10 @@ export function createKitzrettungLink(input: {
 }): { url: string, token: string, expiresAt: string } {
   const now = input.now ?? new Date()
   const nowSec = Math.floor(now.getTime() / 1000)
-  const ttl = Math.max(300, Math.min(24 * 3600, Math.floor(input.ttlSeconds ?? 8 * 3600)))
+  const rawTtl = input.ttlSeconds
+  const ttl = typeof rawTtl === 'number' && Number.isFinite(rawTtl)
+    ? Math.max(300, Math.min(24 * 3600, Math.floor(rawTtl)))
+    : 8 * 3600
   const claims: KitzrettungSessionClaims = {
     v: 1,
     scope: 'kitzrettung:rescue',
@@ -124,7 +127,7 @@ export function verifyKitzrettungToken(
 
   const confirmed = loadConfirmations(sig)
   const pins = parsed.pins.map((pin) => {
-    const mark = confirmed[pin.id]
+    const mark = Object.prototype.hasOwnProperty.call(confirmed, pin.id) ? confirmed[pin.id] : undefined
     return mark ? { ...pin, rescued: true, rescuedAt: mark.rescuedAt, rescuedBy: mark.rescuedBy } : pin
   })
 

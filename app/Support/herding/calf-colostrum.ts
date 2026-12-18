@@ -1,6 +1,6 @@
 /**
  * Calf Colostrum Immunity (Brix >= 22% / IgG), Weaning Readiness
- * & German TierSchNutztV Calf Housing Welfare Guard.
+ * & German TierSchNutztV §8 Calf Housing Welfare Guard.
  */
 
 export interface CalfColostrumInput {
@@ -27,6 +27,25 @@ export function evaluateCalfColostrum(input: CalfColostrumInput): CalfColostrumE
   const violations: string[] = []
   const advisories: string[] = []
 
+  const invalid = !Number.isFinite(input.calfBirthWeightKg) || input.calfBirthWeightKg <= 0
+    || !Number.isFinite(input.colostrumBrixPct) || input.colostrumBrixPct < 0
+    || !Number.isFinite(input.hoursSinceBirthAtFirstFeed) || input.hoursSinceBirthAtFirstFeed < 0
+    || !Number.isFinite(input.firstFeedVolumeLiters) || input.firstFeedVolumeLiters < 0
+    || !Number.isFinite(input.calfAgeWeeks) || input.calfAgeWeeks < 0
+    || !Number.isFinite(input.hutchOrPenAreaM2PerCalf) || input.hutchOrPenAreaM2PerCalf < 0
+    || !Number.isFinite(input.starterGrainIntakeKgPerDay) || input.starterGrainIntakeKgPerDay < 0
+
+  if (invalid) {
+    return {
+      estimatedIgGGPerL: 0,
+      passiveTransferStatus: 'failure_risk',
+      tierSchNutztVCompliant: false,
+      readyForWeaning: false,
+      violations: ['Non-finite or negative calf colostrum/housing telemetry; welfare check failed closed.'],
+      advisories: ['Verify Brix refractometer, feeding log, and calf pen measurements.'],
+    }
+  }
+
   // Brix % approximates colostral IgG: 22% Brix ~= 50 g/L IgG
   const estimatedIgGGPerL = Number(Math.max(5, (input.colostrumBrixPct - 12) * 5.0).toFixed(1))
   const targetLiters = Number((Math.max(25, input.calfBirthWeightKg) * 0.1).toFixed(1))
@@ -41,10 +60,14 @@ export function evaluateCalfColostrum(input: CalfColostrumInput): CalfColostrumE
     advisories.push('Borderline colostrum transfer: top up with frozen >= 24% Brix bank colostrum before 6 h gut closure.')
   }
 
-  // German TierSchNutztV §5-§10: individual housing forbidden after week 8; min 1.5-1.8 m^2 per calf
-  const minArea = input.calfAgeWeeks <= 2 ? 1.2 : input.calfAgeWeeks <= 8 ? 1.5 : 1.8
+  // German TierSchNutztV §8: <= 2 wk min 1.2 m^2; 2-8 wk individual pen min 1.6 m^2 (1.8 m^2 with internal trough); > 8 wk group housing min 1.8 m^2
+  const minArea = input.calfAgeWeeks <= 2
+    ? 1.2
+    : input.calfAgeWeeks <= 8
+      ? (input.housedIndividually ? 1.6 : 1.5)
+      : 1.8
   if (input.hutchOrPenAreaM2PerCalf < minArea) {
-    violations.push(`Calf space (${input.hutchOrPenAreaM2PerCalf} m^2) below TierSchNutztV ${minArea} m^2 minimum for week ${input.calfAgeWeeks}.`)
+    violations.push(`Calf space (${input.hutchOrPenAreaM2PerCalf} m^2) below TierSchNutztV §8 ${minArea} m^2 minimum for week ${input.calfAgeWeeks}.`)
   }
   if (input.calfAgeWeeks > 8 && input.housedIndividually) {
     violations.push('German TierSchNutztV breach: calves older than 8 weeks must be moved from single hutches into social group housing.')

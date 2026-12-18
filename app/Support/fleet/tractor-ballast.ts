@@ -33,8 +33,32 @@ const TARGET_FRONT_PCT: Record<ImplementHitchType, number> = {
 }
 
 export function evaluateTractorBallast(input: TractorBallastInput): TractorBallastEvaluation {
-  const front = Math.max(500, input.currentFrontAxleKg)
-  const rear = Math.max(500, input.currentRearAxleKg)
+  const validHitch = typeof input.hitchType === 'string' && Object.prototype.hasOwnProperty.call(TARGET_FRONT_PCT, input.hitchType)
+  const invalid = !validHitch
+    || !Number.isFinite(input.enginePowerKw) || input.enginePowerKw <= 0
+    || !Number.isFinite(input.currentFrontAxleKg) || input.currentFrontAxleKg <= 0
+    || !Number.isFinite(input.currentRearAxleKg) || input.currentRearAxleKg <= 0
+    || !Number.isFinite(input.annualHeavyDraftHours) || input.annualHeavyDraftHours < 0
+
+  if (invalid) {
+    return {
+      totalMassKg: 0,
+      currentFrontSharePct: 0,
+      targetFrontSharePct: 40,
+      kgPerKw: 0,
+      targetKgPerKw: 55,
+      recommendedFrontBallastDeltaKg: 0,
+      recommendedRearBallastDeltaKg: 0,
+      status: 'rebalance_rear',
+      estimatedAnnualDieselSavingsEur: 0,
+      guidance: !validHitch
+        ? `Unknown hitchType "${String(input.hitchType)}"; expected three_point_mounted, semi_mounted_pulled, or heavy_drawbar_towed.`
+        : 'Invalid tractor axle mass or engine power telemetry; verify weighbridge axle loads.',
+    }
+  }
+
+  const front = input.currentFrontAxleKg
+  const rear = input.currentRearAxleKg
   const totalMassKg = Math.round(front + rear)
   const power = Math.max(30, input.enginePowerKw)
   const kgPerKw = Number((totalMassKg / power).toFixed(1))
@@ -57,21 +81,25 @@ export function evaluateTractorBallast(input: TractorBallastInput): TractorBalla
 
   if (currentFrontSharePct < targetFrontSharePct - 4) {
     status = 'add_front_ballast'
-    guidance = `Front axle under-ballasted (${currentFrontSharePct}% vs ${targetFrontSharePct}% target): add ~${Math.max(200, recommendedFrontBallastDeltaKg)} kg front weight to prevent power-hop and steering loss.`
+    const addFrontKg = Math.max(200, Math.round((targetFrontSharePct / 100) * totalMassKg - front))
+    guidance = `Front axle under-ballasted (${currentFrontSharePct}% vs ${targetFrontSharePct}% target): add ~${addFrontKg} kg front weight to prevent power-hop and steering loss.`
   }
   else if (kgPerKw > targetKgPerKw + 10) {
     status = 'reduce_excess_ballast'
-    guidance = `Excess tractor ballast (${kgPerKw} vs ${targetKgPerKw} kg/kW): drop ~${excessMassKg} kg wheel weights to save fuel and curb soil compaction.`
+    guidance = `Excess tractor ballast (${kgPerKw} vs ${targetKgPerKw} kg/kW): drop ~${excessMassKg} kg wheel/front weights to save fuel and curb soil compaction.`
   }
-  else if (imbalancePct > 5) {
+  else if (currentFrontSharePct > targetFrontSharePct + 5) {
     status = 'rebalance_rear'
-    guidance = `Rebalance front/rear weights toward ${targetFrontSharePct}/${100 - targetFrontSharePct} split for optimal 8-12% wheel slip.`
+    guidance = `Front axle over-ballasted (${currentFrontSharePct}% vs ${targetFrontSharePct}% target): remove front suitcase weight or add rear wheel ballast for optimal 8-12% wheel slip.`
   }
 
+  const dieselPrice = input.dieselEurPerLiter !== undefined && Number.isFinite(input.dieselEurPerLiter) && input.dieselEurPerLiter >= 0
+    ? input.dieselEurPerLiter
+    : 1.55
   // Mis-ballasted heavy tillage wastes ~2.2-4.5 L/h diesel
   const fuelWasteLPerHour = status === 'balanced' ? 0 : Math.min(5.0, 1.5 + imbalancePct * 0.18 + (excessMassKg / 1000) * 0.8)
   const estimatedAnnualDieselSavingsEur = Number(
-    (fuelWasteLPerHour * Math.max(0, input.annualHeavyDraftHours) * (input.dieselEurPerLiter ?? 1.55)).toFixed(2),
+    (fuelWasteLPerHour * input.annualHeavyDraftHours * dieselPrice).toFixed(2),
   )
 
   return {

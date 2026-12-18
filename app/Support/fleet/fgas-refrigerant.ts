@@ -1,6 +1,6 @@
 /**
  * EU F-Gas Regulation (EU 2024/573) Farm Milk-Chiller & Cold-Room
- * Refrigerant Charge, Leak-Check Interval & High-GWP Service Ban Guard.
+ * Refrigerant Charge, Leak-Check Interval, Mandatory ALD (>= 500 t CO2e) & High-GWP Service Ban Guard.
  */
 
 export type RefrigerantType = 'R404A' | 'R449A' | 'R134a' | 'R32' | 'R290_propane' | 'R744_co2' | 'R717_ammonia'
@@ -19,6 +19,7 @@ export interface FGasRefrigerantEvaluation {
   co2eTonnes: number
   requiredLeakCheckIntervalMonths: number | null
   leakCheckOverdue: boolean
+  automaticLeakDetectionRequired: boolean
   virginRefillBannedEu2024573: boolean
   compliant: boolean
   alerts: string[]
@@ -34,17 +35,49 @@ const GWP_AR6: Record<RefrigerantType, number> = {
   R717_ammonia: 0,
 }
 
+const NATURAL_REFRIGERANTS = new Set<RefrigerantType>(['R290_propane', 'R744_co2', 'R717_ammonia'])
+
 export function evaluateFGasCompliance(input: FGasRefrigerantInput): FGasRefrigerantEvaluation {
   const alerts: string[] = []
-  const gwpValue = GWP_AR6[input.refrigerant]
-  const co2eTonnes = Number(((Math.max(0, input.chargeKg) * gwpValue) / 1000).toFixed(2))
+  const knownRefrigerant = typeof input.refrigerant === 'string' && Object.prototype.hasOwnProperty.call(GWP_AR6, input.refrigerant)
+  const validCharge = typeof input.chargeKg === 'number' && Number.isFinite(input.chargeKg) && input.chargeKg >= 0
+  const validMonths = typeof input.monthsSinceLastLeakCheck === 'number' && Number.isFinite(input.monthsSinceLastLeakCheck) && input.monthsSinceLastLeakCheck >= 0
 
-  // EU 2024/573 statutory leak check thresholds: >= 5 t CO2e (10 t if hermetic) -> 12m, >= 50 t -> 6m, >= 500 t -> 3m (doubled if ALD installed)
+  if (!knownRefrigerant || !validCharge || !validMonths) {
+    return {
+      gwpValue: 0,
+      co2eTonnes: 0,
+      requiredLeakCheckIntervalMonths: 3,
+      leakCheckOverdue: true,
+      automaticLeakDetectionRequired: false,
+      virginRefillBannedEu2024573: false,
+      compliant: false,
+      alerts: [
+        !knownRefrigerant
+          ? `Unknown or unsupported refrigerant "${String(input.refrigerant)}"; EU 2024/573 compliance check failed closed.`
+          : 'Non-finite or negative chargeKg / monthsSinceLastLeakCheck; EU 2024/573 compliance check failed closed.',
+      ],
+    }
+  }
+
+  const gwpValue = GWP_AR6[input.refrigerant]
+  const co2eTonnes = Number(((input.chargeKg * gwpValue) / 1000).toFixed(2))
+  const isNatural = NATURAL_REFRIGERANTS.has(input.refrigerant)
+
+  // Natural refrigerants (R290, R744, R717) are exempt from Annex I fluorinated F-gas leak cadences
   let baseInterval: number | null = null
-  const minThreshold = input.hermeticallySealed ? 10 : 5
-  if (co2eTonnes >= 500) baseInterval = 3
-  else if (co2eTonnes >= 50) baseInterval = 6
-  else if (co2eTonnes >= minThreshold) baseInterval = 12
+  if (!isNatural) {
+    const minThreshold = input.hermeticallySealed ? 10 : 5
+    if (co2eTonnes >= 500) baseInterval = 3
+    else if (co2eTonnes >= 50) baseInterval = 6
+    else if (co2eTonnes >= minThreshold) baseInterval = 12
+  }
+
+  const automaticLeakDetectionRequired = !isNatural && co2eTonnes >= 500
+  const aldMissing = automaticLeakDetectionRequired && !input.automaticLeakDetectionInstalled
+  if (aldMissing) {
+    alerts.push(`EU 2024/573 Art. 6 mandate: stationary equipment >= 500 t CO2e (${co2eTonnes} t CO2e) requires an installed Automatic Leak Detection (ALD) system.`)
+  }
 
   const requiredLeakCheckIntervalMonths = baseInterval !== null
     ? (input.automaticLeakDetectionInstalled ? baseInterval * 2 : baseInterval)
@@ -56,7 +89,7 @@ export function evaluateFGasCompliance(input: FGasRefrigerantInput): FGasRefrige
   }
 
   // Virgin HFC service refill ban for GWP >= 2500 (e.g. R404A) in stationary refrigeration
-  const virginRefillBannedEu2024573 = input.planningVirginRefill && gwpValue >= 2500
+  const virginRefillBannedEu2024573 = !isNatural && input.planningVirginRefill && gwpValue >= 2500
   if (virginRefillBannedEu2024573) {
     alerts.push(`EU 2024/573 ban: virgin ${input.refrigerant} (GWP ${gwpValue} >= 2500) service refill prohibited; use reclaimed gas or retrofit to R449A/R290/CO2.`)
   }
@@ -66,8 +99,9 @@ export function evaluateFGasCompliance(input: FGasRefrigerantInput): FGasRefrige
     co2eTonnes,
     requiredLeakCheckIntervalMonths,
     leakCheckOverdue,
+    automaticLeakDetectionRequired,
     virginRefillBannedEu2024573,
-    compliant: !leakCheckOverdue && !virginRefillBannedEu2024573,
+    compliant: !leakCheckOverdue && !virginRefillBannedEu2024573 && !aldMissing,
     alerts,
   }
 }
