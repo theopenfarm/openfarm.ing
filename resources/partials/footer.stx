@@ -15,8 +15,8 @@ const footYear = new Date().getFullYear()
 const subscribeSource = 'footer'
 </script>
 
-<footer class="mt-24 bg-[var(--bg-2)] border-[var(--line)] border-t">
-  <div class="mx-auto px-5 py-14 max-w-[1240px]">
+<footer class="mt-20 sm:mt-24 bg-[var(--bg-2)] border-[var(--line)] border-t">
+  <div class="mx-auto pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] pt-12 px-5 sm:pt-14 max-w-[1240px]">
     <div class="grid gap-10 md:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr_1.15fr_1fr]">
       <div>
         <div class="flex gap-2.5 items-center">

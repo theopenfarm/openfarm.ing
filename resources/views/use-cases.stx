@@ -32,7 +32,7 @@ const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''
 
 @section('content')
 
-<section class="mx-auto pb-12 pt-14 px-5 md:pt-20 max-w-[1240px]">
+<section class="mx-auto pb-10 pt-8 px-5 sm:pt-14 md:pt-20 max-w-[1240px]">
   <h1 class="max-w-[20ch] leading-[1.07] text-[2.1rem] sm:text-[2.6rem] lg:text-[3rem]">
     {t:useCasesPage.titleBefore} {{ total }} {t:useCasesPage.titleAfter}
   </h1>

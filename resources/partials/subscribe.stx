@@ -27,7 +27,7 @@ const subError = matchesSource && subErrParam === 'invalid'
 @if (subError)
   <p role="alert" class="mt-3 p-3 text-[0.84rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{{ subError }}</p>
 @endif
-<form id="subscribe-{{ subSource }}" class="flex flex-wrap gap-2.5 mt-4" method="post" action="/api/email/subscribe">
+<form id="subscribe-{{ subSource }}" class="subscribe-form" method="post" action="/api/email/subscribe">
   <label for="subscribe-email-{{ subSource }}" class="sr-only">{t:subscribe.emailLabel}</label>
   <input
     id="subscribe-email-{{ subSource }}"
@@ -36,7 +36,7 @@ const subError = matchesSource && subErrParam === 'invalid'
     required
     autocomplete="email"
     placeholder="{t:subscribe.placeholder}"
-    class="flex-1 px-3.5 py-2.5 min-w-[13rem] text-[0.95rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]"
+    class="px-3.5 py-2.5 min-w-0 w-full text-[0.95rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]"
   >
   <div class="sr-only" aria-hidden="true">
     <label for="subscribe-website-{{ subSource }}">Website</label>

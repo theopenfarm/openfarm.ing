@@ -335,88 +335,258 @@ a { color: inherit; }
 .mega-item strong { display: block; font-size: 0.875rem; font-weight: 600; color: var(--text); line-height: 1.35; }
 .mega-item span { display: block; font-size: 0.78rem; color: var(--text-3); line-height: 1.35; margin-top: 0.05rem; }
 
-/* Below `lg` a mega panel cannot fit, and the five top-level links cannot fit
- * beside the wordmark and the CTA either. Rather than hide the navigation
- * behind a hamburger (one more tap, and this site's whole job is getting
- * people into the capability and use-case pages), the bar becomes two rows:
- * the wordmark and the CTA stay on the first, the links move to a
- * horizontally scrollable second row. The panels simply never open; the link
- * still goes to the index page that lists everything in them. */
-/* 1119px, not 1023: a 1024-wide tablet in landscape had just too little room
-  for the links, the locale picker and the CTA on one line, and the bar wrapped
-  into a ragged two lines with words broken mid-phrase. Below this width the
-  bar uses its deliberate two-row form instead. */
+.nav-utilities {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  flex-shrink: 0;
+}
+
+.nav-utility-controls,
+.nav-utility-secondary,
+.nav-lang-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+@media (min-width: 1120px) {
+  .nav-utility-secondary { order: 1; }
+  .nav-lang-wrap { order: 2; }
+}
+
+.nav-mobile-labs,
+.nav-utility-label,
+.nav-theme-text,
+.nav-menu-btn {
+  display: none;
+}
+
+.nav-theme-btn {
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Below 1120px, mega menus cannot fit and the desktop bar crowds at 1024px.
+ * Row 1 holds only brand + compact CTA + utility menu button so it NEVER wraps
+ * onto two lines on a phone. Row 2 carries the 6 core links on a slim hairline
+ * horizontal strip. Language (EN/DE/NL), theme toggle, Sign in, and Lab links
+ * live cleanly inside the expandable mobile utility sheet. */
 @media (max-width: 1119px) {
   .mega { display: none; }
 
   .nav-inner {
     height: auto;
     flex-wrap: wrap;
-    padding-top: 0.7rem;
-    padding-bottom: 0.15rem;
-    gap: 0.75rem;
+    padding: 0.55rem 1rem 0;
+    gap: 0;
   }
 
-  .nav-inner > a:first-child { margin-right: auto; }
+  .nav-brand {
+    margin-right: auto;
+    min-height: 2.5rem;
+  }
+
+  .nav-actions {
+    min-height: 2.5rem;
+  }
+
+  .nav-cta {
+    padding: 0.45rem 0.85rem;
+    font-size: 0.85rem;
+    min-height: 2.35rem;
+  }
+
+  .nav-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 2.35rem;
+    width: 2.35rem;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .nav-menu-btn:hover,
+  .site-nav[data-mobile-nav-open='true'] .nav-menu-btn {
+    border-color: var(--accent);
+    background: var(--accent-wash);
+    color: var(--accent);
+  }
 
   /* Two classes deep on purpose: the markup carries ts-css's `flex-1`,
-    whose `flex: 1 1 0%` shorthand overrode a bare `flex-basis` here, so the
-    links never wrapped to their own row - they were squeezed to a sliver
-    beside the CTA and clipped at the viewport edge. */
+    whose `flex: 1 1 0%` shorthand overrode a bare `flex-basis` here. */
   .site-nav .nav-scroll {
     order: 3;
-    flex: 0 0 100%;
+    flex: 0 0 calc(100% + 2rem);
     overflow-x: auto;
     scrollbar-width: none;
-    gap: 1.25rem;
-    padding-bottom: 0.55rem;
-    /* Bleed to the viewport edges and fade the trailing edge so the row reads as scrollable. */
-    margin: 0 -1.25rem;
-    padding-left: 1.25rem;
-    padding-right: 1.25rem;
+    gap: 1.15rem;
+    margin: 0.5rem -1rem 0;
+    padding: 0.15rem 1rem 0.4rem;
+    border-top: 1px solid var(--line-soft);
     mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
     -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
   }
 
   .nav-scroll::-webkit-scrollbar { display: none; }
 
-  /* Below 360px the wordmark, the locale picker and the CTA cannot share a
-    row, and the bar grew to three. The mark alone still reads as the brand
-    at that width, and the link keeps its aria-label. */
-  @media (max-width: 359px) {
+  .nav-scroll .nav-link {
+    white-space: nowrap;
+    font-size: 0.86rem;
+    padding: 0.35rem 0;
+  }
+
+  /* The chevrons point at desktop hover panels that do not open on mobile. */
+  .nav-scroll .nav-link svg,
+  .nav-scroll .nav-link i { display: none; }
+
+  /* Mobile utility & labs sheet */
+  .nav-utilities {
+    order: 4;
+    flex: 0 0 calc(100% + 2rem);
+    display: none;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+    margin: 0 -1rem;
+    padding: 1rem 1rem 1.15rem;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+    box-shadow: var(--shadow);
+  }
+
+  .site-nav[data-mobile-nav-open='true'] .nav-utilities {
+    display: flex;
+  }
+
+  .nav-mobile-labs {
+    display: block;
+  }
+
+  .nav-mobile-lab-link {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.6rem 0.75rem;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--text);
+    text-decoration: none;
+    background: var(--bg);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--r);
+  }
+
+  .nav-mobile-lab-link:hover {
+    border-color: var(--accent);
+  }
+
+  .nav-utility-controls {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.85rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--line-soft);
+  }
+
+  .nav-lang-wrap {
+    justify-content: space-between;
+  }
+
+  .nav-utility-label {
+    display: inline;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+
+  .nav-utility-secondary {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+
+  .nav-theme-btn {
+    width: 100%;
+    height: auto;
+    min-height: 2.55rem;
+    padding: 0.5rem 0.8rem;
+    background: var(--bg);
+    font-size: 0.84rem;
+    font-weight: 600;
+  }
+
+  .nav-theme-text {
+    display: inline;
+  }
+
+  .nav-account-link {
+    justify-content: center;
+    width: 100%;
+    min-height: 2.55rem;
+    padding: 0.5rem 0.8rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+  }
+
+  /* Below 340px keep the mark readable without wrapping Row 1. */
+  @media (max-width: 339px) {
     .brand-word { display: none; }
   }
 
-  /* Thumb-sized targets. The locale buttons were 28x26, which is a miss as
-    often as a hit on a phone held in one hand, and this is the control a
-    German or Dutch visitor reaches for first.
-    
-    The hit area is grown with an overlay rather than padding: padding made
-    the picker wide enough to push the CTA onto a row of its own, so the bar
-    went back to three rows to fix a problem nobody could see. This way the
-    control looks the same and answers to a thumb. */
+  /* Thumb-sized targets inside the locale switcher. */
   #lang-picker button {
     position: relative;
+    min-height: 2.25rem;
+    min-width: 2.6rem;
   }
 
-  #lang-picker button::after {
-    content: '';
-    position: absolute;
-    inset: -0.55rem 0;
-  }
-
-  /* Footer link lists: stacked 18px rows a few pixels apart are easy to
-    mistap. Same type, more room around it. */
+  /* Footer link lists: comfortable touch height on phones. */
   footer li > a {
     display: inline-flex;
     align-items: center;
     min-height: 2.25rem;
   }
+}
 
-  .nav-scroll .nav-link { white-space: nowrap; }
-  /* The chevrons point at panels that cannot open at this width. */
-  .nav-scroll .nav-link svg,
-  .nav-scroll .nav-link i { display: none; }
+/* Responsive email capture form: side-by-side on wide screens, clean stack on narrow phones
+ * so longer German/Dutch button labels never wrap unevenly. */
+.subscribe-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.625rem;
+  margin-top: 1rem;
+}
+
+@media (max-width: 459px) {
+  .subscribe-form {
+    grid-template-columns: 1fr;
+  }
+
+  .subscribe-form .btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 639px) {
+  .btn {
+    padding: 0.64rem 1rem;
+    font-size: 0.9rem;
+  }
+
+  .nav-cta {
+    padding: 0.45rem 0.85rem;
+    font-size: 0.84rem;
+  }
 }
 
 /* -------------------------------------------------------------------------

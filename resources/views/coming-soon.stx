@@ -21,8 +21,8 @@ const untreatedHectares = report ? Number((report.hectares - report.treatedHecta
 
 @section('content')
 
-<section class="mx-auto pb-20 pt-14 px-5 md:pt-20 max-w-[1240px]">
-  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-center">
+<section class="mx-auto pb-16 pt-7 px-5 sm:pt-14 md:pb-20 md:pt-20 max-w-[1240px]">
+  <div class="grid gap-8 sm:gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-center">
     <div>
       <span class="chip enter" style="--i:0">{t:home.comingSoonChip}</span>
       <h1 class="mt-4 leading-[1.08] text-[2rem] sm:text-[2.6rem] lg:text-[3rem] enter" style="--i:1">
@@ -44,11 +44,11 @@ const untreatedHectares = report ? Number((report.hectares - report.treatedHecta
     <div class="enter" style="--i:3">
       @if (report)
         <figure class="m-0 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
-          <div class="flex gap-4 items-baseline justify-between mb-3">
+          <div class="flex flex-wrap gap-x-4 gap-y-1 items-baseline justify-between mb-3">
             <figcaption class="text-[0.82rem] text-[var(--text-2)]">
               <span class="font-semibold text-[var(--text)]">{{ report.field }}</span>, {{ report.crop }}, {{ report.hectares }} ha
             </figcaption>
-            <span class="text-[0.74rem] text-[var(--text-3)] telemetry">{t:home.demoField}</span>
+            <span class="shrink-0 text-[0.74rem] text-[var(--text-3)] whitespace-nowrap telemetry">{t:home.demoField}</span>
           </div>
           {!! heroMap !!}
           <div class="flex flex-wrap gap-x-5 gap-y-2 mt-3.5 text-[0.78rem] text-[var(--text-2)]">

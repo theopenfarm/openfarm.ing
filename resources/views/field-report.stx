@@ -42,7 +42,7 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
 @section('content')
 
 @if (report)
-<section class="mx-auto pb-10 pt-14 px-5 md:pt-20 max-w-[1240px]">
+<section class="mx-auto pb-8 pt-8 px-5 sm:pt-14 md:pt-20 max-w-[1240px]">
   <span class="chip">{t:fieldReport.sample}</span>
   <h1 class="mt-4 max-w-[22ch] leading-[1.07] text-[2.1rem] sm:text-[2.6rem] lg:text-[3rem]">
     {t:fieldReport.cardTitle}

@@ -13,9 +13,9 @@ const navSession = await import(navPath.join(process.cwd(), 'app/Support/session
 const navFarmer = await navSession.currentUser()
 </script>
 
-<header class="site-nav">
+<header class="site-nav" data-mobile-nav-open="false">
   <div class="nav-inner">
-    <a href="/" class="flex gap-2.5 items-center shrink-0" aria-label="{t:nav.home}">
+    <a href="/" class="flex gap-2.5 items-center shrink-0 nav-brand" aria-label="{t:nav.home}">
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
         <rect x="1.5" y="1.5" width="21" height="21" rx="4" stroke="var(--text)" stroke-width="1.6"/>
         <circle cx="8" cy="9" r="2.1" fill="var(--accent)"/>
@@ -135,32 +135,63 @@ const navFarmer = await navSession.currentUser()
 
       <a href="/how-it-works" class="nav-link" @if (activeNav === 'how-it-works') aria-current="page" @endif>{t:nav.howItWorks}</a>
       <a href="/pricing" class="nav-link" @if (activeNav === 'pricing') aria-current="page" @endif>{t:nav.pricing}</a>
-
-      {{-- Theme toggle, locale picker, and account link stay inside the scrollable row so mobile stays usable. --}}
-      <button type="button" id="theme-toggle" aria-label="{t:nav.switchTheme}" data-label-light="{t:nav.switchToLight}" data-label-dark="{t:nav.switchToDark}"
-        class="inline-flex items-center justify-center shrink-0 ml-auto h-10 w-10 text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] rounded-[10px]">
-        <i class="text-[1rem] i-hugeicons-moon-02" aria-hidden="true"></i>
-      </button>
-
-      @if (navFarmer)
-        <a href="/dashboard" class="inline-flex shrink-0 nav-link" @if (activeNav === 'account') aria-current="page" @endif>{t:nav.dashboard}</a>
-      @else
-        <a href="/login" class="inline-flex shrink-0 nav-link" @if (activeNav === 'account') aria-current="page" @endif>{t:auth.signIn}</a>
-      @endif
     </nav>
 
-    <div class="flex gap-2 items-center shrink-0">
-      {{-- Buttons (not links) so stx locale rewriting does not override data-lang switching. --}}
-      <div id="lang-picker" role="group" class="flex gap-1 items-center shrink-0 p-0.5 border border-[var(--line)] rounded-[10px]" aria-label="{t:nav.language}">
-        <button type="button" data-lang="en" class="px-2 py-1 min-h-[2rem] min-w-[2.1rem] aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">EN</button>
-        <button type="button" data-lang="de" class="px-2 py-1 min-h-[2rem] min-w-[2.1rem] aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">DE</button>
-        <button type="button" data-lang="nl" class="px-2 py-1 min-h-[2rem] min-w-[2.1rem] aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">NL</button>
+    {{-- Desktop inline controls; collapses into the mobile utility sheet below 1120px so Row 1 never wraps. --}}
+    <div id="nav-utilities" class="nav-utilities">
+      <div class="nav-mobile-labs">
+        <p class="mega-col-title">{t:nav.labs}</p>
+        <div class="grid gap-2 sm:grid-cols-3 mt-2">
+          <a href="/playground/herding" class="nav-mobile-lab-link">
+            <i class="text-[1rem] text-[var(--accent)] i-hugeicons-compass-01" aria-hidden="true"></i>
+            <span>{t:nav.playground}</span>
+          </a>
+          <a href="/playground/security" class="nav-mobile-lab-link">
+            <i class="text-[1rem] text-[var(--accent)] i-hugeicons-radar-01" aria-hidden="true"></i>
+            <span>{t:nav.securityPlayground}</span>
+          </a>
+          <a href="/playground/agronomy" class="nav-mobile-lab-link">
+            <i class="text-[1rem] text-[var(--accent)] i-hugeicons-chart-line-data-01" aria-hidden="true"></i>
+            <span>{t:nav.agronomyLab}</span>
+          </a>
+        </div>
       </div>
-      {{-- Short CTA label below sm breakpoint keeps the locale picker on the row. --}}
-      <a href="/contact" class="btn btn-primary" aria-label="{t:cta.book}">
+
+      <div class="nav-utility-controls">
+        <div class="nav-lang-wrap">
+          <span class="nav-utility-label">{t:nav.language}</span>
+          {{-- Buttons (not links) so stx locale rewriting does not override data-lang switching. --}}
+          <div id="lang-picker" role="group" class="flex gap-1 items-center shrink-0 p-0.5 border border-[var(--line)] rounded-[10px]" aria-label="{t:nav.language}">
+            <button type="button" data-lang="en" class="px-2 py-1 min-h-[2rem] min-w-[2.1rem] aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">EN</button>
+            <button type="button" data-lang="de" class="px-2 py-1 min-h-[2rem] min-w-[2.1rem] aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">DE</button>
+            <button type="button" data-lang="nl" class="px-2 py-1 min-h-[2rem] min-w-[2.1rem] aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">NL</button>
+          </div>
+        </div>
+
+        <div class="nav-utility-secondary">
+          <button type="button" id="theme-toggle" aria-label="{t:nav.switchTheme}" data-label-light="{t:nav.switchToLight}" data-label-dark="{t:nav.switchToDark}"
+            class="inline-flex gap-2 items-center justify-center shrink-0 h-10 w-10 text-[var(--text-2)] hover:text-[var(--text)] border border-[var(--line)] rounded-[10px] nav-theme-btn">
+            <i class="text-[1rem] i-hugeicons-moon-02" aria-hidden="true"></i>
+            <span class="nav-theme-text">{t:nav.switchTheme}</span>
+          </button>
+
+          @if (navFarmer)
+            <a href="/dashboard" class="inline-flex shrink-0 nav-account-link nav-link" @if (activeNav === 'account') aria-current="page" @endif>{t:nav.dashboard}</a>
+          @else
+            <a href="/login" class="inline-flex shrink-0 nav-account-link nav-link" @if (activeNav === 'account') aria-current="page" @endif>{t:auth.signIn}</a>
+          @endif
+        </div>
+      </div>
+    </div>
+
+    <div class="flex gap-2 items-center shrink-0 nav-actions">
+      <a href="/contact" class="btn btn-primary nav-cta" aria-label="{t:cta.book}">
         <span class="sm:hidden">{t:cta.bookShort}</span>
         <span class="hidden sm:inline">{t:cta.book}</span>
       </a>
+      <button type="button" id="mobile-menu-toggle" class="nav-menu-btn" aria-expanded="false" aria-controls="nav-utilities" aria-label="{t:nav.menu}" data-label-open="{t:nav.menu}" data-label-close="{t:nav.closeMenu}">
+        <i class="text-[1.1rem] i-hugeicons-menu-01" aria-hidden="true"></i>
+      </button>
     </div>
   </div>
 </header>

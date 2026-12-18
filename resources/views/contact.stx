@@ -25,7 +25,7 @@ const reason = contactErr === 'name' || contactErr === 'email' || contactErr ===
 
 @section('content')
 
-<section class="mx-auto pb-20 pt-14 px-5 md:pt-20 max-w-[1240px]">
+<section class="mx-auto pb-16 pt-8 px-5 sm:pt-14 md:pb-20 md:pt-20 max-w-[1240px]">
   <div class="grid gap-12 lg:gap-16 lg:grid-cols-[1fr_1.05fr] lg:items-start">
     <div>
       <h1 class="max-w-[16ch] leading-[1.07] text-[2.1rem] sm:text-[2.5rem] lg:text-[2.9rem]">{t:contact.title}</h1>

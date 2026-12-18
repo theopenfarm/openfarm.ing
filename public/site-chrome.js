@@ -50,9 +50,62 @@
     })
   }
 
-  // Keyboard users close open mega menus with Escape and return focus to the trigger.
+  function setMobileNavOpen(open) {
+    const header = document.querySelector('.site-nav')
+    const toggle = document.getElementById('mobile-menu-toggle')
+    if (!header || !toggle) return
+    header.setAttribute('data-mobile-nav-open', open ? 'true' : 'false')
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false')
+    const openLabel = toggle.getAttribute('data-label-open') || 'Open menu'
+    const closeLabel = toggle.getAttribute('data-label-close') || 'Close menu'
+    toggle.setAttribute('aria-label', open ? closeLabel : openLabel)
+    const icon = toggle.querySelector('i')
+    if (icon) {
+      icon.classList.toggle('i-hugeicons-cancel-01', open)
+      icon.classList.toggle('i-hugeicons-menu-01', !open)
+    }
+  }
+
+  function bindMobileMenu() {
+    const toggle = document.getElementById('mobile-menu-toggle')
+    if (!toggle || toggle.dataset.mobileBound === '1') return
+    toggle.dataset.mobileBound = '1'
+
+    toggle.addEventListener('click', () => {
+      const header = document.querySelector('.site-nav')
+      const isOpen = header && header.getAttribute('data-mobile-nav-open') === 'true'
+      setMobileNavOpen(!isOpen)
+    })
+
+    const utilities = document.getElementById('nav-utilities')
+    if (utilities) {
+      utilities.addEventListener('click', (event) => {
+        if (event.target instanceof Element && event.target.closest('a')) {
+          setMobileNavOpen(false)
+        }
+      })
+    }
+  }
+
+  // Close mobile utility sheet on outside click.
+  document.addEventListener('click', (event) => {
+    const header = document.querySelector('.site-nav')
+    if (!header || header.getAttribute('data-mobile-nav-open') !== 'true') return
+    if (event.target instanceof Node && !header.contains(event.target)) {
+      setMobileNavOpen(false)
+    }
+  })
+
+  // Keyboard users close open mega menus or mobile menu with Escape and return focus.
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return
+    const header = document.querySelector('.site-nav')
+    if (header && header.getAttribute('data-mobile-nav-open') === 'true') {
+      setMobileNavOpen(false)
+      const toggle = document.getElementById('mobile-menu-toggle')
+      if (toggle && typeof toggle.focus === 'function') toggle.focus()
+      return
+    }
     const open = document.querySelector('.has-mega:focus-within')
     if (!open) return
     open.classList.add('mega-dismissed')
@@ -83,6 +136,10 @@
     if (icon) {
       icon.classList.toggle('i-hugeicons-sun-03', dark)
       icon.classList.toggle('i-hugeicons-moon-02', !dark)
+    }
+    const labelSpan = button.querySelector('.nav-theme-text')
+    if (labelSpan) {
+      labelSpan.textContent = dark ? lightLabel : darkLabel
     }
   }
 
@@ -165,6 +222,8 @@
   }
 
   function initChrome() {
+    setMobileNavOpen(false)
+    bindMobileMenu()
     bindMegaMenus()
     labelThemeToggle()
     bindHerdMaps()

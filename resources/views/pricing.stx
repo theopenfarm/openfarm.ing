@@ -106,7 +106,7 @@ const pricingSchemaJson = JSON.stringify([
 
 @section('content')
 
-<section class="mx-auto pb-12 pt-14 px-5 md:pt-20 max-w-[1240px]">
+<section class="mx-auto pb-10 pt-8 px-5 sm:pt-14 md:pt-20 max-w-[1240px]">
   <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.08fr_1fr] lg:items-center">
     <div>
       <h1 class="max-w-[18ch] leading-[1.07] text-[2.1rem] sm:text-[2.6rem] lg:text-[3rem]">

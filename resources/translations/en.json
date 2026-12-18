@@ -19,6 +19,8 @@
     "switchToLight": "Switch to light theme",
     "switchToDark": "Switch to dark theme",
     "labs": "Labs",
+    "menu": "Open menu",
+    "closeMenu": "Close menu",
     "breadcrumb": "Breadcrumb"
   },
   "cta": {
