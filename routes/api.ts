@@ -72,6 +72,14 @@ import {
   RainwaterHarvestAction,
   SugarBeetClampAction,
 } from '../app/Actions/Agronomy/Wave15AgronomyAction'
+import {
+  BiogasFermenterAction,
+  CrcfMrvAction,
+  CtfTramlineAction,
+  FarmVendingAction,
+  PlasticsRecyclingAction,
+  WoodchipBiomassAction,
+} from '../app/Actions/Agronomy/Wave16AgronomyAction'
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
@@ -143,6 +151,15 @@ import {
   ShamirEscrowAction,
   TractorBallastAction,
 } from '../app/Actions/Fleet/Wave15SecurityOpsAction'
+import {
+  BloomRevocationAction,
+  DpopVerifyAction,
+  EasaRemoteIdAction,
+  FimSnapshotAction,
+  LoRaWanBudgetAction,
+  RtkGnssAction,
+  SmallRuminantAction,
+} from '../app/Actions/Fleet/Wave16ProtocolSecurityAction'
 import { HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
 import { AlertRoutingUpdateAction, HoldingStreamAction, WebhookCreateAction, WebhookIndexAction, WebhookTestAction } from '../app/Actions/Integrations/WebhookManageAction'
 import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
@@ -522,6 +539,24 @@ route.post('/security/shamir-escrow', ShamirEscrowAction).skipCsrf()
 route.get('/security/key-transparency', KeyTransparencyListAction).rateLimit(60, 'minute')
 route.post('/security/key-transparency', KeyTransparencyAppendAction).skipCsrf()
 route.post('/security/abac-evaluate', AbacEvaluateAction).skipCsrf()
+
+// Wave 16: CTF tramlines, biogas FOS/TAC fermenter, ISO 17225 wood-chip biomass,
+// Regiomat farm vending, ERDE plastics recycling, EU CRCF 2024/3012 MRV,
+// small-ruminant FAMACHA welfare, EASA Remote ID, LoRaWAN EU868 duty cycle,
+// RTK-GNSS precision guard, RFC 9449 DPoP, Island Bloom revocation, and FIM status.
+route.post('/agronomy/ctf-tramline', CtfTramlineAction).skipCsrf()
+route.post('/agronomy/biogas-fermenter', BiogasFermenterAction).skipCsrf()
+route.post('/agronomy/woodchip-biomass', WoodchipBiomassAction).skipCsrf()
+route.post('/agronomy/farm-vending', FarmVendingAction).skipCsrf()
+route.post('/agronomy/plastics-recycling', PlasticsRecyclingAction).skipCsrf()
+route.post('/agronomy/crcf-mrv', CrcfMrvAction).skipCsrf()
+route.post('/herding/small-ruminant', SmallRuminantAction).skipCsrf()
+route.post('/fleet/remote-id', EasaRemoteIdAction).skipCsrf()
+route.post('/fleet/lorawan-budget', LoRaWanBudgetAction).skipCsrf()
+route.post('/fleet/rtk-gnss', RtkGnssAction).skipCsrf()
+route.post('/security/dpop-verify', DpopVerifyAction).skipCsrf()
+route.post('/security/bloom-revocation', BloomRevocationAction).skipCsrf()
+route.get('/security/fim-status', FimSnapshotAction).rateLimit(30, 'minute')
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The
