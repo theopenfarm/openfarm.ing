@@ -2289,9 +2289,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   // When working upwind of the mob, hold an extra wind-acoustic altitude margin
   // so downwind sound refraction stays well below the quiet ceiling without
   // losing flight-zone contact.
-  const quietFloorBonusM = (widePaddockGather && envelope.maxReceivedSplDb >= 50)
-    ? ((view.driveMinutes >= 6.5 && animals.length <= 60 && !memory.flightyMobDetected && distress.peak < 0.28) ? 2 : 8)
-    : 0
+  const quietFloorBonusM = (widePaddockGather && envelope.maxReceivedSplDb >= 50) ? 8 : 0
   const quietBaseAltM = Math.min(shearMaxAltM, envelope.minAltitudeM + quietFloorBonusM)
   const windQuietAltM = windTowardAnimalMs > 1.5
     ? Math.min(shearMaxAltM - 0.5, Math.max(quietBaseAltM, envelope.minAltitudeM + clamp((windTowardAnimalMs - 1.5) * 3.0, 0, 15)))
@@ -2302,14 +2300,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     : memory.defensiveMobDetected
       ? Math.max(minHardwareAltM, envelope.minAltitudeM + 26)
       : minHardwareAltM
-  if (
-    fullySettled
-    && currentSplDb < envelope.maxReceivedSplDb - 3
-    && (
-      (view.mobSpeedMs < 0.25 && corridorProgressMs < 0.12)
-      || (widePaddockGather && memory.phase === 'gather_subgroup' && view.driveMinutes >= 5.0 && view.mobSpeedMs < 0.30 && !memory.flightyMobDetected)
-    )
-  ) {
+  if (fullySettled && view.mobSpeedMs < 0.25 && corridorProgressMs < 0.12 && currentSplDb < envelope.maxReceivedSplDb - 3) {
     memory.stalledCalmSeconds += dt
     if (memory.stalledCalmSeconds >= 10 && memory.sessionMinAltitudeM > stalledRelaxFloorM) {
       memory.sessionMinAltitudeM = Math.max(
@@ -2441,13 +2432,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       // descent slap!). Once walking up to fetch, hold a calm working floor
       // (+10 to +12 m above minimum on standard envelopes) so cornered or
       // scattered pockets lift calmly without low-altitude visual stress.
-      const wideFetchCalmAltBonusM = (
-        ((memory.initialSpreadM ?? 0) > 190 || (widePaddockGather && view.driveMinutes >= 3.0))
-        && animals.length <= 60
-        && !memory.flightyMobDetected
-        && distress.peak < 0.28
-        && (!gatherPlan?.inCorner || view.driveMinutes >= 7.0)
-      )
+      const wideFetchCalmAltBonusM = ((memory.initialSpreadM ?? 0) > 220 && animals.length <= 60 && !memory.flightyMobDetected && distress.peak < 0.28 && !gatherPlan?.inCorner)
         ? 4
         : (widePaddockGather ? 12 : 10)
       const compactStrayFetchAlt = (
@@ -2538,7 +2523,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       && (
         distress.peak > 0.46
         || view.mobSpeedMs > effectiveMaxWalkMs * (tightClock ? 0.52 : 0.45)
-        || (!tightClock && gateDensityPerM2 > 0.24)
+        || (!tightClock && gateDensityPerM2 > 0.38)
       )
     const safeToClose = !easing
       && !accordionCompressing
@@ -2557,9 +2542,8 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
 
     if (safeToClose) {
       const farStalledProbe = (tightClock || widePaddockGather) && memory.phase === 'probe' && corridorProgressMs < 0.15 && closestApproachM > (memory.sessionMinStandoffM + windBonusM) * 1.25 && distress.peak < 0.25
-      const lateWideGatePush = widePaddockGather && memory.phase === 'gate_pace' && view.driveMinutes >= envelope.maxDriveMinutes * 0.65 && distress.peak < 0.28
       const closeRate = memory.phase === 'gate_pace'
-        ? (lateWideGatePush ? CLOSE_IN_PER_SEC * 1.15 : CLOSE_IN_PER_SEC * 0.45)
+        ? CLOSE_IN_PER_SEC * 0.45
         : farStalledProbe
           ? CLOSE_IN_PER_SEC * 1.65
           : (memory.phase === 'gather_subgroup' && gatherAligned && distress.peak < 0.35 && currentSplDb < envelope.maxReceivedSplDb - 5)

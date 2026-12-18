@@ -185,8 +185,10 @@ describe('Wave 15 Shamir Escrow, Key Transparency, ABAC, Bulkhead, Robotics, Spe
     expect(secView).toContain('Key Transparency')
 
     const playView = readFileSync(join(process.cwd(), 'resources/views/playground/agronomy.stx'), 'utf8')
-    expect(playView).toContain('/api/agronomy/soil-compaction')
-    expect(playView).toContain('/api/fleet/microgrid-agripv')
+    const playFn = readFileSync(join(process.cwd(), 'resources/functions/agronomy-lab.ts'), 'utf8')
+    const agronomyBundle = `${playView}\n${playFn}`
+    expect(agronomyBundle).toContain('/api/agronomy/soil-compaction')
+    expect(agronomyBundle).toContain('/api/fleet/microgrid-agripv')
 
     const sdk = generateTypeScriptSdkSource()
     expect(sdk).toContain('/api/security/shamir-escrow')
