@@ -101,7 +101,12 @@ export default new Job({
     try {
       farms = await Farm.all() as any[]
     }
-    catch {}
+    catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      log.error(`[wave9-watchdog] failed to load holdings: ${msg}`)
+      recordScheduledJobHeartbeat('RunWave9ComplianceWatchdog', 'failed', `load_farms_error: ${msg.slice(0, 120)}`)
+      return { findingsCount: 0, findings: [] as HoldingWatchdogFinding[] }
+    }
 
     const findings: HoldingWatchdogFinding[] = []
     for (const farm of farms) {
@@ -121,14 +126,18 @@ export default new Job({
       })
     }
 
+    let hasCritical = false
     for (const f of findings) {
-      if (f.severity === 'critical')
+      if (f.severity === 'critical') {
+        hasCritical = true
         log.error(`[wave9-watchdog] farm ${f.farmId} (${f.category}): ${f.message}`)
-      else
+      }
+      else {
         log.warn(`[wave9-watchdog] farm ${f.farmId} (${f.category}): ${f.message}`)
+      }
     }
 
-    recordScheduledJobHeartbeat('RunWave9ComplianceWatchdog', 'ok', `${findings.length} finding(s)`)
+    recordScheduledJobHeartbeat('RunWave9ComplianceWatchdog', hasCritical ? 'failed' : 'ok', `${findings.length} finding(s)`)
     return { findingsCount: findings.length, findings }
   },
 })

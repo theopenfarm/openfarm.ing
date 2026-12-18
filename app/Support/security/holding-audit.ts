@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { resolveRightmostUntrustedIp } from './network-threat-guard'
 import { scrubSecretsFromObject } from './secret-scrubber'
 
 /**
@@ -40,7 +41,9 @@ const MAX_CSP = 200
 export function maskClientIp(rawIp?: string | null): string {
   if (!rawIp)
     return 'unknown'
-  const ip = (rawIp.split(',')[0] ?? '').trim()
+  const ip = resolveRightmostUntrustedIp(rawIp)
+  if (ip === 'unknown')
+    return 'unknown'
   if (ip.includes('.')) {
     const parts = ip.split('.')
     if (parts.length === 4)
@@ -91,7 +94,8 @@ export function recordHoldingAudit(
 
 export function listHoldingAudit(farmId: number, limit = 40): HoldingAuditEntry[] {
   const list = opsKvGet<HoldingAuditEntry[]>(AUDIT_NS, String(farmId)) ?? []
-  return list.slice(-Math.max(1, Math.min(250, limit))).reverse()
+  const safeLimit = Number.isFinite(limit) ? Math.max(1, Math.min(250, Math.floor(limit))) : 40
+  return list.slice(-safeLimit).reverse()
 }
 
 export function verifyHoldingAuditChain(farmId: number): { valid: boolean, count: number, brokenAtSeq?: number } {

@@ -17,7 +17,13 @@ export default new Action({
       ? 'security.mode_changed'
       : status === 'escalated'
         ? 'incident.escalated'
-        : 'incident.created'
+        : status === 'resolved'
+          ? 'incident.resolved'
+          : status === 'dismissed'
+            ? 'incident.dismissed'
+            : status === 'verifying'
+              ? 'incident.updated'
+              : 'incident.created'
     await fanOutSecurityEvent(eventName, payload)
     return { ok: true }
   },

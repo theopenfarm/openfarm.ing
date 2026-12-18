@@ -8,6 +8,7 @@ import HerdMove from '../Models/HerdMove'
 import SecurityIncident from '../Models/SecurityIncident'
 import { expireStaleMoves, parseGates, planMove } from '../Support/herding/moves'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
 
 /**
  * Propose the rotation moves each grazing holding is due, overnight.
@@ -64,6 +65,8 @@ export default new Job({
     for (const capability of active) {
       const farmId = Number(capability.farm_id)
       if (!farmId)
+        continue
+      if (!isHoldingFeatureEnabled('autonomous_herding', farmId).enabled)
         continue
 
       try {

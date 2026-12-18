@@ -7,6 +7,7 @@ import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
 import Mission from '../Models/Mission'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
 
 const NON_SCHEDULED_CAPABILITIES = new Set([
   'automated-herding',
@@ -56,14 +57,23 @@ export default new Job({
       return
     }
 
-    const liveFarms = await Farm.whereIn('id', candidateFarmIds).get() as any[]
+    const liveFarms: any[] = []
+    for (let i = 0; i < candidateFarmIds.length; i += 500) {
+      const chunk = candidateFarmIds.slice(i, i + 500)
+      liveFarms.push(...(await Farm.whereIn('id', chunk).get() as any[]))
+    }
     const liveFarmIds = new Set(liveFarms.map(farm => Number(farm.id)))
     if (liveFarmIds.size === 0) {
       recordScheduledJobHeartbeat('ScheduleCapabilityFlights', 'ok', '0 live holdings')
       return
     }
 
-    const planned = await Mission.where('status', 'scheduled').get() as any[]
+    const liveIdList = [...liveFarmIds]
+    const planned: any[] = []
+    for (let i = 0; i < liveIdList.length; i += 500) {
+      const chunk = liveIdList.slice(i, i + 500)
+      planned.push(...(await Mission.whereIn('farm_id', chunk).where('status', 'scheduled').get() as any[]))
+    }
     const alreadyPlanned = new Set(
       planned.map(flight => `${flight.farm_id}:${flight.field_id}:${flight.purpose}`),
     )
@@ -75,6 +85,9 @@ export default new Job({
       const farmId = Number(capability.farm_id)
       const slug = String(capability.feature_slug ?? '')
       if (!farmId || !liveFarmIds.has(farmId) || !slug || NON_SCHEDULED_CAPABILITIES.has(slug))
+        continue
+
+      if (!isHoldingFeatureEnabled('automated_flight_dispatch', farmId).enabled)
         continue
 
       if (!isCapabilityInSeason(slug))

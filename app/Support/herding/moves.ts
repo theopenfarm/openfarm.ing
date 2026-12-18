@@ -733,22 +733,37 @@ export async function startMove(
       return { ok: false, status: 404, error: 'Mission not found on this holding.' }
   }
 
-  const startedRow = await db.updateTable('herd_moves')
-    .set({
-      status: step.status,
-      mission_id: missionId ?? move.mission_id ?? null,
-      started_at: now.toISOString(),
-    })
-    .where('id', '=', Number(move.id))
-    .where('farm_id', '=', Number(move.farm_id))
-    .where('status', '=', String(move.status))
-    .returning(['id'])
-    .executeTakeFirst()
+  const doStart = async (runner: typeof db) => {
+    const startedRow = await runner.updateTable('herd_moves')
+      .set({
+        status: step.status,
+        mission_id: missionId ?? move.mission_id ?? null,
+        started_at: now.toISOString(),
+      })
+      .where('id', '=', Number(move.id))
+      .where('farm_id', '=', Number(move.farm_id))
+      .where('status', '=', String(move.status))
+      .returning(['id'])
+      .executeTakeFirst()
+
+    if (!startedRow)
+      return null
+
+    await runner.updateTable('herds')
+      .set({ status: 'moving' })
+      .where('id', '=', Number(move.herd_id))
+      .where('farm_id', '=', Number(move.farm_id))
+      .execute()
+
+    return startedRow
+  }
+
+  const startedRow = typeof (db as any).transaction === 'function'
+    ? await (db as any).transaction(async (trx: typeof db) => doStart(trx))
+    : await doStart(db)
 
   if (!startedRow)
     return { ok: false, status: 409, error: 'Move state changed concurrently before launch.' }
-
-  await Herd.where('id', Number(move.herd_id)).where('farm_id', Number(move.farm_id)).update({ status: 'moving' } as any)
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
   return { ok: true, move: updated as any }
@@ -815,59 +830,75 @@ export async function completeMove(
     },
   })
 
-  const completedRow = await db.updateTable('herd_moves')
-    .set({
-      status: step.status,
-      peak_mob_speed_ms: peakMobSpeedMs,
-      drive_minutes: driveMinutes,
-      closest_approach_m: closestApproachM,
-      peak_altitude_m: peakAltitudeM,
-      peak_distress: peakDistress,
-      peak_received_spl_db: peakReceivedSplDb,
-      ease_offs: easeOffs,
-      speaker_cues: speakerCues,
-      observed_flight_zone_m: observedFlightZoneM,
-      head_after: headAfter,
-      head_stragglers: stragglers,
-      stockmanship_score: scored.stockmanshipScore,
-      score_breakdown: JSON.stringify(scored.scoreBreakdown),
-      battery_end_pct: batteryEndPct,
-      relief_swaps: reliefSwaps,
-      completed_at: now.toISOString(),
-      summary: outcome.summary ? outcome.summary.slice(0, 600) : String(move.summary ?? ''),
-    })
-    .where('id', '=', Number(move.id))
-    .where('farm_id', '=', Number(move.farm_id))
-    .where('status', '=', String(move.status))
-    .returning(['id'])
-    .executeTakeFirst()
+  const herd = await Herd.where('id', Number(move.herd_id)).where('farm_id', Number(move.farm_id)).first() as any
+
+  const doComplete = async (runner: typeof db) => {
+    const completedRow = await runner.updateTable('herd_moves')
+      .set({
+        status: step.status,
+        peak_mob_speed_ms: peakMobSpeedMs,
+        drive_minutes: driveMinutes,
+        closest_approach_m: closestApproachM,
+        peak_altitude_m: peakAltitudeM,
+        peak_distress: peakDistress,
+        peak_received_spl_db: peakReceivedSplDb,
+        ease_offs: easeOffs,
+        speaker_cues: speakerCues,
+        observed_flight_zone_m: observedFlightZoneM,
+        head_after: headAfter,
+        head_stragglers: stragglers,
+        stockmanship_score: scored.stockmanshipScore,
+        score_breakdown: JSON.stringify(scored.scoreBreakdown),
+        battery_end_pct: batteryEndPct,
+        relief_swaps: reliefSwaps,
+        completed_at: now.toISOString(),
+        summary: outcome.summary ? outcome.summary.slice(0, 600) : String(move.summary ?? ''),
+      })
+      .where('id', '=', Number(move.id))
+      .where('farm_id', '=', Number(move.farm_id))
+      .where('status', '=', String(move.status))
+      .returning(['id'])
+      .executeTakeFirst()
+
+    if (!completedRow)
+      return null
+
+    // Closed-loop learning on the Herd row inside the same transaction.
+    if (herd?.id) {
+      const prevZone = Number(herd.observed_flight_zone_m ?? 0)
+      const nextZone = observedFlightZoneM > 0
+        ? (prevZone > 0 ? Math.round(prevZone * 0.7 + observedFlightZoneM * 0.3) : Math.round(observedFlightZoneM))
+        : prevZone
+
+      const wasCalm = easeOffs <= 2 && peakDistress < 0.7
+      const hadSevereDistress = easeOffs >= 4 || peakDistress >= 0.85
+      const prevCalm = Number(herd.calm_moves_completed ?? 0)
+      const calmCount = hadSevereDistress ? 0 : prevCalm + (wasCalm ? 1 : 0)
+      const habituated = Boolean(herd.drone_habituated) || calmCount >= 3
+
+      await runner.updateTable('herds')
+        .set({
+          field_id: Number(move.to_field_id),
+          status: 'grazing',
+          head_count: headAfter > 0 ? headAfter : Number(herd.head_count ?? 0),
+          observed_flight_zone_m: nextZone,
+          calm_moves_completed: calmCount,
+          drone_habituated: habituated,
+        })
+        .where('id', '=', Number(herd.id))
+        .where('farm_id', '=', Number(move.farm_id))
+        .execute()
+    }
+
+    return completedRow
+  }
+
+  const completedRow = typeof (db as any).transaction === 'function'
+    ? await (db as any).transaction(async (trx: typeof db) => doComplete(trx))
+    : await doComplete(db)
 
   if (!completedRow)
     return { ok: false, status: 409, error: 'Move state changed concurrently before completion.' }
-
-  // Closed-loop learning on the Herd row.
-  const herd = await Herd.where('id', Number(move.herd_id)).where('farm_id', Number(move.farm_id)).first() as any
-  if (herd?.id) {
-    const prevZone = Number(herd.observed_flight_zone_m ?? 0)
-    const nextZone = observedFlightZoneM > 0
-      ? (prevZone > 0 ? Math.round(prevZone * 0.7 + observedFlightZoneM * 0.3) : Math.round(observedFlightZoneM))
-      : prevZone
-
-    const wasCalm = easeOffs <= 2 && peakDistress < 0.7
-    const hadSevereDistress = easeOffs >= 4 || peakDistress >= 0.85
-    const prevCalm = Number(herd.calm_moves_completed ?? 0)
-    const calmCount = hadSevereDistress ? 0 : prevCalm + (wasCalm ? 1 : 0)
-    const habituated = Boolean(herd.drone_habituated) || calmCount >= 3
-
-    await Herd.where('id', Number(herd.id)).update({
-      field_id: Number(move.to_field_id),
-      status: 'grazing',
-      head_count: headAfter > 0 ? headAfter : Number(herd.head_count ?? 0),
-      observed_flight_zone_m: nextZone,
-      calm_moves_completed: calmCount,
-      drone_habituated: habituated,
-    } as any)
-  }
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
   return { ok: true, move: updated as any }

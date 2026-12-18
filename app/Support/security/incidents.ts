@@ -392,7 +392,7 @@ export async function ingestSecurityTriggers(
     status: decision.suppressed ? 'suppressed' : 'open',
     zone_label: input.signals[0]!.zoneLabel.slice(0, 120),
     verification_platform: decision.verificationPlatform,
-    fused_triggers: JSON.stringify(input.signals).slice(0, 12000),
+    fused_triggers: JSON.stringify(input.signals.slice(0, 32)),
     response_log: JSON.stringify([
       {
         at: now.toISOString(),
@@ -497,7 +497,7 @@ export async function respondToIncident(
   await SecurityIncident.where('id', Number(row.id)).where('farm_id', Number(row.farm_id)).update({
     status: nextStatus,
     verification_platform: nextPlatform,
-    response_log: JSON.stringify(logEntries).slice(0, 12000),
+    response_log: JSON.stringify(logEntries.slice(-100)),
     ...(feedbackLabel ? { feedback_label: feedbackLabel } : {}),
   } as any)
 
@@ -537,7 +537,7 @@ export async function setIncidentLegalHold(
     legal_hold: legalHold,
     legal_hold_case_ref: legalHold ? cleanRef : '',
     legal_hold_by: legalHold ? actorId : null,
-    response_log: JSON.stringify(logEntries).slice(0, 12000),
+    response_log: JSON.stringify(logEntries.slice(-100)),
   } as any)
 
   return { ok: true as const, id: Number(row.id), legalHold, caseRef: legalHold ? cleanRef : '' }
@@ -689,29 +689,34 @@ export async function updateSecurityPermit(
  * NOT under an active Legal Hold, writing cryptographic deletion receipts.
  */
 export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged: number, skippedLegalHold: number }> {
-  const rows = await safely(() => SecurityIncident.whereNull('purged_at').get() as unknown as Promise<any[]>, [])
+  const nowIso = now.toISOString()
+  const skippedRows = await safely(
+    () => SecurityIncident.whereNull('purged_at').where('legal_hold', true).where('retention_expires_at', '<=', nowIso).get() as unknown as Promise<any[]>,
+    [],
+  )
+  const rows = await safely(
+    () => SecurityIncident.whereNull('purged_at').where('legal_hold', false).where('retention_expires_at', '<=', nowIso).get() as unknown as Promise<any[]>,
+    [],
+  )
   let purged = 0
-  let skippedLegalHold = 0
+  const skippedLegalHold = skippedRows.length
 
   for (const row of rows) {
-    if (Boolean(row.legal_hold)) {
-      skippedLegalHold++
-      continue
-    }
-    if (!isIncidentEligibleForPurge(row, now))
+    if (Boolean(row.legal_hold) || !isIncidentEligibleForPurge(row, now))
       continue
 
     const deletionReceiptHash = computeIncidentChainHash(
       String(row.evidence_sha256 || SECURITY_GENESIS_HASH),
       { event: 'gdpr.retention_purged', incidentId: Number(row.id), farmId: Number(row.farm_id) },
-      now.toISOString(),
+      nowIso,
     )
 
+    // Preserve `evidence_sha256` intact so the next incident's `prev_hash` chain remains valid.
     await SecurityIncident.where('id', Number(row.id)).where('farm_id', Number(row.farm_id)).update({
       fused_triggers: '[]',
       summary: 'Retention window elapsed; media and raw trigger data purged under GDPR Art. 6(1)(f).',
-      purged_at: now.toISOString(),
-      evidence_sha256: deletionReceiptHash,
+      purged_at: nowIso,
+      purge_receipt_sha256: deletionReceiptHash,
     } as any)
     purged++
   }
@@ -724,7 +729,11 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
  * and simultaneous multi-sensor comms drops during armed windows (possible jamming).
  */
 export async function checkSensorHeartbeats(now = new Date(), staleMinutes = 15): Promise<{ flaggedOffline: number, jammingAlerts: number }> {
-  const sensors = await safely(() => SecuritySensor.where('status', 'online').get() as unknown as Promise<any[]>, [])
+  const cutoffIso = new Date(now.getTime() - staleMinutes * 60_000).toISOString()
+  const sensors = await safely(
+    () => SecuritySensor.where('status', 'online').where('last_heartbeat_at', '<=', cutoffIso).get() as unknown as Promise<any[]>,
+    [],
+  )
   const cutoffMs = now.getTime() - staleMinutes * 60_000
   const droppedByFarm = new Map<number, any[]>()
   let flaggedOffline = 0
@@ -805,43 +814,49 @@ export async function emergencyHaltHolding(
     return { ok: false as const, status: 403, error: 'No holding in scope.' }
 
   const cleanReason = reason.trim().slice(0, 300) || 'Emergency fleet halt triggered by farmer.'
+  const haltedAt = now.toISOString()
 
-  const abortedMoves = await safely(
-    () => db.updateTable('herd_moves')
+  const runHalt = async (runner: typeof db) => {
+    const abortedMoves = await runner.updateTable('herd_moves')
       .set({
         status: 'aborted',
         abort_reason: cleanReason,
-        completed_at: now.toISOString(),
+        completed_at: haltedAt,
       })
       .where('farm_id', 'in', farmIds)
-      .where('status', 'in', ['authorised', 'flying'])
+      .where('status', 'in', ['planned', 'authorised', 'flying'])
       .returning(['id'])
-      .execute(),
-    [] as Array<{ id?: unknown }>,
-  )
+      .execute()
 
-  const cancelledFlights = await safely(
-    () => db.updateTable('missions')
+    await runner.updateTable('herds')
+      .set({ status: 'grazing' })
+      .where('farm_id', 'in', farmIds)
+      .where('status', '=', 'moving')
+      .execute()
+
+    const cancelledFlights = await runner.updateTable('missions')
       .set({
         status: 'weather_cancelled',
         cancellation_reason: cleanReason,
       })
       .where('farm_id', 'in', farmIds)
-      .where('status', '=', 'scheduled')
+      .where('status', 'in', ['scheduled', 'flying'])
       .returning(['id'])
-      .execute(),
-    [] as Array<{ id?: unknown }>,
-  )
+      .execute()
 
-  const pausedCapabilities = await safely(
-    () => db.updateTable('farm_capabilities')
+    const pausedCapabilities = await runner.updateTable('farm_capabilities')
       .set({ status: 'paused' })
       .where('farm_id', 'in', farmIds)
       .where('status', '=', 'active')
       .returning(['id'])
-      .execute(),
-    [] as Array<{ id?: unknown }>,
-  )
+      .execute()
+
+    return { abortedMoves, cancelledFlights, pausedCapabilities }
+  }
+
+  const { abortedMoves, cancelledFlights, pausedCapabilities } = typeof (db as any).transaction === 'function'
+    ? await (db as any).transaction(async (trx: typeof db) => runHalt(trx))
+    : await runHalt(db)
 
   // Keep FarmCapability import referenced for model metadata registration
   void FarmCapability
@@ -853,6 +868,6 @@ export async function emergencyHaltHolding(
     abortedMoves: abortedMoves.length,
     cancelledFlights: cancelledFlights.length,
     pausedCapabilities: pausedCapabilities.length,
-    haltedAt: now.toISOString(),
+    haltedAt,
   }
 }
