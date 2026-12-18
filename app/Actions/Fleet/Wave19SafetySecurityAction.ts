@@ -4,8 +4,19 @@ import { auditRegulatoryPolicySunsets } from '../../Commands/OpsSunsetAudit'
 import { evaluateFuelTankAwsv } from '../../Support/fleet/fuel-tank-awsv'
 import { evaluateTransitionCowDcad } from '../../Support/herding/transition-cow-dcad'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { buildSignedChunkedArtifactManifest, signHoldingDetachedJws, verifyHoldingDetachedJws } from '../../Support/security/detached-jws-manifest'
-import { evaluateEdgeDeviceAttestation, pseudonymizeFarmIdentifier } from '../../Support/security/fpe-attestation'
+import {
+  buildSignedChunkedArtifactManifest,
+  getHoldingDetachedJwsPublicKey,
+  signHoldingDetachedJws,
+  verifyHoldingDetachedJws,
+} from '../../Support/security/detached-jws-manifest'
+import { getEnrolledDevice } from '../../Support/security/edge-enrollment'
+import {
+  evaluateEdgeDeviceAttestation,
+  getHoldingAttestationPolicy,
+  pseudonymizeFarmIdentifier,
+  setHoldingAttestationPolicy,
+} from '../../Support/security/fpe-attestation'
 import { requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
@@ -63,39 +74,53 @@ export const DetachedJwsManifestAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-detached-jws', 60).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)
-    const op = String(body.operation ?? 'manifest')
+    const op = String(body.operation ?? 'manifest').trim()
     const actor = String(scoped.actor.email ?? scoped.actor.userId)
 
-    if (op === 'verify') {
-      const res = verifyHoldingDetachedJws(
-        String(body.detachedJws ?? ''),
-        String(body.payload ?? ''),
-        String(body.publicKeyPem ?? ''),
-      )
-      return Response.json({ ok: true, data: res }, { headers: scoped.headers })
-    }
+    try {
+      if (op === 'verify') {
+        // Resolve verification public key strictly from server holding store (never trust caller-supplied PEM)
+        const trustedPubKey = getHoldingDetachedJwsPublicKey(scoped.farmId)
+        if (!trustedPubKey) {
+          return Response.json({ ok: true, data: { valid: false, reason: 'No detached JWS key registered for this holding.' } }, { headers: scoped.headers })
+        }
+        const res = verifyHoldingDetachedJws(
+          String(body.detachedJws ?? ''),
+          String(body.payload ?? ''),
+          trustedPubKey,
+        )
+        return Response.json({ ok: true, data: res }, { headers: scoped.headers })
+      }
 
-    if (op === 'sign') {
-      const signed = signHoldingDetachedJws(scoped.farmId, String(body.payload ?? ''), {
-        typ: body.typ ? String(body.typ) : undefined,
+      if (op === 'sign') {
+        const signed = signHoldingDetachedJws(scoped.farmId, String(body.payload ?? ''), {
+          typ: body.typ ? String(body.typ) : undefined,
+          actor,
+          target: body.target ? String(body.target) : 'artifact',
+        })
+        return Response.json({ ok: true, data: signed }, { status: 201, headers: scoped.headers })
+      }
+
+      if (op !== 'manifest') {
+        return Response.json({ ok: false, error: 'Unsupported operation; expected manifest, sign, or verify.' }, { status: 422, headers: scoped.headers })
+      }
+
+      const manifest = buildSignedChunkedArtifactManifest({
+        farmId: scoped.farmId,
+        filename: String(body.filename ?? 'orthomosaic.tif'),
+        data: String(body.data ?? 'OPENFARMING_SAMPLE_DATA'),
+        chunkSizeBytes: body.chunkSizeBytes !== undefined ? Number(body.chunkSizeBytes) : 262_144,
         actor,
-        target: body.target ? String(body.target) : 'artifact',
       })
-      return Response.json({ ok: true, data: signed }, { status: 201, headers: scoped.headers })
+      return Response.json({ ok: true, data: manifest }, { status: 201, headers: scoped.headers })
     }
-
-    const manifest = buildSignedChunkedArtifactManifest({
-      farmId: scoped.farmId,
-      filename: String(body.filename ?? 'orthomosaic.tif'),
-      data: String(body.data ?? 'OPENFARMING_SAMPLE_DATA'),
-      chunkSizeBytes: body.chunkSizeBytes !== undefined ? Number(body.chunkSizeBytes) : 262_144,
-      actor,
-    })
-    return Response.json({ ok: true, data: manifest }, { status: 201, headers: scoped.headers })
+    catch (err) {
+      return Response.json({ ok: false, error: err instanceof Error ? err.message : 'Invalid detached JWS manifest input.' }, { status: 422, headers: scoped.headers })
+    }
   },
 })
 
@@ -108,39 +133,64 @@ export const FpeAttestationAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-fpe-attestation', 60).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)
-    const op = String(body.operation ?? 'pseudonymize')
+    const op = String(body.operation ?? 'pseudonymize').trim()
     const actor = String(scoped.actor.email ?? scoped.actor.userId)
 
+    if (op === 'set_policy') {
+      const saved = setHoldingAttestationPolicy(scoped.farmId, {
+        minFirmwareVersion: String(body.minFirmwareVersion ?? '2.4.0'),
+        allowedMeasurementsSha256: Array.isArray(body.allowedMeasurementsSha256)
+          ? body.allowedMeasurementsSha256.slice(0, 64).map(String)
+          : [],
+        requireSecureBoot: body.requireSecureBoot !== undefined ? Boolean(body.requireSecureBoot) : true,
+        requireDebugPortLocked: body.requireDebugPortLocked !== undefined ? Boolean(body.requireDebugPortLocked) : true,
+        maxAttestationAgeMs: body.maxAttestationAgeMs !== undefined ? Number(body.maxAttestationAgeMs) : 300_000,
+      }, actor)
+      return Response.json({ ok: true, data: saved }, { status: 201, headers: scoped.headers })
+    }
+
     if (op === 'attest') {
+      const deviceId = String(body.deviceId ?? 'dock-01').trim()
+      const serverPolicy = getHoldingAttestationPolicy(scoped.farmId)
+      if (!serverPolicy) {
+        return Response.json({
+          ok: true,
+          data: {
+            trusted: false,
+            deviceId,
+            failures: ['No server-side holding attestation policy configured; call operation="set_policy" first.'],
+          },
+        }, { headers: scoped.headers })
+      }
+      const enrolled = getEnrolledDevice(scoped.farmId, deviceId)
       const result = evaluateEdgeDeviceAttestation(
         {
           farmId: scoped.farmId,
-          deviceId: String(body.deviceId ?? 'dock-01'),
-          firmwareVersion: String(body.firmwareVersion ?? '2.5.0'),
+          deviceId,
+          firmwareVersion: String(body.firmwareVersion ?? ''),
           measurementSha256: String(body.measurementSha256 ?? ''),
           secureBootEnabled: Boolean(body.secureBootEnabled),
           debugPortLocked: Boolean(body.debugPortLocked),
-          attestedAtMs: body.attestedAtMs !== undefined ? Number(body.attestedAtMs) : Date.now(),
+          attestedAtMs: body.attestedAtMs !== undefined ? Number(body.attestedAtMs) : Number.NaN,
+          signatureBase64: body.signatureBase64 ? String(body.signatureBase64) : undefined,
+          enrolledPublicKeyPem: enrolled && !enrolled.revokedAt ? enrolled.publicKeyPem : undefined,
           actor,
         },
-        {
-          minFirmwareVersion: String(body.minFirmwareVersion ?? '2.4.0'),
-          allowedMeasurementsSha256: Array.isArray(body.allowedMeasurementsSha256)
-            ? body.allowedMeasurementsSha256.map(String)
-            : [],
-          requireSecureBoot: body.requireSecureBoot !== undefined ? Boolean(body.requireSecureBoot) : true,
-          requireDebugPortLocked: body.requireDebugPortLocked !== undefined ? Boolean(body.requireDebugPortLocked) : true,
-        },
+        serverPolicy,
       )
       return Response.json({ ok: true, data: result }, { headers: scoped.headers })
     }
 
+    if (op !== 'pseudonymize') {
+      return Response.json({ ok: false, error: 'Unsupported operation; expected pseudonymize, attest, or set_policy.' }, { status: 422, headers: scoped.headers })
+    }
+
     const token = pseudonymizeFarmIdentifier(scoped.farmId, String(body.identifier ?? 'DE-09-1234-5678'), {
-      preservePrefixLength: body.preservePrefixLength !== undefined ? Number(body.preservePrefixLength) : 6,
+      preservePrefixLength: body.preservePrefixLength !== undefined ? Number(body.preservePrefixLength) : 5,
     })
     return Response.json({ ok: true, data: { token } }, { headers: scoped.headers })
   },

@@ -1,6 +1,8 @@
 import { Buffer } from 'node:buffer'
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
+import { createHmac, timingSafeEqual, verify } from 'node:crypto'
+import { opsKvGet, opsKvSet } from '../sqlite-kv'
 import { recordHoldingAudit } from './holding-audit'
+import { requireAppKeyMaterial } from './key-material'
 
 /**
  * Deterministic Format-Preserving Farm Identifier Pseudonymizer (Betriebsnummer /
@@ -15,6 +17,10 @@ export interface HoldingAttestationClaim {
   secureBootEnabled: boolean
   debugPortLocked: boolean
   attestedAtMs: number
+  /** Optional Ed25519 signature over canonical claim payload when device is enrolled. */
+  signatureBase64?: string
+  /** Optional enrolled device public key PEM for cryptographic claim proof. */
+  enrolledPublicKeyPem?: string
   actor?: string
 }
 
@@ -35,10 +41,41 @@ export interface HoldingAttestationResult {
 const DIGITS = '0123456789'
 const UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const LOWER = 'abcdefghijklmnopqrstuvwxyz'
+const MAX_IDENTIFIER_LEN = 128
+const MAX_ALLOWED_MEASUREMENTS = 64
+const MEASUREMENT_HEX_RE = /^[0-9a-f]{8,128}$/i
+const NS_ATTESTATION_POLICY = 'holding_attestation_policy'
 
 function deriveFpeKey(farmId: number): Buffer {
-  const base = process.env.APP_KEY || 'openfarming-dev-fpe-key'
-  return createHash('sha256').update(`openfarm.ing:fpe:${base}:farm:${farmId}`, 'utf8').digest()
+  return requireAppKeyMaterial(`fpe:farm:${farmId}`)
+}
+
+function createCtrHmacByteStream(key: Buffer, domain: string, value: string): () => number {
+  let blockCounter = 0
+  let block: Buffer = Buffer.alloc(0)
+  let offset = 0
+  return () => {
+    if (offset >= block.length) {
+      block = createHmac('sha256', key)
+        .update(JSON.stringify(['openfarm.ing:fpe:v2', domain, value, blockCounter]), 'utf8')
+        .digest()
+      blockCounter += 1
+      offset = 0
+    }
+    const byte = block[offset]!
+    offset += 1
+    return byte
+  }
+}
+
+function sampleUnbiasedChar(nextByte: () => number, alphabet: string): string {
+  const n = alphabet.length
+  const limit = 256 - (256 % n)
+  let b = nextByte()
+  while (b >= limit) {
+    b = nextByte()
+  }
+  return alphabet[b % n]!
 }
 
 export function pseudonymizeFarmIdentifier(
@@ -46,34 +83,38 @@ export function pseudonymizeFarmIdentifier(
   rawIdentifier: string,
   options?: { preservePrefixLength?: number, domain?: string },
 ): string {
-  const preservePrefix = Math.max(0, options?.preservePrefixLength ?? 5)
-  const domain = options?.domain ?? 'openfarm.ing:id-fpe:v1'
-  const prefix = rawIdentifier.slice(0, preservePrefix)
-  const body = rawIdentifier.slice(preservePrefix)
-  const digest = createHmac('sha256', deriveFpeKey(farmId)).update(`${domain}:${rawIdentifier}`, 'utf8').digest()
+  const cleanId = String(rawIdentifier ?? '').slice(0, MAX_IDENTIFIER_LEN)
+  const rawPrefix = options?.preservePrefixLength ?? 5
+  const maxSafePrefix = Math.min(6, Math.floor(cleanId.length / 3))
+  const preservePrefix = Number.isFinite(rawPrefix) ? Math.max(0, Math.min(maxSafePrefix, Math.floor(rawPrefix))) : Math.min(5, maxSafePrefix)
+  const domain = String(options?.domain ?? 'openfarm.ing:id-fpe:v1').slice(0, 64)
+  const prefix = cleanId.slice(0, preservePrefix)
+  const body = cleanId.slice(preservePrefix)
 
-  let out = prefix
-  let idx = 0
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i]!
-    const byteVal = digest[idx % digest.length]! ^ ((idx * 31) & 0xff)
-    if (ch >= '0' && ch <= '9') {
-      out += DIGITS[byteVal % DIGITS.length]!
-      idx += 1
+  const key = deriveFpeKey(farmId)
+  try {
+    const nextByte = createCtrHmacByteStream(key, domain, cleanId)
+    let out = prefix
+    for (let i = 0; i < body.length; i++) {
+      const ch = body[i]!
+      if (ch >= '0' && ch <= '9') {
+        out += sampleUnbiasedChar(nextByte, DIGITS)
+      }
+      else if (ch >= 'A' && ch <= 'Z') {
+        out += sampleUnbiasedChar(nextByte, UPPER)
+      }
+      else if (ch >= 'a' && ch <= 'z') {
+        out += sampleUnbiasedChar(nextByte, LOWER)
+      }
+      else {
+        out += ch
+      }
     }
-    else if (ch >= 'A' && ch <= 'Z') {
-      out += UPPER[byteVal % UPPER.length]!
-      idx += 1
-    }
-    else if (ch >= 'a' && ch <= 'z') {
-      out += LOWER[byteVal % LOWER.length]!
-      idx += 1
-    }
-    else {
-      out += ch
-    }
+    return out
   }
-  return out
+  finally {
+    key.fill(0)
+  }
 }
 
 export function verifyFarmIdentifierPseudonym(
@@ -84,22 +125,93 @@ export function verifyFarmIdentifierPseudonym(
 ): boolean {
   const expected = pseudonymizeFarmIdentifier(farmId, rawIdentifier, options)
   const a = Buffer.from(expected, 'utf8')
-  const b = Buffer.from(candidate, 'utf8')
+  const b = Buffer.from(String(candidate ?? ''), 'utf8')
   if (a.length !== b.length) return false
   return timingSafeEqual(a, b)
 }
 
-function parseSemver(v: string): [number, number, number] | null {
-  const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(v.trim())
-  if (!m) return null
-  return [Number(m[1]), Number(m[2]), Number(m[3])]
+interface ParsedSemver {
+  major: number
+  minor: number
+  patch: number
+  prerelease: string[]
 }
 
-function compareSemver(a: [number, number, number], b: [number, number, number]): number {
-  for (let i = 0; i < 3; i++) {
-    if (a[i]! !== b[i]!) return a[i]! - b[i]!
+function parseSemver(v: string): ParsedSemver | null {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(String(v ?? '').trim())
+  if (!m) return null
+  return {
+    major: Number(m[1]),
+    minor: Number(m[2]),
+    patch: Number(m[3]),
+    prerelease: m[4] ? m[4].split('.') : [],
+  }
+}
+
+function compareSemver(a: ParsedSemver, b: ParsedSemver): number {
+  if (a.major !== b.major) return a.major - b.major
+  if (a.minor !== b.minor) return a.minor - b.minor
+  if (a.patch !== b.patch) return a.patch - b.patch
+  // SemVer 2.0 §11: a release without pre-release has higher precedence than one with pre-release
+  if (a.prerelease.length === 0 && b.prerelease.length === 0) return 0
+  if (a.prerelease.length === 0) return 1
+  if (b.prerelease.length === 0) return -1
+  const len = Math.max(a.prerelease.length, b.prerelease.length)
+  for (let i = 0; i < len; i++) {
+    const ai = a.prerelease[i]
+    const bi = b.prerelease[i]
+    if (ai === undefined) return -1
+    if (bi === undefined) return 1
+    if (ai === bi) continue
+    const aNum = /^\d+$/.test(ai)
+    const bNum = /^\d+$/.test(bi)
+    if (aNum && bNum) return Number(ai) - Number(bi)
+    if (aNum) return -1
+    if (bNum) return 1
+    return ai < bi ? -1 : 1
   }
   return 0
+}
+
+export function setHoldingAttestationPolicy(farmId: number, policy: HoldingAttestationPolicy, actor = 'holding-admin'): HoldingAttestationPolicy {
+  const sanitized: HoldingAttestationPolicy = {
+    minFirmwareVersion: String(policy.minFirmwareVersion ?? '2.4.0').trim(),
+    allowedMeasurementsSha256: (Array.isArray(policy.allowedMeasurementsSha256) ? policy.allowedMeasurementsSha256 : [])
+      .map(s => String(s).trim().toLowerCase())
+      .filter(s => MEASUREMENT_HEX_RE.test(s))
+      .slice(0, MAX_ALLOWED_MEASUREMENTS),
+    requireSecureBoot: policy.requireSecureBoot !== false,
+    requireDebugPortLocked: policy.requireDebugPortLocked !== false,
+    maxAttestationAgeMs: policy.maxAttestationAgeMs !== undefined && Number.isFinite(policy.maxAttestationAgeMs)
+      ? Math.max(10_000, Math.min(86_400_000, Math.floor(policy.maxAttestationAgeMs)))
+      : 300_000,
+  }
+  opsKvSet(NS_ATTESTATION_POLICY, `farm:${farmId}`, sanitized)
+  recordHoldingAudit(farmId, {
+    actor,
+    action: 'security.device_attestation.policy_update',
+    target: `farm:${farmId}`,
+    outcome: 'allow',
+    metadata: { minFirmwareVersion: sanitized.minFirmwareVersion, measurementCount: sanitized.allowedMeasurementsSha256.length },
+  })
+  return sanitized
+}
+
+export function getHoldingAttestationPolicy(farmId: number): HoldingAttestationPolicy | null {
+  return opsKvGet<HoldingAttestationPolicy>(NS_ATTESTATION_POLICY, `farm:${farmId}`)
+}
+
+export function canonicalAttestationClaimBytes(claim: Pick<HoldingAttestationClaim, 'farmId' | 'deviceId' | 'firmwareVersion' | 'measurementSha256' | 'secureBootEnabled' | 'debugPortLocked' | 'attestedAtMs'>): Buffer {
+  return Buffer.from(JSON.stringify([
+    'openfarm.ing:attestation:v1',
+    claim.farmId,
+    claim.deviceId,
+    claim.firmwareVersion,
+    claim.measurementSha256.trim().toLowerCase(),
+    Boolean(claim.secureBootEnabled),
+    Boolean(claim.debugPortLocked),
+    claim.attestedAtMs,
+  ]), 'utf8')
 }
 
 export function evaluateEdgeDeviceAttestation(
@@ -110,7 +222,8 @@ export function evaluateEdgeDeviceAttestation(
   const failures: string[] = []
   const reqBoot = policy.requireSecureBoot ?? true
   const reqDebug = policy.requireDebugPortLocked ?? true
-  const maxAgeMs = policy.maxAttestationAgeMs ?? 300_000
+  const rawMaxAge = policy.maxAttestationAgeMs ?? 300_000
+  const maxAgeMs = Number.isFinite(rawMaxAge) && rawMaxAge > 0 ? Math.min(86_400_000, rawMaxAge) : 300_000
 
   const actual = parseSemver(claim.firmwareVersion)
   const minVer = parseSemver(policy.minFirmwareVersion)
@@ -121,8 +234,13 @@ export function evaluateEdgeDeviceAttestation(
     failures.push(`Firmware ${claim.firmwareVersion} is below minimum trusted version ${policy.minFirmwareVersion}.`)
   }
 
-  const allowed = new Set(policy.allowedMeasurementsSha256.map(s => s.trim().toLowerCase()))
-  if (!allowed.has(claim.measurementSha256.trim().toLowerCase())) {
+  const allowedList = (Array.isArray(policy.allowedMeasurementsSha256) ? policy.allowedMeasurementsSha256 : [])
+    .slice(0, MAX_ALLOWED_MEASUREMENTS)
+    .map(s => String(s).trim().toLowerCase())
+    .filter(s => MEASUREMENT_HEX_RE.test(s))
+  const allowed = new Set(allowedList)
+  const candidateMeasurement = String(claim.measurementSha256 ?? '').trim().toLowerCase()
+  if (!MEASUREMENT_HEX_RE.test(candidateMeasurement) || !allowed.has(candidateMeasurement)) {
     failures.push('Hardware PCR/boot measurement digest is not in the holding trusted allowlist.')
   }
   if (reqBoot && !claim.secureBootEnabled) {
@@ -132,9 +250,32 @@ export function evaluateEdgeDeviceAttestation(
     failures.push('JTAG/SWD hardware debug interface is unlocked.')
   }
 
-  const ageMs = nowMs - claim.attestedAtMs
-  if (ageMs > maxAgeMs || ageMs < -30_000) {
-    failures.push(`Attestation report age (${Math.round(ageMs / 1000)} s) exceeds freshness window (${Math.round(maxAgeMs / 1000)} s).`)
+  if (!Number.isFinite(claim.attestedAtMs) || claim.attestedAtMs <= 0 || !Number.isFinite(nowMs)) {
+    failures.push('Attestation timestamp attestedAtMs must be a positive finite epoch millisecond value.')
+  }
+  else {
+    const ageMs = nowMs - claim.attestedAtMs
+    if (ageMs > maxAgeMs || ageMs < -30_000) {
+      failures.push(`Attestation report age (${Math.round(ageMs / 1000)} s) exceeds freshness window (${Math.round(maxAgeMs / 1000)} s).`)
+    }
+  }
+
+  if (claim.enrolledPublicKeyPem) {
+    if (!claim.signatureBase64) {
+      failures.push('Enrolled edge device requires a cryptographic Ed25519 attestation signature.')
+    }
+    else {
+      try {
+        const sigBuf = Buffer.from(claim.signatureBase64, 'base64')
+        const ok = sigBuf.length === 64 && verify(null, canonicalAttestationClaimBytes(claim), claim.enrolledPublicKeyPem, sigBuf)
+        if (!ok) {
+          failures.push('Ed25519 edge device attestation signature verification failed.')
+        }
+      }
+      catch {
+        failures.push('Malformed edge device attestation signature or enrolled public key.')
+      }
+    }
   }
 
   const trusted = failures.length === 0

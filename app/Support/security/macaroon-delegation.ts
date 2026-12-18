@@ -1,6 +1,8 @@
 import { Buffer } from 'node:buffer'
-import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { opsKvGet, opsKvSet } from '../sqlite-kv'
 import { recordHoldingAudit } from './holding-audit'
+import { requireAppKeyMaterial } from './key-material'
 
 /**
  * Offline-Attenuable Holding Capability Macaroons (HMAC-Chained Caveats).
@@ -25,6 +27,7 @@ export interface MacaroonVerificationContext {
   parcel?: string
   action?: string
   nowMs?: number
+  requireExpiry?: boolean
 }
 
 export interface MacaroonVerificationResult {
@@ -34,18 +37,38 @@ export interface MacaroonVerificationResult {
   caveatCount: number
 }
 
-function deriveKey(seed: string): Buffer {
-  return createHash('sha256').update(`openfarm.ing:macaroon:${seed}`, 'utf8').digest()
-}
+const MAX_MACAROON_CAVEATS = 32
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/i
+const NS_MACAROON_REVOKED = 'holding_macaroon_revoked'
+const DEFAULT_MACAROON_TTL_MS = 24 * 60 * 60 * 1000
 
 function hmacHex(keyHexOrRaw: Buffer | string, payload: string): string {
   const key = typeof keyHexOrRaw === 'string' ? Buffer.from(keyHexOrRaw, 'hex') : keyHexOrRaw
   return createHmac('sha256', key).update(payload, 'utf8').digest('hex')
 }
 
+function canonicalRootPreimage(location: string, identifier: string): string {
+  return JSON.stringify(['openfarm.ing:macaroon:v1', location, identifier])
+}
+
 export function resolveHoldingMacaroonRootKey(farmId: number, explicitSecret?: string): Buffer {
-  const secret = explicitSecret || process.env.APP_KEY || 'openfarming-dev-macaroon-root-key'
-  return deriveKey(`${secret}:farm:${farmId}`)
+  return requireAppKeyMaterial(`macaroon:farm:${farmId}`, explicitSecret)
+}
+
+export function revokeHoldingMacaroon(farmId: number, identifier: string, actor = 'holding-admin'): void {
+  const cleanId = String(identifier ?? '').trim()
+  if (!cleanId) return
+  opsKvSet(NS_MACAROON_REVOKED, `farm:${farmId}:${cleanId}`, { revokedAt: new Date().toISOString(), actor }, 90 * 86_400)
+  recordHoldingAudit(farmId, {
+    actor,
+    action: 'security.macaroon.revoke',
+    target: cleanId,
+    outcome: 'allow',
+  })
+}
+
+export function isHoldingMacaroonRevoked(farmId: number, identifier: string): boolean {
+  return opsKvGet<unknown>(NS_MACAROON_REVOKED, `farm:${farmId}:${identifier}`) !== null
 }
 
 export function mintHoldingMacaroon(input: {
@@ -54,18 +77,37 @@ export function mintHoldingMacaroon(input: {
   caveats?: string[]
   actor?: string
   rootKey?: Buffer
+  expiresInMs?: number
 }): HoldingMacaroon {
   const rootKey = input.rootKey ?? resolveHoldingMacaroonRootKey(input.farmId)
-  const identifier = `ofm_${input.farmId}_${input.subject.replace(/[^a-z0-9_-]/gi, '').slice(0, 32)}_${randomBytes(6).toString('hex')}`
-  let sig = hmacHex(rootKey, identifier)
+  const location = 'openfarm.ing'
+  const cleanSubject = String(input.subject ?? 'contractor').replace(/[^a-z0-9_-]/gi, '').slice(0, 32) || 'contractor'
+  const identifier = `ofm_${input.farmId}_${cleanSubject}_${randomBytes(6).toString('hex')}`
+  let sig = hmacHex(rootKey, canonicalRootPreimage(location, identifier))
   const caveats: string[] = [`farm=${input.farmId}`]
   sig = hmacHex(sig, caveats[0]!)
 
-  for (const rawCaveat of input.caveats ?? []) {
+  const rawCaveats = Array.isArray(input.caveats) ? input.caveats : []
+  let hasExpiry = false
+  for (const rawCaveat of rawCaveats) {
+    if (typeof rawCaveat !== 'string') continue
     const cleaned = rawCaveat.trim()
     if (!cleaned) continue
+    if (cleaned.startsWith('expires_before=')) hasExpiry = true
+    if (caveats.length >= MAX_MACAROON_CAVEATS) {
+      throw new RangeError(`Macaroon cannot exceed ${MAX_MACAROON_CAVEATS} caveats`)
+    }
     caveats.push(cleaned)
     sig = hmacHex(sig, cleaned)
+  }
+
+  if (!hasExpiry) {
+    const ttlMs = input.expiresInMs !== undefined && Number.isFinite(input.expiresInMs) && input.expiresInMs > 0
+      ? Math.min(30 * 86_400_000, Math.floor(input.expiresInMs))
+      : DEFAULT_MACAROON_TTL_MS
+    const expiryCaveat = `expires_before=${new Date(Date.now() + ttlMs).toISOString()}`
+    caveats.push(expiryCaveat)
+    sig = hmacHex(sig, expiryCaveat)
   }
 
   recordHoldingAudit(input.farmId, {
@@ -73,11 +115,11 @@ export function mintHoldingMacaroon(input: {
     action: 'security.macaroon.mint',
     target: identifier,
     outcome: 'allow',
-    metadata: { subject: input.subject, caveatCount: caveats.length },
+    metadata: { subject: cleanSubject, caveatCount: caveats.length },
   })
 
   return {
-    location: 'openfarm.ing',
+    location,
     identifier,
     farmId: input.farmId,
     caveats,
@@ -86,7 +128,22 @@ export function mintHoldingMacaroon(input: {
 }
 
 export function attenuateHoldingMacaroon(token: HoldingMacaroon, caveat: string): HoldingMacaroon {
-  const cleaned = caveat.trim()
+  if (
+    !token
+    || typeof token !== 'object'
+    || typeof token.location !== 'string'
+    || typeof token.identifier !== 'string'
+    || !Number.isSafeInteger(token.farmId)
+    || !Array.isArray(token.caveats)
+    || typeof token.signatureHex !== 'string'
+    || !SHA256_HEX_RE.test(token.signatureHex)
+  ) {
+    throw new RangeError('Macaroon token is malformed or missing valid 64-hex signature')
+  }
+  if (token.caveats.length >= MAX_MACAROON_CAVEATS) {
+    throw new RangeError(`Macaroon cannot exceed ${MAX_MACAROON_CAVEATS} caveats`)
+  }
+  const cleaned = typeof caveat === 'string' ? caveat.trim() : ''
   if (!cleaned) {
     throw new Error('Macaroon caveat must be a non-empty string')
   }
@@ -108,6 +165,9 @@ function evaluateStandardCaveat(caveat: string, ctx: MacaroonVerificationContext
 
   if (key === 'farm') {
     const expected = Number(val)
+    if (!Number.isSafeInteger(expected) || expected <= 0) {
+      return { ok: false, reason: 'Invalid farm caveat value' }
+    }
     if (ctx.farmId !== undefined && expected !== ctx.farmId) {
       return { ok: false, reason: `Farm scope mismatch (token restricted to farm ${expected})` }
     }
@@ -132,7 +192,7 @@ function evaluateStandardCaveat(caveat: string, ctx: MacaroonVerificationContext
   if (key === 'expires_before') {
     const deadlineMs = Date.parse(val)
     const nowMs = ctx.nowMs ?? Date.now()
-    if (!Number.isFinite(deadlineMs) || nowMs >= deadlineMs) {
+    if (!Number.isFinite(deadlineMs) || !Number.isFinite(nowMs) || nowMs >= deadlineMs) {
       return { ok: false, reason: `Token expired at ${val}` }
     }
     return { ok: true }
@@ -147,18 +207,81 @@ export function verifyHoldingMacaroon(
   ctx: MacaroonVerificationContext = {},
   rootKeyOverride?: Buffer,
 ): MacaroonVerificationResult {
+  if (
+    !token
+    || typeof token !== 'object'
+    || typeof token.location !== 'string'
+    || typeof token.identifier !== 'string'
+    || !Number.isSafeInteger(token.farmId)
+    || token.farmId <= 0
+    || !Array.isArray(token.caveats)
+    || token.caveats.length > MAX_MACAROON_CAVEATS
+    || typeof token.signatureHex !== 'string'
+    || !SHA256_HEX_RE.test(token.signatureHex)
+  ) {
+    return {
+      valid: false,
+      reason: 'Malformed macaroon token structure or signature hex',
+      caveatCount: Array.isArray(token?.caveats) ? token.caveats.length : 0,
+    }
+  }
+
+  if (ctx.farmId !== undefined && token.farmId !== ctx.farmId) {
+    return {
+      valid: false,
+      reason: `Token farmId ${token.farmId} does not match expected holding ${ctx.farmId}`,
+      caveatCount: token.caveats.length,
+    }
+  }
+
+  if (isHoldingMacaroonRevoked(token.farmId, token.identifier)) {
+    return {
+      valid: false,
+      reason: 'Macaroon capability token has been revoked',
+      caveatCount: token.caveats.length,
+    }
+  }
+
   const rootKey = rootKeyOverride ?? resolveHoldingMacaroonRootKey(token.farmId)
-  let expectedSig = hmacHex(rootKey, token.identifier)
+  let expectedSig = hmacHex(rootKey, canonicalRootPreimage(token.location, token.identifier))
+  let hasFarmCaveat = false
+  let hasExpiryCaveat = false
+
   for (const caveat of token.caveats) {
+    if (typeof caveat !== 'string' || !caveat.trim()) {
+      return {
+        valid: false,
+        reason: 'Macaroon contains empty or non-string caveat',
+        caveatCount: token.caveats.length,
+      }
+    }
+    if (caveat.startsWith('farm=')) hasFarmCaveat = true
+    if (caveat.startsWith('expires_before=')) hasExpiryCaveat = true
     expectedSig = hmacHex(expectedSig, caveat)
   }
 
   const provided = Buffer.from(token.signatureHex, 'hex')
   const expected = Buffer.from(expectedSig, 'hex')
-  if (provided.length !== expected.length || !timingSafeEqual(provided, expected)) {
+  if (provided.length !== 32 || expected.length !== 32 || !timingSafeEqual(provided, expected)) {
     return {
       valid: false,
       reason: 'Macaroon HMAC signature mismatch (tampered or stripped caveat)',
+      caveatCount: token.caveats.length,
+    }
+  }
+
+  if (!hasFarmCaveat) {
+    return {
+      valid: false,
+      reason: 'Macaroon is missing mandatory farm= scope caveat',
+      caveatCount: token.caveats.length,
+    }
+  }
+
+  if (ctx.requireExpiry !== false && !hasExpiryCaveat) {
+    return {
+      valid: false,
+      reason: 'Macaroon is missing mandatory expires_before= caveat',
       caveatCount: token.caveats.length,
     }
   }

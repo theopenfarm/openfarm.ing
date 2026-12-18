@@ -7,9 +7,14 @@ import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrig
 import { evaluateBarnFireAndLightning } from '../../Support/security/barn-fire-lightning'
 import { runCyberPhysicalChaosDrill } from '../../Support/security/chaos-drill'
 import { evaluateFenceEnergizer } from '../../Support/security/fence-energizer'
-import { attenuateHoldingMacaroon, mintHoldingMacaroon, verifyHoldingMacaroon } from '../../Support/security/macaroon-delegation'
+import {
+  attenuateHoldingMacaroon,
+  mintHoldingMacaroon,
+  revokeHoldingMacaroon,
+  verifyHoldingMacaroon,
+} from '../../Support/security/macaroon-delegation'
 import { evaluateSeasonalCrewCompliance } from '../../Support/security/seasonal-crew-compliance'
-import { issueHoldingSignedTreeHead } from '../../Support/security/sth-sequence'
+import { getLatestHoldingSignedTreeHead, issueHoldingSignedTreeHead } from '../../Support/security/sth-sequence'
 import { requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
@@ -25,7 +30,7 @@ export const NozzleCalibrationAction = new Action({
     await rateLimit('fleet-nozzle-calibration', 60).per('minute')
     const body = getBody(request)
     const flows = Array.isArray(body.measuredNozzleFlowsLMin)
-      ? body.measuredNozzleFlowsLMin.map((v: unknown) => Number(v))
+      ? body.measuredNozzleFlowsLMin.slice(0, 256).map((v: unknown) => Number(v))
       : [1.18, 1.21, 1.19, 1.22, 1.2]
     const data = evaluateNozzleCalibration({
       sprayerId: String(body.sprayerId ?? 'SPRAYER-24M-01'),
@@ -74,7 +79,7 @@ export const BarnFireLightningAction = new Action({
       hasPvArray: body.hasPvArray !== undefined ? Boolean(body.hasPvArray) : true,
       pvSpdType12Installed: body.pvSpdType12Installed !== undefined ? Boolean(body.pvSpdType12Installed) : true,
       daysSinceLightningInspection: Number(body.daysSinceLightningInspection ?? 420),
-      lightningClass: (body.lightningClass ?? 'LPS-III') as 'LPS-II' | 'LPS-III',
+      lightningClass: (body.lightningClass ?? 'LPS-III') as 'LPS-I' | 'LPS-II' | 'LPS-III',
     })
     return Response.json({ ok: true, data })
   },
@@ -92,11 +97,13 @@ export const SeasonalCrewAction = new Action({
       crewLabel: String(body.crewLabel ?? 'Asparagus-Crew-A'),
       workerCount: Number(body.workerCount ?? 12),
       hoursWorkedPerWorker: Number(body.hoursWorkedPerWorker ?? 160),
-      grossPayPerWorkerEur: Number(body.grossPayPerWorkerEur ?? 2240),
-      monthlyHousingDeductionEur: Number(body.monthlyHousingDeductionEur ?? 240),
+      grossPayPerWorkerEur: Number(body.grossPayPerWorkerEur ?? 2350),
+      monthlyHousingDeductionEur: Number(body.monthlyHousingDeductionEur ?? 110),
       bunkroomTotalSqm: Number(body.bunkroomTotalSqm ?? 84),
       toiletCount: Number(body.toiletCount ?? 2),
-      statutoryMinWageEur: body.statutoryMinWageEur !== undefined ? Number(body.statutoryMinWageEur) : 12.82,
+      sharedBunkroom: body.sharedBunkroom !== undefined ? Boolean(body.sharedBunkroom) : true,
+      statutoryMinWageEur: body.statutoryMinWageEur !== undefined ? Number(body.statutoryMinWageEur) : undefined,
+      maxMonthlyHousingDeductionEur: body.maxMonthlyHousingDeductionEur !== undefined ? Number(body.maxMonthlyHousingDeductionEur) : undefined,
     })
     return Response.json({ ok: true, data })
   },
@@ -104,56 +111,103 @@ export const SeasonalCrewAction = new Action({
 
 export const MacaroonCapabilityAction = new Action({
   name: 'MacaroonCapabilityAction',
-  description: 'Mint, offline-attenuate, or verify HMAC-chained holding contractor capability macaroons',
+  description: 'Mint, offline-attenuate, verify, or revoke HMAC-chained holding contractor capability macaroons',
   method: 'POST',
 
   async handle(request: RequestInstance) {
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-macaroon', 60).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)
-    const op = String(body.operation ?? 'mint')
+    const op = String(body.operation ?? 'mint').trim()
     const actor = String(scoped.actor.email ?? scoped.actor.userId)
 
-    if (op === 'attenuate' && body.token && body.caveat) {
-      const attenuated = attenuateHoldingMacaroon(body.token as HoldingMacaroon, String(body.caveat))
-      return Response.json({ ok: true, data: attenuated }, { headers: scoped.headers })
-    }
+    try {
+      if (op === 'attenuate') {
+        if (!body.token || typeof body.caveat !== 'string' || !body.caveat.trim()) {
+          return Response.json({ ok: false, error: 'Attenuation requires both "token" and non-empty "caveat".' }, { status: 422, headers: scoped.headers })
+        }
+        const attenuated = attenuateHoldingMacaroon(body.token as HoldingMacaroon, body.caveat)
+        return Response.json({ ok: true, data: attenuated }, { headers: scoped.headers })
+      }
 
-    if (op === 'verify' && body.token) {
-      const result = verifyHoldingMacaroon(body.token as HoldingMacaroon, {
+      if (op === 'verify') {
+        if (!body.token) {
+          return Response.json({ ok: false, error: 'Verification requires a "token" object.' }, { status: 422, headers: scoped.headers })
+        }
+        const result = verifyHoldingMacaroon(body.token as HoldingMacaroon, {
+          farmId: scoped.farmId,
+          parcel: body.parcel !== undefined ? String(body.parcel) : undefined,
+          action: body.action !== undefined ? String(body.action) : undefined,
+        })
+        return Response.json({ ok: true, data: result }, { headers: scoped.headers })
+      }
+
+      if (op === 'revoke') {
+        const identifier = String(body.identifier ?? '').trim()
+        if (!identifier) {
+          return Response.json({ ok: false, error: 'Revocation requires a macaroon "identifier".' }, { status: 422, headers: scoped.headers })
+        }
+        revokeHoldingMacaroon(scoped.farmId, identifier, actor)
+        return Response.json({ ok: true, data: { revoked: true, identifier } }, { headers: scoped.headers })
+      }
+
+      if (op !== 'mint') {
+        return Response.json({ ok: false, error: 'Unsupported macaroon operation; expected mint, attenuate, verify, or revoke.' }, { status: 422, headers: scoped.headers })
+      }
+
+      const minted = mintHoldingMacaroon({
         farmId: scoped.farmId,
-        parcel: body.parcel !== undefined ? String(body.parcel) : undefined,
-        action: body.action !== undefined ? String(body.action) : undefined,
+        subject: String(body.subject ?? 'contractor-1'),
+        caveats: Array.isArray(body.caveats) ? body.caveats.slice(0, 30).map(String) : ['action=read'],
+        actor,
       })
-      return Response.json({ ok: true, data: result }, { headers: scoped.headers })
+      return Response.json({ ok: true, data: minted }, { status: 201, headers: scoped.headers })
     }
-
-    const minted = mintHoldingMacaroon({
-      farmId: scoped.farmId,
-      subject: String(body.subject ?? 'contractor-1'),
-      caveats: Array.isArray(body.caveats) ? body.caveats.map(String) : ['action=read'],
-      actor,
-    })
-    return Response.json({ ok: true, data: minted }, { status: 201, headers: scoped.headers })
+    catch (err) {
+      return Response.json({ ok: false, error: err instanceof Error ? err.message : 'Invalid macaroon request.' }, { status: 422, headers: scoped.headers })
+    }
   },
 })
 
 export const SignedTreeHeadAction = new Action({
   name: 'SignedTreeHeadAction',
-  description: 'Issue and verify an Ed25519 Signed Tree Head checkpoint over the holding audit Merkle root',
+  description: 'Read the latest Ed25519 Signed Tree Head checkpoint over the holding audit Merkle root (read-only)',
   method: 'GET',
 
   async handle(request: RequestInstance) {
     await rateLimit('security-sth', 60).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:read', { problemJson: true })
+    if (!scoped.ok) return scoped.response
+
+    const latest = getLatestHoldingSignedTreeHead(scoped.farmId)
+    return Response.json({
+      ok: true,
+      data: {
+        sth: latest,
+        issued: latest !== null,
+      },
+    }, { headers: scoped.headers })
+  },
+})
+
+export const IssueSignedTreeHeadAction = new Action({
+  name: 'IssueSignedTreeHeadAction',
+  description: 'Issue and verify a new Ed25519 Signed Tree Head checkpoint over the holding audit Merkle root',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('security-sth-issue', 30).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
     const data = issueHoldingSignedTreeHead(scoped.farmId)
-    return Response.json({ ok: true, data }, { headers: scoped.headers })
+    return Response.json({ ok: true, data }, { status: 201, headers: scoped.headers })
   },
 })
 
@@ -166,7 +220,7 @@ export const ChaosDrillAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-chaos-drill', 30).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)

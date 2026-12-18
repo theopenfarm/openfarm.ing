@@ -8,6 +8,7 @@ import { evaluateCalfColostrum } from '../../Support/herding/calf-colostrum'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { protectCooperativeBenchmarks } from '../../Support/security/coop-privacy'
 import { attestArtifactSlsa, buildProjectCycloneDxSbom, verifyArtifactSlsa } from '../../Support/security/cra-sbom-slsa'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { issueHoldingSecretLease, revokeHoldingLeasesByPrefix } from '../../Support/security/lease-ssrf'
 import { requireScopedHolding } from '../../Support/session'
 
@@ -85,13 +86,17 @@ export const SbomExportAction = new Action({
   description: 'Export EU Cyber Resilience Act (CRA) CycloneDX v1.5 JSON Software Bill of Materials',
   method: 'GET',
 
-  async handle() {
+  async handle(request: RequestInstance) {
     await rateLimit('security-sbom-export', 30).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:read', { problemJson: true })
+    if (!scoped.ok) return scoped.response
+
     const sbom = buildProjectCycloneDxSbom()
     return Response.json(sbom, {
       headers: {
+        ...scoped.headers,
         'Content-Type': 'application/vnd.cyclonedx+json; charset=utf-8',
-        'Cache-Control': 'public, max-age=300',
+        'Cache-Control': 'private, no-store',
       },
     })
   },
@@ -106,26 +111,47 @@ export const SlsaAttestAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-slsa-attest', 30).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)
-    if (String(body.operation ?? 'attest') === 'verify') {
+    const op = String(body.operation ?? 'attest').trim()
+    const actor = String(scoped.actor.email ?? scoped.actor.userId)
+
+    if (op === 'verify') {
+      // Never accept caller-supplied untrusted publicKeyPem; verify strictly against holding server key.
       const res = verifyArtifactSlsa({
         payloadBase64: String(body.payloadBase64 ?? ''),
         signatureBase64: String(body.signatureBase64 ?? ''),
-        publicKeyPem: body.publicKeyPem ? String(body.publicKeyPem) : undefined,
+        farmId: scoped.farmId,
         expectedContent: body.expectedContent !== undefined ? String(body.expectedContent) : undefined,
       })
       return Response.json({ ok: true, data: res }, { headers: scoped.headers })
     }
 
-    const att = attestArtifactSlsa({
-      artifactName: String(body.artifactName ?? 'compliance-pack.json'),
-      artifactContent: String(body.artifactContent ?? '{}'),
-      gitCommitSha: String(body.gitCommitSha ?? 'main'),
-    })
-    return Response.json({ ok: true, data: att }, { status: 201, headers: scoped.headers })
+    if (op !== 'attest') {
+      return Response.json({ ok: false, error: 'Unsupported SLSA operation; expected "attest" or "verify".' }, { status: 422, headers: scoped.headers })
+    }
+
+    try {
+      const att = attestArtifactSlsa({
+        artifactName: String(body.artifactName ?? 'compliance-pack.json'),
+        artifactContent: String(body.artifactContent ?? '{}'),
+        gitCommitSha: String(body.gitCommitSha ?? 'main'),
+        farmId: scoped.farmId,
+      })
+      recordHoldingAudit(scoped.farmId, {
+        actor,
+        action: 'security.slsa.attest',
+        target: String(body.artifactName ?? 'compliance-pack.json').slice(0, 120),
+        outcome: 'allow',
+        metadata: { subjectSha256Prefix: att.subjectSha256.slice(0, 16) },
+      })
+      return Response.json({ ok: true, data: att }, { status: 201, headers: scoped.headers })
+    }
+    catch (err) {
+      return Response.json({ ok: false, error: err instanceof Error ? err.message : 'Unable to attest SLSA artifact.' }, { status: 422, headers: scoped.headers })
+    }
   },
 })
 
@@ -135,16 +161,21 @@ export const CoopPrivacyBenchmarkAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('security-coop-benchmarks', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:read', { problemJson: true })
+    if (!scoped.ok) return scoped.response
+
     const body = getBody(request)
     const buckets: CoopBenchmarkBucket[] = Array.isArray(body.buckets)
-      ? body.buckets
+      ? body.buckets.slice(0, 100)
       : [{ regionGeohash5: 'u0x8q', metric: 'wheat_t_ha', distinctHoldings: 7, rawAverage: 8.3 }]
     const data = protectCooperativeBenchmarks(buckets, {
       minK: body.minK !== undefined ? Number(body.minK) : 5,
       epsilon: body.epsilon !== undefined ? Number(body.epsilon) : 1.0,
     })
-    return Response.json({ ok: true, data })
+    return Response.json({ ok: true, data }, { headers: scoped.headers })
   },
 })
 
@@ -157,22 +188,36 @@ export const SecretLeaseAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-secret-leases', 30).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)
+    const op = String(body.operation ?? 'issue').trim()
     const actor = String(scoped.actor.email ?? scoped.actor.userId)
-    if (String(body.operation ?? 'issue') === 'revoke_prefix') {
-      const revokedCount = revokeHoldingLeasesByPrefix(scoped.farmId, String(body.prefix ?? 'contractor'), actor)
+    if (op === 'revoke_prefix') {
+      const prefix = String(body.prefix ?? '').trim()
+      if (prefix.length < 2) {
+        return Response.json({ ok: false, error: 'Revocation prefix must be at least 2 characters.' }, { status: 422, headers: scoped.headers })
+      }
+      const revokedCount = revokeHoldingLeasesByPrefix(scoped.farmId, prefix, actor)
       return Response.json({ ok: true, data: { revokedCount } }, { headers: scoped.headers })
+    }
+
+    if (op !== 'issue') {
+      return Response.json({ ok: false, error: 'Unsupported lease operation; expected "issue" or "revoke_prefix".' }, { status: 422, headers: scoped.headers })
+    }
+
+    const ttlSeconds = body.ttlSeconds !== undefined ? Number(body.ttlSeconds) : 900
+    if (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0) {
+      return Response.json({ ok: false, error: 'ttlSeconds must be a positive finite number.' }, { status: 422, headers: scoped.headers })
     }
 
     const lease = issueHoldingSecretLease({
       farmId: scoped.farmId,
-      prefix: String(body.prefix ?? 'contractor'),
-      subjectId: String(body.subjectId ?? 'worker-1'),
-      scope: String(body.scope ?? 'telemetry:write'),
-      ttlSeconds: body.ttlSeconds !== undefined ? Number(body.ttlSeconds) : 900,
+      prefix: String(body.prefix ?? 'contractor').trim() || 'contractor',
+      subjectId: String(body.subjectId ?? 'worker-1').trim() || 'worker-1',
+      scope: String(body.scope ?? 'telemetry:write').trim() || 'telemetry:write',
+      ttlSeconds,
       actor,
     })
     return Response.json({ ok: true, data: lease }, { status: 201, headers: scoped.headers })

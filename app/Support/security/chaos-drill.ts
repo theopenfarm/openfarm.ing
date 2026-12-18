@@ -86,7 +86,8 @@ export function runCyberPhysicalChaosDrill(input: ChaosDrillInput): ChaosDrillRe
     }
     case 'ups_brownout': {
       injectedFault = 'Mains utility drop to 0 V on barn telemetry gateway and energizer feeder'
-      const runtime = input.upsRuntimeMinutes ?? 45
+      const rawRuntime = input.upsRuntimeMinutes ?? 45
+      const runtime = Number.isFinite(rawRuntime) && rawRuntime >= 0 ? rawRuntime : 0
       if (runtime >= 30) {
         failoverAction = `Gateway transferred cleanly to LiFePO4 UPS (${runtime} min autonomy) and shed non-critical cameras.`
         recoverySeconds = 0.2
@@ -98,6 +99,17 @@ export function runCyberPhysicalChaosDrill(input: ChaosDrillInput): ChaosDrillRe
         recommendations.push('Upgrade barn gateway UPS battery bank to at least 60 minutes runtime.')
       }
       break
+    }
+    default: {
+      return {
+        executed: false,
+        scenario: input.scenario,
+        status: 'blocked',
+        injectedFault: 'none',
+        failoverAction: `Unknown chaos drill scenario "${String(input.scenario)}" rejected fail-closed.`,
+        recoverySeconds: 0,
+        recommendations: ['Select a supported scenario: gnss_spoof_spike, c2_latency_800ms, weather_api_503, or ups_brownout.'],
+      }
     }
   }
 

@@ -18,6 +18,18 @@ function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
 }
 
+function problemResponse(status: number, title: string, detail: string, headers: Record<string, string>): Response {
+  return new Response(JSON.stringify({
+    type: `https://openfarm.ing/problems/${status === 403 ? 'forbidden' : 'validation_failed'}`,
+    title,
+    status,
+    detail,
+  }), {
+    status,
+    headers: { ...headers, 'Content-Type': 'application/problem+json; charset=utf-8' },
+  })
+}
+
 export const SilageFermentationAction = new Action({
   name: 'SilageFermentationAction',
   description: 'Audit silage/haylage fermentation pH, butyric acid, NH3-N, Listeria risk, and aerobic clamp stability',
@@ -80,6 +92,7 @@ export const RoadTransportStvzoAction = new Action({
       maxDesignSpeedKmh: Number(body.maxDesignSpeedKmh ?? 40),
       hasSection70ExemptionPermit: Boolean(body.hasSection70ExemptionPermit),
       warningBoardsAndBeaconActive: body.warningBoardsAndBeaconActive !== undefined ? Boolean(body.warningBoardsAndBeaconActive) : true,
+      axleIsDriven: body.axleIsDriven !== undefined ? Boolean(body.axleIsDriven) : false,
     })
     return Response.json({ ok: true, data })
   },
@@ -94,28 +107,47 @@ export const EnvelopeKmsAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-envelope-kms', 60).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)
+    const op = String(body.operation ?? 'seal').trim()
     const actor = String(scoped.actor.email ?? scoped.actor.userId)
-    if (String(body.operation ?? 'seal') === 'open' && body.envelope) {
+
+    if (op === 'open') {
+      if (!body.envelope || typeof body.envelope !== 'object') {
+        return problemResponse(422, 'Missing envelope', 'Operation "open" requires an "envelope" ciphertext object.', scoped.headers)
+      }
       const env = body.envelope as HoldingEnvelopeCiphertext
       if (env.farmId !== scoped.farmId) {
-        return Response.json({ ok: false, error: 'Envelope farmId does not match active holding.' }, { status: 403, headers: scoped.headers })
+        return problemResponse(403, 'Holding mismatch', 'Envelope farmId does not match active holding.', scoped.headers)
       }
-      const plaintext = openHoldingEvidenceEnvelope(env)
-      return Response.json({ ok: true, data: { plaintext } }, { headers: scoped.headers })
+      try {
+        const plaintext = openHoldingEvidenceEnvelope(env, { expectedFarmId: scoped.farmId, actor })
+        return Response.json({ ok: true, data: { plaintext } }, { headers: scoped.headers })
+      }
+      catch (err) {
+        return problemResponse(422, 'Decryption failed', err instanceof Error ? err.message : 'Unable to decrypt envelope.', scoped.headers)
+      }
     }
 
-    const envelope = sealHoldingEvidenceEnvelope({
-      farmId: scoped.farmId,
-      plaintext: String(body.plaintext ?? ''),
-      kekId: body.kekId ? String(body.kekId) : 'kek-v1',
-      resourceLabel: body.resourceLabel ? String(body.resourceLabel) : 'evidence',
-      actor,
-    })
-    return Response.json({ ok: true, data: envelope }, { status: 201, headers: scoped.headers })
+    if (op !== 'seal') {
+      return problemResponse(422, 'Invalid operation', 'Operation must be "seal" or "open".', scoped.headers)
+    }
+
+    try {
+      const envelope = sealHoldingEvidenceEnvelope({
+        farmId: scoped.farmId,
+        plaintext: String(body.plaintext ?? ''),
+        kekId: body.kekId ? String(body.kekId) : 'kek-v1',
+        resourceLabel: body.resourceLabel ? String(body.resourceLabel) : 'evidence',
+        actor,
+      })
+      return Response.json({ ok: true, data: envelope }, { status: 201, headers: scoped.headers })
+    }
+    catch (err) {
+      return problemResponse(422, 'Encryption failed', err instanceof Error ? err.message : 'Unable to seal envelope.', scoped.headers)
+    }
   },
 })
 
@@ -128,16 +160,25 @@ export const SignedReceiptAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-signed-receipt', 60).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)
-    if (String(body.operation ?? 'issue') === 'verify' && body.receipt) {
+    const op = String(body.operation ?? 'issue').trim()
+    if (op === 'verify') {
+      if (!body.receipt || typeof body.receipt !== 'object') {
+        return problemResponse(422, 'Missing receipt', 'Operation "verify" requires a "receipt" object.', scoped.headers)
+      }
       const res = verifyHoldingSignedReceipt(
         body.receipt as HoldingSignedReceipt,
         body.expectedPayload !== undefined ? String(body.expectedPayload) : undefined,
+        { expectedFarmId: scoped.farmId },
       )
       return Response.json({ ok: true, data: res }, { headers: scoped.headers })
+    }
+
+    if (op !== 'issue') {
+      return problemResponse(422, 'Invalid operation', 'Operation must be "issue" or "verify".', scoped.headers)
     }
 
     const receipt = issueHoldingSignedReceipt({
@@ -157,19 +198,31 @@ export const ClockCertGuardAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('security-clock-cert', 60).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:read', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)
-    if (String(body.mode ?? 'clock') === 'cert') {
+    const mode = String(body.mode ?? 'clock').trim()
+    if (mode === 'cert') {
+      // Pin to server-configured trusted CA when present (do not trust arbitrary caller-supplied CA PEM)
+      const serverCaPem = String(process.env.HOLDING_MTLS_CA_CERT_PEM ?? '').trim().replace(/\\n/g, '\n')
+      if (!serverCaPem && body.caCertPem) {
+        return problemResponse(422, 'Untrusted CA rejected', 'Caller-supplied CA certificates are not accepted; configure HOLDING_MTLS_CA_CERT_PEM server-side.', scoped.headers)
+      }
       const data = evaluateDockCertificateChain({
         leafCertPem: String(body.leafCertPem ?? ''),
-        caCertPem: body.caCertPem ? String(body.caCertPem) : undefined,
+        caCertPem: serverCaPem || undefined,
         expectedHost: body.expectedHost ? String(body.expectedHost) : undefined,
         minRemainingDays: body.minRemainingDays !== undefined ? Number(body.minRemainingDays) : 30,
       })
       return Response.json({ ok: true, data }, { headers: scoped.headers })
+    }
+
+    if (mode !== 'clock') {
+      return problemResponse(422, 'Invalid mode', 'Mode must be "clock" or "cert".', scoped.headers)
     }
 
     const data = evaluateEdgeClockSkew({
