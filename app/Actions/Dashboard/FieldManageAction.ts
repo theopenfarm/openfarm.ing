@@ -6,7 +6,7 @@ import Field from '../../Models/Field'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
-import { parseParcelBoundary } from '../../Support/geospatial/parcel-import'
+import { hasSelfIntersection, parseParcelBoundary } from '../../Support/geospatial/parcel-import'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -136,8 +136,66 @@ export const FieldUpdateAction = new Action({
       patch.hectares = Math.round(ha * 100) / 100
     }
 
-    if (Object.keys(patch).length > 0)
-      await Field.where('id', fieldId).whereIn('farm_id', ownedIds).update(patch as any)
+    try {
+      for (const key of ['exclusions', 'gates']) {
+        const raw = request.get(key)
+        if (raw == null)
+          continue
+        const items = typeof raw === 'string' ? JSON.parse(raw) : raw
+        if (!Array.isArray(items))
+          throw new RangeError()
+        const coordinate = (v: number) => Number.isFinite(v) && v >= 0 && v <= 1
+        for (const item of items) {
+          if (key === 'gates') {
+            const to = item?.to_field_id ?? item?.toFieldId
+            const width = item?.width_m ?? item?.widthM
+            if (!Number.isSafeInteger(to) || to === fieldId || !coordinate(item.x) || !coordinate(item.y)
+              || (width != null && (!Number.isFinite(width) || width <= 0))
+              || !await Field.where('id', to).where('farm_id', Number(existing.farm_id)).where('status', 'active').first())
+              throw new RangeError()
+          }
+          else {
+            const ring = item?.ring ?? item
+            if (!Array.isArray(ring) || ring.length < 3 || ring.length > 500
+              || !ring.every(p => Array.isArray(p) && p.length === 2 && p.every(coordinate)) || hasSelfIntersection(ring))
+              throw new RangeError()
+          }
+        }
+        patch[key] = JSON.stringify(items)
+      }
+    }
+    catch {
+      return Response.json({ ok: false, message: 'Verify gate destinations, coordinates, widths and exclusion rings.' }, { status: 422, headers: PRIVATE_JSON })
+    }
+    if (!Object.keys(patch).length)
+      return Response.json({ ok: false, message: 'Supply a field change.' }, { status: 422, headers: PRIVATE_JSON })
+    const changed = await db.transaction(async () => {
+      const farmId = Number(existing.farm_id)
+      await db.updateTable('farms').set({ id: farmId }).where('id', '=', farmId).execute()
+      if (patch.status === 'archived' || patch.status === 'fallow') {
+        const flight = await db.selectFrom('missions').select('id').where('farm_id', '=', farmId).where('field_id', '=', fieldId)
+          .where('status', 'in', ['scheduled', 'flying', 'processing']).executeTakeFirst()
+        const moves = await db.selectFrom('herd_moves').selectAll().where('farm_id', '=', farmId)
+          .where('status', 'in', ['planned', 'authorised', 'flying']).execute()
+        const occupied = await db.selectFrom('herds').select('id').where('farm_id', '=', farmId).where('field_id', '=', fieldId)
+          .where('status', 'in', ['grazing', 'moving']).executeTakeFirst()
+        if (flight || occupied || moves.some((m: any) => {
+          if (m.from_field_id === fieldId || m.to_field_id === fieldId)
+            return true
+          try {
+            return JSON.parse(m.corridor).fieldPath.includes(fieldId)
+          }
+          catch {
+            return true
+          }
+        }))
+          return null
+      }
+      return db.updateTable('fields').set(patch as any).where('id', '=', fieldId)
+        .where('farm_id', '=', farmId).returning(['id']).executeTakeFirst()
+    })
+    if (!changed)
+      return Response.json({ ok: false, message: 'Resolve pending flights, herd movements and occupancy before changing the field.' }, { status: 409, headers: PRIVATE_JSON })
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/fields?farm=${existing.farm_id}&ok=field_updated`, request)
@@ -186,7 +244,11 @@ export const FieldGeoImportAction = new Action({
           latitude: parcel.centroidLat,
           longitude: parcel.centroidLon,
           boundary: JSON.stringify(parcel.normalizedBoundary),
-          exclusions: '[]',
+          world_geometry: JSON.stringify({ ring: parcel.ring, holes: parcel.holes, bbox: parcel.bbox }),
+          exclusions: JSON.stringify(parcel.holes.map(hole => hole.map(([x, y]) => [
+            (x - parcel.bbox[0]) / (parcel.bbox[2] - parcel.bbox[0]) * 0.92 + 0.04,
+            (parcel.bbox[3] - y) / (parcel.bbox[3] - parcel.bbox[1]) * 0.92 + 0.04,
+          ]))),
           gates: '[]',
         }
         const created = canUseTrx

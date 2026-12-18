@@ -12,6 +12,7 @@ export type LonLat = [number, number]
 export interface ParsedParcelImport {
   name: string
   ring: LonLat[]
+  holes: LonLat[][]
   normalizedBoundary: Array<[number, number]>
   centroidLat: number
   centroidLon: number
@@ -137,12 +138,79 @@ export function projectRingToFieldSpace(ring: readonly LonLat[]): {
   }
 }
 
+/** Compare simple rings by crossing edges and by interior spans in each
+ * horizontal band. Adjacent treatment zones may share edges but not area. */
+export function ringRelation(a: LonLat[], b: LonLat[], strict = false): 'inside' | 'outside' | 'overlap' {
+  for (const [i, p] of a.entries()) {
+    const q = a[(i + 1) % a.length]!
+    for (const [j, r] of b.entries()) {
+      const t = b[(j + 1) % b.length]!
+      if (!segmentsIntersect(p, q, r, t))
+        continue
+      if (strict || [orientation(p, q, r), orientation(p, q, t), orientation(r, t, p), orientation(r, t, q)].every(Boolean))
+        return 'overlap'
+    }
+  }
+  function spans(points: LonLat[], y: number) {
+    const xs: number[] = []
+    for (const [i, p] of points.entries()) {
+      const q = points[(i + 1) % points.length]!
+      if ((p[1] > y) !== (q[1] > y))
+        xs.push(p[0] + (y - p[1]) * (q[0] - p[0]) / (q[1] - p[1]))
+    }
+    return xs.sort((x, z) => x - z)
+  }
+  let inside = false
+  let outside = false
+  const levels = [...new Set([...a, ...b].map(p => p[1]))].sort((x, y) => x - y)
+  for (let i = 1; i < levels.length; i++) {
+    const y = (levels[i]! + levels[i - 1]!) / 2
+    const left = spans(a, y)
+    const right = spans(b, y)
+    for (let l = 0; l < left.length; l += 2) {
+      let contained = false
+      for (let r = 0; r < right.length; r += 2) {
+        if (left[l]! < right[r + 1]! - 1e-12 && left[l + 1]! > right[r]! + 1e-12)
+          inside = true
+        if (left[l]! >= right[r]! - 1e-12 && left[l + 1]! <= right[r + 1]! + 1e-12)
+          contained = true
+      }
+      if (!contained)
+        outside = true
+      if (inside && outside)
+        return 'overlap'
+    }
+  }
+  return inside ? 'inside' : 'outside'
+}
+
+export function projectHolding(parcels: Array<{ ring: LonLat[], holes: LonLat[][] }>) {
+  const all = parcels.flatMap(p => p.ring)
+  const { bbox: [west, south, east, north] } = projectRingToFieldSpace(all)
+  const xScale = 111412.84 * Math.cos((north + south) * Math.PI / 360)
+  const yScale = 111132.92 - 559.82 * Math.cos((north + south) * Math.PI / 180)
+  const metresPerUnit = Math.max((east - west) * xScale, (north - south) * yScale)
+  if (!(metresPerUnit > 0))
+    throw new RangeError('Invalid holding extent.')
+  function project([lon, lat]: LonLat): LonLat {
+    return [(lon - west) * xScale / metresPerUnit, (north - lat) * yScale / metresPerUnit]
+  }
+  return { metresPerUnit, parcels: parcels.map(p => ({ ring: p.ring.map(project), holes: p.holes.map(h => h.map(project)) })), project }
+}
+
 function finalizeRing(
   name: string,
   rawRing: LonLat[],
   sourceFormat: 'geojson' | 'kml',
   holeRings: readonly LonLat[][] = [],
 ): { ok: true, parcel: ParsedParcelImport } | { ok: false, error: string } {
+  for (const [index, points] of [rawRing, ...holeRings].entries()) {
+    const bad = points.findIndex(pt => !isValidLonLat(pt))
+    if (bad >= 0)
+      return { ok: false, error: `Ring ${index + 1}, coordinate ${bad + 1} is malformed.` }
+  }
+  if (holeRings.length > 25)
+    return { ok: false, error: 'More than 25 holes in one polygon.' }
   const deduped = rawRing.length > 1
     && rawRing[0]![0] === rawRing[rawRing.length - 1]![0]
     && rawRing[0]![1] === rawRing[rawRing.length - 1]![1]
@@ -157,6 +225,7 @@ function finalizeRing(
     return { ok: false, error: 'Polygon boundary has a self-intersection (bowtie); fix geometry before importing.' }
 
   const outerHa = computeGeodesicHectares(deduped)
+  const holes: LonLat[][] = []
   let holeHa = 0
   for (const hole of holeRings) {
     const cleanHole = hole.length > 1
@@ -170,6 +239,9 @@ function finalizeRing(
       return { ok: false, error: 'Polygon hole ring exceeds the 500-vertex safety ceiling.' }
     if (hasSelfIntersection(cleanHole))
       return { ok: false, error: 'Polygon hole ring has a self-intersection (bowtie); fix geometry before importing.' }
+    if (ringRelation(cleanHole, deduped, true) !== 'inside' || holes.some(h => ringRelation(cleanHole, h, true) !== 'outside'))
+      return { ok: false, error: 'Holes must lie strictly inside the boundary and be disjoint.' }
+    holes.push(cleanHole)
     holeHa += computeGeodesicHectares(cleanHole)
   }
   const hectares = Math.round(Math.max(0, outerHa - holeHa) * 100) / 100
@@ -182,6 +254,7 @@ function finalizeRing(
     parcel: {
       name: name.trim().slice(0, 140) || 'Imported Parcel',
       ring: deduped,
+      holes,
       normalizedBoundary: proj.normalizedBoundary,
       centroidLat: proj.centroidLat,
       centroidLon: proj.centroidLon,
@@ -196,9 +269,11 @@ function parseKmlCoordBlock(block: string): LonLat[] {
   const tokens = block.trim().split(/\s+/)
   const ring: LonLat[] = []
   for (const tok of tokens) {
-    const parts = tok.split(',').map(Number)
-    if (parts.length >= 2 && isValidLonLat([parts[0], parts[1]]))
-      ring.push([parts[0]!, parts[1]!])
+    const parts = tok.split(',')
+    if (parts.length < 2 || parts.length > 3 || parts.some(p => !p.trim() || !Number.isFinite(Number(p))))
+      ring.push([Number.NaN, Number.NaN])
+    else
+      ring.push([Number(parts[0]), Number(parts[1])])
   }
   return ring
 }
@@ -220,30 +295,28 @@ export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Pa
           : [{ type: 'Feature', properties: { name: fallbackName }, geometry: parsed }]
 
       const parcels: ParsedParcelImport[] = []
-      for (let i = 0; i < Math.min(features.length, 25); i++) {
+      for (let i = 0; i < features.length; i++) {
         const feat = features[i]
         const geom = feat?.geometry
         if (!geom || (geom.type !== 'Polygon' && geom.type !== 'MultiPolygon'))
-          continue
+          return { ok: false, error: 'All features must be polygons.' }
         const baseName = String(feat?.properties?.name ?? feat?.properties?.SCHLAGNAME ?? feat?.properties?.FLIK ?? `${fallbackName} ${i + 1}`)
         const polygonList: unknown[][][] = geom.type === 'Polygon'
           ? (Array.isArray(geom.coordinates) ? [geom.coordinates] : [])
-          : (Array.isArray(geom.coordinates) ? geom.coordinates.slice(0, 25) : [])
+          : (Array.isArray(geom.coordinates) ? geom.coordinates : [])
 
+        if (!polygonList.length || parcels.length + polygonList.length > 25)
+          return { ok: false, error: 'Import between 1 and 25 complete parcels.' }
         for (let pIdx = 0; pIdx < polygonList.length; pIdx++) {
-          if (parcels.length >= 25)
-            break
           const poly = polygonList[pIdx]
           const outer = Array.isArray(poly?.[0]) ? poly[0] : null
           if (!outer)
-            continue
-          if (outer.some(pt => !isValidLonLat(pt)))
-            return { ok: false, error: 'GeoJSON outer polygon ring contains malformed or out-of-range coordinates.' }
+            return { ok: false, error: 'Missing outer ring.' }
           const ring = outer as LonLat[]
           const rawHoles = Array.isArray(poly) ? poly.slice(1) : []
           const holes: LonLat[][] = []
           for (const h of rawHoles) {
-            if (!Array.isArray(h) || h.some(pt => !isValidLonLat(pt)))
+            if (!Array.isArray(h))
               return { ok: false, error: 'GeoJSON polygon hole ring contains malformed or out-of-range coordinates.' }
             holes.push(h as LonLat[])
           }
@@ -297,18 +370,19 @@ function extractXmlTagBodies(source: string, tagName: string, maxItems = 50): st
     const baseName = firstName?.replace(/<[^>]{0,200}>/g, '').trim() || fallbackName
     const parcels: ParsedParcelImport[] = []
 
-    const polygonBlocks = extractXmlTagBodies(trimmed, 'Polygon', 25)
+    const polygonBlocks = extractXmlTagBodies(trimmed, 'Polygon', 26)
+    if (polygonBlocks.length > 25 || polygonBlocks.length !== (trimmed.match(/<Polygon\b/gi) ?? []).length)
+      return { ok: false, error: 'Malformed KML or more than 25 polygons.' }
     if (polygonBlocks.length > 0) {
       for (let i = 0; i < polygonBlocks.length; i++) {
         const block = polygonBlocks[i]!
         const outerBlock = extractXmlTagBodies(block, 'outerBoundaryIs', 1)[0]
         const outerCoords = outerBlock ? extractXmlTagBodies(outerBlock, 'coordinates', 1)[0] : undefined
         if (!outerCoords)
-          continue
+          return { ok: false, error: 'Missing KML outer coordinates.' }
         const outerRing = parseKmlCoordBlock(outerCoords)
-        const holeRings = extractXmlTagBodies(block, 'innerBoundaryIs', 25)
+        const holeRings = extractXmlTagBodies(block, 'innerBoundaryIs', 26)
           .map(inner => extractXmlTagBodies(inner, 'coordinates', 1)[0] ?? '')
-          .filter(Boolean)
           .map(coords => parseKmlCoordBlock(coords))
         const res = finalizeRing(polygonBlocks.length === 1 ? baseName : `${baseName} ${i + 1}`, outerRing, 'kml', holeRings)
         if (!res.ok)
@@ -319,7 +393,9 @@ function extractXmlTagBodies(source: string, tagName: string, maxItems = 50): st
         return { ok: true, parcels }
     }
 
-    const coordBlocks = extractXmlTagBodies(trimmed, 'coordinates', 25)
+    const coordBlocks = extractXmlTagBodies(trimmed, 'coordinates', 26)
+    if (coordBlocks.length > 25)
+      return { ok: false, error: 'Import at most 25 parcels.' }
     if (coordBlocks.length === 0)
       return { ok: false, error: 'No <coordinates> block found in KML.' }
     for (let i = 0; i < coordBlocks.length; i++) {
