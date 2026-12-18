@@ -87,6 +87,7 @@ import {
   ManureSeparatorAction,
   SoftFruitTunnelAction,
 } from '../app/Actions/Agronomy/Wave17AgronomyAction'
+import { TwoFactorDisableAction, TwoFactorEnableAction } from '../app/Actions/Auth/TwoFactorSetupAction'
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
@@ -188,6 +189,7 @@ import {
   BarnFireLightningAction,
   ChaosDrillAction,
   FenceEnergizerAction,
+  IssueSignedTreeHeadAction,
   MacaroonCapabilityAction,
   NozzleCalibrationAction,
   SeasonalCrewAction,
@@ -665,6 +667,7 @@ route.post('/security/barn-fire', BarnFireLightningAction).skipCsrf()
 route.post('/security/seasonal-crew', SeasonalCrewAction).skipCsrf()
 route.post('/security/macaroon', MacaroonCapabilityAction).skipCsrf()
 route.get('/security/signed-tree-head', SignedTreeHeadAction).rateLimit(60, 'minute')
+route.post('/security/signed-tree-head', IssueSignedTreeHeadAction).skipCsrf()
 route.post('/security/chaos-drill', ChaosDrillAction).skipCsrf()
 
 // Wave 19: Thermal-inversion spray drift, tile-drainage ochre guard, asparagus Johanni foil,
@@ -722,6 +725,8 @@ route.post('/security/clock-cert-guard', ClockCertGuardAction).skipCsrf()
  */
 route.post('/auth/sign-in', 'Actions/Auth/SignInAction').skipCsrf()
 route.post('/auth/two-factor', TwoFactorVerifyAction).skipCsrf()
+route.post('/auth/two-factor/enable', TwoFactorEnableAction).skipCsrf()
+route.post('/auth/two-factor/disable', TwoFactorDisableAction).skipCsrf()
 route.post('/auth/sign-up', 'Actions/Auth/SignUpAction').skipCsrf()
 route.post('/auth/sign-out', 'Actions/Auth/SignOutAction').skipCsrf()
 
