@@ -648,10 +648,10 @@
             <table class="console-table herd-compliance-table">
               <thead>
                 <tr>
-                  <th>{t:herdingPlayground.colBoundary}</th>
-                  <th>{t:herdingPlayground.colMeasured}</th>
-                  <th>{t:herdingPlayground.colLimit}</th>
-                  <th>{t:herdingPlayground.colStatus}</th>
+                  <th scope="col">{t:herdingPlayground.colBoundary}</th>
+                  <th scope="col">{t:herdingPlayground.colMeasured}</th>
+                  <th scope="col">{t:herdingPlayground.colLimit}</th>
+                  <th scope="col">{t:herdingPlayground.colStatus}</th>
                 </tr>
               </thead>
               <tbody>

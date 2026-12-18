@@ -79,7 +79,9 @@ const alternates = [
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ layoutTitle }}</title>
   <meta name="description" content="{{ layoutDescription }}">
-  <link rel="canonical" href="{{ canonicalUrl }}">
+  @if (!layoutPageNoIndex)
+    <link rel="canonical" href="{{ canonicalUrl }}">
+  @endif
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#f3f5ef" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0c0f0b" media="(prefers-color-scheme: dark)">
@@ -102,9 +104,11 @@ const alternates = [
   <meta name="twitter:image" content="{{ ogImage }}">
   <meta name="twitter:image:alt" content="{{ layoutTitle }}">
 
-  @foreach (alternates as alternate)
-    <link rel="alternate" hreflang="{{ alternate.hreflang }}" href="{{ alternate.href }}">
-  @endforeach
+  @if (!layoutPageNoIndex)
+    @foreach (alternates as alternate)
+      <link rel="alternate" hreflang="{{ alternate.hreflang }}" href="{{ alternate.href }}">
+    @endforeach
+  @endif
 
   {{-- Theme-aware SVG favicons for Safari/Chrome/Firefox plus opaque Apple touch icon. --}}
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" media="(prefers-color-scheme: light)">
@@ -116,7 +120,7 @@ const alternates = [
   <meta name="robots" content="{{ layoutRobots }}">
   <meta name="author" content="Open Farming">
   <script type="application/ld+json">
-    [{"@context":"https://schema.org","@type":"Organization","name":"Open Farming","url":"https://openfarm.ing","logo":"https://openfarm.ing/icon-512.png","sameAs":["https://github.com/theopenfarm/openfarm.ing"]},{"@context":"https://schema.org","@type":"WebSite","name":"Open Farming","url":"https://openfarm.ing","description":"Autonomous drone scouting, targeted treatment, and livestock and perimeter autonomy for working farms.","inLanguage":["en","de","nl"]}]
+    [{"@context":"https://schema.org","@type":"Organization","name":"Open Farming","url":"https://openfarm.ing","logo":"https://openfarm.ing/icon-512.png","sameAs":["https://github.com/theopenfarm/openfarm.ing"]},{"@context":"https://schema.org","@type":"WebSite","name":"Open Farming","url":"https://openfarm.ing","description":"{t:pageMeta.siteJsonLdDesc}","inLanguage":["en","de","nl"]}]
   </script>
 
   <link rel="preload" href="/fonts/satoshi/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>

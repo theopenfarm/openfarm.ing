@@ -24,15 +24,15 @@ const endpoints = Object.entries(spec.paths || {}).flatMap(([path, methods]) =>
 <section class="mx-auto px-4 py-10 max-w-[1140px]">
   <div class="flex flex-wrap gap-3 items-end justify-between">
     <div>
-      <p class="m-0 font-semibold text-[0.78rem] text-[var(--accent)] tracking-wider uppercase">OpenAPI 3.1.0</p>
-      <h1 class="mt-1 text-[1.9rem] sm:text-[2.3rem]">Open Farming API explorer</h1>
+      <p class="m-0 font-semibold text-[0.78rem] text-[var(--accent)] tracking-wider uppercase">{t:apiDocs.eyebrow}</p>
+      <h1 class="mt-1 text-[1.9rem] sm:text-[2.3rem]">{t:apiDocs.heading}</h1>
       <p class="mt-2 max-w-[66ch] text-[var(--text-2)]">
-        {{ endpoints.length }} documented HTTP operations served straight from the live OpenAPI schema.
+        {{ endpoints.length }} {t:apiDocs.subtitleSuffix}
       </p>
     </div>
     <div class="flex flex-wrap gap-2">
-      <a href="/api/openapi.json" data-stx-no-router download="openfarming-openapi.json" class="btn btn-primary">Download openapi.json</a>
-      <a href="/api/field-report" data-stx-no-router class="console-chip console-chip-link">Try /api/field-report</a>
+      <a href="/api/openapi.json" data-stx-no-router download="openfarming-openapi.json" class="btn btn-primary">{t:apiDocs.downloadSpec}</a>
+      <a href="/api/field-report" data-stx-no-router class="console-chip console-chip-link">{t:apiDocs.tryFieldReport}</a>
     </div>
   </div>
 

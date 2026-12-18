@@ -1251,7 +1251,10 @@
     "twoFactorRequired": "Two-factor verification is enabled on this account. Complete sign-in through the API or disable 2FA from your account settings.",
     "passkeyRequired": "This account requires passkey sign-in instead of a password.",
     "showPassword": "Show password",
-    "hidePassword": "Hide password"
+    "hidePassword": "Hide password",
+    "totpCodeLabel": "6-digit authenticator code",
+    "verify2fa": "Verify 2FA and sign in",
+    "passwordRecovery": "Need a password reset or account recovery?"
   },
   "account": {
     "visitsTitle": "Your field visits",
@@ -1861,7 +1864,15 @@
     "apiDocsTitle": "OpenAPI 3.1 Explorer - Open Farming",
     "apiDocsDesc": "Interactive reference for Open Farming HTTP endpoints covering catalog, signed ISOXML prescriptions, agronomy science, fleet, herding, security, webhooks, and GDPR.",
     "agronomyLabTitle": "Precision Agronomy Lab - Open Farming",
-    "agronomyLabDesc": "Interactive calculator for Delta-T spray drift, Bienenschutzverordnung bee safety, orchard frost inversion mixing, soil compaction, and off-grid solar dock autonomy."
+    "agronomyLabDesc": "Interactive calculator for Delta-T spray drift, Bienenschutzverordnung bee safety, orchard frost inversion mixing, soil compaction, and off-grid solar dock autonomy.",
+    "siteJsonLdDesc": "Autonomous drone scouting, targeted treatment, and livestock and perimeter autonomy for working farms."
+  },
+  "apiDocs": {
+    "eyebrow": "OpenAPI 3.1.0",
+    "heading": "Open Farming API explorer",
+    "subtitleSuffix": "documented HTTP operations served straight from the live OpenAPI schema.",
+    "downloadSpec": "Download openapi.json",
+    "tryFieldReport": "Try /api/field-report"
   },
   "securityPlayground": {
     "chipEngine": "Deterministic security engine",
@@ -1929,7 +1940,7 @@
     "runBtn": "Run live assessment",
     "runningBtn": "Running models...",
     "verdictsHeading": "Live deterministic verdicts",
-    "endpointsCount": "11 agronomy and fleet endpoints",
+    "endpointsCount": "15 agronomy and fleet endpoints",
     "calculating": "Calculating Delta-T, BienSchV bee safety, compaction, disease pressure, and dock reserve...",
     "exploreOthers": "Explore the other deterministic simulators:",
     "apiError": "Could not reach the agronomy assessment API. Please try again."

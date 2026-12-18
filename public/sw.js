@@ -88,20 +88,23 @@ self.addEventListener('fetch', (event) => {
 
   if (isStaticAsset(url.pathname)) {
     // Stale-while-revalidate for static assets and fonts with safe offline fallback.
-    event.respondWith(
-      caches.open(CACHE_NAME).then(async (cache) => {
-        const cached = await cache.match(req)
-        const networkPromise = fetch(req).then((response) => {
-          if (isCacheablePublicResponse(response))
-            cache.put(req, response.clone())
-          return response
-        }).catch(() => cached || new Response('Offline asset unavailable.', {
-          status: 503,
-          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-        }))
-        return cached || networkPromise
-      }),
-    )
+    const revalidate = caches.open(CACHE_NAME).then(async (cache) => {
+      const cached = await cache.match(req)
+      const networkPromise = fetch(req).then((response) => {
+        if (isCacheablePublicResponse(response))
+          return cache.put(req, response.clone()).then(() => response)
+        return response
+      }).catch(() => cached || new Response('Offline asset unavailable.', {
+        status: 503,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      }))
+      if (cached) {
+        event.waitUntil(networkPromise.catch(() => {}))
+        return cached
+      }
+      return networkPromise
+    })
+    event.respondWith(revalidate)
     return
   }
 

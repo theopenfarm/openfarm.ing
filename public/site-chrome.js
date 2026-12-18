@@ -132,14 +132,12 @@
       button.type = 'button'
       button.className = 'herd-play-toggle'
       const diagramName = svg.getAttribute('aria-label') || ''
-      button.setAttribute('aria-pressed', paused ? 'true' : 'false')
       button.setAttribute('aria-label', diagramName ? `${paused ? playText : pauseText}: ${diagramName}` : (paused ? playText : pauseText))
       button.textContent = paused ? playText : pauseText
       button.addEventListener('click', () => {
         paused = !paused
         if (paused) svg.pauseAnimations()
         else svg.unpauseAnimations()
-        button.setAttribute('aria-pressed', paused ? 'true' : 'false')
         button.setAttribute('aria-label', diagramName ? `${paused ? playText : pauseText}: ${diagramName}` : (paused ? playText : pauseText))
         button.textContent = paused ? playText : pauseText
       })
@@ -155,6 +153,14 @@
     swRegistered = true
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
+      document.addEventListener('submit', (event) => {
+        const form = event.target instanceof HTMLFormElement ? event.target : null
+        if (!form) return
+        const action = form.getAttribute('action') || ''
+        if (action.includes('/api/auth/sign-out') && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_AUTH_CACHE' })
+        }
+      }, true)
     }
   }
 

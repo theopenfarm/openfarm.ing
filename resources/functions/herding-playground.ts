@@ -1274,7 +1274,7 @@ export function mountHerdingCompare(): () => void {
   const playBtn = root.querySelector<HTMLButtonElement>('[data-compare-play]')
   const scrubber = root.querySelector<HTMLInputElement>('[data-compare-scrubber]')
   const speedBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-compare-speed]'))
-  const duration = Number(svgs[0]?.dataset.duration) || 24
+  const duration = Math.max(...svgs.map(s => Number(s.dataset.duration) || 24), 24)
   const reduceMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
 
   for (const s of svgs) {
@@ -1305,7 +1305,8 @@ export function mountHerdingCompare(): () => void {
     for (const s of svgs) {
       if (typeof s.setCurrentTime === 'function') {
         try {
-          s.setCurrentTime(currentTime)
+          const ownDur = Number(s.dataset.duration) || duration
+          s.setCurrentTime(Math.min(currentTime, ownDur))
         }
         catch {}
       }
@@ -1338,11 +1339,13 @@ export function mountHerdingCompare(): () => void {
   function setPlaying(next: boolean) {
     playing = next
     if (playBtn) {
-      playBtn.setAttribute('aria-pressed', playing ? 'false' : 'true')
+      playBtn.removeAttribute('aria-pressed')
       const span = playBtn.querySelector('span')
       const icon = playBtn.querySelector('i')
+      const nextLabel = playing ? (playBtn.dataset.pause || 'Pause') : (playBtn.dataset.play || 'Play')
+      playBtn.setAttribute('aria-label', nextLabel)
       if (span)
-        span.textContent = playing ? (playBtn.dataset.pause || 'Pause') : (playBtn.dataset.play || 'Play')
+        span.textContent = nextLabel
       if (icon) {
         icon.classList.toggle('i-hugeicons-pause', playing)
         icon.classList.toggle('i-hugeicons-play', !playing)

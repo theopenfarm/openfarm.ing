@@ -11,6 +11,13 @@ const rawB = String((typeof query === 'object' && query && query.b) || 'upwind-g
 
 const runA = playground.playgroundRun(rawA, undefined, activeLocale) ?? playground.playgroundRun('rotation', undefined, activeLocale)!
 const runB = playground.playgroundRun(rawB, undefined, activeLocale) ?? playground.playgroundRun('upwind-gusts', undefined, activeLocale)!
+const prefixSvgIds = (svg: string, prefix: string): string =>
+  svg
+    .replace(/\bid="([^"]+)"/g, `id="${prefix}-$1"`)
+    .replace(/url\(#([^)]+)\)/g, `url(#${prefix}-$1)`)
+    .replace(/href="#([^"]+)"/g, `href="#${prefix}-$1"`)
+const mapA = prefixSvgIds(runA.map, 'cmp-a')
+const mapB = prefixSvgIds(runB.map, 'cmp-b')
 
 if (typeof setResponseHeader === 'function') {
   setResponseHeader('Cache-Control', 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400')
@@ -34,7 +41,7 @@ const scenarioOptions = scenariosMod.scenarios.map((w: { slug: string, name: str
 })
 
 const title = `${runA.world.name} vs ${runB.world.name} - Open Farming`
-const description = 'Side-by-side synchronized herding scenario comparator showing live standoff, acoustic headroom, and TierSchG welfare deltas.'
+const description = '{t:herdingPlayground.compareLede}'
 const activeNav = 'playground'
 const pagePath = '/playground/herding/compare'
 const ogCard = 'features/automated-herding'
@@ -136,7 +143,7 @@ onDestroy(() => {
         <span class="chip telemetry">{{ runA.stockmanshipScore }} / 100</span>
       </div>
       <p class="mt-1 text-[0.84rem] text-[var(--text-2)]">{{ runA.verdict }}</p>
-      <div class="mt-3 herd-map-stage">{!! runA.map !!}</div>
+      <div class="mt-3 herd-map-stage">{!! mapA !!}</div>
       <div class="mt-3 text-[0.8rem] text-[var(--text-3)] telemetry">
         {{ runA.arrived }} / {{ runA.mobileHead }} · {{ peakSplA }} dB(A) · {{ runA.driveMinutes }} min ·
         <a href="/{t:og.localePrefix}playground/herding/{{ runA.world.slug }}">{{ runA.world.slug }}</a>
@@ -149,7 +156,7 @@ onDestroy(() => {
         <span class="chip telemetry">{{ runB.stockmanshipScore }} / 100</span>
       </div>
       <p class="mt-1 text-[0.84rem] text-[var(--text-2)]">{{ runB.verdict }}</p>
-      <div class="mt-3 herd-map-stage">{!! runB.map !!}</div>
+      <div class="mt-3 herd-map-stage">{!! mapB !!}</div>
       <div class="mt-3 text-[0.8rem] text-[var(--text-3)] telemetry">
         {{ runB.arrived }} / {{ runB.mobileHead }} · {{ peakSplB }} dB(A) · {{ runB.driveMinutes }} min ·
         <a href="/{t:og.localePrefix}playground/herding/{{ runB.world.slug }}">{{ runB.world.slug }}</a>
@@ -164,10 +171,10 @@ onDestroy(() => {
       <table class="w-full text-[0.86rem] text-left border-collapse telemetry">
         <thead>
           <tr class="text-[var(--text-3)] border-[var(--line)] border-b">
-            <th class="pr-4 py-2">{t:herdingPlayground.colBoundary}</th>
-            <th class="pr-4 py-2">A: {{ runA.world.name }}</th>
-            <th class="pr-4 py-2">B: {{ runB.world.name }}</th>
-            <th class="py-2">{t:herdingPlayground.compareDeltaCol}</th>
+            <th scope="col" class="pr-4 py-2">{t:herdingPlayground.colBoundary}</th>
+            <th scope="col" class="pr-4 py-2">A: {{ runA.world.name }}</th>
+            <th scope="col" class="pr-4 py-2">B: {{ runB.world.name }}</th>
+            <th scope="col" class="py-2">{t:herdingPlayground.compareDeltaCol}</th>
           </tr>
         </thead>
         <tbody>

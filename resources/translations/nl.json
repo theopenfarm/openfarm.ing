@@ -1251,7 +1251,10 @@
     "twoFactorRequired": "Tweefactorauthenticatie is ingeschakeld voor dit account. Voltooi de aanmelding via de API of pas 2FA aan in je accountinstellingen.",
     "passkeyRequired": "Dit account vereist aanmelden met een passkey in plaats van een wachtwoord.",
     "showPassword": "Wachtwoord tonen",
-    "hidePassword": "Wachtwoord verbergen"
+    "hidePassword": "Wachtwoord verbergen",
+    "totpCodeLabel": "6-cijferige authenticatorcode",
+    "verify2fa": "2FA verifiëren en inloggen",
+    "passwordRecovery": "Wachtwoord resetten of accountherstel nodig?"
   },
   "account": {
     "visitsTitle": "Uw veldbezoeken",
@@ -1861,7 +1864,15 @@
     "apiDocsTitle": "OpenAPI 3.1 Overzicht - Open Farming",
     "apiDocsDesc": "Interactieve referentie voor Open Farming HTTP-eindpunten voor catalogus, gesigneerde ISOXML-taakkaarten, agronomie, vloot, drijven, beveiliging, webhooks en AVG.",
     "agronomyLabTitle": "Precisie-Agronomielab - Open Farming",
-    "agronomyLabDesc": "Interactieve rekenhulp voor Delta-T-spuitdrift, bijenveiligheid, nachtvorstinversie in boomgaarden, bodemverdichting en autonome zonne-dock-energie."
+    "agronomyLabDesc": "Interactieve rekenhulp voor Delta-T-spuitdrift, bijenveiligheid, nachtvorstinversie in boomgaarden, bodemverdichting en autonome zonne-dock-energie.",
+    "siteJsonLdDesc": "Autonome droneverkenning, plaatsspecifieke behandeling en vee- en erfautonomie voor landbouwbedrijven."
+  },
+  "apiDocs": {
+    "eyebrow": "OpenAPI 3.1.0",
+    "heading": "Open Farming API-verkenner",
+    "subtitleSuffix": "gedocumenteerde HTTP-operaties rechtstreeks uit het live OpenAPI-schema.",
+    "downloadSpec": "Download openapi.json",
+    "tryFieldReport": "Probeer /api/field-report"
   },
   "securityPlayground": {
     "chipEngine": "Deterministische beveiligingsengine",
@@ -1929,7 +1940,7 @@
     "runBtn": "Live beoordeling uitvoeren",
     "runningBtn": "Modellen draaien...",
     "verdictsHeading": "Deterministische live uitslagen",
-    "endpointsCount": "11 agronomie- en vloot-eindpunten",
+    "endpointsCount": "15 agronomie- en vloot-eindpunten",
     "calculating": "Berekenen van Delta-T, BienSchV-bijenveiligheid, verdichting, ziektedruk en dockreserve...",
     "exploreOthers": "Verken de andere deterministische simulatoren:",
     "apiError": "Kon de agronomie-API niet bereiken. Probeer het opnieuw."

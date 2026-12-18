@@ -145,7 +145,7 @@
 
       <div class="space-y-4">
         <section class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-          <p class="mega-col-title">{t:securityPlayground.verdictTitle}</p>
+          <h2 class="m-0 mega-col-title">{t:securityPlayground.verdictTitle}</h2>
           <dl class="mt-3 herd-envelope">
             <div><dt>Threat</dt><dd class="telemetry">{{ run.decision.threatKind }}</dd></div>
             <div><dt>Severity</dt><dd class="telemetry">{{ run.decision.severity }}</dd></div>
@@ -167,7 +167,7 @@
 
         @if (run.deterrence)
           <section class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-            <p class="mega-col-title">{t:securityPlayground.standoffTitle}</p>
+            <h2 class="m-0 mega-col-title">{t:securityPlayground.standoffTitle}</h2>
             <dl class="mt-3 herd-envelope">
               <div><dt>Policy</dt><dd class="telemetry">@if (run.deterrence.observationOnly) Observation-only @else Non-lethal sensory @endif</dd></div>
               <div><dt>Cue</dt><dd class="telemetry">{{ run.deterrence.selectedCue }}</dd></div>
@@ -187,7 +187,7 @@
         @endif
 
         <section class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-          <p class="mega-col-title">{t:securityPlayground.scorecardTitle}</p>
+          <h2 class="m-0 mega-col-title">{t:securityPlayground.scorecardTitle}</h2>
           <ul class="m-0 mt-3 p-0 space-y-2.5 list-none">
             @foreach (run.complianceChecks as check)
               <li class="flex gap-2.5 items-start text-[0.85rem]">
@@ -204,7 +204,7 @@
     </div>
 
     <section class="mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-      <p class="mega-col-title">{t:securityPlayground.triggersTitle}</p>
+      <h2 class="m-0 mega-col-title">{t:securityPlayground.triggersTitle}</h2>
       <div class="mt-3 console-table-wrap">
         <table class="console-table">
           <thead>
@@ -237,7 +237,7 @@
           </tbody>
         </table>
       </div>
-      <p class="m-0 mt-3 text-[0.78rem] text-[var(--text-3)] telemetry">
+      <p class="m-0 mt-3 break-all text-[0.78rem] text-[var(--text-3)] telemetry">
         Manifest SHA-256: {{ run.evidenceManifest.manifestSha256 }}
       </p>
     </section>

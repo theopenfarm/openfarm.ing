@@ -2482,6 +2482,10 @@ html.dark .tech-diagram .td-label-muted {
   .herd-catalog,
   .herd-tab-btn,
   .herd-mini-btn,
+  .flight-submit,
+  .capability-button,
+  .console-chip-link,
+  .console form,
   .btn {
     display: none !important;
   }
@@ -2508,6 +2512,10 @@ html.dark .tech-diagram .td-label-muted {
     break-inside: avoid;
     border: 1px solid #d5ddc9 !important;
     box-shadow: none !important;
+  }
+
+  .console-panel:has(.console-table) {
+    break-inside: auto;
   }
 
   @page {

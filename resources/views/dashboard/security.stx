@@ -190,14 +190,51 @@ async function issueBootstrapToken(event: Event) {
   }
 }
 
+const opsActionBusy = state(false)
+const opsActionMsg = state('')
+const opsActionErr = state('')
+
+async function runWaveSecurityOp(url: string, body: Record<string, unknown>, successText: string) {
+  if (opsActionBusy())
+    return
+  opsActionBusy.set(true)
+  opsActionMsg.set('')
+  opsActionErr.set('')
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const payload = await res.json().catch(() => ({})) as Record<string, any>
+    if (!res.ok || payload?.ok === false) {
+      opsActionErr.set(String(payload?.detail ?? payload?.message ?? `Request failed (HTTP ${res.status}).`))
+      return
+    }
+    opsActionMsg.set(successText)
+  }
+  catch {
+    opsActionErr.set('Network error running security operation.')
+  }
+  finally {
+    opsActionBusy.set(false)
+  }
+}
+
 async function copyBootstrapToken() {
   const val = bootstrapTokenValue()
-  if (!val || typeof navigator === 'undefined' || !navigator.clipboard) return
+  if (!val) return
+  if (typeof navigator === 'undefined' || !navigator.clipboard) {
+    bootstrapError.set('Clipboard access is unavailable. Copy the token manually from the box above.')
+    return
+  }
   try {
     await navigator.clipboard.writeText(val)
     bootstrapCopied.set(true)
   }
-  catch {}
+  catch {
+    bootstrapError.set('Could not copy automatically. Select and copy the token manually.')
+  }
 }
 
 onMount(() => {
@@ -789,6 +826,42 @@ onMount(() => {
             <a href="/api/security/merkle-anchor?farm={{ farm.id }}" data-stx-no-router class="capability-button">Inspect Merkle Root</a>
             <a href="/api/sdk/typescript" data-stx-no-router download class="capability-button">Download TypeScript SDK</a>
           </div>
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4 pt-4 border-[var(--line-soft)] border-t no-print">
+            <button
+              type="button"
+              :disabled="opsActionBusy()"
+              class="capability-button"
+              @click="runWaveSecurityOp('/api/security/canary/mint?farm={{ farm.id }}', { placementLabel: 'Holding console honey-token' }, 'Canary tripwire minted for this holding.')"
+            >
+              Mint canary tripwire
+            </button>
+            <button
+              type="button"
+              :disabled="opsActionBusy()"
+              class="capability-button"
+              @click="runWaveSecurityOp('/api/security/lone-worker?farm={{ farm.id }}', { operation: 'start', taskType: 'remote_pasture_fencing', locationLabel: 'Console solo shift', checkInIntervalMinutes: 30, ropsAndPtoChecked: true }, 'SVLFG lone-worker dead-man timer started (30 min check-in).')"
+            >
+              Start lone-worker timer
+            </button>
+            <button
+              type="button"
+              :disabled="opsActionBusy()"
+              class="capability-button"
+              @click="runWaveSecurityOp('/api/security/break-glass?farm={{ farm.id }}', { scope: 'security:admin', justification: 'Holding console emergency review request', durationMinutes: 30 }, 'JIT break-glass request queued for peer approval.')"
+            >
+              Request JIT break-glass
+            </button>
+            <button
+              type="button"
+              :disabled="opsActionBusy()"
+              class="capability-button"
+              @click="runWaveSecurityOp('/api/security/lone-worker?farm={{ farm.id }}', { operation: 'check_overdue' }, 'Lone-worker overdue check completed.')"
+            >
+              Check lone-worker status
+            </button>
+          </div>
+          <p :if="opsActionMsg()" role="status" class="mt-3 console-banner">{{ opsActionMsg() }}</p>
+          <p :if="opsActionErr()" role="alert" class="mt-3 console-banner console-banner-error">{{ opsActionErr() }}</p>
         </section>
 
         <p class="mt-4 text-[0.82rem] text-[var(--text-3)]">

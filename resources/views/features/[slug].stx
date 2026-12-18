@@ -30,7 +30,18 @@ const categoryLabel = feature ? `{t:groups.features.${feature.category}.label}` 
 
 const report = feature && feature.slug === 'targeted-weed-control' ? await catalog.fieldReport() : null
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
-const activeLocale = reqUrl.startsWith('/de') ? 'de' : reqUrl.startsWith('/nl') ? 'nl' : 'en'
+const serveLocale = typeof globalThis === 'object' ? (globalThis as { __stxServeContext?: { locale?: string } }).__stxServeContext?.locale : undefined
+const reqPath = (() => {
+  try {
+    return new URL(reqUrl || '/', 'https://openfarm.ing').pathname
+  }
+  catch {
+    return reqUrl
+  }
+})()
+const activeLocale = (serveLocale === 'de' || serveLocale === 'nl' || serveLocale === 'en')
+  ? serveLocale
+  : (reqPath.startsWith('/de') ? 'de' : reqPath.startsWith('/nl') ? 'nl' : 'en')
 const hasPlayground = feature && feature.slug === 'automated-herding'
 const herdingRun = hasPlayground ? herding.playgroundRun('rotation', undefined, activeLocale) : null
 const protectionVisual = feature && feature.slug === 'non-lethal-protection'
@@ -71,7 +82,7 @@ const breadcrumbJson = feature
       '@type': 'BreadcrumbList',
       'itemListElement': [
         { '@type': 'ListItem', 'position': 1, 'name': 'Open Farming', 'item': 'https://openfarm.ing/{t:og.localePrefix}' },
-        { '@type': 'ListItem', 'position': 2, 'name': 'Capabilities', 'item': 'https://openfarm.ing/{t:og.localePrefix}features' },
+        { '@type': 'ListItem', 'position': 2, 'name': '{t:nav.features}', 'item': 'https://openfarm.ing/{t:og.localePrefix}features' },
         { '@type': 'ListItem', 'position': 3, 'name': feature.name, 'item': `https://openfarm.ing/{t:og.localePrefix}features/${feature.slug}` },
       ],
     }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
