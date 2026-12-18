@@ -1,0 +1,80 @@
+/**
+ * Off-Grid Solar & LiFePO4 Edge Dock Energy Autonomy Forecaster.
+ *
+ * Models 48-hour dock battery state-of-charge across solar irradiance, ambient
+ * battery-heating load, always-on security/LTE draw, and scheduled drone
+ * recharges. Automatically throttles non-critical scouting flights when reserve
+ * drops below 24 hours to guarantee uninterrupted night-watch security.
+ */
+
+export interface DockEnergyInput {
+  dockName: string
+  batteryCapacityWh: number
+  currentSocPercent: number
+  solarArrayWattsPeak: number
+  expectedSunHoursNext48h: number
+  baseLoadWatts: number
+  ambientTempC: number
+  plannedDroneCharges48h: number
+  energyPerDroneChargeWh?: number
+}
+
+export interface DockEnergyForecast {
+  dockName: string
+  status: 'healthy' | 'conserve_scouting' | 'critical_security_only'
+  startingWh: number
+  expectedSolarYieldWh: number
+  expectedTotalLoadWh: number
+  projected48hSocPercent: number
+  autonomyHoursRemaining: number
+  throttleNonCriticalFlights: boolean
+  advisory: string
+}
+
+export function forecastDockEnergyAutonomy(input: DockEnergyInput): DockEnergyForecast {
+  const capWh = Math.max(500, input.batteryCapacityWh)
+  const soc = Math.max(0, Math.min(100, input.currentSocPercent))
+  const startingWh = Math.round((capWh * soc) / 100)
+
+  // Conservative 72% real-world MPPT + panel derating factor.
+  const expectedSolarYieldWh = Math.round(Math.max(0, input.solarArrayWattsPeak) * Math.max(0, input.expectedSunHoursNext48h) * 0.72)
+
+  // Battery heater activates below 5 C to prevent LiFePO4 cold-charging damage.
+  const heaterWatts = input.ambientTempC < 0 ? 45 : input.ambientTempC < 5 ? 20 : 0
+  const continuousLoadWh = Math.round((Math.max(5, input.baseLoadWatts) + heaterWatts) * 48)
+  const droneChargeWh = Math.round(Math.max(0, input.plannedDroneCharges48h) * (input.energyPerDroneChargeWh ?? 380))
+  const expectedTotalLoadWh = continuousLoadWh + droneChargeWh
+
+  const net48hWh = Math.max(0, Math.min(capWh, startingWh + expectedSolarYieldWh - expectedTotalLoadWh))
+  const projected48hSocPercent = Math.round((net48hWh / capWh) * 100)
+
+  const avgHourlyDrawW = Math.max(5, expectedTotalLoadWh / 48)
+  const autonomyHoursRemaining = Math.round(((startingWh + expectedSolarYieldWh * 0.5) / avgHourlyDrawW) * 10) / 10
+
+  let status: DockEnergyForecast['status'] = 'healthy'
+  let throttleNonCriticalFlights = false
+  let advisory = `Dock energy healthy (${projected48hSocPercent}% projected 48h SoC, ${autonomyHoursRemaining} h autonomy).`
+
+  if (projected48hSocPercent < 20 || autonomyHoursRemaining < 18) {
+    status = 'critical_security_only'
+    throttleNonCriticalFlights = true
+    advisory = `Critical off-grid reserve (${projected48hSocPercent}% 48h SoC): suspend all scouting flights and reserve remaining LiFePO4 charge strictly for perimeter security and UPS comms.`
+  }
+  else if (projected48hSocPercent < 40 || autonomyHoursRemaining < 30) {
+    status = 'conserve_scouting'
+    throttleNonCriticalFlights = true
+    advisory = `Low solar forecast (${projected48hSocPercent}% 48h SoC): throttle non-critical daytime scouting flights to preserve 24h+ night-watch power.`
+  }
+
+  return {
+    dockName: input.dockName,
+    status,
+    startingWh,
+    expectedSolarYieldWh,
+    expectedTotalLoadWh,
+    projected48hSocPercent,
+    autonomyHoursRemaining,
+    throttleNonCriticalFlights,
+    advisory,
+  }
+}

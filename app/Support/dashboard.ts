@@ -5,6 +5,7 @@ import Farm from '../Models/Farm'
 import Field from '../Models/Field'
 import Mission from '../Models/Mission'
 import TreatmentMap from '../Models/TreatmentMap'
+import { hasFarmPermission, listDelegatedGrantsForEmail } from './team/access'
 
 /**
  * The farmer's own holdings, as the dashboard shows them.
@@ -94,19 +95,135 @@ export async function farmIdsFor(userId: number): Promise<number[]> {
  * aborting/authorising a herding move), actions authorize against all
  * `farmIdsFor(userId)` so farmers with multiple holdings are never locked out.
  */
+/** All holdings owned by `userId` with display metadata, ordered deterministically. */
+export async function farmsFor(userId: number): Promise<Array<{ id: number, name: string, region: string, hectares: number, segment: string }>> {
+  if (!userId)
+    return []
+
+  const rows = await safely(
+    () => Farm.where('user_id', userId).orderBy('id', 'asc').get(),
+    [] as any[],
+  )
+  return rows
+    .filter(row => Number.isSafeInteger(Number(row.id)) && Number(row.id) > 0)
+    .map(row => ({
+      id: Number(row.id),
+      name: String(row.name ?? ''),
+      region: String(row.region ?? ''),
+      hectares: Number(row.hectares ?? 0),
+      segment: String(row.segment ?? ''),
+    }))
+}
+
+/** Extract an optional `?farm=<id>` selector from a request URL. */
+export function requestedFarmIdFromUrl(rawUrl: string | undefined): number | null {
+  if (!rawUrl)
+    return null
+  try {
+    const parsed = new URL(rawUrl, 'https://openfarm.ing')
+    const raw = parsed.searchParams.get('farm') ?? parsed.searchParams.get('farm_id')
+    if (!raw)
+      return null
+    const id = Number(raw)
+    return Number.isSafeInteger(id) && id > 0 ? id : null
+  }
+  catch {
+    return null
+  }
+}
+
 export async function farmFor(userId: number, requestedFarmId?: number | null): Promise<{ id: number, name: string } | null> {
   if (!userId)
     return null
 
-  const query = Farm.where('user_id', userId)
-  const farm = requestedFarmId && Number.isSafeInteger(requestedFarmId) && requestedFarmId > 0
-    ? await safely(() => query.where('id', requestedFarmId).first(), null)
-    : await safely(() => query.orderBy('id', 'asc').first(), null)
-
-  if (!farm?.id)
+  const owned = await farmsFor(userId)
+  if (owned.length === 0)
     return null
 
-  return { id: Number(farm.id), name: String(farm.name ?? '') }
+  const match = requestedFarmId && Number.isSafeInteger(requestedFarmId) && requestedFarmId > 0
+    ? owned.find(f => f.id === requestedFarmId) ?? owned[0]
+    : owned[0]
+
+  return match ? { id: match.id, name: match.name } : null
+}
+
+export interface AccessibleHolding {
+  id: number
+  name: string
+  region: string
+  hectares: number
+  segment: string
+  accessVia: 'owner' | 'delegated'
+  role: string
+  allowedFieldIds: number[] | null
+}
+
+/**
+ * Merges holdings directly owned by `userId` with active, non-expired
+ * delegated farm team grants matching `email`.
+ */
+export async function accessibleFarmsFor(userId: number, email?: string | null): Promise<AccessibleHolding[]> {
+  const owned = await farmsFor(userId)
+  const seen = new Set<number>(owned.map(f => f.id))
+  const out: AccessibleHolding[] = owned.map(f => ({
+    ...f,
+    accessVia: 'owner',
+    role: 'owner',
+    allowedFieldIds: null,
+  }))
+
+  if (!email)
+    return out
+
+  const grants = listDelegatedGrantsForEmail(email)
+  const delegatedIds = [...new Set(grants.map(g => g.farmId).filter(id => !seen.has(id)))]
+  if (delegatedIds.length === 0)
+    return out
+
+  const delegatedRows = await safely(
+    () => Farm.whereIn('id', delegatedIds).orderBy('id', 'asc').get(),
+    [] as any[],
+  )
+  const grantByFarm = new Map(grants.map(g => [g.farmId, g]))
+  for (const row of delegatedRows) {
+    const fid = Number(row.id)
+    const grant = grantByFarm.get(fid)
+    if (!grant)
+      continue
+    out.push({
+      id: fid,
+      name: String(row.name ?? ''),
+      region: String(row.region ?? ''),
+      hectares: Number(row.hectares ?? 0),
+      segment: String(row.segment ?? ''),
+      accessVia: 'delegated',
+      role: grant.role,
+      allowedFieldIds: grant.fieldIds,
+    })
+  }
+  return out
+}
+
+export async function evaluateFarmRoleAccess(
+  userId: number,
+  email: string | null | undefined,
+  farmId: number,
+  permission: string,
+  fieldId?: number | null,
+): Promise<{ allowed: boolean, role: string | null, via: 'owner' | 'delegated' | 'denied' }> {
+  const ownedIds = await farmIdsFor(userId)
+  if (ownedIds.includes(farmId))
+    return { allowed: true, role: 'owner', via: 'owner' }
+
+  if (!email)
+    return { allowed: false, role: null, via: 'denied' }
+
+  const grants = listDelegatedGrantsForEmail(email).filter(g => g.farmId === farmId)
+  for (const grant of grants) {
+    if (hasFarmPermission(grant, permission, fieldId))
+      return { allowed: true, role: grant.role, via: 'delegated' }
+  }
+  return { allowed: false, role: null, via: 'denied' }
 }
 
 /** The holding's parcels, for the pages that let a farmer scope work to one. */
@@ -195,7 +312,7 @@ export async function detectionsFor(farmId: number, limit = MAX_DETECTIONS_LIST)
   }))
 }
 
-export async function dashboardFor(userId: number): Promise<Dashboard> {
+export async function dashboardFor(userId: number, requestedFarmId?: number | null): Promise<Dashboard> {
   const empty: Dashboard = {
     farm: null,
     fields: [],
@@ -206,7 +323,10 @@ export async function dashboardFor(userId: number): Promise<Dashboard> {
   if (!userId)
     return empty
 
-  const farm = await safely(() => Farm.where('user_id', userId).orderBy('id', 'asc').first(), null)
+  const ownedFarms = await safely(() => Farm.where('user_id', userId).orderBy('id', 'asc').get(), [] as any[])
+  const farm = requestedFarmId && Number.isSafeInteger(requestedFarmId) && requestedFarmId > 0
+    ? (ownedFarms.find(row => Number(row.id) === requestedFarmId) ?? ownedFarms[0] ?? null)
+    : (ownedFarms[0] ?? null)
   if (!farm?.id)
     return empty
 
