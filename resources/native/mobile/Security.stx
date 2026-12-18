@@ -5,6 +5,8 @@ import {
   cacheIslandSnapshot,
   fetchFarmSecurity,
   loadCachedIslandSnapshot,
+  loadLoneWorkerSessionId,
+  saveLoneWorkerSessionId,
   setFarmSecurityMode,
   submitNativeLoneWorkerOp,
   triggerFleetEmergencyHaltDetailed,
@@ -15,7 +17,7 @@ const statusBanner = state('')
 const security = state<FarmSecurityOverview | null>(null)
 const offlineSnapshot = state<Record<string, unknown> | null>(null)
 const confirmHaltArmed = state(false)
-const loneWorkerSessionId = state('')
+const loneWorkerSessionId = state(loadLoneWorkerSessionId(activeProfile()))
 let haltDisarmTimer: ReturnType<typeof setTimeout> | null = null
 
 function clearHaltDisarmTimer() {
@@ -29,6 +31,7 @@ async function refreshSecurity() {
   const profile = activeProfile()
   if (!profile)
     return
+  loneWorkerSessionId.set(loadLoneWorkerSessionId(profile))
   loading.set(true)
   try {
     const res = await fetchFarmSecurity(profile)
@@ -114,7 +117,9 @@ async function startOrCheckInLoneWorker() {
       ropsAndPtoChecked: true,
     })
     if (res.ok && res.data?.id) {
-      loneWorkerSessionId.set(String(res.data.id))
+      const nextId = String(res.data.id)
+      loneWorkerSessionId.set(nextId)
+      saveLoneWorkerSessionId(profile, nextId)
       statusBanner.set(`Lone-worker dead-man switch active (check-in every 30 min).`)
     }
     else {

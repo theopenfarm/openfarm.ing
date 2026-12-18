@@ -141,10 +141,8 @@ async function refreshSecurityAndFleet(): Promise<void> {
     fetchFarmSecurity(cur).catch(() => null),
     fetchFarmFleetSummary(cur).catch(() => null),
   ])
-  if (sec)
-    securityOverview.set(sec)
-  if (flt)
-    fleetSummary.set(flt)
+  securityOverview.set(sec)
+  fleetSummary.set(flt)
 }
 
 async function switchNativeSecurityMode(mode: string): Promise<void> {
@@ -155,13 +153,28 @@ async function switchNativeSecurityMode(mode: string): Promise<void> {
 }
 
 const haltConfirmArmed = state(false)
+let haltDisarmTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearHaltDisarmTimer(): void {
+  if (haltDisarmTimer !== null) {
+    clearTimeout(haltDisarmTimer)
+    haltDisarmTimer = null
+  }
+}
 
 async function runNativeEmergencyHalt(force = false): Promise<void> {
   if (!force && !haltConfirmArmed()) {
     haltConfirmArmed.set(true)
-    securityActionMsg.set('Confirm Emergency Fleet Halt by clicking again or pressing Cmd+Shift+H again.')
+    clearHaltDisarmTimer()
+    haltDisarmTimer = setTimeout(() => {
+      haltConfirmArmed.set(false)
+      haltDisarmTimer = null
+      securityActionMsg.set('Emergency Fleet Halt confirmation expired (disarmed).')
+    }, 10_000)
+    securityActionMsg.set('Confirm Emergency Fleet Halt within 10s by clicking again or pressing Cmd+Shift+H again.')
     return
   }
+  clearHaltDisarmTimer()
   haltConfirmArmed.set(false)
   const res = await triggerFleetEmergencyHaltDetailed(profile(), 'Emergency Fleet Halt triggered from macOS Open Farming app.').catch(() => ({
     ok: false,
@@ -434,9 +447,13 @@ function chooseProfile(id: string): void {
     return
   profile.set(picked)
   profiles.set(loadProfiles().profiles)
+  securityOverview.set(null)
+  fleetSummary.set(null)
   switcherOpen.set(false)
   workspaceSearch.set('')
   void refresh()
+  if (activeSection() === 'security' || activeSection() === 'fleet')
+    void refreshSecurityAndFleet()
 }
 
 function openDetection(item: FarmDetection): void {
@@ -711,11 +728,16 @@ onMount(() => {
     if (msg.type === 'of:sync') {
       profiles.set(loadProfiles().profiles)
       profile.set(activeProfile())
+      securityOverview.set(null)
+      fleetSummary.set(null)
       void refresh()
+      if (activeSection() === 'security' || activeSection() === 'fleet')
+        void refreshSecurityAndFleet()
     }
   })
 
   return () => {
+    clearHaltDisarmTimer()
     autoPoller.pause()
     stopUpdates()
     stopCommands()

@@ -45,8 +45,13 @@ async function act(move: HerdingMoveItem, action: 'authorise' | 'start' | 'abort
       banner.set(err.message)
       return
     }
-    enqueueOfflineMutation(`/api/herding/${move.id}/${action}`, {})
-    banner.set(`Offline: queued ${action} for move #${move.id} with Idempotency-Key.`)
+    if (action === 'abort') {
+      enqueueOfflineMutation(`/api/herding/${move.id}/abort`, {}, profile)
+      banner.set(`Offline: queued abort for move #${move.id} with Idempotency-Key.`)
+    }
+    else {
+      banner.set(`Offline: ${action} requires live server confirmation. Retry once reconnected.`)
+    }
   }
 }
 

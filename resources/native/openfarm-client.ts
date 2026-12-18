@@ -31,6 +31,39 @@ function farmQuerySuffix(profile: FarmProfile): string {
   return Number.isSafeInteger(id) && id > 0 ? `?farm_id=${id}` : ''
 }
 
+function farmQueryAppend(profile: FarmProfile): string {
+  const id = Number(profile.farmId)
+  return Number.isSafeInteger(id) && id > 0 ? `&farm_id=${id}` : ''
+}
+
+function profileFarmBody(profile: FarmProfile): { farm_id?: number } {
+  const id = Number(profile.farmId)
+  return Number.isSafeInteger(id) && id > 0 ? { farm_id: id } : {}
+}
+
+function loneWorkerStorageKey(profile: FarmProfile): string {
+  const farmPart = Number.isSafeInteger(Number(profile.farmId)) && Number(profile.farmId) > 0
+    ? String(profile.farmId)
+    : (profile.farm || 'default')
+  return `openfarm.lone_worker.${profile.id}.${farmPart}`
+}
+
+export function loadLoneWorkerSessionId(profile: FarmProfile): string {
+  try {
+    return String(readCraftStorage(loneWorkerStorageKey(profile)) || '')
+  }
+  catch {
+    return ''
+  }
+}
+
+export function saveLoneWorkerSessionId(profile: FarmProfile, sessionId: string): void {
+  try {
+    writeCraftStorage(loneWorkerStorageKey(profile), sessionId)
+  }
+  catch {}
+}
+
 export interface FarmProfileStore {
   activeId: string
   profiles: FarmProfile[]
@@ -346,11 +379,15 @@ export async function fetchFarmDashboard(profile: FarmProfile): Promise<FarmDash
       herdingMoves: Array.isArray(data.herdingMoves) ? data.herdingMoves.map(m => normalizeHerdingMove(m as unknown as Record<string, any>)) : [],
     }
   }
-  if (profile.token && nativeRes && (nativeRes.status === 401 || nativeRes.status === 403))
-    throw new Error(`Authentication failed (HTTP ${nativeRes.status}). Sign in again or rotate your token in Settings.`)
-  // Never silently mask an authenticated 5xx backend outage with fake demo holding telemetry.
-  if (profile.token && nativeRes && nativeRes.status >= 500)
-    throw new Error(`Holding server temporarily unavailable (HTTP ${nativeRes.status}). Retry shortly; live data was not replaced with demo data.`)
+  if (profile.token) {
+    if (!nativeRes)
+      throw new Error(`Unable to reach ${baseUrl}. Live holding telemetry was not replaced with demo data.`)
+    if (nativeRes.status === 401 || nativeRes.status === 403)
+      throw new Error(`Authentication failed (HTTP ${nativeRes.status}). Sign in again or rotate your token in Settings.`)
+    if (nativeRes.status === 429)
+      throw new Error('Rate limited by holding server (HTTP 429). Retry shortly; live data was not replaced with demo data.')
+    throw new Error(`Holding server unavailable (HTTP ${nativeRes.status}). Retry shortly; live data was not replaced with demo data.`)
+  }
 
   // Graceful fallback to public endpoints (/api/field-report + /api/features)
   const [reportRes, featuresRes] = await Promise.all([
@@ -577,7 +614,7 @@ export async function updateFarmCapability(
   const res = await fetch(`${baseUrl}/api/native/capabilities`, {
     method: 'POST',
     headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ slug, intent, cadence_days: cadenceDays }),
+    body: JSON.stringify({ slug, intent, cadence_days: cadenceDays, ...profileFarmBody(profile) }),
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, status?: string, message?: string }
   if (!res.ok || !body.ok)
@@ -585,15 +622,38 @@ export async function updateFarmCapability(
   return { ok: true, status: body.status || intent }
 }
 
+export interface HerdingCompleteTelemetry {
+  head_after: number
+  drive_minutes: number
+  head_stragglers?: number
+  peak_mob_speed_ms?: number
+  closest_approach_m?: number
+  peak_altitude_m?: number
+  peak_distress?: number
+  peak_received_spl_db?: number
+  ease_offs?: number
+  speaker_cues?: number
+  observed_flight_zone_m?: number
+  battery_end_pct?: number
+  relief_swaps?: number
+  summary?: string
+}
+
 export async function runHerdingAction(
   profile: FarmProfile,
   moveId: number,
   action: 'authorise' | 'start' | 'complete' | 'abort',
+  telemetry?: HerdingCompleteTelemetry,
 ): Promise<{ ok: boolean }> {
+  if (action === 'complete') {
+    if (!telemetry || !Number.isFinite(telemetry.head_after) || telemetry.head_after < 0 || !Number.isFinite(telemetry.drive_minutes) || telemetry.drive_minutes <= 0)
+      throw new HttpRejectionError(422, 'Completing a herding move requires explicit head_after and positive drive_minutes telemetry.')
+  }
   const baseUrl = normalizeFarmUrl(profile.url)
   const res = await fetch(`${baseUrl}/api/herding/${encodeURIComponent(String(moveId))}/${action}`, {
     method: 'POST',
     headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
+    ...(telemetry ? { body: JSON.stringify(telemetry) } : {}),
   })
   if (!res.ok) {
     const body = await res.json().catch(() => ({})) as { message?: string, detail?: string }
@@ -809,7 +869,7 @@ export async function triggerFleetEmergencyHaltDetailed(profile: FarmProfile, re
   const res = await fetch(`${base}/api/emergency/halt`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ reason }),
+    body: JSON.stringify({ reason, ...profileFarmBody(profile) }),
   })
   const body = await res.json().catch(() => ({})) as { message?: string, detail?: string, error?: string }
   if (!res.ok) {
@@ -842,7 +902,7 @@ export async function submitNativeLoneWorkerOp(
   const res = await fetch(`${base}/api/security/lone-worker`, {
     method: 'POST',
     headers,
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...profileFarmBody(profile), ...payload }),
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, data?: any, detail?: string, message?: string }
   if (!res.ok)
@@ -855,7 +915,7 @@ export async function fetchNativeBreakGlass(profile: FarmProfile): Promise<Array
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (profile.token)
     headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetch(`${base}/api/security/break-glass`, { headers })
+  const res = await fetch(`${base}/api/security/break-glass${farmQuerySuffix(profile)}`, { headers })
   if (!res.ok)
     return []
   const body = await res.json().catch(() => ({})) as { data?: { grants?: Array<Record<string, any>> } }
@@ -875,7 +935,7 @@ export async function requestNativeBreakGlass(
   const res = await fetch(`${base}/api/security/break-glass`, {
     method: 'POST',
     headers,
-    body: JSON.stringify({ scope, justification, durationMinutes }),
+    body: JSON.stringify({ scope, justification, durationMinutes, ...profileFarmBody(profile) }),
   })
   const body = await res.json().catch(() => ({})) as { detail?: string, message?: string }
   if (!res.ok)
@@ -1024,6 +1084,7 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<{ flu
 
   const base = normalizeFarmUrl(profile.url)
   const remaining: QueuedOfflineMutation[] = []
+  const processedKeys = new Set(queue.map(q => q.idempotencyKey))
   let flushed = 0
 
   for (const item of queue) {
@@ -1045,8 +1106,8 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<{ flu
         headers,
         body: JSON.stringify(item.body),
       })
-      // Retain queued mutations on auth expiry (401/403), throttling (429), and 5xx server failures.
-      if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 403 && res.status !== 429))
+      // Retain queued mutations on auth expiry (401/403), request timeout (408), throttling (429), and 5xx server failures.
+      if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 403 && res.status !== 408 && res.status !== 429))
         flushed += 1
       else
         remaining.push(item)
@@ -1056,8 +1117,12 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<{ flu
     }
   }
 
-  writeOfflineQueue(remaining, profile)
-  return { flushed, remaining: remaining.length }
+  // Merge any items enqueued concurrently while this flush was in flight.
+  const latestQueue = readOfflineQueue(profile)
+  const concurrentAdditions = latestQueue.filter(item => !processedKeys.has(item.idempotencyKey))
+  const merged = [...remaining, ...concurrentAdditions]
+  writeOfflineQueue(merged, profile)
+  return { flushed, remaining: merged.length }
 }
 
 export interface NativeBriefingItem {
@@ -1093,7 +1158,7 @@ export async function fetchGroundedMorningBriefing(
   const res = await fetch(`${base}/api/agronomy/briefing`, {
     method: 'POST',
     headers: nativeAuthHeaders(profile, true),
-    body: JSON.stringify(options),
+    body: JSON.stringify({ ...profileFarmBody(profile), ...options }),
   })
   if (!res.ok)
     return null
@@ -1107,7 +1172,7 @@ export async function fetchPhiReiClearance(
   activity: 'human_scout' | 'livestock_graze' | 'harvest' = 'livestock_graze',
 ): Promise<Record<string, unknown> | null> {
   const base = normalizeFarmUrl(profile.url)
-  const res = await fetch(`${base}/api/agronomy/phi-rei?field_id=${fieldId}&activity=${activity}`, {
+  const res = await fetch(`${base}/api/agronomy/phi-rei?field_id=${fieldId}&activity=${activity}${farmQueryAppend(profile)}`, {
     headers: nativeAuthHeaders(profile, false),
   })
   if (!res.ok)
@@ -1122,7 +1187,7 @@ export async function fetchVeterinaryClearance(
   activity: 'milk_delivery' | 'slaughter_dispatch' = 'milk_delivery',
 ): Promise<Record<string, unknown> | null> {
   const base = normalizeFarmUrl(profile.url)
-  const res = await fetch(`${base}/api/herding/veterinary?herd_id=${herdId}&activity=${activity}`, {
+  const res = await fetch(`${base}/api/herding/veterinary?herd_id=${herdId}&activity=${activity}${farmQueryAppend(profile)}`, {
     headers: nativeAuthHeaders(profile, false),
   })
   if (!res.ok)
@@ -1137,7 +1202,7 @@ export async function fetchRegionalAdvisories(
   lon = 12.18,
 ): Promise<Record<string, unknown> | null> {
   const base = normalizeFarmUrl(profile.url)
-  const res = await fetch(`${base}/api/security/regional-advisory?lat=${lat}&lon=${lon}`, {
+  const res = await fetch(`${base}/api/security/regional-advisory?lat=${lat}&lon=${lon}${farmQueryAppend(profile)}`, {
     headers: nativeAuthHeaders(profile, false),
   })
   if (!res.ok)
@@ -1162,6 +1227,7 @@ export async function requestFeuerwehrEmergencyPass(
     method: 'POST',
     headers: nativeAuthHeaders(profile, true),
     body: JSON.stringify({
+      ...profileFarmBody(profile),
       responder_kind: opts.responderKind ?? 'fire_brigade',
       gate_label: opts.gateLabel ?? 'Main Yard Gate',
       ...(opts.gateLat !== undefined ? { gate_lat: opts.gateLat } : {}),
