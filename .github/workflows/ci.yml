@@ -296,6 +296,25 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           COPYFILE_DISABLE: '1'
 
+      - name: Verify production readiness probe
+        if: env.DEPLOY_ENVIRONMENT == 'production'
+        shell: bash
+        run: |
+          set -euo pipefail
+          ready_code="000"
+          for attempt in 1 2 3 4 5 6; do
+            ready_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "https://openfarm.ing/api/health/ready" || echo "000")
+            echo "readiness attempt ${attempt}: /api/health/ready -> ${ready_code}"
+            if [ "$ready_code" = "200" ]; then
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ready_code" != "200" ]; then
+            echo "::error::Production readiness check failed: /api/health/ready returned HTTP ${ready_code}"
+            exit 1
+          fi
+
       - name: Warm production edge and render caches
         if: env.DEPLOY_ENVIRONMENT == 'production'
         shell: bash

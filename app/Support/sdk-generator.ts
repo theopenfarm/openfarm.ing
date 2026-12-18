@@ -26,39 +26,78 @@ ${pathUnion}
 export interface OpenFarmClientOptions {
   baseUrl?: string
   apiKey?: string
+  csrfToken?: string
+}
+
+export interface OpenFarmRequestOptions {
+  idempotencyKey?: string
+  signal?: AbortSignal
+  headers?: Record<string, string>
 }
 
 export class OpenFarmClient {
   private readonly baseUrl: string
   private readonly apiKey?: string
+  private readonly csrfToken?: string
 
   constructor(options: OpenFarmClientOptions = {}) {
     this.baseUrl = (options.baseUrl ?? 'https://openfarm.ing').replace(/\\/+$/, '')
     this.apiKey = options.apiKey
+    this.csrfToken = options.csrfToken
+  }
+
+  private buildInit(
+    method: 'GET' | 'POST',
+    body?: Record<string, unknown>,
+    idempotencyKeyOrOpts?: string | OpenFarmRequestOptions,
+    accept = 'application/json',
+  ): RequestInit {
+    const opts: OpenFarmRequestOptions = typeof idempotencyKeyOrOpts === 'string'
+      ? { idempotencyKey: idempotencyKeyOrOpts }
+      : (idempotencyKeyOrOpts ?? {})
+    const headers: Record<string, string> = { Accept: accept, ...(opts.headers ?? {}) }
+    if (this.apiKey)
+      headers.Authorization = \`Bearer \${this.apiKey}\`
+    if (this.csrfToken && method !== 'GET')
+      headers['X-CSRF-Token'] = this.csrfToken
+    if (opts.idempotencyKey)
+      headers['Idempotency-Key'] = opts.idempotencyKey
+    if (body && method === 'POST')
+      headers['Content-Type'] = 'application/json'
+
+    return {
+      method,
+      headers,
+      signal: opts.signal,
+      body: body && method === 'POST' ? JSON.stringify(body) : undefined,
+    }
   }
 
   async request<T = unknown>(
     method: 'GET' | 'POST',
     path: OpenFarmApiPath | string,
     body?: Record<string, unknown>,
-    idempotencyKey?: string,
+    idempotencyKeyOrOpts?: string | OpenFarmRequestOptions,
   ): Promise<T> {
-    const headers: Record<string, string> = { Accept: 'application/json' }
-    if (this.apiKey)
-      headers.Authorization = \`Bearer \${this.apiKey}\`
-    if (idempotencyKey)
-      headers['Idempotency-Key'] = idempotencyKey
-    if (body && method === 'POST')
-      headers['Content-Type'] = 'application/json'
-
-    const res = await fetch(\`\${this.baseUrl}\${path}\`, {
-      method,
-      headers,
-      body: body && method === 'POST' ? JSON.stringify(body) : undefined,
-    })
+    const res = await fetch(\`\${this.baseUrl}\${path}\`, this.buildInit(method, body, idempotencyKeyOrOpts, 'application/json'))
     if (!res.ok)
       throw new Error(\`Open Farming API \${res.status}: \${await res.text()}\`)
-    return (await res.json()) as T
+    const ct = (res.headers.get('content-type') ?? '').toLowerCase()
+    if (ct.includes('application/json') || ct.includes('+json'))
+      return (await res.json()) as T
+    return (await res.text()) as unknown as T
+  }
+
+  async requestText(
+    method: 'GET' | 'POST',
+    path: OpenFarmApiPath | string,
+    body?: Record<string, unknown>,
+    idempotencyKeyOrOpts?: string | OpenFarmRequestOptions,
+  ): Promise<string> {
+    const res = await fetch(\`\${this.baseUrl}\${path}\`, this.buildInit(method, body, idempotencyKeyOrOpts, '*/*'))
+    if (!res.ok)
+      throw new Error(\`Open Farming API \${res.status}: \${await res.text()}\`)
+    return await res.text()
   }
 }
 `

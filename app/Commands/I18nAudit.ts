@@ -65,10 +65,13 @@ export default defineCommand({
 
   async handle() {
     const report = auditProjectTranslations()
-    if (report.clean)
+    if (report.clean) {
       log.success(`[i18n:audit] All ${report.baseKeyCount} keys match cleanly across ${report.locales.join(', ')}.`)
-    else
+    }
+    else {
       log.warn(`[i18n:audit] Drift found: missing=${JSON.stringify(report.missingByLocale)}, extra=${JSON.stringify(report.extraByLocale)}, placeholders=${report.placeholderMismatches.length}`)
+      process.exitCode = 1
+    }
     await log.flush()
   },
 })
