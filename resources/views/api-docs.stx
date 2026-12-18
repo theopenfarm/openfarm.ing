@@ -2,8 +2,8 @@
 const nodePath = require('node:path')
 const interop = await import(nodePath.join(process.cwd(), 'app/Support/interoperability.ts'))
 
-const title = 'OpenAPI 3.1 Explorer - Open Farming'
-const description = 'Interactive reference for Open Farming HTTP endpoints covering catalog, signed ISOXML prescriptions, agronomy science, fleet, herding, security, webhooks, and GDPR.'
+const title = '{t:pageMeta.apiDocsTitle}'
+const description = '{t:pageMeta.apiDocsDesc}'
 const activeNav = 'docs'
 const pagePath = '/api-docs'
 const ogCard = 'field-report'
