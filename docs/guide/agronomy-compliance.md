@@ -155,3 +155,11 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 - **Manure Solid-Liquid Separation (`POST /api/agronomy/manure-separator`):** Partitions slurry/digestate into exportable P-rich solid cake and N-rich liquid, cutting tanker trips and meeting German `DueV` phosphorus caps.
 - **Farmland Biodiversity & `BNatSchG §39` (`POST /api/agronomy/biodiversity`):** Enforces the 1 March - 30 September hedgerow pruning ban, CAP `OZ 1a` ecological share, and pollinator corridor connectivity.
 - **Farm Succession (`Hofuebergabe`) DSCR Stress Test (`POST /api/agronomy/succession-dscr`):** Evaluates baseline and `-20%` EBITDA / `+200 bps` rate-shock DSCR, `Altenteil` annuity affordability, and bankable capex headroom.
+
+## Wave 18 Soil Probes, Orchard Streif Index, Seed Potato, Grain Grading & Nozzle Calibration
+
+- **TDR / Capacitance Soil-Moisture Calibration (`POST /api/agronomy/soil-sensor-cal`):** Applies the Topp dielectric equation with texture and bulk-EC salinity offsets, flags frozen, air-gapped, or stuck probes, and computes Plant-Available Water (`PAW %`).
+- **Pome-Fruit Streif Ripeness, Bitter-Pit & Mills Scab (`POST /api/agronomy/pome-fruit`):** Computes the European Streif Index (`0.08-0.14` long-term CA cold-storage harvest window), `(K+Mg)/Ca` bitter-pit (`Stippe`) risk, and `Venturia inaequalis` (Mills Table) apple scab warnings.
+- **Seed-Potato Aphid Vector & `SaatkartoffelV` Guard (`POST /api/agronomy/seed-potato`):** Tracks yellow-trap `Myzus persicae` pressure, category `S`/`SE`/`E`/`A` isolation floors (`100-500 m`), and haulm-desiccation deadlines to prevent `PVY` downgrade.
+- **Milling Wheat Baking-Grade Classifier (`POST /api/agronomy/grain-quality`):** Classifies German `E`/`A`/`B`/`C`/`Feed` wheat lots by protein, Hagberg Falling Number (`< 220 s` sprout damage), Zeleny sedimentation, and hectoliter weight, computing drying deductions and net `EUR/t` lot value.
+- **Boom Sprayer Nozzle Calibration (`POST /api/fleet/nozzle-calibration`):** Compares measured flow (`L/min`) against ISO nominal rate at operating pressure (`bar`), enforces the German JKI `+/-10%` wear tolerance, and calculates swath Coefficient of Variation (`CV% <= 10%`).

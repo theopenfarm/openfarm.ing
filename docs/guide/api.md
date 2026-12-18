@@ -392,3 +392,10 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 - `POST /api/agronomy/gypsum-lime` (subsoil `CaSO4` / lime), `POST /api/agronomy/soft-fruit-tunnel` (polytunnel heat + `Botrytis` + pickers), `POST /api/agronomy/manure-separator` (P/N partitioning), `POST /api/agronomy/biodiversity` (`BNatSchG §39` + pollinator corridors), `POST /api/agronomy/succession-dscr` (`Hofuebergabe` DSCR stress test).
 - `POST /api/herding/calf-colostrum` (`Brix >= 22%` + TierSchNutztV), `POST /api/fleet/battery-swap` (multi-drone LiPo staging), `POST /api/fleet/fgas-compliance` (EU F-Gas Reg. 2024/573).
 - `GET /api/security/sbom` (EU CRA CycloneDX 1.5 JSON), `POST /api/security/slsa-attest` (Ed25519 in-toto/SLSA v1.0), `POST /api/security/coop-benchmarks` (`k >= 5` + Laplace DP), `POST /api/security/secret-leases` (ephemeral prefix-revocable leases).
+
+## Wave 18 Macaroons, Signed Tree Heads, Chaos Drills, Soil Probes, Orchard, Grain, Fence, Fire & Crew Endpoints
+
+- `POST /api/agronomy/soil-sensor-cal` (Topp dielectric + salinity + PAW%), `POST /api/agronomy/pome-fruit` (Streif Index + bitter-pit + Mills apple scab), `POST /api/agronomy/seed-potato` (`Myzus persicae` + `PVY` isolation + `SaatkartoffelV`), `POST /api/agronomy/grain-quality` (`E`/`A`/`B`/`C` milling wheat + Hagberg Falling Number).
+- `POST /api/fleet/nozzle-calibration` (JKI `+/-10%` nozzle wear + swath `CV% <= 10%`).
+- `POST /api/security/fence-energizer` (`>= 4000 V` `Wolfschutz` + earthing + leakage), `POST /api/security/barn-fire` (`>= 70 C` spontaneous combustion + `DIN EN 62305` + PV SPD), `POST /api/security/seasonal-crew` (`MiLoG` wage + `SvEV` housing + `ArbStV` quarters).
+- `POST /api/security/macaroon` (mint, offline-attenuate, verify capability macaroons), `GET /api/security/signed-tree-head` (Ed25519 STH over holding Merkle root), `POST /api/security/chaos-drill` (opt-in deterministic cyber-physical failover drills).

@@ -209,6 +209,16 @@ authorization gates, middleware, and `public/.well-known/security.txt` to detect
 Generates an EU Cyber Resilience Act (CRA) CycloneDX v1.5 Software Bill of Materials
 inventory from `package.json` and prints the component count and SHA-256 digest.
 
+## ops:deps-audit
+
+```bash
+./buddy ops:deps-audit
+```
+
+Audits `package.json` dependency specifiers against supply-chain policy rules, flagging
+unpinned `*`/`latest` wildcards, insecure `http://` tarballs, unpinned `git+` references,
+and blocked package names.
+
 ## surveys:import
 
 ```bash
