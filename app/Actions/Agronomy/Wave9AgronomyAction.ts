@@ -5,7 +5,7 @@ import { buildEudrAndCarbonDds } from '../../Support/agronomy/eudr-carbon'
 import { evaluateOrchardFrostPlan } from '../../Support/agronomy/orchard-frost'
 import { computeVariableSeedingPlan } from '../../Support/agronomy/seeding-rate'
 import { evaluateTankMixPlan } from '../../Support/agronomy/tank-mix'
-import { listWaterPermits, recordWaterAbstraction } from '../../Support/agronomy/water-permit'
+import { listWaterPermits, recordWaterAbstraction, registerWaterPermit } from '../../Support/agronomy/water-permit'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { requireScopedHolding } from '../../Support/session'
@@ -138,15 +138,22 @@ export const WaterPermitRecordAction = new Action({
       return scoped.response
 
     const body = getBody(request)
-    const permitId = String(body.permitId ?? 'WELL-01').trim()
-    const res = recordWaterAbstraction({
-      farmId: scoped.farmId,
-      permitId,
-      sourceName: body.sourceName ? String(body.sourceName) : undefined,
-      seasonYear: body.seasonYear !== undefined ? Number(body.seasonYear) : undefined,
-      annualLimitM3: Number(body.annualLimitM3 ?? 25_000),
-      addVolumeM3: Number(body.addVolumeM3 ?? 0),
-    })
+    const scope = { farmId: scoped.farmId, permitId: body.permitId, seasonYear: body.seasonYear }
+    let res
+    try {
+      if (body.intent === 'register' || body.intent === 'amend') {
+        const data = registerWaterPermit({ ...scope, sourceName: body.sourceName, annualLimitM3: body.annualLimitM3, amend: body.intent === 'amend' })
+        return Response.json({ ok: true, data }, { status: 201, headers: scoped.headers })
+      }
+      if (body.annualLimitM3 != null || scope.seasonYear !== new Date().getUTCFullYear())
+        throw new RangeError('Submit current-season meter readings separately from permit changes.')
+      res = recordWaterAbstraction({ ...scope, eventId: body.eventId, addVolumeM3: body.addVolumeM3 })
+    }
+    catch (error) {
+      if (!(error instanceof RangeError))
+        throw error
+      return openFarmProblemResponse({ status: 422, code: 'invalid_water_record', title: 'Invalid permit or reading', detail: error.message })
+    }
     if (!res.allowed) {
       return openFarmProblemResponse({
         status: 422,

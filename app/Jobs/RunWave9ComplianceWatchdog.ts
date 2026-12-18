@@ -1,7 +1,7 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import Farm from '../Models/Farm'
-import { listFieldSprayLockouts } from '../Support/agronomy/phi-rei-lockout'
+import { checkFieldEntryClearance, listFieldSprayLockouts } from '../Support/agronomy/phi-rei-lockout'
 import { listWaterPermits } from '../Support/agronomy/water-permit'
 import { listVeterinaryTreatments } from '../Support/herding/veterinary-withdrawal'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
@@ -19,27 +19,33 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
   const findings: HoldingWatchdogFinding[] = []
 
   // 1. Active PHI/REI lockouts
-  const activePhi = listFieldSprayLockouts(farmId).filter(l => Date.parse(l.phiExpiresAt) > nowMs)
-  if (activePhi.length > 0) {
-    findings.push({
-      farmId,
-      category: 'phi_rei',
-      severity: 'info',
-      message: `${activePhi.length} parcel(s) carry active spray PHI/REI lockouts.`,
-    })
+  try {
+    const fields = new Set(listFieldSprayLockouts(farmId).map(l => l.fieldId))
+    let blocked = 0
+    for (const field of fields) {
+      const checks = (['human_scout', 'livestock_graze', 'harvest'] as const)
+        .map(activity => checkFieldEntryClearance(farmId, field, activity, new Date(nowMs).toISOString()))
+      if (checks.some(c => c.unavailable))
+        findings.push({ farmId, category: 'phi_rei', severity: 'critical', message: `Field ${field} treatment ledger unavailable.` })
+      else if (checks.some(c => !c.cleared))
+        blocked++
+    }
+    if (blocked)
+      findings.push({ farmId, category: 'phi_rei', severity: 'info', message: `${blocked} parcel(s) carry active spray PHI/REI or grazing lockouts.` })
+  }
+  catch {
+    findings.push({ farmId, category: 'phi_rei', severity: 'critical', message: 'Spray treatment ledger unavailable.' })
   }
 
-  // 2. Active TAMG veterinary withdrawals
-  const activeVet = listVeterinaryTreatments(farmId).filter(
-    v => Date.parse(v.milkClearedAt) > nowMs || Date.parse(v.meatClearedAt) > nowMs,
-  )
-  if (activeVet.length > 0) {
-    findings.push({
-      farmId,
-      category: 'tamg_withdrawal',
-      severity: 'warning',
-      message: `${activeVet.length} active TAMG veterinary milk/meat withdrawal lock(s) enforced.`,
-    })
+  try {
+    const activeVet = listVeterinaryTreatments(farmId).filter(
+      v => Date.parse(v.administeredAt) <= nowMs && (Date.parse(v.milkClearedAt) > nowMs || Date.parse(v.meatClearedAt) > nowMs),
+    )
+    if (activeVet.length)
+      findings.push({ farmId, category: 'tamg_withdrawal', severity: 'warning', message: `${activeVet.length} active TAMG veterinary milk/meat withdrawal lock(s) enforced.` })
+  }
+  catch {
+    findings.push({ farmId, category: 'tamg_withdrawal', severity: 'critical', message: 'Veterinary treatment ledger unavailable.' })
   }
 
   // 3. Edge Ed25519 device key age (> 180 days)
@@ -60,12 +66,12 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
 
   // 4. Water abstraction permit quota >= 80%
   for (const permit of listWaterPermits(farmId)) {
-    if (permit.utilizationPct >= 80) {
+    if (permit.seasonYear === new Date(nowMs).getUTCFullYear() && permit.utilizationPct >= 80) {
       findings.push({
         farmId,
         category: 'water_permit',
         severity: permit.utilizationPct >= 95 ? 'critical' : 'warning',
-        message: `Water permit ${permit.permitId} (${permit.sourceName}) at ${permit.utilizationPct}% of annual limit.`,
+        message: `Water permit ${permit.permitId} season ${permit.seasonYear} (${permit.sourceName}) at ${permit.utilizationPct}% of annual limit.`,
       })
     }
   }
@@ -109,6 +115,7 @@ export default new Job({
     }
 
     const findings: HoldingWatchdogFinding[] = []
+    let failedFarms = 0
     for (const farm of farms) {
       if (!farm?.id || farm?.deleted_at)
         continue
@@ -116,6 +123,7 @@ export default new Job({
         findings.push(...evaluateHoldingComplianceWatchdog(Number(farm.id)))
       }
       catch (err) {
+        failedFarms += 1
         log.warn(`[wave9-watchdog] failed auditing farm ${farm.id}: ${err instanceof Error ? err.message : String(err)}`)
       }
     }
@@ -142,7 +150,11 @@ export default new Job({
       }
     }
 
-    recordScheduledJobHeartbeat('RunWave9ComplianceWatchdog', hasCritical ? 'failed' : 'ok', `${findings.length} finding(s)`)
-    return { findingsCount: findings.length, findings }
+    recordScheduledJobHeartbeat(
+      'RunWave9ComplianceWatchdog',
+      hasCritical || failedFarms > 0 ? 'failed' : 'ok',
+      `${findings.length} finding(s), failedFarms=${failedFarms}`,
+    )
+    return { findingsCount: findings.length, failedFarms, findings }
   },
 })

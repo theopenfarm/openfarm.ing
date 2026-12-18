@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/database'
 import { describe, expect, it } from 'bun:test'
 import { Buffer } from 'node:buffer'
 import {
@@ -23,7 +24,7 @@ import { buildEudrAndCarbonDds } from '../../app/Support/agronomy/eudr-carbon'
 import { evaluateOrchardFrostPlan } from '../../app/Support/agronomy/orchard-frost'
 import { computeVariableSeedingPlan } from '../../app/Support/agronomy/seeding-rate'
 import { evaluateTankMixPlan } from '../../app/Support/agronomy/tank-mix'
-import { recordWaterAbstraction } from '../../app/Support/agronomy/water-permit'
+import { recordWaterAbstraction, registerWaterPermit } from '../../app/Support/agronomy/water-permit'
 import { optimizeFarmEnergySchedule } from '../../app/Support/fleet/energy-optimizer'
 import { planRotationalGrazing } from '../../app/Support/herding/grazing-planner'
 import { checkVeterinaryDispatchClearance, recordVeterinaryTreatment } from '../../app/Support/herding/veterinary-withdrawal'
@@ -144,10 +145,12 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     expect(badMix.recommendedJkiNozzle).toContain('90%')
     expect(badMix.waterConditioning[0]).toContain('Ammonium Sulfate')
 
-    const w1 = recordWaterAbstraction({ farmId: 905, permitId: 'WELL-A', annualLimitM3: 1000, addVolumeM3: 850 })
+    const seasonYear = new Date().getUTCFullYear()
+    registerWaterPermit({ farmId: 905, permitId: 'WELL-A', seasonYear, annualLimitM3: 1000, sourceName: 'A' })
+    const w1 = recordWaterAbstraction({ farmId: 905, permitId: 'WELL-A', seasonYear, eventId: 'a', addVolumeM3: 850 })
     expect(w1.allowed).toBe(true)
     expect(w1.permit.status).toBe('warning_80')
-    const w2 = recordWaterAbstraction({ farmId: 905, permitId: 'WELL-A', annualLimitM3: 1000, addVolumeM3: 300 })
+    const w2 = recordWaterAbstraction({ farmId: 905, permitId: 'WELL-A', seasonYear, eventId: 'b', addVolumeM3: 300 })
     expect(w2.allowed).toBe(false)
 
     const energy = optimizeFarmEnergySchedule({
@@ -220,12 +223,24 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     expect((await GrazingPlanAction.handle(makeMockRequest({ jsonBody: { paddockHectares: 8 } }))).status).toBe(200)
     expect((await BiosecurityEvaluateAction.handle(makeMockRequest({ jsonBody: { disease: 'avian_influenza', distanceToOutbreakKm: 4 } }))).status).toBe(200)
     expect((await EnergyOptimizeAction.handle(makeMockRequest({ jsonBody: { upsBatterySocPct: 80 } }))).status).toBe(200)
-    expect((await VeterinaryTreatmentRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { herdId: 2, productName: 'PenStrep', treatedHeadCount: 3, totalHerdHeadCount: 40 } }))).status).toBe(201)
-    expect((await VeterinaryClearanceAction.handle(makeMockRequest({ headers: authHeaders, query: { herd_id: 2 } }))).status).toBe(200)
-    expect((await WaterPermitRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { permitId: 'W-909', annualLimitM3: 5000, addVolumeM3: 1200 } }))).status).toBe(201)
+    await db.unsafe('CREATE TEMP TABLE herds (id INTEGER, farm_id INTEGER, head_count INTEGER, deleted_at TEXT)').execute()
+    try {
+      const check = () => VeterinaryClearanceAction.handle(makeMockRequest({ headers: authHeaders, query: { herd_id: 2 } }))
+      expect((await check()).status).toBe(403)
+      await db.unsafe('INSERT INTO temp.herds VALUES (2, 909, 40, NULL)').execute()
+      expect((await VeterinaryClearanceAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(422)
+      expect((await VeterinaryTreatmentRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { herdId: 2, productName: 'PenStrep', treatedHeadCount: 3, totalHerdHeadCount: 40 } }))).status).toBe(201)
+      expect((await VeterinaryClearanceAction.handle(makeMockRequest({ headers: authHeaders, query: { herd_id: 2 } }))).status).toBe(200)
+    }
+    finally {
+      await db.unsafe('DROP TABLE temp.herds').execute()
+    }
+    const seasonYear = new Date().getUTCFullYear()
+    registerWaterPermit({ farmId: 909, permitId: 'W-909', seasonYear, annualLimitM3: 5000, sourceName: 'B' })
+    expect((await WaterPermitRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { permitId: 'W-909', seasonYear, eventId: '1', addVolumeM3: 1200 } }))).status).toBe(201)
     expect((await WaterPermitListAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(200)
     // Exceeding quota must return RFC 9457 Problem Details (422).
-    const overQuota = await WaterPermitRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { permitId: 'W-909', annualLimitM3: 5000, addVolumeM3: 9000 } }))
+    const overQuota = await WaterPermitRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { permitId: 'W-909', seasonYear, eventId: '2', addVolumeM3: 9000 } }))
     expect(overQuota.status).toBe(422)
     expect(overQuota.headers.get('content-type')).toContain('application/problem+json')
   })
