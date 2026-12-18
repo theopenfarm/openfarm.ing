@@ -2902,7 +2902,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       quarterAngle = clamp((frontLateralDriftM > 0 ? bendBias : -bendBias) + wearBias * 0.5 + leadBalanceBias * 0.5, -0.54, 0.54)
       maneuver = 'flank_wear'
     }
-    else if (view.sunAzimuthRad != null && view.sunElevationRad != null && memory.phase !== 'gate_balk_sweep' && Math.abs(wearBias) < 0.14) {
+    else if (view.sunAzimuthRad != null && view.sunElevationRad != null && memory.phase !== 'gate_balk_sweep' && Math.abs(wearBias) < 0.08) {
       const leftPos = sub(anchor, scale(rotate(heading, -REAR_QUARTER_ANGLE_RAD), standoffUnits))
       const rightPos = sub(anchor, scale(rotate(heading, REAR_QUARTER_ANGLE_RAD), standoffUnits))
       const leftShadow = groundShadowPosition(leftPos, nextAltitudeM, view.sunAzimuthRad, view.sunElevationRad, metresPerUnit)
