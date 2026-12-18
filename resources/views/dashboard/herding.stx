@@ -168,7 +168,7 @@ const herdErr = herdUrl.includes('e=birthing')
           <p role="alert" class="console-banner console-banner-error">{{ herdErr }}</p>
         @endif
         @if (activeGrazingLocks.length > 0)
-          <p role="status" class="console-banner console-banner-error">
+          <p role="alert" class="console-banner console-banner-error">
             Active spray REI/grazing lockout on {{ activeGrazingLocks.length }} parcel(s). Preflight automatically blocks herding onto locked paddocks.
           </p>
         @endif
@@ -209,9 +209,9 @@ const herdErr = herdUrl.includes('e=birthing')
               <p class="console-note">Active milk or meat clearance holds</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Wolfschutz Fence Floor</p>
-              <p class="console-metric">4000<span class="console-unit">V</span></p>
-              <p class="console-note">Earthing &lt;= 300 V · verified via /api/security/fence-energizer</p>
+              <p class="console-card-label">Completed Moves</p>
+              <p class="console-metric">{{ history.length }}</p>
+              <p class="console-note">Logged TierSchG rotational drives on {{ farm.name }}</p>
             </article>
             <article class="console-card">
               <p class="console-card-label">Active Mobs</p>
@@ -230,6 +230,7 @@ const herdErr = herdUrl.includes('e=birthing')
 
           @if (mobs.length > 0 && fields.length > 1)
             <form method="POST" action="/api/herding/plan" class="flight-form">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="flight-field">
                 <span class="flight-label">Mob</span>
                 <select name="herd_id" class="flight-input" required>
@@ -302,6 +303,7 @@ const herdErr = herdUrl.includes('e=birthing')
                   </p>
                   @if (mob.suggestedFieldId > 0 && !mob.birthing && mob.restMinutesLeft === 0)
                     <form method="POST" action="/api/herding/plan" class="mt-2.5">
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <input type="hidden" name="herd_id" value="{{ mob.id }}">
                       <input type="hidden" name="to_field_id" value="{{ mob.suggestedFieldId }}">
                       <input type="hidden" name="reason" value="rotation">
@@ -334,14 +336,17 @@ const herdErr = herdUrl.includes('e=birthing')
                   <div class="flex gap-2">
                     @if (move.status === 'planned')
                       <form method="POST" action="/api/herding/{{ move.id }}/authorise">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <button type="submit" class="flight-submit">Authorise</button>
                       </form>
                       <form method="POST" action="/api/herding/{{ move.id }}/reject">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="reason" value="Declined from the dashboard.">
                         <button type="submit" class="capability-button capability-button-off">Decline</button>
                       </form>
                     @else
                       <form method="POST" action="/api/herding/{{ move.id }}/abort">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="reason" value="Stopped from the dashboard.">
                         <button type="submit" class="flight-submit">Stop it</button>
                       </form>
@@ -391,6 +396,7 @@ const herdErr = herdUrl.includes('e=birthing')
                     <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">Started {{ move.startedAt }}</p>
                   </div>
                   <form method="POST" action="/api/herding/{{ move.id }}/abort">
+                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="reason" value="Stopped from the dashboard.">
                     <button type="submit" class="flight-submit">Stop it</button>
                   </form>

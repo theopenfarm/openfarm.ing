@@ -18,6 +18,8 @@ const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
 const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 const grants = farm ? team.listTeamGrants(farm.id) : []
+const activeGrantsCount = grants.filter(g => !g.revokedAt).length
+const revokedGrantsCount = grants.filter(g => Boolean(g.revokedAt)).length
 const activeBreakGlass = farm ? bgMod.listHoldingBreakGlass(farm.id).filter(g => g.status === 'active') : []
 
 const bannerOk = reqUrl.includes('ok=granted')
@@ -25,7 +27,11 @@ const bannerOk = reqUrl.includes('ok=granted')
   : reqUrl.includes('ok=revoked')
     ? 'Team member access revoked.'
     : ''
-const bannerErr = reqUrl.includes('e=grant') ? 'Provide a valid email address and role.' : ''
+const bannerErr = reqUrl.includes('e=grant')
+  ? 'Provide a valid email address, role, and duration.'
+  : reqUrl.includes('e=notfound')
+    ? 'That team grant was not found or was already revoked.'
+    : ''
 </script>
 
 @layout('layouts/site')
@@ -129,14 +135,14 @@ const bannerErr = reqUrl.includes('e=grant') ? 'Provide a valid email address an
               <p class="console-note">Time-boxed dual-approval elevations</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Contractor Macaroons</p>
-              <p class="console-metric text-[1.1rem]">HMAC</p>
-              <p class="console-note">Offline caveat narrowing (parcel, action, expiry)</p>
+              <p class="console-card-label">Active Team Grants</p>
+              <p class="console-metric">{{ activeGrantsCount }}</p>
+              <p class="console-note">Scoped co-managers, agronomists, and contractors</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Seasonal Crew MiLoG</p>
-              <p class="console-metric text-[1.1rem]">ArbStV</p>
-              <p class="console-note">Piece-rate floor, SvEV housing cap &amp; 6 m^2/worker audit</p>
+              <p class="console-card-label">Revoked Grants</p>
+              <p class="console-metric">{{ revokedGrantsCount }}</p>
+              <p class="console-note">Historical access records retained for holding audit</p>
             </article>
           </div>
         </section>

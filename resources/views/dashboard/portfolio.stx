@@ -67,7 +67,9 @@ const totalOpenDetections = portfolioRows.reduce((a, r) => a + r.openDetections,
           </div>
           <div class="flex flex-wrap gap-2">
             <a href="/api/portfolio/summary" data-stx-no-router class="console-chip console-chip-link">JSON rollup</a>
-            <a href="/api/compliance/signed-bundle" data-stx-no-router download class="console-chip console-chip-link">Signed Ed25519 audit bundle</a>
+            @if (portfolioRows.length > 0)
+              <a href="/api/compliance/signed-bundle?farm={{ portfolioRows[0].id }}" data-stx-no-router download class="console-chip console-chip-link">Signed Ed25519 audit bundle</a>
+            @endif
           </div>
         </header>
 

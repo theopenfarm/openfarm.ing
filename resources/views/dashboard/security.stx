@@ -150,7 +150,9 @@ const secOk = okParam === 'mode'
                         ? `Silent cyber-physical readiness drill completed${drillScore ? ` (score ${drillScore}/100)` : ''} across UPS, failover links, fence baseline, masks, SORA permit, and TPM/OTA.`
                         : okParam === 'killswitch'
                           ? 'Holding autonomous feature kill-switch updated and logged.'
-                          : ''
+                          : okParam === 'trigger'
+                            ? 'Perimeter sensor trigger ingested and fused into the incident ledger.'
+                            : ''
 const secErr = errParam === 'mode'
   ? 'Could not update the security mode.'
   : (errParam === 'respond' || errParam === 'incident')
@@ -167,7 +169,9 @@ const secErr = errParam === 'mode'
                 ? 'Emergency halt could not be completed.'
                 : errParam === 'killswitch'
                   ? 'Could not update the feature kill-switch.'
-                  : ''
+                  : errParam === 'trigger'
+                    ? 'Could not ingest sensor trigger. Verify holding scope and signal payload.'
+                    : ''
 </script>
 
 <script client>
@@ -217,8 +221,10 @@ async function issueBootstrapToken(event: Event) {
 const opsActionBusy = state(false)
 const opsActionMsg = state('')
 const opsActionErr = state('')
+const opsCanaryDelta = state(0)
+const opsBreakGlassDelta = state(0)
 
-async function runWaveSecurityOp(url: string, body: Record<string, unknown>, successText: string) {
+async function runWaveSecurityOp(url: string, body: Record<string, unknown>, successText: string, counterKind?: 'canary' | 'break_glass') {
   if (opsActionBusy())
     return
   opsActionBusy.set(true)
@@ -235,7 +241,16 @@ async function runWaveSecurityOp(url: string, body: Record<string, unknown>, suc
       opsActionErr.set(String(payload?.detail ?? payload?.message ?? `Request failed (HTTP ${res.status}).`))
       return
     }
-    opsActionMsg.set(successText)
+    if (counterKind === 'canary')
+      opsCanaryDelta.set(opsCanaryDelta() + 1)
+    else if (counterKind === 'break_glass')
+      opsBreakGlassDelta.set(opsBreakGlassDelta() + 1)
+    const extraId = payload?.data?.treeHead?.rootHashHex
+      ? ` (STH root ${String(payload.data.treeHead.rootHashHex).slice(0, 12)}...)`
+      : payload?.data?.receipt?.receiptId
+        ? ` (receipt ${String(payload.data.receipt.receiptId)})`
+        : ''
+    opsActionMsg.set(`${successText}${extraId}`)
   }
   catch {
     opsActionErr.set('Network error running security operation.')
@@ -317,7 +332,8 @@ onMount(() => {
                 4h Feuerwehr pass
               </button>
             </form>
-            <form method="POST" action="/api/emergency/halt" class="flex gap-2 items-center">
+            <form method="POST" action="/api/emergency/halt" class="flex gap-2 items-center" data-confirm="Confirm Emergency Fleet Halt? This immediately aborts all active herding moves, cancels scheduled flights, and pauses automated capabilities.">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="reason" value="Farmer issued Fleet Emergency Halt from Security Console.">
               <button type="submit" class="px-3.5 py-2 font-semibold text-[0.82rem] text-white bg-[#991b1b] hover:bg-[#7f1d1d] border-0 btn">
                 <i class="mr-1.5 i-hugeicons-alert-02" aria-hidden="true"></i>
@@ -350,7 +366,7 @@ onMount(() => {
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">Fence, thermal, RTK, diesel, collars</p>
           </div>
           <div class="p-4 console-panel">
-            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Night & GDPR readiness</p>
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Night &amp; GDPR readiness</p>
             <p class="m-0 mt-1 font-semibold text-[1.15rem]">@if (overview.metrics.complianceReady) Verified @else Action needed @endif</p>
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ overview.zone.privacyMaskCount }} privacy masks · {{ overview.zone.retentionHours }} h TTL</p>
           </div>
@@ -400,18 +416,22 @@ onMount(() => {
                   </div>
                   <div class="flex flex-wrap gap-2">
                     <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <input type="hidden" name="action" value="floodlights">
                       <button type="submit" class="flight-submit">Floodlights</button>
                     </form>
                     <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <input type="hidden" name="action" value="verify_drone">
                       <button type="submit" class="flight-submit">Verify drone</button>
                     </form>
                     <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <input type="hidden" name="action" value="verify_rover">
                       <button type="submit" class="flight-submit">Verify OFR-1</button>
                     </form>
                     <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <input type="hidden" name="action" value="dismiss">
                       <input type="hidden" name="feedback_label" value="false_positive_other">
                       <button type="submit" class="capability-button capability-button-off">Dismiss</button>
@@ -447,7 +467,7 @@ onMount(() => {
 
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Perimeter sensors & asset telemetry</h2>
+            <h2 class="console-panel-title">Perimeter sensors &amp; asset telemetry</h2>
           </div>
           @if (overview.sensors.length > 0)
             <div class="console-table-wrap">
@@ -488,7 +508,7 @@ onMount(() => {
 
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Cyber-physical readiness, Island Mode & asymmetric controls</h2>
+            <h2 class="console-panel-title">Cyber-physical readiness, Island Mode &amp; asymmetric controls</h2>
           </div>
           <div class="flex flex-wrap gap-3 items-center justify-between p-4">
             <p class="m-0 max-w-[68ch] text-[0.86rem] text-[var(--text-2)]">
@@ -508,7 +528,7 @@ onMount(() => {
 
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Authorized presence & delivery passes</h2>
+            <h2 class="console-panel-title">Authorized presence &amp; delivery passes</h2>
           </div>
 
           <form method="POST" action="/api/security/passes" class="flight-form">
@@ -565,6 +585,7 @@ onMount(() => {
                       <td class="telemetry">{{ pass.validUntil }}</td>
                       <td>
                         <form method="POST" action="/api/security/passes/{{ pass.id }}/revoke">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <button type="submit" class="capability-button capability-button-off">Revoke</button>
                         </form>
                       </td>
@@ -578,7 +599,7 @@ onMount(() => {
 
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">SORA night aviation, GDPR signage & VdS control room</h2>
+            <h2 class="console-panel-title">SORA night aviation, GDPR signage &amp; VdS control room</h2>
           </div>
 
           <form method="POST" action="/api/security/permits" class="flight-form">
@@ -788,9 +809,9 @@ onMount(() => {
             @if (enrolledDevices.length > 0)
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                 @foreach (enrolledDevices as dev)
-                  <li class="flex justify-between py-1.5">
-                    <span><strong>{{ dev.deviceId }}</strong> ({{ dev.deviceClass }})</span>
-                    <span class="font-mono text-[var(--text-3)]">{{ dev.status }} · {{ dev.fingerprintSha256.slice(0, 12) }}</span>
+                  <li class="flex flex-wrap gap-1.5 justify-between py-1.5">
+                    <span class="min-w-0 break-words"><strong>{{ dev.deviceId }}</strong> ({{ dev.deviceClass }})</span>
+                    <span class="break-all font-mono text-[var(--text-3)]">{{ dev.status }} · {{ dev.fingerprintSha256.slice(0, 12) }}</span>
                   </li>
                 @endforeach
               </ul>
@@ -807,8 +828,8 @@ onMount(() => {
             @if (holdingAuditEntries.length > 0)
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                 @foreach (holdingAuditEntries as aEntry)
-                  <li class="flex justify-between py-1.5">
-                    <span><strong>{{ aEntry.action }}</strong> · {{ aEntry.target }}</span>
+                  <li class="flex flex-wrap gap-1.5 justify-between py-1.5">
+                    <span class="min-w-0 break-words"><strong>{{ aEntry.action }}</strong> · {{ aEntry.target }}</span>
                     <span class="font-mono text-[var(--text-3)]">{{ aEntry.outcome }} · {{ aEntry.ipMasked }}</span>
                   </li>
                 @endforeach
@@ -846,7 +867,7 @@ onMount(() => {
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">Canaries &amp; JIT Break-Glass</p>
-              <p class="mt-1 font-semibold telemetry">{{ activeCanaries.length }} canary · {{ breakGlassGrants.length }} break-glass</p>
+              <p class="mt-1 font-semibold telemetry">{{ activeCanaries.length + opsCanaryDelta() }} canary · {{ breakGlassGrants.length + opsBreakGlassDelta() }} break-glass</p>
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Kill-switches monitored: {{ holdingKillSwitches.length }}</p>
             </div>
           </div>
@@ -854,14 +875,15 @@ onMount(() => {
             <a href="/api/security/siem/export?format=ocsf&amp;farm={{ farm.id }}" data-stx-no-router download class="capability-button">Export OCSF SIEM (NDJSON)</a>
             <a href="/api/security/siem/export?format=cef&amp;farm={{ farm.id }}" data-stx-no-router download class="capability-button">Export ArcSight CEF</a>
             <a href="/api/security/merkle-anchor?farm={{ farm.id }}" data-stx-no-router class="capability-button">Inspect Merkle Root</a>
+            <a href="/api/security/sbom?farm={{ farm.id }}" data-stx-no-router download class="capability-button">Export CRA SBOM</a>
             <a href="/api/sdk/typescript" data-stx-no-router download class="capability-button">Download TypeScript SDK</a>
           </div>
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4 pt-4 border-[var(--line-soft)] border-t no-print">
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-4 pt-4 border-[var(--line-soft)] border-t no-print">
             <button
               type="button"
               :disabled="opsActionBusy()"
               class="capability-button"
-              @click="runWaveSecurityOp('/api/security/canary/mint?farm={{ farm.id }}', { placementLabel: 'Holding console honey-token' }, 'Canary tripwire minted for this holding.')"
+              @click="runWaveSecurityOp('/api/security/canaries?farm={{ farm.id }}', { placementLabel: 'Holding console honey-token' }, 'Canary tripwire minted for this holding.', 'canary')"
             >
               Mint canary tripwire
             </button>
@@ -877,7 +899,7 @@ onMount(() => {
               type="button"
               :disabled="opsActionBusy()"
               class="capability-button"
-              @click="runWaveSecurityOp('/api/security/break-glass?farm={{ farm.id }}', { scope: 'security:admin', justification: 'Holding console emergency review request', durationMinutes: 30 }, 'JIT break-glass request queued for peer approval.')"
+              @click="runWaveSecurityOp('/api/security/break-glass?farm={{ farm.id }}', { scope: 'security:admin', justification: 'Holding console emergency review request', durationMinutes: 30 }, 'JIT break-glass request queued for peer approval.', 'break_glass')"
             >
               Request JIT break-glass
             </button>
@@ -885,9 +907,25 @@ onMount(() => {
               type="button"
               :disabled="opsActionBusy()"
               class="capability-button"
-              @click="runWaveSecurityOp('/api/security/lone-worker?farm={{ farm.id }}', { operation: 'check_overdue' }, 'Lone-worker overdue check completed.')"
+              @click="runWaveSecurityOp('/api/security/signed-tree-head?farm={{ farm.id }}', {}, 'Ed25519 Signed Tree Head checkpoint issued and persisted.')"
             >
-              Check lone-worker status
+              Checkpoint Signed Tree Head
+            </button>
+            <button
+              type="button"
+              :disabled="opsActionBusy()"
+              class="capability-button"
+              @click="runWaveSecurityOp('/api/security/signed-receipt?farm={{ farm.id }}', { operation: 'issue', action: 'security.console_attestation', target: 'farm:{{ farm.id }}' }, 'Ed25519 non-repudiation receipt sealed.')"
+            >
+              Seal signed audit receipt
+            </button>
+            <button
+              type="button"
+              :disabled="opsActionBusy()"
+              class="capability-button"
+              @click="runWaveSecurityOp('/api/security/chaos-drill?farm={{ farm.id }}', { scenario: 'gnss_spoofing_failover', dryRun: true }, 'Deterministic chaos readiness drill completed.')"
+            >
+              Run Wave 18 chaos drill
             </button>
           </div>
           <p :if="opsActionMsg()" role="status" class="mt-3 console-banner">{{ opsActionMsg() }}</p>

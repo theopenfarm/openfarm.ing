@@ -11,6 +11,8 @@ const actuarialMod = await import(nodePath.join(process.cwd(), 'app/Support/secu
 const aiActMod = await import(nodePath.join(process.cwd(), 'app/Support/security/ai-act-ledger.ts'))
 const sloMod = await import(nodePath.join(process.cwd(), 'app/Support/security/slo-quota.ts'))
 const merkleMod = await import(nodePath.join(process.cwd(), 'app/Support/security/merkle-audit.ts'))
+const auditFeed = await import(nodePath.join(process.cwd(), 'app/Support/security/holding-audit.ts'))
+const edgeEnroll = await import(nodePath.join(process.cwd(), 'app/Support/security/edge-enrollment.ts'))
 
 const title = 'Your farm - Open Farming'
 const description = 'Your fields, your flights and the treatment maps that came out of them.'
@@ -32,13 +34,15 @@ const herdingWaiting = selectedFarm
   : 0
 const holdingFields = selectedFarm ? await board.fieldsFor(selectedFarm.id) : []
 const onlineSensors = securityOverview ? securityOverview.sensors.filter(s => s.status === 'online') : []
+const dashAuditChain = selectedFarm ? auditFeed.verifyHoldingAuditChain(selectedFarm.id) : { valid: false, count: 0 }
+const dashEnrolledDevices = selectedFarm ? edgeEnroll.listEdgeDevices(selectedFarm.id) : []
 const actuarialPosture = selectedFarm
   ? actuarialMod.evaluateInsuranceActuarialPosture({
       farmId: selectedFarm.id,
-      annualPremiumEur: 18500,
+      annualPremiumEur: 14_500,
       perimeterFusionActive: onlineSensors.length > 0,
-      hashChainedAuditVerified: true,
-      mtlsDockPinningEnabled: onlineSensors.some(s => s.transport === 'cellular' || s.transport === 'ethernet'),
+      hashChainedAuditVerified: dashAuditChain.valid,
+      mtlsDockPinningEnabled: dashEnrolledDevices.length > 0,
       canBusReadOnlyDiode: onlineSensors.some(s => s.kind === 'gate_contact' || s.kind === 'fence_energiser'),
       loneWorkerDeadManEnabled: false,
       wildfireMonitoringActive: onlineSensors.some(s => s.kind === 'thermal_camera' || s.kind === 'smoke_flame'),
@@ -121,7 +125,7 @@ const treatedShare = data?.totals?.hectares
             @endif
             @if (data.totals.detections)
               <span class="console-chip">
-                <span class="console-dot"></span>
+                <span class="console-dot" aria-hidden="true"></span>
                 {{ data.totals.detections }} {t:dashboard.detections}
               </span>
             @endif
@@ -194,7 +198,7 @@ const treatedShare = data?.totals?.hectares
                 <ul class="console-list">
                   @foreach (data.fields as field)
                     <li class="console-row">
-                      <span class="console-status"></span>
+                      <span class="console-status" aria-hidden="true"></span>
                       <div class="min-w-0">
                         <p class="console-row-title">{{ field.name }}</p>
                         <p class="console-row-meta">{{ field.crop }} · {{ field.hectares }} ha · {{ field.lastFlown }}</p>
@@ -265,7 +269,7 @@ const treatedShare = data?.totals?.hectares
                 </article>
                 <article class="console-card">
                   <p class="console-card-label"><i class="console-card-icon i-hugeicons-lock-key" aria-hidden="true"></i>Merkle Audit Root</p>
-                  <p class="console-metric font-mono text-[1.05rem]">{{ merkleAnchor.root.slice(0, 12) }}</p>
+                  <p class="font-mono text-[1.05rem] console-metric">{{ merkleAnchor.root.slice(0, 12) }}</p>
                   <p class="console-note">{{ merkleAnchor.leafCount }} anchored audit leaves</p>
                 </article>
               </div>

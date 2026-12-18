@@ -40,17 +40,21 @@ const ledger = summary && farm
   : null
 
 const overview = farm ? await sec.securityOverviewFor(farm.id) : null
+const upsSensor = overview ? overview.sensors.find(s => s.kind === 'ups_power') : undefined
+const lorawanSensors = overview ? overview.sensors.filter(s => s.transport === 'lorawan') : []
+const fenceSensor = overview ? overview.sensors.find(s => s.kind === 'fence_energiser') : undefined
+const parsedFenceKv = fenceSensor?.lastReading ? Number.parseFloat(String(fenceSensor.lastReading)) : Number.NaN
 const drill = overview
   ? res.runSecurityReadinessDrill({
-      upsBatteryPercent: overview.sensors.find(s => s.kind === 'ups_power')?.batteryPercent ?? 100,
-      secondarySimHealthy: overview.sensors.every(s => s.status !== 'offline'),
-      outOfBandLorawanHealthy: true,
-      fenceVoltageKv: 6.8,
+      upsBatteryPercent: upsSensor ? Number(upsSensor.batteryPercent ?? 0) : 0,
+      secondarySimHealthy: overview.sensors.length > 0 && overview.sensors.every(s => s.status !== 'offline'),
+      outOfBandLorawanHealthy: lorawanSensors.length > 0 && lorawanSensors.some(s => s.status === 'online'),
+      fenceVoltageKv: Number.isFinite(parsedFenceKv) ? parsedFenceKv : null,
       privacyMaskDigestValid: overview.zone.zoneDigestSha256.length === 64,
       soraExpiresAt: overview.permit.soraExpiresAt || null,
       gdprSignageVerified: Boolean(overview.permit.gdprSignageVerifiedAt),
-      tpmAttestationValid: !overview.sensors.some(s => s.status === 'tampered'),
-      otaSignatureValid: true,
+      tpmAttestationValid: overview.sensors.length > 0 && !overview.sensors.some(s => s.status === 'tampered'),
+      otaSignatureValid: overview.sensors.length > 0 && !overview.sensors.some(s => s.status === 'tampered'),
     })
   : null
 const cert = farm && overview && drill ? ins.buildInsurerRiskCertificate(farm.name, overview, drill) : null
@@ -355,7 +359,7 @@ const crcfSnap = farm
                 <span class="console-panel-meta">{{ crcfSnap.qualityCriteriaPassed ? 'QU.A.L.ITY Ready' : 'Review MRV' }}</span>
               @endif
             </div>
-            <div class="grid gap-3 mt-3 sm:grid-cols-2 lg:grid-cols-4 text-[0.82rem]">
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
               @if (scope3Snap)
                 <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                   <p class="text-[var(--text-3)]">GHG Scope 1/2/3 Intensity</p>

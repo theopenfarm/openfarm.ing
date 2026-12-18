@@ -193,6 +193,7 @@ const bannerErr = reqUrl.includes('e=geo')
                     </div>
                     <div class="flex flex-wrap gap-2">
                       <form method="POST" action="/api/wildlife/rescue-links">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="field_id" value="{{ field.id }}">
                         <button type="submit" class="console-chip console-chip-link">
                           <i class="mr-1 i-hugeicons-share-08" aria-hidden="true"></i>
@@ -208,6 +209,7 @@ const bannerErr = reqUrl.includes('e=geo')
                   <details class="mt-2">
                     <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">Edit parcel details</summary>
                     <form method="POST" action="/api/dashboard/fields/{{ field.id }}" class="grid gap-2 items-end sm:grid-cols-5 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <label class="grid gap-1 text-[0.76rem]">
                         <span>Name</span>
                         <input type="text" name="name" value="{{ field.name }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line)] rounded-[var(--r-sm)]">
@@ -279,6 +281,7 @@ const bannerErr = reqUrl.includes('e=geo')
                     </p>
                   </div>
                   <form method="POST" action="/api/dashboard/herds/{{ herd.id }}">
+                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="birthing_active" value="{{ herd.birthing ? '0' : '1' }}">
                     <button type="submit" class="console-chip console-chip-link">
                       {{ herd.birthing ? 'Clear birthing lock' : 'Enable birthing lock' }}
@@ -295,7 +298,7 @@ const bannerErr = reqUrl.includes('e=geo')
             <h2 class="console-panel-title">Field Engineering: CTF Tramlines, Subsoil Compaction &amp; BNatSchG §39</h2>
             <span class="console-panel-meta">{{ ctfSnap.aligned ? 'CTF Aligned' : 'Check Widths' }}</span>
           </div>
-          <div class="grid gap-3 mt-3 sm:grid-cols-3 text-[0.82rem]">
+          <div class="grid gap-3 sm:grid-cols-3 mt-3 text-[0.82rem]">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">Controlled-Traffic Farming</p>
               <p class="mt-1 font-semibold telemetry">{{ ctfSnap.untrackedSoilPct }}% uncompacted soil</p>

@@ -24,6 +24,8 @@ const capabilities = catalog.capabilityOptions()
 // Scheduled first: what is coming is the part a farmer can still change.
 const upcoming = flights.filter(flight => flight.status === 'scheduled')
 const flown = flights.filter(flight => flight.status !== 'scheduled')
+const totalFlownHectares = Math.round(flown.reduce((sum, f) => sum + Number(f.hectares || 0), 0) * 10) / 10
+const totalFlightDetections = flown.reduce((sum, f) => sum + Number(f.detections || 0), 0)
 const flOk = flUrl.includes('ok=scheduled')
   ? '{t:flights.okScheduled}'
   : flUrl.includes('ok=already')
@@ -80,24 +82,24 @@ const flErr = flUrl.includes('e=approval')
           </div>
           <div class="mt-3 console-grid">
             <article class="console-card">
-              <p class="console-card-label">EASA Direct Remote ID</p>
-              <p class="console-metric text-[1.1rem]">prEN 4709</p>
-              <p class="console-note">Operator ID beacon active via /api/fleet/remote-id</p>
+              <p class="console-card-label">Scheduled Flights</p>
+              <p class="console-metric">{{ upcoming.length }}</p>
+              <p class="console-note">Pending dispatch over {{ fields.length }} active parcel(s)</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">RTK-GNSS / SAPOS</p>
-              <p class="console-metric text-[1.1rem]">RTK Fixed</p>
-              <p class="console-note">Auto-steer precision guard via /api/fleet/rtk-gnss</p>
+              <p class="console-card-label">Completed Flights</p>
+              <p class="console-metric">{{ flown.length }}</p>
+              <p class="console-note">Logged sorties across {{ farm.name }}</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Inversion &amp; Bee Guard</p>
-              <p class="console-metric text-[1.1rem]">Delta-T</p>
-              <p class="console-note">Thermal inversion &amp; BienenschutzV B1-B4 lockout ready</p>
+              <p class="console-card-label">Area Covered</p>
+              <p class="console-metric">{{ totalFlownHectares }}<span class="console-unit">ha</span></p>
+              <p class="console-note">Cumulative scouted and treated area</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">JKI Nozzle Tolerance</p>
-              <p class="console-metric text-[1.1rem]">+/-10%</p>
-              <p class="console-note">Swath CV &lt;= 10% verified via /api/fleet/nozzle-calibration</p>
+              <p class="console-card-label">Detections Logged</p>
+              <p class="console-metric">{{ totalFlightDetections }}</p>
+              <p class="console-note">Findings produced across flown sorties</p>
             </article>
           </div>
         </section>
@@ -109,6 +111,7 @@ const flErr = flUrl.includes('e=approval')
 
           @if (fields.length > 0)
             <form method="POST" action="/api/dashboard/flight" class="flight-form">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="flight-field">
                 <span class="flight-label">{t:dashboard.field}</span>
                 <select name="field_id" class="flight-input" required>
@@ -148,6 +151,7 @@ const flErr = flUrl.includes('e=approval')
                     <div class="flex gap-3 items-baseline justify-between">
                       <p class="console-row-title">{{ flight.field }}</p>
                       <form method="POST" action="/api/dashboard/flight-cancel" data-confirm="Cancel this scheduled flight over {{ flight.field }}?">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="flight_id" value="{{ flight.id }}">
                         <button type="submit" class="capability-button capability-button-off">{t:flights.cancel}</button>
                       </form>

@@ -32,6 +32,7 @@ const open = all
   .sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3))
 const openIdsCsv = open.slice(0, 100).map(d => d.id).join(',')
 const resolved = all.filter(detection => closedStates.has(detection.status))
+const highSeverityOpen = open.filter(d => d.severity === 'high').length
 const detOk = detUrl.includes('ok=treated')
   ? '{t:detections.okTreated}'
   : detUrl.includes('ok=dismissed')
@@ -99,19 +100,19 @@ const detErr = detUrl.includes('e=notfound')
               <p class="console-note">Parcels under statutory re-entry or harvest wait</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">BienenschutzV B1-B4</p>
-              <p class="console-metric text-[1.1rem]">Active</p>
-              <p class="console-note">Pyrethroid + azole B1 tank-mix escalation guard</p>
+              <p class="console-card-label">High-Severity Open</p>
+              <p class="console-metric">{{ highSeverityOpen }}</p>
+              <p class="console-note">Priority findings sorted to the top of your queue</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Copper 7-Yr Cap</p>
-              <p class="console-metric text-[1.1rem]">28 kg/ha</p>
-              <p class="console-note">EU Reg. 2018/1981 via /api/agronomy/copper-cap</p>
+              <p class="console-card-label">Total Open Findings</p>
+              <p class="console-metric">{{ open.length }}</p>
+              <p class="console-note">Across {{ farm.name }} scouting flights</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Wash-Pad WHG</p>
-              <p class="console-metric text-[1.1rem]">Phytobac</p>
-              <p class="console-note">Zero-discharge rinsate sizing via /api/agronomy/washpad</p>
+              <p class="console-card-label">Resolved / Dismissed</p>
+              <p class="console-metric">{{ resolved.length }}</p>
+              <p class="console-note">Closed findings logged for spray &amp; IPM audit</p>
             </article>
           </div>
         </section>
@@ -127,12 +128,13 @@ const detErr = detUrl.includes('e=notfound')
               <ul class="console-list">
                 @foreach (open as detection)
                   <li class="console-row">
-                    <span class="console-status severity-{{ detection.severity }}"></span>
+                    <span class="console-status severity-{{ detection.severity }}" aria-hidden="true"></span>
                     <div class="min-w-0">
                       <p class="console-row-title">{{ detection.label }}</p>
                       <p class="console-row-meta">{{ detection.field }} · {{ detection.kind }} · {{ detection.severity }}@if (detection.foundOn) · {{ detection.foundOn }}@endif</p>
                     </div>
                     <form method="POST" action="/api/dashboard/detection" class="capability-controls">
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <input type="hidden" name="detection_id" value="{{ detection.id }}">
                       <button type="submit" name="intent" value="treated" class="capability-button">{t:detections.markTreated}</button>
                       <button type="submit" name="intent" value="dismiss" class="capability-button">{t:detections.dismiss}</button>
@@ -160,6 +162,7 @@ const detErr = detUrl.includes('e=notfound')
                       <p class="console-row-meta">{{ detection.field }} · {{ detection.kind }}@if (detection.foundOn) · {{ detection.foundOn }}@endif</p>
                     </div>
                     <form method="POST" action="/api/dashboard/detection" class="capability-controls">
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <input type="hidden" name="detection_id" value="{{ detection.id }}">
                       <button type="submit" name="intent" value="reopen" class="capability-button">{t:detections.reopen}</button>
                     </form>

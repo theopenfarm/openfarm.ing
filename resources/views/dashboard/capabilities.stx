@@ -24,6 +24,8 @@ const groups = farm ? await caps.managedCapabilities(farm.id) : []
 const running = caps.activeCount(groups)
 const offered = caps.offeredCount(groups)
 const requestedCount = groups.reduce((acc, g) => acc + g.capabilities.filter(c => c.status === 'requested').length, 0)
+const pausedCount = groups.reduce((acc, g) => acc + g.capabilities.filter(c => c.status === 'paused').length, 0)
+const completedCapabilityFlights = groups.reduce((acc, g) => acc + g.capabilities.reduce((s, c) => s + Number(c.flights || 0), 0), 0)
 
 const fields = farm ? await board.fieldsFor(farm.id) : []
 const capOk = capUrl.includes('ok=active')
@@ -76,13 +78,13 @@ const capErr = capUrl.includes('e=field')
               <h2 class="console-panel-title">Holding Capability &amp; Statutory Clamp Summary</h2>
               <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">Every marketed capability is synchronized from one catalog and gated by PflSchG §18, DueV nitrogen ceilings, and signed ISOXML exports.</p>
             </div>
-            <a href="/docs/guide/dashboard" class="console-chip console-chip-link">Capability Guide</a>
+            <a href="/docs/guide/dashboard" data-stx-no-router class="console-chip console-chip-link">Capability Guide</a>
           </div>
           <div class="mt-3 console-grid">
             <article class="console-card">
               <p class="console-card-label">Active / Offered</p>
               <p class="console-metric">{{ running }}<span class="console-unit">/ {{ offered }}</span></p>
-              <p class="console-note">8 Detect · 8 Act · 5 Operate</p>
+              <p class="console-note">Running over {{ fields.length }} mapped parcel(s)</p>
             </article>
             <article class="console-card">
               <p class="console-card-label">Visit-Gated Requests</p>
@@ -90,14 +92,14 @@ const capErr = capUrl.includes('e=field')
               <p class="console-note">Awaiting route survey or license verification</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">PflSchG §18 Clamp</p>
-              <p class="console-metric text-[1.1rem]">Enforced</p>
-              <p class="console-note">Aerial spraying blocked without exemption ref</p>
+              <p class="console-card-label">Paused Capabilities</p>
+              <p class="console-metric">{{ pausedCount }}</p>
+              <p class="console-note">Retain prior ops approval when resumed on same scope</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Tractor Prescriptions</p>
-              <p class="console-metric text-[1.1rem]">Ed25519</p>
-              <p class="console-note">Signed ISOXML TASKDATA.XML exports</p>
+              <p class="console-card-label">Completed Flights</p>
+              <p class="console-metric">{{ completedCapabilityFlights }}</p>
+              <p class="console-note">Recorded missions linked to holding capabilities</p>
             </article>
           </div>
         </section>

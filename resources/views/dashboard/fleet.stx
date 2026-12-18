@@ -167,7 +167,7 @@ const billing = farmer
       <div class="console-body">
         <header class="flex flex-wrap gap-4 items-start justify-between console-head">
           <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Fleet, Maintenance & Multi-Farm Operations</h1>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Fleet, Maintenance &amp; Multi-Farm Operations</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
               {{ assets.length }} fleet asset(s) · {{ holdings.length }} holding(s) managed
             </p>
@@ -228,7 +228,7 @@ const billing = farmer
 
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Cooperative & Contractor Multi-Farm Billing</h2>
+            <h2 class="console-panel-title">Cooperative &amp; Contractor Multi-Farm Billing</h2>
           </div>
           @if (billing.length > 0)
             <div class="console-table-wrap">
@@ -376,7 +376,7 @@ const billing = farmer
             <h2 class="console-panel-title">Agri-PV Microgrid, TA Laerm Noise, RTK-GNSS &amp; Axle Ballast Posture</h2>
             <span class="console-panel-meta">{{ rtkSnap.status }}</span>
           </div>
-          <div class="grid gap-3 mt-3 sm:grid-cols-2 lg:grid-cols-4 text-[0.82rem]">
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">DIN SPEC 91434 Agri-PV</p>
               <p class="mt-1 font-semibold telemetry">{{ agriPvSnap.dispatchAction }} · {{ agriPvSnap.selfConsumptionPct }}% self</p>

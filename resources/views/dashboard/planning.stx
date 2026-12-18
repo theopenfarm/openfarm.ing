@@ -1,4 +1,9 @@
 <script server>
+const nodePath = require('node:path')
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const planUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(planUrl)
+const surveysHref = requestedFarmId ? `/dashboard/surveys?farm=${requestedFarmId}` : '/dashboard/surveys'
 const title = 'Field planner - Open Farming'
 const description = 'Review a declared survey for one of your fields.'
 const activeNav = 'account'
@@ -98,7 +103,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
           <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:planningConsole.title}</h1>
           <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{t:planningConsole.subtitle}</p>
         </div>
-        <a :if="fieldState() === 'ready'" href="/dashboard/surveys" class="text-sm underline underline-offset-2">{t:planningConsole.savedSurveys}</a>
+        <a :if="fieldState() === 'ready'" href="{{ surveysHref }}" class="text-sm underline underline-offset-2">{t:planningConsole.savedSurveys}</a>
       </header>
 
       <noscript>

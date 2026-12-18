@@ -183,11 +183,11 @@ async function copyRevealedSecret() {
               <ul class="m-0 mt-4 p-0 list-none divide-[var(--line-soft)] divide-y">
                 @foreach (webhooks as hook)
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
-                    <div>
+                    <div class="min-w-0">
                       <p class="m-0 font-semibold text-[0.88rem]">{{ hook.label }} ({{ hook.active ? 'active' : 'paused' }})</p>
-                      <p class="m-0 font-mono text-[0.76rem] text-[var(--text-3)]">{{ hook.url }}</p>
+                      <p class="m-0 break-all font-mono text-[0.76rem] text-[var(--text-3)]">{{ hook.url }}</p>
                     </div>
-                    <div class="flex gap-1.5">
+                    <div class="flex flex-wrap gap-1.5">
                       <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="op" value="ping">
@@ -304,7 +304,7 @@ async function copyRevealedSecret() {
             <h2 class="console-panel-title">Protocol Security, EU CRA SBOM &amp; Auto-Generated SDK</h2>
             <span class="console-panel-meta">RFC 9421 · RFC 9449 · CycloneDX 1.5</span>
           </div>
-          <div class="grid gap-3 mt-3 sm:grid-cols-2 lg:grid-cols-4 text-[0.82rem]">
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">Outbound Webhooks</p>
               <p class="mt-1 font-semibold telemetry">RFC 9421 + Content-Digest</p>
