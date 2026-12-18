@@ -86,9 +86,12 @@ export default new Action({
         ? { Location: localizedLocation('/dashboard', request) }
         : { 'Content-Type': 'application/json' }),
     })
-    headers.append('Set-Cookie', authCookie(String(loginResult.token)))
-    headers.append('Set-Cookie', csrfHeader)
-    headers.append('Set-Cookie', clearTwoFactorCookie())
+    const sameOrigin = isSameOriginRequest(request as unknown as { headers?: Headers, url?: string })
+    if (wantsHtml(request) || sameOrigin) {
+      headers.append('Set-Cookie', authCookie(String(loginResult.token)))
+      headers.append('Set-Cookie', csrfHeader)
+      headers.append('Set-Cookie', clearTwoFactorCookie())
+    }
 
     if (wantsHtml(request))
       return new Response(null, { status: 303, headers })

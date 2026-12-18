@@ -18,8 +18,9 @@ export default {
     hsts: true,
     crossOriginOpenerPolicy: 'same-origin',
     csp: {
-      reportOnly: true,
+      reportOnly: false,
       directives: {
+        'default-src': ['\'self\''],
         'script-src': ['\'self\'', '\'unsafe-inline\'', 'https://analyticshq.org'],
         'style-src': ['\'self\'', '\'unsafe-inline\''],
         'img-src': ['\'self\'', 'data:', 'blob:', 'https:'],
@@ -28,6 +29,7 @@ export default {
         'base-uri': ['\'self\''],
         'form-action': ['\'self\''],
         'frame-ancestors': ['\'self\''],
+        'report-uri': ['/api/security/csp-report'],
       },
     },
     permissionsPolicy: {

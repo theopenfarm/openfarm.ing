@@ -29,6 +29,7 @@ export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
 }
 
 const NS_TEAM = 'team:grants'
+const MAX_ACTIVE_GRANTS_PER_FARM = 50
 
 function loadGrants(farmId: number): FarmTeamMemberGrant[] {
   return opsKvGet<FarmTeamMemberGrant[]>(NS_TEAM, String(farmId)) ?? []
@@ -77,6 +78,14 @@ export function grantFarmTeamAccess(input: {
   if (!Object.prototype.hasOwnProperty.call(FARM_ROLE_PERMISSIONS, input.role))
     return { ok: false, error: 'Invalid team role.' }
 
+  if (input.role === 'owner')
+    return { ok: false, error: 'Owner role cannot be delegated via team access grants.' }
+
+  const list = loadGrants(input.farmId)
+  const activeCount = list.filter(g => !g.revokedAt).length
+  if (activeCount >= MAX_ACTIVE_GRANTS_PER_FARM)
+    return { ok: false, error: `Maximum of ${MAX_ACTIVE_GRANTS_PER_FARM} active team grants per holding reached.` }
+
   const now = input.now ?? new Date()
   const grant: FarmTeamMemberGrant = {
     id: `mbr_${randomBytes(6).toString('hex')}`,
@@ -84,16 +93,15 @@ export function grantFarmTeamAccess(input: {
     email,
     displayName: input.displayName.trim().slice(0, 120) || email.split('@')[0] || 'Member',
     role: input.role,
-    fieldIds: input.fieldIds && input.fieldIds.length > 0 ? [...new Set(input.fieldIds)] : null,
-    expiresAt: input.validDays && input.validDays > 0
-      ? new Date(now.getTime() + input.validDays * 86_400_000).toISOString()
+    fieldIds: input.fieldIds && input.fieldIds.length > 0 ? [...new Set(input.fieldIds)].slice(0, 100) : null,
+    expiresAt: input.validDays && Number.isFinite(input.validDays) && input.validDays > 0
+      ? new Date(now.getTime() + Math.min(365, input.validDays) * 86_400_000).toISOString()
       : null,
     invitedByUserId: input.invitedByUserId,
     createdAt: now.toISOString(),
     revokedAt: null,
   }
 
-  const list = loadGrants(input.farmId)
   list.unshift(grant)
   saveGrants(input.farmId, list)
   return { ok: true, grant }

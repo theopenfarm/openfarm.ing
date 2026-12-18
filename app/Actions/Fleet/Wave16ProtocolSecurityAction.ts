@@ -1,9 +1,11 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { gates } from '../../Gates'
 import { evaluateLoRaWanBudget } from '../../Support/fleet/lorawan-budget'
 import { evaluateEasaRemoteId } from '../../Support/fleet/remote-id'
 import { evaluateRtkGnss } from '../../Support/fleet/rtk-gnss'
 import { evaluateSmallRuminant } from '../../Support/herding/small-ruminant'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { buildIslandBloomRevocationSnapshot, verifyHoldingDpopProof } from '../../Support/security/dpop-bloom'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { snapshotCriticalConfigFim } from '../../Support/security/log-fim-guard'
@@ -105,7 +107,11 @@ export const DpopVerifyAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('security-dpop-verify', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    if (!scoped.ok) return scoped.response
     const body = getBody(request)
     const res = verifyHoldingDpopProof({
       proofJwt: String(body.proofJwt ?? ''),
@@ -113,6 +119,7 @@ export const DpopVerifyAction = new Action({
       expectedHtu: String(body.expectedHtu ?? 'https://openfarm.ing/api/emergency/halt'),
       accessToken: body.accessToken ? String(body.accessToken) : undefined,
       expectedJkt: body.expectedJkt ? String(body.expectedJkt) : undefined,
+      farmId: scoped.farmId,
     })
     if (!res.valid) {
       return openFarmProblemResponse({
@@ -122,7 +129,7 @@ export const DpopVerifyAction = new Action({
         detail: `Sender-constrained proof failed verification (${res.reason ?? 'unknown'}).`,
       })
     }
-    return Response.json({ ok: true, data: res })
+    return Response.json({ ok: true, data: res }, { headers: scoped.headers })
   },
 })
 
@@ -132,11 +139,13 @@ export const BloomRevocationAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('security-bloom-revocation', 30).per('minute')
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
     if (!scoped.ok) return scoped.response
     const body = getBody(request)
-    const ids = Array.isArray(body.revokedIds) ? body.revokedIds.map(String) : []
+    const ids = Array.isArray(body.revokedIds) ? body.revokedIds.slice(0, 500).map(String) : []
     const snap = buildIslandBloomRevocationSnapshot(ids)
     return Response.json({ ok: true, data: snap }, { headers: scoped.headers })
   },
@@ -151,6 +160,15 @@ export const FimSnapshotAction = new Action({
     await rateLimit('security-fim-status', 30).per('minute')
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
     if (!scoped.ok) return scoped.response
+    const isAdmin = await gates['access-admin'](scoped.actor.userId > 0 ? { id: scoped.actor.userId } : null).catch(() => false)
+    if (!isAdmin) {
+      return openFarmProblemResponse({
+        status: 403,
+        code: 'admin_role_required',
+        title: 'Administrator role required',
+        detail: 'File-Integrity Monitor snapshots are restricted to platform administrators.',
+      })
+    }
     return Response.json({ ok: true, data: snapshotCriticalConfigFim() }, { headers: scoped.headers })
   },
 })

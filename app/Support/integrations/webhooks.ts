@@ -1,5 +1,7 @@
-import { createHash, createHmac, randomBytes } from 'node:crypto'
+import { Buffer } from 'node:buffer'
+import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto'
 import { lookup as dnsLookup } from 'node:dns/promises'
+import { recordHoldingAudit } from '../security/holding-audit'
 import { scrubSecretsFromObject } from '../security/secret-scrubber'
 import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
 
@@ -65,24 +67,128 @@ const NS_SUBS = 'webhooks:subs'
 const NS_RECEIPTS = 'webhooks:receipts'
 const NS_ROUTING = 'webhooks:routing'
 
+const SECRET_ENC_PREFIX = 'enc:v1:'
+
+function deriveWebhookEncKey(): Buffer | null {
+  const raw = String(process.env.APP_KEY ?? '').trim()
+  if (!raw)
+    return null
+  return Buffer.from(hkdfSync('sha256', Buffer.from(raw, 'utf8'), Buffer.from('openfarm.ing:webhooks', 'utf8'), Buffer.from('aes-256-gcm-v1', 'utf8'), 32))
+}
+
+function encryptWebhookSecret(plaintext: string): string {
+  if (!plaintext || plaintext.startsWith(SECRET_ENC_PREFIX))
+    return plaintext
+  const key = deriveWebhookEncKey()
+  if (!key)
+    return plaintext
+  const iv = randomBytes(12)
+  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  const ct = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
+  const tag = cipher.getAuthTag()
+  return `${SECRET_ENC_PREFIX}${iv.toString('hex')}:${tag.toString('hex')}:${ct.toString('hex')}`
+}
+
+function decryptWebhookSecret(stored: string): string {
+  if (!stored || !stored.startsWith(SECRET_ENC_PREFIX))
+    return stored
+  const key = deriveWebhookEncKey()
+  if (!key)
+    return stored
+  try {
+    const [ivHex, tagHex, ctHex] = stored.slice(SECRET_ENC_PREFIX.length).split(':')
+    if (!ivHex || !tagHex || !ctHex)
+      return stored
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'))
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
+    return Buffer.concat([decipher.update(Buffer.from(ctHex, 'hex')), decipher.final()]).toString('utf8')
+  }
+  catch {
+    return stored
+  }
+}
+
+function parseIpv4Uint32(ip: string): number | null {
+  const parts = ip.split('.')
+  if (parts.length !== 4)
+    return null
+  let out = 0
+  for (const p of parts) {
+    if (!/^\d+$/.test(p) || (p.length > 1 && p.startsWith('0')))
+      return null
+    const n = Number(p)
+    if (n < 0 || n > 255)
+      return null
+    out = ((out << 8) | n) >>> 0
+  }
+  return out
+}
+
+function isBlockedIpv4Uint32(n: number): boolean {
+  const a = (n >>> 24) & 0xff
+  const b = (n >>> 16) & 0xff
+  const c = (n >>> 8) & 0xff
+  if (a === 0 || a === 10 || a === 127) return true
+  if (a === 100 && b >= 64 && b <= 127) return true // CGNAT 100.64.0.0/10
+  if (a === 169 && b === 254) return true // Link-local / IMDS
+  if (a === 172 && b >= 16 && b <= 31) return true
+  if (a === 192 && b === 168) return true
+  if (a === 192 && b === 0 && c === 2) return true // RFC 5737 TEST-NET-1
+  if (a === 198 && (b === 18 || b === 19)) return true // Benchmark 198.18.0.0/15
+  if (a === 198 && b === 51 && c === 100) return true // RFC 5737 TEST-NET-2
+  if (a === 203 && b === 0 && c === 113) return true // RFC 5737 TEST-NET-3
+  if (a >= 224) return true // Multicast / reserved
+  return false
+}
+
+function parseIpv6ToBigInt(raw: string): bigint | null {
+  if (!raw.includes(':'))
+    return null
+  const clean = raw.split('%')[0]!.toLowerCase()
+  const halves = clean.split('::')
+  if (halves.length > 2)
+    return null
+
+  const expand = (seg: string): string[] | null => {
+    if (!seg) return []
+    const parts = seg.split(':')
+    const out: string[] = []
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i]!
+      if (p.includes('.')) {
+        if (i !== parts.length - 1) return null
+        const v4 = parseIpv4Uint32(p)
+        if (v4 === null) return null
+        out.push(((v4 >>> 16) & 0xffff).toString(16), (v4 & 0xffff).toString(16))
+      }
+      else {
+        out.push(p)
+      }
+    }
+    return out
+  }
+
+  const left = expand(halves[0] ?? '')
+  const right = halves.length === 2 ? expand(halves[1] ?? '') : []
+  if (!left || !right)
+    return null
+  const missing = halves.length === 2 ? 8 - (left.length + right.length) : 0
+  if (missing < 0 || (halves.length === 1 && left.length !== 8))
+    return null
+  const groups = [...left, ...Array.from({ length: missing }, () => '0'), ...right]
+  if (groups.length !== 8)
+    return null
+  let out = 0n
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null
+    out = (out << 16n) | BigInt(Number.parseInt(g, 16))
+  }
+  return out
+}
+
 const BLOCKED_HOST_PATTERNS = [
   /^localhost$/i,
   /\.localhost$/i,
-  /^127\./,
-  /^10\./,
-  /^192\.168\./,
-  /^169\.254\./,
-  /^172\.(?:1[6-9]|2\d|3[01])\./,
-  /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
-  /^0\./,
-  /^(?:22[4-9]|23\d|24\d|25[0-5])\./,
-  /^::1$/,
-  /^::$/,
-  /^::ffff:/i,
-  /^fc/i,
-  /^fd/i,
-  /^fe80/i,
-  /^ff/i,
   /\.local$/i,
   /\.internal$/i,
   /^metadata\.google\.internal$/i,
@@ -95,17 +201,50 @@ export function isBlockedSsrfHost(rawHost: string): boolean {
   // Reject integer / hex / octal single-token IPv4 obfuscations (e.g. 2130706433, 0x7f000001)
   if (/^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(host))
     return true
+  const v4 = parseIpv4Uint32(host)
+  if (v4 !== null)
+    return isBlockedIpv4Uint32(v4)
+  if (host.includes(':')) {
+    const v6 = parseIpv6ToBigInt(host)
+    if (v6 === null)
+      return true
+    if (v6 === 0n || v6 === 1n) // :: or ::1
+      return true
+    const top16 = Number((v6 >> 112n) & 0xffffn)
+    const top8 = Number((v6 >> 120n) & 0xffn)
+    if (top8 === 0xfc || top8 === 0xfd || top8 === 0xff) // ULA fc00::/7 & multicast ff00::/8
+      return true
+    if ((top16 & 0xffc0) === 0xfe80) // Link-local fe80::/10
+      return true
+    if ((v6 >> 32n) === 0xffffn || (v6 >> 32n) === 0x0064ff9b0000000000000000n) {
+      // IPv4-mapped ::ffff:0:0/96 or NAT64 64:ff9b::/96 -> inspect embedded IPv4
+      const embeddedV4 = Number(v6 & 0xffffffffn)
+      if (isBlockedIpv4Uint32(embeddedV4))
+        return true
+    }
+    return false
+  }
   return BLOCKED_HOST_PATTERNS.some(re => re.test(host))
 }
 
 let totalWebhookFailures = 0
 
 function loadSubs(farmId: number): HoldingWebhookSubscription[] {
-  return opsKvGet<HoldingWebhookSubscription[]>(NS_SUBS, String(farmId)) ?? []
+  const raw = opsKvGet<HoldingWebhookSubscription[]>(NS_SUBS, String(farmId)) ?? []
+  return raw.map(sub => ({
+    ...sub,
+    secret: decryptWebhookSecret(sub.secret),
+    previousSecret: sub.previousSecret ? decryptWebhookSecret(sub.previousSecret) : null,
+  }))
 }
 
 function saveSubs(farmId: number, list: HoldingWebhookSubscription[]): void {
-  opsKvSet(NS_SUBS, String(farmId), list)
+  const encrypted = list.map(sub => ({
+    ...sub,
+    secret: encryptWebhookSecret(sub.secret),
+    previousSecret: sub.previousSecret ? encryptWebhookSecret(sub.previousSecret) : null,
+  }))
+  opsKvSet(NS_SUBS, String(farmId), encrypted)
 }
 
 export function validateOutboundWebhookUrl(rawUrl: string): { safe: boolean, reason?: string } {
@@ -217,6 +356,13 @@ export function registerHoldingWebhook(input: {
   }
   list.push(sub)
   saveSubs(input.farmId, list)
+  recordHoldingAudit(input.farmId, {
+    actor: `holding:${input.farmId}`,
+    action: 'webhook.created',
+    target: sub.id,
+    outcome: 'allow',
+    metadata: { label: sub.label, events: sub.events },
+  })
   return { ok: true, subscription: sub, secret }
 }
 
@@ -228,6 +374,12 @@ export function rotateHoldingWebhookSecret(farmId: number, subscriptionId: strin
   sub.previousSecret = sub.secret
   sub.secret = `whsec_${randomBytes(24).toString('hex')}`
   saveSubs(farmId, list)
+  recordHoldingAudit(farmId, {
+    actor: `holding:${farmId}`,
+    action: 'webhook.secret_rotated',
+    target: sub.id,
+    outcome: 'allow',
+  })
   return { ok: true, secret: sub.secret }
 }
 
@@ -237,6 +389,12 @@ export function deleteHoldingWebhook(farmId: number, subscriptionId: string): bo
   if (next.length === list.length)
     return false
   saveSubs(farmId, next)
+  recordHoldingAudit(farmId, {
+    actor: `holding:${farmId}`,
+    action: 'webhook.deleted',
+    target: subscriptionId,
+    outcome: 'allow',
+  })
   return true
 }
 

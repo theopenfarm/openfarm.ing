@@ -103,7 +103,11 @@ export function consumeHoldingQuota(
   retryAfterSeconds: number
   headers: Record<string, string>
 } {
-  const policy = DEFAULT_QUOTAS[dimension] ?? { limit: 500, windowSeconds: 3600, softWarnRatio: 0.8 }
+  if (!Number.isFinite(amount) || amount < 0)
+    throw new RangeError('Quota consumption amount must be a finite non-negative number.')
+  const policy = Object.prototype.hasOwnProperty.call(DEFAULT_QUOTAS, dimension)
+    ? DEFAULT_QUOTAS[dimension]!
+    : { limit: 500, windowSeconds: 3600, softWarnRatio: 0.8 }
   const nowSec = Math.floor(nowMs / 1000)
   const windowStartSec = Math.floor(nowSec / policy.windowSeconds) * policy.windowSeconds
   const resetSec = windowStartSec + policy.windowSeconds
@@ -113,7 +117,7 @@ export function consumeHoldingQuota(
     ? existing
     : { windowStartSec, used: 0 }
 
-  const nextUsed = bucket.used + Math.max(0, amount)
+  const nextUsed = bucket.used + amount
   if (nextUsed > policy.limit) {
     globalQuotaThrottled += 1
     const retryAfterSeconds = Math.max(1, resetSec - nowSec)

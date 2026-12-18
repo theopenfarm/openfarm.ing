@@ -31,13 +31,17 @@ export interface IncidentEvidenceManifest {
 
 export const SECURITY_GENESIS_HASH = '0'.repeat(64)
 
-function sortKeysDeep(value: unknown): unknown {
+const MAX_CANONICAL_DEPTH = 32
+
+function sortKeysDeep(value: unknown, depth = 0): unknown {
+  if (depth > MAX_CANONICAL_DEPTH)
+    return '[MAX_DEPTH]'
   if (Array.isArray(value))
-    return value.map(sortKeysDeep)
+    return value.map(item => sortKeysDeep(item, depth + 1))
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {}
     for (const key of Object.keys(value as Record<string, unknown>).sort())
-      out[key] = sortKeysDeep((value as Record<string, unknown>)[key])
+      out[key] = sortKeysDeep((value as Record<string, unknown>)[key], depth + 1)
     return out
   }
   return value

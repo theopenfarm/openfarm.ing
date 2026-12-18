@@ -6,9 +6,10 @@ import { evaluateForageBalance } from '../../Support/herding/forage-balance'
 import { evaluateSwineWelfare } from '../../Support/herding/swine-welfare'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { lockHoldingCommitment, revealHoldingCommitment } from '../../Support/security/commit-reveal-lock'
+import { listEdgeDevices } from '../../Support/security/edge-enrollment'
 import { signEdgeEntitlement, verifyEdgeEntitlement } from '../../Support/security/edge-entitlements'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
-import { recordHoldingAudit } from '../../Support/security/holding-audit'
+import { recordHoldingAudit, verifyHoldingAudit } from '../../Support/security/holding-audit'
 import { evaluateInsuranceActuarialPosture } from '../../Support/security/insurance-actuarial'
 import { buildHoldingAuditMerkleAnchor } from '../../Support/security/merkle-audit'
 import { evaluateHoldingIpAccess, evaluateLoginAnomaly, resolveRightmostUntrustedIp } from '../../Support/security/network-threat-guard'
@@ -271,19 +272,22 @@ export const InsuranceActuarialAction = new Action({
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)
+    const auditChain = verifyHoldingAudit(scoped.farmId)
+    const activeEdgeDevices = listEdgeDevices(scoped.farmId).filter(d => d.status === 'active')
+    const rawPremium = Number(body.annualPremiumEur ?? 14_500)
     const data = evaluateInsuranceActuarialPosture({
       farmId: scoped.farmId,
-      annualPremiumEur: Number(body.annualPremiumEur ?? 14_500),
-      perimeterFusionActive: body.perimeterFusionActive !== false,
-      hashChainedAuditVerified: body.hashChainedAuditVerified !== false,
-      mtlsDockPinningEnabled: body.mtlsDockPinningEnabled !== false,
-      canBusReadOnlyDiode: body.canBusReadOnlyDiode !== false,
-      loneWorkerDeadManEnabled: body.loneWorkerDeadManEnabled !== false,
-      wildfireMonitoringActive: body.wildfireMonitoringActive !== false,
-      biosecurityLockActive: body.biosecurityLockActive !== false,
-      coldStorageTelemetryActive: body.coldStorageTelemetryActive !== false,
-      floodPumpsRedundant: body.floodPumpsRedundant !== false,
-      offlineIslandBackupReady: body.offlineIslandBackupReady !== false,
+      annualPremiumEur: Number.isFinite(rawPremium) && rawPremium >= 0 ? rawPremium : 0,
+      perimeterFusionActive: Boolean(body.perimeterFusionActive),
+      hashChainedAuditVerified: auditChain.valid && auditChain.count > 0,
+      mtlsDockPinningEnabled: activeEdgeDevices.length > 0,
+      canBusReadOnlyDiode: Boolean(body.canBusReadOnlyDiode),
+      loneWorkerDeadManEnabled: Boolean(body.loneWorkerDeadManEnabled),
+      wildfireMonitoringActive: Boolean(body.wildfireMonitoringActive),
+      biosecurityLockActive: Boolean(body.biosecurityLockActive),
+      coldStorageTelemetryActive: Boolean(body.coldStorageTelemetryActive),
+      floodPumpsRedundant: Boolean(body.floodPumpsRedundant),
+      offlineIslandBackupReady: Boolean(body.offlineIslandBackupReady),
     })
     return Response.json({ ok: true, data }, { headers: scoped.headers })
   },

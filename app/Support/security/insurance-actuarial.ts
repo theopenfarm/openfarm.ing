@@ -67,8 +67,9 @@ export function evaluateInsuranceActuarialPosture(input: InsuranceActuarialInput
   else if (score >= 40) grade = 'BB'
 
   // Typical European agricultural cyber-physical telemetry insurer discount: up to 18%
+  const premium = Number.isFinite(input.annualPremiumEur) ? Math.max(0, input.annualPremiumEur) : 0
   const estimatedDiscountPct = Number(Math.min(18, Math.max(0, (score - 30) * 0.257)).toFixed(1))
-  const estimatedAnnualSavingsEur = Number((Math.max(0, input.annualPremiumEur) * (estimatedDiscountPct / 100)).toFixed(2))
+  const estimatedAnnualSavingsEur = Number((premium * (estimatedDiscountPct / 100)).toFixed(2))
   const anchor = buildHoldingAuditMerkleAnchor(input.farmId)
 
   return {

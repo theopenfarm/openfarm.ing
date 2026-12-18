@@ -144,8 +144,10 @@ export default new Action({
       'Cache-Control': 'private, no-store',
       'Vary': 'Cookie',
     })
-    headers.append('Set-Cookie', authCookie(String(result.token)))
-    headers.append('Set-Cookie', csrfHeader)
+    if (isSameOriginRequest(request as unknown as { headers?: Headers, url?: string })) {
+      headers.append('Set-Cookie', authCookie(String(result.token)))
+      headers.append('Set-Cookie', csrfHeader)
+    }
     return new Response(JSON.stringify({ success: true, token: result.token }), { status: 200, headers })
   },
 })

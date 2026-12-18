@@ -62,6 +62,8 @@ export default {
     // that starts working if akki@ ever becomes a real mailbox.
     'akki': ['akshit@openfarm.ing'],
     'akki@openfarm.ing': ['akshit@openfarm.ing'],
+    'security': ['chris@openfarm.ing', 'hello@openfarm.ing'],
+    'security@openfarm.ing': ['chris@openfarm.ing', 'hello@openfarm.ing'],
   },
 
   url: normalizedAppUrl,

@@ -9,6 +9,7 @@ import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { createFarmApiKey, listFarmApiKeys, revokeFarmApiKey, rotateFarmApiKey } from '../../Support/integrations/scoped-keys'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -45,8 +46,16 @@ export const FarmProfileUpdateAction = new Action({
     if (haRaw !== undefined && haRaw !== '' && Number.isFinite(Number(haRaw)) && Number(haRaw) >= 0)
       patch.hectares = Math.round(Number(haRaw) * 10) / 10
 
-    if (Object.keys(patch).length > 0)
+    if (Object.keys(patch).length > 0) {
       await Farm.where('id', farm.id).where('user_id', Number(farmer.id)).update(patch as any)
+      recordHoldingAudit(farm.id, {
+        actor: farmer.email || `user:${farmer.id}`,
+        action: 'farm.profile_updated',
+        target: `farm:${farm.id}`,
+        outcome: 'allow',
+        metadata: { updatedFields: Object.keys(patch) },
+      })
+    }
 
     if (wantsHtml(request))
       return seeOther('/account?ok=farm_saved', request)
@@ -78,6 +87,14 @@ export const ApiKeyManageAction = new Action({
     if (op === 'revoke') {
       const keyId = String(request.get('key_id') ?? '').trim()
       const ok = revokeFarmApiKey(farm.id, keyId)
+      if (ok) {
+        recordHoldingAudit(farm.id, {
+          actor: farmer.email || `user:${farmer.id}`,
+          action: 'api_key.revoked',
+          target: keyId,
+          outcome: 'allow',
+        })
+      }
       if (wantsHtml(request))
         return seeOther(`/dashboard/integrations?farm=${farm.id}&${ok ? 'ok=key_revoked' : 'e=key'}`, request)
       return Response.json({ ok }, { status: ok ? 200 : 404, headers: PRIVATE_JSON })
@@ -88,6 +105,13 @@ export const ApiKeyManageAction = new Action({
       const rotated = rotateFarmApiKey(farm.id, keyId)
       if (!rotated.ok)
         return wantsHtml(request) ? seeOther(`/dashboard/integrations?farm=${farm.id}&e=key`, request) : Response.json(rotated, { status: 404, headers: PRIVATE_JSON })
+      recordHoldingAudit(farm.id, {
+        actor: farmer.email || `user:${farmer.id}`,
+        action: 'api_key.rotated',
+        target: keyId,
+        outcome: 'allow',
+        metadata: { prefix: rotated.prefix },
+      })
       if (wantsHtml(request))
         return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=key_rotated`, request)
       return Response.json({ ok: true, plaintext: rotated.plaintext, prefix: rotated.prefix }, { headers: PRIVATE_JSON })
@@ -98,12 +122,27 @@ export const ApiKeyManageAction = new Action({
       ? rawScopes.map(String)
       : String(rawScopes ?? 'fmis:read,security:read').split(',').map(s => s.trim()).filter(Boolean)
 
-    const created = createFarmApiKey({
-      farmId: farm.id,
-      userId: Number(farmer.id),
-      label: String(request.get('label') ?? 'Edge / FMIS Key'),
-      scopes,
-      expiresInDays: Number(request.get('expires_days') ?? 180),
+    let created: ReturnType<typeof createFarmApiKey>
+    try {
+      created = createFarmApiKey({
+        farmId: farm.id,
+        userId: Number(farmer.id),
+        label: String(request.get('label') ?? 'Edge / FMIS Key'),
+        scopes,
+        expiresInDays: Number(request.get('expires_days') ?? 180),
+      })
+    }
+    catch (err) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/integrations?farm=${farm.id}&e=key`, request)
+      return Response.json({ ok: false, message: err instanceof Error ? err.message : 'Unable to create API key.' }, { status: 422, headers: PRIVATE_JSON })
+    }
+    recordHoldingAudit(farm.id, {
+      actor: farmer.email || `user:${farmer.id}`,
+      action: 'api_key.created',
+      target: created.record.id,
+      outcome: 'allow',
+      metadata: { label: created.record.label, scopes: created.record.scopes },
     })
 
     if (wantsHtml(request))

@@ -28,8 +28,29 @@ function ipv6ToBigInt(ip: string): bigint | null {
   if (!ip.includes(':')) return null
   const halves = ip.split('::')
   if (halves.length > 2) return null
-  const left = halves[0] ? halves[0].split(':') : []
-  const right = halves[1] ? halves[1].split(':') : []
+
+  const expand = (seg: string): string[] | null => {
+    if (!seg) return []
+    const parts = seg.split(':')
+    const out: string[] = []
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i]!
+      if (p.includes('.')) {
+        if (i !== parts.length - 1) return null
+        const v4 = ipv4ToBigInt(p)
+        if (v4 === null) return null
+        out.push(Number((v4 >> 16n) & 0xffffn).toString(16), Number(v4 & 0xffffn).toString(16))
+      }
+      else {
+        out.push(p)
+      }
+    }
+    return out
+  }
+
+  const left = expand(halves[0] ?? '')
+  const right = halves.length === 2 ? expand(halves[1] ?? '') : []
+  if (!left || !right) return null
   const missing = halves.length === 2 ? 8 - (left.length + right.length) : 0
   if (missing < 0 || (halves.length === 1 && left.length !== 8)) return null
   const groups = [...left, ...Array.from({ length: missing }, () => '0'), ...right]
@@ -47,18 +68,29 @@ function parseIp(raw: string): { version: 4 | 6, value: bigint, normalized: stri
   const v4 = ipv4ToBigInt(normalized)
   if (v4 !== null) return { version: 4, value: v4, normalized }
   const v6 = ipv6ToBigInt(normalized)
-  if (v6 !== null) return { version: 6, value: v6, normalized }
+  if (v6 !== null) {
+    // Normalize IPv4-mapped IPv6 (::ffff:0:0/96) in both hex and dotted forms to IPv4
+    if ((v6 >> 32n) === 0xffffn) {
+      const low32 = v6 & 0xffffffffn
+      const v4Str = `${Number((low32 >> 24n) & 0xffn)}.${Number((low32 >> 16n) & 0xffn)}.${Number((low32 >> 8n) & 0xffn)}.${Number(low32 & 0xffn)}`
+      return { version: 4, value: low32, normalized: v4Str }
+    }
+    return { version: 6, value: v6, normalized }
+  }
   return null
 }
 
 export function ipMatchesCidr(rawIp: string, rawCidr: string): boolean {
   const ip = parseIp(rawIp)
   if (!ip) return false
-  const [netIp, prefixStr] = rawCidr.trim().split('/')
+  const slashParts = rawCidr.trim().split('/')
+  if (slashParts.length > 2) return false
+  const [netIp, prefixStr] = slashParts
   const net = parseIp(netIp ?? '')
   if (!net || net.version !== ip.version) return false
   const bits = ip.version === 4 ? 32 : 128
-  const prefix = prefixStr === undefined ? bits : Number(prefixStr)
+  if (prefixStr !== undefined && !/^\d+$/.test(prefixStr.trim())) return false
+  const prefix = prefixStr === undefined ? bits : Number(prefixStr.trim())
   if (!Number.isInteger(prefix) || prefix < 0 || prefix > bits) return false
   const shift = BigInt(bits - prefix)
   const mask = prefix === 0 ? 0n : (((1n << BigInt(bits)) - 1n) >> shift) << shift
@@ -73,7 +105,11 @@ export function resolveRightmostUntrustedIp(
   rawHeader: string,
   trustedProxyCidrs: readonly string[] = DEFAULT_TRUSTED_PROXIES,
 ): string {
-  const hops = rawHeader.split(',').map(h => normalizeIp(h)).filter(Boolean)
+  const hops = rawHeader
+    .split(',')
+    .map(h => parseIp(h))
+    .filter((p): p is NonNullable<typeof p> => p !== null)
+    .map(p => p.normalized)
   if (hops.length === 0) return 'unknown'
   for (let i = hops.length - 1; i >= 0; i--) {
     const hop = hops[i]!

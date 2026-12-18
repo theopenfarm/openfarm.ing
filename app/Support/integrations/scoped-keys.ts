@@ -37,6 +37,8 @@ export interface FarmApiKeyRecord {
 }
 
 const NS_KEYS = 'api_keys:farm'
+const NS_KEY_INDEX = 'api_keys:prefix_idx'
+const MAX_ACTIVE_KEYS_PER_FARM = 25
 
 function sha256(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex')
@@ -87,8 +89,12 @@ export function createFarmApiKey(input: {
   }
 
   const list = loadFarmKeys(input.farmId)
+  const activeCount = list.filter(k => !k.revokedAt).length
+  if (activeCount >= MAX_ACTIVE_KEYS_PER_FARM)
+    throw new RangeError(`Maximum of ${MAX_ACTIVE_KEYS_PER_FARM} active API keys per holding reached.`)
   list.unshift(record)
   saveFarmKeys(input.farmId, list)
+  opsKvSet(NS_KEY_INDEX, record.prefix, input.farmId)
   return { plaintext, record }
 }
 
@@ -130,11 +136,14 @@ export function rotateFarmApiKey(
   const secret = randomBytes(24).toString('base64url')
   const plaintext = `of_live_${nextId}_${secret}`
 
+  const prevPrefix = key.prefix
   key.previousTokenHash = key.tokenHash
   key.previousValidUntil = new Date(now.getTime() + Math.max(5, graceMinutes) * 60_000).toISOString()
   key.prefix = `of_live_${nextId}`
   key.tokenHash = sha256(plaintext)
   saveFarmKeys(farmId, list)
+  opsKvSet(NS_KEY_INDEX, key.prefix, farmId)
+  opsKvSet(NS_KEY_INDEX, prevPrefix, farmId, Math.max(5, graceMinutes) * 60 + 60)
   return { ok: true, plaintext, prefix: key.prefix }
 }
 
@@ -153,10 +162,10 @@ export function verifyFarmApiKey(
   requiredScope: ApiKeyScope,
   now = new Date(),
 ): { valid: boolean, farmId?: number, keyId?: string, usedPreviousKey?: boolean, reason?: string } {
-  const candidate = sha256(plaintext.trim())
-  const allFarms = opsKvList<FarmApiKeyRecord[]>(NS_KEYS)
-  for (const entry of allFarms) {
-    const list = entry.value
+  const clean = plaintext.trim()
+  const candidate = sha256(clean)
+
+  const checkList = (list: FarmApiKeyRecord[]): { valid: boolean, farmId?: number, keyId?: string, usedPreviousKey?: boolean, reason?: string } | null => {
     for (const key of list) {
       if (key.revokedAt)
         continue
@@ -182,6 +191,25 @@ export function verifyFarmApiKey(
       }
       return { valid: true, farmId: key.farmId, keyId: key.id, usedPreviousKey: previous }
     }
+    return null
+  }
+
+  // O(1) prefix-indexed lookup first; falls back to full scan for pre-index legacy keys
+  const prefixMatch = /^(of_live_[0-9a-f]{8})_/.exec(clean)
+  if (prefixMatch) {
+    const indexedFarmId = opsKvGet<number>(NS_KEY_INDEX, prefixMatch[1]!)
+    if (typeof indexedFarmId === 'number' && indexedFarmId > 0) {
+      const hit = checkList(loadFarmKeys(indexedFarmId))
+      if (hit)
+        return hit
+    }
+  }
+
+  const allFarms = opsKvList<FarmApiKeyRecord[]>(NS_KEYS)
+  for (const entry of allFarms) {
+    const hit = checkList(entry.value)
+    if (hit)
+      return hit
   }
   return { valid: false, reason: 'Invalid or expired API key.' }
 }

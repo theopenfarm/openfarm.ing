@@ -46,11 +46,11 @@ export const HealthReadyAction = new Action({
     const checks: Array<{ name: string, status: 'ok' | 'degraded' | 'fail', critical: boolean, detail?: string }> = []
 
     try {
-      const rows = opsKvPing()
-      checks.push({ name: 'sqlite_operational_store', status: 'ok', critical: true, detail: `${rows} row(s)` })
+      opsKvPing()
+      checks.push({ name: 'sqlite_operational_store', status: 'ok', critical: true })
     }
-    catch (err) {
-      checks.push({ name: 'sqlite_operational_store', status: 'fail', critical: true, detail: err instanceof Error ? err.message : 'unavailable' })
+    catch {
+      checks.push({ name: 'sqlite_operational_store', status: 'fail', critical: true, detail: 'unavailable' })
     }
 
     let walBytes = 0
@@ -67,7 +67,6 @@ export const HealthReadyAction = new Action({
       name: 'sqlite_wal_headroom',
       status: walBytes > 128 * 1024 * 1024 ? 'degraded' : 'ok',
       critical: false,
-      detail: `${walBytes} bytes`,
     })
 
     const weatherCb = weatherCircuitState()

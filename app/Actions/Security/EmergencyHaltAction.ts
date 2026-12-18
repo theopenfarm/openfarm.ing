@@ -4,6 +4,7 @@ import { fanOutSecurityEvent } from '../../Listeners/FanOutSecurityIncident'
 import { farmIdsFor } from '../../Support/dashboard'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { emergencyHaltHolding } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -39,6 +40,13 @@ export default new Action({
       return wantsHtml(request) ? seeOther('/dashboard/security?e=halt', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
     for (const farmId of ownedIds) {
+      recordHoldingAudit(farmId, {
+        actor: farmer.email || `user:${farmer.id}`,
+        action: 'fleet.emergency_halt',
+        target: `farm:${farmId}`,
+        outcome: 'warn',
+        metadata: { reason, abortedMoves: result.abortedMoves, cancelledFlights: result.cancelledFlights },
+      })
       void fanOutSecurityEvent('emergency.halt', {
         farmId,
         userId: Number(farmer.id),

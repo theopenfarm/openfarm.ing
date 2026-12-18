@@ -45,8 +45,14 @@ function pointInRing(pt: LonLat, ring: readonly LonLat[]): boolean {
 }
 
 export function parseEd269Zones(rawJson: unknown): Ed269ZoneFeature[] {
-  const obj = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson
-  const list = Array.isArray(obj?.features) ? obj.features : Array.isArray(obj) ? obj : []
+  let obj: any
+  try {
+    obj = typeof rawJson === 'string' ? JSON.parse(rawJson) : rawJson
+  }
+  catch {
+    return []
+  }
+  const list = (Array.isArray(obj?.features) ? obj.features : Array.isArray(obj) ? obj : []).slice(0, 200)
   const zones: Ed269ZoneFeature[] = []
 
   for (const item of list) {
@@ -56,13 +62,18 @@ export function parseEd269Zones(rawJson: unknown): Ed269ZoneFeature[] {
     if (!Array.isArray(ring) || ring.length < 3)
       continue
     const restriction = String(item?.restriction ?? item?.properties?.restriction ?? 'CONDITIONAL').toUpperCase() as Ed269ZoneFeature['restriction']
+    const validPolygon = ring
+      .slice(0, 500)
+      .filter((p: unknown): p is LonLat => Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1])))
+    if (validPolygon.length < 3)
+      continue
     zones.push({
       identifier: String(item?.identifier ?? item?.properties?.identifier ?? `ZONE-${zones.length + 1}`),
       name: String(item?.name ?? item?.properties?.name ?? 'Unnamed U-Space Zone'),
       restriction: ['PROHIBITED', 'REQ_AUTHORISATION', 'CONDITIONAL', 'NO_RESTRICTION'].includes(restriction) ? restriction : 'CONDITIONAL',
       upperLimitM: Number.isFinite(Number(item?.upperLimit ?? item?.upperLimitM)) ? Number(item?.upperLimit ?? item?.upperLimitM) : 120,
       reason: String(item?.reason ?? item?.properties?.reason ?? 'Airspace restriction'),
-      polygon: ring.filter((p: unknown): p is LonLat => Array.isArray(p) && p.length >= 2 && Number.isFinite(Number(p[0])) && Number.isFinite(Number(p[1]))),
+      polygon: validPolygon,
     })
   }
   return zones

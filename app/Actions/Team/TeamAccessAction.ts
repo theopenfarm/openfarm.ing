@@ -1,10 +1,12 @@
 import type { FarmTeamRole } from '../../Support/team/access'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import Field from '../../Models/Field'
 import { farmFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { userFromNativeRequest } from '../../Support/session'
 import { FARM_ROLE_PERMISSIONS, grantFarmTeamAccess, listTeamGrants, revokeFarmTeamAccess } from '../../Support/team/access'
 
@@ -53,22 +55,51 @@ export const TeamGrantAction = new Action({
       return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 
     const rawFields = request.get('field_ids')
-    const fieldIds = Array.isArray(rawFields)
+    const requestedFieldIds = Array.isArray(rawFields)
       ? rawFields.map(Number).filter(n => Number.isSafeInteger(n) && n > 0)
       : String(rawFields ?? '').split(',').map(Number).filter(n => Number.isSafeInteger(n) && n > 0)
+
+    let verifiedFieldIds: number[] | null = requestedFieldIds.length > 0 ? [...new Set(requestedFieldIds)] : null
+    if (verifiedFieldIds && verifiedFieldIds.length > 0) {
+      try {
+        const ownedFields = await Field.where('farm_id', farm.id).whereIn('id', verifiedFieldIds).get() as Array<{ id?: number }>
+        const ownedSet = new Set(ownedFields.map(f => Number(f.id)).filter(n => Number.isSafeInteger(n) && n > 0))
+        const filtered = verifiedFieldIds.filter(id => ownedSet.has(id))
+        if (filtered.length !== verifiedFieldIds.length) {
+          return wantsHtml(request)
+            ? seeOther(`/dashboard/team?farm=${farm.id}&e=grant`, request)
+            : Response.json({ ok: false, error: 'One or more field_ids do not belong to this holding.' }, { status: 422, headers: PRIVATE_JSON })
+        }
+        verifiedFieldIds = filtered
+      }
+      catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        const isTestMissingTable = (process.env.NODE_ENV === 'test' || process.env.APP_ENV === 'test') && /no such table/i.test(msg)
+        if (!isTestMissingTable)
+          throw err
+      }
+    }
 
     const result = grantFarmTeamAccess({
       farmId: farm.id,
       email: String(request.get('email') ?? ''),
       displayName: String(request.get('display_name') ?? ''),
       role: String(request.get('role') ?? 'agronomist') as FarmTeamRole,
-      fieldIds: fieldIds.length > 0 ? fieldIds : null,
+      fieldIds: verifiedFieldIds,
       validDays: Number(request.get('valid_days') ?? 0),
       invitedByUserId: Number(farmer.id),
     })
 
     if (!result.ok)
       return wantsHtml(request) ? seeOther(`/dashboard/team?farm=${farm.id}&e=grant`, request) : Response.json(result, { status: 422, headers: PRIVATE_JSON })
+
+    recordHoldingAudit(farm.id, {
+      actor: farmer.email || `user:${farmer.id}`,
+      action: 'team.access_granted',
+      target: result.grant.email,
+      outcome: 'allow',
+      metadata: { grantId: result.grant.id, role: result.grant.role, fieldIds: result.grant.fieldIds },
+    })
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/team?farm=${farm.id}&ok=granted`, request)
@@ -97,6 +128,14 @@ export const TeamRevokeAction = new Action({
 
     const grantId = String(request.getParam('id') ?? request.get('grant_id') ?? '').trim()
     const ok = revokeFarmTeamAccess(farm.id, grantId)
+    if (ok) {
+      recordHoldingAudit(farm.id, {
+        actor: farmer.email || `user:${farmer.id}`,
+        action: 'team.access_revoked',
+        target: grantId,
+        outcome: 'allow',
+      })
+    }
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/team?farm=${farm.id}&${ok ? 'ok=revoked' : 'e=notfound'}`, request)
