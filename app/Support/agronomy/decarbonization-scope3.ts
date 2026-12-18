@@ -1,0 +1,76 @@
+/**
+ * GHG Protocol Scope 1/2/3 & SBTi FLAG Farm-Gate Carbon Intensity
+ * & HVO100 / Electric Fleet Decarbonization Calculator.
+ */
+
+export interface DecarbonizationScope3Input {
+  commodity: 'wheat_tonnes' | 'fpcm_milk_tonnes' | 'rapeseed_tonnes'
+  annualOutputTonnes: number
+  dieselLitersPerYear: number
+  hvo100SharePct: number
+  electricTractorKwhPerYear: number
+  gridEmissionFactorGCo2PerKwh: number
+  syntheticNitrogenKgPerYear: number
+  entericMethaneTonnesCo2e: number
+  purchasedFeedScope3TonnesCo2e: number
+  processorBonusEurPerTonne?: number
+}
+
+export interface DecarbonizationScope3Evaluation {
+  scope1TonnesCo2e: number
+  scope2TonnesCo2e: number
+  scope3TonnesCo2e: number
+  totalTonnesCo2e: number
+  carbonIntensityKgCo2ePerTonne: number
+  hvo100SavingsTonnesCo2e: number
+  eligibleForLowCarbonBonus: boolean
+  estimatedProcessorBonusEur: number
+  benchmarkCeilingKgPerTonne: number
+}
+
+const BENCHMARK_CEILING: Record<DecarbonizationScope3Input['commodity'], number> = {
+  wheat_tonnes: 420,
+  fpcm_milk_tonnes: 1050,
+  rapeseed_tonnes: 650,
+}
+
+export function evaluateDecarbonizationScope3(input: DecarbonizationScope3Input): DecarbonizationScope3Evaluation {
+  const hvoShare = Math.max(0, Math.min(100, input.hvo100SharePct)) / 100
+  const fossilDieselL = input.dieselLitersPerYear * (1 - hvoShare)
+  const hvoL = input.dieselLitersPerYear * hvoShare
+  // Standard diesel 2.68 kg CO2e/L; HVO100 ~0.32 kg CO2e/L (~88% reduction)
+  const dieselCo2eT = (fossilDieselL * 2.68 + hvoL * 0.32) / 1000
+  const hvo100SavingsTonnesCo2e = Number(((hvoL * (2.68 - 0.32)) / 1000).toFixed(2))
+
+  // IPCC Tier 1 direct + indirect N2O from synthetic N: ~1.325% N->N2O-N * 44/28 * GWP273 ~= 5.68 kg CO2e / kg N
+  const syntheticN2oT = (Math.max(0, input.syntheticNitrogenKgPerYear) * 5.68) / 1000
+  const scope1TonnesCo2e = Number((dieselCo2eT + syntheticN2oT + Math.max(0, input.entericMethaneTonnesCo2e)).toFixed(2))
+
+  // Scope 2: grid electricity
+  const scope2TonnesCo2e = Number(((Math.max(0, input.electricTractorKwhPerYear) * Math.max(0, input.gridEmissionFactorGCo2PerKwh)) / 1_000_000).toFixed(2))
+
+  // Scope 3: fertilizer manufacturing (~4.2 kg CO2e / kg synthetic N) + purchased feed
+  const fertMfgT = (Math.max(0, input.syntheticNitrogenKgPerYear) * 4.2) / 1000
+  const scope3TonnesCo2e = Number((fertMfgT + Math.max(0, input.purchasedFeedScope3TonnesCo2e)).toFixed(2))
+
+  const totalTonnesCo2e = Number((scope1TonnesCo2e + scope2TonnesCo2e + scope3TonnesCo2e).toFixed(2))
+  const outputT = Math.max(0.1, input.annualOutputTonnes)
+  const carbonIntensityKgCo2ePerTonne = Number(((totalTonnesCo2e * 1000) / outputT).toFixed(1))
+  const benchmarkCeilingKgPerTonne = BENCHMARK_CEILING[input.commodity]
+  const eligibleForLowCarbonBonus = carbonIntensityKgCo2ePerTonne <= benchmarkCeilingKgPerTonne
+  const estimatedProcessorBonusEur = eligibleForLowCarbonBonus
+    ? Number((outputT * (input.processorBonusEurPerTonne ?? 12)).toFixed(2))
+    : 0
+
+  return {
+    scope1TonnesCo2e,
+    scope2TonnesCo2e,
+    scope3TonnesCo2e,
+    totalTonnesCo2e,
+    carbonIntensityKgCo2ePerTonne,
+    hvo100SavingsTonnesCo2e,
+    eligibleForLowCarbonBonus,
+    estimatedProcessorBonusEur,
+    benchmarkCeilingKgPerTonne,
+  }
+}
