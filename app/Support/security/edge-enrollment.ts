@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { createHash, createPrivateKey, createPublicKey, randomBytes, sign, verify } from 'node:crypto'
 import { opsKvDelete, opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
+import { appendHoldingKeyTransparency } from './shamir-key-transparency'
 
 /**
  * Zero-Trust Edge Hardware Onboarding & Dual-Key Rotation (SQLite-backed).
@@ -111,6 +112,8 @@ export function enrollEdgeDevice(
   let fingerprintSha256: string
   try {
     const pub = createPublicKey(input.publicKeyPem)
+    if (pub.asymmetricKeyType !== 'ed25519')
+      return { ok: false, reason: 'unsupported_key_type' }
     const msg = Buffer.from(`openfarming-edge-enroll:v1:${cleanToken}:${deviceId}`, 'utf8')
     const sig = Buffer.from(input.challengeSignatureBase64Url, 'base64url')
     if (!verify(null, msg, pub, sig))
@@ -142,6 +145,13 @@ export function enrollEdgeDevice(
     revokedAt: null,
   }
   opsKvSet(DEV_NS, deviceId, record, null, nowMs)
+  appendHoldingKeyTransparency({
+    farmId: boot.farmId,
+    deviceId,
+    publicKeyMaterial: fingerprintSha256,
+    action: 'register',
+    actor: `edge_enroll:${deviceId}`,
+  })
   return { ok: true, device: record }
 }
 
@@ -160,6 +170,9 @@ export function rotateEdgeDeviceKey(
 
   let fingerprintSha256: string
   try {
+    const pub = createPublicKey(newPublicKeyPem)
+    if (pub.asymmetricKeyType !== 'ed25519')
+      return { ok: false, reason: 'unsupported_key_type' }
     fingerprintSha256 = computeEdgeKeyFingerprint(newPublicKeyPem)
   }
   catch {
@@ -176,6 +189,13 @@ export function rotateEdgeDeviceKey(
     rotatedAt: new Date(nowMs).toISOString(),
   }
   opsKvSet(DEV_NS, deviceId, updated, null, nowMs)
+  appendHoldingKeyTransparency({
+    farmId,
+    deviceId,
+    publicKeyMaterial: fingerprintSha256,
+    action: 'rotate',
+    actor: `edge_rotate:${deviceId}`,
+  })
   return { ok: true, device: updated }
 }
 
@@ -226,6 +246,13 @@ export function revokeEdgeDevice(farmId: number, deviceId: string, nowMs = Date.
     previousKeyGraceUntil: null,
     revokedAt: new Date(nowMs).toISOString(),
   } satisfies EnrolledEdgeDevice, null, nowMs)
+  appendHoldingKeyTransparency({
+    farmId,
+    deviceId,
+    publicKeyMaterial: current.fingerprintSha256,
+    action: 'revoke',
+    actor: `edge_revoke:${deviceId}`,
+  })
   return true
 }
 

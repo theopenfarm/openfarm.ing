@@ -1,4 +1,5 @@
 import type { PrescriptionProductKind, PrescriptionSafetyVerdict, PrescriptionZone, SignedIsoxmlManifest } from './prescriptions'
+import { createPrivateKey, createPublicKey } from 'node:crypto'
 import { generateC2KeyPair } from '../security/c2-integrity'
 import { signIsoxmlPrescription, validateAgronomicSafetyClamps } from './prescriptions'
 
@@ -127,12 +128,40 @@ export function generateSignedIsoxmlBundle(
     })),
   }
 
-  let privateKeyPem = input.privateKeyPem
-  let ephemeralPublicKeyPem: string | undefined
-  if (!privateKeyPem) {
+  let privateKeyPem = input.privateKeyPem?.trim() || String(process.env.OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM ?? '').trim()
+  let signingPublicKeyPem: string | undefined
+  if (privateKeyPem) {
+    try {
+      signingPublicKeyPem = createPublicKey(createPrivateKey(privateKeyPem))
+        .export({ type: 'spki', format: 'pem' })
+        .toString()
+    }
+    catch {
+      return {
+        ok: false,
+        safety: {
+          ...safety,
+          allowed: false,
+          violations: [...safety.violations, 'Configured ISOXML Ed25519 signing key is invalid.'],
+        },
+      }
+    }
+  }
+  else {
+    const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
+    if (isProd) {
+      return {
+        ok: false,
+        safety: {
+          ...safety,
+          allowed: false,
+          violations: [...safety.violations, 'OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM is required in production.'],
+        },
+      }
+    }
     const pair = generateC2KeyPair()
     privateKeyPem = pair.privateKeyPem
-    ephemeralPublicKeyPem = pair.publicKeyPem
+    signingPublicKeyPem = pair.publicKeyPem
   }
 
   const signed = signIsoxmlPrescription({
@@ -150,7 +179,7 @@ export function generateSignedIsoxmlBundle(
     taskDataXml,
     geoJson,
     manifest: signed.manifest,
-    ...(ephemeralPublicKeyPem ? { publicKeyPem: ephemeralPublicKeyPem } : {}),
+    ...(signingPublicKeyPem ? { publicKeyPem: signingPublicKeyPem } : {}),
     safety: signed.safety,
   }
 }

@@ -8,6 +8,7 @@ import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrig
 import { lockHoldingCommitment, revealHoldingCommitment } from '../../Support/security/commit-reveal-lock'
 import { signEdgeEntitlement, verifyEdgeEntitlement } from '../../Support/security/edge-entitlements'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { evaluateInsuranceActuarialPosture } from '../../Support/security/insurance-actuarial'
 import { buildHoldingAuditMerkleAnchor } from '../../Support/security/merkle-audit'
 import { evaluateHoldingIpAccess, evaluateLoginAnomaly, resolveRightmostUntrustedIp } from '../../Support/security/network-threat-guard'
@@ -144,24 +145,71 @@ export const EdgeEntitlementAction = new Action({
     const body = getBody(request)
     if (String(body.operation ?? 'sign') === 'verify') {
       const res = verifyEdgeEntitlement(String(body.token ?? ''), {
+        expectedFarmId: scoped.farmId,
         expectedHardwareId: body.expectedHardwareId ? String(body.expectedHardwareId) : undefined,
         requiredFeature: body.requiredFeature ? String(body.requiredFeature) : undefined,
       })
       return Response.json({ ok: true, data: res }, { headers: scoped.headers })
     }
 
+    const ALLOWED_EDGE_FEATURES = new Set([
+      'herding',
+      'perimeter_patrol',
+      'thermal_rescue',
+      'fence_monitor',
+      'weather_telemetry',
+      'island_mode',
+      'agronomy_scouting',
+    ])
+    const ALLOWED_TIERS = new Set(['starter', 'pro', 'cooperative'])
+    const requestedTier = String(body.tier ?? 'pro')
+    const tier = (ALLOWED_TIERS.has(requestedTier) ? requestedTier : 'pro') as 'starter' | 'pro' | 'cooperative' | 'enterprise'
+    const rawFeatures = Array.isArray(body.features)
+      ? body.features.map(f => String(f).trim()).filter(f => ALLOWED_EDGE_FEATURES.has(f))
+      : ['herding', 'perimeter_patrol']
+    const features = rawFeatures.length > 0 ? [...new Set(rawFeatures)].slice(0, 16) : ['herding', 'perimeter_patrol']
+
+    const rawValidDays = Number(body.validDays ?? 90)
+    const validDays = Number.isFinite(rawValidDays) ? Math.max(1, Math.min(365, Math.floor(rawValidDays))) : 90
+    const hardwareId = String(body.hardwareId ?? 'dock-01').trim().slice(0, 64)
+    if (!hardwareId) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'invalid_hardware_id',
+        title: 'Invalid hardwareId',
+        detail: 'Provide a non-empty hardwareId for edge entitlement minting.',
+      })
+    }
+
     const now = Date.now()
-    const validDays = Math.max(1, Math.min(365, Number(body.validDays ?? 90)))
     const payload = {
       farmId: scoped.farmId,
-      hardwareId: String(body.hardwareId ?? 'dock-01'),
-      tier: (body.tier ?? 'pro') as 'starter' | 'pro' | 'cooperative' | 'enterprise',
-      features: Array.isArray(body.features) ? body.features.map(String) : ['herding', 'perimeter_patrol'],
+      hardwareId,
+      tier,
+      features,
       issuedAt: new Date(now).toISOString(),
       expiresAt: new Date(now + validDays * 86_400_000).toISOString(),
       issuer: 'openfarm.ing',
     }
-    const token = signEdgeEntitlement(payload)
+    let token: string
+    try {
+      token = signEdgeEntitlement(payload)
+    }
+    catch (err) {
+      return openFarmProblemResponse({
+        status: 503,
+        code: 'entitlement_signing_unavailable',
+        title: 'Edge entitlement signing key unavailable',
+        detail: err instanceof Error ? err.message : 'Entitlement signing key not configured.',
+      })
+    }
+    recordHoldingAudit(scoped.farmId, {
+      actor: String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`)),
+      action: 'security.edge_entitlement_minted',
+      target: hardwareId,
+      outcome: 'allow',
+      metadata: { tier, features, validDays },
+    })
     return Response.json({ ok: true, data: { token, payload } }, { status: 201, headers: scoped.headers })
   },
 })
@@ -190,9 +238,9 @@ export const CommitRevealAction = new Action({
       })
       if (!res.ok) {
         return openFarmProblemResponse({
-          status: 404,
-          code: 'commitment_not_found',
-          title: 'Commitment record not found',
+          status: res.alreadyRevealed ? 409 : 404,
+          code: res.alreadyRevealed ? 'commitment_already_revealed' : 'commitment_not_found',
+          title: res.alreadyRevealed ? 'Commitment already revealed' : 'Commitment record not found',
           detail: res.error ?? 'Unknown commitment.',
         })
       }
@@ -216,6 +264,8 @@ export const InsuranceActuarialAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('security-insurance-actuarial', 60).per('minute')
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
     if (!scoped.ok) return scoped.response

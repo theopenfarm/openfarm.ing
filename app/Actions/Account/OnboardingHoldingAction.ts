@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import Farm from '../../Models/Farm'
@@ -11,7 +12,7 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Au
 
 function makeSlug(name: string): string {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 56) || 'holding'
-  return `${base}-${Math.random().toString(36).slice(2, 6)}`
+  return `${base}-${randomBytes(4).toString('hex')}`
 }
 
 /**

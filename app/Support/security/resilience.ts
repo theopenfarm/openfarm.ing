@@ -200,7 +200,9 @@ export function canRolePerformSecurityAction(input: {
   const now = input.now ?? new Date()
   if (input.accessExpiresAt) {
     const exp = new Date(input.accessExpiresAt).getTime()
-    if (Number.isFinite(exp) && now.getTime() > exp)
+    if (!Number.isFinite(exp))
+      return { allowed: false, reason: 'Malformed access expiry timestamp.' }
+    if (now.getTime() > exp)
       return { allowed: false, reason: 'Seasonal or contractor holding access has expired.' }
   }
   const permitted = ROLE_CAPABILITIES[input.role]?.has(input.action) ?? false
@@ -317,7 +319,8 @@ export function buildIslandModeSnapshot(
 }
 
 export function verifyIslandModeSnapshot(snapshot: IslandModeSnapshot, publicKeyPem?: string, now = new Date()): boolean {
-  if (now.getTime() > new Date(snapshot.expiresAt).getTime())
+  const expMs = new Date(snapshot.expiresAt).getTime()
+  if (!Number.isFinite(expMs) || now.getTime() > expMs)
     return false
   const body = {
     version: snapshot.version,

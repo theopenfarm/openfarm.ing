@@ -43,8 +43,9 @@ export function buildAuditMerkleTree(items: readonly string[]): { root: string, 
     const next: string[] = []
     for (let i = 0; i < cur.length; i += 2) {
       const left = cur[i]!
-      const right = cur[i + 1] ?? left
-      next.push(hashPair(left, right))
+      const right = cur[i + 1]
+      // RFC 6962 odd-node promotion avoids duplicate-leaf second-preimage malleability
+      next.push(right !== undefined ? hashPair(left, right) : left)
     }
     layers.push(next)
     cur = next
@@ -54,7 +55,7 @@ export function buildAuditMerkleTree(items: readonly string[]): { root: string, 
 
 export function createInclusionProof(items: readonly string[], leafIndex: number): HoldingMerkleProof {
   const tree = buildAuditMerkleTree(items)
-  if (leafIndex < 0 || leafIndex >= tree.leafCount) {
+  if (!Number.isInteger(leafIndex) || leafIndex < 0 || leafIndex >= tree.leafCount) {
     throw new RangeError(`Leaf index ${leafIndex} out of bounds for ${tree.leafCount} items`)
   }
   const steps: MerkleStep[] = []
@@ -62,8 +63,10 @@ export function createInclusionProof(items: readonly string[], leafIndex: number
   for (let layerIdx = 0; layerIdx < tree.layers.length - 1; layerIdx++) {
     const layer = tree.layers[layerIdx]!
     const isRight = idx % 2 === 1
-    const siblingIdx = isRight ? idx - 1 : Math.min(idx + 1, layer.length - 1)
-    steps.push({ position: isRight ? 'left' : 'right', hash: layer[siblingIdx]! })
+    const siblingIdx = isRight ? idx - 1 : idx + 1
+    if (siblingIdx >= 0 && siblingIdx < layer.length) {
+      steps.push({ position: isRight ? 'left' : 'right', hash: layer[siblingIdx]! })
+    }
     idx = Math.floor(idx / 2)
   }
   return {
@@ -75,15 +78,33 @@ export function createInclusionProof(items: readonly string[], leafIndex: number
   }
 }
 
+const HEX64_RE = /^[0-9a-f]{64}$/i
+
 export function verifyInclusionProof(item: string, proof: HoldingMerkleProof): boolean {
+  if (
+    !proof
+    || !Number.isInteger(proof.leafCount)
+    || proof.leafCount <= 0
+    || !Number.isInteger(proof.leafIndex)
+    || proof.leafIndex < 0
+    || proof.leafIndex >= proof.leafCount
+    || !Array.isArray(proof.steps)
+    || proof.steps.length > 64
+    || !HEX64_RE.test(proof.leafHash)
+    || !HEX64_RE.test(proof.root)
+  ) {
+    return false
+  }
   let computed = hashLeaf(item)
-  if (computed !== proof.leafHash) return false
+  if (computed !== proof.leafHash.toLowerCase()) return false
   for (const step of proof.steps) {
+    if ((step.position !== 'left' && step.position !== 'right') || !HEX64_RE.test(step.hash))
+      return false
     computed = step.position === 'left'
       ? hashPair(step.hash, computed)
       : hashPair(computed, step.hash)
   }
-  return computed === proof.root
+  return computed === proof.root.toLowerCase()
 }
 
 export function buildHoldingAuditMerkleAnchor(farmId: number, limit = 100): {

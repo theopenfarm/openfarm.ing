@@ -5,6 +5,7 @@ import type { SoilTexture } from '../../Support/agronomy/soil-lab'
 import type { LivestockSpecies } from '../../Support/herding/thermal-welfare'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import Field from '../../Models/Field'
 import { buildAgriculturalDamageClaim } from '../../Support/agronomy/damage-claim'
 import { buildGroundedFarmBriefing } from '../../Support/agronomy/farm-copilot'
 import { listHarvestLots, recordHarvestLotEvent, verifyHarvestLot } from '../../Support/agronomy/lot-traceability'
@@ -128,6 +129,8 @@ export const GroundedBriefingAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('agronomy-briefing', 60).per('minute')
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:read')
     if (!scoped.ok)
@@ -262,6 +265,29 @@ export const HarvestLotRecordAction = new Action({
       return Response.json({ ok: false, message: 'Provide lotCode.' }, { status: 422, headers: scoped.headers })
     }
 
+    const requestedFieldId = Number(body.fieldId ?? request.get('field_id') ?? 0)
+    if (!Number.isSafeInteger(requestedFieldId) || requestedFieldId <= 0) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/sustainability?farm=${scoped.farmId}&e=lot`, request)
+      return Response.json({ ok: false, message: 'Provide a valid owned fieldId.' }, { status: 422, headers: scoped.headers })
+    }
+    let verifiedFieldId = requestedFieldId
+    try {
+      const ownedField = await Field.where('id', requestedFieldId).where('farm_id', scoped.farmId).first() as any
+      if (!ownedField?.id) {
+        if (wantsHtml(request))
+          return seeOther(`/dashboard/sustainability?farm=${scoped.farmId}&e=lot`, request)
+        return Response.json({ ok: false, message: 'Field not found on this holding.' }, { status: 404, headers: scoped.headers })
+      }
+      verifiedFieldId = Number(ownedField.id)
+    }
+    catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      const isTestMissingTable = (process.env.NODE_ENV === 'test' || process.env.APP_ENV === 'test') && /no such table/i.test(msg)
+      if (!isTestMissingTable)
+        throw err
+    }
+
     const tonnesRaw = body.tonnes ?? request.get('tonnes')
     const moistureRaw = body.moisturePct ?? request.get('moisture_pct')
     const siloRaw = body.siloId ?? request.get('silo_id')
@@ -271,7 +297,7 @@ export const HarvestLotRecordAction = new Action({
     const event = recordHarvestLotEvent({
       farmId: scoped.farmId,
       lotCode,
-      fieldId: Number(body.fieldId ?? request.get('field_id') ?? 1),
+      fieldId: verifiedFieldId,
       stage: (body.stage ?? request.get('stage') ?? 'harvest') as LotStage,
       crop: String(body.crop ?? request.get('crop') ?? 'Winter Wheat'),
       variety: varietyRaw ? String(varietyRaw) : undefined,
@@ -279,7 +305,8 @@ export const HarvestLotRecordAction = new Action({
       moisturePct: moistureRaw !== undefined && moistureRaw !== '' ? Number(moistureRaw) : undefined,
       siloId: siloRaw ? String(siloRaw) : undefined,
       buyerRef: buyerRaw ? String(buyerRaw) : undefined,
-      timestampIso: body.timestampIso ? String(body.timestampIso) : undefined,
+      // Always evaluate harvest PHI lockouts against server UTC time
+      timestampIso: new Date().toISOString(),
     })
     if (wantsHtml(request))
       return seeOther(`/dashboard/sustainability?farm=${scoped.farmId}&ok=lot_recorded`, request)

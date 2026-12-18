@@ -34,9 +34,15 @@ export interface HarvestLotEvent {
 }
 
 const NS = 'eu178_lot_chain'
+const MAX_LOT_EVENTS = 250
+const MAX_FUTURE_SKEW_MS = 5 * 60_000
+
+export function normalizeLotCode(lotCode: string): string {
+  return lotCode.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '').slice(0, 48)
+}
 
 function keyFor(farmId: number, lotCode: string): string {
-  return `${farmId}::${lotCode.trim().toUpperCase()}`
+  return `${farmId}::${normalizeLotCode(lotCode)}`
 }
 
 function hashEvent(body: Omit<HarvestLotEvent, 'eventHash'>): string {
@@ -56,17 +62,23 @@ export function recordHarvestLotEvent(input: {
   buyerRef?: string
   timestampIso?: string
 }): HarvestLotEvent {
-  const lotCode = input.lotCode.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '').slice(0, 48)
+  const lotCode = normalizeLotCode(input.lotCode)
   if (!lotCode)
     throw new Error('Invalid lotCode')
 
-  const timestamp = input.timestampIso && Number.isFinite(Date.parse(input.timestampIso))
-    ? new Date(Date.parse(input.timestampIso)).toISOString()
-    : new Date().toISOString()
+  const nowMs = Date.now()
+  let parsedMs = input.timestampIso ? Date.parse(input.timestampIso) : nowMs
+  if (!Number.isFinite(parsedMs) || parsedMs > nowMs + MAX_FUTURE_SKEW_MS) {
+    // Never allow callers to back-date into the future to evade an active PHI lockout
+    parsedMs = nowMs
+  }
+  const timestamp = new Date(parsedMs).toISOString()
 
   const clearance = checkFieldEntryClearance(input.farmId, input.fieldId, 'harvest', timestamp)
   const key = keyFor(input.farmId, lotCode)
   const list = opsKvGet<HarvestLotEvent[]>(NS, key) ?? []
+  if (list.length >= MAX_LOT_EVENTS)
+    throw new RangeError(`Lot ${lotCode} reached maximum of ${MAX_LOT_EVENTS} traceability events`)
   const prev = list[list.length - 1]
   // Quarantine is sticky across the lot chain: a lot harvested during an active PHI
   // must never silently become cleared_for_sale at silo intake or buyer delivery.
@@ -112,8 +124,11 @@ export function verifyHarvestLot(farmId: number, lotCode: string): {
   tipHash: string | null
   events: HarvestLotEvent[]
 } {
-  const clean = lotCode.trim().toUpperCase()
-  const events = opsKvGet<HarvestLotEvent[]>(NS, keyFor(farmId, clean)) ?? []
+  const clean = normalizeLotCode(lotCode)
+  const events = clean ? (opsKvGet<HarvestLotEvent[]>(NS, keyFor(farmId, clean)) ?? []) : []
+  if (events.length === 0) {
+    return { valid: false, steps: 0, lotCode: clean, saleStatus: 'unknown', tipHash: null, events: [] }
+  }
   for (let i = 0; i < events.length; i++) {
     const item = events[i]
     if (!item)

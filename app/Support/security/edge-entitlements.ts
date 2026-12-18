@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { generateKeyPairSync, sign, verify } from 'node:crypto'
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto'
 
 /**
  * Offline Ed25519 Edge Capability Entitlements for Air-Gapped Drones, Docks & Gateways.
@@ -17,7 +17,21 @@ export interface EdgeEntitlementPayload {
 
 let ephemeralKeyPair: { publicKeyPem: string, privateKeyPem: string } | null = null
 
+function isProductionEnv(): boolean {
+  return process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
+}
+
 export function getHoldingEntitlementKeyPair(): { publicKeyPem: string, privateKeyPem: string } {
+  const envPriv = String(process.env.OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM ?? '').trim()
+  if (envPriv) {
+    const privObj = createPrivateKey(envPriv)
+    const envPub = String(process.env.OPENFARM_ENTITLEMENT_PUBLIC_KEY_PEM ?? '').trim()
+    const publicKeyPem = envPub || createPublicKey(privObj).export({ type: 'spki', format: 'pem' }).toString()
+    return { publicKeyPem, privateKeyPem: envPriv }
+  }
+  if (isProductionEnv()) {
+    throw new Error('OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM must be configured in production.')
+  }
   if (!ephemeralKeyPair) {
     const { publicKey, privateKey } = generateKeyPairSync('ed25519')
     ephemeralKeyPair = {
@@ -39,7 +53,7 @@ export function signEdgeEntitlement(payload: EdgeEntitlementPayload, privateKeyP
 
 export function verifyEdgeEntitlement(
   token: string,
-  options: { publicKeyPem?: string, expectedHardwareId?: string, requiredFeature?: string, nowMs?: number } = {},
+  options: { publicKeyPem?: string, expectedFarmId?: number, expectedHardwareId?: string, requiredFeature?: string, nowMs?: number } = {},
 ): {
   valid: boolean
   payload?: EdgeEntitlementPayload
@@ -49,7 +63,27 @@ export function verifyEdgeEntitlement(
   const parts = token.trim().split('.')
   if (parts.length !== 3) return { valid: false, reason: 'malformed_token' }
   const [h, b, s] = parts
-  const pub = options.publicKeyPem ?? getHoldingEntitlementKeyPair().publicKeyPem
+
+  let header: { alg?: unknown, typ?: unknown }
+  try {
+    header = JSON.parse(Buffer.from(h!, 'base64url').toString('utf8')) as { alg?: unknown, typ?: unknown }
+  }
+  catch {
+    return { valid: false, reason: 'malformed_header' }
+  }
+  if (header.alg !== 'Ed25519' || header.typ !== 'OF-EDGE-ENTITLEMENT-V1') {
+    return { valid: false, reason: 'invalid_header' }
+  }
+
+  let pub = options.publicKeyPem?.trim() || String(process.env.OPENFARM_ENTITLEMENT_PUBLIC_KEY_PEM ?? '').trim()
+  if (!pub) {
+    try {
+      pub = getHoldingEntitlementKeyPair().publicKeyPem
+    }
+    catch {
+      return { valid: false, reason: 'missing_verification_key' }
+    }
+  }
 
   let sigOk = false
   try {
@@ -67,11 +101,17 @@ export function verifyEdgeEntitlement(
   catch {
     return { valid: false, reason: 'malformed_payload' }
   }
+  if (!payload || typeof payload !== 'object' || !Array.isArray(payload.features)) {
+    return { valid: false, reason: 'malformed_payload' }
+  }
 
   const nowMs = options.nowMs ?? Date.now()
   const expMs = Date.parse(payload.expiresAt)
   if (!Number.isFinite(expMs) || nowMs >= expMs) {
     return { valid: false, payload, daysRemaining: 0, reason: 'expired' }
+  }
+  if (options.expectedFarmId !== undefined && Number(payload.farmId) !== options.expectedFarmId) {
+    return { valid: false, payload, reason: 'farm_mismatch' }
   }
   if (options.expectedHardwareId && payload.hardwareId !== options.expectedHardwareId) {
     return { valid: false, payload, reason: 'hardware_mismatch' }

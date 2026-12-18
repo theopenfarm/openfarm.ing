@@ -35,10 +35,10 @@ export function evaluateHoldingAbac(req: HoldingAbacRequest): HoldingAbacVerdict
   }
   if (req.subject.role === 'contractor') {
     const hour = req.localHour24 ?? 12
-    if (hour < 6 || hour >= 22) {
+    if (!Number.isFinite(hour) || hour < 0 || hour >= 24 || hour < 6 || hour >= 22) {
       return { allowed: false, matchedRuleId: 'deny-contractor-night-hours', reason: 'Contractor write/read outside 06:00-22:00 operating window denied.' }
     }
-    if (req.subject.insideGeofence === false) {
+    if (req.subject.insideGeofence !== true) {
       return { allowed: false, matchedRuleId: 'deny-contractor-outside-geofence', reason: 'Contractor request outside authorized holding geofence denied.' }
     }
   }

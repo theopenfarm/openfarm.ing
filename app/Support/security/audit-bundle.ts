@@ -35,12 +35,19 @@ export interface SignedComplianceBundle {
 
 let cachedKeyPair: { publicKey: string, privateKey: string } | null = null
 
+function isProductionEnv(): boolean {
+  return process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
+}
+
 function signingKeys(): { publicKey: string, privateKey: string } {
   const envPriv = String(process.env.OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM ?? '').trim()
   if (envPriv) {
     const privObj = createPrivateKey(envPriv)
     const pubPem = createPublicKey(privObj).export({ type: 'spki', format: 'pem' }).toString()
     return { publicKey: pubPem, privateKey: envPriv }
+  }
+  if (isProductionEnv()) {
+    throw new Error('OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM is required in production.')
   }
   if (!cachedKeyPair) {
     cachedKeyPair = generateKeyPairSync('ed25519', {
@@ -122,15 +129,24 @@ export function verifySignedComplianceBundle(
   if (expectedRoot !== bundle.rootSha256)
     return { valid: false, reason: 'Bundle root SHA-256 mismatch.' }
 
-  const verifyKey = trustedPublicKeyPem ?? process.env.OPENFARM_AUDIT_SIGNING_PUBLIC_KEY_PEM ?? bundle.publicKeyPem
-  if (trustedPublicKeyPem && bundle.publicKeyPem.trim() !== trustedPublicKeyPem.trim())
+  const pinnedPub = trustedPublicKeyPem?.trim() || String(process.env.OPENFARM_AUDIT_SIGNING_PUBLIC_KEY_PEM ?? '').trim()
+  if (isProductionEnv() && !pinnedPub)
+    return { valid: false, reason: 'No trusted audit signing public key configured in production.' }
+
+  const verifyKey = pinnedPub || bundle.publicKeyPem
+  if (pinnedPub && bundle.publicKeyPem.trim() !== pinnedPub)
     return { valid: false, reason: 'Bundle public key does not match trusted authority key.' }
 
-  const sigOk = verify(
-    null,
-    Buffer.from(bundle.rootSha256, 'utf8'),
-    verifyKey,
-    Buffer.from(bundle.signatureBase64, 'base64'),
-  )
-  return sigOk ? { valid: true } : { valid: false, reason: 'Ed25519 signature invalid.' }
+  try {
+    const sigOk = verify(
+      null,
+      Buffer.from(bundle.rootSha256, 'utf8'),
+      verifyKey,
+      Buffer.from(bundle.signatureBase64, 'base64'),
+    )
+    return sigOk ? { valid: true } : { valid: false, reason: 'Ed25519 signature invalid.' }
+  }
+  catch {
+    return { valid: false, reason: 'Invalid Ed25519 public key or signature encoding.' }
+  }
 }

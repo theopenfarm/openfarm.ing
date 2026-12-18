@@ -132,9 +132,10 @@ export const LoneWorkerAction = new Action({
       return Response.json({ ok: true, data: evaluateLoneWorkerCheckIns(scoped.farmId) }, { headers: scoped.headers })
     }
 
+    const authenticatedActor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
     const started = startLoneWorkerSession({
       farmId: scoped.farmId,
-      workerId: String(body.workerId ?? scoped.actor.email ?? scoped.actor.userId),
+      workerId: authenticatedActor,
       taskType: (body.taskType ?? 'forestry_chainsaw') as SoloTaskType,
       locationLabel: String(body.locationLabel ?? 'North Timber Lot'),
       checkInIntervalMinutes: body.checkInIntervalMinutes !== undefined ? Number(body.checkInIntervalMinutes) : 20,
@@ -182,7 +183,16 @@ export const BreakGlassManageAction = new Action({
 
     const body = getBody(request)
     const op = String(body.operation ?? 'request')
-    const actor = String(body.actorId ?? scoped.actor.email ?? scoped.actor.userId)
+    const actor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
+
+    if (op === 'approve' && scoped.actor.apiKeyId) {
+      return openFarmProblemResponse({
+        status: 403,
+        code: 'breakglass_human_approver_required',
+        title: 'Human approver required for break-glass elevation',
+        detail: 'Machine API keys cannot approve JIT break-glass privilege elevations.',
+      })
+    }
 
     const result = op === 'approve'
       ? approveHoldingBreakGlass(scoped.farmId, String(body.grantId ?? ''), actor)
@@ -195,7 +205,7 @@ export const BreakGlassManageAction = new Action({
             reason: String(body.reason ?? ''),
             ticketId: body.ticketId ? String(body.ticketId) : null,
             ttlSeconds: body.ttlSeconds !== undefined ? Number(body.ttlSeconds) : 900,
-            requireDualApproval: body.requireDualApproval !== false,
+            requireDualApproval: true,
           })
 
     if (!result.ok) {
@@ -262,11 +272,12 @@ export const AiActDecisionRecordAction = new Action({
       return scoped.response
 
     const body = getBody(request)
+    const authActor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
     if (String(body.operation ?? 'record') === 'review') {
       const reviewed = reviewAiActDecision({
         farmId: scoped.farmId,
         decisionId: String(body.decisionId ?? ''),
-        reviewer: String(body.reviewer ?? scoped.actor.email ?? scoped.actor.userId),
+        reviewer: authActor,
         verdict: body.verdict === 'overridden' ? 'overridden' : 'approved',
         note: body.note ? String(body.note) : undefined,
       })
@@ -320,6 +331,7 @@ export const ConsentLedgerAction = new Action({
       return Response.json({ ok: true, data: state }, { headers: scoped.headers })
     }
 
+    const consentActor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
     const entry = recordHoldingConsent({
       farmId: scoped.farmId,
       subjectId: String(body.subjectId ?? 'neighbor-1'),
@@ -327,7 +339,7 @@ export const ConsentLedgerAction = new Action({
       policyVersion: String(body.policyVersion ?? '2026.1'),
       policyTextHash: String(body.policyTextHash ?? 'sha256:policy-2026-1'),
       granted: Boolean(body.granted),
-      actor: String(body.actor ?? scoped.actor.email ?? scoped.actor.userId),
+      actor: consentActor,
     })
     return Response.json({ ok: true, data: entry }, { status: 201, headers: scoped.headers })
   },

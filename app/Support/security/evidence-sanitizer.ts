@@ -79,22 +79,30 @@ export function stripJpegExif(bytes: Uint8Array): { bytes: Uint8Array, strippedS
       out.push(bytes.subarray(offset))
       break
     }
-    const marker = bytes[offset + 1] ?? 0
+    // Skip ITU-T T.81 consecutive 0xFF fill bytes before marker code
+    let markerPos = offset + 1
+    while (markerPos < bytes.length && bytes[markerPos] === 0xFF)
+      markerPos++
+    if (markerPos >= bytes.length) {
+      out.push(bytes.subarray(offset))
+      break
+    }
+    const marker = bytes[markerPos] ?? 0
     if (marker === 0xDA || marker === 0xD9) {
       out.push(bytes.subarray(offset))
       break
     }
     if (marker === 0x00 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD8)) {
-      out.push(bytes.subarray(offset, offset + 2))
-      offset += 2
+      out.push(bytes.subarray(offset, markerPos + 1))
+      offset = markerPos + 1
       continue
     }
-    if (offset + 3 >= bytes.length) {
+    if (markerPos + 2 >= bytes.length) {
       out.push(bytes.subarray(offset))
       break
     }
-    const segLen = ((bytes[offset + 2] ?? 0) << 8) | (bytes[offset + 3] ?? 0)
-    const nextOffset = offset + 2 + segLen
+    const segLen = ((bytes[markerPos + 1] ?? 0) << 8) | (bytes[markerPos + 2] ?? 0)
+    const nextOffset = markerPos + 1 + segLen
     if (segLen < 2 || nextOffset > bytes.length) {
       out.push(bytes.subarray(offset))
       break
@@ -133,9 +141,13 @@ export function sanitizeFieldEvidenceBinary(
     }
   }
 
-  const scanText = Buffer.from(bytes.subarray(0, Math.min(bytes.length, 1024 * 1024))).toString('latin1')
-  const pdfActiveContent = detectedType === 'pdf' && /\/(?:JavaScript|JS|OpenAction|Launch|AA)\b/i.test(scanText)
-  const polyglotDetected = pdfActiveContent || (detectedType !== 'pdf' && POLYGLOT_RE.some(re => re.test(scanText)))
+  const headText = Buffer.from(bytes.subarray(0, Math.min(bytes.length, 1024 * 1024))).toString('latin1')
+  const tailText = bytes.length > 1024 * 1024
+    ? Buffer.from(bytes.subarray(Math.max(0, bytes.length - 1024 * 1024))).toString('latin1')
+    : ''
+  const pdfActiveRe = /\/(?:JavaScript|JS|OpenAction|Launch|AA)\b/i
+  const pdfActiveContent = detectedType === 'pdf' && (pdfActiveRe.test(headText) || (tailText.length > 0 && pdfActiveRe.test(tailText)))
+  const polyglotDetected = pdfActiveContent || (detectedType !== 'pdf' && POLYGLOT_RE.some(re => re.test(headText) || (tailText.length > 0 && re.test(tailText))))
   if (polyglotDetected) {
     return {
       allowed: false,

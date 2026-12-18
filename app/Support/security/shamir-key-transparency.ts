@@ -26,6 +26,26 @@ export interface HoldingKeyTransparencyEntry {
 }
 
 const NS_KT = 'holding_key_transparency'
+const MAX_SHAMIR_SECRET_BYTES = 4096
+const MAX_SHAMIR_SHARES = 32
+const MAX_KT_ENTRIES = 250
+
+interface KeyTransparencyLogState {
+  checkpoint: { epoch: number, entryHash: string } | null
+  entries: HoldingKeyTransparencyEntry[]
+}
+
+function loadKtState(farmId: number): KeyTransparencyLogState {
+  const raw = opsKvGet<KeyTransparencyLogState | HoldingKeyTransparencyEntry[]>(NS_KT, String(farmId))
+  if (!raw)
+    return { checkpoint: null, entries: [] }
+  if (Array.isArray(raw))
+    return { checkpoint: null, entries: raw }
+  return {
+    checkpoint: raw.checkpoint ?? null,
+    entries: Array.isArray(raw.entries) ? raw.entries : [],
+  }
+}
 
 function gfMul(a: number, b: number): number {
   let p = 0
@@ -59,10 +79,20 @@ function gfDiv(a: number, b: number): number {
 }
 
 export function splitHoldingRecoveryKey(secret: string, totalShares: number, threshold: number): HoldingShamirShare[] {
-  if (threshold < 2 || totalShares < threshold || totalShares > 255 || !secret) {
-    throw new RangeError('Shamir escrow requires non-empty secret and 2 <= threshold <= totalShares <= 255')
+  if (
+    !secret
+    || !Number.isInteger(threshold)
+    || !Number.isInteger(totalShares)
+    || threshold < 2
+    || totalShares < threshold
+    || totalShares > MAX_SHAMIR_SHARES
+  ) {
+    throw new RangeError(`Shamir escrow requires non-empty secret and integer 2 <= threshold <= totalShares <= ${MAX_SHAMIR_SHARES}`)
   }
   const bytes = Buffer.from(secret, 'utf8')
+  if (bytes.length > MAX_SHAMIR_SECRET_BYTES) {
+    throw new RangeError(`Shamir escrow secret exceeds maximum length of ${MAX_SHAMIR_SECRET_BYTES} bytes`)
+  }
   const out = Array.from({ length: totalShares }, () => Buffer.alloc(bytes.length))
   const coeffs = new Uint8Array(threshold)
 
@@ -81,7 +111,37 @@ export function splitHoldingRecoveryKey(secret: string, totalShares: number, thr
 
 export function combineHoldingRecoveryShares(shares: readonly HoldingShamirShare[]): string {
   if (shares.length < 2) throw new Error('At least 2 shares required')
-  const decoded = shares.map(s => ({ id: s.id, bytes: Buffer.from(s.dataHex, 'hex') }))
+  if (shares.length > MAX_SHAMIR_SHARES) throw new RangeError(`At most ${MAX_SHAMIR_SHARES} shares accepted`)
+  const seenIds = new Set<number>()
+  let requiredThreshold = 2
+  let expectedHexLen = -1
+  const decoded: Array<{ id: number, bytes: Buffer }> = []
+
+  for (const s of shares) {
+    if (!Number.isInteger(s.id) || s.id < 1 || s.id > 255)
+      throw new RangeError('Share IDs must be integers between 1 and 255')
+    if (seenIds.has(s.id))
+      throw new RangeError(`Duplicate share ID ${s.id}`)
+    seenIds.add(s.id)
+
+    if (typeof s.dataHex !== 'string' || s.dataHex.length === 0 || s.dataHex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(s.dataHex))
+      throw new RangeError('Share dataHex must be non-empty even-length hexadecimal')
+    if (s.dataHex.length > MAX_SHAMIR_SECRET_BYTES * 2)
+      throw new RangeError(`Share payload exceeds maximum ${MAX_SHAMIR_SECRET_BYTES} bytes`)
+    if (expectedHexLen === -1)
+      expectedHexLen = s.dataHex.length
+    else if (s.dataHex.length !== expectedHexLen)
+      throw new RangeError('All Shamir shares must have identical byte length')
+
+    if (typeof s.threshold === 'number' && Number.isInteger(s.threshold) && s.threshold >= 2)
+      requiredThreshold = Math.max(requiredThreshold, s.threshold)
+
+    decoded.push({ id: s.id, bytes: Buffer.from(s.dataHex, 'hex') })
+  }
+
+  if (decoded.length < requiredThreshold)
+    throw new RangeError(`Insufficient shares: received ${decoded.length}, threshold requires at least ${requiredThreshold}`)
+
   const len = decoded[0]!.bytes.length
   const out = Buffer.alloc(len)
 
@@ -113,25 +173,37 @@ export function appendHoldingKeyTransparency(input: {
   action: HoldingKeyTransparencyEntry['action']
   actor: string
 }): HoldingKeyTransparencyEntry {
-  const list = opsKvGet<HoldingKeyTransparencyEntry[]>(NS_KT, String(input.farmId)) ?? []
+  const state = loadKtState(input.farmId)
+  const list = state.entries
   const prev = list.length > 0 ? list[list.length - 1]! : null
+  const prevEpoch = prev?.epoch ?? state.checkpoint?.epoch ?? 0
+  const prevHash = prev?.entryHash ?? state.checkpoint?.entryHash ?? 'GENESIS'
   const publicKeySha256 = /^[a-f0-9]{64}$/i.test(input.publicKeyMaterial.trim())
     ? input.publicKeyMaterial.trim().toLowerCase()
     : createHash('sha256').update(input.publicKeyMaterial.trim(), 'utf8').digest('hex')
 
   const base: Omit<HoldingKeyTransparencyEntry, 'entryHash'> = {
-    epoch: (prev?.epoch ?? 0) + 1,
+    epoch: prevEpoch + 1,
     farmId: input.farmId,
     deviceId: input.deviceId.trim(),
     publicKeySha256,
     action: input.action,
     actor: input.actor.trim(),
     recordedAt: new Date().toISOString(),
-    previousEntryHash: prev?.entryHash ?? 'GENESIS',
+    previousEntryHash: prevHash,
   }
   const entry: HoldingKeyTransparencyEntry = { ...base, entryHash: hashKt(base) }
   list.push(entry)
-  opsKvSet(NS_KT, String(input.farmId), list.slice(-250), null)
+
+  let nextCheckpoint = state.checkpoint
+  let trimmed = list
+  if (list.length > MAX_KT_ENTRIES) {
+    const dropCount = list.length - MAX_KT_ENTRIES
+    const lastDropped = list[dropCount - 1]!
+    nextCheckpoint = { epoch: lastDropped.epoch, entryHash: lastDropped.entryHash }
+    trimmed = list.slice(dropCount)
+  }
+  opsKvSet(NS_KT, String(input.farmId), { checkpoint: nextCheckpoint, entries: trimmed }, null)
 
   recordHoldingAudit(input.farmId, {
     actor: entry.actor,
@@ -147,33 +219,55 @@ export function verifyHoldingKeyTransparency(
   farmId: number,
   trustedAnchor?: { epoch: number, entryHash: string },
 ): { valid: boolean, epochCount: number, latestEpoch: number, equivocationDetected: boolean } {
-  const list = opsKvGet<HoldingKeyTransparencyEntry[]>(NS_KT, String(farmId)) ?? []
-  let expectedPrev = 'GENESIS'
+  const state = loadKtState(farmId)
+  const list = state.entries
+  let expectedPrev = state.checkpoint?.entryHash ?? 'GENESIS'
+  let expectedEpoch = (state.checkpoint?.epoch ?? 0) + 1
   let equivocationDetected = false
+  let anchorVerified = !trustedAnchor
+
+  if (trustedAnchor && state.checkpoint && state.checkpoint.epoch === trustedAnchor.epoch) {
+    if (state.checkpoint.entryHash === trustedAnchor.entryHash)
+      anchorVerified = true
+    else
+      equivocationDetected = true
+  }
 
   for (let i = 0; i < list.length; i++) {
     const e = list[i]!
     const { entryHash, ...base } = e
-    if (e.epoch !== i + 1 || e.previousEntryHash !== expectedPrev || hashKt(base) !== entryHash) {
-      return { valid: false, epochCount: list.length, latestEpoch: list[list.length - 1]?.epoch ?? 0, equivocationDetected: true }
+    if (e.epoch !== expectedEpoch || e.previousEntryHash !== expectedPrev || hashKt(base) !== entryHash) {
+      return { valid: false, epochCount: list.length, latestEpoch: list[list.length - 1]?.epoch ?? state.checkpoint?.epoch ?? 0, equivocationDetected: true }
     }
-    if (trustedAnchor && e.epoch === trustedAnchor.epoch && e.entryHash !== trustedAnchor.entryHash) {
-      equivocationDetected = true
+    if (trustedAnchor && e.epoch === trustedAnchor.epoch) {
+      if (e.entryHash === trustedAnchor.entryHash)
+        anchorVerified = true
+      else
+        equivocationDetected = true
     }
     expectedPrev = entryHash
+    expectedEpoch++
   }
+
+  const latestEpoch = list[list.length - 1]?.epoch ?? state.checkpoint?.epoch ?? 0
+  if (trustedAnchor && !anchorVerified) {
+    if (trustedAnchor.epoch > latestEpoch || trustedAnchor.epoch >= (state.checkpoint?.epoch ?? 0)) {
+      equivocationDetected = true
+    }
+  }
+
   return {
-    valid: !equivocationDetected,
+    valid: !equivocationDetected && anchorVerified,
     epochCount: list.length,
-    latestEpoch: list[list.length - 1]?.epoch ?? 0,
+    latestEpoch,
     equivocationDetected,
   }
 }
 
 export function totalKeyTransparencyEpochs(): number {
   let sum = 0
-  for (const row of opsKvList<HoldingKeyTransparencyEntry[]>(NS_KT)) {
-    sum += row.value.length
+  for (const row of opsKvList<KeyTransparencyLogState | HoldingKeyTransparencyEntry[]>(NS_KT)) {
+    sum += Array.isArray(row.value) ? row.value.length : (row.value?.entries?.length ?? 0)
   }
   return sum
 }

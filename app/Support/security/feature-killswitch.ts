@@ -100,6 +100,14 @@ export function evaluateOpenFarmProdPosture(envObj: Record<string, string | unde
     findings.push({ severity: 'critical', code: 'debug_enabled_in_prod', message: 'DEBUG/APP_DEBUG=true in production.' })
   if (prod && (envObj.APP_KEY ?? '').trim().length < 32)
     findings.push({ severity: 'critical', code: 'short_app_key', message: 'APP_KEY is missing or shorter than 32 chars in production.' })
+  if (prod && !(envObj.OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM ?? '').trim())
+    findings.push({ severity: 'critical', code: 'missing_firmware_pubkey', message: 'OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM is missing in production.' })
+  if (prod && !(envObj.OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM ?? '').trim())
+    findings.push({ severity: 'critical', code: 'missing_audit_signing_key', message: 'OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM is missing in production.' })
+  if (prod && !(envObj.OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM ?? '').trim())
+    findings.push({ severity: 'critical', code: 'missing_entitlement_signing_key', message: 'OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM is missing in production.' })
+  if (prod && !(envObj.OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM ?? '').trim())
+    findings.push({ severity: 'warning', code: 'missing_isoxml_signing_key', message: 'OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM is unset; signed ISOXML prescriptions will fail closed.' })
   return {
     passed: findings.every(f => f.severity !== 'critical'),
     findings,

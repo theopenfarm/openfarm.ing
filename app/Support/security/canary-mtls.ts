@@ -108,12 +108,12 @@ export function verifyDockMtlsPin(input: {
   let renewalWarning = false
   if (input.certNotAfterIso) {
     const expMs = Date.parse(input.certNotAfterIso)
-    if (Number.isFinite(expMs)) {
-      daysRemaining = Number(((expMs - nowMs) / 86_400_000).toFixed(1))
-      if (daysRemaining <= 0)
-        return { valid: false, daysRemaining, renewalWarning: true, reason: 'certificate_expired' }
-      renewalWarning = daysRemaining <= 21
-    }
+    if (!Number.isFinite(expMs))
+      return { valid: false, daysRemaining: null, renewalWarning: true, reason: 'invalid_expiry_timestamp' }
+    daysRemaining = Number(((expMs - nowMs) / 86_400_000).toFixed(1))
+    if (daysRemaining <= 0)
+      return { valid: false, daysRemaining, renewalWarning: true, reason: 'certificate_expired' }
+    renewalWarning = daysRemaining <= 21
   }
   return { valid: true, daysRemaining, renewalWarning }
 }

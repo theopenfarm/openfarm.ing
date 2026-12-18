@@ -27,6 +27,15 @@ export default new Action({
     if (!farm?.id)
       return Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_JSON })
 
+    const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
+    const islandSigningKey = String(process.env.OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM ?? process.env.OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM ?? '').trim()
+    if (isProd && !islandSigningKey) {
+      return Response.json(
+        { ok: false, message: 'OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM must be configured in production to sign Island Mode snapshots.' },
+        { status: 503, headers: PRIVATE_JSON },
+      )
+    }
+
     const overview = await securityOverviewFor(Number(farm.id))
     const snapshot = buildIslandModeSnapshot({
       farmId: Number(farm.id),
@@ -42,7 +51,7 @@ export default new Action({
           gateScope: p.gateScope,
           validUntil: p.validUntil,
         })),
-    })
+    }, islandSigningKey ? { privateKeyPem: islandSigningKey } : {})
 
     return Response.json({ ok: true, data: snapshot }, { headers: PRIVATE_JSON })
   },

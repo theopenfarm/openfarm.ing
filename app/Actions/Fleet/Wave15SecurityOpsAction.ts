@@ -9,6 +9,7 @@ import { evaluateMilkingRobot } from '../../Support/herding/milking-robot'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { evaluateHoldingAbac, validateHoldingRedirect } from '../../Support/security/abac-bulkhead'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import {
   appendHoldingKeyTransparency,
   combineHoldingRecoveryShares,
@@ -96,11 +97,28 @@ export const ShamirEscrowAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
+    if (scoped.actor.apiKeyId) {
+      return openFarmProblemResponse({
+        status: 403,
+        code: 'shamir_human_session_required',
+        title: 'Authenticated holding owner session required',
+        detail: 'Shamir recovery key escrow operations require an authenticated human holding session.',
+      })
+    }
+
     const body = getBody(request)
+    const actor = String(scoped.actor.email ?? `user:${scoped.actor.userId}`)
     try {
       if (String(body.operation ?? 'split') === 'combine') {
-        const shares = Array.isArray(body.shares) ? body.shares as HoldingShamirShare[] : []
+        const shares = Array.isArray(body.shares) ? body.shares.slice(0, 32) as HoldingShamirShare[] : []
         const recovered = combineHoldingRecoveryShares(shares)
+        recordHoldingAudit(scoped.farmId, {
+          actor,
+          action: 'security.shamir_combined',
+          target: `holding:${scoped.farmId}`,
+          outcome: 'warn',
+          metadata: { shareCount: shares.length, recoveredLength: recovered.length },
+        })
         return Response.json({ ok: true, data: { recoveredLength: recovered.length, recovered } }, { headers: scoped.headers })
       }
       const shares = splitHoldingRecoveryKey(
@@ -108,6 +126,13 @@ export const ShamirEscrowAction = new Action({
         Number(body.totalShares ?? 3),
         Number(body.threshold ?? 2),
       )
+      recordHoldingAudit(scoped.farmId, {
+        actor,
+        action: 'security.shamir_split',
+        target: `holding:${scoped.farmId}`,
+        outcome: 'warn',
+        metadata: { totalShares: shares.length, threshold: shares[0]?.threshold ?? 2 },
+      })
       return Response.json({ ok: true, data: { shares } }, { status: 201, headers: scoped.headers })
     }
     catch (err) {
@@ -148,12 +173,22 @@ export const KeyTransparencyAppendAction = new Action({
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)
+    const publicKeyMaterial = String(body.publicKeyMaterial ?? '').trim()
+    const rawAction = String(body.action ?? 'register')
+    if (!publicKeyMaterial || !['register', 'rotate', 'revoke'].includes(rawAction)) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'invalid_kt_entry',
+        title: 'Invalid Key Transparency entry',
+        detail: 'Provide non-empty publicKeyMaterial and action in register|rotate|revoke.',
+      })
+    }
     const entry = appendHoldingKeyTransparency({
       farmId: scoped.farmId,
       deviceId: String(body.deviceId ?? 'dock-01'),
-      publicKeyMaterial: String(body.publicKeyMaterial ?? ''),
-      action: (body.action ?? 'register') as 'register' | 'rotate' | 'revoke',
-      actor: String(scoped.actor.email ?? scoped.actor.userId),
+      publicKeyMaterial,
+      action: rawAction as 'register' | 'rotate' | 'revoke',
+      actor: String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`)),
     })
     return Response.json({ ok: true, data: entry }, { status: 201, headers: scoped.headers })
   },

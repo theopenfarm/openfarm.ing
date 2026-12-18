@@ -67,7 +67,16 @@ export const FirmwareAttestAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('security-firmware-attest', 60).per('minute')
     const body = getBody(request)
+    const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
     const pinnedKey = String(process.env.OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM ?? '').trim()
+    if (isProd && !pinnedKey) {
+      return openFarmProblemResponse({
+        status: 503,
+        code: 'firmware_trust_anchor_missing',
+        title: 'Firmware trust anchor not configured',
+        detail: 'OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM must be pinned in production before verifying edge firmware.',
+      })
+    }
     const verifyPubKey = pinnedKey || String(body.publicKeyPem ?? '')
     if (!body.manifest || !verifyPubKey) {
       return openFarmProblemResponse({

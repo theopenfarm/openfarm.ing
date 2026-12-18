@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { opsKvGet, opsKvSet } from '../sqlite-kv'
 import { recordHoldingAudit } from './holding-audit'
+import { canonicalJson } from './privacy'
 
 /**
  * Cryptographic Commit-Reveal Vault for Pre-Flight Mission Locking,
@@ -26,7 +27,22 @@ function loadCommitments(farmId: number): StoredCommitment[] {
 }
 
 function saveCommitments(farmId: number, list: StoredCommitment[]): void {
-  opsKvSet(NS_COMMIT, String(farmId), list.slice(-100), null)
+  // Never silently evict unrevealed commitments while revealed history can be pruned first.
+  const maxItems = 100
+  if (list.length <= maxItems) {
+    opsKvSet(NS_COMMIT, String(farmId), list, null)
+    return
+  }
+  const unrevealed = list.filter(c => c.revealedAt === null)
+  const revealed = list.filter(c => c.revealedAt !== null)
+  const keepRevealed = Math.max(0, maxItems - unrevealed.length)
+  const kept = [...unrevealed.slice(-maxItems), ...revealed.slice(-keepRevealed)]
+    .sort((a, b) => a.committedAt.localeCompare(b.committedAt))
+  opsKvSet(NS_COMMIT, String(farmId), kept, null)
+}
+
+function serializePayload(payload: string | Record<string, unknown>): string {
+  return typeof payload === 'string' ? payload : canonicalJson(payload)
 }
 
 export function lockHoldingCommitment(input: {
@@ -37,7 +53,7 @@ export function lockHoldingCommitment(input: {
   actor: string
 }): { record: StoredCommitment, saltHex: string } {
   const saltHex = randomBytes(16).toString('hex')
-  const canonical = typeof input.payload === 'string' ? input.payload : JSON.stringify(input.payload)
+  const canonical = serializePayload(input.payload)
   const commitmentHex = createHash('sha256').update(`${saltHex}:${canonical}`, 'utf8').digest('hex')
 
   const record: StoredCommitment = {
@@ -70,12 +86,21 @@ export function revealHoldingCommitment(input: {
   saltHex: string
   payload: string | Record<string, unknown>
   actor: string
-}): { ok: boolean, valid: boolean, record?: StoredCommitment, error?: string } {
+}): { ok: boolean, valid: boolean, alreadyRevealed?: boolean, record?: StoredCommitment, error?: string } {
   const list = loadCommitments(input.farmId)
   const record = list.find(c => c.id === input.commitmentId)
   if (!record) return { ok: false, valid: false, error: 'Commitment not found on this holding.' }
+  if (record.revealedAt !== null) {
+    return {
+      ok: false,
+      valid: false,
+      alreadyRevealed: true,
+      record,
+      error: 'Commitment has already been revealed and is immutable.',
+    }
+  }
 
-  const canonical = typeof input.payload === 'string' ? input.payload : JSON.stringify(input.payload)
+  const canonical = serializePayload(input.payload)
   const recomputed = createHash('sha256').update(`${input.saltHex}:${canonical}`, 'utf8').digest('hex')
   const a = Buffer.from(record.commitmentHex, 'utf8')
   const b = Buffer.from(recomputed, 'utf8')

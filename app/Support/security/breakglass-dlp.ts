@@ -47,7 +47,8 @@ function saveGrants(farmId: number, list: HoldingBreakGlassGrant[]): void {
 }
 
 function refreshGrant(grant: HoldingBreakGlassGrant, nowMs: number): HoldingBreakGlassGrant {
-  if ((grant.status === 'active' || grant.status === 'pending_approval') && nowMs >= Date.parse(grant.expiresAt))
+  const expMs = Date.parse(grant.expiresAt)
+  if ((grant.status === 'active' || grant.status === 'pending_approval') && (!Number.isFinite(expMs) || nowMs >= expMs))
     grant.status = 'expired'
   return grant
 }
@@ -110,7 +111,7 @@ export function approveHoldingBreakGlass(
     return { ok: false, error: 'Break-glass grant not found on this holding.' }
   if (grant.status !== 'pending_approval')
     return { ok: false, error: `Cannot approve grant in status ${grant.status}.` }
-  if (approverId.trim() === grant.actorId)
+  if (approverId.trim().toLowerCase() === grant.actorId.trim().toLowerCase())
     return { ok: false, error: 'Dual-approval break-glass cannot be self-approved.' }
 
   grant.approvedBy = approverId.trim()
@@ -250,17 +251,20 @@ const DLP_RULES: Array<{ pattern: RegExp, level: DataClassificationLevel, reason
 
 function matchDlp(key: string, value: unknown): { level: DataClassificationLevel, reason: string } | null {
   for (const r of DLP_RULES) {
-    if (r.pattern.test(key))
+    if (key && r.pattern.test(key))
       return { level: r.level, reason: r.reason }
   }
   if (typeof value === 'string') {
     if (/\b[A-Z]{2}\d{2}[A-Z0-9]{11,28}\b/.test(value))
       return { level: 'restricted_pii', reason: 'detected IBAN' }
-    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value))
+    if (/\b[^\s@]+@[^\s@]+\.[^\s@]+\b/.test(value))
       return { level: 'restricted_pii', reason: 'detected email address' }
   }
   return null
 }
+
+const MAX_DLP_DEPTH = 16
+const MAX_DLP_NODES = 5000
 
 export function evaluateHoldingEgressDlp(input: {
   destination: string
@@ -274,15 +278,37 @@ export function evaluateHoldingEgressDlp(input: {
   blockedPaths: string[]
   redactedPayload?: unknown
 } {
-  const maxRank = RANK[input.maxAllowedLevel]
+  const maxRank = Object.prototype.hasOwnProperty.call(RANK, input.maxAllowedLevel)
+    ? RANK[input.maxAllowedLevel]
+    : RANK.public
   let highest: DataClassificationLevel = 'public'
   const blockedPaths: string[] = []
+  let visitedNodes = 0
 
-  function walk(node: unknown, prefix: string): unknown {
+  function walk(node: unknown, prefix: string, depth: number): unknown {
+    visitedNodes++
+    if (depth > MAX_DLP_DEPTH || visitedNodes > MAX_DLP_NODES) {
+      if (RANK.critical_infra > RANK[highest])
+        highest = 'critical_infra'
+      blockedPaths.push(prefix || '$')
+      return '[REDACTED:depth_or_size_limit]'
+    }
+    if (typeof node === 'string') {
+      const match = matchDlp('', node)
+      if (match) {
+        if (RANK[match.level] > RANK[highest])
+          highest = match.level
+        if (RANK[match.level] > maxRank) {
+          blockedPaths.push(prefix || '$')
+          return `[REDACTED:${match.level}]`
+        }
+      }
+      return node
+    }
     if (node == null || typeof node !== 'object')
       return node
     if (Array.isArray(node))
-      return node.map((item, idx) => walk(item, `${prefix}[${idx}]`))
+      return node.map((item, idx) => walk(item, `${prefix}[${idx}]`, depth + 1))
 
     const out: Record<string, unknown> = {}
     for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
@@ -297,12 +323,12 @@ export function evaluateHoldingEgressDlp(input: {
           continue
         }
       }
-      out[k] = walk(v, path)
+      out[k] = walk(v, path, depth + 1)
     }
     return out
   }
 
-  const redacted = walk(input.payload, '')
+  const redacted = walk(input.payload, '', 0)
   if (blockedPaths.length === 0) {
     return { allowed: true, destination: input.destination, highestLevel: highest, blockedPaths: [], redactedPayload: input.payload }
   }

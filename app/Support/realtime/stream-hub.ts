@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { opsKvDelete, opsKvGet, opsKvSet } from '../sqlite-kv'
 
 /**
@@ -145,7 +146,7 @@ export function createHoldingSseResponse(
         catch {}
       }
 
-      sub = { id: `sub-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, farmId, send, close }
+      sub = { id: `sub-${Date.now()}-${randomBytes(6).toString('hex')}`, farmId, send, close }
       let set = subscribers.get(farmId)
       if (!set) {
         set = new Set<Subscriber>()

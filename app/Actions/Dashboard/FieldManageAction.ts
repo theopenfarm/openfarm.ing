@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
@@ -12,7 +13,7 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Au
 
 function slugify(input: string): string {
   const base = input.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'field'
-  return `${base}-${Math.random().toString(36).slice(2, 6)}`
+  return `${base}-${randomBytes(4).toString('hex')}`
 }
 
 export const FieldCreateAction = new Action({

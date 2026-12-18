@@ -19,16 +19,52 @@ export interface EdgeFirmwareManifest {
 }
 
 const REVOKED_CVE_VERSIONS = new Set(['1.0.0', '1.4.2', '2.0.0-rc1'])
-const MIN_REQUIRED_VERSION = '2.2.0'
+export const MIN_REQUIRED_VERSION = '2.2.0'
+
+function normalizeVersion(v: string): string {
+  return v.trim().replace(/^v/i, '').split('+')[0]!.toLowerCase()
+}
 
 function compareSemver(a: string, b: string): number {
-  const parse = (v: string) => v.replace(/^v/i, '').split('-')[0]?.split('.').map(n => Number.parseInt(n, 10) || 0) ?? [0, 0, 0]
-  const pa = parse(a)
-  const pb = parse(b)
+  const split = (v: string) => {
+    const clean = v.trim().replace(/^v/i, '').split('+')[0]!
+    const dash = clean.indexOf('-')
+    const core = (dash === -1 ? clean : clean.slice(0, dash)).split('.').map(n => Number.parseInt(n, 10))
+    const pre = dash === -1 ? [] : clean.slice(dash + 1).split('.')
+    return { core, pre }
+  }
+  const pa = split(a)
+  const pb = split(b)
   for (let i = 0; i < 3; i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
-    if (d !== 0)
-      return d > 0 ? 1 : -1
+    const av = Number.isFinite(pa.core[i]) ? pa.core[i]! : 0
+    const bv = Number.isFinite(pb.core[i]) ? pb.core[i]! : 0
+    if (av !== bv)
+      return av > bv ? 1 : -1
+  }
+  if (pa.pre.length === 0 && pb.pre.length === 0)
+    return 0
+  if (pa.pre.length === 0)
+    return 1
+  if (pb.pre.length === 0)
+    return -1
+  const len = Math.max(pa.pre.length, pb.pre.length)
+  for (let i = 0; i < len; i++) {
+    const ai = pa.pre[i]
+    const bi = pb.pre[i]
+    if (ai === undefined) return -1
+    if (bi === undefined) return 1
+    const aNum = /^\d+$/.test(ai)
+    const bNum = /^\d+$/.test(bi)
+    if (aNum && bNum) {
+      const d = Number(ai) - Number(bi)
+      if (d !== 0) return d > 0 ? 1 : -1
+    }
+    else if (aNum !== bNum) {
+      return aNum ? -1 : 1
+    }
+    else if (ai !== bi) {
+      return ai > bi ? 1 : -1
+    }
   }
   return 0
 }
@@ -78,10 +114,13 @@ export function verifyEdgeFirmwarePreTakeoff(
   if (options.expectedArtifactSha256 && manifest.artifactSha256.toLowerCase() !== options.expectedArtifactSha256.toLowerCase())
     reasons.push('Measured binary hash differs from signed firmware manifest.')
 
-  if (REVOKED_CVE_VERSIONS.has(manifest.version))
+  if (REVOKED_CVE_VERSIONS.has(normalizeVersion(manifest.version)))
     reasons.push(`Firmware ${manifest.version} is revoked by CVE blocklist; OTA patch required before flight.`)
 
-  const floor = options.minVersion ?? MIN_REQUIRED_VERSION
+  const requestedFloor = options.minVersion?.trim()
+  const floor = requestedFloor && compareSemver(requestedFloor, MIN_REQUIRED_VERSION) > 0
+    ? requestedFloor
+    : MIN_REQUIRED_VERSION
   if (compareSemver(manifest.version, floor) < 0)
     reasons.push(`Firmware ${manifest.version} is below minimum security floor ${floor}.`)
 

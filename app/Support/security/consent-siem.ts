@@ -25,17 +25,42 @@ export interface HoldingConsentEntry {
 }
 
 const NS_CONSENT = 'holding_consent_ledger'
+const MAX_CONSENT_ENTRIES = 500
+
+interface ConsentLedgerState {
+  checkpointHash: string
+  entries: HoldingConsentEntry[]
+}
 
 function hashConsent(base: Omit<HoldingConsentEntry, 'entryHash'>): string {
   return createHash('sha256').update(JSON.stringify(base)).digest('hex')
 }
 
-function loadConsents(farmId: number): HoldingConsentEntry[] {
-  return opsKvGet<HoldingConsentEntry[]>(NS_CONSENT, String(farmId)) ?? []
+function loadConsentState(farmId: number): ConsentLedgerState {
+  const raw = opsKvGet<ConsentLedgerState | HoldingConsentEntry[]>(NS_CONSENT, String(farmId))
+  if (!raw)
+    return { checkpointHash: 'GENESIS', entries: [] }
+  if (Array.isArray(raw))
+    return { checkpointHash: 'GENESIS', entries: raw }
+  return {
+    checkpointHash: raw.checkpointHash || 'GENESIS',
+    entries: Array.isArray(raw.entries) ? raw.entries : [],
+  }
 }
 
-function saveConsents(farmId: number, list: HoldingConsentEntry[]): void {
-  opsKvSet(NS_CONSENT, String(farmId), list.slice(-500), null)
+function loadConsents(farmId: number): HoldingConsentEntry[] {
+  return loadConsentState(farmId).entries
+}
+
+function saveConsentState(farmId: number, state: ConsentLedgerState): void {
+  let checkpointHash = state.checkpointHash || 'GENESIS'
+  let entries = state.entries
+  if (entries.length > MAX_CONSENT_ENTRIES) {
+    const dropCount = entries.length - MAX_CONSENT_ENTRIES
+    checkpointHash = entries[dropCount - 1]!.entryHash
+    entries = entries.slice(dropCount)
+  }
+  opsKvSet(NS_CONSENT, String(farmId), { checkpointHash, entries }, null)
 }
 
 export function recordHoldingConsent(input: {
@@ -48,8 +73,9 @@ export function recordHoldingConsent(input: {
   granted: boolean
   actor?: string
 }): HoldingConsentEntry {
-  const list = loadConsents(input.farmId)
-  const previousHash = list.length > 0 ? list[list.length - 1]!.entryHash : 'GENESIS'
+  const state = loadConsentState(input.farmId)
+  const list = state.entries
+  const previousHash = list.length > 0 ? list[list.length - 1]!.entryHash : state.checkpointHash
   const base: Omit<HoldingConsentEntry, 'entryHash'> = {
     id: `cns_${randomUUID().slice(0, 12)}`,
     farmId: input.farmId,
@@ -65,7 +91,7 @@ export function recordHoldingConsent(input: {
   }
   const entry: HoldingConsentEntry = { ...base, entryHash: hashConsent(base) }
   list.push(entry)
-  saveConsents(input.farmId, list)
+  saveConsentState(input.farmId, { checkpointHash: state.checkpointHash, entries: list })
 
   recordHoldingAudit(input.farmId, {
     actor: entry.actor,
@@ -82,8 +108,9 @@ export function verifyHoldingConsentState(farmId: number, subjectId: string, pur
   chainValid: boolean
   latest: HoldingConsentEntry | null
 } {
-  const list = loadConsents(farmId)
-  let expectedPrev = 'GENESIS'
+  const state = loadConsentState(farmId)
+  const list = state.entries
+  let expectedPrev = state.checkpointHash || 'GENESIS'
   let chainValid = true
   for (const r of list) {
     const { entryHash, ...base } = r

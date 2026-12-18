@@ -1,8 +1,10 @@
 import type { RegionalAdvisoryCategory } from '../../Support/security/regional-watch'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { farmIdsFor } from '../../Support/dashboard'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { publishRegionalAdvisory, queryRegionalAdvisories } from '../../Support/security/regional-watch'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -45,6 +47,10 @@ export const RegionalAdvisoryCreateAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
+    const ownedIds = await farmIdsFor(Number(farmer.id))
+    if (ownedIds.length === 0)
+      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'A verified holding is required to publish regional advisories.' }, { status: 403, headers: PRIVATE_JSON })
+
     const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
     const lat = Number(body.latitude ?? request.get('latitude') ?? 48.62)
     const lon = Number(body.longitude ?? request.get('longitude') ?? 12.18)
@@ -56,11 +62,18 @@ export const RegionalAdvisoryCreateAction = new Action({
       return wantsHtml(request) ? seeOther('/dashboard/security?e=regional', request) : Response.json({ ok: false, message: 'Provide an advisory summary.' }, { status: 422, headers: PRIVATE_JSON })
 
     const advisory = publishRegionalAdvisory({
-      latitude: Number.isFinite(lat) ? lat : 48.62,
-      longitude: Number.isFinite(lon) ? lon : 12.18,
+      latitude: Number.isFinite(lat) ? Math.max(-90, Math.min(90, lat)) : 48.62,
+      longitude: Number.isFinite(lon) ? Math.max(-180, Math.min(180, lon)) : 12.18,
       category: VALID_CATEGORIES.has(catRaw) ? catRaw : 'predator_sighting',
       severity: (['info', 'warning', 'critical'].includes(sevRaw) ? sevRaw : 'warning') as 'info' | 'warning' | 'critical',
       summary,
+    })
+    recordHoldingAudit(ownedIds[0]!, {
+      actor: farmer.email || `user:${farmer.id}`,
+      action: 'regional_watch.advisory_published',
+      target: advisory.category,
+      outcome: 'allow',
+      metadata: { severity: advisory.severity, geohash: advisory.geohash5 },
     })
 
     if (wantsHtml(request))
