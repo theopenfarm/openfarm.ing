@@ -148,11 +148,11 @@ export interface SecurityOverview {
 
 export async function securityOverviewFor(farmId: number, now = new Date()): Promise<SecurityOverview> {
   const [zoneRow, sensorRows, incidentRows, presenceRows, permitRow] = await Promise.all([
-    safely(() => PerimeterZone.where('farm_id', farmId).orderBy('id', 'asc').first() as unknown as Promise<any>, null),
+    safely(() => PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>, null),
     safely(() => SecuritySensor.where('farm_id', farmId).orderBy('id', 'asc').get() as unknown as Promise<any[]>, []),
     safely(() => SecurityIncident.where('farm_id', farmId).orderByDesc('id').limit(MAX_INCIDENTS).get() as unknown as Promise<any[]>, []),
     safely(() => AuthorizedPresence.where('farm_id', farmId).orderByDesc('id').get() as unknown as Promise<any[]>, []),
-    safely(() => SecurityPermit.where('farm_id', farmId).orderBy('id', 'asc').first() as unknown as Promise<any>, null),
+    safely(() => SecurityPermit.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>, null),
   ])
 
   const mode = resolveSecurityMode(zoneRow?.security_mode).id
@@ -259,7 +259,7 @@ export async function setSecurityMode(farmId: number, mode: string, ruralWatchOp
   if (!isValidSecurityMode(mode))
     return { ok: false as const, status: 422, error: 'Unsupported security operating mode.' }
 
-  const existing = await PerimeterZone.where('farm_id', farmId).orderBy('id', 'asc').first() as any
+  const existing = await PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as any
   if (existing?.id) {
     const patch: Record<string, unknown> = { security_mode: mode }
     if (typeof ruralWatchOptIn === 'boolean')
@@ -286,7 +286,7 @@ export async function setSecurityMode(farmId: number, mode: string, ruralWatchOp
     } as any)
   }
   catch {
-    const raced = await PerimeterZone.where('farm_id', farmId).orderBy('id', 'asc').first() as any
+    const raced = await PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as any
     if (raced?.id) {
       const patch: Record<string, unknown> = { security_mode: mode }
       if (typeof ruralWatchOptIn === 'boolean')
@@ -311,9 +311,9 @@ export async function ingestSecurityTriggers(
     return { ok: false as const, status: 422, error: 'At least one sensor trigger signal is required.' }
 
   const [zoneRow, presenceRows, permitRow] = await Promise.all([
-    PerimeterZone.where('farm_id', farmId).orderBy('id', 'asc').first() as unknown as Promise<any>,
+    PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>,
     AuthorizedPresence.where('farm_id', farmId).get() as unknown as Promise<any[]>,
-    SecurityPermit.where('farm_id', farmId).orderBy('id', 'asc').first() as unknown as Promise<any>,
+    SecurityPermit.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>,
   ])
 
   const presences: AuthorizedPresenceRecord[] = presenceRows.map(p => ({
@@ -738,7 +738,7 @@ export async function updateSecurityPermit(
       return { ok: false as const, status: 422, error: check.reason ?? 'Control-room webhook URL is invalid.' }
   }
 
-  const existing = await SecurityPermit.where('farm_id', farmId).orderBy('id', 'asc').first() as any
+  const existing = await SecurityPermit.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as any
   const patch: Record<string, unknown> = {
     farm_id: farmId,
     sora_permit_ref: String(input.soraPermitRef ?? existing?.sora_permit_ref ?? '').trim().slice(0, 120),
@@ -759,7 +759,7 @@ export async function updateSecurityPermit(
       await SecurityPermit.create(patch as any)
     }
     catch {
-      const raced = await SecurityPermit.where('farm_id', farmId).orderBy('id', 'asc').first() as any
+      const raced = await SecurityPermit.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as any
       if (raced?.id)
         await SecurityPermit.where('id', Number(raced.id)).where('farm_id', farmId).update(patch as any)
     }
@@ -875,7 +875,7 @@ export async function checkSensorHeartbeats(now = new Date(), staleMinutes = 15)
   const zoneByFarm = new Map<number, any>()
   if (jammingFarmIds.length > 0) {
     const zones = await safely(
-      () => PerimeterZone.whereIn('farm_id', jammingFarmIds).get() as unknown as Promise<any[]>,
+      () => PerimeterZone.whereIn('farm_id', jammingFarmIds).whereNull('superseded_by_id').get() as unknown as Promise<any[]>,
       [],
     )
     for (const z of zones) {
@@ -961,14 +961,14 @@ export async function emergencyHaltHolding(
       .execute()
 
     await runner.updateTable('herds')
-      .set({ status: 'grazing' })
+      .set({ field_id: null })
       .where('farm_id', 'in', farmIds)
       .where('status', '=', 'moving')
       .execute()
 
     const cancelledFlights = await runner.updateTable('missions')
       .set({
-        status: 'weather_cancelled',
+        status: 'cancelled', updated_at: new Date().toISOString(),
         cancellation_reason: cleanReason,
       })
       .where('farm_id', 'in', farmIds)

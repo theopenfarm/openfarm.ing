@@ -9,6 +9,9 @@ import { ownedFarmIds } from '../Support/farmer-ownership'
 export default defineModel({
   name: 'SecurityPermit',
   table: 'security_permits',
+  indexes: [
+    { name: 'current_farm_unique', columns: ['farm_id'], unique: true, where: 'superseded_by_id IS NULL' },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
   ownership: { field: 'farm_id', resolve: ownedFarmIds },
@@ -26,6 +29,13 @@ export default defineModel({
   belongsTo: ['Farm'],
 
   attributes: {
+    // Existing installations can have multiple versions. Preserve their
+    // original IDs and all values, with one current row per holding.
+    superseded_by_id: {
+      required: false,
+      fillable: false,
+      validation: { rule: schema.number() },
+    },
     farm_id: {
       required: true,
       order: 0,

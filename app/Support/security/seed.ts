@@ -20,7 +20,7 @@ export async function seedSecurityBaselineForFarm(farmId: number, now = new Date
   let passesCreated = 0
   let permitCreated = false
 
-  const existingZone = await PerimeterZone.where('farm_id', farmId).first() as any
+  const existingZone = await PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').first() as any
   if (!existingZone?.id) {
     const boundary = [[0.14, 0.16], [0.86, 0.16], [0.86, 0.84], [0.14, 0.84]]
     const masks = [
@@ -92,7 +92,7 @@ export async function seedSecurityBaselineForFarm(farmId: number, now = new Date
     passesCreated = 2
   }
 
-  const existingPermit = await SecurityPermit.where('farm_id', farmId).first() as any
+  const existingPermit = await SecurityPermit.where('farm_id', farmId).whereNull('superseded_by_id').first() as any
   if (!existingPermit?.id) {
     await SecurityPermit.create({
       farm_id: farmId,
