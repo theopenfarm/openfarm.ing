@@ -87,14 +87,21 @@ export const ContractorTicketCreateAction = new Action({
       return Response.json({ ok: false, message: 'Provide contractorName.' }, { status: 422, headers: scoped.headers })
     }
 
-    const ticket = createContractorTicket({
-      farmId: scoped.farmId,
-      contractorName,
-      taskKind: (body.taskKind ?? request.get('task_kind') ?? 'spot_spraying') as ContractorWorkTicket['taskKind'],
-      fieldName: String(body.fieldName ?? request.get('field_name') ?? 'North Field').trim() || 'North Field',
-      plannedHectares: Number(body.plannedHectares ?? request.get('planned_hectares') ?? 24),
-      rateEurPerHa: Number(body.rateEurPerHa ?? request.get('rate_eur_per_ha') ?? 28),
-    })
+    let ticket
+    try {
+      ticket = createContractorTicket({
+        farmId: scoped.farmId,
+        contractorName,
+        taskKind: (body.taskKind ?? request.get('task_kind')) as ContractorWorkTicket['taskKind'],
+        fieldName: String(body.fieldName ?? request.get('field_name') ?? '').trim(),
+        plannedHectares: Number(body.plannedHectares ?? request.get('planned_hectares')),
+        rateEurPerHa: Number(body.rateEurPerHa ?? request.get('rate_eur_per_ha')),
+      })
+    }
+    catch (error) {
+      if (!(error instanceof RangeError)) throw error
+      return Response.json({ ok: false, message: error.message }, { status: 422, headers: scoped.headers })
+    }
     if (wantsHtml(request))
       return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&ok=ticket_created`, request)
     return Response.json({ ok: true, data: ticket }, { status: 201, headers: scoped.headers })
@@ -122,12 +129,19 @@ export const ContractorTicketCompleteAction = new Action({
       return Response.json({ ok: false, message: 'Provide ticketId.' }, { status: 422, headers: scoped.headers })
     }
 
+    const actual = body.actualHectares ?? request.get('actual_hectares')
+    const flag = (value: unknown) => value === true || value === 'yes' ? true : value === false || value === 'no' ? false : null
+    const geofenceVerified = flag(body.geofenceVerified ?? request.get('geofence_verified'))
+    const windCompliant = flag(body.windCompliant ?? request.get('wind_compliant'))
+    if (actual == null || !String(actual).trim() || !Number.isFinite(Number(actual)) || Number(actual) < 0
+      || typeof actual === 'boolean' || geofenceVerified == null || windCompliant == null)
+      return Response.json({ ok: false, message: 'Provide measured area and both checks.' }, { status: 422, headers: scoped.headers })
     const completed = completeContractorTicket({
       farmId: scoped.farmId,
       ticketId,
-      actualHectares: Number(body.actualHectares ?? request.get('actual_hectares') ?? 24),
-      geofenceVerified: body.geofenceVerified !== false,
-      windCompliant: body.windCompliant !== false,
+      actualHectares: Number(actual),
+      geofenceVerified,
+      windCompliant,
     })
     if (!completed) {
       if (wantsHtml(request))
@@ -136,7 +150,7 @@ export const ContractorTicketCompleteAction = new Action({
     }
 
     if (wantsHtml(request))
-      return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&ok=ticket_completed`, request)
+      return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&ok=ticket_${completed.status}`, request)
     return Response.json({ ok: true, data: completed }, { headers: scoped.headers })
   },
 })
