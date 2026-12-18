@@ -3,7 +3,7 @@ import Farm from '../../Models/Farm'
 import { managedCapabilities } from '../../Support/capabilities'
 import { fieldReport } from '../../Support/catalog'
 import { features } from '../../Support/content/features'
-import { dashboardFor, detectionsFor, farmIdsFor, fieldsFor, flightsFor } from '../../Support/dashboard'
+import { dashboardFor, detectionsFor, farmIdsFor, flightsFor } from '../../Support/dashboard'
 import { movesFor } from '../../Support/herding/moves'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { runSecurityReadinessDrill } from '../../Support/security/resilience'
@@ -37,17 +37,16 @@ export default new Action({
         ? await Farm.whereIn('id', ownedIds).orderBy('id', 'asc').get()
         : []
 
-      const [summary, fields, flights, detections, capabilities, rawHerdingMoves, security] = selectedFarmId > 0
+      const [summary, flights, detections, capabilities, rawHerdingMoves, security] = selectedFarmId > 0
         ? await Promise.all([
             dashboardFor(Number(farmer.id), selectedFarmId),
-            fieldsFor(selectedFarmId),
             flightsFor(selectedFarmId),
             detectionsFor(selectedFarmId),
             managedCapabilities(selectedFarmId),
             movesFor([selectedFarmId]),
             securityOverviewFor(selectedFarmId),
           ])
-        : [await dashboardFor(Number(farmer.id), selectedFarmId), [], [], [], [], [], null]
+        : [await dashboardFor(Number(farmer.id), selectedFarmId), [], [], [], [], null]
 
       const herdingMoves = rawHerdingMoves.map((move: any) => ({
         ...move,
@@ -114,11 +113,8 @@ export default new Action({
           segment: String(f.segment ?? ''),
         })),
         totals: summary.totals,
-        // Zip fields by index (both `summary.fields` and `fieldsFor` order by `name ASC`) so identically named parcels never collide on ID.
-        fields: summary.fields.map((field, index) => ({
-          id: fields[index]?.id ?? index + 1,
-          ...field,
-        })),
+        // `summary.fields` carries canonical DB `id` directly ordered by `(name, id)` without index zipping.
+        fields: summary.fields,
         flights,
         detections,
         capabilities,
