@@ -83,7 +83,7 @@ const railPath = typeof railActive === 'string' && railActive ? railActive : rai
     <i class="text-[1.15rem] i-hugeicons-document-validation" aria-hidden="true"></i>
     <span class="rail-label">{t:nav.fieldReport}</span>
   </a>
-  <a href="/account" class="rail-item rail-item-last @if (railPath === 'account') is-active @endif" @if (railPath === 'account') aria-current="page" @endif aria-label="{t:dashboard.settings}" title="{t:dashboard.settings}">
+  <a href="/account{{ railFarmSuffix }}" class="rail-item rail-item-last @if (railPath === 'account') is-active @endif" @if (railPath === 'account') aria-current="page" @endif aria-label="{t:dashboard.settings}" title="{t:dashboard.settings}">
     <i class="text-[1.15rem] i-hugeicons-user" aria-hidden="true"></i>
     <span class="rail-label">{t:dashboard.settings}</span>
   </a>

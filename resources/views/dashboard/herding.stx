@@ -18,7 +18,7 @@ const railActive = 'herding'
 const herdUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(herdUrl)
 const farmer = await session.currentUser()
-const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 
 // `movesFor` lapses any authorisation whose window has closed before it reads,
 // so this page can never show a move as authorised hours after the fact.

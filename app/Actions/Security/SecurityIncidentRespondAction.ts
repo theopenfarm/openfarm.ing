@@ -25,9 +25,11 @@ export default new Action({
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
     const ownedIds = await farmIdsFor(Number(farmer.id))
+    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
+    const farmSuffix = requestedFarmId && ownedIds.includes(requestedFarmId) ? `&farm=${requestedFarmId}` : ''
     const incidentId = holdingId(request.getParam('id') ?? request.get('incident_id'))
     if (incidentId === null)
-      return wantsHtml(request) ? seeOther('/dashboard/security?e=incident', request) : Response.json({ ok: false, message: 'Invalid incident ID.' }, { status: 422, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(`/dashboard/security?e=incident${farmSuffix}`, request) : Response.json({ ok: false, message: 'Invalid incident ID.' }, { status: 422, headers: PRIVATE_JSON })
 
     const action = String(request.get('action') ?? 'acknowledge').trim().toLowerCase()
     const result = await respondToIncident(ownedIds, incidentId, action, Number(farmer.id), {
@@ -36,10 +38,10 @@ export default new Action({
     })
 
     if (!result.ok)
-      return wantsHtml(request) ? seeOther('/dashboard/security?e=incident', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(`/dashboard/security?e=incident${farmSuffix}`, request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
     if (wantsHtml(request))
-      return seeOther('/dashboard/security?ok=responded', request)
+      return seeOther(`/dashboard/security?ok=responded${farmSuffix}`, request)
 
     return Response.json(result, { headers: PRIVATE_JSON })
   },

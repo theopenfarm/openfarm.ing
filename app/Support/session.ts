@@ -310,7 +310,7 @@ export async function resolveHoldingApiActor(
  * Preserves HTTP 429 quota headers and 403 scope/no-holding errors.
  */
 export async function requireScopedHolding(
-  request: { headers?: Headers | null, get?: (key: string) => unknown } | null | undefined,
+  request: { headers?: Headers | null, get?: (key: string) => unknown, url?: string, jsonBody?: Record<string, unknown> } | null | undefined,
   requiredScope: ApiKeyScope,
   options?: { requestedFarmId?: number | null, problemJson?: boolean },
 ): Promise<
@@ -352,8 +352,38 @@ export async function requireScopedHolding(
     return { ok: true, actor, farmId: actor.farmId, headers }
   }
 
-  const { farmFor } = await import('./dashboard')
-  const farm = await farmFor(actor.userId, options?.requestedFarmId)
+  const { accessibleFarmFor, farmFor, requestedFarmIdFromUrl } = await import('./dashboard')
+  const rawReqFarm = options?.requestedFarmId
+    ?? request?.get?.('farm_id')
+    ?? request?.get?.('farm')
+    ?? request?.jsonBody?.farm_id
+    ?? request?.jsonBody?.farmId
+    ?? request?.jsonBody?.farm
+  const parsedReqFarm = rawReqFarm !== undefined && rawReqFarm !== null && String(rawReqFarm).trim() !== ''
+    ? Number(rawReqFarm)
+    : Number.NaN
+  const requestedFarmId = Number.isSafeInteger(parsedReqFarm) && parsedReqFarm > 0
+    ? parsedReqFarm
+    : requestedFarmIdFromUrl(request?.url)
+
+  const isWriteScope = requiredScope.endsWith(':write') || requiredScope.endsWith(':ingest')
+  let farm: { id: number, name: string } | null = await farmFor(actor.userId, requestedFarmId)
+  if (requestedFarmId && (!farm || farm.id !== requestedFarmId) && actor.email && actor.emailVerified) {
+    const delegated = await accessibleFarmFor(actor.userId, actor.email, true, requestedFarmId)
+    if (delegated && delegated.id === requestedFarmId) {
+      const canWrite = delegated.role === 'owner' || delegated.role === 'co_manager' || (delegated.role === 'agronomist' && requiredScope.startsWith('fmis:'))
+      if (!isWriteScope || canWrite)
+        farm = { id: delegated.id, name: delegated.name }
+    }
+  }
+  if (!farm && actor.email && actor.emailVerified) {
+    const delegated = await accessibleFarmFor(actor.userId, actor.email, true, requestedFarmId)
+    if (delegated) {
+      const canWrite = delegated.role === 'owner' || delegated.role === 'co_manager' || (delegated.role === 'agronomist' && requiredScope.startsWith('fmis:'))
+      if (!isWriteScope || canWrite)
+        farm = { id: delegated.id, name: delegated.name }
+    }
+  }
   const farmId = farm?.id ? Number(farm.id) : 0
   if (!Number.isSafeInteger(farmId) || farmId <= 0) {
     const detail = 'No holding is associated with this account.'

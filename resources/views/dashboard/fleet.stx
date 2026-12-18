@@ -23,8 +23,8 @@ const railActive = 'fleet'
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
-const holdings = farmer ? await board.farmsFor(Number(farmer.id)) : []
-const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const holdings = farmer ? await board.accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified) : []
+const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 const primaryFarmId = farm?.id ?? holdings[0]?.id ?? 0
 const holdingFields = primaryFarmId ? await board.fieldsFor(primaryFarmId) : []
 const blackboxLogs = primaryFarmId ? blackbox.listFlightBlackboxRecords(primaryFarmId).slice(0, 10) : []
@@ -172,10 +172,16 @@ const billing = farmer
               {{ assets.length }} fleet asset(s) · {{ holdings.length }} holding(s) managed
             </p>
           </div>
-          <div class="flex flex-wrap gap-2">
-            <a href="/api/fleet/summary?farm={{ primaryFarmId }}&format=csv" data-stx-no-router download class="flight-submit">Export billing CSV</a>
-            <a href="/api/calendar/holding.ics?farm={{ primaryFarmId }}" data-stx-no-router download class="capability-button">Download .ics calendar</a>
-          </div>
+          @if (primaryFarmId > 0)
+            <div class="flex flex-wrap gap-2">
+              <a href="/api/fleet/summary?farm={{ primaryFarmId }}&amp;format=csv" data-stx-no-router download class="flight-submit">Export billing CSV</a>
+              <a href="/api/calendar/holding.ics?farm={{ primaryFarmId }}" data-stx-no-router download class="capability-button">Download .ics calendar</a>
+            </div>
+          @else
+            <div class="flex flex-wrap gap-2">
+              <a href="/dashboard" class="flight-submit">Create a holding first</a>
+            </div>
+          @endif
         </header>
 
         @if (fleetOk)
@@ -187,7 +193,10 @@ const billing = farmer
 
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Airframe, Battery & OFR-1 Airworthiness Logbook</h2>
+            <h2 class="console-panel-title">Airframe, Battery &amp; OFR-1 Airworthiness Logbook</h2>
+            @if (dbDrones.length === 0)
+              <span class="chip">Reference baseline (no registered drones)</span>
+            @endif
           </div>
           <div class="console-table-wrap">
             <table class="console-table">

@@ -15,7 +15,7 @@ const railActive = 'flights'
 const farmer = await session.currentUser()
 const flUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(flUrl)
-const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 
 const flights = farm ? await board.flightsFor(farm.id) : []
 const fields = farm ? await board.fieldsFor(farm.id) : []

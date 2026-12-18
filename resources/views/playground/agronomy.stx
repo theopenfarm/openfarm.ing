@@ -155,8 +155,10 @@ onMount(() => {
       </div>
 
       @if (errorText())
-        <p role="alert" class="p-4 text-[0.9rem] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{{ errorText() }}</p>
-      @elseif (cards().length === 0)
+        <p role="alert" class="mb-4 p-4 text-[0.9rem] console-banner console-banner-error">{{ errorText() }}</p>
+      @endif
+
+      @if (cards().length === 0)
         <p class="p-5 text-[0.9rem] text-[var(--text-2)] bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[10px]">
           {t:agronomyLab.calculating}
         </p>

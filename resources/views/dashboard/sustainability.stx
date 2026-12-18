@@ -26,8 +26,8 @@ const railActive = 'sustainability'
 const farmer = await session.currentUser()
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
-const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
-const summary = farmer && farm ? await board.dashboardFor(Number(farmer.id), farm.id) : null
+const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+const summary = farmer && farm ? await board.dashboardFor(Number(farmer.id), farm.id, { email: farmer.email, emailVerified: farmer.emailVerified }) : null
 const ledger = summary && farm
   ? sus.computeSustainabilityLedger({
       farmName: farm.name,
@@ -162,8 +162,8 @@ const crcfSnap = farm
             </p>
           </div>
           <div class="flex flex-wrap gap-2 no-print">
-            <a href="/api/sustainability?farm={{ farm.id }}&format=csv" data-stx-no-router download class="flight-submit">Export GAP CSV</a>
-            <a href="/api/compliance/spray-journal?farm={{ farm.id }}&format=csv" data-stx-no-router download class="capability-button">PflSchG §11 Spritzbuch CSV</a>
+            <a href="/api/sustainability?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="flight-submit">Export GAP CSV</a>
+            <a href="/api/compliance/spray-journal?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="capability-button">PflSchG §11 Spritzbuch CSV</a>
             <a href="/api/compliance/export?farm={{ farm.id }}" data-stx-no-router download class="capability-button">Download annual compliance pack</a>
           </div>
         </header>
@@ -222,7 +222,7 @@ const crcfSnap = farm
               </tbody>
             </table>
           </div>
-          <p class="m-0 p-4 text-[0.78rem] text-[var(--text-3)] telemetry">
+          <p class="m-0 p-4 break-all text-[0.78rem] text-[var(--text-3)] telemetry">
             Tamper-evident certificate SHA-256: {{ cert.certificateSha256 }}
           </p>
         </section>
@@ -265,21 +265,21 @@ const crcfSnap = farm
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>Parcel</span>
-                  <select name="field_id" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
-                    @if (holdingFields.length > 0)
+                  @if (holdingFields.length > 0)
+                    <select name="field_id" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                       @foreach (holdingFields as f)
                         <option value="{{ f.id }}">{{ f.name }} ({{ f.crop }})</option>
                       @endforeach
-                    @else
-                      <option value="1">Primary parcel</option>
-                    @endif
-                  </select>
+                    </select>
+                  @else
+                    <a href="/dashboard/fields?farm={{ farm.id }}" class="px-2.5 py-1.5 text-[0.78rem] underline bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">Add a parcel first</a>
+                  @endif
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>Crop</span>
                   <input type="text" name="crop" value="{{ holdingFields[0]?.crop || 'Winter Wheat' }}" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                 </label>
-                <button type="submit" class="sm:col-span-2 w-fit flight-submit">Record lot event</button>
+                <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-fit flight-submit">Record lot event</button>
               </form>
               @if (harvestLots.length > 0)
                 <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
@@ -303,15 +303,15 @@ const crcfSnap = farm
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>Parcel</span>
-                  <select name="field_id" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
-                    @if (holdingFields.length > 0)
+                  @if (holdingFields.length > 0)
+                    <select name="field_id" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                       @foreach (holdingFields as f)
                         <option value="{{ f.id }}">{{ f.name }}</option>
                       @endforeach
-                    @else
-                      <option value="1">Primary parcel</option>
-                    @endif
-                  </select>
+                    </select>
+                  @else
+                    <a href="/dashboard/fields?farm={{ farm.id }}" class="px-2.5 py-1.5 text-[0.78rem] underline bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">Add a parcel first</a>
+                  @endif
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>Product name</span>
@@ -331,7 +331,7 @@ const crcfSnap = farm
                     <input type="number" min="0" name="phi_days" value="21" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                   </label>
                 </div>
-                <button type="submit" class="sm:col-span-2 w-fit flight-submit">Record spray lockout</button>
+                <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-fit flight-submit">Record spray lockout</button>
               </form>
               @if (activeLockouts.length > 0)
                 <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">

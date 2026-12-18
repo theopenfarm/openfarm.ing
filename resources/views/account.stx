@@ -17,8 +17,9 @@ const pageNoIndex = true
 const railActive = 'account'
 
 const farmer = await session.currentUser()
-const farm = farmer ? await board.farmFor(Number(farmer.id)) : null
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
+const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 const acctParams = (() => {
   try {
     return new URL(reqUrl || '/', 'https://openfarm.ing').searchParams
@@ -29,7 +30,7 @@ const acctParams = (() => {
 })()
 const okKey = acctParams.get('ok') ?? ''
 const errKey = acctParams.get('e') ?? ''
-const acctBanner = okKey === 'farm_saved'
+const acctOk = okKey === 'farm_saved'
   ? 'Holding profile updated.'
   : okKey === 'sessions_revoked'
     ? 'Other active device sessions have been invalidated.'
@@ -37,11 +38,14 @@ const acctBanner = okKey === 'farm_saved'
       ? 'GDPR Art. 17 erasure check complete: no active Legal Hold blocks account deletion.'
       : okKey === 'erasure_held'
         ? 'GDPR Art. 17 check: active Legal Hold or statutory spray retention preserves required records; non-held personal data can be erased.'
-        : errKey === 'sessions'
-          ? 'Could not revoke other device sessions. Please try again.'
-          : errKey === 'erasure_unavailable'
-            ? 'Could not verify statutory retention locks right now. Please retry.'
-            : ''
+        : ''
+const acctErr = errKey === 'sessions'
+  ? 'Could not revoke other device sessions. Please try again.'
+  : errKey === 'erasure_unavailable'
+    ? 'Could not verify statutory retention locks right now. Please retry.'
+    : errKey
+      ? 'Could not complete your account request. Please check your input and try again.'
+      : ''
 
 // Everything below is scoped to the signed-in address. A page rendered for a
 // signed-out visitor asks them to sign in rather than 302ing: stx renders the
@@ -71,7 +75,7 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
           </div>
 
           <div class="flex flex-wrap gap-3 items-center">
-            <a href="/dashboard/integrations" class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+            <a href="/dashboard/integrations{{ farm ? `?farm=${farm.id}` : '' }}" class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
               API keys &amp; webhooks
             </a>
             <a href="/api/account/gdpr-export" data-stx-no-router download class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
@@ -86,8 +90,11 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
           </div>
         </div>
 
-        @if (acctBanner)
-          <p role="status" class="mt-4 console-banner">{{ acctBanner }}</p>
+        @if (acctOk)
+          <p role="status" class="mt-4 console-banner">{{ acctOk }}</p>
+        @endif
+        @if (acctErr)
+          <p role="alert" class="mt-4 console-banner console-banner-error">{{ acctErr }}</p>
         @endif
 
         @if (farm)

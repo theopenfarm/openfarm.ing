@@ -50,10 +50,11 @@
   --text: #10160d;
   --text-2: #4c5745;
   --text-3: #525d4a;
-  --accent: #b34614;
-  --accent-2: #94380d;
+  --accent: #a84011;
+  --accent-2: #8a330c;
   --accent-ink: #ffffff;
-  --accent-wash: rgb(199 81 27 / 0.09);
+  --accent-wash: rgb(168 64 17 / 0.09);
+  --danger: #991b1b;
   /* Map only: the crop, the untreated ground, the boundary. */
   --crop: #4a6b3f;
   --crop-soft: #dbe4d0;
@@ -79,6 +80,7 @@
   --accent-2: #ff8b48;
   --accent-ink: #180a03;
   --accent-wash: rgb(240 118 47 / 0.14);
+  --danger: #fca5a5;
   --crop: #7ba36e;
   --crop-soft: #23301d;
   --map-bg: #101610;

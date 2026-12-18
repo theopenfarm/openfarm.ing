@@ -452,7 +452,7 @@ export function mountHerdingPlayground(): () => void {
   function updatePlayButton() {
     if (!playBtn)
       return
-    playBtn.setAttribute('aria-pressed', playing ? 'false' : 'true')
+    playBtn.removeAttribute('aria-pressed')
     playBtn.setAttribute('aria-label', playing ? L.pause : L.play)
     const icon = playBtn.querySelector('i')
     const label = playBtn.querySelector('span')

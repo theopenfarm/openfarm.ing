@@ -16,7 +16,7 @@ const railActive = 'integrations'
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
-const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 
 const webhooks = farm ? wh.listWebhooksForFarm(farm.id) : []
 const receipts = farm ? wh.listWebhookReceiptsForFarm(farm.id) : []
@@ -42,22 +42,30 @@ const bannerOk = reqUrl.includes('ok=webhook_created')
                 : ''
 const bannerErr = reqUrl.includes('e=webhook')
   ? 'Webhook URL rejected. Only public HTTPS destinations are permitted.'
-  : ''
+  : reqUrl.includes('e=key')
+    ? 'Could not create or update API key. Check the key label, scopes, and key cap.'
+    : reqUrl.includes('e=noholding')
+      ? 'No active holding is linked to this account.'
+      : ''
 </script>
 
 <script client>
 const revealedSecret = state('')
 const revealedLabel = state('')
 const secretCopied = state(false)
+const secretBusy = state(false)
 const clientError = state('')
 
 async function submitSecretForm(event: Event, label: string) {
   event.preventDefault()
+  if (secretBusy())
+    return
   clientError.set('')
   secretCopied.set(false)
   const form = event.currentTarget as HTMLFormElement | null
   if (!form)
     return
+  secretBusy.set(true)
   const formData = new FormData(form)
   try {
     const res = await fetch(form.action, {
@@ -67,7 +75,7 @@ async function submitSecretForm(event: Event, label: string) {
     })
     const json = await res.json().catch(() => null) as Record<string, any> | null
     if (!res.ok) {
-      clientError.set(String(json?.message ?? json?.error ?? `Request failed (HTTP ${res.status}).`))
+      clientError.set(String(json?.detail ?? json?.message ?? json?.error ?? `Request failed (HTTP ${res.status}).`))
       return
     }
     const secretVal = String(json?.plaintext ?? json?.secret ?? '')
@@ -82,17 +90,26 @@ async function submitSecretForm(event: Event, label: string) {
   catch {
     clientError.set('Network error submitting request.')
   }
+  finally {
+    secretBusy.set(false)
+  }
 }
 
 async function copyRevealedSecret() {
   const val = revealedSecret()
-  if (!val || typeof navigator === 'undefined' || !navigator.clipboard)
+  if (!val)
     return
+  if (typeof navigator === 'undefined' || !navigator.clipboard) {
+    clientError.set('Clipboard access is unavailable in this browser. Copy the secret manually from the box above.')
+    return
+  }
   try {
     await navigator.clipboard.writeText(val)
     secretCopied.set(true)
   }
-  catch {}
+  catch {
+    clientError.set('Could not copy automatically. Select and copy the secret manually from the box above.')
+  }
 }
 </script>
 
@@ -181,10 +198,10 @@ async function copyRevealedSecret() {
                         <input type="hidden" name="op" value="rotate">
                         <button type="submit" class="console-chip console-chip-link">Rotate secret</button>
                       </form>
-                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
+                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action" data-confirm="Delete this webhook subscription?">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="op" value="delete">
-                        <button type="submit" class="console-chip console-chip-link" onclick="return confirm('Delete this webhook subscription?')">Delete</button>
+                        <button type="submit" class="console-chip console-chip-link">Delete</button>
                       </form>
                     </div>
                   </li>
@@ -228,11 +245,11 @@ async function copyRevealedSecret() {
                           <input type="hidden" name="key_id" value="{{ k.id }}">
                           <button type="submit" class="console-chip console-chip-link">Rotate</button>
                         </form>
-                        <form method="POST" action="/api/account/api-keys">
+                        <form method="POST" action="/api/account/api-keys" data-confirm="Revoke this API key immediately?">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="op" value="revoke">
                           <input type="hidden" name="key_id" value="{{ k.id }}">
-                          <button type="submit" class="console-chip console-chip-link" onclick="return confirm('Revoke this API key immediately?')">Revoke</button>
+                          <button type="submit" class="console-chip console-chip-link">Revoke</button>
                         </form>
                       </div>
                     @endif

@@ -18,7 +18,7 @@ const railActive = 'fields'
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
-const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 const fields = farm ? await board.fieldsFor(farm.id) : []
 const totalFieldHa = fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0) || 45
 const ctfSnap = ctfMod.evaluateCtfTramline({
@@ -81,7 +81,9 @@ const bannerErr = reqUrl.includes('e=geo')
     ? 'Provide a field name and positive hectares.'
     : reqUrl.includes('e=herd')
       ? 'Provide a herd name and positive head count.'
-      : ''
+      : reqUrl.includes('e=notfound')
+        ? 'The requested parcel or herd was not found on this holding.'
+        : ''
 </script>
 
 @layout('layouts/site')
@@ -102,7 +104,7 @@ const bannerErr = reqUrl.includes('e=geo')
             </p>
           </div>
           <div class="flex flex-wrap gap-2 items-center">
-            <a href="/api/herding/register-export?farm={{ farm.id }}&format=csv" data-stx-no-router download class="console-chip console-chip-link">
+            <a href="/api/herding/register-export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="console-chip console-chip-link">
               <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>
               HI-Tier / VVVO pasture CSV
             </a>

@@ -150,7 +150,7 @@ export async function runAgronomyAssessment(
 
   const failedModels = [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes, compRes, floodRes, pvRes, hedgeRes].filter(r => !r.ok)
   const error = failedModels.length > 0
-    ? `Some agronomy models returned an error (${failedModels[0]?.message ?? 'unavailable'}). Showing available results.`
+    ? `${failedModels.length} agronomy model(s) returned an error (${failedModels[0]?.message ?? 'unavailable'}). Showing available results.`
     : ''
 
   const beeAllowed = wRes.ok && Boolean(wRes.data?.beeProtection?.allowed)

@@ -23,28 +23,29 @@ const railActive = 'overview'
 const farmer = await session.currentUser()
 const dashUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(dashUrl)
-const holdings = farmer ? await board.farmsFor(Number(farmer.id)) : []
-const selectedFarm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
-const data = farmer ? await board.dashboardFor(Number(farmer.id), selectedFarm?.id ?? null) : null
+const holdings = farmer ? await board.accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified) : []
+const selectedFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+const data = farmer ? await board.dashboardFor(Number(farmer.id), selectedFarm?.id ?? null, { email: farmer.email, emailVerified: farmer.emailVerified }) : null
 const securityOverview = selectedFarm ? await sec.securityOverviewFor(selectedFarm.id) : null
 const herdingWaiting = selectedFarm
   ? (await herding.movesFor([selectedFarm.id])).filter(m => m.status === 'planned' || m.status === 'authorised').length
   : 0
 const holdingFields = selectedFarm ? await board.fieldsFor(selectedFarm.id) : []
+const onlineSensors = securityOverview ? securityOverview.sensors.filter(s => s.status === 'online') : []
 const actuarialPosture = selectedFarm
   ? actuarialMod.evaluateInsuranceActuarialPosture({
       farmId: selectedFarm.id,
       annualPremiumEur: 18500,
-      perimeterFusionActive: true,
+      perimeterFusionActive: onlineSensors.length > 0,
       hashChainedAuditVerified: true,
-      mtlsDockPinningEnabled: true,
-      canBusReadOnlyDiode: true,
-      loneWorkerDeadManEnabled: true,
-      wildfireMonitoringActive: true,
-      biosecurityLockActive: true,
-      coldStorageTelemetryActive: true,
-      floodPumpsRedundant: true,
-      offlineIslandBackupReady: true,
+      mtlsDockPinningEnabled: onlineSensors.some(s => s.transport === 'cellular' || s.transport === 'ethernet'),
+      canBusReadOnlyDiode: onlineSensors.some(s => s.kind === 'gate_contact' || s.kind === 'fence_energiser'),
+      loneWorkerDeadManEnabled: false,
+      wildfireMonitoringActive: onlineSensors.some(s => s.kind === 'thermal_camera' || s.kind === 'smoke_flame'),
+      biosecurityLockActive: Boolean(securityOverview && ['night_armed', 'away_holiday', 'lambing_calving'].includes(securityOverview.mode)),
+      coldStorageTelemetryActive: onlineSensors.some(s => s.kind === 'ups_power'),
+      floodPumpsRedundant: onlineSensors.some(s => s.kind === 'ups_power' && s.batteryPercent >= 50),
+      offlineIslandBackupReady: Boolean(securityOverview && securityOverview.zone.zoneDigestSha256.length === 64),
     })
   : null
 const aiActSummary = selectedFarm ? aiActMod.summarizeAiActGovernance(selectedFarm.id) : null
@@ -57,8 +58,10 @@ const merkleAnchor = selectedFarm ? merkleMod.buildHoldingAuditMerkleAnchor(sele
 const visits = farmer ? await account.visitsFor(farmer.email, { verified: farmer.emailVerified }) : []
 const report = farmer ? await catalog.fieldReport() : null
 const dashNotice = dashUrl.includes('e=noholding')
-  ? 'Your account does not have an active holding yet. Book a field visit to link your fields.'
-  : ''
+  ? 'Your account does not have an active holding yet. Create your holding below or book a field visit to link your fields.'
+  : dashUrl.includes('e=onboarding')
+    ? 'Could not create holding. Enter a valid holding name (at least 2 characters) and positive hectares.'
+    : ''
 
 // The imagery panel. The same renderer the field report uses, so the picture
 // on the dashboard is the picture behind the numbers rather than a stock
@@ -292,45 +295,45 @@ const treatedShare = data?.totals?.hectares
                 </ul>
               @else
                 <p class="console-empty">{t:account.noVisits}</p>
-                <div class="mt-5 p-4 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r)]">
-                  <h3 class="m-0 font-semibold text-[1rem]">Create your holding in 30 seconds</h3>
-                  <p class="mt-1 text-[0.82rem] text-[var(--text-3)]">Set up your farm profile, starter parcel, and perimeter security baseline right away.</p>
-                  <form method="POST" action="/api/account/onboarding" class="grid gap-3 mt-3">
-                    <div class="grid gap-3 sm:grid-cols-2">
-                      <label class="grid gap-1 text-[0.8rem]">
-                        <span>Holding name</span>
-                        <input type="text" name="name" required placeholder="Hofgut Sonnental" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
-                      </label>
-                      <label class="grid gap-1 text-[0.8rem]">
-                        <span>Region</span>
-                        <input type="text" name="region" placeholder="Niederbayern" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
-                      </label>
-                    </div>
-                    <div class="grid gap-3 sm:grid-cols-3">
-                      <label class="grid gap-1 text-[0.8rem]">
-                        <span>Hectares</span>
-                        <input type="number" step="1" min="1" name="hectares" value="120" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
-                      </label>
-                      <label class="grid gap-1 text-[0.8rem]">
-                        <span>First parcel (optional)</span>
-                        <input type="text" name="first_field_name" placeholder="Schlag Nord 1" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
-                      </label>
-                      <label class="grid gap-1 text-[0.8rem]">
-                        <span>Primary crop</span>
-                        <input type="text" name="first_field_crop" value="Winter wheat" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
-                      </label>
-                    </div>
-                    <label class="flex gap-2 items-center text-[0.8rem]">
-                      <input type="checkbox" name="seed_security" value="1" checked>
-                      <span>Pre-configure demo perimeter security sensors and modes</span>
-                    </label>
-                    <div class="flex flex-wrap gap-2">
-                      <button type="submit" class="btn btn-primary">Create holding</button>
-                      <a href="/contact" class="btn btn-ghost">{t:cta.book}</a>
-                    </div>
-                  </form>
-                </div>
               @endif
+              <div class="mt-5 p-4 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r)]">
+                <h3 class="m-0 font-semibold text-[1rem]">Create your holding in 30 seconds</h3>
+                <p class="mt-1 text-[0.82rem] text-[var(--text-3)]">Set up your farm profile, starter parcel, and perimeter security baseline right away.</p>
+                <form method="POST" action="/api/account/onboarding" class="grid gap-3 mt-3">
+                  <div class="grid gap-3 sm:grid-cols-2">
+                    <label class="grid gap-1 text-[0.8rem]">
+                      <span>Holding name</span>
+                      <input type="text" name="name" required placeholder="Hofgut Sonnental" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    </label>
+                    <label class="grid gap-1 text-[0.8rem]">
+                      <span>Region</span>
+                      <input type="text" name="region" placeholder="Niederbayern" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    </label>
+                  </div>
+                  <div class="grid gap-3 sm:grid-cols-3">
+                    <label class="grid gap-1 text-[0.8rem]">
+                      <span>Hectares</span>
+                      <input type="number" step="1" min="1" name="hectares" value="120" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    </label>
+                    <label class="grid gap-1 text-[0.8rem]">
+                      <span>First parcel (optional)</span>
+                      <input type="text" name="first_field_name" placeholder="Schlag Nord 1" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    </label>
+                    <label class="grid gap-1 text-[0.8rem]">
+                      <span>Primary crop</span>
+                      <input type="text" name="first_field_crop" value="Winter wheat" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    </label>
+                  </div>
+                  <label class="flex gap-2 items-center text-[0.8rem]">
+                    <input type="checkbox" name="seed_security" value="1" checked>
+                    <span>Pre-configure demo perimeter security sensors and modes</span>
+                  </label>
+                  <div class="flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary">Create holding</button>
+                    <a href="/contact" class="btn btn-ghost">{t:cta.book}</a>
+                  </div>
+                </form>
+              </div>
             </section>
 
             <section class="console-panel console-panel-map">

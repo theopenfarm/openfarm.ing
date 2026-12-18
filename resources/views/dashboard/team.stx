@@ -16,7 +16,7 @@ const railActive = 'team'
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
-const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 const grants = farm ? team.listTeamGrants(farm.id) : []
 const activeBreakGlass = farm ? bgMod.listHoldingBreakGlass(farm.id).filter(g => g.status === 'active') : []
 
@@ -101,9 +101,9 @@ const bannerErr = reqUrl.includes('e=grant') ? 'Provide a valid email address an
                     </p>
                   </div>
                   @if (!grant.revokedAt)
-                    <form method="POST" action="/api/team/grants/{{ grant.id }}/revoke">
+                    <form method="POST" action="/api/team/grants/{{ grant.id }}/revoke" data-confirm="Revoke team access for this member?">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                      <button type="submit" class="console-chip console-chip-link" onclick="return confirm('Revoke team access for this member?')">Revoke</button>
+                      <button type="submit" class="console-chip console-chip-link">Revoke</button>
                     </form>
                   @endif
                 </li>

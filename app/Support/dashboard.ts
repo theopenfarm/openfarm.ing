@@ -224,6 +224,25 @@ export async function accessibleFarmsFor(
   return out
 }
 
+export async function accessibleFarmFor(
+  userId: number,
+  email?: string | null,
+  emailVerified = false,
+  requestedFarmId?: number | null,
+): Promise<AccessibleHolding | null> {
+  if (!userId)
+    return null
+  const list = await accessibleFarmsFor(userId, email, emailVerified)
+  if (list.length === 0)
+    return null
+  if (requestedFarmId && Number.isSafeInteger(requestedFarmId) && requestedFarmId > 0) {
+    const exact = list.find(f => f.id === requestedFarmId)
+    if (exact)
+      return exact
+  }
+  return list[0] ?? null
+}
+
 export async function evaluateFarmRoleAccess(
   userId: number,
   email: string | null | undefined,
@@ -333,7 +352,11 @@ export async function detectionsFor(farmId: number, limit = MAX_DETECTIONS_LIST)
   }))
 }
 
-export async function dashboardFor(userId: number, requestedFarmId?: number | null): Promise<Dashboard> {
+export async function dashboardFor(
+  userId: number,
+  requestedFarmId?: number | null,
+  access?: { email?: string | null, emailVerified?: boolean },
+): Promise<Dashboard> {
   const empty: Dashboard = {
     farm: null,
     fields: [],
@@ -344,10 +367,18 @@ export async function dashboardFor(userId: number, requestedFarmId?: number | nu
   if (!userId)
     return empty
 
-  const ownedFarms = await safely(() => Farm.where('user_id', userId).orderBy('id', 'asc').get(), [] as any[])
-  const farm = requestedFarmId && Number.isSafeInteger(requestedFarmId) && requestedFarmId > 0
-    ? (ownedFarms.find(row => Number(row.id) === requestedFarmId) ?? ownedFarms[0] ?? null)
-    : (ownedFarms[0] ?? null)
+  let farm: { id: number | string, name?: unknown, region?: unknown, hectares?: unknown, segment?: unknown } | null = null
+  if (access?.email && access.emailVerified) {
+    const accessible = await accessibleFarmFor(userId, access.email, true, requestedFarmId)
+    if (accessible)
+      farm = accessible
+  }
+  if (!farm) {
+    const ownedFarms = await safely(() => Farm.where('user_id', userId).orderBy('id', 'asc').get(), [] as any[])
+    farm = requestedFarmId && Number.isSafeInteger(requestedFarmId) && requestedFarmId > 0
+      ? (ownedFarms.find(row => Number(row.id) === requestedFarmId) ?? ownedFarms[0] ?? null)
+      : (ownedFarms[0] ?? null)
+  }
   if (!farm?.id)
     return empty
 

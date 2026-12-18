@@ -26,7 +26,7 @@ const railActive = 'security'
 const secUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(secUrl)
 const farmer = await session.currentUser()
-const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 const overview = farm ? await sec.securityOverviewFor(farm.id) : null
 
 const openIncidents = overview
@@ -69,20 +69,22 @@ const breakGlassGrants = farm ? bgMod.listHoldingBreakGlass(farm.id).filter(g =>
 const aiActSummary = farm ? aiActMod.summarizeAiActGovernance(farm.id) : null
 const sloStatus = sloMod.evaluatePlatformSlo()
 const ktStatus = farm ? ktMod.verifyHoldingKeyTransparency(farm.id) : null
+const secAuditChain = farm ? auditFeed.verifyHoldingAuditChain(farm.id) : { valid: false, count: 0 }
+const onlineSensors = overview ? overview.sensors.filter(s => s.status === 'online') : []
 const insuranceReport = farm
   ? actuarialMod.evaluateInsuranceActuarialPosture({
       farmId: farm.id,
       annualPremiumEur: 14_500,
-      perimeterFusionActive: true,
-      hashChainedAuditVerified: true,
+      perimeterFusionActive: onlineSensors.length > 0,
+      hashChainedAuditVerified: secAuditChain.valid,
       mtlsDockPinningEnabled: enrolledDevices.length > 0,
-      canBusReadOnlyDiode: true,
-      loneWorkerDeadManEnabled: true,
-      wildfireMonitoringActive: true,
-      biosecurityLockActive: true,
-      coldStorageTelemetryActive: true,
-      floodPumpsRedundant: true,
-      offlineIslandBackupReady: true,
+      canBusReadOnlyDiode: onlineSensors.some(s => s.kind === 'gate_contact' || s.kind === 'fence_energiser'),
+      loneWorkerDeadManEnabled: false,
+      wildfireMonitoringActive: onlineSensors.some(s => s.kind === 'thermal_camera' || s.kind === 'smoke_flame'),
+      biosecurityLockActive: Boolean(overview && ['night_armed', 'away_holiday', 'lambing_calving'].includes(overview.mode)),
+      coldStorageTelemetryActive: onlineSensors.some(s => s.kind === 'ups_power'),
+      floodPumpsRedundant: onlineSensors.some(s => s.kind === 'ups_power' && s.batteryPercent >= 50),
+      offlineIslandBackupReady: Boolean(overview && overview.zone.zoneDigestSha256.length === 64),
     })
   : null
 
@@ -100,7 +102,7 @@ const drillScore = secParams.get('score') ?? ''
 
 const secOk = okParam === 'mode'
   ? 'Property security mode updated across the perimeter.'
-  : okParam === 'respond'
+  : (okParam === 'responded' || okParam === 'respond')
     ? 'Incident response logged to the tamper-evident audit trail.'
     : okParam === 'locked'
       ? 'Legal Hold locked. Evidence clips under hold are exempt from automatic GDPR purge.'
@@ -705,7 +707,7 @@ onMount(() => {
               </label>
               <button type="submit" :disabled="bootstrapBusy()" class="flight-submit">Issue 15m token</button>
             </form>
-            <p :if="bootstrapError()" role="alert" class="mt-2 text-[#991b1b] text-[0.8rem]">{{ bootstrapError() }}</p>
+            <p :if="bootstrapError()" role="alert" class="mt-2 console-banner console-banner-error">{{ bootstrapError() }}</p>
             <div :if="bootstrapTokenValue()" role="status" class="mt-2 p-3 bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[var(--r-sm)]">
               <p class="m-0 font-semibold text-[0.8rem]">One-time bootstrap token (expires {{ bootstrapExpiresAt() }})</p>
               <div class="flex flex-wrap gap-2 items-center mt-1.5">
@@ -782,8 +784,8 @@ onMount(() => {
             </div>
           </div>
           <div class="flex flex-wrap gap-2 mt-3">
-            <a href="/api/security/siem/export?format=ocsf&farm={{ farm.id }}" data-stx-no-router download class="capability-button">Export OCSF SIEM (NDJSON)</a>
-            <a href="/api/security/siem/export?format=cef&farm={{ farm.id }}" data-stx-no-router download class="capability-button">Export ArcSight CEF</a>
+            <a href="/api/security/siem/export?format=ocsf&amp;farm={{ farm.id }}" data-stx-no-router download class="capability-button">Export OCSF SIEM (NDJSON)</a>
+            <a href="/api/security/siem/export?format=cef&amp;farm={{ farm.id }}" data-stx-no-router download class="capability-button">Export ArcSight CEF</a>
             <a href="/api/security/merkle-anchor?farm={{ farm.id }}" data-stx-no-router class="capability-button">Inspect Merkle Root</a>
             <a href="/api/sdk/typescript" data-stx-no-router download class="capability-button">Download TypeScript SDK</a>
           </div>
