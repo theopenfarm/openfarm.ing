@@ -287,6 +287,36 @@ function formatClock(iso?: string): string {
   return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
+export class HttpRejectionError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'HttpRejectionError'
+    this.status = status
+  }
+}
+
+export function normalizeHerdingMove(raw: Record<string, any>): HerdingMoveItem {
+  const id = Number(raw.id ?? 0)
+  return {
+    id,
+    herdName: String(raw.herdName ?? raw.herd ?? `Move #${id}`),
+    fromField: String(raw.fromField ?? raw.from ?? 'Origin'),
+    toField: String(raw.toField ?? raw.to ?? 'Destination'),
+    status: String(raw.status ?? 'planned'),
+    scheduledFor: typeof (raw.scheduledFor ?? raw.plannedAt ?? raw.authorisedAt) === 'string'
+      ? String(raw.scheduledFor ?? raw.plannedAt ?? raw.authorisedAt)
+      : undefined,
+    completedAt: typeof raw.completedAt === 'string' ? raw.completedAt : undefined,
+    welfareScore: typeof (raw.welfareScore ?? raw.stockmanshipScore) === 'number'
+      ? Number(raw.welfareScore ?? raw.stockmanshipScore)
+      : undefined,
+    notes: typeof (raw.notes ?? raw.summary) === 'string'
+      ? String(raw.notes ?? raw.summary)
+      : undefined,
+  }
+}
+
 export async function fetchFarmDashboard(profile: FarmProfile): Promise<FarmDashboardData> {
   const baseUrl = normalizeFarmUrl(profile.url)
   const headers = authHeaders(profile)
@@ -306,7 +336,7 @@ export async function fetchFarmDashboard(profile: FarmProfile): Promise<FarmDash
       flights: Array.isArray(data.flights) ? data.flights : [],
       detections: Array.isArray(data.detections) ? data.detections : [],
       capabilities: Array.isArray(data.capabilities) ? data.capabilities : [],
-      herdingMoves: Array.isArray(data.herdingMoves) ? data.herdingMoves : [],
+      herdingMoves: Array.isArray(data.herdingMoves) ? data.herdingMoves.map(m => normalizeHerdingMove(m as unknown as Record<string, any>)) : [],
     }
   }
   if (profile.token && nativeRes && (nativeRes.status === 401 || nativeRes.status === 403))
@@ -556,8 +586,8 @@ export async function runHerdingAction(
     headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
   })
   if (!res.ok) {
-    const body = await res.json().catch(() => ({})) as { message?: string }
-    throw new Error(body.message || `Could not ${action} herding move.`)
+    const body = await res.json().catch(() => ({})) as { message?: string, detail?: string }
+    throw new HttpRejectionError(res.status, body.detail || body.message || `Could not ${action} herding move (HTTP ${res.status}).`)
   }
   return { ok: true }
 }
@@ -712,18 +742,14 @@ const ISLAND_CACHE_KEY = 'openfarming.island.snapshot.v1'
 
 export function cacheIslandSnapshot(snapshot: Record<string, unknown>): void {
   try {
-    const serialized = JSON.stringify(snapshot)
-    const craftStorage = (globalThis as Record<string, any>).craft?.storage
-    if (typeof craftStorage?.set === 'function')
-      craftStorage.set(ISLAND_CACHE_KEY, serialized)
+    writeCraftStorage(ISLAND_CACHE_KEY, JSON.stringify(snapshot))
   }
   catch {}
 }
 
 export function loadCachedIslandSnapshot(): Record<string, unknown> | null {
   try {
-    const craftStorage = (globalThis as Record<string, any>).craft?.storage
-    const raw = typeof craftStorage?.get === 'function' ? craftStorage.get(ISLAND_CACHE_KEY) : null
+    const raw = readCraftStorage(ISLAND_CACHE_KEY)
     return typeof raw === 'string' ? JSON.parse(raw) as Record<string, unknown> : null
   }
   catch {
@@ -756,7 +782,13 @@ export async function setFarmSecurityMode(profile: FarmProfile, mode: string): P
   return res.ok
 }
 
-export async function triggerFleetEmergencyHalt(profile: FarmProfile, reason: string): Promise<boolean> {
+export interface EmergencyHaltResult {
+  ok: boolean
+  status: number
+  message: string
+}
+
+export async function triggerFleetEmergencyHaltDetailed(profile: FarmProfile, reason: string): Promise<EmergencyHaltResult> {
   const base = normalizeFarmUrl(profile.url)
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
   if (profile.token)
@@ -766,7 +798,76 @@ export async function triggerFleetEmergencyHalt(profile: FarmProfile, reason: st
     headers,
     body: JSON.stringify({ reason }),
   })
-  return res.ok
+  const body = await res.json().catch(() => ({})) as { message?: string, detail?: string, error?: string }
+  if (!res.ok) {
+    return {
+      ok: false,
+      status: res.status,
+      message: body.detail || body.message || body.error || `Emergency Halt rejected (HTTP ${res.status}).`,
+    }
+  }
+  return {
+    ok: true,
+    status: res.status,
+    message: body.message || 'Fleet Emergency Halt issued across holding.',
+  }
+}
+
+export async function triggerFleetEmergencyHalt(profile: FarmProfile, reason: string): Promise<boolean> {
+  const result = await triggerFleetEmergencyHaltDetailed(profile, reason)
+  return result.ok
+}
+
+export async function submitNativeLoneWorkerOp(
+  profile: FarmProfile,
+  payload: Record<string, unknown>,
+): Promise<{ ok: boolean, data?: any, error?: string }> {
+  const base = normalizeFarmUrl(profile.url)
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
+  if (profile.token)
+    headers.Authorization = `Bearer ${profile.token}`
+  const res = await fetch(`${base}/api/security/lone-worker`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  })
+  const body = await res.json().catch(() => ({})) as { ok?: boolean, data?: any, detail?: string, message?: string }
+  if (!res.ok)
+    return { ok: false, error: body.detail || body.message || `Lone-worker request failed (HTTP ${res.status}).` }
+  return { ok: true, data: body.data }
+}
+
+export async function fetchNativeBreakGlass(profile: FarmProfile): Promise<Array<Record<string, any>>> {
+  const base = normalizeFarmUrl(profile.url)
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (profile.token)
+    headers.Authorization = `Bearer ${profile.token}`
+  const res = await fetch(`${base}/api/security/break-glass`, { headers })
+  if (!res.ok)
+    return []
+  const body = await res.json().catch(() => ({})) as { data?: { grants?: Array<Record<string, any>> } }
+  return Array.isArray(body.data?.grants) ? body.data.grants : []
+}
+
+export async function requestNativeBreakGlass(
+  profile: FarmProfile,
+  scope: string,
+  justification: string,
+  durationMinutes = 30,
+): Promise<{ ok: boolean, error?: string }> {
+  const base = normalizeFarmUrl(profile.url)
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
+  if (profile.token)
+    headers.Authorization = `Bearer ${profile.token}`
+  const res = await fetch(`${base}/api/security/break-glass`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ scope, justification, durationMinutes }),
+  })
+  const body = await res.json().catch(() => ({})) as { detail?: string, message?: string }
+  if (!res.ok)
+    return { ok: false, error: body.detail || body.message || `Break-glass request failed (HTTP ${res.status}).` }
+  return { ok: true }
 }
 
 export interface NativeFleetSummary {

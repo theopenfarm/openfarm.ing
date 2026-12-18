@@ -35,7 +35,7 @@ import {
   signInToOpenFarming,
   sortDetections,
   syncLocalFarmProjects,
-  triggerFleetEmergencyHalt,
+  triggerFleetEmergencyHaltDetailed,
   updateDetectionStatus,
   updateFarmCapability,
 } from '../openfarm-client'
@@ -154,10 +154,22 @@ async function switchNativeSecurityMode(mode: string): Promise<void> {
     await refreshSecurityAndFleet()
 }
 
-async function runNativeEmergencyHalt(): Promise<void> {
-  const ok = await triggerFleetEmergencyHalt(profile(), 'Emergency Fleet Halt triggered from macOS Open Farming app.').catch(() => false)
-  securityActionMsg.set(ok ? 'Fleet Emergency Halt issued across all owned holdings.' : 'Emergency Halt failed.')
-  if (ok)
+const haltConfirmArmed = state(false)
+
+async function runNativeEmergencyHalt(force = false): Promise<void> {
+  if (!force && !haltConfirmArmed()) {
+    haltConfirmArmed.set(true)
+    securityActionMsg.set('Confirm Emergency Fleet Halt by clicking again or pressing Cmd+Shift+H again.')
+    return
+  }
+  haltConfirmArmed.set(false)
+  const res = await triggerFleetEmergencyHaltDetailed(profile(), 'Emergency Fleet Halt triggered from macOS Open Farming app.').catch(() => ({
+    ok: false,
+    status: 0,
+    message: 'Network error sending Emergency Halt.',
+  }))
+  securityActionMsg.set(res.message)
+  if (res.ok)
     await refreshSecurityAndFleet()
 }
 
@@ -1706,7 +1718,7 @@ onMount(() => {
               <Pressable :if="move.status === 'authorised'" class="items-center justify-center px-[10px] h-[28px] rounded-[7px]" style="background-color: #b34614" @click="handleHerdingAction(move, 'start')">
                 <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="'Start'" />
               </Pressable>
-              <Pressable :if="move.status === 'active'" class="items-center justify-center px-[10px] h-[28px] rounded-[7px]" style="background-color: #e2571e" @click="handleHerdingAction(move, 'abort')">
+              <Pressable :if="move.status === 'flying' || move.status === 'active' || move.status === 'authorised'" class="items-center justify-center px-[10px] h-[28px] rounded-[7px]" style="background-color: #e2571e" @click="handleHerdingAction(move, 'abort')">
                 <Text class="font-bold text-[11px]" style="color: #ffffff" :text="'Abort'" />
               </Pressable>
             </View>
@@ -1726,7 +1738,7 @@ onMount(() => {
             </View>
             <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #991b1b" @click="void runNativeEmergencyHalt()">
               <Icon symbol="exclamationmark.octagon.fill" class="h-[12px] w-[12px]" style="color: #ffffff" />
-              <Text class="font-bold text-[12px]" style="color: #ffffff" :text="'Emergency Fleet Halt (⌘⇧H)'" />
+              <Text class="font-bold text-[12px]" style="color: #ffffff" :text="haltConfirmArmed() ? 'Confirm Fleet Halt' : 'Emergency Fleet Halt (⌘⇧H)'" />
             </Pressable>
           </View>
 

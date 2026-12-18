@@ -5,6 +5,7 @@ import {
   enqueueOfflineMutation,
   fetchFarmDashboard,
   flushOfflineMutations,
+  HttpRejectionError,
   runHerdingAction,
 } from '../openfarm-client'
 
@@ -39,7 +40,11 @@ async function act(move: HerdingMoveItem, action: 'authorise' | 'start' | 'abort
     banner.set(`Move #${move.id}: ${action} recorded.`)
     await refreshHerding()
   }
-  catch {
+  catch (err) {
+    if (err instanceof HttpRejectionError && err.status >= 400 && err.status < 500) {
+      banner.set(err.message)
+      return
+    }
     enqueueOfflineMutation(`/api/herding/${move.id}/${action}`, {})
     banner.set(`Offline: queued ${action} for move #${move.id} with Idempotency-Key.`)
   }

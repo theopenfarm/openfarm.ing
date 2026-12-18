@@ -27,7 +27,6 @@ export default new Action({
 
   async handle(request: RequestInstance) {
     const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
-    const report = await fieldReport()
 
     if (farmer?.id) {
       const ownedIds = await farmIdsFor(Number(farmer.id))
@@ -39,7 +38,7 @@ export default new Action({
         : []
 
       const summary = await dashboardFor(Number(farmer.id), selectedFarmId)
-      const [fields, flights, detections, capabilities, herdingMoves, security] = selectedFarmId > 0
+      const [fields, flights, detections, capabilities, rawHerdingMoves, security] = selectedFarmId > 0
         ? await Promise.all([
             fieldsFor(selectedFarmId),
             flightsFor(selectedFarmId),
@@ -50,11 +49,26 @@ export default new Action({
           ])
         : [[], [], [], [], [], null]
 
+      const herdingMoves = rawHerdingMoves.map((move: any) => ({
+        ...move,
+        id: Number(move.id),
+        herdName: String(move.herdName ?? move.herd ?? `Move #${move.id}`),
+        fromField: String(move.fromField ?? move.from ?? 'Origin'),
+        toField: String(move.toField ?? move.to ?? 'Destination'),
+        status: String(move.status ?? 'planned'),
+        scheduledFor: move.scheduledFor ?? move.plannedAt ?? move.authorisedAt ?? undefined,
+        completedAt: move.completedAt ?? undefined,
+        welfareScore: move.welfareScore ?? move.stockmanshipScore ?? undefined,
+        notes: move.notes ?? move.summary ?? undefined,
+      }))
+
+      const lorawanSensors = security ? security.sensors.filter(s => s.transport === 'lorawan') : []
+      const upsSensor = security ? security.sensors.find(s => s.kind === 'ups_power') : undefined
       const readinessDrill = security
         ? runSecurityReadinessDrill({
-            upsBatteryPercent: security.sensors.find(s => s.kind === 'ups_power')?.batteryPercent ?? 100,
-            secondarySimHealthy: security.sensors.every(s => s.status !== 'offline'),
-            outOfBandLorawanHealthy: true,
+            upsBatteryPercent: upsSensor ? upsSensor.batteryPercent : 0,
+            secondarySimHealthy: security.sensors.length > 0 && security.sensors.every(s => s.status !== 'offline'),
+            outOfBandLorawanHealthy: lorawanSensors.length > 0 && lorawanSensors.some(s => s.status === 'online'),
             fenceVoltageKv: (() => {
               const raw = security.sensors.find(s => s.kind === 'fence_energiser')?.lastReading
               const parsed = raw ? Number.parseFloat(raw) : Number.NaN
@@ -63,8 +77,8 @@ export default new Action({
             privacyMaskDigestValid: security.zone.zoneDigestSha256.length === 64,
             soraExpiresAt: security.permit.soraExpiresAt || null,
             gdprSignageVerified: Boolean(security.permit.gdprSignageVerifiedAt),
-            tpmAttestationValid: !security.sensors.some(s => s.status === 'tampered'),
-            otaSignatureValid: true,
+            tpmAttestationValid: security.sensors.length > 0 && !security.sensors.some(s => s.status === 'tampered'),
+            otaSignatureValid: security.sensors.length > 0 && !security.sensors.some(s => s.status === 'tampered'),
           })
         : null
 
@@ -110,11 +124,12 @@ export default new Action({
         herdingMoves,
         security,
         readinessDrill,
-        fieldReport: report,
+        fieldReport: null,
       }, { headers: PRIVATE_JSON })
     }
 
     // Public demonstration holding backed by the real sample flight record.
+    const report = await fieldReport()
     const demoFields = report
       ? [
           {

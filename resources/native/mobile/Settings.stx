@@ -91,6 +91,15 @@ function choose(id: string): void {
       @endforeach
     </view>
 
+    <view class="flex-row gap-2.5">
+      <a class="flex-1 items-center py-3 bg-white dark:bg-[#151a13] rounded-xl" href="/fleet">
+        <text class="font-semibold text-neutral-900 text-sm dark:text-white">Fleet Status</text>
+      </a>
+      <a class="flex-1 items-center py-3 bg-white dark:bg-[#151a13] rounded-xl" href="/briefing">
+        <text class="font-semibold text-neutral-900 text-sm dark:text-white">Daily Briefing</text>
+      </a>
+    </view>
+
     <a class="items-center py-3 bg-white dark:bg-[#151a13] rounded-xl" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard')">
       <text class="font-semibold text-neutral-900 text-sm dark:text-white">Open Web Console</text>
     </a>
