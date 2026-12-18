@@ -2,4 +2,4 @@ Contact: mailto:security@openfarm.ing
 Policy: https://github.com/theopenfarm/openfarm.ing/blob/main/.github/SECURITY.md
 Canonical: https://openfarm.ing/.well-known/security.txt
 Preferred-Languages: en, de, nl
-Expires: 2027-12-31T23:59:59Z
+Expires: 2027-11-30T23:59:59Z

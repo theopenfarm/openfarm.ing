@@ -1,0 +1,173 @@
+/**
+ * Trusted-Proxy CIDR Guard (Anti-X-Forwarded-For Spoofing), Per-Holding IP Policy,
+ * and Password-Spray / Impossible-Travel Login Threat Evaluator.
+ */
+
+const DEFAULT_TRUSTED_PROXIES = ['127.0.0.1/32', '::1/128', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
+
+function normalizeIp(raw: string): string {
+  const clean = raw.trim().replace(/^\[|\]$/g, '').split('%')[0]!.toLowerCase()
+  const mappedV4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(clean)
+  return mappedV4 ? mappedV4[1]! : clean
+}
+
+function ipv4ToBigInt(ip: string): bigint | null {
+  const parts = ip.split('.')
+  if (parts.length !== 4) return null
+  let out = 0n
+  for (const p of parts) {
+    if (!/^\d+$/.test(p)) return null
+    const n = Number(p)
+    if (n < 0 || n > 255) return null
+    out = (out << 8n) | BigInt(n)
+  }
+  return out
+}
+
+function ipv6ToBigInt(ip: string): bigint | null {
+  if (!ip.includes(':')) return null
+  const halves = ip.split('::')
+  if (halves.length > 2) return null
+  const left = halves[0] ? halves[0].split(':') : []
+  const right = halves[1] ? halves[1].split(':') : []
+  const missing = halves.length === 2 ? 8 - (left.length + right.length) : 0
+  if (missing < 0 || (halves.length === 1 && left.length !== 8)) return null
+  const groups = [...left, ...Array.from({ length: missing }, () => '0'), ...right]
+  if (groups.length !== 8) return null
+  let out = 0n
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/i.test(g)) return null
+    out = (out << 16n) | BigInt(Number.parseInt(g, 16))
+  }
+  return out
+}
+
+function parseIp(raw: string): { version: 4 | 6, value: bigint, normalized: string } | null {
+  const normalized = normalizeIp(raw)
+  const v4 = ipv4ToBigInt(normalized)
+  if (v4 !== null) return { version: 4, value: v4, normalized }
+  const v6 = ipv6ToBigInt(normalized)
+  if (v6 !== null) return { version: 6, value: v6, normalized }
+  return null
+}
+
+export function ipMatchesCidr(rawIp: string, rawCidr: string): boolean {
+  const ip = parseIp(rawIp)
+  if (!ip) return false
+  const [netIp, prefixStr] = rawCidr.trim().split('/')
+  const net = parseIp(netIp ?? '')
+  if (!net || net.version !== ip.version) return false
+  const bits = ip.version === 4 ? 32 : 128
+  const prefix = prefixStr === undefined ? bits : Number(prefixStr)
+  if (!Number.isInteger(prefix) || prefix < 0 || prefix > bits) return false
+  const shift = BigInt(bits - prefix)
+  const mask = prefix === 0 ? 0n : (((1n << BigInt(bits)) - 1n) >> shift) << shift
+  return (ip.value & mask) === (net.value & mask)
+}
+
+/**
+ * Walks an X-Forwarded-For chain right-to-left and returns the rightmost hop
+ * that is NOT a trusted reverse proxy, preventing client-side header spoofing.
+ */
+export function resolveRightmostUntrustedIp(
+  rawHeader: string,
+  trustedProxyCidrs: readonly string[] = DEFAULT_TRUSTED_PROXIES,
+): string {
+  const hops = rawHeader.split(',').map(h => normalizeIp(h)).filter(Boolean)
+  if (hops.length === 0) return 'unknown'
+  for (let i = hops.length - 1; i >= 0; i--) {
+    const hop = hops[i]!
+    if (!trustedProxyCidrs.some(cidr => ipMatchesCidr(hop, cidr))) {
+      return hop
+    }
+  }
+  return hops[0] ?? 'unknown'
+}
+
+export function evaluateHoldingIpAccess(input: {
+  clientIp: string
+  allowCidrs?: string[]
+  denyCidrs?: string[]
+}): { allowed: boolean, clientIp: string, matchedRule: string | null, reason: string } {
+  const parsed = parseIp(input.clientIp)
+  if (!parsed) return { allowed: false, clientIp: input.clientIp, matchedRule: null, reason: 'invalid_ip' }
+  for (const deny of input.denyCidrs ?? []) {
+    if (ipMatchesCidr(parsed.normalized, deny)) {
+      return { allowed: false, clientIp: parsed.normalized, matchedRule: deny, reason: 'denied_by_rule' }
+    }
+  }
+  if (input.allowCidrs && input.allowCidrs.length > 0) {
+    for (const allow of input.allowCidrs) {
+      if (ipMatchesCidr(parsed.normalized, allow)) {
+        return { allowed: true, clientIp: parsed.normalized, matchedRule: allow, reason: 'allowed_by_rule' }
+      }
+    }
+    return { allowed: false, clientIp: parsed.normalized, matchedRule: null, reason: 'not_in_allowlist' }
+  }
+  return { allowed: true, clientIp: parsed.normalized, matchedRule: null, reason: 'default_allow' }
+}
+
+export function evaluateLoginAnomaly(input: {
+  distinctAccountsFailedByIp15m: number
+  distinctIpsFailedForAccount15m: number
+  prevLat?: number
+  prevLon?: number
+  currLat?: number
+  currLon?: number
+  minutesBetweenLogins?: number
+}): {
+  riskScore: number
+  action: 'allow' | 'step_up_mfa' | 'block'
+  passwordSprayDetected: boolean
+  credentialStuffingDetected: boolean
+  impossibleTravelDetected: boolean
+  travelSpeedKmh: number | null
+  reasons: string[]
+} {
+  const reasons: string[] = []
+  let riskScore = 0
+  const passwordSprayDetected = input.distinctAccountsFailedByIp15m >= 5
+  const credentialStuffingDetected = input.distinctIpsFailedForAccount15m >= 5
+
+  if (passwordSprayDetected) {
+    riskScore += 55
+    reasons.push(`Password spray pattern (${input.distinctAccountsFailedByIp15m} accounts failed from one IP in 15m).`)
+  }
+  if (credentialStuffingDetected) {
+    riskScore += 45
+    reasons.push(`Credential stuffing pattern (${input.distinctIpsFailedForAccount15m} distinct IPs failed on account in 15m).`)
+  }
+
+  let impossibleTravelDetected = false
+  let travelSpeedKmh: number | null = null
+  if (
+    input.prevLat !== undefined && input.prevLon !== undefined
+    && input.currLat !== undefined && input.currLon !== undefined
+    && input.minutesBetweenLogins !== undefined && input.minutesBetweenLogins > 0
+  ) {
+    const R = 6371
+    const rad = (d: number) => (d * Math.PI) / 180
+    const dLat = rad(input.currLat - input.prevLat)
+    const dLon = rad(input.currLon - input.prevLon)
+    const s = Math.sin(dLat / 2) ** 2 + Math.cos(rad(input.prevLat)) * Math.cos(rad(input.currLat)) * Math.sin(dLon / 2) ** 2
+    const distKm = 2 * R * Math.asin(Math.min(1, Math.sqrt(s)))
+    travelSpeedKmh = Number((distKm / (input.minutesBetweenLogins / 60)).toFixed(1))
+    if (distKm >= 100 && travelSpeedKmh > 950) {
+      impossibleTravelDetected = true
+      riskScore += 60
+      reasons.push(`Impossible travel velocity (${travelSpeedKmh} km/h over ${Math.round(distKm)} km).`)
+    }
+  }
+
+  riskScore = Math.min(100, riskScore)
+  const action = riskScore >= 80 ? 'block' : riskScore >= 40 ? 'step_up_mfa' : 'allow'
+  return {
+    riskScore,
+    action,
+    passwordSprayDetected,
+    credentialStuffingDetected,
+    impossibleTravelDetected,
+    travelSpeedKmh,
+    reasons,
+  }
+}
