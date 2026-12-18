@@ -401,13 +401,14 @@ describe('Audit Regression Suite: Native Client, OpenAPI 3.1, SDK & Frontend Gua
         removeItem: (k: string) => memStore.delete(k),
       }
       try {
-        const beforeCount = pendingOfflineMutationCount()
-        enqueueOfflineMutation('/api/native/flights', { fieldId: 1 })
-        expect(pendingOfflineMutationCount()).toBe(beforeCount + 1)
+        const beforeCount = pendingOfflineMutationCount(profile)
+        enqueueOfflineMutation('/api/native/flights', { fieldId: 1 }, profile)
+        expect(pendingOfflineMutationCount(profile)).toBe(beforeCount + 1)
+        expect(pendingOfflineMutationCount({ ...profile, id: 'other-holding', farmId: 999 })).toBe(0)
         globalThis.fetch = (async () => new Response('Unauthorized', { status: 401 })) as unknown as typeof fetch
         const flushed = await flushOfflineMutations({ ...profile, token: 'expired' })
         expect(flushed.remaining).toBe(beforeCount + 1)
-        expect(pendingOfflineMutationCount()).toBe(beforeCount + 1)
+        expect(pendingOfflineMutationCount(profile)).toBe(beforeCount + 1)
         globalThis.fetch = (async () => Response.json({ ok: true })) as unknown as typeof fetch
         await flushOfflineMutations(profile)
       }

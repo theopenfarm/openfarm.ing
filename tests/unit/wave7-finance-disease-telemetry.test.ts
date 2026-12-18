@@ -71,7 +71,8 @@ describe('Wave 7: Farm Finance (Deckungsbeitrag & GAP Subsidies), Disease Risk &
       chemicalFreeArableHectares: 20,
     })
     expect(est.measures).toHaveLength(4)
-    expect(est.totalEstimatedAnnualEur).toBe(4 * 1300 + 120 * 60 + 30 * 115 + 20 * 150)
+    // Tiered German GAP ÖR 1a: 1.2 ha * 1300 + 1.2 ha * 500 + 1.6 ha * 300 = 2640 EUR
+    expect(est.totalEstimatedAnnualEur).toBe(2640 + 120 * 60 + 30 * 115 + 20 * 150)
   })
 
   it('triggers high_scout_now on Septoria, flowering Fusarium, Phytophthora late blight, and bud-stage Rapsglanzkaefer', () => {

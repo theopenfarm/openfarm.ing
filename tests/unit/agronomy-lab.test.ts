@@ -83,6 +83,22 @@ describe('Agronomy lab client helper & API explorer', () => {
         status: 200,
         body: { ok: true, data: { effectiveFarmGateEurPerTonne: 230, projectedHedgeRatioPct: 50, verdict: 'lock_profitable_tranche', guidance: 'Locks EUR 32/t.' } },
       },
+      '/api/agronomy/thermal-inversion': {
+        status: 200,
+        body: { ok: true, data: { sprayAllowed: true, riskLevel: 'safe', reasons: ['Boundary layer stable.'] } },
+      },
+      '/api/agronomy/copper-cap': {
+        status: 200,
+        body: { ok: true, data: { projectedSevenYearKgCuHa: 17.8, sevenYearCapKgCuHa: 28, passPermitted: true, findings: ['Within statutory cap.'] } },
+      },
+      '/api/agronomy/silo-co2': {
+        status: 200,
+        body: { ok: true, data: { aerationFanAction: 'hold_already_cool', spoilageState: 'normal', findings: [], recommendations: ['Grain stable.'] } },
+      },
+      '/api/fleet/road-transport': {
+        status: 200,
+        body: { ok: true, data: { roadLegal: true, violations: [], recommendations: ['Cleared for public-road transit.'] } },
+      },
     }
 
     globalThis.fetch = (async (input: string | URL | Request) => {
@@ -109,7 +125,7 @@ describe('Agronomy lab client helper & API explorer', () => {
 
     const resultEn = await runAgronomyAssessment(baseInputs, 'en')
     expect(resultEn.error).toBe('')
-    expect(resultEn.cards.length).toBe(15)
+    expect(resultEn.cards.length).toBe(19)
     expect(calledUrls).not.toContain('/api/agronomy/briefing')
 
     const byEn = new Map(resultEn.cards.map(card => [card.label, card]))

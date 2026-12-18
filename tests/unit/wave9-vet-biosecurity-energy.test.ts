@@ -203,12 +203,16 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     expect(cleaned.exifSegmentsStripped).toBe(1)
     expect(Buffer.from(cleaned.sanitizedBase64 ?? '', 'base64').toString('latin1')).not.toContain('HOME_GPS')
 
+    const key = createFarmApiKey({ farmId: 909, userId: 1, label: 'Wave 9 Key', scopes: ['fmis:read', 'fmis:write', 'security:write'] })
+    const authHeaders = { Authorization: `Bearer ${key.plaintext}` }
+
     const polyglot = Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0]), Buffer.from('<svg onload=alert(1)>', 'utf8')])
-    const polyRes = await EvidenceSanitizeAction.handle(makeMockRequest({ jsonBody: { base64: polyglot.toString('base64') } }))
+    expect((await EvidenceSanitizeAction.handle(makeMockRequest({ jsonBody: { base64: polyglot.toString('base64') } }))).status).toBe(401)
+    const polyRes = await EvidenceSanitizeAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { base64: polyglot.toString('base64') } }))
     expect(polyRes.status).toBe(422)
     expect(polyRes.headers.get('content-type')).toContain('application/problem+json')
 
-    expect((await EvidenceSanitizeAction.handle(makeMockRequest({ jsonBody: { base64: jpegWithExif.toString('base64') } }))).status).toBe(200)
+    expect((await EvidenceSanitizeAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { base64: jpegWithExif.toString('base64') } }))).status).toBe(200)
     expect((await SeedingPlanAction.handle(makeMockRequest({ jsonBody: { fieldHectares: 25 } }))).status).toBe(200)
     expect((await TankMixAction.handle(makeMockRequest({ jsonBody: { waterHardnessDh: 16 } }))).status).toBe(200)
     expect((await EudrCarbonAction.handle(makeMockRequest({ jsonBody: { farmName: 'Hof' } }))).status).toBe(200)
@@ -216,9 +220,6 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     expect((await GrazingPlanAction.handle(makeMockRequest({ jsonBody: { paddockHectares: 8 } }))).status).toBe(200)
     expect((await BiosecurityEvaluateAction.handle(makeMockRequest({ jsonBody: { disease: 'avian_influenza', distanceToOutbreakKm: 4 } }))).status).toBe(200)
     expect((await EnergyOptimizeAction.handle(makeMockRequest({ jsonBody: { upsBatterySocPct: 80 } }))).status).toBe(200)
-
-    const key = createFarmApiKey({ farmId: 909, userId: 1, label: 'Wave 9 Key', scopes: ['fmis:read', 'fmis:write'] })
-    const authHeaders = { Authorization: `Bearer ${key.plaintext}` }
     expect((await VeterinaryTreatmentRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { herdId: 2, productName: 'PenStrep', treatedHeadCount: 3, totalHerdHeadCount: 40 } }))).status).toBe(201)
     expect((await VeterinaryClearanceAction.handle(makeMockRequest({ headers: authHeaders, query: { herd_id: 2 } }))).status).toBe(200)
     expect((await WaterPermitRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { permitId: 'W-909', annualLimitM3: 5000, addVolumeM3: 1200 } }))).status).toBe(201)

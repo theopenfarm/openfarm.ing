@@ -159,11 +159,11 @@ describe('Wave 20 Envelope KMS, Signed Receipts, Clock/Cert Guard, Silage, Coppe
   it('verifies Detections and Capabilities live UI upgrades and OpenAPI/SDK sync', () => {
     const detView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/detections.stx'), 'utf8')
     expect(detView).toContain('Precision Treatment &amp; Regulatory Compliance')
-    expect(detView).toContain('/api/agronomy/copper-cap')
+    expect(detView).toContain('Active PHI / REI Locks')
 
     const capView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/capabilities.stx'), 'utf8')
     expect(capView).toContain('Holding Capability &amp; Statutory Clamp Summary')
-    expect(capView).toContain('8 Detect · 8 Act · 5 Operate')
+    expect(capView).toContain('Active / Offered')
 
     const spec = buildOpenApi31Spec('https://openfarm.ing')
     expect(spec.paths['/api/agronomy/copper-cap']).toBeDefined()
