@@ -1,0 +1,84 @@
+/**
+ * EU Reg. 2018/1981 Metallic Copper (Cu) Fungicide 7-Year Rolling Cap
+ * (28 kg Cu/ha / 7 yr = 4 kg/ha/yr; 3 kg/ha/yr Organic Association Cap) &
+ * Topsoil Accumulation Ledger.
+ */
+
+export type CopperCertificationScheme = 'eu_standard' | 'eu_organic' | 'bioland_demeter'
+
+export interface CopperFungicideCapInput {
+  parcelName: string
+  crop: 'vineyard' | 'orchard' | 'hops' | 'potato'
+  scheme: CopperCertificationScheme
+  priorSixYearsAppliedKgCuHa: number
+  currentYearAppliedKgCuHa: number
+  plannedNextPassKgCuHa: number
+  topsoilCopperMgPerKg: number
+}
+
+export interface CopperFungicideCapResult {
+  parcelName: string
+  annualCapKgCuHa: number
+  sevenYearCapKgCuHa: number
+  projectedAnnualKgCuHa: number
+  projectedSevenYearKgCuHa: number
+  remainingAnnualAllowanceKgCuHa: number
+  remainingSevenYearAllowanceKgCuHa: number
+  passPermitted: boolean
+  soilAccumulationWarning: boolean
+  findings: string[]
+  recommendations: string[]
+}
+
+export function evaluateCopperFungicideCap(input: CopperFungicideCapInput): CopperFungicideCapResult {
+  const findings: string[] = []
+  const recommendations: string[] = []
+
+  // EU Reg. 2018/1981: 28 kg Cu/ha over 7 years (4 kg/ha/yr average); German Bioland/Demeter: 3 kg/ha/yr (hops 4 kg)
+  const annualCapKgCuHa = input.scheme === 'bioland_demeter'
+    ? (input.crop === 'hops' ? 4.0 : 3.0)
+    : 4.0
+  const sevenYearCapKgCuHa = input.scheme === 'bioland_demeter' ? annualCapKgCuHa * 7 : 28.0
+
+  const projectedAnnualKgCuHa = Number((input.currentYearAppliedKgCuHa + input.plannedNextPassKgCuHa).toFixed(2))
+  const projectedSevenYearKgCuHa = Number((input.priorSixYearsAppliedKgCuHa + projectedAnnualKgCuHa).toFixed(2))
+  const remainingAnnualAllowanceKgCuHa = Number(Math.max(0, annualCapKgCuHa - input.currentYearAppliedKgCuHa).toFixed(2))
+  const remainingSevenYearAllowanceKgCuHa = Number(Math.max(0, sevenYearCapKgCuHa - input.priorSixYearsAppliedKgCuHa - input.currentYearAppliedKgCuHa).toFixed(2))
+
+  let passPermitted = true
+  if (projectedSevenYearKgCuHa > sevenYearCapKgCuHa) {
+    passPermitted = false
+    findings.push(`7-year cumulative copper (${projectedSevenYearKgCuHa} kg/ha) exceeds EU Reg. 2018/1981 limit (${sevenYearCapKgCuHa} kg/ha).`)
+    recommendations.push('Switch to copper-free alternatives (potassium bicarbonate, phosphonate where allowed, or resistant PiWi cultivars).')
+  }
+  if (projectedAnnualKgCuHa > annualCapKgCuHa && input.scheme === 'bioland_demeter') {
+    passPermitted = false
+    findings.push(`Annual copper (${projectedAnnualKgCuHa} kg/ha) exceeds ${input.scheme} ceiling (${annualCapKgCuHa} kg/ha/yr).`)
+    recommendations.push(`Reduce planned copper pass to <= ${remainingAnnualAllowanceKgCuHa} kg Cu/ha or document derogation.`)
+  }
+
+  // German BBodSchV precaution benchmark for loam topsoil: 40-60 mg Cu/kg
+  const soilAccumulationWarning = input.topsoilCopperMgPerKg >= 40
+  if (soilAccumulationWarning) {
+    findings.push(`Topsoil copper (${input.topsoilCopperMgPerKg} mg/kg) exceeds 40 mg/kg precaution threshold (earthworm/microbiome sensitivity).`)
+    recommendations.push('Maintain soil pH >= 6.5 and organic matter to minimize bioavailable Cu2+ toxicity.')
+  }
+
+  if (findings.length === 0) {
+    findings.push(`Planned pass within statutory cap (${projectedAnnualKgCuHa}/${annualCapKgCuHa} kg/ha annual, ${projectedSevenYearKgCuHa}/${sevenYearCapKgCuHa} kg/ha 7-year).`)
+  }
+
+  return {
+    parcelName: input.parcelName,
+    annualCapKgCuHa,
+    sevenYearCapKgCuHa,
+    projectedAnnualKgCuHa,
+    projectedSevenYearKgCuHa,
+    remainingAnnualAllowanceKgCuHa,
+    remainingSevenYearAllowanceKgCuHa,
+    passPermitted,
+    soilAccumulationWarning,
+    findings,
+    recommendations,
+  }
+}
