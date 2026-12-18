@@ -40,11 +40,13 @@ export default new Action({
       return seeOther('/dashboard?e=noholding', request)
 
     const requestedFarmId = holdingId(request.get('farm_id'))
+    if (request.get('farm_id') != null && (!requestedFarmId || !ownedIds.includes(requestedFarmId)))
+      return seeOther('/dashboard?e=noholding', request)
     const primaryFarm = await farmFor(Number(farmer.id), requestedFarmId)
     if (!primaryFarm?.id)
       return seeOther('/dashboard?e=noholding', request)
 
-    let targetFarmId = Number(primaryFarm.id)
+    const targetFarmId = Number(primaryFarm.id)
     const slug = String(request.get('slug') ?? '').trim()
     if (!features.some(feature => feature.slug === slug))
       return seeOther(withFarmQuery('/dashboard/capabilities?e=unknown', targetFarmId), request)
@@ -67,18 +69,22 @@ export default new Action({
       const ownedField = await Field
         .where('id', parsedFieldId)
         .whereIn('farm_id', ownedIds)
+        .where('status', 'active')
         .first()
-      if (!ownedField?.id)
+      if (!ownedField?.id || Number((ownedField as any).farm_id) !== targetFarmId)
         return seeOther(withFarmQuery('/dashboard/capabilities?e=field', targetFarmId), request)
 
       requestedFieldId = Number(ownedField.id)
-      targetFarmId = Number((ownedField as any).farm_id)
     }
 
-    const existing = await FarmCapability
-      .where('farm_id', targetFarmId)
-      .where('feature_slug', slug)
-      .first()
+    const findScopedCapability = async (scopeFieldId: number | null) => {
+      const q = FarmCapability.where('farm_id', targetFarmId).where('feature_slug', slug)
+      if (scopeFieldId !== null)
+        return await q.where('field_id', scopeFieldId).first()
+      return await q.whereNull('field_id').first()
+    }
+
+    const existing = await findScopedCapability(requestedFieldId)
 
     if (intent === 'disable') {
       if (existing?.id)
@@ -99,11 +105,7 @@ export default new Action({
         : requiresVisit(slug) && !alreadyApproved ? 'requested' : 'active'
     }
 
-    const existingFieldId: number | null = existing?.field_id != null ? Number(existing.field_id) : null
-    let fieldId: number | null = existingFieldId
-    if (hasFieldParam)
-      fieldId = requestedFieldId
-
+    const fieldId = requestedFieldId
     let status = resolveStatus(existing, fieldId)
 
     const payload = {
@@ -111,7 +113,7 @@ export default new Action({
       field_id: fieldId,
       feature_slug: slug,
       status,
-      cadence_days: cadence,
+      cadence_days: existing && (intent === 'pause' || request.get('cadence_days') == null) ? existing.cadence_days : cadence,
     } as any
 
     try {
@@ -123,10 +125,12 @@ export default new Action({
     catch (error) {
       if (!isUniqueViolation(error))
         throw error
-      const raced = await FarmCapability.where('farm_id', targetFarmId).where('feature_slug', slug).first()
+      const raced = await findScopedCapability(fieldId)
+      if (!raced?.id)
+        throw error
       if (raced?.id) {
         // Re-evaluate approval against the winning row so a race never downgrades an already-approved capability.
-        const racedFieldId: number | null = hasFieldParam ? requestedFieldId : (raced.field_id != null ? Number(raced.field_id) : null)
+        const racedFieldId = requestedFieldId
         status = resolveStatus(raced, racedFieldId)
         await FarmCapability.where('id', Number(raced.id)).where('farm_id', targetFarmId).update({
           ...payload,

@@ -1,3 +1,4 @@
+import { fieldSchedule, NON_SCHEDULED_CAPABILITIES } from './flight-cadence'
 import { log } from '@stacksjs/logging'
 import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
@@ -27,6 +28,7 @@ export interface ManagedCapability {
   cadenceDays: number
   /** Empty means the whole holding. */
   fieldIds: number[]
+  dueByField: Array<{ name: string, due: string, pending: boolean }>
   fieldNames: string[]
   notes: string
   lastFlown: string
@@ -105,30 +107,7 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
   const [rows, fields, flights] = await Promise.all([
     safely(() => FarmCapability.where('farm_id', farmId).get(), []),
     safely(() => Field.where('farm_id', farmId).get(), []),
-    safely(
-      async () => {
-        const { db } = await import('@stacksjs/database')
-        if (typeof (db as any).unsafe === 'function') {
-          const res = await (db as any).unsafe(
-            `SELECT purpose, COUNT(*) AS total, MAX(flown_at) AS last_flown
-             FROM missions
-             WHERE farm_id = ? AND status = 'complete'
-             GROUP BY purpose`,
-            [farmId],
-          ).execute()
-          return (Array.isArray(res) ? res : (res?.rows ?? [])) as Array<{ purpose?: unknown, total?: unknown, last_flown?: unknown, flown_at?: unknown }>
-        }
-        if (typeof (db as any).selectFrom === 'function') {
-          return await (db as any).selectFrom('missions')
-            .select(['purpose', 'flown_at'])
-            .where('farm_id', '=', farmId)
-            .where('status', '=', 'complete')
-            .execute() as Array<{ purpose?: unknown, total?: unknown, last_flown?: unknown, flown_at?: unknown }>
-        }
-        return await Mission.where('farm_id', farmId).where('status', 'complete').get() as any[]
-      },
-      [] as Array<{ purpose?: unknown, total?: unknown, last_flown?: unknown, flown_at?: unknown }>,
-    ),
+    safely(() => Mission.where('farm_id', farmId).get(), []),
   ])
 
   const fieldNames = new Map<number, string>()
@@ -141,40 +120,34 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
     bySlug.set(slug, [...(bySlug.get(slug) ?? []), row])
   }
 
-  // Flights carry the capability slug in `purpose`, which is what links a
-  // capability to the work that actually happened over a field.
-  const flownBySlug = new Map<string, { count: number, last: string }>()
-  for (const flight of flights) {
-    const slug = String(flight.purpose ?? '')
-    const seen = flownBySlug.get(slug) ?? { count: 0, last: '' }
-    const flown = day(flight.last_flown ?? flight.flown_at)
-    const inc = flight.total !== undefined ? Number(flight.total) : 1
-    flownBySlug.set(slug, {
-      count: seen.count + (Number.isFinite(inc) && inc > 0 ? inc : 1),
-      last: flown && flown > seen.last ? flown : seen.last,
-    })
-  }
-
-  const managed: ManagedCapability[] = features.map((feature) => {
+  const managed: ManagedCapability[] = features.flatMap((feature) => {
     const own = bySlug.get(feature.slug) ?? []
-    const primary = own[0]
-    const scoped = own.filter(row => row.field_id != null).map(row => Number(row.field_id))
-    const flown = flownBySlug.get(feature.slug)
-
-    return {
-      slug: feature.slug,
-      name: feature.name,
-      category: feature.category,
-      tagline: feature.tagline,
-      status: (primary?.status as CapabilityStatus) ?? 'off',
-      cadenceDays: Number(primary?.cadence_days ?? 14),
-      fieldIds: scoped,
-      fieldNames: scoped.map(id => fieldNames.get(id) ?? '').filter(Boolean),
-      notes: String(primary?.notes ?? ''),
-      lastFlown: flown?.last ?? '',
-      flights: flown?.count ?? 0,
-      id: primary?.id != null ? Number(primary.id) : null,
-    }
+    return (own.length ? own : [null]).map((row) => {
+      const fieldId = row?.field_id == null ? null : Number(row.field_id)
+      const scoped = fieldId == null ? [] : [fieldId]
+      const applies = fieldId == null ? fields.filter(f => f.status === 'active'
+        && !own.some(c => Number(c.field_id) === Number(f.id))).map(f => Number(f.id)) : scoped
+      const cadenceDays = Number(row?.cadence_days ?? 14)
+      const schedule = applies.map(id => ({
+        name: fieldNames.get(id) ?? String(id),
+        ...fieldSchedule(feature.slug, id, cadenceDays, flights as any[]),
+      }))
+      return {
+        slug: feature.slug,
+        name: feature.name,
+        category: feature.category,
+        tagline: feature.tagline,
+        status: (row?.status as CapabilityStatus) ?? 'off',
+        cadenceDays,
+        fieldIds: scoped,
+        fieldNames: scoped.map(id => fieldNames.get(id) ?? String(id)),
+        notes: String(row?.notes ?? ''),
+        lastFlown: schedule.map(f => f.lastFlown).sort().at(-1) ?? '',
+        dueByField: row?.status === 'active' && !NON_SCHEDULED_CAPABILITIES.has(feature.slug) ? schedule : [],
+        flights: schedule.reduce((n, f) => n + f.flights, 0),
+        id: row?.id != null ? Number(row.id) : null,
+      }
+    })
   })
 
   return GROUP_ORDER.map(key => ({
@@ -185,12 +158,12 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
 
 /** How many of the marketed capabilities this holding is actually running. */
 export function activeCount(groups: CapabilityGroup[]): number {
-  return groups.flatMap(group => group.capabilities).filter(capability => capability.status === 'active').length
+  return new Set(groups.flatMap(group => group.capabilities).filter(c => c.status === 'active').map(c => c.slug)).size
 }
 
 /** The whole catalog's size, so the dashboard can say "6 of 21". */
 export function offeredCount(groups: CapabilityGroup[]): number {
-  return groups.flatMap(group => group.capabilities).length
+  return new Set(groups.flatMap(group => group.capabilities).map(c => c.slug)).size
 }
 
 /**
@@ -200,6 +173,8 @@ export function offeredCount(groups: CapabilityGroup[]): number {
  * flight is scheduled by the visit, not by the cadence.
  */
 export function nextDue(capability: ManagedCapability): string {
+  if (capability.dueByField?.length)
+    return capability.dueByField.filter(f => !f.pending).map(f => f.due).sort()[0] ?? ''
   if (capability.status !== 'active' || !capability.lastFlown)
     return ''
 

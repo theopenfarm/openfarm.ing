@@ -1,3 +1,4 @@
+import { scheduleFlight } from '../../Support/flight-scheduling'
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { isUniqueViolation } from '@stacksjs/orm'
@@ -69,14 +70,9 @@ export const NativeFlightScheduleAction = new Action({
       return Response.json({ ok: true, status: 'already', id: Number(waiting.id) }, { headers: PRIVATE_JSON })
 
     try {
-      const created = await Mission.create({
-        farm_id: fieldFarmId,
-        field_id: Number(field.id),
-        purpose,
-        status: 'scheduled',
-        hectares_covered: Number((field as any).hectares ?? 0),
-        summary: 'Scheduled from Open Farming native app.',
-      } as any)
+      const created = await scheduleFlight(fieldFarmId, Number(field.id), purpose, 'Scheduled from Open Farming native app.')
+      if (!created)
+        return Response.json({ ok: false, message: 'Verify parcel, approval and pending work.' }, { status: 409, headers: PRIVATE_JSON })
       return Response.json({ ok: true, status: 'scheduled', id: Number((created as any)?.id ?? 0) }, { headers: PRIVATE_JSON })
     }
     catch (error) {
@@ -112,7 +108,7 @@ export const NativeFlightCancelAction = new Action({
 
     const cancelled = await db.updateTable('missions')
       .set({
-        status: 'weather_cancelled',
+        status: 'cancelled', updated_at: new Date().toISOString(),
         cancellation_reason: 'Called off from Open Farming native app.',
       })
       .where('id', '=', flightId)
@@ -124,7 +120,7 @@ export const NativeFlightCancelAction = new Action({
     if (!cancelled)
       return Response.json({ ok: false, message: 'Scheduled flight not found.' }, { status: 404, headers: PRIVATE_JSON })
 
-    return Response.json({ ok: true, id: flightId, status: 'weather_cancelled' }, { headers: PRIVATE_JSON })
+    return Response.json({ ok: true, id: flightId, status: 'cancelled' }, { headers: PRIVATE_JSON })
   },
 })
 

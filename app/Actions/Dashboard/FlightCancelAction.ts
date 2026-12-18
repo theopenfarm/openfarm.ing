@@ -42,7 +42,7 @@ export default new Action({
 
     const cancelled = await db.updateTable('missions')
       .set({
-        status: 'weather_cancelled',
+        status: 'cancelled', updated_at: new Date().toISOString(),
         cancellation_reason: 'Called off from the dashboard.',
       })
       .where('id', '=', flightId)

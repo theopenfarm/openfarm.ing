@@ -1,3 +1,4 @@
+import { scheduleFlight } from '../../Support/flight-scheduling'
 import { Action } from '@stacksjs/actions'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
@@ -84,14 +85,9 @@ export default new Action({
       return seeOther(withFarmQuery('/dashboard/flights?ok=already', fieldFarmId), request)
 
     try {
-      await Mission.create({
-        farm_id: fieldFarmId,
-        field_id: Number(field.id),
-        purpose,
-        status: 'scheduled',
-        hectares_covered: Number((field as any).hectares ?? 0),
-        summary: 'Requested from the dashboard.',
-      } as any)
+      const created = await scheduleFlight(fieldFarmId, Number(field.id), purpose, 'Requested from the dashboard.')
+      if (!created)
+        return seeOther(withFarmQuery('/dashboard/flights?e=field', fieldFarmId), request)
     }
     catch (error) {
       if (isUniqueViolation(error))

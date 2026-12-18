@@ -1,3 +1,4 @@
+import { scheduleFlight } from '../Support/flight-scheduling'
 import { log } from '@stacksjs/logging'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { Job } from '@stacksjs/queue'
@@ -9,31 +10,9 @@ import Mission from '../Models/Mission'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
 
-const NON_SCHEDULED_CAPABILITIES = new Set([
-  'automated-herding',
-  'sustainability-dashboard',
-  'field-assistant',
-])
+import { fieldSchedule, isCapabilityInSeason, NON_SCHEDULED_CAPABILITIES } from '../Support/flight-cadence'
 
-/** Inclusive active calendar months (1..12) for seasonal agricultural capabilities. */
-const SEASONAL_CAPABILITY_MONTHS: Record<string, [number, number]> = {
-  'wildlife-rescue': [4, 7],
-  'frost-protection': [3, 5],
-  'pollination-support': [4, 6],
-  'drone-seeding': [3, 10],
-  'targeted-weed-control': [3, 10],
-  'precision-fertilisation': [2, 9],
-  'irrigation-analysis': [4, 9],
-  'yield-forecasting': [5, 10],
-}
-
-export function isCapabilityInSeason(slug: string, now = new Date()): boolean {
-  const window = SEASONAL_CAPABILITY_MONTHS[slug]
-  if (!window)
-    return true
-  const month = now.getUTCMonth() + 1
-  return month >= window[0] && month <= window[1]
-}
+export { isCapabilityInSeason }
 
 export default new Job({
   name: 'ScheduleCapabilityFlights',
@@ -45,7 +24,8 @@ export default new Job({
 
   async handle() {
     try {
-      const active = await FarmCapability.where('status', 'active').get() as any[]
+      const scopes = await FarmCapability.whereIn('status', ['active', 'paused', 'requested']).get() as any[]
+      const active = scopes.filter(c => c.status === 'active')
       if (active.length === 0) {
         recordScheduledJobHeartbeat('ScheduleCapabilityFlights', 'ok', '0 active capabilities')
         return
@@ -73,10 +53,10 @@ export default new Job({
       const planned: any[] = []
       for (let i = 0; i < liveIdList.length; i += 500) {
         const chunk = liveIdList.slice(i, i + 500)
-        planned.push(...(await Mission.whereIn('farm_id', chunk).where('status', 'scheduled').get() as any[]))
+        planned.push(...(await Mission.whereIn('farm_id', chunk).whereIn('status', ['scheduled', 'flying', 'processing', 'complete', 'cancelled']).get() as any[]))
       }
       const alreadyPlanned = new Set(
-        planned.map(flight => `${flight.farm_id}:${flight.field_id}:${flight.purpose}`),
+        planned.filter(f => ['scheduled', 'flying', 'processing'].includes(f.status)).map(flight => `${flight.farm_id}:${flight.field_id}:${flight.purpose}`),
       )
 
       const fieldsByFarm = new Map<number, any[]>()
@@ -95,9 +75,6 @@ export default new Job({
         if (!isCapabilityInSeason(slug))
           continue
 
-        if (!isDue(capability))
-          continue
-
         try {
           let farmFields = fieldsByFarm.get(farmId)
           if (!farmFields) {
@@ -112,18 +89,18 @@ export default new Job({
           let scheduledForCapability = 0
           for (const field of fields) {
             const key = `${farmId}:${field.id}:${slug}`
+            if (capability.field_id == null && scopes.some(row => Number(row.farm_id) === farmId && row.feature_slug === slug && Number(row.field_id) === Number(field.id)))
+              continue
+            if (!fieldSchedule(slug, Number(field.id), Number(capability.cadence_days ?? 14), planned.filter(f => Number(f.farm_id) === farmId)).dueNow)
+              continue
             if (alreadyPlanned.has(key))
               continue
 
             try {
-              await Mission.create({
-                farm_id: farmId,
-                field_id: Number(field.id),
-                purpose: slug,
-                status: 'scheduled',
-                hectares_covered: Number(field.hectares ?? 0),
-                summary: `Planned from the ${slug} schedule (every ${capability.cadence_days} days).`,
-              } as any)
+              const scheduled = await scheduleFlight(farmId, Number(field.id), slug,
+                `Planned from the ${slug} schedule (every ${capability.cadence_days} days).`, Number(capability.id))
+              if (!scheduled)
+                continue
             }
             catch (error) {
               if (isUniqueViolation(error)) {
@@ -169,19 +146,3 @@ export default new Job({
     }
   },
 })
-
-function isDue(capability: { cadence_days?: unknown, last_scheduled_at?: unknown }): boolean {
-  const last = capability.last_scheduled_at
-  if (!last)
-    return true
-
-  const previous = new Date(String(last))
-  if (Number.isNaN(previous.getTime()))
-    return true
-
-  const days = Number(capability.cadence_days ?? 14)
-  const cadenceDays = Number.isFinite(days) && days > 0 ? days : 14
-  const dueMs = previous.getTime() + cadenceDays * 86_400_000 - 3_600_000
-
-  return dueMs <= Date.now()
-}

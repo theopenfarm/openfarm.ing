@@ -117,6 +117,10 @@ const capErr = capUrl.includes('e=field')
                   <div class="min-w-0">
                     <p class="console-row-title">{t:features.{{ capability.slug }}.name}</p>
                     <p class="console-row-meta">{t:features.{{ capability.slug }}.tagline}</p>
+                    <p class="console-row-meta">{{ capability.fieldNames[0] || 'Whole holding' }} · {{ capability.status }}</p>
+                    @foreach (capability.dueByField as dueField)
+                      <p class="console-row-meta">{{ dueField.name }} · {{ dueField.pending ? 'Flight pending' : 'Due ' + dueField.due }}</p>
+                    @endforeach
 
                     @if (capability.status === 'active')
                       <p class="mt-1 console-row-meta">{t:capabilities.every} {{ capability.cadenceDays }} {t:capabilities.days}@if (capability.lastFlown) · {t:capabilities.lastFlown} {{ capability.lastFlown }}@endif@if (capability.flights) · {{ capability.flights }} {t:capabilities.flights}@endif</p>
@@ -130,6 +134,7 @@ const capErr = capUrl.includes('e=field')
                   <form method="POST" action="/api/dashboard/capability" class="capability-controls">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="slug" value="{{ capability.slug }}">
+                    <input type="hidden" name="field_id" value="{{ capability.fieldIds[0] || 'all' }}">
 
                     @if (capability.status === 'off')
                       <label class="capability-cadence">
