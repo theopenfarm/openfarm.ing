@@ -63,4 +63,6 @@ export default {
   'i18n:audit': 'I18nAudit',
   // Reports SLO error budget burn rate, break-glass grants, and SIEM OCSF/CEF digests.
   'ops:slo-siem': 'OpsSloSiem',
+  // Audits RFC 9116 security.txt staleness, Merkle audit roots, and insurance resilience grades.
+  'ops:resilience': 'OpsResilienceAudit',
 } satisfies CommandRegistry

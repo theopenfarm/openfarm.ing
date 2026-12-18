@@ -57,6 +57,14 @@ import {
   SeedPassportAction,
   SoilCompactionAction,
 } from '../app/Actions/Agronomy/Wave13AgronomyAction'
+import {
+  ColdChainReeferAction,
+  CoverCropBiologyAction,
+  DecarbonizationScope3Action,
+  GrainHedgingAction,
+  MycotoxinGuardAction,
+  WeedThresholdAction,
+} from '../app/Actions/Agronomy/Wave14AgronomyAction'
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
@@ -109,6 +117,16 @@ import {
   SiemExportAction,
   SloQuotaStatusAction,
 } from '../app/Actions/Fleet/Wave13SecurityOpsAction'
+import {
+  CommitRevealAction,
+  EdgeEntitlementAction,
+  ForageBalanceAction,
+  InsuranceActuarialAction,
+  MerkleAuditAnchorAction,
+  NetworkThreatCheckAction,
+  PumpHydraulicsAction,
+  SwineWelfareAction,
+} from '../app/Actions/Fleet/Wave14SecurityOpsAction'
 import { HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
 import { AlertRoutingUpdateAction, HoldingStreamAction, WebhookCreateAction, WebhookIndexAction, WebhookTestAction } from '../app/Actions/Integrations/WebhookManageAction'
 import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
@@ -453,6 +471,25 @@ route.post('/security/ai-act', AiActDecisionRecordAction).skipCsrf()
 route.post('/security/consents', ConsentLedgerAction).skipCsrf()
 route.get('/security/siem/export', SiemExportAction).rateLimit(30, 'minute')
 route.get('/security/slo-quota', SloQuotaStatusAction).rateLimit(60, 'minute')
+
+// Wave 14: GHG Scope 1/2/3 & HVO100, EN 12830 cold-chain MKT, EU 2023/915 mycotoxins,
+// Cousens IPM weed threshold, GAEC 6 cover-crop biology, MATIF grain hedging,
+// EU 2008/120 swine welfare, winter forage reserve, pump hydraulics, Merkle proofs,
+// CIDR/XFF & impossible-travel guard, offline Ed25519 entitlements, commit-reveal, and insurance actuarial score.
+route.post('/agronomy/decarbonization-scope3', DecarbonizationScope3Action).skipCsrf()
+route.post('/agronomy/cold-chain', ColdChainReeferAction).skipCsrf()
+route.post('/agronomy/mycotoxin', MycotoxinGuardAction).skipCsrf()
+route.post('/agronomy/weed-threshold', WeedThresholdAction).skipCsrf()
+route.post('/agronomy/cover-crop', CoverCropBiologyAction).skipCsrf()
+route.post('/agronomy/grain-hedging', GrainHedgingAction).skipCsrf()
+route.post('/herding/swine-welfare', SwineWelfareAction).skipCsrf()
+route.post('/herding/forage-balance', ForageBalanceAction).skipCsrf()
+route.post('/fleet/pump-hydraulics', PumpHydraulicsAction).skipCsrf()
+route.get('/security/merkle-anchor', MerkleAuditAnchorAction).rateLimit(60, 'minute')
+route.post('/security/network-threat', NetworkThreatCheckAction).skipCsrf()
+route.post('/security/edge-entitlements', EdgeEntitlementAction).skipCsrf()
+route.post('/security/commit-reveal', CommitRevealAction).skipCsrf()
+route.post('/security/insurance-actuarial', InsuranceActuarialAction).skipCsrf()
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The

@@ -1,0 +1,242 @@
+import type { StoredCommitment } from '../../Support/security/commit-reveal-lock'
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { evaluatePumpHydraulics } from '../../Support/fleet/pump-hydraulics'
+import { evaluateForageBalance } from '../../Support/herding/forage-balance'
+import { evaluateSwineWelfare } from '../../Support/herding/swine-welfare'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { lockHoldingCommitment, revealHoldingCommitment } from '../../Support/security/commit-reveal-lock'
+import { signEdgeEntitlement, verifyEdgeEntitlement } from '../../Support/security/edge-entitlements'
+import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
+import { evaluateInsuranceActuarialPosture } from '../../Support/security/insurance-actuarial'
+import { buildHoldingAuditMerkleAnchor } from '../../Support/security/merkle-audit'
+import { evaluateHoldingIpAccess, evaluateLoginAnomaly, resolveRightmostUntrustedIp } from '../../Support/security/network-threat-guard'
+import { requireScopedHolding } from '../../Support/session'
+
+function getBody(request: RequestInstance): Record<string, any> {
+  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+}
+
+export const SwineWelfareAction = new Action({
+  name: 'SwineWelfareAction',
+  description: 'Evaluate EU Dir. 2008/120, German TierSchNutztV swine space/climate, and SchwHaltHygV ASF lock',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('herding-swine-welfare', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluateSwineWelfare({
+      pigCount: Number(body.pigCount ?? 240),
+      avgLiveWeightKg: Number(body.avgLiveWeightKg ?? 82),
+      usablePenAreaM2: Number(body.usablePenAreaM2 ?? 220),
+      nh3Ppm: Number(body.nh3Ppm ?? 12),
+      co2Ppm: Number(body.co2Ppm ?? 1900),
+      h2sPpm: Number(body.h2sPpm ?? 0.5),
+      organicEnrichmentProvided: body.organicEnrichmentProvided !== false,
+      strawOrRootingAccess: Boolean(body.strawOrRootingAccess),
+      schwarzWeissLockVerified: body.schwarzWeissLockVerified !== false,
+      visitorHoursSinceLastPigContact: Number(body.visitorHoursSinceLastPigContact ?? 72),
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const ForageBalanceAction = new Action({
+  name: 'ForageBalanceAction',
+  description: 'Calculate multi-month winter forage dry-matter reserve, days of cover, and feed purchase hedge',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('herding-forage-balance', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluateForageBalance({
+      livestockUnitsGv: Number(body.livestockUnitsGv ?? 110),
+      dmDemandKgPerGvPerDay: body.dmDemandKgPerGvPerDay !== undefined ? Number(body.dmDemandKgPerGvPerDay) : 14.5,
+      daysUntilSpringTurnout: Number(body.daysUntilSpringTurnout ?? 140),
+      grassSilageTonnesFresh: Number(body.grassSilageTonnesFresh ?? 380),
+      maizeSilageTonnesFresh: Number(body.maizeSilageTonnesFresh ?? 320),
+      hayTonnesFresh: Number(body.hayTonnesFresh ?? 45),
+      storageLossPct: body.storageLossPct !== undefined ? Number(body.storageLossPct) : 10,
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const PumpHydraulicsAction = new Action({
+  name: 'PumpHydraulicsAction',
+  description: 'Compute Hazen-Williams head loss, wire-to-water pump efficiency, and mainline pipe-burst detection',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('fleet-pump-hydraulics', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluatePumpHydraulics({
+      flowRateM3PerHour: Number(body.flowRateM3PerHour ?? 58),
+      nominalFlowRateM3PerHour: Number(body.nominalFlowRateM3PerHour ?? 55),
+      dischargePressureBar: Number(body.dischargePressureBar ?? 6.2),
+      nominalPressureBar: Number(body.nominalPressureBar ?? 6.5),
+      staticElevationHeadM: Number(body.staticElevationHeadM ?? 14),
+      pipeLengthM: Number(body.pipeLengthM ?? 420),
+      pipeInternalDiameterMm: Number(body.pipeInternalDiameterMm ?? 110),
+      electricalInputKw: Number(body.electricalInputKw ?? 24),
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const MerkleAuditAnchorAction = new Action({
+  name: 'MerkleAuditAnchorAction',
+  description: 'Compute SHA-256 Merkle root and O(log N) inclusion proof over holding security audit entries',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('security-merkle-anchor', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    if (!scoped.ok) return scoped.response
+    const limit = Number(request.get('limit') ?? 100)
+    const data = buildHoldingAuditMerkleAnchor(scoped.farmId, Number.isFinite(limit) ? limit : 100)
+    return Response.json({ ok: true, data }, { headers: scoped.headers })
+  },
+})
+
+export const NetworkThreatCheckAction = new Action({
+  name: 'NetworkThreatCheckAction',
+  description: 'Evaluate trusted-proxy XFF extraction, CIDR allow/deny rules, and impossible-travel login risk',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('security-network-threat', 60).per('minute')
+    const body = getBody(request)
+    const clientIp = body.xForwardedFor
+      ? resolveRightmostUntrustedIp(String(body.xForwardedFor), Array.isArray(body.trustedProxyCidrs) ? body.trustedProxyCidrs.map(String) : undefined)
+      : String(body.clientIp ?? '198.51.100.10')
+
+    const ipPolicy = evaluateHoldingIpAccess({
+      clientIp,
+      allowCidrs: Array.isArray(body.allowCidrs) ? body.allowCidrs.map(String) : undefined,
+      denyCidrs: Array.isArray(body.denyCidrs) ? body.denyCidrs.map(String) : undefined,
+    })
+    const loginThreat = evaluateLoginAnomaly({
+      distinctAccountsFailedByIp15m: Number(body.distinctAccountsFailedByIp15m ?? 0),
+      distinctIpsFailedForAccount15m: Number(body.distinctIpsFailedForAccount15m ?? 0),
+      prevLat: body.prevLat !== undefined ? Number(body.prevLat) : undefined,
+      prevLon: body.prevLon !== undefined ? Number(body.prevLon) : undefined,
+      currLat: body.currLat !== undefined ? Number(body.currLat) : undefined,
+      currLon: body.currLon !== undefined ? Number(body.currLon) : undefined,
+      minutesBetweenLogins: body.minutesBetweenLogins !== undefined ? Number(body.minutesBetweenLogins) : undefined,
+    })
+    return Response.json({ ok: true, data: { clientIp, ipPolicy, loginThreat } })
+  },
+})
+
+export const EdgeEntitlementAction = new Action({
+  name: 'EdgeEntitlementAction',
+  description: 'Sign or verify offline Ed25519 hardware-bound drone and dock capability entitlement tokens',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('security-edge-entitlements', 30).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    if (!scoped.ok) return scoped.response
+
+    const body = getBody(request)
+    if (String(body.operation ?? 'sign') === 'verify') {
+      const res = verifyEdgeEntitlement(String(body.token ?? ''), {
+        expectedHardwareId: body.expectedHardwareId ? String(body.expectedHardwareId) : undefined,
+        requiredFeature: body.requiredFeature ? String(body.requiredFeature) : undefined,
+      })
+      return Response.json({ ok: true, data: res }, { headers: scoped.headers })
+    }
+
+    const now = Date.now()
+    const validDays = Math.max(1, Math.min(365, Number(body.validDays ?? 90)))
+    const payload = {
+      farmId: scoped.farmId,
+      hardwareId: String(body.hardwareId ?? 'dock-01'),
+      tier: (body.tier ?? 'pro') as 'starter' | 'pro' | 'cooperative' | 'enterprise',
+      features: Array.isArray(body.features) ? body.features.map(String) : ['herding', 'perimeter_patrol'],
+      issuedAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + validDays * 86_400_000).toISOString(),
+      issuer: 'openfarm.ing',
+    }
+    const token = signEdgeEntitlement(payload)
+    return Response.json({ ok: true, data: { token, payload } }, { status: 201, headers: scoped.headers })
+  },
+})
+
+export const CommitRevealAction = new Action({
+  name: 'CommitRevealAction',
+  description: 'Lock a SHA-256 cryptographic commitment or verify a commit-reveal proof for mission plans and sealed bids',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('security-commit-reveal', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    if (!scoped.ok) return scoped.response
+
+    const body = getBody(request)
+    const actor = String(scoped.actor.email ?? scoped.actor.userId)
+    if (String(body.operation ?? 'lock') === 'reveal') {
+      const res = revealHoldingCommitment({
+        farmId: scoped.farmId,
+        commitmentId: String(body.commitmentId ?? ''),
+        saltHex: String(body.saltHex ?? ''),
+        payload: body.payload ?? {},
+        actor,
+      })
+      if (!res.ok) {
+        return openFarmProblemResponse({
+          status: 404,
+          code: 'commitment_not_found',
+          title: 'Commitment record not found',
+          detail: res.error ?? 'Unknown commitment.',
+        })
+      }
+      return Response.json({ ok: true, data: res }, { headers: scoped.headers })
+    }
+
+    const locked = lockHoldingCommitment({
+      farmId: scoped.farmId,
+      label: String(body.label ?? 'Pre-flight mission commitment'),
+      category: (body.category ?? 'mission_plan') as StoredCommitment['category'],
+      payload: body.payload ?? {},
+      actor,
+    })
+    return Response.json({ ok: true, data: locked }, { status: 201, headers: scoped.headers })
+  },
+})
+
+export const InsuranceActuarialAction = new Action({
+  name: 'InsuranceActuarialAction',
+  description: 'Compute Cyber-Physical Insurance Resilience Score (0-100), grade, premium discount, and Merkle root',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('security-insurance-actuarial', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    if (!scoped.ok) return scoped.response
+
+    const body = getBody(request)
+    const data = evaluateInsuranceActuarialPosture({
+      farmId: scoped.farmId,
+      annualPremiumEur: Number(body.annualPremiumEur ?? 14_500),
+      perimeterFusionActive: body.perimeterFusionActive !== false,
+      hashChainedAuditVerified: body.hashChainedAuditVerified !== false,
+      mtlsDockPinningEnabled: body.mtlsDockPinningEnabled !== false,
+      canBusReadOnlyDiode: body.canBusReadOnlyDiode !== false,
+      loneWorkerDeadManEnabled: body.loneWorkerDeadManEnabled !== false,
+      wildfireMonitoringActive: body.wildfireMonitoringActive !== false,
+      biosecurityLockActive: body.biosecurityLockActive !== false,
+      coldStorageTelemetryActive: body.coldStorageTelemetryActive !== false,
+      floodPumpsRedundant: body.floodPumpsRedundant !== false,
+      offlineIslandBackupReady: body.offlineIslandBackupReady !== false,
+    })
+    return Response.json({ ok: true, data }, { headers: scoped.headers })
+  },
+})
+
+export default SwineWelfareAction
