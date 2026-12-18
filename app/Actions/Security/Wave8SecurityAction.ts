@@ -198,7 +198,7 @@ export const CspReportSummaryAction = new Action({
     if (!scoped.ok)
       return scoped.response
     const isAdmin = scoped.actor.userId > 0
-      ? await gates['access-admin']({ id: scoped.actor.userId, email: scoped.actor.email ?? '' })
+      ? await gates['access-admin']({ id: scoped.actor.userId, email: scoped.actor.email ?? '' } as never)
       : false
     if (!isAdmin)
       return Response.json({ ok: false, message: 'Administrator role required.' }, { status: 403, headers: scoped.headers })

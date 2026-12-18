@@ -229,6 +229,7 @@ declare global {
   const MonitorSecurityHeartbeats: typeof import('../../../app/Jobs/MonitorSecurityHeartbeats')['default']
   const PlanHerdMoves: typeof import('../../../app/Jobs/PlanHerdMoves')['default']
   const PurgeExpiredSecurityClips: typeof import('../../../app/Jobs/PurgeExpiredSecurityClips')['default']
+  const RunRetentionSweep: typeof import('../../../app/Jobs/RunRetentionSweep')['default']
   const RunSecurityReadinessDrill: typeof import('../../../app/Jobs/RunSecurityReadinessDrill')['default']
   const RunWave9ComplianceWatchdog: typeof import('../../../app/Jobs/RunWave9ComplianceWatchdog')['default']
   const ScheduleCapabilityFlights: typeof import('../../../app/Jobs/ScheduleCapabilityFlights')['default']

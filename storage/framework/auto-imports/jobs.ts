@@ -4,6 +4,7 @@ export { default as CheckSecurityExpiries } from '../../../app/Jobs/CheckSecurit
 export { default as MonitorSecurityHeartbeats } from '../../../app/Jobs/MonitorSecurityHeartbeats'
 export { default as PlanHerdMoves } from '../../../app/Jobs/PlanHerdMoves'
 export { default as PurgeExpiredSecurityClips } from '../../../app/Jobs/PurgeExpiredSecurityClips'
+export { default as RunRetentionSweep } from '../../../app/Jobs/RunRetentionSweep'
 export { default as RunSecurityReadinessDrill } from '../../../app/Jobs/RunSecurityReadinessDrill'
 export { default as RunWave9ComplianceWatchdog } from '../../../app/Jobs/RunWave9ComplianceWatchdog'
 export { default as ScheduleCapabilityFlights } from '../../../app/Jobs/ScheduleCapabilityFlights'

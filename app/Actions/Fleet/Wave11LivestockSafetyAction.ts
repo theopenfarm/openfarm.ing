@@ -100,7 +100,7 @@ export const FeatureKillSwitchUpdateAction = new Action({
     const { actor, farmId } = scoped
     if (body.globalKillSwitch !== undefined) {
       const isAdmin = actor.userId > 0
-        ? await gates['access-admin']({ id: actor.userId, email: actor.email ?? '' })
+        ? await gates['access-admin']({ id: actor.userId, email: actor.email ?? '' } as never)
         : false
       if (!isAdmin) {
         return openFarmProblemResponse({

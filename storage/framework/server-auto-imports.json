@@ -157,6 +157,7 @@
     "Review": true,
     "RollupDailyAnalyticsJob": true,
     "Rule": true,
+    "RunRetentionSweep": true,
     "RunSecurityReadinessDrill": true,
     "RunWave9ComplianceWatchdog": true,
     "ScanStagedUploadJob": true,
