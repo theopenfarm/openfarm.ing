@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/database'
 import { createHmac } from 'node:crypto'
 import { validateOutboundWebhookUrl } from '../integrations/webhooks'
 import { canonicalJson, sha256Hex } from '../security/privacy'
@@ -21,22 +22,9 @@ interface IdemRecord {
   expiresAtMs: number
 }
 
-interface InFlightIdem {
-  payloadHash: string
-  promise: Promise<{
-    status: number
-    body: string
-    contentType: string
-    location: string | null
-    vary: string | null
-    cacheable: boolean
-  }>
-}
-
 const NS_IDEM = 'ops:idempotency'
 const NS_HEARTBEAT = 'ops:heartbeat'
 const NON_CACHEABLE_STATUSES = new Set([401, 403, 408, 429])
-const inFlightIdem = new Map<string, InFlightIdem>()
 
 export function readIdempotencyKey(request: { headers?: Headers | null }): string | null {
   const raw = request.headers?.get?.('idempotency-key') ?? request.headers?.get?.('x-idempotency-key')
@@ -59,7 +47,7 @@ function buildReplayedResponse(rec: { status: number, body: string, contentType:
     headers.Location = rec.location
   if (rec.vary)
     headers.Vary = rec.vary
-  return new Response(rec.body, { status: rec.status, headers })
+  return new Response([204, 205, 304].includes(rec.status) ? null : rec.body, { status: rec.status, headers })
 }
 
 export async function runWithIdempotency(options: {
@@ -77,70 +65,43 @@ export async function runWithIdempotency(options: {
   const composite = `${options.scope}:${options.key}`
   const payloadHash = sha256Hex(canonicalJson(options.payload))
 
-  // Serialize concurrent identical requests (TOCTOU protection) and reject conflicting concurrent payloads.
-  const inflight = inFlightIdem.get(composite)
-  if (inflight) {
-    if (inflight.payloadHash !== payloadHash) {
-      return Response.json(
-        { ok: false, error: 'idempotency_conflict', message: 'Idempotency-Key reused concurrently with different request payload.' },
-        { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
-      )
-    }
-    const settled = await inflight.promise
-    return buildReplayedResponse(settled)
-  }
+  const operationKey = sha256Hex(canonicalJson([options.scope, options.key]))
+  const conflict = () => Response.json({ ok: false, error: 'idempotency_conflict', message: 'This key was used with a different request.' },
+    { status: 409, headers: { 'Cache-Control': 'private, no-store' } })
+  // Honour unexpired receipts issued before the transactional store rolled out.
+  const legacy = opsKvGet<IdemRecord>(NS_IDEM, composite, nowMs, true)
+  if (legacy && legacy.expiresAtMs > nowMs)
+    return legacy.payloadHash === payloadHash ? buildReplayedResponse(legacy) : conflict()
 
-  const existing = opsKvGet<IdemRecord>(NS_IDEM, composite, nowMs)
-  if (existing && existing.expiresAtMs > nowMs) {
-    if (existing.payloadHash !== payloadHash) {
-      return Response.json(
-        { ok: false, error: 'idempotency_conflict', message: 'Idempotency-Key reused with different request payload.' },
-        { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
-      )
+  const ttl = Math.max(60, Number.isFinite(options.ttlSeconds) ? options.ttlSeconds! : 3600)
+  const now = new Date(nowMs).toISOString()
+  const expiresAt = new Date(nowMs + ttl * 1000).toISOString()
+  // Claim before invoking business logic. SQLite serializes the first write.
+  // A dead worker loses both its uncommitted mutation and claim. A committed
+  // response survives even when the client never receives the original reply.
+  const rollback = new Error('Retryable response')
+  let failed: Response | undefined
+  return db.transaction(async () => {
+    await db.deleteFrom('operation_receipts').where('operation_key', '=', operationKey).where('expires_at', '<=', now).execute()
+    const existing = await db.selectFrom('operation_receipts').selectAll().where('operation_key', '=', operationKey).executeTakeFirst() as any
+    if (existing)
+      return existing.payload_hash === payloadHash ? buildReplayedResponse(JSON.parse(existing.response)) : conflict()
+    await db.insertInto('operation_receipts').values({ operation_key: operationKey, payload_hash: payloadHash, expires_at: expiresAt }).execute()
+    const response = await options.execute()
+    if (response.status >= 500 || NON_CACHEABLE_STATUSES.has(response.status)) {
+      failed = response
+      throw rollback
     }
-    return buildReplayedResponse(existing)
-  }
-
-  let resolveInflight!: (v: { status: number, body: string, contentType: string, location: string | null, vary: string | null, cacheable: boolean }) => void
-  let rejectInflight!: (err: unknown) => void
-  const promise = new Promise<{ status: number, body: string, contentType: string, location: string | null, vary: string | null, cacheable: boolean }>((resolve, reject) => {
-    resolveInflight = resolve
-    rejectInflight = reject
+    const receipt = {
+      status: response.status, body: await response.clone().text(), contentType: response.headers.get('content-type') || 'application/json; charset=utf-8',
+      location: response.headers.get('location'), vary: response.headers.get('vary'),
+    }
+    await db.updateTable('operation_receipts').set({ response: JSON.stringify(receipt) }).where('operation_key', '=', operationKey).execute()
+    return response
+  }).catch((error) => {
+    if (error === rollback && failed) return failed
+    throw error
   })
-  // Prevent unhandledRejection when execute() throws and there are no concurrent waiters.
-  promise.catch(() => {})
-  inFlightIdem.set(composite, { payloadHash, promise })
-
-  try {
-    const res = await options.execute()
-    const body = await res.clone().text()
-    const contentType = res.headers.get('content-type') || 'application/json; charset=utf-8'
-    const location = res.headers.get('location')
-    const vary = res.headers.get('vary')
-    const cacheable = res.status >= 200 && res.status < 500 && !NON_CACHEABLE_STATUSES.has(res.status)
-
-    if (cacheable) {
-      const ttl = Math.max(60, Number.isFinite(options.ttlSeconds ?? 3600) ? (options.ttlSeconds ?? 3600) : 3600)
-      opsKvSet<IdemRecord>(NS_IDEM, composite, {
-        payloadHash,
-        status: res.status,
-        body,
-        contentType,
-        location,
-        vary,
-        expiresAtMs: nowMs + ttl * 1000,
-      }, ttl, nowMs)
-    }
-    resolveInflight({ status: res.status, body, contentType, location, vary, cacheable })
-    return res
-  }
-  catch (err) {
-    rejectInflight(err)
-    throw err
-  }
-  finally {
-    inFlightIdem.delete(composite)
-  }
 }
 
 export function jsonWithEtag(

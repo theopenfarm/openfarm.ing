@@ -22,3 +22,9 @@ applyRuntimeDirectoryEnv()
 // imports (`new Action(...)`, `route.get(...)`, `User.find(...)`) loads here
 // exactly as it does in the running app.
 await bootTestEnvironment()
+
+// Run the same receipt schema used by the app on the disposable test connection.
+const { db } = await import('@stacksjs/database')
+const receiptSchema = await Bun.file(new URL('../database/migrations/0000000180-create-operation_receipts-table.sql', import.meta.url)).text()
+for (const statement of receiptSchema.split(';').filter(sql => sql.trim()))
+  await db.unsafe(statement.replace('CREATE TABLE', 'CREATE TEMP TABLE')).execute()

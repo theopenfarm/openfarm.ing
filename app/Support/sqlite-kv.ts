@@ -35,6 +35,10 @@ export function resolveSqliteWalPath(): string | null {
   return dbPath === ':memory:' ? null : `${dbPath}-wal`
 }
 
+// Historical buckets are governed by the record-level sweep, including
+// deployments that still have expiring buckets from an older writer.
+const retained = new Set(['holding_ai_act_ledger', 'fleet:blackbox', 'phi_rei_lockouts', 'tamg_vet_withdrawals'])
+
 function getDb(): Database | null {
   if (activeDb && initialized)
     return activeDb
@@ -63,6 +67,8 @@ function getDb(): Database | null {
       );
       CREATE INDEX IF NOT EXISTS idx_operational_kv_store_exp ON operational_kv_store(expires_at_ms);
     `)
+    for (const namespace of retained)
+      conn.query('UPDATE operational_kv_store SET expires_at_ms = NULL WHERE namespace = ? AND expires_at_ms IS NOT NULL').run(namespace)
     activeDb = conn
     initialized = true
     return activeDb
@@ -74,6 +80,12 @@ function getDb(): Database | null {
     log.warn(`[sqlite-kv] initialization failed: ${err instanceof Error ? err.message : String(err)}`)
     return null
   }
+}
+
+// Initialise before opening a write transaction on the same SQLite file.
+export function requireOperationalStore(): void {
+  if (!getDb())
+    throw new Error('Operational records unavailable.')
 }
 
 export function configureOperationalStorePath(dbPath: string | null): void {
@@ -88,8 +100,10 @@ export function configureOperationalStorePath(dbPath: string | null): void {
   configuredPath = dbPath
 }
 
-export function opsKvGet<T = unknown>(namespace: string, key: string, nowMs = Date.now()): T | null {
+export function opsKvGet<T = unknown>(namespace: string, key: string, nowMs = Date.now(), strict = false): T | null {
   const db = getDb()
+  if (!db && strict)
+    throw new Error('Operational ledger unavailable.')
   if (!db)
     return null
   const row = db
@@ -99,6 +113,12 @@ export function opsKvGet<T = unknown>(namespace: string, key: string, nowMs = Da
     return null
   if (row.expires_at_ms !== null && row.expires_at_ms <= nowMs)
     return null
+  if (strict) {
+    const value = JSON.parse(row.value_json)
+    if (value == null)
+      throw new Error('Invalid ledger entry.')
+    return value
+  }
   try {
     return JSON.parse(row.value_json) as T
   }
@@ -210,12 +230,10 @@ export function opsKvUpdate<T = unknown, R = T>(
     let currentExp: number | null = null
     if (row && (row.expires_at_ms === null || row.expires_at_ms > nowMs)) {
       currentExp = row.expires_at_ms ?? null
-      try {
-        current = JSON.parse(row.value_json) as T
-      }
-      catch {
-        current = null
-      }
+      // Never overwrite damaged evidence with a fresh empty state.
+      current = JSON.parse(row.value_json) as T
+      if (current == null)
+        throw new Error('Invalid operational record.')
     }
     const next = updater(current, currentExp)
     let exp: number | null
@@ -281,8 +299,11 @@ export function opsKvDelete(namespace: string, key: string): boolean {
 export function opsKvList<T = unknown>(
   namespace: string,
   nowMs = Date.now(),
+  strict = false,
 ): Array<{ key: string, value: T, updatedAt: string, expiresAtMs: number | null }> {
   const db = getDb()
+  if (!db && strict)
+    throw new Error('Operational ledger unavailable.')
   if (!db)
     return []
   // Read-only query: filter expired rows in SQL rather than mutating/locking SQLite on every list read.
@@ -299,7 +320,10 @@ export function opsKvList<T = unknown>(
         expiresAtMs: row.expires_at_ms ?? null,
       })
     }
-    catch {}
+    catch (error) {
+      if (strict)
+        throw error
+    }
   }
   return out
 }
@@ -332,4 +356,12 @@ export function opsKvPurgeExpired(nowMs = Date.now()): number {
     .query('DELETE FROM operational_kv_store WHERE expires_at_ms IS NOT NULL AND expires_at_ms <= ?')
     .run(nowMs) as { changes?: number }
   return Number(res?.changes ?? 0)
+}
+
+/** Serialize related synchronous ledger reads and writes across SQLite connections. */
+export function opsKvTransaction<T>(work: () => T): T {
+  const db = getDb()
+  if (!db)
+    throw new Error('Operational ledger unavailable.')
+  return db.transaction(work).immediate()
 }
