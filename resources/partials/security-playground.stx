@@ -5,7 +5,7 @@
 <div class="herd-deck" data-security-deck="1" data-security-slug="{{ run.scenario.slug }}">
   <script type="application/json" data-security-audit="1">{!! run.auditJson !!}</script>
 
-  <section class="mx-auto pb-6 pt-12 px-5 md:pt-16 max-w-[1280px]">
+  <section class="mx-auto pb-6 pt-7 px-5 sm:pt-12 md:pt-16 max-w-[1280px]">
     <div class="flex flex-wrap gap-3 items-center">
       <span class="chip">{t:securityPlayground.chipEngine}</span>
       <span class="chip telemetry">{{ run.others.length }} {t:securityPlayground.chipScenariosSuffix}</span>
@@ -90,9 +90,9 @@
           <option value="0" @if (!run.soraActive) selected @endif>{t:securityPlayground.soraBlocked}</option>
         </select>
       </label>
-      <button type="submit" class="flight-submit">{t:securityPlayground.runWhatIf}</button>
+      <button type="submit" class="w-full sm:w-auto flight-submit">{t:securityPlayground.runWhatIf}</button>
       @if (run.customized)
-        <a href="/{t:og.localePrefix}playground/security/{{ run.scenario.slug }}" class="capability-button">{t:securityPlayground.resetWhatIf}</a>
+        <a href="/{t:og.localePrefix}playground/security/{{ run.scenario.slug }}" class="justify-center w-full sm:w-auto capability-button">{t:securityPlayground.resetWhatIf}</a>
       @endif
     </form>
   </section>
@@ -244,7 +244,7 @@
 
     <div class="flex flex-wrap gap-3 items-center justify-between mt-6 text-[0.86rem] text-[var(--text-3)]">
       <span>{t:securityPlayground.footerPrompt}</span>
-      <div class="flex gap-3">
+      <div class="w-full sm:w-auto mobile-cta-group">
         <a href="/{t:og.localePrefix}dashboard/security" class="btn btn-primary">{t:securityPlayground.openConsole}</a>
         <a href="/{t:og.localePrefix}features/intruder-detection" class="btn btn-ghost">{t:securityPlayground.readSpec}</a>
       </div>

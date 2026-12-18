@@ -158,17 +158,17 @@ onMount(() => {
 @layout('layouts/site')
 
 @section('content')
-<section class="mx-auto pb-16 pt-12 px-5 md:pt-16 max-w-[1240px]" data-agronomy-lab="1" data-signed-in="{{ agroSignedIn ? '1' : '0' }}">
-  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+<section class="mx-auto pb-16 pt-7 px-5 sm:pt-12 md:pt-16 max-w-[1240px]" data-agronomy-lab="1" data-signed-in="{{ agroSignedIn ? '1' : '0' }}">
+  <div class="grid gap-8 sm:gap-10 lg:gap-14 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
     <div>
       <span class="chip">{t:agronomyLab.chip}</span>
-      <h1 class="mt-4 max-w-[24ch] leading-[1.07] text-[2rem] sm:text-[2.5rem] lg:text-[2.9rem]">
+      <h1 class="mt-3.5 sm:mt-4 max-w-[24ch] leading-[1.07] text-[1.9rem] sm:text-[2.5rem] lg:text-[2.9rem]">
         {t:agronomyLab.title}
       </h1>
-      <p class="mt-4 max-w-[62ch] leading-relaxed text-[1.04rem] text-[var(--text-2)]">
+      <p class="mt-4 max-w-[62ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.04rem]">
         {t:agronomyLab.lede}
       </p>
-      <div class="flex flex-wrap gap-2 items-center mt-5 text-[0.8rem]">
+      <div class="flex flex-wrap gap-2 items-center mt-5 text-[0.8rem] mobile-chip-rail">
         <span class="text-[var(--text-3)]">{t:agronomyLab.presetsLabel}</span>
         <button type="button" class="herd-mini-btn" @click="applyPreset('spring')">{t:agronomyLab.presetSpring}</button>
         <button type="button" class="herd-mini-btn" @click="applyPreset('heatwave')">{t:agronomyLab.presetHeatwave}</button>
@@ -202,11 +202,11 @@ onMount(() => {
         <div class="grid gap-3.5 mt-4 text-[0.86rem]">
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.airTemp}</span>
-            <input type="number" min="-30" max="55" :value="airTemp()" @input="airTemp.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="decimal" min="-30" max="55" :value="airTemp()" @input="airTemp.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.humidity}</span>
-            <input type="number" min="10" max="100" :value="humidity()" @input="humidity.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="numeric" min="10" max="100" :value="humidity()" @input="humidity.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.beeClass}</span>
@@ -222,7 +222,7 @@ onMount(() => {
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.localHour}</span>
-            <input type="number" min="0" max="23" :value="localHour()" @input="localHour.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="numeric" min="0" max="23" :value="localHour()" @input="localHour.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
           </label>
         </div>
       </div>
@@ -232,15 +232,15 @@ onMount(() => {
         <div class="grid gap-3.5 mt-4 text-[0.86rem]">
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.rain72h}</span>
-            <input type="number" min="0" :value="rain72hMm()" @input="rain72hMm.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="decimal" min="0" :value="rain72hMm()" @input="rain72hMm.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.axleLoad}</span>
-            <input type="number" min="1" max="20" :value="axleLoadT()" @input="axleLoadT.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="decimal" min="1" max="20" :value="axleLoadT()" @input="axleLoadT.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.dockSoc}</span>
-            <input type="number" min="5" max="100" :value="dockSoc()" @input="dockSoc.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="numeric" min="5" max="100" :value="dockSoc()" @input="dockSoc.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.sunHours48h}</span>
@@ -293,7 +293,7 @@ onMount(() => {
 
       <div class="flex flex-wrap gap-3 items-center justify-between mt-7 pt-5 border-[var(--line-soft)] border-t">
         <span class="text-[0.84rem] text-[var(--text-3)]">{t:agronomyLab.exploreOthers}</span>
-        <div class="flex flex-wrap gap-2">
+        <div class="w-full sm:w-auto mobile-cta-group">
           <a href="/{t:og.localePrefix}playground/herding" class="btn btn-ghost">{t:nav.playground}</a>
           <a href="/{t:og.localePrefix}playground/security" class="btn btn-ghost">{t:nav.securityPlayground}</a>
           <a href="/{t:og.localePrefix}api-docs" class="btn btn-ghost">OpenAPI 3.1</a>

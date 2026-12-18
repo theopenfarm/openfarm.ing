@@ -25,15 +25,90 @@ const reason = contactErr === 'name' || contactErr === 'email' || contactErr ===
 
 @section('content')
 
-<section class="mx-auto pb-16 pt-8 px-5 sm:pt-14 md:pb-20 md:pt-20 max-w-[1240px]">
-  <div class="grid gap-12 lg:gap-16 lg:grid-cols-[1fr_1.05fr] lg:items-start">
-    <div>
-      <h1 class="max-w-[16ch] leading-[1.07] text-[2.1rem] sm:text-[2.5rem] lg:text-[2.9rem]">{t:contact.title}</h1>
-      <p class="mt-5 max-w-[48ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">
+<section class="mx-auto pb-16 pt-7 px-5 sm:pt-14 md:pb-20 md:pt-20 max-w-[1240px]">
+  <div class="grid gap-8 lg:gap-x-16 lg:gap-y-0 lg:grid-cols-[1fr_1.05fr] lg:items-start">
+    <div class="lg:col-start-1">
+      <h1 class="max-w-[16ch] leading-[1.07] text-[1.95rem] sm:text-[2.5rem] lg:text-[2.9rem]">{t:contact.title}</h1>
+      <p class="mt-4 sm:mt-5 max-w-[48ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem]">
         {t:contact.lede}
       </p>
+    </div>
 
-      <ol class="mt-8 p-0 list-none border-[var(--line)] border-l-2">
+    <!-- Form sits right below headline on mobile for fast conversion, and right column on desktop. -->
+    <div class="lg:col-start-2 lg:row-span-2 lg:row-start-1 p-5 sm:p-7 md:p-9 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
+      @if (reason === 'name')
+        <p class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorName}</p>
+      @endif
+      @if (reason === 'email')
+        <p class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorEmail}</p>
+      @endif
+      @if (reason === 'error')
+        <p class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorGeneral}</p>
+      @endif
+      <form id="book" method="post" action="/api/demo-requests">
+        <div class="sr-only" aria-hidden="true">
+          <label for="contact-website">Website</label>
+          <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <div class="grid gap-4 sm:gap-5">
+          <div class="grid gap-1.5 sm:gap-2">
+            <label for="name" class="font-semibold text-[0.88rem]">{t:contact.name} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
+            <input id="name" name="name" type="text" required minlength="2" autocomplete="name" aria-describedby="name-help"
+              class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+            <p id="name-help" class="text-[0.78rem] text-[var(--text-3)]">{t:contact.nameHelp}</p>
+          </div>
+
+          <div class="grid gap-1.5 sm:gap-2">
+            <label for="email" class="font-semibold text-[0.88rem]">{t:contact.email} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
+            <input id="email" name="email" type="email" required autocomplete="email"
+              class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+          </div>
+
+          <div class="grid gap-1.5 sm:gap-2">
+            <label for="farm_name" class="font-semibold text-[0.88rem]">{t:contact.holding}</label>
+            <input id="farm_name" name="farm_name" type="text" autocomplete="organization"
+              class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+          </div>
+
+          <div class="grid gap-4 sm:gap-5 sm:grid-cols-2">
+            <div class="grid gap-1.5 sm:gap-2">
+              <label for="segment" class="font-semibold text-[0.88rem]">{t:contact.operation}</label>
+              <select id="segment" name="segment"
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+                @foreach (useCases as u)
+                  <option value="{{ u.slug }}">{{ u.name }}</option>
+                @endforeach
+                <option value="other">{t:contact.somethingElse}</option>
+              </select>
+            </div>
+
+            <div class="grid gap-1.5 sm:gap-2">
+              <label for="hectares" class="font-semibold text-[0.88rem]">{t:contact.hectares}</label>
+              <input id="hectares" name="hectares" type="number" min="0" step="1" inputmode="numeric" aria-describedby="hectares-help"
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+              <p id="hectares-help" class="text-[0.78rem] text-[var(--text-3)]">{t:contact.hectaresHelp}</p>
+            </div>
+          </div>
+
+          <div class="grid gap-1.5 sm:gap-2">
+            <label for="message" class="font-semibold text-[0.88rem]">{t:contact.message}</label>
+            <textarea id="message" name="message" rows="4"
+              class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px] resize-y"></textarea>
+          </div>
+
+          <input type="hidden" name="source" value="contact">
+
+          <button type="submit" class="w-full btn btn-primary" data-analyticshq-event="early_access_register">{t:cta.book}</button>
+
+          <p class="leading-relaxed text-[0.78rem] text-[var(--text-3)]">
+            {t:contact.privacy}
+          </p>
+        </div>
+      </form>
+    </div>
+
+    <div class="lg:col-start-1">
+      <ol class="mt-2 p-0 lg:mt-8 list-none border-[var(--line)] border-l-2">
         <li class="relative pb-6 pl-7">
           <span class="absolute left-[-0.4rem] top-[0.4rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
           <p class="font-semibold text-[0.97rem]">{t:contact.step1}</p>
@@ -51,7 +126,7 @@ const reason = contactErr === 'name' || contactErr === 'email' || contactErr ===
         </li>
       </ol>
 
-      <figure class="m-0 mt-9">
+      <figure class="m-0 mt-8 sm:mt-9">
         <div class="photo-frame">
           <picture>
             <source srcset="/images/photos/dock-field-sunrise.webp" type="image/webp">
@@ -62,7 +137,7 @@ const reason = contactErr === 'name' || contactErr === 'email' || contactErr ===
               height="756"
               loading="lazy"
               decoding="async"
-              class="aspect-[16/9] object-cover w-full"
+              class="aspect-[16/10] object-cover sm:aspect-[16/9] w-full"
             >
           </picture>
         </div>
@@ -74,78 +149,6 @@ const reason = contactErr === 'name' || contactErr === 'email' || contactErr ===
       <p class="mt-7 max-w-[44ch] leading-relaxed text-[0.9rem] text-[var(--text-2)]">
         {t:contact.writeInstead} <a href="mailto:hello@openfarm.ing" class="font-semibold text-[var(--accent)]">hello@openfarm.ing</a>
       </p>
-    </div>
-
-    <div class="p-7 md:p-9 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
-      @if (reason === 'name')
-        <p class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorName}</p>
-      @endif
-      @if (reason === 'email')
-        <p class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorEmail}</p>
-      @endif
-      @if (reason === 'error')
-        <p class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorGeneral}</p>
-      @endif
-      <form id="book" method="post" action="/api/demo-requests">
-        <div class="sr-only" aria-hidden="true">
-          <label for="contact-website">Website</label>
-          <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off">
-        </div>
-        <div class="grid gap-5">
-          <div class="grid gap-2">
-            <label for="name" class="font-semibold text-[0.88rem]">{t:contact.name} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
-            <input id="name" name="name" type="text" required minlength="2" autocomplete="name" aria-describedby="name-help"
-              class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
-            <p id="name-help" class="text-[0.78rem] text-[var(--text-3)]">{t:contact.nameHelp}</p>
-          </div>
-
-          <div class="grid gap-2">
-            <label for="email" class="font-semibold text-[0.88rem]">{t:contact.email} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
-            <input id="email" name="email" type="email" required autocomplete="email"
-              class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
-          </div>
-
-          <div class="grid gap-2">
-            <label for="farm_name" class="font-semibold text-[0.88rem]">{t:contact.holding}</label>
-            <input id="farm_name" name="farm_name" type="text" autocomplete="organization"
-              class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
-          </div>
-
-          <div class="grid gap-5 sm:grid-cols-2">
-            <div class="grid gap-2">
-              <label for="segment" class="font-semibold text-[0.88rem]">{t:contact.operation}</label>
-              <select id="segment" name="segment"
-                class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
-                @foreach (useCases as u)
-                  <option value="{{ u.slug }}">{{ u.name }}</option>
-                @endforeach
-                <option value="other">{t:contact.somethingElse}</option>
-              </select>
-            </div>
-
-            <div class="grid gap-2">
-              <label for="hectares" class="font-semibold text-[0.88rem]">{t:contact.hectares}</label>
-              <input id="hectares" name="hectares" type="number" min="0" step="1" inputmode="numeric" aria-describedby="hectares-help"
-                class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
-              <p id="hectares-help" class="text-[0.78rem] text-[var(--text-3)]">{t:contact.hectaresHelp}</p>
-            </div>
-          </div>
-
-          <div class="grid gap-2">
-            <label for="message" class="font-semibold text-[0.88rem]">{t:contact.message}</label>
-            <textarea id="message" name="message" rows="4"
-              class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px] resize-y"></textarea>
-          </div>
-
-          <input type="hidden" name="source" value="contact">
-
-          <button type="submit" class="w-full btn btn-primary" data-analyticshq-event="early_access_register">{t:cta.book}</button>
-
-          <p class="leading-relaxed text-[0.78rem] text-[var(--text-3)]">
-            {t:contact.privacy}
-          </p>
-        </div>
-      </form>
     </div>
   </div>
 </section>

@@ -20,6 +20,7 @@ const activeNav = 'use-cases'
 const pagePath = `/use-cases/${slug}`
 const ogCard = useCase ? `use-cases/${slug}` : 'home'
 const pageNoIndex = !useCase
+const hasCustomBreadcrumb = Boolean(useCase)
 
 const allFeatures = useCase ? await catalog.displayFeatures() : []
 const usedFeatures = useCase
@@ -29,6 +30,9 @@ const segmentLabel = useCase ? `{t:groups.useCases.${useCase.segment}.label}` : 
 
 const siblings = useCase
   ? allUseCasesList.filter(u => u.segment === useCase.segment && u.slug !== useCase.slug)
+  : []
+const seasonStages = useCase
+  ? useCase.season.map(s => ({ period: s.window, focus: s.focus }))
   : []
 
 const slugPhotos = {
@@ -82,20 +86,20 @@ const breadcrumbJson = useCase
 
 @if (useCase)
   <article>
-    <section class="mx-auto pb-10 pt-12 px-5 md:pt-16 max-w-[1240px]">
-      <nav aria-label="{t:nav.breadcrumb}" class="flex gap-2 items-center text-[0.85rem] text-[var(--text-2)]">
+    <section class="mx-auto pb-8 pt-7 px-5 sm:pb-10 sm:pt-12 md:pt-16 max-w-[1240px]">
+      <nav aria-label="{t:nav.breadcrumb}" class="flex flex-wrap gap-x-2 gap-y-1 items-center text-[0.84rem] text-[var(--text-2)]">
         <a href="/use-cases" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.useCases}</a>
         <span aria-hidden="true">/</span>
         <span aria-current="page" class="text-[var(--text)]">{{ useCase.name }}</span>
       </nav>
-      <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-center mt-4">
+      <div class="grid gap-7 sm:gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-center mt-4">
         <div>
           <span class="chip">{{ segmentLabel }}</span>
-          <h1 class="mt-4 leading-[1.07] text-[2.1rem] sm:text-[2.5rem] lg:text-[2.9rem]">{{ useCase.name }}</h1>
-          <p class="mt-3 font-semibold text-[1.1rem] text-[var(--accent)]">{{ useCase.tagline }}</p>
-          <p class="mt-4 max-w-[50ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">{{ useCase.summary }}</p>
-          <p class="mt-5 text-[0.82rem] text-[var(--text-3)] telemetry">{{ useCase.scale }}</p>
-          <div class="flex flex-wrap gap-3 mt-7">
+          <h1 class="mt-3.5 sm:mt-4 leading-[1.07] text-[1.9rem] sm:text-[2.5rem] lg:text-[2.9rem]">{{ useCase.name }}</h1>
+          <p class="mt-2.5 sm:mt-3 font-semibold text-[1.05rem] text-[var(--accent)] sm:text-[1.1rem]">{{ useCase.tagline }}</p>
+          <p class="mt-3.5 sm:mt-4 max-w-[50ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem]">{{ useCase.summary }}</p>
+          <p class="mt-4 sm:mt-5 text-[0.82rem] text-[var(--text-3)] telemetry">{{ useCase.scale }}</p>
+          <div class="mt-6 sm:mt-7 mobile-cta-group">
             <a href="/contact" class="btn btn-primary">{t:cta.book}</a>
             <a href="/field-report" class="btn btn-ghost">{t:cta.readReport}</a>
           </div>
@@ -128,13 +132,13 @@ const breadcrumbJson = useCase
     </section>
 
     <!-- The season, as a vertical timeline rather than a row of cards. -->
-    <section class="mx-auto px-5 py-16 md:py-20 max-w-[1240px] reveal">
-      <h2 class="max-w-[22ch] text-[1.7rem] md:text-[2.1rem]">{t:useCaseDetail.calendar}</h2>
+    <section class="mx-auto px-5 py-12 sm:py-16 md:py-20 max-w-[1240px] reveal">
+      <h2 class="max-w-[22ch] text-[1.6rem] sm:text-[1.7rem] md:text-[2.1rem]">{t:useCaseDetail.calendar}</h2>
       <ol class="mt-8 p-0 list-none border-[var(--line)] border-l-2">
-        @foreach (useCase.season as stage)
+        @foreach (seasonStages as stage)
           <li class="relative pb-8 pl-7 last:pb-0">
             <span class="absolute left-[-0.4rem] top-[0.45rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
-            <p class="font-semibold text-[0.78rem] text-[var(--text)] tracking-[0.08em] uppercase telemetry">{{ stage.window }}</p>
+            <p class="font-semibold text-[0.78rem] text-[var(--text)] tracking-[0.08em] uppercase telemetry">{{ stage.period }}</p>
             <p class="mt-1.5 max-w-[68ch] leading-relaxed text-[0.97rem] text-[var(--text-2)]">{{ stage.focus }}</p>
           </li>
         @endforeach
@@ -142,13 +146,13 @@ const breadcrumbJson = useCase
     </section>
 
     <!-- Capabilities in play, ordered by how much work they do here. -->
-    <section class="py-16 md:py-20 bg-[var(--bg-2)] border-[var(--line)] border-y">
+    <section class="py-12 sm:py-16 md:py-20 bg-[var(--bg-2)] border-[var(--line)] border-y">
       <div class="mx-auto px-5 max-w-[1240px]">
-        <h2 class="max-w-[24ch] text-[1.7rem] md:text-[2.1rem]">{t:useCaseDetail.inPlay}</h2>
-        <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mt-8 p-0 list-none">
+        <h2 class="max-w-[24ch] text-[1.6rem] sm:text-[1.7rem] md:text-[2.1rem]">{t:useCaseDetail.inPlay}</h2>
+        <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mt-7 p-0 sm:mt-8 list-none">
           @foreach (usedFeatures as f)
             <li>
-              <a href="/features/{{ f.slug }}" class="block p-6 h-full no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
+              <a href="/features/{{ f.slug }}" class="block p-5 sm:p-6 h-full no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
                 <h3 class="text-[1.05rem]">{{ f.name }}</h3>
                 <p class="mt-1 font-semibold text-[0.84rem] text-[var(--accent)]">{{ f.tagline }}</p>
                 <p class="mt-2.5 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{{ f.summary }}</p>
@@ -176,10 +180,10 @@ const breadcrumbJson = useCase
       </div>
     </section>
 
-    <section class="mx-auto pb-20 px-5 max-w-[1240px]">
+    <section class="mx-auto pb-16 px-5 sm:pb-20 max-w-[1240px]">
       <div class="pt-8 border-[var(--line)] border-t">
         <p class="mega-col-title">{t:detail.moreIn} {{ segmentLabel }}</p>
-        <ul class="flex flex-wrap gap-x-6 gap-y-2 mt-3 p-0 list-none">
+        <ul class="flex flex-wrap gap-x-5 gap-y-1 sm:gap-x-6 sm:gap-y-2 mt-3 p-0 list-none mobile-touch-list">
           @foreach (siblings as s)
             <li><a href="/use-cases/{{ s.slug }}" class="no-underline text-[0.95rem] text-[var(--text-2)] hover:text-[var(--accent)]">{{ s.name }}</a></li>
           @endforeach

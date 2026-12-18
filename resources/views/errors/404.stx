@@ -10,13 +10,13 @@ const hideStatusBanner = true
 @layout('layouts/site')
 
 @section('content')
-<section class="mx-auto px-5 py-24 max-w-[1240px]">
+<section class="mx-auto px-5 py-12 sm:py-24 max-w-[1240px]">
   <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase telemetry">404</p>
-  <h1 class="mt-3 max-w-[18ch] leading-[1.08] text-[2.1rem] sm:text-[2.6rem]">{t:errors.title404}</h1>
-  <p class="mt-4 max-w-[52ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">
+  <h1 class="mt-3 max-w-[18ch] leading-[1.08] text-[1.95rem] sm:text-[2.6rem]">{t:errors.title404}</h1>
+  <p class="mt-4 max-w-[52ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.02rem]">
     {t:errors.body404}
   </p>
-  <div class="flex flex-wrap gap-3 mt-8">
+  <div class="mt-7 sm:mt-8 mobile-cta-group">
     <a href="/features" class="btn btn-primary">{t:errors.browseCapabilities}</a>
     <a href="/" class="btn btn-ghost">{t:errors.returnHome}</a>
   </div>

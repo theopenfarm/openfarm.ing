@@ -63,7 +63,7 @@
   ></div>
 
   {{-- Hero header + 4-stop Shareholder Guided Tour --}}
-  <section class="mx-auto pb-6 pt-12 px-5 md:pt-16 max-w-[1280px]">
+  <section class="mx-auto pb-6 pt-7 px-5 sm:pt-12 md:pt-16 max-w-[1280px]">
     <div class="flex flex-wrap gap-3 items-center">
       <span class="chip">{t:herdingPlayground.chipController}</span>
       <span class="chip telemetry">{{ run.others.length }} {t:herdingPlayground.chipVerifiedSuffix}</span>
@@ -133,9 +133,9 @@
           data-herd-catalog-search="1"
           placeholder="{t:herdingPlayground.filterSearchPlaceholder}"
           aria-label="{t:herdingPlayground.filterSearchPlaceholder}"
-          class="px-3 py-1.5 min-w-[200px] text-[0.82rem] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
+          class="px-3 py-1.5 w-full sm:min-w-[220px] sm:w-auto text-[1rem] sm:text-[0.82rem] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
         >
-        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Scenario category filter">
+        <div class="flex flex-wrap gap-1.5 mobile-chip-rail" role="group" aria-label="Scenario category filter">
           <button type="button" class="herd-seg-btn is-active" data-herd-cat="all" aria-pressed="true">{t:herdingPlayground.filterAll}</button>
           <button type="button" class="herd-seg-btn" data-herd-cat="sheep" aria-pressed="false">{t:herdingPlayground.filterSheep}</button>
           <button type="button" class="herd-seg-btn" data-herd-cat="cattle" aria-pressed="false">{t:herdingPlayground.filterCattle}</button>
@@ -233,7 +233,7 @@
         {{-- Interactive Animal Telemetry Inspector (click any animal dot on map) --}}
         <div class="flex flex-wrap gap-2 items-center justify-between mt-2.5 px-3 py-2 text-[0.78rem] text-[var(--text-2)] bg-[var(--bg)] border border-[var(--line-soft)] rounded-[8px]" data-herd-inspector="1" aria-live="polite">
           <span class="telemetry">{t:herdingPlayground.inspectorHint}</span>
-          <span class="text-[0.72rem] text-[var(--text-3)] telemetry">{t:herdingPlayground.inspectorKeys}</span>
+          <span class="hidden sm:inline text-[0.72rem] text-[var(--text-3)] telemetry">{t:herdingPlayground.inspectorKeys}</span>
         </div>
 
         {{-- Interactive Playback Deck (Play/Pause, Frame Step, Scrub Slider, Speed, Focus) --}}
@@ -283,7 +283,7 @@
               <span>{t:herdingPlayground.focusView}</span>
             </button>
 
-            <button type="button" class="herd-ctrl-btn" data-herd-shortcuts-btn="1" aria-expanded="false" aria-controls="herd-shortcuts-dialog" title="{t:herdingPlayground.shortcutsTitle}">
+            <button type="button" class="hidden sm:inline-flex herd-ctrl-btn" data-herd-shortcuts-btn="1" aria-expanded="false" aria-controls="herd-shortcuts-dialog" title="{t:herdingPlayground.shortcutsTitle}">
               <span class="font-mono">?</span>
               <span>{t:herdingPlayground.shortcutsBtn}</span>
             </button>
@@ -563,7 +563,7 @@
 
         {{-- Stockmanship Scorecard (Calibrated SVG Gauge + 5-Axis Point Breakdown) --}}
         <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] herd-scorecard">
-          <div class="flex gap-4 items-center">
+          <div class="flex flex-col gap-4 items-start sm:flex-row sm:items-center">
             <div class="shrink-0 w-[86px]">
               {!! run.diagrams.scoreGauge !!}
             </div>

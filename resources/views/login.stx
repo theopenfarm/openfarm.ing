@@ -30,33 +30,15 @@ const reason = validReasons.has(rawReason) ? rawReason : ''
 
 @section('content')
 
-<section class="mx-auto pb-24 pt-14 px-5 md:pt-20 max-w-[1240px]">
-  <div class="grid gap-12 lg:gap-20 lg:grid-cols-[1fr_0.9fr]">
+<section class="mx-auto pb-16 pt-7 px-5 sm:pb-24 sm:pt-14 md:pt-20 max-w-[1240px]">
+  <div class="grid gap-8 lg:gap-x-20 lg:gap-y-8 lg:grid-cols-[1fr_0.9fr]">
     <div>
       <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
-      <h1 class="mt-4 max-w-[15ch] leading-[1.07] text-[2.1rem] sm:text-[2.5rem] lg:text-[2.9rem]">{t:auth.signInTitle}</h1>
-      <p class="mt-5 max-w-[46ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">{t:auth.signInLede}</p>
-
-      <ul class="mt-9 p-0 list-none border-[var(--line)] border-l-2">
-        <li class="relative pb-6 pl-7">
-          <span class="absolute left-[-0.4rem] top-[0.45rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
-          <p class="font-semibold text-[0.97rem]">{t:auth.point1}</p>
-          <p class="mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:auth.point1Body}</p>
-        </li>
-        <li class="relative pb-6 pl-7">
-          <span class="absolute left-[-0.4rem] top-[0.45rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
-          <p class="font-semibold text-[0.97rem]">{t:auth.point2}</p>
-          <p class="mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:auth.point2Body}</p>
-        </li>
-        <li class="relative pl-7">
-          <span class="absolute left-[-0.4rem] top-[0.45rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
-          <p class="font-semibold text-[0.97rem]">{t:auth.point3}</p>
-          <p class="mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:auth.point3Body}</p>
-        </li>
-      </ul>
+      <h1 class="mt-3.5 sm:mt-4 max-w-[15ch] leading-[1.07] text-[1.95rem] sm:text-[2.5rem] lg:text-[2.9rem]">{t:auth.signInTitle}</h1>
+      <p class="mt-4 sm:mt-5 max-w-[46ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem]">{t:auth.signInLede}</p>
     </div>
 
-    <div class="p-7 md:p-9 h-fit bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    <div class="lg:col-start-2 lg:row-span-2 lg:row-start-1 p-5 sm:p-7 md:p-9 h-fit bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       @if (farmer)
         <h2 class="text-[1.25rem]">{t:auth.alreadyIn}</h2>
         <p class="mt-3 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{{ farmer.email }}</p>
@@ -98,14 +80,14 @@ const reason = validReasons.has(rawReason) ? rawReason : ''
           <div class="grid gap-5">
             <div class="grid gap-2">
               <label for="email" class="font-semibold text-[0.88rem]">{t:auth.email}</label>
-              <input id="email" name="email" type="email" required autocomplete="email"
-                class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+              <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required autocomplete="email"
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
             </div>
 
             <div class="grid gap-2">
               <label for="password" class="font-semibold text-[0.88rem]">{t:auth.password}</label>
               <input id="password" name="password" type="password" required autocomplete="current-password"
-                class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
             </div>
 
             <button type="submit" class="w-full btn btn-primary">{t:auth.signIn}</button>
@@ -133,6 +115,26 @@ const reason = validReasons.has(rawReason) ? rawReason : ''
           {t:auth.noAccount} <a href="/register" class="font-semibold text-[var(--accent)]">{t:auth.signUp}</a>
         </p>
       @endif
+    </div>
+
+    <div class="lg:col-start-1">
+      <ul class="mt-2 p-0 lg:mt-0 list-none border-[var(--line)] border-l-2">
+        <li class="relative pb-6 pl-7">
+          <span class="absolute left-[-0.4rem] top-[0.45rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
+          <p class="font-semibold text-[0.97rem]">{t:auth.point1}</p>
+          <p class="mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:auth.point1Body}</p>
+        </li>
+        <li class="relative pb-6 pl-7">
+          <span class="absolute left-[-0.4rem] top-[0.45rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
+          <p class="font-semibold text-[0.97rem]">{t:auth.point2}</p>
+          <p class="mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:auth.point2Body}</p>
+        </li>
+        <li class="relative pl-7">
+          <span class="absolute left-[-0.4rem] top-[0.45rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
+          <p class="font-semibold text-[0.97rem]">{t:auth.point3}</p>
+          <p class="mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:auth.point3Body}</p>
+        </li>
+      </ul>
     </div>
   </div>
 </section>

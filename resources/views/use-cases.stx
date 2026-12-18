@@ -40,7 +40,7 @@ const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''
     {t:useCasesPage.lede}
   </p>
 
-  <nav aria-label="{t:nav.useCases}" class="flex flex-wrap gap-2.5 mt-7">
+  <nav aria-label="{t:nav.useCases}" class="mt-6 sm:mt-7 mobile-chip-rail">
     @foreach (groupsWithPhoto as g)
       <a href="#segment-{{ g.key }}" class="inline-flex gap-2 items-center px-3.5 py-2 font-semibold no-underline text-[0.86rem] bg-[var(--panel)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors">
         <span>{{ g.label }}</span>
@@ -51,9 +51,9 @@ const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''
 </section>
 
 @foreach (groupsWithPhoto as group)
-  <section id="segment-{{ group.key }}" class="py-14 md:py-16 border-[var(--line)] border-t reveal">
+  <section id="segment-{{ group.key }}" class="py-10 sm:py-14 md:py-16 border-[var(--line)] border-t reveal">
     <div class="mx-auto px-5 max-w-[1240px]">
-      <div class="grid gap-8 lg:gap-14 lg:grid-cols-[18rem_1fr]">
+      <div class="grid gap-7 sm:gap-8 lg:gap-14 lg:grid-cols-[18rem_1fr]">
         <div class="lg:sticky lg:top-24 lg:self-start">
           <div class="photo-frame">
             @if (group.photo.webp)
@@ -76,7 +76,7 @@ const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''
         <ul class="grid gap-4 sm:grid-cols-2 m-0 p-0 list-none">
           @foreach (group.items as item)
             <li>
-              <a href="/use-cases/{{ item.slug }}" class="block p-6 h-full no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
+              <a href="/use-cases/{{ item.slug }}" class="block p-5 sm:p-6 h-full no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
                 <h3 class="text-[1.1rem]">{{ item.name }}</h3>
                 <p class="mt-1 font-semibold text-[0.85rem] text-[var(--accent)]">{{ item.tagline }}</p>
                 <p class="mt-2.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">{{ item.summary }}</p>
@@ -90,15 +90,15 @@ const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''
   </section>
 @endforeach
 
-<section class="mx-auto px-5 py-16 max-w-[1240px] reveal">
-  <div class="flex flex-wrap gap-6 items-center justify-between p-8 md:p-11 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+<section class="mx-auto px-5 py-12 sm:py-16 max-w-[1240px] reveal">
+  <div class="flex flex-wrap gap-5 items-center justify-between sm:gap-6 p-6 sm:p-8 md:p-11 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
     <div>
-      <h2 class="max-w-[24ch] text-[1.6rem] md:text-[1.9rem]">{t:useCasesPage.notListed}</h2>
-      <p class="mt-2 max-w-[52ch] leading-relaxed text-[0.98rem] text-[var(--text-2)]">
+      <h2 class="max-w-[24ch] text-[1.5rem] sm:text-[1.6rem] md:text-[1.9rem]">{t:useCasesPage.notListed}</h2>
+      <p class="mt-2 max-w-[52ch] leading-relaxed text-[0.95rem] text-[var(--text-2)] sm:text-[0.98rem]">
         {t:useCasesPage.notListedBody}
       </p>
     </div>
-    <a href="/contact" class="btn btn-primary">{t:cta.book}</a>
+    <a href="/contact" class="w-full sm:w-auto btn btn-primary">{t:cta.book}</a>
   </div>
 </section>
 

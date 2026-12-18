@@ -33,10 +33,13 @@ const subError = matchesSource && subErrParam === 'invalid'
     id="subscribe-email-{{ subSource }}"
     name="email"
     type="email"
+    inputmode="email"
+    autocapitalize="off"
+    autocorrect="off"
     required
     autocomplete="email"
     placeholder="{t:subscribe.placeholder}"
-    class="px-3.5 py-2.5 min-w-0 w-full text-[0.95rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]"
+    class="px-3.5 py-2.5 min-w-0 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]"
   >
   <div class="sr-only" aria-hidden="true">
     <label for="subscribe-website-{{ subSource }}">Website</label>

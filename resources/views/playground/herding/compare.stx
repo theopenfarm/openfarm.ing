@@ -70,7 +70,7 @@ onDestroy(() => {
 @layout('layouts/site')
 
 @section('content')
-<div class="mx-auto px-5 py-12 max-w-[1280px]" data-herd-compare="1">
+<div class="mx-auto pb-12 pt-7 px-5 sm:py-12 max-w-[1280px]" data-herd-compare="1">
   <div class="flex flex-wrap gap-3 items-center justify-between">
     <div>
       <span class="chip">{t:herdingPlayground.chipController}</span>
@@ -100,10 +100,10 @@ onDestroy(() => {
         @endforeach
       </select>
     </label>
-    <button type="submit" class="flight-submit">{t:herdingPlayground.compareSubmit}</button>
+    <button type="submit" class="w-full md:w-auto flight-submit">{t:herdingPlayground.compareSubmit}</button>
   </form>
 
-  <div class="flex flex-wrap gap-2 items-center mt-3 text-[0.78rem]">
+  <div class="flex flex-wrap gap-2 items-center mt-3 text-[0.78rem] mobile-chip-rail">
     <a class="herd-mini-btn" data-compare-swap="1" href="/{t:og.localePrefix}playground/herding/compare?a={{ runB.world.slug }}&amp;b={{ runA.world.slug }}">
       <i class="i-hugeicons-arrow-left-right" aria-hidden="true"></i>
       <span>{t:herdingPlayground.compareSwap}</span>

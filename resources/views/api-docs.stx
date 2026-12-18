@@ -55,31 +55,31 @@ onDestroy(() => {
 @layout('layouts/site')
 
 @section('content')
-<section class="mx-auto px-4 py-10 max-w-[1140px]" data-api-explorer="1">
-  <div class="flex flex-wrap gap-3 items-end justify-between">
+<section class="mx-auto pb-14 pt-7 px-5 sm:py-10 max-w-[1140px]" data-api-explorer="1">
+  <div class="flex flex-wrap gap-4 items-end justify-between">
     <div>
       <p class="m-0 font-semibold text-[0.78rem] text-[var(--accent)] tracking-wider uppercase">{t:apiDocs.eyebrow}</p>
-      <h1 class="mt-1 text-[1.9rem] sm:text-[2.3rem]">{t:apiDocs.title}</h1>
+      <h1 class="mt-1 text-[1.85rem] sm:text-[2.3rem]">{t:apiDocs.title}</h1>
       <p class="mt-2 max-w-[66ch] text-[var(--text-2)]">
         <span class="font-semibold telemetry" data-api-visible-count="1">{{ endpoints.length }}</span> / {{ endpoints.length }} {t:apiDocs.ledeSuffix}
       </p>
     </div>
-    <div class="flex flex-wrap gap-2">
-      <a href="/api/openapi.json" data-stx-no-router download="openfarming-openapi.json" class="btn btn-primary">{t:apiDocs.downloadJson}</a>
+    <div class="flex flex-wrap gap-2 items-center w-full sm:w-auto">
+      <a href="/api/openapi.json" data-stx-no-router download="openfarming-openapi.json" class="w-full sm:w-auto btn btn-primary">{t:apiDocs.downloadJson}</a>
       <a href="/api/field-report" data-stx-no-router class="console-chip console-chip-link">{t:apiDocs.tryFieldReport}</a>
       <a href="/llms.txt" data-stx-no-router class="console-chip console-chip-link">llms.txt</a>
     </div>
   </div>
 
-  <div class="flex flex-wrap gap-3 items-center justify-between mt-6 p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+  <div class="flex flex-col gap-3 justify-between sm:flex-row sm:flex-wrap sm:items-center mt-6 p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
     <input
       type="search"
       data-api-search="1"
       placeholder="{t:apiDocs.searchPlaceholder}"
       aria-label="{t:apiDocs.searchPlaceholder}"
-      class="flex-1 px-3 py-2 min-w-[240px] text-[0.88rem] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
+      class="sm:flex-1 px-3 py-2 w-full sm:min-w-[240px] text-[1rem] sm:text-[0.88rem] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
     >
-    <div class="flex flex-wrap gap-1.5" role="group" aria-label="HTTP method filter">
+    <div class="flex flex-wrap gap-1.5 mobile-chip-rail" role="group" aria-label="HTTP method filter">
       <button type="button" class="herd-seg-btn is-active telemetry" data-api-method-filter="ALL" aria-pressed="true">{t:apiDocs.allMethods}</button>
       <button type="button" class="herd-seg-btn telemetry" data-api-method-filter="GET" aria-pressed="false">GET</button>
       <button type="button" class="herd-seg-btn telemetry" data-api-method-filter="POST" aria-pressed="false">POST</button>
@@ -101,12 +101,12 @@ onDestroy(() => {
         </div>
         <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
           @foreach (group.items as ep)
-            <li class="flex flex-wrap gap-3 items-center justify-between px-4 py-2.5" data-api-row="1" data-method="{{ ep.method }}" data-search="{{ ep.search }}">
-              <div class="flex flex-wrap gap-2.5 items-center min-w-0">
-                <span class="px-2 py-0.5 font-bold font-mono text-[0.72rem] text-[var(--accent)] bg-[var(--accent-wash)] rounded-[var(--r-sm)]">{{ ep.method }}</span>
-                <code class="break-all font-mono text-[0.84rem]">{{ ep.path }}</code>
+            <li class="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:gap-3 sm:items-center sm:justify-between px-4 py-3 sm:py-2.5" data-api-row="1" data-method="{{ ep.method }}" data-search="{{ ep.search }}">
+              <div class="flex flex-wrap gap-2 items-center min-w-0">
+                <span class="shrink-0 px-2 py-0.5 font-bold font-mono text-[0.72rem] text-[var(--accent)] bg-[var(--accent-wash)] rounded-[var(--r-sm)]">{{ ep.method }}</span>
+                <code class="break-all font-mono text-[0.82rem] sm:text-[0.84rem]">{{ ep.path }}</code>
               </div>
-              <div class="flex flex-wrap gap-2.5 items-center">
+              <div class="flex flex-wrap gap-2.5 items-center justify-between sm:justify-end">
                 <span class="text-[0.8rem] text-[var(--text-2)]">{{ ep.summary }}</span>
                 <button
                   type="button"

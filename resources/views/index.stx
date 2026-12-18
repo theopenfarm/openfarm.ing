@@ -50,14 +50,14 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
     <div id="waitlist">
       <span class="chip enter" style="--i:0">{t:home.comingSoonChip}</span>
       <!-- Two sentences kept on two lines from sm up so the contrast reads at a glance. -->
-      <h1 class="mt-4 leading-[1.07] text-[1.95rem] sm:text-[2.5rem] lg:text-[2.95rem] enter" style="--i:1">
+      <h1 class="mt-3.5 sm:mt-4 leading-[1.07] text-[1.85rem] sm:text-[2.5rem] lg:text-[2.95rem] enter" style="--i:1">
         {t:home.headlineOne}<br class="hidden sm:inline">
         {t:home.headlineTwo}
       </h1>
-      <p class="mt-4 max-w-[44ch] leading-relaxed text-[1.075rem] text-[var(--text-2)] enter" style="--i:2">
+      <p class="mt-3.5 sm:mt-4 max-w-[44ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem] enter" style="--i:2">
         {t:home.lede}
       </p>
-      <div class="mt-6 max-w-[30rem] enter" style="--i:3">
+      <div class="mt-5 sm:mt-6 max-w-[30rem] enter" style="--i:3">
         @include('subscribe.stx', { subscribeSource: 'hero' })
         <div class="flex flex-wrap gap-x-5 gap-y-2 items-center mt-3 text-[0.82rem] text-[var(--text-3)]">
           <span>{t:home.waitlistNote}</span>
@@ -79,10 +79,10 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
             <span class="shrink-0 text-[0.74rem] text-[var(--text-3)] whitespace-nowrap telemetry">{t:home.demoField}</span>
           </div>
           {!! heroMap !!}
-          <div class="flex flex-wrap gap-x-5 gap-y-2 mt-3.5 text-[0.78rem] text-[var(--text-2)]">
+          <div class="flex flex-wrap gap-x-4 gap-y-1.5 sm:gap-x-5 mt-3.5 text-[0.78rem] text-[var(--text-2)]">
             <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--accent)"></span>{t:home.treated}: {{ report.treatedHectares }} ha</span>
             <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--crop-soft);border:1px solid var(--crop)"></span>{t:home.leftAlone}: {{ untreatedHectares }} ha</span>
-            <span class="ml-auto telemetry">{{ report.detections.length }} {t:home.detections}</span>
+            <span class="sm:ml-auto telemetry">{{ report.detections.length }} {t:home.detections}</span>
           </div>
         </figure>
       @endif
@@ -90,32 +90,32 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
   </div>
 </section>
 
-<!-- What that one flight measured. Hairline-separated readings, no cards. -->
+<!-- What that one flight measured. 2x2 instrument grid on phones, 4-across on desktop. -->
 @if (report)
 <section class="bg-[var(--panel)] border-[var(--line)] border-y">
-  <div class="mx-auto px-5 py-9 max-w-[1240px]">
-    <div class="grid gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
+  <div class="mx-auto px-5 py-7 sm:py-9 max-w-[1240px]">
+    <div class="grid gap-x-5 gap-y-5 grid-cols-2 sm:gap-x-8 sm:gap-y-7 lg:grid-cols-4">
       <div>
-        <p class="font-bold leading-none text-[2rem] text-[var(--accent)] telemetry">{{ report.treatedPercent }}%</p>
-        <p class="mt-1.5 max-w-[26ch] text-[0.85rem] text-[var(--text-2)]">{t:home.statTreatedBefore} {{ untreatedPercent }}{t:home.statTreatedAfter}</p>
+        <p class="font-bold leading-none text-[1.6rem] text-[var(--accent)] sm:text-[2rem] telemetry">{{ report.treatedPercent }}%</p>
+        <p class="mt-1.5 max-w-[26ch] leading-snug text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{t:home.statTreatedBefore} {{ untreatedPercent }}{t:home.statTreatedAfter}</p>
       </div>
       <div>
-        <p class="font-bold leading-none text-[2rem] telemetry">{{ report.detections.length }}</p>
-        <p class="mt-1.5 max-w-[26ch] text-[0.85rem] text-[var(--text-2)]">{t:home.statDetections}</p>
+        <p class="font-bold leading-none text-[1.6rem] sm:text-[2rem] telemetry">{{ report.detections.length }}</p>
+        <p class="mt-1.5 max-w-[26ch] leading-snug text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{t:home.statDetections}</p>
       </div>
       <div>
-        <p class="font-bold leading-none text-[2rem] telemetry">{{ report.durationMinutes }} min</p>
-        <p class="mt-1.5 max-w-[26ch] text-[0.85rem] text-[var(--text-2)]">{t:home.statFlightBefore} {{ report.hectares }} {t:home.statFlightMiddle} {{ report.resolutionCm }} {t:home.statFlightAfter}</p>
+        <p class="font-bold leading-none text-[1.6rem] sm:text-[2rem] telemetry">{{ report.durationMinutes }} min</p>
+        <p class="mt-1.5 max-w-[26ch] leading-snug text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{t:home.statFlightBefore} {{ report.hectares }} {t:home.statFlightMiddle} {{ report.resolutionCm }} {t:home.statFlightAfter}</p>
       </div>
       <div>
-        <p class="font-bold leading-none text-[2rem] telemetry">{{ report.zones.length }}</p>
-        <p class="mt-1.5 max-w-[26ch] text-[0.85rem] text-[var(--text-2)]">{t:home.statZones}</p>
+        <p class="font-bold leading-none text-[1.6rem] sm:text-[2rem] telemetry">{{ report.zones.length }}</p>
+        <p class="mt-1.5 max-w-[26ch] leading-snug text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{t:home.statZones}</p>
       </div>
     </div>
 
-    <div class="mt-7 pt-6 border-[var(--line-soft)] border-t">
+    <div class="mt-6 pt-5 sm:mt-7 sm:pt-6 border-[var(--line-soft)] border-t">
       {!! treatedBar !!}
-      <div class="flex flex-wrap gap-x-6 gap-y-1 justify-between mt-2 text-[0.78rem] text-[var(--text-3)] telemetry">
+      <div class="flex flex-wrap gap-x-6 gap-y-1 justify-between mt-2 text-[0.76rem] text-[var(--text-3)] sm:text-[0.78rem] telemetry">
         <span class="font-semibold text-[var(--accent)]">{t:home.treated}: {{ report.treatedHectares }} ha ({{ report.treatedPercent }}%)</span>
         <span>{t:home.leftAlone}: {{ untreatedHectares }} ha ({{ untreatedPercent }}%)</span>
       </div>
@@ -152,45 +152,45 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
       <figcaption class="mt-3 leading-relaxed text-[0.82rem] text-[var(--text-2)]">
         {t:home.loopPhotoCaption}
       </figcaption>
-      <div class="flex flex-wrap gap-3 mt-5">
+      <div class="mt-5 mobile-cta-group">
         <a href="/how-it-works" class="btn btn-primary">{t:cta.howItWorks}</a>
         <a href="/field-report" class="btn btn-ghost">{t:cta.readReport}</a>
       </div>
     </figure>
 
     <ol class="grid overflow-hidden gap-px m-0 p-0 list-none bg-[var(--line)] border border-[var(--line)] rounded-[10px]">
-      <li class="grid gap-4 sm:grid-cols-[10.5rem_1fr] sm:items-center p-5 bg-[var(--panel)]">
-        <div class="p-2 bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
+      <li class="grid gap-3.5 sm:gap-4 sm:grid-cols-[10.5rem_1fr] sm:items-center p-4 sm:p-5 bg-[var(--panel)]">
+        <div class="p-2 max-w-[14.5rem] sm:max-w-none bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
           {!! scanDiagram !!}
         </div>
         <div>
           <p class="font-semibold text-[0.74rem] text-[var(--accent)] telemetry">{t:home.scan}</p>
-          <h3 class="mt-1 text-[1.08rem]">{t:home.scanTitle}</h3>
-          <p class="mt-1.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
+          <h3 class="mt-1 text-[1.06rem] sm:text-[1.08rem]">{t:home.scanTitle}</h3>
+          <p class="mt-1.5 leading-relaxed text-[0.88rem] text-[var(--text-2)] sm:text-[0.9rem]">
             {t:home.scanBody}
           </p>
         </div>
       </li>
-      <li class="grid gap-4 sm:grid-cols-[10.5rem_1fr] sm:items-center p-5 bg-[var(--panel)]">
-        <div class="p-2 bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
+      <li class="grid gap-3.5 sm:gap-4 sm:grid-cols-[10.5rem_1fr] sm:items-center p-4 sm:p-5 bg-[var(--panel)]">
+        <div class="p-2 max-w-[14.5rem] sm:max-w-none bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
           {!! markDiagram !!}
         </div>
         <div>
           <p class="font-semibold text-[0.74rem] text-[var(--accent)] telemetry">{t:home.mark}</p>
-          <h3 class="mt-1 text-[1.08rem]">{t:home.markTitle}</h3>
-          <p class="mt-1.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
+          <h3 class="mt-1 text-[1.06rem] sm:text-[1.08rem]">{t:home.markTitle}</h3>
+          <p class="mt-1.5 leading-relaxed text-[0.88rem] text-[var(--text-2)] sm:text-[0.9rem]">
             {t:home.markBody}
           </p>
         </div>
       </li>
-      <li class="grid gap-4 sm:grid-cols-[10.5rem_1fr] sm:items-center p-5 bg-[var(--panel)]">
-        <div class="p-2 bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
+      <li class="grid gap-3.5 sm:gap-4 sm:grid-cols-[10.5rem_1fr] sm:items-center p-4 sm:p-5 bg-[var(--panel)]">
+        <div class="p-2 max-w-[14.5rem] sm:max-w-none bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
           {!! treatDiagram !!}
         </div>
         <div>
           <p class="font-semibold text-[0.74rem] text-[var(--accent)] telemetry">{t:home.treat}</p>
-          <h3 class="mt-1 text-[1.08rem]">{t:home.treatTitle}</h3>
-          <p class="mt-1.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
+          <h3 class="mt-1 text-[1.06rem] sm:text-[1.08rem]">{t:home.treatTitle}</h3>
+          <p class="mt-1.5 leading-relaxed text-[0.88rem] text-[var(--text-2)] sm:text-[0.9rem]">
             {t:home.treatBody}
           </p>
         </div>
@@ -226,7 +226,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
           </li>
         </ul>
 
-        <div class="flex flex-wrap gap-3 mt-8">
+        <div class="mt-7 sm:mt-8 mobile-cta-group">
           <a href="/playground/herding" class="btn btn-primary">{t:home.herdingCta}</a>
           <a href="/features/automated-herding" class="btn btn-ghost">{t:home.herdingReadMore}</a>
         </div>
@@ -270,11 +270,11 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
           {!! herdingRun.trace !!}
           <p class="mt-2.5 text-[0.78rem] text-[var(--text-3)]">{t:home.herdingTraceCaption}</p>
         </div>
-        <dl class="grid gap-4 grid-cols-3 m-0 mt-5 pt-4 border-[var(--line-soft)] border-t">
+        <dl class="m-0 mt-5 pt-4 border-[var(--line-soft)] border-t mobile-dl-rows">
           @foreach (herdingSummaryReadings as reading)
             <div>
-              <dt class="text-[0.72rem] text-[var(--text-3)]">{{ reading.label }}</dt>
-              <dd class="m-0 mt-0.5 font-bold text-[1.05rem] telemetry">{{ reading.value }}</dd>
+              <dt class="text-[0.78rem] text-[var(--text-3)] sm:text-[0.72rem]">{{ reading.label }}</dt>
+              <dd class="m-0 sm:mt-0.5 font-bold text-[0.98rem] sm:text-[1.05rem] telemetry">{{ reading.value }}</dd>
             </div>
           @endforeach
         </dl>
@@ -296,7 +296,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
 
   <div class="grid gap-5 lg:grid-cols-12 mt-10">
     <!-- Left 7 columns: standoff schematic + 4 hard rules -->
-    <div class="flex flex-col justify-between lg:col-span-7 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    <div class="flex flex-col justify-between lg:col-span-7 p-4 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       <figure class="m-0">
         {!! protectionDiagram !!}
         <figcaption class="mt-3 text-[0.8rem] text-[var(--text-2)]">
@@ -304,7 +304,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
         </figcaption>
       </figure>
 
-      <div class="grid gap-4 sm:grid-cols-2 mt-6 pt-6 border-[var(--line-soft)] border-t">
+      <div class="grid gap-4 sm:grid-cols-2 mt-5 pt-5 sm:mt-6 sm:pt-6 border-[var(--line-soft)] border-t">
         <div>
           <p class="font-semibold text-[0.9rem]">{t:home.protectionRule1Title}</p>
           <p class="mt-1 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule1Body}</p>
@@ -323,7 +323,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
         </div>
       </div>
 
-      <div class="flex flex-wrap gap-3 mt-7">
+      <div class="mt-6 sm:mt-7 mobile-cta-group">
         <a href="/features/non-lethal-protection" class="btn btn-primary">{t:home.protectionCta}</a>
         <a href="/features/bird-deterrence" class="btn btn-ghost">{t:home.protectionBirds}</a>
         <a href="/docs/build/regulation" data-stx-no-router class="btn btn-ghost">{t:home.protectionLaw}</a>
@@ -331,36 +331,36 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
     </div>
 
     <!-- Right 5 columns: dusk yard & night thermal evidence + security lab links -->
-    <div class="flex flex-col justify-between lg:col-span-5 p-6 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
+    <div class="flex flex-col justify-between lg:col-span-5 p-4 sm:p-6 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
       <div>
-        <h3 class="text-[1.3rem]">{t:home.intruderTitle}</h3>
-        <p class="mt-2.5 leading-relaxed text-[0.92rem] text-[var(--text-2)]">
+        <h3 class="text-[1.22rem] sm:text-[1.3rem]">{t:home.intruderTitle}</h3>
+        <p class="mt-2.5 leading-relaxed text-[0.9rem] text-[var(--text-2)] sm:text-[0.92rem]">
           {t:home.intruderBody}
         </p>
 
-        <div class="grid gap-3 mt-5">
+        <div class="grid gap-3 grid-cols-2 lg:grid-cols-1 mt-5">
           <figure class="m-0">
             <div class="photo-frame">
               <picture>
                 <source srcset="/images/photos/perimeter-yard-dusk.webp" type="image/webp">
-                <img src="/images/photos/perimeter-yard-dusk.jpg" alt="{t:intruderShowcase.heroAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/9] object-cover w-full">
+                <img src="/images/photos/perimeter-yard-dusk.jpg" alt="{t:intruderShowcase.heroAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover lg:aspect-[16/9] w-full">
               </picture>
             </div>
-            <figcaption class="mt-1.5 text-[0.76rem] text-[var(--text-3)]">{t:intruderShowcase.homeYardLabel}</figcaption>
+            <figcaption class="mt-1.5 leading-snug text-[0.74rem] text-[var(--text-3)] sm:text-[0.76rem]">{t:intruderShowcase.homeYardLabel}</figcaption>
           </figure>
           <figure class="m-0">
             <div class="photo-frame">
               <picture>
                 <source srcset="/images/photos/perimeter-thermal-night.webp" type="image/webp">
-                <img src="/images/photos/perimeter-thermal-night.jpg" alt="{t:intruderShowcase.card2Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/9] object-cover w-full">
+                <img src="/images/photos/perimeter-thermal-night.jpg" alt="{t:intruderShowcase.card2Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover lg:aspect-[16/9] w-full">
               </picture>
             </div>
-            <figcaption class="mt-1.5 text-[0.76rem] text-[var(--text-3)]">{t:intruderShowcase.homeThermalLabel}</figcaption>
+            <figcaption class="mt-1.5 leading-snug text-[0.74rem] text-[var(--text-3)] sm:text-[0.76rem]">{t:intruderShowcase.homeThermalLabel}</figcaption>
           </figure>
         </div>
       </div>
 
-      <div class="flex flex-wrap gap-3 mt-6">
+      <div class="mt-6 mobile-cta-group">
         <a href="/features/intruder-detection" class="btn btn-ghost">{t:home.protectionIntruder}</a>
         <a href="/playground/security" class="btn btn-ghost">{t:nav.securityPlayground}</a>
       </div>
@@ -403,7 +403,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
             {t:home.payloadCaption}
           </figcaption>
         </div>
-        <div class="flex flex-wrap gap-3 mt-6 pt-5 border-[var(--line-soft)] border-t">
+        <div class="mt-6 pt-5 border-[var(--line-soft)] border-t mobile-cta-group">
           <a href="/how-it-works" class="btn btn-ghost">{t:cta.howItWorks}</a>
           <a href="/docs/build/" data-stx-no-router class="btn btn-ghost">{t:home.payloadBuildGuide}</a>
         </div>
@@ -473,10 +473,10 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
     </article>
 
     @foreach (groups as group)
-      <article class="p-6 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
+      <article class="p-5 sm:p-6 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
         <p class="mega-col-title">{{ group.label }}</p>
         <p class="mt-1.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">{{ group.blurb }}</p>
-        <ul class="mt-3 p-0 space-y-1 list-none">
+        <ul class="mt-3 p-0 space-y-0.5 sm:space-y-1 list-none mobile-touch-list">
           @foreach (group.items as item)
             <li><a href="/features/{{ item.slug }}" class="no-underline text-[0.875rem] text-[var(--text)] hover:text-[var(--accent)]">{{ item.name }}</a></li>
           @endforeach
@@ -495,10 +495,10 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
     </div>
   </div>
 
-  <div class="overflow-x-auto mt-8 snap-mandatory snap-x rail" tabindex="0" aria-label="{t:nav.useCases}">
-    <div class="flex gap-4 pb-2 px-5 w-max">
+  <div class="overflow-x-auto mt-7 sm:mt-8 scroll-pl-5 snap-mandatory snap-x rail" tabindex="0" aria-label="{t:nav.useCases}">
+    <div class="flex gap-3.5 sm:gap-4 pb-2 px-5 w-max">
       @foreach (useCasesWithSegment as u)
-        <a href="/use-cases/{{ u.slug }}" class="shrink-0 p-6 w-[19rem] no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] snap-start marketing-card">
+        <a href="/use-cases/{{ u.slug }}" class="shrink-0 p-5 sm:p-6 w-[min(82vw,19rem)] no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] snap-start marketing-card">
           <p class="mega-col-title">{{ u.segmentLabel }}</p>
           <h3 class="mt-2 text-[1.1rem]">{{ u.name }}</h3>
           <p class="mt-1 font-semibold text-[0.82rem] text-[var(--accent)]">{{ u.tagline }}</p>
@@ -526,7 +526,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
 </section>
 
 <!-- Closing CTA: field dock at dawn beside the waitlist form. -->
-<section class="mx-auto pb-24 px-5 max-w-[1240px] reveal">
+<section class="mx-auto pb-16 px-5 sm:pb-24 max-w-[1240px] reveal">
   <div class="grid overflow-hidden md:grid-cols-2 border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
     <div class="border-0 rounded-none photo-frame">
       <picture>
@@ -538,11 +538,11 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
           height="756"
           loading="lazy"
           decoding="async"
-          class="object-cover h-full min-h-[17rem] w-full"
+          class="aspect-[16/10] object-cover md:aspect-auto w-full md:h-full"
         >
       </picture>
     </div>
-    <div class="flex flex-col justify-center p-8 md:p-11 bg-[var(--panel)]">
+    <div class="flex flex-col justify-center p-6 sm:p-8 md:p-11 bg-[var(--panel)]">
       <h2 class="max-w-[18ch] text-[1.75rem] md:text-[2.15rem]">{t:home.closeTitle}</h2>
       <p class="mt-3 max-w-[44ch] leading-relaxed text-[1rem] text-[var(--text-2)]">
         {t:home.closeBody}

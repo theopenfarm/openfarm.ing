@@ -11,7 +11,7 @@ const pageNoIndex = true
 
 @section('content')
 
-<section class="mx-auto pb-20 pt-16 px-5 md:pt-24 max-w-[1240px]">
+<section class="mx-auto pb-16 pt-8 px-5 sm:pb-20 sm:pt-16 md:pt-24 max-w-[1240px]">
   <div class="max-w-[58ch]">
     <div class="inline-flex gap-2 items-center font-semibold text-[0.88rem] text-[var(--accent)]">
       <i class="text-[1.2rem] i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
@@ -22,7 +22,7 @@ const pageNoIndex = true
       {t:subscribed.body}
     </p>
 
-    <div class="flex flex-wrap gap-3 mt-7">
+    <div class="mt-6 sm:mt-7 mobile-cta-group">
       <a href="/contact" class="btn btn-primary">{t:cta.registerFarm}</a>
       <a href="/field-report" class="btn btn-ghost">{t:cta.readReport}</a>
     </div>

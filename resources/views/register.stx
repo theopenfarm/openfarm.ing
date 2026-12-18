@@ -21,21 +21,15 @@ const reason = requestUrl.includes('e=exists')
 
 @section('content')
 
-<section class="mx-auto pb-24 pt-14 px-5 md:pt-20 max-w-[1240px]">
-  <div class="grid gap-12 lg:gap-20 lg:grid-cols-[1fr_0.9fr]">
+<section class="mx-auto pb-16 pt-7 px-5 sm:pb-24 sm:pt-14 md:pt-20 max-w-[1240px]">
+  <div class="grid gap-8 lg:gap-x-20 lg:gap-y-8 lg:grid-cols-[1fr_0.9fr]">
     <div>
       <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
-      <h1 class="mt-4 max-w-[15ch] leading-[1.07] text-[2.1rem] sm:text-[2.5rem] lg:text-[2.9rem]">{t:auth.signUpTitle}</h1>
-      <p class="mt-5 max-w-[46ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">{t:auth.signUpLede}</p>
-
-      <p class="mt-8 max-w-[44ch] leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:auth.signUpNote}</p>
-
-      <p class="mt-6 max-w-[44ch] leading-relaxed text-[0.9rem] text-[var(--text-3)]">
-        {t:auth.bookInstead} <a href="/contact" class="font-semibold text-[var(--accent)]">{t:cta.book}</a>
-      </p>
+      <h1 class="mt-3.5 sm:mt-4 max-w-[15ch] leading-[1.07] text-[1.95rem] sm:text-[2.5rem] lg:text-[2.9rem]">{t:auth.signUpTitle}</h1>
+      <p class="mt-4 sm:mt-5 max-w-[46ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem]">{t:auth.signUpLede}</p>
     </div>
 
-    <div class="p-7 md:p-9 h-fit bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    <div class="lg:col-start-2 lg:row-span-2 lg:row-start-1 p-5 sm:p-7 md:p-9 h-fit bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       @if (farmer)
         <h2 class="text-[1.25rem]">{t:auth.alreadyIn}</h2>
         <p class="mt-3 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{{ farmer.email }}</p>
@@ -56,19 +50,19 @@ const reason = requestUrl.includes('e=exists')
             <div class="grid gap-2">
               <label for="name" class="font-semibold text-[0.88rem]">{t:auth.name}</label>
               <input id="name" name="name" type="text" required autocomplete="name"
-                class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
             </div>
 
             <div class="grid gap-2">
               <label for="email" class="font-semibold text-[0.88rem]">{t:auth.email}</label>
-              <input id="email" name="email" type="email" required autocomplete="email"
-                class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+              <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required autocomplete="email"
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
             </div>
 
             <div class="grid gap-2">
               <label for="password" class="font-semibold text-[0.88rem]">{t:auth.password}</label>
               <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password" aria-describedby="password-help"
-                class="px-3.5 py-2.5 w-full text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
               <p id="password-help" class="text-[0.78rem] text-[var(--text-3)]">{t:auth.passwordHelp}</p>
             </div>
 
@@ -99,6 +93,14 @@ const reason = requestUrl.includes('e=exists')
           {t:auth.haveAccount} <a href="/login" class="font-semibold text-[var(--accent)]">{t:auth.signIn}</a>
         </p>
       @endif
+    </div>
+
+    <div class="lg:col-start-1">
+      <p class="max-w-[44ch] leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:auth.signUpNote}</p>
+
+      <p class="mt-5 max-w-[44ch] leading-relaxed text-[0.9rem] text-[var(--text-3)]">
+        {t:auth.bookInstead} <a href="/contact" class="font-semibold text-[var(--accent)]">{t:cta.book}</a>
+      </p>
     </div>
   </div>
 </section>

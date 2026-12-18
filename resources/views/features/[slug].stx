@@ -23,6 +23,7 @@ const activeNav = 'features'
 const pagePath = `/features/${slug}`
 const ogCard = feature ? `features/${slug}` : 'home'
 const pageNoIndex = !feature
+const hasCustomBreadcrumb = Boolean(feature)
 
 const allUseCases = feature ? await catalog.displayUseCases() : []
 const related = feature ? allUseCases.filter(u => feature.useCases.includes(u.slug)) : []
@@ -102,25 +103,25 @@ const breadcrumbJson = feature
 @if (feature)
   <article>
     <!-- Header: category, name, the line, and the problem it addresses. -->
-    <section class="mx-auto pb-10 pt-12 px-5 md:pt-16 max-w-[1240px]">
-      <nav aria-label="{t:nav.breadcrumb}" class="flex gap-2 items-center text-[0.85rem] text-[var(--text-2)]">
+    <section class="mx-auto pb-8 pt-7 px-5 sm:pb-10 sm:pt-12 md:pt-16 max-w-[1240px]">
+      <nav aria-label="{t:nav.breadcrumb}" class="flex flex-wrap gap-x-2 gap-y-1 items-center text-[0.84rem] text-[var(--text-2)]">
         <a href="/features" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.capabilities}</a>
         <span aria-hidden="true">/</span>
         <span aria-current="page" class="text-[var(--text)]">{{ feature.name }}</span>
       </nav>
-      <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.1fr_1fr] lg:items-start mt-4">
+      <div class="grid gap-7 sm:gap-10 lg:gap-14 lg:grid-cols-[1.1fr_1fr] lg:items-start mt-4">
         <div>
           <span class="chip">{{ categoryLabel }}</span>
-          <h1 class="mt-4 leading-[1.07] text-[2.1rem] sm:text-[2.5rem] lg:text-[2.9rem]">{{ feature.name }}</h1>
-          <p class="mt-3 font-semibold text-[1.1rem] text-[var(--accent)]">{{ feature.tagline }}</p>
-          <p class="mt-4 max-w-[52ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">{{ feature.summary }}</p>
-          <div class="flex flex-wrap gap-3 mt-7">
+          <h1 class="mt-3.5 sm:mt-4 leading-[1.07] text-[1.9rem] sm:text-[2.5rem] lg:text-[2.9rem]">{{ feature.name }}</h1>
+          <p class="mt-2.5 sm:mt-3 font-semibold text-[1.05rem] text-[var(--accent)] sm:text-[1.1rem]">{{ feature.tagline }}</p>
+          <p class="mt-3.5 sm:mt-4 max-w-[52ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem]">{{ feature.summary }}</p>
+          <div class="mt-6 sm:mt-7 mobile-cta-group">
             <a href="/contact" class="btn btn-primary">{t:cta.book}</a>
             <a href="/docs/features/{{ feature.slug }}" data-stx-no-router class="btn btn-ghost">{t:featureDetail.buildGuide}</a>
           </div>
         </div>
 
-        <div class="p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+        <div class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
           <h2 class="text-[1.05rem]">{t:featureDetail.cost}</h2>
           <p class="mt-3 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{{ feature.problem }}</p>
         </div>
@@ -134,10 +135,10 @@ const breadcrumbJson = feature
             @if (featurePhoto.webp)
               <picture>
                 <source srcset="{{ featurePhoto.webp }}" sizes="(min-width: 1280px) 1200px, 100vw" type="image/webp">
-                <img src="{{ featurePhoto.src }}" sizes="(min-width: 1280px) 1200px, 100vw" alt="{{ featurePhoto.alt }}" width="1344" height="576" fetchpriority="high" decoding="async" class="aspect-[21/9] object-cover w-full">
+                <img src="{{ featurePhoto.src }}" sizes="(min-width: 1280px) 1200px, 100vw" alt="{{ featurePhoto.alt }}" width="1344" height="756" fetchpriority="high" decoding="async" class="aspect-[16/10] object-cover sm:aspect-[21/9] w-full">
               </picture>
             @else
-              <img src="{{ featurePhoto.src }}" sizes="(min-width: 1280px) 1200px, 100vw" alt="{{ featurePhoto.alt }}" width="1344" height="576" fetchpriority="high" decoding="async" class="aspect-[21/9] object-cover w-full">
+              <img src="{{ featurePhoto.src }}" sizes="(min-width: 1280px) 1200px, 100vw" alt="{{ featurePhoto.alt }}" width="1344" height="756" fetchpriority="high" decoding="async" class="aspect-[16/10] object-cover sm:aspect-[21/9] w-full">
             @endif
           </div>
           <figcaption class="px-5 py-3.5 text-[0.82rem] text-[var(--text-2)] border-[var(--line-soft)] border-t">
@@ -319,10 +320,10 @@ const breadcrumbJson = feature
               <div class="border-0 rounded-none photo-frame">
                 <picture>
                   <source srcset="/images/photos/perimeter-gate-sensor.webp" type="image/webp">
-                  <img src="/images/photos/perimeter-gate-sensor.jpg" alt="{t:intruderShowcase.card1Alt}" width="1344" height="756" loading="lazy" decoding="async" class="object-cover h-full min-h-[10rem] w-full">
+                  <img src="/images/photos/perimeter-gate-sensor.jpg" alt="{t:intruderShowcase.card1Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover sm:aspect-auto w-full sm:h-full sm:min-h-[10rem]">
                 </picture>
               </div>
-              <div class="p-5">
+              <div class="p-4 sm:p-5">
                 <p class="text-[var(--accent)] mega-col-title">{t:intruderShowcase.card1Tag}</p>
                 <h3 class="mt-1.5 text-[1.02rem]">{t:intruderShowcase.card1Title}</h3>
                 <p class="mt-1.5 leading-relaxed text-[0.86rem] text-[var(--text-2)]">{t:intruderShowcase.card1Body}</p>
@@ -333,10 +334,10 @@ const breadcrumbJson = feature
               <div class="border-0 rounded-none photo-frame">
                 <picture>
                   <source srcset="/images/photos/perimeter-estate-overview.webp" type="image/webp">
-                  <img src="/images/photos/perimeter-estate-overview.jpg" alt="{t:intruderShowcase.card3Alt}" width="1344" height="756" loading="lazy" decoding="async" class="object-cover h-full min-h-[10rem] w-full">
+                  <img src="/images/photos/perimeter-estate-overview.jpg" alt="{t:intruderShowcase.card3Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover sm:aspect-auto w-full sm:h-full sm:min-h-[10rem]">
                 </picture>
               </div>
-              <div class="p-5">
+              <div class="p-4 sm:p-5">
                 <p class="text-[var(--accent)] mega-col-title">{t:intruderShowcase.card3Tag}</p>
                 <h3 class="mt-1.5 text-[1.02rem]">{t:intruderShowcase.card3Title}</h3>
                 <p class="mt-1.5 leading-relaxed text-[0.86rem] text-[var(--text-2)]">{t:intruderShowcase.card3Body}</p>
@@ -383,20 +384,20 @@ const breadcrumbJson = feature
     @endif
 
     <!-- How it runs: the steps, then the instruments and outputs side by side. -->
-    <section class="mx-auto px-5 py-16 md:py-20 max-w-[1240px] reveal">
-      <h2 class="max-w-[20ch] text-[1.7rem] md:text-[2.1rem]">{t:featureDetail.howRuns}</h2>
-      <ol class="grid overflow-hidden gap-px md:grid-cols-2 lg:grid-cols-4 mt-8 p-0 list-none bg-[var(--line)] rounded-[10px]">
+    <section class="mx-auto px-5 py-12 sm:py-16 md:py-20 max-w-[1240px] reveal">
+      <h2 class="max-w-[20ch] text-[1.6rem] sm:text-[1.7rem] md:text-[2.1rem]">{t:featureDetail.howRuns}</h2>
+      <ol class="grid overflow-hidden gap-px md:grid-cols-2 lg:grid-cols-4 mt-6 p-0 sm:mt-8 list-none bg-[var(--line)] border border-[var(--line)] rounded-[10px]">
         @foreach (feature.steps as step)
-          <li class="p-6 bg-[var(--panel)]">
+          <li class="p-5 sm:p-6 bg-[var(--panel)]">
             <p class="font-semibold text-[0.72rem] text-[var(--accent)] tracking-[0.1em] uppercase telemetry">{{ step.title }}</p>
-            <p class="mt-2.5 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{{ step.text }}</p>
+            <p class="mt-2 leading-relaxed text-[0.9rem] text-[var(--text-2)] sm:text-[0.92rem]">{{ step.text }}</p>
           </li>
         @endforeach
       </ol>
     </section>
 
-    <section class="py-14 md:py-16 bg-[var(--panel)] border-[var(--line)] border-y">
-      <div class="grid gap-10 md:grid-cols-3 mx-auto px-5 max-w-[1240px]">
+    <section class="py-12 sm:py-14 md:py-16 bg-[var(--panel)] border-[var(--line)] border-y">
+      <div class="grid gap-8 md:gap-10 md:grid-cols-3 mx-auto px-5 max-w-[1240px]">
         <div>
           <h2 class="text-[1.15rem]">{t:featureDetail.carries}</h2>
           <ul class="mt-4 p-0 space-y-2.5 list-none">
@@ -449,10 +450,10 @@ const breadcrumbJson = feature
       </ul>
     </section>
 
-    <section class="mx-auto pb-20 px-5 max-w-[1240px]">
+    <section class="mx-auto pb-16 px-5 sm:pb-20 max-w-[1240px]">
       <div class="pt-8 border-[var(--line)] border-t">
         <p class="mega-col-title">{t:detail.moreIn} {{ categoryLabel }}</p>
-        <ul class="flex flex-wrap gap-x-6 gap-y-2 mt-3 p-0 list-none">
+        <ul class="flex flex-wrap gap-x-5 gap-y-1 sm:gap-x-6 sm:gap-y-2 mt-3 p-0 list-none mobile-touch-list">
           @foreach (siblings as s)
             <li><a href="/features/{{ s.slug }}" class="no-underline text-[0.95rem] text-[var(--text-2)] hover:text-[var(--accent)]">{{ s.name }}</a></li>
           @endforeach

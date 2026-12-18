@@ -54,7 +54,7 @@ const untreatedHectares = report ? Number((report.hectares - report.treatedHecta
           <div class="flex flex-wrap gap-x-5 gap-y-2 mt-3.5 text-[0.78rem] text-[var(--text-2)]">
             <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--accent)"></span>{t:home.treated}: {{ report.treatedHectares }} ha</span>
             <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--crop-soft);border:1px solid var(--crop)"></span>{t:home.leftAlone}: {{ untreatedHectares }} ha</span>
-            <span class="ml-auto telemetry">{{ report.detections.length }} {t:home.detections}</span>
+            <span class="sm:ml-auto telemetry">{{ report.detections.length }} {t:home.detections}</span>
           </div>
         </figure>
       @endif
