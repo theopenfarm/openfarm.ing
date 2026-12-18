@@ -11,7 +11,7 @@ bun tests/fixtures/migration-rehearsal.ts --all-features
 
 The script uses SQLite's online backup on a read-only source connection. It runs Buddy inside a temporary application directory with a private database path. The optional flag enables the commerce, dashboard, CMS and realtime migrations only in that directory. Omitting the source starts with an empty database.
 
-The rehearsal compares the original columns of every application table, including types, nulls and duplicate counts. It checks the migration ledger, SQLite integrity, foreign keys, sequence counters and schema stability on a second run. The temporary directory is removed on exit. Keep a separate recoverable backup before a real upgrade.
+The rehearsal compares the original columns of every application table, including types, nulls and duplicate counts. It checks the migration ledger, SQLite integrity, foreign keys, sequence counters and schema stability on a second run. On a fresh install Stacks normalizes three newsletter index names on the second boot. The check accepts only those exact renames and requires an identical schema on the third boot. The temporary directory is removed on exit. Keep a separate recoverable backup before a real upgrade.
 
 ## Reviewing conflicts
 

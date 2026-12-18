@@ -38,7 +38,7 @@ function check(db: Database) {
 
 // Compare multisets of old columns, including nulls and SQLite storage types.
 // Do not emit column contents into logs, even when an assertion fails.
-function compare(db: Database, before: string, replay = false) {
+function compare(db: Database, before: string, replay = false, fresh = false) {
   db.query('ATTACH DATABASE ? AS baseline').run(before)
   const tables = db.query("SELECT name FROM baseline.sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%'").values()
   for (const [name] of tables) {
@@ -53,8 +53,23 @@ function compare(db: Database, before: string, replay = false) {
   assert.equal(db.query(`SELECT 1 FROM baseline.sqlite_sequence b LEFT JOIN main.sqlite_sequence a ON b.name=a.name
     WHERE b.seq > 0 AND (a.seq IS NULL OR a.seq < b.seq) LIMIT 1`).get(), null, 'Sequence regressed')
   if (replay) {
-    for (const [left, right] of [['baseline', 'main'], ['main', 'baseline']])
-      assert.equal(db.query(`SELECT type,name,sql FROM ${left}.sqlite_schema EXCEPT SELECT type,name,sql FROM ${right}.sqlite_schema LIMIT 1`).get(), null)
+    // After creating the newsletter tables on first boot, Stacks shortens
+    // these three double-prefixed index names on the next boot. Match the
+    // exact old DDL, so changing uniqueness, table or columns still fails.
+    const schema = (alias: string) => db.query(`SELECT type,name,sql FROM ${alias}.sqlite_schema`).values().map(([type, name, sql]) => {
+      if (fresh && alias === 'baseline' && type === 'index') {
+        for (const [table, column] of [['email_lists', 'slug'], ['email_lists', 'uuid'], ['email_list_subscribers', 'uuid']]) {
+          const canonical = `${table}_${column}_unique`
+          if (name === `${table}_${canonical}` && sql === `CREATE UNIQUE INDEX ${name} ON ${table} (${column})`)
+            return JSON.stringify([type, canonical, `CREATE UNIQUE INDEX "${canonical}" ON ${table} (${column})`])
+        }
+      }
+      return JSON.stringify([type, name, sql])
+    }).sort()
+    const actual = schema('main')
+    const expected = schema('baseline')
+    assert.equal(actual.length, expected.length)
+    assert.deepEqual(actual.filter(row => !expected.includes(row)), [])
   }
   db.exec('DETACH DATABASE baseline')
   return tables.length
@@ -87,13 +102,16 @@ try {
     assert.deepEqual(names, files)
   const compared = source ? compare(db, join(root, 'before.sqlite')) : 0
   db.close()
-  run('sqlite3', '-readonly', target, `.backup '${root}/after.sqlite'`)
-  assert.match(migrate(), /Nothing to migrate/)
-  status()
-  const replay = new Database(target, { readwrite: true })
-  check(replay)
-  compare(replay, join(root, 'after.sqlite'), true)
-  replay.close()
+  for (let pass = 0; pass < (source ? 1 : 2); pass++) {
+    const before = join(root, `replay-${pass}.sqlite`)
+    run('sqlite3', '-readonly', target, `.backup '${before}'`)
+    assert.match(migrate(), /Nothing to migrate/)
+    status()
+    const replay = new Database(target, { readwrite: true })
+    check(replay)
+    compare(replay, before, true, !source && pass === 0)
+    replay.close()
+  }
   console.log(`Verified ${names.length} migrations, ${compared} original tables, integrity, foreign keys and unchanged replay.`)
 }
 finally {
