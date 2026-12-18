@@ -1816,7 +1816,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     distress.p90SpeedMs / Math.max(effectiveMaxWalkMs * p90WalkFactor, 1e-6) * EASE_AT / TOO_FAST,
     !isBreakawayOnlyNotDronePanic && distress.peak >= 0.75 ? EASE_AT * 1.15 : 0,
     distress.startleRatio >= 0.16 ? EASE_AT * 1.55 : 0,
-    distress.millingIndex >= 0.68 && corridorProgressMs < 0.25 ? EASE_AT * 1.15 : 0,
+    distress.millingIndex >= 0.68 && corridorProgressMs < 0.25 && (distress.peak >= 0.22 || distress.ratio > 0 || distress.crushCount > 0) ? EASE_AT * 1.15 : 0,
     distress.crushCount >= 4 && crushShare >= 0.08 ? EASE_AT * 1.4 : 0,
     distress.juvenileSeparated ? EASE_AT * 1.5 : 0,
     distress.approachingDroneIndices.length > 0 ? EASE_AT * 1.35 : 0,
