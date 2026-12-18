@@ -27,7 +27,7 @@
       {t:securityPlayground.lede}
     </p>
 
-    <div class="mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] herd-tour" aria-label="{t:securityPlayground.tourAria}">
+    <div class="mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] herd-tour" role="region" aria-label="{t:securityPlayground.tourAria}">
       <div class="flex flex-wrap gap-3 items-center justify-between">
         <div>
           <p class="mega-col-title">{t:securityPlayground.tourTitle}</p>
@@ -174,7 +174,7 @@
               <div><dt>{t:securityPlayground.dtMinStandoff}</dt><dd class="telemetry">{{ run.deterrence.minHorizontalStandoffM }} m</dd></div>
               <div><dt>{t:securityPlayground.dtAltitudeAgl}</dt><dd class="telemetry">{{ run.deterrence.altitudeAglM }} m</dd></div>
               <div><dt>{t:securityPlayground.dtAcousticCap}</dt><dd class="telemetry">{{ run.deterrence.maxSpeakerSplDb }} dB(A)</dd></div>
-              <div><dt>{t:securityPlayground.dtApproachBearing}</dt><dd class="telemetry">{{ run.deterrence.approachBearingDeg }} deg</dd></div>
+              <div><dt>{t:securityPlayground.dtApproachBearing}</dt><dd class="telemetry">{{ run.deterrence.approachBearingDeg }}°</dd></div>
             </dl>
             @if (run.deterrence.complianceNotes.length > 0)
               <ul class="m-0 mt-3 pl-4 text-[0.82rem] text-[var(--text-2)]">

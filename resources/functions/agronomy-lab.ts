@@ -631,7 +631,7 @@ export async function runAgronomyAssessment(
     {
       label: copy.flood,
       value: floodRes.ok ? `${humanizeAgronomyToken(floodRes.data?.alertLevel, locale)} (${floodRes.data?.runoffDepthMm ?? 0} mm)` : copy.unavailable,
-      detail: floodRes.ok ? `${copy.floodRunoffPrefix} ${floodRes.data?.runoffVolumeM3 ?? 0} m^3; ${copy.floodEvacPrefix} ${floodRes.data?.evacuateLivestock ? copy.required : copy.clear}.` : String(floodRes.message ?? 'Error'),
+      detail: floodRes.ok ? `${copy.floodRunoffPrefix} ${floodRes.data?.runoffVolumeM3 ?? 0} m³; ${copy.floodEvacPrefix} ${floodRes.data?.evacuateLivestock ? copy.required : copy.clear}.` : String(floodRes.message ?? 'Error'),
       tone: !floodRes.ok ? 'neutral' : floodRes.data?.alertLevel === 'normal' ? 'ok' : 'warn',
     },
     {
@@ -727,7 +727,7 @@ export function parseAgronomyShareQuery(search: string): Partial<Omit<AgronomyIn
       return null
     return Math.max(min, Math.min(max, parsed))
   }
-  const t = num('temp', -20, 50)
+  const t = num('temp', -30, 55)
   if (t !== null)
     out.airTemp = t
   const rh = num('rh', 10, 100)

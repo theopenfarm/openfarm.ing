@@ -48,21 +48,44 @@ export function mountSecurityPlayground(): () => void {
       return
     try {
       const clone = svg.cloneNode(true) as SVGSVGElement
-      clone.setAttribute('width', '1200')
-      clone.setAttribute('height', '900')
+      clone.setAttribute('width', '1280')
+      clone.setAttribute('height', '800')
+      const srcEls = svg.querySelectorAll('*')
+      const dstEls = clone.querySelectorAll('*')
+      for (let i = 0; i < srcEls.length && i < dstEls.length; i++) {
+        const cs = window.getComputedStyle(srcEls[i]!)
+        const dst = dstEls[i] as SVGElement
+        if (cs.fill)
+          dst.style.fill = cs.fill
+        if (cs.stroke)
+          dst.style.stroke = cs.stroke
+        if (cs.strokeWidth)
+          dst.style.strokeWidth = cs.strokeWidth
+        if (cs.strokeDasharray && cs.strokeDasharray !== 'none')
+          dst.style.strokeDasharray = cs.strokeDasharray
+        if (cs.opacity)
+          dst.style.opacity = cs.opacity
+        if (cs.fontSize)
+          dst.style.fontSize = cs.fontSize
+        if (cs.fontFamily)
+          dst.style.fontFamily = cs.fontFamily
+        if (cs.fontWeight)
+          dst.style.fontWeight = cs.fontWeight
+      }
+      const bg = window.getComputedStyle(deck).backgroundColor || '#0f172a'
       const serialized = new XMLSerializer().serializeToString(clone)
       const svgBlob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' })
       const svgUrl = URL.createObjectURL(svgBlob)
       const img = new Image()
       img.onload = () => {
         const canvas = document.createElement('canvas')
-        canvas.width = 1200
-        canvas.height = 900
+        canvas.width = 1280
+        canvas.height = 800
         const ctx = canvas.getContext('2d')
         if (ctx) {
-          ctx.fillStyle = '#0f172a'
-          ctx.fillRect(0, 0, 1200, 900)
-          ctx.drawImage(img, 0, 0, 1200, 900)
+          ctx.fillStyle = bg === 'rgba(0, 0, 0, 0)' ? '#0f172a' : bg
+          ctx.fillRect(0, 0, 1280, 800)
+          ctx.drawImage(img, 0, 0, 1280, 800)
           canvas.toBlob((blob) => {
             if (!blob)
               return

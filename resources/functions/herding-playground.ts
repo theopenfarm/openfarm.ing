@@ -704,8 +704,13 @@ export function mountHerdingPlayground(): () => void {
     if (!shortcutsPop || !shortcutsBtn)
       return
     const next = open === undefined ? shortcutsPop.hidden : open
+    const wasOpen = !shortcutsPop.hidden
     shortcutsPop.hidden = !next
     shortcutsBtn.setAttribute('aria-expanded', next ? 'true' : 'false')
+    if (next && shortcutsClose)
+      shortcutsClose.focus()
+    else if (!next && wasOpen)
+      shortcutsBtn.focus()
   }
   on(shortcutsBtn, 'click', () => toggleShortcuts())
   on(shortcutsClose, 'click', () => toggleShortcuts(false))
@@ -1171,11 +1176,23 @@ export function mountHerdingPlayground(): () => void {
     selectedHalo.setAttribute('cy', cy.toFixed(4))
     selectedHalo.setAttribute('opacity', '1')
   }
-  // Make animal circles keyboard-focusable so keyboard users can inspect any animal.
-  svg.querySelectorAll<SVGCircleElement>('.herd-animal').forEach((circle) => {
+  // Roving tabindex across animal circles (1 Tab stop into SVG, Arrow/Home/End keys step between animals).
+  const animalCircles = Array.from(svg.querySelectorAll<SVGCircleElement>('.herd-animal'))
+  let activeAnimalIdx = 0
+  function setActiveAnimalTabStop(nextIdx: number, focusIt = false) {
+    if (animalCircles.length === 0)
+      return
+    const clamped = ((nextIdx % animalCircles.length) + animalCircles.length) % animalCircles.length
+    activeAnimalIdx = clamped
+    for (let i = 0; i < animalCircles.length; i++)
+      animalCircles[i]!.setAttribute('tabindex', i === clamped ? '0' : '-1')
+    if (focusIt)
+      animalCircles[clamped]!.focus()
+  }
+  animalCircles.forEach((circle, idx) => {
     const id = Number(circle.getAttribute('data-animal-id') ?? 0)
     const entry = rosterById.get(id)
-    circle.setAttribute('tabindex', '0')
+    circle.setAttribute('tabindex', idx === 0 ? '0' : '-1')
     circle.setAttribute('role', 'button')
     if (entry)
       circle.setAttribute('aria-label', `${L.inspectorAnimal} #${entry.id} (${entry.role})`)
@@ -1184,6 +1201,9 @@ export function mountHerdingPlayground(): () => void {
   function inspectAnimalCircle(target: SVGCircleElement | null) {
     if (!target || !inspectorEl)
       return
+    const idx = animalCircles.indexOf(target)
+    if (idx >= 0)
+      setActiveAnimalTabStop(idx, false)
     const id = Number(target.getAttribute('data-animal-id') ?? 0)
     const entry = rosterById.get(id)
     if (!entry)
@@ -1229,18 +1249,47 @@ export function mountHerdingPlayground(): () => void {
   on(svg, 'keydown', (event) => {
     if (!(event instanceof KeyboardEvent))
       return
-    if (event.key !== 'Enter' && event.key !== ' ')
-      return
     const target = event.target instanceof SVGCircleElement
       ? (event.target.classList.contains('herd-animal') ? event.target : null)
       : (event.target instanceof Element ? event.target.closest<SVGCircleElement>('.herd-animal') : null)
     if (!target)
       return
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+      event.preventDefault()
+      event.stopPropagation()
+      setActiveAnimalTabStop(activeAnimalIdx + 1, true)
+      inspectAnimalCircle(animalCircles[activeAnimalIdx] ?? null)
+      return
+    }
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      event.stopPropagation()
+      setActiveAnimalTabStop(activeAnimalIdx - 1, true)
+      inspectAnimalCircle(animalCircles[activeAnimalIdx] ?? null)
+      return
+    }
+    if (event.key === 'Home') {
+      event.preventDefault()
+      event.stopPropagation()
+      setActiveAnimalTabStop(0, true)
+      inspectAnimalCircle(animalCircles[0] ?? null)
+      return
+    }
+    if (event.key === 'End') {
+      event.preventDefault()
+      event.stopPropagation()
+      setActiveAnimalTabStop(animalCircles.length - 1, true)
+      inspectAnimalCircle(animalCircles[animalCircles.length - 1] ?? null)
+      return
+    }
+    if (event.key !== 'Enter' && event.key !== ' ')
+      return
     event.preventDefault()
+    event.stopPropagation()
     inspectAnimalCircle(target)
   })
 
-  // Graphical architecture explainer tabs (with ARIA roving tabindex & Arrow/Home/End navigation)
+  // Graphical architecture explainer filter buttons (role="group" + aria-pressed)
   const tabBtns = Array.from(deck.querySelectorAll<HTMLButtonElement>('[data-herd-tab]'))
   const tabPanels = Array.from(deck.querySelectorAll<HTMLElement>('[data-herd-panel]'))
   function activateTab(btn: HTMLButtonElement, moveFocus = false) {
@@ -1249,8 +1298,7 @@ export function mountHerdingPlayground(): () => void {
       return
     for (const other of tabBtns) {
       const active = other === btn
-      other.setAttribute('aria-selected', active ? 'true' : 'false')
-      other.setAttribute('tabindex', active ? '0' : '-1')
+      other.setAttribute('aria-pressed', active ? 'true' : 'false')
       other.classList.toggle('is-active', active)
     }
     for (const panel of tabPanels) {
@@ -1282,9 +1330,8 @@ export function mountHerdingPlayground(): () => void {
     })
   }
 
-  // Fresh random seed on randomize links even when the HTML page was served
-  // from Cloudflare or the server render cache.
-  const randomizeLinks = Array.from(deck.querySelectorAll<HTMLAnchorElement>('a[href*="?seed="]'))
+  // Fresh random seed ONLY on explicit randomize links (never on fixed-seed quick-compare presets).
+  const randomizeLinks = Array.from(deck.querySelectorAll<HTMLAnchorElement>('a[data-herd-randomize="1"]'))
   for (const link of randomizeLinks) {
     on(link, 'click', () => {
       try {
@@ -1314,8 +1361,24 @@ export function mountHerdingPlayground(): () => void {
       setPresentMode(false)
       return
     }
-    const tag = (event.target instanceof HTMLElement ? event.target.tagName : '').toLowerCase()
-    if (tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button' || tag === 'a')
+    if (event.metaKey || event.ctrlKey || event.altKey)
+      return
+    const el = event.target instanceof Element ? event.target : null
+    const tag = (el ? el.tagName : '').toLowerCase()
+    if (
+      tag === 'input'
+      || tag === 'textarea'
+      || tag === 'select'
+      || tag === 'button'
+      || tag === 'a'
+      || tag === 'summary'
+      || Boolean(el && (el.closest('[contenteditable="true"], [contenteditable=""], [role="button"], summary')))
+    ) {
+      return
+    }
+    // Scope single-character shortcuts to when focus is inside the deck or document body (WCAG 2.1.4).
+    const insideDeck = !el || el === document.body || el === document.documentElement || deck.contains(el)
+    if (!insideDeck)
       return
     if (event.key === '?') {
       event.preventDefault()
