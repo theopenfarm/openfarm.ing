@@ -26,6 +26,10 @@ import * as seed from '../Support/factories'
 export default defineModel({
   name: 'FarmCapability',
   table: 'farm_capabilities',
+  indexes: [
+    { name: 'capability_holding_unique', columns: ['farm_id', 'feature_slug'], unique: true, where: 'field_id IS NULL' },
+    { name: 'capability_field_unique', columns: ['farm_id', 'feature_slug', 'field_id'], unique: true },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
   ownership: { field: 'farm_id', resolve: ownedFarmIds },
