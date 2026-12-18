@@ -72,6 +72,13 @@ export function listHoldingCanaries(farmId: number): HoldingCanaryRecord[] {
     .filter(c => c.farmId === farmId)
 }
 
+export function totalCanaryTriggers(): number {
+  let sum = 0
+  for (const row of opsKvList<HoldingCanaryRecord>(CANARY_NS))
+    sum += row.value.triggeredCount
+  return sum
+}
+
 function normHex(raw: string): string {
   return raw.trim().replace(/^sha256[:=]/i, '').replace(/:/g, '').toLowerCase()
 }

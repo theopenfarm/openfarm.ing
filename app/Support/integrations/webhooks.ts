@@ -1,4 +1,5 @@
-import { createHmac, randomBytes } from 'node:crypto'
+import { createHash, createHmac, randomBytes } from 'node:crypto'
+import { lookup as dnsLookup } from 'node:dns/promises'
 import { scrubSecretsFromObject } from '../security/secret-scrubber'
 import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
 
@@ -66,19 +67,36 @@ const NS_ROUTING = 'webhooks:routing'
 
 const BLOCKED_HOST_PATTERNS = [
   /^localhost$/i,
+  /\.localhost$/i,
   /^127\./,
   /^10\./,
   /^192\.168\./,
   /^169\.254\./,
   /^172\.(?:1[6-9]|2\d|3[01])\./,
+  /^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./,
   /^0\./,
+  /^(?:22[4-9]|23\d|24\d|25[0-5])\./,
   /^::1$/,
+  /^::$/,
+  /^::ffff:/i,
   /^fc/i,
   /^fd/i,
   /^fe80/i,
+  /^ff/i,
   /\.local$/i,
   /\.internal$/i,
+  /^metadata\.google\.internal$/i,
 ]
+
+export function isBlockedSsrfHost(rawHost: string): boolean {
+  const host = rawHost.trim().replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
+  if (!host)
+    return true
+  // Reject integer / hex / octal single-token IPv4 obfuscations (e.g. 2130706433, 0x7f000001)
+  if (/^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(host))
+    return true
+  return BLOCKED_HOST_PATTERNS.some(re => re.test(host))
+}
 
 let totalWebhookFailures = 0
 
@@ -97,13 +115,40 @@ export function validateOutboundWebhookUrl(rawUrl: string): { safe: boolean, rea
       return { safe: false, reason: 'Webhook destination must use HTTPS.' }
     if (parsed.username || parsed.password)
       return { safe: false, reason: 'Webhook URL must not embed credentials.' }
-    const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase()
-    if (!host || BLOCKED_HOST_PATTERNS.some(re => re.test(host)))
+    const host = parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
+    if (isBlockedSsrfHost(host))
       return { safe: false, reason: 'Webhook destination blocked by SSRF private-network policy.' }
     return { safe: true }
   }
   catch {
     return { safe: false, reason: 'Malformed webhook URL.' }
+  }
+}
+
+export async function validateOutboundWebhookDns(
+  rawUrl: string,
+  resolveHost?: (host: string) => Promise<string[]>,
+): Promise<{ safe: boolean, resolvedIps?: string[], reason?: string }> {
+  const staticCheck = validateOutboundWebhookUrl(rawUrl)
+  if (!staticCheck.safe)
+    return staticCheck
+
+  const parsed = new URL(rawUrl.trim())
+  const host = parsed.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
+  try {
+    const ips = resolveHost
+      ? await resolveHost(host)
+      : (await dnsLookup(host, { all: true })).map(r => r.address)
+    if (ips.length === 0)
+      return { safe: false, reason: 'Webhook hostname resolved to no IP addresses.' }
+    for (const ip of ips) {
+      if (isBlockedSsrfHost(ip))
+        return { safe: false, resolvedIps: ips, reason: `Webhook hostname resolved to blocked SSRF IP (${ip}).` }
+    }
+    return { safe: true, resolvedIps: ips }
+  }
+  catch {
+    return { safe: false, reason: 'Webhook DNS resolution failed.' }
   }
 }
 
@@ -213,6 +258,19 @@ export function buildSignedHoldingWebhook(
     sigs.push(`v1_prev=${prev}`)
   }
 
+  // RFC 9530 Content-Digest + RFC 9421 HTTP Message Signature over method, path, and body digest
+  const parsedUrl = new URL(sub.url.trim())
+  const contentDigest = `sha-256=:${createHash('sha256').update(body, 'utf8').digest('base64')}:`
+  const expires = timestamp + 300
+  const sigParams = `("@method" "@path" "content-digest");created=${timestamp};expires=${expires};keyid="openfarming-v1";alg="hmac-sha256"`
+  const signatureBase = [
+    '"@method": POST',
+    `"@path": ${parsedUrl.pathname || '/'}`,
+    `"content-digest": ${contentDigest}`,
+    `"@signature-params": ${sigParams}`,
+  ].join('\n')
+  const rfc9421Mac = createHmac('sha256', sub.secret).update(signatureBase, 'utf8').digest('base64')
+
   return {
     safe: true,
     timestamp,
@@ -222,6 +280,9 @@ export function buildSignedHoldingWebhook(
       'X-OpenFarming-Event': event,
       'X-OpenFarming-Timestamp': String(timestamp),
       'X-OpenFarming-Signature': sigs.join(','),
+      'Content-Digest': contentDigest,
+      'Signature-Input': `sig1=${sigParams}`,
+      'Signature': `sig1=:${rfc9421Mac}:`,
     },
   }
 }

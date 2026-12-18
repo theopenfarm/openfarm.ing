@@ -1,0 +1,159 @@
+import { randomUUID } from 'node:crypto'
+import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { recordHoldingAudit } from './holding-audit'
+
+/**
+ * Agricultural Lone-Worker Dead-Man Switch & Labor Safety Guard (SVLFG / ArbZG).
+ */
+
+export type SoloTaskType = 'forestry_chainsaw' | 'slurry_pit_work' | 'night_harvest' | 'remote_pasture_fencing' | 'silo_maintenance'
+
+export interface LoneWorkerSession {
+  id: string
+  farmId: number
+  workerId: string
+  taskType: SoloTaskType
+  locationLabel: string
+  checkInIntervalMinutes: number
+  startedAt: string
+  lastCheckInAt: string
+  nextDueAt: string
+  status: 'active' | 'overdue_escalated' | 'closed'
+  safetyChecklistVerified: boolean
+}
+
+export interface LaborSafetyAssessment {
+  compliant: boolean
+  arbzgDailyLimitBreached: boolean
+  restPeriodBreached: boolean
+  wbgtHeatRisk: 'normal' | 'caution_breaks' | 'high_heat_stop'
+  recommendedRestMinutesPerHour: number
+  violations: string[]
+}
+
+const NS_LONE = 'holding_lone_worker_sessions'
+
+function loadSessions(farmId: number): LoneWorkerSession[] {
+  return opsKvGet<LoneWorkerSession[]>(NS_LONE, String(farmId)) ?? []
+}
+
+function saveSessions(farmId: number, list: LoneWorkerSession[]): void {
+  opsKvSet(NS_LONE, String(farmId), list.slice(-50), null)
+}
+
+export function startLoneWorkerSession(input: {
+  farmId: number
+  workerId: string
+  taskType: SoloTaskType
+  locationLabel: string
+  checkInIntervalMinutes?: number
+  ropsAndPtoChecked: boolean
+  gasMonitorActive?: boolean
+  nowMs?: number
+}): { ok: true, session: LoneWorkerSession } | { ok: false, error: string } {
+  if (!input.ropsAndPtoChecked) {
+    return { ok: false, error: 'SVLFG pre-work ROPS/PTO safety checklist must be verified before starting solo work.' }
+  }
+  if ((input.taskType === 'slurry_pit_work' || input.taskType === 'silo_maintenance') && !input.gasMonitorActive) {
+    return { ok: false, error: 'Personal H2S/CO2 gas monitor is mandatory for solo slurry-pit or silo work.' }
+  }
+
+  const nowMs = input.nowMs ?? Date.now()
+  const intervalMin = Math.max(10, Math.min(60, input.checkInIntervalMinutes ?? (input.taskType === 'forestry_chainsaw' ? 20 : 30)))
+  const session: LoneWorkerSession = {
+    id: `lw_${randomUUID().slice(0, 10)}`,
+    farmId: input.farmId,
+    workerId: input.workerId.trim(),
+    taskType: input.taskType,
+    locationLabel: input.locationLabel.trim().slice(0, 120),
+    checkInIntervalMinutes: intervalMin,
+    startedAt: new Date(nowMs).toISOString(),
+    lastCheckInAt: new Date(nowMs).toISOString(),
+    nextDueAt: new Date(nowMs + intervalMin * 60_000).toISOString(),
+    status: 'active',
+    safetyChecklistVerified: true,
+  }
+  const list = loadSessions(input.farmId)
+  list.push(session)
+  saveSessions(input.farmId, list)
+
+  recordHoldingAudit(input.farmId, {
+    actor: session.workerId,
+    action: 'safety.lone_worker_started',
+    target: `${session.taskType}@${session.locationLabel}`,
+    outcome: 'allow',
+    metadata: { sessionId: session.id, checkInIntervalMinutes: intervalMin },
+  })
+  return { ok: true, session }
+}
+
+export function evaluateLoneWorkerCheckIns(farmId: number, nowMs = Date.now()): {
+  activeCount: number
+  overdueSessions: LoneWorkerSession[]
+} {
+  const list = loadSessions(farmId)
+  const overdueSessions: LoneWorkerSession[] = []
+  let changed = false
+
+  for (const s of list) {
+    if (s.status === 'active' && nowMs > Date.parse(s.nextDueAt)) {
+      s.status = 'overdue_escalated'
+      overdueSessions.push({ ...s })
+      changed = true
+      recordHoldingAudit(farmId, {
+        actor: 'system:deadman_guard',
+        action: 'safety.lone_worker_overdue',
+        target: `${s.workerId}@${s.locationLabel}`,
+        outcome: 'deny',
+        metadata: { sessionId: s.id, taskType: s.taskType, dueAt: s.nextDueAt },
+      })
+    }
+    else if (s.status === 'overdue_escalated') {
+      overdueSessions.push({ ...s })
+    }
+  }
+  if (changed)
+    saveSessions(farmId, list)
+
+  return {
+    activeCount: list.filter(s => s.status === 'active').length,
+    overdueSessions,
+  }
+}
+
+export function evaluateAgriculturalLaborSafety(input: {
+  hoursWorkedToday: number
+  hoursRestSinceLastShift: number
+  wbgtTempC: number
+}): LaborSafetyAssessment {
+  const violations: string[] = []
+  // German ArbZG §3 & §5: max 10 h/day (with averaging), minimum 11 h continuous rest
+  const arbzgDailyLimitBreached = input.hoursWorkedToday > 10
+  if (arbzgDailyLimitBreached)
+    violations.push(`Daily work duration (${input.hoursWorkedToday} h) exceeds ArbZG 10 h statutory ceiling.`)
+
+  const restPeriodBreached = input.hoursRestSinceLastShift < 11
+  if (restPeriodBreached)
+    violations.push(`Inter-shift rest (${input.hoursRestSinceLastShift} h) is below ArbZG 11 h minimum rest period.`)
+
+  let wbgtHeatRisk: LaborSafetyAssessment['wbgtHeatRisk'] = 'normal'
+  let recommendedRestMinutesPerHour = 0
+  if (input.wbgtTempC >= 30) {
+    wbgtHeatRisk = 'high_heat_stop'
+    recommendedRestMinutesPerHour = 30
+    violations.push(`WBGT heat-stress index (${input.wbgtTempC} C) >= 30 C: halt strenuous manual outdoor work or enforce 50% shade/hydration rotation.`)
+  }
+  else if (input.wbgtTempC >= 26) {
+    wbgtHeatRisk = 'caution_breaks'
+    recommendedRestMinutesPerHour = 15
+  }
+
+  return {
+    compliant: violations.length === 0,
+    arbzgDailyLimitBreached,
+    restPeriodBreached,
+    wbgtHeatRisk,
+    recommendedRestMinutesPerHour,
+    violations,
+  }
+}

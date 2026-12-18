@@ -1,0 +1,151 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { recordHoldingAudit } from './holding-audit'
+
+/**
+ * EU AI Act (Regulation (EU) 2024/1689) Agronomic & Cyber-Physical Decision
+ * Transparency & Human-in-the-Loop (HITL) Sign-Off Ledger.
+ */
+
+export type AiActRiskTier = 'minimal' | 'limited' | 'high_risk'
+export type AiSignOffStatus = 'auto_logged' | 'pending_human_review' | 'approved' | 'overridden' | 'fallback_manual'
+
+export interface AiDecisionRecord {
+  id: string
+  farmId: number
+  modelId: string
+  modelVersion: string
+  domain: 'agronomy_copilot' | 'predator_detection' | 'autonomous_herding' | 'disease_forecast' | 'spray_prescription'
+  riskTier: AiActRiskTier
+  inputFeatureHash: string
+  confidence: number
+  sensorAgeMinutes: number
+  recommendation: string
+  status: AiSignOffStatus
+  fallbackToManual: boolean
+  humanReviewer: string | null
+  humanNote: string | null
+  createdAt: string
+  reviewedAt: string | null
+}
+
+const NS_AI = 'holding_ai_act_ledger'
+
+function loadRecords(farmId: number): AiDecisionRecord[] {
+  return opsKvGet<AiDecisionRecord[]>(NS_AI, String(farmId)) ?? []
+}
+
+function saveRecords(farmId: number, list: AiDecisionRecord[]): void {
+  opsKvSet(NS_AI, String(farmId), list.slice(-200), null)
+}
+
+export function recordAiActDecision(input: {
+  farmId: number
+  modelId: string
+  modelVersion: string
+  domain: AiDecisionRecord['domain']
+  riskTier: AiActRiskTier
+  inputFeatures: Record<string, unknown>
+  confidence: number
+  sensorAgeMinutes: number
+  recommendation: string
+  minConfidenceThreshold?: number
+  maxSensorAgeMinutes?: number
+}): AiDecisionRecord {
+  const minConf = input.minConfidenceThreshold ?? (input.riskTier === 'high_risk' ? 0.85 : 0.65)
+  const maxAge = input.maxSensorAgeMinutes ?? 30
+  const fallbackToManual = input.confidence < minConf || input.sensorAgeMinutes > maxAge
+
+  let status: AiSignOffStatus = 'auto_logged'
+  if (fallbackToManual)
+    status = 'fallback_manual'
+  else if (input.riskTier === 'high_risk')
+    status = 'pending_human_review'
+
+  const inputFeatureHash = createHash('sha256').update(JSON.stringify(input.inputFeatures)).digest('hex')
+  const record: AiDecisionRecord = {
+    id: `ai_${randomUUID().slice(0, 12)}`,
+    farmId: input.farmId,
+    modelId: input.modelId.trim(),
+    modelVersion: input.modelVersion.trim(),
+    domain: input.domain,
+    riskTier: input.riskTier,
+    inputFeatureHash,
+    confidence: Number(input.confidence.toFixed(3)),
+    sensorAgeMinutes: Number(input.sensorAgeMinutes.toFixed(1)),
+    recommendation: input.recommendation.trim().slice(0, 300),
+    status,
+    fallbackToManual,
+    humanReviewer: null,
+    humanNote: fallbackToManual ? 'Confidence below floor or sensor telemetry stale; manual operator control enforced.' : null,
+    createdAt: new Date().toISOString(),
+    reviewedAt: null,
+  }
+
+  const list = loadRecords(input.farmId)
+  list.push(record)
+  saveRecords(input.farmId, list)
+
+  recordHoldingAudit(input.farmId, {
+    actor: `model:${record.modelId}@${record.modelVersion}`,
+    action: 'ai_act.decision_logged',
+    target: record.domain,
+    outcome: fallbackToManual ? 'warn' : 'allow',
+    metadata: { decisionId: record.id, riskTier: record.riskTier, confidence: record.confidence, status: record.status },
+  })
+  return record
+}
+
+export function reviewAiActDecision(input: {
+  farmId: number
+  decisionId: string
+  reviewer: string
+  verdict: 'approved' | 'overridden'
+  note?: string
+}): { ok: true, record: AiDecisionRecord } | { ok: false, error: string } {
+  const list = loadRecords(input.farmId)
+  const record = list.find(r => r.id === input.decisionId)
+  if (!record)
+    return { ok: false, error: 'AI decision record not found on this holding.' }
+
+  record.status = input.verdict
+  record.humanReviewer = input.reviewer.trim()
+  record.humanNote = input.note ? input.note.trim().slice(0, 240) : null
+  record.reviewedAt = new Date().toISOString()
+  saveRecords(input.farmId, list)
+
+  recordHoldingAudit(input.farmId, {
+    actor: record.humanReviewer,
+    action: `ai_act.decision_${input.verdict}`,
+    target: record.id,
+    outcome: 'allow',
+    metadata: { domain: record.domain, modelId: record.modelId },
+  })
+  return { ok: true, record }
+}
+
+export function listHoldingAiDecisions(farmId: number, limit = 50): AiDecisionRecord[] {
+  return loadRecords(farmId).slice(-Math.max(1, Math.min(200, limit))).reverse()
+}
+
+export function summarizeAiActGovernance(farmId: number): {
+  totalDecisions: number
+  pendingHumanReview: number
+  manualFallbacks: number
+  overrideRatePct: number
+  compliant: boolean
+} {
+  const list = loadRecords(farmId)
+  const pendingHumanReview = list.filter(r => r.status === 'pending_human_review').length
+  const manualFallbacks = list.filter(r => r.fallbackToManual).length
+  const reviewed = list.filter(r => r.status === 'approved' || r.status === 'overridden')
+  const overridden = list.filter(r => r.status === 'overridden').length
+  const overrideRatePct = reviewed.length > 0 ? Number(((overridden / reviewed.length) * 100).toFixed(1)) : 0
+  return {
+    totalDecisions: list.length,
+    pendingHumanReview,
+    manualFallbacks,
+    overrideRatePct,
+    compliant: pendingHumanReview === 0,
+  }
+}
