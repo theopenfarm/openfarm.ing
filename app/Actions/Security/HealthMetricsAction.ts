@@ -1,3 +1,4 @@
+import type { GateUser } from '@stacksjs/auth'
 import { Buffer } from 'node:buffer'
 import { timingSafeEqual } from 'node:crypto'
 import { statSync } from 'node:fs'
@@ -54,7 +55,7 @@ export default new Action({
       const bearerOk = scrapeToken.length > 0 && hasValidScrapeBearer(headers, scrapeToken)
       if (!bearerOk) {
         const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
-        const isAdmin = farmer?.id ? await gates['access-admin']({ id: farmer.id, email: farmer.email }) : false
+        const isAdmin = farmer?.id ? await gates['access-admin']({ id: farmer.id, email: farmer.email } as unknown as GateUser) : false
         if (!isAdmin) {
           return new Response('Unauthorized', {
             status: 401,

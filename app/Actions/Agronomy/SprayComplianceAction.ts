@@ -12,7 +12,7 @@ import { fetchFieldWeather } from '../../Support/agronomy/weather-provider'
 import { farmFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { forecastDockEnergyAutonomy } from '../../Support/fleet/dock-energy'
-import { userFromNativeRequest } from '../../Support/session'
+import { resolveHoldingApiActor, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
