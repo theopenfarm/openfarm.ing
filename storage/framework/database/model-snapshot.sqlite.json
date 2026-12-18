@@ -682,6 +682,24 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "capability_holding_unique",
+            "columns": [
+              "farm_id",
+              "feature_slug"
+            ],
+            "type": "unique",
+            "where": "field_id IS NULL"
+          },
+          {
+            "name": "capability_field_unique",
+            "columns": [
+              "farm_id",
+              "feature_slug",
+              "field_id"
+            ],
+            "type": "unique"
           }
         ]
       },
@@ -1000,6 +1018,14 @@
             "isNullable": true,
             "hasDefault": true,
             "defaultValue": "[]"
+          },
+          {
+            "name": "world_geometry",
+            "type": "text",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -1699,6 +1725,55 @@
             "isNullable": true,
             "hasDefault": true,
             "defaultValue": "{}"
+          },
+          {
+            "name": "fleet_mode",
+            "type": "enum",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "single",
+            "enumValues": [
+              "single",
+              "brace"
+            ]
+          },
+          {
+            "name": "stockmanship_score",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 0
+          },
+          {
+            "name": "score_breakdown",
+            "type": "text",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "{}"
+          },
+          {
+            "name": "battery_end_pct",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 100
+          },
+          {
+            "name": "relief_swaps",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": 0
           }
         ],
         "indexes": [
@@ -1781,6 +1856,7 @@
               "processing",
               "complete",
               "weather_cancelled",
+              "cancelled",
               "failed"
             ]
           },
@@ -1887,6 +1963,14 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "planned_hectares",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -1896,6 +1980,54 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "field_purpose_scheduled_unique",
+            "columns": [
+              "field_id",
+              "purpose"
+            ],
+            "type": "unique",
+            "where": "status = 'scheduled'"
+          },
+          {
+            "name": "farm_id_index",
+            "columns": [
+              "farm_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "field_id_index",
+            "columns": [
+              "field_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "drone_id_index",
+            "columns": [
+              "drone_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "farm_status_flown_index",
+            "columns": [
+              "farm_id",
+              "status",
+              "flown_at"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "farm_status_id_idx",
+            "columns": [
+              "farm_id",
+              "status",
+              "id"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -2233,6 +2365,14 @@
             "type": "string",
             "isPrimaryKey": false,
             "isUnique": true,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "approval_snapshot",
+            "type": "text",
+            "isPrimaryKey": false,
+            "isUnique": false,
             "isNullable": true,
             "hasDefault": false
           }
@@ -2684,6 +2824,14 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "superseded_by_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -2693,6 +2841,14 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "current_farm_unique",
+            "columns": [
+              "farm_id"
+            ],
+            "type": "unique",
+            "where": "superseded_by_id IS NULL"
           }
         ]
       },
@@ -3001,6 +3157,16 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "purge_receipt_sha256",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": true,
+            "defaultValue": "",
+            "maxLength": 64
           }
         ],
         "indexes": [
@@ -3144,6 +3310,14 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "superseded_by_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -3153,6 +3327,14 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "current_farm_unique",
+            "columns": [
+              "farm_id"
+            ],
+            "type": "unique",
+            "where": "superseded_by_id IS NULL"
           }
         ]
       },
@@ -3365,10 +3547,178 @@
             "type": "unique"
           }
         ]
+      },
+      {
+        "table": "confirmed_applications",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "lockout_id",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": true,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "farm_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "farms",
+              "column": "id"
+            }
+          },
+          {
+            "name": "field_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "fields",
+              "column": "id"
+            }
+          },
+          {
+            "name": "treatment_map_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "treatment_maps",
+              "column": "id"
+            }
+          },
+          {
+            "name": "applied_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "recorded_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "operator_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "evidence",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "application_map_unique",
+            "columns": [
+              "treatment_map_id"
+            ],
+            "type": "unique"
+          },
+          {
+            "name": "application_history",
+            "columns": [
+              "farm_id",
+              "applied_at",
+              "id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "confirmed_applications_lockout_id_unique",
+            "columns": [
+              "lockout_id"
+            ],
+            "type": "unique"
+          }
+        ]
+      },
+      {
+        "table": "operation_receipts",
+        "columns": [
+          {
+            "name": "id",
+            "type": "bigint",
+            "isPrimaryKey": true,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "operation_key",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": true,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "payload_hash",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "expires_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false
+          },
+          {
+            "name": "response",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          }
+        ],
+        "indexes": [
+          {
+            "name": "operation_receipts_operation_key_unique",
+            "columns": [
+              "operation_key"
+            ],
+            "type": "unique"
+          }
+        ]
       }
     ]
   },
-  "hash": "c0d9c63bede5b6e198516d2c6a026ec439ab21506444a5251a9188cca1089b01",
+  "hash": "774a0f57b0c7c2d68efa543d0311317096a3a227940f70a090d944f7c83a486e",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-17T21:32:58.792Z"
+  "updatedAt": "2026-12-18T22:34:49.294Z"
 }

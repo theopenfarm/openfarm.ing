@@ -486,6 +486,20 @@ declare module '@stacksjs/database' {
       lifted_at: string
       team_id: number
     }
+    confirmed_applications: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      lockout_id: string
+      farm_id: number
+      field_id: number
+      treatment_map_id: number
+      applied_at: string
+      recorded_at: string
+      operator_id: number
+      evidence: string
+    }
     consent_events: {
       // columns
       id: number
@@ -910,6 +924,7 @@ declare module '@stacksjs/database' {
       created_at: string
       updated_at: string | null
       deleted_at: string | null
+      world_geometry: string
       farm_id: number
       name: string
       slug: string
@@ -1285,8 +1300,9 @@ declare module '@stacksjs/database' {
       field_id: number
       drone_id: number
       purpose: string
-      status: "scheduled" | "flying" | "processing" | "complete" | "weather_cancelled" | "failed"
+      status: "scheduled" | "flying" | "processing" | "complete" | "weather_cancelled" | "cancelled" | "failed"
       flown_at: string
+      planned_hectares: number
       hectares_covered: number
       duration_minutes: number
       resolution_cm: number
@@ -1342,6 +1358,16 @@ declare module '@stacksjs/database' {
       resources: string
       audiences: string
       workspace_id: string
+    }
+    operation_receipts: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      operation_key: string
+      payload_hash: string
+      expires_at: string
+      response: string
     }
     operational_kv_store: {
       // columns
@@ -1541,6 +1567,7 @@ declare module '@stacksjs/database' {
       uuid: string
       created_at: string
       updated_at: string | null
+      superseded_by_id: number
       farm_id: number
       name: string
       security_mode: "working_day" | "night_armed" | "harvest_rush" | "lambing_calving" | "away_holiday"
@@ -1907,6 +1934,7 @@ declare module '@stacksjs/database' {
       uuid: string
       created_at: string
       updated_at: string | null
+      superseded_by_id: number
       farm_id: number
       sora_permit_ref: string
       sora_expires_at: string
@@ -2261,6 +2289,7 @@ declare module '@stacksjs/database' {
       uuid: string
       created_at: string
       updated_at: string | null
+      approval_snapshot: string
       mission_id: number
       field_id: number
       product: string
