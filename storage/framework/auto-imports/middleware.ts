@@ -6,6 +6,7 @@
 // would make every compilation that touches a name resolve every module.
 export const middleware = {
   'FarmScope': '../../../app/Middleware/FarmScope.ts',
+  'RequestCorrelation': '../../../app/Middleware/RequestCorrelation.ts',
   'Abilities': '@stacksjs/defaults/app/Middleware/Abilities.ts',
   'Api': '@stacksjs/defaults/app/Middleware/Api.ts',
   'Auth': '@stacksjs/defaults/app/Middleware/Auth.ts',

@@ -36,6 +36,53 @@ export default function () {
     .setTimeZone('Europe/Berlin')
     .withoutOverlapping()
 
+  schedule
+    .job('PurgeExpiredSecurityClips')
+    .hourly()
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping()
+
+  schedule
+    .job('MonitorSecurityHeartbeats')
+    .everyFiveMinutes()
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping()
+
+  schedule
+    .job('RunSecurityReadinessDrill')
+    .weekly()
+    .at('03:00')
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping()
+
+  schedule
+    .job('CheckSecurityExpiries')
+    .daily()
+    .at('07:00')
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping()
+
+  schedule
+    .job('AuditIntegrityAndEnergy')
+    .daily()
+    .at('02:30')
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping()
+
+  schedule
+    .job('SendWeeklyHoldingDigest')
+    .weekly()
+    .at('06:30')
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping()
+
+  schedule
+    .job('RunWave9ComplianceWatchdog')
+    .daily()
+    .at('06:45')
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping()
+
   if (!shutdownHooksRegistered) {
     shutdownHooksRegistered = true
     process.once('SIGINT', shutdown)

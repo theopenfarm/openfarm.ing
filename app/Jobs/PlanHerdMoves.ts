@@ -5,7 +5,9 @@ import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
 import Herd from '../Models/Herd'
 import HerdMove from '../Models/HerdMove'
+import SecurityIncident from '../Models/SecurityIncident'
 import { expireStaleMoves, parseGates, planMove } from '../Support/herding/moves'
+import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 
 /**
  * Propose the rotation moves each grazing holding is due, overnight.
@@ -50,8 +52,10 @@ export default new Job({
       .where('status', 'active')
       .get() as any[]
 
-    if (active.length === 0)
+    if (active.length === 0) {
+      recordScheduledJobHeartbeat('PlanHerdMoves', 'ok', '0 active capabilities')
       return
+    }
 
     let planned = 0
     let expired = 0
@@ -91,6 +95,24 @@ export default new Job({
           .where('farm_id', farmId)
           .whereIn('status', ['planned', 'authorised', 'flying'])
           .get() as any[]
+
+        // Exclude any block currently carrying an unresolved predator, fence,
+        // gate, rustling, or fire security incident from being chosen as a destination,
+        // and prioritize moving mobs AWAY from threatened blocks.
+        let threatenedFieldIds = new Set<number>()
+        try {
+          const openThreats = await SecurityIncident
+            .where('farm_id', farmId)
+            .whereIn('status', ['open', 'verifying', 'escalated'])
+            .whereIn('threat_kind', ['predator', 'fence_fault', 'theft_livestock', 'fire_hotspot', 'gate_stuck_open'])
+            .get() as any[]
+          threatenedFieldIds = new Set(
+            openThreats.map(t => Number(t.field_id)).filter(id => Number.isSafeInteger(id) && id > 0),
+          )
+        }
+        catch {
+          threatenedFieldIds = new Set<number>()
+        }
 
         /*
          * A block is available if no other mob is standing on it, moving off/on
@@ -138,13 +160,14 @@ export default new Job({
         for (const herd of herds) {
           if (Boolean(herd.birthing_active))
             continue
-          if (!(await isDue(herd, capability)))
+          const herdInThreatenedBlock = threatenedFieldIds.has(Number(herd.field_id))
+          if (!herdInThreatenedBlock && !(await isDue(herd, capability)))
             continue
 
           const currentField = fieldsById.get(Number(herd.field_id))
           const surveyedGates = currentField ? parseGates(currentField.gates) : []
 
-          // Prefer an unoccupied neighbouring block connected by a surveyed
+          // Prefer an unoccupied, threat-free neighbouring block connected by a surveyed
           // gate without bordering a rival breeding male.
           let destination = surveyedGates
             .map(gate => fieldsById.get(gate.toFieldId))
@@ -152,12 +175,14 @@ export default new Job({
               field
               && Number(field.id) !== Number(herd.field_id)
               && !occupied.has(Number(field.id))
+              && !threatenedFieldIds.has(Number(field.id))
               && !bordersRivalMale(field, herd))
 
           if (!destination && surveyedGates.length === 0) {
             destination = fields.find(field =>
               Number(field.id) !== Number(herd.field_id)
               && !occupied.has(Number(field.id))
+              && !threatenedFieldIds.has(Number(field.id))
               && !bordersRivalMale(field, herd))
           }
 
@@ -168,7 +193,7 @@ export default new Job({
             farmId,
             herdId: Number(herd.id),
             toFieldId: Number(destination.id),
-            reason: 'rotation',
+            reason: herdInThreatenedBlock ? 'hazard' : 'rotation',
           })
 
           if (!result.ok)
@@ -190,6 +215,7 @@ export default new Job({
 
     if (planned > 0 || expired > 0)
       log.info(`[herding] proposed ${planned} move(s), lapsed ${expired} unanswered authorisation(s)`)
+    recordScheduledJobHeartbeat('PlanHerdMoves', 'ok', `${planned} planned, ${expired} lapsed`)
   },
 })
 

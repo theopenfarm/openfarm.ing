@@ -2,6 +2,7 @@
 
 export { increment, decrement, reset, count } from '../../../resources/functions/counter'
 export { requestDronePlanningFields, requestDronePreview, planningFormData, DronePreviewError } from '../../../resources/functions/drone-preview'
+export { mountHerdingPlayground } from '../../../resources/functions/herding-playground'
 export { requestSurveyReceipts, requestSurveyEvidence, surveyControlValue, surveyFieldScope, surveyFileUrl, surveyImportDate, surveySize, SurveyEvidenceError } from '../../../resources/functions/survey-evidence'
 export type { SurveyStatus, SurveyReceipt, SurveyFile, SurveyEvidence } from '../../../resources/functions/survey-evidence'
 export { fetchWebAnalytics, fetchSalesAnalytics, fetchCampaignAnalytics, fetchEventAnalytics, recordAnalyticsEvent, useAnalytics } from '@stacksjs/defaults/functions/analytics.ts'

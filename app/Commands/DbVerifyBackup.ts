@@ -1,0 +1,83 @@
+import { Database } from 'bun:sqlite'
+import { createHash } from 'node:crypto'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { defineCommand, log } from '@stacksjs/cli'
+
+export interface BackupVerificationReceipt {
+  ok: boolean
+  backupFile: string | null
+  sha256Match: boolean
+  sqliteIntegrity: string
+  verifiedAt: string
+  error?: string
+}
+
+export function verifyLatestSqliteBackup(backupDir = join(process.cwd(), 'storage/backups')): BackupVerificationReceipt {
+  const verifiedAt = new Date().toISOString()
+  if (!existsSync(backupDir)) {
+    return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'Backup directory does not exist.' }
+  }
+
+  const files = readdirSync(backupDir)
+    .filter(name => name.endsWith('.sqlite'))
+    .sort()
+    .reverse()
+  const latest = files[0]
+  if (!latest) {
+    return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'No .sqlite backups found.' }
+  }
+
+  const fullPath = join(backupDir, latest)
+  const shaPath = `${fullPath}.sha256`
+  let sha256Match = false
+  if (existsSync(shaPath)) {
+    const expected = readFileSync(shaPath, 'utf8').trim().split(/\s+/)[0] || ''
+    const actual = createHash('sha256').update(readFileSync(fullPath)).digest('hex')
+    sha256Match = expected.length === 64 && expected === actual
+  }
+
+  let sqliteIntegrity = 'error'
+  try {
+    const db = new Database(fullPath, { readonly: true })
+    try {
+      const row = db.query('PRAGMA integrity_check;').get() as Record<string, string> | null
+      sqliteIntegrity = row ? Object.values(row)[0] || 'unknown' : 'unknown'
+    }
+    finally {
+      db.close()
+    }
+  }
+  catch (err) {
+    return {
+      ok: false,
+      backupFile: fullPath,
+      sha256Match,
+      sqliteIntegrity: 'corrupt',
+      verifiedAt,
+      error: err instanceof Error ? err.message : 'Failed to open backup',
+    }
+  }
+
+  const ok = sha256Match && sqliteIntegrity === 'ok'
+  return { ok, backupFile: fullPath, sha256Match, sqliteIntegrity, verifiedAt }
+}
+
+/**
+ * `./buddy db:verify-backup`
+ *
+ * Verifies the latest SQLite backup's SHA-256 sidecar checksum and runs
+ * read-only `PRAGMA integrity_check;` as a non-destructive restore dry-run.
+ */
+export default defineCommand({
+  name: 'db:verify-backup',
+  description: 'Verify latest SQLite backup SHA-256 checksum and PRAGMA integrity_check',
+  async handle() {
+    const receipt = verifyLatestSqliteBackup()
+    if (receipt.ok)
+      log.success(`Backup verified OK: ${receipt.backupFile} (SHA-256 matched, PRAGMA integrity_check=ok)`)
+    else
+      log.error(`Backup verification FAILED: ${receipt.error ?? `sha256Match=${receipt.sha256Match}, integrity=${receipt.sqliteIntegrity}`}`)
+    await log.flush()
+  },
+})

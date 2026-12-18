@@ -1,0 +1,58 @@
+import { Database } from 'bun:sqlite'
+import { existsSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { defineCommand, log } from '@stacksjs/cli'
+
+export interface SqliteDbStatsSummary {
+  dbPath: string
+  dbBytes: number
+  walBytes: number
+  pageCount: number
+  freelistCount: number
+  kvNamespaces: Array<{ namespace: string, rows: number }>
+  vacuumRecommended: boolean
+}
+
+export function inspectSqliteDbStats(dbPath = join(process.cwd(), 'database/stacks.sqlite')): SqliteDbStatsSummary {
+  const exists = existsSync(dbPath)
+  const dbBytes = exists ? statSync(dbPath).size : 0
+  const walPath = `${dbPath}-wal`
+  const walBytes = existsSync(walPath) ? statSync(walPath).size : 0
+
+  let pageCount = 0
+  let freelistCount = 0
+  let kvNamespaces: Array<{ namespace: string, rows: number }> = []
+
+  if (exists) {
+    const db = new Database(dbPath, { readonly: true })
+    try {
+      pageCount = Number((db.query('PRAGMA page_count;').get() as { page_count?: number } | null)?.page_count ?? 0)
+      freelistCount = Number((db.query('PRAGMA freelist_count;').get() as { freelist_count?: number } | null)?.freelist_count ?? 0)
+      try {
+        kvNamespaces = db.query('SELECT namespace, COUNT(*) as rows FROM operational_kv_store GROUP BY namespace ORDER BY rows DESC').all() as Array<{ namespace: string, rows: number }>
+      }
+      catch {}
+    }
+    finally {
+      db.close()
+    }
+  }
+
+  const vacuumRecommended = walBytes > 64 * 1024 * 1024 || (pageCount > 0 && freelistCount / pageCount > 0.2)
+  return { dbPath, dbBytes, walBytes, pageCount, freelistCount, kvNamespaces, vacuumRecommended }
+}
+
+export default defineCommand({
+  name: 'db:stats',
+  description: 'Inspect SQLite database size, WAL bytes, freelist ratio, and operational KV namespace counts',
+
+  async handle() {
+    const stats = inspectSqliteDbStats()
+    log.info(`[db:stats] ${stats.dbPath}: DB ${(stats.dbBytes / 1024).toFixed(1)} KiB, WAL ${(stats.walBytes / 1024).toFixed(1)} KiB, pages=${stats.pageCount}, freelist=${stats.freelistCount}`)
+    for (const ns of stats.kvNamespaces)
+      log.info(`[db:stats]   namespace=${ns.namespace} rows=${ns.rows}`)
+    if (stats.vacuumRecommended)
+      log.warn('[db:stats] Recommendation: run ./buddy db:backup (WAL checkpoint + compaction).')
+    await log.flush()
+  },
+})

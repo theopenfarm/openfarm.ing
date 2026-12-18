@@ -47,4 +47,18 @@ export default {
   'herding:sim': 'HerdingSim',
   // Imports a verified survey evidence package for an owned farm field.
   'surveys:import': 'SurveyEvidenceImport',
+  // Runs farm security drills, GDPR purge, heartbeat watch, and demo baseline seeding.
+  'security:ops': 'SecurityOps',
+  // Performs online SQLite WAL checkpoint + VACUUM INTO backup with SHA-256 checksum.
+  'db:backup': 'DbBackup',
+  // Dry-run verifies latest SQLite backup SHA-256 checksum and PRAGMA integrity_check.
+  'db:verify-backup': 'DbVerifyBackup',
+  // Walks every holding's SecurityIncident SHA-256 hash chain for tamper-evidence.
+  'security:verify-chain': 'SecurityVerifyChain',
+  // Audits PHI/REI, TAMG withdrawals, edge key age, water quotas, and CSP telemetry.
+  'ops:audit': 'OpsAudit',
+  // Reports SQLite DB size, WAL bytes, freelist ratio, and KV namespace row counts.
+  'db:stats': 'DbStats',
+  // Audits EN/DE/NL translation key parity and interpolation placeholders.
+  'i18n:audit': 'I18nAudit',
 } satisfies CommandRegistry

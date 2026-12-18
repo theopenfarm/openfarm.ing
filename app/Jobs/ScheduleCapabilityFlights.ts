@@ -6,12 +6,33 @@ import Farm from '../Models/Farm'
 import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
 import Mission from '../Models/Mission'
+import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 
 const NON_SCHEDULED_CAPABILITIES = new Set([
   'automated-herding',
   'sustainability-dashboard',
   'field-assistant',
 ])
+
+/** Inclusive active calendar months (1..12) for seasonal agricultural capabilities. */
+const SEASONAL_CAPABILITY_MONTHS: Record<string, [number, number]> = {
+  'wildlife-rescue': [4, 7],
+  'frost-protection': [3, 5],
+  'pollination-support': [4, 6],
+  'drone-seeding': [3, 10],
+  'targeted-weed-control': [3, 10],
+  'precision-fertilisation': [2, 9],
+  'irrigation-analysis': [4, 9],
+  'yield-forecasting': [5, 10],
+}
+
+export function isCapabilityInSeason(slug: string, now = new Date()): boolean {
+  const window = SEASONAL_CAPABILITY_MONTHS[slug]
+  if (!window)
+    return true
+  const month = now.getUTCMonth() + 1
+  return month >= window[0] && month <= window[1]
+}
 
 export default new Job({
   name: 'ScheduleCapabilityFlights',
@@ -23,18 +44,24 @@ export default new Job({
 
   async handle() {
     const active = await FarmCapability.where('status', 'active').get() as any[]
-    if (active.length === 0)
+    if (active.length === 0) {
+      recordScheduledJobHeartbeat('ScheduleCapabilityFlights', 'ok', '0 active capabilities')
       return
+    }
 
     // Only schedule for live (non-soft-deleted) holdings.
     const candidateFarmIds = [...new Set(active.map(row => Number(row.farm_id)).filter(id => id > 0))]
-    if (candidateFarmIds.length === 0)
+    if (candidateFarmIds.length === 0) {
+      recordScheduledJobHeartbeat('ScheduleCapabilityFlights', 'ok', '0 candidate holdings')
       return
+    }
 
     const liveFarms = await Farm.whereIn('id', candidateFarmIds).get() as any[]
     const liveFarmIds = new Set(liveFarms.map(farm => Number(farm.id)))
-    if (liveFarmIds.size === 0)
+    if (liveFarmIds.size === 0) {
+      recordScheduledJobHeartbeat('ScheduleCapabilityFlights', 'ok', '0 live holdings')
       return
+    }
 
     const planned = await Mission.where('status', 'scheduled').get() as any[]
     const alreadyPlanned = new Set(
@@ -48,6 +75,9 @@ export default new Job({
       const farmId = Number(capability.farm_id)
       const slug = String(capability.feature_slug ?? '')
       if (!farmId || !liveFarmIds.has(farmId) || !slug || NON_SCHEDULED_CAPABILITIES.has(slug))
+        continue
+
+      if (!isCapabilityInSeason(slug))
         continue
 
       if (!isDue(capability))
@@ -106,6 +136,7 @@ export default new Job({
 
     if (created > 0)
       log.info(`[capabilities] planned ${created} flight(s) from ${active.length} active capability record(s)`)
+    recordScheduledJobHeartbeat('ScheduleCapabilityFlights', 'ok', `${created} flights planned`)
   },
 })
 

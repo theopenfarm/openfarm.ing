@@ -5,5 +5,6 @@
 // resolves. Values are paths rather than import thunks on purpose: thunks
 // would make every compilation that touches a name resolve every module.
 export const listeners = {
+  'FanOutSecurityIncident': '../../../app/Listeners/FanOutSecurityIncident.ts',
   'Console': '@stacksjs/defaults/app/Listeners/Console.ts',
 } as const
