@@ -29,8 +29,8 @@ const layoutPageNoIndex = typeof pageNoIndex !== 'undefined' && pageNoIndex === 
 const layoutRobots = layoutPageNoIndex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large'
 const layoutSession = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const layoutFarmer = await layoutSession.currentUser()
-const layoutNeedsConsoleCss = /^\/(?:dashboard|account|two-factor|rescue|playground)(?:\/|$)/.test(layoutPagePath)
-const layoutNeedsPlaygroundCss = /^\/(?:playground|features\/automated-herding|dashboard\/herding|dashboard\/security)(?:\/|$)/.test(layoutPagePath)
+const layoutNeedsConsoleCss = /^\/(?:dashboard|account|two-factor|rescue|playground|pricing|api-docs)(?:\/|$)/.test(layoutPagePath)
+const layoutNeedsPlaygroundCss = layoutPagePath === '/' || /^\/(?:playground|features\/automated-herding|dashboard\/herding|dashboard\/security|pricing|api-docs)(?:\/|$)/.test(layoutPagePath)
 const layoutIsPrivateOrManaged = /^\/(?:dashboard|account|login|register|two-factor|booked|subscribed|rescue|playground)(?:\/|$)/.test(layoutPagePath)
 if (typeof setResponseHeader === 'function') {
   // Always prevent CDN/SW caching whenever a signed-in session is present (including /playground/*),
@@ -65,13 +65,20 @@ const canonicalUrl = `${siteUrl}/{t:og.localePrefix}${canonicalPath}`
 // `ogCard` overrides it for pages whose card is named differently.
 const ogPathSlug = layoutPagePath.split('/').filter(Boolean).join('/') || 'home'
 const ogSlug = typeof ogCard === 'string' && ogCard ? ogCard : ogPathSlug
-// `{t:og.localePrefix}` resolves to '' in English and 'de/' or 'nl/' in the
-// other two, which is exactly where `buddy og:generate` writes each locale's
-// cards. It has to be a token rather than a value from this script: the
-// script runs once, and the locale is only known to the translation pass that
-// runs over the finished HTML. So a shared /de/ URL puts a German card in the
-// feed, which is the whole point of translating them.
-const ogImage = `${siteUrl}/images/og/{t:og.localePrefix}${ogSlug}.jpg`
+const ogRootDir = nodePath.join(process.cwd(), 'public/images/og')
+const hasLocalizedOg = nodeFs.existsSync(nodePath.join(ogRootDir, 'de', `${ogSlug}.jpg`))
+  && nodeFs.existsSync(nodePath.join(ogRootDir, 'nl', `${ogSlug}.jpg`))
+const hasEnglishOg = nodeFs.existsSync(nodePath.join(ogRootDir, `${ogSlug}.jpg`))
+const ogTopFallback = ogSlug.startsWith('features/')
+  ? 'features'
+  : ogSlug.startsWith('use-cases/')
+    ? 'use-cases'
+    : 'home'
+const ogImage = hasLocalizedOg
+  ? `${siteUrl}/images/og/{t:og.localePrefix}${ogSlug}.jpg`
+  : hasEnglishOg
+    ? `${siteUrl}/images/og/${ogSlug}.jpg`
+    : `${siteUrl}/images/og/{t:og.localePrefix}${ogTopFallback}.jpg`
 
 // Locale alternates. stx serves the same page under /de and /nl, and without
 // these a crawler treats the three as unrelated near-duplicates.
@@ -101,15 +108,16 @@ const structuredDataNodes: Record<string, unknown>[] = [
     'inLanguage': ['en', 'de', 'nl'],
   },
 ]
+const layoutHasCustomBreadcrumb = typeof hasCustomBreadcrumb !== 'undefined' && hasCustomBreadcrumb === true
 const pathSegments = layoutPagePath.split('/').filter(Boolean)
-if (pathSegments.length > 0 && !layoutPageNoIndex) {
+if (pathSegments.length > 0 && !layoutPageNoIndex && !layoutHasCustomBreadcrumb) {
   const crumbItems = [
-    { '@type': 'ListItem', 'position': 1, 'name': 'Open Farming', 'item': `${siteUrl}/` },
+    { '@type': 'ListItem', 'position': 1, 'name': 'Open Farming', 'item': `${siteUrl}/{t:og.localePrefix}` },
     ...pathSegments.map((seg, idx) => ({
       '@type': 'ListItem',
       'position': idx + 2,
       'name': seg.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
-      'item': `${siteUrl}/${pathSegments.slice(0, idx + 1).join('/')}`,
+      'item': `${siteUrl}/{t:og.localePrefix}${pathSegments.slice(0, idx + 1).join('/')}`,
     })),
   ]
   structuredDataNodes.push({
@@ -125,7 +133,7 @@ if (layoutPagePath.startsWith('/playground/')) {
     'name': layoutTitle,
     'applicationCategory': 'BusinessApplication',
     'operatingSystem': 'Web',
-    'url': `${siteUrl}${layoutPagePath}`,
+    'url': `${siteUrl}/{t:og.localePrefix}${layoutPagePath.replace(/^\//, '')}`,
     'offers': { '@type': 'Offer', 'price': '0', 'priceCurrency': 'EUR' },
   })
 }
@@ -136,7 +144,7 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
 <html lang="{t:og.lang}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>{{ layoutTitle }}</title>
   <meta name="description" content="{{ layoutDescription }}">
   @if (!layoutPageNoIndex)

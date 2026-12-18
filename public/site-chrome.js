@@ -9,6 +9,7 @@
  */
 ;(function () {
   let swRegistered = false
+  let scrollBound = false
 
   function setMegaExpanded(panel, expanded) {
     const trigger = panel.querySelector('.nav-link')
@@ -141,6 +142,10 @@
     if (labelSpan) {
       labelSpan.textContent = dark ? lightLabel : darkLabel
     }
+    // Keep mobile browser chrome tint aligned when the user toggles dark/light manually.
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+      meta.setAttribute('content', dark ? '#0c0f0b' : '#f3f5ef')
+    })
   }
 
   if (typeof MutationObserver !== 'undefined') {
@@ -221,11 +226,47 @@
     }
   }
 
+  function syncHeaderScrolled() {
+    const header = document.querySelector('.site-nav')
+    if (!header) return
+    const scrolled = (window.scrollY || window.pageYOffset || 0) > 8
+    header.setAttribute('data-scrolled', scrolled ? 'true' : 'false')
+  }
+
+  function bindHeaderScroll() {
+    syncHeaderScrolled()
+    if (scrollBound) return
+    scrollBound = true
+    window.addEventListener('scroll', syncHeaderScrolled, { passive: true })
+  }
+
+  function centerActiveMobileNav() {
+    const scrollCenter = (el) => {
+      if (!el || typeof el.scrollIntoView !== 'function') return
+      try {
+        el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' })
+      }
+      catch {
+        el.scrollIntoView({ inline: 'center', block: 'nearest' })
+      }
+    }
+    if (window.matchMedia && window.matchMedia('(max-width: 1119px)').matches) {
+      const nav = document.querySelector('.site-nav .nav-scroll')
+      scrollCenter(nav ? nav.querySelector('.nav-link[aria-current="page"]') : null)
+    }
+    if (window.matchMedia && window.matchMedia('(max-width: 767px)').matches) {
+      const rail = document.querySelector('.console-rail')
+      scrollCenter(rail ? rail.querySelector('.rail-item.is-active') : null)
+    }
+  }
+
   function initChrome() {
     setMobileNavOpen(false)
     bindMobileMenu()
     bindMegaMenus()
     labelThemeToggle()
+    bindHeaderScroll()
+    centerActiveMobileNav()
     bindHerdMaps()
     registerFieldServiceWorkerOnce()
   }

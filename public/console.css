@@ -330,6 +330,8 @@
     flex-direction: row;
     position: static;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-padding-inline: 1rem;
     padding-right: 1.75rem;
     -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
     mask-image: linear-gradient(to right, #000 88%, transparent 100%);
@@ -426,11 +428,49 @@
 .severity-medium { background: var(--crop); }
 .severity-low { background: var(--line); }
 
+.console-banner {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.88rem;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--crop);
+  border-radius: 10px;
+}
+
+.console-banner-ok {
+  border-color: var(--crop);
+  background: color-mix(in srgb, var(--crop) 10%, var(--panel));
+}
+
+.console-banner-error {
+  background: var(--accent-wash);
+  border-color: var(--accent);
+}
+
+.herd-chip-ok {
+  border-color: var(--crop);
+  color: var(--crop);
+  background: color-mix(in srgb, var(--crop) 10%, var(--panel));
+}
+
+.herd-chip-warn {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-wash);
+}
+
 @media (max-width: 640px) {
   .capability-row { flex-direction: column; align-items: stretch; gap: 0.6rem; }
   .console-row { flex-wrap: wrap; }
   .console-row .capability-controls { width: 100%; margin-left: 0; justify-content: flex-start; }
   .capability-controls { justify-content: flex-start; }
+  .flight-field { min-width: 0; flex: 1 1 100%; }
+  .flight-submit { width: 100%; min-height: 2.65rem; }
+}
+
+.console-table td.telemetry {
+  white-space: nowrap;
 }
 
 @media (max-width: 480px) {
