@@ -39,7 +39,7 @@ async function runAssessment() {
   busy.set(true)
   errorText.set('')
   try {
-    const [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes, briefRes] = await Promise.all([
+    const [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes, briefRes, compRes, floodRes, pvRes, hedgeRes] = await Promise.all([
       postJson('/api/agronomy/weather-window', {
         airTempC: Number(airTemp()),
         relativeHumidityPercent: Number(humidity()),
@@ -93,6 +93,47 @@ async function runAssessment() {
       postJson('/api/agronomy/spectral', { fieldName: 'North Wheat', red: 0.06, redEdge: 0.21, nir: 0.44, previousNdvi: 0.78 }),
       postJson('/api/herding/thermal-welfare', { species: 'dairy_cattle', ambientTempC: Number(airTemp()), relativeHumidityPct: Number(humidity()), solarLoad: 'partly_cloudy' }),
       postJson('/api/agronomy/briefing', { ambientTempC: Number(airTemp()), relativeHumidityPct: Number(humidity()) }),
+      postJson('/api/agronomy/soil-compaction', {
+        wheelLoadKn: Math.round(Number(axleLoadT()) * 4.9),
+        tirePressureBar: 1.6,
+        tireWidthMm: 650,
+        soilTexture: 'loam',
+        soilMoisturePctFieldCapacity: Math.min(100, 58 + Number(rain72hMm())),
+      }),
+      postJson('/api/agronomy/flood-hydrology', {
+        catchmentHectares: 95,
+        forecastRainfallMm24h: Math.round(Number(rain72hMm()) * 0.8),
+        soilGroup: 'C',
+        antecedentMoisture: Number(rain72hMm()) >= 35 ? 'AMC_III_WET' : 'AMC_II_NORMAL',
+        riverGaugeCm: 410,
+        leveeCrestCm: 500,
+        riverRiseCmPerHour: 4,
+        livestockPresentInFloodplain: true,
+      }),
+      postJson('/api/fleet/microgrid-agripv', {
+        agriPvCategory: 'cat1_elevated',
+        totalParcelHa: 12,
+        pvFootprintLossHa: 0.9,
+        referenceCropYieldPct: 78,
+        solarGenerationKw: Math.round(Number(sunHours48h()) * 14),
+        biogasChpKw: 65,
+        farmLoadKw: 110,
+        batterySocPct: Number(dockSoc()),
+        batteryMaxChargeKw: 80,
+        batteryMaxDischargeKw: 80,
+        gridPeakCapKw: 95,
+        epexSpotEurPerMwh: Number(sunHours48h()) >= 16 ? -8 : 48,
+      }),
+      postJson('/api/agronomy/grain-hedging', {
+        commodity: 'milling_wheat',
+        expectedHarvestTonnes: 600,
+        alreadyForwardSoldTonnes: 180,
+        proposedNewSaleTonnes: 120,
+        matifFuturesEurPerTonne: 242,
+        regionalBasisEurPerTonne: -12,
+        breakEvenCostEurPerTonne: 198,
+        isPreHarvest: true,
+      }),
     ])
 
     const failedModels = [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes].filter(r => !r.ok)
@@ -170,6 +211,30 @@ async function runAssessment() {
         value: briefRes.ok ? 'Live synthesis' : 'Sign in for holding briefing',
         detail: briefRes.ok ? String(briefRes.data?.summary ?? '-') : 'Sign in to combine your private PHI/REI spray lockouts with live weather and THI checks.',
         tone: 'neutral',
+      },
+      {
+        label: 'Subsoil 35 cm compaction',
+        value: compRes.ok ? `${compRes.data?.status ?? '-'} (SF ${compRes.data?.safetyFactor ?? '-'})` : 'Unavailable',
+        detail: compRes.ok ? `Max CTIS tire pressure ${compRes.data?.recommendedMaxTirePressureBar ?? '-'} bar. ${compRes.data?.guidance ?? ''}` : String(compRes.message ?? 'Error'),
+        tone: !compRes.ok ? 'neutral' : compRes.data?.status === 'safe' ? 'ok' : 'warn',
+      },
+      {
+        label: 'SCS-CN flood hydrology',
+        value: floodRes.ok ? `${floodRes.data?.alertLevel ?? '-'} (${floodRes.data?.runoffDepthMm ?? 0} mm)` : 'Unavailable',
+        detail: floodRes.ok ? `Catchment runoff ${floodRes.data?.runoffVolumeM3 ?? 0} m^3; floodplain livestock evacuation: ${floodRes.data?.evacuateLivestock ? 'Required' : 'Clear'}.` : String(floodRes.message ?? 'Error'),
+        tone: !floodRes.ok ? 'neutral' : floodRes.data?.alertLevel === 'normal' ? 'ok' : 'warn',
+      },
+      {
+        label: 'Agri-PV & EEG §51 dispatch',
+        value: pvRes.ok ? `${pvRes.data?.dispatchAction ?? '-'} (${pvRes.data?.selfConsumptionPct ?? '-'}% self)` : 'Unavailable',
+        detail: pvRes.ok ? `DIN SPEC 91434 ${pvRes.data?.dinSpec91434Compliant ? 'compliant' : 'breach'} · battery setpoint ${pvRes.data?.batterySetPointKw ?? 0} kW.` : String(pvRes.message ?? 'Error'),
+        tone: !pvRes.ok ? 'neutral' : pvRes.data?.dinSpec91434Compliant ? 'ok' : 'warn',
+      },
+      {
+        label: 'MATIF forward hedge',
+        value: hedgeRes.ok ? `EUR ${hedgeRes.data?.effectiveFarmGateEurPerTonne ?? '-'}/t (${hedgeRes.data?.projectedHedgeRatioPct ?? '-'}%)` : 'Unavailable',
+        detail: hedgeRes.ok ? String(hedgeRes.data?.guidance ?? '') : String(hedgeRes.message ?? 'Error'),
+        tone: !hedgeRes.ok ? 'neutral' : hedgeRes.data?.verdict === 'lock_profitable_tranche' ? 'ok' : 'warn',
       },
     ])
   }
