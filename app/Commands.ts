@@ -75,4 +75,6 @@ export default {
   'ops:deps-audit': 'OpsDepsAudit',
   // Audits RFC 8594 API and EU regulatory policy sunset cutovers (CRA, AI Act, F-Gas, TLS).
   'ops:sunset-audit': 'OpsSunsetAudit',
+  // Audits documentation completeness across commands, models, jobs, sidebar/internal links, and copy hygiene.
+  'docs:audit': 'DocsAudit',
 } satisfies CommandRegistry

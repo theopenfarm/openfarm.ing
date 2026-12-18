@@ -1,0 +1,181 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { defineCommand, log } from '@stacksjs/cli'
+import commands from '../Commands'
+import { features } from '../Support/content/features'
+
+/**
+ * Programmatic Documentation Wholeness & Accuracy Auditor (`buddy docs:audit`).
+ *
+ * Verifies 1:1 sync between the codebase and `docs/`:
+ * - Every command in `app/Commands.ts` is documented in `docs/guide/commands.md`
+ * - Every model in `app/Models/` is documented in `docs/guide/architecture.md`
+ * - Every job in `app/Jobs/` is documented in `docs/guide/architecture.md`
+ * - Every sidebar/nav link in `config/docs.ts` and internal link in `docs/**\/*.md` resolves
+ * - Zero orphan `.md` guides under `docs/guide/`
+ * - Capability counts in `docs/guide/introduction.md` match `app/Support/content/features.ts`
+ * - Zero em-dashes or separator en-dashes across all `docs/**\/*.md`
+ */
+
+export interface DocsAuditReport {
+  passed: boolean
+  markdownFilesChecked: number
+  commandsChecked: number
+  modelsChecked: number
+  jobsChecked: number
+  missingCommands: string[]
+  missingModels: string[]
+  missingJobs: string[]
+  orphanGuides: string[]
+  brokenLinks: string[]
+  emDashFiles: string[]
+  accuracyMismatches: string[]
+}
+
+const APP_ROUTE_PREFIXES = [
+  '/screenshots/',
+  '/images/',
+  '/api',
+  '/dashboard',
+  '/playground',
+  '/rescue',
+  '/account',
+  '/two-factor',
+  '/field-report',
+  '/contact',
+  '/login',
+  '/register',
+  '/.well-known',
+]
+
+function walkMarkdown(dir: string): string[] {
+  const out: string[] = []
+  for (const name of readdirSync(dir)) {
+    if (name === 'public') continue
+    const full = join(dir, name)
+    if (statSync(full).isDirectory()) out.push(...walkMarkdown(full))
+    else if (full.endsWith('.md')) out.push(full)
+  }
+  return out.sort()
+}
+
+function linkResolves(rootDir: string, target: string): boolean {
+  if (APP_ROUTE_PREFIXES.some(p => target === p || target.startsWith(p))) return true
+  const mdDirect = target.endsWith('/') ? join(rootDir, 'docs', target, 'index.md') : join(rootDir, 'docs', `${target}.md`)
+  const mdIndex = join(rootDir, 'docs', target, 'index.md')
+  const staticPublic = join(rootDir, 'docs', 'public', target)
+  return existsSync(mdDirect) || existsSync(mdIndex) || existsSync(staticPublic)
+}
+
+export function runDocsCompletenessAudit(rootDir = process.cwd()): DocsAuditReport {
+  const docsDir = resolve(rootDir, 'docs')
+  const mdFiles = walkMarkdown(docsDir)
+
+  const commandsDoc = readFileSync(join(docsDir, 'guide/commands.md'), 'utf8')
+  const archDoc = readFileSync(join(docsDir, 'guide/architecture.md'), 'utf8')
+  const introDoc = readFileSync(join(docsDir, 'guide/introduction.md'), 'utf8')
+  const docsConfig = readFileSync(resolve(rootDir, 'config/docs.ts'), 'utf8')
+
+  const commandNames = Object.keys(commands)
+  const missingCommands = commandNames.filter(c => !commandsDoc.includes(c))
+
+  const modelFiles = readdirSync(resolve(rootDir, 'app/Models'))
+    .filter(f => f.endsWith('.ts'))
+    .map(f => f.replace(/\.ts$/, ''))
+    .sort()
+  const missingModels = modelFiles.filter(m => !archDoc.includes(`\`${m}\``))
+
+  const jobFiles = readdirSync(resolve(rootDir, 'app/Jobs'))
+    .filter(f => f.endsWith('.ts'))
+    .map(f => f.replace(/\.ts$/, ''))
+    .sort()
+  const missingJobs = jobFiles.filter(j => !archDoc.includes(`\`${j}\``))
+
+  const guideFiles = readdirSync(join(docsDir, 'guide'))
+    .filter(f => f.endsWith('.md'))
+    .map(f => `/guide/${f.replace(/\.md$/, '')}`)
+    .sort()
+  const orphanGuides = guideFiles.filter(g => !docsConfig.includes(`'${g}'`) && !docsConfig.includes(`"${g}"`))
+
+  const brokenLinks: string[] = []
+  for (const m of docsConfig.matchAll(/link:\s*['"](\/[^'"]+)['"]/g)) {
+    const target = m[1]!
+    if (!linkResolves(rootDir, target)) {
+      brokenLinks.push(`config/docs.ts -> ${target}`)
+    }
+  }
+
+  const emDashFiles: string[] = []
+  for (const file of mdFiles) {
+    const content = readFileSync(file, 'utf8')
+    const rel = file.slice(rootDir.length + 1)
+    if (content.includes('\u2014') || / \u2013 /.test(content)) {
+      emDashFiles.push(rel)
+    }
+    for (const m of content.matchAll(/\]\((\/[^)#\s]+)(?:#[^)]+)?\)/g)) {
+      const target = m[1]!
+      if (!linkResolves(rootDir, target)) {
+        brokenLinks.push(`${rel} -> ${target}`)
+      }
+    }
+  }
+
+  const counts = { detect: 0, act: 0, operate: 0 }
+  for (const f of features) {
+    if (f.category === 'detect' || f.category === 'act' || f.category === 'operate') {
+      counts[f.category] += 1
+    }
+  }
+  const accuracyMismatches: string[] = []
+  if (!introDoc.includes(`[${counts.detect} capabilities](/features/#detect)`)) {
+    accuracyMismatches.push(`docs/guide/introduction.md Detect count does not match features.ts (${counts.detect})`)
+  }
+  if (!introDoc.includes(`[${counts.act} capabilities](/features/#act)`)) {
+    accuracyMismatches.push(`docs/guide/introduction.md Act count does not match features.ts (${counts.act})`)
+  }
+  if (!introDoc.includes(`[${counts.operate} capabilities](/features/#operate)`)) {
+    accuracyMismatches.push(`docs/guide/introduction.md Operate count does not match features.ts (${counts.operate})`)
+  }
+
+  const passed = missingCommands.length === 0
+    && missingModels.length === 0
+    && missingJobs.length === 0
+    && orphanGuides.length === 0
+    && brokenLinks.length === 0
+    && emDashFiles.length === 0
+    && accuracyMismatches.length === 0
+
+  return {
+    passed,
+    markdownFilesChecked: mdFiles.length,
+    commandsChecked: commandNames.length,
+    modelsChecked: modelFiles.length,
+    jobsChecked: jobFiles.length,
+    missingCommands,
+    missingModels,
+    missingJobs,
+    orphanGuides,
+    brokenLinks,
+    emDashFiles,
+    accuracyMismatches,
+  }
+}
+
+export default defineCommand({
+  name: 'docs:audit',
+  description: 'Audit documentation completeness and accuracy across commands, models, jobs, links, capability counts, and copy hygiene',
+
+  async handle() {
+    const report = runDocsCompletenessAudit()
+    log.info(`[docs:audit] files=${report.markdownFilesChecked} commands=${report.commandsChecked} models=${report.modelsChecked} jobs=${report.jobsChecked} passed=${report.passed}`)
+    if (!report.passed) {
+      if (report.missingCommands.length) log.warn(`  missingCommands: ${report.missingCommands.join(', ')}`)
+      if (report.missingModels.length) log.warn(`  missingModels: ${report.missingModels.join(', ')}`)
+      if (report.missingJobs.length) log.warn(`  missingJobs: ${report.missingJobs.join(', ')}`)
+      if (report.orphanGuides.length) log.warn(`  orphanGuides: ${report.orphanGuides.join(', ')}`)
+      if (report.brokenLinks.length) log.warn(`  brokenLinks: ${report.brokenLinks.join(', ')}`)
+      if (report.emDashFiles.length) log.warn(`  emDashFiles: ${report.emDashFiles.join(', ')}`)
+      if (report.accuracyMismatches.length) log.warn(`  accuracyMismatches: ${report.accuracyMismatches.join('; ')}`)
+    }
+  },
+})
