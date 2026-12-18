@@ -223,9 +223,9 @@ const bannerErr = reqUrl.includes('e=geo')
                     </p>
                   </div>
                   <form method="POST" action="/api/dashboard/herds/{{ herd.id }}">
-                    <input type="hidden" name="birthing_active" value="@if (herd.birthing)0@else1@endif">
+                    <input type="hidden" name="birthing_active" value="{{ herd.birthing ? '0' : '1' }}">
                     <button type="submit" class="console-chip console-chip-link">
-                      @if (herd.birthing) Clear birthing lock @else Enable birthing lock @endif
+                      {{ herd.birthing ? 'Clear birthing lock' : 'Enable birthing lock' }}
                     </button>
                   </form>
                 </li>
@@ -235,6 +235,12 @@ const bannerErr = reqUrl.includes('e=geo')
         </section>
       </div>
     </div>
+  </section>
+@elseif (farmer)
+  <section class="mx-auto px-4 py-12 max-w-[700px]">
+    <h1>Register your holding first</h1>
+    <p class="mt-2 text-[var(--text-2)]">Complete holding onboarding on your dashboard before adding fields, GeoJSON parcels, or herds.</p>
+    <a href="/dashboard" class="inline-block mt-4 btn btn-primary">Go to dashboard</a>
   </section>
 @else
   <section class="mx-auto px-4 py-12 max-w-[700px]">

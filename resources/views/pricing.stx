@@ -7,8 +7,10 @@ const description = 'Priced by the hectare and the flight, not by the aircraft. 
 const activeNav = 'pricing'
 const pagePath = '/pricing'
 
-const roiHa = Number((typeof query === 'object' && query && query.ha) || 240)
-const roiSpend = Number((typeof query === 'object' && query && query.spend) || 140)
+const rawHa = Number((typeof query === 'object' && query && query.ha) ?? 240)
+const rawSpend = Number((typeof query === 'object' && query && query.spend) ?? 140)
+const roiHa = Number.isFinite(rawHa) && rawHa > 0 ? Math.min(20000, Math.max(10, rawHa)) : 240
+const roiSpend = Number.isFinite(rawSpend) && rawSpend > 0 ? Math.min(1000, Math.max(30, rawSpend)) : 140
 const roi = sus.calculateAgronomicRoi({ hectares: roiHa, annualInputSpendEurHa: roiSpend })
 
 const tiers = [
@@ -189,7 +191,7 @@ const pricingSchemaJson = JSON.stringify([
     <p class="mt-2 max-w-[64ch] text-[0.94rem] text-[var(--text-2)]">
       {t:pricing.roiLede}
     </p>
-    <form method="GET" action="/pricing#roi-calculator" class="mt-5 flight-form">
+    <form method="GET" action="{t:og.localePrefix}/pricing#roi-calculator" class="mt-5 flight-form">
       <label class="flight-field">
         <span class="flight-label">{t:pricing.roiHaLabel}</span>
         <input type="number" name="ha" value="{{ roiHa }}" min="10" max="20000" class="flight-input telemetry">

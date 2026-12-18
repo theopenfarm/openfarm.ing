@@ -34,38 +34,58 @@ const regionalFeed = regWatch.queryRegionalAdvisories(48.62, 12.18)
 const enrolledDevices = farm ? edgeEnroll.listEdgeDevices(farm.id).slice(0, 8) : []
 const holdingAuditEntries = farm ? auditFeed.listHoldingAudit(farm.id, 8) : []
 
-const secOk = secUrl.includes('ok=mode')
+const secParams = (() => {
+  try {
+    return new URL(secUrl || '/', 'https://openfarm.ing').searchParams
+  }
+  catch {
+    return new URLSearchParams()
+  }
+})()
+const okParam = secParams.get('ok') ?? ''
+const errParam = secParams.get('e') ?? ''
+const drillScore = secParams.get('score') ?? ''
+
+const secOk = okParam === 'mode'
   ? 'Property security mode updated across the perimeter.'
-  : secUrl.includes('ok=respond')
+  : okParam === 'respond'
     ? 'Incident response logged to the tamper-evident audit trail.'
-    : secUrl.includes('ok=hold')
-      ? 'Legal Hold updated. Evidence clips under hold are exempt from automatic GDPR purge.'
-      : secUrl.includes('ok=pass')
-        ? 'Authorized presence pass created and synced to perimeter sensors.'
-        : secUrl.includes('ok=revoked')
-          ? 'Authorized pass revoked.'
-          : secUrl.includes('ok=permit')
-            ? 'SORA night aviation, GDPR signage, and control-room settings saved.'
-            : secUrl.includes('ok=halt')
-              ? 'Emergency Fleet Halt issued. Active aircraft, rovers, and moves have been halted.'
-              : secUrl.includes('ok=emergency_pass')
-                ? '4-hour Feuerwehr / First-Responder emergency pass issued with gate suppression and hazard briefing.'
-                : secUrl.includes('ok=drill')
-                ? 'Silent cyber-physical readiness drill completed across UPS, failover links, fence baseline, masks, SORA permit, and TPM/OTA.'
-                : ''
-const secErr = secUrl.includes('e=mode')
+    : okParam === 'locked'
+      ? 'Legal Hold locked. Evidence clips under hold are exempt from automatic GDPR purge.'
+      : okParam === 'unlocked'
+        ? 'Legal Hold released. Evidence returns to standard GDPR retention.'
+        : okParam === 'hold'
+          ? 'Legal Hold updated. Evidence clips under hold are exempt from automatic GDPR purge.'
+          : okParam === 'pass'
+            ? 'Authorized presence pass created and synced to perimeter sensors.'
+            : okParam === 'revoked'
+              ? 'Authorized pass revoked.'
+              : okParam === 'permit'
+                ? 'SORA night aviation, GDPR signage, DPIA, and control-room settings saved.'
+                : okParam === 'halt'
+                  ? 'Emergency Fleet Halt issued. Active aircraft, rovers, and moves have been halted.'
+                  : okParam === 'emergency_pass'
+                    ? '4-hour Feuerwehr / First-Responder emergency pass issued with gate suppression and hazard briefing.'
+                    : okParam === 'regional'
+                      ? 'Privacy-preserving regional advisory published to the 5 km geohash watch.'
+                      : okParam === 'drill'
+                        ? `Silent cyber-physical readiness drill completed${drillScore ? ` (score ${drillScore}/100)` : ''} across UPS, failover links, fence baseline, masks, SORA permit, and TPM/OTA.`
+                        : ''
+const secErr = errParam === 'mode'
   ? 'Could not update the security mode.'
-  : secUrl.includes('e=respond')
-    ? 'Could not apply that response to the selected incident.'
-    : secUrl.includes('e=hold')
-      ? 'Could not update Legal Hold for that incident.'
-      : secUrl.includes('e=pass')
-        ? 'Could not create the authorized pass. Provide a label and unique identifier.'
-        : secUrl.includes('e=permit')
-          ? 'Could not save the security permit settings.'
-          : secUrl.includes('e=halt')
-            ? 'Emergency halt could not be completed.'
-            : ''
+  : (errParam === 'respond' || errParam === 'incident')
+      ? 'Could not apply that response to the selected incident.'
+      : errParam === 'hold'
+        ? 'Could not update Legal Hold for that incident. A 3+ character case reference is required to lock evidence.'
+        : errParam === 'pass'
+          ? 'Could not create the authorized pass. Provide a label and unique identifier.'
+          : errParam === 'permit'
+            ? 'Could not save the security permit settings. Check that any control-room webhook URL is public HTTPS.'
+            : errParam === 'regional'
+              ? 'Could not publish the regional advisory.'
+              : errParam === 'halt'
+                ? 'Emergency halt could not be completed.'
+                : ''
 </script>
 
 <script client>
@@ -77,7 +97,10 @@ onMount(() => {
     liveStreamStatus.set('Live stream unavailable in this browser')
     return
   }
-  const source = new EventSource('/api/stream/holding')
+  const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '')
+  const farmParam = params.get('farm')
+  const streamUrl = farmParam ? `/api/stream/holding?farm=${encodeURIComponent(farmParam)}` : '/api/stream/holding'
+  const source = new EventSource(streamUrl)
   source.onopen = () => {
     liveStreamStatus.set('Live SSE connected')
   }
@@ -174,6 +197,7 @@ onMount(() => {
             <h2 class="console-panel-title">Farm operating mode</h2>
           </div>
           <form method="POST" action="/api/security/mode" class="flight-form">
+            <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="flight-field">
               <span class="flight-label">Armed profile</span>
               <select name="mode" class="flight-input" required>
@@ -230,13 +254,14 @@ onMount(() => {
 
                 <div class="flex flex-wrap gap-3 items-center mt-3">
                   <form method="POST" action="/api/security/incidents/{{ incident.id }}/legal-hold" class="flex flex-wrap gap-2 items-center">
-                    <input type="hidden" name="hold" value="@if (incident.legalHold) false @else true @endif">
-                    <input type="text" name="case_ref" value="{{ incident.legalHoldCaseRef }}" placeholder="Police / insurer ref" class="text-[0.8rem] flight-input">
+                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                    <input type="hidden" name="legal_hold" value="{{ incident.legalHold ? 'false' : 'true' }}">
+                    <input type="text" name="case_ref" value="{{ incident.legalHoldCaseRef }}" placeholder="Police / insurer ref" aria-label="Police or insurer case reference for incident {{ incident.id }}" class="text-[0.8rem] flight-input">
                     <button type="submit" class="capability-button">
-                      @if (incident.legalHold) Release legal hold @else Freeze evidence (Legal Hold) @endif
+                      {{ incident.legalHold ? 'Release legal hold' : 'Freeze evidence (Legal Hold)' }}
                     </button>
                   </form>
-                  <a href="/api/security/incidents/{{ incident.id }}/evidence" class="text-[0.82rem] underline">
+                  <a href="/api/security/incidents/{{ incident.id }}/evidence" data-stx-no-router class="text-[0.82rem] underline">
                     Export SHA-256 manifest
                   </a>
                 </div>
@@ -298,9 +323,10 @@ onMount(() => {
             </p>
             <div class="flex flex-wrap gap-2">
               <form method="POST" action="/api/security/readiness-drill">
+                <input type="hidden" name="farm_id" value="{{ farm.id }}">
                 <button type="submit" class="flight-submit">Run silent readiness drill</button>
               </form>
-              <a href="/api/security/island-snapshot" class="capability-button">Export Island Mode snapshot</a>
+              <a href="/api/security/island-snapshot?farm={{ farm.id }}" data-stx-no-router class="capability-button">Export Island Mode snapshot</a>
             </div>
           </div>
         </section>
@@ -311,6 +337,7 @@ onMount(() => {
           </div>
 
           <form method="POST" action="/api/security/passes" class="flight-form">
+            <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="flight-field">
               <span class="flight-label">Label</span>
               <input type="text" name="label" class="flight-input" placeholder="e.g. Milk tanker 04:30" required>
@@ -380,6 +407,7 @@ onMount(() => {
           </div>
 
           <form method="POST" action="/api/security/permits" class="flight-form">
+            <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="flight-field">
               <span class="flight-label">SORA permit reference</span>
               <input type="text" name="sora_permit_ref" class="flight-input" value="{{ overview.permit.soraPermitRef }}" placeholder="DE-SORA-NIGHT-2026-001">
@@ -409,6 +437,17 @@ onMount(() => {
                 <option value="true" @if (overview.permit.gdprSignageVerifiedAt) selected @endif>Verified at entrances</option>
                 <option value="false" @if (!overview.permit.gdprSignageVerifiedAt) selected @endif>Not verified</option>
               </select>
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">DPIA completed (GDPR Art. 35)</span>
+              <select name="dpia_completed" class="flight-input">
+                <option value="true" @if (overview.permit.dpiaCompletedAt) selected @endif>Completed</option>
+                <option value="false" @if (!overview.permit.dpiaCompletedAt) selected @endif>Not yet</option>
+              </select>
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">Control-room HTTPS webhook</span>
+              <input type="url" name="control_room_webhook_url" class="flight-input" value="{{ overview.permit.controlRoomWebhookUrl }}" placeholder="https://nsl.example.de/alerts">
             </label>
             <button type="submit" class="flight-submit">Save compliance</button>
           </form>

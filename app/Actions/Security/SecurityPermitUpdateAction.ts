@@ -37,22 +37,25 @@ export default new Action({
       return val === true || val === 'true' || val === '1' || val === 'on'
     }
 
+    const rawDpia = request.get('dpia_completed')
+    const rawWebhook = request.get('control_room_webhook_url')
+
     const result = await updateSecurityPermit(primary.id, {
       soraPermitRef: String(request.get('sora_permit_ref') ?? ''),
       soraExpiresAt: String(request.get('sora_expires_at') ?? ''),
       nightStrobeVerified: boolFlag('night_strobe_verified'),
       gdprSignageVerified: boolFlag('gdpr_signage_verified'),
-      dpiaCompleted: boolFlag('dpia_completed'),
+      ...(rawDpia !== undefined ? { dpiaCompleted: boolFlag('dpia_completed') } : {}),
       controlRoomProvider: String(request.get('control_room_provider') ?? ''),
-      controlRoomWebhookUrl: String(request.get('control_room_webhook_url') ?? ''),
+      ...(rawWebhook !== undefined ? { controlRoomWebhookUrl: String(rawWebhook) } : {}),
       autoEscalateSeconds: Number(request.get('auto_escalate_seconds') ?? 90),
     })
 
     if (!result.ok)
-      return wantsHtml(request) ? seeOther('/dashboard/security?e=permit', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(`/dashboard/security?farm=${primary.id}&e=permit`, request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
     if (wantsHtml(request))
-      return seeOther('/dashboard/security?ok=permit', request)
+      return seeOther(`/dashboard/security?farm=${primary.id}&ok=permit`, request)
 
     return Response.json({ ok: true }, { headers: PRIVATE_JSON })
   },

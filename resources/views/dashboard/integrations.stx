@@ -45,6 +45,57 @@ const bannerErr = reqUrl.includes('e=webhook')
   : ''
 </script>
 
+<script client>
+const revealedSecret = state('')
+const revealedLabel = state('')
+const secretCopied = state(false)
+const clientError = state('')
+
+async function submitSecretForm(event: Event, label: string) {
+  event.preventDefault()
+  clientError.set('')
+  secretCopied.set(false)
+  const form = event.currentTarget as HTMLFormElement | null
+  if (!form)
+    return
+  const formData = new FormData(form)
+  try {
+    const res = await fetch(form.action, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      body: formData,
+    })
+    const json = await res.json().catch(() => null) as Record<string, any> | null
+    if (!res.ok) {
+      clientError.set(String(json?.message ?? json?.error ?? `Request failed (HTTP ${res.status}).`))
+      return
+    }
+    const secretVal = String(json?.plaintext ?? json?.secret ?? '')
+    if (secretVal) {
+      revealedLabel.set(label)
+      revealedSecret.set(secretVal)
+    }
+    else {
+      location.reload()
+    }
+  }
+  catch {
+    clientError.set('Network error submitting request.')
+  }
+}
+
+async function copyRevealedSecret() {
+  const val = revealedSecret()
+  if (!val || typeof navigator === 'undefined' || !navigator.clipboard)
+    return
+  try {
+    await navigator.clipboard.writeText(val)
+    secretCopied.set(true)
+  }
+  catch {}
+}
+</script>
+
 @layout('layouts/site')
 
 @section('content')
@@ -64,7 +115,7 @@ const bannerErr = reqUrl.includes('e=webhook')
           </div>
           <div class="flex flex-wrap gap-2 items-center">
             <a href="/api-docs" class="console-chip console-chip-link">OpenAPI 3.1 explorer</a>
-            <a href="/api/stream/holding?farm={{ farm.id }}" class="console-chip console-chip-link">Live SSE endpoint</a>
+            <a href="/api/stream/holding?farm={{ farm.id }}" data-stx-no-router class="console-chip console-chip-link">Live SSE endpoint</a>
           </div>
         </header>
 
@@ -74,6 +125,19 @@ const bannerErr = reqUrl.includes('e=webhook')
         @if (bannerErr)
           <p role="alert" class="console-banner console-banner-error">{{ bannerErr }}</p>
         @endif
+        @if (clientError())
+          <p role="alert" class="console-banner console-banner-error">{{ clientError() }}</p>
+        @endif
+        @if (revealedSecret())
+          <div role="status" aria-live="polite" class="mt-3 p-4 bg-[var(--panel-2)] border border-[var(--accent)] rounded-[var(--r-sm)]">
+            <p class="m-0 font-semibold text-[0.88rem]">{{ revealedLabel() }} - copy now (shown once)</p>
+            <p class="m-0 mt-1.5 break-all font-mono text-[0.82rem] select-all">{{ revealedSecret() }}</p>
+            <div class="flex flex-wrap gap-2 mt-2.5">
+              <button type="button" class="btn btn-primary" @click="copyRevealedSecret()">{{ secretCopied() ? 'Copied' : 'Copy secret' }}</button>
+              <button type="button" class="btn btn-ghost" @click="location.reload()">Done, refresh list</button>
+            </div>
+          </div>
+        @endif
 
         <div class="grid gap-4 lg:grid-cols-2 mt-4">
           <section class="p-4 console-panel">
@@ -81,7 +145,7 @@ const bannerErr = reqUrl.includes('e=webhook')
             <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
               Connect a VdS control room, Agrirouter bridge, or FMIS endpoint. Private/loopback IPs are blocked by SSRF policy.
             </p>
-            <form method="POST" action="/api/integrations/webhooks" class="grid gap-3 mt-3">
+            <form method="POST" action="/api/integrations/webhooks" class="grid gap-3 mt-3" @submit="submitSecretForm($event, 'Webhook HMAC signing secret')">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
                 <span>Label</span>
@@ -103,7 +167,7 @@ const bannerErr = reqUrl.includes('e=webhook')
                 @foreach (webhooks as hook)
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
                     <div>
-                      <p class="m-0 font-semibold text-[0.88rem]">{{ hook.label }} (@if (hook.active)active@elsepaused@endif)</p>
+                      <p class="m-0 font-semibold text-[0.88rem]">{{ hook.label }} ({{ hook.active ? 'active' : 'paused' }})</p>
                       <p class="m-0 font-mono text-[0.76rem] text-[var(--text-3)]">{{ hook.url }}</p>
                     </div>
                     <div class="flex gap-1.5">
@@ -112,7 +176,7 @@ const bannerErr = reqUrl.includes('e=webhook')
                         <input type="hidden" name="op" value="ping">
                         <button type="submit" class="console-chip console-chip-link">Test</button>
                       </form>
-                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
+                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action" @submit="submitSecretForm($event, 'Rotated webhook HMAC signing secret')">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="op" value="rotate">
                         <button type="submit" class="console-chip console-chip-link">Rotate secret</button>
@@ -120,7 +184,7 @@ const bannerErr = reqUrl.includes('e=webhook')
                       <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="op" value="delete">
-                        <button type="submit" class="console-chip console-chip-link">Delete</button>
+                        <button type="submit" class="console-chip console-chip-link" onclick="return confirm('Delete this webhook subscription?')">Delete</button>
                       </form>
                     </div>
                   </li>
@@ -132,9 +196,9 @@ const bannerErr = reqUrl.includes('e=webhook')
           <section class="p-4 console-panel">
             <h2 class="m-0 font-semibold text-[1rem]">Scoped edge &amp; FMIS API keys</h2>
             <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
-              Prefixed SHA-256 hashed keys (`of_live_...`) with least-privilege scopes and 60-minute rotation grace windows.
+              Prefixed SHA-256 hashed keys (<code>of_live_...</code>) with least-privilege scopes and 60-minute rotation grace windows.
             </p>
-            <form method="POST" action="/api/account/api-keys" class="grid gap-3 mt-3">
+            <form method="POST" action="/api/account/api-keys" class="grid gap-3 mt-3" @submit="submitSecretForm($event, 'New machine API key')">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="op" value="create">
               <label class="grid gap-1 text-[0.82rem]">
@@ -158,7 +222,7 @@ const bannerErr = reqUrl.includes('e=webhook')
                     </div>
                     @if (!k.revokedAt)
                       <div class="flex gap-1.5">
-                        <form method="POST" action="/api/account/api-keys">
+                        <form method="POST" action="/api/account/api-keys" @submit="submitSecretForm($event, 'Rotated machine API key')">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="op" value="rotate">
                           <input type="hidden" name="key_id" value="{{ k.id }}">
@@ -168,7 +232,7 @@ const bannerErr = reqUrl.includes('e=webhook')
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="op" value="revoke">
                           <input type="hidden" name="key_id" value="{{ k.id }}">
-                          <button type="submit" class="console-chip console-chip-link">Revoke</button>
+                          <button type="submit" class="console-chip console-chip-link" onclick="return confirm('Revoke this API key immediately?')">Revoke</button>
                         </form>
                       </div>
                     @endif
@@ -211,7 +275,7 @@ const bannerErr = reqUrl.includes('e=webhook')
               @foreach (receipts as rec)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
                   <span><strong>{{ rec.event }}</strong> ({{ rec.subscriptionId }})</span>
-                  <span class="text-[var(--text-3)]">@if (rec.ok)HTTP {{ rec.status }} OK@elseFailed ({{ rec.error }})@endif · {{ rec.deliveredAt }}</span>
+                  <span class="text-[var(--text-3)]">{{ rec.ok ? `HTTP ${rec.status} OK` : `Failed (${rec.error || 'error'})` }} · {{ rec.deliveredAt }}</span>
                 </li>
               @endforeach
             </ul>
@@ -219,6 +283,12 @@ const bannerErr = reqUrl.includes('e=webhook')
         @endif
       </div>
     </div>
+  </section>
+@elseif (farmer)
+  <section class="mx-auto px-4 py-12 max-w-[700px]">
+    <h1>Register your holding first</h1>
+    <p class="mt-2 text-[var(--text-2)]">Complete the 30-second holding setup on your dashboard before configuring webhooks or API keys.</p>
+    <a href="/dashboard" class="inline-block mt-4 btn btn-primary">Go to dashboard</a>
   </section>
 @else
   <section class="mx-auto px-4 py-12 max-w-[700px]">

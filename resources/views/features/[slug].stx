@@ -9,6 +9,13 @@ const herding = await import(nodePath.join(process.cwd(), 'app/Support/herding/p
 const slug = String((typeof params === 'object' && params && params.slug) || '').replace(/[^a-z0-9-]/gi, '')
 const feature = await catalog.displayFeature(slug)
 
+if (!feature) {
+  if (typeof notFound === 'function')
+    notFound()
+  if (typeof setResponseHeader === 'function')
+    setResponseHeader('Cache-Control', 'no-store')
+}
+
 const title = feature ? `${feature.name} - Open Farming` : 'Capability not found - Open Farming'
 const catalogCount = (await catalog.displayFeatures()).length
 const description = feature ? feature.summary : `That capability does not exist. Browse all ${catalogCount} instead.`
@@ -22,8 +29,10 @@ const related = feature ? allUseCases.filter(u => feature.useCases.includes(u.sl
 const categoryLabel = feature ? `{t:groups.features.${feature.category}.label}` : ''
 
 const report = feature && feature.slug === 'targeted-weed-control' ? await catalog.fieldReport() : null
+const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const activeLocale = reqUrl.startsWith('/de') ? 'de' : reqUrl.startsWith('/nl') ? 'nl' : 'en'
 const hasPlayground = feature && feature.slug === 'automated-herding'
-const herdingRun = hasPlayground ? herding.playgroundRun('rotation') : null
+const herdingRun = hasPlayground ? herding.playgroundRun('rotation', undefined, activeLocale) : null
 const protectionVisual = feature && feature.slug === 'non-lethal-protection'
   ? diagrams.renderProtectionDiagram('Non-lethal perimeter protection holding a hard minimum standoff with directional sound and spotlight cues')
   : ''

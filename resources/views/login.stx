@@ -12,25 +12,18 @@ const pageNoIndex = true
 const farmer = await session.currentUser()
 
 const requestUrl = (typeof requestContext !== 'undefined' && requestContext.url) ? requestContext.url() : ''
-const challengeMatch = requestUrl.match(/[?&]challenge=([^&]+)/)
-const challengeToken = challengeMatch ? decodeURIComponent(challengeMatch[1]) : ''
-const reason = requestUrl.includes('e=locked')
-  ? 'locked'
-  : requestUrl.includes('e=unavailable')
-    ? 'unavailable'
-    : requestUrl.includes('e=unverified_local')
-      ? 'unverified_local'
-      : requestUrl.includes('e=unverified')
-        ? 'unverified'
-        : requestUrl.includes('e=noemail')
-          ? 'noemail'
-          : requestUrl.includes('e=2fa')
-            ? '2fa'
-            : requestUrl.includes('e=passkey')
-              ? 'passkey'
-              : requestUrl.includes('e=failed')
-                ? 'failed'
-                : ''
+const loginParams = (() => {
+  try {
+    return new URL(requestUrl || '/', 'https://openfarm.ing').searchParams
+  }
+  catch {
+    return new URLSearchParams()
+  }
+})()
+const challengeToken = loginParams.get('challenge') ?? ''
+const validReasons = new Set(['locked', 'unavailable', 'unverified_local', 'unverified', 'noemail', '2fa', 'passkey', 'failed'])
+const rawReason = loginParams.get('e') ?? ''
+const reason = validReasons.has(rawReason) ? rawReason : ''
 </script>
 
 @layout('layouts/site')

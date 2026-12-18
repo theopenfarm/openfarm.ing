@@ -17,13 +17,29 @@ const railActive = 'account'
 const farmer = await session.currentUser()
 const farm = farmer ? await board.farmFor(Number(farmer.id)) : null
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
-const acctBanner = reqUrl.includes('ok=farm_saved')
+const acctParams = (() => {
+  try {
+    return new URL(reqUrl || '/', 'https://openfarm.ing').searchParams
+  }
+  catch {
+    return new URLSearchParams()
+  }
+})()
+const okKey = acctParams.get('ok') ?? ''
+const errKey = acctParams.get('e') ?? ''
+const acctBanner = okKey === 'farm_saved'
   ? 'Holding profile updated.'
-  : reqUrl.includes('ok=erasure_ready')
-    ? 'GDPR Art. 17 erasure check complete: no active Legal Hold blocks account deletion.'
-    : reqUrl.includes('ok=erasure_held')
-      ? 'GDPR Art. 17 check: active Legal Hold preserves frozen security evidence; non-held personal data can be erased.'
-      : ''
+  : okKey === 'sessions_revoked'
+    ? 'Other active device sessions have been invalidated.'
+    : okKey === 'erasure_ready'
+      ? 'GDPR Art. 17 erasure check complete: no active Legal Hold blocks account deletion.'
+      : okKey === 'erasure_held'
+        ? 'GDPR Art. 17 check: active Legal Hold or statutory spray retention preserves required records; non-held personal data can be erased.'
+        : errKey === 'sessions'
+          ? 'Could not revoke other device sessions. Please try again.'
+          : errKey === 'erasure_unavailable'
+            ? 'Could not verify statutory retention locks right now. Please retry.'
+            : ''
 
 // Everything below is scoped to the signed-in address. A page rendered for a
 // signed-out visitor asks them to sign in rather than 302ing: stx renders the
@@ -149,7 +165,6 @@ const securityAuditChain = farm ? auditFeed.verifyHoldingAuditChain(farm.id) : {
               </p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <a href="/api/account/gdpr-export" class="btn btn-ghost">GDPR Art. 15/20 export</a>
               <form method="POST" action="/api/account/sessions/revoke-others">
                 <button type="submit" class="btn btn-ghost">Sign out all other devices</button>
               </form>

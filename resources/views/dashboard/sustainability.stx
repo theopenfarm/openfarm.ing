@@ -213,6 +213,12 @@ const grossMargin = farm
       </div>
     </div>
   </section>
+@elseif (farmer)
+  <section class="mx-auto pb-24 pt-14 px-5 max-w-[1240px]">
+    <h1 class="text-[2rem]">Register your holding first</h1>
+    <p class="mt-4 text-[var(--text-2)]">Set up your holding on the dashboard to view GAP compliance, herbicide savings, and lot traceability.</p>
+    <p class="mt-6"><a href="/dashboard" class="btn btn-primary">Go to dashboard</a></p>
+  </section>
 @else
   <section class="mx-auto pb-24 pt-14 px-5 max-w-[1240px]">
     <h1 class="text-[2rem]">{t:account.signedOutTitle}</h1>

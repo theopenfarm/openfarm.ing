@@ -5,6 +5,13 @@ const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.t
 const slug = String((typeof params === 'object' && params && params.slug) || '').replace(/[^a-z0-9-]/gi, '')
 const useCase = await catalog.displayUseCase(slug)
 
+if (!useCase) {
+  if (typeof notFound === 'function')
+    notFound()
+  if (typeof setResponseHeader === 'function')
+    setResponseHeader('Cache-Control', 'no-store')
+}
+
 const allUseCasesList = await catalog.displayUseCases()
 const useCaseCount = allUseCasesList.length
 const title = useCase ? `${useCase.name} - Open Farming` : 'Use case not found - Open Farming'

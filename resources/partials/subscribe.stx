@@ -1,11 +1,20 @@
 <script server>
 const subSource = typeof subscribeSource === 'string' && subscribeSource ? subscribeSource : 'footer'
 const subUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
-const hasSourceFilter = subUrl.includes('s=')
-const matchesSource = !hasSourceFilter || subUrl.includes(`s=${subSource}`)
-const subError = matchesSource && subUrl.includes('e=invalid')
+const subParams = (() => {
+  try {
+    return new URL(subUrl || '/', 'https://openfarm.ing').searchParams
+  }
+  catch {
+    return new URLSearchParams()
+  }
+})()
+const sourceParam = subParams.get('s')
+const matchesSource = !sourceParam || sourceParam === subSource
+const subErrParam = subParams.get('e')
+const subError = matchesSource && subErrParam === 'invalid'
   ? '{t:subscribe.invalidError}'
-  : matchesSource && subUrl.includes('e=error')
+  : matchesSource && subErrParam === 'error'
     ? '{t:subscribe.saveError}'
     : ''
 </script>

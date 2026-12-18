@@ -1,18 +1,19 @@
 /**
  * Open Farming Offline-First Field Service Worker.
  *
- * Caches static assets (CSS, variable fonts, icons, manifest) and public pages
- * for reliable field viewing on patchy rural LTE/3G connections.
+ * Caches static assets (versioned CSS, variable fonts, icons, manifest) and
+ * anonymous public pages for reliable field viewing on patchy rural LTE/3G.
  *
  * Security & privacy guarantee:
  * - Strictly NEVER caches /api/* endpoints.
- * - Strictly NEVER caches authenticated routes (/dashboard, /account, /login, /rescue).
+ * - Strictly NEVER caches authenticated, auth-flow, or tokenized routes
+ *   (/dashboard, /account, /login, /register, /booked, /subscribed, /rescue).
+ * - Strictly NEVER caches responses with Set-Cookie or Cache-Control: private/no-store.
  * - Only intercepts GET requests on the same origin.
  */
 
-const CACHE_NAME = 'openfarming-static-v2'
+const CACHE_NAME = 'openfarming-static-v3'
 const PRECACHE_URLS = [
-  '/site.css',
   '/manifest.webmanifest',
   '/icon-192.png',
   '/fonts/satoshi/Satoshi-Variable.woff2',
@@ -24,7 +25,9 @@ const NEVER_CACHE_PREFIXES = [
   '/account',
   '/login',
   '/logout',
-  '/signup',
+  '/register',
+  '/booked',
+  '/subscribed',
   '/rescue',
 ]
 
@@ -35,6 +38,17 @@ function isPrivatePath(pathname) {
 
 function isStaticAsset(pathname) {
   return /\.(?:css|js|woff2?|png|jpe?g|svg|webp|ico|webmanifest)$/i.test(pathname)
+}
+
+function isCacheablePublicResponse(response) {
+  if (!response || !response.ok || response.type !== 'basic')
+    return false
+  if (response.headers.has('set-cookie'))
+    return false
+  const cc = (response.headers.get('cache-control') || '').toLowerCase()
+  if (cc.includes('private') || cc.includes('no-store'))
+    return false
+  return true
 }
 
 self.addEventListener('install', (event) => {
@@ -53,6 +67,12 @@ self.addEventListener('activate', (event) => {
   )
 })
 
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'CLEAR_AUTH_CACHE') {
+    event.waitUntil(caches.delete(CACHE_NAME).catch(() => {}))
+  }
+})
+
 self.addEventListener('fetch', (event) => {
   const req = event.request
   if (req.method !== 'GET')
@@ -67,26 +87,29 @@ self.addEventListener('fetch', (event) => {
     return
 
   if (isStaticAsset(url.pathname)) {
-    // Stale-while-revalidate for static assets and fonts.
+    // Stale-while-revalidate for static assets and fonts with safe offline fallback.
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(req)
         const networkPromise = fetch(req).then((response) => {
-          if (response && response.ok && response.type === 'basic')
+          if (isCacheablePublicResponse(response))
             cache.put(req, response.clone())
           return response
-        }).catch(() => cached)
+        }).catch(() => cached || new Response('Offline asset unavailable.', {
+          status: 503,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        }))
         return cached || networkPromise
       }),
     )
     return
   }
 
-  // Network-first with offline cache fallback for public marketing/docs/playground pages.
+  // Network-first with offline cache fallback for strictly public anonymous pages.
   event.respondWith(
     fetch(req)
       .then((response) => {
-        if (response && response.ok && response.type === 'basic') {
+        if (isCacheablePublicResponse(response)) {
           const copy = response.clone()
           caches.open(CACHE_NAME).then(cache => cache.put(req, copy)).catch(() => {})
         }

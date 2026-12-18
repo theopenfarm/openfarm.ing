@@ -29,16 +29,19 @@ export default new Action({
     if (incidentId === null)
       return wantsHtml(request) ? seeOther('/dashboard/security?e=hold', request) : Response.json({ ok: false, message: 'Invalid incident ID.' }, { status: 422, headers: PRIVATE_JSON })
 
-    const rawHold = request.get('legal_hold')
-    const legalHold = rawHold !== false && rawHold !== 'false' && rawHold !== '0'
+    const rawHold = request.get('legal_hold') ?? request.get('hold')
+    const normalizedHold = typeof rawHold === 'string' ? rawHold.trim().toLowerCase() : rawHold
+    const legalHold = normalizedHold !== false && normalizedHold !== 'false' && normalizedHold !== '0'
     const caseRef = String(request.get('case_ref') ?? '')
+    const farmParam = holdingId(request.get('farm_id'))
+    const farmQuery = farmParam ? `farm=${farmParam}&` : ''
 
     const result = await setIncidentLegalHold(ownedIds, incidentId, legalHold, caseRef, Number(farmer.id))
     if (!result.ok)
-      return wantsHtml(request) ? seeOther('/dashboard/security?e=hold', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(`/dashboard/security?${farmQuery}e=hold`, request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
     if (wantsHtml(request))
-      return seeOther(`/dashboard/security?ok=${legalHold ? 'locked' : 'unlocked'}`, request)
+      return seeOther(`/dashboard/security?${farmQuery}ok=${legalHold ? 'locked' : 'unlocked'}`, request)
 
     return Response.json(result, { headers: PRIVATE_JSON })
   },

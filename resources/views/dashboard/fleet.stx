@@ -15,9 +15,12 @@ const ogCard = 'account'
 const pageNoIndex = true
 const railActive = 'fleet'
 
+const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
 const holdings = farmer ? await board.farmsFor(Number(farmer.id)) : []
-const primaryFarmId = holdings[0]?.id ?? 0
+const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const primaryFarmId = farm?.id ?? holdings[0]?.id ?? 0
 const blackboxLogs = primaryFarmId ? blackbox.listFlightBlackboxRecords(primaryFarmId).slice(0, 10) : []
 const adrManifest = batteryAdr.buildAdrUn3481Manifest('Open Farming Service Van 1', [
   { packSerial: 'BAT-A-01', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 9.3, cycleCount: 72, cellInternalResistanceMOhm: 5.1 },
@@ -60,7 +63,7 @@ const assets = [
 const billing = farmer
   ? await Promise.all(holdings.map(async (h) => {
       const flights = await board.flightsFor(h.id)
-      const completed = flights.filter(f => f.status !== 'scheduled' && f.status !== 'weather_cancelled')
+      const completed = flights.filter(f => f.status === 'complete')
       const billableHectares = Math.round(completed.reduce((sum, f) => sum + Number(f.hectares ?? 0), 0) * 10) / 10
       return {
         farmId: h.id,

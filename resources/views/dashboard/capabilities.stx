@@ -93,6 +93,7 @@ const capErr = capUrl.includes('e=field')
                   </div>
 
                   <form method="POST" action="/api/dashboard/capability" class="capability-controls">
+                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="slug" value="{{ capability.slug }}">
 
                     @if (capability.status === 'off')

@@ -10,9 +10,15 @@ const pagePath = '/contact'
 const useCases = await catalog.displayUseCases()
 
 const requestUrl = (typeof requestContext !== 'undefined' && requestContext.url) ? requestContext.url() : ''
-const reason = requestUrl.includes('e=name')
-  ? 'name'
-  : (requestUrl.includes('e=email') ? 'email' : (requestUrl.includes('e=error') ? 'error' : ''))
+const contactErr = (() => {
+  try {
+    return new URL(requestUrl || '/', 'https://openfarm.ing').searchParams.get('e') ?? ''
+  }
+  catch {
+    return ''
+  }
+})()
+const reason = contactErr === 'name' || contactErr === 'email' || contactErr === 'error' ? contactErr : ''
 </script>
 
 @layout('layouts/site')
@@ -78,6 +84,10 @@ const reason = requestUrl.includes('e=name')
         <p class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorGeneral}</p>
       @endif
       <form id="book" method="post" action="/api/demo-requests">
+        <div class="sr-only" aria-hidden="true">
+          <label for="contact-website">Website</label>
+          <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
         <div class="grid gap-5">
           <div class="grid gap-2">
             <label for="name" class="font-semibold text-[0.88rem]">{t:contact.name} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
