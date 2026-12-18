@@ -266,23 +266,41 @@ export function clearCatalogCache(): void {
 export async function allFeatures(): Promise<FeatureContent[]> {
   const now = Date.now()
   if (featuresCache && featuresCache.expiresAt > now)
-    return featuresCache.data
+    return featuresCache.data.map(item => ({ ...item }))
 
-  const rows = await query(() => Feature.orderBy('sort_order').get(), [])
+  let dbFailed = false
+  let rows: any[] = []
+  try {
+    rows = await Feature.orderBy('sort_order').get()
+  }
+  catch (error) {
+    dbFailed = true
+    log.warn(`[catalog] query fallback: ${error instanceof Error ? error.message : String(error)}`)
+  }
   const data = rows.length === 0 ? [...authoredFeatures] : rows.map(toFeature)
-  featuresCache = { expiresAt: now + CATALOG_CACHE_TTL_MS, data }
-  return data
+  if (!dbFailed)
+    featuresCache = { expiresAt: now + CATALOG_CACHE_TTL_MS, data }
+  return data.map(item => ({ ...item }))
 }
 
 export async function allUseCases(): Promise<UseCaseContent[]> {
   const now = Date.now()
   if (useCasesCache && useCasesCache.expiresAt > now)
-    return useCasesCache.data
+    return useCasesCache.data.map(item => ({ ...item }))
 
-  const rows = await query(() => UseCase.orderBy('sort_order').get(), [])
+  let dbFailed = false
+  let rows: any[] = []
+  try {
+    rows = await UseCase.orderBy('sort_order').get()
+  }
+  catch (error) {
+    dbFailed = true
+    log.warn(`[catalog] query fallback: ${error instanceof Error ? error.message : String(error)}`)
+  }
   const data = rows.length === 0 ? [...authoredUseCases] : rows.map(toUseCase)
-  useCasesCache = { expiresAt: now + CATALOG_CACHE_TTL_MS, data }
-  return data
+  if (!dbFailed)
+    useCasesCache = { expiresAt: now + CATALOG_CACHE_TTL_MS, data }
+  return data.map(item => ({ ...item }))
 }
 
 export async function findFeature(slug: string): Promise<FeatureContent | undefined> {
