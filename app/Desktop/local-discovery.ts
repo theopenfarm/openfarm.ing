@@ -1,6 +1,6 @@
 import type { AgentHandler } from '@stacksjs/desktop-build'
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import process from 'node:process'
@@ -146,9 +146,17 @@ function isAllowedLocalRequest(request: Request): boolean {
   if (!LOOPBACK_HOSTS.has(url.hostname.toLowerCase()))
     return false
 
-  const hostHeader = (request.headers.get('host') || '').split(':')[0]?.toLowerCase()
-  if (hostHeader && !LOOPBACK_HOSTS.has(hostHeader))
-    return false
+  const rawHostHeader = (request.headers.get('host') || '').trim()
+  if (rawHostHeader) {
+    try {
+      const parsedHost = new URL(`http://${rawHostHeader}`).hostname.toLowerCase()
+      if (!LOOPBACK_HOSTS.has(parsedHost))
+        return false
+    }
+    catch {
+      return false
+    }
+  }
 
   const fetchSite = (request.headers.get('sec-fetch-site') || '').trim().toLowerCase()
   if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
@@ -251,11 +259,13 @@ function stacksRegistryPath(): string {
 
 function writePrivateJson(filePath: string, data: unknown): void {
   mkdirSync(dirname(filePath), { recursive: true })
-  writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 })
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`
+  writeFileSync(tmpPath, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 })
   try {
-    chmodSync(filePath, 0o600)
+    chmodSync(tmpPath, 0o600)
   }
   catch {}
+  renameSync(tmpPath, filePath)
 }
 
 function readSettings(): DesktopSettingsState {
@@ -315,7 +325,8 @@ function scanEnvRoots(spec: OpenFarmDiscoverySpec, roots: string[]): DiscoveredF
       return
     visited.add(real)
 
-    for (const envName of ['.env.local', '.env']) {
+    // Load `.env` first so `.env.local` overrides it cleanly when deduping by profile ID.
+    for (const envName of ['.env', '.env.local']) {
       const envPath = join(real, envName)
       if (!existsSync(envPath))
         continue
