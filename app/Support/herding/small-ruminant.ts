@@ -1,0 +1,79 @@
+/**
+ * Sheep & Goat Small-Ruminant Welfare, Lambing Hypothermia, FAMACHA (1-5)
+ * Targeted Worming & Pre-Summer Shearing Guard.
+ */
+
+export interface SmallRuminantInput {
+  species: 'sheep' | 'goat'
+  eweOrDoeCount: number
+  lambingPenAreaM2: number
+  newbornAirTempC: number
+  newbornWindMs: number
+  highestFamachaScore: 1 | 2 | 3 | 4 | 5
+  wetPastureDays14d: number
+  fleeceLengthCm?: number
+  forecastMaxTempC: number
+}
+
+export interface SmallRuminantEvaluation {
+  compliant: boolean
+  areaPerMotherM2: number
+  lambHypothermiaRisk: 'low' | 'moderate' | 'critical'
+  targetedDewormingRequired: boolean
+  footrotRisk: 'low' | 'moderate' | 'high'
+  shearingDueBeforeHeat: boolean
+  advisories: string[]
+}
+
+export function evaluateSmallRuminant(input: SmallRuminantInput): SmallRuminantEvaluation {
+  const advisories: string[] = []
+  const mothers = Math.max(1, input.eweOrDoeCount)
+  const areaPerMotherM2 = Number((Math.max(1, input.lambingPenAreaM2) / mothers).toFixed(2))
+  const minArea = input.species === 'goat' ? 2.0 : 1.5
+  let compliant = true
+
+  if (areaPerMotherM2 < minArea) {
+    compliant = false
+    advisories.push(`Lambing/kidding pen space (${areaPerMotherM2} m^2/animal) below ${minArea} m^2 welfare floor.`)
+  }
+
+  // Newborn wet lambs/kids suffer rapid hypothermia below 5 C with wind
+  let lambHypothermiaRisk: SmallRuminantEvaluation['lambHypothermiaRisk'] = 'low'
+  if (input.newbornAirTempC <= 2 || (input.newbornAirTempC <= 6 && input.newbornWindMs >= 5)) {
+    lambHypothermiaRisk = 'critical'
+    advisories.push('Critical newborn lamb/kid hypothermia hazard: move births into dry draught-free pens with heat lamps and check colostrum intake.')
+  }
+  else if (input.newbornAirTempC <= 8 && input.newbornWindMs >= 3) {
+    lambHypothermiaRisk = 'moderate'
+  }
+
+  // FAMACHA score 4 or 5 indicates severe Haemonchus contortus anemia -> targeted selective treatment
+  const targetedDewormingRequired = input.highestFamachaScore >= 4
+  if (targetedDewormingRequired) {
+    advisories.push(`FAMACHA score ${input.highestFamachaScore}/5: administer targeted selective anthelmintic only to affected animals (preserve refugia).`)
+  }
+
+  let footrotRisk: SmallRuminantEvaluation['footrotRisk'] = 'low'
+  if (input.wetPastureDays14d >= 10) {
+    footrotRisk = 'high'
+    advisories.push('High interdigital footrot (Moderhinke) risk from prolonged wet pasture: run zinc-sulfate footbath and trim hooves.')
+  }
+  else if (input.wetPastureDays14d >= 6) {
+    footrotRisk = 'moderate'
+  }
+
+  const shearingDueBeforeHeat = input.species === 'sheep' && (input.fleeceLengthCm ?? 0) >= 6 && input.forecastMaxTempC >= 24
+  if (shearingDueBeforeHeat) {
+    advisories.push('Unshorn fleece (>= 6 cm) ahead of >= 24 C forecast: schedule pre-summer shearing to prevent heat stress and flystrike.')
+  }
+
+  return {
+    compliant,
+    areaPerMotherM2,
+    lambHypothermiaRisk,
+    targetedDewormingRequired,
+    footrotRisk,
+    shearingDueBeforeHeat,
+    advisories,
+  }
+}
