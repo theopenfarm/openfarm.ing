@@ -27,22 +27,63 @@ export interface OrganicAuditVerdict {
   advisory: string
 }
 
-const PROHIBITED_SYNTHETIC_SUBSTANCES = new Set([
-  'glyphosate',
-  'lambda-cyhalothrin',
-  'deltamethrin',
-  'imidacloprid',
-  'azoxystrobin',
-  'prosulfocarb',
-  'flufenacet',
-  'ammonium_nitrate',
-  'urea',
+// EU Implementing Regulation (EU) 2021/1165 Annex I / FiBL organic positive allowlist
+const ALLOWED_ORGANIC_SUBSTANCES = new Set([
+  'azadirachtin',
+  'neem_extract',
+  'neem_oil',
+  'bacillus_thuringiensis',
+  'bt',
+  'beauveria_bassiana',
+  'cydia_pomonella_granulovirus',
+  'trichoderma',
+  'spinosad',
+  'pyrethrins',
+  'natural_pyrethrum',
+  'copper_hydroxide',
+  'copper_oxychloride',
+  'copper_sulfate',
+  'bordeaux_mixture',
+  'sulfur',
+  'elemental_sulfur',
+  'wettable_sulfur',
+  'potassium_bicarbonate',
+  'sodium_bicarbonate',
+  'ferric_phosphate',
+  'iron_phosphate',
+  'paraffin_oil',
+  'rapeseed_oil',
+  'plant_oils',
+  'potassium_soap',
+  'fatty_acids',
+  'kaolin',
+  'calcium_carbonate',
+  'lime',
+  'gypsum',
+  'rock_phosphate',
+  'compost',
+  'farmyard_manure',
+  'organic_slurry',
+  'wood_ash',
+  'seaweed_extract',
+  'vinasse',
+  'horn_meal',
+  'feather_meal',
+  'blood_meal',
+  'lecithin',
+  'vinegar',
+  'nettle_extract',
+  'horsetail_extract',
+  'pheromones',
+  'diatomaceous_earth',
 ])
 
 export function evaluateOrganicCertificationAudit(input: OrganicAuditInput): OrganicAuditVerdict {
-  const startMs = Number.isFinite(Date.parse(input.conversionStartIso)) ? Date.parse(input.conversionStartIso) : Date.now()
-  const nowMs = input.checkedAtIso && Number.isFinite(Date.parse(input.checkedAtIso)) ? Date.parse(input.checkedAtIso) : Date.now()
-  const monthsInConversion = Math.max(0, Number(((nowMs - startMs) / (30.44 * 86_400_000)).toFixed(1)))
+  const parsedStart = Date.parse(input.conversionStartIso)
+  const parsedNow = input.checkedAtIso ? Date.parse(input.checkedAtIso) : Date.now()
+  const nowMs = Number.isFinite(parsedNow) ? parsedNow : Date.now()
+  const startValid = Number.isFinite(parsedStart)
+  const monthsInConversion = startValid ? Math.max(0, Number(((nowMs - parsedStart) / (30.44 * 86_400_000)).toFixed(1))) : 0
   const requiredConversionMonths = input.cropKind === 'perennial_orchard' ? 36 : 24
 
   let certificationPhase: OrganicAuditVerdict['certificationPhase'] = 'in_conversion_year_1'
@@ -51,16 +92,18 @@ export function evaluateOrganicCertificationAudit(input: OrganicAuditInput): Org
   else if (monthsInConversion >= 12)
     certificationPhase = 'in_conversion_year_2_3'
 
-  const prohibitedSubstances = input.proposedInputSubstances
+  const prohibitedSubstances = (Array.isArray(input.proposedInputSubstances) ? input.proposedInputSubstances : [])
     .map(s => s.trim().toLowerCase().replace(/\s+/g, '_'))
-    .filter(s => PROHIBITED_SYNTHETIC_SUBSTANCES.has(s))
+    .filter(s => s.length > 0 && !ALLOWED_ORGANIC_SUBSTANCES.has(s))
 
   const violations: string[] = []
+  if (!startValid)
+    violations.push('Invalid conversionStartIso date: organic conversion period cannot be verified.')
   if (prohibitedSubstances.length > 0)
-    violations.push(`EU Bio-VO 2018/848 violation: prohibited synthetic input(s) (${prohibitedSubstances.join(', ')}) are not on the FiBL/Annex II organic list.`)
+    violations.push(`EU Bio-VO 2018/848 violation: unlisted or synthetic input(s) (${prohibitedSubstances.join(', ')}) are not on the EU 2021/1165 / FiBL organic allowlist.`)
 
-  if (input.conventionalNeighborBufferM < 5)
-    violations.push(`Conventional-neighbor drift buffer (${input.conventionalNeighborBufferM} m) is below 5 m organic precaution threshold; harvest edge strip separately.`)
+  if (!Number.isFinite(input.conventionalNeighborBufferM) || input.conventionalNeighborBufferM < 5)
+    violations.push(`Conventional-neighbor drift buffer (${input.conventionalNeighborBufferM} m) is invalid or below 5 m organic precaution threshold; harvest edge strip separately.`)
 
   if (input.parallelConventionalSameCrop)
     violations.push('EU 2018/848 Art. 9: Parallel production of visually indistinguishable organic and conventional crops requires separate varieties and strict silo segregation.')

@@ -44,18 +44,39 @@ export function recordWaterAbstraction(input: {
   annualLimitM3: number
   addVolumeM3: number
 }): { allowed: boolean, permit: WaterPermitRecord, reason?: string } {
+  const cleanPermitId = input.permitId.trim().toUpperCase().replace(/[^A-Z0-9._-]/g, '').slice(0, 48)
   const seasonYear = Number.isInteger(input.seasonYear) ? Number(input.seasonYear) : new Date().getUTCFullYear()
-  const key = keyFor(input.farmId, input.permitId, seasonYear)
+  const now = new Date().toISOString()
+
+  if (!cleanPermitId || !Number.isFinite(input.addVolumeM3) || input.addVolumeM3 < 0 || !Number.isFinite(input.annualLimitM3) || input.annualLimitM3 <= 0) {
+    const rejected: WaterPermitRecord = {
+      permitId: cleanPermitId || 'INVALID',
+      farmId: input.farmId,
+      sourceName: (input.sourceName ?? 'Primary Well').trim(),
+      seasonYear,
+      annualLimitM3: Number.isFinite(input.annualLimitM3) && input.annualLimitM3 > 0 ? input.annualLimitM3 : 0,
+      usedM3: 0,
+      utilizationPct: 100,
+      status: 'exhausted_blocked',
+      updatedAt: now,
+    }
+    return {
+      allowed: false,
+      permit: rejected,
+      reason: 'Provide a valid permitId, positive finite annualLimitM3, and non-negative finite addVolumeM3.',
+    }
+  }
+
+  const key = keyFor(input.farmId, cleanPermitId, seasonYear)
   const existing = opsKvGet<WaterPermitRecord>(NS, key)
   const limit = Math.max(1, Number(existing?.annualLimitM3 ?? input.annualLimitM3))
-  const addM3 = Math.max(0, Number(input.addVolumeM3))
+  const addM3 = Number(input.addVolumeM3)
   const currentUsed = existing?.usedM3 ?? 0
   const projected = Number((currentUsed + addM3).toFixed(1))
-  const now = new Date().toISOString()
 
   if (projected > limit) {
     const blocked: WaterPermitRecord = {
-      permitId: input.permitId.trim().toUpperCase(),
+      permitId: cleanPermitId,
       farmId: input.farmId,
       sourceName: (existing?.sourceName ?? input.sourceName ?? 'Primary Well').trim(),
       seasonYear,
@@ -73,7 +94,7 @@ export function recordWaterAbstraction(input: {
   }
 
   const updated: WaterPermitRecord = {
-    permitId: input.permitId.trim().toUpperCase(),
+    permitId: cleanPermitId,
     farmId: input.farmId,
     sourceName: (existing?.sourceName ?? input.sourceName ?? 'Primary Well').trim(),
     seasonYear,

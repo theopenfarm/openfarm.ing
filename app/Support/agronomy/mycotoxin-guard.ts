@@ -2,7 +2,7 @@
  * Grain Mycotoxin (DON / ZEA / Ochratoxin A) & Ergot Sclerotia Guard (EU Reg. 2023/915).
  */
 
-export type GrainCommodity = 'milling_wheat' | 'durum_oats' | 'maize' | 'rye'
+export type GrainCommodity = 'milling_wheat' | 'durum_wheat' | 'oats' | 'durum_oats' | 'maize' | 'rye'
 
 export interface MycotoxinGuardInput {
   commodity: GrainCommodity
@@ -25,15 +25,20 @@ export interface MycotoxinGuardEvaluation {
   findings: string[]
 }
 
+// EU Reg. 2023/915 as amended by EU Reg. 2024/1022 (effective Jul 2024: durum wheat lowered to 1500 ug/kg; oats remain 1750 ug/kg)
 const EU_2023_915_DON: Record<GrainCommodity, number> = {
   milling_wheat: 1000,
-  durum_oats: 1750,
+  durum_wheat: 1500,
+  oats: 1750,
+  durum_oats: 1500,
   maize: 1250,
   rye: 1000,
 }
 
 const EU_2023_915_ZEA: Record<GrainCommodity, number> = {
   milling_wheat: 100,
+  durum_wheat: 100,
+  oats: 100,
   durum_oats: 100,
   maize: 350,
   rye: 100,
@@ -41,6 +46,8 @@ const EU_2023_915_ZEA: Record<GrainCommodity, number> = {
 
 const EU_2023_915_ERGOT: Record<GrainCommodity, number> = {
   milling_wheat: 0.2,
+  durum_wheat: 0.2,
+  oats: 0.2,
   durum_oats: 0.2,
   maize: 0.2,
   rye: 0.2,
@@ -48,6 +55,33 @@ const EU_2023_915_ERGOT: Record<GrainCommodity, number> = {
 
 export function evaluateMycotoxinGuard(input: MycotoxinGuardInput): MycotoxinGuardEvaluation {
   const findings: string[] = []
+  const knownCommodity = Object.prototype.hasOwnProperty.call(EU_2023_915_DON, input.commodity)
+  const donLimit = knownCommodity ? EU_2023_915_DON[input.commodity] : 1000
+  const zeaLimit = knownCommodity ? EU_2023_915_ZEA[input.commodity] : 100
+  const ergotLimit = knownCommodity ? EU_2023_915_ERGOT[input.commodity] : 0.2
+
+  const measuredChecks = [
+    ['DON', input.measuredDonUgPerKg],
+    ['ZEA', input.measuredZeaUgPerKg],
+    ['OTA', input.measuredOtaUgPerKg],
+    ['Ergot', input.ergotSclerotiaGramsPerKg],
+  ] as const
+  const invalidMeasurements = measuredChecks
+    .filter(([, v]) => v !== undefined && (typeof v !== 'number' || !Number.isFinite(v) || v < 0))
+    .map(([name]) => name)
+
+  if (!knownCommodity || !Number.isFinite(input.floweringRainfallMm) || input.floweringRainfallMm < 0 || invalidMeasurements.length > 0) {
+    return {
+      fusariumPreHarvestRisk: 'high',
+      eu2023915Compliant: false,
+      donLimitUgPerKg: donLimit,
+      zeaLimitUgPerKg: zeaLimit,
+      ergotLimitGramsPerKg: ergotLimit,
+      siloAction: 'divert_feed_or_reject',
+      findings: ['Fail-closed food-safety rejection: unknown grain commodity or invalid/negative lab measurement.'],
+    }
+  }
+
   let riskPts = 0
   if (input.precedingCropIsMaize) riskPts += 2
   if (input.noTillResidueOnSurface) riskPts += 2
@@ -58,10 +92,6 @@ export function evaluateMycotoxinGuard(input: MycotoxinGuardInput): MycotoxinGua
   if (fusariumPreHarvestRisk === 'high') {
     findings.push('High Fusarium head blight risk (maize residue + wet flowering): sample combine hopper before co-mingling in main silo.')
   }
-
-  const donLimit = EU_2023_915_DON[input.commodity]
-  const zeaLimit = EU_2023_915_ZEA[input.commodity]
-  const ergotLimit = EU_2023_915_ERGOT[input.commodity]
 
   let donExceeded = false
   let zeaExceeded = false

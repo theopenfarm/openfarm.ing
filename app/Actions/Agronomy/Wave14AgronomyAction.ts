@@ -45,7 +45,7 @@ export const ColdChainReeferAction = new Action({
     const body = getBody(request)
     const data = evaluateColdChainReefer({
       product: (body.product ?? 'raw_milk') as 'raw_milk' | 'fresh_meat' | 'frozen_produce' | 'soft_fruit_asparagus',
-      tempSamplesC: Array.isArray(body.tempSamplesC) ? body.tempSamplesC.map(Number) : [3.8, 4.1, 4.4],
+      tempSamplesC: Array.isArray(body.tempSamplesC) ? body.tempSamplesC.slice(0, 10_000).map(Number) : [3.8, 4.1, 4.4],
       sampleIntervalMinutes: Number(body.sampleIntervalMinutes ?? 15),
     })
     return Response.json({ ok: true, data })
@@ -61,7 +61,7 @@ export const MycotoxinGuardAction = new Action({
     await rateLimit('agronomy-mycotoxin', 60).per('minute')
     const body = getBody(request)
     const data = evaluateMycotoxinGuard({
-      commodity: (body.commodity ?? 'milling_wheat') as 'milling_wheat' | 'durum_oats' | 'maize' | 'rye',
+      commodity: (body.commodity ?? 'milling_wheat') as 'milling_wheat' | 'durum_wheat' | 'oats' | 'durum_oats' | 'maize' | 'rye',
       precedingCropIsMaize: Boolean(body.precedingCropIsMaize),
       noTillResidueOnSurface: Boolean(body.noTillResidueOnSurface),
       floweringRainfallMm: Number(body.floweringRainfallMm ?? 18),

@@ -35,6 +35,32 @@ const BENCHMARK_CEILING: Record<DecarbonizationScope3Input['commodity'], number>
 }
 
 export function evaluateDecarbonizationScope3(input: DecarbonizationScope3Input): DecarbonizationScope3Evaluation {
+  const validCommodity = Object.prototype.hasOwnProperty.call(BENCHMARK_CEILING, input.commodity)
+  const benchmarkCeilingKgPerTonne = validCommodity ? BENCHMARK_CEILING[input.commodity] : 420
+  const numericsOk = [
+    input.annualOutputTonnes,
+    input.dieselLitersPerYear,
+    input.hvo100SharePct,
+    input.electricTractorKwhPerYear,
+    input.gridEmissionFactorGCo2PerKwh,
+    input.syntheticNitrogenKgPerYear,
+    input.entericMethaneTonnesCo2e,
+    input.purchasedFeedScope3TonnesCo2e,
+  ].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+
+  if (!validCommodity || !numericsOk || input.annualOutputTonnes <= 0) {
+    return {
+      scope1TonnesCo2e: 0,
+      scope2TonnesCo2e: 0,
+      scope3TonnesCo2e: 0,
+      totalTonnesCo2e: 0,
+      carbonIntensityKgCo2ePerTonne: benchmarkCeilingKgPerTonne + 1,
+      hvo100SavingsTonnesCo2e: 0,
+      eligibleForLowCarbonBonus: false,
+      estimatedProcessorBonusEur: 0,
+      benchmarkCeilingKgPerTonne,
+    }
+  }
   const hvoShare = Math.max(0, Math.min(100, input.hvo100SharePct)) / 100
   const fossilDieselL = input.dieselLitersPerYear * (1 - hvoShare)
   const hvoL = input.dieselLitersPerYear * hvoShare
@@ -56,7 +82,6 @@ export function evaluateDecarbonizationScope3(input: DecarbonizationScope3Input)
   const totalTonnesCo2e = Number((scope1TonnesCo2e + scope2TonnesCo2e + scope3TonnesCo2e).toFixed(2))
   const outputT = Math.max(0.1, input.annualOutputTonnes)
   const carbonIntensityKgCo2ePerTonne = Number(((totalTonnesCo2e * 1000) / outputT).toFixed(1))
-  const benchmarkCeilingKgPerTonne = BENCHMARK_CEILING[input.commodity]
   const eligibleForLowCarbonBonus = carbonIntensityKgCo2ePerTonne <= benchmarkCeilingKgPerTonne
   const estimatedProcessorBonusEur = eligibleForLowCarbonBonus
     ? Number((outputT * (input.processorBonusEurPerTonne ?? 12)).toFixed(2))

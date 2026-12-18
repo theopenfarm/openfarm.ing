@@ -62,9 +62,12 @@ export function recordFieldSprayLockout(input: {
 }): FieldSprayLockout {
   const sprayedMs = input.sprayedAt ? Date.parse(input.sprayedAt) : Date.now()
   const baseMs = Number.isFinite(sprayedMs) ? sprayedMs : Date.now()
-  const reiHours = Math.max(0, Math.min(720, Number(input.reiHours ?? 24)))
-  const phiDays = Math.max(0, Math.min(180, Number(input.phiDays ?? 21)))
-  const grazingBanDays = Math.max(Math.ceil(reiHours / 24), Math.min(180, Number(input.grazingBanDays ?? Math.min(phiDays, 14))))
+  const rawRei = Number(input.reiHours ?? 24)
+  const rawPhi = Number(input.phiDays ?? 21)
+  const reiHours = Number.isFinite(rawRei) ? Math.max(0, Math.min(720, rawRei)) : 24
+  const phiDays = Number.isFinite(rawPhi) ? Math.max(0, Math.min(180, rawPhi)) : 21
+  const rawGrazing = Number(input.grazingBanDays ?? Math.min(phiDays, 14))
+  const grazingBanDays = Math.max(Math.ceil(reiHours / 24), Math.min(180, Number.isFinite(rawGrazing) ? rawGrazing : Math.min(phiDays, 14)))
 
   const record: FieldSprayLockout = {
     id: `lock-${input.farmId}-${input.fieldId}-${baseMs}-${randomBytes(2).toString('hex')}`,
@@ -110,7 +113,24 @@ export function checkFieldEntryClearance(
   activity: FieldEntryActivity,
   atIso = new Date().toISOString(),
 ): FieldEntryClearance {
-  const checkMs = Number.isFinite(Date.parse(atIso)) ? Date.parse(atIso) : Date.now()
+  const validActivities: readonly FieldEntryActivity[] = ['human_scout', 'livestock_graze', 'harvest']
+  const parsedAtMs = Date.parse(atIso)
+  if (!validActivities.includes(activity) || !Number.isFinite(parsedAtMs)) {
+    return {
+      cleared: false,
+      activity,
+      fieldId,
+      checkedAt: new Date().toISOString(),
+      blockedUntil: null,
+      remainingHours: 24,
+      blockingLockouts: [{
+        productName: 'System',
+        reason: 'Invalid entry activity or timestamp: field entry blocked fail-closed.',
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      }],
+    }
+  }
+  const checkMs = parsedAtMs
   const lockouts = listFieldSprayLockouts(farmId, fieldId)
   const blockers: Array<{ productName: string, reason: string, expiresAt: string }> = []
   let latestBlockMs = 0

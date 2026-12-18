@@ -31,12 +31,16 @@ export function evaluateCoverCropBiology(input: CoverCropBiologyInput): CoverCro
     ? Math.max(0, Math.round((termMs - sowMs) / 86_400_000))
     : 0
 
-  // EU GAEC 6 minimum winter soil cover window (German GAP: 15 Nov through 15 Jan, >= 60 days cover)
-  const sowDate = new Date(sowMs)
-  const termDate = new Date(termMs)
-  const gaec6Compliant = coverDays >= 60 && sowDate.getUTCMonth() <= 10 && termDate.getUTCFullYear() >= sowDate.getUTCFullYear()
+  // EU GAEC 6 minimum winter soil cover window (German GAP: strictly 15 Nov through 15 Jan, >= 60 days cover)
+  let gaec6Compliant = false
+  if (Number.isFinite(sowMs) && Number.isFinite(termMs) && termMs >= sowMs) {
+    const sowYear = new Date(sowMs).getUTCFullYear()
+    const windowStartMs = Date.UTC(sowYear, 10, 15) // Nov 15 of sowYear
+    const windowEndMs = Date.UTC(sowYear + 1, 0, 15) // Jan 15 of sowYear + 1
+    gaec6Compliant = coverDays >= 60 && sowMs <= windowStartMs && termMs >= windowEndMs
+  }
   if (!gaec6Compliant) {
-    notes.push(`Cover duration (${coverDays} d) may not satisfy EU GAEC 6 winter soil-cover window (15 Nov - 15 Jan).`)
+    notes.push(`Cover duration (${coverDays} d) does not span the mandatory EU GAEC 6 winter soil-cover window (15 Nov through 15 Jan).`)
   }
 
   const dmT = Math.max(0, input.biomassDryMatterTonnesPerHa)

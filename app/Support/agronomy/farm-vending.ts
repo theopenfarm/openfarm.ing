@@ -29,25 +29,34 @@ export interface FarmVendingEvaluation {
 
 export function evaluateFarmVending(input: FarmVendingInput): FarmVendingEvaluation {
   const alerts: string[] = []
-  // EU Food Hygiene Reg. 852/2004: refrigerated meat/dairy vending must lock out above 7 C
-  const hasPerishables = input.slots.some(s => s.category === 'raw_milk_dairy' || s.category === 'meat_sausage')
-  const chillerColdLockTriggered = hasPerishables && input.chillerTempC > 7.0
-  if (chillerColdLockTriggered) {
+  const slots = Array.isArray(input.slots) ? input.slots : []
+  const tempFinite = typeof input.chillerTempC === 'number' && Number.isFinite(input.chillerTempC)
+  // EU Food Hygiene Reg. 852/2004: refrigerated meat/dairy vending must lock out above 7 C (or on sensor failure)
+  const hasPerishables = slots.some(s => s.category === 'raw_milk_dairy' || s.category === 'meat_sausage')
+  const chillerColdLockTriggered = !tempFinite || (hasPerishables && input.chillerTempC > 7.0)
+  if (!tempFinite) {
+    alerts.push('Chiller temperature sensor fault (non-finite reading): automatic door cold-lock engaged fail-closed.')
+  }
+  else if (chillerColdLockTriggered) {
     alerts.push(`Chiller temperature (${input.chillerTempC} C > 7.0 C): engage automatic door cold-lock on dairy/meat vending slots until inspected.`)
   }
 
-  const unguardedAlcohol = input.slots.filter(s => s.category === 'alcohol_wine_cider' && !s.ageGateEnabled)
+  const unguardedAlcohol = slots.filter(s => s.category === 'alcohol_wine_cider' && !s.ageGateEnabled)
   const juschgAgeGateCompliant = unguardedAlcohol.length === 0
   if (!juschgAgeGateCompliant) {
     alerts.push(`German JuSchG compliance breach: alcohol SKU(s) (${unguardedAlcohol.map(s => s.sku).join(', ')}) require eID/bank-card age-verification module.`)
   }
 
-  const restockNeededSkus = input.slots
+  const restockNeededSkus = slots
     .filter(s => s.stockRemaining <= s.restockThreshold)
     .map(s => s.sku)
 
-  const cashVarianceEur = Number((input.countedCashEur - input.expectedCashEur).toFixed(2))
-  if (Math.abs(cashVarianceEur) >= 15) {
+  const cashValid = Number.isFinite(input.countedCashEur) && Number.isFinite(input.expectedCashEur)
+  const cashVarianceEur = cashValid ? Number((input.countedCashEur - input.expectedCashEur).toFixed(2)) : 0
+  if (!cashValid) {
+    alerts.push('Invalid cash counter telemetry: inspect coin acceptor and reconciliation log.')
+  }
+  else if (Math.abs(cashVarianceEur) >= 15) {
     alerts.push(`Cash drawer reconciliation variance (EUR ${cashVarianceEur.toFixed(2)}): audit coin acceptor and door tamper sensor.`)
   }
 

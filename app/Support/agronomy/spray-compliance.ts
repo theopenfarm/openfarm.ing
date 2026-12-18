@@ -22,6 +22,17 @@ export interface DeltaTResult {
  * Stull (2011) empirical wet-bulb temperature approximation for field Delta-T.
  */
 export function evaluateDeltaTSprayWindow(airTempC: number, relativeHumidityPercent: number): DeltaTResult {
+  if (!Number.isFinite(airTempC) || !Number.isFinite(relativeHumidityPercent)) {
+    return {
+      airTempC: Number.NaN,
+      relativeHumidityPercent: Number.NaN,
+      wetBulbTempC: Number.NaN,
+      deltaTC: Number.NaN,
+      band: 'inversion_drift_risk',
+      sprayPermitted: false,
+      advisory: 'Non-finite temperature or humidity sensor input: spraying blocked.',
+    }
+  }
   const rh = Math.max(5, Math.min(100, relativeHumidityPercent))
   const t = airTempC
   const wetBulb = t * Math.atan(0.151977 * Math.sqrt(rh + 8.313659))
@@ -83,8 +94,29 @@ export interface BeeProtectionVerdict {
 }
 
 export function evaluateBeeProtectionGate(input: BeeProtectionInput): BeeProtectionVerdict {
+  const validClasses: readonly BeeHazardClass[] = ['B1', 'B2', 'B4']
+  if (!validClasses.includes(input.beeClass)) {
+    return {
+      allowed: false,
+      beeClass: 'B1',
+      regulation: 'Bienenschutzverordnung (BienSchV)',
+      recommendedWindow: 'Prohibited until valid BVL bee hazard class (B1/B2/B4) is verified',
+      reason: `BienSchV fail-closed block: unrecognized bee hazard class "${String(input.beeClass)}".`,
+    }
+  }
+  if (!Number.isFinite(input.localHour24) || input.localHour24 < 0 || input.localHour24 >= 24) {
+    return {
+      allowed: false,
+      beeClass: input.beeClass,
+      regulation: 'Bienenschutzverordnung (BienSchV)',
+      recommendedWindow: 'Provide valid local hour (0-23)',
+      reason: 'BienSchV fail-closed block: invalid localHour24 value.',
+    }
+  }
+
   const activeFlowers = input.cropFloweringOrHoneydew || input.floweringWeedsInField
-  const afterBeeFlight = input.isAfterEveningBeeFlight ?? (input.localHour24 >= 20 || input.localHour24 < 5)
+  // BienSchV §2(2): B2 products on flowering crops are only permitted after evening bee flight until 23:00 local time
+  const afterBeeFlight = input.isAfterEveningBeeFlight ?? (input.localHour24 >= 20 && input.localHour24 < 23)
 
   if (input.beeClass === 'B4') {
     return {

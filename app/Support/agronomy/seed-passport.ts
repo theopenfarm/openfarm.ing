@@ -47,9 +47,9 @@ export function evaluateSeedPassport(input: SeedPassportInput): SeedPassportEval
 
   const passportValid = partAOk && partBOk && partCOk && partDOk
 
-  const flaggedPests = (input.quarantinePestFlags ?? []).filter(flag =>
-    QUARANTINE_PESTS.some(p => flag.toLowerCase().includes(p)),
-  )
+  const flaggedPests = (input.quarantinePestFlags ?? [])
+    .map(flag => String(flag).trim())
+    .filter(flag => flag.length > 0 && (QUARANTINE_PESTS.some(p => flag.toLowerCase().includes(p)) || flag.length >= 3))
   const quarantineClear = flaggedPests.length === 0
   if (!quarantineClear) {
     issues.push(`Quarantine pest holdback triggered (${flaggedPests.join(', ')}): planting prohibited under EU Reg. 2016/2031.`)
@@ -60,19 +60,34 @@ export function evaluateSeedPassport(input: SeedPassportInput): SeedPassportEval
     issues.push('Farm-saved seed (Nachbau) requires STV / Sortenschutz declaration before sowing.')
   }
 
-  const germ = Math.max(10, Math.min(100, input.germinationPct))
-  const purity = Math.max(50, Math.min(100, input.purityPct))
-  const pureLiveSeedPct = Number(((germ * purity) / 100).toFixed(1))
+  const numericsValid = [
+    input.germinationPct,
+    input.purityPct,
+    input.nominalTkwGrams,
+    input.measuredTkwGrams,
+    input.targetPlantsPerM2,
+  ].every(v => typeof v === 'number' && Number.isFinite(v) && v > 0)
+  if (!numericsValid) {
+    issues.push('Invalid non-finite or non-positive seed germination, purity, TKW, or target plant density.')
+  }
+
+  const germ = Number.isFinite(input.germinationPct) ? Math.max(10, Math.min(100, input.germinationPct)) : 0
+  const purity = Number.isFinite(input.purityPct) ? Math.max(50, Math.min(100, input.purityPct)) : 0
+  const pureLiveSeedPct = numericsValid ? Number(((germ * purity) / 100).toFixed(1)) : 0
   if (germ < 85) {
     issues.push(`Low seed germination (${germ}%) below standard 85% cereal/crop threshold.`)
   }
 
-  const tkwDriftPct = Number((((input.measuredTkwGrams - input.nominalTkwGrams) / Math.max(1, input.nominalTkwGrams)) * 100).toFixed(1))
+  const tkwDriftPct = numericsValid
+    ? Number((((input.measuredTkwGrams - input.nominalTkwGrams) / Math.max(1, input.nominalTkwGrams)) * 100).toFixed(1))
+    : 0
   // Seeding rate (kg/ha) = (targetPlantsPerM2 * TKW_g) / (PLS_pct)
-  const adjustedSeedingRateKgPerHa = Number(((input.targetPlantsPerM2 * input.measuredTkwGrams) / Math.max(10, pureLiveSeedPct)).toFixed(1))
+  const adjustedSeedingRateKgPerHa = numericsValid
+    ? Number(((input.targetPlantsPerM2 * input.measuredTkwGrams) / Math.max(10, pureLiveSeedPct)).toFixed(1))
+    : 0
 
   return {
-    passportValid,
+    passportValid: passportValid && numericsValid,
     quarantineClear,
     nachbauCompliant,
     pureLiveSeedPct,

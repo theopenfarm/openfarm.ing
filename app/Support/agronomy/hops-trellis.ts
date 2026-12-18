@@ -25,6 +25,26 @@ export interface HopsTrellisEvaluation {
 
 export function evaluateHopsTrellis(input: HopsTrellisInput): HopsTrellisEvaluation {
   const advisories: string[] = []
+  const numericsOk = [
+    input.trellisHeightM,
+    input.forecastGustKmh,
+    input.anchorCableAgeYears,
+    input.meanTempC,
+    input.leafWetnessHours24h,
+    input.sprayerWindSpeedMs,
+    input.distanceToWaterOrDwellingM,
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+
+  if (!numericsOk) {
+    return {
+      trellisSafetyFactor: 0,
+      wireCollapseRisk: 'critical',
+      downyMildewRisk: 'high',
+      requiredDriftBufferM: 30,
+      sprayCleared: false,
+      advisories: ['Non-finite wind/weather/buffer sensor telemetry: hop-yard entry and vertical spraying blocked fail-closed.'],
+    }
+  }
   const height = Math.max(4, Math.min(9, input.trellisHeightM))
   const gust = Math.max(0, input.forecastGustKmh)
   // Dynamic wind load scales with v^2, canopy wetness (+30% mass/drag), and cable fatigue

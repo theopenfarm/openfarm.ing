@@ -35,6 +35,25 @@ const BASE_PRECOMPRESSION_KPA: Record<SoilTextureClass, number> = {
 }
 
 export function evaluateSoilCompaction(input: SoilCompactionInput): SoilCompactionEvaluation {
+  const validTexture = Object.prototype.hasOwnProperty.call(BASE_PRECOMPRESSION_KPA, input.soilTexture)
+  const numericsOk = [
+    input.wheelLoadKn,
+    input.tirePressureBar,
+    input.tireWidthMm,
+    input.soilMoisturePctFieldCapacity,
+  ].every(v => typeof v === 'number' && Number.isFinite(v) && v > 0)
+  if (!validTexture || !numericsOk) {
+    return {
+      status: 'block_heavy_machinery',
+      topsoilContactPressureKpa: 0,
+      subsoilStress35cmKpa: 0,
+      subsoilStrengthKpa: 0,
+      safetyFactor: 0,
+      recommendedMaxTirePressureBar: 0.8,
+      estimatedYieldPenaltyPct: 0,
+      guidance: 'Invalid soil texture or non-finite axle/tire/moisture parameters: heavy machinery trafficability blocked.',
+    }
+  }
   const wheelLoadKn = Math.max(5, input.wheelLoadKn)
   const tireBar = Math.max(0.4, input.tirePressureBar)
   const tireWidthM = Math.max(0.2, input.tireWidthMm / 1000)

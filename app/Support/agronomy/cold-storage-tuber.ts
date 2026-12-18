@@ -47,6 +47,28 @@ const TEMP_BANDS: Record<TuberEndUse, [number, number]> = {
 
 export function evaluateColdStorageTuber(input: ColdStorageTuberInput): ColdStorageTuberEvaluation {
   const alerts: string[] = []
+  const knownUse = Object.prototype.hasOwnProperty.call(TEMP_BANDS, input.cropUse)
+  const numericsOk = [
+    input.storeTempC,
+    input.coolingRateCPerDay,
+    input.relativeHumidityPct,
+    input.co2Ppm,
+    input.roofSurfaceTempC,
+    input.daysSinceSproutTreatment,
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+
+  if (!knownUse || !numericsOk) {
+    return {
+      status: 'critical',
+      dewPointC: 0,
+      condensationMarginC: 0,
+      sweeteningAcrylamideRisk: true,
+      co2BlackheartRisk: true,
+      sproutTreatmentDue: false,
+      recommendedTempBandC: [4.0, 6.0],
+      alerts: ['Fail-closed storage alarm: unknown tuber cropUse or non-finite temperature/RH/CO2 sensor telemetry.'],
+    }
+  }
   const dewPointC = calcDewPointC(input.storeTempC, input.relativeHumidityPct)
   const condensationMarginC = Number((input.roofSurfaceTempC - dewPointC).toFixed(2))
   const recommendedTempBandC: [number, number] = input.stage === 'curing'

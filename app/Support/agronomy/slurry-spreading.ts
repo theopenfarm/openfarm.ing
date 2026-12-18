@@ -57,14 +57,29 @@ function isInSperrfrist(date: Date, landCover: LandCoverKind): boolean {
   return m >= 10 || m === 1
 }
 
+const VALID_LAND_COVERS: readonly LandCoverKind[] = ['bare_arable', 'growing_arable', 'permanent_grassland']
+const VALID_METHODS: readonly SlurryApplicationMethod[] = ['broadcast_splash_plate', 'trailing_hose', 'trailing_shoe', 'direct_injection']
+
 export function evaluateSlurrySpreadingGate(input: SlurrySpreadingInput): SlurrySpreadingVerdict {
-  const dt = Number.isFinite(Date.parse(input.dateIso)) ? new Date(Date.parse(input.dateIso)) : new Date()
-  const localDate = berlinMonthDay(dt).isoDate
   const blocks: string[] = []
   const advisories: string[] = []
-  const inBlockingPeriod = isInSperrfrist(dt, input.landCover)
+  const parsedDateMs = Date.parse(input.dateIso)
+  const validDate = Number.isFinite(parsedDateMs)
+  const validCover = VALID_LAND_COVERS.includes(input.landCover)
+  const validMethod = VALID_METHODS.includes(input.applicationMethod)
 
-  if (inBlockingPeriod)
+  if (!validDate)
+    blocks.push('Invalid dateIso: DueV §6 Sperrfrist cannot be verified.')
+  if (!validCover)
+    blocks.push(`Unrecognized landCover "${String(input.landCover)}": spreading blocked.`)
+  if (!validMethod)
+    blocks.push(`Unrecognized applicationMethod "${String(input.applicationMethod)}": spreading blocked.`)
+
+  const dt = validDate ? new Date(parsedDateMs) : new Date()
+  const localDate = berlinMonthDay(dt).isoDate
+  const inBlockingPeriod = validDate && validCover ? isInSperrfrist(dt, input.landCover) : true
+
+  if (validDate && validCover && inBlockingPeriod)
     blocks.push(`DueV §6(8) Sperrfrist active on ${localDate} for ${input.landCover.replace(/_/g, ' ')}.`)
 
   if (input.soilFrozen)
@@ -80,16 +95,25 @@ export function evaluateSlurrySpreadingGate(input: SlurrySpreadingInput): Slurry
 
   // Mandatory 1-hour incorporation on bare arable land (effective Feb 2025) unless direct injection used.
   const incorporationDeadlineMinutes = input.landCover === 'bare_arable' && input.applicationMethod !== 'direct_injection' ? 60 : null
-  if (incorporationDeadlineMinutes !== null && input.plannedIncorporationMinutes !== undefined && input.plannedIncorporationMinutes > incorporationDeadlineMinutes) {
-    blocks.push(`DueV §6(1): Bare-arable slurry must be incorporated within 60 minutes (planned: ${input.plannedIncorporationMinutes} min).`)
+  if (incorporationDeadlineMinutes !== null && input.plannedIncorporationMinutes !== undefined) {
+    if (!Number.isFinite(input.plannedIncorporationMinutes) || input.plannedIncorporationMinutes < 0 || input.plannedIncorporationMinutes > incorporationDeadlineMinutes) {
+      blocks.push(`DueV §6(1): Bare-arable slurry must be incorporated within 60 minutes (planned: ${input.plannedIncorporationMinutes} min).`)
+    }
   }
 
-  const slope = Math.max(0, Number(input.slopePercent ?? 0))
-  const waterDist = Number(input.distanceToWaterwayM ?? 50)
-  if (slope >= 10 && waterDist < 10)
-    blocks.push(`DueV §5(3): Slope ${slope}% >= 10% requires >= 10 m zero-application waterway buffer (current: ${waterDist} m).`)
-  else if (waterDist < 4)
-    blocks.push(`DueV §5(2): Minimum 4 m waterway buffer violated (current: ${waterDist} m).`)
+  const rawSlope = Number(input.slopePercent ?? 0)
+  const rawWaterDist = Number(input.distanceToWaterwayM ?? 50)
+  if (!Number.isFinite(rawSlope) || rawSlope < 0 || !Number.isFinite(rawWaterDist) || rawWaterDist < 0) {
+    blocks.push('Invalid non-finite slopePercent or distanceToWaterwayM telemetry.')
+  }
+  else {
+    const slope = rawSlope
+    const waterDist = rawWaterDist
+    if (slope >= 10 && waterDist < 10)
+      blocks.push(`DueV §5(3): Slope ${slope}% >= 10% requires >= 10 m zero-application waterway buffer (current: ${waterDist} m).`)
+    else if (waterDist < 4)
+      blocks.push(`DueV §5(2): Minimum 4 m waterway buffer violated (current: ${waterDist} m).`)
+  }
 
   const tempC = Number(input.airTempC ?? 12)
   const windMs = Number(input.windSpeedMs ?? 3)

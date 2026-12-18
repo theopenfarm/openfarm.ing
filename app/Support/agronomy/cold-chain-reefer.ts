@@ -30,15 +30,43 @@ const MAX_TEMP_LIMIT: Record<ColdChainProduct, number> = {
   soft_fruit_asparagus: 2.0,
 }
 
+const MAX_REEFER_SAMPLES = 10_000
+
 export function evaluateColdChainReefer(input: ColdChainReeferInput): ColdChainReeferEvaluation {
-  const samples = input.tempSamplesC.length > 0 ? input.tempSamplesC : [2]
+  const knownProduct = Object.prototype.hasOwnProperty.call(MAX_TEMP_LIMIT, input.product)
+  const maxAllowedTempC = knownProduct ? MAX_TEMP_LIMIT[input.product] : 2.0
+  const rawSamples = Array.isArray(input.tempSamplesC) ? input.tempSamplesC.slice(0, MAX_REEFER_SAMPLES) : []
+  const validInterval = typeof input.sampleIntervalMinutes === 'number' && Number.isFinite(input.sampleIntervalMinutes) && input.sampleIntervalMinutes > 0
+  const hasInvalidSample = rawSamples.some(c => typeof c !== 'number' || !Number.isFinite(c) || c <= -273.15 || c > 200)
+
+  if (!knownProduct || rawSamples.length === 0 || !validInterval || hasInvalidSample) {
+    return {
+      status: 'quarantine_haccp',
+      maxAllowedTempC,
+      peakTempC: Number.NaN,
+      meanKineticTempC: Number.NaN,
+      excursionMinutes: 0,
+      excursionDegreeMinutes: 0,
+      estimatedShelfLifeLossPct: 100,
+      quarantineRequired: true,
+      notes: ['HACCP fail-closed quarantine: missing, corrupted, or out-of-range reefer temperature telemetry or unknown product class.'],
+    }
+  }
+
+  const samples = rawSamples
   const interval = Math.max(1, input.sampleIntervalMinutes)
-  const maxAllowedTempC = MAX_TEMP_LIMIT[input.product]
-  const peakTempC = Number(Math.max(...samples).toFixed(2))
+  let peakRaw = samples[0]!
+  for (let i = 1; i < samples.length; i++) {
+    if (samples[i]! > peakRaw)
+      peakRaw = samples[i]!
+  }
+  const peakTempC = Number(peakRaw.toFixed(2))
 
   // Arrhenius Mean Kinetic Temperature (activation energy dH = 83.144 kJ/mol, R = 8.3144e-3 kJ/mol/K -> dH/R = 10000 K)
   const dhOverR = 10_000
-  const expSum = samples.reduce((acc, c) => acc + Math.exp(-dhOverR / (c + 273.15)), 0)
+  let expSum = 0
+  for (const c of samples)
+    expSum += Math.exp(-dhOverR / (c + 273.15))
   const mktK = -dhOverR / Math.log(expSum / samples.length)
   const meanKineticTempC = Number((mktK - 273.15).toFixed(2))
 
@@ -56,7 +84,7 @@ export function evaluateColdChainReefer(input: ColdChainReeferInput): ColdChainR
   const notes: string[] = []
 
   const severePeak = peakTempC >= maxAllowedTempC + 4.0
-  const quarantineRequired = severePeak || excursionDegreeMinutes >= 180 || meanKineticTempC > maxAllowedTempC + 1.5
+  const quarantineRequired = !Number.isFinite(meanKineticTempC) || severePeak || excursionDegreeMinutes >= 180 || meanKineticTempC > maxAllowedTempC + 1.5
   let status: ColdChainReeferEvaluation['status'] = 'compliant'
 
   if (quarantineRequired) {

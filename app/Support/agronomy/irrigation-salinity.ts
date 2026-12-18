@@ -25,6 +25,27 @@ export interface IrrigationSalinityEvaluation {
 }
 
 export function evaluateIrrigationSalinity(input: IrrigationSalinityInput): IrrigationSalinityEvaluation {
+  const numericsOk = [
+    input.ecwDsPerM,
+    input.naMeqPerL,
+    input.caMeqPerL,
+    input.mgMeqPerL,
+    input.cropThresholdEceDsPerM,
+    input.waterPh,
+    input.ironMgPerL,
+    input.bicarbonateMeqPerL,
+    input.suspendedSolidsMgPerL,
+  ].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+  if (!numericsOk) {
+    return {
+      sar: 0,
+      infiltrationRisk: 'severe',
+      requiredLeachingFractionPct: 60,
+      emitterFoulingRisk: 'severe',
+      overallStatus: 'restricted',
+      recommendations: ['Non-finite or negative water-lab assay values: irrigation restricted pending valid lab analysis.'],
+    }
+  }
   const caMg = Math.max(0.05, input.caMeqPerL + input.mgMeqPerL)
   const sar = Number((input.naMeqPerL / Math.sqrt(caMg / 2)).toFixed(2))
   const recommendations: string[] = []

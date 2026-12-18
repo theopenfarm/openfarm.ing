@@ -36,15 +36,20 @@ export function buildEudrAndCarbonDds(input: {
   carbonPriceEurPerTonne?: number
   parcels: EudrParcelInput[]
 }): EudrCarbonDdsResult {
-  const priceEur = Math.max(10, Number(input.carbonPriceEurPerTonne ?? 68))
+  const rawPrice = Number(input.carbonPriceEurPerTonne ?? 68)
+  const priceEur = Number.isFinite(rawPrice) ? Math.max(10, rawPrice) : 68
   const nonCompliantParcelIds: string[] = []
   let totalHectares = 0
   let totalCo2e = 0
+  const validParcels = Array.isArray(input.parcels) ? input.parcels : []
 
-  const features = input.parcels.map((p) => {
-    const ha = Math.max(0.01, Number(p.areaHectares))
+  const features = validParcels.map((p) => {
+    const haValid = typeof p.areaHectares === 'number' && Number.isFinite(p.areaHectares) && p.areaHectares > 0
+    const latValid = typeof p.centroidLat === 'number' && Number.isFinite(p.centroidLat) && p.centroidLat >= -90 && p.centroidLat <= 90
+    const lonValid = typeof p.centroidLon === 'number' && Number.isFinite(p.centroidLon) && p.centroidLon >= -180 && p.centroidLon <= 180
+    const ha = haValid ? p.areaHectares : 0
     totalHectares += ha
-    if (p.landUsePriorTo2020Dec31 === 'forest')
+    if (p.landUsePriorTo2020Dec31 === 'forest' || !haValid || !latValid || !lonValid)
       nonCompliantParcelIds.push(p.parcelId)
 
     // Conservative EU CRCF regenerative SOC sequestration rates (t CO2e/ha/yr)
@@ -58,11 +63,15 @@ export function buildEudrAndCarbonDds(input: {
         commodity: p.commodity,
         areaHectares: Number(ha.toFixed(2)),
         landUseCutoff2020: p.landUsePriorTo2020Dec31,
-        deforestationFree: p.landUsePriorTo2020Dec31 !== 'forest',
+        deforestationFree: p.landUsePriorTo2020Dec31 !== 'forest' && haValid && latValid && lonValid,
+        polygonRequiredUnderEudrArt9: ha > 4,
       },
       geometry: {
         type: 'Point',
-        coordinates: [Number(p.centroidLon.toFixed(6)), Number(p.centroidLat.toFixed(6))],
+        coordinates: [
+          lonValid ? Number(p.centroidLon.toFixed(6)) : 0,
+          latValid ? Number(p.centroidLat.toFixed(6)) : 0,
+        ],
       },
     }
   })
@@ -75,7 +84,7 @@ export function buildEudrAndCarbonDds(input: {
     ddsReference,
     farmName: input.farmName.trim().slice(0, 120),
     cutoffDate: '2020-12-31' as const,
-    deforestationFreeVerified: nonCompliantParcelIds.length === 0,
+    deforestationFreeVerified: validParcels.length > 0 && nonCompliantParcelIds.length === 0,
     nonCompliantParcelIds,
     totalHectares: Number(totalHectares.toFixed(2)),
     estimatedAnnualSocTonnesCo2e: Number(totalCo2e.toFixed(2)),

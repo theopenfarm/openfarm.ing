@@ -45,6 +45,30 @@ function adjustCnForAmc(cn2: number, amc: AntecedentMoistureCondition): number {
 }
 
 export function evaluateFloodHydrology(input: FloodHydrologyInput): FloodHydrologyEvaluation {
+  const validSoilGroup = Object.prototype.hasOwnProperty.call(BASE_CN_II, input.soilGroup)
+  const numericsOk = [
+    input.catchmentHectares,
+    input.forecastRainfallMm24h,
+    input.riverGaugeCm,
+    input.leveeCrestCm,
+    input.riverRiseCmPerHour,
+    input.polderPumpsOnline,
+    input.polderPumpsRequired,
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+
+  if (!validSoilGroup || !numericsOk) {
+    return {
+      curveNumber: 98,
+      runoffDepthMm: 0,
+      runoffVolumeM3: 0,
+      breachEtaHours: 0,
+      alertLevel: 'evacuate_paddocks',
+      evacuateLivestock: Boolean(input.livestockPresentInFloodplain),
+      polderPumpReady: false,
+      advisories: ['Fail-closed flood hydrology alert: invalid soil group or non-finite river/rainfall gauge telemetry.'],
+    }
+  }
+
   const cn = Math.max(30, Math.min(98, adjustCnForAmc(BASE_CN_II[input.soilGroup], input.antecedentMoisture)))
   // SCS-CN equation in mm: S = (25400 / CN) - 254, Ia = 0.2 * S, Q = (P - Ia)^2 / (P - Ia + S)
   const sMm = (25_400 / cn) - 254
@@ -57,9 +81,11 @@ export function evaluateFloodHydrology(input: FloodHydrologyInput): FloodHydrolo
   const runoffVolumeM3 = Math.round(runoffDepthMm * Math.max(0.1, input.catchmentHectares) * 10)
 
   const freeboardCm = input.leveeCrestCm - input.riverGaugeCm
-  const breachEtaHours = input.riverRiseCmPerHour > 0
-    ? Number(Math.max(0, freeboardCm / input.riverRiseCmPerHour).toFixed(1))
-    : null
+  const breachEtaHours = freeboardCm <= 0
+    ? 0
+    : input.riverRiseCmPerHour > 0
+      ? Number(Math.max(0, freeboardCm / input.riverRiseCmPerHour).toFixed(1))
+      : null
 
   const polderPumpReady = input.polderPumpsOnline >= input.polderPumpsRequired
   const advisories: string[] = []

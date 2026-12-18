@@ -47,6 +47,30 @@ const CRITICAL_TEMP: Record<OrchardFrostInput['bloomStage'], number> = {
 }
 
 export function evaluateOrchardFrostPlan(input: OrchardFrostInput): OrchardFrostPlan {
+  const validCrop = Object.prototype.hasOwnProperty.call(CHILL_TARGETS, input.crop)
+  const validStage = Object.prototype.hasOwnProperty.call(CRITICAL_TEMP, input.bloomStage)
+  const numericsOk = [
+    input.hectares,
+    input.accumulatedChillHoursBelow7C,
+    input.forecastMinTempC,
+    input.inversionTempAt15mC,
+    input.frostDurationHours,
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+
+  if (!validCrop || !validStage || !numericsOk) {
+    return {
+      crop: validCrop ? input.crop : 'apple',
+      chillTargetHours: validCrop ? CHILL_TARGETS[input.crop] : 900,
+      chillFulfilledPct: 0,
+      criticalDamageTempC: -1.5,
+      frostRisk: 'critical_protect_now',
+      recommendedMethod: input.overheadSprinklerAvailable ? 'overhead_frost_sprinklers' : 'frost_candles_and_wind',
+      sprinklerWaterRateMmHr: input.overheadSprinklerAvailable ? 4.0 : 0,
+      totalWaterRequiredM3: 0,
+      frostCandlesRequired: 0,
+      advisory: 'Invalid crop, bloomStage, or non-finite temperature forecast: verify orchard frost sensors immediately.',
+    }
+  }
   const ha = Math.max(0.1, Number(input.hectares))
   const chillTarget = CHILL_TARGETS[input.crop]
   const chillFulfilledPct = Number(Math.min(100, (Math.max(0, input.accumulatedChillHoursBelow7C) / chillTarget) * 100).toFixed(1))

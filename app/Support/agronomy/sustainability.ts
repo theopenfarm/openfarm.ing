@@ -177,11 +177,34 @@ export interface WeatherWindowVerdict {
 
 export function evaluateWeatherWindow(input: WeatherWindowInput): WeatherWindowVerdict {
   const reasons: string[] = []
-  const thi = Math.round((input.temperatureC - (0.55 - 0.0055 * input.humidityPercent) * (input.temperatureC - 14.5)) * 10) / 10
+  const allFinite = [
+    input.windSpeedMs,
+    input.gustSpeedMs,
+    input.rainMmH,
+    input.temperatureC,
+    input.humidityPercent,
+    input.dewPointC,
+    input.visibilityM,
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+
+  if (!allFinite) {
+    return {
+      scoutingPermitted: false,
+      herdingPermitted: false,
+      sprayingPermitted: false,
+      ofr1GroundPermitted: false,
+      thiHeatIndex: 100,
+      reasons: ['Non-finite weather sensor telemetry received: all field dispatches locked out.'],
+    }
+  }
+
+  const rh = Math.max(0, Math.min(100, input.humidityPercent))
+  // NRC (1971) standard dairy/livestock THI scale (thresholds: >= 72 mild stress, >= 79 moderate, >= 89 emergency)
+  const thi = Math.round((0.8 * input.temperatureC + (rh / 100) * (input.temperatureC - 14.4) + 46.4) * 10) / 10
 
   const scoutingPermitted = input.windSpeedMs <= 11 && input.gustSpeedMs <= 14 && input.rainMmH <= 2 && input.visibilityM >= 500
   const herdingPermitted = scoutingPermitted && thi < 72 && input.temperatureC >= -5
-  const sprayingPermitted = input.windSpeedMs <= 5 && input.gustSpeedMs <= 7 && input.rainMmH === 0 && !input.inversionPresent && input.humidityPercent >= 35 && input.temperatureC <= 25
+  const sprayingPermitted = input.windSpeedMs <= 5 && input.gustSpeedMs <= 7 && input.rainMmH === 0 && !input.inversionPresent && rh >= 35 && input.temperatureC <= 25
   const ofr1GroundPermitted = input.rainMmH <= 15 && input.temperatureC >= -5 && input.temperatureC <= 40
 
   if (!scoutingPermitted)
@@ -189,7 +212,7 @@ export function evaluateWeatherWindow(input: WeatherWindowInput): WeatherWindowV
   if (!herdingPermitted && thi >= 72)
     reasons.push(`Livestock heat stress THI ${thi} >= 72: postpone automated herding.`)
   if (!sprayingPermitted)
-    reasons.push(input.inversionPresent ? 'Thermal inversion detected: spray drift hazard.' : `Spray window closed (wind ${input.windSpeedMs} m/s, RH ${input.humidityPercent}%, temp ${input.temperatureC} C).`)
+    reasons.push(input.inversionPresent ? 'Thermal inversion detected: spray drift hazard.' : `Spray window closed (wind ${input.windSpeedMs} m/s, RH ${rh}%, temp ${input.temperatureC} C).`)
 
   return {
     scoutingPermitted,
