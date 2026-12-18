@@ -4,8 +4,8 @@ const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.t
 const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
 const diagrams = await import(nodePath.join(process.cwd(), 'app/Support/diagrams.ts'))
 
-const title = 'How it works - Open Farming'
-const description = 'The loop, in order: an aircraft flies a fixed route, models locate the problem, the findings become a prescription, and the machine you already own treats only the marked ground.'
+const title = '{t:pageMeta.howItWorksTitle}'
+const description = '{t:pageMeta.howItWorksDesc}'
 const activeNav = 'how-it-works'
 const pagePath = '/how-it-works'
 
@@ -34,7 +34,7 @@ const howToJson = JSON.stringify({
 @layout('layouts/site')
 
 @push('head')
-  <link rel="preload" as="image" href="/images/photos/tractor-prescription-cab.jpg" fetchpriority="high">
+  <link rel="preload" as="image" href="/images/photos/tractor-prescription-cab.webp" type="image/webp" fetchpriority="high">
   <script type="application/ld+json">{!! howToJson !!}</script>
 @endpush
 
@@ -57,15 +57,18 @@ const howToJson = JSON.stringify({
 
     <figure class="m-0">
       <div class="shadow-[var(--shadow)] photo-frame">
-        <img
-          src="/images/photos/tractor-prescription-cab.jpg"
-          alt="{t:photos.tractorCabAlt}"
-          width="1344"
-          height="756"
-          fetchpriority="high"
-          decoding="async"
-          class="aspect-[16/10] object-cover w-full"
-        >
+        <picture>
+          <source srcset="/images/photos/tractor-prescription-cab.webp" type="image/webp">
+          <img
+            src="/images/photos/tractor-prescription-cab.jpg"
+            alt="{t:photos.tractorCabAlt}"
+            width="1344"
+            height="756"
+            fetchpriority="high"
+            decoding="async"
+            class="aspect-[16/10] object-cover w-full"
+          >
+        </picture>
       </div>
       <figcaption class="mt-2.5 text-[0.8rem] text-[var(--text-3)]">
         {t:home.loopPhotoCaption}
@@ -137,15 +140,18 @@ const howToJson = JSON.stringify({
 
     <figure class="flex overflow-hidden flex-col lg:col-span-5 m-0 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       <div class="flex-1 border-0 rounded-none photo-frame">
-        <img
-          src="/images/photos/modular-payload-bench.jpg"
-          alt="{t:photos.modularBenchAlt}"
-          width="1344"
-          height="756"
-          loading="lazy"
-          decoding="async"
-          class="object-cover h-full min-h-[14rem] w-full"
-        >
+        <picture>
+          <source srcset="/images/photos/modular-payload-bench.webp" type="image/webp">
+          <img
+            src="/images/photos/modular-payload-bench.jpg"
+            alt="{t:photos.modularBenchAlt}"
+            width="1344"
+            height="756"
+            loading="lazy"
+            decoding="async"
+            class="object-cover h-full min-h-[14rem] w-full"
+          >
+        </picture>
       </div>
       <figcaption class="p-5 leading-relaxed text-[0.84rem] text-[var(--text-2)] border-[var(--line-soft)] border-t">
         {t:home.payloadCaption}

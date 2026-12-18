@@ -2,18 +2,18 @@
 const nodePath = require('node:path')
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 
-const title = 'Capabilities - Open Farming'
+const title = '{t:pageMeta.featuresTitle}'
 const activeNav = 'features'
 const pagePath = '/features'
 
 const groups = await catalog.displayFeatureGroups()
 const total = groups.reduce((n, g) => n + g.items.length, 0)
-const description = `${total} autonomous agricultural capabilities: drone scouting, targeted treatment, automated herding, perimeter security and non-lethal protection.`
+const description = '{t:pageMeta.featuresDesc}'
 
 const groupPhotos = {
-  detect: { src: '/images/photos/wildlife-dawn-meadow.jpg', alt: '{t:photos.wildlifeMeadowAlt}' },
-  act: { src: '/images/photos/tractor-prescription-cab.jpg', alt: '{t:photos.tractorCabAlt}' },
-  operate: { src: '/images/photos/dock-field-sunrise.jpg', alt: '{t:photos.dockSunriseAlt}' },
+  detect: { src: '/images/photos/wildlife-dawn-meadow.jpg', webp: '/images/photos/wildlife-dawn-meadow.webp', alt: '{t:photos.wildlifeMeadowAlt}' },
+  act: { src: '/images/photos/tractor-prescription-cab.jpg', webp: '/images/photos/tractor-prescription-cab.webp', alt: '{t:photos.tractorCabAlt}' },
+  operate: { src: '/images/photos/dock-field-sunrise.jpg', webp: '/images/photos/dock-field-sunrise.webp', alt: '{t:photos.dockSunriseAlt}' },
 }
 
 const groupsWithPhoto = groups.map((g, index) => ({
@@ -26,7 +26,7 @@ const groupsWithPhoto = groups.map((g, index) => ({
 @layout('layouts/site')
 
 @push('head')
-  <link rel="preload" as="image" href="/images/photos/wildlife-dawn-meadow.jpg" fetchpriority="high">
+  <link rel="preload" as="image" href="/images/photos/wildlife-dawn-meadow.webp" type="image/webp" fetchpriority="high">
 @endpush
 
 @section('content')
@@ -55,11 +55,14 @@ const groupsWithPhoto = groups.map((g, index) => ({
       <div class="grid gap-8 lg:gap-14 lg:grid-cols-[18rem_1fr]">
         <div class="lg:sticky lg:top-24 lg:self-start">
           <div class="photo-frame">
-            @if (group.eager)
-              <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="1344" height="756" fetchpriority="high" decoding="async" class="aspect-[16/10] object-cover w-full">
-            @else
-              <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
-            @endif
+            <picture>
+              <source srcset="{{ group.photo.webp }}" type="image/webp">
+              @if (group.eager)
+                <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="1344" height="756" fetchpriority="high" decoding="async" class="aspect-[16/10] object-cover w-full">
+              @else
+                <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+              @endif
+            </picture>
           </div>
           <h2 class="mt-5 text-[1.6rem]">{{ group.label }}</h2>
           <p class="mt-2 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{{ group.blurb }}</p>

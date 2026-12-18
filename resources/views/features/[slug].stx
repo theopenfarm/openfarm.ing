@@ -50,12 +50,12 @@ const detailMap = report
   : ''
 
 const featureHeroPhotos = {
-  'targeted-weed-control': { src: '/images/photos/tractor-prescription-cab.jpg', alt: '{t:photos.tractorCabAlt}', caption: '{t:home.loopPhotoCaption}' },
-  'automated-herding': { src: '/images/photos/herding-pasture-dawn.jpg', alt: '{t:photos.herdingPastureAlt}', caption: '{t:home.herdingPhotoCaption}' },
-  'wildlife-rescue': { src: '/images/photos/wildlife-dawn-meadow.jpg', alt: '{t:photos.wildlifeMeadowAlt}', caption: '{t:photos.wildlifeMeadowCaption}' },
-  'frost-protection': { src: '/images/photos/orchard-frost-dawn.jpg', alt: '{t:photos.orchardFrostAlt}', caption: '{t:photos.orchardFrostCaption}' },
-  'autonomous-network': { src: '/images/photos/dock-field-sunrise.jpg', alt: '{t:photos.dockSunriseAlt}', caption: '{t:photos.dockSunriseCaption}' },
-  'drone-service': { src: '/images/photos/dock-field-sunrise.jpg', alt: '{t:photos.dockSunriseAlt}', caption: '{t:photos.dockSunriseCaption}' },
+  'targeted-weed-control': { src: '/images/photos/tractor-prescription-cab.jpg', webp: '/images/photos/tractor-prescription-cab.webp', alt: '{t:photos.tractorCabAlt}', caption: '{t:home.loopPhotoCaption}' },
+  'automated-herding': { src: '/images/photos/herding-pasture-dawn.jpg', webp: '/images/photos/herding-pasture-dawn.webp', alt: '{t:photos.herdingPastureAlt}', caption: '{t:home.herdingPhotoCaption}' },
+  'wildlife-rescue': { src: '/images/photos/wildlife-dawn-meadow.jpg', webp: '/images/photos/wildlife-dawn-meadow.webp', alt: '{t:photos.wildlifeMeadowAlt}', caption: '{t:photos.wildlifeMeadowCaption}' },
+  'frost-protection': { src: '/images/photos/orchard-frost-dawn.jpg', webp: '/images/photos/orchard-frost-dawn.webp', alt: '{t:photos.orchardFrostAlt}', caption: '{t:photos.orchardFrostCaption}' },
+  'autonomous-network': { src: '/images/photos/dock-field-sunrise.jpg', webp: '/images/photos/dock-field-sunrise.webp', alt: '{t:photos.dockSunriseAlt}', caption: '{t:photos.dockSunriseCaption}' },
+  'drone-service': { src: '/images/photos/dock-field-sunrise.jpg', webp: '/images/photos/dock-field-sunrise.webp', alt: '{t:photos.dockSunriseAlt}', caption: '{t:photos.dockSunriseCaption}' },
   'non-lethal-protection': { src: '/images/photos/perimeter-estate-overview.jpg', webp: '/images/photos/perimeter-estate-overview.webp', alt: '{t:intruderShowcase.card3Alt}', caption: '{t:intruderShowcase.card3Body}' },
   'plant-disease-detection': { src: '/images/photos/drone-over-wheat.jpg', webp: '/images/photos/drone-over-wheat.webp', alt: '{t:photos.operatorAlt}', caption: '{t:home.bentoDiseaseBody}' },
 }

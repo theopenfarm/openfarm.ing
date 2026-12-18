@@ -2,8 +2,8 @@
 const nodePath = require('node:path')
 const sus = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/sustainability.ts'))
 
-const title = 'Pricing - Open Farming'
-const description = 'Priced by the hectare and the flight, not by the aircraft. Three ways to buy: a single field, a season calendar, or a fleet across many holdings.'
+const title = '{t:pageMeta.pricingTitle}'
+const description = '{t:pageMeta.pricingDesc}'
 const activeNav = 'pricing'
 const pagePath = '/pricing'
 
@@ -100,7 +100,7 @@ const pricingSchemaJson = JSON.stringify([
 @layout('layouts/site')
 
 @push('head')
-  <link rel="preload" as="image" href="/images/photos/dock-field-sunrise.jpg" fetchpriority="high">
+  <link rel="preload" as="image" href="/images/photos/dock-field-sunrise.webp" type="image/webp" fetchpriority="high">
   <script type="application/ld+json">{!! pricingSchemaJson !!}</script>
 @endpush
 
@@ -123,15 +123,18 @@ const pricingSchemaJson = JSON.stringify([
 
     <figure class="m-0">
       <div class="shadow-[var(--shadow)] photo-frame">
-        <img
-          src="/images/photos/dock-field-sunrise.jpg"
-          alt="{t:photos.dockSunriseAlt}"
-          width="1344"
-          height="756"
-          fetchpriority="high"
-          decoding="async"
-          class="aspect-[16/10] object-cover w-full"
-        >
+        <picture>
+          <source srcset="/images/photos/dock-field-sunrise.webp" type="image/webp">
+          <img
+            src="/images/photos/dock-field-sunrise.jpg"
+            alt="{t:photos.dockSunriseAlt}"
+            width="1344"
+            height="756"
+            fetchpriority="high"
+            decoding="async"
+            class="aspect-[16/10] object-cover w-full"
+          >
+        </picture>
       </div>
       <figcaption class="mt-2.5 text-[0.8rem] text-[var(--text-3)]">
         {t:photos.dockSunriseCaption}

@@ -2,8 +2,8 @@
 const nodePath = require('node:path')
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 
-const title = 'Use cases - Open Farming'
-const description = 'How the platform is set up for cereals, maize, beet, potatoes, vines, orchards, berries, hops, grassland, dairy, glasshouses, organic rotations, contractors, cooperatives and restoration.'
+const title = '{t:pageMeta.useCasesTitle}'
+const description = '{t:pageMeta.useCasesDesc}'
 const activeNav = 'use-cases'
 const pagePath = '/use-cases'
 
@@ -13,9 +13,9 @@ const total = groups.reduce((n, g) => n + g.items.length, 0)
 // One photograph per segment showing the actual ground being described.
 const segmentPhotos = {
   arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial-thumb.webp', alt: '{t:photos.arableAlt}' },
-  permanent: { src: '/images/photos/orchard-frost-dawn.jpg', alt: '{t:photos.orchardFrostAlt}' },
+  permanent: { src: '/images/photos/orchard-frost-dawn.jpg', webp: '/images/photos/orchard-frost-dawn.webp', alt: '{t:photos.orchardFrostAlt}' },
   protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', alt: '{t:photos.protectedAlt}' },
-  livestock: { src: '/images/photos/herding-pasture-dawn.jpg', alt: '{t:photos.herdingPastureAlt}' },
+  livestock: { src: '/images/photos/herding-pasture-dawn.jpg', webp: '/images/photos/herding-pasture-dawn.webp', alt: '{t:photos.herdingPastureAlt}' },
   operator: { src: '/images/photos/perimeter-estate-overview.jpg', webp: '/images/photos/perimeter-estate-overview.webp', alt: '{t:intruderShowcase.card3Alt}' },
 }
 const groupsWithPhoto = groups.map((g, index) => ({ ...g, photo: segmentPhotos[g.key], eager: index === 0 }))

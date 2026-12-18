@@ -2,8 +2,8 @@
 if (typeof setResponseHeader === 'function') {
   setResponseHeader('Cache-Control', 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400')
 }
-const title = 'Precision Agronomy Lab - Open Farming'
-const description = 'Interactive calculator for Delta-T spray drift, Bienenschutzverordnung bee safety, orchard frost inversion mixing, soil compaction, and off-grid solar dock autonomy.'
+const title = '{t:pageMeta.agronomyLabTitle}'
+const description = '{t:pageMeta.agronomyLabDesc}'
 const activeNav = 'playground'
 const pagePath = '/playground/agronomy'
 const ogCard = 'field-report'
@@ -205,15 +205,18 @@ onMount(() => {
 
     <figure class="m-0">
       <div class="shadow-[var(--shadow)] photo-frame">
-        <img
-          src="/images/photos/orchard-frost-dawn.jpg"
-          alt="{t:photos.orchardFrostAlt}"
-          width="1344"
-          height="756"
-          fetchpriority="high"
-          decoding="async"
-          class="aspect-[16/10] object-cover w-full"
-        >
+        <picture>
+          <source srcset="/images/photos/orchard-frost-dawn.webp" type="image/webp">
+          <img
+            src="/images/photos/orchard-frost-dawn.jpg"
+            alt="{t:photos.orchardFrostAlt}"
+            width="1344"
+            height="756"
+            fetchpriority="high"
+            decoding="async"
+            class="aspect-[16/10] object-cover w-full"
+          >
+        </picture>
       </div>
     </figure>
   </div>

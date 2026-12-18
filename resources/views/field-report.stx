@@ -3,8 +3,8 @@ const nodePath = require('node:path')
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
 
-const title = 'Field report - Open Farming'
-const description = 'The full flight record for a demonstration field: 98 weed detections, 62 treatment zones, and 4.34 of 24.6 hectares flagged for treatment.'
+const title = '{t:pageMeta.fieldReportTitle}'
+const description = '{t:pageMeta.fieldReportDesc}'
 const activeNav = 'field-report'
 const pagePath = '/field-report'
 
@@ -190,15 +190,18 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
 
       <figure class="m-0 mt-7">
         <div class="photo-frame">
-          <img
-            src="/images/photos/tractor-prescription-cab.jpg"
-            alt="{t:photos.tractorCabAlt}"
-            width="1344"
-            height="756"
-            loading="lazy"
-            decoding="async"
-            class="aspect-[16/9] object-cover w-full"
-          >
+          <picture>
+            <source srcset="/images/photos/tractor-prescription-cab.webp" type="image/webp">
+            <img
+              src="/images/photos/tractor-prescription-cab.jpg"
+              alt="{t:photos.tractorCabAlt}"
+              width="1344"
+              height="756"
+              loading="lazy"
+              decoding="async"
+              class="aspect-[16/9] object-cover w-full"
+            >
+          </picture>
         </div>
         <figcaption class="mt-2.5 text-[0.8rem] text-[var(--text-3)]">
           {t:home.loopPhotoCaption}

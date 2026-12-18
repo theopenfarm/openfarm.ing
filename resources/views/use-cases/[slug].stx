@@ -32,13 +32,13 @@ const siblings = useCase
   : []
 
 const slugPhotos = {
-  'orchards': { src: '/images/photos/orchard-frost-dawn.jpg', alt: '{t:photos.orchardFrostAlt}', width: 1344, height: 756 },
-  'dairy-pasture': { src: '/images/photos/herding-pasture-dawn.jpg', alt: '{t:photos.herdingPastureAlt}', width: 1344, height: 756 },
-  'grassland-and-hay': { src: '/images/photos/wildlife-dawn-meadow.jpg', alt: '{t:photos.wildlifeMeadowAlt}', width: 1344, height: 756 },
-  'contractors': { src: '/images/photos/tractor-prescription-cab.jpg', alt: '{t:photos.tractorCabAlt}', width: 1344, height: 756 },
+  'orchards': { src: '/images/photos/orchard-frost-dawn.jpg', webp: '/images/photos/orchard-frost-dawn.webp', alt: '{t:photos.orchardFrostAlt}', width: 1344, height: 756 },
+  'dairy-pasture': { src: '/images/photos/herding-pasture-dawn.jpg', webp: '/images/photos/herding-pasture-dawn.webp', alt: '{t:photos.herdingPastureAlt}', width: 1344, height: 756 },
+  'grassland-and-hay': { src: '/images/photos/wildlife-dawn-meadow.jpg', webp: '/images/photos/wildlife-dawn-meadow.webp', alt: '{t:photos.wildlifeMeadowAlt}', width: 1344, height: 756 },
+  'contractors': { src: '/images/photos/tractor-prescription-cab.jpg', webp: '/images/photos/tractor-prescription-cab.webp', alt: '{t:photos.tractorCabAlt}', width: 1344, height: 756 },
   'cooperatives': { src: '/images/photos/perimeter-estate-overview.jpg', webp: '/images/photos/perimeter-estate-overview.webp', alt: '{t:intruderShowcase.card3Alt}', width: 1344, height: 756 },
-  'reforestation': { src: '/images/photos/dock-field-sunrise.jpg', alt: '{t:photos.dockSunriseAlt}', width: 1344, height: 756 },
-  'sugar-beet': { src: '/images/photos/tractor-prescription-cab.jpg', alt: '{t:photos.tractorCabAlt}', width: 1344, height: 756 },
+  'reforestation': { src: '/images/photos/dock-field-sunrise.jpg', webp: '/images/photos/dock-field-sunrise.webp', alt: '{t:photos.dockSunriseAlt}', width: 1344, height: 756 },
+  'sugar-beet': { src: '/images/photos/tractor-prescription-cab.jpg', webp: '/images/photos/tractor-prescription-cab.webp', alt: '{t:photos.tractorCabAlt}', width: 1344, height: 756 },
 }
 
 const segmentPhotos = {

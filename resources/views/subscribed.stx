@@ -1,6 +1,6 @@
 <script server>
-const title = 'You are on the waitlist - Open Farming'
-const description = 'You will hear from us as Open Farming launches, along with seasonal field notes and open build updates.'
+const title = '{t:pageMeta.subscribedTitle}'
+const description = '{t:pageMeta.subscribedDesc}'
 const activeNav = ''
 const ogCard = 'home'
 const pagePath = '/subscribed'
@@ -31,7 +31,10 @@ const pageNoIndex = true
   <div class="grid gap-5 md:grid-cols-3 mt-14">
     <a href="/field-report" class="flex overflow-hidden flex-col no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
       <div class="border-0 rounded-none photo-frame">
-        <img src="/images/photos/tractor-prescription-cab.jpg" alt="{t:photos.tractorCabAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+        <picture>
+          <source srcset="/images/photos/tractor-prescription-cab.webp" type="image/webp">
+          <img src="/images/photos/tractor-prescription-cab.jpg" alt="{t:photos.tractorCabAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+        </picture>
       </div>
       <div class="p-5">
         <h2 class="text-[1.05rem]">{t:nav.fieldReport}</h2>
@@ -41,7 +44,10 @@ const pageNoIndex = true
 
     <a href="/playground/herding" class="flex overflow-hidden flex-col no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
       <div class="border-0 rounded-none photo-frame">
-        <img src="/images/photos/herding-pasture-dawn.jpg" alt="{t:photos.herdingPastureAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+        <picture>
+          <source srcset="/images/photos/herding-pasture-dawn.webp" type="image/webp">
+          <img src="/images/photos/herding-pasture-dawn.jpg" alt="{t:photos.herdingPastureAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+        </picture>
       </div>
       <div class="p-5">
         <h2 class="text-[1.05rem]">{t:nav.playground}</h2>
@@ -51,7 +57,10 @@ const pageNoIndex = true
 
     <a href="/how-it-works" class="flex overflow-hidden flex-col no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
       <div class="border-0 rounded-none photo-frame">
-        <img src="/images/photos/modular-payload-bench.jpg" alt="{t:photos.modularBenchAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+        <picture>
+          <source srcset="/images/photos/modular-payload-bench.webp" type="image/webp">
+          <img src="/images/photos/modular-payload-bench.jpg" alt="{t:photos.modularBenchAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+        </picture>
       </div>
       <div class="p-5">
         <h2 class="text-[1.05rem]">{t:nav.howItWorks}</h2>

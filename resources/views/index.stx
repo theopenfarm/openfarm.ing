@@ -4,16 +4,19 @@ const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.t
 const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
 const diagrams = await import(nodePath.join(process.cwd(), 'app/Support/diagrams.ts'))
 const herding = await import(nodePath.join(process.cwd(), 'app/Support/herding/playground.ts'))
+const herdingI18n = await import(nodePath.join(process.cwd(), 'app/Support/herding/i18n.ts'))
 
-const title = 'Open Farming - drone scouting, automated herding, perimeter security and non-lethal protection'
-const description = 'Explore a demonstration field, drone scouting plans, automated livestock herding, perimeter intruder detection and non-lethal protection workflows.'
+const title = '{t:pageMeta.homeTitle}'
+const description = '{t:pageMeta.homeDesc}'
 const activeNav = ''
 const pagePath = '/'
 
+const serveCtx = typeof globalThis === 'object' ? (globalThis as { __stxServeContext?: { locale?: string } }).__stxServeContext : null
+const activeLocale = herdingI18n.normalizeHerdingLocale(serveCtx?.locale)
 const groups = await catalog.displayFeatureGroups()
 const useCases = await catalog.displayUseCases()
 const report = await catalog.fieldReport()
-const herdingRun = herding.playgroundRun('rotation')
+const herdingRun = herding.playgroundRun('rotation', undefined, activeLocale)
 const herdingSummaryReadings = herdingRun ? herdingRun.readings.slice(0, 3) : []
 
 // The hero map is the real prescription: boundary, tramlines, every detection
@@ -133,15 +136,18 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
   <div class="grid gap-8 lg:gap-10 lg:grid-cols-[1.05fr_1.15fr] lg:items-start mt-10">
     <figure class="m-0">
       <div class="photo-frame">
-        <img
-          src="/images/photos/tractor-prescription-cab.jpg"
-          alt="{t:photos.tractorCabAlt}"
-          width="1344"
-          height="756"
-          loading="lazy"
-          decoding="async"
-          class="aspect-[16/10] object-cover w-full"
-        >
+        <picture>
+          <source srcset="/images/photos/tractor-prescription-cab.webp" type="image/webp">
+          <img
+            src="/images/photos/tractor-prescription-cab.jpg"
+            alt="{t:photos.tractorCabAlt}"
+            width="1344"
+            height="756"
+            loading="lazy"
+            decoding="async"
+            class="aspect-[16/10] object-cover w-full"
+          >
+        </picture>
       </div>
       <figcaption class="mt-3 leading-relaxed text-[0.82rem] text-[var(--text-2)]">
         {t:home.loopPhotoCaption}
@@ -228,15 +234,18 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
 
       <figure class="m-0">
         <div class="shadow-[var(--shadow)] photo-frame">
-          <img
-            src="/images/photos/herding-pasture-dawn.jpg"
-            alt="{t:photos.herdingPastureAlt}"
-            width="1344"
-            height="756"
-            loading="lazy"
-            decoding="async"
-            class="aspect-[16/10] object-cover w-full"
-          >
+          <picture>
+            <source srcset="/images/photos/herding-pasture-dawn.webp" type="image/webp">
+            <img
+              src="/images/photos/herding-pasture-dawn.jpg"
+              alt="{t:photos.herdingPastureAlt}"
+              width="1344"
+              height="756"
+              loading="lazy"
+              decoding="async"
+              class="aspect-[16/10] object-cover w-full"
+            >
+          </picture>
         </div>
         <figcaption class="mt-3 text-[0.8rem] text-[var(--text-2)]">
           {t:home.herdingPhotoCaption}
@@ -372,15 +381,18 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
     <div class="grid gap-6 lg:grid-cols-12 lg:items-stretch mt-9">
       <figure class="flex flex-col lg:col-span-7 m-0">
         <div class="flex-1 photo-frame">
-          <img
-            src="/images/photos/modular-payload-bench.jpg"
-            alt="{t:photos.modularBenchAlt}"
-            width="1344"
-            height="756"
-            loading="lazy"
-            decoding="async"
-            class="aspect-[16/9] object-cover lg:aspect-auto w-full lg:h-full"
-          >
+          <picture>
+            <source srcset="/images/photos/modular-payload-bench.webp" type="image/webp">
+            <img
+              src="/images/photos/modular-payload-bench.jpg"
+              alt="{t:photos.modularBenchAlt}"
+              width="1344"
+              height="756"
+              loading="lazy"
+              decoding="async"
+              class="aspect-[16/9] object-cover lg:aspect-auto w-full lg:h-full"
+            >
+          </picture>
         </div>
       </figure>
 
@@ -443,7 +455,10 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
 
     <article class="overflow-hidden bg-[var(--accent-wash)] border border-[var(--line)] rounded-[10px]">
       <div class="border-[var(--line)] border-0 border-b rounded-none photo-frame">
-        <img src="/images/photos/wildlife-dawn-meadow.jpg" alt="{t:photos.wildlifeMeadowAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+        <picture>
+          <source srcset="/images/photos/wildlife-dawn-meadow.webp" type="image/webp">
+          <img src="/images/photos/wildlife-dawn-meadow.jpg" alt="{t:photos.wildlifeMeadowAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+        </picture>
       </div>
       <div class="p-6">
         <div class="mb-3.5">
@@ -514,15 +529,18 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
 <section class="mx-auto pb-24 px-5 max-w-[1240px] reveal">
   <div class="grid overflow-hidden md:grid-cols-2 border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
     <div class="border-0 rounded-none photo-frame">
-      <img
-        src="/images/photos/dock-field-sunrise.jpg"
-        alt="{t:photos.dockSunriseAlt}"
-        width="1344"
-        height="756"
-        loading="lazy"
-        decoding="async"
-        class="object-cover h-full min-h-[17rem] w-full"
-      >
+      <picture>
+        <source srcset="/images/photos/dock-field-sunrise.webp" type="image/webp">
+        <img
+          src="/images/photos/dock-field-sunrise.jpg"
+          alt="{t:photos.dockSunriseAlt}"
+          width="1344"
+          height="756"
+          loading="lazy"
+          decoding="async"
+          class="object-cover h-full min-h-[17rem] w-full"
+        >
+      </picture>
     </div>
     <div class="flex flex-col justify-center p-8 md:p-11 bg-[var(--panel)]">
       <h2 class="max-w-[18ch] text-[1.75rem] md:text-[2.15rem]">{t:home.closeTitle}</h2>
