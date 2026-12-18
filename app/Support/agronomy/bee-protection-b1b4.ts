@@ -14,6 +14,7 @@ export interface BeeProtectionInput {
   applicationHourLocal24: number
   /** Optional local sunset hour (0-23); defaults to 21 in summer / 20 otherwise. */
   sunsetHourLocal24?: number
+  isAfterEveningBeeFlight?: boolean
   tankMixContainsPyrethroid: boolean
   tankMixContainsAzoleFungicide: boolean
 }
@@ -39,6 +40,7 @@ export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtect
     && Number.isFinite(input.applicationHourLocal24)
     && input.applicationHourLocal24 >= 0
     && input.applicationHourLocal24 < 24
+    && (input.sunsetHourLocal24 == null || (Number.isFinite(input.sunsetHourLocal24) && input.sunsetHourLocal24 >= 0 && input.sunsetHourLocal24 < 24))
 
   if (!validClass || !validHour) {
     return {
@@ -77,9 +79,9 @@ export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtect
   else if (effectiveBeeClass === 'B2' && beesForagingSite) {
     // B2 may only be applied after daily bee flight ends (after sunset) until 23:00 local time
     const sunsetHour = typeof input.sunsetHourLocal24 === 'number' && Number.isFinite(input.sunsetHourLocal24)
-      ? Math.max(18, Math.min(22.5, input.sunsetHourLocal24))
-      : 21
-    const inEveningWindow = input.applicationHourLocal24 >= sunsetHour && input.applicationHourLocal24 < 23
+      ? Math.max(18, input.sunsetHourLocal24)
+      : input.isAfterEveningBeeFlight === true ? 18 : 21
+    const inEveningWindow = input.isAfterEveningBeeFlight !== false && input.applicationHourLocal24 >= sunsetHour && input.applicationHourLocal24 < 23
     allowedWindow = `After daily bee flight ends (>= ${sunsetHour}:00 sunset) until 23:00 local time only`
     if (!inEveningWindow) {
       applicationPermitted = false

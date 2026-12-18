@@ -66,8 +66,8 @@ export function evaluateCopperFungicideCap(input: CopperFungicideCapInput): Copp
     : 4.0
   const sevenYearCapKgCuHa = input.scheme === 'bioland_demeter' ? annualCapKgCuHa * 7 : 28.0
 
-  const projectedAnnualKgCuHa = Number((input.currentYearAppliedKgCuHa + input.plannedNextPassKgCuHa).toFixed(2))
-  const projectedSevenYearKgCuHa = Number((input.priorSixYearsAppliedKgCuHa + projectedAnnualKgCuHa).toFixed(2))
+  const projectedAnnualKgCuHa = input.currentYearAppliedKgCuHa + input.plannedNextPassKgCuHa
+  const projectedSevenYearKgCuHa = input.priorSixYearsAppliedKgCuHa + projectedAnnualKgCuHa
   const remainingAnnualAllowanceKgCuHa = Number(Math.max(0, annualCapKgCuHa - input.currentYearAppliedKgCuHa).toFixed(2))
   const remainingSevenYearAllowanceKgCuHa = Number(Math.max(0, sevenYearCapKgCuHa - input.priorSixYearsAppliedKgCuHa - input.currentYearAppliedKgCuHa).toFixed(2))
 

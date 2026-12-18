@@ -106,11 +106,12 @@ export const BeeProtectionAction = new Action({
     const body = getBody(request)
     const data = evaluateBeeProtectionB1B4({
       parcelName: String(body.parcelName ?? 'Raps-Blueten-1'),
-      productBeeClass: (body.productBeeClass ?? 'B4') as BeeHazardClass,
+      productBeeClass: body.productBeeClass as BeeHazardClass,
       cropFlowering: Boolean(body.cropFlowering),
       floweringWeedsPresent: Boolean(body.floweringWeedsPresent),
       aphidHoneydewPresent: Boolean(body.aphidHoneydewPresent),
-      applicationHourLocal24: Number(body.applicationHourLocal24 ?? 21),
+      applicationHourLocal24: body.applicationHourLocal24,
+      isAfterEveningBeeFlight: body.isAfterEveningBeeFlight,
       tankMixContainsPyrethroid: Boolean(body.tankMixContainsPyrethroid),
       tankMixContainsAzoleFungicide: Boolean(body.tankMixContainsAzoleFungicide),
       sunsetHourLocal24: body.sunsetHourLocal24 !== undefined ? Number(body.sunsetHourLocal24) : undefined,

@@ -1,3 +1,4 @@
+import { evaluateBeeProtectionB1B4 } from './bee-protection-b1b4'
 import { toSafeCsv } from '../interoperability'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 
@@ -75,7 +76,7 @@ export function evaluateDeltaTSprayWindow(airTempC: number, relativeHumidityPerc
   }
 }
 
-export type BeeHazardClass = 'B1' | 'B2' | 'B4'
+export type BeeHazardClass = 'B1' | 'B2' | 'B3' | 'B4'
 
 export interface BeeProtectionInput {
   beeClass: BeeHazardClass
@@ -83,6 +84,9 @@ export interface BeeProtectionInput {
   floweringWeedsInField: boolean
   localHour24: number
   isAfterEveningBeeFlight?: boolean
+  sunsetHourLocal24?: number
+  tankMixContainsPyrethroid?: boolean
+  tankMixContainsAzoleFungicide?: boolean
 }
 
 export interface BeeProtectionVerdict {
@@ -94,76 +98,32 @@ export interface BeeProtectionVerdict {
 }
 
 export function evaluateBeeProtectionGate(input: BeeProtectionInput): BeeProtectionVerdict {
-  const validClasses: readonly BeeHazardClass[] = ['B1', 'B2', 'B4']
-  if (!validClasses.includes(input.beeClass)) {
-    return {
-      allowed: false,
-      beeClass: 'B1',
-      regulation: 'Bienenschutzverordnung (BienSchV)',
-      recommendedWindow: 'Prohibited until valid BVL bee hazard class (B1/B2/B4) is verified',
-      reason: `BienSchV fail-closed block: unrecognized bee hazard class "${String(input.beeClass)}".`,
-    }
-  }
-  if (!Number.isFinite(input.localHour24) || input.localHour24 < 0 || input.localHour24 >= 24) {
-    return {
-      allowed: false,
-      beeClass: input.beeClass,
-      regulation: 'Bienenschutzverordnung (BienSchV)',
-      recommendedWindow: 'Provide valid local hour (0-23)',
-      reason: 'BienSchV fail-closed block: invalid localHour24 value.',
-    }
-  }
-
-  const activeFlowers = input.cropFloweringOrHoneydew || input.floweringWeedsInField
-  // BienSchV §2(2): B2 products on flowering crops are strictly limited to post-evening-bee-flight until 23:00 local time
-  const withinStatutoryEveningWindow = input.localHour24 >= 18 && input.localHour24 < 23
-  const afterBeeFlight = input.isAfterEveningBeeFlight !== undefined
-    ? (input.isAfterEveningBeeFlight && withinStatutoryEveningWindow)
-    : (input.localHour24 >= 20 && input.localHour24 < 23)
-
-  if (input.beeClass === 'B4') {
-    return {
-      allowed: true,
-      beeClass: 'B4',
-      regulation: 'Bienenschutzverordnung (BienSchV)',
-      recommendedWindow: 'Any compliant weather window',
-      reason: 'B4 classification (non-hazardous to bees at registered rate).',
-    }
-  }
-
-  if (input.beeClass === 'B1' && activeFlowers) {
-    return {
-      allowed: false,
-      beeClass: 'B1',
-      regulation: 'Bienenschutzverordnung (BienSchV)',
-      recommendedWindow: 'Prohibited while flowering crop or flowering weeds are present',
-      reason: 'BienSchV hard block: B1 bee-hazardous product cannot be applied to flowering crops, honeydew stands, or flowering weeds.',
-    }
-  }
-
-  if (input.beeClass === 'B2' && activeFlowers && !afterBeeFlight) {
-    return {
-      allowed: false,
-      beeClass: 'B2',
-      regulation: 'Bienenschutzverordnung (BienSchV)',
-      recommendedWindow: 'After daily bee flight (post-sunset until 23:00 local time)',
-      reason: 'BienSchV daytime block: B2 product on flowering stand is only permitted after evening bee flight ends (up to 23:00).',
-    }
-  }
-
+  const result = evaluateBeeProtectionB1B4({
+    parcelName: '',
+    productBeeClass: input.beeClass,
+    cropFlowering: input.cropFloweringOrHoneydew,
+    floweringWeedsPresent: input.floweringWeedsInField,
+    aphidHoneydewPresent: false,
+    applicationHourLocal24: input.localHour24,
+    isAfterEveningBeeFlight: input.isAfterEveningBeeFlight,
+    sunsetHourLocal24: input.sunsetHourLocal24,
+    tankMixContainsPyrethroid: input.tankMixContainsPyrethroid === true,
+    tankMixContainsAzoleFungicide: input.tankMixContainsAzoleFungicide === true,
+  })
   return {
-    allowed: true,
-    beeClass: input.beeClass,
+    allowed: result.applicationPermitted,
+    beeClass: result.effectiveBeeClass,
     regulation: 'Bienenschutzverordnung (BienSchV)',
-    recommendedWindow: activeFlowers ? 'Post-sunset evening window (until 23:00)' : 'Standard weather window',
-    reason: activeFlowers
-      ? `${input.beeClass} application permitted inside post-bee-flight evening window.`
-      : `${input.beeClass} application permitted because neither flowering crop nor flowering weeds are present.`,
+    recommendedWindow: result.allowedWindow,
+    reason: [...result.violations, ...result.recommendations].join(' '),
   }
 }
 
 export interface SprayJournalEntry {
   entryId: string
+  mapId?: number
+  revision?: string
+  operatorId?: number
   appliedAt: string
   fieldName: string
   crop: string
@@ -183,10 +143,12 @@ export function buildSprayJournal(
   farmName: string,
   entries: readonly SprayJournalEntry[],
   now = new Date(),
+  interval?: { from: string, until: string, sourceCount: number },
 ) {
   const core = {
     standard: 'PflSchG §11 / EU 1107/2009 Art. 67',
     retentionYears: 3,
+    ...(interval ? { interval } : {}),
     farmName,
     generatedAt: now.toISOString(),
     entryCount: entries.length,
@@ -209,7 +171,7 @@ export function buildSprayJournal(
       'wind_ms',
       'delta_t_c',
       'waterway_buffer_m',
-      'statutory_retain_until',
+      'statutory_retain_until', 'map_id', 'revision', 'operator_id',
     ],
     entries.map(e => [
       e.entryId,
@@ -225,7 +187,7 @@ export function buildSprayJournal(
       e.windSpeedMs,
       e.deltaTC,
       e.waterwayBufferM,
-      e.retainUntil,
+      e.retainUntil, e.mapId ?? '', e.revision ?? '', e.operatorId ?? '',
     ]),
   )
 

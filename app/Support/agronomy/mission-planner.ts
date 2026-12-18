@@ -15,6 +15,7 @@ export interface MissionSplitInput {
   coverageRateHaPerMin: number
   minBatteryReservePercent?: number
   refillTurnaroundMinutes?: number
+  returnMinutes?: number
 }
 
 export interface MissionSortie {
@@ -28,6 +29,10 @@ export interface MissionSortie {
 
 export interface MissionSplitPlan {
   fieldName: string
+  requestedHectares: number
+  requestedVolumeL: number
+  unplannedVolumeL: number
+  returnMinutes: number
   totalTreatedHectares: number
   totalTankVolumeL: number
   sortieCount: number
@@ -40,64 +45,52 @@ export interface MissionSplitPlan {
 }
 
 export function planMultiSortieMission(input: MissionSplitInput): MissionSplitPlan {
-  const safeNum = (v: number | undefined, fallback: number, min: number, max?: number): number => {
-    if (typeof v !== 'number' || !Number.isFinite(v))
-      return fallback
-    const lo = Math.max(min, v)
-    return max !== undefined ? Math.min(max, lo) : lo
-  }
-  const treatedHa = safeNum(input.treatedHectares, 0.05, 0.05)
-  const rateL = safeNum(input.applicationRateLPerHa, 20, 0.5)
-  const tankL = safeNum(input.tankCapacityL, 30, 2)
-  const enduranceMin = safeNum(input.batteryEnduranceMinutes, 18, 8)
-  const haPerMin = safeNum(input.coverageRateHaPerMin, 0.22, 0.05)
-  const minReservePct = safeNum(input.minBatteryReservePercent, 25, 25, 45)
-  const turnaroundMin = safeNum(input.refillTurnaroundMinutes, 5, 2)
-
-  const usableFlightMin = enduranceMin * ((100 - minReservePct) / 100)
-  const maxHaByBattery = usableFlightMin * haPerMin
-  const maxHaByTank = tankL / rateL
-  const maxHaPerSortie = Math.max(0.05, Math.min(maxHaByBattery, maxHaByTank))
-  const limitingFactor: 'tank' | 'battery' = maxHaByTank <= maxHaByBattery ? 'tank' : 'battery'
+  const { treatedHectares, applicationRateLPerHa: rate, tankCapacityL: tank,
+    batteryEnduranceMinutes: endurance, coverageRateHaPerMin: coverage,
+    refillTurnaroundMinutes: turnaround = 5, returnMinutes = 2 } = input
+  const reserve = Math.max(25, input.minBatteryReservePercent ?? 25)
+  if (![treatedHectares, rate, tank, endurance, coverage, treatedHectares * rate, returnMinutes].every(v => Number.isFinite(v) && v > 0)
+    || !Number.isFinite(turnaround) || turnaround < 0 || !Number.isFinite(reserve) || reserve >= 100)
+    throw new RangeError('Supply positive finite hardware limits, area, rate and return time, and a reserve below 100%.')
+  const batteryArea = (endurance * (1 - reserve / 100) - returnMinutes) * coverage
+  const tankArea = tank / rate
+  const capacity = Math.min(batteryArea, tankArea)
+  if (!(capacity > 0) || !Number.isFinite(capacity))
+    throw new RangeError('No application time remains after return flight and battery reserve.')
 
   const sorties: MissionSortie[] = []
-  let remainingHa = treatedHa
-  let index = 1
-
-  while (remainingHa > 1e-6 && index <= 200) {
-    const ha = Math.min(remainingHa, maxHaPerSortie)
-    const roundedHa = Math.round(ha * 1000) / 1000
-    const loadL = Math.round(roundedHa * rateL * 100) / 100
-    const flightMin = Math.round((roundedHa / haPerMin) * 10) / 10
-    const batteryUsedPct = (flightMin / enduranceMin) * 100
-    const landingReserve = Math.round(Math.max(minReservePct, 100 - batteryUsedPct) * 10) / 10
-
+  const needed = Math.ceil(treatedHectares / capacity)
+  for (let index = 0; index < Math.min(200, needed); index++) {
+    const hectares = Math.min(capacity, treatedHectares - index * capacity)
+    if (hectares <= 0)
+      break
+    const flightMinutes = hectares / coverage + returnMinutes
     sorties.push({
-      sortieNumber: index,
-      hectares: roundedHa,
-      tankLoadL: Math.min(tankL, loadL),
-      flightMinutes: flightMin,
-      estimatedLandingReservePercent: landingReserve,
-      limitingFactor,
+      sortieNumber: index + 1,
+      hectares,
+      tankLoadL: hectares * rate,
+      flightMinutes,
+      estimatedLandingReservePercent: Number((100 * (1 - flightMinutes / endurance)).toFixed(10)),
+      limitingFactor: tankArea <= batteryArea ? 'tank' : 'battery',
     })
-
-    remainingHa = Math.max(0, remainingHa - ha)
-    index += 1
   }
-
-  const totalFlightMinutes = Math.round(sorties.reduce((acc, s) => acc + s.flightMinutes, 0) * 10) / 10
-  const totalElapsedMinutes = Math.round((totalFlightMinutes + Math.max(0, sorties.length - 1) * turnaroundMin) * 10) / 10
-  const sortiesTruncated = remainingHa > 1e-6
-
+  const totalFlightMinutes = sorties.reduce((sum, s) => sum + s.flightMinutes, 0)
+  const unplannedHectares = Math.max(0, treatedHectares - sorties.length * capacity)
+  const totalTreatedHectares = treatedHectares - unplannedHectares
   return {
     fieldName: input.fieldName,
-    totalTreatedHectares: Math.round(treatedHa * 100) / 100,
-    totalTankVolumeL: Math.round(treatedHa * rateL * 100) / 100,
+    requestedHectares: treatedHectares,
+    requestedVolumeL: treatedHectares * rate,
+    returnMinutes,
+    totalTreatedHectares,
+    totalTankVolumeL: totalTreatedHectares * rate,
     sortieCount: sorties.length,
     totalFlightMinutes,
-    totalElapsedMinutes,
-    minBatteryReservePercent: minReservePct,
-    ...(sortiesTruncated ? { sortiesTruncated: true, unplannedHectares: Math.round(remainingHa * 100) / 100 } : {}),
+    totalElapsedMinutes: totalFlightMinutes + Math.max(0, sorties.length - 1) * turnaround,
+    minBatteryReservePercent: reserve,
+    sortiesTruncated: unplannedHectares > 0,
+    unplannedHectares,
+    unplannedVolumeL: unplannedHectares * rate,
     sorties,
   }
 }

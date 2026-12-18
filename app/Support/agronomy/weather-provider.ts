@@ -10,6 +10,8 @@ import { evaluateWeatherWindow } from './sustainability'
 
 export interface FieldWeatherSnapshot {
   source: 'open-meteo-dwd' | 'offline-fallback'
+  operational: boolean
+  observedAt?: string
   latitude: number
   longitude: number
   fetchedAt: string
@@ -68,6 +70,7 @@ export function buildDeterministicFallbackWeather(latitude: number, longitude: n
   const deltaT = evaluateDeltaTSprayWindow(airTempC, rh)
   return {
     source: 'offline-fallback',
+    operational: false,
     latitude,
     longitude,
     fetchedAt: now.toISOString(),
@@ -77,17 +80,11 @@ export function buildDeterministicFallbackWeather(latitude: number, longitude: n
     gustSpeedMs,
     precipitationMmH,
     cloudCoverOctas,
-    deltaT,
-    flightWindow: evaluateWeatherWindow({
-      windSpeedMs,
-      gustSpeedMs,
-      rainMmH: precipitationMmH,
-      temperatureC: airTempC,
-      humidityPercent: rh,
-      dewPointC: airTempC - 4,
-      visibilityM: 8000,
-      inversionPresent: deltaT.band === 'inversion_drift_risk',
-    }),
+    deltaT: { ...deltaT, sprayPermitted: false, advisory: 'Illustrative weather only.' },
+    flightWindow: {
+      scoutingPermitted: false, sprayingPermitted: false, herdingPermitted: false, ofr1GroundPermitted: false,
+      thiHeatIndex: Number.NaN, reasons: ['Live observations unavailable. Sample weather cannot clear dispatch.'],
+    },
     frostRisk: assessFrostInversionRisk({
       airTempAt1_5mC: airTempC,
       inversionTempAt15mC: airTempC + (isNight ? 1.2 : -0.4),
@@ -128,37 +125,43 @@ export async function fetchFieldWeather(
   const timer = setTimeout(() => controller.abort(), 3_000)
 
   try {
-    const url = `https://api.open-meteo.com/v1/dwd-icon?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover&wind_speed_unit=ms`
+    const url = `https://api.open-meteo.com/v1/dwd-icon?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover,visibility,dew_point_2m&timezone=GMT&wind_speed_unit=ms`
     const fetcher = options.fetchImpl ?? fetch
     const res = await fetcher(url, { signal: controller.signal, headers: { Accept: 'application/json' } })
     if (!res.ok)
       throw new Error(`Open-Meteo HTTP ${res.status}`)
 
-    const json = await res.json() as { current?: Record<string, number> }
-    const cur = json.current ?? {}
-    const finiteOr = (raw: unknown, fallback: number, min?: number, max?: number): number => {
-      const n = Number(raw)
-      if (!Number.isFinite(n))
-        return fallback
-      let clamped = n
-      if (min !== undefined) clamped = Math.max(min, clamped)
-      if (max !== undefined) clamped = Math.min(max, clamped)
-      return clamped
+    const json = await res.json() as { current: Record<string, unknown>, current_units: Record<string, string>, utc_offset_seconds: number }
+    const cur = json.current
+    const units = json.current_units
+    const read = (key: string, unit: string, min: number, max: number): number => {
+      const value = cur[key]
+      if (units[key] !== unit || typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max)
+        throw new Error(`Invalid weather observation: ${key}`)
+      return value
     }
-    const airTempC = finiteOr(cur.temperature_2m, 14, -60, 60)
-    const rh = finiteOr(cur.relative_humidity_2m, 60, 0, 100)
-    const windSpeedMs = finiteOr(cur.wind_speed_10m, 3, 0, 100)
-    const gustSpeedMs = finiteOr(cur.wind_gusts_10m, windSpeedMs + 1.5, windSpeedMs, 120)
-    const precipitationMmH = finiteOr(cur.precipitation, 0, 0, 500)
-    const cloudCoverOctas = Math.round((finiteOr(cur.cloud_cover, 40, 0, 100) / 100) * 8)
+    const observed = Date.parse(`${cur.time}Z`)
+    const age = now.getTime() - observed
+    if (units.time !== 'iso8601' || json.utc_offset_seconds !== 0 || !Number.isFinite(age) || age < 0 || age >= 30 * 60000)
+      throw new Error('Missing or stale weather timestamp.')
+    const interval = read('interval', 'seconds', 1, 3600)
+    const airTempC = read('temperature_2m', '°C', -90, 65)
+    const rh = read('relative_humidity_2m', '%', 0, 100)
+    const windSpeedMs = read('wind_speed_10m', 'm/s', 0, 100)
+    const gustSpeedMs = read('wind_gusts_10m', 'm/s', 0, 120)
+    const precipitationMmH = read('precipitation', 'mm', 0, 500) * 3600 / interval
+    const cloudCoverOctas = Math.round(read('cloud_cover', '%', 0, 100) * 0.08)
+    const visibilityM = read('visibility', 'm', 0, 1000000)
+    const dewPointC = read('dew_point_2m', '°C', -100, 65)
 
     cbFailures = 0
     cbOpenUntilMs = 0
 
     const deltaT = evaluateDeltaTSprayWindow(airTempC, rh)
-    const dewPointC = airTempC - ((100 - rh) / 5)
     const snapshot: FieldWeatherSnapshot = {
       source: 'open-meteo-dwd',
+      operational: true,
+      observedAt: new Date(observed).toISOString(),
       latitude: lat,
       longitude: lon,
       fetchedAt: now.toISOString(),
@@ -176,18 +179,18 @@ export async function fetchFieldWeather(
         temperatureC: airTempC,
         humidityPercent: rh,
         dewPointC,
-        visibilityM: 10000,
+        visibilityM,
         inversionPresent: deltaT.band === 'inversion_drift_risk',
       }),
       frostRisk: assessFrostInversionRisk({
         airTempAt1_5mC: airTempC,
         inversionTempAt15mC: airTempC + (cloudCoverOctas <= 2 ? 1.8 : 0.2),
-        dewPointC: airTempC - ((100 - rh) / 5),
+        dewPointC,
         windSpeedMs,
         cloudCoverOctas,
       }),
     }
-    setWeatherCache(key, { expiresAtMs: now.getTime() + 15 * 60_000, snapshot })
+    setWeatherCache(key, { expiresAtMs: Math.min(observed + 30 * 60000, now.getTime() + 15 * 60_000), snapshot })
     return snapshot
   }
   catch {
@@ -195,7 +198,6 @@ export async function fetchFieldWeather(
     if (cbFailures >= 3)
       cbOpenUntilMs = now.getTime() + 5 * 60_000
     const fallback = buildDeterministicFallbackWeather(lat, lon, now)
-    setWeatherCache(key, { expiresAtMs: now.getTime() + 60_000, snapshot: fallback })
     return fallback
   }
   finally {
