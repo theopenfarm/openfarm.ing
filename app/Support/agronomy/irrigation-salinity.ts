@@ -1,0 +1,81 @@
+/**
+ * FAO-29 Irrigation Water Salinity (SAR / ECw), Leaching Fraction (LF)
+ * & Drip-Emitter Fouling Guard.
+ */
+
+export interface IrrigationSalinityInput {
+  ecwDsPerM: number
+  naMeqPerL: number
+  caMeqPerL: number
+  mgMeqPerL: number
+  cropThresholdEceDsPerM: number
+  waterPh: number
+  ironMgPerL: number
+  bicarbonateMeqPerL: number
+  suspendedSolidsMgPerL: number
+}
+
+export interface IrrigationSalinityEvaluation {
+  sar: number
+  infiltrationRisk: 'none' | 'moderate' | 'severe'
+  requiredLeachingFractionPct: number
+  emitterFoulingRisk: 'low' | 'moderate' | 'severe'
+  overallStatus: 'safe' | 'caution' | 'restricted'
+  recommendations: string[]
+}
+
+export function evaluateIrrigationSalinity(input: IrrigationSalinityInput): IrrigationSalinityEvaluation {
+  const caMg = Math.max(0.05, input.caMeqPerL + input.mgMeqPerL)
+  const sar = Number((input.naMeqPerL / Math.sqrt(caMg / 2)).toFixed(2))
+  const recommendations: string[] = []
+
+  // FAO-29 Table 1 infiltration hazard matrix (SAR vs ECw)
+  let infiltrationRisk: IrrigationSalinityEvaluation['infiltrationRisk'] = 'none'
+  if ((sar <= 3 && input.ecwDsPerM < 0.2) || (sar > 3 && sar <= 6 && input.ecwDsPerM < 0.3) || (sar > 6 && sar <= 12 && input.ecwDsPerM < 0.5) || (sar > 12 && input.ecwDsPerM < 1.3)) {
+    infiltrationRisk = 'severe'
+    recommendations.push(`Severe soil crusting/infiltration hazard (SAR ${sar}, ECw ${input.ecwDsPerM} dS/m): apply gypsum (CaSO4) amendment.`)
+  }
+  else if ((sar <= 3 && input.ecwDsPerM < 0.7) || (sar > 3 && sar <= 6 && input.ecwDsPerM < 1.2) || (sar > 6 && sar <= 12 && input.ecwDsPerM < 1.9) || (sar > 12 && input.ecwDsPerM < 2.9)) {
+    infiltrationRisk = 'moderate'
+    recommendations.push(`Moderate infiltration hazard (SAR ${sar}, ECw ${input.ecwDsPerM} dS/m): monitor topsoil permeability.`)
+  }
+
+  // Rhoades / FAO-29 Leaching Requirement: LR = ECw / (5 * ECe - ECw)
+  const denom = Math.max(0.2, 5 * input.cropThresholdEceDsPerM - input.ecwDsPerM)
+  const requiredLeachingFractionPct = Number(Math.min(60, Math.max(0, (input.ecwDsPerM / denom) * 100)).toFixed(1))
+  if (requiredLeachingFractionPct >= 15) {
+    recommendations.push(`Schedule ${requiredLeachingFractionPct}% leaching fraction irrigation volume to prevent root-zone salt buildup.`)
+  }
+
+  // Drip emitter clogging hazard (iron, CaCO3 scaling at high pH/bicarbonate, suspended solids)
+  let foulingScore = 0
+  if (input.ironMgPerL >= 1.5) foulingScore += 2
+  else if (input.ironMgPerL >= 0.2) foulingScore += 1
+  if (input.waterPh >= 8.0 && input.bicarbonateMeqPerL >= 3.0) foulingScore += 2
+  else if (input.waterPh >= 7.5 && input.bicarbonateMeqPerL >= 1.5) foulingScore += 1
+  if (input.suspendedSolidsMgPerL >= 100) foulingScore += 2
+  else if (input.suspendedSolidsMgPerL >= 50) foulingScore += 1
+
+  let emitterFoulingRisk: IrrigationSalinityEvaluation['emitterFoulingRisk'] = 'low'
+  if (foulingScore >= 3) {
+    emitterFoulingRisk = 'severe'
+    recommendations.push('Severe drip-emitter clogging risk: add 120-mesh disc filtration, iron oxidation basin, and nitric/phosphoric acid flush.')
+  }
+  else if (foulingScore >= 1) {
+    emitterFoulingRisk = 'moderate'
+    recommendations.push('Moderate drip-emitter clogging risk: schedule periodic lateral flushing and check filter differential pressure.')
+  }
+
+  const overallStatus: IrrigationSalinityEvaluation['overallStatus'] = infiltrationRisk === 'severe' || emitterFoulingRisk === 'severe' || requiredLeachingFractionPct >= 30
+    ? 'restricted'
+    : (infiltrationRisk === 'moderate' || emitterFoulingRisk === 'moderate' || requiredLeachingFractionPct >= 12 ? 'caution' : 'safe')
+
+  return {
+    sar,
+    infiltrationRisk,
+    requiredLeachingFractionPct,
+    emitterFoulingRisk,
+    overallStatus,
+    recommendations,
+  }
+}

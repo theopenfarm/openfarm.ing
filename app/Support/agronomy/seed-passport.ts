@@ -1,0 +1,83 @@
+/**
+ * EU Plant Passport (Regulation (EU) 2016/2031) & Seed-Lot Purity Guard.
+ *
+ * Validates mandatory Part A/B/C/D passport fields, Z-Saatgut vs. farm-saved
+ * Nachbau declarations, Pure Live Seed (PLS) rate adjustments, and quarantine
+ * pest holds (Xylella, Ralstonia, Clavibacter).
+ */
+
+export interface SeedPassportInput {
+  botanicalName: string // Part A
+  memberStateRegistration: string // Part B (e.g. DE-BY-10428)
+  traceabilityLotCode: string // Part C
+  originCountryIso2: string // Part D
+  seedCategory: 'z_saatgut' | 'basis_saatgut' | 'nachbau_farm_saved'
+  germinationPct: number
+  purityPct: number
+  nominalTkwGrams: number
+  measuredTkwGrams: number
+  targetPlantsPerM2: number
+  quarantinePestFlags?: string[]
+  stvNachbauDeclared?: boolean
+}
+
+export interface SeedPassportEvaluation {
+  passportValid: boolean
+  quarantineClear: boolean
+  nachbauCompliant: boolean
+  pureLiveSeedPct: number
+  tkwDriftPct: number
+  adjustedSeedingRateKgPerHa: number
+  issues: string[]
+}
+
+const QUARANTINE_PESTS = ['xylella', 'ralstonia', 'clavibacter', 'synchytrium', 'globodera']
+
+export function evaluateSeedPassport(input: SeedPassportInput): SeedPassportEvaluation {
+  const issues: string[] = []
+  const partAOk = input.botanicalName.trim().length >= 4
+  const partBOk = /^[A-Z]{2}-[A-Z0-9-]{3,24}$/.test(input.memberStateRegistration.trim().toUpperCase())
+  const partCOk = input.traceabilityLotCode.trim().length >= 4
+  const partDOk = /^[A-Z]{2}$/.test(input.originCountryIso2.trim().toUpperCase())
+
+  if (!partAOk) issues.push('Missing EU Plant Passport Part A (botanical name).')
+  if (!partBOk) issues.push('Invalid EU Plant Passport Part B (ISO member state + operator registration code).')
+  if (!partCOk) issues.push('Missing EU Plant Passport Part C (traceability lot code).')
+  if (!partDOk) issues.push('Invalid EU Plant Passport Part D (ISO-2 country of origin).')
+
+  const passportValid = partAOk && partBOk && partCOk && partDOk
+
+  const flaggedPests = (input.quarantinePestFlags ?? []).filter(flag =>
+    QUARANTINE_PESTS.some(p => flag.toLowerCase().includes(p)),
+  )
+  const quarantineClear = flaggedPests.length === 0
+  if (!quarantineClear) {
+    issues.push(`Quarantine pest holdback triggered (${flaggedPests.join(', ')}): planting prohibited under EU Reg. 2016/2031.`)
+  }
+
+  const nachbauCompliant = input.seedCategory !== 'nachbau_farm_saved' || Boolean(input.stvNachbauDeclared)
+  if (!nachbauCompliant) {
+    issues.push('Farm-saved seed (Nachbau) requires STV / Sortenschutz declaration before sowing.')
+  }
+
+  const germ = Math.max(10, Math.min(100, input.germinationPct))
+  const purity = Math.max(50, Math.min(100, input.purityPct))
+  const pureLiveSeedPct = Number(((germ * purity) / 100).toFixed(1))
+  if (germ < 85) {
+    issues.push(`Low seed germination (${germ}%) below standard 85% cereal/crop threshold.`)
+  }
+
+  const tkwDriftPct = Number((((input.measuredTkwGrams - input.nominalTkwGrams) / Math.max(1, input.nominalTkwGrams)) * 100).toFixed(1))
+  // Seeding rate (kg/ha) = (targetPlantsPerM2 * TKW_g) / (PLS_pct)
+  const adjustedSeedingRateKgPerHa = Number(((input.targetPlantsPerM2 * input.measuredTkwGrams) / Math.max(10, pureLiveSeedPct)).toFixed(1))
+
+  return {
+    passportValid,
+    quarantineClear,
+    nachbauCompliant,
+    pureLiveSeedPct,
+    tkwDriftPct,
+    adjustedSeedingRateKgPerHa,
+    issues,
+  }
+}
