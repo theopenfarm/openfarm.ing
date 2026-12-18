@@ -95,6 +95,8 @@ export function validateAgronomicSafetyClamps(input: PrescriptionSafetyInput): P
   }
 
   const boundedZones = Array.isArray(input.zones) ? input.zones.slice(0, MAX_PRESCRIPTION_ZONES) : []
+  const ids = new Set<string>()
+  const unit = input.productKind === 'nitrogen_fertiliser' ? 'kg_n_ha' : input.productKind === 'plant_protection' ? 'l_ha' : 'kg_ha'
   let hasNitrateZone = false
 
   for (let i = 0; i < boundedZones.length; i++) {
@@ -104,6 +106,12 @@ export function validateAgronomicSafetyClamps(input: PrescriptionSafetyInput): P
       continue
     }
     const zoneLabel = String(zone.zoneId ?? `#${i + 1}`)
+    if (typeof zone.zoneId !== 'string' || !zone.zoneId.trim() || ids.has(zone.zoneId.trim()) || /[\x00-\x1F]/.test(zone.zoneId))
+      violations.push(`Zone #${i + 1} requires a unique nonblank identifier.`)
+    else
+      ids.add(zone.zoneId.trim())
+    if (zone.unit !== unit)
+      violations.push(`Zone ${zoneLabel}: ${input.productKind} requires ${unit}.`)
     if (zone.nitrateVulnerableZone) hasNitrateZone = true
 
     if (typeof zone.ratePerHa !== 'number' || !Number.isFinite(zone.ratePerHa) || zone.ratePerHa < 0) {

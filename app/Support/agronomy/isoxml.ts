@@ -2,6 +2,7 @@ import type { PrescriptionProductKind, PrescriptionSafetyVerdict, PrescriptionZo
 import { createPrivateKey, createPublicKey } from 'node:crypto'
 import { generateC2KeyPair } from '../security/c2-integrity'
 import { isProductionEnv } from '../security/key-material'
+import { prescriptionGeometry } from './prescription-geometry'
 import { signIsoxmlPrescription, validateAgronomicSafetyClamps } from './prescriptions'
 
 /**
@@ -30,6 +31,11 @@ export interface IsoxmlPrescriptionRequest {
   aerialSprayExemptionRef?: string | null
   hopperPayloadKg?: number
   seasonNitrogenAppliedKgHa?: number
+  fieldBoundary?: [number, number][]
+  excludedRings?: [number, number][][]
+  fieldHectares?: number
+  nitrogenFraction?: number
+  revision?: string
   zones: Array<PrescriptionZone & {
     polygon?: [number, number][]
     areaHa?: number
@@ -77,27 +83,23 @@ export function generateSignedIsoxmlBundle(
       },
     }
   }
-  for (const zone of input.zones) {
-    if (zone.polygon && zone.polygon.length > 0) {
-      const badCoord = zone.polygon.some(pt =>
-        !Array.isArray(pt) || pt.length < 2
-        || !Number.isFinite(pt[0]) || pt[0] < -180 || pt[0] > 180
-        || !Number.isFinite(pt[1]) || pt[1] < -90 || pt[1] > 90,
-      )
-      if (badCoord) {
-        return {
-          ok: false,
-          safety: {
-            ...safety,
-            allowed: false,
-            violations: [...safety.violations, `Zone ${zone.zoneId}: polygon contains non-finite or out-of-range WGS-84 coordinates.`],
-          },
-        }
-      }
-    }
-  }
   if (!safety.allowed)
     return { ok: false, safety }
+  const refuse = (message: string) => ({ ok: false as const, safety: { ...safety, allowed: false, violations: [message] } })
+  const geometryError = prescriptionGeometry(input)
+  if (geometryError)
+    return refuse(geometryError)
+  const nitrogen = input.productKind === 'nitrogen_fertiliser'
+  const fraction = nitrogen ? input.nitrogenFraction : 1
+  if (!fraction || !Number.isFinite(fraction) || fraction <= 0 || fraction > 1 || (nitrogen && input.seasonNitrogenAppliedKgHa == null))
+    return refuse('Record seasonal nitrogen and the fertiliser nitrogen mass fraction.')
+  // ISOBUS dictionary DDI 1 uses 0.01 mm³/m² per bit, DDI 6 uses 1 mg/m².
+  // A controller dispenses product mass, not elemental nitrogen.
+  const liquid = input.productKind === 'plant_protection'
+  const ddi = liquid ? '0001' : '0006'
+  const scale = (liquid ? 10000 : 100) / fraction
+  if (input.zones.some(z => z.ratePerHa * scale > 2147483647 || (z.ratePerHa > 0 && z.ratePerHa * scale < 1)))
+    return refuse('A rate falls outside controller resolution or range.')
 
   const pfdName = escapeXml(input.fieldName)
   const frmName = escapeXml(input.farmName)
@@ -105,8 +107,6 @@ export function generateSignedIsoxmlBundle(
   const cropName = escapeXml(input.crop || 'Arable')
 
   const closeRing = (pts: [number, number][]): [number, number][] => {
-    if (pts.length < 3)
-      return [[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001], [0, 0]]
     const first = pts[0]!
     const last = pts[pts.length - 1]!
     if (first[0] === last[0] && first[1] === last[1])
@@ -115,8 +115,8 @@ export function generateSignedIsoxmlBundle(
   }
 
   const treatmentLines = input.zones.map((zone, idx) => {
-    const rateInt = Math.round(zone.ratePerHa * 100)
-    const closedPoly = closeRing(zone.polygon && zone.polygon.length >= 3 ? zone.polygon : [[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001]])
+    const rateInt = Math.floor(zone.ratePerHa * scale)
+    const closedPoly = closeRing(zone.polygon!)
     const polyPoints = closedPoly
       .map(([lon, lat]) => `        <PNT A="2" C="${lat.toFixed(7)}" D="${lon.toFixed(7)}" />`)
       .join('\n')
@@ -127,7 +127,7 @@ export function generateSignedIsoxmlBundle(
       polyPoints,
       `        </LSG>`,
       `      </PLN>`,
-      `      <PDV A="0006" B="${rateInt}" C="PDT1" />`,
+      `      <PDV A="${ddi}" B="${rateInt}" C="PDT1" />`,
       `    </TZN>`,
     ].join('\n')
   }).join('\n')
@@ -153,6 +153,8 @@ export function generateSignedIsoxmlBundle(
       fieldId: input.fieldId,
       crop: input.crop,
       productKind: input.productKind,
+      revision: input.revision,
+      nitrogenFraction: fraction,
       productName: input.productName,
       generatedAt: now.toISOString(),
     },
@@ -168,7 +170,7 @@ export function generateSignedIsoxmlBundle(
       },
       geometry: {
         type: 'Polygon',
-        coordinates: [closeRing(zone.polygon && zone.polygon.length >= 3 ? zone.polygon : [[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001]])],
+        coordinates: [closeRing(zone.polygon!).map(([x, y]) => [Number(x.toFixed(7)), Number(y.toFixed(7))])],
       },
     })),
   }
