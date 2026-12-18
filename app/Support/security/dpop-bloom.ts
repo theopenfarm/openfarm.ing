@@ -1,0 +1,122 @@
+import { Buffer } from 'node:buffer'
+import { createHash, createPublicKey, verify } from 'node:crypto'
+import { opsKvGet, opsKvSet } from '../sqlite-kv'
+
+/**
+ * RFC 9449 DPoP Sender-Constrained Token Verifier & Compact Island-Mode
+ * Bloom Revocation Snapshot Builder.
+ */
+
+const NS_DPOP_JTI = 'holding_dpop_jti'
+
+function normalizeHtu(rawUrl: string): string {
+  const u = new URL(rawUrl)
+  u.search = ''
+  u.hash = ''
+  return u.toString()
+}
+
+export function verifyHoldingDpopProof(input: {
+  proofJwt: string
+  expectedHtm: string
+  expectedHtu: string
+  accessToken?: string
+  expectedJkt?: string
+  nowSec?: number
+}): { valid: boolean, jkt?: string, jti?: string, reason?: string } {
+  const parts = input.proofJwt.trim().split('.')
+  if (parts.length !== 3) return { valid: false, reason: 'malformed_dpop_jwt' }
+  const [hB64, pB64, sB64] = parts
+
+  let header: { typ?: string, alg?: string, jwk?: { kty: string, crv: string, x: string } }
+  let payload: { jti?: string, htm?: string, htu?: string, iat?: number, ath?: string }
+  try {
+    header = JSON.parse(Buffer.from(hB64!, 'base64url').toString('utf8'))
+    payload = JSON.parse(Buffer.from(pB64!, 'base64url').toString('utf8'))
+  }
+  catch {
+    return { valid: false, reason: 'malformed_dpop_json' }
+  }
+
+  if (header.typ !== 'dpop+jwt' || header.alg !== 'EdDSA' || header.jwk?.kty !== 'OKP' || header.jwk?.crv !== 'Ed25519') {
+    return { valid: false, reason: 'invalid_dpop_header' }
+  }
+
+  let sigOk = false
+  try {
+    const pubKey = createPublicKey({ key: header.jwk as unknown as JsonWebKey, format: 'jwk' })
+    sigOk = verify(null, Buffer.from(`${hB64}.${pB64}`, 'utf8'), pubKey, Buffer.from(sB64!, 'base64url'))
+  }
+  catch {
+    sigOk = false
+  }
+  if (!sigOk) return { valid: false, reason: 'invalid_dpop_signature' }
+
+  const jkt = createHash('sha256')
+    .update(JSON.stringify({ crv: header.jwk.crv, kty: header.jwk.kty, x: header.jwk.x }), 'utf8')
+    .digest('base64url')
+
+  if (input.expectedJkt && jkt !== input.expectedJkt) return { valid: false, jkt, reason: 'jkt_mismatch' }
+  if ((payload.htm ?? '').toUpperCase() !== input.expectedHtm.toUpperCase()) return { valid: false, jkt, reason: 'htm_mismatch' }
+  try {
+    if (normalizeHtu(payload.htu ?? '') !== normalizeHtu(input.expectedHtu)) return { valid: false, jkt, reason: 'htu_mismatch' }
+  }
+  catch {
+    return { valid: false, jkt, reason: 'invalid_htu' }
+  }
+
+  const nowSec = input.nowSec ?? Math.floor(Date.now() / 1000)
+  if (typeof payload.iat !== 'number' || Math.abs(nowSec - payload.iat) > 120) {
+    return { valid: false, jkt, reason: 'iat_out_of_window' }
+  }
+  if (input.accessToken) {
+    const expectedAth = createHash('sha256').update(input.accessToken, 'utf8').digest('base64url')
+    if (payload.ath !== expectedAth) return { valid: false, jkt, reason: 'ath_mismatch' }
+  }
+  if (!payload.jti) return { valid: false, jkt, reason: 'missing_jti' }
+
+  if (opsKvGet<number>(NS_DPOP_JTI, payload.jti) !== null) {
+    return { valid: false, jkt, jti: payload.jti, reason: 'dpop_jti_replay' }
+  }
+  opsKvSet(NS_DPOP_JTI, payload.jti, nowSec, 300)
+  return { valid: true, jkt, jti: payload.jti }
+}
+
+function bloomIndices(item: string, bitCount: number, hashCount: number): number[] {
+  const digest = createHash('sha256').update(item.trim(), 'utf8').digest()
+  const h1 = digest.readUInt32BE(0)
+  const h2 = digest.readUInt32BE(4) || 0x9e3779b9
+  const out: number[] = []
+  for (let i = 0; i < hashCount; i++) out.push(((h1 + Math.imul(i, h2)) >>> 0) % bitCount)
+  return out
+}
+
+export function buildIslandBloomRevocationSnapshot(revokedIds: readonly string[], bitCount = 2048, hashCount = 4): {
+  bitCount: number
+  hashCount: number
+  revokedCount: number
+  bytes: number
+  filterBase64: string
+} {
+  const bits = new Uint8Array(bitCount / 8)
+  for (const id of revokedIds) {
+    for (const idx of bloomIndices(id, bitCount, hashCount)) {
+      bits[idx >> 3]! |= 1 << (idx & 7)
+    }
+  }
+  return {
+    bitCount,
+    hashCount,
+    revokedCount: revokedIds.length,
+    bytes: bits.length,
+    filterBase64: Buffer.from(bits).toString('base64'),
+  }
+}
+
+export function checkIslandBloomRevoked(candidate: string, filterBase64: string, bitCount = 2048, hashCount = 4): boolean {
+  const bits = Buffer.from(filterBase64, 'base64')
+  for (const idx of bloomIndices(candidate, bitCount, hashCount)) {
+    if (((bits[idx >> 3] ?? 0) & (1 << (idx & 7))) === 0) return false
+  }
+  return true
+}

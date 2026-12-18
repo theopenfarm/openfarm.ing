@@ -67,4 +67,6 @@ export default {
   'ops:resilience': 'OpsResilienceAudit',
   // Runs consolidated pre-deploy readiness across security.txt, SLO, Key Transparency, AI Act, and prod posture.
   'ops:readiness': 'OpsFullReadiness',
+  // Audits SHA-256 File-Integrity Monitor (FIM) digests over critical security config and middleware files.
+  'ops:fim-audit': 'OpsFimAudit',
 } satisfies CommandRegistry
