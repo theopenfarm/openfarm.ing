@@ -3,8 +3,8 @@ const nodePath = require('node:path')
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
 
-const title = 'Open Farming - Coming soon'
-const description = 'Autonomous drone scouting, targeted treatment, automated herding and non-lethal protection for working farms. Leave your email for early access.'
+const title = '{t:pageMeta.comingSoonTitle}'
+const description = '{t:pageMeta.comingSoonDesc}'
 const activeNav = ''
 const pagePath = '/coming-soon'
 const ogCard = 'home'

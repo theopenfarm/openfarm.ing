@@ -37,6 +37,21 @@ function combinedSignal(signal: AbortSignal, timeoutMs = 20_000): AbortSignal {
     : signal
 }
 
+function requestedFarmIdFromLocation(): number | null {
+  try {
+    if (typeof location === 'undefined')
+      return null
+    const raw = new URLSearchParams(location.search).get('farm') ?? new URLSearchParams(location.search).get('farm_id')
+    if (!raw || !/^\d+$/.test(raw.trim()))
+      return null
+    const parsed = Number(raw.trim())
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null
+  }
+  catch {
+    return null
+  }
+}
+
 export async function requestDronePlanningFields(signal: AbortSignal): Promise<PlanningField[] | null> {
   const response = await fetch('/api/agriculture/planning-fields', {
     credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: combinedSignal(signal),
@@ -50,7 +65,14 @@ export async function requestDronePlanningFields(signal: AbortSignal): Promise<P
     !field || !Number.isSafeInteger(field.farmId) || !Number.isSafeInteger(field.fieldId) || typeof field.farmName !== 'string' || typeof field.fieldName !== 'string',
   ))
     throw new DronePreviewError('The planning service returned an invalid field list.')
-  return result.data
+  const requestedFarmId = requestedFarmIdFromLocation()
+  const rows = result.data as PlanningField[]
+  if (requestedFarmId !== null) {
+    const scoped = rows.filter(field => field.farmId === requestedFarmId)
+    if (scoped.length > 0)
+      return scoped
+  }
+  return rows
 }
 
 const failureMessages: Record<string, string> = {

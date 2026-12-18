@@ -12,6 +12,11 @@ const rawSpend = Number((typeof query === 'object' && query && query.spend) ?? 1
 const roiHa = Number.isFinite(rawHa) && rawHa > 0 ? Math.min(20000, Math.max(10, rawHa)) : 240
 const roiSpend = Number.isFinite(rawSpend) && rawSpend > 0 ? Math.min(1000, Math.max(30, rawSpend)) : 140
 const roi = sus.calculateAgronomicRoi({ hectares: roiHa, annualInputSpendEurHa: roiSpend })
+const roiRecommendedLabel = roi.recommendedTier === 'scout_service'
+  ? '{t:pricing.tierScoutService}'
+  : roi.recommendedTier === 'owned_dock_fleet'
+    ? '{t:pricing.tierOwnedDockFleet}'
+    : '{t:pricing.tierCooperativeAirGround}'
 
 const tiers = [
   {
@@ -208,9 +213,9 @@ const pricingSchemaJson = JSON.stringify([
     <dl class="mt-6 herd-envelope">
       <div><dt>{t:pricing.roiSavings}</dt><dd class="text-[var(--accent)] telemetry">EUR {{ roi.annualInputSavingsEur }}</dd></div>
       <div><dt>{t:pricing.roiTotalBenefit}</dt><dd class="telemetry">EUR {{ roi.totalAnnualBenefitEur }}</dd></div>
-      <div><dt>{t:pricing.roiDockPayback}</dt><dd class="telemetry">{{ roi.ownedDockPaybackMonths }} mo</dd></div>
-      <div><dt>{t:pricing.roiRoverPayback}</dt><dd class="telemetry">{{ roi.ofr1RoverPaybackMonths }} mo</dd></div>
-      <div><dt>{t:pricing.roiRecommended}</dt><dd class="telemetry">{{ roi.recommendedTier }}</dd></div>
+      <div><dt>{t:pricing.roiDockPayback}</dt><dd class="telemetry">{{ roi.ownedDockPaybackMonths }} {t:pricing.monthsShort}</dd></div>
+      <div><dt>{t:pricing.roiRoverPayback}</dt><dd class="telemetry">{{ roi.ofr1RoverPaybackMonths }} {t:pricing.monthsShort}</dd></div>
+      <div><dt>{t:pricing.roiRecommended}</dt><dd class="telemetry">{{ roiRecommendedLabel }}</dd></div>
     </dl>
   </div>
 </section>

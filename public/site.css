@@ -582,8 +582,8 @@ a, button, summary, label, input, select, textarea {
     border-radius: var(--r);
   }
 
-  /* Below 340px keep the mark readable without wrapping Row 1. */
-  @media (max-width: 339px) {
+  /* Below 440px keep the mark readable without wrapping Row 1 on compact phones (EN/DE/NL). */
+  @media (max-width: 439px) {
     .brand-word { display: none; }
   }
 

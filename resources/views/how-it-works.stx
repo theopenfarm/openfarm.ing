@@ -17,6 +17,10 @@ const stageZones = report ? fieldmap.renderFieldMap(report, { title: 'Detections
 const stageTreat = report ? fieldmap.renderFieldMap(report, { title: 'The finished prescription: zones over detections' }) : ''
 const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pipeline: sensor flight, model confidence score, human review or authorisation gate, and logged action')
 
+const stepZoneCount = report ? report.zones.length : 12
+const stepTreatedHa = report ? report.treatedHectares : 6.4
+const stepTotalHa = report ? report.hectares : 42
+
 const howToJson = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': 'HowTo',
@@ -25,8 +29,8 @@ const howToJson = JSON.stringify({
   'step': [
     { '@type': 'HowToStep', 'position': 1, 'name': '{t:howItWorks.stepFly}', 'text': '{t:howItWorks.stepFlyBody}' },
     { '@type': 'HowToStep', 'position': 2, 'name': '{t:howItWorks.stepFind}', 'text': '{t:howItWorks.stepFindBody}' },
-    { '@type': 'HowToStep', 'position': 3, 'name': '{t:howItWorks.stepZone}', 'text': '{t:howItWorks.stepZoneBefore}' },
-    { '@type': 'HowToStep', 'position': 4, 'name': '{t:howItWorks.stepTreat}', 'text': '{t:howItWorks.stepTreatBefore}' },
+    { '@type': 'HowToStep', 'position': 3, 'name': '{t:howItWorks.stepZone}', 'text': `{t:howItWorks.stepZoneBefore} ${stepZoneCount} {t:howItWorks.stepZoneAfter}` },
+    { '@type': 'HowToStep', 'position': 4, 'name': '{t:howItWorks.stepTreat}', 'text': `{t:howItWorks.stepTreatBefore} ${stepTreatedHa} {t:howItWorks.stepTreatMiddle} ${stepTotalHa} {t:howItWorks.stepTreatAfter}` },
   ],
 }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
 </script>

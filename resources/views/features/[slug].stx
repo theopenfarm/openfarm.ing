@@ -46,13 +46,27 @@ const activeLocale = (serveLocale === 'de' || serveLocale === 'nl' || serveLocal
 const hasPlayground = feature && feature.slug === 'automated-herding'
 const herdingRun = hasPlayground ? herding.playgroundRun('rotation', undefined, activeLocale) : null
 const protectionVisual = feature && feature.slug === 'non-lethal-protection'
-  ? diagrams.renderProtectionDiagram('Non-lethal perimeter protection holding a hard minimum standoff with directional sound and spotlight cues')
+  ? diagrams.renderProtectionDiagram(
+      activeLocale === 'de'
+        ? 'Nicht-letaler Perimeterschutz mit Mindestabstand, gerichtetem Ton und Lichtkegel'
+        : activeLocale === 'nl'
+          ? 'Niet-dodende erfbeveiliging met minimumafstand, gericht geluid en schijnwerper'
+          : 'Non-lethal perimeter protection holding a hard minimum standoff with directional sound and spotlight cues',
+      activeLocale,
+    )
   : ''
 const intruderVisual = feature && feature.slug === 'intruder-detection'
   ? diagrams.renderIntruderDetectionDiagram('Geofenced yard and perimeter intruder detection with privacy-masked boundaries and docked thermal verification')
   : ''
 const thermalVisual = feature && feature.slug === 'wildlife-rescue'
-  ? diagrams.renderThermalSearchDiagram('Dawn thermal search pinning warm fawn signatures in tall grassland')
+  ? diagrams.renderThermalSearchDiagram(
+      activeLocale === 'de'
+        ? 'Morgendliche Thermiksuche markiert warme Rehkitz-Signaturen im hohen Gras'
+        : activeLocale === 'nl'
+          ? 'Ochtend-thermografie markeert warme reekalfsignaturen in hoog gras'
+          : 'Dawn thermal search pinning warm fawn signatures in tall grassland',
+      activeLocale,
+    )
   : ''
 const capabilitySchematic = feature && !report && !hasPlayground && !protectionVisual && !intruderVisual && !thermalVisual
   ? diagrams.renderCapabilityDiagram(feature.slug, `Technical schematic for ${feature.name}`)
@@ -93,6 +107,13 @@ const breadcrumbJson = feature
 @layout('layouts/site')
 
 @push('head')
+  @if (featurePhoto)
+    @if (featurePhoto.webp)
+      <link rel="preload" as="image" href="{{ featurePhoto.webp }}" type="image/webp" fetchpriority="high">
+    @else
+      <link rel="preload" as="image" href="{{ featurePhoto.src }}" fetchpriority="high">
+    @endif
+  @endif
   @if (breadcrumbJson)
     <script type="application/ld+json">{!! breadcrumbJson !!}</script>
   @endif

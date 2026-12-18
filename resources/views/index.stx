@@ -270,7 +270,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
           {!! herdingRun.trace !!}
           <p class="mt-2.5 text-[0.78rem] text-[var(--text-3)]">{t:home.herdingTraceCaption}</p>
         </div>
-        <dl class="m-0 mt-5 pt-4 border-[var(--line-soft)] border-t mobile-dl-rows">
+        <dl class="grid-cols-1 sm:grid-cols-3 m-0 mt-5 pt-4 border-[var(--line-soft)] border-t mobile-dl-rows">
           @foreach (herdingSummaryReadings as reading)
             <div>
               <dt class="text-[0.78rem] text-[var(--text-3)] sm:text-[0.72rem]">{{ reading.label }}</dt>
@@ -495,7 +495,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
     </div>
   </div>
 
-  <div class="overflow-x-auto mt-7 sm:mt-8 scroll-pl-5 snap-mandatory snap-x rail" tabindex="0" aria-label="{t:nav.useCases}">
+  <div class="overflow-x-auto mt-7 sm:mt-8 scroll-pl-5 snap-mandatory snap-x rail" role="region" tabindex="0" aria-label="{t:nav.useCases}">
     <div class="flex gap-3.5 sm:gap-4 pb-2 px-5 w-max">
       @foreach (useCasesWithSegment as u)
         <a href="/use-cases/{{ u.slug }}" class="shrink-0 p-5 sm:p-6 w-[min(82vw,19rem)] no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] snap-start marketing-card">

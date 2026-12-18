@@ -107,13 +107,16 @@
       if (toggle && typeof toggle.focus === 'function') toggle.focus()
       return
     }
-    const open = document.querySelector('.has-mega:focus-within')
+    const open = document.querySelector('.has-mega:focus-within, .has-mega:hover')
     if (!open) return
+    const hadFocusInside = Boolean(document.activeElement && open.contains(document.activeElement))
     open.classList.add('mega-dismissed')
     setMegaExpanded(open, false)
-    const trigger = open.querySelector('.nav-link')
-    if (trigger && typeof trigger.focus === 'function') trigger.focus()
-    else if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
+    if (hadFocusInside) {
+      const trigger = open.querySelector('.nav-link')
+      if (trigger && typeof trigger.focus === 'function') trigger.focus()
+      else if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
+    }
   })
 
   // Progressive confirmation guard for destructive POST forms (`data-confirm="..."`).
