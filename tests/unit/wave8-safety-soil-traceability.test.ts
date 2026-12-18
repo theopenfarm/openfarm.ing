@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/database'
 import { describe, expect, it } from 'bun:test'
 import { generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -141,6 +142,7 @@ describe('Wave 8: Persistent Replay Safety, PHI/REI, Livestock THI & Storage Haz
       stage: 'harvest',
       crop: 'Winter Wheat',
       tonnes: 44,
+      evidenceRef: 'weighbridge-ticket',
       timestampIso: '2026-06-25T08:00:00.000Z',
     })
     recordHarvestLotEvent({
@@ -153,10 +155,13 @@ describe('Wave 8: Persistent Replay Safety, PHI/REI, Livestock THI & Storage Haz
       moisturePct: 13.6,
       timestampIso: '2026-06-25T14:00:00.000Z',
     })
-    expect(cleared.saleStatus).toBe('cleared_for_sale')
+    expect(cleared.saleStatus).toBe('in_progress')
+    recordHarvestLotEvent({ farmId: 802, fieldId: 14, lotCode: 'WW-2026-CLEAN', crop: 'Winter Wheat',
+      stage: 'harvest_review', reviewedBy: 8, evidenceRef: 'weighbridge-ticket' })
     const verified = verifyHarvestLot(802, 'WW-2026-CLEAN')
     expect(verified.valid).toBe(true)
-    expect(verified.steps).toBe(2)
+    expect(verified.steps).toBe(3)
+    expect(verified.saleStatus).toBe('cleared_for_sale')
     expect(listHarvestLots(802).length).toBeGreaterThanOrEqual(2)
   })
 
@@ -313,7 +318,7 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
       plannedHectares: 22,
       rateEurPerHa: 30,
     })
-    const done = completeContractorTicket({ farmId: 805, ticketId: tk.ticketId, actualHectares: 21.5, geofenceVerified: true })
+    const done = completeContractorTicket({ farmId: 805, ticketId: tk.ticketId, actualHectares: 21.5, geofenceVerified: true, windCompliant: true })
     expect(done?.proofSha256).toHaveLength(64)
     const csv = contractorTicketsToCsv(done ? [done] : [])
     expect(csv).toContain("'=HYPERLINK")
@@ -374,15 +379,25 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
     const authHeaders = { Authorization: `Bearer ${key.plaintext}` }
     expect((await GroundedBriefingAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { ambientTempC: 20, relativeHumidityPct: 60 } }))).status).toBe(200)
 
-    expect((await PhiReiLockoutCreateAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { fieldId: 3, productName: 'Azoxystrobin', phiDays: 14 } }))).status).toBe(201)
-    expect((await PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders, query: { field_id: 3 } }))).status).toBe(200)
-    expect((await HarvestLotRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { lotCode: 'BAR-2026-01', fieldId: 3, stage: 'harvest', crop: 'Barley' } }))).status).toBe(201)
-    expect((await HarvestLotListAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(200)
+    await db.unsafe('CREATE TEMP TABLE fields (id INTEGER, farm_id INTEGER, head_count INTEGER, deleted_at TEXT)').execute()
+    try {
+      const check = () => PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders, query: { field_id: 3 } }))
+      expect((await check()).status).toBe(403)
+      await db.unsafe('INSERT INTO temp.fields VALUES (3, 809, 40, NULL)').execute()
+      expect((await PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(422)
+      expect((await PhiReiLockoutCreateAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { fieldId: 3, productName: 'Azoxystrobin', phiDays: 14 } }))).status).toBe(201)
+      expect((await PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders, query: { field_id: 3 } }))).status).toBe(200)
+      expect((await HarvestLotRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { lotCode: 'BAR-2026-01', fieldId: 3, stage: 'harvest', tonnes: 40, crop: 'Barley' } }))).status).toBe(201)
+      expect((await HarvestLotListAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(200)
+    }
+    finally {
+      await db.unsafe('DROP TABLE temp.fields').execute()
+    }
 
-    const createdTicket = await ContractorTicketCreateAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { contractorName: 'MR Bayern', fieldName: 'F1', plannedHectares: 18, rateEurPerHa: 25 } }))
+    const createdTicket = await ContractorTicketCreateAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { contractorName: 'MR Bayern', taskKind: 'spot_spraying', fieldName: 'F1', plannedHectares: 18, rateEurPerHa: 25 } }))
     expect(createdTicket.status).toBe(201)
     const tkJson = await createdTicket.json() as { data: { ticketId: string } }
-    expect((await ContractorTicketCompleteAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { ticketId: tkJson.data.ticketId, actualHectares: 18.2 } }))).status).toBe(200)
+    expect((await ContractorTicketCompleteAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { ticketId: tkJson.data.ticketId, actualHectares: 18.2, geofenceVerified: true, windCompliant: true } }))).status).toBe(200)
     expect((await ContractorTicketListAction.handle(makeMockRequest({ headers: authHeaders, query: { format: 'csv' } }))).status).toBe(200)
 
     const bootRes = await EdgeBootstrapAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { deviceClass: 'dock_v2', label: 'Dock E2E' } }))

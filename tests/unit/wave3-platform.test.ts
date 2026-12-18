@@ -1,3 +1,4 @@
+import { computeGeodesicHectares } from '../../app/Support/geospatial/parcel-import'
 import { describe, expect, test } from 'bun:test'
 import { isCapabilityInSeason } from '../../app/Jobs/ScheduleCapabilityFlights'
 import { generateSignedIsoxmlBundle } from '../../app/Support/agronomy/isoxml'
@@ -22,7 +23,11 @@ import { confirmFawnRescued, createKitzrettungLink, verifyKitzrettungToken } fro
 
 describe('ISO 11783-10 TASKDATA.XML & GeoJSON signed prescription generator', () => {
   test('generates valid XML, GeoJSON, and verifiable Ed25519 manifest while blocking illegal rates', () => {
+    const strip = (a: number, b: number): [number, number][] => [[a, 48], [b, 48], [b, 48.005], [a, 48.005]]
     const ok = generateSignedIsoxmlBundle({
+      nitrogenFraction: 0.27,
+      fieldBoundary: strip(12, 12.004),
+      fieldHectares: computeGeodesicHectares(strip(12, 12.004)),
       farmId: 7,
       farmName: 'Gut "Lindenbach" & Co',
       fieldId: 12,
@@ -32,8 +37,8 @@ describe('ISO 11783-10 TASKDATA.XML & GeoJSON signed prescription generator', ()
       productName: 'KAS 27%',
       seasonNitrogenAppliedKgHa: 40,
       zones: [
-        { zoneId: 'z1', ratePerHa: 75, unit: 'kg_n_ha', waterwayDistanceM: 18, areaHa: 14.5 },
-        { zoneId: 'z2', ratePerHa: 0, unit: 'kg_n_ha', waterwayDistanceM: 2, areaHa: 1.5 },
+        { zoneId: 'z1', ratePerHa: 75, unit: 'kg_n_ha', waterwayDistanceM: 18, polygon: strip(12, 12.003), areaHa: computeGeodesicHectares(strip(12, 12.003)) },
+        { zoneId: 'z2', ratePerHa: 0, unit: 'kg_n_ha', waterwayDistanceM: 2, polygon: strip(12.003, 12.004), areaHa: computeGeodesicHectares(strip(12.003, 12.004)) },
       ],
     })
     expect(ok.ok).toBe(true)

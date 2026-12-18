@@ -7,7 +7,7 @@ import { recordHarvestLotEvent, verifyHarvestLot } from '../../app/Support/agron
 import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
 import { evaluateSlurrySpreadingGate } from '../../app/Support/agronomy/slurry-spreading'
 import { analyzeStripTrial } from '../../app/Support/agronomy/strip-trial'
-import { listWaterPermits, recordWaterAbstraction } from '../../app/Support/agronomy/water-permit'
+import { listWaterPermits, recordWaterAbstraction, registerWaterPermit } from '../../app/Support/agronomy/water-permit'
 import { evaluateBatteryPackSoH } from '../../app/Support/fleet/battery-lifecycle'
 import { completeContractorTicket, createContractorTicket } from '../../app/Support/fleet/contractor-tickets'
 import { optimizeFarmEnergySchedule } from '../../app/Support/fleet/energy-optimizer'
@@ -232,6 +232,7 @@ describe('Audit Regression Suite: SQLite Ops & Domain Safety', () => {
 
   it('keeps EU 178/2002 PHI quarantine sticky across subsequent silo and buyer delivery events', () => {
     const farmId = 9140
+    const start = new Date(Date.now() - 40 * 86400000).toISOString()
     const fieldId = 777
     const lotCode = `LOT-STICKY-${Date.now()}`
 
@@ -243,7 +244,7 @@ describe('Audit Regression Suite: SQLite Ops & Domain Safety', () => {
       reiHours: 24,
       grazingBanDays: 14,
       phiDays: 35,
-      sprayedAt: new Date().toISOString(),
+      sprayedAt: start,
     })
 
     const harvest = recordHarvestLotEvent({
@@ -253,14 +254,15 @@ describe('Audit Regression Suite: SQLite Ops & Domain Safety', () => {
       stage: 'harvest',
       crop: 'Winter Wheat',
       tonnes: 42,
+      timestampIso: start,
     })
     expect(harvest.phiCleared).toBe(false)
     expect(harvest.saleStatus).toBe('quarantined_phi_active')
 
     // Subsequent events even 40 days later must NEVER clear the lot quarantine!
-    const later = new Date(Date.now() + 40 * 86_400_000).toISOString()
+    const later = new Date().toISOString()
     recordHarvestLotEvent({ farmId, lotCode, fieldId, stage: 'silo_intake', crop: 'Winter Wheat', siloId: 'SILO-2', timestampIso: later })
-    recordHarvestLotEvent({ farmId, lotCode, fieldId, stage: 'buyer_delivery', crop: 'Winter Wheat', buyerRef: 'MILL-9', timestampIso: later })
+    expect(() => recordHarvestLotEvent({ farmId, lotCode, fieldId, stage: 'buyer_delivery', crop: 'Winter Wheat', tonnes: 42, buyerRef: 'MILL-9', timestampIso: later })).toThrow(/quarantine/)
 
     const summary = verifyHarvestLot(farmId, lotCode)
     expect(summary.saleStatus).toBe('quarantined_phi_active')
@@ -346,13 +348,15 @@ describe('Audit Regression Suite: SQLite Ops & Domain Safety', () => {
       plannedHectares: 15,
       rateEurPerHa: 25,
     })
-    expect(completeContractorTicket({ farmId: 9150, ticketId: ticket.ticketId, actualHectares: 15 })).not.toBeNull()
-    expect(completeContractorTicket({ farmId: 9150, ticketId: ticket.ticketId, actualHectares: 15 })).toBeNull()
+    expect(completeContractorTicket({ farmId: 9150, ticketId: ticket.ticketId, actualHectares: 15, geofenceVerified: true, windCompliant: true })).not.toBeNull()
+    expect(completeContractorTicket({ farmId: 9150, ticketId: ticket.ticketId, actualHectares: 15, geofenceVerified: true, windCompliant: true })).toBeNull()
 
     // Water permit season-year isolation
     const wpFarm = 9151
-    recordWaterAbstraction({ farmId: wpFarm, permitId: 'WP-ISO', seasonYear: 2025, annualLimitM3: 10000, addVolumeM3: 4000 })
-    recordWaterAbstraction({ farmId: wpFarm, permitId: 'WP-ISO', seasonYear: 2026, annualLimitM3: 10000, addVolumeM3: 1200 })
+    for (const seasonYear of [2025, 2026])
+      registerWaterPermit({ farmId: wpFarm, seasonYear, sourceName: 'A', permitId: 'WP-ISO', annualLimitM3: 10000 })
+    recordWaterAbstraction({ farmId: wpFarm, permitId: 'WP-ISO', seasonYear: 2025, eventId: 'start', addVolumeM3: 4000 })
+    recordWaterAbstraction({ farmId: wpFarm, permitId: 'WP-ISO', seasonYear: 2026, eventId: 'start', addVolumeM3: 1200 })
     const permits = listWaterPermits(wpFarm).filter(p => p.permitId === 'WP-ISO')
     expect(permits.find(p => p.seasonYear === 2025)?.usedM3).toBe(4000)
     expect(permits.find(p => p.seasonYear === 2026)?.usedM3).toBe(1200)
