@@ -84,22 +84,30 @@ export const HofladenRecallAction = new Action({
     await rateLimit('agronomy-hofladen-recall', 60).per('minute')
     const body = getBody(request)
     if (body.mode === 'recall') {
-      const manifest = buildLotRecallManifest({
-        lotCode: String(body.lotCode ?? 'LOT-2026-01'),
-        reason: String(body.reason ?? 'Precautionary allergen/quality recall'),
-        orders: Array.isArray(body.orders) ? body.orders.slice(0, 500) : [],
-      })
-      return Response.json({ ok: true, data: manifest })
+      try {
+        const manifest = buildLotRecallManifest({
+          lotCode: body.lotCode,
+          reason: String(body.reason ?? 'Precautionary recall'),
+          orders: body.orders,
+        })
+        return Response.json({ ok: true, data: manifest })
+      }
+      catch (error) {
+        if (!(error instanceof RangeError))
+          throw error
+        return Response.json({ ok: false, message: error.message }, { status: 422 })
+      }
     }
     const label = buildHofladenLmivLabel({
-      productName: String(body.productName ?? 'Farmhouse Spelt Bread'),
-      producerName: String(body.producerName ?? 'Hofgut Lindenbach'),
-      lotCode: String(body.lotCode ?? 'LOT-2026-01'),
-      packedAtIso: String(body.packedAtIso ?? new Date().toISOString()),
-      shelfLifeDays: Number(body.shelfLifeDays ?? 7),
-      ingredients: Array.isArray(body.ingredients) ? body.ingredients.slice(0, 100).map(String) : ['Spelt flour (gluten)', 'Water', 'Sea salt'],
-      allergens: (Array.isArray(body.allergens) ? body.allergens.slice(0, 30) : ['gluten']) as EuAllergen[],
-      netWeightGrams: Number(body.netWeightGrams ?? 750),
+      productName: String(body.productName ?? ''),
+      producerName: String(body.producerName ?? ''),
+      lotCode: body.lotCode,
+      packedAtIso: String(body.packedAtIso ?? ''),
+      shelfLifeDays: body.shelfLifeDays,
+      ingredients: body.ingredients,
+      allergens: body.allergens as EuAllergen[],
+      allergenReviewConfirmed: body.allergenReviewConfirmed === true,
+      netWeightGrams: body.netWeightGrams,
       storageTempNote: body.storageTempNote ? String(body.storageTempNote) : undefined,
     })
     return Response.json({ ok: true, data: label })

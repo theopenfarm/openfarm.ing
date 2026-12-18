@@ -82,11 +82,9 @@ export const FarmVendingAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-farm-vending', 60).per('minute')
     const body = getBody(request)
-    const slots: VendingSlot[] = Array.isArray(body.slots)
-      ? body.slots
-      : [{ sku: 'raw_milk_1L', category: 'raw_milk_dairy', stockRemaining: 12, restockThreshold: 5, ageGateEnabled: false }]
+    const slots: VendingSlot[] = Array.isArray(body.slots) ? body.slots : []
     const data = evaluateFarmVending({
-      chillerTempC: Number(body.chillerTempC ?? 4.2),
+      chillerTempC: body.chillerTempC,
       slots,
       expectedCashEur: Number(body.expectedCashEur ?? 240),
       countedCashEur: Number(body.countedCashEur ?? 240),

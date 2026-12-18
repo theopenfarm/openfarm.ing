@@ -1,3 +1,4 @@
+import { normalizeLotCode } from './lot-traceability'
 import { createHash } from 'node:crypto'
 
 /**
@@ -33,6 +34,7 @@ export interface HofladenProductLabelInput {
   storageTempNote?: string
   ingredients: string[]
   allergens: EuAllergen[]
+  allergenReviewConfirmed?: boolean
   netWeightGrams: number
 }
 
@@ -46,6 +48,7 @@ export interface HofladenProductLabel {
   ingredientsFormatted: string
   highlightedAllergens: EuAllergen[]
   lmivCompliant: boolean
+  allergenReviewComplete: boolean
   labelSha256: string
 }
 
@@ -55,8 +58,9 @@ export interface LotRecallManifest {
   reason: string
   affectedCustomersCount: number
   totalUnitsAffected: number
-  truncated?: boolean
-  customerNotices: Array<{ customerName: string, contactMasked: string, units: number }>
+  orderCount: number
+  uncontactableCount: number
+  customerNotices: Array<{ customerName: string, contactMasked: string, units: number, orderUnits: number[] }>
   manifestSha256: string
   issuedAt: string
 }
@@ -69,20 +73,29 @@ export function buildHofladenLmivLabel(input: HofladenProductLabelInput): Hoflad
     ? Math.max(1, Math.min(3650, Math.floor(input.shelfLifeDays)))
     : 7
   const mhdIso = new Date(packedMs + safeShelfDays * 86_400_000).toISOString().slice(0, 10)
-  const rawAllergens = Array.isArray(input.allergens) ? input.allergens.slice(0, 30) : []
+  const rawAllergens = Array.isArray(input.allergens) ? input.allergens : []
   const allergenSet = new Set(rawAllergens.filter((a): a is EuAllergen => typeof a === 'string' && (EU_14_ALLERGENS as readonly string[]).includes(a)))
   const safeIngredients = Array.isArray(input.ingredients)
-    ? input.ingredients.slice(0, 100).filter((ing): ing is string => typeof ing === 'string' && ing.trim().length > 0)
+    ? input.ingredients.filter((ing): ing is string => typeof ing === 'string' && ing.trim().length > 0)
     : []
 
-  // LMIV Art. 21 requires emphasizing allergens (e.g. UPPERCASE) inside the ingredient list.
-  const ingredientsFormatted = safeIngredients
-    .map((ing) => {
-      const lower = ing.toLowerCase()
-      const hit = [...allergenSet].some(a => lower.includes(a.replace('_', ' ')) || lower.includes(a))
-      return hit ? ing.toUpperCase() : ing
-    })
-    .join(', ')
+  const aliases: Partial<Record<EuAllergen, RegExp>> = {
+    milk: /\b(milk|butter|whey|cheese|cream|yogh?urt|casein)\b/i,
+    gluten: /\b(gluten|spelt|barley|wheat|rye|oats?)\b/i,
+    eggs: /\beggs?\b/i,
+    peanuts: /\bpeanuts?\b/i,
+    soybeans: /\b(soy|soya|soybeans?)\b/i,
+    tree_nuts: /\b(tree nuts?|almonds?|hazelnuts?|walnuts?|cashews?|pistachios?)\b/i,
+  }
+  const found = new Set<EuAllergen>()
+  const ingredientsFormatted = safeIngredients.map((ingredient) => {
+    const hits = EU_14_ALLERGENS.filter(a => aliases[a]?.test(ingredient) || ingredient.toLowerCase().includes(a))
+    hits.forEach(a => found.add(a))
+    return hits.length ? ingredient.toUpperCase() : ingredient
+  }).join(', ')
+  const allergenReviewComplete = input.allergenReviewConfirmed === true && Array.isArray(input.allergens)
+    && rawAllergens.every(a => allergenSet.has(a)) && safeIngredients.length === input.ingredients?.length
+    && [...found].every(a => allergenSet.has(a)) && [...allergenSet].every(a => found.has(a))
 
   const safeWeight = typeof input.netWeightGrams === 'number' && Number.isFinite(input.netWeightGrams) && input.netWeightGrams > 0
     ? Math.round(input.netWeightGrams)
@@ -90,7 +103,7 @@ export function buildHofladenLmivLabel(input: HofladenProductLabelInput): Hoflad
   const shelfValid = typeof input.shelfLifeDays === 'number' && Number.isFinite(input.shelfLifeDays) && input.shelfLifeDays >= 1
   const cleanProduct = String(input.productName ?? '').trim().slice(0, 120)
   const cleanProducer = String(input.producerName ?? '').trim().slice(0, 120)
-  const cleanLot = String(input.lotCode ?? '').trim().toUpperCase()
+  const cleanLot = normalizeLotCode(input.lotCode)
 
   const body = {
     productName: cleanProduct,
@@ -101,7 +114,8 @@ export function buildHofladenLmivLabel(input: HofladenProductLabelInput): Hoflad
     storageTempNote: String(input.storageTempNote ?? 'Store cool and dry (<= 4 C raw milk, <= 7 C dairy/fresh goods)').trim(),
     ingredientsFormatted,
     highlightedAllergens: [...allergenSet],
-    lmivCompliant: cleanProduct.length > 0 && cleanProducer.length > 0 && cleanLot.length > 0 && packedValid && safeIngredients.length > 0 && safeWeight > 0 && shelfValid,
+    allergenReviewComplete,
+    lmivCompliant: allergenReviewComplete && cleanProduct.length > 0 && cleanProducer.length > 0 && cleanLot.length > 0 && packedValid && safeIngredients.length > 0 && safeWeight > 0 && shelfValid,
   }
 
   return { ...body, labelSha256: createHash('sha256').update(JSON.stringify(body)).digest('hex') }
@@ -118,21 +132,34 @@ function maskContact(contact: string): string {
 export function buildLotRecallManifest(input: {
   lotCode: string
   reason: string
-  orders: Array<{ customerName: string, contact: string, units: number }>
+  orders: Array<{ customerId?: string, customerName: string, contact: string, units: number }>
 }): LotRecallManifest {
   const issuedAt = new Date().toISOString()
-  const lotCode = String(input.lotCode ?? '').trim().toUpperCase()
-  const totalOrders = Array.isArray(input.orders) ? input.orders.length : 0
-  const truncated = totalOrders > 500
-  const rawOrders = Array.isArray(input.orders) ? input.orders.slice(0, 500) : []
-  const customerNotices = rawOrders
-    .filter((o): o is { customerName: string, contact: string, units: number } => Boolean(o && typeof o === 'object'))
-    .map(o => ({
-      customerName: String(o.customerName ?? 'Customer').trim().slice(0, 80),
-      contactMasked: maskContact(String(o.contact ?? '')),
-      units: typeof o.units === 'number' && Number.isFinite(o.units) ? Math.max(1, Math.floor(o.units)) : 1,
-    }))
-  const totalUnitsAffected = customerNotices.reduce((s, n) => s + n.units, 0)
+  const lotCode = normalizeLotCode(input.lotCode)
+  if (!lotCode || !Array.isArray(input.orders))
+    throw new RangeError('Supply a valid lot code and all orders.')
+  const notices = new Map<string, LotRecallManifest['customerNotices'][number]>()
+  let totalUnitsAffected = 0
+  for (const [index, order] of input.orders.entries()) {
+    if (!order || !Number.isSafeInteger(order.units) || order.units < 1 || !Number.isSafeInteger(totalUnitsAffected + order.units))
+      throw new RangeError(`Invalid unit count on order ${index + 1}.`)
+    const contact = String(order.contact ?? '').trim().toLowerCase()
+    const id = String(order.customerId ?? '').trim()
+    const key = id ? `id:${id}` : contact ? `contact:${contact}` : `order:${index}`
+    const notice = notices.get(key) ?? {
+      customerName: String(order.customerName ?? '').trim(),
+      contactMasked: '***',
+      units: 0,
+      orderUnits: [] as number[],
+    }
+    if (contact)
+      notice.contactMasked = maskContact(contact)
+    notice.units += order.units
+    notice.orderUnits.push(order.units)
+    notices.set(key, notice)
+    totalUnitsAffected += order.units
+  }
+  const customerNotices = [...notices.values()]
   const recallId = `RCL-${issuedAt.slice(0, 10).replace(/-/g, '')}-${createHash('sha256').update(`${lotCode}:${issuedAt}`).digest('hex').slice(0, 6).toUpperCase()}`
 
   const body = {
@@ -141,7 +168,8 @@ export function buildLotRecallManifest(input: {
     reason: input.reason.trim().slice(0, 240),
     affectedCustomersCount: customerNotices.length,
     totalUnitsAffected,
-    ...(truncated ? { truncated: true } : {}),
+    orderCount: input.orders.length,
+    uncontactableCount: customerNotices.filter(n => n.contactMasked === '***').length,
     customerNotices,
     issuedAt,
   }

@@ -94,6 +94,7 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
       shelfLifeDays: 21,
       ingredients: ['Raw cow milk', 'Sea salt', 'Rennet'],
       allergens: ['milk'],
+      allergenReviewConfirmed: true,
       netWeightGrams: 400,
     })
     expect(label.ingredientsFormatted).toContain('RAW COW MILK')

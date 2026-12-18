@@ -27,12 +27,18 @@ export interface FarmVendingEvaluation {
   alerts: string[]
 }
 
-const MAX_VENDING_SLOTS = 200
+const categories = new Set(['raw_milk_dairy', 'meat_sausage', 'eggs_produce', 'alcohol_wine_cider'])
 
 export function evaluateFarmVending(input: FarmVendingInput): FarmVendingEvaluation {
   const alerts: string[] = []
-  const rawSlots = Array.isArray(input.slots) ? input.slots.slice(0, MAX_VENDING_SLOTS) : []
+  const rawSlots = Array.isArray(input.slots) ? input.slots : []
   const slots: VendingSlot[] = rawSlots.filter((s): s is VendingSlot => Boolean(s && typeof s === 'object'))
+
+  const invalidInventory = !slots.length || slots.length !== rawSlots.length || slots.some(s =>
+    !categories.has(s.category) || typeof s.ageGateEnabled !== 'boolean' || !s.sku?.trim()
+    || ![s.stockRemaining, s.restockThreshold].every(n => Number.isSafeInteger(n) && n >= 0))
+  if (invalidInventory)
+    alerts.push('Verify the complete inventory, categories and age gates before enabling sales.')
 
   const tempFinite = typeof input.chillerTempC === 'number' && Number.isFinite(input.chillerTempC)
   // German Tier-LMHV §17 / EU 853/2004: raw milk must be held <= 4.0 C; meat/sausage <= 7.0 C
@@ -49,8 +55,8 @@ export function evaluateFarmVending(input: FarmVendingInput): FarmVendingEvaluat
   }
 
   const unguardedAlcohol = slots.filter(s => s.category === 'alcohol_wine_cider' && !s.ageGateEnabled)
-  const juschgAgeGateCompliant = unguardedAlcohol.length === 0
-  if (!juschgAgeGateCompliant) {
+  const juschgAgeGateCompliant = !invalidInventory && unguardedAlcohol.length === 0
+  if (unguardedAlcohol.length) {
     alerts.push(`German JuSchG compliance breach: alcohol SKU(s) (${unguardedAlcohol.map(s => String(s.sku ?? 'unknown')).join(', ')}) require eID/bank-card age-verification module.`)
   }
 
