@@ -22,7 +22,7 @@ export function setHoldingFeaturePolicy(
   update: { globalKillSwitch?: boolean, holdingId?: number, enabled?: boolean },
 ): HoldingFeaturePolicy {
   const key = featureKey.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '_').slice(0, 64)
-  const prev = opsKvGet<HoldingFeaturePolicy>(NS, key) ?? {
+  const prev = opsKvGet<HoldingFeaturePolicy>(NS, key, Date.now(), true) ?? {
     featureKey: key,
     globalKillSwitch: false,
     holdingOverrides: {},
@@ -45,7 +45,16 @@ export function setHoldingFeaturePolicy(
 
 export function isHoldingFeatureEnabled(featureKey: string, holdingId: number, defaultEnabled = true): { enabled: boolean, reason: string } {
   const key = featureKey.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '_').slice(0, 64)
-  const policy = opsKvGet<HoldingFeaturePolicy>(NS, key)
+  let policy
+  try {
+    policy = opsKvGet<HoldingFeaturePolicy>(NS, key, Date.now(), true)
+    if (policy && (policy.featureKey !== key || typeof policy.globalKillSwitch !== 'boolean'
+      || !policy.holdingOverrides || Object.values(policy.holdingOverrides).some(value => typeof value !== 'boolean')))
+      throw new Error('Invalid feature policy.')
+  }
+  catch {
+    return { enabled: false, reason: 'policy_unavailable' }
+  }
   if (!policy)
     return { enabled: defaultEnabled, reason: 'default' }
   if (policy.globalKillSwitch)

@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import { Database } from 'bun:sqlite'
+import { canonicalJson, sha256Hex } from '../../app/Support/security/privacy'
+import { database } from '@stacksjs/config'
+import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
+import { setHoldingFeaturePolicy } from '../../app/Support/security/feature-killswitch'
+import { startMove,completeMove,abortMove,reconcileMove,planMove,authoriseMove } from '../../app/Support/herding/moves'
+const path = process.env.DB_DATABASE_PATH
+if(!path.startsWith('/tmp/openfarm-audit.') || database.connections.sqlite.database!==path) throw new Error('Wrong path')
+const s=new Database(path,{create:true})
+for(const file of Array.from(new Bun.Glob("database/migrations/*.sql").scanSync('.')).sort()) if(/00000001(24|27|30|32|47|48|53|54|55|56|58|59-alter|61|73|74|79)/.test(file)) s.exec(await Bun.file(file).text())
+s.exec(`INSERT INTO farms(id,name,slug) VALUES (1,'farm','farm');
+INSERT INTO fields(id,farm_id,name,slug,crop,hectares) VALUES (1,1,'A','A','grass',1),(2,1,'B','B','grass',1);
+INSERT INTO herds(id,farm_id,field_id,name,slug,head_count) VALUES (1,1,1,'herd','herd',20);
+INSERT INTO farm_capabilities(farm_id,feature_slug,status) VALUES(1,'automated-herding','active');
+INSERT INTO herd_moves(id,farm_id,herd_id,from_field_id,to_field_id,status,head_before,authorised_at,expires_at) VALUES (1,1,1,1,2,'authorised',20,'${new Date().toISOString()}','${new Date(Date.now()+5400000).toISOString()}')`)
+const surveyRevision = sha256Hex(canonicalJson(s.query('SELECT id, gates, hectares, boundary, null as world, exclusions FROM fields ORDER BY id').all()))
+s.query("update herd_moves set corridor=?,min_standoff_m=100,max_mob_speed_ms=0.1,max_drive_minutes=2,max_received_spl_db=30").run(JSON.stringify({surveyRevision,fieldPath:[1,2],hops:1,assumed:false,points:[[0,0],[1,1]]}))
+
+const herd = () => s.query('select status,field_id,head_count,calm_moves_completed from herds where id=1').get() as any
+const move = () => s.query('select * from herd_moves where id=1').get() as any
+const route = move().corridor
+const refuse = async (pattern: RegExp, mission?: number) => {
+  const result = await startMove(1,1,mission)
+  assert.equal(result.ok,false)
+  assert.match(result.error!,pattern)
+  assert.equal(herd().status,'grazing')
+  assert.equal(move().status,'authorised')
+}
+s.exec("insert into farm_capabilities(farm_id,feature_slug,status,field_id) values(1,'automated-herding','paused',2)")
+await refuse(/approval/)
+s.exec("delete from farm_capabilities where field_id=2")
+assert.equal((await startMove(1,1,undefined,new Date(),{windSpeedMs:80})).ok,false)
+s.exec("update farm_capabilities set status='paused'")
+await refuse(/approval/)
+s.exec("update farm_capabilities set status='active';update herds set birthing_active=1")
+await refuse(/birth|calv|lamb/i)
+s.exec("update herds set birthing_active=0")
+setHoldingFeaturePolicy('autonomous_herding',{holdingId:1,enabled:false})
+await refuse(/disabled/)
+setHoldingFeaturePolicy('autonomous_herding',{holdingId:1,enabled:true})
+s.query('update herd_moves set corridor=?').run(route.replace('[1,2]','[1,null,2]'))
+await refuse(/path/)
+s.query('update herd_moves set corridor=?').run(route)
+s.exec("insert into missions(id,farm_id,field_id,purpose) values(1,1,1,'scouting')")
+await refuse(/mission/,1)
+s.exec("update missions set purpose='automated-herding'")
+assert.equal((await startMove(1,1,1)).ok,true)
+const valid = { headAfter:20,stragglers:0,driveMinutes:1,peakMobSpeedMs:0.1,closestApproachM:115,peakAltitudeM:35,peakReceivedSplDb:26,peakDistress:0,easeOffs:0 }
+for (const bad of [{headAfter:0},{headAfter:19.5,stragglers:0.5},{peakReceivedSplDb:undefined},{closestApproachM:0}]) {
+  assert.equal((await completeMove(1,1,{...valid,...bad})).ok,false)
+  assert.equal(move().status,'flying')
+}
+assert.equal((await completeMove(1,1,{...valid,headAfter:0,stragglers:20})).ok,true)
+assert.equal(move().stockmanship_score,null)
+assert.equal(herd().field_id,null)
+assert.equal(herd().calm_moves_completed,0)
+assert.equal((await reconcileMove(1,1,2,19,1)).ok,false)
+assert.equal((await reconcileMove(1,1,2,20,1)).ok,true)
+assert.equal(herd().field_id,2)
+s.exec("update herd_moves set status='authorised',mission_id=null,started_at=null;update herds set field_id=1")
+recordFieldSprayLockout({farmId:1,fieldId:2,productName:'example',grazingBanDays:10})
+await refuse(/lockout/)
+assert.equal((await abortMove(1,1,'cancel')).ok,true)
+s.exec("insert into fields(id,farm_id,name,slug,crop,hectares) values(3,1,'C','C','grass',1),(4,1,'D','D','grass',1);insert into herds(id,farm_id,field_id,name,slug,head_count) values(2,1,4,'other','other',20)")
+s.exec("update fields set boundary=case when id=3 then '[[0.5,0],[1,0],[1,1],[0.5,1]]' else '[[0,0],[0.5,0],[0.5,1],[0,1]]' end")
+const request = { farmId:1,toFieldId:3,herdId:1,gate:{x:0.5,y:0.5} }
+const race = await Promise.all([planMove(request),planMove({...request,herdId:2})])
+assert.equal(race.filter(r=>r.ok).length,1,JSON.stringify(race.map(r=>r.error)))
+const id = Number(race.find(r=>r.ok)!.move!.id)
+const auth = await authoriseMove(1,id,1)
+assert.ok(auth.ok,auth.error)
+const oldGates = s.query('select gates from fields where id=3').get().gates
+s.exec(`UPDATE fields SET gates='[{"toFieldId":1,"x":0.5,"y":0.8}]' WHERE id=3`)
+assert.match((await startMove(1,id)).error!, /survey changed/)
+s.query('update fields set gates=? where id=3').run(oldGates)
+const start = await startMove(1,id)
+assert.ok(start.ok,start.error)
+const finish = await completeMove(1,id,valid)
+assert.ok(finish.ok,finish.error)
+assert.equal(s.query('select count(*) as n from herds where field_id=3').get().n,1)
+s.close()

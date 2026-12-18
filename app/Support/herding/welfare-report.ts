@@ -304,7 +304,7 @@ export function scoreMoveOutcome(input: PersistedMoveScoreInput): PersistedMoveS
       metric: 'Minimum slant standoff',
       measured: `${input.closestApproachM.toFixed(1)} m`,
       limit: `>= ${env.minStandoffM} m`,
-      compliant: input.closestApproachM <= 0 || input.closestApproachM >= env.minStandoffM - 0.1,
+      compliant: input.closestApproachM >= env.minStandoffM - 0.1,
     },
     {
       metric: 'Peak mob speed',
@@ -332,15 +332,23 @@ export function scoreMoveOutcome(input: PersistedMoveScoreInput): PersistedMoveS
     },
   ]
 
+  checks.push({
+    metric: 'Completed drive with reconciled observations',
+    measured: `${input.headAfter} of ${input.headBefore}`,
+    limit: 'All animals and required telemetry',
+    compliant: input.status === 'complete' && input.headBefore > 0 && input.headBefore === input.headAfter
+      && input.stragglers === 0 && [input.peakMobSpeedMs, input.peakReceivedSplDb, input.peakAltitudeM,
+        input.driveMinutes, input.closestApproachM].every(value => Number.isFinite(value) && value > 0),
+  })
   const tierSchGCompliant = checks.every(c => c.compliant)
   const expected = Math.max(input.headBefore, 1)
-  const arrived = input.headAfter > 0 ? input.headAfter : Math.max(0, expected - input.stragglers)
+  const arrived = input.headAfter
   const completeness = input.status === 'complete'
     ? Math.round(clamp(arrived / expected, 0, 1) * 25)
     : 0
-  const standoffVal = input.closestApproachM > 0 ? input.closestApproachM : env.minStandoffM + 16
+  const standoffVal = input.closestApproachM
   const standoffMargin = Math.round(clamp((standoffVal - env.minStandoffM + 4) / 20, 0, 1) * 20)
-  const splVal = input.peakReceivedSplDb > 0 ? input.peakReceivedSplDb : Math.max(30, env.maxReceivedSplDb - 8)
+  const splVal = input.peakReceivedSplDb
   const quietness = Math.round(clamp((env.maxReceivedSplDb - splVal + 2) / 10, 0, 1) * 20)
   const easePenalty = Math.min(input.easeOffs * 3.5, 14)
   const distressPenalty = Math.max(0, input.peakDistress - 0.55) * 14

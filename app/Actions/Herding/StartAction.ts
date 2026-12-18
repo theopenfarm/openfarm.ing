@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { startMove } from '../../Support/herding/moves'
+import { parseWeatherFromRequest, startMove } from '../../Support/herding/moves'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
@@ -39,17 +39,18 @@ export default new Action({
       return Response.json({ success: false, message: 'Invalid move ID.' }, { status: 422, headers: PRIVATE_JSON })
 
     const missionRaw = request.get('mission_id')
-    const missionId = missionRaw != null && Number.isFinite(Number(missionRaw)) && Number(missionRaw) > 0
-      ? Number(missionRaw)
-      : undefined
+    const missionId = missionRaw == null || missionRaw === '' ? undefined : holdingId(missionRaw)
+    if (missionId === null)
+      return Response.json({ success: false, message: 'Invalid mission ID.' }, { status: 422, headers: PRIVATE_JSON })
 
+    const weather = parseWeatherFromRequest(key => request.get(key))
     const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
     return await runWithIdempotency({
       scope: `herding-start:${farmer.id}:${moveId}`,
       key: idemKey,
-      payload: { moveId, missionId: missionId ?? null },
+      payload: { moveId, missionId: missionId ?? null, ...(weather ? { weather } : {}) },
       execute: async () => {
-        const result = await startMove(ownedIds, moveId, missionId)
+        const result = await startMove(ownedIds, moveId, missionId, new Date(), weather)
         if (!result.ok)
           return Response.json({ success: false, message: result.error }, { status: result.status ?? 409, headers: PRIVATE_JSON })
 

@@ -16,12 +16,18 @@ import type { Ring, Vec } from './geometry'
 import type { Corridor, GateLink } from './planner'
 import type { MoveAction } from './state'
 import { db } from '@stacksjs/database'
+import { canonicalJson, sha256Hex } from '../security/privacy'
+import { requireOperationalStore } from '../sqlite-kv'
 import { dispatch } from '@stacksjs/events'
 import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
 import Herd from '../../Models/Herd'
 import HerdMove from '../../Models/HerdMove'
 import Mission from '../../Models/Mission'
+import SecurityIncident from '../../Models/SecurityIncident'
+import type { LonLat } from '../geospatial/parcel-import'
+import { projectHolding } from '../geospatial/parcel-import'
+import { isHoldingFeatureEnabled } from '../security/feature-killswitch'
 import { checkFieldEntryClearance } from '../agronomy/phi-rei-lockout'
 import { assessPreflightWelfare, envelopeFor } from './envelope'
 import { ringCentroid, vec } from './geometry'
@@ -42,14 +48,9 @@ function normaliseFarmIds(scope: FarmScope): number[] {
  * approvals covering EVERY traversed block in `blockIds`.
  */
 function approvalsCoverAllBlocks(approvals: any[], blockIds: number[]): boolean {
-  if (approvals.some(row => row.field_id == null))
-    return true
-  const approvedFields = new Set(
-    approvals
-      .map(row => Number(row.field_id))
-      .filter(id => Number.isSafeInteger(id) && id > 0),
-  )
-  return blockIds.length > 0 && blockIds.every(id => approvedFields.has(id))
+  const holding = approvals.find(row => row.field_id == null)
+  return blockIds.length > 0 && blockIds.every(id =>
+    (approvals.find(row => Number(row.field_id) === id) ?? holding)?.status === 'active')
 }
 
 function checkGrazingLockoutsForBlocks(farmId: number, blockIds: number[], now: Date): string | null {
@@ -67,17 +68,123 @@ function checkGrazingLockoutsForBlocks(farmId: number, blockIds: number[], now: 
 }
 
 function traversedBlocksFromMove(move: any): number[] {
-  const fallback = [Number(move.from_field_id), Number(move.to_field_id)].filter(id => Number.isSafeInteger(id) && id > 0)
   try {
-    const parsed = typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor
-    if (Array.isArray(parsed?.fieldPath) && parsed.fieldPath.length >= 2) {
-      const ids = parsed.fieldPath.map(Number).filter((id: number) => Number.isSafeInteger(id) && id > 0)
-      if (ids.length >= 2)
-        return ids
+    const route = typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor
+    const ids = route?.fieldPath
+    if (route?.assumed !== false || !Array.isArray(ids) || ids.length < 2
+      || ids.length !== route.hops + 1 || new Set(ids).size !== ids.length
+      || !ids.every(id => Number.isSafeInteger(id) && id > 0)
+      || ids[0] !== Number(move.from_field_id) || ids.at(-1) !== Number(move.to_field_id)
+      || !Array.isArray(route.points) || route.points.length < 2
+      || !route.points.every((point: unknown) => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)))
+      return []
+    return ids
+  }
+  catch {
+    return []
+  }
+}
+
+class MoveConflict extends Error {}
+
+// Take the holding write lock before reading any reservations. Model calls
+// join the transaction, so a competing plan sees the committed route.
+async function withHoldingLock(farmId: number, run: () => Promise<MoveResult>): Promise<MoveResult> {
+  try {
+    requireOperationalStore()
+    return await db.transaction(async (tx) => {
+      const locked = await tx.updateTable('farms').set({ id: farmId }).where('id', '=', farmId).returning('id').executeTakeFirst()
+      if (!locked)
+        throw new MoveConflict('Holding unavailable.')
+      return run()
+    })
+  }
+  catch (error) {
+    if (error instanceof MoveConflict)
+      return { ok: false, status: 409, error: error.message }
+    throw error
+  }
+}
+
+function routeFrame(fields: any[]) {
+  const surveyed = fields.filter(f => f.world_geometry)
+  if (surveyed.length && surveyed.length !== fields.length)
+    throw new MoveConflict('Survey all blocks in the same coordinate system before planning.')
+  if (!surveyed.length)
+    return { fields, scale: undefined, gate: (point: Vec) => point }
+  const geometry = surveyed.map(f => typeof f.world_geometry === 'string' ? JSON.parse(f.world_geometry) : f.world_geometry)
+  const frame = projectHolding(geometry)
+  function project(index: number, [x, y]: LonLat): LonLat {
+    const [west, south, east, north] = geometry[index].bbox
+    return frame.project([west + (x - 0.04) / 0.92 * (east - west), north - (y - 0.04) / 0.92 * (north - south)])
+  }
+  return {
+    scale: frame.metresPerUnit,
+    gate: (point: Vec) => vec(...project(0, [point.x, point.y])),
+    fields: fields.map((f, index) => ({
+      id: f.id,
+      hectares: f.hectares,
+      boundary: frame.parcels[index]!.ring,
+      gates: parseGates(f.gates).map(g => {
+        const [x, y] = project(index, [g.x, g.y])
+        return { ...g, x, y }
+      }),
+      exclusions: [...frame.parcels[index]!.holes, ...parseExclusions(f.exclusions).map(r => r.map(p => project(index, p)))],
+    })),
+  }
+}
+
+function surveyRevision(fields: any[]) {
+  return sha256Hex(canonicalJson(fields.map(f => ({
+    id: Number(f.id), gates: f.gates ?? null, hectares: f.hectares, boundary: f.boundary ?? null,
+    world: f.world_geometry ?? null, exclusions: f.exclusions ?? null,
+  })).sort((a, b) => a.id - b.id)))
+}
+
+async function checkRoute(farmId: number, herd: any, ids: number[], corridor: Corridor, now: Date, moveId?: number): Promise<string | null> {
+  if (!isHoldingFeatureEnabled('autonomous_herding', farmId).enabled)
+    return 'Automated herding is disabled.'
+  if (!ids.length)
+    return 'Replan through confirmed gates with a complete block path.'
+  if (herd?.status !== 'grazing' || Number(herd.field_id) !== ids[0] || !Number.isSafeInteger(herd.head_count) || herd.head_count <= 0)
+    return 'Verify the grazing mob, its location and head count.'
+  const fields = await Field.where('farm_id', farmId).whereIn('id', ids).where('status', 'active').get() as any[]
+  if (fields.length !== ids.length)
+    return 'Every block on the route must be active.'
+  if (moveId && (corridor as any).surveyRevision !== surveyRevision(fields))
+    return 'The gate or parcel survey changed. Replan before dispatch.'
+  const frame = routeFrame(fields)
+  const exclusions = parseExclusions(...frame.fields.map(f => f.exclusions))
+  const scale = frame.scale ?? 1000
+  if (!(corridorClearanceM(corridor, exclusions, scale) > (corridor.width ?? 0) * scale / 2))
+    return 'The route crosses a recorded hazard.'
+  const threats = await SecurityIncident.where('farm_id', farmId)
+    .whereIn('status', ['open', 'verifying', 'escalated'])
+    .whereIn('threat_kind', ['predator', 'fence_fault', 'theft_livestock', 'fire_hotspot', 'gate_stuck_open']).get() as any[]
+  if (threats.some(t => !t.field_id || ids.includes(Number(t.field_id))))
+    return 'An unresolved security incident blocks this route.'
+  const others = await Herd.where('farm_id', farmId).whereIn('status', ['grazing', 'moving']).get() as any[]
+  for (const other of others) {
+    if (Number(other.id) === Number(herd.id))
+      continue
+    if (ids.includes(Number(other.field_id)))
+      return 'Another mob occupies this route.'
+    if (other.status === 'moving' && !other.field_id) {
+      const pending = await HerdMove.where('herd_id', Number(other.id)).where('farm_id', farmId).orderByDesc('id').first()
+      const reserved = traversedBlocksFromMove(pending)
+      if (!reserved.length || reserved.some(id => ids.includes(id)))
+        return 'Confirm the location of the interrupted mob first.'
     }
   }
-  catch {}
-  return fallback
+  const live = await HerdMove.where('farm_id', farmId).whereIn('status', ['planned', 'authorised', 'flying']).get() as any[]
+  for (const other of live) {
+    if (Number(other.id) === moveId)
+      continue
+    const reserved = traversedBlocksFromMove(other)
+    if (!reserved.length || reserved.some(id => ids.includes(id)))
+      return 'Another live move reserves this route or needs replanning.'
+  }
+  return checkGrazingLockoutsForBlocks(farmId, ids, now)
 }
 
 function emitMoveUpdated(move: any): void {
@@ -422,20 +529,17 @@ async function restCooldownMinutesRemaining(herdId: number, now: Date): Promise<
   const recent = await HerdMove
     .where('herd_id', herdId)
     .whereIn('status', ['complete', 'aborted'])
-    .orderByDesc('id')
-    .first() as any
-
-  if (!recent?.completed_at)
-    return 0
-
-  const finishedAt = new Date(String(recent.completed_at)).getTime()
-  const restMinutes = Number(recent.rest_after_minutes ?? 120)
-  const validRest = Number.isFinite(restMinutes) && restMinutes > 0 ? restMinutes : 120
-  if (!Number.isFinite(finishedAt))
-    return 0
-
-  const remainingMs = finishedAt + validRest * 60_000 - now.getTime()
-  return remainingMs > 0 ? Math.ceil(remainingMs / 60_000) : 0
+    .get() as any[]
+  let remaining = 0
+  for (const drive of recent) {
+    if (!drive.started_at || !drive.completed_at)
+      continue
+    const end = Date.parse(drive.completed_at)
+    const minutes = Number(drive.rest_after_minutes) || 120
+    if (Number.isFinite(end))
+      remaining = Math.max(remaining, Math.ceil((end - now.getTime()) / 60000 + minutes))
+  }
+  return remaining
 }
 
 /** How many metres one unit of normalised space is worth. */
@@ -500,6 +604,10 @@ export function corridorFor(
  * Propose a move. Writes a row in `planned` and nothing else happens.
  */
 export async function planMove(request: PlanRequest, now = new Date()): Promise<MoveResult> {
+  return withHoldingLock(request.farmId, () => reserveMove(request, now))
+}
+
+async function reserveMove(request: PlanRequest, now: Date): Promise<MoveResult> {
   const { farmId, herdId, toFieldId } = request
   const reason = String(request.reason ?? 'rotation')
 
@@ -540,7 +648,6 @@ export async function planMove(request: PlanRequest, now = new Date()): Promise<
   const herdingApprovals = await FarmCapability
     .where('farm_id', farmId)
     .where('feature_slug', 'automated-herding')
-    .where('status', 'active')
     .get() as any[]
 
   if (!EMERGENCY_REASONS.has(reason)) {
@@ -560,73 +667,55 @@ export async function planMove(request: PlanRequest, now = new Date()): Promise<
   if (!preflight.ok)
     return { ok: false, status: 422, error: preflight.blockReasons[0]!, warnings: preflight.warnings }
 
-  const exclusions = parseExclusions(from.exclusions, to.exclusions)
-  let persistedExclusions = exclusions
-  const surveyed = request.gate
-    ? null
-    : findSurveyedGate(from.gates, to.gates, fromFieldId, Number(to.id))
-  const gate = request.gate ?? (surveyed ? vec(surveyed.x, surveyed.y) : undefined)
-
-  const head = Number(herd.head_count ?? 0)
-  const metresPerUnit = metresPerUnitFor(Number(from.hectares ?? 0), Number(to.hectares ?? 0))
-
-  // If no explicit or direct surveyed gate exists between `from` and `to`,
-  // inspect the holding's active paddock gate graph for a clean multi-hop
-  // chained corridor across unoccupied intermediate blocks.
-  let planned = corridorFor(ring(from.boundary), ring(to.boundary), head, metresPerUnit, exclusions, gate)
-  let hopFieldIds: number[] = [fromFieldId, Number(to.id)]
-  let chainedHops = 1
-
-  if (!gate) {
-    const farmFields = await Field.where('farm_id', farmId).where('status', 'active').get() as any[]
-    const links: GateLink[] = []
-    for (const f of farmFields) {
-      for (const g of parseGates(f.gates))
+  const farmFields = await Field.where('farm_id', farmId).where('status', 'active').get() as any[]
+  const byId = new Map(farmFields.map(f => [Number(f.id), f]))
+  const otherHerds = await Herd.where('farm_id', farmId).whereIn('status', ['grazing', 'moving']).get() as any[]
+  const blockedFields = new Set(otherHerds.filter(h => Number(h.id) !== Number(herd.id)).map(h => Number(h.field_id)))
+  const links: GateLink[] = []
+  for (const f of farmFields) {
+    for (const g of parseGates(f.gates)) {
+      if (byId.has(g.toFieldId))
         links.push({ fromFieldId: Number(f.id), toFieldId: g.toFieldId, gate: vec(g.x, g.y) })
     }
-    if (links.length > 0) {
-      const otherHerds = await Herd.where('farm_id', farmId).whereIn('status', ['grazing', 'moving']).get() as any[]
-      const blocked = new Set<number>(
-        otherHerds
-          .filter(h => Number(h.id) !== Number(herd.id) && Number(h.field_id) > 0)
-          .map(h => Number(h.field_id)),
-      )
-      const path = shortestGatePath(fromFieldId, Number(to.id), links, blocked)
-      if (path && path.gates.length >= 2) {
-        const byId = new Map(farmFields.map(f => [Number(f.id), f]))
-        const rings = path.fieldIds.map((fid) => {
-          const b = ring(byId.get(fid)?.boundary)
-          return b.length > 2 ? b : fallbackRing()
-        })
-        const allExclusions = parseExclusions(...path.fieldIds.map(fid => byId.get(fid)?.exclusions))
-        const totalHa = path.fieldIds.reduce((sum, fid) => sum + Number(byId.get(fid)?.hectares ?? 0), 0)
-        const chainScale = Math.sqrt(Math.max(totalHa, 0.5) * 10_000)
-        const chainCorridor = planChainedCorridor(rings, path.gates, chainScale, {
-          exclusions: allExclusions,
-          head,
-        })
-        planned = {
-          corridor: chainCorridor,
-          gate: path.gates[0]!,
-          gateAssumed: false,
-          metresPerUnit: chainScale,
-          clearanceM: corridorClearanceM(chainCorridor, allExclusions, chainScale),
-        }
-        persistedExclusions = allExclusions
-        hopFieldIds = path.fieldIds
-        chainedHops = path.gates.length
-      }
-    }
   }
+  const path = request.gate ? null : shortestGatePath(fromFieldId, Number(to.id), links, blockedFields)
+  if (!request.gate && !path)
+    return { ok: false, status: 422, error: 'No confirmed gate route through unoccupied blocks.' }
+  const hopFieldIds = path?.fieldIds ?? [fromFieldId, Number(to.id)]
+  const routeFields = hopFieldIds.map(id => byId.get(id))
+  if (routeFields.some(f => !f))
+    return { ok: false, status: 422, error: 'All blocks must be active.' }
+  const frame = routeFrame(routeFields)
+  const rings = frame.fields.map(f => ring(f.boundary))
+  if (rings.some(r => r.length < 3))
+    return { ok: false, status: 422, error: 'Record boundaries for all traversed blocks.' }
+  const persistedExclusions = parseExclusions(...frame.fields.map(f => f.exclusions))
+  const head = Number(herd.head_count)
+  const chainedHops = hopFieldIds.length - 1
+  const surveyed = request.gate ? null : findSurveyedGate(frame.fields[0].gates, frame.fields[1].gates, fromFieldId, hopFieldIds[1]!)
+  const gates: Vec[] = []
+  for (let i = 0; i < chainedHops; i++) {
+    const g = request.gate ? frame.gate(request.gate)
+      : findSurveyedGate(frame.fields[i].gates, frame.fields[i + 1].gates, hopFieldIds[i]!, hopFieldIds[i + 1]!)
+    if (!g)
+      return { ok: false, status: 422, error: 'Every crossing needs a confirmed gate.' }
+    gates.push(vec(g.x, g.y))
+  }
+  const metresPerUnit = frame.scale ?? Math.sqrt(Math.max(0.5, routeFields.reduce((sum, f) => sum + Number(f.hectares), 0)) * 10000)
+  const corridor = chainedHops > 1
+    ? planChainedCorridor(rings, gates, metresPerUnit, { exclusions: persistedExclusions, head })
+    : planCorridor({ fromBlock: rings[0]!, toBlock: rings[1]!, gate: gates[0]!, metresPerUnit, exclusions: persistedExclusions, head })
+  const planned = { corridor, gate: gates[0]!, gateAssumed: false, clearanceM: corridorClearanceM(corridor, persistedExclusions, metresPerUnit) }
 
   // Require holding-wide ops approval OR active approvals covering EVERY traversed block.
   if (!approvalsCoverAllBlocks(herdingApprovals, hopFieldIds))
     return { ok: false, status: 403, error: 'Automated herding requires active on-site ops approval covering all traversed blocks.' }
 
-  // Enforce statutory PflSchG PHI/REI pesticide grazing lockout on destination and intermediate blocks.
-  const lockoutBlock = checkGrazingLockoutsForBlocks(farmId, hopFieldIds.slice(1), now)
-  if (lockoutBlock)
-    return { ok: false, status: 422, error: lockoutBlock }
+  if (planned.corridor.points.length < 2 || planned.gateAssumed || !(planned.clearanceM > 0))
+    return { ok: false, status: 422, error: 'Confirm an unobstructed gate before reserving this route.' }
+  const blocked = await checkRoute(farmId, herd, hopFieldIds, planned.corridor, now)
+  if (blocked)
+    return { ok: false, status: 409, error: blocked }
 
   const clearanceText = Number.isFinite(planned.clearanceM)
     ? `, ${planned.clearanceM} m clear of the nearest hazard.`
@@ -661,7 +750,9 @@ function isUniqueViolation(err: unknown): boolean {
         gateWidthM: surveyed?.widthM,
         assumed: planned.gateAssumed,
         hops: chainedHops,
+        metresPerUnit,
         fieldPath: hopFieldIds,
+        surveyRevision: surveyRevision(routeFields),
       }),
       exclusions: JSON.stringify(persistedExclusions),
       min_standoff_m: envelope.minStandoffM,
@@ -719,14 +810,14 @@ export async function authoriseMove(
   const herdingApprovals = await FarmCapability
     .where('farm_id', Number(move.farm_id))
     .where('feature_slug', 'automated-herding')
-    .where('status', 'active')
     .get() as any[]
   if (!approvalsCoverAllBlocks(herdingApprovals, traversedBlocks))
     return { ok: false, status: 403, error: 'Automated herding requires active on-site ops approval covering all traversed blocks before authorising moves.' }
 
-  const lockoutBlock = checkGrazingLockoutsForBlocks(Number(move.farm_id), traversedBlocks.slice(1), now)
-  if (lockoutBlock)
-    return { ok: false, status: 422, error: lockoutBlock }
+  const blocked = await checkRoute(Number(move.farm_id), herd, traversedBlocks,
+    traversedBlocks.length && typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor, now, moveId)
+  if (blocked)
+    return { ok: false, status: 409, error: blocked }
 
   if (!EMERGENCY_REASONS.has(String(move.reason ?? ''))) {
     const restLeft = await restCooldownMinutesRemaining(Number(move.herd_id), now)
@@ -788,7 +879,9 @@ export async function startMove(
   moveId: number,
   missionId?: number,
   now = new Date(),
+  observations?: WeatherConditions,
 ): Promise<MoveResult> {
+  const enteredAt = Date.now()
   const farmIds = normaliseFarmIds(farmScope)
   if (farmIds.length === 0)
     return { ok: false, status: 403, error: 'No holding in scope.' }
@@ -806,46 +899,61 @@ export async function startMove(
   if (!step.ok)
     return { ok: false, status: 409, error: step.error }
 
-  if (missionId != null) {
-    const ownedMission = await Mission
-      .where('id', missionId)
-      .where('farm_id', Number(move.farm_id))
-      .first() as any
-    if (!ownedMission?.id)
-      return { ok: false, status: 404, error: 'Mission not found on this holding.' }
-  }
-
-  const doStart = async (runner: typeof db) => {
-    const startedRow = await runner.updateTable('herd_moves')
-      .set({
-        status: step.status,
-        mission_id: missionId ?? move.mission_id ?? null,
-        started_at: now.toISOString(),
-      })
-      .where('id', '=', Number(move.id))
-      .where('farm_id', '=', Number(move.farm_id))
-      .where('status', '=', String(move.status))
-      .returning(['id'])
-      .executeTakeFirst()
-
+  const farmId = Number(move.farm_id)
+  const started = await withHoldingLock(farmId, async () => {
+    const ids = traversedBlocksFromMove(move)
+    if (!ids.length)
+      throw new MoveConflict('Replan with a complete block path.')
+    const herd = await Herd.where('id', Number(move.herd_id)).where('farm_id', farmId).first() as any
+    const approvals = await FarmCapability.where('farm_id', farmId).where('feature_slug', 'automated-herding').get() as any[]
+    if (!approvalsCoverAllBlocks(approvals, ids))
+      throw new MoveConflict('Active approval is required across the entire route.')
+    const blocked = await checkRoute(farmId, herd, ids,
+      ids.length && typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor, now, moveId)
+    if (blocked)
+      throw new MoveConflict(blocked)
+    if (Number(move.head_before) !== Number(herd.head_count))
+      throw new MoveConflict('Head count changed after authorisation.')
+    const weather = typeof move.weather_snapshot === 'string' ? JSON.parse(move.weather_snapshot) : move.weather_snapshot
+    const launchWeather = { ...weather, ...Object.fromEntries(Object.entries(observations ?? {}).filter(([, value]) => value !== undefined)) }
+    const context = envelopeContextForHerd(herd, launchWeather)
+    const envelope = envelopeFor(herd.pressure_profile, context)
+    const welfare = assessPreflightWelfare(envelope, context)
+    if (!welfare.ok)
+      throw new MoveConflict(welfare.blockReasons[0]!)
+    if (envelope.minStandoffM > move.min_standoff_m || envelope.maxMobSpeedMs < move.max_mob_speed_ms
+      || envelope.maxDriveMinutes < move.max_drive_minutes || envelope.maxReceivedSplDb < move.max_received_spl_db)
+      throw new MoveConflict('Welfare limits tightened. Reauthorise the route.')
+    const linked = missionId ?? move.mission_id
+    if (linked != null) {
+      if (move.mission_id && linked !== move.mission_id)
+        throw new MoveConflict('A different mission is already assigned.')
+      const mission = await Mission.where('id', linked).where('farm_id', farmId).first() as any
+      const assigned = await HerdMove.where('mission_id', linked).where('id', '!=', moveId).first()
+      if (assigned || !mission || mission.purpose !== 'automated-herding' || !ids.includes(Number(mission.field_id)))
+        throw new MoveConflict('Select an unassigned herding mission on this route.')
+      const claimed = await db.updateTable('missions').set({ status: 'flying' }).where('id', '=', linked)
+        .where('farm_id', '=', farmId).where('status', '=', 'scheduled').returning(['id']).executeTakeFirst()
+      if (!claimed)
+        throw new MoveConflict('The mission is no longer scheduled.')
+    }
+    const launch = new Date(now.getTime() + Math.max(0, Date.now() - enteredAt)).toISOString()
+    const startedRow = await db.updateTable('herd_moves')
+      .set({ status: step.status, mission_id: linked ?? null, started_at: launch, weather_snapshot: JSON.stringify(launchWeather) })
+      .where('id', '=', moveId).where('farm_id', '=', farmId).where('status', '=', 'authorised')
+      .where('expires_at', '>', launch).returning(['id']).executeTakeFirst()
     if (!startedRow)
-      return null
-
-    await runner.updateTable('herds')
-      .set({ status: 'moving' })
-      .where('id', '=', Number(move.herd_id))
-      .where('farm_id', '=', Number(move.farm_id))
-      .execute()
-
-    return startedRow
-  }
-
-  const startedRow = typeof (db as any).transaction === 'function'
-    ? await (db as any).transaction(async (trx: typeof db) => doStart(trx))
-    : await doStart(db)
-
-  if (!startedRow)
-    return { ok: false, status: 409, error: 'Move state changed concurrently before launch.' }
+      throw new MoveConflict('Authorisation expired or changed before launch.')
+    const moved = await db.updateTable('herds').set({ status: 'moving' })
+      .where('id', '=', Number(move.herd_id)).where('farm_id', '=', farmId)
+      .where('field_id', '=', ids[0]!).where('head_count', '=', Number(move.head_before))
+      .where('status', '=', 'grazing').returning(['id']).executeTakeFirst()
+    if (!moved)
+      throw new MoveConflict('Herd changed before launch.')
+    return { ok: true }
+  })
+  if (!started.ok)
+    return started
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
   emitMoveUpdated(updated)
@@ -875,23 +983,20 @@ export async function completeMove(
   if (!step.ok)
     return { ok: false, status: 409, error: step.error }
 
-  const safeNum = (v: number | undefined, fallback = 0): number =>
-    v != null && Number.isFinite(v) && v >= 0 ? v : fallback
-
-  const peakMobSpeedMs = safeNum(outcome.peakMobSpeedMs)
-  const driveMinutes = safeNum(outcome.driveMinutes)
-  const closestApproachM = safeNum(outcome.closestApproachM)
-  const peakAltitudeM = safeNum(outcome.peakAltitudeM)
-  const peakDistress = Math.min(1, safeNum(outcome.peakDistress))
-  const peakReceivedSplDb = safeNum(outcome.peakReceivedSplDb)
-  const easeOffs = Math.floor(safeNum(outcome.easeOffs))
-  const speakerCues = Math.floor(safeNum(outcome.speakerCues))
-  const observedFlightZoneM = safeNum(outcome.observedFlightZoneM)
-  const headAfter = Math.floor(safeNum(outcome.headAfter))
-  const stragglers = Math.floor(safeNum(outcome.stragglers))
-  const batteryEndPct = outcome.batteryEndPct != null ? Math.min(100, Math.round(safeNum(outcome.batteryEndPct, 100))) : 100
-  const reliefSwaps = Math.floor(safeNum(outcome.reliefSwaps))
-
+  const { headAfter, stragglers, driveMinutes, peakMobSpeedMs, closestApproachM,
+    peakAltitudeM, peakDistress, peakReceivedSplDb, easeOffs, speakerCues, observedFlightZoneM,
+    batteryEndPct, reliefSwaps } = outcome
+  if (!Number.isSafeInteger(headAfter) || !Number.isSafeInteger(stragglers) || headAfter < 0 || stragglers < 0
+    || headAfter + stragglers !== Number(move.head_before) || Number(move.head_before) <= 0)
+    return { ok: false, status: 422, error: 'Whole arrivals and missing animals must add up to the departure count.' }
+  if (![driveMinutes, peakMobSpeedMs, closestApproachM, peakAltitudeM, peakReceivedSplDb].every(v => Number.isFinite(v) && Number(v) > 0)
+    || peakDistress == null || !Number.isFinite(peakDistress) || peakDistress < 0 || peakDistress > 1
+    || easeOffs == null || !Number.isSafeInteger(easeOffs) || easeOffs < 0
+    || [speakerCues, reliefSwaps].some(v => v != null && (!Number.isSafeInteger(v) || v < 0))
+    || (batteryEndPct != null && (!Number.isFinite(batteryEndPct) || batteryEndPct < 0 || batteryEndPct > 100))
+    || (observedFlightZoneM != null && (!Number.isFinite(observedFlightZoneM) || observedFlightZoneM < 0)))
+    return { ok: false, status: 422, error: 'Supply valid duration, speed, standoff, altitude, sound, distress and ease-off observations.' }
+  const pending = stragglers > 0
   const scored = scoreMoveOutcome({
     status: 'complete',
     headBefore: Number(move.head_before ?? headAfter ?? 1),
@@ -899,8 +1004,8 @@ export async function completeMove(
     stragglers,
     closestApproachM,
     peakMobSpeedMs,
-    peakReceivedSplDb,
-    peakAltitudeM,
+    peakReceivedSplDb: peakReceivedSplDb!,
+    peakAltitudeM: peakAltitudeM!,
     peakDistress,
     easeOffs,
     driveMinutes,
@@ -918,7 +1023,8 @@ export async function completeMove(
   const doComplete = async (runner: typeof db) => {
     const completedRow = await runner.updateTable('herd_moves')
       .set({
-        status: step.status,
+        status: pending ? 'aborted' : step.status,
+        abort_reason: pending ? 'Missing animals. Location reconciliation required.' : null,
         peak_mob_speed_ms: peakMobSpeedMs,
         drive_minutes: driveMinutes,
         closest_approach_m: closestApproachM,
@@ -926,14 +1032,14 @@ export async function completeMove(
         peak_distress: peakDistress,
         peak_received_spl_db: peakReceivedSplDb,
         ease_offs: easeOffs,
-        speaker_cues: speakerCues,
-        observed_flight_zone_m: observedFlightZoneM,
+        speaker_cues: speakerCues ?? null,
+        observed_flight_zone_m: observedFlightZoneM ?? null,
         head_after: headAfter,
         head_stragglers: stragglers,
-        stockmanship_score: scored.stockmanshipScore,
-        score_breakdown: JSON.stringify(scored.scoreBreakdown),
-        battery_end_pct: batteryEndPct,
-        relief_swaps: reliefSwaps,
+        stockmanship_score: pending ? null : scored.stockmanshipScore,
+        score_breakdown: pending ? null : JSON.stringify(scored.scoreBreakdown),
+        battery_end_pct: batteryEndPct ?? null,
+        relief_swaps: reliefSwaps ?? null,
         completed_at: now.toISOString(),
         summary: outcome.summary ? outcome.summary.slice(0, 600) : String(move.summary ?? ''),
       })
@@ -947,39 +1053,49 @@ export async function completeMove(
       return null
 
     // Closed-loop learning on the Herd row inside the same transaction.
-    if (herd?.id) {
+    if (!herd?.id || herd.status !== 'moving' || Number(herd.head_count) !== Number(move.head_before))
+      throw new MoveConflict('The herd needs manual reconciliation.')
+    await finishMission(runner, move, pending)
+    if (pending) {
+      await holdForReconciliation(runner, move)
+    }
+    else {
       const prevZone = Number(herd.observed_flight_zone_m ?? 0)
-      const nextZone = observedFlightZoneM > 0
+      const nextZone = observedFlightZoneM != null && observedFlightZoneM > 0
         ? (prevZone > 0 ? Math.round(prevZone * 0.7 + observedFlightZoneM * 0.3) : Math.round(observedFlightZoneM))
         : prevZone
 
-      const wasCalm = easeOffs <= 2 && peakDistress < 0.7
+      const wasCalm = scored.tierSchGCompliant && easeOffs <= 2 && peakDistress < 0.7
       const hadSevereDistress = easeOffs >= 4 || peakDistress >= 0.85
       const prevCalm = Number(herd.calm_moves_completed ?? 0)
       const calmCount = hadSevereDistress ? 0 : prevCalm + (wasCalm ? 1 : 0)
       const habituated = Boolean(herd.drone_habituated) || calmCount >= 3
 
-      await runner.updateTable('herds')
+      const relocated = await runner.updateTable('herds')
         .set({
           field_id: Number(move.to_field_id),
           status: 'grazing',
-          head_count: headAfter > 0 ? headAfter : Number(herd.head_count ?? 0),
+          head_count: headAfter,
           observed_flight_zone_m: nextZone,
           calm_moves_completed: calmCount,
           drone_habituated: habituated,
         })
         .where('id', '=', Number(herd.id))
         .where('farm_id', '=', Number(move.farm_id))
-        .execute()
+        .where('status', '=', 'moving').where('head_count', '=', headAfter)
+        .returning(['id']).executeTakeFirst()
+      if (!relocated)
+        throw new MoveConflict('Herd changed during completion.')
     }
 
     return completedRow
   }
 
-  const completedRow = typeof (db as any).transaction === 'function'
-    ? await (db as any).transaction(async (trx: typeof db) => doComplete(trx))
-    : await doComplete(db)
-
+  const completedRow = await db.transaction(() => doComplete(db)).catch((error: unknown) => {
+    if (error instanceof MoveConflict)
+      return null
+    throw error
+  })
   if (!completedRow)
     return { ok: false, status: 409, error: 'Move state changed concurrently before completion.' }
 
@@ -1042,29 +1158,12 @@ export async function abortMove(
     if (pos(telemetry.reliefSwaps) !== undefined)
       patch.relief_swaps = Math.floor(pos(telemetry.reliefSwaps)!)
 
-    const scored = scoreMoveOutcome({
-      status: 'aborted',
-      headBefore: Number(move.head_before ?? 1),
-      headAfter: 0,
-      stragglers: Number(patch.head_stragglers ?? move.head_stragglers ?? 0),
-      closestApproachM: Number(patch.closest_approach_m ?? move.closest_approach_m ?? 0),
-      peakMobSpeedMs: Number(patch.peak_mob_speed_ms ?? move.peak_mob_speed_ms ?? 0),
-      peakReceivedSplDb: Number(patch.peak_received_spl_db ?? move.peak_received_spl_db ?? 0),
-      peakAltitudeM: Number(patch.peak_altitude_m ?? move.peak_altitude_m ?? 0),
-      peakDistress: Number(patch.peak_distress ?? move.peak_distress ?? 0),
-      easeOffs: Number(patch.ease_offs ?? move.ease_offs ?? 0),
-      driveMinutes: Number(patch.drive_minutes ?? move.drive_minutes ?? 0),
-      envelope: {
-        minStandoffM: Number(move.min_standoff_m ?? 25),
-        maxMobSpeedMs: Number(move.max_mob_speed_ms ?? 1.6),
-        maxReceivedSplDb: Number(move.max_received_spl_db ?? 52),
-        maxAltitudeM: Number(move.max_altitude_m ?? 110),
-        maxDriveMinutes: Number(move.max_drive_minutes ?? 20),
-      },
-    })
-    patch.stockmanship_score = scored.stockmanshipScore
-    patch.score_breakdown = JSON.stringify(scored.scoreBreakdown)
   }
+  // Unknown readings remain unknown. A stop is never a scored completion.
+  for (const key of ['peak_mob_speed_ms', 'drive_minutes', 'closest_approach_m', 'peak_altitude_m',
+    'peak_distress', 'peak_received_spl_db', 'ease_offs', 'head_stragglers', 'head_after',
+    'stockmanship_score', 'score_breakdown', 'battery_end_pct', 'relief_swaps', 'speaker_cues', 'observed_flight_zone_m'])
+    patch[key] ??= null
 
   const runAbort = async (trx: any) => {
     const updater = trx && typeof trx.updateTable === 'function' ? trx : db
@@ -1080,19 +1179,17 @@ export async function abortMove(
       return false
 
     if (String(move.status) === 'flying') {
-      await updater.updateTable('herds')
-        .set({ status: 'grazing', updated_at: now.toISOString() } as any)
-        .where('id', '=', Number(move.herd_id))
-        .where('farm_id', '=', Number(move.farm_id))
-        .execute()
+      await holdForReconciliation(updater, move)
+      await finishMission(updater, move, true)
     }
     return true
   }
 
-  const abortedOk = typeof (db as any).transaction === 'function'
-    ? await (db as any).transaction(async (trx: any) => runAbort(trx))
-    : await runAbort(db)
-
+  const abortedOk = await db.transaction(() => runAbort(db)).catch((error: unknown) => {
+    if (error instanceof MoveConflict)
+      return false
+    throw error
+  })
   if (!abortedOk)
     return { ok: false, status: 409, error: 'Move state changed concurrently before abort.' }
 
@@ -1102,6 +1199,49 @@ export async function abortMove(
 }
 
 /** Reject a proposal without ever authorising it. */
+async function finishMission(runner: typeof db, move: any, failed: boolean) {
+  if (!move.mission_id)
+    return
+  const mission = await runner.updateTable('missions')
+    .set({ status: failed ? 'failed' : 'complete', flown_at: move.started_at })
+    .where('id', '=', Number(move.mission_id)).where('farm_id', '=', Number(move.farm_id))
+    .where('status', '=', 'flying').returning(['id']).executeTakeFirst()
+  if (!mission)
+    throw new MoveConflict('The linked flight changed.')
+}
+
+// A moving herd without a known field retains its route reservation.
+// from_field_id remains the last confirmed location until a physical recount.
+async function holdForReconciliation(runner: typeof db, move: any) {
+  const held = await runner.updateTable('herds').set({ field_id: null })
+    .where('id', '=', Number(move.herd_id)).where('farm_id', '=', Number(move.farm_id))
+    .where('status', '=', 'moving').returning(['id']).executeTakeFirst()
+  if (!held)
+    throw new MoveConflict('Herd changed before the stop.')
+}
+
+export async function reconcileMove(scope: FarmScope, moveId: number, fieldId: number, count: number, userId: number): Promise<MoveResult> {
+  const move = await HerdMove.where('id', moveId).whereIn('farm_id', normaliseFarmIds(scope)).first() as any
+  if (!move?.id || move.status !== 'aborted' || !move.started_at)
+    return { ok: false, status: 409, error: 'Only an interrupted drive can be reconciled.' }
+  const farmId = Number(move.farm_id)
+  return withHoldingLock(farmId, async () => {
+    const latest = await HerdMove.where('herd_id', Number(move.herd_id)).where('farm_id', farmId).orderByDesc('id').first()
+    const field = await Field.where('id', fieldId).where('farm_id', farmId).where('status', 'active').first()
+    if (!field || Number(latest?.id) !== moveId || !Number.isSafeInteger(count) || count <= 0 || count !== Number(move.head_before))
+      throw new MoveConflict('Confirm the latest drive, an active field and the full head count.')
+    const herd = await db.updateTable('herds').set({ field_id: fieldId, status: 'grazing' })
+      .where('id', '=', Number(move.herd_id)).where('farm_id', '=', farmId).where('status', '=', 'moving')
+      .where('head_count', '=', count).where('field_id', 'is', null).returning(['id']).executeTakeFirst()
+    if (!herd)
+      throw new MoveConflict('Herd is no longer awaiting reconciliation.')
+    const summary = `${move.summary ?? ''}
+Recount by user ${userId} at ${new Date().toISOString()}: ${count} on block ${fieldId}.`
+    await db.updateTable('herd_moves').set({ summary }).where('id', '=', moveId).where('farm_id', '=', farmId).execute()
+    return { ok: true, move: { id: moveId, fieldId, count, summary } }
+  })
+}
+
 export async function rejectMove(farmScope: FarmScope, moveId: number, reason: string): Promise<MoveResult> {
   const farmIds = normaliseFarmIds(farmScope)
   if (farmIds.length === 0)
@@ -1238,14 +1378,15 @@ export function renderMovePreviewSvg(
   ].join('')
 }
 
-export async function movesFor(farmScope: FarmScope, now = new Date()): Promise<Record<string, unknown>[]> {
+export async function movesFor(farmScope: FarmScope, now = new Date(), limit = 200): Promise<Record<string, unknown>[]> {
   const farmIds = normaliseFarmIds(farmScope)
   if (farmIds.length === 0)
     return []
 
   await expireStaleMoves(farmIds, now)
 
-  const moves = await HerdMove.whereIn('farm_id', farmIds).orderByDesc('id').limit(200).get() as any[]
+  const cappedLimit = Math.min(10_000, Math.max(1, Math.floor(Number(limit) || 200)))
+  const moves = await HerdMove.whereIn('farm_id', farmIds).orderByDesc('id').limit(cappedLimit).get() as any[]
   if (moves.length === 0)
     return []
 
@@ -1274,29 +1415,6 @@ export async function movesFor(farmScope: FarmScope, now = new Date()): Promise<
 
   return moves.map((move) => {
     const meta = mobMeta.get(Number(move.herd_id))
-    const storedScore = Number(move.stockmanship_score ?? 0)
-    const computedScore = (move.status === 'complete' || move.status === 'aborted') && storedScore <= 0
-      ? scoreMoveOutcome({
-          status: String(move.status),
-          headBefore: Number(move.head_before ?? meta?.head ?? 1),
-          headAfter: Number(move.head_after ?? 0),
-          stragglers: Number(move.head_stragglers ?? 0),
-          closestApproachM: Number(move.closest_approach_m ?? 0),
-          peakMobSpeedMs: Number(move.peak_mob_speed_ms ?? 0),
-          peakReceivedSplDb: Number(move.peak_received_spl_db ?? 0),
-          peakAltitudeM: Number(move.peak_altitude_m ?? 0),
-          peakDistress: Number(move.peak_distress ?? 0),
-          easeOffs: Number(move.ease_offs ?? 0),
-          driveMinutes: Number(move.drive_minutes ?? 0),
-          envelope: {
-            minStandoffM: Number(move.min_standoff_m ?? 25),
-            maxMobSpeedMs: Number(move.max_mob_speed_ms ?? 1.6),
-            maxReceivedSplDb: Number(move.max_received_spl_db ?? 52),
-            maxAltitudeM: Number(move.max_altitude_m ?? 110),
-            maxDriveMinutes: Number(move.max_drive_minutes ?? 20),
-          },
-        })
-      : null
     return {
       id: Number(move.id),
       herdId: Number(move.herd_id),
@@ -1318,8 +1436,8 @@ export async function movesFor(farmScope: FarmScope, now = new Date()): Promise<
       status: String(move.status ?? ''),
       summary: String(move.summary ?? ''),
       abortReason: String(move.abort_reason ?? ''),
-      stockmanshipScore: storedScore > 0 ? storedScore : (computedScore?.stockmanshipScore ?? 0),
-      scoreBreakdown: parseBreakdown(move.score_breakdown) ?? computedScore?.scoreBreakdown ?? null,
+      stockmanshipScore: move.status === 'complete' && move.score_breakdown ? move.stockmanship_score : null,
+      scoreBreakdown: parseBreakdown(move.score_breakdown) ?? null,
       envelope: {
         minStandoffM: Number(move.min_standoff_m ?? 0),
         maxMobSpeedMs: Number(move.max_mob_speed_ms ?? 0),
@@ -1389,7 +1507,7 @@ export async function auditMoveRecord(
     maxEaseOffs: Number(move.max_ease_offs ?? 5),
   }
 
-  const scored = scoreMoveOutcome({
+  const scored = move.status === 'complete' && move.score_breakdown && move.stockmanship_score != null ? scoreMoveOutcome({
     status: String(move.status ?? ''),
     headBefore: Number(move.head_before ?? herd?.head_count ?? 1),
     headAfter: Number(move.head_after ?? 0),
@@ -1402,7 +1520,7 @@ export async function auditMoveRecord(
     easeOffs: Number(move.ease_offs ?? 0),
     driveMinutes: Number(move.drive_minutes ?? 0),
     envelope,
-  })
+  }) : null
 
   let corridorPoints: [number, number][] = []
   let exclusionRings: Ring[] = []
@@ -1446,10 +1564,10 @@ export async function auditMoveRecord(
         startedAt: String(move.started_at ?? ''),
         completedAt: String(move.completed_at ?? ''),
       },
-      tierSchGCompliant: scored.tierSchGCompliant,
-      stockmanshipScore: Number(move.stockmanship_score ?? 0) > 0 ? Number(move.stockmanship_score) : scored.stockmanshipScore,
-      scoreBreakdown: scored.scoreBreakdown,
-      acousticHeadroomDb: scored.acousticHeadroomDb,
+      tierSchGCompliant: scored?.tierSchGCompliant ?? null,
+      stockmanshipScore: scored ? Number(move.stockmanship_score) : null,
+      scoreBreakdown: scored?.scoreBreakdown ?? null,
+      acousticHeadroomDb: scored?.acousticHeadroomDb ?? null,
       envelope,
       outcome: {
         headBefore: Number(move.head_before ?? 0),
@@ -1468,7 +1586,7 @@ export async function auditMoveRecord(
         reliefSwaps: Number(move.relief_swaps ?? 0),
         abortReason: String(move.abort_reason ?? ''),
       },
-      complianceChecks: scored.checks,
+      complianceChecks: scored?.checks ?? null,
       summary: String(move.summary ?? ''),
     },
   }

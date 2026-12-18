@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { completeMove } from '../../Support/herding/moves'
+import { completeMove, reconcileMove } from '../../Support/herding/moves'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
@@ -39,12 +39,13 @@ export default new Action({
       return Response.json({ success: false, message: 'Invalid move ID.' }, { status: 422, headers: PRIVATE_JSON })
 
     const isPresent = (raw: unknown): boolean => raw != null && String(raw).trim() !== ''
-    const num = (key: string, fallback = 0): number => {
+    const num = (key: string): number => {
       const raw = request.get(key)
-      if (!isPresent(raw))
-        return fallback
-      const value = Number(raw)
-      return Number.isFinite(value) && value >= 0 ? value : fallback
+      return (typeof raw === 'string' || typeof raw === 'number') && isPresent(raw) ? Number(raw) : Number.NaN
+    }
+    if (isPresent(request.get('confirmed_field_id'))) {
+      const result = await reconcileMove(ownedIds, moveId, num('confirmed_field_id'), num('confirmed_head'), Number(farmer.id))
+      return Response.json(result, { status: result.status ?? 200, headers: PRIVATE_JSON })
     }
 
     const batteryRaw = request.get('battery_end_pct')
@@ -57,13 +58,13 @@ export default new Action({
       peakAltitudeM: num('peak_altitude_m'),
       peakDistress: num('peak_distress'),
       peakReceivedSplDb: num('peak_received_spl_db'),
-      easeOffs: Math.floor(num('ease_offs')),
-      speakerCues: Math.floor(num('speaker_cues')),
-      observedFlightZoneM: num('observed_flight_zone_m'),
-      headAfter: Math.floor(num('head_after')),
-      stragglers: Math.floor(num('head_stragglers')),
-      batteryEndPct: isPresent(batteryRaw) ? num('battery_end_pct', 100) : undefined,
-      reliefSwaps: isPresent(reliefRaw) ? Math.floor(num('relief_swaps')) : undefined,
+      easeOffs: num('ease_offs'),
+      speakerCues: isPresent(request.get('speaker_cues')) ? num('speaker_cues') : undefined,
+      observedFlightZoneM: isPresent(request.get('observed_flight_zone_m')) ? num('observed_flight_zone_m') : undefined,
+      headAfter: num('head_after'),
+      stragglers: num('head_stragglers'),
+      batteryEndPct: isPresent(batteryRaw) ? num('battery_end_pct') : undefined,
+      reliefSwaps: isPresent(reliefRaw) ? num('relief_swaps') : undefined,
       summary: isPresent(summaryRaw) ? String(summaryRaw).trim() : undefined,
     }
     const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
