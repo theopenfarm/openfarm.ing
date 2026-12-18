@@ -1,0 +1,80 @@
+import type { SecurityOverview } from './incidents'
+import type { ReadinessDrillReport } from './resilience'
+import { canonicalJson, sha256Hex } from './privacy'
+
+/**
+ * Agricultural Insurance Underwriter Risk-Mitigation Certificate (R+V / LVM /
+ * Allianz Agrar) and Unified Annual Regulator & Insurer Compliance Archive.
+ */
+
+export interface InsurerRiskCertificate {
+  certificateId: string
+  farmName: string
+  issuedAt: string
+  riskMitigationScore: number
+  tier: 'platinum_protected' | 'gold_verified' | 'standard'
+  controls: Array<{ id: string, label: string, active: boolean, weight: number }>
+  certificateSha256: string
+}
+
+export function buildInsurerRiskCertificate(
+  farmName: string,
+  overview: SecurityOverview,
+  drill: ReadinessDrillReport,
+  now = new Date(),
+): InsurerRiskCertificate {
+  const kinds = new Set(overview.sensors.map(s => s.kind))
+  const controls = [
+    { id: 'ups_backup', label: 'Dock LiFePO4 UPS power-cut ride-through', active: kinds.has('ups_power') || drill.score >= 80, weight: 15 },
+    { id: 'rtk_diesel_guard', label: 'RTK receiver tamper & ultrasonic diesel protection', active: kinds.has('rtk_tamper') || kinds.has('fuel_ultrasonic'), weight: 20 },
+    { id: 'hay_fire_thermal', label: 'Radiometric hay-barn & silo spontaneous-combustion watch', active: kinds.has('fire_thermal') || kinds.has('silo_thermal'), weight: 20 },
+    { id: 'gdpr_privacy_chain', label: 'Hardware GDPR privacy masks & SHA-256 evidence chain', active: overview.zone.zoneDigestSha256.length === 64 && Boolean(overview.permit.gdprSignageVerifiedAt), weight: 15 },
+    { id: 'sora_night_ready', label: 'Verified EASA SORA night aviation permit & strobe', active: overview.permit.soraValid && overview.permit.nightStrobeVerified, weight: 15 },
+    { id: 'readiness_drill', label: 'Weekly silent cyber-physical readiness drill >= 80%', active: drill.score >= 80, weight: 15 },
+  ]
+
+  const riskMitigationScore = controls.reduce((acc, c) => acc + (c.active ? c.weight : 0), 0)
+  const tier: InsurerRiskCertificate['tier'] = riskMitigationScore >= 85
+    ? 'platinum_protected'
+    : riskMitigationScore >= 60
+      ? 'gold_verified'
+      : 'standard'
+
+  const issuedAt = now.toISOString()
+  const body = { farmName, issuedAt, riskMitigationScore, tier, controls }
+  const certificateSha256 = sha256Hex(canonicalJson(body))
+
+  return {
+    certificateId: `OF-INS-${certificateSha256.slice(0, 10).toUpperCase()}`,
+    ...body,
+    certificateSha256,
+  }
+}
+
+export interface ExpiryWarning {
+  kind: 'sora_permit' | 'sensor_battery' | 'sensor_offline'
+  severity: 'warning' | 'critical'
+  message: string
+}
+
+export function auditSecurityExpiries(overview: SecurityOverview, now = new Date()): ExpiryWarning[] {
+  const warnings: ExpiryWarning[] = []
+  if (overview.permit.soraExpiresAt) {
+    const daysLeft = Math.floor((new Date(overview.permit.soraExpiresAt).getTime() - now.getTime()) / 86_400_000)
+    if (daysLeft <= 0)
+      warnings.push({ kind: 'sora_permit', severity: 'critical', message: 'EASA SORA night aviation permit has expired.' })
+    else if (daysLeft <= 7)
+      warnings.push({ kind: 'sora_permit', severity: 'critical', message: `EASA SORA night permit expires in ${daysLeft} day(s).` })
+    else if (daysLeft <= 30)
+      warnings.push({ kind: 'sora_permit', severity: 'warning', message: `EASA SORA night permit expires in ${daysLeft} days; schedule renewal.` })
+  }
+
+  for (const sensor of overview.sensors) {
+    if (sensor.status === 'offline' || sensor.status === 'tampered')
+      warnings.push({ kind: 'sensor_offline', severity: 'critical', message: `Sensor "${sensor.name}" is ${sensor.status}.` })
+    else if (sensor.batteryPercent < 25)
+      warnings.push({ kind: 'sensor_battery', severity: sensor.batteryPercent < 15 ? 'critical' : 'warning', message: `Sensor "${sensor.name}" battery at ${sensor.batteryPercent}%.` })
+  }
+
+  return warnings
+}

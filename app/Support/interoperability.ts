@@ -1,0 +1,284 @@
+import type { FawnPin } from './wildlife/kitzrettung'
+
+/**
+ * FMIS Interoperability & Safe Serialization (#17-#21, #28):
+ * - RFC 4180 CSV with DDE formula-injection protection
+ * - OpenAPI 3.1 live specification builder
+ * - GPX 1.1 & KML 2.2 waypoint exporters (Garmin / Gaia GPS / Google Earth)
+ * - RFC 5545 iCalendar (`.ics`) holding schedule & permit renewal feed
+ */
+
+const FORMULA_PREFIX = /^[=+\-@\t\r]/
+
+export function sanitizeCsvCell(value: unknown): string {
+  if (value === null || value === undefined)
+    return ''
+  let str = String(value)
+  if (FORMULA_PREFIX.test(str))
+    str = `'${str}`
+  if (/[",\r\n]/.test(str))
+    return `"${str.replace(/"/g, '""')}"`
+  return str
+}
+
+export function toSafeCsv(headers: readonly string[], rows: readonly (readonly unknown[])[]): string {
+  return [
+    headers.map(h => sanitizeCsvCell(h)).join(','),
+    ...rows.map(row => row.map(c => sanitizeCsvCell(c)).join(',')),
+  ].join('\n')
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
+export function buildKitzrettungGpx(fieldName: string, pins: readonly FawnPin[]): string {
+  const waypoints = pins.map(pin => [
+    `  <wpt lat="${pin.lat.toFixed(6)}" lon="${pin.lon.toFixed(6)}">`,
+    `    <name>${escapeXml(pin.label)}</name>`,
+    `    <desc>${escapeXml(`Thermal +${pin.thermalDeltaC} C (${Math.round(pin.confidence * 100)}%) - ${pin.rescued ? 'RESCUED' : 'OPEN'}`)}</desc>`,
+    `  </wpt>`,
+  ].join('\n')).join('\n')
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<gpx version="1.1" creator="Open Farming Kitzrettung" xmlns="http://www.topografix.com/GPX/1/1">',
+    `  <metadata><name>${escapeXml(`Kitzrettung: ${fieldName}`)}</name></metadata>`,
+    waypoints,
+    '</gpx>',
+  ].join('\n')
+}
+
+export function buildKitzrettungKml(fieldName: string, pins: readonly FawnPin[]): string {
+  const placemarks = pins.map(pin => [
+    '    <Placemark>',
+    `      <name>${escapeXml(pin.label)}</name>`,
+    `      <description>${escapeXml(`Thermal +${pin.thermalDeltaC} C (${Math.round(pin.confidence * 100)}%)`)}</description>`,
+    `      <Point><coordinates>${pin.lon.toFixed(6)},${pin.lat.toFixed(6)},0</coordinates></Point>`,
+    '    </Placemark>',
+  ].join('\n')).join('\n')
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<kml xmlns="http://www.opengis.net/kml/2.2">',
+    '  <Document>',
+    `    <name>${escapeXml(`Kitzrettung: ${fieldName}`)}</name>`,
+    placemarks,
+    '  </Document>',
+    '</kml>',
+  ].join('\n')
+}
+
+function formatIcsDate(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime()))
+    return '20261217T060000Z'
+  return `${d.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`
+}
+
+function escapeIcs(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
+}
+
+export interface CalendarEventItem {
+  uid: string
+  summary: string
+  description: string
+  startsAt: string
+  endsAt?: string
+}
+
+export function buildHoldingCalendarIcs(farmName: string, events: readonly CalendarEventItem[]): string {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Open Farming//Holding Operations//EN',
+    `X-WR-CALNAME:${escapeIcs(`Open Farming - ${farmName}`)}`,
+  ]
+  for (const ev of events) {
+    const start = formatIcsDate(ev.startsAt)
+    const end = ev.endsAt
+      ? formatIcsDate(ev.endsAt)
+      : formatIcsDate(new Date(new Date(ev.startsAt).getTime() + 3_600_000).toISOString())
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${escapeIcs(ev.uid)}@openfarm.ing`,
+      `DTSTART:${start}`,
+      `DTEND:${end}`,
+      `SUMMARY:${escapeIcs(ev.summary)}`,
+      `DESCRIPTION:${escapeIcs(ev.description)}`,
+      'END:VEVENT',
+    )
+  }
+  lines.push('END:VCALENDAR', '')
+  return lines.join('\r\n')
+}
+
+export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<string, unknown> {
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Open Farming HTTP API',
+      version: '1.0.0',
+      description: 'Public agronomy catalog, signed ISOXML prescriptions, autonomous herding, farm & cyber-physical security, Kitzrettung wildlife rescue, and compliance exports.',
+    },
+    servers: [{ url: baseUrl }],
+    paths: {
+      '/api/features': { get: { summary: 'List all 21 capabilities (ETag cached)' } },
+      '/api/features/{slug}': { get: { summary: 'Get one capability with related use cases' } },
+      '/api/use-cases': { get: { summary: 'List all 16 agricultural use cases' } },
+      '/api/use-cases/{slug}': { get: { summary: 'Get one agricultural use case with capabilities' } },
+      '/api/field-report': { get: { summary: 'Deterministic demonstration field report (ETag cached)' } },
+      '/api/openapi.json': { get: { summary: 'Live OpenAPI 3.1 HTTP specification (ETag cached)' } },
+      '/api/demo-requests': { post: { summary: 'Submit field-visit enquiry' } },
+      '/api/agriculture/planning-fields': { get: { summary: 'List owned fields eligible for survey planning' } },
+      '/api/agriculture/planning-preview': { post: { summary: 'Generate CSRF-protected metric survey preview' } },
+      '/api/agriculture/survey-evidence/fields/{farmId}/{fieldId}': { get: { summary: 'List verified survey receipts for a field' } },
+      '/api/agriculture/survey-evidence/{evidenceId}': { get: { summary: 'Read survey receipt metadata and file manifest' } },
+      '/api/agriculture/survey-evidence/{evidenceId}/files/{fileId}': { get: { summary: 'Download byte-verified private survey original file' } },
+      '/api/herding': { get: { summary: 'List holding herding moves and welfare envelopes' } },
+      '/api/herding/preflight': { post: { summary: 'Evaluate herding pre-flight welfare envelope' } },
+      '/api/herding/plan': { post: { summary: 'Propose a rotational grazing move' } },
+      '/api/herding/{id}/authorise': { post: { summary: 'Human-in-the-loop move authorisation' } },
+      '/api/herding/{id}/start': { post: { summary: 'Start an authorised herding move' } },
+      '/api/herding/{id}/complete': { post: { summary: 'Record move completion outcome' } },
+      '/api/herding/{id}/reject': { post: { summary: 'Decline a planned herding move' } },
+      '/api/herding/{id}/abort': { post: { summary: 'Abort an active or authorised herding move' } },
+      '/api/herding/register-export': { get: { summary: 'Export HI-Tier / VVVO livestock pasture movement register (CSV/JSON)' } },
+      '/api/herding/{id}/welfare-report': { get: { summary: 'Export signed animal-welfare audit report for a herding move' } },
+      '/api/account/onboarding': { post: { summary: 'Self-service 30-second holding creation for newly registered farmers' } },
+      '/api/dashboard/capability': { post: { summary: 'Enable, pause, reschedule, or disable a capability' } },
+      '/api/dashboard/flight': { post: { summary: 'Schedule an ad-hoc flight' } },
+      '/api/dashboard/flight-cancel': { post: { summary: 'Cancel a scheduled flight' } },
+      '/api/dashboard/detection': { post: { summary: 'Resolve, dismiss, or reopen a single detection' } },
+      '/api/dashboard/detections/bulk': { post: { summary: 'Bulk mark detections treated or dismissed (max 100 IDs)' } },
+      '/api/dashboard/detections/export': { get: { summary: 'Export holding detections as safe CSV or GeoJSON' } },
+      '/api/dashboard/fields': { post: { summary: 'Create a field parcel on an owned holding' } },
+      '/api/dashboard/fields/{id}': { post: { summary: 'Update an owned field parcel' } },
+      '/api/dashboard/fields/import-geo': { post: { summary: 'Import GeoJSON or KML (IACS/InVeKoS) parcel polygons' } },
+      '/api/dashboard/herds': { post: { summary: 'Create a livestock herd on an owned holding' } },
+      '/api/dashboard/herds/{id}': { post: { summary: 'Update herd welfare flags (birthing, breeding male, profile)' } },
+      '/api/account/farm': { post: { summary: 'Update holding profile metadata' } },
+      '/api/account/api-keys': { post: { summary: 'Create, rotate, or revoke scoped machine API keys' } },
+      '/api/account/gdpr-export': { get: { summary: 'GDPR Art. 15/20 self-service personal data export (secret-redacted + SHA-256)' } },
+      '/api/account/gdpr-erasure': { post: { summary: 'GDPR Art. 17 erasure evaluation respecting Legal Hold and PflSchG retention' } },
+      '/api/team': { get: { summary: 'List farm team role grants and permission matrix' } },
+      '/api/team/grants': { post: { summary: 'Grant scoped role access to a team member or contractor' } },
+      '/api/team/grants/{id}/revoke': { post: { summary: 'Revoke a farm team access grant' } },
+      '/api/stream/holding': { get: { summary: 'Authenticated holding-scoped Server-Sent Events live stream' } },
+      '/api/integrations/webhooks': { get: { summary: 'List outbound webhooks, receipts, and alert routing' }, post: { summary: 'Register an SSRF-guarded signed HTTPS outbound webhook' } },
+      '/api/integrations/webhooks/{id}/action': { post: { summary: 'Ping, rotate secret, or delete an owned webhook' } },
+      '/api/integrations/alert-routing': { post: { summary: 'Save quiet hours and deputy escalation alert routing' } },
+      '/api/calendar/holding.ics': { get: { summary: 'RFC 5545 iCalendar feed of holding flights, herding, and permit renewals' } },
+      '/api/native/dashboard': { get: { summary: 'Native desktop & iOS holding dashboard snapshot' } },
+      '/api/native/detections/{id}': { post: { summary: 'Native detection triage mutation' } },
+      '/api/native/flights': { post: { summary: 'Native flight booking mutation' } },
+      '/api/native/flights/{id}/cancel': { post: { summary: 'Native flight cancellation mutation' } },
+      '/api/native/capabilities': { post: { summary: 'Native capability toggle mutation' } },
+      '/api/prescriptions/{fieldId}/isoxml': { get: { summary: 'Download safety-clamped, Ed25519-signed ISOXML (TASKDATA.XML) and GeoJSON' } },
+      '/api/sustainability': { get: { summary: 'Holding input savings, CO2e, and Düngeverordnung / GAP ledger (JSON or CSV)' } },
+      '/api/agronomy/assess': { post: { summary: 'Evaluate frost inversion, CWSI irrigation, soil compaction trafficability, and carbon MRV' } },
+      '/api/agronomy/weather-window': { post: { summary: 'Evaluate live/cached DWD weather, Delta-T spray drift, and BienSchV B1-B4 bee gate' } },
+      '/api/agronomy/mission-split': { post: { summary: 'Split large field prescriptions into tank-mix & >=25% reserve sorties' } },
+      '/api/agronomy/resistance-check': { post: { summary: 'Evaluate HRAC herbicide Mode-of-Action resistance rotation risk' } },
+      '/api/agronomy/nutrient-balance': { post: { summary: 'Compute farm-gate Stoffstrombilanz (N & P2O5) StoffBilV compliance ledger' } },
+      '/api/agronomy/bbch-forecast': { post: { summary: 'Forecast BBCH 00-99 crop growth stage and BienSchV flowering lock from GDD' } },
+      '/api/agronomy/buffer-check': { post: { summary: 'Verify Haversine waterway, organic neighbor, and residential spray drift buffers' } },
+      '/api/agronomy/gross-margin': { post: { summary: 'Compare blanket vs. Open Farming spot-targeted gross margin (Deckungsbeitrag EUR/ha)' } },
+      '/api/agronomy/gap-subsidy': { post: { summary: 'Estimate annual EU CAP / German GAP Oeko-Regelungen eco-scheme payments' } },
+      '/api/agronomy/disease-risk': { post: { summary: 'Evaluate weather-driven Septoria, Fusarium, Phytophthora, and pollen beetle risk' } },
+      '/api/agronomy/water-balance': { post: { summary: 'Compute FAO-56 Hargreaves ET0 and soil nFK deficit irrigation schedule' } },
+      '/api/agronomy/soil-lab': { post: { summary: 'Evaluate VDLUFA soil classes (A-E), CaO liming, and DueV P/K/Mg recommendations' } },
+      '/api/agronomy/spectral': { post: { summary: 'Compute NDVI/NDRE/NDWI/EVI/SAVI spectral indices and Sentinel-2 anomaly priority queue' } },
+      '/api/agronomy/damage-claim': { post: { summary: 'Generate SHA-256 sealed Wildschaden (BJagdG §29/§34) or hail loss-adjustment claim dossier' } },
+      '/api/agronomy/briefing': { post: { summary: 'Compose zero-hallucination cited farm morning briefing from deterministic engines' } },
+      '/api/agronomy/phi-rei': { get: { summary: 'Check active PHI/REI spray lockouts and field entry/grazing/harvest clearance' }, post: { summary: 'Record statutory spray REI/PHI/grazing lockout on a parcel' } },
+      '/api/agronomy/lots': { get: { summary: 'List or verify EU EC 178/2002 seed-to-silo traceability lots' }, post: { summary: 'Record a SHA-256 chained harvest, silo, or buyer delivery lot event with PHI check' } },
+      '/api/herding/thermal-welfare': { post: { summary: 'Evaluate livestock THI heat-stress and wind-chill grazing/herding welfare gate' } },
+      '/api/fleet/battery-adr': { post: { summary: 'Predict LiPo battery SoH degradation and build ADR UN3481 road-transport manifest' } },
+      '/api/fleet/contractor-tickets': { get: { summary: 'List Maschinenring contractor tickets (JSON or formula-safe CSV)' }, post: { summary: 'Dispatch a scoped Machinery Ring / contractor work ticket' } },
+      '/api/fleet/contractor-tickets/complete': { post: { summary: 'Verify geotagged completion and seal SHA-256 contractor work receipt' } },
+      '/api/security/storage-hazard': { post: { summary: 'Evaluate slurry-pit H2S/CH4/O2, grain-silo mycotoxin/fire, and cold-store drift hazards' } },
+      '/api/security/devices': { get: { summary: 'List enrolled zero-trust edge hardware nodes and pinned Ed25519 fingerprints' } },
+      '/api/security/devices/bootstrap': { post: { summary: 'Issue 15-minute single-use bootstrap token for edge hardware onboarding' } },
+      '/api/security/devices/enroll': { post: { summary: 'Exchange bootstrap token and Ed25519 CSR proof to pin edge hardware identity' } },
+      '/api/security/devices/rotate': { post: { summary: 'Rotate or revoke an enrolled edge device Ed25519 key with grace window' } },
+      '/api/security/csp-report': { get: { summary: 'Read deduplicated CSP violation buckets' }, post: { summary: 'Ingest browser CSP Level 2 and Reporting API v1 violation reports' } },
+      '/api/account/security-audit': { get: { summary: 'Inspect hash-chained holding security audit feed and chain verification' } },
+      '/api/account/sessions/revoke-others': { post: { summary: 'Revoke all active sessions on other devices for the signed-in farmer' } },
+      '/api/agronomy/seeding-plan': { post: { summary: 'Compute TKG variable-rate seeding kg/ha, seed bags, and zone plan' } },
+      '/api/agronomy/tank-mix': { post: { summary: 'Verify tank-mix compatibility, WALES order, water conditioning, and JKI anti-drift nozzles' } },
+      '/api/agronomy/eudr-carbon': { post: { summary: 'Generate SHA-256 sealed EU EUDR 2023/1115 geolocation DDS and soil carbon credits' } },
+      '/api/agronomy/orchard-frost': { post: { summary: 'Evaluate winter chill hours and size spring orchard/vineyard frost protection' } },
+      '/api/agronomy/water-permits': { get: { summary: 'List Wasserrechtliche Erlaubnis irrigation permit quotas' }, post: { summary: 'Log irrigation pump volume against annual water-abstraction permit ceiling' } },
+      '/api/herding/grazing-plan': { post: { summary: 'Plan rotational pasture grazing days, GVE/ha density, and DueV 170 kg N compliance' } },
+      '/api/herding/veterinary': { get: { summary: 'Check TAMG veterinary milk/meat withdrawal clearance and 6-month therapy frequency' }, post: { summary: 'Record TAMG veterinary/antibiotic treatment withdrawal lock' } },
+      '/api/security/biosecurity': { post: { summary: 'Evaluate ASF/HPAI/BTV-3 Sperrzone biosecurity quarantine protocols' } },
+      '/api/security/evidence/sanitize': { post: { summary: 'Verify binary magic bytes, reject polyglot scripts, and strip JPEG EXIF GPS metadata' } },
+      '/api/fleet/energy-optimize': { post: { summary: 'Optimize deferrable farm electrical loads across Agri-PV surplus and EPEX SPOT tariffs' } },
+      '/api/agronomy/slurry-gate': { post: { summary: 'Evaluate German DueV §6 slurry Sperrfrist, 1h bare-arable incorporation, strip-hose, and slope rules' } },
+      '/api/agronomy/crop-rotation': { post: { summary: 'Audit multi-year Fruchtfolge break-crop intervals and EU GAEC 7 compliance' } },
+      '/api/agronomy/grain-drying': { post: { summary: 'Compute grain drying shrinkage, thermal kWh/EUR cost, and safe EMC aeration gate' } },
+      '/api/agronomy/silage-biogas': { post: { summary: 'Evaluate Fahrsilo silage compaction density, aerobic feed-out speed, and biogas CH4 yield' } },
+      '/api/herding/dairy-tank': { post: { summary: 'Verify dairy bulk-tank SCC/TBC/freezing point/cooling curve and TAMG milk withdrawal clearance' } },
+      '/api/fleet/machinery-efficiency': { post: { summary: 'Evaluate ISOBUS tractor wheel-slip, tire pressure, fuel burn, and combine sieve grain loss' } },
+      '/api/fleet/swarm-route': { post: { summary: 'Optimize multi-field drone visit order (TSP + 2-opt) and crosswind-aligned track heading' } },
+      '/api/security/firmware-attest': { post: { summary: 'Verify Ed25519-signed edge firmware manifest, SHA-256 digest, and CVE blocklist before takeoff' } },
+      '/api/security/governance': { post: { summary: 'Audit BGB §594a land-lease notice deadlines and ArbZG harvest-crew shift limits' } },
+      '/api/agronomy/greenhouse-vpd': { post: { summary: 'Evaluate greenhouse VPD, Botrytis dew-point margin, and CO2 enrichment dosing' } },
+      '/api/agronomy/apiary': { post: { summary: 'Evaluate Varroa mite drop threshold, organic treatment, and 48h beekeeper spray notice' } },
+      '/api/agronomy/organic-audit': { post: { summary: 'Audit EU Bio-VO 2018/848 conversion timeline and FiBL organic input compliance' } },
+      '/api/agronomy/hofladen-recall': { post: { summary: 'Build LMIV (EU 1169/2011) 14-allergen label or 1-click SHA-256 lot recall manifest' } },
+      '/api/agronomy/drainage-nitrate': { post: { summary: 'Evaluate tile-drainage nitrate against EU 50 mg/L directive and controlled-weir retention' } },
+      '/api/agronomy/parametric-insurance': { post: { summary: 'Evaluate drought and heatwave parametric weather-index insurance payouts' } },
+      '/api/herding/feed-ration': { post: { summary: 'Evaluate dairy/beef TMR balance, SARA risk, and enteric CH4 intensity' } },
+      '/api/fleet/obstacle-clearance': { post: { summary: 'Verify VDE 0105 overhead power-line electrical clearance and headland turn safety' } },
+      '/api/security/kill-switches': { get: { summary: 'List active holding feature gates and kill-switches' }, post: { summary: 'Toggle a per-holding or global emergency feature kill-switch' } },
+      '/api/fleet/blackbox': { get: { summary: 'List EASA AMC1 UAS.SPEC.050 flight black-box records' }, post: { summary: 'Ingest post-flight black-box telemetry and detect hardware anomalies' } },
+      '/api/security/regional-advisory': { get: { summary: 'Query anonymized 5 km geohashed regional predator, theft, and blight advisories' }, post: { summary: 'Publish an anonymized 5 km geohashed Rural Watch advisory (zero PII)' } },
+      '/api/portfolio/summary': { get: { summary: 'Cooperative multi-holding rollup across owned and delegated holdings' } },
+      '/api/compliance/signed-bundle': { get: { summary: 'Export Ed25519-signed multi-artifact regulator & insurer audit bundle' } },
+      '/api/security/uspace-check': { post: { summary: 'Check flight points against EUROCAE ED-269 European U-Space airspace zones' } },
+      '/api/security/emergency-pass': { post: { summary: 'Generate 4-hour signed Feuerwehr / first-responder gate and hazard pass' } },
+      '/api/security/emergency-pass/{token}': { get: { summary: 'Read signed first-responder site hazard and gate pass' } },
+      '/api/fleet/summary': { get: { summary: 'Airframe/battery/OFR-1 maintenance status and multi-farm contractor billing' } },
+      '/api/fleet/conflicts': { post: { summary: 'Detect equipment double-booking conflicts across holdings' } },
+      '/api/fleet/dock-energy': { post: { summary: 'Forecast 48-hour off-grid solar and LiFePO4 dock autonomy' } },
+      '/api/compliance/spray-journal': { get: { summary: 'Export statutory 3-year PflSchG §11 Spray Application Journal (JSON or CSV)' } },
+      '/api/compliance/export': { get: { summary: 'Annual Regulator & Insurer Compliance Archive with Risk Certificate' } },
+      '/api/security': { get: { summary: 'Holding property security overview' } },
+      '/api/security/triggers': { post: { summary: 'Ingest and fuse multi-sensor perimeter triggers (HMAC webhook or session)' } },
+      '/api/security/mode': { post: { summary: 'Switch holding security operating mode' } },
+      '/api/security/incidents/{id}/respond': { post: { summary: 'Execute operator response on a security incident' } },
+      '/api/security/incidents/{id}/legal-hold': { post: { summary: 'Freeze or release GDPR Legal Hold on an incident' } },
+      '/api/security/incidents/{id}/evidence': { get: { summary: 'Export signed SHA-256 chain-of-custody evidence manifest' } },
+      '/api/security/predator-dossier/{incidentId}': { get: { summary: 'Compile signed Wolfsriss predator-loss state compensation dossier' } },
+      '/api/security/passes': { post: { summary: 'Create an authorized staff, vehicle, guardian dog, or delivery pass' } },
+      '/api/security/passes/{id}/revoke': { post: { summary: 'Revoke an authorized presence pass' } },
+      '/api/security/permits': { post: { summary: 'Update SORA aviation, GDPR signage, and control-room permit settings' } },
+      '/api/security/preflight': { post: { summary: 'Unified 7-gate cyber-physical launch pre-flight evaluation' } },
+      '/api/security/prescriptions/verify': { post: { summary: 'Validate agronomic safety clamps and read-only CAN/ISOBUS diode' } },
+      '/api/security/readiness-drill': { post: { summary: 'Run silent cyber-physical readiness and failover drill' } },
+      '/api/security/duress-check': { post: { summary: 'Verify primary vs. silent duress disarm code' } },
+      '/api/security/island-snapshot': { get: { summary: 'Export signed offline Island Mode edge snapshot' } },
+      '/api/emergency/halt': { post: { summary: 'Fleet-wide zero-friction Emergency Halt' } },
+      '/api/wildlife/rescue-links': { post: { summary: 'Create expiring signed Kitzrettung volunteer rescue link' } },
+      '/api/wildlife/rescue/{token}': { get: { summary: 'Read Kitzrettung fawn pins (JSON, GPX, or KML)' } },
+      '/api/wildlife/rescue/{token}/confirm': { post: { summary: 'Confirm a fawn pin has been safely rescued' } },
+      '/api/health/live': { get: { summary: 'Fast process liveness probe' } },
+      '/api/health/ready': { get: { summary: 'Dependency readiness probe checking SQLite store and WAL headroom' } },
+      '/api/health/metrics': { get: { summary: 'Sanitized OpenMetrics / Prometheus process, SSE, WAL & job-heartbeat telemetry' } },
+      '/api/auth/sign-in': { post: { summary: 'Sign in with farmer credentials' } },
+      '/api/auth/two-factor': { post: { summary: 'Complete TOTP 2FA verification challenge' } },
+      '/api/auth/sign-up': { post: { summary: 'Register a farmer account' } },
+      '/api/auth/sign-out': { post: { summary: 'Sign out and revoke session cookies/tokens' } },
+      '/api/auth/{provider}/redirect': { get: { summary: 'Start Google or Apple OAuth sign-in' } },
+      '/api/auth/{provider}/callback': { get: { summary: 'Complete OAuth callback' }, post: { summary: 'Complete Apple form_post callback' } },
+    },
+  }
+}

@@ -1,0 +1,97 @@
+import { toSafeCsv } from '../interoperability'
+import { canonicalJson, sha256Hex } from '../security/privacy'
+
+/**
+ * Livestock State Compensation & Veterinary Register Exports:
+ * 1. `Wolfsriss-Entschädigung` Predator-Loss State Compensation Dossier
+ * 2. `HI-Tier` / `VVVO` Livestock Pasture Movement Register (`Bestandsregister`)
+ */
+
+export interface PredatorDossierInput {
+  farmName: string
+  region: string
+  holdingRegistrationNo?: string
+  incidentId: number
+  detectedAt: string
+  threatKind: string
+  severity: string
+  zoneLabel: string
+  fenceBaselineKv: number | null
+  fenceMeetsWolfStandard: boolean
+  evidenceChainSha256: string
+  legalHoldActive: boolean
+  legalHoldRef?: string | null
+  herdSpecies: string
+  headBefore: number
+  headAffected: number
+  summary: string
+}
+
+export function buildPredatorCompensationDossier(input: PredatorDossierInput, now = new Date()) {
+  const core = {
+    standard: 'DE-Wolfsriss-Dossier-v1',
+    farmName: input.farmName,
+    region: input.region,
+    holdingRegistrationNo: input.holdingRegistrationNo || 'VVVO-PENDING',
+    incidentId: input.incidentId,
+    detectedAt: input.detectedAt,
+    threatKind: input.threatKind,
+    severity: input.severity,
+    zoneLabel: input.zoneLabel,
+    herdProtectionProof: {
+      fenceVoltageBaselineKv: input.fenceBaselineKv,
+      minimumRequiredKv: 4.0,
+      meetsBasicWolfProtectionStandard: input.fenceMeetsWolfStandard,
+    },
+    forensicEvidence: {
+      chainOfCustodySha256: input.evidenceChainSha256,
+      legalHoldActive: input.legalHoldActive,
+      legalHoldRef: input.legalHoldRef || null,
+    },
+    livestockImpact: {
+      species: input.herdSpecies,
+      headBefore: input.headBefore,
+      headAffected: input.headAffected,
+    },
+    summary: input.summary,
+    compiledAt: now.toISOString(),
+  }
+
+  return {
+    ...core,
+    dossierSha256: sha256Hex(canonicalJson(core)),
+  }
+}
+
+export interface PastureMovementRow {
+  moveId: number
+  herdName: string
+  species: string
+  headCount: number
+  fromField: string
+  toField: string
+  status: string
+  reason: string
+  movedAt: string
+}
+
+export function buildLivestockPastureRegisterCsv(
+  farmName: string,
+  rows: readonly PastureMovementRow[],
+): string {
+  return toSafeCsv(
+    ['holding', 'move_id', 'herd_name', 'species', 'head_count', 'from_paddock', 'to_paddock', 'status', 'reason', 'timestamp_utc'],
+    rows.map(r => [
+      farmName,
+      r.moveId,
+      r.herdName,
+      r.species,
+      r.headCount,
+      r.fromField,
+      r.toField,
+      r.status,
+      r.reason,
+      r.movedAt,
+    ]),
+  )
+}
