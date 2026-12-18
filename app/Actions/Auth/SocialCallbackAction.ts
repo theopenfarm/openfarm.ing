@@ -1,6 +1,12 @@
 import type { AppleProvider } from '@stacksjs/socials'
 import { Action } from '@stacksjs/actions'
-import { Auth, authCookie } from '@stacksjs/auth'
+import {
+  Auth,
+  authCookie,
+  createTwoFactorChallenge,
+  getTwoFactorState,
+  passkeySignInRequired,
+} from '@stacksjs/auth'
 import User from '@stacksjs/defaults/app/Models/User.ts'
 import { dispatch } from '@stacksjs/events'
 import { log } from '@stacksjs/logging'
@@ -191,7 +197,17 @@ export default new Action({
       })
     }
 
-    const result = await Auth.loginUsingId(Number(account.id))
+    const accountId = Number(account.id)
+    const { enabled: twoFactorEnabled } = await getTwoFactorState(accountId)
+    if (twoFactorEnabled) {
+      await createTwoFactorChallenge(accountId)
+      return failed('2fa')
+    }
+
+    if (await passkeySignInRequired(accountId))
+      return failed('passkey')
+
+    const result = await Auth.loginUsingId(accountId)
     if (!result)
       return failed('failed')
 

@@ -13,6 +13,8 @@ export default {
   'auth': 'Auth',
   // Narrows the ORM-generated endpoints to the caller's own holdings.
   'farm-scope': 'FarmScope',
+  // Attaches validated X-Request-Id correlation tokens for structured audit logs.
+  'request-correlation': 'RequestCorrelation',
   'guest': 'Guest',
   'api': 'Api',
   'team': 'Team',

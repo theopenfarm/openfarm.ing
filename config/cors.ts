@@ -15,7 +15,17 @@ export default {
     ...(isProd ? [] : ['http://localhost:3100', 'http://127.0.0.1:3100', 'http://localhost:3000', 'http://127.0.0.1:3000']),
   ],
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'X-CSRF-Token'],
+  allowedHeaders: [
+    'Content-Type',
+    'Accept',
+    'Authorization',
+    'X-CSRF-Token',
+    'Idempotency-Key',
+    'X-Idempotency-Key',
+    'Last-Event-ID',
+    'X-OpenFarming-Signature',
+    'X-OpenFarming-Timestamp',
+  ],
   credentials: true,
   maxAge: 600,
 }

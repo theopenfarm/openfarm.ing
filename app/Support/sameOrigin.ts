@@ -71,20 +71,21 @@ function allowedOrigins(request: { headers?: Headers, url?: string }): Set<strin
   }
 
   const prod = isProduction()
-  if (request.url) {
+  if (!prod && request.url) {
     try {
       const parsed = new URL(request.url)
-      if (!prod || parsed.protocol === 'https:')
-        origins.add(parsed.origin)
+      origins.add(parsed.origin)
     }
     catch {}
   }
 
-  const host = readHeader(request, 'host')?.trim()
-  if (host) {
-    origins.add(`https://${host}`)
-    if (!prod)
+  // Never trust incoming Host headers in production: pin strictly to config.app.url.
+  if (!prod) {
+    const host = readHeader(request, 'host')?.trim()
+    if (host) {
+      origins.add(`https://${host}`)
       origins.add(`http://${host}`)
+    }
   }
 
   return origins
@@ -126,7 +127,8 @@ export function isSameOriginRequest(request: { headers?: Headers, url?: string, 
 
   const hasCookie = Boolean(readHeader(request, 'cookie')?.trim())
   const hasBearer = /^bearer\s+\S+/i.test(readHeader(request, 'authorization')?.trim() ?? '')
-  if (hasCookie && !hasBearer && !fetchSite)
+  // Reject cookie-bearing state changes lacking Origin/Referer unless Sec-Fetch-Site is explicitly same-origin.
+  if (hasCookie && !hasBearer && fetchSite !== 'same-origin')
     return false
 
   return true

@@ -91,7 +91,7 @@ export default new Action({
 
     if (decision.kind === 'challenge') {
       if (wantsHtml(request))
-        return seeOther('/login?e=2fa', request)
+        return seeOther(`/login?e=2fa&challenge=${encodeURIComponent(String(decision.token))}`, request)
 
       return Response.json(
         { requires_two_factor: true, challenge_token: decision.token },

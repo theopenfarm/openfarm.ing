@@ -97,6 +97,21 @@ declare module '@stacksjs/database' {
       extend_on_bid_window_minutes: number
       max_extensions: number
     }
+    authorized_presences: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      farm_id: number
+      label: string
+      kind: "staff_fob" | "farm_vehicle" | "guardian_dog" | "delivery_pass" | "contractor_pass"
+      identifier: string
+      gate_scope: string
+      valid_from: string
+      valid_until: string
+      revoked_at: string
+    }
     authors: {
       // columns
       id: number
@@ -1323,6 +1338,14 @@ declare module '@stacksjs/database' {
       audiences: string
       workspace_id: string
     }
+    operational_kv_store: {
+      // columns
+      namespace: string
+      item_key: string
+      value_json: string
+      expires_at_ms: number | null
+      updated_at: string
+    }
     order_idempotency: {
       // columns
       id: number
@@ -1506,6 +1529,24 @@ declare module '@stacksjs/database' {
       failure_reason: string
       order_id: number
       customer_id: number
+    }
+    perimeter_zones: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      farm_id: number
+      name: string
+      security_mode: "working_day" | "night_armed" | "harvest_rush" | "lambing_calving" | "away_holiday"
+      property_boundary: string
+      privacy_masks: string
+      quiet_zones: string
+      human_standoff_m: number
+      human_standoff_agl_m: number
+      retention_hours: number
+      zone_digest_sha256: string
+      rural_watch_opt_in: number
     }
     permissions: {
       // columns
@@ -1822,6 +1863,74 @@ declare module '@stacksjs/database' {
       description: string | null
       created_at: string | null
       updated_at: string | null
+    }
+    security_incidents: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      farm_id: number
+      field_id: number
+      threat_kind: "intruder" | "predator" | "theft_fuel" | "theft_machinery" | "theft_rtk" | "theft_livestock" | "fence_fault" | "fire_hotspot" | "biosecurity" | "jamming" | "power_cut" | "vandalism" | "barn_life_support" | "battery_thermal_runaway" | "rogue_drone" | "gnss_spoof" | "duress_coercion" | "gate_stuck_open" | "irrigation_sabotage" | "chemical_breach"
+      subject: string
+      severity: "low" | "medium" | "high" | "critical"
+      escalation_tier: number
+      confidence: number
+      status: "open" | "verifying" | "escalated" | "resolved" | "dismissed" | "suppressed"
+      zone_label: string
+      verification_platform: "none" | "fixed_only" | "drone" | "ofr1_rover" | "dual_air_ground"
+      fused_triggers: string
+      response_log: string
+      min_standoff_m: number
+      privacy_masked: number
+      boundary_compliant: number
+      summary: string
+      feedback_label: string
+      retention_expires_at: string
+      legal_hold: number
+      legal_hold_case_ref: string
+      legal_hold_by: number
+      prev_hash: string
+      evidence_sha256: string
+      purged_at: string
+    }
+    security_permits: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      farm_id: number
+      sora_permit_ref: string
+      sora_expires_at: string
+      night_strobe_verified: number
+      gdpr_signage_verified_at: string
+      dpia_completed_at: string
+      protected_species_rules: string
+      control_room_provider: string
+      control_room_webhook_url: string
+      auto_escalate_seconds: number
+    }
+    security_sensors: {
+      // columns
+      id: number
+      uuid: string
+      created_at: string
+      updated_at: string | null
+      farm_id: number
+      field_id: number
+      name: string
+      kind: "thermal_camera" | "gate_contact" | "fence_energiser" | "fuel_ultrasonic" | "rtk_tamper" | "copper_loop" | "machinery_tracker" | "chemical_store" | "fire_thermal" | "seismic_radar" | "acoustic_node" | "dock_tamper" | "ups_power" | "guardian_collar" | "barn_life_support" | "battery_bms" | "wash_bay" | "water_trough" | "slurry_gas" | "silo_thermal" | "irrigation_valve" | "adsb_flarm" | "rf_spectrum" | "camera_tamper"
+      zone_label: string
+      status: "online" | "degraded" | "offline" | "tampered" | "maintenance"
+      transport: "poe" | "lorawan" | "lte" | "ble" | "uwb" | "starlink"
+      last_reading: string
+      battery_percent: number
+      ups_on_battery: number
+      last_heartbeat_at: string
+      x: number
+      y: number
     }
     sender_domains: {
       // columns

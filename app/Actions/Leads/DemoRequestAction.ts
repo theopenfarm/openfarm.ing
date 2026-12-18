@@ -21,9 +21,17 @@ export default new Action({
   async handle(request: RequestInstance) {
     await rateLimit('demo-request', 5).per('minute')
 
+    const html = wantsHtml(request)
+
+    // Honeypot: bots filling the hidden website field get a silent ok without storing.
+    if (String(request.get('website') || '').trim()) {
+      return html
+        ? seeOther('/booked', request)
+        : Response.json({ success: true, message: 'Registered. We will reach out as early access opens in your region.' }, { status: 201 })
+    }
+
     const name = String(request.get('name') || '').trim()
     const email = String(request.get('email') || '').trim().toLowerCase()
-    const html = wantsHtml(request)
 
     if (name.length < 2) {
       return html

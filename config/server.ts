@@ -17,6 +17,7 @@ export default {
   security: {
     hsts: true,
     crossOriginOpenerPolicy: 'same-origin',
+    csp: 'report-only',
     permissionsPolicy: {
       'camera': '()',
       'microphone': '()',
@@ -31,19 +32,37 @@ export default {
     },
   },
   headers: {
+    '/dashboard': {
+      'Cache-Control': 'private, no-store',
+    },
     '/dashboard/**': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/de/dashboard': {
       'Cache-Control': 'private, no-store',
     },
     '/de/dashboard/**': {
       'Cache-Control': 'private, no-store',
     },
+    '/nl/dashboard': {
+      'Cache-Control': 'private, no-store',
+    },
     '/nl/dashboard/**': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/account': {
       'Cache-Control': 'private, no-store',
     },
     '/account/**': {
       'Cache-Control': 'private, no-store',
     },
+    '/de/account': {
+      'Cache-Control': 'private, no-store',
+    },
     '/de/account/**': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/nl/account': {
       'Cache-Control': 'private, no-store',
     },
     '/nl/account/**': {
@@ -69,6 +88,25 @@ export default {
     },
     '/api/**': {
       'Cache-Control': 'private, no-store',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    },
+    '/rescue/**': {
+      'Cache-Control': 'private, no-store, max-age=0',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    },
+    '/de/rescue/**': {
+      'Cache-Control': 'private, no-store, max-age=0',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    },
+    '/nl/rescue/**': {
+      'Cache-Control': 'private, no-store, max-age=0',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      'Cross-Origin-Resource-Policy': 'same-origin',
     },
     '/site.css': {
       'Cache-Control': 'public, max-age=31536000, immutable',

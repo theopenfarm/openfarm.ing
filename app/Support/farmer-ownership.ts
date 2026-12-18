@@ -1,6 +1,10 @@
 import { db } from '@stacksjs/database'
+import { listDelegatedGrantsForEmail } from './team/access'
 
-/** Ownership is derived afresh from the server-authenticated caller. */
+/**
+ * Ownership is derived afresh from the server-authenticated caller, merging
+ * directly owned holdings with active, non-expired delegated team grants.
+ */
 export async function ownedFarmIds(user: unknown): Promise<number[]> {
   if (!user || typeof user !== 'object' || !('id' in user))
     return []
@@ -9,9 +13,29 @@ export async function ownedFarmIds(user: unknown): Promise<number[]> {
   if (userId === null)
     return []
 
-  const { default: Farm } = await import('../Models/Farm')
-  const farms = await Farm.where('user_id', userId).orderBy('id', 'asc').get()
-  return farms.map(farm => Number(farm.id))
+  const ids = new Set<number>()
+  try {
+    const { default: Farm } = await import('../Models/Farm')
+    const farms = await Farm.where('user_id', userId).orderBy('id', 'asc').get()
+    for (const farm of farms) {
+      const id = Number(farm.id)
+      if (Number.isSafeInteger(id) && id > 0)
+        ids.add(id)
+    }
+  }
+  catch {}
+
+  const email = 'email' in user && typeof (user as { email?: unknown }).email === 'string'
+    ? (user as { email: string }).email
+    : ''
+  if (email) {
+    for (const grant of listDelegatedGrantsForEmail(email)) {
+      if (Number.isSafeInteger(grant.farmId) && grant.farmId > 0)
+        ids.add(grant.farmId)
+    }
+  }
+
+  return [...ids]
 }
 
 /** Resolve owned mission IDs lightweightly without loading full Mission rows. */

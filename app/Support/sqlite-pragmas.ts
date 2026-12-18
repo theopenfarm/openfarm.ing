@@ -26,6 +26,7 @@ export async function ensureSqlitePragmas(): Promise<void> {
     await db.unsafe('PRAGMA journal_mode = WAL').execute()
     await db.unsafe('PRAGMA busy_timeout = 5000').execute()
     await db.unsafe('PRAGMA synchronous = NORMAL').execute()
+    await db.unsafe('PRAGMA secure_delete = ON').execute()
   }
   catch (error) {
     applied = false

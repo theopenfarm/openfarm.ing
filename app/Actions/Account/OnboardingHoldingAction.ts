@@ -1,0 +1,79 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import Farm from '../../Models/Farm'
+import Field from '../../Models/Field'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { seedSecurityBaselineForFarm } from '../../Support/security/seed'
+import { userFromNativeRequest } from '../../Support/session'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+
+function makeSlug(name: string): string {
+  const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 56) || 'holding'
+  return `${base}-${Math.random().toString(36).slice(2, 6)}`
+}
+
+/**
+ * `POST /api/account/onboarding`
+ *
+ * Self-service 30-second onboarding for newly registered farmers to create
+ * their first holding (with optional starter field and security baseline).
+ */
+export default new Action({
+  name: 'OnboardingHoldingAction',
+  description: 'Create a farmer holding with optional starter parcel and security baseline',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('account-onboarding', 10).per('hour')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const name = String(request.get('name') ?? '').trim().slice(0, 160)
+    const region = String(request.get('region') ?? '').trim().slice(0, 120) || 'Germany'
+    const segment = String(request.get('segment') ?? 'arable').trim().slice(0, 80) || 'arable'
+    const hectares = Number(request.get('hectares') ?? 50)
+
+    if (name.length < 2 || !Number.isFinite(hectares) || hectares < 0)
+      return wantsHtml(request) ? seeOther('/dashboard?e=onboarding', request) : Response.json({ ok: false, message: 'Provide a holding name and valid hectares.' }, { status: 422, headers: PRIVATE_JSON })
+
+    const created = await Farm.create({
+      user_id: Number(farmer.id),
+      name,
+      slug: makeSlug(name),
+      region,
+      segment,
+      hectares: Math.round(hectares * 10) / 10,
+    } as any) as any
+
+    const farmId = Number(created?.id ?? 0)
+    const starterFieldName = String(request.get('first_field_name') ?? '').trim().slice(0, 140)
+    if (farmId > 0 && starterFieldName.length >= 2) {
+      await Field.create({
+        farm_id: farmId,
+        name: starterFieldName,
+        slug: makeSlug(starterFieldName),
+        crop: String(request.get('first_field_crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat',
+        hectares: Math.max(1, Math.round((hectares || 20) * 10) / 10),
+        status: 'active',
+        boundary: JSON.stringify([[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]),
+        exclusions: '[]',
+        gates: '[]',
+      } as any)
+    }
+
+    if (farmId > 0 && (request.get('seed_security') === '1' || request.get('seed_security') === true)) {
+      await seedSecurityBaselineForFarm(farmId).catch(() => {})
+    }
+
+    if (wantsHtml(request))
+      return seeOther(`/dashboard?farm=${farmId}`, request)
+
+    return Response.json({ ok: true, farmId, name }, { status: 201, headers: PRIVATE_JSON })
+  },
+})

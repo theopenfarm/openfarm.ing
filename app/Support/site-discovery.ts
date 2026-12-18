@@ -6,15 +6,17 @@ import site from '../../site.config'
 import { features } from './content/features'
 import { useCases } from './content/use-cases'
 import { scenarios } from './herding/scenarios'
+import { SECURITY_SCENARIOS } from './security/playground'
 
 /** Only authored public pages. Auth, operations and form receipts are never advertised. */
 export function publicDiscoveryPaths(): string[] {
   const { locales, defaultLocale } = site.i18n ?? { locales: ['en'], defaultLocale: 'en' }
   const pages = [
-    '/', '/features', '/use-cases', '/how-it-works', '/pricing', '/contact', '/field-report', '/playground/herding',
+    '/', '/features', '/use-cases', '/how-it-works', '/pricing', '/contact', '/field-report', '/playground/herding', '/playground/security', '/playground/agronomy', '/api-docs',
     ...features.map(feature => `/features/${feature.slug}`),
     ...useCases.map(useCase => `/use-cases/${useCase.slug}`),
     ...scenarios.map(scenario => `/playground/herding/${scenario.slug}`),
+    ...SECURITY_SCENARIOS.map(scenario => `/playground/security/${scenario.slug}`),
   ]
   return [...new Set(locales.flatMap(locale => pages.map(path => locale === defaultLocale ? path : `/${locale}${path}`)))]
 }
@@ -24,7 +26,7 @@ function priorityFor(basePath: string): number {
     return 1.0
   if (basePath === '/features' || basePath === '/use-cases' || basePath === '/how-it-works' || basePath === '/field-report' || basePath === '/pricing')
     return 0.9
-  if (basePath.startsWith('/features/') || basePath.startsWith('/use-cases/') || basePath === '/contact' || basePath === '/playground/herding')
+  if (basePath.startsWith('/features/') || basePath.startsWith('/use-cases/') || basePath === '/contact' || basePath === '/playground/herding' || basePath === '/playground/security' || basePath === '/playground/agronomy' || basePath === '/api-docs')
     return 0.8
   return 0.6
 }
@@ -54,7 +56,7 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     }
   })
 
-  const privatePrefixes = ['/dashboard', '/account', '/login', '/register', '/booked', '/subscribed']
+  const privatePrefixes = ['/dashboard', '/account', '/login', '/register', '/booked', '/subscribed', '/rescue']
   const disallow = [
     '/api/',
     ...privatePrefixes,

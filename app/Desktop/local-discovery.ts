@@ -1,7 +1,9 @@
 import type { AgentHandler } from '@stacksjs/desktop-build'
+import { createHash, timingSafeEqual } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import process from 'node:process'
 
 export interface OpenFarmDiscoverySpec {
   service: string
@@ -125,14 +127,69 @@ export function defaultScanRoots(): string[] {
   return roots
 }
 
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
+const MAX_ENV_FILE_BYTES = 64 * 1024
+
+function isWithinDirectory(candidate: string, parent: string): boolean {
+  const rel = relative(parent, candidate)
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+function constantTimeMatch(actual: string, expected: string): boolean {
+  const a = createHash('sha256').update(actual, 'utf8').digest()
+  const b = createHash('sha256').update(expected, 'utf8').digest()
+  return timingSafeEqual(a, b)
+}
+
+function isAllowedLocalRequest(request: Request): boolean {
+  const url = new URL(request.url)
+  if (!LOOPBACK_HOSTS.has(url.hostname.toLowerCase()))
+    return false
+
+  const hostHeader = (request.headers.get('host') || '').split(':')[0]?.toLowerCase()
+  if (hostHeader && !LOOPBACK_HOSTS.has(hostHeader))
+    return false
+
+  const fetchSite = (request.headers.get('sec-fetch-site') || '').trim().toLowerCase()
+  if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+    if (fetchSite === 'cross-site' || (request.method !== 'GET' && request.method !== 'HEAD'))
+      return false
+  }
+
+  const requiredToken = (process.env.OPENFARM_DESKTOP_AGENT_TOKEN || '').trim()
+  if (requiredToken) {
+    const auth = request.headers.get('authorization') || ''
+    if (!constantTimeMatch(auth, `Bearer ${requiredToken}`))
+      return false
+  }
+
+  const origin = request.headers.get('origin')?.trim()
+  if (origin) {
+    if (origin === 'null')
+      return false
+    if (origin.startsWith('craft://') || origin.startsWith('tauri://') || origin.startsWith('app://'))
+      return true
+    try {
+      const parsed = new URL(origin)
+      return LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())
+    }
+    catch {
+      return false
+    }
+  }
+  return true
+}
+
 export function normalizeHostUrl(raw: unknown, fallback: string): string {
   const value = String(raw ?? '').trim().replace(/\/+$/, '')
   if (!value)
     return fallback
   const withScheme = /^https?:\/\//i.test(value) ? value : `https://${value}`
   const parsed = new URL(withScheme)
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
-    throw new Error('URL must use http or https.')
+  if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())))
+    throw new Error('Remote host URL must use https:// (http:// is allowed for localhost only).')
+  if (parsed.username || parsed.password)
+    throw new Error('URL cannot contain embedded credentials.')
   return parsed.origin
 }
 
@@ -233,9 +290,13 @@ function scanEnvRoots(spec: OpenFarmDiscoverySpec, roots: string[]): DiscoveredF
   const found: DiscoveredFarmProfile[] = []
   const visited = new Set<string>()
   const maxDepth = 3
+  const realHome = (() => {
+    try { return realpathSync(homedir()) }
+    catch { return resolve(homedir()) }
+  })()
 
-  const visit = (dir: string, depth: number) => {
-    if (depth > maxDepth)
+  const visit = (dir: string, depth: number, realRoot: string) => {
+    if (depth > maxDepth || found.length >= 200)
       return
     let real = dir
     try {
@@ -244,6 +305,8 @@ function scanEnvRoots(spec: OpenFarmDiscoverySpec, roots: string[]): DiscoveredF
     catch {
       return
     }
+    if (!isWithinDirectory(real, realRoot) || !isWithinDirectory(real, realHome))
+      return
     if (visited.has(real))
       return
     visited.add(real)
@@ -253,6 +316,9 @@ function scanEnvRoots(spec: OpenFarmDiscoverySpec, roots: string[]): DiscoveredF
       if (!existsSync(envPath))
         continue
       try {
+        const info = statSync(envPath)
+        if (!info.isFile() || info.size > MAX_ENV_FILE_BYTES)
+          continue
         const parsed = parseEnvContent(readFileSync(envPath, 'utf8'))
         const token = firstValue(parsed, spec.tokenKeys)
         const rawUrl = firstValue(parsed, spec.urlKeys)
@@ -282,7 +348,7 @@ function scanEnvRoots(spec: OpenFarmDiscoverySpec, roots: string[]): DiscoveredF
       for (const entry of readdirSync(real, { withFileTypes: true })) {
         if (!entry.isDirectory() || entry.name.startsWith('.') || SKIP_DIRS.has(entry.name))
           continue
-        visit(join(real, entry.name), depth + 1)
+        visit(join(real, entry.name), depth + 1, realRoot)
       }
     }
     catch {}
@@ -290,8 +356,14 @@ function scanEnvRoots(spec: OpenFarmDiscoverySpec, roots: string[]): DiscoveredF
 
   for (const root of roots) {
     const abs = expandTildePath(root)
-    if (abs && existsSync(abs))
-      visit(abs, 0)
+    if (!abs || !existsSync(abs) || !isWithinDirectory(abs, resolve(homedir())))
+      continue
+    try {
+      const realRoot = realpathSync(abs)
+      if (isWithinDirectory(realRoot, realHome))
+        visit(realRoot, 0, realRoot)
+    }
+    catch {}
   }
 
   return found
@@ -353,6 +425,9 @@ export function createNativeDesktopAgentHandler(spec: OpenFarmDiscoverySpec): Ag
   }
 
   return async (request: Request): Promise<Response> => {
+    if (!isAllowedLocalRequest(request))
+      return Response.json({ ok: false, message: 'Forbidden local desktop origin.' }, { status: 403 })
+
     const url = new URL(request.url)
     const pathname = url.pathname
 
@@ -381,7 +456,13 @@ export function createNativeDesktopAgentHandler(spec: OpenFarmDiscoverySpec): Ag
         name?: string
         localPath?: string
       }
-      const host = normalizeHostUrl(body.url || spec.defaultUrl, spec.defaultUrl)
+      let host: string
+      try {
+        host = normalizeHostUrl(body.url || spec.defaultUrl, spec.defaultUrl)
+      }
+      catch (err) {
+        return Response.json({ ok: false, message: err instanceof Error ? err.message : 'Invalid URL.' }, { status: 400 })
+      }
       const farm = String(body.farm ?? '').trim()
       const name = String(body.name ?? '').trim() || farm || host.replace(/^https?:\/\//, '')
       const id = makeProfileId(spec.service, host, farm, name)
@@ -419,6 +500,15 @@ export function createNativeDesktopAgentHandler(spec: OpenFarmDiscoverySpec): Ag
         resetRoots?: boolean
       }
       const prev = readSettings()
+      if (Array.isArray(body.scanRoots)) {
+        const home = resolve(homedir())
+        const outsideHome = body.scanRoots.some((r) => {
+          const abs = expandTildePath(String(r))
+          return abs.length > 0 && !isWithinDirectory(abs, home)
+        })
+        if (outsideHome)
+          return Response.json({ ok: false, message: 'Scan roots must stay within the user home directory.' }, { status: 400 })
+      }
       const next: DesktopSettingsState = {
         autoScan: typeof body.autoScan === 'boolean' ? body.autoScan : prev.autoScan,
         scanRoots: body.resetRoots

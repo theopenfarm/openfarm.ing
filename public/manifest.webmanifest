@@ -31,5 +31,37 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Security Console",
+      "short_name": "Security",
+      "description": "Perimeter sensors, intrusion verification, and emergency fleet halt",
+      "url": "/dashboard/security"
+    },
+    {
+      "name": "Herding Operations",
+      "short_name": "Herding",
+      "description": "Review and authorise rotational grazing moves",
+      "url": "/dashboard/herding"
+    },
+    {
+      "name": "Sustainability & GAP",
+      "short_name": "Sustainability",
+      "description": "Chemical savings, carbon MRV, and compliance certificates",
+      "url": "/dashboard/sustainability"
+    },
+    {
+      "name": "Fleet & Maintenance",
+      "short_name": "Fleet",
+      "description": "Airworthiness status, battery cycles, and conflict checks",
+      "url": "/dashboard/fleet"
+    },
+    {
+      "name": "Field Report",
+      "short_name": "Report",
+      "description": "Open the interactive sample field survey report",
+      "url": "/field-report"
+    }
   ]
 }

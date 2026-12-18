@@ -16,7 +16,7 @@ import { env } from '@stacksjs/env'
 // Helper variables for union literal types
 const realtimeMode = String(env.REALTIME_MODE || 'server')
 const broadcastDriver = String(env.BROADCAST_DRIVER || 'bun')
-const broadcastScheme = String(env.BROADCAST_SCHEME || 'ws')
+const broadcastScheme = String(env.BROADCAST_SCHEME || 'wss')
 
 export default {
   enabled: false,
@@ -29,7 +29,7 @@ export default {
 
   // Server mode configuration (ts-broadcasting)
   server: {
-    host: String(env.BROADCAST_HOST || '0.0.0.0'),
+    host: String(env.BROADCAST_HOST || '127.0.0.1'),
     port: Number(env.BROADCAST_PORT || 6001),
     scheme: broadcastScheme as 'ws' | 'wss',
     driver: 'bun',

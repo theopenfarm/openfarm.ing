@@ -1,5 +1,8 @@
+import type { ApiKeyScope } from './integrations/scoped-keys'
 import { Auth, authCookieName } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
+import { verifyFarmApiKey } from './integrations/scoped-keys'
+import { opsKvGet, opsKvSet } from './sqlite-kv'
 
 /**
  * Who is signed in, for a server-rendered page or action.
@@ -141,4 +144,113 @@ export async function currentUser(): Promise<SignedInFarmer | null> {
     return null
 
   return resolve(token)
+}
+
+const API_KEY_QUOTA_NS = 'api_key_quota_hits'
+
+export interface ScopedApiKeyAuthResult {
+  matched: boolean
+  valid: boolean
+  farmId?: number
+  keyId?: string
+  status?: number
+  reason?: string
+  quotaHeaders: Record<string, string>
+}
+
+/**
+ * Authenticates prefixed holding-scoped machine API keys (`Authorization: Bearer of_live_...`
+ * or `X-API-Key: of_live_...`) with scope enforcement and per-key sliding-window quota headers.
+ */
+export function resolveApiKeyAccess(
+  request: { headers?: Headers | null } | null | undefined,
+  requiredScope: ApiKeyScope,
+  limitPerMinute = 120,
+): ScopedApiKeyAuthResult {
+  const authHeader = request?.headers?.get?.('authorization')?.trim() ?? ''
+  const xApiKey = request?.headers?.get?.('x-api-key')?.trim() ?? ''
+  const candidate = xApiKey || (/^bearer\s+/i.test(authHeader) ? authHeader.replace(/^bearer\s+/i, '').trim() : '')
+
+  if (!candidate.startsWith('of_live_'))
+    return { matched: false, valid: false, quotaHeaders: {} }
+
+  const verified = verifyFarmApiKey(candidate, requiredScope)
+  if (!verified.valid || !verified.farmId || !verified.keyId) {
+    return {
+      matched: true,
+      valid: false,
+      status: verified.reason?.includes('scope') ? 403 : 401,
+      reason: verified.reason ?? 'Invalid API key.',
+      quotaHeaders: {},
+    }
+  }
+
+  const nowMs = Date.now()
+  const windowMs = 60_000
+  const persisted = opsKvGet<number[]>(API_KEY_QUOTA_NS, verified.keyId, nowMs) ?? []
+  const list = persisted.filter(ts => ts > nowMs - windowMs)
+  const allowed = list.length < limitPerMinute
+  if (allowed)
+    list.push(nowMs)
+  opsKvSet(API_KEY_QUOTA_NS, verified.keyId, list, 70, nowMs)
+
+  const remaining = Math.max(0, limitPerMinute - list.length)
+  const resetSec = Math.ceil(((list[0] ?? nowMs) + windowMs) / 1000)
+  const quotaHeaders: Record<string, string> = {
+    'X-RateLimit-Limit': String(limitPerMinute),
+    'X-RateLimit-Remaining': String(remaining),
+    'X-RateLimit-Reset': String(resetSec),
+  }
+
+  if (!allowed) {
+    quotaHeaders['Retry-After'] = String(Math.max(1, resetSec - Math.floor(nowMs / 1000)))
+    return {
+      matched: true,
+      valid: false,
+      status: 429,
+      reason: 'API key rate quota exceeded.',
+      quotaHeaders,
+    }
+  }
+
+  return {
+    matched: true,
+    valid: true,
+    farmId: verified.farmId,
+    keyId: verified.keyId,
+    quotaHeaders,
+  }
+}
+
+export interface HoldingApiActor {
+  userId: number
+  email?: string
+  farmId?: number
+  apiKeyId?: string
+  quotaHeaders: Record<string, string>
+}
+
+export async function resolveHoldingApiActor(
+  request: { headers?: Headers | null } | null | undefined,
+  requiredScope: ApiKeyScope,
+): Promise<HoldingApiActor | null> {
+  const apiKey = resolveApiKeyAccess(request, requiredScope)
+  if (apiKey.matched) {
+    if (!apiKey.valid || !apiKey.farmId)
+      return null
+    return {
+      userId: 0,
+      farmId: apiKey.farmId,
+      apiKeyId: apiKey.keyId,
+      quotaHeaders: apiKey.quotaHeaders,
+    }
+  }
+  const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+  if (!farmer?.id)
+    return null
+  return {
+    userId: Number(farmer.id),
+    email: farmer.email,
+    quotaHeaders: {},
+  }
 }

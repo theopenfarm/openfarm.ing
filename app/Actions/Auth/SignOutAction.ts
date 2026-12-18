@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { clearAuthCookie, revokeToken } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
+import { createCsrfCookie } from '@stacksjs/router'
 import { localizedLocation, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { allSessionTokensFromRequest } from '../../Support/session'
@@ -33,25 +34,24 @@ export default new Action({
     }
 
     const cleared = clearAuthCookie()
+    const rotatedCsrf = createCsrfCookie(request as unknown as Request)
 
     if (wantsHtml(request)) {
-      return new Response(null, {
-        status: 303,
-        headers: {
-          'Location': localizedLocation('/', request),
-          'Cache-Control': 'private, no-store',
-          'Set-Cookie': cleared,
-        },
+      const headers = new Headers({
+        'Location': localizedLocation('/', request),
+        'Cache-Control': 'private, no-store',
       })
+      headers.append('Set-Cookie', cleared)
+      headers.append('Set-Cookie', rotatedCsrf)
+      return new Response(null, { status: 303, headers })
     }
 
-    return new Response(JSON.stringify({ success: true }), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'private, no-store',
-        'Set-Cookie': cleared,
-      },
+    const headers = new Headers({
+      'Content-Type': 'application/json',
+      'Cache-Control': 'private, no-store',
     })
+    headers.append('Set-Cookie', cleared)
+    headers.append('Set-Cookie', rotatedCsrf)
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers })
   },
 })
