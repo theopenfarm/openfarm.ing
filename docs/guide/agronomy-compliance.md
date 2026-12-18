@@ -104,3 +104,12 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 - **Tile-Drainage Nitrate (`EU 50 mg/L`) & Controlled Weir (`POST /api/agronomy/drainage-nitrate`):** Evaluates subsurface nitrate leaching, autumn `Nmin` catch-crop need, and weir retention.
 - **Precision `TMR` Feed Ration & Enteric `CH4` (`POST /api/herding/feed-ration`):** Checks `SARA` acidosis (`NDF < 28%`), protein excess, `g CH4 / kg ECM`, and 3-NOP (`Bovaer`) CO2e savings.
 - **Parametric Weather-Index Insurance (`POST /api/agronomy/parametric-insurance`):** Computes drought-deficit and flowering heat-day payout triggers sealed with SHA-256.
+
+## Soil Erosion (`ABAG`), Forestry, Viticulture, Aquaculture, Fertigation & Strip Trials
+
+- **Soil Erosion (`ABAG` / `RUSLE`) & `GAEC 5` (`POST /api/agronomy/soil-erosion`):** Computes annual soil loss (`t/ha/yr`) and enforces `KWasser1` / `KWasser2` slope plowing bans.
+- **Forestry Bark-Beetle & Wildfire (`WBI 1-5`) (`POST /api/agronomy/forestry`):** Evaluates spruce `Borkenkaefer` swarming, standing timber (`Fm`) value, and halts hot machinery at `WBI >= 4`.
+- **Viticulture `°Oechsle` & `Peronospora` (`POST /api/agronomy/viticulture`):** Classifies German Prädikatswein harvest readiness and downy-mildew infection windows.
+- **Aquaculture Farm Pond Guard (`POST /api/herding/aquaculture`):** Computes dissolved oxygen survival floors and toxic unionized `NH3` from `TAN`, pH, and temperature.
+- **Livestock Transport Welfare (`EU Reg. 1/2005`) (`POST /api/herding/transport-check`):** Enforces floor area (`m^2/head`), journey duration, and `> 30 C` heat transport bans.
+- **On-Farm Strip-Trial Paired t-Test (`POST /api/agronomy/strip-trial`) & Drip Fertigation (`POST /api/agronomy/fertigation`):** Computes `p < 0.05` yield significance + net EUR/ha ROI and enforces Tank A/B calcium-phosphate/sulfate separation.

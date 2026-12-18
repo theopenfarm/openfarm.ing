@@ -357,3 +357,8 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 
 - `POST /api/agronomy/greenhouse-vpd`, `POST /api/agronomy/apiary`, `POST /api/agronomy/organic-audit`, `POST /api/agronomy/hofladen-recall`, `POST /api/agronomy/drainage-nitrate`, `POST /api/agronomy/parametric-insurance`.
 - `POST /api/herding/feed-ration` (TMR & enteric `CH4`), `POST /api/fleet/obstacle-clearance` (`VDE 0105` overhead power-line clearance), `GET/POST /api/security/kill-switches` (per-holding & global emergency feature kill-switches).
+
+## Wave 12 Forestry, Viticulture, Aquaculture, Erosion, Transport, Canary & SDK Endpoints
+
+- `POST /api/agronomy/soil-erosion` (`ABAG`/`GAEC 5`), `POST /api/agronomy/forestry` (`Borkenkaefer` + `WBI 1-5`), `POST /api/agronomy/viticulture` (`°Oechsle` + `Peronospora`), `POST /api/agronomy/strip-trial` (paired t-test ROI), `POST /api/agronomy/fertigation` (Tank A/B precipitation guard), `GET /api/sdk/typescript` (auto-generated typed SDK with ETag).
+- `POST /api/herding/transport-check` (`EU Reg. 1/2005`), `POST /api/herding/aquaculture` (DO + toxic `NH3`), `POST /api/fleet/noise-budget` (`TA Laerm` `dB(A)`), `GET/POST /api/security/canaries` (honey-token tripwires), `POST /api/security/mtls-verify` (dock X.509 SHA-256 pin verification).

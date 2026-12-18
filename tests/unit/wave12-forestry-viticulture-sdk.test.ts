@@ -1,0 +1,189 @@
+import { describe, expect, it } from 'bun:test'
+import {
+  FertigationAction,
+  ForestryWildfireAction,
+  SoilErosionAction,
+  StripTrialAction,
+  TypeScriptSdkAction,
+  ViticultureAction,
+} from '../../app/Actions/Agronomy/Wave12AgronomyAction'
+import {
+  AquaculturePondAction,
+  CanaryListAction,
+  CanaryMintAction,
+  LivestockTransportAction,
+  MtlsVerifyAction,
+  NoiseBudgetAction,
+} from '../../app/Actions/Fleet/Wave12LivestockSecurityAction'
+import { evaluateFertigationMix } from '../../app/Support/agronomy/fertigation'
+import { evaluateForestryAndWildfire } from '../../app/Support/agronomy/forestry-wildfire'
+import { evaluateSoilErosion } from '../../app/Support/agronomy/soil-erosion'
+import { analyzeStripTrial } from '../../app/Support/agronomy/strip-trial'
+import { evaluateViticultureStatus } from '../../app/Support/agronomy/viticulture'
+import { evaluateDroneNoiseBudget } from '../../app/Support/fleet/noise-budget'
+import { evaluateAquaculturePond } from '../../app/Support/herding/aquaculture-pond'
+import { evaluateLivestockTransport } from '../../app/Support/herding/livestock-transport'
+import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
+import { generateTypeScriptSdkSource } from '../../app/Support/sdk-generator'
+import { mintHoldingCanaryToken, verifyDockMtlsPin } from '../../app/Support/security/canary-mtls'
+import { listHoldingAudit } from '../../app/Support/security/holding-audit'
+import { resolveApiKeyAccess } from '../../app/Support/session'
+
+function makeMockRequest(opts: {
+  headers?: Record<string, string>
+  query?: Record<string, string | number>
+  jsonBody?: Record<string, unknown>
+} = {}): any {
+  const headers = new Headers(opts.headers ?? {})
+  const q = opts.query ?? {}
+  return {
+    headers,
+    url: 'https://openfarm.ing/api/test',
+    jsonBody: opts.jsonBody ?? {},
+    get: (key: string) => q[key],
+  }
+}
+
+describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture, Fertigation & Strip Trials', () => {
+  it('enforces ABAG/GAEC 5 erosion blocks, EU 1/2005 livestock transport bans, and TA Laerm quiet-hour noise limits', () => {
+    const erosion = evaluateSoilErosion({
+      fieldName: 'Steep Slope',
+      slopePercent: 12,
+      slopeLengthM: 180,
+      tillageMode: 'moldboard_plow',
+      monthNumber: 1,
+    })
+    expect(erosion.kwasserClass).toBe('KWasser2_high')
+    expect(erosion.gaec5PlowingPermitted).toBe(false)
+
+    const transport = evaluateLivestockTransport({
+      species: 'cattle',
+      headCount: 20,
+      averageLiveweightKg: 600,
+      trailerFloorAreaM2: 24, // < 32 m^2
+      plannedJourneyHours: 10,
+      ambientTempC: 33,
+      type2VentilatedVehicle: false,
+    })
+    expect(transport.cleared).toBe(false)
+    expect(transport.blocks.length).toBeGreaterThanOrEqual(3)
+
+    const nightNoise = evaluateDroneNoiseBudget({
+      aircraftSourceLwaDb: 88,
+      distanceToNearestDwellingM: 35,
+      localHour24: 23,
+      villageZone: 'pure_residential',
+    })
+    expect(nightNoise.isNightQuietHours).toBe(true)
+    expect(nightNoise.permitted).toBe(false)
+    expect(nightNoise.minCompliantStandoffM).toBeGreaterThan(35)
+  })
+
+  it('evaluates forestry WBI/bark-beetle, viticulture Oechsle/Peronospora, aquaculture DO/NH3, fertigation Tank A/B, and strip-trial t-test', () => {
+    const forest = evaluateForestryAndWildfire({
+      parcelName: 'Spruce Ridge',
+      hectares: 20,
+      dominantSpecies: 'spruce',
+      airTempMaxC: 31,
+      relativeHumidityPct: 30,
+      daysSinceRain: 14,
+      accumulatedThermalSumAbove8C: 210,
+    })
+    expect(forest.wildfireIndexWbi1To5).toBeGreaterThanOrEqual(4)
+    expect(forest.hotMachineryPermitted).toBe(false)
+    expect(forest.barkBeetleSwarmingRisk).toBe('swarming_active_scout_now')
+
+    const wine = evaluateViticultureStatus({
+      vineyardName: 'Mosel Steep',
+      grapeVariety: 'Riesling',
+      mustWeightOechsle: 90,
+      titratableAcidityGL: 8.0,
+      rainfall24hMm: 14,
+      nightMinTempC: 13,
+      leafWetnessHours: 12,
+    })
+    expect(wine.praedikatTier).toBe('spaetlese')
+    expect(wine.peronosporaRisk).toBe('high_infection_window')
+
+    const pond = evaluateAquaculturePond({
+      pondName: 'Trout Spring 2',
+      species: 'trout',
+      waterTempC: 22,
+      dissolvedOxygenMgL: 5.2,
+      waterPh: 8.6,
+      totalAmmoniaTanMgL: 0.6,
+    })
+    expect(pond.status).toBe('emergency_aerate_now')
+    expect(pond.emergencyAeratorRequired).toBe(true)
+    expect(pond.unionizedNh3MgL).toBeGreaterThan(0.05)
+
+    const fert = evaluateFertigationMix({
+      targetEcMsCm: 2.4,
+      sourceWaterEcMsCm: 0.4,
+      dripLinePh: 7.0,
+      singleStockTankMode: true,
+      salts: ['calcium_nitrate', 'mkp_phosphate', 'magnesium_sulfate'],
+    })
+    expect(fert.safeToInject).toBe(false)
+    expect(fert.tankAAssignment).toContain('calcium_nitrate')
+    expect(fert.tankBAssignment).toContain('mkp_phosphate')
+
+    const trial = analyzeStripTrial({
+      trialName: 'Drone Spot-N Trial',
+      cropPriceEurPerDt: 22,
+      extraTreatmentCostEurHa: 30,
+      pairs: [
+        { stripLabel: 'S1', controlYieldDtHa: 78, treatmentYieldDtHa: 83 },
+        { stripLabel: 'S2', controlYieldDtHa: 75, treatmentYieldDtHa: 80.5 },
+        { stripLabel: 'S3', controlYieldDtHa: 81, treatmentYieldDtHa: 85.5 },
+        { stripLabel: 'S4', controlYieldDtHa: 77, treatmentYieldDtHa: 82 },
+      ],
+    })
+    expect(trial.statisticallySignificantP05).toBe(true)
+    expect(trial.netRoiEurHa).toBeGreaterThan(50)
+  })
+
+  it('trips canary tokens in resolveApiKeyAccess, verifies mTLS pins, generates TypeScript SDK, and serves Wave 12 E2E handlers', async () => {
+    const minted = mintHoldingCanaryToken(1201, 'SQLite backup decoy')
+    const res = resolveApiKeyAccess(
+      { headers: new Headers({ 'Authorization': `Bearer ${minted.plaintext}`, 'x-forwarded-for': '198.51.100.77' }) },
+      'security:read',
+    )
+    expect(res.valid).toBe(false)
+    expect(res.status).toBe(401)
+    const audit = listHoldingAudit(1201, 5)
+    expect(audit.some(e => e.action === 'security.canary_token_tripped')).toBe(true)
+
+    const pin = 'cd'.repeat(32)
+    expect(verifyDockMtlsPin({ presentedSha256: pin, pinnedSha256List: [pin] }).valid).toBe(true)
+    expect(verifyDockMtlsPin({ presentedSha256: 'ff'.repeat(32), pinnedSha256List: [pin] }).valid).toBe(false)
+
+    const sdk = generateTypeScriptSdkSource()
+    expect(sdk).toContain('export class OpenFarmClient')
+    expect(sdk).toContain("'/api/sdk/typescript'")
+
+    expect((await SoilErosionAction.handle(makeMockRequest({ jsonBody: { slopePercent: 6 } }))).status).toBe(200)
+    expect((await ForestryWildfireAction.handle(makeMockRequest({ jsonBody: { hectares: 12 } }))).status).toBe(200)
+    expect((await ViticultureAction.handle(makeMockRequest({ jsonBody: { mustWeightOechsle: 82 } }))).status).toBe(200)
+    expect((await StripTrialAction.handle(makeMockRequest({ jsonBody: {} }))).status).toBe(200)
+    expect((await FertigationAction.handle(makeMockRequest({ jsonBody: { salts: ['calcium_nitrate'] } }))).status).toBe(200)
+    expect((await LivestockTransportAction.handle(makeMockRequest({ jsonBody: { headCount: 8, trailerFloorAreaM2: 20 } }))).status).toBe(200)
+    expect((await AquaculturePondAction.handle(makeMockRequest({ jsonBody: { species: 'carp' } }))).status).toBe(200)
+    expect((await NoiseBudgetAction.handle(makeMockRequest({ jsonBody: { distanceToNearestDwellingM: 150 } }))).status).toBe(200)
+
+    const sdkRes = await TypeScriptSdkAction.handle(makeMockRequest())
+    expect(sdkRes.status).toBe(200)
+    const etag = sdkRes.headers.get('etag') ?? ''
+    expect((await TypeScriptSdkAction.handle(makeMockRequest({ headers: { 'if-none-match': etag } }))).status).toBe(304)
+
+    expect((await MtlsVerifyAction.handle(makeMockRequest({ jsonBody: { presentedSha256: pin, pinnedSha256List: [pin] } }))).status).toBe(200)
+    const badMtls = await MtlsVerifyAction.handle(makeMockRequest({ jsonBody: { presentedSha256: '00'.repeat(32), pinnedSha256List: [pin] } }))
+    expect(badMtls.status).toBe(403)
+    expect(badMtls.headers.get('content-type')).toContain('application/problem+json')
+
+    const key = createFarmApiKey({ farmId: 1209, userId: 1, label: 'Wave 12 Key', scopes: ['security:read', 'edge:ingest'] })
+    const headers = { Authorization: `Bearer ${key.plaintext}` }
+    expect((await CanaryMintAction.handle(makeMockRequest({ headers, jsonBody: { placementLabel: 'Decoy' } }))).status).toBe(201)
+    expect((await CanaryListAction.handle(makeMockRequest({ headers }))).status).toBe(200)
+  })
+})
