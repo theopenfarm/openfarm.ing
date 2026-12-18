@@ -177,6 +177,21 @@ import {
   SecretLeaseAction,
   SlsaAttestAction,
 } from '../app/Actions/Fleet/Wave17SupplyChainSecurityAction'
+import {
+  GrainBakingQualityAction,
+  PomeFruitStreifAction,
+  SeedPotatoVirusAction,
+  SoilSensorCalAction,
+} from '../app/Actions/Agronomy/Wave18AgronomyAction'
+import {
+  BarnFireLightningAction,
+  ChaosDrillAction,
+  FenceEnergizerAction,
+  MacaroonCapabilityAction,
+  NozzleCalibrationAction,
+  SeasonalCrewAction,
+  SignedTreeHeadAction,
+} from '../app/Actions/Fleet/Wave18SafetySecurityAction'
 import { HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
 import { AlertRoutingUpdateAction, HoldingStreamAction, WebhookCreateAction, WebhookIndexAction, WebhookTestAction } from '../app/Actions/Integrations/WebhookManageAction'
 import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
@@ -592,6 +607,22 @@ route.get('/security/sbom', SbomExportAction).rateLimit(30, 'minute')
 route.post('/security/slsa-attest', SlsaAttestAction).skipCsrf()
 route.post('/security/coop-benchmarks', CoopPrivacyBenchmarkAction).skipCsrf()
 route.post('/security/secret-leases', SecretLeaseAction).skipCsrf()
+
+// Wave 18: TDR soil-moisture calibration, pome-fruit Streif/Mills scab, seed-potato PVY,
+// milling wheat E/A/B/C quality, sprayer JKI nozzle CV%, Wolfschutz electric fence,
+// hay-barn spontaneous combustion & DIN EN 62305, seasonal crew MiLoG/ArbStV,
+// offline-attenuable Macaroons, Ed25519 Signed Tree Heads, and opt-in chaos readiness drills.
+route.post('/agronomy/soil-sensor-cal', SoilSensorCalAction).skipCsrf()
+route.post('/agronomy/pome-fruit', PomeFruitStreifAction).skipCsrf()
+route.post('/agronomy/seed-potato', SeedPotatoVirusAction).skipCsrf()
+route.post('/agronomy/grain-quality', GrainBakingQualityAction).skipCsrf()
+route.post('/fleet/nozzle-calibration', NozzleCalibrationAction).skipCsrf()
+route.post('/security/fence-energizer', FenceEnergizerAction).skipCsrf()
+route.post('/security/barn-fire', BarnFireLightningAction).skipCsrf()
+route.post('/security/seasonal-crew', SeasonalCrewAction).skipCsrf()
+route.post('/security/macaroon', MacaroonCapabilityAction).skipCsrf()
+route.get('/security/signed-tree-head', SignedTreeHeadAction).rateLimit(60, 'minute')
+route.post('/security/chaos-drill', ChaosDrillAction).skipCsrf()
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The
