@@ -1868,10 +1868,10 @@
     "siteJsonLdDesc": "Autonome droneverkenning, plaatsspecifieke behandeling en vee- en erfautonomie voor landbouwbedrijven."
   },
   "apiDocs": {
-    "eyebrow": "OpenAPI 3.1.0",
+    "eyebrow": "OpenAPI-specificatie 3.1.0",
     "heading": "Open Farming API-verkenner",
     "subtitleSuffix": "gedocumenteerde HTTP-operaties rechtstreeks uit het live OpenAPI-schema.",
-    "downloadSpec": "Download openapi.json",
+    "downloadSpec": "openapi.json downloaden",
     "tryFieldReport": "Probeer /api/field-report"
   },
   "securityPlayground": {

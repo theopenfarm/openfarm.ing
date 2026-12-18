@@ -34,6 +34,7 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `CheckSecurityExpiries` | Daily `07:00` | Flags SORA permit expiries and low sensor/UPS batteries |
 | `PurgeExpiredSecurityClips` | Hourly | Purges GDPR-expired incident payloads while preserving Legal Hold rows |
 | `MonitorSecurityHeartbeats` | Every 5 minutes | Flags offline perimeter sensors and raises multi-sensor jamming alerts |
+| `MonitorLoneWorkerCheckIns` | Every 5 minutes | Escalates overdue SVLFG lone-worker dead-man switch check-ins to SSE streams and webhooks |
 
 ## Liveness & readiness probes (`GET /api/health/live`, `GET /api/health/ready`)
 

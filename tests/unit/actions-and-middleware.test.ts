@@ -3,6 +3,7 @@ import FeatureShowAction from '../../app/Actions/Catalog/FeatureShowAction'
 import UseCaseShowAction from '../../app/Actions/Catalog/UseCaseShowAction'
 import { localizedLocation, seeOther } from '../../app/Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../app/Support/sameOrigin'
+import { authCookieName } from '@stacksjs/auth'
 import { allSessionTokensFromRequest } from '../../app/Support/session'
 import { clearNonceCookie, nonceCookie, nonceFromRequest } from '../../app/Support/social'
 
@@ -58,16 +59,19 @@ describe('sameOrigin CSRF guard hardening', () => {
 
 describe('session and OAuth nonce helpers', () => {
   it('extracts all duplicate auth cookies plus Bearer tokens for full revocation on sign-out', () => {
+    const cookieName = authCookieName()
     const req = new Request('https://openfarm.ing/api/auth/sign-out', {
       method: 'POST',
       headers: {
-        Cookie: 'stacks_auth_token=stale-1; other=x; stacks_auth_token=fresh-2',
+        Cookie: `${cookieName}=stale-1; other=x; ${cookieName}=fresh-2`,
         Authorization: 'Bearer bearer-3',
       },
     })
     const tokens = allSessionTokensFromRequest(req)
+    expect(tokens).toContain('stale-1')
+    expect(tokens).toContain('fresh-2')
     expect(tokens).toContain('bearer-3')
-    expect(tokens.length).toBeGreaterThanOrEqual(1)
+    expect(tokens.length).toBe(3)
   })
 
   it('sets and reads Apple OIDC nonce cookie with SameSite=None; Secure', () => {

@@ -1868,7 +1868,7 @@
     "siteJsonLdDesc": "Autonome Drohnenerkundung, Teilflächenbehandlung sowie Herden- und Hofautonomie für landwirtschaftliche Betriebe."
   },
   "apiDocs": {
-    "eyebrow": "OpenAPI 3.1.0",
+    "eyebrow": "OpenAPI-Spezifikation 3.1.0",
     "heading": "Open Farming API-Explorer",
     "subtitleSuffix": "dokumentierte HTTP-Operationen direkt aus dem Live-OpenAPI-Schema.",
     "downloadSpec": "openapi.json herunterladen",

@@ -152,9 +152,9 @@ const navFarmer = await navSession.currentUser()
     <div class="flex gap-2 items-center shrink-0">
       {{-- Buttons (not links) so stx locale rewriting does not override data-lang switching. --}}
       <div id="lang-picker" role="group" class="flex gap-1 items-center shrink-0 p-0.5 border border-[var(--line)] rounded-[10px]" aria-label="{t:nav.language}">
-        <button type="button" data-lang="en" class="min-w-[2.1rem] min-h-[2rem] px-2 py-1 aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">EN</button>
-        <button type="button" data-lang="de" class="min-w-[2.1rem] min-h-[2rem] px-2 py-1 aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">DE</button>
-        <button type="button" data-lang="nl" class="min-w-[2.1rem] min-h-[2rem] px-2 py-1 aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">NL</button>
+        <button type="button" data-lang="en" class="px-2 py-1 min-h-[2rem] min-w-[2.1rem] aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">EN</button>
+        <button type="button" data-lang="de" class="px-2 py-1 min-h-[2rem] min-w-[2.1rem] aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">DE</button>
+        <button type="button" data-lang="nl" class="px-2 py-1 min-h-[2rem] min-w-[2.1rem] aria-[current]:text-[var(--accent)] font-bold text-[0.72rem] text-[var(--text-3)] tracking-[0.04em] hover:text-[var(--text)] aria-[current]:bg-[var(--accent-wash)] bg-transparent border-0 rounded-[6px] cursor-pointer">NL</button>
       </div>
       {{-- Short CTA label below sm breakpoint keeps the locale picker on the row. --}}
       <a href="/contact" class="btn btn-primary" aria-label="{t:cta.book}">

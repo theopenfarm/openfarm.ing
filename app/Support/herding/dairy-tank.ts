@@ -43,6 +43,10 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
     input.totalBacterialCountPerMl,
     fp,
   ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && input.volumeLiters >= 0
+    && input.minutesSinceMilkingEnd >= 0
+    && input.somaticCellCountPerMl >= 0
+    && input.totalBacterialCountPerMl >= 0
 
   const vet = checkVeterinaryDispatchClearance(input.farmId, input.herdId, 'milk_delivery', input.checkedAtIso)
   if (!vet.cleared) {
@@ -69,7 +73,9 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
   if (fp > -0.515)
     blocks.push(`Freezing point ${fp} C (> -0.515 C) indicates possible CIP wash-water dilution in bulk tank.`)
 
-  if (input.minutesSinceMilkingEnd >= 120 && input.tankTempC > 6.0)
+  if (input.tankTempC > 8.0)
+    blocks.push(`Cold-chain breach: tank temp ${input.tankTempC} C exceeds EU Reg. 853/2004 8.0 C maximum collection temperature.`)
+  else if (input.minutesSinceMilkingEnd >= 120 && input.tankTempC > 6.0)
     blocks.push(`Cold-chain breach: tank temp ${input.tankTempC} C exceeds 6.0 C limit ${input.minutesSinceMilkingEnd} min after milking.`)
   else if (input.tankTempC > 4.5 && input.minutesSinceMilkingEnd >= 120)
     advisories.push(`Tank temp ${input.tankTempC} C is legal but above optimal 4.0 C dairy storage target.`)

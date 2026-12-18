@@ -74,11 +74,17 @@ export function evaluatePoultryWelfare(input: PoultryWelfareInput): PoultryWelfa
     if (stockingDensityKgPerM2 > maxAllowedDensityKgPerM2) {
       violations.push(`Broiler stocking density (${stockingDensityKgPerM2} kg/m^2) exceeds ${maxAllowedDensityKgPerM2} kg/m^2 TierSchNutztV/EU 2007/43 cap.`)
     }
+    if (input.cumulativeMortalityPct > Math.max(5, mortalityCapPct * 1.5)) {
+      violations.push(`Abnormal flock mortality (${input.cumulativeMortalityPct}% vs EU Annex V reference ${mortalityCapPct.toFixed(1)}%): immediate veterinary and HPAI exclusion investigation required.`)
+    }
   }
   else {
     maxAllowedDensityKgPerM2 = Number((9 * input.avgLiveWeightKg).toFixed(1))
     if (birdsPerM2 > 9) {
       violations.push(`Laying hen density (${birdsPerM2} birds/m^2) exceeds German TierSchNutztV 9 hens/m^2 maximum.`)
+    }
+    if (input.cumulativeMortalityPct > 5) {
+      violations.push(`Abnormal laying-flock mortality (${input.cumulativeMortalityPct}% > 5% threshold): immediate veterinary and HPAI exclusion investigation required.`)
     }
   }
 
