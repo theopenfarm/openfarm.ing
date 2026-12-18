@@ -31,20 +31,20 @@ const acctParams = (() => {
 const okKey = acctParams.get('ok') ?? ''
 const errKey = acctParams.get('e') ?? ''
 const acctOk = okKey === 'farm_saved'
-  ? 'Holding profile updated.'
+  ? '{t:account.okFarmSaved}'
   : okKey === 'sessions_revoked'
-    ? 'Other active device sessions have been invalidated.'
+    ? '{t:account.okSessionsRevoked}'
     : okKey === 'erasure_ready'
-      ? 'GDPR Art. 17 erasure check complete: no active Legal Hold blocks account deletion.'
+      ? '{t:account.okErasureReady}'
       : okKey === 'erasure_held'
-        ? 'GDPR Art. 17 check: active Legal Hold or statutory spray retention preserves required records; non-held personal data can be erased.'
+        ? '{t:account.okErasureHeld}'
         : ''
 const acctErr = errKey === 'sessions'
-  ? 'Could not revoke other device sessions. Please try again.'
+  ? '{t:account.errSessions}'
   : errKey === 'erasure_unavailable'
-    ? 'Could not verify statutory retention locks right now. Please retry.'
+    ? '{t:account.errErasureUnavailable}'
     : errKey
-      ? 'Could not complete your account request. Please check your input and try again.'
+      ? '{t:account.errGeneric}'
       : ''
 
 // Everything below is scoped to the signed-in address. A page rendered for a
@@ -76,13 +76,13 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
 
           <div class="flex flex-wrap gap-3 items-center">
             <a href="/dashboard/integrations{{ farm ? `?farm=${farm.id}` : '' }}" class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-              API keys &amp; webhooks
+              {t:account.apiKeysBtn}
             </a>
             <a href="/api/account/gdpr-export" data-stx-no-router download class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-              Download my data (GDPR Art. 15)
+              {t:account.gdprExportBtn}
             </a>
             <form method="post" action="/api/account/gdpr-erasure">
-              <button type="submit" class="px-4 py-2.5 font-semibold text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px] cursor-pointer">Check erasure eligibility (Art. 17)</button>
+              <button type="submit" class="px-4 py-2.5 font-semibold text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px] cursor-pointer">{t:account.gdprErasureBtn}</button>
             </form>
             <form method="post" action="/api/auth/sign-out">
               <button type="submit" class="px-4 py-2.5 font-semibold text-[0.9rem] text-[var(--text)] bg-transparent border border-[var(--line)] rounded-[10px] cursor-pointer">{t:auth.signOut}</button>
@@ -99,26 +99,26 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
 
         @if (farm)
           <section class="mt-6 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-            <h2 class="m-0 text-[1.1rem]">Holding profile</h2>
+            <h2 class="m-0 text-[1.1rem]">{t:account.holdingProfileTitle}</h2>
             <form method="POST" action="/api/account/farm" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-5 mt-3">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
-                <span>Holding name</span>
+                <span>{t:account.holdingName}</span>
                 <input type="text" name="name" value="{{ farm.name }}" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
-                <span>Region</span>
+                <span>{t:account.region}</span>
                 <input type="text" name="region" value="{{ farm.region }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
-                <span>Segment</span>
+                <span>{t:account.segment}</span>
                 <input type="text" name="segment" value="{{ farm.segment }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
-                <span>Total hectares</span>
+                <span>{t:account.totalHectares}</span>
                 <input type="number" step="0.1" min="0" name="hectares" value="{{ farm.hectares }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
               </label>
-              <button type="submit" class="btn btn-primary">Save holding</button>
+              <button type="submit" class="btn btn-primary">{t:account.saveHolding}</button>
             </form>
           </section>
         @endif
@@ -170,14 +170,14 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
         <section class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
           <div class="flex flex-wrap gap-3 items-center justify-between">
             <div>
-              <h2 class="m-0 text-[1.1rem]">Cryptography, Native MFA &amp; Privacy Controls</h2>
+              <h2 class="m-0 text-[1.1rem]">{t:account.cryptoTitle}</h2>
               <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
-                Native Stacks TOTP two-factor protection, Key Transparency verification, Merkle audit anchoring, and GDPR Art. 7/15/17 rights.
+                {t:account.cryptoDesc}
               </p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <a href="/two-factor/setup" class="btn btn-primary">Configure Native 2FA (TOTP)</a>
-              <a href="/dashboard/security" class="btn btn-ghost">Open Security Center</a>
+              <a href="/two-factor/setup" class="btn btn-primary">{t:account.configure2fa}</a>
+              <a href="/dashboard/security{{ farm ? `?farm=${farm.id}` : '' }}" class="btn btn-ghost">{t:account.openSecurity}</a>
             </div>
           </div>
           <dl class="grid gap-4 sm:grid-cols-3 mt-4">
@@ -205,14 +205,14 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
         <section class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
           <div class="flex flex-wrap gap-3 items-center justify-between">
             <div>
-              <h2 class="m-0 text-[1.1rem]">Session security &amp; holding audit trail</h2>
+              <h2 class="m-0 text-[1.1rem]">{t:account.sessionTitle}</h2>
               <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
                 Hash chain: @if (securityAuditChain.valid) VERIFIED ({{ securityAuditChain.count }} entries) @else CHECK REQUIRED @endif
               </p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <form method="POST" action="/api/account/sessions/revoke-others">
-                <button type="submit" class="btn btn-ghost">Sign out all other devices</button>
+              <form method="POST" action="/api/account/sessions/revoke-others" data-confirm="{t:account.revokeOthersConfirm}">
+                <button type="submit" class="btn btn-ghost">{t:account.revokeOthersBtn}</button>
               </form>
             </div>
           </div>

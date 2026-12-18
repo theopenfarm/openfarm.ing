@@ -205,7 +205,7 @@ describe('Wave 18 Macaroons, Signed Tree Heads, Chaos Drills, Agronomy, Safety &
     expect(dashboardView).toContain('Merkle Audit Root')
 
     const accountView = readFileSync(resolve(process.cwd(), 'resources/views/account.stx'), 'utf8')
-    expect(accountView).toContain('Cryptography, Native MFA &amp; Privacy Controls')
+    expect(accountView).toContain('{t:account.cryptoTitle}')
     expect(accountView).toContain('/two-factor/setup')
 
     const spec = buildOpenApi31Spec('https://openfarm.ing')

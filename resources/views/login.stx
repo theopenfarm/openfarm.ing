@@ -20,6 +20,10 @@ const loginParams = (() => {
     return new URLSearchParams()
   }
 })()
+const rawNext = (loginParams.get('next') ?? '').trim()
+const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/api/') && !rawNext.includes('\\') && !rawNext.includes('\r') && !rawNext.includes('\n')
+  ? rawNext
+  : ''
 const challengeToken = loginParams.get('challenge') ?? ''
 const validReasons = new Set(['locked', 'unavailable', 'unverified_local', 'unverified', 'noemail', '2fa', 'passkey', 'failed'])
 const rawReason = loginParams.get('e') ?? ''
@@ -77,6 +81,9 @@ const reason = validReasons.has(rawReason) ? rawReason : ''
         @endif
 
         <form method="post" action="/api/auth/sign-in">
+          @if (safeNext)
+            <input type="hidden" name="next" value="{{ safeNext }}">
+          @endif
           <div class="grid gap-5">
             <div class="grid gap-2">
               <label for="email" class="font-semibold text-[0.88rem]">{t:auth.email}</label>
