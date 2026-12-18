@@ -153,11 +153,13 @@ export const WebhookTestAction = new Action({
       return Response.json({ ok }, { status: ok ? 200 : 404, headers: PRIVATE_JSON })
     }
 
+    const rawLive = request.get('live')
+    const isLive = rawLive === true || rawLive === 1 || String(rawLive ?? '').trim().toLowerCase() === '1' || String(rawLive ?? '').trim().toLowerCase() === 'true'
     const receipts = await dispatchHoldingWebhookEvent(farm.id, 'incident.escalated', {
       test: true,
       farmId: farm.id,
       message: 'Signed Open Farming webhook verification ping.',
-    }, { dryRun: request.get('live') !== '1', subscriptionId: subId || undefined })
+    }, { dryRun: !isLive, subscriptionId: subId || undefined })
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=webhook_tested`, request)

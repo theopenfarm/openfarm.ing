@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { createDeliveryPass, revokeDeliveryPass } from '../../Support/security/incidents'
@@ -52,10 +52,10 @@ export const SecurityDeliveryPassCreateAction = new Action({
         const result = await createDeliveryPass(primary.id, passInput)
 
         if (!result.ok)
-          return wantsHtml(request) ? seeOther('/dashboard/security?e=pass', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+          return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=pass', primary.id), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
         if (wantsHtml(request))
-          return seeOther('/dashboard/security?ok=pass', request)
+          return seeOther(withFarmQuery('/dashboard/security?ok=pass', primary.id), request)
 
         return Response.json({ ok: true, presence: result.presence }, { status: 201, headers: PRIVATE_JSON })
       },
@@ -79,16 +79,17 @@ export const SecurityDeliveryPassRevokeAction = new Action({
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
     const ownedIds = await farmIdsFor(Number(farmer.id))
+    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
     const passId = holdingId(request.getParam('id') ?? request.get('pass_id'))
     if (passId === null)
-      return wantsHtml(request) ? seeOther('/dashboard/security?e=pass', request) : Response.json({ ok: false, message: 'Invalid pass ID.' }, { status: 422, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=pass', requestedFarmId), request) : Response.json({ ok: false, message: 'Invalid pass ID.' }, { status: 422, headers: PRIVATE_JSON })
 
     const result = await revokeDeliveryPass(ownedIds, passId)
     if (!result.ok)
-      return wantsHtml(request) ? seeOther('/dashboard/security?e=pass', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=pass', requestedFarmId), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
     if (wantsHtml(request))
-      return seeOther('/dashboard/security?ok=revoked', request)
+      return seeOther(withFarmQuery('/dashboard/security?ok=revoked', requestedFarmId), request)
 
     return Response.json(result, { headers: PRIVATE_JSON })
   },

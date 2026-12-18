@@ -1,8 +1,9 @@
 import type { RegionalAdvisoryCategory } from '../../Support/security/regional-watch'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmIdsFor } from '../../Support/dashboard'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { farmFor, farmIdsFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { publishRegionalAdvisory, queryRegionalAdvisories } from '../../Support/security/regional-watch'
@@ -52,6 +53,8 @@ export const RegionalAdvisoryCreateAction = new Action({
       return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'A verified holding is required to publish regional advisories.' }, { status: 403, headers: PRIVATE_JSON })
 
     const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+    const targetFarm = await farmFor(Number(farmer.id), holdingId(body.farm_id ?? request.get('farm_id') ?? request.get('farm')))
+    const targetFarmId = targetFarm?.id ?? ownedIds[0]!
     const lat = Number(body.latitude ?? request.get('latitude') ?? 48.62)
     const lon = Number(body.longitude ?? request.get('longitude') ?? 12.18)
     const catRaw = String(body.category ?? request.get('category') ?? 'predator_sighting').trim() as RegionalAdvisoryCategory
@@ -59,7 +62,7 @@ export const RegionalAdvisoryCreateAction = new Action({
     const summary = String(body.summary ?? request.get('summary') ?? '').trim()
 
     if (!summary || summary.length < 5)
-      return wantsHtml(request) ? seeOther('/dashboard/security?e=regional', request) : Response.json({ ok: false, message: 'Provide an advisory summary.' }, { status: 422, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=regional', targetFarmId), request) : Response.json({ ok: false, message: 'Provide an advisory summary.' }, { status: 422, headers: PRIVATE_JSON })
 
     const advisory = publishRegionalAdvisory({
       latitude: Number.isFinite(lat) ? Math.max(-90, Math.min(90, lat)) : 48.62,
@@ -68,7 +71,7 @@ export const RegionalAdvisoryCreateAction = new Action({
       severity: (['info', 'warning', 'critical'].includes(sevRaw) ? sevRaw : 'warning') as 'info' | 'warning' | 'critical',
       summary,
     })
-    recordHoldingAudit(ownedIds[0]!, {
+    recordHoldingAudit(targetFarmId, {
       actor: farmer.email || `user:${farmer.id}`,
       action: 'regional_watch.advisory_published',
       target: advisory.category,
@@ -77,7 +80,7 @@ export const RegionalAdvisoryCreateAction = new Action({
     })
 
     if (wantsHtml(request))
-      return seeOther('/dashboard/security?ok=regional', request)
+      return seeOther(withFarmQuery('/dashboard/security?ok=regional', targetFarmId), request)
 
     return Response.json({ ok: true, data: advisory }, { status: 201, headers: PRIVATE_JSON })
   },

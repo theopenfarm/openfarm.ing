@@ -6,7 +6,7 @@ import SecurityIncident from '../../Models/SecurityIncident'
 import { evaluateFarmerGdprErasure } from '../../Support/account-gdpr'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { createFarmApiKey, listFarmApiKeys, revokeFarmApiKey, rotateFarmApiKey } from '../../Support/integrations/scoped-keys'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
@@ -58,7 +58,7 @@ export const FarmProfileUpdateAction = new Action({
     }
 
     if (wantsHtml(request))
-      return seeOther('/account?ok=farm_saved', request)
+      return seeOther(withFarmQuery('/account?ok=farm_saved', farm.id), request)
 
     return Response.json({ ok: true, farmId: farm.id, updated: patch }, { headers: PRIVATE_JSON })
   },
