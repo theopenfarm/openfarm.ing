@@ -4,8 +4,8 @@ const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.t
 const planUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(planUrl)
 const surveysHref = requestedFarmId ? `/dashboard/surveys?farm=${requestedFarmId}` : '/dashboard/surveys'
-const title = 'Field planner - Open Farming'
-const description = 'Review a declared survey for one of your fields.'
+const title = '{t:pageMeta.planningTitle}'
+const description = '{t:pageMeta.planningDesc}'
 const activeNav = 'account'
 const pagePath = '/dashboard/planning'
 const ogCard = 'account'

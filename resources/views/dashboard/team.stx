@@ -128,7 +128,7 @@ const bannerErr = reqUrl.includes('e=grant')
             </div>
             <a href="/api-docs" class="console-chip console-chip-link">Macaroon &amp; Crew API</a>
           </div>
-          <div class="mt-3 console-grid">
+          <div class="grid gap-4 md:grid-cols-3 mt-3">
             <article class="console-card">
               <p class="console-card-label">Active JIT Break-Glass</p>
               <p class="console-metric">{{ activeBreakGlass.length }}</p>

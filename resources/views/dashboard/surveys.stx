@@ -1,6 +1,10 @@
 <script server>
-const title = 'Saved surveys - Open Farming'
-const description = 'Review saved survey evidence for your fields.'
+const nodePath = require('node:path')
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const surveyUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(surveyUrl)
+const title = '{t:pageMeta.surveysTitle}'
+const description = '{t:pageMeta.surveysDesc}'
 const activeNav = 'account'
 const pagePath = '/dashboard/surveys'
 const ogCard = 'account'
