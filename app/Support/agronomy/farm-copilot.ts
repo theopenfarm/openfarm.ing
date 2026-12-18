@@ -1,3 +1,4 @@
+import { evaluateWeatherWindow } from './sustainability'
 import { evaluateLivestockThermalWelfare } from '../herding/thermal-welfare'
 import { evaluateStorageHazard } from '../security/storage-hazard'
 import { evaluateCropDiseaseRisk } from './disease-models'
@@ -21,6 +22,11 @@ export interface GroundedBriefingInput {
   ambientTempC?: number
   relativeHumidityPct?: number
   windSpeedMs?: number
+  gustSpeedMs?: number
+  rainMmH?: number
+  visibilityM?: number
+  dewPointC?: number
+  inversionPresent?: boolean
   crop?: 'winter_wheat' | 'winter_barley' | 'winter_rapeseed' | 'potato' | 'sugar_beet' | 'maize'
   bbchStage?: number
   slurryH2sPpm?: number
@@ -69,12 +75,14 @@ export function buildGroundedFarmBriefing(input: GroundedBriefingInput): Grounde
   const grazeClearance = checkFieldEntryClearance(input.farmId, fieldId, 'livestock_graze')
   const harvestClearance = checkFieldEntryClearance(input.farmId, fieldId, 'harvest')
   if (!scoutClearance.cleared || !grazeClearance.cleared || !harvestClearance.cleared) {
-    const blocker = scoutClearance.blockingLockouts[0] ?? grazeClearance.blockingLockouts[0] ?? harvestClearance.blockingLockouts[0]
+    const releases = [scoutClearance, grazeClearance, harvestClearance]
+      .filter(c => !c.cleared)
+      .map(c => `${c.activity} blocked until ${c.blockedUntil ?? 'ledger verification'}`)
     items.push({
       category: 'legal_lockout',
       severity: 'block',
       headline: `Field ${fieldId} has an active statutory spray lockout`,
-      recommendation: `${blocker?.reason ?? 'Spray lockout active'}. Entry/harvest remains blocked until ${blocker?.expiresAt ?? 'expiry'}.`,
+      recommendation: releases.join('. '),
       citation: 'engine:phi-rei-lockout (EU 1107/2009 / PflSchG)',
     })
   }
@@ -90,12 +98,19 @@ export function buildGroundedFarmBriefing(input: GroundedBriefingInput): Grounde
 
   // 2. Spray Delta-T & drift microclimate
   const spray = evaluateDeltaTSprayWindow(tempC, rh)
+  const complete = [input.ambientTempC, input.relativeHumidityPct, input.windSpeedMs, input.gustSpeedMs,
+    input.rainMmH, input.visibilityM, input.dewPointC].every(Number.isFinite) && typeof input.inversionPresent === 'boolean'
+  const weather = complete && evaluateWeatherWindow({
+    windSpeedMs: windMs, gustSpeedMs: input.gustSpeedMs!, rainMmH: input.rainMmH!, temperatureC: tempC,
+    humidityPercent: rh, dewPointC: input.dewPointC!, visibilityM: input.visibilityM!, inversionPresent: input.inversionPresent!,
+  })
+  const open = weather && weather.sprayingPermitted && spray.sprayPermitted
   items.push({
     category: 'spray_window',
-    severity: spray.sprayPermitted ? 'ok' : 'block',
-    headline: spray.sprayPermitted ? `Spray window open (Delta-T ${spray.deltaTC} C)` : `Spray window closed (${spray.band})`,
-    recommendation: spray.advisory,
-    citation: 'engine:spray-compliance (Delta-T & Drift)',
+    severity: open ? 'ok' : 'block',
+    headline: open ? `Spray window open (Delta-T ${spray.deltaTC} C)` : weather ? 'Spray window closed' : 'Incomplete weather observations',
+    recommendation: weather ? [spray.advisory, ...weather.reasons].join(' ') : 'Verify current field conditions before spraying.',
+    citation: 'engine:spray-compliance and weather window',
   })
 
   // 3. Livestock THI thermal welfare

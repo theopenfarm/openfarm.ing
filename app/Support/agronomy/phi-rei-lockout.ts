@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvList, opsKvUpdate } from '../sqlite-kv'
 
 /**
  * Pre-Harvest Interval (PHI / Wartezeit) & Re-Entry Interval (REI / Wiederbetretungsfrist)
@@ -30,6 +30,7 @@ export interface FieldSprayLockout {
 
 export interface FieldEntryClearance {
   cleared: boolean
+  unavailable?: boolean
   activity: FieldEntryActivity
   fieldId: number
   checkedAt: string
@@ -44,17 +45,6 @@ export interface FieldEntryClearance {
 
 const NS = 'phi_rei_lockouts'
 export const PHI_REI_LOCKOUTS_NS = NS
-const MAX_TTL_SECONDS = 180 * 86_400
-
-function latestLockoutExpiryMs(item: FieldSprayLockout): number {
-  const phiMs = Date.parse(item.phiExpiresAt)
-  const grazeMs = Date.parse(item.grazingExpiresAt)
-  const reiMs = Date.parse(item.reiExpiresAt)
-  // Fail closed: treat any unparseable expiry timestamp as active so corrupted records are never pruned away.
-  if (!Number.isFinite(phiMs) || !Number.isFinite(grazeMs) || !Number.isFinite(reiMs))
-    return Number.POSITIVE_INFINITY
-  return Math.max(phiMs, grazeMs, reiMs)
-}
 
 function storageKey(farmId: number, fieldId: number): string {
   return `${farmId}:${fieldId}`
@@ -71,16 +61,15 @@ export function recordFieldSprayLockout(input: {
   grazingBanDays?: number
   phiDays?: number
 }): FieldSprayLockout {
-  const sprayedMs = input.sprayedAt ? Date.parse(input.sprayedAt) : Date.now()
-  const baseMs = Number.isFinite(sprayedMs) ? sprayedMs : Date.now()
-  const rawRei = Number(input.reiHours ?? 24)
-  const rawPhi = Number(input.phiDays ?? 21)
-  const reiHours = Number.isFinite(rawRei) && rawRei >= 0 ? Math.min(720, rawRei) : 24
-  const phiDays = Number.isFinite(rawPhi) && rawPhi >= 0 ? Math.min(180, rawPhi) : 21
-  const defaultGrazing = Math.min(phiDays, 14)
-  const rawGrazing = Number(input.grazingBanDays ?? defaultGrazing)
-  const safeGrazing = Number.isFinite(rawGrazing) && rawGrazing >= 0 ? Math.min(180, rawGrazing) : defaultGrazing
-  const grazingBanDays = Math.max(Math.ceil(reiHours / 24), safeGrazing)
+  const baseMs = input.sprayedAt == null ? Date.now() : Date.parse(input.sprayedAt)
+  if (!Number.isFinite(baseMs) || baseMs > Date.now())
+    throw new RangeError('Application time must be valid and cannot be in the future.')
+  const reiHours = input.reiHours ?? 24
+  const phiDays = input.phiDays ?? 21
+  const grazing = input.grazingBanDays ?? Math.min(phiDays, 14)
+  if (![reiHours, phiDays, grazing].every(v => Number.isFinite(v) && v >= 0))
+    throw new RangeError('REI hours, PHI days and grazing days must be finite and non-negative.')
+  const grazingBanDays = Math.max(Math.ceil(reiHours / 24), grazing)
 
   const record: FieldSprayLockout = {
     id: `lock-${input.farmId}-${input.fieldId}-${baseMs}-${randomBytes(2).toString('hex')}`,
@@ -99,21 +88,19 @@ export function recordFieldSprayLockout(input: {
   }
 
   const key = storageKey(input.farmId, input.fieldId)
-  const existing = opsKvGet<FieldSprayLockout[]>(NS, key) ?? []
-  const nowMs = Date.now()
-  const active = existing.filter(item => latestLockoutExpiryMs(item) > nowMs)
-  const expired = existing.filter(item => latestLockoutExpiryMs(item) <= nowMs).slice(-12)
-  const next = [...expired, ...active, record]
-  opsKvSet(NS, key, next, MAX_TTL_SECONDS)
-  return record
+  return opsKvUpdate<FieldSprayLockout[], FieldSprayLockout>(NS, key, (current) => {
+    if (current && !Array.isArray(current))
+      throw new Error('Invalid treatment ledger.')
+    return { value: [...(current ?? []), record], result: record }
+  })
 }
 
 export function listFieldSprayLockouts(farmId: number, fieldId?: number): FieldSprayLockout[] {
   if (fieldId !== undefined)
-    return opsKvGet<FieldSprayLockout[]>(NS, storageKey(farmId, fieldId)) ?? []
+    return opsKvGet<FieldSprayLockout[]>(NS, storageKey(farmId, fieldId), Date.now(), true) ?? []
   const prefix = `${farmId}:`
   const out: FieldSprayLockout[] = []
-  for (const row of opsKvList<FieldSprayLockout[]>(NS)) {
+  for (const row of opsKvList<FieldSprayLockout[]>(NS, Date.now(), true)) {
     if (row.key.startsWith(prefix))
       out.push(...row.value)
   }
@@ -144,11 +131,24 @@ export function checkFieldEntryClearance(
     }
   }
   const checkMs = parsedAtMs
-  const lockouts = listFieldSprayLockouts(farmId, fieldId)
+  let lockouts: FieldSprayLockout[]
+  try {
+    lockouts = listFieldSprayLockouts(farmId, fieldId)
+    if (!Array.isArray(lockouts) || lockouts.some(r => r?.farmId !== farmId || r.fieldId !== fieldId || !Number.isFinite(Date.parse(r.sprayedAt))))
+      throw new Error('Inconsistent treatment ledger.')
+  }
+  catch {
+    return {
+      cleared: false, unavailable: true, activity, fieldId, checkedAt: atIso, blockedUntil: null,
+      remainingHours: 0, blockingLockouts: [],
+    }
+  }
   const blockers: Array<{ productName: string, reason: string, expiresAt: string }> = []
   let latestBlockMs = 0
 
   for (const lock of lockouts) {
+    if (Date.parse(lock.sprayedAt) > checkMs)
+      continue
     let expiryIso: string
     let reason: string
     if (activity === 'human_scout') {

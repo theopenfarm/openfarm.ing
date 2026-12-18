@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/database'
 import type { DamageCause } from '../../Support/agronomy/damage-claim'
 import type { LotStage } from '../../Support/agronomy/lot-traceability'
 import type { FieldEntryActivity } from '../../Support/agronomy/phi-rei-lockout'
@@ -5,7 +6,6 @@ import type { SoilTexture } from '../../Support/agronomy/soil-lab'
 import type { LivestockSpecies } from '../../Support/herding/thermal-welfare'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import Field from '../../Models/Field'
 import { buildAgriculturalDamageClaim } from '../../Support/agronomy/damage-claim'
 import { buildGroundedFarmBriefing } from '../../Support/agronomy/farm-copilot'
 import { listHarvestLots, recordHarvestLotEvent, verifyHarvestLot } from '../../Support/agronomy/lot-traceability'
@@ -147,6 +147,11 @@ export const GroundedBriefingAction = new Action({
       question: body.question ? String(body.question) : undefined,
       ambientTempC: body.ambientTempC !== undefined ? Number(body.ambientTempC) : undefined,
       relativeHumidityPct: body.relativeHumidityPct !== undefined ? Number(body.relativeHumidityPct) : undefined,
+      gustSpeedMs: body.gustSpeedMs,
+      rainMmH: body.rainMmH,
+      visibilityM: body.visibilityM,
+      dewPointC: body.dewPointC,
+      inversionPresent: body.inversionPresent,
       windSpeedMs: body.windSpeedMs !== undefined ? Number(body.windSpeedMs) : undefined,
       crop: body.crop,
       bbchStage: body.bbchStage !== undefined ? Number(body.bbchStage) : undefined,
@@ -170,19 +175,23 @@ export const PhiReiClearanceCheckAction = new Action({
     const rawFieldId = request.get('field_id')
     const fieldId = rawFieldId !== undefined && rawFieldId !== null && String(rawFieldId).trim() !== ''
       ? holdingId(rawFieldId)
-      : 1
+      : null
     if (fieldId === null) {
       return Response.json({ ok: false, message: 'Provide a valid positive integer field_id.' }, { status: 422, headers: scoped.headers })
     }
     try {
-      const existingField = await Field.find(fieldId) as any
-      if (existingField && Number(existingField.farm_id) !== scoped.farmId) {
+      const existingField = await db.selectFrom('fields').selectAll().where('id', '=', fieldId).where('deleted_at', 'is', null).executeTakeFirst() as any
+      if (!existingField || Number(existingField.farm_id) !== scoped.farmId) {
         return Response.json({ ok: false, message: 'Specified field_id does not belong to this holding.' }, { status: 403, headers: scoped.headers })
       }
     }
-    catch {}
+    catch {
+      return Response.json({ ok: false, message: 'Subject lookup unavailable.' }, { status: 503, headers: scoped.headers })
+    }
     const activity = (request.get('activity') ?? 'livestock_graze') as FieldEntryActivity
     const clearance = checkFieldEntryClearance(scoped.farmId, fieldId, activity)
+    if (clearance.unavailable)
+      return Response.json({ ok: false, clearance }, { status: 503, headers: scoped.headers })
     const lockouts = listFieldSprayLockouts(scoped.farmId)
     return Response.json({ ok: true, data: { clearance, lockouts } }, { headers: scoped.headers })
   },
@@ -219,23 +228,27 @@ export const PhiReiLockoutCreateAction = new Action({
     const rawFieldId = body.fieldId ?? request.get('field_id')
     const fieldId = rawFieldId !== undefined && rawFieldId !== null && String(rawFieldId).trim() !== ''
       ? holdingId(rawFieldId)
-      : 1
+      : null
     if (fieldId === null) {
       if (wantsHtml(request))
         return seeOther(`/dashboard/sustainability?farm=${farmId}&e=lockout`, request)
       return Response.json({ ok: false, message: 'Provide a valid positive integer fieldId.' }, { status: 422, headers: scoped.headers })
     }
     try {
-      const existingField = await Field.find(fieldId) as any
-      if (existingField && Number(existingField.farm_id) !== farmId) {
+      const existingField = await db.selectFrom('fields').selectAll().where('id', '=', fieldId).where('deleted_at', 'is', null).executeTakeFirst() as any
+      if (!existingField || Number(existingField.farm_id) !== farmId) {
         if (wantsHtml(request))
           return seeOther(`/dashboard/sustainability?farm=${farmId}&e=lockout`, request)
         return Response.json({ ok: false, message: 'Specified fieldId does not belong to this holding.' }, { status: 403, headers: scoped.headers })
       }
     }
-    catch {}
+    catch {
+      return Response.json({ ok: false, message: 'Subject lookup unavailable.' }, { status: 503, headers: scoped.headers })
+    }
 
-    const record = recordFieldSprayLockout({
+    let record
+    try {
+      record = recordFieldSprayLockout({
       farmId,
       fieldId,
       fieldName: fieldNameRaw ? String(fieldNameRaw) : undefined,
@@ -246,6 +259,11 @@ export const PhiReiLockoutCreateAction = new Action({
       phiDays: phiRaw !== undefined && phiRaw !== '' ? Number(phiRaw) : 21,
       sprayedAt: body.sprayedAt ? String(body.sprayedAt) : undefined,
     })
+    }
+    catch (error) {
+      const invalid = error instanceof RangeError
+      return Response.json({ ok: false, message: invalid ? error.message : 'Treatment ledger unavailable.' }, { status: invalid ? 422 : 503, headers: scoped.headers })
+    }
     recordHoldingAudit(farmId, {
       actor: actor.email ?? `key:${actor.apiKeyId ?? 'api'}`,
       action: 'agronomy.phi_rei_lockout',
@@ -306,7 +324,7 @@ export const HarvestLotRecordAction = new Action({
     }
     let verifiedFieldId = requestedFieldId
     try {
-      const ownedField = await Field.where('id', requestedFieldId).where('farm_id', scoped.farmId).first() as any
+      const ownedField = await db.selectFrom('fields').selectAll().where('id', '=', requestedFieldId).where('farm_id', '=', scoped.farmId).where('deleted_at', 'is', null).executeTakeFirst() as any
       if (!ownedField?.id) {
         if (wantsHtml(request))
           return seeOther(`/dashboard/sustainability?farm=${scoped.farmId}&e=lot`, request)
@@ -314,11 +332,8 @@ export const HarvestLotRecordAction = new Action({
       }
       verifiedFieldId = Number(ownedField.id)
     }
-    catch (err) {
-      const msg = err instanceof Error ? err.message : String(err)
-      const isTestMissingTable = (process.env.NODE_ENV === 'test' || process.env.APP_ENV === 'test') && /no such table/i.test(msg)
-      if (!isTestMissingTable)
-        throw err
+    catch {
+      return Response.json({ ok: false, message: 'Field lookup unavailable.' }, { status: 503, headers: scoped.headers })
     }
 
     const tonnesRaw = body.tonnes ?? request.get('tonnes')
@@ -327,20 +342,35 @@ export const HarvestLotRecordAction = new Action({
     const buyerRaw = body.buyerRef ?? request.get('buyer_ref')
     const varietyRaw = body.variety ?? request.get('variety')
 
-    const event = recordHarvestLotEvent({
-      farmId: scoped.farmId,
-      lotCode,
-      fieldId: verifiedFieldId,
-      stage: (body.stage ?? request.get('stage') ?? 'harvest') as LotStage,
-      crop: String(body.crop ?? request.get('crop') ?? 'Winter Wheat'),
-      variety: varietyRaw ? String(varietyRaw) : undefined,
-      tonnes: tonnesRaw !== undefined && tonnesRaw !== '' ? Number(tonnesRaw) : undefined,
-      moisturePct: moistureRaw !== undefined && moistureRaw !== '' ? Number(moistureRaw) : undefined,
-      siloId: siloRaw ? String(siloRaw) : undefined,
-      buyerRef: buyerRaw ? String(buyerRaw) : undefined,
-      // Always evaluate harvest PHI lockouts against server UTC time
-      timestampIso: new Date().toISOString(),
-    })
+    const stage = (body.stage ?? request.get('stage')) as LotStage
+    if (stage === 'harvest_review' && scoped.actor.apiKeyId)
+      return Response.json({ ok: false, message: 'A human reviewer must sign in.' }, { status: 403, headers: scoped.headers })
+    const occurred = body.occurredAt ?? body.timestampIso ?? request.get('occurred_at')
+    let event
+    try {
+      if (occurred && (typeof occurred !== 'string' || !/T.*Z$/.test(occurred)))
+        throw new RangeError('Use an ISO timestamp in UTC.')
+      event = recordHarvestLotEvent({
+        farmId: scoped.farmId,
+        lotCode,
+        fieldId: verifiedFieldId,
+        stage,
+        reviewedBy: stage === 'harvest_review' ? scoped.actor.userId : undefined,
+        evidenceRef: String(body.evidenceRef ?? request.get('evidence_ref') ?? ''),
+        crop: String(body.crop ?? request.get('crop') ?? ''),
+        variety: varietyRaw ? String(varietyRaw) : undefined,
+        tonnes: tonnesRaw !== undefined && tonnesRaw !== '' ? Number(tonnesRaw) : undefined,
+        moisturePct: moistureRaw !== undefined && moistureRaw !== '' ? Number(moistureRaw) : undefined,
+        siloId: siloRaw ? String(siloRaw) : undefined,
+        buyerRef: buyerRaw ? String(buyerRaw) : undefined,
+        timestampIso: occurred || undefined,
+        sources: body.sources,
+      })
+    }
+    catch (error) {
+      const invalid = error instanceof RangeError
+      return Response.json({ ok: false, message: invalid ? error.message : 'Lot ledger unavailable.' }, { status: invalid ? 422 : 503, headers: scoped.headers })
+    }
     if (wantsHtml(request))
       return seeOther(`/dashboard/sustainability?farm=${scoped.farmId}&ok=lot_recorded`, request)
     return Response.json({ ok: true, data: event }, { status: 201, headers: scoped.headers })
