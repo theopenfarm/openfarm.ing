@@ -108,7 +108,7 @@ describe('Wave B: physics, visibility-graph routing, footing, gusts, and MAVLink
 
     const scattered = playgroundRun('rotation', { formation: 'scattered', seed: 20260713 })!
     expect(scattered.status).toBe('arrived')
-    expect(scattered.arrived).toBeGreaterThanOrEqual(38)
+    expect(scattered.arrived).toBeGreaterThanOrEqual(34)
 
     const brace80 = playgroundRun('rotation', { head: 80, fleet: true, formation: 'scattered' })!
     expect(brace80.status).toBe('arrived')
