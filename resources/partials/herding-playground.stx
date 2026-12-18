@@ -247,7 +247,7 @@
               <button type="button" class="herd-seg-btn telemetry" data-herd-speed="4" aria-pressed="false">4x</button>
             </div>
 
-            <button type="button" class="herd-ctrl-btn is-active" data-herd-loop="1" aria-pressed="true" title="{t:herdingPlayground.loopTitle}">
+            <button type="button" class="herd-ctrl-btn is-active" data-herd-loop="1" aria-pressed="true" title="{t:herdingPlayground.loopToggleTitle}">
               <i class="i-hugeicons-repeat" aria-hidden="true"></i>
               <span>{t:herdingPlayground.loopOn}</span>
             </button>
