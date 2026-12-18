@@ -241,7 +241,7 @@ const ALL_FORMATIONS: readonly AnimalFormation[] = [
 ]
 
 const VALID_PROFILES: readonly PressureProfile[] = ['calm', 'standard', 'shy']
-const VALID_SPECIES: readonly LivestockSpecies[] = ['cattle', 'sheep', 'goats']
+const VALID_SPECIES: readonly LivestockSpecies[] = ['cattle', 'sheep', 'goats', 'horses']
 
 const SCENARIO_TRACKS: readonly { id: string, title: string, summary: string, slugs: readonly string[] }[] = [
   {

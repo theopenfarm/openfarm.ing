@@ -1877,6 +1877,10 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
         workingAltFloorCap,
         memory.sessionMinAltitudeM + altBump,
       )
+      if (view.driveMinutes < 1.2 && distress.ratio >= 0.05 && closestApproachM >= envelope.minStandoffM * 1.85) {
+        memory.flightyMobDetected = true
+        memory.sessionMinAltitudeM = Math.max(memory.sessionMinAltitudeM, Math.min(shearMaxAltM * 0.78, Math.max(envelope.minAltitudeM + 34, 54)))
+      }
     }
     memory.agitatedTicks += dt
     if (isMobDistressEase)
@@ -2287,6 +2291,29 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   else if (memory.liftPauseSeconds > 0)
     memory.liftPauseSeconds = Math.max(0, memory.liftPauseSeconds - dt)
   memory.gatherWasAligned = gatherAligned
+
+  // Proactive early-acclimation flightiness detection: if a mob already shows
+  // flighty alarm (`peak >= 0.49`) from `>= 1.85x` standoff during the opening
+  // 20 seconds (even while hovering quietly in `acclimate`), immediately lift
+  // the working altitude floor and widen standoff BEFORE starting the drive.
+  if (
+    !memory.flightyMobDetected
+    && !easing
+    && !isBreakawayOnlyNotDronePanic
+    && tracks.length >= 25
+    && tracks.length < 80
+    && view.driveMinutes < 0.35
+    && distress.peak >= 0.49
+    && closestApproachM >= envelope.minStandoffM * 1.85
+    && memory.phase !== 'gather_subgroup'
+    && memory.phase !== 'gate_pace'
+  ) {
+    memory.flightyMobDetected = true
+    const flightyReliefAltM = Math.min(shearMaxAltM * 0.78, Math.max(envelope.minAltitudeM + 38, 58))
+    memory.sessionMinAltitudeM = Math.max(memory.sessionMinAltitudeM, flightyReliefAltM)
+    memory.sessionMinStandoffM = Math.max(memory.sessionMinStandoffM, envelope.minStandoffM * 1.32)
+    memory.standoffMultiple = Math.max(memory.standoffMultiple, 1.85)
+  }
 
   if (memory.phase === 'abort' || memory.phase === 'perception_hold' || memory.phase === 'human_yield') {
     desiredAltitudeM = Math.min(shearMaxAltM, view.altitudeM + quietClimbCap * dt)

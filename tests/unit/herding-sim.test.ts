@@ -725,5 +725,28 @@ describe('shareholder playground payload, custom mission lab, and telemetry', ()
       randScoreSum += fRep.stockmanshipScore
     }
     expect(randScoreSum / RANDOM_FORMATIONS.length).toBeGreaterThanOrEqual(95)
+
+    // 9. Mission Lab stress matrix: horses (60 m / 44 dB), 2-drone scattered Brace, and early-acclimate skittish mobs
+    const horseOut = run({ ...rot, species: 'horses', head: 30 })
+    const horseRep = buildWelfareReport(horseOut)
+    expect(horseOut.status).toBe('arrived')
+    expect(horseOut.arrived).toBe(30)
+    expect(horseRep.stockmanshipScore).toBe(100)
+
+    const braceScattered = run({ ...rot, head: 80, fleet: true, formation: 'scattered' })
+    const braceRep = buildWelfareReport(braceScattered)
+    expect(braceScattered.status).toBe('arrived')
+    expect(braceScattered.arrived).toBe(80)
+    expect(braceRep.tierSchGCompliant).toBe(true)
+    expect(braceRep.stockmanshipScore).toBeGreaterThanOrEqual(90)
+
+    const skittish10 = run({ ...rot, skittish: 0.10 })
+    expect(skittish10.status).toBe('arrived')
+    expect(buildWelfareReport(skittish10).stockmanshipScore).toBe(100)
+
+    const skittish25 = run({ ...rot, skittish: 0.25 })
+    expect(skittish25.status).toBe('arrived')
+    expect(skittish25.arrived).toBe(40)
+    expect(buildWelfareReport(skittish25).stockmanshipScore).toBeGreaterThanOrEqual(90)
   }, 30_000)
 })

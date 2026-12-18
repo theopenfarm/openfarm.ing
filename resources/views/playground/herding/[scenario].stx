@@ -61,7 +61,7 @@ onDestroy(() => {
 <section class="mx-auto px-5 py-20 max-w-[1240px]">
   <h1 class="text-[2rem]">No such scenario</h1>
   <p class="mt-4 text-[var(--text-2)]">
-    That playground scenario does not exist. <a href="/playground/herding">Start from the rotation move</a>.
+    That playground scenario does not exist. <a href="/{t:og.localePrefix}playground/herding">Start from the rotation move</a>.
   </p>
 </section>
 @endif

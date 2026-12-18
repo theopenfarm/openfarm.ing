@@ -43,13 +43,13 @@
         </div>
         <div class="flex gap-2 items-center shrink-0">
           @if (run.tour.prevSlug)
-            <a class="herd-mini-btn" href="/playground/herding/{{ run.tour.prevSlug }}">
+            <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.tour.prevSlug }}">
               <i class="i-hugeicons-arrow-left-01" aria-hidden="true"></i>
               <span>Previous stop</span>
             </a>
           @endif
           @if (run.tour.nextSlug)
-            <a class="herd-mini-btn herd-mini-btn-accent" href="/playground/herding/{{ run.tour.nextSlug }}">
+            <a class="herd-mini-btn herd-mini-btn-accent" href="/{t:og.localePrefix}playground/herding/{{ run.tour.nextSlug }}">
               <span>@if (run.tour.currentIndex >= 0) Next stop @else Start tour @endif</span>
               <i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i>
             </a>
@@ -63,7 +63,7 @@
             @if (stop.current)
               <span class="herd-tour-stop is-current" aria-current="page">{{ stop.label }}</span>
             @else
-              <a class="herd-tour-stop" href="/playground/herding/{{ stop.slug }}">{{ stop.label }}</a>
+              <a class="herd-tour-stop" href="/{t:og.localePrefix}playground/herding/{{ stop.slug }}">{{ stop.label }}</a>
             @endif
           </li>
         @endforeach
@@ -91,7 +91,7 @@
                       {{ item.name }} <span class="text-[0.72em] opacity-80 telemetry">· {{ item.badge }}</span>
                     </span>
                   @else
-                    <a class="herd-pick @if (item.expectedStop) herd-pick-stop @endif" href="/playground/herding/{{ item.slug }}" title="{{ item.meta }}">
+                    <a class="herd-pick @if (item.expectedStop) herd-pick-stop @endif" href="/{t:og.localePrefix}playground/herding/{{ item.slug }}" title="{{ item.meta }}">
                       {{ item.name }} <span class="text-[0.72em] opacity-70 telemetry">· {{ item.badge }}</span>
                     </a>
                   @endif
@@ -220,14 +220,14 @@
             <div class="herd-seed-group">
               <a
                 class="herd-restart-btn"
-                href="/playground/herding/{{ run.world.slug }}?seed={{ nextSeed }}"
+                href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?seed={{ nextSeed }}"
                 aria-label="Restart {{ run.world.name }} with a random animal formation"
               >
                 <i class="i-hugeicons-shuffle" aria-hidden="true"></i>
                 <span>Random formation</span>
               </a>
               @if (run.randomized)
-                <a class="herd-reset-link" href="/playground/herding/{{ run.world.slug }}">Reset default</a>
+                <a class="herd-reset-link" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}">Reset default</a>
               @endif
               <span class="herd-formation-pill telemetry">{{ run.formationName }} · seed {{ run.seed }}</span>
             </div>
@@ -246,7 +246,7 @@
             </span>
           </summary>
 
-          <form method="get" action="/playground/herding/{{ run.world.slug }}" class="herd-lab-form">
+          <form method="get" action="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}" class="herd-lab-form">
             <label class="herd-lab-field">
               <span>Starting formation</span>
               <select name="formation" class="flight-input">
@@ -267,6 +267,7 @@
                 <option value="cattle" @if (run.lab.species === 'cattle') selected @endif>Cattle (+1.5 dB)</option>
                 <option value="sheep" @if (run.lab.species === 'sheep') selected @endif>Sheep (+3.0 dB)</option>
                 <option value="goats" @if (run.lab.species === 'goats') selected @endif>Goats (+2.0 dB)</option>
+                <option value="horses" @if (run.lab.species === 'horses') selected @endif>Horses (+4.0 dB)</option>
               </select>
             </label>
 
@@ -309,14 +310,14 @@
 
             <div class="herd-lab-actions">
               <button type="submit" class="flight-submit">Run deterministic simulation</button>
-              <a href="/playground/herding/{{ run.world.slug }}" class="herd-reset-link">Reset defaults</a>
+              <a href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}" class="herd-reset-link">Reset defaults</a>
             </div>
             <div class="flex flex-wrap gap-2 items-center pt-2 w-full text-[0.76rem] border-[var(--line-soft)] border-t">
               <span class="text-[var(--text-3)]">Quick compare:</span>
-              <a class="herd-mini-btn" href="/playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;fleet=1">2-drone Brace</a>
-              <a class="herd-mini-btn" href="/playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;profile=shy">Shy envelope</a>
-              <a class="herd-mini-btn" href="/playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;wind=6">6 m/s upwind</a>
-              <a class="herd-mini-btn" href="/playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;slope=-8">-8 deg downhill</a>
+              <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;fleet=1">2-drone Brace</a>
+              <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;profile=shy">Shy envelope</a>
+              <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;wind=6">6 m/s upwind</a>
+              <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;slope=-8">-8 deg downhill</a>
             </div>
           </form>
         </details>

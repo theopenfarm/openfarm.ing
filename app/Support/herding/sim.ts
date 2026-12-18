@@ -1044,13 +1044,15 @@ function accelerate(
 
   // Arousal rises on acoustic spike, looming, close intrusion, shadow, contagion, or external startle.
   const acousticExcess = Math.max(0, animalSplDb - NOISE_AROUSAL_THRESHOLD_DB) / 14
-  // Shy mobs and mothers with young at foot have a naturally wider protective
-  // flight zone than calm or standard dry stock.
-  const profileFlightZoneM = (world.profile === 'shy' || world.vulnerabilities?.hasYoungAtFoot)
-    ? FLIGHT_ZONE_M * 1.32
-    : world.profile === 'calm'
-      ? FLIGHT_ZONE_M * 0.92
-      : FLIGHT_ZONE_M
+  // Shy mobs, mothers with young at foot, and horses have naturally wider
+  // protective flight zones than calm or standard dry cattle.
+  const profileFlightZoneM = world.species === 'horses'
+    ? FLIGHT_ZONE_M * 1.95
+    : (world.profile === 'shy' || world.vulnerabilities?.hasYoungAtFoot)
+        ? FLIGHT_ZONE_M * 1.32
+        : world.profile === 'calm'
+          ? FLIGHT_ZONE_M * 0.92
+          : FLIGHT_ZONE_M
   const baseZone = profileFlightZoneM * animal.zoneFactor * (animal.flighty ? FLIGHTY_ZONE : 1)
   const effectiveZone = baseZone * (1 + 0.32 * animal.arousal)
   const intrusion = clamp(1 - droneGap / effectiveZone, 0, 1)

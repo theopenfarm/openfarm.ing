@@ -130,10 +130,12 @@ export function commandFleet(
   // closer to the Wingman than the Driver (and is not already on the
   // destination block), delegate fetching that pocket to the Wingman while the
   // Driver gently holds or works the main body!
-  let wingmanStray: { center: Vec, mainCenter: Vec } | null = null
+  let wingmanStray: { center: Vec, mainCenter: Vec, points: Vec[] } | null = null
+  let activeBunchCount = 1
   if (animals.length >= 10) {
     const reach = Math.max(36, Math.min(envelope.minStandoffM * 1.45, 52)) / view.metresPerUnit
     const bunches = groups(animals, reach)
+    activeBunchCount = bunches.length
     if (bunches.length >= 2) {
       bunches.sort((a, b) => b.length - a.length)
       const mainBody = bunches[0]!
@@ -148,7 +150,7 @@ export function commandFleet(
         const distWing = distance(view.wingman, subCenter)
         const distDriv = distance(view.drone, subCenter)
         if (distWing <= distDriv * 1.15) {
-          wingmanStray = { center: subCenter, mainCenter }
+          wingmanStray = { center: subCenter, mainCenter, points: subGroup }
           break
         }
       }
@@ -201,7 +203,14 @@ export function commandFleet(
       batteryPct: effectiveDriverBat,
       rthReservePct: effectiveDriverRth,
       delegatedStrayCenter: memory.wingmanOnReserve ? undefined : wingmanStray?.center,
-      braceHold: !memory.wingmanOnReserve && wingmanStray != null && animals.length >= 12 && distance(wingmanStray.center, wingmanStray.mainCenter) * view.metresPerUnit > 48,
+      // When 3+ scattered pockets exist, both aircraft gather separate pockets
+      // in parallel; when only 1 detached pocket remains, Driver holds the
+      // main body calmly while Wingman fetches it in.
+      braceHold: !memory.wingmanOnReserve
+        && wingmanStray != null
+        && (!((memory.driver.initialSpreadM ?? 0) > 175) || activeBunchCount === 2)
+        && animals.length >= 12
+        && distance(wingmanStray.center, wingmanStray.mainCenter) * view.metresPerUnit > 48,
     },
     envelope,
     memory.driver,
@@ -254,9 +263,13 @@ export function commandFleet(
     || wingmanRole === 'gate_post_guard'
     || wingmanRole === 'downhill_header'
 
+  const wideFleetGather = (memory.driver.initialSpreadM ?? 0) > 175
+  const wingDriverHorizM = distance(effectiveWingPos, driverCmd.moveTo) * view.metresPerUnit
   const targetAltM = clamp(
     wingmanRole === 'brace_fetch'
-      ? Math.max(driverCmd.altitudeM + MIN_AIR_VERT_M + 4, envelope.minAltitudeM + 20)
+      ? (wideFleetGather && wingDriverHorizM >= MIN_AIR_HORIZ_M + 20
+          ? Math.max(envelope.minAltitudeM + 8, 28)
+          : Math.max(driverCmd.altitudeM + MIN_AIR_VERT_M + 4, envelope.minAltitudeM + 20))
       : activeWingman
         ? Math.max(driverCmd.altitudeM + MIN_AIR_VERT_M + 8, envelope.minAltitudeM + 26)
         : Math.min(shearMaxAltM, view.wingmanAltitudeM + envelope.maxClimbRateMs * dt),
@@ -315,21 +328,29 @@ export function commandFleet(
   const flankDistM = mobRadiusM + envelope.minStandoffM * memory.wingmanStandoffMultiple
   let rawWingmanDesired: Vec
 
+  let wingmanOutrunning = false
   if (wingmanRole === 'brace_fetch' && wingmanStray) {
     // Wingman casts wide around the outside of its delegated stray pocket, then
-    // fetches it calmly back into the main body.
+    // fetches it calmly back into the main body using rear-projected depth.
     const fetchDir = normalise(sub(wingmanStray.mainCenter, wingmanStray.center))
     const dir = fetchDir.x === 0 && fetchDir.y === 0 ? scale(driverDir, -1) : fetchDir
-    const wingToStray = normalise(sub(wingmanStray.center, view.wingman))
+    const wingToStray = normalise(sub(wingmanStray.center, effectiveWingPos))
     const aligned = dot(wingToStray, dir) >= 0.35
-    const liftDistM = Math.max(envelope.minStandoffM * 1.25, 34)
+    const strayRearLagM = wingmanStray.points.reduce(
+      (r, p) => Math.max(r, dot(sub(wingmanStray.center, p), dir) * view.metresPerUnit),
+      0,
+    )
+    const liftDistM = wideFleetGather
+      ? strayRearLagM + Math.max(envelope.minStandoffM * 1.0, 25)
+      : Math.max(envelope.minStandoffM * 1.25, 34)
     const liftPt = clampToField(sub(wingmanStray.center, scale(dir, liftDistM / view.metresPerUnit)))
     if (!aligned) {
-      const fromStray = normalise(sub(view.wingman, wingmanStray.center))
+      wingmanOutrunning = true
+      const fromStray = normalise(sub(effectiveWingPos, wingmanStray.center))
       const baseFrom = fromStray.x === 0 && fromStray.y === 0 ? scale(dir, -1) : fromStray
       const leftTan = vec(-baseFrom.y, baseFrom.x)
       const rightTan = vec(baseFrom.y, -baseFrom.x)
-      const toLift = normalise(sub(liftPt, view.wingman))
+      const toLift = normalise(sub(liftPt, effectiveWingPos))
       const tan = dot(leftTan, toLift) >= dot(rightTan, toLift) ? leftTan : rightTan
       rawWingmanDesired = add(wingmanStray.center, scale(normalise(add(baseFrom, scale(tan, 0.95))), 64 / view.metresPerUnit))
     }
@@ -366,7 +387,9 @@ export function commandFleet(
   // Smooth slow kinematics for wingman.
   const toTargetM = scale(sub(wingmanDesired, effectiveWingPos), view.metresPerUnit)
   const distM = length(toTargetM)
-  const speedCap = activeWingman ? envelope.maxRepositionSpeedMs : envelope.maxRetreatSpeedMs
+  const speedCap = activeWingman
+    ? (wingmanOutrunning && wideFleetGather ? Math.min(envelope.maxRetreatSpeedMs, 2.2) : envelope.maxRepositionSpeedMs)
+    : envelope.maxRetreatSpeedMs
   const desiredSpeed = Math.min(speedCap, Math.sqrt(2 * envelope.maxAccelMs2 * distM), distM / dt)
   const desiredVel = scale(normalise(toTargetM), desiredSpeed)
   const dv = sub(desiredVel, memory.wingmanVelMs)
