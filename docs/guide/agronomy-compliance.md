@@ -131,3 +131,11 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 - **IPM Economic Weed-Damage Threshold (`POST /api/agronomy/weed-threshold`):** Applies the Cousens hyperbolic yield-loss model (`Schadensschwelle`) to compare camera-guided mechanical hoeing and drone spot-spraying against broadcast herbicides and resistance pressure.
 - **Cover-Crop Biological N-Fixation & EU GAEC 6 (`POST /api/agronomy/cover-crop`):** Estimates legume N-fixation, winter nitrate catch uptake, EU GAEC 6 soil-cover duration (`15 Nov - 15 Jan`), frost-kill probability, and earthworm soil-biology health.
 - **MATIF/Euronext Forward-Contract & Basis Risk (`POST /api/agronomy/grain-hedging`):** Evaluates regional basis vs. break-even cost, blocks pre-harvest over-hedging above 65% to avoid drought washout penalties, and sizes margin-call liquidity buffers.
+
+## Wave 15: Hops Trellis, Sugar-Beet Clamps, Rainwater, CSA Farm-Boxes & Land Valuation
+
+- **Hops Trellis Wind-Load & Downy Mildew (`POST /api/agronomy/hops-trellis`):** Computes wet-canopy storm wind-load safety factor for hop gardens (`Hopfengarten`), `Pseudoperonospora humuli` risk, and vertical air-blast sprayer drift buffers.
+- **Sugar-Beet Clamp (`Ruebenmiete`) Frost & Tare Logistics (`POST /api/agronomy/sugar-beet`):** Models sucrose respiration loss, TopTex fleece frost deployment (`<= -2 C`), Cercospora thresholds, and clean-beet factory truckloads.
+- **Rainwater Harvesting & Cistern Retention (`POST /api/agronomy/rainwater-harvest`):** Sizes roof catchment yield (`m^3`), first-flush diverters (`L`), drought autonomy days, and potable water savings.
+- **Direct-Marketing CSA (`SoLaWi`) Farm-Box Logistics (`POST /api/agronomy/csa-farmbox`):** Balances subscriber share allocations against weekly harvest kg, cold-pack thermal autonomy, and per-box unit margin.
+- **Agricultural Land Valuation (`Bodenpunkte`) & `Pachtobergrenze` (`POST /api/agronomy/land-valuation`):** Combines German soil-quality index (`Ackerzahl`), regional `Bodenrichtwert`, and contribution margin to compute fair land value and sustainable lease ceilings.

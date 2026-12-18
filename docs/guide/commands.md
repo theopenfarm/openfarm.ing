@@ -149,6 +149,16 @@ SIEM feed SHA-256 digests.
 Audits RFC 9116 `public/.well-known/security.txt` expiry headroom, computes each holding's
 SHA-256 Merkle audit root digest, and prints its Cyber-Physical Insurance Resilience Grade.
 
+## ops:readiness
+
+```bash
+./buddy ops:readiness
+```
+
+Runs a consolidated pre-deploy readiness check covering RFC 9116 `security.txt` expiry,
+rolling SLO availability and error budget, Key Transparency log integrity, EU AI Act
+pending human-in-the-loop reviews, and production configuration posture.
+
 Runs the deterministic herding controller against the six modelled paddock
 scenarios and prints welfare and completion metrics.
 
