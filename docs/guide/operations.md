@@ -26,10 +26,12 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 |---|---|---|
 | `AuditIntegrityAndEnergy` | Daily `02:30` | Verifies incident hash chains, audits SQLite WAL size, checks off-grid solar dock autonomy |
 | `RunSecurityReadinessDrill` | Weekly `03:00` | Silent UPS, failover, fence, privacy mask, SORA, and TPM/OTA readiness audit |
+| `RunRetentionSweep` | Daily `03:30` | Legal-hold-aware GDPR retention sweep across holding security and operational records |
 | `ScheduleCapabilityFlights` | Daily `05:30` | Plans due seasonal capability flights for live holdings |
 | `PlanHerdMoves` | Daily `06:00` | Proposes rotational grazing moves (avoiding threatened blocks and rival males) |
-| `CheckSecurityExpiries` | Daily `07:00` | Flags SORA permit expiries and low sensor/UPS batteries |
 | `SendWeeklyHoldingDigest` | Weekly `06:30` | Composes Monday executive operations, savings, security, and expiry digests |
+| `RunWave9ComplianceWatchdog` | Daily `06:45` | Audits active PHI/REI & TAMG locks, edge key rotation age, water quotas, and CSP spikes |
+| `CheckSecurityExpiries` | Daily `07:00` | Flags SORA permit expiries and low sensor/UPS batteries |
 | `PurgeExpiredSecurityClips` | Hourly | Purges GDPR-expired incident payloads while preserving Legal Hold rows |
 | `MonitorSecurityHeartbeats` | Every 5 minutes | Flags offline perimeter sensors and raises multi-sensor jamming alerts |
 
@@ -66,7 +68,7 @@ Sanitized metrics exported without PII or tenant identifiers:
 - **Persistent Scoped API Key Rate Quotas:** Sliding-window API key rate budgets (`api_key_quota_hits`) persist in SQLite across restarts, preventing quota resets during deploys.
 - **Edge Firmware Attestation (`POST /api/security/firmware-attest`) & Governance (`POST /api/security/governance`):** Verifies Ed25519-signed dock/drone firmware manifests against CVE blocklists and minimum semver floors before takeoff, tracks German `BGB §594a` 2-year land-lease notice deadlines, and checks seasonal harvest-crew shifts against `ArbZG` daily/rest ceilings.
 - **Overhead Power-Line (`VDE 0105`) Clearance (`POST /api/fleet/obstacle-clearance`) & Feature Kill-Switches (`GET/POST /api/security/kill-switches`):** Blocks booms and spray drones from violating `VDE 0105` high-voltage clearances (3-5 m) and lets operators toggle per-holding or global emergency kill-switches in SQLite without redeploying.
-- **Production Boot Posture Check:** [ProductionServer.ts](file:///Users/chris/Code/Apps/openfarm.ing/app/ProductionServer.ts) evaluates `APP_DEBUG` and `APP_KEY` strength at production startup.
+- **Production Boot Posture Check:** `app/ProductionServer.ts` evaluates `DEBUG` / `APP_DEBUG` and `APP_KEY` strength at production startup and refuses to boot on critical failures.
 - **Honey-Token Canary Tripwires (`GET/POST /api/security/canaries`) & Dock mTLS Pinning (`POST /api/security/mtls-verify`):** Presenting a planted `of_canary_...` token immediately logs a critical holding intrusion audit event while returning generic HTTP 401; mTLS pins verify dock SHA-256 certificates with 21-day renewal warnings.
 - **Drone `TA Laerm` Noise Budget (`POST /api/fleet/noise-budget`) & Auto-Generated TypeScript SDK (`GET /api/sdk/typescript`):** Enforces residential daytime/nighttime `dB(A)` limits and serves a zero-dependency typed SDK directly from `buildOpenApi31Spec()`.
 

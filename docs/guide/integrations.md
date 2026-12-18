@@ -44,7 +44,7 @@ Grant explicit, optional field-scoped and time-bounded roles to collaborators:
 
 ## OpenAPI 3.1 explorer (`/api-docs`)
 
-Visit [/api-docs](/api-docs) or fetch `GET /api/openapi.json` (`ETag` cached) for the complete machine-readable HTTP contract.
+Visit [https://openfarm.ing/api-docs](https://openfarm.ing/api-docs) or fetch `GET /api/openapi.json` (`ETag` cached) for the complete machine-readable HTTP contract.
 
 ## Crash-safe SQLite persistence & scoped Bearer auth
 

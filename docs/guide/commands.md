@@ -89,16 +89,48 @@ Generates `public/robots.txt`, `public/sitemap.xml`, and `public/sitemap-pages.x
 ./buddy herding:sim [--scenario <slug>] [--ticks <n>] [--json]
 ```
 
+Runs the deterministic herding controller against the modelled paddock
+scenarios and prints welfare and completion metrics.
+
 ## security:ops
 
 ```bash
-./buddy security:ops
+./buddy security:ops [--seed]
 ```
 
-Seeds realistic baseline perimeter sensors, delivery passes, and SORA/GDPR
-permits for any holding without them, evaluates each holding's cyber-physical
-readiness drill score, runs GDPR retention clip purging (skipping active Legal
-Holds), and checks sensor heartbeats.
+Evaluates each holding's cyber-physical readiness drill score, runs GDPR
+retention clip purging (skipping active Legal Holds), and checks sensor
+heartbeats. Pass `--seed` in non-production environments to seed baseline
+perimeter sensors, delivery passes, and SORA/GDPR permits.
+
+## security:verify-chain
+
+```bash
+./buddy security:verify-chain
+```
+
+Walks every holding's `SecurityIncident` SHA-256 hash chain against
+`SECURITY_GENESIS_HASH` and exits non-zero if any tampering or chain break is
+detected.
+
+## db:backup
+
+```bash
+./buddy db:backup
+```
+
+Checkpoints the SQLite WAL (`PRAGMA wal_checkpoint(TRUNCATE)`), writes a hot
+backup copy with a streaming SHA-256 checksum to `storage/backups/`, and prunes
+old backups beyond the retention count.
+
+## db:verify-backup
+
+```bash
+./buddy db:verify-backup
+```
+
+Verifies the latest SQLite backup's SHA-256 checksum and runs read-only
+`PRAGMA integrity_check` to confirm recoverability.
 
 ## ops:audit
 
@@ -158,9 +190,6 @@ SHA-256 Merkle audit root digest, and prints its Cyber-Physical Insurance Resili
 Runs a consolidated pre-deploy readiness check covering RFC 9116 `security.txt` expiry,
 rolling SLO availability and error budget, Key Transparency log integrity, EU AI Act
 pending human-in-the-loop reviews, and production configuration posture.
-
-Runs the deterministic herding controller against the six modelled paddock
-scenarios and prints welfare and completion metrics.
 
 ## surveys:import
 

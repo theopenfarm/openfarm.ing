@@ -19,7 +19,12 @@
 | `tests/unit/framework-functions.test.ts` | Event listeners, client functions, and Stacks runtime contracts |
 | `tests/unit/herding.test.ts` | Herding move state machine, welfare envelope, distress scoring, corridor planner |
 | `tests/unit/herding-sim.test.ts` | Deterministic herding simulation across all six scenarios and frame decimation |
-| `tests/unit/actions-and-middleware.test.ts` | `FarmScope` non-destructive body checks, locale-preserving redirects, CSRF fail-closed rules, welcome event action, and strict catalog slugs |
+| `tests/unit/actions-and-middleware.test.ts` | Locale-preserving redirects, CSRF fail-closed rules, welcome event action, and strict catalog slugs |
+| `tests/unit/openapi-contract.test.ts` | OpenAPI 3.1 parity against `routes/api.ts`, CORS headers, and `/rescue/**` hardening |
+| `tests/unit/docs-hygiene.test.ts` | Zero em-dash copy gate, PWA manifest & Service Worker safety, and RFC 9116 `security.txt` freshness |
+| `tests/unit/native-desktop.test.ts` | Native macOS/iOS API client normalization, auth error surfacing, and offline mutation queue |
+| `tests/unit/wave3-platform.test.ts` .. `tests/unit/wave14-merkle-swine-coldchain-hedging.test.ts` | End-to-end agronomy, herding, fleet, compliance, and cyber-physical security engines |
+| `tests/unit/audit-regressions.test.ts` | Cross-tenant IDOR, duress/SSRF/crypto, VDE 0105, sticky PHI, and OpenAPI/SDK regressions |
 | `tests/unit/planning-fields.test.ts` | `bun-query-builder` planning field scoping and canonical revision hashing |
 | `tests/unit/security-and-wire.test.ts` | RBAC gates, same-origin CSRF guards, OAuth state/PKCE cookies, verified visit gating, and drone wire validation |
 | `tests/unit/share-cards.test.ts` | Open Graph share card presence, <= 300 KB size budget, and PWA icons across `en`, `de`, `nl` |
