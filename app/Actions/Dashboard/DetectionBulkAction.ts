@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions'
-import { db } from '@stacksjs/database'
+import { coordinates, detectionIds, detectionStatus, updateDetections } from '../../Support/detection-workflow'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import { detectionsFor, farmIdsFor } from '../../Support/dashboard'
@@ -10,7 +10,6 @@ import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrig
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
-const MAX_BULK = 100
 
 /**
  * `POST /api/dashboard/detections/bulk`
@@ -40,7 +39,7 @@ export const DetectionBulkAction = new Action({
     const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
     const redirectFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : null
     const intent = String(request.get('intent') ?? '').trim().toLowerCase()
-    const targetStatus = intent === 'treated' ? 'treated' : intent === 'dismiss' || intent === 'dismissed' ? 'dismissed' : intent === 'open' ? 'open' : null
+    const targetStatus = detectionStatus(intent)
     if (!targetStatus)
       return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/detections?e=unknown', redirectFarmId), request) : Response.json({ ok: false, message: 'Invalid intent.' }, { status: 422, headers: PRIVATE_JSON })
 
@@ -51,39 +50,21 @@ export const DetectionBulkAction = new Action({
         ? rawIds.split(',').map(v => v.trim()).filter(Boolean)
         : []
 
-    const ids: number[] = []
-    const seen = new Set<number>()
-    for (const raw of parsedList.slice(0, MAX_BULK)) {
-      const id = holdingId(raw)
-      if (id !== null && !seen.has(id)) {
-        seen.add(id)
-        ids.push(id)
-      }
-    }
-
+    const ids = detectionIds(parsedList)
     if (ids.length === 0)
       return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/detections?e=notfound', redirectFarmId), request) : Response.json({ ok: false, message: 'Provide 1 to 100 valid detection IDs.' }, { status: 422, headers: PRIVATE_JSON })
 
-    // Verify ownership via joined missions.farm_id before updating.
-    const ownedRows = await db.selectFrom('detections')
-      .innerJoin('missions', 'missions.id', '=', 'detections.mission_id')
-      .select(['detections.id as id'])
-      .where('missions.farm_id', 'in', ownedIds)
-      .where('detections.id', 'in', ids)
-      .execute() as Array<{ id?: unknown }>
-
-    const verifiedIds = ownedRows.map(r => Number(r.id)).filter(n => Number.isSafeInteger(n) && n > 0)
-    if (verifiedIds.length > 0) {
-      await db.updateTable('detections')
-        .set({ status: targetStatus } as any)
-        .where('id', 'in', verifiedIds)
-        .execute()
-    }
+    if (requestedFarmId && !redirectFarmId)
+      return Response.json({ ok: false, message: 'Holding out of scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const result = await updateDetections(redirectFarmId ? [redirectFarmId] : ownedIds, ids, targetStatus)
+    if (!result.matched)
+      return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/detections?e=notfound', redirectFarmId), request)
+        : Response.json({ ok: false, ...result }, { status: 404, headers: PRIVATE_JSON })
 
     if (wantsHtml(request))
-      return seeOther(withFarmQuery(`/dashboard/detections?ok=${targetStatus}`, redirectFarmId), request)
+      return seeOther(withFarmQuery(`/dashboard/detections?ok=${targetStatus}&updated=${result.updated}&skipped=${result.skipped}`, redirectFarmId), request)
 
-    return Response.json({ ok: true, updated: verifiedIds.length, status: targetStatus }, { headers: PRIVATE_JSON })
+    return Response.json({ ok: true, ...result, status: targetStatus }, { headers: PRIVATE_JSON })
   },
 })
 
@@ -104,29 +85,25 @@ export const DetectionExportAction = new Action({
 
     const ownedIds = await farmIdsFor(Number(farmer.id))
     const requestedFarmId = holdingId(request.get('farm') ?? request.get('farm_id'))
-    const selectedFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : (ownedIds[0] ?? null)
+    if (requestedFarmId !== null && !ownedIds.includes(requestedFarmId))
+      return Response.json({ ok: false, message: 'Specified holding is not in scope.' }, { status: 403, headers: PRIVATE_JSON })
+    const selectedFarmId = requestedFarmId ?? (ownedIds[0] ?? null)
     if (!selectedFarmId)
       return Response.json({ ok: false, message: 'No holding found.' }, { status: 403, headers: PRIVATE_JSON })
 
-    const rows = await detectionsFor(selectedFarmId)
+    const rows = await detectionsFor(selectedFarmId, 10_000)
     const format = String(request.get('format') ?? 'csv').toLowerCase()
 
     if (format === 'geojson') {
       const fields = await Field.where('farm_id', selectedFarmId).get() as any[]
-      const coordsByFieldName = new Map<string, [number, number]>()
-      for (const f of fields) {
-        const lat = Number(f?.latitude)
-        const lon = Number(f?.longitude)
-        if (f?.name && Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0))
-          coordsByFieldName.set(String(f.name), [lon, lat])
-      }
+      const centroids = new Map(fields.map(f => [Number(f.id), coordinates(f.latitude, f.longitude)]))
       const geojson = {
         type: 'FeatureCollection',
         features: rows.map((r) => {
-          const coords = coordsByFieldName.get(String(r.field ?? '')) ?? null
+          const coords = r.coordinates ?? centroids.get(r.fieldId) ?? null
           return {
             type: 'Feature',
-            properties: r,
+            properties: { ...r, precision: r.coordinates ? 'detection' : coords ? 'field_centroid' : 'unknown' },
             // RFC 7946 §3.2: use actual parcel centroid [lon, lat], or null when unlocated (never [0, 0] Null Island).
             geometry: coords ? { type: 'Point', coordinates: coords } : null,
           }

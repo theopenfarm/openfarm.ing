@@ -19,7 +19,10 @@ const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
 const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
-const fields = farm ? await board.fieldsFor(farm.id) : []
+const applications = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/applications.ts'))
+const choices = farm?.accessVia === 'owner' ? await applications.prescriptionChoices(farm.id).catch(() => null) : {}
+const parcels = farm ? await board.fieldsFor(farm.id, farm.allowedFieldIds) : []
+const fields = parcels.map(field => ({ ...field, prescriptions: choices?.[field.id] ?? [] }))
 const totalFieldHa = fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0) || 45
 const ctfSnap = ctfMod.evaluateCtfTramline({
   baseModuleWidthM: 9,
@@ -200,10 +203,15 @@ const bannerErr = reqUrl.includes('e=geo')
                           Kitzrettung rescue link
                         </button>
                       </form>
-                      <a href="/api/prescriptions/{{ field.id }}/isoxml?format=xml" data-stx-no-router download class="console-chip console-chip-link">
-                        <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>
-                        Signed ISOXML
-                      </a>
+                      @foreach (field.prescriptions as prescription)
+                        <a href="/api/prescriptions/{{ field.id }}/isoxml?format=xml&amp;map_id={{ prescription.id }}" data-stx-no-router download class="console-chip console-chip-link">
+                          <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>
+                          ISOXML #{{ prescription.id }} · {{ prescription.product }}
+                        </a>
+                      @endforeach
+                      @if (choices === null)
+                        <span role="alert" class="console-row-meta">Prescription history unavailable</span>
+                      @endif
                     </div>
                   </div>
                   <details class="mt-2">

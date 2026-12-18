@@ -98,7 +98,7 @@ const treatedShare = data?.totals?.hectares
 
           <div class="flex flex-wrap gap-2 items-center">
             @if (holdings.length > 1)
-              <form method="GET" action="/dashboard" class="flex gap-1.5 items-center">
+              <form method="GET" action="/{t:og.localePrefix}dashboard" class="flex gap-1.5 items-center">
                 <select name="farm" aria-label="Select holding" class="text-[0.8rem] flight-input">
                   @foreach (holdings as h)
                     <option value="{{ h.id }}" @if (selectedFarm && h.id === selectedFarm.id) selected @endif>{{ h.name }}</option>
@@ -119,8 +119,8 @@ const treatedShare = data?.totals?.hectares
               </a>
             @endif
             @if (holdingFields.length > 0)
-              <a href="/api/prescriptions/{{ holdingFields[0].id }}/isoxml?format=xml" data-stx-no-router download class="console-chip console-chip-link">
-                Signed ISOXML
+              <a href="/dashboard/fields?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">
+                Field prescriptions
               </a>
             @endif
             @if (data.totals.detections)

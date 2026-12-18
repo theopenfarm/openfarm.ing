@@ -8,7 +8,7 @@ import { seeOther, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
-const ALLOWED_INTENTS = new Set(['treated', 'dismiss', 'reopen'])
+import { detectionStatus } from '../../Support/detection-workflow'
 
 /**
  * Close a finding, or put it back on the list, across any owned holding.
@@ -40,7 +40,8 @@ export default new Action({
       return seeOther(withFarmQuery('/dashboard/detections?e=unknown', redirectFarmId), request)
 
     const intent = String(request.get('intent') ?? 'treated').trim().toLowerCase()
-    if (!ALLOWED_INTENTS.has(intent))
+    const status = detectionStatus(intent)
+    if (!status)
       return seeOther(withFarmQuery('/dashboard/detections?e=unknown', redirectFarmId), request)
 
     const detection = await Detection.where('id', detectionId).first()
@@ -56,10 +57,6 @@ export default new Action({
       return seeOther(withFarmQuery('/dashboard/detections?e=notfound', redirectFarmId), request)
 
     const targetFarmId = Number((flight as any).farm_id ?? 0) || redirectFarmId
-    const status = intent === 'reopen'
-      ? 'open'
-      : intent === 'dismiss' ? 'dismissed' : 'treated'
-
     await Detection.where('id', Number(detection.id)).update({ status } as any)
 
     return seeOther(withFarmQuery(`/dashboard/detections?ok=${status}`, targetFarmId), request)

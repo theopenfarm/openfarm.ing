@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict'
+import { Database } from 'bun:sqlite'
+import { database } from '@stacksjs/config'
+import { approvePrescription, approvedPrescription, prescriptionChoices, confirmSpray, confirmNitrogen, sprayJournal } from '../../app/Support/agronomy/applications'
+import { scheduleFlight } from '../../app/Support/flight-scheduling'
+import { managedCapabilities } from '../../app/Support/capabilities'
+import { holdingReport } from '../../app/Support/agronomy/holding-report'
+import { updateDetections } from '../../app/Support/detection-workflow'
+import { computeGeodesicHectares } from '../../app/Support/geospatial/parcel-import'
+import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
+
+const path = process.env.DB_DATABASE_PATH!
+if (!path.startsWith('/tmp/openfarm-audit.') || database.connections.sqlite.database !== path)
+  throw new Error('Wrong path')
+const s = new Database(path, { create: true })
+for (const file of Array.from(new Bun.Glob('database/migrations/*.sql').scanSync('.')).sort()) {
+  if (file.includes('0000000172-')) {
+    s.exec("INSERT INTO farms(id,name,slug) VALUES(9,'Existing','existing'); INSERT INTO farm_capabilities(farm_id,feature_slug) VALUES (9,'existing')")
+    assert.throws(() => s.exec("INSERT INTO farm_capabilities(farm_id,feature_slug,field_id) VALUES (9,'existing',1)"))
+  }
+  if (/00000001(22|24|26|27|29|30|32|33|47|48|53|56|72|73|74|75|78|79|81)/.test(file))
+    s.exec(await Bun.file(file).text())
+}
+assert.equal(s.query("SELECT COUNT(*) AS n FROM farm_capabilities WHERE farm_id=9").get().n, 1)
+assert.equal(s.query("SELECT name FROM sqlite_master WHERE name='farm_capabilities_farm_slug_unique'").get(), null)
+const polygon: [number, number][] = [[12, 48], [12.004, 48], [12.004, 48.005], [12, 48.005]]
+const area = computeGeodesicHectares(polygon)
+s.exec(`INSERT INTO farms(id,name,slug) VALUES (1,'Farm','farm');
+INSERT INTO fields(id,farm_id,name,slug,crop,hectares,world_geometry) VALUES
+(1,1,'A','A','grass',${area},'${JSON.stringify({ ring: polygon, holes: [], bbox: [12,48,12.004,48.005] })}'),(2,1,'B','B','grass',1,null);
+INSERT INTO farm_capabilities(farm_id,field_id,feature_slug,status) VALUES
+(1,null,'scouting','active'),(1,1,'scouting','paused'),(1,2,'scouting','requested');
+INSERT INTO missions(id,farm_id,field_id,status,purpose) VALUES(1,1,1,'complete','plant-disease-detection');
+INSERT INTO treatment_maps(id,mission_id,field_id,product,field_hectares,treated_hectares) VALUES(1,1,1,'P',${area},${area});`)
+for (const id of ['null', '1'])
+  assert.throws(() => s.exec(`insert into farm_capabilities(farm_id,field_id,feature_slug) values(1,${id},'scouting')`))
+assert.equal((await sprayJournal(1, 'Farm')).entryCount, 0)
+await assert.rejects(approvedPrescription(1, 1, 1))
+s.exec("UPDATE farm_capabilities SET feature_slug='plant-disease-detection', cadence_days=CASE WHEN field_id=1 THEN 21 ELSE 7 END")
+const cards = (await managedCapabilities(1)).flatMap(g => g.capabilities).filter(c => c.slug === 'plant-disease-detection')
+assert.equal(cards.length, 3)
+assert.equal(cards.find(c => c.status === 'paused')?.cadenceDays, 21)
+assert.equal(cards.find(c => c.status === 'active')?.dueByField.length, 0)
+assert.equal(await scheduleFlight(1, 1, 'plant-disease-detection', 'paused override', 1), null)
+s.exec("UPDATE fields SET status='archived' WHERE id=2")
+assert.equal(await scheduleFlight(1, 2, 'field-mapping', 'archived'), null)
+s.exec("UPDATE fields SET status='active' WHERE id=2")
+assert.ok(await scheduleFlight(1, 2, 'field-mapping', 'manual'))
+assert.equal(await scheduleFlight(1, 2, 'field-mapping', 'duplicate'), null)
+assert.deepEqual(s.query("SELECT planned_hectares, hectares_covered FROM missions WHERE purpose='field-mapping'").get(), { planned_hectares: 1, hectares_covered: 0 })
+const data = {
+  productKind: 'plant_protection', seasonNitrogenAppliedKgHa: 30, seasonHistoryRef: 'R', setbackSurveyRef: 'S',
+  zones: [{ zoneId: 'A', ratePerHa: 1.2, unit: 'l_ha', waterwayDistanceM: 20, polygon, areaHa: area }],
+}
+s.exec("UPDATE fields SET exclusions='[[[0.2,0.2],[0.3,0.2],[0.3,0.3]]]' WHERE id=1")
+await assert.rejects(approvePrescription(1, 1, 1, 7, data), /exclusion/)
+s.exec("UPDATE fields SET exclusions='[]' WHERE id=1")
+const approval = await approvePrescription(1, 1, 1, 7, data)
+assert.equal((await approvedPrescription(1, 1, 1)).revision, approval.revision)
+assert.deepEqual((await prescriptionChoices(1))[1], [{ id: 1, product: 'P' }])
+assert.deepEqual(await prescriptionChoices(9), {})
+s.exec("update fields set status='archived'")
+await assert.rejects(approvedPrescription(1, 1, 1))
+s.exec("update fields set status='active'")
+const lock = recordFieldSprayLockout({ farmId: 1, fieldId: 1, productName: 'P' })
+const evidence = { revision: approval.revision, lockoutId: lock.id, treatedHectares: area, rateLPerHa: 1.2, bvlRegistrationNo: 'B', operatorCertificateId: 'CERT', beeClass: 'B4', windSpeedMs: 3, deltaTC: 4, waterwayBufferM: 20 }
+await assert.rejects(confirmSpray(1, 1, 1, 8, { ...evidence, operatorCertificateId: '' }))
+const entry = await confirmSpray(1, 1, 1, 8, evidence)
+assert.deepEqual(await prescriptionChoices(1), {})
+await assert.rejects(confirmSpray(1, 1, 1, 8, evidence))
+s.query('UPDATE missions SET flown_at=?, hectares_covered=1').run(entry.appliedAt)
+s.exec(`INSERT INTO missions(farm_id,field_id,status,purpose,planned_hectares) VALUES(1,1,'cancelled','scouting',10);
+INSERT INTO treatment_maps(id,mission_id,field_id,product,field_hectares,treated_hectares) VALUES(500,1,1,'N',${area},${area})`)
+const nitrogen = await approvePrescription(1, 1, 500, 7, { ...data, productKind: 'nitrogen_fertiliser', nitrogenFraction: 0.25,
+  zones: [{ ...data.zones[0], unit: 'kg_n_ha', ratePerHa: 50 }] })
+const nitrogenData = { revision: nitrogen.revision, appliedAt: new Date().toISOString(), unit: 'kg_n_ha', rateKgNHa: 50, treatedHectares: 1 }
+await assert.rejects(confirmNitrogen(1, 1, 500, 8, { ...nitrogenData, unit: 'l_ha' }))
+await confirmNitrogen(1, 1, 500, 8, nitrogenData)
+await assert.rejects(confirmNitrogen(1, 1, 500, 8, nitrogenData))
+for (let i = 0; i < 251; i++)
+  s.exec("INSERT INTO detections (mission_id,field_id,kind,label) VALUES(1,1,'weed','A')")
+assert.deepEqual(await updateDetections([2], [1], 'treated'), { updated: 0, matched: 0, skipped: 1 })
+assert.deepEqual(await updateDetections([1], [1, 999], 'treated'), { updated: 1, matched: 1, skipped: 1 })
+assert.deepEqual(await updateDetections([1], [1], 'treated'), { updated: 0, matched: 1, skipped: 1 })
+const report = await holdingReport(1, 'Farm')
+assert.equal(report.activity.detectionsTotal, 251)
+assert.equal(report.activity.detectionsTreated, 1)
+assert.equal(report.activity.scoutedHectares, 1)
+assert.equal(report.journal?.entryCount, 1)
+assert.equal(report.nutrient.mineralNitrogenKg, 50)
+assert.equal(report.nutrient.harvestNitrogenOfftakeKg, null)
+assert.equal((await holdingReport(1, 'Farm', new Date(), [2])).activity.detectionsTotal, 0)
+s.exec("update fields set crop='barley'")
+assert.equal((await sprayJournal(1, 'Farm')).entries[0]?.crop, 'grass')
+for (let i = 2; i <= 201; i++) {
+  s.query("INSERT INTO treatment_maps(id,mission_id,field_id,product,approval_snapshot) VALUES(?,1,1,'P',?)").run(i, JSON.stringify({ revision: String(i) }))
+  s.query('INSERT INTO confirmed_applications(lockout_id,farm_id,field_id,treatment_map_id,applied_at,recorded_at,operator_id,evidence) VALUES(?,1,1,?,?,?,8,?)')
+    .run(String(i), i, entry.appliedAt, entry.appliedAt, JSON.stringify({ ...entry, mapId: i, entryId: String(i), revision: String(i) }))
+}
+assert.equal((await sprayJournal(1, 'Farm')).entryCount, 201)
+s.exec("INSERT INTO treatment_maps(id,mission_id,field_id,product,status) VALUES(900,1,1,'P','applied')")
+await assert.rejects(sprayJournal(1, 'Farm'), /Reconcile/)
+s.exec("DELETE FROM treatment_maps WHERE id=900")
+s.exec('ALTER TABLE treatment_maps RENAME TO offline_maps')
+await assert.rejects(sprayJournal(1, 'Farm'))
+s.close()

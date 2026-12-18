@@ -1,3 +1,5 @@
+import { passSummary, periodFor } from './agronomy/holding-report'
+import { coordinates } from './detection-workflow'
 import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import Detection from '../Models/Detection'
@@ -38,7 +40,7 @@ export interface Dashboard {
   farm: { name: string, region: string, hectares: number, segment: string } | null
   fields: DashboardField[]
   flights: DashboardFlight[]
-  totals: { fields: number, hectares: number, detections: number, treatedHectares: number }
+  totals: { fields: number, hectares: number, detections: number, treatedHectares: number, prescribedHectares: number, uniqueCoveredHectares: number | null, treatmentPeriod: ReturnType<typeof periodFor> | null }
 }
 
 const MAX_FLIGHTS_LIST = 200
@@ -442,7 +444,7 @@ export async function detectionsFor(
   farmId: number,
   limit = MAX_DETECTIONS_LIST,
   allowedFieldIds?: number[] | null,
-): Promise<{ id: number, kind: string, label: string, severity: string, status: string, field: string, foundOn: string }[]> {
+): Promise<{ id: number, fieldId: number, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string }[]> {
   const scopeIds = Array.isArray(allowedFieldIds) && allowedFieldIds.length > 0
     ? allowedFieldIds.filter(id => Number.isSafeInteger(id) && id > 0)
     : null
@@ -461,6 +463,8 @@ export async function detectionsFor(
         .select([
           'detections.id as id',
           'detections.kind as kind',
+          'detections.latitude as latitude',
+          'detections.longitude as longitude',
           'detections.label as label',
           'detections.severity as severity',
           'detections.status as status',
@@ -480,6 +484,8 @@ export async function detectionsFor(
 
   return rows.map(row => ({
     id: Number(row.id),
+    coordinates: coordinates(row.latitude, row.longitude),
+    fieldId: Number(row.field_id),
     kind: String(row.kind ?? ''),
     label: String(row.label ?? ''),
     severity: String(row.severity ?? ''),
@@ -498,7 +504,7 @@ export async function dashboardFor(
     farm: null,
     fields: [],
     flights: [],
-    totals: { fields: 0, hectares: 0, detections: 0, treatedHectares: 0 },
+    totals: { fields: 0, hectares: 0, detections: 0, treatedHectares: 0, prescribedHectares: 0, uniqueCoveredHectares: null, treatmentPeriod: null },
   }
 
   if (!userId)
@@ -586,32 +592,26 @@ export async function dashboardFor(
     [] as { field_id?: unknown, mission_id?: unknown, total?: unknown }[],
   )
 
-  // Aggregate treated hectares per field in SQL (`GROUP BY`) instead of loading every treatment map into JS memory.
-  const mapSummary = await safely(
-    async () => {
-      if (typeof (db as any).unsafe === 'function') {
-        const res = await (db as any).unsafe(
-          `SELECT treatment_maps.field_id AS field_id, SUM(treatment_maps.treated_hectares) AS total_treated
-           FROM treatment_maps
-           INNER JOIN missions ON missions.id = treatment_maps.mission_id
-           WHERE missions.farm_id = ? AND COALESCE(treatment_maps.status, 'ready') NOT IN ('draft', 'superseded')
-           GROUP BY treatment_maps.field_id`,
-          [farmId],
-        ).execute()
-        return Array.isArray(res) ? res : (res?.rows ?? [])
-      }
-      return await db.selectFrom('treatment_maps')
-        .innerJoin('missions', 'missions.id', '=', 'treatment_maps.mission_id')
-        .select([
-          'treatment_maps.field_id as field_id',
-          'treatment_maps.treated_hectares as treated_hectares',
-          'treatment_maps.status as status',
-        ])
-        .where('missions.farm_id', '=', farmId)
-        .execute()
-    },
-    [] as { field_id?: unknown, total_treated?: unknown, treated_hectares?: unknown, status?: unknown }[],
-  )
+  const period = periodFor(new Date())
+  const mapSummary = await safely(async () => {
+    const result = await (db as any).unsafe(`SELECT t.field_id, t.status, t.treated_hectares, a.evidence
+      FROM treatment_maps t JOIN missions m ON m.id = t.mission_id AND m.field_id = t.field_id
+      LEFT JOIN confirmed_applications a ON a.treatment_map_id = t.id AND a.farm_id = m.farm_id AND a.field_id = m.field_id
+      WHERE m.farm_id = ? AND ((t.status = 'ready' AND a.id IS NULL)
+      OR (a.applied_at >= ? AND a.applied_at <= ?))`, [farmId, period.from, period.until]).execute()
+    const rows = Array.isArray(result) ? result : result.rows
+    const passes = []
+    let prescribed = 0
+    for (const row of rows) {
+      const fieldId = Number(row.field_id)
+      if (scopeSet && !scopeSet.has(fieldId)) continue
+      if (row.evidence)
+        passes.push({ fieldId, hectares: Number(JSON.parse(row.evidence).treatedHectares), nitrogenKg: null })
+      else
+        prescribed += Number(row.treated_hectares)
+    }
+    return { ...passSummary(passes, new Map(fieldRows.map(f => [Number(f.id), Number(f.hectares)]))), prescribed }
+  }, null)
 
   const detectionsByField = new Map<number, number>()
   const detectionsByMission = new Map<number, number>()
@@ -629,23 +629,7 @@ export async function dashboardFor(
     detectionsByMission.set(missionId, (detectionsByMission.get(missionId) ?? 0) + inc)
   }
 
-  const treatedByField = new Map<number, number>()
-  let treatedTotal = 0
-  for (const map of mapSummary) {
-    const fieldId = Number(map.field_id)
-    if (scopeSet && !scopeSet.has(fieldId))
-      continue
-    if (map.total_treated === undefined) {
-      const status = String(map.status ?? 'ready')
-      if (status === 'draft' || status === 'superseded')
-        continue
-    }
-    const treated = Number(map.total_treated ?? map.treated_hectares ?? 0)
-    if (!Number.isFinite(treated) || treated <= 0)
-      continue
-    treatedByField.set(fieldId, round((treatedByField.get(fieldId) ?? 0) + treated))
-    treatedTotal += treated
-  }
+  const treatedByField = mapSummary?.byField ?? new Map<number, number>()
 
   const lastFlownByField = new Map<number, string>()
   for (const mission of completedSummary) {
@@ -702,7 +686,10 @@ export async function dashboardFor(
       fields: fields.length,
       hectares: round(fields.reduce((sum, field) => sum + field.hectares, 0)),
       detections: totalDetectionsCount,
-      treatedHectares: round(treatedTotal),
+      treatedHectares: round(mapSummary?.applied ?? 0),
+      prescribedHectares: round(mapSummary?.prescribed ?? 0),
+      uniqueCoveredHectares: mapSummary?.unique == null ? null : round(mapSummary.unique),
+      treatmentPeriod: mapSummary ? period : null,
     },
   }
 }
