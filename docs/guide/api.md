@@ -15,7 +15,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **260+ documented endpoints** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **280 documented HTTP operations across 264 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -132,7 +132,8 @@ weak SHA-256 `ETag` headers and return `304 Not Modified` on matching
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/prescriptions/{fieldId}/isoxml` | Export safety-clamped, Ed25519-signed ISO 11783-10 (`TASKDATA.XML`) and GeoJSON prescription (`fieldId=demo` serves the sample field; `?format=xml` downloads XML directly) |
+| `POST /api/compliance/prescription-evidence` | Approve a surveyed revision or confirm actual application evidence using a signed-in owner session |
+| `GET /api/prescriptions/{fieldId}/isoxml?map_id={mapId}` | Export safety-clamped, Ed25519-signed ISO 11783-10 (`TASKDATA.XML`) and GeoJSON prescription (`fieldId=demo` serves the sample field; `?format=xml` downloads XML directly) |
 | `GET /api/sustainability` | Holding herbicide/nitrogen/CO2e savings and `Düngeverordnung` / EU GAP ledger (`?format=csv` downloads CSV) |
 | `POST /api/wildlife/rescue-links` | Create an expiring HMAC-signed volunteer Kitzrettung rescue link (`/rescue/{token}`) |
 | `GET /api/wildlife/rescue/{token}`, `POST .../confirm` | Read thermal fawn coordinates (`?format=gpx` or `?format=kml` for handheld GPS/QGIS downloads) and record volunteer rescue confirmations without full farm account access |
@@ -429,3 +430,20 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 - `POST /api/agronomy/copper-cap` (EU Reg. 2018/1981 7-year & organic copper cap), `POST /api/agronomy/silo-co2` (headspace CO2 spoilage + dew-point aeration fan gate), `POST /api/agronomy/washpad` (`Phytobac` / `Biobed` sizing + `WHG` zero-discharge).
 - `POST /api/herding/silage-fermentation` (pH, butyric acid, `NH3-N`, `Listeria`, aerobic stability), `POST /api/herding/liver-fluke` (Ollerenshaw `Mt` wetness forecast), `POST /api/fleet/road-transport` (`StVZO §32/§34` axle-load & `§70` escort compliance).
 - `POST /api/security/envelope-kms` (AES-256-GCM KEK/DEK envelope encryption), `POST /api/security/signed-receipt` (chained Ed25519 non-repudiation action receipts), `POST /api/security/clock-cert-guard` (edge RTC clock skew & X.509 mTLS cert-chain validation).
+
+
+## Application evidence and reporting
+
+Send JSON to `POST /api/compliance/prescription-evidence` with `farmId`, `fieldId`, `mapId` and one of the following intents. The server takes the operator identity from the session.
+
+| Intent | Required evidence |
+|---|---|
+| `approve` | A ready map on an active surveyed field, a completed survey mission, `productKind`, `zones`, `seasonNitrogenAppliedKgHa`, `seasonHistoryRef` and `setbackSurveyRef`. Include `nitrogenFraction` for nitrogen fertiliser. Store the returned revision. |
+| `confirm` | `revision`, matching `lockoutId`, `treatedHectares`, `rateLPerHa`, `bvlRegistrationNo`, `operatorCertificateId`, `beeClass`, `windSpeedMs`, `deltaTC` and `waterwayBufferM`. The recorded spray time is the application time. |
+| `confirmNitrogen` | `revision`, `appliedAt` in UTC with milliseconds, `treatedHectares`, `rateKgNHa` and `unit` set to `kg_n_ha`. |
+
+Each zone needs a unique `zoneId`, a longitude and latitude polygon, `areaHa`, `waterwayDistanceM`, `ratePerHa` and compatible `unit`. Include zero-rate buffers. Each physical pass uses a distinct map. Corrections require a fresh revision. The spray journal accepts ISO timestamps in `from` and `until`.
+
+A late harvest stays in progress until an authenticated reviewer posts a `harvest_review` stage with the same lot, field and crop plus an `evidenceRef`. Supply `occurredAt` on the original event. The server sets the review time. A treatment hold blocks delivery even after review.
+
+Readiness reports use JSON in each online sensor's last reading. Supply the matching numeric `assetId`, UTC `measuredAt` and only the measured controls. Supported numeric readings are `upsBatteryPercent` on UPS assets and `fenceVoltageKv` on fence energisers. Explicit boolean results are `secondarySimHealthy`, `outOfBandLorawanHealthy`, `privacyMaskDigestValid`, `tpmAttestationValid` and `otaSignatureValid`. Missing or stale controls withhold the certificate and appear in `drill.missing`.

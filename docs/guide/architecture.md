@@ -35,7 +35,7 @@ ever disagree, that is a bug rather than a stale copy.
 | `app/Support/capabilities.ts` | The bridge from the marketed catalog to what one holding has switched on |
 | `app/Support/dashboard.ts` | The farmer's own holdings, scoped by `farms.user_id` |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
-| `app/Models/` | Nineteen models: `Feature`, `UseCase`, `DemoRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `FarmCapability`, `Herd`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
+| `app/Models/` | Twenty-one models include `Feature`, `UseCase`, `DemoRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
 | `app/Actions/` | Domain action namespaces: `Catalog/`, `Dashboard/`, `Drone/`, `Herding/`, `Agronomy/`, `Fleet/`, `Security/`, `Integrations/`, `Team/`, `Account/`, `Auth/`, `Health/`, `Native/`, and `Leads/` |
 | `app/Commands/` | 23 registered CLI commands including `catalog:sync`, `imagery:attach`, `demo:account`, `og:generate`, `site:discovery`, `docs:screenshots`, `docs:audit`, `herding:sim`, `surveys:import`, `security:ops`, `security:verify-chain`, `db:backup`, `db:verify-backup`, `db:stats`, `i18n:audit`, `ops:audit`, `ops:slo-siem`, `ops:resilience`, `ops:readiness`, `ops:fim-audit`, `ops:sbom`, `ops:deps-audit`, and `ops:sunset-audit` |
 | `app/Jobs/` | Twelve background jobs: `ScheduleCapabilityFlights`, `PlanHerdMoves`, `PurgeExpiredSecurityClips`, `MonitorSecurityHeartbeats`, `MonitorLoneWorkerCheckIns`, `CheckSecurityExpiries`, `RunSecurityReadinessDrill`, `RunRetentionSweep`, `RunWave9ComplianceWatchdog`, `AuditIntegrityAndEnergy`, `SendWeeklyHoldingDigest`, and `SendWelcomeEmail` |
@@ -47,7 +47,7 @@ ever disagree, that is a bug rather than a stale copy.
 
 ## The domain model
 
-Nineteen models: `Feature`, `UseCase`, and `DemoRequest` back the public catalog and lead intake; eleven describe farm operations and survey evidence; and five describe farm and property security.
+Twenty-one models include `Feature`, `UseCase`, and `DemoRequest` back the public catalog and lead intake; eleven describe farm operations and survey evidence; and five describe farm and property security.
 
 ```
 Farm ──┬── Field ──┬── Mission ──┬── Detection
@@ -70,6 +70,8 @@ Farm ──┬── Field ──┬── Mission ──┬── Detection
 | `Drone` | The aircraft in the fleet | Which drone flies is decided at dispatch, not at planning |
 | `Mission` | One flight: `purpose` (a feature slug), `status`, `flown_at`, `resolution_cm`, `duration_minutes`, and the orthomosaic fields | `status` is one of `scheduled`, `flying`, `processing`, `complete`, `weather_cancelled`, `failed` |
 | `Detection` | One finding: `kind`, `label`, `x`, `y`, `area_m2`, `severity`, `confidence`, `status` | `kind` is one of `weed`, `disease`, `pest`, `nutrient`, `moisture`, `compaction`, `wildlife`, `gap`, `livestock`, `fence` |
+| `ConfirmedApplication` | Immutable operator evidence for an applied map revision | Supplies spray journals and measured nitrogen mass |
+| `OperationReceipt` | Scoped request hash and response committed with the mutation | Replays retries without repeating database work |
 | `TreatmentMap` | The prescription: zone geometry and `treated_hectares` | The thing a sprayer actually loads |
 | `FarmCapability` | A standing instruction: feature slug, `status`, `cadence_days`, optional `field_id` | `status` is `active`, `paused` or `requested` |
 | `Herd` | A livestock mob: species, head count, current `field_id`, and `pressure_profile` | Moves update `field_id` on completion |
