@@ -47,7 +47,7 @@ export default defineCommand({
       }
 
       log.info(`[ops:readiness] SLO=${slo.observedAvailabilityPct}% (${slo.alertState}), security.txt=${secTxtDays}d, prodPosture=${posture.passed ? 'PASS' : 'FAIL'}, ktBroken=${ktBroken}, aiPendingHitl=${pendingAi}`)
-      const failed = dbFailed || !posture.passed || ktBroken > 0 || secTxtDays <= 0 || slo.alertState === 'exhausted' || slo.alertState === 'fast_burn'
+      const failed = dbFailed || !posture.passed || ktBroken > 0 || !Number.isFinite(secTxtDays) || secTxtDays <= 0 || slo.alertState === 'exhausted' || slo.alertState === 'fast_burn'
       if (failed) {
         log.error(`[ops:readiness] Readiness gate FAILED (dbFailed=${dbFailed}, prodPosture=${posture.passed}, ktBroken=${ktBroken}, secTxtDays=${secTxtDays}, slo=${slo.alertState}).`)
         process.exitCode = 1

@@ -1,5 +1,6 @@
 import { statSync } from 'node:fs'
 import { Action } from '@stacksjs/actions'
+import { db } from '@stacksjs/database'
 import { resolveSafeRequestId } from '../../Middleware/RequestCorrelation'
 import { weatherCircuitState } from '../../Support/agronomy/weather-provider'
 import { opsKvPing, resolveSqliteWalPath } from '../../Support/sqlite-kv'
@@ -41,7 +42,7 @@ export const HealthReadyAction = new Action({
   description: 'Dependency readiness probe checking SQLite operational store and WAL headroom',
   method: 'GET',
 
-  handle(request: RequestInstance) {
+  async handle(request: RequestInstance) {
     const requestId = resolveSafeRequestId((request as unknown as { headers?: Headers | null }).headers)
     const checks: Array<{ name: string, status: 'ok' | 'degraded' | 'fail', critical: boolean, detail?: string }> = []
 
@@ -51,6 +52,17 @@ export const HealthReadyAction = new Action({
     }
     catch {
       checks.push({ name: 'sqlite_operational_store', status: 'fail', critical: true, detail: 'unavailable' })
+    }
+
+    try {
+      if (typeof (db as any).unsafe === 'function')
+        await (db as any).unsafe('SELECT 1 AS ok').execute()
+      else if (typeof (db as any).selectFrom === 'function')
+        await (db as any).selectFrom('farms').select(['id']).limit(1).execute()
+      checks.push({ name: 'primary_database', status: 'ok', critical: true })
+    }
+    catch {
+      checks.push({ name: 'primary_database', status: 'fail', critical: true, detail: 'unavailable' })
     }
 
     let walBytes = 0

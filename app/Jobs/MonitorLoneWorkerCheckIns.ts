@@ -52,7 +52,7 @@ export default new Job({
     recordScheduledJobHeartbeat(
       'MonitorLoneWorkerCheckIns',
       status,
-      `farms=${farmIds.length}, active=${activeTotal}, newlyOverdue=${newlyOverdueTotal}`,
+      `farms=${farmIds.length}, active=${activeTotal}, newlyOverdue=${newlyOverdueTotal}, failed=${failedFarms}`,
     )
     return { farmsChecked: farmIds.length, activeTotal, newlyOverdueTotal, failedFarms }
   },

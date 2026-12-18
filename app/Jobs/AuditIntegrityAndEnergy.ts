@@ -48,7 +48,7 @@ export default new Job({
     let liveSocPercent: number | null = null
     let dockLabel = 'Reference Off-Grid Dock Baseline (no UPS sensor)'
     try {
-      const upsRows = await SecuritySensor.where('kind', 'ups_power').limit(20).get() as any[]
+      const upsRows = await SecuritySensor.where('kind', 'ups_power').orderBy('battery_percent', 'asc').limit(20).get() as any[]
       const readings = upsRows
         .map(row => Number(row.battery_percent))
         .filter(pct => Number.isFinite(pct) && pct >= 0 && pct <= 100)
