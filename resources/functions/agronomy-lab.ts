@@ -37,8 +37,11 @@ async function postJson(url: string, body: Record<string, unknown>): Promise<Pos
     })
     const json = await res.json().catch(() => null) as Record<string, any> | null
     if (!res.ok)
-      return { ok: false, data: json, message: String(json?.message ?? `HTTP ${res.status}`) }
-    return { ok: true, data: json }
+      return { ok: false, data: json, message: String(json?.message ?? json?.detail ?? `HTTP ${res.status}`) }
+    const unwrapped = json && typeof json === 'object' && 'data' in json && json.data && typeof json.data === 'object'
+      ? json.data as Record<string, any>
+      : json
+    return { ok: true, data: unwrapped }
   }
   catch {
     return { ok: false, data: null, message: 'Network error' }
@@ -145,7 +148,7 @@ export async function runAgronomyAssessment(
     }),
   ])
 
-  const failedModels = [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes].filter(r => !r.ok)
+  const failedModels = [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes, compRes, floodRes, pvRes, hedgeRes].filter(r => !r.ok)
   const error = failedModels.length > 0
     ? `Some agronomy models returned an error (${failedModels[0]?.message ?? 'unavailable'}). Showing available results.`
     : ''
@@ -159,7 +162,7 @@ export async function runAgronomyAssessment(
       label: 'Delta-T spray drift',
       value: wRes.ok ? `${wRes.data?.deltaT?.deltaTC ?? '-'} C (${wRes.data?.deltaT?.band ?? '-'})` : 'Unavailable',
       detail: wRes.ok ? String(wRes.data?.deltaT?.advisory ?? '') : String(wRes.message ?? 'Error'),
-      tone: !wRes.ok ? 'neutral' : wRes.data?.deltaT?.band === 'ideal' ? 'ok' : 'warn',
+      tone: !wRes.ok ? 'neutral' : (wRes.data?.deltaT?.band === 'optimal' || wRes.data?.deltaT?.band === 'ideal') ? 'ok' : 'warn',
     },
     {
       label: `BienSchV (${inputs.beeClass})`,
@@ -189,7 +192,7 @@ export async function runAgronomyAssessment(
       label: 'Livestock THI welfare',
       value: thiRes.ok ? `${thiRes.data?.thi ?? '-'} (${thiRes.data?.band ?? '-'})` : 'Unavailable',
       detail: thiRes.ok ? String(thiRes.data?.recommendedWindow ?? '') : String(thiRes.message ?? 'Error'),
-      tone: !thiRes.ok ? 'neutral' : thiRes.data?.band === 'comfort' ? 'ok' : 'warn',
+      tone: !thiRes.ok ? 'neutral' : (thiRes.data?.band === 'comfortable' || thiRes.data?.band === 'comfort') ? 'ok' : 'warn',
     },
     {
       label: 'FAO-56 water balance',
