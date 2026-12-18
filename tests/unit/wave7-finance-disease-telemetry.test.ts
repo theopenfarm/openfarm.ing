@@ -131,6 +131,7 @@ describe('Wave 7: Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Au
     const bad = analyzeAndRecordFlightBlackbox({
       farmId: 601,
       assetSerial: 'OF-CLASSB-01',
+      flightId: 'test-601', flownAt: new Date().toISOString(),
       missionPurpose: 'targeted-weed-control',
       durationMinutes: 21,
       maxCellVoltageSagV: 0.42,

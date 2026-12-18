@@ -19,6 +19,7 @@ export interface SustainabilityLedgerInput {
   /** Seasonal nitrogen applied (kg N/ha) vs. Düngeverordnung ceiling. */
   seasonNitrogenKgHa?: number
   nitrateVulnerableZone?: boolean
+  uncertainOverlap?: boolean
 }
 
 export interface SustainabilityLedgerReport {
@@ -26,14 +27,16 @@ export interface SustainabilityLedgerReport {
   totalHectares: number
   scoutedHectares: number
   treatedHectares: number
+  coverageVerified: boolean
+  savingsMode: 'modelled'
   unsprayedSharePercent: number
   herbicideSavedLitres: number
   inputCostSavedEur: number
   co2eAvoidedKg: number
   nitrogenCeilingKgHa: number
-  seasonNitrogenKgHa: number
-  nitrogenHeadroomKgHa: number
-  duengeverordnungCompliant: boolean
+  seasonNitrogenKgHa: number | null
+  nitrogenHeadroomKgHa: number | null
+  duengeverordnungCompliant: boolean | null
   gapEcoSchemeEligible: boolean
   csvRows: string
 }
@@ -42,7 +45,7 @@ export function computeSustainabilityLedger(input: SustainabilityLedgerInput): S
   const totalHa = Math.max(0, Number(input.totalHectares) || 0)
   const scoutedHa = Math.max(0, Number(input.scoutedHectares) || 0)
   const treatedHa = Math.max(0, Math.min(scoutedHa || totalHa, Number(input.treatedHectares) || 0))
-  const baseHa = scoutedHa > 0 ? scoutedHa : totalHa
+  const baseHa = input.uncertainOverlap ? 0 : Math.min(totalHa, scoutedHa)
   const savedHa = Math.max(0, baseHa - treatedHa)
   const unsprayedSharePercent = baseHa > 0 ? Math.round((savedHa / baseHa) * 100) : 0
 
@@ -54,15 +57,17 @@ export function computeSustainabilityLedger(input: SustainabilityLedgerInput): S
   const co2eAvoidedKg = Math.round(savedHa * 14.5)
 
   const nitrogenCeilingKgHa = input.nitrateVulnerableZone ? 136 : 170
-  const seasonNitrogenKgHa = Math.max(0, Number(input.seasonNitrogenKgHa ?? 112))
-  const nitrogenHeadroomKgHa = Math.round((nitrogenCeilingKgHa - seasonNitrogenKgHa) * 10) / 10
-  const duengeverordnungCompliant = seasonNitrogenKgHa <= nitrogenCeilingKgHa
-  const gapEcoSchemeEligible = unsprayedSharePercent >= 40 && duengeverordnungCompliant
+  const seasonNitrogenKgHa = input.seasonNitrogenKgHa != null && Number.isFinite(input.seasonNitrogenKgHa) && input.seasonNitrogenKgHa >= 0 ? input.seasonNitrogenKgHa : null
+  const nitrogenHeadroomKgHa = seasonNitrogenKgHa === null ? null : Math.round((nitrogenCeilingKgHa - seasonNitrogenKgHa) * 10) / 10
+  const duengeverordnungCompliant = seasonNitrogenKgHa === null ? null : seasonNitrogenKgHa <= nitrogenCeilingKgHa
+  const gapEcoSchemeEligible = baseHa > 0 && savedHa / baseHa >= 0.4 && duengeverordnungCompliant === true
 
   const csvRows = toSafeCsv(
     ['metric', 'value', 'unit'],
     [
       ['farm_name', input.farmName, 'text'],
+      ['coverage_verified', baseHa > 0, 'boolean'],
+      ['savings_mode', 'modelled', 'text'],
       ['total_hectares', totalHa, 'ha'],
       ['scouted_hectares', scoutedHa, 'ha'],
       ['treated_hectares', treatedHa, 'ha'],
@@ -70,9 +75,9 @@ export function computeSustainabilityLedger(input: SustainabilityLedgerInput): S
       ['herbicide_saved', herbicideSavedLitres, 'litres'],
       ['input_cost_saved', inputCostSavedEur, 'EUR'],
       ['co2e_avoided', co2eAvoidedKg, 'kg_co2e'],
-      ['season_nitrogen', seasonNitrogenKgHa, 'kg_n_ha'],
+      ['season_nitrogen', seasonNitrogenKgHa ?? 'unknown', 'kg_n_ha'],
       ['nitrogen_ceiling', nitrogenCeilingKgHa, 'kg_n_ha'],
-      ['duengeverordnung_compliant', duengeverordnungCompliant, 'boolean'],
+      ['duengeverordnung_compliant', duengeverordnungCompliant ?? 'unknown', 'boolean'],
       ['gap_eco_scheme_eligible', gapEcoSchemeEligible, 'boolean'],
     ],
   )
@@ -82,6 +87,8 @@ export function computeSustainabilityLedger(input: SustainabilityLedgerInput): S
     totalHectares: totalHa,
     scoutedHectares: scoutedHa,
     treatedHectares: treatedHa,
+    coverageVerified: baseHa > 0,
+    savingsMode: 'modelled',
     unsprayedSharePercent,
     herbicideSavedLitres,
     inputCostSavedEur,
@@ -110,16 +117,20 @@ export interface AgronomicRoiResult {
   annualSecuritySavingsEur: number
   totalAnnualBenefitEur: number
   serviceNetBenefitEur: number
-  ownedDockPaybackMonths: number
-  ofr1RoverPaybackMonths: number
-  recommendedTier: 'scout_service' | 'owned_dock_fleet' | 'cooperative_air_ground'
+  ownedDockPaybackMonths: number | null
+  ofr1RoverPaybackMonths: number | null
+  assumptions: Required<AgronomicRoiInput>
+  sizeTier: 'scout_service' | 'owned_dock_fleet' | 'cooperative_air_ground'
+  recommendedTier: 'defer' | 'scout_service' | 'owned_dock_fleet' | 'cooperative_air_ground'
 }
 
 export function calculateAgronomicRoi(input: AgronomicRoiInput): AgronomicRoiResult {
-  const ha = Math.max(5, Math.min(25_000, Number(input.hectares) || 120))
-  const spendHa = Math.max(20, Number(input.annualInputSpendEurHa ?? 140))
-  const share = Math.max(0.1, Math.min(0.85, Number(input.expectedSavingsShare ?? 0.55)))
-  const securitySaved = Math.max(0, Number(input.annualSecurityLossAvoidedEur ?? 2500))
+  const ha = input.hectares
+  const spendHa = input.annualInputSpendEurHa ?? 140
+  const share = input.expectedSavingsShare ?? 0.55
+  const securitySaved = input.annualSecurityLossAvoidedEur ?? 2500
+  if (![ha, spendHa, share, securitySaved].every(v => Number.isFinite(v) && v >= 0) || ha <= 0 || share > 1)
+    throw new RangeError('Supply positive hectares, a savings share from 0 to 1 and non-negative expenses.')
 
   const annualInputSavingsEur = Math.round(ha * spendHa * share)
   const totalAnnualBenefitEur = annualInputSavingsEur + securitySaved
@@ -132,12 +143,12 @@ export function calculateAgronomicRoi(input: AgronomicRoiInput): AgronomicRoiRes
 
   const ownedDockPaybackMonths = totalAnnualBenefitEur > 0
     ? Math.max(1, Math.round((ownedDockCapexEur / totalAnnualBenefitEur) * 12))
-    : 999
+    : null
   const ofr1RoverPaybackMonths = totalAnnualBenefitEur > 0
     ? Math.max(1, Math.round((ofr1CapexEur / totalAnnualBenefitEur) * 12))
-    : 999
+    : null
 
-  const recommendedTier = ha < 150
+  const sizeTier = ha < 150
     ? 'scout_service'
     : ha < 600
       ? 'owned_dock_fleet'
@@ -150,7 +161,9 @@ export function calculateAgronomicRoi(input: AgronomicRoiInput): AgronomicRoiRes
     serviceNetBenefitEur,
     ownedDockPaybackMonths,
     ofr1RoverPaybackMonths,
-    recommendedTier,
+    assumptions: { hectares: ha, annualInputSpendEurHa: spendHa, expectedSavingsShare: share, annualSecurityLossAvoidedEur: securitySaved },
+    sizeTier,
+    recommendedTier: serviceNetBenefitEur > 0 ? sizeTier : 'defer',
   }
 }
 

@@ -17,6 +17,9 @@ export const GrossMarginAction = new Action({
     if (!Number.isFinite(hectares) || hectares <= 0)
       return Response.json({ ok: false, message: 'Provide positive hectares.' }, { status: 422 })
 
+    if ((body.targetedAreaShare != null && !(body.targetedAreaShare >= 0 && body.targetedAreaShare <= 1))
+      || (body.expectedYieldUpliftPercent != null && !(Number.isFinite(Number(body.expectedYieldUpliftPercent)) && body.expectedYieldUpliftPercent >= -100)))
+      return Response.json({ ok: false, message: 'Invalid coverage or yield change.' }, { status: 422 })
     const data = computeFieldGrossMargin({
       crop: String(body.crop ?? 'Winter wheat'),
       hectares,

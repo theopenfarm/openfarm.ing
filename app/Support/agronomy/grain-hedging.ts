@@ -64,7 +64,7 @@ export function evaluateGrainHedging(input: GrainHedgingInput): GrainHedgingEval
   const totalSold = input.alreadyForwardSoldTonnes + input.proposedNewSaleTonnes
   const projectedHedgeRatioPct = Number(((totalSold / expected) * 100).toFixed(1))
   const maxRecommendedPreHarvestPct = input.isPreHarvest ? 65 : 100
-  const washoutOverHedgeRisk = projectedHedgeRatioPct > maxRecommendedPreHarvestPct
+  const washoutOverHedgeRisk = totalSold > expected * maxRecommendedPreHarvestPct / 100
 
   const marginPct = Math.max(5, Math.min(30, marginRaw)) / 100
   const recommendedMarginBufferEur = Number((totalSold * input.matifFuturesEurPerTonne * marginPct).toFixed(2))

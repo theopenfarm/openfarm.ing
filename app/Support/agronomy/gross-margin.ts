@@ -33,7 +33,9 @@ export interface GrossMarginComparison {
   totalHoldingGainEur: number
   chemicalSavingsEurHa: number
   fuelPassSavingsEurHa: number
-  breakEvenHectaresForOwnDock: number
+  breakEvenHectaresForOwnDock: number | null
+  annualDockCostEur: number
+  droneServiceCostEurHa: number
 }
 
 export function computeFieldGrossMargin(input: GrossMarginInput): GrossMarginComparison {
@@ -46,9 +48,11 @@ export function computeFieldGrossMargin(input: GrossMarginInput): GrossMarginCom
   const fertCost = safePos(input.blanketFertiliserEurHa, 0)
   const ppCost = safePos(input.blanketPlantProtectionEurHa, 0)
   const fuelCost = safePos(input.blanketMachineryFuelEurHa, 0)
-  const share = Math.max(0.05, Math.min(0.95, safePos(input.targetedAreaShare, 0.25)))
+  const share = input.targetedAreaShare ?? 0.25
   const droneCost = safePos(input.droneServiceCostEurHa, 28)
-  const yieldUplift = Math.max(0, Math.min(15, safePos(input.expectedYieldUpliftPercent, 2.5)))
+  const yieldUplift = input.expectedYieldUpliftPercent ?? 2.5
+  if (!Number.isFinite(share) || share < 0 || share > 1 || !Number.isFinite(yieldUplift) || yieldUplift < -100)
+    throw new RangeError('Supply a treatment share from 0 to 1 and a yield change of at least -100%.')
 
   const revenueConventionalEurHa = Math.round(yieldTHa * marketPrice * 10) / 10
   const revenueOpenFarmingEurHa = Math.round(revenueConventionalEurHa * (1 + yieldUplift / 100) * 10) / 10
@@ -72,13 +76,11 @@ export function computeFieldGrossMargin(input: GrossMarginInput): GrossMarginCom
 
   const grossMarginConventionalEurHa = Math.round((revenueConventionalEurHa - variableCostConventionalEurHa) * 10) / 10
   const grossMarginOpenFarmingEurHa = Math.round((revenueOpenFarmingEurHa - variableCostOpenFarmingEurHa) * 10) / 10
-  const marginGainEurHa = Math.round((grossMarginOpenFarmingEurHa - grossMarginConventionalEurHa) * 10) / 10
-  const totalHoldingGainEur = Math.round(marginGainEurHa * ha)
-
-  // Annualised cost of an autonomous dock + aircraft (~EUR 12,000/yr) divided by per-ha net gain.
-  const breakEvenHectaresForOwnDock = marginGainEurHa > 1
-    ? Math.ceil(12_000 / marginGainEurHa)
-    : 999
+  const gain = yieldTHa * marketPrice * yieldUplift / 100 + ppCost * (1 - share) + fertCost * 0.12 + fuelCost * 0.28 - droneCost
+  const marginGainEurHa = Number(gain.toFixed(6))
+  const totalHoldingGainEur = Math.round(gain * ha)
+  const annualDockCostEur = 12000
+  const breakEvenHectaresForOwnDock = gain > 0 ? Math.ceil(annualDockCostEur / gain) : null
 
   return {
     crop: input.crop,
@@ -94,5 +96,7 @@ export function computeFieldGrossMargin(input: GrossMarginInput): GrossMarginCom
     chemicalSavingsEurHa,
     fuelPassSavingsEurHa,
     breakEvenHectaresForOwnDock,
+    annualDockCostEur,
+    droneServiceCostEurHa: droneCost,
   }
 }
