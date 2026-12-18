@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/database'
 import type { LivestockDispatchActivity } from '../../Support/herding/veterinary-withdrawal'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
@@ -50,19 +51,23 @@ export const VeterinaryClearanceAction = new Action({
     const rawHerdId = request.get('herd_id')
     const herdId = rawHerdId !== undefined && rawHerdId !== null && String(rawHerdId).trim() !== ''
       ? holdingId(rawHerdId)
-      : 1
+      : null
     if (herdId === null) {
       return openFarmProblemResponse({ status: 422, code: 'invalid_herd_id', title: 'Invalid herd_id', detail: 'Provide a valid positive integer herd_id.' })
     }
     try {
-      const existingHerd = await Herd.find(herdId) as any
-      if (existingHerd && Number(existingHerd.farm_id) !== scoped.farmId) {
+      const existingHerd = await db.selectFrom('herds').selectAll().where('id', '=', herdId).where('deleted_at', 'is', null).executeTakeFirst() as any
+      if (!existingHerd || Number(existingHerd.farm_id) !== scoped.farmId) {
         return openFarmProblemResponse({ status: 403, code: 'herd_out_of_scope', title: 'Herd out of scope', detail: 'Specified herd_id does not belong to this holding.' })
       }
     }
-    catch {}
+    catch {
+      return Response.json({ ok: false, message: 'Subject lookup unavailable.' }, { status: 503, headers: scoped.headers })
+    }
     const activity = (request.get('activity') ?? 'milk_delivery') as LivestockDispatchActivity
     const clearance = checkVeterinaryDispatchClearance(scoped.farmId, herdId, activity)
+    if (clearance.unavailable)
+      return Response.json({ ok: false, clearance }, { status: 503, headers: scoped.headers })
     const treatments = listVeterinaryTreatments(scoped.farmId)
     return Response.json({ ok: true, data: { clearance, treatments } }, { headers: scoped.headers })
   },
@@ -87,34 +92,46 @@ export const VeterinaryTreatmentRecordAction = new Action({
     if (!productName)
       return openFarmProblemResponse({ status: 422, code: 'missing_product', title: 'Missing productName', detail: 'Provide veterinary productName.' })
 
+    let herdSize = 0
     const rawHerdId = body.herdId ?? body.herd_id
     const herdId = rawHerdId !== undefined && rawHerdId !== null && String(rawHerdId).trim() !== ''
       ? holdingId(rawHerdId)
-      : 1
+      : null
     if (herdId === null)
       return openFarmProblemResponse({ status: 422, code: 'invalid_herd_id', title: 'Invalid herdId', detail: 'Provide a valid positive integer herdId.' })
     try {
-      const existingHerd = await Herd.find(herdId) as any
-      if (existingHerd && Number(existingHerd.farm_id) !== farmId)
+      const existingHerd = await db.selectFrom('herds').selectAll().where('id', '=', herdId).where('deleted_at', 'is', null).executeTakeFirst() as any
+      herdSize = Number(existingHerd?.head_count)
+      if (!existingHerd || Number(existingHerd.farm_id) !== farmId)
         return openFarmProblemResponse({ status: 403, code: 'herd_out_of_scope', title: 'Herd out of scope', detail: 'Specified herdId does not belong to this holding.' })
     }
-    catch {}
+    catch {
+      return Response.json({ ok: false, message: 'Subject lookup unavailable.' }, { status: 503, headers: scoped.headers })
+    }
 
-    const record = recordVeterinaryTreatment({
+    let record
+    try {
+      record = recordVeterinaryTreatment({
       farmId,
       herdId,
       herdName: body.herdName ? String(body.herdName) : undefined,
       productName,
+      activeSubstances: body.activeSubstances,
       activeSubstance: body.activeSubstance ? String(body.activeSubstance) : undefined,
       isAntibiotic: body.isAntibiotic !== false,
-      treatedHeadCount: Number(body.treatedHeadCount ?? 2),
-      totalHerdHeadCount: Number(body.totalHerdHeadCount ?? 50),
+      treatedHeadCount: Number(body.treatedHeadCount),
+      totalHerdHeadCount: herdSize,
       treatmentDays: Number(body.treatmentDays ?? 3),
       milkWithdrawalDays: body.milkWithdrawalDays !== undefined ? Number(body.milkWithdrawalDays) : 5,
       meatWithdrawalDays: body.meatWithdrawalDays !== undefined ? Number(body.meatWithdrawalDays) : 28,
       administeredAt: body.administeredAt ? String(body.administeredAt) : undefined,
       vetPrescriptionRef: body.vetPrescriptionRef ? String(body.vetPrescriptionRef) : undefined,
     })
+    }
+    catch (error) {
+      const invalid = error instanceof RangeError
+      return Response.json({ ok: false, message: invalid ? error.message : 'Treatment ledger unavailable.' }, { status: invalid ? 422 : 503, headers: scoped.headers })
+    }
     recordHoldingAudit(farmId, {
       actor: actor.email ?? `key:${actor.apiKeyId ?? 'api'}`,
       action: 'livestock.tamg_treatment_recorded',

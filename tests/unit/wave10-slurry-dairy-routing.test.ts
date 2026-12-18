@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/database'
 import { describe, expect, it } from 'bun:test'
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -130,6 +131,9 @@ describe('Wave 10: Persistent API Key Quotas, DueV §6 Slurry, Dairy Tank, Rotat
       minutesSinceMilkingEnd: 130,
       somaticCellCountPerMl: 110_000,
       totalBacterialCountPerMl: 15_000,
+      tankId: 'T1',
+      sampledAtIso: '2026-07-12T05:50:00Z',
+      freezingPointC: -0.522,
       checkedAtIso: '2026-07-12T06:00:00Z',
     })
     expect(bonusMilk.clearedForDairyTanker).toBe(true)
@@ -251,7 +255,16 @@ describe('Wave 10: ISOBUS Machinery, Swarm Routing, Firmware Attestation, Govern
     expect((await SilageBiogasAction.handle(makeMockRequest({ jsonBody: { freshMassTonnes: 900 } }))).status).toBe(200)
     expect((await DairyTankPickupAction.handle(makeMockRequest({ jsonBody: { farmId: 1099, herdId: 9 } }))).status).toBe(401)
     const dairyKey = createFarmApiKey({ farmId: 1099, userId: 1, label: 'Dairy Tank Key', scopes: ['fmis:read'] })
-    expect((await DairyTankPickupAction.handle(makeMockRequest({ headers: { Authorization: `Bearer ${dairyKey.plaintext}` }, jsonBody: { herdId: 9 } }))).status).toBe(200)
+    await db.unsafe('CREATE TEMP TABLE herds (id INTEGER, farm_id INTEGER, deleted_at TEXT)').execute()
+    try {
+      const pickup = () => DairyTankPickupAction.handle(makeMockRequest({ headers: { Authorization: `Bearer ${dairyKey.plaintext}` }, jsonBody: { herdId: 9 } }))
+      expect((await pickup()).status).toBe(403)
+      await db.unsafe('INSERT INTO temp.herds VALUES (9, 1099, NULL)').execute()
+      expect((await (await pickup()).json()).data.qualityGrade).toBe('unknown')
+    }
+    finally {
+      await db.unsafe('DROP TABLE temp.herds').execute()
+    }
     expect((await MachineryEfficiencyAction.handle(makeMockRequest({ jsonBody: { wheelSlipPct: 12 } }))).status).toBe(200)
     expect((await SwarmRouteAction.handle(makeMockRequest({ jsonBody: { dockLat: 48.62, dockLon: 12.18 } }))).status).toBe(200)
     expect((await FarmGovernanceAction.handle(makeMockRequest({ jsonBody: { leases: [], harvestShifts: [] } }))).status).toBe(200)

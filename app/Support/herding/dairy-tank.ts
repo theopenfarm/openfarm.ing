@@ -19,12 +19,13 @@ export interface DairyBulkTankInput {
   totalBacterialCountPerMl: number // EU legal cap 100,000
   freezingPointC?: number // pure raw milk <= -0.515 C (higher signals wash water)
   checkedAtIso?: string
+  sampledAtIso?: string
 }
 
 export interface DairyPickupVerdict {
   tankId: string
   clearedForDairyTanker: boolean
-  qualityGrade: 'grade_s_bonus' | 'grade_1_standard' | 'penalty_warning' | 'rejected_do_not_collect'
+  qualityGrade: 'unknown' | 'grade_s_bonus' | 'grade_1_standard' | 'penalty_warning' | 'rejected_do_not_collect'
   tamgMilkCleared: boolean
   blocks: string[]
   advisories: string[]
@@ -34,7 +35,9 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
   const blocks: string[] = []
   const advisories: string[] = []
 
-  const fp = Number(input.freezingPointC ?? -0.522)
+  const fp = input.freezingPointC
+  const sampleMs = Date.parse(input.sampledAtIso ?? '')
+  const checkMs = Date.parse(input.checkedAtIso ?? new Date().toISOString())
   const numericsOk = [
     input.volumeLiters,
     input.tankTempC,
@@ -43,7 +46,8 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
     input.totalBacterialCountPerMl,
     fp,
   ].every(v => typeof v === 'number' && Number.isFinite(v))
-    && input.volumeLiters >= 0
+    && input.volumeLiters > 0 && typeof input.tankId === 'string' && Boolean(input.tankId.trim())
+    && sampleMs <= checkMs && sampleMs >= checkMs - input.minutesSinceMilkingEnd * 60000
     && input.minutesSinceMilkingEnd >= 0
     && input.somaticCellCountPerMl >= 0
     && input.totalBacterialCountPerMl >= 0
@@ -54,11 +58,11 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
   }
 
   if (!numericsOk) {
-    blocks.push('Fail-closed EU 853/2004 bulk-tank hold: non-finite temperature, SCC, TBC, or freezing-point telemetry.')
+    blocks.push('Verify the tank ID, sample time since milking, volume, temperature, SCC, TBC and freezing point.')
     return {
-      tankId: (input.tankId ?? 'TANK-01').trim(),
+      tankId: String(input.tankId ?? '').trim(),
       clearedForDairyTanker: false,
-      qualityGrade: 'rejected_do_not_collect',
+      qualityGrade: 'unknown',
       tamgMilkCleared: vet.cleared,
       blocks,
       advisories,
@@ -70,7 +74,7 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
   if (input.totalBacterialCountPerMl > 100_000)
     blocks.push(`TBC ${input.totalBacterialCountPerMl}/mL exceeds EU Reg. 853/2004 100,000/mL statutory ceiling.`)
 
-  if (fp > -0.515)
+  if (fp! > -0.515)
     blocks.push(`Freezing point ${fp} C (> -0.515 C) indicates possible CIP wash-water dilution in bulk tank.`)
 
   if (input.tankTempC > 8.0)
@@ -92,7 +96,7 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
     advisories.push(`Bulk tank (${input.volumeLiters} L) cleared for dairy tanker pickup at ${qualityGrade.replace(/_/g, ' ')}.`)
 
   return {
-    tankId: (input.tankId ?? 'TANK-01').trim(),
+    tankId: String(input.tankId ?? '').trim(),
     clearedForDairyTanker: blocks.length === 0,
     qualityGrade,
     tamgMilkCleared: vet.cleared,

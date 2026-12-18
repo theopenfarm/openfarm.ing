@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/database'
 import type { RotationCrop } from '../../Support/agronomy/crop-rotation'
 import type { LandCoverKind, SlurryApplicationMethod } from '../../Support/agronomy/slurry-spreading'
 import { Action } from '@stacksjs/actions'
@@ -122,27 +123,30 @@ export const DairyTankPickupAction = new Action({
     const rawHerdId = body.herdId ?? body.herd_id
     const herdId = rawHerdId !== undefined && rawHerdId !== null && String(rawHerdId).trim() !== ''
       ? holdingId(rawHerdId)
-      : 1
+      : null
     if (herdId === null) {
       return Response.json({ ok: false, message: 'Provide a valid positive integer herdId.' }, { status: 422, headers: scoped.headers })
     }
     try {
-      const existingHerd = await Herd.find(herdId) as any
-      if (existingHerd && Number(existingHerd.farm_id) !== scoped.farmId) {
+      const existingHerd = await db.selectFrom('herds').selectAll().where('id', '=', herdId).where('deleted_at', 'is', null).executeTakeFirst() as any
+      if (!existingHerd || Number(existingHerd.farm_id) !== scoped.farmId) {
         return Response.json({ ok: false, message: 'Specified herdId does not belong to this holding.' }, { status: 403, headers: scoped.headers })
       }
     }
-    catch {}
+    catch {
+      return Response.json({ ok: false, message: 'Herd lookup unavailable.' }, { status: 503, headers: scoped.headers })
+    }
     const data = evaluateDairyTankPickup({
       farmId: scoped.farmId,
       herdId,
       tankId: body.tankId ? String(body.tankId) : undefined,
-      volumeLiters: Number(body.volumeLiters ?? 4800),
-      tankTempC: Number(body.tankTempC ?? 3.9),
-      minutesSinceMilkingEnd: Number(body.minutesSinceMilkingEnd ?? 130),
-      somaticCellCountPerMl: Number(body.somaticCellCountPerMl ?? 120_000),
-      totalBacterialCountPerMl: Number(body.totalBacterialCountPerMl ?? 18_000),
-      freezingPointC: body.freezingPointC !== undefined ? Number(body.freezingPointC) : -0.522,
+      sampledAtIso: body.sampledAtIso,
+      volumeLiters: body.volumeLiters,
+      tankTempC: body.tankTempC,
+      minutesSinceMilkingEnd: body.minutesSinceMilkingEnd,
+      somaticCellCountPerMl: body.somaticCellCountPerMl,
+      totalBacterialCountPerMl: body.totalBacterialCountPerMl,
+      freezingPointC: body.freezingPointC,
       // Always pin server UTC timestamp so callers cannot spoof past/future dates to bypass active TAMG milk withdrawal locks.
       checkedAtIso: new Date().toISOString(),
     })

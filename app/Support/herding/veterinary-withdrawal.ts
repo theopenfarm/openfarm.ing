@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvList, opsKvUpdate } from '../sqlite-kv'
 
 /**
  * Veterinary Medicine & Antibiotic Withdrawal Gate (German TAMG / EU Reg. 2019/6).
@@ -18,6 +18,7 @@ export interface VeterinaryTreatmentRecord {
   herdId: number
   herdName: string
   productName: string
+  activeSubstances?: string[]
   activeSubstance: string
   isAntibiotic: boolean
   treatedHeadCount: number
@@ -33,6 +34,7 @@ export interface VeterinaryTreatmentRecord {
 
 export interface VeterinaryDispatchClearance {
   cleared: boolean
+  unavailable?: boolean
   activity: LivestockDispatchActivity
   herdId: number
   checkedAt: string
@@ -47,7 +49,6 @@ export interface VeterinaryDispatchClearance {
 }
 
 const NS = 'tamg_vet_withdrawals'
-const RETENTION_TTL_SECONDS = 365 * 86_400
 
 function storageKey(farmId: number, herdId: number): string {
   return `${farmId}:${herdId}`
@@ -58,6 +59,7 @@ export function recordVeterinaryTreatment(input: {
   herdId: number
   herdName?: string
   productName: string
+  activeSubstances?: string[]
   activeSubstance?: string
   isAntibiotic?: boolean
   treatedHeadCount: number
@@ -68,21 +70,23 @@ export function recordVeterinaryTreatment(input: {
   meatWithdrawalDays?: number
   vetPrescriptionRef?: string
 }): VeterinaryTreatmentRecord {
-  const adminMs = input.administeredAt && Number.isFinite(Date.parse(input.administeredAt))
-    ? Date.parse(input.administeredAt)
-    : Date.now()
-  const rawTreatmentDays = Number(input.treatmentDays ?? 3)
-  const rawMilkDays = Number(input.milkWithdrawalDays ?? 5)
-  const rawMeatDays = Number(input.meatWithdrawalDays ?? 28)
-  const rawTotalHead = Number(input.totalHerdHeadCount)
-  const rawTreatedHead = Number(input.treatedHeadCount)
-
-  const treatmentDays = Number.isFinite(rawTreatmentDays) && rawTreatmentDays > 0 ? Math.max(1, Math.min(30, Math.floor(rawTreatmentDays))) : 3
+  const adminMs = input.administeredAt == null ? Date.now() : Date.parse(input.administeredAt)
+  const treatmentDays = input.treatmentDays ?? 3
+  const milkDays = input.milkWithdrawalDays ?? 5
+  const meatDays = input.meatWithdrawalDays ?? 28
+  const totalHead = input.totalHerdHeadCount
+  const treatedHead = input.treatedHeadCount
+  if (!Number.isFinite(adminMs) || adminMs > Date.now())
+    throw new RangeError('Administration time must be valid and cannot be in the future.')
+  if (![totalHead, treatedHead, treatmentDays].every(v => Number.isSafeInteger(v) && v > 0) || treatedHead > totalHead)
+    throw new RangeError('Supply whole positive treatment days and head counts within the herd size.')
+  if (![milkDays, meatDays].every(v => Number.isFinite(v) && v >= 0))
+    throw new RangeError('Withdrawal periods must be finite and non-negative.')
   const endTreatmentMs = adminMs + treatmentDays * 86_400_000
-  const milkDays = Number.isFinite(rawMilkDays) && rawMilkDays >= 0 ? Math.min(90, rawMilkDays) : 5
-  const meatDays = Number.isFinite(rawMeatDays) && rawMeatDays >= 0 ? Math.min(180, rawMeatDays) : 28
-  const totalHead = Number.isFinite(rawTotalHead) && rawTotalHead >= 1 ? Math.floor(rawTotalHead) : 1
-  const treatedHead = Number.isFinite(rawTreatedHead) && rawTreatedHead >= 1 ? Math.min(totalHead, Math.floor(rawTreatedHead)) : 1
+  const substances = input.activeSubstances ?? [input.activeSubstance ?? 'Unspecified']
+  if (!Array.isArray(substances) || !substances.length || substances.some(v => typeof v !== 'string' || !v.trim())
+    || new Set(substances.map(v => v.trim().toLowerCase())).size !== substances.length)
+    throw new RangeError('Supply distinct, named active substances.')
 
   const record: VeterinaryTreatmentRecord = {
     id: `vet-${input.farmId}-${input.herdId}-${adminMs}-${randomBytes(2).toString('hex')}`,
@@ -90,7 +94,8 @@ export function recordVeterinaryTreatment(input: {
     herdId: input.herdId,
     herdName: (input.herdName ?? `Herd ${input.herdId}`).trim().slice(0, 120),
     productName: input.productName.trim().slice(0, 120),
-    activeSubstance: (input.activeSubstance ?? 'Unspecified').trim().slice(0, 120),
+    activeSubstances: substances.map(v => v.trim()),
+    activeSubstance: substances.join(', '),
     isAntibiotic: input.isAntibiotic !== false,
     treatedHeadCount: treatedHead,
     totalHerdHeadCount: totalHead,
@@ -104,26 +109,19 @@ export function recordVeterinaryTreatment(input: {
   }
 
   const key = storageKey(input.farmId, input.herdId)
-  const existing = opsKvGet<VeterinaryTreatmentRecord[]>(NS, key) ?? []
-  const nowMs = Date.now()
-  const isActiveOrCorrupt = (r: VeterinaryTreatmentRecord): boolean => {
-    const m = Date.parse(r.milkClearedAt)
-    const f = Date.parse(r.meatClearedAt)
-    return !Number.isFinite(m) || !Number.isFinite(f) || m > nowMs || f > nowMs
-  }
-  // Never evict active statutory withdrawal periods when pruning historical records past 50 entries.
-  const active = existing.filter(isActiveOrCorrupt)
-  const expired = existing.filter(r => !isActiveOrCorrupt(r)).slice(-Math.max(10, 50 - active.length))
-  opsKvSet(NS, key, [...expired, ...active, record], RETENTION_TTL_SECONDS)
-  return record
+  return opsKvUpdate<VeterinaryTreatmentRecord[], VeterinaryTreatmentRecord>(NS, key, (current) => {
+    if (current && !Array.isArray(current))
+      throw new Error('Invalid treatment ledger.')
+    return { value: [...(current ?? []), record], result: record }
+  })
 }
 
 export function listVeterinaryTreatments(farmId: number, herdId?: number): VeterinaryTreatmentRecord[] {
   if (herdId !== undefined)
-    return opsKvGet<VeterinaryTreatmentRecord[]>(NS, storageKey(farmId, herdId)) ?? []
+    return opsKvGet<VeterinaryTreatmentRecord[]>(NS, storageKey(farmId, herdId), Date.now(), true) ?? []
   const prefix = `${farmId}:`
   const out: VeterinaryTreatmentRecord[] = []
-  for (const row of opsKvList<VeterinaryTreatmentRecord[]>(NS)) {
+  for (const row of opsKvList<VeterinaryTreatmentRecord[]>(NS, Date.now(), true)) {
     if (row.key.startsWith(prefix))
       out.push(...row.value)
   }
@@ -145,7 +143,7 @@ export function computeHalfYearTherapyFrequency(
   })
   if (recent.length === 0)
     return 0
-  const totalAnimalDays = recent.reduce((sum, r) => sum + r.treatedHeadCount * r.treatmentDays, 0)
+  const totalAnimalDays = recent.reduce((sum, r) => sum + r.treatedHeadCount * r.treatmentDays * (r.activeSubstances?.length ?? 1), 0)
   const avgHerdSize = recent.reduce((sum, r) => sum + r.totalHerdHeadCount, 0) / recent.length
   return Number((totalAnimalDays / Math.max(1, avgHerdSize)).toFixed(2))
 }
@@ -175,11 +173,24 @@ export function checkVeterinaryDispatchClearance(
     }
   }
   const checkMs = parsedMs
-  const records = listVeterinaryTreatments(farmId, herdId)
+  let records: VeterinaryTreatmentRecord[]
+  try {
+    records = listVeterinaryTreatments(farmId, herdId)
+    if (!Array.isArray(records) || records.some(r => r?.farmId !== farmId || r.herdId !== herdId || !Number.isFinite(Date.parse(r.administeredAt))))
+      throw new Error('Inconsistent treatment ledger.')
+  }
+  catch {
+    return {
+      cleared: false, unavailable: true, activity, herdId, checkedAt: atIso, blockedUntil: null,
+      remainingDays: 0, activeTreatments: [], halfYearTherapyFrequency: 0,
+    }
+  }
   const activeTreatments: VeterinaryDispatchClearance['activeTreatments'] = []
   let latestMs = 0
 
   for (const rec of records) {
+    if (Date.parse(rec.administeredAt) > checkMs)
+      continue
     const expIso = activity === 'milk_delivery' ? rec.milkClearedAt : rec.meatClearedAt
     const expMs = Date.parse(expIso)
     if (!Number.isFinite(expMs)) {
