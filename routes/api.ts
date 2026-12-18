@@ -65,6 +65,13 @@ import {
   MycotoxinGuardAction,
   WeedThresholdAction,
 } from '../app/Actions/Agronomy/Wave14AgronomyAction'
+import {
+  CsaFarmBoxAction,
+  HopsTrellisAction,
+  LandValuationAction,
+  RainwaterHarvestAction,
+  SugarBeetClampAction,
+} from '../app/Actions/Agronomy/Wave15AgronomyAction'
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
@@ -127,6 +134,15 @@ import {
   PumpHydraulicsAction,
   SwineWelfareAction,
 } from '../app/Actions/Fleet/Wave14SecurityOpsAction'
+import {
+  AbacEvaluateAction,
+  EquineWelfareAction,
+  KeyTransparencyAppendAction,
+  KeyTransparencyListAction,
+  MilkingRobotAction,
+  ShamirEscrowAction,
+  TractorBallastAction,
+} from '../app/Actions/Fleet/Wave15SecurityOpsAction'
 import { HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
 import { AlertRoutingUpdateAction, HoldingStreamAction, WebhookCreateAction, WebhookIndexAction, WebhookTestAction } from '../app/Actions/Integrations/WebhookManageAction'
 import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
@@ -270,8 +286,8 @@ route.post('/dashboard/detection', 'Actions/Dashboard/DetectionResolveAction').s
 route.post('/dashboard/detections/bulk', DetectionBulkAction).skipCsrf()
 route.get('/dashboard/detections/export', DetectionExportAction).rateLimit(60, 'minute')
 route.post('/dashboard/fields', FieldCreateAction).skipCsrf()
-route.post('/dashboard/fields/{id}', FieldUpdateAction).skipCsrf()
 route.post('/dashboard/fields/import-geo', FieldGeoImportAction).skipCsrf()
+route.post('/dashboard/fields/{id}', FieldUpdateAction).skipCsrf()
 route.post('/dashboard/herds', HerdCreateAction).skipCsrf()
 route.post('/dashboard/herds/{id}', HerdUpdateAction).skipCsrf()
 route.get('/herding/register-export', HerdRegisterExportAction).rateLimit(60, 'minute')
@@ -490,6 +506,22 @@ route.post('/security/network-threat', NetworkThreatCheckAction).skipCsrf()
 route.post('/security/edge-entitlements', EdgeEntitlementAction).skipCsrf()
 route.post('/security/commit-reveal', CommitRevealAction).skipCsrf()
 route.post('/security/insurance-actuarial', InsuranceActuarialAction).skipCsrf()
+
+// Wave 15: Hops trellis wind-load, sugar-beet clamp frost, rainwater harvesting,
+// SoLaWi CSA farm-box, Bodenpunkte land valuation, BMEL equine welfare, AMS milking robot,
+// tractor axle ballast, GF(256) Shamir escrow, Key Transparency log, and ABAC policy guard.
+route.post('/agronomy/hops-trellis', HopsTrellisAction).skipCsrf()
+route.post('/agronomy/sugar-beet', SugarBeetClampAction).skipCsrf()
+route.post('/agronomy/rainwater-harvest', RainwaterHarvestAction).skipCsrf()
+route.post('/agronomy/csa-farmbox', CsaFarmBoxAction).skipCsrf()
+route.post('/agronomy/land-valuation', LandValuationAction).skipCsrf()
+route.post('/herding/equine-welfare', EquineWelfareAction).skipCsrf()
+route.post('/herding/milking-robot', MilkingRobotAction).skipCsrf()
+route.post('/fleet/tractor-ballast', TractorBallastAction).skipCsrf()
+route.post('/security/shamir-escrow', ShamirEscrowAction).skipCsrf()
+route.get('/security/key-transparency', KeyTransparencyListAction).rateLimit(60, 'minute')
+route.post('/security/key-transparency', KeyTransparencyAppendAction).skipCsrf()
+route.post('/security/abac-evaluate', AbacEvaluateAction).skipCsrf()
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The

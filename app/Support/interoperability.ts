@@ -126,15 +126,7 @@ export function buildHoldingCalendarIcs(farmName: string, events: readonly Calen
 }
 
 export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<string, unknown> {
-  return {
-    openapi: '3.1.0',
-    info: {
-      title: 'Open Farming HTTP API',
-      version: '1.0.0',
-      description: 'Public agronomy catalog, signed ISOXML prescriptions, autonomous herding, farm & cyber-physical security, Kitzrettung wildlife rescue, and compliance exports.',
-    },
-    servers: [{ url: baseUrl }],
-    paths: {
+  const rawPaths: Record<string, Record<string, { summary: string, public?: boolean }>> = {
       '/api/features': { get: { summary: 'List all 21 capabilities (ETag cached)' } },
       '/api/features/{slug}': { get: { summary: 'Get one capability with related use cases' } },
       '/api/use-cases': { get: { summary: 'List all 16 agricultural use cases' } },
@@ -287,6 +279,17 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/security/edge-entitlements': { post: { summary: 'Sign or verify offline Ed25519 hardware-bound drone and dock capability tokens' } },
       '/api/security/commit-reveal': { post: { summary: 'Lock a SHA-256 commitment or verify reveal for mission plans and sealed bids' } },
       '/api/security/insurance-actuarial': { post: { summary: 'Compute Cyber-Physical Insurance Resilience Score (0-100), grade, and Merkle root' } },
+      '/api/agronomy/hops-trellis': { post: { summary: 'Evaluate hop-garden trellis wind-load safety, downy mildew, and drift buffer' } },
+      '/api/agronomy/sugar-beet': { post: { summary: 'Evaluate Ruebenmiete beet clamp respiration loss, fleece frost trigger, and truckloads' } },
+      '/api/agronomy/rainwater-harvest': { post: { summary: 'Size roof rainwater harvesting catchment, first-flush diverter, and cistern autonomy' } },
+      '/api/agronomy/csa-farmbox': { post: { summary: 'Balance SoLaWi/CSA farm-box subscriber allocations, cold-pack autonomy, and margin' } },
+      '/api/agronomy/land-valuation': { post: { summary: 'Compute German Bodenpunkte agricultural land valuation and Pachtobergrenze rent cap' } },
+      '/api/herding/equine-welfare': { post: { summary: 'Verify BMEL equine stall sizing, pasture fructan laminitis risk, ragwort, and FEC deworming' } },
+      '/api/herding/milking-robot': { post: { summary: 'Evaluate AMS milking robot saturation, quarter mastitis conductivity, and fetch-cow alerts' } },
+      '/api/fleet/tractor-ballast': { post: { summary: 'Optimize 4WD tractor static front/rear weight split, ballast kg, and diesel savings' } },
+      '/api/security/shamir-escrow': { post: { summary: 'Split or reconstruct holding recovery seeds with GF(256) Shamir Secret Sharing' } },
+      '/api/security/key-transparency': { get: { summary: 'Verify append-only holding Key Transparency log against equivocation' }, post: { summary: 'Append edge device public-key registration, rotation, or revocation' } },
+      '/api/security/abac-evaluate': { post: { summary: 'Evaluate explicit-deny holding ABAC policy and validate safe redirect URLs' } },
       '/api/fleet/blackbox': { get: { summary: 'List EASA AMC1 UAS.SPEC.050 flight black-box records' }, post: { summary: 'Ingest post-flight black-box telemetry and detect hardware anomalies' } },
       '/api/security/regional-advisory': { get: { summary: 'Query anonymized 5 km geohashed regional predator, theft, and blight advisories' }, post: { summary: 'Publish an anonymized 5 km geohashed Rural Watch advisory (zero PII)' } },
       '/api/portfolio/summary': { get: { summary: 'Cooperative multi-holding rollup across owned and delegated holdings' } },
@@ -327,6 +330,96 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/auth/sign-out': { post: { summary: 'Sign out and revoke session cookies/tokens' } },
       '/api/auth/{provider}/redirect': { get: { summary: 'Start Google or Apple OAuth sign-in' } },
       '/api/auth/{provider}/callback': { get: { summary: 'Complete OAuth callback' }, post: { summary: 'Complete Apple form_post callback' } },
+    }
+
+  const publicPrefixes = [
+    '/api/features',
+    '/api/use-cases',
+    '/api/field-report',
+    '/api/openapi.json',
+    '/api/sdk/',
+    '/api/demo-requests',
+    '/api/email/subscribe',
+    '/api/health/live',
+    '/api/health/ready',
+    '/api/auth/',
+    '/api/wildlife/rescue/',
+    '/api/security/emergency-pass/',
+    '/api/security/devices/enroll',
+  ]
+
+  const isPublicPath = (p: string): boolean =>
+    publicPrefixes.some(prefix => p === prefix || p.startsWith(prefix))
+
+  const paths: Record<string, Record<string, unknown>> = {}
+  for (const [pathKey, methods] of Object.entries(rawPaths)) {
+    const paramNames = [...pathKey.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map(m => m[1]!)
+    const pathParameters = paramNames.map(name => ({
+      name,
+      in: 'path',
+      required: true,
+      schema: { type: 'string' },
+    }))
+    const publicEndpoint = isPublicPath(pathKey)
+    const enrichedMethods: Record<string, unknown> = {}
+
+    for (const [method, meta] of Object.entries(methods)) {
+      const m = method.toLowerCase()
+      const responses: Record<string, { description: string }> = {
+        200: { description: 'Successful response' },
+      }
+      if (!publicEndpoint) {
+        responses[401] = { description: 'Authentication required' }
+        responses[403] = { description: 'Insufficient holding or scope permissions' }
+      }
+      if (m === 'post' || m === 'put' || m === 'patch')
+        responses[422] = { description: 'Validation error' }
+      if (paramNames.length > 0)
+        responses[404] = { description: 'Resource not found' }
+
+      const op: Record<string, unknown> = {
+        summary: meta.summary,
+        responses,
+        security: publicEndpoint
+          ? []
+          : [{ bearerAuth: [] }, { apiKeyAuth: [] }, { cookieAuth: [] }],
+      }
+      if (pathParameters.length > 0)
+        op.parameters = pathParameters
+      enrichedMethods[m] = op
+    }
+    paths[pathKey] = enrichedMethods
+  }
+
+  return {
+    openapi: '3.1.0',
+    info: {
+      title: 'Open Farming HTTP API',
+      version: '1.0.0',
+      description: 'Public agronomy catalog, signed ISOXML prescriptions, autonomous herding, farm and cyber-physical security, Kitzrettung wildlife rescue, and compliance exports.',
     },
+    servers: [{ url: baseUrl }],
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: 'http',
+          scheme: 'bearer',
+          description: 'Scoped machine API key (`of_live_...`) or native desktop/mobile Bearer session token.',
+        },
+        apiKeyAuth: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'X-API-Key',
+          description: 'Scoped machine API key (`of_live_...`) passed via X-API-Key header.',
+        },
+        cookieAuth: {
+          type: 'apiKey',
+          in: 'cookie',
+          name: 'openfarming_session',
+          description: 'SameSite=Lax farmer web session cookie.',
+        },
+      },
+    },
+    paths,
   }
 }
