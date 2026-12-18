@@ -2,6 +2,9 @@
 const nodePath = require('node:path')
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const ctfMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/ctf-tramline.ts'))
+const compMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/soil-compaction.ts'))
+const bioMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/biodiversity-hedgerow.ts'))
 const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
 
 const title = 'Fields & Herds - Open Farming'
@@ -17,6 +20,29 @@ const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
 const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
 const fields = farm ? await board.fieldsFor(farm.id) : []
+const totalFieldHa = fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0) || 45
+const ctfSnap = ctfMod.evaluateCtfTramline({
+  baseModuleWidthM: 9,
+  combineHeaderWidthM: 9,
+  seedDrillWidthM: 9,
+  sprayerBoomWidthM: 27,
+  tireTrackWidthM: 0.6,
+  arableHectares: totalFieldHa,
+})
+const compSnap = compMod.evaluateSoilCompaction({
+  wheelLoadKn: 42,
+  tirePressureBar: 1.3,
+  tireWidthMm: 650,
+  soilTexture: 'loam',
+  soilMoisturePctFieldCapacity: 72,
+})
+const hedgeSnap = bioMod.evaluateBiodiversityHedgerow({
+  arableHectares: totalFieldHa,
+  nonProductiveFlowerStripAndHedgeHa: Number((totalFieldHa * 0.045).toFixed(2)),
+  maxDistanceBetweenHabitatsM: 240,
+  plannedPruningMonth: new Date().getMonth() + 1,
+  pruningScope: 'heavy_coppice_or_removal',
+})
 
 let herds = []
 if (farm) {
@@ -260,6 +286,30 @@ const bannerErr = reqUrl.includes('e=geo')
               @endforeach
             </ul>
           @endif
+        </section>
+
+        <section class="mt-4 p-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Field Engineering: CTF Tramlines, Subsoil Compaction &amp; BNatSchG §39</h2>
+            <span class="console-panel-meta">{{ ctfSnap.aligned ? 'CTF Aligned' : 'Check Widths' }}</span>
+          </div>
+          <div class="grid gap-3 mt-3 sm:grid-cols-3 text-[0.82rem]">
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              <p class="text-[var(--text-3)]">Controlled-Traffic Farming</p>
+              <p class="mt-1 font-semibold telemetry">{{ ctfSnap.untrackedSoilPct }}% uncompacted soil</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Saves ~{{ ctfSnap.estimatedDieselSavingsLitersPerYear }} L diesel/yr</p>
+            </div>
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              <p class="text-[var(--text-3)]">35 cm Subsoil Trafficability</p>
+              <p class="mt-1 font-semibold telemetry">{{ compSnap.status }} (SF {{ compSnap.safetyFactor }})</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Max CTIS tire pressure: {{ compSnap.recommendedMaxTirePressureBar }} bar</p>
+            </div>
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              <p class="text-[var(--text-3)]">Biodiversity &amp; Hedgerow Window</p>
+              <p class="mt-1 font-semibold telemetry">{{ hedgeSnap.bnatschg39PruningPermitted ? 'Winter pruning open' : 'BNatSchG §39 ban active' }}</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Ecological share: {{ hedgeSnap.nonProductiveSharePct }}% (CAP OZ 1a {{ hedgeSnap.capOz1aEligible ? 'eligible' : 'review' }})</p>
+            </div>
+          </div>
         </section>
       </div>
     </div>

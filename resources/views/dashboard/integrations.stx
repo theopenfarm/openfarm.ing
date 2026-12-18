@@ -281,6 +281,40 @@ async function copyRevealedSecret() {
             </ul>
           </section>
         @endif
+
+        <section class="mt-4 p-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Protocol Security, EU CRA SBOM &amp; Auto-Generated SDK</h2>
+            <span class="console-panel-meta">RFC 9421 · RFC 9449 · CycloneDX 1.5</span>
+          </div>
+          <div class="grid gap-3 mt-3 sm:grid-cols-2 lg:grid-cols-4 text-[0.82rem]">
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              <p class="text-[var(--text-3)]">Outbound Webhooks</p>
+              <p class="mt-1 font-semibold telemetry">RFC 9421 + Content-Digest</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">DNS-rebinding &amp; redirect SSRF guarded</p>
+            </div>
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              <p class="text-[var(--text-3)]">Sender-Constrained Tokens</p>
+              <p class="mt-1 font-semibold telemetry">RFC 9449 Ed25519 DPoP</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">SQLite jti replay guard + Bloom revocation</p>
+            </div>
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              <p class="text-[var(--text-3)]">Supply Chain &amp; CRA</p>
+              <p class="mt-1 font-semibold telemetry">CycloneDX 1.5 + SLSA v1.0</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Ed25519 build provenance &amp; FIM baseline</p>
+            </div>
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              <p class="text-[var(--text-3)]">Typed Client SDK</p>
+              <p class="mt-1 font-semibold telemetry">OpenAPI 3.1 Parity</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Zero-dependency TypeScript client</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <a href="/api/sdk/typescript" data-stx-no-router download class="capability-button">Download TypeScript SDK</a>
+            <a href="/api/openapi.json" data-stx-no-router class="capability-button">OpenAPI 3.1 JSON</a>
+            <a href="/api/security/sbom" data-stx-no-router class="capability-button">CycloneDX 1.5 SBOM</a>
+          </div>
+        </section>
       </div>
     </div>
   </section>
