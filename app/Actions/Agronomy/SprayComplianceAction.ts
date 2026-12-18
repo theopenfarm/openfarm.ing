@@ -1,11 +1,9 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import Field from '../../Models/Field'
-import Mission from '../../Models/Mission'
-import TreatmentMap from '../../Models/TreatmentMap'
+import { approvePrescription, confirmNitrogen, confirmSpray, sprayJournal } from '../../Support/agronomy/applications'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { planMultiSortieMission } from '../../Support/agronomy/mission-planner'
 import {
-  buildSprayJournal,
   evaluateBeeProtectionGate,
   evaluateDeltaTSprayWindow,
 } from '../../Support/agronomy/spray-compliance'
@@ -32,55 +30,14 @@ export const SprayJournalAction = new Action({
     if (!farm?.id)
       return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 
-    let fields: any[] = []
-    let missions: any[] = []
-    let maps: any[] = []
+    let journal
     try {
-      fields = await Field.where('farm_id', farm.id).get() as any[]
+      journal = await sprayJournal(Number(farm.id), farm.name, request.get('from') as string, request.get('until') as string)
     }
-    catch {}
-    try {
-      missions = await Mission.where('farm_id', farm.id).orderByDesc('id').get() as any[]
+    catch (error) {
+      return Response.json({ ok: false, message: error instanceof RangeError ? error.message : 'Application history unavailable.' },
+        { status: error instanceof RangeError ? 422 : 503, headers: PRIVATE_JSON })
     }
-    catch {}
-    const missionIds = missions.map(m => Number(m.id)).filter(id => Number.isSafeInteger(id) && id > 0)
-    if (missionIds.length > 0) {
-      try {
-        maps = await TreatmentMap.whereIn('mission_id', missionIds).get() as any[]
-      }
-      catch {}
-    }
-    const fieldMap = new Map(fields.map(f => [Number(f.id), f]))
-    const mapByMission = new Map(maps.map(tm => [Number(tm.mission_id), tm]))
-
-    const sprayPurposes = new Set(['targeted-weed-control', 'precision-fertilisation', 'plant-disease-detection'])
-    const entries = missions
-      .filter(m => String(m.status) === 'complete' && sprayPurposes.has(String(m.purpose ?? '')))
-      .slice(0, 200)
-      .map((m) => {
-        const fld = fieldMap.get(Number(m.field_id))
-        const tm = mapByMission.get(Number(m.id))
-        const appliedIso = String(m.flown_at ?? m.updated_at ?? m.created_at ?? new Date().toISOString())
-        const retain = new Date(new Date(appliedIso).getTime() + 3 * 365 * 86_400_000).toISOString().slice(0, 10)
-        return {
-          entryId: `SPR-${farm.id}-${m.id}`,
-          appliedAt: appliedIso,
-          fieldName: String(fld?.name ?? `Field ${m.field_id}`),
-          crop: String(fld?.crop ?? 'Arable'),
-          treatedHectares: Number(tm?.treated_hectares ?? m.hectares_covered ?? fld?.hectares ?? 0),
-          productName: String(m.purpose) === 'precision-fertilisation' ? 'Variable-rate KAS 27%' : 'Targeted spot herbicide (BVL registered)',
-          bvlRegistrationNo: String(m.purpose) === 'precision-fertilisation' ? 'DÜV-N-27' : 'BVL-008412-00',
-          rateLPerHa: String(m.purpose) === 'precision-fertilisation' ? 55 : 1.2,
-          beeClass: 'B4' as const,
-          operatorCertificateId: `SKN-DE-${farmer.id}`,
-          windSpeedMs: 2.8,
-          deltaTC: 4.6,
-          waterwayBufferM: 15,
-          retainUntil: retain,
-        }
-      })
-
-    const journal = buildSprayJournal(farm.name, entries)
     if (String(request.get('format') ?? 'json').toLowerCase() === 'csv') {
       return new Response(journal.csv, {
         status: 200,
@@ -129,8 +86,11 @@ export const WeatherWindowAction = new Action({
           beeClass: body.beeClass,
           cropFloweringOrHoneydew: Boolean(body.cropFloweringOrHoneydew),
           floweringWeedsInField: Boolean(body.floweringWeedsInField),
-          localHour24: Number(body.localHour24 ?? new Date().getHours()),
-          isAfterEveningBeeFlight: body.isAfterEveningBeeFlight !== undefined ? Boolean(body.isAfterEveningBeeFlight) : undefined,
+          localHour24: body.localHour24,
+          isAfterEveningBeeFlight: body.isAfterEveningBeeFlight,
+          sunsetHourLocal24: body.sunsetHourLocal24,
+          tankMixContainsPyrethroid: body.tankMixContainsPyrethroid,
+          tankMixContainsAzoleFungicide: body.tankMixContainsAzoleFungicide,
         })
       : null
 
@@ -157,7 +117,10 @@ export const MissionSplitAction = new Action({
     if (!Number.isFinite(treatedHectares) || treatedHectares <= 0)
       return Response.json({ ok: false, message: 'Provide positive treatedHectares.' }, { status: 422 })
 
-    const plan = planMultiSortieMission({
+    let plan
+    try {
+      plan = planMultiSortieMission({
+      returnMinutes: body.returnMinutes === undefined ? undefined : Number(body.returnMinutes),
       fieldName: String(body.fieldName ?? request.get('field_name') ?? 'Field Parcel'),
       treatedHectares,
       applicationRateLPerHa: Number(body.applicationRateLPerHa ?? 20),
@@ -168,6 +131,12 @@ export const MissionSplitAction = new Action({
       refillTurnaroundMinutes: body.refillTurnaroundMinutes !== undefined ? Number(body.refillTurnaroundMinutes) : undefined,
     })
 
+    }
+    catch (error) {
+      if (!(error instanceof RangeError))
+        throw error
+      return Response.json({ ok: false, message: error.message }, { status: 422 })
+    }
     return Response.json({ ok: true, data: plan })
   },
 })
@@ -196,3 +165,36 @@ export const DockEnergyAction = new Action({
 })
 
 export default SprayJournalAction
+
+export const PrescriptionEvidenceAction = new Action({
+  name: 'PrescriptionEvidenceAction',
+  description: 'Approve a surveyed prescription or confirm a physical spray application',
+  method: 'POST',
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('prescription-evidence', 40).per('minute')
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return new Response(null, { status: 401, headers: PRIVATE_JSON })
+    const data = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+    const farmId = holdingId(data.farmId)
+    const fieldId = holdingId(data.fieldId)
+    const mapId = holdingId(data.mapId)
+    if (!farmId || !fieldId || !mapId || !['approve', 'confirm', 'confirmNitrogen'].includes(data.intent))
+      return Response.json({ ok: false, message: 'Supply holding, field, map and intent.' }, { status: 422, headers: PRIVATE_JSON })
+    const farm = await farmFor(Number(farmer.id), farmId)
+    if (Number(farm?.id) !== farmId)
+      return new Response(null, { status: 403, headers: PRIVATE_JSON })
+    try {
+      const perform = data.intent === 'approve' ? approvePrescription : data.intent === 'confirmNitrogen' ? confirmNitrogen : confirmSpray
+      const result = await perform(farmId, fieldId, mapId, Number(farmer.id), data)
+      return Response.json({ ok: true, data: result }, { status: 201, headers: PRIVATE_JSON })
+    }
+    catch (error) {
+      if (!(error instanceof RangeError))
+        throw error
+      return Response.json({ ok: false, message: error.message }, { status: 422, headers: PRIVATE_JSON })
+    }
+  },
+})

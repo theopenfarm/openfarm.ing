@@ -1,8 +1,8 @@
 import { Action } from '@stacksjs/actions'
-import Farm from '../../Models/Farm'
+import { approvedPrescription } from '../../Support/agronomy/applications'
 import Field from '../../Models/Field'
 import { generateSignedIsoxmlBundle } from '../../Support/agronomy/isoxml'
-import { fieldReport } from '../../Support/catalog'
+import { computeGeodesicHectares } from '../../Support/geospatial/parcel-import'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
@@ -26,21 +26,24 @@ export default new Action({
     const format = String(request.get('format') ?? 'json').toLowerCase()
 
     if (rawParam === 'demo') {
-      const report = await fieldReport()
+      const strip = (west: number, east: number): [number, number][] => [[west, 48], [east, 48], [east, 48.005], [west, 48.005]]
+      const fieldBoundary = strip(12, 12.008)
       const bundle = generateSignedIsoxmlBundle({
         farmId: 1,
-        farmName: report?.farm ?? 'Hofgut Lindenbach (Sample)',
+        farmName: 'Sample holding',
         fieldId: 1,
-        fieldName: report?.field ?? 'Nordfeld 4',
-        crop: report?.crop ?? 'Winter wheat',
+        fieldName: 'Nitrogen demonstration parcel',
+        fieldBoundary,
+        fieldHectares: computeGeodesicHectares(fieldBoundary),
+        crop: 'Winter wheat',
         productKind: 'nitrogen_fertiliser',
         productName: 'Variable-rate KAS 27% (Sample)',
+        nitrogenFraction: 0.27,
         seasonNitrogenAppliedKgHa: 45,
-        zones: [
-          { zoneId: 'zone-north-high', ratePerHa: 70, unit: 'kg_n_ha', waterwayDistanceM: 18, areaHa: 12.4 },
-          { zoneId: 'zone-center-std', ratePerHa: 55, unit: 'kg_n_ha', waterwayDistanceM: 25, areaHa: 18.2 },
-          { zoneId: 'zone-buffer-zero', ratePerHa: 0, unit: 'kg_n_ha', waterwayDistanceM: 3, areaHa: 1.8 },
-        ],
+        zones: [strip(12, 12.003), strip(12.003, 12.007), strip(12.007, 12.008)].map((polygon, i) => ({
+          zoneId: `sample-${i + 1}`, ratePerHa: [70, 55, 0][i]!, unit: 'kg_n_ha', waterwayDistanceM: [18, 25, 3][i]!,
+          areaHa: computeGeodesicHectares(polygon), polygon,
+        })),
       })
       if (!bundle.ok)
         return Response.json({ ok: false, safety: bundle.safety }, { status: 422 })
@@ -81,21 +84,17 @@ export default new Action({
     if (!field?.id)
       return Response.json({ ok: false, message: 'Field not found on your holding.' }, { status: 404, headers: PRIVATE_HEADERS })
 
-    const farm = await Farm.where('id', Number(field.farm_id)).first() as any
-    const bundle = generateSignedIsoxmlBundle({
-      farmId: Number(field.farm_id),
-      farmName: String(farm?.name ?? 'Open Farming Holding'),
-      fieldId: Number(field.id),
-      fieldName: String(field.name ?? `Field ${field.id}`),
-      crop: String(field.crop ?? 'Arable'),
-      productKind: 'nitrogen_fertiliser',
-      productName: 'Targeted Variable-Rate Prescription',
-      seasonNitrogenAppliedKgHa: 40,
-      zones: [
-        { zoneId: `f${field.id}-core`, ratePerHa: 65, unit: 'kg_n_ha', waterwayDistanceM: 15, areaHa: Math.round(Number(field.hectares ?? 10) * 0.7 * 10) / 10 },
-        { zoneId: `f${field.id}-buffer`, ratePerHa: 0, unit: 'kg_n_ha', waterwayDistanceM: 3, areaHa: Math.round(Number(field.hectares ?? 10) * 0.3 * 10) / 10 },
-      ],
-    })
+    const mapId = holdingId(request.get('map_id'))
+    if (!mapId)
+      return Response.json({ ok: false, message: 'Select an approved map revision.' }, { status: 422, headers: PRIVATE_HEADERS })
+    let approval
+    try {
+      approval = await approvedPrescription(Number(field.farm_id), fieldId, mapId)
+    }
+    catch (error) {
+      return Response.json({ ok: false, message: error instanceof RangeError ? error.message : 'Map unavailable.' }, { status: error instanceof RangeError ? 422 : 503, headers: PRIVATE_HEADERS })
+    }
+    const bundle = generateSignedIsoxmlBundle({ ...approval.prescription, revision: approval.revision })
 
     if (!bundle.ok)
       return Response.json({ ok: false, safety: bundle.safety }, { status: 422, headers: PRIVATE_HEADERS })

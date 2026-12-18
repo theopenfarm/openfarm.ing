@@ -1,3 +1,5 @@
+import { approvedPrescription } from '../../Support/agronomy/applications'
+import { canonicalJson } from '../../Support/security/privacy'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import type { PrescriptionSafetyInput } from '../../Support/agronomy/prescriptions'
@@ -40,31 +42,49 @@ export default new Action({
       return Response.json({ ok: false, message: 'Holding out of scope.' }, { status: 403, headers: PRIVATE_JSON })
 
     const rawZones = request.get('zones')
-    const zones = Array.isArray(rawZones) ? rawZones.slice(0, 200) : []
+    if (!Array.isArray(rawZones) || !rawZones.length || rawZones.length > 200)
+      return Response.json({ ok: false, message: 'Submit between 1 and 200 zones.' }, { status: 422, headers: PRIVATE_JSON })
+    const fieldId = holdingId(request.get('field_id'))
+    const mapId = holdingId(request.get('map_id'))
+    if (!fieldId || !mapId)
+      return Response.json({ ok: false, message: 'Select a field and approved map.' }, { status: 422, headers: PRIVATE_JSON })
+    let approved
+    try {
+      approved = await approvedPrescription(requestedFarmId, fieldId, mapId)
+    }
+    catch (error) {
+      return Response.json({ ok: false, message: error instanceof RangeError ? error.message : 'Map unavailable.' }, { status: error instanceof RangeError ? 422 : 503, headers: PRIVATE_JSON })
+    }
+    const zones = rawZones
     const rawHopper = request.get('hopper_payload_kg')
     const rawSeasonN = request.get('season_nitrogen_applied_kg_ha')
     const rawDelivery = request.get('delivery_mode')
 
     const input: PrescriptionSafetyInput = {
       farmId: requestedFarmId,
-      fieldId: holdingId(request.get('field_id')) ?? 0,
+      fieldId,
       productKind: String(request.get('product_kind') ?? 'nitrogen_fertiliser') as PrescriptionSafetyInput['productKind'],
       productName: String(request.get('product_name') ?? 'Unnamed product').slice(0, 120),
       deliveryMode: (rawDelivery !== undefined && rawDelivery !== null && rawDelivery !== '' ? String(rawDelivery) : 'tractor_isobus') as PrescriptionSafetyInput['deliveryMode'],
       aerialSprayExemptionRef: request.get('aerial_spray_exemption_ref') ? String(request.get('aerial_spray_exemption_ref')) : null,
       hopperPayloadKg: rawHopper !== undefined && rawHopper !== null && rawHopper !== '' ? Number(rawHopper) : undefined,
-      seasonNitrogenAppliedKgHa: rawSeasonN !== undefined && rawSeasonN !== null && rawSeasonN !== '' ? Number(rawSeasonN) : 0,
+      seasonNitrogenAppliedKgHa: rawSeasonN !== undefined && rawSeasonN !== null && rawSeasonN !== '' ? Number(rawSeasonN) : approved.prescription.seasonNitrogenAppliedKgHa,
       zones: zones as PrescriptionSafetyInput['zones'],
     }
 
+    const p = approved.prescription
+    if (canonicalJson(input.zones) !== canonicalJson(p.zones) || input.productKind !== p.productKind
+      || input.productName !== p.productName || input.deliveryMode !== p.deliveryMode
+      || input.seasonNitrogenAppliedKgHa !== p.seasonNitrogenAppliedKgHa)
+      return Response.json({ ok: false, message: 'Inputs differ from the approved revision.' }, { status: 422, headers: PRIVATE_JSON })
     const safety = validateAgronomicSafetyClamps(input)
     const canConfig = request.get('can_bus') as { busName?: string, txHardwareDisabled?: boolean, optoIsolated?: boolean, allowClass3Write?: boolean } | undefined
     const canDiode = canConfig
       ? validateCanTelemetryDiode({
           busName: String(canConfig.busName ?? 'ISOBUS-1'),
-          txHardwareDisabled: Boolean(canConfig.txHardwareDisabled),
-          optoIsolated: Boolean(canConfig.optoIsolated),
-          allowClass3Write: Boolean(canConfig.allowClass3Write),
+          txHardwareDisabled: canConfig.txHardwareDisabled === true,
+          optoIsolated: canConfig.optoIsolated === true,
+          allowClass3Write: canConfig.allowClass3Write !== false,
         })
       : null
 
