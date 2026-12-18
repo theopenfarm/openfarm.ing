@@ -1940,7 +1940,7 @@ html.dark .tech-diagram .td-label-muted {
   pointer-events: none;
 }
 
-.herd-animal-selected-halo {
+.herd-selected-halo {
   fill: none;
   stroke: var(--accent);
   stroke-width: 0.004;

@@ -328,7 +328,7 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     )
   }
 
-  parts.push('<circle class="herd-animal-selected-halo" data-selected-halo="1" cx="0" cy="0" r="0.015" opacity="0"/>')
+  parts.push('<circle class="herd-selected-halo" data-selected-halo="1" cx="0" cy="0" r="0.015" opacity="0"/>')
   parts.push('</g>')
 
   // Optional cooperative wingman aircraft, flight trail, and Brace escape-cone overlay.
