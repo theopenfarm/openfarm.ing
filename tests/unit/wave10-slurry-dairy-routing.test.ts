@@ -1,0 +1,274 @@
+import { describe, expect, it } from 'bun:test'
+import { createHash, generateKeyPairSync } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import {
+  CropRotationAction,
+  DairyTankPickupAction,
+  GrainDryingAction,
+  SilageBiogasAction,
+  SlurrySpreadingAction,
+} from '../../app/Actions/Agronomy/Wave10AgronomyAction'
+import {
+  FarmGovernanceAction,
+  FirmwareAttestAction,
+  MachineryEfficiencyAction,
+  SwarmRouteAction,
+} from '../../app/Actions/Fleet/Wave10FleetSecurityAction'
+import { inspectSqliteDbStats } from '../../app/Commands/DbStats'
+import { evaluateCropRotation } from '../../app/Support/agronomy/crop-rotation'
+import { calculateGrainDrying } from '../../app/Support/agronomy/grain-drying'
+import { evaluateSilageAndBiogas } from '../../app/Support/agronomy/silage-biogas'
+import { evaluateSlurrySpreadingGate } from '../../app/Support/agronomy/slurry-spreading'
+import { evaluateMachineryEfficiency } from '../../app/Support/fleet/machinery-efficiency'
+import { planSwarmFieldRoute } from '../../app/Support/fleet/swarm-router'
+import { evaluateDairyTankPickup } from '../../app/Support/herding/dairy-tank'
+import { recordVeterinaryTreatment } from '../../app/Support/herding/veterinary-withdrawal'
+import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
+import { evaluateFarmGovernance } from '../../app/Support/security/farm-governance'
+import { signEdgeFirmwareManifest, verifyEdgeFirmwarePreTakeoff } from '../../app/Support/security/firmware-guard'
+import { resolveApiKeyAccess } from '../../app/Support/session'
+import { configureOperationalStorePath } from '../../app/Support/sqlite-kv'
+
+function makeMockRequest(opts: {
+  headers?: Record<string, string>
+  query?: Record<string, string | number>
+  jsonBody?: Record<string, unknown>
+} = {}): any {
+  const headers = new Headers(opts.headers ?? {})
+  const q = opts.query ?? {}
+  return {
+    headers,
+    url: 'https://openfarm.ing/api/test',
+    jsonBody: opts.jsonBody ?? {},
+    get: (key: string) => q[key],
+  }
+}
+
+describe('Wave 10: Persistent API Key Quotas, DueV §6 Slurry, Dairy Tank, Rotation, Drying & Silage', () => {
+  it('persists scoped API key sliding-window rate quotas across SQLite close/reopen and reports db:stats', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'openfarm-w10-'))
+    const dbFile = join(dir, 'ops.sqlite')
+    try {
+      configureOperationalStorePath(dbFile)
+      const key = createFarmApiKey({ farmId: 1001, userId: 1, label: 'Quota Key', scopes: ['fleet:read'] })
+      const req = { headers: new Headers({ Authorization: `Bearer ${key.plaintext}` }) }
+
+      expect(resolveApiKeyAccess(req, 'fleet:read', 2).valid).toBe(true)
+      expect(resolveApiKeyAccess(req, 'fleet:read', 2).valid).toBe(true)
+
+      // Simulate restart by reopening the same SQLite database.
+      configureOperationalStorePath(dbFile)
+      const third = resolveApiKeyAccess(req, 'fleet:read', 2)
+      expect(third.valid).toBe(false)
+      expect(third.status).toBe(429)
+      expect(third.quotaHeaders['Retry-After']).toBeDefined()
+
+      const stats = inspectSqliteDbStats(dbFile)
+      expect(stats.dbBytes).toBeGreaterThan(0)
+      expect(stats.kvNamespaces.length).toBeGreaterThanOrEqual(1)
+    }
+    finally {
+      configureOperationalStorePath(null)
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('enforces DueV §6 slurry Sperrfrist + 1h bare-arable incorporation and couples dairy pickup to TAMG withdrawal', () => {
+    const winterBlock = evaluateSlurrySpreadingGate({
+      dateIso: '2026-12-10T10:00:00Z',
+      landCover: 'bare_arable',
+      applicationMethod: 'trailing_hose',
+      plannedIncorporationMinutes: 120,
+      slopePercent: 12,
+      distanceToWaterwayM: 6,
+    })
+    expect(winterBlock.permitted).toBe(false)
+    expect(winterBlock.inBlockingPeriod).toBe(true)
+    expect(winterBlock.blocks.length).toBeGreaterThanOrEqual(3)
+
+    const springOk = evaluateSlurrySpreadingGate({
+      dateIso: '2026-04-12T08:00:00Z',
+      landCover: 'bare_arable',
+      applicationMethod: 'direct_injection',
+      slopePercent: 2,
+      distanceToWaterwayM: 25,
+      airTempC: 11,
+    })
+    expect(springOk.permitted).toBe(true)
+
+    recordVeterinaryTreatment({
+      farmId: 1002,
+      herdId: 5,
+      productName: 'MastitisGuard',
+      treatedHeadCount: 2,
+      totalHerdHeadCount: 60,
+      treatmentDays: 3,
+      administeredAt: '2026-07-01T06:00:00Z',
+      milkWithdrawalDays: 5,
+    })
+
+    const blockedMilk = evaluateDairyTankPickup({
+      farmId: 1002,
+      herdId: 5,
+      volumeLiters: 4200,
+      tankTempC: 3.8,
+      minutesSinceMilkingEnd: 130,
+      somaticCellCountPerMl: 110_000,
+      totalBacterialCountPerMl: 15_000,
+      checkedAtIso: '2026-07-06T06:00:00Z',
+    })
+    expect(blockedMilk.clearedForDairyTanker).toBe(false)
+    expect(blockedMilk.tamgMilkCleared).toBe(false)
+
+    const bonusMilk = evaluateDairyTankPickup({
+      farmId: 1002,
+      herdId: 5,
+      volumeLiters: 4200,
+      tankTempC: 3.8,
+      minutesSinceMilkingEnd: 130,
+      somaticCellCountPerMl: 110_000,
+      totalBacterialCountPerMl: 15_000,
+      checkedAtIso: '2026-07-12T06:00:00Z',
+    })
+    expect(bonusMilk.clearedForDairyTanker).toBe(true)
+    expect(bonusMilk.qualityGrade).toBe('grade_s_bonus')
+  })
+
+  it('audits crop rotation break intervals, grain drying EMC safety, and silage clamp stability', () => {
+    const rot = evaluateCropRotation({
+      fieldName: 'West Clay',
+      previousCropsOldestFirst: ['oilseed_rape', 'winter_wheat', 'winter_barley'],
+      proposedNextCrop: 'oilseed_rape',
+    })
+    expect(rot.phytosanitaryStatus).toBe('violation_break_interval')
+
+    const wheatAfterMaize = evaluateCropRotation({
+      fieldName: 'River Loam',
+      previousCropsOldestFirst: ['sugar_beet', 'maize'],
+      proposedNextCrop: 'winter_wheat',
+    })
+    expect(wheatAfterMaize.warnings.some(w => w.includes('Fusarium'))).toBe(true)
+
+    const dry = calculateGrainDrying({
+      crop: 'wheat',
+      wetTonnes: 100,
+      initialMoisturePct: 19,
+      targetMoisturePct: 14,
+      ambientTempC: 10,
+      ambientRhPct: 95,
+    })
+    expect(dry.dryTonnes).toBeLessThan(95)
+    expect(dry.estimatedDryingCostEur).toBeGreaterThan(500)
+
+    const silage = evaluateSilageAndBiogas({
+      substrate: 'maize_silage',
+      clampWidthM: 12,
+      clampHeightM: 3.5,
+      clampLengthM: 45,
+      freshMassTonnes: 1050,
+      dryMatterPct: 35,
+      dailyFeedOutTonnes: 4,
+      season: 'summer',
+    })
+    expect(silage.aerobicSpoilageRisk).toBe('high_increase_feedout')
+    expect(silage.estimatedMethaneNm3).toBeGreaterThan(100_000)
+  })
+})
+
+describe('Wave 10: ISOBUS Machinery, Swarm Routing, Firmware Attestation, Governance & E2E Handlers', () => {
+  it('detects wheel-slip/combine loss, optimizes drone route, enforces firmware CVE blocklist, and checks BGB/ArbZG governance', () => {
+    const combine = evaluateMachineryEfficiency({
+      machineName: 'CLAAS Lexion 8700',
+      machineKind: 'combine_harvester',
+      wheelSlipPct: 18,
+      currentTirePressureBar: 2.0,
+      fuelLitersPerHa: 19,
+      idleTimePct: 22,
+      combineGrainLossPct: 2.4,
+      expectedYieldTonnesHa: 9.0,
+      grainPriceEurPerTonne: 220,
+    })
+    expect(combine.wheelSlipStatus).toBe('high_slip_adjust_tires')
+    expect(combine.recommendedFieldTireBar).toBe(1.6)
+    expect(combine.combineLossEurPerHa).toBeGreaterThan(40)
+
+    const route = planSwarmFieldRoute({
+      dockLat: 48.62,
+      dockLon: 12.18,
+      windFromDeg: 270,
+      hectaresPerBattery: 15,
+      fields: [
+        { fieldId: 1, fieldName: 'Far', lat: 48.68, lon: 12.26, hectares: 16 },
+        { fieldId: 2, fieldName: 'Near', lat: 48.622, lon: 12.182, hectares: 12 },
+        { fieldId: 3, fieldName: 'Mid', lat: 48.65, lon: 12.22, hectares: 14 },
+        { fieldId: 4, fieldName: 'South', lat: 48.61, lon: 12.17, hectares: 10 },
+      ],
+    })
+    expect(route.orderedFields).toHaveLength(4)
+    expect(route.totalFerryDistanceKm).toBeLessThanOrEqual(route.naiveDistanceKm)
+    expect(route.recommendedTrackHeadingDeg).toBe(0)
+
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+    const pub = publicKey.export({ type: 'spki', format: 'pem' }).toString()
+    const priv = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+    const sha = createHash('sha256').update('dock-fw-2.5.0').digest('hex')
+
+    const validFw = signEdgeFirmwareManifest({
+      deviceClass: 'dock_v2',
+      version: '2.5.0',
+      artifactSha256: sha,
+      sbomSha256: sha,
+      releasedAt: '2026-06-01T00:00:00Z',
+      keyId: 'of-fw-2026',
+    }, priv)
+    expect(verifyEdgeFirmwarePreTakeoff(validFw, pub, { expectedDeviceClass: 'dock_v2', expectedArtifactSha256: sha }).takeoffPermitted).toBe(true)
+
+    const revokedFw = signEdgeFirmwareManifest({
+      deviceClass: 'dock_v2',
+      version: '1.4.2',
+      artifactSha256: sha,
+      sbomSha256: sha,
+      releasedAt: '2025-01-01T00:00:00Z',
+      keyId: 'of-fw-2026',
+    }, priv)
+    expect(verifyEdgeFirmwarePreTakeoff(revokedFw, pub).takeoffPermitted).toBe(false)
+
+    const gov = evaluateFarmGovernance({
+      leases: [{ leaseId: 'L-1', parcelName: 'North 20ha', hectares: 20, annualRentEurHa: 480, leaseEndDateIso: '2028-06-20' }],
+      harvestShifts: [{ workerName: 'M. Weber', shiftHours: 11.5, breakMinutes: 30, hoursRestSinceLastShift: 9 }],
+    }, Date.parse('2026-06-15T00:00:00Z'))
+    expect(gov.leases[0]?.urgency).toBe('due_30d')
+    expect(gov.arbzgCompliant).toBe(false)
+    expect(gov.arbzgViolations.length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('serves all Wave 10 E2E API action handlers cleanly', async () => {
+    expect((await SlurrySpreadingAction.handle(makeMockRequest({ jsonBody: { dateIso: '2026-04-15T08:00:00Z', landCover: 'bare_arable', applicationMethod: 'direct_injection' } }))).status).toBe(200)
+    expect((await CropRotationAction.handle(makeMockRequest({ jsonBody: { proposedNextCrop: 'winter_barley' } }))).status).toBe(200)
+    expect((await GrainDryingAction.handle(makeMockRequest({ jsonBody: { wetTonnes: 80, initialMoisturePct: 18 } }))).status).toBe(200)
+    expect((await SilageBiogasAction.handle(makeMockRequest({ jsonBody: { freshMassTonnes: 900 } }))).status).toBe(200)
+    expect((await DairyTankPickupAction.handle(makeMockRequest({ jsonBody: { farmId: 1099, herdId: 9 } }))).status).toBe(200)
+    expect((await MachineryEfficiencyAction.handle(makeMockRequest({ jsonBody: { wheelSlipPct: 12 } }))).status).toBe(200)
+    expect((await SwarmRouteAction.handle(makeMockRequest({ jsonBody: { dockLat: 48.62, dockLon: 12.18 } }))).status).toBe(200)
+    expect((await FarmGovernanceAction.handle(makeMockRequest({ jsonBody: { leases: [], harvestShifts: [] } }))).status).toBe(200)
+
+    const { publicKey, privateKey } = generateKeyPairSync('ed25519')
+    const pub = publicKey.export({ type: 'spki', format: 'pem' }).toString()
+    const priv = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+    const sha = createHash('sha256').update('fw').digest('hex')
+    const goodFw = signEdgeFirmwareManifest({
+      deviceClass: 'dock_v2',
+      version: '2.5.0',
+      artifactSha256: sha,
+      sbomSha256: sha,
+      releasedAt: '2026-06-01T00:00:00Z',
+      keyId: 'k1',
+    }, priv)
+    expect((await FirmwareAttestAction.handle(makeMockRequest({ jsonBody: { manifest: goodFw, publicKeyPem: pub } }))).status).toBe(200)
+    const badFwRes = await FirmwareAttestAction.handle(makeMockRequest({ jsonBody: { manifest: { ...goodFw, version: '1.4.2' }, publicKeyPem: pub } }))
+    expect(badFwRes.status).toBe(422)
+    expect(badFwRes.headers.get('content-type')).toContain('application/problem+json')
+  })
+})

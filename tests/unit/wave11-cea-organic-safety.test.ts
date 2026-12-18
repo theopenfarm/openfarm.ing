@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'bun:test'
+import {
+  ApiaryPollinatorAction,
+  DrainageNitrateAction,
+  GreenhouseVpdAction,
+  HofladenRecallAction,
+  OrganicAuditAction,
+  ParametricInsuranceAction,
+} from '../../app/Actions/Agronomy/Wave11AgronomyAction'
+import {
+  FeatureKillSwitchListAction,
+  FeatureKillSwitchUpdateAction,
+  FeedRationAction,
+  ObstacleClearanceAction,
+} from '../../app/Actions/Fleet/Wave11LivestockSafetyAction'
+import { auditProjectTranslations } from '../../app/Commands/I18nAudit'
+import { evaluateApiaryAndPollinators } from '../../app/Support/agronomy/apiary-pollinator'
+import { evaluateDrainageNitrate } from '../../app/Support/agronomy/drainage-nitrate'
+import { evaluateGreenhouseClimate } from '../../app/Support/agronomy/greenhouse-vpd'
+import { buildHofladenLmivLabel, buildLotRecallManifest } from '../../app/Support/agronomy/hofladen-recall'
+import { evaluateOrganicCertificationAudit } from '../../app/Support/agronomy/organic-audit'
+import { evaluateParametricInsurance } from '../../app/Support/agronomy/parametric-insurance'
+import { evaluateObstacleClearance } from '../../app/Support/fleet/obstacle-clearance'
+import { evaluateFeedRationAndMethane } from '../../app/Support/herding/feed-ration'
+import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
+import {
+  evaluateOpenFarmProdPosture,
+  isHoldingFeatureEnabled,
+  setHoldingFeaturePolicy,
+} from '../../app/Support/security/feature-killswitch'
+
+function makeMockRequest(opts: {
+  headers?: Record<string, string>
+  query?: Record<string, string | number>
+  jsonBody?: Record<string, unknown>
+} = {}): any {
+  const headers = new Headers(opts.headers ?? {})
+  const q = opts.query ?? {}
+  return {
+    headers,
+    url: 'https://openfarm.ing/api/test',
+    jsonBody: opts.jsonBody ?? {},
+    get: (key: string) => q[key],
+  }
+}
+
+describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drainage, TMR & Obstacles', () => {
+  it('evaluates greenhouse VPD/Botrytis, apiary Varroa/Imker alerts, and EU Organic Bio-VO 2018/848 audits', () => {
+    const gh = evaluateGreenhouseClimate({
+      houseName: 'Tomato House 1',
+      crop: 'tomato',
+      airTempC: 18,
+      leafTempC: 17,
+      relativeHumidityPct: 92,
+      co2Ppm: 520,
+      roofVentOpenPct: 35,
+    })
+    expect(gh.botrytisRisk).toBe('high_heat_and_vent')
+    expect(gh.co2DosingAction).toBe('pause_vents_open')
+
+    const apiary = evaluateApiaryAndPollinators({
+      apiaryName: 'South Meadow Hives',
+      hiveCount: 15,
+      naturalMiteDropPerDay: 8,
+      monthNumber: 8,
+      nearbySprayScheduledWithin48h: true,
+      sprayBeeClass: 'B2',
+    })
+    expect(apiary.varroaStatus).toBe('treat_urgently')
+    expect(apiary.beekeeperAdvanceNoticeRequired).toBe(true)
+    expect(apiary.pollinationRevenueEur).toBe(975)
+
+    const org = evaluateOrganicCertificationAudit({
+      farmName: 'Bio-Hof',
+      cropKind: 'arable',
+      conversionStartIso: '2023-01-01T00:00:00Z',
+      proposedInputSubstances: ['neem_extract', 'glyphosate'],
+      conventionalNeighborBufferM: 3,
+      parallelConventionalSameCrop: true,
+      checkedAtIso: '2026-06-01T00:00:00Z',
+    })
+    expect(org.certificationPhase).toBe('fully_organic_certified')
+    expect(org.compliant).toBe(false)
+    expect(org.prohibitedSubstances).toContain('glyphosate')
+    expect(org.violations.length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('builds LMIV 14-allergen labels, lot recall manifests, drainage/TMR/parametric/VDE 0105 verdicts, and i18n audit', () => {
+    const label = buildHofladenLmivLabel({
+      productName: 'Raw Milk Cheese',
+      producerName: 'Hofgut',
+      lotCode: 'CH-2026-04',
+      packedAtIso: '2026-06-01T08:00:00Z',
+      shelfLifeDays: 21,
+      ingredients: ['Raw cow milk', 'Sea salt', 'Rennet'],
+      allergens: ['milk'],
+      netWeightGrams: 400,
+    })
+    expect(label.ingredientsFormatted).toContain('RAW COW MILK')
+    expect(label.lmivCompliant).toBe(true)
+
+    const recall = buildLotRecallManifest({
+      lotCode: 'CH-2026-04',
+      reason: 'Precautionary Listeria check',
+      orders: [{ customerName: 'Bakery Nord', contact: 'orders@bakery.de', units: 12 }],
+    })
+    expect(recall.totalUnitsAffected).toBe(12)
+    expect(recall.customerNotices[0]?.contactMasked).toBe('o***@bakery.de')
+
+    const drain = evaluateDrainageNitrate({
+      fieldName: 'East Drain',
+      drainageNitrateMgPerL: 58,
+      autumnResidualNminKgHa: 72,
+      soilMoistureDeficitMm: 30,
+      catchCropEstablished: false,
+      controlledWeirInstalled: true,
+    })
+    expect(drain.euNitrateDirectiveCompliant).toBe(false)
+    expect(drain.weirRecommendation).toBe('raise_weir_retain_water')
+
+    const tmr = evaluateFeedRationAndMethane({
+      herdName: 'Barn A',
+      cowCount: 100,
+      dailyMilkYieldKgEcmPerCow: 35,
+      dryMatterIntakeKgPerCow: 23,
+      rationNelMjPerKgDm: 6.9,
+      rationCrudeProteinPct: 18.2,
+      rationNdfPct: 25,
+      methaneInhibitor3NopUsed: true,
+    })
+    expect(tmr.saraAcidosisRisk).toBe(true)
+    expect(tmr.proteinExcessRisk).toBe(true)
+    expect(tmr.annualHerdCh4SavedTonnesCo2e).toBeGreaterThan(100)
+
+    const ins = evaluateParametricInsurance({
+      policyNumber: 'WIX-99',
+      insuredHectares: 100,
+      sumInsuredEurPerHa: 800,
+      seasonalRainMm: 110,
+      baseline30YrRainMm: 220,
+      floweringHeatDaysAbove32C: 8,
+    })
+    expect(ins.droughtTriggered).toBe(true)
+    expect(ins.heatwaveTriggered).toBe(true)
+    expect(ins.estimatedPayoutEur).toBeGreaterThan(20_000)
+
+    const power = evaluateObstacleClearance({
+      assetKind: 'sprayer_boom',
+      operatingHeightM: 7.5,
+      boomOrSpanWidthM: 27,
+      lineVoltageKv: 110,
+      lineHeightM: 9.0,
+      horizontalDistanceToLineM: 1.5,
+      headlandWidthM: 8,
+    })
+    expect(power.cleared).toBe(false)
+    expect(power.requiredElectricalClearanceM).toBe(4.0)
+
+    const i18n = auditProjectTranslations()
+    expect(i18n.baseKeyCount).toBeGreaterThan(50)
+    expect(i18n.clean).toBe(true)
+  })
+
+  it('enforces holding kill-switches, production posture guard, and serves all Wave 11 E2E action handlers', async () => {
+    setHoldingFeaturePolicy('autonomous_herding', { holdingId: 1101, enabled: false })
+    expect(isHoldingFeatureEnabled('autonomous_herding', 1101).enabled).toBe(false)
+    expect(isHoldingFeatureEnabled('autonomous_herding', 1102).enabled).toBe(true)
+    setHoldingFeaturePolicy('autonomous_herding', { globalKillSwitch: true })
+    expect(isHoldingFeatureEnabled('autonomous_herding', 1102).reason).toBe('global_kill_switch')
+    setHoldingFeaturePolicy('autonomous_herding', { globalKillSwitch: false })
+
+    const badPosture = evaluateOpenFarmProdPosture({ APP_ENV: 'production', APP_DEBUG: 'true', APP_KEY: 'short' })
+    expect(badPosture.passed).toBe(false)
+
+    expect((await GreenhouseVpdAction.handle(makeMockRequest({ jsonBody: { airTempC: 22, relativeHumidityPct: 75 } }))).status).toBe(200)
+    expect((await ApiaryPollinatorAction.handle(makeMockRequest({ jsonBody: { hiveCount: 10 } }))).status).toBe(200)
+    expect((await OrganicAuditAction.handle(makeMockRequest({ jsonBody: { proposedInputSubstances: ['neem_extract'] } }))).status).toBe(200)
+    expect((await HofladenRecallAction.handle(makeMockRequest({ jsonBody: { mode: 'label', lotCode: 'L1' } }))).status).toBe(200)
+    expect((await HofladenRecallAction.handle(makeMockRequest({ jsonBody: { mode: 'recall', lotCode: 'L1', orders: [] } }))).status).toBe(200)
+    expect((await DrainageNitrateAction.handle(makeMockRequest({ jsonBody: { drainageNitrateMgPerL: 28 } }))).status).toBe(200)
+    expect((await ParametricInsuranceAction.handle(makeMockRequest({ jsonBody: { seasonalRainMm: 100, baseline30YrRainMm: 240 } }))).status).toBe(200)
+    expect((await FeedRationAction.handle(makeMockRequest({ jsonBody: { cowCount: 70 } }))).status).toBe(200)
+    expect((await ObstacleClearanceAction.handle(makeMockRequest({ jsonBody: { lineVoltageKv: 20, lineHeightM: 12, operatingHeightM: 4, horizontalDistanceToLineM: 10 } }))).status).toBe(200)
+
+    const key = createFarmApiKey({ farmId: 1109, userId: 1, label: 'Wave 11 Key', scopes: ['security:read', 'edge:ingest'] })
+    const headers = { Authorization: `Bearer ${key.plaintext}` }
+    expect((await FeatureKillSwitchUpdateAction.handle(makeMockRequest({ headers, jsonBody: { featureKey: 'night_deterrence', enabled: false } }))).status).toBe(200)
+    expect((await FeatureKillSwitchListAction.handle(makeMockRequest({ headers, query: { feature: 'night_deterrence' } }))).status).toBe(200)
+  })
+})

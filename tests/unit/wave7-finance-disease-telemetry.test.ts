@@ -1,0 +1,249 @@
+import { describe, expect, it } from 'bun:test'
+import {
+  DiseaseRiskAction,
+  GapSubsidyAction,
+  GrossMarginAction,
+  WaterBalanceAction,
+} from '../../app/Actions/Agronomy/Wave7AgronomyAction'
+import { FlightBlackboxIngestAction, FlightBlackboxListAction } from '../../app/Actions/Fleet/FlightBlackboxAction'
+import { HealthLiveAction, HealthReadyAction } from '../../app/Actions/Health/HealthProbesAction'
+import { RegionalAdvisoryListAction } from '../../app/Actions/Security/RegionalWatchAction'
+import { composeSecurityAlertEmail } from '../../app/Mail/SecurityAlertEmail'
+import { composeWeeklyHoldingDigest } from '../../app/Mail/WeeklyHoldingDigest'
+import { resolveSafeRequestId } from '../../app/Middleware/RequestCorrelation'
+import { evaluateCropDiseaseRisk } from '../../app/Support/agronomy/disease-models'
+import { computeSoilWaterBalance } from '../../app/Support/agronomy/evapotranspiration'
+import { estimateGapEcoSchemeSubsidies } from '../../app/Support/agronomy/gap-subsidy'
+import { computeFieldGrossMargin } from '../../app/Support/agronomy/gross-margin'
+import { ownedFarmIds } from '../../app/Support/farmer-ownership'
+import { analyzeAndRecordFlightBlackbox, listFlightBlackboxRecords } from '../../app/Support/fleet/flight-blackbox'
+import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
+import { encodeGeohash5, publishRegionalAdvisory, queryRegionalAdvisories } from '../../app/Support/security/regional-watch'
+import { publicDiscoveryPaths, siteDiscoveryDocuments } from '../../app/Support/site-discovery'
+import { grantFarmTeamAccess } from '../../app/Support/team/access'
+
+function makeMockRequest(options: {
+  headers?: Record<string, string>
+  query?: Record<string, unknown>
+  jsonBody?: Record<string, unknown>
+} = {}) {
+  const hdrs = new Headers(options.headers ?? {})
+  const query = options.query ?? {}
+  return {
+    url: 'https://openfarm.ing/api/test',
+    headers: hdrs,
+    jsonBody: options.jsonBody,
+    get(key: string) {
+      return query[key] ?? options.jsonBody?.[key]
+    },
+    getParam() {
+      return undefined
+    },
+  } as unknown as RequestInstance
+}
+
+describe('Wave 7: Farm Finance (Deckungsbeitrag & GAP Subsidies), Disease Risk & FAO-56 Water Balance', () => {
+  it('computes positive Deckungsbeitrag gross-margin lift and realistic dock break-even hectares', () => {
+    const gm = computeFieldGrossMargin({
+      crop: 'Winter wheat',
+      hectares: 150,
+      expectedYieldTonnesHa: 8.4,
+      marketPriceEurPerTonne: 220,
+      seedCostEurHa: 95,
+      blanketFertiliserEurHa: 240,
+      blanketPlantProtectionEurHa: 170,
+      blanketMachineryFuelEurHa: 145,
+      targetedAreaShare: 0.22,
+    })
+    expect(gm.marginGainEurHa).toBeGreaterThan(100)
+    expect(gm.totalHoldingGainEur).toBeGreaterThan(15_000)
+    expect(gm.chemicalSavingsEurHa).toBeGreaterThan(100)
+    expect(gm.breakEvenHectaresForOwnDock).toBeLessThan(150)
+  })
+
+  it('estimates annual EU CAP / German GAP Öko-Regelungen eco-scheme revenue across ÖR 1a, 2, 4, 6', () => {
+    const est = estimateGapEcoSchemeSubsidies({
+      farmName: 'Hofgut Lindenbach',
+      arableHectares: 120,
+      nonProductiveStripHectares: 4,
+      diverseCropRotationEligible: true,
+      extensiveGrasslandHectares: 30,
+      chemicalFreeArableHectares: 20,
+    })
+    expect(est.measures).toHaveLength(4)
+    expect(est.totalEstimatedAnnualEur).toBe(4 * 1300 + 120 * 60 + 30 * 115 + 20 * 150)
+  })
+
+  it('triggers high_scout_now on Septoria, flowering Fusarium, Phytophthora late blight, and bud-stage Rapsglanzkaefer', () => {
+    const wheat = evaluateCropDiseaseRisk({
+      crop: 'winter_wheat',
+      bbchStage: 65,
+      avgTempC: 19,
+      relativeHumidityPercent: 88,
+      rainfall48hMm: 14,
+      leafWetnessHours48h: 22,
+    })
+    expect(wheat.overallRisk).toBe('high_scout_now')
+    expect(wheat.pathogens).toHaveLength(2)
+    expect(wheat.pathogens.every(p => p.risk === 'high_scout_now')).toBe(true)
+
+    const potato = evaluateCropDiseaseRisk({
+      crop: 'potato',
+      bbchStage: 45,
+      avgTempC: 18,
+      relativeHumidityPercent: 92,
+      rainfall48hMm: 8,
+      leafWetnessHours48h: 20,
+    })
+    expect(potato.overallRisk).toBe('high_scout_now')
+
+    const rape = evaluateCropDiseaseRisk({
+      crop: 'oilseed_rape',
+      bbchStage: 55,
+      avgTempC: 19,
+      relativeHumidityPercent: 55,
+      rainfall48hMm: 0,
+      leafWetnessHours48h: 2,
+    })
+    expect(rape.overallRisk).toBe('high_scout_now')
+    expect(rape.pathogens[0]?.recommendedCapability).toBe('pest-monitoring')
+  })
+
+  it('computes FAO-56 ET0 water balance and prescribes deficit irrigation when nFK drops below 50%', () => {
+    const dry = computeSoilWaterBalance({
+      crop: 'potato',
+      bbchStage: 55,
+      tMinC: 15,
+      tMaxC: 31,
+      effectiveRainfallMm7d: 0,
+      soilAvailableWaterCapacityMm: 100,
+      currentSoilWaterPercentNfk: 52,
+    })
+    expect(dry.et0MmPerDay).toBeGreaterThan(4)
+    expect(dry.projectedNfkPercent).toBeLessThan(50)
+    expect(dry.recommendedIrrigationMm).toBeGreaterThan(20)
+  })
+})
+
+describe('Wave 7: Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Audit Fixes', () => {
+  it('grounds airframes on cell sag / ESC thermal delta / RMS vibration and persists SHA-256 EASA logbook', () => {
+    const bad = analyzeAndRecordFlightBlackbox({
+      farmId: 601,
+      assetSerial: 'OF-CLASSB-01',
+      missionPurpose: 'targeted-weed-control',
+      durationMinutes: 21,
+      maxCellVoltageSagV: 0.42,
+      maxMotorTempDeltaC: 16,
+      rmsVibrationMs2: 39,
+      rtkFixLossPercent: 18,
+      minBatteryReservePercent: 18,
+    })
+    expect(bad.groundingRequired).toBe(true)
+    expect(bad.anomalies).toHaveLength(5)
+    expect(bad.logEntrySha256).toHaveLength(64)
+    expect(listFlightBlackboxRecords(601).some(r => r.logId === bad.logId)).toBe(true)
+  })
+
+  it('coarsens regional advisories to 5 km Geohash cells, queries 9-cell neighborhoods, and strips PII', () => {
+    const pub = publishRegionalAdvisory({
+      latitude: 48.621,
+      longitude: 12.184,
+      category: 'predator_sighting',
+      severity: 'critical',
+      summary: 'Wolf seen near creek; contact anna@hof.de or +49 170 5551234 plate LA-OF 404.',
+    })
+    expect(pub.geohash5).toBe(encodeGeohash5(48.621, 12.184))
+    expect(pub.summary).not.toContain('anna@hof.de')
+    expect(pub.summary).not.toContain('5551234')
+    expect(pub.summary).not.toContain('LA-OF 404')
+
+    const queried = queryRegionalAdvisories(48.63, 12.19)
+    expect(queried.cellsQueried).toHaveLength(9)
+    expect(queried.advisories.some(a => a.advisoryId === pub.advisoryId)).toBe(true)
+  })
+
+  it('composes HTML-escaped, zero-em-dash weekly digests and Tier-3 critical security alerts', () => {
+    const digest = composeWeeklyHoldingDigest({
+      recipientName: 'Anna <Farmer>',
+      farmName: 'Hofgut Lindenbach',
+      weekLabel: '2026-06-15',
+      flightsCompleted: 6,
+      openDetections: 14,
+      herbicideSavedLitres: 52.4,
+      inputCostSavedEur: 1420,
+      securityMode: 'night_armed',
+      openSecurityIncidents: 0,
+      expiryWarnings: ['SORA permit expires in 14 days'],
+      dashboardUrl: 'https://openfarm.ing/dashboard',
+    })
+    expect(digest.html).toContain('Anna &lt;Farmer&gt;')
+    expect(digest.html).not.toContain('\u2014')
+    expect(digest.text).not.toContain('\u2014')
+
+    const alert = composeSecurityAlertEmail({
+      farmName: 'Hofgut Lindenbach',
+      eventKind: 'emergency_halt',
+      severity: 'critical',
+      zoneLabel: 'North Yard Gate',
+      summary: 'Emergency Fleet Halt issued.',
+      incidentId: 91,
+      occurredAt: '2026-06-15T23:14:00Z',
+      securityConsoleUrl: 'https://openfarm.ing/dashboard/security',
+    })
+    expect(alert.subject).toContain('[CRITICAL]')
+    expect(alert.html).toContain('North Yard Gate')
+  })
+
+  it('fixes discovery robots/sitemap, resolves delegated grants in ownedFarmIds, and protects X-Request-Id', async () => {
+    const paths = publicDiscoveryPaths()
+    expect(paths).toContain('/playground/agronomy')
+    expect(paths).toContain('/api-docs')
+    const docs = siteDiscoveryDocuments()
+    expect(docs['robots.txt']).toContain('Disallow: /rescue')
+    expect(docs['robots.txt']).toContain('Disallow: /de/rescue')
+    expect(docs['robots.txt']).toContain('Disallow: /nl/rescue')
+
+    grantFarmTeamAccess({
+      farmId: 888,
+      email: 'delegated-scope@hof.de',
+      displayName: 'Co-Manager',
+      role: 'co_manager',
+      invitedByUserId: 1,
+    })
+    const ids = await ownedFarmIds({ id: 999999, email: 'delegated-scope@hof.de' })
+    expect(ids).toContain(888)
+
+    expect(resolveSafeRequestId(new Headers({ 'x-request-id': 'req_valid_123456' }))).toBe('req_valid_123456')
+    const rejectedSpaces = resolveSafeRequestId(new Headers({ 'x-request-id': 'bad id with spaces!' }))
+    expect(rejectedSpaces).not.toBe('bad id with spaces!')
+    const safeId = resolveSafeRequestId({ get: () => 'evil\r\nFAKE' } as unknown as Headers)
+    expect(safeId).not.toContain('\n')
+  })
+
+  it('serves Wave 7 E2E handlers (finance, disease, water, blackbox via scoped key, regional watch, health probes)', async () => {
+    expect((await GrossMarginAction.handle(makeMockRequest({ jsonBody: { hectares: 100 } }))).status).toBe(200)
+    expect((await GapSubsidyAction.handle(makeMockRequest({ jsonBody: { arableHectares: 100, diverseCropRotationEligible: true } }))).status).toBe(200)
+    expect((await DiseaseRiskAction.handle(makeMockRequest({ jsonBody: { crop: 'winter_wheat', bbchStage: 65 } }))).status).toBe(200)
+    expect((await WaterBalanceAction.handle(makeMockRequest({ jsonBody: { crop: 'potato' } }))).status).toBe(200)
+
+    const edgeKey = createFarmApiKey({ farmId: 602, userId: 1, label: 'Edge Blackbox', scopes: ['edge:ingest', 'fleet:read'] })
+    const ingestRes = await FlightBlackboxIngestAction.handle(makeMockRequest({
+      headers: { Authorization: `Bearer ${edgeKey.plaintext}` },
+      jsonBody: { assetSerial: 'OF-A-77', maxCellVoltageSagV: 0.12 },
+    }))
+    expect(ingestRes.status).toBe(201)
+    const listRes = await FlightBlackboxListAction.handle(makeMockRequest({
+      headers: { Authorization: `Bearer ${edgeKey.plaintext}` },
+    }))
+    expect(listRes.status).toBe(200)
+
+    expect((await RegionalAdvisoryListAction.handle(makeMockRequest({ query: { lat: 48.62, lon: 12.18 } }))).status).toBe(200)
+
+    const liveRes = await HealthLiveAction.handle(makeMockRequest({ headers: { 'x-request-id': 'probe_12345678' } }))
+    expect(liveRes.status).toBe(200)
+    expect(liveRes.headers.get('x-request-id')).toBe('probe_12345678')
+
+    const readyRes = await HealthReadyAction.handle(makeMockRequest())
+    expect(readyRes.status).toBe(200)
+  })
+})
