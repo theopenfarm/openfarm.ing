@@ -1,0 +1,60 @@
+/**
+ * Automated Milking System (AMS / Lely / DeLaval) Queue Saturation,
+ * Quarter Conductivity Mastitis Early-Warning & Fetch-Cow Optimizer.
+ */
+
+export interface MilkingRobotInput {
+  cowsAssignedToBox: number
+  dailyMilkingsCompleted: number
+  robotFreeTimePct: number
+  hoursSinceLongestCowMilking: number
+  quarterConductivityMsCm: number
+  baselineConductivityMsCm: number
+  cowYieldDropPct: number
+}
+
+export interface MilkingRobotEvaluation {
+  boxStatus: 'optimal' | 'congested' | 'overloaded'
+  milkingsPerCowPerDay: number
+  fetchCowAlert: boolean
+  mastitisEarlyWarning: boolean
+  conductivityRatio: number
+  advisories: string[]
+}
+
+export function evaluateMilkingRobot(input: MilkingRobotInput): MilkingRobotEvaluation {
+  const cows = Math.max(1, input.cowsAssignedToBox)
+  const milkingsPerCowPerDay = Number((Math.max(0, input.dailyMilkingsCompleted) / cows).toFixed(2))
+  const conductivityRatio = Number((input.quarterConductivityMsCm / Math.max(1, input.baselineConductivityMsCm)).toFixed(2))
+  const advisories: string[] = []
+
+  let boxStatus: MilkingRobotEvaluation['boxStatus'] = 'optimal'
+  if (cows > 65 || input.robotFreeTimePct < 10 || input.dailyMilkingsCompleted > 190) {
+    boxStatus = 'overloaded'
+    advisories.push(`AMS robot overloaded (${cows} cows, ${input.robotFreeTimePct}% free time): rebalance 5-8 cows to adjacent box so low-rank heifers are not starved out.`)
+  }
+  else if (cows > 60 || input.robotFreeTimePct < 15) {
+    boxStatus = 'congested'
+    advisories.push(`AMS free time (${input.robotFreeTimePct}%) below 15% target: audit liner prep time and gate traffic flow.`)
+  }
+
+  const fetchCowAlert = input.hoursSinceLongestCowMilking > 14
+  if (fetchCowAlert) {
+    advisories.push(`Fetch-cow alert: longest milking interval reached ${input.hoursSinceLongestCowMilking} h (> 14 h).`)
+  }
+
+  // Clinical mastitis early indicator: quarter EC >= 1.15x baseline AND/OR yield drop >= 20%
+  const mastitisEarlyWarning = conductivityRatio >= 1.15 || (conductivityRatio >= 1.08 && input.cowYieldDropPct >= 20)
+  if (mastitisEarlyWarning) {
+    advisories.push(`Early mastitis alert (quarter EC ${conductivityRatio}x baseline, yield drop ${input.cowYieldDropPct}%): divert milk and run California Mastitis Test (CMT).`)
+  }
+
+  return {
+    boxStatus,
+    milkingsPerCowPerDay,
+    fetchCowAlert,
+    mastitisEarlyWarning,
+    conductivityRatio,
+    advisories,
+  }
+}
