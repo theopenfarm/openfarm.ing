@@ -219,6 +219,16 @@ Audits `package.json` dependency specifiers against supply-chain policy rules, f
 unpinned `*`/`latest` wildcards, insecure `http://` tarballs, unpinned `git+` references,
 and blocked package names.
 
+## ops:sunset-audit
+
+```bash
+./buddy ops:sunset-audit
+```
+
+Evaluates scheduled RFC 8594 API and EU regulatory policy sunset deadlines (EU CRA,
+EU AI Act, EU F-Gas 2024/573, and legacy TLS deprecation) and reports active, deprecated,
+and enforced cutover phases.
+
 ## surveys:import
 
 ```bash

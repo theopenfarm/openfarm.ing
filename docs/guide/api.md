@@ -399,3 +399,9 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 - `POST /api/fleet/nozzle-calibration` (JKI `+/-10%` nozzle wear + swath `CV% <= 10%`).
 - `POST /api/security/fence-energizer` (`>= 4000 V` `Wolfschutz` + earthing + leakage), `POST /api/security/barn-fire` (`>= 70 C` spontaneous combustion + `DIN EN 62305` + PV SPD), `POST /api/security/seasonal-crew` (`MiLoG` wage + `SvEV` housing + `ArbStV` quarters).
 - `POST /api/security/macaroon` (mint, offline-attenuate, verify capability macaroons), `GET /api/security/signed-tree-head` (Ed25519 STH over holding Merkle root), `POST /api/security/chaos-drill` (opt-in deterministic cyber-physical failover drills).
+
+## Wave 19 Detached JWS, FPE Attestation, Policy Sunsets, Inversions, Pollinator Law, DCAD & AwSV Endpoints
+
+- `POST /api/agronomy/thermal-inversion` (vertical gradient `T_10m - T_2m` + `Delta T` spray lockout), `POST /api/agronomy/tile-drainage` (iron-ochre clogging + weir), `POST /api/agronomy/asparagus-ridge` (`Spargel` foil flips + `Johanni` cutoff), `POST /api/agronomy/oilseed-rape` (`Winterraps` rosette + flea-beetle + Phoma), `POST /api/agronomy/bee-protection` (`BienenschutzV` `B1`-`B4` + pyrethroid/azole synergism), `POST /api/agronomy/slurry-storage` (`DueV §12` 6-to-9-month capacity).
+- `POST /api/herding/transition-cow` (`Trockensteher` DCAD + `BHB` ketosis), `POST /api/fleet/fuel-tank-awsv` (`AwSV` `WGK 2` diesel/AdBlue bunding).
+- `POST /api/security/detached-jws` (RFC 7797 Ed25519 detached JWS + SHA-256 chunked manifests), `POST /api/security/fpe-attestation` (format-preserving ID pseudonymizer + edge hardware attestation gate), `GET /api/security/policy-sunsets` (RFC 8594 regulatory & API sunset audit).
