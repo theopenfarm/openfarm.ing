@@ -73,4 +73,6 @@ export default {
   'ops:sbom': 'OpsSbomExport',
   // Audits package.json dependency specifiers against wildcards, http:// tarballs, and unpinned git refs.
   'ops:deps-audit': 'OpsDepsAudit',
+  // Audits RFC 8594 API and EU regulatory policy sunset cutovers (CRA, AI Act, F-Gas, TLS).
+  'ops:sunset-audit': 'OpsSunsetAudit',
 } satisfies CommandRegistry
