@@ -32,6 +32,12 @@ export default defineModel({
   belongsTo: ['Mission', 'Field'],
 
   attributes: {
+    approval_snapshot: {
+      required: false,
+      fillable: false,
+      validation: { rule: schema.string().max(1048576) },
+    },
+
     /*
      * The relation keys are declared so the API can see them.
      *
