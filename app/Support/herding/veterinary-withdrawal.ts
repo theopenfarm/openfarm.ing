@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
 
 /**
@@ -70,15 +71,21 @@ export function recordVeterinaryTreatment(input: {
   const adminMs = input.administeredAt && Number.isFinite(Date.parse(input.administeredAt))
     ? Date.parse(input.administeredAt)
     : Date.now()
-  const treatmentDays = Math.max(1, Math.min(30, Math.floor(Number(input.treatmentDays ?? 3))))
+  const rawTreatmentDays = Number(input.treatmentDays ?? 3)
+  const rawMilkDays = Number(input.milkWithdrawalDays ?? 5)
+  const rawMeatDays = Number(input.meatWithdrawalDays ?? 28)
+  const rawTotalHead = Number(input.totalHerdHeadCount)
+  const rawTreatedHead = Number(input.treatedHeadCount)
+
+  const treatmentDays = Number.isFinite(rawTreatmentDays) ? Math.max(1, Math.min(30, Math.floor(rawTreatmentDays))) : 3
   const endTreatmentMs = adminMs + treatmentDays * 86_400_000
-  const milkDays = Math.max(0, Math.min(90, Number(input.milkWithdrawalDays ?? 5)))
-  const meatDays = Math.max(0, Math.min(180, Number(input.meatWithdrawalDays ?? 28)))
-  const totalHead = Math.max(1, Math.floor(Number(input.totalHerdHeadCount)))
-  const treatedHead = Math.max(1, Math.min(totalHead, Math.floor(Number(input.treatedHeadCount))))
+  const milkDays = Number.isFinite(rawMilkDays) ? Math.max(0, Math.min(90, rawMilkDays)) : 5
+  const meatDays = Number.isFinite(rawMeatDays) ? Math.max(0, Math.min(180, rawMeatDays)) : 28
+  const totalHead = Number.isFinite(rawTotalHead) ? Math.max(1, Math.floor(rawTotalHead)) : 1
+  const treatedHead = Number.isFinite(rawTreatedHead) ? Math.max(1, Math.min(totalHead, Math.floor(rawTreatedHead))) : 1
 
   const record: VeterinaryTreatmentRecord = {
-    id: `vet-${input.farmId}-${input.herdId}-${adminMs}`,
+    id: `vet-${input.farmId}-${input.herdId}-${adminMs}-${randomBytes(2).toString('hex')}`,
     farmId: input.farmId,
     herdId: input.herdId,
     herdName: (input.herdName ?? `Herd ${input.herdId}`).trim().slice(0, 120),
@@ -137,7 +144,25 @@ export function checkVeterinaryDispatchClearance(
   activity: LivestockDispatchActivity,
   atIso = new Date().toISOString(),
 ): VeterinaryDispatchClearance {
-  const checkMs = Number.isFinite(Date.parse(atIso)) ? Date.parse(atIso) : Date.now()
+  const validActivities: readonly LivestockDispatchActivity[] = ['milk_delivery', 'slaughter_dispatch']
+  const parsedMs = Date.parse(atIso)
+  if (!validActivities.includes(activity) || !Number.isFinite(parsedMs)) {
+    return {
+      cleared: false,
+      activity,
+      herdId,
+      checkedAt: new Date().toISOString(),
+      blockedUntil: new Date(Date.now() + 86_400_000).toISOString(),
+      remainingDays: 1,
+      activeTreatments: [{
+        productName: 'System',
+        activeSubstance: 'Invalid dispatch activity or timestamp',
+        expiresAt: new Date(Date.now() + 86_400_000).toISOString(),
+      }],
+      halfYearTherapyFrequency: 0,
+    }
+  }
+  const checkMs = parsedMs
   const records = listVeterinaryTreatments(farmId, herdId)
   const activeTreatments: VeterinaryDispatchClearance['activeTreatments'] = []
   let latestMs = 0

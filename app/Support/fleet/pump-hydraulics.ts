@@ -26,6 +26,35 @@ export interface PumpHydraulicsEvaluation {
 }
 
 export function evaluatePumpHydraulics(input: PumpHydraulicsInput): PumpHydraulicsEvaluation {
+  const numericsOk = [
+    input.flowRateM3PerHour,
+    input.nominalFlowRateM3PerHour,
+    input.dischargePressureBar,
+    input.nominalPressureBar,
+    input.staticElevationHeadM,
+    input.pipeLengthM,
+    input.pipeInternalDiameterMm,
+    input.electricalInputKw,
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && input.nominalFlowRateM3PerHour > 0
+    && input.nominalPressureBar > 0
+    && input.pipeLengthM > 0
+    && input.pipeInternalDiameterMm > 0
+    && input.electricalInputKw > 0
+    && input.flowRateM3PerHour >= 0
+    && input.dischargePressureBar >= 0
+
+  if (!numericsOk) {
+    return {
+      frictionHeadLossM: 0,
+      totalDynamicHeadM: 0,
+      hydraulicPowerKw: 0,
+      wireToWaterEfficiencyPct: 0,
+      faultDetected: 'cavitation_or_blockage',
+      emergencyShutoffRecommended: true,
+      advisories: ['Fail-closed pump shutoff: invalid or non-finite flow, pressure, pipe, or power telemetry.'],
+    }
+  }
   const qM3s = Math.max(0.0001, input.flowRateM3PerHour / 3600)
   const dM = Math.max(0.025, input.pipeInternalDiameterMm / 1000)
   const c = Math.max(80, input.hazenWilliamsC ?? 140)

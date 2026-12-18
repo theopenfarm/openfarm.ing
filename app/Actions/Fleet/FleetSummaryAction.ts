@@ -92,14 +92,16 @@ export const FleetSummaryAction = new Action({
     }
 
     const now = new Date()
-    const in120Days = new Date(now.getTime() + 120 * 86_400_000).toISOString()
     let rawAssets: FleetAssetRecord[] = []
     const holdingIds = holdings.map(h => h.id).filter(id => Number.isSafeInteger(id) && id > 0)
     if (holdingIds.length > 0) {
       try {
         const drones = await Drone.whereIn('farm_id', holdingIds).orderBy('id', 'asc').get() as any[]
         rawAssets = drones.map((d) => {
-          const totalHours = Number(d.flight_hours ?? 0)
+          const totalHours = Number.isFinite(Number(d.flight_hours)) ? Math.max(0, Number(d.flight_hours)) : 0
+          const recordedSinceInspection = d.hours_since_inspection !== undefined && d.hours_since_inspection !== null && Number.isFinite(Number(d.hours_since_inspection))
+            ? Math.max(0, Number(d.hours_since_inspection))
+            : totalHours
           const modelStr = String(d.model ?? '').toLowerCase()
           const platform: FleetAssetRecord['platform'] = modelStr.includes('rover') || modelStr.includes('ofr1')
             ? 'ofr1_rover'
@@ -111,13 +113,13 @@ export const FleetSummaryAction = new Action({
             name: String(d.model ?? d.callsign ?? `Drone #${d.id}`),
             platform,
             flightOrDriveHours: totalHours,
-            hoursSinceLastInspection: Math.round((totalHours % 25) * 10) / 10,
+            hoursSinceLastInspection: Math.round(recordedSinceInspection * 10) / 10,
             inspectionIntervalHours: platform === 'ofr1_rover' ? 50 : 25,
-            batteryCycles: Number(d.battery_cycles ?? 0),
+            batteryCycles: Number.isFinite(Number(d.battery_cycles)) ? Math.max(0, Number(d.battery_cycles)) : 0,
             maxBatteryCycles: platform === 'ofr1_rover' ? 1500 : 250,
-            operatorRegistrationId: String(d.operator_reg_id ?? 'DE-OP-OPENFARM-01'),
-            insuranceExpiresAt: String(d.insurance_expires_at ?? in120Days),
-            ...(platform === 'ofr1_rover' ? { lastEstopTestAt: now.toISOString() } : {}),
+            operatorRegistrationId: d.operator_reg_id ? String(d.operator_reg_id) : undefined,
+            insuranceExpiresAt: d.insurance_expires_at ? String(d.insurance_expires_at) : undefined,
+            ...(platform === 'ofr1_rover' && d.last_estop_test_at ? { lastEstopTestAt: String(d.last_estop_test_at) } : {}),
           }
         })
       }

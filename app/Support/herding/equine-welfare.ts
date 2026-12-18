@@ -27,6 +27,25 @@ export interface EquineWelfareEvaluation {
 export function evaluateEquineWelfare(input: EquineWelfareInput): EquineWelfareEvaluation {
   const violations: string[] = []
   const advisories: string[] = []
+  const numericsOk = [
+    input.withersHeightCm,
+    input.boxFloorAreaM2,
+    input.dailyTurnoutHours,
+    input.overnightMinTempC,
+    input.fecalEggCountEpg,
+  ].every(v => typeof v === 'number' && Number.isFinite(v)) && input.withersHeightCm > 0 && input.boxFloorAreaM2 >= 0
+
+  if (!numericsOk) {
+    return {
+      bmelStallCompliant: false,
+      minRequiredBoxM2: 12,
+      fructanLaminitisRisk: 'high',
+      paddockSafeForGrazing: false,
+      dewormingIndicated: false,
+      violations: ['Fail-closed BMEL equine welfare block: non-finite stall, turnout, temperature, or FEC parameters.'],
+      advisories: [],
+    }
+  }
 
   // German BMEL Leitlinien Pferdehaltung: box area >= (2 * withers_m)^2
   const withersM = Math.max(0.8, input.withersHeightCm / 100)

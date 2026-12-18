@@ -25,8 +25,28 @@ const MAX_ERROR_CM: Record<RtkGnssInput['operationType'], number> = {
   tillage: 25.0,
 }
 
+const VALID_FIX_MODES = new Set(['rtk_fix', 'rtk_float', 'dgps', 'standalone'])
+
 export function evaluateRtkGnss(input: RtkGnssInput): RtkGnssEvaluation {
   const advisories: string[] = []
+  const validOp = Object.prototype.hasOwnProperty.call(MAX_ERROR_CM, input.operationType)
+  const validFix = VALID_FIX_MODES.has(input.fixMode)
+  const numericsOk = [
+    input.satellitesUsed,
+    input.pdop,
+    input.baselineDistanceKm,
+    input.correctionAgeSeconds,
+  ].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+
+  if (!validOp || !validFix || !numericsOk) {
+    return {
+      estimatedHorizontalErrorCm: 999,
+      maxAllowedErrorCm: validOp ? MAX_ERROR_CM[input.operationType] : 2.5,
+      autoSteerCleared: false,
+      status: 'lockout_manual_control',
+      advisories: ['Fail-closed RTK-GNSS lockout: unknown fixMode/operationType or non-finite GNSS telemetry.'],
+    }
+  }
   // Standard RTK accuracy: 1.0 cm + 1 ppm (0.1 cm/km) scaled by PDOP and correction latency
   let baseCm = 1.0 + Math.max(0, input.baselineDistanceKm) * 0.1
   if (input.fixMode === 'rtk_float') baseCm = 14 + input.baselineDistanceKm * 0.5

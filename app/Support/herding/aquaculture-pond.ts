@@ -27,10 +27,28 @@ export interface AquaculturePondVerdict {
 export function evaluateAquaculturePond(input: AquaculturePondInput): AquaculturePondVerdict {
   const tempC = Number(input.waterTempC)
   const ph = Number(input.waterPh)
-  const tan = Math.max(0, Number(input.totalAmmoniaTanMgL))
-  const doMgL = Math.max(0, Number(input.dissolvedOxygenMgL))
-
+  const rawTan = Number(input.totalAmmoniaTanMgL)
+  const rawDo = Number(input.dissolvedOxygenMgL)
   const minSafeDoMgL = input.species === 'trout' ? 6.5 : input.species === 'zander' ? 5.5 : 5.0
+
+  if (
+    !Number.isFinite(tempC) || tempC <= -273.15
+    || !Number.isFinite(ph) || ph < 0 || ph > 14
+    || !Number.isFinite(rawTan) || rawTan < 0
+    || !Number.isFinite(rawDo) || rawDo < 0
+  ) {
+    return {
+      pondName: input.pondName.trim().slice(0, 120),
+      minSafeDoMgL,
+      unionizedNh3MgL: 1,
+      status: 'emergency_aerate_now',
+      emergencyAeratorRequired: true,
+      alerts: ['Fail-closed pond sensor alarm: invalid or non-finite DO, pH, TAN, or water temperature reading; engage backup aeration.'],
+    }
+  }
+
+  const tan = Math.max(0, rawTan)
+  const doMgL = Math.max(0, rawDo)
 
   // Emerson (1975) unionized NH3 fraction: f = 1 / (1 + 10^(pKa - pH)), pKa = 0.09018 + 2729.92 / (T + 273.15)
   const pKa = 0.09018 + 2729.92 / (tempC + 273.15)

@@ -23,6 +23,26 @@ export interface MilkingRobotEvaluation {
 }
 
 export function evaluateMilkingRobot(input: MilkingRobotInput): MilkingRobotEvaluation {
+  const numericsOk = [
+    input.cowsAssignedToBox,
+    input.dailyMilkingsCompleted,
+    input.robotFreeTimePct,
+    input.hoursSinceLongestCowMilking,
+    input.quarterConductivityMsCm,
+    input.baselineConductivityMsCm,
+    input.cowYieldDropPct,
+  ].every(v => typeof v === 'number' && Number.isFinite(v)) && input.cowsAssignedToBox > 0 && input.baselineConductivityMsCm > 0
+
+  if (!numericsOk) {
+    return {
+      boxStatus: 'overloaded',
+      milkingsPerCowPerDay: 0,
+      fetchCowAlert: true,
+      mastitisEarlyWarning: true,
+      conductivityRatio: 0,
+      advisories: ['Fail-closed AMS alarm: non-finite milking robot or quarter-conductivity sensor telemetry.'],
+    }
+  }
   const cows = Math.max(1, input.cowsAssignedToBox)
   const milkingsPerCowPerDay = Number((Math.max(0, input.dailyMilkingsCompleted) / cows).toFixed(2))
   const conductivityRatio = Number((input.quarterConductivityMsCm / Math.max(1, input.baselineConductivityMsCm)).toFixed(2))

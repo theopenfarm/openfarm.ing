@@ -27,6 +27,28 @@ export interface SmallRuminantEvaluation {
 
 export function evaluateSmallRuminant(input: SmallRuminantInput): SmallRuminantEvaluation {
   const advisories: string[] = []
+  const validSpecies = input.species === 'sheep' || input.species === 'goat'
+  const numericsOk = [
+    input.eweOrDoeCount,
+    input.lambingPenAreaM2,
+    input.newbornAirTempC,
+    input.newbornWindMs,
+    input.highestFamachaScore,
+    input.wetPastureDays14d,
+    input.forecastMaxTempC,
+  ].every(v => typeof v === 'number' && Number.isFinite(v)) && input.eweOrDoeCount > 0 && input.lambingPenAreaM2 > 0
+
+  if (!validSpecies || !numericsOk) {
+    return {
+      compliant: false,
+      areaPerMotherM2: 0,
+      lambHypothermiaRisk: 'critical',
+      targetedDewormingRequired: false,
+      footrotRisk: 'high',
+      shearingDueBeforeHeat: false,
+      advisories: ['Fail-closed small-ruminant welfare alert: unknown species or non-finite lambing/FAMACHA telemetry.'],
+    }
+  }
   const mothers = Math.max(1, input.eweOrDoeCount)
   const areaPerMotherM2 = Number((Math.max(1, input.lambingPenAreaM2) / mothers).toFixed(2))
   const minArea = input.species === 'goat' ? 2.0 : 1.5

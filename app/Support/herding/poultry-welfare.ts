@@ -29,7 +29,35 @@ export interface PoultryWelfareEvaluation {
   advisories: string[]
 }
 
+const VALID_POULTRY_TYPES = new Set(['broiler', 'laying_hen_barn', 'laying_hen_free_range'])
+
 export function evaluatePoultryWelfare(input: PoultryWelfareInput): PoultryWelfareEvaluation {
+  const validType = VALID_POULTRY_TYPES.has(input.productionType)
+  const numericsOk = [
+    input.birdCount,
+    input.avgLiveWeightKg,
+    input.usableFloorAreaM2,
+    input.nh3Ppm,
+    input.co2Ppm,
+    input.litterMoisturePct,
+    input.cumulativeMortalityPct,
+    input.flockAgeDays,
+  ].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+    && input.birdCount > 0
+    && input.usableFloorAreaM2 > 0
+
+  if (!validType || !numericsOk) {
+    return {
+      compliant: false,
+      stockingDensityKgPerM2: 0,
+      maxAllowedDensityKgPerM2: 33,
+      birdsPerM2: 0,
+      footpadDermatitisRisk: 'high',
+      hpaiOrderBreach: Boolean(input.hpaiHousingOrderActive && input.popHolesOpen),
+      violations: ['Fail-closed EU 2007/43 poultry welfare block: unknown productionType or non-finite barn telemetry.'],
+      advisories: [],
+    }
+  }
   const area = Math.max(1, input.usableFloorAreaM2)
   const birdsPerM2 = Number((input.birdCount / area).toFixed(2))
   const stockingDensityKgPerM2 = Number(((input.birdCount * input.avgLiveWeightKg) / area).toFixed(2))

@@ -40,12 +40,25 @@ function orientation(p: LonLat, q: LonLat, r: LonLat): number {
   return val > 0 ? 1 : 2
 }
 
+function onSegment(p: LonLat, q: LonLat, r: LonLat): boolean {
+  return q[0] <= Math.max(p[0], r[0]) + 1e-12
+    && q[0] >= Math.min(p[0], r[0]) - 1e-12
+    && q[1] <= Math.max(p[1], r[1]) + 1e-12
+    && q[1] >= Math.min(p[1], r[1]) - 1e-12
+}
+
 function segmentsIntersect(a1: LonLat, a2: LonLat, b1: LonLat, b2: LonLat): boolean {
   const o1 = orientation(a1, a2, b1)
   const o2 = orientation(a1, a2, b2)
   const o3 = orientation(b1, b2, a1)
   const o4 = orientation(b1, b2, a2)
-  return o1 !== o2 && o3 !== o4 && o1 !== 0 && o2 !== 0 && o3 !== 0 && o4 !== 0
+  if (o1 !== o2 && o3 !== o4)
+    return true
+  if (o1 === 0 && onSegment(a1, b1, a2)) return true
+  if (o2 === 0 && onSegment(a1, b2, a2)) return true
+  if (o3 === 0 && onSegment(b1, a1, b2)) return true
+  if (o4 === 0 && onSegment(b1, a2, b2)) return true
+  return false
 }
 
 export function hasSelfIntersection(ring: readonly LonLat[]): boolean {
@@ -124,7 +137,12 @@ export function projectRingToFieldSpace(ring: readonly LonLat[]): {
   }
 }
 
-function finalizeRing(name: string, rawRing: LonLat[], sourceFormat: 'geojson' | 'kml'): { ok: true, parcel: ParsedParcelImport } | { ok: false, error: string } {
+function finalizeRing(
+  name: string,
+  rawRing: LonLat[],
+  sourceFormat: 'geojson' | 'kml',
+  holeRings: readonly LonLat[][] = [],
+): { ok: true, parcel: ParsedParcelImport } | { ok: false, error: string } {
   const deduped = rawRing.length > 1
     && rawRing[0]![0] === rawRing[rawRing.length - 1]![0]
     && rawRing[0]![1] === rawRing[rawRing.length - 1]![1]
@@ -138,9 +156,15 @@ function finalizeRing(name: string, rawRing: LonLat[], sourceFormat: 'geojson' |
   if (hasSelfIntersection(deduped))
     return { ok: false, error: 'Polygon boundary has a self-intersection (bowtie); fix geometry before importing.' }
 
-  const hectares = computeGeodesicHectares(deduped)
+  const outerHa = computeGeodesicHectares(deduped)
+  let holeHa = 0
+  for (const hole of holeRings) {
+    if (hole.length >= 3)
+      holeHa += computeGeodesicHectares(hole)
+  }
+  const hectares = Math.round(Math.max(0, outerHa - holeHa) * 100) / 100
   if (hectares <= 0.01)
-    return { ok: false, error: 'Polygon area is too small (< 0.01 ha).' }
+    return { ok: false, error: 'Polygon net area is too small (< 0.01 ha).' }
 
   const proj = projectRingToFieldSpace(deduped)
   return {
@@ -156,6 +180,17 @@ function finalizeRing(name: string, rawRing: LonLat[], sourceFormat: 'geojson' |
       sourceFormat,
     },
   }
+}
+
+function parseKmlCoordBlock(block: string): LonLat[] {
+  const tokens = block.trim().split(/\s+/)
+  const ring: LonLat[] = []
+  for (const tok of tokens) {
+    const parts = tok.split(',').map(Number)
+    if (parts.length >= 2 && isValidLonLat([parts[0], parts[1]]))
+      ring.push([parts[0]!, parts[1]!])
+  }
+  return ring
 }
 
 export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Parcel'): { ok: true, parcels: ParsedParcelImport[] } | { ok: false, error: string } {
@@ -180,15 +215,28 @@ export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Pa
         const geom = feat?.geometry
         if (!geom || (geom.type !== 'Polygon' && geom.type !== 'MultiPolygon'))
           continue
-        const outer = geom.type === 'Polygon' ? geom.coordinates?.[0] : geom.coordinates?.[0]?.[0]
-        if (!Array.isArray(outer))
-          continue
-        const ring = outer.filter(isValidLonLat) as LonLat[]
-        const name = String(feat?.properties?.name ?? feat?.properties?.SCHLAGNAME ?? feat?.properties?.FLIK ?? `${fallbackName} ${i + 1}`)
-        const res = finalizeRing(name, ring, 'geojson')
-        if (!res.ok)
-          return res
-        parcels.push(res.parcel)
+        const baseName = String(feat?.properties?.name ?? feat?.properties?.SCHLAGNAME ?? feat?.properties?.FLIK ?? `${fallbackName} ${i + 1}`)
+        const polygonList: unknown[][][] = geom.type === 'Polygon'
+          ? (Array.isArray(geom.coordinates) ? [geom.coordinates] : [])
+          : (Array.isArray(geom.coordinates) ? geom.coordinates.slice(0, 25) : [])
+
+        for (let pIdx = 0; pIdx < polygonList.length; pIdx++) {
+          if (parcels.length >= 25)
+            break
+          const poly = polygonList[pIdx]
+          const outer = Array.isArray(poly?.[0]) ? poly[0] : null
+          if (!outer)
+            continue
+          const ring = outer.filter(isValidLonLat) as LonLat[]
+          const holes = (Array.isArray(poly) ? poly.slice(1) : [])
+            .filter(Array.isArray)
+            .map(h => h.filter(isValidLonLat) as LonLat[])
+          const name = polygonList.length === 1 ? baseName : `${baseName} (Part ${pIdx + 1})`
+          const res = finalizeRing(name, ring, 'geojson', holes)
+          if (!res.ok)
+            return res
+          parcels.push(res.parcel)
+        }
       }
       if (parcels.length === 0)
         return { ok: false, error: 'No valid GeoJSON Polygon geometry found.' }
@@ -200,20 +248,34 @@ export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Pa
   }
 
   if (trimmed.includes('<kml') || trimmed.includes('<coordinates>')) {
-    const matches = [...trimmed.matchAll(/<coordinates>([\s\S]*?)<\/coordinates>/gi)]
-    if (matches.length === 0)
-      return { ok: false, error: 'No <coordinates> block found in KML.' }
     const nameMatch = trimmed.match(/<name>([\s\S]*?)<\/name>/i)
     const baseName = nameMatch?.[1]?.replace(/<[^>]+>/g, '').trim() || fallbackName
     const parcels: ParsedParcelImport[] = []
-    for (let i = 0; i < Math.min(matches.length, 25); i++) {
-      const tokens = matches[i]![1]!.trim().split(/\s+/)
-      const ring: LonLat[] = []
-      for (const tok of tokens) {
-        const parts = tok.split(',').map(Number)
-        if (parts.length >= 2 && isValidLonLat([parts[0], parts[1]]))
-          ring.push([parts[0]!, parts[1]!])
+
+    const polygonBlocks = [...trimmed.matchAll(/<Polygon\b[^>]*>([\s\S]*?)<\/Polygon>/gi)]
+    if (polygonBlocks.length > 0) {
+      for (let i = 0; i < Math.min(polygonBlocks.length, 25); i++) {
+        const block = polygonBlocks[i]![1]!
+        const outerMatch = block.match(/<outerBoundaryIs\b[^>]*>[\s\S]*?<coordinates>([\s\S]*?)<\/coordinates>[\s\S]*?<\/outerBoundaryIs>/i)
+        if (!outerMatch)
+          continue
+        const outerRing = parseKmlCoordBlock(outerMatch[1]!)
+        const holeRings = [...block.matchAll(/<innerBoundaryIs\b[^>]*>[\s\S]*?<coordinates>([\s\S]*?)<\/coordinates>[\s\S]*?<\/innerBoundaryIs>/gi)]
+          .map(m => parseKmlCoordBlock(m[1]!))
+        const res = finalizeRing(polygonBlocks.length === 1 ? baseName : `${baseName} ${i + 1}`, outerRing, 'kml', holeRings)
+        if (!res.ok)
+          return res
+        parcels.push(res.parcel)
       }
+      if (parcels.length > 0)
+        return { ok: true, parcels }
+    }
+
+    const matches = [...trimmed.matchAll(/<coordinates>([\s\S]*?)<\/coordinates>/gi)]
+    if (matches.length === 0)
+      return { ok: false, error: 'No <coordinates> block found in KML.' }
+    for (let i = 0; i < Math.min(matches.length, 25); i++) {
+      const ring = parseKmlCoordBlock(matches[i]![1]!)
       const res = finalizeRing(matches.length === 1 ? baseName : `${baseName} ${i + 1}`, ring, 'kml')
       if (!res.ok)
         return res

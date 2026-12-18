@@ -49,7 +49,22 @@ export function computeWindChillC(ambientTempC: number, windSpeedMs: number): nu
 
 export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): LivestockThermalAssessment {
   const species: LivestockSpecies = input.species ?? 'dairy_cattle'
-  const windMs = Math.max(0, Number(input.windSpeedMs ?? 2.5))
+  const rawWind = input.windSpeedMs ?? 2.5
+  if (!Number.isFinite(input.ambientTempC) || !Number.isFinite(input.relativeHumidityPct) || !Number.isFinite(rawWind)) {
+    return {
+      species,
+      thi: 100,
+      windChillC: -40,
+      band: 'heat_emergency',
+      herdingPermitted: false,
+      recommendedWindow: 'Hold herd: verify ambient temperature, humidity, and wind sensors',
+      extraWaterLitersPerHeadDay: 0,
+      totalExtraWaterLitersDay: 0,
+      warnings: ['Non-finite thermal welfare sensor telemetry: automated herding blocked fail-closed.'],
+      guidance: ['Inspect weather station sensors before resuming automated livestock movement.'],
+    }
+  }
+  const windMs = Math.max(0, Number(rawWind))
   const headCount = Math.max(1, Math.min(10_000, Math.floor(Number(input.headCount ?? 40))))
   const solarOffset = input.solarLoad === 'full_sun' ? 2.5 : input.solarLoad === 'partly_cloudy' ? 1.0 : 0
 

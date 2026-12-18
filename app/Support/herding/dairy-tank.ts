@@ -34,9 +34,31 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
   const blocks: string[] = []
   const advisories: string[] = []
 
+  const fp = Number(input.freezingPointC ?? -0.522)
+  const numericsOk = [
+    input.volumeLiters,
+    input.tankTempC,
+    input.minutesSinceMilkingEnd,
+    input.somaticCellCountPerMl,
+    input.totalBacterialCountPerMl,
+    fp,
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+
   const vet = checkVeterinaryDispatchClearance(input.farmId, input.herdId, 'milk_delivery', input.checkedAtIso)
   if (!vet.cleared) {
     blocks.push(`TAMG Milk Withdrawal Active: ${vet.activeTreatments[0]?.productName ?? 'veterinary medicine'} blocks milk collection until ${vet.blockedUntil}.`)
+  }
+
+  if (!numericsOk) {
+    blocks.push('Fail-closed EU 853/2004 bulk-tank hold: non-finite temperature, SCC, TBC, or freezing-point telemetry.')
+    return {
+      tankId: (input.tankId ?? 'TANK-01').trim(),
+      clearedForDairyTanker: false,
+      qualityGrade: 'rejected_do_not_collect',
+      tamgMilkCleared: vet.cleared,
+      blocks,
+      advisories,
+    }
   }
 
   if (input.somaticCellCountPerMl > 400_000)
@@ -44,7 +66,6 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
   if (input.totalBacterialCountPerMl > 100_000)
     blocks.push(`TBC ${input.totalBacterialCountPerMl}/mL exceeds EU Reg. 853/2004 100,000/mL statutory ceiling.`)
 
-  const fp = Number(input.freezingPointC ?? -0.522)
   if (fp > -0.515)
     blocks.push(`Freezing point ${fp} C (> -0.515 C) indicates possible CIP wash-water dilution in bulk tank.`)
 

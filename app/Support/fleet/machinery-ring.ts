@@ -40,14 +40,24 @@ export interface MachineryRingSettlement {
 }
 
 export function computeMachineryRingSettlement(input: MachineryRingSettlementInput): MachineryRingSettlement {
-  const qty = Math.max(0, input.quantity)
-  const machineSubtotalEur = Number((qty * Math.max(0, input.ktblBaseRateEur)).toFixed(2))
-  const operatorSubtotalEur = Number((Math.max(0, input.operatorHours) * Math.max(0, input.operatorRateEurPerHour)).toFixed(2))
-  const fuelSubtotalEur = Number((Math.max(0, input.dieselUsedLiters) * Math.max(0, input.dieselEurPerLiter)).toFixed(2))
+  const safePos = (v: number) => (Number.isFinite(v) ? Math.max(0, v) : 0)
+  const qty = safePos(input.quantity)
+  const ktblRate = safePos(input.ktblBaseRateEur)
+  const opHours = safePos(input.operatorHours)
+  const opRate = safePos(input.operatorRateEurPerHour)
+  const dieselL = safePos(input.dieselUsedLiters)
+  const dieselRate = safePos(input.dieselEurPerLiter)
+
+  const machineSubtotalEur = Number((qty * ktblRate).toFixed(2))
+  const operatorSubtotalEur = Number((opHours * opRate).toFixed(2))
+  const fuelSubtotalEur = Number((dieselL * dieselRate).toFixed(2))
   const netTotalEur = Number((machineSubtotalEur + operatorSubtotalEur + fuelSubtotalEur).toFixed(2))
 
   // German §24 UStG agricultural flat-rate (2025/2026 statutory 7.8%, configurable) vs standard 19% VAT
-  const vatRatePct = input.vatRegime === 'ustg_24_flat_rate' ? (input.flatRateVatPct ?? 7.8) : 19.0
+  const rawFlat = input.flatRateVatPct ?? 7.8
+  const vatRatePct = input.vatRegime === 'ustg_24_flat_rate'
+    ? (Number.isFinite(rawFlat) ? Math.max(0, Math.min(30, rawFlat)) : 7.8)
+    : 19.0
   const vatAmountEur = Number((netTotalEur * (vatRatePct / 100)).toFixed(2))
   const grossTotalEur = Number((netTotalEur + vatAmountEur).toFixed(2))
 
@@ -58,8 +68,18 @@ export function computeMachineryRingSettlement(input: MachineryRingSettlementInp
       machine: input.machineLabel.trim(),
       unit: input.unit,
       qty,
+      ktblBaseRateEur: ktblRate,
+      machineSubtotalEur,
+      operatorHours: opHours,
+      operatorRateEurPerHour: opRate,
+      operatorSubtotalEur,
+      dieselUsedLiters: dieselL,
+      dieselEurPerLiter: dieselRate,
+      fuelSubtotalEur,
       netTotalEur,
+      vatRegime: input.vatRegime,
       vatRatePct,
+      vatAmountEur,
       grossTotalEur,
       workDateIso: input.workDateIso,
     }))

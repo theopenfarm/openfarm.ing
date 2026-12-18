@@ -36,7 +36,32 @@ function minSpaceM2PerHead(species: LivestockTransportInput['species'], weightKg
   return weightKg >= 55 ? 0.35 : 0.25
 }
 
+const VALID_TRANSPORT_SPECIES = new Set(['cattle', 'pigs', 'sheep', 'horses'])
+
 export function evaluateLivestockTransport(input: LivestockTransportInput): LivestockTransportVerdict {
+  const validSpecies = VALID_TRANSPORT_SPECIES.has(input.species)
+  const numericsOk = [
+    input.headCount,
+    input.averageLiveweightKg,
+    input.trailerFloorAreaM2,
+    input.plannedJourneyHours,
+    input.ambientTempC,
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && input.headCount > 0
+    && input.averageLiveweightKg > 0
+    && input.trailerFloorAreaM2 > 0
+    && input.plannedJourneyHours >= 0
+
+  if (!validSpecies || !numericsOk) {
+    return {
+      cleared: false,
+      requiredFloorAreaM2: 0,
+      actualAreaPerHeadM2: 0,
+      minAreaPerHeadM2: 1.75,
+      blocks: ['Fail-closed EU Reg. 1/2005 transport block: unknown species or invalid/non-finite load, duration, or temperature parameters.'],
+      advisory: 'Do not load livestock until EU Reg. 1/2005 parameters are verified.',
+    }
+  }
   const head = Math.max(1, Math.floor(Number(input.headCount)))
   const area = Math.max(1, Number(input.trailerFloorAreaM2))
   const minPerHead = minSpaceM2PerHead(input.species, input.averageLiveweightKg)

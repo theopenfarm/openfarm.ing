@@ -24,14 +24,30 @@ export interface NoiseBudgetVerdict {
 }
 
 export function evaluateDroneNoiseBudget(input: NoiseBudgetInput): NoiseBudgetVerdict {
+  if (
+    !Number.isFinite(input.aircraftSourceLwaDb)
+    || !Number.isFinite(input.distanceToNearestDwellingM)
+    || !Number.isFinite(input.localHour24)
+    || input.distanceToNearestDwellingM <= 0
+  ) {
+    return {
+      estimatedDwellingSplDbA: 99,
+      taLaermLimitDbA: 35,
+      isNightQuietHours: true,
+      permitted: false,
+      minCompliantStandoffM: 500,
+      advisory: 'Invalid non-finite acoustic or standoff parameters: flight blocked fail-closed under TA Laerm.',
+    }
+  }
+
   const lwa = Math.max(50, Number(input.aircraftSourceLwaDb))
   const distM = Math.max(1, Number(input.distanceToNearestDwellingM))
   const hour = ((Math.floor(Number(input.localHour24)) % 24) + 24) % 24
   const isNightQuietHours = hour >= 22 || hour < 6
 
-  // German TA Laerm limits: Dorfgebiet (mixed rural) 60/45 dB(A), pure residential 55/40 dB(A)
+  // German TA Laerm 6.1 limits: Dorfgebiet (MI/MD) 60/45 dB(A), pure residential (WR) 50/35 dB(A)
   const isPureRes = (input.villageZone ?? 'mixed_rural_dorfgebiet') === 'pure_residential'
-  const taLaermLimitDbA = isNightQuietHours ? (isPureRes ? 40 : 45) : (isPureRes ? 55 : 60)
+  const taLaermLimitDbA = isNightQuietHours ? (isPureRes ? 35 : 45) : (isPureRes ? 50 : 60)
 
   // Hemispherical spreading: Lp = LwA - 20*log10(r) - 8 - 0.005*r
   const spl = lwa - 20 * Math.log10(distM) - 8 - 0.005 * distM

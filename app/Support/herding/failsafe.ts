@@ -245,6 +245,19 @@ export function assessFailsafe(input: FailsafeInput): FailsafeAssessment {
   const safetyReserve = 20 + coldReserveBonus
   const requiredReturnPercent = Number((legEnergyPercent + climbReserve + safetyReserve).toFixed(1))
 
+  if (
+    !Number.isFinite(input.batteryPercent)
+    || !Number.isFinite(input.heartbeatAgeSeconds)
+    || (input.gnssAccuracyM != null && !Number.isFinite(input.gnssAccuracyM))
+  ) {
+    return {
+      action: 'quiet_detour_rth',
+      reason: 'Non-finite telemetry (battery, C2 heartbeat, or GNSS accuracy); executing fail-closed quiet detour RTH.',
+      requiredReturnPercent: Number.isFinite(requiredReturnPercent) ? requiredReturnPercent : 100,
+      rthPlan,
+    }
+  }
+
   if (input.motorFault) {
     return {
       action: 'quiet_detour_rth',

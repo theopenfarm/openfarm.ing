@@ -385,7 +385,14 @@ export function assessPreflightWelfare(
 
   let thi: number | undefined
   if (weather) {
-    if (weather.temperatureC != null && weather.humidityPercent != null) {
+    const nonFiniteWeather = (weather.temperatureC != null && !Number.isFinite(weather.temperatureC))
+      || (weather.humidityPercent != null && !Number.isFinite(weather.humidityPercent))
+      || (weather.windSpeedMs != null && !Number.isFinite(weather.windSpeedMs))
+      || (weather.windGustMs != null && !Number.isFinite(weather.windGustMs))
+    if (nonFiniteWeather) {
+      blockReasons.push('Non-finite weather telemetry received: automated livestock herding blocked fail-closed.')
+    }
+    if (weather.temperatureC != null && weather.humidityPercent != null && Number.isFinite(weather.temperatureC) && Number.isFinite(weather.humidityPercent)) {
       thi = temperatureHumidityIndex(weather.temperatureC, weather.humidityPercent)
       if (thi > envelope.maxThi) {
         blockReasons.push(
@@ -524,6 +531,17 @@ export function assess(
   envelope: Envelope,
   memory: BreachMemory,
 ): Breach | null {
+  if (
+    !Number.isFinite(reading.closestApproachM)
+    || !Number.isFinite(reading.distressRatio)
+    || !Number.isFinite(reading.mobSpeedMs)
+    || !Number.isFinite(reading.driveMinutes)
+  ) {
+    return {
+      kind: 'perception',
+      reason: 'Non-finite tracker or aircraft telemetry received; stopping move fail-closed.',
+    }
+  }
   const dt = reading.tickSeconds && reading.tickSeconds > 0 ? reading.tickSeconds : 1
 
   const held = (kind: BreachKind, breached: boolean): boolean => {

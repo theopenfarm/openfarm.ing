@@ -36,6 +36,28 @@ function legalMinAreaM2(weightKg: number): number {
 }
 
 export function evaluateSwineWelfare(input: SwineWelfareInput): SwineWelfareEvaluation {
+  const numericsOk = [
+    input.pigCount,
+    input.avgLiveWeightKg,
+    input.usablePenAreaM2,
+    input.nh3Ppm,
+    input.co2Ppm,
+    input.h2sPpm,
+    input.visitorHoursSinceLastPigContact,
+  ].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0) && input.pigCount > 0 && input.usablePenAreaM2 > 0
+
+  if (!numericsOk) {
+    return {
+      compliant: false,
+      areaPerPigM2: 0,
+      minLegalAreaPerPigM2: 1.0,
+      haltungsformTier: 1,
+      tailBitingRisk: 'high',
+      asfBiosecurityCompliant: false,
+      violations: ['Fail-closed TierSchNutztV/SchwHaltHygV block: non-finite or non-positive swine barn welfare parameters.'],
+      advisories: [],
+    }
+  }
   const pigs = Math.max(1, input.pigCount)
   const areaPerPigM2 = Number((Math.max(1, input.usablePenAreaM2) / pigs).toFixed(2))
   const minLegalAreaPerPigM2 = legalMinAreaM2(input.avgLiveWeightKg)

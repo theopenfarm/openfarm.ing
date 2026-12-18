@@ -32,6 +32,17 @@ const NS_BLACKBOX = 'fleet:blackbox'
 
 export function analyzeAndRecordFlightBlackbox(input: FlightBlackboxInput, now = new Date()): FlightBlackboxRecord {
   const anomalies: string[] = []
+  const telemetryFinite = [
+    input.durationMinutes,
+    input.maxCellVoltageSagV,
+    input.maxMotorTempDeltaC,
+    input.rmsVibrationMs2,
+    input.rtkFixLossPercent,
+    input.minBatteryReservePercent,
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+
+  if (!telemetryFinite)
+    anomalies.push('Corrupted or non-finite post-flight blackbox telemetry: grounding aircraft fail-closed pending manual inspection.')
 
   if (input.maxCellVoltageSagV > 0.35)
     anomalies.push(`Battery cell voltage sag (${input.maxCellVoltageSagV} V > 0.35 V): quarantine pack for internal-resistance test.`)
@@ -44,7 +55,7 @@ export function analyzeAndRecordFlightBlackbox(input: FlightBlackboxInput, now =
   if (input.minBatteryReservePercent < 20)
     anomalies.push(`Landed below 20% safety reserve (${input.minBatteryReservePercent}%): review wind/mission-split sizing.`)
 
-  const groundingRequired = input.maxCellVoltageSagV > 0.35 || input.maxMotorTempDeltaC > 14 || input.rmsVibrationMs2 > 35
+  const groundingRequired = !telemetryFinite || input.maxCellVoltageSagV > 0.35 || input.maxMotorTempDeltaC > 14 || input.rmsVibrationMs2 > 35
   const flownAt = input.flownAt || now.toISOString()
   const logId = `BBX-${randomBytes(5).toString('hex').toUpperCase()}`
 
