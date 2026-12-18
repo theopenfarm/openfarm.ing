@@ -29,6 +29,7 @@ export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
 }
 
 const NS_TEAM = 'team:grants'
+const NS_TEAM_EMAIL_INDEX = 'team:email_index'
 const MAX_ACTIVE_GRANTS_PER_FARM = 50
 
 function loadGrants(farmId: number): FarmTeamMemberGrant[] {
@@ -37,6 +38,13 @@ function loadGrants(farmId: number): FarmTeamMemberGrant[] {
 
 function saveGrants(farmId: number, list: FarmTeamMemberGrant[]): void {
   opsKvSet(NS_TEAM, String(farmId), list)
+}
+
+function indexEmailFarm(email: string, farmId: number): void {
+  const existing = opsKvGet<number[]>(NS_TEAM_EMAIL_INDEX, email) ?? []
+  if (!existing.includes(farmId)) {
+    opsKvSet(NS_TEAM_EMAIL_INDEX, email, [...existing, farmId])
+  }
 }
 
 export function listTeamGrants(farmId: number): FarmTeamMemberGrant[] {
@@ -49,15 +57,35 @@ export function listDelegatedGrantsForEmail(email: string, now = new Date()): Fa
     return []
   const nowMs = now.getTime()
   const out: FarmTeamMemberGrant[] = []
+  const indexedFarmIds = opsKvGet<number[]>(NS_TEAM_EMAIL_INDEX, clean)
+  if (indexedFarmIds !== null) {
+    for (const farmId of indexedFarmIds) {
+      for (const grant of loadGrants(farmId)) {
+        if (grant.email !== clean || grant.revokedAt)
+          continue
+        if (grant.expiresAt && new Date(grant.expiresAt).getTime() <= nowMs)
+          continue
+        out.push(grant)
+      }
+    }
+    return out
+  }
+  // Fallback one-time scan for pre-index legacy entries, then backfill the secondary index.
+  const discoveredFarmIds = new Set<number>()
   for (const row of opsKvList<FarmTeamMemberGrant[]>(NS_TEAM)) {
     for (const grant of row.value) {
-      if (grant.email !== clean || grant.revokedAt)
+      if (grant.email !== clean)
+        continue
+      discoveredFarmIds.add(grant.farmId)
+      if (grant.revokedAt)
         continue
       if (grant.expiresAt && new Date(grant.expiresAt).getTime() <= nowMs)
         continue
       out.push(grant)
     }
   }
+  if (discoveredFarmIds.size > 0)
+    opsKvSet(NS_TEAM_EMAIL_INDEX, clean, [...discoveredFarmIds])
   return out
 }
 
@@ -81,12 +109,14 @@ export function grantFarmTeamAccess(input: {
   if (input.role === 'owner')
     return { ok: false, error: 'Owner role cannot be delegated via team access grants.' }
 
+  const now = input.now ?? new Date()
+  const nowMs = now.getTime()
   const list = loadGrants(input.farmId)
-  const activeCount = list.filter(g => !g.revokedAt).length
+  // Exclude expired grants from the 50-grant cap so short-lived seasonal invitations don't permanently exhaust slots.
+  const activeCount = list.filter(g => !g.revokedAt && (!g.expiresAt || Date.parse(g.expiresAt) > nowMs)).length
   if (activeCount >= MAX_ACTIVE_GRANTS_PER_FARM)
     return { ok: false, error: `Maximum of ${MAX_ACTIVE_GRANTS_PER_FARM} active team grants per holding reached.` }
 
-  const now = input.now ?? new Date()
   const grant: FarmTeamMemberGrant = {
     id: `mbr_${randomBytes(6).toString('hex')}`,
     farmId: input.farmId,
@@ -104,6 +134,7 @@ export function grantFarmTeamAccess(input: {
 
   list.unshift(grant)
   saveGrants(input.farmId, list)
+  indexEmailFarm(email, input.farmId)
   return { ok: true, grant }
 }
 
