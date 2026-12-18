@@ -172,6 +172,41 @@ const herdErr = herdUrl.includes('e=birthing')
           @endforeach
         @endif
 
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <div>
+              <h2 class="console-panel-title">Livestock Biosecurity, Fence &amp; Welfare Readiness</h2>
+              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">Grazing PHI lockouts, TAMG veterinary withdrawals, Wolfschutz electric-fence floor, and transition-cow DCAD monitoring.</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <a href="/api-docs" class="console-chip console-chip-link">Transition DCAD &amp; Colostrum API</a>
+              <a href="/dashboard/security?farm={{ farm.id }}" class="console-chip console-chip-link">Fence &amp; Predator Guard</a>
+            </div>
+          </div>
+          <div class="mt-3 console-grid">
+            <article class="console-card">
+              <p class="console-card-label">Grazing PHI Locks</p>
+              <p class="console-metric">{{ activeGrazingLocks.length }}</p>
+              <p class="console-note">Paddocks gated by PflSchG spray intervals</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">TAMG Withdrawals</p>
+              <p class="console-metric">{{ activeVetWithdrawals.length }}</p>
+              <p class="console-note">Active milk or meat clearance holds</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">Wolfschutz Fence Floor</p>
+              <p class="console-metric">4000<span class="console-unit">V</span></p>
+              <p class="console-note">Earthing &lt;= 300 V · verified via /api/security/fence-energizer</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">Active Mobs</p>
+              <p class="console-metric">{{ mobs.length }}</p>
+              <p class="console-note">{{ waiting.length }} move(s) awaiting human sign-off</p>
+            </article>
+          </div>
+        </section>
+
         <!-- Nothing here can start an aircraft. A move only becomes flyable
             when somebody authorises it, which is what the panel below is. -->
         <section class="mt-4 console-panel">

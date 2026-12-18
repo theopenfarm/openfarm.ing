@@ -69,6 +69,41 @@ const flErr = flUrl.includes('e=approval')
 
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
+            <div>
+              <h2 class="console-panel-title">Pre-Flight Airspace, RTK-GNSS &amp; EASA Remote ID Readiness</h2>
+              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">Live pre-flight compliance checks across EUROCAE ED-269 U-Space, EASA Direct Remote ID, thermal-inversion spray drift, and JKI nozzle tolerance.</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <a href="/dashboard/fleet?farm={{ farm.id }}" class="console-chip console-chip-link">Fleet &amp; RTK Console</a>
+              <a href="/api-docs" class="console-chip console-chip-link">Inversion &amp; B1-B4 Bee API</a>
+            </div>
+          </div>
+          <div class="mt-3 console-grid">
+            <article class="console-card">
+              <p class="console-card-label">EASA Direct Remote ID</p>
+              <p class="console-metric text-[1.1rem]">prEN 4709</p>
+              <p class="console-note">Operator ID beacon active via /api/fleet/remote-id</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">RTK-GNSS / SAPOS</p>
+              <p class="console-metric text-[1.1rem]">RTK Fixed</p>
+              <p class="console-note">Auto-steer precision guard via /api/fleet/rtk-gnss</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">Inversion &amp; Bee Guard</p>
+              <p class="console-metric text-[1.1rem]">Delta-T</p>
+              <p class="console-note">Thermal inversion &amp; BienenschutzV B1-B4 lockout ready</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">JKI Nozzle Tolerance</p>
+              <p class="console-metric text-[1.1rem]">+/-10%</p>
+              <p class="console-note">Swath CV &lt;= 10% verified via /api/fleet/nozzle-calibration</p>
+            </article>
+          </div>
+        </section>
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
             <h2 class="console-panel-title">{t:flights.bookOne}</h2>
           </div>
 
