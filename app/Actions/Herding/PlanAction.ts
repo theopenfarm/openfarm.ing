@@ -60,9 +60,19 @@ export default new Action({
     const targetFarmId = Number(ownedHerd.farm_id) || redirectFarmId
     const gx = request.get('gate_x')
     const gy = request.get('gate_y')
-    const gate = gx != null && gy != null && gx !== '' && gy !== ''
-      ? vec(Number(gx), Number(gy))
-      : undefined
+    const hasGx = gx != null && String(gx).trim() !== ''
+    const hasGy = gy != null && String(gy).trim() !== ''
+    let gate: ReturnType<typeof vec> | undefined
+    if (hasGx || hasGy) {
+      const xNum = Number(gx)
+      const yNum = Number(gy)
+      if (!hasGx || !hasGy || !Number.isFinite(xNum) || !Number.isFinite(yNum) || xNum < 0 || xNum > 1 || yNum < 0 || yNum > 1) {
+        return wantsHtml(request)
+          ? seeOther(withFarmQuery('/dashboard/herding?e=plan', targetFarmId), request)
+          : Response.json({ success: false, message: 'Gate coordinates gate_x and gate_y must be finite numbers in [0, 1].' }, { status: 422, headers: PRIVATE_JSON })
+      }
+      gate = vec(xNum, yNum)
+    }
     const weather = parseWeatherFromRequest(key => request.get(key))
     const rawFleetMode = String(request.get('fleet_mode') ?? 'single').trim().toLowerCase()
     const fleetMode: 'single' | 'brace' = rawFleetMode === 'brace' ? 'brace' : 'single'

@@ -44,6 +44,7 @@ export function evaluatePoultryWelfare(input: PoultryWelfareInput): PoultryWelfa
     input.flockAgeDays,
   ].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
     && input.birdCount > 0
+    && input.avgLiveWeightKg > 0
     && input.usableFloorAreaM2 > 0
 
   if (!validType || !numericsOk) {
@@ -58,7 +59,7 @@ export function evaluatePoultryWelfare(input: PoultryWelfareInput): PoultryWelfa
       advisories: [],
     }
   }
-  const area = Math.max(1, input.usableFloorAreaM2)
+  const area = input.usableFloorAreaM2
   const birdsPerM2 = Number((input.birdCount / area).toFixed(2))
   const stockingDensityKgPerM2 = Number(((input.birdCount * input.avgLiveWeightKg) / area).toFixed(2))
   const violations: string[] = []

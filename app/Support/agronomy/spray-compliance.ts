@@ -115,8 +115,11 @@ export function evaluateBeeProtectionGate(input: BeeProtectionInput): BeeProtect
   }
 
   const activeFlowers = input.cropFloweringOrHoneydew || input.floweringWeedsInField
-  // BienSchV §2(2): B2 products on flowering crops are only permitted after evening bee flight until 23:00 local time
-  const afterBeeFlight = input.isAfterEveningBeeFlight ?? (input.localHour24 >= 20 && input.localHour24 < 23)
+  // BienSchV §2(2): B2 products on flowering crops are strictly limited to post-evening-bee-flight until 23:00 local time
+  const withinStatutoryEveningWindow = input.localHour24 >= 18 && input.localHour24 < 23
+  const afterBeeFlight = input.isAfterEveningBeeFlight !== undefined
+    ? (input.isAfterEveningBeeFlight && withinStatutoryEveningWindow)
+    : (input.localHour24 >= 20 && input.localHour24 < 23)
 
   if (input.beeClass === 'B4') {
     return {

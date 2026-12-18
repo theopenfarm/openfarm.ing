@@ -208,17 +208,63 @@ export function planQuietDetourRth(
  * Evaluate C2 heartbeat and wind-adjusted quiet-detour battery reserve.
  */
 export function assessFailsafe(input: FailsafeInput): FailsafeAssessment {
+  const safeMetresPerUnit = Number.isFinite(input.metresPerUnit) && input.metresPerUnit > 0 ? input.metresPerUnit : 100
+  const safeMinStandoff = Number.isFinite(input.minStandoffM) && input.minStandoffM >= 0 ? input.minStandoffM : 25
+  const safeMaxAlt = Number.isFinite(input.maxAltitudeM) && input.maxAltitudeM > 0 ? input.maxAltitudeM : 120
+  const safeMaxRetreat = Number.isFinite(input.maxRetreatSpeedMs) && input.maxRetreatSpeedMs > 0 ? input.maxRetreatSpeedMs : 3
+  const safeDrone: Vec = {
+    x: Number.isFinite(input.drone?.x) ? input.drone.x : 0.5,
+    y: Number.isFinite(input.drone?.y) ? input.drone.y : 0.5,
+  }
+  const safeDock: Vec = {
+    x: Number.isFinite(input.dock?.x) ? input.dock.x : 0.05,
+    y: Number.isFinite(input.dock?.y) ? input.dock.y : 0.05,
+  }
+
   const rthPlan = planQuietDetourRth(
-    input.drone,
-    input.dock,
+    safeDrone,
+    safeDock,
     input.animals,
     input.exclusions,
-    input.minStandoffM,
-    input.maxAltitudeM,
-    input.maxRetreatSpeedMs,
-    input.metresPerUnit,
+    safeMinStandoff,
+    safeMaxAlt,
+    safeMaxRetreat,
+    safeMetresPerUnit,
     input.airspaceObstacles ?? [],
   )
+
+  const inputsValid = Number.isFinite(input.drone?.x)
+    && Number.isFinite(input.drone?.y)
+    && Number.isFinite(input.dock?.x)
+    && Number.isFinite(input.dock?.y)
+    && Number.isFinite(input.altitudeM)
+    && input.altitudeM >= 0
+    && Number.isFinite(input.minStandoffM)
+    && input.minStandoffM >= 0
+    && Number.isFinite(input.maxAltitudeM)
+    && input.maxAltitudeM > 0
+    && Number.isFinite(input.maxRetreatSpeedMs)
+    && input.maxRetreatSpeedMs > 0
+    && Number.isFinite(input.metresPerUnit)
+    && input.metresPerUnit > 0
+    && Number.isFinite(input.batteryPercent)
+    && input.batteryPercent >= 0
+    && input.batteryPercent <= 100
+    && Number.isFinite(input.heartbeatAgeSeconds)
+    && input.heartbeatAgeSeconds >= 0
+    && (input.burnPer100mPercent == null || (Number.isFinite(input.burnPer100mPercent) && input.burnPer100mPercent > 0))
+    && (input.ambientTempC == null || Number.isFinite(input.ambientTempC))
+    && (input.gnssAccuracyM == null || (Number.isFinite(input.gnssAccuracyM) && input.gnssAccuracyM >= 0))
+    && (input.windMs == null || (Number.isFinite(input.windMs.x) && Number.isFinite(input.windMs.y)))
+
+  if (!inputsValid) {
+    return {
+      action: 'quiet_detour_rth',
+      reason: 'Non-finite or out-of-range telemetry (battery, altitude, burn rate, temperature, wind, C2 heartbeat, or GNSS); executing fail-closed quiet detour RTH.',
+      requiredReturnPercent: 100,
+      rthPlan,
+    }
+  }
 
   const burnPer100m = input.burnPer100mPercent ?? 1.6
   // Integrate altitude-sheared headwind AND crosswind crab drag leg by leg
@@ -245,15 +291,11 @@ export function assessFailsafe(input: FailsafeInput): FailsafeAssessment {
   const safetyReserve = 20 + coldReserveBonus
   const requiredReturnPercent = Number((legEnergyPercent + climbReserve + safetyReserve).toFixed(1))
 
-  if (
-    !Number.isFinite(input.batteryPercent)
-    || !Number.isFinite(input.heartbeatAgeSeconds)
-    || (input.gnssAccuracyM != null && !Number.isFinite(input.gnssAccuracyM))
-  ) {
+  if (!Number.isFinite(requiredReturnPercent)) {
     return {
       action: 'quiet_detour_rth',
-      reason: 'Non-finite telemetry (battery, C2 heartbeat, or GNSS accuracy); executing fail-closed quiet detour RTH.',
-      requiredReturnPercent: Number.isFinite(requiredReturnPercent) ? requiredReturnPercent : 100,
+      reason: 'Computed quiet-detour return reserve is non-finite; executing fail-closed quiet detour RTH.',
+      requiredReturnPercent: 100,
       rthPlan,
     }
   }

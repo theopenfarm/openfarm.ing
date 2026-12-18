@@ -50,11 +50,10 @@ function latestLockoutExpiryMs(item: FieldSprayLockout): number {
   const phiMs = Date.parse(item.phiExpiresAt)
   const grazeMs = Date.parse(item.grazingExpiresAt)
   const reiMs = Date.parse(item.reiExpiresAt)
-  return Math.max(
-    Number.isFinite(phiMs) ? phiMs : 0,
-    Number.isFinite(grazeMs) ? grazeMs : 0,
-    Number.isFinite(reiMs) ? reiMs : 0,
-  )
+  // Fail closed: treat any unparseable expiry timestamp as active so corrupted records are never pruned away.
+  if (!Number.isFinite(phiMs) || !Number.isFinite(grazeMs) || !Number.isFinite(reiMs))
+    return Number.POSITIVE_INFINITY
+  return Math.max(phiMs, grazeMs, reiMs)
 }
 
 function storageKey(farmId: number, fieldId: number): string {
@@ -76,10 +75,12 @@ export function recordFieldSprayLockout(input: {
   const baseMs = Number.isFinite(sprayedMs) ? sprayedMs : Date.now()
   const rawRei = Number(input.reiHours ?? 24)
   const rawPhi = Number(input.phiDays ?? 21)
-  const reiHours = Number.isFinite(rawRei) ? Math.max(0, Math.min(720, rawRei)) : 24
-  const phiDays = Number.isFinite(rawPhi) ? Math.max(0, Math.min(180, rawPhi)) : 21
-  const rawGrazing = Number(input.grazingBanDays ?? Math.min(phiDays, 14))
-  const grazingBanDays = Math.max(Math.ceil(reiHours / 24), Math.min(180, Number.isFinite(rawGrazing) ? rawGrazing : Math.min(phiDays, 14)))
+  const reiHours = Number.isFinite(rawRei) && rawRei >= 0 ? Math.min(720, rawRei) : 24
+  const phiDays = Number.isFinite(rawPhi) && rawPhi >= 0 ? Math.min(180, rawPhi) : 21
+  const defaultGrazing = Math.min(phiDays, 14)
+  const rawGrazing = Number(input.grazingBanDays ?? defaultGrazing)
+  const safeGrazing = Number.isFinite(rawGrazing) && rawGrazing >= 0 ? Math.min(180, rawGrazing) : defaultGrazing
+  const grazingBanDays = Math.max(Math.ceil(reiHours / 24), safeGrazing)
 
   const record: FieldSprayLockout = {
     id: `lock-${input.farmId}-${input.fieldId}-${baseMs}-${randomBytes(2).toString('hex')}`,
@@ -157,7 +158,12 @@ export function checkFieldEntryClearance(
     else if (activity === 'livestock_graze') {
       const grazingMs = Date.parse(lock.grazingExpiresAt)
       const reiMs = Date.parse(lock.reiExpiresAt)
-      expiryIso = grazingMs >= reiMs ? lock.grazingExpiresAt : lock.reiExpiresAt
+      if (!Number.isFinite(grazingMs) || !Number.isFinite(reiMs)) {
+        expiryIso = !Number.isFinite(grazingMs) ? lock.grazingExpiresAt : lock.reiExpiresAt
+      }
+      else {
+        expiryIso = grazingMs >= reiMs ? lock.grazingExpiresAt : lock.reiExpiresAt
+      }
       reason = `Livestock grazing lockout (${lock.grazingBanDays}d) active after ${lock.productName}`
     }
     else {
@@ -166,7 +172,17 @@ export function checkFieldEntryClearance(
     }
 
     const expMs = Date.parse(expiryIso)
-    if (expMs > checkMs) {
+    if (!Number.isFinite(expMs)) {
+      const failClosedMs = checkMs + 86_400_000
+      blockers.push({
+        productName: lock.productName,
+        reason: `${reason} (corrupted lockout expiry timestamp; fail-closed)`,
+        expiresAt: new Date(failClosedMs).toISOString(),
+      })
+      if (failClosedMs > latestBlockMs)
+        latestBlockMs = failClosedMs
+    }
+    else if (expMs > checkMs) {
       blockers.push({ productName: lock.productName, reason, expiresAt: expiryIso })
       if (expMs > latestBlockMs)
         latestBlockMs = expMs

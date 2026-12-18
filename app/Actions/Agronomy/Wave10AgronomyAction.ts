@@ -7,6 +7,7 @@ import { calculateGrainDrying } from '../../Support/agronomy/grain-drying'
 import { evaluateSilageAndBiogas } from '../../Support/agronomy/silage-biogas'
 import { evaluateSlurrySpreadingGate } from '../../Support/agronomy/slurry-spreading'
 import { evaluateDairyTankPickup } from '../../Support/herding/dairy-tank'
+import { holdingId } from '../../Support/farmer-ownership'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { requireScopedHolding } from '../../Support/session'
 
@@ -118,9 +119,23 @@ export const DairyTankPickupAction = new Action({
       return scoped.response
 
     const body = getBody(request)
+    const rawHerdId = body.herdId ?? body.herd_id
+    const herdId = rawHerdId !== undefined && rawHerdId !== null && String(rawHerdId).trim() !== ''
+      ? holdingId(rawHerdId)
+      : 1
+    if (herdId === null) {
+      return Response.json({ ok: false, message: 'Provide a valid positive integer herdId.' }, { status: 422, headers: scoped.headers })
+    }
+    try {
+      const existingHerd = await Herd.find(herdId) as any
+      if (existingHerd && Number(existingHerd.farm_id) !== scoped.farmId) {
+        return Response.json({ ok: false, message: 'Specified herdId does not belong to this holding.' }, { status: 403, headers: scoped.headers })
+      }
+    }
+    catch {}
     const data = evaluateDairyTankPickup({
       farmId: scoped.farmId,
-      herdId: Number(body.herdId ?? 1),
+      herdId,
       tankId: body.tankId ? String(body.tankId) : undefined,
       volumeLiters: Number(body.volumeLiters ?? 4800),
       tankTempC: Number(body.tankTempC ?? 3.9),
@@ -128,7 +143,8 @@ export const DairyTankPickupAction = new Action({
       somaticCellCountPerMl: Number(body.somaticCellCountPerMl ?? 120_000),
       totalBacterialCountPerMl: Number(body.totalBacterialCountPerMl ?? 18_000),
       freezingPointC: body.freezingPointC !== undefined ? Number(body.freezingPointC) : -0.522,
-      checkedAtIso: body.checkedAtIso ? String(body.checkedAtIso) : undefined,
+      // Always pin server UTC timestamp so callers cannot spoof past/future dates to bypass active TAMG milk withdrawal locks.
+      checkedAtIso: new Date().toISOString(),
     })
     return Response.json({ ok: true, data }, { headers: scoped.headers })
   },

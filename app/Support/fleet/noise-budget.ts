@@ -24,11 +24,15 @@ export interface NoiseBudgetVerdict {
 }
 
 export function evaluateDroneNoiseBudget(input: NoiseBudgetInput): NoiseBudgetVerdict {
+  const validZone = input.villageZone === undefined || input.villageZone === 'pure_residential' || input.villageZone === 'mixed_rural_dorfgebiet'
   if (
-    !Number.isFinite(input.aircraftSourceLwaDb)
+    !validZone
+    || !Number.isFinite(input.aircraftSourceLwaDb)
     || !Number.isFinite(input.distanceToNearestDwellingM)
     || !Number.isFinite(input.localHour24)
     || input.distanceToNearestDwellingM <= 0
+    || input.localHour24 < 0
+    || input.localHour24 >= 24
   ) {
     return {
       estimatedDwellingSplDbA: 99,
@@ -36,7 +40,7 @@ export function evaluateDroneNoiseBudget(input: NoiseBudgetInput): NoiseBudgetVe
       isNightQuietHours: true,
       permitted: false,
       minCompliantStandoffM: 500,
-      advisory: 'Invalid non-finite acoustic or standoff parameters: flight blocked fail-closed under TA Laerm.',
+      advisory: 'Invalid non-finite acoustic, hour, villageZone, or standoff parameters: flight blocked fail-closed under TA Laerm.',
     }
   }
 

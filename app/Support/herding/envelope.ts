@@ -414,7 +414,9 @@ export function assessPreflightWelfare(
       warnings.push(`Gusty wind (${peakWind.toFixed(1)} m/s): upwind standoff will be widened to offset rotor noise.`)
     }
 
-    if (weather.ground === 'icy')
+    if (weather.ground !== undefined && !['dry', 'wet', 'muddy', 'icy'].includes(weather.ground))
+      blockReasons.push(`Unrecognized ground footing "${String(weather.ground)}": automated herding blocked fail-closed.`)
+    else if (weather.ground === 'icy')
       blockReasons.push('Icy ground: driving livestock on ice carries severe fall and leg-injury risk.')
     else if (weather.ground === 'muddy')
       warnings.push('Muddy footing: walk speed cap tightened by 15 per cent.')
@@ -536,10 +538,19 @@ export function assess(
     || !Number.isFinite(reading.distressRatio)
     || !Number.isFinite(reading.mobSpeedMs)
     || !Number.isFinite(reading.driveMinutes)
+    || !Number.isFinite(reading.metresPerUnit)
+    || reading.metresPerUnit <= 0
+    || (reading.tickSeconds != null && (!Number.isFinite(reading.tickSeconds) || reading.tickSeconds <= 0))
+    || (reading.missingHeadRatio != null && !Number.isFinite(reading.missingHeadRatio))
+    || (reading.crushCount != null && !Number.isFinite(reading.crushCount))
+    || (reading.receivedSplDb != null && !Number.isFinite(reading.receivedSplDb))
+    || (reading.p90SpeedMs != null && !Number.isFinite(reading.p90SpeedMs))
+    || (reading.easeOffs != null && !Number.isFinite(reading.easeOffs))
+    || (reading.agitatedFraction != null && !Number.isFinite(reading.agitatedFraction))
   ) {
     return {
       kind: 'perception',
-      reason: 'Non-finite tracker or aircraft telemetry received; stopping move fail-closed.',
+      reason: 'Non-finite tracker, acoustic, or aircraft telemetry received; stopping move fail-closed.',
     }
   }
   const dt = reading.tickSeconds && reading.tickSeconds > 0 ? reading.tickSeconds : 1

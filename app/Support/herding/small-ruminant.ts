@@ -49,8 +49,8 @@ export function evaluateSmallRuminant(input: SmallRuminantInput): SmallRuminantE
       advisories: ['Fail-closed small-ruminant welfare alert: unknown species or non-finite lambing/FAMACHA telemetry.'],
     }
   }
-  const mothers = Math.max(1, input.eweOrDoeCount)
-  const areaPerMotherM2 = Number((Math.max(1, input.lambingPenAreaM2) / mothers).toFixed(2))
+  const mothers = Math.max(1, Math.floor(input.eweOrDoeCount))
+  const areaPerMotherM2 = Number((input.lambingPenAreaM2 / mothers).toFixed(2))
   const minArea = input.species === 'goat' ? 2.0 : 1.5
   let compliant = true
 

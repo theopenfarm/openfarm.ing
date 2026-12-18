@@ -25,6 +25,7 @@ export interface AquaculturePondVerdict {
 }
 
 export function evaluateAquaculturePond(input: AquaculturePondInput): AquaculturePondVerdict {
+  const validSpecies = input.species === 'carp' || input.species === 'trout' || input.species === 'zander'
   const tempC = Number(input.waterTempC)
   const ph = Number(input.waterPh)
   const rawTan = Number(input.totalAmmoniaTanMgL)
@@ -32,7 +33,8 @@ export function evaluateAquaculturePond(input: AquaculturePondInput): Aquacultur
   const minSafeDoMgL = input.species === 'trout' ? 6.5 : input.species === 'zander' ? 5.5 : 5.0
 
   if (
-    !Number.isFinite(tempC) || tempC <= -273.15
+    !validSpecies
+    || !Number.isFinite(tempC) || tempC <= -273.15
     || !Number.isFinite(ph) || ph < 0 || ph > 14
     || !Number.isFinite(rawTan) || rawTan < 0
     || !Number.isFinite(rawDo) || rawDo < 0
@@ -71,6 +73,7 @@ export function evaluateAquaculturePond(input: AquaculturePondInput): Aquacultur
 
   if (unionizedNh3MgL >= 0.05) {
     status = 'emergency_aerate_now'
+    emergencyAeratorRequired = true
     alerts.push(`Toxic unionized NH3 (${unionizedNh3MgL} mg/L >= 0.05 mg/L at pH ${ph}, ${tempC} C): flush pond with fresh inflow and halt feeding.`)
   }
   else if (unionizedNh3MgL >= 0.02) {
@@ -81,6 +84,7 @@ export function evaluateAquaculturePond(input: AquaculturePondInput): Aquacultur
 
   if (input.species === 'trout' && tempC > 20) {
     status = 'emergency_aerate_now'
+    emergencyAeratorRequired = true
     alerts.push(`Trout thermal stress (${tempC} C > 20 C): increase cold spring inflow.`)
   }
 

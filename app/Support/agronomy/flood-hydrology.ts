@@ -44,8 +44,11 @@ function adjustCnForAmc(cn2: number, amc: AntecedentMoistureCondition): number {
   return cn2
 }
 
+const VALID_AMC = new Set<AntecedentMoistureCondition>(['AMC_I_DRY', 'AMC_II_NORMAL', 'AMC_III_WET'])
+
 export function evaluateFloodHydrology(input: FloodHydrologyInput): FloodHydrologyEvaluation {
   const validSoilGroup = Object.prototype.hasOwnProperty.call(BASE_CN_II, input.soilGroup)
+  const validAmc = VALID_AMC.has(input.antecedentMoisture)
   const numericsOk = [
     input.catchmentHectares,
     input.forecastRainfallMm24h,
@@ -55,8 +58,12 @@ export function evaluateFloodHydrology(input: FloodHydrologyInput): FloodHydrolo
     input.polderPumpsOnline,
     input.polderPumpsRequired,
   ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && input.catchmentHectares > 0
+    && input.forecastRainfallMm24h >= 0
+    && input.polderPumpsOnline >= 0
+    && input.polderPumpsRequired >= 0
 
-  if (!validSoilGroup || !numericsOk) {
+  if (!validSoilGroup || !validAmc || !numericsOk) {
     return {
       curveNumber: 98,
       runoffDepthMm: 0,
@@ -65,7 +72,7 @@ export function evaluateFloodHydrology(input: FloodHydrologyInput): FloodHydrolo
       alertLevel: 'evacuate_paddocks',
       evacuateLivestock: Boolean(input.livestockPresentInFloodplain),
       polderPumpReady: false,
-      advisories: ['Fail-closed flood hydrology alert: invalid soil group or non-finite river/rainfall gauge telemetry.'],
+      advisories: ['Fail-closed flood hydrology alert: invalid soil group/AMC or non-finite river/rainfall gauge telemetry.'],
     }
   }
 

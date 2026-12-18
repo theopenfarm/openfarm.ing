@@ -130,6 +130,7 @@ export const WeatherWindowAction = new Action({
           cropFloweringOrHoneydew: Boolean(body.cropFloweringOrHoneydew),
           floweringWeedsInField: Boolean(body.floweringWeedsInField),
           localHour24: Number(body.localHour24 ?? new Date().getHours()),
+          isAfterEveningBeeFlight: body.isAfterEveningBeeFlight !== undefined ? Boolean(body.isAfterEveningBeeFlight) : undefined,
         })
       : null
 
@@ -164,6 +165,7 @@ export const MissionSplitAction = new Action({
       batteryEnduranceMinutes: Number(body.batteryEnduranceMinutes ?? 18),
       coverageRateHaPerMin: Number(body.coverageRateHaPerMin ?? 0.22),
       minBatteryReservePercent: Number(body.minBatteryReservePercent ?? 25),
+      refillTurnaroundMinutes: body.refillTurnaroundMinutes !== undefined ? Number(body.refillTurnaroundMinutes) : undefined,
     })
 
     return Response.json({ ok: true, data: plan })
@@ -187,6 +189,7 @@ export const DockEnergyAction = new Action({
       baseLoadWatts: Number(body.baseLoadWatts ?? 35),
       ambientTempC: Number(body.ambientTempC ?? 6),
       plannedDroneCharges48h: Number(body.plannedDroneCharges48h ?? 6),
+      energyPerDroneChargeWh: body.energyPerDroneChargeWh !== undefined ? Number(body.energyPerDroneChargeWh) : undefined,
     })
     return Response.json({ ok: true, data: forecast })
   },

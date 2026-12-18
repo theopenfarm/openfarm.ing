@@ -323,20 +323,37 @@ export function assessVisionCalibrationHealth(snapshot: VisionIntegritySnapshot)
   let tamperSuspected = false
   let evasionSuspected = false
 
-  if (snapshot.frameEntropy < 0.18) {
+  if (!Number.isFinite(snapshot.frameEntropy) || snapshot.frameEntropy < 0 || snapshot.frameEntropy > 1) {
+    tamperSuspected = true
+    reasons.push('Frame entropy telemetry is non-finite or outside [0, 1]; failing closed as camera tamper.')
+  }
+  else if (snapshot.frameEntropy < 0.18) {
     tamperSuspected = true
     reasons.push(`Frame entropy collapsed (${snapshot.frameEntropy.toFixed(2)} < 0.18): lens occlusion or spray-paint tamper suspected.`)
   }
-  if (snapshot.saturatedPixelsPercent > 85) {
+
+  if (!Number.isFinite(snapshot.saturatedPixelsPercent) || snapshot.saturatedPixelsPercent < 0 || snapshot.saturatedPixelsPercent > 100) {
+    tamperSuspected = true
+    reasons.push('Saturated-pixel telemetry is non-finite or outside [0, 100]; failing closed as camera tamper.')
+  }
+  else if (snapshot.saturatedPixelsPercent > 85) {
     tamperSuspected = true
     reasons.push(`Sensor saturation ${snapshot.saturatedPixelsPercent}% (> 85%): IR/optical blinding attack suspected.`)
   }
+
   if (snapshot.coldSilhouetteMoving) {
     evasionSuspected = true
     reasons.push('Moving sub-ambient thermal silhouette detected (possible thermal-foil evasion attempt); cross-checking radar/gate triggers.')
   }
-  if ((snapshot.calibrationDriftC ?? 0) > 3.5) {
-    reasons.push(`Radiometric calibration drift ${snapshot.calibrationDriftC} C exceeds 3.5 C tolerance; quarantining prescription outputs.`)
+
+  if (snapshot.calibrationDriftC !== undefined) {
+    if (!Number.isFinite(snapshot.calibrationDriftC)) {
+      tamperSuspected = true
+      reasons.push('Radiometric calibration drift telemetry is non-finite; quarantining prescription outputs.')
+    }
+    else if (Math.abs(snapshot.calibrationDriftC) > 3.5) {
+      reasons.push(`Radiometric calibration drift ${snapshot.calibrationDriftC} C exceeds +/-3.5 C tolerance; quarantining prescription outputs.`)
+    }
   }
 
   return {

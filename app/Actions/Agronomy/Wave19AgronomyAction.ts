@@ -113,6 +113,7 @@ export const BeeProtectionAction = new Action({
       applicationHourLocal24: Number(body.applicationHourLocal24 ?? 21),
       tankMixContainsPyrethroid: Boolean(body.tankMixContainsPyrethroid),
       tankMixContainsAzoleFungicide: Boolean(body.tankMixContainsAzoleFungicide),
+      sunsetHourLocal24: body.sunsetHourLocal24 !== undefined ? Number(body.sunsetHourLocal24) : undefined,
     })
     return Response.json({ ok: true, data })
   },
@@ -135,6 +136,9 @@ export const SlurryStorageCapacityAction = new Action({
       freeboardCm: Number(body.freeboardCm ?? 35),
       livestockDensityGvPerHa: Number(body.livestockDensityGvPerHa ?? 2.2),
       hasFloatingCover: body.hasFloatingCover !== undefined ? Boolean(body.hasFloatingCover) : true,
+      hasRigidRainRoof: body.hasRigidRainRoof !== undefined ? Boolean(body.hasRigidRainRoof) : undefined,
+      isLandlessHolding: body.isLandlessHolding !== undefined ? Boolean(body.isLandlessHolding) : undefined,
+      tankWallHeightCm: body.tankWallHeightCm !== undefined ? Number(body.tankWallHeightCm) : undefined,
     })
     return Response.json({ ok: true, data })
   },

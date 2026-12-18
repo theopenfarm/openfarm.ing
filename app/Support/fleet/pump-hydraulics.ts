@@ -72,8 +72,8 @@ export function evaluatePumpHydraulics(input: PumpHydraulicsInput): PumpHydrauli
     Math.min(95, (hydraulicPowerKw / Math.max(0.1, input.electricalInputKw)) * 100).toFixed(1),
   )
 
-  const flowRatio = input.flowRateM3PerHour / Math.max(1, input.nominalFlowRateM3PerHour)
-  const pressureRatio = input.dischargePressureBar / Math.max(0.5, input.nominalPressureBar)
+  const flowRatio = input.flowRateM3PerHour / input.nominalFlowRateM3PerHour
+  const pressureRatio = input.dischargePressureBar / input.nominalPressureBar
   const advisories: string[] = []
   let faultDetected: PumpHydraulicsEvaluation['faultDetected'] = 'none'
   let emergencyShutoffRecommended = false

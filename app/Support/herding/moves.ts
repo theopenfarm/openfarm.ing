@@ -16,11 +16,13 @@ import type { Ring, Vec } from './geometry'
 import type { Corridor, GateLink } from './planner'
 import type { MoveAction } from './state'
 import { db } from '@stacksjs/database'
+import { dispatch } from '@stacksjs/events'
 import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
 import Herd from '../../Models/Herd'
 import HerdMove from '../../Models/HerdMove'
 import Mission from '../../Models/Mission'
+import { checkFieldEntryClearance } from '../agronomy/phi-rei-lockout'
 import { assessPreflightWelfare, envelopeFor } from './envelope'
 import { ringCentroid, vec } from './geometry'
 import { corridorClearanceM, planChainedCorridor, planCorridor, shortestGatePath } from './planner'
@@ -33,6 +35,54 @@ export type FarmScope = number | number[]
 function normaliseFarmIds(scope: FarmScope): number[] {
   const raw = Array.isArray(scope) ? scope : [scope]
   return [...new Set(raw.map(Number).filter(id => Number.isInteger(id) && id > 0))]
+}
+
+/**
+ * Require holding-wide active ops approval (`field_id == null`) OR active
+ * approvals covering EVERY traversed block in `blockIds`.
+ */
+function approvalsCoverAllBlocks(approvals: any[], blockIds: number[]): boolean {
+  if (approvals.some(row => row.field_id == null))
+    return true
+  const approvedFields = new Set(
+    approvals
+      .map(row => Number(row.field_id))
+      .filter(id => Number.isSafeInteger(id) && id > 0),
+  )
+  return blockIds.length > 0 && blockIds.every(id => approvedFields.has(id))
+}
+
+function checkGrazingLockoutsForBlocks(farmId: number, blockIds: number[], now: Date): string | null {
+  const checkedAtIso = now.toISOString()
+  for (const fieldId of blockIds) {
+    const clearance = checkFieldEntryClearance(farmId, fieldId, 'livestock_graze', checkedAtIso)
+    if (!clearance.cleared) {
+      const first = clearance.blockingLockouts[0]
+      return first
+        ? `Block ${fieldId} is under active pesticide grazing lockout: ${first.reason} (blocked until ${clearance.blockedUntil ?? first.expiresAt}).`
+        : `Block ${fieldId} is under an active PHI/REI pesticide grazing lockout.`
+    }
+  }
+  return null
+}
+
+function traversedBlocksFromMove(move: any): number[] {
+  const fallback = [Number(move.from_field_id), Number(move.to_field_id)].filter(id => Number.isSafeInteger(id) && id > 0)
+  try {
+    const parsed = typeof move.corridor === 'string' ? JSON.parse(move.corridor) : move.corridor
+    if (Array.isArray(parsed?.fieldPath) && parsed.fieldPath.length >= 2) {
+      const ids = parsed.fieldPath.map(Number).filter((id: number) => Number.isSafeInteger(id) && id > 0)
+      if (ids.length >= 2)
+        return ids
+    }
+  }
+  catch {}
+  return fallback
+}
+
+function emitMoveUpdated(move: any): void {
+  if (move)
+    void Promise.resolve(dispatch('herdmove:updated', move)).catch(() => {})
 }
 
 export function herdPriorKnowledgeFromRow(
@@ -143,12 +193,19 @@ export function parseWeatherFromRequest(
 ): WeatherConditions | undefined {
   const optNum = (key: string): number | undefined => {
     const raw = get(key)
-    if (raw == null || raw === '')
+    if (raw == null || (typeof raw === 'string' && raw.trim() === ''))
       return undefined
     const v = Number(raw)
-    return Number.isFinite(v) ? v : undefined
+    // Preserve NaN for malformed non-empty numeric values so assessPreflightWelfare fails closed instead of silently ignoring them.
+    return Number.isFinite(v) ? v : Number.NaN
   }
-  const groundRaw = String(get('ground') ?? '').toLowerCase() as GroundCondition
+  const rawGround = get('ground')
+  const groundTrimmed = rawGround == null ? '' : String(rawGround).trim().toLowerCase()
+  const groundValue: GroundCondition | undefined = groundTrimmed === ''
+    ? undefined
+    : (VALID_GROUNDS.has(groundTrimmed as GroundCondition)
+        ? (groundTrimmed as GroundCondition)
+        : (groundTrimmed as GroundCondition))
   const lowRaw = get('low_light')
   const weather: WeatherConditions = {
     temperatureC: optNum('temperature_c'),
@@ -156,7 +213,7 @@ export function parseWeatherFromRequest(
     windSpeedMs: optNum('wind_speed_ms'),
     windGustMs: optNum('wind_gust_ms'),
     localHour: optNum('local_hour'),
-    ground: VALID_GROUNDS.has(groundRaw) ? groundRaw : undefined,
+    ground: groundValue,
     lowLight: lowRaw === true || lowRaw === 'true' || lowRaw === '1' ? true : undefined,
   }
   const hasAny = Object.values(weather).some(v => v !== undefined)
@@ -486,12 +543,6 @@ export async function planMove(request: PlanRequest, now = new Date()): Promise<
     .where('status', 'active')
     .get() as any[]
 
-  const coversBlocks = herdingApprovals.some(
-    row => row.field_id == null || Number(row.field_id) === fromFieldId || Number(row.field_id) === Number(to.id),
-  )
-  if (!coversBlocks)
-    return { ok: false, status: 403, error: 'Automated herding requires an active on-site ops approval for this holding.' }
-
   if (!EMERGENCY_REASONS.has(reason)) {
     const restLeft = await restCooldownMinutesRemaining(Number(herd.id), now)
     if (restLeft > 0) {
@@ -510,6 +561,7 @@ export async function planMove(request: PlanRequest, now = new Date()): Promise<
     return { ok: false, status: 422, error: preflight.blockReasons[0]!, warnings: preflight.warnings }
 
   const exclusions = parseExclusions(from.exclusions, to.exclusions)
+  let persistedExclusions = exclusions
   const surveyed = request.gate
     ? null
     : findSurveyedGate(from.gates, to.gates, fromFieldId, Number(to.id))
@@ -560,11 +612,21 @@ export async function planMove(request: PlanRequest, now = new Date()): Promise<
           metresPerUnit: chainScale,
           clearanceM: corridorClearanceM(chainCorridor, allExclusions, chainScale),
         }
+        persistedExclusions = allExclusions
         hopFieldIds = path.fieldIds
         chainedHops = path.gates.length
       }
     }
   }
+
+  // Require holding-wide ops approval OR active approvals covering EVERY traversed block.
+  if (!approvalsCoverAllBlocks(herdingApprovals, hopFieldIds))
+    return { ok: false, status: 403, error: 'Automated herding requires active on-site ops approval covering all traversed blocks.' }
+
+  // Enforce statutory PflSchG PHI/REI pesticide grazing lockout on destination and intermediate blocks.
+  const lockoutBlock = checkGrazingLockoutsForBlocks(farmId, hopFieldIds.slice(1), now)
+  if (lockoutBlock)
+    return { ok: false, status: 422, error: lockoutBlock }
 
   const clearanceText = Number.isFinite(planned.clearanceM)
     ? `, ${planned.clearanceM} m clear of the nearest hazard.`
@@ -601,7 +663,7 @@ function isUniqueViolation(err: unknown): boolean {
         hops: chainedHops,
         fieldPath: hopFieldIds,
       }),
-      exclusions: JSON.stringify(exclusions),
+      exclusions: JSON.stringify(persistedExclusions),
       min_standoff_m: envelope.minStandoffM,
       max_mob_speed_ms: envelope.maxMobSpeedMs,
       max_drive_minutes: envelope.maxDriveMinutes,
@@ -653,16 +715,18 @@ export async function authoriseMove(
 
   const herd = await Herd.where('id', Number(move.herd_id)).where('farm_id', Number(move.farm_id)).first() as any
 
+  const traversedBlocks = traversedBlocksFromMove(move)
   const herdingApprovals = await FarmCapability
     .where('farm_id', Number(move.farm_id))
     .where('feature_slug', 'automated-herding')
     .where('status', 'active')
     .get() as any[]
-  const coversBlocks = herdingApprovals.some(
-    row => row.field_id == null || Number(row.field_id) === Number(move.from_field_id) || Number(row.field_id) === Number(move.to_field_id),
-  )
-  if (!coversBlocks)
-    return { ok: false, status: 403, error: 'Automated herding requires an active on-site ops approval before authorising moves.' }
+  if (!approvalsCoverAllBlocks(herdingApprovals, traversedBlocks))
+    return { ok: false, status: 403, error: 'Automated herding requires active on-site ops approval covering all traversed blocks before authorising moves.' }
+
+  const lockoutBlock = checkGrazingLockoutsForBlocks(Number(move.farm_id), traversedBlocks.slice(1), now)
+  if (lockoutBlock)
+    return { ok: false, status: 422, error: lockoutBlock }
 
   if (!EMERGENCY_REASONS.has(String(move.reason ?? ''))) {
     const restLeft = await restCooldownMinutesRemaining(Number(move.herd_id), now)
@@ -711,6 +775,7 @@ export async function authoriseMove(
     return { ok: false, status: 409, error: 'Move state changed concurrently before authorisation completed.' }
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
+  emitMoveUpdated(updated)
   return { ok: true, move: updated as any, warnings: preflight.warnings }
 }
 
@@ -783,6 +848,7 @@ export async function startMove(
     return { ok: false, status: 409, error: 'Move state changed concurrently before launch.' }
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
+  emitMoveUpdated(updated)
   return { ok: true, move: updated as any }
 }
 
@@ -918,6 +984,7 @@ export async function completeMove(
     return { ok: false, status: 409, error: 'Move state changed concurrently before completion.' }
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
+  emitMoveUpdated(updated)
   return { ok: true, move: updated as any }
 }
 
@@ -1030,6 +1097,7 @@ export async function abortMove(
     return { ok: false, status: 409, error: 'Move state changed concurrently before abort.' }
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
+  emitMoveUpdated(updated)
   return { ok: true, move: updated as any }
 }
 
@@ -1061,41 +1129,54 @@ export async function rejectMove(farmScope: FarmScope, moveId: number, reason: s
   if (!rejectedRow)
     return { ok: false, status: 409, error: 'Move state changed concurrently before rejection.' }
 
-  return { ok: true, move: (await HerdMove.where('id', Number(move.id)).first()) as any }
+  const updated = await HerdMove.where('id', Number(move.id)).first()
+  emitMoveUpdated(updated)
+  return { ok: true, move: updated as any }
 }
 
-/** Lapse the authorisations nobody acted on (single batched UPDATE, no N+1). */
+/** Lapse the authorisations nobody acted on directly in SQL (chunked to stay below SQLite's 999-param limit). */
 export async function expireStaleMoves(farmScope: FarmScope, now = new Date()): Promise<number> {
   const farmIds = normaliseFarmIds(farmScope)
   if (farmIds.length === 0)
     return 0
 
-  const authorised = await HerdMove
-    .whereIn('farm_id', farmIds)
-    .where('status', 'authorised')
-    .get() as any[]
+  const nowIso = now.toISOString()
+  let totalExpired = 0
+  const CHUNK_SIZE = 200
 
-  const expiredIds = authorised
-    .filter(move => hasExpired(move, now))
-    .map(move => Number(move.id))
-    .filter(id => Number.isInteger(id) && id > 0)
-
-  if (expiredIds.length === 0)
-    return 0
-
-  if (typeof (db as any).updateTable === 'function') {
-    await (db as any).updateTable('herd_moves')
-      .set({ status: 'expired', updated_at: now.toISOString() })
-      .where('id', 'in', expiredIds)
-      .where('farm_id', 'in', farmIds)
-      .where('status', '=', 'authorised')
-      .execute()
+  for (let i = 0; i < farmIds.length; i += CHUNK_SIZE) {
+    const chunk = farmIds.slice(i, i + CHUNK_SIZE)
+    if (typeof (db as any).updateTable === 'function') {
+      const updatedRows = await (db as any).updateTable('herd_moves')
+        .set({ status: 'expired', updated_at: nowIso })
+        .where('farm_id', 'in', chunk)
+        .where('status', '=', 'authorised')
+        .where('expires_at', 'is not', null)
+        .where('expires_at', '>', '')
+        .where('expires_at', '<=', nowIso)
+        .returning(['id', 'farm_id', 'herd_id', 'status'])
+        .execute() as any[]
+      totalExpired += updatedRows.length
+      for (const row of updatedRows)
+        emitMoveUpdated(row)
+    }
+    else {
+      const authorised = await HerdMove
+        .whereIn('farm_id', chunk)
+        .where('status', 'authorised')
+        .get() as any[]
+      const expiredIds = authorised
+        .filter(move => hasExpired(move, now))
+        .map(move => Number(move.id))
+        .filter(id => Number.isInteger(id) && id > 0)
+      if (expiredIds.length > 0) {
+        await HerdMove.whereIn('id', expiredIds).whereIn('farm_id', chunk).where('status', 'authorised').update({ status: 'expired' } as any)
+        totalExpired += expiredIds.length
+      }
+    }
   }
-  else {
-    await HerdMove.whereIn('id', expiredIds).whereIn('farm_id', farmIds).where('status', 'authorised').update({ status: 'expired' } as any)
-  }
 
-  return expiredIds.length
+  return totalExpired
 }
 
 /**

@@ -92,7 +92,7 @@ export function evaluateDriftBufferZones(
   parcelVertices: readonly LonLat[],
   sensitiveFeatures: readonly SensitiveFeaturePoint[],
 ): BufferComplianceVerdict {
-  if (parcelVertices.length === 0 || sensitiveFeatures.length === 0) {
+  if (sensitiveFeatures.length === 0) {
     return {
       compliant: true,
       minimumDistanceMeters: 999,
@@ -100,6 +100,17 @@ export function evaluateDriftBufferZones(
       requiredBufferMeters: 0,
       recommendedNozzleDriftReductionPercent: 50,
       violations: [],
+    }
+  }
+
+  if (parcelVertices.length === 0) {
+    return {
+      compliant: false,
+      minimumDistanceMeters: 0,
+      nearestFeature: null,
+      requiredBufferMeters: 20,
+      recommendedNozzleDriftReductionPercent: 90,
+      violations: ['Parcel boundary geometry is empty while sensitive features exist: spray drift buffer cannot be verified.'],
     }
   }
 
@@ -150,13 +161,13 @@ export function evaluateDriftBufferZones(
     }
 
     const rounded = Math.round(minForFeat * 10) / 10
-    if (rounded < globalMin) {
-      globalMin = rounded
+    if (minForFeat < globalMin) {
+      globalMin = minForFeat
       nearestLabel = `${feat.label} (${feat.kind})`
     }
     if (!knownKind)
       violations.push(`${feat.label} has unrecognized sensitive feature kind "${String(feat.kind)}"; applying conservative ${req} m buffer.`)
-    if (rounded < req)
+    if (minForFeat < req)
       violations.push(`${feat.label} (${feat.kind}) is ${rounded} m away (< ${req} m statutory buffer). Carve out a zero-rate buffer strip.`)
   }
 
@@ -164,7 +175,7 @@ export function evaluateDriftBufferZones(
 
   return {
     compliant: violations.length === 0,
-    minimumDistanceMeters: Number.isFinite(globalMin) ? globalMin : 999,
+    minimumDistanceMeters: Number.isFinite(globalMin) ? Math.round(globalMin * 10) / 10 : 999,
     nearestFeature: nearestLabel,
     requiredBufferMeters: highestRequiredBuffer,
     recommendedNozzleDriftReductionPercent: nozzleClass,

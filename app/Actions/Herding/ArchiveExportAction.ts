@@ -2,16 +2,13 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmFor } from '../../Support/dashboard'
 import { movesFor } from '../../Support/herding/moves'
+import { sanitizeCsvCell } from '../../Support/interoperability'
 import { userFromRequest } from '../../Support/session'
 
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store' }
 
 function csvSafeCell(value: unknown): string {
-  const raw = String(value ?? '')
-  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
-  if (/[",\n\r]/.test(safe))
-    return `"${safe.replace(/"/g, '""')}"`
-  return safe
+  return sanitizeCsvCell(value)
 }
 
 /**

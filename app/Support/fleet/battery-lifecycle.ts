@@ -102,7 +102,8 @@ export function evaluateBatteryPackSoH(input: BatteryPackInput): BatterySoHAsses
   }
   if (resistanceRatio >= 2.2) {
     status = 'retire_quarantine'
-    reasons.push(`Cell internal resistance (${input.cellInternalResistanceMOhm} mOhm, ${resistanceRatio}x baseline) signals thermal-sag hazard.`)
+    roadTransportAllowed = false
+    reasons.push(`Cell internal resistance (${input.cellInternalResistanceMOhm} mOhm, ${resistanceRatio}x baseline) signals thermal-sag hazard; road transport prohibited (ADR SV 376).`)
   }
   else if (sohPercent < 84 || resistanceRatio >= 1.6 || predictedRemainingCycles < 40) {
     if (status === 'healthy')
@@ -131,8 +132,10 @@ export function buildAdrUn3481Manifest(
 ): AdrUn3481TransportManifest {
   const assessments = packs.map(evaluateBatteryPackSoH)
   const blockedDamagedPacks = assessments.filter(a => !a.roadTransportAllowed).map(a => a.packSerial)
-  const totalEnergyWh = Number(packs.reduce((sum, p) => sum + Math.max(0, p.nominalWh), 0).toFixed(1))
-  const exceedsSp188CellLimit = packs.some(p => p.nominalWh > 100)
+  const totalEnergyWh = Number(
+    packs.reduce((sum, p) => sum + (Number.isFinite(p.nominalWh) && p.nominalWh > 0 ? p.nominalWh : 0), 0).toFixed(1),
+  )
+  const exceedsSp188CellLimit = packs.some(p => !Number.isFinite(p.nominalWh) || p.nominalWh > 100)
   const fireproofContainmentCasesRequired = Math.max(1, Math.ceil(packs.length / 2))
 
   const checklist = [

@@ -37,29 +37,37 @@ export interface GrossMarginComparison {
 }
 
 export function computeFieldGrossMargin(input: GrossMarginInput): GrossMarginComparison {
-  const ha = Math.max(0.1, input.hectares)
-  const share = Math.max(0.05, Math.min(0.95, input.targetedAreaShare ?? 0.25))
-  const droneCost = Math.max(0, input.droneServiceCostEurHa ?? 28)
-  const yieldUplift = Math.max(0, Math.min(15, input.expectedYieldUpliftPercent ?? 2.5))
+  const safePos = (n: number | undefined, fallback: number): number =>
+    typeof n === 'number' && Number.isFinite(n) && n >= 0 ? n : fallback
+  const ha = Math.max(0.1, safePos(input.hectares, 0.1))
+  const yieldTHa = safePos(input.expectedYieldTonnesHa, 0)
+  const marketPrice = safePos(input.marketPriceEurPerTonne, 0)
+  const seedCost = safePos(input.seedCostEurHa, 0)
+  const fertCost = safePos(input.blanketFertiliserEurHa, 0)
+  const ppCost = safePos(input.blanketPlantProtectionEurHa, 0)
+  const fuelCost = safePos(input.blanketMachineryFuelEurHa, 0)
+  const share = Math.max(0.05, Math.min(0.95, safePos(input.targetedAreaShare, 0.25)))
+  const droneCost = safePos(input.droneServiceCostEurHa, 28)
+  const yieldUplift = Math.max(0, Math.min(15, safePos(input.expectedYieldUpliftPercent, 2.5)))
 
-  const revenueConventionalEurHa = Math.round(input.expectedYieldTonnesHa * input.marketPriceEurPerTonne * 10) / 10
+  const revenueConventionalEurHa = Math.round(yieldTHa * marketPrice * 10) / 10
   const revenueOpenFarmingEurHa = Math.round(revenueConventionalEurHa * (1 + yieldUplift / 100) * 10) / 10
 
   const variableCostConventionalEurHa = Math.round(
-    (input.seedCostEurHa + input.blanketFertiliserEurHa + input.blanketPlantProtectionEurHa + input.blanketMachineryFuelEurHa) * 10,
+    (seedCost + fertCost + ppCost + fuelCost) * 10,
   ) / 10
 
-  const spotPlantProtectionEurHa = input.blanketPlantProtectionEurHa * share
-  const variableFertiliserEurHa = input.blanketFertiliserEurHa * 0.88
-  const reducedMachineryFuelEurHa = input.blanketMachineryFuelEurHa * 0.72
+  const spotPlantProtectionEurHa = ppCost * share
+  const variableFertiliserEurHa = fertCost * 0.88
+  const reducedMachineryFuelEurHa = fuelCost * 0.72
 
   const chemicalSavingsEurHa = Math.round(
-    ((input.blanketPlantProtectionEurHa - spotPlantProtectionEurHa) + (input.blanketFertiliserEurHa - variableFertiliserEurHa)) * 10,
+    ((ppCost - spotPlantProtectionEurHa) + (fertCost - variableFertiliserEurHa)) * 10,
   ) / 10
-  const fuelPassSavingsEurHa = Math.round((input.blanketMachineryFuelEurHa - reducedMachineryFuelEurHa) * 10) / 10
+  const fuelPassSavingsEurHa = Math.round((fuelCost - reducedMachineryFuelEurHa) * 10) / 10
 
   const variableCostOpenFarmingEurHa = Math.round(
-    (input.seedCostEurHa + variableFertiliserEurHa + spotPlantProtectionEurHa + reducedMachineryFuelEurHa + droneCost) * 10,
+    (seedCost + variableFertiliserEurHa + spotPlantProtectionEurHa + reducedMachineryFuelEurHa + droneCost) * 10,
   ) / 10
 
   const grossMarginConventionalEurHa = Math.round((revenueConventionalEurHa - variableCostConventionalEurHa) * 10) / 10

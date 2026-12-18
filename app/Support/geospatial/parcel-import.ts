@@ -159,8 +159,18 @@ function finalizeRing(
   const outerHa = computeGeodesicHectares(deduped)
   let holeHa = 0
   for (const hole of holeRings) {
-    if (hole.length >= 3)
-      holeHa += computeGeodesicHectares(hole)
+    const cleanHole = hole.length > 1
+      && hole[0]![0] === hole[hole.length - 1]![0]
+      && hole[0]![1] === hole[hole.length - 1]![1]
+      ? hole.slice(0, -1)
+      : hole
+    if (cleanHole.length < 3)
+      return { ok: false, error: 'Polygon hole ring must have at least 3 distinct vertices.' }
+    if (cleanHole.length > 500)
+      return { ok: false, error: 'Polygon hole ring exceeds the 500-vertex safety ceiling.' }
+    if (hasSelfIntersection(cleanHole))
+      return { ok: false, error: 'Polygon hole ring has a self-intersection (bowtie); fix geometry before importing.' }
+    holeHa += computeGeodesicHectares(cleanHole)
   }
   const hectares = Math.round(Math.max(0, outerHa - holeHa) * 100) / 100
   if (hectares <= 0.01)
@@ -227,10 +237,16 @@ export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Pa
           const outer = Array.isArray(poly?.[0]) ? poly[0] : null
           if (!outer)
             continue
-          const ring = outer.filter(isValidLonLat) as LonLat[]
-          const holes = (Array.isArray(poly) ? poly.slice(1) : [])
-            .filter(Array.isArray)
-            .map(h => h.filter(isValidLonLat) as LonLat[])
+          if (outer.some(pt => !isValidLonLat(pt)))
+            return { ok: false, error: 'GeoJSON outer polygon ring contains malformed or out-of-range coordinates.' }
+          const ring = outer as LonLat[]
+          const rawHoles = Array.isArray(poly) ? poly.slice(1) : []
+          const holes: LonLat[][] = []
+          for (const h of rawHoles) {
+            if (!Array.isArray(h) || h.some(pt => !isValidLonLat(pt)))
+              return { ok: false, error: 'GeoJSON polygon hole ring contains malformed or out-of-range coordinates.' }
+            holes.push(h as LonLat[])
+          }
           const name = polygonList.length === 1 ? baseName : `${baseName} (Part ${pIdx + 1})`
           const res = finalizeRing(name, ring, 'geojson', holes)
           if (!res.ok)
@@ -263,6 +279,11 @@ function extractXmlTagBodies(source: string, tagName: string, maxItems = 50): st
     }
     const gtIdx = source.indexOf('>', startIdx)
     if (gtIdx === -1) break
+    // Skip self-closing XML tags (e.g. <Polygon/> or <coordinates />) so we don't swallow subsequent elements.
+    if (source[gtIdx - 1] === '/') {
+      pos = gtIdx + 1
+      continue
+    }
     const closeIdx = lower.indexOf(closeTag, gtIdx + 1)
     if (closeIdx === -1) break
     out.push(source.slice(gtIdx + 1, closeIdx))

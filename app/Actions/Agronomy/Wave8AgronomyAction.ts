@@ -13,6 +13,7 @@ import { checkFieldEntryClearance, listFieldSprayLockouts, recordFieldSprayLocko
 import { evaluateSoilLabReport } from '../../Support/agronomy/soil-lab'
 import { evaluateSpectralPass } from '../../Support/agronomy/spectral-indices'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { holdingId } from '../../Support/farmer-ownership'
 import { evaluateLivestockThermalWelfare } from '../../Support/herding/thermal-welfare'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
@@ -166,7 +167,20 @@ export const PhiReiClearanceCheckAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const fieldId = Number(request.get('field_id') ?? 1)
+    const rawFieldId = request.get('field_id')
+    const fieldId = rawFieldId !== undefined && rawFieldId !== null && String(rawFieldId).trim() !== ''
+      ? holdingId(rawFieldId)
+      : 1
+    if (fieldId === null) {
+      return Response.json({ ok: false, message: 'Provide a valid positive integer field_id.' }, { status: 422, headers: scoped.headers })
+    }
+    try {
+      const existingField = await Field.find(fieldId) as any
+      if (existingField && Number(existingField.farm_id) !== scoped.farmId) {
+        return Response.json({ ok: false, message: 'Specified field_id does not belong to this holding.' }, { status: 403, headers: scoped.headers })
+      }
+    }
+    catch {}
     const activity = (request.get('activity') ?? 'livestock_graze') as FieldEntryActivity
     const clearance = checkFieldEntryClearance(scoped.farmId, fieldId, activity)
     const lockouts = listFieldSprayLockouts(scoped.farmId)
@@ -202,9 +216,28 @@ export const PhiReiLockoutCreateAction = new Action({
     const fieldNameRaw = body.fieldName ?? request.get('field_name')
     const activeRaw = body.activeIngredient ?? request.get('active_ingredient')
 
+    const rawFieldId = body.fieldId ?? request.get('field_id')
+    const fieldId = rawFieldId !== undefined && rawFieldId !== null && String(rawFieldId).trim() !== ''
+      ? holdingId(rawFieldId)
+      : 1
+    if (fieldId === null) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/sustainability?farm=${farmId}&e=lockout`, request)
+      return Response.json({ ok: false, message: 'Provide a valid positive integer fieldId.' }, { status: 422, headers: scoped.headers })
+    }
+    try {
+      const existingField = await Field.find(fieldId) as any
+      if (existingField && Number(existingField.farm_id) !== farmId) {
+        if (wantsHtml(request))
+          return seeOther(`/dashboard/sustainability?farm=${farmId}&e=lockout`, request)
+        return Response.json({ ok: false, message: 'Specified fieldId does not belong to this holding.' }, { status: 403, headers: scoped.headers })
+      }
+    }
+    catch {}
+
     const record = recordFieldSprayLockout({
       farmId,
-      fieldId: Number(body.fieldId ?? request.get('field_id') ?? 1),
+      fieldId,
       fieldName: fieldNameRaw ? String(fieldNameRaw) : undefined,
       productName,
       activeIngredient: activeRaw ? String(activeRaw) : undefined,

@@ -36,10 +36,43 @@ export interface MicrogridAgriPvEvaluation {
   advisories: string[]
 }
 
+const VALID_AGRIPV_CATEGORIES = new Set(['cat1_elevated', 'cat2_inter_row'])
+
 export function evaluateMicrogridAgriPv(input: MicrogridAgriPvInput): MicrogridAgriPvEvaluation {
   const advisories: string[] = []
+  const preCoolHeadroom = input.coldStorePreCoolHeadroomKw ?? 0
+  const validInputs = VALID_AGRIPV_CATEGORIES.has(input.agriPvCategory)
+    && Number.isFinite(input.totalParcelHa) && input.totalParcelHa > 0
+    && Number.isFinite(input.pvFootprintLossHa) && input.pvFootprintLossHa >= 0
+    && Number.isFinite(input.referenceCropYieldPct) && input.referenceCropYieldPct >= 0
+    && Number.isFinite(input.solarGenerationKw) && input.solarGenerationKw >= 0
+    && Number.isFinite(input.biogasChpKw) && input.biogasChpKw >= 0
+    && Number.isFinite(input.farmLoadKw) && input.farmLoadKw >= 0
+    && Number.isFinite(input.batterySocPct) && input.batterySocPct >= 0 && input.batterySocPct <= 100
+    && Number.isFinite(input.batteryMaxChargeKw) && input.batteryMaxChargeKw >= 0
+    && Number.isFinite(input.batteryMaxDischargeKw) && input.batteryMaxDischargeKw >= 0
+    && Number.isFinite(input.gridPeakCapKw) && input.gridPeakCapKw >= 0
+    && Number.isFinite(input.epexSpotEurPerMwh)
+    && Number.isFinite(preCoolHeadroom) && preCoolHeadroom >= 0
+
+  if (!validInputs) {
+    return {
+      dinSpec91434Compliant: false,
+      landLossPct: 100,
+      maxAllowedLandLossPct: 10,
+      netGridKw: 0,
+      peakShavingTriggered: false,
+      negativePriceArbitrageActive: false,
+      dispatchAction: 'curtail_or_divert_eeg51',
+      batterySetPointKw: 0,
+      coldStoreBoostKw: 0,
+      selfConsumptionPct: 0,
+      advisories: ['Fail-closed microgrid guard: invalid Agri-PV category or non-finite/negative power, area, or SoC telemetry.'],
+    }
+  }
+
   const maxAllowedLandLossPct = input.agriPvCategory === 'cat1_elevated' ? 10 : 15
-  const landLossPct = Number(((Math.max(0, input.pvFootprintLossHa) / Math.max(0.01, input.totalParcelHa)) * 100).toFixed(2))
+  const landLossPct = Number(((input.pvFootprintLossHa / input.totalParcelHa) * 100).toFixed(2))
   const dinSpec91434Compliant = landLossPct <= maxAllowedLandLossPct && input.referenceCropYieldPct >= 66
 
   if (!dinSpec91434Compliant) {
@@ -64,7 +97,7 @@ export function evaluateMicrogridAgriPv(input: MicrogridAgriPvInput): MicrogridA
     const surplus = Math.abs(rawNetKw)
     batterySetPointKw = input.batterySocPct < 95 ? Number(Math.min(surplus, input.batteryMaxChargeKw).toFixed(2)) : 0
     const remainingSurplus = Math.max(0, surplus - batterySetPointKw)
-    coldStoreBoostKw = Number(Math.min(remainingSurplus, input.coldStorePreCoolHeadroomKw ?? 0).toFixed(2))
+    coldStoreBoostKw = Number(Math.min(remainingSurplus, preCoolHeadroom).toFixed(2))
     dispatchAction = remainingSurplus > coldStoreBoostKw ? 'curtail_or_divert_eeg51' : 'charge_battery_and_precool'
     advisories.push(`EPEX Spot <= 0 EUR/MWh (${input.epexSpotEurPerMwh} EUR/MWh): EEG §51 zero-remuneration window active; divert surplus into battery/cold-store thermal mass.`)
   }

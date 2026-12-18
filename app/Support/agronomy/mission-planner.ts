@@ -34,17 +34,25 @@ export interface MissionSplitPlan {
   totalFlightMinutes: number
   totalElapsedMinutes: number
   minBatteryReservePercent: number
+  sortiesTruncated?: boolean
+  unplannedHectares?: number
   sorties: MissionSortie[]
 }
 
 export function planMultiSortieMission(input: MissionSplitInput): MissionSplitPlan {
-  const treatedHa = Math.max(0.05, input.treatedHectares)
-  const rateL = Math.max(0.5, input.applicationRateLPerHa)
-  const tankL = Math.max(2, input.tankCapacityL)
-  const enduranceMin = Math.max(8, input.batteryEnduranceMinutes)
-  const haPerMin = Math.max(0.05, input.coverageRateHaPerMin)
-  const minReservePct = Math.max(25, Math.min(45, input.minBatteryReservePercent ?? 25))
-  const turnaroundMin = Math.max(2, input.refillTurnaroundMinutes ?? 5)
+  const safeNum = (v: number | undefined, fallback: number, min: number, max?: number): number => {
+    if (typeof v !== 'number' || !Number.isFinite(v))
+      return fallback
+    const lo = Math.max(min, v)
+    return max !== undefined ? Math.min(max, lo) : lo
+  }
+  const treatedHa = safeNum(input.treatedHectares, 0.05, 0.05)
+  const rateL = safeNum(input.applicationRateLPerHa, 20, 0.5)
+  const tankL = safeNum(input.tankCapacityL, 30, 2)
+  const enduranceMin = safeNum(input.batteryEnduranceMinutes, 18, 8)
+  const haPerMin = safeNum(input.coverageRateHaPerMin, 0.22, 0.05)
+  const minReservePct = safeNum(input.minBatteryReservePercent, 25, 25, 45)
+  const turnaroundMin = safeNum(input.refillTurnaroundMinutes, 5, 2)
 
   const usableFlightMin = enduranceMin * ((100 - minReservePct) / 100)
   const maxHaByBattery = usableFlightMin * haPerMin
@@ -79,6 +87,7 @@ export function planMultiSortieMission(input: MissionSplitInput): MissionSplitPl
 
   const totalFlightMinutes = Math.round(sorties.reduce((acc, s) => acc + s.flightMinutes, 0) * 10) / 10
   const totalElapsedMinutes = Math.round((totalFlightMinutes + Math.max(0, sorties.length - 1) * turnaroundMin) * 10) / 10
+  const sortiesTruncated = remainingHa > 1e-6
 
   return {
     fieldName: input.fieldName,
@@ -88,6 +97,7 @@ export function planMultiSortieMission(input: MissionSplitInput): MissionSplitPl
     totalFlightMinutes,
     totalElapsedMinutes,
     minBatteryReservePercent: minReservePct,
+    ...(sortiesTruncated ? { sortiesTruncated: true, unplannedHectares: Math.round(remainingHa * 100) / 100 } : {}),
     sorties,
   }
 }

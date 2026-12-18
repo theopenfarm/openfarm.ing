@@ -42,21 +42,27 @@ export function evaluateObstacleClearance(input: ObstacleClearanceInput): Obstac
   const boomWidthM = Number(input.boomOrSpanWidthM)
   const horizontalDistM = Number(input.horizontalDistanceToLineM)
 
-  if (!Number.isFinite(voltageKv) || !Number.isFinite(operatingHeightM) || !Number.isFinite(lineHeightM) || !Number.isFinite(boomWidthM) || !Number.isFinite(horizontalDistM)) {
+  if (
+    !Number.isFinite(voltageKv) || voltageKv < 0
+    || !Number.isFinite(operatingHeightM) || operatingHeightM < 0
+    || !Number.isFinite(lineHeightM) || lineHeightM < 0
+    || !Number.isFinite(boomWidthM) || boomWidthM <= 0
+    || !Number.isFinite(horizontalDistM) || horizontalDistM < 0
+  ) {
     return {
       cleared: false,
       requiredElectricalClearanceM: 5.0,
       measuredClearanceM: 0,
       headlandClearanceOk: false,
-      blocks: ['Invalid non-finite obstacle clearance geometry; defaulting to blocked (fail-closed).'],
-      advisory: 'Provide valid finite clearance geometry before operating near overhead lines.',
+      blocks: ['Invalid non-finite or negative obstacle clearance geometry; defaulting to blocked (fail-closed).'],
+      advisory: 'Provide valid finite non-negative clearance geometry before operating near overhead lines.',
     }
   }
 
   const reqM = vde0105ClearanceM(voltageKv)
   const verticalGap = Math.abs(lineHeightM - operatingHeightM)
   // Measure horizontal gap to the closest boom or wing tip, not the machine centerline.
-  const effectiveHorizGap = Math.max(0, Math.max(0, horizontalDistM) - Math.max(0, boomWidthM) / 2)
+  const effectiveHorizGap = Math.max(0, horizontalDistM - boomWidthM / 2)
   const measuredClearanceM = Number(Math.hypot(verticalGap, effectiveHorizGap).toFixed(2))
   const blocks: string[] = []
 
@@ -67,10 +73,20 @@ export function evaluateObstacleClearance(input: ObstacleClearanceInput): Obstac
     blocks.push('Boom or drone span risks direct contact with overhead conductor during folding or turning.')
   }
 
-  const headland = Number(input.headlandWidthM ?? boomWidthM)
-  const headlandClearanceOk = Number.isFinite(headland) && headland >= Math.max(6, boomWidthM * 0.5)
-  if (!headlandClearanceOk)
-    blocks.push(`Headland width ${headland} m is too narrow for safe ${boomWidthM} m boom turn near ditch/hedgerow.`)
+  // Headland boom turning width applies to ground machines (sprayer_boom / combine_auger), not aerial drones.
+  let headlandClearanceOk = true
+  if (input.assetKind !== 'drone_sprayer') {
+    const headland = Number(input.headlandWidthM ?? boomWidthM)
+    headlandClearanceOk = Number.isFinite(headland) && headland >= Math.max(6, boomWidthM * 0.5)
+    if (!headlandClearanceOk)
+      blocks.push(`Headland width ${headland} m is too narrow for safe ${boomWidthM} m boom turn near ditch/hedgerow.`)
+  }
+  else if (input.headlandWidthM !== undefined) {
+    const headland = Number(input.headlandWidthM)
+    headlandClearanceOk = Number.isFinite(headland) && headland >= 0
+    if (!headlandClearanceOk)
+      blocks.push('Invalid negative or non-finite headlandWidthM parameter.')
+  }
 
   return {
     cleared: blocks.length === 0,

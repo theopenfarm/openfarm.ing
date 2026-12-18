@@ -1321,11 +1321,18 @@ export function step(state: SimState): SimState {
     const destCenter = ringCentroid(world.toBlock)
     const mobCenter = centroid(state.animals)
     const mobToDestM = distance(mobCenter, destCenter) * scale2
-    for (const chain of world.chainedGates) {
-      const gateToDestM = distance(chain.gate, destCenter) * scale2
+    const orderedGates = [
+      { gate: world.gate, gateWidthM: world.gateWidthM ?? 24 },
+      ...world.chainedGates.map(c => ({ gate: c.gate, gateWidthM: c.gateWidthM ?? world.gateWidthM ?? 24 })),
+    ]
+    // Default to the final gate if the mob has passed all earlier gates.
+    activeGate = orderedGates[orderedGates.length - 1]!.gate
+    activeGateWidthM = orderedGates[orderedGates.length - 1]!.gateWidthM
+    for (const entry of orderedGates) {
+      const gateToDestM = distance(entry.gate, destCenter) * scale2
       if (mobToDestM > gateToDestM - 24) {
-        activeGate = chain.gate
-        activeGateWidthM = chain.gateWidthM ?? activeGateWidthM
+        activeGate = entry.gate
+        activeGateWidthM = entry.gateWidthM
         break
       }
     }

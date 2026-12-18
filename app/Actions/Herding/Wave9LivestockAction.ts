@@ -1,6 +1,7 @@
 import type { LivestockDispatchActivity } from '../../Support/herding/veterinary-withdrawal'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { holdingId } from '../../Support/farmer-ownership'
 import { planRotationalGrazing } from '../../Support/herding/grazing-planner'
 import { checkVeterinaryDispatchClearance, listVeterinaryTreatments, recordVeterinaryTreatment } from '../../Support/herding/veterinary-withdrawal'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -28,6 +29,8 @@ export const GrazingPlanAction = new Action({
       dailyGrowthKgDmHa: body.dailyGrowthKgDmHa !== undefined ? Number(body.dailyGrowthKgDmHa) : 45,
       headCount: Number(body.headCount ?? 45),
       averageLiveweightKg: Number(body.averageLiveweightKg ?? 620),
+      intakePctLiveweight: body.intakePctLiveweight !== undefined ? Number(body.intakePctLiveweight) : undefined,
+      startDateIso: body.startDateIso ? String(body.startDateIso) : undefined,
     })
     return Response.json({ ok: true, data })
   },
@@ -44,7 +47,20 @@ export const VeterinaryClearanceAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const herdId = Number(request.get('herd_id') ?? 1)
+    const rawHerdId = request.get('herd_id')
+    const herdId = rawHerdId !== undefined && rawHerdId !== null && String(rawHerdId).trim() !== ''
+      ? holdingId(rawHerdId)
+      : 1
+    if (herdId === null) {
+      return openFarmProblemResponse({ status: 422, code: 'invalid_herd_id', title: 'Invalid herd_id', detail: 'Provide a valid positive integer herd_id.' })
+    }
+    try {
+      const existingHerd = await Herd.find(herdId) as any
+      if (existingHerd && Number(existingHerd.farm_id) !== scoped.farmId) {
+        return openFarmProblemResponse({ status: 403, code: 'herd_out_of_scope', title: 'Herd out of scope', detail: 'Specified herd_id does not belong to this holding.' })
+      }
+    }
+    catch {}
     const activity = (request.get('activity') ?? 'milk_delivery') as LivestockDispatchActivity
     const clearance = checkVeterinaryDispatchClearance(scoped.farmId, herdId, activity)
     const treatments = listVeterinaryTreatments(scoped.farmId)
@@ -71,9 +87,22 @@ export const VeterinaryTreatmentRecordAction = new Action({
     if (!productName)
       return openFarmProblemResponse({ status: 422, code: 'missing_product', title: 'Missing productName', detail: 'Provide veterinary productName.' })
 
+    const rawHerdId = body.herdId ?? body.herd_id
+    const herdId = rawHerdId !== undefined && rawHerdId !== null && String(rawHerdId).trim() !== ''
+      ? holdingId(rawHerdId)
+      : 1
+    if (herdId === null)
+      return openFarmProblemResponse({ status: 422, code: 'invalid_herd_id', title: 'Invalid herdId', detail: 'Provide a valid positive integer herdId.' })
+    try {
+      const existingHerd = await Herd.find(herdId) as any
+      if (existingHerd && Number(existingHerd.farm_id) !== farmId)
+        return openFarmProblemResponse({ status: 403, code: 'herd_out_of_scope', title: 'Herd out of scope', detail: 'Specified herdId does not belong to this holding.' })
+    }
+    catch {}
+
     const record = recordVeterinaryTreatment({
       farmId,
-      herdId: Number(body.herdId ?? 1),
+      herdId,
       herdName: body.herdName ? String(body.herdName) : undefined,
       productName,
       activeSubstance: body.activeSubstance ? String(body.activeSubstance) : undefined,
@@ -84,6 +113,7 @@ export const VeterinaryTreatmentRecordAction = new Action({
       milkWithdrawalDays: body.milkWithdrawalDays !== undefined ? Number(body.milkWithdrawalDays) : 5,
       meatWithdrawalDays: body.meatWithdrawalDays !== undefined ? Number(body.meatWithdrawalDays) : 28,
       administeredAt: body.administeredAt ? String(body.administeredAt) : undefined,
+      vetPrescriptionRef: body.vetPrescriptionRef ? String(body.vetPrescriptionRef) : undefined,
     })
     recordHoldingAudit(farmId, {
       actor: actor.email ?? `key:${actor.apiKeyId ?? 'api'}`,

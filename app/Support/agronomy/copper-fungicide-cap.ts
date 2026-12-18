@@ -30,11 +30,16 @@ export interface CopperFungicideCapResult {
   recommendations: string[]
 }
 
+const VALID_COPPER_CROPS = new Set(['vineyard', 'orchard', 'hops', 'potato'])
+const VALID_COPPER_SCHEMES = new Set<CopperCertificationScheme>(['eu_standard', 'eu_organic', 'bioland_demeter'])
+
 export function evaluateCopperFungicideCap(input: CopperFungicideCapInput): CopperFungicideCapResult {
   const findings: string[] = []
   const recommendations: string[] = []
 
-  const invalid = !Number.isFinite(input.priorSixYearsAppliedKgCuHa) || input.priorSixYearsAppliedKgCuHa < 0
+  const invalid = !VALID_COPPER_CROPS.has(input.crop)
+    || !VALID_COPPER_SCHEMES.has(input.scheme)
+    || !Number.isFinite(input.priorSixYearsAppliedKgCuHa) || input.priorSixYearsAppliedKgCuHa < 0
     || !Number.isFinite(input.currentYearAppliedKgCuHa) || input.currentYearAppliedKgCuHa < 0
     || !Number.isFinite(input.plannedNextPassKgCuHa) || input.plannedNextPassKgCuHa < 0
     || !Number.isFinite(input.topsoilCopperMgPerKg) || input.topsoilCopperMgPerKg < 0

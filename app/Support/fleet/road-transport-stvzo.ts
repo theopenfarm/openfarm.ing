@@ -73,7 +73,7 @@ export function evaluateRoadTransportStvzo(input: RoadTransportStvzoInput): Road
     violations.push('Agricultural vehicle > 2.55 m wide must display retroreflective red/white warning boards and amber rotating beacon.')
   }
   if (requiresEscortVehicle) {
-    if (input.escortVehicleAssigned === false) {
+    if (input.escortVehicleAssigned !== true) {
       violations.push(`Width ${input.widthMeters} m > 3.50 m requires a lead escort vehicle (BF2/BF3) before entering public roads.`)
     }
     recommendations.push(`Width ${input.widthMeters} m > 3.50 m requires a lead escort vehicle with flashing warning signage on public roads.`)

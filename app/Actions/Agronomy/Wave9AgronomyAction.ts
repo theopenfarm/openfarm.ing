@@ -143,6 +143,7 @@ export const WaterPermitRecordAction = new Action({
       farmId: scoped.farmId,
       permitId,
       sourceName: body.sourceName ? String(body.sourceName) : undefined,
+      seasonYear: body.seasonYear !== undefined ? Number(body.seasonYear) : undefined,
       annualLimitM3: Number(body.annualLimitM3 ?? 25_000),
       addVolumeM3: Number(body.addVolumeM3 ?? 0),
     })

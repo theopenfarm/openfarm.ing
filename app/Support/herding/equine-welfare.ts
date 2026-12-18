@@ -33,7 +33,11 @@ export function evaluateEquineWelfare(input: EquineWelfareInput): EquineWelfareE
     input.dailyTurnoutHours,
     input.overnightMinTempC,
     input.fecalEggCountEpg,
-  ].every(v => typeof v === 'number' && Number.isFinite(v)) && input.withersHeightCm > 0 && input.boxFloorAreaM2 >= 0
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && input.withersHeightCm > 0
+    && input.boxFloorAreaM2 >= 0
+    && input.dailyTurnoutHours >= 0
+    && input.fecalEggCountEpg >= 0
 
   if (!numericsOk) {
     return {
@@ -42,19 +46,21 @@ export function evaluateEquineWelfare(input: EquineWelfareInput): EquineWelfareE
       fructanLaminitisRisk: 'high',
       paddockSafeForGrazing: false,
       dewormingIndicated: false,
-      violations: ['Fail-closed BMEL equine welfare block: non-finite stall, turnout, temperature, or FEC parameters.'],
+      violations: ['Fail-closed BMEL equine welfare block: non-finite or negative stall, turnout, temperature, or FEC parameters.'],
       advisories: [],
     }
   }
 
-  // German BMEL Leitlinien Pferdehaltung: box area >= (2 * withers_m)^2
+  // German BMEL Leitlinien Pferdehaltung: box area >= (2 * withers_m)^2 and daily free-movement turnout >= 2h
   const withersM = Math.max(0.8, input.withersHeightCm / 100)
   const minRequiredBoxM2 = Number(((2 * withersM) ** 2).toFixed(2))
-  const bmelStallCompliant = input.boxFloorAreaM2 >= minRequiredBoxM2
-  if (!bmelStallCompliant) {
+  const boxAreaOk = input.boxFloorAreaM2 >= minRequiredBoxM2
+  const turnoutOk = input.dailyTurnoutHours >= 2
+  const bmelStallCompliant = boxAreaOk && turnoutOk
+  if (!boxAreaOk) {
     violations.push(`Stall floor area (${input.boxFloorAreaM2} m^2) below BMEL minimum (${minRequiredBoxM2} m^2 for ${input.withersHeightCm} cm withers).`)
   }
-  if (input.dailyTurnoutHours < 2) {
+  if (!turnoutOk) {
     violations.push(`Daily free-movement turnout (${input.dailyTurnoutHours} h) below BMEL welfare recommendation.`)
   }
 

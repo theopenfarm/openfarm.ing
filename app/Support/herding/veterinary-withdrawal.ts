@@ -77,12 +77,12 @@ export function recordVeterinaryTreatment(input: {
   const rawTotalHead = Number(input.totalHerdHeadCount)
   const rawTreatedHead = Number(input.treatedHeadCount)
 
-  const treatmentDays = Number.isFinite(rawTreatmentDays) ? Math.max(1, Math.min(30, Math.floor(rawTreatmentDays))) : 3
+  const treatmentDays = Number.isFinite(rawTreatmentDays) && rawTreatmentDays > 0 ? Math.max(1, Math.min(30, Math.floor(rawTreatmentDays))) : 3
   const endTreatmentMs = adminMs + treatmentDays * 86_400_000
-  const milkDays = Number.isFinite(rawMilkDays) ? Math.max(0, Math.min(90, rawMilkDays)) : 5
-  const meatDays = Number.isFinite(rawMeatDays) ? Math.max(0, Math.min(180, rawMeatDays)) : 28
-  const totalHead = Number.isFinite(rawTotalHead) ? Math.max(1, Math.floor(rawTotalHead)) : 1
-  const treatedHead = Number.isFinite(rawTreatedHead) ? Math.max(1, Math.min(totalHead, Math.floor(rawTreatedHead))) : 1
+  const milkDays = Number.isFinite(rawMilkDays) && rawMilkDays >= 0 ? Math.min(90, rawMilkDays) : 5
+  const meatDays = Number.isFinite(rawMeatDays) && rawMeatDays >= 0 ? Math.min(180, rawMeatDays) : 28
+  const totalHead = Number.isFinite(rawTotalHead) && rawTotalHead >= 1 ? Math.floor(rawTotalHead) : 1
+  const treatedHead = Number.isFinite(rawTreatedHead) && rawTreatedHead >= 1 ? Math.min(totalHead, Math.floor(rawTreatedHead)) : 1
 
   const record: VeterinaryTreatmentRecord = {
     id: `vet-${input.farmId}-${input.herdId}-${adminMs}-${randomBytes(2).toString('hex')}`,
@@ -105,7 +105,16 @@ export function recordVeterinaryTreatment(input: {
 
   const key = storageKey(input.farmId, input.herdId)
   const existing = opsKvGet<VeterinaryTreatmentRecord[]>(NS, key) ?? []
-  opsKvSet(NS, key, [...existing.slice(-49), record], RETENTION_TTL_SECONDS)
+  const nowMs = Date.now()
+  const isActiveOrCorrupt = (r: VeterinaryTreatmentRecord): boolean => {
+    const m = Date.parse(r.milkClearedAt)
+    const f = Date.parse(r.meatClearedAt)
+    return !Number.isFinite(m) || !Number.isFinite(f) || m > nowMs || f > nowMs
+  }
+  // Never evict active statutory withdrawal periods when pruning historical records past 50 entries.
+  const active = existing.filter(isActiveOrCorrupt)
+  const expired = existing.filter(r => !isActiveOrCorrupt(r)).slice(-Math.max(10, 50 - active.length))
+  opsKvSet(NS, key, [...expired, ...active, record], RETENTION_TTL_SECONDS)
   return record
 }
 
@@ -130,7 +139,10 @@ export function computeHalfYearTherapyFrequency(
   nowMs = Date.now(),
 ): number {
   const cutoffMs = nowMs - 183 * 86_400_000
-  const recent = records.filter(r => r.isAntibiotic && Date.parse(r.administeredAt) >= cutoffMs)
+  const recent = records.filter((r) => {
+    const t = Date.parse(r.administeredAt)
+    return r.isAntibiotic && Number.isFinite(t) && t >= cutoffMs && t <= nowMs
+  })
   if (recent.length === 0)
     return 0
   const totalAnimalDays = recent.reduce((sum, r) => sum + r.treatedHeadCount * r.treatmentDays, 0)
@@ -170,7 +182,17 @@ export function checkVeterinaryDispatchClearance(
   for (const rec of records) {
     const expIso = activity === 'milk_delivery' ? rec.milkClearedAt : rec.meatClearedAt
     const expMs = Date.parse(expIso)
-    if (expMs > checkMs) {
+    if (!Number.isFinite(expMs)) {
+      const failClosedMs = checkMs + 86_400_000
+      activeTreatments.push({
+        productName: rec.productName,
+        activeSubstance: `${rec.activeSubstance} (corrupted withdrawal timestamp; fail-closed)`,
+        expiresAt: new Date(failClosedMs).toISOString(),
+      })
+      if (failClosedMs > latestMs)
+        latestMs = failClosedMs
+    }
+    else if (expMs > checkMs) {
       activeTreatments.push({
         productName: rec.productName,
         activeSubstance: rec.activeSubstance,

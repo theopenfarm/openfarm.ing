@@ -573,6 +573,17 @@ export function planChainedCorridor(
 
   const hops = Math.min(blocks.length - 1, gates.length)
   for (let i = 0; i < hops; i++) {
+    const fromC = ringCentroid(blocks[i]!)
+    const toC = ringCentroid(blocks[i + 1]!)
+    const legVec = sub(toC, fromC)
+    const legLen = Math.hypot(legVec.x, legVec.y)
+    if (legLen > 0.05) {
+      const gate = gates[i]!
+      const proj = ((gate.x - fromC.x) * legVec.x + (gate.y - fromC.y) * legVec.y) / (legLen * legLen)
+      if (proj < -0.25 || proj > 1.25) {
+        throw new RangeError(`Chained corridor gate[${i}] is out of order relative to blocks[${i}] -> blocks[${i + 1}] (projection=${proj.toFixed(2)}).`)
+      }
+    }
     const leg = planCorridor({
       fromBlock: blocks[i]!,
       toBlock: blocks[i + 1]!,

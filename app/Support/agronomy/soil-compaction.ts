@@ -36,12 +36,16 @@ const BASE_PRECOMPRESSION_KPA: Record<SoilTextureClass, number> = {
 
 export function evaluateSoilCompaction(input: SoilCompactionInput): SoilCompactionEvaluation {
   const validTexture = Object.prototype.hasOwnProperty.call(BASE_PRECOMPRESSION_KPA, input.soilTexture)
+  const passesRaw = input.passesCount ?? 1
   const numericsOk = [
     input.wheelLoadKn,
     input.tirePressureBar,
     input.tireWidthMm,
     input.soilMoisturePctFieldCapacity,
   ].every(v => typeof v === 'number' && Number.isFinite(v) && v > 0)
+    && typeof passesRaw === 'number'
+    && Number.isFinite(passesRaw)
+    && passesRaw >= 1
   if (!validTexture || !numericsOk) {
     return {
       status: 'block_heavy_machinery',
@@ -51,20 +55,21 @@ export function evaluateSoilCompaction(input: SoilCompactionInput): SoilCompacti
       safetyFactor: 0,
       recommendedMaxTirePressureBar: 0.8,
       estimatedYieldPenaltyPct: 0,
-      guidance: 'Invalid soil texture or non-finite axle/tire/moisture parameters: heavy machinery trafficability blocked.',
+      guidance: 'Invalid soil texture or non-finite axle/tire/moisture/passes parameters: heavy machinery trafficability blocked.',
     }
   }
   const wheelLoadKn = Math.max(5, input.wheelLoadKn)
   const tireBar = Math.max(0.4, input.tirePressureBar)
   const tireWidthM = Math.max(0.2, input.tireWidthMm / 1000)
   const moisture = Math.max(10, Math.min(120, input.soilMoisturePctFieldCapacity))
-  const passes = Math.max(1, Math.round(input.passesCount ?? 1))
+  const passes = Math.max(1, Math.round(passesRaw))
 
-  // Mean ground contact pressure rises with inflation pressure and carcass stiffness (~1.25x bar -> kPa)
-  const topsoilContactPressureKpa = Number((tireBar * 125 + Math.max(0, wheelLoadKn - 30) * 0.45).toFixed(1))
+  // Contact footprint area grows with wheel load and tire width and shrinks with inflation pressure;
+  // topsoil mean contact pressure follows p = F / A + carcass stiffness so wider tires reduce both topsoil & subsoil stress.
+  const footprintAreaM2 = Math.max(0.08, (wheelLoadKn / Math.max(40, tireBar * 115)) * Math.pow(tireWidthM / 0.55, 0.45))
+  const topsoilContactPressureKpa = Number((wheelLoadKn / footprintAreaM2 + tireBar * 15).toFixed(1))
 
-  // Froehlich / Boussinesq approximation at 35 cm depth (wider tires distribute load better)
-  const footprintAreaM2 = Math.max(0.12, (wheelLoadKn / Math.max(40, topsoilContactPressureKpa)) * (0.75 + tireWidthM * 0.4))
+  // Froehlich / Boussinesq approximation at 35 cm depth
   const eqRadiusM = Math.sqrt(footprintAreaM2 / Math.PI)
   const z = 0.35
   const concentrationFactor = moisture >= 85 ? 5 : moisture >= 65 ? 4 : 3
@@ -84,7 +89,7 @@ export function evaluateSoilCompaction(input: SoilCompactionInput): SoilCompacti
 
   if (safetyFactor < 0.85 || (moisture >= 95 && wheelLoadKn >= 45)) {
     status = 'block_heavy_machinery'
-    estimatedYieldPenaltyPct = Number(Math.min(18, (1 - safetyFactor) * 22 + (passes - 1) * 1.2).toFixed(1))
+    estimatedYieldPenaltyPct = Number(Math.min(18, Math.max(0, 1 - safetyFactor) * 22 + (passes - 1) * 1.2).toFixed(1))
     guidance = 'Defer heavy axle passes until moisture drops below 80% FC or split loads below 35 kN per wheel.'
   }
   else if (safetyFactor < 1.1) {

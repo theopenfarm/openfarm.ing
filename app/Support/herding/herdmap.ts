@@ -378,7 +378,7 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   const gateText = world.gateStatus === 'closed'
     ? mapStrings.gateClosed
     : hasChainedGates
-      ? `${mapStrings.gate} ${(world.chainedGates?.length ?? 0) + 1} · ${world.gateWidthM ?? 22}M`
+      ? `${mapStrings.gate} 1 · ${world.gateWidthM ?? 22}M`
       : `${mapStrings.gate} ${world.gateWidthM ?? 22} M`
   const gateLabelOffsetY = hasChainedGates ? 0.038 : 0.026
 
@@ -421,7 +421,7 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   for (let gi = 0; gi < (world.chainedGates ?? []).length; gi++) {
     const chain = world.chainedGates![gi]!
     parts.push(
-      `<text class="herd-map-label herd-map-label-gate" x="${n(chain.gate.x)}" y="${n(clamp(chain.gate.y - 0.038, 0.08, 0.94))}" text-anchor="middle">${esc(`${mapStrings.gate} ${gi + 1} · ${chain.gateWidthM ?? 24}M`)}</text>`,
+      `<text class="herd-map-label herd-map-label-gate" x="${n(chain.gate.x)}" y="${n(clamp(chain.gate.y - 0.038, 0.08, 0.94))}" text-anchor="middle">${esc(`${mapStrings.gate} ${gi + 2} · ${chain.gateWidthM ?? 24}M`)}</text>`,
     )
   }
 

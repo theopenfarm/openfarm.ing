@@ -38,11 +38,18 @@ export default new Action({
     if (moveId === null)
       return Response.json({ success: false, message: 'Invalid move ID.' }, { status: 422, headers: PRIVATE_JSON })
 
+    const isPresent = (raw: unknown): boolean => raw != null && String(raw).trim() !== ''
     const num = (key: string, fallback = 0): number => {
-      const value = Number(request.get(key))
+      const raw = request.get(key)
+      if (!isPresent(raw))
+        return fallback
+      const value = Number(raw)
       return Number.isFinite(value) && value >= 0 ? value : fallback
     }
 
+    const batteryRaw = request.get('battery_end_pct')
+    const reliefRaw = request.get('relief_swaps')
+    const summaryRaw = request.get('summary')
     const payload = {
       peakMobSpeedMs: num('peak_mob_speed_ms'),
       driveMinutes: num('drive_minutes'),
@@ -55,9 +62,9 @@ export default new Action({
       observedFlightZoneM: num('observed_flight_zone_m'),
       headAfter: Math.floor(num('head_after')),
       stragglers: Math.floor(num('head_stragglers')),
-      batteryEndPct: request.get('battery_end_pct') != null ? num('battery_end_pct', 100) : undefined,
-      reliefSwaps: request.get('relief_swaps') != null ? Math.floor(num('relief_swaps')) : undefined,
-      summary: request.get('summary') != null ? String(request.get('summary')).trim() : undefined,
+      batteryEndPct: isPresent(batteryRaw) ? num('battery_end_pct', 100) : undefined,
+      reliefSwaps: isPresent(reliefRaw) ? Math.floor(num('relief_swaps')) : undefined,
+      summary: isPresent(summaryRaw) ? String(summaryRaw).trim() : undefined,
     }
     const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
 

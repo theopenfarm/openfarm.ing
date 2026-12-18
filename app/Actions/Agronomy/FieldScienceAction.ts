@@ -36,8 +36,11 @@ export default new Action({
       result.carbon = computeCarbonMrvSummary(body.carbon)
     if (body.weather)
       result.weather = evaluateWeatherWindow(body.weather)
-    if (Array.isArray(body.hotspots))
-      result.hotspots = analyzeRecurringHotspots(body.hotspots)
+    if (Array.isArray(body.hotspots)) {
+      const rawCell = body.cellSize !== undefined ? Number(body.cellSize) : 0.15
+      const cellSize = Number.isFinite(rawCell) && rawCell >= 0.01 && rawCell <= 1.0 ? rawCell : 0.15
+      result.hotspots = analyzeRecurringHotspots(body.hotspots.slice(0, 1000), cellSize)
+    }
 
     if (Object.keys(result).length === 0)
       return Response.json({ ok: false, message: 'Provide at least one assessment block: frost, irrigation, compaction, carbon, weather, or hotspots.' }, { status: 422 })

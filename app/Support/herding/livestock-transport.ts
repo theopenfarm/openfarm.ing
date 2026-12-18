@@ -63,7 +63,7 @@ export function evaluateLivestockTransport(input: LivestockTransportInput): Live
     }
   }
   const head = Math.max(1, Math.floor(Number(input.headCount)))
-  const area = Math.max(1, Number(input.trailerFloorAreaM2))
+  const area = Number(input.trailerFloorAreaM2)
   const minPerHead = minSpaceM2PerHead(input.species, input.averageLiveweightKg)
   const requiredFloorAreaM2 = Number((head * minPerHead).toFixed(2))
   const actualAreaPerHeadM2 = Number((area / head).toFixed(2))
@@ -81,8 +81,8 @@ export function evaluateLivestockTransport(input: LivestockTransportInput): Live
   if (input.plannedJourneyHours > maxHours)
     blocks.push(`Planned journey (${input.plannedJourneyHours}h) exceeds ${maxHours}h limit without mandatory rest/watering stop.`)
 
-  if (input.fitToTravelVetChecked === false)
-    blocks.push('EU Reg. 1/2005 Annex I: Animals must pass fitness-for-transport inspection before loading.')
+  if (input.fitToTravelVetChecked !== true)
+    blocks.push('EU Reg. 1/2005 Annex I: Animals must pass explicit fitness-for-transport inspection (fitToTravelVetChecked=true) before loading.')
 
   return {
     cleared: blocks.length === 0,

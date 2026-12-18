@@ -44,7 +44,10 @@ export function evaluateSwineWelfare(input: SwineWelfareInput): SwineWelfareEval
     input.co2Ppm,
     input.h2sPpm,
     input.visitorHoursSinceLastPigContact,
-  ].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0) && input.pigCount > 0 && input.usablePenAreaM2 > 0
+  ].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
+    && input.pigCount > 0
+    && input.avgLiveWeightKg > 0
+    && input.usablePenAreaM2 > 0
 
   if (!numericsOk) {
     return {
@@ -58,8 +61,8 @@ export function evaluateSwineWelfare(input: SwineWelfareInput): SwineWelfareEval
       advisories: [],
     }
   }
-  const pigs = Math.max(1, input.pigCount)
-  const areaPerPigM2 = Number((Math.max(1, input.usablePenAreaM2) / pigs).toFixed(2))
+  const pigs = Math.max(1, Math.floor(input.pigCount))
+  const areaPerPigM2 = Number((input.usablePenAreaM2 / pigs).toFixed(2))
   const minLegalAreaPerPigM2 = legalMinAreaM2(input.avgLiveWeightKg)
   const violations: string[] = []
   const advisories: string[] = []
@@ -91,9 +94,11 @@ export function evaluateSwineWelfare(input: SwineWelfareInput): SwineWelfareEval
   }
 
   let haltungsformTier: SwineWelfareEvaluation['haltungsformTier'] = 1
-  if (areaPerPigM2 >= minLegalAreaPerPigM2 * 1.4 && input.strawOrRootingAccess) haltungsformTier = 3
-  else if (areaPerPigM2 >= minLegalAreaPerPigM2 * 1.1 && input.organicEnrichmentProvided) haltungsformTier = 2
-  if (areaPerPigM2 >= minLegalAreaPerPigM2 * 2.0 && input.strawOrRootingAccess) haltungsformTier = 4
+  if (violations.length === 0) {
+    if (areaPerPigM2 >= minLegalAreaPerPigM2 * 2.0 && input.strawOrRootingAccess) haltungsformTier = 4
+    else if (areaPerPigM2 >= minLegalAreaPerPigM2 * 1.4 && input.strawOrRootingAccess) haltungsformTier = 3
+    else if (areaPerPigM2 >= minLegalAreaPerPigM2 * 1.1 && input.organicEnrichmentProvided) haltungsformTier = 2
+  }
 
   return {
     compliant: violations.length === 0,

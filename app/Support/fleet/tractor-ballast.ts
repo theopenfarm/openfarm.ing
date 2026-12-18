@@ -60,7 +60,7 @@ export function evaluateTractorBallast(input: TractorBallastInput): TractorBalla
   const front = input.currentFrontAxleKg
   const rear = input.currentRearAxleKg
   const totalMassKg = Math.round(front + rear)
-  const power = Math.max(30, input.enginePowerKw)
+  const power = input.enginePowerKw
   const kgPerKw = Number((totalMassKg / power).toFixed(1))
   const targetKgPerKw = input.hitchType === 'heavy_drawbar_towed' ? 60 : 55
   const targetTotalKg = Math.round(power * targetKgPerKw)
@@ -81,7 +81,9 @@ export function evaluateTractorBallast(input: TractorBallastInput): TractorBalla
 
   if (currentFrontSharePct < targetFrontSharePct - 4) {
     status = 'add_front_ballast'
-    const addFrontKg = Math.max(200, Math.round((targetFrontSharePct / 100) * totalMassKg - front))
+    // Exact incremental front ballast solving (front + dF) / (totalMassKg + dF) = p => dF = (p * totalMassKg - front) / (1 - p)
+    const p = targetFrontSharePct / 100
+    const addFrontKg = Math.max(50, Math.round((p * totalMassKg - front) / (1 - p)))
     guidance = `Front axle under-ballasted (${currentFrontSharePct}% vs ${targetFrontSharePct}% target): add ~${addFrontKg} kg front weight to prevent power-hop and steering loss.`
   }
   else if (kgPerKw > targetKgPerKw + 10) {

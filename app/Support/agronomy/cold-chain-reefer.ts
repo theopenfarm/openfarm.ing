@@ -35,11 +35,12 @@ const MAX_REEFER_SAMPLES = 10_000
 export function evaluateColdChainReefer(input: ColdChainReeferInput): ColdChainReeferEvaluation {
   const knownProduct = Object.prototype.hasOwnProperty.call(MAX_TEMP_LIMIT, input.product)
   const maxAllowedTempC = knownProduct ? MAX_TEMP_LIMIT[input.product] : 2.0
-  const rawSamples = Array.isArray(input.tempSamplesC) ? input.tempSamplesC.slice(0, MAX_REEFER_SAMPLES) : []
+  const rawSamples = Array.isArray(input.tempSamplesC) ? input.tempSamplesC : []
+  const exceedsSampleLimit = rawSamples.length > MAX_REEFER_SAMPLES
   const validInterval = typeof input.sampleIntervalMinutes === 'number' && Number.isFinite(input.sampleIntervalMinutes) && input.sampleIntervalMinutes > 0
-  const hasInvalidSample = rawSamples.some(c => typeof c !== 'number' || !Number.isFinite(c) || c <= -273.15 || c > 200)
+  const hasInvalidSample = !exceedsSampleLimit && rawSamples.some(c => typeof c !== 'number' || !Number.isFinite(c) || c <= -273.15 || c > 200)
 
-  if (!knownProduct || rawSamples.length === 0 || !validInterval || hasInvalidSample) {
+  if (!knownProduct || rawSamples.length === 0 || exceedsSampleLimit || !validInterval || hasInvalidSample) {
     return {
       status: 'quarantine_haccp',
       maxAllowedTempC,
@@ -49,12 +50,16 @@ export function evaluateColdChainReefer(input: ColdChainReeferInput): ColdChainR
       excursionDegreeMinutes: 0,
       estimatedShelfLifeLossPct: 100,
       quarantineRequired: true,
-      notes: ['HACCP fail-closed quarantine: missing, corrupted, or out-of-range reefer temperature telemetry or unknown product class.'],
+      notes: [
+        exceedsSampleLimit
+          ? `HACCP fail-closed quarantine: sample count (${rawSamples.length}) exceeds ${MAX_REEFER_SAMPLES} limit; split log before release.`
+          : 'HACCP fail-closed quarantine: missing, corrupted, or out-of-range reefer temperature telemetry or unknown product class.',
+      ],
     }
   }
 
   const samples = rawSamples
-  const interval = Math.max(1, input.sampleIntervalMinutes)
+  const interval = input.sampleIntervalMinutes
   let peakRaw = samples[0]!
   for (let i = 1; i < samples.length; i++) {
     if (samples[i]! > peakRaw)

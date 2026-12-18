@@ -55,13 +55,16 @@ export interface LotRecallManifest {
   reason: string
   affectedCustomersCount: number
   totalUnitsAffected: number
+  truncated?: boolean
   customerNotices: Array<{ customerName: string, contactMasked: string, units: number }>
   manifestSha256: string
   issuedAt: string
 }
 
 export function buildHofladenLmivLabel(input: HofladenProductLabelInput): HofladenProductLabel {
-  const packedMs = Number.isFinite(Date.parse(input.packedAtIso)) ? Date.parse(input.packedAtIso) : Date.now()
+  const parsedPackedMs = Date.parse(input.packedAtIso)
+  const packedValid = Number.isFinite(parsedPackedMs)
+  const packedMs = packedValid ? parsedPackedMs : Date.now()
   const safeShelfDays = typeof input.shelfLifeDays === 'number' && Number.isFinite(input.shelfLifeDays)
     ? Math.max(1, Math.min(3650, Math.floor(input.shelfLifeDays)))
     : 7
@@ -85,17 +88,20 @@ export function buildHofladenLmivLabel(input: HofladenProductLabelInput): Hoflad
     ? Math.round(input.netWeightGrams)
     : 0
   const shelfValid = typeof input.shelfLifeDays === 'number' && Number.isFinite(input.shelfLifeDays) && input.shelfLifeDays >= 1
+  const cleanProduct = String(input.productName ?? '').trim().slice(0, 120)
+  const cleanProducer = String(input.producerName ?? '').trim().slice(0, 120)
+  const cleanLot = String(input.lotCode ?? '').trim().toUpperCase()
 
   const body = {
-    productName: String(input.productName ?? '').trim().slice(0, 120),
-    producerName: String(input.producerName ?? '').trim().slice(0, 120),
-    lotCode: String(input.lotCode ?? '').trim().toUpperCase(),
+    productName: cleanProduct,
+    producerName: cleanProducer,
+    lotCode: cleanLot,
     bestBeforeMhdIso: mhdIso,
     netWeightGrams: Math.max(1, safeWeight),
     storageTempNote: String(input.storageTempNote ?? 'Store cool and dry (<= 4 C raw milk, <= 7 C dairy/fresh goods)').trim(),
     ingredientsFormatted,
     highlightedAllergens: [...allergenSet],
-    lmivCompliant: safeIngredients.length > 0 && safeWeight > 0 && shelfValid && String(input.lotCode ?? '').trim().length > 0,
+    lmivCompliant: cleanProduct.length > 0 && cleanProducer.length > 0 && cleanLot.length > 0 && packedValid && safeIngredients.length > 0 && safeWeight > 0 && shelfValid,
   }
 
   return { ...body, labelSha256: createHash('sha256').update(JSON.stringify(body)).digest('hex') }
@@ -116,6 +122,8 @@ export function buildLotRecallManifest(input: {
 }): LotRecallManifest {
   const issuedAt = new Date().toISOString()
   const lotCode = String(input.lotCode ?? '').trim().toUpperCase()
+  const totalOrders = Array.isArray(input.orders) ? input.orders.length : 0
+  const truncated = totalOrders > 500
   const rawOrders = Array.isArray(input.orders) ? input.orders.slice(0, 500) : []
   const customerNotices = rawOrders
     .filter((o): o is { customerName: string, contact: string, units: number } => Boolean(o && typeof o === 'object'))
@@ -133,6 +141,7 @@ export function buildLotRecallManifest(input: {
     reason: input.reason.trim().slice(0, 240),
     affectedCustomersCount: customerNotices.length,
     totalUnitsAffected,
+    ...(truncated ? { truncated: true } : {}),
     customerNotices,
     issuedAt,
   }

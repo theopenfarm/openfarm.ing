@@ -79,6 +79,7 @@ const ALLOWED_ORGANIC_SUBSTANCES = new Set([
 ])
 
 export function evaluateOrganicCertificationAudit(input: OrganicAuditInput): OrganicAuditVerdict {
+  const validCropKind = input.cropKind === 'arable' || input.cropKind === 'perennial_orchard'
   const parsedStart = Date.parse(input.conversionStartIso)
   const parsedNow = input.checkedAtIso ? Date.parse(input.checkedAtIso) : Date.now()
   const nowMs = Number.isFinite(parsedNow) ? parsedNow : Date.now()
@@ -87,9 +88,9 @@ export function evaluateOrganicCertificationAudit(input: OrganicAuditInput): Org
   const requiredConversionMonths = input.cropKind === 'perennial_orchard' ? 36 : 24
 
   let certificationPhase: OrganicAuditVerdict['certificationPhase'] = 'in_conversion_year_1'
-  if (monthsInConversion >= requiredConversionMonths)
+  if (validCropKind && monthsInConversion >= requiredConversionMonths)
     certificationPhase = 'fully_organic_certified'
-  else if (monthsInConversion >= 12)
+  else if (validCropKind && monthsInConversion >= 12)
     certificationPhase = 'in_conversion_year_2_3'
 
   const prohibitedSubstances = (Array.isArray(input.proposedInputSubstances) ? input.proposedInputSubstances : [])
@@ -97,6 +98,8 @@ export function evaluateOrganicCertificationAudit(input: OrganicAuditInput): Org
     .filter(s => s.length > 0 && !ALLOWED_ORGANIC_SUBSTANCES.has(s))
 
   const violations: string[] = []
+  if (!validCropKind)
+    violations.push(`Unrecognized cropKind "${String(input.cropKind)}"; expected "arable" or "perennial_orchard".`)
   if (!startValid)
     violations.push('Invalid conversionStartIso date: organic conversion period cannot be verified.')
   if (prohibitedSubstances.length > 0)

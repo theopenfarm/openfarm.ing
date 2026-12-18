@@ -556,7 +556,7 @@ export const scenarios: World[] = [
       [0.68, 0.84],
       [0.66, 0.48],
     ],
-    gate: { x: 0.66, y: 0.48 },
+    gate: { x: 0.36, y: 0.48 },
     gateWidthM: 32,
     chainedGates: [
       {
@@ -566,7 +566,7 @@ export const scenarios: World[] = [
           [0.64, 0.78],
           [0.38, 0.78],
         ],
-        gate: { x: 0.36, y: 0.48 },
+        gate: { x: 0.66, y: 0.48 },
         gateWidthM: 32,
       },
     ],

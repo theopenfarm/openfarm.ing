@@ -1,6 +1,7 @@
 import type { PrescriptionProductKind, PrescriptionSafetyVerdict, PrescriptionZone, SignedIsoxmlManifest } from './prescriptions'
 import { createPrivateKey, createPublicKey } from 'node:crypto'
 import { generateC2KeyPair } from '../security/c2-integrity'
+import { isProductionEnv } from '../security/key-material'
 import { signIsoxmlPrescription, validateAgronomicSafetyClamps } from './prescriptions'
 
 /**
@@ -27,6 +28,7 @@ export interface IsoxmlPrescriptionRequest {
   productName: string
   deliveryMode?: 'tractor_isobus' | 'aerial_drone'
   aerialSprayExemptionRef?: string | null
+  hopperPayloadKg?: number
   seasonNitrogenAppliedKgHa?: number
   zones: Array<PrescriptionZone & {
     polygon?: [number, number][]
@@ -50,18 +52,50 @@ export function generateSignedIsoxmlBundle(
   input: IsoxmlPrescriptionRequest,
 ): GeneratedPrescriptionBundle | { ok: false, safety: PrescriptionSafetyVerdict } {
   const now = input.now ?? new Date()
+  const safeFarmId = Number.isSafeInteger(input.farmId) && input.farmId > 0 ? input.farmId : null
+  const safeFieldId = Number.isSafeInteger(input.fieldId) && input.fieldId > 0 ? input.fieldId : null
   const safetyInput = {
-    farmId: input.farmId,
-    fieldId: input.fieldId,
+    farmId: safeFarmId ?? 0,
+    fieldId: safeFieldId ?? 0,
     productKind: input.productKind,
     productName: input.productName,
     deliveryMode: input.deliveryMode ?? 'tractor_isobus' as const,
     aerialSprayExemptionRef: input.aerialSprayExemptionRef ?? null,
+    hopperPayloadKg: input.hopperPayloadKg,
     seasonNitrogenAppliedKgHa: input.seasonNitrogenAppliedKgHa ?? 0,
     zones: input.zones,
   }
 
   const safety = validateAgronomicSafetyClamps(safetyInput)
+  if (!safeFarmId || !safeFieldId) {
+    return {
+      ok: false,
+      safety: {
+        ...safety,
+        allowed: false,
+        violations: [...safety.violations, 'farmId and fieldId must be positive safe integers.'],
+      },
+    }
+  }
+  for (const zone of input.zones) {
+    if (zone.polygon && zone.polygon.length > 0) {
+      const badCoord = zone.polygon.some(pt =>
+        !Array.isArray(pt) || pt.length < 2
+        || !Number.isFinite(pt[0]) || pt[0] < -180 || pt[0] > 180
+        || !Number.isFinite(pt[1]) || pt[1] < -90 || pt[1] > 90,
+      )
+      if (badCoord) {
+        return {
+          ok: false,
+          safety: {
+            ...safety,
+            allowed: false,
+            violations: [...safety.violations, `Zone ${zone.zoneId}: polygon contains non-finite or out-of-range WGS-84 coordinates.`],
+          },
+        }
+      }
+    }
+  }
   if (!safety.allowed)
     return { ok: false, safety }
 
@@ -70,10 +104,21 @@ export function generateSignedIsoxmlBundle(
   const pdtName = escapeXml(input.productName)
   const cropName = escapeXml(input.crop || 'Arable')
 
+  const closeRing = (pts: [number, number][]): [number, number][] => {
+    if (pts.length < 3)
+      return [[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001], [0, 0]]
+    const first = pts[0]!
+    const last = pts[pts.length - 1]!
+    if (first[0] === last[0] && first[1] === last[1])
+      return pts
+    return [...pts, [first[0], first[1]]]
+  }
+
   const treatmentLines = input.zones.map((zone, idx) => {
     const rateInt = Math.round(zone.ratePerHa * 100)
-    const polyPoints = (zone.polygon && zone.polygon.length >= 3 ? zone.polygon : [[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001]])
-      .map(([lon, lat]) => `        <PNT A="2" C="${(lat ?? 0).toFixed(7)}" D="${(lon ?? 0).toFixed(7)}" />`)
+    const closedPoly = closeRing(zone.polygon && zone.polygon.length >= 3 ? zone.polygon : [[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001]])
+    const polyPoints = closedPoly
+      .map(([lon, lat]) => `        <PNT A="2" C="${lat.toFixed(7)}" D="${lon.toFixed(7)}" />`)
       .join('\n')
     return [
       `    <TZN A="${idx + 1}" B="${escapeXml(zone.zoneId)}">`,
@@ -123,7 +168,7 @@ export function generateSignedIsoxmlBundle(
       },
       geometry: {
         type: 'Polygon',
-        coordinates: [zone.polygon && zone.polygon.length >= 3 ? [...zone.polygon, zone.polygon[0]!] : [[0, 0], [0.001, 0], [0.001, 0.001], [0, 0]]],
+        coordinates: [closeRing(zone.polygon && zone.polygon.length >= 3 ? zone.polygon : [[0, 0], [0.001, 0], [0.001, 0.001], [0, 0.001]])],
       },
     })),
   }
@@ -148,8 +193,7 @@ export function generateSignedIsoxmlBundle(
     }
   }
   else {
-    const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
-    if (isProd) {
+    if (isProductionEnv()) {
       return {
         ok: false,
         safety: {

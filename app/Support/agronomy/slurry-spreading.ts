@@ -109,9 +109,14 @@ export function evaluateSlurrySpreadingGate(input: SlurrySpreadingInput): Slurry
 
   // Mandatory 1-hour incorporation on bare arable land (effective Feb 2025) unless direct injection used.
   const incorporationDeadlineMinutes = input.landCover === 'bare_arable' && input.applicationMethod !== 'direct_injection' ? 60 : null
-  if (incorporationDeadlineMinutes !== null && input.plannedIncorporationMinutes !== undefined) {
-    if (!Number.isFinite(input.plannedIncorporationMinutes) || input.plannedIncorporationMinutes < 0 || input.plannedIncorporationMinutes > incorporationDeadlineMinutes) {
-      blocks.push(`DueV §6(1): Bare-arable slurry must be incorporated within 60 minutes (planned: ${input.plannedIncorporationMinutes} min).`)
+  if (incorporationDeadlineMinutes !== null) {
+    if (
+      input.plannedIncorporationMinutes === undefined
+      || !Number.isFinite(input.plannedIncorporationMinutes)
+      || input.plannedIncorporationMinutes < 0
+      || input.plannedIncorporationMinutes > incorporationDeadlineMinutes
+    ) {
+      blocks.push(`DueV §6(1): Bare-arable slurry requires documented incorporation within 60 minutes (planned: ${input.plannedIncorporationMinutes ?? 'omitted'} min).`)
     }
   }
 
@@ -129,10 +134,16 @@ export function evaluateSlurrySpreadingGate(input: SlurrySpreadingInput): Slurry
       blocks.push(`DueV §5(2): Minimum 4 m waterway buffer violated (current: ${waterDist} m).`)
   }
 
-  const tempC = Number(input.airTempC ?? 12)
-  const windMs = Number(input.windSpeedMs ?? 3)
+  const tempC = input.airTempC !== undefined ? Number(input.airTempC) : 12
+  const windMs = input.windSpeedMs !== undefined ? Number(input.windSpeedMs) : 3
+  if (!Number.isFinite(tempC) || !Number.isFinite(windMs) || windMs < 0) {
+    blocks.push('Invalid non-finite airTempC or negative windSpeedMs telemetry.')
+  }
   let ammoniaLossRisk: SlurrySpreadingVerdict['ammoniaLossRisk'] = 'low'
-  if (input.applicationMethod !== 'direct_injection' && (tempC >= 20 || windMs >= 6)) {
+  if (!Number.isFinite(tempC) || !Number.isFinite(windMs) || windMs < 0) {
+    ammoniaLossRisk = 'high'
+  }
+  else if (input.applicationMethod !== 'direct_injection' && (tempC >= 20 || windMs >= 6)) {
     ammoniaLossRisk = 'high'
     advisories.push(`High NH3 volatilization risk (${tempC} C, wind ${windMs} m/s): shift spreading to cool evening or use direct injection.`)
   }

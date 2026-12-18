@@ -72,9 +72,10 @@ export function recordWaterAbstraction(input: {
   const limit = Math.max(1, Number(existing?.annualLimitM3 ?? input.annualLimitM3))
   const addM3 = Number(input.addVolumeM3)
   const currentUsed = existing?.usedM3 ?? 0
-  const projected = Number((currentUsed + addM3).toFixed(1))
+  const unroundedProjected = currentUsed + addM3
+  const storedProjected = Number(unroundedProjected.toFixed(3))
 
-  if (projected > limit) {
+  if (unroundedProjected > limit || (addM3 > 0 && currentUsed >= limit)) {
     const blocked: WaterPermitRecord = {
       permitId: cleanPermitId,
       farmId: input.farmId,
@@ -89,7 +90,7 @@ export function recordWaterAbstraction(input: {
     return {
       allowed: false,
       permit: blocked,
-      reason: `Requested ${addM3} m^3 would exceed Wasserrechtliche Erlaubnis ceiling (${projected} > ${limit} m^3).`,
+      reason: `Requested ${addM3} m^3 would exceed Wasserrechtliche Erlaubnis ceiling (${storedProjected} > ${limit} m^3).`,
     }
   }
 
@@ -99,9 +100,9 @@ export function recordWaterAbstraction(input: {
     sourceName: (existing?.sourceName ?? input.sourceName ?? 'Primary Well').trim(),
     seasonYear,
     annualLimitM3: limit,
-    usedM3: projected,
-    utilizationPct: Number(((projected / limit) * 100).toFixed(1)),
-    status: classify(projected, limit),
+    usedM3: storedProjected,
+    utilizationPct: Number(((storedProjected / limit) * 100).toFixed(1)),
+    status: classify(storedProjected, limit),
     updatedAt: now,
   }
   opsKvSet(NS, key, updated, 400 * 86_400)

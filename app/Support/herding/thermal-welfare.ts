@@ -47,20 +47,34 @@ export function computeWindChillC(ambientTempC: number, windSpeedMs: number): nu
   return Number(wc.toFixed(1))
 }
 
+const VALID_SPECIES = new Set<LivestockSpecies>(['dairy_cattle', 'beef_cattle', 'sheep', 'lambs', 'goats'])
+const VALID_SOLAR = new Set(['shaded', 'partly_cloudy', 'full_sun'])
+
 export function evaluateLivestockThermalWelfare(input: LivestockThermalInput): LivestockThermalAssessment {
-  const species: LivestockSpecies = input.species ?? 'dairy_cattle'
+  const rawSpecies = input.species ?? 'dairy_cattle'
+  const validSpecies = VALID_SPECIES.has(rawSpecies)
+  const species: LivestockSpecies = validSpecies ? rawSpecies : 'dairy_cattle'
   const rawWind = input.windSpeedMs ?? 2.5
-  if (!Number.isFinite(input.ambientTempC) || !Number.isFinite(input.relativeHumidityPct) || !Number.isFinite(rawWind)) {
+  const rawHead = input.headCount ?? 40
+  const validSolar = input.solarLoad === undefined || VALID_SOLAR.has(input.solarLoad)
+  if (
+    !validSpecies
+    || !validSolar
+    || !Number.isFinite(input.ambientTempC)
+    || !Number.isFinite(input.relativeHumidityPct) || input.relativeHumidityPct < 0 || input.relativeHumidityPct > 100
+    || !Number.isFinite(rawWind) || rawWind < 0
+    || !Number.isFinite(rawHead) || rawHead <= 0
+  ) {
     return {
       species,
       thi: 100,
       windChillC: -40,
       band: 'heat_emergency',
       herdingPermitted: false,
-      recommendedWindow: 'Hold herd: verify ambient temperature, humidity, and wind sensors',
+      recommendedWindow: 'Hold herd: verify species, ambient temperature, humidity, and wind sensors',
       extraWaterLitersPerHeadDay: 0,
       totalExtraWaterLitersDay: 0,
-      warnings: ['Non-finite thermal welfare sensor telemetry: automated herding blocked fail-closed.'],
+      warnings: ['Invalid species or non-finite thermal welfare sensor telemetry: automated herding blocked fail-closed.'],
       guidance: ['Inspect weather station sensors before resuming automated livestock movement.'],
     }
   }

@@ -61,14 +61,23 @@ export function planSwarmFieldRoute(input: {
   hectaresPerBattery?: number
   fields: FieldWaypoint[]
 }): SwarmRoutePlan {
-  const fields = input.fields.slice(0, 40)
-  const naiveDistanceKm = Number(tourDistanceKm(input.dockLat, input.dockLon, fields).toFixed(2))
+  const dockLat = Number.isFinite(input.dockLat) && input.dockLat >= -90 && input.dockLat <= 90 ? input.dockLat : 48.62
+  const dockLon = Number.isFinite(input.dockLon) && input.dockLon >= -180 && input.dockLon <= 180 ? input.dockLon : 12.18
+  const fields = (Array.isArray(input.fields) ? input.fields : [])
+    .filter(f =>
+      f
+      && Number.isFinite(f.lat) && f.lat >= -90 && f.lat <= 90
+      && Number.isFinite(f.lon) && f.lon >= -180 && f.lon <= 180
+      && Number.isFinite(f.hectares) && f.hectares >= 0,
+    )
+    .slice(0, 40)
+  const naiveDistanceKm = Number(tourDistanceKm(dockLat, dockLon, fields).toFixed(2))
 
   // Nearest-neighbor construction
   const remaining = [...fields]
   const ordered: FieldWaypoint[] = []
-  let curLat = input.dockLat
-  let curLon = input.dockLon
+  let curLat = dockLat
+  let curLon = dockLon
   while (remaining.length > 0) {
     let bestIdx = 0
     let bestDist = Infinity
@@ -96,7 +105,7 @@ export function planSwarmFieldRoute(input: {
   while (improved && guard < 30 && ordered.length >= 4) {
     improved = false
     guard += 1
-    const baseDist = tourDistanceKm(input.dockLat, input.dockLon, ordered)
+    const baseDist = tourDistanceKm(dockLat, dockLon, ordered)
     for (let i = 0; i < ordered.length - 1; i++) {
       for (let j = i + 1; j < ordered.length; j++) {
         const candidate = [
@@ -104,7 +113,7 @@ export function planSwarmFieldRoute(input: {
           ...ordered.slice(i, j + 1).reverse(),
           ...ordered.slice(j + 1),
         ]
-        if (tourDistanceKm(input.dockLat, input.dockLon, candidate) + 0.001 < baseDist) {
+        if (tourDistanceKm(dockLat, dockLon, candidate) + 0.001 < baseDist) {
           ordered.splice(0, ordered.length, ...candidate)
           improved = true
           break
@@ -115,19 +124,21 @@ export function planSwarmFieldRoute(input: {
     }
   }
 
-  const totalFerryDistanceKm = Number(tourDistanceKm(input.dockLat, input.dockLon, ordered).toFixed(2))
+  const totalFerryDistanceKm = Number(tourDistanceKm(dockLat, dockLon, ordered).toFixed(2))
   const distanceSavedKm = Number(Math.max(0, naiveDistanceKm - totalFerryDistanceKm).toFixed(2))
 
   // Align track perpendicular to wind direction (0..179 deg) to minimize cross-swath drift.
-  const windDeg = ((Number(input.windFromDeg ?? 270) % 360) + 360) % 360
+  const rawWind = Number(input.windFromDeg ?? 270)
+  const windDeg = Number.isFinite(rawWind) ? ((rawWind % 360) + 360) % 360 : 270
   const recommendedTrackHeadingDeg = (windDeg + 90) % 180
 
   const totalHa = ordered.reduce((s, f) => s + Math.max(0, f.hectares), 0)
-  const haPerPack = Math.max(2, Number(input.hectaresPerBattery ?? 18))
-  const estimatedBatterySwaps = Math.max(1, Math.ceil(totalHa / haPerPack))
+  const rawHaPerPack = Number(input.hectaresPerBattery ?? 18)
+  const haPerPack = Number.isFinite(rawHaPerPack) && rawHaPerPack > 0 ? Math.max(2, rawHaPerPack) : 18
+  const estimatedBatterySwaps = ordered.length === 0 ? 0 : Math.max(1, Math.ceil(totalHa / haPerPack))
 
-  let pLat = input.dockLat
-  let pLon = input.dockLon
+  let pLat = dockLat
+  let pLon = dockLon
   const orderedFields = ordered.map((f, idx) => {
     const legDistanceKm = Number(haversineKm(pLat, pLon, f.lat, f.lon).toFixed(2))
     pLat = f.lat

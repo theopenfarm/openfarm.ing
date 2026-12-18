@@ -153,7 +153,7 @@ describe('Wave 20 Envelope KMS, Signed Receipts, Clock/Cert Guard, Silage, Coppe
     expect(stvzoFail.roadLegal).toBe(false)
     expect(stvzoFail.requiresSection70Permit).toBe(true)
     expect(stvzoFail.requiresEscortVehicle).toBe(true)
-    expect(stvzoFail.violations.length).toBe(5)
+    expect(stvzoFail.violations.length).toBe(6)
   })
 
   it('verifies Detections and Capabilities live UI upgrades and OpenAPI/SDK sync', () => {

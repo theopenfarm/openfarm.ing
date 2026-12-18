@@ -100,6 +100,7 @@ export const HofladenRecallAction = new Action({
       ingredients: Array.isArray(body.ingredients) ? body.ingredients.slice(0, 100).map(String) : ['Spelt flour (gluten)', 'Water', 'Sea salt'],
       allergens: (Array.isArray(body.allergens) ? body.allergens.slice(0, 30) : ['gluten']) as EuAllergen[],
       netWeightGrams: Number(body.netWeightGrams ?? 750),
+      storageTempNote: body.storageTempNote ? String(body.storageTempNote) : undefined,
     })
     return Response.json({ ok: true, data: label })
   },

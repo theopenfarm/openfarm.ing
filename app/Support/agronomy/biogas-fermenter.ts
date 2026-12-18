@@ -35,6 +35,12 @@ export function evaluateBiogasFermenter(input: BiogasFermenterInput): BiogasFerm
     input.methanePct,
     input.gasholderFillPct,
   ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && input.fosMgPerL >= 0
+    && input.tacMgPerL >= 0
+    && input.rawBiogasH2sPpm >= 0
+    && input.cleanedBiogasH2sPpm >= 0
+    && input.methanePct >= 0 && input.methanePct <= 100
+    && input.gasholderFillPct >= 0 && input.gasholderFillPct <= 120
 
   if (!validRegime || !numericsOk) {
     return {
@@ -43,10 +49,13 @@ export function evaluateBiogasFermenter(input: BiogasFermenterInput): BiogasFerm
       thermalStatus: 'drift_alert',
       chpDesulfurizationSafe: false,
       flareTriggerRecommended: true,
-      alerts: ['Fail-closed biogas safety interlock: unknown regime or non-finite digester/H2S/gasholder telemetry.'],
+      alerts: ['Fail-closed biogas safety interlock: unknown regime or non-finite/out-of-range digester/H2S/gasholder telemetry.'],
     }
   }
-  const fosTacRatio = Number((Math.max(0, input.fosMgPerL) / Math.max(100, input.tacMgPerL)).toFixed(3))
+  // Treat depleted carbonate buffer (tacMgPerL <= 0) as critical acidosis rather than masking via a 100 mg/L floor.
+  const fosTacRatio = input.tacMgPerL <= 0
+    ? (input.fosMgPerL > 0 ? 9.999 : 1.0)
+    : Number((input.fosMgPerL / input.tacMgPerL).toFixed(3))
 
   let biologyStatus: BiogasFermenterEvaluation['biologyStatus'] = 'optimal'
   if (fosTacRatio >= 0.6) {

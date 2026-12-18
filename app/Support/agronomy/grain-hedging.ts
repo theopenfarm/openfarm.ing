@@ -27,6 +27,7 @@ export interface GrainHedgingEvaluation {
 }
 
 export function evaluateGrainHedging(input: GrainHedgingInput): GrainHedgingEvaluation {
+  const marginRaw = input.initialMarginPct ?? 12
   const numericsOk = [
     input.expectedHarvestTonnes,
     input.alreadyForwardSoldTonnes,
@@ -34,9 +35,16 @@ export function evaluateGrainHedging(input: GrainHedgingInput): GrainHedgingEval
     input.matifFuturesEurPerTonne,
     input.regionalBasisEurPerTonne,
     input.breakEvenCostEurPerTonne,
+    marginRaw,
   ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && input.expectedHarvestTonnes > 0
+    && input.alreadyForwardSoldTonnes >= 0
+    && input.proposedNewSaleTonnes >= 0
+    && input.matifFuturesEurPerTonne >= 0
+    && input.breakEvenCostEurPerTonne >= 0
+    && marginRaw >= 0
 
-  if (!numericsOk || input.expectedHarvestTonnes <= 0) {
+  if (!numericsOk) {
     return {
       effectiveFarmGateEurPerTonne: 0,
       netMarginEurPerTonne: 0,
@@ -45,20 +53,20 @@ export function evaluateGrainHedging(input: GrainHedgingInput): GrainHedgingEval
       washoutOverHedgeRisk: true,
       recommendedMarginBufferEur: 0,
       verdict: 'block_over_hedged',
-      guidance: 'Invalid non-finite or non-positive tonnage/price parameters: forward sale blocked.',
+      guidance: 'Invalid non-finite or negative tonnage/price/margin parameters: forward sale blocked.',
     }
   }
 
-  const expected = Math.max(1, input.expectedHarvestTonnes)
+  const expected = input.expectedHarvestTonnes
   const effectiveFarmGateEurPerTonne = Number((input.matifFuturesEurPerTonne + input.regionalBasisEurPerTonne).toFixed(2))
   const netMarginEurPerTonne = Number((effectiveFarmGateEurPerTonne - input.breakEvenCostEurPerTonne).toFixed(2))
 
-  const totalSold = Math.max(0, input.alreadyForwardSoldTonnes) + Math.max(0, input.proposedNewSaleTonnes)
+  const totalSold = input.alreadyForwardSoldTonnes + input.proposedNewSaleTonnes
   const projectedHedgeRatioPct = Number(((totalSold / expected) * 100).toFixed(1))
   const maxRecommendedPreHarvestPct = input.isPreHarvest ? 65 : 100
   const washoutOverHedgeRisk = projectedHedgeRatioPct > maxRecommendedPreHarvestPct
 
-  const marginPct = Math.max(5, Math.min(30, input.initialMarginPct ?? 12)) / 100
+  const marginPct = Math.max(5, Math.min(30, marginRaw)) / 100
   const recommendedMarginBufferEur = Number((totalSold * input.matifFuturesEurPerTonne * marginPct).toFixed(2))
 
   let verdict: GrainHedgingEvaluation['verdict'] = 'lock_profitable_tranche'
@@ -66,7 +74,9 @@ export function evaluateGrainHedging(input: GrainHedgingInput): GrainHedgingEval
 
   if (washoutOverHedgeRisk) {
     verdict = 'block_over_hedged'
-    guidance = `Pre-harvest hedge ratio (${projectedHedgeRatioPct}%) exceeds 65% safety cap: reduce tranche to avoid drought washout buy-back penalties.`
+    guidance = input.isPreHarvest
+      ? `Pre-harvest hedge ratio (${projectedHedgeRatioPct}%) exceeds 65% safety cap: reduce tranche to avoid drought washout buy-back penalties.`
+      : `Post-harvest sales (${projectedHedgeRatioPct}%) exceed 100% of harvested inventory: reduce tranche to avoid short-delivery default.`
   }
   else if (netMarginEurPerTonne < 0) {
     verdict = 'hold_below_breakeven'

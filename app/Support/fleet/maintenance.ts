@@ -37,23 +37,44 @@ export function evaluateAssetAirworthiness(asset: FleetAssetRecord, now = new Da
   if (asset.batteryQuarantined)
     blockingReasons.push('Battery pack quarantined after BMS thermal or cell-delta anomaly.')
 
-  if (asset.batteryCycles >= asset.maxBatteryCycles)
+  if (
+    !Number.isFinite(asset.batteryCycles)
+    || asset.batteryCycles < 0
+    || !Number.isFinite(asset.maxBatteryCycles)
+    || asset.maxBatteryCycles <= 0
+  ) {
+    blockingReasons.push('Battery cycle telemetry or rated cycle limit is invalid or missing.')
+  }
+  else if (asset.batteryCycles >= asset.maxBatteryCycles) {
     blockingReasons.push(`Battery cycle count (${asset.batteryCycles}) reached retirement ceiling (${asset.maxBatteryCycles}).`)
-  else if (asset.batteryCycles >= asset.maxBatteryCycles * 0.85)
+  }
+  else if (asset.batteryCycles >= asset.maxBatteryCycles * 0.85) {
     warnings.push(`Battery pack at ${Math.round((asset.batteryCycles / asset.maxBatteryCycles) * 100)}% of rated cycle life.`)
+  }
 
-  if (asset.hoursSinceLastInspection >= asset.inspectionIntervalHours)
+  if (
+    !Number.isFinite(asset.hoursSinceLastInspection)
+    || asset.hoursSinceLastInspection < 0
+    || !Number.isFinite(asset.inspectionIntervalHours)
+    || asset.inspectionIntervalHours <= 0
+  ) {
+    blockingReasons.push('Scheduled inspection hours or interval telemetry is invalid or missing.')
+  }
+  else if (asset.hoursSinceLastInspection >= asset.inspectionIntervalHours) {
     blockingReasons.push(`Scheduled inspection overdue (${asset.hoursSinceLastInspection} h >= ${asset.inspectionIntervalHours} h interval).`)
-  else if (asset.hoursSinceLastInspection >= asset.inspectionIntervalHours * 0.85)
+  }
+  else if (asset.hoursSinceLastInspection >= asset.inspectionIntervalHours * 0.85) {
     warnings.push(`Inspection due soon (${(asset.inspectionIntervalHours - asset.hoursSinceLastInspection).toFixed(1)} h remaining).`)
+  }
 
-  if (asset.platform.startsWith('drone_') && !asset.operatorRegistrationId)
+  if (asset.platform.startsWith('drone_') && !String(asset.operatorRegistrationId ?? '').trim())
     blockingReasons.push('EASA Operator Registration ID is required for UAS dispatch.')
 
   if (asset.insuranceExpiresAt) {
     const expMs = new Date(asset.insuranceExpiresAt).getTime()
-    const daysLeft = Math.floor((expMs - now.getTime()) / 86_400_000)
-    if (!Number.isFinite(expMs) || daysLeft <= 0)
+    const remainingMs = expMs - now.getTime()
+    const daysLeft = Math.floor(remainingMs / 86_400_000)
+    if (!Number.isFinite(expMs) || expMs <= now.getTime())
       blockingReasons.push('Mandatory third-party liability insurance has expired.')
     else if (daysLeft <= 30)
       warnings.push(`Liability insurance expires in ${daysLeft} day(s).`)
@@ -65,7 +86,7 @@ export function evaluateAssetAirworthiness(asset: FleetAssetRecord, now = new Da
   if (asset.platform === 'ofr1_rover') {
     const estopMs = asset.lastEstopTestAt ? new Date(asset.lastEstopTestAt).getTime() : Number.NaN
     const hoursSinceTest = Number.isFinite(estopMs) ? (now.getTime() - estopMs) / 3_600_000 : Number.POSITIVE_INFINITY
-    if (hoursSinceTest > 24)
+    if (!Number.isFinite(hoursSinceTest) || hoursSinceTest < 0 || hoursSinceTest > 24)
       blockingReasons.push('Daily ISO 12100 hardwired E-Stop & bumper functional sign-off is required before autonomous rover drive.')
   }
 

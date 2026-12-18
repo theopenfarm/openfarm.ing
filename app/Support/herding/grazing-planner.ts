@@ -34,13 +34,43 @@ export interface GrazingPlanVerdict {
 }
 
 export function planRotationalGrazing(input: GrazingPlanInput): GrazingPlanVerdict {
-  const ha = Math.max(0.1, Number(input.paddockHectares))
-  const preCover = Math.max(0, Number(input.preGrazingCoverKgDmHa))
-  const residual = Math.max(800, Number(input.targetResidualKgDmHa ?? 1500))
-  const dailyGrowth = Math.max(0, Number(input.dailyGrowthKgDmHa ?? 45))
-  const head = Math.max(1, Math.floor(Number(input.headCount)))
-  const avgWeight = Math.max(25, Number(input.averageLiveweightKg))
-  const intakePct = Math.max(1.5, Math.min(4.5, Number(input.intakePctLiveweight ?? 2.8)))
+  const finiteOr = (v: unknown, fallback: number): number => {
+    const n = Number(v)
+    return Number.isFinite(n) ? n : fallback
+  }
+  const haRaw = Number(input.paddockHectares)
+  const preRaw = Number(input.preGrazingCoverKgDmHa)
+  const headRaw = Number(input.headCount)
+  const weightRaw = Number(input.averageLiveweightKg)
+  const validCore = Number.isFinite(haRaw) && haRaw > 0
+    && Number.isFinite(preRaw) && preRaw >= 0
+    && Number.isFinite(headRaw) && headRaw >= 1
+    && Number.isFinite(weightRaw) && weightRaw > 0
+
+  if (!validCore) {
+    return {
+      paddockName: String(input.paddockName ?? '').trim().slice(0, 120),
+      paddockHectares: 0,
+      herdGve: 0,
+      stockingDensityGveHa: 0,
+      estimatedAnnualOrganicNKgHa: 999,
+      duev170Compliant: false,
+      availableBiomassKgDm: 0,
+      herdDailyDemandKgDm: 0,
+      grazingDaysAvailable: 0,
+      recommendedNextMoveDate: new Date().toISOString().slice(0, 10),
+      overgrazingRisk: 'high_move_now',
+      advisory: 'Fail-closed grazing guard: invalid or non-finite paddock area, cover, head count, or liveweight telemetry.',
+    }
+  }
+
+  const ha = Math.max(0.1, haRaw)
+  const preCover = Math.max(0, preRaw)
+  const residual = Math.max(800, finiteOr(input.targetResidualKgDmHa ?? 1500, 1500))
+  const dailyGrowth = Math.max(0, finiteOr(input.dailyGrowthKgDmHa ?? 45, 45))
+  const head = Math.max(1, Math.floor(headRaw))
+  const avgWeight = Math.max(25, weightRaw)
+  const intakePct = Math.max(1.5, Math.min(4.5, finiteOr(input.intakePctLiveweight ?? 2.8, 2.8)))
 
   const herdGve = Number(((head * avgWeight) / 500).toFixed(2))
   const stockingDensityGveHa = Number((herdGve / ha).toFixed(2))
@@ -53,9 +83,10 @@ export function planRotationalGrazing(input: GrazingPlanInput): GrazingPlanVerdi
   const herdDailyDemandKgDm = Number((head * avgWeight * (intakePct / 100)).toFixed(1))
   const netDailyDrawKgDm = Math.max(1, herdDailyDemandKgDm - dailyGrowth * ha * 0.5)
 
+  // Cap grazingDaysAvailable to 3650 days (10 years) before Date math to prevent RangeError on Invalid Date.
   const grazingDaysAvailable = netCoverPerHa <= 0
     ? 0
-    : Math.max(0, Number((availableBiomassKgDm / netDailyDrawKgDm).toFixed(1)))
+    : Math.min(3650, Math.max(0, Number((availableBiomassKgDm / netDailyDrawKgDm).toFixed(1))))
 
   const startMs = input.startDateIso && Number.isFinite(Date.parse(input.startDateIso))
     ? Date.parse(input.startDateIso)

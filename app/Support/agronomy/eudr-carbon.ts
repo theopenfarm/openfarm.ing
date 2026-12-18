@@ -12,9 +12,25 @@ export interface EudrParcelInput {
   centroidLat: number
   centroidLon: number
   landUsePriorTo2020Dec31: 'cropland' | 'permanent_grassland' | 'forest'
+  /** GeoJSON outer ring [[lon, lat], ...] required under EUDR Art. 9(1)(d) for >4 ha non-cattle regulated commodities. */
+  polygonCoordinates?: Array<[number, number]>
   noTillAdopted?: boolean
   coverCropAdopted?: boolean
   strawRetained?: boolean
+}
+
+const COMPLIANT_PRE_2020_LAND_USE = new Set(['cropland', 'permanent_grassland'])
+const POLYGON_REQUIRED_COMMODITIES = new Set(['soy', 'wood'])
+
+function isValidPolygonRing(ring: unknown): ring is Array<[number, number]> {
+  if (!Array.isArray(ring) || ring.length < 4)
+    return false
+  return ring.every(pt =>
+    Array.isArray(pt)
+    && pt.length >= 2
+    && typeof pt[0] === 'number' && Number.isFinite(pt[0]) && pt[0] >= -180 && pt[0] <= 180
+    && typeof pt[1] === 'number' && Number.isFinite(pt[1]) && pt[1] >= -90 && pt[1] <= 90,
+  )
 }
 
 export interface EudrCarbonDdsResult {
@@ -49,12 +65,28 @@ export function buildEudrAndCarbonDds(input: {
     const lonValid = typeof p.centroidLon === 'number' && Number.isFinite(p.centroidLon) && p.centroidLon >= -180 && p.centroidLon <= 180
     const ha = haValid ? p.areaHectares : 0
     totalHectares += ha
-    if (p.landUsePriorTo2020Dec31 === 'forest' || !haValid || !latValid || !lonValid)
+    const landUseCompliant = COMPLIANT_PRE_2020_LAND_USE.has(p.landUsePriorTo2020Dec31)
+    // EUDR Art. 9(1)(d): >4 ha plots for regulated commodities other than cattle require full polygon geolocation
+    const polygonRequired = ha > 4 && POLYGON_REQUIRED_COMMODITIES.has(p.commodity)
+    const hasValidPolygon = isValidPolygonRing(p.polygonCoordinates)
+    const parcelCompliant = landUseCompliant && haValid && latValid && lonValid && (!polygonRequired || hasValidPolygon)
+    if (!parcelCompliant)
       nonCompliantParcelIds.push(p.parcelId)
 
-    // Conservative EU CRCF regenerative SOC sequestration rates (t CO2e/ha/yr)
+    // Conservative EU CRCF regenerative SOC sequestration rates (t CO2e/ha/yr) — only compliant parcels accrue carbon credits
     const perHaRate = (p.noTillAdopted ? 0.55 : 0) + (p.coverCropAdopted ? 0.45 : 0) + (p.strawRetained ? 0.25 : 0)
-    totalCo2e += ha * perHaRate
+    if (parcelCompliant)
+      totalCo2e += ha * perHaRate
+
+    const geometry = hasValidPolygon
+      ? { type: 'Polygon', coordinates: [p.polygonCoordinates] }
+      : {
+          type: 'Point',
+          coordinates: [
+            lonValid ? Number(p.centroidLon.toFixed(6)) : 0,
+            latValid ? Number(p.centroidLat.toFixed(6)) : 0,
+          ],
+        }
 
     return {
       type: 'Feature',
@@ -63,16 +95,11 @@ export function buildEudrAndCarbonDds(input: {
         commodity: p.commodity,
         areaHectares: Number(ha.toFixed(2)),
         landUseCutoff2020: p.landUsePriorTo2020Dec31,
-        deforestationFree: p.landUsePriorTo2020Dec31 !== 'forest' && haValid && latValid && lonValid,
-        polygonRequiredUnderEudrArt9: ha > 4,
+        deforestationFree: parcelCompliant,
+        polygonRequiredUnderEudrArt9: polygonRequired,
+        polygonProvided: hasValidPolygon,
       },
-      geometry: {
-        type: 'Point',
-        coordinates: [
-          lonValid ? Number(p.centroidLon.toFixed(6)) : 0,
-          latValid ? Number(p.centroidLat.toFixed(6)) : 0,
-        ],
-      },
+      geometry,
     }
   })
 

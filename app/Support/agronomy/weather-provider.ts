@@ -54,7 +54,9 @@ export function weatherCircuitState(): { state: 'closed' | 'open', consecutiveFa
 }
 
 export function buildDeterministicFallbackWeather(latitude: number, longitude: number, now = new Date()): FieldWeatherSnapshot {
-  const hour = now.getUTCHours()
+  // Approximate local solar hour from longitude (15 deg per hour) instead of raw UTC.
+  const lonOffsetHours = Number.isFinite(longitude) ? Math.round(longitude / 15) : 0
+  const hour = ((now.getUTCHours() + lonOffsetHours) % 24 + 24) % 24
   const isNight = hour < 6 || hour >= 20
   const airTempC = isNight ? 8.5 : 16.5
   const rh = isNight ? 78 : 56
@@ -106,7 +108,7 @@ export async function fetchFieldWeather(
   const safeLon = Number.isFinite(longitude) ? Math.max(-180, Math.min(180, longitude)) : 12.18
   const lat = Math.round(safeLat * 100) / 100
   const lon = Math.round(safeLon * 100) / 100
-  const key = `${lat},${lon}`
+  const key = `${options.live ? 'live' : 'offline'}:${lat},${lon}`
 
   const cached = weatherCache.get(key)
   if (cached && cached.expiresAtMs > now.getTime()) {
@@ -118,7 +120,7 @@ export async function fetchFieldWeather(
 
   if (!options.live || cbOpenUntilMs > now.getTime()) {
     const fallback = buildDeterministicFallbackWeather(lat, lon, now)
-    setWeatherCache(key, { expiresAtMs: now.getTime() + 5 * 60_000, snapshot: fallback })
+    setWeatherCache(`offline:${lat},${lon}`, { expiresAtMs: now.getTime() + 5 * 60_000, snapshot: fallback })
     return fallback
   }
 
@@ -134,12 +136,21 @@ export async function fetchFieldWeather(
 
     const json = await res.json() as { current?: Record<string, number> }
     const cur = json.current ?? {}
-    const airTempC = Number(cur.temperature_2m ?? 14)
-    const rh = Number(cur.relative_humidity_2m ?? 60)
-    const windSpeedMs = Number(cur.wind_speed_10m ?? 3)
-    const gustSpeedMs = Number(cur.wind_gusts_10m ?? windSpeedMs + 1.5)
-    const precipitationMmH = Number(cur.precipitation ?? 0)
-    const cloudCoverOctas = Math.round((Number(cur.cloud_cover ?? 40) / 100) * 8)
+    const finiteOr = (raw: unknown, fallback: number, min?: number, max?: number): number => {
+      const n = Number(raw)
+      if (!Number.isFinite(n))
+        return fallback
+      let clamped = n
+      if (min !== undefined) clamped = Math.max(min, clamped)
+      if (max !== undefined) clamped = Math.min(max, clamped)
+      return clamped
+    }
+    const airTempC = finiteOr(cur.temperature_2m, 14, -60, 60)
+    const rh = finiteOr(cur.relative_humidity_2m, 60, 0, 100)
+    const windSpeedMs = finiteOr(cur.wind_speed_10m, 3, 0, 100)
+    const gustSpeedMs = finiteOr(cur.wind_gusts_10m, windSpeedMs + 1.5, windSpeedMs, 120)
+    const precipitationMmH = finiteOr(cur.precipitation, 0, 0, 500)
+    const cloudCoverOctas = Math.round((finiteOr(cur.cloud_cover, 40, 0, 100) / 100) * 8)
 
     cbFailures = 0
     cbOpenUntilMs = 0

@@ -29,6 +29,27 @@ export interface FeedRationVerdict {
 }
 
 export function evaluateFeedRationAndMethane(input: FeedRationInput): FeedRationVerdict {
+  const validInputs = [
+    input.cowCount,
+    input.dailyMilkYieldKgEcmPerCow,
+    input.dryMatterIntakeKgPerCow,
+    input.rationNelMjPerKgDm,
+    input.rationCrudeProteinPct,
+    input.rationNdfPct,
+  ].every(v => typeof v === 'number' && Number.isFinite(v) && v > 0)
+
+  if (!validInputs) {
+    return {
+      herdName: String(input.herdName ?? '').trim().slice(0, 120),
+      feedEfficiencyKgMilkPerKgDm: 0,
+      saraAcidosisRisk: true,
+      proteinExcessRisk: true,
+      entericCh4GramsPerCowDay: 0,
+      methaneIntensityGramsPerKgEcm: 0,
+      annualHerdCh4SavedTonnesCo2e: 0,
+      advisories: ['Fail-closed TMR ration alert: non-finite or non-positive cow count, milk yield, DMI, NEL, CP, or NDF parameters.'],
+    }
+  }
   const cows = Math.max(1, Math.floor(Number(input.cowCount)))
   const milk = Math.max(1, Number(input.dailyMilkYieldKgEcmPerCow))
   const dmi = Math.max(5, Number(input.dryMatterIntakeKgPerCow))
