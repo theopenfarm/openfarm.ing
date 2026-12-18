@@ -130,6 +130,16 @@ when WAL exceeds 64 MiB or freelist fragmentation exceeds 20%.
 Verifies EN/DE/NL translation key parity and `{placeholder}` consistency across
 `resources/translations/{en,de,nl}.json`.
 
+## ops:slo-siem
+
+```bash
+./buddy ops:slo-siem
+```
+
+Reports platform rolling SLO availability, error-budget remaining percentage, burn rate,
+active JIT break-glass elevation grants, tenant quota throttles, and per-holding OCSF
+SIEM feed SHA-256 digests.
+
 Runs the deterministic herding controller against the six modelled paddock
 scenarios and prints welfare and completion metrics.
 

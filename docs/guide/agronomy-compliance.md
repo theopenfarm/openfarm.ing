@@ -113,3 +113,12 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 - **Aquaculture Farm Pond Guard (`POST /api/herding/aquaculture`):** Computes dissolved oxygen survival floors and toxic unionized `NH3` from `TAN`, pH, and temperature.
 - **Livestock Transport Welfare (`EU Reg. 1/2005`) (`POST /api/herding/transport-check`):** Enforces floor area (`m^2/head`), journey duration, and `> 30 C` heat transport bans.
 - **On-Farm Strip-Trial Paired t-Test (`POST /api/agronomy/strip-trial`) & Drip Fertigation (`POST /api/agronomy/fertigation`):** Computes `p < 0.05` yield significance + net EUR/ha ROI and enforces Tank A/B calcium-phosphate/sulfate separation.
+
+## Wave 13: Soil Compaction, Compost/Biochar, Cold Storage, Seed Passport, Flood Hydrology & Salinity
+
+- **Soil Compaction & Axle-Load Trafficability (`POST /api/agronomy/soil-compaction`):** Models Terranimo-style topsoil contact pressure and 35 cm subsoil stress vs. soil precompression strength (`kPa`), recommending max CTIS tire pressure (`bar`) and blocking heavy machinery on saturated clay/loam.
+- **BioAbfV Compost Hygienization & EBC Biochar Carbon (`POST /api/agronomy/compost-biochar`):** Verifies C:N balance, German BioAbfV thermophilic hygienization (`>= 55 C` for 14 d or `>= 65 C` for 7 d), and EBC/Puro.earth durable CO2e removal (`H/Corg < 0.7`).
+- **Potato & Root-Crop CA Cold-Storage Monitor (`POST /api/agronomy/cold-storage`):** Guards processing potatoes against cold-induced sweetening / acrylamide risk (`<= 0.5 C/day` cooling ramp), CO2 blackheart (`> 3000 ppm`), dew-point condensation rot, and sprout-suppression cadence.
+- **EU Plant Passport (`Pflanzenpass`) & Seed Purity (`POST /api/agronomy/seed-passport`):** Validates EU Reg. 2016/2031 Part A-D fields, `Z-Saatgut` vs. `Nachbau` declarations, Pure Live Seed (PLS) seeding rates, and quarantine pest holds (`Xylella`, `Ralstonia`, `Clavibacter`).
+- **Flash-Flood SCS-CN Runoff & Paddock Evacuation (`POST /api/agronomy/flood-hydrology`):** Computes USDA SCS Curve-Number runoff (`mm` and `m^3`), levee breach ETA, polder pump readiness, and lowland `HerdMove` evacuation advisories.
+- **FAO-29 Irrigation Salinity & Emitter Fouling (`POST /api/agronomy/irrigation-salinity`):** Computes Sodium Adsorption Ratio (`SAR`), soil infiltration hazard against `ECw`, required Leaching Fraction (`LF`), and drip-emitter iron/carbonate clogging risk.

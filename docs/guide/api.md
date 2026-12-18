@@ -362,3 +362,9 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 
 - `POST /api/agronomy/soil-erosion` (`ABAG`/`GAEC 5`), `POST /api/agronomy/forestry` (`Borkenkaefer` + `WBI 1-5`), `POST /api/agronomy/viticulture` (`°Oechsle` + `Peronospora`), `POST /api/agronomy/strip-trial` (paired t-test ROI), `POST /api/agronomy/fertigation` (Tank A/B precipitation guard), `GET /api/sdk/typescript` (auto-generated typed SDK with ETag).
 - `POST /api/herding/transport-check` (`EU Reg. 1/2005`), `POST /api/herding/aquaculture` (DO + toxic `NH3`), `POST /api/fleet/noise-budget` (`TA Laerm` `dB(A)`), `GET/POST /api/security/canaries` (honey-token tripwires), `POST /api/security/mtls-verify` (dock X.509 SHA-256 pin verification).
+
+## Wave 13 Resilience, Governance, Poultry, Agri-PV, Hydrology & SIEM Endpoints
+
+- `POST /api/agronomy/soil-compaction` (Terranimo 35 cm subsoil compaction), `POST /api/agronomy/compost-biochar` (BioAbfV + EBC biochar CO2e), `POST /api/agronomy/cold-storage` (CA potato/root storage), `POST /api/agronomy/seed-passport` (EU Reg. 2016/2031 `Pflanzenpass` + PLS), `POST /api/agronomy/flood-hydrology` (SCS-CN runoff + herd evacuation), `POST /api/agronomy/irrigation-salinity` (FAO-29 SAR/LF + emitter fouling).
+- `POST /api/herding/poultry-welfare` (EU Dir. 2007/43 + HPAI housing order), `POST /api/fleet/microgrid-agripv` (DIN SPEC 91434 + EEG §51 arbitrage), `POST /api/fleet/machinery-ring` (KTBL + `§24 UStG` settlement).
+- `POST /api/security/lone-worker` (SVLFG dead-man switch + ArbZG/WBGT), `GET/POST /api/security/break-glass` (dual-approved JIT elevation), `POST /api/security/egress-dlp` (clearance-gated DLP redaction), `GET/POST /api/security/ai-act` (EU AI Act Reg. 2024/1689 HITL ledger), `POST /api/security/consents` (GDPR Art. 7 hash-chained consents), `GET /api/security/siem/export` (OCSF v1.1 / CEF), `GET /api/security/slo-quota` (SLO burn rate + holding quotas).
