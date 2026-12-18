@@ -160,7 +160,7 @@ export const FimSnapshotAction = new Action({
     await rateLimit('security-fim-status', 30).per('minute')
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
     if (!scoped.ok) return scoped.response
-    const isAdmin = await gates['access-admin'](scoped.actor.userId > 0 ? { id: scoped.actor.userId } : null).catch(() => false)
+    const isAdmin = await gates['access-admin']((scoped.actor.userId > 0 ? { id: scoped.actor.userId } : null) as any).catch(() => false)
     if (!isAdmin) {
       return openFarmProblemResponse({
         status: 403,

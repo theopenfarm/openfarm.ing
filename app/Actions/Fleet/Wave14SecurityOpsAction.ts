@@ -9,7 +9,7 @@ import { lockHoldingCommitment, revealHoldingCommitment } from '../../Support/se
 import { listEdgeDevices } from '../../Support/security/edge-enrollment'
 import { signEdgeEntitlement, verifyEdgeEntitlement } from '../../Support/security/edge-entitlements'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
-import { recordHoldingAudit, verifyHoldingAudit } from '../../Support/security/holding-audit'
+import { recordHoldingAudit, verifyHoldingAuditChain } from '../../Support/security/holding-audit'
 import { evaluateInsuranceActuarialPosture } from '../../Support/security/insurance-actuarial'
 import { buildHoldingAuditMerkleAnchor } from '../../Support/security/merkle-audit'
 import { evaluateHoldingIpAccess, evaluateLoginAnomaly, resolveRightmostUntrustedIp } from '../../Support/security/network-threat-guard'
@@ -272,7 +272,7 @@ export const InsuranceActuarialAction = new Action({
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)
-    const auditChain = verifyHoldingAudit(scoped.farmId)
+    const auditChain = verifyHoldingAuditChain(scoped.farmId)
     const activeEdgeDevices = listEdgeDevices(scoped.farmId).filter(d => d.status === 'active')
     const rawPremium = Number(body.annualPremiumEur ?? 14_500)
     const data = evaluateInsuranceActuarialPosture({
