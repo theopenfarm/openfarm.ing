@@ -207,6 +207,19 @@ import {
   PolicySunsetStatusAction,
   TransitionCowDcadAction,
 } from '../app/Actions/Fleet/Wave19SafetySecurityAction'
+import {
+  CopperFungicideCapAction,
+  SiloCo2AerationAction,
+  SprayerWashpadAction,
+} from '../app/Actions/Agronomy/Wave20AgronomyAction'
+import {
+  ClockCertGuardAction,
+  EnvelopeKmsAction,
+  LiverFlukeForecastAction,
+  RoadTransportStvzoAction,
+  SignedReceiptAction,
+  SilageFermentationAction,
+} from '../app/Actions/Fleet/Wave20SafetySecurityAction'
 import { HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
 import { AlertRoutingUpdateAction, HoldingStreamAction, WebhookCreateAction, WebhookIndexAction, WebhookTestAction } from '../app/Actions/Integrations/WebhookManageAction'
 import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
@@ -654,6 +667,19 @@ route.post('/fleet/fuel-tank-awsv', FuelTankAwsvAction).skipCsrf()
 route.post('/security/detached-jws', DetachedJwsManifestAction).skipCsrf()
 route.post('/security/fpe-attestation', FpeAttestationAction).skipCsrf()
 route.get('/security/policy-sunsets', PolicySunsetStatusAction).rateLimit(60, 'minute')
+
+// Wave 20: EU copper 7-year cap, grain silo CO2 aeration, Phytobac sprayer wash-pad,
+// silage/haylage fermentation, Ollerenshaw liver-fluke forecast, StVZO road transport,
+// AES-256-GCM Envelope KMS, Ed25519 signed receipts, and edge clock/X.509 cert guard.
+route.post('/agronomy/copper-cap', CopperFungicideCapAction).skipCsrf()
+route.post('/agronomy/silo-co2', SiloCo2AerationAction).skipCsrf()
+route.post('/agronomy/washpad', SprayerWashpadAction).skipCsrf()
+route.post('/herding/silage-fermentation', SilageFermentationAction).skipCsrf()
+route.post('/herding/liver-fluke', LiverFlukeForecastAction).skipCsrf()
+route.post('/fleet/road-transport', RoadTransportStvzoAction).skipCsrf()
+route.post('/security/envelope-kms', EnvelopeKmsAction).skipCsrf()
+route.post('/security/signed-receipt', SignedReceiptAction).skipCsrf()
+route.post('/security/clock-cert-guard', ClockCertGuardAction).skipCsrf()
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The
