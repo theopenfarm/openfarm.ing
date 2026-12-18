@@ -1,6 +1,7 @@
 import { defineModel } from '@stacksjs/orm'
-import * as seed from '../Support/factories'
 import { schema } from '@stacksjs/validation'
+import * as seed from '../Support/factories'
+import { ownedFarmIds } from '../Support/farmer-ownership'
 
 /** A customer holding. Fields, drones and missions all hang off it. */
 export default defineModel({
@@ -8,6 +9,7 @@ export default defineModel({
   table: 'farms',
   primaryKey: 'id',
   autoIncrement: true,
+  ownership: { field: 'id', resolve: ownedFarmIds },
 
   traits: {
     useSeeder: { count: 3 },

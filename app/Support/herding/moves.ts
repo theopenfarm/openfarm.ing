@@ -1120,7 +1120,7 @@ export async function movesFor(farmScope: FarmScope, now = new Date()): Promise<
 
   await expireStaleMoves(farmIds, now)
 
-  const moves = await HerdMove.whereIn('farm_id', farmIds).orderByDesc('id').get() as any[]
+  const moves = await HerdMove.whereIn('farm_id', farmIds).orderByDesc('id').limit(200).get() as any[]
   if (moves.length === 0)
     return []
 

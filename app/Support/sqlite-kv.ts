@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { log } from '@stacksjs/logging'
 
 /**
  * Crash-safe SQLite operational KV + TTL backing store for Open Farming.
@@ -49,6 +50,7 @@ function getDb(): Database | null {
     activeDb.run('PRAGMA synchronous = NORMAL;')
     activeDb.run('PRAGMA foreign_keys = ON;')
     activeDb.run('PRAGMA busy_timeout = 5000;')
+    activeDb.run('PRAGMA secure_delete = ON;')
     activeDb.run(`
       CREATE TABLE IF NOT EXISTS operational_kv_store (
         namespace TEXT NOT NULL,
@@ -63,7 +65,8 @@ function getDb(): Database | null {
     initialized = true
     return activeDb
   }
-  catch {
+  catch (err) {
+    log.warn(`[sqlite-kv] initialization failed: ${err instanceof Error ? err.message : String(err)}`)
     return null
   }
 }
@@ -134,15 +137,12 @@ export function opsKvList<T = unknown>(namespace: string, nowMs = Date.now()): A
   const db = getDb()
   if (!db)
     return []
+  db.query('DELETE FROM operational_kv_store WHERE namespace = ? AND expires_at_ms IS NOT NULL AND expires_at_ms <= ?').run(namespace, nowMs)
   const rows = db
-    .query('SELECT item_key, value_json, expires_at_ms, updated_at FROM operational_kv_store WHERE namespace = ? ORDER BY updated_at DESC')
-    .all(namespace) as Array<{ item_key: string, value_json: string, expires_at_ms: number | null, updated_at: string }>
+    .query('SELECT item_key, value_json, updated_at FROM operational_kv_store WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
+    .all(namespace, nowMs) as Array<{ item_key: string, value_json: string, updated_at: string }>
   const out: Array<{ key: string, value: T, updatedAt: string }> = []
   for (const row of rows) {
-    if (row.expires_at_ms !== null && row.expires_at_ms <= nowMs) {
-      db.query('DELETE FROM operational_kv_store WHERE namespace = ? AND item_key = ?').run(namespace, row.item_key)
-      continue
-    }
     try {
       out.push({ key: row.item_key, value: JSON.parse(row.value_json) as T, updatedAt: row.updated_at })
     }

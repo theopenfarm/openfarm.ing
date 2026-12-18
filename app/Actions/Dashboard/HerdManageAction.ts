@@ -135,7 +135,7 @@ export const HerdRegisterExportAction = new Action({
     }
     catch {}
     try {
-      moves = await HerdMove.where('farm_id', farm.id).orderByDesc('id').get() as any[]
+      moves = await HerdMove.where('farm_id', farm.id).orderByDesc('id').limit(200).get() as any[]
     }
     catch {}
 

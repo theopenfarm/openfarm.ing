@@ -246,5 +246,13 @@ export default defineModel({
       fillable: true,
       validation: { rule: schema.string().max(40) },
     },
+
+    purge_receipt_sha256: {
+      required: false,
+      order: 23,
+      fillable: true,
+      default: '',
+      validation: { rule: schema.string().max(64) },
+    },
   },
 })

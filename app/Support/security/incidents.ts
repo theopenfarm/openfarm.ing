@@ -304,11 +304,10 @@ export async function ingestSecurityTriggers(
   if (!Array.isArray(input.signals) || input.signals.length === 0)
     return { ok: false as const, status: 422, error: 'At least one sensor trigger signal is required.' }
 
-  const [zoneRow, presenceRows, permitRow, latestIncident] = await Promise.all([
+  const [zoneRow, presenceRows, permitRow] = await Promise.all([
     PerimeterZone.where('farm_id', farmId).orderBy('id', 'asc').first() as unknown as Promise<any>,
     AuthorizedPresence.where('farm_id', farmId).get() as unknown as Promise<any[]>,
     SecurityPermit.where('farm_id', farmId).orderBy('id', 'asc').first() as unknown as Promise<any>,
-    SecurityIncident.where('farm_id', farmId).orderByDesc('id').first() as unknown as Promise<any>,
   ])
 
   const presences: AuthorizedPresenceRecord[] = presenceRows.map(p => ({
@@ -368,7 +367,6 @@ export async function ingestSecurityTriggers(
 
   const retentionHours = decision.suppressed ? 24 : Number(zoneRow?.retention_hours ?? 72)
   const retentionExpiresAt = computeSecurityRetentionExpiry(now, retentionHours)
-  const prevHash = String(latestIncident?.evidence_sha256 || SECURITY_GENESIS_HASH)
 
   const recordPayload = {
     farmId,
@@ -379,45 +377,55 @@ export async function ingestSecurityTriggers(
     triggers: input.signals,
     deterrence: deterrence ? { cue: deterrence.selectedCue, standoffM: deterrence.minHorizontalStandoffM, observationOnly: deterrence.observationOnly } : null,
   }
-  const evidenceSha256 = computeIncidentChainHash(prevHash, recordPayload, now.toISOString())
 
-  const incident = await SecurityIncident.create({
-    farm_id: farmId,
-    field_id: input.fieldId ?? null,
-    threat_kind: decision.threatKind,
-    subject: decision.subject,
-    severity: decision.severity,
-    escalation_tier: decision.escalationTier,
-    confidence: decision.fusedConfidence,
-    status: decision.suppressed ? 'suppressed' : 'open',
-    zone_label: input.signals[0]!.zoneLabel.slice(0, 120),
-    verification_platform: decision.verificationPlatform,
-    fused_triggers: JSON.stringify(input.signals.slice(0, 32)),
-    response_log: JSON.stringify([
-      {
-        at: now.toISOString(),
-        actor: 'system:fusion',
-        action: decision.suppressed ? 'suppressed' : 'classified',
-        note: decision.suppressionReason ?? decision.platformReason,
-      },
-      ...(deterrence
-        ? [{
-            at: now.toISOString(),
-            actor: 'system:deterrence',
-            action: deterrence.selectedCue,
-            note: deterrence.complianceNotes.join(' '),
-          }]
-        : []),
-    ]),
-    min_standoff_m: deterrence?.minHorizontalStandoffM ?? Number(zoneRow?.human_standoff_m ?? 30),
-    privacy_masked: true,
-    boundary_compliant: true,
-    summary: decision.summary.slice(0, 600),
-    retention_expires_at: retentionExpiresAt,
-    legal_hold: false,
-    prev_hash: prevHash,
-    evidence_sha256: evidenceSha256,
-  } as any)
+  const writeChainedIncident = async () => {
+    const latestIncident = await SecurityIncident.where('farm_id', farmId).orderByDesc('id').first() as any
+    const prevHash = String(latestIncident?.evidence_sha256 || SECURITY_GENESIS_HASH)
+    const evidenceSha256 = computeIncidentChainHash(prevHash, recordPayload, now.toISOString())
+
+    return await SecurityIncident.create({
+      farm_id: farmId,
+      field_id: input.fieldId ?? null,
+      threat_kind: decision.threatKind,
+      subject: decision.subject,
+      severity: decision.severity,
+      escalation_tier: decision.escalationTier,
+      confidence: decision.fusedConfidence,
+      status: decision.suppressed ? 'suppressed' : 'open',
+      zone_label: input.signals[0]!.zoneLabel.slice(0, 120),
+      verification_platform: decision.verificationPlatform,
+      fused_triggers: JSON.stringify(input.signals.slice(0, 32)),
+      response_log: JSON.stringify([
+        {
+          at: now.toISOString(),
+          actor: 'system:fusion',
+          action: decision.suppressed ? 'suppressed' : 'classified',
+          note: decision.suppressionReason ?? decision.platformReason,
+        },
+        ...(deterrence
+          ? [{
+              at: now.toISOString(),
+              actor: 'system:deterrence',
+              action: deterrence.selectedCue,
+              note: deterrence.complianceNotes.join(' '),
+            }]
+          : []),
+      ]),
+      min_standoff_m: deterrence?.minHorizontalStandoffM ?? Number(zoneRow?.human_standoff_m ?? 30),
+      privacy_masked: true,
+      boundary_compliant: true,
+      summary: decision.summary.slice(0, 600),
+      retention_expires_at: retentionExpiresAt,
+      legal_hold: false,
+      prev_hash: prevHash,
+      evidence_sha256: evidenceSha256,
+    } as any)
+  }
+
+  // Wrap prev_hash read + insert inside a transaction so concurrent ingests cannot fork the hash chain
+  const incident = typeof (db as any).transaction === 'function'
+    ? await (db as any).transaction(async () => writeChainedIncident())
+    : await writeChainedIncident()
 
   return {
     ok: true as const,
@@ -691,11 +699,11 @@ export async function updateSecurityPermit(
 export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged: number, skippedLegalHold: number }> {
   const nowIso = now.toISOString()
   const skippedRows = await safely(
-    () => SecurityIncident.whereNull('purged_at').where('legal_hold', true).where('retention_expires_at', '<=', nowIso).get() as unknown as Promise<any[]>,
+    () => SecurityIncident.whereNull('purged_at').where('legal_hold', true).where('retention_expires_at', '<=', nowIso).limit(200).get() as unknown as Promise<any[]>,
     [],
   )
   const rows = await safely(
-    () => SecurityIncident.whereNull('purged_at').where('legal_hold', false).where('retention_expires_at', '<=', nowIso).get() as unknown as Promise<any[]>,
+    () => SecurityIncident.whereNull('purged_at').where('legal_hold', false).where('retention_expires_at', '<=', nowIso).limit(200).get() as unknown as Promise<any[]>,
     [],
   )
   let purged = 0

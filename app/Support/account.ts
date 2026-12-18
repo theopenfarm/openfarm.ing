@@ -30,11 +30,11 @@ function requestedOn(value: unknown): string {
 
 export async function visitsFor(email: string, options?: { verified?: boolean }): Promise<Visit[]> {
   const normalized = email.trim().toLowerCase()
-  if (!normalized || options?.verified === false)
+  if (!normalized || options?.verified !== true)
     return []
 
   try {
-    const rows = await DemoRequest.where('email', normalized).orderByDesc('created_at').get()
+    const rows = await DemoRequest.where('email', normalized).orderByDesc('created_at').limit(100).get()
 
     return rows.map(row => ({
       // A visit booked without a farm name is still a visit; the address it
