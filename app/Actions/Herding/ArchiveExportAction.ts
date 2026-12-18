@@ -1,9 +1,10 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor } from '../../Support/dashboard'
+import { farmFor, farmIdsFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
 import { movesFor } from '../../Support/herding/moves'
 import { sanitizeCsvCell } from '../../Support/interoperability'
-import { userFromRequest } from '../../Support/session'
+import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store' }
 
@@ -25,16 +26,20 @@ export default new Action({
   async handle(request: RequestInstance) {
     await rateLimit('herding-export', 30).per('minute')
 
-    const farmer = await userFromRequest(request as unknown as { headers: Headers })
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_HEADERS })
 
-    const rawFarmId = Number(request.get('farm') ?? 0)
-    const farm = await farmFor(Number(farmer.id), Number.isFinite(rawFarmId) && rawFarmId > 0 ? rawFarmId : null)
+    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const requestedFarmId = holdingId(request.get('farm') ?? request.get('farm_id'))
+    if (requestedFarmId !== null && !ownedIds.includes(requestedFarmId))
+      return Response.json({ success: false, message: 'Specified holding is not in scope.' }, { status: 403, headers: PRIVATE_HEADERS })
+    const farm = await farmFor(Number(farmer.id), requestedFarmId)
     if (!farm)
       return Response.json({ success: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_HEADERS })
 
-    const all = await movesFor(farm.id)
+    // Export full history up to 10,000 rows for regulator TierSchG archive compliance.
+    const all = await movesFor(farm.id, new Date(), 10_000)
     const history = all.filter(move => !['planned', 'authorised', 'flying'].includes(String(move.status ?? '')))
     const format = String(request.get('format') ?? 'csv').trim().toLowerCase()
 

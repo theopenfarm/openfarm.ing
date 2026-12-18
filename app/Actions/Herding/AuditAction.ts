@@ -5,7 +5,7 @@ import { holdingId } from '../../Support/farmer-ownership'
 import type { Ring } from '../../Support/herding/geometry'
 import { buildMoveGpxTrack, buildMoveQgcPlan } from '../../Support/herding/mavlink'
 import { auditMoveRecord } from '../../Support/herding/moves'
-import { userFromRequest } from '../../Support/session'
+import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store' }
 
@@ -26,7 +26,7 @@ export default new Action({
   async handle(request: RequestInstance) {
     await rateLimit('herding-audit', 60).per('minute')
 
-    const farmer = await userFromRequest(request as unknown as { headers: Headers })
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
