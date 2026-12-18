@@ -65,4 +65,6 @@ export default {
   'ops:slo-siem': 'OpsSloSiem',
   // Audits RFC 9116 security.txt staleness, Merkle audit roots, and insurance resilience grades.
   'ops:resilience': 'OpsResilienceAudit',
+  // Runs consolidated pre-deploy readiness across security.txt, SLO, Key Transparency, AI Act, and prod posture.
+  'ops:readiness': 'OpsFullReadiness',
 } satisfies CommandRegistry

@@ -9,8 +9,10 @@ import { activeApiKeyCount } from '../../Support/integrations/scoped-keys'
 import { activeWebhookCount, webhookFailureCounter } from '../../Support/integrations/webhooks'
 import { getScheduledJobHeartbeats } from '../../Support/notifications/dispatcher'
 import { holdingSseSubscriberCount } from '../../Support/realtime/stream-hub'
+import { bulkheadRejectedTotal } from '../../Support/security/abac-bulkhead'
 import { activeBreakGlassCount } from '../../Support/security/breakglass-dlp'
 import { totalCanaryTriggers } from '../../Support/security/canary-mtls'
+import { totalKeyTransparencyEpochs } from '../../Support/security/shamir-key-transparency'
 import { evaluatePlatformSlo, quotaThrottledTotal } from '../../Support/security/slo-quota'
 import { userFromNativeRequest } from '../../Support/session'
 import { opsKvCount, resolveSqliteWalPath } from '../../Support/sqlite-kv'
@@ -81,6 +83,8 @@ export default new Action({
     const canaryTriggers = totalCanaryTriggers()
     const jitActive = activeBreakGlassCount()
     const quotaThrottled = quotaThrottledTotal()
+    const bulkheadRejected = bulkheadRejectedTotal()
+    const ktEpochs = totalKeyTransparencyEpochs()
 
     if (String(request.get('format') ?? '').toLowerCase() === 'json') {
       return Response.json({
@@ -99,6 +103,8 @@ export default new Action({
         canaryTriggersTotal: canaryTriggers,
         jitElevationsActive: jitActive,
         quotaThrottledTotal: quotaThrottled,
+        bulkheadRejectedTotal: bulkheadRejected,
+        keyTransparencyEpochsTotal: ktEpochs,
         jobHeartbeats: heartbeats,
       }, { headers: { 'Cache-Control': 'no-store' } })
     }
@@ -146,6 +152,12 @@ export default new Action({
       '# HELP openfarming_quota_throttled_total Cumulative tenant quota throttle events',
       '# TYPE openfarming_quota_throttled_total counter',
       `openfarming_quota_throttled_total ${quotaThrottled}`,
+      '# HELP openfarming_bulkhead_rejected_total Cumulative upstream bulkhead load-shedding rejections',
+      '# TYPE openfarming_bulkhead_rejected_total counter',
+      `openfarming_bulkhead_rejected_total ${bulkheadRejected}`,
+      '# HELP openfarming_key_transparency_epochs Total append-only Key Transparency epochs recorded',
+      '# TYPE openfarming_key_transparency_epochs gauge',
+      `openfarming_key_transparency_epochs ${ktEpochs}`,
       '# HELP openfarming_job_heartbeat_ok Latest scheduled job status (1=ok, 0=failed)',
       '# TYPE openfarming_job_heartbeat_ok gauge',
       ...heartbeats.map(h => `openfarming_job_heartbeat_ok{job="${h.jobName.replace(/[^a-zA-Z0-9_-]/g, '')}"} ${h.status === 'ok' ? 1 : 0}`),
