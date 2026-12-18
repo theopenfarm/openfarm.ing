@@ -5,6 +5,8 @@ const account = await import(nodePath.join(process.cwd(), 'app/Support/account.t
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 const auditFeed = await import(nodePath.join(process.cwd(), 'app/Support/security/holding-audit.ts'))
+const ktMod = await import(nodePath.join(process.cwd(), 'app/Support/security/shamir-key-transparency.ts'))
+const merkleMod = await import(nodePath.join(process.cwd(), 'app/Support/security/merkle-audit.ts'))
 
 const title = '{t:pageMeta.accountTitle}'
 const description = '{t:pageMeta.accountDesc}'
@@ -48,6 +50,8 @@ const visits = farmer ? await account.visitsFor(farmer.email, { verified: farmer
 const report = farmer ? await catalog.fieldReport() : null
 const securityAuditEntries = farm ? auditFeed.listHoldingAudit(farm.id, 6) : []
 const securityAuditChain = farm ? auditFeed.verifyHoldingAuditChain(farm.id) : { valid: true, count: 0 }
+const keyTransparency = farm ? ktMod.verifyHoldingKeyTransparency(farm.id) : { valid: true, epochCount: 0, latestEpoch: 0, equivocationDetected: false }
+const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 100) : null
 </script>
 
 @layout('layouts/site')
@@ -155,6 +159,41 @@ const securityAuditChain = farm ? auditFeed.verifyHoldingAuditChain(farm.id) : {
             <a href="/field-report" class="inline-flex items-center mt-6 font-semibold no-underline text-[0.92rem] text-[var(--accent)]">{t:account.openReport}</a>
           </div>
         </div>
+
+        <section class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <div class="flex flex-wrap gap-3 items-center justify-between">
+            <div>
+              <h2 class="m-0 text-[1.1rem]">Cryptography, Native MFA &amp; Privacy Controls</h2>
+              <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
+                Native Stacks TOTP two-factor protection, Key Transparency verification, Merkle audit anchoring, and GDPR Art. 7/15/17 rights.
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <a href="/two-factor/setup" class="btn btn-primary">Configure Native 2FA (TOTP)</a>
+              <a href="/dashboard/security" class="btn btn-ghost">Open Security Center</a>
+            </div>
+          </div>
+          <dl class="grid gap-4 sm:grid-cols-3 mt-4">
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Key Transparency Log</dt>
+              <dd class="ml-0 mt-1 font-semibold text-[0.98rem]">
+                {{ keyTransparency.epochCount }} epoch(s) · @if (keyTransparency.valid) Verified @else Equivocation Alert @endif
+              </dd>
+            </div>
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Merkle Audit Root</dt>
+              <dd class="ml-0 mt-1 font-mono font-semibold text-[0.9rem]">
+                @if (accountMerkle) {{ accountMerkle.root.slice(0, 16) }} ({{ accountMerkle.leafCount }} leaves) @else Pending holding @endif
+              </dd>
+            </div>
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">GDPR Consent &amp; Audit Integrity</dt>
+              <dd class="ml-0 mt-1 font-semibold text-[0.98rem]">
+                @if (securityAuditChain.valid) Art. 7/15/17 Active &amp; Chain Valid @else Review Audit Chain @endif
+              </dd>
+            </div>
+          </dl>
+        </section>
 
         <section class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
           <div class="flex flex-wrap gap-3 items-center justify-between">
