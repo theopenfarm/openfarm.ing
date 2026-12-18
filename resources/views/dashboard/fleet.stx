@@ -6,6 +6,10 @@ const maint = await import(nodePath.join(process.cwd(), 'app/Support/fleet/maint
 const blackbox = await import(nodePath.join(process.cwd(), 'app/Support/fleet/flight-blackbox.ts'))
 const batteryAdr = await import(nodePath.join(process.cwd(), 'app/Support/fleet/battery-lifecycle.ts'))
 const contractor = await import(nodePath.join(process.cwd(), 'app/Support/fleet/contractor-tickets.ts'))
+const microgrid = await import(nodePath.join(process.cwd(), 'app/Support/fleet/microgrid-agripv.ts'))
+const noiseMod = await import(nodePath.join(process.cwd(), 'app/Support/fleet/noise-budget.ts'))
+const rtkMod = await import(nodePath.join(process.cwd(), 'app/Support/fleet/rtk-gnss.ts'))
+const ballastMod = await import(nodePath.join(process.cwd(), 'app/Support/fleet/tractor-ballast.ts'))
 const Drone = (await import(nodePath.join(process.cwd(), 'app/Models/Drone.ts'))).default
 
 const title = 'Fleet & Maintenance - Open Farming'
@@ -86,6 +90,44 @@ const assets = rawAssets.map(asset => ({
   ...asset,
   verdict: maint.evaluateAssetAirworthiness(asset, now),
 }))
+
+const agriPvSnap = microgrid.evaluateMicrogridAgriPv({
+  agriPvCategory: 'cat1_elevated',
+  totalParcelHa: 12,
+  pvFootprintLossHa: 0.9,
+  referenceCropYieldPct: 79,
+  solarGenerationKw: 165,
+  biogasChpKw: 65,
+  farmLoadKw: 115,
+  batterySocPct: 68,
+  batteryMaxChargeKw: 80,
+  batteryMaxDischargeKw: 80,
+  gridPeakCapKw: 95,
+  epexSpotEurPerMwh: 42,
+  coldStorePreCoolHeadroomKw: 30,
+})
+const noiseSnap = noiseMod.evaluateDroneNoiseBudget({
+  droneCount: Math.max(1, assets.length),
+  sourceSoundPowerDbA: 82,
+  distanceToNearestDwellingM: 220,
+  localHour24: now.getHours(),
+  villageZone: 'mixed_rural_dorfgebiet',
+})
+const rtkSnap = rtkMod.evaluateRtkGnss({
+  fixMode: 'rtk_fix',
+  satellitesUsed: 16,
+  pdop: 1.4,
+  baselineDistanceKm: 4.2,
+  correctionAgeSeconds: 1.2,
+  operationType: 'precision_hoe_or_seed',
+})
+const ballastSnap = ballastMod.evaluateTractorBallast({
+  enginePowerKw: 185,
+  currentFrontAxleKg: 4050,
+  currentRearAxleKg: 6100,
+  hitchType: 'semi_mounted_pulled',
+  annualHeavyDraftHours: 420,
+})
 
 const fleetOk = reqUrl.includes('ok=ticket_created')
   ? 'Maschinenring contractor ticket dispatched.'
@@ -319,6 +361,35 @@ const billing = farmer
             @endif
           </section>
         </div>
+
+        <section class="mt-4 p-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Agri-PV Microgrid, TA Laerm Noise, RTK-GNSS &amp; Axle Ballast Posture</h2>
+            <span class="console-panel-meta">{{ rtkSnap.status }}</span>
+          </div>
+          <div class="grid gap-3 mt-3 sm:grid-cols-2 lg:grid-cols-4 text-[0.82rem]">
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              <p class="text-[var(--text-3)]">DIN SPEC 91434 Agri-PV</p>
+              <p class="mt-1 font-semibold telemetry">{{ agriPvSnap.dispatchAction }} · {{ agriPvSnap.selfConsumptionPct }}% self</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Net grid: {{ agriPvSnap.netGridKw }} kW</p>
+            </div>
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              <p class="text-[var(--text-3)]">TA Laerm Acoustic Budget</p>
+              <p class="mt-1 font-semibold telemetry">{{ noiseSnap.receivedDbA }} dB(A) / {{ noiseSnap.limitDbA }} dB(A)</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ noiseSnap.permitted ? 'Flight noise cleared' : 'Quiet-hour hold' }}</p>
+            </div>
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              <p class="text-[var(--text-3)]">RTK-GNSS / SAPOS Precision</p>
+              <p class="mt-1 font-semibold telemetry">{{ rtkSnap.estimatedHorizontalErrorCm }} cm (max {{ rtkSnap.maxAllowedErrorCm }} cm)</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Auto-steer: {{ rtkSnap.autoSteerCleared ? 'Cleared' : 'Locked' }}</p>
+            </div>
+            <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              <p class="text-[var(--text-3)]">4WD Tractor Axle Ballast</p>
+              <p class="mt-1 font-semibold telemetry">{{ ballastSnap.currentFrontSharePct }}% front · {{ ballastSnap.kgPerKw }} kg/kW</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Status: {{ ballastSnap.status }}</p>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   </section>

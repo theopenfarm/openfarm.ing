@@ -7,6 +7,10 @@ const gapSub = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/g
 const gmCalc = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/gross-margin.ts'))
 const lotsMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/lot-traceability.ts'))
 const phiMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/phi-rei-lockout.ts'))
+const decarbMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/decarbonization-scope3.ts'))
+const biocharMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/compost-biochar.ts'))
+const rainMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/rainwater-harvest.ts'))
+const crcfMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/crcf-mrv.ts'))
 const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
 const res = await import(nodePath.join(process.cwd(), 'app/Support/security/resilience.ts'))
 const ins = await import(nodePath.join(process.cwd(), 'app/Support/security/insurance.ts'))
@@ -83,6 +87,54 @@ const grossMargin = farm
       blanketFertiliserEurHa: 240,
       blanketPlantProtectionEurHa: 165,
       blanketMachineryFuelEurHa: 140,
+    })
+  : null
+const scope3Snap = farm
+  ? decarbMod.evaluateDecarbonizationScope3({
+      commodity: 'wheat_tonnes',
+      annualOutputTonnes: Math.max(50, Math.round(totalHaForCalc * 8.2)),
+      dieselLitersPerYear: Math.round(totalHaForCalc * 115),
+      hvo100SharePct: 50,
+      electricTractorKwhPerYear: Math.round(totalHaForCalc * 45),
+      gridEmissionFactorGCo2PerKwh: 180,
+      syntheticNitrogenKgPerYear: Math.round(totalHaForCalc * 110),
+      entericMethaneTonnesCo2e: 0,
+      purchasedFeedScope3TonnesCo2e: 0,
+      processorBonusEurPerTonne: 14,
+    })
+  : null
+const biocharSnap = farm
+  ? biocharMod.evaluateCompostAndBiochar({
+      carbonPct: 36,
+      nitrogenPct: 1.3,
+      moisturePct: 55,
+      peakCoreTempC: 66,
+      daysAbove55C: 16,
+      daysAbove65C: 8,
+      biocharDryTonnes: Math.max(2, Math.round(totalHaForCalc * 0.08)),
+      biocharOrganicCarbonPct: 78,
+      biocharHToCorgMolarRatio: 0.48,
+    })
+  : null
+const rainwaterSnap = farm
+  ? rainMod.evaluateRainwaterHarvest({
+      roofAreaM2: 1800,
+      roofMaterial: 'metal_or_glass',
+      annualRainfallMm: 760,
+      cisternCapacityM3: 120,
+      currentCisternFillM3: 84,
+      dailyWaterDemandM3: 4.5,
+    })
+  : null
+const crcfSnap = farm
+  ? crcfMod.evaluateCrcfMrv({
+      practiceType: 'soil_carbon_farming',
+      grossRemovedTonnesCo2e: Math.round(totalHaForCalc * 1.4),
+      baselineVerifiedByLabOrModel: true,
+      additionalityProven: true,
+      monitoringCommitmentYears: 7,
+      coBenefitBiodiversityPositive: true,
+      tillageReversalEventDetected: false,
     })
   : null
 </script>
@@ -295,6 +347,45 @@ const grossMargin = farm
               @endif
             </section>
           </div>
+
+          <section class="mt-4 p-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">Scope 3 Carbon Intensity, EBC Biochar, Rainwater &amp; EU CRCF (2024/3012) MRV</h2>
+              @if (crcfSnap)
+                <span class="console-panel-meta">{{ crcfSnap.qualityCriteriaPassed ? 'QU.A.L.ITY Ready' : 'Review MRV' }}</span>
+              @endif
+            </div>
+            <div class="grid gap-3 mt-3 sm:grid-cols-2 lg:grid-cols-4 text-[0.82rem]">
+              @if (scope3Snap)
+                <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                  <p class="text-[var(--text-3)]">GHG Scope 1/2/3 Intensity</p>
+                  <p class="mt-1 font-semibold telemetry">{{ scope3Snap.carbonIntensityKgCo2ePerTonne }} kg CO2e/t</p>
+                  <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">HVO100 saved: {{ scope3Snap.hvo100SavingsTonnesCo2e }} t CO2e</p>
+                </div>
+              @endif
+              @if (biocharSnap)
+                <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                  <p class="text-[var(--text-3)]">BioAbfV &amp; EBC Biochar</p>
+                  <p class="mt-1 font-semibold telemetry">{{ biocharSnap.durableCo2eTonnes }} t durable CO2e</p>
+                  <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Credits ~EUR {{ biocharSnap.estimatedCarbonCreditEur }}</p>
+                </div>
+              @endif
+              @if (rainwaterSnap)
+                <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                  <p class="text-[var(--text-3)]">Rainwater Cistern Autonomy</p>
+                  <p class="mt-1 font-semibold telemetry">{{ rainwaterSnap.droughtAutonomyDays }} days ({{ rainwaterSnap.annualHarvestableM3 }} m^3/yr)</p>
+                  <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Savings ~EUR {{ rainwaterSnap.estimatedAnnualSavingsEur }}/yr</p>
+                </div>
+              @endif
+              @if (crcfSnap)
+                <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                  <p class="text-[var(--text-3)]">EU CRCF Net Issuable Units</p>
+                  <p class="mt-1 font-semibold telemetry">{{ crcfSnap.netIssuableTonnesCo2e }} t CO2e</p>
+                  <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Buffer withheld: {{ crcfSnap.bufferPoolWithholdingPct }}%</p>
+                </div>
+              @endif
+            </div>
+          </section>
         @endif
       </div>
     </div>
