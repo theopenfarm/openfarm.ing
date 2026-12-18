@@ -100,6 +100,36 @@ export default {
     '/nl/register': {
       'Cache-Control': 'private, no-store',
     },
+    '/two-factor': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/two-factor/**': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/de/two-factor/**': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/nl/two-factor/**': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/booked': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/de/booked': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/nl/booked': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/subscribed': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/de/subscribed': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/nl/subscribed': {
+      'Cache-Control': 'private, no-store',
+    },
     '/api/**': {
       'Cache-Control': 'private, no-store',
       'Cross-Origin-Resource-Policy': 'same-origin',
@@ -123,10 +153,16 @@ export default {
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
     '/site.css': {
-      'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    },
+    '/console.css': {
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    },
+    '/playground.css': {
+      'Cache-Control': 'public, max-age=31536000, immutable',
     },
     '/site-chrome.js': {
-      'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
+      'Cache-Control': 'public, max-age=31536000, immutable',
     },
     '/fonts/**': {
       'Cache-Control': 'public, max-age=31536000, immutable',

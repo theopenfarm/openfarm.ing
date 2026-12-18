@@ -26,6 +26,7 @@ const NEVER_CACHE_PREFIXES = [
   '/login',
   '/logout',
   '/register',
+  '/two-factor',
   '/booked',
   '/subscribed',
   '/rescue',
