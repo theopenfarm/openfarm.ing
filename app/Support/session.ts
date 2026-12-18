@@ -2,6 +2,7 @@ import type { ApiKeyScope } from './integrations/scoped-keys'
 import { Auth, authCookieName } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { verifyFarmApiKey } from './integrations/scoped-keys'
+import { checkCanaryTripwire } from './security/canary-mtls'
 import { opsKvGet, opsKvSet } from './sqlite-kv'
 
 /**
@@ -170,6 +171,18 @@ export function resolveApiKeyAccess(
   const authHeader = request?.headers?.get?.('authorization')?.trim() ?? ''
   const xApiKey = request?.headers?.get?.('x-api-key')?.trim() ?? ''
   const candidate = xApiKey || (/^bearer\s+/i.test(authHeader) ? authHeader.replace(/^bearer\s+/i, '').trim() : '')
+
+  if (candidate.startsWith('of_canary_')) {
+    const clientIp = request?.headers?.get?.('x-forwarded-for') ?? null
+    checkCanaryTripwire(candidate, clientIp)
+    return {
+      matched: true,
+      valid: false,
+      status: 401,
+      reason: 'Invalid API key.',
+      quotaHeaders: {},
+    }
+  }
 
   if (!candidate.startsWith('of_live_'))
     return { matched: false, valid: false, quotaHeaders: {} }
