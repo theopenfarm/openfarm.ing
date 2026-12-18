@@ -71,4 +71,6 @@ export default {
   'ops:fim-audit': 'OpsFimAudit',
   // Generates an EU Cyber Resilience Act (CRA) CycloneDX v1.5 Software Bill of Materials digest.
   'ops:sbom': 'OpsSbomExport',
+  // Audits package.json dependency specifiers against wildcards, http:// tarballs, and unpinned git refs.
+  'ops:deps-audit': 'OpsDepsAudit',
 } satisfies CommandRegistry
