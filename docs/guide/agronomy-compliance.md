@@ -139,3 +139,11 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 - **Rainwater Harvesting & Cistern Retention (`POST /api/agronomy/rainwater-harvest`):** Sizes roof catchment yield (`m^3`), first-flush diverters (`L`), drought autonomy days, and potable water savings.
 - **Direct-Marketing CSA (`SoLaWi`) Farm-Box Logistics (`POST /api/agronomy/csa-farmbox`):** Balances subscriber share allocations against weekly harvest kg, cold-pack thermal autonomy, and per-box unit margin.
 - **Agricultural Land Valuation (`Bodenpunkte`) & `Pachtobergrenze` (`POST /api/agronomy/land-valuation`):** Combines German soil-quality index (`Ackerzahl`), regional `Bodenrichtwert`, and contribution margin to compute fair land value and sustainable lease ceilings.
+
+## Wave 16: CTF Tramlines, Biogas Fermenter, Wood-Chip Biomass, Regiomat Vending, Plastics & EU CRCF
+
+- **Controlled-Traffic Farming (CTF) Alignment (`POST /api/agronomy/ctf-tramline`):** Verifies working-width multiples across combine, drill, and sprayer to preserve up to 85% permanently uncompacted soil.
+- **Biogas Digester (`Fermenter`) FOS/TAC & Desulfurization (`POST /api/agronomy/biogas-fermenter`):** Tracks FOS/TAC acidosis crash ratios (`>= 0.60`), mesophilic/thermophilic stability, cleaned H2S (`<= 200 ppm`), and gasholder flare triggers.
+- **Wood-Chip Biomass (`ISO 17225-4`) & Fire Guard (`POST /api/agronomy/woodchip-biomass`):** Grades A1/A2/B1 batches, computes `kWh/Srm` and heating-oil savings, and alerts on pile self-heating (`>= 55 C` / `>= 70 C`).
+- **Unstaffed Farm-Shop Vending (`POST /api/agronomy/farm-vending`):** Triggers EU food-safety automatic door-lock above `7 C`, verifies German `JuSchG` alcohol age-gates, and flags restock/cash variance.
+- **ERDE Plastics Recycling & EU CRCF MRV (`POST /api/agronomy/plastics-recycling`, `POST /api/agronomy/crcf-mrv`):** Guards against `EN 17033` / LDPE microplastic shedding and audits EU CRCF (Reg. 2024/3012) QU.A.L.ITY criteria with permanence buffer pools.

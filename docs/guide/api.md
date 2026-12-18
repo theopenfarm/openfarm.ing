@@ -380,3 +380,9 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 - `POST /api/agronomy/hops-trellis` (trellis wind load + downy mildew), `POST /api/agronomy/sugar-beet` (`Ruebenmiete` frost + tare), `POST /api/agronomy/rainwater-harvest` (roof catchment + cistern autonomy), `POST /api/agronomy/csa-farmbox` (`SoLaWi` box allocation + cold-pack routing), `POST /api/agronomy/land-valuation` (`Bodenpunkte` + `Pachtobergrenze`).
 - `POST /api/herding/equine-welfare` (BMEL stall + fructan laminitis + FEC), `POST /api/herding/milking-robot` (AMS saturation + conductivity mastitis), `POST /api/fleet/tractor-ballast` (4WD axle split + diesel savings).
 - `POST /api/security/shamir-escrow` (`GF(256)` `k`-of-`n` split/combine), `GET/POST /api/security/key-transparency` (append-only key epoch verification), `POST /api/security/abac-evaluate` (explicit-deny ABAC + open-redirect guard).
+
+## Wave 16 DPoP, Bloom Revocation, FIM, Remote ID, LoRaWAN, RTK, Biogas & CRCF Endpoints
+
+- `POST /api/agronomy/ctf-tramline` (CTF alignment), `POST /api/agronomy/biogas-fermenter` (`FOS/TAC` + H2S + flare), `POST /api/agronomy/woodchip-biomass` (`ISO 17225-4` + self-heating), `POST /api/agronomy/farm-vending` (`Regiomat` > 7 C cold-lock + `JuSchG`), `POST /api/agronomy/plastics-recycling` (`ERDE` + `EN 17033`), `POST /api/agronomy/crcf-mrv` (EU CRCF Reg. 2024/3012).
+- `POST /api/herding/small-ruminant` (lambing hypothermia + FAMACHA + shearing), `POST /api/fleet/remote-id` (EASA Direct Remote ID), `POST /api/fleet/lorawan-budget` (EU868 1% ETSI duty cycle), `POST /api/fleet/rtk-gnss` (SAPOS/NTRIP precision lockout).
+- `POST /api/security/dpop-verify` (RFC 9449 Ed25519 DPoP), `POST /api/security/bloom-revocation` (compact Island-Mode Bloom filter), `GET /api/security/fim-status` (SHA-256 File-Integrity Monitor).

@@ -191,6 +191,15 @@ Runs a consolidated pre-deploy readiness check covering RFC 9116 `security.txt` 
 rolling SLO availability and error budget, Key Transparency log integrity, EU AI Act
 pending human-in-the-loop reviews, and production configuration posture.
 
+## ops:fim-audit
+
+```bash
+./buddy ops:fim-audit
+```
+
+Computes SHA-256 File-Integrity Monitor (FIM) digests across critical security configs,
+authorization gates, middleware, and `public/.well-known/security.txt` to detect unexpected drift.
+
 ## surveys:import
 
 ```bash
