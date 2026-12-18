@@ -1,0 +1,76 @@
+/**
+ * Irrigation Pump Hydraulics (Hazen-Williams Friction Loss), Wire-to-Water Efficiency
+ * & Mainline Pipe-Burst / Dry-Run Cavitation Shutoff Guard.
+ */
+
+export interface PumpHydraulicsInput {
+  flowRateM3PerHour: number
+  nominalFlowRateM3PerHour: number
+  dischargePressureBar: number
+  nominalPressureBar: number
+  staticElevationHeadM: number
+  pipeLengthM: number
+  pipeInternalDiameterMm: number
+  hazenWilliamsC?: number
+  electricalInputKw: number
+}
+
+export interface PumpHydraulicsEvaluation {
+  frictionHeadLossM: number
+  totalDynamicHeadM: number
+  hydraulicPowerKw: number
+  wireToWaterEfficiencyPct: number
+  faultDetected: 'none' | 'mainline_pipe_burst' | 'cavitation_or_blockage' | 'low_pump_efficiency'
+  emergencyShutoffRecommended: boolean
+  advisories: string[]
+}
+
+export function evaluatePumpHydraulics(input: PumpHydraulicsInput): PumpHydraulicsEvaluation {
+  const qM3s = Math.max(0.0001, input.flowRateM3PerHour / 3600)
+  const dM = Math.max(0.025, input.pipeInternalDiameterMm / 1000)
+  const c = Math.max(80, input.hazenWilliamsC ?? 140)
+  const lenM = Math.max(1, input.pipeLengthM)
+
+  // Hazen-Williams head loss (SI): hf = 10.67 * L * Q^1.852 / (C^1.852 * D^4.8704)
+  const frictionHeadLossM = Number((10.67 * lenM * Math.pow(qM3s, 1.852) / (Math.pow(c, 1.852) * Math.pow(dM, 4.8704))).toFixed(2))
+  // 1 bar ~= 10.197 m water column
+  const pressureHeadM = Math.max(0, input.dischargePressureBar) * 10.197
+  const totalDynamicHeadM = Number((Math.max(0, input.staticElevationHeadM) + frictionHeadLossM + pressureHeadM).toFixed(2))
+
+  // Hydraulic power P_h (kW) = (rho * g * Q * H) / 1000 ~= 9.81 * Q(m3/s) * H(m)
+  const hydraulicPowerKw = Number((9.81 * qM3s * totalDynamicHeadM).toFixed(2))
+  const wireToWaterEfficiencyPct = Number(
+    Math.min(95, (hydraulicPowerKw / Math.max(0.1, input.electricalInputKw)) * 100).toFixed(1),
+  )
+
+  const flowRatio = input.flowRateM3PerHour / Math.max(1, input.nominalFlowRateM3PerHour)
+  const pressureRatio = input.dischargePressureBar / Math.max(0.5, input.nominalPressureBar)
+  const advisories: string[] = []
+  let faultDetected: PumpHydraulicsEvaluation['faultDetected'] = 'none'
+  let emergencyShutoffRecommended = false
+
+  if (flowRatio >= 1.25 && pressureRatio <= 0.72) {
+    faultDetected = 'mainline_pipe_burst'
+    emergencyShutoffRecommended = true
+    advisories.push(`Mainline pipe burst suspected (flow ${Math.round(flowRatio * 100)}% nominal, pressure dropped to ${Math.round(pressureRatio * 100)}%): shut off pump immediately to prevent field washout.`)
+  }
+  else if (flowRatio <= 0.55 && (pressureRatio <= 0.55 || pressureRatio >= 1.28)) {
+    faultDetected = 'cavitation_or_blockage'
+    emergencyShutoffRecommended = true
+    advisories.push(`Dry-run cavitation or closed-valve blockage detected (flow ${Math.round(flowRatio * 100)}% nominal): trip pump protection relay.`)
+  }
+  else if (wireToWaterEfficiencyPct < 52) {
+    faultDetected = 'low_pump_efficiency'
+    advisories.push(`Low wire-to-water pump efficiency (${wireToWaterEfficiencyPct}%): inspect impeller wear, strainer fouling, or VFD setpoint.`)
+  }
+
+  return {
+    frictionHeadLossM,
+    totalDynamicHeadM,
+    hydraulicPowerKw,
+    wireToWaterEfficiencyPct,
+    faultDetected,
+    emergencyShutoffRecommended,
+    advisories,
+  }
+}
