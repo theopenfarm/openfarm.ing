@@ -6,6 +6,10 @@ const siteCssPath = nodePath.join(process.cwd(), 'public/site.css')
 const siteCssHash = globalThis.__ofSiteCssHash || (globalThis.__ofSiteCssHash = nodeFs.existsSync(siteCssPath)
   ? nodeCrypto.createHash('sha256').update(nodeFs.readFileSync(siteCssPath)).digest('hex').slice(0, 10)
   : '1')
+const siteChromePath = nodePath.join(process.cwd(), 'public/site-chrome.js')
+const siteChromeHash = globalThis.__ofSiteChromeHash || (globalThis.__ofSiteChromeHash = nodeFs.existsSync(siteChromePath)
+  ? nodeCrypto.createHash('sha256').update(nodeFs.readFileSync(siteChromePath)).digest('hex').slice(0, 10)
+  : '1')
 
 // Fallback page meta. Every page sets these in its own server script and
 // those values win; this only fills the gaps.
@@ -112,160 +116,7 @@ const alternates = [
 
   <link rel="preload" href="/fonts/satoshi/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/site.css?v={{ siteCssHash }}">
-  <script>
-    /*
-     * The theme is NOT set here.
-     *
-     * stx injects its own pre-paint guard (configured in `site.config.ts`:
-     * `auto` by default, stored under `of-theme`) and re-asserts it on every
-     * SPA navigation. A second guard here read the same key a moment later and
-     * the two fought, which is how a chosen light theme survived a click and
-     * then lost on the next refresh. One owner only.
-     */
-    ;(function () {
-      /*
-       * Close a mega menu once one of its links is followed.
-       *
-       * Lives here beside the theme switch rather than in an stx `<script
-       * client>` block because stx binds its event directives inside
-       * client-rendered subtrees only, and this navigation is server-rendered
-       * markup.
-       *
-       * `pointerleave` is bound to each panel rather than delegated from the
-       * document: it fires for every element the pointer leaves, so a
-       * delegated listener cleared the dismissed flag continuously while the
-       * cursor moved *inside* the panel, and the menu flickered as it fought
-       * the `:hover` rule. Bound directly, it fires once, when the pointer
-       * actually leaves the whole thing.
-       */
-      function bindMegaMenus() {
-        document.querySelectorAll('.has-mega').forEach(function (panel) {
-          if (panel.dataset.megaBound === '1') return
-          panel.dataset.megaBound = '1'
-
-          panel.addEventListener('click', function (event) {
-            if (event.target instanceof Element && event.target.closest('.mega a')) panel.classList.add('mega-dismissed')
-          })
-
-          panel.addEventListener('pointerleave', function () {
-            panel.classList.remove('mega-dismissed')
-          })
-
-          panel.addEventListener('focusout', function (event) {
-            if (!event.relatedTarget || !panel.contains(event.relatedTarget))
-              panel.classList.remove('mega-dismissed')
-          })
-        })
-      }
-
-      // Keyboard users close it with Escape and return focus to the triggering link.
-      document.addEventListener('keydown', function (event) {
-        if (event.key !== 'Escape') return
-        const open = document.querySelector('.has-mega:focus-within')
-        if (!open) return
-        open.classList.add('mega-dismissed')
-        const trigger = open.querySelector('.nav-link')
-        if (trigger && typeof trigger.focus === 'function') trigger.focus()
-        else if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
-      })
-
-      function labelThemeToggle() {
-        const button = document.getElementById('theme-toggle')
-        if (!button) return
-        const dark = document.documentElement.classList.contains('dark')
-        const lightLabel = button.getAttribute('data-label-light') || 'Switch to light theme'
-        const darkLabel = button.getAttribute('data-label-dark') || 'Switch to dark theme'
-        button.setAttribute('aria-label', dark ? lightLabel : darkLabel)
-        const icon = button.querySelector('i')
-        if (icon) {
-          icon.classList.toggle('i-hugeicons-sun-03', dark)
-          icon.classList.toggle('i-hugeicons-moon-02', !dark)
-        }
-      }
-
-      if (typeof MutationObserver !== 'undefined') {
-        new MutationObserver(labelThemeToggle).observe(document.documentElement, {
-          attributes: true,
-          attributeFilter: ['class'],
-        })
-      }
-      if (window.matchMedia) {
-        const schemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
-        if (typeof schemeQuery.addEventListener === 'function')
-          schemeQuery.addEventListener('change', labelThemeToggle)
-      }
-
-      /*
-       * Pause/play control and reduced-motion pause for SMIL herd maps.
-       * Keeps animated field diagrams accessible without replacing SMIL.
-       */
-      function bindHerdMaps() {
-        const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        const pauseText = document.body ? (document.body.getAttribute('data-pause-animation') || 'Pause animation') : 'Pause animation'
-        const playText = document.body ? (document.body.getAttribute('data-play-animation') || 'Play animation') : 'Play animation'
-
-        document.querySelectorAll('svg.herd-map').forEach((svg) => {
-          if (svg.dataset.herdBound === '1') return
-          if (svg.closest('[data-herd-deck="1"]')) return
-          svg.dataset.herdBound = '1'
-          if (typeof svg.pauseAnimations !== 'function' || typeof svg.unpauseAnimations !== 'function') return
-          if (typeof svg.setCurrentTime === 'function') {
-            try {
-              svg.setCurrentTime(0)
-            }
-            catch {}
-          }
-
-          let paused = false
-          if (reduce) {
-            svg.pauseAnimations()
-            paused = true
-          }
-
-          const figure = svg.closest('figure')
-          if (!figure || figure.querySelector('.herd-play-toggle')) return
-
-          const button = document.createElement('button')
-          button.type = 'button'
-          button.className = 'herd-play-toggle'
-          const diagramName = svg.getAttribute('aria-label') || ''
-          button.setAttribute('aria-pressed', paused ? 'true' : 'false')
-          button.setAttribute('aria-label', diagramName ? `${paused ? playText : pauseText}: ${diagramName}` : (paused ? playText : pauseText))
-          button.textContent = paused ? playText : pauseText
-          button.addEventListener('click', () => {
-            paused = !paused
-            if (paused) svg.pauseAnimations()
-            else svg.unpauseAnimations()
-            button.setAttribute('aria-pressed', paused ? 'true' : 'false')
-            button.setAttribute('aria-label', diagramName ? `${paused ? playText : pauseText}: ${diagramName}` : (paused ? playText : pauseText))
-            button.textContent = paused ? playText : pauseText
-          })
-
-          const controls = figure.querySelector('.herd-map-controls')
-          if (controls) controls.insertAdjacentElement('afterbegin', button)
-          else svg.insertAdjacentElement('afterend', button)
-        })
-      }
-
-      function registerFieldServiceWorker() {
-        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-          navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
-        }
-      }
-
-      function initChrome() {
-        bindMegaMenus()
-        labelThemeToggle()
-        bindHerdMaps()
-        registerFieldServiceWorker()
-      }
-
-      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initChrome)
-      else initChrome()
-      document.addEventListener('stx:load', initChrome)
-      window.addEventListener('stx:navigate', initChrome)
-    })()
-  </script>
+  <script defer src="/site-chrome.js?v={{ siteChromeHash }}"></script>
   @stack('head')
 </head>
 <body data-pause-animation="{t:media.pauseAnimation}" data-play-animation="{t:media.playAnimation}">

@@ -497,7 +497,7 @@
             </p>
           @endif
           @if (run.baselineDelta)
-            <p class="m-0 mt-2 pt-2 text-[0.78rem] border-t border-current/15 telemetry">
+            <p class="m-0 mt-2 pt-2 text-[0.78rem] border-current/15 border-t telemetry">
               <span>{t:herdingPlayground.deltaHeading}</span>
               <strong> {t:herdingPlayground.deltaScore} {{ run.baselineDelta.scoreDeltaText }}</strong>
               <span> · {t:herdingPlayground.deltaSound} {{ run.baselineDelta.splDeltaText }}</span>
@@ -693,17 +693,17 @@
     </div>
 
     <div class="flex flex-wrap gap-2 mt-6" role="tablist" aria-label="{t:herdingPlayground.tabsAria}">
-      <button type="button" role="tab" class="herd-tab-btn is-active" data-herd-tab="all" aria-selected="true">{t:herdingPlayground.tabAll}</button>
-      <button type="button" role="tab" class="herd-tab-btn" data-herd-tab="loop" aria-selected="false">{t:herdingPlayground.tabLoop}</button>
-      <button type="button" role="tab" class="herd-tab-btn" data-herd-tab="vertical" aria-selected="false">{t:herdingPlayground.tabVertical}</button>
-      <button type="button" role="tab" class="herd-tab-btn" data-herd-tab="acoustic" aria-selected="false">{t:herdingPlayground.tabAcoustic}</button>
-      <button type="button" role="tab" class="herd-tab-btn" data-herd-tab="brace" aria-selected="false">{t:herdingPlayground.tabBrace}</button>
-      <button type="button" role="tab" class="herd-tab-btn" data-herd-tab="ladder" aria-selected="false">{t:herdingPlayground.tabLadder}</button>
+      <button type="button" role="tab" id="herd-tab-all" aria-controls="herd-panels-all" tabindex="0" class="herd-tab-btn is-active" data-herd-tab="all" aria-selected="true">{t:herdingPlayground.tabAll}</button>
+      <button type="button" role="tab" id="herd-tab-loop" aria-controls="herd-panel-loop" tabindex="-1" class="herd-tab-btn" data-herd-tab="loop" aria-selected="false">{t:herdingPlayground.tabLoop}</button>
+      <button type="button" role="tab" id="herd-tab-vertical" aria-controls="herd-panel-vertical" tabindex="-1" class="herd-tab-btn" data-herd-tab="vertical" aria-selected="false">{t:herdingPlayground.tabVertical}</button>
+      <button type="button" role="tab" id="herd-tab-acoustic" aria-controls="herd-panel-acoustic" tabindex="-1" class="herd-tab-btn" data-herd-tab="acoustic" aria-selected="false">{t:herdingPlayground.tabAcoustic}</button>
+      <button type="button" role="tab" id="herd-tab-brace" aria-controls="herd-panel-brace" tabindex="-1" class="herd-tab-btn" data-herd-tab="brace" aria-selected="false">{t:herdingPlayground.tabBrace}</button>
+      <button type="button" role="tab" id="herd-tab-ladder" aria-controls="herd-panel-ladder" tabindex="-1" class="herd-tab-btn" data-herd-tab="ladder" aria-selected="false">{t:herdingPlayground.tabLadder}</button>
     </div>
 
-    <div class="mt-6 space-y-6">
+    <div class="mt-6 space-y-6" id="herd-panels-all">
       {{-- Schematic 1: Full-width 1 Hz Closed-Loop Control Architecture --}}
-      <article class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="loop">
+      <article id="herd-panel-loop" role="tabpanel" aria-labelledby="herd-tab-loop" class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="loop">
         <div class="max-w-[70ch]">
           <h3 class="text-[1.15rem]">{t:herdingPlayground.loopTitle}</h3>
           <p class="mt-2 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
@@ -717,7 +717,7 @@
 
       {{-- Schematics 2, 3 & 4: Three 420x232 physics & cooperative flight cards --}}
       <div class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-        <article class="p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="vertical">
+        <article id="herd-panel-vertical" role="tabpanel" aria-labelledby="herd-tab-vertical" class="p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="vertical">
           <h3 class="text-[1.08rem]">{t:herdingPlayground.verticalTitle}</h3>
           <p class="mt-2 leading-relaxed text-[0.86rem] text-[var(--text-2)]">
             {t:herdingPlayground.verticalBody}
@@ -727,7 +727,7 @@
           </div>
         </article>
 
-        <article class="p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="acoustic">
+        <article id="herd-panel-acoustic" role="tabpanel" aria-labelledby="herd-tab-acoustic" class="p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="acoustic">
           <h3 class="text-[1.08rem]">{t:herdingPlayground.acousticTitle}</h3>
           <p class="mt-2 leading-relaxed text-[0.86rem] text-[var(--text-2)]">
             {t:herdingPlayground.acousticBody}
@@ -737,7 +737,7 @@
           </div>
         </article>
 
-        <article class="md:col-span-2 xl:col-span-1 p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="brace">
+        <article id="herd-panel-brace" role="tabpanel" aria-labelledby="herd-tab-brace" class="md:col-span-2 xl:col-span-1 p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="brace">
           <h3 class="text-[1.08rem]">{t:herdingPlayground.braceTitle}</h3>
           <p class="mt-2 leading-relaxed text-[0.86rem] text-[var(--text-2)]">
             {t:herdingPlayground.braceBody}
@@ -749,7 +749,7 @@
       </div>
 
       {{-- Schematic 5: Full-width 5-Rung Safety Escalation Ladder --}}
-      <article class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="ladder">
+      <article id="herd-panel-ladder" role="tabpanel" aria-labelledby="herd-tab-ladder" class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" data-herd-panel="ladder">
         <div class="max-w-[70ch]">
           <h3 class="text-[1.15rem]">{t:herdingPlayground.ladderTitle}</h3>
           <p class="mt-2 leading-relaxed text-[0.9rem] text-[var(--text-2)]">

@@ -590,6 +590,7 @@ fieldset.mapswitch {
 
 .rail-item:hover { background: var(--bg-2); color: var(--text); }
 .rail-item.is-active { background: var(--text); color: var(--bg); }
+.rail-label { display: none; }
 /* Pushed to the foot of the rail, like the account control in most consoles. */
 .rail-item-last { margin-top: auto; }
 
@@ -873,9 +874,17 @@ fieldset.mapswitch {
 
 @media (max-width: 767px) {
   .console-shell { grid-template-columns: 1fr; }
-  .console-rail { flex-direction: row; position: static; overflow-x: auto; }
-  .rail-item { flex: 0 0 auto; width: 2.9rem; }
-  .rail-item-last { margin-top: 0; margin-left: auto; }
+  .console-rail {
+    flex-direction: row;
+    position: static;
+    overflow-x: auto;
+    padding-right: 1.75rem;
+    -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+  }
+  .rail-item { flex: 0 0 auto; width: auto; padding: 0 0.72rem; gap: 0.42rem; }
+  .rail-label { display: inline; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+  .rail-item-last { margin-top: 0; margin-left: 0; }
   .console-metric { font-size: 1.75rem; }
 }
 
@@ -2566,7 +2575,11 @@ a:hover .photo-frame img,
 
 @media (prefers-reduced-motion: reduce) {
   .marketing-card,
-  .marketing-card:hover {
+  .marketing-card:hover,
+  .herd-mini-btn,
+  .herd-tour-stop,
+  .herd-timeline-btn,
+  .mega-item {
     transition: none;
     transform: none;
   }

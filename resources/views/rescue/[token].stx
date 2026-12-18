@@ -59,7 +59,7 @@ const ogCard = 'features/wildlife-rescue'
               @else
                 <form method="POST" action="/api/wildlife/rescue/{{ rawToken }}/confirm" class="flex gap-2 items-center">
                   <input type="hidden" name="pin_id" value="{{ pin.id }}">
-                  <input type="text" name="volunteer" placeholder="Your name" class="text-[0.8rem] flight-input">
+                  <input type="text" name="volunteer" aria-label="Volunteer name for {{ pin.label }}" placeholder="Your name" class="text-[0.8rem] flight-input">
                   <button type="submit" class="flight-submit">Mark rescued</button>
                 </form>
               @endif

@@ -58,13 +58,13 @@ const detErr = detUrl.includes('e=notfound')
           </div>
           <div class="flex flex-wrap gap-2 items-center">
             @if (openIdsCsv)
-              <form method="POST" action="/api/dashboard/detections/bulk">
+              <form method="POST" action="/api/dashboard/detections/bulk" data-confirm="Mark all open detections on this holding as treated?">
                 <input type="hidden" name="detection_ids" value="{{ openIdsCsv }}">
                 <button type="submit" name="intent" value="treated" class="flight-submit">Mark all open treated</button>
               </form>
             @endif
-            <a href="/api/dashboard/detections/export?farm={{ farm.id }}&format=csv" class="capability-button">Export CSV</a>
-            <a href="/api/dashboard/detections/export?farm={{ farm.id }}&format=geojson" class="capability-button">Export GeoJSON</a>
+            <a href="/api/dashboard/detections/export?farm={{ farm.id }}&format=csv" data-stx-no-router download class="capability-button">Export CSV</a>
+            <a href="/api/dashboard/detections/export?farm={{ farm.id }}&format=geojson" data-stx-no-router download class="capability-button">Export GeoJSON</a>
           </div>
         </header>
 

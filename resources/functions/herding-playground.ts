@@ -801,7 +801,12 @@ export function mountHerdingPlayground(): () => void {
     if (!audit)
       return
     try {
-      const escHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      const escHtml = (s: string) => s
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
       const rows = (audit.complianceChecks ?? []).map(c =>
         `<tr><td>${escHtml(c.metric)}</td><td>${escHtml(c.measured)}</td><td>${escHtml(c.limit)}</td><td>${c.compliant ? escHtml(L.statusPass) : escHtml(L.statusFlagged)}</td></tr>`,
       ).join('')
@@ -816,6 +821,9 @@ export function mountHerdingPlayground(): () => void {
         win.document.close()
         win.focus()
         win.print()
+      }
+      else if (inspectorEl) {
+        inspectorEl.textContent = 'Allow pop-ups in your browser to open the printable TierSchG compliance certificate.'
       }
     }
     catch {}
@@ -982,10 +990,17 @@ export function mountHerdingPlayground(): () => void {
     selectedHalo.setAttribute('cy', cy.toFixed(4))
     selectedHalo.setAttribute('opacity', '1')
   }
-  on(svg, 'click', (event) => {
-    const target = event.target instanceof SVGCircleElement
-      ? (event.target.classList.contains('herd-animal') ? event.target : null)
-      : (event.target instanceof Element ? event.target.closest<SVGCircleElement>('.herd-animal') : null)
+  // Make animal circles keyboard-focusable so keyboard users can inspect any animal.
+  svg.querySelectorAll<SVGCircleElement>('.herd-animal').forEach((circle) => {
+    const id = Number(circle.getAttribute('data-animal-id') ?? 0)
+    const entry = rosterById.get(id)
+    circle.setAttribute('tabindex', '0')
+    circle.setAttribute('role', 'button')
+    if (entry)
+      circle.setAttribute('aria-label', `${L.inspectorAnimal} #${entry.id} (${entry.role})`)
+  })
+
+  function inspectAnimalCircle(target: SVGCircleElement | null) {
     if (!target || !inspectorEl)
       return
     const id = Number(target.getAttribute('data-animal-id') ?? 0)
@@ -1000,24 +1015,67 @@ export function mountHerdingPlayground(): () => void {
     const statusText = entry.onNewBlock ? L.inspectorArrived : L.inspectorOrigin
     const flagPart = entry.flag ? ` · ${L.inspectorFlag}: ${entry.flag}` : ''
     inspectorEl.textContent = `${L.inspectorAnimal} #${entry.id} (${entry.role}) · ${L.inspectorMeanWalk} ${entry.meanSpeedMs.toFixed(2)} m/s · ${L.inspectorPeakStress} ${entry.peakStress.toFixed(2)} · ${statusText}${flagPart}`
+  }
+
+  on(svg, 'click', (event) => {
+    const target = event.target instanceof SVGCircleElement
+      ? (event.target.classList.contains('herd-animal') ? event.target : null)
+      : (event.target instanceof Element ? event.target.closest<SVGCircleElement>('.herd-animal') : null)
+    inspectAnimalCircle(target)
   })
 
-  // Graphical architecture explainer tabs
+  on(svg, 'keydown', (event) => {
+    if (!(event instanceof KeyboardEvent))
+      return
+    if (event.key !== 'Enter' && event.key !== ' ')
+      return
+    const target = event.target instanceof SVGCircleElement
+      ? (event.target.classList.contains('herd-animal') ? event.target : null)
+      : (event.target instanceof Element ? event.target.closest<SVGCircleElement>('.herd-animal') : null)
+    if (!target)
+      return
+    event.preventDefault()
+    inspectAnimalCircle(target)
+  })
+
+  // Graphical architecture explainer tabs (with ARIA roving tabindex & Arrow/Home/End navigation)
   const tabBtns = Array.from(deck.querySelectorAll<HTMLButtonElement>('[data-herd-tab]'))
   const tabPanels = Array.from(deck.querySelectorAll<HTMLElement>('[data-herd-panel]'))
-  for (const btn of tabBtns) {
-    on(btn, 'click', () => {
-      const target = btn.dataset.herdTab
-      if (!target)
+  function activateTab(btn: HTMLButtonElement, moveFocus = false) {
+    const target = btn.dataset.herdTab
+    if (!target)
+      return
+    for (const other of tabBtns) {
+      const active = other === btn
+      other.setAttribute('aria-selected', active ? 'true' : 'false')
+      other.setAttribute('tabindex', active ? '0' : '-1')
+      other.classList.toggle('is-active', active)
+    }
+    for (const panel of tabPanels) {
+      const show = target === 'all' || panel.dataset.herdPanel === target
+      panel.hidden = !show
+    }
+    if (moveFocus)
+      btn.focus()
+  }
+  for (let i = 0; i < tabBtns.length; i++) {
+    const btn = tabBtns[i]!
+    on(btn, 'click', () => activateTab(btn, false))
+    on(btn, 'keydown', (event) => {
+      if (!(event instanceof KeyboardEvent))
         return
-      for (const other of tabBtns) {
-        const active = other === btn
-        other.setAttribute('aria-selected', active ? 'true' : 'false')
-        other.classList.toggle('is-active', active)
-      }
-      for (const panel of tabPanels) {
-        const show = target === 'all' || panel.dataset.herdPanel === target
-        panel.hidden = !show
+      let nextIdx = -1
+      if (event.key === 'ArrowRight')
+        nextIdx = (i + 1) % tabBtns.length
+      else if (event.key === 'ArrowLeft')
+        nextIdx = (i - 1 + tabBtns.length) % tabBtns.length
+      else if (event.key === 'Home')
+        nextIdx = 0
+      else if (event.key === 'End')
+        nextIdx = tabBtns.length - 1
+      if (nextIdx >= 0 && tabBtns[nextIdx]) {
+        event.preventDefault()
+        activateTab(tabBtns[nextIdx]!, true)
       }
     })
   }

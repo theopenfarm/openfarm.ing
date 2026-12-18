@@ -55,11 +55,11 @@ const breadcrumbJson = useCase
       '@context': 'https://schema.org',
       '@type': 'BreadcrumbList',
       'itemListElement': [
-        { '@type': 'ListItem', 'position': 1, 'name': 'Open Farming', 'item': 'https://openfarm.ing/' },
-        { '@type': 'ListItem', 'position': 2, 'name': 'Use cases', 'item': 'https://openfarm.ing/use-cases' },
-        { '@type': 'ListItem', 'position': 3, 'name': useCase.name, 'item': `https://openfarm.ing/use-cases/${useCase.slug}` },
+        { '@type': 'ListItem', 'position': 1, 'name': 'Open Farming', 'item': 'https://openfarm.ing/{t:og.localePrefix}' },
+        { '@type': 'ListItem', 'position': 2, 'name': 'Use cases', 'item': 'https://openfarm.ing/{t:og.localePrefix}use-cases' },
+        { '@type': 'ListItem', 'position': 3, 'name': useCase.name, 'item': `https://openfarm.ing/{t:og.localePrefix}use-cases/${useCase.slug}` },
       ],
-    })
+    }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
   : ''
 </script>
 

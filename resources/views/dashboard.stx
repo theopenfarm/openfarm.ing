@@ -89,7 +89,7 @@ const treatedShare = data?.totals?.hectares
               </a>
             @endif
             @if (holdingFields.length > 0)
-              <a href="/api/prescriptions/{{ holdingFields[0].id }}/isoxml?format=xml" class="console-chip console-chip-link">
+              <a href="/api/prescriptions/{{ holdingFields[0].id }}/isoxml?format=xml" data-stx-no-router download class="console-chip console-chip-link">
                 Signed ISOXML
               </a>
             @endif

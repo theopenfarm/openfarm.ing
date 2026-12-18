@@ -109,6 +109,9 @@ const reason = validReasons.has(rawReason) ? rawReason : ''
             </div>
 
             <button type="submit" class="w-full btn btn-primary">{t:auth.signIn}</button>
+            <p class="m-0 text-[0.8rem] text-[var(--text-3)] text-right">
+              <a href="/contact" class="text-[var(--text-2)] underline hover:text-[var(--text)]">Need a password reset or account recovery?</a>
+            </p>
           </div>
         </form>
 

@@ -70,7 +70,7 @@ const securityAuditChain = farm ? auditFeed.verifyHoldingAuditChain(farm.id) : {
             <a href="/dashboard/integrations" class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
               API keys &amp; webhooks
             </a>
-            <a href="/api/account/gdpr-export" class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+            <a href="/api/account/gdpr-export" data-stx-no-router download class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
               Download my data (GDPR Art. 15)
             </a>
             <form method="post" action="/api/account/gdpr-erasure">

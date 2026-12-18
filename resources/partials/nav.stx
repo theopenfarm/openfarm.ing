@@ -27,7 +27,7 @@ const navFarmer = await navSession.currentUser()
 
     <nav class="flex flex-1 gap-6 items-center min-w-0 nav-scroll" aria-label="{t:nav.main}">
       <div class="has-mega">
-        <a href="/features" class="nav-link" aria-haspopup="true" @if (activeNav === 'features') aria-current="page" @endif>
+        <a href="/features" class="nav-link" aria-haspopup="true" aria-expanded="false" @if (activeNav === 'features') aria-current="page" @endif>
           {t:nav.capabilities}
           <i class="text-[0.7rem] i-hugeicons-arrow-down-01" aria-hidden="true"></i>
         </a>
@@ -60,7 +60,7 @@ const navFarmer = await navSession.currentUser()
       </div>
 
       <div class="has-mega">
-        <a href="/use-cases" class="nav-link" aria-haspopup="true" @if (activeNav === 'use-cases') aria-current="page" @endif>
+        <a href="/use-cases" class="nav-link" aria-haspopup="true" aria-expanded="false" @if (activeNav === 'use-cases') aria-current="page" @endif>
           {t:nav.useCases}
           <i class="text-[0.7rem] i-hugeicons-arrow-down-01" aria-hidden="true"></i>
         </a>
@@ -94,7 +94,7 @@ const navFarmer = await navSession.currentUser()
       <a href="/field-report" class="nav-link" @if (activeNav === 'field-report') aria-current="page" @endif>{t:nav.fieldReport}</a>
 
       <div class="has-mega">
-        <a href="/playground/herding" class="nav-link" aria-haspopup="true" @if (activeNav === 'playground') aria-current="page" @endif>
+        <a href="/playground/herding" class="nav-link" aria-haspopup="true" aria-expanded="false" @if (activeNav === 'playground') aria-current="page" @endif>
           {t:nav.labs}
           <i class="text-[0.7rem] i-hugeicons-arrow-down-01" aria-hidden="true"></i>
         </a>

@@ -1,0 +1,172 @@
+/*
+ * Open Farming site chrome runtime.
+ *
+ * Extracted from layouts/site.stx so templates stay free of inline DOM/window
+ * scripts and remain compatible with strict CSP and STX conventions.
+ *
+ * Theme initialization is NOT performed here: stx injects its own pre-paint
+ * guard (`of-theme`) configured in site.config.ts. One owner only.
+ */
+;(function () {
+  let swRegistered = false
+
+  function setMegaExpanded(panel, expanded) {
+    const trigger = panel.querySelector('.nav-link')
+    if (trigger) trigger.setAttribute('aria-expanded', expanded ? 'true' : 'false')
+  }
+
+  function bindMegaMenus() {
+    document.querySelectorAll('.has-mega').forEach((panel) => {
+      if (panel.dataset.megaBound === '1') return
+      panel.dataset.megaBound = '1'
+      setMegaExpanded(panel, false)
+
+      panel.addEventListener('pointerenter', () => {
+        if (!panel.classList.contains('mega-dismissed')) setMegaExpanded(panel, true)
+      })
+
+      panel.addEventListener('focusin', () => {
+        if (!panel.classList.contains('mega-dismissed')) setMegaExpanded(panel, true)
+      })
+
+      panel.addEventListener('click', (event) => {
+        if (event.target instanceof Element && event.target.closest('.mega a')) {
+          panel.classList.add('mega-dismissed')
+          setMegaExpanded(panel, false)
+        }
+      })
+
+      panel.addEventListener('pointerleave', () => {
+        panel.classList.remove('mega-dismissed')
+        setMegaExpanded(panel, false)
+      })
+
+      panel.addEventListener('focusout', (event) => {
+        if (!event.relatedTarget || !panel.contains(event.relatedTarget)) {
+          panel.classList.remove('mega-dismissed')
+          setMegaExpanded(panel, false)
+        }
+      })
+    })
+  }
+
+  // Keyboard users close open mega menus with Escape and return focus to the trigger.
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return
+    const open = document.querySelector('.has-mega:focus-within')
+    if (!open) return
+    open.classList.add('mega-dismissed')
+    setMegaExpanded(open, false)
+    const trigger = open.querySelector('.nav-link')
+    if (trigger && typeof trigger.focus === 'function') trigger.focus()
+    else if (document.activeElement && document.activeElement.blur) document.activeElement.blur()
+  })
+
+  // Progressive confirmation guard for destructive POST forms (`data-confirm="..."`).
+  document.addEventListener('submit', (event) => {
+    const form = event.target
+    if (!(form instanceof HTMLFormElement)) return
+    const msg = form.getAttribute('data-confirm')
+    if (msg && !window.confirm(msg)) {
+      event.preventDefault()
+    }
+  })
+
+  function labelThemeToggle() {
+    const button = document.getElementById('theme-toggle')
+    if (!button) return
+    const dark = document.documentElement.classList.contains('dark')
+    const lightLabel = button.getAttribute('data-label-light') || 'Switch to light theme'
+    const darkLabel = button.getAttribute('data-label-dark') || 'Switch to dark theme'
+    button.setAttribute('aria-label', dark ? lightLabel : darkLabel)
+    const icon = button.querySelector('i')
+    if (icon) {
+      icon.classList.toggle('i-hugeicons-sun-03', dark)
+      icon.classList.toggle('i-hugeicons-moon-02', !dark)
+    }
+  }
+
+  if (typeof MutationObserver !== 'undefined') {
+    new MutationObserver(labelThemeToggle).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    })
+  }
+  if (window.matchMedia) {
+    const schemeQuery = window.matchMedia('(prefers-color-scheme: dark)')
+    if (typeof schemeQuery.addEventListener === 'function')
+      schemeQuery.addEventListener('change', labelThemeToggle)
+  }
+
+  /*
+   * Pause/play control and reduced-motion pause for SMIL herd maps.
+   * Keeps animated field diagrams accessible without replacing SMIL.
+   */
+  function bindHerdMaps() {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const pauseText = document.body ? (document.body.getAttribute('data-pause-animation') || 'Pause animation') : 'Pause animation'
+    const playText = document.body ? (document.body.getAttribute('data-play-animation') || 'Play animation') : 'Play animation'
+
+    document.querySelectorAll('svg.herd-map').forEach((svg) => {
+      if (svg.dataset.herdBound === '1') return
+      if (svg.closest('[data-herd-deck="1"]')) return
+      svg.dataset.herdBound = '1'
+      if (typeof svg.pauseAnimations !== 'function' || typeof svg.unpauseAnimations !== 'function') return
+      if (typeof svg.setCurrentTime === 'function') {
+        try {
+          svg.setCurrentTime(0)
+        }
+        catch {}
+      }
+
+      let paused = false
+      if (reduce) {
+        svg.pauseAnimations()
+        paused = true
+      }
+
+      const figure = svg.closest('figure')
+      if (!figure || figure.querySelector('.herd-play-toggle')) return
+
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = 'herd-play-toggle'
+      const diagramName = svg.getAttribute('aria-label') || ''
+      button.setAttribute('aria-pressed', paused ? 'true' : 'false')
+      button.setAttribute('aria-label', diagramName ? `${paused ? playText : pauseText}: ${diagramName}` : (paused ? playText : pauseText))
+      button.textContent = paused ? playText : pauseText
+      button.addEventListener('click', () => {
+        paused = !paused
+        if (paused) svg.pauseAnimations()
+        else svg.unpauseAnimations()
+        button.setAttribute('aria-pressed', paused ? 'true' : 'false')
+        button.setAttribute('aria-label', diagramName ? `${paused ? playText : pauseText}: ${diagramName}` : (paused ? playText : pauseText))
+        button.textContent = paused ? playText : pauseText
+      })
+
+      const controls = figure.querySelector('.herd-map-controls')
+      if (controls) controls.insertAdjacentElement('afterbegin', button)
+      else svg.insertAdjacentElement('afterend', button)
+    })
+  }
+
+  function registerFieldServiceWorkerOnce() {
+    if (swRegistered) return
+    swRegistered = true
+    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
+    }
+  }
+
+  function initChrome() {
+    bindMegaMenus()
+    labelThemeToggle()
+    bindHerdMaps()
+    registerFieldServiceWorkerOnce()
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initChrome)
+  else initChrome()
+  document.addEventListener('stx:load', initChrome)
+  window.addEventListener('stx:navigate', initChrome)
+})()

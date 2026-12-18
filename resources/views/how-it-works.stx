@@ -28,7 +28,7 @@ const howToJson = JSON.stringify({
     { '@type': 'HowToStep', 'position': 3, 'name': 'Zone', 'text': 'Detections cluster onto a grid your sprayer boom section control can actually switch.' },
     { '@type': 'HowToStep', 'position': 4, 'name': 'Treat', 'text': 'The prescription exports as ISOXML or shapefile for the machine already in your yard.' },
   ],
-})
+}).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
 </script>
 
 @layout('layouts/site')

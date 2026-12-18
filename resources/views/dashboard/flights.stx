@@ -57,7 +57,7 @@ const flErr = flUrl.includes('e=approval')
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.flightsTitle}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ upcoming.length }} {t:flights.scheduled} · {{ flown.length }} {t:flights.flown}</p>
           </div>
-          <a href="/api/calendar/holding.ics" class="capability-button">Subscribe .ics calendar</a>
+          <a href="/api/calendar/holding.ics?farm={{ farm.id }}" data-stx-no-router download class="capability-button">Subscribe .ics calendar</a>
         </header>
 
         @if (flOk)
@@ -112,7 +112,7 @@ const flErr = flUrl.includes('e=approval')
                   <li class="console-task">
                     <div class="flex gap-3 items-baseline justify-between">
                       <p class="console-row-title">{{ flight.field }}</p>
-                      <form method="POST" action="/api/dashboard/flight-cancel">
+                      <form method="POST" action="/api/dashboard/flight-cancel" data-confirm="Cancel this scheduled flight over {{ flight.field }}?">
                         <input type="hidden" name="flight_id" value="{{ flight.id }}">
                         <button type="submit" class="capability-button capability-button-off">{t:flights.cancel}</button>
                       </form>

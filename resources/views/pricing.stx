@@ -94,7 +94,7 @@ const pricingSchemaJson = JSON.stringify([
       { '@type': 'Question', 'name': 'Can our contractor use the maps?', 'acceptedAnswer': { '@type': 'Answer', 'text': 'Yes. Prescriptions export in standard terminal formats including ISOXML and shapefiles, and contractors can be given access to the fields they work.' } },
     ],
   },
-])
+]).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
 </script>
 
 @layout('layouts/site')

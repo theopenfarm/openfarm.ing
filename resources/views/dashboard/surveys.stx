@@ -163,6 +163,10 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
         </div>
       </header>
 
+      <noscript>
+        <p role="alert" class="mt-4 console-banner console-banner-error">{t:planningConsole.noscriptNote}</p>
+      </noscript>
+
       <p :if="fieldState() === 'loading'" role="status" class="mt-5 text-sm">{t:surveysConsole.loadingFields}</p>
       <div :if="fieldState() === 'sign-in'">
         <p class="mt-5">{t:surveysConsole.signInBody}</p>
