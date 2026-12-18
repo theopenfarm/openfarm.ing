@@ -2,7 +2,7 @@ import type { EdgeDeviceClass } from '../../Support/security/edge-enrollment'
 import type { StorageFacilityKind } from '../../Support/security/storage-hazard'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor } from '../../Support/dashboard'
+import { gates } from '../../Gates'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import {
   enrollEdgeDevice,
@@ -17,7 +17,7 @@ import {
   recordHoldingAudit,
 } from '../../Support/security/holding-audit'
 import { evaluateStorageHazard } from '../../Support/security/storage-hazard'
-import { resolveHoldingApiActor } from '../../Support/session'
+import { requireScopedHolding } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -61,11 +61,10 @@ export const EdgeDevicesListAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('security-edge-list', 60).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'security:read')
-    if (!actor)
-      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
-    return Response.json({ ok: true, data: { devices: listEdgeDevices(farmId) } }, { headers: PRIVATE_JSON })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read')
+    if (!scoped.ok)
+      return scoped.response
+    return Response.json({ ok: true, data: { devices: listEdgeDevices(scoped.farmId) } }, { headers: scoped.headers })
   },
 })
 
@@ -78,12 +77,12 @@ export const EdgeBootstrapAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-edge-bootstrap', 20).per('hour')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'edge:ingest')
-    if (!actor)
-      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write')
+    if (!scoped.ok)
+      return scoped.response
 
     const body = getBody(request)
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
+    const { actor, farmId } = scoped
     const token = issueEdgeBootstrapToken({
       farmId,
       deviceClass: (body.deviceClass ?? 'dock_v2') as EdgeDeviceClass,
@@ -96,7 +95,7 @@ export const EdgeBootstrapAction = new Action({
       target: token.label,
       metadata: { deviceClass: token.deviceClass, expiresAt: token.expiresAt },
     })
-    return Response.json({ ok: true, data: token }, { status: 201, headers: PRIVATE_JSON })
+    return Response.json({ ok: true, data: token }, { status: 201, headers: scoped.headers })
   },
 })
 
@@ -114,8 +113,10 @@ export const EdgeEnrollAction = new Action({
       publicKeyPem: String(body.publicKeyPem ?? ''),
       challengeSignatureBase64Url: String(body.challengeSignatureBase64Url ?? ''),
     })
-    if (!res.ok)
-      return Response.json({ ok: false, reason: res.reason }, { status: 403, headers: PRIVATE_JSON })
+    if (!res.ok) {
+      const status = res.reason === 'device_id_already_claimed' ? 409 : 403
+      return Response.json({ ok: false, reason: res.reason }, { status, headers: PRIVATE_JSON })
+    }
 
     recordHoldingAudit(res.device.farmId, {
       actor: `device:${res.device.deviceId}`,
@@ -136,32 +137,32 @@ export const EdgeRotateKeyAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-edge-rotate', 30).per('hour')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'edge:ingest')
-    if (!actor)
-      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write')
+    if (!scoped.ok)
+      return scoped.response
 
     const body = getBody(request)
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
+    const { actor, farmId } = scoped
     const deviceId = String(body.deviceId ?? '').trim()
     if (!deviceId)
-      return Response.json({ ok: false, message: 'Provide deviceId.' }, { status: 422, headers: PRIVATE_JSON })
+      return Response.json({ ok: false, message: 'Provide deviceId.' }, { status: 422, headers: scoped.headers })
 
     if (body.revoke === true) {
       const revoked = revokeEdgeDevice(farmId, deviceId)
       if (!revoked)
-        return Response.json({ ok: false, message: 'Device not found.' }, { status: 404, headers: PRIVATE_JSON })
+        return Response.json({ ok: false, message: 'Device not found.' }, { status: 404, headers: scoped.headers })
       recordHoldingAudit(farmId, {
         actor: actor.email ?? 'api',
         action: 'edge.device_revoked',
         target: deviceId,
         outcome: 'warn',
       })
-      return Response.json({ ok: true, data: { deviceId, status: 'revoked' } }, { headers: PRIVATE_JSON })
+      return Response.json({ ok: true, data: { deviceId, status: 'revoked' } }, { headers: scoped.headers })
     }
 
     const rotated = rotateEdgeDeviceKey(farmId, deviceId, String(body.newPublicKeyPem ?? ''), Number(body.graceSeconds ?? 3600))
     if (!rotated.ok)
-      return Response.json({ ok: false, reason: rotated.reason }, { status: 422, headers: PRIVATE_JSON })
+      return Response.json({ ok: false, reason: rotated.reason }, { status: 422, headers: scoped.headers })
 
     recordHoldingAudit(farmId, {
       actor: actor.email ?? 'api',
@@ -169,7 +170,7 @@ export const EdgeRotateKeyAction = new Action({
       target: deviceId,
       metadata: { fingerprintSha256: rotated.device.fingerprintSha256 },
     })
-    return Response.json({ ok: true, data: rotated.device }, { headers: PRIVATE_JSON })
+    return Response.json({ ok: true, data: rotated.device }, { headers: scoped.headers })
   },
 })
 
@@ -193,10 +194,15 @@ export const CspReportSummaryAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('security-csp-summary', 30).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'security:read')
-    if (!actor)
-      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
-    return Response.json({ ok: true, data: { buckets: listCspViolationSummary() } }, { headers: PRIVATE_JSON })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read')
+    if (!scoped.ok)
+      return scoped.response
+    const isAdmin = scoped.actor.userId > 0
+      ? await gates['access-admin']({ id: scoped.actor.userId, email: scoped.actor.email ?? '' })
+      : false
+    if (!isAdmin)
+      return Response.json({ ok: false, message: 'Administrator role required.' }, { status: 403, headers: scoped.headers })
+    return Response.json({ ok: true, data: { buckets: listCspViolationSummary() } }, { headers: scoped.headers })
   },
 })
 

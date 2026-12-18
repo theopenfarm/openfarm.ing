@@ -182,9 +182,16 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
     expect((await FeedRationAction.handle(makeMockRequest({ jsonBody: { cowCount: 70 } }))).status).toBe(200)
     expect((await ObstacleClearanceAction.handle(makeMockRequest({ jsonBody: { lineVoltageKv: 20, lineHeightM: 12, operatingHeightM: 4, horizontalDistanceToLineM: 10 } }))).status).toBe(200)
 
-    const key = createFarmApiKey({ farmId: 1109, userId: 1, label: 'Wave 11 Key', scopes: ['security:read', 'edge:ingest'] })
+    const key = createFarmApiKey({ farmId: 1109, userId: 1, label: 'Wave 11 Key', scopes: ['security:read', 'security:write'] })
     const headers = { Authorization: `Bearer ${key.plaintext}` }
+    // Global kill-switch must require admin RBAC role (rejected with 403 for non-admin / API key).
+    expect((await FeatureKillSwitchUpdateAction.handle(makeMockRequest({ headers, jsonBody: { featureKey: 'night_deterrence', globalKillSwitch: true } }))).status).toBe(403)
     expect((await FeatureKillSwitchUpdateAction.handle(makeMockRequest({ headers, jsonBody: { featureKey: 'night_deterrence', enabled: false } }))).status).toBe(200)
     expect((await FeatureKillSwitchListAction.handle(makeMockRequest({ headers, query: { feature: 'night_deterrence' } }))).status).toBe(200)
+    // Listing all policies must not expose other holdings' overrides.
+    const listRes = await FeatureKillSwitchListAction.handle(makeMockRequest({ headers }))
+    expect(listRes.status).toBe(200)
+    const listJson = await listRes.json() as { data: { policies: Array<Record<string, unknown>> } }
+    expect(listJson.data.policies[0]).not.toHaveProperty('holdingOverrides')
   })
 })

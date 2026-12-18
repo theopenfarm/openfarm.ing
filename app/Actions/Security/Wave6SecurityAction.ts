@@ -241,7 +241,7 @@ export const PortfolioSummaryAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const holdings = await accessibleFarmsFor(Number(farmer.id), farmer.email)
+    const holdings = await accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified)
     const rows = await Promise.all(holdings.map(async (h) => {
       const [fields, detections, sec] = await Promise.all([
         fieldsFor(h.id),

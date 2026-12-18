@@ -1,19 +1,17 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor } from '../../Support/dashboard'
+import { gates } from '../../Gates'
 import { evaluateObstacleClearance } from '../../Support/fleet/obstacle-clearance'
 import { evaluateFeedRationAndMethane } from '../../Support/herding/feed-ration'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import {
   isHoldingFeatureEnabled,
-  listHoldingFeaturePolicies,
+  listHoldingFeaturePoliciesForFarm,
   setHoldingFeaturePolicy,
 } from '../../Support/security/feature-killswitch'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
-import { resolveHoldingApiActor } from '../../Support/session'
-
-const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+import { requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -69,15 +67,15 @@ export const FeatureKillSwitchListAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('security-killswitch-list', 60).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'security:read')
-    if (!actor)
-      return openFarmProblemResponse({ status: 401, code: 'unauthorized', title: 'Authentication required', detail: 'Sign in required.' })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
 
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
+    const { farmId } = scoped
     const featureKey = String(request.get('feature') ?? '').trim()
     if (featureKey)
-      return Response.json({ ok: true, data: isHoldingFeatureEnabled(featureKey, farmId) }, { headers: PRIVATE_JSON })
-    return Response.json({ ok: true, data: { farmId, policies: listHoldingFeaturePolicies() } }, { headers: PRIVATE_JSON })
+      return Response.json({ ok: true, data: isHoldingFeatureEnabled(featureKey, farmId) }, { headers: scoped.headers })
+    return Response.json({ ok: true, data: { farmId, policies: listHoldingFeaturePoliciesForFarm(farmId) } }, { headers: scoped.headers })
   },
 })
 
@@ -90,16 +88,30 @@ export const FeatureKillSwitchUpdateAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-killswitch-update', 30).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'edge:ingest')
-    if (!actor)
-      return openFarmProblemResponse({ status: 401, code: 'unauthorized', title: 'Authentication required', detail: 'Sign in required.' })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
 
     const body = getBody(request)
     const featureKey = String(body.featureKey ?? '').trim()
     if (!featureKey)
       return openFarmProblemResponse({ status: 422, code: 'missing_feature_key', title: 'Missing featureKey', detail: 'Provide featureKey.' })
 
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
+    const { actor, farmId } = scoped
+    if (body.globalKillSwitch !== undefined) {
+      const isAdmin = actor.userId > 0
+        ? await gates['access-admin']({ id: actor.userId, email: actor.email ?? '' })
+        : false
+      if (!isAdmin) {
+        return openFarmProblemResponse({
+          status: 403,
+          code: 'global_kill_switch_admin_only',
+          title: 'Administrator role required',
+          detail: 'Only platform administrators may toggle a global kill-switch.',
+        })
+      }
+    }
+
     const policy = setHoldingFeaturePolicy(featureKey, {
       globalKillSwitch: body.globalKillSwitch !== undefined ? Boolean(body.globalKillSwitch) : undefined,
       holdingId: body.enabled !== undefined ? farmId : undefined,
@@ -112,7 +124,13 @@ export const FeatureKillSwitchUpdateAction = new Action({
       outcome: policy.globalKillSwitch || body.enabled === false ? 'warn' : 'allow',
       metadata: { globalKillSwitch: policy.globalKillSwitch, enabled: body.enabled },
     })
-    return Response.json({ ok: true, data: policy }, { headers: PRIVATE_JSON })
+    const scopedView = {
+      featureKey: policy.featureKey,
+      globalKillSwitch: policy.globalKillSwitch,
+      enabled: policy.globalKillSwitch ? false : (policy.holdingOverrides[String(farmId)] ?? true),
+      updatedAt: policy.updatedAt,
+    }
+    return Response.json({ ok: true, data: scopedView }, { headers: scoped.headers })
   },
 })
 

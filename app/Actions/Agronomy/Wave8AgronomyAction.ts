@@ -11,13 +11,10 @@ import { listHarvestLots, recordHarvestLotEvent, verifyHarvestLot } from '../../
 import { checkFieldEntryClearance, listFieldSprayLockouts, recordFieldSprayLockout } from '../../Support/agronomy/phi-rei-lockout'
 import { evaluateSoilLabReport } from '../../Support/agronomy/soil-lab'
 import { evaluateSpectralPass } from '../../Support/agronomy/spectral-indices'
-import { farmFor } from '../../Support/dashboard'
 import { evaluateLivestockThermalWelfare } from '../../Support/herding/thermal-welfare'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
-import { resolveHoldingApiActor, userFromNativeRequest } from '../../Support/session'
-
-const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+import { requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -131,14 +128,15 @@ export const GroundedBriefingAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-briefing', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:read')
+    if (!scoped.ok)
+      return scoped.response
+
     const body = getBody(request)
-    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
-    const farm = farmer?.id ? await farmFor(Number(farmer.id)) : null
-    const farmId = Number(farm?.id ?? body.farmId ?? 1)
-    const farmName = String(farm?.name ?? body.farmName ?? 'Open Farming Demo Holding')
+    const farmName = String(scoped.farmName ?? body.farmName ?? 'Open Farming Holding')
 
     const data = buildGroundedFarmBriefing({
-      farmId,
+      farmId: scoped.farmId,
       farmName,
       fieldId: Number(body.fieldId ?? 1),
       question: body.question ? String(body.question) : undefined,
@@ -149,7 +147,7 @@ export const GroundedBriefingAction = new Action({
       bbchStage: body.bbchStage !== undefined ? Number(body.bbchStage) : undefined,
       slurryH2sPpm: body.slurryH2sPpm !== undefined ? Number(body.slurryH2sPpm) : undefined,
     })
-    return Response.json({ ok: true, data })
+    return Response.json({ ok: true, data }, { headers: scoped.headers })
   },
 })
 
@@ -160,16 +158,15 @@ export const PhiReiClearanceCheckAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-phi-rei-get', 60).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'fmis:read')
-    if (!actor)
-      return Response.json({ ok: false, message: 'Sign in or provide scoped API key.' }, { status: 401, headers: PRIVATE_JSON })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:read')
+    if (!scoped.ok)
+      return scoped.response
 
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
     const fieldId = Number(request.get('field_id') ?? 1)
     const activity = (request.get('activity') ?? 'livestock_graze') as FieldEntryActivity
-    const clearance = checkFieldEntryClearance(farmId, fieldId, activity)
-    const lockouts = listFieldSprayLockouts(farmId)
-    return Response.json({ ok: true, data: { clearance, lockouts } }, { headers: PRIVATE_JSON })
+    const clearance = checkFieldEntryClearance(scoped.farmId, fieldId, activity)
+    const lockouts = listFieldSprayLockouts(scoped.farmId)
+    return Response.json({ ok: true, data: { clearance, lockouts } }, { headers: scoped.headers })
   },
 })
 
@@ -182,15 +179,15 @@ export const PhiReiLockoutCreateAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('agronomy-phi-rei-create', 40).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'fmis:read')
-    if (!actor)
-      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:write')
+    if (!scoped.ok)
+      return scoped.response
 
     const body = getBody(request)
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
+    const { actor, farmId } = scoped
     const productName = String(body.productName ?? request.get('product_name') ?? '').trim()
     if (!productName)
-      return Response.json({ ok: false, message: 'Provide productName.' }, { status: 422, headers: PRIVATE_JSON })
+      return Response.json({ ok: false, message: 'Provide productName.' }, { status: 422, headers: scoped.headers })
 
     const record = recordFieldSprayLockout({
       farmId,
@@ -209,7 +206,7 @@ export const PhiReiLockoutCreateAction = new Action({
       target: `field:${record.fieldId}`,
       metadata: { productName: record.productName, phiDays: record.phiDays, reiHours: record.reiHours },
     })
-    return Response.json({ ok: true, data: record }, { status: 201, headers: PRIVATE_JSON })
+    return Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
   },
 })
 
@@ -220,16 +217,15 @@ export const HarvestLotListAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-lots-list', 60).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'fmis:read')
-    if (!actor)
-      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:read')
+    if (!scoped.ok)
+      return scoped.response
 
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
     const lotCode = String(request.get('lot_code') ?? '').trim()
     if (lotCode)
-      return Response.json({ ok: true, data: verifyHarvestLot(farmId, lotCode) }, { headers: PRIVATE_JSON })
+      return Response.json({ ok: true, data: verifyHarvestLot(scoped.farmId, lotCode) }, { headers: scoped.headers })
 
-    return Response.json({ ok: true, data: { lots: listHarvestLots(farmId) } }, { headers: PRIVATE_JSON })
+    return Response.json({ ok: true, data: { lots: listHarvestLots(scoped.farmId) } }, { headers: scoped.headers })
   },
 })
 
@@ -242,18 +238,17 @@ export const HarvestLotRecordAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('agronomy-lots-create', 40).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'fmis:read')
-    if (!actor)
-      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:write')
+    if (!scoped.ok)
+      return scoped.response
 
     const body = getBody(request)
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
     const lotCode = String(body.lotCode ?? request.get('lot_code') ?? '').trim()
     if (!lotCode)
-      return Response.json({ ok: false, message: 'Provide lotCode.' }, { status: 422, headers: PRIVATE_JSON })
+      return Response.json({ ok: false, message: 'Provide lotCode.' }, { status: 422, headers: scoped.headers })
 
     const event = recordHarvestLotEvent({
-      farmId,
+      farmId: scoped.farmId,
       lotCode,
       fieldId: Number(body.fieldId ?? request.get('field_id') ?? 1),
       stage: (body.stage ?? request.get('stage') ?? 'harvest') as LotStage,
@@ -265,7 +260,7 @@ export const HarvestLotRecordAction = new Action({
       buyerRef: body.buyerRef ? String(body.buyerRef) : undefined,
       timestampIso: body.timestampIso ? String(body.timestampIso) : undefined,
     })
-    return Response.json({ ok: true, data: event }, { status: 201, headers: PRIVATE_JSON })
+    return Response.json({ ok: true, data: event }, { status: 201, headers: scoped.headers })
   },
 })
 

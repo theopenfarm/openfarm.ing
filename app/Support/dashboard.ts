@@ -160,9 +160,13 @@ export interface AccessibleHolding {
 
 /**
  * Merges holdings directly owned by `userId` with active, non-expired
- * delegated farm team grants matching `email`.
+ * delegated farm team grants matching a verified `email`.
  */
-export async function accessibleFarmsFor(userId: number, email?: string | null): Promise<AccessibleHolding[]> {
+export async function accessibleFarmsFor(
+  userId: number,
+  email?: string | null,
+  emailVerified = false,
+): Promise<AccessibleHolding[]> {
   const owned = await farmsFor(userId)
   const seen = new Set<number>(owned.map(f => f.id))
   const out: AccessibleHolding[] = owned.map(f => ({
@@ -172,7 +176,7 @@ export async function accessibleFarmsFor(userId: number, email?: string | null):
     allowedFieldIds: null,
   }))
 
-  if (!email)
+  if (!email || !emailVerified)
     return out
 
   const grants = listDelegatedGrantsForEmail(email)
@@ -184,7 +188,23 @@ export async function accessibleFarmsFor(userId: number, email?: string | null):
     () => Farm.whereIn('id', delegatedIds).orderBy('id', 'asc').get(),
     [] as any[],
   )
-  const grantByFarm = new Map(grants.map(g => [g.farmId, g]))
+  const roleRank: Record<string, number> = { owner: 5, co_manager: 4, agronomist: 3, night_watch: 2, contractor: 1 }
+  const grantByFarm = new Map<number, { role: string, fieldIds: number[] | null }>()
+  for (const grant of grants) {
+    const existing = grantByFarm.get(grant.farmId)
+    if (!existing) {
+      grantByFarm.set(grant.farmId, {
+        role: grant.role,
+        fieldIds: grant.fieldIds ? [...grant.fieldIds] : null,
+      })
+      continue
+    }
+    const nextRole = (roleRank[grant.role] ?? 0) > (roleRank[existing.role] ?? 0) ? grant.role : existing.role
+    const nextFieldIds = existing.fieldIds === null || grant.fieldIds === null
+      ? null
+      : [...new Set([...existing.fieldIds, ...grant.fieldIds])]
+    grantByFarm.set(grant.farmId, { role: nextRole, fieldIds: nextFieldIds })
+  }
   for (const row of delegatedRows) {
     const fid = Number(row.id)
     const grant = grantByFarm.get(fid)
@@ -210,12 +230,13 @@ export async function evaluateFarmRoleAccess(
   farmId: number,
   permission: string,
   fieldId?: number | null,
+  emailVerified = false,
 ): Promise<{ allowed: boolean, role: string | null, via: 'owner' | 'delegated' | 'denied' }> {
   const ownedIds = await farmIdsFor(userId)
   if (ownedIds.includes(farmId))
     return { allowed: true, role: 'owner', via: 'owner' }
 
-  if (!email)
+  if (!email || !emailVerified)
     return { allowed: false, role: null, via: 'denied' }
 
   const grants = listDelegatedGrantsForEmail(email).filter(g => g.farmId === farmId)

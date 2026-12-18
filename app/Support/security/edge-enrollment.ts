@@ -121,6 +121,10 @@ export function enrollEdgeDevice(
     return { ok: false, reason: 'invalid_public_key_or_signature' }
   }
 
+  const existing = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
+  if (existing && existing.farmId !== boot.farmId)
+    return { ok: false, reason: 'device_id_already_claimed' }
+
   opsKvDelete(BOOT_NS, tokenHash)
 
   const record: EnrolledEdgeDevice = {
@@ -180,10 +184,13 @@ export function verifyEdgeDeviceSignature(
   payload: string,
   signatureBase64Url: string,
   nowMs = Date.now(),
+  expectedFarmId?: number,
 ): { valid: boolean, usedGraceKey?: boolean, reason?: string, device?: EnrolledEdgeDevice } {
   const record = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
   if (!record)
     return { valid: false, reason: 'device_not_found' }
+  if (expectedFarmId !== undefined && record.farmId !== expectedFarmId)
+    return { valid: false, reason: 'device_farm_mismatch' }
   if (record.status !== 'active')
     return { valid: false, reason: 'device_revoked' }
 

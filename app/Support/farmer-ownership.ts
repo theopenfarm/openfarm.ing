@@ -3,8 +3,15 @@ import { listDelegatedGrantsForEmail } from './team/access'
 
 /**
  * Ownership is derived afresh from the server-authenticated caller, merging
- * directly owned holdings with active, non-expired delegated team grants.
+ * directly owned holdings with verified-email, holding-wide owner/co_manager
+ * delegated grants. Restricted roles (agronomist, contractor, night_watch) and
+ * field-scoped grants must go through `evaluateFarmRoleAccess()`.
  */
+function hasVerifiedEmail(user: object): boolean {
+  const u = user as { emailVerified?: unknown, email_verified_at?: unknown }
+  return Boolean(u.emailVerified === true || (typeof u.email_verified_at === 'string' && u.email_verified_at.trim().length > 0))
+}
+
 export async function ownedFarmIds(user: unknown): Promise<number[]> {
   if (!user || typeof user !== 'object' || !('id' in user))
     return []
@@ -28,9 +35,11 @@ export async function ownedFarmIds(user: unknown): Promise<number[]> {
   const email = 'email' in user && typeof (user as { email?: unknown }).email === 'string'
     ? (user as { email: string }).email
     : ''
-  if (email) {
+  if (email && hasVerifiedEmail(user)) {
     for (const grant of listDelegatedGrantsForEmail(email)) {
-      if (Number.isSafeInteger(grant.farmId) && grant.farmId > 0)
+      const isUnrestrictedHoldingManager = (grant.role === 'owner' || grant.role === 'co_manager')
+        && (!grant.fieldIds || grant.fieldIds.length === 0)
+      if (isUnrestrictedHoldingManager && Number.isSafeInteger(grant.farmId) && grant.farmId > 0)
         ids.add(grant.farmId)
     }
   }

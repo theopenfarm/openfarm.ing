@@ -119,8 +119,10 @@ export function hasFarmPermission(
     return false
   if (grant.expiresAt && new Date(grant.expiresAt).getTime() <= now.getTime())
     return false
-  if (grant.fieldIds && fieldId && !grant.fieldIds.includes(fieldId))
-    return false
+  if (grant.fieldIds && grant.fieldIds.length > 0) {
+    if (fieldId === null || fieldId === undefined || !grant.fieldIds.includes(fieldId))
+      return false
+  }
   const perms = FARM_ROLE_PERMISSIONS[grant.role] ?? []
   return perms.includes('*') || perms.includes(permission)
 }

@@ -210,8 +210,20 @@ describe('Wave 7: Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Au
       role: 'co_manager',
       invitedByUserId: 1,
     })
-    const ids = await ownedFarmIds({ id: 999999, email: 'delegated-scope@hof.de' })
+    // Unverified emails must NOT inherit delegated holdings.
+    expect(await ownedFarmIds({ id: 999999, email: 'delegated-scope@hof.de', emailVerified: false })).not.toContain(888)
+    // Verified holding-wide co_manager inherits the holding.
+    const ids = await ownedFarmIds({ id: 999999, email: 'delegated-scope@hof.de', emailVerified: true })
     expect(ids).toContain(888)
+    // Restricted roles (contractor) or field-scoped grants do NOT get unrestricted ownedFarmIds access.
+    grantFarmTeamAccess({
+      farmId: 889,
+      email: 'contractor-only@hof.de',
+      displayName: 'Contractor',
+      role: 'contractor',
+      invitedByUserId: 1,
+    })
+    expect(await ownedFarmIds({ id: 999998, email: 'contractor-only@hof.de', emailVerified: true })).not.toContain(889)
 
     expect(resolveSafeRequestId(new Headers({ 'x-request-id': 'req_valid_123456' }))).toBe('req_valid_123456')
     const rejectedSpaces = resolveSafeRequestId(new Headers({ 'x-request-id': 'bad id with spaces!' }))

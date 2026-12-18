@@ -6,12 +6,9 @@ import { evaluateOrchardFrostPlan } from '../../Support/agronomy/orchard-frost'
 import { computeVariableSeedingPlan } from '../../Support/agronomy/seeding-rate'
 import { evaluateTankMixPlan } from '../../Support/agronomy/tank-mix'
 import { listWaterPermits, recordWaterAbstraction } from '../../Support/agronomy/water-permit'
-import { farmFor } from '../../Support/dashboard'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
-import { resolveHoldingApiActor } from '../../Support/session'
-
-const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+import { requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -119,11 +116,10 @@ export const WaterPermitListAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-water-permit-list', 60).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'fmis:read')
-    if (!actor)
-      return openFarmProblemResponse({ status: 401, code: 'unauthorized', title: 'Authentication required', detail: 'Sign in or pass a scoped fmis:read API key.' })
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
-    return Response.json({ ok: true, data: { permits: listWaterPermits(farmId) } }, { headers: PRIVATE_JSON })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:read', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
+    return Response.json({ ok: true, data: { permits: listWaterPermits(scoped.farmId) } }, { headers: scoped.headers })
   },
 })
 
@@ -136,15 +132,14 @@ export const WaterPermitRecordAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('agronomy-water-permit-record', 40).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'fmis:read')
-    if (!actor)
-      return openFarmProblemResponse({ status: 401, code: 'unauthorized', title: 'Authentication required', detail: 'Sign in or pass a scoped fmis:read API key.' })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:write', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
 
     const body = getBody(request)
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
     const permitId = String(body.permitId ?? 'WELL-01').trim()
     const res = recordWaterAbstraction({
-      farmId,
+      farmId: scoped.farmId,
       permitId,
       sourceName: body.sourceName ? String(body.sourceName) : undefined,
       annualLimitM3: Number(body.annualLimitM3 ?? 25_000),
@@ -158,7 +153,7 @@ export const WaterPermitRecordAction = new Action({
         detail: res.reason ?? 'Quota exceeded.',
       })
     }
-    return Response.json({ ok: true, data: res.permit }, { status: 201, headers: PRIVATE_JSON })
+    return Response.json({ ok: true, data: res.permit }, { status: 201, headers: scoped.headers })
   },
 })
 

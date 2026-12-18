@@ -13,7 +13,7 @@ const pageNoIndex = true
 const railActive = 'portfolio'
 
 const farmer = await session.currentUser()
-const holdings = farmer ? await board.accessibleFarmsFor(Number(farmer.id), farmer.email) : []
+const holdings = farmer ? await board.accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified) : []
 
 const portfolioRows = []
 for (const h of holdings) {

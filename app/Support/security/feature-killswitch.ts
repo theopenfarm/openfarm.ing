@@ -56,8 +56,36 @@ export function isHoldingFeatureEnabled(featureKey: string, holdingId: number, d
   return { enabled: defaultEnabled, reason: 'policy_default' }
 }
 
+export interface ScopedHoldingFeaturePolicy {
+  featureKey: string
+  globalKillSwitch: boolean
+  enabled: boolean
+  hasHoldingOverride: boolean
+  updatedAt: string
+}
+
 export function listHoldingFeaturePolicies(): HoldingFeaturePolicy[] {
   return opsKvList<HoldingFeaturePolicy>(NS).map(item => item.value)
+}
+
+export function listHoldingFeaturePoliciesForFarm(farmId: number): ScopedHoldingFeaturePolicy[] {
+  const hKey = String(farmId)
+  return opsKvList<HoldingFeaturePolicy>(NS).map((item) => {
+    const policy = item.value
+    const hasHoldingOverride = hKey in policy.holdingOverrides
+    const enabled = policy.globalKillSwitch
+      ? false
+      : hasHoldingOverride
+        ? Boolean(policy.holdingOverrides[hKey])
+        : true
+    return {
+      featureKey: policy.featureKey,
+      globalKillSwitch: policy.globalKillSwitch,
+      enabled,
+      hasHoldingOverride,
+      updatedAt: policy.updatedAt,
+    }
+  })
 }
 
 export function evaluateOpenFarmProdPosture(envObj: Record<string, string | undefined> = process.env): {
@@ -66,10 +94,12 @@ export function evaluateOpenFarmProdPosture(envObj: Record<string, string | unde
 } {
   const prod = envObj.APP_ENV === 'production' || envObj.NODE_ENV === 'production'
   const findings: Array<{ severity: 'warning' | 'critical', code: string, message: string }> = []
-  if (prod && String(envObj.APP_DEBUG ?? '').toLowerCase() === 'true')
-    findings.push({ severity: 'critical', code: 'debug_enabled_in_prod', message: 'APP_DEBUG=true in production.' })
+  const debugEnabled = String(envObj.DEBUG ?? '').toLowerCase() === 'true'
+    || String(envObj.APP_DEBUG ?? '').toLowerCase() === 'true'
+  if (prod && debugEnabled)
+    findings.push({ severity: 'critical', code: 'debug_enabled_in_prod', message: 'DEBUG/APP_DEBUG=true in production.' })
   if (prod && (envObj.APP_KEY ?? '').trim().length < 32)
-    findings.push({ severity: 'warning', code: 'short_app_key', message: 'APP_KEY is shorter than 32 chars in production.' })
+    findings.push({ severity: 'critical', code: 'short_app_key', message: 'APP_KEY is missing or shorter than 32 chars in production.' })
   return {
     passed: findings.every(f => f.severity !== 'critical'),
     findings,

@@ -1,15 +1,12 @@
 import type { LivestockDispatchActivity } from '../../Support/herding/veterinary-withdrawal'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor } from '../../Support/dashboard'
 import { planRotationalGrazing } from '../../Support/herding/grazing-planner'
 import { checkVeterinaryDispatchClearance, listVeterinaryTreatments, recordVeterinaryTreatment } from '../../Support/herding/veterinary-withdrawal'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
-import { resolveHoldingApiActor } from '../../Support/session'
-
-const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+import { requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -43,16 +40,15 @@ export const VeterinaryClearanceAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('herding-vet-get', 60).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'fmis:read')
-    if (!actor)
-      return openFarmProblemResponse({ status: 401, code: 'unauthorized', title: 'Authentication required', detail: 'Sign in required.' })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:read', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
 
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
     const herdId = Number(request.get('herd_id') ?? 1)
     const activity = (request.get('activity') ?? 'milk_delivery') as LivestockDispatchActivity
-    const clearance = checkVeterinaryDispatchClearance(farmId, herdId, activity)
-    const treatments = listVeterinaryTreatments(farmId)
-    return Response.json({ ok: true, data: { clearance, treatments } }, { headers: PRIVATE_JSON })
+    const clearance = checkVeterinaryDispatchClearance(scoped.farmId, herdId, activity)
+    const treatments = listVeterinaryTreatments(scoped.farmId)
+    return Response.json({ ok: true, data: { clearance, treatments } }, { headers: scoped.headers })
   },
 })
 
@@ -65,12 +61,12 @@ export const VeterinaryTreatmentRecordAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('herding-vet-create', 40).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'fmis:read')
-    if (!actor)
-      return openFarmProblemResponse({ status: 401, code: 'unauthorized', title: 'Authentication required', detail: 'Sign in required.' })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:write', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
 
     const body = getBody(request)
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
+    const { actor, farmId } = scoped
     const productName = String(body.productName ?? '').trim()
     if (!productName)
       return openFarmProblemResponse({ status: 422, code: 'missing_product', title: 'Missing productName', detail: 'Provide veterinary productName.' })
@@ -95,7 +91,7 @@ export const VeterinaryTreatmentRecordAction = new Action({
       target: `herd:${record.herdId}`,
       metadata: { productName: record.productName, milkWithdrawalDays: record.milkWithdrawalDays, meatWithdrawalDays: record.meatWithdrawalDays },
     })
-    return Response.json({ ok: true, data: record }, { status: 201, headers: PRIVATE_JSON })
+    return Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
   },
 })
 

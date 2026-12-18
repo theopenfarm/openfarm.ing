@@ -238,32 +238,145 @@ export function resolveApiKeyAccess(
 export interface HoldingApiActor {
   userId: number
   email?: string
+  emailVerified?: boolean
   farmId?: number
   apiKeyId?: string
   quotaHeaders: Record<string, string>
+}
+
+export type HoldingApiActorResolution =
+  | { ok: true, actor: HoldingApiActor }
+  | { ok: false, status: 401 | 403 | 429, code: string, reason: string, quotaHeaders: Record<string, string> }
+
+export async function resolveHoldingApiActorResult(
+  request: { headers?: Headers | null } | null | undefined,
+  requiredScope: ApiKeyScope,
+): Promise<HoldingApiActorResolution> {
+  const apiKey = resolveApiKeyAccess(request, requiredScope)
+  if (apiKey.matched) {
+    if (!apiKey.valid || !apiKey.farmId) {
+      const status = (apiKey.status === 429 ? 429 : apiKey.status === 403 ? 403 : 401) as 401 | 403 | 429
+      const code = status === 429 ? 'rate_limit_exceeded' : status === 403 ? 'insufficient_scope' : 'invalid_api_key'
+      return {
+        ok: false,
+        status,
+        code,
+        reason: apiKey.reason ?? 'Invalid API key.',
+        quotaHeaders: apiKey.quotaHeaders,
+      }
+    }
+    return {
+      ok: true,
+      actor: {
+        userId: 0,
+        farmId: apiKey.farmId,
+        apiKeyId: apiKey.keyId,
+        quotaHeaders: apiKey.quotaHeaders,
+      },
+    }
+  }
+  const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+  if (!farmer?.id) {
+    return {
+      ok: false,
+      status: 401,
+      code: 'unauthorized',
+      reason: 'Sign in required.',
+      quotaHeaders: {},
+    }
+  }
+  return {
+    ok: true,
+    actor: {
+      userId: Number(farmer.id),
+      email: farmer.email,
+      emailVerified: farmer.emailVerified,
+      quotaHeaders: {},
+    },
+  }
 }
 
 export async function resolveHoldingApiActor(
   request: { headers?: Headers | null } | null | undefined,
   requiredScope: ApiKeyScope,
 ): Promise<HoldingApiActor | null> {
-  const apiKey = resolveApiKeyAccess(request, requiredScope)
-  if (apiKey.matched) {
-    if (!apiKey.valid || !apiKey.farmId)
-      return null
+  const res = await resolveHoldingApiActorResult(request, requiredScope)
+  return res.ok ? res.actor : null
+}
+
+/**
+ * Resolves both the authenticated actor (scoped API key or signed-in farmer)
+ * AND a verified holding `farmId` with zero fallback to holding `#1`.
+ * Preserves HTTP 429 quota headers and 403 scope/no-holding errors.
+ */
+export async function requireScopedHolding(
+  request: { headers?: Headers | null, get?: (key: string) => unknown } | null | undefined,
+  requiredScope: ApiKeyScope,
+  options?: { requestedFarmId?: number | null, problemJson?: boolean },
+): Promise<
+  | { ok: true, actor: HoldingApiActor, farmId: number, farmName?: string, headers: Record<string, string> }
+  | { ok: false, response: Response }
+> {
+  const privateHeaders: Record<string, string> = {
+    'Cache-Control': 'private, no-store',
+    'Vary': 'Cookie, Authorization',
+  }
+
+  const resolved = await resolveHoldingApiActorResult(request, requiredScope)
+  if (!resolved.ok) {
+    const headers = { ...privateHeaders, ...resolved.quotaHeaders }
+    if (options?.problemJson) {
+      return {
+        ok: false,
+        response: new Response(JSON.stringify({
+          type: `https://openfarm.ing/problems/${resolved.code}`,
+          title: resolved.status === 429 ? 'Rate limit exceeded' : resolved.status === 403 ? 'Forbidden' : 'Authentication required',
+          status: resolved.status,
+          detail: resolved.reason,
+          code: resolved.code,
+        }), {
+          status: resolved.status,
+          headers: { ...headers, 'Content-Type': 'application/problem+json; charset=utf-8' },
+        }),
+      }
+    }
     return {
-      userId: 0,
-      farmId: apiKey.farmId,
-      apiKeyId: apiKey.keyId,
-      quotaHeaders: apiKey.quotaHeaders,
+      ok: false,
+      response: Response.json({ ok: false, code: resolved.code, message: resolved.reason }, { status: resolved.status, headers }),
     }
   }
-  const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
-  if (!farmer?.id)
-    return null
-  return {
-    userId: Number(farmer.id),
-    email: farmer.email,
-    quotaHeaders: {},
+
+  const actor = resolved.actor
+  const headers = { ...privateHeaders, ...actor.quotaHeaders }
+  if (actor.farmId && Number.isSafeInteger(actor.farmId) && actor.farmId > 0) {
+    return { ok: true, actor, farmId: actor.farmId, headers }
   }
+
+  const { farmFor } = await import('./dashboard')
+  const farm = await farmFor(actor.userId, options?.requestedFarmId)
+  const farmId = farm?.id ? Number(farm.id) : 0
+  if (!Number.isSafeInteger(farmId) || farmId <= 0) {
+    const detail = 'No holding is associated with this account.'
+    if (options?.problemJson) {
+      return {
+        ok: false,
+        response: new Response(JSON.stringify({
+          type: 'https://openfarm.ing/problems/no_holding',
+          title: 'Holding required',
+          status: 403,
+          detail,
+          code: 'no_holding',
+        }), {
+          status: 403,
+          headers: { ...headers, 'Content-Type': 'application/problem+json; charset=utf-8' },
+        }),
+      }
+    }
+    return {
+      ok: false,
+      response: Response.json({ ok: false, code: 'no_holding', message: detail }, { status: 403, headers }),
+    }
+  }
+
+  return { ok: true, actor, farmId, farmName: farm?.name, headers }
 }

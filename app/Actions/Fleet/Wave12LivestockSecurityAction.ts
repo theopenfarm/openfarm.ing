@@ -1,15 +1,12 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor } from '../../Support/dashboard'
 import { evaluateDroneNoiseBudget } from '../../Support/fleet/noise-budget'
 import { evaluateAquaculturePond } from '../../Support/herding/aquaculture-pond'
 import { evaluateLivestockTransport } from '../../Support/herding/livestock-transport'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { listHoldingCanaries, mintHoldingCanaryToken, verifyDockMtlsPin } from '../../Support/security/canary-mtls'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
-import { resolveHoldingApiActor } from '../../Support/session'
-
-const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+import { requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -82,11 +79,10 @@ export const CanaryListAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('security-canary-list', 60).per('minute')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'security:read')
-    if (!actor)
-      return openFarmProblemResponse({ status: 401, code: 'unauthorized', title: 'Authentication required', detail: 'Sign in required.' })
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
-    return Response.json({ ok: true, data: { canaries: listHoldingCanaries(farmId) } }, { headers: PRIVATE_JSON })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
+    return Response.json({ ok: true, data: { canaries: listHoldingCanaries(scoped.farmId) } }, { headers: scoped.headers })
   },
 })
 
@@ -99,14 +95,13 @@ export const CanaryMintAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-canary-mint', 20).per('hour')
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'edge:ingest')
-    if (!actor)
-      return openFarmProblemResponse({ status: 401, code: 'unauthorized', title: 'Authentication required', detail: 'Sign in required.' })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
 
     const body = getBody(request)
-    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
-    const minted = mintHoldingCanaryToken(farmId, String(body.placementLabel ?? 'Offsite backup decoy'))
-    return Response.json({ ok: true, data: minted }, { status: 201, headers: PRIVATE_JSON })
+    const minted = mintHoldingCanaryToken(scoped.farmId, String(body.placementLabel ?? 'Offsite backup decoy'))
+    return Response.json({ ok: true, data: minted }, { status: 201, headers: scoped.headers })
   },
 })
 

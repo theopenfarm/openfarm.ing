@@ -9,10 +9,13 @@ import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
 export const API_KEY_SCOPES = [
   'edge:ingest',
   'fmis:read',
+  'fmis:write',
   'prescriptions:read',
   'security:read',
+  'security:write',
   'calendar:read',
   'fleet:read',
+  'fleet:write',
 ] as const
 
 export type ApiKeyScope = typeof API_KEY_SCOPES[number]
@@ -171,8 +174,12 @@ export function verifyFarmApiKey(
       if (!key.scopes.includes(requiredScope))
         return { valid: false, reason: `API key lacks required scope "${requiredScope}".` }
 
-      key.lastUsedAt = now.toISOString()
-      saveFarmKeys(key.farmId, list)
+      const nowIso = now.toISOString()
+      const lastUsedMs = key.lastUsedAt ? Date.parse(key.lastUsedAt) : 0
+      if (!Number.isFinite(lastUsedMs) || now.getTime() - lastUsedMs >= 60_000) {
+        key.lastUsedAt = nowIso
+        saveFarmKeys(key.farmId, list)
+      }
       return { valid: true, farmId: key.farmId, keyId: key.id, usedPreviousKey: previous }
     }
   }

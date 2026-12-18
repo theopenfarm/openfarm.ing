@@ -181,7 +181,7 @@ describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture
     expect(badMtls.status).toBe(403)
     expect(badMtls.headers.get('content-type')).toContain('application/problem+json')
 
-    const key = createFarmApiKey({ farmId: 1209, userId: 1, label: 'Wave 12 Key', scopes: ['security:read', 'edge:ingest'] })
+    const key = createFarmApiKey({ farmId: 1209, userId: 1, label: 'Wave 12 Key', scopes: ['security:read', 'security:write'] })
     const headers = { Authorization: `Bearer ${key.plaintext}` }
     expect((await CanaryMintAction.handle(makeMockRequest({ headers, jsonBody: { placementLabel: 'Decoy' } }))).status).toBe(201)
     expect((await CanaryListAction.handle(makeMockRequest({ headers }))).status).toBe(200)

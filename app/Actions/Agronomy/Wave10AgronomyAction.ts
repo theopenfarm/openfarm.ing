@@ -6,9 +6,8 @@ import { evaluateCropRotation } from '../../Support/agronomy/crop-rotation'
 import { calculateGrainDrying } from '../../Support/agronomy/grain-drying'
 import { evaluateSilageAndBiogas } from '../../Support/agronomy/silage-biogas'
 import { evaluateSlurrySpreadingGate } from '../../Support/agronomy/slurry-spreading'
-import { farmFor } from '../../Support/dashboard'
 import { evaluateDairyTankPickup } from '../../Support/herding/dairy-tank'
-import { resolveHoldingApiActor } from '../../Support/session'
+import { requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -110,12 +109,13 @@ export const DairyTankPickupAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('herding-dairy-tank', 60).per('minute')
-    const body = getBody(request)
-    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'fmis:read')
-    const farmId = actor?.farmId ?? (actor?.userId ? Number((await farmFor(actor.userId))?.id ?? 1) : Number(body.farmId ?? 1))
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:read', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
 
+    const body = getBody(request)
     const data = evaluateDairyTankPickup({
-      farmId,
+      farmId: scoped.farmId,
       herdId: Number(body.herdId ?? 1),
       tankId: body.tankId ? String(body.tankId) : undefined,
       volumeLiters: Number(body.volumeLiters ?? 4800),
@@ -126,7 +126,7 @@ export const DairyTankPickupAction = new Action({
       freezingPointC: body.freezingPointC !== undefined ? Number(body.freezingPointC) : -0.522,
       checkedAtIso: body.checkedAtIso ? String(body.checkedAtIso) : undefined,
     })
-    return Response.json({ ok: true, data })
+    return Response.json({ ok: true, data }, { headers: scoped.headers })
   },
 })
 

@@ -345,18 +345,34 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
     expect((await SpectralPassAction.handle(makeMockRequest({ jsonBody: { red: 0.08, nir: 0.45 } }))).status).toBe(200)
     expect((await DamageClaimAction.handle(makeMockRequest({ jsonBody: { areaHectares: 2.5, severityPct: 70 } }))).status).toBe(200)
     expect((await ThermalWelfareAction.handle(makeMockRequest({ jsonBody: { ambientTempC: 29, relativeHumidityPct: 68 } }))).status).toBe(200)
-    expect((await GroundedBriefingAction.handle(makeMockRequest({ jsonBody: { ambientTempC: 20, relativeHumidityPct: 60 } }))).status).toBe(200)
+    // GroundedBriefingAction requires authentication (no unauthenticated body.farmId IDOR).
+    expect((await GroundedBriefingAction.handle(makeMockRequest({ jsonBody: { farmId: 1, ambientTempC: 20, relativeHumidityPct: 60 } }))).status).toBe(401)
     expect((await BatteryLifecycleAction.handle(makeMockRequest({ jsonBody: { nominalWh: 222 } }))).status).toBe(200)
     expect((await StorageHazardEvaluateAction.handle(makeMockRequest({ jsonBody: { facilityKind: 'slurry_pit', h2sPpm: 12 } }))).status).toBe(200)
     expect((await CspReportIngestAction.handle(makeMockRequest({ jsonBody: { 'csp-report': { 'effective-directive': 'img-src', 'blocked-uri': 'https://bad.example/a.png' } } }))).status).toBe(202)
+
+    const readOnlyKey = createFarmApiKey({
+      farmId: 809,
+      userId: 1,
+      label: 'Wave 8 Read-Only Key',
+      scopes: ['fmis:read', 'fleet:read', 'security:read'],
+    })
+    const readOnlyHeaders = { Authorization: `Bearer ${readOnlyKey.plaintext}` }
+    // Read-only keys must be rejected with 403 on write endpoints.
+    expect((await PhiReiLockoutCreateAction.handle(makeMockRequest({ headers: readOnlyHeaders, jsonBody: { fieldId: 3, productName: 'Azoxystrobin' } }))).status).toBe(403)
+    expect((await ContractorTicketCreateAction.handle(makeMockRequest({ headers: readOnlyHeaders, jsonBody: { contractorName: 'MR' } }))).status).toBe(403)
+    expect((await EdgeBootstrapAction.handle(makeMockRequest({ headers: readOnlyHeaders, jsonBody: { label: 'Dock' } }))).status).toBe(403)
+    // Global CSP summary requires admin RBAC role (API keys / non-admin farmers get 403).
+    expect((await CspReportSummaryAction.handle(makeMockRequest({ headers: readOnlyHeaders }))).status).toBe(403)
 
     const key = createFarmApiKey({
       farmId: 809,
       userId: 1,
       label: 'Wave 8 E2E Key',
-      scopes: ['fmis:read', 'fleet:read', 'security:read', 'edge:ingest'],
+      scopes: ['fmis:read', 'fmis:write', 'fleet:read', 'fleet:write', 'security:read', 'security:write', 'edge:ingest'],
     })
     const authHeaders = { Authorization: `Bearer ${key.plaintext}` }
+    expect((await GroundedBriefingAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { ambientTempC: 20, relativeHumidityPct: 60 } }))).status).toBe(200)
 
     expect((await PhiReiLockoutCreateAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { fieldId: 3, productName: 'Azoxystrobin', phiDays: 14 } }))).status).toBe(201)
     expect((await PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders, query: { field_id: 3 } }))).status).toBe(200)
@@ -383,8 +399,19 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
         challengeSignatureBase64Url: signEdgeEnrollmentChallenge(bootJson.data.token, 'dock-e2e-1', priv),
       },
     }))).status).toBe(201)
+    // Cross-tenant hijack of an already-enrolled deviceId must fail with 409 Conflict.
+    const otherKey = createFarmApiKey({ farmId: 810, userId: 2, label: 'Other Farm', scopes: ['security:write'] })
+    const otherBootRes = await EdgeBootstrapAction.handle(makeMockRequest({ headers: { Authorization: `Bearer ${otherKey.plaintext}` }, jsonBody: { deviceClass: 'dock_v2', label: 'Hijack' } }))
+    const otherBootJson = await otherBootRes.json() as { data: { token: string } }
+    expect((await EdgeEnrollAction.handle(makeMockRequest({
+      jsonBody: {
+        bootstrapToken: otherBootJson.data.token,
+        deviceId: 'dock-e2e-1',
+        publicKeyPem: pub,
+        challengeSignatureBase64Url: signEdgeEnrollmentChallenge(otherBootJson.data.token, 'dock-e2e-1', priv),
+      },
+    }))).status).toBe(409)
     expect((await EdgeDevicesListAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(200)
     expect((await EdgeRotateKeyAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { deviceId: 'dock-e2e-1', revoke: true } }))).status).toBe(200)
-    expect((await CspReportSummaryAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(200)
   })
 })
