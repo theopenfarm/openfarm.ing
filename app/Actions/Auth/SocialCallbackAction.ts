@@ -6,6 +6,7 @@ import {
   createTwoFactorChallenge,
   getTwoFactorState,
   passkeySignInRequired,
+  shouldSecureAuthCookie,
 } from '@stacksjs/auth'
 import User from '@stacksjs/defaults/app/Models/User.ts'
 import { dispatch } from '@stacksjs/events'
@@ -85,6 +86,10 @@ export default new Action({
 
     const name = supportedProvider(String(request.getParam('provider') ?? ''))
     if (!name)
+      return seeOther('/login?e=failed', request)
+
+    const method = String(request.method || 'GET').toUpperCase()
+    if ((name === 'apple' && method !== 'POST') || (name === 'google' && method !== 'GET'))
       return seeOther('/login?e=failed', request)
 
     const provider = providerFor(name)
@@ -198,10 +203,14 @@ export default new Action({
     }
 
     const accountId = Number(account.id)
+    // Always enforce passkey-only policy BEFORE issuing a 2FA challenge.
+    if (await passkeySignInRequired(accountId))
+      return failed('passkey')
+
     const { enabled: twoFactorEnabled } = await getTwoFactorState(accountId)
     if (twoFactorEnabled) {
       const challengeToken = await createTwoFactorChallenge(accountId)
-      const secure = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production' ? '; Secure' : ''
+      const secure = shouldSecureAuthCookie() ? '; Secure' : ''
       const headers = new Headers({
         'Location': localizedLocation('/login?e=2fa', request),
         'Cache-Control': 'private, no-store',
@@ -215,9 +224,6 @@ export default new Action({
         headers.append('Set-Cookie', clearNonceCookie(name))
       return new Response(null, { status: 303, headers })
     }
-
-    if (await passkeySignInRequired(accountId))
-      return failed('passkey')
 
     const result = await Auth.loginUsingId(accountId)
     if (!result)

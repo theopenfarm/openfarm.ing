@@ -1,9 +1,9 @@
 import type { DeterrenceSpecies, ProtectedSpeciesRule, QuietZoneSector } from './deterrence'
 import type { AuthorizedPresenceRecord, SensorTriggerSignal, SiteWeatherSnapshot } from './fusion'
 import type { SecurityMode } from './modes'
+import { randomUUID } from 'node:crypto'
 import { db } from '@stacksjs/database'
-import { createHmac } from 'node:crypto'
-import { env } from '@stacksjs/env'
+import { dispatch } from '@stacksjs/events'
 import { validateOutboundWebhookUrl } from '../integrations/webhooks'
 import { log } from '@stacksjs/logging'
 import AuthorizedPresence from '../../Models/AuthorizedPresence'
@@ -16,6 +16,7 @@ import { planNonLethalResponse } from './deterrence'
 import { fuseSecurityTriggers } from './fusion'
 import { isValidSecurityMode, resolveSecurityMode, SECURITY_MODE_LIST } from './modes'
 import { recordHoldingAudit } from './holding-audit'
+import { requireAppKeyMaterial } from './key-material'
 import {
   buildSecurityEvidenceManifest,
   canonicalJson,
@@ -53,14 +54,7 @@ function safeJsonArray<T = Record<string, unknown>>(raw: unknown): T[] {
 }
 
 function signingSecret(): string {
-  const configured = String(env.APP_KEY ?? process.env.APP_KEY ?? '').trim()
-  const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
-  if (configured.length < 16) {
-    if (isProd)
-      throw new Error('APP_KEY (>= 16 chars) is required in production to sign security evidence manifests.')
-    return createHmac('sha256', 'openfarming-dev-evidence-key').update('evidence:v1').digest('hex')
-  }
-  return createHmac('sha256', configured).update('openfarming:evidence:v1').digest('hex')
+  return requireAppKeyMaterial('openfarming:evidence:v1').toString('hex')
 }
 
 function isFutureIso(value: unknown, now: Date): boolean {
@@ -276,19 +270,30 @@ export async function setSecurityMode(farmId: number, mode: string, ruralWatchOp
 
   const defaultBoundary = [[0.08, 0.08], [0.92, 0.08], [0.92, 0.92], [0.08, 0.92]]
   const digest = computeZoneDigest({ propertyBoundary: defaultBoundary, privacyMasks: [], quietZones: [] })
-  await PerimeterZone.create({
-    farm_id: farmId,
-    name: 'Holding perimeter',
-    security_mode: mode,
-    property_boundary: JSON.stringify(defaultBoundary),
-    privacy_masks: '[]',
-    quiet_zones: '[]',
-    human_standoff_m: 30,
-    human_standoff_agl_m: 35,
-    retention_hours: 72,
-    zone_digest_sha256: digest,
-    rural_watch_opt_in: Boolean(ruralWatchOptIn),
-  } as any)
+  try {
+    await PerimeterZone.create({
+      farm_id: farmId,
+      name: 'Holding perimeter',
+      security_mode: mode,
+      property_boundary: JSON.stringify(defaultBoundary),
+      privacy_masks: '[]',
+      quiet_zones: '[]',
+      human_standoff_m: 30,
+      human_standoff_agl_m: 35,
+      retention_hours: 72,
+      zone_digest_sha256: digest,
+      rural_watch_opt_in: Boolean(ruralWatchOptIn),
+    } as any)
+  }
+  catch {
+    const raced = await PerimeterZone.where('farm_id', farmId).orderBy('id', 'asc').first() as any
+    if (raced?.id) {
+      const patch: Record<string, unknown> = { security_mode: mode }
+      if (typeof ruralWatchOptIn === 'boolean')
+        patch.rural_watch_opt_in = ruralWatchOptIn
+      await PerimeterZone.where('id', Number(raced.id)).where('farm_id', farmId).update(patch as any)
+    }
+  }
 
   return { ok: true as const, mode }
 }
@@ -369,13 +374,14 @@ export async function ingestSecurityTriggers(
   const retentionHours = decision.suppressed ? 24 : Number(zoneRow?.retention_hours ?? 72)
   const retentionExpiresAt = computeSecurityRetentionExpiry(now, retentionHours)
 
+  const boundedSignals = input.signals.slice(0, 32)
   const recordPayload = {
     farmId,
     threatKind: decision.threatKind,
     subject: decision.subject,
     severity: decision.severity,
-    zoneLabel: input.signals[0]!.zoneLabel,
-    triggers: input.signals,
+    zoneLabel: boundedSignals[0]!.zoneLabel.slice(0, 120),
+    triggers: boundedSignals,
     deterrence: deterrence ? { cue: deterrence.selectedCue, standoffM: deterrence.minHorizontalStandoffM, observationOnly: deterrence.observationOnly } : null,
   }
 
@@ -393,6 +399,7 @@ export async function ingestSecurityTriggers(
     const evidenceSha256 = computeIncidentChainHash(prevHash, recordPayload, now.toISOString())
 
     const values = {
+      uuid: randomUUID(),
       farm_id: farmId,
       field_id: input.fieldId ?? null,
       threat_kind: decision.threatKind,
@@ -401,9 +408,9 @@ export async function ingestSecurityTriggers(
       escalation_tier: decision.escalationTier,
       confidence: decision.fusedConfidence,
       status: decision.suppressed ? 'suppressed' : 'open',
-      zone_label: input.signals[0]!.zoneLabel.slice(0, 120),
+      zone_label: boundedSignals[0]!.zoneLabel.slice(0, 120),
       verification_platform: decision.verificationPlatform,
-      fused_triggers: JSON.stringify(input.signals.slice(0, 32)),
+      fused_triggers: JSON.stringify(boundedSignals),
       response_log: JSON.stringify([
         {
           at: now.toISOString(),
@@ -436,15 +443,21 @@ export async function ingestSecurityTriggers(
         .returningAll()
         .executeTakeFirst()
       if (inserted)
-        return inserted
+        return { row: inserted, viaTrx: true }
     }
-    return await SecurityIncident.create(values as any)
+    const created = await SecurityIncident.create(values as any)
+    return { row: created, viaTrx: false }
   }
 
   // Wrap prev_hash read + insert inside a transaction passing `trx` so concurrent ingests cannot fork the hash chain.
-  const incident = typeof (db as any).transaction === 'function'
+  const writeResult = typeof (db as any).transaction === 'function'
     ? await (db as any).transaction(async (trx: any) => writeChainedIncident(trx))
     : await writeChainedIncident()
+  const incident = writeResult.row
+
+  if (writeResult.viaTrx && incident) {
+    void Promise.resolve(dispatch('securityincident:created', incident)).catch(() => {})
+  }
 
   return {
     ok: true as const,
@@ -583,6 +596,14 @@ export async function setIncidentLegalHold(
 
   if (!updatedRow)
     return { ok: false as const, status: 409, error: 'Cannot update legal hold because incident media was concurrently purged.' }
+
+  void Promise.resolve(dispatch('securityincident:updated', {
+    ...row,
+    legal_hold: legalHold,
+    legal_hold_case_ref: legalHold ? cleanRef : '',
+    legal_hold_by: legalHold ? actorId : null,
+    updated_at: now.toISOString(),
+  })).catch(() => {})
 
   try {
     recordHoldingAudit(Number(row.farm_id), {
@@ -726,14 +747,23 @@ export async function updateSecurityPermit(
     gdpr_signage_verified_at: input.gdprSignageVerified ? now.toISOString() : (existing?.gdpr_signage_verified_at ?? null),
     dpia_completed_at: input.dpiaCompleted ? now.toISOString() : (existing?.dpia_completed_at ?? null),
     control_room_provider: String(input.controlRoomProvider ?? existing?.control_room_provider ?? '').trim().slice(0, 160),
-    control_room_webhook_url: webhook || String(existing?.control_room_webhook_url ?? ''),
+    control_room_webhook_url: input.controlRoomWebhookUrl !== undefined ? webhook : String(existing?.control_room_webhook_url ?? ''),
     auto_escalate_seconds: Math.min(600, Math.max(30, Math.round(Number(input.autoEscalateSeconds ?? existing?.auto_escalate_seconds ?? 90)))),
   }
 
-  if (existing?.id)
+  if (existing?.id) {
     await SecurityPermit.where('id', Number(existing.id)).where('farm_id', farmId).update(patch as any)
-  else
-    await SecurityPermit.create(patch as any)
+  }
+  else {
+    try {
+      await SecurityPermit.create(patch as any)
+    }
+    catch {
+      const raced = await SecurityPermit.where('farm_id', farmId).orderBy('id', 'asc').first() as any
+      if (raced?.id)
+        await SecurityPermit.where('id', Number(raced.id)).where('farm_id', farmId).update(patch as any)
+    }
+  }
 
   return { ok: true as const }
 }
@@ -745,11 +775,11 @@ export async function updateSecurityPermit(
 export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged: number, skippedLegalHold: number }> {
   const nowIso = now.toISOString()
   const skippedRows = await safely(
-    () => SecurityIncident.whereNull('purged_at').where('legal_hold', true).where('retention_expires_at', '<=', nowIso).limit(200).get() as unknown as Promise<any[]>,
+    () => SecurityIncident.whereNull('purged_at').where('legal_hold', true).whereNotNull('retention_expires_at').where('retention_expires_at', '>', '').where('retention_expires_at', '<=', nowIso).limit(200).get() as unknown as Promise<any[]>,
     [],
   )
   const rows = await safely(
-    () => SecurityIncident.whereNull('purged_at').where('legal_hold', false).where('retention_expires_at', '<=', nowIso).limit(200).get() as unknown as Promise<any[]>,
+    () => SecurityIncident.whereNull('purged_at').where('legal_hold', false).whereNotNull('retention_expires_at').where('retention_expires_at', '>', '').where('retention_expires_at', '<=', nowIso).limit(200).get() as unknown as Promise<any[]>,
     [],
   )
   let purged = 0
@@ -782,8 +812,10 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
         .where('purged_at', 'is', null)
         .returning(['id'])
         .executeTakeFirst()
-      if (claimed)
+      if (claimed) {
         purged++
+        void Promise.resolve(dispatch('securityincident:updated', { ...row, purged_at: nowIso, updated_at: nowIso })).catch(() => {})
+      }
     }
     else {
       await SecurityIncident.where('id', Number(row.id)).where('farm_id', Number(row.farm_id)).where('legal_hold', false).whereNull('purged_at').update({
@@ -804,33 +836,58 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
  * and simultaneous multi-sensor comms drops during armed windows (possible jamming).
  */
 export async function checkSensorHeartbeats(now = new Date(), staleMinutes = 15): Promise<{ flaggedOffline: number, jammingAlerts: number }> {
-  const cutoffIso = new Date(now.getTime() - staleMinutes * 60_000).toISOString()
+  const cutoffMs = now.getTime() - staleMinutes * 60_000
   const sensors = await safely(
-    () => SecuritySensor.where('status', 'online').where('last_heartbeat_at', '<=', cutoffIso).get() as unknown as Promise<any[]>,
+    () => SecuritySensor.where('status', 'online').get() as unknown as Promise<any[]>,
     [],
   )
-  const cutoffMs = now.getTime() - staleMinutes * 60_000
   const droppedByFarm = new Map<number, any[]>()
-  let flaggedOffline = 0
+  const staleSensorIds: number[] = []
 
   for (const sensor of sensors) {
-    if (!sensor.last_heartbeat_at)
-      continue
-    const seen = new Date(String(sensor.last_heartbeat_at)).getTime()
-    if (!Number.isFinite(seen) || seen > cutoffMs)
+    const rawHb = sensor.last_heartbeat_at ? String(sensor.last_heartbeat_at).trim() : ''
+    let isStale = false
+    if (rawHb) {
+      const seen = Date.parse(rawHb)
+      isStale = !Number.isFinite(seen) || seen <= cutoffMs
+    }
+    else {
+      const createdAt = sensor.created_at ? Date.parse(String(sensor.created_at)) : Number.NaN
+      isStale = Number.isFinite(createdAt) && createdAt <= cutoffMs
+    }
+    if (!isStale)
       continue
 
-    await SecuritySensor.where('id', Number(sensor.id)).update({ status: 'offline' } as any)
-    flaggedOffline++
+    staleSensorIds.push(Number(sensor.id))
     const farmId = Number(sensor.farm_id)
     droppedByFarm.set(farmId, [...(droppedByFarm.get(farmId) ?? []), sensor])
   }
 
+  if (staleSensorIds.length > 0) {
+    for (let i = 0; i < staleSensorIds.length; i += 200) {
+      const chunk = staleSensorIds.slice(i, i + 200)
+      await SecuritySensor.whereIn('id', chunk).update({ status: 'offline' } as any)
+    }
+  }
+
+  const flaggedOffline = staleSensorIds.length
+  const jammingFarmIds = [...droppedByFarm.entries()].filter(([, list]) => list.length >= 2).map(([fid]) => fid)
+  const zoneByFarm = new Map<number, any>()
+  if (jammingFarmIds.length > 0) {
+    const zones = await safely(
+      () => PerimeterZone.whereIn('farm_id', jammingFarmIds).get() as unknown as Promise<any[]>,
+      [],
+    )
+    for (const z of zones) {
+      if (!zoneByFarm.has(Number(z.farm_id)))
+        zoneByFarm.set(Number(z.farm_id), z)
+    }
+  }
+
   let jammingAlerts = 0
-  for (const [farmId, dropped] of droppedByFarm.entries()) {
-    if (dropped.length < 2)
-      continue
-    const zone = await safely(() => PerimeterZone.where('farm_id', farmId).first() as unknown as Promise<any>, null)
+  for (const farmId of jammingFarmIds) {
+    const dropped = droppedByFarm.get(farmId) ?? []
+    const zone = zoneByFarm.get(farmId) ?? null
     const mode = resolveSecurityMode(zone?.security_mode).id
     if (mode === 'working_day')
       continue

@@ -129,7 +129,7 @@ export default new Job({
               html: digest.html,
             })
             sentCount += 1
-            opsKvSet('digest:sent', idempotencyKey, { sentAt: new Date().toISOString() }, 6 * 86_400_000)
+            opsKvSet('digest:sent', idempotencyKey, { sentAt: new Date().toISOString() }, 6 * 86_400)
           }
           catch (err) {
             failedCount += 1
@@ -137,7 +137,7 @@ export default new Job({
           }
         }
         else {
-          opsKvSet('digest:sent', idempotencyKey, { sentAt: new Date().toISOString() }, 6 * 86_400_000)
+          opsKvSet('digest:sent', idempotencyKey, { sentAt: new Date().toISOString() }, 6 * 86_400)
           log.info(`[digest] composed weekly digest "${digest.subject}"`)
         }
       }
@@ -149,7 +149,7 @@ export default new Job({
 
     recordScheduledJobHeartbeat(
       'SendWeeklyHoldingDigest',
-      failedCount > 0 && composedCount === 0 ? 'failed' : 'ok',
+      failedCount > 0 ? 'failed' : 'ok',
       `${composedCount} composed, ${sentCount} sent, ${failedCount} failed`,
     )
     return { composedCount, sentCount, failedCount }

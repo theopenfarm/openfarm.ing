@@ -5,32 +5,42 @@ import { rateLimit } from '@stacksjs/router'
 import { farmFor, requestedFarmIdFromUrl } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { listHoldingAudit, recordHoldingAudit, verifyHoldingAuditChain } from '../../Support/security/holding-audit'
 import { allSessionTokensFromRequest, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
-async function resolveCurrentTokenId(tokens: string[]): Promise<number | undefined> {
+async function resolveVerifiedCurrentTokenId(
+  activeTokens: Array<{ id?: number | string, revoked?: boolean }>,
+  requestTokens: string[],
+): Promise<number | undefined> {
+  const isOwnedActive = (id: number): boolean =>
+    Number.isSafeInteger(id)
+    && id > 0
+    && activeTokens.some(t => Number(t.id) === id && !t.revoked)
+
   try {
     const active = await Auth.currentAccessToken()
-    if (active?.id && Number.isSafeInteger(Number(active.id)))
-      return Number(active.id)
+    const activeId = Number(active?.id)
+    if (isOwnedActive(activeId))
+      return activeId
   }
   catch {}
 
-  for (const raw of tokens) {
+  const authInternal = Auth as unknown as {
+    parseToken?: (token: string) => { plainToken: string, encryptedId: string } | null
+    decryptTokenId?: (encryptedId: string) => Promise<string | null>
+  }
+  for (const raw of requestTokens) {
     try {
-      const authInternal = Auth as unknown as {
-        parseToken?: (token: string) => { plainToken: string, encryptedId: string } | null
-        decryptTokenId?: (encryptedId: string) => Promise<string | null>
-      }
       const parsed = authInternal.parseToken?.(raw)
       if (!parsed?.encryptedId)
         continue
       const decrypted = await authInternal.decryptTokenId?.(parsed.encryptedId)
       const numericId = Number(decrypted)
-      if (Number.isSafeInteger(numericId) && numericId > 0)
+      if (isOwnedActive(numericId))
         return numericId
     }
     catch {}
@@ -87,13 +97,14 @@ export const RevokeOtherSessionsAction = new Action({
     try {
       const before = await Auth.tokens(userId)
       const activeBefore = before.filter(t => !t.revoked).length
-      const exceptTokenId = await resolveCurrentTokenId(currentTokens)
+      const exceptTokenId = await resolveVerifiedCurrentTokenId(before as Array<{ id?: number | string, revoked?: boolean }>, currentTokens)
       if (!exceptTokenId) {
         return html
           ? seeOther('/account?e=sessions', request)
           : Response.json({ ok: false, message: 'Could not identify current session token; refusing to revoke active session.' }, { status: 409, headers: PRIVATE_JSON })
       }
       await Auth.revokeOtherTokens(userId, { exceptTokenId })
+      closeHoldingStreamsForUser(userId, { exceptTokenId })
       const after = await Auth.tokens(userId)
       const activeAfter = after.filter(t => !t.revoked).length
       revokedCount = Math.max(0, activeBefore - activeAfter)

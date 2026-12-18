@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { env } from '@stacksjs/env'
+import { requireAppKeyMaterial } from './key-material'
 import { canonicalJson } from './privacy'
 
 /**
@@ -30,14 +30,7 @@ export interface EmergencyResponderPassClaims {
 }
 
 function emergencySecret(): string {
-  const configured = String(env.APP_KEY ?? process.env.APP_KEY ?? '').trim()
-  const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
-  if (configured.length < 16) {
-    if (isProd)
-      throw new Error('APP_KEY (>= 16 chars) is required in production to sign emergency responder passes.')
-    return createHmac('sha256', 'openfarming-dev-emergency-pass-secret').update('emergency_pass:v1').digest('hex')
-  }
-  return createHmac('sha256', configured).update('openfarming:emergency_pass:v1').digest('hex')
+  return requireAppKeyMaterial('openfarming:emergency_pass:v1').toString('hex')
 }
 
 export function createEmergencyResponderPass(input: {

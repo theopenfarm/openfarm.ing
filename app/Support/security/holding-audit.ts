@@ -125,7 +125,8 @@ export function verifyHoldingAuditChain(farmId: number): { valid: boolean, count
   }
   else {
     const checkpoint = opsKvGet<{ seq: number, entryHash: string }>(AUDIT_CHECKPOINT_NS, key)
-    if (checkpoint && (first.seq !== checkpoint.seq + 1 || first.previousHash !== checkpoint.entryHash))
+    // Fail closed when trimmed history starts past seq=1 and checkpoint is missing or mismatched.
+    if (!checkpoint || first.seq !== checkpoint.seq + 1 || first.previousHash !== checkpoint.entryHash)
       return { valid: false, count: list.length, brokenAtSeq: first.seq }
   }
 

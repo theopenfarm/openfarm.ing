@@ -123,9 +123,8 @@ export function isSameOriginRequest(request: { headers?: Headers, url?: string, 
   }
 
   const hasCookie = Boolean(readHeader(request, 'cookie')?.trim())
-  const hasBearer = /^bearer\s+\S+/i.test(readHeader(request, 'authorization')?.trim() ?? '')
-  // Reject cookie-bearing state changes lacking Origin/Referer unless Sec-Fetch-Site is explicitly same-origin.
-  if (hasCookie && !hasBearer && fetchSite !== 'same-origin')
+  // Never let an unverified Authorization header bypass same-origin CSRF checks when a Cookie header is present.
+  if (hasCookie && fetchSite !== 'same-origin')
     return false
 
   return true

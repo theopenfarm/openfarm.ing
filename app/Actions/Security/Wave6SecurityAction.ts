@@ -319,27 +319,56 @@ export const PortfolioSummaryAction = new Action({
 
     const holdings = await accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified)
     const rows = await Promise.all(holdings.map(async (h) => {
+      const canViewFmis = hasHoldingScopePermission(h, 'fmis:read')
+      const canViewFleet = hasHoldingScopePermission(h, 'fleet:read')
       const canViewSecurity = hasHoldingScopePermission(h, 'security:read')
-      const [fields, detections, sec] = await Promise.all([
-        fieldsFor(h.id),
-        detectionsFor(h.id),
+      const allowedFieldSet = Array.isArray(h.allowedFieldIds) && h.allowedFieldIds.length > 0
+        ? new Set(h.allowedFieldIds)
+        : null
+
+      const [rawFields, rawDetections, sec] = await Promise.all([
+        canViewFmis ? fieldsFor(h.id) : Promise.resolve([]),
+        canViewFmis ? detectionsFor(h.id) : Promise.resolve([]),
         canViewSecurity ? securityOverviewFor(h.id) : Promise.resolve(null),
       ])
-      const openDetections = detections.filter(d => d.status === 'open').length
-      let scheduledFlights = 0
-      try {
-        const ms = await Mission.where('farm_id', h.id).where('status', 'scheduled').get() as any[]
-        scheduledFlights = ms.length
+      const fields = allowedFieldSet
+        ? rawFields.filter((f) => {
+            const fid = Number((f as unknown as { id?: number }).id)
+            return Number.isSafeInteger(fid) && allowedFieldSet.has(fid)
+          })
+        : rawFields
+      const allowedFieldNames = allowedFieldSet ? new Set(fields.map(f => f.name)) : null
+      const detections = allowedFieldSet
+        ? rawDetections.filter((d) => {
+            const dfid = Number((d as unknown as { field_id?: number, fieldId?: number }).field_id ?? (d as unknown as { fieldId?: number }).fieldId)
+            if (Number.isSafeInteger(dfid) && dfid > 0)
+              return allowedFieldSet.has(dfid)
+            return allowedFieldNames !== null && allowedFieldNames.has(d.field)
+          })
+        : rawDetections
+      const openDetections = canViewFmis ? detections.filter(d => d.status === 'open').length : null
+      let scheduledFlights: number | null = canViewFleet ? 0 : null
+      if (canViewFleet) {
+        try {
+          const ms = await Mission.where('farm_id', h.id).where('status', 'scheduled').get() as any[]
+          const scopedMs = allowedFieldSet
+            ? ms.filter(m => allowedFieldSet.has(Number(m.field_id)))
+            : ms
+          scheduledFlights = scopedMs.length
+        }
+        catch {}
       }
-      catch {}
+      const scopedHectares = allowedFieldSet
+        ? fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0)
+        : (canViewFmis ? (h.hectares || fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0)) : 0)
       return {
         farmId: h.id,
         name: h.name,
         region: h.region,
-        hectares: h.hectares || fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0),
+        hectares: scopedHectares,
         accessVia: h.accessVia,
         role: h.role,
-        fieldCount: fields.length,
+        fieldCount: canViewFmis ? fields.length : null,
         openDetections,
         scheduledFlights,
         securityMode: sec ? sec.mode : null,

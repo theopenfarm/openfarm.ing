@@ -38,6 +38,7 @@ export function resolveSqliteWalPath(): string | null {
 function getDb(): Database | null {
   if (activeDb && initialized)
     return activeDb
+  let conn: Database | null = null
   try {
     const dbPath = resolveSqliteDbPath()
     if (dbPath !== ':memory:') {
@@ -45,13 +46,13 @@ function getDb(): Database | null {
       if (!existsSync(parent))
         mkdirSync(parent, { recursive: true })
     }
-    activeDb = new Database(dbPath, { create: true })
-    activeDb.run('PRAGMA journal_mode = WAL;')
-    activeDb.run('PRAGMA synchronous = NORMAL;')
-    activeDb.run('PRAGMA foreign_keys = ON;')
-    activeDb.run('PRAGMA busy_timeout = 5000;')
-    activeDb.run('PRAGMA secure_delete = ON;')
-    activeDb.run(`
+    conn = new Database(dbPath, { create: true })
+    conn.run('PRAGMA journal_mode = WAL;')
+    conn.run('PRAGMA synchronous = NORMAL;')
+    conn.run('PRAGMA foreign_keys = ON;')
+    conn.run('PRAGMA busy_timeout = 5000;')
+    conn.run('PRAGMA secure_delete = ON;')
+    conn.run(`
       CREATE TABLE IF NOT EXISTS operational_kv_store (
         namespace TEXT NOT NULL,
         item_key TEXT NOT NULL,
@@ -62,10 +63,14 @@ function getDb(): Database | null {
       );
       CREATE INDEX IF NOT EXISTS idx_operational_kv_store_exp ON operational_kv_store(expires_at_ms);
     `)
+    activeDb = conn
     initialized = true
     return activeDb
   }
   catch (err) {
+    if (conn) {
+      try { conn.close() } catch {}
+    }
     log.warn(`[sqlite-kv] initialization failed: ${err instanceof Error ? err.message : String(err)}`)
     return null
   }
@@ -92,15 +97,153 @@ export function opsKvGet<T = unknown>(namespace: string, key: string, nowMs = Da
     .get(namespace, key) as { value_json: string, expires_at_ms: number | null } | null
   if (!row)
     return null
-  if (row.expires_at_ms !== null && row.expires_at_ms <= nowMs) {
-    db.query('DELETE FROM operational_kv_store WHERE namespace = ? AND item_key = ?').run(namespace, key)
+  if (row.expires_at_ms !== null && row.expires_at_ms <= nowMs)
     return null
-  }
   try {
     return JSON.parse(row.value_json) as T
   }
   catch {
     return null
+  }
+}
+
+export function opsKvGetWithMeta<T = unknown>(
+  namespace: string,
+  key: string,
+  nowMs = Date.now(),
+): { value: T, expiresAtMs: number | null, updatedAt: string } | null {
+  const db = getDb()
+  if (!db)
+    return null
+  const row = db
+    .query('SELECT value_json, expires_at_ms, updated_at FROM operational_kv_store WHERE namespace = ? AND item_key = ?')
+    .get(namespace, key) as { value_json: string, expires_at_ms: number | null, updated_at: string } | null
+  if (!row)
+    return null
+  if (row.expires_at_ms !== null && row.expires_at_ms <= nowMs)
+    return null
+  try {
+    return {
+      value: JSON.parse(row.value_json) as T,
+      expiresAtMs: row.expires_at_ms ?? null,
+      updatedAt: row.updated_at,
+    }
+  }
+  catch {
+    return null
+  }
+}
+
+export function opsKvSetIfAbsent<T = unknown>(
+  namespace: string,
+  key: string,
+  value: T,
+  ttlSeconds?: number | null,
+  nowMs = Date.now(),
+): boolean {
+  const db = getDb()
+  if (!db)
+    throw new Error(`Operational SQLite store unavailable for write (${namespace}:${key})`)
+  if (ttlSeconds !== undefined && ttlSeconds !== null && (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0))
+    throw new RangeError('ttlSeconds must be a positive finite number or null')
+  const exp = ttlSeconds && ttlSeconds > 0 ? nowMs + ttlSeconds * 1000 : null
+  db.run('BEGIN IMMEDIATE')
+  try {
+    db.query('DELETE FROM operational_kv_store WHERE namespace = ? AND item_key = ? AND expires_at_ms IS NOT NULL AND expires_at_ms <= ?')
+      .run(namespace, key, nowMs)
+    const res = db.query(`
+      INSERT OR IGNORE INTO operational_kv_store (namespace, item_key, value_json, expires_at_ms, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(namespace, key, JSON.stringify(value), exp, new Date(nowMs).toISOString()) as { changes?: number }
+    db.run('COMMIT')
+    return Number(res?.changes ?? 0) > 0
+  }
+  catch (err) {
+    try { db.run('ROLLBACK') } catch {}
+    throw err
+  }
+}
+
+export function opsKvTake<T = unknown>(namespace: string, key: string, nowMs = Date.now()): T | null {
+  const db = getDb()
+  if (!db)
+    return null
+  db.run('BEGIN IMMEDIATE')
+  try {
+    const row = db
+      .query('SELECT value_json, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND item_key = ?')
+      .get(namespace, key) as { value_json: string, expires_at_ms: number | null } | null
+    if (row) {
+      db.query('DELETE FROM operational_kv_store WHERE namespace = ? AND item_key = ?').run(namespace, key)
+    }
+    db.run('COMMIT')
+    if (!row || (row.expires_at_ms !== null && row.expires_at_ms <= nowMs))
+      return null
+    try {
+      return JSON.parse(row.value_json) as T
+    }
+    catch {
+      return null
+    }
+  }
+  catch (err) {
+    try { db.run('ROLLBACK') } catch {}
+    throw err
+  }
+}
+
+export function opsKvUpdate<T = unknown, R = T>(
+  namespace: string,
+  key: string,
+  updater: (current: T | null, currentExpiresAtMs: number | null) => { value: T, ttlSeconds?: number | null, preserveExpiry?: boolean, result: R },
+  nowMs = Date.now(),
+): R {
+  const db = getDb()
+  if (!db)
+    throw new Error(`Operational SQLite store unavailable for atomic update (${namespace}:${key})`)
+  db.run('BEGIN IMMEDIATE')
+  try {
+    const row = db
+      .query('SELECT value_json, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND item_key = ?')
+      .get(namespace, key) as { value_json: string, expires_at_ms: number | null } | null
+    let current: T | null = null
+    let currentExp: number | null = null
+    if (row && (row.expires_at_ms === null || row.expires_at_ms > nowMs)) {
+      currentExp = row.expires_at_ms ?? null
+      try {
+        current = JSON.parse(row.value_json) as T
+      }
+      catch {
+        current = null
+      }
+    }
+    const next = updater(current, currentExp)
+    let exp: number | null
+    if (next.preserveExpiry && currentExp !== null) {
+      exp = currentExp
+    }
+    else if (next.ttlSeconds !== undefined && next.ttlSeconds !== null) {
+      if (!Number.isFinite(next.ttlSeconds) || next.ttlSeconds <= 0)
+        throw new RangeError('ttlSeconds must be a positive finite number or null')
+      exp = nowMs + next.ttlSeconds * 1000
+    }
+    else {
+      exp = null
+    }
+    db.query(`
+      INSERT INTO operational_kv_store (namespace, item_key, value_json, expires_at_ms, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(namespace, item_key) DO UPDATE SET
+        value_json = excluded.value_json,
+        expires_at_ms = excluded.expires_at_ms,
+        updated_at = excluded.updated_at
+    `).run(namespace, key, JSON.stringify(next.value), exp, new Date(nowMs).toISOString())
+    db.run('COMMIT')
+    return next.result
+  }
+  catch (err) {
+    try { db.run('ROLLBACK') } catch {}
+    throw err
   }
 }
 

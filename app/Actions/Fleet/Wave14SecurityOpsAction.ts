@@ -13,7 +13,7 @@ import { recordHoldingAudit, verifyHoldingAuditChain } from '../../Support/secur
 import { evaluateInsuranceActuarialPosture } from '../../Support/security/insurance-actuarial'
 import { buildHoldingAuditMerkleAnchor } from '../../Support/security/merkle-audit'
 import { evaluateHoldingIpAccess, evaluateLoginAnomaly, resolveRightmostUntrustedIp } from '../../Support/security/network-threat-guard'
-import { requireScopedHolding } from '../../Support/session'
+import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -56,9 +56,12 @@ export const ForageBalanceAction = new Action({
       dmDemandKgPerGvPerDay: body.dmDemandKgPerGvPerDay !== undefined ? Number(body.dmDemandKgPerGvPerDay) : 14.5,
       daysUntilSpringTurnout: Number(body.daysUntilSpringTurnout ?? 140),
       grassSilageTonnesFresh: Number(body.grassSilageTonnesFresh ?? 380),
+      grassSilageDmPct: body.grassSilageDmPct !== undefined ? Number(body.grassSilageDmPct) : undefined,
       maizeSilageTonnesFresh: Number(body.maizeSilageTonnesFresh ?? 320),
+      maizeSilageDmPct: body.maizeSilageDmPct !== undefined ? Number(body.maizeSilageDmPct) : undefined,
       hayTonnesFresh: Number(body.hayTonnesFresh ?? 45),
       storageLossPct: body.storageLossPct !== undefined ? Number(body.storageLossPct) : 10,
+      marketHayEurPerTonneDm: body.marketHayEurPerTonneDm !== undefined ? Number(body.marketHayEurPerTonneDm) : undefined,
     })
     return Response.json({ ok: true, data })
   },
@@ -229,7 +232,7 @@ export const CommitRevealAction = new Action({
     if (!scoped.ok) return scoped.response
 
     const body = getBody(request)
-    const actor = String(scoped.actor.email ?? scoped.actor.userId)
+    const actor = formatActorLabel(scoped.actor)
     if (String(body.operation ?? 'lock') === 'reveal') {
       const res = revealHoldingCommitment({
         farmId: scoped.farmId,

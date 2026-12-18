@@ -1,3 +1,4 @@
+import { Auth } from '@stacksjs/auth'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmFor } from '../../Support/dashboard'
@@ -36,9 +37,18 @@ export const HoldingStreamAction = new Action({
 
     const headers = (request as unknown as { headers?: Headers }).headers
     const lastEventId = headers?.get?.('last-event-id') ?? String(request.get('lastEventId') ?? '')
+    let tokenId: number | undefined
+    try {
+      const active = await Auth.currentAccessToken()
+      if (active?.id && Number.isSafeInteger(Number(active.id)))
+        tokenId = Number(active.id)
+    }
+    catch {}
     return createHoldingSseResponse(farm.id, {
       lastEventId: lastEventId || null,
       signal: (request as unknown as { signal?: AbortSignal }).signal,
+      userId: Number(farmer.id),
+      tokenId,
     })
   },
 })

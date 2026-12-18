@@ -97,10 +97,30 @@ export function verifyInclusionProof(item: string, proof: HoldingMerkleProof): b
   }
   let computed = hashLeaf(item)
   if (computed !== proof.leafHash.toLowerCase()) return false
-  for (const step of proof.steps) {
-    if ((step.position !== 'left' && step.position !== 'right') || !HEX64_RE.test(step.hash))
+
+  // Deterministically derive expected sibling positions and exact step count from (leafIndex, leafCount)
+  const expectedPositions: Array<'left' | 'right'> = []
+  let idx = proof.leafIndex
+  let layerSize = proof.leafCount
+  while (layerSize > 1) {
+    const isRight = idx % 2 === 1
+    const siblingIdx = isRight ? idx - 1 : idx + 1
+    if (siblingIdx >= 0 && siblingIdx < layerSize) {
+      expectedPositions.push(isRight ? 'left' : 'right')
+    }
+    idx = Math.floor(idx / 2)
+    layerSize = Math.ceil(layerSize / 2)
+  }
+
+  if (proof.steps.length !== expectedPositions.length)
+    return false
+
+  for (let i = 0; i < proof.steps.length; i++) {
+    const step = proof.steps[i]!
+    const expectedPos = expectedPositions[i]!
+    if (step.position !== expectedPos || !HEX64_RE.test(step.hash))
       return false
-    computed = step.position === 'left'
+    computed = expectedPos === 'left'
       ? hashPair(step.hash, computed)
       : hashPair(computed, step.hash)
   }

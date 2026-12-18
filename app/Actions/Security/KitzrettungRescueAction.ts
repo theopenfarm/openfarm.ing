@@ -41,9 +41,11 @@ export const KitzrettungCreateLinkAction = new Action({
       return Response.json({ ok: false, message: 'Field not found on this holding.' }, { status: 404, headers: PRIVATE_JSON })
 
     const rawPins = request.get('pins')
+    if (Array.isArray(rawPins) && rawPins.length > 50)
+      return Response.json({ ok: false, message: 'At most 50 fawn pins are allowed per rescue link.' }, { status: 422, headers: PRIVATE_JSON })
     const pins = Array.isArray(rawPins) && rawPins.length > 0
-      ? rawPins.slice(0, 50).map((p: any, idx: number) => ({
-          id: String(p.id || `fawn-${idx + 1}`).slice(0, 32),
+      ? rawPins.map((p: any, idx: number) => ({
+          id: String(p.id || `fawn-${idx + 1}`).replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 32) || `fawn-${idx + 1}`,
           label: String(p.label || `Thermal fawn #${idx + 1}`).slice(0, 80),
           lat: Number(p.lat ?? 52.62),
           lon: Number(p.lon ?? 10.08),
@@ -74,6 +76,14 @@ export const KitzrettungCreateLinkAction = new Action({
  * `GET /api/wildlife/rescue/{token}`
  * Read-only guest endpoint for volunteers holding a valid expiring rescue token.
  */
+const CAPABILITY_HEADERS = {
+  'Cache-Control': 'private, no-store',
+  'Pragma': 'no-cache',
+  'Referrer-Policy': 'no-referrer',
+  'X-Robots-Tag': 'noindex, nofollow, noarchive',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+}
+
 export const KitzrettungShowAction = new Action({
   name: 'KitzrettungShowAction',
   description: 'Read thermal fawn rescue coordinates for a valid expiring volunteer token',
@@ -83,14 +93,14 @@ export const KitzrettungShowAction = new Action({
     const token = String(request.getParam('token') ?? '').trim()
     const check = verifyKitzrettungToken(token)
     if (!check.valid || !check.session)
-      return Response.json({ ok: false, message: check.reason ?? 'Invalid or expired rescue link.' }, { status: 403, headers: PRIVATE_JSON })
+      return Response.json({ ok: false, message: check.reason ?? 'Invalid or expired rescue link.' }, { status: 403, headers: CAPABILITY_HEADERS })
 
     const format = String(request.get('format') ?? 'json').toLowerCase()
     if (format === 'gpx') {
       return new Response(buildKitzrettungGpx(check.session.fieldName, check.session.pins), {
         status: 200,
         headers: {
-          ...PRIVATE_JSON,
+          ...CAPABILITY_HEADERS,
           'Content-Type': 'application/gpx+xml; charset=utf-8',
           'Content-Disposition': `attachment; filename="kitzrettung-field-${check.session.fieldId}.gpx"`,
         },
@@ -100,14 +110,14 @@ export const KitzrettungShowAction = new Action({
       return new Response(buildKitzrettungKml(check.session.fieldName, check.session.pins), {
         status: 200,
         headers: {
-          ...PRIVATE_JSON,
+          ...CAPABILITY_HEADERS,
           'Content-Type': 'application/vnd.google-earth.kml+xml; charset=utf-8',
           'Content-Disposition': `attachment; filename="kitzrettung-field-${check.session.fieldId}.kml"`,
         },
       })
     }
 
-    return Response.json({ ok: true, data: check.session }, { headers: PRIVATE_JSON })
+    return Response.json({ ok: true, data: check.session }, { headers: CAPABILITY_HEADERS })
   },
 })
 

@@ -3,7 +3,7 @@ import { Auth, authCookieName } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { verifyFarmApiKey } from './integrations/scoped-keys'
 import { checkCanaryTripwire } from './security/canary-mtls'
-import { opsKvGet, opsKvSet } from './sqlite-kv'
+import { opsKvUpdate } from './sqlite-kv'
 
 /**
  * Who is signed in, for a server-rendered page or action.
@@ -47,12 +47,9 @@ export async function userFromNativeRequest(request: { headers?: Headers } | nul
 
   const authHeader = request.headers?.get?.('authorization')?.trim() ?? ''
   if (/^bearer\s+/i.test(authHeader)) {
+    // Fail closed when an explicit Authorization: Bearer header is sent; never fall back to cookies.
     const bearer = authHeader.replace(/^bearer\s+/i, '').trim()
-    if (bearer.length > 0) {
-      const resolved = await resolve(bearer)
-      if (resolved)
-        return resolved
-    }
+    return bearer.length > 0 ? resolve(bearer) : null
   }
 
   return userFromRequest(request)
@@ -200,12 +197,18 @@ export function resolveApiKeyAccess(
 
   const nowMs = Date.now()
   const windowMs = 60_000
-  const persisted = opsKvGet<number[]>(API_KEY_QUOTA_NS, verified.keyId, nowMs) ?? []
-  const list = persisted.filter(ts => ts > nowMs - windowMs)
-  const allowed = list.length < limitPerMinute
-  if (allowed)
-    list.push(nowMs)
-  opsKvSet(API_KEY_QUOTA_NS, verified.keyId, list, 70, nowMs)
+  const { allowed, list } = opsKvUpdate<number[], { allowed: boolean, list: number[] }>(
+    API_KEY_QUOTA_NS,
+    verified.keyId,
+    (persisted) => {
+      const active = (persisted ?? []).filter(ts => ts > nowMs - windowMs)
+      const isAllowed = active.length < limitPerMinute
+      if (isAllowed)
+        active.push(nowMs)
+      return { value: active, ttlSeconds: 70, result: { allowed: isAllowed, list: active } }
+    },
+    nowMs,
+  )
 
   const remaining = Math.max(0, limitPerMinute - list.length)
   const resetSec = Math.ceil(((list[0] ?? nowMs) + windowMs) / 1000)
@@ -242,6 +245,14 @@ export interface HoldingApiActor {
   farmId?: number
   apiKeyId?: string
   quotaHeaders: Record<string, string>
+}
+
+export function formatActorLabel(actor: HoldingApiActor): string {
+  if (actor.email && actor.email.trim())
+    return actor.email.trim()
+  if (actor.apiKeyId)
+    return `api_key:${actor.apiKeyId}`
+  return `user:${actor.userId}`
 }
 
 export type HoldingApiActorResolution =
@@ -348,10 +359,6 @@ export async function requireScopedHolding(
 
   const actor = resolved.actor
   const headers = { ...privateHeaders, ...actor.quotaHeaders }
-  if (actor.farmId && Number.isSafeInteger(actor.farmId) && actor.farmId > 0) {
-    return { ok: true, actor, farmId: actor.farmId, headers }
-  }
-
   const { accessibleFarmFor, farmFor, hasHoldingScopePermission, requestedFarmIdFromUrl } = await import('./dashboard')
   const rawReqFarm = options?.requestedFarmId
     ?? request?.get?.('farm_id')
@@ -365,6 +372,33 @@ export async function requireScopedHolding(
   const requestedFarmId = Number.isSafeInteger(parsedReqFarm) && parsedReqFarm > 0
     ? parsedReqFarm
     : requestedFarmIdFromUrl(request?.url)
+
+  if (actor.farmId && Number.isSafeInteger(actor.farmId) && actor.farmId > 0) {
+    // Reject cross-holding requests when an API key is scoped to a different holding.
+    if (requestedFarmId && requestedFarmId !== actor.farmId) {
+      const detail = 'API key is not authorized for the requested holding.'
+      if (options?.problemJson) {
+        return {
+          ok: false,
+          response: new Response(JSON.stringify({
+            type: 'https://openfarm.ing/problems/holding_forbidden',
+            title: 'Holding forbidden',
+            status: 403,
+            detail,
+            code: 'holding_forbidden',
+          }), {
+            status: 403,
+            headers: { ...headers, 'Content-Type': 'application/problem+json; charset=utf-8' },
+          }),
+        }
+      }
+      return {
+        ok: false,
+        response: Response.json({ ok: false, code: 'holding_forbidden', message: detail }, { status: 403, headers }),
+      }
+    }
+    return { ok: true, actor, farmId: actor.farmId, headers }
+  }
 
   let farm: { id: number, name: string } | null = await farmFor(actor.userId, requestedFarmId)
   if (!farm && actor.email && actor.emailVerified) {

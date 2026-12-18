@@ -71,6 +71,8 @@ export function createFarmApiKey(input: {
   const secret = randomBytes(24).toString('base64url')
   const plaintext = `of_live_${keyId}_${secret}`
   const validScopes = [...new Set(input.scopes.filter(s => (API_KEY_SCOPES as readonly string[]).includes(s)))]
+  if (validScopes.length === 0)
+    throw new RangeError('At least one valid API key scope is required.')
 
   const rawDays = input.expiresInDays
   const safeDays = rawDays === undefined
@@ -84,7 +86,7 @@ export function createFarmApiKey(input: {
     prefix: `of_live_${keyId}`,
     tokenHash: sha256(plaintext),
     label: input.label.trim().slice(0, 120) || 'Edge Integration Key',
-    scopes: validScopes.length > 0 ? validScopes : ['fmis:read'],
+    scopes: validScopes,
     createdAt: now.toISOString(),
     expiresAt: new Date(now.getTime() + safeDays * 86_400_000).toISOString(),
     lastUsedAt: null,

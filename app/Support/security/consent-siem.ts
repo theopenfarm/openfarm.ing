@@ -153,8 +153,9 @@ export function exportHoldingConsentProof(farmId: number, subjectId: string, sig
 }
 
 function escapeCef(val: string, mode: 'header' | 'ext'): string {
-  // Strip ANSI escape codes, BiDi override characters, and C0/C1 control characters
+  // Strip ANSI CSI & OSC escape codes, BiDi override characters, and C0/C1 control characters
   const stripped = val
+    .replace(/\x1B\][^\x07\x1B]*(?:\x07|\x1B\\)/g, '')
     .replace(/\x1B\[[0-9;?]*[ -/]*[@-~]/g, '')
     .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F]/g, '')
     .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, '')
@@ -189,7 +190,7 @@ export function exportHoldingSiemFeed(
         metadata: { version: '1.1.0', product: { vendor_name: 'OpenFarming', name: 'FarmGuard' } },
         actor: { user: { uid: e.actor } },
         src_endpoint: { ip: e.ipMasked },
-        unmapped: { farm_id: farmId, seq: e.seq, entry_hash: e.entryHash, ...e.metadata },
+        unmapped: { ...e.metadata, farm_id: farmId, seq: e.seq, entry_hash: e.entryHash },
       })
     }
     const sevNum = severity === 'high' ? 8 : severity === 'medium' ? 5 : 1

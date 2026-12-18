@@ -85,6 +85,7 @@ export const FlightBlackboxIngestAction = new Action({
       rmsVibrationMs2: Number(body.rmsVibrationMs2 ?? request.get('rms_vibration_ms2') ?? 12),
       rtkFixLossPercent: Number(body.rtkFixLossPercent ?? request.get('rtk_fix_loss_percent') ?? 1),
       minBatteryReservePercent: Number(body.minBatteryReservePercent ?? request.get('min_battery_reserve_percent') ?? 32),
+      flownAt: body.flownAt ? String(body.flownAt) : (request.get('flown_at') ? String(request.get('flown_at')) : undefined),
     })
 
     return Response.json({ ok: true, data: record }, { status: 201, headers: { ...PRIVATE_JSON, ...extraHeaders } })

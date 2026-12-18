@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
@@ -51,6 +51,7 @@ export default new Action({
       const canUseTrx = Boolean(trx && typeof trx.insertInto === 'function')
       const nowIso = new Date().toISOString()
       const farmValues = {
+        uuid: randomUUID(),
         user_id: Number(farmer.id),
         name,
         slug: makeSlug(name),
@@ -64,6 +65,7 @@ export default new Action({
       const id = Number(created?.id ?? 0)
       if (id > 0 && starterFieldName.length >= 2) {
         const fieldValues = {
+          uuid: randomUUID(),
           farm_id: id,
           name: starterFieldName,
           slug: makeSlug(starterFieldName),

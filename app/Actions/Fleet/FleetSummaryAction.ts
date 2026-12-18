@@ -174,7 +174,7 @@ export const FleetConflictsAction = new Action({
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
     const rawSlots = request.get('slots')
-    const slots: FleetBookingSlot[] = Array.isArray(rawSlots) ? rawSlots : []
+    const slots: FleetBookingSlot[] = Array.isArray(rawSlots) ? rawSlots.slice(0, 200) : []
     const conflicts = detectFleetConflicts(slots)
     return Response.json(
       { ok: conflicts.length === 0, conflictCount: conflicts.length, conflicts },

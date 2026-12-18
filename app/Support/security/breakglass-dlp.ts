@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
 import { recordHoldingAudit } from './holding-audit'
+import { containsRawSecret } from './secret-scrubber'
 
 /**
  * Native `@stacksjs/auth` MFA Step-Up Policy, Holding-Scoped JIT Break-Glass
@@ -66,14 +67,26 @@ export function requestHoldingBreakGlass(input: {
   if (!input.reason || input.reason.trim().length < 6)
     return { ok: false, error: 'Break-glass elevation requires a descriptive reason (min 6 chars).' }
 
-  const nowMs = input.nowMs ?? Date.now()
-  const ttl = Math.max(60, Math.min(MAX_TTL_SECONDS, input.ttlSeconds ?? 900))
+  const normalizedScope = typeof input.scope === 'string' ? input.scope.trim() : ''
+  if (!normalizedScope || normalizedScope === '*' || !HIGH_IMPACT_ACTIONS.has(normalizedScope)) {
+    return {
+      ok: false,
+      error: `Break-glass scope must be an explicit high-impact action (${[...HIGH_IMPACT_ACTIONS].join(', ')}); wildcard "*" is forbidden.`,
+    }
+  }
+
+  if (input.ttlSeconds !== undefined && (!Number.isFinite(input.ttlSeconds) || input.ttlSeconds <= 0)) {
+    return { ok: false, error: 'Break-glass ttlSeconds must be a positive finite number.' }
+  }
+
+  const nowMs = input.nowMs !== undefined && Number.isFinite(input.nowMs) ? input.nowMs : Date.now()
+  const ttl = Math.max(60, Math.min(MAX_TTL_SECONDS, Math.floor(input.ttlSeconds ?? 900)))
   const requireDualApproval = input.requireDualApproval ?? true
   const grant: HoldingBreakGlassGrant = {
     id: `jit_${randomUUID().slice(0, 12)}`,
     farmId: input.farmId,
     actorId: input.actorId.trim(),
-    scope: input.scope.trim(),
+    scope: normalizedScope,
     reason: input.reason.trim().slice(0, 240),
     ticketId: input.ticketId ? input.ticketId.trim().slice(0, 64) : null,
     requireDualApproval,
@@ -158,8 +171,10 @@ export function listHoldingBreakGlass(farmId: number, nowMs = Date.now()): Holdi
 }
 
 export function isHoldingBreakGlassActive(farmId: number, actorId: string, scope: string, nowMs = Date.now()): boolean {
+  if (!scope || scope === '*')
+    return false
   return listHoldingBreakGlass(farmId, nowMs).some(
-    g => g.status === 'active' && g.actorId === actorId && (g.scope === scope || g.scope === '*'),
+    g => g.status === 'active' && g.actorId === actorId && g.scope === scope,
   )
 }
 
@@ -179,7 +194,7 @@ export interface MfaStepUpPosture {
   guidance: string
 }
 
-const HIGH_IMPACT_ACTIONS = new Set([
+export const HIGH_IMPACT_ACTIONS = new Set([
   'emergency_halt_override',
   'legal_hold_release',
   'api_key_bulk_revoke',
@@ -254,12 +269,26 @@ function matchDlp(key: string, value: unknown): { level: DataClassificationLevel
     if (key && r.pattern.test(key))
       return { level: r.level, reason: r.reason }
   }
-  if (typeof value === 'string') {
-    const sample = value.length > 8192 ? value.slice(0, 8192) : value
-    if (/\b[A-Z]{2}\d{2}[A-Z0-9]{11,28}\b/.test(sample))
-      return { level: 'restricted_pii', reason: 'detected IBAN' }
-    if (sample.includes('@') && /\b[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9-]{1,63}(?:\.[a-zA-Z0-9-]{1,63}){1,6}\b/.test(sample))
-      return { level: 'restricted_pii', reason: 'detected email address' }
+  if (typeof value === 'string' && value.length > 0) {
+    // Scan the entire string in overlapping 8 KiB chunks so >8 KiB padding cannot hide secrets/PII.
+    const chunkSize = 8192
+    const overlap = 256
+    let highestMatch: { level: DataClassificationLevel, reason: string } | null = null
+    for (let offset = 0; offset < value.length; offset += chunkSize) {
+      const start = Math.max(0, offset - overlap)
+      const end = Math.min(value.length, offset + chunkSize)
+      const chunk = value.slice(start, end)
+      if (containsRawSecret(chunk))
+        return { level: 'critical_infra', reason: 'detected raw secret or credential material' }
+      if (!highestMatch) {
+        if (/\b[A-Z]{2}\d{2}[A-Z0-9]{11,28}\b/.test(chunk))
+          highestMatch = { level: 'restricted_pii', reason: 'detected IBAN' }
+        else if (chunk.includes('@') && /\b[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9-]{1,63}(?:\.[a-zA-Z0-9-]{1,63}){1,6}\b/.test(chunk))
+          highestMatch = { level: 'restricted_pii', reason: 'detected email address' }
+      }
+    }
+    if (highestMatch)
+      return highestMatch
   }
   return null
 }

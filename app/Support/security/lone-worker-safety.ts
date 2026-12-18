@@ -38,7 +38,12 @@ function loadSessions(farmId: number): LoneWorkerSession[] {
 }
 
 function saveSessions(farmId: number, list: LoneWorkerSession[]): void {
-  opsKvSet(NS_LONE, String(farmId), list.slice(-50), null)
+  // Always retain active and overdue_escalated sessions ahead of closed ones during pruning so live dead-man switches cannot be evicted.
+  const open = list.filter(s => s.status !== 'closed')
+  const closed = list.filter(s => s.status === 'closed')
+  const maxClosed = Math.max(0, 50 - open.length)
+  const retained = [...closed.slice(-maxClosed), ...open]
+  opsKvSet(NS_LONE, String(farmId), retained, null)
 }
 
 export function startLoneWorkerSession(input: {
@@ -113,6 +118,9 @@ export function checkInLoneWorkerSession(
     return { ok: false, error: 'Lone-worker session not found.' }
   if (session.status === 'closed')
     return { ok: false, error: 'Lone-worker session is already closed.' }
+  const normalizedCaller = workerId.trim().toLowerCase()
+  if (!normalizedCaller || normalizedCaller !== session.workerId.trim().toLowerCase())
+    return { ok: false, error: 'Check-in denied: lone-worker session belongs to another worker.' }
 
   session.lastCheckInAt = new Date(nowMs).toISOString()
   session.nextDueAt = new Date(nowMs + session.checkInIntervalMinutes * 60_000).toISOString()
@@ -134,11 +142,16 @@ export function closeLoneWorkerSession(
   sessionId: string,
   workerId: string,
   nowMs = Date.now(),
+  options: { allowOwnerOverride?: boolean } = {},
 ): { ok: true, session: LoneWorkerSession } | { ok: false, error: string } {
   const list = loadSessions(farmId)
   const session = list.find(s => s.id === sessionId)
   if (!session)
     return { ok: false, error: 'Lone-worker session not found.' }
+  const normalizedCaller = workerId.trim().toLowerCase()
+  const isSessionOwner = normalizedCaller.length > 0 && normalizedCaller === session.workerId.trim().toLowerCase()
+  if (!isSessionOwner && !options.allowOwnerOverride)
+    return { ok: false, error: 'Close denied: lone-worker session belongs to another worker.' }
   if (session.status === 'closed')
     return { ok: true, session: { ...session } }
 
@@ -151,7 +164,7 @@ export function closeLoneWorkerSession(
     action: 'safety.lone_worker_closed',
     target: `${session.taskType}@${session.locationLabel}`,
     outcome: 'allow',
-    metadata: { sessionId: session.id },
+    metadata: { sessionId: session.id, ownerOverride: !isSessionOwner && Boolean(options.allowOwnerOverride) },
   })
   return { ok: true, session: { ...session } }
 }

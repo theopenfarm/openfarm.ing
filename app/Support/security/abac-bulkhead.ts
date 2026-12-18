@@ -1,6 +1,11 @@
+import { isProductionEnv } from './key-material'
+
 /**
  * Zero-Trust Holding ABAC Policy Engine, Open-Redirect Guard & Upstream Bulkhead Shedder.
  */
+
+const VALID_ABAC_ROLES = new Set(['owner', 'manager', 'contractor', 'auditor', 'emergency_responder'])
+const EMERGENCY_HALT_ROLES = new Set(['owner', 'manager', 'contractor', 'emergency_responder'])
 
 export interface HoldingAbacRequest {
   subject: {
@@ -27,6 +32,9 @@ export interface HoldingAbacVerdict {
 
 export function evaluateHoldingAbac(req: HoldingAbacRequest): HoldingAbacVerdict {
   // Explicit deny rules (always take precedence)
+  if (!VALID_ABAC_ROLES.has(req.subject.role)) {
+    return { allowed: false, matchedRuleId: 'deny-unknown-role', reason: 'Unknown ABAC subject role denied.' }
+  }
   if (req.subject.farmId !== req.resource.farmId) {
     return { allowed: false, matchedRuleId: 'deny-cross-tenant', reason: 'Cross-holding access denied by tenant isolation boundary.' }
   }
@@ -48,7 +56,10 @@ export function evaluateHoldingAbac(req: HoldingAbacRequest): HoldingAbacVerdict
 
   // Explicit allow rules
   if (req.action === 'emergency_halt') {
-    return { allowed: true, matchedRuleId: 'allow-emergency-halt', reason: 'Zero-friction Emergency Halt permitted for any authorized holding member.' }
+    if (!EMERGENCY_HALT_ROLES.has(req.subject.role)) {
+      return { allowed: false, matchedRuleId: 'deny-readonly-emergency-halt', reason: 'Read-only auditors cannot trigger Emergency Fleet Halt.' }
+    }
+    return { allowed: true, matchedRuleId: 'allow-emergency-halt', reason: 'Zero-friction Emergency Halt permitted for authorized operational holding members.' }
   }
   if (req.subject.role === 'owner' || req.subject.role === 'manager') {
     return { allowed: true, matchedRuleId: 'allow-holding-operator', reason: 'Holding owner/manager permitted.' }
@@ -77,10 +88,16 @@ export function validateHoldingRedirect(rawUrl: string | null | undefined, allow
   }
   try {
     const parsed = new URL(trimmed)
+    if (parsed.username || parsed.password) {
+      return { safe: false, sanitizedUrl: '/dashboard', reason: 'userinfo_not_allowed' }
+    }
     const hostLower = parsed.hostname.toLowerCase()
     const isLocalDev = hostLower === 'localhost' || hostLower === '127.0.0.1'
-    if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocalDev && process.env.NODE_ENV !== 'production')) {
+    if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocalDev && !isProductionEnv())) {
       return { safe: false, sanitizedUrl: '/dashboard', reason: 'unsafe_scheme' }
+    }
+    if (parsed.protocol === 'https:' && parsed.port && parsed.port !== '443') {
+      return { safe: false, sanitizedUrl: '/dashboard', reason: 'non_standard_port' }
     }
     if (!allowedHosts.map(h => h.toLowerCase()).includes(hostLower)) {
       return { safe: false, sanitizedUrl: '/dashboard', reason: 'untrusted_host' }

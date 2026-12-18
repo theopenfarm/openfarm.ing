@@ -44,10 +44,19 @@ describe('Round 2 Audit Regressions: Crypto, Auth, SSRF & Team Security', () => 
   })
 
   it('enforces dual-approval on break-glass and rejects self-approval', () => {
+    const rejectedScope = requestHoldingBreakGlass({
+      farmId: 101,
+      actorId: 'owner@farm.test',
+      scope: '*',
+      reason: 'Wildcard break-glass should be denied',
+      ttlSeconds: 1800,
+    })
+    expect(rejectedScope.ok).toBe(false)
+
     const req = requestHoldingBreakGlass({
       farmId: 101,
       actorId: 'owner@farm.test',
-      scope: 'security:admin',
+      scope: 'emergency_halt_override',
       reason: 'Emergency perimeter audit investigation',
       ttlSeconds: 1800,
     })

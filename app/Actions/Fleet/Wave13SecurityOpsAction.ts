@@ -144,11 +144,19 @@ export const LoneWorkerAction = new Action({
 
     const authenticatedActor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
     if (op === 'check_in') {
+      if (scoped.actor.apiKeyId) {
+        return openFarmProblemResponse({
+          status: 403,
+          code: 'lone_worker_human_required',
+          title: 'Human operator session required for lone-worker check-in',
+          detail: 'Machine API keys cannot submit dead-man check-ins on behalf of a lone worker.',
+        })
+      }
       const sessionId = String(body.sessionId ?? '').trim()
       const res = checkInLoneWorkerSession(scoped.farmId, sessionId, authenticatedActor)
       if (!res.ok) {
         return openFarmProblemResponse({
-          status: 422,
+          status: res.error.includes('belongs to another worker') ? 403 : 422,
           code: 'lone_worker_checkin_failed',
           title: 'Lone-worker check-in failed',
           detail: res.error,
@@ -157,11 +165,20 @@ export const LoneWorkerAction = new Action({
       return Response.json({ ok: true, data: res.session }, { headers: scoped.headers })
     }
     if (op === 'close') {
+      if (scoped.actor.apiKeyId) {
+        return openFarmProblemResponse({
+          status: 403,
+          code: 'lone_worker_human_required',
+          title: 'Human operator session required to close lone-worker session',
+          detail: 'Machine API keys cannot close a lone-worker dead-man session.',
+        })
+      }
       const sessionId = String(body.sessionId ?? '').trim()
-      const res = closeLoneWorkerSession(scoped.farmId, sessionId, authenticatedActor)
+      const allowOwnerOverride = Boolean(body.ownerOverride) && scoped.actor.userId > 0
+      const res = closeLoneWorkerSession(scoped.farmId, sessionId, authenticatedActor, Date.now(), { allowOwnerOverride })
       if (!res.ok) {
         return openFarmProblemResponse({
-          status: 422,
+          status: res.error.includes('belongs to another worker') ? 403 : 422,
           code: 'lone_worker_close_failed',
           title: 'Lone-worker close failed',
           detail: res.error,
@@ -330,22 +347,50 @@ export const AiActDecisionRecordAction = new Action({
         note: body.note ? String(body.note) : undefined,
       })
       if (!reviewed.ok) {
+        const isNotFound = reviewed.error.toLowerCase().includes('not found')
         return openFarmProblemResponse({
-          status: 404,
-          code: 'ai_decision_not_found',
-          title: 'AI decision record not found',
+          status: isNotFound ? 404 : 409,
+          code: isNotFound ? 'ai_decision_not_found' : 'ai_decision_not_reviewable',
+          title: isNotFound ? 'AI decision record not found' : 'AI decision cannot be reviewed in current state',
           detail: reviewed.error,
         })
       }
       return Response.json({ ok: true, data: reviewed.record }, { headers: scoped.headers })
     }
 
+    const ALLOWED_AI_DOMAINS = new Set<AiDecisionRecord['domain']>([
+      'agronomy_copilot',
+      'predator_detection',
+      'autonomous_herding',
+      'disease_forecast',
+      'spray_prescription',
+    ])
+    const ALLOWED_RISK_TIERS = new Set<AiActRiskTier>(['minimal', 'limited', 'high_risk'])
+    const rawDomain = body.domain !== undefined ? String(body.domain).trim() : 'predator_detection'
+    const rawRiskTier = body.riskTier !== undefined ? String(body.riskTier).trim() : 'high_risk'
+    if (!ALLOWED_AI_DOMAINS.has(rawDomain as AiDecisionRecord['domain'])) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'invalid_ai_domain',
+        title: 'Invalid EU AI Act domain',
+        detail: `Unsupported domain "${rawDomain}". Expected one of: ${[...ALLOWED_AI_DOMAINS].join(', ')}.`,
+      })
+    }
+    if (!ALLOWED_RISK_TIERS.has(rawRiskTier as AiActRiskTier)) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'invalid_ai_risk_tier',
+        title: 'Invalid EU AI Act risk tier',
+        detail: `Unsupported riskTier "${rawRiskTier}". Expected one of: minimal, limited, high_risk.`,
+      })
+    }
+
     const record = recordAiActDecision({
       farmId: scoped.farmId,
       modelId: String(body.modelId ?? 'openfarm-predator-v4'),
       modelVersion: String(body.modelVersion ?? '4.2.0'),
-      domain: (body.domain ?? 'predator_detection') as AiDecisionRecord['domain'],
-      riskTier: (body.riskTier ?? 'high_risk') as AiActRiskTier,
+      domain: rawDomain as AiDecisionRecord['domain'],
+      riskTier: rawRiskTier as AiActRiskTier,
       inputFeatures: (body.inputFeatures && typeof body.inputFeatures === 'object') ? body.inputFeatures : {},
       confidence: Number(body.confidence ?? 0.91),
       sensorAgeMinutes: Number(body.sensorAgeMinutes ?? 4),

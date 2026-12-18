@@ -85,8 +85,21 @@ export default new Action({
       if (!isUniqueViolation(error))
         throw error
       const raced = await FarmCapability.where('farm_id', targetFarmId).where('feature_slug', slug).first()
-      if (raced?.id)
-        await FarmCapability.where('id', Number(raced.id)).where('farm_id', targetFarmId).update(payload)
+      if (raced?.id) {
+        const racedApproved = raced.status === 'active' || raced.status === 'paused'
+        const racedStatus = intent === 'pause'
+          ? 'paused'
+          : requiresVisit(slug) && !racedApproved ? 'requested' : 'active'
+        const racedPayload = {
+          farm_id: targetFarmId,
+          field_id: raced.field_id != null ? Number(raced.field_id) : null,
+          feature_slug: slug,
+          status: racedStatus,
+          cadence_days: cadence,
+        } as any
+        await FarmCapability.where('id', Number(raced.id)).where('farm_id', targetFarmId).update(racedPayload)
+        return Response.json({ ok: true, slug, status: racedStatus }, { headers: PRIVATE_JSON })
+      }
     }
 
     return Response.json({ ok: true, slug, status }, { headers: PRIVATE_JSON })

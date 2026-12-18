@@ -33,7 +33,8 @@ describe('Wave 13 Resilience, Governance, Agronomy & Security Suite', () => {
 
     const rebind = await validateOutboundWebhookDns('https://rebind.example.de/hook', async () => ['169.254.169.254'])
     expect(rebind.safe).toBe(false)
-    expect(rebind.reason).toContain('169.254.169.254')
+    expect(rebind.reason).toContain('blocked private or internal network')
+    expect(rebind.reason).not.toContain('169.254.169.254')
 
     const clean = await validateOutboundWebhookDns('https://hooks.example.de/farm', async () => ['93.184.216.34'])
     expect(clean.safe).toBe(true)

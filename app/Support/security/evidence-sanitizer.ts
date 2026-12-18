@@ -32,7 +32,18 @@ const MIME: Record<EvidenceFileKind, string> = {
   unknown: 'application/octet-stream',
 }
 
-const POLYGLOT_RE = [/<script\b/i, /<svg\b/i, /<!doctype\s+html/i, /<html\b/i, /javascript:/i, /onload\s*=/i]
+const POLYGLOT_RE = [
+  /<script\b/i,
+  /<svg\b/i,
+  /<!doctype\s+html/i,
+  /<html\b/i,
+  /<iframe\b/i,
+  /<object\b/i,
+  /<embed\b/i,
+  /javascript:/i,
+  /vbscript:/i,
+  /\bon[a-z]+\s*=/i,
+]
 
 export function detectEvidenceMagic(bytes: Uint8Array): EvidenceFileKind {
   if (bytes.length < 4)
@@ -107,7 +118,8 @@ export function stripJpegExif(bytes: Uint8Array): { bytes: Uint8Array, strippedS
       out.push(bytes.subarray(offset))
       break
     }
-    if (marker === 0xE1 || marker === 0xFE)
+    // Strip EXIF/XMP (APP1 0xE1), ICC/FlashPix (APP2 0xE2), Ducky (APP12 0xEC), IPTC/Photoshop (APP13 0xED), and COM (0xFE).
+    if (marker === 0xE1 || marker === 0xE2 || marker === 0xEC || marker === 0xED || marker === 0xFE)
       strippedSegments += 1
     else
       out.push(bytes.subarray(offset, nextOffset))
@@ -156,7 +168,7 @@ export function sanitizeFieldEvidenceBinary(
       const decodedPdf = windowText.includes('#')
         ? windowText.replace(/#([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)))
         : windowText
-      if (pdfActiveRe.test(decodedPdf)) {
+      if (pdfActiveRe.test(decodedPdf) || POLYGLOT_RE.some(re => re.test(windowText))) {
         polyglotDetected = true
         break
       }

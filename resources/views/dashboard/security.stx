@@ -867,7 +867,7 @@ onMount(() => {
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">Canaries &amp; JIT Break-Glass</p>
-              <p class="mt-1 font-semibold telemetry">{{ activeCanaries.length + opsCanaryDelta() }} canary · {{ breakGlassGrants.length + opsBreakGlassDelta() }} break-glass</p>
+              <p class="mt-1 font-semibold telemetry"><span>{{ activeCanaries.length }}</span><span :if="opsCanaryDelta() > 0" :text="' (+' + opsCanaryDelta() + ')'"></span> canary · <span>{{ breakGlassGrants.length }}</span><span :if="opsBreakGlassDelta() > 0" :text="' (+' + opsBreakGlassDelta() + ')'"></span> break-glass</p>
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Kill-switches monitored: {{ holdingKillSwitches.length }}</p>
             </div>
           </div>

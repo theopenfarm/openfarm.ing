@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, timingSafeEqual, verify } from 'node:crypto'
+import { isProductionEnv } from './key-material'
 import { canonicalJson } from './privacy'
 
 /**
@@ -35,8 +36,12 @@ export interface SignedComplianceBundle {
 
 let cachedKeyPair: { publicKey: string, privateKey: string } | null = null
 
-function isProductionEnv(): boolean {
-  return process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
+function safeHexEqual(a: string, b: string): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length)
+    return false
+  const ba = Buffer.from(a, 'utf8')
+  const bb = Buffer.from(b, 'utf8')
+  return ba.length === bb.length && timingSafeEqual(ba, bb)
 }
 
 function signingKeys(): { publicKey: string, privateKey: string } {
@@ -113,8 +118,15 @@ export function verifySignedComplianceBundle(
   for (let i = 0; i < bundle.manifest.length; i++) {
     const entry = bundle.manifest[i]!
     const art = bundle.artifacts[i]!
-    const actualSha = createHash('sha256').update(Buffer.from(art.content, 'utf8')).digest('hex')
-    if (actualSha !== entry.sha256)
+    if (art.filename !== entry.filename)
+      return { valid: false, reason: `Artifact filename "${art.filename}" does not match manifest entry "${entry.filename}".` }
+    if (art.contentType !== entry.contentType)
+      return { valid: false, reason: `Artifact "${art.filename}" contentType does not match manifest.` }
+    const buf = Buffer.from(art.content, 'utf8')
+    if (buf.byteLength !== entry.bytes)
+      return { valid: false, reason: `Artifact "${art.filename}" byte length mismatch.` }
+    const actualSha = createHash('sha256').update(buf).digest('hex')
+    if (!safeHexEqual(actualSha, entry.sha256))
       return { valid: false, reason: `Artifact "${art.filename}" SHA-256 mismatch.` }
   }
 
@@ -126,7 +138,7 @@ export function verifySignedComplianceBundle(
     manifest: bundle.manifest,
   }), 'utf8').digest('hex')
 
-  if (expectedRoot !== bundle.rootSha256)
+  if (!safeHexEqual(expectedRoot, bundle.rootSha256))
     return { valid: false, reason: 'Bundle root SHA-256 mismatch.' }
 
   const pinnedPub = trustedPublicKeyPem?.trim() || String(process.env.OPENFARM_AUDIT_SIGNING_PUBLIC_KEY_PEM ?? '').trim()
@@ -134,7 +146,7 @@ export function verifySignedComplianceBundle(
     return { valid: false, reason: 'No trusted audit signing public key configured in production.' }
 
   const verifyKey = pinnedPub || bundle.publicKeyPem
-  if (pinnedPub && bundle.publicKeyPem.trim() !== pinnedPub)
+  if (pinnedPub && !safeHexEqual(bundle.publicKeyPem.trim(), pinnedPub))
     return { valid: false, reason: 'Bundle public key does not match trusted authority key.' }
 
   try {

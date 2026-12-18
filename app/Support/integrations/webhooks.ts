@@ -1,7 +1,9 @@
 import { Buffer } from 'node:buffer'
-import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes } from 'node:crypto'
 import { lookup as dnsLookup } from 'node:dns/promises'
+import { fetchPublicUrl } from '@stacksjs/security'
 import { recordHoldingAudit } from '../security/holding-audit'
+import { requireAppKeyMaterial } from '../security/key-material'
 import { scrubSecretsFromObject } from '../security/secret-scrubber'
 import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
 
@@ -20,7 +22,10 @@ export const WEBHOOK_EVENT_TYPES = [
   'prescription.ready',
   'herd_move.aborted',
   'sensor.offline',
+  'lone_worker.overdue',
 ] as const
+
+const ALLOWED_WEBHOOK_EVENTS = new Set<string>(WEBHOOK_EVENT_TYPES)
 
 export type WebhookEventType = typeof WEBHOOK_EVENT_TYPES[number]
 
@@ -31,6 +36,7 @@ export interface HoldingWebhookSubscription {
   url: string
   secret: string
   previousSecret?: string | null
+  previousSecretExpiresAt?: string | null
   events: string[]
   active: boolean
   consecutiveFailures: number
@@ -70,41 +76,44 @@ const NS_ROUTING = 'webhooks:routing'
 
 const SECRET_ENC_PREFIX = 'enc:v1:'
 
-function deriveWebhookEncKey(): Buffer | null {
-  const raw = String(process.env.APP_KEY ?? '').trim()
-  if (!raw)
-    return null
-  return Buffer.from(hkdfSync('sha256', Buffer.from(raw, 'utf8'), Buffer.from('openfarm.ing:webhooks', 'utf8'), Buffer.from('aes-256-gcm-v1', 'utf8'), 32))
+function deriveWebhookEncKey(): Buffer {
+  return requireAppKeyMaterial('openfarm.ing:webhooks:aes-256-gcm-v1')
 }
 
 function encryptWebhookSecret(plaintext: string): string {
   if (!plaintext || plaintext.startsWith(SECRET_ENC_PREFIX))
     return plaintext
   const key = deriveWebhookEncKey()
-  if (!key)
-    return plaintext
-  const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 })
-  const ct = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
-  const tag = cipher.getAuthTag()
-  return `${SECRET_ENC_PREFIX}${iv.toString('hex')}:${tag.toString('hex')}:${ct.toString('hex')}`
+  try {
+    const iv = randomBytes(12)
+    const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 })
+    const ct = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
+    const tag = cipher.getAuthTag()
+    return `${SECRET_ENC_PREFIX}${iv.toString('hex')}:${tag.toString('hex')}:${ct.toString('hex')}`
+  }
+  finally {
+    key.fill(0)
+  }
 }
 
 function decryptWebhookSecret(stored: string): string {
   if (!stored || !stored.startsWith(SECRET_ENC_PREFIX))
     return stored
   const key = deriveWebhookEncKey()
-  if (!key)
-    throw new Error('APP_KEY is required to decrypt stored webhook secret')
-  const parts = stored.slice(SECRET_ENC_PREFIX.length).split(':')
-  if (parts.length !== 3)
-    throw new Error('Malformed encrypted webhook secret envelope')
-  const [ivHex, tagHex, ctHex] = parts as [string, string, string]
-  if (!/^[0-9a-f]{24}$/i.test(ivHex) || !/^[0-9a-f]{32}$/i.test(tagHex) || !/^[0-9a-f]*$/i.test(ctHex))
-    throw new Error('Invalid IV or auth tag in encrypted webhook secret')
-  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'), { authTagLength: 16 })
-  decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
-  return Buffer.concat([decipher.update(Buffer.from(ctHex, 'hex')), decipher.final()]).toString('utf8')
+  try {
+    const parts = stored.slice(SECRET_ENC_PREFIX.length).split(':')
+    if (parts.length !== 3)
+      throw new Error('Malformed encrypted webhook secret envelope')
+    const [ivHex, tagHex, ctHex] = parts as [string, string, string]
+    if (!/^[0-9a-f]{24}$/i.test(ivHex) || !/^[0-9a-f]{32}$/i.test(tagHex) || !/^[0-9a-f]*$/i.test(ctHex))
+      throw new Error('Invalid IV or auth tag in encrypted webhook secret')
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'), { authTagLength: 16 })
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
+    return Buffer.concat([decipher.update(Buffer.from(ctHex, 'hex')), decipher.final()]).toString('utf8')
+  }
+  finally {
+    key.fill(0)
+  }
 }
 
 function parseIpv4Uint32(ip: string): number | null {
@@ -310,7 +319,7 @@ export async function validateOutboundWebhookDns(
       return { safe: false, reason: 'Webhook hostname resolved to no IP addresses.' }
     for (const ip of ips) {
       if (isBlockedSsrfHost(ip))
-        return { safe: false, resolvedIps: ips, reason: `Webhook hostname resolved to blocked SSRF IP (${ip}).` }
+        return { safe: false, reason: 'Webhook hostname resolved to a blocked private or internal network.' }
     }
     return { safe: true, resolvedIps: ips }
   }
@@ -365,7 +374,7 @@ export function registerHoldingWebhook(input: {
     return { ok: false, error: 'Maximum of 12 outbound webhooks per holding reached.' }
 
   const secret = `whsec_${randomBytes(24).toString('hex')}`
-  const events = [...new Set(input.events.map(e => e.trim()).filter(Boolean))]
+  const events = [...new Set(input.events.map(e => e.trim()).filter(e => ALLOWED_WEBHOOK_EVENTS.has(e)))].slice(0, 16)
   const sub: HoldingWebhookSubscription = {
     id: `wh_${randomBytes(6).toString('hex')}`,
     farmId: input.farmId,
@@ -373,6 +382,7 @@ export function registerHoldingWebhook(input: {
     url: input.url.trim(),
     secret,
     previousSecret: null,
+    previousSecretExpiresAt: null,
     events: events.length > 0 ? events : ['incident.escalated', 'emergency.halt'],
     active: true,
     consecutiveFailures: 0,
@@ -398,6 +408,7 @@ export function rotateHoldingWebhookSecret(farmId: number, subscriptionId: strin
   if (!sub)
     return { ok: false, error: 'Webhook subscription not found on this holding.' }
   sub.previousSecret = sub.secret
+  sub.previousSecretExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
   sub.secret = `whsec_${randomBytes(24).toString('hex')}`
   saveSubs(farmId, list)
   recordHoldingAudit(farmId, {
@@ -425,7 +436,7 @@ export function deleteHoldingWebhook(farmId: number, subscriptionId: string): bo
 }
 
 export function buildSignedHoldingWebhook(
-  sub: Pick<HoldingWebhookSubscription, 'url' | 'secret' | 'previousSecret'>,
+  sub: Pick<HoldingWebhookSubscription, 'url' | 'secret' | 'previousSecret' | 'previousSecretExpiresAt'>,
   event: string,
   payload: unknown,
   now = new Date(),
@@ -439,7 +450,8 @@ export function buildSignedHoldingWebhook(
 
   const primary = createHmac('sha256', sub.secret).update(`${timestamp}.${body}`, 'utf8').digest('hex')
   const sigs = [`v1=${primary}`]
-  if (sub.previousSecret) {
+  const prevGraceOk = !sub.previousSecretExpiresAt || Date.parse(sub.previousSecretExpiresAt) > now.getTime()
+  if (sub.previousSecret && prevGraceOk) {
     const prev = createHmac('sha256', sub.previousSecret).update(`${timestamp}.${body}`, 'utf8').digest('hex')
     sigs.push(`v1_prev=${prev}`)
   }
@@ -479,14 +491,14 @@ export async function dispatchHoldingWebhookEvent(
   payload: Record<string, unknown>,
   options: { fetchImpl?: typeof fetch, dryRun?: boolean, subscriptionId?: string } = {},
 ): Promise<WebhookDeliveryReceipt[]> {
-  const allSubs = loadSubs(farmId)
-  const subs = allSubs.filter(
+  const initialSubs = loadSubs(farmId)
+  const subs = initialSubs.filter(
     s => s.active
       && (!options.subscriptionId || s.id === options.subscriptionId)
-      && (s.events.includes('*') || s.events.includes(event)),
+      && (Boolean(options.subscriptionId) || s.events.includes('*') || s.events.includes(event)),
   )
   const receipts: WebhookDeliveryReceipt[] = []
-  const history = listWebhookReceiptsForFarm(farmId)
+  const updates = new Map<string, { ok: boolean, deliveredAt: string }>()
 
   for (const sub of subs) {
     const signed = buildSignedHoldingWebhook(sub, event, payload)
@@ -501,51 +513,57 @@ export async function dispatchHoldingWebhookEvent(
       ok = true
       status = 200
     }
-    else {
-      const dnsCheck = options.fetchImpl ? { safe: true } : await validateOutboundWebhookDns(sub.url)
-      if (!dnsCheck.safe) {
-        error = dnsCheck.reason ?? 'Webhook DNS resolution blocked by SSRF policy.'
+    else if (options.fetchImpl) {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 4_000)
+      try {
+        const res = await options.fetchImpl(sub.url, {
+          method: 'POST',
+          headers: signed.headers,
+          body: signed.body,
+          redirect: 'error',
+          signal: controller.signal,
+        })
+        ok = res.ok
+        status = res.status
+        if (!res.ok)
+          error = `HTTP ${res.status}`
       }
-      else {
-        const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(), 4_000)
-        try {
-          const fetcher = options.fetchImpl ?? fetch
-          const res = await fetcher(sub.url, {
-            method: 'POST',
-            headers: signed.headers,
-            body: signed.body,
-            redirect: 'error',
-            signal: controller.signal,
-          })
-          ok = res.ok
-          status = res.status
-          if (!res.ok)
-            error = `HTTP ${res.status}`
-        }
-        catch (err) {
-          error = err instanceof Error ? err.message : 'Network error'
-        }
-        finally {
-          clearTimeout(timer)
-        }
+      catch (err) {
+        error = err instanceof Error ? err.message : 'Network error'
+      }
+      finally {
+        clearTimeout(timer)
+      }
+    }
+    else {
+      // Use @stacksjs/security fetchPublicUrl for DNS-pinned TLS SNI fetch (prevents DNS rebinding TOCTOU).
+      try {
+        const res = await fetchPublicUrl(sub.url, {
+          method: 'POST',
+          headers: signed.headers,
+          body: signed.body,
+        }, { maxRedirects: 0, timeoutMs: 4_000 })
+        ok = res.ok
+        status = res.status
+        if (!res.ok)
+          error = `HTTP ${res.status}`
+      }
+      catch (err) {
+        const msg = err instanceof Error ? err.message : 'Webhook delivery blocked'
+        // Redact any raw IP literals from error responses
+        error = msg.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[redacted-ip]')
       }
     }
 
-    if (ok) {
-      sub.consecutiveFailures = 0
-      sub.pausedReason = null
-      sub.lastDeliveredAt = new Date().toISOString()
-    }
-    else {
+    const deliveredAt = new Date().toISOString()
+    updates.set(sub.id, { ok, deliveredAt })
+    if (!ok) {
       totalWebhookFailures += 1
-      sub.consecutiveFailures += 1
-      if (sub.consecutiveFailures >= 5) {
-        sub.active = false
-        sub.pausedReason = `Auto-paused after ${sub.consecutiveFailures} consecutive failures.`
-      }
     }
 
+    const projectedFailures = ok ? 0 : sub.consecutiveFailures + 1
+    const willAutoPause = !ok && projectedFailures >= 5
     const receipt: WebhookDeliveryReceipt = {
       id: `dlv_${randomBytes(5).toString('hex')}`,
       subscriptionId: sub.id,
@@ -554,16 +572,39 @@ export async function dispatchHoldingWebhookEvent(
       ok,
       status,
       attempt: 1,
-      nextRetryDelaySeconds: ok || !sub.active ? null : 30,
+      nextRetryDelaySeconds: ok || willAutoPause ? null : 30,
       ...(error ? { error } : {}),
-      deliveredAt: new Date().toISOString(),
+      deliveredAt,
     }
     receipts.push(receipt)
-    history.unshift(receipt)
   }
 
-  saveSubs(farmId, allSubs)
-  opsKvSet(NS_RECEIPTS, String(farmId), history.slice(0, 50))
+  // Re-read fresh subscriptions & receipt history after async I/O to avoid clobbering concurrent mutations.
+  if (updates.size > 0) {
+    const freshSubs = loadSubs(farmId)
+    for (const sub of freshSubs) {
+      const outcome = updates.get(sub.id)
+      if (!outcome) continue
+      if (outcome.ok) {
+        sub.consecutiveFailures = 0
+        sub.pausedReason = null
+        sub.lastDeliveredAt = outcome.deliveredAt
+      }
+      else {
+        sub.consecutiveFailures += 1
+        if (sub.consecutiveFailures >= 5) {
+          sub.active = false
+          sub.pausedReason = `Auto-paused after ${sub.consecutiveFailures} consecutive failures.`
+        }
+      }
+    }
+    saveSubs(farmId, freshSubs)
+  }
+
+  if (receipts.length > 0) {
+    const freshHistory = listWebhookReceiptsForFarm(farmId)
+    opsKvSet(NS_RECEIPTS, String(farmId), [...receipts.slice().reverse(), ...freshHistory].slice(0, 50))
+  }
   return receipts
 }
 

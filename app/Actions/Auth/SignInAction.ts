@@ -7,16 +7,17 @@ import {
   passkeySignInRefusal,
   passkeySignInRequired,
   RateLimiter,
+  shouldSecureAuthCookie,
 } from '@stacksjs/auth'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
-import { localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
+import { isSafeRelativeRedirectPath, localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
 const MAX_PASSWORD_LENGTH = 128
 const TWO_FACTOR_COOKIE = 'of_2fa_challenge'
 
 function twoFactorChallengeCookie(token: string): string {
-  const secure = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production' ? '; Secure' : ''
+  const secure = shouldSecureAuthCookie() ? '; Secure' : ''
   return `${TWO_FACTOR_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=300; HttpOnly; SameSite=Lax${secure}`
 }
 
@@ -62,6 +63,9 @@ export default new Action({
 
     const decision = await Auth.withVerifiedCredentials({ email, password }, async (authedUser) => {
       const userId = Number(authedUser.id)
+      // Always enforce passkey-only policy BEFORE 2FA so TOTP cannot bypass passkey-only accounts.
+      if (await passkeySignInRequired(userId))
+        return { kind: 'passkey' as const }
       const { enabled: twoFactorEnabled } = await getTwoFactorState(userId)
       if (twoFactorEnabled) {
         return {
@@ -69,8 +73,6 @@ export default new Action({
           token: await createTwoFactorChallenge(userId),
         }
       }
-      if (await passkeySignInRequired(userId))
-        return { kind: 'passkey' as const }
 
       return {
         kind: 'login' as const,
@@ -128,9 +130,14 @@ export default new Action({
 
     const csrfHeader = createCsrfCookie(request as unknown as Request)
 
+    const rawNext = String(request.get('next') ?? '').trim()
+    const safeNext = rawNext && isSafeRelativeRedirectPath(rawNext) && !rawNext.startsWith('/api/')
+      ? rawNext
+      : '/dashboard'
+
     if (wantsHtml(request)) {
       const headers = new Headers({
-        'Location': localizedLocation('/dashboard', request),
+        'Location': localizedLocation(safeNext, request),
         'Cache-Control': 'private, no-store',
         'Vary': 'Cookie',
       })

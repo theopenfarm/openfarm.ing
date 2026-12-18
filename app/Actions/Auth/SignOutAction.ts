@@ -3,8 +3,9 @@ import { clearAuthCookie, revokeToken } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
 import { localizedLocation, wantsHtml } from '../../Support/formResponse'
+import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { allSessionTokensFromRequest } from '../../Support/session'
+import { allSessionTokensFromRequest, userFromNativeRequest } from '../../Support/session'
 
 /**
  * Sign out.
@@ -24,6 +25,10 @@ export default new Action({
       return sameOriginRejection()
 
     await rateLimit('auth-sign-out', 30).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers }).catch(() => null)
+    if (farmer?.id)
+      closeHoldingStreamsForUser(Number(farmer.id))
 
     const tokens = allSessionTokensFromRequest(request as unknown as { headers?: Headers })
     for (const token of tokens) {

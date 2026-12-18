@@ -21,23 +21,38 @@ export interface EdgeFirmwareManifest {
 const REVOKED_CVE_VERSIONS = new Set(['1.0.0', '1.4.2', '2.0.0-rc1'])
 export const MIN_REQUIRED_VERSION = '2.2.0'
 
-function normalizeVersion(v: string): string {
-  return v.trim().replace(/^v/i, '').split('+')[0]!.toLowerCase()
+const STRICT_SEMVER_RE = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-z-][0-9a-z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-z-][0-9a-z-]*))*))?(?:\+[0-9a-z-]+(?:\.[0-9a-z-]+)*)?$/i
+
+interface ParsedSemver {
+  core: [number, number, number]
+  pre: string[]
+  canonical: string
 }
 
-function compareSemver(a: string, b: string): number {
-  const split = (v: string) => {
-    const clean = v.trim().replace(/^v/i, '').split('+')[0]!
-    const dash = clean.indexOf('-')
-    const core = (dash === -1 ? clean : clean.slice(0, dash)).split('.').map(n => Number.parseInt(n, 10))
-    const pre = dash === -1 ? [] : clean.slice(dash + 1).split('.')
-    return { core, pre }
+function parseStrictSemver(raw: string): ParsedSemver | null {
+  if (typeof raw !== 'string')
+    return null
+  const m = STRICT_SEMVER_RE.exec(raw.trim())
+  if (!m)
+    return null
+  const major = Number(m[1])
+  const minor = Number(m[2])
+  const patch = Number(m[3])
+  if (!Number.isSafeInteger(major) || !Number.isSafeInteger(minor) || !Number.isSafeInteger(patch))
+    return null
+  const preStr = m[4] ? m[4].toLowerCase() : ''
+  const pre = preStr ? preStr.split('.') : []
+  return {
+    core: [major, minor, patch],
+    pre,
+    canonical: preStr ? `${major}.${minor}.${patch}-${preStr}` : `${major}.${minor}.${patch}`,
   }
-  const pa = split(a)
-  const pb = split(b)
+}
+
+function compareParsedSemver(pa: ParsedSemver, pb: ParsedSemver): number {
   for (let i = 0; i < 3; i++) {
-    const av = Number.isFinite(pa.core[i]) ? pa.core[i]! : 0
-    const bv = Number.isFinite(pb.core[i]) ? pb.core[i]! : 0
+    const av = pa.core[i]!
+    const bv = pb.core[i]!
     if (av !== bv)
       return av > bv ? 1 : -1
   }
@@ -114,15 +129,26 @@ export function verifyEdgeFirmwarePreTakeoff(
   if (options.expectedArtifactSha256 && manifest.artifactSha256.toLowerCase() !== options.expectedArtifactSha256.toLowerCase())
     reasons.push('Measured binary hash differs from signed firmware manifest.')
 
-  if (REVOKED_CVE_VERSIONS.has(normalizeVersion(manifest.version)))
+  const parsedVersion = parseStrictSemver(manifest.version)
+  if (!parsedVersion) {
+    reasons.push(`Firmware version "${manifest.version}" is not valid SemVer 2.0.`)
+    return { takeoffPermitted: false, reasons }
+  }
+
+  if (REVOKED_CVE_VERSIONS.has(parsedVersion.canonical))
     reasons.push(`Firmware ${manifest.version} is revoked by CVE blocklist; OTA patch required before flight.`)
 
-  const requestedFloor = options.minVersion?.trim()
-  const floor = requestedFloor && compareSemver(requestedFloor, MIN_REQUIRED_VERSION) > 0
+  const baselineFloor = parseStrictSemver(MIN_REQUIRED_VERSION)!
+  const requestedFloor = options.minVersion ? parseStrictSemver(options.minVersion) : null
+  if (options.minVersion && !requestedFloor) {
+    reasons.push(`Requested minimum firmware floor "${options.minVersion}" is not valid SemVer 2.0.`)
+    return { takeoffPermitted: false, reasons }
+  }
+  const floor = requestedFloor && compareParsedSemver(requestedFloor, baselineFloor) > 0
     ? requestedFloor
-    : MIN_REQUIRED_VERSION
-  if (compareSemver(manifest.version, floor) < 0)
-    reasons.push(`Firmware ${manifest.version} is below minimum security floor ${floor}.`)
+    : baselineFloor
+  if (compareParsedSemver(parsedVersion, floor) < 0)
+    reasons.push(`Firmware ${manifest.version} is below minimum security floor ${floor.canonical}.`)
 
   return { takeoffPermitted: reasons.length === 0, reasons }
 }

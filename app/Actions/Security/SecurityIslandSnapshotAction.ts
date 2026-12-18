@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { farmFor, requestedFarmIdFromUrl } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { securityOverviewFor } from '../../Support/security/incidents'
+import { isProductionEnv } from '../../Support/security/key-material'
 import { buildIslandModeSnapshot } from '../../Support/security/resilience'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -29,7 +30,7 @@ export default new Action({
     if (!farm?.id)
       return Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_JSON })
 
-    const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
+    const isProd = isProductionEnv()
     const islandSigningKey = String(process.env.OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM ?? process.env.OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM ?? '').trim()
     if (isProd && !islandSigningKey) {
       return Response.json(

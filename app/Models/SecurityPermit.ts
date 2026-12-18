@@ -93,6 +93,7 @@ export default defineModel({
       required: false,
       order: 8,
       fillable: true,
+      hidden: true,
       default: '',
       validation: { rule: schema.string().max(400) },
     },

@@ -92,7 +92,9 @@ export function evaluateOpenFarmProdPosture(envObj: Record<string, string | unde
   passed: boolean
   findings: Array<{ severity: 'warning' | 'critical', code: string, message: string }>
 } {
-  const prod = envObj.APP_ENV === 'production' || envObj.NODE_ENV === 'production'
+  const nodeEnv = String(envObj.NODE_ENV ?? '').trim().toLowerCase()
+  const appEnv = String(envObj.APP_ENV ?? '').trim().toLowerCase()
+  const prod = appEnv === 'production' || appEnv === 'prod' || nodeEnv === 'production' || nodeEnv === 'prod'
   const findings: Array<{ severity: 'warning' | 'critical', code: string, message: string }> = []
   const debugEnabled = String(envObj.DEBUG ?? '').toLowerCase() === 'true'
     || String(envObj.APP_DEBUG ?? '').toLowerCase() === 'true'

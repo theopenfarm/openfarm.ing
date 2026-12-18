@@ -40,11 +40,11 @@ function verifyIncidentPayloadHash(inc: Record<string, any>, prevHash: string, s
   if (!String(inc.threat_kind ?? '').trim())
     return false
 
-  // For incidents written by ingestSecuritySignals (response_log[0].actor === 'system:fusion'),
-  // recompute the cryptographic payload digest to detect direct SQLite row tampering.
+  // Every non-purged incident MUST carry a valid system:fusion entry and matching cryptographic payload digest
+  // (fail closed if response_log was cleared or altered directly in SQLite).
   const fusionEntry = responseLog?.[0]
   if (!fusionEntry || fusionEntry.actor !== 'system:fusion' || typeof fusionEntry.at !== 'string')
-    return true
+    return false
 
   const deterrenceEntry = responseLog.find(e => e.actor === 'system:deterrence')
   const basePayload = {
@@ -76,48 +76,65 @@ function verifyIncidentPayloadHash(inc: Record<string, any>, prevHash: string, s
 }
 
 export async function auditAllSecurityChains(): Promise<ChainAuditResult> {
-  const farms = await Farm.all() as any[]
+  // Include soft-deleted farms so legal-hold holdings cannot evade chain verification.
+  const farms = (typeof (Farm as any).withTrashed === 'function'
+    ? await (Farm as any).withTrashed().get()
+    : await Farm.all()) as any[]
   let incidentsChecked = 0
   let brokenLinks = 0
+  const PAGE_SIZE = 500
 
   for (const farm of farms) {
     if (!farm?.id)
       continue
-    const incidents = await SecurityIncident
-      .where('farm_id', Number(farm.id))
-      .orderBy('id')
-      .get() as any[]
-
     let expectedPrev = SECURITY_GENESIS_HASH
-    for (const inc of incidents) {
-      incidentsChecked += 1
-      const prevHash = String(inc.prev_hash ?? '')
-      const storedHash = String(inc.evidence_sha256 ?? '')
-      let rowBroken = false
+    let lastId = 0
 
-      if (prevHash !== expectedPrev)
-        rowBroken = true
-      if (!SHA256_HEX_RE.test(storedHash)) {
-        rowBroken = true
-      }
-      else {
-        if (inc.purged_at) {
-          const expectedReceipt = computeIncidentChainHash(
-            storedHash,
-            { event: 'gdpr.retention_purged', incidentId: Number(inc.id), farmId: Number(inc.farm_id) },
-            String(inc.purged_at),
-          )
-          if (String(inc.purge_receipt_sha256 ?? '') !== expectedReceipt)
-            rowBroken = true
-        }
-        else if (!verifyIncidentPayloadHash(inc, prevHash, storedHash)) {
+    while (true) {
+      const incidents = await SecurityIncident
+        .where('farm_id', Number(farm.id))
+        .where('id', '>', lastId)
+        .orderBy('id')
+        .limit(PAGE_SIZE)
+        .get() as any[]
+
+      if (incidents.length === 0)
+        break
+
+      for (const inc of incidents) {
+        lastId = Number(inc.id)
+        incidentsChecked += 1
+        const prevHash = String(inc.prev_hash ?? '')
+        const storedHash = String(inc.evidence_sha256 ?? '')
+        let rowBroken = false
+
+        if (prevHash !== expectedPrev)
+          rowBroken = true
+        if (!SHA256_HEX_RE.test(storedHash)) {
           rowBroken = true
         }
-        expectedPrev = storedHash
+        else {
+          if (inc.purged_at) {
+            const expectedReceipt = computeIncidentChainHash(
+              storedHash,
+              { event: 'gdpr.retention_purged', incidentId: Number(inc.id), farmId: Number(inc.farm_id) },
+              String(inc.purged_at),
+            )
+            if (String(inc.purge_receipt_sha256 ?? '') !== expectedReceipt)
+              rowBroken = true
+          }
+          else if (!verifyIncidentPayloadHash(inc, prevHash, storedHash)) {
+            rowBroken = true
+          }
+          expectedPrev = storedHash
+        }
+
+        if (rowBroken)
+          brokenLinks += 1
       }
 
-      if (rowBroken)
-        brokenLinks += 1
+      if (incidents.length < PAGE_SIZE)
+        break
     }
   }
 

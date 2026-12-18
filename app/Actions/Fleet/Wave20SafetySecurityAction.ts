@@ -12,7 +12,7 @@ import {
   sealHoldingEvidenceEnvelope,
   verifyHoldingSignedReceipt,
 } from '../../Support/security/envelope-receipts'
-import { requireScopedHolding } from '../../Support/session'
+import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -93,6 +93,7 @@ export const RoadTransportStvzoAction = new Action({
       hasSection70ExemptionPermit: Boolean(body.hasSection70ExemptionPermit),
       warningBoardsAndBeaconActive: body.warningBoardsAndBeaconActive !== undefined ? Boolean(body.warningBoardsAndBeaconActive) : true,
       axleIsDriven: body.axleIsDriven !== undefined ? Boolean(body.axleIsDriven) : false,
+      escortVehicleAssigned: body.escortVehicleAssigned === true,
     })
     return Response.json({ ok: true, data })
   },
@@ -112,7 +113,7 @@ export const EnvelopeKmsAction = new Action({
 
     const body = getBody(request)
     const op = String(body.operation ?? 'seal').trim()
-    const actor = String(scoped.actor.email ?? scoped.actor.userId)
+    const actor = formatActorLabel(scoped.actor)
 
     if (op === 'open') {
       if (!body.envelope || typeof body.envelope !== 'object') {
@@ -183,7 +184,7 @@ export const SignedReceiptAction = new Action({
 
     const receipt = issueHoldingSignedReceipt({
       farmId: scoped.farmId,
-      actor: String(scoped.actor.email ?? scoped.actor.userId),
+      actor: formatActorLabel(scoped.actor),
       action: String(body.action ?? 'approval.sign'),
       target: String(body.target ?? 'record'),
       payload: String(body.payload ?? '{}'),
@@ -207,14 +208,17 @@ export const ClockCertGuardAction = new Action({
     const body = getBody(request)
     const mode = String(body.mode ?? 'clock').trim()
     if (mode === 'cert') {
-      // Pin to server-configured trusted CA when present (do not trust arbitrary caller-supplied CA PEM)
+      // Pin to server-configured trusted CA (fail closed 503 if unconfigured; never trust caller CA PEM).
       const serverCaPem = String(process.env.HOLDING_MTLS_CA_CERT_PEM ?? '').trim().replace(/\\n/g, '\n')
-      if (!serverCaPem && body.caCertPem) {
-        return problemResponse(422, 'Untrusted CA rejected', 'Caller-supplied CA certificates are not accepted; configure HOLDING_MTLS_CA_CERT_PEM server-side.', scoped.headers)
+      if (!serverCaPem) {
+        if (body.caCertPem) {
+          return problemResponse(422, 'Untrusted CA rejected', 'Caller-supplied CA certificates are not accepted; configure HOLDING_MTLS_CA_CERT_PEM server-side.', scoped.headers)
+        }
+        return problemResponse(503, 'Holding CA not configured', 'HOLDING_MTLS_CA_CERT_PEM must be configured server-side to validate dock mTLS certificates.', scoped.headers)
       }
       const data = evaluateDockCertificateChain({
         leafCertPem: String(body.leafCertPem ?? ''),
-        caCertPem: serverCaPem || undefined,
+        caCertPem: serverCaPem,
         expectedHost: body.expectedHost ? String(body.expectedHost) : undefined,
         minRemainingDays: body.minRemainingDays !== undefined ? Number(body.minRemainingDays) : 30,
       })

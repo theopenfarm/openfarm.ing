@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHash, createPublicKey, timingSafeEqual, verify } from 'node:crypto'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvSetIfAbsent } from '../sqlite-kv'
 
 /**
  * RFC 9449 DPoP Sender-Constrained Token Verifier & Compact Island-Mode
@@ -8,7 +8,7 @@ import { opsKvGet, opsKvSet } from '../sqlite-kv'
  */
 
 const NS_DPOP_JTI = 'holding_dpop_jti'
-const pendingDpopJti = new Set<string>()
+const PRIVATE_JWK_KEYS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'] as const
 
 function safeEqualUtf8(a: string, b: string): boolean {
   const ba = Buffer.from(a, 'utf8')
@@ -48,17 +48,31 @@ export function verifyHoldingDpopProof(input: {
   }
 
   if (
-    header.typ !== 'dpop+jwt'
+    !header
+    || typeof header !== 'object'
+    || Array.isArray(header)
+    || !payload
+    || typeof payload !== 'object'
+    || Array.isArray(payload)
+    || header.typ !== 'dpop+jwt'
     || header.alg !== 'EdDSA'
-    || header.jwk?.kty !== 'OKP'
-    || header.jwk?.crv !== 'Ed25519'
-    || typeof header.jwk?.x !== 'string'
+    || !header.jwk
+    || typeof header.jwk !== 'object'
+    || header.jwk.kty !== 'OKP'
+    || header.jwk.crv !== 'Ed25519'
+    || typeof header.jwk.x !== 'string'
     || !header.jwk.x
   ) {
     return { valid: false, reason: 'invalid_dpop_header' }
   }
-  if ('d' in header.jwk && header.jwk.d !== undefined) {
+  const jwkRecord = header.jwk as Record<string, unknown>
+  if (PRIVATE_JWK_KEYS.some(key => key in jwkRecord && jwkRecord[key] !== undefined)) {
     return { valid: false, reason: 'private_key_in_jwk' }
+  }
+  // Enforce canonical unpadded base64url encoding of the 32-byte Ed25519 public key coordinate
+  const xBuf = Buffer.from(header.jwk.x, 'base64url')
+  if (xBuf.length !== 32 || xBuf.toString('base64url') !== header.jwk.x) {
+    return { valid: false, reason: 'non_canonical_jwk_x' }
   }
 
   let sigOk = false
@@ -97,15 +111,8 @@ export function verifyHoldingDpopProof(input: {
   }
 
   const jtiKey = `${input.farmId ?? 'global'}:${jkt}:${payload.jti.trim()}`
-  if (pendingDpopJti.has(jtiKey) || opsKvGet<number>(NS_DPOP_JTI, jtiKey) !== null) {
+  if (!opsKvSetIfAbsent(NS_DPOP_JTI, jtiKey, nowSec, 300, nowSec * 1000)) {
     return { valid: false, jkt, jti: payload.jti, reason: 'dpop_jti_replay' }
-  }
-  pendingDpopJti.add(jtiKey)
-  try {
-    opsKvSet(NS_DPOP_JTI, jtiKey, nowSec, 300)
-  }
-  finally {
-    pendingDpopJti.delete(jtiKey)
   }
   return { valid: true, jkt, jti: payload.jti }
 }

@@ -28,7 +28,7 @@ export const LivestockTransportAction = new Action({
       plannedJourneyHours: Number(body.plannedJourneyHours ?? 4),
       ambientTempC: Number(body.ambientTempC ?? 21),
       type2VentilatedVehicle: Boolean(body.type2VentilatedVehicle),
-      fitToTravelVetChecked: body.fitToTravelVetChecked !== false,
+      fitToTravelVetChecked: body.fitToTravelVetChecked === true,
     })
     return Response.json({ ok: true, data })
   },

@@ -28,7 +28,7 @@ export default new Action({
     if (rawParam === 'demo') {
       const report = await fieldReport()
       const bundle = generateSignedIsoxmlBundle({
-        farmId: 0,
+        farmId: 1,
         farmName: report?.farm ?? 'Hofgut Lindenbach (Sample)',
         fieldId: 1,
         fieldName: report?.field ?? 'Nordfeld 4',

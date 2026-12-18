@@ -7,6 +7,7 @@ import Field from '../Models/Field'
 import Herd from '../Models/Herd'
 import HerdMove from '../Models/HerdMove'
 import SecurityIncident from '../Models/SecurityIncident'
+import { checkFieldEntryClearance } from '../Support/agronomy/phi-rei-lockout'
 import { expireStaleMoves, parseGates, planMove } from '../Support/herding/moves'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
@@ -213,6 +214,9 @@ export default new Job({
             const currentField = fieldsById.get(Number(herd.field_id))
             const surveyedGates = currentField ? parseGates(currentField.gates) : []
 
+            const isGrazingCleared = (fieldId: number): boolean =>
+              checkFieldEntryClearance(farmId, fieldId, 'livestock_graze').cleared
+
             let destination = surveyedGates
               .map(gate => fieldsById.get(gate.toFieldId))
               .find(field =>
@@ -220,14 +224,16 @@ export default new Job({
                 && Number(field.id) !== Number(herd.field_id)
                 && !occupied.has(Number(field.id))
                 && !threatenedFieldIds.has(Number(field.id))
-                && !bordersRivalMale(field, herd))
+                && !bordersRivalMale(field, herd)
+                && isGrazingCleared(Number(field.id)))
 
             if (!destination && surveyedGates.length === 0) {
               destination = fields.find(field =>
                 Number(field.id) !== Number(herd.field_id)
                 && !occupied.has(Number(field.id))
                 && !threatenedFieldIds.has(Number(field.id))
-                && !bordersRivalMale(field, herd))
+                && !bordersRivalMale(field, herd)
+                && isGrazingCleared(Number(field.id)))
             }
 
             if (!destination)

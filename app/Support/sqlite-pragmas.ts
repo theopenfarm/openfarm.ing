@@ -7,41 +7,47 @@ import { db } from '@stacksjs/database'
  * Uses a shared in-flight Promise (no premature `applied = true` flag) so
  * concurrent callers wait until PRAGMAs finish, and resets on failure.
  */
-let applied = false
-let inFlight: Promise<void> | null = null
+const appliedHandles = new WeakSet<object>()
+const inFlightHandles = new WeakMap<object, Promise<void>>()
 
 export async function ensureSqliteSafetyPragmas(): Promise<void> {
-  if (applied)
+  const handle = db as unknown as { unsafe?: (sql: string) => Promise<unknown> }
+  if (!handle || typeof handle !== 'object')
     return
-  if (inFlight) {
-    await inFlight
+  if (appliedHandles.has(handle))
+    return
+  const existing = inFlightHandles.get(handle)
+  if (existing) {
+    await existing
     return
   }
 
-  inFlight = (async () => {
-    const raw = (db as unknown as { unsafe?: (sql: string) => Promise<unknown> }).unsafe
-    if (typeof raw !== 'function') {
-      applied = true
+  const runPromise = (async () => {
+    const raw = handle.unsafe
+    if (typeof raw !== 'function')
       return
-    }
     await raw('PRAGMA foreign_keys = ON;')
     await raw('PRAGMA busy_timeout = 5000;')
     await raw('PRAGMA journal_mode = WAL;')
     await raw('PRAGMA synchronous = NORMAL;')
-    applied = true
+    appliedHandles.add(handle)
   })()
 
+  inFlightHandles.set(handle, runPromise)
   try {
-    await inFlight
+    await runPromise
   }
   finally {
-    inFlight = null
+    inFlightHandles.delete(handle)
   }
 }
 
 export { ensureSqliteSafetyPragmas as ensureSqlitePragmas }
 
 export function resetSqliteSafetyPragmasForTest(): void {
-  applied = false
-  inFlight = null
+  const handle = db as unknown as object
+  if (handle && typeof handle === 'object') {
+    appliedHandles.delete(handle)
+    inFlightHandles.delete(handle)
+  }
 }

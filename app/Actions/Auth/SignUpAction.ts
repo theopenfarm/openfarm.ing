@@ -63,16 +63,14 @@ export default new Action({
       if (status === 409 || status === 422) {
         const reason = errName === 'PasswordPolicyError' || errMsg.includes('password')
           ? 'weak'
-          : errMsg.includes('name')
-            ? 'invalid'
-            : 'exists'
+          : 'invalid'
 
         if (wantsHtml(request))
           return seeOther(`/register?e=${reason}`, request)
 
         return Response.json(
           { success: false, message: 'That account could not be created' },
-          { status, headers: { 'Cache-Control': 'private, no-store' } },
+          { status: 422, headers: { 'Cache-Control': 'private, no-store' } },
         )
       }
 

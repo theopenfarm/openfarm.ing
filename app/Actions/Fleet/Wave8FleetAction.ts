@@ -20,14 +20,17 @@ export const BatteryLifecycleAction = new Action({
     await rateLimit('fleet-battery-adr', 60).per('minute')
     const body = getBody(request)
     const packs = Array.isArray(body.packs) && body.packs.length > 0
-      ? body.packs
+      ? body.packs.slice(0, 100)
       : [{
           packSerial: String(body.packSerial ?? 'BAT-A-01'),
           nominalWh: Number(body.nominalWh ?? 222),
           nominalCapacityAh: Number(body.nominalCapacityAh ?? 10),
           measuredCapacityAh: Number(body.measuredCapacityAh ?? 9.1),
           cycleCount: Number(body.cycleCount ?? 85),
+          maxRatedCycles: body.maxRatedCycles !== undefined ? Number(body.maxRatedCycles) : undefined,
           cellInternalResistanceMOhm: Number(body.cellInternalResistanceMOhm ?? 5.4),
+          baselineResistanceMOhm: body.baselineResistanceMOhm !== undefined ? Number(body.baselineResistanceMOhm) : undefined,
+          highTempStorageHours: body.highTempStorageHours !== undefined ? Number(body.highTempStorageHours) : undefined,
           swollenOrDamaged: Boolean(body.swollenOrDamaged),
         }]
 

@@ -1,4 +1,5 @@
 import type { CLI } from '@stacksjs/types'
+import { randomUUID } from 'node:crypto'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import { db } from '@stacksjs/database'
@@ -114,12 +115,20 @@ async function syncCatalog(): Promise<void> {
   let publishedImagery: Record<string, unknown> | null = null
 
   // Ownership checks and destructive publication execute atomically inside one transaction using `trx`
-  // (using transactional DELETE rather than TRUNCATE so MySQL/Postgres/SQLite can roll back cleanly).
+  // so no non-transactional global ORM write can deadlock SQLite or leave partial state on rollback.
   await (db as any).transaction(async (trx: any) => {
-    const canUseTrx = Boolean(trx && typeof trx.deleteFrom === 'function')
-    const demoFarm = await Farm.withTrashed().where('slug', DEMO_FARM.slug).first()
-    const demoField = await Field.withTrashed().where('slug', DEMO_FIELD.slug).first()
-    const demoDrone = await Drone.where('callsign', 'OF-K12').first()
+    const canUseTrx = Boolean(trx && typeof trx.deleteFrom === 'function' && typeof trx.insertInto === 'function' && typeof trx.selectFrom === 'function')
+    const nowIso = new Date().toISOString()
+
+    const demoFarm = canUseTrx
+      ? await trx.selectFrom('farms').selectAll().where('slug', '=', DEMO_FARM.slug).executeTakeFirst()
+      : await Farm.withTrashed().where('slug', DEMO_FARM.slug).first()
+    const demoField = canUseTrx
+      ? await trx.selectFrom('fields').selectAll().where('slug', '=', DEMO_FIELD.slug).executeTakeFirst()
+      : await Field.withTrashed().where('slug', DEMO_FIELD.slug).first()
+    const demoDrone = canUseTrx
+      ? await trx.selectFrom('drones').selectAll().where('callsign', '=', 'OF-K12').executeTakeFirst()
+      : await Drone.where('callsign', 'OF-K12').first()
     if (demoFarm && demoFarm.user_id != null)
       throw new Error('The reserved demonstration farm belongs to an account; refusing to overwrite it')
     for (const record of [demoField, demoDrone]) {
@@ -137,10 +146,12 @@ async function syncCatalog(): Promise<void> {
     }
     if (demoFarm?.id) {
       const farmId = Number(demoFarm.id)
-      const missions = await Mission.where('farm_id', farmId).get()
-      const missionIds = missions.map(row => Number(row.id))
+      const missions = canUseTrx
+        ? await trx.selectFrom('missions').selectAll().where('farm_id', '=', farmId).execute()
+        : await Mission.where('farm_id', farmId).get()
+      const missionIds = missions.map((row: any) => Number(row.id))
 
-      const stitched = missions.find(row => String(row.orthomosaic_url ?? '').length > 0)
+      const stitched = missions.find((row: any) => String(row.orthomosaic_url ?? '').length > 0)
       if (stitched) {
         publishedImagery = {
           orthomosaic_url: String(stitched.orthomosaic_url),
@@ -166,7 +177,8 @@ async function syncCatalog(): Promise<void> {
         await Mission.where('farm_id', farmId).delete()
     }
 
-    await Feature.createMany(features.map(f => ({
+    const featureRows = features.map(f => ({
+      uuid: randomUUID(),
       slug: f.slug,
       name: f.name,
       category: f.category,
@@ -180,9 +192,19 @@ async function syncCatalog(): Promise<void> {
       cadence: f.cadence,
       use_case_slugs: JSON.stringify(f.useCases),
       sort_order: f.order,
-    })))
+      created_at: nowIso,
+      updated_at: nowIso,
+    }))
+    if (canUseTrx) {
+      if (featureRows.length > 0)
+        await trx.insertInto('features').values(featureRows).execute()
+    }
+    else {
+      await Feature.createMany(featureRows)
+    }
 
-    await UseCase.createMany(useCases.map(u => ({
+    const useCaseRows = useCases.map(u => ({
+      uuid: randomUUID(),
       slug: u.slug,
       name: u.name,
       segment: u.segment,
@@ -195,7 +217,16 @@ async function syncCatalog(): Promise<void> {
       outcomes: JSON.stringify(u.outcomes),
       scale: u.scale,
       sort_order: u.order,
-    })))
+      created_at: nowIso,
+      updated_at: nowIso,
+    }))
+    if (canUseTrx) {
+      if (useCaseRows.length > 0)
+        await trx.insertInto('use_cases').values(useCaseRows).execute()
+    }
+    else {
+      await UseCase.createMany(useCaseRows)
+    }
 
     // The demonstration field.
     const farmData = {
@@ -205,12 +236,30 @@ async function syncCatalog(): Promise<void> {
       segment: DEMO_FARM.segment,
       hectares: DEMO_FARM.hectares,
     }
-    if (demoFarm) {
-      if (demoFarm.deleted_at != null)
-        await Farm.restore(Number(demoFarm.id))
-      await Farm.update(Number(demoFarm.id), farmData)
+    let farm: any
+    if (canUseTrx) {
+      if (demoFarm) {
+        farm = await trx.updateTable('farms')
+          .set({ ...farmData, deleted_at: null, updated_at: nowIso })
+          .where('id', '=', Number(demoFarm.id))
+          .returningAll()
+          .executeTakeFirst()
+      }
+      else {
+        farm = await trx.insertInto('farms')
+          .values({ uuid: randomUUID(), ...farmData, created_at: nowIso, updated_at: nowIso })
+          .returningAll()
+          .executeTakeFirst()
+      }
     }
-    const farm = (demoFarm ? await Farm.find(Number(demoFarm.id)) : await Farm.create(farmData))
+    else {
+      if (demoFarm) {
+        if (demoFarm.deleted_at != null)
+          await Farm.restore(Number(demoFarm.id))
+        await Farm.update(Number(demoFarm.id), farmData)
+      }
+      farm = demoFarm ? await Farm.find(Number(demoFarm.id)) : await Farm.create(farmData)
+    }
     if (!farm)
       throw new Error('The demonstration farm could not be read after publication')
 
@@ -224,9 +273,27 @@ async function syncCatalog(): Promise<void> {
       flight_hours: 412,
       farm_id: farm.id,
     } as const
-    if (demoDrone)
-      await Drone.update(Number(demoDrone.id), droneData)
-    const drone = (demoDrone ? await Drone.find(Number(demoDrone.id)) : await Drone.create(droneData))
+    let drone: any
+    if (canUseTrx) {
+      if (demoDrone) {
+        drone = await trx.updateTable('drones')
+          .set({ ...droneData, updated_at: nowIso })
+          .where('id', '=', Number(demoDrone.id))
+          .returningAll()
+          .executeTakeFirst()
+      }
+      else {
+        drone = await trx.insertInto('drones')
+          .values({ uuid: randomUUID(), ...droneData, created_at: nowIso, updated_at: nowIso })
+          .returningAll()
+          .executeTakeFirst()
+      }
+    }
+    else {
+      if (demoDrone)
+        await Drone.update(Number(demoDrone.id), droneData)
+      drone = demoDrone ? await Drone.find(Number(demoDrone.id)) : await Drone.create(droneData)
+    }
     if (!drone)
       throw new Error('The demonstration aircraft could not be read after publication')
 
@@ -241,12 +308,30 @@ async function syncCatalog(): Promise<void> {
       boundary: JSON.stringify(DEMO_BOUNDARY),
       farm_id: farm.id,
     } as const
-    if (demoField) {
-      if (demoField.deleted_at != null)
-        await Field.restore(Number(demoField.id))
-      await Field.update(Number(demoField.id), fieldData)
+    let field: any
+    if (canUseTrx) {
+      if (demoField) {
+        field = await trx.updateTable('fields')
+          .set({ ...fieldData, deleted_at: null, updated_at: nowIso })
+          .where('id', '=', Number(demoField.id))
+          .returningAll()
+          .executeTakeFirst()
+      }
+      else {
+        field = await trx.insertInto('fields')
+          .values({ uuid: randomUUID(), ...fieldData, created_at: nowIso, updated_at: nowIso })
+          .returningAll()
+          .executeTakeFirst()
+      }
     }
-    const field = (demoField ? await Field.find(Number(demoField.id)) : await Field.create(fieldData))
+    else {
+      if (demoField) {
+        if (demoField.deleted_at != null)
+          await Field.restore(Number(demoField.id))
+        await Field.update(Number(demoField.id), fieldData)
+      }
+      field = demoField ? await Field.find(Number(demoField.id)) : await Field.create(fieldData)
+    }
     if (!field)
       throw new Error('The demonstration field could not be read after publication')
 
@@ -254,9 +339,9 @@ async function syncCatalog(): Promise<void> {
     const zones = demoZones(detections)
     const treated = demoTreatedHectares(zones)
 
-    const mission = await Mission.create({
+    const missionPayload = {
       purpose: 'targeted-weed-control',
-      status: 'complete',
+      status: 'complete' as const,
       flown_at: '2026-04-18T06:40:00.000Z',
       hectares_covered: DEMO_FIELD.hectares,
       duration_minutes: 31,
@@ -266,11 +351,18 @@ async function syncCatalog(): Promise<void> {
       field_id: field.id,
       drone_id: drone.id,
       ...publishedImagery,
-    })
+    }
+    const mission = canUseTrx
+      ? await trx.insertInto('missions')
+          .values({ uuid: randomUUID(), ...missionPayload, created_at: nowIso, updated_at: nowIso })
+          .returningAll()
+          .executeTakeFirst()
+      : await Mission.create(missionPayload)
     if (!mission)
       throw new Error('The demonstration mission could not be read after publication')
 
-    await Detection.createMany(detections.map(d => ({
+    const detectionRows = detections.map(d => ({
+      uuid: randomUUID(),
       kind: d.kind,
       label: d.label,
       confidence: d.confidence,
@@ -278,27 +370,42 @@ async function syncCatalog(): Promise<void> {
       area_m2: d.area_m2,
       x: d.x,
       y: d.y,
-      // Spread the normalised position back onto real coordinates around the
-      // field centroid, roughly a 500 m block at this latitude, so the records
-      // carry a position a machine could actually navigate to.
       latitude: Number((DEMO_FIELD.latitude + (d.y - 0.5) * 0.0045).toFixed(6)),
       longitude: Number((DEMO_FIELD.longitude + (d.x - 0.5) * 0.0068).toFixed(6)),
-      status: 'confirmed',
+      status: 'confirmed' as const,
       mission_id: mission.id,
       field_id: field.id,
-    })))
+      created_at: nowIso,
+      updated_at: nowIso,
+    }))
+    if (canUseTrx) {
+      for (let i = 0; i < detectionRows.length; i += 50) {
+        await trx.insertInto('detections').values(detectionRows.slice(i, i + 50)).execute()
+      }
+    }
+    else {
+      await Detection.createMany(detectionRows)
+    }
 
-    await TreatmentMap.create({
+    const treatmentMapPayload = {
       product: 'Herbicide',
       zones: JSON.stringify(zones),
       treated_hectares: treated,
       field_hectares: DEMO_FIELD.hectares,
       rate_per_hectare: 140,
-      format: 'isoxml',
-      status: 'applied',
+      format: 'isoxml' as const,
+      status: 'applied' as const,
       notes: `${zones.length} zones on a 16 by 22 grid. Cells below 150 m² of mapped weed area are left untreated.`,
       mission_id: mission.id,
       field_id: field.id,
-    })
+    }
+    if (canUseTrx) {
+      await trx.insertInto('treatment_maps')
+        .values({ uuid: randomUUID(), ...treatmentMapPayload, created_at: nowIso, updated_at: nowIso })
+        .execute()
+    }
+    else {
+      await TreatmentMap.create(treatmentMapPayload)
+    }
   })
 }

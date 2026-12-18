@@ -92,14 +92,14 @@ export const EnergyOptimizeAction = new Action({
     await rateLimit('fleet-energy-optimize', 60).per('minute')
     const body = getBody(request)
     const loads = Array.isArray(body.loads) && body.loads.length > 0
-      ? body.loads
+      ? body.loads.slice(0, 100)
       : [
           { loadId: 'dock-1', name: 'Drone Dock Fast-Charge', powerKw: 6, durationHours: 2, priority: 'critical' },
           { loadId: 'dryer-1', name: 'Grain Aeration Fan', powerKw: 14, durationHours: 4, priority: 'flexible' },
         ]
     const data = optimizeFarmEnergySchedule({
       upsBatterySocPct: Number(body.upsBatterySocPct ?? 78),
-      slots: Array.isArray(body.slots) ? body.slots : [],
+      slots: Array.isArray(body.slots) ? body.slots.slice(0, 168) : [],
       loads,
     })
     return Response.json({ ok: true, data })

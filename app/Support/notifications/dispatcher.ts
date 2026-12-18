@@ -29,6 +29,7 @@ interface InFlightIdem {
     contentType: string
     location: string | null
     vary: string | null
+    cacheable: boolean
   }>
 }
 
@@ -47,12 +48,13 @@ export function readIdempotencyKey(request: { headers?: Headers | null }): strin
   return clean
 }
 
-function buildReplayedResponse(rec: { status: number, body: string, contentType: string, location?: string | null, vary?: string | null }): Response {
+function buildReplayedResponse(rec: { status: number, body: string, contentType: string, location?: string | null, vary?: string | null, cacheable?: boolean }): Response {
   const headers: Record<string, string> = {
     'Content-Type': rec.contentType,
     'Cache-Control': 'private, no-store',
-    'X-Idempotent-Replayed': 'true',
   }
+  if (rec.cacheable !== false)
+    headers['X-Idempotent-Replayed'] = 'true'
   if (rec.location)
     headers.Location = rec.location
   if (rec.vary)
@@ -99,12 +101,14 @@ export async function runWithIdempotency(options: {
     return buildReplayedResponse(existing)
   }
 
-  let resolveInflight!: (v: { status: number, body: string, contentType: string, location: string | null, vary: string | null }) => void
+  let resolveInflight!: (v: { status: number, body: string, contentType: string, location: string | null, vary: string | null, cacheable: boolean }) => void
   let rejectInflight!: (err: unknown) => void
-  const promise = new Promise<{ status: number, body: string, contentType: string, location: string | null, vary: string | null }>((resolve, reject) => {
+  const promise = new Promise<{ status: number, body: string, contentType: string, location: string | null, vary: string | null, cacheable: boolean }>((resolve, reject) => {
     resolveInflight = resolve
     rejectInflight = reject
   })
+  // Prevent unhandledRejection when execute() throws and there are no concurrent waiters.
+  promise.catch(() => {})
   inFlightIdem.set(composite, { payloadHash, promise })
 
   try {
@@ -113,8 +117,9 @@ export async function runWithIdempotency(options: {
     const contentType = res.headers.get('content-type') || 'application/json; charset=utf-8'
     const location = res.headers.get('location')
     const vary = res.headers.get('vary')
+    const cacheable = res.status >= 200 && res.status < 500 && !NON_CACHEABLE_STATUSES.has(res.status)
 
-    if (res.status >= 200 && res.status < 500 && !NON_CACHEABLE_STATUSES.has(res.status)) {
+    if (cacheable) {
       const ttl = Math.max(60, Number.isFinite(options.ttlSeconds ?? 3600) ? (options.ttlSeconds ?? 3600) : 3600)
       opsKvSet<IdemRecord>(NS_IDEM, composite, {
         payloadHash,
@@ -126,7 +131,7 @@ export async function runWithIdempotency(options: {
         expiresAtMs: nowMs + ttl * 1000,
       }, ttl, nowMs)
     }
-    resolveInflight({ status: res.status, body, contentType, location, vary })
+    resolveInflight({ status: res.status, body, contentType, location, vary, cacheable })
     return res
   }
   catch (err) {

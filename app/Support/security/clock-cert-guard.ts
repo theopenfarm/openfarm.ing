@@ -83,6 +83,7 @@ export function evaluateEdgeClockSkew(input: EdgeClockSkewInput): EdgeClockSkewR
 export function evaluateDockCertificateChain(input: {
   leafCertPem: string
   caCertPem?: string
+  allowUnanchoredLeaf?: boolean
   expectedHost?: string
   minRemainingDays?: number
   nowMs?: number
@@ -136,7 +137,10 @@ export function evaluateDockCertificateChain(input: {
     failures.push(`Certificate SAN/CN does not match expected host "${input.expectedHost}".`)
   }
 
-  if (input.caCertPem) {
+  if (!input.caCertPem && !input.allowUnanchoredLeaf) {
+    failures.push('Trusted holding CA certificate (caCertPem) is required to validate leaf certificate chain.')
+  }
+  else if (input.caCertPem) {
     try {
       const ca = new X509Certificate(input.caCertPem)
       if (!ca.ca) {

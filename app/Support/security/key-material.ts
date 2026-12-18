@@ -17,10 +17,10 @@ const TAG_HEX_RE = /^[0-9a-f]{32}$/i
 
 let ephemeralDevRootKey: Buffer | null = null
 
-function isProductionEnv(): boolean {
+export function isProductionEnv(): boolean {
   const nodeEnv = String(process.env.NODE_ENV ?? '').trim().toLowerCase()
   const appEnv = String(process.env.APP_ENV ?? '').trim().toLowerCase()
-  return nodeEnv === 'production' || appEnv === 'production'
+  return nodeEnv === 'production' || nodeEnv === 'prod' || appEnv === 'production' || appEnv === 'prod'
 }
 
 export function requireAppKeyMaterial(purpose: string, explicitSecret?: string | Buffer): Buffer {

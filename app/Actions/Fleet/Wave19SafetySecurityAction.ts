@@ -17,7 +17,7 @@ import {
   pseudonymizeFarmIdentifier,
   setHoldingAttestationPolicy,
 } from '../../Support/security/fpe-attestation'
-import { requireScopedHolding } from '../../Support/session'
+import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -79,7 +79,7 @@ export const DetachedJwsManifestAction = new Action({
 
     const body = getBody(request)
     const op = String(body.operation ?? 'manifest').trim()
-    const actor = String(scoped.actor.email ?? scoped.actor.userId)
+    const actor = formatActorLabel(scoped.actor)
 
     try {
       if (op === 'verify') {
@@ -138,7 +138,7 @@ export const FpeAttestationAction = new Action({
 
     const body = getBody(request)
     const op = String(body.operation ?? 'pseudonymize').trim()
-    const actor = String(scoped.actor.email ?? scoped.actor.userId)
+    const actor = formatActorLabel(scoped.actor)
 
     if (op === 'set_policy') {
       const saved = setHoldingAttestationPolicy(scoped.farmId, {
@@ -167,6 +167,16 @@ export const FpeAttestationAction = new Action({
         }, { headers: scoped.headers })
       }
       const enrolled = getEnrolledDevice(scoped.farmId, deviceId)
+      if (!enrolled || enrolled.status !== 'active' || Boolean(enrolled.revokedAt)) {
+        return Response.json({
+          ok: true,
+          data: {
+            trusted: false,
+            deviceId,
+            failures: ['Edge device is not actively enrolled on this holding (unenrolled or revoked).'],
+          },
+        }, { status: 403, headers: scoped.headers })
+      }
       const result = evaluateEdgeDeviceAttestation(
         {
           farmId: scoped.farmId,
@@ -177,7 +187,8 @@ export const FpeAttestationAction = new Action({
           debugPortLocked: Boolean(body.debugPortLocked),
           attestedAtMs: body.attestedAtMs !== undefined ? Number(body.attestedAtMs) : Number.NaN,
           signatureBase64: body.signatureBase64 ? String(body.signatureBase64) : undefined,
-          enrolledPublicKeyPem: enrolled && !enrolled.revokedAt ? enrolled.publicKeyPem : undefined,
+          enrolledPublicKeyPem: enrolled.publicKeyPem,
+          requireSignature: true,
           actor,
         },
         serverPolicy,

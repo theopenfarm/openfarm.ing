@@ -108,16 +108,26 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
     safely(
       async () => {
         const { db } = await import('@stacksjs/database')
+        if (typeof (db as any).unsafe === 'function') {
+          const res = await (db as any).unsafe(
+            `SELECT purpose, COUNT(*) AS total, MAX(flown_at) AS last_flown
+             FROM missions
+             WHERE farm_id = ? AND status = 'complete'
+             GROUP BY purpose`,
+            [farmId],
+          ).execute()
+          return (Array.isArray(res) ? res : (res?.rows ?? [])) as Array<{ purpose?: unknown, total?: unknown, last_flown?: unknown, flown_at?: unknown }>
+        }
         if (typeof (db as any).selectFrom === 'function') {
           return await (db as any).selectFrom('missions')
             .select(['purpose', 'flown_at'])
             .where('farm_id', '=', farmId)
             .where('status', '=', 'complete')
-            .execute() as Array<{ purpose?: unknown, flown_at?: unknown }>
+            .execute() as Array<{ purpose?: unknown, total?: unknown, last_flown?: unknown, flown_at?: unknown }>
         }
         return await Mission.where('farm_id', farmId).where('status', 'complete').get() as any[]
       },
-      [] as Array<{ purpose?: unknown, flown_at?: unknown }>,
+      [] as Array<{ purpose?: unknown, total?: unknown, last_flown?: unknown, flown_at?: unknown }>,
     ),
   ])
 
@@ -137,9 +147,10 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
   for (const flight of flights) {
     const slug = String(flight.purpose ?? '')
     const seen = flownBySlug.get(slug) ?? { count: 0, last: '' }
-    const flown = day(flight.flown_at)
+    const flown = day(flight.last_flown ?? flight.flown_at)
+    const inc = flight.total !== undefined ? Number(flight.total) : 1
     flownBySlug.set(slug, {
-      count: seen.count + 1,
+      count: seen.count + (Number.isFinite(inc) && inc > 0 ? inc : 1),
       last: flown && flown > seen.last ? flown : seen.last,
     })
   }

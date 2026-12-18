@@ -88,12 +88,20 @@ export function mintHoldingMacaroon(input: {
   sig = hmacHex(sig, caveats[0]!)
 
   const rawCaveats = Array.isArray(input.caveats) ? input.caveats : []
+  const nowMs = Date.now()
+  const maxExpiryMs = nowMs + 30 * 86_400_000
   let hasExpiry = false
   for (const rawCaveat of rawCaveats) {
     if (typeof rawCaveat !== 'string') continue
-    const cleaned = rawCaveat.trim()
+    let cleaned = rawCaveat.trim()
     if (!cleaned) continue
-    if (cleaned.startsWith('expires_before=')) hasExpiry = true
+    if (cleaned.startsWith('expires_before=')) {
+      const parsedMs = Date.parse(cleaned.slice('expires_before='.length).trim())
+      // Cap caller-supplied expires_before strictly below the 90-day revocation TTL so revoked macaroons can never resurrect.
+      const boundedMs = Number.isFinite(parsedMs) ? Math.min(parsedMs, maxExpiryMs) : nowMs + DEFAULT_MACAROON_TTL_MS
+      cleaned = `expires_before=${new Date(boundedMs).toISOString()}`
+      hasExpiry = true
+    }
     if (caveats.length >= MAX_MACAROON_CAVEATS) {
       throw new RangeError(`Macaroon cannot exceed ${MAX_MACAROON_CAVEATS} caveats`)
     }
@@ -105,7 +113,7 @@ export function mintHoldingMacaroon(input: {
     const ttlMs = input.expiresInMs !== undefined && Number.isFinite(input.expiresInMs) && input.expiresInMs > 0
       ? Math.min(30 * 86_400_000, Math.floor(input.expiresInMs))
       : DEFAULT_MACAROON_TTL_MS
-    const expiryCaveat = `expires_before=${new Date(Date.now() + ttlMs).toISOString()}`
+    const expiryCaveat = `expires_before=${new Date(nowMs + ttlMs).toISOString()}`
     caveats.push(expiryCaveat)
     sig = hmacHex(sig, expiryCaveat)
   }

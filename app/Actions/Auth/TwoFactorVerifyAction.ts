@@ -1,7 +1,16 @@
 import { createHash } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
-import { Auth, authCookie, consumeTwoFactorChallenge, verifyTwoFactorLoginCode } from '@stacksjs/auth'
+import {
+  Auth,
+  authCookie,
+  consumeTwoFactorChallenge,
+  passkeySignInRefusal,
+  passkeySignInRequired,
+  shouldSecureAuthCookie,
+  verifyTwoFactorLoginCode,
+} from '@stacksjs/auth'
 import { db } from '@stacksjs/database'
+import { parseSqlDateTime } from '@stacksjs/database/runtime'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
 import { localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -11,6 +20,7 @@ const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store', 'Pragma': 'no-ca
 const TWO_FACTOR_COOKIE = 'of_2fa_challenge'
 const MAX_CHALLENGE_ATTEMPTS = 5
 const NS_2FA_ATTEMPTS = 'auth:2fa_attempts'
+const inFlightChallenges = new Set<string>()
 
 function challengeKey(token: string): string {
   return createHash('sha256').update(token).digest('hex').slice(0, 32)
@@ -25,8 +35,8 @@ async function peekTwoFactorChallenge(challengeToken: string): Promise<number | 
       .executeTakeFirst()
     if (!row?.user_id)
       return null
-    const expMs = Date.parse(String(row.expires_at ?? '').replace(' ', 'T'))
-    if (Number.isFinite(expMs) && Date.now() >= expMs)
+    const expDate = parseSqlDateTime(String(row.expires_at ?? ''))
+    if (!expDate || Date.now() >= expDate.getTime())
       return null
     return Number(row.user_id)
   }
@@ -54,7 +64,7 @@ function readTwoFactorCookie(request: { headers?: Headers } | null | undefined):
 }
 
 function clearTwoFactorCookie(): string {
-  const secure = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production' ? '; Secure' : ''
+  const secure = shouldSecureAuthCookie() ? '; Secure' : ''
   return `${TWO_FACTOR_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax${secure}`
 }
 
@@ -101,10 +111,17 @@ export default new Action({
     }
 
     const attemptKey = challengeKey(challengeToken)
-    const validCode = await verifyTwoFactorLoginCode(pendingUserId, code).catch(() => false)
-    if (!validCode) {
+    if (inFlightChallenges.has(attemptKey)) {
+      return Response.json({ ok: false, message: 'Verification already in progress; try again.' }, { status: 429, headers: PRIVATE_HEADERS })
+    }
+    inFlightChallenges.add(attemptKey)
+
+    let validCode = false
+    let rateLimited = false
+    try {
+      // Reserve an attempt BEFORE verifying so concurrent requests cannot race past MAX_CHALLENGE_ATTEMPTS.
       const prior = Number(opsKvGet<number>(NS_2FA_ATTEMPTS, attemptKey) ?? 0) + 1
-      if (prior >= MAX_CHALLENGE_ATTEMPTS) {
+      if (prior > MAX_CHALLENGE_ATTEMPTS) {
         await consumeTwoFactorChallenge(challengeToken).catch(() => null)
         opsKvDelete(NS_2FA_ATTEMPTS, attemptKey)
         const lockedHeaders = new Headers(PRIVATE_HEADERS)
@@ -118,9 +135,55 @@ export default new Action({
         return new Response(JSON.stringify({ ok: false, message: 'Too many invalid 2FA attempts; please sign in again.' }), { status: 429, headers: lockedHeaders })
       }
       opsKvSet(NS_2FA_ATTEMPTS, attemptKey, prior, 600)
-      if (wantsHtml(request))
-        return seeOther('/login?e=2fa', request)
-      return Response.json({ ok: false, message: 'Invalid 2FA verification code.' }, { status: 401, headers: PRIVATE_HEADERS })
+
+      try {
+        validCode = Boolean(await verifyTwoFactorLoginCode(pendingUserId, code))
+      }
+      catch (err) {
+        const status = (err as { statusCode?: number, status?: number })?.statusCode ?? (err as { status?: number })?.status
+        const msg = err instanceof Error ? err.message : ''
+        if (status === 429 || /too many|rate limit/i.test(msg)) {
+          rateLimited = true
+        }
+        validCode = false
+      }
+
+      if (rateLimited) {
+        if (wantsHtml(request))
+          return seeOther('/login?e=locked', request)
+        return Response.json({ ok: false, message: 'Too many invalid 2FA attempts; try again later.' }, { status: 429, headers: PRIVATE_HEADERS })
+      }
+
+      if (!validCode) {
+        if (prior >= MAX_CHALLENGE_ATTEMPTS) {
+          await consumeTwoFactorChallenge(challengeToken).catch(() => null)
+          opsKvDelete(NS_2FA_ATTEMPTS, attemptKey)
+          const lockedHeaders = new Headers(PRIVATE_HEADERS)
+          if (cookieChallenge)
+            lockedHeaders.append('Set-Cookie', clearTwoFactorCookie())
+          if (wantsHtml(request)) {
+            lockedHeaders.set('Location', localizedLocation('/login?e=failed', request))
+            return new Response(null, { status: 303, headers: lockedHeaders })
+          }
+          lockedHeaders.set('Content-Type', 'application/json')
+          return new Response(JSON.stringify({ ok: false, message: 'Too many invalid 2FA attempts; please sign in again.' }), { status: 429, headers: lockedHeaders })
+        }
+        if (wantsHtml(request))
+          return seeOther('/login?e=2fa', request)
+        return Response.json({ ok: false, message: 'Invalid 2FA verification code.' }, { status: 401, headers: PRIVATE_HEADERS })
+      }
+
+      // Enforce passkey-only sign-in policy even on 2FA completion.
+      if (await passkeySignInRequired(pendingUserId)) {
+        await consumeTwoFactorChallenge(challengeToken).catch(() => null)
+        opsKvDelete(NS_2FA_ATTEMPTS, attemptKey)
+        if (wantsHtml(request))
+          return seeOther('/login?e=passkey', request)
+        return Response.json(passkeySignInRefusal(), { status: 403, headers: PRIVATE_HEADERS })
+      }
+    }
+    finally {
+      inFlightChallenges.delete(attemptKey)
     }
 
     // Atomically consume the challenge only after the TOTP code verified.

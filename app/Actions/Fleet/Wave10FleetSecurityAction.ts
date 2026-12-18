@@ -5,6 +5,7 @@ import { planSwarmFieldRoute } from '../../Support/fleet/swarm-router'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { evaluateFarmGovernance } from '../../Support/security/farm-governance'
 import { verifyEdgeFirmwarePreTakeoff } from '../../Support/security/firmware-guard'
+import { isProductionEnv } from '../../Support/security/key-material'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -67,7 +68,7 @@ export const FirmwareAttestAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('security-firmware-attest', 60).per('minute')
     const body = getBody(request)
-    const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
+    const isProd = isProductionEnv()
     const pinnedKey = String(process.env.OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM ?? '').trim()
     if (isProd && !pinnedKey) {
       return openFarmProblemResponse({

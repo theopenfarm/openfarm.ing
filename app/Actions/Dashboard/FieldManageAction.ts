@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
@@ -43,8 +43,18 @@ export const FieldCreateAction = new Action({
 
     const latRaw = request.get('latitude')
     const lonRaw = request.get('longitude')
-    const latitude = latRaw !== undefined && latRaw !== '' && Number.isFinite(Number(latRaw)) ? Number(latRaw) : null
-    const longitude = lonRaw !== undefined && lonRaw !== '' && Number.isFinite(Number(lonRaw)) ? Number(lonRaw) : null
+    const hasLat = latRaw !== undefined && latRaw !== null && String(latRaw).trim() !== ''
+    const hasLon = lonRaw !== undefined && lonRaw !== null && String(lonRaw).trim() !== ''
+    const latitude = hasLat ? Number(latRaw) : null
+    const longitude = hasLon ? Number(lonRaw) : null
+    if (
+      (latitude !== null && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90))
+      || (longitude !== null && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180))
+    ) {
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/fields?farm=${farm.id}&e=invalid`, request)
+        : Response.json({ ok: false, message: 'latitude must be in [-90, 90] and longitude in [-180, 180].' }, { status: 422, headers: PRIVATE_JSON })
+    }
 
     const created = await Field.create({
       farm_id: farm.id,
@@ -91,18 +101,40 @@ export const FieldUpdateAction = new Action({
       return wantsHtml(request) ? seeOther('/dashboard/fields?e=notfound', request) : Response.json({ ok: false, message: 'Field not found.' }, { status: 404, headers: PRIVATE_JSON })
 
     const patch: Record<string, unknown> = {}
-    const name = String(request.get('name') ?? '').trim()
-    if (name.length >= 2)
+    const nameRaw = request.get('name')
+    if (nameRaw !== undefined && nameRaw !== null && String(nameRaw).trim() !== '') {
+      const name = String(nameRaw).trim()
+      if (name.length < 2) {
+        return wantsHtml(request)
+          ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=invalid`, request)
+          : Response.json({ ok: false, message: 'Field name must be at least 2 characters.' }, { status: 422, headers: PRIVATE_JSON })
+      }
       patch.name = name.slice(0, 160)
-    const crop = String(request.get('crop') ?? '').trim()
-    if (crop.length >= 1)
-      patch.crop = crop.slice(0, 80)
-    const status = String(request.get('status') ?? '').trim()
-    if (['active', 'fallow', 'archived'].includes(status))
+    }
+    const cropRaw = request.get('crop')
+    if (cropRaw !== undefined && cropRaw !== null && String(cropRaw).trim() !== '') {
+      patch.crop = String(cropRaw).trim().slice(0, 80)
+    }
+    const statusRaw = request.get('status')
+    if (statusRaw !== undefined && statusRaw !== null && String(statusRaw).trim() !== '') {
+      const status = String(statusRaw).trim()
+      if (!['active', 'fallow', 'archived'].includes(status)) {
+        return wantsHtml(request)
+          ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=invalid`, request)
+          : Response.json({ ok: false, message: 'Field status must be active, fallow, or archived.' }, { status: 422, headers: PRIVATE_JSON })
+      }
       patch.status = status
+    }
     const hectaresRaw = request.get('hectares')
-    if (hectaresRaw !== undefined && hectaresRaw !== '' && Number.isFinite(Number(hectaresRaw)) && Number(hectaresRaw) > 0)
-      patch.hectares = Math.round(Number(hectaresRaw) * 100) / 100
+    if (hectaresRaw !== undefined && hectaresRaw !== null && String(hectaresRaw).trim() !== '') {
+      const ha = Number(hectaresRaw)
+      if (!Number.isFinite(ha) || ha <= 0) {
+        return wantsHtml(request)
+          ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=invalid`, request)
+          : Response.json({ ok: false, message: 'Field hectares must be a positive finite number.' }, { status: 422, headers: PRIVATE_JSON })
+      }
+      patch.hectares = Math.round(ha * 100) / 100
+    }
 
     if (Object.keys(patch).length > 0)
       await Field.where('id', fieldId).whereIn('farm_id', ownedIds).update(patch as any)
@@ -144,6 +176,7 @@ export const FieldGeoImportAction = new Action({
       const rows: Array<{ id: number, name: string, hectares: number, centroidLat: number, centroidLon: number }> = []
       for (const parcel of parsed.parcels) {
         const values = {
+          uuid: randomUUID(),
           farm_id: farm.id,
           name: parcel.name,
           slug: slugify(parcel.name),

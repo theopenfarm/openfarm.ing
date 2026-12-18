@@ -202,9 +202,18 @@ export const AbacEvaluateAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('security-abac-eval', 60).per('minute')
     const body = getBody(request)
+    const VALID_ROLES = new Set(['owner', 'manager', 'contractor', 'auditor', 'emergency_responder'])
+    const VALID_CLASSES = new Set(['public', 'internal', 'confidential', 'restricted_pii', 'critical_infra'])
+    const VALID_ACTIONS = new Set(['read', 'write', 'delete', 'emergency_halt', 'export_evidence'])
+    const role = String(body.role ?? 'contractor')
+    const classification = String(body.classification ?? 'internal')
+    const action = String(body.action ?? 'read')
+    if (!VALID_ROLES.has(role) || !VALID_CLASSES.has(classification) || !VALID_ACTIONS.has(action)) {
+      return Response.json({ ok: false, error: 'Invalid ABAC role, classification, or action.' }, { status: 422 })
+    }
     const abac = evaluateHoldingAbac({
       subject: {
-        role: (body.role ?? 'contractor') as HoldingAbacRequest['subject']['role'],
+        role: role as HoldingAbacRequest['subject']['role'],
         farmId: Number(body.subjectFarmId ?? 1),
         mfaVerified: Boolean(body.mfaVerified),
         breakGlassActive: Boolean(body.breakGlassActive),
@@ -212,10 +221,10 @@ export const AbacEvaluateAction = new Action({
       },
       resource: {
         farmId: Number(body.resourceFarmId ?? 1),
-        classification: (body.classification ?? 'internal') as HoldingAbacRequest['resource']['classification'],
+        classification: classification as HoldingAbacRequest['resource']['classification'],
         legalHold: Boolean(body.legalHold),
       },
-      action: (body.action ?? 'read') as HoldingAbacRequest['action'],
+      action: action as HoldingAbacRequest['action'],
       localHour24: body.localHour24 !== undefined ? Number(body.localHour24) : 12,
     })
     const redirectCheck = body.redirectUrl !== undefined

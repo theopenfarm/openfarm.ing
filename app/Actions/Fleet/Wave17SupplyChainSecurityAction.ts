@@ -10,7 +10,7 @@ import { protectCooperativeBenchmarks } from '../../Support/security/coop-privac
 import { attestArtifactSlsa, buildProjectCycloneDxSbom, verifyArtifactSlsa } from '../../Support/security/cra-sbom-slsa'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { issueHoldingSecretLease, revokeHoldingLeasesByPrefix } from '../../Support/security/lease-ssrf'
-import { requireScopedHolding } from '../../Support/session'
+import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -116,7 +116,7 @@ export const SlsaAttestAction = new Action({
 
     const body = getBody(request)
     const op = String(body.operation ?? 'attest').trim()
-    const actor = String(scoped.actor.email ?? scoped.actor.userId)
+    const actor = formatActorLabel(scoped.actor)
 
     if (op === 'verify') {
       // Never accept caller-supplied untrusted publicKeyPem; verify strictly against holding server key.
@@ -193,7 +193,7 @@ export const SecretLeaseAction = new Action({
 
     const body = getBody(request)
     const op = String(body.operation ?? 'issue').trim()
-    const actor = String(scoped.actor.email ?? scoped.actor.userId)
+    const actor = formatActorLabel(scoped.actor)
     if (op === 'revoke_prefix') {
       const prefix = String(body.prefix ?? '').trim()
       if (prefix.length < 2) {

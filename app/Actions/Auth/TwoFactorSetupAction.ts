@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import {
+  confirmUserPassword,
   consumePendingTwoFactorSecret,
   disableTwoFactor,
   enableTwoFactor,
@@ -7,12 +9,19 @@ import {
   stashPendingTwoFactorSecret,
   verifyTwoFactorLoginCode,
 } from '@stacksjs/auth'
-import { rateLimit } from '@stacksjs/router'
+import { db } from '@stacksjs/database/runtime'
+import { createCsrfCookie, rateLimit } from '@stacksjs/router'
+import { farmFor } from '../../Support/dashboard'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { userFromNativeRequest } from '../../Support/session'
+import { opsKvDelete, opsKvUpdate } from '../../Support/sqlite-kv'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+const NS_2FA_ENABLE_TRIES = 'two_factor_enable_tries'
+const MAX_ENABLE_ATTEMPTS = 5
+const ENABLE_SETUP_WINDOW_SEC = 900
 
 export const TwoFactorEnableAction = new Action({
   name: 'TwoFactorEnableAction',
@@ -35,20 +44,65 @@ export const TwoFactorEnableAction = new Action({
         : Response.json({ ok: false, message: 'Provide a valid 6-digit authenticator code.' }, { status: 422, headers: PRIVATE_JSON })
     }
 
-    const pendingSecret = await consumePendingTwoFactorSecret(Number(farmer.id)).catch(() => null)
+    const userId = Number(farmer.id)
+    const pendingSecret = await consumePendingTwoFactorSecret(userId).catch(() => null)
     if (!pendingSecret) {
       return wantsHtml(request)
         ? seeOther('/two-factor/setup?e=expired', request)
         : Response.json({ ok: false, message: 'Two-factor setup expired; reload the setup page and scan the new QR code.' }, { status: 409, headers: PRIVATE_JSON })
     }
 
-    const enabled = await enableTwoFactor(Number(farmer.id), pendingSecret, code).catch(() => false)
+    const secretDigest = createHash('sha256').update(pendingSecret, 'utf8').digest('hex').slice(0, 16)
+    const tryKey = `${userId}:${secretDigest}`
+    const nowMs = Date.now()
+    const attemptState = opsKvUpdate<{ count: number, firstAttemptMs: number }, { count: number, remainingSec: number }>(
+      NS_2FA_ENABLE_TRIES,
+      tryKey,
+      (cur, currentExp) => {
+        const firstAttemptMs = cur?.firstAttemptMs ?? nowMs
+        const count = (cur?.count ?? 0) + 1
+        const expiresAtMs = currentExp ?? (firstAttemptMs + ENABLE_SETUP_WINDOW_SEC * 1000)
+        const remainingSec = Math.max(0, Math.floor((expiresAtMs - nowMs) / 1000))
+        return {
+          value: { count, firstAttemptMs },
+          ttlSeconds: cur ? undefined : ENABLE_SETUP_WINDOW_SEC,
+          preserveExpiry: Boolean(cur),
+          result: { count, remainingSec },
+        }
+      },
+      nowMs,
+    )
+
+    if (attemptState.count > MAX_ENABLE_ATTEMPTS || attemptState.remainingSec <= 0) {
+      opsKvDelete(NS_2FA_ENABLE_TRIES, tryKey)
+      return wantsHtml(request)
+        ? seeOther('/two-factor/setup?e=expired', request)
+        : Response.json({ ok: false, message: 'Too many invalid verification attempts; reload the setup page to generate a fresh QR code.' }, { status: 429, headers: PRIVATE_JSON })
+    }
+
+    const enabled = await enableTwoFactor(userId, pendingSecret, code).catch(() => false)
     if (!enabled) {
-      // Re-stash pending secret so one mistyped digit does not force a brand-new QR scan.
-      await stashPendingTwoFactorSecret(Number(farmer.id), pendingSecret, 600).catch(() => {})
+      if (attemptState.count < MAX_ENABLE_ATTEMPTS && attemptState.remainingSec > 10) {
+        // Re-stash pending secret using only the remaining original setup TTL (never extending infinitely).
+        await stashPendingTwoFactorSecret(userId, pendingSecret, attemptState.remainingSec).catch(() => {})
+      }
+      else {
+        opsKvDelete(NS_2FA_ENABLE_TRIES, tryKey)
+      }
       return wantsHtml(request)
         ? seeOther('/two-factor/setup?e=mismatch', request)
         : Response.json({ ok: false, message: 'Verification code did not match. Check your authenticator clock and retry.' }, { status: 422, headers: PRIVATE_JSON })
+    }
+
+    opsKvDelete(NS_2FA_ENABLE_TRIES, tryKey)
+    const farm = await farmFor(userId)
+    if (farm?.id) {
+      recordHoldingAudit(Number(farm.id), {
+        actor: farmer.email,
+        action: 'account.two_factor_enabled',
+        target: `user:${userId}`,
+        outcome: 'allow',
+      })
     }
 
     if (wantsHtml(request))
@@ -72,6 +126,7 @@ export const TwoFactorDisableAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
+    const userId = Number(farmer.id)
     const code = String(request.get('code') ?? '').replace(/\s+/g, '')
     if (!/^\d{6,8}$/.test(code)) {
       return wantsHtml(request)
@@ -79,20 +134,54 @@ export const TwoFactorDisableAction = new Action({
         : Response.json({ ok: false, message: 'Enter your current 6-digit authenticator code to disable 2FA.' }, { status: 422, headers: PRIVATE_JSON })
     }
 
-    const valid = await verifyTwoFactorLoginCode(Number(farmer.id), code).catch(() => false)
+    // Require password re-confirmation when the account has a local password hash configured.
+    let hasPassword = false
+    try {
+      const userRow = await db.primary.selectFrom('users').where('id', '=', userId).select(['password']).executeTakeFirst() as { password?: string | null } | undefined
+      hasPassword = typeof userRow?.password === 'string' && userRow.password.length > 0
+    }
+    catch {}
+    if (hasPassword) {
+      const suppliedPassword = String(request.get('password') ?? request.get('current_password') ?? '')
+      if (!suppliedPassword || !(await confirmUserPassword(userId, suppliedPassword).catch(() => false))) {
+        return wantsHtml(request)
+          ? seeOther('/two-factor/setup?e=password', request)
+          : Response.json({ ok: false, message: 'Current account password confirmation is required to disable 2FA.' }, { status: 401, headers: PRIVATE_JSON })
+      }
+    }
+
+    const valid = await verifyTwoFactorLoginCode(userId, code).catch(() => false)
     if (!valid) {
       return wantsHtml(request)
         ? seeOther('/two-factor/setup?e=mismatch', request)
         : Response.json({ ok: false, message: 'Invalid verification code.' }, { status: 401, headers: PRIVATE_JSON })
     }
 
-    await disableTwoFactor(Number(farmer.id))
-    await revokeTwoFactorRecoveryCodes(Number(farmer.id)).catch(() => {})
+    await disableTwoFactor(userId)
+    await revokeTwoFactorRecoveryCodes(userId).catch(() => {})
 
-    if (wantsHtml(request))
-      return seeOther('/two-factor/setup?ok=disabled', request)
+    const farm = await farmFor(userId)
+    if (farm?.id) {
+      const ip = (request as unknown as { headers?: Headers }).headers?.get?.('x-forwarded-for') ?? null
+      recordHoldingAudit(Number(farm.id), {
+        actor: farmer.email,
+        action: 'account.two_factor_disabled',
+        target: `user:${userId}`,
+        ip,
+        outcome: 'warn',
+      })
+    }
 
-    return Response.json({ ok: true, enabled: false }, { headers: PRIVATE_JSON })
+    const rotatedCsrf = createCsrfCookie(request as unknown as Request)
+    if (wantsHtml(request)) {
+      const res = seeOther('/two-factor/setup?ok=disabled', request)
+      res.headers.append('Set-Cookie', rotatedCsrf)
+      return res
+    }
+
+    const headers = new Headers(PRIVATE_JSON)
+    headers.append('Set-Cookie', rotatedCsrf)
+    return Response.json({ ok: true, enabled: false }, { headers })
   },
 })
 

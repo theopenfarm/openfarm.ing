@@ -21,6 +21,8 @@ export interface HoldingAttestationClaim {
   signatureBase64?: string
   /** Optional enrolled device public key PEM for cryptographic claim proof. */
   enrolledPublicKeyPem?: string
+  /** When true, fails closed if enrolledPublicKeyPem or signatureBase64 is missing. */
+  requireSignature?: boolean
   actor?: string
 }
 
@@ -260,8 +262,11 @@ export function evaluateEdgeDeviceAttestation(
     }
   }
 
-  if (claim.enrolledPublicKeyPem) {
-    if (!claim.signatureBase64) {
+  if (claim.requireSignature || claim.enrolledPublicKeyPem) {
+    if (!claim.enrolledPublicKeyPem) {
+      failures.push('Enrolled edge device public key is missing or revoked.')
+    }
+    else if (!claim.signatureBase64) {
       failures.push('Enrolled edge device requires a cryptographic Ed25519 attestation signature.')
     }
     else {

@@ -115,6 +115,9 @@ export function reviewAiActDecision(input: {
   const record = list.find(r => r.id === input.decisionId)
   if (!record)
     return { ok: false, error: 'AI decision record not found on this holding.' }
+  if (record.status !== 'pending_human_review') {
+    return { ok: false, error: `AI decision ${record.id} is in status "${record.status}" and cannot be reviewed.` }
+  }
 
   record.status = input.verdict
   record.humanReviewer = input.reviewer.trim()

@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import { env } from '@stacksjs/env'
+import { requireAppKeyMaterial } from '../security/key-material'
 import { canonicalJson } from '../security/privacy'
 import { opsKvGet, opsKvSet } from '../sqlite-kv'
 
@@ -38,20 +38,32 @@ export interface KitzrettungSessionClaims {
 }
 
 const NS_KITZRETTUNG = 'wildlife:kitzrettung'
+const SAFE_PIN_ID_RE = /^[a-zA-Z0-9._-]{1,32}$/
+const FORBIDDEN_PIN_IDS = new Set(['__proto__', 'constructor', 'prototype'])
 
-function loadConfirmations(sig: string): Record<string, { rescuedAt: string, rescuedBy: string }> {
-  return opsKvGet<Record<string, { rescuedAt: string, rescuedBy: string }>>(NS_KITZRETTUNG, sig) ?? {}
+function isValidPinId(id: string): boolean {
+  return SAFE_PIN_ID_RE.test(id) && !FORBIDDEN_PIN_IDS.has(id)
+}
+
+function pinConfirmationKey(sig: string, pinId: string): string {
+  return `${sig}:pin:${pinId}`
+}
+
+function loadConfirmationForPin(
+  sig: string,
+  pinId: string,
+  legacyMap: Record<string, { rescuedAt: string, rescuedBy: string }> | null,
+): { rescuedAt: string, rescuedBy: string } | undefined {
+  const perPin = opsKvGet<{ rescuedAt: string, rescuedBy: string }>(NS_KITZRETTUNG, pinConfirmationKey(sig, pinId))
+  if (perPin)
+    return perPin
+  if (legacyMap && Object.prototype.hasOwnProperty.call(legacyMap, pinId))
+    return legacyMap[pinId]
+  return undefined
 }
 
 function capabilitySecret(): string {
-  const configured = String(env.APP_KEY ?? process.env.APP_KEY ?? '').trim()
-  const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
-  if (configured.length < 16) {
-    if (isProd)
-      throw new Error('APP_KEY (>= 16 chars) is required in production to sign Kitzrettung capability links.')
-    return createHmac('sha256', 'openfarming-dev-kitzrettung-secret-key').update('kitzrettung:v1').digest('hex')
-  }
-  return createHmac('sha256', configured).update('openfarming:kitzrettung:v1').digest('hex')
+  return requireAppKeyMaterial('openfarming:kitzrettung:v1').toString('hex')
 }
 
 export function createKitzrettungLink(input: {
@@ -71,6 +83,32 @@ export function createKitzrettungLink(input: {
   const ttl = typeof rawTtl === 'number' && Number.isFinite(rawTtl)
     ? Math.max(300, Math.min(24 * 3600, Math.floor(rawTtl)))
     : 8 * 3600
+  if (input.pins.length > 50) {
+    throw new RangeError('Kitzrettung rescue link supports at most 50 fawn pins per session.')
+  }
+  const seenIds = new Set<string>()
+  const validatedPins: FawnPin[] = input.pins.map((p, idx) => {
+    const cleanId = String(p.id ?? `fawn-${idx + 1}`).trim()
+    if (!isValidPinId(cleanId)) {
+      throw new RangeError(`Invalid fawn pin ID "${cleanId}".`)
+    }
+    if (seenIds.has(cleanId)) {
+      throw new RangeError(`Duplicate fawn pin ID "${cleanId}".`)
+    }
+    if (!Number.isFinite(p.lat) || p.lat < -90 || p.lat > 90 || !Number.isFinite(p.lon) || p.lon < -180 || p.lon > 180) {
+      throw new RangeError(`Invalid WGS-84 coordinates for fawn pin "${cleanId}".`)
+    }
+    seenIds.add(cleanId)
+    return {
+      ...p,
+      id: cleanId,
+      label: String(p.label ?? `Thermal fawn #${idx + 1}`).slice(0, 80),
+      confidence: Number.isFinite(p.confidence) ? Math.max(0, Math.min(1, p.confidence)) : 0.9,
+      thermalDeltaC: Number.isFinite(p.thermalDeltaC) ? p.thermalDeltaC : 10,
+      rescued: false,
+    }
+  })
+
   const claims: KitzrettungSessionClaims = {
     v: 1,
     scope: 'kitzrettung:rescue',
@@ -80,7 +118,7 @@ export function createKitzrettungLink(input: {
     mowStartsAt: input.mowStartsAt,
     issuedAt: nowSec,
     expiresAt: nowSec + ttl,
-    pins: input.pins.slice(0, 50).map(p => ({ ...p, rescued: false })),
+    pins: validatedPins,
   }
 
   const encoded = Buffer.from(canonicalJson(claims), 'utf8').toString('base64url')
@@ -125,9 +163,12 @@ export function verifyKitzrettungToken(
   if (nowSec > parsed.expiresAt)
     return { valid: false, reason: 'Rescue link has expired after the mowing window.' }
 
-  const confirmed = loadConfirmations(sig)
+  const legacyRaw = opsKvGet<Record<string, { rescuedAt: string, rescuedBy: string }>>(NS_KITZRETTUNG, sig)
+  const legacyMap = legacyRaw && typeof legacyRaw === 'object' ? Object.assign(Object.create(null), legacyRaw) : null
   const pins = parsed.pins.map((pin) => {
-    const mark = Object.prototype.hasOwnProperty.call(confirmed, pin.id) ? confirmed[pin.id] : undefined
+    if (!isValidPinId(pin.id))
+      return pin
+    const mark = loadConfirmationForPin(sig, pin.id, legacyMap)
     return mark ? { ...pin, rescued: true, rescuedAt: mark.rescuedAt, rescuedBy: mark.rescuedBy } : pin
   })
 
@@ -140,6 +181,8 @@ export function confirmFawnRescued(
   volunteerName: string,
   options: { secret?: string, now?: Date } = {},
 ): { ok: boolean, reason?: string, session?: KitzrettungSessionClaims } {
+  if (!isValidPinId(pinId))
+    return { ok: false, reason: 'Invalid pin ID.' }
   const check = verifyKitzrettungToken(token, options)
   if (!check.valid || !check.session)
     return { ok: false, reason: check.reason }
@@ -148,13 +191,12 @@ export function confirmFawnRescued(
     return { ok: false, reason: 'Pin ID not found in this rescue session.' }
 
   const sig = token.slice(token.indexOf('.') + 1)
-  const confirmed = loadConfirmations(sig)
-  confirmed[pinId] = {
+  const ttlSec = Math.max(300, check.session.expiresAt - Math.floor((options.now ?? new Date()).getTime() / 1000) + 3600)
+  // Store per-pin confirmation key atomically so concurrent volunteer confirmations never overwrite each other.
+  opsKvSet(NS_KITZRETTUNG, pinConfirmationKey(sig, pinId), {
     rescuedAt: (options.now ?? new Date()).toISOString(),
     rescuedBy: volunteerName.trim().slice(0, 80) || 'Field volunteer',
-  }
-  const ttlSec = Math.max(300, check.session.expiresAt - Math.floor((options.now ?? new Date()).getTime() / 1000) + 3600)
-  opsKvSet(NS_KITZRETTUNG, sig, confirmed, ttlSec)
+  }, ttlSec)
 
   const refreshed = verifyKitzrettungToken(token, options)
   return { ok: true, session: refreshed.session }

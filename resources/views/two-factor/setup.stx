@@ -49,6 +49,7 @@ const title = 'Two-factor authentication - Open Farming'
 const description = 'Protect your Open Farming account with native TOTP two-factor authentication.'
 const activeNav = 'account'
 const pagePath = '/two-factor/setup'
+const ogCard = 'account'
 const pageNoIndex = true
 </script>
 

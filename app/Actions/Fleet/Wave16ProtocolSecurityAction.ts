@@ -56,6 +56,7 @@ export const EasaRemoteIdAction = new Action({
       takeoffLatitude: Number(body.takeoffLatitude ?? 48.62),
       takeoffLongitude: Number(body.takeoffLongitude ?? 12.183),
       emergencyStatus: (body.emergencyStatus ?? 'none') as 'none' | 'declared' | 'c2_lost' | 'geofence_breach',
+      timestampIso: body.timestampIso ? String(body.timestampIso) : undefined,
     })
     return Response.json({ ok: true, data })
   },

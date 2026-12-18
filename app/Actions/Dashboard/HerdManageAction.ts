@@ -63,6 +63,28 @@ export const HerdCreateAction = new Action({
     const safeProfile = ALLOWED_PRESSURE_PROFILES.has(rawProfile) ? rawProfile : 'standard'
     const slug = buildHerdSlug(Number(farm.id), name)
 
+    const parseOptionalBool = (raw: unknown): boolean | null | 'invalid' => {
+      if (raw === undefined || raw === null || raw === '')
+        return null
+      if (raw === true || raw === 1)
+        return true
+      if (raw === false || raw === 0)
+        return false
+      const s = String(raw).trim().toLowerCase()
+      if (['true', '1', 'on', 'yes'].includes(s))
+        return true
+      if (['false', '0', 'off', 'no'].includes(s))
+        return false
+      return 'invalid'
+    }
+    const birthingVal = parseOptionalBool(request.get('birthing_active'))
+    const maleVal = parseOptionalBool(request.get('has_breeding_male'))
+    if (birthingVal === 'invalid' || maleVal === 'invalid') {
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/fields?farm=${farm.id}&e=herd`, request)
+        : Response.json({ ok: false, message: 'birthing_active and has_breeding_male must be boolean values.' }, { status: 422, headers: PRIVATE_JSON })
+    }
+
     const created = await Herd.create({
       farm_id: farm.id,
       ...(fieldId ? { field_id: fieldId } : {}),
@@ -72,8 +94,8 @@ export const HerdCreateAction = new Action({
       head_count: safeHeadCount,
       status: 'grazing',
       pressure_profile: safeProfile,
-      birthing_active: request.get('birthing_active') === '1' || request.get('birthing_active') === true,
-      has_breeding_male: request.get('has_breeding_male') === '1' || request.get('has_breeding_male') === true,
+      birthing_active: birthingVal === true,
+      has_breeding_male: maleVal === true,
     } as any) as any
 
     if (wantsHtml(request))
@@ -109,11 +131,38 @@ export const HerdUpdateAction = new Action({
     if (!existing?.id)
       return wantsHtml(request) ? seeOther('/dashboard/fields?e=notfound', request) : Response.json({ ok: false, message: 'Herd not found.' }, { status: 404, headers: PRIVATE_JSON })
 
+    const parseBoolField = (raw: unknown): boolean | 'invalid' => {
+      if (raw === true || raw === 1)
+        return true
+      if (raw === false || raw === 0)
+        return false
+      const s = String(raw ?? '').trim().toLowerCase()
+      if (['true', '1', 'on', 'yes'].includes(s))
+        return true
+      if (['false', '0', 'off', 'no'].includes(s))
+        return false
+      return 'invalid'
+    }
+
     const patch: Record<string, unknown> = {}
-    if (request.get('birthing_active') !== undefined)
-      patch.birthing_active = request.get('birthing_active') === '1' || request.get('birthing_active') === true
-    if (request.get('has_breeding_male') !== undefined)
-      patch.has_breeding_male = request.get('has_breeding_male') === '1' || request.get('has_breeding_male') === true
+    if (request.get('birthing_active') !== undefined) {
+      const parsed = parseBoolField(request.get('birthing_active'))
+      if (parsed === 'invalid') {
+        return wantsHtml(request)
+          ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=herd`, request)
+          : Response.json({ ok: false, message: 'birthing_active must be a boolean value.' }, { status: 422, headers: PRIVATE_JSON })
+      }
+      patch.birthing_active = parsed
+    }
+    if (request.get('has_breeding_male') !== undefined) {
+      const parsed = parseBoolField(request.get('has_breeding_male'))
+      if (parsed === 'invalid') {
+        return wantsHtml(request)
+          ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=herd`, request)
+          : Response.json({ ok: false, message: 'has_breeding_male must be a boolean value.' }, { status: 422, headers: PRIVATE_JSON })
+      }
+      patch.has_breeding_male = parsed
+    }
     const headRaw = request.get('head_count')
     if (headRaw !== undefined && headRaw !== '' && Number.isFinite(Number(headRaw)) && Number(headRaw) > 0)
       patch.head_count = Math.round(Number(headRaw))

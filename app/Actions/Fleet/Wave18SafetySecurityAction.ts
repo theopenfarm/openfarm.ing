@@ -15,7 +15,7 @@ import {
 } from '../../Support/security/macaroon-delegation'
 import { evaluateSeasonalCrewCompliance } from '../../Support/security/seasonal-crew-compliance'
 import { getLatestHoldingSignedTreeHead, issueHoldingSignedTreeHead } from '../../Support/security/sth-sequence'
-import { requireScopedHolding } from '../../Support/session'
+import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -123,7 +123,7 @@ export const MacaroonCapabilityAction = new Action({
 
     const body = getBody(request)
     const op = String(body.operation ?? 'mint').trim()
-    const actor = String(scoped.actor.email ?? scoped.actor.userId)
+    const actor = formatActorLabel(scoped.actor)
 
     try {
       if (op === 'attenuate') {
@@ -159,10 +159,20 @@ export const MacaroonCapabilityAction = new Action({
         return Response.json({ ok: false, error: 'Unsupported macaroon operation; expected mint, attenuate, verify, or revoke.' }, { status: 422, headers: scoped.headers })
       }
 
+      const caveats = Array.isArray(body.caveats)
+        ? body.caveats.slice(0, 30).map(c => String(c).trim()).filter(Boolean)
+        : ['action=read']
+      const hasActionCaveat = caveats.some(c => /^action=[a-z0-9:_-]{1,64}$/i.test(c))
+      if (!hasActionCaveat) {
+        return Response.json(
+          { ok: false, error: 'Minting a macaroon requires at least one explicit action=<scope> caveat.' },
+          { status: 422, headers: scoped.headers },
+        )
+      }
       const minted = mintHoldingMacaroon({
         farmId: scoped.farmId,
         subject: String(body.subject ?? 'contractor-1'),
-        caveats: Array.isArray(body.caveats) ? body.caveats.slice(0, 30).map(String) : ['action=read'],
+        caveats,
         actor,
       })
       return Response.json({ ok: true, data: minted }, { status: 201, headers: scoped.headers })
@@ -228,7 +238,7 @@ export const ChaosDrillAction = new Action({
       farmId: scoped.farmId,
       scenario: (body.scenario ?? 'gnss_spoof_spike') as ChaosDrillScenario,
       optInConfirmed: Boolean(body.optInConfirmed),
-      actor: String(scoped.actor.email ?? scoped.actor.userId),
+      actor: formatActorLabel(scoped.actor),
       hasSecondaryImu: body.hasSecondaryImu !== undefined ? Boolean(body.hasSecondaryImu) : true,
       hasLocalFailSafeCache: body.hasLocalFailSafeCache !== undefined ? Boolean(body.hasLocalFailSafeCache) : true,
       upsRuntimeMinutes: body.upsRuntimeMinutes !== undefined ? Number(body.upsRuntimeMinutes) : 45,

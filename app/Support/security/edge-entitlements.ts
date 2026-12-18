@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto'
+import { isProductionEnv } from './key-material'
 
 /**
  * Offline Ed25519 Edge Capability Entitlements for Air-Gapped Drones, Docks & Gateways.
@@ -16,10 +17,6 @@ export interface EdgeEntitlementPayload {
 }
 
 let ephemeralKeyPair: { publicKeyPem: string, privateKeyPem: string } | null = null
-
-function isProductionEnv(): boolean {
-  return process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
-}
 
 export function getHoldingEntitlementKeyPair(): { publicKeyPem: string, privateKeyPem: string } {
   const envPriv = String(process.env.OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM ?? '').trim()

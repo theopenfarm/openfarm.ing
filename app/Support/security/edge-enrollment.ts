@@ -152,8 +152,12 @@ export function enrollEdgeDevice(
       return { ok: false, reason: 'device_id_already_claimed' }
 
     const existing = getEnrolledDevice(boot.farmId, deviceId, nowMs)
-    if (existing && existing.status === 'revoked')
-      return { ok: false, reason: 'device_id_revoked_cannot_reenroll' }
+    if (existing) {
+      return {
+        ok: false,
+        reason: existing.status === 'revoked' ? 'device_id_revoked_cannot_reenroll' : 'device_id_already_enrolled',
+      }
+    }
 
     // Atomically burn the single-use bootstrap token
     if (!opsKvDelete(BOOT_NS, tokenHash))
@@ -224,6 +228,10 @@ export function rotateEdgeDeviceKey(
     rotatedAt: new Date(nowMs).toISOString(),
   }
   opsKvSet(DEV_NS, scopedDeviceKey(farmId, deviceId), updated, null, nowMs)
+  const legacy = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
+  if (legacy && legacy.farmId === farmId) {
+    opsKvDelete(DEV_NS, deviceId)
+  }
   appendHoldingKeyTransparency({
     farmId,
     deviceId,
@@ -246,11 +254,9 @@ export function verifyEdgeDeviceSignature(
     record = getEnrolledDevice(expectedFarmId, deviceId, nowMs)
   }
   else {
-    record = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
-    if (!record) {
-      const match = opsKvList<EnrolledEdgeDevice>(DEV_NS).find(item => item.value?.deviceId === deviceId)
-      record = match?.value ?? null
-    }
+    const scopedMatch = opsKvList<EnrolledEdgeDevice>(DEV_NS)
+      .find(item => item.key.startsWith('farm:') && item.value?.deviceId === deviceId)
+    record = scopedMatch?.value ?? opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
   }
   if (!record)
     return { valid: false, reason: 'device_not_found' }
@@ -291,6 +297,10 @@ export function revokeEdgeDevice(farmId: number, deviceId: string, nowMs = Date.
     previousKeyGraceUntil: null,
     revokedAt: new Date(nowMs).toISOString(),
   } satisfies EnrolledEdgeDevice, null, nowMs)
+  const legacy = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
+  if (legacy && legacy.farmId === farmId) {
+    opsKvDelete(DEV_NS, deviceId)
+  }
   appendHoldingKeyTransparency({
     farmId,
     deviceId,

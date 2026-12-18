@@ -1,5 +1,5 @@
 import type { SensorKind, SensorTriggerSignal } from '../../Support/security/fusion'
-import { createHmac } from 'node:crypto'
+import { createHash, createHmac } from 'node:crypto'
 import process from 'node:process'
 import { Action } from '@stacksjs/actions'
 import { env } from '@stacksjs/env'
@@ -12,7 +12,11 @@ import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrig
 import { ingestSecurityTriggers } from '../../Support/security/incidents'
 import { verifySensorIngestSignature } from '../../Support/security/privacy'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
+import { opsKvSetIfAbsent } from '../../Support/sqlite-kv'
 import { parseStrictFiniteNumber } from '../../Support/validation-guards'
+
+const NS_EDGE_HMAC_REPLAY = 'edge_hmac_replay'
+const EDGE_HMAC_MAX_SKEW_SECONDS = 300
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
 const VALID_KINDS = new Set<SensorKind>([
@@ -74,6 +78,7 @@ export default new Action({
 
     let targetFarmId: number | null = null
     let extraHeaders: Record<string, string> = {}
+    let signedPayload: Record<string, unknown> | null = null
 
     const apiKey = resolveApiKeyAccess(request as unknown as { headers?: Headers | null }, 'edge:ingest')
     if (apiKey.matched) {
@@ -86,26 +91,40 @@ export default new Action({
       const rawBody = typeof (request as { clone?: () => Request }).clone === 'function'
         ? await (request as unknown as Request).clone().text().catch(() => '')
         : JSON.stringify((request as { jsonBody?: unknown }).jsonBody ?? {})
+      let parsedSigned: Record<string, unknown> | null = null
       let signedBodyFarmId: number | null = null
       try {
-        const parsed = JSON.parse(rawBody) as Record<string, unknown>
-        signedBodyFarmId = holdingId(parsed?.farm_id ?? parsed?.farmId)
+        const parsed = JSON.parse(rawBody)
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          parsedSigned = parsed as Record<string, unknown>
+          signedBodyFarmId = holdingId(parsedSigned.farm_id ?? parsedSigned.farmId)
+        }
       }
       catch {}
-      if (!signedBodyFarmId) {
+      if (!signedBodyFarmId || !parsedSigned) {
         return Response.json({ ok: false, message: 'Signed JSON body must include a valid farm_id.' }, { status: 422, headers: PRIVATE_JSON })
       }
       // Prefer per-holding derived HMAC key to prevent cross-tenant trigger injection;
       // allow legacy shared secret only when explicitly enabled outside strict mode.
       const holdingSecret = createHmac('sha256', edgeSecret).update(`openfarm.ing:edge:farm:${signedBodyFarmId}`, 'utf8').digest('hex')
-      const holdingSigOk = verifySensorIngestSignature({ secret: holdingSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody })
+      const holdingSigOk = verifySensorIngestSignature({ secret: holdingSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody, maxSkewSeconds: EDGE_HMAC_MAX_SKEW_SECONDS })
       const legacyAllowed = process.env.SECURITY_EDGE_ALLOW_LEGACY_SHARED_SECRET === '1'
       const legacySigOk = !holdingSigOk && legacyAllowed
-        ? verifySensorIngestSignature({ secret: edgeSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody })
+        ? verifySensorIngestSignature({ secret: edgeSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody, maxSkewSeconds: EDGE_HMAC_MAX_SKEW_SECONDS })
         : false
       if (!holdingSigOk && !legacySigOk)
         return Response.json({ ok: false, message: 'Invalid sensor ingest signature.' }, { status: 401, headers: PRIVATE_JSON })
+
+      // Persist signed request fingerprint for 2 * maxSkewSeconds to block replay within the timestamp window.
+      const replayKey = createHash('sha256')
+        .update(`${signedBodyFarmId}:${tsHeader.trim()}:${sigHeader.trim()}:${rawBody}`, 'utf8')
+        .digest('hex')
+      const isFresh = opsKvSetIfAbsent(NS_EDGE_HMAC_REPLAY, replayKey, 1, EDGE_HMAC_MAX_SKEW_SECONDS * 2)
+      if (!isFresh)
+        return Response.json({ ok: false, message: 'Replayed sensor ingest signature rejected.' }, { status: 409, headers: PRIVATE_JSON })
+
       targetFarmId = signedBodyFarmId
+      signedPayload = parsedSigned
     }
     else {
       if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
@@ -129,20 +148,23 @@ export default new Action({
     if (!targetFarmId)
       return Response.json({ ok: false, message: 'Valid holding ID required.' }, { status: 422, headers: PRIVATE_JSON })
 
-    const rawSignals = request.get('signals') ?? {
-      sensor_name: request.get('sensor_name') ?? 'Perimeter test trigger',
-      kind: request.get('kind') ?? 'thermal_camera',
-      zone_label: request.get('zone_label') ?? 'North yard gate',
-      subject: request.get('subject') ?? 'unknown_vehicle',
-      confidence: request.get('confidence') ?? 0.9,
-      matched_identifier: request.get('matched_identifier') ?? undefined,
-      indoor_or_covered: request.get('indoor_or_covered') === '1' || request.get('indoor_or_covered') === true,
+    const readInput = (key: string): unknown =>
+      signedPayload !== null ? signedPayload[key] : request.get(key)
+
+    const rawSignals = readInput('signals') ?? {
+      sensor_name: readInput('sensor_name') ?? 'Perimeter test trigger',
+      kind: readInput('kind') ?? 'thermal_camera',
+      zone_label: readInput('zone_label') ?? 'North yard gate',
+      subject: readInput('subject') ?? 'unknown_vehicle',
+      confidence: readInput('confidence') ?? 0.9,
+      matched_identifier: readInput('matched_identifier') ?? undefined,
+      indoor_or_covered: readInput('indoor_or_covered') === '1' || readInput('indoor_or_covered') === true,
     }
     const signals = normalizeSignals(rawSignals)
     if (signals.length === 0)
       return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=trigger', targetFarmId), request) : Response.json({ ok: false, message: 'At least one valid sensor signal is required.' }, { status: 422, headers: PRIVATE_JSON })
 
-    let fieldId = holdingId(request.get('field_id'))
+    let fieldId = holdingId(readInput('field_id'))
     if (fieldId !== null) {
       try {
         const ownedField = await Field.where('id', fieldId).where('farm_id', targetFarmId).first()
@@ -157,9 +179,9 @@ export default new Action({
       }
     }
 
-    const windSpeedMs = parseStrictFiniteNumber(request.get('wind_speed_ms'), { min: 0, max: 100 })
-    const rainMmH = parseStrictFiniteNumber(request.get('rain_mm_h'), { min: 0, max: 500 })
-    const visibilityM = parseStrictFiniteNumber(request.get('visibility_m'), { min: 0, max: 50_000 })
+    const windSpeedMs = parseStrictFiniteNumber(readInput('wind_speed_ms'), { min: 0, max: 100 })
+    const rainMmH = parseStrictFiniteNumber(readInput('rain_mm_h'), { min: 0, max: 500 })
+    const visibilityM = parseStrictFiniteNumber(readInput('visibility_m'), { min: 0, max: 50_000 })
     const weather = {
       windSpeedMs: windSpeedMs ?? undefined,
       rainMmH: rainMmH ?? undefined,

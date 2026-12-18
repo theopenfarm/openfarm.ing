@@ -56,13 +56,15 @@ export default new Action({
     if (verdict.matched === 'none')
       return Response.json({ ok: false, disarmed: false, message: 'Invalid disarm code.' }, { status: 403, headers: PRIVATE_JSON })
 
-    if (verdict.matched === 'primary') {
-      await setSecurityMode(Number(farm.id), 'day_standby')
-    }
-    else if (verdict.matched === 'duress') {
-      const farmId = Number(farm.id)
+    const startedAt = Date.now()
+    const farmId = Number(farm.id)
+    // Both primary and silent-duress disarm update visible security_mode to day_standby so
+    // a coercer watching the console or timing the response cannot detect silent duress activation.
+    await setSecurityMode(farmId, 'day_standby')
+
+    if (verdict.matched === 'duress') {
       const userId = Number(farmer.id)
-      // Dispatch asynchronously so duress response timing matches normal disarm.
+      // Dispatch escalation asynchronously after identical mode transition.
       void (async () => {
         try {
           const created = await ingestSecurityTriggers(farmId, {
@@ -82,6 +84,12 @@ export default new Action({
           log.error(`[SecurityDuressAction] async duress escalation failed for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
         }
       })()
+    }
+
+    const elapsedMs = Date.now() - startedAt
+    const minWindowMs = 60
+    if (elapsedMs < minWindowMs) {
+      await new Promise(resolve => setTimeout(resolve, minWindowMs - elapsedMs))
     }
 
     // Intentionally indistinguishable between primary disarm and silent duress.

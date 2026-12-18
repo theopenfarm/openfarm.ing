@@ -56,9 +56,11 @@ describe('Wave 17 CRA SBOM, SLSA Provenance, K-Anonymity, Leases, F-Gas, Calf Co
     expect(validateOutboundRedirectHop('https://hooks.example.de/a', 'https://169.254.169.254/latest/meta-data').safe).toBe(false)
     expect(validateOutboundRedirectHop('https://hooks.example.de/a', '/v2/callback').safe).toBe(true)
 
-    const aead = sealHoldingAeadToken({ farmId, role: 'owner' }, 'key-32', 'farm:91701', 300, 1_800_000_000)
-    expect(openHoldingAeadToken(aead, 'key-32', 'farm:91701', 1_800_000_010).valid).toBe(true)
-    expect(openHoldingAeadToken(aead, 'key-32', 'farm:wrong', 1_800_000_010).valid).toBe(false)
+    expect(() => sealHoldingAeadToken({ farmId, role: 'owner' }, 'short', 'farm:91701', 300, 1_800_000_000)).toThrow()
+    const aeadSecret = 'holding-aead-secret-key-32-bytes!'
+    const aead = sealHoldingAeadToken({ farmId, role: 'owner' }, aeadSecret, 'farm:91701', 300, 1_800_000_000)
+    expect(openHoldingAeadToken(aead, aeadSecret, 'farm:91701', 1_800_000_010).valid).toBe(true)
+    expect(openHoldingAeadToken(aead, aeadSecret, 'farm:wrong', 1_800_000_010).valid).toBe(false)
   })
 
   it('evaluates subsoil gypsum/lime, soft-fruit tunnels, manure separator, BNatSchG §39 biodiversity & farm succession DSCR', () => {

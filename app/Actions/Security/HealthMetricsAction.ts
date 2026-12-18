@@ -12,6 +12,7 @@ import { holdingSseSubscriberCount } from '../../Support/realtime/stream-hub'
 import { bulkheadRejectedTotal } from '../../Support/security/abac-bulkhead'
 import { activeBreakGlassCount } from '../../Support/security/breakglass-dlp'
 import { totalCanaryTriggers } from '../../Support/security/canary-mtls'
+import { isProductionEnv } from '../../Support/security/key-material'
 import { totalKeyTransparencyEpochs } from '../../Support/security/shamir-key-transparency'
 import { evaluatePlatformSlo, quotaThrottledTotal } from '../../Support/security/slo-quota'
 import { userFromNativeRequest } from '../../Support/session'
@@ -53,7 +54,7 @@ export default new Action({
 
   async handle(request: RequestInstance) {
     const scrapeToken = String(process.env.METRICS_SCRAPE_TOKEN ?? '').trim()
-    const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
+    const isProd = isProductionEnv()
     if (scrapeToken || isProd) {
       const headers = (request as unknown as { headers?: Headers }).headers
       const bearerOk = scrapeToken.length > 0 && hasValidScrapeBearer(headers, scrapeToken)
