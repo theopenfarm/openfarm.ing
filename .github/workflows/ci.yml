@@ -59,6 +59,9 @@ jobs:
       - name: Lint
         run: bun buddy lint
 
+      - name: Audit EN/DE/NL translations
+        run: bun buddy i18n:audit
+
       - name: Generate and verify public discovery files
         run: |
           bun buddy site:discovery

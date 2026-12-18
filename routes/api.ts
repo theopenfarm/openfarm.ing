@@ -41,6 +41,14 @@ import {
   OrganicAuditAction,
   ParametricInsuranceAction,
 } from '../app/Actions/Agronomy/Wave11AgronomyAction'
+import {
+  FertigationAction,
+  ForestryWildfireAction,
+  SoilErosionAction,
+  StripTrialAction,
+  TypeScriptSdkAction,
+  ViticultureAction,
+} from '../app/Actions/Agronomy/Wave12AgronomyAction'
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
@@ -71,6 +79,14 @@ import {
   FeedRationAction,
   ObstacleClearanceAction,
 } from '../app/Actions/Fleet/Wave11LivestockSafetyAction'
+import {
+  AquaculturePondAction,
+  CanaryListAction,
+  CanaryMintAction,
+  LivestockTransportAction,
+  MtlsVerifyAction,
+  NoiseBudgetAction,
+} from '../app/Actions/Fleet/Wave12LivestockSecurityAction'
 import { HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
 import { AlertRoutingUpdateAction, HoldingStreamAction, WebhookCreateAction, WebhookIndexAction, WebhookTestAction } from '../app/Actions/Integrations/WebhookManageAction'
 import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
@@ -375,6 +391,22 @@ route.post('/herding/feed-ration', FeedRationAction).skipCsrf()
 route.post('/fleet/obstacle-clearance', ObstacleClearanceAction).skipCsrf()
 route.get('/security/kill-switches', FeatureKillSwitchListAction).rateLimit(60, 'minute')
 route.post('/security/kill-switches', FeatureKillSwitchUpdateAction).skipCsrf()
+
+// Wave 12: ABAG soil erosion, forestry/wildfire WBI, viticulture Oechsle/Peronospora,
+// strip-trial t-test, drip fertigation, livestock transport EU 1/2005, aquaculture pond,
+// TA Laerm drone noise budget, canary tripwires, mTLS pin verification, and TypeScript SDK.
+route.post('/agronomy/soil-erosion', SoilErosionAction).skipCsrf()
+route.post('/agronomy/forestry', ForestryWildfireAction).skipCsrf()
+route.post('/agronomy/viticulture', ViticultureAction).skipCsrf()
+route.post('/agronomy/strip-trial', StripTrialAction).skipCsrf()
+route.post('/agronomy/fertigation', FertigationAction).skipCsrf()
+route.get('/sdk/typescript', TypeScriptSdkAction).rateLimit(60, 'minute')
+route.post('/herding/transport-check', LivestockTransportAction).skipCsrf()
+route.post('/herding/aquaculture', AquaculturePondAction).skipCsrf()
+route.post('/fleet/noise-budget', NoiseBudgetAction).skipCsrf()
+route.get('/security/canaries', CanaryListAction).rateLimit(60, 'minute')
+route.post('/security/canaries', CanaryMintAction).skipCsrf()
+route.post('/security/mtls-verify', MtlsVerifyAction).skipCsrf()
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The

@@ -1,0 +1,152 @@
+import type { FertigationSalt } from '../../Support/agronomy/fertigation'
+import { createHash } from 'node:crypto'
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { evaluateFertigationMix } from '../../Support/agronomy/fertigation'
+import { evaluateForestryAndWildfire } from '../../Support/agronomy/forestry-wildfire'
+import { evaluateSoilErosion } from '../../Support/agronomy/soil-erosion'
+import { analyzeStripTrial } from '../../Support/agronomy/strip-trial'
+import { evaluateViticultureStatus } from '../../Support/agronomy/viticulture'
+import { generateTypeScriptSdkSource } from '../../Support/sdk-generator'
+
+function getBody(request: RequestInstance): Record<string, any> {
+  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+}
+
+export const SoilErosionAction = new Action({
+  name: 'SoilErosionAction',
+  description: 'Evaluate ABAG/RUSLE annual soil loss and German GAEC 5 (KWasser1/2) slope plowing restrictions',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('agronomy-soil-erosion', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluateSoilErosion({
+      fieldName: String(body.fieldName ?? 'Hillside Parcel'),
+      slopePercent: Number(body.slopePercent ?? 8),
+      slopeLengthM: Number(body.slopeLengthM ?? 120),
+      tillageMode: (body.tillageMode ?? 'mulch_till') as 'moldboard_plow' | 'mulch_till' | 'strip_till' | 'no_till_direct',
+      contourFarming: Boolean(body.contourFarming),
+      winterCoverCrop: Boolean(body.winterCoverCrop),
+      monthNumber: body.monthNumber !== undefined ? Number(body.monthNumber) : undefined,
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const ForestryWildfireAction = new Action({
+  name: 'ForestryWildfireAction',
+  description: 'Evaluate spruce bark-beetle swarming, timber volume (Fm), and wildfire index WBI 1-5',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('agronomy-forestry', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluateForestryAndWildfire({
+      parcelName: String(body.parcelName ?? 'North Spruce Stand'),
+      hectares: Number(body.hectares ?? 14),
+      dominantSpecies: (body.dominantSpecies ?? 'spruce') as 'spruce' | 'pine' | 'oak' | 'beech',
+      airTempMaxC: Number(body.airTempMaxC ?? 25),
+      relativeHumidityPct: Number(body.relativeHumidityPct ?? 42),
+      daysSinceRain: Number(body.daysSinceRain ?? 9),
+      accumulatedThermalSumAbove8C: body.accumulatedThermalSumAbove8C !== undefined ? Number(body.accumulatedThermalSumAbove8C) : 180,
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const ViticultureAction = new Action({
+  name: 'ViticultureAction',
+  description: 'Evaluate grape Oechsle Praedikat readiness and Peronospora downy mildew infection risk',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('agronomy-viticulture', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluateViticultureStatus({
+      vineyardName: String(body.vineyardName ?? 'South Riesling Terrace'),
+      grapeVariety: String(body.grapeVariety ?? 'Riesling'),
+      mustWeightOechsle: Number(body.mustWeightOechsle ?? 88),
+      titratableAcidityGL: Number(body.titratableAcidityGL ?? 8.2),
+      rainfall24hMm: Number(body.rainfall24hMm ?? 6),
+      nightMinTempC: Number(body.nightMinTempC ?? 12),
+      leafWetnessHours: Number(body.leafWetnessHours ?? 6),
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const StripTrialAction = new Action({
+  name: 'StripTrialAction',
+  description: 'Run paired t-test yield significance and net ROI analysis on split-field strip trials',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('agronomy-strip-trial', 60).per('minute')
+    const body = getBody(request)
+    const pairs = Array.isArray(body.pairs) && body.pairs.length > 0
+      ? body.pairs
+      : [
+          { stripLabel: 'Rep 1', controlYieldDtHa: 78, treatmentYieldDtHa: 83 },
+          { stripLabel: 'Rep 2', controlYieldDtHa: 76, treatmentYieldDtHa: 81.5 },
+          { stripLabel: 'Rep 3', controlYieldDtHa: 80, treatmentYieldDtHa: 84.5 },
+          { stripLabel: 'Rep 4', controlYieldDtHa: 77, treatmentYieldDtHa: 82 },
+        ]
+    const data = analyzeStripTrial({
+      trialName: String(body.trialName ?? 'Variable-Rate N Strip Trial'),
+      cropPriceEurPerDt: Number(body.cropPriceEurPerDt ?? 22),
+      extraTreatmentCostEurHa: Number(body.extraTreatmentCostEurHa ?? 35),
+      pairs,
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const FertigationAction = new Action({
+  name: 'FertigationAction',
+  description: 'Verify drip fertigation EC/pH and enforce Tank A/B calcium-phosphate/sulfate separation',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('agronomy-fertigation', 60).per('minute')
+    const body = getBody(request)
+    const salts = (Array.isArray(body.salts) && body.salts.length > 0
+      ? body.salts
+      : ['calcium_nitrate', 'potassium_nitrate']) as FertigationSalt[]
+    const data = evaluateFertigationMix({
+      targetEcMsCm: Number(body.targetEcMsCm ?? 2.2),
+      sourceWaterEcMsCm: Number(body.sourceWaterEcMsCm ?? 0.5),
+      dripLinePh: Number(body.dripLinePh ?? 5.9),
+      singleStockTankMode: Boolean(body.singleStockTankMode),
+      salts,
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const TypeScriptSdkAction = new Action({
+  name: 'TypeScriptSdkAction',
+  description: 'Download auto-generated zero-dependency TypeScript client SDK derived from OpenAPI 3.1',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('sdk-typescript', 60).per('minute')
+    const source = generateTypeScriptSdkSource()
+    const etag = `W/"${createHash('sha256').update(source).digest('hex').slice(0, 20)}"`
+    const ifNoneMatch = (request as unknown as { headers?: Headers }).headers?.get?.('if-none-match')
+    if (ifNoneMatch === etag)
+      return new Response(null, { status: 304, headers: { ETag: etag } })
+
+    return new Response(source, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/typescript; charset=utf-8',
+        'Content-Disposition': 'inline; filename="openfarming-sdk.ts"',
+        'Cache-Control': 'public, max-age=300',
+        'ETag': etag,
+      },
+    })
+  },
+})
+
+export default SoilErosionAction
