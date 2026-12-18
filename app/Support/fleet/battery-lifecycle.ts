@@ -42,11 +42,12 @@ export interface AdrUn3481TransportManifest {
 }
 
 export function evaluateBatteryPackSoH(input: BatteryPackInput): BatterySoHAssessment {
+  const nominalWh = Number(input.nominalWh)
   const nominalAh = Number(input.nominalCapacityAh)
   const measuredAh = Number(input.measuredCapacityAh)
   const cellIr = Number(input.cellInternalResistanceMOhm)
   const cycles = Number(input.cycleCount)
-  if (!Number.isFinite(nominalAh) || !Number.isFinite(measuredAh) || !Number.isFinite(cellIr) || !Number.isFinite(cycles) || nominalAh <= 0 || measuredAh < 0 || cellIr < 0 || cycles < 0) {
+  if (!Number.isFinite(nominalWh) || nominalWh <= 0 || !Number.isFinite(nominalAh) || !Number.isFinite(measuredAh) || !Number.isFinite(cellIr) || !Number.isFinite(cycles) || nominalAh <= 0 || measuredAh < 0 || cellIr < 0 || cycles < 0) {
     return {
       packSerial: String(input.packSerial ?? 'UNKNOWN').trim(),
       sohPercent: 0,
