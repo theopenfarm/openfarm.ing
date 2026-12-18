@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
+import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
@@ -38,7 +39,7 @@ export const FieldCreateAction = new Action({
     const crop = String(request.get('crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'
     const hectares = Number(request.get('hectares') ?? 0)
     if (name.length < 2 || !Number.isFinite(hectares) || hectares <= 0)
-      return wantsHtml(request) ? seeOther('/dashboard/fields?e=invalid', request) : Response.json({ ok: false, message: 'Provide field name and positive hectares.' }, { status: 422, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=invalid`, request) : Response.json({ ok: false, message: 'Provide field name and positive hectares.' }, { status: 422, headers: PRIVATE_JSON })
 
     const latRaw = request.get('latitude')
     const lonRaw = request.get('longitude')
@@ -137,29 +138,41 @@ export const FieldGeoImportAction = new Action({
     if (!parsed.ok)
       return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=geo`, request) : Response.json({ ok: false, message: parsed.error }, { status: 422, headers: PRIVATE_JSON })
 
-    const imported: Array<{ id: number, name: string, hectares: number, centroidLat: number, centroidLon: number }> = []
-    for (const parcel of parsed.parcels) {
-      const created = await Field.create({
-        farm_id: farm.id,
-        name: parcel.name,
-        slug: slugify(parcel.name),
-        crop: defaultCrop,
-        hectares: parcel.hectares,
-        status: 'active',
-        latitude: parcel.centroidLat,
-        longitude: parcel.centroidLon,
-        boundary: JSON.stringify(parcel.normalizedBoundary),
-        exclusions: '[]',
-        gates: '[]',
-      } as any) as any
-      imported.push({
-        id: Number(created?.id ?? 0),
-        name: parcel.name,
-        hectares: parcel.hectares,
-        centroidLat: parcel.centroidLat,
-        centroidLon: parcel.centroidLon,
-      })
+    const runImport = async (trx?: any) => {
+      const canUseTrx = Boolean(trx && typeof trx.insertInto === 'function')
+      const nowIso = new Date().toISOString()
+      const rows: Array<{ id: number, name: string, hectares: number, centroidLat: number, centroidLon: number }> = []
+      for (const parcel of parsed.parcels) {
+        const values = {
+          farm_id: farm.id,
+          name: parcel.name,
+          slug: slugify(parcel.name),
+          crop: defaultCrop,
+          hectares: parcel.hectares,
+          status: 'active',
+          latitude: parcel.centroidLat,
+          longitude: parcel.centroidLon,
+          boundary: JSON.stringify(parcel.normalizedBoundary),
+          exclusions: '[]',
+          gates: '[]',
+        }
+        const created = canUseTrx
+          ? await trx.insertInto('fields').values({ ...values, created_at: nowIso, updated_at: nowIso }).returning(['id']).executeTakeFirst()
+          : await Field.create(values as any) as any
+        rows.push({
+          id: Number(created?.id ?? 0),
+          name: parcel.name,
+          hectares: parcel.hectares,
+          centroidLat: parcel.centroidLat,
+          centroidLon: parcel.centroidLon,
+        })
+      }
+      return rows
     }
+
+    const imported = typeof (db as any).transaction === 'function'
+      ? await (db as any).transaction(async (trx: any) => runImport(trx))
+      : await runImport()
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/fields?farm=${farm.id}&ok=geo_imported`, request)

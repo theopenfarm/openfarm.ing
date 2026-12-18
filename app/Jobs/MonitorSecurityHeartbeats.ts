@@ -19,9 +19,20 @@ export default new Job({
   rate: Every.FiveMinutes,
 
   async handle() {
-    const result = await checkSensorHeartbeats()
-    if (result.flaggedOffline > 0 || result.jammingAlerts > 0)
-      log.warn(`[security:watchdog] ${result.flaggedOffline} sensor(s) flagged offline, ${result.jammingAlerts} jamming alert(s) raised`)
-    recordScheduledJobHeartbeat('MonitorSecurityHeartbeats', 'ok', `${result.flaggedOffline} offline, ${result.jammingAlerts} jamming`)
+    try {
+      const result = await checkSensorHeartbeats()
+      if (result.flaggedOffline > 0 || result.jammingAlerts > 0)
+        log.warn(`[security:watchdog] ${result.flaggedOffline} sensor(s) flagged offline, ${result.jammingAlerts} jamming alert(s) raised`)
+      recordScheduledJobHeartbeat('MonitorSecurityHeartbeats', 'ok', `${result.flaggedOffline} offline, ${result.jammingAlerts} jamming`)
+    }
+    catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      log.error(`[security:watchdog] MonitorSecurityHeartbeats failed: ${msg}`)
+      try {
+        recordScheduledJobHeartbeat('MonitorSecurityHeartbeats', 'failed', msg.slice(0, 200))
+      }
+      catch {}
+      throw error
+    }
   },
 })

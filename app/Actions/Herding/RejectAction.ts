@@ -2,8 +2,9 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { rejectMove } from '../../Support/herding/moves'
+import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { userFromNativeRequest } from '../../Support/session'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
@@ -36,22 +37,36 @@ export default new Action({
         : Response.json({ success: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
     }
 
+    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
+    const redirectFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : null
+
     const moveId = holdingId(request.getParam('id') ?? request.get('id'))
     if (moveId === null) {
       return wantsHtml(request)
-        ? seeOther('/dashboard/herding?e=reject', request)
+        ? seeOther(withFarmQuery('/dashboard/herding?e=reject', redirectFarmId), request)
         : Response.json({ success: false, message: 'Invalid move ID.' }, { status: 422, headers: PRIVATE_JSON })
     }
 
     const reason = String(request.get('reason') ?? 'Declined from the dashboard.').trim().slice(0, 300)
-    const result = await rejectMove(ownedIds, moveId, reason)
+    const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
 
-    if (wantsHtml(request))
-      return seeOther(result.ok ? '/dashboard/herding?ok=rejected' : '/dashboard/herding?e=reject', request)
+    return await runWithIdempotency({
+      scope: `herding-reject:${farmer.id}:${moveId}`,
+      key: idemKey,
+      payload: { moveId, reason },
+      execute: async () => {
+        const result = await rejectMove(ownedIds, moveId, reason)
 
-    if (!result.ok)
-      return Response.json({ success: false, message: result.error }, { status: result.status ?? 409, headers: PRIVATE_JSON })
+        if (wantsHtml(request)) {
+          const targetFarm = Number((result.move as { farm_id?: unknown } | undefined)?.farm_id ?? 0) || redirectFarmId
+          return seeOther(withFarmQuery(result.ok ? '/dashboard/herding?ok=rejected' : '/dashboard/herding?e=reject', targetFarm), request)
+        }
 
-    return Response.json({ data: result.move }, { headers: PRIVATE_JSON })
+        if (!result.ok)
+          return Response.json({ success: false, message: result.error }, { status: result.status ?? 409, headers: PRIVATE_JSON })
+
+        return Response.json({ data: result.move }, { headers: PRIVATE_JSON })
+      },
+    })
   },
 })

@@ -1,8 +1,8 @@
 import type { CLI } from '@stacksjs/types'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
+import { db } from '@stacksjs/database'
 import { bootAppListeners } from '@stacksjs/events'
-import { transaction } from '@stacksjs/orm'
 import { ExitCode } from '@stacksjs/types'
 import Detection from '../Models/Detection'
 import Drone from '../Models/Drone'
@@ -113,8 +113,10 @@ async function syncCatalog(): Promise<void> {
    */
   let publishedImagery: Record<string, unknown> | null = null
 
-  // Ownership checks and destructive publication execute atomically inside one transaction.
-  await transaction(async () => {
+  // Ownership checks and destructive publication execute atomically inside one transaction using `trx`
+  // (using transactional DELETE rather than TRUNCATE so MySQL/Postgres/SQLite can roll back cleanly).
+  await (db as any).transaction(async (trx: any) => {
+    const canUseTrx = Boolean(trx && typeof trx.deleteFrom === 'function')
     const demoFarm = await Farm.withTrashed().where('slug', DEMO_FARM.slug).first()
     const demoField = await Field.withTrashed().where('slug', DEMO_FIELD.slug).first()
     const demoDrone = await Drone.where('callsign', 'OF-K12').first()
@@ -125,8 +127,14 @@ async function syncCatalog(): Promise<void> {
         throw new Error('A reserved demonstration identity belongs to another farm; refusing to overwrite it')
     }
 
-    await UseCase.truncate()
-    await Feature.truncate()
+    if (canUseTrx) {
+      await trx.deleteFrom('use_cases').execute()
+      await trx.deleteFrom('features').execute()
+    }
+    else {
+      await UseCase.truncate()
+      await Feature.truncate()
+    }
     if (demoFarm?.id) {
       const farmId = Number(demoFarm.id)
       const missions = await Mission.where('farm_id', farmId).get()
@@ -142,11 +150,20 @@ async function syncCatalog(): Promise<void> {
       }
 
       if (missionIds.length > 0) {
-        await TreatmentMap.whereIn('mission_id', missionIds).delete()
-        await Detection.whereIn('mission_id', missionIds).delete()
+        if (canUseTrx) {
+          await trx.deleteFrom('treatment_maps').where('mission_id', 'in', missionIds).execute()
+          await trx.deleteFrom('detections').where('mission_id', 'in', missionIds).execute()
+        }
+        else {
+          await TreatmentMap.whereIn('mission_id', missionIds).delete()
+          await Detection.whereIn('mission_id', missionIds).delete()
+        }
       }
 
-      await Mission.where('farm_id', farmId).delete()
+      if (canUseTrx)
+        await trx.deleteFrom('missions').where('farm_id', '=', farmId).execute()
+      else
+        await Mission.where('farm_id', farmId).delete()
     }
 
     await Feature.createMany(features.map(f => ({

@@ -575,38 +575,55 @@ export async function planMove(request: PlanRequest, now = new Date()): Promise<
       ? `Route assumes the gate is midway between the two blocks${clearanceText} Check it before authorising.`
       : `Route planned through the recorded gate${clearanceText}`
 
-  const move = await HerdMove.create({
-    farm_id: farmId,
-    herd_id: Number(herd.id),
-    from_field_id: fromFieldId,
-    to_field_id: Number(to.id),
-    reason,
-    status: 'planned',
-    corridor: JSON.stringify({
-      ...planned.corridor,
-      gate: planned.gate,
-      gateWidthM: surveyed?.widthM,
-      assumed: planned.gateAssumed,
-      hops: chainedHops,
-      fieldPath: hopFieldIds,
-    }),
-    exclusions: JSON.stringify(exclusions),
-    min_standoff_m: envelope.minStandoffM,
-    max_mob_speed_ms: envelope.maxMobSpeedMs,
-    max_drive_minutes: envelope.maxDriveMinutes,
-    rest_after_minutes: envelope.restAfterMinutes,
-    min_altitude_m: envelope.minAltitudeM,
-    max_altitude_m: envelope.maxAltitudeM,
-    max_distress_ratio: envelope.maxDistressRatio,
-    max_received_spl_db: envelope.maxReceivedSplDb,
-    max_drone_speed_ms: envelope.maxApproachSpeedMs,
-    max_ease_offs: envelope.maxEaseOffs,
-    envelope_snapshot: JSON.stringify(envelope),
-    weather_snapshot: JSON.stringify(request.weather ?? {}),
-    head_before: head,
-    fleet_mode: request.fleetMode === 'brace' ? 'brace' : 'single',
-    summary,
-  } as any)
+function isUniqueViolation(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  const code = (err as { code?: string })?.code ?? ''
+  return code === 'SQLITE_CONSTRAINT_UNIQUE'
+    || code === '23505'
+    || code === 'ER_DUP_ENTRY'
+    || /UNIQUE constraint failed|duplicate key value/i.test(msg)
+}
+
+  let move: any
+  try {
+    move = await HerdMove.create({
+      farm_id: farmId,
+      herd_id: Number(herd.id),
+      from_field_id: fromFieldId,
+      to_field_id: Number(to.id),
+      reason,
+      status: 'planned',
+      corridor: JSON.stringify({
+        ...planned.corridor,
+        gate: planned.gate,
+        gateWidthM: surveyed?.widthM,
+        assumed: planned.gateAssumed,
+        hops: chainedHops,
+        fieldPath: hopFieldIds,
+      }),
+      exclusions: JSON.stringify(exclusions),
+      min_standoff_m: envelope.minStandoffM,
+      max_mob_speed_ms: envelope.maxMobSpeedMs,
+      max_drive_minutes: envelope.maxDriveMinutes,
+      rest_after_minutes: envelope.restAfterMinutes,
+      min_altitude_m: envelope.minAltitudeM,
+      max_altitude_m: envelope.maxAltitudeM,
+      max_distress_ratio: envelope.maxDistressRatio,
+      max_received_spl_db: envelope.maxReceivedSplDb,
+      max_drone_speed_ms: envelope.maxApproachSpeedMs,
+      max_ease_offs: envelope.maxEaseOffs,
+      envelope_snapshot: JSON.stringify(envelope),
+      weather_snapshot: JSON.stringify(request.weather ?? {}),
+      head_before: head,
+      fleet_mode: request.fleetMode === 'brace' ? 'brace' : 'single',
+      summary,
+    } as any)
+  }
+  catch (err) {
+    if (isUniqueViolation(err))
+      return { ok: false, status: 409, error: 'That mob already has a move planned or under way.' }
+    throw err
+  }
 
   return { ok: true, move: move as any, warnings: preflight.warnings }
 }
@@ -982,19 +999,35 @@ export async function abortMove(
     patch.score_breakdown = JSON.stringify(scored.scoreBreakdown)
   }
 
-  const abortedRow = await db.updateTable('herd_moves')
-    .set(patch as any)
-    .where('id', '=', Number(move.id))
-    .where('farm_id', '=', Number(move.farm_id))
-    .where('status', '=', String(move.status))
-    .returning(['id'])
-    .executeTakeFirst()
+  const runAbort = async (trx: any) => {
+    const updater = trx && typeof trx.updateTable === 'function' ? trx : db
+    const abortedRow = await updater.updateTable('herd_moves')
+      .set(patch as any)
+      .where('id', '=', Number(move.id))
+      .where('farm_id', '=', Number(move.farm_id))
+      .where('status', '=', String(move.status))
+      .returning(['id'])
+      .executeTakeFirst()
 
-  if (!abortedRow)
+    if (!abortedRow)
+      return false
+
+    if (String(move.status) === 'flying') {
+      await updater.updateTable('herds')
+        .set({ status: 'grazing', updated_at: now.toISOString() } as any)
+        .where('id', '=', Number(move.herd_id))
+        .where('farm_id', '=', Number(move.farm_id))
+        .execute()
+    }
+    return true
+  }
+
+  const abortedOk = typeof (db as any).transaction === 'function'
+    ? await (db as any).transaction(async (trx: any) => runAbort(trx))
+    : await runAbort(db)
+
+  if (!abortedOk)
     return { ok: false, status: 409, error: 'Move state changed concurrently before abort.' }
-
-  if (String(move.status) === 'flying')
-    await Herd.where('id', Number(move.herd_id)).where('farm_id', Number(move.farm_id)).update({ status: 'grazing' } as any)
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
   return { ok: true, move: updated as any }
@@ -1031,7 +1064,7 @@ export async function rejectMove(farmScope: FarmScope, moveId: number, reason: s
   return { ok: true, move: (await HerdMove.where('id', Number(move.id)).first()) as any }
 }
 
-/** Lapse the authorisations nobody acted on. */
+/** Lapse the authorisations nobody acted on (single batched UPDATE, no N+1). */
 export async function expireStaleMoves(farmScope: FarmScope, now = new Date()): Promise<number> {
   const farmIds = normaliseFarmIds(farmScope)
   if (farmIds.length === 0)
@@ -1042,16 +1075,27 @@ export async function expireStaleMoves(farmScope: FarmScope, now = new Date()): 
     .where('status', 'authorised')
     .get() as any[]
 
-  let expired = 0
-  for (const move of authorised) {
-    if (!hasExpired(move, now))
-      continue
+  const expiredIds = authorised
+    .filter(move => hasExpired(move, now))
+    .map(move => Number(move.id))
+    .filter(id => Number.isInteger(id) && id > 0)
 
-    await HerdMove.where('id', Number(move.id)).where('farm_id', Number(move.farm_id)).where('status', 'authorised').update({ status: 'expired' } as any)
-    expired++
+  if (expiredIds.length === 0)
+    return 0
+
+  if (typeof (db as any).updateTable === 'function') {
+    await (db as any).updateTable('herd_moves')
+      .set({ status: 'expired', updated_at: now.toISOString() })
+      .where('id', 'in', expiredIds)
+      .where('farm_id', 'in', farmIds)
+      .where('status', '=', 'authorised')
+      .execute()
+  }
+  else {
+    await HerdMove.whereIn('id', expiredIds).whereIn('farm_id', farmIds).where('status', 'authorised').update({ status: 'expired' } as any)
   }
 
-  return expired
+  return expiredIds.length
 }
 
 /**

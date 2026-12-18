@@ -254,22 +254,35 @@ function toUseCase(row: NonNullable<UseCaseRow>): UseCaseContent {
   }
 }
 
+const CATALOG_CACHE_TTL_MS = 30_000
+let featuresCache: { expiresAt: number, data: FeatureContent[] } | null = null
+let useCasesCache: { expiresAt: number, data: UseCaseContent[] } | null = null
+
+export function clearCatalogCache(): void {
+  featuresCache = null
+  useCasesCache = null
+}
+
 export async function allFeatures(): Promise<FeatureContent[]> {
+  const now = Date.now()
+  if (featuresCache && featuresCache.expiresAt > now)
+    return featuresCache.data
+
   const rows = await query(() => Feature.orderBy('sort_order').get(), [])
-
-  if (rows.length === 0)
-    return [...authoredFeatures]
-
-  return rows.map(toFeature)
+  const data = rows.length === 0 ? [...authoredFeatures] : rows.map(toFeature)
+  featuresCache = { expiresAt: now + CATALOG_CACHE_TTL_MS, data }
+  return data
 }
 
 export async function allUseCases(): Promise<UseCaseContent[]> {
+  const now = Date.now()
+  if (useCasesCache && useCasesCache.expiresAt > now)
+    return useCasesCache.data
+
   const rows = await query(() => UseCase.orderBy('sort_order').get(), [])
-
-  if (rows.length === 0)
-    return [...authoredUseCases]
-
-  return rows.map(toUseCase)
+  const data = rows.length === 0 ? [...authoredUseCases] : rows.map(toUseCase)
+  useCasesCache = { expiresAt: now + CATALOG_CACHE_TTL_MS, data }
+  return data
 }
 
 export async function findFeature(slug: string): Promise<FeatureContent | undefined> {
@@ -405,23 +418,21 @@ export async function fieldReport(): Promise<FieldReport | null> {
     if (!field)
       return null
 
-    // Fetched by id rather than through `with('farm')`, which narrows the
-    // relation NAME but not the loaded record's shape and so needed a cast.
-    const farm = await Farm.where('id', Number(field.farm_id)).first()
-
-    // The latest flight, which is the one `buddy imagery:attach` attaches a
-    // stitch to. Taking `first()` here could put the report on one flight and
-    // the picture on another.
-    const mission = await Mission
-      .where('field_id', field.id)
-      .where('status', 'complete')
-      .orderBy('flown_at', 'desc')
-      .first()
+    const [farm, mission] = await Promise.all([
+      Farm.where('id', Number(field.farm_id)).first(),
+      Mission
+        .where('field_id', field.id)
+        .where('status', 'complete')
+        .orderBy('flown_at', 'desc')
+        .first(),
+    ])
     if (!mission)
       return null
 
-    const detections = await Detection.where('mission_id', mission.id).get()
-    const map = await TreatmentMap.where('mission_id', mission.id).first()
+    const [detections, map] = await Promise.all([
+      Detection.where('mission_id', mission.id).get(),
+      TreatmentMap.where('mission_id', mission.id).first(),
+    ])
 
     const counts = new Map<string, number>()
     for (const d of detections) counts.set(String(d.label), (counts.get(String(d.label)) ?? 0) + 1)

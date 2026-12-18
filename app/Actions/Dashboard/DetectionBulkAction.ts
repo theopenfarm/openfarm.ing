@@ -1,9 +1,10 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
+import Field from '../../Models/Field'
 import { detectionsFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { toSafeCsv } from '../../Support/interoperability'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
@@ -36,10 +37,12 @@ export const DetectionBulkAction = new Action({
     if (ownedIds.length === 0)
       return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding found.' }, { status: 403, headers: PRIVATE_JSON })
 
+    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
+    const redirectFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : null
     const intent = String(request.get('intent') ?? '').trim().toLowerCase()
     const targetStatus = intent === 'treated' ? 'treated' : intent === 'dismiss' || intent === 'dismissed' ? 'dismissed' : intent === 'open' ? 'open' : null
     if (!targetStatus)
-      return wantsHtml(request) ? seeOther('/dashboard/detections?e=unknown', request) : Response.json({ ok: false, message: 'Invalid intent.' }, { status: 422, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/detections?e=unknown', redirectFarmId), request) : Response.json({ ok: false, message: 'Invalid intent.' }, { status: 422, headers: PRIVATE_JSON })
 
     const rawIds = request.get('detection_ids')
     const parsedList = Array.isArray(rawIds)
@@ -59,7 +62,7 @@ export const DetectionBulkAction = new Action({
     }
 
     if (ids.length === 0)
-      return wantsHtml(request) ? seeOther('/dashboard/detections?e=notfound', request) : Response.json({ ok: false, message: 'Provide 1 to 100 valid detection IDs.' }, { status: 422, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/detections?e=notfound', redirectFarmId), request) : Response.json({ ok: false, message: 'Provide 1 to 100 valid detection IDs.' }, { status: 422, headers: PRIVATE_JSON })
 
     // Verify ownership via joined missions.farm_id before updating.
     const ownedRows = await db.selectFrom('detections')
@@ -78,7 +81,7 @@ export const DetectionBulkAction = new Action({
     }
 
     if (wantsHtml(request))
-      return seeOther(`/dashboard/detections?ok=${targetStatus}`, request)
+      return seeOther(withFarmQuery(`/dashboard/detections?ok=${targetStatus}`, redirectFarmId), request)
 
     return Response.json({ ok: true, updated: verifiedIds.length, status: targetStatus }, { headers: PRIVATE_JSON })
   },
@@ -94,6 +97,7 @@ export const DetectionExportAction = new Action({
   method: 'GET',
 
   async handle(request: RequestInstance) {
+    await rateLimit('dashboard-detections-export', 30).per('minute')
     const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
@@ -108,13 +112,25 @@ export const DetectionExportAction = new Action({
     const format = String(request.get('format') ?? 'csv').toLowerCase()
 
     if (format === 'geojson') {
+      const fields = await Field.where('farm_id', selectedFarmId).get() as any[]
+      const coordsByFieldName = new Map<string, [number, number]>()
+      for (const f of fields) {
+        const lat = Number(f?.latitude)
+        const lon = Number(f?.longitude)
+        if (f?.name && Number.isFinite(lat) && Number.isFinite(lon) && (lat !== 0 || lon !== 0))
+          coordsByFieldName.set(String(f.name), [lon, lat])
+      }
       const geojson = {
         type: 'FeatureCollection',
-        features: rows.map(r => ({
-          type: 'Feature',
-          properties: r,
-          geometry: { type: 'Point', coordinates: [0, 0] },
-        })),
+        features: rows.map((r) => {
+          const coords = coordsByFieldName.get(String(r.field ?? '')) ?? null
+          return {
+            type: 'Feature',
+            properties: r,
+            // RFC 7946 §3.2: use actual parcel centroid [lon, lat], or null when unlocated (never [0, 0] Null Island).
+            geometry: coords ? { type: 'Point', coordinates: coords } : null,
+          }
+        }),
       }
       return Response.json(geojson, {
         headers: {

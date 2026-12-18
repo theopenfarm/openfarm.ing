@@ -1,35 +1,47 @@
 import { db } from '@stacksjs/database'
-import { env } from '@stacksjs/env'
-import { log } from '@stacksjs/logging'
-
-let applied = false
 
 /**
- * Configure SQLite runtime safety and concurrency PRAGMAs once per process.
+ * Ensures SQLite enforces foreign key constraints, uses WAL concurrency,
+ * and waits up to 5 seconds on write locks instead of throwing SQLITE_BUSY.
  *
- * Production runs both `main` (web + scheduler) and `api` against the same
- * SQLite file, so WAL mode + busy_timeout prevent immediate SQLITE_BUSY errors
- * and foreign_keys enforces every REFERENCES / ON DELETE constraint at runtime.
+ * Uses a shared in-flight Promise (no premature `applied = true` flag) so
+ * concurrent callers wait until PRAGMAs finish, and resets on failure.
  */
-export async function ensureSqlitePragmas(): Promise<void> {
+let applied = false
+let inFlight: Promise<void> | null = null
+
+export async function ensureSqliteSafetyPragmas(): Promise<void> {
   if (applied)
     return
-  const dialect = String(env.DB_CONNECTION || 'sqlite').toLowerCase()
-  if (dialect !== 'sqlite') {
-    applied = true
+  if (inFlight) {
+    await inFlight
     return
   }
 
-  applied = true
+  inFlight = (async () => {
+    const raw = (db as unknown as { unsafe?: (sql: string) => Promise<unknown> }).unsafe
+    if (typeof raw !== 'function') {
+      applied = true
+      return
+    }
+    await raw('PRAGMA foreign_keys = ON;')
+    await raw('PRAGMA busy_timeout = 5000;')
+    await raw('PRAGMA journal_mode = WAL;')
+    await raw('PRAGMA synchronous = NORMAL;')
+    applied = true
+  })()
+
   try {
-    await db.unsafe('PRAGMA foreign_keys = ON').execute()
-    await db.unsafe('PRAGMA journal_mode = WAL').execute()
-    await db.unsafe('PRAGMA busy_timeout = 5000').execute()
-    await db.unsafe('PRAGMA synchronous = NORMAL').execute()
-    await db.unsafe('PRAGMA secure_delete = ON').execute()
+    await inFlight
   }
-  catch (error) {
-    applied = false
-    log.warn(`SQLite pragma initialization skipped: ${error instanceof Error ? error.message : String(error)}`)
+  finally {
+    inFlight = null
   }
+}
+
+export { ensureSqliteSafetyPragmas as ensureSqlitePragmas }
+
+export function resetSqliteSafetyPragmasForTest(): void {
+  applied = false
+  inFlight = null
 }

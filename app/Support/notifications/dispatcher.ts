@@ -16,11 +16,26 @@ interface IdemRecord {
   status: number
   body: string
   contentType: string
+  location?: string | null
+  vary?: string | null
   expiresAtMs: number
+}
+
+interface InFlightIdem {
+  payloadHash: string
+  promise: Promise<{
+    status: number
+    body: string
+    contentType: string
+    location: string | null
+    vary: string | null
+  }>
 }
 
 const NS_IDEM = 'ops:idempotency'
 const NS_HEARTBEAT = 'ops:heartbeat'
+const NON_CACHEABLE_STATUSES = new Set([401, 403, 408, 429])
+const inFlightIdem = new Map<string, InFlightIdem>()
 
 export function readIdempotencyKey(request: { headers?: Headers | null }): string | null {
   const raw = request.headers?.get?.('idempotency-key') ?? request.headers?.get?.('x-idempotency-key')
@@ -30,6 +45,19 @@ export function readIdempotencyKey(request: { headers?: Headers | null }): strin
   if (clean.length < 8 || clean.length > 128 || /[^a-zA-Z0-9._:-]/.test(clean))
     return null
   return clean
+}
+
+function buildReplayedResponse(rec: { status: number, body: string, contentType: string, location?: string | null, vary?: string | null }): Response {
+  const headers: Record<string, string> = {
+    'Content-Type': rec.contentType,
+    'Cache-Control': 'private, no-store',
+    'X-Idempotent-Replayed': 'true',
+  }
+  if (rec.location)
+    headers.Location = rec.location
+  if (rec.vary)
+    headers.Vary = rec.vary
+  return new Response(rec.body, { status: rec.status, headers })
 }
 
 export async function runWithIdempotency(options: {
@@ -46,8 +74,21 @@ export async function runWithIdempotency(options: {
   const nowMs = (options.now ?? new Date()).getTime()
   const composite = `${options.scope}:${options.key}`
   const payloadHash = sha256Hex(canonicalJson(options.payload))
-  const existing = opsKvGet<IdemRecord>(NS_IDEM, composite, nowMs)
 
+  // Serialize concurrent identical requests (TOCTOU protection) and reject conflicting concurrent payloads.
+  const inflight = inFlightIdem.get(composite)
+  if (inflight) {
+    if (inflight.payloadHash !== payloadHash) {
+      return Response.json(
+        { ok: false, error: 'idempotency_conflict', message: 'Idempotency-Key reused concurrently with different request payload.' },
+        { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
+      )
+    }
+    const settled = await inflight.promise
+    return buildReplayedResponse(settled)
+  }
+
+  const existing = opsKvGet<IdemRecord>(NS_IDEM, composite, nowMs)
   if (existing && existing.expiresAtMs > nowMs) {
     if (existing.payloadHash !== payloadHash) {
       return Response.json(
@@ -55,29 +96,46 @@ export async function runWithIdempotency(options: {
         { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
       )
     }
-    return new Response(existing.body, {
-      status: existing.status,
-      headers: {
-        'Content-Type': existing.contentType,
-        'Cache-Control': 'private, no-store',
-        'X-Idempotent-Replayed': 'true',
-      },
-    })
+    return buildReplayedResponse(existing)
   }
 
-  const res = await options.execute()
-  if (res.status >= 200 && res.status < 500) {
+  let resolveInflight!: (v: { status: number, body: string, contentType: string, location: string | null, vary: string | null }) => void
+  let rejectInflight!: (err: unknown) => void
+  const promise = new Promise<{ status: number, body: string, contentType: string, location: string | null, vary: string | null }>((resolve, reject) => {
+    resolveInflight = resolve
+    rejectInflight = reject
+  })
+  inFlightIdem.set(composite, { payloadHash, promise })
+
+  try {
+    const res = await options.execute()
     const body = await res.clone().text()
-    const ttl = Math.max(60, options.ttlSeconds ?? 3600)
-    opsKvSet<IdemRecord>(NS_IDEM, composite, {
-      payloadHash,
-      status: res.status,
-      body,
-      contentType: res.headers.get('content-type') || 'application/json; charset=utf-8',
-      expiresAtMs: nowMs + ttl * 1000,
-    }, ttl, nowMs)
+    const contentType = res.headers.get('content-type') || 'application/json; charset=utf-8'
+    const location = res.headers.get('location')
+    const vary = res.headers.get('vary')
+
+    if (res.status >= 200 && res.status < 500 && !NON_CACHEABLE_STATUSES.has(res.status)) {
+      const ttl = Math.max(60, Number.isFinite(options.ttlSeconds ?? 3600) ? (options.ttlSeconds ?? 3600) : 3600)
+      opsKvSet<IdemRecord>(NS_IDEM, composite, {
+        payloadHash,
+        status: res.status,
+        body,
+        contentType,
+        location,
+        vary,
+        expiresAtMs: nowMs + ttl * 1000,
+      }, ttl, nowMs)
+    }
+    resolveInflight({ status: res.status, body, contentType, location, vary })
+    return res
   }
-  return res
+  catch (err) {
+    rejectInflight(err)
+    throw err
+  }
+  finally {
+    inFlightIdem.delete(composite)
+  }
 }
 
 export function jsonWithEtag(

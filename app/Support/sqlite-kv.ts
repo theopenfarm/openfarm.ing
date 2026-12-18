@@ -113,7 +113,9 @@ export function opsKvSet<T = unknown>(
 ): void {
   const db = getDb()
   if (!db)
-    return
+    throw new Error(`Operational SQLite store unavailable for write (${namespace}:${key})`)
+  if (ttlSeconds !== undefined && ttlSeconds !== null && (!Number.isFinite(ttlSeconds) || ttlSeconds <= 0))
+    throw new RangeError('ttlSeconds must be a positive finite number or null')
   const exp = ttlSeconds && ttlSeconds > 0 ? nowMs + ttlSeconds * 1000 : null
   db.query(`
     INSERT INTO operational_kv_store (namespace, item_key, value_json, expires_at_ms, updated_at)
@@ -128,23 +130,31 @@ export function opsKvSet<T = unknown>(
 export function opsKvDelete(namespace: string, key: string): boolean {
   const db = getDb()
   if (!db)
-    return false
+    throw new Error(`Operational SQLite store unavailable for delete (${namespace}:${key})`)
   const res = db.query('DELETE FROM operational_kv_store WHERE namespace = ? AND item_key = ?').run(namespace, key) as { changes?: number }
   return Number(res?.changes ?? 0) > 0
 }
 
-export function opsKvList<T = unknown>(namespace: string, nowMs = Date.now()): Array<{ key: string, value: T, updatedAt: string }> {
+export function opsKvList<T = unknown>(
+  namespace: string,
+  nowMs = Date.now(),
+): Array<{ key: string, value: T, updatedAt: string, expiresAtMs: number | null }> {
   const db = getDb()
   if (!db)
     return []
-  db.query('DELETE FROM operational_kv_store WHERE namespace = ? AND expires_at_ms IS NOT NULL AND expires_at_ms <= ?').run(namespace, nowMs)
+  // Read-only query: filter expired rows in SQL rather than mutating/locking SQLite on every list read.
   const rows = db
-    .query('SELECT item_key, value_json, updated_at FROM operational_kv_store WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
-    .all(namespace, nowMs) as Array<{ item_key: string, value_json: string, updated_at: string }>
-  const out: Array<{ key: string, value: T, updatedAt: string }> = []
+    .query('SELECT item_key, value_json, updated_at, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
+    .all(namespace, nowMs) as Array<{ item_key: string, value_json: string, updated_at: string, expires_at_ms: number | null }>
+  const out: Array<{ key: string, value: T, updatedAt: string, expiresAtMs: number | null }> = []
   for (const row of rows) {
     try {
-      out.push({ key: row.item_key, value: JSON.parse(row.value_json) as T, updatedAt: row.updated_at })
+      out.push({
+        key: row.item_key,
+        value: JSON.parse(row.value_json) as T,
+        updatedAt: row.updated_at,
+        expiresAtMs: row.expires_at_ms ?? null,
+      })
     }
     catch {}
   }

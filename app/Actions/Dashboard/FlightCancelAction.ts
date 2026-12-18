@@ -3,7 +3,7 @@ import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { seeOther } from '../../Support/formResponse'
+import { seeOther, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
@@ -33,9 +33,12 @@ export default new Action({
     if (ownedIds.length === 0)
       return seeOther('/dashboard?e=noholding', request)
 
+    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
+    const redirectFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : null
+
     const flightId = holdingId(request.get('flight_id'))
     if (flightId === null)
-      return seeOther('/dashboard/flights?e=unknown', request)
+      return seeOther(withFarmQuery('/dashboard/flights?e=unknown', redirectFarmId), request)
 
     const cancelled = await db.updateTable('missions')
       .set({
@@ -45,12 +48,13 @@ export default new Action({
       .where('id', '=', flightId)
       .where('farm_id', 'in', ownedIds)
       .where('status', '=', 'scheduled')
-      .returning(['id'])
-      .executeTakeFirst()
+      .returning(['id', 'farm_id'])
+      .executeTakeFirst() as { id?: unknown, farm_id?: unknown } | undefined
 
     if (!cancelled)
-      return seeOther('/dashboard/flights?e=notfound', request)
+      return seeOther(withFarmQuery('/dashboard/flights?e=notfound', redirectFarmId), request)
 
-    return seeOther('/dashboard/flights?ok=cancelled', request)
+    const targetFarmId = Number(cancelled.farm_id ?? 0) || redirectFarmId
+    return seeOther(withFarmQuery('/dashboard/flights?ok=cancelled', targetFarmId), request)
   },
 })

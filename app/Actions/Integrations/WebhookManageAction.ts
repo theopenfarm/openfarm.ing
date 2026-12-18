@@ -124,7 +124,7 @@ export const WebhookTestAction = new Action({
 
     const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
     if (!farm?.id)
-      return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther('/dashboard/integrations?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 
     const op = String(request.get('op') ?? 'ping').trim().toLowerCase()
     const subId = String(request.getParam('id') ?? request.get('webhook_id') ?? '').trim()
@@ -174,15 +174,34 @@ export const AlertRoutingUpdateAction = new Action({
     if (!farm?.id)
       return wantsHtml(request) ? seeOther('/dashboard/integrations?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 
+    const quietStart = String(request.get('quiet_start') ?? '22:00').trim()
+    const quietEnd = String(request.get('quiet_end') ?? '06:00').trim()
+    const hhmm = /^(?:[01]\d|2[0-3]):[0-5]\d$/
+    const tier1Raw = String(request.get('tier1_channel') ?? 'digest').trim().toLowerCase()
+    const tier2Raw = String(request.get('tier2_channel') ?? 'push_sms').trim().toLowerCase()
+    const escalateRaw = Number(request.get('escalate_minutes') ?? 5)
+
+    if (
+      !hhmm.test(quietStart)
+      || !hhmm.test(quietEnd)
+      || !['digest', 'push', 'webhook'].includes(tier1Raw)
+      || !['push_sms', 'webhook'].includes(tier2Raw)
+      || !Number.isFinite(escalateRaw) || escalateRaw < 1 || escalateRaw > 60
+    ) {
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/integrations?farm=${farm.id}&e=routing`, request)
+        : Response.json({ ok: false, message: 'Invalid quiet-hours (HH:MM), channel, or escalation window (1-60 min).' }, { status: 422, headers: PRIVATE_JSON })
+    }
+
     const saved = saveAlertRoutingRule({
       farmId: farm.id,
-      quietHoursStart: String(request.get('quiet_start') ?? '22:00').slice(0, 5),
-      quietHoursEnd: String(request.get('quiet_end') ?? '06:00').slice(0, 5),
-      tier1Channel: String(request.get('tier1_channel') ?? 'digest') as any,
-      tier2Channel: String(request.get('tier2_channel') ?? 'push_sms') as any,
+      quietHoursStart: quietStart,
+      quietHoursEnd: quietEnd,
+      tier1Channel: tier1Raw as 'digest' | 'push' | 'webhook',
+      tier2Channel: tier2Raw as 'push_sms' | 'webhook',
       tier3BypassQuietHours: true,
-      deputyPhoneOrEmail: String(request.get('deputy') ?? ''),
-      escalateAfterMinutes: Number(request.get('escalate_minutes') ?? 5),
+      deputyPhoneOrEmail: String(request.get('deputy') ?? '').trim().slice(0, 160),
+      escalateAfterMinutes: Math.round(escalateRaw),
     })
 
     if (wantsHtml(request))

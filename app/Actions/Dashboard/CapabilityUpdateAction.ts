@@ -7,7 +7,7 @@ import { requiresVisit } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { seeOther } from '../../Support/formResponse'
+import { seeOther, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
@@ -44,32 +44,32 @@ export default new Action({
     if (!primaryFarm?.id)
       return seeOther('/dashboard?e=noholding', request)
 
+    let targetFarmId = Number(primaryFarm.id)
     const slug = String(request.get('slug') ?? '').trim()
     if (!features.some(feature => feature.slug === slug))
-      return seeOther('/dashboard/capabilities?e=unknown', request)
+      return seeOther(withFarmQuery('/dashboard/capabilities?e=unknown', targetFarmId), request)
 
     const intent = String(request.get('intent') ?? 'enable').trim().toLowerCase()
     if (!ALLOWED_INTENTS.has(intent))
-      return seeOther('/dashboard/capabilities?e=unknown', request)
+      return seeOther(withFarmQuery('/dashboard/capabilities?e=unknown', targetFarmId), request)
 
     const cadence = clampCadence(request.get('cadence_days'))
     const rawField = request.get('field_id')
     const hasFieldParam = rawField !== undefined && rawField !== null
     const rawFieldStr = hasFieldParam ? String(rawField).trim() : ''
 
-    let targetFarmId = Number(primaryFarm.id)
     let requestedFieldId: number | null = null
     if (hasFieldParam && rawFieldStr !== '' && rawFieldStr.toLowerCase() !== 'all') {
       const parsedFieldId = holdingId(rawFieldStr)
       if (parsedFieldId === null)
-        return seeOther('/dashboard/capabilities?e=field', request)
+        return seeOther(withFarmQuery('/dashboard/capabilities?e=field', targetFarmId), request)
 
       const ownedField = await Field
         .where('id', parsedFieldId)
         .whereIn('farm_id', ownedIds)
         .first()
       if (!ownedField?.id)
-        return seeOther('/dashboard/capabilities?e=field', request)
+        return seeOther(withFarmQuery('/dashboard/capabilities?e=field', targetFarmId), request)
 
       requestedFieldId = Number(ownedField.id)
       targetFarmId = Number((ownedField as any).farm_id)
@@ -84,25 +84,27 @@ export default new Action({
       if (existing?.id)
         await FarmCapability.where('id', Number(existing.id)).where('farm_id', targetFarmId).delete()
 
-      return seeOther('/dashboard/capabilities?ok=off', request)
+      return seeOther(withFarmQuery('/dashboard/capabilities?ok=off', targetFarmId), request)
     }
 
     if (intent === 'pause' && existing?.status !== 'active')
-      return seeOther('/dashboard/capabilities?e=unknown', request)
+      return seeOther(withFarmQuery('/dashboard/capabilities?e=unknown', targetFarmId), request)
+
+    const resolveStatus = (row: any, nextFieldId: number | null): string => {
+      const rowFieldId: number | null = row?.field_id != null ? Number(row.field_id) : null
+      const scopeWithinApproval = rowFieldId === null || (nextFieldId !== null && nextFieldId === rowFieldId)
+      const alreadyApproved = (row?.status === 'active' || row?.status === 'paused') && scopeWithinApproval
+      return intent === 'pause'
+        ? 'paused'
+        : requiresVisit(slug) && !alreadyApproved ? 'requested' : 'active'
+    }
 
     const existingFieldId: number | null = existing?.field_id != null ? Number(existing.field_id) : null
     let fieldId: number | null = existingFieldId
     if (hasFieldParam)
       fieldId = requestedFieldId
 
-    // Both `active` and `paused` mean ops has already cleared this visit-gated
-    // capability, PROVIDED the farmer is not widening or switching field scope
-    // beyond what ops originally approved (e.g. from Field A to Field B or `all`).
-    const scopeWithinApproval = existingFieldId === null || (fieldId !== null && fieldId === existingFieldId)
-    const alreadyApproved = (existing?.status === 'active' || existing?.status === 'paused') && scopeWithinApproval
-    const status = intent === 'pause'
-      ? 'paused'
-      : requiresVisit(slug) && !alreadyApproved ? 'requested' : 'active'
+    let status = resolveStatus(existing, fieldId)
 
     const payload = {
       farm_id: targetFarmId,
@@ -122,11 +124,19 @@ export default new Action({
       if (!isUniqueViolation(error))
         throw error
       const raced = await FarmCapability.where('farm_id', targetFarmId).where('feature_slug', slug).first()
-      if (raced?.id)
-        await FarmCapability.where('id', Number(raced.id)).where('farm_id', targetFarmId).update(payload)
+      if (raced?.id) {
+        // Re-evaluate approval against the winning row so a race never downgrades an already-approved capability.
+        const racedFieldId: number | null = hasFieldParam ? requestedFieldId : (raced.field_id != null ? Number(raced.field_id) : null)
+        status = resolveStatus(raced, racedFieldId)
+        await FarmCapability.where('id', Number(raced.id)).where('farm_id', targetFarmId).update({
+          ...payload,
+          field_id: racedFieldId,
+          status,
+        } as any)
+      }
     }
 
-    return seeOther(`/dashboard/capabilities?ok=${status}`, request)
+    return seeOther(withFarmQuery(`/dashboard/capabilities?ok=${status}`, targetFarmId), request)
   },
 })
 

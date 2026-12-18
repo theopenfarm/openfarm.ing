@@ -1,4 +1,5 @@
 import { db } from '@stacksjs/database'
+import { log } from '@stacksjs/logging'
 import { listDelegatedGrantsForEmail } from './team/access'
 
 /**
@@ -30,7 +31,13 @@ export async function ownedFarmIds(user: unknown): Promise<number[]> {
         ids.add(id)
     }
   }
-  catch {}
+  catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    if (!/no such table|does not exist/i.test(msg)) {
+      log.error(`[farmer-ownership] ownedFarmIds query failed for user ${userId}: ${msg}`)
+      throw err
+    }
+  }
 
   const email = 'email' in user && typeof (user as { email?: unknown }).email === 'string'
     ? (user as { email: string }).email

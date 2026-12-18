@@ -117,10 +117,26 @@ export const ApiKeyManageAction = new Action({
       return Response.json({ ok: true, plaintext: rotated.plaintext, prefix: rotated.prefix }, { headers: PRIVATE_JSON })
     }
 
+    if (op !== 'create') {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/integrations?farm=${farm.id}&e=key`, request)
+      return Response.json({ ok: false, message: 'Unsupported API key operation; expected create, rotate, or revoke.' }, { status: 422, headers: PRIVATE_JSON })
+    }
+
     const rawScopes = request.get('scopes')
     const scopes = Array.isArray(rawScopes)
       ? rawScopes.map(String)
       : String(rawScopes ?? 'fmis:read,security:read').split(',').map(s => s.trim()).filter(Boolean)
+
+    const rawExpires = request.get('expires_days')
+    const parsedExpires = rawExpires !== undefined && rawExpires !== null && String(rawExpires).trim() !== ''
+      ? Number(rawExpires)
+      : 180
+    if (!Number.isFinite(parsedExpires) || parsedExpires <= 0 || parsedExpires > 365) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/integrations?farm=${farm.id}&e=key`, request)
+      return Response.json({ ok: false, message: 'expires_days must be between 1 and 365.' }, { status: 422, headers: PRIVATE_JSON })
+    }
 
     let created: ReturnType<typeof createFarmApiKey>
     try {
@@ -129,7 +145,7 @@ export const ApiKeyManageAction = new Action({
         userId: Number(farmer.id),
         label: String(request.get('label') ?? 'Edge / FMIS Key'),
         scopes,
-        expiresInDays: Number(request.get('expires_days') ?? 180),
+        expiresInDays: parsedExpires,
       })
     }
     catch (err) {
@@ -176,10 +192,14 @@ export const GdprErasureAction = new Action({
     let sprayRecordsCount = 0
     if (ownedFarmIds.length > 0) {
       try {
-        const incidents = await SecurityIncident.whereIn('farm_id', ownedFarmIds).get() as any[]
-        legalHoldCount = incidents.filter(i => Boolean(i.legal_hold)).length
-        const missions = await Mission.whereIn('farm_id', ownedFarmIds).where('status', 'complete').get() as any[]
-        sprayRecordsCount = missions.length
+        const [{ db }, holdRows, missionRows] = await Promise.all([
+          import('@stacksjs/database'),
+          SecurityIncident.whereIn('farm_id', ownedFarmIds).where('legal_hold', true).count(),
+          Mission.whereIn('farm_id', ownedFarmIds).where('status', 'complete').count(),
+        ])
+        void db
+        legalHoldCount = Number(holdRows ?? 0)
+        sprayRecordsCount = Number(missionRows ?? 0)
       }
       catch {
         // Fail closed: never claim an account can be immediately erased if statutory holds cannot be verified.

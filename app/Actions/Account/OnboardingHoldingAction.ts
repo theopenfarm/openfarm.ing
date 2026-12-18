@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
+import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import Farm from '../../Models/Farm'
 import Field from '../../Models/Field'
@@ -43,30 +44,47 @@ export default new Action({
     if (name.length < 2 || !Number.isFinite(hectares) || hectares < 0)
       return wantsHtml(request) ? seeOther('/dashboard?e=onboarding', request) : Response.json({ ok: false, message: 'Provide a holding name and valid hectares.' }, { status: 422, headers: PRIVATE_JSON })
 
-    const created = await Farm.create({
-      user_id: Number(farmer.id),
-      name,
-      slug: makeSlug(name),
-      region,
-      segment,
-      hectares: Math.round(hectares * 10) / 10,
-    } as any) as any
-
-    const farmId = Number(created?.id ?? 0)
     const starterFieldName = String(request.get('first_field_name') ?? '').trim().slice(0, 140)
-    if (farmId > 0 && starterFieldName.length >= 2) {
-      await Field.create({
-        farm_id: farmId,
-        name: starterFieldName,
-        slug: makeSlug(starterFieldName),
-        crop: String(request.get('first_field_crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat',
-        hectares: Math.max(1, Math.round((hectares || 20) * 10) / 10),
-        status: 'active',
-        boundary: JSON.stringify([[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]),
-        exclusions: '[]',
-        gates: '[]',
-      } as any)
+    const starterFieldCrop = String(request.get('first_field_crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'
+
+    const createHoldingAndStarter = async (trx?: any): Promise<number> => {
+      const canUseTrx = Boolean(trx && typeof trx.insertInto === 'function')
+      const nowIso = new Date().toISOString()
+      const farmValues = {
+        user_id: Number(farmer.id),
+        name,
+        slug: makeSlug(name),
+        region,
+        segment,
+        hectares: Math.round(hectares * 10) / 10,
+      }
+      const created = canUseTrx
+        ? await trx.insertInto('farms').values({ ...farmValues, created_at: nowIso, updated_at: nowIso }).returning(['id']).executeTakeFirst()
+        : await Farm.create(farmValues as any) as any
+      const id = Number(created?.id ?? 0)
+      if (id > 0 && starterFieldName.length >= 2) {
+        const fieldValues = {
+          farm_id: id,
+          name: starterFieldName,
+          slug: makeSlug(starterFieldName),
+          crop: starterFieldCrop,
+          hectares: Math.max(1, Math.round((hectares || 20) * 10) / 10),
+          status: 'active',
+          boundary: JSON.stringify([[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]),
+          exclusions: '[]',
+          gates: '[]',
+        }
+        if (canUseTrx)
+          await trx.insertInto('fields').values({ ...fieldValues, created_at: nowIso, updated_at: nowIso }).execute()
+        else
+          await Field.create(fieldValues as any)
+      }
+      return id
     }
+
+    const farmId = typeof (db as any).transaction === 'function'
+      ? await (db as any).transaction(async (trx: any) => createHoldingAndStarter(trx))
+      : await createHoldingAndStarter()
 
     if (farmId > 0 && (request.get('seed_security') === '1' || request.get('seed_security') === true)) {
       await seedSecurityBaselineForFarm(farmId).catch(() => {})

@@ -1,7 +1,12 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
+import { PHI_REI_LOCKOUTS_NS } from '../Support/agronomy/phi-rei-lockout'
+import { FLEET_BLACKBOX_NS } from '../Support/fleet/flight-blackbox'
+import { WEBHOOK_RECEIPTS_NS } from '../Support/integrations/webhooks'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { HOLDING_SSE_RING_NS } from '../Support/realtime/stream-hub'
+import { AI_ACT_LEDGER_NS } from '../Support/security/ai-act-ledger'
 import { opsKvDelete, opsKvList, opsKvPurgeExpired, opsKvSet } from '../Support/sqlite-kv'
 
 /**
@@ -76,36 +81,36 @@ interface KvArraySweepSpec {
 
 const KV_SWEEP_SPECS: KvArraySweepSpec[] = [
   {
-    namespace: 'webhooks:receipts',
+    namespace: WEBHOOK_RECEIPTS_NS,
     category: 'webhook_receipt',
     getId: (e, idx) => String(e.id ?? idx),
     getCreatedAt: e => String(e.deliveredAt ?? e.createdAt ?? ''),
   },
   {
-    namespace: 'holding_ai_act_decisions',
+    namespace: AI_ACT_LEDGER_NS,
     category: 'ai_decision',
     getId: (e, idx) => String(e.id ?? idx),
-    getCreatedAt: e => String(e.decidedAt ?? e.createdAt ?? ''),
-    isLegalHold: e => Boolean(e.legalHold) || Boolean(e.humanReviewRequired && !e.reviewedAt),
+    getCreatedAt: e => String(e.createdAt ?? e.decidedAt ?? ''),
+    isLegalHold: e => Boolean(e.legalHold) || e.status === 'pending_human_review' || Boolean(e.humanReviewRequired && !e.reviewedAt),
   },
   {
-    namespace: 'holding_sse_ring',
+    namespace: HOLDING_SSE_RING_NS,
     category: 'telemetry_snapshot',
     getId: (e, idx) => String(e.id ?? idx),
-    getCreatedAt: e => String(e.ts ?? e.createdAt ?? ''),
+    getCreatedAt: e => String(e.timestamp ?? e.ts ?? e.createdAt ?? ''),
   },
   {
-    namespace: 'fleet:blackbox',
+    namespace: FLEET_BLACKBOX_NS,
     category: 'telemetry_snapshot',
-    getId: (e, idx) => String(e.entryId ?? e.id ?? idx),
-    getCreatedAt: e => String(e.timestampIso ?? e.createdAt ?? ''),
-    isLegalHold: e => Boolean(e.legalHold),
+    getId: (e, idx) => String(e.logId ?? e.entryId ?? e.id ?? idx),
+    getCreatedAt: e => String(e.flownAt ?? e.timestampIso ?? e.createdAt ?? ''),
+    isLegalHold: e => Boolean(e.legalHold) || Boolean(e.groundingRequired),
   },
   {
-    namespace: 'agronomy:phi_rei_lockouts',
+    namespace: PHI_REI_LOCKOUTS_NS,
     category: 'spray_record',
     getId: (e, idx) => String(e.id ?? idx),
-    getCreatedAt: e => String(e.appliedAt ?? e.createdAt ?? ''),
+    getCreatedAt: e => String(e.sprayedAt ?? e.appliedAt ?? e.createdAt ?? ''),
     isLegalHold: e => Boolean(e.legalHold),
   },
 ]
@@ -120,43 +125,60 @@ export default new Job({
 
   async handle() {
     const nowMs = Date.now()
-    const expiredKvRows = opsKvPurgeExpired(nowMs)
-    let scanned = 0
-    let purged = 0
-    let held = 0
+    try {
+      const expiredKvRows = opsKvPurgeExpired(nowMs)
+      let scanned = 0
+      let purged = 0
+      let held = 0
 
-    for (const spec of KV_SWEEP_SPECS) {
-      const buckets = opsKvList<Array<Record<string, unknown>>>(spec.namespace)
-      for (const bucket of buckets) {
-        if (!Array.isArray(bucket.value) || bucket.value.length === 0)
-          continue
-        const items: RetentionItem[] = bucket.value.map((entry, idx) => ({
-          id: `${bucket.key}:${spec.getId(entry, idx)}:${idx}`,
-          category: spec.category,
-          createdAt: spec.getCreatedAt(entry),
-          legalHold: spec.isLegalHold ? spec.isLegalHold(entry) : false,
-        }))
-        scanned += items.length
-        const decision = evaluateRetentionSweep(items, nowMs)
-        held += decision.heldLegalIds.length
-        if (decision.purgeIds.length === 0)
-          continue
+      for (const spec of KV_SWEEP_SPECS) {
+        const buckets = opsKvList<Array<Record<string, unknown>>>(spec.namespace, nowMs)
+        for (const bucket of buckets) {
+          if (!Array.isArray(bucket.value) || bucket.value.length === 0)
+            continue
+          const items: RetentionItem[] = bucket.value.map((entry, idx) => ({
+            id: `${bucket.key}:${spec.getId(entry, idx)}:${idx}`,
+            category: spec.category,
+            createdAt: spec.getCreatedAt(entry),
+            legalHold: spec.isLegalHold ? spec.isLegalHold(entry) : false,
+          }))
+          scanned += items.length
+          const decision = evaluateRetentionSweep(items, nowMs)
+          held += decision.heldLegalIds.length
+          if (decision.purgeIds.length === 0)
+            continue
 
-        const purgeSet = new Set(decision.purgeIds)
-        const kept = bucket.value.filter((_, idx) => !purgeSet.has(items[idx]!.id))
-        const removed = bucket.value.length - kept.length
-        if (removed > 0) {
-          if (kept.length === 0)
-            opsKvDelete(spec.namespace, bucket.key)
-          else
-            opsKvSet(spec.namespace, bucket.key, kept, null)
-          purged += removed
+          const purgeSet = new Set(decision.purgeIds)
+          const kept = bucket.value.filter((_, idx) => !purgeSet.has(items[idx]!.id))
+          const removed = bucket.value.length - kept.length
+          if (removed > 0) {
+            if (kept.length === 0) {
+              opsKvDelete(spec.namespace, bucket.key)
+            }
+            else {
+              // Preserve remaining bucket TTL on write-back instead of stripping TTL to null.
+              const remainingTtlSeconds = bucket.expiresAtMs !== null
+                ? Math.max(1, Math.ceil((bucket.expiresAtMs - nowMs) / 1000))
+                : null
+              opsKvSet(spec.namespace, bucket.key, kept, remainingTtlSeconds, nowMs)
+            }
+            purged += removed
+          }
         }
       }
-    }
 
-    log.info(`[retention:sweep] evaluated=${scanned} purged=${purged} expiredKv=${expiredKvRows} held=${held}`)
-    recordScheduledJobHeartbeat('RunRetentionSweep', 'ok', `${scanned} scanned, ${purged} purged, ${expiredKvRows} ttl-expired, ${held} held`)
-    return { scanned, purged, expiredKvRows, held }
+      log.info(`[retention:sweep] evaluated=${scanned} purged=${purged} expiredKv=${expiredKvRows} held=${held}`)
+      recordScheduledJobHeartbeat('RunRetentionSweep', 'ok', `${scanned} scanned, ${purged} purged, ${expiredKvRows} ttl-expired, ${held} held`)
+      return { scanned, purged, expiredKvRows, held }
+    }
+    catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      log.error(`[retention:sweep] failed: ${message}`)
+      try {
+        recordScheduledJobHeartbeat('RunRetentionSweep', 'failed', message.slice(0, 200))
+      }
+      catch {}
+      throw err
+    }
   },
 })

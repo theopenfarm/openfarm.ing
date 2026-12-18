@@ -7,37 +7,85 @@ const NON_DEFAULT_LOCALES = (site.i18n?.locales ?? ['en']).filter(
 function readHeader(request: unknown, name: string): string {
   const req = request as {
     header?: (key: string) => string | undefined
-    headers?: { get?: (key: string) => string | null, [key: string]: unknown }
+    headers?: Headers | Record<string, unknown> | null
   } | null | undefined
 
-  return String(
-    req?.header?.(name)
-    ?? req?.headers?.get?.(name)
-    ?? req?.headers?.[name]
-    ?? '',
-  )
+  if (!req) return ''
+  if (typeof req.header === 'function') {
+    const val = req.header(name)
+    if (val !== undefined && val !== null) return String(val)
+  }
+  const headers = req.headers
+  if (!headers) return ''
+  if (typeof (headers as Headers).get === 'function') {
+    return String((headers as Headers).get(name) ?? '')
+  }
+  const target = name.toLowerCase()
+  for (const [key, value] of Object.entries(headers as Record<string, unknown>)) {
+    if (key.toLowerCase() === target && value !== undefined && value !== null) {
+      return String(value)
+    }
+  }
+  return ''
+}
+
+function acceptQuality(acceptHeader: string, mediaType: string): number {
+  const target = mediaType.toLowerCase()
+  let best = -1
+  for (const rawPart of acceptHeader.split(',')) {
+    const segments = rawPart.split(';').map(s => s.trim().toLowerCase()).filter(Boolean)
+    if (segments.length === 0 || segments[0] !== target) continue
+    let q = 1
+    for (let i = 1; i < segments.length; i++) {
+      const m = /^q=([01](?:\.\d{1,3})?)$/.exec(segments[i]!)
+      if (m) q = Number(m[1])
+    }
+    if (q > best) best = q
+  }
+  return best
 }
 
 /**
  * Answering a form post the way the submitter asked to be answered.
- *
- * These endpoints are hit two ways: by `fetch` (which wants JSON) and by a
- * plain browser form submit (which wants to end up back on a page, not
- * staring at a JSON body). The distinguishing signal is the Accept header a
- * browser form sends: `text/html` first, and no `application/json`.
+ * Respects case-insensitive headers and RFC 9110 `Accept` quality weights (`q=`).
  */
 export function wantsHtml(request: unknown): boolean {
-  const accept = readHeader(request, 'accept').toLowerCase()
+  const accept = readHeader(request, 'accept').trim()
   if (!accept)
     return false
 
-  return accept.includes('text/html') && !accept.includes('application/json')
+  const htmlQ = acceptQuality(accept, 'text/html')
+  if (htmlQ <= 0)
+    return false
+
+  const jsonQ = acceptQuality(accept, 'application/json')
+  if (jsonQ < 0)
+    return true
+  return htmlQ > jsonQ
+}
+
+function trustedOriginsForRequest(request: unknown): Set<string> {
+  const origins = new Set<string>()
+  const appOrigin = normalizedAppUrl(process.env.APP_URL)
+  try {
+    origins.add(new URL(appOrigin).origin.toLowerCase())
+  }
+  catch {}
+  const reqUrl = (request as { url?: unknown } | null | undefined)?.url
+  if (typeof reqUrl === 'string' && /^https?:\/\//i.test(reqUrl)) {
+    try {
+      origins.add(new URL(reqUrl).origin.toLowerCase())
+    }
+    catch {}
+  }
+  return origins
 }
 
 /**
- * Derive the visitor's active locale prefix (`''`, `'/de'`, `'/nl'`) from the
- * submitting request's `Referer` path or locale cookie so server-rendered form
- * redirects keep German and Dutch farmers in their chosen language.
+ * Derive the visitor's active locale prefix (`''`, `'/de'`, `'/nl'`) from a
+ * same-origin `Referer` path or locale cookie so server-rendered form
+ * redirects keep German and Dutch farmers in their chosen language without
+ * permitting cross-origin Referer spoofing.
  */
 export function localePrefixFromRequest(request: unknown): string {
   if (!request || NON_DEFAULT_LOCALES.length === 0)
@@ -46,10 +94,14 @@ export function localePrefixFromRequest(request: unknown): string {
   const referer = readHeader(request, 'referer').trim()
   if (referer) {
     try {
-      const pathname = new URL(referer).pathname
-      for (const locale of NON_DEFAULT_LOCALES) {
-        if (pathname === `/${locale}` || pathname.startsWith(`/${locale}/`))
-          return `/${locale}`
+      const parsed = new URL(referer)
+      const trusted = trustedOriginsForRequest(request)
+      if (trusted.size === 0 || trusted.has(parsed.origin.toLowerCase())) {
+        const pathname = parsed.pathname
+        for (const locale of NON_DEFAULT_LOCALES) {
+          if (pathname === `/${locale}` || pathname.startsWith(`/${locale}/`))
+            return `/${locale}`
+        }
       }
     }
     catch {}
@@ -73,8 +125,20 @@ export function localePrefixFromRequest(request: unknown): string {
   return ''
 }
 
+export function isSafeRelativeRedirectPath(location: string): boolean {
+  if (typeof location !== 'string' || !location.startsWith('/'))
+    return false
+  if (location.startsWith('//') || location.startsWith('/\\'))
+    return false
+  if (/[\\\r\n\0]/.test(location))
+    return false
+  return true
+}
+
 export function localizedLocation(location: string, request?: unknown): string {
-  if (!request || !location.startsWith('/') || location.startsWith('//') || location.startsWith('/api/'))
+  if (!isSafeRelativeRedirectPath(location))
+    return '/'
+  if (!request || location.startsWith('/api/'))
     return location
 
   const prefix = localePrefixFromRequest(request)
@@ -85,6 +149,23 @@ export function localizedLocation(location: string, request?: unknown): string {
     return location
 
   return location === '/' ? `${prefix}/` : `${prefix}${location}`
+}
+
+/**
+ * Append `?farm=<id>` or `&farm=<id>` to a safe relative redirect location so
+ * multi-holding farmers stay on their active holding across form submissions.
+ */
+export function withFarmQuery(location: string, farmId?: number | null): string {
+  if (!isSafeRelativeRedirectPath(location))
+    return '/'
+  if (!farmId || !Number.isSafeInteger(farmId) || farmId <= 0)
+    return location
+  const [beforeHash, hash] = location.split('#')
+  const [pathname, query] = beforeHash!.split('?')
+  const params = new URLSearchParams(query ?? '')
+  params.set('farm', String(farmId))
+  const qs = params.toString()
+  return `${pathname}${qs ? `?${qs}` : ''}${hash ? `#${hash}` : ''}`
 }
 
 /**

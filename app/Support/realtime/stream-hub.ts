@@ -28,6 +28,7 @@ const MAX_BUFFER_PER_FARM = 50
 const MAX_SUBSCRIBERS_PER_FARM = 25
 const HEARTBEAT_MS = 25_000
 const SSE_RING_NS = 'holding_sse_ring'
+export const HOLDING_SSE_RING_NS = SSE_RING_NS
 const SSE_RING_TTL_SECONDS = 86_400
 
 const subscribers = new Map<number, Set<Subscriber>>()

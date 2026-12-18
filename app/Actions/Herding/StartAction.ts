@@ -3,6 +3,7 @@ import { rateLimit } from '@stacksjs/router'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { startMove } from '../../Support/herding/moves'
+import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -42,10 +43,18 @@ export default new Action({
       ? Number(missionRaw)
       : undefined
 
-    const result = await startMove(ownedIds, moveId, missionId)
-    if (!result.ok)
-      return Response.json({ success: false, message: result.error }, { status: result.status ?? 409, headers: PRIVATE_JSON })
+    const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
+    return await runWithIdempotency({
+      scope: `herding-start:${farmer.id}:${moveId}`,
+      key: idemKey,
+      payload: { moveId, missionId: missionId ?? null },
+      execute: async () => {
+        const result = await startMove(ownedIds, moveId, missionId)
+        if (!result.ok)
+          return Response.json({ success: false, message: result.error }, { status: result.status ?? 409, headers: PRIVATE_JSON })
 
-    return Response.json({ data: result.move }, { headers: PRIVATE_JSON })
+        return Response.json({ data: result.move }, { headers: PRIVATE_JSON })
+      },
+    })
   },
 })

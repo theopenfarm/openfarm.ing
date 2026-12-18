@@ -1,14 +1,15 @@
 import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
-import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, createReadStream, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
 
 export function resolveBackupPaths(): { dbPath: string, backupDir: string } {
-  const dbPath = process.env.DB_DATABASE_PATH || join(process.cwd(), 'database/stacks.sqlite')
+  const explicitPath = process.env.OPENFARM_OPS_DB_PATH || process.env.DB_DATABASE_PATH
+  const dbPath = explicitPath || join(process.cwd(), 'database/stacks.sqlite')
   const backupDir = process.env.DB_BACKUP_DIR
-    || (process.env.DB_DATABASE_PATH ? join(dirname(dbPath), 'backups') : join(process.cwd(), 'storage/backups'))
+    || (explicitPath ? join(dirname(dbPath), 'backups') : join(process.cwd(), 'storage/backups'))
   return { dbPath, backupDir }
 }
 
@@ -67,7 +68,9 @@ export default defineCommand({
       const db = new Database(dbPath)
       try {
         db.run('PRAGMA busy_timeout = 5000;')
-        db.run('PRAGMA wal_checkpoint(TRUNCATE);')
+        const ckpt = db.query('PRAGMA wal_checkpoint(TRUNCATE);').get() as { busy?: number, log?: number, checkpointed?: number } | null
+        if (ckpt && Number(ckpt.busy ?? 0) !== 0)
+          log.warn(`[db:backup] WAL checkpoint reported busy=${ckpt.busy} (log=${ckpt.log}, checkpointed=${ckpt.checkpointed}); proceeding with consistent VACUUM INTO snapshot.`)
         const escaped = outPath.replace(/'/g, '\'\'')
         db.run(`VACUUM INTO '${escaped}';`)
       }
@@ -75,9 +78,14 @@ export default defineCommand({
         db.close()
       }
 
+      try {
+        chmodSync(outPath, 0o600)
+      }
+      catch {}
+
       const digest = await sha256FileStream(outPath)
       const checksumPath = `${outPath}.sha256`
-      writeFileSync(checksumPath, `${digest}  ${filename}\n`, 'utf8')
+      writeFileSync(checksumPath, `${digest}  ${filename}\n`, { encoding: 'utf8', mode: 0o600 })
 
       const keepCount = Math.max(1, Number(process.env.DB_BACKUP_KEEP ?? 14) || 14)
       const pruned = pruneOldBackups(backupDir, keepCount)

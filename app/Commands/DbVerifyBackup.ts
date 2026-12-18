@@ -12,6 +12,7 @@ export interface BackupVerificationReceipt {
   backupFile: string | null
   sha256Match: boolean
   sqliteIntegrity: string
+  foreignKeyViolations?: number
   verifiedAt: string
   error?: string
 }
@@ -40,8 +41,11 @@ export function verifyLatestSqliteBackup(backupDir = resolveBackupPaths().backup
     return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'Backup directory does not exist.' }
   }
 
-  const entries = readdirSync(backupDir)
-    .filter(name => name.endsWith('.sqlite'))
+  const allSqlite = readdirSync(backupDir).filter(name => name.endsWith('.sqlite'))
+  const managedBackups = allSqlite.filter(name => !name.startsWith('pre-deploy-'))
+  const candidates = managedBackups.length > 0 ? managedBackups : allSqlite
+
+  const entries = candidates
     .map((name) => {
       const fullPath = join(backupDir, name)
       let mtimeMs = 0
@@ -57,9 +61,7 @@ export function verifyLatestSqliteBackup(backupDir = resolveBackupPaths().backup
       }
     })
     .sort((a, b) => {
-      // Prefer backups with a SHA-256 sidecar, then sort newest mtime first (tie-break lexicographically descending).
-      if (a.hasSha !== b.hasSha)
-        return a.hasSha ? -1 : 1
+      // Strictly inspect the newest backup first (never silently fall back to an older backup if the latest lacks .sha256).
       if (b.mtimeMs !== a.mtimeMs)
         return b.mtimeMs - a.mtimeMs
       return b.name.localeCompare(a.name)
@@ -72,19 +74,31 @@ export function verifyLatestSqliteBackup(backupDir = resolveBackupPaths().backup
 
   const fullPath = latest.fullPath
   const shaPath = `${fullPath}.sha256`
-  let sha256Match = false
-  if (existsSync(shaPath)) {
-    const expected = readFileSync(shaPath, 'utf8').trim().split(/\s+/)[0] || ''
-    const actual = sha256FileChunkedSync(fullPath)
-    sha256Match = expected.length === 64 && expected === actual
+  if (!existsSync(shaPath)) {
+    return {
+      ok: false,
+      backupFile: fullPath,
+      sha256Match: false,
+      sqliteIntegrity: 'unchecked',
+      verifiedAt,
+      error: `Latest backup ${latest.name} is missing its .sha256 sidecar checksum.`,
+    }
   }
 
+  let sha256Match = false
+  const expected = readFileSync(shaPath, 'utf8').trim().split(/\s+/)[0] || ''
+  const actual = sha256FileChunkedSync(fullPath)
+  sha256Match = expected.length === 64 && expected === actual
+
   let sqliteIntegrity = 'error'
+  let foreignKeyViolations = 0
   try {
     const db = new Database(fullPath, { readonly: true })
     try {
       const row = db.query('PRAGMA integrity_check;').get() as Record<string, string> | null
       sqliteIntegrity = row ? Object.values(row)[0] || 'unknown' : 'unknown'
+      const fkRows = db.query('PRAGMA foreign_key_check;').all() as unknown[]
+      foreignKeyViolations = Array.isArray(fkRows) ? fkRows.length : 0
     }
     finally {
       db.close()
@@ -101,8 +115,16 @@ export function verifyLatestSqliteBackup(backupDir = resolveBackupPaths().backup
     }
   }
 
-  const ok = sha256Match && sqliteIntegrity === 'ok'
-  return { ok, backupFile: fullPath, sha256Match, sqliteIntegrity, verifiedAt }
+  const ok = sha256Match && sqliteIntegrity === 'ok' && foreignKeyViolations === 0
+  return {
+    ok,
+    backupFile: fullPath,
+    sha256Match,
+    sqliteIntegrity,
+    foreignKeyViolations,
+    verifiedAt,
+    ...(foreignKeyViolations > 0 ? { error: `PRAGMA foreign_key_check found ${foreignKeyViolations} violation(s).` } : {}),
+  }
 }
 
 /**

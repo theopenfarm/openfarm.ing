@@ -8,7 +8,7 @@ import { requiresVisit } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { seeOther } from '../../Support/formResponse'
+import { seeOther, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromRequest } from '../../Support/session'
 
@@ -38,10 +38,13 @@ export default new Action({
     if (ownedIds.length === 0)
       return seeOther('/dashboard?e=noholding', request)
 
+    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
+    const redirectFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : null
+
     const purpose = String(request.get('purpose') ?? '').trim()
     const disallowedAdHoc = new Set(['automated-herding', 'sustainability-dashboard', 'field-assistant'])
     if (!features.some(feature => feature.slug === purpose) || disallowedAdHoc.has(purpose))
-      return seeOther('/dashboard/flights?e=unknown', request)
+      return seeOther(withFarmQuery('/dashboard/flights?e=unknown', redirectFarmId), request)
 
     const fieldId = holdingId(request.get('field_id'))
     const field = fieldId
@@ -53,7 +56,7 @@ export default new Action({
       : null
 
     if (!field?.id)
-      return seeOther('/dashboard/flights?e=field', request)
+      return seeOther(withFarmQuery('/dashboard/flights?e=field', redirectFarmId), request)
 
     const fieldFarmId = Number((field as any).farm_id)
 
@@ -68,7 +71,7 @@ export default new Action({
         row => row.field_id == null || Number(row.field_id) === Number(field.id),
       )
       if (!coversField)
-        return seeOther('/dashboard/flights?e=approval', request)
+        return seeOther(withFarmQuery('/dashboard/flights?e=approval', fieldFarmId), request)
     }
 
     const waiting = await Mission
@@ -78,7 +81,7 @@ export default new Action({
       .first()
 
     if (waiting?.id)
-      return seeOther('/dashboard/flights?ok=already', request)
+      return seeOther(withFarmQuery('/dashboard/flights?ok=already', fieldFarmId), request)
 
     try {
       await Mission.create({
@@ -92,10 +95,10 @@ export default new Action({
     }
     catch (error) {
       if (isUniqueViolation(error))
-        return seeOther('/dashboard/flights?ok=already', request)
+        return seeOther(withFarmQuery('/dashboard/flights?ok=already', fieldFarmId), request)
       throw error
     }
 
-    return seeOther('/dashboard/flights?ok=scheduled', request)
+    return seeOther(withFarmQuery('/dashboard/flights?ok=scheduled', fieldFarmId), request)
   },
 })

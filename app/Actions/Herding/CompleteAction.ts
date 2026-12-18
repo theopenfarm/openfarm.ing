@@ -3,6 +3,7 @@ import { rateLimit } from '@stacksjs/router'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { completeMove } from '../../Support/herding/moves'
+import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -42,7 +43,7 @@ export default new Action({
       return Number.isFinite(value) && value >= 0 ? value : fallback
     }
 
-    const result = await completeMove(ownedIds, moveId, {
+    const payload = {
       peakMobSpeedMs: num('peak_mob_speed_ms'),
       driveMinutes: num('drive_minutes'),
       closestApproachM: num('closest_approach_m'),
@@ -57,11 +58,21 @@ export default new Action({
       batteryEndPct: request.get('battery_end_pct') != null ? num('battery_end_pct', 100) : undefined,
       reliefSwaps: request.get('relief_swaps') != null ? Math.floor(num('relief_swaps')) : undefined,
       summary: request.get('summary') != null ? String(request.get('summary')).trim() : undefined,
+    }
+    const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
+
+    return await runWithIdempotency({
+      scope: `herding-complete:${farmer.id}:${moveId}`,
+      key: idemKey,
+      payload: { moveId, ...payload },
+      execute: async () => {
+        const result = await completeMove(ownedIds, moveId, payload)
+
+        if (!result.ok)
+          return Response.json({ success: false, message: result.error }, { status: result.status ?? 409, headers: PRIVATE_JSON })
+
+        return Response.json({ data: result.move }, { headers: PRIVATE_JSON })
+      },
     })
-
-    if (!result.ok)
-      return Response.json({ success: false, message: result.error }, { status: result.status ?? 409, headers: PRIVATE_JSON })
-
-    return Response.json({ data: result.move }, { headers: PRIVATE_JSON })
   },
 })

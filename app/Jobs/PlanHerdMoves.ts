@@ -49,216 +49,234 @@ export default new Job({
   rate: Every.Day,
 
   async handle() {
-    const active = await FarmCapability
-      .where('feature_slug', 'automated-herding')
-      .where('status', 'active')
-      .get() as any[]
-
-    if (active.length === 0) {
-      recordScheduledJobHeartbeat('PlanHerdMoves', 'ok', '0 active capabilities')
-      return
-    }
-
-    let planned = 0
-    let expired = 0
-    const expiredFarms = new Set<number>()
-    const activeFarmIds = new Set<number>()
     try {
-      const farms = await Farm.all() as any[]
-      for (const f of farms) {
-        if (f?.id && !f?.deleted_at)
-          activeFarmIds.add(Number(f.id))
+      const active = await FarmCapability
+        .where('feature_slug', 'automated-herding')
+        .where('status', 'active')
+        .get() as any[]
+
+      if (active.length === 0) {
+        recordScheduledJobHeartbeat('PlanHerdMoves', 'ok', '0 active capabilities')
+        return
       }
-    }
-    catch {}
 
-    for (const capability of active) {
-      const farmId = Number(capability.farm_id)
-      if (!farmId)
-        continue
-      if (activeFarmIds.size > 0 && !activeFarmIds.has(farmId))
-        continue
-      if (!isHoldingFeatureEnabled('autonomous_herding', farmId).enabled)
-        continue
+      const candidateFarmIds = [...new Set(active.map(c => Number(c.farm_id)).filter(id => Number.isSafeInteger(id) && id > 0))]
+      if (candidateFarmIds.length === 0) {
+        recordScheduledJobHeartbeat('PlanHerdMoves', 'ok', '0 candidate holdings')
+        return
+      }
 
-      try {
-        if (!expiredFarms.has(farmId)) {
-          expired += await expireStaleMoves(farmId)
-          expiredFarms.add(farmId)
-        }
+      const liveFarms: any[] = []
+      for (let i = 0; i < candidateFarmIds.length; i += 500) {
+        const chunk = candidateFarmIds.slice(i, i + 500)
+        liveFarms.push(...(await Farm.whereIn('id', chunk).get() as any[]))
+      }
+      const activeFarmIds = new Set<number>(
+        liveFarms.filter(f => f?.id && !f?.deleted_at).map(f => Number(f.id)),
+      )
+      if (activeFarmIds.size === 0) {
+        recordScheduledJobHeartbeat('PlanHerdMoves', 'ok', '0 live holdings')
+        return
+      }
 
-        const scopeFieldId = Number(capability.field_id ?? 0)
-        const allHerds = await Herd
-          .where('farm_id', farmId)
-          .whereIn('status', ['grazing', 'moving'])
-          .get() as any[]
+      let planned = 0
+      let expired = 0
+      let farmFailures = 0
+      const expiredFarms = new Set<number>()
 
-        const herds = allHerds.filter(herd =>
-          String(herd.status) === 'grazing'
-          && (!scopeFieldId || Number(herd.field_id) === scopeFieldId),
-        )
-
-        if (herds.length === 0)
+      for (const capability of active) {
+        const farmId = Number(capability.farm_id)
+        if (!farmId || !activeFarmIds.has(farmId))
+          continue
+        if (!isHoldingFeatureEnabled('autonomous_herding', farmId).enabled)
           continue
 
-        const fields = await Field
-          .where('farm_id', farmId)
-          .where('status', 'active')
-          .get() as any[]
-
-        const activeMoves = await HerdMove
-          .where('farm_id', farmId)
-          .whereIn('status', ['planned', 'authorised', 'flying'])
-          .get() as any[]
-
-        // Exclude any block currently carrying an unresolved predator, fence,
-        // gate, rustling, or fire security incident from being chosen as a destination,
-        // and prioritize moving mobs AWAY from threatened blocks.
-        let threatenedFieldIds = new Set<number>()
         try {
+          if (!expiredFarms.has(farmId)) {
+            expired += await expireStaleMoves(farmId)
+            expiredFarms.add(farmId)
+          }
+
+          const scopeFieldId = Number(capability.field_id ?? 0)
+          const allHerds = await Herd
+            .where('farm_id', farmId)
+            .whereIn('status', ['grazing', 'moving'])
+            .get() as any[]
+
+          const herds = allHerds.filter(herd =>
+            String(herd.status) === 'grazing'
+            && (!scopeFieldId || Number(herd.field_id) === scopeFieldId),
+          )
+
+          if (herds.length === 0)
+            continue
+
+          const fields = await Field
+            .where('farm_id', farmId)
+            .where('status', 'active')
+            .get() as any[]
+
+          const activeMoves = await HerdMove
+            .where('farm_id', farmId)
+            .whereIn('status', ['planned', 'authorised', 'flying'])
+            .get() as any[]
+
+          // Exclude any block currently carrying an unresolved predator, fence,
+          // gate, rustling, or fire security incident from being chosen as a destination,
+          // and prioritize moving mobs AWAY from threatened blocks. Fail closed on DB error.
           const openThreats = await SecurityIncident
             .where('farm_id', farmId)
             .whereIn('status', ['open', 'verifying', 'escalated'])
             .whereIn('threat_kind', ['predator', 'fence_fault', 'theft_livestock', 'fire_hotspot', 'gate_stuck_open'])
             .get() as any[]
-          threatenedFieldIds = new Set(
+          const threatenedFieldIds = new Set<number>(
             openThreats.map(t => Number(t.field_id)).filter(id => Number.isSafeInteger(id) && id > 0),
           )
-        }
-        catch {
-          threatenedFieldIds = new Set<number>()
-        }
 
-        /*
-         * A block is available if no other mob is standing on it, moving off/on
-         * it, or already has an active move targeting it. Rotational grazing is
-         * the whole point of the move, and putting a second mob onto occupied
-         * ground is the one outcome a rotation must not produce.
-         */
-        const occupied = new Set<number>()
-        for (const herd of allHerds) {
-          const id = Number(herd.field_id)
-          if (id > 0)
-            occupied.add(id)
-        }
-        for (const move of activeMoves) {
-          const toId = Number(move.to_field_id)
-          if (toId > 0)
-            occupied.add(toId)
-        }
+          /*
+           * A block is available if no other mob is standing on it, moving off/on
+           * it, or already has an active move targeting it.
+           */
+          const occupied = new Set<number>()
+          for (const herd of allHerds) {
+            const id = Number(herd.field_id)
+            if (id > 0)
+              occupied.add(id)
+          }
+          for (const move of activeMoves) {
+            const toId = Number(move.to_field_id)
+            if (toId > 0)
+              occupied.add(toId)
+          }
 
-        const fieldsById = new Map(fields.map(field => [Number(field.id), field]))
+          const fieldsById = new Map(fields.map(field => [Number(field.id), field]))
 
-        const herdsByField = new Map<number, any[]>()
-        for (const h of allHerds) {
-          const fid = Number(h.field_id)
-          if (fid > 0)
-            herdsByField.set(fid, [...(herdsByField.get(fid) ?? []), h])
-        }
+          const herdsByField = new Map<number, any[]>()
+          for (const h of allHerds) {
+            const fid = Number(h.field_id)
+            if (fid > 0)
+              herdsByField.set(fid, [...(herdsByField.get(fid) ?? []), h])
+          }
 
-        // Check whether a candidate destination borders another block holding a
-        // rival breeding male (prevents fence-fighting between bulls/rams).
-        const bordersRivalMale = (candidateField: any, movingHerd: any): boolean => {
-          if (!movingHerd?.has_breeding_male)
+          const bordersRivalMale = (candidateField: any, movingHerd: any): boolean => {
+            if (!movingHerd?.has_breeding_male)
+              return false
+            const neighbourIds = parseGates(candidateField?.gates).map(g => g.toFieldId)
+            for (const nid of neighbourIds) {
+              if (nid === Number(movingHerd.field_id))
+                continue
+              const neighbours = herdsByField.get(nid) ?? []
+              if (neighbours.some(n => Boolean(n.has_breeding_male) && String(n.species) === String(movingHerd.species)))
+                return true
+            }
             return false
-          const neighbourIds = parseGates(candidateField?.gates).map(g => g.toFieldId)
-          for (const nid of neighbourIds) {
-            if (nid === Number(movingHerd.field_id))
+          }
+
+          // Query per-herd latest finished and latest complete move so one active herd's history
+          // cannot evict quiet herds from a shared global LIMIT.
+          const herdIds = herds.map(h => Number(h.id)).filter(id => Number.isSafeInteger(id) && id > 0)
+          const latestFinishedByHerd = new Map<number, any>()
+          const latestCompleteByHerd = new Map<number, any>()
+          await Promise.all(herdIds.map(async (hid) => {
+            const [recentFinished, recentComplete] = await Promise.all([
+              HerdMove
+                .where('farm_id', farmId)
+                .where('herd_id', hid)
+                .whereIn('status', ['aborted', 'complete'])
+                .orderByDesc('id')
+                .first(),
+              HerdMove
+                .where('farm_id', farmId)
+                .where('herd_id', hid)
+                .where('status', 'complete')
+                .orderByDesc('id')
+                .first(),
+            ])
+            if (recentFinished)
+              latestFinishedByHerd.set(hid, recentFinished)
+            if (recentComplete)
+              latestCompleteByHerd.set(hid, recentComplete)
+          }))
+
+          let farmPlanned = 0
+          for (const herd of herds) {
+            if (Boolean(herd.birthing_active))
               continue
-            const neighbours = herdsByField.get(nid) ?? []
-            if (neighbours.some(n => Boolean(n.has_breeding_male) && String(n.species) === String(movingHerd.species)))
-              return true
-          }
-          return false
-        }
+            const herdInThreatenedBlock = threatenedFieldIds.has(Number(herd.field_id))
+            if (!herdInThreatenedBlock && !isDueFromHistory(
+              latestFinishedByHerd.get(Number(herd.id)),
+              latestCompleteByHerd.get(Number(herd.id)),
+              capability,
+            ))
+              continue
 
-        const herdIds = herds.map(h => Number(h.id)).filter(id => Number.isSafeInteger(id) && id > 0)
-        const latestFinishedByHerd = new Map<number, any>()
-        const latestCompleteByHerd = new Map<number, any>()
-        if (herdIds.length > 0) {
-          const pastMoves = await HerdMove
-            .where('farm_id', farmId)
-            .whereIn('herd_id', herdIds)
-            .whereIn('status', ['aborted', 'complete'])
-            .orderByDesc('id')
-            .limit(Math.max(100, herdIds.length * 10))
-            .get() as any[]
-          for (const mv of pastMoves) {
-            const hid = Number(mv.herd_id)
-            if (!latestFinishedByHerd.has(hid))
-              latestFinishedByHerd.set(hid, mv)
-            if (String(mv.status) === 'complete' && !latestCompleteByHerd.has(hid))
-              latestCompleteByHerd.set(hid, mv)
-          }
-        }
+            const currentField = fieldsById.get(Number(herd.field_id))
+            const surveyedGates = currentField ? parseGates(currentField.gates) : []
 
-        let farmPlanned = 0
-        for (const herd of herds) {
-          if (Boolean(herd.birthing_active))
-            continue
-          const herdInThreatenedBlock = threatenedFieldIds.has(Number(herd.field_id))
-          if (!herdInThreatenedBlock && !isDueFromHistory(
-            latestFinishedByHerd.get(Number(herd.id)),
-            latestCompleteByHerd.get(Number(herd.id)),
-            capability,
-          ))
-            continue
+            let destination = surveyedGates
+              .map(gate => fieldsById.get(gate.toFieldId))
+              .find(field =>
+                field
+                && Number(field.id) !== Number(herd.field_id)
+                && !occupied.has(Number(field.id))
+                && !threatenedFieldIds.has(Number(field.id))
+                && !bordersRivalMale(field, herd))
 
-          const currentField = fieldsById.get(Number(herd.field_id))
-          const surveyedGates = currentField ? parseGates(currentField.gates) : []
+            if (!destination && surveyedGates.length === 0) {
+              destination = fields.find(field =>
+                Number(field.id) !== Number(herd.field_id)
+                && !occupied.has(Number(field.id))
+                && !threatenedFieldIds.has(Number(field.id))
+                && !bordersRivalMale(field, herd))
+            }
 
-          // Prefer an unoccupied, threat-free neighbouring block connected by a surveyed
-          // gate without bordering a rival breeding male.
-          let destination = surveyedGates
-            .map(gate => fieldsById.get(gate.toFieldId))
-            .find(field =>
-              field
-              && Number(field.id) !== Number(herd.field_id)
-              && !occupied.has(Number(field.id))
-              && !threatenedFieldIds.has(Number(field.id))
-              && !bordersRivalMale(field, herd))
+            if (!destination)
+              continue
 
-          if (!destination && surveyedGates.length === 0) {
-            destination = fields.find(field =>
-              Number(field.id) !== Number(herd.field_id)
-              && !occupied.has(Number(field.id))
-              && !threatenedFieldIds.has(Number(field.id))
-              && !bordersRivalMale(field, herd))
+            const result = await planMove({
+              farmId,
+              herdId: Number(herd.id),
+              toFieldId: Number(destination.id),
+              reason: herdInThreatenedBlock ? 'hazard' : 'rotation',
+            })
+
+            if (!result.ok)
+              continue
+
+            occupied.add(Number(destination.id))
+            planned++
+            farmPlanned++
           }
 
-          if (!destination)
-            continue
-
-          const result = await planMove({
-            farmId,
-            herdId: Number(herd.id),
-            toFieldId: Number(destination.id),
-            reason: herdInThreatenedBlock ? 'hazard' : 'rotation',
-          })
-
-          if (!result.ok)
-            continue
-
-          // Claim the block so two mobs in the same run cannot be sent to it.
-          occupied.add(Number(destination.id))
-          planned++
-          farmPlanned++
+          if (farmPlanned > 0) {
+            await FarmCapability
+              .where('id', Number(capability.id))
+              .update({ last_scheduled_at: new Date().toISOString() } as any)
+          }
         }
-
-        if (farmPlanned > 0) {
-          await FarmCapability
-            .where('id', Number(capability.id))
-            .update({ last_scheduled_at: new Date().toISOString() } as any)
+        catch (error) {
+          farmFailures++
+          log.warn(`[herding] failed to plan moves for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
-      catch (error) {
-        log.warn(`[herding] failed to plan moves for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
-      }
+
+      if (planned > 0 || expired > 0)
+        log.info(`[herding] proposed ${planned} move(s), lapsed ${expired} unanswered authorisation(s)`)
+      recordScheduledJobHeartbeat(
+        'PlanHerdMoves',
+        farmFailures > 0 ? 'failed' : 'ok',
+        `${planned} planned, ${expired} lapsed${farmFailures > 0 ? `, ${farmFailures} farm error(s)` : ''}`,
+      )
     }
-
-    if (planned > 0 || expired > 0)
-      log.info(`[herding] proposed ${planned} move(s), lapsed ${expired} unanswered authorisation(s)`)
-    recordScheduledJobHeartbeat('PlanHerdMoves', 'ok', `${planned} planned, ${expired} lapsed`)
+    catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      log.error(`[herding] PlanHerdMoves fatal error: ${msg}`)
+      try {
+        recordScheduledJobHeartbeat('PlanHerdMoves', 'failed', msg.slice(0, 200))
+      }
+      catch {}
+      throw error
+    }
   },
 })
 

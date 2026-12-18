@@ -140,11 +140,19 @@ export async function farmFor(userId: number, requestedFarmId?: number | null): 
   if (owned.length === 0)
     return null
 
-  const match = requestedFarmId && Number.isSafeInteger(requestedFarmId) && requestedFarmId > 0
-    ? owned.find(f => f.id === requestedFarmId) ?? owned[0]
-    : owned[0]
+  if (requestedFarmId !== undefined && requestedFarmId !== null) {
+    if (!Number.isSafeInteger(requestedFarmId) || requestedFarmId <= 0)
+      return null
+    const match = owned.find(f => f.id === requestedFarmId)
+    return match ? { id: match.id, name: match.name } : null
+  }
 
-  return match ? { id: match.id, name: match.name } : null
+  return { id: owned[0]!.id, name: owned[0]!.name }
+}
+
+export interface DelegatedGrantScope {
+  role: string
+  fieldIds: number[] | null
 }
 
 export interface AccessibleHolding {
@@ -156,6 +164,43 @@ export interface AccessibleHolding {
   accessVia: 'owner' | 'delegated'
   role: string
   allowedFieldIds: number[] | null
+  grants: DelegatedGrantScope[]
+}
+
+function roleGrantsScope(role: string, requiredScope: string): boolean {
+  if (role === 'owner' || role === 'co_manager') return true
+  if (role === 'night_watch') return requiredScope === 'security:read'
+  if (role === 'agronomist') return requiredScope.startsWith('fmis:') || requiredScope === 'detections:read'
+  if (role === 'contractor') return requiredScope === 'detections:read' || requiredScope === 'fmis:read'
+  return false
+}
+
+/**
+ * Evaluates holding permissions per individual grant so combining a farm-wide
+ * low-privilege grant (`contractor`) with a single-field high-privilege grant
+ * (`co_manager` on field 5) can never escalate to farm-wide `co_manager`.
+ */
+export function hasHoldingScopePermission(
+  holding: Pick<AccessibleHolding, 'accessVia' | 'role' | 'allowedFieldIds' | 'grants'>,
+  requiredScope: string,
+  fieldId?: number | null,
+): boolean {
+  if (holding.accessVia === 'owner') return true
+  const grantList = Array.isArray(holding.grants) && holding.grants.length > 0
+    ? holding.grants
+    : [{ role: holding.role, fieldIds: holding.allowedFieldIds }]
+
+  for (const grant of grantList) {
+    if (!roleGrantsScope(grant.role, requiredScope)) continue
+    if (fieldId === undefined || fieldId === null) {
+      // Holding-wide operation requires a holding-wide grant (`fieldIds === null`)
+      if (grant.fieldIds === null) return true
+    }
+    else {
+      if (grant.fieldIds === null || grant.fieldIds.includes(fieldId)) return true
+    }
+  }
+  return false
 }
 
 /**
@@ -174,6 +219,7 @@ export async function accessibleFarmsFor(
     accessVia: 'owner',
     role: 'owner',
     allowedFieldIds: null,
+    grants: [{ role: 'owner', fieldIds: null }],
   }))
 
   if (!email || !emailVerified)
@@ -189,27 +235,27 @@ export async function accessibleFarmsFor(
     [] as any[],
   )
   const roleRank: Record<string, number> = { owner: 5, co_manager: 4, agronomist: 3, night_watch: 2, contractor: 1 }
-  const grantByFarm = new Map<number, { role: string, fieldIds: number[] | null }>()
+  const grantsByFarm = new Map<number, DelegatedGrantScope[]>()
   for (const grant of grants) {
-    const existing = grantByFarm.get(grant.farmId)
-    if (!existing) {
-      grantByFarm.set(grant.farmId, {
-        role: grant.role,
-        fieldIds: grant.fieldIds ? [...grant.fieldIds] : null,
-      })
-      continue
-    }
-    const nextRole = (roleRank[grant.role] ?? 0) > (roleRank[existing.role] ?? 0) ? grant.role : existing.role
-    const nextFieldIds = existing.fieldIds === null || grant.fieldIds === null
-      ? null
-      : [...new Set([...existing.fieldIds, ...grant.fieldIds])]
-    grantByFarm.set(grant.farmId, { role: nextRole, fieldIds: nextFieldIds })
+    const list = grantsByFarm.get(grant.farmId) ?? []
+    list.push({
+      role: grant.role,
+      fieldIds: grant.fieldIds ? [...grant.fieldIds] : null,
+    })
+    grantsByFarm.set(grant.farmId, list)
   }
   for (const row of delegatedRows) {
     const fid = Number(row.id)
-    const grant = grantByFarm.get(fid)
-    if (!grant)
+    const farmGrants = grantsByFarm.get(fid)
+    if (!farmGrants || farmGrants.length === 0)
       continue
+    // Display the highest holding-wide role (or highest field-scoped role if none is holding-wide)
+    const wideGrants = farmGrants.filter(g => g.fieldIds === null)
+    const displaySource = wideGrants.length > 0 ? wideGrants : farmGrants
+    const displayRole = displaySource.reduce((best, g) => ((roleRank[g.role] ?? 0) > (roleRank[best] ?? 0) ? g.role : best), displaySource[0]!.role)
+    const allowedFieldIds = wideGrants.length > 0
+      ? null
+      : [...new Set(farmGrants.flatMap(g => g.fieldIds ?? []))]
     out.push({
       id: fid,
       name: String(row.name ?? ''),
@@ -217,8 +263,9 @@ export async function accessibleFarmsFor(
       hectares: Number(row.hectares ?? 0),
       segment: String(row.segment ?? ''),
       accessVia: 'delegated',
-      role: grant.role,
-      allowedFieldIds: grant.fieldIds,
+      role: displayRole,
+      allowedFieldIds,
+      grants: farmGrants,
     })
   }
   return out
@@ -292,15 +339,27 @@ export async function flightsFor(farmId: number, limit = MAX_FLIGHTS_LIST): Prom
 
   for (const chunk of chunkIds(missionIds)) {
     const counts = await safely(
-      () => db.selectFrom('detections')
-        .select(['mission_id'])
-        .where('mission_id', 'in', chunk)
-        .execute(),
-      [] as { mission_id?: unknown }[],
+      async () => {
+        if (typeof (db as any).unsafe === 'function') {
+          const placeholders = chunk.map(() => '?').join(', ')
+          const res = await (db as any).unsafe(
+            `SELECT mission_id, COUNT(*) AS total FROM detections WHERE mission_id IN (${placeholders}) GROUP BY mission_id`,
+            chunk,
+          ).execute()
+          return Array.isArray(res) ? res : (res?.rows ?? [])
+        }
+        return await db.selectFrom('detections')
+          .select(['mission_id'])
+          .where('mission_id', 'in', chunk)
+          .execute()
+      },
+      [] as { mission_id?: unknown, total?: unknown }[],
     )
     for (const row of counts) {
       const id = Number(row.mission_id)
-      found.set(id, (found.get(id) ?? 0) + 1)
+      const inc = row.total !== undefined ? Number(row.total) : 1
+      if (Number.isFinite(inc) && inc > 0)
+        found.set(id, (found.get(id) ?? 0) + inc)
     }
   }
 
@@ -397,15 +456,27 @@ export async function dashboardFor(
     [] as { field_id?: unknown, flown_at?: unknown }[],
   )
 
-  // Pull only lightweight ID/metric columns via joins instead of full ORM models
-  // and without huge `WHERE mission_id IN (...)` bind arrays.
+  // Aggregate detection counts in SQL (`GROUP BY`) instead of loading every detection row into JS memory.
   const detectionSummary = await safely(
-    () => db.selectFrom('detections')
-      .innerJoin('missions', 'missions.id', '=', 'detections.mission_id')
-      .select(['detections.field_id as field_id', 'detections.mission_id as mission_id'])
-      .where('missions.farm_id', '=', farmId)
-      .execute(),
-    [] as { field_id?: unknown, mission_id?: unknown }[],
+    async () => {
+      if (typeof (db as any).unsafe === 'function') {
+        const res = await (db as any).unsafe(
+          `SELECT detections.field_id AS field_id, detections.mission_id AS mission_id, COUNT(*) AS total
+           FROM detections
+           INNER JOIN missions ON missions.id = detections.mission_id
+           WHERE missions.farm_id = ?
+           GROUP BY detections.field_id, detections.mission_id`,
+          [farmId],
+        ).execute()
+        return Array.isArray(res) ? res : (res?.rows ?? [])
+      }
+      return await db.selectFrom('detections')
+        .innerJoin('missions', 'missions.id', '=', 'detections.mission_id')
+        .select(['detections.field_id as field_id', 'detections.mission_id as mission_id'])
+        .where('missions.farm_id', '=', farmId)
+        .execute()
+    },
+    [] as { field_id?: unknown, mission_id?: unknown, total?: unknown }[],
   )
 
   const mapRows = await safely(
@@ -423,11 +494,16 @@ export async function dashboardFor(
 
   const detectionsByField = new Map<number, number>()
   const detectionsByMission = new Map<number, number>()
+  let totalDetectionsCount = 0
   for (const row of detectionSummary) {
     const fieldId = Number(row.field_id)
     const missionId = Number(row.mission_id)
-    detectionsByField.set(fieldId, (detectionsByField.get(fieldId) ?? 0) + 1)
-    detectionsByMission.set(missionId, (detectionsByMission.get(missionId) ?? 0) + 1)
+    const inc = row.total !== undefined ? Number(row.total) : 1
+    if (!Number.isFinite(inc) || inc <= 0)
+      continue
+    totalDetectionsCount += inc
+    detectionsByField.set(fieldId, (detectionsByField.get(fieldId) ?? 0) + inc)
+    detectionsByMission.set(missionId, (detectionsByMission.get(missionId) ?? 0) + inc)
   }
 
   const treatedByField = new Map<number, number>()
@@ -492,7 +568,7 @@ export async function dashboardFor(
     totals: {
       fields: fields.length,
       hectares: round(fields.reduce((sum, field) => sum + field.hectares, 0)),
-      detections: detectionSummary.length,
+      detections: totalDetectionsCount,
       treatedHectares: round(treatedTotal),
     },
   }

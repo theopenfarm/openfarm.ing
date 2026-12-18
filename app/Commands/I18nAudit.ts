@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineCommand, log } from '@stacksjs/cli'
 
@@ -28,8 +28,22 @@ function placeholders(str: string): string {
   return [...new Set(matches)].sort().join(',')
 }
 
+function discoverProjectLocales(rootDir: string): string[] {
+  const dir = join(rootDir, 'resources/translations')
+  const discovered = existsSync(dir)
+    ? readdirSync(dir)
+        .filter(name => /^[a-z]{2}(?:-[A-Z]{2})?\.json$/.test(name))
+        .map(name => name.replace(/\.json$/, ''))
+        .sort()
+    : []
+  if (discovered.length === 0)
+    return ['en', 'de', 'nl']
+  const ordered = discovered.includes('en') ? ['en', ...discovered.filter(l => l !== 'en')] : discovered
+  return ordered
+}
+
 export function auditProjectTranslations(rootDir = process.cwd()): I18nAuditReport {
-  const locales = ['en', 'de', 'nl']
+  const locales = discoverProjectLocales(rootDir)
   const maps: Record<string, Record<string, string>> = {}
   for (const loc of locales) {
     const file = join(rootDir, 'resources/translations', `${loc}.json`)

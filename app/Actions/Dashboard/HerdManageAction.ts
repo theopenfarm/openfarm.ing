@@ -1,4 +1,6 @@
+import { randomBytes } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
+import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import Herd from '../../Models/Herd'
@@ -11,6 +13,17 @@ import { buildLivestockPastureRegisterCsv } from '../../Support/security/predato
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+const ALLOWED_SPECIES = new Set(['cattle', 'sheep', 'goats', 'horses'])
+const ALLOWED_PRESSURE_PROFILES = new Set(['calm', 'standard', 'shy'])
+
+function buildHerdSlug(farmId: number, name: string): string {
+  const base = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48) || 'herd'
+  return `${base}-f${farmId}-${randomBytes(3).toString('hex')}`
+}
 
 export const HerdCreateAction = new Action({
   name: 'HerdCreateAction',
@@ -44,14 +57,21 @@ export const HerdCreateAction = new Action({
         return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=field`, request) : Response.json({ ok: false, message: 'Field not on this holding.' }, { status: 404, headers: PRIVATE_JSON })
     }
 
+    const safeSpecies = ALLOWED_SPECIES.has(species) ? species : 'cattle'
+    const safeHeadCount = Math.round(headCount)
+    const rawProfile = String(request.get('pressure_profile') ?? 'standard').trim().toLowerCase()
+    const safeProfile = ALLOWED_PRESSURE_PROFILES.has(rawProfile) ? rawProfile : 'standard'
+    const slug = buildHerdSlug(Number(farm.id), name)
+
     const created = await Herd.create({
       farm_id: farm.id,
       ...(fieldId ? { field_id: fieldId } : {}),
+      slug,
       name,
-      species: ['cattle', 'sheep', 'goats', 'horses'].includes(species) ? species : 'cattle',
-      head_count: Math.round(headCount),
+      species: safeSpecies,
+      head_count: safeHeadCount,
       status: 'grazing',
-      pressure_profile: String(request.get('pressure_profile') ?? 'standard'),
+      pressure_profile: safeProfile,
       birthing_active: request.get('birthing_active') === '1' || request.get('birthing_active') === true,
       has_breeding_male: request.get('has_breeding_male') === '1' || request.get('has_breeding_male') === true,
     } as any) as any
@@ -59,7 +79,10 @@ export const HerdCreateAction = new Action({
     if (wantsHtml(request))
       return seeOther(`/dashboard/fields?farm=${farm.id}&ok=herd_created`, request)
 
-    return Response.json({ ok: true, data: { id: Number(created?.id ?? 0), name, species, headCount } }, { status: 201, headers: PRIVATE_JSON })
+    return Response.json(
+      { ok: true, data: { id: Number(created?.id ?? 0), slug, name, species: safeSpecies, headCount: safeHeadCount, pressureProfile: safeProfile } },
+      { status: 201, headers: PRIVATE_JSON },
+    )
   },
 })
 
@@ -94,11 +117,18 @@ export const HerdUpdateAction = new Action({
     const headRaw = request.get('head_count')
     if (headRaw !== undefined && headRaw !== '' && Number.isFinite(Number(headRaw)) && Number(headRaw) > 0)
       patch.head_count = Math.round(Number(headRaw))
-    const profile = String(request.get('pressure_profile') ?? '').trim()
-    if (['gentle', 'standard', 'firm'].includes(profile))
-      patch.pressure_profile = profile
+    const profileRaw = String(request.get('pressure_profile') ?? '').trim().toLowerCase()
+    if (profileRaw) {
+      if (!ALLOWED_PRESSURE_PROFILES.has(profileRaw)) {
+        return wantsHtml(request)
+          ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=herd`, request)
+          : Response.json({ ok: false, message: 'pressure_profile must be calm, standard, or shy.' }, { status: 422, headers: PRIVATE_JSON })
+      }
+      patch.pressure_profile = profileRaw
+    }
 
-    await Herd.where('id', herdId).whereIn('farm_id', ownedIds).update(patch as any)
+    if (Object.keys(patch).length > 0)
+      await Herd.where('id', herdId).whereIn('farm_id', ownedIds).update(patch as any)
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/fields?farm=${existing.farm_id}&ok=herd_updated`, request)
@@ -127,17 +157,22 @@ export const HerdRegisterExportAction = new Action({
     let fields: any[] = []
     let moves: any[] = []
     try {
-      herds = await Herd.where('farm_id', farm.id).get() as any[]
+      const [h, f, m] = await Promise.all([
+        Herd.where('farm_id', farm.id).get(),
+        Field.where('farm_id', farm.id).get(),
+        HerdMove.where('farm_id', farm.id).orderByDesc('id').limit(200).get(),
+      ])
+      herds = h as any[]
+      fields = f as any[]
+      moves = m as any[]
     }
-    catch {}
-    try {
-      fields = await Field.where('farm_id', farm.id).get() as any[]
+    catch (err) {
+      log.error(`[herd-register-export] query failed for farm ${farm.id}: ${err instanceof Error ? err.message : String(err)}`)
+      return Response.json(
+        { ok: false, message: 'Unable to export pasture movement register right now.' },
+        { status: 503, headers: PRIVATE_JSON },
+      )
     }
-    catch {}
-    try {
-      moves = await HerdMove.where('farm_id', farm.id).orderByDesc('id').limit(200).get() as any[]
-    }
-    catch {}
 
     const herdById = new Map(herds.map(h => [Number(h.id), h]))
     const fieldById = new Map(fields.map(f => [Number(f.id), String(f.name ?? `Field ${f.id}`)]))

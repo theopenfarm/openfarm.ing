@@ -102,9 +102,24 @@ async function safely<T, F>(run: () => T, fallback: F): Promise<Awaited<T> | F> 
  * folded in. A capability with no row is `off` — offered, not yet taken.
  */
 export async function managedCapabilities(farmId: number): Promise<CapabilityGroup[]> {
-  const rows = await safely(() => FarmCapability.where('farm_id', farmId).get(), [])
-  const fields = await safely(() => Field.where('farm_id', farmId).get(), [])
-  const flights = await safely(() => Mission.where('farm_id', farmId).where('status', 'complete').get(), [])
+  const [rows, fields, flights] = await Promise.all([
+    safely(() => FarmCapability.where('farm_id', farmId).get(), []),
+    safely(() => Field.where('farm_id', farmId).get(), []),
+    safely(
+      async () => {
+        const { db } = await import('@stacksjs/database')
+        if (typeof (db as any).selectFrom === 'function') {
+          return await (db as any).selectFrom('missions')
+            .select(['purpose', 'flown_at'])
+            .where('farm_id', '=', farmId)
+            .where('status', '=', 'complete')
+            .execute() as Array<{ purpose?: unknown, flown_at?: unknown }>
+        }
+        return await Mission.where('farm_id', farmId).where('status', 'complete').get() as any[]
+      },
+      [] as Array<{ purpose?: unknown, flown_at?: unknown }>,
+    ),
+  ])
 
   const fieldNames = new Map<number, string>()
   for (const field of fields)
@@ -120,8 +135,6 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
   // capability to the work that actually happened over a field.
   const flownBySlug = new Map<string, { count: number, last: string }>()
   for (const flight of flights) {
-    if (String(flight.status ?? '') !== 'complete')
-      continue
     const slug = String(flight.purpose ?? '')
     const seen = flownBySlug.get(slug) ?? { count: 0, last: '' }
     const flown = day(flight.flown_at)

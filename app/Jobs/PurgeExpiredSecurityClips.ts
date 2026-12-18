@@ -19,9 +19,20 @@ export default new Job({
   rate: Every.Hour,
 
   async handle() {
-    const result = await purgeExpiredIncidents()
-    if (result.purged > 0)
-      log.info(`[security:gdpr] purged ${result.purged} expired incident(s) (${result.skippedLegalHold} preserved under legal hold)`)
-    recordScheduledJobHeartbeat('PurgeExpiredSecurityClips', 'ok', `${result.purged} purged, ${result.skippedLegalHold} held`)
+    try {
+      const result = await purgeExpiredIncidents()
+      if (result.purged > 0)
+        log.info(`[security:gdpr] purged ${result.purged} expired incident(s) (${result.skippedLegalHold} preserved under legal hold)`)
+      recordScheduledJobHeartbeat('PurgeExpiredSecurityClips', 'ok', `${result.purged} purged, ${result.skippedLegalHold} held`)
+    }
+    catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      log.error(`[security:gdpr] PurgeExpiredSecurityClips failed: ${msg}`)
+      try {
+        recordScheduledJobHeartbeat('PurgeExpiredSecurityClips', 'failed', msg.slice(0, 200))
+      }
+      catch {}
+      throw error
+    }
   },
 })
