@@ -340,15 +340,19 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   const toCenter = ringCentroid(world.toBlock)
   const scaleBarM = scaleM >= 500 ? 100 : 50
   const scaleBarW = scaleBarM / scaleM
+  const hasChainedGates = (world.chainedGates?.length ?? 0) > 0
   const gateText = world.gateStatus === 'closed'
     ? 'GATE CLOSED'
-    : `GATE ${world.gateWidthM ?? 22} M`
+    : hasChainedGates
+      ? `GATE ${(world.chainedGates?.length ?? 0) + 1} · ${world.gateWidthM ?? 22}M`
+      : `GATE ${world.gateWidthM ?? 22} M`
+  const gateLabelOffsetY = hasChainedGates ? 0.038 : 0.026
 
   parts.push('<g class="herd-layer-labels">')
   parts.push(
     `<text class="herd-map-label" x="${n(fromCenter.x)}" y="0.145" text-anchor="middle">FROM BLOCK · GRAZED</text>`,
     `<text class="herd-map-label herd-map-label-to" x="${n(toCenter.x)}" y="0.145" text-anchor="middle">TO BLOCK · FRESH</text>`,
-    `<text class="herd-map-label herd-map-label-gate" x="${n(world.gate.x)}" y="${n(clamp(world.gate.y - 0.024, 0.08, 0.94))}" text-anchor="middle">${esc(gateText)}</text>`,
+    `<text class="herd-map-label herd-map-label-gate" x="${n(world.gate.x)}" y="${n(clamp(world.gate.y - gateLabelOffsetY, 0.08, 0.94))}" text-anchor="middle">${esc(gateText)}</text>`,
   )
 
   for (const hazard of world.hazards) {
@@ -368,15 +372,21 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   for (const feat of world.terrainFeatures ?? []) {
     const sign = feat.heightM >= 0 ? '+' : ''
     const label = `${sign}${Math.round(feat.heightM)}M ${feat.heightM >= 0 ? 'RIDGE' : 'GULLY'}`
+    // If a ridge/gully sits directly on the drive corridor, lift its label into
+    // the upper half of its contour ring so it never collides with corridor dashes.
+    const onCorridorBand = Math.abs(feat.center.y - world.gate.y) < 0.08
+    const labelY = onCorridorBand
+      ? clamp(feat.center.y - 0.072, 0.10, 0.92)
+      : feat.center.y - 0.014
     parts.push(
-      `<text class="herd-map-label herd-map-label-terrain" x="${n(feat.center.x)}" y="${n(feat.center.y - 0.014)}" text-anchor="middle">${esc(label)}</text>`,
+      `<text class="herd-map-label herd-map-label-terrain" x="${n(feat.center.x)}" y="${n(labelY)}" text-anchor="middle">${esc(label)}</text>`,
     )
   }
 
   for (let gi = 0; gi < (world.chainedGates ?? []).length; gi++) {
     const chain = world.chainedGates![gi]!
     parts.push(
-      `<text class="herd-map-label herd-map-label-gate" x="${n(chain.gate.x)}" y="${n(clamp(chain.gate.y - 0.022, 0.08, 0.94))}" text-anchor="middle">${esc(`GATE ${gi + 1} · ${chain.gateWidthM ?? 24}M`)}</text>`,
+      `<text class="herd-map-label herd-map-label-gate" x="${n(chain.gate.x)}" y="${n(clamp(chain.gate.y - 0.038, 0.08, 0.94))}" text-anchor="middle">${esc(`GATE ${gi + 1} · ${chain.gateWidthM ?? 24}M`)}</text>`,
     )
   }
 

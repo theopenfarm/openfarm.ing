@@ -9,6 +9,11 @@ import type { ServerConfig } from '@stacksjs/types'
  */
 export default {
   maxRequestBodySize: 1024 * 1024, // 1 MiB (well above the 256 KiB planning declaration limit)
+  cache: {
+    renders: true,
+    renderVary: 'url',
+    prewarm: false,
+  },
   security: {
     hsts: true,
     crossOriginOpenerPolicy: 'same-origin',

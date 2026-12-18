@@ -3,6 +3,7 @@ import { pointInRing, vec } from '../../app/Support/herding/geometry'
 import { scenario, scenarios } from '../../app/Support/herding/scenarios'
 import { createSim, RANDOM_FORMATIONS, run, step, worldEnvelope } from '../../app/Support/herding/sim'
 import { parsePlaygroundFormation, parsePlaygroundOverrides, parsePlaygroundSeed, playgroundRun, randomPlaygroundSeed, runScenario } from '../../app/Support/herding/playground'
+import { buildWelfareReport } from '../../app/Support/herding/welfare-report'
 
 /**
  * The controller, run against the modelled paddocks.
@@ -707,5 +708,22 @@ describe('shareholder playground payload, custom mission lab, and telemetry', ()
     expect(ridgePage.stockmanshipScore).toBe(100)
     expect(ridgePage.map).toContain('herd-terrain-contour')
     expect(ridgePage.map).toContain('herd-gate-chain')
+    expect(ridgePage.map).toContain('GATE 1 · 32M')
+    expect(ridgePage.map).toContain('GATE 2 · 32M')
+    expect(ridgePage.map).toContain('+10M RIDGE')
+    expect(ridgePage.map).toContain('-5M GULLY')
+
+    // 8. Random paddock formations on rotation all arrive 40/40 calmly
+    let randScoreSum = 0
+    for (const formation of RANDOM_FORMATIONS) {
+      const fOut = run({ ...rot, formation })
+      const fRep = buildWelfareReport(fOut)
+      expect(fOut.status).toBe('arrived')
+      expect(fOut.arrived).toBe(rot.head)
+      expect(fRep.tierSchGCompliant).toBe(true)
+      expect(fRep.stockmanshipScore).toBeGreaterThanOrEqual(90)
+      randScoreSum += fRep.stockmanshipScore
+    }
+    expect(randScoreSum / RANDOM_FORMATIONS.length).toBeGreaterThanOrEqual(95)
   }, 30_000)
 })

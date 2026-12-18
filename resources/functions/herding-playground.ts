@@ -500,6 +500,24 @@ export function mountHerdingPlayground(): () => void {
     })
   }
 
+  // Fresh random seed on randomize links even when the HTML page was served
+  // from Cloudflare or the server render cache.
+  const randomizeLinks = Array.from(deck.querySelectorAll<HTMLAnchorElement>('a[href*="?seed="]'))
+  for (const link of randomizeLinks) {
+    on(link, 'click', () => {
+      try {
+        const url = new URL(link.href, window.location.origin)
+        const currentSeed = new URLSearchParams(window.location.search).get('seed')
+        let fresh = Math.floor(100000 + Math.random() * 899999)
+        if (String(fresh) === currentSeed)
+          fresh += 1
+        url.searchParams.set('seed', String(fresh))
+        link.href = `${url.pathname}${url.search}${url.hash}`
+      }
+      catch {}
+    })
+  }
+
   // Keyboard shortcuts: Space (play/pause), Left/Right (step frame)
   on(document, 'keydown', (event) => {
     if (!(event instanceof KeyboardEvent))
