@@ -2,7 +2,7 @@ import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
 import Farm from '../Models/Farm'
 import { checkSensorHeartbeats, purgeExpiredIncidents, securityOverviewFor } from '../Support/security/incidents'
-import { runSecurityReadinessDrill } from '../Support/security/resilience'
+import { measuredReadiness } from '../Support/security/measured-readiness'
 import { seedSecurityBaselineForFarm } from '../Support/security/seed'
 
 export default defineCommand({
@@ -31,22 +31,8 @@ export default defineCommand({
           ? await seedSecurityBaselineForFarm(Number(farm.id))
           : { sensorsCreated: 0, passesCreated: 0 }
         const overview = await securityOverviewFor(Number(farm.id))
-        const upsSensor = overview.sensors.find(s => s.kind === 'ups_power')
-        const fenceSensor = overview.sensors.find(s => s.kind === 'fence_energiser')
-        const lorawanSensors = overview.sensors.filter(s => s.transport === 'lorawan')
-        const parsedFenceKv = fenceSensor?.lastReading ? Number.parseFloat(fenceSensor.lastReading) : Number.NaN
-        const drill = runSecurityReadinessDrill({
-          upsBatteryPercent: upsSensor ? upsSensor.batteryPercent : 0,
-          secondarySimHealthy: overview.sensors.length > 0 && overview.sensors.every(s => s.status !== 'offline'),
-          outOfBandLorawanHealthy: lorawanSensors.length > 0 && lorawanSensors.some(s => s.status === 'online'),
-          fenceVoltageKv: Number.isFinite(parsedFenceKv) ? parsedFenceKv : null,
-          privacyMaskDigestValid: overview.zone.zoneDigestSha256.length === 64,
-          soraExpiresAt: overview.permit.soraExpiresAt || null,
-          gdprSignageVerified: Boolean(overview.permit.gdprSignageVerifiedAt),
-          tpmAttestationValid: overview.sensors.length > 0 && !overview.sensors.some(s => s.status === 'tampered'),
-          otaSignatureValid: overview.sensors.length > 0 && !overview.sensors.some(s => s.status === 'tampered'),
-        })
-        log.info(`Farm #${farm.id} (${farm.name}): readiness ${drill.score}/100 (${drill.status}), seeded ${seeded.sensorsCreated} sensors, ${seeded.passesCreated} passes`)
+        const drill = measuredReadiness(overview)
+        log.info(`Farm #${farm.id} (${farm.name}): readiness ${drill.score ?? 'unknown'} (${drill.status}), seeded ${seeded.sensorsCreated} sensors, ${seeded.passesCreated} passes`)
       }
 
       const purge = await purgeExpiredIncidents()

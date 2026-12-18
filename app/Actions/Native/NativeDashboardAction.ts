@@ -6,7 +6,7 @@ import { features } from '../../Support/content/features'
 import { dashboardFor, detectionsFor, farmIdsFor, flightsFor } from '../../Support/dashboard'
 import { movesFor } from '../../Support/herding/moves'
 import { securityOverviewFor } from '../../Support/security/incidents'
-import { runSecurityReadinessDrill } from '../../Support/security/resilience'
+import { measuredReadiness } from '../../Support/security/measured-readiness'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
@@ -61,25 +61,7 @@ export default new Action({
         notes: move.notes ?? move.summary ?? undefined,
       }))
 
-      const lorawanSensors = security ? security.sensors.filter(s => s.transport === 'lorawan') : []
-      const upsSensor = security ? security.sensors.find(s => s.kind === 'ups_power') : undefined
-      const readinessDrill = security
-        ? runSecurityReadinessDrill({
-            upsBatteryPercent: upsSensor ? upsSensor.batteryPercent : 0,
-            secondarySimHealthy: security.sensors.length > 0 && security.sensors.every(s => s.status !== 'offline'),
-            outOfBandLorawanHealthy: lorawanSensors.length > 0 && lorawanSensors.some(s => s.status === 'online'),
-            fenceVoltageKv: (() => {
-              const raw = security.sensors.find(s => s.kind === 'fence_energiser')?.lastReading
-              const parsed = raw ? Number.parseFloat(raw) : Number.NaN
-              return Number.isFinite(parsed) ? parsed : null
-            })(),
-            privacyMaskDigestValid: security.zone.zoneDigestSha256.length === 64,
-            soraExpiresAt: security.permit.soraExpiresAt || null,
-            gdprSignageVerified: Boolean(security.permit.gdprSignageVerifiedAt),
-            tpmAttestationValid: security.sensors.length > 0 && !security.sensors.some(s => s.status === 'tampered'),
-            otaSignatureValid: security.sensors.length > 0 && !security.sensors.some(s => s.status === 'tampered'),
-          })
-        : null
+      const readinessDrill = security ? measuredReadiness(security) : null
 
       const activeFarm = ownedFarms.find((f: any) => Number(f.id) === selectedFarmId) as any
       const farm = activeFarm

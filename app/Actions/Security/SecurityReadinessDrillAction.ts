@@ -5,7 +5,7 @@ import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { securityOverviewFor } from '../../Support/security/incidents'
-import { runSecurityReadinessDrill } from '../../Support/security/resilience'
+import { measuredReadiness } from '../../Support/security/measured-readiness'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -41,25 +41,10 @@ export default new Action({
     }
 
     const overview = await securityOverviewFor(Number(farm.id))
-    const upsSensor = overview.sensors.find(s => s.kind === 'ups_power')
-    const fenceSensor = overview.sensors.find(s => s.kind === 'fence_energiser')
-    const fenceKv = fenceSensor?.lastReading ? Number.parseFloat(fenceSensor.lastReading) : null
-    const hasLorawan = overview.sensors.some(s => s.transport === 'lorawan' && s.status === 'online') || overview.sensors.length === 0
-
-    const report = runSecurityReadinessDrill({
-      upsBatteryPercent: upsSensor ? upsSensor.batteryPercent : 100,
-      secondarySimHealthy: overview.sensors.every(s => s.status !== 'offline'),
-      outOfBandLorawanHealthy: hasLorawan,
-      fenceVoltageKv: Number.isFinite(fenceKv ?? Number.NaN) ? fenceKv : null,
-      privacyMaskDigestValid: overview.zone.zoneDigestSha256.length === 64,
-      soraExpiresAt: overview.permit.soraExpiresAt || null,
-      gdprSignageVerified: Boolean(overview.permit.gdprSignageVerifiedAt),
-      tpmAttestationValid: !overview.sensors.some(s => s.status === 'tampered'),
-      otaSignatureValid: true,
-    })
+    const report = measuredReadiness(overview)
 
     if (wantsHtml(request))
-      return seeOther(withFarmQuery(`/dashboard/security?ok=drill&score=${report.score}`, Number(farm.id)), request)
+      return seeOther(withFarmQuery(`/dashboard/security?ok=drill&score=${report.score ?? ''}`, Number(farm.id)), request)
 
     return Response.json({ ok: true, data: report }, { headers: PRIVATE_JSON })
   },

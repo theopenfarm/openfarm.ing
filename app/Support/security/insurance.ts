@@ -23,12 +23,12 @@ export function buildInsurerRiskCertificate(
   drill: ReadinessDrillReport,
   now = new Date(),
 ): InsurerRiskCertificate {
-  const kinds = new Set(overview.sensors.map(s => s.kind))
+  const kinds = new Set(overview.sensors.filter(s => s.status === 'online').map(s => s.kind))
   const controls = [
-    { id: 'ups_backup', label: 'Dock LiFePO4 UPS power-cut ride-through', active: kinds.has('ups_power') || drill.score >= 80, weight: 15 },
+    { id: 'ups_backup', label: 'Dock LiFePO4 UPS power-cut ride-through', active: drill.checks.some(c => c.id === 'ups' && c.pass), weight: 15 },
     { id: 'rtk_diesel_guard', label: 'RTK receiver tamper & ultrasonic diesel protection', active: kinds.has('rtk_tamper') || kinds.has('fuel_ultrasonic'), weight: 20 },
     { id: 'hay_fire_thermal', label: 'Radiometric hay-barn & silo spontaneous-combustion watch', active: kinds.has('fire_thermal') || kinds.has('silo_thermal'), weight: 20 },
-    { id: 'gdpr_privacy_chain', label: 'Hardware GDPR privacy masks & SHA-256 evidence chain', active: overview.zone.zoneDigestSha256.length === 64 && Boolean(overview.permit.gdprSignageVerifiedAt), weight: 15 },
+    { id: 'gdpr_privacy_chain', label: 'Hardware GDPR privacy masks & SHA-256 evidence chain', active: drill.checks.some(c => c.id === 'privacy_mask' && c.pass), weight: 15 },
     { id: 'sora_night_ready', label: 'Verified EASA SORA night aviation permit & strobe', active: overview.permit.soraValid && overview.permit.nightStrobeVerified, weight: 15 },
     { id: 'readiness_drill', label: 'Weekly silent cyber-physical readiness drill >= 80%', active: drill.score >= 80, weight: 15 },
   ]
