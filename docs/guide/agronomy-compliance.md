@@ -147,3 +147,11 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 - **Wood-Chip Biomass (`ISO 17225-4`) & Fire Guard (`POST /api/agronomy/woodchip-biomass`):** Grades A1/A2/B1 batches, computes `kWh/Srm` and heating-oil savings, and alerts on pile self-heating (`>= 55 C` / `>= 70 C`).
 - **Unstaffed Farm-Shop Vending (`POST /api/agronomy/farm-vending`):** Triggers EU food-safety automatic door-lock above `7 C`, verifies German `JuSchG` alcohol age-gates, and flags restock/cash variance.
 - **ERDE Plastics Recycling & EU CRCF MRV (`POST /api/agronomy/plastics-recycling`, `POST /api/agronomy/crcf-mrv`):** Guards against `EN 17033` / LDPE microplastic shedding and audits EU CRCF (Reg. 2024/3012) QU.A.L.ITY criteria with permanence buffer pools.
+
+## Wave 17: Gypsum/Lime, Soft-Fruit Tunnels, Manure Separation, Biodiversity & Farm Succession
+
+- **Subsoil Gypsum & Lime Prescription (`POST /api/agronomy/gypsum-lime`):** Detects subsoil aluminum toxicity (`pH < 5.0`) and sodicity dispersion (`ESP > 6%`), prescribing `CaSO4`, dolomite, or `CaO` (`kg/ha`).
+- **Soft-Fruit Polytunnel Microclimate (`POST /api/agronomy/soft-fruit-tunnel`):** Flags pollen-sterility heat spikes (`> 28 C`), overnight `Botrytis` humidity risk, and picker-crew staffing.
+- **Manure Solid-Liquid Separation (`POST /api/agronomy/manure-separator`):** Partitions slurry/digestate into exportable P-rich solid cake and N-rich liquid, cutting tanker trips and meeting German `DueV` phosphorus caps.
+- **Farmland Biodiversity & `BNatSchG §39` (`POST /api/agronomy/biodiversity`):** Enforces the 1 March - 30 September hedgerow pruning ban, CAP `OZ 1a` ecological share, and pollinator corridor connectivity.
+- **Farm Succession (`Hofuebergabe`) DSCR Stress Test (`POST /api/agronomy/succession-dscr`):** Evaluates baseline and `-20%` EBITDA / `+200 bps` rate-shock DSCR, `Altenteil` annuity affordability, and bankable capex headroom.

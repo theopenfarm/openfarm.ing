@@ -386,3 +386,9 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 - `POST /api/agronomy/ctf-tramline` (CTF alignment), `POST /api/agronomy/biogas-fermenter` (`FOS/TAC` + H2S + flare), `POST /api/agronomy/woodchip-biomass` (`ISO 17225-4` + self-heating), `POST /api/agronomy/farm-vending` (`Regiomat` > 7 C cold-lock + `JuSchG`), `POST /api/agronomy/plastics-recycling` (`ERDE` + `EN 17033`), `POST /api/agronomy/crcf-mrv` (EU CRCF Reg. 2024/3012).
 - `POST /api/herding/small-ruminant` (lambing hypothermia + FAMACHA + shearing), `POST /api/fleet/remote-id` (EASA Direct Remote ID), `POST /api/fleet/lorawan-budget` (EU868 1% ETSI duty cycle), `POST /api/fleet/rtk-gnss` (SAPOS/NTRIP precision lockout).
 - `POST /api/security/dpop-verify` (RFC 9449 Ed25519 DPoP), `POST /api/security/bloom-revocation` (compact Island-Mode Bloom filter), `GET /api/security/fim-status` (SHA-256 File-Integrity Monitor).
+
+## Wave 17 SBOM, SLSA Provenance, K-Anonymity, F-Gas, Calf Colostrum & Succession Endpoints
+
+- `POST /api/agronomy/gypsum-lime` (subsoil `CaSO4` / lime), `POST /api/agronomy/soft-fruit-tunnel` (polytunnel heat + `Botrytis` + pickers), `POST /api/agronomy/manure-separator` (P/N partitioning), `POST /api/agronomy/biodiversity` (`BNatSchG §39` + pollinator corridors), `POST /api/agronomy/succession-dscr` (`Hofuebergabe` DSCR stress test).
+- `POST /api/herding/calf-colostrum` (`Brix >= 22%` + TierSchNutztV), `POST /api/fleet/battery-swap` (multi-drone LiPo staging), `POST /api/fleet/fgas-compliance` (EU F-Gas Reg. 2024/573).
+- `GET /api/security/sbom` (EU CRA CycloneDX 1.5 JSON), `POST /api/security/slsa-attest` (Ed25519 in-toto/SLSA v1.0), `POST /api/security/coop-benchmarks` (`k >= 5` + Laplace DP), `POST /api/security/secret-leases` (ephemeral prefix-revocable leases).
