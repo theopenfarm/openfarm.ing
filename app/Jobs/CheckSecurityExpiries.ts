@@ -17,22 +17,39 @@ export default new Job({
   backoff: 30,
 
   async handle() {
-    const farms = await Farm.all() as any[]
-    let totalWarnings = 0
-    let criticalCount = 0
-
-    for (const farm of farms) {
-      if (!farm?.id)
-        continue
-      const overview = await securityOverviewFor(Number(farm.id))
-      const warnings = auditSecurityExpiries(overview)
-      totalWarnings += warnings.length
-      criticalCount += warnings.filter(w => w.severity === 'critical').length
-      for (const w of warnings)
-        log.warn(`[security-expiry] farm ${farm.id} (${w.severity}): ${w.message}`)
+    let farms: any[] = []
+    try {
+      farms = await Farm.all() as any[]
+    }
+    catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      log.error(`[security-expiry] failed to load holdings: ${msg}`)
+      recordScheduledJobHeartbeat('CheckSecurityExpiries', 'failed', `load_farms_error: ${msg.slice(0, 120)}`)
+      throw error
     }
 
-    recordScheduledJobHeartbeat('CheckSecurityExpiries', 'ok', `${totalWarnings} warning(s)`)
-    return { totalWarnings, criticalCount }
+    let totalWarnings = 0
+    let criticalCount = 0
+    let failedFarms = 0
+
+    for (const farm of farms) {
+      if (!farm?.id || farm?.deleted_at)
+        continue
+      try {
+        const overview = await securityOverviewFor(Number(farm.id))
+        const warnings = auditSecurityExpiries(overview)
+        totalWarnings += warnings.length
+        criticalCount += warnings.filter(w => w.severity === 'critical').length
+        for (const w of warnings)
+          log.warn(`[security-expiry] farm ${farm.id} (${w.severity}): ${w.message}`)
+      }
+      catch (err) {
+        failedFarms += 1
+        log.warn(`[security-expiry] failed auditing farm ${farm.id}: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+
+    recordScheduledJobHeartbeat('CheckSecurityExpiries', failedFarms > 0 && farms.length === failedFarms ? 'failed' : 'ok', `${totalWarnings} warning(s), ${failedFarms} failed`)
+    return { totalWarnings, criticalCount, failedFarms }
   },
 })

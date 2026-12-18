@@ -1899,7 +1899,7 @@ declare module '@stacksjs/database' {
       prev_hash: string
       evidence_sha256: string
       purged_at: string
-      purge_receipt_sha256: string | null
+      purge_receipt_sha256: string
     }
     security_permits: {
       // columns

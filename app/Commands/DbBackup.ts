@@ -51,39 +51,46 @@ export default defineCommand({
   name: 'db:backup',
   description: 'Checkpoint SQLite WAL and create a SHA-256 verified hot backup snapshot',
   async handle() {
-    const { dbPath, backupDir } = resolveBackupPaths()
-    if (!existsSync(dbPath)) {
-      log.error(`SQLite database not found at ${dbPath}.`)
-      await log.flush()
-      process.exitCode = 1
-      return
-    }
-
-    mkdirSync(backupDir, { recursive: true })
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    const filename = `openfarming-${stamp}.sqlite`
-    const outPath = join(backupDir, filename)
-
-    const db = new Database(dbPath)
     try {
-      db.run('PRAGMA busy_timeout = 5000;')
-      db.run('PRAGMA wal_checkpoint(TRUNCATE);')
-      const escaped = outPath.replace(/'/g, '\'\'')
-      db.run(`VACUUM INTO '${escaped}';`)
+      const { dbPath, backupDir } = resolveBackupPaths()
+      if (!existsSync(dbPath)) {
+        log.error(`SQLite database not found at ${dbPath}.`)
+        process.exitCode = 1
+        return
+      }
+
+      mkdirSync(backupDir, { recursive: true })
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+      const filename = `openfarming-${stamp}.sqlite`
+      const outPath = join(backupDir, filename)
+
+      const db = new Database(dbPath)
+      try {
+        db.run('PRAGMA busy_timeout = 5000;')
+        db.run('PRAGMA wal_checkpoint(TRUNCATE);')
+        const escaped = outPath.replace(/'/g, '\'\'')
+        db.run(`VACUUM INTO '${escaped}';`)
+      }
+      finally {
+        db.close()
+      }
+
+      const digest = await sha256FileStream(outPath)
+      const checksumPath = `${outPath}.sha256`
+      writeFileSync(checksumPath, `${digest}  ${filename}\n`, 'utf8')
+
+      const keepCount = Math.max(1, Number(process.env.DB_BACKUP_KEEP ?? 14) || 14)
+      const pruned = pruneOldBackups(backupDir, keepCount)
+
+      log.success(`Hot SQLite backup created: ${outPath}`)
+      log.info(`SHA-256 checksum saved: ${checksumPath} (${digest.slice(0, 16)}...)${pruned > 0 ? `, pruned ${pruned} old backup(s)` : ''}`)
+    }
+    catch (error) {
+      log.error(`Hot SQLite backup failed: ${error instanceof Error ? error.message : String(error)}`)
+      process.exitCode = 1
     }
     finally {
-      db.close()
+      await log.flush()
     }
-
-    const digest = await sha256FileStream(outPath)
-    const checksumPath = `${outPath}.sha256`
-    writeFileSync(checksumPath, `${digest}  ${filename}\n`, 'utf8')
-
-    const keepCount = Math.max(1, Number(process.env.DB_BACKUP_KEEP ?? 14) || 14)
-    const pruned = pruneOldBackups(backupDir, keepCount)
-
-    log.success(`Hot SQLite backup created: ${outPath}`)
-    log.info(`SHA-256 checksum saved: ${checksumPath} (${digest.slice(0, 16)}...)${pruned > 0 ? `, pruned ${pruned} old backup(s)` : ''}`)
-    await log.flush()
   },
 })

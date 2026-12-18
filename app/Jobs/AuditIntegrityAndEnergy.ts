@@ -2,6 +2,7 @@ import { statSync } from 'node:fs'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { auditAllSecurityChains } from '../Commands/SecurityVerifyChain'
+import SecuritySensor from '../Models/SecuritySensor'
 import { forecastDockEnergyAutonomy } from '../Support/fleet/dock-energy'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { opsKvPurgeExpired, resolveSqliteWalPath } from '../Support/sqlite-kv'
@@ -10,8 +11,8 @@ import { opsKvPurgeExpired, resolveSqliteWalPath } from '../Support/sqlite-kv'
  * Nightly Integrity, SQLite WAL Size & Off-Grid Solar Dock Energy Watchdog.
  *
  * Verifies tamper-evident security hash chains, checks SQLite WAL growth,
- * evaluates off-grid solar dock reserve, and reports its heartbeat to
- * `/api/health/metrics`.
+ * evaluates off-grid solar dock reserve from live UPS/dock sensor telemetry,
+ * and reports its heartbeat to `/api/health/metrics`.
  */
 export default new Job({
   name: 'AuditIntegrityAndEnergy',
@@ -22,7 +23,17 @@ export default new Job({
 
   async handle() {
     const purgedKv = opsKvPurgeExpired()
-    const chain = await auditAllSecurityChains()
+    let chain: Awaited<ReturnType<typeof auditAllSecurityChains>>
+    try {
+      chain = await auditAllSecurityChains()
+    }
+    catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      log.error(`[integrity] chain audit failed: ${msg}`)
+      recordScheduledJobHeartbeat('AuditIntegrityAndEnergy', 'failed', `chain_error: ${msg.slice(0, 120)}`)
+      throw error
+    }
+
     let walBytes = 0
     const walPath = resolveSqliteWalPath()
     if (walPath) {
@@ -34,10 +45,24 @@ export default new Job({
       }
     }
 
+    let liveSocPercent: number | null = null
+    let dockLabel = 'Reference Off-Grid Dock Baseline (no UPS sensor)'
+    try {
+      const upsRows = await SecuritySensor.where('kind', 'ups_power').limit(20).get() as any[]
+      const readings = upsRows
+        .map(row => Number(row.battery_percent))
+        .filter(pct => Number.isFinite(pct) && pct >= 0 && pct <= 100)
+      if (readings.length > 0) {
+        liveSocPercent = Math.min(...readings)
+        dockLabel = `Live UPS/Dock Fleet Worst-Case (${readings.length} node(s))`
+      }
+    }
+    catch {}
+
     const dockForecast = forecastDockEnergyAutonomy({
-      dockName: 'Primary Off-Grid Dock Baseline',
+      dockName: dockLabel,
       batteryCapacityWh: 5120,
-      currentSocPercent: 76,
+      currentSocPercent: liveSocPercent ?? 76,
       solarArrayWattsPeak: 800,
       expectedSunHoursNext48h: 6,
       baseLoadWatts: 35,
@@ -56,9 +81,9 @@ export default new Job({
     recordScheduledJobHeartbeat(
       'AuditIntegrityAndEnergy',
       status,
-      `chains=${chain.incidentsChecked}, broken=${chain.brokenLinks}, walBytes=${walBytes}, purgedKv=${purgedKv}, dock=${dockForecast.status}`,
+      `chains=${chain.incidentsChecked}, broken=${chain.brokenLinks}, walBytes=${walBytes}, purgedKv=${purgedKv}, dock=${dockForecast.status}, liveSoc=${liveSocPercent ?? 'baseline'}`,
     )
 
-    return { chain, walBytes, dockForecast }
+    return { chain, walBytes, dockForecast, liveSocPercent }
   },
 })

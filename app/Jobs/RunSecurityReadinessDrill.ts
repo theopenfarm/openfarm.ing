@@ -20,36 +20,54 @@ export default new Job({
   backoff: 30,
 
   async handle() {
-    const farms = await Farm.all() as any[]
-    let readyCount = 0
-    let degradedCount = 0
-
-    for (const farm of farms) {
-      if (!farm?.id)
-        continue
-      const overview = await securityOverviewFor(Number(farm.id))
-      const upsSensor = overview.sensors.find(s => s.kind === 'ups_power')
-      const fenceSensor = overview.sensors.find(s => s.kind === 'fence_energiser')
-      const fenceKv = fenceSensor?.lastReading ? Number.parseFloat(fenceSensor.lastReading) : null
-      const report = runSecurityReadinessDrill({
-        upsBatteryPercent: upsSensor ? upsSensor.batteryPercent : 100,
-        secondarySimHealthy: overview.sensors.every(s => s.status !== 'offline'),
-        outOfBandLorawanHealthy: true,
-        fenceVoltageKv: Number.isFinite(fenceKv ?? Number.NaN) ? fenceKv : null,
-        privacyMaskDigestValid: overview.zone.zoneDigestSha256.length === 64,
-        soraExpiresAt: overview.permit.soraExpiresAt || null,
-        gdprSignageVerified: Boolean(overview.permit.gdprSignageVerifiedAt),
-        tpmAttestationValid: !overview.sensors.some(s => s.status === 'tampered'),
-        otaSignatureValid: true,
-      })
-      if (report.status === 'ready')
-        readyCount++
-      else
-        degradedCount++
+    let farms: any[] = []
+    try {
+      farms = await Farm.all() as any[]
+    }
+    catch (error) {
+      const msg = error instanceof Error ? error.message : String(error)
+      log.error(`[security] readiness drill failed to load holdings: ${msg}`)
+      recordScheduledJobHeartbeat('RunSecurityReadinessDrill', 'failed', `load_farms_error: ${msg.slice(0, 120)}`)
+      throw error
     }
 
-    log.info(`[security] weekly readiness drill complete: ${readyCount} ready, ${degradedCount} degraded/action-required`)
-    recordScheduledJobHeartbeat('RunSecurityReadinessDrill', 'ok', `${readyCount} ready, ${degradedCount} degraded`)
-    return { readyCount, degradedCount }
+    let readyCount = 0
+    let degradedCount = 0
+    let errorCount = 0
+
+    for (const farm of farms) {
+      if (!farm?.id || farm?.deleted_at)
+        continue
+      try {
+        const overview = await securityOverviewFor(Number(farm.id))
+        const upsSensor = overview.sensors.find(s => s.kind === 'ups_power')
+        const fenceSensor = overview.sensors.find(s => s.kind === 'fence_energiser')
+        const lorawanSensors = overview.sensors.filter(s => s.transport === 'lorawan')
+        const fenceKv = fenceSensor?.lastReading ? Number.parseFloat(fenceSensor.lastReading) : null
+        const report = runSecurityReadinessDrill({
+          upsBatteryPercent: upsSensor ? upsSensor.batteryPercent : 0,
+          secondarySimHealthy: overview.sensors.length > 0 && overview.sensors.every(s => s.status !== 'offline'),
+          outOfBandLorawanHealthy: lorawanSensors.length > 0 && lorawanSensors.some(s => s.status === 'online'),
+          fenceVoltageKv: Number.isFinite(fenceKv ?? Number.NaN) ? fenceKv : null,
+          privacyMaskDigestValid: overview.zone.zoneDigestSha256.length === 64,
+          soraExpiresAt: overview.permit.soraExpiresAt || null,
+          gdprSignageVerified: Boolean(overview.permit.gdprSignageVerifiedAt),
+          tpmAttestationValid: overview.sensors.length > 0 && !overview.sensors.some(s => s.status === 'tampered'),
+          otaSignatureValid: overview.sensors.length > 0 && !overview.sensors.some(s => s.status === 'tampered'),
+        })
+        if (report.status === 'ready')
+          readyCount++
+        else
+          degradedCount++
+      }
+      catch (err) {
+        errorCount++
+        log.warn(`[security] readiness drill failed for farm ${farm.id}: ${err instanceof Error ? err.message : String(err)}`)
+      }
+    }
+
+    log.info(`[security] weekly readiness drill complete: ${readyCount} ready, ${degradedCount} degraded/action-required, ${errorCount} error(s)`)
+    recordScheduledJobHeartbeat('RunSecurityReadinessDrill', errorCount > 0 && readyCount === 0 && degradedCount === 0 ? 'failed' : 'ok', `${readyCount} ready, ${degradedCount} degraded, ${errorCount} errors`)
+    return { readyCount, degradedCount, errorCount }
   },
 })

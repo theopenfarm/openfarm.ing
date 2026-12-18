@@ -17,7 +17,14 @@ import {
 } from '../../Support/security/breakglass-dlp'
 import { exportHoldingSiemFeed, recordHoldingConsent, verifyHoldingConsentState } from '../../Support/security/consent-siem'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
-import { evaluateAgriculturalLaborSafety, evaluateLoneWorkerCheckIns, startLoneWorkerSession } from '../../Support/security/lone-worker-safety'
+import {
+  checkInLoneWorkerSession,
+  closeLoneWorkerSession,
+  evaluateAgriculturalLaborSafety,
+  evaluateLoneWorkerCheckIns,
+  listLoneWorkerSessions,
+  startLoneWorkerSession,
+} from '../../Support/security/lone-worker-safety'
 import { evaluatePlatformSlo, getHoldingQuotaSnapshot } from '../../Support/security/slo-quota'
 import { requireScopedHolding } from '../../Support/session'
 
@@ -131,8 +138,38 @@ export const LoneWorkerAction = new Action({
     if (op === 'check_overdue') {
       return Response.json({ ok: true, data: evaluateLoneWorkerCheckIns(scoped.farmId) }, { headers: scoped.headers })
     }
+    if (op === 'list') {
+      return Response.json({ ok: true, data: { sessions: listLoneWorkerSessions(scoped.farmId) } }, { headers: scoped.headers })
+    }
 
     const authenticatedActor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
+    if (op === 'check_in') {
+      const sessionId = String(body.sessionId ?? '').trim()
+      const res = checkInLoneWorkerSession(scoped.farmId, sessionId, authenticatedActor)
+      if (!res.ok) {
+        return openFarmProblemResponse({
+          status: 422,
+          code: 'lone_worker_checkin_failed',
+          title: 'Lone-worker check-in failed',
+          detail: res.error,
+        })
+      }
+      return Response.json({ ok: true, data: res.session }, { headers: scoped.headers })
+    }
+    if (op === 'close') {
+      const sessionId = String(body.sessionId ?? '').trim()
+      const res = closeLoneWorkerSession(scoped.farmId, sessionId, authenticatedActor)
+      if (!res.ok) {
+        return openFarmProblemResponse({
+          status: 422,
+          code: 'lone_worker_close_failed',
+          title: 'Lone-worker close failed',
+          detail: res.error,
+        })
+      }
+      return Response.json({ ok: true, data: res.session }, { headers: scoped.headers })
+    }
+
     const started = startLoneWorkerSession({
       farmId: scoped.farmId,
       workerId: authenticatedActor,

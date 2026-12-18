@@ -1,4 +1,5 @@
 import type { QueueConfig } from '@stacksjs/types'
+import process from 'node:process'
 import { env } from '@stacksjs/env'
 
 /**
@@ -21,9 +22,11 @@ import { env } from '@stacksjs/env'
  * definitions will be provided.
  */
 
+const isProd = String(env.APP_ENV || '').toLowerCase() === 'production' || String(process.env.NODE_ENV || '').toLowerCase() === 'production'
 // Helper to extract the queue driver with correct union type
-const queueDriver = String(env.QUEUE_DRIVER || 'sync')
+const queueDriver = String(env.QUEUE_DRIVER || (isProd ? 'database' : 'sync'))
 const failedDriver = String(env.QUEUE_FAILED_DRIVER || 'database')
+const batchDriver = String(process.env.QUEUE_BATCH_DRIVER || (queueDriver === 'redis' ? 'redis' : 'database'))
 
 export default {
   enabled: true,
@@ -133,7 +136,7 @@ export default {
 
   // Batching configuration
   batching: {
-    driver: 'redis',
+    driver: (batchDriver === 'redis' ? 'redis' : 'database') as 'redis' | 'database',
     prefix: 'stacks:batches',
   },
 

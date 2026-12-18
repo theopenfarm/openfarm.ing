@@ -101,6 +101,7 @@
     "MenuItem": true,
     "Middleware": true,
     "Mission": true,
+    "MonitorLoneWorkerCheckIns": true,
     "MonitorSecurityHeartbeats": true,
     "Notification": true,
     "NotificationDelivery": true,

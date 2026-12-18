@@ -49,6 +49,12 @@ export default function () {
     .withoutOverlapping()
 
   schedule
+    .job('MonitorLoneWorkerCheckIns')
+    .everyFiveMinutes()
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping()
+
+  schedule
     .job('RunSecurityReadinessDrill')
     .weekly()
     .at('03:00')

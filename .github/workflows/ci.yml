@@ -62,6 +62,29 @@ jobs:
       - name: Audit EN/DE/NL translations
         run: bun buddy i18n:audit
 
+      - name: Verify migration prefix uniqueness (> 159)
+        run: |
+          bun -e '
+            const fs = require("node:fs");
+            const files = fs.readdirSync("database/migrations").filter(f => f.endsWith(".sql")).sort();
+            const seen = new Map();
+            for (const f of files) {
+              const m = /^(\d+)-/.exec(f);
+              if (!m) continue;
+              const num = Number(m[1]);
+              if (num <= 159) continue;
+              if (seen.has(m[1])) {
+                console.error("Duplicate migration prefix:", m[1], seen.get(m[1]), f);
+                process.exit(1);
+              }
+              seen.set(m[1], f);
+            }
+            console.log("Migration prefixes verified unique for > 0000000159 (" + seen.size + " checked)");
+          '
+
+      - name: Verify critical security config File-Integrity Monitor (FIM)
+        run: bun buddy ops:fim-audit
+
       - name: Generate and verify public discovery files
         run: |
           bun buddy site:discovery
@@ -353,5 +376,9 @@ jobs:
           do
             code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://openfarm.ing${path}" || echo "000")
             echo "warm ${path} -> ${code}"
+            if [ "$code" -lt 200 ] || [ "$code" -ge 400 ]; then
+              echo "::error::Cache warmer failed for ${path}: HTTP ${code}"
+              exit 1
+            fi
             sleep 0.25
           done

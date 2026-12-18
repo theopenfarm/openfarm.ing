@@ -174,7 +174,7 @@ export const tsCloud: TsCloudConfig = {
       // (own Hetzner box `stacks-staging-app`, provisioned on first deploy).
       deployBranch: 'stage',
       domainPrefix: 'staging',
-      region: 'us-east-1',
+      region: 'eu-central-1',
       variables: {
         NODE_ENV: 'staging',
         LOG_LEVEL: 'debug',
@@ -186,7 +186,7 @@ export const tsCloud: TsCloudConfig = {
       // `server: 'staging'` to share the staging box instead of a separate one.
       deployBranch: 'dev',
       domainPrefix: 'dev',
-      region: 'us-east-1',
+      region: 'eu-central-1',
       variables: {
         NODE_ENV: 'development',
         LOG_LEVEL: 'debug',
@@ -806,7 +806,7 @@ export const tsCloud: TsCloudConfig = {
         checkAppRuntime,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js site:discovery`,
         'mkdir -p /var/lib/openfarming /var/lib/openfarming/backups',
-        'if [ -f /var/lib/openfarming/stacks.sqlite ]; then if command -v sqlite3 >/dev/null 2>&1; then sqlite3 -cmd ".timeout 5000" /var/lib/openfarming/stacks.sqlite ".backup \'/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite\'" && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | xargs -r rm -f; else echo "sqlite3 binary missing; aborting pre-deploy backup" >&2; exit 1; fi; fi',
+        'if [ -f /var/lib/openfarming/stacks.sqlite ]; then if command -v sqlite3 >/dev/null 2>&1; then BACKUP="/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite"; sqlite3 -cmd ".timeout 5000" /var/lib/openfarming/stacks.sqlite ".backup \'$BACKUP\'" && (sha256sum "$BACKUP" > "$BACKUP.sha256" 2>/dev/null || shasum -a 256 "$BACKUP" > "$BACKUP.sha256") && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | while read -r stale; do rm -f "$stale" "$stale.sha256"; done; else echo "sqlite3 binary missing; aborting pre-deploy backup" >&2; exit 1; fi; fi',
         'mkdir -p storage/framework/runtime/production',
         `${appRuntime} build --production --target=bun --packages=external app/ProductionServer.ts --outdir storage/framework/runtime/production --entry-naming serve.js`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js migrate`,
@@ -818,8 +818,9 @@ export const tsCloud: TsCloudConfig = {
         APP_ENV: 'production',
         NODE_ENV: 'production',
         APP_NAME: 'Open Farming',
-        APP_URL: 'openfarm.ing',
+        APP_URL: 'https://openfarm.ing',
         APP_KEY: env.APP_KEY || '',
+        QUEUE_DRIVER: 'database',
         PORT_API: '3068',
         DB_CONNECTION: 'sqlite',
         DB_DATABASE_PATH: '/var/lib/openfarming/stacks.sqlite',
@@ -856,8 +857,9 @@ export const tsCloud: TsCloudConfig = {
         APP_ENV: 'production',
         NODE_ENV: 'production',
         APP_NAME: 'Open Farming',
-        APP_URL: 'openfarm.ing',
+        APP_URL: 'https://openfarm.ing',
         APP_KEY: env.APP_KEY || '',
+        QUEUE_DRIVER: 'database',
         DB_CONNECTION: 'sqlite',
         DB_DATABASE_PATH: '/var/lib/openfarming/stacks.sqlite',
         DB_QUERY_LOGGING_ENABLED: 'false',

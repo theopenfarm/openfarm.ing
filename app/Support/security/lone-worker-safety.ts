@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
 import { recordHoldingAudit } from './holding-audit'
 
 /**
@@ -87,18 +87,86 @@ export function startLoneWorkerSession(input: {
   return { ok: true, session }
 }
 
+export function listLoneWorkerSessions(farmId: number): LoneWorkerSession[] {
+  return loadSessions(farmId)
+}
+
+export function listAllLoneWorkerFarmIds(): number[] {
+  return opsKvList<LoneWorkerSession[]>(NS_LONE)
+    .map(row => Number(row.key))
+    .filter(id => Number.isSafeInteger(id) && id > 0)
+}
+
+export function checkInLoneWorkerSession(
+  farmId: number,
+  sessionId: string,
+  workerId: string,
+  nowMs = Date.now(),
+): { ok: true, session: LoneWorkerSession } | { ok: false, error: string } {
+  const list = loadSessions(farmId)
+  const session = list.find(s => s.id === sessionId)
+  if (!session)
+    return { ok: false, error: 'Lone-worker session not found.' }
+  if (session.status === 'closed')
+    return { ok: false, error: 'Lone-worker session is already closed.' }
+
+  session.lastCheckInAt = new Date(nowMs).toISOString()
+  session.nextDueAt = new Date(nowMs + session.checkInIntervalMinutes * 60_000).toISOString()
+  session.status = 'active'
+  saveSessions(farmId, list)
+
+  recordHoldingAudit(farmId, {
+    actor: workerId.trim() || session.workerId,
+    action: 'safety.lone_worker_checkin',
+    target: `${session.taskType}@${session.locationLabel}`,
+    outcome: 'allow',
+    metadata: { sessionId: session.id, nextDueAt: session.nextDueAt },
+  })
+  return { ok: true, session: { ...session } }
+}
+
+export function closeLoneWorkerSession(
+  farmId: number,
+  sessionId: string,
+  workerId: string,
+  nowMs = Date.now(),
+): { ok: true, session: LoneWorkerSession } | { ok: false, error: string } {
+  const list = loadSessions(farmId)
+  const session = list.find(s => s.id === sessionId)
+  if (!session)
+    return { ok: false, error: 'Lone-worker session not found.' }
+  if (session.status === 'closed')
+    return { ok: true, session: { ...session } }
+
+  session.lastCheckInAt = new Date(nowMs).toISOString()
+  session.status = 'closed'
+  saveSessions(farmId, list)
+
+  recordHoldingAudit(farmId, {
+    actor: workerId.trim() || session.workerId,
+    action: 'safety.lone_worker_closed',
+    target: `${session.taskType}@${session.locationLabel}`,
+    outcome: 'allow',
+    metadata: { sessionId: session.id },
+  })
+  return { ok: true, session: { ...session } }
+}
+
 export function evaluateLoneWorkerCheckIns(farmId: number, nowMs = Date.now()): {
   activeCount: number
   overdueSessions: LoneWorkerSession[]
+  newlyOverdueSessions: LoneWorkerSession[]
 } {
   const list = loadSessions(farmId)
   const overdueSessions: LoneWorkerSession[] = []
+  const newlyOverdueSessions: LoneWorkerSession[] = []
   let changed = false
 
   for (const s of list) {
     if (s.status === 'active' && nowMs > Date.parse(s.nextDueAt)) {
       s.status = 'overdue_escalated'
       overdueSessions.push({ ...s })
+      newlyOverdueSessions.push({ ...s })
       changed = true
       recordHoldingAudit(farmId, {
         actor: 'system:deadman_guard',
@@ -118,6 +186,7 @@ export function evaluateLoneWorkerCheckIns(farmId: number, nowMs = Date.now()): 
   return {
     activeCount: list.filter(s => s.status === 'active').length,
     overdueSessions,
+    newlyOverdueSessions,
   }
 }
 
@@ -127,6 +196,22 @@ export function evaluateAgriculturalLaborSafety(input: {
   wbgtTempC: number
 }): LaborSafetyAssessment {
   const violations: string[] = []
+  if (
+    !Number.isFinite(input.hoursWorkedToday)
+    || !Number.isFinite(input.hoursRestSinceLastShift)
+    || !Number.isFinite(input.wbgtTempC)
+    || input.hoursWorkedToday < 0
+    || input.hoursRestSinceLastShift < 0
+  ) {
+    return {
+      compliant: false,
+      arbzgDailyLimitBreached: true,
+      restPeriodBreached: true,
+      wbgtHeatRisk: 'high_heat_stop',
+      recommendedRestMinutesPerHour: 30,
+      violations: ['Invalid or non-finite labor safety telemetry; fail-closed hold required.'],
+    }
+  }
   // German ArbZG §3 & §5: max 10 h/day (with averaging), minimum 11 h continuous rest
   const arbzgDailyLimitBreached = input.hoursWorkedToday > 10
   if (arbzgDailyLimitBreached)

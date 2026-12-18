@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
 import Farm from '../Models/Farm'
 import { summarizeAiActGovernance } from '../Support/security/ai-act-ledger'
@@ -12,31 +13,52 @@ export default defineCommand({
   description: 'Consolidated pre-deploy readiness check covering security.txt, SLO budget, Key Transparency, AI Act HITL, and prod posture',
 
   async handle() {
-    const slo = evaluatePlatformSlo()
-    const posture = evaluateOpenFarmProdPosture(process.env)
-    let secTxtDays = -1
     try {
-      const raw = readFileSync(join(process.cwd(), 'public/.well-known/security.txt'), 'utf8')
-      const m = /^Expires:\s*(.+)$/im.exec(raw)
-      if (m) secTxtDays = Math.round((Date.parse(m[1]!.trim()) - Date.now()) / 86_400_000)
-    }
-    catch {}
+      const slo = evaluatePlatformSlo()
+      const posture = evaluateOpenFarmProdPosture(process.env)
+      let secTxtDays = -1
+      try {
+        const raw = readFileSync(join(process.cwd(), 'public/.well-known/security.txt'), 'utf8')
+        const m = /^Expires:\s*(.+)$/im.exec(raw)
+        if (m) secTxtDays = Math.round((Date.parse(m[1]!.trim()) - Date.now()) / 86_400_000)
+      }
+      catch {}
 
-    let farms: Array<{ id?: number | string }> = []
-    try {
-      farms = await Farm.all() as Array<{ id?: number | string }>
-    }
-    catch {}
+      let farms: Array<{ id?: number | string }> = []
+      let dbFailed = false
+      try {
+        farms = await Farm.all() as Array<{ id?: number | string }>
+      }
+      catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        if (!msg.includes('no such table')) {
+          dbFailed = true
+          log.error(`[ops:readiness] DB query failed: ${msg}`)
+        }
+      }
 
-    let pendingAi = 0
-    let ktBroken = 0
-    for (const farm of farms) {
-      if (!farm?.id) continue
-      const id = Number(farm.id)
-      pendingAi += summarizeAiActGovernance(id).pendingHumanReview
-      if (!verifyHoldingKeyTransparency(id).valid) ktBroken += 1
-    }
+      let pendingAi = 0
+      let ktBroken = 0
+      for (const farm of farms) {
+        if (!farm?.id) continue
+        const id = Number(farm.id)
+        pendingAi += summarizeAiActGovernance(id).pendingHumanReview
+        if (!verifyHoldingKeyTransparency(id).valid) ktBroken += 1
+      }
 
-    log.info(`[ops:readiness] SLO=${slo.observedAvailabilityPct}% (${slo.alertState}), security.txt=${secTxtDays}d, prodPosture=${posture.passed ? 'PASS' : 'FAIL'}, ktBroken=${ktBroken}, aiPendingHitl=${pendingAi}`)
+      log.info(`[ops:readiness] SLO=${slo.observedAvailabilityPct}% (${slo.alertState}), security.txt=${secTxtDays}d, prodPosture=${posture.passed ? 'PASS' : 'FAIL'}, ktBroken=${ktBroken}, aiPendingHitl=${pendingAi}`)
+      const failed = dbFailed || !posture.passed || ktBroken > 0 || secTxtDays <= 0 || slo.alertState === 'exhausted' || slo.alertState === 'fast_burn'
+      if (failed) {
+        log.error(`[ops:readiness] Readiness gate FAILED (dbFailed=${dbFailed}, prodPosture=${posture.passed}, ktBroken=${ktBroken}, secTxtDays=${secTxtDays}, slo=${slo.alertState}).`)
+        process.exitCode = 1
+      }
+    }
+    catch (error) {
+      log.error(`[ops:readiness] Fatal error: ${error instanceof Error ? error.message : String(error)}`)
+      process.exitCode = 1
+    }
+    finally {
+      await log.flush()
+    }
   },
 })

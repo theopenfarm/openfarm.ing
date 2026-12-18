@@ -150,7 +150,10 @@ export default function (cli: CLI) {
             )
           }
         }
-        process.exit(ExitCode.Success)
+        const hasBreach = summaries.some(s =>
+          s.roadTrespasses > 0 || s.standoffBreaches > 0 || s.noiseBreaches > 0 || s.obstacleBreaches > 0,
+        )
+        process.exit(hasBreach ? ExitCode.FatalError : ExitCode.Success)
       }
 
       if (options.report || options.timeline) {
@@ -180,7 +183,8 @@ export default function (cli: CLI) {
             }
           }
         }
-        process.exit(ExitCode.Success)
+        const hasNonCompliant = results.some(r => !r.report.tierSchGCompliant)
+        process.exit(hasNonCompliant ? ExitCode.FatalError : ExitCode.Success)
       }
 
       if (options.json) {

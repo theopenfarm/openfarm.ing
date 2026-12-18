@@ -10,6 +10,7 @@ Object.assign(globalThis, autoImports)
 
 // TypeScript declarations
 declare global {
+  const runAgronomyAssessment: typeof autoImports.runAgronomyAssessment
   const increment: typeof autoImports.increment
   const decrement: typeof autoImports.decrement
   const reset: typeof autoImports.reset
@@ -20,6 +21,7 @@ declare global {
   const DronePreviewError: typeof autoImports.DronePreviewError
   const mountHerdingPlayground: typeof autoImports.mountHerdingPlayground
   const mountHerdingCompare: typeof autoImports.mountHerdingCompare
+  const mountSecurityPlayground: typeof autoImports.mountSecurityPlayground
   const requestSurveyReceipts: typeof autoImports.requestSurveyReceipts
   const requestSurveyEvidence: typeof autoImports.requestSurveyEvidence
   const surveyControlValue: typeof autoImports.surveyControlValue

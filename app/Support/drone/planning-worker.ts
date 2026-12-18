@@ -243,6 +243,9 @@ export async function acquireVerifiedExecutable(path: string, expectedSha: strin
     }
   })()
 
+  // Prevent unhandled promise rejection if the initiating caller aborts before stagePromise settles.
+  stagePromise.catch(() => {})
+
   stagingInFlight = { key, promise: stagePromise }
   try {
     const ready = await raceWithSignal(stagePromise, signal)

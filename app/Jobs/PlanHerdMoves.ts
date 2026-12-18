@@ -1,6 +1,7 @@
+import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
-import { log } from '@stacksjs/logging'
+import Farm from '../Models/Farm'
 import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
 import Herd from '../Models/Herd'
@@ -61,10 +62,21 @@ export default new Job({
     let planned = 0
     let expired = 0
     const expiredFarms = new Set<number>()
+    const activeFarmIds = new Set<number>()
+    try {
+      const farms = await Farm.all() as any[]
+      for (const f of farms) {
+        if (f?.id && !f?.deleted_at)
+          activeFarmIds.add(Number(f.id))
+      }
+    }
+    catch {}
 
     for (const capability of active) {
       const farmId = Number(capability.farm_id)
       if (!farmId)
+        continue
+      if (activeFarmIds.size > 0 && !activeFarmIds.has(farmId))
         continue
       if (!isHoldingFeatureEnabled('autonomous_herding', farmId).enabled)
         continue
@@ -160,11 +172,36 @@ export default new Job({
           return false
         }
 
+        const herdIds = herds.map(h => Number(h.id)).filter(id => Number.isSafeInteger(id) && id > 0)
+        const latestFinishedByHerd = new Map<number, any>()
+        const latestCompleteByHerd = new Map<number, any>()
+        if (herdIds.length > 0) {
+          const pastMoves = await HerdMove
+            .where('farm_id', farmId)
+            .whereIn('herd_id', herdIds)
+            .whereIn('status', ['aborted', 'complete'])
+            .orderByDesc('id')
+            .limit(Math.max(100, herdIds.length * 10))
+            .get() as any[]
+          for (const mv of pastMoves) {
+            const hid = Number(mv.herd_id)
+            if (!latestFinishedByHerd.has(hid))
+              latestFinishedByHerd.set(hid, mv)
+            if (String(mv.status) === 'complete' && !latestCompleteByHerd.has(hid))
+              latestCompleteByHerd.set(hid, mv)
+          }
+        }
+
+        let farmPlanned = 0
         for (const herd of herds) {
           if (Boolean(herd.birthing_active))
             continue
           const herdInThreatenedBlock = threatenedFieldIds.has(Number(herd.field_id))
-          if (!herdInThreatenedBlock && !(await isDue(herd, capability)))
+          if (!herdInThreatenedBlock && !isDueFromHistory(
+            latestFinishedByHerd.get(Number(herd.id)),
+            latestCompleteByHerd.get(Number(herd.id)),
+            capability,
+          ))
             continue
 
           const currentField = fieldsById.get(Number(herd.field_id))
@@ -205,11 +242,14 @@ export default new Job({
           // Claim the block so two mobs in the same run cannot be sent to it.
           occupied.add(Number(destination.id))
           planned++
+          farmPlanned++
         }
 
-        await FarmCapability
-          .where('id', Number(capability.id))
-          .update({ last_scheduled_at: new Date().toISOString() } as any)
+        if (farmPlanned > 0) {
+          await FarmCapability
+            .where('id', Number(capability.id))
+            .update({ last_scheduled_at: new Date().toISOString() } as any)
+        }
       }
       catch (error) {
         log.warn(`[herding] failed to plan moves for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
@@ -230,16 +270,14 @@ export default new Job({
  * them, and a mob whose move was aborted must rest for `rest_after_minutes`
  * before another proposal is raised.
  */
-async function isDue(herd: { id?: unknown }, capability: { cadence_days?: unknown }): Promise<boolean> {
+function isDueFromHistory(
+  recentFinished: any,
+  completed: any,
+  capability: { cadence_days?: unknown },
+): boolean {
   const days = Number(capability.cadence_days ?? 14)
   const cadence = Number.isFinite(days) && days > 0 ? days : 14
   const now = Date.now()
-
-  const recentFinished = await HerdMove
-    .where('herd_id', Number(herd.id))
-    .whereIn('status', ['aborted', 'complete'])
-    .orderByDesc('id')
-    .first() as any
 
   if (recentFinished?.completed_at) {
     const finishedAt = new Date(String(recentFinished.completed_at)).getTime()
@@ -248,12 +286,6 @@ async function isDue(herd: { id?: unknown }, capability: { cadence_days?: unknow
     if (Number.isFinite(finishedAt) && finishedAt + restMs > now)
       return false
   }
-
-  const completed = await HerdMove
-    .where('herd_id', Number(herd.id))
-    .where('status', 'complete')
-    .orderByDesc('id')
-    .first() as any
 
   if (!completed?.completed_at)
     return true

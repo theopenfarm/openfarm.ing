@@ -105,14 +105,19 @@ export default new Job({
       const msg = error instanceof Error ? error.message : String(error)
       log.error(`[wave9-watchdog] failed to load holdings: ${msg}`)
       recordScheduledJobHeartbeat('RunWave9ComplianceWatchdog', 'failed', `load_farms_error: ${msg.slice(0, 120)}`)
-      return { findingsCount: 0, findings: [] as HoldingWatchdogFinding[] }
+      throw error
     }
 
     const findings: HoldingWatchdogFinding[] = []
     for (const farm of farms) {
-      if (!farm?.id)
+      if (!farm?.id || farm?.deleted_at)
         continue
-      findings.push(...evaluateHoldingComplianceWatchdog(Number(farm.id)))
+      try {
+        findings.push(...evaluateHoldingComplianceWatchdog(Number(farm.id)))
+      }
+      catch (err) {
+        log.warn(`[wave9-watchdog] failed auditing farm ${farm.id}: ${err instanceof Error ? err.message : String(err)}`)
+      }
     }
 
     const cspBuckets = listCspViolationSummary()

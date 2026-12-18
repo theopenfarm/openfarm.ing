@@ -267,9 +267,22 @@ import {
 } from '../app/Actions/Security/Wave8SecurityAction'
 import { BiosecurityEvaluateAction, EnergyOptimizeAction, EvidenceSanitizeAction } from '../app/Actions/Security/Wave9SecurityAction'
 import { TeamGrantAction, TeamIndexAction, TeamRevokeAction } from '../app/Actions/Team/TeamAccessAction'
+import { resolveSafeRequestId } from '../app/Middleware/RequestCorrelation'
 import { ensureSqlitePragmas } from '../app/Support/sqlite-pragmas'
 
 void ensureSqlitePragmas()
+
+route.use(async (req, next) => {
+  const reqId = resolveSafeRequestId(req.headers)
+  ;(req as unknown as Record<string, unknown>).requestId = reqId
+  const res = await next()
+  if (res instanceof Response && !res.headers.has('X-Request-Id')) {
+    const headers = new Headers(res.headers)
+    headers.set('X-Request-Id', reqId)
+    return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
+  }
+  return res
+})
 
 /**
  * This file is the entry point for your application's API routes.

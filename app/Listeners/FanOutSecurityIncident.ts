@@ -21,6 +21,8 @@ export async function fanOutSecurityEvent(
   const severity = String(payload.severity ?? '').toLowerCase()
   const shouldWebhook = eventName === 'emergency.halt'
     || eventName === 'security.mode_changed'
+    || eventName === 'lone_worker.overdue'
+    || eventName === 'herd_move.aborted'
     || severity === 'high'
     || severity === 'critical'
     || String(payload.status ?? '') === 'escalated'
@@ -37,6 +39,16 @@ export async function fanOutSecurityEvent(
 
 export default async function handle(payload: Record<string, unknown>): Promise<void> {
   const status = String(payload?.status ?? '')
-  const eventName = status === 'escalated' ? 'incident.escalated' : 'incident.created'
+  const eventName = payload?.security_mode
+    ? 'security.mode_changed'
+    : status === 'escalated'
+      ? 'incident.escalated'
+      : status === 'resolved'
+        ? 'incident.resolved'
+        : status === 'dismissed'
+          ? 'incident.dismissed'
+          : status === 'verifying'
+            ? 'incident.updated'
+            : 'incident.created'
   await fanOutSecurityEvent(eventName, payload ?? {})
 }

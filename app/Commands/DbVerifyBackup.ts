@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
@@ -40,16 +40,37 @@ export function verifyLatestSqliteBackup(backupDir = resolveBackupPaths().backup
     return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'Backup directory does not exist.' }
   }
 
-  const files = readdirSync(backupDir)
+  const entries = readdirSync(backupDir)
     .filter(name => name.endsWith('.sqlite'))
-    .sort()
-    .reverse()
-  const latest = files[0]
+    .map((name) => {
+      const fullPath = join(backupDir, name)
+      let mtimeMs = 0
+      try {
+        mtimeMs = statSync(fullPath).mtimeMs
+      }
+      catch {}
+      return {
+        name,
+        fullPath,
+        mtimeMs,
+        hasSha: existsSync(`${fullPath}.sha256`),
+      }
+    })
+    .sort((a, b) => {
+      // Prefer backups with a SHA-256 sidecar, then sort newest mtime first (tie-break lexicographically descending).
+      if (a.hasSha !== b.hasSha)
+        return a.hasSha ? -1 : 1
+      if (b.mtimeMs !== a.mtimeMs)
+        return b.mtimeMs - a.mtimeMs
+      return b.name.localeCompare(a.name)
+    })
+
+  const latest = entries[0]
   if (!latest) {
     return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'No .sqlite backups found.' }
   }
 
-  const fullPath = join(backupDir, latest)
+  const fullPath = latest.fullPath
   const shaPath = `${fullPath}.sha256`
   let sha256Match = false
   if (existsSync(shaPath)) {

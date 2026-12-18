@@ -226,6 +226,7 @@ declare global {
   const Websocket: typeof import('@stacksjs/defaults/app/Models/realtime/Websocket.ts')['default']
   const AuditIntegrityAndEnergy: typeof import('../../../app/Jobs/AuditIntegrityAndEnergy')['default']
   const CheckSecurityExpiries: typeof import('../../../app/Jobs/CheckSecurityExpiries')['default']
+  const MonitorLoneWorkerCheckIns: typeof import('../../../app/Jobs/MonitorLoneWorkerCheckIns')['default']
   const MonitorSecurityHeartbeats: typeof import('../../../app/Jobs/MonitorSecurityHeartbeats')['default']
   const PlanHerdMoves: typeof import('../../../app/Jobs/PlanHerdMoves')['default']
   const PurgeExpiredSecurityClips: typeof import('../../../app/Jobs/PurgeExpiredSecurityClips')['default']
