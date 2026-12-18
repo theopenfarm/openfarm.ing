@@ -2,6 +2,7 @@
 const nodePath = require('node:path')
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const phiRei = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/phi-rei-lockout.ts'))
 
 const title = 'Detections - Open Farming'
 const description = 'Everything the flights marked, and what you did about it.'
@@ -17,6 +18,10 @@ const requestedFarmId = board.requestedFarmIdFromUrl(detUrl)
 const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
 
 const all = farm ? await board.detectionsFor(farm.id) : []
+const nowMs = Date.now()
+const activeSprayLocks = farm
+  ? phiRei.listFieldSprayLockouts(farm.id).filter(l => Date.parse(l.phiExpiresAt) > nowMs || Date.parse(l.reiExpiresAt) > nowMs)
+  : []
 
 // Open work first, and the worst of it at the top: a dashboard that sorts by
 // date buries the one patch that needed spraying yesterday.
@@ -74,6 +79,41 @@ const detErr = detUrl.includes('e=notfound')
         @if (detErr)
           <p role="alert" class="console-banner console-banner-error">{{ detErr }}</p>
         @endif
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <div>
+              <h2 class="console-panel-title">Precision Treatment &amp; Regulatory Compliance</h2>
+              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">Live spray PHI/REI lockouts, German BienenschutzV B1-B4 bee rules, radiation inversion drift gates, and Phytobac wash-pad checks.</p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <a href="/playground/agronomy" class="console-chip console-chip-link">Agronomy Lab</a>
+              <a href="/api-docs" class="console-chip console-chip-link">Bee &amp; Copper Cap API</a>
+            </div>
+          </div>
+          <div class="mt-3 console-grid">
+            <article class="console-card">
+              <p class="console-card-label">Active PHI / REI Locks</p>
+              <p class="console-metric">{{ activeSprayLocks.length }}</p>
+              <p class="console-note">Parcels under statutory re-entry or harvest wait</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">BienenschutzV B1-B4</p>
+              <p class="console-metric text-[1.1rem]">Active</p>
+              <p class="console-note">Pyrethroid + azole B1 tank-mix escalation guard</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">Copper 7-Yr Cap</p>
+              <p class="console-metric text-[1.1rem]">28 kg/ha</p>
+              <p class="console-note">EU Reg. 2018/1981 via /api/agronomy/copper-cap</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">Wash-Pad WHG</p>
+              <p class="console-metric text-[1.1rem]">Phytobac</p>
+              <p class="console-note">Zero-discharge rinsate sizing via /api/agronomy/washpad</p>
+            </article>
+          </div>
+        </section>
 
         <div class="mt-4 console-panels console-panels-two">
           <section class="console-panel">

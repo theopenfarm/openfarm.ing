@@ -23,6 +23,7 @@ const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : 
 const groups = farm ? await caps.managedCapabilities(farm.id) : []
 const running = caps.activeCount(groups)
 const offered = caps.offeredCount(groups)
+const requestedCount = groups.reduce((acc, g) => acc + g.capabilities.filter(c => c.status === 'requested').length, 0)
 
 const fields = farm ? await board.fieldsFor(farm.id) : []
 const capOk = capUrl.includes('ok=active')
@@ -68,6 +69,38 @@ const capErr = capUrl.includes('e=field')
         @if (capErr)
           <p role="alert" class="console-banner console-banner-error">{{ capErr }}</p>
         @endif
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <div>
+              <h2 class="console-panel-title">Holding Capability &amp; Statutory Clamp Summary</h2>
+              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">Every marketed capability is synchronized from one catalog and gated by PflSchG §18, DueV nitrogen ceilings, and signed ISOXML exports.</p>
+            </div>
+            <a href="/docs/guide/dashboard" class="console-chip console-chip-link">Capability Guide</a>
+          </div>
+          <div class="mt-3 console-grid">
+            <article class="console-card">
+              <p class="console-card-label">Active / Offered</p>
+              <p class="console-metric">{{ running }}<span class="console-unit">/ {{ offered }}</span></p>
+              <p class="console-note">8 Detect · 8 Act · 5 Operate</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">Visit-Gated Requests</p>
+              <p class="console-metric">{{ requestedCount }}</p>
+              <p class="console-note">Awaiting route survey or license verification</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">PflSchG §18 Clamp</p>
+              <p class="console-metric text-[1.1rem]">Enforced</p>
+              <p class="console-note">Aerial spraying blocked without exemption ref</p>
+            </article>
+            <article class="console-card">
+              <p class="console-card-label">Tractor Prescriptions</p>
+              <p class="console-metric text-[1.1rem]">Ed25519</p>
+              <p class="console-note">Signed ISOXML TASKDATA.XML exports</p>
+            </article>
+          </div>
+        </section>
 
         @foreach (groups as group)
           <section class="mt-4 console-panel">
