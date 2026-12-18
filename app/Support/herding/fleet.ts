@@ -222,7 +222,7 @@ export function commandFleet(
     memory.braceHoldSeconds += dt
   else
     memory.braceHoldSeconds = 0
-  const maxBraceHoldSec = (animals.length <= 90 && (memory.driver.initialSpreadM ?? 0) > 220) ? 12 : Number.POSITIVE_INFINITY
+  const maxBraceHoldSec = Number.POSITIVE_INFINITY
   const braceHoldActive = wantBraceHold && memory.braceHoldSeconds < maxBraceHoldSec
 
   const driverCmd = command(

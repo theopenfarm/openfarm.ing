@@ -368,7 +368,7 @@
               <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;wind=6">{t:herdingPlayground.quickWind}</a>
               <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?seed={{ run.seed }}&amp;slope=-8">{t:herdingPlayground.quickDownhill}</a>
               <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?head=30&amp;species=horses&amp;formation=cluster">{t:herdingPlayground.quickHorses}</a>
-              <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?head=80&amp;fleet=1&amp;formation=scattered&amp;seed=412001">{t:herdingPlayground.quickBraceScattered}</a>
+              <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}?head=80&amp;fleet=1&amp;formation=scattered">{t:herdingPlayground.quickBraceScattered}</a>
             </div>
           </form>
         </details>

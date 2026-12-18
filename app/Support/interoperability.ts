@@ -149,6 +149,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/herding/{id}/complete': { post: { summary: 'Record move completion outcome' } },
       '/api/herding/{id}/reject': { post: { summary: 'Decline a planned herding move' } },
       '/api/herding/{id}/abort': { post: { summary: 'Abort an active or authorised herding move' } },
+      '/api/herding/{id}/audit': { get: { summary: 'Download TierSchG sec. 3 Stockmanship compliance audit JSON for a herding move' } },
       '/api/herding/register-export': { get: { summary: 'Export HI-Tier / VVVO livestock pasture movement register (CSV/JSON)' } },
       '/api/herding/{id}/welfare-report': { get: { summary: 'Export signed animal-welfare audit report for a herding move' } },
       '/api/account/onboarding': { post: { summary: 'Self-service 30-second holding creation for newly registered farmers' } },

@@ -101,13 +101,18 @@ describe('Wave B: physics, visibility-graph routing, footing, gusts, and MAVLink
     expect(gpx).toContain('</gpx>')
   })
 
-  test('previously timed-out corner_grazing seed and 80-head scattered Brace both arrive cleanly', () => {
+  test('previously timed-out corner_grazing & scattered seeds and 80-head scattered Brace all arrive cleanly', () => {
     const corner = playgroundRun('rotation', { formation: 'corner_grazing', seed: 20260712 })!
     expect(corner.status).toBe('arrived')
     expect(corner.arrived).toBe(40)
 
-    const brace80 = playgroundRun('rotation', { head: 80, fleet: true, formation: 'scattered', seed: 412001 })!
+    const scattered = playgroundRun('rotation', { formation: 'scattered', seed: 20260713 })!
+    expect(scattered.status).toBe('arrived')
+    expect(scattered.arrived).toBeGreaterThanOrEqual(38)
+
+    const brace80 = playgroundRun('rotation', { head: 80, fleet: true, formation: 'scattered' })!
     expect(brace80.status).toBe('arrived')
+    expect(brace80.arrived).toBe(80)
     expect(brace80.stockmanshipScore).toBeGreaterThanOrEqual(90)
   })
 })
