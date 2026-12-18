@@ -2396,7 +2396,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       // descent slap!). Once walking up to fetch, hold a calm working floor
       // (+10 to +12 m above minimum on standard envelopes) so cornered or
       // scattered pockets lift calmly without low-altitude visual stress.
-      const wideFetchCalmAltBonusM = ((memory.initialSpreadM ?? 0) > 220 && animals.length <= 60 && !memory.flightyMobDetected && distress.peak < 0.25 && !gatherPlan?.inCorner)
+      const wideFetchCalmAltBonusM = ((memory.initialSpreadM ?? 0) > 220 && animals.length <= 60 && !memory.flightyMobDetected && distress.peak < 0.28 && !gatherPlan?.inCorner)
         ? 4
         : (widePaddockGather ? 12 : 10)
       const compactStrayFetchAlt = (

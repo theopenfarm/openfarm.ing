@@ -30,6 +30,7 @@ import {
 import { clamp, pointInRing, vec } from './geometry'
 import { DEFAULT_MAP_DURATION_S, renderHerdMap, renderInstrumentTraces, renderTrace, sampleFrames } from './herdmap'
 import {
+  localizedAbortReason,
   localizedAnimalRole,
   localizedComplianceMetric,
   localizedFormation,
@@ -40,6 +41,7 @@ import {
   localizedReadingCopy,
   localizedScenario,
   localizedSpecies,
+  localizedTimelineMessage,
   localizedTourDefaultPitch,
   localizedTourStop,
   localizedTrack,
@@ -164,6 +166,8 @@ export interface PlaygroundLabState {
   skittishPct: number
   fleet: boolean
   seed: number
+  gateX: number
+  gateY: number
   customized: boolean
   formations: { value: AnimalFormation, label: string, current: boolean }[]
 }
@@ -283,14 +287,14 @@ const SCENARIO_TRACKS: readonly { id: string, title: string, summary: string, sl
   {
     id: 'core',
     title: 'Core pasture moves',
-    summary: 'Everyday grazing rotations, narrow gate pacing, road protection, and ewes with lambs.',
-    slugs: ['rotation', 'narrow-gate', 'road-hazard', 'shy-mob', 'gate-balk'],
+    summary: 'Everyday grazing rotations, narrow gate pacing, road protection, ewes with lambs, and habituated horses.',
+    slugs: ['rotation', 'narrow-gate', 'road-hazard', 'shy-mob', 'gate-balk', 'equine-habituated'],
   },
   {
     id: 'environment',
     title: 'Weather, terrain & fleet',
-    summary: 'Upwind acoustic carry, rain/fog squalls, rolling ridges with chained gates, downhill pacing, 3D power lines, and wide flank guard.',
-    slugs: ['upwind-gusts', 'weather-squall', 'downhill-slope', 'rolling-ridge-chain', 'powerline-canopy', 'noisy-tracker', 'two-drone-open-hill'],
+    summary: 'Upwind acoustic carry, rain/fog squalls, muddy gusty slopes, rolling ridges with chained gates, downhill pacing, 3D power lines, and wide flank guard.',
+    slugs: ['upwind-gusts', 'weather-squall', 'muddy-gusty-slope', 'downhill-slope', 'rolling-ridge-chain', 'powerline-canopy', 'noisy-tracker', 'two-drone-open-hill'],
   },
   {
     id: 'stockmanship',
@@ -301,8 +305,8 @@ const SCENARIO_TRACKS: readonly { id: string, title: string, summary: string, sl
   {
     id: 'safety',
     title: 'Brace, yields & refusals',
-    summary: 'Human/dog yields, corner-tucked lambing mobs, downhill Brace gathers, and safe stops under limits.',
-    slugs: ['human-and-dog', 'corner-pinned-ewes', 'brace-hill-gather', 'must-abort', 'closed-gate'],
+    summary: 'Human/dog yields, corner-tucked lambing mobs, downhill Brace gathers, battery/quiet-hour fail-safes, and safe stops under limits.',
+    slugs: ['human-and-dog', 'corner-pinned-ewes', 'brace-hill-gather', 'quiet-rth-failsafe', 'must-abort', 'closed-gate'],
   },
 ]
 
@@ -364,6 +368,7 @@ export interface RunAggregates {
   peakAgitated: number
   peakSplDb: number
   peakDroneSpeedMs: number
+  peakGateDensityPerM2: number
   closest: number
 }
 
@@ -423,6 +428,7 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
     peakAgitated: 0,
     peakSplDb: state.receivedSplDb,
     peakDroneSpeedMs: 0,
+    peakGateDensityPerM2: state.peakGateDensityPerM2,
     closest: state.closestApproachM,
   }
 
@@ -439,6 +445,7 @@ export function runScenario(world: World, target = FRAME_TARGET): ScenarioRun {
     aggregates.peakAgitated = Math.max(aggregates.peakAgitated, state.distress.ratio)
     aggregates.peakSplDb = Math.max(aggregates.peakSplDb, state.peakReceivedSplDb)
     aggregates.peakDroneSpeedMs = Math.max(aggregates.peakDroneSpeedMs, state.peakDroneSpeedMs)
+    aggregates.peakGateDensityPerM2 = Math.max(aggregates.peakGateDensityPerM2, state.peakGateDensityPerM2)
     aggregates.closest = Math.min(aggregates.closest, state.closestApproachM)
 
     if (++since >= stride) {
@@ -544,6 +551,10 @@ export interface PlaygroundRunOptions {
   skittishPct?: number
   /** Optional cooperative two-drone Brace mode override. */
   fleet?: boolean
+  /** Optional custom gate X coordinate (`0.2..0.8`). */
+  gateX?: number
+  /** Optional custom gate Y coordinate (`0.18..0.82`). */
+  gateY?: number
 }
 
 /** Parse and bound a visitor-supplied `?seed=` query parameter. */
@@ -567,7 +578,7 @@ export function parsePlaygroundFormation(raw: unknown): AnimalFormation | undefi
   return ALL_FORMATIONS.find(item => item === text)
 }
 
-function parseBoundedNumber(raw: unknown, min: number, max: number, integer = false): number | undefined {
+function parseBoundedNumber(raw: unknown, min: number, max: number, integer = false, decimals = 1): number | undefined {
   if (raw == null)
     return undefined
   const text = String(raw).trim()
@@ -577,7 +588,7 @@ function parseBoundedNumber(raw: unknown, min: number, max: number, integer = fa
   if (!Number.isFinite(num))
     return undefined
   const bounded = clamp(num, min, max)
-  return integer ? Math.round(bounded) : Number(bounded.toFixed(1))
+  return integer ? Math.round(bounded) : Number(bounded.toFixed(decimals))
 }
 
 /** Parse and strictly bound all Mission Lab query overrides from a request query object. */
@@ -628,6 +639,13 @@ export function parsePlaygroundOverrides(rawQuery: Record<string, unknown> | nul
       opts.fleet = false
   }
 
+  const gateX = parseBoundedNumber(rawQuery.gateX, 0.2, 0.8, false, 2)
+  if (gateX != null)
+    opts.gateX = gateX
+  const gateY = parseBoundedNumber(rawQuery.gateY, 0.18, 0.82, false, 2)
+  if (gateY != null)
+    opts.gateY = gateY
+
   return Object.keys(opts).length > 0 ? opts : undefined
 }
 
@@ -651,7 +669,7 @@ function buildScenarioGroups(activeSlug: string, locale: HerdingLocale): Scenari
 
   const toItem = (w: World): ScenarioPickerItem => {
     const species = w.species ?? 'cattle'
-    const expectedStop = w.slug === 'must-abort' || w.gateStatus === 'closed'
+    const expectedStop = w.slug === 'must-abort' || w.slug === 'quiet-rth-failsafe' || w.gateStatus === 'closed'
     const bits = [`${w.head} ${localizedSpecies(species, locale)}`]
     if (w.fleet)
       bits.push(tokens.twoDrones)
@@ -771,6 +789,8 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   const baseSlope = Number((baseWorld.terrainSlopeDeg ?? 0).toFixed(1))
   const baseSkittishPct = Math.round((baseWorld.skittish ?? 0) * 100)
   const baseFleet = Boolean(baseWorld.fleet)
+  const baseGateX = Number(baseWorld.gate.x.toFixed(2))
+  const baseGateY = Number(baseWorld.gate.y.toFixed(2))
 
   const activeHead = options?.head != null ? Math.round(clamp(options.head, 15, 130)) : baseWorld.head
   const activeProfile: PressureProfile = options?.profile ?? baseWorld.profile
@@ -779,6 +799,8 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   const activeSlopeDeg = options?.slopeDeg != null ? Number(clamp(options.slopeDeg, -10, 10).toFixed(1)) : baseSlope
   const activeSkittishPct = options?.skittishPct != null ? Math.round(clamp(options.skittishPct, 0, 35)) : baseSkittishPct
   const activeFleet = options?.fleet != null ? options.fleet : baseFleet
+  const activeGateX = options?.gateX != null ? Number(clamp(options.gateX, 0.2, 0.8).toFixed(2)) : baseGateX
+  const activeGateY = options?.gateY != null ? Number(clamp(options.gateY, 0.18, 0.82).toFixed(2)) : baseGateY
 
   const isCustom = (customSeed != null && customSeed !== baseWorld.seed)
     || formation !== defaultFormation
@@ -789,6 +811,8 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     || Math.abs(activeSlopeDeg - baseSlope) > 0.05
     || activeSkittishPct !== baseSkittishPct
     || activeFleet !== baseFleet
+    || Math.abs(activeGateX - baseGateX) > 0.015
+    || Math.abs(activeGateY - baseGateY) > 0.015
 
   const baseCacheKey = `${locale}:${slug}`
   if (!isCustom) {
@@ -798,7 +822,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   }
 
   const simKey = isCustom
-    ? `${slug}:${activeSeed}:${formation}:${activeHead}:${activeProfile}:${activeSpecies}:${activeWindMs}:${activeSlopeDeg}:${activeSkittishPct}:${activeFleet ? 1 : 0}`
+    ? `${slug}:${activeSeed}:${formation}:${activeHead}:${activeProfile}:${activeSpecies}:${activeWindMs}:${activeSlopeDeg}:${activeSkittishPct}:${activeFleet ? 1 : 0}:${activeGateX}:${activeGateY}`
     : slug
   const customKey = isCustom ? `${locale}:${simKey}` : ''
 
@@ -833,6 +857,9 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
         terrainSlopeDeg: activeSlopeDeg !== 0 ? activeSlopeDeg : undefined,
         skittish: activeSkittishPct > 0 ? activeSkittishPct / 100 : undefined,
         fleet: activeFleet || undefined,
+        gate: (Math.abs(activeGateX - baseGateX) > 0.015 || Math.abs(activeGateY - baseGateY) > 0.015)
+          ? vec(activeGateX, activeGateY)
+          : baseWorld.gate,
       }
     : {
         ...baseWorld,
@@ -844,7 +871,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   const { frames, last, aggregates, timeline, entries, telemetry } = getOrRunSim(simKey, world)
   const sampled = sampleFrames(frames, FRAME_TARGET)
 
-  const { peakSpeed, sustainedPeakSpeed, peakAltitude, peakDistress, sustainedPeakDistress, peakAgitated, peakSplDb, peakDroneSpeedMs, closest } = aggregates
+  const { peakSpeed, sustainedPeakSpeed, peakAltitude, peakDistress, sustainedPeakDistress, peakAgitated, peakSplDb, peakDroneSpeedMs, peakGateDensityPerM2, closest } = aggregates
 
   const arrived = last.animals.filter(animal => pointInRing(vec(animal.x, animal.y), world.toBlock)).length
 
@@ -946,6 +973,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
       observedFlightZoneM: last.memory.observedFlightZoneM,
       peakDistress: Number(peakDistress.toFixed(3)),
       sustainedPeakDistress: Number(sustainedPeakDistress.toFixed(3)),
+      peakGateDensityPerM2: Number(peakGateDensityPerM2.toFixed(3)),
       stragglers: last.stragglers,
       arrived,
       abortReason: last.abort?.reason ?? '',
@@ -1083,7 +1111,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     kind: entry.kind,
     maneuver: entry.maneuver,
     maneuverLabel: localizedManeuver(entry.maneuver, MANEUVER_LABELS[entry.maneuver] ?? entry.maneuver, locale),
-    message: entry.message,
+    message: localizedTimelineMessage(entry, locale),
     altitudeM: entry.altitudeM,
     receivedSplDb: entry.receivedSplDb,
     mobSpeedMs: entry.mobSpeedMs,
@@ -1094,7 +1122,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     .map(e => ({
       fraction: clamp(e.tick / totalTicks, 0, 1),
       kind: e.kind as 'ease_off' | 'human_yield' | 'abort',
-      label: `${e.timestamp} ${e.message}`,
+      label: `${e.timestamp} ${localizedTimelineMessage(e, locale)}`,
     }))
 
   const maneuverMap = new Map<string, number>()
@@ -1160,12 +1188,12 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   )
 
   const diagrams: PlaygroundDiagrams = {
-    controlLoop: renderControlLoopDiagram(),
-    verticalPressure: renderVerticalPressureDiagram(envelope, peakAltitude, peakSplDb),
-    acousticBudget: renderAcousticBudgetDiagram(activeSpecies, envelope, peakSplDb),
-    braceGeometry: renderBraceGeometryDiagram(),
-    safetyLadder: renderSafetyLadderDiagram(envelope, last.status, last.memory.easeOffs, peakAltitude),
-    scoreGauge: renderScoreGauge(report.stockmanshipScore, last.status),
+    controlLoop: renderControlLoopDiagram(undefined, locale),
+    verticalPressure: renderVerticalPressureDiagram(envelope, peakAltitude, peakSplDb, undefined, locale),
+    acousticBudget: renderAcousticBudgetDiagram(activeSpecies, envelope, peakSplDb, undefined, locale),
+    braceGeometry: renderBraceGeometryDiagram(undefined, locale),
+    safetyLadder: renderSafetyLadderDiagram(envelope, last.status, last.memory.easeOffs, peakAltitude, undefined, locale),
+    scoreGauge: renderScoreGauge(report.stockmanshipScore, last.status, locale),
   }
 
   // Compact columnar telemetry frame encoding (~55% smaller than verbose JSON objects).
@@ -1273,7 +1301,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     envelope,
     status: last.status,
     verdict,
-    abortReason: last.abort?.reason ?? '',
+    abortReason: localizedAbortReason(last.abort?.kind ?? '', last.abort?.reason ?? '', locale),
     map: renderHerdMap(sampled, world, {
       title: `${world.name}: ${world.head} ${localizedSpecies(activeSpecies, locale)}, ${envelope.minStandoffM} m`,
       durationSeconds,
@@ -1364,6 +1392,8 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
       skittishPct: activeSkittishPct,
       fleet: activeFleet,
       seed: activeSeed,
+      gateX: activeGateX,
+      gateY: activeGateY,
       customized: isCustom,
       formations: ALL_FORMATIONS.map(item => ({
         value: item,

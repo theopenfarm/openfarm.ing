@@ -172,6 +172,33 @@ export function combineTwoSplDb(aDb: number, bDb: number): number {
 }
 
 /**
+ * 3D multirotor elevation directivity adjustment (dB).
+ *
+ * Multirotor downwash and blade-vortex harmonics radiate ~2.5 to 4 dB louder
+ * directly underneath the rotor disk (steep elevation > 60 deg) than along a
+ * shallow rear-quarter stockdog slant (25 to 45 deg).
+ */
+export function directivityAdjustmentDb(groundDistM: number, altitudeM: number): number {
+  const safeGround = Math.max(groundDistM, 0.5)
+  const safeAlt = Math.max(altitudeM, 0)
+  const elevDeg = (Math.atan2(safeAlt, safeGround) * 180) / Math.PI
+  if (elevDeg <= 55)
+    return 0
+  return Number(clamp(((elevDeg - 55) / 35) * 3.5, 0, 3.5).toFixed(2))
+}
+
+/**
+ * Acoustic Doppler pitch shift ratio for an aircraft closing at `closingSpeedMs`
+ * (+ toward animal, - retreating away). Approaching rotors shift higher in pitch,
+ * toward livestock peak auditory sensitivity (4 to 10 kHz).
+ */
+export function dopplerPitchFactor(closingSpeedMs: number): number {
+  const speedOfSoundMs = 343
+  const bounded = clamp(closingSpeedMs, -15, 15)
+  return Number((speedOfSoundMs / (speedOfSoundMs - bounded)).toFixed(4))
+}
+
+/**
  * Livestock-weighted perceived loudness (dB(Livestock)) adjusting for species
  * high-frequency sensitivity and ambient wind-rustle masking.
  */

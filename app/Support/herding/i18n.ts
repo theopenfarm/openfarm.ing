@@ -1,14 +1,11 @@
 /**
  * Multilingual copy tables (EN / DE / NL) for server-generated herding
  * playground runs, TierSchG §3 compliance checks, veterinary flags, 4-lane
- * instrument traces, and SVG cartographic labels.
- *
- * Kept alongside the simulator so `playgroundRun(slug, options, locale)` stays
- * deterministic and self-contained across unit tests and SSR routes while
- * reusing the exact same cached simulation frames across all three locales.
+ * instrument traces, black-box timeline logs, abort reasons, and SVG labels.
  */
 
 import type { LivestockSpecies, PressureProfile } from './envelope'
+import type { FlightLogEntry } from './recorder'
 import type { AnimalFormation } from './sim'
 import type { HealthFlag } from './welfare-report'
 
@@ -32,63 +29,63 @@ const SCENARIO_COPY: Record<'de' | 'nl', Record<string, LocalizedScenarioCopy>> 
   de: {
     'rotation': {
       name: 'Der Umtrieb',
-      brief: 'Der taegliche Auftrag. Vierzig Tiere werden von einer abgegrasten Parzelle durch ein Tor auf frischen Aufwuchs gefuehrt, langsam, leise und ohne Hindernisse.',
+      brief: 'Der tägliche Auftrag. Vierzig Tiere werden von einer abgegrasten Parzelle durch ein Tor auf frischen Aufwuchs geführt, langsam, leise und ohne Hindernisse.',
     },
     'narrow-gate': {
       name: 'Das enge Tor',
-      brief: 'Siebzig Tiere ziehen durch eine schmale Zaunoeffnung. Das Luftfahrzeug dosiert den Nachschub, damit sich am Pfosten nichts staut, und bleibt bis zum Schluss hinter der Nachhut.',
+      brief: 'Siebzig Tiere ziehen durch eine schmale Zaunöffnung. Das Luftfahrzeug dosiert den Nachschub, damit sich am Pfosten nichts staut, und bleibt bis zum Schluss hinter der Nachhut.',
     },
     'road-hazard': {
-      name: 'Die Strasse am Vorgewende',
-      brief: 'Entlang der Oberkante beider Parzellen verlaeuft eine oeffentliche Strasse und im Zielblock liegt eine nasse Senke. Der Korridor weicht beiden aus und die Drohne sichert die Strassenflanke.',
+      name: 'Die Straße am Vorgewende',
+      brief: 'Entlang der Oberkante beider Parzellen verläuft eine öffentliche Straße und im Zielblock liegt eine nasse Senke. Der Korridor weicht beiden aus und die Drohne sichert die Straßenflanke.',
     },
     'shy-mob': {
-      name: 'Mutterschafe mit Laemmern',
-      brief: 'Eng gebundene Mutter-Lamm-Paare, die keinen Druck vertragen. Das scheue Profil haelt 47 dB(A) Obergrenze, fliegt unter 1,1 m/s, haelt Zusatzhoehe und wartet auf jedes Lamm.',
+      name: 'Mutterschafe mit Lämmern',
+      brief: 'Eng gebundene Mutter-Lamm-Paare, die keinen Druck vertragen. Das scheue Profil hält 47 dB(A) Obergrenze, fliegt unter 1,1 m/s, hält Zusatzhöhe und wartet auf jedes Lamm.',
     },
     'spooked': {
       name: 'Ein Tier scheut',
-      brief: 'Eine gewoehnliche Herde mit schreckhaften Einzeltieren, die ausbrechen und Nachbarn anstecken. Die Drohne stoppt sofort, steigt leise im Schallbudget, laesst Ruhe einkehren und beendet den Umtrieb.',
+      brief: 'Eine gewöhnliche Herde mit schreckhaften Einzeltieren, die ausbrechen und Nachbarn anstecken. Die Drohne stoppt sofort, steigt leise im Schallbudget, lässt Ruhe einkehren und beendet den Umtrieb.',
     },
     'must-abort': {
       name: 'Der Umtrieb, der abbrechen muss',
-      brief: 'Eine scheue Herde aus 130 Tieren mit 30 Prozent schreckhaften Tieren und dem einzigen Tor direkt an einer Strasse. Statt die Tiere zu draengen, erschoepft der Regler sein Stressbudget und zieht sich leise zurueck.',
+      brief: 'Eine scheue Herde aus 130 Tieren mit 30 Prozent schreckhaften Tieren und dem einzigen Tor direkt an einer Straße. Statt die Tiere zu drängen, erschöpft der Regler sein Stressbudget und zieht sich leise zurück.',
     },
     'upwind-gusts': {
-      name: 'Rueckenwind auf eine scheue Herde',
-      brief: 'Ein Westwind mit 5,5 m/s traegt den Rotorschall direkt in eine scheue Herde. Der Regler vergroessert den Abstand selbststaendig, drosselt die Fluggeschwindigkeit und fuehrt alle ruhig durchs Tor.',
+      name: 'Rückenwind auf eine scheue Herde',
+      brief: 'Ein Westwind mit 5,5 m/s trägt den Rotorschall direkt in eine scheue Herde. Der Regler vergrößert den Abstand selbstständig, drosselt die Fluggeschwindigkeit und führt alle ruhig durchs Tor.',
     },
     'defensive-cow': {
       name: 'Wehrhafte Kuh geht auf die Drohne zu',
-      brief: 'Zwei schuetzende Kuehe drehen sich um und gehen direkt auf die Drohne zu. Der Regler erkennt die Annaeherung sofort, weicht seitlich aus und steigt leise ohne den Mindestabstand zu verletzen.',
+      brief: 'Zwei schützende Kühe drehen sich um und gehen direkt auf die Drohne zu. Der Regler erkennt die Annäherung sofort, weicht seitlich aus und steigt leise ohne den Mindestabstand zu verletzen.',
     },
     'lame-straggler': {
-      name: 'Ein lahmes Tier bleibt zurueck',
-      brief: 'Eine Kuh steht still und verlaesst den alten Schlag nicht. Der Regler erkennt sie als immobil, fuehrt die uebrige Herde ruhig hinueber ohne sie zu draengen und meldet ihre genaue Position.',
+      name: 'Ein lahmes Tier bleibt zurück',
+      brief: 'Eine Kuh steht still und verlässt den alten Schlag nicht. Der Regler erkennt sie als immobil, führt die übrige Herde ruhig hinüber ohne sie zu drängen und meldet ihre genaue Position.',
     },
     'collective-startle': {
-      name: 'Ploetzlicher Schreck mitten im Umtrieb',
-      brief: 'Ein externer Reiz schreckt die gesamte Herde gleichzeitig auf. Weil die Belastung absolute Tempo- und Beschleunigungsspitzen prueft, friert die Drohne sofort ein und wartet bis alle wieder ruhig sind.',
+      name: 'Plötzlicher Schreck mitten im Umtrieb',
+      brief: 'Ein externer Reiz schreckt die gesamte Herde gleichzeitig auf. Weil die Belastung absolute Tempo- und Beschleunigungsspitzen prüft, friert die Drohne sofort ein und wartet bis alle wieder ruhig sind.',
     },
     'noisy-tracker': {
       name: 'Verrauschte Erkennung mit Aussetzern',
-      brief: 'Realistisches 1,2 m Detektorrauschen und 8 Prozent kurze Aussetzer hinter Baeumen. Der Kalman-Filter glaettet Spuren, ueberbrueckt Verdeckungen und vergroessert die Sicherheitszone ohne Fehlalarm.',
+      brief: 'Realistisches 1,2 m Detektorrauschen und 8 Prozent kurze Aussetzer hinter Bäumen. Der Kalman-Filter glättet Spuren, überbrückt Verdeckungen und vergrößert die Sicherheitszone ohne Fehlalarm.',
     },
     'downhill-slope': {
       name: 'Bergab auf frische Weide',
-      brief: 'Neun Grad Gefaelle zum Tor, bei dem die Schwerkraft schwere Rinder beschleunigt. Der Regler vergroessert den Abstand und begrenzt das Tempo automatisch, damit niemand ins Traben geraet.',
+      brief: 'Neun Grad Gefälle zum Tor, bei dem die Schwerkraft schwere Rinder beschleunigt. Der Regler vergrößert den Abstand und begrenzt das Tempo automatisch, damit niemand ins Traben gerät.',
     },
     'human-and-dog': {
       name: 'Mensch und Hund betreten die Weide',
-      brief: 'Mitten im Umtrieb betreten Landwirt und Huetehund die Flaeche. Die Drohne schaltet den Lautsprecher sofort stumm, steigt in die Sicherheitswarteposition und arbeitet erst weiter, wenn beide weg sind.',
+      brief: 'Mitten im Umtrieb betreten Landwirt und Hütehund die Fläche. Die Drohne schaltet den Lautsprecher sofort stumm, steigt in die Sicherheitswarteposition und arbeitet erst weiter, wenn beide weg sind.',
     },
     'gate-balk': {
-      name: 'Zoegernde Herde stockt am schmalen Tor',
-      brief: 'Die Tiere verharren nervoes vor einer ungewohnten schmalen Oeffnung. Statt den Abstand zu unterschreiten, fliegt die Drohne einen sanften Blickfang-Bogen und pausiert, sobald die ersten Tiere durchtreten.',
+      name: 'Zögernde Herde stockt am schmalen Tor',
+      brief: 'Die Tiere verharren nervös vor einer ungewohnten schmalen Öffnung. Statt den Abstand zu unterschreiten, fliegt die Drohne einen sanften Blickfang-Bogen und pausiert, sobald die ersten Tiere durchtreten.',
     },
     'two-drone-open-hill': {
       name: 'Zwei-Drohnen-Flankenschutz',
-      brief: '130 Tiere ueber eine weite Weide mit einer Treibdrohne hinten und einer hohen Flankenschutzdrohne, die sich ein Schallbudget und einen breiten offenen Fluchtkegel teilen.',
+      brief: '130 Tiere über eine weite Weide mit einer Treibdrohne hinten und einer hohen Flankenschutzdrohne, die sich ein Schallbudget und einen breiten offenen Fluchtkegel teilen.',
     },
     'closed-gate': {
       name: 'Abbruch bei geschlossenem Tor',
@@ -96,31 +93,43 @@ const SCENARIO_COPY: Record<'de' | 'nl', Record<string, LocalizedScenarioCopy>> 
     },
     'powerline-canopy': {
       name: 'Freileitung und hohe Baumkrone',
-      brief: 'Eine 22 m hohe Stromleitung quert den hinteren Schlag und eine alte Eiche steht neben dem Anflug. Der Regler umfliegt alle 3D-Luftraumhindernisse und fuehrt die Herde ruhig hinueber.',
+      brief: 'Eine 22 m hohe Stromleitung quert den hinteren Schlag und eine alte Eiche steht neben dem Anflug. Der Regler umfliegt alle 3D-Luftraumhindernisse und führt die Herde ruhig hinüber.',
     },
     'stray-pockets': {
       name: 'Verstreute Kleingruppen',
-      brief: 'Vier Tiere grasen in der hinteren Ecke und ein Nachzuegler steht an der unteren Flanke. Wie ein Huetehund holt der Regler jede Gruppe weit ausholend ab und fuehrt alle geschlossen durchs Tor.',
+      brief: 'Vier Tiere grasen in der hinteren Ecke und ein Nachzügler steht an der unteren Flanke. Wie ein Hütehund holt der Regler jede Gruppe weit ausholend ab und führt alle geschlossen durchs Tor.',
     },
     'breakaway-sprinters': {
       name: 'Ausbrecher an der Flanke',
-      brief: 'Drei eigensinnige Tiere versuchen mitten im Umtrieb an der Nordflanke abzudrehen. Der Regler erkennt ihre Schulterbeschleunigung frueh, berechnet ihren Weg voraus und lenkt sie sanft zurueck.',
+      brief: 'Drei eigensinnige Tiere versuchen mitten im Umtrieb an der Nordflanke abzudrehen. Der Regler erkennt ihre Schulterbeschleunigung früh, berechnet ihren Weg voraus und lenkt sie sanft zurück.',
     },
     'corner-pinned-ewes': {
       name: 'In der Ecke stehende Mutterschafe',
-      brief: 'Sechs Mutterschafe mit Laemmern stehen tief in der Nordwestecke. Statt sie gegen den Zaun zu druecken, loest der Regler sie sanft aus der Ecke und wartet auf jedes Lamm.',
+      brief: 'Sechs Mutterschafe mit Lämmern stehen tief in der Nordwestecke. Statt sie gegen den Zaun zu drücken, löst der Regler sie sanft aus der Ecke und wartet auf jedes Lamm.',
     },
     'brace-hill-gather': {
       name: 'Zwei-Drohnen-Brace am Hang',
-      brief: '110 Tiere am Gefaelle mit zwei abgesprengten Flankengruppen im kooperativen Brace-Modus. Der Wingman holt seine Gruppe ein, uebernimmt die Hangbremse und wahrt stets den 120-Grad-Fluchtkegel.',
+      brief: '110 Tiere am Gefälle mit zwei abgesprengten Flankengruppen im kooperativen Brace-Modus. Der Wingman holt seine Gruppe ein, übernimmt die Hangbremse und wahrt stets den 120-Grad-Fluchtkegel.',
     },
     'weather-squall': {
-      name: 'Regenboee und Nebel',
-      brief: '46 Rinder bei anhaltendem Regen (5 mm/h), 420 m Sichtweite, 35 C Thermik und 4,5 m/s Seitenwind. Die Wetterkopplung erhoeht die Sicherheitsreserve automatisch und drosselt das Anflugtempo.',
+      name: 'Regenböe und Nebel',
+      brief: '46 Rinder bei anhaltendem Regen (5 mm/h), 420 m Sichtweite, 35 C Thermik und 4,5 m/s Seitenwind. Die Wetterkopplung erhöht die Sicherheitsreserve automatisch und drosselt das Anflugtempo.',
     },
     'rolling-ridge-chain': {
-      name: 'Huegelkamm und zwei Tore in Folge',
-      brief: '44 Rinder ueberqueren einen 10 m hohen Weidekamm durch einen Zwischentrieb und zwei hintereinanderliegende Tore. Der Regler folgt dem Gelaendeprofil ueber Grund und taktet beide Tore nacheinander.',
+      name: 'Hügelkamm und zwei Tore in Folge',
+      brief: '44 Rinder überqueren einen 10 m hohen Weidekamm durch einen Zwischentrieb und zwei hintereinanderliegende Tore. Der Regler folgt dem Geländeprofil über Grund und taktet beide Tore nacheinander.',
+    },
+    'equine-habituated': {
+      name: 'Gewöhnte Pferdeherde (44 dB)',
+      brief: 'Dreißig drohnengewöhnte Pferde unter dem strengen 44-dB(A)-Schalldeckel und 1,95-facher Fluchtdistanz. Die Drohne arbeitet hoch, leise und mit großem Abstand ohne jemals Eile auszulösen.',
+    },
+    'muddy-gusty-slope': {
+      name: 'Aufgeweichter Boden & Windböen',
+      brief: 'Vierzig Rinder auf nassem, schlammigem Boden unter stochastischen Ornstein-Uhlenbeck-Windböen. Der Regler drosselt das Schrittmaß gegen Ausrutschen und hält stille Schallreserve.',
+    },
+    'quiet-rth-failsafe': {
+      name: 'Leise RTH-Rückkehr bei Akkureserve',
+      brief: 'Die Drohne startet mit geringer Restladung und erreicht unterwegs ihre windkorrigierte RTH-Reserve. Statt über die Herde heimzufliegen, stoppt sie sauber und kehrt weiträumig leise zum Dock zurück.',
     },
   },
   nl: {
@@ -206,7 +215,7 @@ const SCENARIO_COPY: Record<'de' | 'nl', Record<string, LocalizedScenarioCopy>> 
     },
     'brace-hill-gather': {
       name: 'Twee-drones Brace op helling',
-      brief: '110 dieren op een afdalende helling met twee losse flankgroepen in cooperatieve Brace-modus. De wingman haalt zijn flankgroep op, remt de afdaling en behoudt de 120-graden vluchtkegel.',
+      brief: '110 dieren op een afdalende helling met twee losse flankgroepen in coöperatieve Brace-modus. De wingman haalt zijn flankgroep op, remt de afdaling en behoudt de 120-graden vluchtkegel.',
     },
     'weather-squall': {
       name: 'Regenbui en mist',
@@ -216,40 +225,52 @@ const SCENARIO_COPY: Record<'de' | 'nl', Record<string, LocalizedScenarioCopy>> 
       name: 'Heuvelrug en twee gekoppelde hekken',
       brief: '44 runderen steken een 10 m hoge grasrug over via een tussenperceel en twee gekoppelde hekken. De regelaar volgt het hoogteprofiel boven grond en doseert elk hek na elkaar.',
     },
+    'equine-habituated': {
+      name: 'Gewende paardenkudde (44 dB)',
+      brief: 'Dertig aan drones gewende paarden onder het strikte 44-dB(A)-plafond en 1,95x vluchtafstand. De drone werkt hoog, stil en ruim zonder ooit haast op te wekken.',
+    },
+    'muddy-gusty-slope': {
+      name: 'Modderige grond & windvlagen',
+      brief: 'Veertig runderen op natte, modderige bodem onder stochastische Ornstein-Uhlenbeck-windvlagen. De regelaar tempert het looptempo tegen uitglijden en behoudt ruime geluidsmarge.',
+    },
+    'quiet-rth-failsafe': {
+      name: 'Stille RTH-terugkeer op accureserve',
+      brief: 'De drone start met beperkte acculading en bereikt onderweg zijn windgecorrigeerde RTH-reserve. In plaats van over de koppel terug te vliegen, stopt hij netjes en keert ruim om het vee terug.',
+    },
   },
 }
 
 const TRACK_COPY: Record<'de' | 'nl', Record<string, { title: string, summary: string }>> = {
   de: {
     core: {
-      title: 'Alltaegliche Weideumtriebe',
-      summary: 'Taegliche Umtriebe, enge Tore, Strassenschutz und Mutterschafe mit Laemmern.',
+      title: 'Alltägliche Weideumtriebe',
+      summary: 'Tägliche Umtriebe, enge Tore, Straßenschutz, Mutterschafe mit Lämmern und Pferde.',
     },
     environment: {
-      title: 'Wetter, Gelaende & Flotte',
-      summary: 'Rueckenwind-Schall, Regen und Nebel, Huegelkaemme mit Doppeltoren, Gefaelle, Freileitungen und Flankenschutz.',
+      title: 'Wetter, Gelände & Flotte',
+      summary: 'Rückenwind-Schall, Regen und Nebel, aufgeweichte Böden mit Böen, Hügelkämme mit Doppeltoren, Gefälle, Freileitungen und Flankenschutz.',
     },
     stockmanship: {
       title: 'Tierverhalten & Stress',
-      summary: 'Schreckhafte Tiere, wehrhafte Kuehe, lahme Tiere, Schreckreize, verstreute Gruppen und Ausbrecher.',
+      summary: 'Schreckhafte Tiere, wehrhafte Kühe, lahme Tiere, Schreckreize, verstreute Gruppen und Ausbrecher.',
     },
     safety: {
-      title: 'Brace, Ausweichen & Abbrueche',
-      summary: 'Vorrang fuer Mensch und Hund, Ecken-Loesen bei Laemmern, Hang-Brace und sichere Abbrueche.',
+      title: 'Brace, Ausweichen & Abbrüche',
+      summary: 'Vorrang für Mensch und Hund, Ecken-Lösen bei Lämmern, Hang-Brace, stille RTH-Rückkehr und sichere Abbrüche.',
     },
     more: {
       title: 'Weitere Szenarien',
-      summary: 'Zusaetzliche Prueffaelle aus der Szenario-Sammlung.',
+      summary: 'Zusätzliche Prüffälle aus der Szenario-Sammlung.',
     },
   },
   nl: {
     core: {
       title: 'Dagelijkse weideverplaatsingen',
-      summary: 'Reguliere omweiding, smalle hekken, wegbescherming en ooien met lammeren.',
+      summary: 'Reguliere omweiding, smalle hekken, wegbescherming, ooien met lammeren en paarden.',
     },
     environment: {
       title: 'Weer, terrein & vloot',
-      summary: 'Bovenwindse geluidsdracht, regen en mist, heuvelruggen met dubbele hekken, hellingen, luchtlijnen en flankbewaking.',
+      summary: 'Bovenwindse geluidsdracht, regen en mist, modderige grond met windvlagen, heuvelruggen met dubbele hekken, hellingen en luchtlijnen.',
     },
     stockmanship: {
       title: 'Veehouderschap & stress',
@@ -257,10 +278,10 @@ const TRACK_COPY: Record<'de' | 'nl', Record<string, { title: string, summary: s
     },
     safety: {
       title: 'Brace, voorrang & veilige stops',
-      summary: 'Voorrang voor mens en hond, hoek-losmaken met lammeren, helling-Brace en veilige stops onder grenzen.',
+      summary: 'Voorrang voor mens en hond, hoek-losmaken met lammeren, helling-Brace, stille RTH en veilige stops onder grenzen.',
     },
     more: {
-      title: 'Aanvullende scenarios',
+      title: 'Aanvullende scenario\'s',
       summary: 'Extra testgevallen uit het scenarioregister.',
     },
   },
@@ -268,23 +289,23 @@ const TRACK_COPY: Record<'de' | 'nl', Record<string, { title: string, summary: s
 
 const TOUR_COPY: Record<'de' | 'nl', { defaultPitch: string, stops: Record<string, { label: string, pitch: string }> }> = {
   de: {
-    defaultPitch: 'Vier Referenzlaeufe belegen ruhige Fuehrung, Gefahrenvermeidung, Zwei-Drohnen-Koordination und sicheren Abbruch.',
+    defaultPitch: 'Vier Referenzläufe belegen ruhige Führung, Gefahrenvermeidung, Zwei-Drohnen-Koordination und sicheren Abbruch.',
     stops: {
       'rotation': {
-        label: '1. Taeglicher Umtrieb',
-        pitch: '40 Rinder wechseln ohne Nachlassen, mit grosser Schallreserve und vollstaendigem Tierwohl-Nachweis auf frische Weide.',
+        label: '1. Täglicher Umtrieb',
+        pitch: '40 Rinder wechseln ohne Nachlassen, mit großer Schallreserve und vollständigem Tierwohl-Nachweis auf frische Weide.',
       },
       'road-hazard': {
-        label: '2. Strassen- & Senkenschutz',
-        pitch: 'Der Korridor umgeht beide Gefahrenzonen, waehrend die Drohne die Strassenflanke sichert.',
+        label: '2. Straßen- & Senkenschutz',
+        pitch: 'Der Korridor umgeht beide Gefahrenzonen, während die Drohne die Straßenflanke sichert.',
       },
       'brace-hill-gather': {
         label: '3. Zwei-Drohnen-Brace',
-        pitch: '110 Tiere am Gefaelle mit zwei Flankengruppen, gemeinsamem Schallbudget und 240-Grad-Fluchtkegel.',
+        pitch: '110 Tiere am Gefälle mit zwei Flankengruppen, gemeinsamem Schallbudget und 240-Grad-Fluchtkegel.',
       },
       'must-abort': {
         label: '4. Sicherer Abbruch',
-        pitch: 'Ein riskanter Umtrieb an einer oeffentlichen Strasse erschoepft das Stressbudget und uebergibt an den Menschen.',
+        pitch: 'Ein riskanter Umtrieb an einer öffentlichen Straße erschöpft das Stressbudget und übergibt an den Menschen.',
       },
     },
   },
@@ -332,27 +353,27 @@ const FORMATION_COPY: Record<'de' | 'nl', Record<AnimalFormation, string>> = {
 
 const MANEUVER_COPY: Record<'de' | 'nl', Record<string, string>> = {
   de: {
-    acclimate_hold: 'Eingewoehnungs-Halteposition',
-    outrun_cast: 'Weiter Aussenbogen (Outrun)',
+    acclimate_hold: 'Eingewöhnungs-Halteposition',
+    outrun_cast: 'Weiter Außenbogen (Outrun)',
     lift_pause: 'Ruhige Lift-Pause am Scheitelpunkt',
-    fetch_strays: 'Nachzuegler zur Herde holen',
-    peel_corner: 'Sanftes Loesen aus der Ecke',
-    head_breakaway: 'Fruehes Abfangen von Ausbrechern',
+    fetch_strays: 'Nachzügler zur Herde holen',
+    peel_corner: 'Sanftes Lösen aus der Ecke',
+    head_breakaway: 'Frühes Abfangen von Ausbrechern',
     flank_wear: 'Ausgleichender Flankenbogen',
     balance_drive: 'Ruhiges Balancetreiben',
     gate_post_guard: 'Torpfosten-Flankenschutz',
-    gate_funnel: 'Dosierte Torfuehrung',
+    gate_funnel: 'Dosierte Torführung',
     balk_sweep: 'Sanfter Blickfang-Bogen am Tor',
     lie_down_reward: 'Belohnungspause (Ablegen)',
     maternal_pace: 'Mutter-Jungtier-Sammelpause',
-    road_intercept: 'Strassenflanken-Absicherung',
+    road_intercept: 'Straßenflanken-Absicherung',
     yield_climb: 'Leiser Druckentlastungs-Steigflug',
     settle_hold: 'Beruhigungs-Halteposition',
     human_yield: 'Sicherheitsvorrang Mensch / Hund',
     perception_hold: 'Sicht- und Sensor-Warteposition',
     brace_hold: 'Brace-Hauptherden-Sicherung',
     arrived: 'Sauber angekommen',
-    abort: 'Sicherer Rueckzug (Abbruch)',
+    abort: 'Sicherer Rückzug (Abbruch)',
   },
   nl: {
     acclimate_hold: 'Gewennings-wachtpositie',
@@ -393,7 +414,7 @@ const PROFILE_COPY: Record<HerdingLocale, Record<PressureProfile, string>> = {
 
 const HAZARD_LABELS: Record<'de' | 'nl', Record<string, string>> = {
   de: {
-    'Public road': 'Oeffentliche Strasse',
+    'Public road': 'Öffentliche Straße',
     'Wet hollow': 'Nasse Senke',
     'Wet bog': 'Feuchtmoor',
   },
@@ -454,6 +475,84 @@ export function localizedHazardLabel(label: string, locale: HerdingLocale): stri
   return HAZARD_LABELS[locale][label] ?? label
 }
 
+export function localizedAbortReason(kind: string, fallback: string, locale: HerdingLocale): string {
+  if (locale === 'en' || !fallback)
+    return fallback
+  const map: Record<'de' | 'nl', Record<string, string>> = {
+    de: {
+      gate_closed: 'Das Tor zwischen den Parzellen ist geschlossen; sofortiger Stopp vor jedem Druckaufbau.',
+      stress_budget: 'Die Herde musste zu oft entlastet werden; das Stressbudget ist ausgeschöpft und die Drohne zieht sich leise zurück.',
+      battery: 'Windkorrigierte RTH-Akkureserve erreicht; leiser Rückflug zum Dock außerhalb der Herde.',
+      battery_rth: 'Windkorrigierte RTH-Akkureserve erreicht; leiser Rückflug zum Dock außerhalb der Herde.',
+      quiet_hours: 'Nacht- oder Ruhezeitfenster aktiv; kein Umtrieb während geschützter Ruhezeiten.',
+      duration: 'Die maximale Treibdauer wurde erreicht, ohne den Umtrieb abzuschließen; Übergabe an eine Person.',
+      exclusion: 'Ein Tier näherte sich einer Sperrzone; sofortiger Abbruch und Rückzug.',
+      distress: 'Anhaltende Unruhe in der Herde überschritt das Tierwohl-Limit; sofortiger Rückzug.',
+      speed: 'Das Herdentempo überschritt anhaltend das Schritt-Limit; sofortiger Rückzug.',
+      standoff: 'Der Mindestabstand konnte nicht eingehalten werden; sofortiger Rückzug.',
+      acoustic: 'Der zulässige Schallpegel am nächsten Tier wurde überschritten; sofortiger Rückzug.',
+      split: 'Die Herde hat sich dauerhaft geteilt; sofortiger Rückzug und Übergabe an eine Person.',
+    },
+    nl: {
+      gate_closed: 'Het hek tussen de percelen is gesloten; onmiddellijke stop voordat druk wordt uitgeoefend.',
+      stress_budget: 'De koppel moest te vaak worden ontlast; het stressbudget is op en de drone trekt stil terug.',
+      battery: 'Windgecorrigeerde RTH-accureserve bereikt; stille terugvlucht buiten de koppel om naar het dock.',
+      battery_rth: 'Windgecorrigeerde RTH-accureserve bereikt; stille terugvlucht buiten de koppel om naar het dock.',
+      quiet_hours: 'Nacht- of stiltevenster actief; geen drijfbeweging tijdens beschermde rusturen.',
+      duration: 'De maximale drijfduur is bereikt zonder af te ronden; overgedragen aan een persoon.',
+      exclusion: 'Een dier naderde een verboden zone; onmiddellijke stop en terugtrekking.',
+      distress: 'Aanhoudende onrust in de koppel overschreed de welzijnsgrens; onmiddellijke terugtrekking.',
+      speed: 'De koppelsnelheid overschreed aanhoudend de staplimiet; onmiddellijke terugtrekking.',
+      standoff: 'De minimumafstand kon niet worden aangehouden; onmiddellijke terugtrekking.',
+      acoustic: 'Het toegestane geluidsniveau bij het dichtstbijzijnde dier is overschreden; onmiddellijke terugtrekking.',
+      split: 'De koppel is blijvend gesplitst; onmiddellijke terugtrekking en overdracht aan een persoon.',
+    },
+  }
+  return map[locale][kind] ?? fallback
+}
+
+export function localizedTimelineMessage(entry: FlightLogEntry, locale: HerdingLocale): string {
+  if (locale === 'en')
+    return entry.message
+  const mLabel = localizedManeuver(entry.maneuver, entry.maneuver, locale)
+  if (locale === 'de') {
+    if (entry.kind === 'arrived')
+      return `Umtrieb ruhig abgeschlossen: Spitze ${entry.receivedSplDb.toFixed(1)} dB(A), ${entry.altitudeM.toFixed(0)} m AGL.`
+    if (entry.kind === 'abort')
+      return `Sicherer Abbruch (${entry.altitudeM.toFixed(0)} m AGL, ${entry.receivedSplDb.toFixed(1)} dB(A)): leiser Rückzug eingeleitet.`
+    if (entry.kind === 'ease_off')
+      return `Druckentlastung: Steigflug auf ${entry.altitudeM.toFixed(0)} m AGL, Abstand ${entry.closestApproachM.toFixed(0)} m (Tempo ${entry.mobSpeedMs.toFixed(2)} m/s).`
+    if (entry.kind === 'speaker') {
+      const m = /#(\d+) at (\d+) dB\(1m\)/.exec(entry.message)
+      return m
+        ? `Sanfter Richtruf #${m[1]} mit ${m[2]} dB(1m) (${entry.receivedSplDb.toFixed(1)} dB(A) am Tier).`
+        : `Sanfter Richtruf (${entry.receivedSplDb.toFixed(1)} dB(A) am Tier).`
+    }
+    if (entry.kind === 'human_yield')
+      return `Mensch, Hund oder Fahrzeug erkannt; Lautsprecher stumm, ruhige Warteposition auf ${entry.altitudeM.toFixed(0)} m AGL.`
+    if (entry.message.includes('Brace battery relief swap'))
+      return `Brace-Akkuwechsel im Flug: frischer Wingman übernimmt Heckposition, Vorgänger steigt in Reserve.`
+    return `${mLabel} (${entry.altitudeM.toFixed(0)} m AGL, ${entry.receivedSplDb.toFixed(1)} dB(A), Herde ${entry.mobSpeedMs.toFixed(2)} m/s).`
+  }
+  if (entry.kind === 'arrived')
+    return `Verplaatsing kalm afgerond: piek ${entry.receivedSplDb.toFixed(1)} dB(A), ${entry.altitudeM.toFixed(0)} m AGL.`
+  if (entry.kind === 'abort')
+    return `Veilige stop (${entry.altitudeM.toFixed(0)} m AGL, ${entry.receivedSplDb.toFixed(1)} dB(A)): stille terugtrekking gestart.`
+  if (entry.kind === 'ease_off')
+    return `Druk verlaagd: gestegen naar ${entry.altitudeM.toFixed(0)} m AGL, afstand ${entry.closestApproachM.toFixed(0)} m (tempo ${entry.mobSpeedMs.toFixed(2)} m/s).`
+  if (entry.kind === 'speaker') {
+    const m = /#(\d+) at (\d+) dB\(1m\)/.exec(entry.message)
+    return m
+      ? `Zachte gerichte roep #${m[1]} op ${m[2]} dB(1m) (${entry.receivedSplDb.toFixed(1)} dB(A) ontvangen).`
+      : `Zachte gerichte roep (${entry.receivedSplDb.toFixed(1)} dB(A) ontvangen).`
+  }
+  if (entry.kind === 'human_yield')
+    return `Mens, hond of voertuig gedetecteerd; speaker gedempt, rustige wachthoogte op ${entry.altitudeM.toFixed(0)} m AGL.`
+  if (entry.message.includes('Brace battery relief swap'))
+    return `Brace-accuwissel in de vlucht: volle wingman neemt achterpositie over, lege unit naar reserve.`
+  return `${mLabel} (${entry.altitudeM.toFixed(0)} m AGL, ${entry.receivedSplDb.toFixed(1)} dB(A), koppel ${entry.mobSpeedMs.toFixed(2)} m/s).`
+}
+
 export function localizedPickerTokens(locale: HerdingLocale): {
   twoDrones: string
   shyEnvelope: string
@@ -496,7 +595,7 @@ export function localizedAnimalRole(roleKey: 'immobile' | 'defensive' | 'juvenil
     de: {
       immobile: 'Stillstehend / lahm',
       defensive: 'Wehrhafte Kuh',
-      juvenile: 'Jungtier bei Fuss',
+      juvenile: 'Jungtier bei Fuß',
       flighty: 'Schreckhaftes Einzeltier',
       adult: 'Ausgewachsenes Tier',
     },
@@ -528,7 +627,7 @@ export function localizedVerdict(params: {
         ? `${arrived} von ${mobileHead} mobilen Tieren (${arrivalPct}%) auf dem neuen Schlag nach ${durationText}.`
         : `${arrived} von ${head} Tieren auf dem neuen Schlag nach ${durationText}.`
     }
-    return `Nach ${durationText} sicher abgebrochen und an eine Person uebergeben.`
+    return `Nach ${durationText} sicher abgebrochen und an eine Person übergeben.`
   }
   if (locale === 'nl') {
     if (status === 'arrived') {
@@ -613,8 +712,8 @@ export function localizedTraceStrings(locale: HerdingLocale): {
   if (locale === 'de') {
     return {
       speedLabel: 'Herdentempo',
-      altitudeLabel: 'Flughoehe ueber Grund',
-      noiseLabel: 'Schallpegel am naechsten Tier',
+      altitudeLabel: 'Flughöhe über Grund',
+      noiseLabel: 'Schallpegel am nächsten Tier',
       distressLabel: 'Maximale Einzelbelastung',
       ceiling: 'OBERGRENZE',
       alert: 'ALARM',
@@ -651,12 +750,13 @@ export function localizedComplianceMetric(metric: string, locale: HerdingLocale)
     return metric
   const map: Record<'de' | 'nl', Record<string, string>> = {
     de: {
-      'Minimum slant standoff': 'Minimaler Schraegabstand',
+      'Minimum slant standoff': 'Minimaler Schrägabstand',
       'Peak mob speed': 'Maximales Herdentempo',
-      'Peak received sound (nearest animal)': 'Maximaler Schallpegel (naechstes Tier)',
-      'Maximum altitude AGL (Open category)': 'Maximale Flughoehe AGL (Open-Kategorie)',
+      'Peak received sound (nearest animal)': 'Maximaler Schallpegel (nächstes Tier)',
+      'Maximum altitude AGL (Open category)': 'Maximale Flughöhe AGL (Open-Kategorie)',
       'Drive duration': 'Treibdauer',
       'Aircraft speed cap': 'Maximale Fluggeschwindigkeit',
+      'Gate-post crowd density': 'Torpfosten-Besatzdichte',
     },
     nl: {
       'Minimum slant standoff': 'Minimale schuine afstand',
@@ -665,6 +765,7 @@ export function localizedComplianceMetric(metric: string, locale: HerdingLocale)
       'Maximum altitude AGL (Open category)': 'Maximale vlieghoogte AGL (Open-categorie)',
       'Drive duration': 'Drijfduur',
       'Aircraft speed cap': 'Maximale dronesnelheid',
+      'Gate-post crowd density': 'Drukte bij de hekpalen',
     },
   }
   return map[locale][metric] ?? metric
@@ -675,10 +776,10 @@ export function localizedHealthFlagNote(flag: HealthFlag, locale: HerdingLocale)
     return flag.note
   if (locale === 'de') {
     if (flag.kind === 'immobile_or_lame')
-      return `Tier #${flag.animalId} blieb auf dem Startschlag stehen; auf Lahmheit, Verletzung oder Geburt pruefen.`
+      return `Tier #${flag.animalId} blieb auf dem Startschlag stehen; auf Lahmheit, Verletzung oder Geburt prüfen.`
     if (flag.kind === 'chronic_lagger')
       return `Tier #${flag.animalId} blieb deutlich unter dem Herdentempo; Gangbild auf beginnende Lahmheit beobachten.`
-    return `Tier #${flag.animalId} erreichte eine hohe Belastungsspitze; fuer kuenftige Umtriebe als schreckhaft vormerken.`
+    return `Tier #${flag.animalId} erreichte eine hohe Belastungsspitze; für künftige Umtriebe als schreckhaft vormerken.`
   }
   if (flag.kind === 'immobile_or_lame')
     return `Dier #${flag.animalId} bleef stilstaan op het startperceel; controleer op kreupelheid, letsel of geboorte.`
@@ -722,27 +823,27 @@ export function localizedReadingCopy(locale: HerdingLocale): {
 } {
   if (locale === 'de') {
     return {
-      stockmanshipScore: 'Tierwohl- und Huetewert',
+      stockmanshipScore: 'Tierwohl- und Hütewert',
       scoreBreakdown: b => `Ankunft ${b.completeness}/25, Abstand ${b.standoffMargin}/20, Ruhe ${b.quietness}/20, Gelassenheit ${b.calmness}/20, Schritttempo ${b.paceSmoothness}/15.`,
-      closestApproach: 'Kuerzester Abstand der Drohne',
+      closestApproach: 'Kürzester Abstand der Drohne',
       standoffLimit: m => `${m} m Mindestabstand`,
-      closestNote: 'Kurzzeitig naeher als der Mindestabstand, weil ein Tier auf die Drohne zuging und das Ausweichen einen Moment dauerte. Innerhalb der Toleranz.',
-      fastestMob: 'Hoechstes Herdentempo',
-      highestAircraft: 'Hoechste Flughoehe',
+      closestNote: 'Kurzzeitig näher als der Mindestabstand, weil ein Tier auf die Drohne zuging und das Ausweichen einen Moment dauerte. Innerhalb der Toleranz.',
+      fastestMob: 'Höchstes Herdentempo',
+      highestAircraft: 'Höchste Flughöhe',
       ceilingLimit: m => `${m} m Obergrenze`,
-      altitudeNote: minAlt => `Gestartet auf ${minAlt} m. Jeder Meter darueber ist aktiver Druckabbau ohne die Position aufzugeben.`,
-      mostAgitated: 'Hoechster Anteil unruhiger Tiere',
+      altitudeNote: minAlt => `Gestartet auf ${minAlt} m. Jeder Meter darüber ist aktiver Druckabbau ohne die Position aufzugeben.`,
+      mostAgitated: 'Höchster Anteil unruhiger Tiere',
       percent: n => `${n} Prozent`,
-      agitatedNote: 'Kurz ueber der Schwelle, was den Steigflug ausloeste. Ein Abbruch erfolgt erst, wenn die Unruhe nach einer Minute anhaelt.',
-      worstAnimal: 'Staerkst belastetes Einzeltier',
+      agitatedNote: 'Kurz über der Schwelle, was den Steigflug auslöste. Ein Abbruch erfolgt erst, wenn die Unruhe nach einer Minute anhält.',
+      worstAnimal: 'Stärkst belastetes Einzeltier',
       worstAnimalNote: 'Wert von 0 bis 1 aus dem Bewegungsmuster dieses einzelnen Tieres, unsichtbar im Herdenmittel.',
-      loudestAnimal: 'Lautester Pegel am naechsten Tier',
-      loudestNote: marginDb => `${marginDb} dB leiser als die Obergrenze. Geschaetzter A-bewerteter Rotor- und Lautsprecherpegel samt Steigschub und Wind.`,
-      fastestDrone: 'Hoechste Fluggeschwindigkeit',
+      loudestAnimal: 'Lautester Pegel am nächsten Tier',
+      loudestNote: marginDb => `${marginDb} dB leiser als die Obergrenze. Geschätzter A-bewerteter Rotor- und Lautsprecherpegel samt Steigschub und Wind.`,
+      fastestDrone: 'Höchste Fluggeschwindigkeit',
       capLimit: ms => `${ms} m/s Grenze`,
       easeOffs: 'Anzahl Druckentlastungen',
       maxLimit: n => `max. ${n}`,
-      timeUnderPressure: 'Zeit unter Fuehrung',
+      timeUnderPressure: 'Zeit unter Führung',
       routeClearance: 'Abstand der Route zur Gefahrenzone',
       noHazard: 'keine Gefahr',
       flightZone: 'Gemessene Fluchtdistanz',
@@ -752,7 +853,7 @@ export function localizedReadingCopy(locale: HerdingLocale): {
       batteryRemaining: 'Verbleibender Drohnenakku',
       rthReserve: pct => `${pct}% RTH-Reserve`,
       batteryReliefNote: swaps => `${swaps} nahtlose(r) Brace-Akkuwechsel im Flug abgeschlossen.`,
-      batteryFloorNote: 'Windkorrigierte Rueckkehrreserve bleibt stets ueber der Pflichtgrenze von 18%.',
+      batteryFloorNote: 'Windkorrigierte Rückkehrreserve bleibt stets über der Pflichtgrenze von 18%.',
     }
   }
   if (locale === 'nl') {
@@ -829,13 +930,13 @@ export function localizedPageMeta(locale: HerdingLocale, scenarioName?: string, 
   if (locale === 'de') {
     if (scenarioName) {
       return {
-        title: `${scenarioName} - Hueten-Spielplatz - Open Farming`,
-        description: scenarioBrief ?? 'Deterministischer Hueten-Simulator von Open Farming.',
+        title: `${scenarioName} - Hüten-Spielplatz - Open Farming`,
+        description: scenarioBrief ?? 'Deterministischer Hüten-Simulator von Open Farming.',
       }
     }
     return {
-      title: 'Hueten-Spielplatz - Open Farming',
-      description: 'Interaktiver deterministischer Hueten-Simulator und grafische Technik-Erklaerung. Jede Sekunde pruefen, Akustik und TierSchG-Grenzen testen.',
+      title: 'Hüten-Spielplatz - Open Farming',
+      description: 'Interaktiver deterministischer Hüten-Simulator und grafische Technik-Erklärung. Jede Sekunde prüfen, Akustik und TierSchG-Grenzen testen.',
     }
   }
   if (locale === 'nl') {
@@ -847,7 +948,7 @@ export function localizedPageMeta(locale: HerdingLocale, scenarioName?: string, 
     }
     return {
       title: 'Drijf-speeltuin - Open Farming',
-      description: 'Interactieve deterministische drijfsimulator en grafische uitleg. Scrub elke seconde, bekijk akoestiek en TierSchG-grenzen en test eigen scenarios.',
+      description: 'Interactieve deterministische drijfsimulator en grafische uitleg. Scrub elke seconde, bekijk akoestiek en TierSchG-grenzen en test eigen scenario\'s.',
     }
   }
   if (scenarioName) {

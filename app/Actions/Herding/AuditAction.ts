@@ -2,6 +2,8 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import type { Ring } from '../../Support/herding/geometry'
+import { buildMoveGpxTrack, buildMoveQgcPlan } from '../../Support/herding/mavlink'
 import { auditMoveRecord } from '../../Support/herding/moves'
 import { userFromRequest } from '../../Support/session'
 
@@ -11,12 +13,14 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store' }
  * `GET /api/herding/{id}/audit`
  *
  * Returns a regulator-ready TierSchG §3 compliance certificate and
- * Stockmanship scorecard JSON bundle for one move on the caller's holding.
- * Pass `?download=1` for a downloadable `.json` attachment.
+ * Stockmanship scorecard JSON bundle (`?format=json`, default), a
+ * QGroundControl MAVLink mission file (`?format=plan`), or a GPX 1.1
+ * track (`?format=gpx`) for one move on the caller's holding.
+ * Pass `?download=1` for a downloadable attachment.
  */
 export default new Action({
   name: 'HerdingAuditAction',
-  description: 'Download or inspect a TierSchG sec. 3 compliance audit bundle for a farm herding move',
+  description: 'Download or inspect a TierSchG sec. 3 compliance audit bundle, QGroundControl .plan, or GPX track for a farm herding move',
   method: 'GET',
 
   async handle(request: RequestInstance) {
@@ -38,7 +42,50 @@ export default new Action({
     if (!result.ok)
       return Response.json({ success: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
+    const format = String(request.get('format') ?? 'json').trim().toLowerCase()
     const download = String(request.get('download') ?? '').trim() === '1'
+    const audit = result.audit as {
+      herd?: { name?: string }
+      route?: { from?: string, to?: string, corridorPoints?: [number, number][], exclusions?: Ring[] }
+      envelope?: { minAltitudeM?: number, maxDroneSpeedMs?: number }
+      outcome?: { peakAltitudeM?: number }
+      authorisation?: { startedAt?: string }
+      summary?: string
+    }
+
+    if (format === 'plan') {
+      const plan = buildMoveQgcPlan({
+        name: `${audit.herd?.name ?? 'Herd'}: ${audit.route?.from ?? ''} to ${audit.route?.to ?? ''}`,
+        corridorPoints: audit.route?.corridorPoints ?? [],
+        exclusions: audit.route?.exclusions ?? [],
+        altitudeM: Math.max(audit.envelope?.minAltitudeM ?? 24, audit.outcome?.peakAltitudeM ?? 0),
+        maxSpeedMs: audit.envelope?.maxDroneSpeedMs ?? 1.6,
+      })
+      const headers: Record<string, string> = {
+        ...PRIVATE_JSON,
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="openfarming-move-${moveId}.plan"`,
+      }
+      return new Response(`${JSON.stringify(plan, null, 2)}\n`, { status: 200, headers })
+    }
+
+    if (format === 'gpx') {
+      const gpx = buildMoveGpxTrack({
+        name: `${audit.herd?.name ?? 'Herd'}: ${audit.route?.from ?? ''} to ${audit.route?.to ?? ''}`,
+        description: audit.summary ?? '',
+        corridorPoints: audit.route?.corridorPoints ?? [],
+        altitudeM: Math.max(audit.envelope?.minAltitudeM ?? 24, audit.outcome?.peakAltitudeM ?? 0),
+        maxSpeedMs: audit.envelope?.maxDroneSpeedMs ?? 1.6,
+        startIso: audit.authorisation?.startedAt || undefined,
+      })
+      const headers: Record<string, string> = {
+        ...PRIVATE_JSON,
+        'Content-Type': 'application/gpx+xml; charset=utf-8',
+        'Content-Disposition': `attachment; filename="openfarming-move-${moveId}.gpx"`,
+      }
+      return new Response(gpx, { status: 200, headers })
+    }
+
     const headers: Record<string, string> = {
       ...PRIVATE_JSON,
       'Content-Type': 'application/json; charset=utf-8',

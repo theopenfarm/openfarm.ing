@@ -6,6 +6,21 @@ const slug = String((typeof params === 'object' && params && params.scenario) ||
 const overrides = playground.parseSecurityPlaygroundOverrides(typeof query === 'object' && query ? query : undefined)
 const run = playground.securityPlaygroundRun(slug, overrides)
 
+if (!run) {
+  if (typeof notFound === 'function')
+    notFound()
+  if (typeof setResponseHeader === 'function')
+    setResponseHeader('Cache-Control', 'no-store')
+}
+else if (typeof setResponseHeader === 'function') {
+  setResponseHeader(
+    'Cache-Control',
+    run.customized
+      ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
+      : 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400',
+  )
+}
+
 const title = run ? `${run.scenario.name} - Security playground - Open Farming` : 'Scenario not found - Open Farming'
 const description = run ? run.scenario.brief : 'That property security scenario does not exist.'
 const activeNav = 'playground'

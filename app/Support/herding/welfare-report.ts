@@ -144,6 +144,14 @@ export function buildWelfareReport(
       limit: `<= ${env.maxRetreatSpeedMs} m/s`,
       compliant: outcome.peakDroneSpeedMs <= env.maxRetreatSpeedMs + 0.15,
     },
+    ...(outcome.peakGateDensityPerM2 != null
+      ? [{
+          metric: 'Gate-post crowd density',
+          measured: `${outcome.peakGateDensityPerM2.toFixed(2)} head/m2`,
+          limit: '<= 0.45 head/m2',
+          compliant: outcome.peakGateDensityPerM2 <= 0.45,
+        }]
+      : []),
   ]
 
   const healthFlags: HealthFlag[] = []

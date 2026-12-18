@@ -1186,6 +1186,21 @@ export async function auditMoveRecord(
     envelope,
   })
 
+  let corridorPoints: [number, number][] = []
+  let exclusionRings: Ring[] = []
+  try {
+    const parsedCorridor = typeof move.corridor === 'string' && move.corridor ? JSON.parse(move.corridor) : null
+    if (Array.isArray(parsedCorridor?.points))
+      corridorPoints = parsedCorridor.points
+  }
+  catch {}
+  try {
+    const parsedExclusions = typeof move.exclusions === 'string' && move.exclusions ? JSON.parse(move.exclusions) : null
+    if (Array.isArray(parsedExclusions))
+      exclusionRings = parsedExclusions
+  }
+  catch {}
+
   return {
     ok: true,
     audit: {
@@ -1203,6 +1218,8 @@ export async function auditMoveRecord(
       route: {
         from: String(fromField?.name ?? ''),
         to: String(toField?.name ?? ''),
+        corridorPoints,
+        exclusions: exclusionRings,
       },
       authorisation: {
         authorisedBy: move.authorised_by ? Number(move.authorised_by) : null,

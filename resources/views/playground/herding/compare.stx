@@ -1,0 +1,197 @@
+<script server>
+const nodePath = require('node:path')
+const playground = await import(nodePath.join(process.cwd(), 'app/Support/herding/playground.ts'))
+const scenariosMod = await import(nodePath.join(process.cwd(), 'app/Support/herding/scenarios.ts'))
+const herdingI18n = await import(nodePath.join(process.cwd(), 'app/Support/herding/i18n.ts'))
+
+const serveCtx = typeof globalThis === 'object' ? (globalThis as { __stxServeContext?: { locale?: string } }).__stxServeContext : null
+const activeLocale = herdingI18n.normalizeHerdingLocale(serveCtx?.locale)
+const rawA = String((typeof query === 'object' && query && query.a) || 'rotation').replace(/[^a-z0-9-]/gi, '')
+const rawB = String((typeof query === 'object' && query && query.b) || 'upwind-gusts').replace(/[^a-z0-9-]/gi, '')
+
+const runA = playground.playgroundRun(rawA, undefined, activeLocale) ?? playground.playgroundRun('rotation', undefined, activeLocale)!
+const runB = playground.playgroundRun(rawB, undefined, activeLocale) ?? playground.playgroundRun('upwind-gusts', undefined, activeLocale)!
+
+if (typeof setResponseHeader === 'function') {
+  setResponseHeader('Cache-Control', 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400')
+}
+
+const scoreDelta = runB.stockmanshipScore - runA.stockmanshipScore
+const peakSplA = Number((runA.envelope.maxReceivedSplDb - runA.acousticHeadroomDb).toFixed(1))
+const peakSplB = Number((runB.envelope.maxReceivedSplDb - runB.acousticHeadroomDb).toFixed(1))
+const splDelta = Number((peakSplB - peakSplA).toFixed(1))
+const durationDelta = Number((runB.driveMinutes - runA.driveMinutes).toFixed(2))
+const signed = (v: number, suffix = '') => `${v > 0 ? '+' : ''}${v}${suffix}`
+
+const scenarioOptions = scenariosMod.scenarios.map((w: { slug: string, name: string, brief: string }) => {
+  const c = herdingI18n.localizedScenario(w.slug, w.name, w.brief, activeLocale)
+  return {
+    slug: w.slug,
+    name: c.name,
+    isA: w.slug === runA.world.slug,
+    isB: w.slug === runB.world.slug,
+  }
+})
+
+const title = `${runA.world.name} vs ${runB.world.name} - Open Farming`
+const description = 'Side-by-side synchronized herding scenario comparator showing live standoff, acoustic headroom, and TierSchG welfare deltas.'
+const activeNav = 'playground'
+const pagePath = '/playground/herding/compare'
+const ogCard = 'features/automated-herding'
+</script>
+
+<script client>
+import { mountHerdingCompare } from '../../../functions/herding-playground'
+
+let teardown: (() => void) | null = null
+
+onMount(() => {
+  teardown = mountHerdingCompare()
+})
+
+onDestroy(() => {
+  teardown?.()
+  teardown = null
+})
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+<div class="mx-auto px-5 py-12 max-w-[1280px]" data-herd-compare="1">
+  <div class="flex flex-wrap gap-3 items-center justify-between">
+    <div>
+      <span class="chip">{t:herdingPlayground.chipController}</span>
+      <h1 class="mt-3 leading-[1.08] text-[1.9rem] sm:text-[2.3rem]">{t:herdingPlayground.compareHeading}</h1>
+      <p class="mt-2 max-w-[68ch] text-[0.96rem] text-[var(--text-2)]">{t:herdingPlayground.compareLede}</p>
+    </div>
+    <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ runA.world.slug }}">
+      <i class="i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+      <span>{t:herdingPlayground.notFoundLink}</span>
+    </a>
+  </div>
+
+  <form method="get" action="/{t:og.localePrefix}playground/herding/compare" class="grid gap-3 md:grid-cols-[1fr_1fr_auto] items-end mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    <label class="herd-lab-field">
+      <span>{t:herdingPlayground.compareRunA}</span>
+      <select name="a" class="flight-input">
+        @foreach (scenarioOptions as opt)
+          <option value="{{ opt.slug }}" @if (opt.isA) selected @endif>{{ opt.name }}</option>
+        @endforeach
+      </select>
+    </label>
+    <label class="herd-lab-field">
+      <span>{t:herdingPlayground.compareRunB}</span>
+      <select name="b" class="flight-input">
+        @foreach (scenarioOptions as opt)
+          <option value="{{ opt.slug }}" @if (opt.isB) selected @endif>{{ opt.name }}</option>
+        @endforeach
+      </select>
+    </label>
+    <button type="submit" class="flight-submit">{t:herdingPlayground.compareSubmit}</button>
+  </form>
+
+  {{-- Synchronized lockstep playback bar --}}
+  <div class="herd-player-row mt-5 p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    <button
+      type="button"
+      class="herd-ctrl-btn herd-ctrl-primary"
+      data-compare-play="1"
+      data-play="{t:herdingPlayground.play}"
+      data-pause="{t:herdingPlayground.pause}"
+      aria-pressed="false"
+    >
+      <i class="i-hugeicons-pause" aria-hidden="true"></i>
+      <span>{t:herdingPlayground.pause}</span>
+    </button>
+    <input
+      type="range"
+      class="herd-scrubber"
+      data-compare-scrubber="1"
+      min="0"
+      max="100"
+      step="0.5"
+      value="0"
+      aria-label="{t:herdingPlayground.scrubAria}"
+    >
+    <div class="herd-speed-group" role="group" aria-label="{t:herdingPlayground.speedAria}">
+      <button type="button" class="herd-seg-btn telemetry" data-compare-speed="0.5" aria-pressed="false">0.5x</button>
+      <button type="button" class="herd-seg-btn is-active telemetry" data-compare-speed="1" aria-pressed="true">1x</button>
+      <button type="button" class="herd-seg-btn telemetry" data-compare-speed="2" aria-pressed="false">2x</button>
+      <button type="button" class="herd-seg-btn telemetry" data-compare-speed="4" aria-pressed="false">4x</button>
+    </div>
+  </div>
+
+  {{-- Dual live SMIL maps --}}
+  <div class="grid gap-6 lg:grid-cols-2 mt-6">
+    <article class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+      <div class="flex gap-2 items-baseline justify-between">
+        <h2 class="text-[1.15rem]">A: {{ runA.world.name }}</h2>
+        <span class="chip telemetry">{{ runA.stockmanshipScore }} / 100</span>
+      </div>
+      <p class="mt-1 text-[0.84rem] text-[var(--text-2)]">{{ runA.verdict }}</p>
+      <div class="mt-3 herd-map-stage">{!! runA.map !!}</div>
+      <div class="mt-3 text-[0.8rem] text-[var(--text-3)] telemetry">
+        {{ runA.arrived }} / {{ runA.mobileHead }} · {{ peakSplA }} dB(A) · {{ runA.driveMinutes }} min ·
+        <a href="/{t:og.localePrefix}playground/herding/{{ runA.world.slug }}">{{ runA.world.slug }}</a>
+      </div>
+    </article>
+
+    <article class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+      <div class="flex gap-2 items-baseline justify-between">
+        <h2 class="text-[1.15rem]">B: {{ runB.world.name }}</h2>
+        <span class="chip telemetry">{{ runB.stockmanshipScore }} / 100</span>
+      </div>
+      <p class="mt-1 text-[0.84rem] text-[var(--text-2)]">{{ runB.verdict }}</p>
+      <div class="mt-3 herd-map-stage">{!! runB.map !!}</div>
+      <div class="mt-3 text-[0.8rem] text-[var(--text-3)] telemetry">
+        {{ runB.arrived }} / {{ runB.mobileHead }} · {{ peakSplB }} dB(A) · {{ runB.driveMinutes }} min ·
+        <a href="/{t:og.localePrefix}playground/herding/{{ runB.world.slug }}">{{ runB.world.slug }}</a>
+      </div>
+    </article>
+  </div>
+
+  {{-- Comparison Delta Table --}}
+  <section class="mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    <h2 class="text-[1.05rem]">{t:herdingPlayground.compareDeltaTitle}</h2>
+    <div class="overflow-x-auto mt-3">
+      <table class="w-full text-left text-[0.86rem] border-collapse telemetry">
+        <thead>
+          <tr class="border-b border-[var(--line)] text-[var(--text-3)]">
+            <th class="py-2 pr-4">{t:herdingPlayground.colBoundary}</th>
+            <th class="py-2 pr-4">A: {{ runA.world.name }}</th>
+            <th class="py-2 pr-4">B: {{ runB.world.name }}</th>
+            <th class="py-2">Delta (B - A)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="border-b border-[var(--line-soft)]">
+            <td class="py-2 pr-4">{t:herdingPlayground.deltaScore}</td>
+            <td class="py-2 pr-4">{{ runA.stockmanshipScore }} / 100</td>
+            <td class="py-2 pr-4">{{ runB.stockmanshipScore }} / 100</td>
+            <td class="py-2 font-semibold">{{ signed(scoreDelta) }}</td>
+          </tr>
+          <tr class="border-b border-[var(--line-soft)]">
+            <td class="py-2 pr-4">{t:herdingPlayground.certArrived}</td>
+            <td class="py-2 pr-4">{{ runA.arrived }} / {{ runA.mobileHead }}</td>
+            <td class="py-2 pr-4">{{ runB.arrived }} / {{ runB.mobileHead }}</td>
+            <td class="py-2 font-semibold">{{ signed(runB.arrived - runA.arrived) }}</td>
+          </tr>
+          <tr class="border-b border-[var(--line-soft)]">
+            <td class="py-2 pr-4">{t:herdingPlayground.deltaSound}</td>
+            <td class="py-2 pr-4">{{ peakSplA }} dB(A) (max {{ runA.envelope.maxReceivedSplDb }})</td>
+            <td class="py-2 pr-4">{{ peakSplB }} dB(A) (max {{ runB.envelope.maxReceivedSplDb }})</td>
+            <td class="py-2 font-semibold">{{ signed(splDelta, ' dB') }}</td>
+          </tr>
+          <tr class="border-b border-[var(--line-soft)]">
+            <td class="py-2 pr-4">{t:herdingPlayground.deltaDuration}</td>
+            <td class="py-2 pr-4">{{ runA.driveMinutes }} min</td>
+            <td class="py-2 pr-4">{{ runB.driveMinutes }} min</td>
+            <td class="py-2 font-semibold">{{ signed(durationDelta, ' min') }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+@endsection

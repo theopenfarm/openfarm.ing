@@ -503,3 +503,30 @@ export function smoothTurn(
 
   return previous * (1 - effectiveAlpha) + rateRadPerSec * effectiveAlpha
 }
+
+/**
+ * Spatial packing density (head per square metre) around the gate opening.
+ *
+ * Counts animals inside a disc of radius `radiusM` centred on `gate` divided by
+ * the disc area (`pi * r^2`). Values above ~0.45 head/m2 flag gate-post crush risk.
+ */
+export function gateCrowdDensityPerM2(
+  animals: readonly Vec[],
+  gate: Vec,
+  metresPerUnit: number,
+  radiusM = 15,
+): number {
+  if (animals.length === 0 || metresPerUnit <= 0 || radiusM <= 0)
+    return 0
+  const rUnitsSq = (radiusM / metresPerUnit) ** 2
+  let inside = 0
+  for (let i = 0; i < animals.length; i++) {
+    const a = animals[i]!
+    const dx = a.x - gate.x
+    const dy = a.y - gate.y
+    if (dx * dx + dy * dy <= rUnitsSq)
+      inside++
+  }
+  const areaM2 = Math.PI * radiusM * radiusM
+  return Number((inside / areaM2).toFixed(3))
+}

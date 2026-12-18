@@ -237,3 +237,38 @@ export function perceptionDegradationFromWeather(weather?: PerceptionWeather): {
 
   return { uncertaintySigmaM, extraJitterM, extraDropoutRate, approachSpeedScale }
 }
+
+/**
+ * 3D terrain line-of-sight (LOS) raycast between an aircraft at `droneAltM` AGL
+ * and a ground animal at `animalPos`. Returns `false` when an intervening hill
+ * crest rises above the optical sightline.
+ */
+export function hasTerrainLineOfSight(
+  dronePos: Vec,
+  droneAltM: number,
+  animalPos: Vec,
+  metresPerUnit: number,
+  features?: TerrainFeature[],
+  samples = 6,
+): boolean {
+  if (!features || features.length === 0)
+    return true
+  const droneGroundM = elevationAtM(dronePos, metresPerUnit, features)
+  const animalGroundM = elevationAtM(animalPos, metresPerUnit, features)
+  const startZ = droneGroundM + Math.max(droneAltM, 1)
+  // Animal shoulder/head visibility sits ~1.3 m above local pasture surface.
+  const endZ = animalGroundM + 1.3
+  const steps = Math.max(2, Math.floor(samples))
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps
+    const samplePt = vec(
+      dronePos.x + (animalPos.x - dronePos.x) * t,
+      dronePos.y + (animalPos.y - dronePos.y) * t,
+    )
+    const rayZ = startZ + (endZ - startZ) * t
+    const groundZ = elevationAtM(samplePt, metresPerUnit, features)
+    if (groundZ > rayZ + 0.5)
+      return false
+  }
+  return true
+}

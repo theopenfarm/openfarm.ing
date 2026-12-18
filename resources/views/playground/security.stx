@@ -5,6 +5,15 @@ const playground = await import(nodePath.join(process.cwd(), 'app/Support/securi
 const overrides = playground.parseSecurityPlaygroundOverrides(typeof query === 'object' && query ? query : undefined)
 const run = playground.securityPlaygroundRun(playground.DEFAULT_SECURITY_SCENARIO, overrides)
 
+if (run && typeof setResponseHeader === 'function') {
+  setResponseHeader(
+    'Cache-Control',
+    run.customized
+      ? 'public, max-age=60, s-maxage=300, stale-while-revalidate=600'
+      : 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400',
+  )
+}
+
 const title = 'Property security playground - Open Farming'
 const description = 'Interactive deterministic farm and property security simulator. Inspect multi-sensor fusion, observation-only standoff, guardian-dog awareness, OFR-1 rover fallback, and GDPR privacy masks.'
 const activeNav = 'playground'

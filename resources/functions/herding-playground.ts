@@ -224,6 +224,8 @@ export function mountHerdingPlayground(): () => void {
     hudSep: i18nDs.hudSep || 'Sep',
     loopOn: i18nDs.loopOn || 'Loop on',
     loopOff: i18nDs.loopOff || 'Loop off',
+    soundOn: i18nDs.soundOn || 'Sound active',
+    soundOff: i18nDs.soundOff || 'Preview sound',
     inspectorAnimal: i18nDs.inspectorAnimal || 'Animal',
     inspectorMeanWalk: i18nDs.inspectorMeanWalk || 'Mean walk',
     inspectorPeakStress: i18nDs.inspectorPeakStress || 'Peak stress',
@@ -302,6 +304,7 @@ export function mountHerdingPlayground(): () => void {
   const prevBtn = deck.querySelector<HTMLButtonElement>('[data-herd-prev]')
   const nextBtn = deck.querySelector<HTMLButtonElement>('[data-herd-next]')
   const loopBtn = deck.querySelector<HTMLButtonElement>('[data-herd-loop]')
+  const audioBtn = deck.querySelector<HTMLButtonElement>('[data-herd-audio]')
   const scrubber = deck.querySelector<HTMLInputElement>('[data-herd-scrubber]')
   const speedBtns = Array.from(deck.querySelectorAll<HTMLButtonElement>('[data-herd-speed]'))
   const layerBtns = Array.from(deck.querySelectorAll<HTMLButtonElement>('[data-herd-layer]'))
@@ -312,6 +315,8 @@ export function mountHerdingPlayground(): () => void {
   const printCertBtn = deck.querySelector<HTMLButtonElement>('[data-herd-print-cert]')
   const planBtn = deck.querySelector<HTMLButtonElement>('[data-herd-download-plan]')
   const gpxBtn = deck.querySelector<HTMLButtonElement>('[data-herd-download-gpx]')
+  const pngBtn = deck.querySelector<HTMLButtonElement>('[data-herd-download-png]')
+  const selectedHalo = svg.querySelector<SVGCircleElement>('[data-selected-halo="1"]')
   const inspectorEl = deck.querySelector<HTMLElement>('[data-herd-inspector]')
   const mapStage = deck.querySelector<HTMLElement>('[data-herd-map-stage]')
   const traceSvg = deck.querySelector<SVGSVGElement>('svg.herd-instrument-trace')
@@ -418,6 +423,9 @@ export function mountHerdingPlayground(): () => void {
       hud.speaker.textContent = frame.speakerActive ? L.hudSoftCall : L.hudMuted
     if (hud.fleet && frame.pincerAngleDeg != null && frame.aircraftSeparationM != null)
       hud.fleet.textContent = `${L.hudPincer} ${frame.pincerAngleDeg} deg · ${L.hudSep} ${frame.aircraftSeparationM.toFixed(0)} m`
+
+    updateAudioPreview(frame)
+    syncSelectedHalo()
 
     // Highlight pinned timeline event or most recent event at or before current tick.
     let activeBtn: HTMLButtonElement | null = pinnedTimelineBtn
@@ -813,11 +821,171 @@ export function mountHerdingPlayground(): () => void {
     catch {}
   })
 
+  // Opt-in Web Audio API gentle rotor + soft-call preview (muted by default).
+  let audioEnabled = false
+  let audioCtx: AudioContext | null = null
+  let rotorGain: GainNode | null = null
+  let callGain: GainNode | null = null
+
+  function updateAudioPreview(frame: FrameSnapshot) {
+    if (!audioCtx || !rotorGain || !callGain)
+      return
+    const now = audioCtx.currentTime
+    const active = audioEnabled && playing && inViewport && !document.hidden
+    if (!active) {
+      rotorGain.gain.setTargetAtTime(0, now, 0.08)
+      callGain.gain.setTargetAtTime(0, now, 0.06)
+      return
+    }
+    const normSpl = clampVal((frame.receivedSplDb - 30) / 24, 0, 1)
+    rotorGain.gain.setTargetAtTime(0.008 + normSpl * 0.052, now, 0.12)
+    callGain.gain.setTargetAtTime(frame.speakerActive ? 0.024 : 0, now, 0.08)
+  }
+
+  function setAudioEnabled(next: boolean) {
+    audioEnabled = next
+    if (next && !audioCtx) {
+      try {
+        const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        if (Ctx) {
+          const ctx = new Ctx()
+          const filter = ctx.createBiquadFilter()
+          filter.type = 'lowpass'
+          filter.frequency.value = 340
+          const rGain = ctx.createGain()
+          rGain.gain.value = 0
+          const osc1 = ctx.createOscillator()
+          osc1.type = 'triangle'
+          osc1.frequency.value = 112
+          const osc2 = ctx.createOscillator()
+          osc2.type = 'sine'
+          osc2.frequency.value = 224
+          osc1.connect(filter)
+          osc2.connect(filter)
+          filter.connect(rGain)
+          rGain.connect(ctx.destination)
+          osc1.start()
+          osc2.start()
+
+          const cGain = ctx.createGain()
+          cGain.gain.value = 0
+          const callOsc = ctx.createOscillator()
+          callOsc.type = 'sine'
+          callOsc.frequency.value = 432
+          callOsc.connect(cGain)
+          cGain.connect(ctx.destination)
+          callOsc.start()
+
+          audioCtx = ctx
+          rotorGain = rGain
+          callGain = cGain
+        }
+      }
+      catch {
+        audioEnabled = false
+      }
+    }
+    if (audioCtx && audioEnabled && audioCtx.state === 'suspended')
+      void audioCtx.resume().catch(() => {})
+    if (audioBtn) {
+      audioBtn.setAttribute('aria-pressed', audioEnabled ? 'true' : 'false')
+      audioBtn.classList.toggle('is-active', audioEnabled)
+      const icon = audioBtn.querySelector('i')
+      const label = audioBtn.querySelector('span')
+      if (icon) {
+        icon.classList.toggle('i-hugeicons-volume-high', audioEnabled)
+        icon.classList.toggle('i-hugeicons-volume-mute-02', !audioEnabled)
+      }
+      if (label)
+        label.textContent = audioEnabled ? L.soundOn : L.soundOff
+    }
+    const idx = frameIndexForTime(currentTime)
+    updateAudioPreview(frames[idx] ?? frames[0]!)
+  }
+
+  on(audioBtn, 'click', () => setAudioEnabled(!audioEnabled))
+
+  // One-click high-res PNG snapshot of the current map frame.
+  on(pngBtn, 'click', () => {
+    try {
+      const slug = deck.dataset.herdSlug || 'scenario'
+      const seed = deck.dataset.herdSeed || 'default'
+      const clone = svg.cloneNode(true) as SVGSVGElement
+      clone.setAttribute('width', '1200')
+      clone.setAttribute('height', '1200')
+      const srcEls = svg.querySelectorAll('*')
+      const dstEls = clone.querySelectorAll('*')
+      for (let i = 0; i < srcEls.length && i < dstEls.length; i++) {
+        const cs = window.getComputedStyle(srcEls[i]!)
+        const dst = dstEls[i] as SVGElement
+        if (cs.fill)
+          dst.style.fill = cs.fill
+        if (cs.stroke)
+          dst.style.stroke = cs.stroke
+        if (cs.strokeWidth)
+          dst.style.strokeWidth = cs.strokeWidth
+        if (cs.strokeDasharray && cs.strokeDasharray !== 'none')
+          dst.style.strokeDasharray = cs.strokeDasharray
+        if (cs.opacity)
+          dst.style.opacity = cs.opacity
+        if (cs.fontSize)
+          dst.style.fontSize = cs.fontSize
+        if (cs.fontFamily)
+          dst.style.fontFamily = cs.fontFamily
+        if (cs.fontWeight)
+          dst.style.fontWeight = cs.fontWeight
+      }
+      const bg = window.getComputedStyle(deck).backgroundColor || '#f5f6f1'
+      const serialized = new XMLSerializer().serializeToString(clone)
+      const svgBlob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' })
+      const svgUrl = URL.createObjectURL(svgBlob)
+      const img = new Image()
+      img.onload = () => {
+        const canvas = document.createElement('canvas')
+        canvas.width = 1200
+        canvas.height = 1200
+        const ctx2d = canvas.getContext('2d')
+        if (ctx2d) {
+          ctx2d.fillStyle = bg === 'rgba(0, 0, 0, 0)' ? '#f5f6f1' : bg
+          ctx2d.fillRect(0, 0, 1200, 1200)
+          ctx2d.drawImage(img, 0, 0, 1200, 1200)
+          canvas.toBlob((blob) => {
+            if (!blob)
+              return
+            const pngUrl = URL.createObjectURL(blob)
+            const a = document.createElement('a')
+            a.href = pngUrl
+            a.download = `openfarming-herding-${slug}-seed-${seed}.png`
+            document.body.appendChild(a)
+            a.click()
+            a.remove()
+            window.setTimeout(() => URL.revokeObjectURL(pngUrl), 1000)
+          }, 'image/png')
+        }
+        URL.revokeObjectURL(svgUrl)
+      }
+      img.onerror = () => URL.revokeObjectURL(svgUrl)
+      img.src = svgUrl
+    }
+    catch {}
+  })
+
   // Interactive Animal Inspector: click any animal circle on the SVG map
   const rosterById = new Map(decoded.animals.map(a => [a.id, a]))
-  let selectedAnimalEl: Element | null = null
+  let selectedAnimalEl: SVGCircleElement | null = null
+  function syncSelectedHalo() {
+    if (!selectedHalo || !selectedAnimalEl)
+      return
+    const cx = selectedAnimalEl.cx?.animVal?.value ?? Number(selectedAnimalEl.getAttribute('cx') ?? 0)
+    const cy = selectedAnimalEl.cy?.animVal?.value ?? Number(selectedAnimalEl.getAttribute('cy') ?? 0)
+    selectedHalo.setAttribute('cx', cx.toFixed(4))
+    selectedHalo.setAttribute('cy', cy.toFixed(4))
+    selectedHalo.setAttribute('opacity', '1')
+  }
   on(svg, 'click', (event) => {
-    const target = event.target instanceof Element ? event.target.closest('.herd-animal') : null
+    const target = event.target instanceof SVGCircleElement
+      ? (event.target.classList.contains('herd-animal') ? event.target : null)
+      : (event.target instanceof Element ? event.target.closest<SVGCircleElement>('.herd-animal') : null)
     if (!target || !inspectorEl)
       return
     const id = Number(target.getAttribute('data-animal-id') ?? 0)
@@ -828,6 +996,7 @@ export function mountHerdingPlayground(): () => void {
       selectedAnimalEl.removeAttribute('data-selected')
     selectedAnimalEl = target
     target.setAttribute('data-selected', '1')
+    syncSelectedHalo()
     const statusText = entry.onNewBlock ? L.inspectorArrived : L.inspectorOrigin
     const flagPart = entry.flag ? ` · ${L.inspectorFlag}: ${entry.flag}` : ''
     inspectorEl.textContent = `${L.inspectorAnimal} #${entry.id} (${entry.role}) · ${L.inspectorMeanWalk} ${entry.meanSpeedMs.toFixed(2)} m/s · ${L.inspectorPeakStress} ${entry.peakStress.toFixed(2)} · ${statusText}${flagPart}`
@@ -935,6 +1104,143 @@ export function mountHerdingPlayground(): () => void {
     renderAtTime(0)
     setPlaying(playing)
   }
+
+  return () => {
+    stopLoop()
+    if (audioCtx) {
+      void audioCtx.close().catch(() => {})
+      audioCtx = null
+    }
+    for (const fn of cleanups)
+      fn()
+  }
+}
+
+/**
+ * Synchronized dual-map playback controller for `/playground/herding/compare`.
+ */
+export function mountHerdingCompare(): () => void {
+  if (typeof document === 'undefined' || typeof window === 'undefined')
+    return () => {}
+
+  const root = document.querySelector<HTMLElement>('[data-herd-compare="1"]')
+  if (!root)
+    return () => {}
+
+  const svgs = Array.from(root.querySelectorAll<SVGSVGElement>('svg.herd-map'))
+  if (svgs.length === 0)
+    return () => {}
+
+  const playBtn = root.querySelector<HTMLButtonElement>('[data-compare-play]')
+  const scrubber = root.querySelector<HTMLInputElement>('[data-compare-scrubber]')
+  const speedBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-compare-speed]'))
+  const duration = Number(svgs[0]?.dataset.duration) || 24
+  const reduceMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+
+  for (const s of svgs) {
+    if (typeof s.pauseAnimations === 'function') {
+      try {
+        s.pauseAnimations()
+      }
+      catch {}
+    }
+  }
+
+  let playing = !reduceMotion
+  let speed = 1
+  let currentTime = 0
+  let rafId = 0
+  let lastTs = 0
+  const cleanups: (() => void)[] = []
+
+  const on = (el: EventTarget | null, event: string, handler: EventListener) => {
+    if (!el)
+      return
+    el.addEventListener(event, handler)
+    cleanups.push(() => el.removeEventListener(event, handler))
+  }
+
+  function renderBoth(t: number) {
+    currentTime = ((t % duration) + duration) % duration
+    for (const s of svgs) {
+      if (typeof s.setCurrentTime === 'function') {
+        try {
+          s.setCurrentTime(currentTime)
+        }
+        catch {}
+      }
+    }
+    if (scrubber)
+      scrubber.value = (currentTime / duration * 100).toFixed(1)
+  }
+
+  function stopLoop() {
+    if (rafId) {
+      window.cancelAnimationFrame(rafId)
+      rafId = 0
+    }
+    lastTs = 0
+  }
+
+  function loop(ts: number) {
+    if (!playing || document.hidden) {
+      stopLoop()
+      return
+    }
+    if (lastTs === 0)
+      lastTs = ts
+    const dt = Math.min(0.1, (ts - lastTs) / 1000)
+    lastTs = ts
+    renderBoth(currentTime + dt * speed)
+    rafId = window.requestAnimationFrame(loop)
+  }
+
+  function setPlaying(next: boolean) {
+    playing = next
+    if (playBtn) {
+      playBtn.setAttribute('aria-pressed', playing ? 'false' : 'true')
+      const span = playBtn.querySelector('span')
+      const icon = playBtn.querySelector('i')
+      if (span)
+        span.textContent = playing ? (playBtn.dataset.pause || 'Pause') : (playBtn.dataset.play || 'Play')
+      if (icon) {
+        icon.classList.toggle('i-hugeicons-pause', playing)
+        icon.classList.toggle('i-hugeicons-play', !playing)
+      }
+    }
+    if (playing && !document.hidden && !rafId) {
+      lastTs = 0
+      rafId = window.requestAnimationFrame(loop)
+    }
+    else if (!playing) {
+      stopLoop()
+    }
+  }
+
+  on(playBtn, 'click', () => setPlaying(!playing))
+  on(scrubber, 'input', () => {
+    if (!scrubber)
+      return
+    setPlaying(false)
+    renderBoth((Number(scrubber.value) / 100) * duration)
+  })
+  for (const btn of speedBtns) {
+    on(btn, 'click', () => {
+      const next = Number(btn.dataset.compareSpeed ?? 1)
+      if (!Number.isFinite(next) || next <= 0)
+        return
+      speed = next
+      for (const other of speedBtns) {
+        const active = other === btn
+        other.classList.toggle('is-active', active)
+        other.setAttribute('aria-pressed', active ? 'true' : 'false')
+      }
+    })
+  }
+  on(document, 'visibilitychange', () => setPlaying(playing))
+
+  renderBoth(0)
+  setPlaying(playing)
 
   return () => {
     stopLoop()

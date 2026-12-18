@@ -224,3 +224,137 @@ export function buildGpxTrack(
     '',
   ].join('\n')
 }
+
+export interface MoveExportInput {
+  name: string
+  description?: string
+  corridorPoints: [number, number][]
+  exclusions?: Ring[]
+  metresPerUnit?: number
+  altitudeM: number
+  maxSpeedMs: number
+  origin?: GeoOrigin
+  startIso?: string
+}
+
+/**
+ * Build a QGroundControl `.plan` mission directly from a farm `HerdMove` corridor
+ * and welfare envelope caps (for `GET /api/herding/{id}/audit?format=plan`).
+ */
+export function buildMoveQgcPlan(input: MoveExportInput): QGroundControlPlan {
+  const origin = input.origin ?? DEFAULT_DEMO_ORIGIN
+  const elev = origin.elevationM ?? 12
+  const scaleM = input.metresPerUnit ?? 450
+  const pts: [number, number][] = input.corridorPoints.length > 0
+    ? input.corridorPoints
+    : [[0.25, 0.5], [0.5, 0.5], [0.75, 0.5]]
+  const alt = Number(Math.max(15, input.altitudeM).toFixed(1))
+  const maxSpeed = Number(Math.max(0.5, input.maxSpeedMs).toFixed(2))
+  const home = fieldToLatLon(pts[0]![0], pts[0]![1], scaleM, origin)
+
+  const items: Record<string, unknown>[] = [
+    {
+      AMSLAltAboveTerrain: null,
+      Altitude: alt,
+      AltitudeMode: 1,
+      autoContinue: true,
+      command: 22,
+      doJumpId: 1,
+      frame: 3,
+      params: [0, 0, 0, null, home[0], home[1], alt],
+      type: 'SimpleItem',
+    },
+    {
+      autoContinue: true,
+      command: 178,
+      doJumpId: 2,
+      frame: 2,
+      params: [1, maxSpeed, -1, 0, 0, 0, 0],
+      type: 'SimpleItem',
+    },
+  ]
+
+  let seq = 3
+  for (const [x, y] of pts) {
+    const [lat, lon] = fieldToLatLon(x, y, scaleM, origin)
+    items.push({
+      AMSLAltAboveTerrain: null,
+      Altitude: alt,
+      AltitudeMode: 1,
+      autoContinue: true,
+      command: 16,
+      doJumpId: seq++,
+      frame: 3,
+      params: [0, 2, 0, null, lat, lon, alt],
+      type: 'SimpleItem',
+    })
+  }
+
+  items.push({
+    autoContinue: true,
+    command: 20,
+    doJumpId: seq,
+    frame: 2,
+    params: [0, 0, 0, 0, 0, 0, 0],
+    type: 'SimpleItem',
+  })
+
+  const polygons = (input.exclusions ?? [])
+    .filter(ring => ring.length >= 3)
+    .map(ring => ({
+      inclusion: false,
+      polygon: ringToPolygon(ring, scaleM, origin),
+      version: 1 as const,
+    }))
+
+  return {
+    fileType: 'Plan',
+    groundStation: 'OpenFarming Herding Controller',
+    version: 1,
+    geoFence: { circles: [], polygons, version: 2 },
+    mission: {
+      cruiseSpeed: maxSpeed,
+      firmwareType: 12,
+      globalPlanAltitudeMode: 1,
+      hoverSpeed: Number(Math.min(maxSpeed, 1.5).toFixed(2)),
+      items,
+      plannedHomePosition: [home[0], home[1], elev],
+      vehicleType: 2,
+      version: 2,
+    },
+    rallyPoints: { points: [], version: 2 },
+  }
+}
+
+/**
+ * Build a GPX 1.1 flight track directly from a farm `HerdMove` corridor
+ * (for `GET /api/herding/{id}/audit?format=gpx`).
+ */
+export function buildMoveGpxTrack(input: MoveExportInput): string {
+  const origin = input.origin ?? DEFAULT_DEMO_ORIGIN
+  const elev = origin.elevationM ?? 12
+  const scaleM = input.metresPerUnit ?? 450
+  const pts: [number, number][] = input.corridorPoints.length > 0
+    ? input.corridorPoints
+    : [[0.25, 0.5], [0.5, 0.5], [0.75, 0.5]]
+  const startMs = Date.parse(input.startIso ?? '') || Date.UTC(2026, 5, 1, 6, 0, 0)
+  const trkpts = pts.map(([x, y], i) => {
+    const [lat, lon] = fieldToLatLon(x, y, scaleM, origin)
+    const timeIso = new Date(startMs + i * 30_000).toISOString()
+    return `      <trkpt lat="${lat}" lon="${lon}"><ele>${(elev + input.altitudeM).toFixed(1)}</ele><time>${timeIso}</time></trkpt>`
+  }).join('\n')
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<gpx version="1.1" creator="Open Farming Herding Controller" xmlns="http://www.topografix.com/GPX/1/1">',
+    `  <metadata><name>${escXml(input.name)}</name>${input.description ? `<desc>${escXml(input.description)}</desc>` : ''}</metadata>`,
+    '  <trk>',
+    `    <name>${escXml(input.name)}</name>`,
+    '    <trkseg>',
+    trkpts,
+    '    </trkseg>',
+    '  </trk>',
+    '</gpx>',
+    '',
+  ].join('\n')
+}

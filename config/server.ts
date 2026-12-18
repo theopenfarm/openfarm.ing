@@ -17,7 +17,19 @@ export default {
   security: {
     hsts: true,
     crossOriginOpenerPolicy: 'same-origin',
-    csp: 'report-only',
+    csp: {
+      reportOnly: true,
+      directives: {
+        'script-src': ['\'self\'', '\'unsafe-inline\'', 'https://analyticshq.org'],
+        'style-src': ['\'self\'', '\'unsafe-inline\''],
+        'img-src': ['\'self\'', 'data:', 'blob:', 'https:'],
+        'connect-src': ['\'self\'', 'https://analyticshq.org'],
+        'object-src': ['\'none\''],
+        'base-uri': ['\'self\''],
+        'form-action': ['\'self\''],
+        'frame-ancestors': ['\'self\''],
+      },
+    },
     permissionsPolicy: {
       'camera': '()',
       'microphone': '()',

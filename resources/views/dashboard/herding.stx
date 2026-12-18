@@ -349,8 +349,10 @@ const herdErr = herdUrl.includes('e=birthing')
                       <td class="telemetry">{{ move.outcome.peakAltitudeM }} m</td>
                       <td class="telemetry">{{ move.outcome.easeOffs }}</td>
                       <td class="telemetry">{{ move.outcome.stragglers }}</td>
-                      <td>
-                        <a href="/api/herding/{{ move.id }}/audit?download=1" class="text-[0.8rem] text-[var(--accent)]">TierSchG JSON</a>
+                      <td class="whitespace-nowrap">
+                        <a href="/api/herding/{{ move.id }}/audit?download=1" class="text-[0.8rem] text-[var(--accent)]">JSON</a>
+                        · <a href="/api/herding/{{ move.id }}/audit?format=plan" class="text-[0.8rem] text-[var(--accent)]">.plan</a>
+                        · <a href="/api/herding/{{ move.id }}/audit?format=gpx" class="text-[0.8rem] text-[var(--accent)]">GPX</a>
                       </td>
                     </tr>
                   @endforeach

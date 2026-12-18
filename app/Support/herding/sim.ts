@@ -31,11 +31,12 @@ import type { AirspaceObstacle, DogManeuver, GateStatus, ObstacleTrack, PastureA
 import type { Corridor } from './planner'
 import type { MoveWelfareReport } from './welfare-report'
 import { combineSplDb, combineTwoSplDb, maxShearSafeAltitudeM, receivedSplDb, receivedSplFromSourceDb, sourceRotorSplDb } from './acoustics'
-import { assessDistress, smoothTurn } from './distress'
+import { assessDistress, gateCrowdDensityPerM2, smoothTurn } from './distress'
 import { envelopeFor } from './envelope'
 import {
   computeBatteryDrainPct,
   computeRthReservePct,
+  hasTerrainLineOfSight,
   perceptionDegradationFromWeather,
   terrainDownhillGradeAt,
 } from './environment'
@@ -196,6 +197,8 @@ export interface World {
   priorKnowledge?: HerdPriorKnowledge
   /** Optional 2D topographic hills/ridges/gullies for realistic rolling-terrain physics. */
   terrainFeatures?: TerrainFeature[]
+  /** When true, hills/ridges in `terrainFeatures` can occlude animal tracks from low-altitude line of sight. */
+  losOcclusion?: boolean
   /** Optional weather conditions degrading optical/thermal tracking confidence. */
   perceptionWeather?: PerceptionWeather
   /** Optional intermediate chained paddock blocks & gates for multi-gate / laneway moves. */
@@ -283,6 +286,8 @@ export interface SimState {
   /** The worst reading so far, which is what the move record keeps. */
   peakMobSpeedMs: number
   closestApproachM: number
+  /** Peak spatial packing density around the active gate mouth (head/m2). */
+  peakGateDensityPerM2: number
   driveMinutes: number
   /** Animals still on the block they started from, once the move is over. */
   stragglers: number
@@ -794,6 +799,7 @@ export function createSim(world: World): SimState {
     sustainedPeakMobSpeedMs: 0,
     peakMobSpeedMs: 0,
     closestApproachM: initialClosestM,
+    peakGateDensityPerM2: gateCrowdDensityPerM2(animals, world.gate, world.metresPerUnit),
     driveMinutes: 0,
     stragglers: 0,
     wingman,
@@ -819,16 +825,24 @@ export function tracksOf(
   animals: Animal[],
   world?: World,
   random?: () => number,
+  drone?: Vec,
+  altitudeM?: number,
 ): Track[] {
   const weatherDeg = perceptionDegradationFromWeather(world?.perceptionWeather)
-  const totalJitterM = (world?.trackerJitterM ?? 0) + weatherDeg.extraJitterM
+  const perceptionActive = Boolean(world?.trackerJitterM || world?.trackerDropoutRate || world?.perceptionWeather)
+  const twilightExtraJitterM = perceptionActive && world?.localHour != null && (world.localHour < 6 || world.localHour >= 20) ? 0.6 : 0
+  const thermalCrossoverDropout = perceptionActive && world?.ambientTempC != null && world.ambientTempC >= 33 && world.ambientTempC <= 38 ? 0.05 : 0
+  const totalJitterM = (world?.trackerJitterM ?? 0) + weatherDeg.extraJitterM + twilightExtraJitterM
   const jitterUnits = totalJitterM > 0 && world && world.metresPerUnit > 0
     ? totalJitterM / world.metresPerUnit
     : 0
-  const dropout = clamp((world?.trackerDropoutRate ?? 0) + weatherDeg.extraDropoutRate, 0, 0.5)
+  const dropout = clamp((world?.trackerDropoutRate ?? 0) + weatherDeg.extraDropoutRate + thermalCrossoverDropout, 0, 0.5)
+  const checkLos = Boolean(world?.losOcclusion && drone && altitudeM != null && world.terrainFeatures && world.terrainFeatures.length > 0)
 
   const tracks: Track[] = []
   for (const animal of animals) {
+    if (checkLos && !hasTerrainLineOfSight(drone!, altitudeM!, animal, world!.metresPerUnit, world!.terrainFeatures!))
+      continue
     if (dropout > 0 && random && random() < dropout)
       continue
     const jx = jitterUnits > 0 && random ? (random() - 0.5) * 2 * jitterUnits : 0
@@ -928,6 +942,7 @@ interface TickAccelContext {
   driverRotorSourceDb: number
   wingmanRotorSourceDb: number
   speakerSpl1mDb: number
+  speakerCueCount: number
   slopeAxis: Vec
   slopeForceScale: number
   activeWindMs?: Vec
@@ -1144,10 +1159,12 @@ function accelerate(
     }
   }
 
-  // Gentle speaker cue provides mild directional awareness at extended range without panicking.
+  // Gentle speaker cue provides mild directional awareness at extended range without panicking,
+  // tapering softly via acoustic habituation if used repeatedly (5+ cues).
   if (ctx.speakerSpl1mDb > 0 && droneGap < effectiveZone * 1.35 && groundGap > 1e-4 && !animal.defensive) {
+    const habituation = 1 / (1 + Math.max(0, ctx.speakerCueCount - 5) * 0.14)
     const away = normalise(sub(here, drone))
-    steer = add(steer, scale(away, 0.18 * (1 - droneGap / (effectiveZone * 1.35))))
+    steer = add(steer, scale(away, 0.18 * habituation * (1 - droneGap / (effectiveZone * 1.35))))
   }
 
   // External startle (e.g. tractor backfire / gate bang) causes sudden scatter burst.
@@ -1281,7 +1298,7 @@ export function step(state: SimState): SimState {
     tickWindMs = vec(meanWind.x + gx, meanWind.y + gy)
   }
 
-  const rawTracks = tracksOf(state.animals, world, perceptionRandom)
+  const rawTracks = tracksOf(state.animals, world, perceptionRandom, state.drone, state.altitudeM)
   const filtered = state.trackFilter
     ? state.trackFilter.update(rawTracks, scale2, TICK_SECONDS)
     : null
@@ -1483,6 +1500,7 @@ export function step(state: SimState): SimState {
     driverRotorSourceDb,
     wingmanRotorSourceDb,
     speakerSpl1mDb: speaker.active ? speaker.spl1mDb : 0,
+    speakerCueCount: state.memory.speakerCueCount,
     slopeAxis: hasUniformSlope ? normalise(sub(ringCentroid(world.toBlock), ringCentroid(world.fromBlock))) : vec(0, 0),
     slopeForceScale: hasUniformSlope ? -Math.sin((clamp(world.terrainSlopeDeg!, -20, 20) * Math.PI) / 180) * 0.22 : 0,
     activeWindMs: tickWindMs,
@@ -1580,6 +1598,8 @@ export function step(state: SimState): SimState {
   const recentPeakDistress = [...state.recentPeakDistress.slice(-2), stepDistress.peak]
   const rollingDistress = recentPeakDistress.reduce((sum, v) => sum + v, 0) / recentPeakDistress.length
   const sustainedPeakDistress = Math.max(state.sustainedPeakDistress, rollingDistress)
+  const stepGateDensity = gateCrowdDensityPerM2(animals, activeGate, scale2)
+  const peakGateDensityPerM2 = Math.max(state.peakGateDensityPerM2, stepGateDensity)
 
   return {
     ...state,
@@ -1617,6 +1637,7 @@ export function step(state: SimState): SimState {
     sustainedPeakMobSpeedMs,
     peakMobSpeedMs: Math.max(state.peakMobSpeedMs, mobSpeedMs),
     closestApproachM: Math.min(state.closestApproachM, closestApproachM),
+    peakGateDensityPerM2,
     driveMinutes: driving ? ((state.tick + 1) * TICK_SECONDS) / 60 : state.driveMinutes,
     stragglers,
   }
@@ -1646,6 +1667,8 @@ export interface SimOutcome {
   peakDistress: number
   /** Peak 3-second rolling-mean individual distress (filters single-tick gatepost blips). */
   sustainedPeakDistress?: number
+  /** Peak gate-mouth spatial packing density (head/m2). */
+  peakGateDensityPerM2?: number
   /** Remaining aircraft battery percentage at end of move. */
   batteryRemainingPct?: number
   /** Count of seamless 2-drone Brace low-battery relief swaps performed. */
@@ -1691,6 +1714,7 @@ export function run(world: World, maxTicks = 1800): SimOutcome {
     observedFlightZoneM: state.memory.observedFlightZoneM,
     peakDistress: Number(peakDistress.toFixed(3)),
     sustainedPeakDistress: Number(state.sustainedPeakDistress.toFixed(3)),
+    peakGateDensityPerM2: Number(state.peakGateDensityPerM2.toFixed(3)),
     batteryRemainingPct: Number(state.batteryPct.toFixed(1)),
     braceReliefSwaps: state.braceReliefSwaps,
     learnedKnowledge: extractPriorKnowledge(state.memory, state.status === 'arrived' ? (world.priorKnowledge?.calmMovesCompleted ?? 0) + 1 : (world.priorKnowledge?.calmMovesCompleted ?? 0)),
@@ -1744,6 +1768,7 @@ export function runWithReport(world: World, maxTicks = 1800): {
     observedFlightZoneM: state.memory.observedFlightZoneM,
     peakDistress: Number(peakDistress.toFixed(3)),
     sustainedPeakDistress: Number(state.sustainedPeakDistress.toFixed(3)),
+    peakGateDensityPerM2: Number(state.peakGateDensityPerM2.toFixed(3)),
     batteryRemainingPct: Number(state.batteryPct.toFixed(1)),
     braceReliefSwaps: state.braceReliefSwaps,
     learnedKnowledge: extractPriorKnowledge(state.memory, state.status === 'arrived' ? (world.priorKnowledge?.calmMovesCompleted ?? 0) + 1 : (world.priorKnowledge?.calmMovesCompleted ?? 0)),

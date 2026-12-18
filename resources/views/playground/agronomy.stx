@@ -1,4 +1,7 @@
 <script server>
+if (typeof setResponseHeader === 'function') {
+  setResponseHeader('Cache-Control', 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400')
+}
 const title = 'Precision Agronomy Lab - Open Farming'
 const description = 'Interactive calculator for Delta-T spray drift, Bienenschutzverordnung bee safety, orchard frost inversion mixing, soil compaction, and off-grid solar dock autonomy.'
 const activeNav = 'playground'

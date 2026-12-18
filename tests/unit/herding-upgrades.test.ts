@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'bun:test'
-import { buildGpxTrack, buildQGroundControlPlan } from '../../app/Support/herding/mavlink'
+import { directivityAdjustmentDb, dopplerPitchFactor } from '../../app/Support/herding/acoustics'
+import { gateCrowdDensityPerM2 } from '../../app/Support/herding/distress'
+import { hasTerrainLineOfSight } from '../../app/Support/herding/environment'
+import { buildGpxTrack, buildMoveGpxTrack, buildMoveQgcPlan, buildQGroundControlPlan } from '../../app/Support/herding/mavlink'
 import { corridorClearanceM, planCorridor } from '../../app/Support/herding/planner'
-import { playgroundRun, runScenario } from '../../app/Support/herding/playground'
+import { parsePlaygroundOverrides, playgroundRun, runScenario } from '../../app/Support/herding/playground'
 import { scenario } from '../../app/Support/herding/scenarios'
 import { worldEnvelope } from '../../app/Support/herding/sim'
 import { scoreMoveOutcome } from '../../app/Support/herding/welfare-report'
@@ -22,13 +25,15 @@ describe('Wave A: complete EN / DE / NL herding playground localization', () => 
     expect(de.arrived).toBe(en.arrived)
     expect(nl.arrived).toBe(en.arrived)
 
-    // German copy & SVG annotations
-    expect(de.world.name).toBe('Huegelkamm und zwei Tore in Folge')
+    // German copy & SVG annotations (proper UTF-8 umlauts, zero ASCII transliteration)
+    expect(de.world.name).toBe('Hügelkamm und zwei Tore in Folge')
     expect(de.verdict).toContain('auf dem neuen Schlag')
     expect(de.map).toContain('STARTSCHLAG')
     expect(de.map).toContain('ZIELSCHLAG')
     expect(de.map).toContain('KAMM')
-    expect(de.complianceChecks[0]!.metric).toBe('Minimaler Schraegabstand')
+    expect(de.complianceChecks[0]!.metric).toBe('Minimaler Schrägabstand')
+    expect(de.timelineEntries[0]!.message).toContain('Eingewöhnungs-Halteposition')
+    expect(de.diagrams.safetyLadder).toContain('Sicherheits')
 
     // Dutch copy & SVG annotations
     expect(nl.world.name).toBe('Heuvelrug en twee gekoppelde hekken')
@@ -37,13 +42,22 @@ describe('Wave A: complete EN / DE / NL herding playground localization', () => 
     expect(nl.map).toContain('DOELPERCEEL')
     expect(nl.map).toContain('RUG')
     expect(nl.complianceChecks[0]!.metric).toBe('Minimale schuine afstand')
+    expect(nl.timelineEntries[0]!.message).toContain('Gewennings-wachtpositie')
+
+    // Localized abort reason on safe-refusal scenario
+    const deAbort = playgroundRun('quiet-rth-failsafe', undefined, 'de')!
+    expect(deAbort.status).toBe('aborted')
+    expect(deAbort.abortReason).toContain('RTH-Akkureserve')
 
     // Hard rule: zero em-dashes or separator en-dashes in any localized copy
-    for (const run of [en, de, nl]) {
+    for (const run of [en, de, nl, deAbort]) {
       expect(run.verdict).not.toMatch(/[—–]/)
+      expect(run.abortReason).not.toMatch(/[—–]/)
       expect(run.world.name).not.toMatch(/[—–]/)
       expect(run.world.brief).not.toMatch(/[—–]/)
       expect(run.map).not.toMatch(/[—–]/)
+      expect(run.diagrams.controlLoop).not.toMatch(/[—–]/)
+      expect(run.diagrams.safetyLadder).not.toMatch(/[—–]/)
     }
   })
 })
@@ -178,5 +192,72 @@ describe('Wave C, D & E: compact framesJson, baseline comparison deltas, and far
     })
     expect(breached.tierSchGCompliant).toBe(false)
     expect(breached.stockmanshipScore).toBeLessThanOrEqual(55)
+  })
+})
+
+describe('Round 2 Waves B, C & E: acoustics, LOS, gate density, new canonical scenarios, map layers & farm exports', () => {
+  test('rotor directivity, Doppler shift, 3D terrain LOS, and gate crowd density behave physically', () => {
+    expect(directivityAdjustmentDb(2, 30)).toBeGreaterThan(directivityAdjustmentDb(60, 20))
+    expect(dopplerPitchFactor(5)).toBeGreaterThan(1)
+    expect(dopplerPitchFactor(-5)).toBeLessThan(1)
+
+    const ridge = [{ center: { x: 0.5, y: 0.5 }, radiusM: 60, heightM: 35 }]
+    expect(hasTerrainLineOfSight({ x: 0.2, y: 0.5 }, 12, { x: 0.8, y: 0.5 }, 400, ridge)).toBe(false)
+    expect(hasTerrainLineOfSight({ x: 0.2, y: 0.5 }, 85, { x: 0.8, y: 0.5 }, 400, ridge)).toBe(true)
+
+    const crowded = Array.from({ length: 40 }, (_, i) => ({ x: 0.5 + (i % 5) * 0.002, y: 0.5 + Math.floor(i / 5) * 0.002 }))
+    expect(gateCrowdDensityPerM2(crowded, { x: 0.5, y: 0.5 }, 450, 15)).toBeGreaterThan(0.05)
+  })
+
+  test('all 3 new canonical scenarios hit expected outcomes (equine-habituated & muddy-gusty-slope at 100/100, quiet-rth-failsafe safe abort)', () => {
+    const horses = playgroundRun('equine-habituated')!
+    expect(horses.status).toBe('arrived')
+    expect(horses.arrived).toBe(30)
+    expect(horses.stockmanshipScore).toBe(100)
+    expect(horses.tierSchGCompliant).toBe(true)
+    expect(horses.envelope.maxReceivedSplDb).toBe(44)
+
+    const muddy = playgroundRun('muddy-gusty-slope')!
+    expect(muddy.status).toBe('arrived')
+    expect(muddy.arrived).toBe(40)
+    expect(muddy.stockmanshipScore).toBe(100)
+    expect(muddy.tierSchGCompliant).toBe(true)
+
+    const rth = playgroundRun('quiet-rth-failsafe')!
+    expect(rth.status).toBe('aborted')
+    expect(rth.abortReason).toContain('reserve')
+  })
+
+  test('renders toggleable acoustic contour, Brace escape wedge, selected animal halo, and parses gate coordinates', () => {
+    const brace = playgroundRun('brace-hill-gather')!
+    expect(brace.map).toContain('herd-layer-acoustic')
+    expect(brace.map).toContain('herd-layer-brace')
+    expect(brace.map).toContain('data-selected-halo="1"')
+
+    const overrides = parsePlaygroundOverrides({ gateX: '0.52', gateY: '0.44' })
+    expect(overrides?.gateX).toBe(0.52)
+    expect(overrides?.gateY).toBe(0.44)
+  })
+
+  test('builds QGroundControl .plan and GPX 1.1 exports directly from farm HerdMove corridors', () => {
+    const plan = buildMoveQgcPlan({
+      name: 'South Herd: West to East',
+      corridorPoints: [[0.25, 0.5], [0.5, 0.5], [0.75, 0.5]],
+      exclusions: [[[0.4, 0.1], [0.6, 0.1], [0.6, 0.2], [0.4, 0.2]]],
+      altitudeM: 28,
+      maxSpeedMs: 1.5,
+    })
+    expect(plan.fileType).toBe('Plan')
+    expect(plan.mission.items.length).toBe(6)
+    expect(plan.geoFence.polygons.length).toBe(1)
+
+    const gpx = buildMoveGpxTrack({
+      name: 'South Herd: West to East',
+      corridorPoints: [[0.25, 0.5], [0.5, 0.5], [0.75, 0.5]],
+      altitudeM: 28,
+      maxSpeedMs: 1.5,
+    })
+    expect(gpx).toContain('<gpx version="1.1"')
+    expect(gpx).toContain('<trkpt lat="')
   })
 })

@@ -308,12 +308,20 @@ jobs:
             /playground/herding/road-hazard \
             /playground/herding/brace-hill-gather \
             /playground/herding/rolling-ridge-chain \
+            /playground/herding/equine-habituated \
+            /playground/herding/muddy-gusty-slope \
+            /playground/herding/quiet-rth-failsafe \
             /playground/herding/spooked \
             /playground/herding/must-abort \
+            /playground/herding/compare \
+            /playground/security \
+            /playground/agronomy \
             /de/playground/herding \
             /de/playground/herding/rolling-ridge-chain \
+            /de/playground/herding/compare \
             /nl/playground/herding \
-            /nl/playground/herding/rolling-ridge-chain
+            /nl/playground/herding/rolling-ridge-chain \
+            /nl/playground/herding/compare
           do
             code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://openfarm.ing${path}" || echo "000")
             echo "warm ${path} -> ${code}"

@@ -24,6 +24,8 @@
     data-hud-sep="{t:herdingPlayground.hudSep}"
     data-loop-on="{t:herdingPlayground.loopOn}"
     data-loop-off="{t:herdingPlayground.loopOff}"
+    data-sound-on="{t:herdingPlayground.soundOn}"
+    data-sound-off="{t:herdingPlayground.soundOff}"
     data-inspector-animal="{t:herdingPlayground.inspectorAnimal}"
     data-inspector-mean-walk="{t:herdingPlayground.inspectorMeanWalk}"
     data-inspector-peak-stress="{t:herdingPlayground.inspectorPeakStress}"
@@ -250,6 +252,11 @@
               <span>{t:herdingPlayground.loopOn}</span>
             </button>
 
+            <button type="button" class="herd-ctrl-btn" data-herd-audio="1" aria-pressed="false" title="{t:herdingPlayground.soundTitle}">
+              <i class="i-hugeicons-volume-mute-02" aria-hidden="true"></i>
+              <span>{t:herdingPlayground.soundOff}</span>
+            </button>
+
             <button type="button" class="herd-ctrl-btn" data-herd-present="1" aria-pressed="false" title="{t:herdingPlayground.focusTitle}">
               <i class="i-hugeicons-maximize-01" aria-hidden="true"></i>
               <span>{t:herdingPlayground.focusView}</span>
@@ -261,6 +268,10 @@
             <div class="herd-layer-group" role="group" aria-label="{t:herdingPlayground.layersAria}">
               <span class="herd-subrow-label">{t:herdingPlayground.layersLabel}</span>
               <button type="button" class="herd-layer-btn is-active" data-herd-layer="rings" aria-pressed="true">{t:herdingPlayground.layerRings}</button>
+              <button type="button" class="herd-layer-btn is-active" data-herd-layer="acoustic" aria-pressed="true">{t:herdingPlayground.layerAcoustic}</button>
+              @if (run.world.fleet)
+                <button type="button" class="herd-layer-btn is-active" data-herd-layer="brace" aria-pressed="true">{t:herdingPlayground.layerBrace}</button>
+              @endif
               <button type="button" class="herd-layer-btn is-active" data-herd-layer="trail" aria-pressed="true">{t:herdingPlayground.layerTrail}</button>
               <button type="button" class="herd-layer-btn is-active" data-herd-layer="corridor" aria-pressed="true">{t:herdingPlayground.layerCorridor}</button>
               <button type="button" class="herd-layer-btn is-active" data-herd-layer="labels" aria-pressed="true">{t:herdingPlayground.layerLabels}</button>
@@ -357,6 +368,16 @@
               <input type="number" name="seed" min="1" max="999999999" step="1" value="{{ run.lab.seed }}" class="flight-input telemetry">
             </label>
 
+            <label class="herd-lab-field">
+              <span>{t:herdingPlayground.labGateX}</span>
+              <input type="number" name="gateX" min="0.2" max="0.8" step="0.02" value="{{ run.lab.gateX }}" class="flight-input telemetry">
+            </label>
+
+            <label class="herd-lab-field">
+              <span>{t:herdingPlayground.labGateY}</span>
+              <input type="number" name="gateY" min="0.18" max="0.82" step="0.02" value="{{ run.lab.gateY }}" class="flight-input telemetry">
+            </label>
+
             <div class="herd-lab-actions">
               <button type="submit" class="flight-submit">{t:herdingPlayground.labRunBtn}</button>
               <a href="/{t:og.localePrefix}playground/herding/{{ run.world.slug }}" class="herd-reset-link">{t:herdingPlayground.labResetBtn}</a>
@@ -445,6 +466,14 @@
                 <i class="i-hugeicons-route-01" aria-hidden="true"></i>
                 <span>{t:herdingPlayground.downloadGpx}</span>
               </button>
+              <button type="button" class="herd-mini-btn" data-herd-download-png="1" title="{t:herdingPlayground.savePngTitle}">
+                <i class="i-hugeicons-image-download" aria-hidden="true"></i>
+                <span>{t:herdingPlayground.savePng}</span>
+              </button>
+              <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/compare?a={{ run.world.slug }}&amp;b=brace-hill-gather" title="{t:herdingPlayground.compareTitle}">
+                <i class="i-hugeicons-git-compare" aria-hidden="true"></i>
+                <span>{t:herdingPlayground.compareLink}</span>
+              </a>
             </div>
           </div>
           <p class="mt-2.5 leading-relaxed text-[0.93rem] text-[var(--text-2)]">

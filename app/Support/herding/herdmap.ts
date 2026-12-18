@@ -279,11 +279,17 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
    * the mob average cannot see them.
    */
   const animalRadius = 0.006
+  // Adaptive SMIL thinning for large herds (>= 90 head): animal tracks use up to
+  // 16 evenly spaced keyframes while aircraft, rings, and wingman keep full 24,
+  // saving ~35% SVG weight on 110-130 head pages with identical visual flow.
+  const animalFrames = head >= 90 && animFrames.length > 16
+    ? sampleFrames(animFrames, 16)
+    : animFrames
   parts.push('<g class="herd-mob">')
 
   for (let index = 0; index < head; index++) {
-    const xs = animFrames.map(frame => frame.animals[index]?.x ?? 0)
-    const ys = animFrames.map(frame => frame.animals[index]?.y ?? 0)
+    const xs = animalFrames.map(frame => frame.animals[index]?.x ?? 0)
+    const ys = animalFrames.map(frame => frame.animals[index]?.y ?? 0)
     const firstAnimal = first.animals[index]
     const flighty = firstAnimal?.flighty ?? false
     const juvenile = firstAnimal?.sizeClass === 'juvenile'
@@ -322,15 +328,38 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     )
   }
 
+  parts.push('<circle class="herd-animal-selected-halo" data-selected-halo="1" cx="0" cy="0" r="0.015" opacity="0"/>')
   parts.push('</g>')
 
-  // Optional cooperative wingman aircraft & flight trail (two-drone Brace mode).
+  // Optional cooperative wingman aircraft, flight trail, and Brace escape-cone overlay.
   if (first.wingman) {
     const wx = animFrames.map(frame => frame.wingman?.x ?? first.wingman!.x)
     const wy = animFrames.map(frame => frame.wingman?.y ?? first.wingman!.y)
     const wTrail: [number, number][] = frames.map(frame => [frame.wingman?.x ?? first.wingman!.x, frame.wingman?.y ?? first.wingman!.y])
+    const bracePaths = animFrames.map((frame) => {
+      const m = frame.animals.length > 0
+        ? frame.animals.reduce((acc, a) => ({ x: acc.x + a.x / frame.animals.length, y: acc.y + a.y / frame.animals.length }), { x: 0, y: 0 })
+        : { x: 0.5, y: 0.5 }
+      const d = frame.drone
+      const w = frame.wingman ?? d
+      const rCone = Math.min(0.16, Math.max(0.08, (frame.standoffM * 1.15) / scaleM))
+      const a1 = Math.atan2(d.y - m.y, d.x - m.x)
+      const a2 = Math.atan2(w.y - m.y, w.x - m.x)
+      const x1 = m.x + Math.cos(a1) * rCone
+      const y1 = m.y + Math.sin(a1) * rCone
+      const x2 = m.x + Math.cos(a2) * rCone
+      const y2 = m.y + Math.sin(a2) * rCone
+      const crossZ = (d.x - m.x) * (w.y - m.y) - (d.y - m.y) * (w.x - m.x)
+      const sweep = crossZ >= 0 ? 1 : 0
+      return `M${n(m.x)} ${n(m.y)}L${n(x1)} ${n(y1)}A${n(rCone)} ${n(rCone)} 0 0 ${sweep} ${n(x2)} ${n(y2)}Z`
+    })
     parts.push(
       '<g class="herd-wingman">',
+      '<g class="herd-layer-brace">',
+      `<path class="herd-brace-wedge" d="${bracePaths[0]!}">`,
+      `<animate attributeName="d" values="${bracePaths.join(';')}" dur="${durationSeconds}s" repeatCount="indefinite" calcMode="discrete"/>`,
+      '</path>',
+      '</g>',
       `<path class="herd-flight-trail herd-layer-trail herd-wingman-trail" d="${linePath(wTrail)}"/>`,
       `<circle class="herd-drone herd-drone-wingman" cx="${n(wx[0]!)}" cy="${n(wy[0]!)}" r="0.008">`,
       track('cx', wx, durationSeconds),
@@ -446,10 +475,24 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   const droneTrail: [number, number][] = frames.map(frame => [frame.drone.x, frame.drone.y])
   const standoff = animFrames.map(frame => frame.standoffM / scaleM)
   const altitude = animFrames.map(frame => Math.min(frame.altitudeM, frame.standoffM) / scaleM)
+  const windShiftX = world.windMs ? clamp((world.windMs.x * 2.8) / scaleM, -0.04, 0.04) : 0
+  const windShiftY = world.windMs ? clamp((world.windMs.y * 2.8) / scaleM, -0.04, 0.04) : 0
+  const acousticCx = droneX.map(x => x + windShiftX)
+  const acousticCy = droneY.map(y => y + windShiftY)
+  const acousticRx = animFrames.map(frame => clamp(((frame.receivedSplDb >= 44 ? 46 : 36) + Math.abs(world.windMs?.x ?? 0) * 3.5) / scaleM, 0.045, 0.16))
+  const acousticRy = animFrames.map(frame => clamp(((frame.receivedSplDb >= 44 ? 42 : 34) + Math.abs(world.windMs?.y ?? 0) * 3.5) / scaleM, 0.045, 0.15))
 
   parts.push(
     '<g class="herd-aircraft">',
     `<path class="herd-flight-trail herd-layer-trail" d="${linePath(droneTrail)}"/>`,
+    '<g class="herd-layer-acoustic">',
+    `<ellipse class="herd-acoustic-contour" cx="${n(acousticCx[0]!)}" cy="${n(acousticCy[0]!)}" rx="${n(acousticRx[0]!)}" ry="${n(acousticRy[0]!)}">`,
+    track('cx', acousticCx, durationSeconds),
+    track('cy', acousticCy, durationSeconds),
+    track('rx', acousticRx, durationSeconds),
+    track('ry', acousticRy, durationSeconds),
+    '</ellipse>',
+    '</g>',
     '<g class="herd-layer-rings">',
     `<circle class="herd-standoff" cx="${n(droneX[0]!)}" cy="${n(droneY[0]!)}" r="${n(standoff[0]!)}">`,
     track('cx', droneX, durationSeconds),
