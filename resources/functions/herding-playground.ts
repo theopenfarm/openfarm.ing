@@ -1376,24 +1376,18 @@ export function mountHerdingCompare(): () => void {
   const scrubber = root.querySelector<HTMLInputElement>('[data-compare-scrubber]')
   const speedBtns = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-compare-speed]'))
   const liveEl = root.querySelector<HTMLElement>('[data-compare-live]')
-  const framesA = (() => {
+  const readCompareFrames = (attr: string) => {
     try {
-      const txt = root.querySelector<HTMLScriptElement>('script[data-compare-frames-a="1"]')?.textContent ?? ''
+      const el = root.querySelector<HTMLTemplateElement | HTMLScriptElement>(`[${attr}="1"]`)
+      const txt = el && 'content' in el ? (el.content.textContent ?? '') : (el?.textContent ?? '')
       return txt ? decodePayload(JSON.parse(txt)).frames : []
     }
     catch {
       return []
     }
-  })()
-  const framesB = (() => {
-    try {
-      const txt = root.querySelector<HTMLScriptElement>('script[data-compare-frames-b="1"]')?.textContent ?? ''
-      return txt ? decodePayload(JSON.parse(txt)).frames : []
-    }
-    catch {
-      return []
-    }
-  })()
+  }
+  const framesA = readCompareFrames('data-compare-frames-a')
+  const framesB = readCompareFrames('data-compare-frames-b')
   const duration = Math.max(...svgs.map(s => Number(s.dataset.duration) || 24), 24)
   const reduceMotion = Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
 

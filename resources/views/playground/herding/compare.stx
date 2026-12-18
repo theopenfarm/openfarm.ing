@@ -40,7 +40,7 @@ const scenarioOptions = scenariosMod.scenarios.map((w: { slug: string, name: str
   }
 })
 
-const compareFramesHtml = `<script type="application/json" data-compare-frames-a="1">${runA.framesJson}</script><script type="application/json" data-compare-frames-b="1">${runB.framesJson}</script>`
+const compareFramesHtml = `<template data-compare-frames-a="1">${runA.framesJson}</template><template data-compare-frames-b="1">${runB.framesJson}</template>`
 
 const title = `${runA.world.name} vs ${runB.world.name} - Open Farming`
 const description = '{t:herdingPlayground.compareMetaDesc}'
