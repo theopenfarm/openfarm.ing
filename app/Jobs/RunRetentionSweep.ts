@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
@@ -7,7 +8,7 @@ import { WEBHOOK_RECEIPTS_NS } from '../Support/integrations/webhooks'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { HOLDING_SSE_RING_NS } from '../Support/realtime/stream-hub'
 import { AI_ACT_LEDGER_NS } from '../Support/security/ai-act-ledger'
-import { opsKvDelete, opsKvList, opsKvPurgeExpired, opsKvSet } from '../Support/sqlite-kv'
+import { opsKvDelete, opsKvList, opsKvPurgeExpired, opsKvSet, opsKvTransaction } from '../Support/sqlite-kv'
 
 /**
  * Declarative GDPR Art. 5(1)(e) Legal-Hold-Aware Retention Sweep Evaluator & Job.
@@ -111,7 +112,8 @@ const KV_SWEEP_SPECS: KvArraySweepSpec[] = [
     category: 'spray_record',
     getId: (e, idx) => String(e.id ?? idx),
     getCreatedAt: e => String(e.sprayedAt ?? e.appliedAt ?? e.createdAt ?? ''),
-    isLegalHold: e => Boolean(e.legalHold),
+    isLegalHold: e => Boolean(e.legalHold) || [e.reiExpiresAt, e.phiExpiresAt, e.grazingExpiresAt]
+      .some(expires => !Number.isFinite(Date.parse(String(expires))) || Date.parse(String(expires)) > Date.now()),
   },
 ]
 
@@ -126,47 +128,51 @@ export default new Job({
   async handle() {
     const nowMs = Date.now()
     try {
-      const expiredKvRows = opsKvPurgeExpired(nowMs)
-      let scanned = 0
-      let purged = 0
-      let held = 0
+      await db.deleteFrom('operation_receipts').where('expires_at', '<=', new Date(nowMs).toISOString()).execute()
+      const { scanned, purged, expiredKvRows, held } = opsKvTransaction(() => {
+        const expiredKvRows = opsKvPurgeExpired(nowMs)
+        let scanned = 0
+        let purged = 0
+        let held = 0
 
-      for (const spec of KV_SWEEP_SPECS) {
-        const buckets = opsKvList<Array<Record<string, unknown>>>(spec.namespace, nowMs)
-        for (const bucket of buckets) {
-          if (!Array.isArray(bucket.value) || bucket.value.length === 0)
-            continue
-          const items: RetentionItem[] = bucket.value.map((entry, idx) => ({
-            id: `${bucket.key}:${spec.getId(entry, idx)}:${idx}`,
-            category: spec.category,
-            createdAt: spec.getCreatedAt(entry),
-            legalHold: spec.isLegalHold ? spec.isLegalHold(entry) : false,
-          }))
-          scanned += items.length
-          const decision = evaluateRetentionSweep(items, nowMs)
-          held += decision.heldLegalIds.length
-          if (decision.purgeIds.length === 0)
-            continue
+        for (const spec of KV_SWEEP_SPECS) {
+          const buckets = opsKvList<Array<Record<string, unknown>>>(spec.namespace, nowMs)
+          for (const bucket of buckets) {
+            if (!Array.isArray(bucket.value) || bucket.value.length === 0)
+              continue
+            const items: RetentionItem[] = bucket.value.map((entry, idx) => ({
+              id: `${bucket.key}:${spec.getId(entry, idx)}:${idx}`,
+              category: spec.category,
+              createdAt: spec.getCreatedAt(entry),
+              legalHold: spec.isLegalHold ? spec.isLegalHold(entry) : false,
+            }))
+            scanned += items.length
+            const decision = evaluateRetentionSweep(items, nowMs)
+            held += decision.heldLegalIds.length
+            if (decision.purgeIds.length === 0)
+              continue
 
-          const purgeSet = new Set(decision.purgeIds)
-          const kept = bucket.value.filter((_, idx) => !purgeSet.has(items[idx]!.id))
-          const removed = bucket.value.length - kept.length
-          if (removed > 0) {
-            if (kept.length === 0) {
-              opsKvDelete(spec.namespace, bucket.key)
+            const purgeSet = new Set(decision.purgeIds)
+            const kept = bucket.value.filter((_, idx) => !purgeSet.has(items[idx]!.id))
+            const removed = bucket.value.length - kept.length
+            if (removed > 0) {
+              if (kept.length === 0) {
+                opsKvDelete(spec.namespace, bucket.key)
+              }
+              else {
+                // Preserve remaining bucket TTL on write-back instead of stripping TTL to null.
+                const remainingTtlSeconds = bucket.expiresAtMs !== null
+                  ? Math.max(1, Math.ceil((bucket.expiresAtMs - nowMs) / 1000))
+                  : null
+                opsKvSet(spec.namespace, bucket.key, kept, remainingTtlSeconds, nowMs)
+              }
+              purged += removed
             }
-            else {
-              // Preserve remaining bucket TTL on write-back instead of stripping TTL to null.
-              const remainingTtlSeconds = bucket.expiresAtMs !== null
-                ? Math.max(1, Math.ceil((bucket.expiresAtMs - nowMs) / 1000))
-                : null
-              opsKvSet(spec.namespace, bucket.key, kept, remainingTtlSeconds, nowMs)
-            }
-            purged += removed
           }
         }
-      }
 
+        return { scanned, purged, expiredKvRows, held }
+      })
       log.info(`[retention:sweep] evaluated=${scanned} purged=${purged} expiredKv=${expiredKvRows} held=${held}`)
       recordScheduledJobHeartbeat('RunRetentionSweep', 'ok', `${scanned} scanned, ${purged} purged, ${expiredKvRows} ttl-expired, ${held} held`)
       return { scanned, purged, expiredKvRows, held }

@@ -309,7 +309,7 @@ export const AiActDecisionListAction = new Action({
       ok: true,
       data: {
         summary: summarizeAiActGovernance(scoped.farmId),
-        decisions: listHoldingAiDecisions(scoped.farmId, 50),
+        decisions: listHoldingAiDecisions(scoped.farmId, 50, Number(request.get('offset') ?? 0)),
       },
     }, { headers: scoped.headers })
   },
@@ -339,11 +339,13 @@ export const AiActDecisionRecordAction = new Action({
           detail: 'Machine API keys cannot submit human oversight approvals or overrides for AI decisions.',
         })
       }
+      if (!['approved', 'overridden'].includes(body.verdict))
+        return Response.json({ ok: false, message: 'Select approved or overridden.' }, { status: 422, headers: scoped.headers })
       const reviewed = reviewAiActDecision({
         farmId: scoped.farmId,
         decisionId: String(body.decisionId ?? ''),
         reviewer: authActor,
-        verdict: body.verdict === 'overridden' ? 'overridden' : 'approved',
+        verdict: body.verdict,
         note: body.note ? String(body.note) : undefined,
       })
       if (!reviewed.ok) {
@@ -366,8 +368,8 @@ export const AiActDecisionRecordAction = new Action({
       'spray_prescription',
     ])
     const ALLOWED_RISK_TIERS = new Set<AiActRiskTier>(['minimal', 'limited', 'high_risk'])
-    const rawDomain = body.domain !== undefined ? String(body.domain).trim() : 'predator_detection'
-    const rawRiskTier = body.riskTier !== undefined ? String(body.riskTier).trim() : 'high_risk'
+    const rawDomain = body.domain !== undefined ? String(body.domain).trim() : ''
+    const rawRiskTier = body.riskTier !== undefined ? String(body.riskTier).trim() : ''
     if (!ALLOWED_AI_DOMAINS.has(rawDomain as AiDecisionRecord['domain'])) {
       return openFarmProblemResponse({
         status: 422,
@@ -385,16 +387,19 @@ export const AiActDecisionRecordAction = new Action({
       })
     }
 
+    if (![body.modelId, body.modelVersion, body.recommendation].every(v => typeof v === 'string' && v.trim())
+      || !body.inputFeatures || Array.isArray(body.inputFeatures) || typeof body.inputFeatures !== 'object' || !Object.keys(body.inputFeatures).length)
+      return Response.json({ ok: false, message: 'Provide model provenance, input features and recommendation.' }, { status: 422, headers: scoped.headers })
     const record = recordAiActDecision({
       farmId: scoped.farmId,
-      modelId: String(body.modelId ?? 'openfarm-predator-v4'),
-      modelVersion: String(body.modelVersion ?? '4.2.0'),
+      modelId: body.modelId,
+      modelVersion: body.modelVersion,
       domain: rawDomain as AiDecisionRecord['domain'],
       riskTier: rawRiskTier as AiActRiskTier,
-      inputFeatures: (body.inputFeatures && typeof body.inputFeatures === 'object') ? body.inputFeatures : {},
-      confidence: Number(body.confidence ?? 0.91),
-      sensorAgeMinutes: Number(body.sensorAgeMinutes ?? 4),
-      recommendation: String(body.recommendation ?? 'Deploy acoustic deterrence pulse on Zone 2'),
+      inputFeatures: body.inputFeatures,
+      confidence: body.confidence,
+      sensorAgeMinutes: body.sensorAgeMinutes,
+      recommendation: body.recommendation,
     })
     return Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
   },

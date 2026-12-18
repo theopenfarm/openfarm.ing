@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 import { recordHoldingAudit } from './holding-audit'
 
 /**
@@ -18,8 +18,8 @@ export interface AiDecisionRecord {
   domain: 'agronomy_copilot' | 'predator_detection' | 'autonomous_herding' | 'disease_forecast' | 'spray_prescription'
   riskTier: AiActRiskTier
   inputFeatureHash: string
-  confidence: number
-  sensorAgeMinutes: number
+  confidence: number | null
+  sensorAgeMinutes: number | null
   recommendation: string
   status: AiSignOffStatus
   fallbackToManual: boolean
@@ -32,11 +32,11 @@ export interface AiDecisionRecord {
 const NS_AI = 'holding_ai_act_ledger'
 
 function loadRecords(farmId: number): AiDecisionRecord[] {
-  return opsKvGet<AiDecisionRecord[]>(NS_AI, String(farmId)) ?? []
+  return opsKvGet<AiDecisionRecord[]>(NS_AI, String(farmId), Date.now(), true) ?? []
 }
 
 function saveRecords(farmId: number, list: AiDecisionRecord[]): void {
-  opsKvSet(NS_AI, String(farmId), list.slice(-200), null)
+  opsKvSet(NS_AI, String(farmId), list, null)
 }
 
 export const AI_ACT_LEDGER_NS = NS_AI
@@ -54,6 +54,9 @@ export function recordAiActDecision(input: {
   minConfidenceThreshold?: number
   maxSensorAgeMinutes?: number
 }): AiDecisionRecord {
+  if (![input.modelId, input.modelVersion, input.recommendation].every(v => typeof v === 'string' && v.trim())
+    || !input.inputFeatures || Array.isArray(input.inputFeatures) || typeof input.inputFeatures !== 'object' || !Object.keys(input.inputFeatures).length)
+    throw new RangeError('Record the actual model, version, input features and recommendation.')
   const minConf = input.minConfidenceThreshold !== undefined && Number.isFinite(input.minConfidenceThreshold)
     ? input.minConfidenceThreshold
     : (input.riskTier === 'high_risk' ? 0.85 : 0.65)
@@ -79,8 +82,8 @@ export function recordAiActDecision(input: {
     domain: input.domain,
     riskTier: input.riskTier,
     inputFeatureHash,
-    confidence: validConf ? Number(input.confidence.toFixed(3)) : 0,
-    sensorAgeMinutes: validAge ? Number(input.sensorAgeMinutes.toFixed(1)) : 9999,
+    confidence: validConf ? input.confidence : null,
+    sensorAgeMinutes: validAge ? input.sensorAgeMinutes : null,
     recommendation: input.recommendation.trim().slice(0, 300),
     status,
     fallbackToManual,
@@ -90,18 +93,20 @@ export function recordAiActDecision(input: {
     reviewedAt: null,
   }
 
-  const list = loadRecords(input.farmId)
-  list.push(record)
-  saveRecords(input.farmId, list)
+  return opsKvTransaction(() => {
+    const list = loadRecords(input.farmId)
+    list.push(record)
+    saveRecords(input.farmId, list)
 
-  recordHoldingAudit(input.farmId, {
-    actor: `model:${record.modelId}@${record.modelVersion}`,
-    action: 'ai_act.decision_logged',
-    target: record.domain,
-    outcome: fallbackToManual ? 'warn' : 'allow',
-    metadata: { decisionId: record.id, riskTier: record.riskTier, confidence: record.confidence, status: record.status },
+    recordHoldingAudit(input.farmId, {
+      actor: `model:${record.modelId}@${record.modelVersion}`,
+      action: 'ai_act.decision_logged',
+      target: record.domain,
+      outcome: fallbackToManual ? 'warn' : 'allow',
+      metadata: { decisionId: record.id, riskTier: record.riskTier, confidence: record.confidence, status: record.status },
+    })
+    return record
   })
-  return record
 }
 
 export function reviewAiActDecision(input: {
@@ -111,32 +116,37 @@ export function reviewAiActDecision(input: {
   verdict: 'approved' | 'overridden'
   note?: string
 }): { ok: true, record: AiDecisionRecord } | { ok: false, error: string } {
-  const list = loadRecords(input.farmId)
-  const record = list.find(r => r.id === input.decisionId)
-  if (!record)
-    return { ok: false, error: 'AI decision record not found on this holding.' }
-  if (record.status !== 'pending_human_review') {
-    return { ok: false, error: `AI decision ${record.id} is in status "${record.status}" and cannot be reviewed.` }
-  }
+  if (!['approved', 'overridden'].includes(input.verdict) || !input.reviewer?.trim())
+    return { ok: false, error: 'Supply a human reviewer and explicit verdict.' }
+  return opsKvTransaction(() => {
+    const list = loadRecords(input.farmId)
+    const record = list.find(r => r.id === input.decisionId)
+    if (!record)
+      return { ok: false, error: 'AI decision record not found on this holding.' }
+    if (record.status !== 'pending_human_review') {
+      return { ok: false, error: `AI decision ${record.id} is in status "${record.status}" and cannot be reviewed.` }
+    }
 
-  record.status = input.verdict
-  record.humanReviewer = input.reviewer.trim()
-  record.humanNote = input.note ? input.note.trim().slice(0, 240) : null
-  record.reviewedAt = new Date().toISOString()
-  saveRecords(input.farmId, list)
+    record.status = input.verdict
+    record.humanReviewer = input.reviewer.trim()
+    record.humanNote = input.note ? input.note.trim().slice(0, 240) : null
+    record.reviewedAt = new Date().toISOString()
+    saveRecords(input.farmId, list)
 
-  recordHoldingAudit(input.farmId, {
-    actor: record.humanReviewer,
-    action: `ai_act.decision_${input.verdict}`,
-    target: record.id,
-    outcome: 'allow',
-    metadata: { domain: record.domain, modelId: record.modelId },
+    recordHoldingAudit(input.farmId, {
+      actor: record.humanReviewer,
+      action: `ai_act.decision_${input.verdict}`,
+      target: record.id,
+      outcome: 'allow',
+      metadata: { domain: record.domain, modelId: record.modelId },
+    })
+    return { ok: true, record }
   })
-  return { ok: true, record }
 }
 
-export function listHoldingAiDecisions(farmId: number, limit = 50): AiDecisionRecord[] {
-  return loadRecords(farmId).slice(-Math.max(1, Math.min(200, limit))).reverse()
+export function listHoldingAiDecisions(farmId: number, limit = 50, offset = 0): AiDecisionRecord[] {
+  const start = Number.isSafeInteger(offset) && offset > 0 ? offset : 0
+  return loadRecords(farmId).reverse().slice(start, start + Math.max(1, Math.min(200, limit)))
 }
 
 export function summarizeAiActGovernance(farmId: number): {

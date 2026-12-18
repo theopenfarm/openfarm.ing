@@ -1,0 +1,100 @@
+import { expect, test } from 'bun:test'
+import { recordFieldSprayLockout, listFieldSprayLockouts } from '../../app/Support/agronomy/phi-rei-lockout'
+import { registerWaterPermit, recordWaterAbstraction } from '../../app/Support/agronomy/water-permit'
+import { computeFieldGrossMargin } from '../../app/Support/agronomy/gross-margin'
+import { evaluateGrainHedging } from '../../app/Support/agronomy/grain-hedging'
+import { calculateAgronomicRoi, computeSustainabilityLedger } from '../../app/Support/agronomy/sustainability'
+import { createContractorTicket, completeContractorTicket, contractorTicketsToCsv } from '../../app/Support/fleet/contractor-tickets'
+import { aircraftGrounded, analyzeAndRecordFlightBlackbox, releaseGrounding } from '../../app/Support/fleet/flight-blackbox'
+import { recordAiActDecision, reviewAiActDecision, summarizeAiActGovernance, listHoldingAiDecisions } from '../../app/Support/security/ai-act-ledger'
+import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9ComplianceWatchdog'
+
+test('small permits and millilitre readings reconcile across retries and seasons', () => {
+  const scope = { farmId: 9993, seasonYear: 2025, permitId: 'TEST' }
+  const draw = { ...scope, addVolumeM3: 0.0004, eventId: '0' }
+  expect(() => recordWaterAbstraction(draw)).toThrow()
+  registerWaterPermit({ ...scope, annualLimitM3: 0.5, sourceName: 'Well' })
+  expect(recordWaterAbstraction({ ...draw, eventId: 'bad', addVolumeM3: 0.75 }).allowed).toBe(false)
+  for (let i = 0; i < 10; i++)
+    recordWaterAbstraction({ ...draw, eventId: String(i) })
+  expect(recordWaterAbstraction({ ...draw, eventId: '9' }).permit.usedM3).toBe(0.004)
+  expect(() => recordWaterAbstraction({ ...draw, addVolumeM3: 1 })).toThrow()
+  recordWaterAbstraction({ ...draw, eventId: 'end', addVolumeM3: 0.496 })
+  const alerts = (year: number) => evaluateHoldingComplianceWatchdog(scope.farmId, Date.UTC(year, 1)).filter(f => f.category === 'water_permit')
+  expect(alerts(2025)[0]?.message).toContain('2025')
+  expect(alerts(2026)).toHaveLength(0)
+})
+
+test('quotes, cancellations, review and payable work stay separate', () => {
+  const ticket = () => createContractorTicket({ farmId: 991, contractorName: 'C', fieldName: 'F', taskKind: 'harvesting', plannedHectares: 20, rateEurPerHa: 30 })
+  const finish = (actualHectares: number, windCompliant = true) => completeContractorTicket({ farmId: 991, ticketId: ticket().ticketId, actualHectares, geofenceVerified: true, windCompliant })!
+  const quote = ticket()
+  expect(quote.totalEur).toBeNull()
+  expect(finish(0).status).toBe('cancelled')
+  expect(finish(23).status).toBe('review')
+  expect(finish(20, false).totalEur).toBeNull()
+  const done = finish(21)
+  expect(done.totalEur).toBe(630)
+  const csv = contractorTicketsToCsv([quote, done])
+  expect(csv).toContain('wind_ok')
+  expect(csv).toContain('quoted_eur')
+  expect(csv).toContain('630')
+})
+
+test('forecasts preserve downside, zero savings, small gains and precise inventory limits', () => {
+  const base = { crop: 'Wheat', hectares: 10, expectedYieldTonnesHa: 10, marketPriceEurPerTonne: 100, seedCostEurHa: 5,
+    blanketFertiliserEurHa: 0, blanketMachineryFuelEurHa: 0, blanketPlantProtectionEurHa: 100, targetedAreaShare: 1, droneServiceCostEurHa: 0 }
+  const loss = computeFieldGrossMargin({ ...base, expectedYieldUpliftPercent: -5 })
+  expect(loss.chemicalSavingsEurHa).toBe(0)
+  expect(loss.marginGainEurHa).toBe(-50)
+  expect(loss.breakEvenHectaresForOwnDock).toBeNull()
+  expect(computeFieldGrossMargin({ ...base, expectedYieldUpliftPercent: 0.1 }).breakEvenHectaresForOwnDock).toBe(12000)
+  const roi = calculateAgronomicRoi({ hectares: 100, annualInputSpendEurHa: 100, expectedSavingsShare: 0, annualSecurityLossAvoidedEur: 0 })
+  expect(roi.annualInputSavingsEur).toBe(0)
+  expect(roi.recommendedTier).toBe('defer')
+  expect(() => calculateAgronomicRoi({ hectares: 0 })).toThrow()
+  for (const isPreHarvest of [true, false]) {
+    const input = { commodity: 'corn' as const, expectedHarvestTonnes: 1000, alreadyForwardSoldTonnes: isPreHarvest ? 649 : 999,
+      proposedNewSaleTonnes: 1, matifFuturesEurPerTonne: 200, regionalBasisEurPerTonne: 1, breakEvenCostEurPerTonne: 190, isPreHarvest }
+    expect(evaluateGrainHedging(input).washoutOverHedgeRisk).toBe(false)
+    expect(evaluateGrainHedging({ ...input, proposedNewSaleTonnes: 1.4 }).washoutOverHedgeRisk).toBe(true)
+  }
+})
+
+test('no scouting and rounded fractions cannot earn eligibility', () => {
+  const base = { farmName: 'F', totalHectares: 100, scoutedHectares: 100, treatedHectares: 60, detectionsTotal: 0, detectionsTreated: 0, seasonNitrogenKgHa: 90 }
+  expect(computeSustainabilityLedger(base).gapEcoSchemeEligible).toBe(true)
+  expect(computeSustainabilityLedger({ ...base, treatedHectares: 60.4 }).gapEcoSchemeEligible).toBe(false)
+  const empty = computeSustainabilityLedger({ ...base, scoutedHectares: 0, treatedHectares: 0 })
+  expect(empty.inputCostSavedEur).toBe(0)
+  expect(empty.gapEcoSchemeEligible).toBe(false)
+})
+
+test('traffic cannot erase pending reviews, expired history or aircraft holds', () => {
+  const farmId = 9994
+  const ai = { farmId, modelId: 'A', modelVersion: '1', domain: 'disease_forecast' as const, riskTier: 'high_risk' as const,
+    inputFeatures: { wind: 3 }, confidence: 0.9, sensorAgeMinutes: 5, recommendation: 'Inspect' }
+  const pending = recordAiActDecision(ai)
+  expect(recordAiActDecision({ ...ai, confidence: Number.NaN }).status).toBe('fallback_manual')
+  expect(() => recordAiActDecision({ ...ai, inputFeatures: {} })).toThrow()
+  for (let i = 0; i < 201; i++)
+    recordAiActDecision({ ...ai, riskTier: 'minimal' })
+  const review = { farmId, decisionId: pending.id, reviewer: 'operator' }
+  expect(reviewAiActDecision({ ...review, verdict: 'approve' as any }).ok).toBe(false)
+  expect(summarizeAiActGovernance(farmId).pendingHumanReview).toBe(1)
+  expect(listHoldingAiDecisions(farmId, 50, 200).at(-1)?.id).toBe(pending.id)
+  expect(reviewAiActDecision({ ...review, verdict: 'overridden' }).ok).toBe(true)
+  const flight = { farmId, assetSerial: 'A', missionPurpose: 'survey', durationMinutes: 10, maxCellVoltageSagV: 0.1, maxMotorTempDeltaC: 1,
+    rmsVibrationMs2: 1, rtkFixLossPercent: 0, minBatteryReservePercent: 40, flownAt: new Date().toISOString() }
+  const hold = analyzeAndRecordFlightBlackbox(flight)
+  expect(hold.complete).toBe(false)
+  for (let i = 0; i < 101; i++)
+    analyzeAndRecordFlightBlackbox({ ...flight, flightId: String(i) })
+  expect(aircraftGrounded(farmId, 'A')).toBe(true)
+  expect(releaseGrounding(farmId, 'B', hold.logId, 1, 'inspection')).toBe(false)
+  expect(releaseGrounding(farmId, 'A', hold.logId, 1, 'inspection')).toBe(true)
+  expect(aircraftGrounded(farmId, 'A')).toBe(false)
+  for (let i = 0; i < 15; i++)
+    recordFieldSprayLockout({ farmId, fieldId: 1, productName: String(i), sprayedAt: new Date(Date.now() - 60 * 86400000).toISOString() })
+  expect(listFieldSprayLockouts(farmId, 1)).toHaveLength(15)
+})
