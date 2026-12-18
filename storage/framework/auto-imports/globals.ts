@@ -19,6 +19,7 @@ declare global {
   const planningFormData: typeof autoImports.planningFormData
   const DronePreviewError: typeof autoImports.DronePreviewError
   const mountHerdingPlayground: typeof autoImports.mountHerdingPlayground
+  const mountHerdingCompare: typeof autoImports.mountHerdingCompare
   const requestSurveyReceipts: typeof autoImports.requestSurveyReceipts
   const requestSurveyEvidence: typeof autoImports.requestSurveyEvidence
   const surveyControlValue: typeof autoImports.surveyControlValue
