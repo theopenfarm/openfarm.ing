@@ -23,29 +23,53 @@ export interface LandValuationEvaluation {
 }
 
 export function evaluateLandValuation(input: LandValuationInput): LandValuationEvaluation {
-  const bp = Math.max(10, Math.min(100, input.bodenpunkte))
+  const rawHa = Number(input.hectares)
+  const rawBp = Number(input.bodenpunkte)
+  const rawBrw = Number(input.regionalBodenrichtwertEurPerM2)
+  const rawMargin = Number(input.expectedNetContributionMarginEurPerHa)
+  const rawRent = Number(input.askingRentEurPerHa)
+
+  if (
+    !Number.isFinite(rawHa) || rawHa <= 0
+    || !Number.isFinite(rawBp) || rawBp < 1 || rawBp > 100
+    || !Number.isFinite(rawBrw) || rawBrw <= 0
+    || !Number.isFinite(rawMargin)
+    || !Number.isFinite(rawRent) || rawRent < 0
+  ) {
+    return {
+      estimatedValueEurPerHa: 0,
+      totalParcelValueEur: 0,
+      sustainableRentCeilingEurPerHa: 0,
+      rentExceedsCeiling: true,
+      capitalizationYieldPct: 0,
+      verdict: 'overpriced_rent',
+      guidance: 'Invalid parcel valuation inputs: verify hectares, Bodenpunkte (1-100), Bodenrichtwert, contribution margin, and asking rent.',
+    }
+  }
+
+  const bp = Math.max(10, Math.min(100, rawBp))
   // Base land value scaled from regional Bodenrichtwert (EUR/m^2 * 10,000 = EUR/ha) adjusted for soil quality relative to 55 BP
-  const baseHa = Math.max(0.5, input.regionalBodenrichtwertEurPerM2) * 10_000
+  const baseHa = Math.max(0.5, rawBrw) * 10_000
   const qualityFactor = 0.65 + (bp / 55) * 0.35
   const irrigationPremium = input.hasIrrigationRight ? 1.15 : 1.0
   const energyPremium = input.hasAgriPvOrWindPotential ? 1.12 : 1.0
   const estimatedValueEurPerHa = Math.round(baseHa * qualityFactor * irrigationPremium * energyPremium)
-  const totalParcelValueEur = Math.round(estimatedValueEurPerHa * Math.max(0.1, input.hectares))
+  const totalParcelValueEur = Math.round(estimatedValueEurPerHa * Math.max(0.1, rawHa))
 
   // German agricultural economics guideline: sustainable Pachtobergrenze <= 45% of net contribution margin
-  const sustainableRentCeilingEurPerHa = Math.round(Math.max(0, input.expectedNetContributionMarginEurPerHa) * 0.45)
-  const rentExceedsCeiling = input.askingRentEurPerHa > sustainableRentCeilingEurPerHa
-  const capitalizationYieldPct = Number(((Math.max(0, input.askingRentEurPerHa) / Math.max(1, estimatedValueEurPerHa)) * 100).toFixed(2))
+  const sustainableRentCeilingEurPerHa = Math.round(Math.max(0, rawMargin) * 0.45)
+  const rentExceedsCeiling = rawRent > sustainableRentCeilingEurPerHa
+  const capitalizationYieldPct = Number(((Math.max(0, rawRent) / Math.max(1, estimatedValueEurPerHa)) * 100).toFixed(2))
 
   let verdict: LandValuationEvaluation['verdict'] = 'fair_market'
-  let guidance = `Asking rent (EUR ${input.askingRentEurPerHa}/ha) sits within sustainable Pachtobergrenze (EUR ${sustainableRentCeilingEurPerHa}/ha).`
+  let guidance = `Asking rent (EUR ${rawRent}/ha) sits within sustainable Pachtobergrenze (EUR ${sustainableRentCeilingEurPerHa}/ha).`
   if (rentExceedsCeiling) {
     verdict = 'overpriced_rent'
-    guidance = `Asking rent (EUR ${input.askingRentEurPerHa}/ha) exceeds sustainable ceiling (EUR ${sustainableRentCeilingEurPerHa}/ha) by EUR ${Math.round(input.askingRentEurPerHa - sustainableRentCeilingEurPerHa)}/ha.`
+    guidance = `Asking rent (EUR ${rawRent}/ha) exceeds sustainable ceiling (EUR ${sustainableRentCeilingEurPerHa}/ha) by EUR ${Math.round(rawRent - sustainableRentCeilingEurPerHa)}/ha.`
   }
-  else if (input.askingRentEurPerHa <= sustainableRentCeilingEurPerHa * 0.8) {
+  else if (rawRent <= sustainableRentCeilingEurPerHa * 0.8) {
     verdict = 'attractive_lease'
-    guidance = `Attractive lease terms: EUR ${Math.round(sustainableRentCeilingEurPerHa - input.askingRentEurPerHa)}/ha safety margin below Pachtobergrenze.`
+    guidance = `Attractive lease terms: EUR ${Math.round(sustainableRentCeilingEurPerHa - rawRent)}/ha safety margin below Pachtobergrenze.`
   }
 
   return {

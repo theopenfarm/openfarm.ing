@@ -12,6 +12,8 @@ export interface BeeProtectionInput {
   floweringWeedsPresent: boolean
   aphidHoneydewPresent: boolean
   applicationHourLocal24: number
+  /** Optional local sunset hour (0-23); defaults to 21 in summer / 20 otherwise. */
+  sunsetHourLocal24?: number
   tankMixContainsPyrethroid: boolean
   tankMixContainsAzoleFungicide: boolean
 }
@@ -26,9 +28,33 @@ export interface BeeProtectionResult {
   recommendations: string[]
 }
 
+const VALID_BEE_CLASSES = new Set<BeeHazardClass>(['B1', 'B2', 'B3', 'B4'])
+
 export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtectionResult {
   const violations: string[] = []
   const recommendations: string[] = []
+
+  const validClass = typeof input.productBeeClass === 'string' && VALID_BEE_CLASSES.has(input.productBeeClass)
+  const validHour = typeof input.applicationHourLocal24 === 'number'
+    && Number.isFinite(input.applicationHourLocal24)
+    && input.applicationHourLocal24 >= 0
+    && input.applicationHourLocal24 < 24
+
+  if (!validClass || !validHour) {
+    return {
+      parcelName: input.parcelName,
+      effectiveBeeClass: 'B1',
+      synergismEscalatedToB1: false,
+      applicationPermitted: false,
+      allowedWindow: 'LOCKED: invalid product bee class or local application hour',
+      violations: [
+        !validClass
+          ? `Invalid BienenschutzV productBeeClass "${String(input.productBeeClass)}"; expected B1, B2, B3, or B4. Treating as B1 fail-closed.`
+          : 'Invalid applicationHourLocal24 (must be finite 0..23.99); spraying locked out fail-closed.',
+      ],
+      recommendations: ['Verify BVL product label (NB6611=B1, NB6621=B2, NB663=B3, NB6641=B4) and local application time.'],
+    }
+  }
 
   // Statutory German BienenschutzV tank-mix rule: B4 pyrethroid + EBI/azole fungicide escalates to B1!
   const synergismEscalatedToB1 = input.tankMixContainsPyrethroid && input.tankMixContainsAzoleFungicide && input.productBeeClass !== 'B1'
@@ -49,13 +75,16 @@ export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtect
     recommendations.push('Switch to a B4 selective product or remove flowering weeds before spraying; split pyrethroid and azole passes.')
   }
   else if (effectiveBeeClass === 'B2' && beesForagingSite) {
-    // B2 may only be applied after daily bee flight ends until 23:00 local time
-    const inEveningWindow = input.applicationHourLocal24 >= 20 && input.applicationHourLocal24 < 23
-    allowedWindow = 'After daily bee flight ends until 23:00 local time only'
+    // B2 may only be applied after daily bee flight ends (after sunset) until 23:00 local time
+    const sunsetHour = typeof input.sunsetHourLocal24 === 'number' && Number.isFinite(input.sunsetHourLocal24)
+      ? Math.max(18, Math.min(22.5, input.sunsetHourLocal24))
+      : 21
+    const inEveningWindow = input.applicationHourLocal24 >= sunsetHour && input.applicationHourLocal24 < 23
+    allowedWindow = `After daily bee flight ends (>= ${sunsetHour}:00 sunset) until 23:00 local time only`
     if (!inEveningWindow) {
       applicationPermitted = false
-      violations.push(`B2 application at ${input.applicationHourLocal24}:00 violates evening-only bee-flight window (after bee flight until 23:00).`)
-      recommendations.push('Reschedule B2 pass after daily bee flight ends and complete strictly before 23:00.')
+      violations.push(`B2 application at ${input.applicationHourLocal24}:00 violates evening-only bee-flight window (${sunsetHour}:00 sunset to 23:00).`)
+      recommendations.push(`Reschedule B2 pass after daily bee flight ends (>= ${sunsetHour}:00) and complete strictly before 23:00.`)
     }
   }
 

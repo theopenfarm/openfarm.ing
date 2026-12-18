@@ -30,6 +30,7 @@ export const SeedingPlanAction = new Action({
       germinationPercent: body.germinationPercent !== undefined ? Number(body.germinationPercent) : 94,
       fieldEmergenceLossPercent: body.fieldEmergenceLossPercent !== undefined ? Number(body.fieldEmergenceLossPercent) : 10,
       seedPriceEurPerKg: body.seedPriceEurPerKg !== undefined ? Number(body.seedPriceEurPerKg) : 0.92,
+      bagSizeKg: body.bagSizeKg !== undefined ? Number(body.bagSizeKg) : undefined,
       zoneMultipliers: Array.isArray(body.zoneMultipliers) ? body.zoneMultipliers.slice(0, 100) : undefined,
     })
     return Response.json({ ok: true, data })

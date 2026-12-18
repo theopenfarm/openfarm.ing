@@ -1,6 +1,6 @@
 /**
  * Grain Bin / Silo Headspace CO2 Early-Spoilage Detector &
- * Dew-Point Safe Cooling Aeration Fan Controller.
+ * Dew-Point + EMC Rewetting Safe Cooling Aeration Fan Controller.
  */
 
 export interface SiloCo2AerationInput {
@@ -17,16 +17,18 @@ export interface SiloCo2AerationResult {
   spoilageState: 'normal' | 'early_respiration_watch' | 'active_spoilage_outbreak'
   ambientDewPointC: number
   condensationRisk: boolean
+  rewettingRisk: boolean
   aerationFanAction: 'run_cooling_fan' | 'hold_condensation_risk' | 'hold_already_cool' | 'emergency_turn_and_unload'
   findings: string[]
   recommendations: string[]
 }
 
 function calcDewPointC(tempC: number, rhPct: number): number {
+  const safeTemp = Math.max(-60, Math.min(80, tempC))
   const rh = Math.max(5, Math.min(100, rhPct))
   const a = 17.625
   const b = 243.04
-  const gamma = Math.log(rh / 100) + (a * tempC) / (b + tempC)
+  const gamma = Math.log(rh / 100) + (a * safeTemp) / (b + safeTemp)
   return Number(((b * gamma) / (a - gamma)).toFixed(2))
 }
 
@@ -34,8 +36,29 @@ export function evaluateSiloCo2Aeration(input: SiloCo2AerationInput): SiloCo2Aer
   const findings: string[] = []
   const recommendations: string[] = []
 
+  const invalid = !Number.isFinite(input.headspaceCo2Ppm) || input.headspaceCo2Ppm < 0
+    || !Number.isFinite(input.grainTempC) || input.grainTempC < -60
+    || !Number.isFinite(input.grainMoisturePct) || input.grainMoisturePct < 0 || input.grainMoisturePct > 100
+    || !Number.isFinite(input.ambientTempC) || input.ambientTempC < -60
+    || !Number.isFinite(input.ambientRelativeHumidityPct) || input.ambientRelativeHumidityPct < 0 || input.ambientRelativeHumidityPct > 100
+
+  if (invalid) {
+    return {
+      siloId: input.siloId,
+      spoilageState: 'active_spoilage_outbreak',
+      ambientDewPointC: 0,
+      condensationRisk: true,
+      rewettingRisk: true,
+      aerationFanAction: 'hold_condensation_risk',
+      findings: ['Non-finite or out-of-range silo CO2/temperature/humidity telemetry; holding aeration fan fail-closed.'],
+      recommendations: ['Inspect silo headspace CO2 probe and grain temperature cable manually before operating aeration fans.'],
+    }
+  }
+
   const ambientDewPointC = calcDewPointC(input.ambientTempC, input.ambientRelativeHumidityPct)
   const condensationRisk = ambientDewPointC >= input.grainTempC - 1.5
+  // Equilibrium Moisture Content (EMC) rewetting physics: ambient RH >= 80% raises cereal EMC above 15.5-17%
+  const rewettingRisk = input.ambientRelativeHumidityPct >= 80 && input.grainMoisturePct <= 15.0
 
   let spoilageState: SiloCo2AerationResult['spoilageState'] = 'normal'
   if (input.headspaceCo2Ppm >= 1500) {
@@ -52,14 +75,19 @@ export function evaluateSiloCo2Aeration(input: SiloCo2AerationInput): SiloCo2Aer
     aerationFanAction = 'emergency_turn_and_unload'
     recommendations.push('Turn grain into a clean bin, sample for mycotoxins/insects, and cool below 12 C immediately.')
   }
-  else if (condensationRisk) {
+  else if (condensationRisk || rewettingRisk) {
     aerationFanAction = 'hold_condensation_risk'
-    findings.push(`Ambient dew point (${ambientDewPointC} C) is too close to grain temperature (${input.grainTempC} C); running fans would condense moisture onto grain.`)
-    recommendations.push('Keep aeration fans locked off until cooler, drier night air drops dew point >= 2 C below grain temperature.')
+    if (condensationRisk) {
+      findings.push(`Ambient dew point (${ambientDewPointC} C) is too close to grain temperature (${input.grainTempC} C); running fans would condense moisture onto grain.`)
+    }
+    if (rewettingRisk) {
+      findings.push(`High ambient relative humidity (${input.ambientRelativeHumidityPct}% >= 80%) risks EMC rewetting of stored grain (${input.grainMoisturePct}% moisture).`)
+    }
+    recommendations.push('Keep aeration fans locked off until cooler, drier air drops ambient RH < 75% and dew point >= 2 C below grain temperature.')
   }
   else if (input.grainTempC > input.ambientTempC + 4 && input.grainTempC > 12) {
     aerationFanAction = 'run_cooling_fan'
-    recommendations.push(`Run cooling aeration fan (ambient ${input.ambientTempC} C, dew point ${ambientDewPointC} C) to pull grain mass below 12 C.`)
+    recommendations.push(`Run cooling aeration fan (ambient ${input.ambientTempC} C, RH ${input.ambientRelativeHumidityPct}%, dew point ${ambientDewPointC} C) to pull grain mass below 12 C.`)
   }
   else {
     aerationFanAction = 'hold_already_cool'
@@ -75,6 +103,7 @@ export function evaluateSiloCo2Aeration(input: SiloCo2AerationInput): SiloCo2Aer
     spoilageState,
     ambientDewPointC,
     condensationRisk,
+    rewettingRisk,
     aerationFanAction,
     findings,
     recommendations,

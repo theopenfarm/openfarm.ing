@@ -34,6 +34,27 @@ export function evaluateCopperFungicideCap(input: CopperFungicideCapInput): Copp
   const findings: string[] = []
   const recommendations: string[] = []
 
+  const invalid = !Number.isFinite(input.priorSixYearsAppliedKgCuHa) || input.priorSixYearsAppliedKgCuHa < 0
+    || !Number.isFinite(input.currentYearAppliedKgCuHa) || input.currentYearAppliedKgCuHa < 0
+    || !Number.isFinite(input.plannedNextPassKgCuHa) || input.plannedNextPassKgCuHa < 0
+    || !Number.isFinite(input.topsoilCopperMgPerKg) || input.topsoilCopperMgPerKg < 0
+
+  if (invalid) {
+    return {
+      parcelName: input.parcelName,
+      annualCapKgCuHa: 3.0,
+      sevenYearCapKgCuHa: 21.0,
+      projectedAnnualKgCuHa: 0,
+      projectedSevenYearKgCuHa: 0,
+      remainingAnnualAllowanceKgCuHa: 0,
+      remainingSevenYearAllowanceKgCuHa: 0,
+      passPermitted: false,
+      soilAccumulationWarning: true,
+      findings: ['Invalid or negative copper ledger input; spray pass blocked fail-closed.'],
+      recommendations: ['Verify 7-year parcel spray history and topsoil copper lab report before applying copper.'],
+    }
+  }
+
   // EU Reg. 2018/1981: 28 kg Cu/ha over 7 years (4 kg/ha/yr average); German Bioland/Demeter: 3 kg/ha/yr (hops 4 kg)
   const annualCapKgCuHa = input.scheme === 'bioland_demeter'
     ? (input.crop === 'hops' ? 4.0 : 3.0)
@@ -51,9 +72,10 @@ export function evaluateCopperFungicideCap(input: CopperFungicideCapInput): Copp
     findings.push(`7-year cumulative copper (${projectedSevenYearKgCuHa} kg/ha) exceeds EU Reg. 2018/1981 limit (${sevenYearCapKgCuHa} kg/ha).`)
     recommendations.push('Switch to copper-free alternatives (potassium bicarbonate, phosphonate where allowed, or resistant PiWi cultivars).')
   }
-  if (projectedAnnualKgCuHa > annualCapKgCuHa && input.scheme === 'bioland_demeter') {
+  // Enforce annual cap across all certification schemes (hard statutory ceiling per season)
+  if (projectedAnnualKgCuHa > annualCapKgCuHa) {
     passPermitted = false
-    findings.push(`Annual copper (${projectedAnnualKgCuHa} kg/ha) exceeds ${input.scheme} ceiling (${annualCapKgCuHa} kg/ha/yr).`)
+    findings.push(`Annual copper (${projectedAnnualKgCuHa} kg/ha) exceeds ${input.scheme} annual ceiling (${annualCapKgCuHa} kg/ha/yr).`)
     recommendations.push(`Reduce planned copper pass to <= ${remainingAnnualAllowanceKgCuHa} kg Cu/ha or document derogation.`)
   }
 

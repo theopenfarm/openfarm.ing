@@ -47,9 +47,10 @@ export function evaluateSoilErosion(input: SoilErosionInput): SoilErosionVerdict
   const theta = Math.atan(slope / 100)
   const L = (length / 22.13) ** 0.4
   const S = slope < 9 ? 10.8 * Math.sin(theta) + 0.03 : 16.8 * Math.sin(theta) - 0.5
-  const tillageC = Object.prototype.hasOwnProperty.call(TILLAGE_C_FACTOR, input.tillageMode)
-    ? TILLAGE_C_FACTOR[input.tillageMode]
-    : TILLAGE_C_FACTOR.moldboard_plow
+  const effectiveTillageMode: SoilErosionInput['tillageMode'] = Object.prototype.hasOwnProperty.call(TILLAGE_C_FACTOR, input.tillageMode)
+    ? input.tillageMode
+    : 'moldboard_plow'
+  const tillageC = TILLAGE_C_FACTOR[effectiveTillageMode]
   const C = tillageC * (input.winterCoverCrop ? 0.65 : 1.0)
   const P = input.contourFarming ? 0.6 : 1.0
 
@@ -65,9 +66,9 @@ export function evaluateSoilErosion(input: SoilErosionInput): SoilErosionVerdict
   const blocks: string[] = []
   const recs: string[] = []
 
-  if (kwasserClass === 'KWasser2_high' && input.tillageMode === 'moldboard_plow')
+  if (kwasserClass === 'KWasser2_high' && effectiveTillageMode === 'moldboard_plow')
     blocks.push('GAEC 5 (KWasser2): Moldboard plowing is prohibited on steep erosion-prone slopes; switch to mulch-till or no-till.')
-  if (kwasserClass === 'KWasser1_moderate' && input.tillageMode === 'moldboard_plow' && inWinterBanWindow && !input.contourFarming)
+  if (kwasserClass === 'KWasser1_moderate' && effectiveTillageMode === 'moldboard_plow' && inWinterBanWindow && !input.contourFarming)
     blocks.push('GAEC 5 (KWasser1): Winter plowing (Dec-Feb) is blocked without contour strips or immediate sowing.')
 
   if (loss > 4)

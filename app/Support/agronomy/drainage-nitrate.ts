@@ -20,8 +20,29 @@ export interface DrainageNitrateVerdict {
 }
 
 export function evaluateDrainageNitrate(input: DrainageNitrateInput): DrainageNitrateVerdict {
-  const no3 = Math.max(0, Number(input.drainageNitrateMgPerL))
-  const nmin = Math.max(0, Number(input.autumnResidualNminKgHa))
+  const rawNo3 = Number(input.drainageNitrateMgPerL)
+  const rawNmin = Number(input.autumnResidualNminKgHa)
+  const rawDeficit = Number(input.soilMoistureDeficitMm)
+  const safeFieldName = typeof input.fieldName === 'string' && input.fieldName.trim()
+    ? input.fieldName.trim().slice(0, 120)
+    : 'Drained Parcel'
+
+  if (
+    !Number.isFinite(rawNo3) || rawNo3 < 0
+    || !Number.isFinite(rawNmin) || rawNmin < 0
+    || !Number.isFinite(rawDeficit)
+  ) {
+    return {
+      fieldName: safeFieldName,
+      euNitrateDirectiveCompliant: false,
+      leachingRisk: 'critical_red_zone',
+      weirRecommendation: input.controlledWeirInstalled ? 'raise_weir_retain_water' : 'no_weir_installed',
+      advisories: ['Invalid nitrate, Nmin, or soil-moisture deficit telemetry: verify tile-drainage sensor before clearing EU Nitrate Directive compliance.'],
+    }
+  }
+
+  const no3 = rawNo3
+  const nmin = rawNmin
   const euNitrateDirectiveCompliant = no3 <= 50
 
   let leachingRisk: DrainageNitrateVerdict['leachingRisk'] = 'low'
@@ -32,7 +53,7 @@ export function evaluateDrainageNitrate(input: DrainageNitrateInput): DrainageNi
 
   let weirRecommendation: DrainageNitrateVerdict['weirRecommendation'] = 'no_weir_installed'
   if (input.controlledWeirInstalled) {
-    weirRecommendation = input.soilMoistureDeficitMm >= 25 || no3 > 40
+    weirRecommendation = rawDeficit >= 25 || no3 > 40
       ? 'raise_weir_retain_water'
       : 'keep_open_drain'
   }
@@ -48,7 +69,7 @@ export function evaluateDrainageNitrate(input: DrainageNitrateInput): DrainageNi
     advisories.push(`Drainage nitrate (${no3} mg/L) and residual Nmin (${nmin} kg/ha) are within safe bounds.`)
 
   return {
-    fieldName: input.fieldName.trim().slice(0, 120),
+    fieldName: safeFieldName,
     euNitrateDirectiveCompliant,
     leachingRisk,
     weirRecommendation,

@@ -7,6 +7,7 @@ import { calculateGrainDrying } from '../../Support/agronomy/grain-drying'
 import { evaluateSilageAndBiogas } from '../../Support/agronomy/silage-biogas'
 import { evaluateSlurrySpreadingGate } from '../../Support/agronomy/slurry-spreading'
 import { evaluateDairyTankPickup } from '../../Support/herding/dairy-tank'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
@@ -33,6 +34,7 @@ export const SlurrySpreadingAction = new Action({
       distanceToWaterwayM: body.distanceToWaterwayM !== undefined ? Number(body.distanceToWaterwayM) : 25,
       airTempC: body.airTempC !== undefined ? Number(body.airTempC) : 12,
       windSpeedMs: body.windSpeedMs !== undefined ? Number(body.windSpeedMs) : 3,
+      nRateKgHa: body.nRateKgHa !== undefined ? Number(body.nRateKgHa) : undefined,
     })
     return Response.json({ ok: true, data })
   },
@@ -108,8 +110,10 @@ export const DairyTankPickupAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('herding-dairy-tank', 60).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fmis:read', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'fmis:read', { problemJson: true })
     if (!scoped.ok)
       return scoped.response
 

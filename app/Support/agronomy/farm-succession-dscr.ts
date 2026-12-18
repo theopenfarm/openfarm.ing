@@ -14,7 +14,7 @@ export interface FarmSuccessionDscrInput {
 export interface FarmSuccessionDscrEvaluation {
   baselineDebtServiceEur: number
   baselineDscr: number
-  stressedDscr: number // -20% EBITDA + +200 bps interest rate
+  stressedDscr: number // -20% EBITDA shock + +200 bps interest rate
   altenteilSustainable: boolean
   bankableStatus: 'strong_bankable' | 'tight_covenant_watch' | 'restructure_before_handover'
   maxAdditionalCapexDebtEur: number
@@ -22,16 +22,49 @@ export interface FarmSuccessionDscrEvaluation {
 }
 
 export function evaluateFarmSuccessionDscr(input: FarmSuccessionDscrInput): FarmSuccessionDscrEvaluation {
-  const interestEur = Math.max(0, input.totalDebtBalanceEur) * (Math.max(0, input.currentInterestRatePct) / 100)
-  const baselineDebtServiceEur = Math.round(Math.max(1, input.annualDebtPrincipalEur + interestEur))
-  const cashAvailableBase = input.annualEbitdaEur - input.annualAltenteilAnnuityEur - input.annualFamilyLivingDrawEur
+  const invalid = !Number.isFinite(input.annualEbitdaEur)
+    || !Number.isFinite(input.annualDebtPrincipalEur)
+    || !Number.isFinite(input.totalDebtBalanceEur)
+    || !Number.isFinite(input.currentInterestRatePct)
+    || !Number.isFinite(input.annualAltenteilAnnuityEur)
+    || !Number.isFinite(input.annualFamilyLivingDrawEur)
+
+  if (invalid) {
+    return {
+      baselineDebtServiceEur: 0,
+      baselineDscr: 0,
+      stressedDscr: 0,
+      altenteilSustainable: false,
+      bankableStatus: 'restructure_before_handover',
+      maxAdditionalCapexDebtEur: 0,
+      guidance: 'Non-finite succession financial inputs; verify EBITDA, debt schedule, and Altenteil commitments.',
+    }
+  }
+
+  const principal = Math.max(0, input.annualDebtPrincipalEur)
+  const debtBalance = Math.max(0, input.totalDebtBalanceEur)
+  const ratePct = Math.max(0, input.currentInterestRatePct)
+  const altenteil = Math.max(0, input.annualAltenteilAnnuityEur)
+  const familyDraw = Math.max(0, input.annualFamilyLivingDrawEur)
+
+  const interestEur = debtBalance * (ratePct / 100)
+  const baselineDebtServiceEur = Math.round(Math.max(1, principal + interestEur))
+  const cashAvailableBase = input.annualEbitdaEur - altenteil - familyDraw
   const baselineDscr = Number((cashAvailableBase / baselineDebtServiceEur).toFixed(2))
 
-  // Stress test: -20% EBITDA shock + +2.0% interest rate jump
-  const stressedInterestEur = Math.max(0, input.totalDebtBalanceEur) * ((Math.max(0, input.currentInterestRatePct) + 2.0) / 100)
-  const stressedDebtServiceEur = Math.max(1, input.annualDebtPrincipalEur + stressedInterestEur)
-  const cashAvailableStressed = input.annualEbitdaEur * 0.8 - input.annualAltenteilAnnuityEur - input.annualFamilyLivingDrawEur
-  const stressedDscr = Number((cashAvailableStressed / stressedDebtServiceEur).toFixed(2))
+  // Stress test: adverse 20% EBITDA shock (worsens negative EBITDA by 20% rather than shrinking losses!) + +2.0% rate jump
+  const stressedEbitda = input.annualEbitdaEur >= 0
+    ? input.annualEbitdaEur * 0.8
+    : input.annualEbitdaEur * 1.2
+  const stressedInterestEur = debtBalance * ((ratePct + 2.0) / 100)
+  const stressedDebtServiceEur = Math.max(1, principal + stressedInterestEur)
+  const cashAvailableStressed = stressedEbitda - altenteil - familyDraw
+  const rawStressedDscr = Number((cashAvailableStressed / stressedDebtServiceEur).toFixed(2))
+  // When cash available is already negative, a higher interest-rate denominator would artificially
+  // pull a negative ratio closer to zero; ensure an adverse stress shock never looks better than baseline.
+  const stressedDscr = cashAvailableStressed < 0
+    ? Math.min(rawStressedDscr, baselineDscr)
+    : rawStressedDscr
 
   const altenteilSustainable = baselineDscr >= 1.25 && stressedDscr >= 1.0
 

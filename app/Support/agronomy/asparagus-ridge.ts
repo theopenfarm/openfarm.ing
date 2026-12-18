@@ -16,7 +16,7 @@ export interface AsparagusRidgeInput {
 
 export interface AsparagusRidgeResult {
   parcelName: string
-  recommendedFoilAction: 'keep_black' | 'flip_to_white' | 'flip_to_black' | 'remove_foil_post_harvest'
+  recommendedFoilAction: 'keep_black' | 'keep_white' | 'flip_to_white' | 'flip_to_black' | 'remove_foil_post_harvest'
   harvestStatus: 'active_optimal' | 'slow_cool_soil' | 'cut_twice_daily_heat' | 'stop_harvest_johanni'
   stemphyliumRisk: 'low' | 'moderate' | 'high'
   recommendations: string[]
@@ -24,9 +24,27 @@ export interface AsparagusRidgeResult {
 
 export function evaluateAsparagusRidge(input: AsparagusRidgeInput): AsparagusRidgeResult {
   const recommendations: string[] = []
-  // German Johanni rule: terminate harvest by June 24 (month 6, day 24) or June 10 for young 3-year stands
+  const invalid = !Number.isFinite(input.ridgeCoreTempC)
+    || !Number.isFinite(input.leafWetnessHours) || input.leafWetnessHours < 0
+    || !Number.isFinite(input.airTempC)
+    || !Number.isFinite(input.harvestMonth) || input.harvestMonth < 1 || input.harvestMonth > 12
+    || !Number.isFinite(input.harvestDay) || input.harvestDay < 1 || input.harvestDay > 31
+    || !Number.isFinite(input.standAgeYears) || input.standAgeYears < 1
+
+  if (invalid) {
+    return {
+      parcelName: input.parcelName,
+      recommendedFoilAction: 'remove_foil_post_harvest',
+      harvestStatus: 'stop_harvest_johanni',
+      stemphyliumRisk: 'high',
+      recommendations: ['Invalid asparagus ridge telemetry or calendar date; verify soil probe and harvest date.'],
+    }
+  }
+
+  // German Johanni rule: harvest runs March-June (cutoff June 24, or June 10 for <= 3-yr stands)
   const cutoffDay = input.standAgeYears <= 3 ? 10 : 24
-  const pastJohanni = input.harvestMonth > 6 || (input.harvestMonth === 6 && input.harvestDay > cutoffDay)
+  const offSeason = input.harvestMonth < 3 || input.harvestMonth > 6
+  const pastJohanni = offSeason || (input.harvestMonth === 6 && input.harvestDay > cutoffDay)
 
   let harvestStatus: AsparagusRidgeResult['harvestStatus'] = 'active_optimal'
   let recommendedFoilAction: AsparagusRidgeResult['recommendedFoilAction'] = 'keep_black'
@@ -34,12 +52,16 @@ export function evaluateAsparagusRidge(input: AsparagusRidgeInput): AsparagusRid
   if (pastJohanni) {
     harvestStatus = 'stop_harvest_johanni'
     recommendedFoilAction = 'remove_foil_post_harvest'
-    recommendations.push(`Harvest cutoff reached (Johanni rule: June ${cutoffDay} for ${input.standAgeYears}-year stand); halt cutting and remove thermal foil to build fern carbohydrate reserves.`)
+    recommendations.push(
+      offSeason
+        ? `Month ${input.harvestMonth} is outside the spring asparagus harvest window (Mar-Jun); keep ridges un-foiled for crown dormancy/fern growth.`
+        : `Harvest cutoff reached (Johanni rule: June ${cutoffDay} for ${input.standAgeYears}-year stand); halt cutting and remove thermal foil to build fern carbohydrate reserves.`,
+    )
   }
   else if (input.ridgeCoreTempC > 24.0) {
     harvestStatus = 'cut_twice_daily_heat'
-    recommendedFoilAction = 'flip_to_white'
-    recommendations.push(`Ridge temperature ${input.ridgeCoreTempC} C exceeds 24 C; flip thermal foil to white cooling side and harvest twice daily to prevent open tips and hollow spears.`)
+    recommendedFoilAction = input.currentFoilSide === 'white_cooling' ? 'keep_white' : 'flip_to_white'
+    recommendations.push(`Ridge temperature ${input.ridgeCoreTempC} C exceeds 24 C; use white cooling foil side and harvest twice daily to prevent open tips and hollow spears.`)
   }
   else if (input.ridgeCoreTempC < 16.0) {
     harvestStatus = 'slow_cool_soil'
@@ -48,7 +70,12 @@ export function evaluateAsparagusRidge(input: AsparagusRidgeInput): AsparagusRid
   }
   else {
     harvestStatus = 'active_optimal'
-    recommendedFoilAction = input.ridgeCoreTempC >= 21.5 ? 'flip_to_white' : 'keep_black'
+    if (input.ridgeCoreTempC >= 21.5) {
+      recommendedFoilAction = input.currentFoilSide === 'white_cooling' ? 'keep_white' : 'flip_to_white'
+    }
+    else {
+      recommendedFoilAction = input.currentFoilSide === 'black_warming' ? 'keep_black' : 'flip_to_black'
+    }
     recommendations.push(`Ridge core ${input.ridgeCoreTempC} C is inside the ideal 18-22 C white-spear harvest window.`)
   }
 

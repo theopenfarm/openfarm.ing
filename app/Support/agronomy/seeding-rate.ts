@@ -32,33 +32,48 @@ export interface SeedingRatePlan {
   }>
 }
 
+function finiteOr(v: unknown, fallback: number): number {
+  const n = Number(v)
+  return Number.isFinite(n) ? n : fallback
+}
+
 export function computeVariableSeedingPlan(input: SeedingRateInput): SeedingRatePlan {
-  const ha = Math.max(0.1, Number(input.fieldHectares))
-  const targetPlants = Math.max(5, Number(input.targetPlantsPerM2))
-  const tkg = Math.max(1, Number(input.thousandGrainWeightG))
-  const germ = Math.max(50, Math.min(100, Number(input.germinationPercent ?? 94)))
-  const loss = Math.max(0, Math.min(40, Number(input.fieldEmergenceLossPercent ?? 10)))
-  const priceKg = Math.max(0, Number(input.seedPriceEurPerKg ?? 0.92))
-  const bagKg = Math.max(5, Number(input.bagSizeKg ?? 50))
+  const ha = Math.max(0.1, finiteOr(input.fieldHectares, 1))
+  const targetPlants = Math.max(5, finiteOr(input.targetPlantsPerM2, 300))
+  const tkg = Math.max(1, finiteOr(input.thousandGrainWeightG, 45))
+  const germ = Math.max(50, Math.min(100, finiteOr(input.germinationPercent ?? 94, 94)))
+  const loss = Math.max(0, Math.min(40, finiteOr(input.fieldEmergenceLossPercent ?? 10, 10)))
+  const priceKg = Math.max(0, finiteOr(input.seedPriceEurPerKg ?? 0.92, 0.92))
+  const bagKg = Math.max(5, finiteOr(input.bagSizeKg ?? 50, 50))
 
   const effectiveSurvival = (germ / 100) * (1 - loss / 100)
   const baseSeedsPerM2 = Math.round(targetPlants / Math.max(0.2, effectiveSurvival))
   const baseSeedRateKgHa = Number(((baseSeedsPerM2 * tkg) / 100).toFixed(1))
 
-  const rawZones = input.zoneMultipliers && input.zoneMultipliers.length > 0
+  const defaultZones = [
+    { zoneName: 'High-vigor loam', sharePct: 50, rateMultiplier: 0.95 },
+    { zoneName: 'Standard soil', sharePct: 30, rateMultiplier: 1.0 },
+    { zoneName: 'Shallow gravel crest', sharePct: 20, rateMultiplier: 1.15 },
+  ]
+  const sanitizedZones = Array.isArray(input.zoneMultipliers)
     ? input.zoneMultipliers
-    : [
-        { zoneName: 'High-vigor loam', sharePct: 50, rateMultiplier: 0.95 },
-        { zoneName: 'Standard soil', sharePct: 30, rateMultiplier: 1.0 },
-        { zoneName: 'Shallow gravel crest', sharePct: 20, rateMultiplier: 1.15 },
-      ]
+        .filter((z): z is { zoneName: string, sharePct: number, rateMultiplier: number } => Boolean(z && typeof z === 'object'))
+        .map((z, idx) => ({
+          zoneName: typeof z.zoneName === 'string' && z.zoneName.trim() ? z.zoneName.trim().slice(0, 80) : `Zone ${idx + 1}`,
+          sharePct: Math.max(0, finiteOr(z.sharePct, 0)),
+          rateMultiplier: Math.max(0.6, Math.min(1.5, finiteOr(z.rateMultiplier, 1.0))),
+        }))
+        .filter(z => z.sharePct > 0)
+    : []
 
-  const shareTotal = rawZones.reduce((s, z) => s + Math.max(0, z.sharePct), 0) || 100
+  const rawZones = sanitizedZones.length > 0 ? sanitizedZones : defaultZones
+
+  const shareTotal = rawZones.reduce((s, z) => s + z.sharePct, 0) || 100
   const zones = rawZones.map((z) => {
-    const zHa = Number((ha * (Math.max(0, z.sharePct) / shareTotal)).toFixed(2))
-    const zRate = Number((baseSeedRateKgHa * Math.max(0.6, Math.min(1.5, z.rateMultiplier))).toFixed(1))
+    const zHa = Number((ha * (z.sharePct / shareTotal)).toFixed(2))
+    const zRate = Number((baseSeedRateKgHa * z.rateMultiplier).toFixed(1))
     return {
-      zoneName: z.zoneName.trim().slice(0, 80),
+      zoneName: z.zoneName,
       hectares: zHa,
       seedRateKgHa: zRate,
       zoneSeedKg: Number((zHa * zRate).toFixed(1)),
@@ -70,7 +85,7 @@ export function computeVariableSeedingPlan(input: SeedingRateInput): SeedingRate
   const estimatedSeedCostEur = Number((totalSeedKg * priceKg).toFixed(2))
 
   return {
-    crop: input.crop.trim().slice(0, 80),
+    crop: typeof input.crop === 'string' && input.crop.trim() ? input.crop.trim().slice(0, 80) : 'Crop',
     baseSeedRateKgHa,
     baseSeedsPerM2,
     totalSeedKg,

@@ -6,7 +6,7 @@
  * Plant-Available Water (PAW %).
  */
 
-export type SoilTextureClass = 'sand' | 'loam' | 'clay'
+export type SoilTextureClass = 'sand' | 'silt' | 'loam' | 'clay'
 
 export interface SoilSensorCalInput {
   probeId: string
@@ -31,13 +31,39 @@ export interface SoilSensorCalResult {
 
 const TEXTURE_BOUNDS: Record<SoilTextureClass, { fc: number, wp: number, offsetPct: number }> = {
   sand: { fc: 16, wp: 5, offsetPct: -0.8 },
+  silt: { fc: 33, wp: 14, offsetPct: 0.4 },
   loam: { fc: 31, wp: 13, offsetPct: 0.0 },
   clay: { fc: 42, wp: 22, offsetPct: 1.8 },
 }
 
 export function evaluateSoilSensorCalibration(input: SoilSensorCalInput): SoilSensorCalResult {
   const diagnostics: string[] = []
-  const bounds = TEXTURE_BOUNDS[input.texture]
+  const normTexture = typeof input.texture === 'string' ? input.texture.trim().toLowerCase() as SoilTextureClass : ('' as SoilTextureClass)
+  const bounds = Object.prototype.hasOwnProperty.call(TEXTURE_BOUNDS, normTexture) ? TEXTURE_BOUNDS[normTexture] : undefined
+
+  const invalidNumbers = !Number.isFinite(input.dielectricPermittivity)
+    || !Number.isFinite(input.soilTempC)
+    || !Number.isFinite(input.bulkEcDsM)
+    || input.dielectricPermittivity <= 0
+    || input.bulkEcDsM < 0
+
+  if (!bounds || invalidNumbers) {
+    return {
+      probeId: input.probeId,
+      probeHealth: 'stuck_sensor',
+      rawToppVwcPct: 0,
+      calibratedVwcPct: 0,
+      fieldCapacityPct: bounds?.fc ?? 31,
+      wiltingPointPct: bounds?.wp ?? 13,
+      plantAvailableWaterPct: 0,
+      irrigationAdvice: 'hold_invalid_probe',
+      diagnostics: [
+        !bounds
+          ? `Unknown soil texture "${String(input.texture)}"; expected sand, silt, loam, or clay. Holding irrigation fail-closed.`
+          : 'Non-finite or out-of-range soil probe telemetry; holding irrigation fail-closed.',
+      ],
+    }
+  }
 
   // Topp (1980) cubic polynomial: theta = -5.3e-2 + 2.92e-2*e - 5.5e-4*e^2 + 4.3e-6*e^3
   const e = input.dielectricPermittivity
@@ -75,7 +101,7 @@ export function evaluateSoilSensorCalibration(input: SoilSensorCalInput): SoilSe
   }
   else if (plantAvailableWaterPct < 45) {
     irrigationAdvice = 'irrigate_soon'
-    diagnostics.push(`Plant-available water (${plantAvailableWaterPct}%) fell below 45% trigger for ${input.texture} soil.`)
+    diagnostics.push(`Plant-available water (${plantAvailableWaterPct}%) fell below 45% trigger for ${normTexture} soil.`)
   }
   else if (plantAvailableWaterPct < 65) {
     irrigationAdvice = 'monitor'

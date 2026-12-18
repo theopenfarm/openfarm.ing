@@ -87,7 +87,7 @@ export const HofladenRecallAction = new Action({
       const manifest = buildLotRecallManifest({
         lotCode: String(body.lotCode ?? 'LOT-2026-01'),
         reason: String(body.reason ?? 'Precautionary allergen/quality recall'),
-        orders: Array.isArray(body.orders) ? body.orders : [],
+        orders: Array.isArray(body.orders) ? body.orders.slice(0, 500) : [],
       })
       return Response.json({ ok: true, data: manifest })
     }
@@ -97,8 +97,8 @@ export const HofladenRecallAction = new Action({
       lotCode: String(body.lotCode ?? 'LOT-2026-01'),
       packedAtIso: String(body.packedAtIso ?? new Date().toISOString()),
       shelfLifeDays: Number(body.shelfLifeDays ?? 7),
-      ingredients: Array.isArray(body.ingredients) ? body.ingredients.map(String) : ['Spelt flour (gluten)', 'Water', 'Sea salt'],
-      allergens: (Array.isArray(body.allergens) ? body.allergens : ['gluten']) as EuAllergen[],
+      ingredients: Array.isArray(body.ingredients) ? body.ingredients.slice(0, 100).map(String) : ['Spelt flour (gluten)', 'Water', 'Sea salt'],
+      allergens: (Array.isArray(body.allergens) ? body.allergens.slice(0, 30) : ['gluten']) as EuAllergen[],
       netWeightGrams: Number(body.netWeightGrams ?? 750),
     })
     return Response.json({ ok: true, data: label })

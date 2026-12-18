@@ -53,53 +53,95 @@ const LEGAL_LIMITS = {
   maxHeavyLiftHopperKg: 40,
 }
 
+const VALID_PRODUCT_KINDS = new Set<PrescriptionProductKind>(['nitrogen_fertiliser', 'plant_protection', 'seed', 'lime'])
+const VALID_DELIVERY_MODES = new Set(['tractor_isobus', 'aerial_drone'])
+const MAX_PRESCRIPTION_ZONES = 200
+
 export function validateAgronomicSafetyClamps(input: PrescriptionSafetyInput): PrescriptionSafetyVerdict {
   const violations: string[] = []
   const warnings: string[] = []
 
-  if (!Array.isArray(input.zones) || input.zones.length === 0)
-    violations.push('Prescription must contain at least one treatment zone.')
+  if (!VALID_PRODUCT_KINDS.has(input.productKind)) {
+    violations.push(`Unsupported productKind "${String(input.productKind)}"; must be nitrogen_fertiliser, plant_protection, seed, or lime.`)
+  }
+  if (!VALID_DELIVERY_MODES.has(input.deliveryMode)) {
+    violations.push(`Unsupported deliveryMode "${String(input.deliveryMode)}"; must be tractor_isobus or aerial_drone.`)
+  }
 
-  if (input.deliveryMode === 'aerial_drone' && input.productKind === 'plant_protection' && !input.aerialSprayExemptionRef)
+  if (!Array.isArray(input.zones) || input.zones.length === 0) {
+    violations.push('Prescription must contain at least one treatment zone.')
+  }
+  else if (input.zones.length > MAX_PRESCRIPTION_ZONES) {
+    violations.push(`Prescription exceeds maximum ${MAX_PRESCRIPTION_ZONES} zones (${input.zones.length} supplied).`)
+  }
+
+  if (input.deliveryMode === 'aerial_drone' && input.productKind === 'plant_protection' && !String(input.aerialSprayExemptionRef ?? '').trim())
     violations.push('Aerial application of plant protection products is prohibited under Pflanzenschutzgesetz sec. 18 without a recorded exemption reference.')
 
-  if (input.deliveryMode === 'aerial_drone' && (input.hopperPayloadKg ?? 0) > LEGAL_LIMITS.maxHeavyLiftHopperKg)
-    violations.push(`Hopper payload ${input.hopperPayloadKg} kg exceeds Class C heavy-lift cap (${LEGAL_LIMITS.maxHeavyLiftHopperKg} kg).`)
+  if (input.deliveryMode === 'aerial_drone' && input.hopperPayloadKg !== undefined) {
+    if (!Number.isFinite(input.hopperPayloadKg) || input.hopperPayloadKg < 0) {
+      violations.push('Hopper payload must be a finite non-negative number.')
+    }
+    else if (input.hopperPayloadKg > LEGAL_LIMITS.maxHeavyLiftHopperKg) {
+      violations.push(`Hopper payload ${input.hopperPayloadKg} kg exceeds Class C heavy-lift cap (${LEGAL_LIMITS.maxHeavyLiftHopperKg} kg).`)
+    }
+  }
 
   let maxAppliedRate = 0
-  const seasonBaseN = Math.max(0, Number(input.seasonNitrogenAppliedKgHa ?? 0))
+  const rawSeasonN = input.seasonNitrogenAppliedKgHa ?? 0
+  const seasonBaseN = Number.isFinite(rawSeasonN) && rawSeasonN >= 0 ? rawSeasonN : Number.NaN
+  if (!Number.isFinite(seasonBaseN)) {
+    violations.push('Cumulative seasonal nitrogen (seasonNitrogenAppliedKgHa) must be a finite non-negative number.')
+  }
 
-  for (const zone of input.zones) {
-    if (!Number.isFinite(zone.ratePerHa) || zone.ratePerHa < 0) {
-      violations.push(`Zone ${zone.zoneId}: invalid negative or non-finite dosage rate.`)
+  const boundedZones = Array.isArray(input.zones) ? input.zones.slice(0, MAX_PRESCRIPTION_ZONES) : []
+  let hasNitrateZone = false
+
+  for (let i = 0; i < boundedZones.length; i++) {
+    const zone = boundedZones[i]
+    if (!zone || typeof zone !== 'object') {
+      violations.push(`Zone #${i + 1}: malformed null or non-object zone entry.`)
+      continue
+    }
+    const zoneLabel = String(zone.zoneId ?? `#${i + 1}`)
+    if (zone.nitrateVulnerableZone) hasNitrateZone = true
+
+    if (typeof zone.ratePerHa !== 'number' || !Number.isFinite(zone.ratePerHa) || zone.ratePerHa < 0) {
+      violations.push(`Zone ${zoneLabel}: invalid negative or non-finite dosage rate.`)
       continue
     }
     maxAppliedRate = Math.max(maxAppliedRate, zone.ratePerHa)
 
+    const waterwayValid = typeof zone.waterwayDistanceM === 'number' && Number.isFinite(zone.waterwayDistanceM) && zone.waterwayDistanceM >= 0
+    if ((input.productKind === 'nitrogen_fertiliser' || input.productKind === 'plant_protection') && zone.ratePerHa > 0 && !waterwayValid) {
+      violations.push(`Zone ${zoneLabel}: valid non-negative waterwayDistanceM is mandatory for regulated applications.`)
+      continue
+    }
+
     if (input.productKind === 'nitrogen_fertiliser') {
       if (zone.ratePerHa > LEGAL_LIMITS.maxSingleNitrogenPassKgHa)
-        violations.push(`Zone ${zone.zoneId}: ${zone.ratePerHa} kg N/ha exceeds single-pass safety clamp (${LEGAL_LIMITS.maxSingleNitrogenPassKgHa} kg N/ha).`)
+        violations.push(`Zone ${zoneLabel}: ${zone.ratePerHa} kg N/ha exceeds single-pass safety clamp (${LEGAL_LIMITS.maxSingleNitrogenPassKgHa} kg N/ha).`)
 
       const seasonCap = zone.nitrateVulnerableZone
         ? LEGAL_LIMITS.maxNitrateZoneSeasonNitrogenKgHa
         : LEGAL_LIMITS.maxSeasonNitrogenKgHa
-      if (seasonBaseN + zone.ratePerHa > seasonCap)
-        violations.push(`Zone ${zone.zoneId}: seasonal total ${seasonBaseN + zone.ratePerHa} kg N/ha exceeds Düngeverordnung cap (${seasonCap} kg N/ha).`)
+      if (Number.isFinite(seasonBaseN) && seasonBaseN + zone.ratePerHa > seasonCap)
+        violations.push(`Zone ${zoneLabel}: seasonal total ${seasonBaseN + zone.ratePerHa} kg N/ha exceeds Düngeverordnung cap (${seasonCap} kg N/ha).`)
 
       if (zone.ratePerHa > 0 && zone.waterwayDistanceM < LEGAL_LIMITS.minWaterwayBufferNitrogenM)
-        violations.push(`Zone ${zone.zoneId}: ${zone.waterwayDistanceM} m waterway distance breaches ${LEGAL_LIMITS.minWaterwayBufferNitrogenM} m fertiliser setback.`)
+        violations.push(`Zone ${zoneLabel}: ${zone.waterwayDistanceM} m waterway distance breaches ${LEGAL_LIMITS.minWaterwayBufferNitrogenM} m fertiliser setback.`)
     }
 
     if (input.productKind === 'plant_protection') {
       if (zone.ratePerHa > LEGAL_LIMITS.maxPlantProtectionLHa)
-        violations.push(`Zone ${zone.zoneId}: ${zone.ratePerHa} L/ha exceeds plant-protection safety clamp (${LEGAL_LIMITS.maxPlantProtectionLHa} L/ha).`)
+        violations.push(`Zone ${zoneLabel}: ${zone.ratePerHa} L/ha exceeds plant-protection safety clamp (${LEGAL_LIMITS.maxPlantProtectionLHa} L/ha).`)
 
       if (zone.ratePerHa > 0 && zone.waterwayDistanceM < LEGAL_LIMITS.minWaterwayBufferPlantProtectionM)
-        violations.push(`Zone ${zone.zoneId}: ${zone.waterwayDistanceM} m waterway distance breaches ${LEGAL_LIMITS.minWaterwayBufferPlantProtectionM} m Pflanzenschutzgesetz buffer strip.`)
+        violations.push(`Zone ${zoneLabel}: ${zone.waterwayDistanceM} m waterway distance breaches ${LEGAL_LIMITS.minWaterwayBufferPlantProtectionM} m Pflanzenschutzgesetz buffer strip.`)
     }
   }
 
-  if (input.zones.some(z => z.nitrateVulnerableZone))
+  if (hasNitrateZone)
     warnings.push('Nitrate-designated zone (Rotes Gebiet) detected; 20% reduced Düngeverordnung cap enforced.')
 
   return {

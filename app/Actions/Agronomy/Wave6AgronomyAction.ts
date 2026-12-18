@@ -39,18 +39,32 @@ export const NutrientBalanceAction = new Action({
     if (!Number.isFinite(arableHectares) || arableHectares <= 0)
       return Response.json({ ok: false, message: 'Provide positive arableHectares.' }, { status: 422 })
 
+    const nutrientFields = [
+      Number(body.mineralNitrogenKg ?? 0),
+      Number(body.organicManureNitrogenKg ?? 0),
+      Number(body.legumeFixationNitrogenKg ?? 0),
+      Number(body.harvestNitrogenOfftakeKg ?? 0),
+      Number(body.mineralP2o5Kg ?? 0),
+      Number(body.organicP2o5Kg ?? 0),
+      Number(body.harvestP2o5OfftakeKg ?? 0),
+    ]
+    if (nutrientFields.some(v => !Number.isFinite(v) || v < 0)) {
+      return Response.json({ ok: false, message: 'Nutrient balance inputs must be finite non-negative numbers.' }, { status: 422 })
+    }
     const ledger = computeNutrientBalance({
       farmName: String(body.farmName ?? 'Open Farming Holding'),
       seasonYear: Number(body.seasonYear ?? new Date().getUTCFullYear()),
       arableHectares,
-      mineralNitrogenKg: Number(body.mineralNitrogenKg ?? 0),
-      organicManureNitrogenKg: Number(body.organicManureNitrogenKg ?? 0),
-      legumeFixationNitrogenKg: Number(body.legumeFixationNitrogenKg ?? 0),
-      harvestNitrogenOfftakeKg: Number(body.harvestNitrogenOfftakeKg ?? 0),
-      mineralP2o5Kg: Number(body.mineralP2o5Kg ?? 0),
-      organicP2o5Kg: Number(body.organicP2o5Kg ?? 0),
-      harvestP2o5OfftakeKg: Number(body.harvestP2o5OfftakeKg ?? 0),
-      priorTwoYearsNitrogenBalanceKgHa: Array.isArray(body.priorTwoYearsNitrogenBalanceKgHa) ? body.priorTwoYearsNitrogenBalanceKgHa : [],
+      mineralNitrogenKg: nutrientFields[0]!,
+      organicManureNitrogenKg: nutrientFields[1]!,
+      legumeFixationNitrogenKg: nutrientFields[2]!,
+      harvestNitrogenOfftakeKg: nutrientFields[3]!,
+      mineralP2o5Kg: nutrientFields[4]!,
+      organicP2o5Kg: nutrientFields[5]!,
+      harvestP2o5OfftakeKg: nutrientFields[6]!,
+      priorTwoYearsNitrogenBalanceKgHa: Array.isArray(body.priorTwoYearsNitrogenBalanceKgHa)
+        ? body.priorTwoYearsNitrogenBalanceKgHa.slice(0, 10).map(Number).filter(Number.isFinite)
+        : [],
     })
     return Response.json({ ok: true, data: ledger })
   },
@@ -80,12 +94,14 @@ export const BufferCheckAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-buffer', 60).per('minute')
     const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const vertices = Array.isArray(body.parcelVertices) ? body.parcelVertices : []
-    const features = Array.isArray(body.sensitiveFeatures) ? body.sensitiveFeatures : []
-    if (vertices.length === 0)
+    const rawVertices = Array.isArray(body.parcelVertices) ? body.parcelVertices : []
+    const rawFeatures = Array.isArray(body.sensitiveFeatures) ? body.sensitiveFeatures : []
+    if (rawVertices.length === 0)
       return Response.json({ ok: false, message: 'Provide parcelVertices [[lon, lat], ...].' }, { status: 422 })
+    if (rawVertices.length > 500 || rawFeatures.length > 100)
+      return Response.json({ ok: false, message: 'Limits exceeded: max 500 parcelVertices and 100 sensitiveFeatures.' }, { status: 422 })
 
-    const verdict = evaluateDriftBufferZones(vertices, features)
+    const verdict = evaluateDriftBufferZones(rawVertices, rawFeatures)
     return Response.json({ ok: true, data: verdict })
   },
 })

@@ -67,24 +67,40 @@ export function buildAgriculturalDamageClaim(
 
   let totalDamagedHa = 0
   let effectiveLostHa = 0
+  let unharvestableTotalLossHa = 0
   const evidenceHashes: string[] = []
 
-  for (const poly of input.polygons) {
-    const ha = Math.max(0, Number(poly.areaHectares))
-    const sev = Math.max(0, Math.min(100, Number(poly.severityPct))) / 100
+  const safePolygons = Array.isArray(input.polygons)
+    ? input.polygons.filter((p): p is DamagedPolygonInput => Boolean(p && typeof p === 'object'))
+    : []
+
+  for (const poly of safePolygons) {
+    const rawHa = Number(poly.areaHectares)
+    const rawSev = Number(poly.severityPct)
+    if (!Number.isFinite(rawHa) || !Number.isFinite(rawSev))
+      continue
+    const ha = Math.max(0, rawHa)
+    const sev = Math.max(0, Math.min(100, rawSev)) / 100
     totalDamagedHa += ha
     effectiveLostHa += ha * sev
-    if (poly.evidencePhotoSha256)
+    // Under German agricultural loss adjustment (BJagdG §29 / Hagelversicherung),
+    // combine harvest costs are only saved on polygons with total loss (severity >= 90%)
+    // that are abandoned rather than harvested; partial damage still requires running the combine.
+    if (sev >= 0.9)
+      unharvestableTotalLossHa += ha
+    if (typeof poly.evidencePhotoSha256 === 'string' && poly.evidencePhotoSha256.trim())
       evidenceHashes.push(poly.evidencePhotoSha256.trim())
   }
 
-  const yieldT = Math.max(0, Number(input.expectedYieldTonnesHa))
-  const priceEur = Math.max(0, Number(input.marketPriceEurPerTonne))
-  const savedPerHa = Math.max(0, Number(input.savedHarvestCostEurPerHa ?? 95))
+  const yieldT = Number.isFinite(Number(input.expectedYieldTonnesHa)) ? Math.max(0, Number(input.expectedYieldTonnesHa)) : 0
+  const priceEur = Number.isFinite(Number(input.marketPriceEurPerTonne)) ? Math.max(0, Number(input.marketPriceEurPerTonne)) : 0
+  const savedPerHa = Number.isFinite(Number(input.savedHarvestCostEurPerHa ?? 95))
+    ? Math.max(0, Number(input.savedHarvestCostEurPerHa ?? 95))
+    : 95
 
   const lostTonnes = Number((effectiveLostHa * yieldT).toFixed(2))
   const grossLossEur = Number((lostTonnes * priceEur).toFixed(2))
-  const savedHarvestCostEur = Number((effectiveLostHa * savedPerHa).toFixed(2))
+  const savedHarvestCostEur = Number((unharvestableTotalLossHa * savedPerHa).toFixed(2))
   const netClaimEur = Number(Math.max(0, grossLossEur - savedHarvestCostEur).toFixed(2))
 
   const claimId = `CLM-${new Date(discoveredMs).toISOString().slice(0, 10).replace(/-/g, '')}-${createHash('sha256').update(`${input.farmName}:${input.fieldName}:${discoveredMs}`).digest('hex').slice(0, 8).toUpperCase()}`

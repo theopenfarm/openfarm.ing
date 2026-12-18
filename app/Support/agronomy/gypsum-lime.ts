@@ -13,13 +13,28 @@ export interface GypsumLimeInput {
 export interface GypsumLimeEvaluation {
   aluminumToxicityRisk: boolean
   sodicityDispersionRisk: boolean
-  recommendedProduct: 'none' | 'agricultural_gypsum_caso4' | 'dolomitic_lime_camg' | 'burnt_lime_cao'
+  recommendedProduct: 'none' | 'agricultural_gypsum_caso4' | 'dolomitic_lime_camg' | 'calcitic_lime_caco3' | 'burnt_lime_cao'
   recommendedDoseKgPerHa: number
   advisories: string[]
 }
 
 export function evaluateGypsumLime(input: GypsumLimeInput): GypsumLimeEvaluation {
   const advisories: string[] = []
+  const invalid = !Number.isFinite(input.subsoilPh) || input.subsoilPh <= 0 || input.subsoilPh > 14
+    || !Number.isFinite(input.exchangeableSodiumPct) || input.exchangeableSodiumPct < 0
+    || !Number.isFinite(input.caToMgRatio) || input.caToMgRatio <= 0
+    || !Number.isFinite(input.cecMeqPer100g) || input.cecMeqPer100g <= 0
+
+  if (invalid) {
+    return {
+      aluminumToxicityRisk: false,
+      sodicityDispersionRisk: false,
+      recommendedProduct: 'none',
+      recommendedDoseKgPerHa: 0,
+      advisories: ['Non-finite or out-of-range soil lab metrics; verify pH, ESP%, Ca:Mg ratio, and CEC before prescribing lime or gypsum.'],
+    }
+  }
+
   const aluminumToxicityRisk = input.subsoilPh < 5.0
   const sodicityDispersionRisk = input.exchangeableSodiumPct > 6.0
 
@@ -34,7 +49,10 @@ export function evaluateGypsumLime(input: GypsumLimeInput): GypsumLimeEvaluation
     advisories.push(`Sodic soil crusting/dispersion risk (ESP ${input.exchangeableSodiumPct}% > 6%): apply ${recommendedDoseKgPerHa} kg/ha CaSO4 gypsum to flocculate clay without raising pH.`)
   }
   else if (aluminumToxicityRisk) {
-    recommendedProduct = input.caToMgRatio > 9 ? 'dolomitic_lime_camg' : (input.soilTexture === 'clay' ? 'burnt_lime_cao' : 'dolomitic_lime_camg')
+    // Only prescribe Mg-rich dolomite when Ca:Mg > 9 (Mg deficient); otherwise use Ca-only lime (CaO on clay, CaCO3 on loam/sand)
+    recommendedProduct = input.caToMgRatio > 9
+      ? 'dolomitic_lime_camg'
+      : (input.soilTexture === 'clay' ? 'burnt_lime_cao' : 'calcitic_lime_caco3')
     const phDeficit = Math.max(0.2, 5.8 - input.subsoilPh)
     const textureFactor = input.soilTexture === 'clay' ? 2800 : input.soilTexture === 'loam' ? 2100 : 1300
     recommendedDoseKgPerHa = Math.round(phDeficit * textureFactor)

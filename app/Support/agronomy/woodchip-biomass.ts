@@ -25,12 +25,14 @@ export interface WoodchipBiomassEvaluation {
 
 export function evaluateWoodchipBiomass(input: WoodchipBiomassInput): WoodchipBiomassEvaluation {
   const alerts: string[] = []
-  const numericsOk = [
-    input.moisturePct,
-    input.ashPct,
-    input.bulkVolumeSrm,
-    input.pileCoreTempC,
-  ].every(v => typeof v === 'number' && Number.isFinite(v))
+  const oilPrice = input.heatingOilEurPerLiter !== undefined ? Number(input.heatingOilEurPerLiter) : 1.05
+  const validSpecies = input.speciesGroup === 'spruce_softwood' || input.speciesGroup === 'beech_oak_hardwood'
+  const numericsOk = validSpecies
+    && typeof input.moisturePct === 'number' && Number.isFinite(input.moisturePct) && input.moisturePct >= 0 && input.moisturePct <= 100
+    && typeof input.ashPct === 'number' && Number.isFinite(input.ashPct) && input.ashPct >= 0 && input.ashPct <= 100
+    && typeof input.bulkVolumeSrm === 'number' && Number.isFinite(input.bulkVolumeSrm) && input.bulkVolumeSrm >= 0
+    && typeof input.pileCoreTempC === 'number' && Number.isFinite(input.pileCoreTempC)
+    && Number.isFinite(oilPrice) && oilPrice >= 0
   if (!numericsOk) {
     return {
       iso17225Grade: 'below_standard',
@@ -40,7 +42,7 @@ export function evaluateWoodchipBiomass(input: WoodchipBiomassInput): WoodchipBi
       heatingOilEquivalentLiters: 0,
       estimatedOilSavingsEur: 0,
       selfHeatingFireRisk: 'spontaneous_combustion_risk',
-      alerts: ['Fail-closed woodchip bunker alarm: non-finite moisture, ash, volume, or core temperature telemetry.'],
+      alerts: ['Fail-closed woodchip bunker alarm: invalid speciesGroup or out-of-range/non-finite moisture, ash, volume, oil price, or core temperature telemetry.'],
     }
   }
   const w = Math.max(5, Math.min(65, input.moisturePct)) / 100
@@ -56,7 +58,7 @@ export function evaluateWoodchipBiomass(input: WoodchipBiomassInput): WoodchipBi
 
   // 1 L heating oil ~= 10 kWh
   const heatingOilEquivalentLiters = Math.round(totalStoredEnergyMwh * 100)
-  const estimatedOilSavingsEur = Number((heatingOilEquivalentLiters * (input.heatingOilEurPerLiter ?? 1.05)).toFixed(2))
+  const estimatedOilSavingsEur = Number((heatingOilEquivalentLiters * oilPrice).toFixed(2))
 
   let iso17225Grade: WoodchipBiomassEvaluation['iso17225Grade'] = 'below_standard'
   if (input.moisturePct <= 25 && input.ashPct <= 1.0) iso17225Grade = 'A1'

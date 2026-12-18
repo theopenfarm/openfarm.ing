@@ -34,21 +34,52 @@ const ISOLATION_FLOORS: Record<SeedPotatoCategory, number> = {
 }
 
 export function evaluateSeedPotatoVirus(input: SeedPotatoVirusInput): SeedPotatoVirusResult {
-  const requiredIsolationMeters = ISOLATION_FLOORS[input.category]
-  const isolationCompliant = input.isolationDistanceToWareMeters >= requiredIsolationMeters
+  const validCategory = typeof input.category === 'string' && Object.prototype.hasOwnProperty.call(ISOLATION_FLOORS, input.category)
+  const category: SeedPotatoCategory = validCategory ? input.category : 'S'
+  const requiredIsolationMeters = ISOLATION_FLOORS[category]
   const findings: string[] = []
   const recommendations: string[] = []
 
+  const invalid = !validCategory
+    || !Number.isFinite(input.myzusPersicaePerYellowTrap) || input.myzusPersicaePerYellowTrap < 0
+    || !Number.isFinite(input.cumulativeVectorIndex) || input.cumulativeVectorIndex < 0
+    || !Number.isFinite(input.isolationDistanceToWareMeters) || input.isolationDistanceToWareMeters < 0
+    || !Number.isFinite(input.daysUntilHaulmKillDeadline)
+
+  if (invalid) {
+    return {
+      parcelName: input.parcelName,
+      category,
+      requiredIsolationMeters,
+      isolationCompliant: false,
+      pvyRiskLevel: 'downgrade_imminent',
+      haulmDesiccationAction: 'immediate_haulm_kill',
+      findings: [
+        !validCategory
+          ? `Unknown seed-potato category "${String(input.category)}"; defaulting to strictest S-class (500 m) fail-closed.`
+          : 'Non-finite or negative aphid/isolation/deadline telemetry; seed certification guard failed closed.',
+      ],
+      recommendations: ['Verify SaatkartoffelV category (S/SE/E/A), yellow-trap counts, and Anerkennungsstelle deadline.'],
+    }
+  }
+
+  const isolationCompliant = input.isolationDistanceToWareMeters >= requiredIsolationMeters
   let pvyRiskLevel: SeedPotatoVirusResult['pvyRiskLevel'] = 'low'
   let haulmDesiccationAction: SeedPotatoVirusResult['haulmDesiccationAction'] = 'monitor'
 
   if (!isolationCompliant) {
     pvyRiskLevel = 'high'
-    findings.push(`Isolation distance ${input.isolationDistanceToWareMeters} m is below ${requiredIsolationMeters} m requirement for category ${input.category} seed potatoes.`)
+    findings.push(`Isolation distance ${input.isolationDistanceToWareMeters} m is below ${requiredIsolationMeters} m requirement for category ${category} seed potatoes.`)
     recommendations.push('Buffer parcel perimeter and verify SaatkartoffelV certification eligibility with Anerkennungsstelle.')
   }
 
-  if (input.myzusPersicaePerYellowTrap >= 15 || input.cumulativeVectorIndex >= 80) {
+  if (input.daysUntilHaulmKillDeadline <= 0) {
+    pvyRiskLevel = 'downgrade_imminent'
+    haulmDesiccationAction = 'immediate_haulm_kill'
+    findings.push(`Statutory haulm-kill deadline missed (${input.daysUntilHaulmKillDeadline} days remaining): immediate certification downgrade risk under SaatkartoffelV.`)
+    recommendations.push('Execute haulm desiccation immediately and notify Anerkennungsstelle regarding tuber virus sampling.')
+  }
+  else if (input.myzusPersicaePerYellowTrap >= 15 || input.cumulativeVectorIndex >= 80) {
     pvyRiskLevel = 'downgrade_imminent'
     haulmDesiccationAction = 'immediate_haulm_kill'
     findings.push(`Severe aphid flight pressure (${input.myzusPersicaePerYellowTrap} Myzus persicae/trap, vector index ${input.cumulativeVectorIndex}).`)
@@ -68,12 +99,12 @@ export function evaluateSeedPotatoVirus(input: SeedPotatoVirusInput): SeedPotato
   }
 
   if (findings.length === 0) {
-    findings.push(`Category ${input.category} seed parcel clean (${input.myzusPersicaePerYellowTrap} aphids/trap, ${input.isolationDistanceToWareMeters} m isolation).`)
+    findings.push(`Category ${category} seed parcel clean (${input.myzusPersicaePerYellowTrap} aphids/trap, ${input.isolationDistanceToWareMeters} m isolation).`)
   }
 
   return {
     parcelName: input.parcelName,
-    category: input.category,
+    category,
     requiredIsolationMeters,
     isolationCompliant,
     pvyRiskLevel,

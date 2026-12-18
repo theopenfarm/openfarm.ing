@@ -6,7 +6,7 @@
  * CaO liming prescriptions to maximize nutrient availability.
  */
 
-export type SoilTexture = 'sand' | 'loamy_sand' | 'loam' | 'clay' | 'peat'
+export type SoilTexture = 'sand' | 'loamy_sand' | 'silt' | 'loam' | 'clay' | 'peat'
 export type VdlufaClass = 'A' | 'B' | 'C' | 'D' | 'E'
 
 export interface SoilLabSampleInput {
@@ -44,6 +44,7 @@ export interface SoilLabRecommendation {
 const TARGET_PH: Record<SoilTexture, number> = {
   sand: 5.6,
   loamy_sand: 6.1,
+  silt: 6.4,
   loam: 6.6,
   clay: 6.9,
   peat: 4.8,
@@ -52,10 +53,13 @@ const TARGET_PH: Record<SoilTexture, number> = {
 const LIME_FACTOR_PER_01_PH: Record<SoilTexture, number> = {
   sand: 150,
   loamy_sand: 240,
+  silt: 310,
   loam: 360,
   clay: 460,
   peat: 200,
 }
+
+const VALID_TEXTURES = new Set<SoilTexture>(['sand', 'loamy_sand', 'silt', 'loam', 'clay', 'peat'])
 
 function classifyVdlufa(value: number, thresholds: [number, number, number, number]): VdlufaClass {
   if (value < thresholds[0])
@@ -80,22 +84,29 @@ function factorForClass(cls: VdlufaClass): number {
 }
 
 export function evaluateSoilLabReport(input: SoilLabSampleInput): SoilLabRecommendation {
-  const texture = input.soilTexture
+  const normalizedTexture = String(input.soilTexture ?? '').trim().toLowerCase() as SoilTexture
+  const texture: SoilTexture = VALID_TEXTURES.has(normalizedTexture) ? normalizedTexture : 'loam'
+  const rawPh = Number(input.ph)
+  const ph = Number.isFinite(rawPh) ? Math.max(3, Math.min(9.5, rawPh)) : 6.0
+  const p2o5 = Number.isFinite(Number(input.p2o5MgPer100g)) ? Math.max(0, Number(input.p2o5MgPer100g)) : 0
+  const k2o = Number.isFinite(Number(input.k2oMgPer100g)) ? Math.max(0, Number(input.k2oMgPer100g)) : 0
+  const mg = Number.isFinite(Number(input.mgMgPer100g)) ? Math.max(0, Number(input.mgMgPer100g)) : 0
+
   const targetPh = TARGET_PH[texture]
-  const phDeficit = Number(Math.max(0, targetPh - input.ph).toFixed(2))
+  const phDeficit = Number(Math.max(0, targetPh - ph).toFixed(2))
 
   // VDLUFA CAL thresholds (mg/100g soil)
-  const pClass = classifyVdlufa(input.p2o5MgPer100g, [5, 10, 20, 30])
+  const pClass = classifyVdlufa(p2o5, [5, 10, 20, 30])
   const kThresholds: [number, number, number, number] = texture === 'sand'
     ? [4, 9, 15, 22]
     : texture === 'clay'
       ? [8, 15, 28, 38]
       : [6, 12, 22, 32]
-  const kClass = classifyVdlufa(input.k2oMgPer100g, kThresholds)
-  const mgClass = classifyVdlufa(input.mgMgPer100g, [3, 6, 12, 18])
+  const kClass = classifyVdlufa(k2o, kThresholds)
+  const mgClass = classifyVdlufa(mg, [3, 6, 12, 18])
 
-  const removalP = Math.max(0, Number(input.expectedRemovalP2o5KgHa ?? 65))
-  const removalK = Math.max(0, Number(input.expectedRemovalK2oKgHa ?? 90))
+  const removalP = Number.isFinite(Number(input.expectedRemovalP2o5KgHa ?? 65)) ? Math.max(0, Number(input.expectedRemovalP2o5KgHa ?? 65)) : 65
+  const removalK = Number.isFinite(Number(input.expectedRemovalK2oKgHa ?? 90)) ? Math.max(0, Number(input.expectedRemovalK2oKgHa ?? 90)) : 90
 
   const pKgHa = Math.round(removalP * factorForClass(pClass))
   const kKgHa = Math.round(removalK * factorForClass(kClass))

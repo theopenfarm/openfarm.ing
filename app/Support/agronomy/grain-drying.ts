@@ -40,8 +40,10 @@ const DEFAULT_TARGET_MOISTURE: Record<GrainDryingInput['crop'], number> = {
  * Simplified Chung-Pfost equilibrium moisture content (%) approximation for cereal grain.
  */
 export function estimateGrainEmcPct(ambientTempC: number, ambientRhPct: number, isOilseed = false): number {
-  const rh = Math.max(0.1, Math.min(0.98, ambientRhPct / 100))
-  const tFactor = Math.max(0.7, 1 - (ambientTempC - 15) * 0.008)
+  const safeTemp = Number.isFinite(ambientTempC) ? Math.max(-20, Math.min(50, ambientTempC)) : 15
+  const safeRh = Number.isFinite(ambientRhPct) ? Math.max(10, Math.min(98, ambientRhPct)) : 98
+  const rh = safeRh / 100
+  const tFactor = Math.max(0.7, 1 - (safeTemp - 15) * 0.008)
   const baseCereal = (6.5 + 11.5 * (rh ** 1.6)) * tFactor
   return Number((isOilseed ? baseCereal * 0.62 : baseCereal).toFixed(1))
 }
@@ -54,6 +56,10 @@ export function calculateGrainDrying(input: GrainDryingInput): GrainDryingResult
   const rawInit = Number(input.initialMoisturePct)
   const rawTarget = Number(input.targetMoisturePct ?? defaultTarget)
   const rawPrice = Number(input.energyPriceEurPerKwh ?? 0.11)
+  const rawAmbTemp = input.ambientTempC !== undefined ? Number(input.ambientTempC) : 14
+  const rawAmbRh = input.ambientRhPct !== undefined ? Number(input.ambientRhPct) : 65
+  const ambientTelemetryValid = Number.isFinite(rawAmbTemp) && Number.isFinite(rawAmbRh) && rawAmbRh >= 0 && rawAmbRh <= 100
+
   const wetT = Math.max(0.1, Number.isFinite(rawWet) ? rawWet : 1)
   const mInit = Math.max(5, Math.min(45, Number.isFinite(rawInit) ? rawInit : defaultTarget))
   const mTarget = Math.max(5, Math.min(20, Number.isFinite(rawTarget) ? rawTarget : defaultTarget))
@@ -69,18 +75,18 @@ export function calculateGrainDrying(input: GrainDryingInput): GrainDryingResult
   const estimatedThermalKwh = Math.round(waterRemovedTonnes * 1000 * 1.35)
   const estimatedDryingCostEur = Number((estimatedThermalKwh * kwhPrice).toFixed(2))
 
-  const emc = estimateGrainEmcPct(
-    Number(input.ambientTempC ?? 14),
-    Number(input.ambientRhPct ?? 65),
-    input.crop === 'rapeseed',
-  )
-  const ambientAerationSafe = emc <= mInit - 0.5
+  const emc = ambientTelemetryValid
+    ? estimateGrainEmcPct(rawAmbTemp, rawAmbRh, input.crop === 'rapeseed')
+    : estimateGrainEmcPct(15, 98, input.crop === 'rapeseed')
+  const ambientAerationSafe = ambientTelemetryValid && emc <= mInit - 0.5
 
-  const advisory = mInit <= mTarget
-    ? `Grain (${mInit}%) is already at or below safe storage moisture (${mTarget}%).`
-    : ambientAerationSafe
-      ? `Dry ${wetT} t -> ${dryTonnes} t (${waterRemovedTonnes} t water). Ambient aeration is safe (air EMC ${emc}% < grain ${mInit}%).`
-      : `Dry ${wetT} t -> ${dryTonnes} t via heated dryer. Do NOT run ambient-only aeration now (air EMC ${emc}% would re-wet grain).`
+  const advisory = !ambientTelemetryValid
+    ? `Invalid ambient temp/RH telemetry: ambient aeration locked out (fail-closed) to prevent grain re-wetting.`
+    : mInit <= mTarget
+      ? `Grain (${mInit}%) is already at or below safe storage moisture (${mTarget}%).`
+      : ambientAerationSafe
+        ? `Dry ${wetT} t -> ${dryTonnes} t (${waterRemovedTonnes} t water). Ambient aeration is safe (air EMC ${emc}% < grain ${mInit}%).`
+        : `Dry ${wetT} t -> ${dryTonnes} t via heated dryer. Do NOT run ambient-only aeration now (air EMC ${emc}% would re-wet grain).`
 
   return {
     crop: input.crop,

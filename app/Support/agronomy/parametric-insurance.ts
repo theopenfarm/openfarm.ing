@@ -25,11 +25,39 @@ export interface ParametricPayoutVerdict {
 }
 
 export function evaluateParametricInsurance(input: ParametricPolicyInput): ParametricPayoutVerdict {
-  const ha = Math.max(1, Number(input.insuredHectares))
-  const sumHa = Math.max(100, Number(input.sumInsuredEurPerHa))
-  const baseRain = Math.max(10, Number(input.baseline30YrRainMm))
-  const actualRain = Math.max(0, Number(input.seasonalRainMm))
-  const heatDays = Math.max(0, Math.floor(Number(input.floweringHeatDaysAbove32C)))
+  const rawHa = Number(input.insuredHectares)
+  const rawSumHa = Number(input.sumInsuredEurPerHa)
+  const rawBaseRain = Number(input.baseline30YrRainMm)
+  const rawActualRain = Number(input.seasonalRainMm)
+  const rawHeatDays = Number(input.floweringHeatDaysAbove32C)
+  const safePolicy = typeof input.policyNumber === 'string' && input.policyNumber.trim()
+    ? input.policyNumber.trim().slice(0, 64)
+    : 'POLICY'
+
+  if (
+    !Number.isFinite(rawHa) || rawHa <= 0
+    || !Number.isFinite(rawSumHa) || rawSumHa <= 0
+    || !Number.isFinite(rawBaseRain) || rawBaseRain <= 0
+    || !Number.isFinite(rawActualRain) || rawActualRain < 0
+    || !Number.isFinite(rawHeatDays) || rawHeatDays < 0
+  ) {
+    const body = {
+      policyNumber: safePolicy,
+      rainfallDeficitPct: 0,
+      droughtTriggered: false,
+      heatwaveTriggered: false,
+      payoutRatePct: 0,
+      estimatedPayoutEur: 0,
+      summary: 'Invalid parametric weather or policy telemetry: verify station rainfall/heat-day series before certifying trigger.',
+    }
+    return { ...body, triggerCertificateSha256: createHash('sha256').update(JSON.stringify(body)).digest('hex') }
+  }
+
+  const ha = Math.max(1, rawHa)
+  const sumHa = Math.max(100, rawSumHa)
+  const baseRain = Math.max(10, rawBaseRain)
+  const actualRain = Math.max(0, rawActualRain)
+  const heatDays = Math.max(0, Math.floor(rawHeatDays))
 
   const rainfallDeficitPct = Number(Math.max(0, ((baseRain - actualRain) / baseRain) * 100).toFixed(1))
   const droughtTriggered = rainfallDeficitPct >= 35
@@ -48,7 +76,7 @@ export function evaluateParametricInsurance(input: ParametricPolicyInput): Param
     : `No parametric index trigger reached (${rainfallDeficitPct}% rain deficit, ${heatDays} heat day(s)).`
 
   const body = {
-    policyNumber: input.policyNumber.trim().slice(0, 64),
+    policyNumber: safePolicy,
     rainfallDeficitPct,
     droughtTriggered,
     heatwaveTriggered,

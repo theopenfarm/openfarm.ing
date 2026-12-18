@@ -87,6 +87,8 @@ export const CsaFarmBoxAction = new Action({
     const data = evaluateCsaFarmBox({
       smallBoxSubscribers: Number(body.smallBoxSubscribers ?? 90),
       familyBoxSubscribers: Number(body.familyBoxSubscribers ?? 65),
+      smallBoxWeightKg: body.smallBoxWeightKg !== undefined ? Number(body.smallBoxWeightKg) : undefined,
+      familyBoxWeightKg: body.familyBoxWeightKg !== undefined ? Number(body.familyBoxWeightKg) : undefined,
       availableHarvestKg: Number(body.availableHarvestKg ?? 1020),
       smallBoxPriceEur: Number(body.smallBoxPriceEur ?? 22),
       familyBoxPriceEur: Number(body.familyBoxPriceEur ?? 36),

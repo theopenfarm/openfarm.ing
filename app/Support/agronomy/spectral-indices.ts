@@ -22,7 +22,7 @@ export interface SpectralZoneAnalysis {
   areaHectares: number
   ndvi: number
   ndre: number
-  ndwi: number
+  ndwi: number | null
   evi: number
   savi: number
   ndviDelta: number | null
@@ -33,25 +33,34 @@ export interface SpectralZoneAnalysis {
 }
 
 function safeRatio(num: number, den: number): number {
-  if (Math.abs(den) < 1e-6)
+  if (!Number.isFinite(num) || !Number.isFinite(den) || Math.abs(den) < 1e-6)
     return 0
   return Number(Math.max(-1, Math.min(1, num / den)).toFixed(3))
 }
 
+function nonNeg(v: unknown, fallback = 0): number {
+  const n = Number(v)
+  return Number.isFinite(n) && n >= 0 ? n : fallback
+}
+
 export function evaluateSpectralZone(zone: SpectralZoneBands): SpectralZoneAnalysis {
-  const red = Math.max(0, zone.red)
-  const nir = Math.max(0, zone.nir)
-  const re = Math.max(0, zone.redEdge)
-  const green = Math.max(0, zone.green)
-  const blue = Math.max(0, zone.blue ?? red * 0.6)
-  const swir = Math.max(0, zone.swir ?? red * 0.9)
+  const red = nonNeg(zone.red)
+  const nir = nonNeg(zone.nir)
+  const re = nonNeg(zone.redEdge)
+  const green = nonNeg(zone.green)
+  const blue = zone.blue !== undefined && Number.isFinite(Number(zone.blue)) ? nonNeg(zone.blue) : red * 0.6
+  const hasSwir = zone.swir !== undefined && Number.isFinite(Number(zone.swir)) && Number(zone.swir) >= 0
+  const swir = hasSwir ? Number(zone.swir) : null
 
   const ndvi = safeRatio(nir - red, nir + red)
   const ndre = safeRatio(nir - re, nir + re)
-  const ndwi = safeRatio(nir - swir, nir + swir)
+  // Do NOT fabricate a synthetic SWIR band from red * 0.9; omit NDWI when no SWIR band was measured.
+  const ndwi = swir !== null ? safeRatio(nir - swir, nir + swir) : null
   const savi = safeRatio((nir - red) * 1.5, nir + red + 0.5)
   const evi = safeRatio(2.5 * (nir - red), nir + 6 * red - 7.5 * blue + 1)
-  const ndviDelta = zone.previousNdvi !== undefined ? Number((ndvi - zone.previousNdvi).toFixed(3)) : null
+  const ndviDelta = zone.previousNdvi !== undefined && Number.isFinite(Number(zone.previousNdvi))
+    ? Number((ndvi - Number(zone.previousNdvi)).toFixed(3))
+    : null
 
   let vigorClass: SpectralZoneAnalysis['vigorClass'] = 'vigorous'
   if (ndvi < 0.25)
@@ -62,7 +71,7 @@ export function evaluateSpectralZone(zone: SpectralZoneBands): SpectralZoneAnaly
     vigorClass = 'moderate'
 
   const abruptDrop = ndviDelta !== null && ndviDelta <= -0.14
-  const waterDeficit = ndwi < 0.05 && ndvi > 0.3
+  const waterDeficit = ndwi !== null && ndwi < 0.05 && ndvi > 0.3
   const nitrogenStress = ndre < 0.22 && ndvi >= 0.45
   const anomalyFlag = abruptDrop || vigorClass === 'bare_or_damaged' || waterDeficit
 
@@ -89,7 +98,7 @@ export function evaluateSpectralZone(zone: SpectralZoneBands): SpectralZoneAnaly
   return {
     zoneId: zone.zoneId,
     fieldName: zone.fieldName,
-    areaHectares: Number(Math.max(0.01, zone.areaHectares).toFixed(2)),
+    areaHectares: Number(Math.max(0.01, nonNeg(zone.areaHectares, 0.01)).toFixed(2)),
     ndvi,
     ndre,
     ndwi,

@@ -1,6 +1,6 @@
 /**
  * German Milling Wheat Baking-Grade Classifier (E / A / B / C / Feed),
- * Hagberg Falling Number Sprout-Damage Check & Quality Premium Calculator.
+ * Hagberg Falling Number Sprout-Damage Check, Moisture Shrinkage & Quality Premium Calculator.
  */
 
 export interface GrainBakingQualityInput {
@@ -21,12 +21,35 @@ export interface GrainBakingQualityResult {
   moistureDeductionEurPerTonne: number
   qualityAdjustmentEurPerTonne: number
   netPriceEurPerTonne: number
+  payableTonnes: number
   totalLotValueEur: number
   notes: string[]
 }
 
 export function evaluateGrainBakingQuality(input: GrainBakingQualityInput): GrainBakingQualityResult {
   const notes: string[] = []
+  const invalid = !Number.isFinite(input.crudeProteinPct) || input.crudeProteinPct < 0
+    || !Number.isFinite(input.hagbergFallingNumberSec) || input.hagbergFallingNumberSec < 0
+    || !Number.isFinite(input.zelenySedimentationMl) || input.zelenySedimentationMl < 0
+    || !Number.isFinite(input.hectoliterWeightKgHl) || input.hectoliterWeightKgHl <= 0
+    || !Number.isFinite(input.moisturePct) || input.moisturePct < 0 || input.moisturePct >= 100
+    || !Number.isFinite(input.baseMarketPriceEurPerTonne) || input.baseMarketPriceEurPerTonne < 0
+    || !Number.isFinite(input.tonnes) || input.tonnes < 0
+
+  if (invalid) {
+    return {
+      lotId: input.lotId,
+      grade: 'Feed',
+      sproutDamaged: true,
+      moistureDeductionEurPerTonne: 0,
+      qualityAdjustmentEurPerTonne: -25,
+      netPriceEurPerTonne: 0,
+      payableTonnes: 0,
+      totalLotValueEur: 0,
+      notes: ['Non-finite or negative grain lab/tonnage inputs; lot held as Feed pending verified lab certificate.'],
+    }
+  }
+
   const sproutDamaged = input.hagbergFallingNumberSec < 220
 
   let grade: GrainBakingQualityResult['grade'] = 'Feed'
@@ -65,15 +88,18 @@ export function evaluateGrainBakingQuality(input: GrainBakingQualityInput): Grai
     }
   }
 
-  // Standard German grain trade drying deduction above 14.5% moisture
+  // Standard German grain trade drying deduction AND moisture weight shrinkage above 14.5%
   const excessMoisture = Math.max(0, input.moisturePct - 14.5)
   const moistureDeductionEurPerTonne = Number((excessMoisture * 4.5).toFixed(2))
+  const payableTonnes = excessMoisture > 0
+    ? Number((input.tonnes * ((100 - input.moisturePct) / (100 - 14.5))).toFixed(2))
+    : Number(input.tonnes.toFixed(2))
   if (excessMoisture > 0) {
-    notes.push(`Grain moisture ${input.moisturePct}% exceeds 14.5% trade standard; drying deduction EUR ${moistureDeductionEurPerTonne}/t applied.`)
+    notes.push(`Grain moisture ${input.moisturePct}% exceeds 14.5% trade standard; drying deduction EUR ${moistureDeductionEurPerTonne}/t and weight shrinkage to ${payableTonnes} t applied.`)
   }
 
   const netPriceEurPerTonne = Number(Math.max(0, input.baseMarketPriceEurPerTonne + qualityAdjustmentEurPerTonne - moistureDeductionEurPerTonne).toFixed(2))
-  const totalLotValueEur = Number((netPriceEurPerTonne * input.tonnes).toFixed(2))
+  const totalLotValueEur = Number((netPriceEurPerTonne * payableTonnes).toFixed(2))
 
   return {
     lotId: input.lotId,
@@ -82,6 +108,7 @@ export function evaluateGrainBakingQuality(input: GrainBakingQualityInput): Grai
     moistureDeductionEurPerTonne,
     qualityAdjustmentEurPerTonne,
     netPriceEurPerTonne,
+    payableTonnes,
     totalLotValueEur,
     notes,
   }

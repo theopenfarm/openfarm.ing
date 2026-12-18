@@ -62,11 +62,18 @@ export interface LotRecallManifest {
 
 export function buildHofladenLmivLabel(input: HofladenProductLabelInput): HofladenProductLabel {
   const packedMs = Number.isFinite(Date.parse(input.packedAtIso)) ? Date.parse(input.packedAtIso) : Date.now()
-  const mhdIso = new Date(packedMs + Math.max(1, input.shelfLifeDays) * 86_400_000).toISOString().slice(0, 10)
-  const allergenSet = new Set(input.allergens)
+  const safeShelfDays = typeof input.shelfLifeDays === 'number' && Number.isFinite(input.shelfLifeDays)
+    ? Math.max(1, Math.min(3650, Math.floor(input.shelfLifeDays)))
+    : 7
+  const mhdIso = new Date(packedMs + safeShelfDays * 86_400_000).toISOString().slice(0, 10)
+  const rawAllergens = Array.isArray(input.allergens) ? input.allergens.slice(0, 30) : []
+  const allergenSet = new Set(rawAllergens.filter((a): a is EuAllergen => typeof a === 'string' && (EU_14_ALLERGENS as readonly string[]).includes(a)))
+  const safeIngredients = Array.isArray(input.ingredients)
+    ? input.ingredients.slice(0, 100).filter((ing): ing is string => typeof ing === 'string' && ing.trim().length > 0)
+    : []
 
   // LMIV Art. 21 requires emphasizing allergens (e.g. UPPERCASE) inside the ingredient list.
-  const ingredientsFormatted = input.ingredients
+  const ingredientsFormatted = safeIngredients
     .map((ing) => {
       const lower = ing.toLowerCase()
       const hit = [...allergenSet].some(a => lower.includes(a.replace('_', ' ')) || lower.includes(a))
@@ -74,23 +81,28 @@ export function buildHofladenLmivLabel(input: HofladenProductLabelInput): Hoflad
     })
     .join(', ')
 
+  const safeWeight = typeof input.netWeightGrams === 'number' && Number.isFinite(input.netWeightGrams) && input.netWeightGrams > 0
+    ? Math.round(input.netWeightGrams)
+    : 0
+  const shelfValid = typeof input.shelfLifeDays === 'number' && Number.isFinite(input.shelfLifeDays) && input.shelfLifeDays >= 1
+
   const body = {
-    productName: input.productName.trim().slice(0, 120),
-    producerName: input.producerName.trim().slice(0, 120),
-    lotCode: input.lotCode.trim().toUpperCase(),
+    productName: String(input.productName ?? '').trim().slice(0, 120),
+    producerName: String(input.producerName ?? '').trim().slice(0, 120),
+    lotCode: String(input.lotCode ?? '').trim().toUpperCase(),
     bestBeforeMhdIso: mhdIso,
-    netWeightGrams: Math.max(1, Math.round(input.netWeightGrams)),
-    storageTempNote: (input.storageTempNote ?? 'Store cool and dry (<= 7 C for dairy/fresh goods)').trim(),
+    netWeightGrams: Math.max(1, safeWeight),
+    storageTempNote: String(input.storageTempNote ?? 'Store cool and dry (<= 4 C raw milk, <= 7 C dairy/fresh goods)').trim(),
     ingredientsFormatted,
     highlightedAllergens: [...allergenSet],
-    lmivCompliant: input.ingredients.length > 0 && input.netWeightGrams > 0 && input.lotCode.trim().length > 0,
+    lmivCompliant: safeIngredients.length > 0 && safeWeight > 0 && shelfValid && String(input.lotCode ?? '').trim().length > 0,
   }
 
   return { ...body, labelSha256: createHash('sha256').update(JSON.stringify(body)).digest('hex') }
 }
 
 function maskContact(contact: string): string {
-  const clean = contact.trim()
+  const clean = String(contact ?? '').trim()
   const at = clean.indexOf('@')
   if (at > 0)
     return `${clean[0]}***${clean.slice(at)}`
@@ -103,12 +115,15 @@ export function buildLotRecallManifest(input: {
   orders: Array<{ customerName: string, contact: string, units: number }>
 }): LotRecallManifest {
   const issuedAt = new Date().toISOString()
-  const lotCode = input.lotCode.trim().toUpperCase()
-  const customerNotices = input.orders.map(o => ({
-    customerName: o.customerName.trim().slice(0, 80),
-    contactMasked: maskContact(o.contact),
-    units: Math.max(1, Math.floor(o.units)),
-  }))
+  const lotCode = String(input.lotCode ?? '').trim().toUpperCase()
+  const rawOrders = Array.isArray(input.orders) ? input.orders.slice(0, 500) : []
+  const customerNotices = rawOrders
+    .filter((o): o is { customerName: string, contact: string, units: number } => Boolean(o && typeof o === 'object'))
+    .map(o => ({
+      customerName: String(o.customerName ?? 'Customer').trim().slice(0, 80),
+      contactMasked: maskContact(String(o.contact ?? '')),
+      units: typeof o.units === 'number' && Number.isFinite(o.units) ? Math.max(1, Math.floor(o.units)) : 1,
+    }))
   const totalUnitsAffected = customerNotices.reduce((s, n) => s + n.units, 0)
   const recallId = `RCL-${issuedAt.slice(0, 10).replace(/-/g, '')}-${createHash('sha256').update(`${lotCode}:${issuedAt}`).digest('hex').slice(0, 6).toUpperCase()}`
 

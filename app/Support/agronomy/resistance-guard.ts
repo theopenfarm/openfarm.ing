@@ -38,18 +38,36 @@ export function evaluateHerbicideResistanceRisk(input: {
   targetWeed: string
   history: readonly HerbicideHistoryEntry[]
 }): ResistanceAssessment {
-  const proposed = normalizeGroup(input.proposedHracGroup)
-  const sorted = [...input.history].sort((a, b) => b.seasonYear - a.seasonYear)
+  const proposed = normalizeGroup(String(input.proposedHracGroup ?? ''))
+  const validEntries = (Array.isArray(input.history) ? input.history.slice(0, 200) : [])
+    .filter((item): item is HerbicideHistoryEntry => Boolean(item && typeof item === 'object' && Number.isFinite(item.seasonYear)))
+
+  // Group applied MoAs by seasonYear so multi-MoA passes in the same season don't mask consecutive years
+  const groupsByYear = new Map<number, Set<string>>()
+  for (const item of validEntries) {
+    const yr = Math.floor(item.seasonYear)
+    const set = groupsByYear.get(yr) ?? new Set<string>()
+    set.add(normalizeGroup(String(item.hracGroup ?? '')))
+    groupsByYear.set(yr, set)
+  }
+  const yearsDesc = [...groupsByYear.keys()].sort((a, b) => b - a)
 
   let consecutive = 0
-  for (const item of sorted) {
-    if (normalizeGroup(item.hracGroup) === proposed)
-      consecutive += 1
-    else
+  let prevYear: number | null = null
+  for (const yr of yearsDesc) {
+    if (prevYear !== null && prevYear - yr > 1)
       break
+    const used = groupsByYear.get(yr)!
+    if (used.has(proposed)) {
+      consecutive += 1
+      prevYear = yr
+    }
+    else {
+      break
+    }
   }
 
-  const weedLower = input.targetWeed.toLowerCase()
+  const weedLower = String(input.targetWeed ?? '').toLowerCase()
   const highRiskWeedTargeted = HIGH_RESISTANCE_WEEDS.some(w => weedLower.includes(w))
   const warnings: string[] = []
 
@@ -64,11 +82,14 @@ export function evaluateHerbicideResistanceRisk(input: {
       ? 'moderate'
       : 'low'
 
-  const recentGroups = new Set([proposed, ...sorted.slice(0, 2).map(h => normalizeGroup(h.hracGroup))])
+  const recentGroups = new Set<string>([proposed])
+  for (const yr of yearsDesc.slice(0, 2)) {
+    for (const g of groupsByYear.get(yr) ?? []) recentGroups.add(g)
+  }
   const recommendedAlternativeGroups = STANDARD_ROTATION_GROUPS.filter(g => !recentGroups.has(g)).slice(0, 3)
 
   return {
-    parcelName: input.parcelName,
+    parcelName: String(input.parcelName ?? '').trim().slice(0, 120),
     proposedHracGroup: proposed,
     riskLevel,
     consecutiveSeasonsSameMoa: consecutive,

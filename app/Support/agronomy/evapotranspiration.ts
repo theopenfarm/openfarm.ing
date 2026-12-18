@@ -35,21 +35,50 @@ function cropKc(crop: WaterBalanceInput['crop'], bbch: number): number {
 }
 
 export function computeSoilWaterBalance(input: WaterBalanceInput): WaterBalanceVerdict {
-  const tMean = (input.tMinC + input.tMaxC) / 2
-  const tRange = Math.max(1, input.tMaxC - input.tMinC)
-  const ra = Math.max(4, input.extraterrestrialRadiationMmDay ?? 14.5)
+  const tMin = Number(input.tMinC)
+  const tMax = Number(input.tMaxC)
+  const bbch = Number(input.bbchStage)
+  const rain7d = Number(input.effectiveRainfallMm7d)
+  const rawCap = Number(input.soilAvailableWaterCapacityMm)
+  const rawNfk = Number(input.currentSoilWaterPercentNfk)
+  const rawRa = input.extraterrestrialRadiationMmDay !== undefined ? Number(input.extraterrestrialRadiationMmDay) : 14.5
 
-  // Hargreaves-Samani FAO-56 ET0 approximation (mm/day)
-  const et0 = Math.max(0.4, 0.0023 * ra * (tMean + 17.8) * Math.sqrt(tRange))
+  if (
+    !Number.isFinite(tMin) || !Number.isFinite(tMax) || !Number.isFinite(bbch)
+    || !Number.isFinite(rain7d) || rain7d < 0
+    || !Number.isFinite(rawCap) || rawCap <= 0
+    || !Number.isFinite(rawNfk) || rawNfk < 0 || rawNfk > 100
+    || !Number.isFinite(rawRa) || rawRa <= 0
+  ) {
+    return {
+      et0MmPerDay: 0,
+      cropCoefficientKc: cropKc(input.crop, 50),
+      cropEtcMmPerDay: 0,
+      sevenDayNetDeficitMm: 0,
+      projectedNfkPercent: 0,
+      daysUntilStressThreshold: 0,
+      recommendedIrrigationMm: 0,
+      advisory: 'Invalid weather or soil-moisture probe telemetry: inspect weather station and nFK sensor before automating irrigation.',
+    }
+  }
+
+  const tLow = Math.min(tMin, tMax)
+  const tHigh = Math.max(tMin, tMax)
+  const tMean = (tLow + tHigh) / 2
+  const tRange = Math.max(1, tHigh - tLow)
+  const ra = Math.max(4, rawRa)
+
+  // Hargreaves-Samani FAO-56 ET0 approximation (mm/day); guard freezing mean temps where (tMean + 17.8) <= 0
+  const et0 = Math.max(0.4, 0.0023 * ra * Math.max(0, tMean + 17.8) * Math.sqrt(tRange))
   const et0MmPerDay = Math.round(et0 * 100) / 100
-  const kc = cropKc(input.crop, input.bbchStage)
+  const kc = cropKc(input.crop, bbch)
   const etc = Math.round(et0 * kc * 100) / 100
 
   const sevenDayDemandMm = etc * 7
-  const sevenDayNetDeficitMm = Math.round((sevenDayDemandMm - Math.max(0, input.effectiveRainfallMm7d)) * 10) / 10
+  const sevenDayNetDeficitMm = Math.round((sevenDayDemandMm - Math.max(0, rain7d)) * 10) / 10
 
-  const capacityMm = Math.max(30, input.soilAvailableWaterCapacityMm)
-  const currentMm = (Math.max(0, Math.min(100, input.currentSoilWaterPercentNfk)) / 100) * capacityMm
+  const capacityMm = Math.max(30, rawCap)
+  const currentMm = (Math.max(0, Math.min(100, rawNfk)) / 100) * capacityMm
   const projectedMm = Math.max(0, Math.min(capacityMm, currentMm - sevenDayNetDeficitMm))
   const projectedNfkPercent = Math.round((projectedMm / capacityMm) * 100)
 

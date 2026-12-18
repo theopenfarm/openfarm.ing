@@ -32,14 +32,20 @@ const MIN_BREAK_YEARS: Partial<Record<RotationCrop, { years: number, pest: strin
 }
 
 export function evaluateCropRotation(input: CropRotationInput): CropRotationVerdict {
-  const history = input.previousCropsOldestFirst
+  const history = Array.isArray(input.previousCropsOldestFirst) ? input.previousCropsOldestFirst.slice(-25) : []
   const lastCrop = history[history.length - 1]
+  const prevCrop = history[history.length - 2]
   const warnings: string[] = []
   let phytosanitaryStatus: CropRotationVerdict['phytosanitaryStatus'] = 'healthy'
 
-  // EU GAEC 7 (GLOEEZ 7): Main crop must change annually unless justified by catch crop / diversification.
-  const gaec7Compliant = lastCrop !== input.proposedNextCrop || Boolean(input.catchCropGrownBetween)
-  if (!gaec7Compliant) {
+  // EU GAEC 7 (GLOEEZ 7): Catch crop may bridge a single year (year 2), NEVER a 3rd consecutive monoculture year.
+  const thirdConsecutiveYear = lastCrop === input.proposedNextCrop && prevCrop === input.proposedNextCrop
+  const gaec7Compliant = !thirdConsecutiveYear && (lastCrop !== input.proposedNextCrop || Boolean(input.catchCropGrownBetween))
+  if (thirdConsecutiveYear) {
+    warnings.push(`EU GAEC 7 (GLOEEZ 7): 3rd consecutive year of ${input.proposedNextCrop} is prohibited even with an intervening catch crop.`)
+    phytosanitaryStatus = 'violation_break_interval'
+  }
+  else if (!gaec7Compliant) {
     warnings.push(`EU GAEC 7 (GLOEEZ 7): Back-to-back ${input.proposedNextCrop} without an intervening catch crop risks CAP cross-compliance penalty.`)
     phytosanitaryStatus = 'caution'
   }

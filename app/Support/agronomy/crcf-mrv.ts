@@ -22,13 +22,37 @@ export interface CrcfMrvEvaluation {
   failedCriteria: string[]
 }
 
+const VALID_PRACTICES = new Set(['soil_carbon_farming', 'agroforestry_paludiculture', 'biochar_permanent'])
+
 export function evaluateCrcfMrv(input: CrcfMrvInput): CrcfMrvEvaluation {
   const failedCriteria: string[] = []
+  if (!VALID_PRACTICES.has(input.practiceType)) {
+    return {
+      qualityCriteriaPassed: false,
+      bufferPoolWithholdingPct: 20,
+      bufferWithheldTonnesCo2e: 0,
+      netIssuableTonnesCo2e: 0,
+      reversalPenaltyTriggered: false,
+      failedCriteria: [`Unsupported CRCF practiceType "${String(input.practiceType)}".`],
+    }
+  }
+  if (!Number.isFinite(input.grossRemovedTonnesCo2e) || input.grossRemovedTonnesCo2e < 0 || !Number.isFinite(input.monitoringCommitmentYears) || input.monitoringCommitmentYears < 0) {
+    return {
+      qualityCriteriaPassed: false,
+      bufferPoolWithholdingPct: 20,
+      bufferWithheldTonnesCo2e: 0,
+      netIssuableTonnesCo2e: 0,
+      reversalPenaltyTriggered: false,
+      failedCriteria: ['Non-finite or negative carbon removal tonnage or monitoring horizon; certification rejected fail-closed.'],
+    }
+  }
+
   if (!input.baselineVerifiedByLabOrModel) failedCriteria.push('Quantification: verified soil/biomass baseline required.')
   if (!input.additionalityProven) failedCriteria.push('Additionality: practice must exceed statutory CAP/GAEC baseline.')
-  const minYears = input.practiceType === 'biochar_permanent' ? 10 : 5
+  // EU CRCF Reg. 2024/3012 Art. 6: permanent removals (biochar) require >= 200-year durability; carbon farming >= 5 years
+  const minYears = input.practiceType === 'biochar_permanent' ? 200 : 5
   if (input.monitoringCommitmentYears < minYears) {
-    failedCriteria.push(`Long-term storage: monitoring commitment (${input.monitoringCommitmentYears} yr) below ${minYears} yr CRCF floor.`)
+    failedCriteria.push(`Long-term storage: durability/monitoring commitment (${input.monitoringCommitmentYears} yr) below ${minYears} yr CRCF floor.`)
   }
   if (!input.coBenefitBiodiversityPositive) {
     failedCriteria.push('Sustainability: EU CRCF requires neutral-or-positive biodiversity/soil co-benefits.')
@@ -37,7 +61,7 @@ export function evaluateCrcfMrv(input: CrcfMrvInput): CrcfMrvEvaluation {
   const qualityCriteriaPassed = failedCriteria.length === 0 && !input.tillageReversalEventDetected
   // Permanence risk buffer pool: 5% biochar, 15% agroforestry, 20% arable soil carbon
   const bufferPoolWithholdingPct = input.practiceType === 'biochar_permanent' ? 5 : input.practiceType === 'agroforestry_paludiculture' ? 15 : 20
-  const gross = Math.max(0, input.grossRemovedTonnesCo2e)
+  const gross = input.grossRemovedTonnesCo2e
   const bufferWithheldTonnesCo2e = Number((gross * (bufferPoolWithholdingPct / 100)).toFixed(2))
   const netIssuableTonnesCo2e = qualityCriteriaPassed ? Number((gross - bufferWithheldTonnesCo2e).toFixed(2)) : 0
 

@@ -31,16 +31,27 @@ function saturationVaporPressureKpa(tempC: number): number {
 export function evaluateGreenhouseClimate(input: GreenhouseClimateInput): GreenhouseClimateVerdict {
   const rawAir = Number(input.airTempC)
   const rawRh = Number(input.relativeHumidityPct)
-  if (!Number.isFinite(rawAir) || rawAir < -40 || rawAir > 70 || !Number.isFinite(rawRh) || rawRh < 0 || rawRh > 100) {
+  const rawCo2 = Number(input.co2Ppm)
+  const rawVent = Number(input.roofVentOpenPct)
+  const safeHouseName = typeof input.houseName === 'string' && input.houseName.trim()
+    ? input.houseName.trim().slice(0, 120)
+    : 'Greenhouse'
+
+  if (
+    !Number.isFinite(rawAir) || rawAir < -40 || rawAir > 70
+    || !Number.isFinite(rawRh) || rawRh < 0 || rawRh > 100
+    || !Number.isFinite(rawCo2) || rawCo2 < 0 || rawCo2 > 10_000
+    || !Number.isFinite(rawVent) || rawVent < 0 || rawVent > 100
+  ) {
     return {
-      houseName: input.houseName.trim().slice(0, 120),
+      houseName: safeHouseName,
       vpdKpa: 0,
       dewPointC: 0,
       condensationMarginC: 0,
       vpdBand: 'too_humid_fungal_risk',
       botrytisRisk: 'high_heat_and_vent',
       co2DosingAction: 'pause_vents_open',
-      actions: ['Invalid greenhouse sensor telemetry (airTempC / relativeHumidityPct); check climate probe calibration before automating vents or CO2.'],
+      actions: ['Invalid greenhouse sensor telemetry (airTempC / relativeHumidityPct / co2Ppm / roofVentOpenPct); check climate probe calibration before automating vents or CO2.'],
     }
   }
   const tAir = rawAir
@@ -55,7 +66,8 @@ export function evaluateGreenhouseClimate(input: GreenhouseClimateInput): Greenh
 
   // Magnus dew-point formula
   const gamma = Math.log(rh / 100) + (17.27 * tAir) / (237.3 + tAir)
-  const dewPointC = Number(((237.3 * gamma) / (17.27 - gamma)).toFixed(1))
+  const denom = Math.abs(17.27 - gamma) < 1e-6 ? 1e-6 : 17.27 - gamma
+  const dewPointC = Number(((237.3 * gamma) / denom).toFixed(1))
   const condensationMarginC = Number((tLeaf - dewPointC).toFixed(1))
 
   let vpdBand: GreenhouseClimateVerdict['vpdBand'] = 'optimal_transpiration'
@@ -69,9 +81,9 @@ export function evaluateGreenhouseClimate(input: GreenhouseClimateInput): Greenh
     : 'low'
 
   let co2DosingAction: GreenhouseClimateVerdict['co2DosingAction'] = 'hold_at_target'
-  if (input.roofVentOpenPct > 20)
+  if (rawVent > 20)
     co2DosingAction = 'pause_vents_open'
-  else if (input.co2Ppm < 750)
+  else if (rawCo2 < 750)
     co2DosingAction = 'dose_to_target'
 
   const actions: string[] = []
@@ -80,14 +92,14 @@ export function evaluateGreenhouseClimate(input: GreenhouseClimateInput): Greenh
   if (vpdBand === 'high_water_stress')
     actions.push(`High VPD (${vpdKpa} kPa): engage fogging/shade screen to prevent stomatal closure.`)
   if (co2DosingAction === 'pause_vents_open')
-    actions.push(`Roof vents ${input.roofVentOpenPct}% open: pause CO2 enrichment to avoid venting gas outdoors.`)
+    actions.push(`Roof vents ${rawVent}% open: pause CO2 enrichment to avoid venting gas outdoors.`)
   else if (co2DosingAction === 'dose_to_target')
-    actions.push(`CO2 at ${input.co2Ppm} ppm with vents closed: enrich toward 850-1000 ppm.`)
+    actions.push(`CO2 at ${rawCo2} ppm with vents closed: enrich toward 850-1000 ppm.`)
   if (actions.length === 0)
     actions.push(`Greenhouse VPD (${vpdKpa} kPa) and dew-point margin (${condensationMarginC} C) are optimal.`)
 
   return {
-    houseName: input.houseName.trim().slice(0, 120),
+    houseName: safeHouseName,
     vpdKpa,
     dewPointC,
     condensationMarginC,

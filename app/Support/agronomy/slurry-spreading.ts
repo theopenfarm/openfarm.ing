@@ -76,11 +76,25 @@ export function evaluateSlurrySpreadingGate(input: SlurrySpreadingInput): Slurry
     blocks.push(`Unrecognized applicationMethod "${String(input.applicationMethod)}": spreading blocked.`)
 
   const dt = validDate ? new Date(parsedDateMs) : new Date()
-  const localDate = berlinMonthDay(dt).isoDate
+  const { month: berlinMonth, isoDate: localDate } = berlinMonthDay(dt)
   const inBlockingPeriod = validDate && validCover ? isInSperrfrist(dt, input.landCover) : true
 
   if (validDate && validCover && inBlockingPeriod)
     blocks.push(`DueV §6(8) Sperrfrist active on ${localDate} for ${input.landCover.replace(/_/g, ' ')}.`)
+
+  // DueV §6(9) autumn N cap (post-harvest arable Aug 1 - Sep 30): max 30 kg NH4-N/ha or 60 kg total N/ha.
+  if (input.nRateKgHa !== undefined) {
+    const nRate = Number(input.nRateKgHa)
+    if (!Number.isFinite(nRate) || nRate < 0) {
+      blocks.push('Invalid non-finite or negative nRateKgHa telemetry.')
+    }
+    else if (validDate && validCover && input.landCover !== 'permanent_grassland' && (berlinMonth === 8 || berlinMonth === 9)) {
+      if (nRate > 60)
+        blocks.push(`DueV §6(9): Autumn arable slurry application (${nRate} kg total N/ha) exceeds statutory 60 kg total N/ha (30 kg NH4-N/ha) cap.`)
+      else if (nRate > 30)
+        advisories.push(`DueV §6(9): Autumn arable rate ${nRate} kg total N/ha is within 60 kg total N/ha; verify NH4-N fraction stays <= 30 kg/ha and crop has documented autumn N demand.`)
+    }
+  }
 
   if (input.soilFrozen)
     blocks.push('DueV §5(1): Spreading on frozen soil is prohibited (runoff risk).')

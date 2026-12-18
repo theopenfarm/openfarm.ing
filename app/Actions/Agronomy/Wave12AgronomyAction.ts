@@ -30,6 +30,8 @@ export const SoilErosionAction = new Action({
       tillageMode: (body.tillageMode ?? 'mulch_till') as 'moldboard_plow' | 'mulch_till' | 'strip_till' | 'no_till_direct',
       contourFarming: Boolean(body.contourFarming),
       winterCoverCrop: Boolean(body.winterCoverCrop),
+      rainfallErosivityR: body.rainfallErosivityR !== undefined ? Number(body.rainfallErosivityR) : undefined,
+      soilErodibilityK: body.soilErodibilityK !== undefined ? Number(body.soilErodibilityK) : undefined,
       monthNumber: body.monthNumber !== undefined ? Number(body.monthNumber) : undefined,
     })
     return Response.json({ ok: true, data })

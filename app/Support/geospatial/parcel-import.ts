@@ -247,21 +247,48 @@ export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Pa
     }
   }
 
+function extractXmlTagBodies(source: string, tagName: string, maxItems = 50): string[] {
+  const lower = source.toLowerCase()
+  const openPrefix = `<${tagName.toLowerCase()}`
+  const closeTag = `</${tagName.toLowerCase()}>`
+  const out: string[] = []
+  let pos = 0
+  while (out.length < maxItems) {
+    const startIdx = lower.indexOf(openPrefix, pos)
+    if (startIdx === -1) break
+    const afterName = lower[startIdx + openPrefix.length]
+    if (afterName !== '>' && afterName !== ' ' && afterName !== '\t' && afterName !== '\n' && afterName !== '\r' && afterName !== '/') {
+      pos = startIdx + openPrefix.length
+      continue
+    }
+    const gtIdx = source.indexOf('>', startIdx)
+    if (gtIdx === -1) break
+    const closeIdx = lower.indexOf(closeTag, gtIdx + 1)
+    if (closeIdx === -1) break
+    out.push(source.slice(gtIdx + 1, closeIdx))
+    pos = closeIdx + closeTag.length
+  }
+  return out
+}
+
   if (trimmed.includes('<kml') || trimmed.includes('<coordinates>')) {
-    const nameMatch = trimmed.match(/<name>([\s\S]*?)<\/name>/i)
-    const baseName = nameMatch?.[1]?.replace(/<[^>]+>/g, '').trim() || fallbackName
+    const firstName = extractXmlTagBodies(trimmed, 'name', 1)[0]
+    const baseName = firstName?.replace(/<[^>]{0,200}>/g, '').trim() || fallbackName
     const parcels: ParsedParcelImport[] = []
 
-    const polygonBlocks = [...trimmed.matchAll(/<Polygon\b[^>]*>([\s\S]*?)<\/Polygon>/gi)]
+    const polygonBlocks = extractXmlTagBodies(trimmed, 'Polygon', 25)
     if (polygonBlocks.length > 0) {
-      for (let i = 0; i < Math.min(polygonBlocks.length, 25); i++) {
-        const block = polygonBlocks[i]![1]!
-        const outerMatch = block.match(/<outerBoundaryIs\b[^>]*>[\s\S]*?<coordinates>([\s\S]*?)<\/coordinates>[\s\S]*?<\/outerBoundaryIs>/i)
-        if (!outerMatch)
+      for (let i = 0; i < polygonBlocks.length; i++) {
+        const block = polygonBlocks[i]!
+        const outerBlock = extractXmlTagBodies(block, 'outerBoundaryIs', 1)[0]
+        const outerCoords = outerBlock ? extractXmlTagBodies(outerBlock, 'coordinates', 1)[0] : undefined
+        if (!outerCoords)
           continue
-        const outerRing = parseKmlCoordBlock(outerMatch[1]!)
-        const holeRings = [...block.matchAll(/<innerBoundaryIs\b[^>]*>[\s\S]*?<coordinates>([\s\S]*?)<\/coordinates>[\s\S]*?<\/innerBoundaryIs>/gi)]
-          .map(m => parseKmlCoordBlock(m[1]!))
+        const outerRing = parseKmlCoordBlock(outerCoords)
+        const holeRings = extractXmlTagBodies(block, 'innerBoundaryIs', 25)
+          .map(inner => extractXmlTagBodies(inner, 'coordinates', 1)[0] ?? '')
+          .filter(Boolean)
+          .map(coords => parseKmlCoordBlock(coords))
         const res = finalizeRing(polygonBlocks.length === 1 ? baseName : `${baseName} ${i + 1}`, outerRing, 'kml', holeRings)
         if (!res.ok)
           return res
@@ -271,12 +298,12 @@ export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Pa
         return { ok: true, parcels }
     }
 
-    const matches = [...trimmed.matchAll(/<coordinates>([\s\S]*?)<\/coordinates>/gi)]
-    if (matches.length === 0)
+    const coordBlocks = extractXmlTagBodies(trimmed, 'coordinates', 25)
+    if (coordBlocks.length === 0)
       return { ok: false, error: 'No <coordinates> block found in KML.' }
-    for (let i = 0; i < Math.min(matches.length, 25); i++) {
-      const ring = parseKmlCoordBlock(matches[i]![1]!)
-      const res = finalizeRing(matches.length === 1 ? baseName : `${baseName} ${i + 1}`, ring, 'kml')
+    for (let i = 0; i < coordBlocks.length; i++) {
+      const ring = parseKmlCoordBlock(coordBlocks[i]!)
+      const res = finalizeRing(coordBlocks.length === 1 ? baseName : `${baseName} ${i + 1}`, ring, 'kml')
       if (!res.ok)
         return res
       parcels.push(res.parcel)

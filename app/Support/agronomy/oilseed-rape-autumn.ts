@@ -23,15 +23,31 @@ export interface OilseedRapeAutumnResult {
 
 export function evaluateOilseedRapeAutumn(input: OilseedRapeAutumnInput): OilseedRapeAutumnResult {
   const recommendations: string[] = []
-  let winterHardiness: OilseedRapeAutumnResult['winterHardiness'] = 'optimal'
+  const invalid = !Number.isFinite(input.leafCount) || input.leafCount < 0
+    || !Number.isFinite(input.rootCollarDiameterMm) || input.rootCollarDiameterMm < 0
+    || !Number.isFinite(input.epicotylLengthCm) || input.epicotylLengthCm < 0
+    || !Number.isFinite(input.fleaBeetlesPerYellowPan3Weeks) || input.fleaBeetlesPerYellowPan3Weeks < 0
+    || !Number.isFinite(input.phomaLeafSpotIncidencePct) || input.phomaLeafSpotIncidencePct < 0
 
+  if (invalid) {
+    return {
+      parcelName: input.parcelName,
+      winterHardiness: 'underdeveloped',
+      fleaBeetleThresholdExceeded: false,
+      growthRegulatorRecommended: false,
+      phomaActionRequired: false,
+      recommendations: ['Invalid oilseed rape scouting measurements; re-measure rosette leaves, root collar, and yellow water pan counts.'],
+    }
+  }
+
+  let winterHardiness: OilseedRapeAutumnResult['winterHardiness'] = 'optimal'
   if (input.epicotylLengthCm >= 2.0) {
     winterHardiness = 'overgrown_winterkill_risk'
     recommendations.push(`Epicotyl elongation ${input.epicotylLengthCm} cm >= 2.0 cm exposes growing point to winter frost kill; apply autumn azole growth regulator immediately.`)
   }
   else if (input.leafCount < 8 || input.rootCollarDiameterMm < 8.0) {
     winterHardiness = 'underdeveloped'
-    recommendations.push(`Rosette underdeveloped (${input.leafCount} leaves, ${input.rootCollarDiameterMm} mm root collar; target 8-12 leaves and >= 8 mm); avoid aggressive growth regulators and verify boron/sulfur supply.`)
+    recommendations.push(`Rosette underdeveloped (${input.leafCount} leaves, ${input.rootCollarDiameterMm} mm root collar; target 8-12 leaves and >= 8 mm); avoid strong growth-retarding doses and verify boron/sulfur supply.`)
   }
   else {
     recommendations.push(`Pre-winter rosette meets target (${input.leafCount} leaves, ${input.rootCollarDiameterMm} mm collar, ${input.epicotylLengthCm} cm epicotyl).`)
@@ -44,9 +60,14 @@ export function evaluateOilseedRapeAutumn(input: OilseedRapeAutumnInput): Oilsee
   }
 
   const phomaActionRequired = input.phomaLeafSpotIncidencePct >= 10
-  const growthRegulatorRecommended = input.epicotylLengthCm >= 1.5 || (input.leafCount >= 6 && phomaActionRequired)
+  // Only recommend growth-regulating azole when epicotyl is elongating OR stand is sufficiently developed (>= 8 leaves)
+  const growthRegulatorRecommended = input.epicotylLengthCm >= 1.5 || (winterHardiness !== 'underdeveloped' && phomaActionRequired)
   if (phomaActionRequired) {
-    recommendations.push(`Phoma lingam leaf-spot incidence ${input.phomaLeafSpotIncidencePct}% >= 10% threshold; schedule autumn triazole fungicide/regulator pass.`)
+    recommendations.push(
+      winterHardiness === 'underdeveloped'
+        ? `Phoma lingam leaf-spot incidence ${input.phomaLeafSpotIncidencePct}% >= 10% on underdeveloped stand: choose a non-growth-retarding fungicide (e.g. prothioconazole) to protect rosette growth.`
+        : `Phoma lingam leaf-spot incidence ${input.phomaLeafSpotIncidencePct}% >= 10% threshold; schedule autumn triazole fungicide/regulator pass.`,
+    )
   }
 
   return {

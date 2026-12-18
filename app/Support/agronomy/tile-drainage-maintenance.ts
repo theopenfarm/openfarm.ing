@@ -29,9 +29,28 @@ export function evaluateTileDrainageMaintenance(input: TileDrainageInput): TileD
   const findings: string[] = []
   const recommendations: string[] = []
 
-  const flowEfficiencyPct = input.expectedDesignFlowLSec > 0
-    ? Number(Math.min(150, (input.measuredOutletFlowLSec / input.expectedDesignFlowLSec) * 100).toFixed(1))
-    : 100
+  const invalid = !Number.isFinite(input.ferrousIronMgPerL) || input.ferrousIronMgPerL < 0
+    || !Number.isFinite(input.drainWaterPh) || input.drainWaterPh <= 0 || input.drainWaterPh > 14
+    || !Number.isFinite(input.measuredOutletFlowLSec) || input.measuredOutletFlowLSec < 0
+    || !Number.isFinite(input.expectedDesignFlowLSec) || input.expectedDesignFlowLSec <= 0
+    || !Number.isFinite(input.yearsSinceLastJetFlush) || input.yearsSinceLastJetFlush < 0
+    || !Number.isFinite(input.waterTableDepthCm) || input.waterTableDepthCm < 0
+    || !Number.isFinite(input.drySpellForecastDays) || input.drySpellForecastDays < 0
+
+  if (invalid) {
+    return {
+      drainSystemId: input.drainSystemId,
+      ochreCloggingRisk: 'high',
+      flowEfficiencyPct: 0,
+      blockageSuspected: true,
+      flushRecommended: true,
+      weirPositionAdvice: 'inspect_outlet_first',
+      findings: ['Invalid or zero design-flow / water-quality telemetry; inspect drain outlet before adjusting weir.'],
+      recommendations: ['Verify positive expectedDesignFlowLSec and outlet flow meter calibration.'],
+    }
+  }
+
+  const flowEfficiencyPct = Number(Math.min(150, (input.measuredOutletFlowLSec / input.expectedDesignFlowLSec) * 100).toFixed(1))
 
   let ochreCloggingRisk: TileDrainageResult['ochreCloggingRisk'] = 'low'
   if (input.ferrousIronMgPerL >= 3.0 || (input.ferrousIronMgPerL >= 1.5 && input.drainWaterPh <= 6.5)) {

@@ -27,6 +27,22 @@ export function evaluateSprayerWashpadPhytobac(input: SprayerWashpadInput): Spra
   const violations: string[] = []
   const recommendations: string[] = []
 
+  const invalid = !Number.isFinite(input.annualRinsateLiters) || input.annualRinsateLiters < 0
+    || !Number.isFinite(input.substrateVolumeM3) || input.substrateVolumeM3 <= 0
+    || !Number.isFinite(input.substrateMoisturePct) || input.substrateMoisturePct < 0 || input.substrateMoisturePct > 100
+
+  if (invalid) {
+    return {
+      facilityName: input.facilityName,
+      whgCompliant: false,
+      requiredSubstrateVolumeM3: 1.0,
+      substrateAdequate: false,
+      moistureOptimal: false,
+      violations: ['Non-finite or out-of-range wash-pad telemetry; WHG compliance check failed closed.'],
+      recommendations: ['Verify rinsate metering, substrate volume, and moisture probe readings.'],
+    }
+  }
+
   // Standard Phytobac / Biobed sizing: ~1 m^3 soil/straw biomix degrades ~1,000 L/yr of dilute rinsate
   const requiredSubstrateVolumeM3 = Number(Math.max(1.0, input.annualRinsateLiters / 1000).toFixed(2))
   const substrateAdequate = input.substrateVolumeM3 >= requiredSubstrateVolumeM3
@@ -45,7 +61,15 @@ export function evaluateSprayerWashpadPhytobac(input: SprayerWashpadInput): Spra
     violations.push(`Biobed substrate ${input.substrateVolumeM3} m^3 is under-sized for ${input.annualRinsateLiters} L/yr rinsate (need >= ${requiredSubstrateVolumeM3} m^3).`)
     recommendations.push(`Expand substrate volume to >= ${requiredSubstrateVolumeM3} m^3 (70% topsoil + 30% chopped straw) or increase in-field technical rinsing.`)
   }
-  if (!moistureOptimal) {
+  if (input.substrateMoisturePct > 65) {
+    violations.push(`Waterlogged Phytobac biomix (${input.substrateMoisturePct}% > 65%): anaerobic saturation halts pesticide degradation and risks WHG overflow.`)
+    recommendations.push('Halt rinsate dosing immediately until evaporation restores substrate moisture to 25-35%.')
+  }
+  else if (input.substrateMoisturePct < 10) {
+    violations.push(`Desiccated Phytobac biomix (${input.substrateMoisturePct}% < 10%): microbial flora inactive; rinsate will pass undegraded.`)
+    recommendations.push('Re-hydrate biomix evenly to 25-35% moisture and verify drip-line distribution.')
+  }
+  else if (!moistureOptimal) {
     recommendations.push(`Substrate moisture ${input.substrateMoisturePct}% outside optimal 25-35% microbial activity range; adjust pump dosing cycle.`)
   }
   if (!input.inFieldTripleRinsePerformed) {

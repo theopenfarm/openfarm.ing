@@ -43,7 +43,19 @@ export interface FieldEntryClearance {
 }
 
 const NS = 'phi_rei_lockouts'
+export const PHI_REI_LOCKOUTS_NS = NS
 const MAX_TTL_SECONDS = 180 * 86_400
+
+function latestLockoutExpiryMs(item: FieldSprayLockout): number {
+  const phiMs = Date.parse(item.phiExpiresAt)
+  const grazeMs = Date.parse(item.grazingExpiresAt)
+  const reiMs = Date.parse(item.reiExpiresAt)
+  return Math.max(
+    Number.isFinite(phiMs) ? phiMs : 0,
+    Number.isFinite(grazeMs) ? grazeMs : 0,
+    Number.isFinite(reiMs) ? reiMs : 0,
+  )
+}
 
 function storageKey(farmId: number, fieldId: number): string {
   return `${farmId}:${fieldId}`
@@ -88,8 +100,8 @@ export function recordFieldSprayLockout(input: {
   const key = storageKey(input.farmId, input.fieldId)
   const existing = opsKvGet<FieldSprayLockout[]>(NS, key) ?? []
   const nowMs = Date.now()
-  const active = existing.filter(item => Date.parse(item.phiExpiresAt) > nowMs)
-  const expired = existing.filter(item => Date.parse(item.phiExpiresAt) <= nowMs).slice(-12)
+  const active = existing.filter(item => latestLockoutExpiryMs(item) > nowMs)
+  const expired = existing.filter(item => latestLockoutExpiryMs(item) <= nowMs).slice(-12)
   const next = [...expired, ...active, record]
   opsKvSet(NS, key, next, MAX_TTL_SECONDS)
   return record

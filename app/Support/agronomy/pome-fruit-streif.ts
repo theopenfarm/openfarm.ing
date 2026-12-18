@@ -1,6 +1,6 @@
 /**
  * Pome-Fruit (Apple/Pear) Streif Ripeness Index, Bitter-Pit (Stippe) &
- * Mills Table Apple Scab (Venturia inaequalis) Guard.
+ * Revised Mills / MacHardy Apple Scab (Venturia inaequalis) Table Guard.
  */
 
 export interface PomeFruitStreifInput {
@@ -27,17 +27,64 @@ export interface PomeFruitStreifResult {
   recommendations: string[]
 }
 
+// Revised Mills / MacHardy light-infection wetness-hour thresholds by mean wet temperature (C)
+const MILLS_LIGHT_HOURS: Array<[number, number]> = [
+  [2, 44],
+  [4, 30],
+  [6, 21],
+  [8, 15],
+  [10, 12],
+  [12, 10],
+  [14, 9],
+  [16, 9],
+  [24, 9],
+  [26, 11],
+]
+
+function interpolateLightHours(tempC: number): number {
+  for (let i = 0; i < MILLS_LIGHT_HOURS.length - 1; i++) {
+    const [t0, h0] = MILLS_LIGHT_HOURS[i]!
+    const [t1, h1] = MILLS_LIGHT_HOURS[i + 1]!
+    if (tempC >= t0 && tempC <= t1) {
+      const frac = (tempC - t0) / (t1 - t0)
+      return h0 + frac * (h1 - h0)
+    }
+  }
+  return 44
+}
+
 function evaluateMillsScab(hours: number, tempC: number): 'none' | 'light' | 'moderate' | 'severe' {
-  if (hours <= 0 || tempC < 2 || tempC > 26) return 'none'
-  // Simplified Mills / MacHardy threshold curve (optimal 16-24 C needs ~9h light, ~12h moderate, ~18h severe)
-  const factor = tempC >= 16 && tempC <= 24 ? 1.0 : tempC >= 10 ? 1.4 : 2.1
-  if (hours >= 18 * factor) return 'severe'
-  if (hours >= 12 * factor) return 'moderate'
-  if (hours >= 9 * factor) return 'light'
+  if (!Number.isFinite(hours) || !Number.isFinite(tempC) || hours <= 0 || tempC < 2 || tempC > 26) return 'none'
+  const light = interpolateLightHours(tempC)
+  if (hours >= light * 2.0) return 'severe'
+  if (hours >= light * 1.35) return 'moderate'
+  if (hours >= light) return 'light'
   return 'none'
 }
 
 export function evaluatePomeFruitStreif(input: PomeFruitStreifInput): PomeFruitStreifResult {
+  const invalid = !Number.isFinite(input.firmnessKgCm2) || input.firmnessKgCm2 <= 0
+    || !Number.isFinite(input.solubleSolidsBrix) || input.solubleSolidsBrix <= 0
+    || !Number.isFinite(input.starchIndex1To10) || input.starchIndex1To10 <= 0
+    || !Number.isFinite(input.fruitPotassiumMg100g) || input.fruitPotassiumMg100g < 0
+    || !Number.isFinite(input.fruitMagnesiumMg100g) || input.fruitMagnesiumMg100g < 0
+    || !Number.isFinite(input.fruitCalciumMg100g) || input.fruitCalciumMg100g <= 0
+    || !Number.isFinite(input.leafWetnessHours) || input.leafWetnessHours < 0
+    || !Number.isFinite(input.meanWetTempC)
+
+  if (invalid) {
+    return {
+      orchardBlock: input.orchardBlock,
+      cultivar: input.cultivar,
+      streifIndex: 0,
+      harvestWindow: 'overripe',
+      kMgToCaRatio: 0,
+      bitterPitRisk: 'high',
+      millsScabRisk: 'severe',
+      recommendations: ['Non-finite or invalid orchard lab/leaf-wetness telemetry; hold harvest and verify probes.'],
+    }
+  }
+
   const denom = Math.max(0.01, input.solubleSolidsBrix * input.starchIndex1To10)
   const streifIndex = Number((input.firmnessKgCm2 / denom).toFixed(3))
 
