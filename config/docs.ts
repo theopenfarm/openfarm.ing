@@ -179,6 +179,7 @@ const config: BunPressOptions = {
             { text: 'The interface', link: '/guide/interface' },
             { text: 'Quickstart', link: '/guide/quickstart' },
             { text: 'Architecture', link: '/guide/architecture' },
+            { text: 'SQLite migration rehearsal', link: '/guide/migration-rehearsal' },
             { text: 'Content model', link: '/guide/content' },
             { text: 'HTTP API', link: '/guide/api' },
             { text: 'The farmer console', link: '/guide/dashboard' },
