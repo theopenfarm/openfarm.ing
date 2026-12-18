@@ -12,6 +12,14 @@ import { schema } from '@stacksjs/validation'
 export default defineModel({
   name: 'Mission',
   table: 'missions',
+  indexes: [
+    { name: 'field_purpose_scheduled_unique', columns: ['field_id', 'purpose'], unique: true, where: "status = 'scheduled'" },
+    { name: 'farm_id_index', columns: ['farm_id'] },
+    { name: 'field_id_index', columns: ['field_id'] },
+    { name: 'drone_id_index', columns: ['drone_id'] },
+    { name: 'farm_status_flown_index', columns: ['farm_id', 'status', 'flown_at'] },
+    { name: 'farm_status_id_idx', columns: ['farm_id', 'status', 'id'] },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
   ownership: { field: 'farm_id', resolve: ownedFarmIds },
@@ -84,7 +92,7 @@ export default defineModel({
       fillable: true,
       default: 'scheduled',
       validation: {
-        rule: schema.enum(['scheduled', 'flying', 'processing', 'complete', 'weather_cancelled', 'failed']),
+        rule: schema.enum(['scheduled', 'flying', 'processing', 'complete', 'weather_cancelled', 'cancelled', 'failed']),
       },
       factory: () => 'complete',
     },
@@ -107,6 +115,11 @@ export default defineModel({
     },
 
     /** Ground covered on this flight. */
+    planned_hectares: {
+      required: false,
+      fillable: true,
+      validation: { rule: schema.number().min(0) },
+    },
     hectares_covered: {
       required: false,
       order: 4,
