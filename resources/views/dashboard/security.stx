@@ -757,7 +757,7 @@ onMount(() => {
               <span class="console-panel-meta">Grade {{ insuranceReport.grade }} ({{ insuranceReport.resilienceScore }}/100)</span>
             @endif
           </div>
-          <div class="grid gap-3 mt-3 sm:grid-cols-2 lg:grid-cols-4 text-[0.82rem]">
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
             @if (insuranceReport)
               <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                 <p class="text-[var(--text-3)]">Insurance Resilience</p>

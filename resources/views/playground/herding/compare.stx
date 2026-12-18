@@ -71,7 +71,7 @@ onDestroy(() => {
     </a>
   </div>
 
-  <form method="get" action="/{t:og.localePrefix}playground/herding/compare" class="grid gap-3 md:grid-cols-[1fr_1fr_auto] items-end mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+  <form method="get" action="/{t:og.localePrefix}playground/herding/compare" class="grid gap-3 items-end md:grid-cols-[1fr_1fr_auto] mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
     <label class="herd-lab-field">
       <span>{t:herdingPlayground.compareRunA}</span>
       <select name="a" class="flight-input">
@@ -92,7 +92,7 @@ onDestroy(() => {
   </form>
 
   {{-- Synchronized lockstep playback bar --}}
-  <div class="herd-player-row mt-5 p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+  <div class="mt-5 p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] herd-player-row">
     <button
       type="button"
       class="herd-ctrl-btn herd-ctrl-primary"
@@ -155,38 +155,38 @@ onDestroy(() => {
   <section class="mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
     <h2 class="text-[1.05rem]">{t:herdingPlayground.compareDeltaTitle}</h2>
     <div class="overflow-x-auto mt-3">
-      <table class="w-full text-left text-[0.86rem] border-collapse telemetry">
+      <table class="w-full text-[0.86rem] text-left border-collapse telemetry">
         <thead>
-          <tr class="border-b border-[var(--line)] text-[var(--text-3)]">
-            <th class="py-2 pr-4">{t:herdingPlayground.colBoundary}</th>
-            <th class="py-2 pr-4">A: {{ runA.world.name }}</th>
-            <th class="py-2 pr-4">B: {{ runB.world.name }}</th>
+          <tr class="text-[var(--text-3)] border-[var(--line)] border-b">
+            <th class="pr-4 py-2">{t:herdingPlayground.colBoundary}</th>
+            <th class="pr-4 py-2">A: {{ runA.world.name }}</th>
+            <th class="pr-4 py-2">B: {{ runB.world.name }}</th>
             <th class="py-2">Delta (B - A)</th>
           </tr>
         </thead>
         <tbody>
-          <tr class="border-b border-[var(--line-soft)]">
-            <td class="py-2 pr-4">{t:herdingPlayground.deltaScore}</td>
-            <td class="py-2 pr-4">{{ runA.stockmanshipScore }} / 100</td>
-            <td class="py-2 pr-4">{{ runB.stockmanshipScore }} / 100</td>
+          <tr class="border-[var(--line-soft)] border-b">
+            <td class="pr-4 py-2">{t:herdingPlayground.deltaScore}</td>
+            <td class="pr-4 py-2">{{ runA.stockmanshipScore }} / 100</td>
+            <td class="pr-4 py-2">{{ runB.stockmanshipScore }} / 100</td>
             <td class="py-2 font-semibold">{{ signed(scoreDelta) }}</td>
           </tr>
-          <tr class="border-b border-[var(--line-soft)]">
-            <td class="py-2 pr-4">{t:herdingPlayground.certArrived}</td>
-            <td class="py-2 pr-4">{{ runA.arrived }} / {{ runA.mobileHead }}</td>
-            <td class="py-2 pr-4">{{ runB.arrived }} / {{ runB.mobileHead }}</td>
+          <tr class="border-[var(--line-soft)] border-b">
+            <td class="pr-4 py-2">{t:herdingPlayground.certArrived}</td>
+            <td class="pr-4 py-2">{{ runA.arrived }} / {{ runA.mobileHead }}</td>
+            <td class="pr-4 py-2">{{ runB.arrived }} / {{ runB.mobileHead }}</td>
             <td class="py-2 font-semibold">{{ signed(runB.arrived - runA.arrived) }}</td>
           </tr>
-          <tr class="border-b border-[var(--line-soft)]">
-            <td class="py-2 pr-4">{t:herdingPlayground.deltaSound}</td>
-            <td class="py-2 pr-4">{{ peakSplA }} dB(A) (max {{ runA.envelope.maxReceivedSplDb }})</td>
-            <td class="py-2 pr-4">{{ peakSplB }} dB(A) (max {{ runB.envelope.maxReceivedSplDb }})</td>
+          <tr class="border-[var(--line-soft)] border-b">
+            <td class="pr-4 py-2">{t:herdingPlayground.deltaSound}</td>
+            <td class="pr-4 py-2">{{ peakSplA }} dB(A) (max {{ runA.envelope.maxReceivedSplDb }})</td>
+            <td class="pr-4 py-2">{{ peakSplB }} dB(A) (max {{ runB.envelope.maxReceivedSplDb }})</td>
             <td class="py-2 font-semibold">{{ signed(splDelta, ' dB') }}</td>
           </tr>
-          <tr class="border-b border-[var(--line-soft)]">
-            <td class="py-2 pr-4">{t:herdingPlayground.deltaDuration}</td>
-            <td class="py-2 pr-4">{{ runA.driveMinutes }} min</td>
-            <td class="py-2 pr-4">{{ runB.driveMinutes }} min</td>
+          <tr class="border-[var(--line-soft)] border-b">
+            <td class="pr-4 py-2">{t:herdingPlayground.deltaDuration}</td>
+            <td class="pr-4 py-2">{{ runA.driveMinutes }} min</td>
+            <td class="pr-4 py-2">{{ runB.driveMinutes }} min</td>
             <td class="py-2 font-semibold">{{ signed(durationDelta, ' min') }}</td>
           </tr>
         </tbody>
