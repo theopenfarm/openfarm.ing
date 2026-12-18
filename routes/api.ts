@@ -80,6 +80,13 @@ import {
   PlasticsRecyclingAction,
   WoodchipBiomassAction,
 } from '../app/Actions/Agronomy/Wave16AgronomyAction'
+import {
+  BiodiversityHedgerowAction,
+  FarmSuccessionDscrAction,
+  GypsumLimeAction,
+  ManureSeparatorAction,
+  SoftFruitTunnelAction,
+} from '../app/Actions/Agronomy/Wave17AgronomyAction'
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
@@ -161,6 +168,15 @@ import {
   RtkGnssAction,
   SmallRuminantAction,
 } from '../app/Actions/Fleet/Wave16ProtocolSecurityAction'
+import {
+  BatterySwapPlannerAction,
+  CalfColostrumAction,
+  CoopPrivacyBenchmarkAction,
+  FGasComplianceAction,
+  SbomExportAction,
+  SecretLeaseAction,
+  SlsaAttestAction,
+} from '../app/Actions/Fleet/Wave17SupplyChainSecurityAction'
 import { HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
 import { AlertRoutingUpdateAction, HoldingStreamAction, WebhookCreateAction, WebhookIndexAction, WebhookTestAction } from '../app/Actions/Integrations/WebhookManageAction'
 import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
@@ -559,6 +575,23 @@ route.post('/fleet/rtk-gnss', RtkGnssAction).skipCsrf()
 route.post('/security/dpop-verify', DpopVerifyAction).skipCsrf()
 route.post('/security/bloom-revocation', BloomRevocationAction).skipCsrf()
 route.get('/security/fim-status', FimSnapshotAction).rateLimit(30, 'minute')
+
+// Wave 17: Gypsum/lime subsoil acidity, soft-fruit polytunnels, manure separator,
+// BNatSchG §39 biodiversity, Hofuebergabe DSCR stress test, calf colostrum Brix,
+// drone battery-swap staging, EU F-Gas 2024/573, CycloneDX 1.5 SBOM, SLSA v1.0,
+// k-anonymized cooperative benchmarks, and ephemeral secret leases.
+route.post('/agronomy/gypsum-lime', GypsumLimeAction).skipCsrf()
+route.post('/agronomy/soft-fruit-tunnel', SoftFruitTunnelAction).skipCsrf()
+route.post('/agronomy/manure-separator', ManureSeparatorAction).skipCsrf()
+route.post('/agronomy/biodiversity', BiodiversityHedgerowAction).skipCsrf()
+route.post('/agronomy/succession-dscr', FarmSuccessionDscrAction).skipCsrf()
+route.post('/herding/calf-colostrum', CalfColostrumAction).skipCsrf()
+route.post('/fleet/battery-swap', BatterySwapPlannerAction).skipCsrf()
+route.post('/fleet/fgas-compliance', FGasComplianceAction).skipCsrf()
+route.get('/security/sbom', SbomExportAction).rateLimit(30, 'minute')
+route.post('/security/slsa-attest', SlsaAttestAction).skipCsrf()
+route.post('/security/coop-benchmarks', CoopPrivacyBenchmarkAction).skipCsrf()
+route.post('/security/secret-leases', SecretLeaseAction).skipCsrf()
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The
