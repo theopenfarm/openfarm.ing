@@ -40,8 +40,6 @@ const scenarioOptions = scenariosMod.scenarios.map((w: { slug: string, name: str
   }
 })
 
-const compareFramesHtml = `<template data-compare-frames-a="1">${runA.framesJson}</template><template data-compare-frames-b="1">${runB.framesJson}</template>`
-
 const title = `${runA.world.name} vs ${runB.world.name} - Open Farming`
 const description = '{t:herdingPlayground.compareMetaDesc}'
 const activeNav = 'playground'
@@ -111,7 +109,8 @@ onDestroy(() => {
     <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/compare?a=rotation&amp;b=muddy-gusty-slope">{t:herdingPlayground.comparePresetMuddy}</a>
   </div>
 
-  {!! compareFramesHtml !!}
+  <span hidden data-compare-frames-a="1">{{ runA.framesJson }}</span>
+  <span hidden data-compare-frames-b="1">{{ runB.framesJson }}</span>
 
   {{-- Synchronized lockstep playback bar --}}
   <div class="mt-5 p-3.5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] herd-player-row">

@@ -1378,8 +1378,8 @@ export function mountHerdingCompare(): () => void {
   const liveEl = root.querySelector<HTMLElement>('[data-compare-live]')
   const readCompareFrames = (attr: string) => {
     try {
-      const el = root.querySelector<HTMLTemplateElement | HTMLScriptElement>(`[${attr}="1"]`)
-      const txt = el && 'content' in el ? (el.content.textContent ?? '') : (el?.textContent ?? '')
+      const el = root.querySelector<HTMLElement>(`[${attr}="1"]`)
+      const txt = el?.textContent ?? ''
       return txt ? decodePayload(JSON.parse(txt)).frames : []
     }
     catch {
