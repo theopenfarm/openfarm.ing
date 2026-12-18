@@ -83,6 +83,13 @@ export default function () {
     .setTimeZone('Europe/Berlin')
     .withoutOverlapping()
 
+  schedule
+    .job('RunRetentionSweep')
+    .daily()
+    .at('03:30')
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping()
+
   if (!shutdownHooksRegistered) {
     shutdownHooksRegistered = true
     process.once('SIGINT', shutdown)

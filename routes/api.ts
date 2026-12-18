@@ -49,6 +49,14 @@ import {
   TypeScriptSdkAction,
   ViticultureAction,
 } from '../app/Actions/Agronomy/Wave12AgronomyAction'
+import {
+  ColdStorageTuberAction,
+  CompostBiocharAction,
+  FloodHydrologyAction,
+  IrrigationSalinityAction,
+  SeedPassportAction,
+  SoilCompactionAction,
+} from '../app/Actions/Agronomy/Wave13AgronomyAction'
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
@@ -87,6 +95,20 @@ import {
   MtlsVerifyAction,
   NoiseBudgetAction,
 } from '../app/Actions/Fleet/Wave12LivestockSecurityAction'
+import {
+  AiActDecisionListAction,
+  AiActDecisionRecordAction,
+  BreakGlassListAction,
+  BreakGlassManageAction,
+  ConsentLedgerAction,
+  EgressDlpCheckAction,
+  LoneWorkerAction,
+  MachineryRingAction,
+  MicrogridAgriPvAction,
+  PoultryWelfareAction,
+  SiemExportAction,
+  SloQuotaStatusAction,
+} from '../app/Actions/Fleet/Wave13SecurityOpsAction'
 import { HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
 import { AlertRoutingUpdateAction, HoldingStreamAction, WebhookCreateAction, WebhookIndexAction, WebhookTestAction } from '../app/Actions/Integrations/WebhookManageAction'
 import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
@@ -407,6 +429,30 @@ route.post('/fleet/noise-budget', NoiseBudgetAction).skipCsrf()
 route.get('/security/canaries', CanaryListAction).rateLimit(60, 'minute')
 route.post('/security/canaries', CanaryMintAction).skipCsrf()
 route.post('/security/mtls-verify', MtlsVerifyAction).skipCsrf()
+
+// Wave 13: Soil compaction trafficability, BioAbfV compost/biochar, CA tuber cold storage,
+// EU 2016/2031 seed passport, SCS-CN flood hydrology, FAO-29 irrigation salinity,
+// EU 2007/43 poultry welfare, DIN SPEC 91434 Agri-PV microgrid, Maschinenring settlement,
+// SVLFG lone-worker safety, JIT break-glass & egress DLP, EU AI Act ledger,
+// GDPR consent ledger, OCSF/CEF SIEM export, and SLO/quota telemetry.
+route.post('/agronomy/soil-compaction', SoilCompactionAction).skipCsrf()
+route.post('/agronomy/compost-biochar', CompostBiocharAction).skipCsrf()
+route.post('/agronomy/cold-storage', ColdStorageTuberAction).skipCsrf()
+route.post('/agronomy/seed-passport', SeedPassportAction).skipCsrf()
+route.post('/agronomy/flood-hydrology', FloodHydrologyAction).skipCsrf()
+route.post('/agronomy/irrigation-salinity', IrrigationSalinityAction).skipCsrf()
+route.post('/herding/poultry-welfare', PoultryWelfareAction).skipCsrf()
+route.post('/fleet/microgrid-agripv', MicrogridAgriPvAction).skipCsrf()
+route.post('/fleet/machinery-ring', MachineryRingAction).skipCsrf()
+route.post('/security/lone-worker', LoneWorkerAction).skipCsrf()
+route.get('/security/break-glass', BreakGlassListAction).rateLimit(60, 'minute')
+route.post('/security/break-glass', BreakGlassManageAction).skipCsrf()
+route.post('/security/egress-dlp', EgressDlpCheckAction).skipCsrf()
+route.get('/security/ai-act', AiActDecisionListAction).rateLimit(60, 'minute')
+route.post('/security/ai-act', AiActDecisionRecordAction).skipCsrf()
+route.post('/security/consents', ConsentLedgerAction).skipCsrf()
+route.get('/security/siem/export', SiemExportAction).rateLimit(30, 'minute')
+route.get('/security/slo-quota', SloQuotaStatusAction).rateLimit(60, 'minute')
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The

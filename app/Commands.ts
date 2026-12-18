@@ -61,4 +61,6 @@ export default {
   'db:stats': 'DbStats',
   // Audits EN/DE/NL translation key parity and interpolation placeholders.
   'i18n:audit': 'I18nAudit',
+  // Reports SLO error budget burn rate, break-glass grants, and SIEM OCSF/CEF digests.
+  'ops:slo-siem': 'OpsSloSiem',
 } satisfies CommandRegistry

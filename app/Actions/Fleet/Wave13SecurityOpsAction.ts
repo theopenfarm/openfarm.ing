@@ -1,0 +1,384 @@
+import type { AiActRiskTier, AiDecisionRecord } from '../../Support/security/ai-act-ledger'
+import type { DataClassificationLevel } from '../../Support/security/breakglass-dlp'
+import type { SoloTaskType } from '../../Support/security/lone-worker-safety'
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { computeMachineryRingSettlement } from '../../Support/fleet/machinery-ring'
+import { evaluateMicrogridAgriPv } from '../../Support/fleet/microgrid-agripv'
+import { evaluatePoultryWelfare } from '../../Support/herding/poultry-welfare'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { listHoldingAiDecisions, recordAiActDecision, reviewAiActDecision, summarizeAiActGovernance } from '../../Support/security/ai-act-ledger'
+import {
+  approveHoldingBreakGlass,
+  evaluateHoldingEgressDlp,
+  listHoldingBreakGlass,
+  requestHoldingBreakGlass,
+  revokeHoldingBreakGlass,
+} from '../../Support/security/breakglass-dlp'
+import { exportHoldingSiemFeed, recordHoldingConsent, verifyHoldingConsentState } from '../../Support/security/consent-siem'
+import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
+import { evaluateAgriculturalLaborSafety, evaluateLoneWorkerCheckIns, startLoneWorkerSession } from '../../Support/security/lone-worker-safety'
+import { evaluatePlatformSlo, getHoldingQuotaSnapshot } from '../../Support/security/slo-quota'
+import { requireScopedHolding } from '../../Support/session'
+
+function getBody(request: RequestInstance): Record<string, any> {
+  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+}
+
+export const PoultryWelfareAction = new Action({
+  name: 'PoultryWelfareAction',
+  description: 'Evaluate EU Dir. 2007/43 and German TierSchNutztV poultry stocking, NH3/CO2, and HPAI housing compliance',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('herding-poultry-welfare', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluatePoultryWelfare({
+      productionType: (body.productionType ?? 'broiler') as 'broiler' | 'laying_hen_barn' | 'laying_hen_free_range',
+      birdCount: Number(body.birdCount ?? 12_000),
+      avgLiveWeightKg: Number(body.avgLiveWeightKg ?? 2.1),
+      usableFloorAreaM2: Number(body.usableFloorAreaM2 ?? 800),
+      nh3Ppm: Number(body.nh3Ppm ?? 14),
+      co2Ppm: Number(body.co2Ppm ?? 2100),
+      litterMoisturePct: Number(body.litterMoisturePct ?? 26),
+      cumulativeMortalityPct: Number(body.cumulativeMortalityPct ?? 2.4),
+      flockAgeDays: Number(body.flockAgeDays ?? 32),
+      automatedClimateControl: body.automatedClimateControl !== false,
+      hpaiHousingOrderActive: Boolean(body.hpaiHousingOrderActive),
+      popHolesOpen: Boolean(body.popHolesOpen),
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const MicrogridAgriPvAction = new Action({
+  name: 'MicrogridAgriPvAction',
+  description: 'Evaluate DIN SPEC 91434 Agri-PV compliance, peak-shaving cap, and EEG §51 negative-price arbitrage',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('fleet-microgrid-agripv', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluateMicrogridAgriPv({
+      agriPvCategory: (body.agriPvCategory ?? 'cat1_elevated') as 'cat1_elevated' | 'cat2_inter_row',
+      totalParcelHa: Number(body.totalParcelHa ?? 12),
+      pvFootprintLossHa: Number(body.pvFootprintLossHa ?? 0.9),
+      referenceCropYieldPct: Number(body.referenceCropYieldPct ?? 78),
+      solarGenerationKw: Number(body.solarGenerationKw ?? 180),
+      biogasChpKw: Number(body.biogasChpKw ?? 75),
+      farmLoadKw: Number(body.farmLoadKw ?? 110),
+      batterySocPct: Number(body.batterySocPct ?? 55),
+      batteryMaxChargeKw: Number(body.batteryMaxChargeKw ?? 80),
+      batteryMaxDischargeKw: Number(body.batteryMaxDischargeKw ?? 80),
+      gridPeakCapKw: Number(body.gridPeakCapKw ?? 95),
+      epexSpotEurPerMwh: Number(body.epexSpotEurPerMwh ?? 42),
+      coldStorePreCoolHeadroomKw: body.coldStorePreCoolHeadroomKw !== undefined ? Number(body.coldStorePreCoolHeadroomKw) : 35,
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const MachineryRingAction = new Action({
+  name: 'MachineryRingAction',
+  description: 'Compute Maschinenring/KTBL cooperative machinery settlement with German §24 UStG vs. 19% VAT',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('fleet-machinery-ring', 60).per('minute')
+    const body = getBody(request)
+    const data = computeMachineryRingSettlement({
+      providerHoldingName: String(body.providerHoldingName ?? 'Hof Lindner'),
+      recipientHoldingName: String(body.recipientHoldingName ?? 'Gut Bergfeld'),
+      machineLabel: String(body.machineLabel ?? 'Claas Lexion 8700 Combine'),
+      unit: (body.unit ?? 'hectare') as 'hectare' | 'hour' | 'cubic_meter',
+      quantity: Number(body.quantity ?? 28),
+      ktblBaseRateEur: Number(body.ktblBaseRateEur ?? 145),
+      operatorHours: Number(body.operatorHours ?? 7.5),
+      operatorRateEurPerHour: Number(body.operatorRateEurPerHour ?? 34),
+      dieselUsedLiters: Number(body.dieselUsedLiters ?? 410),
+      dieselEurPerLiter: Number(body.dieselEurPerLiter ?? 1.52),
+      vatRegime: (body.vatRegime ?? 'ustg_24_flat_rate') as 'ustg_24_flat_rate' | 'standard_19_pct',
+      flatRateVatPct: body.flatRateVatPct !== undefined ? Number(body.flatRateVatPct) : 7.8,
+      workDateIso: String(body.workDateIso ?? new Date().toISOString().slice(0, 10)),
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const LoneWorkerAction = new Action({
+  name: 'LoneWorkerAction',
+  description: 'Start SVLFG lone-worker dead-man session, check overdue workers, or evaluate ArbZG/WBGT labor safety',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('security-lone-worker', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
+
+    const body = getBody(request)
+    const op = String(body.operation ?? 'start')
+    if (op === 'evaluate_labor') {
+      const labor = evaluateAgriculturalLaborSafety({
+        hoursWorkedToday: Number(body.hoursWorkedToday ?? 8.5),
+        hoursRestSinceLastShift: Number(body.hoursRestSinceLastShift ?? 11.5),
+        wbgtTempC: Number(body.wbgtTempC ?? 24),
+      })
+      return Response.json({ ok: true, data: labor }, { headers: scoped.headers })
+    }
+    if (op === 'check_overdue') {
+      return Response.json({ ok: true, data: evaluateLoneWorkerCheckIns(scoped.farmId) }, { headers: scoped.headers })
+    }
+
+    const started = startLoneWorkerSession({
+      farmId: scoped.farmId,
+      workerId: String(body.workerId ?? scoped.actor.email ?? scoped.actor.userId),
+      taskType: (body.taskType ?? 'forestry_chainsaw') as SoloTaskType,
+      locationLabel: String(body.locationLabel ?? 'North Timber Lot'),
+      checkInIntervalMinutes: body.checkInIntervalMinutes !== undefined ? Number(body.checkInIntervalMinutes) : 20,
+      ropsAndPtoChecked: Boolean(body.ropsAndPtoChecked),
+      gasMonitorActive: Boolean(body.gasMonitorActive),
+    })
+    if (!started.ok) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'lone_worker_safety_blocked',
+        title: 'Lone-worker safety precondition failed',
+        detail: started.error,
+      })
+    }
+    return Response.json({ ok: true, data: started.session }, { status: 201, headers: scoped.headers })
+  },
+})
+
+export const BreakGlassListAction = new Action({
+  name: 'BreakGlassListAction',
+  description: 'List JIT break-glass privilege elevation grants for the holding',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('security-breakglass-list', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
+    return Response.json({ ok: true, data: { grants: listHoldingBreakGlass(scoped.farmId) } }, { headers: scoped.headers })
+  },
+})
+
+export const BreakGlassManageAction = new Action({
+  name: 'BreakGlassManageAction',
+  description: 'Request, dual-approve, or revoke a time-boxed JIT break-glass elevation grant',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('security-breakglass-manage', 30).per('hour')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
+
+    const body = getBody(request)
+    const op = String(body.operation ?? 'request')
+    const actor = String(body.actorId ?? scoped.actor.email ?? scoped.actor.userId)
+
+    const result = op === 'approve'
+      ? approveHoldingBreakGlass(scoped.farmId, String(body.grantId ?? ''), actor)
+      : op === 'revoke'
+        ? revokeHoldingBreakGlass(scoped.farmId, String(body.grantId ?? ''), actor)
+        : requestHoldingBreakGlass({
+            farmId: scoped.farmId,
+            actorId: actor,
+            scope: String(body.scope ?? 'emergency_halt_override'),
+            reason: String(body.reason ?? ''),
+            ticketId: body.ticketId ? String(body.ticketId) : null,
+            ttlSeconds: body.ttlSeconds !== undefined ? Number(body.ttlSeconds) : 900,
+            requireDualApproval: body.requireDualApproval !== false,
+          })
+
+    if (!result.ok) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'breakglass_rejected',
+        title: 'JIT break-glass request rejected',
+        detail: result.error,
+      })
+    }
+    return Response.json({ ok: true, data: result.grant }, { status: op === 'request' ? 201 : 200, headers: scoped.headers })
+  },
+})
+
+export const EgressDlpCheckAction = new Action({
+  name: 'EgressDlpCheckAction',
+  description: 'Classify payload sensitivity and enforce clearance-gated egress DLP policy redaction',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('security-egress-dlp', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluateHoldingEgressDlp({
+      destination: String(body.destination ?? 'external_partner'),
+      maxAllowedLevel: (body.maxAllowedLevel ?? 'confidential') as DataClassificationLevel,
+      allowRedaction: Boolean(body.allowRedaction),
+      payload: body.payload ?? {},
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const AiActDecisionListAction = new Action({
+  name: 'AiActDecisionListAction',
+  description: 'Inspect EU AI Act (Reg. 2024/1689) decision audit ledger and HITL compliance summary',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('security-ai-act-list', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
+    return Response.json({
+      ok: true,
+      data: {
+        summary: summarizeAiActGovernance(scoped.farmId),
+        decisions: listHoldingAiDecisions(scoped.farmId, 50),
+      },
+    }, { headers: scoped.headers })
+  },
+})
+
+export const AiActDecisionRecordAction = new Action({
+  name: 'AiActDecisionRecordAction',
+  description: 'Log an automated AI decision with confidence/sensor-age guard or record human-in-the-loop sign-off',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('security-ai-act-write', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
+
+    const body = getBody(request)
+    if (String(body.operation ?? 'record') === 'review') {
+      const reviewed = reviewAiActDecision({
+        farmId: scoped.farmId,
+        decisionId: String(body.decisionId ?? ''),
+        reviewer: String(body.reviewer ?? scoped.actor.email ?? scoped.actor.userId),
+        verdict: body.verdict === 'overridden' ? 'overridden' : 'approved',
+        note: body.note ? String(body.note) : undefined,
+      })
+      if (!reviewed.ok) {
+        return openFarmProblemResponse({
+          status: 404,
+          code: 'ai_decision_not_found',
+          title: 'AI decision record not found',
+          detail: reviewed.error,
+        })
+      }
+      return Response.json({ ok: true, data: reviewed.record }, { headers: scoped.headers })
+    }
+
+    const record = recordAiActDecision({
+      farmId: scoped.farmId,
+      modelId: String(body.modelId ?? 'openfarm-predator-v4'),
+      modelVersion: String(body.modelVersion ?? '4.2.0'),
+      domain: (body.domain ?? 'predator_detection') as AiDecisionRecord['domain'],
+      riskTier: (body.riskTier ?? 'high_risk') as AiActRiskTier,
+      inputFeatures: (body.inputFeatures && typeof body.inputFeatures === 'object') ? body.inputFeatures : {},
+      confidence: Number(body.confidence ?? 0.91),
+      sensorAgeMinutes: Number(body.sensorAgeMinutes ?? 4),
+      recommendation: String(body.recommendation ?? 'Deploy acoustic deterrence pulse on Zone 2'),
+    })
+    return Response.json({ ok: true, data: record }, { status: 201, headers: scoped.headers })
+  },
+})
+
+export const ConsentLedgerAction = new Action({
+  name: 'ConsentLedgerAction',
+  description: 'Record or verify GDPR Art. 7 hash-chained consent state for farm privacy and data-sharing purposes',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('security-consent', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
+
+    const body = getBody(request)
+    if (String(body.operation ?? 'record') === 'verify') {
+      const state = verifyHoldingConsentState(
+        scoped.farmId,
+        String(body.subjectId ?? ''),
+        String(body.purpose ?? 'camera_perimeter'),
+        body.requiredVersion ? String(body.requiredVersion) : undefined,
+      )
+      return Response.json({ ok: true, data: state }, { headers: scoped.headers })
+    }
+
+    const entry = recordHoldingConsent({
+      farmId: scoped.farmId,
+      subjectId: String(body.subjectId ?? 'neighbor-1'),
+      purpose: String(body.purpose ?? 'camera_perimeter'),
+      policyVersion: String(body.policyVersion ?? '2026.1'),
+      policyTextHash: String(body.policyTextHash ?? 'sha256:policy-2026-1'),
+      granted: Boolean(body.granted),
+      actor: String(body.actor ?? scoped.actor.email ?? scoped.actor.userId),
+    })
+    return Response.json({ ok: true, data: entry }, { status: 201, headers: scoped.headers })
+  },
+})
+
+export const SiemExportAction = new Action({
+  name: 'SiemExportAction',
+  description: 'Export holding security audit feed in OCSF v1.1 NDJSON or ArcSight CEF format',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('security-siem-export', 30).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
+
+    const format = String(request.get('format') ?? 'ocsf').toLowerCase() === 'cef' ? 'cef' : 'ocsf'
+    const limit = Number(request.get('limit') ?? 100)
+    const exported = exportHoldingSiemFeed(scoped.farmId, format, Number.isFinite(limit) ? limit : 100)
+    return new Response(exported.payload, {
+      status: 200,
+      headers: {
+        ...scoped.headers,
+        'Content-Type': exported.contentType,
+        'X-OpenFarming-SIEM-Format': exported.format,
+        'X-OpenFarming-SIEM-Count': String(exported.count),
+        'X-OpenFarming-SIEM-SHA256': exported.sha256,
+      },
+    })
+  },
+})
+
+export const SloQuotaStatusAction = new Action({
+  name: 'SloQuotaStatusAction',
+  description: 'Inspect platform SLO error-budget burn rate and holding multi-dimensional quota utilization',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('security-slo-quota', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
+
+    return Response.json({
+      ok: true,
+      data: {
+        slo: evaluatePlatformSlo(),
+        quotas: getHoldingQuotaSnapshot(scoped.farmId),
+      },
+    }, { headers: scoped.headers })
+  },
+})
+
+export default PoultryWelfareAction

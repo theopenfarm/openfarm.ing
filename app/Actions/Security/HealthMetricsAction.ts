@@ -6,6 +6,9 @@ import { activeApiKeyCount } from '../../Support/integrations/scoped-keys'
 import { activeWebhookCount, webhookFailureCounter } from '../../Support/integrations/webhooks'
 import { getScheduledJobHeartbeats } from '../../Support/notifications/dispatcher'
 import { holdingSseSubscriberCount } from '../../Support/realtime/stream-hub'
+import { activeBreakGlassCount } from '../../Support/security/breakglass-dlp'
+import { totalCanaryTriggers } from '../../Support/security/canary-mtls'
+import { evaluatePlatformSlo, quotaThrottledTotal } from '../../Support/security/slo-quota'
 import { opsKvCount } from '../../Support/sqlite-kv'
 
 function sqliteWalBytes(): number {
@@ -40,6 +43,10 @@ export default new Action({
     const apiKeysActive = activeApiKeyCount()
     const webhooksActive = activeWebhookCount()
     const kvRows = opsKvCount()
+    const slo = evaluatePlatformSlo()
+    const canaryTriggers = totalCanaryTriggers()
+    const jitActive = activeBreakGlassCount()
+    const quotaThrottled = quotaThrottledTotal()
 
     if (String(request.get('format') ?? '').toLowerCase() === 'json') {
       return Response.json({
@@ -54,6 +61,10 @@ export default new Action({
         apiKeysActive,
         webhooksActive,
         sqliteStoreRows: kvRows,
+        slo,
+        canaryTriggersTotal: canaryTriggers,
+        jitElevationsActive: jitActive,
+        quotaThrottledTotal: quotaThrottled,
         jobHeartbeats: heartbeats,
       }, { headers: { 'Cache-Control': 'no-store' } })
     }
@@ -86,6 +97,21 @@ export default new Action({
       '# HELP openfarming_sqlite_store_rows Persisted operational KV store rows',
       '# TYPE openfarming_sqlite_store_rows gauge',
       `openfarming_sqlite_store_rows ${kvRows}`,
+      '# HELP openfarming_slo_error_budget_remaining Remaining rolling SLO error budget percentage (0-100)',
+      '# TYPE openfarming_slo_error_budget_remaining gauge',
+      `openfarming_slo_error_budget_remaining ${slo.errorBudgetRemainingPct}`,
+      '# HELP openfarming_slo_burn_rate Current SLO error-budget burn rate multiplier',
+      '# TYPE openfarming_slo_burn_rate gauge',
+      `openfarming_slo_burn_rate ${slo.burnRate}`,
+      '# HELP openfarming_canary_triggers_total Cumulative honey-token canary tripwire activations',
+      '# TYPE openfarming_canary_triggers_total counter',
+      `openfarming_canary_triggers_total ${canaryTriggers}`,
+      '# HELP openfarming_jit_elevations_active Active time-boxed JIT break-glass elevation grants',
+      '# TYPE openfarming_jit_elevations_active gauge',
+      `openfarming_jit_elevations_active ${jitActive}`,
+      '# HELP openfarming_quota_throttled_total Cumulative tenant quota throttle events',
+      '# TYPE openfarming_quota_throttled_total counter',
+      `openfarming_quota_throttled_total ${quotaThrottled}`,
       '# HELP openfarming_job_heartbeat_ok Latest scheduled job status (1=ok, 0=failed)',
       '# TYPE openfarming_job_heartbeat_ok gauge',
       ...heartbeats.map(h => `openfarming_job_heartbeat_ok{job="${h.jobName.replace(/[^a-zA-Z0-9_-]/g, '')}"} ${h.status === 'ok' ? 1 : 0}`),
