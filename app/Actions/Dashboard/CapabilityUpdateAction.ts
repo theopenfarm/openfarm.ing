@@ -90,14 +90,16 @@ export default new Action({
     if (intent === 'pause' && existing?.status !== 'active')
       return seeOther('/dashboard/capabilities?e=unknown', request)
 
-    let fieldId: number | null = existing?.field_id != null ? Number(existing.field_id) : null
+    const existingFieldId: number | null = existing?.field_id != null ? Number(existing.field_id) : null
+    let fieldId: number | null = existingFieldId
     if (hasFieldParam)
       fieldId = requestedFieldId
 
     // Both `active` and `paused` mean ops has already cleared this visit-gated
-    // capability (`paused` can only be entered from `active`), so resuming it
-    // returns directly to `active` instead of demoting back to `requested`.
-    const alreadyApproved = existing?.status === 'active' || existing?.status === 'paused'
+    // capability, PROVIDED the farmer is not widening or switching field scope
+    // beyond what ops originally approved (e.g. from Field A to Field B or `all`).
+    const scopeWithinApproval = existingFieldId === null || (fieldId !== null && fieldId === existingFieldId)
+    const alreadyApproved = (existing?.status === 'active' || existing?.status === 'paused') && scopeWithinApproval
     const status = intent === 'pause'
       ? 'paused'
       : requiresVisit(slug) && !alreadyApproved ? 'requested' : 'active'

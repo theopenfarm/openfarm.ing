@@ -1,0 +1,59 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { farmFor, farmIdsFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { updateSecurityPermit } from '../../Support/security/incidents'
+import { userFromNativeRequest } from '../../Support/session'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
+
+export default new Action({
+  name: 'SecurityPermitUpdateAction',
+  description: 'Record SORA night-aviation permit, GDPR signage, DPIA, and GewO §34a control-room settings',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
+    await rateLimit('security-permit-update', 30).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const ownedIds = await farmIdsFor(Number(farmer.id))
+    if (ownedIds.length === 0)
+      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+
+    const primary = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
+    if (!primary?.id)
+      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+
+    const boolFlag = (key: string) => {
+      const val = request.get(key)
+      return val === true || val === 'true' || val === '1' || val === 'on'
+    }
+
+    const result = await updateSecurityPermit(primary.id, {
+      soraPermitRef: String(request.get('sora_permit_ref') ?? ''),
+      soraExpiresAt: String(request.get('sora_expires_at') ?? ''),
+      nightStrobeVerified: boolFlag('night_strobe_verified'),
+      gdprSignageVerified: boolFlag('gdpr_signage_verified'),
+      dpiaCompleted: boolFlag('dpia_completed'),
+      controlRoomProvider: String(request.get('control_room_provider') ?? ''),
+      controlRoomWebhookUrl: String(request.get('control_room_webhook_url') ?? ''),
+      autoEscalateSeconds: Number(request.get('auto_escalate_seconds') ?? 90),
+    })
+
+    if (!result.ok)
+      return wantsHtml(request) ? seeOther('/dashboard/security?e=permit', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+
+    if (wantsHtml(request))
+      return seeOther('/dashboard/security?ok=permit', request)
+
+    return Response.json({ ok: true }, { headers: PRIVATE_JSON })
+  },
+})

@@ -23,4 +23,7 @@ export default defineEvents({
    */
   'herdmove:created': [],
   'herdmove:updated': ['LogHerdMoveAlert'],
+  'securityincident:created': ['FanOutSecurityIncident'],
+  'securityincident:updated': ['FanOutSecurityIncident'],
+  'perimeterzone:updated': ['FanOutSecurityIncident'],
 })

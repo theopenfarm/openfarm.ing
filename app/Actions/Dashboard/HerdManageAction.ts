@@ -1,0 +1,175 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import Field from '../../Models/Field'
+import Herd from '../../Models/Herd'
+import HerdMove from '../../Models/HerdMove'
+import { farmFor, farmIdsFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { buildLivestockPastureRegisterCsv } from '../../Support/security/predator-dossier'
+import { userFromNativeRequest } from '../../Support/session'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+
+export const HerdCreateAction = new Action({
+  name: 'HerdCreateAction',
+  description: 'Register a livestock herd or mob on an owned holding',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('herd-create', 60).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
+    if (!farm?.id)
+      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+
+    const name = String(request.get('name') ?? '').trim().slice(0, 120)
+    const species = String(request.get('species') ?? 'cattle').trim().toLowerCase()
+    const headCount = Number(request.get('head_count') ?? 0)
+    const fieldId = holdingId(request.get('field_id'))
+
+    if (name.length < 2 || !Number.isFinite(headCount) || headCount <= 0)
+      return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=herd`, request) : Response.json({ ok: false, message: 'Provide herd name and head count.' }, { status: 422, headers: PRIVATE_JSON })
+
+    if (fieldId) {
+      const ownedField = await Field.where('id', fieldId).where('farm_id', farm.id).first()
+      if (!ownedField)
+        return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=field`, request) : Response.json({ ok: false, message: 'Field not on this holding.' }, { status: 404, headers: PRIVATE_JSON })
+    }
+
+    const created = await Herd.create({
+      farm_id: farm.id,
+      ...(fieldId ? { field_id: fieldId } : {}),
+      name,
+      species: ['cattle', 'sheep', 'goats', 'horses'].includes(species) ? species : 'cattle',
+      head_count: Math.round(headCount),
+      status: 'grazing',
+      pressure_profile: String(request.get('pressure_profile') ?? 'standard'),
+      birthing_active: request.get('birthing_active') === '1' || request.get('birthing_active') === true,
+      has_breeding_male: request.get('has_breeding_male') === '1' || request.get('has_breeding_male') === true,
+    } as any) as any
+
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/fields?farm=${farm.id}&ok=herd_created`, request)
+
+    return Response.json({ ok: true, data: { id: Number(created?.id ?? 0), name, species, headCount } }, { status: 201, headers: PRIVATE_JSON })
+  },
+})
+
+export const HerdUpdateAction = new Action({
+  name: 'HerdUpdateAction',
+  description: 'Toggle calving/lambing protection, breeding male flag, head count, or pressure profile',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('herd-update', 60).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const herdId = holdingId(request.getParam('id') ?? request.get('herd_id'))
+    if (!herdId || ownedIds.length === 0)
+      return wantsHtml(request) ? seeOther('/dashboard/fields?e=notfound', request) : Response.json({ ok: false, message: 'Herd not found.' }, { status: 404, headers: PRIVATE_JSON })
+
+    const existing = await Herd.where('id', herdId).whereIn('farm_id', ownedIds).first() as any
+    if (!existing?.id)
+      return wantsHtml(request) ? seeOther('/dashboard/fields?e=notfound', request) : Response.json({ ok: false, message: 'Herd not found.' }, { status: 404, headers: PRIVATE_JSON })
+
+    const patch: Record<string, unknown> = {}
+    if (request.get('birthing_active') !== undefined)
+      patch.birthing_active = request.get('birthing_active') === '1' || request.get('birthing_active') === true
+    if (request.get('has_breeding_male') !== undefined)
+      patch.has_breeding_male = request.get('has_breeding_male') === '1' || request.get('has_breeding_male') === true
+    const headRaw = request.get('head_count')
+    if (headRaw !== undefined && headRaw !== '' && Number.isFinite(Number(headRaw)) && Number(headRaw) > 0)
+      patch.head_count = Math.round(Number(headRaw))
+    const profile = String(request.get('pressure_profile') ?? '').trim()
+    if (['gentle', 'standard', 'firm'].includes(profile))
+      patch.pressure_profile = profile
+
+    await Herd.where('id', herdId).whereIn('farm_id', ownedIds).update(patch as any)
+
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/fields?farm=${existing.farm_id}&ok=herd_updated`, request)
+
+    return Response.json({ ok: true, id: herdId, updated: patch }, { headers: PRIVATE_JSON })
+  },
+})
+
+export const HerdRegisterExportAction = new Action({
+  name: 'HerdRegisterExportAction',
+  description: 'Export HI-Tier / VVVO livestock pasture movement register (CSV or JSON)',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('herd-register-export', 60).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id') ?? request.get('farm')))
+    if (!farm?.id)
+      return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+
+    let herds: any[] = []
+    let fields: any[] = []
+    let moves: any[] = []
+    try {
+      herds = await Herd.where('farm_id', farm.id).get() as any[]
+    }
+    catch {}
+    try {
+      fields = await Field.where('farm_id', farm.id).get() as any[]
+    }
+    catch {}
+    try {
+      moves = await HerdMove.where('farm_id', farm.id).orderByDesc('id').get() as any[]
+    }
+    catch {}
+
+    const herdById = new Map(herds.map(h => [Number(h.id), h]))
+    const fieldById = new Map(fields.map(f => [Number(f.id), String(f.name ?? `Field ${f.id}`)]))
+
+    const rows = moves.map((m) => {
+      const h = herdById.get(Number(m.herd_id))
+      return {
+        moveId: Number(m.id ?? 0),
+        herdName: String(h?.name ?? `Herd ${m.herd_id}`),
+        species: String(h?.species ?? 'cattle'),
+        headCount: Number(h?.head_count ?? 0),
+        fromField: fieldById.get(Number(m.from_field_id)) ?? String(m.from_field_id ?? ''),
+        toField: fieldById.get(Number(m.to_field_id)) ?? String(m.to_field_id ?? ''),
+        status: String(m.status ?? ''),
+        reason: String(m.reason ?? 'rotation'),
+        movedAt: String(m.completed_at ?? m.updated_at ?? m.created_at ?? ''),
+      }
+    })
+
+    if (String(request.get('format') ?? 'csv').toLowerCase() === 'json')
+      return Response.json({ ok: true, standard: 'HI-Tier / VVVO Pasture Register', farm: farm.name, rows }, { headers: PRIVATE_JSON })
+
+    const csv = buildLivestockPastureRegisterCsv(farm.name, rows)
+    return new Response(csv, {
+      status: 200,
+      headers: {
+        ...PRIVATE_JSON,
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="openfarming-pasture-register-farm-${farm.id}.csv"`,
+      },
+    })
+  },
+})
+
+export default HerdCreateAction

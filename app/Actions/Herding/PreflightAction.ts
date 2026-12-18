@@ -1,14 +1,15 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import Herd from '../../Models/Herd'
+import { checkFieldEntryClearance } from '../../Support/agronomy/phi-rei-lockout'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { assessPreflightWelfare, envelopeFor } from '../../Support/herding/envelope'
 import { envelopeContextForHerd, parseWeatherFromRequest } from '../../Support/herding/moves'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { userFromRequest } from '../../Support/session'
+import { userFromNativeRequest } from '../../Support/session'
 
-const PRIVATE_JSON = { 'Cache-Control': 'private, no-store' }
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
 /**
  * `POST /api/herding/preflight`
@@ -28,7 +29,7 @@ export default new Action({
 
     await rateLimit('herding-preflight', 60).per('minute')
 
-    const farmer = await userFromRequest(request as unknown as { headers: Headers })
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
@@ -49,7 +50,17 @@ export default new Action({
     const context = envelopeContextForHerd(herd, weather)
     const envelope = envelopeFor(herd.pressure_profile, context)
     const preflight = assessPreflightWelfare(envelope, context)
+    const destinationFieldId = holdingId(request.get('destination_field_id'))
+    const grazeClearance = destinationFieldId !== null
+      ? checkFieldEntryClearance(Number(herd.farm_id), destinationFieldId, 'livestock_graze')
+      : null
 
-    return Response.json({ data: { preflight, envelope } }, { headers: PRIVATE_JSON })
+    if (grazeClearance && !grazeClearance.cleared) {
+      preflight.ok = false
+      for (const blocker of grazeClearance.blockingLockouts)
+        preflight.blockReasons.push(blocker.reason)
+    }
+
+    return Response.json({ data: { preflight, envelope, grazeClearance } }, { headers: PRIVATE_JSON })
   },
 })

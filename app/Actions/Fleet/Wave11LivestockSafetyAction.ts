@@ -1,0 +1,119 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { farmFor } from '../../Support/dashboard'
+import { evaluateObstacleClearance } from '../../Support/fleet/obstacle-clearance'
+import { evaluateFeedRationAndMethane } from '../../Support/herding/feed-ration'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
+import {
+  isHoldingFeatureEnabled,
+  listHoldingFeaturePolicies,
+  setHoldingFeaturePolicy,
+} from '../../Support/security/feature-killswitch'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
+import { resolveHoldingApiActor } from '../../Support/session'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+
+function getBody(request: RequestInstance): Record<string, any> {
+  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+}
+
+export const FeedRationAction = new Action({
+  name: 'FeedRationAction',
+  description: 'Evaluate dairy/beef TMR balance, SARA acidosis risk, and enteric CH4 intensity',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('herding-feed-ration', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluateFeedRationAndMethane({
+      herdName: String(body.herdName ?? 'High-Yield Dairy'),
+      cowCount: Number(body.cowCount ?? 80),
+      dailyMilkYieldKgEcmPerCow: Number(body.dailyMilkYieldKgEcmPerCow ?? 34),
+      dryMatterIntakeKgPerCow: Number(body.dryMatterIntakeKgPerCow ?? 22.5),
+      rationNelMjPerKgDm: Number(body.rationNelMjPerKgDm ?? 6.9),
+      rationCrudeProteinPct: Number(body.rationCrudeProteinPct ?? 16.2),
+      rationNdfPct: Number(body.rationNdfPct ?? 31),
+      methaneInhibitor3NopUsed: Boolean(body.methaneInhibitor3NopUsed),
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const ObstacleClearanceAction = new Action({
+  name: 'ObstacleClearanceAction',
+  description: 'Verify VDE 0105 overhead power-line electrical clearance and headland boom turning safety',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('fleet-obstacle-clearance', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluateObstacleClearance({
+      assetKind: (body.assetKind ?? 'sprayer_boom') as 'sprayer_boom' | 'drone_sprayer' | 'combine_auger',
+      operatingHeightM: Number(body.operatingHeightM ?? 4.2),
+      boomOrSpanWidthM: Number(body.boomOrSpanWidthM ?? 24),
+      lineVoltageKv: (Number(body.lineVoltageKv ?? 20) as 0 | 20 | 110 | 220 | 380),
+      lineHeightM: Number(body.lineHeightM ?? 9.5),
+      horizontalDistanceToLineM: Number(body.horizontalDistanceToLineM ?? 6),
+      headlandWidthM: body.headlandWidthM !== undefined ? Number(body.headlandWidthM) : 14,
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const FeatureKillSwitchListAction = new Action({
+  name: 'FeatureKillSwitchListAction',
+  description: 'List active holding feature gates and emergency autonomous kill-switches',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('security-killswitch-list', 60).per('minute')
+    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'security:read')
+    if (!actor)
+      return openFarmProblemResponse({ status: 401, code: 'unauthorized', title: 'Authentication required', detail: 'Sign in required.' })
+
+    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
+    const featureKey = String(request.get('feature') ?? '').trim()
+    if (featureKey)
+      return Response.json({ ok: true, data: isHoldingFeatureEnabled(featureKey, farmId) }, { headers: PRIVATE_JSON })
+    return Response.json({ ok: true, data: { farmId, policies: listHoldingFeaturePolicies() } }, { headers: PRIVATE_JSON })
+  },
+})
+
+export const FeatureKillSwitchUpdateAction = new Action({
+  name: 'FeatureKillSwitchUpdateAction',
+  description: 'Toggle a per-holding or global emergency kill-switch for an autonomous workflow',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('security-killswitch-update', 30).per('minute')
+    const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'edge:ingest')
+    if (!actor)
+      return openFarmProblemResponse({ status: 401, code: 'unauthorized', title: 'Authentication required', detail: 'Sign in required.' })
+
+    const body = getBody(request)
+    const featureKey = String(body.featureKey ?? '').trim()
+    if (!featureKey)
+      return openFarmProblemResponse({ status: 422, code: 'missing_feature_key', title: 'Missing featureKey', detail: 'Provide featureKey.' })
+
+    const farmId = actor.farmId ?? Number((await farmFor(actor.userId))?.id ?? 1)
+    const policy = setHoldingFeaturePolicy(featureKey, {
+      globalKillSwitch: body.globalKillSwitch !== undefined ? Boolean(body.globalKillSwitch) : undefined,
+      holdingId: body.enabled !== undefined ? farmId : undefined,
+      enabled: body.enabled !== undefined ? Boolean(body.enabled) : undefined,
+    })
+    recordHoldingAudit(farmId, {
+      actor: actor.email ?? `key:${actor.apiKeyId ?? 'api'}`,
+      action: 'security.feature_killswitch_updated',
+      target: policy.featureKey,
+      outcome: policy.globalKillSwitch || body.enabled === false ? 'warn' : 'allow',
+      metadata: { globalKillSwitch: policy.globalKillSwitch, enabled: body.enabled },
+    })
+    return Response.json({ ok: true, data: policy }, { headers: PRIVATE_JSON })
+  },
+})
+
+export default FeedRationAction

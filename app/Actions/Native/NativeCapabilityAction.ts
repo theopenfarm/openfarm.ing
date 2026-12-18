@@ -6,6 +6,7 @@ import { requiresVisit } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
@@ -17,6 +18,9 @@ export default new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
     await rateLimit('native-capability-update', 60).per('minute')
 
     const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })

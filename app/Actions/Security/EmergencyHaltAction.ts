@@ -1,0 +1,56 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { fanOutSecurityEvent } from '../../Listeners/FanOutSecurityIncident'
+import { farmIdsFor } from '../../Support/dashboard'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { emergencyHaltHolding } from '../../Support/security/incidents'
+import { userFromNativeRequest } from '../../Support/session'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
+
+/**
+ * Fleet-wide Emergency Halt ("Kill Switch").
+ *
+ * Accepts Bearer tokens (desktop/iOS) or same-origin session cookies and is
+ * generously rate-limited so a farmer pressing halt in an emergency is never
+ * refused.
+ */
+export default new Action({
+  name: 'EmergencyHaltAction',
+  description: 'Immediately abort all active herding moves, cancel scheduled flights, and pause automated capabilities',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
+    await rateLimit('emergency-halt', 240).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const reason = String(request.get('reason') ?? 'Emergency fleet halt triggered by farmer.')
+    const result = await emergencyHaltHolding(ownedIds, Number(farmer.id), reason)
+
+    if (!result.ok)
+      return wantsHtml(request) ? seeOther('/dashboard/security?e=halt', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+
+    for (const farmId of ownedIds) {
+      void fanOutSecurityEvent('emergency.halt', {
+        farmId,
+        userId: Number(farmer.id),
+        reason,
+        abortedMoves: result.abortedMoves,
+        cancelledFlights: result.cancelledFlights,
+      })
+    }
+
+    if (wantsHtml(request))
+      return seeOther('/dashboard/security?ok=halt', request)
+
+    return Response.json(result, { headers: PRIVATE_JSON })
+  },
+})

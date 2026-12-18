@@ -1,0 +1,195 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { farmFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
+import {
+  deleteHoldingWebhook,
+  dispatchHoldingWebhookEvent,
+  getAlertRoutingRule,
+  listWebhookReceiptsForFarm,
+  listWebhooksForFarm,
+  registerHoldingWebhook,
+  rotateHoldingWebhookSecret,
+  saveAlertRoutingRule,
+} from '../../Support/integrations/webhooks'
+import { createHoldingSseResponse } from '../../Support/realtime/stream-hub'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { userFromNativeRequest } from '../../Support/session'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+
+export const HoldingStreamAction = new Action({
+  name: 'HoldingStreamAction',
+  description: 'Authenticated holding-scoped Server-Sent Events (SSE) live operations stream',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('holding-sse', 60).per('minute')
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id') ?? request.get('farm')))
+    if (!farm?.id)
+      return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+
+    const headers = (request as unknown as { headers?: Headers }).headers
+    const lastEventId = headers?.get?.('last-event-id') ?? String(request.get('lastEventId') ?? '')
+    return createHoldingSseResponse(farm.id, {
+      lastEventId: lastEventId || null,
+      signal: (request as unknown as { signal?: AbortSignal }).signal,
+    })
+  },
+})
+
+export const WebhookIndexAction = new Action({
+  name: 'WebhookIndexAction',
+  description: 'List outbound webhooks, recent delivery receipts, and alert routing rules for an owned holding',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('webhook-index', 60).per('minute')
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id') ?? request.get('farm')))
+    if (!farm?.id)
+      return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+
+    return Response.json({
+      ok: true,
+      farmId: farm.id,
+      webhooks: listWebhooksForFarm(farm.id),
+      receipts: listWebhookReceiptsForFarm(farm.id),
+      alertRouting: getAlertRoutingRule(farm.id),
+    }, { headers: PRIVATE_JSON })
+  },
+})
+
+export const WebhookCreateAction = new Action({
+  name: 'WebhookCreateAction',
+  description: 'Register an SSRF-guarded signed HTTPS outbound webhook on an owned holding',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('webhook-create', 30).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
+    if (!farm?.id)
+      return wantsHtml(request) ? seeOther('/dashboard/integrations?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+
+    const rawEvents = request.get('events')
+    const events = Array.isArray(rawEvents)
+      ? rawEvents.map(String)
+      : String(rawEvents ?? 'incident.escalated,emergency.halt').split(',').map(s => s.trim()).filter(Boolean)
+
+    const result = registerHoldingWebhook({
+      farmId: farm.id,
+      label: String(request.get('label') ?? 'Control room webhook'),
+      url: String(request.get('url') ?? ''),
+      events,
+    })
+
+    if (!result.ok)
+      return wantsHtml(request) ? seeOther(`/dashboard/integrations?farm=${farm.id}&e=webhook`, request) : Response.json(result, { status: 422, headers: PRIVATE_JSON })
+
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=webhook_created`, request)
+
+    return Response.json({ ok: true, id: result.subscription.id, secret: result.secret }, { status: 201, headers: PRIVATE_JSON })
+  },
+})
+
+export const WebhookTestAction = new Action({
+  name: 'WebhookTestAction',
+  description: 'Send a signed dry-run or live test ping or rotate secret on an owned webhook',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('webhook-test', 30).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
+    if (!farm?.id)
+      return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+
+    const op = String(request.get('op') ?? 'ping').trim().toLowerCase()
+    const subId = String(request.getParam('id') ?? request.get('webhook_id') ?? '').trim()
+
+    if (op === 'rotate') {
+      const res = rotateHoldingWebhookSecret(farm.id, subId)
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/integrations?farm=${farm.id}&${res.ok ? 'ok=webhook_rotated' : 'e=webhook'}`, request)
+      return Response.json(res, { status: res.ok ? 200 : 404, headers: PRIVATE_JSON })
+    }
+
+    if (op === 'delete') {
+      const ok = deleteHoldingWebhook(farm.id, subId)
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/integrations?farm=${farm.id}&${ok ? 'ok=webhook_deleted' : 'e=webhook'}`, request)
+      return Response.json({ ok }, { status: ok ? 200 : 404, headers: PRIVATE_JSON })
+    }
+
+    const receipts = await dispatchHoldingWebhookEvent(farm.id, 'incident.escalated', {
+      test: true,
+      farmId: farm.id,
+      message: 'Signed Open Farming webhook verification ping.',
+    }, { dryRun: request.get('live') !== '1' })
+
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=webhook_tested`, request)
+
+    return Response.json({ ok: true, receipts }, { headers: PRIVATE_JSON })
+  },
+})
+
+export const AlertRoutingUpdateAction = new Action({
+  name: 'AlertRoutingUpdateAction',
+  description: 'Save quiet hours and deputy escalation routing rules for an owned holding',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('alert-routing', 30).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
+    if (!farm?.id)
+      return wantsHtml(request) ? seeOther('/dashboard/integrations?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+
+    const saved = saveAlertRoutingRule({
+      farmId: farm.id,
+      quietHoursStart: String(request.get('quiet_start') ?? '22:00').slice(0, 5),
+      quietHoursEnd: String(request.get('quiet_end') ?? '06:00').slice(0, 5),
+      tier1Channel: String(request.get('tier1_channel') ?? 'digest') as any,
+      tier2Channel: String(request.get('tier2_channel') ?? 'push_sms') as any,
+      tier3BypassQuietHours: true,
+      deputyPhoneOrEmail: String(request.get('deputy') ?? ''),
+      escalateAfterMinutes: Number(request.get('escalate_minutes') ?? 5),
+    })
+
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=routing_saved`, request)
+
+    return Response.json({ ok: true, data: saved }, { headers: PRIVATE_JSON })
+  },
+})
+
+export default WebhookIndexAction

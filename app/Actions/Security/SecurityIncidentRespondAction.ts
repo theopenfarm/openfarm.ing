@@ -1,0 +1,46 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { farmIdsFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { respondToIncident } from '../../Support/security/incidents'
+import { userFromNativeRequest } from '../../Support/session'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
+
+export default new Action({
+  name: 'SecurityIncidentRespondAction',
+  description: 'Acknowledge, dismiss with feedback, activate yard floodlights/siren, verify by drone/rover, or escalate an incident',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
+    await rateLimit('security-incident-respond', 120).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const incidentId = holdingId(request.getParam('id') ?? request.get('incident_id'))
+    if (incidentId === null)
+      return wantsHtml(request) ? seeOther('/dashboard/security?e=incident', request) : Response.json({ ok: false, message: 'Invalid incident ID.' }, { status: 422, headers: PRIVATE_JSON })
+
+    const action = String(request.get('action') ?? 'acknowledge').trim().toLowerCase()
+    const result = await respondToIncident(ownedIds, incidentId, action, Number(farmer.id), {
+      feedbackLabel: String(request.get('feedback_label') ?? ''),
+      note: String(request.get('note') ?? ''),
+    })
+
+    if (!result.ok)
+      return wantsHtml(request) ? seeOther('/dashboard/security?e=incident', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+
+    if (wantsHtml(request))
+      return seeOther('/dashboard/security?ok=responded', request)
+
+    return Response.json(result, { headers: PRIVATE_JSON })
+  },
+})

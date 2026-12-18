@@ -1,0 +1,138 @@
+import { Action } from '@stacksjs/actions'
+import { env } from '@stacksjs/env'
+import { rateLimit } from '@stacksjs/router'
+import Field from '../../Models/Field'
+import { farmIdsFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { buildKitzrettungGpx, buildKitzrettungKml } from '../../Support/interoperability'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { userFromNativeRequest } from '../../Support/session'
+import { confirmFawnRescued, createKitzrettungLink, verifyKitzrettungToken } from '../../Support/wildlife/kitzrettung'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+
+/**
+ * `POST /api/wildlife/rescue-links`
+ * Creates an expiring HMAC-signed volunteer rescue pin URL for pre-mowing Kitzrettung.
+ */
+export const KitzrettungCreateLinkAction = new Action({
+  name: 'KitzrettungCreateLinkAction',
+  description: 'Generate an expiring signed volunteer link for thermal fawn rescue pins',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
+    await rateLimit('kitzrettung-create', 30).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return new Response(null, { status: 401, headers: PRIVATE_JSON })
+
+    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const fieldId = holdingId(request.get('field_id'))
+    if (!fieldId || ownedIds.length === 0)
+      return Response.json({ ok: false, message: 'Valid owned field_id is required.' }, { status: 422, headers: PRIVATE_JSON })
+
+    const field = await Field.where('id', fieldId).whereIn('farm_id', ownedIds).first() as any
+    if (!field?.id)
+      return Response.json({ ok: false, message: 'Field not found on this holding.' }, { status: 404, headers: PRIVATE_JSON })
+
+    const rawPins = request.get('pins')
+    const pins = Array.isArray(rawPins) && rawPins.length > 0
+      ? rawPins.map((p: any, idx: number) => ({
+          id: String(p.id || `fawn-${idx + 1}`).slice(0, 32),
+          label: String(p.label || `Thermal fawn #${idx + 1}`).slice(0, 80),
+          lat: Number(p.lat ?? 52.62),
+          lon: Number(p.lon ?? 10.08),
+          confidence: Number(p.confidence ?? 0.92),
+          thermalDeltaC: Number(p.thermalDeltaC ?? 11.5),
+        }))
+      : [{ id: 'fawn-1', label: 'Thermal fawn #1 (meadow edge)', lat: 52.6214, lon: 10.0812, confidence: 0.94, thermalDeltaC: 12.1 }]
+
+    const baseUrl = String(env.APP_URL || 'https://openfarm.ing')
+    const created = createKitzrettungLink({
+      baseUrl,
+      farmId: Number(field.farm_id),
+      fieldId: Number(field.id),
+      fieldName: String(field.name ?? `Field ${field.id}`),
+      mowStartsAt: String(request.get('mow_starts_at') ?? new Date(Date.now() + 2 * 3_600_000).toISOString()),
+      pins,
+      ttlSeconds: Number(request.get('ttl_seconds') ?? 8 * 3600),
+    })
+
+    return Response.json({ ok: true, data: created }, { status: 201, headers: PRIVATE_JSON })
+  },
+})
+
+/**
+ * `GET /api/wildlife/rescue/{token}`
+ * Read-only guest endpoint for volunteers holding a valid expiring rescue token.
+ */
+export const KitzrettungShowAction = new Action({
+  name: 'KitzrettungShowAction',
+  description: 'Read thermal fawn rescue coordinates for a valid expiring volunteer token',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const token = String(request.getParam('token') ?? '').trim()
+    const check = verifyKitzrettungToken(token)
+    if (!check.valid || !check.session)
+      return Response.json({ ok: false, message: check.reason ?? 'Invalid or expired rescue link.' }, { status: 403, headers: PRIVATE_JSON })
+
+    const format = String(request.get('format') ?? 'json').toLowerCase()
+    if (format === 'gpx') {
+      return new Response(buildKitzrettungGpx(check.session.fieldName, check.session.pins), {
+        status: 200,
+        headers: {
+          ...PRIVATE_JSON,
+          'Content-Type': 'application/gpx+xml; charset=utf-8',
+          'Content-Disposition': `attachment; filename="kitzrettung-field-${check.session.fieldId}.gpx"`,
+        },
+      })
+    }
+    if (format === 'kml') {
+      return new Response(buildKitzrettungKml(check.session.fieldName, check.session.pins), {
+        status: 200,
+        headers: {
+          ...PRIVATE_JSON,
+          'Content-Type': 'application/vnd.google-earth.kml+xml; charset=utf-8',
+          'Content-Disposition': `attachment; filename="kitzrettung-field-${check.session.fieldId}.kml"`,
+        },
+      })
+    }
+
+    return Response.json({ ok: true, data: check.session }, { headers: PRIVATE_JSON })
+  },
+})
+
+/**
+ * `POST /api/wildlife/rescue/{token}/confirm`
+ * Allows a ground volunteer to mark one fawn pin as safely rescued/cleared.
+ */
+export const KitzrettungConfirmAction = new Action({
+  name: 'KitzrettungConfirmAction',
+  description: 'Confirm a thermal fawn pin has been safely rescued before mowing',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('kitzrettung-confirm', 60).per('minute')
+
+    const token = String(request.getParam('token') ?? '').trim()
+    const pinId = String(request.get('pin_id') ?? '').trim()
+    const volunteer = String(request.get('volunteer') ?? 'Field volunteer').trim()
+
+    const result = confirmFawnRescued(token, pinId, volunteer)
+    if (wantsHtml(request))
+      return seeOther(`/rescue/${encodeURIComponent(token)}${result.ok ? '?ok=rescued' : '?e=invalid'}`, request)
+
+    if (!result.ok)
+      return Response.json({ ok: false, message: result.reason }, { status: 400, headers: PRIVATE_JSON })
+
+    return Response.json({ ok: true, data: result.session }, { headers: PRIVATE_JSON })
+  },
+})
+
+export default KitzrettungCreateLinkAction

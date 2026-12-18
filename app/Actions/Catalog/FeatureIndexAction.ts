@@ -1,8 +1,9 @@
 import { Action } from '@stacksjs/actions'
 import { allFeatures, featureCategories } from '../../Support/catalog'
+import { jsonWithEtag } from '../../Support/notifications/dispatcher'
 
 // Browser-cacheable only: `public` suppresses router CSRF cookie seeding on GET /api/features.
-const CATALOG_CACHE = { 'Cache-Control': 'private, max-age=300, stale-while-revalidate=60' }
+const CATALOG_CACHE_CONTROL = 'private, max-age=300, stale-while-revalidate=60'
 
 export default new Action({
   name: 'FeatureIndexAction',
@@ -17,10 +18,14 @@ export default new Action({
       ? features.filter(f => f.category === category)
       : features
 
-    return Response.json({
-      categories: Object.entries(featureCategories).map(([key, meta]) => ({ key, ...meta })),
-      count: filtered.length,
-      data: filtered,
-    }, { headers: CATALOG_CACHE })
+    return jsonWithEtag(
+      request as unknown as { headers?: Headers | null },
+      {
+        categories: Object.entries(featureCategories).map(([key, meta]) => ({ key, ...meta })),
+        count: filtered.length,
+        data: filtered,
+      },
+      CATALOG_CACHE_CONTROL,
+    )
   },
 })

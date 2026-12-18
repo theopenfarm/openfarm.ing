@@ -1,11 +1,122 @@
 import { route } from '@stacksjs/router'
+import { ApiKeyManageAction, FarmProfileUpdateAction, GdprErasureAction } from '../app/Actions/Account/FarmProfileAction'
+import GdprExportAction from '../app/Actions/Account/GdprExportAction'
+import OnboardingHoldingAction from '../app/Actions/Account/OnboardingHoldingAction'
+import { HoldingAuditListAction, RevokeOtherSessionsAction } from '../app/Actions/Account/SecurityConsoleAction'
+import FieldScienceAction from '../app/Actions/Agronomy/FieldScienceAction'
+import { DockEnergyAction, MissionSplitAction, SprayJournalAction, WeatherWindowAction } from '../app/Actions/Agronomy/SprayComplianceAction'
+import { BbchForecastAction, BufferCheckAction, NutrientBalanceAction, ResistanceCheckAction } from '../app/Actions/Agronomy/Wave6AgronomyAction'
+import { DiseaseRiskAction, GapSubsidyAction, GrossMarginAction, WaterBalanceAction } from '../app/Actions/Agronomy/Wave7AgronomyAction'
+import {
+  DamageClaimAction,
+  GroundedBriefingAction,
+  HarvestLotListAction,
+  HarvestLotRecordAction,
+  PhiReiClearanceCheckAction,
+  PhiReiLockoutCreateAction,
+  SoilLabAction,
+  SpectralPassAction,
+  ThermalWelfareAction,
+} from '../app/Actions/Agronomy/Wave8AgronomyAction'
+import {
+  EudrCarbonAction,
+  OrchardFrostAction,
+  SeedingPlanAction,
+  TankMixAction,
+  WaterPermitListAction,
+  WaterPermitRecordAction,
+} from '../app/Actions/Agronomy/Wave9AgronomyAction'
+import {
+  CropRotationAction,
+  DairyTankPickupAction,
+  GrainDryingAction,
+  SilageBiogasAction,
+  SlurrySpreadingAction,
+} from '../app/Actions/Agronomy/Wave10AgronomyAction'
+import {
+  ApiaryPollinatorAction,
+  DrainageNitrateAction,
+  GreenhouseVpdAction,
+  HofladenRecallAction,
+  OrganicAuditAction,
+  ParametricInsuranceAction,
+} from '../app/Actions/Agronomy/Wave11AgronomyAction'
+import { GrazingPlanAction, VeterinaryClearanceAction, VeterinaryTreatmentRecordAction } from '../app/Actions/Herding/Wave9LivestockAction'
+import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
+import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
+import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
+import { FieldCreateAction, FieldGeoImportAction, FieldUpdateAction } from '../app/Actions/Dashboard/FieldManageAction'
+import { HerdCreateAction, HerdRegisterExportAction, HerdUpdateAction } from '../app/Actions/Dashboard/HerdManageAction'
 import PlanningFieldsAction from '../app/Actions/Drone/PlanningFieldsAction'
 import PlanningPreviewAction from '../app/Actions/Drone/PlanningPreviewAction'
 import { SurveyEvidenceDetailAction, SurveyEvidenceDownloadAction, SurveyEvidenceListAction } from '../app/Actions/Drone/SurveyEvidenceActions'
+import { FlightBlackboxIngestAction, FlightBlackboxListAction } from '../app/Actions/Fleet/FlightBlackboxAction'
+import { FleetConflictsAction, FleetSummaryAction } from '../app/Actions/Fleet/FleetSummaryAction'
+import {
+  BatteryLifecycleAction,
+  ContractorTicketCompleteAction,
+  ContractorTicketCreateAction,
+  ContractorTicketListAction,
+} from '../app/Actions/Fleet/Wave8FleetAction'
+import {
+  FarmGovernanceAction,
+  FirmwareAttestAction,
+  MachineryEfficiencyAction,
+  SwarmRouteAction,
+} from '../app/Actions/Fleet/Wave10FleetSecurityAction'
+import {
+  FeatureKillSwitchListAction,
+  FeatureKillSwitchUpdateAction,
+  FeedRationAction,
+  ObstacleClearanceAction,
+} from '../app/Actions/Fleet/Wave11LivestockSafetyAction'
+import { HealthLiveAction, HealthReadyAction } from '../app/Actions/Health/HealthProbesAction'
+import { AlertRoutingUpdateAction, HoldingStreamAction, WebhookCreateAction, WebhookIndexAction, WebhookTestAction } from '../app/Actions/Integrations/WebhookManageAction'
 import NativeCapabilityAction from '../app/Actions/Native/NativeCapabilityAction'
 import NativeDashboardAction from '../app/Actions/Native/NativeDashboardAction'
 import NativeDetectionAction from '../app/Actions/Native/NativeDetectionAction'
 import { NativeFlightCancelAction, NativeFlightScheduleAction } from '../app/Actions/Native/NativeFlightAction'
+import CalendarFeedAction from '../app/Actions/Security/CalendarFeedAction'
+import CompliancePackExportAction from '../app/Actions/Security/CompliancePackExportAction'
+import CyberPhysicalPreflightAction from '../app/Actions/Security/CyberPhysicalPreflightAction'
+import EmergencyHaltAction from '../app/Actions/Security/EmergencyHaltAction'
+import HealthMetricsAction from '../app/Actions/Security/HealthMetricsAction'
+import { KitzrettungConfirmAction, KitzrettungCreateLinkAction, KitzrettungShowAction } from '../app/Actions/Security/KitzrettungRescueAction'
+import PredatorDossierAction from '../app/Actions/Security/PredatorDossierAction'
+import PrescriptionIsoxmlAction from '../app/Actions/Security/PrescriptionIsoxmlAction'
+import PrescriptionVerifyAction from '../app/Actions/Security/PrescriptionVerifyAction'
+import { RegionalAdvisoryCreateAction, RegionalAdvisoryListAction } from '../app/Actions/Security/RegionalWatchAction'
+import { SecurityDeliveryPassCreateAction, SecurityDeliveryPassRevokeAction } from '../app/Actions/Security/SecurityDeliveryPassAction'
+import SecurityDuressAction from '../app/Actions/Security/SecurityDuressAction'
+import SecurityEvidenceExportAction from '../app/Actions/Security/SecurityEvidenceExportAction'
+import SecurityIncidentRespondAction from '../app/Actions/Security/SecurityIncidentRespondAction'
+import SecurityIslandSnapshotAction from '../app/Actions/Security/SecurityIslandSnapshotAction'
+import SecurityLegalHoldAction from '../app/Actions/Security/SecurityLegalHoldAction'
+import SecurityModeAction from '../app/Actions/Security/SecurityModeAction'
+import SecurityOverviewAction from '../app/Actions/Security/SecurityOverviewAction'
+import SecurityPermitUpdateAction from '../app/Actions/Security/SecurityPermitUpdateAction'
+import SecurityReadinessDrillAction from '../app/Actions/Security/SecurityReadinessDrillAction'
+import SecurityTriggerIngestAction from '../app/Actions/Security/SecurityTriggerIngestAction'
+import SustainabilityOverviewAction from '../app/Actions/Security/SustainabilityOverviewAction'
+import {
+  EmergencyPassCreateAction,
+  EmergencyPassShowAction,
+  HerdingWelfareReportAction,
+  PortfolioSummaryAction,
+  SignedAuditBundleAction,
+  UspaceCheckAction,
+} from '../app/Actions/Security/Wave6SecurityAction'
+import {
+  CspReportIngestAction,
+  CspReportSummaryAction,
+  EdgeBootstrapAction,
+  EdgeDevicesListAction,
+  EdgeEnrollAction,
+  EdgeRotateKeyAction,
+  StorageHazardEvaluateAction,
+} from '../app/Actions/Security/Wave8SecurityAction'
+import { BiosecurityEvaluateAction, EnergyOptimizeAction, EvidenceSanitizeAction } from '../app/Actions/Security/Wave9SecurityAction'
+import { TeamGrantAction, TeamIndexAction, TeamRevokeAction } from '../app/Actions/Team/TeamAccessAction'
 import { ensureSqlitePragmas } from '../app/Support/sqlite-pragmas'
 
 void ensureSqlitePragmas()
@@ -98,6 +209,55 @@ route.post('/dashboard/capability', 'Actions/Dashboard/CapabilityUpdateAction').
 route.post('/dashboard/flight', 'Actions/Dashboard/FlightScheduleAction').skipCsrf()
 route.post('/dashboard/flight-cancel', 'Actions/Dashboard/FlightCancelAction').skipCsrf()
 route.post('/dashboard/detection', 'Actions/Dashboard/DetectionResolveAction').skipCsrf()
+route.post('/dashboard/detections/bulk', DetectionBulkAction).skipCsrf()
+route.get('/dashboard/detections/export', DetectionExportAction).rateLimit(60, 'minute')
+route.post('/dashboard/fields', FieldCreateAction).skipCsrf()
+route.post('/dashboard/fields/{id}', FieldUpdateAction).skipCsrf()
+route.post('/dashboard/fields/import-geo', FieldGeoImportAction).skipCsrf()
+route.post('/dashboard/herds', HerdCreateAction).skipCsrf()
+route.post('/dashboard/herds/{id}', HerdUpdateAction).skipCsrf()
+route.get('/herding/register-export', HerdRegisterExportAction).rateLimit(60, 'minute')
+route.get('/herding/{id}/welfare-report', HerdingWelfareReportAction).rateLimit(60, 'minute')
+route.post('/account/onboarding', OnboardingHoldingAction).skipCsrf()
+route.post('/account/farm', FarmProfileUpdateAction).skipCsrf()
+route.post('/account/api-keys', ApiKeyManageAction).skipCsrf()
+route.get('/account/gdpr-export', GdprExportAction).rateLimit(10, 'hour')
+route.post('/account/gdpr-erasure', GdprErasureAction).skipCsrf()
+route.get('/team', TeamIndexAction).rateLimit(60, 'minute')
+route.post('/team/grants', TeamGrantAction).skipCsrf()
+route.post('/team/grants/{id}/revoke', TeamRevokeAction).skipCsrf()
+route.get('/stream/holding', HoldingStreamAction).rateLimit(60, 'minute')
+route.get('/integrations/webhooks', WebhookIndexAction).rateLimit(60, 'minute')
+route.post('/integrations/webhooks', WebhookCreateAction).skipCsrf()
+route.post('/integrations/webhooks/{id}/action', WebhookTestAction).skipCsrf()
+route.post('/integrations/alert-routing', AlertRoutingUpdateAction).skipCsrf()
+route.get('/fleet/summary', FleetSummaryAction).rateLimit(60, 'minute')
+route.post('/fleet/conflicts', FleetConflictsAction).skipCsrf()
+route.post('/fleet/dock-energy', DockEnergyAction).skipCsrf()
+route.get('/fleet/blackbox', FlightBlackboxListAction).rateLimit(60, 'minute')
+route.post('/fleet/blackbox', FlightBlackboxIngestAction).skipCsrf()
+route.post('/agronomy/assess', FieldScienceAction).skipCsrf()
+route.post('/agronomy/weather-window', WeatherWindowAction).skipCsrf()
+route.post('/agronomy/mission-split', MissionSplitAction).skipCsrf()
+route.post('/agronomy/resistance-check', ResistanceCheckAction).skipCsrf()
+route.post('/agronomy/nutrient-balance', NutrientBalanceAction).skipCsrf()
+route.post('/agronomy/bbch-forecast', BbchForecastAction).skipCsrf()
+route.post('/agronomy/buffer-check', BufferCheckAction).skipCsrf()
+route.post('/agronomy/gross-margin', GrossMarginAction).skipCsrf()
+route.post('/agronomy/gap-subsidy', GapSubsidyAction).skipCsrf()
+route.post('/agronomy/disease-risk', DiseaseRiskAction).skipCsrf()
+route.post('/agronomy/water-balance', WaterBalanceAction).skipCsrf()
+route.get('/compliance/spray-journal', SprayJournalAction).rateLimit(60, 'minute')
+route.get('/compliance/signed-bundle', SignedAuditBundleAction).rateLimit(30, 'minute')
+route.get('/portfolio/summary', PortfolioSummaryAction).rateLimit(60, 'minute')
+route.post('/security/uspace-check', UspaceCheckAction).skipCsrf()
+route.post('/security/emergency-pass', EmergencyPassCreateAction).skipCsrf()
+route.get('/security/emergency-pass/{token}', EmergencyPassShowAction).rateLimit(120, 'minute')
+route.get('/security/regional-advisory', RegionalAdvisoryListAction).rateLimit(60, 'minute')
+route.post('/security/regional-advisory', RegionalAdvisoryCreateAction).skipCsrf()
+route.get('/security/predator-dossier/{incidentId}', PredatorDossierAction).rateLimit(30, 'minute')
+route.get('/openapi.json', OpenApiAction).rateLimit(120, 'minute')
+route.get('/calendar/holding.ics', CalendarFeedAction).rateLimit(60, 'minute')
 
 /**
  * Native desktop & iOS JSON endpoints.
@@ -111,6 +271,108 @@ route.post('/native/detections/{id}', NativeDetectionAction).skipCsrf()
 route.post('/native/flights', NativeFlightScheduleAction).skipCsrf()
 route.post('/native/flights/{id}/cancel', NativeFlightCancelAction).skipCsrf()
 route.post('/native/capabilities', NativeCapabilityAction).skipCsrf()
+
+/**
+ * Farm & Property Security System endpoints.
+ *
+ * Covers multi-sensor trigger fusion, armed operating modes, human-in-the-loop
+ * incident response, GDPR Legal Hold and tamper-evident evidence export,
+ * delivery/authorized presence passes, SORA/GDPR permits, and fleet-wide
+ * emergency halt.
+ */
+route.get('/security', SecurityOverviewAction).rateLimit(120, 'minute')
+route.post('/security/triggers', SecurityTriggerIngestAction).skipCsrf()
+route.post('/security/mode', SecurityModeAction).skipCsrf()
+route.post('/security/incidents/{id}/respond', SecurityIncidentRespondAction).skipCsrf()
+route.post('/security/incidents/{id}/legal-hold', SecurityLegalHoldAction).skipCsrf()
+route.get('/security/incidents/{id}/evidence', SecurityEvidenceExportAction).rateLimit(60, 'minute')
+route.post('/security/passes', SecurityDeliveryPassCreateAction).skipCsrf()
+route.post('/security/passes/{id}/revoke', SecurityDeliveryPassRevokeAction).skipCsrf()
+route.post('/security/permits', SecurityPermitUpdateAction).skipCsrf()
+route.post('/security/readiness-drill', SecurityReadinessDrillAction).skipCsrf()
+route.post('/security/duress-check', SecurityDuressAction).skipCsrf()
+route.post('/security/prescriptions/verify', PrescriptionVerifyAction).skipCsrf()
+route.post('/security/preflight', CyberPhysicalPreflightAction).skipCsrf()
+route.get('/security/island-snapshot', SecurityIslandSnapshotAction).rateLimit(60, 'minute')
+route.get('/prescriptions/{fieldId}/isoxml', PrescriptionIsoxmlAction).rateLimit(60, 'minute')
+route.get('/sustainability', SustainabilityOverviewAction).rateLimit(60, 'minute')
+route.post('/wildlife/rescue-links', KitzrettungCreateLinkAction).skipCsrf()
+route.get('/wildlife/rescue/{token}', KitzrettungShowAction).rateLimit(120, 'minute')
+route.post('/wildlife/rescue/{token}/confirm', KitzrettungConfirmAction).skipCsrf()
+route.get('/compliance/export', CompliancePackExportAction).rateLimit(30, 'minute')
+route.get('/health/live', HealthLiveAction).rateLimit(240, 'minute')
+route.get('/health/ready', HealthReadyAction).rateLimit(120, 'minute')
+route.get('/health/metrics', HealthMetricsAction).rateLimit(120, 'minute')
+route.post('/emergency/halt', EmergencyHaltAction).skipCsrf()
+
+// Wave 8: PHI/REI lockouts, VDLUFA soil lab, spectral indices, Wildschaden claims,
+// EU 178/2002 lot traceability, livestock THI, silo/slurry gas safety, zero-trust
+// edge enrollment, battery ADR UN3481, Maschinenring tickets, CSP & audit console.
+route.post('/agronomy/soil-lab', SoilLabAction).skipCsrf()
+route.post('/agronomy/spectral', SpectralPassAction).skipCsrf()
+route.post('/agronomy/damage-claim', DamageClaimAction).skipCsrf()
+route.post('/agronomy/briefing', GroundedBriefingAction).skipCsrf()
+route.get('/agronomy/phi-rei', PhiReiClearanceCheckAction).rateLimit(60, 'minute')
+route.post('/agronomy/phi-rei', PhiReiLockoutCreateAction).skipCsrf()
+route.get('/agronomy/lots', HarvestLotListAction).rateLimit(60, 'minute')
+route.post('/agronomy/lots', HarvestLotRecordAction).skipCsrf()
+route.post('/herding/thermal-welfare', ThermalWelfareAction).skipCsrf()
+route.post('/fleet/battery-adr', BatteryLifecycleAction).skipCsrf()
+route.get('/fleet/contractor-tickets', ContractorTicketListAction).rateLimit(60, 'minute')
+route.post('/fleet/contractor-tickets', ContractorTicketCreateAction).skipCsrf()
+route.post('/fleet/contractor-tickets/complete', ContractorTicketCompleteAction).skipCsrf()
+route.post('/security/storage-hazard', StorageHazardEvaluateAction).skipCsrf()
+route.get('/security/devices', EdgeDevicesListAction).rateLimit(60, 'minute')
+route.post('/security/devices/bootstrap', EdgeBootstrapAction).skipCsrf()
+route.post('/security/devices/enroll', EdgeEnrollAction).skipCsrf()
+route.post('/security/devices/rotate', EdgeRotateKeyAction).skipCsrf()
+route.post('/security/csp-report', CspReportIngestAction).skipCsrf()
+route.get('/security/csp-report', CspReportSummaryAction).rateLimit(30, 'minute')
+route.get('/account/security-audit', HoldingAuditListAction).rateLimit(60, 'minute')
+route.post('/account/sessions/revoke-others', RevokeOtherSessionsAction).skipCsrf()
+
+// Wave 9: TAMG veterinary withdrawals, ASF/HPAI/BTV-3 biosecurity, rotational
+// grazing GVE/ha, TKG seeding, tank-mix WALES/JKI, water abstraction permits,
+// Agri-PV/EPEX energy optimizer, EUDR carbon DDS, orchard chill/frost & EXIF guard.
+route.post('/agronomy/seeding-plan', SeedingPlanAction).skipCsrf()
+route.post('/agronomy/tank-mix', TankMixAction).skipCsrf()
+route.post('/agronomy/eudr-carbon', EudrCarbonAction).skipCsrf()
+route.post('/agronomy/orchard-frost', OrchardFrostAction).skipCsrf()
+route.get('/agronomy/water-permits', WaterPermitListAction).rateLimit(60, 'minute')
+route.post('/agronomy/water-permits', WaterPermitRecordAction).skipCsrf()
+route.post('/herding/grazing-plan', GrazingPlanAction).skipCsrf()
+route.get('/herding/veterinary', VeterinaryClearanceAction).rateLimit(60, 'minute')
+route.post('/herding/veterinary', VeterinaryTreatmentRecordAction).skipCsrf()
+route.post('/security/biosecurity', BiosecurityEvaluateAction).skipCsrf()
+route.post('/security/evidence/sanitize', EvidenceSanitizeAction).skipCsrf()
+route.post('/fleet/energy-optimize', EnergyOptimizeAction).skipCsrf()
+
+// Wave 10: DueV §6 slurry spreading gate, crop rotation GAEC 7, grain drying EMC,
+// silage/biogas optimizer, dairy bulk-tank pickup gate, ISOBUS machinery efficiency,
+// drone swarm route optimizer, edge firmware attestation, and BGB/ArbZG governance.
+route.post('/agronomy/slurry-gate', SlurrySpreadingAction).skipCsrf()
+route.post('/agronomy/crop-rotation', CropRotationAction).skipCsrf()
+route.post('/agronomy/grain-drying', GrainDryingAction).skipCsrf()
+route.post('/agronomy/silage-biogas', SilageBiogasAction).skipCsrf()
+route.post('/herding/dairy-tank', DairyTankPickupAction).skipCsrf()
+route.post('/fleet/machinery-efficiency', MachineryEfficiencyAction).skipCsrf()
+route.post('/fleet/swarm-route', SwarmRouteAction).skipCsrf()
+route.post('/security/firmware-attest', FirmwareAttestAction).skipCsrf()
+route.post('/security/governance', FarmGovernanceAction).skipCsrf()
+
+// Wave 11: Greenhouse VPD, apiary Varroa/pollinators, EU organic Bio-VO 2018/848,
+// Hofladen LMIV 14-allergen/recall, drainage nitrate, parametric weather insurance,
+// TMR feed ration & CH4, VDE 0105 obstacle clearance, and holding kill-switches.
+route.post('/agronomy/greenhouse-vpd', GreenhouseVpdAction).skipCsrf()
+route.post('/agronomy/apiary', ApiaryPollinatorAction).skipCsrf()
+route.post('/agronomy/organic-audit', OrganicAuditAction).skipCsrf()
+route.post('/agronomy/hofladen-recall', HofladenRecallAction).skipCsrf()
+route.post('/agronomy/drainage-nitrate', DrainageNitrateAction).skipCsrf()
+route.post('/agronomy/parametric-insurance', ParametricInsuranceAction).skipCsrf()
+route.post('/herding/feed-ration', FeedRationAction).skipCsrf()
+route.post('/fleet/obstacle-clearance', ObstacleClearanceAction).skipCsrf()
+route.get('/security/kill-switches', FeatureKillSwitchListAction).rateLimit(60, 'minute')
+route.post('/security/kill-switches', FeatureKillSwitchUpdateAction).skipCsrf()
 
 // `/coming-soon` is served as an STX view from
 // `storage/framework/defaults/resources/views/coming-soon.stx`. The
@@ -137,6 +399,7 @@ route.post('/native/capabilities', NativeCapabilityAction).skipCsrf()
  * POST-only so a prefetched link cannot trigger it.
  */
 route.post('/auth/sign-in', 'Actions/Auth/SignInAction').skipCsrf()
+route.post('/auth/two-factor', TwoFactorVerifyAction).skipCsrf()
 route.post('/auth/sign-up', 'Actions/Auth/SignUpAction').skipCsrf()
 route.post('/auth/sign-out', 'Actions/Auth/SignOutAction').skipCsrf()
 

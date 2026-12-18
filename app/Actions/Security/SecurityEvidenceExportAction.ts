@@ -1,0 +1,45 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { farmIdsFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
+import { exportIncidentEvidence } from '../../Support/security/incidents'
+import { userFromNativeRequest } from '../../Support/session'
+
+const SANDBOXED_JSON = {
+  'Cache-Control': 'private, no-store',
+  'Vary': 'Authorization, Cookie',
+  'Content-Security-Policy': 'sandbox',
+  'X-Content-Type-Options': 'nosniff',
+}
+
+export default new Action({
+  name: 'SecurityEvidenceExportAction',
+  description: 'Export a tamper-evident signed chain-of-custody evidence manifest for one security incident',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('security-evidence-export', 60).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: SANDBOXED_JSON })
+
+    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const incidentId = holdingId(request.getParam('id') ?? request.get('incident_id'))
+    if (incidentId === null)
+      return Response.json({ ok: false, message: 'Invalid incident ID.' }, { status: 422, headers: SANDBOXED_JSON })
+
+    const result = await exportIncidentEvidence(ownedIds, incidentId, Number(farmer.id))
+    if (!result.ok)
+      return Response.json({ ok: false, message: result.error }, { status: result.status, headers: SANDBOXED_JSON })
+
+    return new Response(JSON.stringify(result.manifest, null, 2), {
+      status: 200,
+      headers: {
+        ...SANDBOXED_JSON,
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Disposition': `attachment; filename="openfarming-incident-${incidentId}-evidence.json"`,
+      },
+    })
+  },
+})

@@ -7,7 +7,7 @@ import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { planMove, parseWeatherFromRequest } from '../../Support/herding/moves'
 import { vec } from '../../Support/herding/geometry'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { userFromRequest } from '../../Support/session'
+import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store' }
 
@@ -27,7 +27,7 @@ export default new Action({
 
     await rateLimit('herding-plan', 30).per('minute')
 
-    const farmer = await userFromRequest(request as unknown as { headers: Headers })
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : new Response(null, { status: 401, headers: PRIVATE_JSON })
 

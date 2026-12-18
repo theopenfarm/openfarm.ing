@@ -5,7 +5,7 @@ import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { authoriseMove, parseWeatherFromRequest } from '../../Support/herding/moves'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { userFromRequest } from '../../Support/session'
+import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store' }
 
@@ -25,7 +25,7 @@ export default new Action({
 
     await rateLimit('herding-authorise', 30).per('minute')
 
-    const farmer = await userFromRequest(request as unknown as { headers: Headers })
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : new Response(null, { status: 401, headers: PRIVATE_JSON })
 

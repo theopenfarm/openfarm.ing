@@ -1,0 +1,73 @@
+import type { RegionalAdvisoryCategory } from '../../Support/security/regional-watch'
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { publishRegionalAdvisory, queryRegionalAdvisories } from '../../Support/security/regional-watch'
+import { userFromNativeRequest } from '../../Support/session'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+const VALID_CATEGORIES = new Set<RegionalAdvisoryCategory>([
+  'predator_sighting',
+  'rural_theft_pattern',
+  'blight_outbreak',
+  'herbicide_resistance',
+  'biosecurity_zone',
+])
+
+export const RegionalAdvisoryListAction = new Action({
+  name: 'RegionalAdvisoryListAction',
+  description: 'Query anonymized 5 km geohashed regional predator, theft, and biosecurity advisories',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('regional-watch-list', 60).per('minute')
+    const lat = Number(request.get('lat') ?? request.get('latitude') ?? 48.62)
+    const lon = Number(request.get('lon') ?? request.get('longitude') ?? 12.18)
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180)
+      return Response.json({ ok: false, message: 'Provide valid latitude and longitude.' }, { status: 422 })
+
+    return Response.json({ ok: true, data: queryRegionalAdvisories(lat, lon) })
+  },
+})
+
+export const RegionalAdvisoryCreateAction = new Action({
+  name: 'RegionalAdvisoryCreateAction',
+  description: 'Publish an anonymized 5 km geohashed Rural Watch or biosecurity advisory (zero PII)',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('regional-watch-create', 20).per('hour')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+    const lat = Number(body.latitude ?? request.get('latitude') ?? 48.62)
+    const lon = Number(body.longitude ?? request.get('longitude') ?? 12.18)
+    const catRaw = String(body.category ?? request.get('category') ?? 'predator_sighting').trim() as RegionalAdvisoryCategory
+    const sevRaw = String(body.severity ?? request.get('severity') ?? 'warning').trim()
+    const summary = String(body.summary ?? request.get('summary') ?? '').trim()
+
+    if (!summary || summary.length < 5)
+      return wantsHtml(request) ? seeOther('/dashboard/security?e=regional', request) : Response.json({ ok: false, message: 'Provide an advisory summary.' }, { status: 422, headers: PRIVATE_JSON })
+
+    const advisory = publishRegionalAdvisory({
+      latitude: Number.isFinite(lat) ? lat : 48.62,
+      longitude: Number.isFinite(lon) ? lon : 12.18,
+      category: VALID_CATEGORIES.has(catRaw) ? catRaw : 'predator_sighting',
+      severity: (['info', 'warning', 'critical'].includes(sevRaw) ? sevRaw : 'warning') as 'info' | 'warning' | 'critical',
+      summary,
+    })
+
+    if (wantsHtml(request))
+      return seeOther('/dashboard/security?ok=regional', request)
+
+    return Response.json({ ok: true, data: advisory }, { status: 201, headers: PRIVATE_JSON })
+  },
+})
+
+export default RegionalAdvisoryListAction

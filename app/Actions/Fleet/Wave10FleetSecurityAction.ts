@@ -1,0 +1,111 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { evaluateMachineryEfficiency } from '../../Support/fleet/machinery-efficiency'
+import { planSwarmFieldRoute } from '../../Support/fleet/swarm-router'
+import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
+import { evaluateFarmGovernance } from '../../Support/security/farm-governance'
+import { verifyEdgeFirmwarePreTakeoff } from '../../Support/security/firmware-guard'
+
+function getBody(request: RequestInstance): Record<string, any> {
+  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+}
+
+export const MachineryEfficiencyAction = new Action({
+  name: 'MachineryEfficiencyAction',
+  description: 'Evaluate ISOBUS tractor wheel-slip, tire pressure, fuel burn, and combine sieve grain loss',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('fleet-machinery-efficiency', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluateMachineryEfficiency({
+      machineName: String(body.machineName ?? 'Fendt 724 Vario'),
+      machineKind: (body.machineKind ?? 'tractor_tillage') as 'tractor_tillage' | 'tractor_seeding' | 'combine_harvester',
+      wheelSlipPct: Number(body.wheelSlipPct ?? 11),
+      currentTirePressureBar: Number(body.currentTirePressureBar ?? 1.6),
+      fuelLitersPerHa: Number(body.fuelLitersPerHa ?? 14.2),
+      idleTimePct: Number(body.idleTimePct ?? 12),
+      combineGrainLossPct: body.combineGrainLossPct !== undefined ? Number(body.combineGrainLossPct) : undefined,
+      expectedYieldTonnesHa: body.expectedYieldTonnesHa !== undefined ? Number(body.expectedYieldTonnesHa) : undefined,
+      grainPriceEurPerTonne: body.grainPriceEurPerTonne !== undefined ? Number(body.grainPriceEurPerTonne) : undefined,
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const SwarmRouteAction = new Action({
+  name: 'SwarmRouteAction',
+  description: 'Optimize multi-field drone visit order (TSP + 2-opt) and crosswind-aligned flight track heading',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('fleet-swarm-route', 60).per('minute')
+    const body = getBody(request)
+    const fields = Array.isArray(body.fields) && body.fields.length > 0
+      ? body.fields
+      : [
+          { fieldId: 1, fieldName: 'Far East', lat: 48.66, lon: 12.24, hectares: 16 },
+          { fieldId: 2, fieldName: 'Near Home', lat: 48.622, lon: 12.185, hectares: 12 },
+          { fieldId: 3, fieldName: 'Mid North', lat: 48.645, lon: 12.20, hectares: 14 },
+        ]
+    const data = planSwarmFieldRoute({
+      dockLat: Number(body.dockLat ?? 48.62),
+      dockLon: Number(body.dockLon ?? 12.18),
+      windFromDeg: body.windFromDeg !== undefined ? Number(body.windFromDeg) : 270,
+      hectaresPerBattery: body.hectaresPerBattery !== undefined ? Number(body.hectaresPerBattery) : 18,
+      fields,
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export const FirmwareAttestAction = new Action({
+  name: 'FirmwareAttestAction',
+  description: 'Verify Ed25519-signed edge firmware manifest, SHA-256 binary digest, and CVE blocklist before takeoff',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('security-firmware-attest', 60).per('minute')
+    const body = getBody(request)
+    if (!body.manifest || !body.publicKeyPem) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'missing_firmware_manifest',
+        title: 'Missing firmware manifest or public key',
+        detail: 'Provide signed manifest and Ed25519 publicKeyPem.',
+      })
+    }
+    const result = verifyEdgeFirmwarePreTakeoff(body.manifest, String(body.publicKeyPem), {
+      expectedDeviceClass: body.expectedDeviceClass ? String(body.expectedDeviceClass) : undefined,
+      expectedArtifactSha256: body.expectedArtifactSha256 ? String(body.expectedArtifactSha256) : undefined,
+      minVersion: body.minVersion ? String(body.minVersion) : undefined,
+    })
+    if (!result.takeoffPermitted) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'firmware_attestation_failed',
+        title: 'Edge firmware failed pre-takeoff attestation',
+        detail: result.reasons.join(' '),
+      })
+    }
+    return Response.json({ ok: true, data: result })
+  },
+})
+
+export const FarmGovernanceAction = new Action({
+  name: 'FarmGovernanceAction',
+  description: 'Check German BGB §594a land-lease notice deadlines and ArbZG harvest-crew shift limits',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('security-governance', 60).per('minute')
+    const body = getBody(request)
+    const data = evaluateFarmGovernance({
+      leases: Array.isArray(body.leases) ? body.leases : [],
+      harvestShifts: Array.isArray(body.harvestShifts) ? body.harvestShifts : [],
+    })
+    return Response.json({ ok: true, data })
+  },
+})
+
+export default MachineryEfficiencyAction

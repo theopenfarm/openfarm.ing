@@ -1,0 +1,98 @@
+import { statSync } from 'node:fs'
+import { join } from 'node:path'
+import { Action } from '@stacksjs/actions'
+import { resolveSafeRequestId } from '../../Middleware/RequestCorrelation'
+import { weatherCircuitState } from '../../Support/agronomy/weather-provider'
+import { opsKvCount } from '../../Support/sqlite-kv'
+
+/**
+ * `GET /api/health/live`
+ * Fast process liveness probe for Docker, Kubernetes, Hetzner, and systemd.
+ */
+export const HealthLiveAction = new Action({
+  name: 'HealthLiveAction',
+  description: 'Fast process liveness probe',
+  method: 'GET',
+
+  handle(request: RequestInstance) {
+    const requestId = resolveSafeRequestId((request as unknown as { headers?: Headers | null }).headers)
+    return Response.json({
+      ok: true,
+      status: 'alive',
+      service: 'openfarm.ing',
+      uptimeSeconds: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    }, {
+      status: 200,
+      headers: {
+        'Cache-Control': 'no-store',
+        'X-Request-Id': requestId,
+      },
+    })
+  },
+})
+
+/**
+ * `GET /api/health/ready`
+ * Dependency readiness probe verifying SQLite operational store, WAL size
+ * headroom (< 128 MiB), and non-critical external circuit-breaker state.
+ */
+export const HealthReadyAction = new Action({
+  name: 'HealthReadyAction',
+  description: 'Dependency readiness probe checking SQLite operational store and WAL headroom',
+  method: 'GET',
+
+  handle(request: RequestInstance) {
+    const requestId = resolveSafeRequestId((request as unknown as { headers?: Headers | null }).headers)
+    const checks: Array<{ name: string, status: 'ok' | 'degraded' | 'fail', critical: boolean, detail?: string }> = []
+
+    try {
+      const rows = opsKvCount()
+      checks.push({ name: 'sqlite_operational_store', status: 'ok', critical: true, detail: `${rows} row(s)` })
+    }
+    catch (err) {
+      checks.push({ name: 'sqlite_operational_store', status: 'fail', critical: true, detail: err instanceof Error ? err.message : 'unavailable' })
+    }
+
+    let walBytes = 0
+    try {
+      walBytes = statSync(join(process.cwd(), 'database/stacks.sqlite-wal')).size
+    }
+    catch {
+      walBytes = 0
+    }
+    checks.push({
+      name: 'sqlite_wal_headroom',
+      status: walBytes > 128 * 1024 * 1024 ? 'degraded' : 'ok',
+      critical: false,
+      detail: `${walBytes} bytes`,
+    })
+
+    const weatherCb = weatherCircuitState()
+    checks.push({
+      name: 'weather_upstream',
+      status: weatherCb.state === 'open' ? 'degraded' : 'ok',
+      critical: false,
+      detail: weatherCb.state === 'open' ? 'circuit open (offline fallback active)' : 'closed',
+    })
+
+    const hasFail = checks.some(c => c.status === 'fail')
+    const hasDegraded = checks.some(c => c.status === 'degraded')
+    const status = hasFail ? 'fail' : hasDegraded ? 'degraded' : 'ok'
+
+    return Response.json({
+      ok: !hasFail,
+      status,
+      checkedAt: new Date().toISOString(),
+      checks,
+    }, {
+      status: hasFail ? 503 : 200,
+      headers: {
+        'Cache-Control': 'no-store',
+        'X-Request-Id': requestId,
+      },
+    })
+  },
+})
+
+export default HealthReadyAction

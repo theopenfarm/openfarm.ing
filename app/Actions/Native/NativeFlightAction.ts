@@ -1,4 +1,5 @@
 import { Action } from '@stacksjs/actions'
+import { db } from '@stacksjs/database'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import FarmCapability from '../../Models/FarmCapability'
@@ -8,6 +9,7 @@ import { requiresVisit } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
@@ -18,6 +20,9 @@ export const NativeFlightScheduleAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
     await rateLimit('native-flight-schedule', 30).per('minute')
 
     const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
@@ -88,6 +93,9 @@ export const NativeFlightCancelAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
     await rateLimit('native-flight-cancel', 60).per('minute')
 
     const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
@@ -95,21 +103,28 @@ export const NativeFlightCancelAction = new Action({
       return Response.json({ ok: false, message: 'Sign in required to cancel flights.' }, { status: 401, headers: PRIVATE_JSON })
 
     const ownedIds = await farmIdsFor(Number(farmer.id))
+    if (ownedIds.length === 0)
+      return Response.json({ ok: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
+
     const flightId = holdingId(request.getParam('id') ?? request.get('mission_id'))
     if (flightId === null)
       return Response.json({ ok: false, message: 'Invalid flight id.' }, { status: 422, headers: PRIVATE_JSON })
 
-    const mission = await Mission
-      .where('id', flightId)
-      .whereIn('farm_id', ownedIds)
-      .where('status', 'scheduled')
-      .first()
+    const cancelled = await db.updateTable('missions')
+      .set({
+        status: 'weather_cancelled',
+        cancellation_reason: 'Called off from Open Farming native app.',
+      })
+      .where('id', '=', flightId)
+      .where('farm_id', 'in', ownedIds)
+      .where('status', '=', 'scheduled')
+      .returning(['id'])
+      .executeTakeFirst()
 
-    if (!mission?.id)
+    if (!cancelled)
       return Response.json({ ok: false, message: 'Scheduled flight not found.' }, { status: 404, headers: PRIVATE_JSON })
 
-    await Mission.where('id', Number(mission.id)).update({ status: 'cancelled' } as any)
-    return Response.json({ ok: true, id: Number(mission.id), status: 'cancelled' }, { headers: PRIVATE_JSON })
+    return Response.json({ ok: true, id: flightId, status: 'weather_cancelled' }, { headers: PRIVATE_JSON })
   },
 })
 

@@ -1,0 +1,94 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { farmFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
+import { analyzeAndRecordFlightBlackbox, listFlightBlackboxRecords } from '../../Support/fleet/flight-blackbox'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+
+export const FlightBlackboxListAction = new Action({
+  name: 'FlightBlackboxListAction',
+  description: 'List sealed EASA AMC1 UAS.SPEC.050 post-flight black-box records for an owned holding',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('fleet-blackbox-list', 60).per('minute')
+    const apiKey = resolveApiKeyAccess(request as unknown as { headers?: Headers | null }, 'fleet:read')
+    let farmId: number | null = null
+    let extraHeaders: Record<string, string> = {}
+
+    if (apiKey.matched) {
+      if (!apiKey.valid || !apiKey.farmId)
+        return Response.json({ ok: false, message: apiKey.reason ?? 'Unauthorized API key.' }, { status: apiKey.status ?? 401, headers: { ...PRIVATE_JSON, ...apiKey.quotaHeaders } })
+      farmId = apiKey.farmId
+      extraHeaders = apiKey.quotaHeaders
+    }
+    else {
+      const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+      if (!farmer?.id)
+        return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+      const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id') ?? request.get('farm')))
+      farmId = farm?.id ?? null
+    }
+
+    if (!farmId)
+      return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+
+    return Response.json({ ok: true, data: listFlightBlackboxRecords(farmId) }, { headers: { ...PRIVATE_JSON, ...extraHeaders } })
+  },
+})
+
+export const FlightBlackboxIngestAction = new Action({
+  name: 'FlightBlackboxIngestAction',
+  description: 'Ingest post-flight drone/rover black-box summary, detect hardware anomalies, and seal EASA logbook entry',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    await rateLimit('fleet-blackbox-ingest', 120).per('minute')
+    const apiKey = resolveApiKeyAccess(request as unknown as { headers?: Headers | null }, 'edge:ingest')
+    let farmId: number | null = null
+    let extraHeaders: Record<string, string> = {}
+
+    if (apiKey.matched) {
+      if (!apiKey.valid || !apiKey.farmId)
+        return Response.json({ ok: false, message: apiKey.reason ?? 'Unauthorized API key.' }, { status: apiKey.status ?? 401, headers: { ...PRIVATE_JSON, ...apiKey.quotaHeaders } })
+      farmId = apiKey.farmId
+      extraHeaders = apiKey.quotaHeaders
+    }
+    else {
+      if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+        return sameOriginRejection()
+      const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+      if (!farmer?.id)
+        return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+      const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
+      farmId = farm?.id ?? null
+    }
+
+    if (!farmId)
+      return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+
+    const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+    const serial = String(body.assetSerial ?? request.get('asset_serial') ?? '').trim()
+    if (!serial)
+      return Response.json({ ok: false, message: 'Provide assetSerial.' }, { status: 422, headers: PRIVATE_JSON })
+
+    const record = analyzeAndRecordFlightBlackbox({
+      farmId,
+      assetSerial: serial,
+      missionPurpose: String(body.missionPurpose ?? request.get('mission_purpose') ?? 'scouting'),
+      durationMinutes: Number(body.durationMinutes ?? request.get('duration_minutes') ?? 18),
+      maxCellVoltageSagV: Number(body.maxCellVoltageSagV ?? request.get('max_cell_voltage_sag_v') ?? 0.14),
+      maxMotorTempDeltaC: Number(body.maxMotorTempDeltaC ?? request.get('max_motor_temp_delta_c') ?? 4),
+      rmsVibrationMs2: Number(body.rmsVibrationMs2 ?? request.get('rms_vibration_ms2') ?? 12),
+      rtkFixLossPercent: Number(body.rtkFixLossPercent ?? request.get('rtk_fix_loss_percent') ?? 1),
+      minBatteryReservePercent: Number(body.minBatteryReservePercent ?? request.get('min_battery_reserve_percent') ?? 32),
+    })
+
+    return Response.json({ ok: true, data: record }, { status: 201, headers: { ...PRIVATE_JSON, ...extraHeaders } })
+  },
+})
+
+export default FlightBlackboxListAction

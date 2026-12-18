@@ -1,0 +1,103 @@
+import { statSync } from 'node:fs'
+import { join } from 'node:path'
+import { Action } from '@stacksjs/actions'
+import { weatherCircuitState } from '../../Support/agronomy/weather-provider'
+import { activeApiKeyCount } from '../../Support/integrations/scoped-keys'
+import { activeWebhookCount, webhookFailureCounter } from '../../Support/integrations/webhooks'
+import { getScheduledJobHeartbeats } from '../../Support/notifications/dispatcher'
+import { holdingSseSubscriberCount } from '../../Support/realtime/stream-hub'
+import { opsKvCount } from '../../Support/sqlite-kv'
+
+function sqliteWalBytes(): number {
+  try {
+    return statSync(join(process.cwd(), 'database/stacks.sqlite-wal')).size
+  }
+  catch {
+    return 0
+  }
+}
+
+/**
+ * `GET /api/health/metrics`
+ *
+ * Sanitized OpenMetrics / Prometheus operational health endpoint exposing
+ * process uptime, memory footprint, SSE subscribers, circuit-breaker state,
+ * webhook failures, SQLite WAL size, and scheduled job heartbeats.
+ */
+export default new Action({
+  name: 'HealthMetricsAction',
+  description: 'Return sanitized OpenMetrics health and scheduled job heartbeat telemetry',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const heartbeats = getScheduledJobHeartbeats()
+    const mem = process.memoryUsage()
+    const uptimeSec = Math.round(process.uptime())
+    const sseSubs = holdingSseSubscriberCount()
+    const weatherCb = weatherCircuitState()
+    const webhookFails = webhookFailureCounter()
+    const walBytes = sqliteWalBytes()
+    const apiKeysActive = activeApiKeyCount()
+    const webhooksActive = activeWebhookCount()
+    const kvRows = opsKvCount()
+
+    if (String(request.get('format') ?? '').toLowerCase() === 'json') {
+      return Response.json({
+        ok: true,
+        uptimeSeconds: uptimeSec,
+        rssBytes: mem.rss,
+        heapUsedBytes: mem.heapUsed,
+        sseSubscribers: sseSubs,
+        weatherCircuitOpen: weatherCb.state === 'open',
+        webhookFailuresTotal: webhookFails,
+        sqliteWalBytes: walBytes,
+        apiKeysActive,
+        webhooksActive,
+        sqliteStoreRows: kvRows,
+        jobHeartbeats: heartbeats,
+      }, { headers: { 'Cache-Control': 'no-store' } })
+    }
+
+    const lines = [
+      '# HELP openfarming_uptime_seconds Process uptime in seconds',
+      '# TYPE openfarming_uptime_seconds gauge',
+      `openfarming_uptime_seconds ${uptimeSec}`,
+      '# HELP openfarming_rss_bytes Resident set memory size in bytes',
+      '# TYPE openfarming_rss_bytes gauge',
+      `openfarming_rss_bytes ${mem.rss}`,
+      '# HELP openfarming_sse_subscribers Active authenticated SSE holding streams',
+      '# TYPE openfarming_sse_subscribers gauge',
+      `openfarming_sse_subscribers ${sseSubs}`,
+      '# HELP openfarming_circuit_breaker_open Whether an external dependency circuit breaker is open (1=open, 0=closed)',
+      '# TYPE openfarming_circuit_breaker_open gauge',
+      `openfarming_circuit_breaker_open{dependency="weather"} ${weatherCb.state === 'open' ? 1 : 0}`,
+      '# HELP openfarming_webhook_failures_total Cumulative outbound webhook delivery failures since boot',
+      '# TYPE openfarming_webhook_failures_total counter',
+      `openfarming_webhook_failures_total ${webhookFails}`,
+      '# HELP openfarming_sqlite_wal_bytes Current SQLite WAL file size in bytes',
+      '# TYPE openfarming_sqlite_wal_bytes gauge',
+      `openfarming_sqlite_wal_bytes ${walBytes}`,
+      '# HELP openfarming_api_keys_active Active holding-scoped machine API keys',
+      '# TYPE openfarming_api_keys_active gauge',
+      `openfarming_api_keys_active ${apiKeysActive}`,
+      '# HELP openfarming_webhooks_active Active outbound webhook subscriptions',
+      '# TYPE openfarming_webhooks_active gauge',
+      `openfarming_webhooks_active ${webhooksActive}`,
+      '# HELP openfarming_sqlite_store_rows Persisted operational KV store rows',
+      '# TYPE openfarming_sqlite_store_rows gauge',
+      `openfarming_sqlite_store_rows ${kvRows}`,
+      '# HELP openfarming_job_heartbeat_ok Latest scheduled job status (1=ok, 0=failed)',
+      '# TYPE openfarming_job_heartbeat_ok gauge',
+      ...heartbeats.map(h => `openfarming_job_heartbeat_ok{job="${h.jobName.replace(/[^a-zA-Z0-9_-]/g, '')}"} ${h.status === 'ok' ? 1 : 0}`),
+      '',
+    ]
+
+    return new Response(lines.join('\n'), {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/plain; version=0.0.4; charset=utf-8',
+        'Cache-Control': 'no-store',
+      },
+    })
+  },
+})

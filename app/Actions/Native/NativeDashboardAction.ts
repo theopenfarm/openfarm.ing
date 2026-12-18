@@ -5,6 +5,8 @@ import { fieldReport } from '../../Support/catalog'
 import { features } from '../../Support/content/features'
 import { dashboardFor, detectionsFor, farmIdsFor, fieldsFor, flightsFor } from '../../Support/dashboard'
 import { movesFor } from '../../Support/herding/moves'
+import { securityOverviewFor } from '../../Support/security/incidents'
+import { runSecurityReadinessDrill } from '../../Support/security/resilience'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
@@ -36,16 +38,35 @@ export default new Action({
         ? await Farm.whereIn('id', ownedIds).orderBy('id', 'asc').get()
         : []
 
-      const summary = await dashboardFor(Number(farmer.id))
-      const [fields, flights, detections, capabilities, herdingMoves] = selectedFarmId > 0
+      const summary = await dashboardFor(Number(farmer.id), selectedFarmId)
+      const [fields, flights, detections, capabilities, herdingMoves, security] = selectedFarmId > 0
         ? await Promise.all([
             fieldsFor(selectedFarmId),
             flightsFor(selectedFarmId),
             detectionsFor(selectedFarmId),
             managedCapabilities(selectedFarmId),
             movesFor([selectedFarmId]),
+            securityOverviewFor(selectedFarmId),
           ])
-        : [[], [], [], [], []]
+        : [[], [], [], [], [], null]
+
+      const readinessDrill = security
+        ? runSecurityReadinessDrill({
+            upsBatteryPercent: security.sensors.find(s => s.kind === 'ups_power')?.batteryPercent ?? 100,
+            secondarySimHealthy: security.sensors.every(s => s.status !== 'offline'),
+            outOfBandLorawanHealthy: true,
+            fenceVoltageKv: (() => {
+              const raw = security.sensors.find(s => s.kind === 'fence_energiser')?.lastReading
+              const parsed = raw ? Number.parseFloat(raw) : Number.NaN
+              return Number.isFinite(parsed) ? parsed : null
+            })(),
+            privacyMaskDigestValid: security.zone.zoneDigestSha256.length === 64,
+            soraExpiresAt: security.permit.soraExpiresAt || null,
+            gdprSignageVerified: Boolean(security.permit.gdprSignageVerifiedAt),
+            tpmAttestationValid: !security.sensors.some(s => s.status === 'tampered'),
+            otaSignatureValid: true,
+          })
+        : null
 
       const activeFarm = ownedFarms.find((f: any) => Number(f.id) === selectedFarmId) as any
       const farm = activeFarm
@@ -80,13 +101,15 @@ export default new Action({
         })),
         totals: summary.totals,
         fields: summary.fields.map((field, index) => ({
-          id: fields[index]?.id ?? index + 1,
+          id: fields.find(item => item.name === field.name)?.id ?? fields[index]?.id ?? index + 1,
           ...field,
         })),
         flights,
         detections,
         capabilities,
         herdingMoves,
+        security,
+        readinessDrill,
         fieldReport: report,
       }, { headers: PRIVATE_JSON })
     }

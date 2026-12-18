@@ -1,0 +1,19 @@
+import { Action } from '@stacksjs/actions'
+import { env } from '@stacksjs/env'
+import { buildOpenApi31Spec } from '../../Support/interoperability'
+import { jsonWithEtag } from '../../Support/notifications/dispatcher'
+
+/**
+ * `GET /api/openapi.json`
+ * Live OpenAPI 3.1 specification for FMIS & Agrirouter integrations.
+ */
+export default new Action({
+  name: 'OpenApiAction',
+  description: 'Serve OpenAPI 3.1 specification for Open Farming HTTP endpoints',
+  method: 'GET',
+
+  async handle(request: RequestInstance) {
+    const baseUrl = String(env.APP_URL || 'https://openfarm.ing')
+    return jsonWithEtag(request as unknown as { headers?: Headers | null }, buildOpenApi31Spec(baseUrl))
+  },
+})

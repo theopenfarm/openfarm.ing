@@ -1,9 +1,9 @@
 import { Action } from '@stacksjs/actions'
 import { farmIdsFor } from '../../Support/dashboard'
 import { movesFor } from '../../Support/herding/moves'
-import { userFromRequest } from '../../Support/session'
+import { userFromNativeRequest } from '../../Support/session'
 
-const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie' }
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
 /**
  * `GET /api/herding`
@@ -16,7 +16,7 @@ export default new Action({
   method: 'GET',
 
   async handle(request: RequestInstance) {
-    const farmer = await userFromRequest(request as unknown as { headers: Headers })
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 

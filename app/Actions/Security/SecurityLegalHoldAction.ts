@@ -1,0 +1,45 @@
+import { Action } from '@stacksjs/actions'
+import { rateLimit } from '@stacksjs/router'
+import { farmIdsFor } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
+import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { setIncidentLegalHold } from '../../Support/security/incidents'
+import { userFromNativeRequest } from '../../Support/session'
+
+const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
+
+export default new Action({
+  name: 'SecurityLegalHoldAction',
+  description: 'Lock or release GDPR Legal Hold on a security incident for police or insurer evidence',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+
+    await rateLimit('security-legal-hold', 60).per('minute')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const incidentId = holdingId(request.getParam('id') ?? request.get('incident_id'))
+    if (incidentId === null)
+      return wantsHtml(request) ? seeOther('/dashboard/security?e=hold', request) : Response.json({ ok: false, message: 'Invalid incident ID.' }, { status: 422, headers: PRIVATE_JSON })
+
+    const rawHold = request.get('legal_hold')
+    const legalHold = rawHold !== false && rawHold !== 'false' && rawHold !== '0'
+    const caseRef = String(request.get('case_ref') ?? '')
+
+    const result = await setIncidentLegalHold(ownedIds, incidentId, legalHold, caseRef, Number(farmer.id))
+    if (!result.ok)
+      return wantsHtml(request) ? seeOther('/dashboard/security?e=hold', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/security?ok=${legalHold ? 'locked' : 'unlocked'}`, request)
+
+    return Response.json(result, { headers: PRIVATE_JSON })
+  },
+})
