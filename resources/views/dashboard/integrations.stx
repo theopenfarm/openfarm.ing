@@ -1,0 +1,230 @@
+<script server>
+const nodePath = require('node:path')
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const wh = await import(nodePath.join(process.cwd(), 'app/Support/integrations/webhooks.ts'))
+const keys = await import(nodePath.join(process.cwd(), 'app/Support/integrations/scoped-keys.ts'))
+
+const title = 'Integrations & API Keys - Open Farming'
+const description = 'Manage signed outbound webhooks, scoped machine API keys, live SSE streams, and quiet-hours alert routing.'
+const activeNav = 'account'
+const pagePath = '/dashboard/integrations'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'integrations'
+
+const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
+const farmer = await session.currentUser()
+const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+
+const webhooks = farm ? wh.listWebhooksForFarm(farm.id) : []
+const receipts = farm ? wh.listWebhookReceiptsForFarm(farm.id) : []
+const routing = farm ? wh.getAlertRoutingRule(farm.id) : null
+const apiKeys = farm ? keys.listFarmApiKeys(farm.id) : []
+
+const bannerOk = reqUrl.includes('ok=webhook_created')
+  ? 'Signed HTTPS webhook registered.'
+  : reqUrl.includes('ok=webhook_tested')
+    ? 'Signed test ping recorded.'
+    : reqUrl.includes('ok=webhook_rotated')
+      ? 'Webhook signing secret rotated with dual-signature header.'
+      : reqUrl.includes('ok=webhook_deleted')
+        ? 'Webhook removed.'
+        : reqUrl.includes('ok=key_created')
+          ? 'Scoped machine API key minted.'
+          : reqUrl.includes('ok=key_rotated')
+            ? 'API key rotated with 60-minute overlap grace window.'
+            : reqUrl.includes('ok=key_revoked')
+              ? 'API key revoked.'
+              : reqUrl.includes('ok=routing_saved')
+                ? 'Quiet hours and deputy escalation routing saved.'
+                : ''
+const bannerErr = reqUrl.includes('e=webhook')
+  ? 'Webhook URL rejected. Only public HTTPS destinations are permitted.'
+  : ''
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer && farm)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body">
+        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Integrations &amp; API keys</h1>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
+              {{ farm.name }} · Signed outbound webhooks, scoped edge/FMIS tokens, and live SSE operations stream
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 items-center">
+            <a href="/api-docs" class="console-chip console-chip-link">OpenAPI 3.1 explorer</a>
+            <a href="/api/stream/holding?farm={{ farm.id }}" class="console-chip console-chip-link">Live SSE endpoint</a>
+          </div>
+        </header>
+
+        @if (bannerOk)
+          <p role="status" class="console-banner">{{ bannerOk }}</p>
+        @endif
+        @if (bannerErr)
+          <p role="alert" class="console-banner console-banner-error">{{ bannerErr }}</p>
+        @endif
+
+        <div class="grid gap-4 lg:grid-cols-2 mt-4">
+          <section class="p-4 console-panel">
+            <h2 class="m-0 font-semibold text-[1rem]">Register outbound webhook (HTTPS + HMAC)</h2>
+            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+              Connect a VdS control room, Agrirouter bridge, or FMIS endpoint. Private/loopback IPs are blocked by SSRF policy.
+            </p>
+            <form method="POST" action="/api/integrations/webhooks" class="grid gap-3 mt-3">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>Label</span>
+                <input type="text" name="label" required placeholder="VdS Control Room" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>HTTPS URL</span>
+                <input type="url" name="url" required placeholder="https://alerts.example.de/openfarming" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>Events (comma-separated)</span>
+                <input type="text" name="events" value="incident.escalated,emergency.halt,prescription.ready" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              </label>
+              <button type="submit" class="w-fit btn btn-primary">Add webhook</button>
+            </form>
+
+            @if (webhooks.length > 0)
+              <ul class="m-0 mt-4 p-0 list-none divide-[var(--line-soft)] divide-y">
+                @foreach (webhooks as hook)
+                  <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
+                    <div>
+                      <p class="m-0 font-semibold text-[0.88rem]">{{ hook.label }} (@if (hook.active)active@elsepaused@endif)</p>
+                      <p class="m-0 font-mono text-[0.76rem] text-[var(--text-3)]">{{ hook.url }}</p>
+                    </div>
+                    <div class="flex gap-1.5">
+                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="op" value="ping">
+                        <button type="submit" class="console-chip console-chip-link">Test</button>
+                      </form>
+                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="op" value="rotate">
+                        <button type="submit" class="console-chip console-chip-link">Rotate secret</button>
+                      </form>
+                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="op" value="delete">
+                        <button type="submit" class="console-chip console-chip-link">Delete</button>
+                      </form>
+                    </div>
+                  </li>
+                @endforeach
+              </ul>
+            @endif
+          </section>
+
+          <section class="p-4 console-panel">
+            <h2 class="m-0 font-semibold text-[1rem]">Scoped edge &amp; FMIS API keys</h2>
+            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+              Prefixed SHA-256 hashed keys (`of_live_...`) with least-privilege scopes and 60-minute rotation grace windows.
+            </p>
+            <form method="POST" action="/api/account/api-keys" class="grid gap-3 mt-3">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <input type="hidden" name="op" value="create">
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>Key label</span>
+                <input type="text" name="label" required placeholder="North Barn Solar Dock" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>Scopes</span>
+                <input type="text" name="scopes" value="edge:ingest,security:read,fmis:read" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              </label>
+              <button type="submit" class="w-fit btn btn-primary">Mint scoped key</button>
+            </form>
+
+            @if (apiKeys.length > 0)
+              <ul class="m-0 mt-4 p-0 list-none divide-[var(--line-soft)] divide-y">
+                @foreach (apiKeys as k)
+                  <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
+                    <div>
+                      <p class="m-0 font-semibold text-[0.88rem]">{{ k.label }} <code class="text-[0.78rem]">{{ k.prefix }}...</code></p>
+                      <p class="m-0 text-[0.76rem] text-[var(--text-3)]">{{ k.scopes.join(', ') }} @if (k.revokedAt) · Revoked @endif</p>
+                    </div>
+                    @if (!k.revokedAt)
+                      <div class="flex gap-1.5">
+                        <form method="POST" action="/api/account/api-keys">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="op" value="rotate">
+                          <input type="hidden" name="key_id" value="{{ k.id }}">
+                          <button type="submit" class="console-chip console-chip-link">Rotate</button>
+                        </form>
+                        <form method="POST" action="/api/account/api-keys">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="op" value="revoke">
+                          <input type="hidden" name="key_id" value="{{ k.id }}">
+                          <button type="submit" class="console-chip console-chip-link">Revoke</button>
+                        </form>
+                      </div>
+                    @endif
+                  </li>
+                @endforeach
+              </ul>
+            @endif
+          </section>
+        </div>
+
+        @if (routing)
+          <section class="mt-4 p-4 console-panel">
+            <h2 class="m-0 font-semibold text-[1rem]">Alert routing &amp; quiet hours</h2>
+            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+              Tier 3 critical alerts (fire, intrusion, duress, barn life-support) always bypass quiet hours.
+            </p>
+            <form method="POST" action="/api/integrations/alert-routing" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 mt-3">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>Quiet hours start</span>
+                <input type="text" name="quiet_start" value="{{ routing.quietHoursStart }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>Quiet hours end</span>
+                <input type="text" name="quiet_end" value="{{ routing.quietHoursEnd }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>Deputy escalation contact</span>
+                <input type="text" name="deputy" value="{{ routing.deputyPhoneOrEmail }}" placeholder="+49 170 ... or email" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              </label>
+              <button type="submit" class="btn btn-primary">Save routing</button>
+            </form>
+          </section>
+        @endif
+
+        @if (receipts.length > 0)
+          <section class="mt-4 p-4 console-panel">
+            <h2 class="m-0 font-semibold text-[1rem]">Recent webhook delivery ledger</h2>
+            <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+              @foreach (receipts as rec)
+                <li class="flex flex-wrap gap-2 justify-between py-2">
+                  <span><strong>{{ rec.event }}</strong> ({{ rec.subscriptionId }})</span>
+                  <span class="text-[var(--text-3)]">@if (rec.ok)HTTP {{ rec.status }} OK@elseFailed ({{ rec.error }})@endif · {{ rec.deliveredAt }}</span>
+                </li>
+              @endforeach
+            </ul>
+          </section>
+        @endif
+      </div>
+    </div>
+  </section>
+@else
+  <section class="mx-auto px-4 py-12 max-w-[700px]">
+    <h1>Sign in required</h1>
+    <a href="/login" class="inline-block mt-4 btn btn-primary">Sign in</a>
+  </section>
+@endif
+
+@endsection

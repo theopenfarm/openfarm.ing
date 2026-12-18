@@ -1,0 +1,64 @@
+<script client>
+import type { NativeFleetSummary } from '../openfarm-client'
+import {
+  activeProfile,
+  fetchFarmFleetSummary,
+  flushOfflineMutations,
+  pendingOfflineMutationCount,
+} from '../openfarm-client'
+
+const loading = state(false)
+const summary = state<NativeFleetSummary | null>(null)
+const pendingCount = state(0)
+const statusBanner = state('')
+
+async function refreshFleet() {
+  const profile = activeProfile()
+  if (!profile)
+    return
+  loading.set(true)
+  try {
+    const flushed = await flushOfflineMutations(profile)
+    pendingCount.set(flushed.remaining)
+    const data = await fetchFarmFleetSummary(profile)
+    summary.set(data)
+    statusBanner.set(data ? `${data.airworthyCount} airworthy · ${data.groundedCount} grounded` : 'Could not load fleet status.')
+  }
+  catch {
+    pendingCount.set(pendingOfflineMutationCount())
+    statusBanner.set('Offline: queued actions will flush automatically on reconnect.')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+onMount(() => {
+  void refreshFleet()
+})
+</script>
+
+<section class="p-4 space-y-4">
+  <header class="flex items-center justify-between">
+    <h1 class="font-semibold text-[1.25rem]">Fleet &amp; maintenance</h1>
+    <button type="button" class="px-3 py-1.5 text-[0.82rem] border border-[var(--line)] rounded-[8px]" @click="refreshFleet">
+      @if (loading()) Syncing... @else Sync @endif
+    </button>
+  </header>
+
+  @if (statusBanner())
+    <p class="p-2.5 text-[0.84rem] border border-[var(--line)] rounded-[8px]">{{ statusBanner() }} @if (pendingCount() > 0) · {{ pendingCount() }} queued offline @endif</p>
+  @endif
+
+  <div class="space-y-2.5">
+    @foreach ((summary()?.assets ?? []) as asset)
+      <div class="p-3 border border-[var(--line)] rounded-[10px]">
+        <div class="flex items-center justify-between">
+          <p class="m-0 font-semibold text-[0.92rem]">{{ asset.name }}</p>
+          <span class="font-bold text-[0.76rem]">@if (asset.dispatchPermitted) AIRWORTHY @else GROUNDED @endif</span>
+        </div>
+        <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ asset.serial }} · {{ asset.status }}</p>
+      </div>
+    @endforeach
+  </div>
+</section>

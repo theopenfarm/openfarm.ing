@@ -6,9 +6,12 @@
  * scope in stx, so the value is read from the request path instead when the
  * page has not set one. That keeps the rail honest on a page that forgets.
  */
-const railRawPath = typeof globalThis.requestContext?.url === 'function'
-  ? new URL(globalThis.requestContext.url(), 'https://openfarm.ing').pathname.replace(/^\/(de|nl)(?=\/|$)/, '')
-  : ''
+const railUrlObj = typeof globalThis.requestContext?.url === 'function'
+  ? new URL(globalThis.requestContext.url(), 'https://openfarm.ing')
+  : null
+const railRawPath = railUrlObj ? railUrlObj.pathname.replace(/^\/(de|nl)(?=\/|$)/, '') : ''
+const railFarmParam = railUrlObj ? (railUrlObj.searchParams.get('farm') || '') : ''
+const railFarmSuffix = /^\d+$/.test(railFarmParam) ? `?farm=${railFarmParam}` : ''
 const railFromUrl = railRawPath === '/dashboard'
   ? 'overview'
   : railRawPath.startsWith('/dashboard/')
@@ -20,26 +23,47 @@ const railPath = typeof railActive === 'string' && railActive ? railActive : rai
 </script>
 
 <nav class="console-rail" aria-label="{t:dashboard.sections}">
-  <a href="/dashboard" class="rail-item @if (railPath === 'overview') is-active @endif" @if (railPath === 'overview') aria-current="page" @endif aria-label="{t:dashboard.overview}" title="{t:dashboard.overview}">
+  <a href="/dashboard{{ railFarmSuffix }}" class="rail-item @if (railPath === 'overview') is-active @endif" @if (railPath === 'overview') aria-current="page" @endif aria-label="{t:dashboard.overview}" title="{t:dashboard.overview}">
     <i class="text-[1.15rem] i-hugeicons-dashboard-square-01" aria-hidden="true"></i>
   </a>
-  <a href="/dashboard/capabilities" class="rail-item @if (railPath === 'capabilities') is-active @endif" @if (railPath === 'capabilities') aria-current="page" @endif aria-label="{t:capabilities.title}" title="{t:capabilities.title}">
+  <a href="/dashboard/capabilities{{ railFarmSuffix }}" class="rail-item @if (railPath === 'capabilities') is-active @endif" @if (railPath === 'capabilities') aria-current="page" @endif aria-label="{t:capabilities.title}" title="{t:capabilities.title}">
     <i class="text-[1.15rem] i-hugeicons-drone" aria-hidden="true"></i>
   </a>
-  <a href="/dashboard/flights" class="rail-item @if (railPath === 'flights') is-active @endif" @if (railPath === 'flights') aria-current="page" @endif aria-label="{t:dashboard.flightsTitle}" title="{t:dashboard.flightsTitle}">
+  <a href="/dashboard/flights{{ railFarmSuffix }}" class="rail-item @if (railPath === 'flights') is-active @endif" @if (railPath === 'flights') aria-current="page" @endif aria-label="{t:dashboard.flightsTitle}" title="{t:dashboard.flightsTitle}">
     <i class="text-[1.15rem] i-hugeicons-calendar-03" aria-hidden="true"></i>
   </a>
-  <a href="/dashboard/planning" class="rail-item @if (railPath === 'planning') is-active @endif" @if (railPath === 'planning') aria-current="page" @endif aria-label="{t:dashboard.planning}" title="{t:dashboard.planning}">
+  <a href="/dashboard/planning{{ railFarmSuffix }}" class="rail-item @if (railPath === 'planning') is-active @endif" @if (railPath === 'planning') aria-current="page" @endif aria-label="{t:dashboard.planning}" title="{t:dashboard.planning}">
     <i class="text-[1.15rem] i-hugeicons-maps-square-01" aria-hidden="true"></i>
   </a>
-  <a href="/dashboard/surveys" class="rail-item @if (railPath === 'surveys') is-active @endif" @if (railPath === 'surveys') aria-current="page" @endif aria-label="{t:dashboard.surveys}" title="{t:dashboard.surveys}">
+  <a href="/dashboard/surveys{{ railFarmSuffix }}" class="rail-item @if (railPath === 'surveys') is-active @endif" @if (railPath === 'surveys') aria-current="page" @endif aria-label="{t:dashboard.surveys}" title="{t:dashboard.surveys}">
     <i class="text-[1.15rem] i-hugeicons-folder-open" aria-hidden="true"></i>
   </a>
-  <a href="/dashboard/detections" class="rail-item @if (railPath === 'detections') is-active @endif" @if (railPath === 'detections') aria-current="page" @endif aria-label="{t:dashboard.detections}" title="{t:dashboard.detections}">
+  <a href="/dashboard/detections{{ railFarmSuffix }}" class="rail-item @if (railPath === 'detections') is-active @endif" @if (railPath === 'detections') aria-current="page" @endif aria-label="{t:dashboard.detections}" title="{t:dashboard.detections}">
     <i class="text-[1.15rem] i-hugeicons-search-area" aria-hidden="true"></i>
   </a>
-  <a href="/dashboard/herding" class="rail-item @if (railPath === 'herding') is-active @endif" @if (railPath === 'herding') aria-current="page" @endif aria-label="{t:dashboard.herding}" title="{t:dashboard.herding}">
+  <a href="/dashboard/herding{{ railFarmSuffix }}" class="rail-item @if (railPath === 'herding') is-active @endif" @if (railPath === 'herding') aria-current="page" @endif aria-label="{t:dashboard.herding}" title="{t:dashboard.herding}">
     <i class="text-[1.15rem] i-hugeicons-route-01" aria-hidden="true"></i>
+  </a>
+  <a href="/dashboard/security{{ railFarmSuffix }}" class="rail-item @if (railPath === 'security') is-active @endif" @if (railPath === 'security') aria-current="page" @endif aria-label="{t:dashboard.security}" title="{t:dashboard.security}">
+    <i class="text-[1.15rem] i-hugeicons-shield-01" aria-hidden="true"></i>
+  </a>
+  <a href="/dashboard/sustainability{{ railFarmSuffix }}" class="rail-item @if (railPath === 'sustainability') is-active @endif" @if (railPath === 'sustainability') aria-current="page" @endif aria-label="{t:dashboard.sustainability}" title="{t:dashboard.sustainability}">
+    <i class="text-[1.15rem] i-hugeicons-leaf-01" aria-hidden="true"></i>
+  </a>
+  <a href="/dashboard/fleet{{ railFarmSuffix }}" class="rail-item @if (railPath === 'fleet') is-active @endif" @if (railPath === 'fleet') aria-current="page" @endif aria-label="{t:dashboard.fleet}" title="{t:dashboard.fleet}">
+    <i class="text-[1.15rem] i-hugeicons-wrench-01" aria-hidden="true"></i>
+  </a>
+  <a href="/dashboard/fields{{ railFarmSuffix }}" class="rail-item @if (railPath === 'fields') is-active @endif" @if (railPath === 'fields') aria-current="page" @endif aria-label="{t:dashboard.fields}" title="{t:dashboard.fields}">
+    <i class="text-[1.15rem] i-hugeicons-location-01" aria-hidden="true"></i>
+  </a>
+  <a href="/dashboard/team{{ railFarmSuffix }}" class="rail-item @if (railPath === 'team') is-active @endif" @if (railPath === 'team') aria-current="page" @endif aria-label="{t:dashboard.team}" title="{t:dashboard.team}">
+    <i class="text-[1.15rem] i-hugeicons-user-group" aria-hidden="true"></i>
+  </a>
+  <a href="/dashboard/integrations{{ railFarmSuffix }}" class="rail-item @if (railPath === 'integrations') is-active @endif" @if (railPath === 'integrations') aria-current="page" @endif aria-label="{t:dashboard.integrations}" title="{t:dashboard.integrations}">
+    <i class="text-[1.15rem] i-hugeicons-webhook" aria-hidden="true"></i>
+  </a>
+  <a href="/dashboard/portfolio" class="rail-item @if (railPath === 'portfolio') is-active @endif" @if (railPath === 'portfolio') aria-current="page" @endif aria-label="{t:dashboard.portfolio}" title="{t:dashboard.portfolio}">
+    <i class="text-[1.15rem] i-hugeicons-building-03" aria-hidden="true"></i>
   </a>
   <a href="/field-report" class="rail-item" aria-label="{t:nav.fieldReport}" title="{t:nav.fieldReport}">
     <i class="text-[1.15rem] i-hugeicons-document-validation" aria-hidden="true"></i>

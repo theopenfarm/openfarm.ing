@@ -1,0 +1,53 @@
+<script server>
+const nodePath = require('node:path')
+const interop = await import(nodePath.join(process.cwd(), 'app/Support/interoperability.ts'))
+
+const title = 'OpenAPI 3.1 Explorer - Open Farming'
+const description = 'Interactive reference for Open Farming HTTP endpoints covering catalog, signed ISOXML prescriptions, agronomy science, fleet, herding, security, webhooks, and GDPR.'
+const activeNav = 'docs'
+const pagePath = '/api-docs'
+const ogCard = 'field-report'
+
+const spec = interop.buildOpenApi31Spec('https://openfarm.ing')
+const endpoints = Object.entries(spec.paths || {}).flatMap(([path, methods]) =>
+  Object.entries(methods || {}).map(([method, meta]) => ({
+    method: method.toUpperCase(),
+    path,
+    summary: String(meta?.summary ?? ''),
+  })),
+)
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+<section class="mx-auto px-4 py-10 max-w-[1140px]">
+  <div class="flex flex-wrap gap-3 items-end justify-between">
+    <div>
+      <p class="m-0 font-semibold text-[0.78rem] text-[var(--accent)] tracking-wider uppercase">OpenAPI 3.1.0</p>
+      <h1 class="mt-1 text-[1.9rem] sm:text-[2.3rem]">Open Farming API explorer</h1>
+      <p class="mt-2 max-w-[66ch] text-[var(--text-2)]">
+        {{ endpoints.length }} documented HTTP operations served straight from the live OpenAPI schema.
+      </p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <a href="/api/openapi.json" class="btn btn-primary">Download openapi.json</a>
+      <a href="/api/field-report" class="console-chip console-chip-link">Try /api/field-report</a>
+    </div>
+  </div>
+
+  <div class="overflow-hidden mt-6 console-panel">
+    <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
+      @foreach (endpoints as ep)
+        <li class="flex flex-wrap gap-3 items-center justify-between px-4 py-3">
+          <div class="flex flex-wrap gap-2.5 items-center min-w-0">
+            <span class="px-2 py-0.5 font-bold font-mono text-[0.72rem] text-[var(--accent)] bg-[var(--accent-wash)] rounded-[var(--r-sm)]">{{ ep.method }}</span>
+            <code class="break-all font-mono text-[0.86rem]">{{ ep.path }}</code>
+          </div>
+          <span class="text-[0.82rem] text-[var(--text-2)]">{{ ep.summary }}</span>
+        </li>
+      @endforeach
+    </ul>
+  </div>
+</section>
+@endsection

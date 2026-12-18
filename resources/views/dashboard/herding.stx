@@ -3,6 +3,8 @@ const nodePath = require('node:path')
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const moves = await import(nodePath.join(process.cwd(), 'app/Support/herding/moves.ts'))
+const phiRei = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/phi-rei-lockout.ts'))
+const vetMod = await import(nodePath.join(process.cwd(), 'app/Support/herding/veterinary-withdrawal.ts'))
 const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
 
 const title = 'Herding - Open Farming'
@@ -13,13 +15,22 @@ const ogCard = 'account'
 const pageNoIndex = true
 const railActive = 'herding'
 
+const herdUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(herdUrl)
 const farmer = await session.currentUser()
-const farm = farmer ? await board.farmFor(Number(farmer.id)) : null
+const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
 
 // `movesFor` lapses any authorisation whose window has closed before it reads,
 // so this page can never show a move as authorised hours after the fact.
 const all = farm ? await moves.movesFor(farm.id) : []
 const fields = farm ? await board.fieldsFor(farm.id) : []
+const nowMs = Date.now()
+const activeGrazingLocks = farm
+  ? phiRei.listFieldSprayLockouts(farm.id).filter(l => Date.parse(l.grazingExpiresAt) > nowMs)
+  : []
+const activeVetWithdrawals = farm
+  ? vetMod.listVeterinaryTreatments(farm.id).filter(v => Date.parse(v.milkClearedAt) > nowMs || Date.parse(v.meatClearedAt) > nowMs)
+  : []
 
 let mobs = []
 let advisories = []
@@ -65,7 +76,6 @@ if (farm) {
 const waiting = all.filter(move => move.status === 'planned' || move.status === 'authorised')
 const flying = all.filter(move => move.status === 'flying')
 const history = all.filter(move => !['planned', 'authorised', 'flying'].includes(move.status))
-const herdUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const herdOk = herdUrl.includes('ok=planned')
   ? 'Move proposed. Review the corridor and limits below before authorising.'
   : herdUrl.includes('ok=authorised')
@@ -116,6 +126,16 @@ const herdErr = herdUrl.includes('e=birthing')
         @endif
         @if (herdErr)
           <p role="alert" class="console-banner console-banner-error">{{ herdErr }}</p>
+        @endif
+        @if (activeGrazingLocks.length > 0)
+          <p role="status" class="console-banner console-banner-error">
+            Active spray REI/grazing lockout on {{ activeGrazingLocks.length }} parcel(s). Preflight automatically blocks herding onto locked paddocks.
+          </p>
+        @endif
+        @if (activeVetWithdrawals.length > 0)
+          <p role="status" class="console-banner">
+            Active TAMG veterinary withdrawal lock on {{ activeVetWithdrawals.length }} herd treatment(s). Dairy bulk-tank pickup and slaughter dispatch stay gated until clearance.
+          </p>
         @endif
 
         @if (advisories.length > 0)
@@ -290,7 +310,10 @@ const herdErr = herdUrl.includes('e=birthing')
                       <td class="telemetry">{{ move.outcome.peakReceivedSplDb }} dB</td>
                       <td class="telemetry">{{ move.outcome.peakAltitudeM }} m</td>
                       <td class="telemetry">{{ move.outcome.easeOffs }}</td>
-                      <td class="telemetry">{{ move.outcome.stragglers }}</td>
+                      <td class="telemetry">
+                        {{ move.outcome.stragglers }}
+                        <a href="/api/herding/{{ move.id }}/welfare-report" class="ml-2 text-[0.76rem] text-[var(--accent)]">Audit JSON</a>
+                      </td>
                     </tr>
                   @endforeach
                 </tbody>

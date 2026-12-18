@@ -1,0 +1,124 @@
+<script server>
+const nodePath = require('node:path')
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const team = await import(nodePath.join(process.cwd(), 'app/Support/team/access.ts'))
+
+const title = 'Team & Delegation - Open Farming'
+const description = 'Manage family co-managers, crop agronomists, seasonal contractors, and night-watch operators with time-bounded role access.'
+const activeNav = 'account'
+const pagePath = '/dashboard/team'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'team'
+
+const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
+const farmer = await session.currentUser()
+const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const grants = farm ? team.listTeamGrants(farm.id) : []
+
+const bannerOk = reqUrl.includes('ok=granted')
+  ? 'Team role grant issued.'
+  : reqUrl.includes('ok=revoked')
+    ? 'Team member access revoked.'
+    : ''
+const bannerErr = reqUrl.includes('e=grant') ? 'Provide a valid email address and role.' : ''
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer && farm)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body">
+        <header class="console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Team &amp; delegation</h1>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
+              {{ farm.name }} · Least-privilege roles for co-managers, agronomists, Maschinenring contractors, and night watch
+            </p>
+          </div>
+        </header>
+
+        @if (bannerOk)
+          <p role="status" class="console-banner">{{ bannerOk }}</p>
+        @endif
+        @if (bannerErr)
+          <p role="alert" class="console-banner console-banner-error">{{ bannerErr }}</p>
+        @endif
+
+        <section class="mt-4 p-4 console-panel">
+          <h2 class="m-0 font-semibold text-[1rem]">Grant scoped access</h2>
+          <form method="POST" action="/api/team/grants" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-5 mt-3">
+            <input type="hidden" name="farm_id" value="{{ farm.id }}">
+            <label class="grid gap-1 text-[0.82rem]">
+              <span>Name</span>
+              <input type="text" name="display_name" required placeholder="Lukas Weber" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+            </label>
+            <label class="grid gap-1 text-[0.82rem]">
+              <span>Email</span>
+              <input type="email" name="email" required placeholder="lukas@lohnunternehmen.de" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+            </label>
+            <label class="grid gap-1 text-[0.82rem]">
+              <span>Role</span>
+              <select name="role" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <option value="co_manager">Co-manager (full ops)</option>
+                <option value="agronomist">Agronomist (prescriptions &amp; triage)</option>
+                <option value="contractor">Contractor (flights &amp; ISOXML)</option>
+                <option value="night_watch">Night watch (security &amp; halt)</option>
+              </select>
+            </label>
+            <label class="grid gap-1 text-[0.82rem]">
+              <span>Valid days (0 = ongoing)</span>
+              <input type="number" min="0" max="365" name="valid_days" value="14" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+            </label>
+            <button type="submit" class="btn btn-primary">Grant access</button>
+          </form>
+        </section>
+
+        <section class="mt-4 p-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Active &amp; historical grants</h2>
+            <span class="console-panel-meta">{{ grants.length }}</span>
+          </div>
+          @if (grants.length > 0)
+            <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
+              @foreach (grants as grant)
+                <li class="flex flex-wrap gap-3 items-center justify-between py-3">
+                  <div>
+                    <p class="m-0 font-semibold text-[0.92rem]">{{ grant.displayName }} ({{ grant.email }})</p>
+                    <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
+                      Role: {{ grant.role }}
+                      @if (grant.expiresAt) · Expires {{ grant.expiresAt }} @endif
+                      @if (grant.revokedAt) · Revoked @endif
+                    </p>
+                  </div>
+                  @if (!grant.revokedAt)
+                    <form method="POST" action="/api/team/grants/{{ grant.id }}/revoke">
+                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                      <button type="submit" class="console-chip console-chip-link">Revoke</button>
+                    </form>
+                  @endif
+                </li>
+              @endforeach
+            </ul>
+          @else
+            <p class="mt-2 text-[0.85rem] text-[var(--text-3)]">Only the holding owner currently has access. Add a co-manager, crop advisor, or seasonal contractor above.</p>
+          @endif
+        </section>
+      </div>
+    </div>
+  </section>
+@else
+  <section class="mx-auto px-4 py-12 max-w-[700px]">
+    <h1>Sign in required</h1>
+    <a href="/login" class="inline-block mt-4 btn btn-primary">Sign in</a>
+  </section>
+@endif
+
+@endsection

@@ -13,7 +13,9 @@ const pageNoIndex = true
 const railActive = 'flights'
 
 const farmer = await session.currentUser()
-const farm = farmer ? await board.farmFor(Number(farmer.id)) : null
+const flUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(flUrl)
+const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
 
 const flights = farm ? await board.flightsFor(farm.id) : []
 const fields = farm ? await board.fieldsFor(farm.id) : []
@@ -22,7 +24,6 @@ const capabilities = catalog.capabilityOptions()
 // Scheduled first: what is coming is the part a farmer can still change.
 const upcoming = flights.filter(flight => flight.status === 'scheduled')
 const flown = flights.filter(flight => flight.status !== 'scheduled')
-const flUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const flOk = flUrl.includes('ok=scheduled')
   ? '{t:flights.okScheduled}'
   : flUrl.includes('ok=already')
@@ -51,11 +52,12 @@ const flErr = flUrl.includes('e=approval')
       @include('dashboard-rail.stx')
 
       <div class="console-body">
-        <header class="console-head">
+        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.flightsTitle}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ upcoming.length }} {t:flights.scheduled} · {{ flown.length }} {t:flights.flown}</p>
           </div>
+          <a href="/api/calendar/holding.ics" class="capability-button">Subscribe .ics calendar</a>
         </header>
 
         @if (flOk)

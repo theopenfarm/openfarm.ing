@@ -1,0 +1,73 @@
+<script client>
+import type { NativeMorningBriefing } from '../openfarm-client'
+import {
+  activeProfile,
+  fetchGroundedMorningBriefing,
+  requestFeuerwehrEmergencyPass,
+} from '../openfarm-client'
+
+const loading = state(false)
+const briefing = state<NativeMorningBriefing | null>(null)
+const banner = state('')
+
+async function refreshBriefing() {
+  const profile = activeProfile()
+  if (!profile)
+    return
+  loading.set(true)
+  try {
+    const data = await fetchGroundedMorningBriefing(profile)
+    briefing.set(data)
+    banner.set(data ? data.summary : 'Could not load holding morning briefing.')
+  }
+  catch {
+    banner.set('Offline: reconnect to refresh live safety gates.')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+async function issueFeuerwehrPass() {
+  const profile = activeProfile()
+  if (!profile)
+    return
+  const pass = await requestFeuerwehrEmergencyPass(profile)
+  banner.set(pass?.url ? `Feuerwehr 4h pass issued: ${pass.url}` : 'Could not generate emergency pass.')
+}
+
+onMount(() => {
+  void refreshBriefing()
+})
+</script>
+
+<section class="p-4 space-y-4">
+  <header class="flex gap-2 items-center justify-between">
+    <h1 class="font-semibold text-[1.25rem]">Morning Briefing</h1>
+    <div class="flex gap-2">
+      <button type="button" class="px-3 py-1.5 text-[0.8rem] border border-[var(--line)] rounded-[8px]" @click="refreshBriefing">
+        @if (loading()) Loading... @else Refresh @endif
+      </button>
+      <button type="button" class="px-3 py-1.5 font-semibold text-[0.8rem] text-white bg-[#b45309] rounded-[8px]" @click="issueFeuerwehrPass">
+        Feuerwehr Pass
+      </button>
+    </div>
+  </header>
+
+  @if (banner())
+    <p class="p-2.5 text-[0.84rem] border border-[var(--line)] rounded-[8px]">{{ banner() }}</p>
+  @endif
+
+  <div class="space-y-2.5">
+    @foreach ((briefing()?.items ?? []) as item)
+      <article class="p-3 border border-[var(--line)] rounded-[10px]">
+        <div class="flex gap-2 items-center justify-between">
+          <p class="m-0 font-semibold text-[0.9rem]">{{ item.headline }}</p>
+          <span class="font-mono text-[0.72rem] uppercase">{{ item.severity }}</span>
+        </div>
+        <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-2)]">{{ item.recommendation }}</p>
+        <p class="m-0 mt-1 font-mono text-[0.72rem] text-[var(--text-3)]">{{ item.citation }}</p>
+      </article>
+    @endforeach
+  </div>
+</section>

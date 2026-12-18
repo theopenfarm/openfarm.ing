@@ -7,12 +7,27 @@ const activeNav = 'features'
 const pagePath = '/features'
 
 const groups = await catalog.displayFeatureGroups()
-
 const total = groups.reduce((n, g) => n + g.items.length, 0)
 const description = `${total} autonomous agricultural capabilities: drone scouting, targeted treatment, automated herding, perimeter security and non-lethal protection.`
+
+const groupPhotos = {
+  detect: { src: '/images/photos/wildlife-dawn-meadow.jpg', alt: '{t:photos.wildlifeMeadowAlt}' },
+  act: { src: '/images/photos/tractor-prescription-cab.jpg', alt: '{t:photos.tractorCabAlt}' },
+  operate: { src: '/images/photos/dock-field-sunrise.jpg', alt: '{t:photos.dockSunriseAlt}' },
+}
+
+const groupsWithPhoto = groups.map((g, index) => ({
+  ...g,
+  photo: groupPhotos[g.key] || groupPhotos.detect,
+  eager: index === 0,
+}))
 </script>
 
 @layout('layouts/site')
+
+@push('head')
+  <link rel="preload" as="image" href="/images/photos/wildlife-dawn-meadow.jpg" fetchpriority="high">
+@endpush
 
 @section('content')
 
@@ -23,14 +38,30 @@ const description = `${total} autonomous agricultural capabilities: drone scouti
   <p class="mt-5 max-w-[62ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">
     {t:featuresPage.ledeBefore} {{ total }} {t:featuresPage.ledeAfter}
   </p>
+
+  <nav aria-label="{t:nav.capabilities}" class="flex flex-wrap gap-2.5 mt-7">
+    @foreach (groupsWithPhoto as g)
+      <a href="#group-{{ g.key }}" class="inline-flex gap-2 items-center px-3.5 py-2 font-semibold no-underline text-[0.86rem] bg-[var(--panel)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors">
+        <span>{{ g.label }}</span>
+        <span class="text-[0.76rem] text-[var(--text-3)] telemetry">{{ g.items.length }}</span>
+      </a>
+    @endforeach
+  </nav>
 </section>
 
-@foreach (groups as group)
-  <section class="py-14 md:py-16 border-[var(--line)] border-t reveal">
+@foreach (groupsWithPhoto as group)
+  <section id="group-{{ group.key }}" class="py-14 md:py-16 border-[var(--line)] border-t reveal">
     <div class="mx-auto px-5 max-w-[1240px]">
-      <div class="grid gap-8 lg:gap-14 lg:grid-cols-[16rem_1fr]">
+      <div class="grid gap-8 lg:gap-14 lg:grid-cols-[18rem_1fr]">
         <div class="lg:sticky lg:top-24 lg:self-start">
-          <h2 class="text-[1.6rem]">{{ group.label }}</h2>
+          <div class="photo-frame">
+            @if (group.eager)
+              <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="1344" height="756" fetchpriority="high" decoding="async" class="aspect-[16/10] object-cover w-full">
+            @else
+              <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+            @endif
+          </div>
+          <h2 class="mt-5 text-[1.6rem]">{{ group.label }}</h2>
           <p class="mt-2 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{{ group.blurb }}</p>
           <p class="mt-4 text-[0.78rem] text-[var(--text-3)] telemetry">{{ group.items.length }} {t:featuresPage.countUnit}</p>
         </div>
@@ -38,7 +69,7 @@ const description = `${total} autonomous agricultural capabilities: drone scouti
         <ul class="grid gap-4 sm:grid-cols-2 m-0 p-0 list-none">
           @foreach (group.items as item)
             <li>
-              <a href="/features/{{ item.slug }}" class="block p-6 h-full no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors">
+              <a href="/features/{{ item.slug }}" class="block p-6 h-full no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
                 <h3 class="text-[1.1rem]">{{ item.name }}</h3>
                 <p class="mt-1 font-semibold text-[0.85rem] text-[var(--accent)]">{{ item.tagline }}</p>
                 <p class="mt-2.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">{{ item.summary }}</p>

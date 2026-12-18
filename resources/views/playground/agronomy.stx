@@ -1,0 +1,340 @@
+<script server>
+const title = 'Precision Agronomy Lab - Open Farming'
+const description = 'Interactive calculator for Delta-T spray drift, Bienenschutzverordnung bee safety, orchard frost inversion mixing, soil compaction, and off-grid solar dock autonomy.'
+const activeNav = 'playground'
+const pagePath = '/playground/agronomy'
+const ogCard = 'field-report'
+</script>
+
+<script client>
+const airTemp = state(18)
+const humidity = state(58)
+const beeClass = state<'B1' | 'B2' | 'B4'>('B2')
+const flowering = state(true)
+const localHour = state(14)
+const axleLoadT = state(9)
+const rain72hMm = state(28)
+const dockSoc = state(68)
+const sunHours48h = state(5)
+const cards = state<Array<{ label: string, value: string, detail: string, tone: 'ok' | 'warn' | 'neutral' }>>([])
+const errorText = state('')
+const busy = state(false)
+
+async function runAssessment() {
+  busy.set(true)
+  errorText.set('')
+  try {
+    const [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes, briefRes] = await Promise.all([
+      fetch('/api/agronomy/weather-window', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+          airTempC: Number(airTemp()),
+          relativeHumidityPercent: Number(humidity()),
+          beeClass: beeClass(),
+          cropFloweringOrHoneydew: flowering(),
+          localHour24: Number(localHour()),
+        }),
+      }).then(r => r.json()),
+      fetch('/api/agronomy/assess', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+          compaction: {
+            rainfallLast72hMm: Number(rain72hMm()),
+            topsoilMoisturePercent: 34,
+            clayPercent: 28,
+            machineryAxleLoadTonnes: Number(axleLoadT()),
+          },
+          frost: {
+            airTempAt1_5mC: Number(airTemp()) <= 4 ? Number(airTemp()) : 0.4,
+            inversionTempAt15mC: Number(airTemp()) <= 4 ? Number(airTemp()) + 3.0 : 3.2,
+            dewPointC: -1.0,
+            windSpeedMs: 0.7,
+            cloudCoverOctas: 1,
+          },
+        }),
+      }).then(r => r.json()),
+      fetch('/api/fleet/dock-energy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+          currentSocPercent: Number(dockSoc()),
+          expectedSunHoursNext48h: Number(sunHours48h()),
+          ambientTempC: Number(airTemp()),
+        }),
+      }).then(r => r.json()),
+      fetch('/api/agronomy/disease-risk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+          crop: 'winter_wheat',
+          bbchStage: flowering() ? 65 : 37,
+          avgTempC: Number(airTemp()),
+          relativeHumidityPercent: Number(humidity()),
+          rainfall48hMm: Math.round(Number(rain72hMm()) * 0.65),
+          leafWetnessHours48h: Number(humidity()) >= 75 ? 18 : 6,
+        }),
+      }).then(r => r.json()),
+      fetch('/api/agronomy/gross-margin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ crop: 'Winter wheat', hectares: 120 }),
+      }).then(r => r.json()),
+      fetch('/api/agronomy/gap-subsidy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+          arableHectares: 120,
+          nonProductiveStripHectares: 4,
+          diverseCropRotationEligible: true,
+          chemicalFreeArableHectares: 25,
+        }),
+      }).then(r => r.json()),
+      fetch('/api/agronomy/water-balance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+          crop: 'potato',
+          bbchStage: 55,
+          tMinC: Math.max(2, Number(airTemp()) - 6),
+          tMaxC: Number(airTemp()) + 5,
+          effectiveRainfallMm7d: Number(rain72hMm()),
+        }),
+      }).then(r => r.json()),
+      fetch('/api/agronomy/soil-lab', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ soilTexture: 'loam', ph: 6.0, p2o5MgPer100g: 14, k2oMgPer100g: 16, mgMgPer100g: 8 }),
+      }).then(r => r.json()),
+      fetch('/api/agronomy/spectral', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ fieldName: 'North Wheat', red: 0.06, redEdge: 0.21, nir: 0.44, previousNdvi: 0.78 }),
+      }).then(r => r.json()),
+      fetch('/api/herding/thermal-welfare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ species: 'dairy_cattle', ambientTempC: Number(airTemp()), relativeHumidityPct: Number(humidity()), solarLoad: 'partly_cloudy' }),
+      }).then(r => r.json()),
+      fetch('/api/agronomy/briefing', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ ambientTempC: Number(airTemp()), relativeHumidityPct: Number(humidity()) }),
+      }).then(r => r.json()),
+    ])
+
+    const beeAllowed = Boolean(wRes?.data?.beeProtection?.allowed)
+    const trafScore = Number(aRes?.data?.compaction?.trafficabilityScore ?? 0)
+    const dock48 = Number(dRes?.data?.projected48hSocPercent ?? 0)
+
+    cards.set([
+      {
+        label: 'Delta-T spray drift',
+        value: `${wRes?.data?.deltaT?.deltaTC ?? '-'} C (${wRes?.data?.deltaT?.band ?? '-'})`,
+        detail: String(wRes?.data?.deltaT?.advisory ?? ''),
+        tone: wRes?.data?.deltaT?.band === 'ideal' ? 'ok' : 'warn',
+      },
+      {
+        label: `BienSchV (${beeClass()})`,
+        value: beeAllowed ? 'Permitted' : 'Blocked',
+        detail: String(wRes?.data?.beeProtection?.reason ?? ''),
+        tone: beeAllowed ? 'ok' : 'warn',
+      },
+      {
+        label: 'Soil trafficability',
+        value: `${trafScore} / 100`,
+        detail: String(aRes?.data?.compaction?.advisory ?? ''),
+        tone: trafScore >= 60 ? 'ok' : 'warn',
+      },
+      {
+        label: 'Solar dock 48h SoC',
+        value: `${dock48}% (${dRes?.data?.status ?? '-'})`,
+        detail: 'Projected battery reserve across the next two days of flight windows.',
+        tone: dock48 >= 40 ? 'ok' : 'warn',
+      },
+      {
+        label: 'Disease pressure',
+        value: `${disRes?.data?.overallRisk ?? '-'} (${disRes?.data?.pathogens?.[0]?.score0To100 ?? '-'}/100)`,
+        detail: `Primary pathogen model: ${disRes?.data?.pathogens?.[0]?.pathogen ?? 'winter wheat'}.`,
+        tone: disRes?.data?.overallRisk === 'low' ? 'ok' : 'warn',
+      },
+      {
+        label: 'Livestock THI welfare',
+        value: `${thiRes?.data?.thi ?? '-'} (${thiRes?.data?.band ?? '-'})`,
+        detail: String(thiRes?.data?.recommendedWindow ?? ''),
+        tone: thiRes?.data?.band === 'comfort' ? 'ok' : 'warn',
+      },
+      {
+        label: 'FAO-56 water balance',
+        value: `ET0 ${wbRes?.data?.et0MmPerDay ?? '-'} mm/d`,
+        detail: String(wbRes?.data?.advisory ?? ''),
+        tone: 'neutral',
+      },
+      {
+        label: 'VDLUFA soil lab',
+        value: `P ${soilRes?.data?.classes?.p2o5 ?? '-'} / K ${soilRes?.data?.classes?.k2o ?? '-'} / Mg ${soilRes?.data?.classes?.mg ?? '-'}`,
+        detail: `Recommended maintenance lime: ${soilRes?.data?.caoLimeKgHa ?? 0} kg/ha CaO.`,
+        tone: 'neutral',
+      },
+      {
+        label: 'Spectral pass (NDVI / NDRE)',
+        value: `${specRes?.data?.zones?.[0]?.ndvi ?? '-'} / ${specRes?.data?.zones?.[0]?.ndre ?? '-'}`,
+        detail: `Scouting priority: ${specRes?.data?.zones?.[0]?.scoutingPriority ?? '-'}.`,
+        tone: 'neutral',
+      },
+      {
+        label: 'Gross margin (120 ha)',
+        value: `+EUR ${gmRes?.data?.marginGainEurHa ?? '-'}/ha`,
+        detail: `+EUR ${gmRes?.data?.totalHoldingGainEur ?? '-'} holding gain plus EUR ${gapRes?.data?.totalEstimatedAnnualEur ?? '-'}/yr CAP eco-schemes.`,
+        tone: 'ok',
+      },
+      {
+        label: 'Morning field briefing',
+        value: 'Live synthesis',
+        detail: String(briefRes?.data?.summary ?? '-'),
+        tone: 'neutral',
+      },
+    ])
+  }
+  catch {
+    errorText.set('Could not reach the agronomy assessment API. Please try again.')
+  }
+  finally {
+    busy.set(false)
+  }
+}
+
+onMount(() => {
+  runAssessment()
+})
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+<section class="mx-auto pb-16 pt-12 px-5 md:pt-16 max-w-[1240px]">
+  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+    <div>
+      <span class="chip">Deterministic field science engine</span>
+      <h1 class="mt-4 max-w-[24ch] leading-[1.07] text-[2rem] sm:text-[2.5rem] lg:text-[2.9rem]">
+        Precision agronomy and spray compliance lab
+      </h1>
+      <p class="mt-4 max-w-[62ch] leading-relaxed text-[1.04rem] text-[var(--text-2)]">
+        Test the live rules governing every flight window: Delta-T spray drift, German
+        Bienenschutzverordnung (B1, B2, B4) bee protection, subsoil axle-load compaction,
+        disease pressure, and off-grid solar dock autonomy.
+      </p>
+    </div>
+
+    <figure class="m-0">
+      <div class="shadow-[var(--shadow)] photo-frame">
+        <img
+          src="/images/photos/orchard-frost-dawn.jpg"
+          alt="{t:photos.orchardFrostAlt}"
+          width="1344"
+          height="756"
+          fetchpriority="high"
+          decoding="async"
+          class="aspect-[16/10] object-cover w-full"
+        >
+      </div>
+    </figure>
+  </div>
+
+  <div class="grid gap-6 lg:grid-cols-[22rem_1fr] lg:items-start mt-10">
+    <!-- Left column: field inputs -->
+    <div class="space-y-5">
+      <div class="p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+        <h2 class="text-[1.05rem]">Spray microclimate and bees</h2>
+        <div class="grid gap-3.5 mt-4 text-[0.86rem]">
+          <label class="grid gap-1.5">
+            <span class="font-semibold">Air temperature (C)</span>
+            <input type="number" :value="airTemp()" @input="airTemp.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+          </label>
+          <label class="grid gap-1.5">
+            <span class="font-semibold">Relative humidity (%)</span>
+            <input type="number" min="10" max="100" :value="humidity()" @input="humidity.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+          </label>
+          <label class="grid gap-1.5">
+            <span class="font-semibold">BienSchV bee class</span>
+            <select :value="beeClass()" @change="beeClass.set($event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+              <option value="B1">B1 (bee-hazardous)</option>
+              <option value="B2">B2 (evening after bee flight)</option>
+              <option value="B4">B4 (non-hazardous to bees)</option>
+            </select>
+          </label>
+          <label class="flex gap-2.5 items-center pt-1">
+            <input type="checkbox" :checked="flowering()" @change="flowering.set(Boolean($event.target.checked))">
+            <span>Flowering crop or weeds present</span>
+          </label>
+          <label class="grid gap-1.5">
+            <span class="font-semibold">Local hour (0-23)</span>
+            <input type="number" min="0" max="23" :value="localHour()" @input="localHour.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+          </label>
+        </div>
+      </div>
+
+      <div class="p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+        <h2 class="text-[1.05rem]">Soil compaction and solar dock</h2>
+        <div class="grid gap-3.5 mt-4 text-[0.86rem]">
+          <label class="grid gap-1.5">
+            <span class="font-semibold">72h rainfall (mm)</span>
+            <input type="number" min="0" :value="rain72hMm()" @input="rain72hMm.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+          </label>
+          <label class="grid gap-1.5">
+            <span class="font-semibold">Tractor axle load (tonnes)</span>
+            <input type="number" min="1" max="20" :value="axleLoadT()" @input="axleLoadT.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+          </label>
+          <label class="grid gap-1.5">
+            <span class="font-semibold">Off-grid dock SoC (%)</span>
+            <input type="number" min="5" max="100" :value="dockSoc()" @input="dockSoc.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+          </label>
+          <label class="grid gap-1.5">
+            <span class="font-semibold">Expected sun hours (next 48h)</span>
+            <input type="number" min="0" max="32" :value="sunHours48h()" @input="sunHours48h.set(Number($event.target.value))" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+          </label>
+          <button type="button" class="mt-2 w-full btn btn-primary" :disabled="busy()" @click="runAssessment()">
+            @if (busy()) Running models... @else Run live assessment @endif
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right column: structured live verdicts -->
+    <div class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
+      <div class="flex flex-wrap gap-3 items-baseline justify-between mb-5">
+        <h2 class="text-[1.2rem]">Live deterministic verdicts</h2>
+        <span class="text-[0.78rem] text-[var(--text-3)] telemetry">11 agronomy &amp; fleet endpoints</span>
+      </div>
+
+      @if (errorText())
+        <p role="alert" class="p-4 text-[0.9rem] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{{ errorText() }}</p>
+      @elseif (cards().length === 0)
+        <p class="p-5 text-[0.9rem] text-[var(--text-2)] bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[10px]">
+          Calculating Delta-T, BienSchV bee safety, compaction, disease pressure, and dock reserve...
+        </p>
+      @else
+        <div class="verdict-grid">
+          @foreach (cards() as card)
+            <article class="verdict-card {{ card.tone === 'ok' ? 'verdict-card-ok' : (card.tone === 'warn' ? 'verdict-card-warn' : '') }}">
+              <p class="verdict-card-label">{{ card.label }}</p>
+              <p class="telemetry verdict-card-value">{{ card.value }}</p>
+              <p class="verdict-card-detail">{{ card.detail }}</p>
+            </article>
+          @endforeach
+        </div>
+      @endif
+
+      <div class="flex flex-wrap gap-3 items-center justify-between mt-7 pt-5 border-[var(--line-soft)] border-t">
+        <span class="text-[0.84rem] text-[var(--text-3)]">Explore the other deterministic simulators:</span>
+        <div class="flex flex-wrap gap-2">
+          <a href="/playground/herding" class="btn btn-ghost">{t:nav.playground}</a>
+          <a href="/playground/security" class="btn btn-ghost">{t:nav.securityPlayground}</a>
+          <a href="/api-docs" class="btn btn-ghost">OpenAPI 3.1</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+@endsection

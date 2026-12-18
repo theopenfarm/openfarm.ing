@@ -1,0 +1,247 @@
+<script server>
+const nodePath = require('node:path')
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
+
+const title = 'Fields & Herds - Open Farming'
+const description = 'Manage field parcels, import IACS/InVeKoS GeoJSON or KML boundaries, and configure livestock herds.'
+const activeNav = 'account'
+const pagePath = '/dashboard/fields'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'fields'
+
+const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
+const farmer = await session.currentUser()
+const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const fields = farm ? await board.fieldsFor(farm.id) : []
+
+let herds = []
+if (farm) {
+  try {
+    const rows = await Herd.where('farm_id', farm.id).orderBy('name').get()
+    herds = rows.map(row => ({
+      id: Number(row.id),
+      name: String(row.name ?? ''),
+      species: String(row.species ?? 'cattle'),
+      headCount: Number(row.head_count ?? 0),
+      profile: String(row.pressure_profile ?? 'standard'),
+      birthing: Boolean(row.birthing_active),
+      breedingMale: Boolean(row.has_breeding_male),
+    }))
+  }
+  catch {
+    herds = []
+  }
+}
+
+const bannerOk = reqUrl.includes('ok=field_created')
+  ? 'Field parcel created.'
+  : reqUrl.includes('ok=field_updated')
+    ? 'Field parcel updated.'
+    : reqUrl.includes('ok=geo_imported')
+      ? 'Parcel polygon(s) imported with geodesic hectares and normalized map bounds.'
+      : reqUrl.includes('ok=herd_created')
+        ? 'Livestock herd registered.'
+        : reqUrl.includes('ok=herd_updated')
+          ? 'Herd welfare settings updated.'
+          : ''
+
+const bannerErr = reqUrl.includes('e=geo')
+  ? 'Could not import boundary. Check that your GeoJSON or KML polygon is valid and non-self-intersecting.'
+  : reqUrl.includes('e=invalid')
+    ? 'Provide a field name and positive hectares.'
+    : reqUrl.includes('e=herd')
+      ? 'Provide a herd name and positive head count.'
+      : ''
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer && farm)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body">
+        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Fields &amp; herds</h1>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
+              {{ farm.name }} · {{ fields.length }} parcel(s) · {{ herds.length }} herd(s)
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 items-center">
+            <a href="/api/herding/register-export?farm={{ farm.id }}&format=csv" class="console-chip console-chip-link">
+              <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>
+              HI-Tier / VVVO pasture CSV
+            </a>
+          </div>
+        </header>
+
+        @if (bannerOk)
+          <p role="status" class="console-banner">{{ bannerOk }}</p>
+        @endif
+        @if (bannerErr)
+          <p role="alert" class="console-banner console-banner-error">{{ bannerErr }}</p>
+        @endif
+
+        <div class="grid gap-4 lg:grid-cols-2 mt-4">
+          <section class="p-4 console-panel">
+            <h2 class="m-0 font-semibold text-[1rem]">Add field parcel</h2>
+            <form method="POST" action="/api/dashboard/fields" class="grid gap-3 mt-3">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <div class="grid gap-3 sm:grid-cols-2">
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>Parcel name</span>
+                  <input type="text" name="name" required placeholder="Schlag Nord 4" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>Crop</span>
+                  <input type="text" name="crop" value="Winter wheat" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+              </div>
+              <div class="grid gap-3 sm:grid-cols-3">
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>Hectares</span>
+                  <input type="number" step="0.1" min="0.1" name="hectares" required value="18.5" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>Latitude (WGS84)</span>
+                  <input type="number" step="0.0001" name="latitude" placeholder="48.6210" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>Longitude (WGS84)</span>
+                  <input type="number" step="0.0001" name="longitude" placeholder="12.1840" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+              </div>
+              <button type="submit" class="w-fit btn btn-primary">Create field</button>
+            </form>
+          </section>
+
+          <section class="p-4 console-panel">
+            <h2 class="m-0 font-semibold text-[1rem]">Import IACS / InVeKoS GeoJSON or KML</h2>
+            <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+              Paste a polygon exported from FIONA, ELAN, iBALIS, or QGIS. Open Farming validates non-self-intersection and computes geodesic hectares automatically.
+            </p>
+            <form method="POST" action="/api/dashboard/fields/import-geo" class="grid gap-3 mt-2">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <div class="grid gap-3 sm:grid-cols-2">
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>Default parcel name</span>
+                  <input type="text" name="name" value="InVeKoS Parcel" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>Crop</span>
+                  <input type="text" name="crop" value="Winter wheat" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                </label>
+              </div>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>GeoJSON or KML</span>
+                <textarea name="geometry" rows="3" required placeholder='{"type":"Polygon","coordinates":[[[10.0,52.6],[10.004,52.6],[10.004,52.603],[10.0,52.603],[10.0,52.6]]]}' class="px-3 py-2 font-mono text-[0.78rem] bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]"></textarea>
+              </label>
+              <button type="submit" class="w-fit btn btn-primary">Import boundary</button>
+            </form>
+          </section>
+        </div>
+
+        <section class="mt-4 p-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Active parcels</h2>
+            <span class="console-panel-meta">{{ fields.length }}</span>
+          </div>
+          @if (fields.length > 0)
+            <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
+              @foreach (fields as field)
+                <li class="flex flex-wrap gap-3 items-center justify-between py-3">
+                  <div>
+                    <p class="m-0 font-semibold text-[0.92rem]">{{ field.name }}</p>
+                    <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ field.hectares }} ha · {{ field.status }}</p>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <form method="POST" action="/api/wildlife/rescue-links">
+                      <input type="hidden" name="field_id" value="{{ field.id }}">
+                      <button type="submit" class="console-chip console-chip-link">
+                        <i class="mr-1 i-hugeicons-share-08" aria-hidden="true"></i>
+                        Kitzrettung rescue link
+                      </button>
+                    </form>
+                    <a href="/api/prescriptions/{{ field.id }}/isoxml?format=xml" class="console-chip console-chip-link">
+                      <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>
+                      Signed ISOXML
+                    </a>
+                  </div>
+                </li>
+              @endforeach
+            </ul>
+          @else
+            <p class="mt-2 text-[0.85rem] text-[var(--text-3)]">No parcels recorded yet. Add one above or paste an InVeKoS GeoJSON polygon.</p>
+          @endif
+        </section>
+
+        <section class="mt-4 p-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Livestock herds &amp; calving/lambing guard</h2>
+            <span class="console-panel-meta">{{ herds.length }}</span>
+          </div>
+
+          <form method="POST" action="/api/dashboard/herds" class="grid gap-3 items-end sm:grid-cols-4 mt-3 pb-3 border-[var(--line-soft)] border-b">
+            <input type="hidden" name="farm_id" value="{{ farm.id }}">
+            <label class="grid gap-1 text-[0.82rem]">
+              <span>Herd name</span>
+              <input type="text" name="name" required placeholder="West Flock" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+            </label>
+            <label class="grid gap-1 text-[0.82rem]">
+              <span>Species</span>
+              <select name="species" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <option value="cattle">Cattle</option>
+                <option value="sheep">Sheep</option>
+                <option value="goats">Goats</option>
+                <option value="horses">Horses</option>
+              </select>
+            </label>
+            <label class="grid gap-1 text-[0.82rem]">
+              <span>Head count</span>
+              <input type="number" min="1" name="head_count" required value="40" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+            </label>
+            <button type="submit" class="btn btn-primary">Register herd</button>
+          </form>
+
+          @if (herds.length > 0)
+            <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
+              @foreach (herds as herd)
+                <li class="flex flex-wrap gap-3 items-center justify-between py-3">
+                  <div>
+                    <p class="m-0 font-semibold text-[0.92rem]">{{ herd.name }}</p>
+                    <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
+                      {{ herd.species }} · {{ herd.headCount }} head · Profile: {{ herd.profile }}
+                      @if (herd.birthing) · Birthing protection ON @endif
+                    </p>
+                  </div>
+                  <form method="POST" action="/api/dashboard/herds/{{ herd.id }}">
+                    <input type="hidden" name="birthing_active" value="@if (herd.birthing)0@else1@endif">
+                    <button type="submit" class="console-chip console-chip-link">
+                      @if (herd.birthing) Clear birthing lock @else Enable birthing lock @endif
+                    </button>
+                  </form>
+                </li>
+              @endforeach
+            </ul>
+          @endif
+        </section>
+      </div>
+    </div>
+  </section>
+@else
+  <section class="mx-auto px-4 py-12 max-w-[700px]">
+    <h1>Sign in required</h1>
+    <p class="mt-2 text-[var(--text-2)]">Sign in to manage fields, parcel imports, and herds for your holding.</p>
+    <a href="/login" class="inline-block mt-4 btn btn-primary">Sign in</a>
+  </section>
+@endif
+
+@endsection

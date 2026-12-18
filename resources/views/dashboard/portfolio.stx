@@ -1,0 +1,125 @@
+<script server>
+const nodePath = require('node:path')
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
+
+const title = 'Cooperative Portfolio - Open Farming'
+const description = 'Multi-holding operational rollup across all owned and delegated holdings.'
+const activeNav = 'account'
+const pagePath = '/dashboard/portfolio'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'portfolio'
+
+const farmer = await session.currentUser()
+const holdings = farmer ? await board.accessibleFarmsFor(Number(farmer.id), farmer.email) : []
+
+const portfolioRows = []
+for (const h of holdings) {
+  const [fields, detections, overview] = await Promise.all([
+    board.fieldsFor(h.id),
+    board.detectionsFor(h.id),
+    sec.securityOverviewFor(h.id),
+  ])
+  portfolioRows.push({
+    id: h.id,
+    name: h.name,
+    region: h.region || '-',
+    role: h.role,
+    accessVia: h.accessVia,
+    hectares: h.hectares || fields.reduce((a, f) => a + Number(f.hectares ?? 0), 0),
+    fieldCount: fields.length,
+    openDetections: detections.filter(d => d.status === 'open').length,
+    securityMode: overview.mode,
+    openIncidents: overview.metrics.openIncidents,
+    sensorsOnline: overview.metrics.sensorsOnline,
+    sensorsTotal: overview.metrics.sensorsTotal,
+  })
+}
+
+const totalHa = Math.round(portfolioRows.reduce((a, r) => a + Number(r.hectares ?? 0), 0) * 10) / 10
+const totalOpenIncidents = portfolioRows.reduce((a, r) => a + r.openIncidents, 0)
+const totalOpenDetections = portfolioRows.reduce((a, r) => a + r.openDetections, 0)
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body">
+        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Cooperative &amp; multi-holding portfolio</h1>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
+              {{ portfolioRows.length }} accessible holding(s) · {{ totalHa }} ha total · {{ totalOpenDetections }} open detections · {{ totalOpenIncidents }} open security incident(s)
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <a href="/api/portfolio/summary" class="console-chip console-chip-link">JSON rollup</a>
+            <a href="/api/compliance/signed-bundle" class="console-chip console-chip-link">Signed Ed25519 audit bundle</a>
+          </div>
+        </header>
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Holdings overview</h2>
+            <span class="console-panel-meta">{{ portfolioRows.length }}</span>
+          </div>
+          @if (portfolioRows.length > 0)
+            <div class="console-table-wrap">
+              <table class="console-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Holding</th>
+                    <th scope="col">Access role</th>
+                    <th scope="col">Parcels / ha</th>
+                    <th scope="col">Open detections</th>
+                    <th scope="col">Security mode</th>
+                    <th scope="col">Sensors / Incidents</th>
+                    <th scope="col">Open</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @foreach (portfolioRows as row)
+                    <tr>
+                      <td>
+                        <strong>{{ row.name }}</strong>
+                        <span class="block text-[0.76rem] text-[var(--text-3)]">{{ row.region }}</span>
+                      </td>
+                      <td>{{ row.role }} ({{ row.accessVia }})</td>
+                      <td class="telemetry">{{ row.fieldCount }} / {{ row.hectares }} ha</td>
+                      <td class="telemetry">{{ row.openDetections }}</td>
+                      <td>{{ row.securityMode }}</td>
+                      <td class="telemetry">{{ row.sensorsOnline }}/{{ row.sensorsTotal }} · {{ row.openIncidents }} open</td>
+                      <td>
+                        <div class="flex gap-1.5">
+                          <a href="/dashboard?farm={{ row.id }}" class="console-chip console-chip-link">Overview</a>
+                          <a href="/dashboard/security?farm={{ row.id }}" class="console-chip console-chip-link">Security</a>
+                        </div>
+                      </td>
+                    </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            </div>
+          @else
+            <p class="p-4 text-[0.88rem] text-[var(--text-3)]">No holdings linked yet. Create your first holding from the Overview dashboard.</p>
+          @endif
+        </section>
+      </div>
+    </div>
+  </section>
+@else
+  <section class="mx-auto px-4 py-12 max-w-[700px]">
+    <h1>Sign in required</h1>
+    <a href="/login" class="inline-block mt-4 btn btn-primary">Sign in</a>
+  </section>
+@endif
+
+@endsection

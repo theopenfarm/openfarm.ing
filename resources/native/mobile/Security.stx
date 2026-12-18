@@ -1,0 +1,78 @@
+<script client>
+import type { FarmSecurityOverview } from '../openfarm-client'
+import {
+  activeProfile,
+  fetchFarmSecurity,
+  loadCachedIslandSnapshot,
+  setFarmSecurityMode,
+  triggerFleetEmergencyHalt,
+} from '../openfarm-client'
+
+const loading = state(false)
+const statusBanner = state('')
+const security = state<FarmSecurityOverview | null>(null)
+const offlineSnapshot = state<Record<string, unknown> | null>(null)
+
+async function refreshSecurity() {
+  const profile = activeProfile()
+  if (!profile)
+    return
+  loading.set(true)
+  try {
+    const res = await fetchFarmSecurity(profile)
+    if (res) {
+      security.set(res)
+      statusBanner.set(`Mode: ${res.mode} · ${res.metrics.openIncidents} open incident(s)`)
+    }
+  }
+  catch {
+    offlineSnapshot.set(loadCachedIslandSnapshot())
+    statusBanner.set('Offline Island Mode cache active.')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+async function switchMode(mode: string) {
+  const profile = activeProfile()
+  if (!profile)
+    return
+  const ok = await setFarmSecurityMode(profile, mode)
+  statusBanner.set(ok ? `Security mode updated to ${mode}.` : 'Could not update security mode.')
+  if (ok)
+    await refreshSecurity()
+}
+
+async function emergencyHalt() {
+  const profile = activeProfile()
+  if (!profile)
+    return
+  const ok = await triggerFleetEmergencyHalt(profile, 'Triggered from iOS Open Farming app.')
+  statusBanner.set(ok ? 'Fleet Emergency Halt issued across holding.' : 'Emergency Halt request failed.')
+}
+
+onMount(() => {
+  void refreshSecurity()
+})
+</script>
+
+<section class="p-4 space-y-4">
+  <header class="flex items-center justify-between">
+    <h1 class="font-semibold text-[1.25rem]">Property security</h1>
+    <button type="button" class="px-3 py-1.5 font-semibold text-[0.82rem] text-white bg-[#991b1b] rounded-[8px]" @click="emergencyHalt">
+      Emergency Halt
+    </button>
+  </header>
+
+  @if (statusBanner())
+    <p class="p-2.5 text-[0.84rem] border border-[var(--line)] rounded-[8px]">{{ statusBanner() }}</p>
+  @endif
+
+  <div class="grid gap-2 grid-cols-2">
+    <button type="button" class="p-2.5 text-[0.82rem] border border-[var(--line)] rounded-[8px]" @click="switchMode('night_armed')">Night armed</button>
+    <button type="button" class="p-2.5 text-[0.82rem] border border-[var(--line)] rounded-[8px]" @click="switchMode('working_day')">Working day</button>
+    <button type="button" class="p-2.5 text-[0.82rem] border border-[var(--line)] rounded-[8px]" @click="switchMode('lambing_calving')">Lambing quiet</button>
+    <button type="button" class="p-2.5 text-[0.82rem] border border-[var(--line)] rounded-[8px]" @click="switchMode('away_holiday')">Away holiday</button>
+  </div>
+</section>

@@ -1,23 +1,26 @@
 <script server>
+const nodePath = require('node:path')
+const sus = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/sustainability.ts'))
+
 const title = 'Pricing - Open Farming'
 const description = 'Priced by the hectare and the flight, not by the aircraft. Three ways to buy: a single field, a season calendar, or a fleet across many holdings.'
 const activeNav = 'pricing'
 const pagePath = '/pricing'
 
-// Deliberately no numbers. A per-hectare rate depends on block size, travel,
-// which capabilities are booked and how many flights the season needs, and a
-// figure printed here would be wrong for almost everyone reading it. What is
-// stated instead is exactly what each tier includes and what drives the price.
+const roiHa = Number((typeof query === 'object' && query && query.ha) || 240)
+const roiSpend = Number((typeof query === 'object' && query && query.spend) || 140)
+const roi = sus.calculateAgronomicRoi({ hectares: roiHa, annualInputSpendEurHa: roiSpend })
+
 const tiers = [
   {
     name: '{t:pricing.tier1.name}',
     line: '{t:pricing.tier1.line}',
     who: '{t:pricing.tier1.who}',
     includes: [
-      'One scouting flight on one block',
-      'A report with problem areas and recommendations',
-      'A machine ready prescription where the capability produces one',
-      'A walkthrough of the findings with an agronomist',
+      '{t:pricing.tier1.inc1}',
+      '{t:pricing.tier1.inc2}',
+      '{t:pricing.tier1.inc3}',
+      '{t:pricing.tier1.inc4}',
     ],
     note: '{t:pricing.tier1.note}',
     cta: '{t:pricing.tier1.cta}',
@@ -28,11 +31,11 @@ const tiers = [
     line: '{t:pricing.tier2.line}',
     who: '{t:pricing.tier2.who}',
     includes: [
-      'A calendar per field, set from the crop and adjusted as the season moves',
-      'Every capability your rotation needs, not a fixed bundle',
-      'Reports within 24 hours of each flight',
-      'Weather cancellations rescheduled and reported with the reason',
-      'End of season review with the year\'s records',
+      '{t:pricing.tier2.inc1}',
+      '{t:pricing.tier2.inc2}',
+      '{t:pricing.tier2.inc3}',
+      '{t:pricing.tier2.inc4}',
+      '{t:pricing.tier2.inc5}',
     ],
     note: '{t:pricing.tier2.note}',
     cta: '{t:pricing.tier2.cta}',
@@ -43,11 +46,11 @@ const tiers = [
     line: '{t:pricing.tier3.line}',
     who: '{t:pricing.tier3.who}',
     includes: [
-      'Charging docks placed to cover your blocks within a battery',
-      'Daily scheduled coverage rather than routes driven by travel time',
-      'Every holding measured the same way, so comparison means something',
-      'Reporting that rolls up from field to holding to enterprise',
-      'A named operations contact',
+      '{t:pricing.tier3.inc1}',
+      '{t:pricing.tier3.inc2}',
+      '{t:pricing.tier3.inc3}',
+      '{t:pricing.tier3.inc4}',
+      '{t:pricing.tier3.inc5}',
     ],
     note: '{t:pricing.tier3.note}',
     cta: '{t:pricing.tier3.cta}',
@@ -56,33 +59,96 @@ const tiers = [
 ]
 
 const drivers = [
-  { label: 'Block size', text: 'A 60 hectare block is cheaper per hectare than six 10 hectare blocks, because most of the cost is in getting set up and in the air.' },
-  { label: 'Travel', text: 'Distance from the nearest dock or depot. Fleet stations exist to take this out of the price entirely.' },
-  { label: 'Capabilities booked', text: 'A thermal irrigation flight and an RGB weed scan are different aircraft configurations and different processing.' },
-  { label: 'Flights per season', text: 'A weekly disease cadence through the risk window costs more than two mapping flights a year, and is worth more on the crops that need it.' },
+  { label: '{t:pricing.driver1Label}', text: '{t:pricing.driver1Text}' },
+  { label: '{t:pricing.driver2Label}', text: '{t:pricing.driver2Text}' },
+  { label: '{t:pricing.driver3Label}', text: '{t:pricing.driver3Text}' },
+  { label: '{t:pricing.driver4Label}', text: '{t:pricing.driver4Text}' },
 ]
+
+const pricingSchemaJson = JSON.stringify([
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    'name': 'Open Farming Autonomous Drone Scouting',
+    'provider': { '@type': 'Organization', 'name': 'Open Farming', 'url': 'https://openfarm.ing' },
+    'description': description,
+    'hasOfferCatalog': {
+      '@type': 'OfferCatalog',
+      'name': 'Scouting and fleet plans',
+      'itemListElement': [
+        { '@type': 'Offer', 'name': 'Single field', 'description': 'One scouting flight on one block with report, prescription map, and agronomist walkthrough. Quoted per block with no ongoing commitment.' },
+        { '@type': 'Offer', 'name': 'Season calendar', 'description': 'Per-field flight schedule tailored to your crop rotation with 24-hour reporting, weather rescheduling, and end-of-season review. Quoted per hectare per season.' },
+        { '@type': 'Offer', 'name': 'Fleet', 'description': 'Docked autonomous aircraft across cooperatives, estates, and contractor portfolios with daily coverage and roll-up reporting. Quoted per station plus per hectare.' },
+      ],
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    'mainEntity': [
+      { '@type': 'Question', 'name': 'Do we have to buy a drone?', 'acceptedAnswer': { '@type': 'Answer', 'text': 'No. The aircraft, pilots, registration and insurance are ours, so hardware earns its keep across every farm we fly rather than sitting in one shed.' } },
+      { '@type': 'Question', 'name': 'What if the season is a washout?', 'acceptedAnswer': { '@type': 'Answer', 'text': 'Cancelled flights are not billed and are rescheduled where the window allows. If a window closes entirely, the calendar and the invoice both shrink.' } },
+      { '@type': 'Question', 'name': 'Who owns the imagery?', 'acceptedAnswer': { '@type': 'Answer', 'text': 'You do. It is exportable at any point in full resolution along with every derived layer and every record.' } },
+      { '@type': 'Question', 'name': 'Can our contractor use the maps?', 'acceptedAnswer': { '@type': 'Answer', 'text': 'Yes. Prescriptions export in standard terminal formats including ISOXML and shapefiles, and contractors can be given access to the fields they work.' } },
+    ],
+  },
+])
 </script>
 
 @layout('layouts/site')
 
+@push('head')
+  <link rel="preload" as="image" href="/images/photos/dock-field-sunrise.jpg" fetchpriority="high">
+  <script type="application/ld+json">{!! pricingSchemaJson !!}</script>
+@endpush
+
 @section('content')
 
-<section class="mx-auto pb-10 pt-14 px-5 md:pt-20 max-w-[1240px]">
-  <span class="chip">{t:home.comingSoonChip}</span>
-  <h1 class="mt-4 max-w-[20ch] leading-[1.07] text-[2.1rem] sm:text-[2.6rem] lg:text-[3rem]">
-    {t:pricing.title}
-  </h1>
-  <p class="mt-5 max-w-[60ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">
-    {t:pricing.lede}
-  </p>
+<section class="mx-auto pb-12 pt-14 px-5 md:pt-20 max-w-[1240px]">
+  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.08fr_1fr] lg:items-center">
+    <div>
+      <h1 class="max-w-[18ch] leading-[1.07] text-[2.1rem] sm:text-[2.6rem] lg:text-[3rem]">
+        {t:pricing.title}
+      </h1>
+      <p class="mt-5 max-w-[54ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">
+        {t:pricing.lede}
+      </p>
+      <div class="flex flex-wrap gap-3 mt-7">
+        <a href="/contact" class="btn btn-primary">{t:cta.book}</a>
+        <a href="#roi-calculator" class="btn btn-ghost">{t:pricing.estimateCta}</a>
+      </div>
+    </div>
+
+    <figure class="m-0">
+      <div class="shadow-[var(--shadow)] photo-frame">
+        <img
+          src="/images/photos/dock-field-sunrise.jpg"
+          alt="{t:photos.dockSunriseAlt}"
+          width="1344"
+          height="756"
+          fetchpriority="high"
+          decoding="async"
+          class="aspect-[16/10] object-cover w-full"
+        >
+      </div>
+      <figcaption class="mt-2.5 text-[0.8rem] text-[var(--text-3)]">
+        {t:photos.dockSunriseCaption}
+      </figcaption>
+    </figure>
+  </div>
 </section>
 
-<section class="mx-auto pb-14 px-5 max-w-[1240px]">
-  <div class="grid gap-4 items-stretch lg:grid-cols-3">
+<section class="mx-auto pb-16 px-5 max-w-[1240px]">
+  <div class="grid gap-5 items-stretch lg:grid-cols-3">
     @foreach (tiers as tier)
-      <article class="rounded-[10px] border p-7 h-full flex flex-col {{ tier.featured ? 'border-[var(--accent)] bg-[var(--panel)]' : 'border-[var(--line)] bg-[var(--panel-2)]' }}">
-        <h2 class="text-[1.35rem]">{{ tier.name }}</h2>
-        <p class="mt-1 font-semibold text-[0.9rem] text-[var(--accent)]">{{ tier.line }}</p>
+      <article class="rounded-[10px] border p-7 h-full flex flex-col {{ tier.featured ? 'tier-featured' : 'border-[var(--line)] bg-[var(--panel-2)]' }}">
+        <div class="flex gap-3 items-baseline justify-between">
+          <h2 class="text-[1.35rem]">{{ tier.name }}</h2>
+          @if (tier.featured)
+            <span class="text-[var(--accent)] border-[var(--accent)] chip">{t:pricing.recommended}</span>
+          @endif
+        </div>
+        <p class="mt-1.5 font-semibold text-[0.9rem] text-[var(--accent)]">{{ tier.line }}</p>
         <p class="mt-3 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{{ tier.who }}</p>
 
         <ul class="flex-1 mt-6 p-0 space-y-2.5 list-none">
@@ -114,6 +180,33 @@ const drivers = [
         </li>
       @endforeach
     </ul>
+  </div>
+</section>
+
+<section id="roi-calculator" class="mx-auto px-5 py-16 max-w-[1240px] reveal" aria-label="{t:pricing.roiTitle}">
+  <div class="p-6 md:p-8 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
+    <h2 class="text-[1.5rem] md:text-[1.8rem]">{t:pricing.roiTitle}</h2>
+    <p class="mt-2 max-w-[64ch] text-[0.94rem] text-[var(--text-2)]">
+      {t:pricing.roiLede}
+    </p>
+    <form method="GET" action="/pricing#roi-calculator" class="mt-5 flight-form">
+      <label class="flight-field">
+        <span class="flight-label">{t:pricing.roiHaLabel}</span>
+        <input type="number" name="ha" value="{{ roiHa }}" min="10" max="20000" class="flight-input telemetry">
+      </label>
+      <label class="flight-field">
+        <span class="flight-label">{t:pricing.roiSpendLabel}</span>
+        <input type="number" name="spend" value="{{ roiSpend }}" min="30" max="1000" class="flight-input telemetry">
+      </label>
+      <button type="submit" class="flight-submit">{t:pricing.roiSubmit}</button>
+    </form>
+    <dl class="mt-6 herd-envelope">
+      <div><dt>{t:pricing.roiSavings}</dt><dd class="text-[var(--accent)] telemetry">EUR {{ roi.annualInputSavingsEur }}</dd></div>
+      <div><dt>{t:pricing.roiTotalBenefit}</dt><dd class="telemetry">EUR {{ roi.totalAnnualBenefitEur }}</dd></div>
+      <div><dt>{t:pricing.roiDockPayback}</dt><dd class="telemetry">{{ roi.ownedDockPaybackMonths }} mo</dd></div>
+      <div><dt>{t:pricing.roiRoverPayback}</dt><dd class="telemetry">{{ roi.ofr1RoverPaybackMonths }} mo</dd></div>
+      <div><dt>{t:pricing.roiRecommended}</dt><dd class="telemetry">{{ roi.recommendedTier }}</dd></div>
+    </dl>
   </div>
 </section>
 

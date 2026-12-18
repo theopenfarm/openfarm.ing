@@ -12,8 +12,10 @@ const ogCard = 'account'
 const pageNoIndex = true
 const railActive = 'capabilities'
 
+const capUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(capUrl)
 const farmer = await session.currentUser()
-const farm = farmer ? await board.farmFor(Number(farmer.id)) : null
+const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
 
 // The catalog leads: every capability the site sells appears here, whether or
 // not this holding has taken it. A dashboard that listed only what was already
@@ -23,7 +25,6 @@ const running = caps.activeCount(groups)
 const offered = caps.offeredCount(groups)
 
 const fields = farm ? await board.fieldsFor(farm.id) : []
-const capUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const capOk = capUrl.includes('ok=active')
   ? '{t:capabilities.okActive}'
   : capUrl.includes('ok=requested')

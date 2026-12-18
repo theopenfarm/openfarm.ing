@@ -7,15 +7,12 @@ const description = 'Open Farming is coming soon. Register your holding, crop an
 const activeNav = 'contact'
 const pagePath = '/contact'
 
-// The segment select is built from the catalog so the options stay in step
-// with the use cases, and the reply can be specific rather than generic.
 const useCases = await catalog.displayUseCases()
 
 const requestUrl = (typeof requestContext !== 'undefined' && requestContext.url) ? requestContext.url() : ''
 const reason = requestUrl.includes('e=name')
   ? 'name'
   : (requestUrl.includes('e=email') ? 'email' : (requestUrl.includes('e=error') ? 'error' : ''))
-
 </script>
 
 @layout('layouts/site')
@@ -23,21 +20,20 @@ const reason = requestUrl.includes('e=name')
 @section('content')
 
 <section class="mx-auto pb-20 pt-14 px-5 md:pt-20 max-w-[1240px]">
-  <div class="grid gap-12 lg:gap-16 lg:grid-cols-[1fr_1.05fr]">
+  <div class="grid gap-12 lg:gap-16 lg:grid-cols-[1fr_1.05fr] lg:items-start">
     <div>
-      <span class="chip">{t:home.comingSoonChip}</span>
-      <h1 class="mt-4 max-w-[16ch] leading-[1.07] text-[2.1rem] sm:text-[2.5rem] lg:text-[2.9rem]">{t:contact.title}</h1>
+      <h1 class="max-w-[16ch] leading-[1.07] text-[2.1rem] sm:text-[2.5rem] lg:text-[2.9rem]">{t:contact.title}</h1>
       <p class="mt-5 max-w-[48ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">
         {t:contact.lede}
       </p>
 
-      <ol class="mt-9 p-0 list-none border-[var(--line)] border-l-2">
-        <li class="relative pb-7 pl-7">
+      <ol class="mt-8 p-0 list-none border-[var(--line)] border-l-2">
+        <li class="relative pb-6 pl-7">
           <span class="absolute left-[-0.4rem] top-[0.4rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
           <p class="font-semibold text-[0.97rem]">{t:contact.step1}</p>
           <p class="mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:contact.step1Body}</p>
         </li>
-        <li class="relative pb-7 pl-7">
+        <li class="relative pb-6 pl-7">
           <span class="absolute left-[-0.4rem] top-[0.4rem] h-3 w-3 bg-[var(--accent)] rounded-[6px]"></span>
           <p class="font-semibold text-[0.97rem]">{t:contact.step2}</p>
           <p class="mt-1 leading-relaxed text-[0.92rem] text-[var(--text-2)]">{t:contact.step2Body}</p>
@@ -49,14 +45,29 @@ const reason = requestUrl.includes('e=name')
         </li>
       </ol>
 
-      <p class="mt-10 max-w-[44ch] leading-relaxed text-[0.9rem] text-[var(--text-2)]">
+      <figure class="m-0 mt-9">
+        <div class="photo-frame">
+          <img
+            src="/images/photos/dock-field-sunrise.jpg"
+            alt="{t:photos.dockSunriseAlt}"
+            width="1344"
+            height="756"
+            loading="lazy"
+            decoding="async"
+            class="aspect-[16/9] object-cover w-full"
+          >
+        </div>
+        <figcaption class="mt-2.5 text-[0.8rem] text-[var(--text-3)]">
+          {t:photos.dockSunriseCaption}
+        </figcaption>
+      </figure>
+
+      <p class="mt-7 max-w-[44ch] leading-relaxed text-[0.9rem] text-[var(--text-2)]">
         {t:contact.writeInstead} <a href="mailto:hello@openfarm.ing" class="font-semibold text-[var(--accent)]">hello@openfarm.ing</a>
       </p>
     </div>
 
-    <div class="p-7 md:p-9 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-      <!-- Server rendered, so the form exists without JavaScript and for a
-          crawler. `action`/`method` make the no-JS path a real submit. -->
+    <div class="p-7 md:p-9 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
       @if (reason === 'name')
         <p class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorName}</p>
       @endif
@@ -125,6 +136,5 @@ const reason = requestUrl.includes('e=name')
     </div>
   </div>
 </section>
-
 
 @endsection

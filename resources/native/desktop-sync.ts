@@ -58,10 +58,14 @@ export function readCraftStorage(key: string): string | null {
 export function writeCraftStorage(key: string, value: string): void {
   try {
     const craft = craftHandle()
-    if (typeof craft?.storage?.setSync === 'function')
+    if (typeof craft?.storage?.setSync === 'function') {
       craft.storage.setSync(key, value)
-    else if (typeof craft?.storage?.set === 'function')
+      return
+    }
+    if (typeof craft?.storage?.set === 'function') {
       craft.storage.set(key, value)
+      return
+    }
     if (typeof localStorage !== 'undefined')
       localStorage.setItem(key, value)
   }

@@ -42,29 +42,27 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
 @section('content')
 
 <!-- Hero: asymmetric split. The headline argues, the map proves. -->
-<section class="mx-auto pb-16 pt-14 px-5 md:pb-24 md:pt-20 max-w-[1240px]">
-  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-center">
+<section class="mx-auto pb-14 pt-12 px-5 md:pb-20 md:pt-16 max-w-[1240px]">
+  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.04fr_1fr] lg:items-center">
     <div id="waitlist">
       <span class="chip enter" style="--i:0">{t:home.comingSoonChip}</span>
-      <!-- The break is forced from `sm` up so the two sentences sit on two
-          lines. Below that the column is too narrow for either sentence to
-          fit anyway, so it wraps naturally instead of breaking twice. -->
-      <h1 class="mt-4 leading-[1.08] text-[1.95rem] sm:text-[2.5rem] lg:text-[2.9rem] enter" style="--i:1">
+      <!-- Two sentences kept on two lines from sm up so the contrast reads at a glance. -->
+      <h1 class="mt-4 leading-[1.07] text-[1.95rem] sm:text-[2.5rem] lg:text-[2.95rem] enter" style="--i:1">
         {t:home.headlineOne}<br class="hidden sm:inline">
         {t:home.headlineTwo}
       </h1>
-      <p class="mt-5 max-w-[46ch] leading-relaxed text-[1.075rem] text-[var(--text-2)] enter" style="--i:2">
+      <p class="mt-4 max-w-[44ch] leading-relaxed text-[1.075rem] text-[var(--text-2)] enter" style="--i:2">
         {t:home.lede}
       </p>
-      <div class="mt-7 max-w-[30rem] enter" style="--i:3">
+      <div class="mt-6 max-w-[30rem] enter" style="--i:3">
         @include('subscribe.stx', { subscribeSource: 'hero' })
-        <p class="mt-2.5 text-[0.8rem] text-[var(--text-3)]">
-          {t:home.waitlistNote}
-        </p>
-      </div>
-      <div class="flex flex-wrap gap-3 mt-6 enter" style="--i:3">
-        <a href="/field-report" class="btn btn-ghost">{t:cta.readReport}</a>
-        <a href="/contact" class="btn btn-ghost">{t:cta.registerFarm}</a>
+        <div class="flex flex-wrap gap-x-5 gap-y-2 items-center mt-3 text-[0.82rem] text-[var(--text-3)]">
+          <span>{t:home.waitlistNote}</span>
+          <a href="/field-report" class="inline-flex gap-1 items-center font-semibold no-underline text-[var(--accent)] hover:underline">
+            <span>{t:cta.readReport}</span>
+            <i class="text-[0.85rem] i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+          </a>
+        </div>
       </div>
     </div>
 
@@ -75,7 +73,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
             <figcaption class="text-[0.82rem] text-[var(--text-2)]">
               <span class="font-semibold text-[var(--text)]">{{ report.field }}</span>, {{ report.crop }}, {{ report.hectares }} ha
             </figcaption>
-            <span class="chip">{t:home.demoField}</span>
+            <span class="text-[0.74rem] text-[var(--text-3)] telemetry">{t:home.demoField}</span>
           </div>
           {!! heroMap !!}
           <div class="flex flex-wrap gap-x-5 gap-y-2 mt-3.5 text-[0.78rem] text-[var(--text-2)]">
@@ -123,52 +121,83 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
 </section>
 @endif
 
-<!-- The thesis: three moves, each paired with its own technical schematic. -->
+<!-- The thesis: lead tractor-cab prescription photograph paired with the three-stage operational sequence. -->
 <section class="mx-auto px-5 py-20 md:py-28 max-w-[1240px] reveal">
-  <h2 class="max-w-[18ch] text-[1.9rem] md:text-[2.4rem]">{t:home.loopTitle}</h2>
-  <p class="mt-4 max-w-[58ch] text-[1.02rem] text-[var(--text-2)]">
-    {t:home.loopLede}
-  </p>
+  <div class="max-w-[60ch]">
+    <h2 class="text-[1.9rem] md:text-[2.45rem]">{t:home.loopTitle}</h2>
+    <p class="mt-4 leading-relaxed text-[1.02rem] text-[var(--text-2)]">
+      {t:home.loopLede}
+    </p>
+  </div>
 
-  <ol class="grid overflow-hidden gap-px md:grid-cols-3 mt-10 p-0 list-none bg-[var(--line)] rounded-[10px]">
-    <li class="flex flex-col p-7 bg-[var(--panel)]">
-      <div class="mb-5 p-3 bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
-        {!! scanDiagram !!}
+  <div class="grid gap-8 lg:gap-10 lg:grid-cols-[1.05fr_1.15fr] lg:items-start mt-10">
+    <figure class="m-0">
+      <div class="photo-frame">
+        <img
+          src="/images/photos/tractor-prescription-cab.jpg"
+          alt="{t:photos.tractorCabAlt}"
+          width="1344"
+          height="756"
+          loading="lazy"
+          decoding="async"
+          class="aspect-[16/10] object-cover w-full"
+        >
       </div>
-      <p class="font-semibold text-[0.75rem] text-[var(--accent)] telemetry">{t:home.scan}</p>
-      <h3 class="mt-2 text-[1.15rem]">{t:home.scanTitle}</h3>
-      <p class="mt-2 leading-relaxed text-[0.92rem] text-[var(--text-2)]">
-        {t:home.scanBody}
-      </p>
-    </li>
-    <li class="flex flex-col p-7 bg-[var(--panel)]">
-      <div class="mb-5 p-3 bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
-        {!! markDiagram !!}
+      <figcaption class="mt-3 leading-relaxed text-[0.82rem] text-[var(--text-2)]">
+        {t:home.loopPhotoCaption}
+      </figcaption>
+      <div class="flex flex-wrap gap-3 mt-5">
+        <a href="/how-it-works" class="btn btn-primary">{t:cta.howItWorks}</a>
+        <a href="/field-report" class="btn btn-ghost">{t:cta.readReport}</a>
       </div>
-      <p class="font-semibold text-[0.75rem] text-[var(--accent)] telemetry">{t:home.mark}</p>
-      <h3 class="mt-2 text-[1.15rem]">{t:home.markTitle}</h3>
-      <p class="mt-2 leading-relaxed text-[0.92rem] text-[var(--text-2)]">
-        {t:home.markBody}
-      </p>
-    </li>
-    <li class="flex flex-col p-7 bg-[var(--panel)]">
-      <div class="mb-5 p-3 bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
-        {!! treatDiagram !!}
-      </div>
-      <p class="font-semibold text-[0.75rem] text-[var(--accent)] telemetry">{t:home.treat}</p>
-      <h3 class="mt-2 text-[1.15rem]">{t:home.treatTitle}</h3>
-      <p class="mt-2 leading-relaxed text-[0.92rem] text-[var(--text-2)]">
-        {t:home.treatBody}
-      </p>
-    </li>
-  </ol>
+    </figure>
+
+    <ol class="grid overflow-hidden gap-px m-0 p-0 list-none bg-[var(--line)] border border-[var(--line)] rounded-[10px]">
+      <li class="grid gap-4 sm:grid-cols-[10.5rem_1fr] sm:items-center p-5 bg-[var(--panel)]">
+        <div class="p-2 bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
+          {!! scanDiagram !!}
+        </div>
+        <div>
+          <p class="font-semibold text-[0.74rem] text-[var(--accent)] telemetry">{t:home.scan}</p>
+          <h3 class="mt-1 text-[1.08rem]">{t:home.scanTitle}</h3>
+          <p class="mt-1.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
+            {t:home.scanBody}
+          </p>
+        </div>
+      </li>
+      <li class="grid gap-4 sm:grid-cols-[10.5rem_1fr] sm:items-center p-5 bg-[var(--panel)]">
+        <div class="p-2 bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
+          {!! markDiagram !!}
+        </div>
+        <div>
+          <p class="font-semibold text-[0.74rem] text-[var(--accent)] telemetry">{t:home.mark}</p>
+          <h3 class="mt-1 text-[1.08rem]">{t:home.markTitle}</h3>
+          <p class="mt-1.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
+            {t:home.markBody}
+          </p>
+        </div>
+      </li>
+      <li class="grid gap-4 sm:grid-cols-[10.5rem_1fr] sm:items-center p-5 bg-[var(--panel)]">
+        <div class="p-2 bg-[var(--map-bg)] border border-[var(--line-soft)] rounded-[6px]">
+          {!! treatDiagram !!}
+        </div>
+        <div>
+          <p class="font-semibold text-[0.74rem] text-[var(--accent)] telemetry">{t:home.treat}</p>
+          <h3 class="mt-1 text-[1.08rem]">{t:home.treatTitle}</h3>
+          <p class="mt-1.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
+            {t:home.treatBody}
+          </p>
+        </div>
+      </li>
+    </ol>
+  </div>
 </section>
 
-<!-- Automated livestock herding: live deterministic controller showcase. -->
+<!-- Automated livestock herding: editorial pasture scene above the live deterministic controller bay. -->
 @if (herdingRun)
 <section class="py-20 md:py-28 bg-[var(--bg-2)] border-[var(--line)] border-y reveal">
   <div class="mx-auto px-5 max-w-[1240px]">
-    <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-start">
+    <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1fr_1.1fr] lg:items-center">
       <div>
         <span class="chip">{t:home.herdingChip}</span>
         <h2 class="mt-4 max-w-[20ch] text-[1.9rem] md:text-[2.4rem]">{t:home.herdingTitle}</h2>
@@ -197,138 +226,181 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
         </div>
       </div>
 
-      <div class="space-y-4">
-        <figure class="m-0 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
-          <div class="flex gap-4 items-baseline justify-between mb-3">
-            <span class="font-semibold text-[0.85rem]">{{ herdingRun.world.name }}</span>
-            <span class="chip telemetry">{{ herdingRun.arrived }} / {{ herdingRun.head }}</span>
-          </div>
-          {!! herdingRun.map !!}
-          <figcaption class="mt-3.5 text-[0.78rem] text-[var(--text-2)]">
-            {t:home.herdingMapCaption}
-          </figcaption>
-        </figure>
-
-        <div class="p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-          {!! herdingRun.trace !!}
-          <p class="mt-2 text-[0.76rem] text-[var(--text-3)]">{t:home.herdingTraceCaption}</p>
-          <dl class="grid gap-4 grid-cols-3 m-0 mt-4 pt-4 border-[var(--line-soft)] border-t">
-            @foreach (herdingSummaryReadings as reading)
-              <div>
-                <dt class="text-[0.72rem] text-[var(--text-3)]">{{ reading.label }}</dt>
-                <dd class="m-0 mt-0.5 font-bold text-[1.05rem] telemetry">{{ reading.value }}</dd>
-              </div>
-            @endforeach
-          </dl>
+      <figure class="m-0">
+        <div class="shadow-[var(--shadow)] photo-frame">
+          <img
+            src="/images/photos/herding-pasture-dawn.jpg"
+            alt="{t:photos.herdingPastureAlt}"
+            width="1344"
+            height="756"
+            loading="lazy"
+            decoding="async"
+            class="aspect-[16/10] object-cover w-full"
+          >
         </div>
+        <figcaption class="mt-3 text-[0.8rem] text-[var(--text-2)]">
+          {t:home.herdingPhotoCaption}
+        </figcaption>
+      </figure>
+    </div>
+
+    <div class="grid gap-5 lg:grid-cols-[1.15fr_1fr] lg:items-stretch mt-10">
+      <figure class="flex flex-col m-0 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+        <div class="flex gap-4 items-baseline justify-between mb-3">
+          <span class="font-semibold text-[0.88rem]">{{ herdingRun.world.name }}</span>
+          <span class="font-semibold text-[0.76rem] text-[var(--accent)] telemetry">{{ herdingRun.arrived }} / {{ herdingRun.head }}</span>
+        </div>
+        {!! herdingRun.map !!}
+        <figcaption class="mt-3.5 text-[0.78rem] text-[var(--text-2)]">
+          {t:home.herdingMapCaption}
+        </figcaption>
+      </figure>
+
+      <div class="flex flex-col justify-between p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+        <div>
+          {!! herdingRun.trace !!}
+          <p class="mt-2.5 text-[0.78rem] text-[var(--text-3)]">{t:home.herdingTraceCaption}</p>
+        </div>
+        <dl class="grid gap-4 grid-cols-3 m-0 mt-5 pt-4 border-[var(--line-soft)] border-t">
+          @foreach (herdingSummaryReadings as reading)
+            <div>
+              <dt class="text-[0.72rem] text-[var(--text-3)]">{{ reading.label }}</dt>
+              <dd class="m-0 mt-0.5 font-bold text-[1.05rem] telemetry">{{ reading.value }}</dd>
+            </div>
+          @endforeach
+        </dl>
       </div>
     </div>
   </div>
 </section>
 @endif
 
-<!-- Non-lethal protection: perimeter, livestock and crop deterrence without harm. -->
+<!-- Non-lethal protection and yard security: asymmetric 12-column editorial bento. -->
 <section class="mx-auto px-5 py-20 md:py-28 max-w-[1240px] reveal">
-  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1fr_1.05fr] lg:items-center">
-    <figure class="m-0 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
-      {!! protectionDiagram !!}
-      <figcaption class="mt-3.5 text-[0.8rem] text-[var(--text-2)]">
-        {t:home.protectionDiagramCaption}
-      </figcaption>
-    </figure>
+  <div class="max-w-[60ch]">
+    <span class="chip">{t:home.protectionChip}</span>
+    <h2 class="mt-4 text-[1.9rem] md:text-[2.4rem]">{t:home.protectionTitle}</h2>
+    <p class="mt-4 leading-relaxed text-[1.02rem] text-[var(--text-2)]">
+      {t:home.protectionBody}
+    </p>
+  </div>
 
-    <div>
-      <span class="chip">{t:home.protectionChip}</span>
-      <h2 class="mt-4 max-w-[20ch] text-[1.9rem] md:text-[2.4rem]">{t:home.protectionTitle}</h2>
-      <p class="mt-4 max-w-[54ch] leading-relaxed text-[1.02rem] text-[var(--text-2)]">
-        {t:home.protectionBody}
-      </p>
+  <div class="grid gap-5 lg:grid-cols-12 mt-10">
+    <!-- Left 7 columns: standoff schematic + 4 hard rules -->
+    <div class="flex flex-col justify-between lg:col-span-7 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+      <figure class="m-0">
+        {!! protectionDiagram !!}
+        <figcaption class="mt-3 text-[0.8rem] text-[var(--text-2)]">
+          {t:home.protectionDiagramCaption}
+        </figcaption>
+      </figure>
 
-      <div class="grid gap-4 sm:grid-cols-2 mt-7">
-        <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+      <div class="grid gap-4 sm:grid-cols-2 mt-6 pt-6 border-[var(--line-soft)] border-t">
+        <div>
           <p class="font-semibold text-[0.9rem]">{t:home.protectionRule1Title}</p>
-          <p class="mt-1.5 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule1Body}</p>
+          <p class="mt-1 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule1Body}</p>
         </div>
-        <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+        <div>
           <p class="font-semibold text-[0.9rem]">{t:home.protectionRule2Title}</p>
-          <p class="mt-1.5 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule2Body}</p>
+          <p class="mt-1 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule2Body}</p>
         </div>
-        <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+        <div>
           <p class="font-semibold text-[0.9rem]">{t:home.protectionRule3Title}</p>
-          <p class="mt-1.5 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule3Body}</p>
+          <p class="mt-1 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule3Body}</p>
         </div>
-        <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+        <div>
           <p class="font-semibold text-[0.9rem]">{t:home.protectionRule4Title}</p>
-          <p class="mt-1.5 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule4Body}</p>
+          <p class="mt-1 leading-relaxed text-[0.84rem] text-[var(--text-2)]">{t:home.protectionRule4Body}</p>
         </div>
       </div>
 
-      <div class="flex flex-wrap gap-3 mt-8">
+      <div class="flex flex-wrap gap-3 mt-7">
         <a href="/features/non-lethal-protection" class="btn btn-primary">{t:home.protectionCta}</a>
-        <a href="/features/intruder-detection" class="btn btn-ghost">{t:home.protectionIntruder}</a>
         <a href="/features/bird-deterrence" class="btn btn-ghost">{t:home.protectionBirds}</a>
         <a href="/docs/build/regulation" data-stx-no-router class="btn btn-ghost">{t:home.protectionLaw}</a>
       </div>
     </div>
-  </div>
 
-  <!-- Yard & perimeter intruder detection showcase strip -->
-  <div class="grid gap-8 lg:grid-cols-[1.05fr_1fr] lg:items-center mt-14 p-6 md:p-8 bg-[var(--panel)] border border-[var(--line)] rounded-[12px] shadow-[var(--shadow)]">
-    <div>
-      <span class="chip">{t:home.intruderChip}</span>
-      <h3 class="mt-3 max-w-[24ch] text-[1.45rem] md:text-[1.75rem]">{t:home.intruderTitle}</h3>
-      <p class="mt-3 max-w-[52ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">
-        {t:home.intruderBody}
-      </p>
-      <div class="flex flex-wrap gap-3 mt-6">
-        <a href="/features/intruder-detection" class="btn btn-primary">{t:home.protectionIntruder}</a>
-        <a href="/docs/features/intruder-detection" data-stx-no-router class="btn btn-ghost">{t:home.intruderCta}</a>
+    <!-- Right 5 columns: dusk yard & night thermal evidence + security lab links -->
+    <div class="flex flex-col justify-between lg:col-span-5 p-6 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
+      <div>
+        <h3 class="text-[1.3rem]">{t:home.intruderTitle}</h3>
+        <p class="mt-2.5 leading-relaxed text-[0.92rem] text-[var(--text-2)]">
+          {t:home.intruderBody}
+        </p>
+
+        <div class="grid gap-3 mt-5">
+          <figure class="m-0">
+            <div class="photo-frame">
+              <picture>
+                <source srcset="/images/photos/perimeter-yard-dusk.webp" type="image/webp">
+                <img src="/images/photos/perimeter-yard-dusk.jpg" alt="{t:intruderShowcase.heroAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/9] object-cover w-full">
+              </picture>
+            </div>
+            <figcaption class="mt-1.5 text-[0.76rem] text-[var(--text-3)]">{t:intruderShowcase.homeYardLabel}</figcaption>
+          </figure>
+          <figure class="m-0">
+            <div class="photo-frame">
+              <picture>
+                <source srcset="/images/photos/perimeter-thermal-night.webp" type="image/webp">
+                <img src="/images/photos/perimeter-thermal-night.jpg" alt="{t:intruderShowcase.card2Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/9] object-cover w-full">
+              </picture>
+            </div>
+            <figcaption class="mt-1.5 text-[0.76rem] text-[var(--text-3)]">{t:intruderShowcase.homeThermalLabel}</figcaption>
+          </figure>
+        </div>
       </div>
-    </div>
-    <div class="grid gap-3 sm:grid-cols-2">
-      <figure class="overflow-hidden m-0 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
-        <picture>
-          <source srcset="/images/photos/perimeter-yard-dusk.webp" type="image/webp">
-          <img src="/images/photos/perimeter-yard-dusk.jpg" alt="{t:intruderShowcase.heroAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/9] object-cover w-full">
-        </picture>
-        <figcaption class="px-3.5 py-2.5 text-[0.76rem] text-[var(--text-2)]">{t:intruderShowcase.homeYardLabel}</figcaption>
-      </figure>
-      <figure class="overflow-hidden m-0 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
-        <picture>
-          <source srcset="/images/photos/perimeter-thermal-night.webp" type="image/webp">
-          <img src="/images/photos/perimeter-thermal-night.jpg" alt="{t:intruderShowcase.card2Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/9] object-cover w-full">
-        </picture>
-        <figcaption class="px-3.5 py-2.5 text-[0.76rem] text-[var(--text-2)]">{t:intruderShowcase.homeThermalLabel}</figcaption>
-      </figure>
+
+      <div class="flex flex-wrap gap-3 mt-6">
+        <a href="/features/intruder-detection" class="btn btn-ghost">{t:home.protectionIntruder}</a>
+        <a href="/playground/security" class="btn btn-ghost">{t:nav.securityPlayground}</a>
+      </div>
     </div>
   </div>
 </section>
 
-<!-- One airframe, modular payloads: why twenty-one jobs share one open hardware bus. -->
-<section class="py-16 md:py-24 bg-[var(--panel)] border-[var(--line)] border-y reveal">
-  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[0.95fr_1.15fr] lg:items-center mx-auto px-5 max-w-[1240px]">
-    <div>
-      <span class="chip">{t:home.payloadChip}</span>
-      <h2 class="mt-4 max-w-[20ch] text-[1.9rem] md:text-[2.3rem]">{t:home.payloadTitle}</h2>
-      <p class="mt-4 max-w-[50ch] leading-relaxed text-[1rem] text-[var(--text-2)]">
+<!-- One airframe, modular payloads: panoramic hardware showcase (bench photograph + bus schematic). -->
+<section class="py-20 md:py-28 bg-[var(--panel)] border-[var(--line)] border-y reveal">
+  <div class="mx-auto px-5 max-w-[1240px]">
+    <div class="max-w-[58ch]">
+      <h2 class="text-[1.9rem] md:text-[2.35rem]">{t:home.payloadTitle}</h2>
+      <p class="mt-4 leading-relaxed text-[1.02rem] text-[var(--text-2)]">
         {t:home.payloadBody}
       </p>
-      <div class="flex flex-wrap gap-3 mt-7">
-        <a href="/how-it-works" class="btn btn-ghost">{t:cta.howItWorks}</a>
-        <a href="/docs/build/" data-stx-no-router class="btn btn-ghost">{t:home.payloadBuildGuide}</a>
-      </div>
     </div>
 
-    <figure class="m-0 p-4 sm:p-5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
-      {!! payloadDiagram !!}
-      <figcaption class="mt-3 text-[0.78rem] text-[var(--text-3)]">
-        {t:home.payloadCaption}
-      </figcaption>
-    </figure>
+    <div class="grid gap-6 lg:grid-cols-12 lg:items-stretch mt-9">
+      <figure class="flex flex-col lg:col-span-7 m-0">
+        <div class="flex-1 photo-frame">
+          <img
+            src="/images/photos/modular-payload-bench.jpg"
+            alt="{t:photos.modularBenchAlt}"
+            width="1344"
+            height="756"
+            loading="lazy"
+            decoding="async"
+            class="aspect-[16/9] object-cover lg:aspect-auto w-full lg:h-full"
+          >
+        </div>
+      </figure>
+
+      <figure class="flex flex-col justify-between lg:col-span-5 m-0 p-5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
+        <div>
+          {!! payloadDiagram !!}
+          <figcaption class="mt-3 text-[0.8rem] text-[var(--text-2)]">
+            {t:home.payloadCaption}
+          </figcaption>
+        </div>
+        <div class="flex flex-wrap gap-3 mt-6 pt-5 border-[var(--line-soft)] border-t">
+          <a href="/how-it-works" class="btn btn-ghost">{t:cta.howItWorks}</a>
+          <a href="/docs/build/" data-stx-no-router class="btn btn-ghost">{t:home.payloadBuildGuide}</a>
+        </div>
+      </figure>
+    </div>
   </div>
 </section>
 
-<!-- Capability bento: mixed tile sizes, three treatments (map, photo, schematic). -->
+<!-- Capability bento: mixed tile sizes, four visual treatments (map, photo, dawn wildlife, directory). -->
 <section class="mx-auto px-5 py-20 md:py-28 max-w-[1240px] reveal">
   <div class="flex flex-wrap gap-4 items-end justify-between mb-8">
     <h2 class="max-w-[20ch] text-[1.9rem] md:text-[2.4rem]">{t:home.bentoTitle}</h2>
@@ -339,8 +411,8 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
     @if (report)
       <article class="flex overflow-hidden flex-col md:col-span-2 md:row-span-2 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
         <div class="p-6 pb-0">
-          <span class="chip">{t:groups.features.act.label}</span>
-          <h3 class="mt-3 text-[1.35rem]">{t:features.targeted-weed-control.name}</h3>
+          <p class="mega-col-title">{t:groups.features.act.label}</p>
+          <h3 class="mt-2 text-[1.35rem]">{t:features.targeted-weed-control.name}</h3>
           <p class="mt-2 max-w-[52ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">
             {t:home.bentoWeedBefore} {{ report.treatedHectares }} {t:home.bentoWeedMiddle} {{ report.hectares }}.
           </p>
@@ -353,30 +425,36 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
     @endif
 
     <article class="overflow-hidden bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-      <picture>
-        <source srcset="/images/photos/drone-over-wheat.webp" type="image/webp">
-        <img src="/images/photos/drone-over-wheat.jpg" alt="A drone flying low over a wheat crop" width="800" height="533" loading="lazy" decoding="async" class="object-cover h-40 w-full">
-      </picture>
+      <div class="border-[var(--line)] border-0 border-b rounded-none photo-frame">
+        <picture>
+          <source srcset="/images/photos/drone-over-wheat.webp" type="image/webp">
+          <img src="/images/photos/drone-over-wheat.jpg" alt="{t:photos.operatorAlt}" width="1600" height="1066" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+        </picture>
+      </div>
       <div class="p-6">
-        <span class="chip">{t:groups.features.detect.label}</span>
-        <h3 class="mt-3 text-[1.1rem]">{t:features.plant-disease-detection.name}</h3>
+        <p class="mega-col-title">{t:groups.features.detect.label}</p>
+        <h3 class="mt-2 text-[1.1rem]">{t:features.plant-disease-detection.name}</h3>
         <p class="mt-2 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
           {t:home.bentoDiseaseBody}
         </p>
-        <a href="/features/plant-disease-detection" class="inline-block mt-3 font-semibold no-underline text-[0.875rem] text-[var(--accent)]">{t:home.flightCadence}</a>
+        <a href="/features/plant-disease-detection" class="inline-block mt-3 font-semibold no-underline text-[0.875rem] text-[var(--accent)] hover:underline">{t:home.flightCadence}</a>
       </div>
     </article>
 
-    <article class="p-6 bg-[var(--accent-wash)] border border-[var(--line)] rounded-[10px]">
-      <div class="mb-4">
-        {!! thermalDiagram !!}
+    <article class="overflow-hidden bg-[var(--accent-wash)] border border-[var(--line)] rounded-[10px]">
+      <div class="border-[var(--line)] border-0 border-b rounded-none photo-frame">
+        <img src="/images/photos/wildlife-dawn-meadow.jpg" alt="{t:photos.wildlifeMeadowAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
       </div>
-      <span class="chip">{t:groups.features.detect.label}</span>
-      <h3 class="mt-3 text-[1.1rem]">{t:features.wildlife-rescue.name}</h3>
-      <p class="mt-2 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
-        {t:home.bentoWildlifeBody}
-      </p>
-      <a href="/features/wildlife-rescue" class="inline-block mt-3 font-semibold no-underline text-[0.875rem] text-[var(--accent)]">{t:home.searchProc}</a>
+      <div class="p-6">
+        <div class="mb-3.5">
+          {!! thermalDiagram !!}
+        </div>
+        <h3 class="text-[1.1rem]">{t:features.wildlife-rescue.name}</h3>
+        <p class="mt-2 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
+          {t:home.bentoWildlifeBody}
+        </p>
+        <a href="/features/wildlife-rescue" class="inline-block mt-3 font-semibold no-underline text-[0.875rem] text-[var(--accent)] hover:underline">{t:home.searchProc}</a>
+      </div>
     </article>
 
     @foreach (groups as group)
@@ -393,8 +471,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
   </div>
 </section>
 
-<!-- Use-case rail: horizontal scroll-snap, so sixteen operations do not become
-    a sixteen-row list. -->
+<!-- Use-case rail: horizontal scroll-snap so sixteen operations stay scannable. -->
 <section class="py-20 md:py-28 bg-[var(--bg-2)] border-[var(--line)] border-y reveal">
   <div class="mx-auto px-5 max-w-[1240px]">
     <div class="flex flex-wrap gap-4 items-end justify-between">
@@ -406,13 +483,11 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
   <div class="overflow-x-auto mt-8 snap-mandatory snap-x rail" tabindex="0" aria-label="{t:nav.useCases}">
     <div class="flex gap-4 pb-2 px-5 w-max">
       @foreach (useCasesWithSegment as u)
-        <a href="/use-cases/{{ u.slug }}" class="shrink-0 p-6 w-[19rem] no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors snap-start">
-          <div class="flex gap-2 items-center justify-between">
-            <span class="chip">{{ u.segmentLabel }}</span>
-          </div>
-          <p class="mt-3 mega-col-title">{{ u.tagline }}</p>
+        <a href="/use-cases/{{ u.slug }}" class="shrink-0 p-6 w-[19rem] no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] snap-start marketing-card">
+          <p class="mega-col-title">{{ u.segmentLabel }}</p>
           <h3 class="mt-2 text-[1.1rem]">{{ u.name }}</h3>
-          <p class="mt-2 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{{ u.summary }}</p>
+          <p class="mt-1 font-semibold text-[0.82rem] text-[var(--accent)]">{{ u.tagline }}</p>
+          <p class="mt-2.5 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{{ u.summary }}</p>
           <p class="mt-4 text-[0.75rem] text-[var(--text-3)] telemetry">{{ u.scale }}</p>
         </a>
       @endforeach
@@ -422,7 +497,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
 
 <!-- What we do not claim. Two columns of plain text, no cards. -->
 <section class="mx-auto px-5 py-20 md:py-28 max-w-[1240px] reveal">
-  <h2 class="max-w-[16ch] text-[1.9rem] md:text-[2.4rem]">{t:home.limitsTitle}</h2>
+  <h2 class="max-w-[18ch] text-[1.9rem] md:text-[2.4rem]">{t:home.limitsTitle}</h2>
   <div class="grid gap-8 md:grid-cols-2 mt-8">
     <div class="prose">
       <p>{t:home.limitsP1}</p>
@@ -435,16 +510,22 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
   </div>
 </section>
 
-<!-- Close. -->
+<!-- Closing CTA: field dock at dawn beside the waitlist form. -->
 <section class="mx-auto pb-24 px-5 max-w-[1240px] reveal">
-  <div class="grid overflow-hidden md:grid-cols-2 border border-[var(--line)] rounded-[10px]">
-    <picture>
-      <source srcset="/images/photos/field-aerial.webp" type="image/webp">
-      <img src="/images/photos/field-aerial.jpg" alt="{t:photos.arableAlt}" width="1600" height="1200" loading="lazy" decoding="async" class="object-cover h-full min-h-[16rem] w-full">
-    </picture>
+  <div class="grid overflow-hidden md:grid-cols-2 border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
+    <div class="border-0 rounded-none photo-frame">
+      <img
+        src="/images/photos/dock-field-sunrise.jpg"
+        alt="{t:photos.dockSunriseAlt}"
+        width="1344"
+        height="756"
+        loading="lazy"
+        decoding="async"
+        class="object-cover h-full min-h-[17rem] w-full"
+      >
+    </div>
     <div class="flex flex-col justify-center p-8 md:p-11 bg-[var(--panel)]">
-      <span class="self-start chip">{t:home.comingSoonChip}</span>
-      <h2 class="mt-4 max-w-[18ch] text-[1.7rem] md:text-[2.1rem]">{t:home.closeTitle}</h2>
+      <h2 class="max-w-[18ch] text-[1.75rem] md:text-[2.15rem]">{t:home.closeTitle}</h2>
       <p class="mt-3 max-w-[44ch] leading-relaxed text-[1rem] text-[var(--text-2)]">
         {t:home.closeBody}
       </p>

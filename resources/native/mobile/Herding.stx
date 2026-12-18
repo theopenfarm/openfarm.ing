@@ -1,0 +1,84 @@
+<script client>
+import type { HerdingMoveItem } from '../openfarm-client'
+import {
+  activeProfile,
+  enqueueOfflineMutation,
+  fetchFarmDashboard,
+  flushOfflineMutations,
+  runHerdingAction,
+} from '../openfarm-client'
+
+const loading = state(false)
+const banner = state('')
+const moves = state<HerdingMoveItem[]>([])
+
+async function refreshHerding() {
+  const profile = activeProfile()
+  if (!profile)
+    return
+  loading.set(true)
+  try {
+    await flushOfflineMutations(profile)
+    const snap = await fetchFarmDashboard(profile)
+    moves.set(snap?.herdingMoves ?? [])
+  }
+  catch {
+    banner.set('Offline: showing last synced herding queue.')
+  }
+  finally {
+    loading.set(false)
+  }
+}
+
+async function act(move: HerdingMoveItem, action: 'authorise' | 'start' | 'abort') {
+  const profile = activeProfile()
+  if (!profile)
+    return
+  try {
+    await runHerdingAction(profile, move.id, action)
+    banner.set(`Move #${move.id}: ${action} recorded.`)
+    await refreshHerding()
+  }
+  catch {
+    enqueueOfflineMutation(`/api/herding/${move.id}/${action}`, {})
+    banner.set(`Offline: queued ${action} for move #${move.id} with Idempotency-Key.`)
+  }
+}
+
+onMount(() => {
+  void refreshHerding()
+})
+</script>
+
+<section class="p-4 space-y-4">
+  <header class="flex items-center justify-between">
+    <h1 class="font-semibold text-[1.25rem]">Herding moves</h1>
+    <button type="button" class="px-3 py-1.5 text-[0.82rem] border border-[var(--line)] rounded-[8px]" @click="refreshHerding">
+      @if (loading()) Syncing... @else Refresh @endif
+    </button>
+  </header>
+
+  @if (banner())
+    <p class="p-2.5 text-[0.84rem] border border-[var(--line)] rounded-[8px]">{{ banner() }}</p>
+  @endif
+
+  <div class="space-y-2.5">
+    @foreach (moves() as move)
+      <div class="p-3 space-y-2 border border-[var(--line)] rounded-[10px]">
+        <p class="m-0 font-semibold text-[0.92rem]">{{ move.herdName }} ({{ move.fromField }} -> {{ move.toField }})</p>
+        <p class="m-0 text-[0.8rem] text-[var(--text-3)]">Status: {{ move.status }}</p>
+        <div class="flex gap-2">
+          @if (move.status === 'planned')
+            <button type="button" class="px-3 py-1 text-[0.8rem] text-white bg-[#4a6b3f] rounded-[6px]" @click="act(move, 'authorise')">Authorise</button>
+          @endif
+          @if (move.status === 'authorised')
+            <button type="button" class="px-3 py-1 text-[0.8rem] text-white bg-[#b34614] rounded-[6px]" @click="act(move, 'start')">Start</button>
+          @endif
+          @if (move.status === 'active' || move.status === 'authorised')
+            <button type="button" class="px-3 py-1 text-[0.8rem] text-white bg-[#991b1b] rounded-[6px]" @click="act(move, 'abort')">Abort</button>
+          @endif
+        </div>
+      </div>
+    @endforeach
+  </div>
+</section>

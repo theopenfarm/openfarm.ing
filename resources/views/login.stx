@@ -12,6 +12,8 @@ const pageNoIndex = true
 const farmer = await session.currentUser()
 
 const requestUrl = (typeof requestContext !== 'undefined' && requestContext.url) ? requestContext.url() : ''
+const challengeMatch = requestUrl.match(/[?&]challenge=([^&]+)/)
+const challengeToken = challengeMatch ? decodeURIComponent(challengeMatch[1]) : ''
 const reason = requestUrl.includes('e=locked')
   ? 'locked'
   : requestUrl.includes('e=unavailable')
@@ -87,6 +89,13 @@ const reason = requestUrl.includes('e=locked')
         @endif
         @if (reason === '2fa')
           <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.twoFactorRequired}</p>
+          <form method="post" action="/api/auth/two-factor" class="grid gap-3 mb-6 p-4 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
+            <input type="hidden" name="challenge_token" value="{{ challengeToken }}">
+            <label for="totp_code" class="font-semibold text-[0.86rem]">6-digit authenticator code</label>
+            <input id="totp_code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6,8}" required autocomplete="one-time-code" placeholder="123456"
+              class="px-3.5 py-2.5 w-full font-mono text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+            <button type="submit" class="w-full btn btn-primary">Verify 2FA &amp; sign in</button>
+          </form>
         @endif
         @if (reason === 'passkey')
           <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.passkeyRequired}</p>
@@ -110,7 +119,7 @@ const reason = requestUrl.includes('e=locked')
           </div>
         </form>
 
-          <p class="mt-6 text-center text-[0.78rem] text-[var(--text-3)]">{t:auth.orContinue}</p>
+          <p class="mt-6 text-[0.78rem] text-[var(--text-3)] text-center">{t:auth.orContinue}</p>
           <div class="grid gap-2.5 mt-3">
               <a href="/api/auth/google/redirect" data-stx-no-router class="inline-flex gap-2.5 items-center justify-center px-5 py-3 font-semibold no-underline text-[0.93rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
                 <i class="text-[1.1rem] i-hugeicons-google" aria-hidden="true"></i>

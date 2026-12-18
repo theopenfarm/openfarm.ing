@@ -200,11 +200,11 @@ const alternates = [
        * Keeps animated field diagrams accessible without replacing SMIL.
        */
       function bindHerdMaps() {
-        var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        var pauseText = document.body ? (document.body.getAttribute('data-pause-animation') || 'Pause animation') : 'Pause animation'
-        var playText = document.body ? (document.body.getAttribute('data-play-animation') || 'Play animation') : 'Play animation'
+        const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        const pauseText = document.body ? (document.body.getAttribute('data-pause-animation') || 'Pause animation') : 'Pause animation'
+        const playText = document.body ? (document.body.getAttribute('data-play-animation') || 'Play animation') : 'Play animation'
 
-        document.querySelectorAll('svg.herd-map').forEach(function (svg) {
+        document.querySelectorAll('svg.herd-map').forEach((svg) => {
           if (svg.dataset.herdBound === '1') return
           if (svg.closest('[data-herd-deck="1"]')) return
           svg.dataset.herdBound = '1'
@@ -216,13 +216,13 @@ const alternates = [
             catch {}
           }
 
-          var paused = false
+          let paused = false
           if (reduce) {
             svg.pauseAnimations()
             paused = true
           }
 
-          var figure = svg.closest('figure')
+          const figure = svg.closest('figure')
           if (!figure || figure.querySelector('.herd-play-toggle')) return
 
           const button = document.createElement('button')
@@ -232,7 +232,7 @@ const alternates = [
           button.setAttribute('aria-pressed', paused ? 'true' : 'false')
           button.setAttribute('aria-label', diagramName ? `${paused ? playText : pauseText}: ${diagramName}` : (paused ? playText : pauseText))
           button.textContent = paused ? playText : pauseText
-          button.addEventListener('click', function () {
+          button.addEventListener('click', () => {
             paused = !paused
             if (paused) svg.pauseAnimations()
             else svg.unpauseAnimations()
@@ -241,16 +241,23 @@ const alternates = [
             button.textContent = paused ? playText : pauseText
           })
 
-          var controls = figure.querySelector('.herd-map-controls')
+          const controls = figure.querySelector('.herd-map-controls')
           if (controls) controls.insertAdjacentElement('afterbegin', button)
           else svg.insertAdjacentElement('afterend', button)
         })
+      }
+
+      function registerFieldServiceWorker() {
+        if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+          navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
+        }
       }
 
       function initChrome() {
         bindMegaMenus()
         labelThemeToggle()
         bindHerdMaps()
+        registerFieldServiceWorker()
       }
 
       if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initChrome)

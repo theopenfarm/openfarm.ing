@@ -5,6 +5,8 @@ const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.t
 const account = await import(nodePath.join(process.cwd(), 'app/Support/account.ts'))
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
+const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
+const herding = await import(nodePath.join(process.cwd(), 'app/Support/herding/moves.ts'))
 
 const title = 'Your farm - Open Farming'
 const description = 'Your fields, your flights and the treatment maps that came out of them.'
@@ -15,14 +17,22 @@ const pageNoIndex = true
 const railActive = 'overview'
 
 const farmer = await session.currentUser()
-const data = farmer ? await board.dashboardFor(farmer.id) : null
+const dashUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(dashUrl)
+const holdings = farmer ? await board.farmsFor(Number(farmer.id)) : []
+const selectedFarm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const data = farmer ? await board.dashboardFor(Number(farmer.id), selectedFarm?.id ?? null) : null
+const securityOverview = selectedFarm ? await sec.securityOverviewFor(selectedFarm.id) : null
+const herdingWaiting = selectedFarm
+  ? (await herding.movesFor([selectedFarm.id])).filter(m => m.status === 'planned' || m.status === 'authorised').length
+  : 0
+const holdingFields = selectedFarm ? await board.fieldsFor(selectedFarm.id) : []
 
 // A farmer whose first flight has not happened yet still gets a dashboard:
 // their booked visits, and the demonstration field as the worked example of
 // what lands here afterwards.
 const visits = farmer ? await account.visitsFor(farmer.email, { verified: farmer.emailVerified }) : []
 const report = farmer ? await catalog.fieldReport() : null
-const dashUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const dashNotice = dashUrl.includes('e=noholding')
   ? 'Your account does not have an active holding yet. Book a field visit to link your fields.'
   : ''
@@ -57,6 +67,32 @@ const treatedShare = data?.totals?.hectares
           </div>
 
           <div class="flex flex-wrap gap-2 items-center">
+            @if (holdings.length > 1)
+              <form method="GET" action="/dashboard" class="flex gap-1.5 items-center">
+                <select name="farm" aria-label="Select holding" class="text-[0.8rem] flight-input">
+                  @foreach (holdings as h)
+                    <option value="{{ h.id }}" @if (selectedFarm && h.id === selectedFarm.id) selected @endif>{{ h.name }}</option>
+                  @endforeach
+                </select>
+                <button type="submit" class="console-chip console-chip-link">Switch</button>
+              </form>
+            @endif
+            @if (securityOverview && selectedFarm)
+              <a href="/dashboard/security?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">
+                <i class="i-hugeicons-shield-01" aria-hidden="true"></i>
+                {{ securityOverview.mode }} · {{ securityOverview.metrics.openIncidents }} open
+              </a>
+            @endif
+            @if (herdingWaiting > 0 && selectedFarm)
+              <a href="/dashboard/herding?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">
+                {{ herdingWaiting }} move(s) awaiting approval
+              </a>
+            @endif
+            @if (holdingFields.length > 0)
+              <a href="/api/prescriptions/{{ holdingFields[0].id }}/isoxml?format=xml" class="console-chip console-chip-link">
+                Signed ISOXML
+              </a>
+            @endif
             @if (data.totals.detections)
               <span class="console-chip">
                 <span class="console-dot"></span>
@@ -193,7 +229,44 @@ const treatedShare = data?.totals?.hectares
                 </ul>
               @else
                 <p class="console-empty">{t:account.noVisits}</p>
-                <a href="/contact" class="mt-5 btn btn-primary">{t:cta.book}</a>
+                <div class="mt-5 p-4 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r)]">
+                  <h3 class="m-0 font-semibold text-[1rem]">Create your holding in 30 seconds</h3>
+                  <p class="mt-1 text-[0.82rem] text-[var(--text-3)]">Set up your farm profile, starter parcel, and perimeter security baseline right away.</p>
+                  <form method="POST" action="/api/account/onboarding" class="grid gap-3 mt-3">
+                    <div class="grid gap-3 sm:grid-cols-2">
+                      <label class="grid gap-1 text-[0.8rem]">
+                        <span>Holding name</span>
+                        <input type="text" name="name" required placeholder="Hofgut Sonnental" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      </label>
+                      <label class="grid gap-1 text-[0.8rem]">
+                        <span>Region</span>
+                        <input type="text" name="region" placeholder="Niederbayern" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      </label>
+                    </div>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                      <label class="grid gap-1 text-[0.8rem]">
+                        <span>Hectares</span>
+                        <input type="number" step="1" min="1" name="hectares" value="120" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      </label>
+                      <label class="grid gap-1 text-[0.8rem]">
+                        <span>First parcel (optional)</span>
+                        <input type="text" name="first_field_name" placeholder="Schlag Nord 1" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      </label>
+                      <label class="grid gap-1 text-[0.8rem]">
+                        <span>Primary crop</span>
+                        <input type="text" name="first_field_crop" value="Winter wheat" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      </label>
+                    </div>
+                    <label class="flex gap-2 items-center text-[0.8rem]">
+                      <input type="checkbox" name="seed_security" value="1" checked>
+                      <span>Pre-configure demo perimeter security sensors and modes</span>
+                    </label>
+                    <div class="flex flex-wrap gap-2">
+                      <button type="submit" class="btn btn-primary">Create holding</button>
+                      <a href="/contact" class="btn btn-ghost">{t:cta.book}</a>
+                    </div>
+                  </form>
+                </div>
               @endif
             </section>
 

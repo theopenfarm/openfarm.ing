@@ -21,7 +21,7 @@ const untreatedHectares = report ? Number((report.hectares - report.treatedHecta
 
 @section('content')
 
-<section class="mx-auto pb-24 pt-16 px-5 md:pt-24 max-w-[1240px]">
+<section class="mx-auto pb-20 pt-14 px-5 md:pt-20 max-w-[1240px]">
   <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-center">
     <div>
       <span class="chip enter" style="--i:0">{t:home.comingSoonChip}</span>
@@ -34,13 +34,10 @@ const untreatedHectares = report ? Number((report.hectares - report.treatedHecta
       </p>
       <div class="mt-7 max-w-[30rem] enter" style="--i:3">
         @include('subscribe.stx', { subscribeSource: 'coming-soon' })
-        <p class="mt-2.5 text-[0.8rem] text-[var(--text-3)]">
-          {t:home.waitlistNote}
-        </p>
-      </div>
-      <div class="flex flex-wrap gap-3 mt-6 enter" style="--i:3">
-        <a href="/contact" class="btn btn-ghost">{t:cta.registerFarm}</a>
-        <a href="/field-report" class="btn btn-ghost">{t:cta.readReport}</a>
+        <div class="flex flex-wrap gap-x-5 gap-y-2 items-center mt-3 text-[0.82rem] text-[var(--text-3)]">
+          <span>{t:home.waitlistNote}</span>
+          <a href="/contact" class="font-semibold no-underline text-[var(--accent)] hover:underline">{t:cta.registerFarm}</a>
+        </div>
       </div>
     </div>
 
@@ -51,7 +48,7 @@ const untreatedHectares = report ? Number((report.hectares - report.treatedHecta
             <figcaption class="text-[0.82rem] text-[var(--text-2)]">
               <span class="font-semibold text-[var(--text)]">{{ report.field }}</span>, {{ report.crop }}, {{ report.hectares }} ha
             </figcaption>
-            <span class="chip">{t:home.demoField}</span>
+            <span class="text-[0.74rem] text-[var(--text-3)] telemetry">{t:home.demoField}</span>
           </div>
           {!! heroMap !!}
           <div class="flex flex-wrap gap-x-5 gap-y-2 mt-3.5 text-[0.78rem] text-[var(--text-2)]">

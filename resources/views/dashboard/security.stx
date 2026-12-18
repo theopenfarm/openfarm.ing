@@ -1,0 +1,586 @@
+<script server>
+const nodePath = require('node:path')
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
+const regWatch = await import(nodePath.join(process.cwd(), 'app/Support/security/regional-watch.ts'))
+const edgeEnroll = await import(nodePath.join(process.cwd(), 'app/Support/security/edge-enrollment.ts'))
+const auditFeed = await import(nodePath.join(process.cwd(), 'app/Support/security/holding-audit.ts'))
+
+const title = 'Property security - Open Farming'
+const description = 'Multi-sensor perimeter fusion, non-lethal predator and intrusion verification, authorized delivery passes, and GDPR evidence governance.'
+const activeNav = 'account'
+const pagePath = '/dashboard/security'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'security'
+
+const secUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(secUrl)
+const farmer = await session.currentUser()
+const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const overview = farm ? await sec.securityOverviewFor(farm.id) : null
+
+const openIncidents = overview
+  ? overview.incidents.filter(item => !['resolved', 'dismissed', 'suppressed'].includes(item.status))
+  : []
+const historyIncidents = overview
+  ? overview.incidents.filter(item => ['resolved', 'dismissed', 'suppressed'].includes(item.status))
+  : []
+const activePresences = overview
+  ? overview.presences.filter(item => !item.revokedAt)
+  : []
+const regionalFeed = regWatch.queryRegionalAdvisories(48.62, 12.18)
+const enrolledDevices = farm ? edgeEnroll.listEdgeDevices(farm.id).slice(0, 8) : []
+const holdingAuditEntries = farm ? auditFeed.listHoldingAudit(farm.id, 8) : []
+
+const secOk = secUrl.includes('ok=mode')
+  ? 'Property security mode updated across the perimeter.'
+  : secUrl.includes('ok=respond')
+    ? 'Incident response logged to the tamper-evident audit trail.'
+    : secUrl.includes('ok=hold')
+      ? 'Legal Hold updated. Evidence clips under hold are exempt from automatic GDPR purge.'
+      : secUrl.includes('ok=pass')
+        ? 'Authorized presence pass created and synced to perimeter sensors.'
+        : secUrl.includes('ok=revoked')
+          ? 'Authorized pass revoked.'
+          : secUrl.includes('ok=permit')
+            ? 'SORA night aviation, GDPR signage, and control-room settings saved.'
+            : secUrl.includes('ok=halt')
+              ? 'Emergency Fleet Halt issued. Active aircraft, rovers, and moves have been halted.'
+              : secUrl.includes('ok=emergency_pass')
+                ? '4-hour Feuerwehr / First-Responder emergency pass issued with gate suppression and hazard briefing.'
+                : secUrl.includes('ok=drill')
+                ? 'Silent cyber-physical readiness drill completed across UPS, failover links, fence baseline, masks, SORA permit, and TPM/OTA.'
+                : ''
+const secErr = secUrl.includes('e=mode')
+  ? 'Could not update the security mode.'
+  : secUrl.includes('e=respond')
+    ? 'Could not apply that response to the selected incident.'
+    : secUrl.includes('e=hold')
+      ? 'Could not update Legal Hold for that incident.'
+      : secUrl.includes('e=pass')
+        ? 'Could not create the authorized pass. Provide a label and unique identifier.'
+        : secUrl.includes('e=permit')
+          ? 'Could not save the security permit settings.'
+          : secUrl.includes('e=halt')
+            ? 'Emergency halt could not be completed.'
+            : ''
+</script>
+
+<script client>
+const liveStreamStatus = state('Connecting live SSE...')
+const liveStreamAlert = state('')
+
+onMount(() => {
+  if (typeof EventSource === 'undefined') {
+    liveStreamStatus.set('Live stream unavailable in this browser')
+    return
+  }
+  const source = new EventSource('/api/stream/holding')
+  source.onopen = () => {
+    liveStreamStatus.set('Live SSE connected')
+  }
+  source.onerror = () => {
+    liveStreamStatus.set('Reconnecting live SSE...')
+  }
+  const onEvent = (ev: MessageEvent) => {
+    liveStreamAlert.set(`Live event (${ev.type}): ${String(ev.data || '').slice(0, 160)}`)
+  }
+  source.addEventListener('incident.created', onEvent)
+  source.addEventListener('incident.escalated', onEvent)
+  source.addEventListener('emergency.halt', onEvent)
+  source.addEventListener('security.mode_changed', onEvent)
+  return () => {
+    source.close()
+  }
+})
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer && farm && overview)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body">
+        <header class="flex flex-wrap gap-4 items-start justify-between console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Property security</h1>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
+              {{ farm.name }} · Mode: {{ overview.mode }} · {{ overview.metrics.sensorsOnline }}/{{ overview.metrics.sensorsTotal }} sensors online · {{ overview.metrics.openIncidents }} open incident(s)
+            </p>
+          </div>
+
+          <div class="flex flex-wrap gap-2 items-center">
+            <span class="console-chip">{{ liveStreamStatus() }}</span>
+            <form method="POST" action="/api/security/emergency-pass" class="inline">
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <input type="hidden" name="responder_kind" value="fire_brigade">
+              <button type="submit" class="console-chip console-chip-link">
+                <i class="mr-1 i-hugeicons-fire" aria-hidden="true"></i>
+                4h Feuerwehr pass
+              </button>
+            </form>
+            <form method="POST" action="/api/emergency/halt" class="flex gap-2 items-center">
+              <input type="hidden" name="reason" value="Farmer issued Fleet Emergency Halt from Security Console.">
+              <button type="submit" class="px-3.5 py-2 font-semibold text-[0.82rem] text-white bg-[#991b1b] hover:bg-[#7f1d1d] border-0 btn">
+                <i class="mr-1.5 i-hugeicons-alert-02" aria-hidden="true"></i>
+                Emergency fleet halt
+              </button>
+            </form>
+          </div>
+        </header>
+
+        @if (liveStreamAlert())
+          <p role="status" class="console-banner">{{ liveStreamAlert() }}</p>
+        @endif
+
+        @if (secOk)
+          <p role="status" class="console-banner">{{ secOk }}</p>
+        @endif
+        @if (secErr)
+          <p role="alert" class="console-banner console-banner-error">{{ secErr }}</p>
+        @endif
+
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4">
+          <div class="p-4 console-panel">
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Active mode</p>
+            <p class="m-0 mt-1 font-semibold text-[1.15rem]">{{ overview.mode }}</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">Standoff {{ overview.zone.humanStandoffM }} m / {{ overview.zone.humanStandoffAglM }} m AGL</p>
+          </div>
+          <div class="p-4 console-panel">
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Sensor health</p>
+            <p class="m-0 mt-1 font-semibold text-[1.15rem] telemetry">{{ overview.metrics.sensorsOnline }} / {{ overview.metrics.sensorsTotal }}</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">Fence, thermal, RTK, diesel, collars</p>
+          </div>
+          <div class="p-4 console-panel">
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Night & GDPR readiness</p>
+            <p class="m-0 mt-1 font-semibold text-[1.15rem]">@if (overview.metrics.complianceReady) Verified @else Action needed @endif</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ overview.zone.privacyMaskCount }} privacy masks · {{ overview.zone.retentionHours }} h TTL</p>
+          </div>
+          <div class="p-4 console-panel">
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Evidence vault</p>
+            <p class="m-0 mt-1 font-semibold text-[1.15rem] telemetry">{{ overview.metrics.legalHolds }} hold(s) · {{ overview.metrics.purgedCount }} purged</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">Digest {{ overview.zone.zoneDigestSha256.slice(0, 12) }}...</p>
+          </div>
+        </div>
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Farm operating mode</h2>
+          </div>
+          <form method="POST" action="/api/security/mode" class="flight-form">
+            <label class="flight-field">
+              <span class="flight-label">Armed profile</span>
+              <select name="mode" class="flight-input" required>
+                @foreach (overview.modes as preset)
+                  <option value="{{ preset.id }}" @if (preset.id === overview.mode) selected @endif>
+                    {{ preset.label }} - {{ preset.summary }}
+                  </option>
+                @endforeach
+              </select>
+            </label>
+            <button type="submit" class="flight-submit">Apply mode</button>
+          </form>
+        </section>
+
+        @if (openIncidents.length > 0)
+          <section class="mt-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">Open security incidents ({{ openIncidents.length }})</h2>
+            </div>
+
+            @foreach (openIncidents as incident)
+              <div class="herd-move">
+                <div class="herd-move-head">
+                  <div>
+                    <p class="m-0 font-semibold text-[0.95rem]">
+                      #{{ incident.id }} · {{ incident.threatKind }} ({{ incident.subject }}) · Tier {{ incident.escalationTier }}
+                    </p>
+                    <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
+                      {{ incident.zoneLabel }} · {{ incident.severity }} · {{ incident.status }} · platform: {{ incident.verificationPlatform }} · confidence {{ Math.round(incident.confidence * 100) }}%
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap gap-2">
+                    <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
+                      <input type="hidden" name="action" value="floodlights">
+                      <button type="submit" class="flight-submit">Floodlights</button>
+                    </form>
+                    <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
+                      <input type="hidden" name="action" value="verify_drone">
+                      <button type="submit" class="flight-submit">Verify drone</button>
+                    </form>
+                    <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
+                      <input type="hidden" name="action" value="verify_rover">
+                      <button type="submit" class="flight-submit">Verify OFR-1</button>
+                    </form>
+                    <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
+                      <input type="hidden" name="action" value="dismiss">
+                      <input type="hidden" name="feedback_label" value="false_positive_other">
+                      <button type="submit" class="capability-button capability-button-off">Dismiss</button>
+                    </form>
+                  </div>
+                </div>
+
+                <p class="m-0 mt-2 text-[0.85rem] text-[var(--text-2)]">{{ incident.summary }}</p>
+
+                <div class="flex flex-wrap gap-3 items-center mt-3">
+                  <form method="POST" action="/api/security/incidents/{{ incident.id }}/legal-hold" class="flex flex-wrap gap-2 items-center">
+                    <input type="hidden" name="hold" value="@if (incident.legalHold) false @else true @endif">
+                    <input type="text" name="case_ref" value="{{ incident.legalHoldCaseRef }}" placeholder="Police / insurer ref" class="text-[0.8rem] flight-input">
+                    <button type="submit" class="capability-button">
+                      @if (incident.legalHold) Release legal hold @else Freeze evidence (Legal Hold) @endif
+                    </button>
+                  </form>
+                  <a href="/api/security/incidents/{{ incident.id }}/evidence" class="text-[0.82rem] underline">
+                    Export SHA-256 manifest
+                  </a>
+                </div>
+              </div>
+            @endforeach
+          </section>
+        @endif
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Perimeter sensors & asset telemetry</h2>
+          </div>
+          @if (overview.sensors.length > 0)
+            <div class="console-table-wrap">
+              <table class="console-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Sensor</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col">Zone</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Transport</th>
+                    <th scope="col">Reading</th>
+                    <th scope="col">Power</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @foreach (overview.sensors as sensor)
+                    <tr>
+                      <td>{{ sensor.name }}</td>
+                      <td>{{ sensor.kind }}</td>
+                      <td>{{ sensor.zoneLabel }}</td>
+                      <td>{{ sensor.status }}</td>
+                      <td class="telemetry">{{ sensor.transport }}</td>
+                      <td class="telemetry">{{ sensor.lastReading }}</td>
+                      <td class="telemetry">{{ sensor.batteryPercent }}%@if (sensor.upsOnBattery) · UPS battery @endif</td>
+                    </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            </div>
+          @else
+            <p class="p-4 text-[0.9rem] text-[var(--text-2)]">
+              No perimeter sensors are paired yet. Fence energisers, gate contacts, thermal masts, RTK tamper tags,
+              fuel-tank monitors, and guardian-dog collars appear here once commissioned during the site visit.
+            </p>
+          @endif
+        </section>
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Cyber-physical readiness, Island Mode & asymmetric controls</h2>
+          </div>
+          <div class="flex flex-wrap gap-3 items-center justify-between p-4">
+            <p class="m-0 max-w-[68ch] text-[0.86rem] text-[var(--text-2)]">
+              Run a silent chaos/readiness drill (dock UPS, dual-SIM/LoRaWAN kill-link, fence baseline, SORA expiry, TPM2/OTA),
+              or export a signed Island Mode snapshot for offline edge survival. Fleet Emergency Halt stays 1-tap instant;
+              disarming away mode or releasing Legal Holds requires fresh Passkey/TOTP step-up.
+            </p>
+            <div class="flex flex-wrap gap-2">
+              <form method="POST" action="/api/security/readiness-drill">
+                <button type="submit" class="flight-submit">Run silent readiness drill</button>
+              </form>
+              <a href="/api/security/island-snapshot" class="capability-button">Export Island Mode snapshot</a>
+            </div>
+          </div>
+        </section>
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Authorized presence & delivery passes</h2>
+          </div>
+
+          <form method="POST" action="/api/security/passes" class="flight-form">
+            <label class="flight-field">
+              <span class="flight-label">Label</span>
+              <input type="text" name="label" class="flight-input" placeholder="e.g. Milk tanker 04:30" required>
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">Type</span>
+              <select name="kind" class="flight-input">
+                <option value="delivery_pass">Delivery pass</option>
+                <option value="staff_fob">Staff beacon / phone</option>
+                <option value="farm_vehicle">Farm vehicle plate</option>
+                <option value="guardian_dog">Livestock guardian dog collar</option>
+                <option value="contractor_pass">Contractor window</option>
+              </select>
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">Identifier / code</span>
+              <input type="text" name="identifier" class="flight-input" placeholder="Plate, BLE tag, or pass code" required>
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">Gate scope</span>
+              <input type="text" name="gate_scope" class="flight-input" value="All gates">
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">Valid hours</span>
+              <input type="number" name="valid_hours" class="flight-input" value="12" min="1" max="8760">
+            </label>
+            <button type="submit" class="flight-submit">Add pass</button>
+          </form>
+
+          @if (activePresences.length > 0)
+            <div class="mt-3 console-table-wrap">
+              <table class="console-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Label</th>
+                    <th scope="col">Kind</th>
+                    <th scope="col">Identifier</th>
+                    <th scope="col">Gate scope</th>
+                    <th scope="col">Valid until</th>
+                    <th scope="col">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @foreach (activePresences as pass)
+                    <tr>
+                      <td>{{ pass.label }}</td>
+                      <td>{{ pass.kind }}</td>
+                      <td class="telemetry">{{ pass.identifier }}</td>
+                      <td>{{ pass.gateScope }}</td>
+                      <td class="telemetry">{{ pass.validUntil }}</td>
+                      <td>
+                        <form method="POST" action="/api/security/passes/{{ pass.id }}/revoke">
+                          <button type="submit" class="capability-button capability-button-off">Revoke</button>
+                        </form>
+                      </td>
+                    </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            </div>
+          @endif
+        </section>
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">SORA night aviation, GDPR signage & VdS control room</h2>
+          </div>
+
+          <form method="POST" action="/api/security/permits" class="flight-form">
+            <label class="flight-field">
+              <span class="flight-label">SORA permit reference</span>
+              <input type="text" name="sora_permit_ref" class="flight-input" value="{{ overview.permit.soraPermitRef }}" placeholder="DE-SORA-NIGHT-2026-001">
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">SORA expiry (ISO date)</span>
+              <input type="text" name="sora_expires_at" class="flight-input" value="{{ overview.permit.soraExpiresAt }}" placeholder="2027-12-31T23:59:59Z">
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">VdS / EN 50518 control room</span>
+              <input type="text" name="control_room_provider" class="flight-input" value="{{ overview.permit.controlRoomProvider }}" placeholder="Optional certified NSL provider">
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">Auto-escalate (seconds)</span>
+              <input type="number" name="auto_escalate_seconds" class="flight-input" value="{{ overview.permit.autoEscalateSeconds }}" min="15" max="600">
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">Night strobe verified</span>
+              <select name="night_strobe_verified" class="flight-input">
+                <option value="true" @if (overview.permit.nightStrobeVerified) selected @endif>Yes (green flashing strobe)</option>
+                <option value="false" @if (!overview.permit.nightStrobeVerified) selected @endif>Not yet</option>
+              </select>
+            </label>
+            <label class="flight-field">
+              <span class="flight-label">GDPR signage (BDSG sec. 4)</span>
+              <select name="gdpr_signage_verified" class="flight-input">
+                <option value="true" @if (overview.permit.gdprSignageVerifiedAt) selected @endif>Verified at entrances</option>
+                <option value="false" @if (!overview.permit.gdprSignageVerifiedAt) selected @endif>Not verified</option>
+              </select>
+            </label>
+            <button type="submit" class="flight-submit">Save compliance</button>
+          </form>
+        </section>
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Incident & chain-of-custody log</h2>
+          </div>
+
+          @if (historyIncidents.length > 0)
+            <div class="console-table-wrap">
+              <table class="console-table">
+                <thead>
+                  <tr>
+                    <th scope="col">ID</th>
+                    <th scope="col">Threat</th>
+                    <th scope="col">Zone</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Platform</th>
+                    <th scope="col">Retention / Hold</th>
+                    <th scope="col">Evidence SHA-256</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @foreach (historyIncidents as item)
+                    <tr>
+                      <td class="telemetry">#{{ item.id }}</td>
+                      <td>{{ item.threatKind }} · {{ item.subject }}</td>
+                      <td>{{ item.zoneLabel }}</td>
+                      <td>{{ item.status }}</td>
+                      <td>{{ item.verificationPlatform }}</td>
+                      <td class="telemetry">
+                        @if (item.legalHold)
+                          Legal Hold ({{ item.legalHoldCaseRef }})
+                        @elseif (item.purgedAt)
+                          Purged {{ item.purgedAt }}
+                        @else
+                          TTL {{ item.retentionExpiresAt }}
+                        @endif
+                      </td>
+                      <td class="telemetry">
+                        @if (item.evidenceSha256)
+                          <a href="/api/security/incidents/{{ item.id }}/evidence" class="underline">{{ item.evidenceSha256.slice(0, 12) }}...</a>
+                        @else
+                          n/a
+                        @endif
+                      </td>
+                    </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            </div>
+          @else
+            <p class="p-4 text-[0.9rem] text-[var(--text-2)]">
+              No closed security incidents yet. Every fused alert, authorized suppression, Legal Hold, and GDPR purge receipt is recorded here.
+            </p>
+          @endif
+        </section>
+
+        <section class="mt-4 p-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Regional Rural-Watch &amp; Biosecurity Advisories (5 km Geohash {{ regionalFeed.centerGeohash5 }})</h2>
+            <span class="console-panel-meta">{{ regionalFeed.advisories.length }}</span>
+          </div>
+          <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
+            Zero-PII neighborhood warnings coarsened to ~5 km Geohash cells (7-day TTL). Names, emails, phone numbers, and plates are automatically redacted.
+          </p>
+          <form method="POST" action="/api/security/regional-advisory" class="grid gap-3 items-end sm:grid-cols-4 mt-3">
+            <label class="grid gap-1 text-[0.8rem]">
+              <span>Category</span>
+              <select name="category" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <option value="predator_sighting">Predator sighting</option>
+                <option value="rural_theft_pattern">Rural theft pattern</option>
+                <option value="blight_outbreak">Blight outbreak</option>
+                <option value="herbicide_resistance">Herbicide resistance</option>
+                <option value="biosecurity_zone">Biosecurity zone</option>
+              </select>
+            </label>
+            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+              <span>Anonymized summary</span>
+              <input type="text" name="summary" required placeholder="Confirmed wolf tracks near east creek line after dusk" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+            </label>
+            <button type="submit" class="btn btn-primary">Publish advisory</button>
+          </form>
+          @if (regionalFeed.advisories.length > 0)
+            <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+              @foreach (regionalFeed.advisories as adv)
+                <li class="flex flex-wrap gap-2 justify-between py-2">
+                  <span><strong>[{{ adv.category }}]</strong> {{ adv.summary }}</span>
+                  <span class="font-mono text-[var(--text-3)]">{{ adv.geohash5 }} · {{ adv.publishedAt.slice(0, 10) }}</span>
+                </li>
+              @endforeach
+            </ul>
+          @endif
+        </section>
+
+        <div class="grid gap-4 md:grid-cols-2 mt-4">
+          <section class="p-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">Zero-Trust Edge Hardware Nodes</h2>
+              <span class="console-panel-meta">{{ enrolledDevices.length }}</span>
+            </div>
+            @if (enrolledDevices.length > 0)
+              <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+                @foreach (enrolledDevices as dev)
+                  <li class="flex justify-between py-1.5">
+                    <span><strong>{{ dev.deviceId }}</strong> ({{ dev.deviceClass }})</span>
+                    <span class="font-mono text-[var(--text-3)]">{{ dev.status }} · {{ dev.fingerprintSha256.slice(0, 12) }}</span>
+                  </li>
+                @endforeach
+              </ul>
+            @else
+              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">No Ed25519 edge hardware enrolled yet. Issue a 15-minute bootstrap token via POST /api/security/devices/bootstrap.</p>
+            @endif
+          </section>
+
+          <section class="p-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">Holding Security Audit Trail</h2>
+              <span class="console-panel-meta">{{ holdingAuditEntries.length }}</span>
+            </div>
+            @if (holdingAuditEntries.length > 0)
+              <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+                @foreach (holdingAuditEntries as aEntry)
+                  <li class="flex justify-between py-1.5">
+                    <span><strong>{{ aEntry.action }}</strong> · {{ aEntry.target }}</span>
+                    <span class="font-mono text-[var(--text-3)]">{{ aEntry.outcome }} · {{ aEntry.ipMasked }}</span>
+                  </li>
+                @endforeach
+              </ul>
+            @else
+              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">Tamper-evident SHA-256 holding audit log is armed and recording sensitive operations.</p>
+            @endif
+          </section>
+        </div>
+
+        <p class="mt-4 text-[0.82rem] text-[var(--text-3)]">
+          Test how multi-sensor fusion, observation-only standoff, guardian-dog protection, and OFR-1 fog fallback behave in
+          <a href="/playground/security" class="underline">the security playground</a>.
+        </p>
+      </div>
+    </div>
+  </section>
+@elseif (farmer)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+      <div class="console-body">
+        <section class="console-panel">
+          <h1 class="text-[1.5rem] sm:text-[1.75rem]">Property security</h1>
+          <p class="mt-3 console-empty">{t:capabilities.noFields}</p>
+          <div class="flex flex-wrap gap-3 mt-5">
+            <a href="/contact" class="btn btn-primary">{t:cta.book}</a>
+            <a href="/dashboard" class="btn btn-ghost">{t:dashboard.overview}</a>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+@else
+  <section class="mx-auto pb-24 pt-14 px-5 md:pt-20 max-w-[1240px]">
+    <div class="max-w-[46ch]">
+      <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:dashboard.eyebrow}</p>
+      <h1 class="mt-4 leading-[1.07] text-[2.1rem] sm:text-[2.5rem]">{t:account.signedOutTitle}</h1>
+      <p class="mt-5 leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:account.signedOutBody}</p>
+      <div class="flex flex-wrap gap-3 mt-8">
+        <a href="/login" class="btn btn-primary">{t:auth.signIn}</a>
+        <a href="/register" class="btn btn-ghost">{t:auth.signUp}</a>
+      </div>
+    </div>
+  </section>
+@endif
+
+@endsection

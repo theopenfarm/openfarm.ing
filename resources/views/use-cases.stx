@@ -8,17 +8,15 @@ const activeNav = 'use-cases'
 const pagePath = '/use-cases'
 
 const groups = await catalog.displayUseCaseGroups()
-
 const total = groups.reduce((n, g) => n + g.items.length, 0)
 
-// One photograph per segment, chosen because it shows the ground being
-// described rather than to decorate the row.
+// One photograph per segment showing the actual ground being described.
 const segmentPhotos = {
   arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial-thumb.webp', alt: '{t:photos.arableAlt}' },
-  permanent: { src: '/images/photos/vineyard-aerial.jpg', webp: '/images/photos/vineyard-aerial.webp', alt: '{t:photos.permanentAlt}' },
+  permanent: { src: '/images/photos/orchard-frost-dawn.jpg', alt: '{t:photos.orchardFrostAlt}' },
   protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', alt: '{t:photos.protectedAlt}' },
-  livestock: { src: '/images/photos/grassland-aerial.jpg', webp: '/images/photos/grassland-aerial.webp', alt: '{t:photos.livestockAlt}' },
-  operator: { src: '/images/photos/drone-over-wheat.jpg', webp: '/images/photos/drone-over-wheat.webp', alt: '{t:photos.operatorAlt}' },
+  livestock: { src: '/images/photos/herding-pasture-dawn.jpg', alt: '{t:photos.herdingPastureAlt}' },
+  operator: { src: '/images/photos/perimeter-estate-overview.jpg', webp: '/images/photos/perimeter-estate-overview.webp', alt: '{t:intruderShowcase.card3Alt}' },
 }
 const groupsWithPhoto = groups.map((g, index) => ({ ...g, photo: segmentPhotos[g.key], eager: index === 0 }))
 const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''
@@ -41,21 +39,36 @@ const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''
   <p class="mt-5 max-w-[62ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">
     {t:useCasesPage.lede}
   </p>
+
+  <nav aria-label="{t:nav.useCases}" class="flex flex-wrap gap-2.5 mt-7">
+    @foreach (groupsWithPhoto as g)
+      <a href="#segment-{{ g.key }}" class="inline-flex gap-2 items-center px-3.5 py-2 font-semibold no-underline text-[0.86rem] bg-[var(--panel)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors">
+        <span>{{ g.label }}</span>
+        <span class="text-[0.76rem] text-[var(--text-3)] telemetry">{{ g.items.length }}</span>
+      </a>
+    @endforeach
+  </nav>
 </section>
 
 @foreach (groupsWithPhoto as group)
-  <section class="py-14 md:py-16 border-[var(--line)] border-t reveal">
+  <section id="segment-{{ group.key }}" class="py-14 md:py-16 border-[var(--line)] border-t reveal">
     <div class="mx-auto px-5 max-w-[1240px]">
       <div class="grid gap-8 lg:gap-14 lg:grid-cols-[18rem_1fr]">
         <div class="lg:sticky lg:top-24 lg:self-start">
-          <picture>
-            <source srcset="{{ group.photo.webp }}" type="image/webp">
-            @if (group.eager)
-              <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="576" height="324" fetchpriority="high" decoding="async" class="object-cover h-36 w-full border border-[var(--line)] rounded-[10px]">
+          <div class="photo-frame">
+            @if (group.photo.webp)
+              <picture>
+                <source srcset="{{ group.photo.webp }}" type="image/webp">
+                @if (group.eager)
+                  <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="1344" height="756" fetchpriority="high" decoding="async" class="aspect-[16/10] object-cover w-full">
+                @else
+                  <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+                @endif
+              </picture>
             @else
-              <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="576" height="324" loading="lazy" decoding="async" class="object-cover h-36 w-full border border-[var(--line)] rounded-[10px]">
+              <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
             @endif
-          </picture>
+          </div>
           <h2 class="mt-5 text-[1.6rem]">{{ group.label }}</h2>
           <p class="mt-2 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{{ group.blurb }}</p>
         </div>
@@ -63,7 +76,7 @@ const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''
         <ul class="grid gap-4 sm:grid-cols-2 m-0 p-0 list-none">
           @foreach (group.items as item)
             <li>
-              <a href="/use-cases/{{ item.slug }}" class="block p-6 h-full no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] hover:border-[var(--accent)] transition-colors">
+              <a href="/use-cases/{{ item.slug }}" class="block p-6 h-full no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
                 <h3 class="text-[1.1rem]">{{ item.name }}</h3>
                 <p class="mt-1 font-semibold text-[0.85rem] text-[var(--accent)]">{{ item.tagline }}</p>
                 <p class="mt-2.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">{{ item.summary }}</p>

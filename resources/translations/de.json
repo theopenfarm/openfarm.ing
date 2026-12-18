@@ -4,6 +4,9 @@
     "useCases": "Anwendungen",
     "fieldReport": "Feldbericht",
     "playground": "Simulation",
+    "securityPlayground": "Sicherheits-Labor",
+    "agronomyLab": "Agronomie-Labor",
+    "apiExplorer": "API-Explorer",
     "howItWorks": "Ablauf",
     "pricing": "Preise",
     "home": "Open Farming Startseite",
@@ -14,7 +17,8 @@
     "dashboard": "Übersicht",
     "main": "Hauptnavigation",
     "switchToLight": "Zum hellen Design wechseln",
-    "switchToDark": "Zum dunklen Design wechseln"
+    "switchToDark": "Zum dunklen Design wechseln",
+    "labs": "Simulatoren"
   },
   "cta": {
     "book": "Frühzugang sichern",
@@ -30,7 +34,15 @@
     "flightTitle": "Der Flug, der alles verbindet",
     "flightBody": "Eine Drohne scannt, die Modelle erstellen eine Behandlungskarte, und die Maschine, die den Bestand ohnehin behandeln darf, öffnet ihre Düsen nur über den markierten Flächen.",
     "unsureTitle": "Nicht sicher, wo Sie hingehören?",
-    "unsureBody": "Nennen Sie uns Ihre Kultur und Ihre Hektar, und wir legen den Flugkalender darum herum."
+    "unsureBody": "Nennen Sie uns Ihre Kultur und Ihre Hektar, und wir legen den Flugkalender darum herum.",
+    "labHerdingTitle": "Viehtrieb-Simulator",
+    "labHerdingBody": "Prüfen Sie jeden 1-Hz-Schritt, testen Sie Wind und Hanglage und kontrollieren Sie TierSchG-Grenzen live.",
+    "labSecurityTitle": "Hofsicherheits-Simulator",
+    "labSecurityBody": "Sehen Sie Sensorfusion, DSGVO-Datenschutzmasken, Abstandsregeln und Rover-Fallback im Detail.",
+    "labAgronomyTitle": "Agronomie- und Compliance-Labor",
+    "labAgronomyBody": "Testen Sie Delta-T-Abdrift, BienSchV-Bienenschutz, Bodenverdichtung, Krankheitsdruck und Dock-Energie live.",
+    "labsCalloutTitle": "Daten prüfen, bevor etwas fliegt",
+    "labsCalloutBody": "Jeder Simulator und jeder Demonstrationsbericht läuft auf deterministischen Modellen mit offener Nachweisspur."
   },
   "home": {
     "headlineOne": "Der Großteil Ihres Feldes ist in Ordnung.",
@@ -117,7 +129,9 @@
     "payloadCaption": "Schnellwechsel-Nutzlastarchitektur für alle einundzwanzig Leistungen.",
     "comingSoonChip": "Demnächst",
     "waitlistNote": "Startet bald. Hinterlassen Sie Ihre E-Mail für Starttermine und erste Pilotfenster. Kein Spam.",
-    "closeFarmPrompt": "Möchten Sie Kultur und Hektar für frühe Pilotflüge angeben?"
+    "closeFarmPrompt": "Möchten Sie Kultur und Hektar für frühe Pilotflüge angeben?",
+    "loopPhotoCaption": "Applikationszonen direkt auf dem ISOBUS-Terminal in der Kabine: Orange markiert die Flächen, über denen Düsen öffnen, während sauberer Bestand unberührt bleibt.",
+    "herdingPhotoCaption": "Ruhiger Weidewechsel im Morgengrauen: Das Fluggerät hält Höhe und Abstand deutlich hinter der Herde, sodass die Tiere ruhig durch das Tor ziehen."
   },
   "intruderShowcase": {
     "heroAlt": "Luftaufnahme eines europäischen landwirtschaftlichen Hofs in der Abenddämmerung mit Maschinenhallen, Dieseltank, Zufahrtstor und einer aus dem Dock startenden Drohne",
@@ -1135,7 +1149,20 @@
     "confidenceDistBodyBefore": "Jeder Fund behält seinen Wert. Funde unter 75% (",
     "confidenceDistBodyAfter": "bei diesem Flug) gehen an eine menschliche Prüfung, bevor sie eine Karte erreichen.",
     "mapViewLabel": "Kartenansicht",
-    "confidenceChartTitle": "Verteilung der Modellkonfidenz"
+    "confidenceChartTitle": "Verteilung der Modellkonfidenz",
+    "lede": "Dies ist das vollständige Protokoll eines einzelnen Fluges: was geflogen wurde, was erkannt wurde und was die Applikationskarte an die Maschine übergibt. Der Schlag ist modelliert, und dieselben Daten liefert die öffentliche API.",
+    "flownLabel": "Geflogen",
+    "boomExplainBefore": "Die gesamte kartierte Unkrautfläche betrug",
+    "boomExplainAfter": ". Die Applikationskarte deckt etwas mehr Fläche ab, weil ein Spritzgestänge in Teilbreiten schaltet statt auf den einzelnen Quadratmeter.",
+    "severityExplain": "Der Schweregrad folgt der kartierten Fläche: über 900 m² ist hoch, über 260 m² mittel.",
+    "sev_high": "Hoch",
+    "sev_medium": "Mittel",
+    "sev_low": "Niedrig",
+    "apiP1Before": "Jeder Datensatz auf dieser Seite kommt aus der öffentlichen API: der Flug, alle",
+    "apiP1After": "Funde mit Koordinaten und Konfidenzwerten sowie die Zonengeometrie der Karte. Ohne API-Schlüssel.",
+    "apiP2": "Der Datensatz entsteht deterministisch, sodass die Zahlen hier, in der Datenbank und in der API immer exakt übereinstimmen.",
+    "getNextBody": "Wir veröffentlichen Feldberichte, sobald sich die jeweiligen Saisonfenster öffnen. Wenige Male im Jahr.",
+    "noRecordBody": "Der Demonstrationsdatensatz wurde auf dieser Instanz noch nicht geladen. Führen Sie"
   },
   "groups": {
     "features": {
@@ -1261,6 +1288,12 @@
     "detectionsNote": "Über alle Flüge markiert",
     "mapTitle": "Neueste Behandlungskarte",
     "herding": "Herdenführung",
+    "security": "Hof- & Grundstücksschutz",
+    "sustainability": "Nachhaltigkeit & GAP",
+    "fleet": "Flotte & Wartung",
+    "team": "Team & Freigaben",
+    "integrations": "Integrationen & API-Schlüssel",
+    "portfolio": "Betriebs-Portfolio",
     "planning": "Schlagplaner",
     "surveys": "Gespeicherte Befliegungen"
   },
@@ -1283,7 +1316,24 @@
     "startOne": "Bald auf Ihrem ersten Schlag",
     "title": "Vier Schritte, und am Ende eine Karte",
     "gateChip": "Menschliche Prüfung",
-    "gateTitle": "Jeder unsichere Fund und jeder Viehflug durchläuft eine menschliche Freigabe"
+    "gateTitle": "Jeder unsichere Fund und jeder Viehflug durchläuft eine menschliche Freigabe",
+    "lede": "Unten sehen Sie den Demonstrationsschlag mit jeweils einer weiteren Ebene pro Schritt. Derselbe Flug, dieselben Daten, ohne Ausschmückung: So entsteht die Applikationskarte.",
+    "stepFly": "Fliegen",
+    "stepFlyBody": "Schlaggrenze und Fahrgassen, auf denen Ihre Spritze ohnehin fährt. Das Fluggerät fliegt jedes Mal dasselbe Raster, damit Flüge sauber vergleichbar bleiben.",
+    "stepFind": "Finden",
+    "stepFindBody": "Unkräuter verortet und nach Fläche vermessen. Deutlich sichtbar am Vorgewende, entlang der Fahrgassen und in zwei langjährigen Nestern.",
+    "stepZone": "Zonieren",
+    "stepZoneBefore": "Funde zusammengefasst auf ein Raster, das Ihre Teilbreitenschaltung real schalten kann.",
+    "stepZoneAfter": "Zonen, Zellen unter 150 m² Unkrautfläche bleiben ausgespart.",
+    "stepTreat": "Behandeln",
+    "stepTreatBefore": "Die fertige Applikationskarte:",
+    "stepTreatMiddle": "von",
+    "stepTreatAfter": "Hektar, exportiert für die Maschine, die bereits auf Ihrem Hof steht.",
+    "limit1": "Wetter schließt Zeitfenster. Wärmebildflüge brauchen die richtige Stunde, Photogrammetrie braucht Licht, und Wind über dem Limit stoppt den Start. Ausgefallene Flüge werden mit Grund gemeldet und neu geplant.",
+    "limit2": "Die Ausbringung von Pflanzenschutzmitteln aus der Luft ist nach deutschem und EU-Recht grundsätzlich verboten, mit engen Ausnahmen vor allem im Steillagenweinbau. Wo eine Ausnahme gilt, fliegen wir die Behandlung; überall sonst geht die Karte an Ihre Maschine.",
+    "limit3": "Ein Modellergebnis ist ein Prüfhinweis und keine endgültige Diagnose. Krankheitsmarkierungen zeigen Abweichungen vom Schlagverlauf, damit vor einer Spritzung gezielt kontrolliert wird.",
+    "limit4": "Zählungen haben eine Schwankungsbreite. Eine Ertragsschätzung ist eine Spanne, die sich über die Saison verengt. Wir veröffentlichen die volle Spanne statt nur eines Mittelwerts.",
+    "startOneBody": "Wir öffnen bald unsere ersten Startregionen und Pilotflächen. Merken Sie Ihren Betrieb vor, um beim Start in Ihrer Gegend dabei zu sein."
   },
   "pricing": {
     "movesNumber": "Was den Preis bewegt",
@@ -1299,21 +1349,35 @@
       "line": "Ein Schlag, ein Flug, ein Bericht",
       "who": "Um zu sehen, ob die Karte Ihnen etwas sagt, das Sie nicht schon wussten.",
       "note": "Angebot je Schlag. Kein Kalender, keine Bindung.",
-      "cta": "Für Einzelflug vormerken"
+      "cta": "Für Einzelflug vormerken",
+      "inc1": "Ein Erkundungsflug auf einem Einzelschlag",
+      "inc2": "Ein Bericht mit Problemzonen und klaren Handlungsempfehlungen",
+      "inc3": "Eine maschinenfertige Applikationskarte, wo die Leistung eine erzeugt",
+      "inc4": "Gemeinsame Durchsprache der Ergebnisse mit einem Agronomen"
     },
     "tier2": {
       "name": "Saisonkalender",
       "line": "Ein Flugplan rund um Ihre Kultur",
       "who": "Ein laufender Betrieb, der will, dass die Erkundung passiert, ohne dass jemand daran denken muss.",
       "note": "Angebot je Hektar und Saison. Schlaggröße und Anfahrt bewegen es am stärksten.",
-      "cta": "Auf Saison-Warteliste"
+      "cta": "Auf Saison-Warteliste",
+      "inc1": "Ein Flugkalender je Schlag, passend zur Kultur und laufend an die Saison angepasst",
+      "inc2": "Genau die Leistungen, die Ihre Fruchtfolge tatsächlich braucht",
+      "inc3": "Berichte innerhalb von 24 Stunden nach jedem Flug",
+      "inc4": "Wetterbedingte Ausfälle werden mit Begründung gemeldet und nachgeholt",
+      "inc5": "Saisonabschluss mit allen Schlagdaten des Jahres"
     },
     "tier3": {
       "name": "Flotte",
       "line": "Stationierte Fluggeräte über verstreute Flächen",
       "who": "Genossenschaften, Gutsbetriebe und Lohnunternehmer mit vielen Betrieben gleichzeitig.",
       "note": "Angebot je Station plus je Hektar. Sinkt mit steigender Flächendichte.",
-      "cta": "Flotteninteresse melden"
+      "cta": "Flotteninteresse melden",
+      "inc1": "Ladedocks so platziert, dass Ihre Schläge innerhalb einer Akkuladung abgedeckt sind",
+      "inc2": "Tägliche geplante Abdeckung unabhängig von Fahrzeiten",
+      "inc3": "Einheitliche Messung auf allen Betrieben für echte Vergleichbarkeit",
+      "inc4": "Berichte gebündelt vom Einzelschlag über den Betrieb bis zum Verbund",
+      "inc5": "Ein fester Ansprechpartner für Ihren operativen Ablauf"
     },
     "lede": "Wir drucken hier keinen Einheitspreis ab, weil ein ehrlicher Satz von Schlaggrößen, Anfahrt und der tatsächlichen Anzahl Flüge pro Saison abhängt. Hier steht genau, was jedes Modell enthält und was den Preis bewegt.",
     "driversBody": "Alle vier Faktoren stehen bereits in Ihrer Schlagkartei, sodass ein Angebot ein kurzes Gespräch braucht und keine Vor-Ort-Vermessung.",
@@ -1321,7 +1385,27 @@
     "faq2Answer": "Ausgefallene Flüge werden nicht berechnet und nach Möglichkeit verschoben. Schließt sich ein Zeitfenster komplett, schrumpfen Kalender und Rechnung gleichermaßen.",
     "faq3Answer": "Sie. Alle Daten lassen sich jederzeit in voller Auflösung mitsamt jeder abgeleiteten Karte und jedem Protokoll exportieren.",
     "faq4Answer": "Ja. Applikationskarten werden in den Formaten ausgegeben, die Terminals tatsächlich lesen, und Lohnunternehmer erhalten Zugriff auf ihre bearbeiteten Schläge.",
-    "sendRegisterBody": "Schlaggrößen und Kulturen helfen uns bei der Planung der ersten Startregionen und ermöglichen eine ehrliche Einschätzung vor dem Start."
+    "sendRegisterBody": "Schlaggrößen und Kulturen helfen uns bei der Planung der ersten Startregionen und ermöglichen eine ehrliche Einschätzung vor dem Start.",
+    "recommended": "Meistgewählter Einstieg",
+    "estimateCta": "Einsparpotenzial berechnen",
+    "driver1Label": "Schlaggröße",
+    "driver1Text": "Ein 60-Hektar-Schlag ist pro Hektar günstiger als sechs 10-Hektar-Schläge, weil Rüst- und Startzeit weitgehend fest bleiben.",
+    "driver2Label": "Anfahrt",
+    "driver2Text": "Entfernung zum nächsten Dock oder Depot. Lokale Flottenstationen nehmen Anfahrtskosten vollständig aus dem Preis.",
+    "driver3Label": "Gebuchte Leistungen",
+    "driver3Text": "Ein Wärmebild-Bewässerungsflug und ein RGB-Unkrautscan nutzen unterschiedliche Sensoren und Auswertungen.",
+    "driver4Label": "Flüge pro Saison",
+    "driver4Text": "Ein wöchentlicher Krankheitsrhythmus in der Risikophase kostet mehr als zwei Kartierungsflüge pro Jahr und lohnt sich besonders in intensiven Kulturen.",
+    "roiTitle": "Einsparungen und Flotten-Amortisation abschätzen",
+    "roiLede": "Modelliert mit 55 % Einsparung durch Teilflächenbehandlung und indikativen Hardwarekosten 2026 aus unserer öffentlichen Stückliste.",
+    "roiHaLabel": "Bewirtschaftete Fläche (Hektar)",
+    "roiSpendLabel": "Jährlicher Mitteleinsatz (EUR/ha)",
+    "roiSubmit": "Neu berechnen",
+    "roiSavings": "Gesch. Einsparung / Jahr",
+    "roiTotalBenefit": "Gesamtnutzen inkl. Schutz",
+    "roiDockPayback": "Amortisation eigenes Dock",
+    "roiRoverPayback": "Amortisation OFR-1 Rover",
+    "roiRecommended": "Empfohlenes Modell"
   },
   "featuresPage": {
     "unsure": "Unsicher, was Ihre Saison davon braucht",
@@ -1355,7 +1439,10 @@
     "weeds": "Unkräuter,",
     "zones": "Zonen",
     "buildGuide": "Stückliste und Bauanleitung lesen",
-    "measuresNote": "Messwerte, die diese Leistung auf Ihren Schlägen erzeugt. Messungen, keine Versprechen."
+    "measuresNote": "Messwerte, die diese Leistung auf Ihren Schlägen erzeugt. Messungen, keine Versprechen.",
+    "demoPrescriptionBody": "Diese Applikationskarte stammt direkt aus dem Demonstrationsflug. Orange markiert die Flächen, über denen das Gestänge öffnet; sauberer Bestand bleibt trocken.",
+    "notFoundBodyBefore": "Der Link ist möglicherweise veraltet. Alle",
+    "notFoundBodyAfter": "Leistungen stehen gesammelt auf einer Seite."
   },
   "useCaseDetail": {
     "wrong": "Was tatsächlich schiefgeht",
@@ -1365,7 +1452,9 @@
     "notFound": "Diese Anwendung gibt es nicht",
     "seeAll": "Alle Anwendungen ansehen",
     "setup": "Wie wir es aufsetzen",
-    "outcomesNote": "Auf Ihren Schlägen aufgezeichnet, Flug für Flug. Keine Hochrechnung."
+    "outcomesNote": "Auf Ihren Schlägen aufgezeichnet, Flug für Flug. Keine Hochrechnung.",
+    "notFoundBodyBefore": "Der Link ist möglicherweise veraltet. Alle",
+    "notFoundBodyAfter": "Anwendungen stehen gesammelt auf einer Seite."
   },
   "capabilities": {
     "title": "Leistungen",
@@ -1455,7 +1544,16 @@
     "permanentAlt": "Luftbild von Rebzeilen entlang eines Hangs",
     "protectedAlt": "Luftbild einer kleinteiligen Kulturlandschaft",
     "livestockAlt": "Luftbild einer gemaehten Gruenlandflaeche",
-    "operatorAlt": "Eine Drohne im Tiefflug ueber einem Weizenbestand"
+    "operatorAlt": "Eine Drohne im Tiefflug ueber einem Weizenbestand",
+    "tractorCabAlt": "Blick über die Schulter aus einer europäischen Traktorkabine auf jungen Winterweizen, mit ISOBUS-Terminal und orangefarbenen Teilflächen-Spritzkarten",
+    "herdingPastureAlt": "Milchviehherde zieht im Morgengrauen ruhig durch ein offenes Weidetor auf frisches Gras, während eine mattschwarze Drohne weit dahinter in sicherer Höhe schwebt",
+    "dockSunriseAlt": "Wetterfestes mattschwarzes Drohnen-Ladedock mit geöffnetem Schiebedeckel und RTK-Wettermast am Rand eines nebligen europäischen Ackers im ersten Morgenlicht",
+    "dockSunriseCaption": "Autonomes Feldrand-Dock mit RTK-Basis und eigenem Wettermast: einsatzbereit beim ersten Licht ohne Anfahrt zu entfernten Schlägen.",
+    "wildlifeMeadowAlt": "Industrielle Wärmebilddrohne auf ruhigem Suchflug über einer nebligen hohen Silagewiese bei Sonnenaufgang, während am Tor ein Traktor mit eingeklapptem Mähwerk wartet",
+    "wildlifeMeadowCaption": "Wärmebildsuche im Morgengrauen über hohem Gras, bevor das Mähwerk einfährt, mit Live-Markierung warmer Kitze auf den Handys der Helfer.",
+    "modularBenchAlt": "Mattschwarzer Carbon-RTK-Quadcopter auf einer Eichen-Werkbank neben Schnellwechsel-Nutzlasten für Multispektral-, Wärmebild- sowie Akustik- und Lichtmodule",
+    "orchardFrostAlt": "Erhöhter Blick bei Sonnenaufgang über blühende europäische Apfelreihen an einem Hang mit Kaltluftnebel in der Senke und einer Erkundungsdrohne über den Kronen",
+    "orchardFrostCaption": "Strahlungsfrost-Profilierung in klaren Nächten über Obstbaumreihen, damit Windmaschinen und Frostkerzen genau in den Kaltluftsenken stehen."
   },
   "planningConsole": {
     "title": "Schlagplaner",

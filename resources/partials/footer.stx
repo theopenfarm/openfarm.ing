@@ -67,14 +67,13 @@ const subscribeSource = 'footer'
         <ul class="mt-2 p-0 space-y-1.5 list-none">
           <li><a href="/how-it-works" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.howItWorks}</a></li>
           <li><a href="/field-report" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.fieldReport}</a></li>
-          <li><a href="/playground/herding" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.playground}</a></li>
           <li><a href="/pricing" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.pricing}</a></li>
+          <li><a href="/playground/herding" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.playground}</a></li>
+          <li><a href="/playground/security" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.securityPlayground}</a></li>
+          <li><a href="/playground/agronomy" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.agronomyLab}</a></li>
           <li><a href="/docs/" data-stx-no-router class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.docs}</a></li>
+          <li><a href="/api-docs" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.apiExplorer}</a></li>
           <li><a href="/contact" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.contact}</a></li>
-          <li><a href="/api/features" data-stx-no-router class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.publicApi}</a></li>
-          <!-- Also in the footer, because on a phone the navigation row
-              scrolls and this sits at the far right of it. The footer is
-              where people look for an account link on a small screen. -->
           @if (footFarmer)
             <li><a href="/dashboard" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.dashboard}</a></li>
           @else

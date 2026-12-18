@@ -133,11 +133,22 @@ function defaultProfile(): FarmProfile {
   }
 }
 
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
+
 export function normalizeFarmUrl(raw: string): string {
   const trimmed = String(raw || '').trim().replace(/\/+$/, '')
   if (!trimmed)
     return DEFAULT_OPENFARM_URL
-  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol === 'https:' && !parsed.username && !parsed.password)
+      return parsed.origin
+    if (parsed.protocol === 'http:' && LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()) && !parsed.username && !parsed.password)
+      return parsed.origin
+  }
+  catch {}
+  return DEFAULT_OPENFARM_URL
 }
 
 export function loadProfiles(): FarmProfileStore {
@@ -632,20 +643,26 @@ export function readEventText(ev: unknown): string {
 
 export function openExternalUrl(url: string): void {
   const target = String(url || '').trim()
-  if (!target)
+  // eslint-disable-next-line no-control-regex
+  if (!target || /[\u0000-\u001F\u007F]/.test(target))
     return
   try {
+    const parsed = new URL(target)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'mailto:')
+      return
+    if (parsed.protocol === 'https:' && (parsed.username || parsed.password))
+      return
     const craft = (globalThis as Record<string, any>).craft
     if (typeof craft?.shell?.openExternal === 'function') {
-      void craft.shell.openExternal(target)
+      void craft.shell.openExternal(parsed.toString())
       return
     }
     if (typeof craft?.desktop?.openExternal === 'function') {
-      void craft.desktop.openExternal(target)
+      void craft.desktop.openExternal(parsed.toString())
       return
     }
     if (typeof craft?.linking?.openURL === 'function') {
-      void craft.linking.openURL(target)
+      void craft.linking.openURL(parsed.toString())
       return
     }
   }
@@ -665,4 +682,311 @@ export function triggerHaptic(kind: 'selection' | 'success' | 'error' = 'selecti
 
 export function openOpenFarmSettings(pane?: string): boolean {
   return openNativeSettingsWindow('Open Farming', pane)
+}
+
+export interface FarmSecurityOverview {
+  mode: string
+  metrics: {
+    sensorsOnline: number
+    sensorsTotal: number
+    openIncidents: number
+    legalHolds: number
+    purgedCount: number
+    complianceReady: boolean
+  }
+  incidents: Array<{
+    id: number
+    threatKind: string
+    subject: string
+    severity: string
+    escalationTier: number
+    status: string
+    zoneLabel: string
+    summary: string
+  }>
+}
+
+const ISLAND_CACHE_KEY = 'openfarming.island.snapshot.v1'
+
+export function cacheIslandSnapshot(snapshot: Record<string, unknown>): void {
+  try {
+    const serialized = JSON.stringify(snapshot)
+    const craftStorage = (globalThis as Record<string, any>).craft?.storage
+    if (typeof craftStorage?.set === 'function')
+      craftStorage.set(ISLAND_CACHE_KEY, serialized)
+  }
+  catch {}
+}
+
+export function loadCachedIslandSnapshot(): Record<string, unknown> | null {
+  try {
+    const craftStorage = (globalThis as Record<string, any>).craft?.storage
+    const raw = typeof craftStorage?.get === 'function' ? craftStorage.get(ISLAND_CACHE_KEY) : null
+    return typeof raw === 'string' ? JSON.parse(raw) as Record<string, unknown> : null
+  }
+  catch {
+    return null
+  }
+}
+
+export async function fetchFarmSecurity(profile: FarmProfile): Promise<FarmSecurityOverview | null> {
+  const base = normalizeFarmUrl(profile.url)
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (profile.token)
+    headers.Authorization = `Bearer ${profile.token}`
+  const res = await fetch(`${base}/api/security`, { headers })
+  if (!res.ok)
+    return null
+  const json = await res.json() as { data?: FarmSecurityOverview }
+  return json.data ?? null
+}
+
+export async function setFarmSecurityMode(profile: FarmProfile, mode: string): Promise<boolean> {
+  const base = normalizeFarmUrl(profile.url)
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
+  if (profile.token)
+    headers.Authorization = `Bearer ${profile.token}`
+  const res = await fetch(`${base}/api/security/mode`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ mode }),
+  })
+  return res.ok
+}
+
+export async function triggerFleetEmergencyHalt(profile: FarmProfile, reason: string): Promise<boolean> {
+  const base = normalizeFarmUrl(profile.url)
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
+  if (profile.token)
+    headers.Authorization = `Bearer ${profile.token}`
+  const res = await fetch(`${base}/api/emergency/halt`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ reason }),
+  })
+  return res.ok
+}
+
+export interface NativeFleetSummary {
+  farm: string
+  airworthyCount: number
+  groundedCount: number
+  assets: Array<{
+    serial: string
+    name: string
+    status: string
+    dispatchPermitted: boolean
+    blockingReasons: string[]
+    warnings: string[]
+  }>
+}
+
+export async function fetchFarmFleetSummary(profile: FarmProfile): Promise<NativeFleetSummary | null> {
+  const base = normalizeFarmUrl(profile.url)
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (profile.token)
+    headers.Authorization = `Bearer ${profile.token}`
+  const res = await fetch(`${base}/api/fleet/summary`, { headers })
+  if (!res.ok)
+    return null
+  const json = await res.json() as { data?: NativeFleetSummary }
+  return json.data ?? null
+}
+
+const OFFLINE_QUEUE_KEY = 'openfarm.native.offlineQueue.v1'
+
+export interface QueuedOfflineMutation {
+  idempotencyKey: string
+  path: string
+  body: Record<string, unknown>
+  queuedAt: string
+}
+
+function readOfflineQueue(): QueuedOfflineMutation[] {
+  try {
+    const craftStorage = (globalThis as Record<string, any>).craft?.storage
+    const raw = typeof craftStorage?.getSync === 'function'
+      ? craftStorage.getSync(OFFLINE_QUEUE_KEY)
+      : typeof craftStorage?.get === 'function'
+        ? craftStorage.get(OFFLINE_QUEUE_KEY)
+        : typeof localStorage !== 'undefined'
+          ? localStorage.getItem(OFFLINE_QUEUE_KEY)
+          : null
+    if (typeof raw === 'string' && raw.length > 0) {
+      const parsed = JSON.parse(raw)
+      return Array.isArray(parsed) ? parsed as QueuedOfflineMutation[] : []
+    }
+  }
+  catch {}
+  return []
+}
+
+function writeOfflineQueue(items: QueuedOfflineMutation[]): void {
+  try {
+    const payload = JSON.stringify(items.slice(-50))
+    const craftStorage = (globalThis as Record<string, any>).craft?.storage
+    if (typeof craftStorage?.setSync === 'function')
+      craftStorage.setSync(OFFLINE_QUEUE_KEY, payload)
+    else if (typeof craftStorage?.set === 'function')
+      craftStorage.set(OFFLINE_QUEUE_KEY, payload)
+    else if (typeof localStorage !== 'undefined')
+      localStorage.setItem(OFFLINE_QUEUE_KEY, payload)
+  }
+  catch {}
+}
+
+export function pendingOfflineMutationCount(): number {
+  return readOfflineQueue().length
+}
+
+export function enqueueOfflineMutation(path: string, body: Record<string, unknown>): QueuedOfflineMutation {
+  const item: QueuedOfflineMutation = {
+    idempotencyKey: `of-q-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+    path,
+    body,
+    queuedAt: new Date().toISOString(),
+  }
+  const queue = readOfflineQueue()
+  queue.push(item)
+  writeOfflineQueue(queue)
+  return item
+}
+
+export async function flushOfflineMutations(profile: FarmProfile): Promise<{ flushed: number, remaining: number }> {
+  const queue = readOfflineQueue()
+  if (queue.length === 0)
+    return { flushed: 0, remaining: 0 }
+
+  const base = normalizeFarmUrl(profile.url)
+  const remaining: QueuedOfflineMutation[] = []
+  let flushed = 0
+
+  for (const item of queue) {
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Idempotency-Key': item.idempotencyKey,
+      }
+      if (profile.token)
+        headers.Authorization = `Bearer ${profile.token}`
+      const res = await fetch(`${base}${item.path}`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(item.body),
+      })
+      if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429))
+        flushed += 1
+      else
+        remaining.push(item)
+    }
+    catch {
+      remaining.push(item)
+    }
+  }
+
+  writeOfflineQueue(remaining)
+  return { flushed, remaining: remaining.length }
+}
+
+export interface NativeBriefingItem {
+  category: string
+  severity: 'ok' | 'advisory' | 'block'
+  headline: string
+  recommendation: string
+  citation: string
+}
+
+export interface NativeMorningBriefing {
+  farmName: string
+  overallStatus: 'all_clear' | 'advisories_present' | 'safety_blocks_active'
+  summary: string
+  items: NativeBriefingItem[]
+  generatedAt: string
+}
+
+function nativeAuthHeaders(profile: FarmProfile, json = true): Record<string, string> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (json)
+    headers['Content-Type'] = 'application/json'
+  if (profile.token)
+    headers.Authorization = `Bearer ${profile.token}`
+  return headers
+}
+
+export async function fetchGroundedMorningBriefing(
+  profile: FarmProfile,
+  options: { fieldId?: number, ambientTempC?: number, relativeHumidityPct?: number, question?: string } = {},
+): Promise<NativeMorningBriefing | null> {
+  const base = normalizeFarmUrl(profile.url)
+  const res = await fetch(`${base}/api/agronomy/briefing`, {
+    method: 'POST',
+    headers: nativeAuthHeaders(profile, true),
+    body: JSON.stringify(options),
+  })
+  if (!res.ok)
+    return null
+  const json = await res.json() as { data?: NativeMorningBriefing }
+  return json.data ?? null
+}
+
+export async function fetchPhiReiClearance(
+  profile: FarmProfile,
+  fieldId = 1,
+  activity: 'human_scout' | 'livestock_graze' | 'harvest' = 'livestock_graze',
+): Promise<Record<string, unknown> | null> {
+  const base = normalizeFarmUrl(profile.url)
+  const res = await fetch(`${base}/api/agronomy/phi-rei?field_id=${fieldId}&activity=${activity}`, {
+    headers: nativeAuthHeaders(profile, false),
+  })
+  if (!res.ok)
+    return null
+  const json = await res.json() as { data?: Record<string, unknown> }
+  return json.data ?? null
+}
+
+export async function fetchVeterinaryClearance(
+  profile: FarmProfile,
+  herdId = 1,
+  activity: 'milk_delivery' | 'slaughter_dispatch' = 'milk_delivery',
+): Promise<Record<string, unknown> | null> {
+  const base = normalizeFarmUrl(profile.url)
+  const res = await fetch(`${base}/api/herding/veterinary?herd_id=${herdId}&activity=${activity}`, {
+    headers: nativeAuthHeaders(profile, false),
+  })
+  if (!res.ok)
+    return null
+  const json = await res.json() as { data?: Record<string, unknown> }
+  return json.data ?? null
+}
+
+export async function fetchRegionalAdvisories(
+  profile: FarmProfile,
+  lat = 48.62,
+  lon = 12.18,
+): Promise<Record<string, unknown> | null> {
+  const base = normalizeFarmUrl(profile.url)
+  const res = await fetch(`${base}/api/security/regional-advisory?lat=${lat}&lon=${lon}`, {
+    headers: nativeAuthHeaders(profile, false),
+  })
+  if (!res.ok)
+    return null
+  const json = await res.json() as { data?: Record<string, unknown> }
+  return json.data ?? null
+}
+
+export async function requestFeuerwehrEmergencyPass(
+  profile: FarmProfile,
+  reason = 'Emergency brigade gate access',
+): Promise<{ url?: string, expiresAt?: string } | null> {
+  const base = normalizeFarmUrl(profile.url)
+  const res = await fetch(`${base}/api/security/emergency-pass`, {
+    method: 'POST',
+    headers: nativeAuthHeaders(profile, true),
+    body: JSON.stringify({ reason }),
+  })
+  if (!res.ok)
+    return null
+  const json = await res.json() as { data?: { url?: string, expiresAt?: string } }
+  return json.data ?? null
 }

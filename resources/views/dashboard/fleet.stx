@@ -1,0 +1,243 @@
+<script server>
+const nodePath = require('node:path')
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const maint = await import(nodePath.join(process.cwd(), 'app/Support/fleet/maintenance.ts'))
+const blackbox = await import(nodePath.join(process.cwd(), 'app/Support/fleet/flight-blackbox.ts'))
+const batteryAdr = await import(nodePath.join(process.cwd(), 'app/Support/fleet/battery-lifecycle.ts'))
+const contractor = await import(nodePath.join(process.cwd(), 'app/Support/fleet/contractor-tickets.ts'))
+
+const title = 'Fleet & Maintenance - Open Farming'
+const description = 'Airframe flight hours, battery cycle ceilings, EASA operator registration, liability insurance status, OFR-1 daily E-stop sign-offs, and multi-farm contractor billing.'
+const activeNav = 'account'
+const pagePath = '/dashboard/fleet'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'fleet'
+
+const farmer = await session.currentUser()
+const holdings = farmer ? await board.farmsFor(Number(farmer.id)) : []
+const primaryFarmId = holdings[0]?.id ?? 0
+const blackboxLogs = primaryFarmId ? blackbox.listFlightBlackboxRecords(primaryFarmId).slice(0, 10) : []
+const adrManifest = batteryAdr.buildAdrUn3481Manifest('Open Farming Service Van 1', [
+  { packSerial: 'BAT-A-01', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 9.3, cycleCount: 72, cellInternalResistanceMOhm: 5.1 },
+  { packSerial: 'BAT-A-02', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 8.8, cycleCount: 118, cellInternalResistanceMOhm: 6.2 },
+])
+const contractorTickets = primaryFarmId ? contractor.listContractorTickets(primaryFarmId).slice(0, 8) : []
+const now = new Date()
+const in120Days = new Date(now.getTime() + 120 * 86_400_000).toISOString()
+
+const assets = [
+  {
+    serial: 'OF-CLASSB-01',
+    name: 'Workhorse Survey Class B',
+    platform: 'drone_class_b',
+    flightOrDriveHours: 64.5,
+    hoursSinceLastInspection: 14.5,
+    inspectionIntervalHours: 25,
+    batteryCycles: 72,
+    maxBatteryCycles: 250,
+    operatorRegistrationId: 'DE-OP-OPENFARM-01',
+    insuranceExpiresAt: in120Days,
+  },
+  {
+    serial: 'OFR1-ROVER-01',
+    name: 'OFR-1 Modular Ground Rover',
+    platform: 'ofr1_rover',
+    flightOrDriveHours: 112.0,
+    hoursSinceLastInspection: 18.0,
+    inspectionIntervalHours: 50,
+    batteryCycles: 94,
+    maxBatteryCycles: 1500,
+    insuranceExpiresAt: in120Days,
+    lastEstopTestAt: now.toISOString(),
+  },
+].map(asset => ({
+  ...asset,
+  verdict: maint.evaluateAssetAirworthiness(asset, now),
+}))
+
+const billing = farmer
+  ? await Promise.all(holdings.map(async (h) => {
+      const flights = await board.flightsFor(h.id)
+      const completed = flights.filter(f => f.status !== 'scheduled' && f.status !== 'weather_cancelled')
+      const billableHectares = Math.round(completed.reduce((sum, f) => sum + Number(f.hectares ?? 0), 0) * 10) / 10
+      return {
+        farmId: h.id,
+        farmName: h.name,
+        flightsCompleted: completed.length,
+        billableHectares,
+        rateEurPerHa: 18,
+        totalEur: Math.round(billableHectares * 18),
+      }
+    }))
+  : []
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body">
+        <header class="flex flex-wrap gap-4 items-start justify-between console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Fleet, Maintenance & Multi-Farm Operations</h1>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
+              {{ assets.length }} fleet asset(s) · {{ holdings.length }} holding(s) managed
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <a href="/api/fleet/summary?format=csv" class="flight-submit">Export billing CSV</a>
+            <a href="/api/calendar/holding.ics" class="capability-button">Download .ics calendar</a>
+          </div>
+        </header>
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Airframe, Battery & OFR-1 Airworthiness Logbook</h2>
+          </div>
+          <div class="console-table-wrap">
+            <table class="console-table">
+              <thead>
+                <tr>
+                  <th scope="col">Serial</th>
+                  <th scope="col">Asset</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Hours</th>
+                  <th scope="col">Inspection</th>
+                  <th scope="col">Battery cycles</th>
+                </tr>
+              </thead>
+              <tbody>
+                @foreach (assets as item)
+                  <tr>
+                    <td class="telemetry">{{ item.serial }}</td>
+                    <td>{{ item.name }}</td>
+                    <td class="telemetry">{{ item.verdict.status }}</td>
+                    <td class="telemetry">{{ item.flightOrDriveHours }} h</td>
+                    <td class="telemetry">{{ item.hoursSinceLastInspection }} / {{ item.inspectionIntervalHours }} h</td>
+                    <td class="telemetry">{{ item.batteryCycles }} / {{ item.maxBatteryCycles }}</td>
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Cooperative & Contractor Multi-Farm Billing</h2>
+          </div>
+          @if (billing.length > 0)
+            <div class="console-table-wrap">
+              <table class="console-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Holding</th>
+                    <th scope="col">Flights completed</th>
+                    <th scope="col">Billable hectares</th>
+                    <th scope="col">Rate</th>
+                    <th scope="col">Estimated total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @foreach (billing as row)
+                    <tr>
+                      <td><a href="/dashboard?farm={{ row.farmId }}" class="underline">{{ row.farmName }}</a></td>
+                      <td class="telemetry">{{ row.flightsCompleted }}</td>
+                      <td class="telemetry">{{ row.billableHectares }} ha</td>
+                      <td class="telemetry">EUR {{ row.rateEurPerHa }}/ha</td>
+                      <td class="telemetry">EUR {{ row.totalEur }}</td>
+                    </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            </div>
+          @else
+            <p class="p-4 text-[0.9rem] text-[var(--text-2)]">No holdings linked to this account yet.</p>
+          @endif
+        </section>
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">EASA AMC1 UAS.SPEC.050 Black-Box Telemetry Logbook</h2>
+            <span class="console-panel-meta">{{ blackboxLogs.length }}</span>
+          </div>
+          @if (blackboxLogs.length > 0)
+            <div class="console-table-wrap">
+              <table class="console-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Log ID</th>
+                    <th scope="col">Asset</th>
+                    <th scope="col">Cell sag / Motor delta</th>
+                    <th scope="col">Vibration / RTK loss</th>
+                    <th scope="col">Verdict</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @foreach (blackboxLogs as logItem)
+                    <tr>
+                      <td class="telemetry">{{ logItem.logId }}</td>
+                      <td>{{ logItem.assetSerial }} ({{ logItem.missionPurpose }})</td>
+                      <td class="telemetry">{{ logItem.maxCellVoltageSagV }} V / {{ logItem.maxMotorTempDeltaC }} C</td>
+                      <td class="telemetry">{{ logItem.rmsVibrationMs2 }} m/s^2 / {{ logItem.rtkFixLossPercent }}%</td>
+                      <td class="telemetry">@if (logItem.groundingRequired) GROUNDED @else AIRWORTHY @endif</td>
+                    </tr>
+                  @endforeach
+                </tbody>
+              </table>
+            </div>
+          @else
+            <p class="p-4 text-[0.86rem] text-[var(--text-3)]">No black-box summaries ingested yet. Post telemetry via POST /api/fleet/blackbox with an edge:ingest API key.</p>
+          @endif
+        </section>
+
+        <div class="grid gap-4 md:grid-cols-2 mt-4">
+          <section class="p-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">LiPo Battery SoH &amp; ADR UN3481 Transport</h2>
+              <span class="console-panel-meta">{{ adrManifest.totalEnergyWh }} Wh</span>
+            </div>
+            <p class="mt-2 text-[0.82rem] text-[var(--text-2)]">
+              {{ adrManifest.approvedPacks }}/{{ adrManifest.totalPacks }} packs cleared for road transport · {{ adrManifest.fireproofContainmentCasesRequired }} fireproof case(s) required.
+            </p>
+            <p class="mt-1 text-[0.78rem] text-[var(--text-3)]">{{ adrManifest.checklist[2] }}</p>
+          </section>
+
+          <section class="p-4 console-panel">
+            <div class="console-panel-head">
+              <h2 class="console-panel-title">Maschinenring Contractor Tickets</h2>
+              <span class="console-panel-meta">{{ contractorTickets.length }}</span>
+            </div>
+            @if (contractorTickets.length > 0)
+              <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+                @foreach (contractorTickets as tk)
+                  <li class="flex justify-between py-1.5">
+                    <span><strong>{{ tk.ticketId }}</strong> · {{ tk.contractorName }} ({{ tk.fieldName }})</span>
+                    <span class="telemetry">EUR {{ tk.totalEur }} · {{ tk.status }}</span>
+                  </li>
+                @endforeach
+              </ul>
+            @else
+              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">No contractor proof-of-work tickets yet. Dispatch via POST /api/fleet/contractor-tickets.</p>
+            @endif
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+@else
+  <section class="mx-auto pb-24 pt-14 px-5 max-w-[1240px]">
+    <h1 class="text-[2rem]">{t:account.signedOutTitle}</h1>
+    <p class="mt-4 text-[var(--text-2)]">{t:account.signedOutBody}</p>
+    <p class="mt-6"><a href="/login" class="btn btn-primary">{t:auth.signIn}</a></p>
+  </section>
+@endif
+
+@endsection

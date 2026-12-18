@@ -284,9 +284,11 @@ a { color: inherit; }
 
 /* Capabilities: three category columns plus the callout panel. */
 .mega-features .mega-inner { grid-template-columns: repeat(3, minmax(0, 1fr)) 17rem; }
+/* Interactive labs: three deterministic simulators plus the API/report callout. */
+.mega-labs .mega-inner { grid-template-columns: repeat(3, minmax(0, 1fr)) 17rem; }
 /* Use cases: one column per segment, then the callout. Five segments plus a
   callout does not fit the page's 1240px measure, so this panel alone runs
-  wider — it is full-bleed anyway, and the alternative was the callout
+  wider - it is full-bleed anyway, and the alternative was the callout
   wrapping onto a second row on its own, marooned under the first column. */
 .mega-usecases .mega-inner {
   grid-template-columns: repeat(5, minmax(0, 1fr)) 14rem;
@@ -2484,6 +2486,114 @@ html.dark .tech-diagram .td-label-muted {
   .print-only {
     display: block !important;
   }
+}
+
+/* -------------------------------------------------------------------------
+ * Editorial photography & marketing polish
+ *
+ * Subtle depth without breaking the field-instrument restraint: tinted hover
+ * shadows, smooth GPU-only image transitions (transform only), and clean
+ * structured verdict grids for the interactive agronomy lab.
+ * ---------------------------------------------------------------------- */
+
+.photo-frame {
+  overflow: hidden;
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.photo-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+a:hover .photo-frame img,
+.photo-frame:hover img {
+  transform: scale(1.025);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-frame img {
+    transition: none;
+  }
+
+  a:hover .photo-frame img,
+  .photo-frame:hover img {
+    transform: none;
+  }
+}
+
+.marketing-card {
+  transition: border-color 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.marketing-card:hover {
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+  transform: translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marketing-card,
+  .marketing-card:hover {
+    transition: none;
+    transform: none;
+  }
+}
+
+.tier-featured {
+  border-color: var(--accent);
+  background: var(--panel);
+  box-shadow: var(--shadow), 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.verdict-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.verdict-card {
+  padding: 0.9rem 1rem;
+  background: var(--panel-2);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r);
+}
+
+.verdict-card-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.verdict-card-value {
+  margin-top: 0.35rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.verdict-card-detail {
+  margin-top: 0.3rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.verdict-card-ok {
+  border-left: 3px solid var(--crop);
+}
+
+.verdict-card-warn {
+  border-left: 3px solid var(--accent);
 }
 
 .print-only {

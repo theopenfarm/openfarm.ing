@@ -4,6 +4,9 @@
     "useCases": "Use cases",
     "fieldReport": "Field report",
     "playground": "Playground",
+    "securityPlayground": "Security lab",
+    "agronomyLab": "Agronomy lab",
+    "apiExplorer": "API explorer",
     "howItWorks": "How it works",
     "pricing": "Pricing",
     "home": "Open Farming home",
@@ -14,7 +17,8 @@
     "dashboard": "Dashboard",
     "main": "Main",
     "switchToLight": "Switch to light theme",
-    "switchToDark": "Switch to dark theme"
+    "switchToDark": "Switch to dark theme",
+    "labs": "Labs"
   },
   "cta": {
     "book": "Join early access",
@@ -30,7 +34,15 @@
     "flightTitle": "The flight that ties it together",
     "flightBody": "One aircraft scans, the models build a treatment map, and the machine that is already allowed to treat the crop opens its nozzles only over the marked ground.",
     "unsureTitle": "Not sure where you fit?",
-    "unsureBody": "Tell us your crop and your hectares and we will map the flight calendar around them."
+    "unsureBody": "Tell us your crop and your hectares and we will map the flight calendar around them.",
+    "labHerdingTitle": "Automated herding simulator",
+    "labHerdingBody": "Scrub every 1 Hz tick, test wind and slope, and inspect TierSchG welfare limits live.",
+    "labSecurityTitle": "Property security simulator",
+    "labSecurityBody": "Inspect multi-sensor fusion, GDPR privacy masks, standoff rules, and rover fallbacks.",
+    "labAgronomyTitle": "Precision agronomy lab",
+    "labAgronomyBody": "Run live Delta-T drift, BienSchV bee safety, compaction, disease, and dock-energy models.",
+    "labsCalloutTitle": "Inspect the data before anything flies",
+    "labsCalloutBody": "Every simulator and demonstration report runs on deterministic engines with open evidence."
   },
   "home": {
     "headlineOne": "Most of your field is fine.",
@@ -117,7 +129,9 @@
     "payloadCaption": "Quick-release payload architecture shared across all twenty-one capabilities.",
     "comingSoonChip": "Coming soon",
     "waitlistNote": "Launching soon. Leave your email for rollout updates and early pilot windows. No spam.",
-    "closeFarmPrompt": "Want to share your crops and hectares for early pilot priority?"
+    "closeFarmPrompt": "Want to share your crops and hectares for early pilot priority?",
+    "loopPhotoCaption": "Prescription zones loaded straight onto an in-cab ISOBUS terminal: orange marks the ground where nozzles open, while clean crop stays untouched.",
+    "herdingPhotoCaption": "Calm rotational grazing transfer at dawn: the aircraft holds altitude and standoff well behind the mob so cattle walk cleanly through the gate."
   },
   "intruderShowcase": {
     "heroAlt": "Aerial dusk photograph of a European farmyard with machinery sheds, diesel tank, entrance gate and an autonomous quadcopter lifting from its dock",
@@ -1135,7 +1149,20 @@
     "confidenceDistBodyBefore": "Every detection keeps its score. Findings below 75% (",
     "confidenceDistBodyAfter": "on this flight) route to human review before reaching a prescription.",
     "mapViewLabel": "Map view",
-    "confidenceChartTitle": "Model confidence distribution"
+    "confidenceChartTitle": "Model confidence distribution",
+    "lede": "This is the full record for a single flight: what was flown, what was found, and what the prescription asked the machine to do. The field is modelled, and the same records are served by the public API.",
+    "flownLabel": "Flown",
+    "boomExplainBefore": "Total mapped weed area was",
+    "boomExplainAfter": ". The prescription covers more ground than that because a sprayer boom switches in sections rather than by the single square metre.",
+    "severityExplain": "Severity follows mapped area: over 900 m² is high, over 260 m² is medium.",
+    "sev_high": "High",
+    "sev_medium": "Medium",
+    "sev_low": "Low",
+    "apiP1Before": "Every record on this page is served by the public API: the flight, all",
+    "apiP1After": "detections with their coordinates and confidence scores, and the prescription zone geometry. No key required.",
+    "apiP2": "The dataset is generated deterministically, so the figures here, in the database, and in the API always match.",
+    "getNextBody": "We publish what flights find as each seasonal window opens. A few times a year.",
+    "noRecordBody": "The demonstration dataset has not been seeded on this instance. Run"
   },
   "groups": {
     "features": {
@@ -1261,6 +1288,12 @@
     "detectionsNote": "Marked across every flight",
     "mapTitle": "Latest treatment map",
     "herding": "Herding",
+    "security": "Property security",
+    "sustainability": "Sustainability & CAP",
+    "fleet": "Fleet & maintenance",
+    "team": "Team & delegation",
+    "integrations": "Integrations & API keys",
+    "portfolio": "Cooperative portfolio",
     "planning": "Field planner",
     "surveys": "Saved surveys"
   },
@@ -1283,7 +1316,24 @@
     "startOne": "Coming soon to your first field",
     "title": "Four steps, and a map at the end of them",
     "gateChip": "Human-in-the-loop",
-    "gateTitle": "Every uncertain finding and every livestock flight passes a human gate"
+    "gateTitle": "Every uncertain finding and every livestock flight passes a human gate",
+    "lede": "Below is the demonstration field with one more layer switched on at each step. Same flight, same records, nothing added: watch the prescription take shape.",
+    "stepFly": "Fly",
+    "stepFlyBody": "The boundary and the tramlines your sprayer already runs on. The aircraft flies the same grid every time so flights compare cleanly.",
+    "stepFind": "Find",
+    "stepFindBody": "weeds located and sized by mapped area. Notice where they sit: headland, tramlines, and two patches building across seasons.",
+    "stepZone": "Zone",
+    "stepZoneBefore": "Detections clustered onto a grid a boom section control can actually resolve.",
+    "stepZoneAfter": "zones, with cells under 150 m² of weed left out.",
+    "stepTreat": "Treat",
+    "stepTreatBefore": "The finished prescription:",
+    "stepTreatMiddle": "of",
+    "stepTreatAfter": "hectares, exported for the machine already on your yard.",
+    "limit1": "Weather closes windows. A thermal flight needs the right hour, photogrammetry needs light, and wind above the airframe limit grounds everything. Cancelled flights are reported with the reason and rescheduled.",
+    "limit2": "Aerial application of plant protection products is prohibited by default under German and EU law, with narrow exemptions mostly for steep vineyard terrain. Where an exemption applies we can fly the treatment; everywhere else, the map goes to your machine.",
+    "limit3": "A model output is an alert to verify, not a final diagnosis. Disease flags mark patches that have diverged from the field baseline so someone walks straight to them before spraying.",
+    "limit4": "Counting carries a margin. A yield estimate is a range that narrows across the season, and we publish the full range rather than a single midpoint so your logistics stay grounded.",
+    "startOneBody": "We are opening our first launch regions and pilot blocks soon. Register your farm to hear when flights open in your area."
   },
   "pricing": {
     "movesNumber": "What moves the number",
@@ -1299,21 +1349,35 @@
       "line": "One block, one flight, one report",
       "who": "Seeing whether the map tells you anything you did not already know.",
       "note": "Quoted per block. No calendar, no commitment.",
-      "cta": "Register for single field"
+      "cta": "Register for single field",
+      "inc1": "One scouting flight on one block",
+      "inc2": "A report with problem areas and clear recommendations",
+      "inc3": "A machine-ready prescription where the capability produces one",
+      "inc4": "A walkthrough of the findings with an agronomist"
     },
     "tier2": {
       "name": "Season calendar",
       "line": "A flight schedule built around your crop",
       "who": "A working holding that wants scouting to happen without anyone remembering to arrange it.",
       "note": "Quoted per hectare per season. Block size and travel distance move it most.",
-      "cta": "Join season waitlist"
+      "cta": "Join season waitlist",
+      "inc1": "A flight calendar per field, tuned to your crop and adjusted as the season moves",
+      "inc2": "Only the capabilities your rotation actually needs",
+      "inc3": "Reports delivered within 24 hours of each flight",
+      "inc4": "Weather cancellations rescheduled and reported with the reason",
+      "inc5": "End-of-season review with the full year of field records"
     },
     "tier3": {
       "name": "Fleet",
       "line": "Docked aircraft across scattered blocks",
       "who": "Cooperatives, estates and contractors covering many holdings at once.",
       "note": "Quoted per station plus per hectare. Scales down as coverage density goes up.",
-      "cta": "Register fleet interest"
+      "cta": "Register fleet interest",
+      "inc1": "Charging docks positioned to cover your blocks within one battery",
+      "inc2": "Daily scheduled coverage independent of van travel time",
+      "inc3": "Uniform measurement across every holding for clean benchmarking",
+      "inc4": "Reporting that rolls up from field to holding to enterprise",
+      "inc5": "A named operations contact for your team"
     },
     "lede": "We do not print a rate here, because the honest one depends on your block sizes, your travel distance and how many flights your season actually needs. What is printed is exactly what each way of buying includes, and what moves the number.",
     "driversBody": "All four of these are visible from your field register, so a quote takes a conversation rather than a survey.",
@@ -1321,7 +1385,27 @@
     "faq2Answer": "Cancelled flights are not billed and are rescheduled where the window allows. If a window closes entirely, the calendar and the invoice both shrink.",
     "faq3Answer": "You do. It is exportable at any point, in full resolution, along with every derived layer and every record.",
     "faq4Answer": "Yes. Prescriptions export in the formats terminals actually read, and contractors can be given access to the fields they work.",
-    "sendRegisterBody": "Block sizes and crops help us plan our first launch regions and give you an honest estimate before rollout opens."
+    "sendRegisterBody": "Block sizes and crops help us plan our first launch regions and give you an honest estimate before rollout opens.",
+    "recommended": "Most farms start here",
+    "estimateCta": "Estimate input savings",
+    "driver1Label": "Block size",
+    "driver1Text": "A 60 hectare block costs less per hectare than six 10 hectare blocks because setup and launch time stay largely fixed.",
+    "driver2Label": "Travel",
+    "driver2Text": "Distance from the nearest dock or depot. Local fleet stations remove travel cost from the price entirely.",
+    "driver3Label": "Capabilities booked",
+    "driver3Text": "A thermal irrigation flight and an RGB weed scan use different payloads and different processing pipelines.",
+    "driver4Label": "Flights per season",
+    "driver4Text": "A weekly disease cadence through the risk window costs more than two mapping flights a year, and pays back fastest on high-pressure crops.",
+    "roiTitle": "Estimate input savings and fleet payback",
+    "roiLede": "Modelled on 55% spot-treatment input reduction and indicative 2026 hardware costs from our public build BOM.",
+    "roiHaLabel": "Arable / managed hectares",
+    "roiSpendLabel": "Annual input spend (EUR/ha)",
+    "roiSubmit": "Recalculate",
+    "roiSavings": "Est. input savings / yr",
+    "roiTotalBenefit": "Total benefit w/ security",
+    "roiDockPayback": "Owned dock payback",
+    "roiRoverPayback": "OFR-1 rover payback",
+    "roiRecommended": "Recommended model"
   },
   "featuresPage": {
     "unsure": "Not sure which of these your season needs",
@@ -1355,7 +1439,10 @@
     "weeds": "weeds,",
     "zones": "zones",
     "buildGuide": "Read parts list and build guide",
-    "measuresNote": "Readings this capability produces on your fields. Measurements, not promises."
+    "measuresNote": "Readings this capability produces on your fields. Measurements, not promises.",
+    "demoPrescriptionBody": "This prescription comes directly from the demonstration flight record. Orange marks ground where the boom opens; clean crop stays dry.",
+    "notFoundBodyBefore": "The link may be out of date. All",
+    "notFoundBodyAfter": "capabilities are listed on one page."
   },
   "useCaseDetail": {
     "wrong": "What actually goes wrong",
@@ -1365,7 +1452,9 @@
     "notFound": "That use case does not exist",
     "seeAll": "See all use cases",
     "setup": "How we set it up",
-    "outcomesNote": "Recorded on your fields, flight by flight. Not a projection."
+    "outcomesNote": "Recorded on your fields, flight by flight. Not a projection.",
+    "notFoundBodyBefore": "The link may be out of date. All",
+    "notFoundBodyAfter": "operations are listed on one page."
   },
   "capabilities": {
     "title": "Capabilities",
@@ -1455,7 +1544,16 @@
     "permanentAlt": "Aerial view of vineyard rows following a slope",
     "protectedAlt": "Aerial view of a patchwork of cultivated blocks",
     "livestockAlt": "Aerial view of a cut grass field",
-    "operatorAlt": "A drone flying low over a wheat crop"
+    "operatorAlt": "A drone flying low over a wheat crop",
+    "tractorCabAlt": "Over-the-shoulder view from inside a European tractor sprayer cab looking over young winter wheat with an ISOBUS terminal displaying orange spot-treatment zones",
+    "herdingPastureAlt": "Herd of dairy cattle walking calmly through an open pasture gate onto fresh green grass at dawn while a matte-black quadcopter hovers far behind at safe altitude",
+    "dockSunriseAlt": "Weatherproof matte-charcoal autonomous drone charging dock with open sliding lid and RTK weather mast beside a misty European arable field at first light",
+    "dockSunriseCaption": "Field-edge autonomous dock with RTK base and local weather mast: ready at first light without a van drive between outlying blocks.",
+    "wildlifeMeadowAlt": "Industrial thermal scouting drone flying a calm low survey pass over a misty tall green silage meadow at sunrise while a tractor with a folded mower waits at the gate",
+    "wildlifeMeadowCaption": "Dawn thermal search over tall silage grass before the mower enters the gate, pinning warm fawn signatures live to ground helpers.",
+    "modularBenchAlt": "Matte-black carbon-fiber RTK quadcopter airframe on a weathered oak workshop bench beside quick-release multispectral, thermal, and acoustic-spotlight payload pods",
+    "orchardFrostAlt": "Elevated sunrise view over blossoming European apple orchard rows sloping into a misty frost hollow with a scouting drone hovering above the canopy",
+    "orchardFrostCaption": "Clear-night radiation frost profiling across trellised orchard rows so wind machines and candles deploy exactly where cold air pools."
   },
   "planningConsole": {
     "title": "Field planner",

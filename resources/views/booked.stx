@@ -2,7 +2,6 @@
 const title = 'Early access registered - Open Farming'
 const description = 'Your holding is on the early access list. We will reach out as rollout opens in your region.'
 const activeNav = 'contact'
-// No card of its own: this page is a confirmation, not a share target.
 const ogCard = 'contact'
 const pagePath = '/booked'
 const pageNoIndex = true
@@ -13,25 +12,59 @@ const subscribeSource = 'booked'
 
 @section('content')
 
-<section class="mx-auto pb-24 pt-20 px-5 md:pt-28 max-w-[1240px]">
-  <div class="max-w-[52ch]">
-    <h1 class="leading-[1.08] text-[2.1rem] sm:text-[2.6rem]">{t:booked.title}</h1>
+<section class="mx-auto pb-20 pt-16 px-5 md:pt-24 max-w-[1240px]">
+  <div class="max-w-[58ch]">
+    <div class="inline-flex gap-2 items-center font-semibold text-[0.88rem] text-[var(--accent)]">
+      <i class="text-[1.2rem] i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
+      <span>{t:cta.book}</span>
+    </div>
+    <h1 class="mt-3 leading-[1.08] text-[2.1rem] sm:text-[2.6rem]">{t:booked.title}</h1>
     <p class="mt-5 leading-relaxed text-[1.075rem] text-[var(--text-2)]">
       {t:booked.body}
     </p>
+  </div>
 
-    <div class="flex flex-wrap gap-3 mt-8">
-      <a href="/field-report" class="btn btn-primary">{t:cta.readReport}</a>
-      <a href="/features" class="btn btn-ghost">{t:cta.allCapabilities}</a>
-    </div>
+  <div class="grid gap-5 md:grid-cols-3 mt-12">
+    <a href="/field-report" class="flex overflow-hidden flex-col no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
+      <div class="border-0 rounded-none photo-frame">
+        <img src="/images/photos/tractor-prescription-cab.jpg" alt="{t:photos.tractorCabAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+      </div>
+      <div class="p-5">
+        <h2 class="text-[1.05rem]">{t:nav.fieldReport}</h2>
+        <p class="mt-1.5 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:fieldReport.cardTitle}</p>
+      </div>
+    </a>
 
-    <div class="mt-14 pt-8 border-[var(--line)] border-t">
-      <h2 class="text-[1.15rem]">{t:booked.whileYouWait}</h2>
-      <p class="mt-2 max-w-[46ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">
-        {t:subscribe.body}
-      </p>
-      @include('subscribe.stx')
-    </div>
+    <a href="/playground/herding" class="flex overflow-hidden flex-col no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
+      <div class="border-0 rounded-none photo-frame">
+        <img src="/images/photos/herding-pasture-dawn.jpg" alt="{t:photos.herdingPastureAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+      </div>
+      <div class="p-5">
+        <h2 class="text-[1.05rem]">{t:nav.playground}</h2>
+        <p class="mt-1.5 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:megaMenu.labHerdingBody}</p>
+      </div>
+    </a>
+
+    <a href="/playground/security" class="flex overflow-hidden flex-col no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
+      <div class="border-0 rounded-none photo-frame">
+        <picture>
+          <source srcset="/images/photos/perimeter-yard-dusk.webp" type="image/webp">
+          <img src="/images/photos/perimeter-yard-dusk.jpg" alt="{t:intruderShowcase.heroAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+        </picture>
+      </div>
+      <div class="p-5">
+        <h2 class="text-[1.05rem]">{t:nav.securityPlayground}</h2>
+        <p class="mt-1.5 leading-relaxed text-[0.88rem] text-[var(--text-2)]">{t:megaMenu.labSecurityBody}</p>
+      </div>
+    </a>
+  </div>
+
+  <div class="mt-14 pt-8 max-w-[34rem] border-[var(--line)] border-t">
+    <h2 class="text-[1.15rem]">{t:booked.whileYouWait}</h2>
+    <p class="mt-2 leading-relaxed text-[0.95rem] text-[var(--text-2)]">
+      {t:subscribe.body}
+    </p>
+    @include('subscribe.stx')
   </div>
 </section>
 

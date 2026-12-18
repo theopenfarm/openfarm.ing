@@ -4,6 +4,9 @@
     "useCases": "Praktijk",
     "fieldReport": "Veldrapport",
     "playground": "Simulatie",
+    "securityPlayground": "Beveiligingslab",
+    "agronomyLab": "Agronomielab",
+    "apiExplorer": "API-verkenner",
     "howItWorks": "Werkwijze",
     "pricing": "Tarieven",
     "home": "Open Farming startpagina",
@@ -14,7 +17,8 @@
     "dashboard": "Overzicht",
     "main": "Hoofdnavigatie",
     "switchToLight": "Overschakelen naar licht thema",
-    "switchToDark": "Overschakelen naar donker thema"
+    "switchToDark": "Overschakelen naar donker thema",
+    "labs": "Simulaties"
   },
   "cta": {
     "book": "Vroege toegang",
@@ -30,7 +34,15 @@
     "flightTitle": "De vlucht die alles verbindt",
     "flightBody": "Eén drone scant, de modellen bouwen een behandelkaart, en de machine die het gewas toch al mag behandelen opent zijn doppen alleen boven de gemarkeerde grond.",
     "unsureTitle": "Niet zeker waar u past?",
-    "unsureBody": "Noem uw gewas en uw hectares, dan leggen wij de vluchtkalender daaromheen."
+    "unsureBody": "Noem uw gewas en uw hectares, dan leggen wij de vluchtkalender daaromheen.",
+    "labHerdingTitle": "Kudde-simulator",
+    "labHerdingBody": "Bekijk elke 1-Hz-stap, test wind en helling en controleer welzijnsgrenzen direct in de browser.",
+    "labSecurityTitle": "Erfbeveiligings-simulator",
+    "labSecurityBody": "Inspecteer sensorfusie, AVG-privacymaskers, afstandsregels en rover-terugval in echte scenario’s.",
+    "labAgronomyTitle": "Precisie-agronomielab",
+    "labAgronomyBody": "Draai live modellen voor Delta-T-drift, bijenveiligheid, bodemverdichting, ziektedruk en dock-energie.",
+    "labsCalloutTitle": "Controleer de cijfers vóór de eerste vlucht",
+    "labsCalloutBody": "Elke simulator en elk demonstratierapport draait op deterministische modellen met open bewijs."
   },
   "home": {
     "headlineOne": "Het grootste deel van uw perceel mankeert niets.",
@@ -117,7 +129,9 @@
     "payloadCaption": "Snelwissel-ladingarchitectuur gedeeld over alle eenentwintig toepassingen.",
     "comingSoonChip": "Binnenkort",
     "waitlistNote": "Binnenkort live. Laat uw e-mailadres achter voor lanceringsupdates en eerste pilotvensters. Geen spam.",
-    "closeFarmPrompt": "Wilt u uw gewassen en hectares delen voor voorrang bij pilots?"
+    "closeFarmPrompt": "Wilt u uw gewassen en hectares delen voor voorrang bij pilots?",
+    "loopPhotoCaption": "Taakkaartzones direct op de ISOBUS-terminal in de cabine: oranje geeft aan waar doppen openen, terwijl schoon gewas onaangeroerd blijft.",
+    "herdingPhotoCaption": "Rustige weidewissel bij zonsopgang: het toestel houdt hoogte en afstand ruim achter de kudde zodat het vee kalm door de poort loopt."
   },
   "intruderShowcase": {
     "heroAlt": "Luchtfoto in de avondschemering van een Europees agrarisch erf met werktuigloodsen, dieseltank, toegangspoort en een autonome drone die opstijgt vanaf het dock",
@@ -1135,7 +1149,20 @@
     "confidenceDistBodyBefore": "Elke detectie behoudt haar score. Vondsten onder 75% (",
     "confidenceDistBodyAfter": "bij deze vlucht) gaan naar een menselijke beoordelaar voordat ze op een kaart komen.",
     "mapViewLabel": "Kaartweergave",
-    "confidenceChartTitle": "Verdeling van modelzekerheid"
+    "confidenceChartTitle": "Verdeling van modelzekerheid",
+    "lede": "Dit is het volledige verslag van één vlucht: wat er is gevlogen, wat er is gevonden en wat de taakkaart aan de machine doorgeeft. Het perceel is gemodelleerd en dezelfde gegevens komen uit de publieke API.",
+    "flownLabel": "Gevlogen",
+    "boomExplainBefore": "Het totale gekarteerde onkruidoppervlak was",
+    "boomExplainAfter": ". De taakkaart beslaat iets meer grond omdat een spuitboom in secties schakelt in plaats van per losse vierkante meter.",
+    "severityExplain": "Ernst volgt het gekarteerde oppervlak: boven 900 m² is hoog, boven 260 m² gemiddeld.",
+    "sev_high": "Hoog",
+    "sev_medium": "Gemiddeld",
+    "sev_low": "Laag",
+    "apiP1Before": "Elk record op deze pagina komt uit de publieke API: de vlucht, alle",
+    "apiP1After": "vondsten met coördinaten en zekerheidsscores en de geometrie van de behandelzones. Zonder sleutel toegankelijk.",
+    "apiP2": "De dataset wordt deterministisch gegenereerd, zodat de cijfers hier, in de database en in de API altijd gelijk blijven.",
+    "getNextBody": "Wij publiceren veldrapporten zodra elk seizoensvenster opent. Enkele keren per jaar.",
+    "noRecordBody": "De demonstratiedataset is nog niet geladen op deze instantie. Voer"
   },
   "groups": {
     "features": {
@@ -1261,6 +1288,12 @@
     "detectionsNote": "Over alle vluchten gemarkeerd",
     "mapTitle": "Nieuwste behandelkaart",
     "herding": "Kudde verplaatsen",
+    "security": "Erfbeveiliging",
+    "sustainability": "Duurzaamheid & GLB",
+    "fleet": "Vloot & onderhoud",
+    "team": "Team & delegatie",
+    "integrations": "Integraties & API-sleutels",
+    "portfolio": "Coöperatieportfolio",
     "planning": "Perceelplanner",
     "surveys": "Opgeslagen vluchten"
   },
@@ -1283,7 +1316,24 @@
     "startOne": "Binnenkort op uw eerste perceel",
     "title": "Vier stappen, en aan het eind een kaart",
     "gateChip": "Menselijke controle",
-    "gateTitle": "Elke onzekere vondst en elke veevlucht passeert een menselijke poort"
+    "gateTitle": "Elke onzekere vondst en elke veevlucht passeert een menselijke poort",
+    "lede": "Hieronder ziet u het demonstratieperceel met bij elke stap één laag extra ingeschakeld. Dezelfde vlucht, dezelfde gegevens, niets toegevoegd: zo ontstaat de taakkaart.",
+    "stepFly": "Vliegen",
+    "stepFlyBody": "De perceelgrens en de rijpaden waarop uw spuit al rijdt. Het toestel vliegt telkens hetzelfde raster zodat vluchten zuiver vergelijkbaar blijven.",
+    "stepFind": "Vinden",
+    "stepFindBody": "onkruiden gelokaliseerd en ingemeten op oppervlak. Duidelijk zichtbaar langs kopakkers, rijpaden en twee plekken die al seizoenen opbouwen.",
+    "stepZone": "Zoneren",
+    "stepZoneBefore": "Vondsten geclusterd op een raster dat sectieafsluiting op een spuitboom echt kan schakelen.",
+    "stepZoneAfter": "zones, waarbij cellen onder 150 m² onkruid buiten beeld blijven.",
+    "stepTreat": "Behandelen",
+    "stepTreatBefore": "De definitieve taakkaart:",
+    "stepTreatMiddle": "van",
+    "stepTreatAfter": "hectare, geëxporteerd voor de machine die al op uw erf staat.",
+    "limit1": "Weer sluit vensters. Een warmtebeeldvlucht vraagt het juiste uur, fotogrammetrie vraagt licht en te harde wind houdt alles aan de grond. Geannuleerde vluchten worden met reden gemeld en opnieuw ingepland.",
+    "limit2": "Toediening van gewasbeschermingsmiddelen vanuit de lucht is onder Duits en EU-recht standaard verboden, met nauwe uitzonderingen vooral op steile wijngaarden. Waar een ontheffing geldt kunnen wij vliegen; elders gaat de kaart naar uw eigen machine.",
+    "limit3": "Een modeluitkomst is een signaal om te controleren, geen einddiagnose. Ziektemarkeringen wijzen plekken aan die afwijken van de perceelhistorie zodat u gericht gaat kijken vóór het spuiten.",
+    "limit4": "Tellen kent een marge. Een opbrengstschatting is een bandbreedte die tijdens het seizoen smaller wordt. Wij tonen de volledige bandbreedte in plaats van één middencijfer.",
+    "startOneBody": "Wij openen binnenkort onze eerste uitrolregio’s en pilotpercelen. Meld uw bedrijf aan om bericht te krijgen zodra vluchten in uw gebied starten."
   },
   "pricing": {
     "movesNumber": "Wat de prijs bepaalt",
@@ -1299,21 +1349,35 @@
       "line": "Eén perceel, één vlucht, één rapport",
       "who": "Om te zien of de kaart u iets vertelt wat u nog niet wist.",
       "note": "Offerte per perceel. Geen kalender, geen verplichting.",
-      "cta": "Aanmelden voor losse vlucht"
+      "cta": "Aanmelden voor losse vlucht",
+      "inc1": "Eén verkenningsvlucht op één perceel",
+      "inc2": "Een rapport met probleemzones en concrete aanbevelingen",
+      "inc3": "Een machineklare taakkaart waar de toepassing die oplevert",
+      "inc4": "Doorloop van de bevindingen met een agronoom"
     },
     "tier2": {
       "name": "Seizoenskalender",
       "line": "Een vluchtschema rond uw gewas",
       "who": "Een draaiend bedrijf dat wil dat de verkenning gebeurt zonder dat iemand eraan moet denken.",
       "note": "Offerte per hectare per seizoen. Perceelsgrootte en reisafstand wegen het zwaarst.",
-      "cta": "Op seizoenswachtlijst"
+      "cta": "Op seizoenswachtlijst",
+      "inc1": "Een vluchtkalender per perceel, afgestemd op het gewas en bijgesteld tijdens het seizoen",
+      "inc2": "Alleen de toepassingen die uw bouwplan werkelijk nodig heeft",
+      "inc3": "Rapporten binnen 24 uur na elke vlucht",
+      "inc4": "Geannuleerde vluchten door weer worden met reden gemeld en opnieuw gepland",
+      "inc5": "Seizoensevaluatie met het volledige jaaroverzicht per perceel"
     },
     "tier3": {
       "name": "Vloot",
       "line": "Gekoppelde toestellen over verspreide percelen",
       "who": "Coöperaties, landgoederen en loonwerkers die veel bedrijven tegelijk bedienen.",
       "note": "Offerte per station plus per hectare. Daalt naarmate de dekkingsdichtheid stijgt.",
-      "cta": "Vlootinteresse melden"
+      "cta": "Vlootinteresse melden",
+      "inc1": "Laaddocks geplaatst om uw percelen binnen één acculading te dekken",
+      "inc2": "Dagelijkse geplande dekking zonder afhankelijkheid van reistijd",
+      "inc3": "Uniforme meting op elk bedrijf voor zuivere vergelijking",
+      "inc4": "Rapportages die optellen van perceel naar bedrijf en organisatie",
+      "inc5": "Een vast aanspreekpunt voor uw operatie"
     },
     "lede": "We drukken hier geen standaardtarief af, omdat een eerlijke prijs afhangt van uw perceelgroottes, de reisafstand en het aantal vluchten dat uw seizoen vraagt. Hieronder staat precies wat elk model omvat en wat het bedrag bepaalt.",
     "driversBody": "Alle vier de factoren staan al in uw perceelregister, dus voor een offerte volstaat een kort gesprek in plaats van een voorafgaande meting.",
@@ -1321,7 +1385,27 @@
     "faq2Answer": "Geannuleerde vluchten worden niet gefactureerd en waar mogelijk verplaatst. Sluit een venster volledig, dan krimpen zowel de kalender als de factuur mee.",
     "faq3Answer": "U. Alle opnamen zijn op elk moment in volledige resolutie te exporteren, inclusief elke afgeleide kaart en elk logboek.",
     "faq4Answer": "Ja. Taakkaarten worden geëxporteerd in de formaten die terminals werkelijk lezen, en loonwerkers kunnen toegang krijgen tot de percelen die zij bewerken.",
-    "sendRegisterBody": "Perceelgroottes en gewassen helpen ons bij het plannen van de eerste regio’s en geven u vooraf een eerlijke indicatie."
+    "sendRegisterBody": "Perceelgroottes en gewassen helpen ons bij het plannen van de eerste regio’s en geven u vooraf een eerlijke indicatie.",
+    "recommended": "Meest gekozen start",
+    "estimateCta": "Besparing berekenen",
+    "driver1Label": "Perceelgrootte",
+    "driver1Text": "Een blok van 60 hectare is per hectare voordeliger dan zes blokken van 10 hectare doordat opbouw- en starttijd vrijwel gelijk blijven.",
+    "driver2Label": "Reistijd",
+    "driver2Text": "Afstand tot het dichtstbijzijnde dock of depot. Lokale vlootstations halen reistijd volledig uit de prijs.",
+    "driver3Label": "Geboekte toepassingen",
+    "driver3Text": "Een thermische irrigatievlucht en een RGB-onkruidscan gebruiken verschillende sensoren en verwerkingsstappen.",
+    "driver4Label": "Vluchten per seizoen",
+    "driver4Text": "Een wekelijks ziekteritme in de risicoperiode kost meer dan twee karteringsvluchten per jaar en verdient zich het snelst terug bij kwetsbare teelten.",
+    "roiTitle": "Schat middelbesparing en terugverdientijd",
+    "roiLede": "Gemodelleerd op 55% middelbesparing door pleksgewijze behandeling en indicatieve hardwarekosten 2026 uit onze open stuklijst.",
+    "roiHaLabel": "Beheerde akkerbouw-hectares",
+    "roiSpendLabel": "Jaarlijkse middelkosten (EUR/ha)",
+    "roiSubmit": "Herberekenen",
+    "roiSavings": "Gesch. besparing / jaar",
+    "roiTotalBenefit": "Totaalvoordeel incl. beveiliging",
+    "roiDockPayback": "Terugverdientijd eigen dock",
+    "roiRoverPayback": "Terugverdientijd OFR-1 rover",
+    "roiRecommended": "Aanbevolen model"
   },
   "featuresPage": {
     "unsure": "Niet zeker wat uw seizoen hiervan nodig heeft",
@@ -1355,7 +1439,10 @@
     "weeds": "onkruiden,",
     "zones": "zones",
     "buildGuide": "Lees onderdelenlijst en bouwgids",
-    "measuresNote": "Metingen die deze toepassing op uw percelen oplevert. Metingen, geen beloftes."
+    "measuresNote": "Metingen die deze toepassing op uw percelen oplevert. Metingen, geen beloftes.",
+    "demoPrescriptionBody": "Deze taakkaart komt rechtstreeks uit de demonstratievlucht. Oranje markeert grond waar de spuitboom opent; schoon gewas blijft droog.",
+    "notFoundBodyBefore": "De link is mogelijk verouderd. Alle",
+    "notFoundBodyAfter": "toepassingen staan overzichtelijk op één pagina."
   },
   "useCaseDetail": {
     "wrong": "Wat er werkelijk misgaat",
@@ -1365,7 +1452,9 @@
     "notFound": "Die toepassing bestaat niet",
     "seeAll": "Bekijk alle toepassingen",
     "setup": "Hoe wij het inrichten",
-    "outcomesNote": "Vastgelegd op uw percelen, vlucht na vlucht. Geen projectie."
+    "outcomesNote": "Vastgelegd op uw percelen, vlucht na vlucht. Geen projectie.",
+    "notFoundBodyBefore": "De link is mogelijk verouderd. Alle",
+    "notFoundBodyAfter": "praktijkgevallen staan overzichtelijk op één pagina."
   },
   "capabilities": {
     "title": "Mogelijkheden",
@@ -1455,7 +1544,16 @@
     "permanentAlt": "Luchtfoto van wijngaardrijen langs een helling",
     "protectedAlt": "Luchtfoto van een lappendeken van teeltpercelen",
     "livestockAlt": "Luchtfoto van een gemaaid graslandperceel",
-    "operatorAlt": "Een drone die laag over een tarwegewas vliegt"
+    "operatorAlt": "Een drone die laag over een tarwegewas vliegt",
+    "tractorCabAlt": "Blik over de schouder vanuit een Europese trekkercabine op jong wintertarwe met een ISOBUS-terminal waarop oranje pleksgewijze spuitzones staan",
+    "herdingPastureAlt": "Kudde melkvee loopt bij zonsopgang rustig door een open weidepoort naar vers gras terwijl een matzwarte drone ver daarachter op veilige hoogte zweeft",
+    "dockSunriseAlt": "Weerbestendig matzwart autonoom drone-laaddock met geopende schuifkap en RTK-weermast langs een nevelig Europees akkerperceel bij het eerste licht",
+    "dockSunriseCaption": "Autonoom dock aan de perceelrand met RTK-basis en eigen weermast: klaar bij het eerste licht zonder ritten naar afgelegen blokken.",
+    "wildlifeMeadowAlt": "Industriële warmtebeelddrone op een rustige zoekvlucht boven een mistig hoog grasland bij zonsopgang terwijl bij de poort een trekker met opgeklapte maaier wacht",
+    "wildlifeMeadowCaption": "Warmtebeeldvlucht bij zonsopgang over hoog kuilgras voordat de maaier het perceel opgaat, met directe pinnen op de telefoon van de lopers.",
+    "modularBenchAlt": "Matzwart koolstofvezel RTK-toestel op een eiken werkbank naast snelwisselbare multispectrale, thermische en akoestische verlichtingsmodules",
+    "orchardFrostAlt": "Verhoogd uitzicht bij zonsopgang over bloeiende Europese appelrijen langs een helling met grondmist in de vorstkuil en een verkenningsdrone boven het bladerdak",
+    "orchardFrostCaption": "Nachtelijke stralingsvorst-profilering boven boomgaardrijen zodat windmachines en vorstkaarsen precies in de koude plekken staan."
   },
   "planningConsole": {
     "title": "Perceelplanner",

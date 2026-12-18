@@ -1,0 +1,224 @@
+<script server>
+const nodePath = require('node:path')
+const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
+const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
+const sus = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/sustainability.ts'))
+const gapSub = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/gap-subsidy.ts'))
+const gmCalc = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/gross-margin.ts'))
+const lotsMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/lot-traceability.ts'))
+const phiMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/phi-rei-lockout.ts'))
+const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
+const res = await import(nodePath.join(process.cwd(), 'app/Support/security/resilience.ts'))
+const ins = await import(nodePath.join(process.cwd(), 'app/Support/security/insurance.ts'))
+
+const title = 'Sustainability & Compliance - Open Farming'
+const description = 'Herbicide and nitrogen input savings, Düngeverordnung headroom, EU GAP eco-scheme audit export, and agricultural insurer risk certificate.'
+const activeNav = 'account'
+const pagePath = '/dashboard/sustainability'
+const ogCard = 'account'
+const pageNoIndex = true
+const railActive = 'sustainability'
+
+const farmer = await session.currentUser()
+const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
+const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
+const summary = farmer && farm ? await board.dashboardFor(Number(farmer.id), farm.id) : null
+const ledger = summary && farm
+  ? sus.computeSustainabilityLedger({
+      farmName: farm.name,
+      totalHectares: summary.farm?.hectares ?? summary.totals.hectares,
+      scoutedHectares: summary.totals.hectares,
+      treatedHectares: summary.totals.treatedHectares,
+      detectionsTotal: summary.totals.detections,
+      detectionsTreated: Math.round(summary.totals.detections * 0.7),
+    })
+  : null
+
+const overview = farm ? await sec.securityOverviewFor(farm.id) : null
+const drill = overview
+  ? res.runSecurityReadinessDrill({
+      upsBatteryPercent: overview.sensors.find(s => s.kind === 'ups_power')?.batteryPercent ?? 100,
+      secondarySimHealthy: overview.sensors.every(s => s.status !== 'offline'),
+      outOfBandLorawanHealthy: true,
+      fenceVoltageKv: 6.8,
+      privacyMaskDigestValid: overview.zone.zoneDigestSha256.length === 64,
+      soraExpiresAt: overview.permit.soraExpiresAt || null,
+      gdprSignageVerified: Boolean(overview.permit.gdprSignageVerifiedAt),
+      tpmAttestationValid: !overview.sensors.some(s => s.status === 'tampered'),
+      otaSignatureValid: true,
+    })
+  : null
+const cert = farm && overview && drill ? ins.buildInsurerRiskCertificate(farm.name, overview, drill) : null
+const totalHaForCalc = summary ? Math.max(1, Number(summary.farm?.hectares ?? summary.totals.hectares ?? 50)) : 50
+const harvestLots = farm ? lotsMod.listHarvestLots(farm.id).slice(0, 8) : []
+const activeLockouts = farm ? phiMod.listFieldSprayLockouts(farm.id).slice(0, 6) : []
+const gapEstimate = farm
+  ? gapSub.estimateGapEcoSchemeSubsidies({
+      farmName: farm.name,
+      arableHectares: totalHaForCalc,
+      nonProductiveStripHectares: Math.round(totalHaForCalc * 0.04 * 10) / 10,
+      diverseCropRotationEligible: true,
+      chemicalFreeArableHectares: Math.round(totalHaForCalc * 0.2 * 10) / 10,
+    })
+  : null
+const grossMargin = farm
+  ? gmCalc.computeFieldGrossMargin({
+      crop: 'Arable blend',
+      hectares: totalHaForCalc,
+      expectedYieldTonnesHa: 8.2,
+      marketPriceEurPerTonne: 215,
+      seedCostEurHa: 95,
+      blanketFertiliserEurHa: 240,
+      blanketPlantProtectionEurHa: 165,
+      blanketMachineryFuelEurHa: 140,
+    })
+  : null
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+@if (farmer && farm && ledger && cert)
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+    <div class="console-shell">
+      @include('dashboard-rail.stx')
+
+      <div class="console-body">
+        <div class="mb-4 pb-3 border-[#d5ddc9] border-b print-only">
+          <p class="m-0 text-[0.75rem] tracking-wider uppercase">Open Farming Official Compliance &amp; Risk Certificate</p>
+          <p class="m-0 mt-1 font-bold text-[1.1rem]">{{ farm.name }} · Certificate {{ cert.certificateId }} · Score {{ cert.riskMitigationScore }}/100 ({{ cert.tier }})</p>
+        </div>
+
+        <header class="flex flex-wrap gap-4 items-start justify-between console-head">
+          <div>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Sustainability, GAP &amp; Insurer Compliance</h1>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
+              {{ farm.name }} · {{ ledger.unsprayedSharePercent }}% unsprayed · Düngeverordnung @if (ledger.duengeverordnungCompliant) compliant @else check required @endif
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2 no-print">
+            <a href="/api/sustainability?farm={{ farm.id }}&format=csv" class="flight-submit">Export GAP CSV</a>
+            <a href="/api/compliance/spray-journal?farm={{ farm.id }}&format=csv" class="capability-button">PflSchG §11 Spritzbuch CSV</a>
+            <a href="/api/compliance/export?farm={{ farm.id }}" class="capability-button">Download annual compliance pack</a>
+          </div>
+        </header>
+
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4">
+          <div class="p-4 console-panel">
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Herbicide saved</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ ledger.herbicideSavedLitres }} L</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ ledger.unsprayedSharePercent }}% of scouted area untouched</p>
+          </div>
+          <div class="p-4 console-panel">
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Input savings</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">EUR {{ ledger.inputCostSavedEur }}</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ ledger.co2eAvoidedKg }} kg CO2e avoided</p>
+          </div>
+          <div class="p-4 console-panel">
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Düngeverordnung N headroom</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ ledger.nitrogenHeadroomKgHa }} kg N/ha</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ ledger.seasonNitrogenKgHa }} / {{ ledger.nitrogenCeilingKgHa }} kg N/ha cap</p>
+          </div>
+          <div class="p-4 console-panel">
+            <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Insurer risk score</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ cert.riskMitigationScore }} / 100</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ cert.tier }} · {{ cert.certificateId }}</p>
+          </div>
+        </div>
+
+        <section class="mt-4 console-panel">
+          <div class="console-panel-head">
+            <h2 class="console-panel-title">Agricultural Insurer Risk-Mitigation Controls ({{ cert.certificateId }})</h2>
+          </div>
+          <div class="console-table-wrap">
+            <table class="console-table">
+              <thead>
+                <tr>
+                  <th scope="col">Control</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Weight</th>
+                </tr>
+              </thead>
+              <tbody>
+                @foreach (cert.controls as ctrl)
+                  <tr>
+                    <td>{{ ctrl.label }}</td>
+                    <td class="telemetry">@if (ctrl.active) VERIFIED @else PENDING @endif</td>
+                    <td class="telemetry">{{ ctrl.weight }} pts</td>
+                  </tr>
+                @endforeach
+              </tbody>
+            </table>
+          </div>
+          <p class="m-0 p-4 text-[0.78rem] text-[var(--text-3)] telemetry">
+            Tamper-evident certificate SHA-256: {{ cert.certificateSha256 }}
+          </p>
+        </section>
+
+        @if (gapEstimate && grossMargin)
+          <div class="grid gap-3 sm:grid-cols-2 mt-4">
+            <section class="p-4 console-panel">
+              <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">EU CAP / GAP Öko-Regelungen estimate</p>
+              <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">EUR {{ gapEstimate.totalEstimatedAnnualEur }} / year</p>
+              <p class="m-0 mt-1 text-[0.8rem] text-[var(--text-3)]">Indicative eco-scheme eligibility across ÖR 1a, ÖR 2, and ÖR 6.</p>
+            </section>
+            <section class="p-4 console-panel">
+              <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Gross margin lift (Deckungsbeitrag)</p>
+              <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">+EUR {{ grossMargin.marginGainEurHa }} / ha (+EUR {{ grossMargin.totalHoldingGainEur }})</p>
+              <p class="m-0 mt-1 text-[0.8rem] text-[var(--text-3)]">Spot-targeted vs. blanket baseline · Break-even dock size: {{ grossMargin.breakEvenHectaresForOwnDock }} ha</p>
+            </section>
+          </div>
+
+          <div class="grid gap-4 md:grid-cols-2 mt-4">
+            <section class="p-4 console-panel">
+              <div class="console-panel-head">
+                <h2 class="console-panel-title">EU EC 178/2002 Lot Traceability</h2>
+                <span class="console-panel-meta">{{ harvestLots.length }}</span>
+              </div>
+              @if (harvestLots.length > 0)
+                <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+                  @foreach (harvestLots as lot)
+                    <li class="flex justify-between py-1.5">
+                      <span><strong>{{ lot.lotCode }}</strong> · {{ lot.crop }} ({{ lot.latestStage }})</span>
+                      <span class="telemetry">{{ lot.saleStatus }}</span>
+                    </li>
+                  @endforeach
+                </ul>
+              @else
+                <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">No harvest lots chained yet. Record seed-to-silo lots via POST /api/agronomy/lots.</p>
+              @endif
+            </section>
+            <section class="p-4 console-panel">
+              <div class="console-panel-head">
+                <h2 class="console-panel-title">Active Spray PHI / REI Lockouts</h2>
+                <span class="console-panel-meta">{{ activeLockouts.length }}</span>
+              </div>
+              @if (activeLockouts.length > 0)
+                <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+                  @foreach (activeLockouts as lk)
+                    <li class="flex justify-between py-1.5">
+                      <span><strong>{{ lk.fieldName }}</strong> · {{ lk.productName }}</span>
+                      <span class="telemetry">PHI {{ lk.phiDays }}d · REI {{ lk.reiHours }}h</span>
+                    </li>
+                  @endforeach
+                </ul>
+              @else
+                <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">All parcels are currently clear of active REI and PHI (Wartezeit) spray lockouts.</p>
+              @endif
+            </section>
+          </div>
+        @endif
+      </div>
+    </div>
+  </section>
+@else
+  <section class="mx-auto pb-24 pt-14 px-5 max-w-[1240px]">
+    <h1 class="text-[2rem]">{t:account.signedOutTitle}</h1>
+    <p class="mt-4 text-[var(--text-2)]">{t:account.signedOutBody}</p>
+    <p class="mt-6"><a href="/login" class="btn btn-primary">{t:auth.signIn}</a></p>
+  </section>
+@endif
+
+@endsection

@@ -7,8 +7,10 @@ import type {
   FarmFlight,
   FarmInfo,
   FarmProfile,
+  FarmSecurityOverview,
   HerdingMoveItem,
   ManagedCapability,
+  NativeFleetSummary,
 } from '../openfarm-client'
 import {
   activeProfile,
@@ -17,6 +19,9 @@ import {
   computeReadinessScore,
   DEFAULT_OPENFARM_URL,
   fetchFarmDashboard,
+  fetchFarmFleetSummary,
+  fetchFarmSecurity,
+  flushOfflineMutations,
   formatCount,
   formatHectares,
   loadProfiles,
@@ -26,9 +31,11 @@ import {
   runHerdingAction,
   scheduleFarmFlight,
   selectProfile,
+  setFarmSecurityMode,
   signInToOpenFarming,
   sortDetections,
   syncLocalFarmProjects,
+  triggerFleetEmergencyHalt,
   updateDetectionStatus,
   updateFarmCapability,
 } from '../openfarm-client'
@@ -43,7 +50,7 @@ import {
   sourceLabel,
 } from '../desktop-sync'
 
-type Section = 'overview' | 'detections' | 'flights' | 'fields' | 'capabilities' | 'herding'
+type Section = 'overview' | 'detections' | 'flights' | 'fields' | 'capabilities' | 'herding' | 'security' | 'fleet'
 
 interface SectionTheme {
   canvasFrom: string
@@ -103,6 +110,55 @@ const SECTION_THEMES: Record<Section, SectionTheme> = {
     accentSoft: '#f0762f26',
     badgeText: '#221c14',
   },
+  security: {
+    canvasFrom: '#0c0f0b',
+    canvasVia: '#2b1212',
+    canvasTo: '#4d1b1b',
+    accent: '#f0762f',
+    accentSoft: '#f0762f26',
+    badgeText: '#7f1d1d',
+  },
+  fleet: {
+    canvasFrom: '#0c0f0b',
+    canvasVia: '#15211b',
+    canvasTo: '#243b30',
+    accent: '#7ba36e',
+    accentSoft: '#7ba36e28',
+    badgeText: '#15211b',
+  },
+}
+
+const securityOverview = state<FarmSecurityOverview | null>(null)
+const fleetSummary = state<NativeFleetSummary | null>(null)
+const securityActionMsg = state('')
+
+async function refreshSecurityAndFleet(): Promise<void> {
+  const cur = profile()
+  if (!cur)
+    return
+  void flushOfflineMutations(cur)
+  const [sec, flt] = await Promise.all([
+    fetchFarmSecurity(cur).catch(() => null),
+    fetchFarmFleetSummary(cur).catch(() => null),
+  ])
+  if (sec)
+    securityOverview.set(sec)
+  if (flt)
+    fleetSummary.set(flt)
+}
+
+async function switchNativeSecurityMode(mode: string): Promise<void> {
+  const ok = await setFarmSecurityMode(profile(), mode).catch(() => false)
+  securityActionMsg.set(ok ? `Security mode updated to ${mode}.` : 'Could not switch mode.')
+  if (ok)
+    await refreshSecurityAndFleet()
+}
+
+async function runNativeEmergencyHalt(): Promise<void> {
+  const ok = await triggerFleetEmergencyHalt(profile(), 'Emergency Fleet Halt triggered from macOS Open Farming app.').catch(() => false)
+  securityActionMsg.set(ok ? 'Fleet Emergency Halt issued across all owned holdings.' : 'Emergency Halt failed.')
+  if (ok)
+    await refreshSecurityAndFleet()
 }
 
 const activeSection = state<Section>('overview')
@@ -581,6 +637,10 @@ function registerMenus(): void {
         { id: 'nav:fields', label: 'Fields & Surveys', shortcut: 'cmd+4' },
         { id: 'nav:capabilities', label: 'Capabilities', shortcut: 'cmd+5' },
         { id: 'nav:herding', label: 'Herding Operations', shortcut: 'cmd+6' },
+        { id: 'nav:security', label: 'Property Security', shortcut: 'cmd+7' },
+        { id: 'nav:fleet', label: 'Fleet & Maintenance', shortcut: 'cmd+8' },
+        { separator: true },
+        { id: 'action:emergency-halt', label: 'Fleet Emergency Halt', shortcut: 'cmd+shift+h' },
         { separator: true },
         { id: 'action:switcher', label: 'Switch Workspace', shortcut: 'cmd+k' },
         { id: 'action:refresh', label: 'Refresh Telemetry', shortcut: 'cmd+r' },
@@ -616,6 +676,11 @@ onMount(() => {
     else if (id === 'nav:fields') activeSection.set('fields')
     else if (id === 'nav:capabilities') activeSection.set('capabilities')
     else if (id === 'nav:herding') activeSection.set('herding')
+    else if (id === 'nav:security') { activeSection.set('security'); void refreshSecurityAndFleet() }
+    else if (id === 'nav:fleet') { activeSection.set('fleet'); void refreshSecurityAndFleet() }
+    else if (id === 'action:emergency-halt') {
+      void runNativeEmergencyHalt().then(() => refresh())
+    }
     else if (id === 'action:switcher') toggleSwitcher()
     else if (id === 'action:refresh') void refresh()
     else if (id === 'action:settings') openSettings('workspaces')
@@ -797,6 +862,32 @@ onMount(() => {
           </View>
           <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Herding'" />
           <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘6'" />
+        </Pressable>
+
+        <Pressable
+          testID="nav-security"
+          class="flex-row gap-[10px] items-center px-[10px] h-[40px] hover:bg-[#ffffff1c] rounded-[10px]"
+          :style="activeSection() === 'security' ? 'background-color: #ffffff2e' : 'background-color: transparent'"
+          @click="switcherOpen.set(false); activeSection.set('security'); void refreshSecurityAndFleet()"
+        >
+          <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#7f1d1d] to-[#b91c1c] rounded-[8px] shadow-sm">
+            <Icon symbol="shield.fill" class="h-[14px] w-[14px]" style="color: #ffffff" />
+          </View>
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Security'" />
+          <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘7'" />
+        </Pressable>
+
+        <Pressable
+          testID="nav-fleet"
+          class="flex-row gap-[10px] items-center px-[10px] h-[40px] hover:bg-[#ffffff1c] rounded-[10px]"
+          :style="activeSection() === 'fleet' ? 'background-color: #ffffff2e' : 'background-color: transparent'"
+          @click="switcherOpen.set(false); activeSection.set('fleet'); void refreshSecurityAndFleet()"
+        >
+          <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#2d4a25] to-[#4a6b3f] rounded-[8px] shadow-sm">
+            <Icon symbol="wrench.and.screwdriver.fill" class="h-[14px] w-[14px]" style="color: #ffffff" />
+          </View>
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Fleet'" />
+          <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘8'" />
         </Pressable>
       </View>
     </View>
@@ -1611,6 +1702,71 @@ onMount(() => {
                 <Text class="font-bold text-[11px]" style="color: #ffffff" :text="'Abort'" />
               </Pressable>
             </View>
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+
+    <!-- SECTION 6: PROPERTY SECURITY -->
+    <View :if="activeSection() === 'security'" class="flex-1 flex-col min-h-0">
+      <ScrollView class="flex-1">
+        <View class="flex-col gap-[16px] p-[20px]">
+          <View class="flex-row items-center justify-between">
+            <View class="flex-col gap-[2px]">
+              <Text class="font-bold text-[18px]" style="color: label" :text="'Property Security Console'" />
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="securityOverview() ? ('Mode: ' + securityOverview()!.mode + ' · ' + securityOverview()!.metrics.sensorsOnline + '/' + securityOverview()!.metrics.sensorsTotal + ' sensors online · ' + securityOverview()!.metrics.openIncidents + ' open') : 'Perimeter fusion, non-lethal verification, and fleet kill switch.'" />
+            </View>
+            <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #991b1b" @click="void runNativeEmergencyHalt()">
+              <Icon symbol="exclamationmark.octagon.fill" class="h-[12px] w-[12px]" style="color: #ffffff" />
+              <Text class="font-bold text-[12px]" style="color: #ffffff" :text="'Emergency Fleet Halt (⌘⇧H)'" />
+            </Pressable>
+          </View>
+
+          <Text :if="securityActionMsg()" class="text-[12px]" style="color: #f0762f" :text="securityActionMsg()" />
+
+          <View class="flex-row flex-wrap gap-[8px]">
+            <Pressable class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground" @click="void switchNativeSecurityMode('night_armed')">
+              <Text class="font-medium text-[12px]" style="color: label" :text="'Night Armed'" />
+            </Pressable>
+            <Pressable class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground" @click="void switchNativeSecurityMode('working_day')">
+              <Text class="font-medium text-[12px]" style="color: label" :text="'Working Day'" />
+            </Pressable>
+            <Pressable class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground" @click="void switchNativeSecurityMode('lambing_calving')">
+              <Text class="font-medium text-[12px]" style="color: label" :text="'Lambing Quiet'" />
+            </Pressable>
+            <Pressable class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground" @click="void switchNativeSecurityMode('away_holiday')">
+              <Text class="font-medium text-[12px]" style="color: label" :text="'Away Holiday'" />
+            </Pressable>
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+
+    <!-- SECTION 7: FLEET & MAINTENANCE -->
+    <View :if="activeSection() === 'fleet'" class="flex-1 flex-col min-h-0">
+      <ScrollView class="flex-1">
+        <View class="flex-col gap-[16px] p-[20px]">
+          <View class="flex-row items-center justify-between">
+            <View class="flex-col gap-[2px]">
+              <Text class="font-bold text-[18px]" style="color: label" :text="'Fleet & Airworthiness'" />
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="fleetSummary() ? (fleetSummary()!.airworthyCount + ' airworthy · ' + fleetSummary()!.groundedCount + ' grounded') : 'Airframe inspection hours, battery cycles, EASA ID, and OFR-1 E-Stop status.'" />
+            </View>
+            <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #4a6b3f" @click="void refreshSecurityAndFleet()">
+              <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Refresh Fleet'" />
+            </Pressable>
+          </View>
+
+          <View
+            :for="asset in (fleetSummary()?.assets ?? [])"
+            :key="'fl-' + asset.serial"
+            class="flex-row items-center justify-between p-[14px] border rounded-[12px]"
+            style="border-color: separator; background-color: controlBackground"
+          >
+            <View class="flex-col gap-[2px]">
+              <Text class="font-semibold text-[13px]" style="color: label" :text="asset.name + ' (' + asset.serial + ')'" />
+              <Text class="text-[11px]" style="color: secondaryLabel" :text="'Status: ' + asset.status + (asset.blockingReasons.length ? (' · ' + asset.blockingReasons[0]) : '')" />
+            </View>
+            <Text class="font-bold text-[11px]" :style="asset.dispatchPermitted ? 'color: #4a6b3f' : 'color: #b91c1c'" :text="asset.dispatchPermitted ? 'AIRWORTHY' : 'GROUNDED'" />
           </View>
         </View>
       </ScrollView>

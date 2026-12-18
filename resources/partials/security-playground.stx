@@ -1,0 +1,251 @@
+{{-- Deterministic Farm & Property Security Playground body, shared by
+    /playground/security and /playground/security/<slug>. --}}
+
+@if (run)
+<div class="herd-deck" data-security-deck="1" data-security-slug="{{ run.scenario.slug }}">
+  <script type="application/json" data-security-audit="1">{!! run.auditJson !!}</script>
+
+  <section class="mx-auto pb-6 pt-12 px-5 md:pt-16 max-w-[1280px]">
+    <div class="flex flex-wrap gap-3 items-center">
+      <span class="chip">Deterministic security engine</span>
+      <span class="chip telemetry">{{ run.others.length }} verified scenarios</span>
+      <span class="chip telemetry">Mode: {{ run.activeMode }}</span>
+      @if (run.customized)
+        <span class="chip">What-If override active</span>
+      @endif
+      @if (run.decision.suppressed)
+        <span class="chip herd-chip-ok">Authorized presence suppressed</span>
+      @else
+        <span class="chip herd-chip-warn">Tier {{ run.decision.escalationTier }} · {{ run.decision.verificationPlatform }}</span>
+      @endif
+    </div>
+
+    <h1 class="mt-4 max-w-[28ch] leading-[1.06] text-[2rem] sm:text-[2.5rem] lg:text-[2.9rem]">
+      Watch the farm security engine decide
+    </h1>
+    <p class="mt-4 max-w-[70ch] leading-relaxed text-[1.04rem] text-[var(--text-2)]">
+      Every fusion score, privacy mask digest, standoff ring, guardian-dog exclusion, and OFR-1 ground
+      rover fallback on this page comes straight from the production OpenFarming security engine.
+    </p>
+
+    <div class="mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] herd-tour" aria-label="Security briefing tour">
+      <div class="flex flex-wrap gap-3 items-center justify-between">
+        <div>
+          <p class="mega-col-title">Insurer & regulator briefing tour</p>
+          <p class="mt-1 text-[0.86rem] text-[var(--text-2)]">{{ run.tour.currentPitch }}</p>
+        </div>
+        <div class="flex gap-2 items-center shrink-0">
+          @if (run.tour.prevSlug)
+            <a class="herd-mini-btn" href="/playground/security/{{ run.tour.prevSlug }}">
+              <i class="i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+              <span>Previous stop</span>
+            </a>
+          @endif
+          @if (run.tour.nextSlug)
+            <a class="herd-mini-btn herd-mini-btn-accent" href="/playground/security/{{ run.tour.nextSlug }}">
+              <span>@if (run.tour.currentIndex >= 0) Next stop @else Start tour @endif</span>
+              <i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+            </a>
+          @endif
+        </div>
+      </div>
+      <ol class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4 m-0 mt-3.5 p-0 list-none">
+        @foreach (run.tour.stops as stop)
+          <li>
+            @if (stop.current)
+              <span class="herd-tour-stop is-current" aria-current="page">{{ stop.label }}</span>
+            @else
+              <a class="herd-tour-stop" href="/playground/security/{{ stop.slug }}">{{ stop.label }}</a>
+            @endif
+          </li>
+        @endforeach
+      </ol>
+    </div>
+  </section>
+
+  <section class="mb-5 mx-auto px-5 max-w-[1280px]" aria-label="Interactive What-If Mission Lab">
+    <form method="GET" action="/playground/security/{{ run.scenario.slug }}" class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] flight-form">
+      <label class="flight-field">
+        <span class="flight-label">Operating mode</span>
+        <select name="mode" class="flight-input">
+          <option value="working_day" @if (run.activeMode === 'working_day') selected @endif>Working day</option>
+          <option value="night_armed" @if (run.activeMode === 'night_armed') selected @endif>Night armed</option>
+          <option value="harvest_rush" @if (run.activeMode === 'harvest_rush') selected @endif>Harvest rush</option>
+          <option value="lambing_calving" @if (run.activeMode === 'lambing_calving') selected @endif>Lambing / calving</option>
+          <option value="away_holiday" @if (run.activeMode === 'away_holiday') selected @endif>Away / holiday</option>
+        </select>
+      </label>
+      <label class="flight-field">
+        <span class="flight-label">Weather condition</span>
+        <select name="weather" class="flight-input">
+          <option value="" @if (run.activeWeatherPreset === 'default') selected @endif>Scenario default</option>
+          <option value="calm" @if (run.activeWeatherPreset === 'calm') selected @endif>Calm clear night</option>
+          <option value="fog" @if (run.activeWeatherPreset === 'fog') selected @endif>Dense 80 m fog (grounds drone)</option>
+          <option value="storm" @if (run.activeWeatherPreset === 'storm') selected @endif>Storm wind 16.5 m/s + heavy rain</option>
+        </select>
+      </label>
+      <label class="flight-field">
+        <span class="flight-label">SORA night permit</span>
+        <select name="sora" class="flight-input">
+          <option value="1" @if (run.soraActive) selected @endif>Valid permit</option>
+          <option value="0" @if (!run.soraActive) selected @endif>Expired / missing (block drone)</option>
+        </select>
+      </label>
+      <button type="submit" class="flight-submit">Run What-If</button>
+      @if (run.customized)
+        <a href="/playground/security/{{ run.scenario.slug }}" class="capability-button">Reset</a>
+      @endif
+    </form>
+  </section>
+
+  <nav class="mx-auto px-5 max-w-[1280px]" aria-label="Security scenarios">
+    <div class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+      <p class="mega-col-title">Deterministic security test scenarios</p>
+      <ul class="flex flex-wrap gap-2 m-0 mt-3 p-0 list-none">
+        @foreach (run.others as item)
+          <li>
+            @if (item.current)
+              <span class="herd-pick herd-pick-on" aria-current="page">{{ item.name }}</span>
+            @else
+              <a class="herd-pick" href="/playground/security/{{ item.slug }}">{{ item.name }}</a>
+            @endif
+          </li>
+        @endforeach
+      </ul>
+    </div>
+  </nav>
+
+  <section class="mx-auto px-5 py-7 max-w-[1280px]">
+    <div class="grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:items-start">
+      <figure class="m-0 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
+        <div class="flex flex-wrap gap-2 items-center justify-between mb-3">
+          <strong class="text-[0.98rem]">{{ run.scenario.name }}</strong>
+          <span class="text-[0.78rem] text-[var(--text-3)] telemetry">
+            Zone digest {{ run.zoneDigestSha256.slice(0, 12) }}...
+          </span>
+        </div>
+
+        <div class="overflow-hidden bg-[#0f172a] border border-[var(--line)] rounded-[8px]">
+          {!! run.mapSvg !!}
+        </div>
+
+        <figcaption class="mt-3 leading-relaxed text-[0.86rem] text-[var(--text-2)]">
+          {{ run.scenario.brief }}
+        </figcaption>
+      </figure>
+
+      <div class="space-y-4">
+        <section class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <p class="mega-col-title">Multi-sensor fusion verdict</p>
+          <dl class="mt-3 herd-envelope">
+            <div><dt>Threat</dt><dd class="telemetry">{{ run.decision.threatKind }}</dd></div>
+            <div><dt>Severity</dt><dd class="telemetry">{{ run.decision.severity }}</dd></div>
+            <div><dt>Escalation</dt><dd class="telemetry">Tier {{ run.decision.escalationTier }}</dd></div>
+            <div><dt>Fused confidence</dt><dd class="telemetry">{{ Math.round(run.decision.fusedConfidence * 100) }}%</dd></div>
+            <div><dt>Platform</dt><dd class="telemetry">{{ run.decision.verificationPlatform }}</dd></div>
+            <div><dt>Corroborated</dt><dd class="telemetry">{{ run.decision.corroboratingSensors }} sensor(s)</dd></div>
+          </dl>
+          <p class="m-0 mt-3 text-[0.86rem] text-[var(--text-2)]">{{ run.decision.summary }}</p>
+          <p class="m-0 mt-2 text-[0.8rem] text-[var(--text-3)]">{{ run.decision.platformReason }}</p>
+          @if (run.decision.advisories.length > 0)
+            <ul class="m-0 mt-2 pl-4 text-[0.8rem] text-[var(--text-3)]">
+              @foreach (run.decision.advisories as note)
+                <li>{{ note }}</li>
+              @endforeach
+            </ul>
+          @endif
+        </section>
+
+        @if (run.deterrence)
+          <section class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+            <p class="mega-col-title">Standoff & non-lethal deterrence envelope</p>
+            <dl class="mt-3 herd-envelope">
+              <div><dt>Policy</dt><dd class="telemetry">@if (run.deterrence.observationOnly) Observation-only @else Non-lethal sensory @endif</dd></div>
+              <div><dt>Cue</dt><dd class="telemetry">{{ run.deterrence.selectedCue }}</dd></div>
+              <div><dt>Min standoff</dt><dd class="telemetry">{{ run.deterrence.minHorizontalStandoffM }} m</dd></div>
+              <div><dt>Altitude AGL</dt><dd class="telemetry">{{ run.deterrence.altitudeAglM }} m</dd></div>
+              <div><dt>Acoustic cap</dt><dd class="telemetry">{{ run.deterrence.maxSpeakerSplDb }} dB(A)</dd></div>
+              <div><dt>Approach bearing</dt><dd class="telemetry">{{ run.deterrence.approachBearingDeg }} deg</dd></div>
+            </dl>
+            @if (run.deterrence.complianceNotes.length > 0)
+              <ul class="m-0 mt-3 pl-4 text-[0.82rem] text-[var(--text-2)]">
+                @foreach (run.deterrence.complianceNotes as note)
+                  <li>{{ note }}</li>
+                @endforeach
+              </ul>
+            @endif
+          </section>
+        @endif
+
+        <section class="p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+          <p class="mega-col-title">Legal & safety scorecard</p>
+          <ul class="m-0 mt-3 p-0 space-y-2.5 list-none">
+            @foreach (run.complianceChecks as check)
+              <li class="flex gap-2.5 items-start text-[0.85rem]">
+                <span class="mt-0.5 font-semibold telemetry">@if (check.pass) PASS @else HOLD @endif</span>
+                <div>
+                  <strong class="block">{{ check.label }}</strong>
+                  <span class="text-[var(--text-3)]">{{ check.detail }}</span>
+                </div>
+              </li>
+            @endforeach
+          </ul>
+        </section>
+      </div>
+    </div>
+
+    <section class="mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+      <p class="mega-col-title">Input sensor triggers & chain-of-custody manifest</p>
+      <div class="mt-3 console-table-wrap">
+        <table class="console-table">
+          <thead>
+            <tr>
+              <th scope="col">Sensor</th>
+              <th scope="col">Kind</th>
+              <th scope="col">Zone</th>
+              <th scope="col">Subject</th>
+              <th scope="col">Confidence</th>
+              <th scope="col">Reading</th>
+            </tr>
+          </thead>
+          <tbody>
+            @foreach (run.scenario.signals as sig)
+              <tr>
+                <td>{{ sig.sensorName }}</td>
+                <td class="telemetry">{{ sig.kind }}</td>
+                <td>{{ sig.zoneLabel }}</td>
+                <td class="telemetry">{{ sig.subject }}</td>
+                <td class="telemetry">{{ Math.round(sig.confidence * 100) }}%</td>
+                <td class="telemetry">
+                  @if (sig.readingValue !== undefined)
+                    {{ sig.readingValue }} {{ sig.readingUnit }}
+                  @else
+                    triggered
+                  @endif
+                </td>
+              </tr>
+            @endforeach
+          </tbody>
+        </table>
+      </div>
+      <p class="m-0 mt-3 text-[0.78rem] text-[var(--text-3)] telemetry">
+        Manifest SHA-256: {{ run.evidenceManifest.manifestSha256 }}
+      </p>
+    </section>
+
+    <div class="flex flex-wrap gap-3 items-center justify-between mt-6 text-[0.86rem] text-[var(--text-3)]">
+      <span>Ready to configure perimeter zones, delivery passes, and SORA night permits for your holding?</span>
+      <div class="flex gap-3">
+        <a href="/dashboard/security" class="btn btn-primary">Open security console</a>
+        <a href="/features/intruder-detection" class="btn btn-ghost">Read intruder detection spec</a>
+      </div>
+    </div>
+  </section>
+</div>
+@else
+  <section class="mx-auto px-5 py-20 max-w-[720px]">
+    <h1 class="text-[2rem]">Security scenario not found</h1>
+    <p class="mt-3 text-[var(--text-2)]">Choose one of the deterministic farm security scenarios from the playground.</p>
+    <p class="mt-5"><a href="/playground/security" class="btn btn-primary">Back to security playground</a></p>
+  </section>
+@endif

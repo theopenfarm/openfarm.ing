@@ -11,22 +11,17 @@ const pagePath = '/field-report'
 const report = await catalog.fieldReport()
 const subscribeSource = 'field-report'
 
-// The switcher rather than the bare map: this page is the full record, so if
-// the flight brought back a stitched image of the ground it belongs here,
-// under the same detections. Falls back to the plain map when there is none.
 const fullMap = report ? fieldmap.renderFieldMapSwitch(report, { title: `Weed map of ${report.field} with detections and treatment zones` }) : ''
 const treatedBar = report ? fieldmap.renderTreatedBar(report) : ''
 const confidenceChart = report ? fieldmap.renderConfidenceHistogram(report) : ''
 const severityBar = report ? fieldmap.renderSeverityBar(report) : ''
 const lowConfidenceCount = report ? report.detections.filter(d => d.confidence < 0.75).length : 0
 
-// The detection table would be 98 rows, which is a data dump rather than a
-// report. The severity summary answers the question people actually have,
-// and the API serves the full list for anyone who wants every row.
 const severityOrder = ['high', 'medium', 'low']
 const bySeverity = report
   ? severityOrder.map(level => ({
       level,
+      label: `{t:fieldReport.sev_${level}}`,
       count: report.detections.filter(d => d.severity === level).length,
       area: Math.round(report.detections.filter(d => d.severity === level).reduce((sum, d) => sum + d.area_m2, 0)),
     }))
@@ -50,12 +45,10 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
 <section class="mx-auto pb-10 pt-14 px-5 md:pt-20 max-w-[1240px]">
   <span class="chip">{t:fieldReport.sample}</span>
   <h1 class="mt-4 max-w-[22ch] leading-[1.07] text-[2.1rem] sm:text-[2.6rem] lg:text-[3rem]">
-    One weed map, every number behind it
+    {t:fieldReport.cardTitle}
   </h1>
   <p class="mt-5 max-w-[62ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">
-    This is the whole record for a single flight: what was flown, what was found and what the
-    prescription asked the machine to do. The field is modelled rather than a customer's, and the
-    same records are served by the public API.
+    {t:fieldReport.lede}
   </p>
 </section>
 
@@ -68,12 +61,12 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
       <p class="text-[0.85rem] text-[var(--text-2)]">{{ report.region }}</p>
     </div>
     <div>
-      <p class="text-[0.78rem] text-[var(--text-3)]">Field</p>
+      <p class="text-[0.78rem] text-[var(--text-3)]">{t:dashboard.field}</p>
       <p class="mt-1 font-semibold text-[1.05rem]">{{ report.field }}</p>
       <p class="text-[0.85rem] text-[var(--text-2)]">{{ report.crop }}, {{ report.hectares }} ha</p>
     </div>
     <div>
-      <p class="text-[0.78rem] text-[var(--text-3)]">Flown</p>
+      <p class="text-[0.78rem] text-[var(--text-3)]">{t:fieldReport.flownLabel}</p>
       <p class="mt-1 font-semibold text-[1.05rem] telemetry">{{ report.flownAt }}</p>
       <p class="text-[0.85rem] text-[var(--text-2)]">{{ report.durationMinutes }} {t:fieldReport.minutesAirborne}</p>
     </div>
@@ -85,10 +78,10 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
   </div>
 </section>
 
-<!-- The map, full width, with the treated ratio underneath it. -->
+<!-- The map, with the treated ratio and metrics beside it. -->
 <section class="mx-auto px-5 py-14 md:py-18 max-w-[1240px] reveal">
   <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.15fr_1fr] lg:items-start">
-    <figure class="m-0 p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    <figure class="m-0 p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
       {!! fullMap !!}
       <figcaption class="flex flex-wrap gap-x-5 gap-y-2 mt-4 text-[0.8rem] text-[var(--text-2)]">
         <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--accent)"></span>{t:fieldReport.legendZone}</span>
@@ -102,8 +95,8 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
       <div class="mt-5">
         {!! treatedBar !!}
         <div class="flex justify-between mt-2 text-[0.82rem]">
-          <span class="font-semibold text-[var(--accent)]">{{ report.treatedHectares }} ha treated</span>
-          <span class="text-[var(--text-2)]">{{ untreatedHectares }} ha left alone</span>
+          <span class="font-semibold text-[var(--accent)]">{{ report.treatedHectares }} ha {t:home.treated}</span>
+          <span class="text-[var(--text-2)]">{{ untreatedHectares }} ha {t:home.leftAlone}</span>
         </div>
       </div>
 
@@ -127,15 +120,13 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
       </dl>
 
       <p class="mt-7 max-w-[46ch] leading-relaxed text-[0.9rem] text-[var(--text-2)]">
-        Total mapped weed area was {{ totalWeedArea }} m². The prescription covers more ground than
-        that because a boom cannot switch at the square metre: zones are built on a grid its section
-        control can actually resolve.
+        {t:fieldReport.boomExplainBefore} {{ totalWeedArea }} m²{t:fieldReport.boomExplainAfter}
       </p>
     </div>
   </div>
 </section>
 
-<!-- Species and severity. Two small tables, one hairline each, not per row. -->
+<!-- Species and severity breakdown. -->
 <section class="py-14 md:py-18 bg-[var(--bg-2)] border-[var(--line)] border-y">
   <div class="grid gap-12 md:gap-16 md:grid-cols-2 mx-auto px-5 max-w-[1240px]">
     <div>
@@ -156,16 +147,16 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
     <div>
       <h2 class="text-[1.4rem]">{t:fieldReport.severity}</h2>
       <p class="mt-1.5 max-w-[44ch] leading-relaxed text-[0.88rem] text-[var(--text-3)]">
-        Severity follows mapped area: over 900 m² is high, over 260 m² is medium.
+        {t:fieldReport.severityExplain}
       </p>
       <div class="mt-4">
         {!! severityBar !!}
       </div>
-      <ul class="mt-4 p-0 list-none divide-[var(--line)] divide-y">
+      <ul class="grid gap-2.5 mt-4 p-0 list-none">
         @foreach (bySeverity as row)
-          <li class="flex gap-4 items-baseline justify-between py-3">
-            <span class="capitalize font-semibold text-[0.97rem]">{{ row.level }}</span>
-            <span class="text-[0.9rem] text-[var(--text-2)] telemetry">{{ row.count }} detections, {{ row.area }} m²</span>
+          <li class="flex gap-4 items-baseline justify-between px-4 py-3 bg-[var(--panel)] border border-[var(--line-soft)] rounded-[10px]">
+            <span class="font-semibold text-[0.95rem]">{{ row.label }}</span>
+            <span class="text-[0.88rem] text-[var(--text-2)] telemetry">{{ row.count }} {t:home.detections}, {{ row.area }} m²</span>
           </li>
         @endforeach
       </ul>
@@ -183,32 +174,51 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
   </div>
 </section>
 
+<!-- Machine delivery & open API inspection. -->
 <section class="mx-auto px-5 py-16 md:py-20 max-w-[1240px] reveal">
-  <div class="grid gap-10 lg:gap-14 lg:grid-cols-2">
-    <div class="prose">
-      <h2 class="mb-4 text-[1.6rem]">{t:fieldReport.readYourself}</h2>
-      <p>
-        Every record on this page is served by the public API: the flight, all
-        {{ report.detections.length }} detections with their coordinates and confidence scores, and
-        the prescription's zone geometry. No key required.
-      </p>
-      <p>
-        The dataset is generated deterministically, so the figures here, in the database and in the
-        API are always the same numbers. If they ever disagree, one of them is a bug.
-      </p>
+  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-start">
+    <div>
+      <div class="prose">
+        <h2 class="mb-4 text-[1.6rem]">{t:fieldReport.readYourself}</h2>
+        <p>
+          {t:fieldReport.apiP1Before} {{ report.detections.length }} {t:fieldReport.apiP1After}
+        </p>
+        <p>
+          {t:fieldReport.apiP2}
+        </p>
+      </div>
+
+      <figure class="m-0 mt-7">
+        <div class="photo-frame">
+          <img
+            src="/images/photos/tractor-prescription-cab.jpg"
+            alt="{t:photos.tractorCabAlt}"
+            width="1344"
+            height="756"
+            loading="lazy"
+            decoding="async"
+            class="aspect-[16/9] object-cover w-full"
+          >
+        </div>
+        <figcaption class="mt-2.5 text-[0.8rem] text-[var(--text-3)]">
+          {t:home.loopPhotoCaption}
+        </figcaption>
+      </figure>
     </div>
-    <div class="p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+
+    <div class="p-6 md:p-7 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       <p class="font-bold text-[1.05rem]">{t:fieldReport.getNext}</p>
       <p class="mt-1.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
-        We publish what the flights are finding as each window opens. A few times a season.
+        {t:fieldReport.getNextBody}
       </p>
       @include('subscribe.stx')
 
       <p class="mt-8 mega-col-title">{t:fieldReport.endpoints}</p>
       <ul class="mt-3 p-0 space-y-2.5 list-none">
-        <li><a href="/api/field-report" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] telemetry">/api/field-report</a></li>
-        <li><a href="/api/features" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] telemetry">/api/features</a></li>
-        <li><a href="/api/use-cases" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] telemetry">/api/use-cases</a></li>
+        <li><a href="/api/field-report" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] hover:underline telemetry">/api/field-report</a></li>
+        <li><a href="/api/features" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] hover:underline telemetry">/api/features</a></li>
+        <li><a href="/api/use-cases" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] hover:underline telemetry">/api/use-cases</a></li>
+        <li><a href="/api/prescriptions/demo/isoxml?format=xml" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] hover:underline telemetry">Signed TASKDATA.XML (ISOXML)</a></li>
       </ul>
       <a href="/contact" class="mt-6 w-full btn btn-primary">{t:fieldReport.bookFlight}</a>
     </div>
@@ -218,7 +228,7 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
 <section class="mx-auto px-5 py-24 max-w-[1240px]">
   <h1 class="text-[2rem]">{t:fieldReport.noRecord}</h1>
   <p class="mt-3 max-w-[52ch] leading-relaxed text-[1.05rem] text-[var(--text-2)]">
-    The demonstration dataset has not been seeded on this instance. Run
+    {t:fieldReport.noRecordBody}
     <span class="telemetry">buddy catalog:sync</span> {t:fieldReport.loadIt}
   </p>
   <a href="/" class="mt-6 btn btn-primary">{t:fieldReport.backToStart}</a>

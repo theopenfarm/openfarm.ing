@@ -94,7 +94,47 @@ const navFarmer = await navSession.currentUser()
       </div>
 
       <a href="/field-report" class="nav-link" @if (activeNav === 'field-report') aria-current="page" @endif>{t:nav.fieldReport}</a>
-      <a href="/playground/herding" class="nav-link" @if (activeNav === 'playground') aria-current="page" @endif>{t:nav.playground}</a>
+
+      <div class="has-mega">
+        <a href="/playground/herding" class="nav-link" aria-haspopup="true" @if (activeNav === 'playground') aria-current="page" @endif>
+          {t:nav.labs}
+          <i class="text-[0.7rem] i-hugeicons-arrow-down-01" aria-hidden="true"></i>
+        </a>
+
+        <div class="mega mega-labs">
+          <div class="mega-inner">
+            <div class="mega-col">
+              <p class="mega-col-title">{t:nav.playground}</p>
+              <a class="mega-item" href="/playground/herding">
+                <strong>{t:megaMenu.labHerdingTitle}</strong>
+                <span>{t:megaMenu.labHerdingBody}</span>
+              </a>
+            </div>
+            <div class="mega-col">
+              <p class="mega-col-title">{t:nav.securityPlayground}</p>
+              <a class="mega-item" href="/playground/security">
+                <strong>{t:megaMenu.labSecurityTitle}</strong>
+                <span>{t:megaMenu.labSecurityBody}</span>
+              </a>
+            </div>
+            <div class="mega-col">
+              <p class="mega-col-title">{t:nav.agronomyLab}</p>
+              <a class="mega-item" href="/playground/agronomy">
+                <strong>{t:megaMenu.labAgronomyTitle}</strong>
+                <span>{t:megaMenu.labAgronomyBody}</span>
+              </a>
+            </div>
+            <div class="p-5 bg-[var(--bg-2)] border border-[var(--line)] rounded-[10px] mega-callout">
+              <p class="font-bold text-[0.9rem]">{t:megaMenu.labsCalloutTitle}</p>
+              <p class="mt-1.5 leading-relaxed text-[0.82rem] text-[var(--text-2)]">
+                {t:megaMenu.labsCalloutBody}
+              </p>
+              <a href="/field-report" class="mt-4 w-full btn btn-primary">{t:cta.readReport}</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <a href="/how-it-works" class="nav-link" @if (activeNav === 'how-it-works') aria-current="page" @endif>{t:nav.howItWorks}</a>
       <a href="/pricing" class="nav-link" @if (activeNav === 'pricing') aria-current="page" @endif>{t:nav.pricing}</a>
 

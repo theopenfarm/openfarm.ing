@@ -11,40 +11,78 @@ const pagePath = '/how-it-works'
 
 const report = await catalog.fieldReport()
 
-// Each stage of the loop shows the same field with one more layer switched on,
-// so the reader watches the prescription being built rather than reading about
-// it. Same data every time; only the layer selection changes.
 const stageScan = report ? fieldmap.renderFieldMap(report, { title: 'The field boundary and the tramline corridors the sprayer runs on', showDetections: false, showZones: false }) : ''
 const stageDetect = report ? fieldmap.renderFieldMap(report, { title: 'Every weed detection from the flight, sized by mapped area', showZones: false }) : ''
 const stageZones = report ? fieldmap.renderFieldMap(report, { title: 'Detections clustered into the treatment zones a boom can resolve', showDetections: false }) : ''
 const stageTreat = report ? fieldmap.renderFieldMap(report, { title: 'The finished prescription: zones over detections' }) : ''
 const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pipeline: sensor flight, model confidence score, human review or authorisation gate, and logged action')
+
+const howToJson = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'HowTo',
+  'name': 'How Open Farming turns a drone survey into a machine prescription',
+  'description': description,
+  'step': [
+    { '@type': 'HowToStep', 'position': 1, 'name': 'Fly', 'text': 'An RTK aircraft flies the same repeatable grid aligned with your field boundary and tramlines.' },
+    { '@type': 'HowToStep', 'position': 2, 'name': 'Find', 'text': 'On-board models locate weeds, disease divergence, or stress to the square metre with a confidence score.' },
+    { '@type': 'HowToStep', 'position': 3, 'name': 'Zone', 'text': 'Detections cluster onto a grid your sprayer boom section control can actually switch.' },
+    { '@type': 'HowToStep', 'position': 4, 'name': 'Treat', 'text': 'The prescription exports as ISOXML or shapefile for the machine already in your yard.' },
+  ],
+})
 </script>
 
 @layout('layouts/site')
 
+@push('head')
+  <link rel="preload" as="image" href="/images/photos/tractor-prescription-cab.jpg" fetchpriority="high">
+  <script type="application/ld+json">{!! howToJson !!}</script>
+@endpush
+
 @section('content')
 
 <section class="mx-auto pb-12 pt-14 px-5 md:pt-20 max-w-[1240px]">
-  <h1 class="max-w-[19ch] leading-[1.07] text-[2.1rem] sm:text-[2.6rem] lg:text-[3rem]">
-    {t:howItWorks.title}
-  </h1>
-  <p class="mt-5 max-w-[60ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">
-    Below is the demonstration field with one more layer switched on at each step. Same flight,
-    same records, nothing added: this is the prescription being built.
-  </p>
+  <div class="grid gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-center">
+    <div>
+      <h1 class="max-w-[18ch] leading-[1.07] text-[2.1rem] sm:text-[2.6rem] lg:text-[3rem]">
+        {t:howItWorks.title}
+      </h1>
+      <p class="mt-5 max-w-[54ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">
+        {t:howItWorks.lede}
+      </p>
+      <div class="flex flex-wrap gap-3 mt-7">
+        <a href="/field-report" class="btn btn-primary">{t:cta.readReport}</a>
+        <a href="/contact" class="btn btn-ghost">{t:cta.book}</a>
+      </div>
+    </div>
+
+    <figure class="m-0">
+      <div class="shadow-[var(--shadow)] photo-frame">
+        <img
+          src="/images/photos/tractor-prescription-cab.jpg"
+          alt="{t:photos.tractorCabAlt}"
+          width="1344"
+          height="756"
+          fetchpriority="high"
+          decoding="async"
+          class="aspect-[16/10] object-cover w-full"
+        >
+      </div>
+      <figcaption class="mt-2.5 text-[0.8rem] text-[var(--text-3)]">
+        {t:home.loopPhotoCaption}
+      </figcaption>
+    </figure>
+  </div>
 </section>
 
 @if (report)
-<section class="mx-auto pb-8 px-5 max-w-[1240px]">
+<section class="mx-auto pb-12 px-5 max-w-[1240px]">
   <div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
     <figure class="m-0 reveal">
       <div class="p-3 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">{!! stageScan !!}</div>
       <figcaption class="mt-3">
-        <p class="font-semibold text-[0.72rem] text-[var(--accent)] tracking-[0.1em] uppercase telemetry">Fly</p>
+        <p class="font-semibold text-[0.72rem] text-[var(--accent)] tracking-[0.1em] uppercase telemetry">{t:howItWorks.stepFly}</p>
         <p class="mt-1.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
-          The boundary and the tramlines the sprayer already runs on. The aircraft flies the same
-          grid every time, so flights compare.
+          {t:howItWorks.stepFlyBody}
         </p>
       </figcaption>
     </figure>
@@ -52,10 +90,9 @@ const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pi
     <figure class="m-0 reveal">
       <div class="p-3 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">{!! stageDetect !!}</div>
       <figcaption class="mt-3">
-        <p class="font-semibold text-[0.72rem] text-[var(--accent)] tracking-[0.1em] uppercase telemetry">Find</p>
+        <p class="font-semibold text-[0.72rem] text-[var(--accent)] tracking-[0.1em] uppercase telemetry">{t:howItWorks.stepFind}</p>
         <p class="mt-1.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
-          {{ report.detections.length }} weeds, each sized by mapped area. Note where they sit:
-          headland, tramlines, and two patches that have been building for seasons.
+          {{ report.detections.length }} {t:howItWorks.stepFindBody}
         </p>
       </figcaption>
     </figure>
@@ -63,10 +100,9 @@ const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pi
     <figure class="m-0 reveal">
       <div class="p-3 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">{!! stageZones !!}</div>
       <figcaption class="mt-3">
-        <p class="font-semibold text-[0.72rem] text-[var(--accent)] tracking-[0.1em] uppercase telemetry">Zone</p>
+        <p class="font-semibold text-[0.72rem] text-[var(--accent)] tracking-[0.1em] uppercase telemetry">{t:howItWorks.stepZone}</p>
         <p class="mt-1.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
-          Detections clustered onto a grid a boom's section control can actually resolve.
-          {{ report.zones.length }} zones, cells under 150 m² of weed left out.
+          {t:howItWorks.stepZoneBefore} {{ report.zones.length }} {t:howItWorks.stepZoneAfter}
         </p>
       </figcaption>
     </figure>
@@ -74,10 +110,9 @@ const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pi
     <figure class="m-0 reveal">
       <div class="p-3 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">{!! stageTreat !!}</div>
       <figcaption class="mt-3">
-        <p class="font-semibold text-[0.72rem] text-[var(--accent)] tracking-[0.1em] uppercase telemetry">Treat</p>
+        <p class="font-semibold text-[0.72rem] text-[var(--accent)] tracking-[0.1em] uppercase telemetry">{t:howItWorks.stepTreat}</p>
         <p class="mt-1.5 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
-          The finished prescription: {{ report.treatedHectares }} of {{ report.hectares }} hectares,
-          exported for the machine already on your yard.
+          {t:howItWorks.stepTreatBefore} {{ report.treatedHectares }} {t:howItWorks.stepTreatMiddle} {{ report.hectares }} {t:howItWorks.stepTreatAfter}
         </p>
       </figcaption>
     </figure>
@@ -85,25 +120,42 @@ const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pi
 </section>
 @endif
 
-<!-- Human-in-the-loop and regulatory gate. -->
-<section class="mx-auto pt-14 px-5 max-w-[1240px] reveal">
-  <div class="p-6 md:p-8 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
-    <div class="flex flex-wrap gap-4 items-end justify-between mb-6">
-      <div>
-        <span class="chip">{t:howItWorks.gateChip}</span>
-        <h2 class="mt-3 max-w-[26ch] text-[1.5rem] md:text-[1.85rem]">{t:howItWorks.gateTitle}</h2>
+<!-- Human-in-the-loop and regulatory gate paired with real modular hardware photography. -->
+<section class="mx-auto pb-14 pt-8 px-5 max-w-[1240px] reveal">
+  <div class="grid gap-6 lg:grid-cols-12 lg:items-stretch">
+    <div class="lg:col-span-7 p-6 md:p-8 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+      <span class="chip">{t:howItWorks.gateChip}</span>
+      <h2 class="mt-3 max-w-[26ch] text-[1.5rem] md:text-[1.85rem]">{t:howItWorks.gateTitle}</h2>
+      <div class="mt-6">
+        {!! gateDiagram !!}
       </div>
-      <div class="flex flex-wrap gap-2.5">
+      <div class="flex flex-wrap gap-2.5 mt-6">
         <a href="/playground/herding" class="btn btn-ghost">{t:home.herdingCta}</a>
-        <a href="/features/non-lethal-protection" class="btn btn-ghost">{t:home.protectionCta}</a>
+        <a href="/playground/security" class="btn btn-ghost">{t:nav.securityPlayground}</a>
       </div>
     </div>
-    {!! gateDiagram !!}
+
+    <figure class="flex overflow-hidden flex-col lg:col-span-5 m-0 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+      <div class="flex-1 border-0 rounded-none photo-frame">
+        <img
+          src="/images/photos/modular-payload-bench.jpg"
+          alt="{t:photos.modularBenchAlt}"
+          width="1344"
+          height="756"
+          loading="lazy"
+          decoding="async"
+          class="object-cover h-full min-h-[14rem] w-full"
+        >
+      </div>
+      <figcaption class="p-5 leading-relaxed text-[0.84rem] text-[var(--text-2)] border-[var(--line-soft)] border-t">
+        {t:home.payloadCaption}
+      </figcaption>
+    </figure>
   </div>
 </section>
 
 <!-- Who does what. A plain two-column split, no cards. -->
-<section class="mt-10 py-16 md:py-20 bg-[var(--panel)] border-[var(--line)] border-y">
+<section class="py-16 md:py-20 bg-[var(--panel)] border-[var(--line)] border-y">
   <div class="grid gap-10 md:gap-14 md:grid-cols-2 mx-auto px-5 max-w-[1240px]">
     <div>
       <h2 class="text-[1.6rem]">{t:howItWorks.weBring}</h2>
@@ -132,28 +184,12 @@ const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pi
   <h2 class="max-w-[24ch] text-[1.7rem] md:text-[2.1rem]">{t:howItWorks.limits}</h2>
   <div class="grid gap-6 md:gap-12 md:grid-cols-2 mt-6 prose">
     <div>
-      <p>
-        Weather closes windows. A thermal flight needs the right hour, a photogrammetry survey
-        needs light, and wind above the airframe's limit grounds everything. Cancelled flights are
-        reported with the reason and rescheduled, not quietly dropped.
-      </p>
-      <p>
-        Aerial application of plant protection products is prohibited by default under German and
-        EU law, with narrow exemptions, mostly for steep vineyard terrain. Where an exemption
-        applies we can fly the treatment. Everywhere else, the map goes to your machine.
-      </p>
+      <p>{t:howItWorks.limit1}</p>
+      <p>{t:howItWorks.limit2}</p>
     </div>
     <div>
-      <p>
-        A model output is not a diagnosis. Disease flags say a patch has diverged from the rest of
-        the field, and something has to be walked to before a spray decision. The scouting route we
-        send exists precisely because that step is not optional.
-      </p>
-      <p>
-        Counting has a margin. A yield estimate is a range that narrows across the season, and we
-        publish the range rather than the midpoint, because the midpoint is the part that gets
-        quoted and the range is the part that is true.
-      </p>
+      <p>{t:howItWorks.limit3}</p>
+      <p>{t:howItWorks.limit4}</p>
     </div>
   </div>
 </section>
@@ -163,8 +199,7 @@ const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pi
     <div>
       <h2 class="max-w-[22ch] text-[1.6rem] md:text-[1.9rem]">{t:howItWorks.startOne}</h2>
       <p class="mt-2 max-w-[50ch] leading-relaxed text-[0.98rem] text-[var(--text-2)]">
-        We are opening our first launch regions and pilot blocks soon. Register your farm to hear
-        when flights open in your area.
+        {t:howItWorks.startOneBody}
       </p>
     </div>
     <a href="/contact" class="btn btn-primary">{t:cta.book}</a>

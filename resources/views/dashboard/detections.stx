@@ -12,7 +12,9 @@ const pageNoIndex = true
 const railActive = 'detections'
 
 const farmer = await session.currentUser()
-const farm = farmer ? await board.farmFor(Number(farmer.id)) : null
+const detUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const requestedFarmId = board.requestedFarmIdFromUrl(detUrl)
+const farm = farmer ? await board.farmFor(Number(farmer.id), requestedFarmId) : null
 
 const all = farm ? await board.detectionsFor(farm.id) : []
 
@@ -23,8 +25,8 @@ const closedStates = new Set(['treated', 'dismissed'])
 const open = all
   .filter(detection => !closedStates.has(detection.status))
   .sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3))
+const openIdsCsv = open.slice(0, 100).map(d => d.id).join(',')
 const resolved = all.filter(detection => closedStates.has(detection.status))
-const detUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const detOk = detUrl.includes('ok=treated')
   ? '{t:detections.okTreated}'
   : detUrl.includes('ok=dismissed')
@@ -49,10 +51,20 @@ const detErr = detUrl.includes('e=notfound')
       @include('dashboard-rail.stx')
 
       <div class="console-body">
-        <header class="console-head">
+        <header class="flex flex-wrap gap-3 items-start justify-between console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.detections}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ open.length }} {t:detections.open} · {{ resolved.length }} {t:detections.resolved}</p>
+          </div>
+          <div class="flex flex-wrap gap-2 items-center">
+            @if (openIdsCsv)
+              <form method="POST" action="/api/dashboard/detections/bulk">
+                <input type="hidden" name="detection_ids" value="{{ openIdsCsv }}">
+                <button type="submit" name="intent" value="treated" class="flight-submit">Mark all open treated</button>
+              </form>
+            @endif
+            <a href="/api/dashboard/detections/export?farm={{ farm.id }}&format=csv" class="capability-button">Export CSV</a>
+            <a href="/api/dashboard/detections/export?farm={{ farm.id }}&format=geojson" class="capability-button">Export GeoJSON</a>
           </div>
         </header>
 

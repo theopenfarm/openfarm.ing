@@ -81,7 +81,7 @@ const reason = requestUrl.includes('e=exists')
             message rather than a dead end, and hiding the buttons until the
             keys land makes the page look like it has no social sign-in at
             all. -->
-          <p class="mt-6 text-center text-[0.78rem] text-[var(--text-3)]">{t:auth.orContinue}</p>
+          <p class="mt-6 text-[0.78rem] text-[var(--text-3)] text-center">{t:auth.orContinue}</p>
           <div class="grid gap-2.5 mt-3">
               <a href="/api/auth/google/redirect" data-stx-no-router class="inline-flex gap-2.5 items-center justify-center px-5 py-3 font-semibold no-underline text-[0.93rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
                 <i class="text-[1.1rem] i-hugeicons-google" aria-hidden="true"></i>
