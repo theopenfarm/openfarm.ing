@@ -1,8 +1,11 @@
 import { Database } from 'bun:sqlite'
+import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync } from 'node:fs'
 import { join } from 'node:path'
+import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
+import { resolveBackupPaths } from './DbBackup'
 
 export interface BackupVerificationReceipt {
   ok: boolean
@@ -13,7 +16,25 @@ export interface BackupVerificationReceipt {
   error?: string
 }
 
-export function verifyLatestSqliteBackup(backupDir = join(process.cwd(), 'storage/backups')): BackupVerificationReceipt {
+function sha256FileChunkedSync(filePath: string): string {
+  const hash = createHash('sha256')
+  const buf = Buffer.allocUnsafe(64 * 1024)
+  const fd = openSync(filePath, 'r')
+  try {
+    while (true) {
+      const bytesRead = readSync(fd, buf, 0, buf.length, null)
+      if (bytesRead <= 0)
+        break
+      hash.update(buf.subarray(0, bytesRead))
+    }
+  }
+  finally {
+    closeSync(fd)
+  }
+  return hash.digest('hex')
+}
+
+export function verifyLatestSqliteBackup(backupDir = resolveBackupPaths().backupDir): BackupVerificationReceipt {
   const verifiedAt = new Date().toISOString()
   if (!existsSync(backupDir)) {
     return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'Backup directory does not exist.' }
@@ -33,7 +54,7 @@ export function verifyLatestSqliteBackup(backupDir = join(process.cwd(), 'storag
   let sha256Match = false
   if (existsSync(shaPath)) {
     const expected = readFileSync(shaPath, 'utf8').trim().split(/\s+/)[0] || ''
-    const actual = createHash('sha256').update(readFileSync(fullPath)).digest('hex')
+    const actual = sha256FileChunkedSync(fullPath)
     sha256Match = expected.length === 64 && expected === actual
   }
 
@@ -74,10 +95,13 @@ export default defineCommand({
   description: 'Verify latest SQLite backup SHA-256 checksum and PRAGMA integrity_check',
   async handle() {
     const receipt = verifyLatestSqliteBackup()
-    if (receipt.ok)
+    if (receipt.ok) {
       log.success(`Backup verified OK: ${receipt.backupFile} (SHA-256 matched, PRAGMA integrity_check=ok)`)
-    else
+    }
+    else {
       log.error(`Backup verification FAILED: ${receipt.error ?? `sha256Match=${receipt.sha256Match}, integrity=${receipt.sqliteIntegrity}`}`)
+      process.exitCode = 1
+    }
     await log.flush()
   },
 })

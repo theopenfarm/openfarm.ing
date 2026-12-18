@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { env } from '@stacksjs/env'
+import { normalizedAppUrl } from '../../Support/formResponse'
 import { buildOpenApi31Spec } from '../../Support/interoperability'
 import { jsonWithEtag } from '../../Support/notifications/dispatcher'
 
@@ -13,7 +14,7 @@ export default new Action({
   method: 'GET',
 
   async handle(request: RequestInstance) {
-    const baseUrl = String(env.APP_URL || 'https://openfarm.ing')
+    const baseUrl = normalizedAppUrl(env.APP_URL)
     return jsonWithEtag(request as unknown as { headers?: Headers | null }, buildOpenApi31Spec(baseUrl))
   },
 })

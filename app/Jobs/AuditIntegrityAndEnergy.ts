@@ -1,10 +1,10 @@
 import { statSync } from 'node:fs'
-import { join } from 'node:path'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { auditAllSecurityChains } from '../Commands/SecurityVerifyChain'
 import { forecastDockEnergyAutonomy } from '../Support/fleet/dock-energy'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { opsKvPurgeExpired, resolveSqliteWalPath } from '../Support/sqlite-kv'
 
 /**
  * Nightly Integrity, SQLite WAL Size & Off-Grid Solar Dock Energy Watchdog.
@@ -21,13 +21,17 @@ export default new Job({
   backoff: 30,
 
   async handle() {
+    const purgedKv = opsKvPurgeExpired()
     const chain = await auditAllSecurityChains()
     let walBytes = 0
-    try {
-      walBytes = statSync(join(process.cwd(), 'database/stacks.sqlite-wal')).size
-    }
-    catch {
-      walBytes = 0
+    const walPath = resolveSqliteWalPath()
+    if (walPath) {
+      try {
+        walBytes = statSync(walPath).size
+      }
+      catch {
+        walBytes = 0
+      }
     }
 
     const dockForecast = forecastDockEnergyAutonomy({
@@ -52,7 +56,7 @@ export default new Job({
     recordScheduledJobHeartbeat(
       'AuditIntegrityAndEnergy',
       status,
-      `chains=${chain.incidentsChecked}, broken=${chain.brokenLinks}, walBytes=${walBytes}, dock=${dockForecast.status}`,
+      `chains=${chain.incidentsChecked}, broken=${chain.brokenLinks}, walBytes=${walBytes}, purgedKv=${purgedKv}, dock=${dockForecast.status}`,
     )
 
     return { chain, walBytes, dockForecast }

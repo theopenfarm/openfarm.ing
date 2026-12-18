@@ -88,6 +88,19 @@ export function localizedLocation(location: string, request?: unknown): string {
 }
 
 /**
+ * Normalize APP_URL (which may be a bare hostname like `openfarm.ing` in
+ * production env) into an absolute https:// origin with no trailing slash.
+ */
+export function normalizedAppUrl(raw?: string | null): string {
+  const clean = String(raw ?? '').trim().replace(/\/+$/, '')
+  if (!clean)
+    return 'https://openfarm.ing'
+  if (/^https?:\/\//i.test(clean))
+    return clean
+  return `https://${clean}`
+}
+
+/**
  * 303 so the browser re-issues the follow-up as a GET: a refresh on the
  * result page must not repost the form. Always sets `Cache-Control: private, no-store`
  * and preserves the caller's locale prefix when `request` is passed.

@@ -2,7 +2,6 @@ import type { GateUser } from '@stacksjs/auth'
 import { Buffer } from 'node:buffer'
 import { timingSafeEqual } from 'node:crypto'
 import { statSync } from 'node:fs'
-import { join } from 'node:path'
 import { Action } from '@stacksjs/actions'
 import { gates } from '../../Gates'
 import { weatherCircuitState } from '../../Support/agronomy/weather-provider'
@@ -14,7 +13,7 @@ import { activeBreakGlassCount } from '../../Support/security/breakglass-dlp'
 import { totalCanaryTriggers } from '../../Support/security/canary-mtls'
 import { evaluatePlatformSlo, quotaThrottledTotal } from '../../Support/security/slo-quota'
 import { userFromNativeRequest } from '../../Support/session'
-import { opsKvCount } from '../../Support/sqlite-kv'
+import { opsKvCount, resolveSqliteWalPath } from '../../Support/sqlite-kv'
 
 function hasValidScrapeBearer(headers: Headers | undefined, expectedToken: string): boolean {
   const auth = headers?.get?.('authorization')?.trim() ?? ''
@@ -27,8 +26,11 @@ function hasValidScrapeBearer(headers: Headers | undefined, expectedToken: strin
 }
 
 function sqliteWalBytes(): number {
+  const walPath = resolveSqliteWalPath()
+  if (!walPath)
+    return 0
   try {
-    return statSync(join(process.cwd(), 'database/stacks.sqlite-wal')).size
+    return statSync(walPath).size
   }
   catch {
     return 0

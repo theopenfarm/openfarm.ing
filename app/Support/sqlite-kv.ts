@@ -17,22 +17,28 @@ let configuredPath: string | null = null
 let activeDb: Database | null = null
 let initialized = false
 
-function resolveDbPath(): string {
+export function resolveSqliteDbPath(): string {
   if (configuredPath)
     return configuredPath
   if (process.env.OPENFARM_OPS_DB_PATH)
     return process.env.OPENFARM_OPS_DB_PATH
   if (process.env.NODE_ENV === 'test' || process.env.BUN_ENV === 'test')
     return ':memory:'
-  const defaultPath = join(process.cwd(), 'database/stacks.sqlite')
-  return defaultPath
+  if (process.env.DB_DATABASE_PATH)
+    return process.env.DB_DATABASE_PATH
+  return join(process.cwd(), 'database/stacks.sqlite')
+}
+
+export function resolveSqliteWalPath(): string | null {
+  const dbPath = resolveSqliteDbPath()
+  return dbPath === ':memory:' ? null : `${dbPath}-wal`
 }
 
 function getDb(): Database | null {
   if (activeDb && initialized)
     return activeDb
   try {
-    const dbPath = resolveDbPath()
+    const dbPath = resolveSqliteDbPath()
     if (dbPath !== ':memory:') {
       const parent = dirname(dbPath)
       if (!existsSync(parent))
@@ -40,6 +46,8 @@ function getDb(): Database | null {
     }
     activeDb = new Database(dbPath, { create: true })
     activeDb.run('PRAGMA journal_mode = WAL;')
+    activeDb.run('PRAGMA synchronous = NORMAL;')
+    activeDb.run('PRAGMA foreign_keys = ON;')
     activeDb.run('PRAGMA busy_timeout = 5000;')
     activeDb.run(`
       CREATE TABLE IF NOT EXISTS operational_kv_store (
@@ -143,12 +151,32 @@ export function opsKvList<T = unknown>(namespace: string, nowMs = Date.now()): A
   return out
 }
 
-export function opsKvCount(namespace?: string): number {
+export function opsKvCount(namespace?: string, nowMs = Date.now()): number {
   const db = getDb()
   if (!db)
     return 0
   const row = (namespace
-    ? db.query('SELECT COUNT(*) as total FROM operational_kv_store WHERE namespace = ?').get(namespace)
-    : db.query('SELECT COUNT(*) as total FROM operational_kv_store').get()) as { total?: number } | null
+    ? db.query('SELECT COUNT(*) as total FROM operational_kv_store WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?)').get(namespace, nowMs)
+    : db.query('SELECT COUNT(*) as total FROM operational_kv_store WHERE expires_at_ms IS NULL OR expires_at_ms > ?').get(nowMs)) as { total?: number } | null
   return Number(row?.total ?? 0)
+}
+
+export function opsKvPing(nowMs = Date.now()): number {
+  const db = getDb()
+  if (!db)
+    throw new Error(`Operational SQLite store unavailable at ${resolveSqliteDbPath()}`)
+  const row = db
+    .query('SELECT COUNT(*) as total FROM operational_kv_store WHERE expires_at_ms IS NULL OR expires_at_ms > ?')
+    .get(nowMs) as { total?: number } | null
+  return Number(row?.total ?? 0)
+}
+
+export function opsKvPurgeExpired(nowMs = Date.now()): number {
+  const db = getDb()
+  if (!db)
+    return 0
+  const res = db
+    .query('DELETE FROM operational_kv_store WHERE expires_at_ms IS NOT NULL AND expires_at_ms <= ?')
+    .run(nowMs) as { changes?: number }
+  return Number(res?.changes ?? 0)
 }

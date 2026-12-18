@@ -1,9 +1,8 @@
 import { statSync } from 'node:fs'
-import { join } from 'node:path'
 import { Action } from '@stacksjs/actions'
 import { resolveSafeRequestId } from '../../Middleware/RequestCorrelation'
 import { weatherCircuitState } from '../../Support/agronomy/weather-provider'
-import { opsKvCount } from '../../Support/sqlite-kv'
+import { opsKvPing, resolveSqliteWalPath } from '../../Support/sqlite-kv'
 
 /**
  * `GET /api/health/live`
@@ -47,7 +46,7 @@ export const HealthReadyAction = new Action({
     const checks: Array<{ name: string, status: 'ok' | 'degraded' | 'fail', critical: boolean, detail?: string }> = []
 
     try {
-      const rows = opsKvCount()
+      const rows = opsKvPing()
       checks.push({ name: 'sqlite_operational_store', status: 'ok', critical: true, detail: `${rows} row(s)` })
     }
     catch (err) {
@@ -55,11 +54,14 @@ export const HealthReadyAction = new Action({
     }
 
     let walBytes = 0
-    try {
-      walBytes = statSync(join(process.cwd(), 'database/stacks.sqlite-wal')).size
-    }
-    catch {
-      walBytes = 0
+    const walPath = resolveSqliteWalPath()
+    if (walPath) {
+      try {
+        walBytes = statSync(walPath).size
+      }
+      catch {
+        walBytes = 0
+      }
     }
     checks.push({
       name: 'sqlite_wal_headroom',

@@ -4,6 +4,7 @@ FROM oven/bun:${BUN_VERSION}-alpine AS builder
 WORKDIR /usr/src
 
 COPY package.json bun.lock bunfig.toml tsconfig.json site.config.ts ./
+COPY storage/framework/package.json ./storage/framework/package.json
 RUN bun install --frozen-lockfile
 
 COPY app ./app
@@ -22,6 +23,7 @@ FROM oven/bun:${BUN_VERSION}-alpine AS prod-deps
 WORKDIR /usr/src
 
 COPY package.json bun.lock bunfig.toml ./
+COPY storage/framework/package.json ./storage/framework/package.json
 RUN bun install --frozen-lockfile --production
 
 FROM oven/bun:${BUN_VERSION}-alpine AS release
@@ -44,12 +46,12 @@ COPY --chown=bun:bun --from=builder /usr/src/storage/framework ./storage/framewo
 
 RUN mkdir -p storage/app storage/logs && chown -R bun:bun storage
 
-VOLUME ["/usr/src/storage"]
+VOLUME ["/usr/src/storage/app", "/usr/src/storage/logs"]
 
 USER bun
 
 EXPOSE 3060/tcp
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD bun -e "const r = await fetch('http://127.0.0.1:' + (process.env.PORT || 3060) + '/'); if (!r.ok) process.exit(1)"
+  CMD bun -e "const r = await fetch('http://127.0.0.1:' + (process.env.PORT || 3060) + '/api/health/live'); if (!r.ok) process.exit(1)"
 
 ENTRYPOINT ["bun", "run", "storage/framework/runtime/production/serve.js"]

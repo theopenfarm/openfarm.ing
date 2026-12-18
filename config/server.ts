@@ -121,7 +121,7 @@ export default {
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
     '/site.css': {
-      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
     },
     '/fonts/**': {
       'Cache-Control': 'public, max-age=31536000, immutable',

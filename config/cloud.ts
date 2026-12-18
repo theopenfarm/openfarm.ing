@@ -343,8 +343,8 @@ export const tsCloud: TsCloudConfig = {
       api: {
         cpu: 512, // 256, 512, 1024, 2048, 4096
         memory: 1024, // Must be compatible with CPU (512 MB - 16 GB)
-        port: 3000,
-        healthCheck: '/health',
+        port: 3068,
+        healthCheck: '/api/health/ready',
         desiredCount: 2,
         autoScaling: {
           min: 1,
@@ -376,7 +376,7 @@ export const tsCloud: TsCloudConfig = {
       enabled: true,
       type: 'application',
       healthCheck: {
-        path: '/health',
+        path: '/api/health/ready',
         interval: 30,
         healthyThreshold: 2,
         unhealthyThreshold: 5,
@@ -806,7 +806,7 @@ export const tsCloud: TsCloudConfig = {
         checkAppRuntime,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js site:discovery`,
         'mkdir -p /var/lib/openfarming /var/lib/openfarming/backups',
-        'if [ -f /var/lib/openfarming/stacks.sqlite ] && command -v sqlite3 >/dev/null 2>&1; then sqlite3 /var/lib/openfarming/stacks.sqlite ".backup \'/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite\'" && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | xargs -r rm -f; fi',
+        'if [ -f /var/lib/openfarming/stacks.sqlite ]; then if command -v sqlite3 >/dev/null 2>&1; then sqlite3 -cmd ".timeout 5000" /var/lib/openfarming/stacks.sqlite ".backup \'/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite\'" && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | xargs -r rm -f; else echo "sqlite3 binary missing; aborting pre-deploy backup" >&2; exit 1; fi; fi',
         'mkdir -p storage/framework/runtime/production',
         `${appRuntime} build --production --target=bun --packages=external app/ProductionServer.ts --outdir storage/framework/runtime/production --entry-naming serve.js`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js migrate`,
@@ -840,7 +840,7 @@ export const tsCloud: TsCloudConfig = {
       memoryMax: '1400M',
       stopTimeout: '15s',
       healthCheck: {
-        path: '/api/health',
+        path: '/api/health/ready',
       },
       preStart: [
         'bun install --frozen-lockfile',
@@ -931,9 +931,7 @@ const config: CloudConfig = {
    */
   tenants: [
     'stacks',
-    'analyticshq',
     'ghost',
-    'bughq',
     'pantry',
     'reveal',
     'training',

@@ -8,7 +8,7 @@ import { buildSprayJournal } from '../../Support/agronomy/spray-compliance'
 import { computeSustainabilityLedger } from '../../Support/agronomy/sustainability'
 import { accessibleFarmsFor, detectionsFor, farmFor, farmIdsFor, fieldsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { buildSignedComplianceBundle } from '../../Support/security/audit-bundle'
 import { createEmergencyResponderPass, verifyEmergencyResponderPass } from '../../Support/security/emergency-pass'
@@ -68,7 +68,7 @@ export const EmergencyPassCreateAction = new Action({
     const responderKind = (['fire_brigade', 'emergency_vet', 'police'].includes(responderRaw) ? responderRaw : 'fire_brigade') as 'fire_brigade' | 'emergency_vet' | 'police'
 
     const created = createEmergencyResponderPass({
-      baseUrl: String(env.APP_URL || 'https://openfarm.ing'),
+      baseUrl: normalizedAppUrl(env.APP_URL),
       farmId: farm.id,
       farmName: farm.name,
       responderKind,

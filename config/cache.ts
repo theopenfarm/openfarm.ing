@@ -1,4 +1,5 @@
 import type { CacheConfig } from '@stacksjs/types'
+import { env } from '@stacksjs/env'
 
 /**
  * **Cache Configuration**
@@ -47,10 +48,10 @@ export default {
      * Redis driver configuration
      */
     redis: {
-      host: '127.0.0.1',
-      port: 6379,
-      username: '',
-      password: '',
+      host: env.REDIS_HOST || '127.0.0.1',
+      port: Number(env.REDIS_PORT) || 6379,
+      username: env.REDIS_USERNAME || '',
+      password: env.REDIS_PASSWORD || '',
       database: 0,
       tls: false,
     },

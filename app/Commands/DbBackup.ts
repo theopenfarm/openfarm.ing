@@ -1,34 +1,72 @@
 import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { createReadStream, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
+
+export function resolveBackupPaths(): { dbPath: string, backupDir: string } {
+  const dbPath = process.env.DB_DATABASE_PATH || join(process.cwd(), 'database/stacks.sqlite')
+  const backupDir = process.env.DB_BACKUP_DIR
+    || (process.env.DB_DATABASE_PATH ? join(dirname(dbPath), 'backups') : join(process.cwd(), 'storage/backups'))
+  return { dbPath, backupDir }
+}
+
+async function sha256FileStream(filePath: string): Promise<string> {
+  return await new Promise((resolve, reject) => {
+    const hash = createHash('sha256')
+    const stream = createReadStream(filePath)
+    stream.on('data', chunk => hash.update(chunk))
+    stream.on('error', reject)
+    stream.on('end', () => resolve(hash.digest('hex')))
+  })
+}
+
+function pruneOldBackups(backupDir: string, keepCount: number): number {
+  const files = readdirSync(backupDir)
+    .filter(name => name.startsWith('openfarming-') && name.endsWith('.sqlite'))
+    .sort()
+    .reverse()
+  let removed = 0
+  for (const stale of files.slice(Math.max(1, keepCount))) {
+    const stalePath = join(backupDir, stale)
+    try {
+      rmSync(stalePath, { force: true })
+      rmSync(`${stalePath}.sha256`, { force: true })
+      removed += 1
+    }
+    catch {}
+  }
+  return removed
+}
 
 /**
  * `./buddy db:backup`
  *
  * Performs a safe online SQLite WAL checkpoint (`PRAGMA wal_checkpoint(TRUNCATE)`),
- * creates a consistent `VACUUM INTO` backup snapshot under `storage/backups/`,
- * and writes a SHA-256 sidecar checksum receipt.
+ * creates a consistent `VACUUM INTO` backup snapshot, writes a streamed SHA-256
+ * sidecar checksum receipt, and prunes older snapshots beyond retention.
  */
 export default defineCommand({
   name: 'db:backup',
   description: 'Checkpoint SQLite WAL and create a SHA-256 verified hot backup snapshot',
   async handle() {
-    const dbPath = join(process.cwd(), 'database/stacks.sqlite')
+    const { dbPath, backupDir } = resolveBackupPaths()
     if (!existsSync(dbPath)) {
-      log.warn(`SQLite database not found at ${dbPath}.`)
+      log.error(`SQLite database not found at ${dbPath}.`)
       await log.flush()
+      process.exitCode = 1
       return
     }
 
-    const backupDir = join(process.cwd(), 'storage/backups')
     mkdirSync(backupDir, { recursive: true })
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    const outPath = join(backupDir, `openfarming-${stamp}.sqlite`)
+    const filename = `openfarming-${stamp}.sqlite`
+    const outPath = join(backupDir, filename)
 
     const db = new Database(dbPath)
     try {
+      db.run('PRAGMA busy_timeout = 5000;')
       db.run('PRAGMA wal_checkpoint(TRUNCATE);')
       const escaped = outPath.replace(/'/g, '\'\'')
       db.run(`VACUUM INTO '${escaped}';`)
@@ -37,12 +75,15 @@ export default defineCommand({
       db.close()
     }
 
-    const digest = createHash('sha256').update(readFileSync(outPath)).digest('hex')
+    const digest = await sha256FileStream(outPath)
     const checksumPath = `${outPath}.sha256`
-    writeFileSync(checksumPath, `${digest}  openfarming-${stamp}.sqlite\n`, 'utf8')
+    writeFileSync(checksumPath, `${digest}  ${filename}\n`, 'utf8')
+
+    const keepCount = Math.max(1, Number(process.env.DB_BACKUP_KEEP ?? 14) || 14)
+    const pruned = pruneOldBackups(backupDir, keepCount)
 
     log.success(`Hot SQLite backup created: ${outPath}`)
-    log.info(`SHA-256 checksum saved: ${checksumPath} (${digest.slice(0, 16)}...)`)
+    log.info(`SHA-256 checksum saved: ${checksumPath} (${digest.slice(0, 16)}...)${pruned > 0 ? `, pruned ${pruned} old backup(s)` : ''}`)
     await log.flush()
   },
 })

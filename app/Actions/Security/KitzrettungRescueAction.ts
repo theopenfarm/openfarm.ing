@@ -4,7 +4,7 @@ import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import { farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
 import { buildKitzrettungGpx, buildKitzrettungKml } from '../../Support/interoperability'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
@@ -52,7 +52,7 @@ export const KitzrettungCreateLinkAction = new Action({
         }))
       : [{ id: 'fawn-1', label: 'Thermal fawn #1 (meadow edge)', lat: 52.6214, lon: 10.0812, confidence: 0.94, thermalDeltaC: 12.1 }]
 
-    const baseUrl = String(env.APP_URL || 'https://openfarm.ing')
+    const baseUrl = normalizedAppUrl(env.APP_URL)
     const created = createKitzrettungLink({
       baseUrl,
       farmId: Number(field.farm_id),
