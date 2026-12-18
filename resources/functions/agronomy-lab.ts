@@ -240,6 +240,10 @@ interface CardCopy {
   breach: string
   batterySetpoint: string
   matif: string
+  inversion: string
+  copperCap: string
+  siloCo2: string
+  roadStvzo: string
 }
 
 const COPY: Record<AgronomyLocale, CardCopy> = {
@@ -281,6 +285,10 @@ const COPY: Record<AgronomyLocale, CardCopy> = {
     breach: 'breach',
     batterySetpoint: 'battery setpoint',
     matif: 'MATIF forward hedge',
+    inversion: 'Thermal inversion & Delta-T',
+    copperCap: 'EU Copper 7-yr cap (2018/1981)',
+    siloCo2: 'Grain silo CO2 & dew-point',
+    roadStvzo: 'StVZO §32/§34 road transport',
   },
   de: {
     unavailable: 'Nicht verfügbar',
@@ -320,6 +328,10 @@ const COPY: Record<AgronomyLocale, CardCopy> = {
     breach: 'Verstoß',
     batterySetpoint: 'Batterie-Sollwert',
     matif: 'MATIF-Terminabsicherung',
+    inversion: 'Temperaturinversion & Delta-T',
+    copperCap: 'EU-Kupfer 7-Jahres-Limit',
+    siloCo2: 'Getreidesilo CO2 & Taupunkt',
+    roadStvzo: 'StVZO §32/§34 Straßentransport',
   },
   nl: {
     unavailable: 'Niet beschikbaar',
@@ -359,15 +371,20 @@ const COPY: Record<AgronomyLocale, CardCopy> = {
     breach: 'afwijking',
     batterySetpoint: 'accu-instelpunt',
     matif: 'MATIF-termijnhedge',
+    inversion: 'Temperatuurinversie & Delta-T',
+    copperCap: 'EU-koper 7-jaarsplafond',
+    siloCo2: 'Graansilo CO2 & dauwpunt',
+    roadStvzo: 'StVZO §32/§34 wegtransport',
   },
 }
 
-async function postJson(url: string, body: Record<string, unknown>): Promise<PostResult> {
+async function postJson(url: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<PostResult> {
   try {
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify(body),
+      signal,
     })
     const json = await res.json().catch(() => null) as Record<string, any> | null
     if (!res.ok)
@@ -377,7 +394,9 @@ async function postJson(url: string, body: Record<string, unknown>): Promise<Pos
       : json
     return { ok: true, data: unwrapped }
   }
-  catch {
+  catch (err) {
+    if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError')
+      throw err
     return { ok: false, data: null, message: 'Network error' }
   }
 }
@@ -385,19 +404,20 @@ async function postJson(url: string, body: Record<string, unknown>): Promise<Pos
 export async function runAgronomyAssessment(
   inputs: AgronomyInputs,
   rawLocale: AgronomyLocale | string = 'en',
+  signal?: AbortSignal,
 ): Promise<{ cards: AgronomyCard[], error: string, raw: Record<string, unknown> }> {
   const locale = normalizeAgronomyLocale(rawLocale)
   const copy = COPY[locale]
   const shouldFetchBriefing = inputs.includeBriefing !== false
 
-  const [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes, briefRes, compRes, floodRes, pvRes, hedgeRes] = await Promise.all([
+  const [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes, briefRes, compRes, floodRes, pvRes, hedgeRes, invRes, cuRes, siloRes, roadRes] = await Promise.all([
     postJson('/api/agronomy/weather-window', {
       airTempC: inputs.airTemp,
       relativeHumidityPercent: inputs.humidity,
       beeClass: inputs.beeClass,
       cropFloweringOrHoneydew: inputs.flowering,
       localHour24: inputs.localHour,
-    }),
+    }, signal),
     postJson('/api/agronomy/assess', {
       compaction: {
         rainfallLast72hMm: inputs.rain72hMm,
@@ -412,12 +432,12 @@ export async function runAgronomyAssessment(
         windSpeedMs: 0.7,
         cloudCoverOctas: 1,
       },
-    }),
+    }, signal),
     postJson('/api/fleet/dock-energy', {
       currentSocPercent: inputs.dockSoc,
       expectedSunHoursNext48h: inputs.sunHours48h,
       ambientTempC: inputs.airTemp,
-    }),
+    }, signal),
     postJson('/api/agronomy/disease-risk', {
       crop: 'winter_wheat',
       bbchStage: inputs.flowering ? 65 : 37,
@@ -425,26 +445,26 @@ export async function runAgronomyAssessment(
       relativeHumidityPercent: inputs.humidity,
       rainfall48hMm: Math.round(inputs.rain72hMm * 0.65),
       leafWetnessHours48h: inputs.humidity >= 75 ? 18 : 6,
-    }),
-    postJson('/api/agronomy/gross-margin', { crop: 'Winter wheat', hectares: 120 }),
+    }, signal),
+    postJson('/api/agronomy/gross-margin', { crop: 'Winter wheat', hectares: 120 }, signal),
     postJson('/api/agronomy/gap-subsidy', {
       arableHectares: 120,
       nonProductiveStripHectares: 4,
       diverseCropRotationEligible: true,
       chemicalFreeArableHectares: 25,
-    }),
+    }, signal),
     postJson('/api/agronomy/water-balance', {
       crop: 'potato',
       bbchStage: 55,
       tMinC: Math.max(2, inputs.airTemp - 6),
       tMaxC: inputs.airTemp + 5,
       effectiveRainfallMm7d: inputs.rain72hMm,
-    }),
-    postJson('/api/agronomy/soil-lab', { soilTexture: 'loam', ph: 6.0, p2o5MgPer100g: 14, k2oMgPer100g: 16, mgMgPer100g: 8 }),
-    postJson('/api/agronomy/spectral', { fieldName: 'North Wheat', red: 0.06, redEdge: 0.21, nir: 0.44, previousNdvi: 0.78 }),
-    postJson('/api/herding/thermal-welfare', { species: 'dairy_cattle', ambientTempC: inputs.airTemp, relativeHumidityPct: inputs.humidity, solarLoad: 'partly_cloudy' }),
+    }, signal),
+    postJson('/api/agronomy/soil-lab', { soilTexture: 'loam', ph: 6.0, p2o5MgPer100g: 14, k2oMgPer100g: 16, mgMgPer100g: 8 }, signal),
+    postJson('/api/agronomy/spectral', { fieldName: 'North Wheat', red: 0.06, redEdge: 0.21, nir: 0.44, previousNdvi: 0.78 }, signal),
+    postJson('/api/herding/thermal-welfare', { species: 'dairy_cattle', ambientTempC: inputs.airTemp, relativeHumidityPct: inputs.humidity, solarLoad: 'partly_cloudy' }, signal),
     shouldFetchBriefing
-      ? postJson('/api/agronomy/briefing', { ambientTempC: inputs.airTemp, relativeHumidityPct: inputs.humidity })
+      ? postJson('/api/agronomy/briefing', { ambientTempC: inputs.airTemp, relativeHumidityPct: inputs.humidity }, signal)
       : Promise.resolve<PostResult>({ ok: false, data: null, message: 'Sign in required' }),
     postJson('/api/agronomy/soil-compaction', {
       wheelLoadKn: Math.round(inputs.axleLoadT * 4.9),
@@ -452,7 +472,7 @@ export async function runAgronomyAssessment(
       tireWidthMm: 650,
       soilTexture: 'loam',
       soilMoisturePctFieldCapacity: Math.min(100, 58 + inputs.rain72hMm),
-    }),
+    }, signal),
     postJson('/api/agronomy/flood-hydrology', {
       catchmentHectares: 95,
       forecastRainfallMm24h: Math.round(inputs.rain72hMm * 0.8),
@@ -462,7 +482,7 @@ export async function runAgronomyAssessment(
       leveeCrestCm: 500,
       riverRiseCmPerHour: 4,
       livestockPresentInFloodplain: true,
-    }),
+    }, signal),
     postJson('/api/fleet/microgrid-agripv', {
       agriPvCategory: 'cat1_elevated',
       totalParcelHa: 12,
@@ -476,7 +496,7 @@ export async function runAgronomyAssessment(
       batteryMaxDischargeKw: 80,
       gridPeakCapKw: 95,
       epexSpotEurPerMwh: inputs.sunHours48h >= 16 ? -8 : 48,
-    }),
+    }, signal),
     postJson('/api/agronomy/grain-hedging', {
       commodity: 'milling_wheat',
       expectedHarvestTonnes: 600,
@@ -486,10 +506,47 @@ export async function runAgronomyAssessment(
       regionalBasisEurPerTonne: -12,
       breakEvenCostEurPerTonne: 198,
       isPreHarvest: true,
-    }),
+    }, signal),
+    postJson('/api/agronomy/thermal-inversion', {
+      parcelName: 'Schlag-West-2',
+      tempAt2mC: inputs.airTemp,
+      tempAt10mC: inputs.localHour <= 7 || inputs.localHour >= 20 ? inputs.airTemp + 1.1 : inputs.airTemp - 0.6,
+      windSpeedMs: inputs.localHour <= 7 ? 0.6 : 2.8,
+      relativeHumidityPct: inputs.humidity,
+      dropletSpectrum: 'coarse',
+    }, signal),
+    postJson('/api/agronomy/copper-cap', {
+      parcelName: 'Schlag-West-2',
+      crop: 'potato',
+      scheme: 'eu_organic',
+      priorSixYearsAppliedKgCuHa: 15.5,
+      currentYearAppliedKgCuHa: 1.5,
+      plannedNextPassKgCuHa: 0.8,
+      topsoilCopperMgPerKg: 28,
+    }, signal),
+    postJson('/api/agronomy/silo-co2', {
+      siloId: 'SILO-WHEAT-02',
+      grainMoisturePct: 14.5,
+      grainTempC: Math.max(8, inputs.airTemp - 2),
+      headspaceCo2Ppm: 580,
+      ambientTempC: inputs.airTemp,
+      ambientRelativeHumidityPct: inputs.humidity,
+    }, signal),
+    postJson('/api/fleet/road-transport', {
+      combinationLabel: 'Fendt-724 + Tandem-Tipper',
+      grossWeightTonnes: Math.round(inputs.axleLoadT * 3.6),
+      heaviestSingleAxleTonnes: inputs.axleLoadT,
+      axleIsDriven: true,
+      widthMeters: 2.95,
+      heightMeters: 3.9,
+      lengthMeters: 17.5,
+      maxDesignSpeedKmh: 40,
+      hasSection70ExemptionPermit: false,
+      warningBoardsAndBeaconActive: true,
+    }, signal),
   ])
 
-  const failedModels = [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes, compRes, floodRes, pvRes, hedgeRes].filter(r => !r.ok)
+  const failedModels = [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes, compRes, floodRes, pvRes, hedgeRes, invRes, cuRes, siloRes, roadRes].filter(r => !r.ok)
   const error = failedModels.length > 0
     ? `${copy.partialErrorPrefix}${failedModels[0]?.message ?? 'unavailable'}${copy.partialErrorSuffix}`
     : ''
@@ -589,6 +646,30 @@ export async function runAgronomyAssessment(
       detail: hedgeRes.ok ? String(hedgeRes.data?.guidance ?? '') : String(hedgeRes.message ?? 'Error'),
       tone: !hedgeRes.ok ? 'neutral' : hedgeRes.data?.verdict === 'lock_profitable_tranche' ? 'ok' : 'warn',
     },
+    {
+      label: copy.inversion,
+      value: invRes.ok ? (invRes.data?.sprayAllowed ? copy.permitted : copy.blocked) : copy.unavailable,
+      detail: invRes.ok ? String(invRes.data?.reasons?.[0] ?? invRes.data?.riskLevel ?? '') : String(invRes.message ?? 'Error'),
+      tone: !invRes.ok ? 'neutral' : invRes.data?.sprayAllowed ? 'ok' : 'warn',
+    },
+    {
+      label: copy.copperCap,
+      value: cuRes.ok ? `${cuRes.data?.projectedSevenYearKgCuHa ?? '-'} / ${cuRes.data?.sevenYearCapKgCuHa ?? 28} kg Cu/ha` : copy.unavailable,
+      detail: cuRes.ok ? String(cuRes.data?.findings?.[0] ?? (cuRes.data?.passPermitted ? copy.permitted : copy.blocked)) : String(cuRes.message ?? 'Error'),
+      tone: !cuRes.ok ? 'neutral' : cuRes.data?.passPermitted ? 'ok' : 'warn',
+    },
+    {
+      label: copy.siloCo2,
+      value: siloRes.ok ? (siloRes.data?.aerationFanAction === 'run_cooling_fan' || siloRes.data?.aerationFanAction === 'hold_already_cool' ? copy.permitted : copy.blocked) : copy.unavailable,
+      detail: siloRes.ok ? String(siloRes.data?.findings?.[0] ?? siloRes.data?.recommendations?.[0] ?? siloRes.data?.spoilageState ?? '') : String(siloRes.message ?? 'Error'),
+      tone: !siloRes.ok ? 'neutral' : (siloRes.data?.aerationFanAction === 'run_cooling_fan' || siloRes.data?.aerationFanAction === 'hold_already_cool') ? 'ok' : 'warn',
+    },
+    {
+      label: copy.roadStvzo,
+      value: roadRes.ok ? (roadRes.data?.roadLegal ? copy.permitted : copy.blocked) : copy.unavailable,
+      detail: roadRes.ok ? String(roadRes.data?.violations?.[0] ?? roadRes.data?.recommendations?.[0] ?? copy.compliant) : String(roadRes.message ?? 'Error'),
+      tone: !roadRes.ok ? 'neutral' : roadRes.data?.roadLegal ? 'ok' : 'warn',
+    },
   ]
 
   return {
@@ -611,6 +692,10 @@ export async function runAgronomyAssessment(
       floodHydrology: floodRes.data,
       microgridAgriPv: pvRes.data,
       grainHedging: hedgeRes.data,
+      thermalInversion: invRes.data,
+      copperCap: cuRes.data,
+      siloCo2: siloRes.data,
+      roadTransport: roadRes.data,
     },
   }
 }

@@ -6,12 +6,12 @@ const rawToken = String((typeof params === 'object' && params && params.token) |
 const verified = kitz.verifyKitzrettungToken(rawToken)
 const sessionData = verified.valid ? verified.session : null
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
-const okMsg = reqUrl.includes('ok=rescued') ? 'Fawn rescue confirmation recorded. Thank you for helping clear the meadow.' : ''
-const errMsg = reqUrl.includes('e=') ? 'Could not record rescue confirmation. Check that the link is still valid and try again.' : ''
+const okMsg = reqUrl.includes('ok=rescued') ? '{t:rescuePage.okRescued}' : ''
+const errMsg = reqUrl.includes('e=') ? '{t:rescuePage.errConfirm}' : ''
 const encodedToken = encodeURIComponent(rawToken)
 
-const title = sessionData ? `Kitzrettung: ${sessionData.fieldName} - Open Farming` : 'Rescue link expired - Open Farming'
-const description = 'Expiring pre-mowing thermal fawn rescue coordinates for ground volunteers.'
+const title = sessionData ? `Kitzrettung: ${sessionData.fieldName} - Open Farming` : '{t:rescuePage.expiredTitle} - Open Farming'
+const description = '{t:rescuePage.metaDesc}'
 const activeNav = 'features'
 const pagePath = '/rescue'
 const pageNoIndex = true
@@ -25,12 +25,12 @@ const ogCard = 'features/wildlife-rescue'
 <section class="mx-auto px-5 py-12 max-w-[820px]">
   @if (sessionData)
     <div class="flex flex-wrap gap-2 items-center">
-      <span class="chip">Kitzrettung guest pass</span>
-      <span class="chip telemetry">{{ sessionData.pins.length }} thermal pin(s)</span>
+      <span class="chip">{t:rescuePage.guestPass}</span>
+      <span class="chip telemetry">{{ sessionData.pins.length }} {t:rescuePage.thermalPins}</span>
     </div>
     <h1 class="mt-3 text-[1.9rem] sm:text-[2.3rem]">{{ sessionData.fieldName }}</h1>
     <p class="mt-2 text-[0.92rem] text-[var(--text-2)]">
-      Mowing window starts: <strong class="telemetry">{{ sessionData.mowStartsAt }}</strong>. Tap a pin to open walking directions on your phone, then mark each fawn cleared once safely moved.
+      {t:rescuePage.mowingStarts} <strong class="telemetry">{{ sessionData.mowStartsAt }}</strong>. {t:rescuePage.instructions}
     </p>
 
     @if (okMsg)
@@ -57,15 +57,15 @@ const ogCard = 'features/wildlife-rescue'
                 rel="noopener noreferrer"
                 class="capability-button"
               >
-                Walk-To Map
+                {t:rescuePage.walkToMap}
               </a>
               @if (pin.rescued)
-                <span class="chip herd-chip-ok">Rescued ({{ pin.rescuedBy }})</span>
+                <span class="chip herd-chip-ok">{t:rescuePage.rescuedLabel} ({{ pin.rescuedBy }})</span>
               @else
                 <form method="POST" action="/api/wildlife/rescue/{{ encodedToken }}/confirm" class="flex flex-wrap gap-2 items-center w-full sm:w-auto">
                   <input type="hidden" name="pin_id" value="{{ pin.id }}">
-                  <input type="text" name="volunteer" aria-label="Volunteer name for {{ pin.label }}" placeholder="Your name" class="flex-1 min-w-0 text-[0.8rem] flight-input">
-                  <button type="submit" class="flight-submit">Mark rescued</button>
+                  <input type="text" name="volunteer" aria-label="{t:rescuePage.volunteerAria} {{ pin.label }}" placeholder="{t:rescuePage.yourName}" class="flex-1 min-w-0 text-[0.8rem] flight-input">
+                  <button type="submit" class="flight-submit">{t:rescuePage.markRescued}</button>
                 </form>
               @endif
             </div>
@@ -74,9 +74,9 @@ const ogCard = 'features/wildlife-rescue'
       @endforeach
     </ul>
   @else
-    <h1 class="text-[1.9rem]">Kitzrettung rescue link unavailable</h1>
+    <h1 class="text-[1.9rem]">{t:rescuePage.unavailableHeading}</h1>
     <p class="mt-3 text-[var(--text-2)]">
-      {{ verified.reason || 'This expiring volunteer link is no longer active. Ask the farm operator for a fresh link before mowing.' }}
+      {{ verified.reason || '{t:rescuePage.unavailableFallback}' }}
     </p>
   @endif
 </section>

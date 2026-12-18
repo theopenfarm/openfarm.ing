@@ -58,7 +58,13 @@ function currentInputs() {
   }
 }
 
+let activeController: AbortController | null = null
+
 async function runAssessment(syncUrl = false) {
+  if (activeController)
+    activeController.abort()
+  const controller = new AbortController()
+  activeController = controller
   busy.set(true)
   errorText.set('')
   try {
@@ -68,17 +74,24 @@ async function runAssessment(syncUrl = false) {
     const out = await runAgronomyAssessment({
       ...inputs,
       includeBriefing: includeBriefing(),
-    }, clientLocale())
+    }, clientLocale(), controller.signal)
+    if (controller.signal.aborted)
+      return
     cards.set(out.cards)
     lastRaw.set(out.raw)
     if (out.error)
       errorText.set(out.error)
   }
-  catch {
+  catch (err) {
+    if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError')
+      return
     errorText.set('{t:agronomyLab.apiError}')
   }
   finally {
-    busy.set(false)
+    if (activeController === controller) {
+      activeController = null
+      busy.set(false)
+    }
   }
 }
 
@@ -133,6 +146,12 @@ onMount(() => {
   if (parsed.sunHours48h !== undefined)
     sunHours48h.set(parsed.sunHours48h)
   runAssessment(false)
+  return () => {
+    if (activeController) {
+      activeController.abort()
+      activeController = null
+    }
+  }
 })
 </script>
 

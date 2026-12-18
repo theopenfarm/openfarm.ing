@@ -18,7 +18,8 @@
     "main": "Hauptnavigation",
     "switchToLight": "Zum hellen Design wechseln",
     "switchToDark": "Zum dunklen Design wechseln",
-    "labs": "Simulatoren"
+    "labs": "Simulatoren",
+    "breadcrumb": "Brotkrumen-Navigation"
   },
   "cta": {
     "book": "Frühzugang sichern",
@@ -1882,11 +1883,15 @@
     "siteJsonLdDesc": "Autonome Drohnenerkundung, Teilflächenbehandlung sowie Herden- und Hofautonomie für landwirtschaftliche Betriebe."
   },
   "apiDocs": {
-    "eyebrow": "OpenAPI-Spezifikation 3.1.0",
-    "heading": "Open Farming API-Explorer",
-    "subtitleSuffix": "dokumentierte HTTP-Operationen direkt aus dem Live-OpenAPI-Schema.",
-    "downloadSpec": "openapi.json herunterladen",
-    "tryFieldReport": "/api/field-report testen"
+    "title": "Open Farming API-Explorer",
+    "ledeSuffix": "dokumentierte HTTP-Operationen direkt aus dem Live-OpenAPI-3.1-Schema.",
+    "downloadJson": "openapi.json herunterladen",
+    "tryFieldReport": "/api/field-report testen",
+    "searchPlaceholder": "Nach Pfad, Bereich oder Beschreibung filtern (z. B. herding, agronomy, security)...",
+    "allMethods": "Alle",
+    "copyCurl": "curl kopieren",
+    "copied": "Kopiert",
+    "emptyResults": "Keine API-Endpunkte passen zu diesem Filter."
   },
   "securityPlayground": {
     "chipEngine": "Deterministische Sicherheits-Engine",
@@ -1994,15 +1999,21 @@
     "copyLink": "Link kopieren",
     "copiedLink": "Link kopiert"
   },
-  "apiDocs": {
-    "title": "Open Farming API-Explorer",
-    "ledeSuffix": "dokumentierte HTTP-Operationen direkt aus dem Live-OpenAPI-3.1-Schema.",
-    "downloadJson": "openapi.json herunterladen",
-    "tryFieldReport": "/api/field-report testen",
-    "searchPlaceholder": "Nach Pfad, Bereich oder Beschreibung filtern (z. B. herding, agronomy, security)...",
-    "allMethods": "Alle",
-    "copyCurl": "curl kopieren",
-    "copied": "Kopiert",
-    "emptyResults": "Keine API-Endpunkte passen zu diesem Filter."
+  "rescuePage": {
+    "okRescued": "Kitzrettung bestätigt. Vielen Dank für die Mithilfe beim Sichern der Wiese.",
+    "errConfirm": "Bestätigung konnte nicht gespeichert werden. Prüfen Sie, ob der Link noch gültig ist.",
+    "expiredTitle": "Rettungslink abgelaufen",
+    "metaDesc": "Zeitlich begrenzte Wärmebild-Koordinaten zur Kitzrettung vor dem Mähen für Helfer am Boden.",
+    "guestPass": "Kitzrettung-Helferpass",
+    "thermalPins": "Wärmebild-Markierung(en)",
+    "mowingStarts": "Mahd-Zeitfenster startet:",
+    "instructions": "Tippen Sie auf eine Markierung für die Fußgänger-Navigation und melden Sie jedes gerettete Kitz ab.",
+    "walkToMap": "Fußweg-Karte",
+    "rescuedLabel": "Gerettet",
+    "volunteerAria": "Name des Helfers für",
+    "yourName": "Ihr Name",
+    "markRescued": "Als gerettet markieren",
+    "unavailableHeading": "Kitzrettungs-Link nicht mehr verfügbar",
+    "unavailableFallback": "Dieser zeitlich begrenzte Helfer-Link ist abgelaufen. Bitten Sie den Betrieb vor dem Mähen um einen neuen Link."
   }
 }

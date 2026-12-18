@@ -14,8 +14,8 @@ if (!useCase) {
 
 const allUseCasesList = await catalog.displayUseCases()
 const useCaseCount = allUseCasesList.length
-const title = useCase ? `${useCase.name} - Open Farming` : 'Use case not found - Open Farming'
-const description = useCase ? useCase.summary : `That use case does not exist. Browse all ${useCaseCount} instead.`
+const title = useCase ? `${useCase.name} - Open Farming` : '{t:useCaseDetail.notFound} - Open Farming'
+const description = useCase ? useCase.summary : '{t:useCaseDetail.notFoundBodyBefore} ' + useCaseCount + ' {t:useCaseDetail.notFoundBodyAfter}'
 const activeNav = 'use-cases'
 const pagePath = `/use-cases/${slug}`
 const ogCard = useCase ? `use-cases/${slug}` : 'home'
@@ -56,7 +56,7 @@ const breadcrumbJson = useCase
       '@type': 'BreadcrumbList',
       'itemListElement': [
         { '@type': 'ListItem', 'position': 1, 'name': 'Open Farming', 'item': 'https://openfarm.ing/{t:og.localePrefix}' },
-        { '@type': 'ListItem', 'position': 2, 'name': 'Use cases', 'item': 'https://openfarm.ing/{t:og.localePrefix}use-cases' },
+        { '@type': 'ListItem', 'position': 2, 'name': '{t:nav.useCases}', 'item': 'https://openfarm.ing/{t:og.localePrefix}use-cases' },
         { '@type': 'ListItem', 'position': 3, 'name': useCase.name, 'item': `https://openfarm.ing/{t:og.localePrefix}use-cases/${useCase.slug}` },
       ],
     }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
@@ -83,7 +83,7 @@ const breadcrumbJson = useCase
 @if (useCase)
   <article>
     <section class="mx-auto pb-10 pt-12 px-5 md:pt-16 max-w-[1240px]">
-      <nav aria-label="Breadcrumb" class="flex gap-2 items-center text-[0.85rem] text-[var(--text-2)]">
+      <nav aria-label="{t:nav.breadcrumb}" class="flex gap-2 items-center text-[0.85rem] text-[var(--text-2)]">
         <a href="/use-cases" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.useCases}</a>
         <span aria-hidden="true">/</span>
         <span aria-current="page" class="text-[var(--text)]">{{ useCase.name }}</span>

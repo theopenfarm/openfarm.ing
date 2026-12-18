@@ -159,7 +159,7 @@
                     </span>
                   @else
                     <a class="herd-pick @if (item.expectedStop) herd-pick-stop @endif" href="/{t:og.localePrefix}playground/herding/{{ item.slug }}" title="{{ item.meta }}">
-                      {{ item.name }} <span class="text-[0.72em] opacity-70 telemetry">· {{ item.badge }}</span>
+                      {{ item.name }} <span class="text-[0.72em] text-[var(--text-3)] telemetry">· {{ item.badge }}</span>
                     </a>
                   @endif
                 </li>

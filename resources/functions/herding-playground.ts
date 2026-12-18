@@ -929,22 +929,51 @@ export function mountHerdingPlayground(): () => void {
   })
 
   // On-demand 6-seed deterministic Monte Carlo robustness proof fetch
+  let robustnessController: AbortController | null = null
   on(robustnessBtn, 'click', () => {
-    if (!robustnessOut)
+    if (!robustnessOut || !robustnessBtn)
       return
+    if (robustnessController)
+      robustnessController.abort()
+    const controller = new AbortController()
+    robustnessController = controller
     const slug = deck.dataset.herdSlug || 'rotation'
+    robustnessBtn.disabled = true
+    robustnessBtn.setAttribute('aria-busy', 'true')
     robustnessOut.textContent = L.robustnessLoading
-    void fetch(`/api/herding/playground/robustness?scenario=${encodeURIComponent(slug)}`, { headers: { Accept: 'application/json' } })
-      .then(r => r.json())
-      .then((data: { trials?: number, arrivedCount?: number, avgStockmanshipScore?: number, minStockmanshipScore?: number, worstClosestM?: number, worstPeakSplDb?: number, roadTrespasses?: number }) => {
-        if (!robustnessOut)
+    void fetch(`/api/herding/playground/robustness?scenario=${encodeURIComponent(slug)}`, {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    })
+      .then(async (r) => {
+        if (!r.ok)
+          throw new Error(`HTTP ${r.status}`)
+        return await r.json() as { trials?: number, arrivedCount?: number, avgStockmanshipScore?: number, minStockmanshipScore?: number, worstClosestM?: number, worstPeakSplDb?: number, roadTrespasses?: number }
+      })
+      .then((data) => {
+        if (controller.signal.aborted || !robustnessOut)
           return
         robustnessOut.textContent = `${data.arrivedCount ?? 0} / ${data.trials ?? 6} arrived · avg ${data.avgStockmanshipScore ?? 0}/100 (min ${data.minStockmanshipScore ?? 0}) · worst standoff ${data.worstClosestM ?? 0} m · worst SPL ${data.worstPeakSplDb ?? 0} dB(A) · road trespasses ${data.roadTrespasses ?? 0}`
       })
-      .catch(() => {
+      .catch((err) => {
+        if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError')
+          return
         if (robustnessOut)
           robustnessOut.textContent = 'Unavailable right now.'
       })
+      .finally(() => {
+        if (robustnessController === controller) {
+          robustnessController = null
+          robustnessBtn.disabled = false
+          robustnessBtn.removeAttribute('aria-busy')
+        }
+      })
+  })
+  cleanups.push(() => {
+    if (robustnessController) {
+      robustnessController.abort()
+      robustnessController = null
+    }
   })
 
   // Localized printable TierSchG sec. 3 compliance certificate

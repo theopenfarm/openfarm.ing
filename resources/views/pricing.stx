@@ -71,16 +71,16 @@ const pricingSchemaJson = JSON.stringify([
   {
     '@context': 'https://schema.org',
     '@type': 'Service',
-    'name': 'Open Farming Autonomous Drone Scouting',
+    'name': '{t:pricing.title}',
     'provider': { '@type': 'Organization', 'name': 'Open Farming', 'url': 'https://openfarm.ing' },
     'description': description,
     'hasOfferCatalog': {
       '@type': 'OfferCatalog',
-      'name': 'Scouting and fleet plans',
+      'name': '{t:pricing.title}',
       'itemListElement': [
-        { '@type': 'Offer', 'name': 'Single field', 'description': 'One scouting flight on one block with report, prescription map, and agronomist walkthrough. Quoted per block with no ongoing commitment.' },
-        { '@type': 'Offer', 'name': 'Season calendar', 'description': 'Per-field flight schedule tailored to your crop rotation with 24-hour reporting, weather rescheduling, and end-of-season review. Quoted per hectare per season.' },
-        { '@type': 'Offer', 'name': 'Fleet', 'description': 'Docked autonomous aircraft across cooperatives, estates, and contractor portfolios with daily coverage and roll-up reporting. Quoted per station plus per hectare.' },
+        { '@type': 'Offer', 'name': '{t:pricing.tier1.name}', 'description': '{t:pricing.tier1.line}' },
+        { '@type': 'Offer', 'name': '{t:pricing.tier2.name}', 'description': '{t:pricing.tier2.line}' },
+        { '@type': 'Offer', 'name': '{t:pricing.tier3.name}', 'description': '{t:pricing.tier3.line}' },
       ],
     },
   },
@@ -88,10 +88,10 @@ const pricingSchemaJson = JSON.stringify([
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
     'mainEntity': [
-      { '@type': 'Question', 'name': 'Do we have to buy a drone?', 'acceptedAnswer': { '@type': 'Answer', 'text': 'No. The aircraft, pilots, registration and insurance are ours, so hardware earns its keep across every farm we fly rather than sitting in one shed.' } },
-      { '@type': 'Question', 'name': 'What if the season is a washout?', 'acceptedAnswer': { '@type': 'Answer', 'text': 'Cancelled flights are not billed and are rescheduled where the window allows. If a window closes entirely, the calendar and the invoice both shrink.' } },
-      { '@type': 'Question', 'name': 'Who owns the imagery?', 'acceptedAnswer': { '@type': 'Answer', 'text': 'You do. It is exportable at any point in full resolution along with every derived layer and every record.' } },
-      { '@type': 'Question', 'name': 'Can our contractor use the maps?', 'acceptedAnswer': { '@type': 'Answer', 'text': 'Yes. Prescriptions export in standard terminal formats including ISOXML and shapefiles, and contractors can be given access to the fields they work.' } },
+      { '@type': 'Question', 'name': '{t:pricing.faq1}', 'acceptedAnswer': { '@type': 'Answer', 'text': '{t:pricing.faq1Answer}' } },
+      { '@type': 'Question', 'name': '{t:pricing.faq2}', 'acceptedAnswer': { '@type': 'Answer', 'text': '{t:pricing.faq2Answer}' } },
+      { '@type': 'Question', 'name': '{t:pricing.faq3}', 'acceptedAnswer': { '@type': 'Answer', 'text': '{t:pricing.faq3Answer}' } },
+      { '@type': 'Question', 'name': '{t:pricing.faq4}', 'acceptedAnswer': { '@type': 'Answer', 'text': '{t:pricing.faq4Answer}' } },
     ],
   },
 ]).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')

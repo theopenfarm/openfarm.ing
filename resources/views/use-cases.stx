@@ -58,15 +58,15 @@ const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''
           <div class="photo-frame">
             @if (group.photo.webp)
               <picture>
-                <source srcset="{{ group.photo.webp }}" type="image/webp">
+                <source srcset="{{ group.photo.webp }}" sizes="(min-width: 1024px) 288px, 100vw" type="image/webp">
                 @if (group.eager)
-                  <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="1344" height="756" fetchpriority="high" decoding="async" class="aspect-[16/10] object-cover w-full">
+                  <img src="{{ group.photo.src }}" sizes="(min-width: 1024px) 288px, 100vw" alt="{{ group.photo.alt }}" width="1600" height="1000" fetchpriority="high" decoding="async" class="aspect-[16/10] object-cover w-full">
                 @else
-                  <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+                  <img src="{{ group.photo.src }}" sizes="(min-width: 1024px) 288px, 100vw" alt="{{ group.photo.alt }}" width="1600" height="1000" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
                 @endif
               </picture>
             @else
-              <img src="{{ group.photo.src }}" alt="{{ group.photo.alt }}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
+              <img src="{{ group.photo.src }}" sizes="(min-width: 1024px) 288px, 100vw" alt="{{ group.photo.alt }}" width="1600" height="1000" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
             @endif
           </div>
           <h2 class="mt-5 text-[1.6rem]">{{ group.label }}</h2>

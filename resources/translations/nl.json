@@ -18,7 +18,8 @@
     "main": "Hoofdnavigatie",
     "switchToLight": "Overschakelen naar licht thema",
     "switchToDark": "Overschakelen naar donker thema",
-    "labs": "Simulaties"
+    "labs": "Simulaties",
+    "breadcrumb": "Kruimelpad"
   },
   "cta": {
     "book": "Vroege toegang",
@@ -1882,11 +1883,15 @@
     "siteJsonLdDesc": "Autonome droneverkenning, plaatsspecifieke behandeling en vee- en erfautonomie voor landbouwbedrijven."
   },
   "apiDocs": {
-    "eyebrow": "OpenAPI-specificatie 3.1.0",
-    "heading": "Open Farming API-verkenner",
-    "subtitleSuffix": "gedocumenteerde HTTP-operaties rechtstreeks uit het live OpenAPI-schema.",
-    "downloadSpec": "openapi.json downloaden",
-    "tryFieldReport": "Probeer /api/field-report"
+    "title": "Open Farming API-verkenner",
+    "ledeSuffix": "gedocumenteerde HTTP-operaties rechtstreeks uit het live OpenAPI 3.1-schema.",
+    "downloadJson": "openapi.json downloaden",
+    "tryFieldReport": "/api/field-report proberen",
+    "searchPlaceholder": "Filter op pad, domein of samenvatting (bijv. herding, agronomy, security)...",
+    "allMethods": "Alle",
+    "copyCurl": "curl kopiëren",
+    "copied": "Gekopieerd",
+    "emptyResults": "Geen API-eindpunten gevonden voor dit filter."
   },
   "securityPlayground": {
     "chipEngine": "Deterministische beveiligingsengine",
@@ -1994,15 +1999,21 @@
     "copyLink": "Link kopiëren",
     "copiedLink": "Link gekopieerd"
   },
-  "apiDocs": {
-    "title": "Open Farming API-verkenner",
-    "ledeSuffix": "gedocumenteerde HTTP-operaties rechtstreeks uit het live OpenAPI 3.1-schema.",
-    "downloadJson": "openapi.json downloaden",
-    "tryFieldReport": "/api/field-report proberen",
-    "searchPlaceholder": "Filter op pad, domein of samenvatting (bijv. herding, agronomy, security)...",
-    "allMethods": "Alle",
-    "copyCurl": "curl kopiëren",
-    "copied": "Gekopieerd",
-    "emptyResults": "Geen API-eindpunten gevonden voor dit filter."
+  "rescuePage": {
+    "okRescued": "Bevestiging van reekalfredding opgeslagen. Bedankt voor het veilig vrijmaken van het perceel.",
+    "errConfirm": "Bevestiging kon niet worden opgeslagen. Controleer of de link nog geldig is.",
+    "expiredTitle": "Reddingslink verlopen",
+    "metaDesc": "Tijdelijke warmtebeeld-coördinaten voor vrijwilligers bij weidevogel- en reekalfredding vóór het maaien.",
+    "guestPass": "Vrijwilligerspas kitzrettung",
+    "thermalPins": "warmtebeeld-pin(s)",
+    "mowingStarts": "Maaivenster start:",
+    "instructions": "Tik op een pin voor loopnavigatie op uw telefoon en meld elk veilig verplaatst dier af.",
+    "walkToMap": "Loopkaart",
+    "rescuedLabel": "Gered",
+    "volunteerAria": "Naam vrijwilliger voor",
+    "yourName": "Uw naam",
+    "markRescued": "Markeer als gered",
+    "unavailableHeading": "Reddingslink niet beschikbaar",
+    "unavailableFallback": "Deze tijdelijke vrijwilligerslink is niet meer actief. Vraag het bedrijf om een nieuwe link vóór het maaien."
   }
 }

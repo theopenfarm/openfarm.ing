@@ -20,13 +20,13 @@ const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pi
 const howToJson = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': 'HowTo',
-  'name': 'How Open Farming turns a drone survey into a machine prescription',
+  'name': '{t:howItWorks.title}',
   'description': description,
   'step': [
-    { '@type': 'HowToStep', 'position': 1, 'name': 'Fly', 'text': 'An RTK aircraft flies the same repeatable grid aligned with your field boundary and tramlines.' },
-    { '@type': 'HowToStep', 'position': 2, 'name': 'Find', 'text': 'On-board models locate weeds, disease divergence, or stress to the square metre with a confidence score.' },
-    { '@type': 'HowToStep', 'position': 3, 'name': 'Zone', 'text': 'Detections cluster onto a grid your sprayer boom section control can actually switch.' },
-    { '@type': 'HowToStep', 'position': 4, 'name': 'Treat', 'text': 'The prescription exports as ISOXML or shapefile for the machine already in your yard.' },
+    { '@type': 'HowToStep', 'position': 1, 'name': '{t:howItWorks.stepFly}', 'text': '{t:howItWorks.stepFlyBody}' },
+    { '@type': 'HowToStep', 'position': 2, 'name': '{t:howItWorks.stepFind}', 'text': '{t:howItWorks.stepFindBody}' },
+    { '@type': 'HowToStep', 'position': 3, 'name': '{t:howItWorks.stepZone}', 'text': '{t:howItWorks.stepZoneBefore}' },
+    { '@type': 'HowToStep', 'position': 4, 'name': '{t:howItWorks.stepTreat}', 'text': '{t:howItWorks.stepTreatBefore}' },
   ],
 }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
 </script>

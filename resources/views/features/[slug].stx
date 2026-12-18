@@ -16,9 +16,9 @@ if (!feature) {
     setResponseHeader('Cache-Control', 'no-store')
 }
 
-const title = feature ? `${feature.name} - Open Farming` : 'Capability not found - Open Farming'
+const title = feature ? `${feature.name} - Open Farming` : '{t:featureDetail.notFound} - Open Farming'
 const catalogCount = (await catalog.displayFeatures()).length
-const description = feature ? feature.summary : `That capability does not exist. Browse all ${catalogCount} instead.`
+const description = feature ? feature.summary : '{t:featureDetail.notFoundBodyBefore} ' + catalogCount + ' {t:featureDetail.notFoundBodyAfter}'
 const activeNav = 'features'
 const pagePath = `/features/${slug}`
 const ogCard = feature ? `features/${slug}` : 'home'
@@ -82,7 +82,7 @@ const breadcrumbJson = feature
       '@type': 'BreadcrumbList',
       'itemListElement': [
         { '@type': 'ListItem', 'position': 1, 'name': 'Open Farming', 'item': 'https://openfarm.ing/{t:og.localePrefix}' },
-        { '@type': 'ListItem', 'position': 2, 'name': '{t:nav.features}', 'item': 'https://openfarm.ing/{t:og.localePrefix}features' },
+        { '@type': 'ListItem', 'position': 2, 'name': '{t:nav.capabilities}', 'item': 'https://openfarm.ing/{t:og.localePrefix}features' },
         { '@type': 'ListItem', 'position': 3, 'name': feature.name, 'item': `https://openfarm.ing/{t:og.localePrefix}features/${feature.slug}` },
       ],
     }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
@@ -103,7 +103,7 @@ const breadcrumbJson = feature
   <article>
     <!-- Header: category, name, the line, and the problem it addresses. -->
     <section class="mx-auto pb-10 pt-12 px-5 md:pt-16 max-w-[1240px]">
-      <nav aria-label="Breadcrumb" class="flex gap-2 items-center text-[0.85rem] text-[var(--text-2)]">
+      <nav aria-label="{t:nav.breadcrumb}" class="flex gap-2 items-center text-[0.85rem] text-[var(--text-2)]">
         <a href="/features" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.capabilities}</a>
         <span aria-hidden="true">/</span>
         <span aria-current="page" class="text-[var(--text)]">{{ feature.name }}</span>
@@ -133,11 +133,11 @@ const breadcrumbJson = feature
           <div class="border-0 rounded-none photo-frame">
             @if (featurePhoto.webp)
               <picture>
-                <source srcset="{{ featurePhoto.webp }}" type="image/webp">
-                <img src="{{ featurePhoto.src }}" alt="{{ featurePhoto.alt }}" width="1344" height="756" fetchpriority="high" decoding="async" class="aspect-[21/9] object-cover w-full">
+                <source srcset="{{ featurePhoto.webp }}" sizes="(min-width: 1280px) 1200px, 100vw" type="image/webp">
+                <img src="{{ featurePhoto.src }}" sizes="(min-width: 1280px) 1200px, 100vw" alt="{{ featurePhoto.alt }}" width="1344" height="576" fetchpriority="high" decoding="async" class="aspect-[21/9] object-cover w-full">
               </picture>
             @else
-              <img src="{{ featurePhoto.src }}" alt="{{ featurePhoto.alt }}" width="1344" height="756" fetchpriority="high" decoding="async" class="aspect-[21/9] object-cover w-full">
+              <img src="{{ featurePhoto.src }}" sizes="(min-width: 1280px) 1200px, 100vw" alt="{{ featurePhoto.alt }}" width="1344" height="576" fetchpriority="high" decoding="async" class="aspect-[21/9] object-cover w-full">
             @endif
           </div>
           <figcaption class="px-5 py-3.5 text-[0.82rem] text-[var(--text-2)] border-[var(--line-soft)] border-t">

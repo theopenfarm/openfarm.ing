@@ -18,7 +18,8 @@
     "main": "Main",
     "switchToLight": "Switch to light theme",
     "switchToDark": "Switch to dark theme",
-    "labs": "Labs"
+    "labs": "Labs",
+    "breadcrumb": "Breadcrumb"
   },
   "cta": {
     "book": "Join early access",
@@ -1882,11 +1883,15 @@
     "siteJsonLdDesc": "Autonomous drone scouting, targeted treatment, and livestock and perimeter autonomy for working farms."
   },
   "apiDocs": {
-    "eyebrow": "OpenAPI 3.1.0",
-    "heading": "Open Farming API explorer",
-    "subtitleSuffix": "documented HTTP operations served straight from the live OpenAPI schema.",
-    "downloadSpec": "Download openapi.json",
-    "tryFieldReport": "Try /api/field-report"
+    "title": "Open Farming API explorer",
+    "ledeSuffix": "documented HTTP operations served straight from the live OpenAPI 3.1 schema.",
+    "downloadJson": "Download openapi.json",
+    "tryFieldReport": "Try /api/field-report",
+    "searchPlaceholder": "Filter by path, domain, or summary (e.g. herding, agronomy, security)...",
+    "allMethods": "All",
+    "copyCurl": "Copy curl",
+    "copied": "Copied",
+    "emptyResults": "No API endpoints match that filter."
   },
   "securityPlayground": {
     "chipEngine": "Deterministic security engine",
@@ -1994,15 +1999,21 @@
     "copyLink": "Copy link",
     "copiedLink": "Link copied"
   },
-  "apiDocs": {
-    "title": "Open Farming API explorer",
-    "ledeSuffix": "documented HTTP operations served straight from the live OpenAPI 3.1 schema.",
-    "downloadJson": "Download openapi.json",
-    "tryFieldReport": "Try /api/field-report",
-    "searchPlaceholder": "Filter by path, domain, or summary (e.g. herding, agronomy, security)...",
-    "allMethods": "All",
-    "copyCurl": "Copy curl",
-    "copied": "Copied",
-    "emptyResults": "No API endpoints match that filter."
+  "rescuePage": {
+    "okRescued": "Fawn rescue confirmation recorded. Thank you for helping clear the meadow.",
+    "errConfirm": "Could not record rescue confirmation. Check that the link is still valid and try again.",
+    "expiredTitle": "Rescue link expired",
+    "metaDesc": "Expiring pre-mowing thermal fawn rescue coordinates for ground volunteers.",
+    "guestPass": "Kitzrettung guest pass",
+    "thermalPins": "thermal pin(s)",
+    "mowingStarts": "Mowing window starts:",
+    "instructions": "Tap a pin to open walking directions on your phone, then mark each fawn cleared once safely moved.",
+    "walkToMap": "Walk-To Map",
+    "rescuedLabel": "Rescued",
+    "volunteerAria": "Volunteer name for",
+    "yourName": "Your name",
+    "markRescued": "Mark rescued",
+    "unavailableHeading": "Kitzrettung rescue link unavailable",
+    "unavailableFallback": "This expiring volunteer link is no longer active. Ask the farm operator for a fresh link before mowing."
   }
 }
