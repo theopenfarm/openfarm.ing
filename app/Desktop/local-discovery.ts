@@ -157,11 +157,9 @@ function isAllowedLocalRequest(request: Request): boolean {
   }
 
   const requiredToken = (process.env.OPENFARM_DESKTOP_AGENT_TOKEN || '').trim()
-  if (requiredToken) {
-    const auth = request.headers.get('authorization') || ''
-    if (!constantTimeMatch(auth, `Bearer ${requiredToken}`))
-      return false
-  }
+  const auth = request.headers.get('authorization') || ''
+  if (requiredToken && !constantTimeMatch(auth, `Bearer ${requiredToken}`))
+    return false
 
   const origin = request.headers.get('origin')?.trim()
   if (origin) {
@@ -171,7 +169,13 @@ function isAllowedLocalRequest(request: Request): boolean {
       return true
     try {
       const parsed = new URL(origin)
-      return LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase())
+      if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()))
+        return false
+      // Browser tabs on arbitrary localhost ports must match the agent origin (same host+port)
+      // or present the configured bearer token so foreign local dev servers cannot scrape API tokens.
+      if (parsed.origin !== url.origin && !requiredToken)
+        return false
+      return true
     }
     catch {
       return false

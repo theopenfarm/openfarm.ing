@@ -208,6 +208,17 @@ function emptySnapshot(): LocalDiscoverySnapshot {
   }
 }
 
+function desktopAgentHeaders(withJson = false): Record<string, string> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  if (withJson)
+    headers['Content-Type'] = 'application/json'
+  const g = globalThis as Record<string, any>
+  const token = String(g.__OPENFARM_DESKTOP_AGENT_TOKEN__ ?? g.craft?.desktopAgentToken ?? '').trim()
+  if (token)
+    headers.Authorization = `Bearer ${token}`
+  return headers
+}
+
 export async function fetchLocalDiscoverySnapshot(forceRescan = false): Promise<LocalDiscoverySnapshot> {
   if (!isLocalDesktopAgentAvailable())
     return emptySnapshot()
@@ -215,7 +226,7 @@ export async function fetchLocalDiscoverySnapshot(forceRescan = false): Promise<
     const endpoint = forceRescan ? '/__desktop/local-projects/rescan' : '/__desktop/local-projects'
     const res = await fetch(endpoint, {
       method: forceRescan ? 'POST' : 'GET',
-      headers: { Accept: 'application/json' },
+      headers: desktopAgentHeaders(false),
     })
     if (!res.ok)
       return emptySnapshot()
@@ -247,7 +258,7 @@ export async function postSelectLocalProject(id: string): Promise<void> {
   try {
     await fetch('/__desktop/local-projects/select', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      headers: desktopAgentHeaders(true),
       body: JSON.stringify({ id }),
     })
   }
@@ -266,7 +277,7 @@ export async function postSaveLocalProject(input: {
   try {
     await fetch('/__desktop/local-projects/save', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      headers: desktopAgentHeaders(true),
       body: JSON.stringify(input),
     })
   }
@@ -279,7 +290,7 @@ export async function deleteLocalProject(id: string): Promise<void> {
   try {
     await fetch(`/__desktop/local-projects?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',
-      headers: { Accept: 'application/json' },
+      headers: desktopAgentHeaders(false),
     })
   }
   catch {}
@@ -298,7 +309,7 @@ export async function saveDesktopDiscoverySettings(input: {
   try {
     const res = await fetch('/__desktop/settings', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+      headers: desktopAgentHeaders(true),
       body: JSON.stringify(input),
     })
     const body = await res.json().catch(() => null) as { snapshot?: Partial<LocalDiscoverySnapshot> } | null

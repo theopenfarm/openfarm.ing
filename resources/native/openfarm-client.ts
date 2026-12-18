@@ -309,6 +309,8 @@ export async function fetchFarmDashboard(profile: FarmProfile): Promise<FarmDash
       herdingMoves: Array.isArray(data.herdingMoves) ? data.herdingMoves : [],
     }
   }
+  if (profile.token && nativeRes && (nativeRes.status === 401 || nativeRes.status === 403))
+    throw new Error(`Authentication failed (HTTP ${nativeRes.status}). Sign in again or rotate your token in Settings.`)
 
   // Graceful fallback to public endpoints (/api/field-report + /api/features)
   const [reportRes, featuresRes] = await Promise.all([
@@ -789,8 +791,34 @@ export async function fetchFarmFleetSummary(profile: FarmProfile): Promise<Nativ
   const res = await fetch(`${base}/api/fleet/summary`, { headers })
   if (!res.ok)
     return null
-  const json = await res.json() as { data?: NativeFleetSummary }
-  return json.data ?? null
+  const json = await res.json() as { data?: Record<string, any> }
+  const raw = json.data
+  if (!raw)
+    return null
+  const rawAssets: Array<Record<string, any>> = Array.isArray(raw.assets) ? raw.assets : []
+  const assets = rawAssets.map((a) => {
+    const aw = a.airworthiness ?? {}
+    return {
+      serial: String(a.serial ?? ''),
+      name: String(a.name ?? a.serial ?? 'Asset'),
+      status: String(a.status ?? aw.status ?? 'unknown'),
+      dispatchPermitted: Boolean(a.dispatchPermitted ?? aw.dispatchPermitted ?? false),
+      blockingReasons: Array.isArray(a.blockingReasons) ? a.blockingReasons : (Array.isArray(aw.blockingReasons) ? aw.blockingReasons : []),
+      warnings: Array.isArray(a.warnings) ? a.warnings : (Array.isArray(aw.warnings) ? aw.warnings : []),
+    }
+  })
+  const airworthyCount = typeof raw.airworthyCount === 'number'
+    ? raw.airworthyCount
+    : assets.filter(a => a.dispatchPermitted).length
+  const groundedCount = typeof raw.groundedCount === 'number'
+    ? raw.groundedCount
+    : assets.length - airworthyCount
+  return {
+    farm: String(raw.farm ?? profile.name ?? 'Holding'),
+    airworthyCount,
+    groundedCount,
+    assets,
+  }
 }
 
 const OFFLINE_QUEUE_KEY = 'openfarm.native.offlineQueue.v1'
@@ -875,7 +903,8 @@ export async function flushOfflineMutations(profile: FarmProfile): Promise<{ flu
         headers,
         body: JSON.stringify(item.body),
       })
-      if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429))
+      // Retain queued mutations on auth expiry (401/403), throttling (429), and 5xx server failures.
+      if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 403 && res.status !== 429))
         flushed += 1
       else
         remaining.push(item)
@@ -977,13 +1006,26 @@ export async function fetchRegionalAdvisories(
 
 export async function requestFeuerwehrEmergencyPass(
   profile: FarmProfile,
-  reason = 'Emergency brigade gate access',
+  options: string | {
+    responderKind?: 'fire_brigade' | 'emergency_vet' | 'police'
+    gateLabel?: string
+    gateLat?: number
+    gateLon?: number
+    waterSourceNote?: string
+  } = {},
 ): Promise<{ url?: string, expiresAt?: string } | null> {
   const base = normalizeFarmUrl(profile.url)
+  const opts = typeof options === 'string' ? { gateLabel: options } : options
   const res = await fetch(`${base}/api/security/emergency-pass`, {
     method: 'POST',
     headers: nativeAuthHeaders(profile, true),
-    body: JSON.stringify({ reason }),
+    body: JSON.stringify({
+      responder_kind: opts.responderKind ?? 'fire_brigade',
+      gate_label: opts.gateLabel ?? 'Main Yard Gate',
+      ...(opts.gateLat !== undefined ? { gate_lat: opts.gateLat } : {}),
+      ...(opts.gateLon !== undefined ? { gate_lon: opts.gateLon } : {}),
+      ...(opts.waterSourceNote ? { water_source_note: opts.waterSourceNote } : {}),
+    }),
   })
   if (!res.ok)
     return null

@@ -202,7 +202,7 @@ resetDigestCopied.stop()
 const flightStatusFilter = state<'all' | 'scheduled' | 'complete' | 'cancelled'>('all')
 const flightSearch = state('')
 const selectedFlightId = state<number>(0)
-const schedulePurpose = state('weed-mapping')
+const schedulePurpose = state('targeted-weed-control')
 
 // Field inspector
 const fieldSearch = state('')
@@ -385,6 +385,8 @@ const sectionTitle = derived(() => {
     fields: 'Fields & Surveys',
     capabilities: 'Capabilities',
     herding: 'Herding Operations',
+    security: 'Property Security',
+    fleet: 'Fleet & Maintenance',
   }
   return map[activeSection()]
 })
@@ -545,7 +547,7 @@ async function handleCancelFlight(flight: FarmFlight): Promise<void> {
   actionBusy.set(true)
   try {
     await cancelFarmFlight(profile(), flight.id)
-    flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'cancelled' } : f))
+    flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'weather_cancelled' } : f))
     notifyAction(`Cancelled scheduled flight for ${flight.field}.`)
   }
   catch (err) {
@@ -620,11 +622,17 @@ function statusPillText(status: string): string {
   return 'color: secondaryLabel'
 }
 
+let lastAutoRefreshMs = Date.now()
 const autoPoller = useInterval(() => {
   const sec = getRefreshIntervalSec()
-  if (sec > 0 && !loading())
+  if (sec <= 0 || loading())
+    return
+  const nowMs = Date.now()
+  if (nowMs - lastAutoRefreshMs >= sec * 1000) {
+    lastAutoRefreshMs = nowMs
     void refresh()
-}, 60_000)
+  }
+}, 15_000)
 
 function registerMenus(): void {
   setNativeAppMenus([
@@ -1479,14 +1487,14 @@ onMount(() => {
               <Text class="font-semibold text-[13px]" style="color: label" :text="'Schedule Ad-Hoc Scouting Flight'" />
               <Text class="text-[12px]" style="color: secondaryLabel" :text="'Pick a capability and trigger a mission over any active field in your holding.'" />
               <View class="flex-row flex-wrap gap-[6px]">
-                <Pressable class="px-[10px] py-[5px] border rounded-[6px]" :style="schedulePurpose() === 'weed-mapping' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="schedulePurpose.set('weed-mapping')">
-                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'weed-mapping' ? 'color: #ffffff' : 'color: label'" :text="'Weed Mapping'" />
+                <Pressable class="px-[10px] py-[5px] border rounded-[6px]" :style="schedulePurpose() === 'targeted-weed-control' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="schedulePurpose.set('targeted-weed-control')">
+                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'targeted-weed-control' ? 'color: #ffffff' : 'color: label'" :text="'Weed Control'" />
                 </Pressable>
-                <Pressable class="px-[10px] py-[5px] border rounded-[6px]" :style="schedulePurpose() === 'disease-scouting' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="schedulePurpose.set('disease-scouting')">
-                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'disease-scouting' ? 'color: #ffffff' : 'color: label'" :text="'Disease Scouting'" />
+                <Pressable class="px-[10px] py-[5px] border rounded-[6px]" :style="schedulePurpose() === 'plant-disease-detection' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="schedulePurpose.set('plant-disease-detection')">
+                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'plant-disease-detection' ? 'color: #ffffff' : 'color: label'" :text="'Disease Scouting'" />
                 </Pressable>
-                <Pressable class="px-[10px] py-[5px] border rounded-[6px]" :style="schedulePurpose() === 'crop-vigour' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="schedulePurpose.set('crop-vigour')">
-                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'crop-vigour' ? 'color: #ffffff' : 'color: label'" :text="'Crop Vigour'" />
+                <Pressable class="px-[10px] py-[5px] border rounded-[6px]" :style="schedulePurpose() === 'field-mapping' ? 'background-color: #b34614; border-color: #b34614' : 'border-color: separator'" @click="schedulePurpose.set('field-mapping')">
+                  <Text class="font-medium text-[11px]" :style="schedulePurpose() === 'field-mapping' ? 'color: #ffffff' : 'color: label'" :text="'Field Mapping'" />
                 </Pressable>
               </View>
               <View class="flex-row flex-wrap gap-[8px] pt-[4px]">

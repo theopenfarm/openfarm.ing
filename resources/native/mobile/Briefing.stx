@@ -32,8 +32,13 @@ async function issueFeuerwehrPass() {
   const profile = activeProfile()
   if (!profile)
     return
-  const pass = await requestFeuerwehrEmergencyPass(profile)
-  banner.set(pass?.url ? `Feuerwehr 4h pass issued: ${pass.url}` : 'Could not generate emergency pass.')
+  try {
+    const pass = await requestFeuerwehrEmergencyPass(profile, { gateLabel: 'Main Yard Entrance' })
+    banner.set(pass?.url ? `Feuerwehr 4h pass issued: ${pass.url}` : 'Could not generate emergency pass.')
+  }
+  catch {
+    banner.set('Network error generating Feuerwehr emergency pass.')
+  }
 }
 
 onMount(() => {
@@ -41,33 +46,37 @@ onMount(() => {
 })
 </script>
 
-<section class="p-4 space-y-4">
-  <header class="flex gap-2 items-center justify-between">
-    <h1 class="font-semibold text-[1.25rem]">Morning Briefing</h1>
-    <div class="flex gap-2">
-      <button type="button" class="px-3 py-1.5 text-[0.8rem] border border-[var(--line)] rounded-[8px]" @click="refreshBriefing">
-        @if (loading()) Loading... @else Refresh @endif
-      </button>
-      <button type="button" class="px-3 py-1.5 font-semibold text-[0.8rem] text-white bg-[#b45309] rounded-[8px]" @click="issueFeuerwehrPass">
-        Feuerwehr Pass
-      </button>
-    </div>
-  </header>
+<scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+  <view class="gap-4 p-4">
+    <view class="flex-row gap-2 items-center justify-between">
+      <text class="font-bold text-[#111510] text-xl dark:text-white">Morning Briefing</text>
+      <view class="flex-row gap-2">
+        <a class="px-3 py-2 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" @click="refreshBriefing">
+          <text class="font-semibold text-[#111510] text-xs dark:text-white" :text="loading() ? 'Loading...' : 'Refresh'"></text>
+        </a>
+        <a class="px-3 py-2 bg-[#b45309] rounded-xl" @click="issueFeuerwehrPass">
+          <text class="font-semibold text-white text-xs">Feuerwehr Pass</text>
+        </a>
+      </view>
+    </view>
 
-  @if (banner())
-    <p class="p-2.5 text-[0.84rem] border border-[var(--line)] rounded-[8px]">{{ banner() }}</p>
-  @endif
+    @if(banner())
+      <view class="p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10">
+        <text class="text-[#111510] text-xs dark:text-white" :text="banner()"></text>
+      </view>
+    @endif
 
-  <div class="space-y-2.5">
-    @foreach ((briefing()?.items ?? []) as item)
-      <article class="p-3 border border-[var(--line)] rounded-[10px]">
-        <div class="flex gap-2 items-center justify-between">
-          <p class="m-0 font-semibold text-[0.9rem]">{{ item.headline }}</p>
-          <span class="font-mono text-[0.72rem] uppercase">{{ item.severity }}</span>
-        </div>
-        <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-2)]">{{ item.recommendation }}</p>
-        <p class="m-0 mt-1 font-mono text-[0.72rem] text-[var(--text-3)]">{{ item.citation }}</p>
-      </article>
-    @endforeach
-  </div>
-</section>
+    <view class="gap-2.5">
+      @foreach((briefing()?.items ?? []) as item)
+        <view class="gap-1 p-3.5 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10">
+          <view class="flex-row gap-2 items-center justify-between">
+            <text class="font-semibold text-[#111510] text-sm dark:text-white" :text="item.headline"></text>
+            <text class="font-mono text-[#b34614] text-xs uppercase" :text="item.severity"></text>
+          </view>
+          <text class="text-[#42493f] text-xs dark:text-white/80" :text="item.recommendation"></text>
+          <text class="font-mono text-[#576054] text-[11px] dark:text-white/60" :text="item.citation"></text>
+        </view>
+      @endforeach
+    </view>
+  </view>
+</scroll-view>

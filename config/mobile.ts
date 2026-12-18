@@ -7,12 +7,18 @@ const mobileUrl = (envVars.MOBILE_URL || '').trim() || 'https://openfarm.ing'
 const nativeScreens = {
   '/': 'Detections',
   '/fields': 'Fields',
+  '/herding': 'Herding',
+  '/security': 'Security',
+  '/fleet': 'Fleet',
+  '/briefing': 'Briefing',
   '/settings': 'Settings',
 } as const
 
 const tabs = [
   { id: '/', title: 'Detections', symbol: 'viewfinder.circle.fill' },
   { id: '/fields', title: 'Fields', symbol: 'map.fill' },
+  { id: '/herding', title: 'Herding', symbol: 'hare.fill' },
+  { id: '/security', title: 'Security', symbol: 'shield.fill' },
   { id: '/settings', title: 'Settings', symbol: 'gearshape.fill' },
 ]
 

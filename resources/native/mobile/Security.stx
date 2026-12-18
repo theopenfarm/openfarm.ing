@@ -2,6 +2,7 @@
 import type { FarmSecurityOverview } from '../openfarm-client'
 import {
   activeProfile,
+  cacheIslandSnapshot,
   fetchFarmSecurity,
   loadCachedIslandSnapshot,
   setFarmSecurityMode,
@@ -22,6 +23,12 @@ async function refreshSecurity() {
     const res = await fetchFarmSecurity(profile)
     if (res) {
       security.set(res)
+      offlineSnapshot.set(null)
+      cacheIslandSnapshot({
+        mode: res.mode,
+        openIncidents: res.metrics.openIncidents,
+        syncedAt: new Date().toISOString(),
+      })
       statusBanner.set(`Mode: ${res.mode} · ${res.metrics.openIncidents} open incident(s)`)
     }
   }
@@ -38,18 +45,28 @@ async function switchMode(mode: string) {
   const profile = activeProfile()
   if (!profile)
     return
-  const ok = await setFarmSecurityMode(profile, mode)
-  statusBanner.set(ok ? `Security mode updated to ${mode}.` : 'Could not update security mode.')
-  if (ok)
-    await refreshSecurity()
+  try {
+    const ok = await setFarmSecurityMode(profile, mode)
+    statusBanner.set(ok ? `Security mode updated to ${mode}.` : 'Could not update security mode.')
+    if (ok)
+      await refreshSecurity()
+  }
+  catch {
+    statusBanner.set('Network error updating security mode.')
+  }
 }
 
 async function emergencyHalt() {
   const profile = activeProfile()
   if (!profile)
     return
-  const ok = await triggerFleetEmergencyHalt(profile, 'Triggered from iOS Open Farming app.')
-  statusBanner.set(ok ? 'Fleet Emergency Halt issued across holding.' : 'Emergency Halt request failed.')
+  try {
+    const ok = await triggerFleetEmergencyHalt(profile, 'Triggered from iOS Open Farming app.')
+    statusBanner.set(ok ? 'Fleet Emergency Halt issued across holding.' : 'Emergency Halt request failed.')
+  }
+  catch {
+    statusBanner.set('Network error sending Emergency Halt.')
+  }
 }
 
 onMount(() => {
@@ -57,22 +74,44 @@ onMount(() => {
 })
 </script>
 
-<section class="p-4 space-y-4">
-  <header class="flex items-center justify-between">
-    <h1 class="font-semibold text-[1.25rem]">Property security</h1>
-    <button type="button" class="px-3 py-1.5 font-semibold text-[0.82rem] text-white bg-[#991b1b] rounded-[8px]" @click="emergencyHalt">
-      Emergency Halt
-    </button>
-  </header>
+<scroll-view class="flex-1 bg-[#f3f5ef] dark:bg-[#0c0f0b]">
+  <view class="gap-4 p-4">
+    <view class="flex-row items-center justify-between">
+      <text class="font-bold text-[#111510] text-xl dark:text-white">Property security</text>
+      <a class="px-3.5 py-2 bg-[#991b1b] rounded-xl" @click="emergencyHalt">
+        <text class="font-semibold text-white text-xs">Emergency Halt</text>
+      </a>
+    </view>
 
-  @if (statusBanner())
-    <p class="p-2.5 text-[0.84rem] border border-[var(--line)] rounded-[8px]">{{ statusBanner() }}</p>
-  @endif
+    @if(statusBanner())
+      <view class="p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10">
+        <text class="text-[#111510] text-xs dark:text-white" :text="statusBanner()"></text>
+      </view>
+    @endif
 
-  <div class="grid gap-2 grid-cols-2">
-    <button type="button" class="p-2.5 text-[0.82rem] border border-[var(--line)] rounded-[8px]" @click="switchMode('night_armed')">Night armed</button>
-    <button type="button" class="p-2.5 text-[0.82rem] border border-[var(--line)] rounded-[8px]" @click="switchMode('working_day')">Working day</button>
-    <button type="button" class="p-2.5 text-[0.82rem] border border-[var(--line)] rounded-[8px]" @click="switchMode('lambing_calving')">Lambing quiet</button>
-    <button type="button" class="p-2.5 text-[0.82rem] border border-[var(--line)] rounded-[8px]" @click="switchMode('away_holiday')">Away holiday</button>
-  </div>
-</section>
+    @if(offlineSnapshot())
+      <view class="p-3 bg-amber-500/15 border border-amber-500/30 rounded-xl">
+        <text class="font-semibold text-amber-800 text-xs dark:text-amber-300" :text="'Cached Island Mode: ' + String(offlineSnapshot()?.mode ?? 'unknown')"></text>
+      </view>
+    @endif
+
+    <view class="gap-2.5">
+      <view class="flex-row gap-2.5">
+        <a class="flex-1 items-center p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" @click="switchMode('night_armed')">
+          <text class="font-semibold text-[#111510] text-xs dark:text-white">Night armed</text>
+        </a>
+        <a class="flex-1 items-center p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" @click="switchMode('working_day')">
+          <text class="font-semibold text-[#111510] text-xs dark:text-white">Working day</text>
+        </a>
+      </view>
+      <view class="flex-row gap-2.5">
+        <a class="flex-1 items-center p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" @click="switchMode('lambing_calving')">
+          <text class="font-semibold text-[#111510] text-xs dark:text-white">Lambing quiet</text>
+        </a>
+        <a class="flex-1 items-center p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" @click="switchMode('away_holiday')">
+          <text class="font-semibold text-[#111510] text-xs dark:text-white">Away holiday</text>
+        </a>
+      </view>
+    </view>
+  </view>
+</scroll-view>
