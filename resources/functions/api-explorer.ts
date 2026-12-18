@@ -63,8 +63,12 @@ export function mountApiExplorer(): () => void {
         visible++
     }
     for (const group of groups) {
-      const hasAny = Array.from(group.querySelectorAll<HTMLElement>('[data-api-row]')).some(r => !r.hidden)
-      group.hidden = !hasAny
+      const groupRows = Array.from(group.querySelectorAll<HTMLElement>('[data-api-row]'))
+      const groupVisible = groupRows.filter(r => !r.hidden).length
+      group.hidden = groupVisible === 0
+      const groupCountEl = group.querySelector<HTMLElement>('[data-api-group-count]')
+      if (groupCountEl)
+        groupCountEl.textContent = String(groupVisible)
     }
     if (countEl)
       countEl.textContent = String(visible)
@@ -93,7 +97,9 @@ export function mountApiExplorer(): () => void {
       const origin = typeof location !== 'undefined' ? location.origin : 'https://openfarm.ing'
       const snippet = buildCurlSnippet(method, path, origin)
       try {
-        await navigator.clipboard?.writeText(snippet)
+        if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function')
+          return
+        await navigator.clipboard.writeText(snippet)
         const original = btn.dataset.labelCopy ?? btn.textContent ?? 'Copy curl'
         btn.textContent = btn.dataset.labelCopied ?? 'Copied'
         setTimeout(() => {

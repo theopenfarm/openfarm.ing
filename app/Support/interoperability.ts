@@ -82,7 +82,7 @@ function formatIcsDate(iso: string): string {
 }
 
 function escapeIcs(value: string): string {
-  return value
+  return String(value ?? '')
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .replace(/\\/g, '\\\\')
@@ -94,12 +94,13 @@ function escapeIcs(value: string): string {
 export interface CalendarEventItem {
   uid: string
   summary: string
-  description: string
+  description?: string
   startsAt: string
   endsAt?: string
 }
 
 export function buildHoldingCalendarIcs(farmName: string, events: readonly CalendarEventItem[]): string {
+  const dtstamp = formatIcsDate(new Date().toISOString())
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -107,17 +108,23 @@ export function buildHoldingCalendarIcs(farmName: string, events: readonly Calen
     `X-WR-CALNAME:${escapeIcs(`Open Farming - ${farmName}`)}`,
   ]
   for (const ev of events) {
-    const start = formatIcsDate(ev.startsAt)
-    const end = ev.endsAt
-      ? formatIcsDate(ev.endsAt)
-      : formatIcsDate(new Date(new Date(ev.startsAt).getTime() + 3_600_000).toISOString())
+    const startDate = new Date(ev.startsAt)
+    if (Number.isNaN(startDate.getTime()))
+      continue
+    const startMs = startDate.getTime()
+    const start = formatIcsDate(new Date(startMs).toISOString())
+    const endMs = ev.endsAt && !Number.isNaN(new Date(ev.endsAt).getTime())
+      ? new Date(ev.endsAt).getTime()
+      : startMs + 3_600_000
+    const end = formatIcsDate(new Date(endMs).toISOString())
     lines.push(
       'BEGIN:VEVENT',
       `UID:${escapeIcs(ev.uid)}@openfarm.ing`,
+      `DTSTAMP:${dtstamp}`,
       `DTSTART:${start}`,
       `DTEND:${end}`,
       `SUMMARY:${escapeIcs(ev.summary)}`,
-      `DESCRIPTION:${escapeIcs(ev.description)}`,
+      `DESCRIPTION:${escapeIcs(ev.description ?? '')}`,
       'END:VEVENT',
     )
   }
@@ -361,6 +368,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/fleet/summary': { get: { summary: 'Airframe/battery/OFR-1 maintenance status and multi-farm contractor billing' } },
       '/api/fleet/conflicts': { post: { summary: 'Detect equipment double-booking conflicts across holdings' } },
       '/api/fleet/dock-energy': { post: { summary: 'Forecast 48-hour off-grid solar and LiFePO4 dock autonomy' } },
+      '/api/compliance/prescription-evidence': { post: { summary: 'Approve a surveyed map revision or confirm spray or nitrogen application evidence' } },
       '/api/compliance/spray-journal': { get: { summary: 'Export statutory 3-year PflSchG §11 Spray Application Journal (JSON or CSV)' } },
       '/api/compliance/export': { get: { summary: 'Annual Regulator & Insurer Compliance Archive with Risk Certificate' } },
       '/api/security': { get: { summary: 'Holding property security overview' } },
@@ -450,6 +458,15 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'POST /api/security/envelope-kms',
     'POST /api/security/signed-receipt',
     'POST /api/security/clock-cert-guard',
+    'GET /api/calendar/holding.ics',
+  ])
+
+  const cookieOnlyOps = new Set<string>([
+    'GET /api/agriculture/planning-fields',
+    'POST /api/agriculture/planning-preview',
+    'GET /api/agriculture/survey-evidence/fields/{farmId}/{fieldId}',
+    'GET /api/agriculture/survey-evidence/{evidenceId}',
+    'GET /api/agriculture/survey-evidence/{evidenceId}/files/{fileId}',
   ])
 
   const sessionOnlyOps = new Set<string>([
@@ -493,13 +510,13 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'POST /api/fleet/conflicts',
     'GET /api/fleet/blackbox',
     'POST /api/fleet/blackbox',
+    'POST /api/compliance/prescription-evidence',
     'GET /api/compliance/spray-journal',
     'GET /api/compliance/signed-bundle',
     'GET /api/portfolio/summary',
     'POST /api/security/emergency-pass',
     'POST /api/security/regional-advisory',
     'GET /api/security/predator-dossier/{incidentId}',
-    'GET /api/calendar/holding.ics',
     'GET /api/native/dashboard',
     'POST /api/native/detections/{id}',
     'POST /api/native/flights',
@@ -533,7 +550,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'POST /api/security/triggers',
   ])
 
-  const integerPathParams = new Set(['id', 'fieldId', 'incidentId'])
+  const integerPathParams = new Set(['id', 'farmId', 'fieldId', 'incidentId', 'evidenceId', 'fileId'])
   const createdPostPaths = new Set([
     '/api/demo-requests',
     '/api/dashboard/fields',
@@ -594,17 +611,20 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       const m = method.toLowerCase()
       const opKey = `${m.toUpperCase()} ${pathKey}`
       const isScopedApiKey = scopedApiKeyOps.has(opKey)
+      const isCookieOnly = cookieOnlyOps.has(opKey)
       const isSessionOnly = sessionOnlyOps.has(opKey)
       const isHmacOrSession = hmacOrSessionOps.has(opKey)
-      const isAuthenticated = isScopedApiKey || isSessionOnly || isHmacOrSession
+      const isAuthenticated = isScopedApiKey || isCookieOnly || isSessionOnly || isHmacOrSession
 
       const security = isHmacOrSession
         ? [{ hmacEdgeAuth: [] }, { bearerAuth: [] }, { cookieAuth: [] }]
         : isScopedApiKey
           ? [{ bearerAuth: [] }, { apiKeyAuth: [] }, { cookieAuth: [] }]
-          : isSessionOnly
-            ? [{ bearerAuth: [] }, { cookieAuth: [] }]
-            : []
+          : isCookieOnly
+            ? [{ cookieAuth: [] }]
+            : isSessionOnly
+              ? [{ bearerAuth: [] }, { cookieAuth: [] }]
+              : []
 
       const successMediaType = pathKey.endsWith('.ics')
         ? 'text/calendar'
@@ -614,11 +634,19 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
             ? 'text/event-stream'
             : pathKey === '/api/health/metrics'
               ? 'text/plain'
-              : 'application/json'
+              : pathKey === '/api/prescriptions/{fieldId}/isoxml'
+                ? 'application/xml'
+                : pathKey === '/api/agriculture/survey-evidence/{evidenceId}/files/{fileId}'
+                  ? 'application/octet-stream'
+                  : (pathKey === '/api/herding/export' || pathKey === '/api/dashboard/detections/export' || pathKey === '/api/herding/register-export')
+                      ? 'text/csv'
+                      : 'application/json'
 
       const successSchema = successMediaType === 'application/json'
         ? { type: 'object', additionalProperties: true }
-        : { type: 'string' }
+        : successMediaType === 'application/octet-stream'
+          ? { type: 'string', format: 'binary' }
+          : { type: 'string' }
 
       const responses: Record<string, Record<string, unknown>> = {
         200: {

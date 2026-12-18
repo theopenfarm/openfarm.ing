@@ -60,7 +60,7 @@ onDestroy(() => {
     <div>
       <p class="m-0 font-semibold text-[0.78rem] text-[var(--accent)] tracking-wider uppercase">{t:apiDocs.eyebrow}</p>
       <h1 class="mt-1 text-[1.85rem] sm:text-[2.3rem]">{t:apiDocs.title}</h1>
-      <p class="mt-2 max-w-[66ch] text-[var(--text-2)]">
+      <p class="mt-2 max-w-[66ch] text-[var(--text-2)]" aria-live="polite">
         <span class="font-semibold telemetry" data-api-visible-count="1">{{ endpoints.length }}</span> / {{ endpoints.length }} {t:apiDocs.ledeSuffix}
       </p>
     </div>
@@ -79,7 +79,7 @@ onDestroy(() => {
       aria-label="{t:apiDocs.searchPlaceholder}"
       class="sm:flex-1 px-3 py-2 w-full sm:min-w-[240px] text-[1rem] sm:text-[0.88rem] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
     >
-    <div class="flex flex-wrap gap-1.5 mobile-chip-rail" role="group" aria-label="HTTP method filter">
+    <div class="flex flex-wrap gap-1.5 mobile-chip-rail" role="group" aria-label="{t:apiDocs.methodFilterAria}">
       <button type="button" class="herd-seg-btn is-active telemetry" data-api-method-filter="ALL" aria-pressed="true">{t:apiDocs.allMethods}</button>
       <button type="button" class="herd-seg-btn telemetry" data-api-method-filter="GET" aria-pressed="false">GET</button>
       <button type="button" class="herd-seg-btn telemetry" data-api-method-filter="POST" aria-pressed="false">POST</button>
@@ -97,7 +97,7 @@ onDestroy(() => {
       <section class="overflow-hidden console-panel" data-api-group="1">
         <div class="flex gap-2 items-center justify-between px-4 py-3 bg-[var(--panel-2)] border-[var(--line-soft)] border-b">
           <h2 class="m-0 text-[0.96rem]">{{ group.domain }}</h2>
-          <span class="text-[0.76rem] text-[var(--text-3)] telemetry">{{ group.items.length }}</span>
+          <span class="text-[0.76rem] text-[var(--text-3)] telemetry" data-api-group-count="1">{{ group.items.length }}</span>
         </div>
         <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
           @foreach (group.items as ep)

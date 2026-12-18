@@ -138,11 +138,28 @@ export const TypeScriptSdkAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('sdk-typescript', 60).per('minute')
-    const source = generateTypeScriptSdkSource()
+    const rawUrl = (request as unknown as { url?: string }).url
+    let baseUrl = 'https://openfarm.ing'
+    if (rawUrl) {
+      try {
+        const u = new URL(rawUrl, 'https://openfarm.ing')
+        if (u.origin && u.origin !== 'null')
+          baseUrl = u.origin
+      }
+      catch {}
+    }
+    const source = generateTypeScriptSdkSource(baseUrl)
     const etag = `W/"${createHash('sha256').update(source).digest('hex').slice(0, 20)}"`
     const ifNoneMatch = (request as unknown as { headers?: Headers }).headers?.get?.('if-none-match')
-    if (ifNoneMatch === etag)
-      return new Response(null, { status: 304, headers: { ETag: etag } })
+    const normTag = etag.replace(/^W\//, '')
+    const matchesEtag = Boolean(
+      ifNoneMatch && (
+        ifNoneMatch.trim() === '*'
+        || ifNoneMatch.split(',').some(tag => tag.trim().replace(/^W\//, '') === normTag)
+      ),
+    )
+    if (matchesEtag)
+      return new Response(null, { status: 304, headers: { 'ETag': etag, 'Cache-Control': 'public, max-age=300' } })
 
     return new Response(source, {
       status: 200,

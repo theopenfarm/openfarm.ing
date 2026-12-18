@@ -7,8 +7,9 @@ import { buildOpenApi31Spec } from './interoperability'
  * an up-to-date typed client matching every registered route in `routes/api.ts`.
  */
 
-export function generateTypeScriptSdkSource(): string {
-  const spec = buildOpenApi31Spec() as {
+export function generateTypeScriptSdkSource(baseUrl = 'https://openfarm.ing'): string {
+  const safeBaseUrl = baseUrl.replace(/\/+$/, '').replace(/'/g, '')
+  const spec = buildOpenApi31Spec(safeBaseUrl) as {
     openapi?: string
     info?: { version?: string }
     paths?: Record<string, unknown>
@@ -22,6 +23,27 @@ export function generateTypeScriptSdkSource(): string {
 
 export type OpenFarmApiPath =
 ${pathUnion}
+
+export class OpenFarmApiError extends Error {
+  readonly status: number
+  readonly body: string
+  readonly problem?: Record<string, unknown>
+
+  constructor(status: number, body: string) {
+    let problem: Record<string, unknown> | undefined
+    try {
+      const parsed = JSON.parse(body)
+      if (parsed && typeof parsed === 'object')
+        problem = parsed as Record<string, unknown>
+    }
+    catch {}
+    super(\`Open Farming API \${status}: \${String(problem?.detail ?? problem?.message ?? body.slice(0, 240))}\`)
+    this.name = 'OpenFarmApiError'
+    this.status = status
+    this.body = body
+    this.problem = problem
+  }
+}
 
 export interface OpenFarmClientOptions {
   baseUrl?: string
@@ -45,7 +67,7 @@ export class OpenFarmClient {
   private readonly csrfToken?: string
 
   constructor(options: OpenFarmClientOptions = {}) {
-    this.baseUrl = (options.baseUrl ?? 'https://openfarm.ing').replace(/\\/+$/, '')
+    this.baseUrl = (options.baseUrl ?? '${safeBaseUrl}').replace(/\\/+$/, '')
     this.apiKey = options.apiKey
     this.authMode = options.authMode ?? 'bearer'
     this.csrfToken = options.csrfToken
@@ -112,10 +134,14 @@ export class OpenFarmClient {
     const opts = this.normalizeOptions(idempotencyKeyOrOpts)
     const res = await fetch(this.resolveUrl(path, opts), this.buildInit(method, body, opts, 'application/json'))
     if (!res.ok)
-      throw new Error(\`Open Farming API \${res.status}: \${await res.text()}\`)
+      throw new OpenFarmApiError(res.status, await res.text())
+    if (res.status === 204 || res.status === 304)
+      return undefined as unknown as T
     const ct = (res.headers.get('content-type') ?? '').toLowerCase()
     if (ct.includes('application/json') || ct.includes('+json'))
       return (await res.json()) as T
+    if (ct.includes('octet-stream') || ct.startsWith('image/') || ct.includes('pdf'))
+      return (await res.arrayBuffer()) as unknown as T
     return (await res.text()) as unknown as T
   }
 
@@ -128,8 +154,23 @@ export class OpenFarmClient {
     const opts = this.normalizeOptions(idempotencyKeyOrOpts)
     const res = await fetch(this.resolveUrl(path, opts), this.buildInit(method, body, opts, '*/*'))
     if (!res.ok)
-      throw new Error(\`Open Farming API \${res.status}: \${await res.text()}\`)
+      throw new OpenFarmApiError(res.status, await res.text())
+    if (res.status === 204 || res.status === 304)
+      return ''
     return await res.text()
+  }
+
+  async requestBytes(
+    method: 'GET' | 'POST',
+    path: OpenFarmApiPath | string,
+    body?: Record<string, unknown>,
+    idempotencyKeyOrOpts?: string | OpenFarmRequestOptions,
+  ): Promise<ArrayBuffer> {
+    const opts = this.normalizeOptions(idempotencyKeyOrOpts)
+    const res = await fetch(this.resolveUrl(path, opts), this.buildInit(method, body, opts, '*/*'))
+    if (!res.ok)
+      throw new OpenFarmApiError(res.status, await res.text())
+    return await res.arrayBuffer()
   }
 }
 `
