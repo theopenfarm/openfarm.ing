@@ -1,4 +1,5 @@
 import { canonicalJson, sha256Hex } from './security/privacy'
+import { scrubSecretsFromString } from './security/secret-scrubber'
 
 /**
  * GDPR Art. 15 (Right of Access) & Art. 20 (Data Portability) self-service
@@ -8,8 +9,12 @@ import { canonicalJson, sha256Hex } from './security/privacy'
 const SENSITIVE_KEY_PATTERN = /(password|passwd|secret|token|recovery_code|private_key|totp|otp|two_factor|api_key|salt|hash)/i
 
 export function redactPersonalSecrets(value: unknown, depth = 0): unknown {
-  if (depth > 12 || value === null || value === undefined)
+  if (value === null || value === undefined)
     return value
+  if (depth > 12)
+    return '[REDACTED_MAX_DEPTH]'
+  if (typeof value === 'string')
+    return scrubSecretsFromString(value)
   if (Array.isArray(value))
     return value.map(item => redactPersonalSecrets(item, depth + 1))
   if (typeof value !== 'object')

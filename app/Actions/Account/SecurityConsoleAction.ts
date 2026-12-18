@@ -2,7 +2,8 @@ import { Action } from '@stacksjs/actions'
 import { Auth } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor } from '../../Support/dashboard'
+import { farmFor, requestedFarmIdFromUrl } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { listHoldingAudit, recordHoldingAudit, verifyHoldingAuditChain } from '../../Support/security/holding-audit'
@@ -49,7 +50,8 @@ export const HoldingAuditListAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id))
+    const reqFarmId = holdingId(request.get('farm_id') ?? request.get('farm')) ?? requestedFarmIdFromUrl((request as unknown as { url?: string }).url)
+    const farm = await farmFor(Number(farmer.id), reqFarmId)
     if (!farm?.id)
       return Response.json({ ok: false, code: 'no_holding', message: 'No holding is associated with this account.' }, { status: 403, headers: PRIVATE_JSON })
 
@@ -86,7 +88,12 @@ export const RevokeOtherSessionsAction = new Action({
       const before = await Auth.tokens(userId)
       const activeBefore = before.filter(t => !t.revoked).length
       const exceptTokenId = await resolveCurrentTokenId(currentTokens)
-      await Auth.revokeOtherTokens(userId, exceptTokenId ? { exceptTokenId } : undefined)
+      if (!exceptTokenId) {
+        return html
+          ? seeOther('/account?e=sessions', request)
+          : Response.json({ ok: false, message: 'Could not identify current session token; refusing to revoke active session.' }, { status: 409, headers: PRIVATE_JSON })
+      }
+      await Auth.revokeOtherTokens(userId, { exceptTokenId })
       const after = await Auth.tokens(userId)
       const activeAfter = after.filter(t => !t.revoked).length
       revokedCount = Math.max(0, activeBefore - activeAfter)

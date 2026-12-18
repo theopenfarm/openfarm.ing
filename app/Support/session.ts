@@ -352,7 +352,7 @@ export async function requireScopedHolding(
     return { ok: true, actor, farmId: actor.farmId, headers }
   }
 
-  const { accessibleFarmFor, farmFor, requestedFarmIdFromUrl } = await import('./dashboard')
+  const { accessibleFarmFor, farmFor, hasHoldingScopePermission, requestedFarmIdFromUrl } = await import('./dashboard')
   const rawReqFarm = options?.requestedFarmId
     ?? request?.get?.('farm_id')
     ?? request?.get?.('farm')
@@ -366,22 +366,12 @@ export async function requireScopedHolding(
     ? parsedReqFarm
     : requestedFarmIdFromUrl(request?.url)
 
-  const isWriteScope = requiredScope.endsWith(':write') || requiredScope.endsWith(':ingest')
   let farm: { id: number, name: string } | null = await farmFor(actor.userId, requestedFarmId)
-  if (requestedFarmId && (!farm || farm.id !== requestedFarmId) && actor.email && actor.emailVerified) {
-    const delegated = await accessibleFarmFor(actor.userId, actor.email, true, requestedFarmId)
-    if (delegated && delegated.id === requestedFarmId) {
-      const canWrite = delegated.role === 'owner' || delegated.role === 'co_manager' || (delegated.role === 'agronomist' && requiredScope.startsWith('fmis:'))
-      if (!isWriteScope || canWrite)
-        farm = { id: delegated.id, name: delegated.name }
-    }
-  }
   if (!farm && actor.email && actor.emailVerified) {
     const delegated = await accessibleFarmFor(actor.userId, actor.email, true, requestedFarmId)
-    if (delegated) {
-      const canWrite = delegated.role === 'owner' || delegated.role === 'co_manager' || (delegated.role === 'agronomist' && requiredScope.startsWith('fmis:'))
-      if (!isWriteScope || canWrite)
-        farm = { id: delegated.id, name: delegated.name }
+    const matchesRequest = requestedFarmId ? delegated?.id === requestedFarmId : Boolean(delegated)
+    if (delegated && matchesRequest && hasHoldingScopePermission(delegated, requiredScope)) {
+      farm = { id: delegated.id, name: delegated.name }
     }
   }
   const farmId = farm?.id ? Number(farm.id) : 0

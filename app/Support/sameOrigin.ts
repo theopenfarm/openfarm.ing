@@ -26,9 +26,11 @@ function readHeader(request: unknown, name: string): string | null {
   }
 
   if (req.headers && typeof req.headers === 'object') {
-    const direct = req.headers[name] ?? req.headers[name.toLowerCase()]
-    if (direct !== undefined && direct !== null)
-      return String(direct)
+    const target = name.toLowerCase()
+    for (const [k, v] of Object.entries(req.headers)) {
+      if (k.toLowerCase() === target && v !== undefined && v !== null)
+        return String(v)
+    }
   }
 
   return null
@@ -50,7 +52,7 @@ function normalizedAppOrigin(): string | null {
 
   try {
     const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`
-    return new URL(withScheme).origin
+    return new URL(withScheme).origin.toLowerCase()
   }
   catch {
     return null
@@ -64,8 +66,10 @@ function allowedOrigins(request: { headers?: Headers, url?: string }): Set<strin
     origins.add(appOrigin)
     try {
       const parsed = new URL(appOrigin)
-      if (!parsed.hostname.startsWith('www.') && parsed.hostname.includes('.'))
-        origins.add(`${parsed.protocol}//www.${parsed.host}`)
+      const labels = parsed.hostname.split('.')
+      // Only add www. sibling for apex domains (2 labels, non-IP)
+      if (!parsed.hostname.startsWith('www.') && labels.length === 2 && !/^\d+$/.test(labels[1]!))
+        origins.add(`${parsed.protocol}//www.${parsed.host}`.toLowerCase())
     }
     catch {}
   }
@@ -74,14 +78,14 @@ function allowedOrigins(request: { headers?: Headers, url?: string }): Set<strin
   if (!prod && request.url) {
     try {
       const parsed = new URL(request.url)
-      origins.add(parsed.origin)
+      origins.add(parsed.origin.toLowerCase())
     }
     catch {}
   }
 
   // Never trust incoming Host headers in production: pin strictly to config.app.url.
   if (!prod) {
-    const host = readHeader(request, 'host')?.trim()
+    const host = readHeader(request, 'host')?.trim().toLowerCase()
     if (host) {
       origins.add(`https://${host}`)
       origins.add(`http://${host}`)
@@ -91,14 +95,6 @@ function allowedOrigins(request: { headers?: Headers, url?: string }): Set<strin
   return origins
 }
 
-/**
- * Fetch-Metadata + Origin CSRF guard for cookie-authenticated form POSTs.
- *
- * Fails closed when headers are unreadable, when a cross-site Fetch-Metadata
- * header or foreign Origin/Referer is present, or when a cookie-bearing state
- * change omits all three browser origin signals (`Sec-Fetch-Site`, `Origin`,
- * `Referer`). Non-cookie bearer API clients remain unaffected.
- */
 export function isSameOriginRequest(request: { headers?: Headers, url?: string, method?: string } | null | undefined): boolean {
   if (!hasReadableHeaders(request))
     return false
@@ -110,15 +106,16 @@ export function isSameOriginRequest(request: { headers?: Headers, url?: string, 
   const origins = allowedOrigins(request!)
   const origin = readHeader(request, 'origin')?.trim()
   if (origin) {
-    if (origin === 'null')
+    if (origin.toLowerCase() === 'null')
       return false
-    return origins.has(origin)
+    const normOrigin = origin.replace(/\/+$/, '').toLowerCase()
+    return origins.has(normOrigin)
   }
 
   const referer = readHeader(request, 'referer')?.trim()
   if (referer) {
     try {
-      return origins.has(new URL(referer).origin)
+      return origins.has(new URL(referer).origin.toLowerCase())
     }
     catch {
       return false

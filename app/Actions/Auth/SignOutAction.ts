@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { clearAuthCookie, revokeToken } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
-import { createCsrfCookie } from '@stacksjs/router'
+import { createCsrfCookie, rateLimit } from '@stacksjs/router'
 import { localizedLocation, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { allSessionTokensFromRequest } from '../../Support/session'
@@ -22,6 +22,8 @@ export default new Action({
   async handle(request: RequestInstance) {
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
+
+    await rateLimit('auth-sign-out', 30).per('minute')
 
     const tokens = allSessionTokensFromRequest(request as unknown as { headers?: Headers })
     for (const token of tokens) {

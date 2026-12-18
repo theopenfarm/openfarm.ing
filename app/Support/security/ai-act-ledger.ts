@@ -39,6 +39,8 @@ function saveRecords(farmId: number, list: AiDecisionRecord[]): void {
   opsKvSet(NS_AI, String(farmId), list.slice(-200), null)
 }
 
+export const AI_ACT_LEDGER_NS = NS_AI
+
 export function recordAiActDecision(input: {
   farmId: number
   modelId: string
@@ -52,9 +54,15 @@ export function recordAiActDecision(input: {
   minConfidenceThreshold?: number
   maxSensorAgeMinutes?: number
 }): AiDecisionRecord {
-  const minConf = input.minConfidenceThreshold ?? (input.riskTier === 'high_risk' ? 0.85 : 0.65)
-  const maxAge = input.maxSensorAgeMinutes ?? 30
-  const fallbackToManual = input.confidence < minConf || input.sensorAgeMinutes > maxAge
+  const minConf = input.minConfidenceThreshold !== undefined && Number.isFinite(input.minConfidenceThreshold)
+    ? input.minConfidenceThreshold
+    : (input.riskTier === 'high_risk' ? 0.85 : 0.65)
+  const maxAge = input.maxSensorAgeMinutes !== undefined && Number.isFinite(input.maxSensorAgeMinutes)
+    ? input.maxSensorAgeMinutes
+    : 30
+  const validConf = Number.isFinite(input.confidence) && input.confidence >= 0 && input.confidence <= 1
+  const validAge = Number.isFinite(input.sensorAgeMinutes) && input.sensorAgeMinutes >= 0
+  const fallbackToManual = !validConf || !validAge || input.confidence < minConf || input.sensorAgeMinutes > maxAge
 
   let status: AiSignOffStatus = 'auto_logged'
   if (fallbackToManual)
@@ -71,8 +79,8 @@ export function recordAiActDecision(input: {
     domain: input.domain,
     riskTier: input.riskTier,
     inputFeatureHash,
-    confidence: Number(input.confidence.toFixed(3)),
-    sensorAgeMinutes: Number(input.sensorAgeMinutes.toFixed(1)),
+    confidence: validConf ? Number(input.confidence.toFixed(3)) : 0,
+    sensorAgeMinutes: validAge ? Number(input.sensorAgeMinutes.toFixed(1)) : 9999,
     recommendation: input.recommendation.trim().slice(0, 300),
     status,
     fallbackToManual,

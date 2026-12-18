@@ -39,16 +39,28 @@ export default new Action({
 
     const rawDpia = request.get('dpia_completed')
     const rawWebhook = request.get('control_room_webhook_url')
+    const rawEscalate = Number(request.get('auto_escalate_seconds') ?? 90)
+    const rawExpires = String(request.get('sora_expires_at') ?? '').trim()
+    if (!Number.isFinite(rawEscalate) || rawEscalate < 15 || rawEscalate > 600) {
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/security?farm=${primary.id}&e=permit`, request)
+        : Response.json({ ok: false, message: 'auto_escalate_seconds must be a finite number between 15 and 600.' }, { status: 422, headers: PRIVATE_JSON })
+    }
+    if (rawExpires && !Number.isFinite(Date.parse(rawExpires))) {
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/security?farm=${primary.id}&e=permit`, request)
+        : Response.json({ ok: false, message: 'sora_expires_at must be a valid ISO date string.' }, { status: 422, headers: PRIVATE_JSON })
+    }
 
     const result = await updateSecurityPermit(primary.id, {
-      soraPermitRef: String(request.get('sora_permit_ref') ?? ''),
-      soraExpiresAt: String(request.get('sora_expires_at') ?? ''),
+      soraPermitRef: String(request.get('sora_permit_ref') ?? '').trim().slice(0, 120),
+      soraExpiresAt: rawExpires,
       nightStrobeVerified: boolFlag('night_strobe_verified'),
       gdprSignageVerified: boolFlag('gdpr_signage_verified'),
       ...(rawDpia !== undefined ? { dpiaCompleted: boolFlag('dpia_completed') } : {}),
-      controlRoomProvider: String(request.get('control_room_provider') ?? ''),
-      ...(rawWebhook !== undefined ? { controlRoomWebhookUrl: String(rawWebhook) } : {}),
-      autoEscalateSeconds: Number(request.get('auto_escalate_seconds') ?? 90),
+      controlRoomProvider: String(request.get('control_room_provider') ?? '').trim().slice(0, 120),
+      ...(rawWebhook !== undefined ? { controlRoomWebhookUrl: String(rawWebhook).trim() } : {}),
+      autoEscalateSeconds: Math.round(rawEscalate),
     })
 
     if (!result.ok)

@@ -65,6 +65,7 @@ export interface AlertRoutingRule {
 
 const NS_SUBS = 'webhooks:subs'
 const NS_RECEIPTS = 'webhooks:receipts'
+export const WEBHOOK_RECEIPTS_NS = NS_RECEIPTS
 const NS_ROUTING = 'webhooks:routing'
 
 const SECRET_ENC_PREFIX = 'enc:v1:'
@@ -83,7 +84,7 @@ function encryptWebhookSecret(plaintext: string): string {
   if (!key)
     return plaintext
   const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 })
   const ct = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()])
   const tag = cipher.getAuthTag()
   return `${SECRET_ENC_PREFIX}${iv.toString('hex')}:${tag.toString('hex')}:${ct.toString('hex')}`
@@ -94,18 +95,16 @@ function decryptWebhookSecret(stored: string): string {
     return stored
   const key = deriveWebhookEncKey()
   if (!key)
-    return stored
-  try {
-    const [ivHex, tagHex, ctHex] = stored.slice(SECRET_ENC_PREFIX.length).split(':')
-    if (!ivHex || !tagHex || !ctHex)
-      return stored
-    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'))
-    decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
-    return Buffer.concat([decipher.update(Buffer.from(ctHex, 'hex')), decipher.final()]).toString('utf8')
-  }
-  catch {
-    return stored
-  }
+    throw new Error('APP_KEY is required to decrypt stored webhook secret')
+  const parts = stored.slice(SECRET_ENC_PREFIX.length).split(':')
+  if (parts.length !== 3)
+    throw new Error('Malformed encrypted webhook secret envelope')
+  const [ivHex, tagHex, ctHex] = parts as [string, string, string]
+  if (!/^[0-9a-f]{24}$/i.test(ivHex) || !/^[0-9a-f]{32}$/i.test(tagHex) || !/^[0-9a-f]*$/i.test(ctHex))
+    throw new Error('Invalid IV or auth tag in encrypted webhook secret')
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'), { authTagLength: 16 })
+  decipher.setAuthTag(Buffer.from(tagHex, 'hex'))
+  return Buffer.concat([decipher.update(Buffer.from(ctHex, 'hex')), decipher.final()]).toString('utf8')
 }
 
 function parseIpv4Uint32(ip: string): number | null {
@@ -198,9 +197,17 @@ export function isBlockedSsrfHost(rawHost: string): boolean {
   const host = rawHost.trim().replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
   if (!host)
     return true
-  // Reject integer / hex / octal single-token IPv4 obfuscations (e.g. 2130706433, 0x7f000001)
+  // Reject integer / hex / octal single-token OR dotted octal/hex IPv4 obfuscations
   if (/^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(host))
     return true
+  if (host.includes('.') && !host.includes(':')) {
+    const segs = host.split('.')
+    if (segs.length >= 2 && segs.length <= 4 && segs.every(s => /^(?:0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(s))) {
+      const hasObfuscated = segs.length !== 4 || segs.some(s => /^0x/i.test(s) || (s.length > 1 && s.startsWith('0')))
+      if (hasObfuscated)
+        return true
+    }
+  }
   const v4 = parseIpv4Uint32(host)
   if (v4 !== null)
     return isBlockedIpv4Uint32(v4)
@@ -210,18 +217,37 @@ export function isBlockedSsrfHost(rawHost: string): boolean {
       return true
     if (v6 === 0n || v6 === 1n) // :: or ::1
       return true
-    const top16 = Number((v6 >> 112n) & 0xffffn)
-    const top8 = Number((v6 >> 120n) & 0xffn)
-    if (top8 === 0xfc || top8 === 0xfd || top8 === 0xff) // ULA fc00::/7 & multicast ff00::/8
-      return true
-    if ((top16 & 0xffc0) === 0xfe80) // Link-local fe80::/10
-      return true
-    if ((v6 >> 32n) === 0xffffn || (v6 >> 32n) === 0x0064ff9b0000000000000000n) {
-      // IPv4-mapped ::ffff:0:0/96 or NAT64 64:ff9b::/96 -> inspect embedded IPv4
+    // IPv4-compatible ::a.b.c.d (::/96)
+    if ((v6 >> 32n) === 0n) {
+      return isBlockedIpv4Uint32(Number(v6 & 0xffffffffn))
+    }
+    // IPv4-mapped ::ffff:0:0/96 or IPv4-translated ::ffff:0:0:0/96 or NAT64 64:ff9b::/96
+    if (
+      (v6 >> 32n) === 0xffffn
+      || (v6 >> 32n) === 0xffff0000n
+      || (v6 >> 32n) === 0x0064ff9b0000000000000000n
+    ) {
       const embeddedV4 = Number(v6 & 0xffffffffn)
       if (isBlockedIpv4Uint32(embeddedV4))
         return true
     }
+    // Local-use NAT64 64:ff9b:1::/48
+    if ((v6 >> 80n) === 0x0064ff9b0001n)
+      return true
+    // Discard 100::/64
+    if ((v6 >> 64n) === 0x0100000000000000n)
+      return true
+    // Teredo 2001::/32 & Documentation 2001:db8::/32
+    if ((v6 >> 96n) === 0x20010000n || (v6 >> 96n) === 0x20010db8n)
+      return true
+    const top16 = Number((v6 >> 112n) & 0xffffn)
+    const top8 = Number((v6 >> 120n) & 0xffn)
+    if (top16 === 0x2002) // 6to4 2002::/16
+      return true
+    if (top8 === 0xfc || top8 === 0xfd || top8 === 0xff) // ULA fc00::/7 & multicast ff00::/8
+      return true
+    if ((top16 & 0xffc0) === 0xfe80 || (top16 & 0xffc0) === 0xfec0) // Link-local fe80::/10 & deprecated site-local fec0::/10
+      return true
     return false
   }
   return BLOCKED_HOST_PATTERNS.some(re => re.test(host))

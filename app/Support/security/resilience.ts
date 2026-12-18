@@ -1,6 +1,5 @@
 import { Buffer } from 'node:buffer'
 import { createPrivateKey, createPublicKey, randomBytes, scrypt, scryptSync, sign, timingSafeEqual, verify } from 'node:crypto'
-import { promisify } from 'node:util'
 import type { SecurityMode } from './modes'
 import { opsKvGet, opsKvSet } from '../sqlite-kv'
 import { canonicalJson, sha256Hex } from './privacy'
@@ -24,7 +23,6 @@ const MAX_SALT_LEN = 64
 const DUMMY_SALT = '00000000000000000000000000000000'
 const DUMMY_KEY = Buffer.alloc(KEY_LEN)
 const NS_DURESS_PINS = 'security:duress_pins'
-const scryptAsync = promisify(scrypt)
 
 export interface HoldingDuressPins {
   primaryHash: string
@@ -78,7 +76,12 @@ function checkPinHash(pin: string, encoded: string | null | undefined): boolean 
 
 async function checkPinHashAsync(pin: string, encoded: string | null | undefined): Promise<boolean> {
   const { salt, expected, okFormat } = parsePinHash(encoded)
-  const actual = await scryptAsync(pin, salt, KEY_LEN) as Buffer
+  const actual = await new Promise<Buffer>((resolve, reject) => {
+    scrypt(pin, salt, KEY_LEN, { N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P }, (err, derivedKey) => {
+      if (err) reject(err)
+      else resolve(derivedKey)
+    })
+  })
   return actual.length === expected.length && timingSafeEqual(actual, expected) && okFormat
 }
 

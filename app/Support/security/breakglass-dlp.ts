@@ -255,9 +255,10 @@ function matchDlp(key: string, value: unknown): { level: DataClassificationLevel
       return { level: r.level, reason: r.reason }
   }
   if (typeof value === 'string') {
-    if (/\b[A-Z]{2}\d{2}[A-Z0-9]{11,28}\b/.test(value))
+    const sample = value.length > 8192 ? value.slice(0, 8192) : value
+    if (/\b[A-Z]{2}\d{2}[A-Z0-9]{11,28}\b/.test(sample))
       return { level: 'restricted_pii', reason: 'detected IBAN' }
-    if (/\b[^\s@]+@[^\s@]+\.[^\s@]+\b/.test(value))
+    if (sample.includes('@') && /\b[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9-]{1,63}(?:\.[a-zA-Z0-9-]{1,63}){1,6}\b/.test(sample))
       return { level: 'restricted_pii', reason: 'detected email address' }
   }
   return null

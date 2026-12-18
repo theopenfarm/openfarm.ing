@@ -3,8 +3,10 @@ import { Buffer } from 'node:buffer'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { optimizeFarmEnergySchedule } from '../../Support/fleet/energy-optimizer'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { evaluateBiosecurityQuarantine } from '../../Support/security/biosecurity-quarantine'
 import { openFarmProblemResponse, sanitizeFieldEvidenceBinary } from '../../Support/security/evidence-sanitizer'
+import { requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -38,7 +40,13 @@ export const EvidenceSanitizeAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('security-evidence-sanitize', 40).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
+
     const body = getBody(request)
     const base64 = String(body.base64 ?? '').trim()
     if (!base64) {
@@ -47,6 +55,15 @@ export const EvidenceSanitizeAction = new Action({
         code: 'missing_payload',
         title: 'Missing base64 binary payload',
         detail: 'Provide base64 field evidence bytes.',
+      })
+    }
+    // Cap base64 payload before decoding (~16 MiB raw max) to prevent memory DoS
+    if (base64.length > 22_000_000) {
+      return openFarmProblemResponse({
+        status: 413,
+        code: 'payload_too_large',
+        title: 'Uploaded binary exceeds maximum size',
+        detail: 'Field evidence payload must not exceed 16 MiB.',
       })
     }
     const bytes = new Uint8Array(Buffer.from(base64, 'base64'))
@@ -62,7 +79,7 @@ export const EvidenceSanitizeAction = new Action({
         detail: `Evidence binary failed inspection (${result.reason ?? 'unknown'}).`,
       })
     }
-    return Response.json({ ok: true, data: result })
+    return Response.json({ ok: true, data: result }, { headers: scoped.headers })
   },
 })
 

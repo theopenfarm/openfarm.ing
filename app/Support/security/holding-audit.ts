@@ -34,9 +34,12 @@ export interface StoredCspViolation {
 }
 
 const AUDIT_NS = 'holding_audit_feed'
+const AUDIT_CHECKPOINT_NS = 'holding_audit_checkpoint'
 const CSP_NS = 'csp_violation_reports'
 const MAX_AUDIT = 250
 const MAX_CSP = 200
+
+export const HOLDING_AUDIT_NS = AUDIT_NS
 
 export function maskClientIp(rawIp?: string | null): string {
   if (!rawIp)
@@ -86,8 +89,13 @@ export function recordHoldingAudit(
   }
   const entry: HoldingAuditEntry = { ...body, entryHash: hashAudit(body) }
   const next = [...list, entry]
-  if (next.length > MAX_AUDIT)
-    next.splice(0, next.length - MAX_AUDIT)
+  if (next.length > MAX_AUDIT) {
+    const evicted = next.splice(0, next.length - MAX_AUDIT)
+    const lastEvicted = evicted[evicted.length - 1]
+    if (lastEvicted) {
+      opsKvSet(AUDIT_CHECKPOINT_NS, key, { seq: lastEvicted.seq, entryHash: lastEvicted.entryHash }, null)
+    }
+  }
   opsKvSet(AUDIT_NS, key, next, null)
   return entry
 }
@@ -98,8 +106,29 @@ export function listHoldingAudit(farmId: number, limit = 40): HoldingAuditEntry[
   return list.slice(-safeLimit).reverse()
 }
 
-export function verifyHoldingAuditChain(farmId: number): { valid: boolean, count: number, brokenAtSeq?: number } {
+export function latestHoldingAuditSeq(farmId: number): number {
   const list = opsKvGet<HoldingAuditEntry[]>(AUDIT_NS, String(farmId)) ?? []
+  const last = list[list.length - 1]
+  return last ? last.seq : 0
+}
+
+export function verifyHoldingAuditChain(farmId: number): { valid: boolean, count: number, brokenAtSeq?: number } {
+  const key = String(farmId)
+  const list = opsKvGet<HoldingAuditEntry[]>(AUDIT_NS, key) ?? []
+  if (list.length === 0)
+    return { valid: true, count: 0 }
+
+  const first = list[0]!
+  if (first.seq === 1) {
+    if (first.previousHash !== 'GENESIS')
+      return { valid: false, count: list.length, brokenAtSeq: first.seq }
+  }
+  else {
+    const checkpoint = opsKvGet<{ seq: number, entryHash: string }>(AUDIT_CHECKPOINT_NS, key)
+    if (checkpoint && (first.seq !== checkpoint.seq + 1 || first.previousHash !== checkpoint.entryHash))
+      return { valid: false, count: list.length, brokenAtSeq: first.seq }
+  }
+
   for (let i = 0; i < list.length; i++) {
     const item = list[i]
     if (!item)
@@ -108,7 +137,7 @@ export function verifyHoldingAuditChain(farmId: number): { valid: boolean, count
     if (hashAudit(rest) !== entryHash)
       return { valid: false, count: list.length, brokenAtSeq: item.seq }
     const prev = i > 0 ? list[i - 1] : undefined
-    if (prev && item.previousHash !== prev.entryHash)
+    if (prev && (item.previousHash !== prev.entryHash || item.seq !== prev.seq + 1))
       return { valid: false, count: list.length, brokenAtSeq: item.seq }
   }
   return { valid: true, count: list.length }

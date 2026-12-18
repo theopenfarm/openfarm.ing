@@ -141,13 +141,32 @@ export function sanitizeFieldEvidenceBinary(
     }
   }
 
-  const headText = Buffer.from(bytes.subarray(0, Math.min(bytes.length, 1024 * 1024))).toString('latin1')
-  const tailText = bytes.length > 1024 * 1024
-    ? Buffer.from(bytes.subarray(Math.max(0, bytes.length - 1024 * 1024))).toString('latin1')
-    : ''
-  const pdfActiveRe = /\/(?:JavaScript|JS|OpenAction|Launch|AA)\b/i
-  const pdfActiveContent = detectedType === 'pdf' && (pdfActiveRe.test(headText) || (tailText.length > 0 && pdfActiveRe.test(tailText)))
-  const polyglotDetected = pdfActiveContent || (detectedType !== 'pdf' && POLYGLOT_RE.some(re => re.test(headText) || (tailText.length > 0 && re.test(tailText))))
+  // Scan the entire file in overlapping 1 MiB windows so >2 MB middle-file payloads cannot evade inspection
+  const pdfActiveRe = /\/(?:JavaScript|JS|OpenAction|Launch|AA|RichMedia|XFA|EmbeddedFile)\b/i
+  const chunkStep = 1024 * 1024
+  const overlap = 256
+  let polyglotDetected = false
+
+  for (let offset = 0; offset < bytes.length; offset += chunkStep) {
+    const start = Math.max(0, offset - overlap)
+    const end = Math.min(bytes.length, offset + chunkStep)
+    const windowText = Buffer.from(bytes.subarray(start, end)).toString('latin1')
+    if (detectedType === 'pdf') {
+      // Decode PDF hex-escaped name tokens (e.g. /J#61vaScript -> /JavaScript) before active-content check
+      const decodedPdf = windowText.includes('#')
+        ? windowText.replace(/#([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)))
+        : windowText
+      if (pdfActiveRe.test(decodedPdf)) {
+        polyglotDetected = true
+        break
+      }
+    }
+    else if (POLYGLOT_RE.some(re => re.test(windowText))) {
+      polyglotDetected = true
+      break
+    }
+  }
+
   if (polyglotDetected) {
     return {
       allowed: false,

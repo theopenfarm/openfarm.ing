@@ -58,8 +58,12 @@ export function startLoneWorkerSession(input: {
     return { ok: false, error: 'Personal H2S/CO2 gas monitor is mandatory for solo slurry-pit or silo work.' }
   }
 
-  const nowMs = input.nowMs ?? Date.now()
-  const intervalMin = Math.max(10, Math.min(60, input.checkInIntervalMinutes ?? (input.taskType === 'forestry_chainsaw' ? 20 : 30)))
+  const nowMs = input.nowMs !== undefined && Number.isFinite(input.nowMs) ? input.nowMs : Date.now()
+  const rawInterval = input.checkInIntervalMinutes
+  const defaultInterval = input.taskType === 'forestry_chainsaw' ? 20 : 30
+  const intervalMin = typeof rawInterval === 'number' && Number.isFinite(rawInterval)
+    ? Math.max(10, Math.min(60, Math.floor(rawInterval)))
+    : defaultInterval
   const session: LoneWorkerSession = {
     id: `lw_${randomUUID().slice(0, 10)}`,
     farmId: input.farmId,
@@ -163,7 +167,9 @@ export function evaluateLoneWorkerCheckIns(farmId: number, nowMs = Date.now()): 
   let changed = false
 
   for (const s of list) {
-    if (s.status === 'active' && nowMs > Date.parse(s.nextDueAt)) {
+    const dueMs = Date.parse(s.nextDueAt)
+    // Fail closed: treat malformed/unparseable nextDueAt timestamps as overdue immediately
+    if (s.status === 'active' && (!Number.isFinite(dueMs) || nowMs > dueMs)) {
       s.status = 'overdue_escalated'
       overdueSessions.push({ ...s })
       newlyOverdueSessions.push({ ...s })

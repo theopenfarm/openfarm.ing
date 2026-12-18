@@ -40,17 +40,20 @@ export default new Action({
       return Response.json({ ok: false, message: 'Holding out of scope.' }, { status: 403, headers: PRIVATE_JSON })
 
     const rawZones = request.get('zones')
-    const zones = Array.isArray(rawZones) ? rawZones : []
+    const zones = Array.isArray(rawZones) ? rawZones.slice(0, 200) : []
+    const rawHopper = request.get('hopper_payload_kg')
+    const rawSeasonN = request.get('season_nitrogen_applied_kg_ha')
+    const rawDelivery = request.get('delivery_mode')
 
     const input: PrescriptionSafetyInput = {
       farmId: requestedFarmId,
       fieldId: holdingId(request.get('field_id')) ?? 0,
       productKind: String(request.get('product_kind') ?? 'nitrogen_fertiliser') as PrescriptionSafetyInput['productKind'],
       productName: String(request.get('product_name') ?? 'Unnamed product').slice(0, 120),
-      deliveryMode: request.get('delivery_mode') === 'aerial_drone' ? 'aerial_drone' : 'tractor_isobus',
+      deliveryMode: (rawDelivery !== undefined && rawDelivery !== null && rawDelivery !== '' ? String(rawDelivery) : 'tractor_isobus') as PrescriptionSafetyInput['deliveryMode'],
       aerialSprayExemptionRef: request.get('aerial_spray_exemption_ref') ? String(request.get('aerial_spray_exemption_ref')) : null,
-      hopperPayloadKg: request.get('hopper_payload_kg') !== undefined ? Number(request.get('hopper_payload_kg')) : undefined,
-      seasonNitrogenAppliedKgHa: request.get('season_nitrogen_applied_kg_ha') !== undefined ? Number(request.get('season_nitrogen_applied_kg_ha')) : 0,
+      hopperPayloadKg: rawHopper !== undefined && rawHopper !== null && rawHopper !== '' ? Number(rawHopper) : undefined,
+      seasonNitrogenAppliedKgHa: rawSeasonN !== undefined && rawSeasonN !== null && rawSeasonN !== '' ? Number(rawSeasonN) : 0,
       zones: zones as PrescriptionSafetyInput['zones'],
     }
 

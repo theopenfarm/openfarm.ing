@@ -1,7 +1,8 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor } from '../../Support/dashboard'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { farmFor, requestedFarmIdFromUrl } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { runSecurityReadinessDrill } from '../../Support/security/resilience'
@@ -31,7 +32,8 @@ export default new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id))
+    const reqFarmId = holdingId(request.get('farm_id') ?? request.get('farm')) ?? requestedFarmIdFromUrl((request as unknown as { url?: string }).url)
+    const farm = await farmFor(Number(farmer.id), reqFarmId)
     if (!farm?.id) {
       return wantsHtml(request)
         ? seeOther('/dashboard?e=noholding', request)
@@ -57,7 +59,7 @@ export default new Action({
     })
 
     if (wantsHtml(request))
-      return seeOther(`/dashboard/security?ok=drill&score=${report.score}`, request)
+      return seeOther(withFarmQuery(`/dashboard/security?ok=drill&score=${report.score}`, Number(farm.id)), request)
 
     return Response.json({ ok: true, data: report }, { headers: PRIVATE_JSON })
   },

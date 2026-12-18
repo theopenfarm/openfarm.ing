@@ -2,7 +2,8 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { fanOutSecurityEvent } from '../../Listeners/FanOutSecurityIncident'
 import { farmIdsFor } from '../../Support/dashboard'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { holdingId } from '../../Support/farmer-ownership'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { emergencyHaltHolding } from '../../Support/security/incidents'
@@ -33,11 +34,13 @@ export default new Action({
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
     const ownedIds = await farmIdsFor(Number(farmer.id))
+    const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
+    const redirectFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : null
     const reason = String(request.get('reason') ?? 'Emergency fleet halt triggered by farmer.')
     const result = await emergencyHaltHolding(ownedIds, Number(farmer.id), reason)
 
     if (!result.ok)
-      return wantsHtml(request) ? seeOther('/dashboard/security?e=halt', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=halt', redirectFarmId), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
     for (const farmId of ownedIds) {
       recordHoldingAudit(farmId, {
@@ -57,7 +60,7 @@ export default new Action({
     }
 
     if (wantsHtml(request))
-      return seeOther('/dashboard/security?ok=halt', request)
+      return seeOther(withFarmQuery('/dashboard/security?ok=halt', redirectFarmId), request)
 
     return Response.json(result, { headers: PRIVATE_JSON })
   },

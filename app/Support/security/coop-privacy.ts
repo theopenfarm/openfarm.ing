@@ -21,12 +21,14 @@ export interface ProtectedCoopBucket {
   privacyGuarantee: string
 }
 
+const MAX_BUCKETS = 100
+
 function laplaceNoise(sensitivity: number, epsilon: number, uOverride?: number): number {
-  const rawU = uOverride !== undefined
-    ? uOverride
+  const safeU = uOverride !== undefined && Number.isFinite(uOverride)
+    ? Math.max(-0.499999, Math.min(0.499999, uOverride))
     : (Math.min(0.999999, Math.max(0.000001, randomBytes(4).readUInt32BE(0) / 0x1_0000_0000)) - 0.5)
-  const scale = sensitivity / Math.max(0.05, epsilon)
-  return -scale * Math.sign(rawU) * Math.log(1 - 2 * Math.abs(rawU))
+  const scale = sensitivity / Math.max(0.1, epsilon)
+  return -scale * Math.sign(safeU) * Math.log(1 - 2 * Math.abs(safeU))
 }
 
 export function protectCooperativeBenchmarks(
@@ -39,27 +41,41 @@ export function protectCooperativeBenchmarks(
   suppressedCount: number
   buckets: ProtectedCoopBucket[]
 } {
-  const minK = Math.max(5, options.minK ?? 5)
-  const epsilon = Math.max(0.1, options.epsilon ?? 1.0)
-  const sensitivity = Math.max(0, options.sensitivity ?? 0.35)
+  const rawMinK = options.minK
+  const minK = typeof rawMinK === 'number' && Number.isFinite(rawMinK)
+    ? Math.max(5, Math.min(1000, Math.floor(rawMinK)))
+    : 5
+  const rawEps = options.epsilon
+  const epsilon = typeof rawEps === 'number' && Number.isFinite(rawEps)
+    ? Math.max(0.1, Math.min(2.0, rawEps))
+    : 1.0
+  const rawSens = options.sensitivity
+  const sensitivity = typeof rawSens === 'number' && Number.isFinite(rawSens) && rawSens > 0
+    ? Math.min(100, rawSens)
+    : 0.35
 
-  const protectedList: ProtectedCoopBucket[] = buckets.map((b) => {
-    if (b.distinctHoldings < minK) {
+  const bounded = Array.isArray(buckets) ? buckets.slice(0, MAX_BUCKETS) : []
+  const protectedList: ProtectedCoopBucket[] = bounded.map((b) => {
+    const region = String(b?.regionGeohash5 ?? 'unknown').slice(0, 12)
+    const metric = String(b?.metric ?? 'unknown').slice(0, 64)
+    const distinct = Number(b?.distinctHoldings)
+    const rawAvg = Number(b?.rawAverage)
+    if (!Number.isFinite(distinct) || !Number.isFinite(rawAvg) || distinct < minK) {
       return {
-        regionGeohash5: b.regionGeohash5,
-        metric: b.metric,
+        regionGeohash5: region,
+        metric,
         suppressed: true,
         distinctHoldings: null,
         publishedValue: null,
-        privacyGuarantee: `Suppressed: fewer than k=${minK} distinct holdings.`,
+        privacyGuarantee: `Suppressed: requires finite values and at least k=${minK} distinct holdings.`,
       }
     }
-    const noisy = Number((b.rawAverage + laplaceNoise(sensitivity, epsilon, options.deterministicU)).toFixed(2))
+    const noisy = Number((rawAvg + laplaceNoise(sensitivity, epsilon, options.deterministicU)).toFixed(2))
     return {
-      regionGeohash5: b.regionGeohash5,
-      metric: b.metric,
+      regionGeohash5: region,
+      metric,
       suppressed: false,
-      distinctHoldings: b.distinctHoldings,
+      distinctHoldings: Math.floor(distinct),
       publishedValue: noisy,
       privacyGuarantee: `k>=${minK} anonymity + epsilon=${epsilon} Laplace DP`,
     }

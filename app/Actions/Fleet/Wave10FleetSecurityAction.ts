@@ -78,12 +78,12 @@ export const FirmwareAttestAction = new Action({
       })
     }
     const verifyPubKey = pinnedKey || String(body.publicKeyPem ?? '')
-    if (!body.manifest || !verifyPubKey) {
+    if (!body.manifest || typeof body.manifest !== 'object' || Array.isArray(body.manifest) || !verifyPubKey) {
       return openFarmProblemResponse({
         status: 422,
         code: 'missing_firmware_manifest',
         title: 'Missing firmware manifest or public key',
-        detail: 'Provide signed manifest and Ed25519 publicKeyPem.',
+        detail: 'Provide signed manifest object and Ed25519 publicKeyPem.',
       })
     }
     const result = verifyEdgeFirmwarePreTakeoff(body.manifest, verifyPubKey, {

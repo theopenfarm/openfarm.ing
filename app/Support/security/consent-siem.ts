@@ -153,7 +153,12 @@ export function exportHoldingConsentProof(farmId: number, subjectId: string, sig
 }
 
 function escapeCef(val: string, mode: 'header' | 'ext'): string {
-  const clean = val.replace(/\\/g, '\\\\').replace(/[\r\n]+/g, ' ')
+  // Strip ANSI escape codes, BiDi override characters, and C0/C1 control characters
+  const stripped = val
+    .replace(/\x1B\[[0-9;?]*[ -/]*[@-~]/g, '')
+    .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F]/g, '')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/g, '')
+  const clean = stripped.replace(/\\/g, '\\\\').replace(/[\r\n]+/g, ' ')
   return mode === 'header' ? clean.replace(/\|/g, '\\|') : clean.replace(/=/g, '\\=')
 }
 

@@ -80,13 +80,23 @@ export const TeamGrantAction = new Action({
       }
     }
 
+    const rawValidDays = request.get('valid_days')
+    const validDays = rawValidDays !== undefined && rawValidDays !== null && String(rawValidDays).trim() !== ''
+      ? Number(rawValidDays)
+      : 0
+    if (!Number.isFinite(validDays) || validDays < 0 || validDays > 365) {
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/team?farm=${farm.id}&e=grant`, request)
+        : Response.json({ ok: false, error: 'valid_days must be a finite number between 0 and 365.' }, { status: 422, headers: PRIVATE_JSON })
+    }
+
     const result = grantFarmTeamAccess({
       farmId: farm.id,
       email: String(request.get('email') ?? ''),
       displayName: String(request.get('display_name') ?? ''),
       role: String(request.get('role') ?? 'agronomist') as FarmTeamRole,
       fieldIds: verifiedFieldIds,
-      validDays: Number(request.get('valid_days') ?? 0),
+      validDays: Math.floor(validDays),
       invitedByUserId: Number(farmer.id),
     })
 

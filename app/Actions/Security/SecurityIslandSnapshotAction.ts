@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions'
-import { farmFor } from '../../Support/dashboard'
+import { farmFor, requestedFarmIdFromUrl } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { buildIslandModeSnapshot } from '../../Support/security/resilience'
 import { userFromNativeRequest } from '../../Support/session'
@@ -23,7 +24,8 @@ export default new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id))
+    const reqFarmId = holdingId(request.get('farm_id') ?? request.get('farm')) ?? requestedFarmIdFromUrl((request as unknown as { url?: string }).url)
+    const farm = await farmFor(Number(farmer.id), reqFarmId)
     if (!farm?.id)
       return Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_JSON })
 

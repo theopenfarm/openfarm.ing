@@ -72,6 +72,11 @@ export function createFarmApiKey(input: {
   const plaintext = `of_live_${keyId}_${secret}`
   const validScopes = [...new Set(input.scopes.filter(s => (API_KEY_SCOPES as readonly string[]).includes(s)))]
 
+  const rawDays = input.expiresInDays
+  const safeDays = rawDays === undefined
+    ? 90
+    : (typeof rawDays === 'number' && Number.isFinite(rawDays) && rawDays > 0 ? Math.min(365, Math.floor(rawDays)) : 90)
+
   const record: FarmApiKeyRecord = {
     id: `key_${keyId}`,
     farmId: input.farmId,
@@ -81,9 +86,7 @@ export function createFarmApiKey(input: {
     label: input.label.trim().slice(0, 120) || 'Edge Integration Key',
     scopes: validScopes.length > 0 ? validScopes : ['fmis:read'],
     createdAt: now.toISOString(),
-    expiresAt: input.expiresInDays && input.expiresInDays > 0
-      ? new Date(now.getTime() + input.expiresInDays * 86_400_000).toISOString()
-      : null,
+    expiresAt: new Date(now.getTime() + safeDays * 86_400_000).toISOString(),
     lastUsedAt: null,
     revokedAt: null,
   }
@@ -194,20 +197,14 @@ export function verifyFarmApiKey(
     return null
   }
 
-  // O(1) prefix-indexed lookup first; falls back to full scan for pre-index legacy keys
+  // Strictly O(1) prefix-indexed lookup (prevents full-table scan DoS on spoofed prefixes)
   const prefixMatch = /^(of_live_[0-9a-f]{8})_/.exec(clean)
-  if (prefixMatch) {
-    const indexedFarmId = opsKvGet<number>(NS_KEY_INDEX, prefixMatch[1]!)
-    if (typeof indexedFarmId === 'number' && indexedFarmId > 0) {
-      const hit = checkList(loadFarmKeys(indexedFarmId))
-      if (hit)
-        return hit
-    }
+  if (!prefixMatch) {
+    return { valid: false, reason: 'Invalid API key format.' }
   }
-
-  const allFarms = opsKvList<FarmApiKeyRecord[]>(NS_KEYS)
-  for (const entry of allFarms) {
-    const hit = checkList(entry.value)
+  const indexedFarmId = opsKvGet<number>(NS_KEY_INDEX, prefixMatch[1]!)
+  if (typeof indexedFarmId === 'number' && indexedFarmId > 0) {
+    const hit = checkList(loadFarmKeys(indexedFarmId))
     if (hit)
       return hit
   }

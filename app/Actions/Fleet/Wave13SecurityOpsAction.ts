@@ -220,14 +220,17 @@ export const BreakGlassManageAction = new Action({
 
     const body = getBody(request)
     const op = String(body.operation ?? 'request')
-    const actor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
+    // Always bind break-glass actor to the underlying userId so a user cannot request via their own API key and self-approve via browser session
+    const actor = scoped.actor.userId > 0
+      ? `user:${scoped.actor.userId}`
+      : String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : 'unknown'))
 
-    if (op === 'approve' && scoped.actor.apiKeyId) {
+    if ((op === 'approve' || op === 'request') && scoped.actor.apiKeyId) {
       return openFarmProblemResponse({
         status: 403,
-        code: 'breakglass_human_approver_required',
-        title: 'Human approver required for break-glass elevation',
-        detail: 'Machine API keys cannot approve JIT break-glass privilege elevations.',
+        code: 'breakglass_human_operator_required',
+        title: 'Human operator session required for break-glass elevation',
+        detail: 'Machine API keys cannot initiate or approve JIT break-glass privilege elevations.',
       })
     }
 
@@ -311,6 +314,14 @@ export const AiActDecisionRecordAction = new Action({
     const body = getBody(request)
     const authActor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
     if (String(body.operation ?? 'record') === 'review') {
+      if (scoped.actor.apiKeyId) {
+        return openFarmProblemResponse({
+          status: 403,
+          code: 'ai_act_human_reviewer_required',
+          title: 'Human-in-the-loop reviewer required (EU AI Act Art. 14)',
+          detail: 'Machine API keys cannot submit human oversight approvals or overrides for AI decisions.',
+        })
+      }
       const reviewed = reviewAiActDecision({
         farmId: scoped.farmId,
         decisionId: String(body.decisionId ?? ''),

@@ -15,6 +15,7 @@ import SecuritySensor from '../../Models/SecuritySensor'
 import { planNonLethalResponse } from './deterrence'
 import { fuseSecurityTriggers } from './fusion'
 import { isValidSecurityMode, resolveSecurityMode, SECURITY_MODE_LIST } from './modes'
+import { recordHoldingAudit } from './holding-audit'
 import {
   buildSecurityEvidenceManifest,
   canonicalJson,
@@ -378,12 +379,20 @@ export async function ingestSecurityTriggers(
     deterrence: deterrence ? { cue: deterrence.selectedCue, standoffM: deterrence.minHorizontalStandoffM, observationOnly: deterrence.observationOnly } : null,
   }
 
-  const writeChainedIncident = async () => {
-    const latestIncident = await SecurityIncident.where('farm_id', farmId).orderByDesc('id').first() as any
+  const writeChainedIncident = async (trx?: any) => {
+    const canUseTrx = Boolean(trx && typeof trx.selectFrom === 'function' && typeof trx.insertInto === 'function')
+    const latestIncident = canUseTrx
+      ? await trx.selectFrom('security_incidents')
+          .select(['evidence_sha256'])
+          .where('farm_id', '=', farmId)
+          .orderBy('id', 'desc')
+          .limit(1)
+          .executeTakeFirst()
+      : await SecurityIncident.where('farm_id', farmId).orderByDesc('id').first() as any
     const prevHash = String(latestIncident?.evidence_sha256 || SECURITY_GENESIS_HASH)
     const evidenceSha256 = computeIncidentChainHash(prevHash, recordPayload, now.toISOString())
 
-    return await SecurityIncident.create({
+    const values = {
       farm_id: farmId,
       field_id: input.fieldId ?? null,
       threat_kind: decision.threatKind,
@@ -419,12 +428,22 @@ export async function ingestSecurityTriggers(
       legal_hold: false,
       prev_hash: prevHash,
       evidence_sha256: evidenceSha256,
-    } as any)
+    }
+
+    if (canUseTrx) {
+      const inserted = await trx.insertInto('security_incidents')
+        .values({ ...values, created_at: now.toISOString(), updated_at: now.toISOString() })
+        .returningAll()
+        .executeTakeFirst()
+      if (inserted)
+        return inserted
+    }
+    return await SecurityIncident.create(values as any)
   }
 
-  // Wrap prev_hash read + insert inside a transaction so concurrent ingests cannot fork the hash chain
+  // Wrap prev_hash read + insert inside a transaction passing `trx` so concurrent ingests cannot fork the hash chain.
   const incident = typeof (db as any).transaction === 'function'
-    ? await (db as any).transaction(async () => writeChainedIncident())
+    ? await (db as any).transaction(async (trx: any) => writeChainedIncident(trx))
     : await writeChainedIncident()
 
   return {
@@ -541,12 +560,39 @@ export async function setIncidentLegalHold(
     caseRef: cleanRef,
   })
 
-  await SecurityIncident.where('id', Number(row.id)).where('farm_id', Number(row.farm_id)).update({
-    legal_hold: legalHold,
-    legal_hold_case_ref: legalHold ? cleanRef : '',
-    legal_hold_by: legalHold ? actorId : null,
-    response_log: JSON.stringify(logEntries.slice(-100)),
-  } as any)
+  const updatedRow = typeof (db as any).updateTable === 'function'
+    ? await (db as any).updateTable('security_incidents')
+        .set({
+          legal_hold: legalHold,
+          legal_hold_case_ref: legalHold ? cleanRef : '',
+          legal_hold_by: legalHold ? actorId : null,
+          response_log: JSON.stringify(logEntries.slice(-100)),
+          updated_at: now.toISOString(),
+        })
+        .where('id', '=', Number(row.id))
+        .where('farm_id', '=', Number(row.farm_id))
+        .where('purged_at', 'is', null)
+        .returning(['id'])
+        .executeTakeFirst()
+    : (await SecurityIncident.where('id', Number(row.id)).where('farm_id', Number(row.farm_id)).whereNull('purged_at').update({
+        legal_hold: legalHold,
+        legal_hold_case_ref: legalHold ? cleanRef : '',
+        legal_hold_by: legalHold ? actorId : null,
+        response_log: JSON.stringify(logEntries.slice(-100)),
+      } as any), { id: Number(row.id) })
+
+  if (!updatedRow)
+    return { ok: false as const, status: 409, error: 'Cannot update legal hold because incident media was concurrently purged.' }
+
+  try {
+    recordHoldingAudit(Number(row.farm_id), {
+      actor: `user:${actorId}`,
+      action: legalHold ? 'security.incident_legal_hold_locked' : 'security.incident_legal_hold_released',
+      target: `incident:${row.id}`,
+      metadata: { caseRef: legalHold ? cleanRef : '' },
+    })
+  }
+  catch {}
 
   return { ok: true as const, id: Number(row.id), legalHold, caseRef: legalHold ? cleanRef : '' }
 }
@@ -720,13 +766,34 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
     )
 
     // Preserve `evidence_sha256` intact so the next incident's `prev_hash` chain remains valid.
-    await SecurityIncident.where('id', Number(row.id)).where('farm_id', Number(row.farm_id)).update({
-      fused_triggers: '[]',
-      summary: 'Retention window elapsed; media and raw trigger data purged under GDPR Art. 6(1)(f).',
-      purged_at: nowIso,
-      purge_receipt_sha256: deletionReceiptHash,
-    } as any)
-    purged++
+    // Atomic WHERE legal_hold = false AND purged_at IS NULL prevents TOCTOU race with concurrent setIncidentLegalHold.
+    if (typeof (db as any).updateTable === 'function') {
+      const claimed = await (db as any).updateTable('security_incidents')
+        .set({
+          fused_triggers: '[]',
+          summary: 'Retention window elapsed; media and raw trigger data purged under GDPR Art. 6(1)(f).',
+          purged_at: nowIso,
+          purge_receipt_sha256: deletionReceiptHash,
+          updated_at: nowIso,
+        })
+        .where('id', '=', Number(row.id))
+        .where('farm_id', '=', Number(row.farm_id))
+        .where('legal_hold', '=', false)
+        .where('purged_at', 'is', null)
+        .returning(['id'])
+        .executeTakeFirst()
+      if (claimed)
+        purged++
+    }
+    else {
+      await SecurityIncident.where('id', Number(row.id)).where('farm_id', Number(row.farm_id)).where('legal_hold', false).whereNull('purged_at').update({
+        fused_triggers: '[]',
+        summary: 'Retention window elapsed; media and raw trigger data purged under GDPR Art. 6(1)(f).',
+        purged_at: nowIso,
+        purge_receipt_sha256: deletionReceiptHash,
+      } as any)
+      purged++
+    }
   }
 
   return { purged, skippedLegalHold }

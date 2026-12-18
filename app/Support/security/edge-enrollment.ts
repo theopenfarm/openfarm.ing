@@ -40,6 +40,21 @@ export interface EnrolledEdgeDevice {
 
 const BOOT_NS = 'edge_enroll_boot'
 const DEV_NS = 'edge_enroll_dev'
+const DEV_OWNER_NS = 'edge_enroll_owner'
+const inFlightBootTokens = new Set<string>()
+
+function scopedDeviceKey(farmId: number, deviceId: string): string {
+  return `farm:${farmId}:${deviceId}`
+}
+
+export function getEnrolledDevice(farmId: number, deviceId: string, nowMs = Date.now()): EnrolledEdgeDevice | null {
+  const cleanId = String(deviceId ?? '').trim()
+  if (!cleanId) return null
+  const scoped = opsKvGet<EnrolledEdgeDevice>(DEV_NS, scopedDeviceKey(farmId, cleanId), nowMs)
+  if (scoped) return scoped
+  const legacy = opsKvGet<EnrolledEdgeDevice>(DEV_NS, cleanId, nowMs)
+  return legacy && legacy.farmId === farmId ? legacy : null
+}
 
 export function computeEdgeKeyFingerprint(publicKeyPem: string): string {
   const der = createPublicKey(publicKeyPem).export({ type: 'spki', format: 'der' })
@@ -66,8 +81,11 @@ export function issueEdgeBootstrapToken(input: {
   ttlSeconds?: number
   nowMs?: number
 }): EdgeBootstrapToken {
-  const nowMs = input.nowMs ?? Date.now()
-  const ttl = Math.max(60, Math.min(3600, Math.floor(input.ttlSeconds ?? 900)))
+  const nowMs = input.nowMs !== undefined && Number.isFinite(input.nowMs) ? input.nowMs : Date.now()
+  const rawTtl = input.ttlSeconds
+  const ttl = typeof rawTtl === 'number' && Number.isFinite(rawTtl)
+    ? Math.max(60, Math.min(3600, Math.floor(rawTtl)))
+    : 900
   const token = `of_boot_${randomBytes(24).toString('base64url')}`
   const tokenHash = createHash('sha256').update(token).digest('hex')
   const expiresAt = new Date(nowMs + ttl * 1000).toISOString()
@@ -92,67 +110,84 @@ export function enrollEdgeDevice(
   },
   nowMs = Date.now(),
 ): { ok: true, device: EnrolledEdgeDevice } | { ok: false, reason: string } {
-  const deviceId = input.deviceId.trim()
+  const deviceId = String(input.deviceId ?? '').trim()
   if (!/^[a-zA-Z0-9._:-]{3,80}$/.test(deviceId))
     return { ok: false, reason: 'invalid_device_id' }
 
-  const cleanToken = input.bootstrapToken.trim()
+  const cleanToken = String(input.bootstrapToken ?? '').trim()
   const tokenHash = createHash('sha256').update(cleanToken).digest('hex')
-  const boot = opsKvGet<{
-    tokenHash: string
-    farmId: number
-    deviceClass: EdgeDeviceClass
-    label: string
-    expiresAt: string
-  }>(BOOT_NS, tokenHash, nowMs)
+  if (inFlightBootTokens.has(tokenHash))
+    return { ok: false, reason: 'bootstrap_token_in_use' }
+  inFlightBootTokens.add(tokenHash)
 
-  if (!boot)
-    return { ok: false, reason: 'invalid_or_expired_bootstrap_token' }
-
-  let fingerprintSha256: string
   try {
-    const pub = createPublicKey(input.publicKeyPem)
-    if (pub.asymmetricKeyType !== 'ed25519')
-      return { ok: false, reason: 'unsupported_key_type' }
-    const msg = Buffer.from(`openfarming-edge-enroll:v1:${cleanToken}:${deviceId}`, 'utf8')
-    const sig = Buffer.from(input.challengeSignatureBase64Url, 'base64url')
-    if (!verify(null, msg, pub, sig))
-      return { ok: false, reason: 'invalid_csr_signature' }
-    fingerprintSha256 = computeEdgeKeyFingerprint(input.publicKeyPem)
-  }
-  catch {
-    return { ok: false, reason: 'invalid_public_key_or_signature' }
-  }
+    const boot = opsKvGet<{
+      tokenHash: string
+      farmId: number
+      deviceClass: EdgeDeviceClass
+      label: string
+      expiresAt: string
+    }>(BOOT_NS, tokenHash, nowMs)
 
-  const existing = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
-  if (existing && existing.farmId !== boot.farmId)
-    return { ok: false, reason: 'device_id_already_claimed' }
+    if (!boot)
+      return { ok: false, reason: 'invalid_or_expired_bootstrap_token' }
 
-  opsKvDelete(BOOT_NS, tokenHash)
+    let fingerprintSha256: string
+    try {
+      const pub = createPublicKey(input.publicKeyPem)
+      if (pub.asymmetricKeyType !== 'ed25519')
+        return { ok: false, reason: 'unsupported_key_type' }
+      const msg = Buffer.from(`openfarming-edge-enroll:v1:${cleanToken}:${deviceId}`, 'utf8')
+      const sig = Buffer.from(input.challengeSignatureBase64Url, 'base64url')
+      if (!verify(null, msg, pub, sig))
+        return { ok: false, reason: 'invalid_csr_signature' }
+      fingerprintSha256 = computeEdgeKeyFingerprint(input.publicKeyPem)
+    }
+    catch {
+      return { ok: false, reason: 'invalid_public_key_or_signature' }
+    }
 
-  const record: EnrolledEdgeDevice = {
-    deviceId,
-    farmId: boot.farmId,
-    deviceClass: boot.deviceClass,
-    label: boot.label,
-    status: 'active',
-    publicKeyPem: input.publicKeyPem,
-    fingerprintSha256,
-    previousPublicKeyPem: null,
-    previousKeyGraceUntil: null,
-    enrolledAt: new Date(nowMs).toISOString(),
-    rotatedAt: null,
-    revokedAt: null,
+    const claimedOwner = opsKvGet<{ farmId: number }>(DEV_OWNER_NS, deviceId, nowMs)
+    if (claimedOwner && claimedOwner.farmId !== boot.farmId)
+      return { ok: false, reason: 'device_id_already_claimed' }
+
+    const existing = getEnrolledDevice(boot.farmId, deviceId, nowMs)
+    if (existing && existing.status === 'revoked')
+      return { ok: false, reason: 'device_id_revoked_cannot_reenroll' }
+
+    // Atomically burn the single-use bootstrap token
+    if (!opsKvDelete(BOOT_NS, tokenHash))
+      return { ok: false, reason: 'bootstrap_token_already_consumed' }
+
+    opsKvSet(DEV_OWNER_NS, deviceId, { farmId: boot.farmId }, null, nowMs)
+
+    const record: EnrolledEdgeDevice = {
+      deviceId,
+      farmId: boot.farmId,
+      deviceClass: boot.deviceClass,
+      label: boot.label,
+      status: 'active',
+      publicKeyPem: input.publicKeyPem,
+      fingerprintSha256,
+      previousPublicKeyPem: null,
+      previousKeyGraceUntil: null,
+      enrolledAt: new Date(nowMs).toISOString(),
+      rotatedAt: null,
+      revokedAt: null,
+    }
+    opsKvSet(DEV_NS, scopedDeviceKey(boot.farmId, deviceId), record, null, nowMs)
+    appendHoldingKeyTransparency({
+      farmId: boot.farmId,
+      deviceId,
+      publicKeyMaterial: fingerprintSha256,
+      action: 'register',
+      actor: `edge_enroll:${deviceId}`,
+    })
+    return { ok: true, device: record }
   }
-  opsKvSet(DEV_NS, deviceId, record, null, nowMs)
-  appendHoldingKeyTransparency({
-    farmId: boot.farmId,
-    deviceId,
-    publicKeyMaterial: fingerprintSha256,
-    action: 'register',
-    actor: `edge_enroll:${deviceId}`,
-  })
-  return { ok: true, device: record }
+  finally {
+    inFlightBootTokens.delete(tokenHash)
+  }
 }
 
 export function rotateEdgeDeviceKey(
@@ -162,7 +197,7 @@ export function rotateEdgeDeviceKey(
   graceSeconds = 3600,
   nowMs = Date.now(),
 ): { ok: true, device: EnrolledEdgeDevice } | { ok: false, reason: string } {
-  const current = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
+  const current = getEnrolledDevice(farmId, deviceId, nowMs)
   if (!current || current.farmId !== farmId)
     return { ok: false, reason: 'device_not_found' }
   if (current.status !== 'active')
@@ -179,7 +214,7 @@ export function rotateEdgeDeviceKey(
     return { ok: false, reason: 'invalid_public_key' }
   }
 
-  const grace = Math.max(0, Math.min(86_400, Math.floor(graceSeconds)))
+  const grace = Number.isFinite(graceSeconds) ? Math.max(0, Math.min(86_400, Math.floor(graceSeconds))) : 3600
   const updated: EnrolledEdgeDevice = {
     ...current,
     previousPublicKeyPem: grace > 0 ? current.publicKeyPem : null,
@@ -188,7 +223,7 @@ export function rotateEdgeDeviceKey(
     fingerprintSha256,
     rotatedAt: new Date(nowMs).toISOString(),
   }
-  opsKvSet(DEV_NS, deviceId, updated, null, nowMs)
+  opsKvSet(DEV_NS, scopedDeviceKey(farmId, deviceId), updated, null, nowMs)
   appendHoldingKeyTransparency({
     farmId,
     deviceId,
@@ -206,7 +241,17 @@ export function verifyEdgeDeviceSignature(
   nowMs = Date.now(),
   expectedFarmId?: number,
 ): { valid: boolean, usedGraceKey?: boolean, reason?: string, device?: EnrolledEdgeDevice } {
-  const record = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
+  let record: EnrolledEdgeDevice | null = null
+  if (expectedFarmId !== undefined) {
+    record = getEnrolledDevice(expectedFarmId, deviceId, nowMs)
+  }
+  else {
+    record = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
+    if (!record) {
+      const match = opsKvList<EnrolledEdgeDevice>(DEV_NS).find(item => item.value?.deviceId === deviceId)
+      record = match?.value ?? null
+    }
+  }
   if (!record)
     return { valid: false, reason: 'device_not_found' }
   if (expectedFarmId !== undefined && record.farmId !== expectedFarmId)
@@ -236,10 +281,10 @@ export function verifyEdgeDeviceSignature(
 }
 
 export function revokeEdgeDevice(farmId: number, deviceId: string, nowMs = Date.now()): boolean {
-  const current = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
+  const current = getEnrolledDevice(farmId, deviceId, nowMs)
   if (!current || current.farmId !== farmId)
     return false
-  opsKvSet(DEV_NS, deviceId, {
+  opsKvSet(DEV_NS, scopedDeviceKey(farmId, deviceId), {
     ...current,
     status: 'revoked',
     previousPublicKeyPem: null,

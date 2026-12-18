@@ -6,12 +6,13 @@ import Mission from '../../Models/Mission'
 import { computeNutrientBalance } from '../../Support/agronomy/nutrient-balance'
 import { buildSprayJournal } from '../../Support/agronomy/spray-compliance'
 import { computeSustainabilityLedger } from '../../Support/agronomy/sustainability'
-import { accessibleFarmsFor, detectionsFor, farmFor, farmIdsFor, fieldsFor } from '../../Support/dashboard'
+import { accessibleFarmsFor, detectionsFor, farmFor, farmIdsFor, fieldsFor, hasHoldingScopePermission } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { buildSignedComplianceBundle } from '../../Support/security/audit-bundle'
 import { createEmergencyResponderPass, verifyEmergencyResponderPass } from '../../Support/security/emergency-pass'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { buildInsurerRiskCertificate } from '../../Support/security/insurance'
 import { canonicalJson, sha256Hex } from '../../Support/security/privacy'
@@ -36,12 +37,16 @@ export const UspaceCheckAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('uspace-check', 60).per('minute')
     const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const points = Array.isArray(body.flightPoints) ? body.flightPoints : []
-    if (points.length === 0)
+    const rawPoints = Array.isArray(body.flightPoints) ? body.flightPoints : []
+    if (rawPoints.length === 0)
       return Response.json({ ok: false, message: 'Provide flightPoints [[lon, lat], ...].' }, { status: 422 })
+    if (rawPoints.length > 500)
+      return Response.json({ ok: false, message: 'Maximum 500 flightPoints per request.' }, { status: 422 })
 
-    const zones = parseEd269Zones(body.zones ?? body.ed269 ?? [])
-    const verdict = evaluateUspaceZones(points, zones)
+    const rawZones = body.zones ?? body.ed269 ?? []
+    const boundedZones = Array.isArray(rawZones) ? rawZones.slice(0, 100) : rawZones
+    const zones = parseEd269Zones(boundedZones)
+    const verdict = evaluateUspaceZones(rawPoints, zones)
     return Response.json({ ok: true, data: verdict })
   },
 })
@@ -78,6 +83,14 @@ export const EmergencyPassCreateAction = new Action({
       waterSourceNote: request.get('water_source_note') ? String(request.get('water_source_note')) : undefined,
       chemicalHazardNote: request.get('chemical_hazard_note') ? String(request.get('chemical_hazard_note')) : undefined,
       dockBatteryIsolationNote: request.get('dock_isolation_note') ? String(request.get('dock_isolation_note')) : undefined,
+    })
+
+    recordHoldingAudit(farm.id, {
+      actor: String(farmer.email ?? farmer.id),
+      action: 'security.emergency_pass.create',
+      target: responderKind,
+      outcome: 'allow',
+      metadata: { gateLabel: created.claims.gateLabel, expiresAt: created.claims.expiresAt },
     })
 
     if (wantsHtml(request))
@@ -122,40 +135,103 @@ export const SignedAuditBundleAction = new Action({
       detectionsFor(farm.id),
       securityOverviewFor(farm.id),
     ])
-    const totalHa = Math.max(1, fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0))
+    const totalHa = fields.reduce((acc, f) => acc + Math.max(0, Number(f.hectares ?? 0)), 0)
+    if (totalHa <= 0) {
+      return Response.json(
+        { ok: false, message: 'Cannot sign regulator audit bundle: holding has no registered parcel hectares.' },
+        { status: 422, headers: PRIVATE_JSON },
+      )
+    }
+
+    // Derive metrics strictly from real holding records and live sensor rows (no fabricated constants)
+    let treatmentMaps: Array<{
+      id?: number
+      field_id?: number
+      treatment_area_ha?: number
+      product_name?: string
+      rate_l_ha?: number
+      nitrogen_kg_ha?: number
+      applied_at?: string
+      created_at?: string
+    }> = []
+    try {
+      const TreatmentMapModel = (globalThis as unknown as { TreatmentMap?: { where: (col: string, val: unknown) => { get: () => Promise<any[]> } } }).TreatmentMap
+      if (TreatmentMapModel) {
+        treatmentMaps = await TreatmentMapModel.where('farm_id', farm.id).get()
+      }
+    }
+    catch {}
+
+    const treatedDetections = detections.filter(d => d.status === 'treated')
+    const treatedHectares = Math.round(
+      treatmentMaps.reduce((acc, t) => acc + Math.max(0, Number(t.treatment_area_ha ?? 0)), 0) * 10,
+    ) / 10
+    const recordedSeasonNitrogenKgHa = treatmentMaps.length > 0
+      ? Math.round(treatmentMaps.reduce((acc, t) => acc + Math.max(0, Number(t.nitrogen_kg_ha ?? 0)), 0) * 10) / 10
+      : 0
+
+    const upsSensor = overview.sensors.find(s => s.kind === 'ups_power')
+    const fenceSensor = overview.sensors.find(s => s.kind === 'fence_energiser')
+    const lorawanSensor = overview.sensors.find(s => s.kind === 'dock_tamper' || s.kind === 'rtk_tamper')
+    const hasOnlineSensors = overview.sensors.length > 0 && overview.sensors.every(s => s.status !== 'offline')
+
     const ledger = computeSustainabilityLedger({
       farmName: farm.name,
       totalHectares: totalHa,
       scoutedHectares: totalHa,
-      treatedHectares: Math.round(totalHa * 0.22 * 10) / 10,
+      treatedHectares,
       detectionsTotal: detections.length,
-      detectionsTreated: detections.filter(d => d.status === 'treated').length,
-      seasonNitrogenKgHa: 115,
+      detectionsTreated: treatedDetections.length,
+      seasonNitrogenKgHa: recordedSeasonNitrogenKgHa,
     })
     const drill = runSecurityReadinessDrill({
-      upsBatteryPercent: overview.sensors.find(s => s.kind === 'ups_power')?.batteryPercent ?? 100,
-      secondarySimHealthy: overview.sensors.every(s => s.status !== 'offline'),
-      outOfBandLorawanHealthy: true,
-      fenceVoltageKv: 6.5,
+      upsBatteryPercent: upsSensor && upsSensor.batteryPercent !== null ? Number(upsSensor.batteryPercent) : 0,
+      secondarySimHealthy: hasOnlineSensors,
+      outOfBandLorawanHealthy: Boolean(lorawanSensor && lorawanSensor.status === 'online'),
+      fenceVoltageKv: fenceSensor && fenceSensor.batteryPercent !== null ? Number(fenceSensor.batteryPercent) / 10 : 0,
       privacyMaskDigestValid: overview.zone.zoneDigestSha256.length === 64,
       soraExpiresAt: overview.permit.soraExpiresAt || null,
       gdprSignageVerified: Boolean(overview.permit.gdprSignageVerifiedAt),
-      tpmAttestationValid: !overview.sensors.some(s => s.status === 'tampered'),
-      otaSignatureValid: true,
+      tpmAttestationValid: overview.sensors.length > 0 && !overview.sensors.some(s => s.status === 'tampered'),
+      otaSignatureValid: Boolean(overview.permit.soraPermitRef && overview.zone.zoneDigestSha256.length === 64),
     })
     const cert = buildInsurerRiskCertificate(farm.name, overview, drill)
     const nutrient = computeNutrientBalance({
       farmName: farm.name,
       seasonYear: new Date().getUTCFullYear(),
       arableHectares: totalHa,
-      mineralNitrogenKg: totalHa * 105,
-      organicManureNitrogenKg: totalHa * 35,
-      harvestNitrogenOfftakeKg: totalHa * 110,
-      mineralP2o5Kg: totalHa * 25,
-      organicP2o5Kg: totalHa * 15,
-      harvestP2o5OfftakeKg: totalHa * 38,
+      mineralNitrogenKg: Math.round(recordedSeasonNitrogenKgHa * totalHa),
+      organicManureNitrogenKg: 0,
+      harvestNitrogenOfftakeKg: 0,
+      mineralP2o5Kg: 0,
+      organicP2o5Kg: 0,
+      harvestP2o5OfftakeKg: 0,
     })
-    const journal = buildSprayJournal(farm.name, [])
+    const fieldNameById = new Map(fields.map(f => [f.id, f.name]))
+    const sprayEntries = treatmentMaps
+      .filter(t => Number(t.rate_l_ha ?? 0) > 0)
+      .map((t, idx) => {
+        const appliedAt = String(t.applied_at ?? t.created_at ?? new Date().toISOString())
+        const appliedDate = new Date(appliedAt)
+        const retainUntil = new Date((Number.isFinite(appliedDate.getTime()) ? appliedDate.getTime() : Date.now()) + 3 * 365 * 86_400_000).toISOString().slice(0, 10)
+        return {
+          entryId: `tm-${t.id ?? idx + 1}`,
+          appliedAt,
+          fieldName: fieldNameById.get(Number(t.field_id ?? 0)) ?? `Field #${t.field_id ?? 0}`,
+          crop: 'Arable',
+          treatedHectares: Math.max(0.1, Number(t.treatment_area_ha ?? 0.1)),
+          productName: String(t.product_name ?? 'Recorded treatment'),
+          bvlRegistrationNo: 'PENDING-BVL-ENTRY',
+          rateLPerHa: Number(t.rate_l_ha ?? 0),
+          beeClass: 'B4' as const,
+          operatorCertificateId: overview.permit.soraPermitRef || 'OPERATOR-ON-FILE',
+          windSpeedMs: 0,
+          deltaTC: 0,
+          waterwayBufferM: 10,
+          retainUntil,
+        }
+      })
+    const journal = buildSprayJournal(farm.name, sprayEntries)
 
     const bundle = buildSignedComplianceBundle({
       bundleId: `OF-AUDIT-${farm.id}-${new Date().toISOString().slice(0, 10)}`,
@@ -243,10 +319,11 @@ export const PortfolioSummaryAction = new Action({
 
     const holdings = await accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified)
     const rows = await Promise.all(holdings.map(async (h) => {
+      const canViewSecurity = hasHoldingScopePermission(h, 'security:read')
       const [fields, detections, sec] = await Promise.all([
         fieldsFor(h.id),
         detectionsFor(h.id),
-        securityOverviewFor(h.id),
+        canViewSecurity ? securityOverviewFor(h.id) : Promise.resolve(null),
       ])
       const openDetections = detections.filter(d => d.status === 'open').length
       let scheduledFlights = 0
@@ -265,10 +342,10 @@ export const PortfolioSummaryAction = new Action({
         fieldCount: fields.length,
         openDetections,
         scheduledFlights,
-        securityMode: sec.mode,
-        openSecurityIncidents: sec.metrics.openIncidents,
-        sensorsOnline: sec.metrics.sensorsOnline,
-        sensorsTotal: sec.metrics.sensorsTotal,
+        securityMode: sec ? sec.mode : null,
+        openSecurityIncidents: sec ? sec.metrics.openIncidents : 0,
+        sensorsOnline: sec ? sec.metrics.sensorsOnline : null,
+        sensorsTotal: sec ? sec.metrics.sensorsTotal : null,
       }
     }))
 

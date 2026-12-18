@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { createHash, createPublicKey, verify } from 'node:crypto'
+import { createHash, createPublicKey, timingSafeEqual, verify } from 'node:crypto'
 import { opsKvGet, opsKvSet } from '../sqlite-kv'
 
 /**
@@ -8,6 +8,14 @@ import { opsKvGet, opsKvSet } from '../sqlite-kv'
  */
 
 const NS_DPOP_JTI = 'holding_dpop_jti'
+const pendingDpopJti = new Set<string>()
+
+function safeEqualUtf8(a: string, b: string): boolean {
+  const ba = Buffer.from(a, 'utf8')
+  const bb = Buffer.from(b, 'utf8')
+  if (ba.length !== bb.length) return false
+  return timingSafeEqual(ba, bb)
+}
 
 function normalizeHtu(rawUrl: string): string {
   const u = new URL(rawUrl)
@@ -67,7 +75,7 @@ export function verifyHoldingDpopProof(input: {
     .update(JSON.stringify({ crv: header.jwk.crv, kty: header.jwk.kty, x: header.jwk.x }), 'utf8')
     .digest('base64url')
 
-  if (input.expectedJkt && jkt !== input.expectedJkt) return { valid: false, jkt, reason: 'jkt_mismatch' }
+  if (input.expectedJkt && !safeEqualUtf8(jkt, input.expectedJkt)) return { valid: false, jkt, reason: 'jkt_mismatch' }
   if ((payload.htm ?? '').toUpperCase() !== input.expectedHtm.toUpperCase()) return { valid: false, jkt, reason: 'htm_mismatch' }
   try {
     if (normalizeHtu(payload.htu ?? '') !== normalizeHtu(input.expectedHtu)) return { valid: false, jkt, reason: 'htu_mismatch' }
@@ -82,17 +90,23 @@ export function verifyHoldingDpopProof(input: {
   }
   if (input.accessToken) {
     const expectedAth = createHash('sha256').update(input.accessToken, 'utf8').digest('base64url')
-    if (payload.ath !== expectedAth) return { valid: false, jkt, reason: 'ath_mismatch' }
+    if (typeof payload.ath !== 'string' || !safeEqualUtf8(payload.ath, expectedAth)) return { valid: false, jkt, reason: 'ath_mismatch' }
   }
   if (typeof payload.jti !== 'string' || payload.jti.trim().length < 4 || payload.jti.trim().length > 256) {
     return { valid: false, jkt, reason: 'invalid_jti' }
   }
 
   const jtiKey = `${input.farmId ?? 'global'}:${jkt}:${payload.jti.trim()}`
-  if (opsKvGet<number>(NS_DPOP_JTI, jtiKey) !== null) {
+  if (pendingDpopJti.has(jtiKey) || opsKvGet<number>(NS_DPOP_JTI, jtiKey) !== null) {
     return { valid: false, jkt, jti: payload.jti, reason: 'dpop_jti_replay' }
   }
-  opsKvSet(NS_DPOP_JTI, jtiKey, nowSec, 300)
+  pendingDpopJti.add(jtiKey)
+  try {
+    opsKvSet(NS_DPOP_JTI, jtiKey, nowSec, 300)
+  }
+  finally {
+    pendingDpopJti.delete(jtiKey)
+  }
   return { valid: true, jkt, jti: payload.jti }
 }
 
@@ -143,8 +157,9 @@ export function buildIslandBloomRevocationSnapshot(revokedIds: readonly string[]
 export function checkIslandBloomRevoked(candidate: string, filterBase64: string, bitCount = 2048, hashCount = 4): boolean {
   const params = sanitizeBloomParams(bitCount, hashCount)
   const bits = Buffer.from(filterBase64, 'base64')
+  // Fail closed on truncated/corrupt revocation filter (treat as revoked)
   if (bits.length < params.bitCount / 8)
-    return false
+    return true
   for (const idx of bloomIndices(candidate, params.bitCount, params.hashCount)) {
     if (((bits[idx >> 3] ?? 0) & (1 << (idx & 7))) === 0) return false
   }

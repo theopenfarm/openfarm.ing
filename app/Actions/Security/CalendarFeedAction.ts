@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions'
-import { farmFor, flightsFor } from '../../Support/dashboard'
+import { farmFor, flightsFor, requestedFarmIdFromUrl } from '../../Support/dashboard'
+import { holdingId } from '../../Support/farmer-ownership'
 import { buildHoldingCalendarIcs } from '../../Support/interoperability'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
@@ -29,7 +30,8 @@ export default new Action({
       const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
       if (!farmer?.id)
         return new Response(null, { status: 401, headers: PRIVATE_ICS })
-      farm = await farmFor(Number(farmer.id))
+      const reqFarmId = holdingId(request.get('farm_id') ?? request.get('farm')) ?? requestedFarmIdFromUrl((request as unknown as { url?: string }).url)
+      farm = await farmFor(Number(farmer.id), reqFarmId)
     }
     if (!farm?.id)
       return Response.json({ ok: false, message: 'No holding found.' }, { status: 403, headers: PRIVATE_ICS })

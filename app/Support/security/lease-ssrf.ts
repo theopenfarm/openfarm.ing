@@ -26,8 +26,12 @@ function loadLeases(farmId: number): HoldingSecretLease[] {
   return opsKvGet<HoldingSecretLease[]>(NS_LEASES, String(farmId)) ?? []
 }
 
-function saveLeases(farmId: number, list: HoldingSecretLease[]): void {
-  opsKvSet(NS_LEASES, String(farmId), list.slice(-100), null)
+function saveLeases(farmId: number, list: HoldingSecretLease[], nowMs = Date.now()): void {
+  // Evict expired/revoked leases first so active leases are never pushed out by stale records
+  const active = list.filter(l => !l.revoked && Date.parse(l.expiresAt) > nowMs)
+  const inactive = list.filter(l => l.revoked || Date.parse(l.expiresAt) <= nowMs)
+  const retained = [...inactive.slice(-Math.max(0, 200 - active.length)), ...active.slice(-200)]
+  opsKvSet(NS_LEASES, String(farmId), retained, null)
 }
 
 export function issueHoldingSecretLease(input: {
@@ -39,21 +43,28 @@ export function issueHoldingSecretLease(input: {
   actor: string
   nowMs?: number
 }): HoldingSecretLease {
-  const now = input.nowMs ?? Date.now()
-  const ttlSec = Math.max(60, Math.min(14_400, input.ttlSeconds ?? 900))
+  const now = input.nowMs !== undefined && Number.isFinite(input.nowMs) ? input.nowMs : Date.now()
+  const rawTtl = input.ttlSeconds
+  const ttlSec = typeof rawTtl === 'number' && Number.isFinite(rawTtl)
+    ? Math.max(60, Math.min(14_400, Math.floor(rawTtl)))
+    : 900
+  const cleanPrefix = String(input.prefix ?? '').trim()
+  if (cleanPrefix.length < 2) {
+    throw new RangeError('Secret lease prefix must be at least 2 characters')
+  }
   const lease: HoldingSecretLease = {
-    leaseId: `ls_${input.prefix.replace(/[^a-z0-9_-]/gi, '').slice(0, 18)}_${randomUUID().slice(0, 10)}`,
+    leaseId: `ls_${cleanPrefix.replace(/[^a-z0-9_-]/gi, '').slice(0, 18)}_${randomUUID().slice(0, 10)}`,
     farmId: input.farmId,
-    prefix: input.prefix.trim(),
-    subjectId: input.subjectId.trim(),
-    scope: input.scope.trim(),
+    prefix: cleanPrefix,
+    subjectId: String(input.subjectId ?? '').trim().slice(0, 80) || 'worker',
+    scope: String(input.scope ?? '').trim().slice(0, 80) || 'read',
     issuedAt: new Date(now).toISOString(),
     expiresAt: new Date(now + ttlSec * 1000).toISOString(),
     revoked: false,
   }
   const list = loadLeases(input.farmId)
   list.push(lease)
-  saveLeases(input.farmId, list)
+  saveLeases(input.farmId, list, now)
   recordHoldingAudit(input.farmId, {
     actor: input.actor,
     action: 'security.lease_issued',
@@ -65,10 +76,14 @@ export function issueHoldingSecretLease(input: {
 }
 
 export function revokeHoldingLeasesByPrefix(farmId: number, prefix: string, actor: string): number {
+  const cleanPrefix = String(prefix ?? '').trim()
+  if (cleanPrefix.length < 2) {
+    return 0
+  }
   const list = loadLeases(farmId)
   let revokedCount = 0
   for (const l of list) {
-    if (!l.revoked && l.prefix.startsWith(prefix)) {
+    if (!l.revoked && l.prefix.startsWith(cleanPrefix)) {
       l.revoked = true
       revokedCount += 1
     }
@@ -78,7 +93,7 @@ export function revokeHoldingLeasesByPrefix(farmId: number, prefix: string, acto
     recordHoldingAudit(farmId, {
       actor,
       action: 'security.leases_revoked_prefix',
-      target: prefix,
+      target: cleanPrefix,
       outcome: 'warn',
       metadata: { revokedCount },
     })
@@ -113,11 +128,13 @@ export function sealHoldingAeadToken(
   ttlSeconds = 900,
   nowSec = Math.floor(Date.now() / 1000),
 ): string {
+  const safeTtl = Number.isFinite(ttlSeconds) && ttlSeconds > 0 ? Math.min(86_400, Math.floor(ttlSeconds)) : 900
+  const safeNow = Number.isFinite(nowSec) && nowSec > 0 ? Math.floor(nowSec) : Math.floor(Date.now() / 1000)
   const key = createHash('sha256').update(secret, 'utf8').digest()
   const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 })
   cipher.setAAD(Buffer.from(aad, 'utf8'))
-  const ct = Buffer.concat([cipher.update(JSON.stringify({ ...claims, iat: nowSec, exp: nowSec + ttlSeconds }), 'utf8'), cipher.final()])
+  const ct = Buffer.concat([cipher.update(JSON.stringify({ ...claims, iat: safeNow, exp: safeNow + safeTtl }), 'utf8'), cipher.final()])
   const tag = cipher.getAuthTag()
   return `v4.local.${Buffer.concat([iv, tag, ct]).toString('base64url')}`
 }
@@ -128,16 +145,18 @@ export function openHoldingAeadToken(
   aad: string,
   nowSec = Math.floor(Date.now() / 1000),
 ): { valid: boolean, claims?: Record<string, unknown>, reason?: string } {
-  if (!token.startsWith('v4.local.')) return { valid: false, reason: 'malformed_token' }
+  if (typeof token !== 'string' || !token.startsWith('v4.local.')) return { valid: false, reason: 'malformed_token' }
   const raw = Buffer.from(token.slice('v4.local.'.length), 'base64url')
   if (raw.length < 29) return { valid: false, reason: 'malformed_token' }
   try {
     const key = createHash('sha256').update(secret, 'utf8').digest()
-    const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12))
+    const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12), { authTagLength: 16 })
     decipher.setAAD(Buffer.from(aad, 'utf8'))
     decipher.setAuthTag(raw.subarray(12, 28))
     const parsed = JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')) as Record<string, unknown>
-    if (typeof parsed.exp === 'number' && nowSec >= parsed.exp) return { valid: false, reason: 'expired' }
+    if (typeof parsed.exp !== 'number' || !Number.isFinite(parsed.exp) || !Number.isFinite(nowSec) || nowSec >= parsed.exp) {
+      return { valid: false, reason: 'expired' }
+    }
     return { valid: true, claims: parsed }
   }
   catch {

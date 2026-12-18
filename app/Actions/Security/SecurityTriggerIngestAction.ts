@@ -1,16 +1,18 @@
 import type { SensorKind, SensorTriggerSignal } from '../../Support/security/fusion'
+import { createHmac } from 'node:crypto'
 import process from 'node:process'
 import { Action } from '@stacksjs/actions'
 import { env } from '@stacksjs/env'
 import { rateLimit } from '@stacksjs/router'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { ingestSecurityTriggers } from '../../Support/security/incidents'
 import { verifySensorIngestSignature } from '../../Support/security/privacy'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
+import { parseStrictFiniteNumber } from '../../Support/validation-guards'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
 const VALID_KINDS = new Set<SensorKind>([
@@ -84,9 +86,26 @@ export default new Action({
       const rawBody = typeof (request as { clone?: () => Request }).clone === 'function'
         ? await (request as unknown as Request).clone().text().catch(() => '')
         : JSON.stringify((request as { jsonBody?: unknown }).jsonBody ?? {})
-      if (!verifySensorIngestSignature({ secret: edgeSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody }))
+      let signedBodyFarmId: number | null = null
+      try {
+        const parsed = JSON.parse(rawBody) as Record<string, unknown>
+        signedBodyFarmId = holdingId(parsed?.farm_id ?? parsed?.farmId)
+      }
+      catch {}
+      if (!signedBodyFarmId) {
+        return Response.json({ ok: false, message: 'Signed JSON body must include a valid farm_id.' }, { status: 422, headers: PRIVATE_JSON })
+      }
+      // Prefer per-holding derived HMAC key to prevent cross-tenant trigger injection;
+      // allow legacy shared secret only when explicitly enabled outside strict mode.
+      const holdingSecret = createHmac('sha256', edgeSecret).update(`openfarm.ing:edge:farm:${signedBodyFarmId}`, 'utf8').digest('hex')
+      const holdingSigOk = verifySensorIngestSignature({ secret: holdingSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody })
+      const legacyAllowed = process.env.SECURITY_EDGE_ALLOW_LEGACY_SHARED_SECRET === '1'
+      const legacySigOk = !holdingSigOk && legacyAllowed
+        ? verifySensorIngestSignature({ secret: edgeSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody })
+        : false
+      if (!holdingSigOk && !legacySigOk)
         return Response.json({ ok: false, message: 'Invalid sensor ingest signature.' }, { status: 401, headers: PRIVATE_JSON })
-      targetFarmId = holdingId(request.get('farm_id'))
+      targetFarmId = signedBodyFarmId
     }
     else {
       if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
@@ -100,8 +119,11 @@ export default new Action({
       if (ownedIds.length === 0)
         return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 
-      const primary = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
-      targetFarmId = primary?.id ?? null
+      const reqFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
+      const primary = await farmFor(Number(farmer.id), reqFarmId)
+      if (!primary?.id)
+        return wantsHtml(request) ? seeOther('/dashboard/security?e=trigger', request) : Response.json({ ok: false, message: 'Holding out of scope.' }, { status: 403, headers: PRIVATE_JSON })
+      targetFarmId = primary.id
     }
 
     if (!targetFarmId)
@@ -118,13 +140,30 @@ export default new Action({
     }
     const signals = normalizeSignals(rawSignals)
     if (signals.length === 0)
-      return wantsHtml(request) ? seeOther('/dashboard/security?e=trigger', request) : Response.json({ ok: false, message: 'At least one valid sensor signal is required.' }, { status: 422, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=trigger', targetFarmId), request) : Response.json({ ok: false, message: 'At least one valid sensor signal is required.' }, { status: 422, headers: PRIVATE_JSON })
 
-    const fieldId = holdingId(request.get('field_id'))
+    let fieldId = holdingId(request.get('field_id'))
+    if (fieldId !== null) {
+      try {
+        const ownedField = await Field.where('id', fieldId).where('farm_id', targetFarmId).first()
+        if (!ownedField) {
+          return wantsHtml(request)
+            ? seeOther(withFarmQuery('/dashboard/security?e=trigger', targetFarmId), request)
+            : Response.json({ ok: false, message: 'Specified field_id does not belong to target holding.' }, { status: 403, headers: PRIVATE_JSON })
+        }
+      }
+      catch {
+        fieldId = null
+      }
+    }
+
+    const windSpeedMs = parseStrictFiniteNumber(request.get('wind_speed_ms'), { min: 0, max: 100 })
+    const rainMmH = parseStrictFiniteNumber(request.get('rain_mm_h'), { min: 0, max: 500 })
+    const visibilityM = parseStrictFiniteNumber(request.get('visibility_m'), { min: 0, max: 50_000 })
     const weather = {
-      windSpeedMs: Number.isFinite(Number(request.get('wind_speed_ms'))) ? Number(request.get('wind_speed_ms')) : undefined,
-      rainMmH: Number.isFinite(Number(request.get('rain_mm_h'))) ? Number(request.get('rain_mm_h')) : undefined,
-      visibilityM: Number.isFinite(Number(request.get('visibility_m'))) ? Number(request.get('visibility_m')) : undefined,
+      windSpeedMs: windSpeedMs ?? undefined,
+      rainMmH: rainMmH ?? undefined,
+      visibilityM: visibilityM ?? undefined,
     }
 
     return await runWithIdempotency({
@@ -140,10 +179,10 @@ export default new Action({
         })
 
         if (!result.ok)
-          return wantsHtml(request) ? seeOther('/dashboard/security?e=trigger', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+          return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=trigger', targetFarmId), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
         if (wantsHtml(request))
-          return seeOther('/dashboard/security?ok=trigger', request)
+          return seeOther(withFarmQuery('/dashboard/security?ok=trigger', targetFarmId), request)
 
         return Response.json({
           ok: true,

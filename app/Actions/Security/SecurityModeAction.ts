@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { setSecurityMode } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
@@ -40,10 +40,10 @@ export default new Action({
 
     const result = await setSecurityMode(primary.id, mode, ruralWatch)
     if (!result.ok)
-      return wantsHtml(request) ? seeOther('/dashboard/security?e=mode', request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=mode', primary.id), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
     if (wantsHtml(request))
-      return seeOther('/dashboard/security?ok=mode', request)
+      return seeOther(withFarmQuery('/dashboard/security?ok=mode', primary.id), request)
 
     return Response.json({ ok: true, mode: result.mode }, { headers: PRIVATE_JSON })
   },

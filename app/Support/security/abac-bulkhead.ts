@@ -77,10 +77,12 @@ export function validateHoldingRedirect(rawUrl: string | null | undefined, allow
   }
   try {
     const parsed = new URL(trimmed)
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    const hostLower = parsed.hostname.toLowerCase()
+    const isLocalDev = hostLower === 'localhost' || hostLower === '127.0.0.1'
+    if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocalDev && process.env.NODE_ENV !== 'production')) {
       return { safe: false, sanitizedUrl: '/dashboard', reason: 'unsafe_scheme' }
     }
-    if (!allowedHosts.map(h => h.toLowerCase()).includes(parsed.hostname.toLowerCase())) {
+    if (!allowedHosts.map(h => h.toLowerCase()).includes(hostLower)) {
       return { safe: false, sanitizedUrl: '/dashboard', reason: 'untrusted_host' }
     }
     return { safe: true, sanitizedUrl: parsed.toString() }
