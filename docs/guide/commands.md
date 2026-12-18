@@ -229,6 +229,17 @@ Evaluates scheduled RFC 8594 API and EU regulatory policy sunset deadlines (EU C
 EU AI Act, EU F-Gas 2024/573, and legacy TLS deprecation) and reports active, deprecated,
 and enforced cutover phases.
 
+## docs:audit
+
+```bash
+./buddy docs:audit
+```
+
+Programmatically audits documentation wholeness and accuracy across the repository:
+verifies every CLI command in `app/Commands.ts`, every model in `app/Models/`, every
+background job in `app/Jobs/`, capability counts in `docs/guide/introduction.md`,
+all sidebar and internal markdown links, zero orphan guides, and zero em-dashes.
+
 ## surveys:import
 
 ```bash

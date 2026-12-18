@@ -27,8 +27,8 @@ Three things happen, in order, and the platform is organised around them.
 
 | Stage | What it means | Capabilities |
 |---|---|---|
-| **Detect** | Sensing flights that find the problem while it is still small | [7 capabilities](/features/#detect) |
-| **Act** | Treatment that follows the map, so only the affected ground is touched | [7 capabilities](/features/#act) |
+| **Detect** | Sensing flights that find the problem while it is still small | [8 capabilities](/features/#detect) |
+| **Act** | Treatment that follows the map, so only the affected ground is touched | [8 capabilities](/features/#act) |
 | **Operate** | The service, the fleet and the reporting that keep it running | [5 capabilities](/features/#operate) |
 
 A capability is a job the platform does. A [use case](/use-cases/) is the same
@@ -99,10 +99,14 @@ for the same reason.
 
 | Section | Contents |
 |---|---|
-| [Guide](/guide/quickstart) | Running, extending and deploying this repository |
-| [Capabilities](/features/) | All 21, each with its sensors, cadence, readings, parts list and in-house software |
-| [Use cases](/use-cases/) | All 16, grouped by segment, with the season each one is flown to |
-| [Build](/build/) | Airframes, sensors, positioning, compute, docks, payloads, the software stack, costs, suppliers and regulation |
+| [Guide](/guide/quickstart) | Running, extending, testing, and deploying this repository |
+| [Capabilities](/features/) | All 21 (`8 Detect`, `8 Act`, `5 Operate`), each with sensors, cadence, readings, parts list, and software |
+| [Use cases](/use-cases/) | All 16, grouped across 5 segments, with the seasonal workflow each one supports |
+| [Build](/build/) | Airframes, sensors, positioning, compute, docks, payloads, software stack, costs, suppliers, and EU regulation |
+| [Robotics (`OFR-1`)](/robotics/) | Modular ground rover chassis, toolheads, wiring, safety, ROS/ArduRover configs, and BOM |
+| [Security](/guide/farm-security) | [Farm and property security](/guide/farm-security) and [Cyber-physical security](/guide/cyber-physical-security) |
+| [Agronomy & EU compliance](/guide/agronomy-compliance) | Statutory `DueV`, `PflSchG`, `BienenschutzV`, `TAMG`, `EU CRCF`, and specialty crop compliance engines |
+| [HTTP API & SDK](/guide/api) | 260+ OpenAPI 3.1 endpoints, auto-generated TypeScript SDK, webhooks, and scoped machine keys |
 
 The build section exists because the interesting part of this business is not
 the aircraft. Anyone can buy an aircraft. The interesting part is that the

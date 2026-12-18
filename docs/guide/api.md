@@ -13,6 +13,24 @@ always the same numbers.
 Base URL: `https://openfarm.ing/api` in production, `http://localhost:3100/api`
 in development.
 
+## Domain-grouped directory & conventions
+
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **260+ documented endpoints** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+
+| Domain | Prefix / Entry Points | Auth |
+|---|---|---|
+| **Public catalog & demo** | `/api/features`, `/api/use-cases`, `/api/field-report`, `/api/openapi.json`, `/api/sdk/typescript` | Public |
+| **Auth & account** | `/api/auth/*`, `/api/account/*`, `/api/team/*`, `/api/stream/holding` | Cookie / Bearer |
+| **Dashboard & planning** | `/api/dashboard/*`, `/api/agriculture/*`, `/api/native/*`, `/api/portfolio/summary` | Cookie / Bearer |
+| **Herding & livestock** | `/api/herding/*` (moves, welfare, TAMG vet, dairy, DCAD, colostrum, swine, poultry, equine, silage, liver fluke) | Cookie / Bearer / API Key |
+| **Agronomy & EU compliance** | `/api/agronomy/*`, `/api/compliance/*`, `/api/prescriptions/*`, `/api/wildlife/*` | Cookie / Bearer / API Key |
+| **Fleet & protocols** | `/api/fleet/*` (Remote ID, LoRaWAN EU868, RTK-GNSS, battery swap, nozzles, AwSV, StVZO, black-box) | Cookie / Bearer / API Key |
+| **Farm & cyber-physical security** | `/api/security/*`, `/api/emergency/halt` (fusion, preflight, DPoP, Macaroons, STH, Detached JWS, Envelope KMS, receipts, SBOM, SLSA, SIEM, AI Act) | Cookie / Bearer / API Key |
+| **Health & observability** | `/api/health/live`, `/api/health/ready`, `/api/health/metrics` | Public (probes) / Scoped |
+
+- **Authentication schemes:** Session cookie (`openfarming_session`, `SameSite=Lax`), `Authorization: Bearer of_live_...` (scoped API key or native token), or `X-API-Key: of_live_...`.
+- **Errors & safety headers:** Security and operational failures return RFC 9457 `application/problem+json` with `X-RateLimit-*` quota headers and optional `Idempotency-Key` replay safety on mutating endpoints.
+
 ## Endpoints
 
 | Endpoint | Returns |
@@ -405,3 +423,9 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 - `POST /api/agronomy/thermal-inversion` (vertical gradient `T_10m - T_2m` + `Delta T` spray lockout), `POST /api/agronomy/tile-drainage` (iron-ochre clogging + weir), `POST /api/agronomy/asparagus-ridge` (`Spargel` foil flips + `Johanni` cutoff), `POST /api/agronomy/oilseed-rape` (`Winterraps` rosette + flea-beetle + Phoma), `POST /api/agronomy/bee-protection` (`BienenschutzV` `B1`-`B4` + pyrethroid/azole synergism), `POST /api/agronomy/slurry-storage` (`DueV §12` 6-to-9-month capacity).
 - `POST /api/herding/transition-cow` (`Trockensteher` DCAD + `BHB` ketosis), `POST /api/fleet/fuel-tank-awsv` (`AwSV` `WGK 2` diesel/AdBlue bunding).
 - `POST /api/security/detached-jws` (RFC 7797 Ed25519 detached JWS + SHA-256 chunked manifests), `POST /api/security/fpe-attestation` (format-preserving ID pseudonymizer + edge hardware attestation gate), `GET /api/security/policy-sunsets` (RFC 8594 regulatory & API sunset audit).
+
+## Wave 20 Envelope KMS, Signed Receipts, Clock/Cert Guard, Copper Cap, Silo CO2, Silage & StVZO Endpoints
+
+- `POST /api/agronomy/copper-cap` (EU Reg. 2018/1981 7-year & organic copper cap), `POST /api/agronomy/silo-co2` (headspace CO2 spoilage + dew-point aeration fan gate), `POST /api/agronomy/washpad` (`Phytobac` / `Biobed` sizing + `WHG` zero-discharge).
+- `POST /api/herding/silage-fermentation` (pH, butyric acid, `NH3-N`, `Listeria`, aerobic stability), `POST /api/herding/liver-fluke` (Ollerenshaw `Mt` wetness forecast), `POST /api/fleet/road-transport` (`StVZO §32/§34` axle-load & `§70` escort compliance).
+- `POST /api/security/envelope-kms` (AES-256-GCM KEK/DEK envelope encryption), `POST /api/security/signed-receipt` (chained Ed25519 non-repudiation action receipts), `POST /api/security/clock-cert-guard` (edge RTC clock skew & X.509 mTLS cert-chain validation).

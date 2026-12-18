@@ -127,3 +127,13 @@ Sanitized metrics exported without PII or tenant identifiers:
 - **Dairy Transition-Cow (`Trockensteher`) DCAD & Ketosis Guard (`POST /api/herding/transition-cow`):** Targets `-50` to `-150 mEq/kg DM` close-up DCAD to prevent hypocalcemia (`Milchfieber`) and triages post-calving blood `BHB` ketosis (`>= 1.2` subclinical, `>= 3.0 mmol/L` clinical).
 - **German `AwSV` Diesel & AdBlue Tank Bunding (`POST /api/fleet/fuel-tank-awsv`):** Audits `WGK 2` double-wall leak indicators, `>= 100%` bund capacity, `WSG` water-protection-zone caps, `Sachverstaendiger` inspection intervals, and AdBlue `-11 C` frost protection.
 - **Live Herding, Flights & Team Console Upgrades:** `/dashboard/herding`, `/dashboard/flights`, and `/dashboard/team` now surface live grazing PHI/TAMG/`Wolfschutz` readiness, EASA Remote ID / RTK / inversion pre-flight posture, and JIT Break-Glass / Macaroon / `MiLoG` crew compliance.
+
+## Wave 20 Envelope KMS, Signed Receipts, Clock/Cert Guard, Silage, Liver Fluke & StVZO Road Safety
+
+- **AES-256-GCM Envelope KMS & Ed25519 Signed Receipts (`POST /api/security/envelope-kms`, `POST /api/security/signed-receipt`):** Wraps sensitive holding evidence under per-record 256-bit DEKs sealed by versioned KEKs (`kek-v1`) and issues chained Ed25519 non-repudiation action receipts.
+- **Edge RTC Clock-Skew & X.509 mTLS Certificate Validator (`POST /api/security/clock-cert-guard`):** Enforces edge device RTC clock bounds (`<= 5 s`) and validates dock/NTRIP X.509 PEM chains for `>= 30 days` expiry headroom and SAN/CN hostname match.
+- **Silage & Haylage Fermentation Audit (`POST /api/herding/silage-fermentation`):** Evaluates `pH`, `NH3-N %`, butyric acid, lactic/acetic ratio, and yeast/heating to flag clostridial spoilage and `Listeria` risk in high-pH baled forage.
+- **Pasture Liver-Fluke (`Fasciola hepatica`) Ollerenshaw Forecast (`POST /api/herding/liver-fluke`):** Computes monthly wetness index `Mt` to flag wet-margin mud-snail contamination risk and guide targeted grazing avoidance.
+- **Agricultural Road-Transport `StVZO §32/§34` Guard (`POST /api/fleet/road-transport`):** Validates gross combination weight (`<= 40 t`), single-axle limits (`<= 11.5 t`), over-width `§70 StVZO` permits (`> 3.0 m`), escort vehicles (`> 3.5 m`), and warning beacons.
+- **Live Detections & Capabilities Console Upgrades:** `/dashboard/detections` and `/dashboard/capabilities` now surface active spray PHI/REI lockouts, `BienenschutzV` B1-B4, copper caps, `Phytobac` wash-pad checks, and `PflSchG §18` statutory clamp summaries.
+- **Automated Documentation Wholeness (`./buddy docs:audit`):** Continuously verifies 1:1 parity across commands, models, jobs, capability counts, links, and zero em-dashes.

@@ -35,14 +35,10 @@ ever disagree, that is a bug rather than a stale copy.
 | `app/Support/capabilities.ts` | The bridge from the marketed catalog to what one holding has switched on |
 | `app/Support/dashboard.ts` | The farmer's own holdings, scoped by `farms.user_id` |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
-| `app/Models/` | Fourteen models: `Feature`, `UseCase`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `FarmCapability`, `Herd`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and `DemoRequest` |
-| `app/Actions/Catalog/` | The public read API |
-| `app/Actions/Dashboard/` | The console's four writes |
-| `app/Actions/Drone/` | Scoped field planning preview and private survey evidence APIs |
-| `app/Actions/Herding/` | Herding plan, authorise, reject, and abort endpoints |
-| `app/Actions/Leads/` | The field-visit booking endpoint |
-| `app/Commands/` | `catalog:sync`, `imagery:attach`, `demo:account`, `og:generate`, `site:discovery`, `docs:screenshots`, `herding:sim`, `surveys:import` |
-| `app/Jobs/` | `ScheduleCapabilityFlights` (routine scouting) and `PlanHerdMoves` (rotation proposals) |
+| `app/Models/` | Nineteen models: `Feature`, `UseCase`, `DemoRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `FarmCapability`, `Herd`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
+| `app/Actions/` | Domain action namespaces: `Catalog/`, `Dashboard/`, `Drone/`, `Herding/`, `Agronomy/`, `Fleet/`, `Security/`, `Integrations/`, `Team/`, `Account/`, `Auth/`, `Health/`, `Native/`, and `Leads/` |
+| `app/Commands/` | 23 registered CLI commands including `catalog:sync`, `imagery:attach`, `demo:account`, `og:generate`, `site:discovery`, `docs:screenshots`, `docs:audit`, `herding:sim`, `surveys:import`, `security:ops`, `security:verify-chain`, `db:backup`, `db:verify-backup`, `db:stats`, `i18n:audit`, `ops:audit`, `ops:slo-siem`, `ops:resilience`, `ops:readiness`, `ops:fim-audit`, `ops:sbom`, `ops:deps-audit`, and `ops:sunset-audit` |
+| `app/Jobs/` | Eleven background jobs: `ScheduleCapabilityFlights`, `PlanHerdMoves`, `PurgeExpiredSecurityClips`, `MonitorSecurityHeartbeats`, `CheckSecurityExpiries`, `RunSecurityReadinessDrill`, `RunRetentionSweep`, `RunWave9ComplianceWatchdog`, `AuditIntegrityAndEnergy`, `SendWeeklyHoldingDigest`, and `SendWelcomeEmail` |
 | `app/Middleware/FarmScope.ts` | Checks holding eligibility and requested selectors before generated REST handlers |
 | `app/Support/farmer-ownership.ts` | Resolves native model ownership from current holdings and missions |
 | `resources/views/` | The site. `features/[slug].stx` and `use-cases/[slug].stx` render every detail page |
@@ -51,7 +47,7 @@ ever disagree, that is a bug rather than a stale copy.
 
 ## The domain model
 
-Fourteen models, of which eleven describe the operation and retained survey evidence.
+Nineteen models: `Feature`, `UseCase`, and `DemoRequest` back the public catalog and lead intake; eleven describe farm operations and survey evidence; and five describe farm and property security.
 
 ```
 Farm ──┬── Field ──┬── Mission ──┬── Detection
@@ -59,11 +55,16 @@ Farm ──┬── Field ──┬── Mission ──┬── Detection
        │           ├── SurveyEvidence ── SurveyEvidenceFile
        │           └── Herd ── HerdMove
        ├── Drone ──┘
-       └── FarmCapability
+       ├── FarmCapability
+       └── Security (SecuritySensor, SecurityIncident, SecurityPermit,
+                     PerimeterZone, AuthorizedPresence)
 ```
 
 | Model | Holds | Notes |
 |---|---|---|
+| `Feature` | Marketed capability metadata synced from `app/Support/content/features.ts` | Public read-only catalog |
+| `UseCase` | Seasonal crop/livestock workflow synced from `app/Support/content/use-cases.ts` | Cross-referenced with `Feature` |
+| `DemoRequest` | Inbound farm field-visit request | Only unauthenticated public write (rate-limited) |
 | `Farm` | The holding: name, region, hectares, segment, `user_id` | The demonstration farm's `user_id` is null on purpose, so it appears on no dashboard |
 | `Field` | The parcel: crop, hectares, boundary ring, latitude and longitude | `boundary` is a normalised 0..1 ring, not a projected polygon |
 | `Drone` | The aircraft in the fleet | Which drone flies is decided at dispatch, not at planning |
@@ -75,6 +76,11 @@ Farm ──┬── Field ──┬── Mission ──┬── Detection
 | `HerdMove` | A proposed, authorised, flying, completed, rejected, expired, or aborted mob move | Freezes the welfare envelope at authorisation time |
 | `SurveyEvidence` | Verified synthetic survey receipt bound to a live field revision and SHA-256 digests | Never creates operational flights or prescriptions |
 | `SurveyEvidenceFile` | Retained original evidence files verified against stored SHA-256 on download | Private to the owning grower |
+| `SecuritySensor` | Registered perimeter, asset, barn, fence, BMS, and RF sensors per holding | Feeds multi-sensor noisy-OR fusion |
+| `SecurityIncident` | Corroborated security or life-safety incident with SHA-256 hash chain and GDPR Legal Hold | Auto-purged past retention unless frozen |
+| `SecurityPermit` | SORA aviation, night-flight, GDPR signage, protected-species, and control-room credentials | Checked before aerial verification |
+| `PerimeterZone` | Signed property boundary, privacy masks, and acoustic `Nachtruhe` quiet sectors | Hashed into `zone_digest_sha256` |
+| `AuthorizedPresence` | Allowlisted delivery passes, staff beacons, farm vehicles, and Livestock Guardian Dog collars | Suppresses false alarms cleanly |
 
 `Mission.purpose` carries a **feature slug**. That is what connects the
 capability catalog on the marketing site to the flights that actually happened

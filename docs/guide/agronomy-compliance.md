@@ -172,3 +172,9 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 - **Winter Oilseed Rape (`Winterraps`) Autumn Guard (`POST /api/agronomy/oilseed-rape`):** Audits pre-winter rosette readiness (`8-12` leaves, root collar `>= 8 mm`, epicotyl `< 2 cm`), yellow-pan `Rapserdfloh` flea-beetle counts (`>= 50`/3 weeks), and `Phoma lingam` growth-regulator timing.
 - **German `Bienenschutzverordnung` (`B1`-`B4`) Pollinator Lockout (`POST /api/agronomy/bee-protection`):** Enforces `B1` flowering bans, `B2` evening-only bee-flight windows (until 23:00), and mandatory `B4`-to-`B1` tank-mix synergism escalation (pyrethroid + azole fungicide).
 - **`DueV §12` Slurry & Digestate Storage Capacity (`POST /api/agronomy/slurry-storage`):** Calculates monthly slurry, wash-water, and open-lagoon rainwater accumulation against German `6-month` / `9-month` statutory reserves and `>= 20 cm` freeboard safety margins.
+
+## Wave 20 EU Copper Caps, Grain Silo CO2 Aeration & Phytobac Wash-Pads
+
+- **EU Copper Fungicide 7-Year Rolling Cap (`POST /api/agronomy/copper-cap`):** Tracks metallic copper (`kg Cu/ha`) across vineyards, orchards, hops, and potatoes against EU Reg. 2018/1981 (`28 kg/ha over 7 years` / `4 kg/ha/yr`, `3 kg/ha/yr` Bioland/Demeter) and topsoil `Cu` precaution levels (`>= 40 mg/kg`).
+- **Grain Silo Headspace `CO2` Early Spoilage & Aeration Controller (`POST /api/agronomy/silo-co2`):** Detects mold and insect respiration (`>= 600 ppm` watch, `>= 1500 ppm` outbreak) ahead of temperature cables and gates cooling aeration fans by ambient dew point to prevent condensation re-wetting.
+- **Sprayer Wash-Pad (`Phytobac` / `Biobed`) Zero-Discharge `WHG` Guard (`POST /api/agronomy/washpad`):** Sizes biological rinsate evaporation beds (`~1 m^3 per 1,000 L/yr`), validates `25-35%` substrate moisture, enforces storm-drain isolation, and checks `1:10` in-field technical rinsing.

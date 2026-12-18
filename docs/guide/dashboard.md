@@ -12,23 +12,23 @@ them is the demonstration field rather than theirs, which is why it carries
 
 | Page | Shows |
 |---|---|
-| `/dashboard` | The holding: fields, hectares, detections, treated hectares, recent and upcoming flights |
-| `/dashboard/capabilities` | All 21 marketed capabilities and what this holding has done about each |
-| `/dashboard/flights` | The flight log and the schedule, with a form to book one outside the cadence and an `.ics` calendar export |
+| `/dashboard` | Holding overview (fields, hectares, detections, treated area, flights) plus live Executive Cyber-Physical & Compliance Posture (Actuarial Resilience Grade, EU AI Act HITL queue, SLO budget, Merkle Audit Root) |
+| `/dashboard/capabilities` | All 21 marketed capabilities (`8 Detect`, `8 Act`, `5 Operate`), Holding Capability & Statutory Clamp Summary (`PflSchG §18`, signed ISOXML), and per-holding cadence controls |
+| `/dashboard/flights` | Flight schedule, `.ics` calendar export, and Pre-Flight Airspace, RTK-GNSS & EASA Remote ID Readiness (thermal-inversion drift & JKI nozzle tolerance) |
 | `/dashboard/planning` | A survey preview for an active field and its explicit metric declaration |
 | `/dashboard/surveys` | Saved simulated survey coverage, source identities, and private original-file downloads |
-| `/dashboard/detections` | Findings with single and bulk resolution (`POST /api/dashboard/detections/bulk`) plus safe CSV and GeoJSON exports |
-| `/dashboard/herding` | Proposed, authorised, active, and historical mob moves with welfare limits |
-| `/dashboard/security` | Property security modes, Fleet Emergency Halt, sensors, incidents, Legal Hold, delivery passes, SORA/GDPR permits, readiness drills, and Island Mode snapshots |
-| `/dashboard/sustainability` | Herbicide and nitrogen savings, `Düngeverordnung` headroom, EU GAP CSV export, and 0-100 Agricultural Insurer Risk Certificate |
-| `/dashboard/fleet` | Aircraft and rover airworthiness checks, battery cycle health, recurring weed/disease hotspot insights, and contractor billing CSV export |
-| `/dashboard/fields` | Self-service field parcel & herd management, IACS/InVeKoS GeoJSON/KML boundary importer, and `HI-Tier`/`VVVO` pasture register export |
-| `/dashboard/team` | Multi-user holding delegation for co-managers, agronomists, contractors, and night watch |
-| `/dashboard/integrations` | Signed outbound webhooks, delivery ledger, scoped `of_live_...` API keys, quiet-hours routing, and live SSE stream |
-| `/dashboard/portfolio` | Cooperative multi-holding rollup across all owned and delegated holdings with Ed25519 signed audit bundle export |
-| `/playground/agronomy` | Public interactive Delta-T, `BienSchV` bee safety, frost inversion, soil compaction, and solar dock lab |
-| `/api-docs` | Interactive OpenAPI 3.1 API explorer |
-| `/account` | Holding profile editor, API keys shortcut, GDPR Art. 15/20 data download, and GDPR Art. 17 erasure check |
+| `/dashboard/detections` | Findings with single/bulk resolution, safe CSV/GeoJSON exports, and Precision Treatment & Regulatory Compliance bar (active PHI/REI locks, `BienenschutzV` B1-B4, copper cap, `Phytobac` wash-pad) |
+| `/dashboard/herding` | Proposed, authorised, active, and historical mob moves with Livestock Biosecurity, Grazing PHI, TAMG Withdrawals & `Wolfschutz` Fence Readiness |
+| `/dashboard/security` | Property security modes, Fleet Emergency Halt, sensors, incidents, Legal Hold, delivery passes, SORA/GDPR permits, Key Transparency, Shamir Escrow, ABAC, FIM, and Island Mode snapshots |
+| `/dashboard/sustainability` | Herbicide and nitrogen savings, `DueV` headroom, EU GAP CSV export, EU CRCF (Reg. 2024/3012) MRV, Scope 3 decarbonization, plastics recycling, and 0-100 Agricultural Insurer Risk Certificate |
+| `/dashboard/fleet` | Aircraft and rover airworthiness, battery cycles, EASA Direct Remote ID, LoRaWAN EU868, RTK-GNSS/SAPOS, tractor ballast, and contractor billing CSV export |
+| `/dashboard/fields` | Self-service parcel & herd management, IACS/InVeKoS GeoJSON/KML importer, `HI-Tier`/`VVVO` pasture export, gypsum/lime, manure separator, and `BNatSchG §39` biodiversity links |
+| `/dashboard/team` | Multi-user holding delegation (`co_manager`, `agronomist`, `contractor`, `night_watch`) plus Zero-Trust JIT Break-Glass, Macaroon capabilities, and `MiLoG`/`ArbStV` seasonal crew compliance |
+| `/dashboard/integrations` | Signed outbound webhooks, delivery ledger, scoped `of_live_...` API keys, live SSE stream, EU CRA CycloneDX 1.5 SBOM, SLSA v1.0 provenance, `k`-anonymity benchmarks, and ephemeral secret leases |
+| `/dashboard/portfolio` | Cooperative multi-holding rollup, `Hofuebergabe` succession DSCR stress-test posture, and Ed25519 signed audit bundle export |
+| `/playground/agronomy` | Public interactive Delta-T, `BienSchV` bee safety, frost inversion, soil compaction, hops/sugar-beet/CSA/land-valuation, and solar dock lab |
+| `/api-docs` | Interactive OpenAPI 3.1 API explorer with 260+ documented paths |
+| `/account` | Holding profile editor, Cryptography & Native Stacks 2FA (`/two-factor/setup`), Key Transparency epochs, Merkle Audit Root, GDPR Art. 15/20 download, and GDPR Art. 17 erasure check |
 | `/rescue/{token}` | Expiring zero-login Kitzrettung volunteer fawn-rescue pin map with GPX/KML handheld GPS downloads and 1-tap Mark Rescued controls |
 
 ## Capabilities

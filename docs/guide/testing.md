@@ -22,8 +22,10 @@
 | `tests/unit/actions-and-middleware.test.ts` | Locale-preserving redirects, CSRF fail-closed rules, welcome event action, and strict catalog slugs |
 | `tests/unit/openapi-contract.test.ts` | OpenAPI 3.1 parity against `routes/api.ts`, CORS headers, and `/rescue/**` hardening |
 | `tests/unit/docs-hygiene.test.ts` | Zero em-dash copy gate, PWA manifest & Service Worker safety, and RFC 9116 `security.txt` freshness |
+| `tests/unit/docs-completeness.test.ts` | Automated 1:1 parity across all CLI commands, models, jobs, capability counts, sidebar/internal links, and zero em-dashes |
+| `tests/unit/tenant-isolation.test.ts` | Multi-tenant holding isolation across SSE buffers, webhooks, API keys, team grants, and private endpoints |
 | `tests/unit/native-desktop.test.ts` | Native macOS/iOS API client normalization, auth error surfacing, and offline mutation queue |
-| `tests/unit/wave3-platform.test.ts` .. `tests/unit/wave14-merkle-swine-coldchain-hedging.test.ts` | End-to-end agronomy, herding, fleet, compliance, and cyber-physical security engines |
+| `tests/unit/wave3-platform.test.ts` .. `tests/unit/wave20-kms-receipts-copper-silo-stvzo.test.ts` | End-to-end agronomy, herding, fleet, compliance, live console, and cyber-physical security engines across Waves 3-20 |
 | `tests/unit/audit-regressions.test.ts` | Cross-tenant IDOR, duress/SSRF/crypto, VDE 0105, sticky PHI, and OpenAPI/SDK regressions |
 | `tests/unit/planning-fields.test.ts` | `bun-query-builder` planning field scoping and canonical revision hashing |
 | `tests/unit/security-and-wire.test.ts` | RBAC gates, same-origin CSRF guards, OAuth state/PKCE cookies, verified visit gating, and drone wire validation |
@@ -90,4 +92,8 @@ bun run typecheck:app
 ./buddy test
 ```
 
-CI runs all three and gates the deploy on them.
+```bash
+./buddy docs:audit && ./buddy build docs
+```
+
+CI runs lint, typecheck, docs audit/build, and tests, and gates the deploy on them.

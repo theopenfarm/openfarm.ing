@@ -85,6 +85,26 @@ desktop, and mobile control plane:
 - **Desktop and native client confinement:** Local discovery (`app/Desktop/local-discovery.ts`) enforces loopback `Host`, rejects `Origin: null`, validates optional Bearer tokens in constant time, confines `scanRoots` and symlinks to `$HOME`, caps `.env` reads at 64 KiB, and upgrades remote farm URLs to HTTPS only.
 - **Transport, storage, and disclosure:** SQLite runs with `PRAGMA secure_delete = ON`, private console routes send `Cache-Control: private, no-store`, CSP runs in report-only mode, realtime defaults to `127.0.0.1` / `wss`, and responsible disclosure metadata is served at `/.well-known/security.txt`.
 
+## 8. Cryptographic trust, zero-trust edge, envelope KMS, and non-repudiation
+
+Backed by reusable primitives in `@stacksjs/security` and holding-scoped support modules under `app/Support/security/`:
+
+- **Zero-trust edge onboarding & hardware attestation:** Single-use 15-minute `of_boot_...` bootstrap tokens (`POST /api/security/devices/enroll`), Ed25519 proof-of-possession, X.509 mTLS certificate pinning & chain/expiry validation (`POST /api/security/mtls-verify`, `POST /api/security/clock-cert-guard`), and declarative firmware semver / PCR allowlist / secure-boot / JTAG-lock attestation (`POST /api/security/fpe-attestation`).
+- **Sender-constrained credentials & offline revocation:** RFC 9449 Ed25519 DPoP proofs with `jti` replay protection (`POST /api/security/dpop-verify`), compact Island-Mode Bloom revocation filters (`POST /api/security/bloom-revocation`), offline-attenuable HMAC-chained contractor Macaroons (`POST /api/security/macaroon`), and prefix-revocable ephemeral secret leases (`POST /api/security/secret-leases`).
+- **Append-only audit integrity & non-repudiation:** Domain-separated SHA-256 Merkle inclusion proofs (`GET /api/security/merkle-anchor`), Ed25519 Signed Tree Heads preventing log rollback or split-view equivocation (`GET /api/security/signed-tree-head`), GF(256) Shamir secret-sharing escrow & Key Transparency log (`POST /api/security/shamir-escrow`, `/api/security/key-transparency`), RFC 7797 detached-payload Ed25519 JWS chunked manifests (`POST /api/security/detached-jws`), AES-256-GCM KEK/DEK envelope encryption (`POST /api/security/envelope-kms`), and chained Ed25519 non-repudiation receipts (`POST /api/security/signed-receipt`).
+- **Edge telemetry freshness & file integrity:** Per-device monotonic telemetry sequence guard, RTC clock-skew checks (`<= 5 s`), SHA-256 File-Integrity Monitoring over security configs and gates (`GET /api/security/fim-status`, `./buddy ops:fim-audit`), and canary honey-token tripwires (`GET/POST /api/security/canaries`).
+
+## 9. Supply-chain, EU AI Act governance, privacy, and chaos readiness
+
+- **EU Cyber Resilience Act (CRA) & SLSA v1.0:** CycloneDX v1.5 Software Bill of Materials export (`GET /api/security/sbom`, `./buddy ops:sbom`), Ed25519 in-toto / SLSA v1.0 build provenance attestations (`POST /api/security/slsa-attest`), and `package.json` supply-chain policy checks (`./buddy ops:deps-audit`).
+- **EU AI Act (Reg. 2024/1689) & GDPR Art. 7:** Human-in-the-loop (HITL) sign-off ledger with confidence/staleness manual fallback (`GET/POST /api/security/ai-act`), hash-chained GDPR consent ledger (`POST /api/security/consents`), clearance-gated egress DLP redaction (`POST /api/security/egress-dlp`), `k >= 5` + Laplace differential-privacy cooperative benchmarks (`POST /api/security/coop-benchmarks`), and format-preserving `Betriebsnummer`/ear-tag pseudonymization (`POST /api/security/fpe-attestation`).
+- **Observability, policy lifecycles & chaos drills:** OCSF v1.1 NDJSON and ArcSight CEF SIEM export (`GET /api/security/siem/export`), rolling SLO error-budget & holding tenant quotas (`GET /api/security/slo-quota`), dual-approved JIT break-glass elevation (`GET/POST /api/security/break-glass`), RFC 8594 regulatory policy sunset auditing (`GET /api/security/policy-sunsets`, `./buddy ops:sunset-audit`), and opt-in deterministic chaos failover drills (`POST /api/security/chaos-drill`).
+
+## 10. Physical farm-safety & infrastructure guards
+
+- **Perimeter & fire safety:** German `Wolfschutz` (`>= 4000 V`) electric fence & earthing audit (`POST /api/security/fence-energizer`), hay-barn `>= 70 C` spontaneous-combustion probe & `DIN EN 62305` lightning/PV SPD surge compliance (`POST /api/security/barn-fire`), and slurry/silo/cold-store H2S/CH4/O2 life-safety telemetry (`POST /api/security/storage-hazard`).
+- **Labor, fuel & road safety:** SVLFG lone-worker dead-man switch (`POST /api/security/lone-worker`), seasonal crew `MiLoG`/`SvEV`/`ArbStV` compliance (`POST /api/security/seasonal-crew`), `AwSV` diesel/AdBlue tank bunding (`POST /api/fleet/fuel-tank-awsv`), and `StVZO §32/§34` agricultural road-transport weight/width compliance (`POST /api/fleet/road-transport`).
+
 ## Related pages
 
 - [Farm and property security](/guide/farm-security)

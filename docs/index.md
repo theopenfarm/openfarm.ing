@@ -60,9 +60,10 @@ workflow as an operational capability.
 | Know what it costs to build | [Build guide](/build/) and [Costs](/build/costs) |
 | Build a modular ground rover | [Robotics (`OFR-1`)](/robotics/) and [Robotics BOM](/robotics/costs-and-bom) |
 | Protect a farm and its assets | [Farm and property security](/guide/farm-security) and [Cyber-physical security](/guide/cyber-physical-security) |
+| Enforce EU agronomy & livestock rules | [Agronomy & EU compliance](/guide/agronomy-compliance) and [Operations & backups](/guide/operations) |
 | Buy the parts | [Suppliers](/build/suppliers) |
 | Fly legally in the EU | [Regulation](/build/regulation) |
-| Integrate with the API | [HTTP API](/guide/api) |
+| Integrate with the API & TypeScript SDK | [HTTP API](/guide/api) and [Integrations & team access](/guide/integrations) |
 
 Prices in the build pages are indicative for 2026 and carry both an EU and a US
 source per line. Check the current figure before you order: sensor and airframe
