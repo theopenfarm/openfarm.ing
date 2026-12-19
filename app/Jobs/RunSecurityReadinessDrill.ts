@@ -53,7 +53,7 @@ export default new Job({
     }
 
     log.info(`[security] weekly readiness drill complete: ${readyCount} ready, ${degradedCount} degraded/action-required, ${errorCount} error(s)`)
-    recordScheduledJobHeartbeat('RunSecurityReadinessDrill', errorCount > 0 && readyCount === 0 && degradedCount === 0 ? 'failed' : 'ok', `${readyCount} ready, ${degradedCount} degraded, ${errorCount} errors`)
+    recordScheduledJobHeartbeat('RunSecurityReadinessDrill', errorCount > 0 ? 'failed' : 'ok', `${readyCount} ready, ${degradedCount} degraded, ${errorCount} errors`)
     return { readyCount, degradedCount, errorCount }
   },
 })

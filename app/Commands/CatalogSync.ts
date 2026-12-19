@@ -2,7 +2,7 @@ import type { CLI } from '@stacksjs/types'
 import { randomUUID } from 'node:crypto'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { bootAppListeners } from '@stacksjs/events'
 import { ExitCode } from '@stacksjs/types'
 import Detection from '../Models/Detection'
@@ -162,6 +162,15 @@ async function syncCatalog(): Promise<void> {
 
       if (missionIds.length > 0) {
         if (canUseTrx) {
+          // Delete child tables referencing treatment_maps or missions first to preserve SQLite FK integrity.
+          try {
+            await trx.deleteFrom('confirmed_applications').where('farm_id', '=', farmId).execute()
+          }
+          catch {}
+          try {
+            await trx.deleteFrom('herd_moves').where('farm_id', '=', farmId).execute()
+          }
+          catch {}
           await trx.deleteFrom('treatment_maps').where('mission_id', 'in', missionIds).execute()
           await trx.deleteFrom('detections').where('mission_id', 'in', missionIds).execute()
         }
@@ -407,5 +416,5 @@ async function syncCatalog(): Promise<void> {
     else {
       await TreatmentMap.create(treatmentMapPayload)
     }
-  })
+  }, sqliteWriteOptions())
 }

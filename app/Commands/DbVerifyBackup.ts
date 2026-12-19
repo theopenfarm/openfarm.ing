@@ -93,10 +93,13 @@ export function verifyLatestSqliteBackup(backupDir = resolveBackupPaths().backup
   let sqliteIntegrity = 'error'
   let foreignKeyViolations = 0
   try {
-    const db = new Database(fullPath, { readonly: true })
+    // Open with immutable=1 URI so WAL-mode snapshots verify cleanly on read-only media without creating -shm/-wal files.
+    const uriPath = `file:${encodeURI(fullPath).replace(/#/g, '%23').replace(/\?/g, '%3F')}?immutable=1`
+    const db = new Database(uriPath, { readonly: true })
     try {
-      const row = db.query('PRAGMA integrity_check;').get() as Record<string, string> | null
-      sqliteIntegrity = row ? Object.values(row)[0] || 'unknown' : 'unknown'
+      const rows = db.query('PRAGMA integrity_check;').all() as Array<Record<string, string>>
+      const values = rows.map(r => Object.values(r)[0] ?? 'unknown')
+      sqliteIntegrity = values.length === 1 && values[0] === 'ok' ? 'ok' : (values.join('; ') || 'unknown')
       const fkRows = db.query('PRAGMA foreign_key_check;').all() as unknown[]
       foreignKeyViolations = Array.isArray(fkRows) ? fkRows.length : 0
     }

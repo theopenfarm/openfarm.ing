@@ -152,11 +152,20 @@ export default new Job({
 
           const fieldsById = new Map(fields.map(field => [Number(field.id), field]))
 
+          const herdsById = new Map(allHerds.map(h => [Number(h.id), h]))
           const herdsByField = new Map<number, any[]>()
           for (const h of allHerds) {
             const fid = Number(h.field_id)
             if (fid > 0)
               herdsByField.set(fid, [...(herdsByField.get(fid) ?? []), h])
+          }
+          // Seed planned/in-flight move destinations into herdsByField so rival breeding males
+          // cannot be planned into adjacent blocks across a shared gate.
+          for (const move of activeMoves) {
+            const toId = Number(move.to_field_id)
+            const moving = herdsById.get(Number(move.herd_id))
+            if (toId > 0 && moving)
+              herdsByField.set(toId, [...(herdsByField.get(toId) ?? []), moving])
           }
 
           const bordersRivalMale = (candidateField: any, movingHerd: any): boolean => {
@@ -167,37 +176,31 @@ export default new Job({
               if (nid === Number(movingHerd.field_id))
                 continue
               const neighbours = herdsByField.get(nid) ?? []
-              if (neighbours.some(n => Boolean(n.has_breeding_male) && String(n.species) === String(movingHerd.species)))
+              if (neighbours.some(n => Number(n.id) !== Number(movingHerd.id) && Boolean(n.has_breeding_male) && String(n.species) === String(movingHerd.species)))
                 return true
             }
             return false
           }
 
-          // Query per-herd latest finished and latest complete move so one active herd's history
-          // cannot evict quiet herds from a shared global LIMIT.
+          // Batched single-query fetch for all herd move histories on this farm (avoids 2*N concurrent SQLite burst).
           const herdIds = herds.map(h => Number(h.id)).filter(id => Number.isSafeInteger(id) && id > 0)
           const latestFinishedByHerd = new Map<number, any>()
           const latestCompleteByHerd = new Map<number, any>()
-          await Promise.all(herdIds.map(async (hid) => {
-            const [recentFinished, recentComplete] = await Promise.all([
-              HerdMove
-                .where('farm_id', farmId)
-                .where('herd_id', hid)
-                .whereIn('status', ['aborted', 'complete'])
-                .orderByDesc('id')
-                .first(),
-              HerdMove
-                .where('farm_id', farmId)
-                .where('herd_id', hid)
-                .where('status', 'complete')
-                .orderByDesc('id')
-                .first(),
-            ])
-            if (recentFinished)
-              latestFinishedByHerd.set(hid, recentFinished)
-            if (recentComplete)
-              latestCompleteByHerd.set(hid, recentComplete)
-          }))
+          if (herdIds.length > 0) {
+            const farmHistory = await HerdMove
+              .where('farm_id', farmId)
+              .whereIn('herd_id', herdIds)
+              .whereIn('status', ['aborted', 'complete'])
+              .orderByDesc('id')
+              .get() as any[]
+            for (const row of farmHistory) {
+              const hid = Number(row.herd_id)
+              if (!latestFinishedByHerd.has(hid))
+                latestFinishedByHerd.set(hid, row)
+              if (row.status === 'complete' && !latestCompleteByHerd.has(hid))
+                latestCompleteByHerd.set(hid, row)
+            }
+          }
 
           let farmPlanned = 0
           for (const herd of herds) {
@@ -249,7 +252,9 @@ export default new Job({
             if (!result.ok)
               continue
 
-            occupied.add(Number(destination.id))
+            const destId = Number(destination.id)
+            occupied.add(destId)
+            herdsByField.set(destId, [...(herdsByField.get(destId) ?? []), herd])
             planned++
             farmPlanned++
           }

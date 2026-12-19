@@ -29,10 +29,31 @@ function cleanDashes(value: string): string {
   return value.replace(/[\u2014\u2013]/g, '-')
 }
 
+function sanitizeHeaderText(value: string): string {
+  // eslint-disable-next-line no-control-regex
+  return cleanDashes(String(value ?? '')).replace(/[\r\n\u0000-\u001F\u007F]+/g, ' ').trim()
+}
+
+function safeDashboardUrl(rawUrl: string): string {
+  const fallback = 'https://openfarm.ing/dashboard'
+  try {
+    const parsed = new URL(String(rawUrl ?? '').trim())
+    const host = parsed.hostname.toLowerCase()
+    if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && (host === 'localhost' || host === '127.0.0.1')))
+      return parsed.toString()
+    return fallback
+  }
+  catch {
+    return fallback
+  }
+}
+
 export function composeWeeklyHoldingDigest(input: WeeklyDigestInput): { subject: string, text: string, html: string } {
-  const farm = cleanDashes(input.farmName)
-  const recipient = cleanDashes(input.recipientName)
-  const subject = `Open Farming weekly digest: ${farm} (${input.weekLabel})`
+  const farm = sanitizeHeaderText(input.farmName)
+  const recipient = sanitizeHeaderText(input.recipientName)
+  const weekLabel = sanitizeHeaderText(input.weekLabel)
+  const dashboardUrl = safeDashboardUrl(input.dashboardUrl)
+  const subject = `Open Farming weekly digest: ${farm} (${weekLabel})`
 
   const textLines = [
     subject,
@@ -46,7 +67,7 @@ export function composeWeeklyHoldingDigest(input: WeeklyDigestInput): { subject:
       ? ['', 'Upcoming expiries and maintenance:', ...input.expiryWarnings.map(w => `- ${cleanDashes(w)}`)]
       : []),
     '',
-    `Open your console: ${input.dashboardUrl}`,
+    `Open your console: ${dashboardUrl}`,
   ]
 
   const html = [
@@ -62,7 +83,7 @@ export function composeWeeklyHoldingDigest(input: WeeklyDigestInput): { subject:
     input.expiryWarnings.length > 0
       ? `<h2 style="font-size:15px;">Upcoming expiries</h2><ul>${input.expiryWarnings.map(w => `<li>${escapeHtml(cleanDashes(w))}</li>`).join('')}</ul>`
       : '',
-    `<p style="margin-top:16px;"><a href="${escapeHtml(input.dashboardUrl)}" style="color:#b34614;font-weight:600;">Open holding console</a></p>`,
+    `<p style="margin-top:16px;"><a href="${escapeHtml(dashboardUrl)}" style="color:#b34614;font-weight:600;">Open holding console</a></p>`,
     '</div>',
   ].join('')
 

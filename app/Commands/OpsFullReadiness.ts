@@ -31,10 +31,8 @@ export default defineCommand({
       }
       catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        if (!msg.includes('no such table')) {
-          dbFailed = true
-          log.error(`[ops:readiness] DB query failed: ${msg}`)
-        }
+        dbFailed = true
+        log.error(`[ops:readiness] DB query failed: ${msg}`)
       }
 
       let pendingAi = 0

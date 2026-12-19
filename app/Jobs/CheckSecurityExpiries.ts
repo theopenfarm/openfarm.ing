@@ -49,7 +49,7 @@ export default new Job({
       }
     }
 
-    recordScheduledJobHeartbeat('CheckSecurityExpiries', failedFarms > 0 && farms.length === failedFarms ? 'failed' : 'ok', `${totalWarnings} warning(s), ${failedFarms} failed`)
+    recordScheduledJobHeartbeat('CheckSecurityExpiries', failedFarms > 0 ? 'failed' : 'ok', `${totalWarnings} warning(s), ${failedFarms} failed`)
     return { totalWarnings, criticalCount, failedFarms }
   },
 })

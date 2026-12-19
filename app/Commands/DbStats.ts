@@ -26,6 +26,7 @@ export function inspectSqliteDbStats(dbPath = resolveBackupPaths().dbPath): Sqli
   if (exists) {
     const db = new Database(dbPath, { readonly: true })
     try {
+      db.run('PRAGMA busy_timeout = 5000;')
       pageCount = Number((db.query('PRAGMA page_count;').get() as { page_count?: number } | null)?.page_count ?? 0)
       freelistCount = Number((db.query('PRAGMA freelist_count;').get() as { freelist_count?: number } | null)?.freelist_count ?? 0)
       try {

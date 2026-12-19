@@ -1,27 +1,16 @@
-import process from 'node:process'
-import { log } from '@stacksjs/logging'
 import { schedule } from '@stacksjs/scheduler'
-
-let shutdownHooksRegistered = false
-
-function shutdown(): void {
-  schedule
-    .gracefulShutdown()
-    .then(() => process.exit(0))
-    .catch((error) => {
-      log.error(`[scheduler] graceful shutdown failed: ${error instanceof Error ? error.message : String(error)}`)
-      process.exit(1)
-    })
-}
+import { bootOpenFarmRuntime } from './Support/runtime-boot'
 
 /**
  * **Scheduler**
  *
  * Define scheduled jobs for daily capability planning and herding proposals.
- * Signal handlers are registered lazily inside bootstrap (once per process) so
- * importing this module in tests or tooling never leaks global listeners.
+ * Signal shutdown is owned by `@stacksjs/scheduler`'s built-in `stopOnSignals()`
+ * so there are no competing `SIGINT`/`SIGTERM` listeners.
  */
 export default function () {
+  void bootOpenFarmRuntime()
+
   schedule
     .job('ScheduleCapabilityFlights')
     .daily()
@@ -95,10 +84,4 @@ export default function () {
     .at('03:30')
     .setTimeZone('Europe/Berlin')
     .withoutOverlapping()
-
-  if (!shutdownHooksRegistered) {
-    shutdownHooksRegistered = true
-    process.once('SIGINT', shutdown)
-    process.once('SIGTERM', shutdown)
-  }
 }

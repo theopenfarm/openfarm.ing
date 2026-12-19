@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/database'
 import { scheduleFlight } from '../Support/flight-scheduling'
 import { log } from '@stacksjs/logging'
 import { isUniqueViolation } from '@stacksjs/orm'
@@ -50,14 +51,44 @@ export default new Job({
       }
 
       const liveIdList = [...liveFarmIds]
-      const planned: any[] = []
+      const plannedByFarm = new Map<number, any[]>()
+      const alreadyPlanned = new Set<string>()
       for (let i = 0; i < liveIdList.length; i += 500) {
         const chunk = liveIdList.slice(i, i + 500)
-        planned.push(...(await Mission.whereIn('farm_id', chunk).whereIn('status', ['scheduled', 'flying', 'processing', 'complete', 'cancelled']).get() as any[]))
+        // Aggregate latest flown_at per (farm_id, field_id, purpose, status) in SQL instead of loading unbounded history.
+        let rows: any[] = []
+        if (typeof (db as any).unsafe === 'function') {
+          const placeholders = chunk.map(() => '?').join(', ')
+          const res = await (db as any).unsafe(
+            `SELECT farm_id, field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at
+             FROM missions
+             WHERE farm_id IN (${placeholders}) AND status IN ('scheduled', 'flying', 'processing', 'complete', 'cancelled')
+             GROUP BY farm_id, field_id, purpose, status`,
+            chunk,
+          ).execute()
+          rows = Array.isArray(res) ? res : (res?.rows ?? [])
+        }
+        else {
+          rows = await Mission.whereIn('farm_id', chunk).whereIn('status', ['scheduled', 'flying', 'processing', 'complete', 'cancelled']).get() as any[]
+        }
+        for (const flight of rows) {
+          const fid = Number(flight.farm_id)
+          const bucket = plannedByFarm.get(fid)
+          if (bucket)
+            bucket.push(flight)
+          else
+            plannedByFarm.set(fid, [flight])
+          if (['scheduled', 'flying', 'processing'].includes(String(flight.status)))
+            alreadyPlanned.add(`${fid}:${flight.field_id}:${flight.purpose}`)
+        }
       }
-      const alreadyPlanned = new Set(
-        planned.filter(f => ['scheduled', 'flying', 'processing'].includes(f.status)).map(flight => `${flight.farm_id}:${flight.field_id}:${flight.purpose}`),
-      )
+
+      // Pre-index field-level capability overrides for O(1) lookup (eliminates O(C * F * S) scan).
+      const fieldOverrides = new Set<string>()
+      for (const row of scopes) {
+        if (row.field_id != null)
+          fieldOverrides.add(`${Number(row.farm_id)}:${String(row.feature_slug ?? '')}:${Number(row.field_id)}`)
+      }
 
       const fieldsByFarm = new Map<number, any[]>()
       let created = 0
@@ -86,12 +117,13 @@ export default new Job({
             ? farmFields.filter(field => Number(field.id) === Number(capability.field_id))
             : farmFields
 
+          const farmPlanned = plannedByFarm.get(farmId) ?? []
           let scheduledForCapability = 0
           for (const field of fields) {
             const key = `${farmId}:${field.id}:${slug}`
-            if (capability.field_id == null && scopes.some(row => Number(row.farm_id) === farmId && row.feature_slug === slug && Number(row.field_id) === Number(field.id)))
+            if (capability.field_id == null && fieldOverrides.has(key))
               continue
-            if (!fieldSchedule(slug, Number(field.id), Number(capability.cadence_days ?? 14), planned.filter(f => Number(f.farm_id) === farmId)).dueNow)
+            if (!fieldSchedule(slug, Number(field.id), Number(capability.cadence_days ?? 14), farmPlanned).dueNow)
               continue
             if (alreadyPlanned.has(key))
               continue

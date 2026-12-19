@@ -60,11 +60,17 @@ export default defineCommand({
         return
       }
 
-      mkdirSync(backupDir, { recursive: true })
+      mkdirSync(backupDir, { recursive: true, mode: 0o700 })
+      try {
+        chmodSync(backupDir, 0o700)
+      }
+      catch {}
       const stamp = new Date().toISOString().replace(/[:.]/g, '-')
       const filename = `openfarming-${stamp}.sqlite`
       const outPath = join(backupDir, filename)
 
+      // Set umask(0o077) before VACUUM INTO so the newly created SQLite backup is never briefly world-readable (0o644).
+      const prevUmask = process.umask(0o077)
       const db = new Database(dbPath)
       try {
         db.run('PRAGMA busy_timeout = 5000;')
@@ -76,6 +82,7 @@ export default defineCommand({
       }
       finally {
         db.close()
+        process.umask(prevUmask)
       }
 
       try {
