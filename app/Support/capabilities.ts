@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/database'
 import { fieldSchedule, NON_SCHEDULED_CAPABILITIES } from './flight-cadence'
 import { log } from '@stacksjs/logging'
 import FarmCapability from '../Models/FarmCapability'
@@ -101,13 +102,25 @@ async function safely<T, F>(run: () => T, fallback: F): Promise<Awaited<T> | F> 
  * Every marketed capability, annotated with what this farm has done about it.
  *
  * The catalog leads: the list is built from `features`, and a farm's rows are
- * folded in. A capability with no row is `off` — offered, not yet taken.
+ * folded in. A capability with no row is `off` - offered, not yet taken.
  */
 export async function managedCapabilities(farmId: number): Promise<CapabilityGroup[]> {
   const [rows, fields, flights] = await Promise.all([
     safely(() => FarmCapability.where('farm_id', farmId).get(), []),
     safely(() => Field.where('farm_id', farmId).get(), []),
-    safely(() => Mission.where('farm_id', farmId).get(), []),
+    safely(async () => {
+      if (typeof (db as any).unsafe === 'function') {
+        const res = await (db as any).unsafe(
+          `SELECT field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, COUNT(*) AS total
+           FROM missions
+           WHERE farm_id = ?
+           GROUP BY field_id, purpose, status`,
+          [farmId],
+        ).execute()
+        return Array.isArray(res) ? res : (res?.rows ?? [])
+      }
+      return await Mission.where('farm_id', farmId).get()
+    }, [] as any[]),
   ])
 
   const fieldNames = new Map<number, string>()

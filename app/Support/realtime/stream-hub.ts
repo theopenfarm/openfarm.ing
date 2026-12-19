@@ -1,13 +1,14 @@
 import { randomBytes } from 'node:crypto'
 import { scrubSecretsFromObject } from '../security/secret-scrubber'
-import { opsKvDelete, opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvDelete, opsKvGet, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 
 /**
  * Holding-scoped Server-Sent Events (SSE) live operations hub.
  *
  * Fans out security alerts, mode switches, Emergency Fleet Halts, herding
  * transitions, and flight completions over standard HTTPS with SQLite-backed
- * `Last-Event-ID` reconnect replay (surviving restarts) and per-holding subscriber caps.
+ * `Last-Event-ID` reconnect replay (surviving restarts), cross-process polling,
+ * and per-holding subscriber caps.
  */
 
 export interface HoldingStreamEvent {
@@ -23,6 +24,9 @@ interface Subscriber {
   farmId: number
   userId?: number
   tokenId?: number
+  apiKeyId?: string
+  sessionHash?: string
+  lastDeliveredId?: string
   send: (chunk: string) => void
   close: () => void
 }
@@ -32,18 +36,14 @@ const MAX_SUBSCRIBERS_PER_FARM = 25
 const HEARTBEAT_MS = 25_000
 const DEFAULT_MAX_STREAM_DURATION_MS = 15 * 60_000
 const SSE_RING_NS = 'holding_sse_ring'
+const SSE_SEQ_NS = 'holding_sse_seq'
 export const HOLDING_SSE_RING_NS = SSE_RING_NS
 const SSE_RING_TTL_SECONDS = 86_400
 
 const subscribers = new Map<number, Set<Subscriber>>()
-let sequence = 0
 
 function readPersistedBuffer(farmId: number): HoldingStreamEvent[] {
   return opsKvGet<HoldingStreamEvent[]>(SSE_RING_NS, String(farmId)) ?? []
-}
-
-function writePersistedBuffer(farmId: number, events: HoldingStreamEvent[]): void {
-  opsKvSet(SSE_RING_NS, String(farmId), events, SSE_RING_TTL_SECONDS)
 }
 
 export function formatHoldingSseFrame(message: HoldingStreamEvent): string {
@@ -58,21 +58,26 @@ export function publishHoldingEvent(
   event: string,
   data: Record<string, unknown>,
 ): HoldingStreamEvent {
-  sequence += 1
   const safeData = scrubSecretsFromObject(data)
-  const entry: HoldingStreamEvent = {
-    id: `${Date.now()}-${sequence}`,
-    farmId,
-    event,
-    data: safeData,
-    timestamp: new Date().toISOString(),
-  }
+  const key = String(farmId)
+  const entry = opsKvTransaction(() => {
+    const prevSeq = opsKvGet<number>(SSE_SEQ_NS, key) ?? 0
+    const nextSeq = (Number.isSafeInteger(prevSeq) && prevSeq >= 0 ? prevSeq : 0) + 1
+    opsKvSet(SSE_SEQ_NS, key, nextSeq, null)
 
-  const list = readPersistedBuffer(farmId)
-  list.push(entry)
-  if (list.length > MAX_BUFFER_PER_FARM)
-    list.splice(0, list.length - MAX_BUFFER_PER_FARM)
-  writePersistedBuffer(farmId, list)
+    const nextEntry: HoldingStreamEvent = {
+      id: `${Date.now()}-${nextSeq}`,
+      farmId,
+      event: event.replace(/[\r\n]/g, ''),
+      data: safeData,
+      timestamp: new Date().toISOString(),
+    }
+    const list = [...readPersistedBuffer(farmId), nextEntry]
+    if (list.length > MAX_BUFFER_PER_FARM)
+      list.splice(0, list.length - MAX_BUFFER_PER_FARM)
+    opsKvSet(SSE_RING_NS, key, list, SSE_RING_TTL_SECONDS)
+    return nextEntry
+  })
 
   const frame = formatHoldingSseFrame(entry)
   const subs = subscribers.get(farmId)
@@ -80,6 +85,7 @@ export function publishHoldingEvent(
     for (const sub of [...subs]) {
       try {
         sub.send(frame)
+        sub.lastDeliveredId = entry.id
       }
       catch {
         sub.close()
@@ -110,11 +116,37 @@ export function holdingSseSubscriberCount(farmId?: number): number {
   return total
 }
 
-export function closeHoldingStreamsForUser(userId: number, options: { exceptTokenId?: number } = {}): number {
+export function closeHoldingStreamsForUser(
+  userId: number,
+  options: { farmId?: number, exceptTokenId?: number, exceptSessionHash?: string } = {},
+): number {
   let closed = 0
-  for (const set of [...subscribers.values()]) {
+  const targetSets = options.farmId !== undefined
+    ? [subscribers.get(options.farmId)].filter((s): s is Set<Subscriber> => Boolean(s))
+    : [...subscribers.values()]
+  for (const set of targetSets) {
     for (const sub of [...set]) {
-      if (sub.userId === userId && (options.exceptTokenId === undefined || sub.tokenId !== options.exceptTokenId)) {
+      if (sub.userId !== userId)
+        continue
+      if (options.exceptTokenId !== undefined && sub.tokenId === options.exceptTokenId)
+        continue
+      if (options.exceptSessionHash !== undefined && sub.sessionHash === options.exceptSessionHash)
+        continue
+      sub.close()
+      closed += 1
+    }
+  }
+  return closed
+}
+
+export function closeHoldingStreamsForApiKey(apiKeyId: string, farmId?: number): number {
+  let closed = 0
+  const targetSets = farmId !== undefined
+    ? [subscribers.get(farmId)].filter((s): s is Set<Subscriber> => Boolean(s))
+    : [...subscribers.values()]
+  for (const set of targetSets) {
+    for (const sub of [...set]) {
+      if (sub.apiKeyId === apiKeyId) {
         sub.close()
         closed += 1
       }
@@ -130,6 +162,8 @@ export function createHoldingSseResponse(
     signal?: AbortSignal
     userId?: number
     tokenId?: number
+    apiKeyId?: string
+    sessionHash?: string
     maxDurationMs?: number
   } = {},
 ): Response {
@@ -143,6 +177,7 @@ export function createHoldingSseResponse(
 
   const encoder = new TextEncoder()
   let timer: ReturnType<typeof setInterval> | null = null
+  let crossWorkerPollTimer: ReturnType<typeof setInterval> | null = null
   let maxDurationTimer: ReturnType<typeof setTimeout> | null = null
   let sub: Subscriber | null = null
   let onAbort: (() => void) | null = null
@@ -152,6 +187,10 @@ export function createHoldingSseResponse(
     if (timer) {
       clearInterval(timer)
       timer = null
+    }
+    if (crossWorkerPollTimer) {
+      clearInterval(crossWorkerPollTimer)
+      crossWorkerPollTimer = null
     }
     if (maxDurationTimer) {
       clearTimeout(maxDurationTimer)
@@ -198,11 +237,16 @@ export function createHoldingSseResponse(
         return
       }
 
+      const initialBuffer = readPersistedBuffer(farmId)
+      const latestExistingId = initialBuffer.length > 0 ? initialBuffer[initialBuffer.length - 1]!.id : undefined
       sub = {
         id: `sub-${Date.now()}-${randomBytes(6).toString('hex')}`,
         farmId,
         userId: options.userId,
         tokenId: options.tokenId,
+        apiKeyId: options.apiKeyId,
+        sessionHash: options.sessionHash,
+        lastDeliveredId: options.lastEventId || latestExistingId,
         send,
         close,
       }
@@ -216,8 +260,10 @@ export function createHoldingSseResponse(
       try {
         send(`retry: 5000\n: connected holding=${farmId}\n\n`)
         if (options.lastEventId) {
-          for (const missed of recentHoldingEvents(farmId, options.lastEventId))
+          for (const missed of recentHoldingEvents(farmId, options.lastEventId)) {
             send(formatHoldingSseFrame(missed))
+            sub.lastDeliveredId = missed.id
+          }
         }
       }
       catch {
@@ -233,6 +279,26 @@ export function createHoldingSseResponse(
           close()
         }
       }, HEARTBEAT_MS)
+
+      // Poll SQLite ring buffer for events published by separate queue/scheduler worker processes.
+      crossWorkerPollTimer = setInterval(() => {
+        if (!sub || closed)
+          return
+        try {
+          const missed = sub.lastDeliveredId
+            ? recentHoldingEvents(farmId, sub.lastDeliveredId)
+            : readPersistedBuffer(farmId)
+          for (const ev of missed) {
+            if (ev.id === sub.lastDeliveredId)
+              continue
+            send(formatHoldingSseFrame(ev))
+            sub.lastDeliveredId = ev.id
+          }
+        }
+        catch {
+          close()
+        }
+      }, 2_000)
 
       const maxDurationMs = typeof options.maxDurationMs === 'number' && Number.isFinite(options.maxDurationMs) && options.maxDurationMs > 0
         ? options.maxDurationMs

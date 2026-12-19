@@ -1,4 +1,4 @@
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvUpdate } from '../sqlite-kv'
 
 /**
  * Rolling Availability SLO Error-Budget Evaluator & Multi-Dimensional
@@ -40,12 +40,20 @@ interface SloCounters {
 }
 
 export function recordSloObservation(ok: boolean): void {
-  const cur = opsKvGet<SloCounters>(NS_SLO, 'global') ?? { total: 1000, errors: 0, updatedAt: new Date().toISOString() }
-  cur.total += 1
-  if (!ok)
-    cur.errors += 1
-  cur.updatedAt = new Date().toISOString()
-  opsKvSet(NS_SLO, 'global', cur, null)
+  opsKvUpdate<SloCounters, void>(
+    NS_SLO,
+    'global',
+    (existing) => {
+      const cur = existing
+        ? { ...existing }
+        : { total: 1000, errors: 0, updatedAt: new Date().toISOString() }
+      cur.total += 1
+      if (!ok)
+        cur.errors += 1
+      cur.updatedAt = new Date().toISOString()
+      return { value: cur, ttlSeconds: null, result: undefined }
+    },
+  )
 }
 
 export function evaluatePlatformSlo(input?: {
@@ -105,59 +113,85 @@ export function consumeHoldingQuota(
 } {
   if (!Number.isFinite(amount) || amount < 0)
     throw new RangeError('Quota consumption amount must be a finite non-negative number.')
+  const safeDim = Object.prototype.hasOwnProperty.call(DEFAULT_QUOTAS, dimension)
+    ? String(dimension)
+    : 'custom'
   const policy = Object.prototype.hasOwnProperty.call(DEFAULT_QUOTAS, dimension)
     ? DEFAULT_QUOTAS[dimension]!
     : { limit: 500, windowSeconds: 3600, softWarnRatio: 0.8 }
   const nowSec = Math.floor(nowMs / 1000)
   const windowStartSec = Math.floor(nowSec / policy.windowSeconds) * policy.windowSeconds
   const resetSec = windowStartSec + policy.windowSeconds
-  const key = `${farmId}:${dimension}`
-  const existing = opsKvGet<QuotaBucket>(NS_QUOTA, key)
-  const bucket: QuotaBucket = existing && existing.windowStartSec === windowStartSec
-    ? existing
-    : { windowStartSec, used: 0 }
+  const key = `${farmId}:${safeDim}`
 
-  const nextUsed = bucket.used + amount
-  if (nextUsed > policy.limit) {
-    globalQuotaThrottled += 1
-    const retryAfterSeconds = Math.max(1, resetSec - nowSec)
-    const remaining = Math.max(0, policy.limit - bucket.used)
-    return {
-      allowed: false,
-      throttled: true,
-      softWarn: true,
-      used: bucket.used,
-      limit: policy.limit,
-      remaining,
-      retryAfterSeconds,
-      headers: {
-        'X-Quota-Dimension': dimension,
-        'X-Quota-Limit': String(policy.limit),
-        'X-Quota-Remaining': String(remaining),
-        'X-Quota-Reset': String(resetSec),
-        'Retry-After': String(retryAfterSeconds),
-      },
-    }
-  }
+  return opsKvUpdate<QuotaBucket, {
+    allowed: boolean
+    throttled: boolean
+    softWarn: boolean
+    used: number
+    limit: number
+    remaining: number
+    retryAfterSeconds: number
+    headers: Record<string, string>
+  }>(
+    NS_QUOTA,
+    key,
+    (existing) => {
+      const bucket: QuotaBucket = existing && existing.windowStartSec === windowStartSec
+        ? { ...existing }
+        : { windowStartSec, used: 0 }
 
-  bucket.used = nextUsed
-  opsKvSet(NS_QUOTA, key, bucket, policy.windowSeconds * 2)
-  const remaining = Math.max(0, policy.limit - bucket.used)
-  return {
-    allowed: true,
-    throttled: false,
-    softWarn: bucket.used >= Math.floor(policy.limit * policy.softWarnRatio),
-    used: bucket.used,
-    limit: policy.limit,
-    remaining,
-    retryAfterSeconds: 0,
-    headers: {
-      'X-Quota-Dimension': dimension,
-      'X-Quota-Limit': String(policy.limit),
-      'X-Quota-Remaining': String(remaining),
-      'X-Quota-Reset': String(resetSec),
+      const nextUsed = bucket.used + amount
+      if (nextUsed > policy.limit) {
+        globalQuotaThrottled += 1
+        const retryAfterSeconds = Math.max(1, resetSec - nowSec)
+        const remaining = Math.max(0, policy.limit - bucket.used)
+        return {
+          value: bucket,
+          ttlSeconds: policy.windowSeconds * 2,
+          result: {
+            allowed: false,
+            throttled: true,
+            softWarn: true,
+            used: bucket.used,
+            limit: policy.limit,
+            remaining,
+            retryAfterSeconds,
+            headers: {
+              'X-Quota-Dimension': safeDim,
+              'X-Quota-Limit': String(policy.limit),
+              'X-Quota-Remaining': String(remaining),
+              'X-Quota-Reset': String(resetSec),
+              'Retry-After': String(retryAfterSeconds),
+            } as Record<string, string>,
+          },
+        }
+      }
+
+      bucket.used = nextUsed
+      const remaining = Math.max(0, policy.limit - bucket.used)
+      return {
+        value: bucket,
+        ttlSeconds: policy.windowSeconds * 2,
+        result: {
+          allowed: true,
+          throttled: false,
+          softWarn: bucket.used >= Math.floor(policy.limit * policy.softWarnRatio),
+          used: bucket.used,
+          limit: policy.limit,
+          remaining,
+          retryAfterSeconds: 0,
+          headers: {
+            'X-Quota-Dimension': safeDim,
+            'X-Quota-Limit': String(policy.limit),
+            'X-Quota-Remaining': String(remaining),
+            'X-Quota-Reset': String(resetSec),
+          } as Record<string, string>,
+        },
+      }
     },
-  }
+    nowMs,
+  )
 }
 
 export function getHoldingQuotaSnapshot(farmId: number, nowMs = Date.now()): Record<string, { used: number, limit: number, remaining: number, utilizationPct: number }> {
@@ -165,7 +199,7 @@ export function getHoldingQuotaSnapshot(farmId: number, nowMs = Date.now()): Rec
   const out: Record<string, { used: number, limit: number, remaining: number, utilizationPct: number }> = {}
   for (const [dim, policy] of Object.entries(DEFAULT_QUOTAS)) {
     const windowStartSec = Math.floor(nowSec / policy.windowSeconds) * policy.windowSeconds
-    const bucket = opsKvGet<QuotaBucket>(NS_QUOTA, `${farmId}:${dim}`)
+    const bucket = opsKvGet<QuotaBucket>(NS_QUOTA, `${farmId}:${dim}`, nowMs)
     const used = bucket && bucket.windowStartSec === windowStartSec ? bucket.used : 0
     const remaining = Math.max(0, policy.limit - used)
     out[dim] = {

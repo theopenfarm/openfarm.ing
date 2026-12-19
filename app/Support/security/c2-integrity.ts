@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, timingSafeEqual, verify } from 'node:crypto'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvSetIfAbsent } from '../sqlite-kv'
 import { canonicalJson } from './privacy'
 
 /**
@@ -61,12 +61,8 @@ export class SqliteNonceStore implements NonceStore {
     const clean = nonce.trim()
     if (!clean || expiresAtMs <= nowMs)
       return false
-    const existing = opsKvGet<{ exp: number }>(this.namespace, clean, nowMs)
-    if (existing && existing.exp > nowMs)
-      return false
     const ttlSeconds = Math.max(1, Math.ceil((expiresAtMs - nowMs) / 1000))
-    opsKvSet(this.namespace, clean, { exp: expiresAtMs }, ttlSeconds, nowMs)
-    return true
+    return opsKvSetIfAbsent(this.namespace, clean, { exp: expiresAtMs }, ttlSeconds, nowMs)
   }
 }
 

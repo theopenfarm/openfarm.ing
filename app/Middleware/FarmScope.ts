@@ -47,49 +47,76 @@ export default new Middleware({
 
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       const contentType = request.headers?.get?.('content-type')?.toLowerCase() ?? ''
-      let body: Record<string, unknown> | null = null
+      const isJsonCt = contentType.includes('application/json') || contentType.includes('+json')
+      const isFormCt = contentType.includes('application/x-www-form-urlencoded') || contentType.includes('multipart/form-data')
+      const isApiPath = Boolean(url && url.pathname.startsWith('/api/'))
 
-      if (contentType.includes('application/json') || contentType.includes('+json')) {
+      let payload: unknown = null
+      if (isJsonCt) {
         const preParsed = (request as { jsonBody?: unknown }).jsonBody
-        const parsed: unknown = preParsed !== undefined
+        payload = preParsed !== undefined
           ? preParsed
           : (typeof request.clone === 'function' ? await request.clone().json().catch(() => null) : null)
-        if (Array.isArray(parsed)) {
-          for (const item of parsed) {
-            if (item && typeof item === 'object' && !Array.isArray(item)) {
-              const rec = item as Record<string, unknown>
-              if ('farm_id' in rec && rec.farm_id !== undefined && rec.farm_id !== '')
-                requireOwnedHolding(rec.farm_id, ids)
-              if ('farmId' in rec && rec.farmId !== undefined && rec.farmId !== '')
-                requireOwnedHolding(rec.farmId, ids)
-              if ('farm' in rec && rec.farm !== undefined && rec.farm !== '')
-                requireOwnedHolding(rec.farm, ids)
-            }
-          }
-        }
-        else if (parsed && typeof parsed === 'object') {
-          body = parsed as Record<string, unknown>
-        }
       }
-      else {
-        const all = typeof (request as { all?: () => unknown }).all === 'function'
+      else if (isFormCt) {
+        payload = typeof (request as { all?: () => unknown }).all === 'function'
           ? (request as { all: () => unknown }).all()
           : (request as { formBody?: unknown }).formBody
-        if (all && typeof all === 'object' && !Array.isArray(all))
-          body = all as Record<string, unknown>
+      }
+      else {
+        // Reject unexpected Content-Type carrying a body on mutating API routes so JSON cannot be smuggled under text/plain.
+        const rawText = typeof request.clone === 'function' ? await request.clone().text().catch(() => '') : ''
+        if (isApiPath && rawText.trim().length > 0) {
+          throw new HttpError(415, 'Unsupported Content-Type; send application/json or form data.')
+        }
+        const preParsed = (request as { jsonBody?: unknown }).jsonBody
+        if (preParsed !== undefined) {
+          payload = preParsed
+        }
+        else if (rawText.trim().startsWith('{') || rawText.trim().startsWith('[')) {
+          try {
+            payload = JSON.parse(rawText)
+          }
+          catch {}
+        }
+        else {
+          payload = typeof (request as { all?: () => unknown }).all === 'function'
+            ? (request as { all: () => unknown }).all()
+            : (request as { formBody?: unknown }).formBody
+        }
       }
 
-      if (body) {
-        if ('farm_id' in body && body.farm_id !== undefined && body.farm_id !== '')
-          requireOwnedHolding(body.farm_id, ids)
-        if ('farmId' in body && body.farmId !== undefined && body.farmId !== '')
-          requireOwnedHolding(body.farmId, ids)
-        if ('farm' in body && body.farm !== undefined && body.farm !== '')
-          requireOwnedHolding(body.farm, ids)
+      if (payload !== null && payload !== undefined) {
+        validateNestedFarmSelectors(payload, ids)
       }
     }
   },
 })
+
+function validateNestedFarmSelectors(node: unknown, ids: number[], depth = 0, seen = new WeakSet<object>()): void {
+  if (!node || typeof node !== 'object' || depth > 8)
+    return
+  if (seen.has(node))
+    return
+  seen.add(node)
+
+  if (Array.isArray(node)) {
+    for (const item of node.slice(0, 200))
+      validateNestedFarmSelectors(item, ids, depth + 1, seen)
+    return
+  }
+
+  const rec = node as Record<string, unknown>
+  for (const key of Object.keys(rec)) {
+    const val = rec[key]
+    if ((key === 'farm_id' || key === 'farmId' || key === 'farm') && val !== undefined && val !== null && val !== '') {
+      requireOwnedHolding(val, ids)
+    }
+    if (val && typeof val === 'object') {
+      validateNestedFarmSelectors(val, ids, depth + 1, seen)
+    }
+  }
+}
 
 function requireOwnedHolding(value: unknown, ids: number[]): void {
   const id = holdingId(value)

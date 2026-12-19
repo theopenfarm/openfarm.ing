@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 import { listHoldingAudit, recordHoldingAudit } from './holding-audit'
 
 /**
@@ -25,6 +25,7 @@ export interface HoldingConsentEntry {
 }
 
 const NS_CONSENT = 'holding_consent_ledger'
+const NS_CONSENT_LATEST = 'holding_consent_latest'
 const MAX_CONSENT_ENTRIES = 500
 
 interface ConsentLedgerState {
@@ -73,25 +74,30 @@ export function recordHoldingConsent(input: {
   granted: boolean
   actor?: string
 }): HoldingConsentEntry {
-  const state = loadConsentState(input.farmId)
-  const list = state.entries
-  const previousHash = list.length > 0 ? list[list.length - 1]!.entryHash : state.checkpointHash
-  const base: Omit<HoldingConsentEntry, 'entryHash'> = {
-    id: `cns_${randomUUID().slice(0, 12)}`,
-    farmId: input.farmId,
-    subjectId: input.subjectId.trim(),
-    purpose: input.purpose.trim(),
-    policyVersion: input.policyVersion.trim(),
-    policyTextHash: input.policyTextHash.trim(),
-    lawfulBasis: input.lawfulBasis ?? 'consent',
-    granted: Boolean(input.granted),
-    actor: (input.actor ?? input.subjectId).trim(),
-    recordedAt: new Date().toISOString(),
-    previousHash,
-  }
-  const entry: HoldingConsentEntry = { ...base, entryHash: hashConsent(base) }
-  list.push(entry)
-  saveConsentState(input.farmId, { checkpointHash: state.checkpointHash, entries: list })
+  const entry = opsKvTransaction(() => {
+    const state = loadConsentState(input.farmId)
+    const list = [...state.entries]
+    const previousHash = list.length > 0 ? list[list.length - 1]!.entryHash : state.checkpointHash
+    const base: Omit<HoldingConsentEntry, 'entryHash'> = {
+      id: `cns_${randomUUID().slice(0, 12)}`,
+      farmId: input.farmId,
+      subjectId: input.subjectId.trim(),
+      purpose: input.purpose.trim(),
+      policyVersion: input.policyVersion.trim(),
+      policyTextHash: input.policyTextHash.trim(),
+      lawfulBasis: input.lawfulBasis ?? 'consent',
+      granted: Boolean(input.granted),
+      actor: (input.actor ?? input.subjectId).trim(),
+      recordedAt: new Date().toISOString(),
+      previousHash,
+    }
+    const nextEntry: HoldingConsentEntry = { ...base, entryHash: hashConsent(base) }
+    list.push(nextEntry)
+    saveConsentState(input.farmId, { checkpointHash: state.checkpointHash, entries: list })
+    // Persist latest per-subject/purpose consent state outside the 500-entry rolling log so active withdrawals can never be evicted.
+    opsKvSet(NS_CONSENT_LATEST, `${input.farmId}:${nextEntry.subjectId}:${nextEntry.purpose}`, nextEntry, null)
+    return nextEntry
+  })
 
   recordHoldingAudit(input.farmId, {
     actor: entry.actor,
@@ -126,6 +132,16 @@ export function verifyHoldingConsentState(farmId: number, subjectId: string, pur
     if (r.subjectId === subjectId && r.purpose === purpose) {
       latest = r
       break
+    }
+  }
+  if (!latest) {
+    const pinned = opsKvGet<HoldingConsentEntry>(NS_CONSENT_LATEST, `${farmId}:${subjectId.trim()}:${purpose.trim()}`)
+    if (pinned) {
+      const { entryHash, ...base } = pinned
+      if (hashConsent(base) === entryHash)
+        latest = pinned
+      else
+        chainValid = false
     }
   }
   const consented = Boolean(

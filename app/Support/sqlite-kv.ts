@@ -51,10 +51,10 @@ function getDb(): Database | null {
         mkdirSync(parent, { recursive: true })
     }
     conn = new Database(dbPath, { create: true })
+    conn.run('PRAGMA busy_timeout = 5000;')
     conn.run('PRAGMA journal_mode = WAL;')
     conn.run('PRAGMA synchronous = NORMAL;')
     conn.run('PRAGMA foreign_keys = ON;')
-    conn.run('PRAGMA busy_timeout = 5000;')
     conn.run('PRAGMA secure_delete = ON;')
     conn.run(`
       CREATE TABLE IF NOT EXISTS operational_kv_store (
@@ -300,16 +300,21 @@ export function opsKvList<T = unknown>(
   namespace: string,
   nowMs = Date.now(),
   strict = false,
+  keyPrefix?: string,
 ): Array<{ key: string, value: T, updatedAt: string, expiresAtMs: number | null }> {
   const db = getDb()
   if (!db && strict)
     throw new Error('Operational ledger unavailable.')
   if (!db)
     return []
-  // Read-only query: filter expired rows in SQL rather than mutating/locking SQLite on every list read.
-  const rows = db
-    .query('SELECT item_key, value_json, updated_at, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
-    .all(namespace, nowMs) as Array<{ item_key: string, value_json: string, updated_at: string, expires_at_ms: number | null }>
+  // Read-only query: filter expired rows (and optional tenant key prefix) in SQL rather than scanning all tenants in JS.
+  const rows = (keyPrefix
+    ? db
+        .query('SELECT item_key, value_json, updated_at, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND substr(item_key, 1, length(?)) = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
+        .all(namespace, keyPrefix, keyPrefix, nowMs)
+    : db
+        .query('SELECT item_key, value_json, updated_at, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
+        .all(namespace, nowMs)) as Array<{ item_key: string, value_json: string, updated_at: string, expires_at_ms: number | null }>
   const out: Array<{ key: string, value: T, updatedAt: string, expiresAtMs: number | null }> = []
   for (const row of rows) {
     try {

@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHash, createPrivateKey, createPublicKey, randomBytes, sign, verify } from 'node:crypto'
-import { opsKvDelete, opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
+import { opsKvDelete, opsKvGet, opsKvList, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 import { appendHoldingKeyTransparency } from './shamir-key-transparency'
 
 /**
@@ -41,7 +41,14 @@ export interface EnrolledEdgeDevice {
 const BOOT_NS = 'edge_enroll_boot'
 const DEV_NS = 'edge_enroll_dev'
 const DEV_OWNER_NS = 'edge_enroll_owner'
-const inFlightBootTokens = new Set<string>()
+const MAX_DEVICES_PER_FARM = 100
+const VALID_EDGE_DEVICE_CLASSES = new Set<EdgeDeviceClass>([
+  'dock_v2',
+  'ofr1_rover',
+  'thermal_cam',
+  'weather_station',
+  'silo_sensor',
+])
 
 function scopedDeviceKey(farmId: number, deviceId: string): string {
   return `farm:${farmId}:${deviceId}`
@@ -81,6 +88,9 @@ export function issueEdgeBootstrapToken(input: {
   ttlSeconds?: number
   nowMs?: number
 }): EdgeBootstrapToken {
+  if (!VALID_EDGE_DEVICE_CLASSES.has(input.deviceClass)) {
+    throw new RangeError(`Unsupported edge deviceClass "${String(input.deviceClass)}"`)
+  }
   const nowMs = input.nowMs !== undefined && Number.isFinite(input.nowMs) ? input.nowMs : Date.now()
   const rawTtl = input.ttlSeconds
   const ttl = typeof rawTtl === 'number' && Number.isFinite(rawTtl)
@@ -116,11 +126,24 @@ export function enrollEdgeDevice(
 
   const cleanToken = String(input.bootstrapToken ?? '').trim()
   const tokenHash = createHash('sha256').update(cleanToken).digest('hex')
-  if (inFlightBootTokens.has(tokenHash))
-    return { ok: false, reason: 'bootstrap_token_in_use' }
-  inFlightBootTokens.add(tokenHash)
 
+  // Verify asymmetric proof-of-possession before acquiring SQLite write lock.
+  let fingerprintSha256: string
   try {
+    const pub = createPublicKey(input.publicKeyPem)
+    if (pub.asymmetricKeyType !== 'ed25519')
+      return { ok: false, reason: 'unsupported_key_type' }
+    const msg = Buffer.from(`openfarming-edge-enroll:v1:${cleanToken}:${deviceId}`, 'utf8')
+    const sig = Buffer.from(input.challengeSignatureBase64Url, 'base64url')
+    if (!verify(null, msg, pub, sig))
+      return { ok: false, reason: 'invalid_csr_signature' }
+    fingerprintSha256 = computeEdgeKeyFingerprint(input.publicKeyPem)
+  }
+  catch {
+    return { ok: false, reason: 'invalid_public_key_or_signature' }
+  }
+
+  const outcome = opsKvTransaction((): { ok: true, device: EnrolledEdgeDevice } | { ok: false, reason: string } => {
     const boot = opsKvGet<{
       tokenHash: string
       farmId: number
@@ -131,21 +154,12 @@ export function enrollEdgeDevice(
 
     if (!boot)
       return { ok: false, reason: 'invalid_or_expired_bootstrap_token' }
+    if (!VALID_EDGE_DEVICE_CLASSES.has(boot.deviceClass))
+      return { ok: false, reason: 'invalid_device_class' }
 
-    let fingerprintSha256: string
-    try {
-      const pub = createPublicKey(input.publicKeyPem)
-      if (pub.asymmetricKeyType !== 'ed25519')
-        return { ok: false, reason: 'unsupported_key_type' }
-      const msg = Buffer.from(`openfarming-edge-enroll:v1:${cleanToken}:${deviceId}`, 'utf8')
-      const sig = Buffer.from(input.challengeSignatureBase64Url, 'base64url')
-      if (!verify(null, msg, pub, sig))
-        return { ok: false, reason: 'invalid_csr_signature' }
-      fingerprintSha256 = computeEdgeKeyFingerprint(input.publicKeyPem)
-    }
-    catch {
-      return { ok: false, reason: 'invalid_public_key_or_signature' }
-    }
+    const farmDevices = listEdgeDevices(boot.farmId)
+    if (farmDevices.length >= MAX_DEVICES_PER_FARM)
+      return { ok: false, reason: 'farm_device_limit_reached' }
 
     const claimedOwner = opsKvGet<{ farmId: number }>(DEV_OWNER_NS, deviceId, nowMs)
     if (claimedOwner && claimedOwner.farmId !== boot.farmId)
@@ -159,7 +173,7 @@ export function enrollEdgeDevice(
       }
     }
 
-    // Atomically burn the single-use bootstrap token
+    // Atomically burn the single-use bootstrap token inside the same IMMEDIATE transaction.
     if (!opsKvDelete(BOOT_NS, tokenHash))
       return { ok: false, reason: 'bootstrap_token_already_consumed' }
 
@@ -180,18 +194,20 @@ export function enrollEdgeDevice(
       revokedAt: null,
     }
     opsKvSet(DEV_NS, scopedDeviceKey(boot.farmId, deviceId), record, null, nowMs)
-    appendHoldingKeyTransparency({
-      farmId: boot.farmId,
-      deviceId,
-      publicKeyMaterial: fingerprintSha256,
-      action: 'register',
-      actor: `edge_enroll:${deviceId}`,
-    })
     return { ok: true, device: record }
-  }
-  finally {
-    inFlightBootTokens.delete(tokenHash)
-  }
+  })
+
+  if (!outcome.ok)
+    return outcome
+
+  appendHoldingKeyTransparency({
+    farmId: outcome.device.farmId,
+    deviceId,
+    publicKeyMaterial: fingerprintSha256,
+    action: 'register',
+    actor: `edge_enroll:${deviceId}`,
+  })
+  return outcome
 }
 
 export function rotateEdgeDeviceKey(
@@ -254,9 +270,13 @@ export function verifyEdgeDeviceSignature(
     record = getEnrolledDevice(expectedFarmId, deviceId, nowMs)
   }
   else {
-    const scopedMatch = opsKvList<EnrolledEdgeDevice>(DEV_NS)
-      .find(item => item.key.startsWith('farm:') && item.value?.deviceId === deviceId)
-    record = scopedMatch?.value ?? opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
+    const owner = opsKvGet<{ farmId: number }>(DEV_OWNER_NS, deviceId, nowMs)
+    if (owner && Number.isSafeInteger(owner.farmId) && owner.farmId > 0) {
+      record = getEnrolledDevice(owner.farmId, deviceId, nowMs)
+    }
+    else {
+      record = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
+    }
   }
   if (!record)
     return { valid: false, reason: 'device_not_found' }
@@ -312,7 +332,8 @@ export function revokeEdgeDevice(farmId: number, deviceId: string, nowMs = Date.
 }
 
 export function listEdgeDevices(farmId: number): EnrolledEdgeDevice[] {
-  return opsKvList<EnrolledEdgeDevice>(DEV_NS)
+  // SQL prefix filter prevents cross-tenant full-table scans.
+  return opsKvList<EnrolledEdgeDevice>(DEV_NS, Date.now(), false, `farm:${farmId}:`)
     .map(item => item.value)
     .filter(dev => dev.farmId === farmId)
 }

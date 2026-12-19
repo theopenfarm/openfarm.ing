@@ -7,8 +7,27 @@ import { buildOpenApi31Spec } from './interoperability'
  * an up-to-date typed client matching every registered route in `routes/api.ts`.
  */
 
+const LOOPBACK_SDK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1'])
+
+function resolveSafeSdkOrigin(rawBaseUrl: string): string {
+  const fallback = 'https://openfarm.ing'
+  try {
+    const parsed = new URL(String(rawBaseUrl ?? '').trim())
+    if (parsed.username || parsed.password)
+      return fallback
+    const isHttps = parsed.protocol === 'https:'
+    const isLoopbackHttp = parsed.protocol === 'http:' && LOOPBACK_SDK_HOSTS.has(parsed.hostname.toLowerCase())
+    if (!isHttps && !isLoopbackHttp)
+      return fallback
+    return parsed.origin
+  }
+  catch {
+    return fallback
+  }
+}
+
 export function generateTypeScriptSdkSource(baseUrl = 'https://openfarm.ing'): string {
-  const safeBaseUrl = baseUrl.replace(/\/+$/, '').replace(/'/g, '')
+  const safeBaseUrl = resolveSafeSdkOrigin(baseUrl)
   const spec = buildOpenApi31Spec(safeBaseUrl) as {
     openapi?: string
     info?: { version?: string }
@@ -16,7 +35,7 @@ export function generateTypeScriptSdkSource(baseUrl = 'https://openfarm.ing'): s
   }
   const paths = Object.keys(spec.paths ?? {}).sort()
 
-  const pathUnion = paths.map(p => `  | '${p}'`).join('\n')
+  const pathUnion = paths.map(p => `  | ${JSON.stringify(p)}`).join('\n')
 
   return `// Auto-generated Open Farming TypeScript Client SDK (OpenAPI ${spec.openapi ?? '3.1.0'} / API ${spec.info?.version ?? '1.0.0'})
 // Generated directly from buildOpenApi31Spec() - ${paths.length} documented paths.
@@ -67,7 +86,7 @@ export class OpenFarmClient {
   private readonly csrfToken?: string
 
   constructor(options: OpenFarmClientOptions = {}) {
-    this.baseUrl = (options.baseUrl ?? '${safeBaseUrl}').replace(/\\/+$/, '')
+    this.baseUrl = (options.baseUrl ?? ${JSON.stringify(safeBaseUrl)}).replace(/\\/+$/, '')
     this.apiKey = options.apiKey
     this.authMode = options.authMode ?? 'bearer'
     this.csrfToken = options.csrfToken

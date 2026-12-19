@@ -1,7 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { generateKeyPairSync, sign, verify } from 'node:crypto'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
-import { latestHoldingAuditSeq } from './holding-audit'
+import { opsKvGet, opsKvSet, opsKvSetIfAbsent, opsKvTransaction, opsKvUpdate } from '../sqlite-kv'
 import { openPrivateKeyPem, sealPrivateKeyPem } from './key-material'
 import { buildHoldingAuditMerkleAnchor } from './merkle-audit'
 
@@ -53,7 +52,8 @@ function canonicalSthPayload(sth: Omit<HoldingSignedTreeHead, 'signatureHex' | '
 }
 
 function getOrCreateHoldingSthKeypair(farmId: number): StoredKeyPair {
-  const existing = opsKvGet<StoredKeyPair>(NS_STH_KEY, `farm:${farmId}`)
+  const key = `farm:${farmId}`
+  const existing = opsKvGet<StoredKeyPair>(NS_STH_KEY, key)
   if (existing && existing.publicKeyPem && existing.privateKeyPem) {
     return {
       publicKeyPem: existing.publicKeyPem,
@@ -63,10 +63,19 @@ function getOrCreateHoldingSthKeypair(farmId: number): StoredKeyPair {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
   const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString()
   const privPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
-  opsKvSet(NS_STH_KEY, `farm:${farmId}`, {
+  const inserted = opsKvSetIfAbsent(NS_STH_KEY, key, {
     publicKeyPem: pubPem,
     privateKeyPem: sealPrivateKeyPem(NS_STH_KEY, farmId, privPem),
   })
+  if (!inserted) {
+    const winner = opsKvGet<StoredKeyPair>(NS_STH_KEY, key)
+    if (winner && winner.publicKeyPem && winner.privateKeyPem) {
+      return {
+        publicKeyPem: winner.publicKeyPem,
+        privateKeyPem: openPrivateKeyPem(NS_STH_KEY, farmId, winner.privateKeyPem),
+      }
+    }
+  }
   return { publicKeyPem: pubPem, privateKeyPem: privPem }
 }
 
@@ -87,38 +96,39 @@ export function issueHoldingSignedTreeHead(farmId: number, timestampMs = Date.no
   consistentExtension: boolean
 } {
   const safeTs = Number.isFinite(timestampMs) && timestampMs > 0 ? Math.floor(timestampMs) : Date.now()
-  const monotonicSeq = latestHoldingAuditSeq(farmId)
-  const anchor = buildHoldingAuditMerkleAnchor(farmId, 250)
   const keypair = getOrCreateHoldingSthKeypair(farmId)
-  const previous = opsKvGet<HoldingSignedTreeHead>(NS_STH_LAST, `farm:${farmId}`)
-  const monotonicTreeSize = Math.max(monotonicSeq, anchor.leafCount)
+  return opsKvTransaction(() => {
+    const anchor = buildHoldingAuditMerkleAnchor(farmId, 250)
+    const previous = opsKvGet<HoldingSignedTreeHead>(NS_STH_LAST, `farm:${farmId}`)
+    const committedTreeSize = anchor.leafCount
 
-  const payload = canonicalSthPayload({
-    farmId,
-    treeSize: monotonicTreeSize,
-    rootHashHex: anchor.root,
-    timestampMs: safeTs,
+    const payload = canonicalSthPayload({
+      farmId,
+      treeSize: committedTreeSize,
+      rootHashHex: anchor.root,
+      timestampMs: safeTs,
+    })
+    const sig = sign(null, payload, keypair.privateKeyPem).toString('hex')
+    const sth: HoldingSignedTreeHead = {
+      farmId,
+      treeSize: committedTreeSize,
+      rootHashHex: anchor.root,
+      timestampMs: safeTs,
+      signatureHex: sig,
+      publicKeyPem: keypair.publicKeyPem,
+    }
+
+    const consistentExtension = previous ? verifyHoldingSthExtension(previous, sth, keypair.publicKeyPem).ok : true
+    if (consistentExtension) {
+      opsKvSet(NS_STH_LAST, `farm:${farmId}`, sth)
+    }
+
+    return {
+      sth,
+      previousSth: previous,
+      consistentExtension,
+    }
   })
-  const sig = sign(null, payload, keypair.privateKeyPem).toString('hex')
-  const sth: HoldingSignedTreeHead = {
-    farmId,
-    treeSize: monotonicTreeSize,
-    rootHashHex: anchor.root,
-    timestampMs: safeTs,
-    signatureHex: sig,
-    publicKeyPem: keypair.publicKeyPem,
-  }
-
-  const consistentExtension = previous ? verifyHoldingSthExtension(previous, sth).ok : true
-  if (consistentExtension) {
-    opsKvSet(NS_STH_LAST, `farm:${farmId}`, sth)
-  }
-
-  return {
-    sth,
-    previousSth: previous,
-    consistentExtension,
-  }
 }
 
 export function verifyHoldingSignedTreeHead(
@@ -214,64 +224,87 @@ export function acceptTelemetrySequence(
   const safeJump = Number.isFinite(maxForwardJump) ? Math.max(1, Math.floor(maxForwardJump)) : MAX_TELEMETRY_FORWARD_JUMP
 
   const key = `farm:${farmId}:device:${cleanDevice}`
-  const existing = opsKvGet<DeviceSeqState>(NS_TELEMETRY_SEQ, key)
+  return opsKvUpdate<DeviceSeqState, TelemetrySequenceDecision>(
+    NS_TELEMETRY_SEQ,
+    key,
+    (existing) => {
+      if (!existing) {
+        const next: DeviceSeqState = {
+          highestSeq: sequence,
+          seen: [sequence],
+          updatedAt: new Date().toISOString(),
+        }
+        return {
+          value: next,
+          ttlSeconds: null,
+          result: {
+            accepted: true,
+            deviceId: cleanDevice,
+            sequence,
+            highestSequence: sequence,
+          },
+        }
+      }
 
-  if (!existing) {
-    opsKvSet(NS_TELEMETRY_SEQ, key, {
-      highestSeq: sequence,
-      seen: [sequence],
-      updatedAt: new Date().toISOString(),
-    })
-    return {
-      accepted: true,
-      deviceId: cleanDevice,
-      sequence,
-      highestSequence: sequence,
-    }
-  }
+      if (existing.seen.includes(sequence)) {
+        return {
+          value: existing,
+          ttlSeconds: null,
+          result: {
+            accepted: false,
+            deviceId: cleanDevice,
+            sequence,
+            highestSequence: existing.highestSeq,
+            reason: `Duplicate telemetry sequence ${sequence} rejected (replay protection)`,
+          },
+        }
+      }
 
-  if (existing.seen.includes(sequence)) {
-    return {
-      accepted: false,
-      deviceId: cleanDevice,
-      sequence,
-      highestSequence: existing.highestSeq,
-      reason: `Duplicate telemetry sequence ${sequence} rejected (replay protection)`,
-    }
-  }
+      if (sequence < existing.highestSeq - safeWindow) {
+        return {
+          value: existing,
+          ttlSeconds: null,
+          result: {
+            accepted: false,
+            deviceId: cleanDevice,
+            sequence,
+            highestSequence: existing.highestSeq,
+            reason: `Stale sequence ${sequence} outside reorder window ${safeWindow} below ${existing.highestSeq}`,
+          },
+        }
+      }
 
-  if (sequence < existing.highestSeq - safeWindow) {
-    return {
-      accepted: false,
-      deviceId: cleanDevice,
-      sequence,
-      highestSequence: existing.highestSeq,
-      reason: `Stale sequence ${sequence} outside reorder window ${safeWindow} below ${existing.highestSeq}`,
-    }
-  }
+      if (sequence > existing.highestSeq + safeJump) {
+        return {
+          value: existing,
+          ttlSeconds: null,
+          result: {
+            accepted: false,
+            deviceId: cleanDevice,
+            sequence,
+            highestSequence: existing.highestSeq,
+            reason: `Forward sequence jump ${sequence - existing.highestSeq} exceeds maximum allowed jump (${safeJump})`,
+          },
+        }
+      }
 
-  if (sequence > existing.highestSeq + safeJump) {
-    return {
-      accepted: false,
-      deviceId: cleanDevice,
-      sequence,
-      highestSequence: existing.highestSeq,
-      reason: `Forward sequence jump ${sequence - existing.highestSeq} exceeds maximum allowed jump (${safeJump})`,
-    }
-  }
-
-  const nextHighest = Math.max(existing.highestSeq, sequence)
-  const pruned = [...existing.seen, sequence].filter(s => s >= nextHighest - safeWindow)
-  opsKvSet(NS_TELEMETRY_SEQ, key, {
-    highestSeq: nextHighest,
-    seen: pruned,
-    updatedAt: new Date().toISOString(),
-  })
-
-  return {
-    accepted: true,
-    deviceId: cleanDevice,
-    sequence,
-    highestSequence: nextHighest,
-  }
+      const nextHighest = Math.max(existing.highestSeq, sequence)
+      const pruned = [...existing.seen, sequence].filter(s => s >= nextHighest - safeWindow)
+      const next: DeviceSeqState = {
+        highestSeq: nextHighest,
+        seen: pruned,
+        updatedAt: new Date().toISOString(),
+      }
+      return {
+        value: next,
+        ttlSeconds: null,
+        result: {
+          accepted: true,
+          deviceId: cleanDevice,
+          sequence,
+          highestSequence: nextHighest,
+        },
+      }
+    },
+  )
 }

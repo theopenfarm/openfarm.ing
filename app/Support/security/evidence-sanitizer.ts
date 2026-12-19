@@ -1,5 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
+import { inflateSync } from 'node:zlib'
 import { scrubSecretsFromString } from './secret-scrubber'
 
 /**
@@ -100,7 +101,22 @@ export function stripJpegExif(bytes: Uint8Array): { bytes: Uint8Array, strippedS
     }
     const marker = bytes[markerPos] ?? 0
     if (marker === 0xDA || marker === 0xD9) {
-      out.push(bytes.subarray(offset))
+      // Truncate any post-EOI (0xFFD9) trailer bytes after SOS/EOI scan data.
+      if (marker === 0xD9) {
+        out.push(bytes.subarray(offset, markerPos + 1))
+      }
+      else {
+        let eoiEnd = bytes.length
+        for (let k = bytes.length - 2; k >= markerPos + 1; k--) {
+          if (bytes[k] === 0xFF && bytes[k + 1] === 0xD9) {
+            eoiEnd = k + 2
+            break
+          }
+        }
+        if (eoiEnd < bytes.length)
+          strippedSegments += 1
+        out.push(bytes.subarray(offset, eoiEnd))
+      }
       break
     }
     if (marker === 0x00 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD8)) {
@@ -130,6 +146,109 @@ export function stripJpegExif(bytes: Uint8Array): { bytes: Uint8Array, strippedS
     bytes: new Uint8Array(Buffer.concat(out.map(c => Buffer.from(c)))),
     strippedSegments,
   }
+}
+
+const PNG_STRIP_CHUNKS = new Set(['eXIf', 'tEXt', 'zTXt', 'iTXt'])
+
+export function stripPngMetadata(bytes: Uint8Array): { bytes: Uint8Array, strippedSegments: number } {
+  if (detectEvidenceMagic(bytes) !== 'png')
+    return { bytes, strippedSegments: 0 }
+  const out: Uint8Array[] = [bytes.subarray(0, 8)]
+  let offset = 8
+  let strippedSegments = 0
+  while (offset + 12 <= bytes.length) {
+    const len = ((bytes[offset]! << 24) | (bytes[offset + 1]! << 16) | (bytes[offset + 2]! << 8) | bytes[offset + 3]!) >>> 0
+    const chunkType = Buffer.from(bytes.subarray(offset + 4, offset + 8)).toString('ascii')
+    const next = offset + 12 + len
+    if (next > bytes.length) {
+      out.push(bytes.subarray(offset))
+      break
+    }
+    if (PNG_STRIP_CHUNKS.has(chunkType)) {
+      strippedSegments += 1
+    }
+    else {
+      out.push(bytes.subarray(offset, next))
+    }
+    offset = next
+    if (chunkType === 'IEND')
+      break
+  }
+  return { bytes: new Uint8Array(Buffer.concat(out.map(c => Buffer.from(c)))), strippedSegments }
+}
+
+const WEBP_STRIP_CHUNKS = new Set(['EXIF', 'XMP '])
+
+export function stripWebpMetadata(bytes: Uint8Array): { bytes: Uint8Array, strippedSegments: number } {
+  if (detectEvidenceMagic(bytes) !== 'webp' || bytes.length < 12)
+    return { bytes, strippedSegments: 0 }
+  const chunks: Uint8Array[] = []
+  let offset = 12
+  let strippedSegments = 0
+  while (offset + 8 <= bytes.length) {
+    const fourcc = Buffer.from(bytes.subarray(offset, offset + 4)).toString('ascii')
+    const size = (bytes[offset + 4]! | (bytes[offset + 5]! << 8) | (bytes[offset + 6]! << 16) | (bytes[offset + 7]! << 24)) >>> 0
+    const padded = size + (size % 2)
+    const next = offset + 8 + padded
+    if (next > bytes.length)
+      break
+    if (WEBP_STRIP_CHUNKS.has(fourcc)) {
+      strippedSegments += 1
+    }
+    else {
+      chunks.push(bytes.subarray(offset, next))
+    }
+    offset = next
+  }
+  if (strippedSegments === 0)
+    return { bytes, strippedSegments: 0 }
+  const body = Buffer.concat(chunks.map(c => Buffer.from(c)))
+  const header = Buffer.alloc(12)
+  header.write('RIFF', 0, 'ascii')
+  header.writeUInt32LE(4 + body.length, 4)
+  header.write('WEBP', 8, 'ascii')
+  return { bytes: new Uint8Array(Buffer.concat([header, body])), strippedSegments }
+}
+
+function pdfHasActiveContentInCompressedStreams(bytes: Uint8Array, pdfActiveRe: RegExp): boolean {
+  const buf = Buffer.from(bytes)
+  const streamToken = Buffer.from('stream')
+  const endstreamToken = Buffer.from('endstream')
+  let pos = 0
+  let streamsInspected = 0
+  while (pos < buf.length && streamsInspected < 32) {
+    const startIdx = buf.indexOf(streamToken, pos)
+    if (startIdx === -1)
+      break
+    let dataStart = startIdx + streamToken.length
+    if (buf[dataStart] === 0x0D && buf[dataStart + 1] === 0x0A)
+      dataStart += 2
+    else if (buf[dataStart] === 0x0A)
+      dataStart += 1
+    else {
+      pos = dataStart
+      continue
+    }
+    const endIdx = buf.indexOf(endstreamToken, dataStart)
+    if (endIdx === -1)
+      break
+    pos = endIdx + endstreamToken.length
+    const compressed = buf.subarray(dataStart, endIdx)
+    if (compressed.length < 2 || compressed.length > 2 * 1024 * 1024)
+      continue
+    streamsInspected += 1
+    try {
+      const inflated = inflateSync(compressed, { maxOutputLength: 256 * 1024 })
+      const text = inflated.toString('latin1')
+      const decoded = text.includes('#')
+        ? text.replace(/#([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)))
+        : text
+      if (pdfActiveRe.test(decoded) || POLYGLOT_RE.some(re => re.test(text)))
+        return true
+    }
+    catch {}
+  }
+  return false
 }
 
 export function sanitizeFieldEvidenceBinary(
@@ -179,6 +298,10 @@ export function sanitizeFieldEvidenceBinary(
     }
   }
 
+  if (!polyglotDetected && detectedType === 'pdf' && pdfHasActiveContentInCompressedStreams(bytes, pdfActiveRe)) {
+    polyglotDetected = true
+  }
+
   if (polyglotDetected) {
     return {
       allowed: false,
@@ -207,9 +330,15 @@ export function sanitizeFieldEvidenceBinary(
     }
   }
 
-  const cleaned = options.stripExif !== false && detectedType === 'jpeg'
-    ? stripJpegExif(bytes)
-    : { bytes, strippedSegments: 0 }
+  let cleaned: { bytes: Uint8Array, strippedSegments: number } = { bytes, strippedSegments: 0 }
+  if (options.stripExif !== false) {
+    if (detectedType === 'jpeg')
+      cleaned = stripJpegExif(bytes)
+    else if (detectedType === 'png')
+      cleaned = stripPngMetadata(bytes)
+    else if (detectedType === 'webp')
+      cleaned = stripWebpMetadata(bytes)
+  }
 
   return {
     allowed: true,

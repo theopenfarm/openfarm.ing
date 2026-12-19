@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvSetIfAbsent } from '../sqlite-kv'
 import { recordHoldingAudit } from './holding-audit'
 import { openPrivateKeyPem, sealPrivateKeyPem } from './key-material'
 
@@ -47,11 +47,13 @@ function toB64Url(buf: Buffer): string {
 function fromB64Url(input: string): Buffer | null {
   if (!BASE64URL_RE.test(input) || input.length % 4 === 1) return null
   const padded = input.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (input.length % 4)) % 4)
-  return Buffer.from(padded, 'base64')
+  const buf = Buffer.from(padded, 'base64')
+  return toB64Url(buf) === input ? buf : null
 }
 
 function getOrCreateJwsKeyPair(farmId: number): StoredJwsKeyPair {
-  const existing = opsKvGet<StoredJwsKeyPair>(NS_JWS_KEY, `farm:${farmId}`)
+  const key = `farm:${farmId}`
+  const existing = opsKvGet<StoredJwsKeyPair>(NS_JWS_KEY, key)
   if (existing?.publicKeyPem && existing?.privateKeyPem) {
     return {
       publicKeyPem: existing.publicKeyPem,
@@ -63,11 +65,21 @@ function getOrCreateJwsKeyPair(farmId: number): StoredJwsKeyPair {
   const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString()
   const privPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
   const kid = `of-farm-${farmId}-jws-1`
-  opsKvSet(NS_JWS_KEY, `farm:${farmId}`, {
+  const inserted = opsKvSetIfAbsent(NS_JWS_KEY, key, {
     publicKeyPem: pubPem,
     privateKeyPem: sealPrivateKeyPem(NS_JWS_KEY, farmId, privPem),
     kid,
   })
+  if (!inserted) {
+    const winner = opsKvGet<StoredJwsKeyPair>(NS_JWS_KEY, key)
+    if (winner?.publicKeyPem && winner?.privateKeyPem) {
+      return {
+        publicKeyPem: winner.publicKeyPem,
+        privateKeyPem: openPrivateKeyPem(NS_JWS_KEY, farmId, winner.privateKeyPem),
+        kid: winner.kid,
+      }
+    }
+  }
   return { publicKeyPem: pubPem, privateKeyPem: privPem, kid }
 }
 

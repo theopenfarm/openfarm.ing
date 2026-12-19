@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer'
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvSetIfAbsent } from '../sqlite-kv'
 import { openPrivateKeyPem, sealPrivateKeyPem } from './key-material'
 
 /**
@@ -101,10 +101,19 @@ function slsaKeys(farmId = 0): { publicKeyPem: string, privateKeyPem: string } {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
   const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString()
   const privPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
-  opsKvSet(NS_SLSA_KEY, kvKey, {
+  const inserted = opsKvSetIfAbsent(NS_SLSA_KEY, kvKey, {
     publicKeyPem: pubPem,
     privateKeyPem: sealPrivateKeyPem(NS_SLSA_KEY, farmId, privPem),
   })
+  if (!inserted) {
+    const winner = opsKvGet<{ publicKeyPem: string, privateKeyPem: string }>(NS_SLSA_KEY, kvKey)
+    if (winner?.publicKeyPem && winner?.privateKeyPem) {
+      return {
+        publicKeyPem: winner.publicKeyPem,
+        privateKeyPem: openPrivateKeyPem(NS_SLSA_KEY, farmId, winner.privateKeyPem),
+      }
+    }
+  }
   return { publicKeyPem: pubPem, privateKeyPem: privPem }
 }
 

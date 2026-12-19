@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer'
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, randomUUID } from 'node:crypto'
 import { assertPublicOutboundUrl } from '@stacksjs/security'
 import { validateOutboundWebhookUrl } from '../integrations/webhooks'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvUpdate } from '../sqlite-kv'
 import { recordHoldingAudit } from './holding-audit'
 
 /**
@@ -27,12 +27,12 @@ function loadLeases(farmId: number): HoldingSecretLease[] {
   return opsKvGet<HoldingSecretLease[]>(NS_LEASES, String(farmId)) ?? []
 }
 
-function saveLeases(farmId: number, list: HoldingSecretLease[], nowMs = Date.now()): void {
-  // Evict expired/revoked leases first so active leases are never pushed out by stale records
+function pruneLeases(list: HoldingSecretLease[], nowMs = Date.now()): HoldingSecretLease[] {
+  // Evict expired/revoked leases first so active leases are never pushed out by stale records.
   const active = list.filter(l => !l.revoked && Date.parse(l.expiresAt) > nowMs)
   const inactive = list.filter(l => l.revoked || Date.parse(l.expiresAt) <= nowMs)
-  const retained = [...inactive.slice(-Math.max(0, 200 - active.length)), ...active.slice(-200)]
-  opsKvSet(NS_LEASES, String(farmId), retained, null)
+  const keepInactive = Math.max(0, 200 - active.length)
+  return [...(keepInactive > 0 ? inactive.slice(-keepInactive) : []), ...active.slice(-200)]
 }
 
 export function issueHoldingSecretLease(input: {
@@ -63,9 +63,15 @@ export function issueHoldingSecretLease(input: {
     expiresAt: new Date(now + ttlSec * 1000).toISOString(),
     revoked: false,
   }
-  const list = loadLeases(input.farmId)
-  list.push(lease)
-  saveLeases(input.farmId, list, now)
+  opsKvUpdate<HoldingSecretLease[], HoldingSecretLease>(
+    NS_LEASES,
+    String(input.farmId),
+    (current) => {
+      const next = pruneLeases([...(current ?? []), lease], now)
+      return { value: next, ttlSeconds: null, result: lease }
+    },
+    now,
+  )
   recordHoldingAudit(input.farmId, {
     actor: input.actor,
     action: 'security.lease_issued',
@@ -81,16 +87,24 @@ export function revokeHoldingLeasesByPrefix(farmId: number, prefix: string, acto
   if (cleanPrefix.length < 2) {
     return 0
   }
-  const list = loadLeases(farmId)
-  let revokedCount = 0
-  for (const l of list) {
-    if (!l.revoked && l.prefix.startsWith(cleanPrefix)) {
-      l.revoked = true
-      revokedCount += 1
-    }
-  }
+  const nowMs = Date.now()
+  const revokedCount = opsKvUpdate<HoldingSecretLease[], number>(
+    NS_LEASES,
+    String(farmId),
+    (current) => {
+      const list = (current ?? []).map(item => ({ ...item }))
+      let count = 0
+      for (const l of list) {
+        if (!l.revoked && l.prefix.startsWith(cleanPrefix)) {
+          l.revoked = true
+          count += 1
+        }
+      }
+      return { value: pruneLeases(list, nowMs), ttlSeconds: null, result: count }
+    },
+    nowMs,
+  )
   if (revokedCount > 0) {
-    saveLeases(farmId, list)
     recordHoldingAudit(farmId, {
       actor,
       action: 'security.leases_revoked_prefix',

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvSet, opsKvTransaction, opsKvUpdate } from '../sqlite-kv'
 import { resolveRightmostUntrustedIp } from './network-threat-guard'
 import { scrubSecretsFromObject } from './secret-scrubber'
 
@@ -73,31 +73,33 @@ export function recordHoldingAudit(
   },
 ): HoldingAuditEntry {
   const key = String(farmId)
-  const list = opsKvGet<HoldingAuditEntry[]>(AUDIT_NS, key) ?? []
-  const last = list[list.length - 1]
-  const body: Omit<HoldingAuditEntry, 'entryHash'> = {
-    seq: (last?.seq ?? 0) + 1,
-    farmId,
-    actor: input.actor.trim().slice(0, 120) || 'system',
-    action: input.action.trim().slice(0, 80),
-    target: input.target.trim().slice(0, 120),
-    outcome: input.outcome ?? 'allow',
-    ipMasked: maskClientIp(input.ip),
-    metadata: scrubSecretsFromObject(input.metadata ?? {}),
-    timestamp: new Date().toISOString(),
-    previousHash: last?.entryHash ?? 'GENESIS',
-  }
-  const entry: HoldingAuditEntry = { ...body, entryHash: hashAudit(body) }
-  const next = [...list, entry]
-  if (next.length > MAX_AUDIT) {
-    const evicted = next.splice(0, next.length - MAX_AUDIT)
-    const lastEvicted = evicted[evicted.length - 1]
-    if (lastEvicted) {
-      opsKvSet(AUDIT_CHECKPOINT_NS, key, { seq: lastEvicted.seq, entryHash: lastEvicted.entryHash }, null)
+  return opsKvTransaction(() => {
+    const list = opsKvGet<HoldingAuditEntry[]>(AUDIT_NS, key) ?? []
+    const last = list[list.length - 1]
+    const body: Omit<HoldingAuditEntry, 'entryHash'> = {
+      seq: (last?.seq ?? 0) + 1,
+      farmId,
+      actor: input.actor.trim().slice(0, 120) || 'system',
+      action: input.action.trim().slice(0, 80),
+      target: input.target.trim().slice(0, 120),
+      outcome: input.outcome ?? 'allow',
+      ipMasked: maskClientIp(input.ip),
+      metadata: scrubSecretsFromObject(input.metadata ?? {}),
+      timestamp: new Date().toISOString(),
+      previousHash: last?.entryHash ?? 'GENESIS',
     }
-  }
-  opsKvSet(AUDIT_NS, key, next, null)
-  return entry
+    const entry: HoldingAuditEntry = { ...body, entryHash: hashAudit(body) }
+    const next = [...list, entry]
+    if (next.length > MAX_AUDIT) {
+      const evicted = next.splice(0, next.length - MAX_AUDIT)
+      const lastEvicted = evicted[evicted.length - 1]
+      if (lastEvicted) {
+        opsKvSet(AUDIT_CHECKPOINT_NS, key, { seq: lastEvicted.seq, entryHash: lastEvicted.entryHash }, null)
+      }
+    }
+    opsKvSet(AUDIT_NS, key, next, null)
+    return entry
+  })
 }
 
 export function listHoldingAudit(farmId: number, limit = 40): HoldingAuditEntry[] {
@@ -189,23 +191,53 @@ export function recordCspViolationPayload(payload: unknown): StoredCspViolation[
   }
 
   if (parsed.length > 0) {
-    const existing = opsKvGet<StoredCspViolation[]>(CSP_NS, 'global') ?? []
-    const next = [...existing, ...parsed]
-    if (next.length > MAX_CSP)
-      next.splice(0, next.length - MAX_CSP)
-    opsKvSet(CSP_NS, 'global', next, 7 * 86_400)
+    opsKvUpdate<Array<StoredCspViolation & { count?: number }>, void>(
+      CSP_NS,
+      'global',
+      (existing) => {
+        const map = new Map<string, StoredCspViolation & { count: number }>()
+        for (const item of existing ?? []) {
+          const k = `${item.effectiveDirective}::${item.blockedUri}::${item.documentUri}`
+          const prev = map.get(k)
+          if (prev) {
+            prev.count += item.count ?? 1
+            if (item.receivedAt > prev.receivedAt)
+              prev.receivedAt = item.receivedAt
+          }
+          else {
+            map.set(k, { ...item, count: item.count ?? 1 })
+          }
+        }
+        for (const item of parsed) {
+          const k = `${item.effectiveDirective}::${item.blockedUri}::${item.documentUri}`
+          const prev = map.get(k)
+          if (prev) {
+            prev.count += 1
+            prev.receivedAt = item.receivedAt
+          }
+          else {
+            map.set(k, { ...item, count: 1 })
+          }
+        }
+        const deduped = [...map.values()]
+          .sort((a, b) => a.receivedAt.localeCompare(b.receivedAt))
+          .slice(-MAX_CSP)
+        return { value: deduped, ttlSeconds: 7 * 86_400, result: undefined }
+      },
+    )
   }
   return parsed
 }
 
 export function listCspViolationSummary(): Array<{ effectiveDirective: string, blockedUri: string, count: number, lastSeenAt: string }> {
-  const list = opsKvGet<StoredCspViolation[]>(CSP_NS, 'global') ?? []
+  const list = opsKvGet<Array<StoredCspViolation & { count?: number }>>(CSP_NS, 'global') ?? []
   const map = new Map<string, { effectiveDirective: string, blockedUri: string, count: number, lastSeenAt: string }>()
   for (const item of list) {
     const key = `${item.effectiveDirective}::${item.blockedUri}`
+    const weight = Number.isFinite(item.count) && (item.count ?? 0) > 0 ? Number(item.count) : 1
     const prev = map.get(key)
     if (prev) {
-      prev.count += 1
+      prev.count += weight
       if (item.receivedAt > prev.lastSeenAt)
         prev.lastSeenAt = item.receivedAt
     }
@@ -213,7 +245,7 @@ export function listCspViolationSummary(): Array<{ effectiveDirective: string, b
       map.set(key, {
         effectiveDirective: item.effectiveDirective,
         blockedUri: item.blockedUri,
-        count: 1,
+        count: weight,
         lastSeenAt: item.receivedAt,
       })
     }

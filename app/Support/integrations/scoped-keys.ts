@@ -1,5 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
+import { opsKvDelete, opsKvGet, opsKvList, opsKvSet, opsKvTransaction, opsKvUpdate } from '../sqlite-kv'
 
 /**
  * SQLite-persisted Holding-Scoped Machine API Keys (`of_live_<keyId>_<secret>`)
@@ -25,6 +25,7 @@ export interface FarmApiKeyRecord {
   farmId: number
   userId: number
   prefix: string
+  previousPrefix?: string | null
   tokenHash: string
   previousTokenHash?: string | null
   previousValidUntil?: string | null
@@ -44,8 +45,12 @@ function sha256(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex')
 }
 
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/i
+
 function digestEqual(aHex: string, bHex: string): boolean {
-  if (aHex.length !== bHex.length)
+  if (typeof aHex !== 'string' || typeof bHex !== 'string')
+    return false
+  if (!SHA256_HEX_RE.test(aHex) || !SHA256_HEX_RE.test(bHex))
     return false
   return timingSafeEqual(Buffer.from(aHex, 'hex'), Buffer.from(bHex, 'hex'))
 }
@@ -93,14 +98,16 @@ export function createFarmApiKey(input: {
     revokedAt: null,
   }
 
-  const list = loadFarmKeys(input.farmId)
-  const activeCount = list.filter(k => !k.revokedAt).length
-  if (activeCount >= MAX_ACTIVE_KEYS_PER_FARM)
-    throw new RangeError(`Maximum of ${MAX_ACTIVE_KEYS_PER_FARM} active API keys per holding reached.`)
-  list.unshift(record)
-  saveFarmKeys(input.farmId, list)
-  opsKvSet(NS_KEY_INDEX, record.prefix, input.farmId)
-  return { plaintext, record }
+  return opsKvTransaction(() => {
+    const list = loadFarmKeys(input.farmId)
+    const activeCount = list.filter(k => !k.revokedAt).length
+    if (activeCount >= MAX_ACTIVE_KEYS_PER_FARM)
+      throw new RangeError(`Maximum of ${MAX_ACTIVE_KEYS_PER_FARM} active API keys per holding reached.`)
+    list.unshift(record)
+    saveFarmKeys(input.farmId, list)
+    opsKvSet(NS_KEY_INDEX, record.prefix, input.farmId, null, now.getTime())
+    return { plaintext, record }
+  })
 }
 
 export function listFarmApiKeys(farmId: number): Array<Omit<FarmApiKeyRecord, 'tokenHash' | 'previousTokenHash'>> {
@@ -132,34 +139,44 @@ export function rotateFarmApiKey(
   graceMinutes = 60,
   now = new Date(),
 ): { ok: true, plaintext: string, prefix: string } | { ok: false, error: string } {
-  const list = loadFarmKeys(farmId)
-  const key = list.find(k => k.id === keyId && !k.revokedAt)
-  if (!key)
-    return { ok: false, error: 'Active API key not found on this holding.' }
+  return opsKvTransaction(() => {
+    const list = loadFarmKeys(farmId)
+    const key = list.find(k => k.id === keyId && !k.revokedAt)
+    if (!key)
+      return { ok: false, error: 'Active API key not found on this holding.' }
 
-  const nextId = randomBytes(4).toString('hex')
-  const secret = randomBytes(24).toString('base64url')
-  const plaintext = `of_live_${nextId}_${secret}`
+    const nextId = randomBytes(4).toString('hex')
+    const secret = randomBytes(24).toString('base64url')
+    const plaintext = `of_live_${nextId}_${secret}`
 
-  const prevPrefix = key.prefix
-  key.previousTokenHash = key.tokenHash
-  key.previousValidUntil = new Date(now.getTime() + Math.max(5, graceMinutes) * 60_000).toISOString()
-  key.prefix = `of_live_${nextId}`
-  key.tokenHash = sha256(plaintext)
-  saveFarmKeys(farmId, list)
-  opsKvSet(NS_KEY_INDEX, key.prefix, farmId)
-  opsKvSet(NS_KEY_INDEX, prevPrefix, farmId, Math.max(5, graceMinutes) * 60 + 60)
-  return { ok: true, plaintext, prefix: key.prefix }
+    const prevPrefix = key.prefix
+    if (key.previousPrefix && key.previousPrefix !== prevPrefix)
+      opsKvDelete(NS_KEY_INDEX, key.previousPrefix)
+    key.previousPrefix = prevPrefix
+    key.previousTokenHash = key.tokenHash
+    key.previousValidUntil = new Date(now.getTime() + Math.max(5, graceMinutes) * 60_000).toISOString()
+    key.prefix = `of_live_${nextId}`
+    key.tokenHash = sha256(plaintext)
+    saveFarmKeys(farmId, list)
+    opsKvSet(NS_KEY_INDEX, key.prefix, farmId, null, now.getTime())
+    opsKvSet(NS_KEY_INDEX, prevPrefix, farmId, Math.max(5, graceMinutes) * 60 + 60, now.getTime())
+    return { ok: true, plaintext, prefix: key.prefix }
+  })
 }
 
 export function revokeFarmApiKey(farmId: number, keyId: string): boolean {
-  const list = loadFarmKeys(farmId)
-  const key = list.find(k => k.id === keyId)
-  if (!key)
-    return false
-  key.revokedAt = new Date().toISOString()
-  saveFarmKeys(farmId, list)
-  return true
+  return opsKvTransaction(() => {
+    const list = loadFarmKeys(farmId)
+    const key = list.find(k => k.id === keyId)
+    if (!key)
+      return false
+    key.revokedAt = new Date().toISOString()
+    saveFarmKeys(farmId, list)
+    opsKvDelete(NS_KEY_INDEX, key.prefix)
+    if (key.previousPrefix)
+      opsKvDelete(NS_KEY_INDEX, key.previousPrefix)
+    return true
+  })
 }
 
 export function verifyFarmApiKey(
@@ -191,8 +208,14 @@ export function verifyFarmApiKey(
       const nowIso = now.toISOString()
       const lastUsedMs = key.lastUsedAt ? Date.parse(key.lastUsedAt) : 0
       if (!Number.isFinite(lastUsedMs) || now.getTime() - lastUsedMs >= 60_000) {
-        key.lastUsedAt = nowIso
-        saveFarmKeys(key.farmId, list)
+        // Atomic conditional lastUsedAt update so concurrent revocations are never overwritten.
+        opsKvUpdate<FarmApiKeyRecord[], void>(NS_KEYS, String(key.farmId), (current) => {
+          const fresh = Array.isArray(current) ? current : []
+          const target = fresh.find(k => k.id === key.id)
+          if (target && !target.revokedAt)
+            target.lastUsedAt = nowIso
+          return { value: fresh, result: undefined }
+        })
       }
       return { valid: true, farmId: key.farmId, keyId: key.id, usedPreviousKey: previous }
     }
@@ -204,7 +227,7 @@ export function verifyFarmApiKey(
   if (!prefixMatch) {
     return { valid: false, reason: 'Invalid API key format.' }
   }
-  const indexedFarmId = opsKvGet<number>(NS_KEY_INDEX, prefixMatch[1]!)
+  const indexedFarmId = opsKvGet<number>(NS_KEY_INDEX, prefixMatch[1]!, now.getTime())
   if (typeof indexedFarmId === 'number' && indexedFarmId > 0) {
     const hit = checkList(loadFarmKeys(indexedFarmId))
     if (hit)

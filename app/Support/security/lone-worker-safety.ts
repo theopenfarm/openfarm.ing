@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvList, opsKvUpdate } from '../sqlite-kv'
 import { recordHoldingAudit } from './holding-audit'
 
 /**
@@ -37,13 +37,12 @@ function loadSessions(farmId: number): LoneWorkerSession[] {
   return opsKvGet<LoneWorkerSession[]>(NS_LONE, String(farmId)) ?? []
 }
 
-function saveSessions(farmId: number, list: LoneWorkerSession[]): void {
+function pruneSessions(list: LoneWorkerSession[]): LoneWorkerSession[] {
   // Always retain active and overdue_escalated sessions ahead of closed ones during pruning so live dead-man switches cannot be evicted.
   const open = list.filter(s => s.status !== 'closed')
   const closed = list.filter(s => s.status === 'closed')
   const maxClosed = Math.max(0, 50 - open.length)
-  const retained = [...closed.slice(-maxClosed), ...open]
-  opsKvSet(NS_LONE, String(farmId), retained, null)
+  return [...(maxClosed > 0 ? closed.slice(-maxClosed) : []), ...open]
 }
 
 export function startLoneWorkerSession(input: {
@@ -82,9 +81,12 @@ export function startLoneWorkerSession(input: {
     status: 'active',
     safetyChecklistVerified: true,
   }
-  const list = loadSessions(input.farmId)
-  list.push(session)
-  saveSessions(input.farmId, list)
+  opsKvUpdate<LoneWorkerSession[], LoneWorkerSession>(
+    NS_LONE,
+    String(input.farmId),
+    (current) => ({ value: pruneSessions([...(current ?? []), session]), ttlSeconds: null, result: session }),
+    nowMs,
+  )
 
   recordHoldingAudit(input.farmId, {
     actor: session.workerId,
@@ -112,29 +114,38 @@ export function checkInLoneWorkerSession(
   workerId: string,
   nowMs = Date.now(),
 ): { ok: true, session: LoneWorkerSession } | { ok: false, error: string } {
-  const list = loadSessions(farmId)
-  const session = list.find(s => s.id === sessionId)
-  if (!session)
-    return { ok: false, error: 'Lone-worker session not found.' }
-  if (session.status === 'closed')
-    return { ok: false, error: 'Lone-worker session is already closed.' }
-  const normalizedCaller = workerId.trim().toLowerCase()
-  if (!normalizedCaller || normalizedCaller !== session.workerId.trim().toLowerCase())
-    return { ok: false, error: 'Check-in denied: lone-worker session belongs to another worker.' }
+  const result = opsKvUpdate<LoneWorkerSession[], { ok: true, session: LoneWorkerSession } | { ok: false, error: string }>(
+    NS_LONE,
+    String(farmId),
+    (current) => {
+      const list = (current ?? []).map(s => ({ ...s }))
+      const session = list.find(s => s.id === sessionId)
+      if (!session)
+        return { value: list, ttlSeconds: null, result: { ok: false, error: 'Lone-worker session not found.' } }
+      if (session.status === 'closed')
+        return { value: list, ttlSeconds: null, result: { ok: false, error: 'Lone-worker session is already closed.' } }
+      const normalizedCaller = workerId.trim().toLowerCase()
+      if (!normalizedCaller || normalizedCaller !== session.workerId.trim().toLowerCase())
+        return { value: list, ttlSeconds: null, result: { ok: false, error: 'Check-in denied: lone-worker session belongs to another worker.' } }
 
-  session.lastCheckInAt = new Date(nowMs).toISOString()
-  session.nextDueAt = new Date(nowMs + session.checkInIntervalMinutes * 60_000).toISOString()
-  session.status = 'active'
-  saveSessions(farmId, list)
+      session.lastCheckInAt = new Date(nowMs).toISOString()
+      session.nextDueAt = new Date(nowMs + session.checkInIntervalMinutes * 60_000).toISOString()
+      session.status = 'active'
+      return { value: pruneSessions(list), ttlSeconds: null, result: { ok: true, session: { ...session } } }
+    },
+    nowMs,
+  )
+  if (!result.ok)
+    return result
 
   recordHoldingAudit(farmId, {
-    actor: workerId.trim() || session.workerId,
+    actor: workerId.trim() || result.session.workerId,
     action: 'safety.lone_worker_checkin',
-    target: `${session.taskType}@${session.locationLabel}`,
+    target: `${result.session.taskType}@${result.session.locationLabel}`,
     outcome: 'allow',
-    metadata: { sessionId: session.id, nextDueAt: session.nextDueAt },
+    metadata: { sessionId: result.session.id, nextDueAt: result.session.nextDueAt },
   })
-  return { ok: true, session: { ...session } }
+  return result
 }
 
 export function closeLoneWorkerSession(
@@ -144,29 +155,44 @@ export function closeLoneWorkerSession(
   nowMs = Date.now(),
   options: { allowOwnerOverride?: boolean } = {},
 ): { ok: true, session: LoneWorkerSession } | { ok: false, error: string } {
-  const list = loadSessions(farmId)
-  const session = list.find(s => s.id === sessionId)
-  if (!session)
-    return { ok: false, error: 'Lone-worker session not found.' }
-  const normalizedCaller = workerId.trim().toLowerCase()
-  const isSessionOwner = normalizedCaller.length > 0 && normalizedCaller === session.workerId.trim().toLowerCase()
-  if (!isSessionOwner && !options.allowOwnerOverride)
-    return { ok: false, error: 'Close denied: lone-worker session belongs to another worker.' }
-  if (session.status === 'closed')
-    return { ok: true, session: { ...session } }
+  const result = opsKvUpdate<LoneWorkerSession[], { ok: true, session: LoneWorkerSession, wasOwnerOverride: boolean, changed: boolean } | { ok: false, error: string }>(
+    NS_LONE,
+    String(farmId),
+    (current) => {
+      const list = (current ?? []).map(s => ({ ...s }))
+      const session = list.find(s => s.id === sessionId)
+      if (!session)
+        return { value: list, ttlSeconds: null, result: { ok: false, error: 'Lone-worker session not found.' } }
+      const normalizedCaller = workerId.trim().toLowerCase()
+      const isSessionOwner = normalizedCaller.length > 0 && normalizedCaller === session.workerId.trim().toLowerCase()
+      if (!isSessionOwner && !options.allowOwnerOverride)
+        return { value: list, ttlSeconds: null, result: { ok: false, error: 'Close denied: lone-worker session belongs to another worker.' } }
+      if (session.status === 'closed')
+        return { value: list, ttlSeconds: null, result: { ok: true, session: { ...session }, wasOwnerOverride: false, changed: false } }
 
-  session.lastCheckInAt = new Date(nowMs).toISOString()
-  session.status = 'closed'
-  saveSessions(farmId, list)
+      session.lastCheckInAt = new Date(nowMs).toISOString()
+      session.status = 'closed'
+      return {
+        value: pruneSessions(list),
+        ttlSeconds: null,
+        result: { ok: true, session: { ...session }, wasOwnerOverride: !isSessionOwner && Boolean(options.allowOwnerOverride), changed: true },
+      }
+    },
+    nowMs,
+  )
+  if (!result.ok)
+    return result
 
-  recordHoldingAudit(farmId, {
-    actor: workerId.trim() || session.workerId,
-    action: 'safety.lone_worker_closed',
-    target: `${session.taskType}@${session.locationLabel}`,
-    outcome: 'allow',
-    metadata: { sessionId: session.id, ownerOverride: !isSessionOwner && Boolean(options.allowOwnerOverride) },
-  })
-  return { ok: true, session: { ...session } }
+  if (result.changed) {
+    recordHoldingAudit(farmId, {
+      actor: workerId.trim() || result.session.workerId,
+      action: result.wasOwnerOverride ? 'safety.lone_worker_owner_override_closed' : 'safety.lone_worker_closed',
+      target: `${result.session.taskType}@${result.session.locationLabel}`,
+      outcome: result.wasOwnerOverride ? 'warn' : 'allow',
+      metadata: { sessionId: result.session.id, ownerOverride: result.wasOwnerOverride, originalWorkerId: result.session.workerId },
+    })
+  }
+  return { ok: true, session: result.session }
 }
 
 export function evaluateLoneWorkerCheckIns(farmId: number, nowMs = Date.now()): {
@@ -174,39 +200,49 @@ export function evaluateLoneWorkerCheckIns(farmId: number, nowMs = Date.now()): 
   overdueSessions: LoneWorkerSession[]
   newlyOverdueSessions: LoneWorkerSession[]
 } {
-  const list = loadSessions(farmId)
-  const overdueSessions: LoneWorkerSession[] = []
-  const newlyOverdueSessions: LoneWorkerSession[] = []
-  let changed = false
-
-  for (const s of list) {
-    const dueMs = Date.parse(s.nextDueAt)
-    // Fail closed: treat malformed/unparseable nextDueAt timestamps as overdue immediately
-    if (s.status === 'active' && (!Number.isFinite(dueMs) || nowMs > dueMs)) {
-      s.status = 'overdue_escalated'
-      overdueSessions.push({ ...s })
-      newlyOverdueSessions.push({ ...s })
-      changed = true
-      recordHoldingAudit(farmId, {
-        actor: 'system:deadman_guard',
-        action: 'safety.lone_worker_overdue',
-        target: `${s.workerId}@${s.locationLabel}`,
-        outcome: 'deny',
-        metadata: { sessionId: s.id, taskType: s.taskType, dueAt: s.nextDueAt },
-      })
-    }
-    else if (s.status === 'overdue_escalated') {
-      overdueSessions.push({ ...s })
-    }
+  const { activeCount, overdueSessions, newlyOverdueSessions } = opsKvUpdate<
+    LoneWorkerSession[],
+    { activeCount: number, overdueSessions: LoneWorkerSession[], newlyOverdueSessions: LoneWorkerSession[] }
+  >(
+    NS_LONE,
+    String(farmId),
+    (current) => {
+      const list = (current ?? []).map(s => ({ ...s }))
+      const overdue: LoneWorkerSession[] = []
+      const newlyOverdue: LoneWorkerSession[] = []
+      for (const s of list) {
+        const dueMs = Date.parse(s.nextDueAt)
+        if (s.status === 'active' && (!Number.isFinite(dueMs) || nowMs > dueMs)) {
+          s.status = 'overdue_escalated'
+          overdue.push({ ...s })
+          newlyOverdue.push({ ...s })
+        }
+        else if (s.status === 'overdue_escalated') {
+          overdue.push({ ...s })
+        }
+      }
+      return {
+        value: pruneSessions(list),
+        ttlSeconds: null,
+        result: {
+          activeCount: list.filter(s => s.status === 'active').length,
+          overdueSessions: overdue,
+          newlyOverdueSessions: newlyOverdue,
+        },
+      }
+    },
+    nowMs,
+  )
+  for (const s of newlyOverdueSessions) {
+    recordHoldingAudit(farmId, {
+      actor: 'system:deadman_guard',
+      action: 'safety.lone_worker_overdue',
+      target: `${s.workerId}@${s.locationLabel}`,
+      outcome: 'deny',
+      metadata: { sessionId: s.id, taskType: s.taskType, dueAt: s.nextDueAt },
+    })
   }
-  if (changed)
-    saveSessions(farmId, list)
-
-  return {
-    activeCount: list.filter(s => s.status === 'active').length,
-    overdueSessions,
-    newlyOverdueSessions,
-  }
+  return { activeCount, overdueSessions, newlyOverdueSessions }
 }
 
 export function evaluateAgriculturalLaborSafety(input: {

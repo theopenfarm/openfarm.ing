@@ -197,6 +197,53 @@ export function verifySecurityEvidenceManifest(
   return true
 }
 
+const STRICT_TS_RE = /^\d{10,13}$/
+const STRICT_SIG_RE = /^(?:sha256=)?([0-9a-f]{64})$/i
+
+export interface SensorIngestVerification {
+  valid: boolean
+  ts?: number
+  sigHex?: string
+}
+
+/** Verify incoming HMAC-SHA256 webhook/edge-sensor signatures and return canonical normalized values for replay protection. */
+export function verifySensorIngestSignatureDetailed(input: {
+  secret: string
+  timestampHeader: string | null
+  signatureHeader: string | null
+  rawBody: string
+  now?: Date
+  maxSkewSeconds?: number
+}): SensorIngestVerification {
+  if (!input.secret || !input.timestampHeader || !input.signatureHeader)
+    return { valid: false }
+  const tsRaw = input.timestampHeader.trim()
+  if (!STRICT_TS_RE.test(tsRaw))
+    return { valid: false }
+  const parsedTs = Number.parseInt(tsRaw, 10)
+  // Support 10-digit Unix seconds or 13-digit Unix milliseconds, normalizing to integer seconds.
+  const ts = tsRaw.length === 13 ? Math.floor(parsedTs / 1000) : parsedTs
+  if (!Number.isSafeInteger(ts))
+    return { valid: false }
+
+  const sigMatch = STRICT_SIG_RE.exec(input.signatureHeader.trim())
+  if (!sigMatch)
+    return { valid: false }
+  const sigHex = sigMatch[1]!.toLowerCase()
+
+  const nowSec = Math.floor((input.now ?? new Date()).getTime() / 1000)
+  const maxSkew = input.maxSkewSeconds ?? 300
+  if (Math.abs(nowSec - ts) > maxSkew)
+    return { valid: false }
+
+  const expected = createHmac('sha256', input.secret).update(`${ts}.${input.rawBody}`, 'utf8').digest('hex')
+  const a = Buffer.from(sigHex, 'utf8')
+  const b = Buffer.from(expected, 'utf8')
+  if (a.length !== b.length || !timingSafeEqual(a, b))
+    return { valid: false }
+  return { valid: true, ts, sigHex }
+}
+
 /** Verify incoming HMAC-SHA256 webhook/edge-sensor signatures with replay-window check. */
 export function verifySensorIngestSignature(input: {
   secret: string
@@ -206,18 +253,5 @@ export function verifySensorIngestSignature(input: {
   now?: Date
   maxSkewSeconds?: number
 }): boolean {
-  if (!input.secret || !input.timestampHeader || !input.signatureHeader)
-    return false
-  const ts = Number(input.timestampHeader)
-  if (!Number.isFinite(ts))
-    return false
-  const nowSec = Math.floor((input.now ?? new Date()).getTime() / 1000)
-  const maxSkew = input.maxSkewSeconds ?? 300
-  if (Math.abs(nowSec - ts) > maxSkew)
-    return false
-  const expected = createHmac('sha256', input.secret).update(`${ts}.${input.rawBody}`, 'utf8').digest('hex')
-  const provided = input.signatureHeader.replace(/^sha256=/i, '').trim().toLowerCase()
-  const a = Buffer.from(provided, 'utf8')
-  const b = Buffer.from(expected, 'utf8')
-  return a.length === b.length && timingSafeEqual(a, b)
+  return verifySensorIngestSignatureDetailed(input).valid
 }

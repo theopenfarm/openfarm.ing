@@ -1,5 +1,5 @@
 import type { AgentHandler } from '@stacksjs/desktop-build'
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -129,6 +129,17 @@ export function defaultScanRoots(): string[] {
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
 const MAX_ENV_FILE_BYTES = 64 * 1024
+const ALLOWED_DESKTOP_ORIGINS = new Set([
+  'craft://openfarm.ing',
+  'craft://openfarming',
+  'craft://localhost',
+  'tauri://localhost',
+  'app://openfarm.ing',
+  'app://openfarming',
+])
+export function desktopAgentToken(): string {
+  return (process.env.OPENFARM_DESKTOP_AGENT_TOKEN || '').trim()
+}
 
 function isWithinDirectory(candidate: string, parent: string): boolean {
   const rel = relative(parent, candidate)
@@ -164,24 +175,22 @@ function isAllowedLocalRequest(request: Request): boolean {
       return false
   }
 
-  const requiredToken = (process.env.OPENFARM_DESKTOP_AGENT_TOKEN || '').trim()
+  const requiredToken = desktopAgentToken()
   const auth = request.headers.get('authorization') || ''
-  if (requiredToken && !constantTimeMatch(auth, `Bearer ${requiredToken}`))
+  if (requiredToken && url.pathname !== '/__desktop/health' && !constantTimeMatch(auth, `Bearer ${requiredToken}`))
     return false
 
   const origin = request.headers.get('origin')?.trim()
   if (origin) {
     if (origin === 'null')
       return false
-    if (origin.startsWith('craft://') || origin.startsWith('tauri://') || origin.startsWith('app://'))
+    if (ALLOWED_DESKTOP_ORIGINS.has(origin.toLowerCase()))
       return true
     try {
       const parsed = new URL(origin)
       if (!LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase()))
         return false
-      // Browser tabs on arbitrary localhost ports must match the agent origin (same host+port)
-      // or present the configured bearer token so foreign local dev servers cannot scrape API tokens.
-      if (parsed.origin !== url.origin && !requiredToken)
+      if (parsed.origin !== url.origin)
         return false
       return true
     }
@@ -258,8 +267,13 @@ function stacksRegistryPath(): string {
 }
 
 function writePrivateJson(filePath: string, data: unknown): void {
-  mkdirSync(dirname(filePath), { recursive: true })
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`
+  const dir = dirname(filePath)
+  mkdirSync(dir, { recursive: true, mode: 0o700 })
+  try {
+    chmodSync(dir, 0o700)
+  }
+  catch {}
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${randomBytes(6).toString('hex')}.tmp`
   writeFileSync(tmpPath, `${JSON.stringify(data, null, 2)}\n`, { mode: 0o600 })
   try {
     chmodSync(tmpPath, 0o600)
@@ -390,7 +404,7 @@ function buildSnapshot(spec: OpenFarmDiscoverySpec): DiscoverySnapshot {
   const byId = new Map<string, DiscoveredFarmProfile>()
 
   // Always include the default Open Farming cloud workspace so first launch works out of the box.
-  const defaultId = makeProfileId(spec.service, spec.defaultUrl, 'openfarm-ing', spec.defaultName)
+  const defaultId = makeProfileId(spec.service, spec.defaultUrl, 'default', 'default')
   byId.set(defaultId, {
     id: defaultId,
     name: spec.defaultName,
@@ -433,6 +447,12 @@ function buildSnapshot(spec: OpenFarmDiscoverySpec): DiscoverySnapshot {
 
 export function createNativeDesktopAgentHandler(spec: OpenFarmDiscoverySpec): AgentHandler {
   let cached: DiscoverySnapshot | null = null
+  let writeQueue: Promise<unknown> = Promise.resolve()
+  const withWriteMutex = <T>(fn: () => T | Promise<T>): Promise<T> => {
+    const next = writeQueue.then(fn, fn)
+    writeQueue = next.catch(() => {})
+    return next
+  }
   const current = (force = false): DiscoverySnapshot => {
     if (!cached || force)
       cached = buildSnapshot(spec)
@@ -457,10 +477,12 @@ export function createNativeDesktopAgentHandler(spec: OpenFarmDiscoverySpec): Ag
 
     if (pathname === '/__desktop/local-projects/select' && request.method === 'POST') {
       const body = await request.json().catch(() => ({})) as { id?: string }
-      const saved = readSavedProfiles()
-      saved.activeId = String(body.id ?? '').trim() || null
-      writePrivateJson(profilesFile(), saved)
-      return Response.json({ ok: true, snapshot: current(true) })
+      return await withWriteMutex(() => {
+        const saved = readSavedProfiles()
+        saved.activeId = String(body.id ?? '').trim() || null
+        writePrivateJson(profilesFile(), saved)
+        return Response.json({ ok: true, snapshot: current(true) })
+      })
     }
 
     if (pathname === '/__desktop/local-projects/save' && request.method === 'POST') {
@@ -481,30 +503,34 @@ export function createNativeDesktopAgentHandler(spec: OpenFarmDiscoverySpec): Ag
       const farm = String(body.farm ?? '').trim()
       const name = String(body.name ?? '').trim() || farm || host.replace(/^https?:\/\//, '')
       const id = makeProfileId(spec.service, host, farm, name)
-      const saved = readSavedProfiles()
-      const next = {
-        id,
-        name,
-        url: host,
-        token: String(body.token ?? '').trim(),
-        ...(farm ? { farm } : {}),
-        ...(body.localPath ? { localPath: String(body.localPath).trim() } : {}),
-        updatedAt: new Date().toISOString(),
-      }
-      saved.profiles = [...saved.profiles.filter(p => p.id !== id), next]
-      saved.activeId = id
-      writePrivateJson(profilesFile(), saved)
-      return Response.json({ ok: true, profile: next, snapshot: current(true) })
+      return await withWriteMutex(() => {
+        const saved = readSavedProfiles()
+        const next = {
+          id,
+          name,
+          url: host,
+          token: String(body.token ?? '').trim(),
+          ...(farm ? { farm } : {}),
+          ...(body.localPath ? { localPath: String(body.localPath).trim() } : {}),
+          updatedAt: new Date().toISOString(),
+        }
+        saved.profiles = [...saved.profiles.filter(p => p.id !== id), next]
+        saved.activeId = id
+        writePrivateJson(profilesFile(), saved)
+        return Response.json({ ok: true, profile: next, snapshot: current(true) })
+      })
     }
 
     if (pathname === '/__desktop/local-projects' && request.method === 'DELETE') {
       const id = url.searchParams.get('id') || ''
-      const saved = readSavedProfiles()
-      saved.profiles = saved.profiles.filter(p => p.id !== id)
-      if (saved.activeId === id)
-        saved.activeId = null
-      writePrivateJson(profilesFile(), saved)
-      return Response.json({ ok: true, snapshot: current(true) })
+      return await withWriteMutex(() => {
+        const saved = readSavedProfiles()
+        saved.profiles = saved.profiles.filter(p => p.id !== id)
+        if (saved.activeId === id)
+          saved.activeId = null
+        writePrivateJson(profilesFile(), saved)
+        return Response.json({ ok: true, snapshot: current(true) })
+      })
     }
 
     if (pathname === '/__desktop/settings' && request.method === 'POST') {
@@ -514,7 +540,6 @@ export function createNativeDesktopAgentHandler(spec: OpenFarmDiscoverySpec): Ag
         refreshIntervalSec?: number
         resetRoots?: boolean
       }
-      const prev = readSettings()
       if (Array.isArray(body.scanRoots)) {
         const home = resolve(homedir())
         const outsideHome = body.scanRoots.some((r) => {
@@ -524,17 +549,20 @@ export function createNativeDesktopAgentHandler(spec: OpenFarmDiscoverySpec): Ag
         if (outsideHome)
           return Response.json({ ok: false, message: 'Scan roots must stay within the user home directory.' }, { status: 400 })
       }
-      const next: DesktopSettingsState = {
-        autoScan: typeof body.autoScan === 'boolean' ? body.autoScan : prev.autoScan,
-        scanRoots: body.resetRoots
-          ? defaultScanRoots()
-          : (Array.isArray(body.scanRoots) && body.scanRoots.length > 0 ? body.scanRoots.map(String) : prev.scanRoots),
-        refreshIntervalSec: typeof body.refreshIntervalSec === 'number' && body.refreshIntervalSec >= 0
-          ? body.refreshIntervalSec
-          : prev.refreshIntervalSec,
-      }
-      writePrivateJson(settingsFile(), next)
-      return Response.json({ ok: true, snapshot: current(true) })
+      return await withWriteMutex(() => {
+        const prev = readSettings()
+        const next: DesktopSettingsState = {
+          autoScan: typeof body.autoScan === 'boolean' ? body.autoScan : prev.autoScan,
+          scanRoots: body.resetRoots
+            ? defaultScanRoots()
+            : (Array.isArray(body.scanRoots) && body.scanRoots.length > 0 ? body.scanRoots.map(String) : prev.scanRoots),
+          refreshIntervalSec: typeof body.refreshIntervalSec === 'number' && body.refreshIntervalSec >= 0
+            ? body.refreshIntervalSec
+            : prev.refreshIntervalSec,
+        }
+        writePrivateJson(settingsFile(), next)
+        return Response.json({ ok: true, snapshot: current(true) })
+      })
     }
 
     return Response.json({ ok: false, message: 'Not found' }, { status: 404 })

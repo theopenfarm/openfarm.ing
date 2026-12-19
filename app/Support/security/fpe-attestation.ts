@@ -45,7 +45,8 @@ const UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const LOWER = 'abcdefghijklmnopqrstuvwxyz'
 const MAX_IDENTIFIER_LEN = 128
 const MAX_ALLOWED_MEASUREMENTS = 64
-const MEASUREMENT_HEX_RE = /^[0-9a-f]{8,128}$/i
+// Require full cryptographic digest lengths (SHA-256 = 64 hex, SHA-384 = 96 hex, SHA-512 = 128 hex).
+const MEASUREMENT_HEX_RE = /^(?:[0-9a-f]{64}|[0-9a-f]{96}|[0-9a-f]{128})$/i
 const NS_ATTESTATION_POLICY = 'holding_attestation_policy'
 
 function deriveFpeKey(farmId: number): Buffer {
@@ -176,8 +177,14 @@ function compareSemver(a: ParsedSemver, b: ParsedSemver): number {
 }
 
 export function setHoldingAttestationPolicy(farmId: number, policy: HoldingAttestationPolicy, actor = 'holding-admin'): HoldingAttestationPolicy {
+  const minVerRaw = String(policy.minFirmwareVersion ?? '2.4.0').trim()
+  const parsedMin = parseSemver(minVerRaw)
+  if (!parsedMin) {
+    throw new RangeError(`Invalid minFirmwareVersion "${minVerRaw}"; expected strict SemVer (e.g. 2.4.0).`)
+  }
+  const previous = getHoldingAttestationPolicy(farmId)
   const sanitized: HoldingAttestationPolicy = {
-    minFirmwareVersion: String(policy.minFirmwareVersion ?? '2.4.0').trim(),
+    minFirmwareVersion: minVerRaw,
     allowedMeasurementsSha256: (Array.isArray(policy.allowedMeasurementsSha256) ? policy.allowedMeasurementsSha256 : [])
       .map(s => String(s).trim().toLowerCase())
       .filter(s => MEASUREMENT_HEX_RE.test(s))
@@ -188,13 +195,24 @@ export function setHoldingAttestationPolicy(farmId: number, policy: HoldingAttes
       ? Math.max(10_000, Math.min(86_400_000, Math.floor(policy.maxAttestationAgeMs)))
       : 300_000,
   }
+  const prevParsed = previous ? parseSemver(previous.minFirmwareVersion) : null
+  const relaxed = Boolean(
+    !sanitized.requireSecureBoot
+    || !sanitized.requireDebugPortLocked
+    || (prevParsed && compareSemver(parsedMin, prevParsed) < 0),
+  )
   opsKvSet(NS_ATTESTATION_POLICY, `farm:${farmId}`, sanitized)
   recordHoldingAudit(farmId, {
     actor,
-    action: 'security.device_attestation.policy_update',
+    action: relaxed ? 'security.device_attestation.policy_relaxed' : 'security.device_attestation.policy_update',
     target: `farm:${farmId}`,
-    outcome: 'allow',
-    metadata: { minFirmwareVersion: sanitized.minFirmwareVersion, measurementCount: sanitized.allowedMeasurementsSha256.length },
+    outcome: relaxed ? 'warn' : 'allow',
+    metadata: {
+      minFirmwareVersion: sanitized.minFirmwareVersion,
+      measurementCount: sanitized.allowedMeasurementsSha256.length,
+      requireSecureBoot: sanitized.requireSecureBoot,
+      requireDebugPortLocked: sanitized.requireDebugPortLocked,
+    },
   })
   return sanitized
 }

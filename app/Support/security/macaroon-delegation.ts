@@ -79,13 +79,21 @@ export function mintHoldingMacaroon(input: {
   rootKey?: Buffer
   expiresInMs?: number
 }): HoldingMacaroon {
+  const derivedRoot = !input.rootKey
   const rootKey = input.rootKey ?? resolveHoldingMacaroonRootKey(input.farmId)
   const location = 'openfarm.ing'
   const cleanSubject = String(input.subject ?? 'contractor').replace(/[^a-z0-9_-]/gi, '').slice(0, 32) || 'contractor'
   const identifier = `ofm_${input.farmId}_${cleanSubject}_${randomBytes(6).toString('hex')}`
-  let sig = hmacHex(rootKey, canonicalRootPreimage(location, identifier))
+  let sig: string
   const caveats: string[] = [`farm=${input.farmId}`]
-  sig = hmacHex(sig, caveats[0]!)
+  try {
+    sig = hmacHex(rootKey, canonicalRootPreimage(location, identifier))
+    sig = hmacHex(sig, caveats[0]!)
+  }
+  finally {
+    if (derivedRoot)
+      rootKey.fill(0)
+  }
 
   const rawCaveats = Array.isArray(input.caveats) ? input.caveats : []
   const nowMs = Date.now()
@@ -176,7 +184,7 @@ function evaluateStandardCaveat(caveat: string, ctx: MacaroonVerificationContext
     if (!Number.isSafeInteger(expected) || expected <= 0) {
       return { ok: false, reason: 'Invalid farm caveat value' }
     }
-    if (ctx.farmId !== undefined && expected !== ctx.farmId) {
+    if (ctx.farmId === undefined || expected !== ctx.farmId) {
       return { ok: false, reason: `Farm scope mismatch (token restricted to farm ${expected})` }
     }
     return { ok: true }
@@ -234,6 +242,14 @@ export function verifyHoldingMacaroon(
     }
   }
 
+  if (token.location !== 'openfarm.ing') {
+    return {
+      valid: false,
+      reason: 'Macaroon location mismatch (expected openfarm.ing)',
+      caveatCount: token.caveats.length,
+    }
+  }
+
   if (ctx.farmId !== undefined && token.farmId !== ctx.farmId) {
     return {
       valid: false,
@@ -250,8 +266,16 @@ export function verifyHoldingMacaroon(
     }
   }
 
+  const derivedRoot = !rootKeyOverride
   const rootKey = rootKeyOverride ?? resolveHoldingMacaroonRootKey(token.farmId)
-  let expectedSig = hmacHex(rootKey, canonicalRootPreimage(token.location, token.identifier))
+  let expectedSig: string
+  try {
+    expectedSig = hmacHex(rootKey, canonicalRootPreimage(token.location, token.identifier))
+  }
+  finally {
+    if (derivedRoot)
+      rootKey.fill(0)
+  }
   let hasFarmCaveat = false
   let hasExpiryCaveat = false
 
@@ -294,8 +318,9 @@ export function verifyHoldingMacaroon(
     }
   }
 
+  const effectiveCtx: MacaroonVerificationContext = { ...ctx, farmId: ctx.farmId ?? token.farmId }
   for (const caveat of token.caveats) {
-    const check = evaluateStandardCaveat(caveat, ctx)
+    const check = evaluateStandardCaveat(caveat, effectiveCtx)
     if (!check.ok) {
       return {
         valid: false,

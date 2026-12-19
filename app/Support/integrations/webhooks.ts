@@ -5,7 +5,7 @@ import { fetchPublicUrl } from '@stacksjs/security'
 import { recordHoldingAudit } from '../security/holding-audit'
 import { requireAppKeyMaterial } from '../security/key-material'
 import { scrubSecretsFromObject } from '../security/secret-scrubber'
-import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvList, opsKvSet, opsKvUpdate } from '../sqlite-kv'
 
 /**
  * SQLite-persisted Holding-Scoped Outbound Webhook Registry, Delivery Ledger,
@@ -18,6 +18,7 @@ export const WEBHOOK_EVENT_TYPES = [
   'incident.escalated',
   'emergency.halt',
   'security.mode_changed',
+  'perimeter.zone_updated',
   'flight.completed',
   'prescription.ready',
   'herd_move.aborted',
@@ -141,7 +142,9 @@ function isBlockedIpv4Uint32(n: number): boolean {
   if (a === 169 && b === 254) return true // Link-local / IMDS
   if (a === 172 && b >= 16 && b <= 31) return true
   if (a === 192 && b === 168) return true
+  if (a === 192 && b === 0 && c === 0) return true // IANA IPv4 Special Purpose 192.0.0.0/24
   if (a === 192 && b === 0 && c === 2) return true // RFC 5737 TEST-NET-1
+  if (a === 192 && b === 88 && c === 99) return true // 6to4 Relay Anycast 192.88.99.0/24
   if (a === 198 && (b === 18 || b === 19)) return true // Benchmark 198.18.0.0/15
   if (a === 198 && b === 51 && c === 100) return true // RFC 5737 TEST-NET-2
   if (a === 203 && b === 0 && c === 113) return true // RFC 5737 TEST-NET-3
@@ -369,10 +372,6 @@ export function registerHoldingWebhook(input: {
   if (!check.safe)
     return { ok: false, error: check.reason || 'Invalid webhook URL.' }
 
-  const list = loadSubs(input.farmId)
-  if (list.length >= 12)
-    return { ok: false, error: 'Maximum of 12 outbound webhooks per holding reached.' }
-
   const secret = `whsec_${randomBytes(24).toString('hex')}`
   const events = [...new Set(input.events.map(e => e.trim()).filter(e => ALLOWED_WEBHOOK_EVENTS.has(e)))].slice(0, 16)
   const sub: HoldingWebhookSubscription = {
@@ -390,49 +389,74 @@ export function registerHoldingWebhook(input: {
     createdAt: new Date().toISOString(),
     lastDeliveredAt: null,
   }
-  list.push(sub)
-  saveSubs(input.farmId, list)
-  recordHoldingAudit(input.farmId, {
-    actor: `holding:${input.farmId}`,
-    action: 'webhook.created',
-    target: sub.id,
-    outcome: 'allow',
-    metadata: { label: sub.label, events: sub.events },
-  })
-  return { ok: true, subscription: sub, secret }
+  const res = opsKvUpdate<HoldingWebhookSubscription[], { ok: true, subscription: HoldingWebhookSubscription, secret: string } | { ok: false, error: string }>(
+    NS_SUBS,
+    String(input.farmId),
+    (current) => {
+      const list = Array.isArray(current) ? [...current] : []
+      if (list.length >= 12)
+        return { value: list, result: { ok: false, error: 'Maximum of 12 outbound webhooks per holding reached.' } }
+      list.push(sub)
+      return { value: list, result: { ok: true, subscription: sub, secret } }
+    },
+  )
+  if (res.ok) {
+    recordHoldingAudit(input.farmId, {
+      actor: `holding:${input.farmId}`,
+      action: 'webhook.created',
+      target: sub.id,
+      outcome: 'allow',
+      metadata: { label: sub.label, events: sub.events },
+    })
+  }
+  return res
 }
 
 export function rotateHoldingWebhookSecret(farmId: number, subscriptionId: string): { ok: true, secret: string } | { ok: false, error: string } {
-  const list = loadSubs(farmId)
-  const sub = list.find(item => item.id === subscriptionId)
-  if (!sub)
-    return { ok: false, error: 'Webhook subscription not found on this holding.' }
-  sub.previousSecret = sub.secret
-  sub.previousSecretExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
-  sub.secret = `whsec_${randomBytes(24).toString('hex')}`
-  saveSubs(farmId, list)
-  recordHoldingAudit(farmId, {
-    actor: `holding:${farmId}`,
-    action: 'webhook.secret_rotated',
-    target: sub.id,
-    outcome: 'allow',
-  })
-  return { ok: true, secret: sub.secret }
+  const res = opsKvUpdate<HoldingWebhookSubscription[], { ok: true, secret: string } | { ok: false, error: string }>(
+    NS_SUBS,
+    String(farmId),
+    (current) => {
+      const list = Array.isArray(current) ? [...current] : []
+      const sub = list.find(item => item.id === subscriptionId)
+      if (!sub)
+        return { value: list, result: { ok: false, error: 'Webhook subscription not found on this holding.' } }
+      sub.previousSecret = sub.secret
+      sub.previousSecretExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
+      sub.secret = `whsec_${randomBytes(24).toString('hex')}`
+      return { value: list, result: { ok: true, secret: sub.secret } }
+    },
+  )
+  if (res.ok) {
+    recordHoldingAudit(farmId, {
+      actor: `holding:${farmId}`,
+      action: 'webhook.secret_rotated',
+      target: subscriptionId,
+      outcome: 'allow',
+    })
+  }
+  return res
 }
 
 export function deleteHoldingWebhook(farmId: number, subscriptionId: string): boolean {
-  const list = loadSubs(farmId)
-  const next = list.filter(item => item.id !== subscriptionId)
-  if (next.length === list.length)
-    return false
-  saveSubs(farmId, next)
-  recordHoldingAudit(farmId, {
-    actor: `holding:${farmId}`,
-    action: 'webhook.deleted',
-    target: subscriptionId,
-    outcome: 'allow',
-  })
-  return true
+  const deleted = opsKvUpdate<HoldingWebhookSubscription[], boolean>(
+    NS_SUBS,
+    String(farmId),
+    (current) => {
+      const list = Array.isArray(current) ? current : []
+      const next = list.filter(item => item.id !== subscriptionId)
+      return { value: next, result: next.length !== list.length }
+    },
+  )
+  if (deleted) {
+    recordHoldingAudit(farmId, {
+      actor: `holding:${farmId}`,
+      action: 'webhook.deleted',
+      target: subscriptionId,
+      outcome: 'allow',
+    })
+  }
+  return deleted
 }
 
 export function buildSignedHoldingWebhook(
@@ -468,6 +492,20 @@ export function buildSignedHoldingWebhook(
     `"@signature-params": ${sigParams}`,
   ].join('\n')
   const rfc9421Mac = createHmac('sha256', sub.secret).update(signatureBase, 'utf8').digest('base64')
+  const sigInputParts = [`sig1=${sigParams}`]
+  const sigHeaderParts = [`sig1=:${rfc9421Mac}:`]
+  if (sub.previousSecret && prevGraceOk) {
+    const prevParams = `("@method" "@path" "content-digest");created=${timestamp};expires=${expires};keyid="openfarming-v1-prev";alg="hmac-sha256"`
+    const prevBase = [
+      '"@method": POST',
+      `"@path": ${parsedUrl.pathname || '/'}`,
+      `"content-digest": ${contentDigest}`,
+      `"@signature-params": ${prevParams}`,
+    ].join('\n')
+    const prevMac = createHmac('sha256', sub.previousSecret).update(prevBase, 'utf8').digest('base64')
+    sigInputParts.push(`sig1_prev=${prevParams}`)
+    sigHeaderParts.push(`sig1_prev=:${prevMac}:`)
+  }
 
   return {
     safe: true,
@@ -479,10 +517,16 @@ export function buildSignedHoldingWebhook(
       'X-OpenFarming-Timestamp': String(timestamp),
       'X-OpenFarming-Signature': sigs.join(','),
       'Content-Digest': contentDigest,
-      'Signature-Input': `sig1=${sigParams}`,
-      'Signature': `sig1=:${rfc9421Mac}:`,
+      'Signature-Input': sigInputParts.join(', '),
+      'Signature': sigHeaderParts.join(', '),
     },
   }
+}
+
+function redactIpLiterals(msg: string): string {
+  return msg
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[redacted-ip]')
+    .replace(/\[?(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{0,4}\]?|::1\b|::ffff:[0-9a-fA-F:.]+/gi, '[redacted-ip]')
 }
 
 export async function dispatchHoldingWebhookEvent(
@@ -500,7 +544,7 @@ export async function dispatchHoldingWebhookEvent(
   const receipts: WebhookDeliveryReceipt[] = []
   const updates = new Map<string, { ok: boolean, deliveredAt: string }>()
 
-  for (const sub of subs) {
+  const deliverOne = async (sub: HoldingWebhookSubscription): Promise<WebhookDeliveryReceipt> => {
     const signed = buildSignedHoldingWebhook(sub, event, payload)
     let ok = false
     let status = 0
@@ -530,7 +574,7 @@ export async function dispatchHoldingWebhookEvent(
           error = `HTTP ${res.status}`
       }
       catch (err) {
-        error = err instanceof Error ? err.message : 'Network error'
+        error = redactIpLiterals(err instanceof Error ? err.message : 'Network error')
       }
       finally {
         clearTimeout(timer)
@@ -551,8 +595,7 @@ export async function dispatchHoldingWebhookEvent(
       }
       catch (err) {
         const msg = err instanceof Error ? err.message : 'Webhook delivery blocked'
-        // Redact any raw IP literals from error responses
-        error = msg.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, '[redacted-ip]')
+        error = redactIpLiterals(msg)
       }
     }
 
@@ -564,7 +607,7 @@ export async function dispatchHoldingWebhookEvent(
 
     const projectedFailures = ok ? 0 : sub.consecutiveFailures + 1
     const willAutoPause = !ok && projectedFailures >= 5
-    const receipt: WebhookDeliveryReceipt = {
+    return {
       id: `dlv_${randomBytes(5).toString('hex')}`,
       subscriptionId: sub.id,
       farmId,
@@ -576,34 +619,48 @@ export async function dispatchHoldingWebhookEvent(
       ...(error ? { error } : {}),
       deliveredAt,
     }
-    receipts.push(receipt)
   }
 
-  // Re-read fresh subscriptions & receipt history after async I/O to avoid clobbering concurrent mutations.
+  // Bounded parallel fanout (concurrency 4) so multiple slow webhooks never stall requests sequentially for up to 48s.
+  const CONCURRENCY = 4
+  for (let i = 0; i < subs.length; i += CONCURRENCY) {
+    const chunk = subs.slice(i, i + CONCURRENCY)
+    const settled = await Promise.allSettled(chunk.map(deliverOne))
+    for (const item of settled) {
+      if (item.status === 'fulfilled')
+        receipts.push(item.value)
+    }
+  }
+
+  // Atomic SQLite KV updates after async I/O so concurrent rotations/deletions are never clobbered.
   if (updates.size > 0) {
-    const freshSubs = loadSubs(farmId)
-    for (const sub of freshSubs) {
-      const outcome = updates.get(sub.id)
-      if (!outcome) continue
-      if (outcome.ok) {
-        sub.consecutiveFailures = 0
-        sub.pausedReason = null
-        sub.lastDeliveredAt = outcome.deliveredAt
-      }
-      else {
-        sub.consecutiveFailures += 1
-        if (sub.consecutiveFailures >= 5) {
-          sub.active = false
-          sub.pausedReason = `Auto-paused after ${sub.consecutiveFailures} consecutive failures.`
+    opsKvUpdate<HoldingWebhookSubscription[], void>(NS_SUBS, String(farmId), (current) => {
+      const freshSubs = Array.isArray(current) ? [...current] : []
+      for (const sub of freshSubs) {
+        const outcome = updates.get(sub.id)
+        if (!outcome) continue
+        if (outcome.ok) {
+          sub.consecutiveFailures = 0
+          sub.pausedReason = null
+          sub.lastDeliveredAt = outcome.deliveredAt
+        }
+        else {
+          sub.consecutiveFailures += 1
+          if (sub.consecutiveFailures >= 5) {
+            sub.active = false
+            sub.pausedReason = `Auto-paused after ${sub.consecutiveFailures} consecutive failures.`
+          }
         }
       }
-    }
-    saveSubs(farmId, freshSubs)
+      return { value: freshSubs, result: undefined }
+    })
   }
 
   if (receipts.length > 0) {
-    const freshHistory = listWebhookReceiptsForFarm(farmId)
-    opsKvSet(NS_RECEIPTS, String(farmId), [...receipts.slice().reverse(), ...freshHistory].slice(0, 50))
+    opsKvUpdate<WebhookDeliveryReceipt[], void>(NS_RECEIPTS, String(farmId), (current) => {
+      const freshHistory = Array.isArray(current) ? current : []
+      return { value: [...receipts.slice().reverse(), ...freshHistory].slice(0, 50), result: undefined }
+    })
   }
   return receipts
 }

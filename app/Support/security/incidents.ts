@@ -4,7 +4,7 @@ import type { SecurityMode } from './modes'
 import { randomUUID } from 'node:crypto'
 import { db } from '@stacksjs/database'
 import { dispatch } from '@stacksjs/events'
-import { validateOutboundWebhookUrl } from '../integrations/webhooks'
+import { validateOutboundWebhookDns, validateOutboundWebhookUrl } from '../integrations/webhooks'
 import { log } from '@stacksjs/logging'
 import AuthorizedPresence from '../../Models/AuthorizedPresence'
 import FarmCapability from '../../Models/FarmCapability'
@@ -736,6 +736,9 @@ export async function updateSecurityPermit(
     const check = validateOutboundWebhookUrl(webhook)
     if (!check.safe)
       return { ok: false as const, status: 422, error: check.reason ?? 'Control-room webhook URL is invalid.' }
+    const dnsCheck = await validateOutboundWebhookDns(webhook)
+    if (!dnsCheck.safe)
+      return { ok: false as const, status: 422, error: dnsCheck.reason ?? 'Control-room webhook URL failed DNS safety verification.' }
   }
 
   const existing = await SecurityPermit.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as any

@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvUpdate } from '../sqlite-kv'
 import { recordHoldingAudit } from './holding-audit'
 import { canonicalJson } from './privacy'
 
@@ -18,27 +18,23 @@ export interface StoredCommitment {
   committedAt: string
   revealedAt: string | null
   revealedValid: boolean | null
+  failedAttempts?: number
 }
 
 const NS_COMMIT = 'holding_commit_reveal'
+const MAX_COMMITMENTS = 100
+const MAX_FAILED_REVEALS = 5
 
-function loadCommitments(farmId: number): StoredCommitment[] {
-  return opsKvGet<StoredCommitment[]>(NS_COMMIT, String(farmId)) ?? []
-}
-
-function saveCommitments(farmId: number, list: StoredCommitment[]): void {
-  // Never silently evict unrevealed commitments while revealed history can be pruned first.
-  const maxItems = 100
-  if (list.length <= maxItems) {
-    opsKvSet(NS_COMMIT, String(farmId), list, null)
-    return
-  }
+function pruneCommitments(list: StoredCommitment[]): StoredCommitment[] {
+  if (list.length <= MAX_COMMITMENTS)
+    return list
   const unrevealed = list.filter(c => c.revealedAt === null)
   const revealed = list.filter(c => c.revealedAt !== null)
-  const keepRevealed = Math.max(0, maxItems - unrevealed.length)
-  const kept = [...unrevealed.slice(-maxItems), ...revealed.slice(-keepRevealed)]
-    .sort((a, b) => a.committedAt.localeCompare(b.committedAt))
-  opsKvSet(NS_COMMIT, String(farmId), kept, null)
+  const keepRevealed = Math.max(0, MAX_COMMITMENTS - unrevealed.length)
+  return [
+    ...unrevealed.slice(-MAX_COMMITMENTS),
+    ...(keepRevealed > 0 ? revealed.slice(-keepRevealed) : []),
+  ].sort((a, b) => a.committedAt.localeCompare(b.committedAt))
 }
 
 function serializePayload(payload: string | Record<string, unknown>): string {
@@ -65,10 +61,16 @@ export function lockHoldingCommitment(input: {
     committedAt: new Date().toISOString(),
     revealedAt: null,
     revealedValid: null,
+    failedAttempts: 0,
   }
-  const list = loadCommitments(input.farmId)
-  list.push(record)
-  saveCommitments(input.farmId, list)
+  opsKvUpdate<StoredCommitment[], StoredCommitment>(
+    NS_COMMIT,
+    String(input.farmId),
+    (current) => {
+      const next = pruneCommitments([...(current ?? []), record])
+      return { value: next, ttlSeconds: null, result: record }
+    },
+  )
 
   recordHoldingAudit(input.farmId, {
     actor: input.actor,
@@ -87,35 +89,70 @@ export function revealHoldingCommitment(input: {
   payload: string | Record<string, unknown>
   actor: string
 }): { ok: boolean, valid: boolean, alreadyRevealed?: boolean, record?: StoredCommitment, error?: string } {
-  const list = loadCommitments(input.farmId)
-  const record = list.find(c => c.id === input.commitmentId)
-  if (!record) return { ok: false, valid: false, error: 'Commitment not found on this holding.' }
-  if (record.revealedAt !== null) {
-    return {
-      ok: false,
-      valid: false,
-      alreadyRevealed: true,
-      record,
-      error: 'Commitment has already been revealed and is immutable.',
-    }
-  }
-
   const canonical = serializePayload(input.payload)
-  const recomputed = createHash('sha256').update(`${input.saltHex}:${canonical}`, 'utf8').digest('hex')
-  const a = Buffer.from(record.commitmentHex, 'utf8')
-  const b = Buffer.from(recomputed, 'utf8')
-  const valid = a.length === b.length && timingSafeEqual(a, b)
+  const outcome = opsKvUpdate<
+    StoredCommitment[],
+    { ok: boolean, valid: boolean, alreadyRevealed?: boolean, record?: StoredCommitment, error?: string, audited?: boolean }
+  >(
+    NS_COMMIT,
+    String(input.farmId),
+    (current) => {
+      const list = [...(current ?? [])]
+      const idx = list.findIndex(c => c.id === input.commitmentId)
+      if (idx === -1) {
+        return { value: list, ttlSeconds: null, result: { ok: false, valid: false, error: 'Commitment not found on this holding.' } }
+      }
+      const record = { ...list[idx]! }
+      if (record.revealedAt !== null) {
+        return {
+          value: list,
+          ttlSeconds: null,
+          result: {
+            ok: false,
+            valid: false,
+            alreadyRevealed: true,
+            record,
+            error: 'Commitment has already been revealed and is immutable.',
+          },
+        }
+      }
 
-  record.revealedAt = new Date().toISOString()
-  record.revealedValid = valid
-  saveCommitments(input.farmId, list)
+      const recomputed = createHash('sha256').update(`${input.saltHex}:${canonical}`, 'utf8').digest('hex')
+      const a = Buffer.from(record.commitmentHex, 'utf8')
+      const b = Buffer.from(recomputed, 'utf8')
+      const valid = a.length === b.length && timingSafeEqual(a, b)
 
-  recordHoldingAudit(input.farmId, {
-    actor: input.actor,
-    action: 'crypto.commitment_revealed',
-    target: record.id,
-    outcome: valid ? 'allow' : 'deny',
-    metadata: { valid },
-  })
-  return { ok: true, valid, record }
+      if (valid) {
+        record.revealedAt = new Date().toISOString()
+        record.revealedValid = true
+      }
+      else {
+        const attempts = (record.failedAttempts ?? 0) + 1
+        record.failedAttempts = attempts
+        if (attempts >= MAX_FAILED_REVEALS) {
+          record.revealedAt = new Date().toISOString()
+          record.revealedValid = false
+        }
+      }
+      list[idx] = record
+      return { value: pruneCommitments(list), ttlSeconds: null, result: { ok: true, valid, record, audited: true } }
+    },
+  )
+
+  if (outcome.audited && outcome.record) {
+    recordHoldingAudit(input.farmId, {
+      actor: input.actor,
+      action: 'crypto.commitment_revealed',
+      target: outcome.record.id,
+      outcome: outcome.valid ? 'allow' : 'deny',
+      metadata: { valid: outcome.valid, failedAttempts: outcome.record.failedAttempts ?? 0 },
+    })
+  }
+  return {
+    ok: outcome.ok,
+    valid: outcome.valid,
+    ...(outcome.alreadyRevealed !== undefined ? { alreadyRevealed: outcome.alreadyRevealed } : {}),
+    ...(outcome.record ? { record: outcome.record } : {}),
+    ...(outcome.error ? { error: outcome.error } : {}),
+  }
 }

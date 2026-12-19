@@ -93,7 +93,7 @@ export function buildSignedComplianceBundle(input: {
     manifest,
   }), 'utf8').digest('hex')
 
-  const signatureBase64 = sign(null, Buffer.from(rootSha256, 'utf8'), keys.privateKey).toString('base64')
+  const signatureBase64 = sign(null, Buffer.from(`openfarm.ing:compliance-bundle:v1:${rootSha256}`, 'utf8'), keys.privateKey).toString('base64')
 
   return {
     version: 1,
@@ -141,19 +141,23 @@ export function verifySignedComplianceBundle(
   if (!safeHexEqual(expectedRoot, bundle.rootSha256))
     return { valid: false, reason: 'Bundle root SHA-256 mismatch.' }
 
-  const pinnedPub = trustedPublicKeyPem?.trim() || String(process.env.OPENFARM_AUDIT_SIGNING_PUBLIC_KEY_PEM ?? '').trim()
-  if (isProductionEnv() && !pinnedPub)
-    return { valid: false, reason: 'No trusted audit signing public key configured in production.' }
-
-  const verifyKey = pinnedPub || bundle.publicKeyPem
-  if (pinnedPub && !safeHexEqual(bundle.publicKeyPem.trim(), pinnedPub))
+  let pinnedPub = trustedPublicKeyPem?.trim() || String(process.env.OPENFARM_AUDIT_SIGNING_PUBLIC_KEY_PEM ?? '').trim()
+  if (!pinnedPub) {
+    try {
+      pinnedPub = auditBundleSigningPublicKeyPem().trim()
+    }
+    catch {
+      return { valid: false, reason: 'No trusted audit signing public key configured.' }
+    }
+  }
+  if (!safeHexEqual(bundle.publicKeyPem.trim(), pinnedPub))
     return { valid: false, reason: 'Bundle public key does not match trusted authority key.' }
 
   try {
     const sigOk = verify(
       null,
-      Buffer.from(bundle.rootSha256, 'utf8'),
-      verifyKey,
+      Buffer.from(`openfarm.ing:compliance-bundle:v1:${bundle.rootSha256}`, 'utf8'),
+      pinnedPub,
       Buffer.from(bundle.signatureBase64, 'base64'),
     )
     return sigOk ? { valid: true } : { valid: false, reason: 'Ed25519 signature invalid.' }

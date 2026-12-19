@@ -133,13 +133,14 @@ export function buildHoldingAuditMerkleAnchor(farmId: number, limit = 100): {
   leafCount: number
   latestProof: HoldingMerkleProof | null
 } {
-  const entries = listHoldingAudit(farmId, limit)
+  // Order leaves oldest-first so leaf index 0 stays append-stable across STH checkpoints.
+  const entries = [...listHoldingAudit(farmId, limit)].reverse()
   const serialized = entries.map(e => JSON.stringify({ seq: e.seq, action: e.action, target: e.target, entryHash: e.entryHash }))
   const tree = buildAuditMerkleTree(serialized)
   return {
     farmId,
     root: tree.root,
     leafCount: tree.leafCount,
-    latestProof: serialized.length > 0 ? createInclusionProof(serialized, 0) : null,
+    latestProof: serialized.length > 0 ? createInclusionProof(serialized, serialized.length - 1) : null,
   }
 }

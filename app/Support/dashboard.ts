@@ -7,7 +7,7 @@ import Farm from '../Models/Farm'
 import Field from '../Models/Field'
 import Mission from '../Models/Mission'
 import TreatmentMap from '../Models/TreatmentMap'
-import { hasFarmPermission, listDelegatedGrantsForEmail } from './team/access'
+import { FARM_ROLE_PERMISSIONS, hasFarmPermission, listDelegatedGrantsForEmail } from './team/access'
 
 /**
  * The farmer's own holdings, as the dashboard shows them.
@@ -170,44 +170,44 @@ export interface AccessibleHolding {
   grants: DelegatedGrantScope[]
 }
 
-const CO_MANAGER_SCOPES = new Set([
-  'fmis:read',
-  'fmis:write',
-  'detections:read',
-  'detections:write',
-  'fields:read',
-  'fields:write',
-  'flights:read',
-  'flights:write',
-  'herding:read',
-  'herding:authorise',
-  'prescriptions:read',
-  'prescriptions:write',
-  'security:read',
-  'security:write',
-  'fleet:read',
-  'calendar:read',
-  'sustainability:read',
-  'webhooks:manage',
-])
-const AGRONOMIST_SCOPES = new Set([
-  'fmis:read',
-  'fields:read',
-  'detections:read',
-  'detections:write',
-  'prescriptions:read',
-  'sustainability:read',
-])
-const CONTRACTOR_SCOPES = new Set(['detections:read', 'fmis:read', 'fields:read'])
-const NIGHT_WATCH_SCOPES = new Set(['security:read'])
-
 function roleGrantsScope(role: string, requiredScope: string): boolean {
   if (role === 'owner') return true
-  if (role === 'co_manager') return CO_MANAGER_SCOPES.has(requiredScope)
-  if (role === 'night_watch') return NIGHT_WATCH_SCOPES.has(requiredScope)
-  if (role === 'agronomist') return AGRONOMIST_SCOPES.has(requiredScope)
-  if (role === 'contractor') return CONTRACTOR_SCOPES.has(requiredScope)
-  return false
+  if (!Object.hasOwn(FARM_ROLE_PERMISSIONS, role)) return false
+  const perms = FARM_ROLE_PERMISSIONS[role as keyof typeof FARM_ROLE_PERMISSIONS]
+  return perms.includes('*') || perms.includes(requiredScope)
+}
+
+/**
+ * Resolves the permitted field IDs for a specific RBAC scope so combining a
+ * holding-wide `night_watch` grant with a single-field `agronomist` grant never
+ * widens `fields:read` or `detections:read` to the entire holding.
+ *
+ * Returns `null` for holding-wide access, a non-empty `number[]` for field-scoped
+ * access, or `[]` when the actor lacks `requiredScope` altogether.
+ */
+export function allowedFieldIdsForScope(
+  holding: Pick<AccessibleHolding, 'accessVia' | 'role' | 'allowedFieldIds' | 'grants'>,
+  requiredScope: string,
+): number[] | null {
+  if (holding.accessVia === 'owner')
+    return null
+  const grantList = Array.isArray(holding.grants) && holding.grants.length > 0
+    ? holding.grants
+    : [{ role: holding.role, fieldIds: holding.allowedFieldIds }]
+  const ids = new Set<number>()
+  let matched = false
+  for (const grant of grantList) {
+    if (!roleGrantsScope(grant.role, requiredScope))
+      continue
+    matched = true
+    if (grant.fieldIds === null)
+      return null
+    for (const fid of grant.fieldIds) {
+      if (Number.isSafeInteger(fid) && fid > 0)
+        ids.add(fid)
+    }
+  }
+  return matched ? [...ids] : []
 }
 
 /**
@@ -288,9 +288,11 @@ export async function accessibleFarmsFor(
     const wideGrants = farmGrants.filter(g => g.fieldIds === null)
     const displaySource = wideGrants.length > 0 ? wideGrants : farmGrants
     const displayRole = displaySource.reduce((best, g) => ((roleRank[g.role] ?? 0) > (roleRank[best] ?? 0) ? g.role : best), displaySource[0]!.role)
-    const allowedFieldIds = wideGrants.length > 0
+    // Compute field scope strictly from grants that confer `fields:read` so a holding-wide `night_watch` grant never widens a field-scoped agronomist grant.
+    const fieldReadGrants = farmGrants.filter(g => roleGrantsScope(g.role, 'fields:read'))
+    const allowedFieldIds = fieldReadGrants.some(g => g.fieldIds === null)
       ? null
-      : [...new Set(farmGrants.flatMap(g => g.fieldIds ?? []))]
+      : [...new Set(fieldReadGrants.flatMap(g => g.fieldIds ?? []))]
     out.push({
       id: fid,
       name: String(row.name ?? ''),
@@ -317,10 +319,10 @@ export async function accessibleFarmFor(
   const list = await accessibleFarmsFor(userId, email, emailVerified)
   if (list.length === 0)
     return null
-  if (requestedFarmId && Number.isSafeInteger(requestedFarmId) && requestedFarmId > 0) {
-    const exact = list.find(f => f.id === requestedFarmId)
-    if (exact)
-      return exact
+  if (requestedFarmId !== undefined && requestedFarmId !== null) {
+    if (!Number.isSafeInteger(requestedFarmId) || requestedFarmId <= 0)
+      return null
+    return list.find(f => f.id === requestedFarmId) ?? null
   }
   return list[0] ?? null
 }
@@ -510,7 +512,7 @@ export async function dashboardFor(
   if (!userId)
     return empty
 
-  let farm: { id: number | string, name?: unknown, region?: unknown, hectares?: unknown, segment?: unknown, allowedFieldIds?: number[] | null } | null = null
+  let farm: AccessibleHolding | { id: number | string, name?: unknown, region?: unknown, hectares?: unknown, segment?: unknown, accessVia?: 'owner' | 'delegated', role?: string, allowedFieldIds?: number[] | null, grants?: DelegatedGrantScope[] } | null = null
   if (access?.email && access.emailVerified) {
     const accessible = await accessibleFarmFor(userId, access.email, true, requestedFarmId)
     if (accessible)
@@ -518,59 +520,84 @@ export async function dashboardFor(
   }
   if (!farm) {
     const ownedFarms = await safely(() => Farm.where('user_id', userId).orderBy('id', 'asc').get(), [] as any[])
-    farm = requestedFarmId && Number.isSafeInteger(requestedFarmId) && requestedFarmId > 0
+    const picked = requestedFarmId && Number.isSafeInteger(requestedFarmId) && requestedFarmId > 0
       ? (ownedFarms.find(row => Number(row.id) === requestedFarmId) ?? ownedFarms[0] ?? null)
       : (ownedFarms[0] ?? null)
+    if (picked) {
+      farm = {
+        ...picked,
+        accessVia: 'owner',
+        role: 'owner',
+        allowedFieldIds: null,
+        grants: [{ role: 'owner', fieldIds: null }],
+      }
+    }
   }
   if (!farm?.id)
     return empty
 
   const farmId = Number(farm.id)
-  const scopeIds = Array.isArray(farm.allowedFieldIds) && farm.allowedFieldIds.length > 0
-    ? farm.allowedFieldIds.filter(id => Number.isSafeInteger(id) && id > 0)
-    : null
-  const scopeSet = scopeIds ? new Set(scopeIds) : null
+  const accessHolder: Pick<AccessibleHolding, 'accessVia' | 'role' | 'allowedFieldIds' | 'grants'> = {
+    accessVia: farm.accessVia ?? 'owner',
+    role: farm.role ?? 'owner',
+    allowedFieldIds: farm.allowedFieldIds ?? null,
+    grants: farm.grants ?? [{ role: farm.role ?? 'owner', fieldIds: farm.allowedFieldIds ?? null }],
+  }
+  const fieldsScope = allowedFieldIdsForScope(accessHolder, 'fields:read')
+  const flightsScope = allowedFieldIdsForScope(accessHolder, 'flights:read')
+  const detectionsScope = allowedFieldIdsForScope(accessHolder, 'detections:read')
 
-  const fieldRows = await safely(
-    () => (scopeIds
-      ? Field.where('farm_id', farmId).whereIn('id', scopeIds).orderBy('name').orderBy('id').get()
-      : Field.where('farm_id', farmId).orderBy('name').orderBy('id').get()),
-    [],
-  )
+  const scopeIds = fieldsScope && fieldsScope.length > 0 ? fieldsScope : null
+  const scopeSet = fieldsScope === null ? null : new Set(fieldsScope)
+
+  const fieldRows = fieldsScope !== null && fieldsScope.length === 0
+    ? []
+    : await safely(
+        () => (scopeIds
+          ? Field.where('farm_id', farmId).whereIn('id', scopeIds).orderBy('name').orderBy('id').get()
+          : Field.where('farm_id', farmId).orderBy('name').orderBy('id').get()),
+        [],
+      )
   // Order by id desc so newly scheduled flights (with NULL flown_at) appear
   // at the top alongside recently flown missions rather than being pushed off.
-  const recentMissions = await safely(
-    () => (scopeIds
-      ? Mission.where('farm_id', farmId).whereIn('field_id', scopeIds).orderByDesc('id').limit(8).get()
-      : Mission.where('farm_id', farmId).orderByDesc('id').limit(8).get()),
-    [],
-  )
+  const recentMissions = flightsScope !== null && flightsScope.length === 0
+    ? []
+    : await safely(
+        () => (flightsScope
+          ? Mission.where('farm_id', farmId).whereIn('field_id', flightsScope).orderByDesc('id').limit(8).get()
+          : Mission.where('farm_id', farmId).orderByDesc('id').limit(8).get()),
+        [],
+      )
 
   // Aggregate MAX(flown_at) per field in SQL (`GROUP BY`) instead of loading every completed mission into JS memory.
-  const completedSummary = await safely(
-    async () => {
-      if (typeof (db as any).unsafe === 'function') {
-        const res = await (db as any).unsafe(
-          `SELECT field_id, MAX(flown_at) AS last_flown
-           FROM missions
-           WHERE farm_id = ? AND status = 'complete'
-           GROUP BY field_id`,
-          [farmId],
-        ).execute()
-        return Array.isArray(res) ? res : (res?.rows ?? [])
-      }
-      return await db.selectFrom('missions')
-        .select(['field_id', 'flown_at'])
-        .where('farm_id', '=', farmId)
-        .where('status', '=', 'complete')
-        .orderBy('flown_at', 'desc')
-        .execute()
-    },
-    [] as { field_id?: unknown, last_flown?: unknown, flown_at?: unknown }[],
-  )
+  const completedSummary = flightsScope !== null && flightsScope.length === 0
+    ? []
+    : await safely(
+        async () => {
+          if (typeof (db as any).unsafe === 'function') {
+            const res = await (db as any).unsafe(
+              `SELECT field_id, MAX(flown_at) AS last_flown
+               FROM missions
+               WHERE farm_id = ? AND status = 'complete'
+               GROUP BY field_id`,
+              [farmId],
+            ).execute()
+            return Array.isArray(res) ? res : (res?.rows ?? [])
+          }
+          return await db.selectFrom('missions')
+            .select(['field_id', 'flown_at'])
+            .where('farm_id', '=', farmId)
+            .where('status', '=', 'complete')
+            .orderBy('flown_at', 'desc')
+            .execute()
+        },
+        [] as { field_id?: unknown, last_flown?: unknown, flown_at?: unknown }[],
+      )
 
   // Aggregate detection counts in SQL (`GROUP BY`) instead of loading every detection row into JS memory.
-  const detectionSummary = await safely(
+  const detectionSummary = detectionsScope !== null && detectionsScope.length === 0
+    ? []
+    : await safely(
     async () => {
       if (typeof (db as any).unsafe === 'function') {
         const res = await (db as any).unsafe(
@@ -605,10 +632,20 @@ export async function dashboardFor(
     for (const row of rows) {
       const fieldId = Number(row.field_id)
       if (scopeSet && !scopeSet.has(fieldId)) continue
-      if (row.evidence)
-        passes.push({ fieldId, hectares: Number(JSON.parse(row.evidence).treatedHectares), nitrogenKg: null })
-      else
-        prescribed += Number(row.treated_hectares)
+      if (row.evidence) {
+        try {
+          const parsed = typeof row.evidence === 'string' ? JSON.parse(row.evidence) : row.evidence
+          const ha = Number(parsed?.treatedHectares)
+          if (Number.isFinite(ha) && ha >= 0)
+            passes.push({ fieldId, hectares: ha, nitrogenKg: null })
+        }
+        catch {}
+      }
+      else {
+        const ha = Number(row.treated_hectares)
+        if (Number.isFinite(ha) && ha >= 0)
+          prescribed += ha
+      }
     }
     return { ...passSummary(passes, new Map(fieldRows.map(f => [Number(f.id), Number(f.hectares)]))), prescribed }
   }, null)

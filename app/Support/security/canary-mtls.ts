@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvList, opsKvSet, opsKvTransaction, opsKvUpdate } from '../sqlite-kv'
 import { recordHoldingAudit } from './holding-audit'
 
 /**
@@ -18,16 +18,17 @@ export interface HoldingCanaryRecord {
 }
 
 const CANARY_NS = 'holding_canary_tokens'
+const CANARY_INDEX_NS = 'holding_canary_index'
 const MAX_CANARIES_PER_FARM = 50
+
+function canaryKey(farmId: number, tokenHash: string): string {
+  return `farm:${farmId}:${tokenHash}`
+}
 
 export function mintHoldingCanaryToken(farmId: number, placementLabel: string, actor = 'holding-admin'): {
   plaintext: string
   record: HoldingCanaryRecord
 } {
-  const existingCount = listHoldingCanaries(farmId).length
-  if (existingCount >= MAX_CANARIES_PER_FARM) {
-    throw new RangeError(`Maximum of ${MAX_CANARIES_PER_FARM} canary tokens per holding reached.`)
-  }
   const plaintext = `of_canary_${randomBytes(20).toString('base64url')}`
   const tokenHash = createHash('sha256').update(plaintext).digest('hex')
   const record: HoldingCanaryRecord = {
@@ -39,7 +40,14 @@ export function mintHoldingCanaryToken(farmId: number, placementLabel: string, a
     triggeredCount: 0,
     lastTriggeredAt: null,
   }
-  opsKvSet(CANARY_NS, tokenHash, record, null)
+  opsKvTransaction(() => {
+    const existingCount = listHoldingCanaries(farmId).length
+    if (existingCount >= MAX_CANARIES_PER_FARM) {
+      throw new RangeError(`Maximum of ${MAX_CANARIES_PER_FARM} canary tokens per holding reached.`)
+    }
+    opsKvSet(CANARY_NS, canaryKey(farmId, tokenHash), record, null)
+    opsKvSet(CANARY_INDEX_NS, tokenHash, { farmId }, null)
+  })
   recordHoldingAudit(farmId, {
     actor,
     action: 'security.canary_token_minted',
@@ -56,32 +64,43 @@ export function checkCanaryTripwire(candidate: string, clientIp?: string | null)
     return { tripped: false }
 
   const tokenHash = createHash('sha256').update(clean).digest('hex')
-  const existing = opsKvGet<HoldingCanaryRecord>(CANARY_NS, tokenHash)
+  const indexed = opsKvGet<{ farmId: number }>(CANARY_INDEX_NS, tokenHash)
+  const targetKey = indexed ? canaryKey(indexed.farmId, tokenHash) : tokenHash
+  const existing = opsKvGet<HoldingCanaryRecord>(CANARY_NS, targetKey)
   if (!existing)
     return { tripped: false }
 
-  const updated: HoldingCanaryRecord = {
-    ...existing,
-    triggeredCount: existing.triggeredCount + 1,
-    lastTriggeredAt: new Date().toISOString(),
-  }
-  opsKvSet(CANARY_NS, tokenHash, updated, null)
+  const updated = opsKvUpdate<HoldingCanaryRecord, HoldingCanaryRecord>(
+    CANARY_NS,
+    targetKey,
+    (cur) => {
+      const base = cur ?? existing
+      const next: HoldingCanaryRecord = {
+        ...base,
+        triggeredCount: base.triggeredCount + 1,
+        lastTriggeredAt: new Date().toISOString(),
+      }
+      return { value: next, ttlSeconds: null, result: next }
+    },
+  )
 
-  recordHoldingAudit(existing.farmId, {
+  recordHoldingAudit(updated.farmId, {
     actor: 'unknown_intruder',
     action: 'security.canary_token_tripped',
-    target: existing.placementLabel,
+    target: updated.placementLabel,
     outcome: 'deny',
     ip: clientIp,
-    metadata: { canaryId: existing.canaryId, triggeredCount: updated.triggeredCount },
+    metadata: { canaryId: updated.canaryId, triggeredCount: updated.triggeredCount },
   })
   return { tripped: true, record: updated }
 }
 
 export function listHoldingCanaries(farmId: number): HoldingCanaryRecord[] {
-  return opsKvList<HoldingCanaryRecord>(CANARY_NS)
+  // SQL prefix filter avoids cross-tenant full-table KV scans.
+  const scoped = opsKvList<HoldingCanaryRecord>(CANARY_NS, Date.now(), false, `farm:${farmId}:`)
     .map(i => i.value)
     .filter(c => c.farmId === farmId)
+  return scoped
 }
 
 export function totalCanaryTriggers(): number {

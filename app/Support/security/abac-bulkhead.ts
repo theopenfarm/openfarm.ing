@@ -38,6 +38,13 @@ export function evaluateHoldingAbac(req: HoldingAbacRequest): HoldingAbacVerdict
   if (req.subject.farmId !== req.resource.farmId) {
     return { allowed: false, matchedRuleId: 'deny-cross-tenant', reason: 'Cross-holding access denied by tenant isolation boundary.' }
   }
+  // Safety-first: authenticated operational members can always trigger Emergency Fleet Halt without MFA/geofence/night-hour friction.
+  if (req.action === 'emergency_halt') {
+    if (!EMERGENCY_HALT_ROLES.has(req.subject.role)) {
+      return { allowed: false, matchedRuleId: 'deny-readonly-emergency-halt', reason: 'Read-only auditors cannot trigger Emergency Fleet Halt.' }
+    }
+    return { allowed: true, matchedRuleId: 'allow-emergency-halt', reason: 'Zero-friction Emergency Halt permitted for authorized operational holding members.' }
+  }
   if (req.action === 'delete' && req.resource.legalHold) {
     return { allowed: false, matchedRuleId: 'deny-legal-hold-delete', reason: 'Active GDPR/forensic Legal Hold forbids record deletion.' }
   }
@@ -55,12 +62,6 @@ export function evaluateHoldingAbac(req: HoldingAbacRequest): HoldingAbacVerdict
   }
 
   // Explicit allow rules
-  if (req.action === 'emergency_halt') {
-    if (!EMERGENCY_HALT_ROLES.has(req.subject.role)) {
-      return { allowed: false, matchedRuleId: 'deny-readonly-emergency-halt', reason: 'Read-only auditors cannot trigger Emergency Fleet Halt.' }
-    }
-    return { allowed: true, matchedRuleId: 'allow-emergency-halt', reason: 'Zero-friction Emergency Halt permitted for authorized operational holding members.' }
-  }
   if (req.subject.role === 'owner' || req.subject.role === 'manager') {
     return { allowed: true, matchedRuleId: 'allow-holding-operator', reason: 'Holding owner/manager permitted.' }
   }
@@ -109,21 +110,31 @@ export function validateHoldingRedirect(rawUrl: string | null | undefined, allow
   }
 }
 
-let activeUpstream = 0
+const activeUpstreamByPartition = new Map<string, number>()
 let totalBulkheadRejected = 0
 const MAX_CONCURRENT_UPSTREAM = 8
 
-export async function runWithUpstreamBulkhead<T>(task: () => Promise<T>, maxConcurrent = MAX_CONCURRENT_UPSTREAM): Promise<T> {
-  if (activeUpstream >= maxConcurrent) {
+export async function runWithUpstreamBulkhead<T>(
+  task: () => Promise<T>,
+  maxConcurrent = MAX_CONCURRENT_UPSTREAM,
+  partitionKey: string | number = 'global',
+): Promise<T> {
+  const key = String(partitionKey)
+  const current = activeUpstreamByPartition.get(key) ?? 0
+  if (current >= maxConcurrent) {
     totalBulkheadRejected += 1
     throw new Error('Upstream concurrency bulkhead saturated (HTTP 503).')
   }
-  activeUpstream += 1
+  activeUpstreamByPartition.set(key, current + 1)
   try {
     return await task()
   }
   finally {
-    activeUpstream = Math.max(0, activeUpstream - 1)
+    const next = (activeUpstreamByPartition.get(key) ?? 1) - 1
+    if (next <= 0)
+      activeUpstreamByPartition.delete(key)
+    else
+      activeUpstreamByPartition.set(key, next)
   }
 }
 

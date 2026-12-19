@@ -28,8 +28,9 @@ export function toSafeCsv(headers: readonly string[], rows: readonly (readonly u
   ].join('\n')
 }
 
-function escapeXml(value: string): string {
-  return value
+function escapeXml(value: unknown): string {
+  // eslint-disable-next-line no-control-regex
+  return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -99,13 +100,45 @@ export interface CalendarEventItem {
   endsAt?: string
 }
 
+/** RFC 5545 Section 3.1: fold content lines to <= 75 UTF-8 octets using CRLF + single space. */
+function foldIcsLine(line: string): string {
+  const encoder = new TextEncoder()
+  if (encoder.encode(line).length <= 75)
+    return line
+  const parts: string[] = []
+  let current = ''
+  let currentBytes = 0
+  let limit = 75
+  for (const ch of line) {
+    const chBytes = encoder.encode(ch).length
+    if (currentBytes + chBytes > limit && current.length > 0) {
+      parts.push(current)
+      current = ` ${ch}`
+      currentBytes = 1 + chBytes
+      limit = 75
+    }
+    else {
+      current += ch
+      currentBytes += chBytes
+    }
+  }
+  if (current.length > 0)
+    parts.push(current)
+  return parts.join('\r\n')
+}
+
+function sanitizeIcsUid(uid: unknown): string {
+  const cleaned = String(uid ?? '').replace(/[^A-Za-z0-9._-]/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '')
+  return cleaned.slice(0, 128) || 'event'
+}
+
 export function buildHoldingCalendarIcs(farmName: string, events: readonly CalendarEventItem[]): string {
   const dtstamp = formatIcsDate(new Date().toISOString())
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Open Farming//Holding Operations//EN',
-    `X-WR-CALNAME:${escapeIcs(`Open Farming - ${farmName}`)}`,
+    foldIcsLine(`X-WR-CALNAME:${escapeIcs(`Open Farming - ${farmName}`)}`),
   ]
   for (const ev of events) {
     const startDate = new Date(ev.startsAt)
@@ -113,18 +146,17 @@ export function buildHoldingCalendarIcs(farmName: string, events: readonly Calen
       continue
     const startMs = startDate.getTime()
     const start = formatIcsDate(new Date(startMs).toISOString())
-    const endMs = ev.endsAt && !Number.isNaN(new Date(ev.endsAt).getTime())
-      ? new Date(ev.endsAt).getTime()
-      : startMs + 3_600_000
+    const parsedEndMs = ev.endsAt ? new Date(ev.endsAt).getTime() : Number.NaN
+    const endMs = Number.isFinite(parsedEndMs) ? Math.max(startMs + 60_000, parsedEndMs) : startMs + 3_600_000
     const end = formatIcsDate(new Date(endMs).toISOString())
     lines.push(
       'BEGIN:VEVENT',
-      `UID:${escapeIcs(ev.uid)}@openfarm.ing`,
+      foldIcsLine(`UID:${sanitizeIcsUid(ev.uid)}@openfarm.ing`),
       `DTSTAMP:${dtstamp}`,
       `DTSTART:${start}`,
       `DTEND:${end}`,
-      `SUMMARY:${escapeIcs(ev.summary)}`,
-      `DESCRIPTION:${escapeIcs(ev.description ?? '')}`,
+      foldIcsLine(`SUMMARY:${escapeIcs(ev.summary)}`),
+      foldIcsLine(`DESCRIPTION:${escapeIcs(ev.description ?? '')}`),
       'END:VEVENT',
     )
   }
@@ -551,6 +583,10 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
   ])
 
   const integerPathParams = new Set(['id', 'farmId', 'fieldId', 'incidentId', 'evidenceId', 'fileId'])
+  const stringIdPaths = new Set([
+    '/api/team/grants/{id}/revoke',
+    '/api/integrations/webhooks/{id}/action',
+  ])
   const createdPostPaths = new Set([
     '/api/demo-requests',
     '/api/dashboard/fields',
@@ -603,7 +639,9 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       name,
       in: 'path',
       required: true,
-      schema: integerPathParams.has(name) ? { type: 'integer', minimum: 1 } : { type: 'string' },
+      schema: integerPathParams.has(name) && !(name === 'id' && stringIdPaths.has(pathKey))
+        ? { type: 'integer', minimum: 1 }
+        : { type: 'string' },
     }))
     const enrichedMethods: Record<string, unknown> = {}
 

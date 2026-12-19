@@ -157,11 +157,38 @@ export interface ScopedApiKeyAuthResult {
 }
 
 /**
+ * Resolve client IP without blindly trusting spoofable `X-Forwarded-For` headers.
+ * Only honors `X-Forwarded-For` when `TRUSTED_PROXY_IPS` is configured and matches
+ * the direct socket peer IP (if available).
+ */
+export function resolveTrustedClientIp(
+  request: { headers?: Headers | null, ip?: string | null, remoteAddress?: string | null } | null | undefined,
+): string | null {
+  const peer = String(request?.ip ?? request?.remoteAddress ?? '').trim() || null
+  const trustedRaw = String(process.env.TRUSTED_PROXY_IPS ?? '').trim()
+  if (!trustedRaw)
+    return peer
+  const trustedSet = new Set(trustedRaw.split(',').map(s => s.trim()).filter(Boolean))
+  if (peer && !trustedSet.has(peer) && !trustedSet.has('*'))
+    return peer
+  const xff = request?.headers?.get?.('x-forwarded-for') ?? ''
+  if (!xff)
+    return peer
+  const hops = xff.split(',').map(s => s.trim()).filter(Boolean)
+  for (let i = hops.length - 1; i >= 0; i--) {
+    const hop = hops[i]!
+    if (!trustedSet.has(hop))
+      return hop.slice(0, 64)
+  }
+  return peer
+}
+
+/**
  * Authenticates prefixed holding-scoped machine API keys (`Authorization: Bearer of_live_...`
  * or `X-API-Key: of_live_...`) with scope enforcement and per-key sliding-window quota headers.
  */
 export function resolveApiKeyAccess(
-  request: { headers?: Headers | null } | null | undefined,
+  request: { headers?: Headers | null, ip?: string | null, remoteAddress?: string | null } | null | undefined,
   requiredScope: ApiKeyScope,
   limitPerMinute = 120,
 ): ScopedApiKeyAuthResult {
@@ -170,7 +197,7 @@ export function resolveApiKeyAccess(
   const candidate = xApiKey || (/^bearer\s+/i.test(authHeader) ? authHeader.replace(/^bearer\s+/i, '').trim() : '')
 
   if (candidate.startsWith('of_canary_')) {
-    const clientIp = request?.headers?.get?.('x-forwarded-for') ?? null
+    const clientIp = resolveTrustedClientIp(request)
     checkCanaryTripwire(candidate, clientIp)
     return {
       matched: true,
@@ -325,7 +352,7 @@ export async function requireScopedHolding(
   requiredScope: ApiKeyScope,
   options?: { requestedFarmId?: number | null, problemJson?: boolean },
 ): Promise<
-  | { ok: true, actor: HoldingApiActor, farmId: number, farmName?: string, headers: Record<string, string> }
+  | { ok: true, actor: HoldingApiActor, farmId: number, farmName?: string, accessVia: 'owner' | 'delegated' | 'api_key', role: string, headers: Record<string, string> }
   | { ok: false, response: Response }
 > {
   const privateHeaders: Record<string, string> = {
@@ -397,15 +424,19 @@ export async function requireScopedHolding(
         response: Response.json({ ok: false, code: 'holding_forbidden', message: detail }, { status: 403, headers }),
       }
     }
-    return { ok: true, actor, farmId: actor.farmId, headers }
+    return { ok: true, actor, farmId: actor.farmId, accessVia: 'api_key', role: 'api_key', headers }
   }
 
   let farm: { id: number, name: string } | null = await farmFor(actor.userId, requestedFarmId)
+  let accessVia: 'owner' | 'delegated' = 'owner'
+  let role = 'owner'
   if (!farm && actor.email && actor.emailVerified) {
     const delegated = await accessibleFarmFor(actor.userId, actor.email, true, requestedFarmId)
     const matchesRequest = requestedFarmId ? delegated?.id === requestedFarmId : Boolean(delegated)
     if (delegated && matchesRequest && hasHoldingScopePermission(delegated, requiredScope)) {
       farm = { id: delegated.id, name: delegated.name }
+      accessVia = 'delegated'
+      role = delegated.role
     }
   }
   const farmId = farm?.id ? Number(farm.id) : 0
@@ -432,5 +463,5 @@ export async function requireScopedHolding(
     }
   }
 
-  return { ok: true, actor, farmId, farmName: farm?.name, headers }
+  return { ok: true, actor, farmId, farmName: farm?.name, accessVia, role, headers }
 }

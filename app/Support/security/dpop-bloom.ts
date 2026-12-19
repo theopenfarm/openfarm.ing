@@ -77,8 +77,12 @@ export function verifyHoldingDpopProof(input: {
 
   let sigOk = false
   try {
+    const sigBuf = Buffer.from(sB64!, 'base64url')
+    if (sigBuf.length !== 64 || sigBuf.toString('base64url') !== sB64) {
+      return { valid: false, reason: 'invalid_dpop_signature_encoding' }
+    }
     const pubKey = createPublicKey({ key: { kty: header.jwk.kty, crv: header.jwk.crv, x: header.jwk.x } as unknown as JsonWebKey, format: 'jwk' })
-    sigOk = verify(null, Buffer.from(`${hB64}.${pB64}`, 'utf8'), pubKey, Buffer.from(sB64!, 'base64url'))
+    sigOk = verify(null, Buffer.from(`${hB64}.${pB64}`, 'utf8'), pubKey, sigBuf)
   }
   catch {
     sigOk = false
@@ -163,9 +167,10 @@ export function buildIslandBloomRevocationSnapshot(revokedIds: readonly string[]
 
 export function checkIslandBloomRevoked(candidate: string, filterBase64: string, bitCount = 2048, hashCount = 4): boolean {
   const params = sanitizeBloomParams(bitCount, hashCount)
+  const expectedBytes = params.bitCount / 8
   const bits = Buffer.from(filterBase64, 'base64')
-  // Fail closed on truncated/corrupt revocation filter (treat as revoked)
-  if (bits.length < params.bitCount / 8)
+  // Fail closed on truncated, oversized, or non-canonical revocation filter (treat as revoked).
+  if (bits.length !== expectedBytes || bits.toString('base64') !== filterBase64.trim())
     return true
   for (const idx of bloomIndices(candidate, params.bitCount, params.hashCount)) {
     if (((bits[idx >> 3] ?? 0) & (1 << (idx & 7))) === 0) return false

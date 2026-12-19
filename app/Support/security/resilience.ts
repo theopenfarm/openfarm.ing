@@ -59,7 +59,14 @@ export function hashSecurityPin(pin: string, saltHex?: string): string {
 function parsePinHash(encoded: string | null | undefined): { salt: string, expected: Buffer, okFormat: boolean } {
   if (typeof encoded === 'string') {
     const parts = encoded.split('$')
-    if (parts.length === 3 && parts[0] === 'scrypt' && parts[1] && parts[1].length <= MAX_SALT_LEN && parts[2]) {
+    if (
+      parts.length === 3
+      && parts[0] === 'scrypt'
+      && parts[1]
+      && parts[1].length <= MAX_SALT_LEN
+      && parts[2]
+      && /^[0-9a-f]{64}$/i.test(parts[2])
+    ) {
       const buf = Buffer.from(parts[2], 'hex')
       if (buf.length === KEY_LEN)
         return { salt: parts[1], expected: buf, okFormat: true }
@@ -311,7 +318,7 @@ export function buildIslandModeSnapshot(
   }
   const snapshotSha256 = sha256Hex(canonicalJson(body))
   const signatureBase64Url = options.privateKeyPem
-    ? sign(null, Buffer.from(snapshotSha256, 'utf8'), createPrivateKey(options.privateKeyPem)).toString('base64url')
+    ? sign(null, Buffer.from(`openfarm.ing:island-snapshot:v1:${snapshotSha256}`, 'utf8'), createPrivateKey(options.privateKeyPem)).toString('base64url')
     : undefined
 
   return {
@@ -322,6 +329,8 @@ export function buildIslandModeSnapshot(
 }
 
 export function verifyIslandModeSnapshot(snapshot: IslandModeSnapshot, publicKeyPem?: string, now = new Date()): boolean {
+  if (!snapshot || typeof snapshot !== 'object')
+    return false
   const expMs = new Date(snapshot.expiresAt).getTime()
   if (!Number.isFinite(expMs) || now.getTime() > expMs)
     return false
@@ -337,12 +346,20 @@ export function verifyIslandModeSnapshot(snapshot: IslandModeSnapshot, publicKey
   }
   if (sha256Hex(canonicalJson(body)) !== snapshot.snapshotSha256)
     return false
-  if (publicKeyPem) {
-    if (!snapshot.signatureBase64Url)
-      return false
-    return verify(null, Buffer.from(snapshot.snapshotSha256, 'utf8'), createPublicKey(publicKeyPem), Buffer.from(snapshot.signatureBase64Url, 'base64url'))
+  // Fail closed: Island Mode snapshots MUST carry a verifiable Ed25519 signature against a pinned public key.
+  if (!publicKeyPem || !snapshot.signatureBase64Url)
+    return false
+  try {
+    return verify(
+      null,
+      Buffer.from(`openfarm.ing:island-snapshot:v1:${snapshot.snapshotSha256}`, 'utf8'),
+      createPublicKey(publicKeyPem),
+      Buffer.from(snapshot.signatureBase64Url, 'base64url'),
+    )
   }
-  return true
+  catch {
+    return false
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer'
 import { createCipheriv, createDecipheriv, createHash, generateKeyPairSync, randomBytes, randomUUID, sign, timingSafeEqual, verify } from 'node:crypto'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvSet, opsKvSetIfAbsent, opsKvTransaction } from '../sqlite-kv'
 import { recordHoldingAudit } from './holding-audit'
 import { openPrivateKeyPem, requireAppKeyMaterial, sealPrivateKeyPem } from './key-material'
 
@@ -46,7 +46,11 @@ const NS_RECEIPT_LAST = 'holding_receipt_last_hash'
 const GCM_AUTH_TAG_LEN = 16
 const GCM_IV_LEN = 12
 const DEK_LEN = 32
-const MAX_PLAINTEXT_BYTES = 1024 * 1024 // 1 MiB
+const MAX_PLAINTEXT_BYTES = 256 * 1024 // 256 KiB
+const MAX_CIPHERTEXT_B64_CHARS = Math.ceil((MAX_PLAINTEXT_BYTES / 3) * 4) + 64
+const MAX_RECEIPT_PAYLOAD_BYTES = 256 * 1024
+const KEK_ID_RE = /^[a-zA-Z0-9._:-]{1,64}$/
+const CANONICAL_B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/i
 const ED25519_SIG_HEX_RE = /^[0-9a-f]{128}$/i
 
@@ -61,10 +65,11 @@ function deriveHoldingKek(farmId: number, kekId: string): Buffer {
   if (!Number.isSafeInteger(farmId) || farmId <= 0) {
     throw new RangeError('farmId must be a positive safe integer')
   }
-  if (typeof kekId !== 'string' || kekId.trim().length === 0) {
-    throw new RangeError('kekId must be a non-empty string')
+  const cleanKekId = typeof kekId === 'string' ? kekId.trim() : ''
+  if (!KEK_ID_RE.test(cleanKekId)) {
+    throw new RangeError('kekId must match /^[a-zA-Z0-9._:-]{1,64}$/')
   }
-  return requireAppKeyMaterial(`envelope-kek:farm:${farmId}:${kekId.trim()}`)
+  return requireAppKeyMaterial(`envelope-kek:farm:${farmId}:${cleanKekId}`)
 }
 
 function canonicalWrapAad(kekId: string, aad: string): Buffer {
@@ -145,8 +150,16 @@ export function openHoldingEvidenceEnvelope(
   if (typeof envelope.aad !== 'string' || !envelope.aad.startsWith(expectedPrefix)) {
     throw new Error('Envelope AAD is missing required holding scope prefix')
   }
-  if (typeof envelope.ciphertextBase64 !== 'string') {
-    throw new RangeError('Envelope ciphertextBase64 must be a string')
+  if (
+    typeof envelope.ciphertextBase64 !== 'string'
+    || envelope.ciphertextBase64.length > MAX_CIPHERTEXT_B64_CHARS
+    || !CANONICAL_B64_RE.test(envelope.ciphertextBase64)
+  ) {
+    throw new RangeError('Envelope ciphertextBase64 must be a bounded canonical base64 string (<= 256 KiB)')
+  }
+  const ciphertextBuf = Buffer.from(envelope.ciphertextBase64, 'base64')
+  if (ciphertextBuf.length > MAX_PLAINTEXT_BYTES || ciphertextBuf.toString('base64') !== envelope.ciphertextBase64) {
+    throw new RangeError('Envelope ciphertextBase64 failed canonical base64 or size bounds check')
   }
 
   const wrapIv = parseExactHex(envelope.wrappedDekIvHex, GCM_IV_LEN, 'wrappedDekIvHex')
@@ -173,7 +186,7 @@ export function openHoldingEvidenceEnvelope(
     decipher.setAAD(Buffer.from(envelope.aad, 'utf8'))
     decipher.setAuthTag(payloadTag)
     const plaintext = Buffer.concat([
-      decipher.update(Buffer.from(envelope.ciphertextBase64, 'base64')),
+      decipher.update(ciphertextBuf),
       decipher.final(),
     ]).toString('utf8')
 
@@ -194,7 +207,8 @@ export function openHoldingEvidenceEnvelope(
 }
 
 function getOrCreateReceiptKeyPair(farmId: number): StoredReceiptKeyPair {
-  const existing = opsKvGet<StoredReceiptKeyPair>(NS_RECEIPT_KEY, `farm:${farmId}`)
+  const key = `farm:${farmId}`
+  const existing = opsKvGet<StoredReceiptKeyPair>(NS_RECEIPT_KEY, key)
   if (existing?.publicKeyPem && existing?.privateKeyPem) {
     return {
       publicKeyPem: existing.publicKeyPem,
@@ -204,10 +218,19 @@ function getOrCreateReceiptKeyPair(farmId: number): StoredReceiptKeyPair {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519')
   const pubPem = publicKey.export({ type: 'spki', format: 'pem' }).toString()
   const privPem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
-  opsKvSet(NS_RECEIPT_KEY, `farm:${farmId}`, {
+  const inserted = opsKvSetIfAbsent(NS_RECEIPT_KEY, key, {
     publicKeyPem: pubPem,
     privateKeyPem: sealPrivateKeyPem(NS_RECEIPT_KEY, farmId, privPem),
   })
+  if (!inserted) {
+    const winner = opsKvGet<StoredReceiptKeyPair>(NS_RECEIPT_KEY, key)
+    if (winner?.publicKeyPem && winner?.privateKeyPem) {
+      return {
+        publicKeyPem: winner.publicKeyPem,
+        privateKeyPem: openPrivateKeyPem(NS_RECEIPT_KEY, farmId, winner.privateKeyPem),
+      }
+    }
+  }
   return { publicKeyPem: pubPem, privateKeyPem: privPem }
 }
 
@@ -241,36 +264,43 @@ export function issueHoldingSignedReceipt(input: {
   target: string
   payload: string
 }): HoldingSignedReceipt {
-  const kp = getOrCreateReceiptKeyPair(input.farmId)
-  const previousReceiptHash = opsKvGet<string>(NS_RECEIPT_LAST, `farm:${input.farmId}`) ?? 'GENESIS'
-  const base: Omit<HoldingSignedReceipt, 'signatureHex' | 'publicKeyPem'> = {
-    version: '1.0',
-    farmId: input.farmId,
-    receiptId: `ofr_${randomUUID().slice(0, 12)}`,
-    actor: input.actor.trim(),
-    action: input.action.trim(),
-    target: input.target.trim(),
-    payloadSha256: createHash('sha256').update(input.payload, 'utf8').digest('hex'),
-    issuedAt: new Date().toISOString(),
-    previousReceiptHash,
+  const payloadStr = String(input.payload ?? '')
+  if (Buffer.byteLength(payloadStr, 'utf8') > MAX_RECEIPT_PAYLOAD_BYTES) {
+    throw new RangeError(`Receipt payload exceeds maximum ${MAX_RECEIPT_PAYLOAD_BYTES} bytes`)
   }
-  const signatureHex = sign(null, canonicalReceipt(base), kp.privateKeyPem).toString('hex')
-  const nextChainHash = createHash('sha256').update(JSON.stringify([previousReceiptHash, signatureHex]), 'utf8').digest('hex')
-  opsKvSet(NS_RECEIPT_LAST, `farm:${input.farmId}`, nextChainHash)
-
-  recordHoldingAudit(input.farmId, {
-    actor: base.actor,
-    action: 'security.receipt.issue',
-    target: `${base.action}:${base.target}`,
-    outcome: 'allow',
-    metadata: { receiptId: base.receiptId },
+  const kp = getOrCreateReceiptKeyPair(input.farmId)
+  const receipt = opsKvTransaction(() => {
+    const previousReceiptHash = opsKvGet<string>(NS_RECEIPT_LAST, `farm:${input.farmId}`) ?? 'GENESIS'
+    const base: Omit<HoldingSignedReceipt, 'signatureHex' | 'publicKeyPem'> = {
+      version: '1.0',
+      farmId: input.farmId,
+      receiptId: `ofr_${randomUUID().slice(0, 12)}`,
+      actor: input.actor.trim().slice(0, 120),
+      action: input.action.trim().slice(0, 80),
+      target: input.target.trim().slice(0, 120),
+      payloadSha256: createHash('sha256').update(payloadStr, 'utf8').digest('hex'),
+      issuedAt: new Date().toISOString(),
+      previousReceiptHash,
+    }
+    const signatureHex = sign(null, canonicalReceipt(base), kp.privateKeyPem).toString('hex')
+    const nextChainHash = createHash('sha256').update(JSON.stringify([previousReceiptHash, signatureHex]), 'utf8').digest('hex')
+    opsKvSet(NS_RECEIPT_LAST, `farm:${input.farmId}`, nextChainHash)
+    return {
+      ...base,
+      signatureHex,
+      publicKeyPem: kp.publicKeyPem,
+    }
   })
 
-  return {
-    ...base,
-    signatureHex,
-    publicKeyPem: kp.publicKeyPem,
-  }
+  recordHoldingAudit(input.farmId, {
+    actor: receipt.actor,
+    action: 'security.receipt.issue',
+    target: `${receipt.action}:${receipt.target}`,
+    outcome: 'allow',
+    metadata: { receiptId: receipt.receiptId },
+  })
+
+  return receipt
 }
 
 export function verifyHoldingSignedReceipt(

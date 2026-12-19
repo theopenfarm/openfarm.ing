@@ -1,4 +1,4 @@
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { createHmac } from 'node:crypto'
 import { validateOutboundWebhookUrl } from '../integrations/webhooks'
 import { canonicalJson, sha256Hex } from '../security/privacy'
@@ -93,12 +93,15 @@ export async function runWithIdempotency(options: {
       throw rollback
     }
     const receipt = {
-      status: response.status, body: await response.clone().text(), contentType: response.headers.get('content-type') || 'application/json; charset=utf-8',
-      location: response.headers.get('location'), vary: response.headers.get('vary'),
+      status: response.status,
+      body: await response.clone().text(),
+      contentType: response.headers.get('content-type') || 'application/json; charset=utf-8',
+      location: response.headers.get('location'),
+      vary: response.headers.get('vary'),
     }
     await db.updateTable('operation_receipts').set({ response: JSON.stringify(receipt) }).where('operation_key', '=', operationKey).execute()
     return response
-  }).catch((error) => {
+  }, sqliteWriteOptions()).catch((error) => {
     if (error === rollback && failed) return failed
     throw error
   })
