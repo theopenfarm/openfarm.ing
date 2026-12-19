@@ -37,6 +37,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  BUN_VERSION: '1.4.5'
   APP_ENV: production
   NODE_ENV: production
   MOBILE_URL: https://openfarm.ing
@@ -115,16 +116,12 @@ jobs:
           if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_PRIVATE_KEY" ]; then echo "has_asc=true" >> "$GITHUB_OUTPUT"; else echo "has_asc=false" >> "$GITHUB_OUTPUT"; fi
           if [ -n "$PANTRY_TOKEN" ]; then echo "has_pantry_token=true" >> "$GITHUB_OUTPUT"; else echo "has_pantry_token=false" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-
       - name: Setup Pantry and Developer ID signing
         id: pantry_dev
         uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
         with:
           install: 'false'
+          packages: 'bun.com@${{ env.BUN_VERSION }}'
           apple-signing: ${{ steps.flags.outputs.has_dev_id }}
           apple-signing-application-certificate: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 }}
           apple-signing-certificate-password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -317,16 +314,12 @@ jobs:
           if [ -n "$CERT" ] && [ -n "$PROFILE" ]; then echo "has_signing=true" >> "$GITHUB_OUTPUT"; else echo "has_signing=false" >> "$GITHUB_OUTPUT"; fi
           if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_PRIVATE_KEY" ]; then echo "has_asc=true" >> "$GITHUB_OUTPUT"; else echo "has_asc=false" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-
       - name: Setup Pantry and iOS signing
         id: pantry
         uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
         with:
           install: 'false'
+          packages: 'bun.com@${{ env.BUN_VERSION }}'
           apple-signing: ${{ steps.flags.outputs.has_signing }}
           apple-signing-application-certificate: ${{ secrets.APPLE_IOS_CERTIFICATE_BASE64 || secrets.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 }}
           apple-signing-certificate-password: ${{ secrets.APPLE_IOS_CERTIFICATE_PASSWORD || secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -448,11 +441,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 0
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
 
       - name: Download macOS artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
