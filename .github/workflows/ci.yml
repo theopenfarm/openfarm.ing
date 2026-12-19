@@ -299,6 +299,11 @@ jobs:
             exit 1
           fi
 
+      # Buddy loads the production SQLite path while discovering StatusHQ routes.
+      # Only the disposable GitHub runner needs this local, empty directory.
+      - name: Prepare runner SQLite directory for route discovery
+        run: sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" /var/lib/openfarming
+
       - name: Deploy ${{ env.DEPLOY_ENVIRONMENT }}
         run: ./buddy deploy "$DEPLOY_FLAG" --yes
         env:
