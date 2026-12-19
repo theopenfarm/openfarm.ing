@@ -362,6 +362,21 @@ jobs:
       - name: Install Dependencies
         run: bun install --frozen-lockfile --ignore-scripts
 
+      - name: Select Xcode 26+ (iOS 26 SDK)
+        run: |
+          set -euo pipefail
+          xcode_app=$(ls -d /Applications/Xcode_26*.app /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$xcode_app" ]; then
+            echo "Xcode 26+ not found on runner. Installed versions:"
+            ls -d /Applications/Xcode*.app || true
+            exit 1
+          fi
+          echo "Selecting $xcode_app"
+          sudo xcode-select -s "$xcode_app/Contents/Developer"
+          echo "DEVELOPER_DIR=$xcode_app/Contents/Developer" >> "$GITHUB_ENV"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos || true
+
       - name: Install XcodeGen via Pantry
         run: pantry install --user --no-save "github.com/yonaskolb/XcodeGen@2.46.0"
 
