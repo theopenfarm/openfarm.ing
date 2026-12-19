@@ -8,6 +8,11 @@ test('a cold native boot loads the complete function barrel and usable app funct
   const stdout = join(root, 'stdout.log')
   const stderr = join(root, 'stderr.log')
   const script = `
+// Queue workers can evaluate app helpers before the server installs stx globals.
+delete globalThis.state
+const { count } = await import('./resources/functions/counter.ts')
+if (count() !== 0)
+  throw new Error('Counter did not initialize before global injection')
 await (await import('@stacksjs/server')).injectGlobalAutoImports()
 const { handleEvents } = await import('./app/Listener.ts')
 const registered = await handleEvents()

@@ -1,4 +1,5 @@
-// Reactive counter using stx signals (globals from stx.d.ts)
+import { state } from '@stacksjs/stx'
+
 export const count = state(0)
 
 export function increment() {
