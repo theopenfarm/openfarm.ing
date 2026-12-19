@@ -62,7 +62,7 @@ const howToJson = JSON.stringify({
     <figure class="m-0">
       <div class="shadow-[var(--shadow)] photo-frame">
         <picture>
-          <source srcset="/images/photos/tractor-prescription-cab.webp" type="image/webp">
+          <source srcset="/images/photos/tractor-prescription-cab-720.webp 720w, /images/photos/tractor-prescription-cab.webp 1344w" sizes="(min-width: 1024px) 580px, 100vw" type="image/webp">
           <img
             src="/images/photos/tractor-prescription-cab.jpg"
             alt="{t:photos.tractorCabAlt}"
@@ -145,7 +145,7 @@ const howToJson = JSON.stringify({
     <figure class="flex overflow-hidden flex-col lg:col-span-5 m-0 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       <div class="flex-1 border-0 rounded-none photo-frame">
         <picture>
-          <source srcset="/images/photos/modular-payload-bench.webp" type="image/webp">
+          <source srcset="/images/photos/modular-payload-bench-720.webp 720w, /images/photos/modular-payload-bench.webp 1344w" sizes="(min-width: 1024px) 580px, 100vw" type="image/webp">
           <img
             src="/images/photos/modular-payload-bench.jpg"
             alt="{t:photos.modularBenchAlt}"

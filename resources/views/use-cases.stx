@@ -12,21 +12,21 @@ const total = groups.reduce((n, g) => n + g.items.length, 0)
 
 // One photograph per segment showing the actual ground being described.
 const segmentPhotos = {
-  arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial-thumb.webp', alt: '{t:photos.arableAlt}' },
-  permanent: { src: '/images/photos/orchard-frost-dawn.jpg', webp: '/images/photos/orchard-frost-dawn.webp', alt: '{t:photos.orchardFrostAlt}' },
-  protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', alt: '{t:photos.protectedAlt}' },
-  livestock: { src: '/images/photos/herding-pasture-dawn.jpg', webp: '/images/photos/herding-pasture-dawn.webp', alt: '{t:photos.herdingPastureAlt}' },
-  operator: { src: '/images/photos/perimeter-estate-overview.jpg', webp: '/images/photos/perimeter-estate-overview.webp', alt: '{t:intruderShowcase.card3Alt}' },
+  arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial-thumb.webp', srcset: '/images/photos/field-aerial-thumb.webp 720w, /images/photos/field-aerial.webp 1600w', alt: '{t:photos.arableAlt}' },
+  permanent: { src: '/images/photos/orchard-frost-dawn.jpg', webp: '/images/photos/orchard-frost-dawn.webp', srcset: '/images/photos/orchard-frost-dawn-720.webp 720w, /images/photos/orchard-frost-dawn.webp 1344w', alt: '{t:photos.orchardFrostAlt}' },
+  protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', srcset: '/images/photos/farm-patchwork-720.webp 720w, /images/photos/farm-patchwork.webp 1600w', alt: '{t:photos.protectedAlt}' },
+  livestock: { src: '/images/photos/herding-pasture-dawn.jpg', webp: '/images/photos/herding-pasture-dawn.webp', srcset: '/images/photos/herding-pasture-dawn-720.webp 720w, /images/photos/herding-pasture-dawn.webp 1344w', alt: '{t:photos.herdingPastureAlt}' },
+  operator: { src: '/images/photos/perimeter-estate-overview.jpg', webp: '/images/photos/perimeter-estate-overview.webp', srcset: '/images/photos/perimeter-estate-overview-720.webp 720w, /images/photos/perimeter-estate-overview.webp 1344w', alt: '{t:intruderShowcase.card3Alt}' },
 }
 const groupsWithPhoto = groups.map((g, index) => ({ ...g, photo: segmentPhotos[g.key], eager: index === 0 }))
-const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''
+const firstPhotoSrcset = groupsWithPhoto[0]?.photo?.srcset || ''
 </script>
 
 @layout('layouts/site')
 
 @push('head')
-  @if (firstPhotoWebp)
-    <link rel="preload" as="image" href="{{ firstPhotoWebp }}" type="image/webp" fetchpriority="high">
+  @if (firstPhotoSrcset)
+    <link rel="preload" as="image" imagesrcset="{{ firstPhotoSrcset }}" imagesizes="(min-width: 1024px) 288px, 100vw" type="image/webp" fetchpriority="high">
   @endif
 @endpush
 
@@ -58,7 +58,7 @@ const firstPhotoWebp = groupsWithPhoto[0]?.photo?.webp || ''
           <div class="photo-frame">
             @if (group.photo.webp)
               <picture>
-                <source srcset="{{ group.photo.webp }}" sizes="(min-width: 1024px) 288px, 100vw" type="image/webp">
+                <source srcset="{{ group.photo.srcset }}" sizes="(min-width: 1024px) 288px, 100vw" type="image/webp">
                 @if (group.eager)
                   <img src="{{ group.photo.src }}" sizes="(min-width: 1024px) 288px, 100vw" alt="{{ group.photo.alt }}" width="1600" height="1000" fetchpriority="high" decoding="async" class="aspect-[16/10] object-cover w-full">
                 @else

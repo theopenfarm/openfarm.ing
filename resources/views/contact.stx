@@ -60,7 +60,7 @@ const reason = contactErr === 'name' || contactErr === 'email' || contactErr ===
 
           <div class="grid gap-1.5 sm:gap-2">
             <label for="email" class="font-semibold text-[0.88rem]">{t:contact.email} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
-            <input id="email" name="email" type="email" required autocomplete="email" @if (reason === 'email') aria-invalid="true" aria-describedby="contact-error-email" @endif
+            <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required autocomplete="email" @if (reason === 'email') aria-invalid="true" aria-describedby="contact-error-email" @endif
               class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
           </div>
 
@@ -129,7 +129,7 @@ const reason = contactErr === 'name' || contactErr === 'email' || contactErr ===
       <figure class="m-0 mt-8 sm:mt-9">
         <div class="photo-frame">
           <picture>
-            <source srcset="/images/photos/dock-field-sunrise.webp" type="image/webp">
+            <source srcset="/images/photos/dock-field-sunrise-720.webp 720w, /images/photos/dock-field-sunrise.webp 1344w" sizes="(min-width: 1024px) 440px, 100vw" type="image/webp">
             <img
               src="/images/photos/dock-field-sunrise.jpg"
               alt="{t:photos.dockSunriseAlt}"

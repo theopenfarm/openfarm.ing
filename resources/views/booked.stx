@@ -28,7 +28,7 @@ const subscribeSource = 'booked'
     <a href="/field-report" class="flex overflow-hidden flex-col no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
       <div class="border-0 rounded-none photo-frame">
         <picture>
-          <source srcset="/images/photos/tractor-prescription-cab.webp" type="image/webp">
+          <source srcset="/images/photos/tractor-prescription-cab-720.webp 720w, /images/photos/tractor-prescription-cab.webp 1344w" sizes="(min-width: 768px) 380px, 100vw" type="image/webp">
           <img src="/images/photos/tractor-prescription-cab.jpg" alt="{t:photos.tractorCabAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
         </picture>
       </div>
@@ -41,7 +41,7 @@ const subscribeSource = 'booked'
     <a href="/playground/herding" class="flex overflow-hidden flex-col no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
       <div class="border-0 rounded-none photo-frame">
         <picture>
-          <source srcset="/images/photos/herding-pasture-dawn.webp" type="image/webp">
+          <source srcset="/images/photos/herding-pasture-dawn-720.webp 720w, /images/photos/herding-pasture-dawn.webp 1344w" sizes="(min-width: 768px) 380px, 100vw" type="image/webp">
           <img src="/images/photos/herding-pasture-dawn.jpg" alt="{t:photos.herdingPastureAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
         </picture>
       </div>
@@ -54,7 +54,7 @@ const subscribeSource = 'booked'
     <a href="/playground/security" class="flex overflow-hidden flex-col no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
       <div class="border-0 rounded-none photo-frame">
         <picture>
-          <source srcset="/images/photos/perimeter-yard-dusk.webp" type="image/webp">
+          <source srcset="/images/photos/perimeter-yard-dusk-720.webp 720w, /images/photos/perimeter-yard-dusk.webp 1344w" sizes="(min-width: 768px) 380px, 100vw" type="image/webp">
           <img src="/images/photos/perimeter-yard-dusk.jpg" alt="{t:intruderShowcase.heroAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
         </picture>
       </div>

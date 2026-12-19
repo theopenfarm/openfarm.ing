@@ -188,7 +188,7 @@ onMount(() => {
     <figure class="m-0">
       <div class="shadow-[var(--shadow)] photo-frame">
         <picture>
-          <source srcset="/images/photos/orchard-frost-dawn.webp" type="image/webp">
+          <source srcset="/images/photos/orchard-frost-dawn-720.webp 720w, /images/photos/orchard-frost-dawn.webp 1344w" sizes="(min-width: 1024px) 520px, 100vw" type="image/webp">
           <img
             src="/images/photos/orchard-frost-dawn.jpg"
             alt="{t:photos.orchardFrostAlt}"
@@ -252,7 +252,7 @@ onMount(() => {
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.sunHours48h}</span>
-            <input type="number" min="0" max="32" :value="sunHours48h()" @input="setFinite(sunHours48h, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="decimal" min="0" max="32" :value="sunHours48h()" @input="setFinite(sunHours48h, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
           </label>
           <button type="submit" class="mt-2 w-full btn btn-primary" :disabled="busy()">
             @if (busy()) {t:agronomyLab.runningBtn} @else {t:agronomyLab.runBtn} @endif
