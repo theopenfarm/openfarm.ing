@@ -1,0 +1,503 @@
+import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import process from 'node:process'
+import { craft, stacks, stx } from './besting'
+
+const ROOT = resolve(import.meta.dir, '../..')
+const E2E_OUT_DIR = join(ROOT, 'storage/framework/desktop/macos-e2e')
+const E2E_APP_PATH = join(E2E_OUT_DIR, 'Open Farming.app')
+
+function totalDirBytes(dir: string): number {
+  let sum = 0
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory())
+      sum += totalDirBytes(full)
+    else
+      sum += statSync(full).size
+  }
+  return sum
+}
+
+describe.skipIf(process.platform !== 'darwin')('Open Farming Native macOS E2E (Craft AppKit + Home runtime)', () => {
+  beforeAll(async () => {
+    const needsBuild = process.env.OPENFARM_E2E_REBUILD === '1'
+      || !existsSync(join(E2E_APP_PATH, 'Contents/MacOS/Open Farming'))
+      || !existsSync(join(E2E_APP_PATH, 'Contents/MacOS/craft-runtime'))
+    if (!needsBuild)
+      return
+    const build = Bun.spawn(
+      ['bun', 'scripts/build-desktop-home.ts', '--distribution', 'development', '--test-driver', '--output-dir', E2E_OUT_DIR],
+      { cwd: ROOT, stdout: 'pipe', stderr: 'pipe', env: { ...process.env, CRAFT_TEST_DRIVER: '1' } },
+    )
+    const [code, stdout, stderr] = await Promise.all([
+      build.exited,
+      new Response(build.stdout).text(),
+      new Response(build.stderr).text(),
+    ])
+    if (code !== 0)
+      throw new Error(`build-desktop-home.ts (--test-driver) failed (exit ${code}):\n${stdout}\n${stderr}`)
+  }, 150_000)
+
+  afterAll(() => {
+    // Keep E2E_OUT_DIR artifact cached for fast re-runs; per-test scratch dirs clean up in finally blocks
+  })
+
+  it('compiles Main.stx, Settings.stx, and mobile screens cleanly via besting stx.compileScreen', async () => {
+    const main = await stx.compileScreen(join(ROOT, 'resources/native/desktop/Main.stx'), {
+      componentsDir: join(ROOT, 'resources/components'),
+      platform: 'macos',
+    })
+    main
+      .assertNoErrors()
+      .assertHasComponent('SplitView')
+      .assertHasProp('autosaveName', 'openfarm-detections-split-v1')
+      .assertHasProp('testID', 'detections-split')
+
+    const settings = await stx.compileScreen(join(ROOT, 'resources/native/desktop/Settings.stx'), {
+      componentsDir: join(ROOT, 'resources/components'),
+      platform: 'macos',
+    })
+    settings.assertNoErrors()
+
+    for (const screen of ['Detections', 'Fields', 'Herding', 'Security', 'Fleet', 'Briefing', 'Settings']) {
+      const mobile = await stx.compileScreen(join(ROOT, `resources/native/mobile/${screen}.stx`), {
+        componentsDir: join(ROOT, 'resources/components'),
+        platform: 'ios',
+      })
+      mobile.assertNoErrors()
+    }
+  })
+
+  it('produces a compact pure-Craft + Home Open Farming.app bundle (< 15 MB, zero Bun, zero WebKit)', () => {
+    expect(existsSync(E2E_APP_PATH)).toBe(true)
+    const totalMb = totalDirBytes(E2E_APP_PATH) / (1024 * 1024)
+    const agentMb = statSync(join(E2E_APP_PATH, 'Contents/MacOS/Open Farming')).size / (1024 * 1024)
+    const hostMb = statSync(join(E2E_APP_PATH, 'Contents/MacOS/craft-runtime')).size / (1024 * 1024)
+    const bundleKb = statSync(join(E2E_APP_PATH, 'Contents/Resources/launcher.bundle.js.zst')).size / 1024
+
+    expect(totalMb).toBeLessThan(15)
+    expect(agentMb).toBeLessThan(6.5)
+    expect(hostMb).toBeLessThan(6.5)
+    expect(bundleKb).toBeLessThan(40)
+  })
+
+  it('verifies home-app /native/session launch-token security, discovery cache, and scanRoots boundary E2E', async () => {
+    const agent = await craft.probeAgent({ appPath: E2E_APP_PATH, timeout: 15_000 })
+    try {
+      await agent.assertRejectsUnauthenticated('/__desktop/local-projects')
+
+      const projects = await agent.get<{ profiles: unknown[], scanRoots: string[] }>('/__desktop/local-projects')
+      expect(projects.status).toBe(200)
+      expect(Array.isArray(projects.body.profiles)).toBe(true)
+      expect(projects.body.profiles.length).toBeGreaterThanOrEqual(1)
+
+      // Warm cache lookup must be fast
+      const t0 = Date.now()
+      const projectsWarm = await agent.get<{ profiles: unknown[] }>('/__desktop/local-projects')
+      expect(projectsWarm.status).toBe(200)
+      expect(Date.now() - t0).toBeLessThan(250)
+
+      // Out-of-home scanRoots must be refused
+      const badRoot = await agent.post<{ ok: boolean }>('/__desktop/settings', { scanRoots: ['/etc'] })
+      expect(badRoot.status).toBe(400)
+    }
+    finally {
+      await agent.close()
+    }
+  }, 30_000)
+
+  it('launches live Open Farming.app, drags SplitView, triages detections, schedules flights, switches security mode, and captures dark screenshot E2E', async () => {
+    const nowIso = new Date().toISOString()
+
+    const detectionsState = [
+      {
+        id: 101,
+        kind: 'weed',
+        label: 'Black-grass patch near north drainage',
+        severity: 'high',
+        status: 'open',
+        field: 'North Parcel',
+        foundOn: '2026-12-19',
+        confidence: 0.96,
+        hectares: 1.4,
+      },
+      {
+        id: 102,
+        kind: 'disease',
+        label: 'Septoria leaf blotch onset',
+        severity: 'medium',
+        status: 'open',
+        field: 'East Slope',
+        foundOn: '2026-12-18',
+        confidence: 0.89,
+        hectares: 0.8,
+      },
+    ]
+
+    const flightsState = [
+      {
+        id: 201,
+        field: 'North Parcel',
+        purpose: 'weed-mapping',
+        status: 'complete',
+        flownOn: '2026-12-19',
+        hectares: 42,
+        detections: 2,
+      },
+    ]
+
+    const fieldsState = [
+      {
+        id: 1,
+        name: 'North Parcel',
+        crop: 'Winter Wheat',
+        hectares: 42,
+        status: 'active',
+        lastFlown: '2026-12-19',
+        detections: 1,
+        treatedHectares: 18,
+      },
+      {
+        id: 2,
+        name: 'East Slope',
+        crop: 'Winter Barley',
+        hectares: 28,
+        status: 'active',
+        lastFlown: '2026-12-18',
+        detections: 1,
+        treatedHectares: 12,
+      },
+    ]
+
+    const capabilitiesState = [
+      {
+        key: 'detect',
+        capabilities: [
+          {
+            slug: 'weed-mapping',
+            name: 'Weed Mapping',
+            category: 'detect',
+            tagline: 'Pinpoint weed patches down to 2 cm GSD.',
+            status: 'active',
+            cadenceDays: 14,
+            fieldNames: ['North Parcel'],
+            lastFlown: '2026-12-19',
+            flights: 6,
+          },
+        ],
+      },
+      {
+        key: 'act',
+        capabilities: [
+          {
+            slug: 'targeted-weed-control',
+            name: 'Targeted Weed Control',
+            category: 'act',
+            tagline: 'Spot-treat only flagged patches.',
+            status: 'paused',
+            cadenceDays: 14,
+            fieldNames: ['North Parcel'],
+            lastFlown: '2026-12-15',
+            flights: 3,
+          },
+        ],
+      },
+    ]
+
+    const herdingState = [
+      {
+        id: 301,
+        herdName: 'Alpine Herd North',
+        fromField: 'Upper Meadow',
+        toField: 'East Slope',
+        status: 'planned',
+        scheduledFor: '2026-12-20 07:30',
+        welfareScore: 98,
+      },
+    ]
+
+    let securityMode = 'working_day'
+    let haltCount = 0
+
+    await stacks.withServer({
+      fetch: async (req) => {
+        const url = new URL(req.url)
+        if (url.pathname === '/health')
+          return Response.json({ ok: true })
+
+        if (url.pathname === '/api/native/dashboard') {
+          return Response.json({
+            authenticated: true,
+            mode: 'live',
+            fetchedAt: nowIso,
+            user: { id: 1, name: 'Chris Breuer', email: 'chris@openfarm.ing' },
+            farm: { id: 1, name: 'Gut Hof E2E', region: 'Bavaria', hectares: 70, segment: 'arable' },
+            farms: [{ id: 1, name: 'Gut Hof E2E', region: 'Bavaria', hectares: 70, segment: 'arable' }],
+            totals: { fields: fieldsState.length, hectares: 70, detections: detectionsState.length, treatedHectares: 30 },
+            fields: fieldsState,
+            flights: flightsState,
+            detections: detectionsState,
+            capabilities: capabilitiesState,
+            herdingMoves: herdingState,
+          })
+        }
+
+        const detMatch = url.pathname.match(/^\/api\/native\/detections\/(\d+)$/)
+        if (detMatch && req.method === 'POST') {
+          const id = Number(detMatch[1])
+          const body = await req.json().catch(() => ({})) as { intent?: string }
+          const det = detectionsState.find(d => d.id === id)
+          if (!det)
+            return Response.json({ ok: false, message: 'Not found' }, { status: 404 })
+          det.status = body.intent === 'treated' ? 'treated' : (body.intent === 'dismiss' ? 'dismissed' : 'open')
+          return Response.json({ ok: true, status: det.status })
+        }
+
+        if (url.pathname === '/api/native/flights' && req.method === 'POST') {
+          const body = await req.json().catch(() => ({})) as { field_id?: number, purpose?: string }
+          const fld = fieldsState.find(f => f.id === Number(body.field_id))
+          flightsState.unshift({
+            id: 200 + flightsState.length + 1,
+            field: fld?.name || 'North Parcel',
+            purpose: String(body.purpose || 'targeted-weed-control'),
+            status: 'scheduled',
+            flownOn: 'Queued',
+            hectares: fld?.hectares || 42,
+            detections: 0,
+          })
+          return Response.json({ ok: true, status: 'scheduled' })
+        }
+
+        if (url.pathname === '/api/native/capabilities' && req.method === 'POST') {
+          const body = await req.json().catch(() => ({})) as { slug?: string, intent?: string }
+          const nextStatus = body.intent === 'enable' ? 'active' : (body.intent === 'pause' ? 'paused' : 'off')
+          for (const g of capabilitiesState) {
+            for (const c of g.capabilities) {
+              if (c.slug === body.slug)
+                c.status = nextStatus
+            }
+          }
+          return Response.json({ ok: true, status: nextStatus })
+        }
+
+        if (url.pathname === '/api/security') {
+          return Response.json({
+            data: {
+              mode: securityMode,
+              modeLabel: securityMode,
+              metrics: { sensorsOnline: 6, sensorsTotal: 6, openIncidents: 0, activePasses: 1 },
+              incidents: [],
+              zones: [],
+            },
+          })
+        }
+
+        if (url.pathname === '/api/security/mode' && req.method === 'POST') {
+          const body = await req.json().catch(() => ({})) as { mode?: string }
+          if (body.mode)
+            securityMode = body.mode
+          return Response.json({ ok: true, mode: securityMode })
+        }
+
+        if (url.pathname === '/api/emergency/halt' && req.method === 'POST') {
+          haltCount += 1
+          return Response.json({ ok: true, halted: true, message: `Emergency Fleet Halt executed (#${haltCount}).` })
+        }
+
+        if (url.pathname === '/api/fleet/summary') {
+          return Response.json({
+            data: {
+              airworthyCount: 2,
+              groundedCount: 1,
+              assets: [
+                { id: 1, name: 'Scout Hex-01', serial: 'OF-HEX-001', status: 'ready', airworthiness: { dispatchPermitted: true, blockingReasons: [] } },
+                { id: 2, name: 'OFR-1 Rover', serial: 'OF-OFR-002', status: 'maintenance', airworthiness: { dispatchPermitted: false, blockingReasons: ['Battery cycle check due'] } },
+              ],
+            },
+          })
+        }
+
+        return Response.json({ ok: false, message: 'Not found' }, { status: 404 })
+      },
+    }, async (mockApi) => {
+      const sandboxDir = mkdtempSync(join(tmpdir(), 'openfarm-e2e-live-'))
+      const appName = `OpenFarmingE2E-${process.pid}-${Date.now().toString(36)}`
+      const dataDir = join(homedir(), 'Library/Application Support', appName)
+      const stacksConfigDir = join(sandboxDir, 'stacks')
+      mkdirSync(dataDir, { recursive: true })
+      mkdirSync(stacksConfigDir, { recursive: true })
+
+      writeFileSync(join(dataDir, 'desktop-settings.json'), JSON.stringify({
+        autoScan: false,
+        scanRoots: [ROOT],
+        refreshIntervalSec: 0,
+      }))
+      writeFileSync(join(dataDir, 'desktop-profiles.json'), JSON.stringify({
+        activeId: 'openfarming:e2e:gut-hof',
+        profiles: [{
+          id: 'openfarming:e2e:gut-hof',
+          name: 'Gut Hof E2E',
+          url: mockApi.url,
+          token: 'of_live_e2e_test_token',
+          farm: 'gut-hof',
+          localPath: ROOT,
+          updatedAt: nowIso,
+        }],
+      }))
+
+      const portProbe = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response('') })
+      const agentPort = portProbe.port ?? 47951
+      portProbe.stop(true)
+
+      const manifestPath = join(sandboxDir, 'desktop-agent.json')
+      writeFileSync(manifestPath, JSON.stringify({
+        appName,
+        bundleId: 'ing.openfarm.app.e2e',
+        version: '1.0.0',
+        host: join(E2E_APP_PATH, 'Contents/MacOS/craft-runtime'),
+        nativeBundle: join(E2E_APP_PATH, 'Contents/Resources/native-screen.js'),
+        hostArguments: [
+          '--title',
+          'Open Farming',
+          '--route',
+          'Main',
+          '--titlebar-style',
+          'transparent',
+          '--width',
+          '1220',
+          '--height',
+          '780',
+          '--min-width',
+          '920',
+          '--min-height',
+          '580',
+          '--traffic-lights',
+          '16,16',
+        ],
+        port: agentPort,
+        appRoutes: false,
+      }))
+
+      Bun.spawnSync(['defaults', 'delete', 'ing.openfarm.app.e2e'], { stdout: 'ignore', stderr: 'ignore' })
+
+      try {
+        await craft.withApp({
+          appPath: E2E_APP_PATH,
+          timeout: 20_000,
+          requireSession: true,
+          env: {
+            STACKS_DESKTOP_AGENT_MANIFEST: manifestPath,
+            XDG_CONFIG_HOME: sandboxDir,
+          },
+        }, async (app) => {
+          // 1. Pure native AppKit (zero WebViews), session authorized, zero JS errors
+          app
+            .assertPureNative()
+            .assertNoSessionError()
+            .assertNoErrors()
+
+          // 2. Overview hydrates live mock holding telemetry
+          await app.waitForText('Gut Hof E2E')
+          await app.waitForText('Black-grass patch near north drainage')
+          await app.waitForText('2 open detections across your fields')
+
+          // 3. Detections section: draggable CraftMacSplit + horizontal toolbar scroll + STX components
+          await app.press('nav-detections')
+          const splitNode = await app.waitForNode('detections-split')
+          expect(splitNode.nativeClass).toBe('CraftMacSplit')
+          expect(splitNode.paneSizes?.length).toBe(2)
+
+          const afterNarrow = await app.dragSplit('detections-split', 340)
+          expect(afterNarrow.length).toBe(2)
+          expect(Math.abs(afterNarrow[0]! - 340)).toBeLessThan(20)
+
+          const afterWide = await app.dragSplit('detections-split', 480)
+          expect(afterWide.length).toBe(2)
+          expect(afterWide[0]!).toBeGreaterThan(afterNarrow[0]! + 100)
+
+          // Verify OpenFarmDetectionMeta + OpenFarmStatusBadge rendered cleanly and zero broken SF Symbols
+          await app.press('det-row-101')
+          await app.waitForText('DETECTION CONTEXT')
+          await app.waitForText('Targeted Prescription Guidance')
+          await app.waitForText('96%')
+          await app.waitForText('DET-101')
+          const mainNodes = app.snapshot()?.windows?.[0]?.nodes ?? []
+          expect(JSON.stringify(mainNodes)).not.toContain('questionmark.square.dashed')
+
+          // 4. Detection triage lifecycle: Mark Treated -> Treated filter -> Reopen -> Open filter
+          await app.press('btn-mark-treated')
+          await app.waitForText('Marked "Black-grass patch near north drainage" as treated.')
+          await app.press('filter-treated')
+          await app.waitForNode('det-row-101')
+          await app.press('btn-reopen')
+          await app.waitForText('Marked "Black-grass patch near north drainage" as open.')
+          await app.press('filter-open')
+          await app.waitForNode('det-row-101')
+
+          // 5. Sort toggle + search + Copy Digest to real NSPasteboard
+          await app.press('sort-toggle')
+          await app.waitForText('Sort: Severity')
+          await app.fill('detections-search', 'Septoria')
+          await app.waitForNode('det-row-102')
+          await app.fill('detections-search', '')
+          const prevClipboard = Bun.spawnSync(['pbpaste']).stdout.toString()
+          try {
+            await app.press('copy-digest')
+            await app.waitForText('Digest Copied')
+            const copied = Bun.spawnSync(['pbpaste']).stdout.toString()
+            expect(copied).toContain('Gut Hof E2E - Field Detections')
+            expect(copied).toContain('Black-grass patch near north drainage')
+          }
+          finally {
+            Bun.spawnSync(['pbcopy'], { stdin: new TextEncoder().encode(prevClipboard) })
+          }
+
+          // 6. Flights, Fields, Capabilities, Herding, Security (mode + 2-step Emergency Halt), Fleet
+          await app.press('nav-flights')
+          await app.waitForNode('flights-split')
+          await app.press('sched-field-1')
+          await app.waitForText('Scheduled targeted-weed-control flight over North Parcel.')
+
+          await app.press('nav-fields')
+          await app.waitForText('Winter Wheat')
+
+          await app.press('nav-capabilities')
+          await app.waitForText('Weed Mapping')
+
+          await app.press('nav-herding')
+          await app.waitForText('Alpine Herd North')
+
+          await app.press('nav-security')
+          await app.waitForText('Property Security Console')
+          await app.press('sec-mode-night')
+          await app.waitForText('Security mode updated to night_armed.')
+          await app.press('btn-emergency-halt')
+          await app.waitForText('Confirm Fleet Halt')
+          await app.press('btn-emergency-halt')
+          await app.waitForText('Emergency Fleet Halt executed (#1).')
+
+          await app.press('nav-fleet')
+          await app.waitForText('Scout Hex-01 (OF-HEX-001)')
+          await app.waitForText('AIRWORTHY')
+          await app.waitForText('GROUNDED')
+
+          // 7. Dark appearance + real window screenshot capture
+          await app.setAppearance('dark')
+          app.assertAppearance('dark')
+          const shotPath = await app.screenshot(join(sandboxDir, 'openfarm-fleet-dark.png'))
+          expect(statSync(shotPath).size).toBeGreaterThan(10_000)
+
+          app.assertNoErrors().assertNoSessionError().assertPureNative()
+        })
+      }
+      finally {
+        rmSync(sandboxDir, { recursive: true, force: true })
+        rmSync(dataDir, { recursive: true, force: true })
+        rmSync(join(homedir(), 'Library/Logs', `${appName}.log`), { force: true })
+      }
+    })
+  }, 60_000)
+})

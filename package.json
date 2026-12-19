@@ -62,6 +62,7 @@
     "types:check": "bun run typecheck",
     "types:fix": "./buddy types:fix",
     "test": "./buddy test",
+    "test:e2e": "bun test tests/e2e/native-macos.e2e.test.ts",
     "test:ui": "./buddy test:ui",
     "test:coverage": "./buddy test:coverage",
     "test:types": "./buddy test:types",
@@ -104,6 +105,7 @@
   "devDependencies": {
     "@iconify-json/hugeicons": "^1.2.33",
     "@stacksjs/bunpress": "0.2.25",
+    "besting": "0.1.0",
     "better-dx": "^0.2.37"
   },
   "engines": {
