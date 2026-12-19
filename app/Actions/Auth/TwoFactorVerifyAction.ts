@@ -14,13 +14,13 @@ import { parseSqlDateTime } from '@stacksjs/database/runtime'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
 import { localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { opsKvDelete, opsKvGet, opsKvSet } from '../../Support/sqlite-kv'
+import { opsKvDelete, opsKvSetIfAbsent, opsKvUpdate } from '../../Support/sqlite-kv'
 
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store', 'Pragma': 'no-cache' }
 const TWO_FACTOR_COOKIE = 'of_2fa_challenge'
 const MAX_CHALLENGE_ATTEMPTS = 5
 const NS_2FA_ATTEMPTS = 'auth:2fa_attempts'
-const inFlightChallenges = new Set<string>()
+const NS_2FA_INFLIGHT = 'auth:2fa_inflight'
 
 function challengeKey(token: string): string {
   return createHash('sha256').update(token).digest('hex').slice(0, 32)
@@ -111,16 +111,23 @@ export default new Action({
     }
 
     const attemptKey = challengeKey(challengeToken)
-    if (inFlightChallenges.has(attemptKey)) {
+    // Cross-process SQLite in-flight lock so concurrent workers cannot race verification on the same challenge.
+    if (!opsKvSetIfAbsent(NS_2FA_INFLIGHT, attemptKey, 1, 15)) {
       return Response.json({ ok: false, message: 'Verification already in progress; try again.' }, { status: 429, headers: PRIVATE_HEADERS })
     }
-    inFlightChallenges.add(attemptKey)
 
     let validCode = false
     let rateLimited = false
     try {
-      // Reserve an attempt BEFORE verifying so concurrent requests cannot race past MAX_CHALLENGE_ATTEMPTS.
-      const prior = Number(opsKvGet<number>(NS_2FA_ATTEMPTS, attemptKey) ?? 0) + 1
+      // Atomically reserve an attempt in SQLite BEFORE verifying so concurrent requests cannot race past MAX_CHALLENGE_ATTEMPTS.
+      const prior = opsKvUpdate<number, number>(
+        NS_2FA_ATTEMPTS,
+        attemptKey,
+        (cur) => {
+          const next = Number(cur ?? 0) + 1
+          return { value: next, ttlSeconds: 600, result: next }
+        },
+      )
       if (prior > MAX_CHALLENGE_ATTEMPTS) {
         await consumeTwoFactorChallenge(challengeToken).catch(() => null)
         opsKvDelete(NS_2FA_ATTEMPTS, attemptKey)
@@ -134,7 +141,6 @@ export default new Action({
         lockedHeaders.set('Content-Type', 'application/json')
         return new Response(JSON.stringify({ ok: false, message: 'Too many invalid 2FA attempts; please sign in again.' }), { status: 429, headers: lockedHeaders })
       }
-      opsKvSet(NS_2FA_ATTEMPTS, attemptKey, prior, 600)
 
       try {
         validCode = Boolean(await verifyTwoFactorLoginCode(pendingUserId, code))
@@ -183,7 +189,10 @@ export default new Action({
       }
     }
     finally {
-      inFlightChallenges.delete(attemptKey)
+      try {
+        opsKvDelete(NS_2FA_INFLIGHT, attemptKey)
+      }
+      catch {}
     }
 
     // Atomically consume the challenge only after the TOTP code verified.

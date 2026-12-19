@@ -55,7 +55,7 @@ export const FuelTankAwsvAction = new Action({
     const data = evaluateFuelTankAwsv({
       tankId: String(body.tankId ?? 'DIESEL-YARD-01'),
       dieselVolumeLiters: Number(body.dieselVolumeLiters ?? 9500),
-      doubleWalledWithLeakDetector: body.doubleWalledWithLeakDetector !== undefined ? Boolean(body.doubleWalledWithLeakDetector) : true,
+      doubleWalledWithLeakDetector: body.doubleWalledWithLeakDetector === true,
       retentionBundVolumeLiters: Number(body.retentionBundVolumeLiters ?? 10_000),
       inWaterProtectionZoneWsg: Boolean(body.inWaterProtectionZoneWsg),
       monthsSinceExpertInspection: Number(body.monthsSinceExpertInspection ?? 18),
@@ -141,16 +141,30 @@ export const FpeAttestationAction = new Action({
     const actor = formatActorLabel(scoped.actor)
 
     if (op === 'set_policy') {
-      const saved = setHoldingAttestationPolicy(scoped.farmId, {
-        minFirmwareVersion: String(body.minFirmwareVersion ?? '2.4.0'),
-        allowedMeasurementsSha256: Array.isArray(body.allowedMeasurementsSha256)
-          ? body.allowedMeasurementsSha256.slice(0, 64).map(String)
-          : [],
-        requireSecureBoot: body.requireSecureBoot !== undefined ? Boolean(body.requireSecureBoot) : true,
-        requireDebugPortLocked: body.requireDebugPortLocked !== undefined ? Boolean(body.requireDebugPortLocked) : true,
-        maxAttestationAgeMs: body.maxAttestationAgeMs !== undefined ? Number(body.maxAttestationAgeMs) : 300_000,
-      }, actor)
-      return Response.json({ ok: true, data: saved }, { status: 201, headers: scoped.headers })
+      if (scoped.accessVia !== 'owner' || scoped.actor.apiKeyId) {
+        return Response.json(
+          { ok: false, code: 'owner_required', error: 'Only the holding owner (human session) can update device attestation policy.' },
+          { status: 403, headers: scoped.headers },
+        )
+      }
+      try {
+        const saved = setHoldingAttestationPolicy(scoped.farmId, {
+          minFirmwareVersion: String(body.minFirmwareVersion ?? '2.4.0'),
+          allowedMeasurementsSha256: Array.isArray(body.allowedMeasurementsSha256)
+            ? body.allowedMeasurementsSha256.slice(0, 64).map(String)
+            : [],
+          requireSecureBoot: body.requireSecureBoot !== undefined ? Boolean(body.requireSecureBoot) : true,
+          requireDebugPortLocked: body.requireDebugPortLocked !== undefined ? Boolean(body.requireDebugPortLocked) : true,
+          maxAttestationAgeMs: body.maxAttestationAgeMs !== undefined ? Number(body.maxAttestationAgeMs) : 300_000,
+        }, actor)
+        return Response.json({ ok: true, data: saved }, { status: 201, headers: scoped.headers })
+      }
+      catch (err) {
+        return Response.json(
+          { ok: false, error: err instanceof Error ? err.message : 'Invalid attestation policy.' },
+          { status: 422, headers: scoped.headers },
+        )
+      }
     }
 
     if (op === 'attest') {

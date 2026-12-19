@@ -257,7 +257,7 @@ describe('Wave 10: ISOBUS Machinery, Swarm Routing, Firmware Attestation, Govern
     const dairyKey = createFarmApiKey({ farmId: 1099, userId: 1, label: 'Dairy Tank Key', scopes: ['fmis:read'] })
     await db.unsafe('CREATE TEMP TABLE herds (id INTEGER, farm_id INTEGER, deleted_at TEXT)').execute()
     try {
-      const pickup = () => DairyTankPickupAction.handle(makeMockRequest({ headers: { Authorization: `Bearer ${dairyKey.plaintext}` }, jsonBody: { herdId: 9 } }))
+      const pickup = () => DairyTankPickupAction.handle(makeMockRequest({ headers: { Authorization: `Bearer ${dairyKey.plaintext}` }, jsonBody: { herdId: 9, tankId: 'TANK-1', sampledAtIso: '2026-06-15T06:00:00Z' } }))
       expect((await pickup()).status).toBe(403)
       await db.unsafe('INSERT INTO temp.herds VALUES (9, 1099, NULL)').execute()
       expect((await (await pickup()).json()).data.qualityGrade).toBe('unknown')
@@ -281,9 +281,20 @@ describe('Wave 10: ISOBUS Machinery, Swarm Routing, Firmware Attestation, Govern
       releasedAt: '2026-06-01T00:00:00Z',
       keyId: 'k1',
     }, priv)
-    expect((await FirmwareAttestAction.handle(makeMockRequest({ jsonBody: { manifest: goodFw, publicKeyPem: pub } }))).status).toBe(200)
-    const badFwRes = await FirmwareAttestAction.handle(makeMockRequest({ jsonBody: { manifest: { ...goodFw, version: '1.4.2' }, publicKeyPem: pub } }))
-    expect(badFwRes.status).toBe(422)
-    expect(badFwRes.headers.get('content-type')).toContain('application/problem+json')
+    const fwKey = createFarmApiKey({ farmId: 1099, userId: 1, label: 'Firmware Attest Key', scopes: ['security:read'] })
+    const prevPub = process.env.OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM
+    process.env.OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM = pub
+    try {
+      expect((await FirmwareAttestAction.handle(makeMockRequest({ headers: { Authorization: `Bearer ${fwKey.plaintext}` }, jsonBody: { manifest: goodFw } }))).status).toBe(200)
+      const badFwRes = await FirmwareAttestAction.handle(makeMockRequest({ headers: { Authorization: `Bearer ${fwKey.plaintext}` }, jsonBody: { manifest: { ...goodFw, version: '1.4.2' } } }))
+      expect(badFwRes.status).toBe(422)
+      expect(badFwRes.headers.get('content-type')).toContain('application/problem+json')
+    }
+    finally {
+      if (prevPub === undefined)
+        delete process.env.OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM
+      else
+        process.env.OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM = prevPub
+    }
   })
 })

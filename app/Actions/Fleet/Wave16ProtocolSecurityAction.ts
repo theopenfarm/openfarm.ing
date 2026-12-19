@@ -47,7 +47,7 @@ export const EasaRemoteIdAction = new Action({
     await rateLimit('fleet-remote-id', 60).per('minute')
     const body = getBody(request)
     const data = evaluateEasaRemoteId({
-      operatorRegistrationId: String(body.operatorRegistrationId ?? 'DEU87awd3op2k1v-a'),
+      operatorRegistrationId: String(body.operatorRegistrationId ?? 'DEU87awd3op2k1vq'),
       uasSerialNumber: String(body.uasSerialNumber ?? '1581F5FHD234A0012345'),
       latitude: Number(body.latitude ?? 48.621),
       longitude: Number(body.longitude ?? 12.184),
@@ -111,7 +111,7 @@ export const DpopVerifyAction = new Action({
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
     await rateLimit('security-dpop-verify', 60).per('minute')
-    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
     const body = getBody(request)
     const res = verifyHoldingDpopProof({

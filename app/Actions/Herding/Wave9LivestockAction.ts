@@ -2,6 +2,7 @@ import { db } from '@stacksjs/database'
 import type { LivestockDispatchActivity } from '../../Support/herding/veterinary-withdrawal'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { parseStrictFiniteNumber } from '../../Support/validation-guards'
 import { holdingId } from '../../Support/farmer-ownership'
 import { planRotationalGrazing } from '../../Support/herding/grazing-planner'
 import { checkVeterinaryDispatchClearance, listVeterinaryTreatments, recordVeterinaryTreatment } from '../../Support/herding/veterinary-withdrawal'
@@ -109,24 +110,36 @@ export const VeterinaryTreatmentRecordAction = new Action({
       return Response.json({ ok: false, message: 'Subject lookup unavailable.' }, { status: 503, headers: scoped.headers })
     }
 
+    const parseVetNum = (raw: unknown, fallback: number | undefined, label: string, min = 0): number => {
+      if (raw === undefined) {
+        if (fallback !== undefined)
+          return fallback
+        throw new RangeError(`${label} is required.`)
+      }
+      const parsed = parseStrictFiniteNumber(raw, { min })
+      if (parsed === null)
+        throw new RangeError(`${label} must be a finite number >= ${min}.`)
+      return parsed
+    }
+
     let record
     try {
       record = recordVeterinaryTreatment({
-      farmId,
-      herdId,
-      herdName: body.herdName ? String(body.herdName) : undefined,
-      productName,
-      activeSubstances: body.activeSubstances,
-      activeSubstance: body.activeSubstance ? String(body.activeSubstance) : undefined,
-      isAntibiotic: body.isAntibiotic !== false,
-      treatedHeadCount: Number(body.treatedHeadCount),
-      totalHerdHeadCount: herdSize,
-      treatmentDays: Number(body.treatmentDays ?? 3),
-      milkWithdrawalDays: body.milkWithdrawalDays !== undefined ? Number(body.milkWithdrawalDays) : 5,
-      meatWithdrawalDays: body.meatWithdrawalDays !== undefined ? Number(body.meatWithdrawalDays) : 28,
-      administeredAt: body.administeredAt ? String(body.administeredAt) : undefined,
-      vetPrescriptionRef: body.vetPrescriptionRef ? String(body.vetPrescriptionRef) : undefined,
-    })
+        farmId,
+        herdId,
+        herdName: body.herdName ? String(body.herdName) : undefined,
+        productName,
+        activeSubstances: body.activeSubstances,
+        activeSubstance: body.activeSubstance ? String(body.activeSubstance) : undefined,
+        isAntibiotic: body.isAntibiotic !== false,
+        treatedHeadCount: parseVetNum(body.treatedHeadCount, undefined, 'treatedHeadCount', 1),
+        totalHerdHeadCount: herdSize,
+        treatmentDays: parseVetNum(body.treatmentDays, 3, 'treatmentDays', 1),
+        milkWithdrawalDays: parseVetNum(body.milkWithdrawalDays, 5, 'milkWithdrawalDays', 0),
+        meatWithdrawalDays: parseVetNum(body.meatWithdrawalDays, 28, 'meatWithdrawalDays', 0),
+        administeredAt: body.administeredAt ? String(body.administeredAt) : undefined,
+        vetPrescriptionRef: body.vetPrescriptionRef ? String(body.vetPrescriptionRef) : undefined,
+      })
     }
     catch (error) {
       const invalid = error instanceof RangeError

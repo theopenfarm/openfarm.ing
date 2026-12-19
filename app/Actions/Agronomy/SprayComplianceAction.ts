@@ -70,6 +70,9 @@ export const WeatherWindowAction = new Action({
     const requestedLive = body.live === true || request.get('live') === '1'
     let live = false
     if (requestedLive) {
+      const hasCookie = Boolean((request as unknown as { headers?: Headers }).headers?.get?.('cookie'))
+      if (hasCookie && !isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+        return sameOriginRejection()
       const actor = await resolveHoldingApiActor(request as unknown as { headers: Headers }, 'fmis:read')
       if (!actor)
         return Response.json({ ok: false, message: 'Authentication required for live upstream weather queries.' }, { status: 401, headers: PRIVATE_JSON })

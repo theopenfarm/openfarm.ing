@@ -81,7 +81,7 @@ test('empty live weather cannot clear any flight or poison the live cache', asyn
 test('bee gate uses one local evening window and honors mix escalation', () => {
   const base = { beeClass: 'B2' as const, cropFloweringOrHoneydew: true, floweringWeedsInField: false, localHour24: 20 }
   expect(evaluateBeeProtectionGate(base).allowed).toBe(false)
-  expect(evaluateBeeProtectionGate({ ...base, isAfterEveningBeeFlight: true }).allowed).toBe(true)
+  expect(evaluateBeeProtectionGate({ ...base, sunsetHourLocal24: 20, isAfterEveningBeeFlight: true }).allowed).toBe(true)
   expect(evaluateBeeProtectionGate({ ...base, localHour24: 23 }).allowed).toBe(false)
   expect(evaluateBeeProtectionGate({ ...base, beeClass: 'B4', tankMixContainsPyrethroid: true, tankMixContainsAzoleFungicide: true }).allowed).toBe(false)
 })

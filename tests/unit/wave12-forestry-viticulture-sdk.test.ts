@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer'
+import { generateKeyPairSync, sign } from 'node:crypto'
 import { describe, expect, it } from 'bun:test'
 import {
   FertigationAction,
@@ -26,6 +28,7 @@ import { evaluateLivestockTransport } from '../../app/Support/herding/livestock-
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { generateTypeScriptSdkSource } from '../../app/Support/sdk-generator'
 import { mintHoldingCanaryToken, verifyDockMtlsPin } from '../../app/Support/security/canary-mtls'
+import { enrollEdgeDevice, issueEdgeBootstrapToken } from '../../app/Support/security/edge-enrollment'
 import { listHoldingAudit } from '../../app/Support/security/holding-audit'
 import { resolveApiKeyAccess } from '../../app/Support/session'
 
@@ -160,7 +163,7 @@ describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture
 
     const sdk = generateTypeScriptSdkSource()
     expect(sdk).toContain('export class OpenFarmClient')
-    expect(sdk).toContain("'/api/sdk/typescript'")
+    expect(sdk).toContain('"/api/sdk/typescript"')
 
     expect((await SoilErosionAction.handle(makeMockRequest({ jsonBody: { slopePercent: 6 } }))).status).toBe(200)
     expect((await ForestryWildfireAction.handle(makeMockRequest({ jsonBody: { hectares: 12 } }))).status).toBe(200)
@@ -176,13 +179,21 @@ describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture
     const etag = sdkRes.headers.get('etag') ?? ''
     expect((await TypeScriptSdkAction.handle(makeMockRequest({ headers: { 'if-none-match': etag } }))).status).toBe(304)
 
-    expect((await MtlsVerifyAction.handle(makeMockRequest({ jsonBody: { presentedSha256: pin, pinnedSha256List: [pin] } }))).status).toBe(200)
-    const badMtls = await MtlsVerifyAction.handle(makeMockRequest({ jsonBody: { presentedSha256: '00'.repeat(32), pinnedSha256List: [pin] } }))
+    const key = createFarmApiKey({ farmId: 1209, userId: 1, label: 'Wave 12 Key', scopes: ['security:read', 'security:write'] })
+    const headers = { Authorization: `Bearer ${key.plaintext}` }
+    const mtlsKp = generateKeyPairSync('ed25519')
+    const mtlsPub = mtlsKp.publicKey.export({ type: 'spki', format: 'pem' }).toString()
+    const boot = issueEdgeBootstrapToken({ farmId: 1209, deviceClass: 'dock_v2', label: 'Wave 12 Dock' })
+    const deviceId = `dock-w12-${Date.now()}`
+    const sig = sign(null, Buffer.from(`openfarming-edge-enroll:v1:${boot.token}:${deviceId}`, 'utf8'), mtlsKp.privateKey).toString('base64url')
+    const enrolled = enrollEdgeDevice({ bootstrapToken: boot.token, deviceId, publicKeyPem: mtlsPub, challengeSignatureBase64Url: sig })
+    expect(enrolled.ok).toBe(true)
+    const enrolledPin = enrolled.ok ? enrolled.device.fingerprintSha256 : ''
+    expect((await MtlsVerifyAction.handle(makeMockRequest({ headers, jsonBody: { presentedSha256: enrolledPin } }))).status).toBe(200)
+    const badMtls = await MtlsVerifyAction.handle(makeMockRequest({ headers, jsonBody: { presentedSha256: '00'.repeat(32) } }))
     expect(badMtls.status).toBe(403)
     expect(badMtls.headers.get('content-type')).toContain('application/problem+json')
 
-    const key = createFarmApiKey({ farmId: 1209, userId: 1, label: 'Wave 12 Key', scopes: ['security:read', 'security:write'] })
-    const headers = { Authorization: `Bearer ${key.plaintext}` }
     expect((await CanaryMintAction.handle(makeMockRequest({ headers, jsonBody: { placementLabel: 'Decoy' } }))).status).toBe(201)
     expect((await CanaryListAction.handle(makeMockRequest({ headers }))).status).toBe(200)
   })

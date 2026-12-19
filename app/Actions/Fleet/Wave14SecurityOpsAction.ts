@@ -1,6 +1,7 @@
 import type { StoredCommitment } from '../../Support/security/commit-reveal-lock'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { gates } from '../../Gates'
 import { evaluatePumpHydraulics } from '../../Support/fleet/pump-hydraulics'
 import { evaluateForageBalance } from '../../Support/herding/forage-balance'
 import { evaluateSwineWelfare } from '../../Support/herding/swine-welfare'
@@ -34,9 +35,9 @@ export const SwineWelfareAction = new Action({
       nh3Ppm: Number(body.nh3Ppm ?? 12),
       co2Ppm: Number(body.co2Ppm ?? 1900),
       h2sPpm: Number(body.h2sPpm ?? 0.5),
-      organicEnrichmentProvided: body.organicEnrichmentProvided !== false,
-      strawOrRootingAccess: Boolean(body.strawOrRootingAccess),
-      schwarzWeissLockVerified: body.schwarzWeissLockVerified !== false,
+      organicEnrichmentProvided: body.organicEnrichmentProvided === true,
+      strawOrRootingAccess: body.strawOrRootingAccess === true,
+      schwarzWeissLockVerified: body.schwarzWeissLockVerified === true,
       visitorHoursSinceLastPigContact: Number(body.visitorHoursSinceLastPigContact ?? 72),
     })
     return Response.json({ ok: true, data })
@@ -157,6 +158,25 @@ export const EdgeEntitlementAction = new Action({
       return Response.json({ ok: true, data: res }, { headers: scoped.headers })
     }
 
+    if (scoped.actor.apiKeyId || scoped.actor.userId <= 0) {
+      return openFarmProblemResponse({
+        status: 403,
+        code: 'entitlement_human_admin_required',
+        title: 'Platform admin session required for edge entitlement signing',
+        detail: 'Machine API keys cannot mint platform-signed edge capability entitlements.',
+      })
+    }
+
+    const isAdmin = await gates['access-admin']({ id: scoped.actor.userId, email: scoped.actor.email ?? '' } as any)
+    if (!isAdmin) {
+      return openFarmProblemResponse({
+        status: 403,
+        code: 'entitlement_admin_required',
+        title: 'Admin privilege required to mint edge capability entitlements',
+        detail: 'Offline capability licenses can only be minted by authorized platform administrators.',
+      })
+    }
+
     const ALLOWED_EDGE_FEATURES = new Set([
       'herding',
       'perimeter_patrol',
@@ -176,13 +196,24 @@ export const EdgeEntitlementAction = new Action({
 
     const rawValidDays = Number(body.validDays ?? 90)
     const validDays = Number.isFinite(rawValidDays) ? Math.max(1, Math.min(365, Math.floor(rawValidDays))) : 90
-    const hardwareId = String(body.hardwareId ?? 'dock-01').trim().slice(0, 64)
+    const hardwareId = String(body.hardwareId ?? '').trim().slice(0, 64)
     if (!hardwareId) {
       return openFarmProblemResponse({
         status: 422,
         code: 'invalid_hardware_id',
         title: 'Invalid hardwareId',
-        detail: 'Provide a non-empty hardwareId for edge entitlement minting.',
+        detail: 'Provide a non-empty enrolled hardwareId for edge entitlement minting.',
+      })
+    }
+
+    const enrolledDevices = listEdgeDevices(scoped.farmId).filter(d => d.status === 'active')
+    const matchedDevice = enrolledDevices.find(d => d.deviceId === hardwareId)
+    if (!matchedDevice) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'hardware_not_enrolled',
+        title: 'Hardware device not enrolled on holding',
+        detail: `No active enrolled edge device matches hardwareId "${hardwareId}" on holding #${scoped.farmId}.`,
       })
     }
 

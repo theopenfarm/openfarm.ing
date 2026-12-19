@@ -63,9 +63,9 @@ export const SprayerWashpadAction = new Action({
       annualRinsateLiters: Number(body.annualRinsateLiters ?? 4500),
       substrateVolumeM3: Number(body.substrateVolumeM3 ?? 5.5),
       substrateMoisturePct: Number(body.substrateMoisturePct ?? 30),
-      hasRainRoofCover: body.hasRainRoofCover !== undefined ? Boolean(body.hasRainRoofCover) : true,
-      stormDrainIsolated: body.stormDrainIsolated !== undefined ? Boolean(body.stormDrainIsolated) : true,
-      inFieldTripleRinsePerformed: body.inFieldTripleRinsePerformed !== undefined ? Boolean(body.inFieldTripleRinsePerformed) : true,
+      hasRainRoofCover: body.hasRainRoofCover === true,
+      stormDrainIsolated: body.stormDrainIsolated === true,
+      inFieldTripleRinsePerformed: body.inFieldTripleRinsePerformed === true,
     })
     return Response.json({ ok: true, data })
   },

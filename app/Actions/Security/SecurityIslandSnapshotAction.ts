@@ -31,7 +31,8 @@ export default new Action({
       return Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_JSON })
 
     const isProd = isProductionEnv()
-    const islandSigningKey = String(process.env.OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM ?? process.env.OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM ?? '').trim()
+    // Never reuse the compliance audit signing key across protocols (prevents cross-protocol Ed25519 signature confusion).
+    const islandSigningKey = String(process.env.OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM ?? '').trim()
     if (isProd && !islandSigningKey) {
       return Response.json(
         { ok: false, message: 'OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM must be configured in production to sign Island Mode snapshots.' },

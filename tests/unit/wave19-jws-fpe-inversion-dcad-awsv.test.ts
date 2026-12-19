@@ -45,19 +45,20 @@ describe('Wave 19 Detached JWS, FPE Attestation, Policy Sunsets, Agronomy, Trans
     expect(verifyFarmIdentifierPseudonym(farmId, raw, token, { preservePrefixLength: 6 })).toBe(true)
 
     const now = Date.now()
+    const validMeasurement = 'a'.repeat(64)
     const trusted = evaluateEdgeDeviceAttestation(
       {
         farmId,
         deviceId: 'dock-north-01',
         firmwareVersion: '2.6.0',
-        measurementSha256: 'deadbeef1234',
+        measurementSha256: validMeasurement,
         secureBootEnabled: true,
         debugPortLocked: true,
         attestedAtMs: now - 10_000,
       },
       {
         minFirmwareVersion: '2.4.0',
-        allowedMeasurementsSha256: ['DEADBEEF1234'],
+        allowedMeasurementsSha256: [validMeasurement.toUpperCase()],
       },
       now,
     )

@@ -2,6 +2,7 @@ import type { RefrigerantType } from '../../Support/fleet/fgas-refrigerant'
 import type { CoopBenchmarkBucket } from '../../Support/security/coop-privacy'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { gates } from '../../Gates'
 import { evaluateBatterySwapPlan } from '../../Support/fleet/battery-swap-planner'
 import { evaluateFGasCompliance } from '../../Support/fleet/fgas-refrigerant'
 import { evaluateCalfColostrum } from '../../Support/herding/calf-colostrum'
@@ -90,6 +91,12 @@ export const SbomExportAction = new Action({
     await rateLimit('security-sbom-export', 30).per('minute')
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:read', { problemJson: true })
     if (!scoped.ok) return scoped.response
+    if (scoped.actor.apiKeyId || scoped.actor.userId <= 0 || !(await gates['access-admin']({ id: scoped.actor.userId, email: scoped.actor.email ?? '' } as any))) {
+      return Response.json(
+        { ok: false, code: 'admin_required', message: 'Platform administrator privilege is required to export the server SBOM inventory.' },
+        { status: 403, headers: scoped.headers },
+      )
+    }
 
     const sbom = buildProjectCycloneDxSbom()
     return Response.json(sbom, {

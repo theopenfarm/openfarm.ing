@@ -91,7 +91,7 @@ export const RoadTransportStvzoAction = new Action({
       lengthMeters: Number(body.lengthMeters ?? 15.5),
       maxDesignSpeedKmh: Number(body.maxDesignSpeedKmh ?? 40),
       hasSection70ExemptionPermit: Boolean(body.hasSection70ExemptionPermit),
-      warningBoardsAndBeaconActive: body.warningBoardsAndBeaconActive !== undefined ? Boolean(body.warningBoardsAndBeaconActive) : true,
+      warningBoardsAndBeaconActive: body.warningBoardsAndBeaconActive === true,
       axleIsDriven: body.axleIsDriven !== undefined ? Boolean(body.axleIsDriven) : false,
       escortVehicleAssigned: body.escortVehicleAssigned === true,
     })

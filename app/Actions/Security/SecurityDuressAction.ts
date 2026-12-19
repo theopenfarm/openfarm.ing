@@ -7,8 +7,12 @@ import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrig
 import { ingestSecurityTriggers, setIncidentLegalHold, setSecurityMode } from '../../Support/security/incidents'
 import { getHoldingDuressPins, verifyArmingCodeAsync } from '../../Support/security/resilience'
 import { userFromNativeRequest } from '../../Support/session'
+import { opsKvDelete, opsKvGet, opsKvUpdate } from '../../Support/sqlite-kv'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+const NS_DURESS_ATTEMPTS = 'security_duress_pin_attempts'
+const MAX_DURESS_PIN_FAILURES = 5
+const DURESS_LOCKOUT_SECONDS = 900
 
 /**
  * `POST /api/security/duress-check`
@@ -39,7 +43,19 @@ export default new Action({
     if (!farm?.id)
       return Response.json({ ok: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_JSON })
 
-    const storedPins = getHoldingDuressPins(Number(farm.id))
+    const farmId = Number(farm.id)
+    const nowMs = Date.now()
+    const attemptKey = `farm:${farmId}`
+    const prior = opsKvGet<{ failures: number, lockedUntilMs?: number }>(NS_DURESS_ATTEMPTS, attemptKey, nowMs)
+    if (prior?.lockedUntilMs && prior.lockedUntilMs > nowMs) {
+      const retryAfter = Math.max(1, Math.ceil((prior.lockedUntilMs - nowMs) / 1000))
+      return Response.json(
+        { ok: false, disarmed: false, message: 'Too many invalid disarm PIN attempts; keypad temporarily locked.' },
+        { status: 429, headers: { ...PRIVATE_JSON, 'Retry-After': String(retryAfter) } },
+      )
+    }
+
+    const storedPins = getHoldingDuressPins(farmId)
     if (!storedPins?.primaryHash) {
       return Response.json(
         { ok: false, disarmed: false, message: 'Disarm PIN is not configured for this holding.' },
@@ -53,11 +69,33 @@ export default new Action({
       duressHash: storedPins.duressHash,
     })
 
-    if (verdict.matched === 'none')
+    if (verdict.matched === 'none') {
+      const state = opsKvUpdate<{ failures: number, lockedUntilMs?: number }, { locked: boolean, retryAfter: number }>(
+        NS_DURESS_ATTEMPTS,
+        attemptKey,
+        (cur) => {
+          const failures = (cur?.failures ?? 0) + 1
+          const locked = failures >= MAX_DURESS_PIN_FAILURES
+          const lockedUntilMs = locked ? nowMs + DURESS_LOCKOUT_SECONDS * 1000 : undefined
+          return {
+            value: { failures, ...(lockedUntilMs ? { lockedUntilMs } : {}) },
+            ttlSeconds: DURESS_LOCKOUT_SECONDS,
+            result: { locked, retryAfter: locked ? DURESS_LOCKOUT_SECONDS : 0 },
+          }
+        },
+        nowMs,
+      )
+      if (state.locked) {
+        return Response.json(
+          { ok: false, disarmed: false, message: 'Too many invalid disarm PIN attempts; keypad temporarily locked.' },
+          { status: 429, headers: { ...PRIVATE_JSON, 'Retry-After': String(state.retryAfter) } },
+        )
+      }
       return Response.json({ ok: false, disarmed: false, message: 'Invalid disarm code.' }, { status: 403, headers: PRIVATE_JSON })
+    }
 
+    opsKvDelete(NS_DURESS_ATTEMPTS, attemptKey)
     const startedAt = Date.now()
-    const farmId = Number(farm.id)
     // Both primary and silent-duress disarm update visible security_mode to day_standby so
     // a coercer watching the console or timing the response cannot detect silent duress activation.
     await setSecurityMode(farmId, 'day_standby')

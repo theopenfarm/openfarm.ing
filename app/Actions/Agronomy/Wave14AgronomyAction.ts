@@ -6,6 +6,7 @@ import { evaluateDecarbonizationScope3 } from '../../Support/agronomy/decarboniz
 import { evaluateGrainHedging } from '../../Support/agronomy/grain-hedging'
 import { evaluateMycotoxinGuard } from '../../Support/agronomy/mycotoxin-guard'
 import { evaluateWeedThreshold } from '../../Support/agronomy/weed-threshold'
+import { parseStrictFiniteNumber } from '../../Support/validation-guards'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -43,10 +44,30 @@ export const ColdChainReeferAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-cold-chain', 60).per('minute')
     const body = getBody(request)
+    let tempSamplesC: number[] = [3.8, 4.1, 4.4]
+    if (body.tempSamplesC !== undefined) {
+      if (!Array.isArray(body.tempSamplesC)) {
+        return Response.json({ ok: false, message: 'tempSamplesC must be an array of numeric Celsius samples.' }, { status: 422 })
+      }
+      // Do NOT silently truncate >10,000 samples (let evaluateColdChainReefer fail closed) and reject null/boolean/string garbage.
+      const parsedSamples: number[] = []
+      for (const raw of body.tempSamplesC) {
+        const val = parseStrictFiniteNumber(raw)
+        if (val === null) {
+          return Response.json({ ok: false, message: 'All tempSamplesC entries must be finite numeric values.' }, { status: 422 })
+        }
+        parsedSamples.push(val)
+      }
+      tempSamplesC = parsedSamples
+    }
+    const intervalVal = body.sampleIntervalMinutes !== undefined ? parseStrictFiniteNumber(body.sampleIntervalMinutes, { min: 0.01 }) : 15
+    if (intervalVal === null) {
+      return Response.json({ ok: false, message: 'sampleIntervalMinutes must be a positive finite number.' }, { status: 422 })
+    }
     const data = evaluateColdChainReefer({
       product: (body.product ?? 'raw_milk') as 'raw_milk' | 'fresh_meat' | 'frozen_produce' | 'soft_fruit_asparagus',
-      tempSamplesC: Array.isArray(body.tempSamplesC) ? body.tempSamplesC.slice(0, 10_000).map(Number) : [3.8, 4.1, 4.4],
-      sampleIntervalMinutes: Number(body.sampleIntervalMinutes ?? 15),
+      tempSamplesC,
+      sampleIntervalMinutes: intervalVal,
     })
     return Response.json({ ok: true, data })
   },
@@ -60,15 +81,34 @@ export const MycotoxinGuardAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-mycotoxin', 60).per('minute')
     const body = getBody(request)
+    const parseOptNonNeg = (raw: unknown): number | undefined | null => {
+      if (raw === undefined)
+        return undefined
+      return parseStrictFiniteNumber(raw, { min: 0 })
+    }
+    const measuredDonUgPerKg = parseOptNonNeg(body.measuredDonUgPerKg)
+    const measuredZeaUgPerKg = parseOptNonNeg(body.measuredZeaUgPerKg)
+    const measuredOtaUgPerKg = parseOptNonNeg(body.measuredOtaUgPerKg)
+    const ergotSclerotiaGramsPerKg = parseOptNonNeg(body.ergotSclerotiaGramsPerKg)
+    const floweringRainfallMm = body.floweringRainfallMm !== undefined ? parseStrictFiniteNumber(body.floweringRainfallMm, { min: 0 }) : 18
+    if (
+      measuredDonUgPerKg === null
+      || measuredZeaUgPerKg === null
+      || measuredOtaUgPerKg === null
+      || ergotSclerotiaGramsPerKg === null
+      || floweringRainfallMm === null
+    ) {
+      return Response.json({ ok: false, message: 'Mycotoxin and rainfall measurements must be non-negative finite numbers (not null).' }, { status: 422 })
+    }
     const data = evaluateMycotoxinGuard({
       commodity: (body.commodity ?? 'milling_wheat') as 'milling_wheat' | 'durum_wheat' | 'oats' | 'durum_oats' | 'maize' | 'rye',
       precedingCropIsMaize: Boolean(body.precedingCropIsMaize),
       noTillResidueOnSurface: Boolean(body.noTillResidueOnSurface),
-      floweringRainfallMm: Number(body.floweringRainfallMm ?? 18),
-      measuredDonUgPerKg: body.measuredDonUgPerKg !== undefined ? Number(body.measuredDonUgPerKg) : undefined,
-      measuredZeaUgPerKg: body.measuredZeaUgPerKg !== undefined ? Number(body.measuredZeaUgPerKg) : undefined,
-      measuredOtaUgPerKg: body.measuredOtaUgPerKg !== undefined ? Number(body.measuredOtaUgPerKg) : undefined,
-      ergotSclerotiaGramsPerKg: body.ergotSclerotiaGramsPerKg !== undefined ? Number(body.ergotSclerotiaGramsPerKg) : undefined,
+      floweringRainfallMm,
+      measuredDonUgPerKg,
+      measuredZeaUgPerKg,
+      measuredOtaUgPerKg,
+      ergotSclerotiaGramsPerKg,
     })
     return Response.json({ ok: true, data })
   },

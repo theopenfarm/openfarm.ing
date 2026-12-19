@@ -41,8 +41,19 @@ export default new Action({
     const segment = String(request.get('segment') ?? 'arable').trim().slice(0, 80) || 'arable'
     const hectares = Number(request.get('hectares') ?? 50)
 
-    if (name.length < 2 || !Number.isFinite(hectares) || hectares < 0)
-      return wantsHtml(request) ? seeOther('/dashboard?e=onboarding', request) : Response.json({ ok: false, message: 'Provide a holding name and valid hectares.' }, { status: 422, headers: PRIVATE_JSON })
+    if (name.length < 2 || !Number.isFinite(hectares) || hectares < 0 || hectares > 100_000)
+      return wantsHtml(request) ? seeOther('/dashboard?e=onboarding', request) : Response.json({ ok: false, message: 'Provide a holding name and valid hectares (0..100000).' }, { status: 422, headers: PRIVATE_JSON })
+
+    let existingFarms: unknown[] = []
+    try {
+      existingFarms = await Farm.where('user_id', Number(farmer.id)).get()
+    }
+    catch {}
+    if (Array.isArray(existingFarms) && existingFarms.length >= 25) {
+      return wantsHtml(request)
+        ? seeOther('/dashboard?e=limit', request)
+        : Response.json({ ok: false, message: 'Maximum of 25 holdings per account reached.' }, { status: 422, headers: PRIVATE_JSON })
+    }
 
     const starterFieldName = String(request.get('first_field_name') ?? '').trim().slice(0, 140)
     const starterFieldCrop = String(request.get('first_field_crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'

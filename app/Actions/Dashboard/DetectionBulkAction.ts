@@ -109,9 +109,11 @@ export const DetectionExportAction = new Action({
           }
         }),
       }
-      return Response.json(geojson, {
+      return new Response(JSON.stringify(geojson), {
+        status: 200,
         headers: {
           ...PRIVATE_JSON,
+          'Content-Type': 'application/geo+json; charset=utf-8',
           'Content-Disposition': `attachment; filename="detections-farm-${selectedFarmId}.geojson"`,
         },
       })

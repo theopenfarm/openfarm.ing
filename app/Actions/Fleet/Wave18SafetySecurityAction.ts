@@ -76,8 +76,8 @@ export const BarnFireLightningAction = new Action({
       barnName: String(body.barnName ?? 'South-Hay-Barn'),
       baleCoreTempC: Number(body.baleCoreTempC ?? 38),
       baleMoisturePct: Number(body.baleMoisturePct ?? 15.5),
-      hasPvArray: body.hasPvArray !== undefined ? Boolean(body.hasPvArray) : true,
-      pvSpdType12Installed: body.pvSpdType12Installed !== undefined ? Boolean(body.pvSpdType12Installed) : true,
+      hasPvArray: body.hasPvArray === true,
+      pvSpdType12Installed: body.pvSpdType12Installed === true,
       daysSinceLightningInspection: Number(body.daysSinceLightningInspection ?? 420),
       lightningClass: (body.lightningClass ?? 'LPS-III') as 'LPS-I' | 'LPS-II' | 'LPS-III',
     })
@@ -130,7 +130,11 @@ export const MacaroonCapabilityAction = new Action({
         if (!body.token || typeof body.caveat !== 'string' || !body.caveat.trim()) {
           return Response.json({ ok: false, error: 'Attenuation requires both "token" and non-empty "caveat".' }, { status: 422, headers: scoped.headers })
         }
-        const attenuated = attenuateHoldingMacaroon(body.token as HoldingMacaroon, body.caveat)
+        const tokenObj = body.token as HoldingMacaroon
+        if (Number(tokenObj.farmId) !== scoped.farmId) {
+          return Response.json({ ok: false, error: 'Cannot attenuate a macaroon belonging to another holding.' }, { status: 403, headers: scoped.headers })
+        }
+        const attenuated = attenuateHoldingMacaroon(tokenObj, body.caveat)
         return Response.json({ ok: true, data: attenuated }, { headers: scoped.headers })
       }
 

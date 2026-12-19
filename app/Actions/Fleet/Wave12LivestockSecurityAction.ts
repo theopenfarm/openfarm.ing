@@ -5,6 +5,7 @@ import { evaluateAquaculturePond } from '../../Support/herding/aquaculture-pond'
 import { evaluateLivestockTransport } from '../../Support/herding/livestock-transport'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { listHoldingCanaries, mintHoldingCanaryToken, verifyDockMtlsPin } from '../../Support/security/canary-mtls'
+import { listEdgeDevices } from '../../Support/security/edge-enrollment'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { requireScopedHolding } from '../../Support/session'
 
@@ -112,11 +113,20 @@ export const MtlsVerifyAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('security-mtls-verify', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
     const body = getBody(request)
+    // Load mTLS certificate pins strictly from the holding's server-side enrolled edge device registry.
+    const pinnedSha256List = listEdgeDevices(scoped.farmId)
+      .filter(d => d.status === 'active')
+      .map(d => d.fingerprintSha256)
     const result = verifyDockMtlsPin({
       presentedSha256: String(body.presentedSha256 ?? ''),
-      pinnedSha256List: Array.isArray(body.pinnedSha256List) ? body.pinnedSha256List.slice(0, 64).map(String) : [],
+      pinnedSha256List,
       certNotAfterIso: body.certNotAfterIso ? String(body.certNotAfterIso) : undefined,
     })
     if (!result.valid) {
@@ -127,7 +137,7 @@ export const MtlsVerifyAction = new Action({
         detail: `Client certificate rejected (${result.reason ?? 'unknown'}).`,
       })
     }
-    return Response.json({ ok: true, data: result })
+    return Response.json({ ok: true, data: result }, { headers: scoped.headers })
   },
 })
 

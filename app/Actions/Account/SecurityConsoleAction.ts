@@ -8,7 +8,7 @@ import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { listHoldingAudit, recordHoldingAudit, verifyHoldingAuditChain } from '../../Support/security/holding-audit'
-import { allSessionTokensFromRequest, userFromNativeRequest } from '../../Support/session'
+import { allSessionTokensFromRequest, resolveTrustedClientIp, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -118,7 +118,7 @@ export const RevokeOtherSessionsAction = new Action({
 
     const farm = await farmFor(userId)
     if (farm?.id) {
-      const ip = (request as unknown as { headers?: Headers }).headers?.get?.('x-forwarded-for') ?? null
+      const ip = resolveTrustedClientIp(request as unknown as { headers?: Headers })
       recordHoldingAudit(Number(farm.id), {
         actor: farmer.email,
         action: 'account.revoke_other_sessions',

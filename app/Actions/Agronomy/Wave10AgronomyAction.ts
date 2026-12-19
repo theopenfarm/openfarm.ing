@@ -28,7 +28,9 @@ export const SlurrySpreadingAction = new Action({
       dateIso: String(body.dateIso ?? new Date().toISOString()),
       landCover: (body.landCover ?? 'bare_arable') as LandCoverKind,
       applicationMethod: (body.applicationMethod ?? 'trailing_hose') as SlurryApplicationMethod,
-      plannedIncorporationMinutes: body.plannedIncorporationMinutes !== undefined ? Number(body.plannedIncorporationMinutes) : 45,
+      plannedIncorporationMinutes: body.plannedIncorporationMinutes !== undefined && body.plannedIncorporationMinutes !== null
+        ? Number(body.plannedIncorporationMinutes)
+        : undefined,
       soilFrozen: Boolean(body.soilFrozen),
       snowCovered: Boolean(body.snowCovered),
       waterlogged: Boolean(body.waterlogged),
@@ -136,11 +138,16 @@ export const DairyTankPickupAction = new Action({
     catch {
       return Response.json({ ok: false, message: 'Herd lookup unavailable.' }, { status: 503, headers: scoped.headers })
     }
+    const tankId = typeof body.tankId === 'string' ? body.tankId.trim() : ''
+    const sampledAtIso = typeof body.sampledAtIso === 'string' ? body.sampledAtIso.trim() : ''
+    if (!tankId || !sampledAtIso) {
+      return Response.json({ ok: false, message: 'Provide required tankId and sampledAtIso fields.' }, { status: 422, headers: scoped.headers })
+    }
     const data = evaluateDairyTankPickup({
       farmId: scoped.farmId,
       herdId,
-      tankId: body.tankId ? String(body.tankId) : undefined,
-      sampledAtIso: body.sampledAtIso,
+      tankId,
+      sampledAtIso,
       volumeLiters: body.volumeLiters,
       tankTempC: body.tankTempC,
       minutesSinceMilkingEnd: body.minutesSinceMilkingEnd,

@@ -69,7 +69,7 @@ describe('Wave 16 DPoP, Bloom Revocation, FIM, Remote ID, LoRaWAN, RTK, Biogas, 
 
   it('validates EASA Remote ID frames, LoRaWAN EU868 1% duty cycle, and RTK-GNSS auto-steer precision lockout', () => {
     const rid = evaluateEasaRemoteId({
-      operatorRegistrationId: 'DEU87awd3op2k1v-a',
+      operatorRegistrationId: 'DEU87awd3op2k1vq',
       uasSerialNumber: '1581F5FHD234A0012345',
       latitude: 48.621,
       longitude: 12.184,

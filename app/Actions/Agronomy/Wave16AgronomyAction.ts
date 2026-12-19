@@ -124,10 +124,10 @@ export const CrcfMrvAction = new Action({
     const data = evaluateCrcfMrv({
       practiceType: (body.practiceType ?? 'soil_carbon_farming') as 'soil_carbon_farming' | 'agroforestry_paludiculture' | 'biochar_permanent',
       grossRemovedTonnesCo2e: Number(body.grossRemovedTonnesCo2e ?? 160),
-      baselineVerifiedByLabOrModel: body.baselineVerifiedByLabOrModel !== false,
-      additionalityProven: body.additionalityProven !== false,
-      monitoringCommitmentYears: Number(body.monitoringCommitmentYears ?? 7),
-      coBenefitBiodiversityPositive: body.coBenefitBiodiversityPositive !== false,
+      baselineVerifiedByLabOrModel: body.baselineVerifiedByLabOrModel === true,
+      additionalityProven: body.additionalityProven === true,
+      monitoringCommitmentYears: Number(body.monitoringCommitmentYears ?? 0),
+      coBenefitBiodiversityPositive: body.coBenefitBiodiversityPositive === true,
       tillageReversalEventDetected: Boolean(body.tillageReversalEventDetected),
     })
     return Response.json({ ok: true, data })

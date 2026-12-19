@@ -10,7 +10,7 @@ import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { ingestSecurityTriggers } from '../../Support/security/incidents'
-import { verifySensorIngestSignature } from '../../Support/security/privacy'
+import { verifySensorIngestSignatureDetailed } from '../../Support/security/privacy'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
 import { opsKvSetIfAbsent } from '../../Support/sqlite-kv'
 import { parseStrictFiniteNumber } from '../../Support/validation-guards'
@@ -107,17 +107,18 @@ export default new Action({
       // Prefer per-holding derived HMAC key to prevent cross-tenant trigger injection;
       // allow legacy shared secret only when explicitly enabled outside strict mode.
       const holdingSecret = createHmac('sha256', edgeSecret).update(`openfarm.ing:edge:farm:${signedBodyFarmId}`, 'utf8').digest('hex')
-      const holdingSigOk = verifySensorIngestSignature({ secret: holdingSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody, maxSkewSeconds: EDGE_HMAC_MAX_SKEW_SECONDS })
+      const holdingCheck = verifySensorIngestSignatureDetailed({ secret: holdingSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody, maxSkewSeconds: EDGE_HMAC_MAX_SKEW_SECONDS })
       const legacyAllowed = process.env.SECURITY_EDGE_ALLOW_LEGACY_SHARED_SECRET === '1'
-      const legacySigOk = !holdingSigOk && legacyAllowed
-        ? verifySensorIngestSignature({ secret: edgeSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody, maxSkewSeconds: EDGE_HMAC_MAX_SKEW_SECONDS })
-        : false
-      if (!holdingSigOk && !legacySigOk)
+      const legacyCheck = !holdingCheck.valid && legacyAllowed
+        ? verifySensorIngestSignatureDetailed({ secret: edgeSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody, maxSkewSeconds: EDGE_HMAC_MAX_SKEW_SECONDS })
+        : { valid: false }
+      const verifiedSig = holdingCheck.valid ? holdingCheck : legacyCheck
+      if (!verifiedSig.valid || verifiedSig.ts === undefined || !verifiedSig.sigHex)
         return Response.json({ ok: false, message: 'Invalid sensor ingest signature.' }, { status: 401, headers: PRIVATE_JSON })
 
-      // Persist signed request fingerprint for 2 * maxSkewSeconds to block replay within the timestamp window.
+      // Persist normalized signed request fingerprint for 2 * maxSkewSeconds to block casing/format replay bypasses.
       const replayKey = createHash('sha256')
-        .update(`${signedBodyFarmId}:${tsHeader.trim()}:${sigHeader.trim()}:${rawBody}`, 'utf8')
+        .update(`${signedBodyFarmId}:${verifiedSig.ts}:${verifiedSig.sigHex}:${rawBody}`, 'utf8')
         .digest('hex')
       const isFresh = opsKvSetIfAbsent(NS_EDGE_HMAC_REPLAY, replayKey, 1, EDGE_HMAC_MAX_SKEW_SECONDS * 2)
       if (!isFresh)

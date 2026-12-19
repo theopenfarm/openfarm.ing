@@ -5,7 +5,8 @@ import { planSwarmFieldRoute } from '../../Support/fleet/swarm-router'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { evaluateFarmGovernance } from '../../Support/security/farm-governance'
 import { verifyEdgeFirmwarePreTakeoff } from '../../Support/security/firmware-guard'
-import { isProductionEnv } from '../../Support/security/key-material'
+import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -66,28 +67,31 @@ export const FirmwareAttestAction = new Action({
   method: 'POST',
 
   async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
     await rateLimit('security-firmware-attest', 60).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
+    if (!scoped.ok)
+      return scoped.response
     const body = getBody(request)
-    const isProd = isProductionEnv()
     const pinnedKey = String(process.env.OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM ?? '').trim()
-    if (isProd && !pinnedKey) {
+    if (!pinnedKey) {
       return openFarmProblemResponse({
         status: 503,
         code: 'firmware_trust_anchor_missing',
         title: 'Firmware trust anchor not configured',
-        detail: 'OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM must be pinned in production before verifying edge firmware.',
+        detail: 'OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM must be pinned on the server before verifying edge firmware.',
       })
     }
-    const verifyPubKey = pinnedKey || String(body.publicKeyPem ?? '')
-    if (!body.manifest || typeof body.manifest !== 'object' || Array.isArray(body.manifest) || !verifyPubKey) {
+    if (!body.manifest || typeof body.manifest !== 'object' || Array.isArray(body.manifest)) {
       return openFarmProblemResponse({
         status: 422,
         code: 'missing_firmware_manifest',
-        title: 'Missing firmware manifest or public key',
-        detail: 'Provide signed manifest object and Ed25519 publicKeyPem.',
+        title: 'Missing firmware manifest',
+        detail: 'Provide a signed firmware manifest object.',
       })
     }
-    const result = verifyEdgeFirmwarePreTakeoff(body.manifest, verifyPubKey, {
+    const result = verifyEdgeFirmwarePreTakeoff(body.manifest, pinnedKey, {
       expectedDeviceClass: body.expectedDeviceClass ? String(body.expectedDeviceClass) : undefined,
       expectedArtifactSha256: body.expectedArtifactSha256 ? String(body.expectedArtifactSha256) : undefined,
       minVersion: body.minVersion ? String(body.minVersion) : undefined,
@@ -100,7 +104,7 @@ export const FirmwareAttestAction = new Action({
         detail: result.reasons.join(' '),
       })
     }
-    return Response.json({ ok: true, data: result })
+    return Response.json({ ok: true, data: result }, { headers: scoped.headers })
   },
 })
 

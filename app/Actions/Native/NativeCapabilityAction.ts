@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import FarmCapability from '../../Models/FarmCapability'
+import Field from '../../Models/Field'
 import { requiresVisit } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
@@ -47,16 +48,31 @@ export default new Action({
     const rawCadence = Number(request.get('cadence_days'))
     const cadence = Number.isFinite(rawCadence) ? Math.min(180, Math.max(3, Math.round(rawCadence))) : 14
     const targetFarmId = Number(primaryFarm.id)
+    const rawFieldId = request.get('field_id')
+    const fieldId = rawFieldId !== undefined && rawFieldId !== null && String(rawFieldId).trim() !== ''
+      ? holdingId(rawFieldId)
+      : null
+    if (rawFieldId !== undefined && rawFieldId !== null && String(rawFieldId).trim() !== '' && fieldId === null)
+      return Response.json({ ok: false, message: 'Invalid field_id.' }, { status: 422, headers: PRIVATE_JSON })
+    if (fieldId !== null) {
+      const field = await Field.where('id', fieldId).where('farm_id', targetFarmId).first()
+      if (!field?.id)
+        return Response.json({ ok: false, message: 'Field does not belong to this holding.' }, { status: 403, headers: PRIVATE_JSON })
+    }
 
-    const existing = await FarmCapability
-      .where('farm_id', targetFarmId)
-      .where('feature_slug', slug)
-      .first()
+    const scopeQuery = () => {
+      const q = FarmCapability.where('farm_id', targetFarmId).where('feature_slug', slug)
+      return fieldId === null ? q.whereNull('field_id') : q.where('field_id', fieldId)
+    }
+
+    const existing = await scopeQuery().first()
 
     if (intent === 'disable') {
-      if (existing?.id)
-        await FarmCapability.where('id', Number(existing.id)).where('farm_id', targetFarmId).delete()
-      return Response.json({ ok: true, slug, status: 'off' }, { headers: PRIVATE_JSON })
+      if (existing?.id) {
+        const delQ = FarmCapability.where('id', Number(existing.id)).where('farm_id', targetFarmId)
+        await (fieldId === null ? delQ.whereNull('field_id') : delQ.where('field_id', fieldId)).delete()
+      }
+      return Response.json({ ok: true, slug, fieldId, status: 'off' }, { headers: PRIVATE_JSON })
     }
 
     if (intent === 'pause' && existing?.status !== 'active')
@@ -69,22 +85,25 @@ export default new Action({
 
     const payload = {
       farm_id: targetFarmId,
-      field_id: existing?.field_id != null ? Number(existing.field_id) : null,
+      field_id: fieldId,
       feature_slug: slug,
       status,
       cadence_days: cadence,
     } as any
 
     try {
-      if (existing?.id)
-        await FarmCapability.where('id', Number(existing.id)).where('farm_id', targetFarmId).update(payload)
-      else
+      if (existing?.id) {
+        const updQ = FarmCapability.where('id', Number(existing.id)).where('farm_id', targetFarmId)
+        await (fieldId === null ? updQ.whereNull('field_id') : updQ.where('field_id', fieldId)).update(payload)
+      }
+      else {
         await FarmCapability.create(payload)
+      }
     }
     catch (error) {
       if (!isUniqueViolation(error))
         throw error
-      const raced = await FarmCapability.where('farm_id', targetFarmId).where('feature_slug', slug).first()
+      const raced = await scopeQuery().first()
       if (raced?.id) {
         const racedApproved = raced.status === 'active' || raced.status === 'paused'
         const racedStatus = intent === 'pause'
@@ -92,16 +111,17 @@ export default new Action({
           : requiresVisit(slug) && !racedApproved ? 'requested' : 'active'
         const racedPayload = {
           farm_id: targetFarmId,
-          field_id: raced.field_id != null ? Number(raced.field_id) : null,
+          field_id: fieldId,
           feature_slug: slug,
           status: racedStatus,
           cadence_days: cadence,
         } as any
-        await FarmCapability.where('id', Number(raced.id)).where('farm_id', targetFarmId).update(racedPayload)
-        return Response.json({ ok: true, slug, status: racedStatus }, { headers: PRIVATE_JSON })
+        const racedUpdQ = FarmCapability.where('id', Number(raced.id)).where('farm_id', targetFarmId)
+        await (fieldId === null ? racedUpdQ.whereNull('field_id') : racedUpdQ.where('field_id', fieldId)).update(racedPayload)
+        return Response.json({ ok: true, slug, fieldId, status: racedStatus }, { headers: PRIVATE_JSON })
       }
     }
 
-    return Response.json({ ok: true, slug, status }, { headers: PRIVATE_JSON })
+    return Response.json({ ok: true, slug, fieldId, status }, { headers: PRIVATE_JSON })
   },
 })

@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { log } from '@stacksjs/logging'
+import { fanOutSecurityEvent } from '../Listeners/FanOutSecurityIncident'
 
 interface HerdMoveEventPayload {
   id?: unknown
@@ -24,7 +25,7 @@ export default new Action({
   name: 'LogHerdMoveAlert',
   description: 'Log structured operational alerts for herding move status transitions',
 
-  handle(payload: HerdMoveEventPayload | undefined) {
+  async handle(payload: HerdMoveEventPayload | undefined) {
     if (!payload)
       return { ok: true }
 
@@ -36,6 +37,18 @@ export default new Action({
     if (status === 'aborted') {
       const reason = String(payload.abort_reason ?? 'No reason recorded.')
       log.warn(`[herding:alert] Move #${id} (farm ${farmId}, herd ${herdId}) ABORTED: ${reason}`)
+      try {
+        await fanOutSecurityEvent('herd_move.aborted', {
+          farm_id: farmId,
+          moveId: id,
+          herdId,
+          status,
+          abortReason: reason,
+        })
+      }
+      catch (err) {
+        log.warn(`[herding:alert] failed to fan out herd_move.aborted for move #${id}: ${err instanceof Error ? err.message : String(err)}`)
+      }
     }
     else if (status === 'complete') {
       const stragglers = Number(payload.head_stragglers ?? 0)

@@ -8,6 +8,7 @@ import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { createFarmApiKey, listFarmApiKeys, revokeFarmApiKey, rotateFarmApiKey } from '../../Support/integrations/scoped-keys'
+import { closeHoldingStreamsForApiKey } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { userFromNativeRequest } from '../../Support/session'
@@ -88,6 +89,7 @@ export const ApiKeyManageAction = new Action({
       const keyId = String(request.get('key_id') ?? '').trim()
       const ok = revokeFarmApiKey(farm.id, keyId)
       if (ok) {
+        closeHoldingStreamsForApiKey(keyId, farm.id)
         recordHoldingAudit(farm.id, {
           actor: farmer.email || `user:${farmer.id}`,
           action: 'api_key.revoked',

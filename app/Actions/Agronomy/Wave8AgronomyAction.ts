@@ -14,6 +14,7 @@ import { evaluateSoilLabReport } from '../../Support/agronomy/soil-lab'
 import { evaluateSpectralPass } from '../../Support/agronomy/spectral-indices'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { holdingId } from '../../Support/farmer-ownership'
+import { parseStrictFiniteNumber } from '../../Support/validation-guards'
 import { evaluateLivestockThermalWelfare } from '../../Support/herding/thermal-welfare'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
@@ -58,7 +59,10 @@ export const SpectralPassAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-spectral', 60).per('minute')
     const body = getBody(request)
-    const zones = Array.isArray(body.zones) && body.zones.length > 0
+    if (Array.isArray(body.zones) && body.zones.length === 0) {
+      return Response.json({ ok: false, message: 'Provide at least one spectral zone.' }, { status: 422 })
+    }
+    const zones = Array.isArray(body.zones)
       ? body.zones.slice(0, 250)
       : [{
           zoneId: 'Z-1',
@@ -83,7 +87,10 @@ export const DamageClaimAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-damage-claim', 40).per('minute')
     const body = getBody(request)
-    const polygons = Array.isArray(body.polygons) && body.polygons.length > 0
+    if (Array.isArray(body.polygons) && body.polygons.length === 0) {
+      return Response.json({ ok: false, message: 'Provide at least one damage polygon.' }, { status: 422 })
+    }
+    const polygons = Array.isArray(body.polygons)
       ? body.polygons.slice(0, 200)
       : [{ label: 'Damaged Strip A', areaHectares: Number(body.areaHectares ?? 2.4), severityPct: Number(body.severityPct ?? 75) }]
 
@@ -246,19 +253,28 @@ export const PhiReiLockoutCreateAction = new Action({
       return Response.json({ ok: false, message: 'Subject lookup unavailable.' }, { status: 503, headers: scoped.headers })
     }
 
+    const parseOptionalStrict = (raw: unknown, fallback: number, label: string): number => {
+      if (raw === undefined || raw === '')
+        return fallback
+      const parsed = parseStrictFiniteNumber(raw, { min: 0 })
+      if (parsed === null)
+        throw new RangeError(`${label} must be a non-negative finite number.`)
+      return parsed
+    }
+
     let record
     try {
       record = recordFieldSprayLockout({
-      farmId,
-      fieldId,
-      fieldName: fieldNameRaw ? String(fieldNameRaw) : undefined,
-      productName,
-      activeIngredient: activeRaw ? String(activeRaw) : undefined,
-      reiHours: reiRaw !== undefined && reiRaw !== '' ? Number(reiRaw) : 24,
-      grazingBanDays: grazeRaw !== undefined && grazeRaw !== '' ? Number(grazeRaw) : 14,
-      phiDays: phiRaw !== undefined && phiRaw !== '' ? Number(phiRaw) : 21,
-      sprayedAt: body.sprayedAt ? String(body.sprayedAt) : undefined,
-    })
+        farmId,
+        fieldId,
+        fieldName: fieldNameRaw ? String(fieldNameRaw) : undefined,
+        productName,
+        activeIngredient: activeRaw ? String(activeRaw) : undefined,
+        reiHours: parseOptionalStrict(reiRaw, 24, 'reiHours'),
+        grazingBanDays: parseOptionalStrict(grazeRaw, 14, 'grazingBanDays'),
+        phiDays: parseOptionalStrict(phiRaw, 21, 'phiDays'),
+        sprayedAt: body.sprayedAt ? String(body.sprayedAt) : undefined,
+      })
     }
     catch (error) {
       const invalid = error instanceof RangeError

@@ -5,6 +5,8 @@ import Field from '../../Models/Field'
 import { farmFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { db } from '@stacksjs/database/runtime'
+import { closeHoldingStreamsForUser } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { userFromNativeRequest } from '../../Support/session'
@@ -137,8 +139,21 @@ export const TeamRevokeAction = new Action({
       return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 
     const grantId = String(request.getParam('id') ?? request.get('grant_id') ?? '').trim()
+    const targetGrant = listTeamGrants(farm.id).find(g => g.id === grantId)
     const ok = revokeFarmTeamAccess(farm.id, grantId)
     if (ok) {
+      if (targetGrant?.email) {
+        try {
+          const targetUser = await db.primary
+            .selectFrom('users')
+            .where('email', '=', targetGrant.email.toLowerCase())
+            .select(['id'])
+            .executeTakeFirst() as { id?: number | string } | undefined
+          if (targetUser?.id)
+            closeHoldingStreamsForUser(Number(targetUser.id), { farmId: farm.id })
+        }
+        catch {}
+      }
       recordHoldingAudit(farm.id, {
         actor: farmer.email || `user:${farmer.id}`,
         action: 'team.access_revoked',

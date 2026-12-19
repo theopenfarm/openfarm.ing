@@ -137,6 +137,10 @@ export const FieldUpdateAction = new Action({
     }
 
     try {
+      const farmIdForCheck = Number(existing.farm_id)
+      const MAX_GATES = 32
+      const MAX_EXCLUSIONS = 32
+      const MAX_RING_VERTICES = 256
       for (const key of ['exclusions', 'gates']) {
         const raw = request.get(key)
         if (raw == null)
@@ -145,23 +149,65 @@ export const FieldUpdateAction = new Action({
         if (!Array.isArray(items))
           throw new RangeError()
         const coordinate = (v: number) => Number.isFinite(v) && v >= 0 && v <= 1
-        for (const item of items) {
-          if (key === 'gates') {
-            const to = item?.to_field_id ?? item?.toFieldId
+        if (key === 'gates') {
+          if (items.length > MAX_GATES)
+            throw new RangeError()
+          const targetIds = new Set<number>()
+          const sanitizedGates: Array<{ toFieldId: number, x: number, y: number, widthM?: number, label?: string }> = []
+          for (const item of items) {
+            const to = Number(item?.to_field_id ?? item?.toFieldId)
             const width = item?.width_m ?? item?.widthM
-            if (!Number.isSafeInteger(to) || to === fieldId || !coordinate(item.x) || !coordinate(item.y)
-              || (width != null && (!Number.isFinite(width) || width <= 0))
-              || !await Field.where('id', to).where('farm_id', Number(existing.farm_id)).where('status', 'active').first())
+            if (
+              !Number.isSafeInteger(to)
+              || to <= 0
+              || to === fieldId
+              || !coordinate(item?.x)
+              || !coordinate(item?.y)
+              || (width != null && (!Number.isFinite(Number(width)) || Number(width) <= 0 || Number(width) > 200))
+            ) {
+              throw new RangeError()
+            }
+            targetIds.add(to)
+            sanitizedGates.push({
+              toFieldId: to,
+              x: Number(item.x),
+              y: Number(item.y),
+              ...(width != null ? { widthM: Number(width) } : {}),
+              ...(typeof item.label === 'string' && item.label.trim() ? { label: item.label.trim().slice(0, 80) } : {}),
+            })
+          }
+          if (targetIds.size > 0) {
+            const validTargets = await Field.where('farm_id', farmIdForCheck)
+              .where('status', 'active')
+              .whereIn('id', [...targetIds])
+              .get()
+            if (validTargets.length !== targetIds.size)
               throw new RangeError()
           }
-          else {
-            const ring = item?.ring ?? item
-            if (!Array.isArray(ring) || ring.length < 3 || ring.length > 500
-              || !ring.every(p => Array.isArray(p) && p.length === 2 && p.every(coordinate)) || hasSelfIntersection(ring))
-              throw new RangeError()
-          }
+          patch[key] = JSON.stringify(sanitizedGates)
         }
-        patch[key] = JSON.stringify(items)
+        else {
+          if (items.length > MAX_EXCLUSIONS)
+            throw new RangeError()
+          const sanitizedExclusions: Array<{ ring: [number, number][], label?: string }> = []
+          for (const item of items) {
+            const ring = item?.ring ?? item
+            if (
+              !Array.isArray(ring)
+              || ring.length < 3
+              || ring.length > MAX_RING_VERTICES
+              || !ring.every(p => Array.isArray(p) && p.length === 2 && p.every(coordinate))
+              || hasSelfIntersection(ring)
+            ) {
+              throw new RangeError()
+            }
+            sanitizedExclusions.push({
+              ring: ring.map((p: [number, number]) => [Number(p[0]), Number(p[1])]),
+              ...(typeof item?.label === 'string' && item.label.trim() ? { label: item.label.trim().slice(0, 80) } : {}),
+            })
+          }
+          patch[key] = JSON.stringify(sanitizedExclusions)
+        }
       }
     }
     catch {

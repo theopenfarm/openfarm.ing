@@ -46,7 +46,7 @@ export default new Action({
     const download = String(request.get('download') ?? '').trim() === '1'
     const audit = result.audit as {
       herd?: { name?: string }
-      route?: { from?: string, to?: string, corridorPoints?: [number, number][], exclusions?: Ring[] }
+      route?: { from?: string, to?: string, corridorPoints?: [number, number][], exclusions?: Ring[], origin?: { lat: number, lon: number, elevationM?: number } }
       envelope?: { minAltitudeM?: number, maxDroneSpeedMs?: number }
       outcome?: { peakAltitudeM?: number }
       authorisation?: { startedAt?: string }
@@ -60,6 +60,7 @@ export default new Action({
         exclusions: audit.route?.exclusions ?? [],
         altitudeM: Math.max(audit.envelope?.minAltitudeM ?? 24, audit.outcome?.peakAltitudeM ?? 0),
         maxSpeedMs: audit.envelope?.maxDroneSpeedMs ?? 1.6,
+        origin: audit.route?.origin,
       })
       const headers: Record<string, string> = {
         ...PRIVATE_JSON,
@@ -76,6 +77,7 @@ export default new Action({
         corridorPoints: audit.route?.corridorPoints ?? [],
         altitudeM: Math.max(audit.envelope?.minAltitudeM ?? 24, audit.outcome?.peakAltitudeM ?? 0),
         maxSpeedMs: audit.envelope?.maxDroneSpeedMs ?? 1.6,
+        origin: audit.route?.origin,
         startIso: audit.authorisation?.startedAt || undefined,
       })
       const headers: Record<string, string> = {

@@ -50,7 +50,7 @@ export const PoultryWelfareAction = new Action({
       litterMoisturePct: Number(body.litterMoisturePct ?? 26),
       cumulativeMortalityPct: Number(body.cumulativeMortalityPct ?? 2.4),
       flockAgeDays: Number(body.flockAgeDays ?? 32),
-      automatedClimateControl: body.automatedClimateControl !== false,
+      automatedClimateControl: body.automatedClimateControl === true,
       hpaiHousingOrderActive: Boolean(body.hpaiHousingOrderActive),
       popHolesOpen: Boolean(body.popHolesOpen),
     })
@@ -174,7 +174,16 @@ export const LoneWorkerAction = new Action({
         })
       }
       const sessionId = String(body.sessionId ?? '').trim()
-      const allowOwnerOverride = Boolean(body.ownerOverride) && scoped.actor.userId > 0
+      const requestedOverride = Boolean(body.ownerOverride)
+      if (requestedOverride && scoped.accessVia !== 'owner') {
+        return openFarmProblemResponse({
+          status: 403,
+          code: 'lone_worker_owner_override_required',
+          title: 'Holding owner required for lone-worker override',
+          detail: 'Only the holding owner can force-close another worker\'s active lone-worker safety timer.',
+        })
+      }
+      const allowOwnerOverride = requestedOverride && scoped.accessVia === 'owner'
       const res = closeLoneWorkerSession(scoped.farmId, sessionId, authenticatedActor, Date.now(), { allowOwnerOverride })
       if (!res.ok) {
         return openFarmProblemResponse({
@@ -242,13 +251,27 @@ export const BreakGlassManageAction = new Action({
       ? `user:${scoped.actor.userId}`
       : String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : 'unknown'))
 
-    if ((op === 'approve' || op === 'request') && scoped.actor.apiKeyId) {
+    if ((op === 'approve' || op === 'request' || op === 'revoke') && scoped.actor.apiKeyId) {
       return openFarmProblemResponse({
         status: 403,
         code: 'breakglass_human_operator_required',
         title: 'Human operator session required for break-glass elevation',
-        detail: 'Machine API keys cannot initiate or approve JIT break-glass privilege elevations.',
+        detail: 'Machine API keys cannot initiate, approve, or revoke JIT break-glass privilege elevations.',
       })
+    }
+
+    if (op === 'approve') {
+      const grantId = String(body.grantId ?? '')
+      const targetGrant = listHoldingBreakGlass(scoped.farmId).find(g => g.id === grantId)
+      const ownerOnlyScopes = new Set(['legal_hold_release', 'firmware_key_rotate'])
+      if (targetGrant && ownerOnlyScopes.has(targetGrant.scope) && scoped.accessVia !== 'owner') {
+        return openFarmProblemResponse({
+          status: 403,
+          code: 'breakglass_owner_approval_required',
+          title: 'Holding owner approval required',
+          detail: `Break-glass scope "${targetGrant.scope}" requires approval from the holding owner.`,
+        })
+      }
     }
 
     const result = op === 'approve'

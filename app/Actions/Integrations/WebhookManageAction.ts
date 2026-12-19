@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { Auth } from '@stacksjs/auth'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
@@ -13,10 +14,11 @@ import {
   registerHoldingWebhook,
   rotateHoldingWebhookSecret,
   saveAlertRoutingRule,
+  validateOutboundWebhookDns,
 } from '../../Support/integrations/webhooks'
 import { createHoldingSseResponse } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { userFromNativeRequest } from '../../Support/session'
+import { allSessionTokensFromRequest, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -38,17 +40,28 @@ export const HoldingStreamAction = new Action({
     const headers = (request as unknown as { headers?: Headers }).headers
     const lastEventId = headers?.get?.('last-event-id') ?? String(request.get('lastEventId') ?? '')
     let tokenId: number | undefined
-    try {
-      const active = await Auth.currentAccessToken()
-      if (active?.id && Number.isSafeInteger(Number(active.id)))
-        tokenId = Number(active.id)
+    const rawTokens = allSessionTokensFromRequest(request as unknown as { headers?: Headers })
+    const primaryToken = rawTokens[0]
+    const sessionHash = primaryToken ? createHash('sha256').update(primaryToken, 'utf8').digest('hex').slice(0, 24) : undefined
+    if (primaryToken && primaryToken.includes('|')) {
+      const parsedId = Number.parseInt(primaryToken.slice(0, primaryToken.indexOf('|')), 10)
+      if (Number.isSafeInteger(parsedId) && parsedId > 0)
+        tokenId = parsedId
     }
-    catch {}
+    if (tokenId === undefined) {
+      try {
+        const active = await Auth.currentAccessToken()
+        if (active?.id && Number.isSafeInteger(Number(active.id)))
+          tokenId = Number(active.id)
+      }
+      catch {}
+    }
     return createHoldingSseResponse(farm.id, {
       lastEventId: lastEventId || null,
       signal: (request as unknown as { signal?: AbortSignal }).signal,
       userId: Number(farmer.id),
       tokenId,
+      sessionHash,
     })
   },
 })
@@ -101,10 +114,18 @@ export const WebhookCreateAction = new Action({
       ? rawEvents.map(String)
       : String(rawEvents ?? 'incident.escalated,emergency.halt').split(',').map(s => s.trim()).filter(Boolean)
 
+    const targetUrl = String(request.get('url') ?? '')
+    const dnsCheck = await validateOutboundWebhookDns(targetUrl)
+    if (!dnsCheck.safe) {
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/integrations?farm=${farm.id}&e=webhook`, request)
+        : Response.json({ ok: false, error: dnsCheck.reason ?? 'Webhook destination failed SSRF/DNS safety check.' }, { status: 422, headers: PRIVATE_JSON })
+    }
+
     const result = registerHoldingWebhook({
       farmId: farm.id,
       label: String(request.get('label') ?? 'Control room webhook'),
-      url: String(request.get('url') ?? ''),
+      url: targetUrl,
       events,
     })
 

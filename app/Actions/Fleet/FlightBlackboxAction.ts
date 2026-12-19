@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { aircraftGrounded, analyzeAndRecordFlightBlackbox, listFlightBlackboxRecords, releaseGrounding } from '../../Support/fleet/flight-blackbox'
+import { aircraftGrounded, analyzeAndRecordFlightBlackbox, DuplicateFlightError, listFlightBlackboxRecords, releaseGrounding } from '../../Support/fleet/flight-blackbox'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
 
@@ -85,13 +85,26 @@ export const FlightBlackboxIngestAction = new Action({
       const ok = releaseGrounding(farmId, serial, String(body.logId ?? ''), Number(inspector?.id), String(body.evidence ?? ''))
       return Response.json({ ok }, { status: ok ? 200 : 422, headers: PRIVATE_JSON })
     }
-    const reading = (value: unknown) => typeof value === 'number' ? value : Number.NaN
+    const reading = (value: unknown): number => {
+      if (typeof value === 'number')
+        return Number.isFinite(value) ? value : Number.NaN
+      if (typeof value === 'string') {
+        const trimmed = value.trim()
+        if (!trimmed)
+          return Number.NaN
+        const n = Number(trimmed)
+        return Number.isFinite(n) ? n : Number.NaN
+      }
+      return Number.NaN
+    }
+    const rawFlightId = body.flightId ?? request.get('flight_id')
+    const rawFlownAt = body.flownAt ?? request.get('flown_at')
     let record
     try {
       record = analyzeAndRecordFlightBlackbox({
         farmId,
         assetSerial: serial,
-        flightId: typeof body.flightId === 'string' ? body.flightId.trim() : undefined,
+        flightId: typeof rawFlightId === 'string' && rawFlightId.trim() ? rawFlightId.trim() : undefined,
         missionPurpose: String(body.missionPurpose ?? request.get('mission_purpose') ?? ''),
         durationMinutes: reading(body.durationMinutes ?? request.get('duration_minutes')),
         maxCellVoltageSagV: reading(body.maxCellVoltageSagV ?? request.get('max_cell_voltage_sag_v')),
@@ -99,13 +112,15 @@ export const FlightBlackboxIngestAction = new Action({
         rmsVibrationMs2: reading(body.rmsVibrationMs2 ?? request.get('rms_vibration_ms2')),
         rtkFixLossPercent: reading(body.rtkFixLossPercent ?? request.get('rtk_fix_loss_percent')),
         minBatteryReservePercent: reading(body.minBatteryReservePercent ?? request.get('min_battery_reserve_percent')),
-        flownAt: body.flownAt ?? request.get('flown_at'),
+        flownAt: typeof rawFlownAt === 'string' && rawFlownAt.trim() ? rawFlownAt.trim() : undefined,
       })
     }
     catch (error) {
-      if (!(error instanceof RangeError))
-        throw error
-      return Response.json({ ok: false, message: error.message }, { status: 409, headers: PRIVATE_JSON })
+      if (error instanceof DuplicateFlightError)
+        return Response.json({ ok: false, message: error.message }, { status: 409, headers: PRIVATE_JSON })
+      if (error instanceof RangeError)
+        return Response.json({ ok: false, message: error.message }, { status: 422, headers: PRIVATE_JSON })
+      throw error
     }
 
     return Response.json({ ok: true, data: record }, { status: 201, headers: { ...PRIVATE_JSON, ...extraHeaders } })

@@ -1,7 +1,10 @@
 import type { ImplementHitchType } from '../../Support/fleet/tractor-ballast'
 import type { HoldingAbacRequest } from '../../Support/security/abac-bulkhead'
 import type { HoldingShamirShare } from '../../Support/security/shamir-key-transparency'
+import { Buffer } from 'node:buffer'
+import { createPublicKey, verify } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
+import { getEnrolledDevice } from '../../Support/security/edge-enrollment'
 import { rateLimit } from '@stacksjs/router'
 import { evaluateTractorBallast } from '../../Support/fleet/tractor-ballast'
 import { evaluateEquineWelfare } from '../../Support/herding/equine-welfare'
@@ -172,23 +175,109 @@ export const KeyTransparencyAppendAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
+    if (scoped.accessVia !== 'owner' || scoped.actor.apiKeyId) {
+      return openFarmProblemResponse({
+        status: 403,
+        code: 'kt_owner_required',
+        title: 'Holding owner session required for Key Transparency writes',
+        detail: 'Only the holding owner (human session) may append Key Transparency entries.',
+      })
+    }
+
     const body = getBody(request)
+    const deviceId = String(body.deviceId ?? '').trim()
     const publicKeyMaterial = String(body.publicKeyMaterial ?? '').trim()
     const rawAction = String(body.action ?? 'register')
-    if (!publicKeyMaterial || !['register', 'rotate', 'revoke'].includes(rawAction)) {
+    const proofSig = String(body.proofSignatureBase64Url ?? '').trim()
+    if (!deviceId || !publicKeyMaterial || !['register', 'rotate', 'revoke'].includes(rawAction)) {
       return openFarmProblemResponse({
         status: 422,
         code: 'invalid_kt_entry',
         title: 'Invalid Key Transparency entry',
-        detail: 'Provide non-empty publicKeyMaterial and action in register|rotate|revoke.',
+        detail: 'Provide enrolled deviceId, valid Ed25519 publicKeyMaterial, and action in register|rotate|revoke.',
       })
     }
+
+    const enrolled = getEnrolledDevice(scoped.farmId, deviceId)
+    if (!enrolled) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'kt_device_not_enrolled',
+        title: 'Device not enrolled on holding',
+        detail: `No edge device "${deviceId}" is enrolled on holding #${scoped.farmId}.`,
+      })
+    }
+
+    let verifyKeyPem: string
+    if (publicKeyMaterial.includes('BEGIN PUBLIC KEY')) {
+      try {
+        const parsed = createPublicKey(publicKeyMaterial)
+        if (parsed.asymmetricKeyType !== 'ed25519') {
+          return openFarmProblemResponse({
+            status: 422,
+            code: 'invalid_kt_key_type',
+            title: 'Unsupported public key type',
+            detail: 'Key Transparency requires an Ed25519 SPKI public key PEM.',
+          })
+        }
+        verifyKeyPem = rawAction === 'revoke' ? enrolled.publicKeyPem : publicKeyMaterial
+      }
+      catch {
+        return openFarmProblemResponse({
+          status: 422,
+          code: 'invalid_kt_key',
+          title: 'Invalid public key PEM',
+          detail: 'Could not parse Ed25519 SPKI public key.',
+        })
+      }
+    }
+    else if (/^[a-f0-9]{64}$/i.test(publicKeyMaterial)) {
+      verifyKeyPem = enrolled.publicKeyPem
+    }
+    else {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'invalid_kt_key',
+        title: 'Invalid publicKeyMaterial',
+        detail: 'Provide an Ed25519 SPKI PEM or 64-character SHA-256 fingerprint.',
+      })
+    }
+
+    if (!proofSig) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'missing_kt_pop_signature',
+        title: 'Proof-of-possession signature required',
+        detail: 'Provide proofSignatureBase64Url signing the canonical Key Transparency append statement.',
+      })
+    }
+    try {
+      const challenge = Buffer.from(`openfarm.ing:kt-append:v1:${scoped.farmId}:${deviceId}:${rawAction}:${publicKeyMaterial}`, 'utf8')
+      const sigBuf = Buffer.from(proofSig, 'base64url')
+      if (sigBuf.length !== 64 || !verify(null, challenge, createPublicKey(verifyKeyPem), sigBuf)) {
+        return openFarmProblemResponse({
+          status: 403,
+          code: 'invalid_kt_pop_signature',
+          title: 'Key Transparency proof-of-possession failed',
+          detail: 'Ed25519 proof-of-possession signature did not verify.',
+        })
+      }
+    }
+    catch {
+      return openFarmProblemResponse({
+        status: 403,
+        code: 'invalid_kt_pop_signature',
+        title: 'Key Transparency proof-of-possession failed',
+        detail: 'Malformed Ed25519 proof-of-possession signature.',
+      })
+    }
+
     const entry = appendHoldingKeyTransparency({
       farmId: scoped.farmId,
-      deviceId: String(body.deviceId ?? 'dock-01'),
+      deviceId,
       publicKeyMaterial,
       action: rawAction as 'register' | 'rotate' | 'revoke',
-      actor: String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`)),
+      actor: String(scoped.actor.email ?? `user:${scoped.actor.userId}`),
     })
     return Response.json({ ok: true, data: entry }, { status: 201, headers: scoped.headers })
   },

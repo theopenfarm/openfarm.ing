@@ -69,17 +69,25 @@ export const EmergencyPassCreateAction = new Action({
     const responderRaw = String(request.get('responder_kind') ?? 'fire_brigade').trim().toLowerCase()
     const responderKind = (['fire_brigade', 'emergency_vet', 'police'].includes(responderRaw) ? responderRaw : 'fire_brigade') as 'fire_brigade' | 'emergency_vet' | 'police'
 
+    const gateLat = Number(request.get('gate_lat') ?? 48.621)
+    const gateLon = Number(request.get('gate_lon') ?? 12.184)
+    if (!Number.isFinite(gateLat) || gateLat < -90 || gateLat > 90 || !Number.isFinite(gateLon) || gateLon < -180 || gateLon > 180) {
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/security?farm=${farm.id}&e=coords`, request)
+        : Response.json({ ok: false, message: 'Provide valid finite gate coordinates (-90..90, -180..180).' }, { status: 422, headers: PRIVATE_JSON })
+    }
+
     const created = createEmergencyResponderPass({
       baseUrl: normalizedAppUrl(env.APP_URL),
       farmId: farm.id,
       farmName: farm.name,
       responderKind,
-      gateLabel: String(request.get('gate_label') ?? 'Main Yard Gate'),
-      gateLat: Number(request.get('gate_lat') ?? 48.621),
-      gateLon: Number(request.get('gate_lon') ?? 12.184),
-      waterSourceNote: request.get('water_source_note') ? String(request.get('water_source_note')) : undefined,
-      chemicalHazardNote: request.get('chemical_hazard_note') ? String(request.get('chemical_hazard_note')) : undefined,
-      dockBatteryIsolationNote: request.get('dock_isolation_note') ? String(request.get('dock_isolation_note')) : undefined,
+      gateLabel: String(request.get('gate_label') ?? 'Main Yard Gate').trim().slice(0, 120) || 'Main Yard Gate',
+      gateLat,
+      gateLon,
+      waterSourceNote: request.get('water_source_note') ? String(request.get('water_source_note')).trim().slice(0, 240) : undefined,
+      chemicalHazardNote: request.get('chemical_hazard_note') ? String(request.get('chemical_hazard_note')).trim().slice(0, 240) : undefined,
+      dockBatteryIsolationNote: request.get('dock_isolation_note') ? String(request.get('dock_isolation_note')).trim().slice(0, 240) : undefined,
     })
 
     recordHoldingAudit(farm.id, {

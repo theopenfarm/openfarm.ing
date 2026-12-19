@@ -45,7 +45,10 @@ export const TankMixAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-tank-mix', 60).per('minute')
     const body = getBody(request)
-    const components = Array.isArray(body.components) && body.components.length > 0
+    if (Array.isArray(body.components) && body.components.length === 0) {
+      return openFarmProblemResponse({ status: 422, code: 'empty_components', title: 'Empty tank-mix components', detail: 'Provide at least one tank-mix component.' })
+    }
+    const components = Array.isArray(body.components)
       ? body.components.slice(0, 64)
       : [{ productName: 'Glyphosate 360', formulation: 'SL', chemicalFamily: 'glyphosate', ratePerHa: 3.0, unit: 'L' }]
     const data = evaluateTankMixPlan({
@@ -67,7 +70,10 @@ export const EudrCarbonAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-eudr-carbon', 40).per('minute')
     const body = getBody(request)
-    const parcels = Array.isArray(body.parcels) && body.parcels.length > 0
+    if (Array.isArray(body.parcels) && body.parcels.length === 0) {
+      return openFarmProblemResponse({ status: 422, code: 'empty_parcels', title: 'Empty EUDR parcels list', detail: 'Provide at least one parcel for an EUDR due-diligence statement.' })
+    }
+    const parcels = Array.isArray(body.parcels)
       ? body.parcels.slice(0, 200)
       : [{
           parcelId: 'P-01',

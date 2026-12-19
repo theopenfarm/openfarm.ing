@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import {
+  Auth,
   confirmUserPassword,
   consumePendingTwoFactorSecret,
   disableTwoFactor,
@@ -15,13 +16,52 @@ import { farmFor } from '../../Support/dashboard'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
-import { userFromNativeRequest } from '../../Support/session'
+import { allSessionTokensFromRequest, resolveTrustedClientIp, userFromNativeRequest } from '../../Support/session'
 import { opsKvDelete, opsKvUpdate } from '../../Support/sqlite-kv'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 const NS_2FA_ENABLE_TRIES = 'two_factor_enable_tries'
 const MAX_ENABLE_ATTEMPTS = 5
 const ENABLE_SETUP_WINDOW_SEC = 900
+
+async function revokeOtherUserTokens(userId: number, request: RequestInstance): Promise<void> {
+  try {
+    const currentTokens = allSessionTokensFromRequest(request as unknown as { headers?: Headers })
+    const keepIds = new Set<number>()
+    for (const rawToken of currentTokens) {
+      const pipe = rawToken.indexOf('|')
+      if (pipe > 0) {
+        const idNum = Number.parseInt(rawToken.slice(0, pipe), 10)
+        if (Number.isSafeInteger(idNum) && idNum > 0)
+          keepIds.add(idNum)
+      }
+    }
+    const rows = await db.primary
+      .selectFrom('oauth_access_tokens')
+      .where('user_id', '=', userId)
+      .where('revoked', '=', false)
+      .select(['id'])
+      .execute() as Array<{ id: number | string }>
+    const idsToRevoke = rows
+      .map(r => Number(r.id))
+      .filter(id => Number.isSafeInteger(id) && id > 0 && !keepIds.has(id))
+    if (idsToRevoke.length > 0) {
+      await db.primary
+        .updateTable('oauth_access_tokens')
+        .set({ revoked: true, updated_at: new Date().toISOString() })
+        .where('user_id', '=', userId)
+        .where('id', 'in', idsToRevoke)
+        .execute()
+    }
+  }
+  catch {
+    // Fallback if Auth helper exists
+    try {
+      await (Auth as unknown as { revokeOtherTokens?: (uid: number) => Promise<void> }).revokeOtherTokens?.(userId)
+    }
+    catch {}
+  }
+}
 
 export const TwoFactorEnableAction = new Action({
   name: 'TwoFactorEnableAction',
@@ -95,12 +135,15 @@ export const TwoFactorEnableAction = new Action({
     }
 
     opsKvDelete(NS_2FA_ENABLE_TRIES, tryKey)
+    // Revoke all other active sessions/tokens after enabling 2FA while preserving the caller's current token.
+    await revokeOtherUserTokens(userId, request)
     const farm = await farmFor(userId)
     if (farm?.id) {
       recordHoldingAudit(Number(farm.id), {
         actor: farmer.email,
         action: 'account.two_factor_enabled',
         target: `user:${userId}`,
+        ip: resolveTrustedClientIp(request as unknown as { headers?: Headers }),
         outcome: 'allow',
       })
     }
@@ -134,13 +177,17 @@ export const TwoFactorDisableAction = new Action({
         : Response.json({ ok: false, message: 'Enter your current 6-digit authenticator code to disable 2FA.' }, { status: 422, headers: PRIVATE_JSON })
     }
 
-    // Require password re-confirmation when the account has a local password hash configured.
-    let hasPassword = false
+    // Require password re-confirmation when the account has a local password hash configured (fail closed on DB errors).
+    let hasPassword = true
     try {
       const userRow = await db.primary.selectFrom('users').where('id', '=', userId).select(['password']).executeTakeFirst() as { password?: string | null } | undefined
       hasPassword = typeof userRow?.password === 'string' && userRow.password.length > 0
     }
-    catch {}
+    catch {
+      return wantsHtml(request)
+        ? seeOther('/two-factor/setup?e=unavailable', request)
+        : Response.json({ ok: false, message: 'Unable to verify account credentials right now; retry shortly.' }, { status: 503, headers: PRIVATE_JSON })
+    }
     if (hasPassword) {
       const suppliedPassword = String(request.get('password') ?? request.get('current_password') ?? '')
       if (!suppliedPassword || !(await confirmUserPassword(userId, suppliedPassword).catch(() => false))) {
@@ -159,10 +206,11 @@ export const TwoFactorDisableAction = new Action({
 
     await disableTwoFactor(userId)
     await revokeTwoFactorRecoveryCodes(userId).catch(() => {})
+    await revokeOtherUserTokens(userId, request)
 
     const farm = await farmFor(userId)
     if (farm?.id) {
-      const ip = (request as unknown as { headers?: Headers }).headers?.get?.('x-forwarded-for') ?? null
+      const ip = resolveTrustedClientIp(request as unknown as { headers?: Headers })
       recordHoldingAudit(Number(farm.id), {
         actor: farmer.email,
         action: 'account.two_factor_disabled',

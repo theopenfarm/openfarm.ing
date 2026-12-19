@@ -44,15 +44,36 @@ export const KitzrettungCreateLinkAction = new Action({
     if (Array.isArray(rawPins) && rawPins.length > 50)
       return Response.json({ ok: false, message: 'At most 50 fawn pins are allowed per rescue link.' }, { status: 422, headers: PRIVATE_JSON })
     const pins = Array.isArray(rawPins) && rawPins.length > 0
-      ? rawPins.map((p: any, idx: number) => ({
-          id: String(p.id || `fawn-${idx + 1}`).replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 32) || `fawn-${idx + 1}`,
-          label: String(p.label || `Thermal fawn #${idx + 1}`).slice(0, 80),
-          lat: Number(p.lat ?? 52.62),
-          lon: Number(p.lon ?? 10.08),
-          confidence: Number(p.confidence ?? 0.92),
-          thermalDeltaC: Number(p.thermalDeltaC ?? 11.5),
-        }))
+      ? rawPins.map((p: any, idx: number) => {
+          const lat = Number(p?.lat ?? 52.62)
+          const lon = Number(p?.lon ?? 10.08)
+          const confidence = Number(p?.confidence ?? 0.92)
+          const thermalDeltaC = Number(p?.thermalDeltaC ?? 11.5)
+          if (
+            !Number.isFinite(lat) || lat < -90 || lat > 90
+            || !Number.isFinite(lon) || lon < -180 || lon > 180
+          ) {
+            return null
+          }
+          return {
+            id: String(p?.id || `fawn-${idx + 1}`).replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 32) || `fawn-${idx + 1}`,
+            label: String(p?.label || `Thermal fawn #${idx + 1}`).slice(0, 80),
+            lat,
+            lon,
+            confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0.92,
+            thermalDeltaC: Number.isFinite(thermalDeltaC) ? Math.max(0, Math.min(60, thermalDeltaC)) : 11.5,
+          }
+        }).filter((p): p is NonNullable<typeof p> => p !== null)
       : [{ id: 'fawn-1', label: 'Thermal fawn #1 (meadow edge)', lat: 52.6214, lon: 10.0812, confidence: 0.94, thermalDeltaC: 12.1 }]
+    if (pins.length === 0)
+      return Response.json({ ok: false, message: 'At least one pin with valid WGS84 coordinates is required.' }, { status: 422, headers: PRIVATE_JSON })
+
+    const rawMow = String(request.get('mow_starts_at') ?? new Date(Date.now() + 2 * 3_600_000).toISOString()).trim()
+    if (!Number.isFinite(Date.parse(rawMow)))
+      return Response.json({ ok: false, message: 'Provide a valid ISO-8601 mow_starts_at timestamp.' }, { status: 422, headers: PRIVATE_JSON })
+
+    const rawTtl = Number(request.get('ttl_seconds') ?? 8 * 3600)
+    const ttlSeconds = Number.isFinite(rawTtl) ? Math.max(300, Math.min(48 * 3600, Math.floor(rawTtl))) : 8 * 3600
 
     const baseUrl = normalizedAppUrl(env.APP_URL)
     const created = createKitzrettungLink({
@@ -60,9 +81,9 @@ export const KitzrettungCreateLinkAction = new Action({
       farmId: Number(field.farm_id),
       fieldId: Number(field.id),
       fieldName: String(field.name ?? `Field ${field.id}`),
-      mowStartsAt: String(request.get('mow_starts_at') ?? new Date(Date.now() + 2 * 3_600_000).toISOString()),
+      mowStartsAt: rawMow,
       pins,
-      ttlSeconds: Number(request.get('ttl_seconds') ?? 8 * 3600),
+      ttlSeconds,
     })
 
     if (wantsHtml(request))
@@ -140,13 +161,17 @@ export const KitzrettungConfirmAction = new Action({
     const volunteer = String(request.get('volunteer') ?? 'Field volunteer').trim()
 
     const result = confirmFawnRescued(token, pinId, volunteer)
-    if (wantsHtml(request))
-      return seeOther(`/rescue/${encodeURIComponent(token)}${result.ok ? '?ok=rescued' : '?e=invalid'}`, request)
+    if (wantsHtml(request)) {
+      const redirect = seeOther(`/rescue/${encodeURIComponent(token)}${result.ok ? '?ok=rescued' : '?e=invalid'}`, request)
+      for (const [k, v] of Object.entries(CAPABILITY_HEADERS))
+        redirect.headers.set(k, v)
+      return redirect
+    }
 
     if (!result.ok)
-      return Response.json({ ok: false, message: result.reason }, { status: 400, headers: PRIVATE_JSON })
+      return Response.json({ ok: false, message: result.reason }, { status: 400, headers: CAPABILITY_HEADERS })
 
-    return Response.json({ ok: true, data: result.session }, { headers: PRIVATE_JSON })
+    return Response.json({ ok: true, data: result.session }, { headers: CAPABILITY_HEADERS })
   },
 })
 

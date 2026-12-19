@@ -11,7 +11,12 @@ export default new Action({
   async handle(payload: Record<string, unknown> | undefined) {
     if (!payload)
       return { ok: true }
-    await fanOutSecurityEvent('security.mode_changed', payload)
+    const prevMode = payload.previous_security_mode ?? payload.old_security_mode
+    const nextMode = payload.security_mode
+    const modeChanged = payload.mode_changed === true
+      || (nextMode !== undefined && prevMode !== undefined && String(prevMode) !== String(nextMode))
+      || (nextMode !== undefined && prevMode === undefined && Object.keys(payload).every(k => ['id', 'farm_id', 'security_mode', 'updated_at'].includes(k)))
+    await fanOutSecurityEvent(modeChanged ? 'security.mode_changed' : 'perimeter.zone_updated', payload)
     return { ok: true }
   },
 })
