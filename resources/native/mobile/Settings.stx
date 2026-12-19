@@ -7,6 +7,8 @@ import {
   maskToken,
   openExternalUrl,
   readEventText,
+  removeProfile,
+  saveFarmProfile,
   selectProfile,
   signInToOpenFarming,
   triggerHaptic,
@@ -17,6 +19,8 @@ const profiles = state<FarmProfile[]>(loadProfiles().profiles)
 const hostUrl = state(profile().url || DEFAULT_OPENFARM_URL)
 const email = state('')
 const password = state('')
+const manualLabel = state('')
+const manualToken = state('')
 const busy = state(false)
 const notice = state('')
 
@@ -45,6 +49,31 @@ async function signIn(): Promise<void> {
   }
 }
 
+function saveManualToken(): void {
+  const token = manualToken().trim()
+  if (!token) {
+    notice.set('Paste an API token from your holding console (Account > API Keys).')
+    return
+  }
+  try {
+    const saved = saveFarmProfile({
+      url: hostUrl() || DEFAULT_OPENFARM_URL,
+      token,
+      name: manualLabel().trim() || 'API Token Holding',
+    })
+    profile.set(saved)
+    profiles.set(loadProfiles().profiles)
+    manualToken.set('')
+    manualLabel.set('')
+    notice.set(`Connected ${saved.name} via API token.`)
+    triggerHaptic('success')
+  }
+  catch (err) {
+    notice.set(err instanceof Error ? err.message : 'Invalid holding URL or token.')
+    triggerHaptic('error')
+  }
+}
+
 function choose(id: string): void {
   const picked = selectProfile(id)
   if (!picked)
@@ -53,6 +82,14 @@ function choose(id: string): void {
   profile.set(picked)
   profiles.set(loadProfiles().profiles)
   notice.set(`Switched to ${picked.name}.`)
+}
+
+function signOutOrRemove(id: string): void {
+  removeProfile(id)
+  profile.set(activeProfile())
+  profiles.set(loadProfiles().profiles)
+  triggerHaptic('selection')
+  notice.set('Signed out and removed saved holding credentials from this device.')
 }
 </script>
 
@@ -76,18 +113,34 @@ function choose(id: string): void {
       @endif
     </view>
 
+    <view class="gap-3 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+      <text class="font-semibold text-base text-neutral-900 dark:text-white">Manual API Token (2FA Accounts)</text>
+      <text class="text-neutral-500 text-xs dark:text-neutral-400">Accounts with 2FA enabled can connect using a scoped holding API key from the web console.</text>
+      <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" placeholder="Holding label (e.g. Gut Hof)" :value="manualLabel()" @input="manualLabel.set(readEventText($event))"></text-input>
+      <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" placeholder="of_live_..." :secure="true" :value="manualToken()" @input="manualToken.set(readEventText($event))"></text-input>
+      <a class="items-center py-3 bg-[#4a6b3f] rounded-xl" @click="saveManualToken">
+        <text class="font-semibold text-sm text-white">Save API Token</text>
+      </a>
+    </view>
+
     <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
       <view class="px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
         <text class="font-semibold text-neutral-900 text-sm dark:text-white">Saved Holdings</text>
       </view>
       @foreach(profiles() as item)
-        <a class="flex-row items-center justify-between px-4 py-3 border-b border-neutral-100 dark:border-neutral-800" @click="choose(item.id)">
-          <view>
+        <view class="flex-row items-center justify-between px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
+          <a class="flex-1 pr-3" @click="choose(item.id)">
             <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="item.name"></text>
-            <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="item.url.replace(/^https?:\/\//, '')"></text>
-          </view>
-          <text class="font-semibold text-[#4a6b3f] text-xs" :text="profile().id === item.id ? 'Active' : 'Use'"></text>
-        </a>
+            <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="item.url.replace(/^https?:\/\//, '') + (profile().id === item.id ? ' · Active' : '')"></text>
+          </a>
+          @if(item.source === 'saved' || item.token)
+            <a class="px-2.5 py-1.5 bg-red-500/15 rounded-lg" @click="signOutOrRemove(item.id)">
+              <text class="font-semibold text-[#991b1b] text-xs dark:text-red-400">Sign Out</text>
+            </a>
+          @else
+            <text class="font-semibold text-[#4a6b3f] text-xs" :text="profile().id === item.id ? 'Active' : 'Use'"></text>
+          @endif
+        </view>
       @endforeach
     </view>
 

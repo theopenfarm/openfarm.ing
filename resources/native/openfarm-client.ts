@@ -502,6 +502,33 @@ export async function fetchFarmDashboard(profile: FarmProfile): Promise<FarmDash
   }
 }
 
+const NATIVE_FETCH_TIMEOUT_MS = 15_000
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = NATIVE_FETCH_TIMEOUT_MS,
+): Promise<Response> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const external = init.signal
+  const onExternalAbort = () => controller.abort()
+  if (external) {
+    if (external.aborted)
+      controller.abort()
+    else
+      external.addEventListener('abort', onExternalAbort, { once: true })
+  }
+  try {
+    return await fetch(url, { ...init, signal: controller.signal })
+  }
+  finally {
+    clearTimeout(timer)
+    if (external)
+      external.removeEventListener('abort', onExternalAbort)
+  }
+}
+
 export async function signInToOpenFarming(
   hostUrl: string,
   email: string,
@@ -509,7 +536,7 @@ export async function signInToOpenFarming(
   displayName?: string,
 ): Promise<{ profile: FarmProfile, message: string }> {
   const baseUrl = normalizeFarmUrl(hostUrl)
-  const res = await fetch(`${baseUrl}/api/auth/sign-in`, {
+  const res = await fetchWithTimeout(`${baseUrl}/api/auth/sign-in`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
     body: JSON.stringify({ email: email.trim().toLowerCase(), password }),
@@ -808,18 +835,22 @@ export interface FarmSecurityOverview {
   }>
 }
 
-const ISLAND_CACHE_KEY = 'openfarming.island.snapshot.v1'
+const ISLAND_CACHE_KEY_PREFIX = 'openfarming.island.snapshot.v2'
 
-export function cacheIslandSnapshot(snapshot: Record<string, unknown>): void {
+function islandCacheKey(profile?: FarmProfile | null): string {
+  return `${ISLAND_CACHE_KEY_PREFIX}:${offlineQueueScope(profile)}`
+}
+
+export function cacheIslandSnapshot(snapshot: Record<string, unknown>, profile?: FarmProfile | null): void {
   try {
-    writeCraftStorage(ISLAND_CACHE_KEY, JSON.stringify(snapshot))
+    writeCraftStorage(islandCacheKey(profile), JSON.stringify(snapshot))
   }
   catch {}
 }
 
-export function loadCachedIslandSnapshot(): Record<string, unknown> | null {
+export function loadCachedIslandSnapshot(profile?: FarmProfile | null): Record<string, unknown> | null {
   try {
-    const raw = readCraftStorage(ISLAND_CACHE_KEY)
+    const raw = readCraftStorage(islandCacheKey(profile))
     return typeof raw === 'string' ? JSON.parse(raw) as Record<string, unknown> : null
   }
   catch {
@@ -827,16 +858,16 @@ export function loadCachedIslandSnapshot(): Record<string, unknown> | null {
   }
 }
 
-export async function fetchFarmSecurity(profile: FarmProfile): Promise<FarmSecurityOverview | null> {
+export async function fetchFarmSecurity(profile: FarmProfile, signal?: AbortSignal): Promise<FarmSecurityOverview | null> {
   const base = normalizeFarmUrl(profile.url)
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (profile.token)
     headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetch(`${base}/api/security${farmQuerySuffix(profile)}`, { headers })
+  const res = await fetchWithTimeout(`${base}/api/security${farmQuerySuffix(profile)}`, { headers, signal })
   if (!res.ok)
-    return null
-  const json = await res.json() as { data?: FarmSecurityOverview }
-  return json.data ?? null
+    throw new HttpRejectionError(res.status, `Security refresh failed (HTTP ${res.status}).`)
+  const json = await res.json().catch(() => null) as { data?: FarmSecurityOverview } | null
+  return json?.data ?? null
 }
 
 export async function setFarmSecurityMode(profile: FarmProfile, mode: string): Promise<boolean> {
@@ -847,7 +878,7 @@ export async function setFarmSecurityMode(profile: FarmProfile, mode: string): P
   const body: Record<string, unknown> = { mode }
   if (Number.isSafeInteger(profile.farmId) && Number(profile.farmId) > 0)
     body.farm_id = Number(profile.farmId)
-  const res = await fetch(`${base}/api/security/mode`, {
+  const res = await fetchWithTimeout(`${base}/api/security/mode`, {
     method: 'POST',
     headers,
     body: JSON.stringify(body),
@@ -866,7 +897,7 @@ export async function triggerFleetEmergencyHaltDetailed(profile: FarmProfile, re
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
   if (profile.token)
     headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetch(`${base}/api/emergency/halt`, {
+  const res = await fetchWithTimeout(`${base}/api/emergency/halt`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ reason, ...profileFarmBody(profile) }),
@@ -894,20 +925,20 @@ export async function triggerFleetEmergencyHalt(profile: FarmProfile, reason: st
 export async function submitNativeLoneWorkerOp(
   profile: FarmProfile,
   payload: Record<string, unknown>,
-): Promise<{ ok: boolean, data?: any, error?: string }> {
+): Promise<{ ok: boolean, status?: number, data?: any, error?: string }> {
   const base = normalizeFarmUrl(profile.url)
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
   if (profile.token)
     headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetch(`${base}/api/security/lone-worker`, {
+  const res = await fetchWithTimeout(`${base}/api/security/lone-worker`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ ...profileFarmBody(profile), ...payload }),
   })
   const body = await res.json().catch(() => ({})) as { ok?: boolean, data?: any, detail?: string, message?: string }
   if (!res.ok)
-    return { ok: false, error: body.detail || body.message || `Lone-worker request failed (HTTP ${res.status}).` }
-  return { ok: true, data: body.data }
+    return { ok: false, status: res.status, error: body.detail || body.message || `Lone-worker request failed (HTTP ${res.status}).` }
+  return { ok: true, status: res.status, data: body.data }
 }
 
 export async function fetchNativeBreakGlass(profile: FarmProfile): Promise<Array<Record<string, any>>> {
@@ -915,7 +946,7 @@ export async function fetchNativeBreakGlass(profile: FarmProfile): Promise<Array
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (profile.token)
     headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetch(`${base}/api/security/break-glass${farmQuerySuffix(profile)}`, { headers })
+  const res = await fetchWithTimeout(`${base}/api/security/break-glass${farmQuerySuffix(profile)}`, { headers })
   if (!res.ok)
     return []
   const body = await res.json().catch(() => ({})) as { data?: { grants?: Array<Record<string, any>> } }
@@ -932,7 +963,7 @@ export async function requestNativeBreakGlass(
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'Accept': 'application/json' }
   if (profile.token)
     headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetch(`${base}/api/security/break-glass`, {
+  const res = await fetchWithTimeout(`${base}/api/security/break-glass`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ scope, justification, durationMinutes, ...profileFarmBody(profile) }),
@@ -957,16 +988,16 @@ export interface NativeFleetSummary {
   }>
 }
 
-export async function fetchFarmFleetSummary(profile: FarmProfile): Promise<NativeFleetSummary | null> {
+export async function fetchFarmFleetSummary(profile: FarmProfile, signal?: AbortSignal): Promise<NativeFleetSummary | null> {
   const base = normalizeFarmUrl(profile.url)
   const headers: Record<string, string> = { Accept: 'application/json' }
   if (profile.token)
     headers.Authorization = `Bearer ${profile.token}`
-  const res = await fetch(`${base}/api/fleet/summary${farmQuerySuffix(profile)}`, { headers })
+  const res = await fetchWithTimeout(`${base}/api/fleet/summary${farmQuerySuffix(profile)}`, { headers, signal })
   if (!res.ok)
     return null
-  const json = await res.json() as { data?: Record<string, any> }
-  const raw = json.data
+  const json = await res.json().catch(() => null) as { data?: Record<string, any> } | null
+  const raw = json?.data
   if (!raw)
     return null
   const rawAssets: Array<Record<string, any>> = Array.isArray(raw.assets) ? raw.assets : []
@@ -1076,53 +1107,86 @@ export function enqueueOfflineMutation(
   return item
 }
 
-export async function flushOfflineMutations(profile: FarmProfile): Promise<{ flushed: number, remaining: number }> {
+export interface OfflineFlushSummary {
+  flushed: number
+  dropped: number
+  remaining: number
+  errors: string[]
+}
+
+const offlineFlushLocks = new Map<string, Promise<OfflineFlushSummary>>()
+
+export async function flushOfflineMutations(profile: FarmProfile): Promise<OfflineFlushSummary> {
   const expectedScope = offlineQueueScope(profile)
-  const queue = readOfflineQueue(profile)
-  if (queue.length === 0)
-    return { flushed: 0, remaining: 0 }
+  const existingLock = offlineFlushLocks.get(expectedScope)
+  if (existingLock)
+    return await existingLock
 
-  const base = normalizeFarmUrl(profile.url)
-  const remaining: QueuedOfflineMutation[] = []
-  const processedKeys = new Set(queue.map(q => q.idempotencyKey))
-  let flushed = 0
+  const run = (async (): Promise<OfflineFlushSummary> => {
+    const queue = readOfflineQueue(profile)
+    if (queue.length === 0)
+      return { flushed: 0, dropped: 0, remaining: 0, errors: [] }
 
-  for (const item of queue) {
-    // Defense-in-depth: never replay a mutation queued under a different holding/server profile.
-    if (item.profileScope && item.profileScope !== expectedScope) {
-      remaining.push(item)
-      continue
-    }
-    try {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-        'Idempotency-Key': item.idempotencyKey,
-      }
-      if (profile.token)
-        headers.Authorization = `Bearer ${profile.token}`
-      const res = await fetch(`${base}${item.path}`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify(item.body),
-      })
-      // Retain queued mutations on auth expiry (401/403), request timeout (408), throttling (429), and 5xx server failures.
-      if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 403 && res.status !== 408 && res.status !== 429))
-        flushed += 1
-      else
+    const base = normalizeFarmUrl(profile.url)
+    const remaining: QueuedOfflineMutation[] = []
+    const processedKeys = new Set(queue.map(q => q.idempotencyKey))
+    const errors: string[] = []
+    let flushed = 0
+    let dropped = 0
+
+    for (const item of queue) {
+      // Defense-in-depth: never replay a mutation queued under a different holding/server profile.
+      if (item.profileScope && item.profileScope !== expectedScope) {
         remaining.push(item)
+        continue
+      }
+      try {
+        const headers: Record<string, string> = {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'Idempotency-Key': item.idempotencyKey,
+        }
+        if (profile.token)
+          headers.Authorization = `Bearer ${profile.token}`
+        const res = await fetchWithTimeout(`${base}${item.path}`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(item.body),
+        })
+        if (res.ok) {
+          flushed += 1
+        }
+        else if (res.status >= 400 && res.status < 500 && res.status !== 401 && res.status !== 403 && res.status !== 408 && res.status !== 429) {
+          // Permanent client rejection (e.g. 404/409/422): do not retry forever, and report explicitly as dropped rather than flushed.
+          dropped += 1
+          errors.push(`${item.path}: rejected (HTTP ${res.status})`)
+        }
+        else {
+          remaining.push(item)
+          errors.push(`${item.path}: deferred (HTTP ${res.status})`)
+        }
+      }
+      catch (err) {
+        remaining.push(item)
+        errors.push(`${item.path}: ${err instanceof Error ? err.message : 'network error'}`)
+      }
     }
-    catch {
-      remaining.push(item)
-    }
-  }
 
-  // Merge any items enqueued concurrently while this flush was in flight.
-  const latestQueue = readOfflineQueue(profile)
-  const concurrentAdditions = latestQueue.filter(item => !processedKeys.has(item.idempotencyKey))
-  const merged = [...remaining, ...concurrentAdditions]
-  writeOfflineQueue(merged, profile)
-  return { flushed, remaining: merged.length }
+    // Merge any items enqueued concurrently while this flush was in flight.
+    const latestQueue = readOfflineQueue(profile)
+    const concurrentAdditions = latestQueue.filter(item => !processedKeys.has(item.idempotencyKey))
+    const merged = [...remaining, ...concurrentAdditions]
+    writeOfflineQueue(merged, profile)
+    return { flushed, dropped, remaining: merged.length, errors }
+  })()
+
+  offlineFlushLocks.set(expectedScope, run)
+  try {
+    return await run
+  }
+  finally {
+    offlineFlushLocks.delete(expectedScope)
+  }
 }
 
 export interface NativeBriefingItem {
@@ -1155,15 +1219,15 @@ export async function fetchGroundedMorningBriefing(
   options: { fieldId?: number, ambientTempC?: number, relativeHumidityPct?: number, question?: string } = {},
 ): Promise<NativeMorningBriefing | null> {
   const base = normalizeFarmUrl(profile.url)
-  const res = await fetch(`${base}/api/agronomy/briefing`, {
+  const res = await fetchWithTimeout(`${base}/api/agronomy/briefing`, {
     method: 'POST',
     headers: nativeAuthHeaders(profile, true),
     body: JSON.stringify({ ...profileFarmBody(profile), ...options }),
   })
   if (!res.ok)
     return null
-  const json = await res.json() as { data?: NativeMorningBriefing }
-  return json.data ?? null
+  const json = await res.json().catch(() => null) as { data?: NativeMorningBriefing } | null
+  return json?.data ?? null
 }
 
 export async function fetchPhiReiClearance(
@@ -1172,13 +1236,13 @@ export async function fetchPhiReiClearance(
   activity: 'human_scout' | 'livestock_graze' | 'harvest' = 'livestock_graze',
 ): Promise<Record<string, unknown> | null> {
   const base = normalizeFarmUrl(profile.url)
-  const res = await fetch(`${base}/api/agronomy/phi-rei?field_id=${fieldId}&activity=${activity}${farmQueryAppend(profile)}`, {
+  const res = await fetchWithTimeout(`${base}/api/agronomy/phi-rei?field_id=${fieldId}&activity=${activity}${farmQueryAppend(profile)}`, {
     headers: nativeAuthHeaders(profile, false),
   })
   if (!res.ok)
     return null
-  const json = await res.json() as { data?: Record<string, unknown> }
-  return json.data ?? null
+  const json = await res.json().catch(() => null) as { data?: Record<string, unknown> } | null
+  return json?.data ?? null
 }
 
 export async function fetchVeterinaryClearance(
@@ -1187,13 +1251,13 @@ export async function fetchVeterinaryClearance(
   activity: 'milk_delivery' | 'slaughter_dispatch' = 'milk_delivery',
 ): Promise<Record<string, unknown> | null> {
   const base = normalizeFarmUrl(profile.url)
-  const res = await fetch(`${base}/api/herding/veterinary?herd_id=${herdId}&activity=${activity}${farmQueryAppend(profile)}`, {
+  const res = await fetchWithTimeout(`${base}/api/herding/veterinary?herd_id=${herdId}&activity=${activity}${farmQueryAppend(profile)}`, {
     headers: nativeAuthHeaders(profile, false),
   })
   if (!res.ok)
     return null
-  const json = await res.json() as { data?: Record<string, unknown> }
-  return json.data ?? null
+  const json = await res.json().catch(() => null) as { data?: Record<string, unknown> } | null
+  return json?.data ?? null
 }
 
 export async function fetchRegionalAdvisories(
@@ -1202,13 +1266,13 @@ export async function fetchRegionalAdvisories(
   lon = 12.18,
 ): Promise<Record<string, unknown> | null> {
   const base = normalizeFarmUrl(profile.url)
-  const res = await fetch(`${base}/api/security/regional-advisory?lat=${lat}&lon=${lon}${farmQueryAppend(profile)}`, {
+  const res = await fetchWithTimeout(`${base}/api/security/regional-advisory?lat=${lat}&lon=${lon}${farmQueryAppend(profile)}`, {
     headers: nativeAuthHeaders(profile, false),
   })
   if (!res.ok)
     return null
-  const json = await res.json() as { data?: Record<string, unknown> }
-  return json.data ?? null
+  const json = await res.json().catch(() => null) as { data?: Record<string, unknown> } | null
+  return json?.data ?? null
 }
 
 export async function requestFeuerwehrEmergencyPass(
@@ -1223,7 +1287,7 @@ export async function requestFeuerwehrEmergencyPass(
 ): Promise<{ url?: string, expiresAt?: string } | null> {
   const base = normalizeFarmUrl(profile.url)
   const opts = typeof options === 'string' ? { gateLabel: options } : options
-  const res = await fetch(`${base}/api/security/emergency-pass`, {
+  const res = await fetchWithTimeout(`${base}/api/security/emergency-pass`, {
     method: 'POST',
     headers: nativeAuthHeaders(profile, true),
     body: JSON.stringify({
@@ -1237,6 +1301,6 @@ export async function requestFeuerwehrEmergencyPass(
   })
   if (!res.ok)
     return null
-  const json = await res.json() as { data?: { url?: string, expiresAt?: string } }
-  return json.data ?? null
+  const json = await res.json().catch(() => null) as { data?: { url?: string, expiresAt?: string } } | null
+  return json?.data ?? null
 }

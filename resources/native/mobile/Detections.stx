@@ -47,7 +47,10 @@ const filteredDetections = derived(() => {
   return sortDetections(list, 'severity')
 })
 
+let refreshSeq = 0
+
 async function refresh(): Promise<void> {
+  const seq = ++refreshSeq
   triggerHaptic('selection')
   const current = activeProfile()
   profile.set(current)
@@ -56,17 +59,22 @@ async function refresh(): Promise<void> {
   errorText.set('')
   try {
     const data = await fetchFarmDashboard(current)
+    if (seq !== refreshSeq)
+      return
     detections.set(data.detections)
     farmName.set(data.farm?.name || current.name || 'Open Farming')
     fetchedAt.set(data.fetchedAt)
     triggerHaptic('success')
   }
   catch (err) {
+    if (seq !== refreshSeq)
+      return
     errorText.set(err instanceof Error ? err.message : 'Unable to sync Open Farming detections.')
     triggerHaptic('error')
   }
   finally {
-    loading.set(false)
+    if (seq === refreshSeq)
+      loading.set(false)
   }
 }
 

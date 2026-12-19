@@ -42,12 +42,12 @@ async function refreshSecurity() {
         mode: res.mode,
         openIncidents: res.metrics.openIncidents,
         syncedAt: new Date().toISOString(),
-      })
+      }, profile)
       statusBanner.set(`Mode: ${res.mode} · ${res.metrics.openIncidents} open incident(s)`)
     }
   }
   catch {
-    offlineSnapshot.set(loadCachedIslandSnapshot())
+    offlineSnapshot.set(loadCachedIslandSnapshot(profile))
     statusBanner.set('Offline Island Mode cache active.')
   }
   finally {
@@ -106,6 +106,12 @@ async function startOrCheckInLoneWorker() {
         operation: 'check_in',
         sessionId: loneWorkerSessionId(),
       })
+      if (!res.ok && (res.status === 404 || res.status === 410 || /ended|closed|expired|not found/i.test(res.error ?? ''))) {
+        loneWorkerSessionId.set('')
+        saveLoneWorkerSessionId(profile, '')
+        statusBanner.set('Previous lone-worker session ended or expired. Tap again to start a new shift.')
+        return
+      }
       statusBanner.set(res.ok ? 'Lone-worker check-in recorded.' : (res.error || 'Check-in failed.'))
       return
     }
@@ -128,6 +134,30 @@ async function startOrCheckInLoneWorker() {
   }
   catch {
     statusBanner.set('Network error updating lone-worker status.')
+  }
+}
+
+async function endLoneWorkerShift() {
+  const profile = activeProfile()
+  const activeId = loneWorkerSessionId()
+  if (!profile || !activeId)
+    return
+  try {
+    const res = await submitNativeLoneWorkerOp(profile, {
+      operation: 'end',
+      sessionId: activeId,
+    })
+    if (res.ok || res.status === 404 || res.status === 410 || /ended|closed|expired|not found/i.test(res.error ?? '')) {
+      loneWorkerSessionId.set('')
+      saveLoneWorkerSessionId(profile, '')
+      statusBanner.set('Lone-worker shift ended safely.')
+    }
+    else {
+      statusBanner.set(res.error || 'Could not end lone-worker shift.')
+    }
+  }
+  catch {
+    statusBanner.set('Network error ending lone-worker shift.')
   }
 }
 
@@ -181,6 +211,11 @@ onMount(() => {
         <a class="flex-1 items-center p-3 bg-[#4a6b3f] rounded-xl" @click="startOrCheckInLoneWorker">
           <text class="font-semibold text-white text-xs" :text="loneWorkerSessionId() ? 'Lone-worker check-in' : 'Start lone-worker timer'"></text>
         </a>
+        @if(loneWorkerSessionId())
+          <a class="items-center justify-center px-3.5 py-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" @click="endLoneWorkerShift">
+            <text class="font-semibold text-[#991b1b] text-xs dark:text-red-400">End shift</text>
+          </a>
+        @endif
       </view>
       <view class="flex-row gap-2.5">
         <a class="flex-1 items-center p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" href="/fleet">

@@ -132,15 +132,24 @@ const securityOverview = state<FarmSecurityOverview | null>(null)
 const fleetSummary = state<NativeFleetSummary | null>(null)
 const securityActionMsg = state('')
 
+let secRefreshSeq = 0
+let secAbortController: AbortController | null = null
+
 async function refreshSecurityAndFleet(): Promise<void> {
   const cur = profile()
   if (!cur)
     return
+  const seq = ++secRefreshSeq
+  secAbortController?.abort()
+  secAbortController = new AbortController()
+  const { signal } = secAbortController
   void flushOfflineMutations(cur)
   const [sec, flt] = await Promise.all([
-    fetchFarmSecurity(cur).catch(() => null),
-    fetchFarmFleetSummary(cur).catch(() => null),
+    fetchFarmSecurity(cur, signal).catch(() => null),
+    fetchFarmFleetSummary(cur, signal).catch(() => null),
   ])
+  if (seq !== secRefreshSeq)
+    return
   securityOverview.set(sec)
   fleetSummary.set(flt)
 }
@@ -486,7 +495,10 @@ async function copyFilteredDigest(): Promise<void> {
   }
 }
 
+let dashboardRefreshSeq = 0
+
 async function refresh(): Promise<void> {
+  const seq = ++dashboardRefreshSeq
   const current = activeProfile()
   profile.set(current)
   profiles.set(loadProfiles().profiles)
@@ -494,6 +506,8 @@ async function refresh(): Promise<void> {
   errorText.set('')
   try {
     const data = await fetchFarmDashboard(current)
+    if (seq !== dashboardRefreshSeq)
+      return
     authMode.set(data.mode)
     farmInfo.set(data.farm)
     totals.set(data.totals)
@@ -505,10 +519,13 @@ async function refresh(): Promise<void> {
     fetchedAt.set(data.fetchedAt)
   }
   catch (err) {
+    if (seq !== dashboardRefreshSeq)
+      return
     errorText.set(err instanceof Error ? err.message : 'Unable to sync Open Farming telemetry.')
   }
   finally {
-    loading.set(false)
+    if (seq === dashboardRefreshSeq)
+      loading.set(false)
   }
 }
 
@@ -576,7 +593,7 @@ async function handleCancelFlight(flight: FarmFlight): Promise<void> {
   actionBusy.set(true)
   try {
     await cancelFarmFlight(profile(), flight.id)
-    flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'weather_cancelled' } : f))
+    flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'cancelled' } : f))
     notifyAction(`Cancelled scheduled flight for ${flight.field}.`)
   }
   catch (err) {
@@ -1465,6 +1482,9 @@ onMount(() => {
               <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="flightStatusFilter() === 'complete' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator'" @click="flightStatusFilter.set('complete')">
                 <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'complete' ? 'color: #ffffff' : 'color: label'" :text="'Complete (' + completedFlightsCount() + ')'" />
               </Pressable>
+              <Pressable class="items-center justify-center px-[9px] h-[24px] border rounded-full" :style="flightStatusFilter() === 'cancelled' ? 'background-color: #6b7280; border-color: #6b7280' : 'border-color: separator'" @click="flightStatusFilter.set('cancelled')">
+                <Text class="font-semibold text-[11px]" :style="flightStatusFilter() === 'cancelled' ? 'color: #ffffff' : 'color: label'" :text="'Cancelled'" />
+              </Pressable>
             </View>
           </View>
           <ScrollView class="flex-1">
@@ -1634,7 +1654,7 @@ onMount(() => {
             <View class="flex-col gap-[4px] p-[10px]">
               <Pressable
                 :for="cap in filteredCapabilities()"
-                :key="'cap-' + cap.slug"
+                :key="'cap-' + ((cap as any).id ?? cap.slug)"
                 class="flex-col gap-[4px] p-[10px] border rounded-[10px]"
                 :style="selectedCapability()?.slug === cap.slug ? 'background-color: #f0762f18; border-color: #f0762f66' : 'background-color: controlBackground; border-color: separator'"
                 @click="selectedCapSlug.set(cap.slug)"

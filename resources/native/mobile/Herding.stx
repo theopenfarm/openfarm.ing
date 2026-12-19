@@ -10,8 +10,18 @@ import {
 } from '../openfarm-client'
 
 const loading = state(false)
+const actionBusy = state(false)
+const confirmAbortMoveId = state<number | null>(null)
 const banner = state('')
 const moves = state<HerdingMoveItem[]>([])
+let abortDisarmTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearAbortTimer() {
+  if (abortDisarmTimer !== null) {
+    clearTimeout(abortDisarmTimer)
+    abortDisarmTimer = null
+  }
+}
 
 async function refreshHerding() {
   const profile = activeProfile()
@@ -32,9 +42,24 @@ async function refreshHerding() {
 }
 
 async function act(move: HerdingMoveItem, action: 'authorise' | 'start' | 'abort') {
+  if (actionBusy())
+    return
+  if (action === 'abort' && confirmAbortMoveId() !== move.id) {
+    confirmAbortMoveId.set(move.id)
+    clearAbortTimer()
+    abortDisarmTimer = setTimeout(() => {
+      confirmAbortMoveId.set(null)
+      abortDisarmTimer = null
+    }, 10_000)
+    banner.set(`Tap Confirm Abort on move #${move.id} within 10s to stop the active herding flight.`)
+    return
+  }
+  clearAbortTimer()
+  confirmAbortMoveId.set(null)
   const profile = activeProfile()
   if (!profile)
     return
+  actionBusy.set(true)
   try {
     await runHerdingAction(profile, move.id, action)
     banner.set(`Move #${move.id}: ${action} recorded.`)
@@ -53,10 +78,16 @@ async function act(move: HerdingMoveItem, action: 'authorise' | 'start' | 'abort
       banner.set(`Offline: ${action} requires live server confirmation. Retry once reconnected.`)
     }
   }
+  finally {
+    actionBusy.set(false)
+  }
 }
 
 onMount(() => {
   void refreshHerding()
+  return () => {
+    clearAbortTimer()
+  }
 })
 </script>
 
@@ -93,7 +124,7 @@ onMount(() => {
             @endif
             @if(move.status === 'flying' || move.status === 'active' || move.status === 'authorised')
               <a class="px-3 py-1.5 bg-[#991b1b] rounded-lg" @click="act(move, 'abort')">
-                <text class="font-semibold text-white text-xs">Abort</text>
+                <text class="font-semibold text-white text-xs" :text="confirmAbortMoveId() === move.id ? 'Confirm Abort' : 'Abort'"></text>
               </a>
             @endif
           </view>
