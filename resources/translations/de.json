@@ -22,7 +22,10 @@
     "labs": "Simulatoren",
     "menu": "Menü öffnen",
     "closeMenu": "Menü schließen",
-    "breadcrumb": "Brotkrumen-Navigation"
+    "breadcrumb": "Navigationspfad",
+    "herding": "Herdenführung",
+    "compare": "Vergleich",
+    "security": "Sicherheit"
   },
   "cta": {
     "book": "Frühzugang sichern",
@@ -172,7 +175,7 @@
     "placeholder": "sie@ihrhof.de",
     "submit": "Benachrichtigen",
     "emailLabel": "E-Mail-Adresse",
-    "invalidError": "Geben Sie eine gueltige E-Mail-Adresse ein.",
+    "invalidError": "Geben Sie eine gültige E-Mail-Adresse ein.",
     "saveError": "Ihre Anmeldung konnte gerade nicht gespeichert werden. Bitte versuchen Sie es erneut."
   },
   "footer": {
@@ -183,7 +186,9 @@
     "contact": "Kontakt",
     "docs": "Dokumentation",
     "publicApi": "Öffentliche API",
-    "disclaimer": "Die auf dieser Seite gezeigten Zahlen stammen von einem modellierten Demonstrationsschlag und sind überall entsprechend gekennzeichnet. Die Ausbringung von Pflanzenschutzmitteln aus der Luft ist nach EU- und deutschem Recht eingeschränkt; unsere Karten sind für die Maschinen gemacht, die bereits ausbringen dürfen."
+    "disclaimer": "Die auf dieser Seite gezeigten Zahlen stammen von einem modellierten Demonstrationsschlag und sind überall entsprechend gekennzeichnet. Die Ausbringung von Pflanzenschutzmitteln aus der Luft ist nach EU- und deutschem Recht eingeschränkt; unsere Karten sind für die Maschinen gemacht, die bereits ausbringen dürfen.",
+    "privacy": "Datenschutz",
+    "terms": "Nutzungsbedingungen"
   },
   "contact": {
     "title": "Betrieb für den Frühzugang vormerken",
@@ -1249,10 +1254,10 @@
     "apple": "Weiter mit Apple",
     "socialNote": "Beim ersten Anmelden mit Google oder Apple wird Ihr Konto angelegt.",
     "unavailable": "Dieser Anmeldeanbieter ist auf dieser Instanz nicht eingerichtet. Melden Sie sich stattdessen mit E-Mail und Passwort an.",
-    "unverified": "Dieser Anbieter hat keine bestaetigte E-Mail-Adresse gemeldet. Bestaetigen Sie Ihre Adresse beim Anbieter oder melden Sie sich mit Passwort an.",
-    "unverifiedLocal": "Ein unbestaetigtes lokales Konto nutzt diese E-Mail-Adresse bereits. Melden Sie sich mit Ihrem Passwort an und bestaetigen Sie Ihre Adresse vor der Verknuepfung.",
-    "noemail": "Dieser Anbieter hat keine E-Mail-Adresse uebermittelt, sodass kein Betrieb zugeordnet werden konnte. Melden Sie sich mit E-Mail und Passwort an.",
-    "twoFactorRequired": "Die Zwei-Faktor-Anmeldung ist fuer dieses Konto aktiv. Schliessen Sie die Anmeldung ueber die API ab oder passen Sie 2FA in Ihren Kontoeinstellungen an.",
+    "unverified": "Dieser Anbieter hat keine bestätigte E-Mail-Adresse gemeldet. Bestätigen Sie Ihre Adresse beim Anbieter oder melden Sie sich mit Passwort an.",
+    "unverifiedLocal": "Ein unbestätigtes lokales Konto nutzt diese E-Mail-Adresse bereits. Melden Sie sich mit Ihrem Passwort an und bestätigen Sie Ihre Adresse vor der Verknüpfung.",
+    "noemail": "Dieser Anbieter hat keine E-Mail-Adresse übermittelt, sodass kein Betrieb zugeordnet werden konnte. Melden Sie sich mit E-Mail und Passwort an.",
+    "twoFactorRequired": "Die Zwei-Faktor-Anmeldung ist für dieses Konto aktiv. Geben Sie unten den 6-stelligen Code aus Ihrer Authenticator-App ein, um die Anmeldung abzuschließen.",
     "passkeyRequired": "Dieses Konto erfordert eine Passkey-Anmeldung statt eines Passworts.",
     "showPassword": "Passwort anzeigen",
     "hidePassword": "Passwort verbergen",
@@ -1292,7 +1297,22 @@
     "okErasureHeld": "DSGVO-Art.-17-Prüfung: Aktive gesetzliche Aufbewahrungs- oder Pflanzenschutzpflichten sichern Pflichtdaten; nicht gesperrte personenbezogene Daten können gelöscht werden.",
     "errSessions": "Andere Gerätesitzungen konnten nicht abgemeldet werden. Bitte erneut versuchen.",
     "errErasureUnavailable": "Gesetzliche Aufbewahrungssperren konnten derzeit nicht geprüft werden. Bitte erneut versuchen.",
-    "errGeneric": "Ihre Kontoanfrage konnte nicht abgeschlossen werden. Bitte Eingaben prüfen und erneut versuchen."
+    "errGeneric": "Ihre Kontoanfrage konnte nicht abgeschlossen werden. Bitte Eingaben prüfen und erneut versuchen.",
+    "gdprErasureConfirm": "DSGVO-Art.-17-Löschprüfung für dieses Konto ausführen? Gesetzliche Aufbewahrungspflichten werden vor einer Löschung geprüft.",
+    "keyTransparencyLabel": "Key-Transparency-Protokoll",
+    "keyTransparencyEpochs": "Epoche(n)",
+    "keyTransparencyVerified": "Verifiziert",
+    "keyTransparencyAlert": "Abweichungswarnung",
+    "merkleAuditLabel": "Merkle-Audit-Wurzel",
+    "merkleAuditLeaves": "Einträge",
+    "merkleAuditPending": "Betrieb ausstehend",
+    "gdprIntegrityLabel": "DSGVO-Einwilligung & Audit-Integrität",
+    "gdprIntegrityValid": "Art. 7/15/17 aktiv & Kette gültig",
+    "gdprIntegrityReview": "Audit-Kette prüfen",
+    "hashChainLabel": "Hash-Kette",
+    "hashChainVerified": "VERIFIZIERT",
+    "hashChainEntries": "Einträge",
+    "hashChainCheckRequired": "PRÜFUNG ERFORDERLICH"
   },
   "dashboard": {
     "eyebrow": "Ihr Betrieb",
@@ -1325,7 +1345,11 @@
     "integrations": "Integrationen & API-Schlüssel",
     "portfolio": "Betriebs-Portfolio",
     "planning": "Schlagplaner",
-    "surveys": "Gespeicherte Befliegungen"
+    "surveys": "Gespeicherte Befliegungen",
+    "selectHoldingAria": "Betrieb auswählen",
+    "switchHoldingBtn": "Wechseln",
+    "registerHoldingFirstTitle": "Zuerst Ihren Betrieb anlegen",
+    "goToDashboard": "Zur Übersicht"
   },
   "detail": {
     "moreIn": "Mehr in"
@@ -1510,7 +1534,7 @@
     "okRequested": "Anfrage vermerkt. Wir vereinbaren den erforderlichen Betriebsbesuch.",
     "okPaused": "Funktion pausiert.",
     "okOff": "Funktion abgeschaltet.",
-    "errUnknown": "Unbekannte Funktion oder ungueltige Aktion.",
+    "errUnknown": "Unbekannte Funktion oder ungültige Aktion.",
     "errField": "Dieser Schlag wurde in Ihrem Betrieb nicht gefunden."
   },
   "flights": {
@@ -1524,12 +1548,13 @@
     "cancel": "Absagen",
     "noneScheduled": "Nichts geplant. Ihre aktiven Leistungen setzen hier Flüge an, sobald sie fällig sind.",
     "okScheduled": "Flug eingeplant.",
-    "okAlready": "Fuer diesen Schlag und diese Funktion ist bereits ein Flug eingeplant.",
+    "okAlready": "Für diesen Schlag und diese Funktion ist bereits ein Flug eingeplant.",
     "okCancelled": "Geplanter Flug abgesagt.",
-    "errApproval": "Diese Funktion erfordert vor dem Einplanen einen Betriebsbesuch und eine aktive Freigabe fuer diesen Schlag.",
+    "errApproval": "Diese Funktion erfordert vor dem Einplanen einen Betriebsbesuch und eine aktive Freigabe für diesen Schlag.",
     "errField": "Dieser aktive Schlag wurde in Ihrem Betrieb nicht gefunden.",
-    "errNotFound": "Dieser geplante Flug konnte nicht abgesagt werden (moeglicherweise bereits gestartet oder entfernt).",
-    "errUnknown": "Waehlen Sie einen gueltigen Schlag und eine Flugfunktion."
+    "errNotFound": "Dieser geplante Flug konnte nicht abgesagt werden (möglicherweise bereits gestartet oder entfernt).",
+    "errUnknown": "Wählen Sie einen gültigen Schlag und eine Flugfunktion.",
+    "confirmCancel": "Diesen geplanten Flug absagen?"
   },
   "detections": {
     "open": "offen",
@@ -1542,9 +1567,10 @@
     "dismiss": "Kein Problem",
     "okTreated": "Befund als behandelt markiert.",
     "okDismissed": "Befund verworfen.",
-    "okOpen": "Befund wieder geoeffnet.",
+    "okOpen": "Befund wieder geöffnet.",
     "errNotFound": "Befund wurde in Ihrem Betrieb nicht gefunden.",
-    "errUnknown": "Ungueltiger Befund ausgewaehlt."
+    "errUnknown": "Ungültiger Befund ausgewählt.",
+    "confirmBulkTreated": "Alle offenen Befunde auf diesem Betrieb als behandelt markieren?"
   },
   "herdingDemo": {
     "label": "Modelliertes Gelände, modellierte Tiere",
@@ -1558,19 +1584,19 @@
     "playAnimation": "Animation abspielen"
   },
   "errors": {
-    "title403": "Zugriff eingeschraenkt",
-    "body403": "Diese Ressource gehoert zu einem anderen Betrieb oder erfordert ein angemeldetes Konto mit passender Berechtigung.",
+    "title403": "Zugriff eingeschränkt",
+    "body403": "Diese Ressource gehört zu einem anderen Betrieb oder erfordert ein angemeldetes Konto mit passender Berechtigung.",
     "goDashboard": "Zum Dashboard",
     "returnHome": "Zur Startseite",
     "title404": "Seite nicht gefunden",
-    "body404": "Der Link ist moeglicherweise veraltet oder die Adresse fehlerhaft. Durchsuchen Sie den Katalog oder kehren Sie zum Feldbericht zurueck.",
-    "browseCapabilities": "Funktionen ansehen",
+    "body404": "Der Link ist möglicherweise veraltet oder die Adresse fehlerhaft. Durchsuchen Sie den Katalog oder kehren Sie zum Feldbericht zurück.",
+    "browseCapabilities": "Leistungen ansehen",
     "title500": "Etwas ist schiefgelaufen",
     "body500Before": "Die Anfrage konnte nicht abgeschlossen werden. Versuchen Sie es gleich noch einmal oder schreiben Sie an",
     "body500After": "falls das Problem bleibt.",
     "contactUs": "Kontakt",
     "title503": "Gleich wieder da",
-    "body503": "Open Farming schliesst gerade eine geplante Wartung ab. Laden Sie die Seite in einer Minute neu.",
+    "body503": "Open Farming schließt gerade eine geplante Wartung ab. Laden Sie die Seite in einer Minute neu.",
     "tryAgain": "Erneut versuchen"
   },
   "photos": {
@@ -1591,46 +1617,68 @@
   },
   "planningConsole": {
     "title": "Schlagplaner",
-    "subtitle": "Pruefen Sie eine metrische Flugdeklaration vor dem Betriebsbesuch.",
+    "subtitle": "Prüfen Sie eine metrische Flugdeklaration vor dem Betriebsbesuch.",
     "savedSurveys": "Gespeicherte Befliegungen",
-    "loadingFields": "Schlaege werden geladen...",
-    "signInBody": "Melden Sie sich an, um eine Planung fuer Ihre Schlaege anzusehen.",
-    "loadFailed": "Schlaege konnten nicht geladen werden.",
+    "loadingFields": "Schläge werden geladen...",
+    "signInBody": "Melden Sie sich an, um eine Planung für Ihre Schläge anzusehen.",
+    "loadFailed": "Schläge konnten nicht geladen werden.",
     "tryAgain": "Erneut versuchen",
-    "noFields": "Fuer dieses Konto sind keine aktiven Schlaege zur Planung vorhanden.",
+    "noFields": "Für dieses Konto sind keine aktiven Schläge zur Planung vorhanden.",
     "fieldLabel": "Schlag",
-    "chooseField": "Schlag waehlen",
+    "chooseField": "Schlag wählen",
     "declarationLabel": "Metrische Schlagdeklaration",
-    "declarationHelp": "Waehlen Sie die JSON-Deklaration (Version 1, bis 256 KB) fuer diesen Schlag mit metrischen Grenzen, Ursprung und Kameradaten.",
-    "previewSubmit": "Befliegung pruefen",
+    "declarationHelp": "Wählen Sie die JSON-Deklaration (Version 1, bis 256 KB) für diesen Schlag mit metrischen Grenzen, Ursprung und Kameradaten.",
+    "previewSubmit": "Befliegung prüfen",
     "buildingPreview": "Vorschau wird berechnet...",
     "resultTitle": "Vorschau der deklarierten Befliegung",
     "resultNote": "Diese Vorschau nutzt die Geometrie aus Ihrer Datei. Vor jedem Flug vor Ort verifizieren.",
-    "noscriptNote": "Fuer das Hochladen und Pruefen einer metrischen Schlagdeklaration im Browser ist JavaScript erforderlich."
+    "noscriptNote": "Für das Hochladen und Prüfen einer metrischen Schlagdeklaration im Browser ist JavaScript erforderlich.",
+    "surveyArea": "Befliegungsfläche",
+    "surveyRoute": "Flugstrecke",
+    "estimatedPhotos": "Geschätzte Aufnahmen",
+    "estimatedTime": "Geschätzte Dauer",
+    "gsd": "Bodenauflösung (GSD)",
+    "estimatedEnergy": "Geschätzte Energie",
+    "surveyLanes": "Flugbahnen",
+    "colLane": "Bahn",
+    "colHeading": "Kurs",
+    "colLength": "Länge",
+    "sourceAndAssumptions": "Quelle und Annahmen",
+    "declaration": "Deklaration",
+    "sourceReference": "Quellreferenz",
+    "fileSha256": "Datei-SHA-256"
   },
   "surveysConsole": {
     "title": "Gespeicherte Befliegungen",
-    "subtitle": "Flaechenabdeckung pruefen und originale Nachweisdateien herunterladen.",
-    "loadingFields": "Schlaege werden geladen...",
+    "subtitle": "Flächenabdeckung prüfen und originale Nachweisdateien herunterladen.",
+    "loadingFields": "Schläge werden geladen...",
     "signInBody": "Melden Sie sich an, um gespeicherte Befliegungen einzusehen.",
-    "loadFailed": "Schlaege konnten nicht geladen werden.",
+    "loadFailed": "Schläge konnten nicht geladen werden.",
     "tryAgain": "Erneut versuchen",
-    "noFields": "Fuer dieses Konto sind keine aktiven Schlaege vorhanden.",
+    "noFields": "Für dieses Konto sind keine aktiven Schläge vorhanden.",
     "fieldLabel": "Schlag",
-    "chooseField": "Schlag waehlen",
+    "chooseField": "Schlag wählen",
     "loadingList": "Gespeicherte Befliegungen werden geladen...",
-    "emptyList": "Keine gespeicherten Befliegungen fuer diese Schlagrevision.",
+    "emptyList": "Keine gespeicherten Befliegungen für diese Schlagrevision.",
     "receiptsTitle": "Befliegungsnachweise",
     "colImported": "Importiert",
     "colOutcome": "Ergebnis",
     "colEvidence": "Nachweis",
-    "reviewBtn": "Pruefen",
+    "reviewBtn": "Prüfen",
     "loadingDetail": "Nachweisdaten werden geladen...",
     "reviewTitle": "Simulierte Befliegung",
     "originalFiles": "Originaldateien",
     "filterLabel": "Nach Dateiname filtern",
     "colDownload": "Herunterladen",
-    "colSize": "Groesse"
+    "colSize": "Größe",
+    "declaredArea": "Deklarierte Fläche",
+    "observedArea": "Erfasste Fläche",
+    "unobservedArea": "Nicht erfasste Fläche",
+    "captures": "Aufnahmen",
+    "sourceIdentities": "Quellnachweise",
+    "attemptSha256": "Versuch SHA-256",
+    "declarationSha256": "Deklaration SHA-256",
+    "verifierSha256": "Prüfprogramm SHA-256"
   },
   "herdingPlayground": {
     "chipController": "Deterministischer Flugregler",
@@ -1879,7 +1927,18 @@
     "filterBrace": "Zwei-Drohnen-Gespann",
     "filterWeather": "Wetter & Gelände",
     "filterRefusals": "Sicherheits-Sperren",
-    "filterSearchPlaceholder": "27 Szenarien filtern..."
+    "filterSearchPlaceholder": "27 Szenarien filtern...",
+    "categoryFilterAria": "Szenario-Kategoriefilter",
+    "robustnessArrived": "angekommen",
+    "robustnessAvg": "Ø",
+    "robustnessMin": "Min.",
+    "robustnessWorstStandoff": "kleinster Abstand",
+    "robustnessWorstSpl": "höchster Schallpegel",
+    "robustnessRoadTrespasses": "Straßenübertritte",
+    "robustnessUnavailable": "Derzeit nicht verfügbar.",
+    "certPopupBlocked": "Erlauben Sie Pop-ups in Ihrem Browser, um das druckbare TierSchG-Nachweiszertifikat zu öffnen.",
+    "scenarioNotFoundTitle": "Szenario nicht gefunden",
+    "scenarioNotFoundDesc": "Dieses Herdenführungs-Szenario existiert nicht."
   },
   "pageMeta": {
     "homeTitle": "Open Farming - Drohnenerkundung, automatisiertes Hüten, Hofsicherheit und nicht-letaler Schutz",
@@ -2085,5 +2144,40 @@
     "step2Heading": "2. 6-stelligen Bestätigungscode eingeben",
     "codeLabel": "Authenticator-Code",
     "enableBtn": "2FA aktivieren"
+  },
+  "securityConsole": {
+    "confirmEmergencyHalt": "Not-Halt der Flotte bestätigen? Alle aktiven Herdenbewegungen werden sofort abgebrochen, geplante Flüge abgesagt und automatisierte Funktionen pausiert.",
+    "confirmRevokePass": "Diesen aktiven Zugangs-Pass sofort widerrufen?",
+    "confirmToggleKillSwitch": "Den Schaltzustand dieses autonomen Subsystems jetzt ändern?",
+    "caseRefAriaPrefix": "Polizei- oder Versicherungs-Aktenzeichen für Vorfall",
+    "runGnssFailoverDrill": "GNSS-Ausfallübung starten"
+  },
+  "herdingConsole": {
+    "confirmDeclineMove": "Diese geplante Herdenbewegung ablehnen?",
+    "confirmAbortMove": "Diese Herdenbewegung sofort stoppen? Die Drohnen nehmen den Druck weg und kehren zur Station zurück."
+  },
+  "integrationsConsole": {
+    "confirmRotateWebhook": "Dieses Webhook-HMAC-Signaturgeheimnis rotieren? Das bisherige Geheimnis bleibt 24 Stunden lang gültig.",
+    "confirmDeleteWebhook": "Dieses Webhook-Abonnement löschen?",
+    "confirmRotateApiKey": "Diesen Maschinen-API-Schlüssel rotieren? Der bisherige Schlüssel bleibt 60 Minuten lang gültig.",
+    "confirmRevokeApiKey": "Diesen API-Schlüssel sofort widerrufen?",
+    "noHoldingBody": "Schließen Sie die 30-Sekunden-Betriebseinrichtung auf Ihrer Übersicht ab, bevor Sie Webhooks oder API-Schlüssel einrichten."
+  },
+  "teamConsole": {
+    "confirmRevokeGrant": "Teamzugriff für dieses Mitglied widerrufen?",
+    "noHoldingBody": "Schließen Sie die Betriebseinrichtung auf Ihrer Übersicht ab, bevor Sie Teammitglieder einladen."
+  },
+  "fieldsConsole": {
+    "noHoldingBody": "Schließen Sie die Betriebseinrichtung auf Ihrer Übersicht ab, bevor Sie Schläge, GeoJSON-Flächen oder Herden anlegen."
+  },
+  "fieldMap": {
+    "stageScanTitle": "Schlaggrenze und Fahrgassenkorridore der Feldspritze",
+    "stageDetectTitle": "Jede Unkrauterkennung aus dem Flug, skaliert nach kartierter Fläche",
+    "stageZonesTitle": "Erkennungen gebündelt in Behandlungszonen passend zur Gestängebreite",
+    "stageTreatTitle": "Fertige Applikationskarte: Behandlungszonen über den Erkennungen",
+    "zonesOnlyTitle": "Nur Behandlungszonen ohne einzelne Erkennungspunkte",
+    "fullMapTitlePrefix": "Unkrautkarte für",
+    "fullMapDetections": "Erkennungen",
+    "fullMapZones": "Behandlungszonen"
   }
 }

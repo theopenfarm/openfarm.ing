@@ -94,7 +94,7 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     `- [Herding Playground](${origin}/playground/herding): ${scenarios.length} deterministic TierSchG sec. 3 herding scenarios with 100-point Stockmanship scoring, MAVLink .plan / GPX / CSV export, and 6-seed Monte Carlo robustness proof`,
     `- [Herding Scenario Comparator](${origin}/playground/herding/compare): Synchronized side-by-side SMIL playback and welfare delta table`,
     `- [Security Playground](${origin}/playground/security): ${SECURITY_SCENARIOS.length} multi-sensor perimeter fusion, GDPR privacy-mask, and GewO sec. 34a standoff scenarios`,
-    `- [Precision Agronomy Lab](${origin}/playground/agronomy): Live ${agronomyEndpointCount}-endpoint Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch simulator`,
+    `- [Precision Agronomy Lab](${origin}/playground/agronomy): Live 18-endpoint interactive simulator (${agronomyEndpointCount} total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch`,
     '',
     '## Machine-Readable APIs',
     `- [OpenAPI 3.1 Spec](${origin}/api/openapi.json): ${apiEntries.length} documented HTTP operations`,

@@ -117,7 +117,7 @@ const localizedSegmentNames: Record<string, string> = {
   'how-it-works': '{t:nav.howItWorks}',
   'field-report': '{t:nav.fieldReport}',
   'pricing': '{t:nav.pricing}',
-  'api-docs': '{t:nav.apiDocs}',
+  'api-docs': '{t:nav.apiExplorer}',
   'playground': '{t:nav.playground}',
   'herding': '{t:nav.herding}',
   'agronomy': '{t:nav.agronomyLab}',

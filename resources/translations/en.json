@@ -22,7 +22,10 @@
     "labs": "Labs",
     "menu": "Open menu",
     "closeMenu": "Close menu",
-    "breadcrumb": "Breadcrumb"
+    "breadcrumb": "Breadcrumb",
+    "herding": "Herding",
+    "compare": "Compare",
+    "security": "Security"
   },
   "cta": {
     "book": "Join early access",
@@ -183,7 +186,9 @@
     "contact": "Contact",
     "docs": "Documentation",
     "publicApi": "Public API",
-    "disclaimer": "Figures shown on this site come from a modelled demonstration field, labelled as such wherever they appear. Aerial application of plant protection products is restricted under EU and German law; our maps are built for the machines already permitted to apply them."
+    "disclaimer": "Figures shown on this site come from a modelled demonstration field, labelled as such wherever they appear. Aerial application of plant protection products is restricted under EU and German law; our maps are built for the machines already permitted to apply them.",
+    "privacy": "Privacy",
+    "terms": "Terms"
   },
   "contact": {
     "title": "Register your farm for early access",
@@ -1252,7 +1257,7 @@
     "unverified": "That provider did not confirm a verified email address. Verify your email with the provider or sign in with password.",
     "unverifiedLocal": "An unverified local account already uses this email. Sign in with your password and verify your address before linking social sign-in.",
     "noemail": "That provider did not share an email address, so we could not match your holding. Sign in with email and password instead.",
-    "twoFactorRequired": "Two-factor verification is enabled on this account. Complete sign-in through the API or disable 2FA from your account settings.",
+    "twoFactorRequired": "Two-factor verification is enabled on this account. Enter the 6-digit code from your authenticator app below to complete sign-in.",
     "passkeyRequired": "This account requires passkey sign-in instead of a password.",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
@@ -1292,7 +1297,22 @@
     "okErasureHeld": "GDPR Art. 17 check: active Legal Hold or statutory spray retention preserves required records; non-held personal data can be erased.",
     "errSessions": "Could not revoke other device sessions. Please try again.",
     "errErasureUnavailable": "Could not verify statutory retention locks right now. Please retry.",
-    "errGeneric": "Could not complete your account request. Please check your input and try again."
+    "errGeneric": "Could not complete your account request. Please check your input and try again.",
+    "gdprErasureConfirm": "Run GDPR Article 17 erasure check for this account? Statutory retention locks will be checked before any personal data is erased.",
+    "keyTransparencyLabel": "Key Transparency Log",
+    "keyTransparencyEpochs": "epoch(s)",
+    "keyTransparencyVerified": "Verified",
+    "keyTransparencyAlert": "Equivocation Alert",
+    "merkleAuditLabel": "Merkle Audit Root",
+    "merkleAuditLeaves": "leaves",
+    "merkleAuditPending": "Pending holding",
+    "gdprIntegrityLabel": "GDPR Consent & Audit Integrity",
+    "gdprIntegrityValid": "Art. 7/15/17 Active & Chain Valid",
+    "gdprIntegrityReview": "Review Audit Chain",
+    "hashChainLabel": "Hash chain",
+    "hashChainVerified": "VERIFIED",
+    "hashChainEntries": "entries",
+    "hashChainCheckRequired": "CHECK REQUIRED"
   },
   "dashboard": {
     "eyebrow": "Your farm",
@@ -1325,7 +1345,11 @@
     "integrations": "Integrations & API keys",
     "portfolio": "Cooperative portfolio",
     "planning": "Field planner",
-    "surveys": "Saved surveys"
+    "surveys": "Saved surveys",
+    "selectHoldingAria": "Select holding",
+    "switchHoldingBtn": "Switch",
+    "registerHoldingFirstTitle": "Register your holding first",
+    "goToDashboard": "Go to dashboard"
   },
   "detail": {
     "moreIn": "More in"
@@ -1529,7 +1553,8 @@
     "errApproval": "That capability requires a site visit and active approval on this field before flights can be scheduled.",
     "errField": "That active field could not be found on your holding.",
     "errNotFound": "That scheduled flight could not be cancelled (it may have already launched or been removed).",
-    "errUnknown": "Select a valid field and flight capability."
+    "errUnknown": "Select a valid field and flight capability.",
+    "confirmCancel": "Cancel this scheduled flight?"
   },
   "detections": {
     "open": "open",
@@ -1544,7 +1569,8 @@
     "okDismissed": "Detection dismissed.",
     "okOpen": "Detection reopened.",
     "errNotFound": "Detection not found on your holding.",
-    "errUnknown": "Invalid detection selected."
+    "errUnknown": "Invalid detection selected.",
+    "confirmBulkTreated": "Mark all open detections on this holding as treated?"
   },
   "herdingDemo": {
     "label": "Modelled ground, modelled animals",
@@ -1606,7 +1632,21 @@
     "buildingPreview": "Building the preview...",
     "resultTitle": "Declared survey preview",
     "resultNote": "This preview uses the geometry declared in your file. Verify it on site before planning a flight.",
-    "noscriptNote": "JavaScript is required to upload and preview a metric field declaration in the browser."
+    "noscriptNote": "JavaScript is required to upload and preview a metric field declaration in the browser.",
+    "surveyArea": "Survey area",
+    "surveyRoute": "Survey route",
+    "estimatedPhotos": "Estimated photos",
+    "estimatedTime": "Estimated time",
+    "gsd": "Ground sampling distance",
+    "estimatedEnergy": "Estimated energy",
+    "surveyLanes": "Survey lanes",
+    "colLane": "Lane",
+    "colHeading": "Heading",
+    "colLength": "Length",
+    "sourceAndAssumptions": "Source and assumptions",
+    "declaration": "Declaration",
+    "sourceReference": "Source reference",
+    "fileSha256": "File SHA-256"
   },
   "surveysConsole": {
     "title": "Saved surveys",
@@ -1630,7 +1670,15 @@
     "originalFiles": "Original files",
     "filterLabel": "Filter by file name",
     "colDownload": "Download",
-    "colSize": "Size"
+    "colSize": "Size",
+    "declaredArea": "Declared area",
+    "observedArea": "Observed area",
+    "unobservedArea": "Unobserved area",
+    "captures": "Captures",
+    "sourceIdentities": "Source identities",
+    "attemptSha256": "Attempt SHA-256",
+    "declarationSha256": "Declaration SHA-256",
+    "verifierSha256": "Verifier SHA-256"
   },
   "herdingPlayground": {
     "chipController": "Deterministic flight controller",
@@ -1879,7 +1927,18 @@
     "filterBrace": "Two-drone Brace",
     "filterWeather": "Weather & terrain",
     "filterRefusals": "Safety refusals",
-    "filterSearchPlaceholder": "Filter 27 scenarios..."
+    "filterSearchPlaceholder": "Filter 27 scenarios...",
+    "categoryFilterAria": "Scenario category filter",
+    "robustnessArrived": "arrived",
+    "robustnessAvg": "avg",
+    "robustnessMin": "min",
+    "robustnessWorstStandoff": "worst standoff",
+    "robustnessWorstSpl": "worst SPL",
+    "robustnessRoadTrespasses": "road trespasses",
+    "robustnessUnavailable": "Unavailable right now.",
+    "certPopupBlocked": "Allow pop-ups in your browser to open the printable TierSchG compliance certificate.",
+    "scenarioNotFoundTitle": "Scenario not found",
+    "scenarioNotFoundDesc": "That herding scenario does not exist."
   },
   "pageMeta": {
     "homeTitle": "Open Farming - drone scouting, automated herding, perimeter security and non-lethal protection",
@@ -2085,5 +2144,40 @@
     "step2Heading": "2. Confirm 6-digit verification code",
     "codeLabel": "Authenticator code",
     "enableBtn": "Enable 2FA"
+  },
+  "securityConsole": {
+    "confirmEmergencyHalt": "Confirm Emergency Fleet Halt? This immediately aborts all active herding moves, cancels scheduled flights, and pauses automated capabilities.",
+    "confirmRevokePass": "Revoke this active gate pass immediately?",
+    "confirmToggleKillSwitch": "Change this autonomous subsystem kill-switch state now?",
+    "caseRefAriaPrefix": "Police or insurer case reference for incident",
+    "runGnssFailoverDrill": "Run GNSS failover drill"
+  },
+  "herdingConsole": {
+    "confirmDeclineMove": "Decline this planned herd move?",
+    "confirmAbortMove": "Stop this herd move immediately? Drones will ease off and return to dock."
+  },
+  "integrationsConsole": {
+    "confirmRotateWebhook": "Rotate this webhook HMAC signing secret? The previous secret stays valid during the 24-hour grace window.",
+    "confirmDeleteWebhook": "Delete this webhook subscription?",
+    "confirmRotateApiKey": "Rotate this machine API key? The previous key stays valid during the 60-minute grace window.",
+    "confirmRevokeApiKey": "Revoke this API key immediately?",
+    "noHoldingBody": "Complete the 30-second holding setup on your dashboard before configuring webhooks or API keys."
+  },
+  "teamConsole": {
+    "confirmRevokeGrant": "Revoke team access for this member?",
+    "noHoldingBody": "Complete holding onboarding on your dashboard before inviting team members."
+  },
+  "fieldsConsole": {
+    "noHoldingBody": "Complete holding onboarding on your dashboard before adding fields, GeoJSON parcels, or herds."
+  },
+  "fieldMap": {
+    "stageScanTitle": "The field boundary and the tramline corridors the sprayer runs on",
+    "stageDetectTitle": "Every weed detection from the flight, sized by mapped area",
+    "stageZonesTitle": "Detections clustered into the treatment zones a boom can resolve",
+    "stageTreatTitle": "The finished prescription: zones over detections",
+    "zonesOnlyTitle": "Treatment zones only, without the individual detections",
+    "fullMapTitlePrefix": "Weed map of",
+    "fullMapDetections": "detections",
+    "fullMapZones": "treatment zones"
   }
 }

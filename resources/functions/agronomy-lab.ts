@@ -1,6 +1,6 @@
 /**
  * Externalized client logic for `/playground/agronomy`, keeping the SSR HTML
- * lean, sharing the compiled bundle across requests, and localizing all 15
+ * lean, sharing the compiled bundle across requests, and localizing all 18
  * deterministic agronomy and fleet cards in EN, DE, and NL.
  */
 

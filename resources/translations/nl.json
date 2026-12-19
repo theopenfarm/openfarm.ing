@@ -22,7 +22,10 @@
     "labs": "Simulaties",
     "menu": "Menu openen",
     "closeMenu": "Menu sluiten",
-    "breadcrumb": "Kruimelpad"
+    "breadcrumb": "Kruimelpad",
+    "herding": "Kuddebeheer",
+    "compare": "Vergelijken",
+    "security": "Beveiliging"
   },
   "cta": {
     "book": "Vroege toegang",
@@ -172,8 +175,8 @@
     "placeholder": "u@uwbedrijf.nl",
     "submit": "Houd mij op de hoogte",
     "emailLabel": "E-mailadres",
-    "invalidError": "Vul een geldig e-mailadres in om je in te schrijven.",
-    "saveError": "Je inschrijving kon nu niet worden opgeslagen. Probeer het opnieuw."
+    "invalidError": "Vul een geldig e-mailadres in om u in te schrijven.",
+    "saveError": "Uw inschrijving kon nu niet worden opgeslagen. Probeer het opnieuw."
   },
   "footer": {
     "blurb": "Autonome droneverkenning, behandelkaarten, geautomatiseerd hoeden en niet-dodelijk beschermen voor werkende bedrijven. Binnenkort beschikbaar.",
@@ -183,7 +186,9 @@
     "contact": "Contact",
     "docs": "Documentatie",
     "publicApi": "Publieke API",
-    "disclaimer": "De cijfers op deze site komen van een gemodelleerd demonstratieperceel en zijn overal als zodanig aangeduid. Toediening van gewasbeschermingsmiddelen vanuit de lucht is onder EU- en Duits recht beperkt; onze kaarten zijn gemaakt voor de machines die het al mogen toepassen."
+    "disclaimer": "De cijfers op deze site komen van een gemodelleerd demonstratieperceel en zijn overal als zodanig aangeduid. Toediening van gewasbeschermingsmiddelen vanuit de lucht is onder EU- en Duits recht beperkt; onze kaarten zijn gemaakt voor de machines die het al mogen toepassen.",
+    "privacy": "Privacybeleid",
+    "terms": "Voorwaarden"
   },
   "contact": {
     "title": "Meld uw bedrijf aan voor vroege toegang",
@@ -1248,11 +1253,11 @@
     "google": "Verder met Google",
     "apple": "Verder met Apple",
     "socialNote": "De eerste keer aanmelden met Google of Apple maakt uw account aan.",
-    "unavailable": "Deze aanmeldprovider is niet geconfigureerd op deze omgeving. Meld je in plaats daarvan aan met e-mail en wachtwoord.",
-    "unverified": "Deze provider heeft geen geverifieerd e-mailadres bevestigd. Verifieer je adres bij de provider of meld je aan met een wachtwoord.",
-    "unverifiedLocal": "Er bestaat al een niet-geverifieerd lokaal account voor dit e-mailadres. Meld je eerst met je wachtwoord aan en verifieer je adres voordat je koppelt.",
-    "noemail": "Deze provider deelde geen e-mailadres, waardoor we je bedrijf niet konden koppelen. Meld je aan met e-mail en wachtwoord.",
-    "twoFactorRequired": "Tweefactorauthenticatie is ingeschakeld voor dit account. Voltooi de aanmelding via de API of pas 2FA aan in je accountinstellingen.",
+    "unavailable": "Deze aanmeldprovider is niet geconfigureerd op deze omgeving. Meld u in plaats daarvan aan met e-mail en wachtwoord.",
+    "unverified": "Deze provider heeft geen geverifieerd e-mailadres bevestigd. Verifieer uw adres bij de provider of meld u aan met een wachtwoord.",
+    "unverifiedLocal": "Er bestaat al een niet-geverifieerd lokaal account voor dit e-mailadres. Meld u eerst met uw wachtwoord aan en verifieer uw adres voordat u koppelt.",
+    "noemail": "Deze provider deelde geen e-mailadres, waardoor wij uw bedrijf niet konden koppelen. Meld u aan met e-mail en wachtwoord.",
+    "twoFactorRequired": "Tweefactorauthenticatie is ingeschakeld voor dit account. Voer hieronder de 6-cijferige code uit uw authenticator-app in om de aanmelding te voltooien.",
     "passkeyRequired": "Dit account vereist aanmelden met een passkey in plaats van een wachtwoord.",
     "showPassword": "Wachtwoord tonen",
     "hidePassword": "Wachtwoord verbergen",
@@ -1292,7 +1297,22 @@
     "okErasureHeld": "AVG art. 17-controle: een actieve wettelijke bewaarplicht of spuitregistratie bewaart verplichte gegevens; niet-geblokkeerde persoonsgegevens kunnen worden gewist.",
     "errSessions": "Kon andere apparaatsessies niet uitloggen. Probeer het opnieuw.",
     "errErasureUnavailable": "Kon wettelijke bewaarplichten nu niet controleren. Probeer het opnieuw.",
-    "errGeneric": "Uw accountverzoek kon niet worden voltooid. Controleer uw invoer en probeer opnieuw."
+    "errGeneric": "Uw accountverzoek kon niet worden voltooid. Controleer uw invoer en probeer opnieuw.",
+    "gdprErasureConfirm": "AVG-artikel 17-verwijderingscontrole voor dit account uitvoeren? Wettelijke bewaarplichten worden gecontroleerd voordat persoonsgegevens worden gewist.",
+    "keyTransparencyLabel": "Key-Transparency-logboek",
+    "keyTransparencyEpochs": "tijdvak(ken)",
+    "keyTransparencyVerified": "Geverifieerd",
+    "keyTransparencyAlert": "Afwijkingsmelding",
+    "merkleAuditLabel": "Merkle-auditwortel",
+    "merkleAuditLeaves": "bladeren",
+    "merkleAuditPending": "Bedrijf in afwachting",
+    "gdprIntegrityLabel": "AVG-toestemming & auditintegriteit",
+    "gdprIntegrityValid": "Art. 7/15/17 actief & keten geldig",
+    "gdprIntegrityReview": "Auditketen controleren",
+    "hashChainLabel": "Hashketen",
+    "hashChainVerified": "GEVERIFIEERD",
+    "hashChainEntries": "vermeldingen",
+    "hashChainCheckRequired": "CONTROLE VEREIST"
   },
   "dashboard": {
     "eyebrow": "Uw bedrijf",
@@ -1325,7 +1345,11 @@
     "integrations": "Integraties & API-sleutels",
     "portfolio": "Coöperatieportfolio",
     "planning": "Perceelplanner",
-    "surveys": "Opgeslagen vluchten"
+    "surveys": "Opgeslagen vluchten",
+    "selectHoldingAria": "Bedrijf selecteren",
+    "switchHoldingBtn": "Wisselen",
+    "registerHoldingFirstTitle": "Registreer eerst uw bedrijf",
+    "goToDashboard": "Naar overzicht"
   },
   "detail": {
     "moreIn": "Meer in"
@@ -1511,7 +1535,7 @@
     "okPaused": "Functie gepauzeerd.",
     "okOff": "Functie uitgeschakeld.",
     "errUnknown": "Onbekende functie of ongeldige actie.",
-    "errField": "Dat perceel is niet gevonden op je bedrijf."
+    "errField": "Dat perceel is niet gevonden op uw bedrijf."
   },
   "flights": {
     "scheduled": "gepland",
@@ -1527,9 +1551,10 @@
     "okAlready": "Er staat al een vlucht gepland voor dat perceel en die functie.",
     "okCancelled": "Geplande vlucht geannuleerd.",
     "errApproval": "Deze functie vereist een bedrijfsbezoek en actieve goedkeuring voor dit perceel voordat vluchten gepland kunnen worden.",
-    "errField": "Dat actieve perceel is niet gevonden op je bedrijf.",
+    "errField": "Dat actieve perceel is niet gevonden op uw bedrijf.",
     "errNotFound": "Die geplande vlucht kon niet worden geannuleerd (mogelijk al gestart of verwijderd).",
-    "errUnknown": "Kies een geldig perceel en vluchtfunctie."
+    "errUnknown": "Kies een geldig perceel en vluchtfunctie.",
+    "confirmCancel": "Deze geplande vlucht annuleren?"
   },
   "detections": {
     "open": "open",
@@ -1543,8 +1568,9 @@
     "okTreated": "Waarneming gemarkeerd als behandeld.",
     "okDismissed": "Waarneming afgewezen.",
     "okOpen": "Waarneming heropend.",
-    "errNotFound": "Waarneming niet gevonden op je bedrijf.",
-    "errUnknown": "Ongeldige waarneming geselecteerd."
+    "errNotFound": "Waarneming niet gevonden op uw bedrijf.",
+    "errUnknown": "Ongeldige waarneming geselecteerd.",
+    "confirmBulkTreated": "Alle open waarnemingen op dit bedrijf als behandeld markeren?"
   },
   "herdingDemo": {
     "label": "Gemodelleerd terrein, gemodelleerde dieren",
@@ -1564,13 +1590,13 @@
     "returnHome": "Terug naar start",
     "title404": "Pagina niet gevonden",
     "body404": "De link is mogelijk verouderd of het adres verkeerd getypt. Bekijk de catalogus of ga terug naar het veldrapport.",
-    "browseCapabilities": "Bekijk functies",
+    "browseCapabilities": "Toepassingen bekijken",
     "title500": "Er ging iets mis",
     "body500Before": "We konden dit verzoek niet afronden. Probeer het zo opnieuw of mail naar",
     "body500After": "als het probleem blijft.",
     "contactUs": "Neem contact op",
     "title503": "Zo terug",
-    "body503": "Open Farming rondt een geplande update af. Vernieuw over een minuut en je percelen staan weer klaar.",
+    "body503": "Open Farming rondt een geplande update af. Vernieuw over een minuut en uw percelen staan weer klaar.",
     "tryAgain": "Opnieuw proberen"
   },
   "photos": {
@@ -1594,7 +1620,7 @@
     "subtitle": "Controleer een metrische vluchtdeclaratie voor een bedrijfsbezoek.",
     "savedSurveys": "Opgeslagen vluchten",
     "loadingFields": "Percelen laden...",
-    "signInBody": "Meld je aan om een planning voor je percelen te bekijken.",
+    "signInBody": "Meld u aan om een planning voor uw percelen te bekijken.",
     "loadFailed": "Percelen konden niet worden geladen.",
     "tryAgain": "Opnieuw proberen",
     "noFields": "Er zijn geen actieve percelen beschikbaar om te plannen voor dit account.",
@@ -1605,14 +1631,28 @@
     "previewSubmit": "Vlucht voorvertonen",
     "buildingPreview": "Voorvertoning opbouwen...",
     "resultTitle": "Voorvertoning van gedeclareerde vlucht",
-    "resultNote": "Deze voorvertoning gebruikt de geometrie uit je bestand. Controleer die ter plaatse voor een vlucht.",
-    "noscriptNote": "JavaScript is nodig om een metrische perceeldeclaratie in de browser te uploaden en voor te vertonen."
+    "resultNote": "Deze voorvertoning gebruikt de geometrie uit uw bestand. Controleer die ter plaatse voor een vlucht.",
+    "noscriptNote": "JavaScript is nodig om een metrische perceeldeclaratie in de browser te uploaden en voor te vertonen.",
+    "surveyArea": "Vluchtoppervlak",
+    "surveyRoute": "Vluchtroute",
+    "estimatedPhotos": "Geschat aantal foto's",
+    "estimatedTime": "Geschatte duur",
+    "gsd": "Grondresolutie (GSD)",
+    "estimatedEnergy": "Geschatte energie",
+    "surveyLanes": "Vluchtbanen",
+    "colLane": "Baan",
+    "colHeading": "Koers",
+    "colLength": "Lengte",
+    "sourceAndAssumptions": "Bron en aannames",
+    "declaration": "Declaratie",
+    "sourceReference": "Bronreferentie",
+    "fileSha256": "Bestand SHA-256"
   },
   "surveysConsole": {
     "title": "Opgeslagen vluchten",
     "subtitle": "Bekijk perceeldekking en download het originele bewijsmateriaal.",
     "loadingFields": "Percelen laden...",
-    "signInBody": "Meld je aan om je opgeslagen vluchten te bekijken.",
+    "signInBody": "Meld u aan om uw opgeslagen vluchten te bekijken.",
     "loadFailed": "Percelen konden niet worden geladen.",
     "tryAgain": "Opnieuw proberen",
     "noFields": "Er zijn geen actieve percelen beschikbaar voor dit account.",
@@ -1630,7 +1670,15 @@
     "originalFiles": "Originele bestanden",
     "filterLabel": "Filteren op bestandsnaam",
     "colDownload": "Downloaden",
-    "colSize": "Grootte"
+    "colSize": "Grootte",
+    "declaredArea": "Gedeclareerd oppervlak",
+    "observedArea": "Waargenomen oppervlak",
+    "unobservedArea": "Niet-waargenomen oppervlak",
+    "captures": "Opnames",
+    "sourceIdentities": "Bronidentiteiten",
+    "attemptSha256": "Poging SHA-256",
+    "declarationSha256": "Declaratie SHA-256",
+    "verifierSha256": "Verificatie SHA-256"
   },
   "herdingPlayground": {
     "chipController": "Deterministische vluchtregelaar",
@@ -1879,7 +1927,18 @@
     "filterBrace": "Twee-drone koppel",
     "filterWeather": "Weer & terrein",
     "filterRefusals": "Veiligheidsblokkades",
-    "filterSearchPlaceholder": "27 scenario's filteren..."
+    "filterSearchPlaceholder": "27 scenario's filteren...",
+    "categoryFilterAria": "Filter op scenariocategorie",
+    "robustnessArrived": "aangekomen",
+    "robustnessAvg": "gem.",
+    "robustnessMin": "min.",
+    "robustnessWorstStandoff": "kleinste afstand",
+    "robustnessWorstSpl": "hoogste SPL",
+    "robustnessRoadTrespasses": "wegovertredingen",
+    "robustnessUnavailable": "Momenteel niet beschikbaar.",
+    "certPopupBlocked": "Sta pop-ups in uw browser toe om het afdrukbare TierSchG-nalevingscertificaat te openen.",
+    "scenarioNotFoundTitle": "Scenario niet gevonden",
+    "scenarioNotFoundDesc": "Dat kuddebeheerscenario bestaat niet."
   },
   "pageMeta": {
     "homeTitle": "Open Farming - droneverkenning, automatisch drijven, erfbeveiliging en niet-dodende bescherming",
@@ -2085,5 +2144,40 @@
     "step2Heading": "2. Bevestig de 6-cijferige verificatiecode",
     "codeLabel": "Authenticatorcode",
     "enableBtn": "2FA inschakelen"
+  },
+  "securityConsole": {
+    "confirmEmergencyHalt": "Noodstop van de vloot bevestigen? Alle actieve kuddeverplaatsingen worden direct afgebroken, geplande vluchten geannuleerd en automatische functies gepauzeerd.",
+    "confirmRevokePass": "Deze actieve toegangspas direct intrekken?",
+    "confirmToggleKillSwitch": "De status van deze autonome noodschakelaar nu wijzigen?",
+    "caseRefAriaPrefix": "Politie- of verzekeringsreferentie voor incident",
+    "runGnssFailoverDrill": "GNSS-failoveroefening starten"
+  },
+  "herdingConsole": {
+    "confirmDeclineMove": "Deze geplande kuddeverplaatsing weigeren?",
+    "confirmAbortMove": "Deze kuddeverplaatsing direct stoppen? Drones verlagen de druk en keren terug naar het station."
+  },
+  "integrationsConsole": {
+    "confirmRotateWebhook": "Dit webhook-HMAC-ondertekeningsgeheim roteren? Het vorige geheim blijft 24 uur geldig.",
+    "confirmDeleteWebhook": "Dit webhook-abonnement verwijderen?",
+    "confirmRotateApiKey": "Deze machine-API-sleutel roteren? De vorige sleutel blijft 60 minuten geldig.",
+    "confirmRevokeApiKey": "Deze API-sleutel direct intrekken?",
+    "noHoldingBody": "Voltooi de korte bedrijfsinstelling op uw overzicht voordat u webhooks of API-sleutels configureert."
+  },
+  "teamConsole": {
+    "confirmRevokeGrant": "Teamtoegang voor dit lid intrekken?",
+    "noHoldingBody": "Voltooi de bedrijfsinstelling op uw overzicht voordat u teamleden uitnodigt."
+  },
+  "fieldsConsole": {
+    "noHoldingBody": "Voltooi de bedrijfsinstelling op uw overzicht voordat u percelen, GeoJSON-grenzen of kuddes toevoegt."
+  },
+  "fieldMap": {
+    "stageScanTitle": "Perceelgrens en rijpaden waar de veldspuit overheen rijdt",
+    "stageDetectTitle": "Elke onkruiddetectie uit de vlucht, geschaald op gekarteerd oppervlak",
+    "stageZonesTitle": "Detecties geclusterd in behandelzones voor de spuitboom",
+    "stageTreatTitle": "Voltooide taakkaart: behandelzones over detecties",
+    "zonesOnlyTitle": "Alleen behandelzones zonder afzonderlijke detecties",
+    "fullMapTitlePrefix": "Onkruidkaart van",
+    "fullMapDetections": "detecties",
+    "fullMapZones": "behandelzones"
   }
 }

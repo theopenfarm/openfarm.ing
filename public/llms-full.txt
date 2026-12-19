@@ -14,10 +14,10 @@
 - [Herding Playground](https://openfarm.ing/playground/herding): 27 deterministic TierSchG sec. 3 herding scenarios with 100-point Stockmanship scoring, MAVLink .plan / GPX / CSV export, and 6-seed Monte Carlo robustness proof
 - [Herding Scenario Comparator](https://openfarm.ing/playground/herding/compare): Synchronized side-by-side SMIL playback and welfare delta table
 - [Security Playground](https://openfarm.ing/playground/security): 12 multi-sensor perimeter fusion, GDPR privacy-mask, and GewO sec. 34a standoff scenarios
-- [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 15-endpoint Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch simulator
+- [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 18-endpoint interactive simulator (81 total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch
 
 ## Machine-Readable APIs
-- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 267 documented HTTP operations
+- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 280 documented HTTP operations
 - [Interactive API Explorer](https://openfarm.ing/api-docs): Searchable tag-grouped HTTP endpoint explorer
 - [Herding Robustness Proof API](https://openfarm.ing/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary
 - [Full Index](https://openfarm.ing/llms-full.txt): Complete scenario and API reference
@@ -65,7 +65,7 @@
 - [Barn ventilation & milk-tank power fault](https://openfarm.ing/playground/security/barn-ventilation-life-support): At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, fires the guaranteed-ACK escalation ladder (critical push -> SMS -> voice call -> backup), and sends OFR-1 inside the barn aisle.
 - [Chemical & fertiliser store forced entry](https://openfarm.ing/playground/security/chemical-bunker-breach): The pesticide and ammonium-nitrate store reed contact opens at 01:40 without a dual-custody NFC/PIN unlock, corroborated by yard thermal motion. Immediate Tier 3 escalation notifies the farmer and VdS control room under EU Reg 2019/1148 precursor rules while the drone locks 30 m standoff.
 
-## HTTP API Operations (267)
+## HTTP API Operations (280)
 - `GET /api/features`: List all 21 capabilities (ETag cached)
 - `GET /api/features/{slug}`: Get one capability with related use cases
 - `GET /api/use-cases`: List all 16 agricultural use cases
@@ -277,7 +277,8 @@
 - `POST /api/security/barn-fire`: Monitor hay-barn spontaneous-combustion probe (>= 70 C) and DIN EN 62305 lightning/PV SPD
 - `POST /api/security/seasonal-crew`: Audit seasonal harvest crew MiLoG wage floor, SvEV housing cap, and ArbStV quarters
 - `POST /api/security/macaroon`: Mint, offline-attenuate, or verify HMAC-chained holding contractor capability macaroons
-- `GET /api/security/signed-tree-head`: Issue and verify an Ed25519 Signed Tree Head checkpoint over the holding audit Merkle root
+- `GET /api/security/signed-tree-head`: Read the latest persisted Ed25519 Signed Tree Head checkpoint over the holding audit Merkle root
+- `POST /api/security/signed-tree-head`: Issue and persist a fresh Ed25519 Signed Tree Head checkpoint over the holding audit Merkle root
 - `POST /api/security/chaos-drill`: Execute an opt-in deterministic cyber-physical chaos readiness drill
 - `POST /api/agronomy/thermal-inversion`: Detect nocturnal/dawn radiation temperature inversions and Delta-T spray drift lockouts
 - `POST /api/agronomy/tile-drainage`: Audit subsurface tile-drainage iron-ochre clogging, flow loss, and controlled-drainage weir
@@ -290,6 +291,15 @@
 - `POST /api/security/detached-jws`: Sign or verify RFC 7797 detached JWS payloads and SHA-256 chunked survey manifests
 - `POST /api/security/fpe-attestation`: Pseudonymize farm/ear-tag identifiers (format-preserving) or evaluate edge attestation policies
 - `GET /api/security/policy-sunsets`: Inspect RFC 8594 API and EU regulatory policy sunset deadlines (CRA, AI Act, F-Gas)
+- `POST /api/agronomy/copper-cap`: Track metallic copper fungicide applications against EU Reg. 2018/1981 7-year and organic caps
+- `POST /api/agronomy/silo-co2`: Detect grain silo spoilage via headspace CO2 and gate cooling aeration by ambient dew point
+- `POST /api/agronomy/washpad`: Size Phytobac/biobed substrate and verify German WHG zero-discharge sprayer wash-pad compliance
+- `POST /api/herding/silage-fermentation`: Audit silage/haylage pH, butyric acid, NH3-N, Listeria risk, and aerobic clamp stability
+- `POST /api/herding/liver-fluke`: Compute Ollerenshaw monthly wetness index (Mt) for pasture liver-fluke grazing risk
+- `POST /api/fleet/road-transport`: Check tractor-trailer gross weight, axle loads, width/height, and §70 StVZO escort requirements
+- `POST /api/security/envelope-kms`: Seal or open AES-256-GCM holding evidence payloads with KEK/DEK envelope encryption
+- `POST /api/security/signed-receipt`: Issue or verify Ed25519 non-repudiation action receipts chained per holding
+- `POST /api/security/clock-cert-guard`: Validate edge device RTC clock skew or X.509 mTLS certificate chain and renewal headroom
 - `GET /api/fleet/blackbox`: List EASA AMC1 UAS.SPEC.050 flight black-box records
 - `POST /api/fleet/blackbox`: Ingest post-flight black-box telemetry and detect hardware anomalies
 - `GET /api/security/regional-advisory`: Query anonymized 5 km geohashed regional predator, theft, and blight advisories
@@ -302,6 +312,7 @@
 - `GET /api/fleet/summary`: Airframe/battery/OFR-1 maintenance status and multi-farm contractor billing
 - `POST /api/fleet/conflicts`: Detect equipment double-booking conflicts across holdings
 - `POST /api/fleet/dock-energy`: Forecast 48-hour off-grid solar and LiFePO4 dock autonomy
+- `POST /api/compliance/prescription-evidence`: Approve a surveyed map revision or confirm spray or nitrogen application evidence
 - `GET /api/compliance/spray-journal`: Export statutory 3-year PflSchG §11 Spray Application Journal (JSON or CSV)
 - `GET /api/compliance/export`: Annual Regulator & Insurer Compliance Archive with Risk Certificate
 - `GET /api/security`: Holding property security overview
@@ -328,6 +339,8 @@
 - `GET /api/health/metrics`: Sanitized OpenMetrics / Prometheus process, SSE, WAL & job-heartbeat telemetry
 - `POST /api/auth/sign-in`: Sign in with farmer credentials
 - `POST /api/auth/two-factor`: Complete TOTP 2FA verification challenge
+- `POST /api/auth/two-factor/enable`: Verify 6-digit TOTP setup code and enable native 2FA for the signed-in farmer
+- `POST /api/auth/two-factor/disable`: Verify current TOTP code and disable native 2FA for the signed-in farmer
 - `POST /api/auth/sign-up`: Register a farmer account
 - `POST /api/auth/sign-out`: Sign out and revoke session cookies/tokens
 - `GET /api/auth/{provider}/redirect`: Start Google or Apple OAuth sign-in
