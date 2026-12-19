@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
+import { opsKvGet, opsKvList, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 
 /**
  * SQLite-persisted Multi-User Farm Team Delegation & Scoped Access Grants.
@@ -20,17 +20,61 @@ export interface FarmTeamMemberGrant {
   revokedAt: string | null
 }
 
+/**
+ * Single canonical RBAC role-to-scope map shared across team delegation,
+ * dashboard loaders, and holding-scoped API authorization.
+ */
 export const FARM_ROLE_PERMISSIONS: Record<FarmTeamRole, readonly string[]> = {
   owner: ['*'],
-  co_manager: ['fields:write', 'flights:write', 'detections:write', 'herding:authorise', 'security:write', 'sustainability:read', 'fleet:read'],
-  agronomist: ['fields:read', 'detections:write', 'prescriptions:read', 'sustainability:read'],
-  contractor: ['fields:read', 'flights:read', 'prescriptions:read', 'fleet:read'],
+  co_manager: [
+    'fmis:read',
+    'fmis:write',
+    'detections:read',
+    'detections:write',
+    'fields:read',
+    'fields:write',
+    'flights:read',
+    'flights:write',
+    'herding:read',
+    'herding:authorise',
+    'prescriptions:read',
+    'prescriptions:write',
+    'security:read',
+    'security:write',
+    'fleet:read',
+    'calendar:read',
+    'sustainability:read',
+    'webhooks:manage',
+  ],
+  agronomist: [
+    'fmis:read',
+    'fields:read',
+    'detections:read',
+    'detections:write',
+    'prescriptions:read',
+    'sustainability:read',
+  ],
+  contractor: [
+    'fmis:read',
+    'fields:read',
+    'flights:read',
+    'detections:read',
+    'prescriptions:read',
+    'fleet:read',
+  ],
   night_watch: ['security:read', 'security:respond', 'emergency:halt'],
 }
 
 const NS_TEAM = 'team:grants'
 const NS_TEAM_EMAIL_INDEX = 'team:email_index'
 const MAX_ACTIVE_GRANTS_PER_FARM = 50
+
+function isGrantExpired(expiresAt: string | null | undefined, nowMs: number): boolean {
+  if (!expiresAt)
+    return false
+  const expMs = Date.parse(expiresAt)
+  return !Number.isFinite(expMs) || expMs <= nowMs
+}
 
 function loadGrants(farmId: number): FarmTeamMemberGrant[] {
   return opsKvGet<FarmTeamMemberGrant[]>(NS_TEAM, String(farmId)) ?? []
@@ -61,9 +105,7 @@ export function listDelegatedGrantsForEmail(email: string, now = new Date()): Fa
   if (indexedFarmIds !== null) {
     for (const farmId of indexedFarmIds) {
       for (const grant of loadGrants(farmId)) {
-        if (grant.email !== clean || grant.revokedAt)
-          continue
-        if (grant.expiresAt && new Date(grant.expiresAt).getTime() <= nowMs)
+        if (grant.email !== clean || grant.revokedAt || isGrantExpired(grant.expiresAt, nowMs))
           continue
         out.push(grant)
       }
@@ -77,9 +119,7 @@ export function listDelegatedGrantsForEmail(email: string, now = new Date()): Fa
       if (grant.email !== clean)
         continue
       discoveredFarmIds.add(grant.farmId)
-      if (grant.revokedAt)
-        continue
-      if (grant.expiresAt && new Date(grant.expiresAt).getTime() <= nowMs)
+      if (grant.revokedAt || isGrantExpired(grant.expiresAt, nowMs))
         continue
       out.push(grant)
     }
@@ -111,41 +151,46 @@ export function grantFarmTeamAccess(input: {
 
   const now = input.now ?? new Date()
   const nowMs = now.getTime()
-  const list = loadGrants(input.farmId)
-  // Exclude expired grants from the 50-grant cap so short-lived seasonal invitations don't permanently exhaust slots.
-  const activeCount = list.filter(g => !g.revokedAt && (!g.expiresAt || Date.parse(g.expiresAt) > nowMs)).length
-  if (activeCount >= MAX_ACTIVE_GRANTS_PER_FARM)
-    return { ok: false, error: `Maximum of ${MAX_ACTIVE_GRANTS_PER_FARM} active team grants per holding reached.` }
 
-  const grant: FarmTeamMemberGrant = {
-    id: `mbr_${randomBytes(6).toString('hex')}`,
-    farmId: input.farmId,
-    email,
-    displayName: input.displayName.trim().slice(0, 120) || email.split('@')[0] || 'Member',
-    role: input.role,
-    fieldIds: input.fieldIds && input.fieldIds.length > 0 ? [...new Set(input.fieldIds)].slice(0, 100) : null,
-    expiresAt: input.validDays && Number.isFinite(input.validDays) && input.validDays > 0
-      ? new Date(now.getTime() + Math.min(365, input.validDays) * 86_400_000).toISOString()
-      : null,
-    invitedByUserId: input.invitedByUserId,
-    createdAt: now.toISOString(),
-    revokedAt: null,
-  }
+  return opsKvTransaction(() => {
+    const list = loadGrants(input.farmId)
+    // Exclude expired grants from the 50-grant cap so short-lived seasonal invitations don't permanently exhaust slots.
+    const activeCount = list.filter(g => !g.revokedAt && !isGrantExpired(g.expiresAt, nowMs)).length
+    if (activeCount >= MAX_ACTIVE_GRANTS_PER_FARM)
+      return { ok: false as const, error: `Maximum of ${MAX_ACTIVE_GRANTS_PER_FARM} active team grants per holding reached.` }
 
-  list.unshift(grant)
-  saveGrants(input.farmId, list)
-  indexEmailFarm(email, input.farmId)
-  return { ok: true, grant }
+    const grant: FarmTeamMemberGrant = {
+      id: `mbr_${randomBytes(6).toString('hex')}`,
+      farmId: input.farmId,
+      email,
+      displayName: input.displayName.trim().slice(0, 120) || email.split('@')[0] || 'Member',
+      role: input.role,
+      fieldIds: input.fieldIds && input.fieldIds.length > 0 ? [...new Set(input.fieldIds)].slice(0, 100) : null,
+      expiresAt: input.validDays && Number.isFinite(input.validDays) && input.validDays > 0
+        ? new Date(now.getTime() + Math.min(365, input.validDays) * 86_400_000).toISOString()
+        : null,
+      invitedByUserId: input.invitedByUserId,
+      createdAt: now.toISOString(),
+      revokedAt: null,
+    }
+
+    list.unshift(grant)
+    saveGrants(input.farmId, list)
+    indexEmailFarm(email, input.farmId)
+    return { ok: true as const, grant }
+  })
 }
 
 export function revokeFarmTeamAccess(farmId: number, grantId: string): boolean {
-  const list = loadGrants(farmId)
-  const grant = list.find(g => g.id === grantId)
-  if (!grant)
-    return false
-  grant.revokedAt = new Date().toISOString()
-  saveGrants(farmId, list)
-  return true
+  return opsKvTransaction(() => {
+    const list = loadGrants(farmId)
+    const grant = list.find(g => g.id === grantId)
+    if (!grant)
+      return false
+    grant.revokedAt = new Date().toISOString()
+    saveGrants(farmId, list)
+    return true
+  })
 }
 
 export function hasFarmPermission(
@@ -154,14 +199,14 @@ export function hasFarmPermission(
   fieldId?: number | null,
   now = new Date(),
 ): boolean {
-  if (grant.revokedAt)
-    return false
-  if (grant.expiresAt && new Date(grant.expiresAt).getTime() <= now.getTime())
+  if (grant.revokedAt || isGrantExpired(grant.expiresAt, now.getTime()))
     return false
   if (grant.fieldIds && grant.fieldIds.length > 0) {
     if (fieldId === null || fieldId === undefined || !grant.fieldIds.includes(fieldId))
       return false
   }
-  const perms = FARM_ROLE_PERMISSIONS[grant.role] ?? []
+  const perms = Object.hasOwn(FARM_ROLE_PERMISSIONS, grant.role)
+    ? FARM_ROLE_PERMISSIONS[grant.role]
+    : []
   return perms.includes('*') || perms.includes(permission)
 }
