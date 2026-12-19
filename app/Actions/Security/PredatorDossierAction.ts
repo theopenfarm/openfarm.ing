@@ -45,6 +45,16 @@ export default new Action({
     const fenceKv = fenceSensor?.lastReading ? Number.parseFloat(fenceSensor.lastReading) : null
     const validKv = fenceKv !== null && Number.isFinite(fenceKv) ? fenceKv : null
 
+    const allowedSpecies = new Set(['sheep', 'cattle', 'goats', 'horses', 'alpacas', 'poultry'])
+    const rawSpecies = String(request.get('species') ?? 'sheep').trim().toLowerCase()
+    const herdSpecies = allowedSpecies.has(rawSpecies) ? rawSpecies : 'sheep'
+    const rawHeadBefore = Number(request.get('head_before') ?? 45)
+    const rawHeadAffected = Number(request.get('head_affected') ?? 0)
+    if (!Number.isFinite(rawHeadBefore) || rawHeadBefore < 0 || rawHeadBefore > 100_000
+      || !Number.isFinite(rawHeadAffected) || rawHeadAffected < 0 || rawHeadAffected > rawHeadBefore) {
+      return Response.json({ ok: false, message: 'Provide finite head_before (0..100000) and head_affected (0..head_before).' }, { status: 422, headers: PRIVATE_JSON })
+    }
+
     const dossier = buildPredatorCompensationDossier({
       farmName: String(farm?.name ?? `Holding #${farmId}`),
       region: String(farm?.region ?? 'Germany'),
@@ -58,9 +68,9 @@ export default new Action({
       evidenceChainSha256: String(incident.evidence_sha256 ?? incident.evidence_hash ?? ''),
       legalHoldActive: Boolean(incident.legal_hold),
       legalHoldRef: (incident.legal_hold_case_ref ?? incident.legal_hold_ref) ? String(incident.legal_hold_case_ref ?? incident.legal_hold_ref) : null,
-      herdSpecies: String(request.get('species') ?? 'sheep'),
-      headBefore: Number(request.get('head_before') ?? 45),
-      headAffected: Number(request.get('head_affected') ?? 0),
+      herdSpecies,
+      headBefore: Math.round(rawHeadBefore),
+      headAffected: Math.round(rawHeadAffected),
       summary: String(incident.summary ?? 'Predator perimeter verification incident.'),
     })
 

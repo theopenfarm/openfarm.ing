@@ -48,8 +48,8 @@ export const HerdCreateAction = new Action({
     const headCount = Number(request.get('head_count') ?? 0)
     const fieldId = holdingId(request.get('field_id'))
 
-    if (name.length < 2 || !Number.isFinite(headCount) || headCount <= 0)
-      return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=herd`, request) : Response.json({ ok: false, message: 'Provide herd name and head count.' }, { status: 422, headers: PRIVATE_JSON })
+    if (name.length < 2 || !Number.isFinite(headCount) || headCount <= 0 || headCount > 100_000)
+      return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=herd`, request) : Response.json({ ok: false, message: 'Provide herd name and head count (1..100000).' }, { status: 422, headers: PRIVATE_JSON })
 
     if (fieldId) {
       const ownedField = await Field.where('id', fieldId).where('farm_id', farm.id).first()

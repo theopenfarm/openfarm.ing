@@ -14,12 +14,15 @@ export interface FimBaselineDocument {
 export default defineCommand({
   name: 'ops:fim-audit',
   description: 'Verify SHA-256 File-Integrity Monitor (FIM) digests of critical security configs, gates, and middleware against config/fim-baseline.json',
+  options: {
+    '--update-baseline': { description: 'Write current SHA-256 digests to config/fim-baseline.json', default: false },
+  },
 
-  async handle() {
+  async handle(options) {
     try {
       const rootDir = process.cwd()
       const baselinePath = join(rootDir, FIM_BASELINE_RELATIVE_PATH)
-      const updateRequested = process.argv.includes('--update-baseline')
+      const updateRequested = Boolean(options?.updateBaseline) || process.argv.includes('--update-baseline')
       const snap = snapshotCriticalConfigFim(rootDir)
 
       for (const [path, digest] of Object.entries(snap.files)) {
