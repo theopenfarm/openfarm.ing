@@ -365,26 +365,79 @@ function extractXmlTagBodies(source: string, tagName: string, maxItems = 50): st
   return out
 }
 
-  if (trimmed.includes('<kml') || trimmed.includes('<coordinates>')) {
-    const firstName = extractXmlTagBodies(trimmed, 'name', 1)[0]
-    const baseName = firstName?.replace(/<[^>]{0,200}>/g, '').trim() || fallbackName
+function decodeXmlEntities(text: string): string {
+  return text
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, '\'')
+    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&amp;/g, '&')
+}
+
+function extractNamespacedTagBodies(source: string, localTag: string, maxCount: number): string[] {
+  const out: string[] = []
+  const re = new RegExp(`<(?:[a-zA-Z0-9_-]+:)?${localTag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/(?:[a-zA-Z0-9_-]+:)?${localTag}\\s*>`, 'gi')
+  let match: RegExpExecArray | null
+  while ((match = re.exec(source)) !== null && out.length < maxCount) {
+    out.push(match[1] ?? '')
+  }
+  return out
+}
+
+  if (/<(?:[a-zA-Z0-9_-]+:)?(?:kml|coordinates)\b/i.test(trimmed)) {
+    // Strip XML comments before scanning tags so commented-out polygons or names never corrupt import.
+    const cleanKml = trimmed.replace(/<!--[\s\S]*?-->/g, '')
+    const docNameRaw = extractNamespacedTagBodies(cleanKml, 'name', 1)[0]
+    const baseName = docNameRaw ? decodeXmlEntities(docNameRaw).replace(/<[^>]{0,200}>/g, '').trim() || fallbackName : fallbackName
     const parcels: ParsedParcelImport[] = []
 
-    const polygonBlocks = extractXmlTagBodies(trimmed, 'Polygon', 26)
-    if (polygonBlocks.length > 25 || polygonBlocks.length !== (trimmed.match(/<Polygon\b/gi) ?? []).length)
+    const extractPolygonFromBlock = (block: string, label: string): { ok: true, parcel: ParsedParcelImport } | { ok: false, error: string } => {
+      const outerBlock = extractNamespacedTagBodies(block, 'outerBoundaryIs', 1)[0]
+      const outerCoords = outerBlock ? extractNamespacedTagBodies(outerBlock, 'coordinates', 1)[0] : undefined
+      if (!outerCoords)
+        return { ok: false, error: 'Missing KML outer coordinates.' }
+      const outerRing = parseKmlCoordBlock(outerCoords)
+      const holeRings = extractNamespacedTagBodies(block, 'innerBoundaryIs', 26)
+        .map(inner => extractNamespacedTagBodies(inner, 'coordinates', 1)[0] ?? '')
+        .map(coords => parseKmlCoordBlock(coords))
+      return finalizeRing(label, outerRing, 'kml', holeRings)
+    }
+
+    const totalOpenPolygons = (cleanKml.match(/<(?:[a-zA-Z0-9_-]+:)?Polygon\b(?![^>]*\/>)/gi) ?? []).length
+    const allPolygonBlocks = extractNamespacedTagBodies(cleanKml, 'Polygon', 26)
+    if (allPolygonBlocks.length > 25 || allPolygonBlocks.length !== totalOpenPolygons)
       return { ok: false, error: 'Malformed KML or more than 25 polygons.' }
-    if (polygonBlocks.length > 0) {
-      for (let i = 0; i < polygonBlocks.length; i++) {
-        const block = polygonBlocks[i]!
-        const outerBlock = extractXmlTagBodies(block, 'outerBoundaryIs', 1)[0]
-        const outerCoords = outerBlock ? extractXmlTagBodies(outerBlock, 'coordinates', 1)[0] : undefined
-        if (!outerCoords)
-          return { ok: false, error: 'Missing KML outer coordinates.' }
-        const outerRing = parseKmlCoordBlock(outerCoords)
-        const holeRings = extractXmlTagBodies(block, 'innerBoundaryIs', 26)
-          .map(inner => extractXmlTagBodies(inner, 'coordinates', 1)[0] ?? '')
-          .map(coords => parseKmlCoordBlock(coords))
-        const res = finalizeRing(polygonBlocks.length === 1 ? baseName : `${baseName} ${i + 1}`, outerRing, 'kml', holeRings)
+
+    // Prefer per-<Placemark> parsing so each parcel preserves its own <name> tag.
+    const placemarks = extractNamespacedTagBodies(cleanKml, 'Placemark', 26)
+    if (placemarks.length > 0 && allPolygonBlocks.length > 0) {
+      for (let i = 0; i < placemarks.length; i++) {
+        const pm = placemarks[i]!
+        const pmNameRaw = extractNamespacedTagBodies(pm, 'name', 1)[0]
+        const pmName = pmNameRaw ? decodeXmlEntities(pmNameRaw).replace(/<[^>]{0,200}>/g, '').trim() : ''
+        const pmPolys = extractNamespacedTagBodies(pm, 'Polygon', 26)
+        for (let j = 0; j < pmPolys.length; j++) {
+          if (parcels.length >= 25)
+            return { ok: false, error: 'Malformed KML or more than 25 polygons.' }
+          const label = pmName
+            ? (pmPolys.length === 1 ? pmName : `${pmName} ${j + 1}`)
+            : (allPolygonBlocks.length === 1 ? baseName : `${baseName} ${parcels.length + 1}`)
+          const res = extractPolygonFromBlock(pmPolys[j]!, label)
+          if (!res.ok)
+            return res
+          parcels.push(res.parcel)
+        }
+      }
+      if (parcels.length > 0)
+        return { ok: true, parcels }
+    }
+
+    if (allPolygonBlocks.length > 0) {
+      for (let i = 0; i < allPolygonBlocks.length; i++) {
+        const res = extractPolygonFromBlock(allPolygonBlocks[i]!, allPolygonBlocks.length === 1 ? baseName : `${baseName} ${i + 1}`)
         if (!res.ok)
           return res
         parcels.push(res.parcel)
@@ -393,7 +446,7 @@ function extractXmlTagBodies(source: string, tagName: string, maxItems = 50): st
         return { ok: true, parcels }
     }
 
-    const coordBlocks = extractXmlTagBodies(trimmed, 'coordinates', 26)
+    const coordBlocks = extractNamespacedTagBodies(cleanKml, 'coordinates', 26)
     if (coordBlocks.length > 25)
       return { ok: false, error: 'Import at most 25 parcels.' }
     if (coordBlocks.length === 0)

@@ -17,6 +17,7 @@ export interface PumpHydraulicsInput {
 
 export interface PumpHydraulicsEvaluation {
   frictionHeadLossM: number
+  expectedSystemHeadM: number
   totalDynamicHeadM: number
   hydraulicPowerKw: number
   wireToWaterEfficiencyPct: number
@@ -26,7 +27,9 @@ export interface PumpHydraulicsEvaluation {
 }
 
 export function evaluatePumpHydraulics(input: PumpHydraulicsInput): PumpHydraulicsEvaluation {
-  const numericsOk = [
+  const hazenValid = input.hazenWilliamsC === undefined
+    || (typeof input.hazenWilliamsC === 'number' && Number.isFinite(input.hazenWilliamsC) && input.hazenWilliamsC > 0 && input.hazenWilliamsC <= 180)
+  const numericsOk = hazenValid && [
     input.flowRateM3PerHour,
     input.nominalFlowRateM3PerHour,
     input.dischargePressureBar,
@@ -47,30 +50,30 @@ export function evaluatePumpHydraulics(input: PumpHydraulicsInput): PumpHydrauli
   if (!numericsOk) {
     return {
       frictionHeadLossM: 0,
+      expectedSystemHeadM: 0,
       totalDynamicHeadM: 0,
       hydraulicPowerKw: 0,
       wireToWaterEfficiencyPct: 0,
       faultDetected: 'cavitation_or_blockage',
       emergencyShutoffRecommended: true,
-      advisories: ['Fail-closed pump shutoff: invalid or non-finite flow, pressure, pipe, or power telemetry.'],
+      advisories: ['Fail-closed pump shutoff: invalid or non-finite flow, pressure, Hazen-Williams C, pipe, or power telemetry.'],
     }
   }
   const qM3s = Math.max(0.0001, input.flowRateM3PerHour / 3600)
   const dM = Math.max(0.025, input.pipeInternalDiameterMm / 1000)
-  const c = Math.max(80, input.hazenWilliamsC ?? 140)
+  const c = Math.max(40, input.hazenWilliamsC ?? 140)
   const lenM = Math.max(1, input.pipeLengthM)
 
   // Hazen-Williams head loss (SI): hf = 10.67 * L * Q^1.852 / (C^1.852 * D^4.8704)
   const frictionHeadLossM = Number((10.67 * lenM * Math.pow(qM3s, 1.852) / (Math.pow(c, 1.852) * Math.pow(dM, 4.8704))).toFixed(2))
-  // 1 bar ~= 10.197 m water column
+  // 1 bar ~= 10.197 m water column; pump outlet pressure gauge already measures total head overcoming static + friction loss.
   const pressureHeadM = Math.max(0, input.dischargePressureBar) * 10.197
-  const totalDynamicHeadM = Number((Math.max(0, input.staticElevationHeadM) + frictionHeadLossM + pressureHeadM).toFixed(2))
+  const expectedSystemHeadM = Number((Math.max(0, input.staticElevationHeadM) + frictionHeadLossM).toFixed(2))
+  const totalDynamicHeadM = Number((pressureHeadM > 0 ? pressureHeadM : expectedSystemHeadM).toFixed(2))
 
   // Hydraulic power P_h (kW) = (rho * g * Q * H) / 1000 ~= 9.81 * Q(m3/s) * H(m)
   const hydraulicPowerKw = Number((9.81 * qM3s * totalDynamicHeadM).toFixed(2))
-  const wireToWaterEfficiencyPct = Number(
-    Math.min(95, (hydraulicPowerKw / Math.max(0.1, input.electricalInputKw)) * 100).toFixed(1),
-  )
+  const wireToWaterEfficiencyPct = Number(((hydraulicPowerKw / Math.max(0.1, input.electricalInputKw)) * 100).toFixed(1))
 
   const flowRatio = input.flowRateM3PerHour / input.nominalFlowRateM3PerHour
   const pressureRatio = input.dischargePressureBar / input.nominalPressureBar
@@ -95,6 +98,7 @@ export function evaluatePumpHydraulics(input: PumpHydraulicsInput): PumpHydrauli
 
   return {
     frictionHeadLossM,
+    expectedSystemHeadM,
     totalDynamicHeadM,
     hydraulicPowerKw,
     wireToWaterEfficiencyPct,

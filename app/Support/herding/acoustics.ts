@@ -233,6 +233,7 @@ export function distanceCompensatedSpeakerSplDb(
   currentRotorRxDb: number,
   maxReceivedSplDb: number,
   targetReceivedDb = 43,
+  propagationOffsetDb = 0,
 ): number {
   const safeSlant = Math.max(slantM, 1)
   const safeCeiling = maxReceivedSplDb - 2.0
@@ -247,7 +248,12 @@ export function distanceCompensatedSpeakerSplDb(
   const maxSpeakerRxDb = 10 * Math.log10(maxSpeakerLinear)
   const desiredRxDb = Math.min(targetReceivedDb, maxSpeakerRxDb)
   const spreadingLoss = 20 * Math.log10(safeSlant) + 0.012 * safeSlant
-  return Number(clamp(desiredRxDb + spreadingLoss, 62, 92).toFixed(1))
+  const safeProp = Number.isFinite(propagationOffsetDb) ? propagationOffsetDb : 0
+  const required1mDb = desiredRxDb + spreadingLoss - safeProp
+  // Mute (0) rather than clamping upward to 62 dB(A) whenever required speaker drive falls below hardware minimum.
+  if (required1mDb < 62)
+    return 0
+  return Number(Math.min(92, required1mDb).toFixed(1))
 }
 
 /**

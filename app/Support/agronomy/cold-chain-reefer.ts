@@ -30,15 +30,24 @@ const MAX_TEMP_LIMIT: Record<ColdChainProduct, number> = {
   soft_fruit_asparagus: 2.0,
 }
 
+const MIN_TEMP_FLOOR: Record<ColdChainProduct, number> = {
+  raw_milk: -0.5,
+  fresh_meat: -2.0,
+  frozen_produce: -50.0,
+  soft_fruit_asparagus: -0.5,
+}
+
 const MAX_REEFER_SAMPLES = 10_000
 
 export function evaluateColdChainReefer(input: ColdChainReeferInput): ColdChainReeferEvaluation {
   const knownProduct = Object.prototype.hasOwnProperty.call(MAX_TEMP_LIMIT, input.product)
   const maxAllowedTempC = knownProduct ? MAX_TEMP_LIMIT[input.product] : 2.0
+  const minAllowedTempC = knownProduct ? MIN_TEMP_FLOOR[input.product] : 0.0
   const rawSamples = Array.isArray(input.tempSamplesC) ? input.tempSamplesC : []
   const exceedsSampleLimit = rawSamples.length > MAX_REEFER_SAMPLES
   const validInterval = typeof input.sampleIntervalMinutes === 'number' && Number.isFinite(input.sampleIntervalMinutes) && input.sampleIntervalMinutes > 0
-  const hasInvalidSample = !exceedsSampleLimit && rawSamples.some(c => typeof c !== 'number' || !Number.isFinite(c) || c <= -273.15 || c > 200)
+  // Enforce physically plausible reefer sensor range [-60, 80] C so -260 C sensor faults never pass as compliant.
+  const hasInvalidSample = !exceedsSampleLimit && rawSamples.some(c => typeof c !== 'number' || !Number.isFinite(c) || c < -60 || c > 80)
 
   if (!knownProduct || rawSamples.length === 0 || exceedsSampleLimit || !validInterval || hasInvalidSample) {
     return {
@@ -88,13 +97,23 @@ export function evaluateColdChainReefer(input: ColdChainReeferInput): ColdChainR
   const estimatedShelfLifeLossPct = Number(Math.min(100, excursionDegreeMinutes * (input.product === 'raw_milk' || input.product === 'fresh_meat' ? 0.35 : 0.2)).toFixed(1))
   const notes: string[] = []
 
+  let minRaw = samples[0]!
+  for (let i = 1; i < samples.length; i++) {
+    if (samples[i]! < minRaw)
+      minRaw = samples[i]!
+  }
+  const freezeDamage = input.product !== 'frozen_produce' && minRaw < minAllowedTempC
+
   const severePeak = peakTempC >= maxAllowedTempC + 4.0
-  const quarantineRequired = !Number.isFinite(meanKineticTempC) || severePeak || excursionDegreeMinutes >= 180 || meanKineticTempC > maxAllowedTempC + 1.5
+  const quarantineRequired = !Number.isFinite(meanKineticTempC) || freezeDamage || severePeak || excursionDegreeMinutes >= 180 || meanKineticTempC > maxAllowedTempC + 1.5
   let status: ColdChainReeferEvaluation['status'] = 'compliant'
 
   if (quarantineRequired) {
     status = 'quarantine_haccp'
-    notes.push(`HACCP lot quarantine required: peak ${peakTempC} C (max ${maxAllowedTempC} C), ${excursionDegreeMinutes} deg-min excursion, MKT ${meanKineticTempC} C.`)
+    if (freezeDamage)
+      notes.push(`HACCP chilled-product freeze damage detected (min ${minRaw.toFixed(2)} C < floor ${minAllowedTempC} C): quarantine lot.`)
+    else
+      notes.push(`HACCP lot quarantine required: peak ${peakTempC} C (max ${maxAllowedTempC} C), ${excursionDegreeMinutes} deg-min excursion, MKT ${meanKineticTempC} C.`)
   }
   else if (excursionMinutes > 0) {
     status = 'warning_shelf_life'

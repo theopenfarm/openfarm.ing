@@ -11,15 +11,15 @@ import { checkVeterinaryDispatchClearance } from './veterinary-withdrawal'
 export interface DairyBulkTankInput {
   farmId: number
   herdId: number
-  tankId?: string
+  tankId: string
   volumeLiters: number
   tankTempC: number
   minutesSinceMilkingEnd: number
   somaticCellCountPerMl: number // EU legal cap 400,000; Grade S <= 150,000
   totalBacterialCountPerMl: number // EU legal cap 100,000
-  freezingPointC?: number // pure raw milk <= -0.515 C (higher signals wash water)
+  freezingPointC?: number // pure raw milk <= -0.515 C (higher signals wash water); optional advisory when omitted
   checkedAtIso?: string
-  sampledAtIso?: string
+  sampledAtIso: string
 }
 
 export interface DairyPickupVerdict {
@@ -35,7 +35,8 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
   const blocks: string[] = []
   const advisories: string[] = []
 
-  const fp = input.freezingPointC
+  const fpProvided = input.freezingPointC !== undefined && input.freezingPointC !== null
+  const fp = fpProvided ? input.freezingPointC : undefined
   const sampleMs = Date.parse(input.sampledAtIso ?? '')
   const checkMs = Date.parse(input.checkedAtIso ?? new Date().toISOString())
   const numericsOk = [
@@ -44,9 +45,10 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
     input.minutesSinceMilkingEnd,
     input.somaticCellCountPerMl,
     input.totalBacterialCountPerMl,
-    fp,
   ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && (!fpProvided || (typeof fp === 'number' && Number.isFinite(fp) && fp >= -2.0 && fp <= 0.5))
     && input.volumeLiters > 0 && typeof input.tankId === 'string' && Boolean(input.tankId.trim())
+    && Number.isFinite(sampleMs) && Number.isFinite(checkMs)
     && sampleMs <= checkMs && sampleMs >= checkMs - input.minutesSinceMilkingEnd * 60000
     && input.minutesSinceMilkingEnd >= 0
     && input.somaticCellCountPerMl >= 0
@@ -58,7 +60,7 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
   }
 
   if (!numericsOk) {
-    blocks.push('Verify the tank ID, sample time since milking, volume, temperature, SCC, TBC and freezing point.')
+    blocks.push('Verify the tank ID, sample time since milking, volume, temperature, SCC, TBC and optional freezing point.')
     return {
       tankId: String(input.tankId ?? '').trim(),
       clearedForDairyTanker: false,
@@ -74,7 +76,9 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
   if (input.totalBacterialCountPerMl > 100_000)
     blocks.push(`TBC ${input.totalBacterialCountPerMl}/mL exceeds EU Reg. 853/2004 100,000/mL statutory ceiling.`)
 
-  if (fp! > -0.515)
+  if (!fpProvided)
+    advisories.push('Cryoscope freezing point was omitted: verify CIP wash-water drain check before tanker transfer.')
+  else if (fp! > -0.515)
     blocks.push(`Freezing point ${fp} C (> -0.515 C) indicates possible CIP wash-water dilution in bulk tank.`)
 
   if (input.tankTempC > 8.0)

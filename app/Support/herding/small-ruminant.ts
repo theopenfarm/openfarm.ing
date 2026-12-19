@@ -36,7 +36,13 @@ export function evaluateSmallRuminant(input: SmallRuminantInput): SmallRuminantE
     input.highestFamachaScore,
     input.wetPastureDays14d,
     input.forecastMaxTempC,
-  ].every(v => typeof v === 'number' && Number.isFinite(v)) && input.eweOrDoeCount > 0 && input.lambingPenAreaM2 > 0
+  ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && input.eweOrDoeCount > 0
+    && input.lambingPenAreaM2 > 0
+    && input.newbornWindMs >= 0
+    && Number.isInteger(input.highestFamachaScore) && input.highestFamachaScore >= 1 && input.highestFamachaScore <= 5
+    && input.wetPastureDays14d >= 0 && input.wetPastureDays14d <= 14
+    && (input.fleeceLengthCm === undefined || (typeof input.fleeceLengthCm === 'number' && Number.isFinite(input.fleeceLengthCm) && input.fleeceLengthCm >= 0))
 
   if (!validSpecies || !numericsOk) {
     return {
@@ -46,15 +52,16 @@ export function evaluateSmallRuminant(input: SmallRuminantInput): SmallRuminantE
       targetedDewormingRequired: false,
       footrotRisk: 'high',
       shearingDueBeforeHeat: false,
-      advisories: ['Fail-closed small-ruminant welfare alert: unknown species or non-finite lambing/FAMACHA telemetry.'],
+      advisories: ['Fail-closed small-ruminant welfare alert: unknown species or out-of-range lambing/FAMACHA/wind/fleece telemetry.'],
     }
   }
   const mothers = Math.max(1, Math.floor(input.eweOrDoeCount))
-  const areaPerMotherM2 = Number((input.lambingPenAreaM2 / mothers).toFixed(2))
+  const rawAreaPerMotherM2 = input.lambingPenAreaM2 / mothers
+  const areaPerMotherM2 = Number(rawAreaPerMotherM2.toFixed(2))
   const minArea = input.species === 'goat' ? 2.0 : 1.5
   let compliant = true
 
-  if (areaPerMotherM2 < minArea) {
+  if (rawAreaPerMotherM2 < minArea - 1e-9) {
     compliant = false
     advisories.push(`Lambing/kidding pen space (${areaPerMotherM2} m^2/animal) below ${minArea} m^2 welfare floor.`)
   }

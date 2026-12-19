@@ -24,19 +24,63 @@ export interface EasaRemoteIdEvaluation {
   issues: string[]
 }
 
-const EU_OPERATOR_RE = /^[A-Z]{3}[a-z0-9]{12,16}(?:-[a-z0-9]{1,3})?$/i
+const BASE36 = '0123456789abcdefghijklmnopqrstuvwxyz'
+const EU_OPERATOR_BROADCAST_RE = /^[A-Z]{3}[a-z0-9]{13}$/
+const EU_OPERATOR_WITH_PIN_RE = /^([A-Z]{3}[a-z0-9]{13})-[a-z0-9]{1,3}$/i
 const CTA2063_SERIAL_RE = /^[0-9A-HJ-NP-Z]{10,20}$/
 
 const VALID_EMERGENCY_STATUSES = new Set(['none', 'declared', 'c2_lost', 'geofence_breach'])
 
+export function computeEasaLuhnMod36CheckChar(base12: string): string {
+  const lower = base12.toLowerCase()
+  let factor = 2
+  let sum = 0
+  for (let i = lower.length - 1; i >= 0; i--) {
+    const codePoint = BASE36.indexOf(lower[i]!)
+    if (codePoint < 0)
+      return ''
+    let addend = factor * codePoint
+    factor = factor === 2 ? 1 : 2
+    addend = Math.floor(addend / 36) + (addend % 36)
+    sum += addend
+  }
+  const remainder = sum % 36
+  const checkCodePoint = (36 - remainder) % 36
+  return BASE36[checkCodePoint] ?? ''
+}
+
+export function verifyEasaOperatorIdChecksum(operatorBroadcastId: string): boolean {
+  if (!EU_OPERATOR_BROADCAST_RE.test(operatorBroadcastId))
+    return false
+  const base12 = operatorBroadcastId.slice(3, 15)
+  const checkChar = operatorBroadcastId.slice(15, 16)
+  return computeEasaLuhnMod36CheckChar(base12) === checkChar
+}
+
 export function evaluateEasaRemoteId(input: EasaRemoteIdInput): EasaRemoteIdEvaluation {
   const issues: string[] = []
-  const opId = input.operatorRegistrationId.trim()
-  const serial = input.uasSerialNumber.trim().toUpperCase()
+  const rawOpId = typeof input.operatorRegistrationId === 'string' ? input.operatorRegistrationId.trim() : ''
+  const serial = typeof input.uasSerialNumber === 'string' ? input.uasSerialNumber.trim().toUpperCase() : ''
 
-  const operatorIdValid = EU_OPERATOR_RE.test(opId)
-  if (!operatorIdValid) {
-    issues.push('Invalid EASA Operator Registration ID format (expected ISO-3 country prefix + alphanumeric ID, e.g. DEU...).')
+  let broadcastOpId = ''
+  let operatorIdValid = false
+  const pinMatch = EU_OPERATOR_WITH_PIN_RE.exec(rawOpId)
+  if (pinMatch) {
+    // Strip the secret 3-char PIN so it is never leaked into the broadcast frame, and flag the violation.
+    broadcastOpId = pinMatch[1]!
+    issues.push('EASA Operator Registration ID contains a secret -xxx PIN suffix; strip the PIN before Remote ID broadcast.')
+  }
+  else if (EU_OPERATOR_BROADCAST_RE.test(rawOpId)) {
+    broadcastOpId = rawOpId
+    if (verifyEasaOperatorIdChecksum(broadcastOpId)) {
+      operatorIdValid = true
+    }
+    else {
+      issues.push('EASA Operator Registration ID failed Luhn-mod-36 checksum verification on the 16th character.')
+    }
+  }
+  else {
+    issues.push('Invalid EASA Operator Registration ID format (expected exact 16-char ^[A-Z]{3}[a-z0-9]{13}$ without secret PIN suffix).')
   }
   const serialValid = CTA2063_SERIAL_RE.test(serial)
   if (!serialValid) {
@@ -69,7 +113,7 @@ export function evaluateEasaRemoteId(input: EasaRemoteIdInput): EasaRemoteIdEval
     serialValid,
     broadcastFrame: {
       standard: 'ASD-STAN-prEN-4709-002',
-      operatorId: opId,
+      operatorId: broadcastOpId,
       uasId: serial,
       position: {
         lat: Number.isFinite(input.latitude) ? Number(input.latitude.toFixed(6)) : 0,
@@ -82,7 +126,7 @@ export function evaluateEasaRemoteId(input: EasaRemoteIdInput): EasaRemoteIdEval
       },
       groundSpeedMs: Number.isFinite(input.groundSpeedMs) ? Number(input.groundSpeedMs.toFixed(1)) : 0,
       emergencyStatus: VALID_EMERGENCY_STATUSES.has(input.emergencyStatus) ? input.emergencyStatus : 'declared',
-      timestamp: input.timestampIso ?? new Date().toISOString(),
+      timestamp: typeof input.timestampIso === 'string' && input.timestampIso.trim() ? input.timestampIso : new Date().toISOString(),
     },
     issues,
   }

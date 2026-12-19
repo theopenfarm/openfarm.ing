@@ -60,22 +60,18 @@ export function evaluateFuelTankAwsv(input: FuelTankAwsvInput): FuelTankAwsvResu
     recommendations.push('Upgrade to an AwSV-approved double-wall tank with leak alarm or expand oil-tight retention bund to >= 100% tank volume.')
   }
 
-  if (input.inWaterProtectionZoneWsg && hazardTier === 'D') {
-    violations.push(`AwSV §49 prohibition: WGK 2 Tier D storage (${input.dieselVolumeLiters} L > 100,000 L) is strictly prohibited inside a Water Protection Zone (WSG).`)
-    recommendations.push('Relocate bulk fuel storage outside the WSG boundary immediately.')
-  }
-  else if (input.inWaterProtectionZoneWsg && input.dieselVolumeLiters > 10_000) {
-    violations.push(`Diesel storage ${input.dieselVolumeLiters} L exceeds 10,000 L WSG restriction threshold; special water-authority permit required.`)
-    recommendations.push('Verify WSG exemption permit and impermeable concrete fueling pad with oil separator.')
+  if (input.inWaterProtectionZoneWsg && (hazardTier === 'C' || hazardTier === 'D')) {
+    violations.push(`AwSV §49(1) prohibition: WGK 2 Tier ${hazardTier} storage (${input.dieselVolumeLiters} L > 10,000 L) is prohibited inside a Water Protection Zone (WSG) without formal water-authority exemption.`)
+    recommendations.push('Relocate bulk fuel storage outside the WSG boundary or obtain a statutory AwSV §49(4) exemption with impermeable fueling pad and oil separator.')
   }
 
   // AwSV Anlage 5/6 periodic Sachverstaendiger inspection:
-  // Outside WSG: Tier C/D -> 60 months (Tier B above-ground: initial commissioning check only)
-  // Inside WSG: Tier B/C/D -> 30 months
-  const inspectionIntervalMonths = input.inWaterProtectionZoneWsg ? 30 : 60
+  // Outside WSG: Tier C/D -> 60 months (Tier A & above-ground Tier B have no periodic inspection interval)
+  // Inside WSG: Tier B/C/D -> 30 months (Tier A -> 0, no periodic inspection)
   const inspectionRequired = input.inWaterProtectionZoneWsg
     ? (hazardTier !== 'A')
-    : (hazardTier === 'C' || hazardTier === 'D' || hazardTier === 'B')
+    : (hazardTier === 'C' || hazardTier === 'D')
+  const inspectionIntervalMonths = !inspectionRequired ? 0 : (input.inWaterProtectionZoneWsg ? 30 : 60)
   const inspectionOverdue = inspectionRequired && input.monthsSinceExpertInspection > inspectionIntervalMonths
   if (inspectionOverdue) {
     violations.push(`AwSV Sachverstaendiger inspection overdue (${input.monthsSinceExpertInspection} months vs. ${inspectionIntervalMonths}-month limit).`)

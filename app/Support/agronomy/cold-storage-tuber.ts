@@ -45,9 +45,12 @@ const TEMP_BANDS: Record<TuberEndUse, [number, number]> = {
   onion_carrot: [0.5, 2.5],
 }
 
+const VALID_STAGES = new Set<TuberStorageStage>(['curing', 'cooling_ramp', 'holding', 'reconditioning'])
+
 export function evaluateColdStorageTuber(input: ColdStorageTuberInput): ColdStorageTuberEvaluation {
   const alerts: string[] = []
   const knownUse = Object.prototype.hasOwnProperty.call(TEMP_BANDS, input.cropUse)
+  const knownStage = VALID_STAGES.has(input.stage)
   const numericsOk = [
     input.storeTempC,
     input.coolingRateCPerDay,
@@ -56,8 +59,14 @@ export function evaluateColdStorageTuber(input: ColdStorageTuberInput): ColdStor
     input.roofSurfaceTempC,
     input.daysSinceSproutTreatment,
   ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && input.storeTempC >= -40 && input.storeTempC <= 50
+    && input.roofSurfaceTempC >= -50 && input.roofSurfaceTempC <= 60
+    && input.relativeHumidityPct >= 0 && input.relativeHumidityPct <= 100
+    && input.co2Ppm >= 0
+    && input.coolingRateCPerDay >= 0
+    && input.daysSinceSproutTreatment >= 0
 
-  if (!knownUse || !numericsOk) {
+  if (!knownUse || !knownStage || !numericsOk) {
     return {
       status: 'critical',
       dewPointC: 0,
@@ -66,14 +75,21 @@ export function evaluateColdStorageTuber(input: ColdStorageTuberInput): ColdStor
       co2BlackheartRisk: true,
       sproutTreatmentDue: false,
       recommendedTempBandC: [4.0, 6.0],
-      alerts: ['Fail-closed storage alarm: unknown tuber cropUse or non-finite temperature/RH/CO2 sensor telemetry.'],
+      alerts: ['Fail-closed storage alarm: unknown tuber cropUse/stage or out-of-range temperature/RH/CO2 sensor telemetry.'],
     }
   }
   const dewPointC = calcDewPointC(input.storeTempC, input.relativeHumidityPct)
   const condensationMarginC = Number((input.roofSurfaceTempC - dewPointC).toFixed(2))
   const recommendedTempBandC: [number, number] = input.stage === 'curing'
     ? [12.0, 15.0]
-    : TEMP_BANDS[input.cropUse]
+    : input.stage === 'reconditioning'
+      ? [14.0, 18.0]
+      : TEMP_BANDS[input.cropUse]
+
+  const freezingRisk = input.storeTempC <= 0
+  if (freezingRisk) {
+    alerts.push(`CRITICAL freeze damage risk: store temperature (${input.storeTempC} C <= 0 C) causes cellular frost necrosis in stored tubers.`)
+  }
 
   // Cold-induced sweetening spikes reducing sugars (acrylamide risk during frying)
   const sweeteningAcrylamideRisk = (input.cropUse === 'processing_chips' && input.storeTempC < 7.0)
@@ -102,7 +118,7 @@ export function evaluateColdStorageTuber(input: ColdStorageTuberInput): ColdStor
   }
 
   let status: ColdStorageTuberEvaluation['status'] = 'optimal'
-  if (co2BlackheartRisk || condensationMarginC < 0.3 || (input.cropUse === 'processing_chips' && input.storeTempC < 6.0))
+  if (freezingRisk || co2BlackheartRisk || condensationMarginC < 0.3 || (input.cropUse === 'processing_chips' && input.storeTempC < 6.0))
     status = 'critical'
   else if (alerts.length > 0)
     status = 'warning'

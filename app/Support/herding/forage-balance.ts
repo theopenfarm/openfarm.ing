@@ -65,7 +65,7 @@ export function evaluateForageBalance(input: ForageBalanceInput): ForageBalanceE
   const grassDm = input.grassSilageTonnesFresh * (grassDmPct / 100)
   const maizeDm = input.maizeSilageTonnesFresh * (maizeDmPct / 100)
   const hayDm = input.hayTonnesFresh * 0.86
-  const lossFactor = 1 - Math.min(35, storageLossPct) / 100
+  const lossFactor = 1 - storageLossPct / 100
   const usableDmReserveTonnes = Number(((grassDm + maizeDm + hayDm) * lossFactor).toFixed(1))
 
   const daysOfCover = Math.floor((usableDmReserveTonnes * 1000) / Math.max(1, dailyHerdDmDemandKg))

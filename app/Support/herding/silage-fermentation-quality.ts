@@ -26,11 +26,15 @@ export interface SilageFermentationResult {
   recommendations: string[]
 }
 
+const VALID_FORAGE_TYPES = new Set<SilageFermentationInput['forageType']>(['grass_silage', 'maize_silage', 'baled_haylage'])
+
 export function evaluateSilageFermentation(input: SilageFermentationInput): SilageFermentationResult {
   const findings: string[] = []
   const recommendations: string[] = []
+  const clampOrLotId = String(input.clampOrLotId ?? 'lot').trim().slice(0, 80)
 
-  const invalid = !Number.isFinite(input.dryMatterPct) || input.dryMatterPct <= 0 || input.dryMatterPct > 100
+  const invalid = !VALID_FORAGE_TYPES.has(input.forageType)
+    || !Number.isFinite(input.dryMatterPct) || input.dryMatterPct <= 0 || input.dryMatterPct > 100
     || !Number.isFinite(input.ph) || input.ph <= 0 || input.ph > 14
     || !Number.isFinite(input.nh3NPercentOfTotalN) || input.nh3NPercentOfTotalN < 0
     || !Number.isFinite(input.butyricAcidGPerKgDm) || input.butyricAcidGPerKgDm < 0
@@ -40,22 +44,22 @@ export function evaluateSilageFermentation(input: SilageFermentationInput): Sila
 
   if (invalid) {
     return {
-      clampOrLotId: input.clampOrLotId,
+      clampOrLotId,
       qualityGrade: 'spoiled_reject',
       clostridiaRisk: true,
       listeriaRisk: true,
       aerobicHeatingActive: true,
       feedOutSafe: false,
-      findings: ['Non-finite or out-of-range silage lab telemetry; feed-out blocked fail-closed.'],
-      recommendations: ['Re-sample silage lot and verify pH, DM%, butyric acid, and clamp temperature before feeding.'],
+      findings: ['Non-finite, unrecognized forageType, or out-of-range silage lab telemetry; feed-out blocked fail-closed.'],
+      recommendations: ['Re-sample silage lot and verify forageType, pH, DM%, butyric acid, and clamp temperature before feeding.'],
     }
   }
 
   // Target pH scales with dry matter (higher DM tolerates slightly higher pH)
   const maxSafePh = input.forageType === 'maize_silage' ? 4.2 : input.dryMatterPct >= 40 ? 4.8 : 4.4
   const clostridiaRisk = input.butyricAcidGPerKgDm >= 3.0 || input.nh3NPercentOfTotalN >= 10.0
-  // Listeria monocytogenes proliferates whenever silage pH > 5.0 (wet or wilted) or > 5.2 in baled haylage
-  const listeriaRisk = input.ph > 5.2 || (input.ph > 5.0 && input.dryMatterPct < 35)
+  // Listeria monocytogenes proliferates whenever silage pH > 5.0 (grass or maize silage regardless of DM%) or > 5.2 in baled haylage
+  const listeriaRisk = input.forageType === 'baled_haylage' ? input.ph > 5.2 : input.ph > 5.0
   const severeClampHeating = input.clampFaceTempDeltaC >= 15.0
   const aerobicHeatingActive = input.yeastLog10CfuPerG >= 5.0 || input.clampFaceTempDeltaC >= 6.0
 

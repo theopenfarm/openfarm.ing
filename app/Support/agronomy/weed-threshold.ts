@@ -36,8 +36,29 @@ const WEED_PARAMS: Record<WeedSpecies, { I: number, A: number, threshold: number
 }
 
 export function evaluateWeedThreshold(input: WeedThresholdInput): WeedThresholdEvaluation {
+  const validSpecies = Object.prototype.hasOwnProperty.call(WEED_PARAMS, input.species)
+  const validNumbers = Number.isFinite(input.weedDensityPlantsPerM2) && input.weedDensityPlantsPerM2 >= 0
+    && Number.isFinite(input.cropYieldPotentialTonnesPerHa) && input.cropYieldPotentialTonnesPerHa >= 0
+    && Number.isFinite(input.grainPriceEurPerTonne) && input.grainPriceEurPerTonne >= 0
+    && Number.isFinite(input.cropBbchStage) && input.cropBbchStage >= 0 && input.cropBbchStage <= 99
+    && Number.isFinite(input.broadcastCostEurPerHa) && input.broadcastCostEurPerHa >= 0
+    && Number.isFinite(input.mechanicalHoeCostEurPerHa) && input.mechanicalHoeCostEurPerHa >= 0
+    && Number.isFinite(input.spotSprayCoveragePct) && input.spotSprayCoveragePct >= 0 && input.spotSprayCoveragePct <= 100
+
+  if (!validSpecies || !validNumbers) {
+    return {
+      thresholdPlantsPerM2: validSpecies ? WEED_PARAMS[input.species].threshold : 0,
+      thresholdExceeded: false,
+      estimatedYieldLossPct: 0,
+      estimatedRevenueLossEurPerHa: 0,
+      spotSprayCostEurPerHa: 0,
+      recommendedStrategy: 'no_treatment_below_threshold',
+      rationale: 'Invalid weed species or out-of-range/non-finite IPM scouting parameters: verify field scouting data before prescribing herbicide.',
+    }
+  }
+
   const params = WEED_PARAMS[input.species]
-  const d = Math.max(0, input.weedDensityPlantsPerM2)
+  const d = input.weedDensityPlantsPerM2
   // Cousens (1985) hyperbolic yield loss: YL% = (I * d) / (1 + (I * d) / A)
   const estimatedYieldLossPct = Number(((params.I * d) / (1 + (params.I * d) / params.A)).toFixed(2))
   const estimatedRevenueLossEurPerHa = Number(

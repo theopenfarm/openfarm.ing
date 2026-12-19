@@ -53,8 +53,14 @@ export interface FleetMemory {
   roleSwapCount: number
   /** True once the retired unit has handed over rear driver duty and is holding reserve standby. */
   wingmanOnReserve: boolean
-  /** Elapsed seconds spent holding the main flock while Wingman fetches a stray pocket. */
+  /** Elapsed seconds spent holding the main flock without stray-gap progress while Wingman fetches a stray pocket. */
   braceHoldSeconds: number
+  /** Smallest stray-to-main distance (m) observed during the current brace hold for stall detection. */
+  braceHoldBestGapM?: number
+  /** Smallest wingman-to-stray distance (m) observed during the current brace hold. */
+  braceHoldBestWingDistM?: number
+  /** Smallest stray-to-destination distance (m) observed during the current brace hold. */
+  braceHoldBestStrayGoalM?: number
 }
 
 export interface WingmanCommand {
@@ -211,18 +217,39 @@ export function commandFleet(
 
   // When 3+ scattered pockets exist, both aircraft gather separate pockets
   // in parallel; when only 1 detached pocket remains, Driver holds the main
-  // body calmly while Wingman fetches it in (capped at 32 s so wide scattered
-  // gathers never stall waiting on a single slow flank).
+  // body calmly while Wingman fetches it in, with a 32 s no-progress stall cap
+  // so an immobile/stuck flank never deadlocks the hold indefinitely.
+  const strayGapM = wingmanStray ? distance(wingmanStray.center, wingmanStray.mainCenter) * view.metresPerUnit : 0
+  const wingToStrayM = wingmanStray ? distance(effectiveWingPos, wingmanStray.center) * view.metresPerUnit : 0
+  const strayGoalM = wingmanStray ? distance(wingmanStray.center, destCenter) * view.metresPerUnit : 0
   const wantBraceHold = !memory.wingmanOnReserve
     && wingmanStray != null
     && (!((memory.driver.initialSpreadM ?? 0) > 175) || activeBunchCount === 2)
     && animals.length >= 12
-    && distance(wingmanStray.center, wingmanStray.mainCenter) * view.metresPerUnit > 48
-  if (wantBraceHold)
-    memory.braceHoldSeconds += dt
-  else
+    && strayGapM > 48
+  if (wantBraceHold) {
+    const gapImproved = memory.braceHoldBestGapM == null || strayGapM < memory.braceHoldBestGapM - 0.3
+    const wingApproaching = memory.braceHoldBestWingDistM == null || wingToStrayM < memory.braceHoldBestWingDistM - 0.5
+    const strayAdvancing = memory.braceHoldBestStrayGoalM == null || strayGoalM < memory.braceHoldBestStrayGoalM - 0.5
+    if (gapImproved)
+      memory.braceHoldBestGapM = strayGapM
+    if (wingApproaching)
+      memory.braceHoldBestWingDistM = wingToStrayM
+    if (strayAdvancing)
+      memory.braceHoldBestStrayGoalM = strayGoalM
+    if (gapImproved || wingApproaching || strayAdvancing)
+      memory.braceHoldSeconds = 0
+    else
+      memory.braceHoldSeconds += dt
+  }
+  else {
     memory.braceHoldSeconds = 0
-  const maxBraceHoldSec = Number.POSITIVE_INFINITY
+    memory.braceHoldBestGapM = undefined
+    memory.braceHoldBestWingDistM = undefined
+    memory.braceHoldBestStrayGoalM = undefined
+  }
+  const wideFleetGather = (memory.driver.initialSpreadM ?? 0) > 175
+  const maxBraceHoldSec = wideFleetGather ? 32 : 240
   const braceHoldActive = wantBraceHold && memory.braceHoldSeconds < maxBraceHoldSec
 
   const driverCmd = command(
@@ -286,7 +313,6 @@ export function commandFleet(
     || wingmanRole === 'gate_post_guard'
     || wingmanRole === 'downhill_header'
 
-  const wideFleetGather = (memory.driver.initialSpreadM ?? 0) > 175
   const wingDriverHorizM = distance(effectiveWingPos, driverCmd.moveTo) * view.metresPerUnit
   const targetAltM = clamp(
     wingmanRole === 'brace_fetch'
@@ -295,11 +321,18 @@ export function commandFleet(
           : Math.max(driverCmd.altitudeM + MIN_AIR_VERT_M + 4, envelope.minAltitudeM + 20))
       : activeWingman
         ? Math.max(driverCmd.altitudeM + MIN_AIR_VERT_M + 8, envelope.minAltitudeM + 26)
-        : Math.min(shearMaxAltM, view.wingmanAltitudeM + envelope.maxClimbRateMs * dt),
+        : Math.min(shearMaxAltM, effectiveWingAlt + envelope.maxClimbRateMs * dt),
     envelope.minAltitudeM,
     shearMaxAltM,
   )
-  const maxClimb = Math.min(envelope.maxClimbRateMs, 0.40) * dt
+  // Stagger cooperative climb thrust: when Driver is actively climbing and vertical
+  // air-to-air separation already exceeds MIN_AIR_VERT_M + 2, hold wingman altitude
+  // briefly so both rotors never stack simultaneous climb-thrust noise spikes.
+  const driverClimbing = (driverCmd.altitudeM - effectiveDriverAlt) / dt > 0.05 || memory.driver.verticalVelMs > 0.05
+  const hasVerticalBuffer = effectiveWingAlt >= driverCmd.altitudeM + MIN_AIR_VERT_M + 2
+  const maxClimb = (driverClimbing && hasVerticalBuffer && activeWingman)
+    ? 0
+    : Math.min(envelope.maxClimbRateMs, 0.40) * dt
   const maxDesc = envelope.maxDescentRateMs * dt
   const nextWingmanAltM = clamp(
     targetAltM,
@@ -435,7 +468,7 @@ export function commandFleet(
   const evaluateFleetSpl = (wPos: Vec, wVel: Vec) => {
     const wState = {
       horizontalVelMs: wVel,
-      verticalVelMs: (nextWingmanAltM - view.wingmanAltitudeM) / dt,
+      verticalVelMs: (nextWingmanAltM - effectiveWingAlt) / dt,
       accelMs2: wingAccel,
       windMs: view.windMs,
       surface: view.surface,
@@ -469,7 +502,7 @@ export function commandFleet(
     const outDir = normalise(sub(wingmanPos, middle))
     const step = (envelope.maxRetreatSpeedMs * dt) / view.metresPerUnit
     wingmanPos = enforceWingmanSafety(add(wingmanPos, scale(outDir.x === 0 && outDir.y === 0 ? vec(0, -1) : outDir, step)))
-    memory.wingmanVelMs = scale(sub(wingmanPos, view.wingman), view.metresPerUnit / dt)
+    memory.wingmanVelMs = scale(sub(wingmanPos, effectiveWingPos), view.metresPerUnit / dt)
     const updated = evaluateFleetSpl(wingmanPos, memory.wingmanVelMs)
     wingmanSplDb = updated.wingmanSplDb
     combinedSplDb = updated.combinedSplDb

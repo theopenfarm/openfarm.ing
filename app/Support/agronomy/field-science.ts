@@ -50,7 +50,10 @@ export function assessFrostInversionRisk(input: FrostInversionInput): FrostInver
   const inversionStrengthC = Math.round((input.inversionTempAt15mC - input.airTempAt1_5mC) * 10) / 10
   const clearSkyFactor = Math.max(0.15, (8 - Math.min(8, Math.max(0, input.cloudCoverOctas))) / 8)
   const calmFactor = input.windSpeedMs < 1.5 ? 1.0 : input.windSpeedMs < 3.0 ? 0.5 : 0.15
-  const estimatedCoolingRateCPerHr = Math.round((0.9 * clearSkyFactor * calmFactor) * 100) / 100
+  // Dry air (sub-zero dew point) accelerates radiative heat loss because latent heat of condensation is absent.
+  const dryRadiativeFreeze = input.dewPointC <= threshold - 1.0
+  const dryAirMultiplier = dryRadiativeFreeze ? 1.25 : input.dewPointC < 0 ? 1.1 : 1.0
+  const estimatedCoolingRateCPerHr = Math.round((0.9 * clearSkyFactor * calmFactor * dryAirMultiplier) * 100) / 100
 
   const deltaToThreshold = input.airTempAt1_5mC - threshold
   const hoursUntilDamageThreshold = deltaToThreshold <= 0
@@ -59,7 +62,11 @@ export function assessFrostInversionRisk(input: FrostInversionInput): FrostInver
       ? Math.round((deltaToThreshold / estimatedCoolingRateCPerHr) * 10) / 10
       : null
 
-  const mixingFlightEffective = inversionStrengthC >= 1.5 && input.windSpeedMs < 2.5
+  const mixedCanopyTempC = input.airTempAt1_5mC + 0.45 * inversionStrengthC
+  const mixingFlightEffective = inversionStrengthC >= 1.5
+    && input.windSpeedMs < 2.5
+    && input.inversionTempAt15mC > threshold + 1.0
+    && mixedCanopyTempC > threshold + 0.5
 
   let risk: FrostInversionVerdict['risk'] = 'none'
   if (input.airTempAt1_5mC <= threshold + 0.8 || (hoursUntilDamageThreshold !== null && hoursUntilDamageThreshold <= 1.5))
@@ -67,12 +74,13 @@ export function assessFrostInversionRisk(input: FrostInversionInput): FrostInver
   else if (hoursUntilDamageThreshold !== null && hoursUntilDamageThreshold <= 4.0)
     risk = 'watch'
 
+  const dryNote = dryRadiativeFreeze ? ` Dry radiative freeze (dew point ${input.dewPointC} C): evaporative sprinkler startup cooling risk.` : ''
   const advisory = risk === 'critical_launch_mixing'
     ? (mixingFlightEffective
-        ? `Radiation frost imminent (${input.airTempAt1_5mC} C; +${inversionStrengthC} C warm inversion layer aloft). Launch rotor inversion-mixing passes now.`
-        : `Freeze risk (${input.airTempAt1_5mC} C) without strong warm inversion aloft (+${inversionStrengthC} C); activate orchard sprinklers or ground heaters.`)
+        ? `Radiation frost imminent (${input.airTempAt1_5mC} C; +${inversionStrengthC} C warm inversion layer aloft at ${input.inversionTempAt15mC} C). Launch rotor inversion-mixing passes now.${dryNote}`
+        : `Freeze risk (${input.airTempAt1_5mC} C) without sufficient warm inversion aloft (${input.inversionTempAt15mC} C at 15 m vs ${threshold} C threshold); activate orchard sprinklers or ground heaters.${dryNote}`)
     : risk === 'watch'
-      ? `Frost watch: estimated ${hoursUntilDamageThreshold} h until ${threshold} C threshold.`
+      ? `Frost watch: estimated ${hoursUntilDamageThreshold} h until ${threshold} C threshold.${dryNote}`
       : 'No radiation frost risk in current conditions.'
 
   return {

@@ -26,7 +26,34 @@ export interface CompostBiocharEvaluation {
 }
 
 export function evaluateCompostAndBiochar(input: CompostBiocharInput): CompostBiocharEvaluation {
-  const cnRatio = Number((Math.max(1, input.carbonPct) / Math.max(0.1, input.nitrogenPct)).toFixed(1))
+  const dryTRaw = input.biocharDryTonnes ?? 0
+  const orgCRaw = input.biocharOrganicCarbonPct ?? 75
+  const hCorgRaw = input.biocharHToCorgMolarRatio ?? 0.55
+
+  const invalid = !Number.isFinite(input.carbonPct) || input.carbonPct <= 0 || input.carbonPct > 100
+    || !Number.isFinite(input.nitrogenPct) || input.nitrogenPct <= 0 || input.nitrogenPct > 100
+    || !Number.isFinite(input.moisturePct) || input.moisturePct < 0 || input.moisturePct > 100
+    || !Number.isFinite(input.peakCoreTempC) || input.peakCoreTempC < -40 || input.peakCoreTempC > 120
+    || !Number.isFinite(input.daysAbove55C) || input.daysAbove55C < 0
+    || !Number.isFinite(input.daysAbove65C) || input.daysAbove65C < 0
+    || !Number.isFinite(dryTRaw) || dryTRaw < 0
+    || !Number.isFinite(orgCRaw) || orgCRaw < 0 || orgCRaw > 100
+    || !Number.isFinite(hCorgRaw) || hCorgRaw <= 0 || hCorgRaw > 5
+
+  if (invalid) {
+    return {
+      cnRatio: 0,
+      cnStatus: 'too_wet_high_n',
+      bioAbfvHygienized: false,
+      moistureStatus: 'anaerobic_risk',
+      biocharEbcEligible: false,
+      durableCo2eTonnes: 0,
+      estimatedCarbonCreditEur: 0,
+      warnings: ['Invalid or out-of-range compost/biochar lab parameters: BioAbfV hygienization and EBC carbon eligibility failed closed.'],
+    }
+  }
+
+  const cnRatio = Number((input.carbonPct / input.nitrogenPct).toFixed(1))
   const warnings: string[] = []
 
   let cnStatus: CompostBiocharEvaluation['cnStatus'] = 'optimal'
@@ -57,11 +84,11 @@ export function evaluateCompostAndBiochar(input: CompostBiocharInput): CompostBi
     warnings.push('BioAbfV thermophilic hygienization not yet satisfied (require >= 55 C for 14 d or >= 65 C for 7 d).')
   }
 
-  const dryT = Math.max(0, input.biocharDryTonnes ?? 0)
-  const orgC = Math.max(0, Math.min(98, input.biocharOrganicCarbonPct ?? 75))
-  const hCorg = input.biocharHToCorgMolarRatio ?? 0.55
-  // EBC & Puro.earth require H/Corg < 0.7 for century-scale durable carbon removal
-  const biocharEbcEligible = dryT > 0 && hCorg < 0.7 && orgC >= 50
+  const dryT = dryTRaw
+  const orgC = Math.min(98, orgCRaw)
+  const hCorg = hCorgRaw
+  // EBC & Puro.earth require 0 < H/Corg < 0.7 for century-scale durable carbon removal
+  const biocharEbcEligible = dryT > 0 && hCorg > 0 && hCorg < 0.7 && orgC >= 50
 
   let durableCo2eTonnes = 0
   if (biocharEbcEligible) {

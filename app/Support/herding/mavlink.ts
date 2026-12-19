@@ -15,6 +15,29 @@
 import type { Envelope } from './envelope'
 import type { Ring } from './geometry'
 import type { SimState, World } from './sim'
+import { TICK_SECONDS } from './sim'
+
+const MIN_SAFE_ALT_M = 15
+const MAX_EASA_ALT_M = 120
+
+function safeAltM(raw: number, maxAllowedM = MAX_EASA_ALT_M): number {
+  const cap = Number.isFinite(maxAllowedM) ? Math.min(MAX_EASA_ALT_M, Math.max(MIN_SAFE_ALT_M, maxAllowedM)) : MAX_EASA_ALT_M
+  if (!Number.isFinite(raw))
+    return MIN_SAFE_ALT_M
+  return Number(Math.max(MIN_SAFE_ALT_M, Math.min(cap, raw)).toFixed(1))
+}
+
+function safeOrigin(origin?: GeoOrigin): GeoOrigin {
+  if (origin && Number.isFinite(origin.lat) && Number.isFinite(origin.lon)
+    && Math.abs(origin.lat) <= 90 && Math.abs(origin.lon) <= 180) {
+    return {
+      lat: origin.lat,
+      lon: origin.lon,
+      elevationM: Number.isFinite(origin.elevationM) ? origin.elevationM : 12,
+    }
+  }
+  return DEFAULT_DEMO_ORIGIN
+}
 
 export interface GeoOrigin {
   lat: number
@@ -83,17 +106,18 @@ export function buildQGroundControlPlan(
   envelope: Envelope,
   origin: GeoOrigin = DEFAULT_DEMO_ORIGIN,
 ): QGroundControlPlan {
+  const resolvedOrigin = safeOrigin(origin)
   const first = frames[0]
-  const elev = origin.elevationM ?? 12
+  const elev = resolvedOrigin.elevationM ?? 12
   const homePt = first
-    ? fieldToLatLon(first.drone.x, first.drone.y, world.metresPerUnit, origin)
-    : fieldToLatLon(0.5, 0.5, world.metresPerUnit, origin)
+    ? fieldToLatLon(first.drone.x, first.drone.y, world.metresPerUnit, resolvedOrigin)
+    : fieldToLatLon(0.5, 0.5, world.metresPerUnit, resolvedOrigin)
 
   const items: Record<string, unknown>[] = []
   let seq = 1
 
   // 1. Takeoff to initial safe AGL altitude
-  const takeoffAlt = Number((first?.altitudeM ?? envelope.minAltitudeM).toFixed(1))
+  const takeoffAlt = safeAltM(first?.altitudeM ?? envelope.minAltitudeM, envelope.maxAltitudeM)
   items.push({
     AMSLAltAboveTerrain: null,
     Altitude: takeoffAlt,
@@ -118,12 +142,18 @@ export function buildQGroundControlPlan(
   })
   seq++
 
-  // 3. Decimated track waypoints preserving spatial/altitude changes
+  // 3. Decimated track waypoints preserving spatial/altitude changes (always including the final frame)
   const step = Math.max(1, Math.floor(frames.length / 24))
-  for (let i = 0; i < frames.length; i += step) {
+  const indices: number[] = []
+  for (let i = 0; i < frames.length; i += step)
+    indices.push(i)
+  if (frames.length > 0 && indices[indices.length - 1] !== frames.length - 1)
+    indices.push(frames.length - 1)
+
+  for (const i of indices) {
     const f = frames[i]!
-    const [lat, lon] = fieldToLatLon(f.drone.x, f.drone.y, world.metresPerUnit, origin)
-    const alt = Number(Math.min(f.altitudeM, envelope.maxAltitudeM).toFixed(1))
+    const [lat, lon] = fieldToLatLon(f.drone.x, f.drone.y, world.metresPerUnit, resolvedOrigin)
+    const alt = safeAltM(f.altitudeM, envelope.maxAltitudeM)
     items.push({
       AMSLAltAboveTerrain: null,
       Altitude: alt,
@@ -192,22 +222,26 @@ export function buildQGroundControlPlan(
   }
 }
 
-function escXml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+function escXml(s: unknown): string {
+  // eslint-disable-next-line no-control-regex
+  return String(s ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
 }
 
 export function buildGpxTrack(
-  world: World,
+  world: World & { tickSeconds?: number },
   frames: SimState[],
   origin: GeoOrigin = DEFAULT_DEMO_ORIGIN,
   startIso = '2026-06-01T06:00:00Z',
 ): string {
-  const elev = origin.elevationM ?? 12
+  const resolvedOrigin = safeOrigin(origin)
+  const elev = resolvedOrigin.elevationM ?? 12
   const startMs = Date.parse(startIso) || Date.UTC(2026, 5, 1, 6, 0, 0)
+  const tickSec = Number.isFinite(world.tickSeconds) && (world.tickSeconds ?? 0) > 0 ? world.tickSeconds! : TICK_SECONDS
   const pts = frames.map((f) => {
-    const [lat, lon] = fieldToLatLon(f.drone.x, f.drone.y, world.metresPerUnit, origin)
-    const timeIso = new Date(startMs + f.tick * 1000).toISOString()
-    return `      <trkpt lat="${lat}" lon="${lon}"><ele>${(elev + f.altitudeM).toFixed(1)}</ele><time>${timeIso}</time></trkpt>`
+    const [lat, lon] = fieldToLatLon(f.drone.x, f.drone.y, world.metresPerUnit, resolvedOrigin)
+    const timeIso = new Date(startMs + Math.round(f.tick * tickSec * 1000)).toISOString()
+    const alt = safeAltM(f.altitudeM)
+    return `      <trkpt lat="${lat}" lon="${lon}"><ele>${(elev + alt).toFixed(1)}</ele><time>${timeIso}</time></trkpt>`
   }).join('\n')
 
   return [
@@ -242,14 +276,14 @@ export interface MoveExportInput {
  * and welfare envelope caps (for `GET /api/herding/{id}/audit?format=plan`).
  */
 export function buildMoveQgcPlan(input: MoveExportInput): QGroundControlPlan {
-  const origin = input.origin ?? DEFAULT_DEMO_ORIGIN
+  const origin = safeOrigin(input.origin)
   const elev = origin.elevationM ?? 12
-  const scaleM = input.metresPerUnit ?? 450
+  const scaleM = Number.isFinite(input.metresPerUnit) && (input.metresPerUnit ?? 0) > 0 ? input.metresPerUnit! : 450
   const pts: [number, number][] = input.corridorPoints.length > 0
     ? input.corridorPoints
     : [[0.25, 0.5], [0.5, 0.5], [0.75, 0.5]]
-  const alt = Number(Math.max(15, input.altitudeM).toFixed(1))
-  const maxSpeed = Number(Math.max(0.5, input.maxSpeedMs).toFixed(2))
+  const alt = safeAltM(input.altitudeM)
+  const maxSpeed = Number.isFinite(input.maxSpeedMs) ? Number(Math.max(0.5, Math.min(15, input.maxSpeedMs)).toFixed(2)) : 1.6
   const home = fieldToLatLon(pts[0]![0], pts[0]![1], scaleM, origin)
 
   const items: Record<string, unknown>[] = [
@@ -331,9 +365,10 @@ export function buildMoveQgcPlan(input: MoveExportInput): QGroundControlPlan {
  * (for `GET /api/herding/{id}/audit?format=gpx`).
  */
 export function buildMoveGpxTrack(input: MoveExportInput): string {
-  const origin = input.origin ?? DEFAULT_DEMO_ORIGIN
+  const origin = safeOrigin(input.origin)
   const elev = origin.elevationM ?? 12
-  const scaleM = input.metresPerUnit ?? 450
+  const scaleM = Number.isFinite(input.metresPerUnit) && (input.metresPerUnit ?? 0) > 0 ? input.metresPerUnit! : 450
+  const alt = safeAltM(input.altitudeM)
   const pts: [number, number][] = input.corridorPoints.length > 0
     ? input.corridorPoints
     : [[0.25, 0.5], [0.5, 0.5], [0.75, 0.5]]
@@ -341,7 +376,7 @@ export function buildMoveGpxTrack(input: MoveExportInput): string {
   const trkpts = pts.map(([x, y], i) => {
     const [lat, lon] = fieldToLatLon(x, y, scaleM, origin)
     const timeIso = new Date(startMs + i * 30_000).toISOString()
-    return `      <trkpt lat="${lat}" lon="${lon}"><ele>${(elev + input.altitudeM).toFixed(1)}</ele><time>${timeIso}</time></trkpt>`
+    return `      <trkpt lat="${lat}" lon="${lon}"><ele>${(elev + alt).toFixed(1)}</ele><time>${timeIso}</time></trkpt>`
   }).join('\n')
 
   return [

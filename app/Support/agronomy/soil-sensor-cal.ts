@@ -19,7 +19,7 @@ export interface SoilSensorCalInput {
 
 export interface SoilSensorCalResult {
   probeId: string
-  probeHealth: 'healthy' | 'frozen_soil' | 'air_gapped' | 'stuck_sensor' | 'salinity_drift'
+  probeHealth: 'healthy' | 'frozen_soil' | 'air_gapped' | 'stuck_sensor' | 'salinity_drift' | 'shorted_or_uncalibrated'
   rawToppVwcPct: number
   calibratedVwcPct: number
   fieldCapacityPct: number
@@ -41,15 +41,15 @@ export function evaluateSoilSensorCalibration(input: SoilSensorCalInput): SoilSe
   const normTexture = typeof input.texture === 'string' ? input.texture.trim().toLowerCase() as SoilTextureClass : ('' as SoilTextureClass)
   const bounds = Object.prototype.hasOwnProperty.call(TEXTURE_BOUNDS, normTexture) ? TEXTURE_BOUNDS[normTexture] : undefined
 
+  const probeId = String(input.probeId ?? 'probe').trim().slice(0, 80)
   const invalidNumbers = !Number.isFinite(input.dielectricPermittivity)
     || !Number.isFinite(input.soilTempC)
     || !Number.isFinite(input.bulkEcDsM)
-    || input.dielectricPermittivity <= 0
     || input.bulkEcDsM < 0
 
   if (!bounds || invalidNumbers) {
     return {
-      probeId: input.probeId,
+      probeId,
       probeHealth: 'stuck_sensor',
       rawToppVwcPct: 0,
       calibratedVwcPct: 0,
@@ -61,6 +61,24 @@ export function evaluateSoilSensorCalibration(input: SoilSensorCalInput): SoilSe
         !bounds
           ? `Unknown soil texture "${String(input.texture)}"; expected sand, silt, loam, or clay. Holding irrigation fail-closed.`
           : 'Non-finite or out-of-range soil probe telemetry; holding irrigation fail-closed.',
+      ],
+    }
+  }
+
+  // Physical dielectric permittivity bounds: air = 1.0, pure liquid water at 0 C = 88.0.
+  // Readings outside [1.0, 88.0] indicate a shorted rod, broken coax, or uncalibrated ADC and must never clamp to 100% VWC.
+  if (input.dielectricPermittivity < 1.0 || input.dielectricPermittivity > 88.0) {
+    return {
+      probeId,
+      probeHealth: 'shorted_or_uncalibrated',
+      rawToppVwcPct: 0,
+      calibratedVwcPct: 0,
+      fieldCapacityPct: bounds.fc,
+      wiltingPointPct: bounds.wp,
+      plantAvailableWaterPct: 0,
+      irrigationAdvice: 'hold_invalid_probe',
+      diagnostics: [
+        `Dielectric permittivity ${input.dielectricPermittivity} is outside physical range [1.0, 88.0]: suspect shorted TDR probe or uncalibrated ADC; holding irrigation fail-closed.`,
       ],
     }
   }
@@ -111,7 +129,7 @@ export function evaluateSoilSensorCalibration(input: SoilSensorCalInput): SoilSe
   }
 
   return {
-    probeId: input.probeId,
+    probeId,
     probeHealth,
     rawToppVwcPct,
     calibratedVwcPct,

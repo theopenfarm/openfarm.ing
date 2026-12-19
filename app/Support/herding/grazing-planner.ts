@@ -16,6 +16,10 @@ export interface GrazingPlanInput {
   averageLiveweightKg: number
   intakePctLiveweight?: number
   startDateIso?: string
+  /** Total holding grassland area (ha) for annual DueV 170 kg N/ha/yr ceiling (prevents false flags on short rotational strips). */
+  holdingGrasslandHectares?: number
+  /** Total days per year the herd grazes this paddock (defaults to 365 if holdingGrasslandHectares is omitted). */
+  annualGrazingDaysOnPaddock?: number
 }
 
 export interface GrazingPlanVerdict {
@@ -74,8 +78,16 @@ export function planRotationalGrazing(input: GrazingPlanInput): GrazingPlanVerdi
 
   const herdGve = Number(((head * avgWeight) / 500).toFixed(2))
   const stockingDensityGveHa = Number((herdGve / ha).toFixed(2))
-  // 1 GVE produces roughly 85 kg N/year on pasture; annual equivalent across holding check.
-  const estimatedAnnualOrganicNKgHa = Number((stockingDensityGveHa * 85).toFixed(1))
+  // 1 GVE produces ~85 kg N/year. Evaluate DueV 170 kg N/ha/yr on annualized holding grassland or annual grazing days,
+  // not instantaneous strip-grazing density when holding area or annual paddock grazing days are provided.
+  const holdingHa = Number.isFinite(Number(input.holdingGrasslandHectares)) && Number(input.holdingGrasslandHectares) > 0
+    ? Math.max(ha, Number(input.holdingGrasslandHectares))
+    : ha
+  const annualDays = Number.isFinite(Number(input.annualGrazingDaysOnPaddock)) && Number(input.annualGrazingDaysOnPaddock) >= 0
+    ? Math.min(365, Number(input.annualGrazingDaysOnPaddock))
+    : 365
+  const annualGvePerHa = (herdGve / holdingHa) * (annualDays / 365)
+  const estimatedAnnualOrganicNKgHa = Number((annualGvePerHa * 85).toFixed(1))
   const duev170Compliant = estimatedAnnualOrganicNKgHa <= 170
 
   const netCoverPerHa = Math.max(0, preCover - residual)
@@ -107,7 +119,7 @@ export function planRotationalGrazing(input: GrazingPlanInput): GrazingPlanVerdi
   }
 
   return {
-    paddockName: input.paddockName.trim().slice(0, 120),
+    paddockName: String(input.paddockName ?? '').trim().slice(0, 120),
     paddockHectares: Number(ha.toFixed(2)),
     herdGve,
     stockingDensityGveHa,

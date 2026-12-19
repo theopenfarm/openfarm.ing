@@ -35,7 +35,10 @@ function vde0105ClearanceM(voltageKv: number): number {
   return 5.0
 }
 
+const VALID_ASSET_KINDS = new Set<ObstacleClearanceInput['assetKind']>(['sprayer_boom', 'drone_sprayer', 'combine_auger'])
+
 export function evaluateObstacleClearance(input: ObstacleClearanceInput): ObstacleClearanceVerdict {
+  const validKind = VALID_ASSET_KINDS.has(input.assetKind)
   const voltageKv = Number(input.lineVoltageKv)
   const operatingHeightM = Number(input.operatingHeightM)
   const lineHeightM = Number(input.lineHeightM)
@@ -43,7 +46,8 @@ export function evaluateObstacleClearance(input: ObstacleClearanceInput): Obstac
   const horizontalDistM = Number(input.horizontalDistanceToLineM)
 
   if (
-    !Number.isFinite(voltageKv) || voltageKv < 0
+    !validKind
+    || !Number.isFinite(voltageKv) || voltageKv < 0
     || !Number.isFinite(operatingHeightM) || operatingHeightM < 0
     || !Number.isFinite(lineHeightM) || lineHeightM < 0
     || !Number.isFinite(boomWidthM) || boomWidthM <= 0
@@ -54,13 +58,17 @@ export function evaluateObstacleClearance(input: ObstacleClearanceInput): Obstac
       requiredElectricalClearanceM: 5.0,
       measuredClearanceM: 0,
       headlandClearanceOk: false,
-      blocks: ['Invalid non-finite or negative obstacle clearance geometry; defaulting to blocked (fail-closed).'],
-      advisory: 'Provide valid finite non-negative clearance geometry before operating near overhead lines.',
+      blocks: ['Invalid assetKind or non-finite/negative obstacle clearance geometry; defaulting to blocked (fail-closed).'],
+      advisory: 'Provide valid assetKind and finite non-negative clearance geometry before operating near overhead lines.',
     }
   }
 
   const reqM = vde0105ClearanceM(voltageKv)
-  const verticalGap = Math.abs(lineHeightM - operatingHeightM)
+  // Ground booms/augers extend continuously from 0 to operatingHeightM: if operatingHeightM >= lineHeightM,
+  // vertical clearance is 0 (never |lineHeightM - operatingHeightM|, which treats taller booms as "above" the wire).
+  const verticalGap = input.assetKind === 'drone_sprayer'
+    ? Math.abs(lineHeightM - operatingHeightM)
+    : Math.max(0, lineHeightM - operatingHeightM)
   // Measure horizontal gap to the closest boom or wing tip, not the machine centerline.
   const effectiveHorizGap = Math.max(0, horizontalDistM - boomWidthM / 2)
   const measuredClearanceM = Number(Math.hypot(verticalGap, effectiveHorizGap).toFixed(2))
@@ -76,8 +84,9 @@ export function evaluateObstacleClearance(input: ObstacleClearanceInput): Obstac
   // Headland boom turning width applies to ground machines (sprayer_boom / combine_auger), not aerial drones.
   let headlandClearanceOk = true
   if (input.assetKind !== 'drone_sprayer') {
-    const headland = Number(input.headlandWidthM ?? boomWidthM)
-    headlandClearanceOk = Number.isFinite(headland) && headland >= Math.max(6, boomWidthM * 0.5)
+    const requiredHeadlandM = Math.max(6, boomWidthM * 0.5)
+    const headland = input.headlandWidthM !== undefined ? Number(input.headlandWidthM) : Math.max(requiredHeadlandM, boomWidthM)
+    headlandClearanceOk = Number.isFinite(headland) && headland >= requiredHeadlandM
     if (!headlandClearanceOk)
       blocks.push(`Headland width ${headland} m is too narrow for safe ${boomWidthM} m boom turn near ditch/hedgerow.`)
   }

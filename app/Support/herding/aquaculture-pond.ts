@@ -32,30 +32,33 @@ export function evaluateAquaculturePond(input: AquaculturePondInput): Aquacultur
   const rawDo = Number(input.dissolvedOxygenMgL)
   const minSafeDoMgL = input.species === 'trout' ? 6.5 : input.species === 'zander' ? 5.5 : 5.0
 
+  const pondName = String(input.pondName ?? 'Pond').trim().slice(0, 120)
+
   if (
     !validSpecies
-    || !Number.isFinite(tempC) || tempC <= -273.15
+    || !Number.isFinite(tempC) || tempC < -2 || tempC > 45
     || !Number.isFinite(ph) || ph < 0 || ph > 14
     || !Number.isFinite(rawTan) || rawTan < 0
     || !Number.isFinite(rawDo) || rawDo < 0
   ) {
     return {
-      pondName: input.pondName.trim().slice(0, 120),
+      pondName,
       minSafeDoMgL,
       unionizedNh3MgL: 1,
       status: 'emergency_aerate_now',
       emergencyAeratorRequired: true,
-      alerts: ['Fail-closed pond sensor alarm: invalid or non-finite DO, pH, TAN, or water temperature reading; engage backup aeration.'],
+      alerts: ['Fail-closed pond sensor alarm: invalid or out-of-range DO, pH, TAN, or water temperature reading ([-2, 45] C); engage backup aeration.'],
     }
   }
 
   const tan = Math.max(0, rawTan)
   const doMgL = Math.max(0, rawDo)
 
-  // Emerson (1975) unionized NH3 fraction: f = 1 / (1 + 10^(pKa - pH)), pKa = 0.09018 + 2729.92 / (T + 273.15)
+  // Emerson (1975) unionized NH3-N fraction converted to mg/L NH3 via molar mass ratio 17.031 / 14.007.
   const pKa = 0.09018 + 2729.92 / (tempC + 273.15)
   const nh3Fraction = 1 / (1 + 10 ** (pKa - ph))
-  const unionizedNh3MgL = Number((tan * nh3Fraction).toFixed(4))
+  const NH3_TO_N_MOLAR_RATIO = 17.031 / 14.007
+  const unionizedNh3MgL = Number((tan * nh3Fraction * NH3_TO_N_MOLAR_RATIO).toFixed(4))
 
   const alerts: string[] = []
   let emergencyAeratorRequired = false
@@ -71,12 +74,15 @@ export function evaluateAquaculturePond(input: AquaculturePondInput): Aquacultur
     alerts.push(`Marginal dissolved oxygen (${doMgL} mg/L): pause evening feeding and prepare night aeration.`)
   }
 
-  if (unionizedNh3MgL >= 0.05) {
+  const nh3EmergencyLimit = input.species === 'trout' ? 0.02 : 0.05
+  const nh3AdvisoryLimit = input.species === 'trout' ? 0.01 : 0.02
+
+  if (unionizedNh3MgL >= nh3EmergencyLimit) {
     status = 'emergency_aerate_now'
     emergencyAeratorRequired = true
-    alerts.push(`Toxic unionized NH3 (${unionizedNh3MgL} mg/L >= 0.05 mg/L at pH ${ph}, ${tempC} C): flush pond with fresh inflow and halt feeding.`)
+    alerts.push(`Toxic unionized NH3 (${unionizedNh3MgL} mg/L >= ${nh3EmergencyLimit} mg/L ceiling for ${input.species} at pH ${ph}, ${tempC} C): flush pond with fresh inflow and halt feeding.`)
   }
-  else if (unionizedNh3MgL >= 0.02) {
+  else if (unionizedNh3MgL >= nh3AdvisoryLimit) {
     if (status === 'healthy')
       status = 'advisory'
     alerts.push(`Elevated unionized NH3 (${unionizedNh3MgL} mg/L): monitor pH swings closely.`)
@@ -92,7 +98,7 @@ export function evaluateAquaculturePond(input: AquaculturePondInput): Aquacultur
     alerts.push(`Pond parameters optimal (DO ${doMgL} mg/L, NH3 ${unionizedNh3MgL} mg/L).`)
 
   return {
-    pondName: input.pondName.trim().slice(0, 120),
+    pondName,
     minSafeDoMgL,
     unionizedNh3MgL,
     status,

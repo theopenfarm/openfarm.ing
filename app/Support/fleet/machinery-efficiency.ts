@@ -28,14 +28,48 @@ export interface MachineryEfficiencyVerdict {
   recommendations: string[]
 }
 
+const VALID_MACHINE_KINDS = new Set<MachineryTelemetryInput['machineKind']>(['tractor_tillage', 'tractor_seeding', 'combine_harvester'])
+
 export function evaluateMachineryEfficiency(input: MachineryTelemetryInput): MachineryEfficiencyVerdict {
   const alerts: string[] = []
   const recs: string[] = []
-  let score = 100
+  const machineName = String(input.machineName ?? 'Machine').trim().slice(0, 120)
 
-  const slip = Math.max(0, Number(input.wheelSlipPct))
-  const tireBar = Math.max(0.4, Number(input.currentTirePressureBar))
-  const idle = Math.max(0, Math.min(100, Number(input.idleTimePct)))
+  const validKind = VALID_MACHINE_KINDS.has(input.machineKind)
+  const slipRaw = Number(input.wheelSlipPct)
+  const tireBarRaw = Number(input.currentTirePressureBar)
+  const fuelRaw = Number(input.fuelLitersPerHa)
+  const idleRaw = Number(input.idleTimePct)
+  const combineLossProvided = input.combineGrainLossPct !== undefined && input.combineGrainLossPct !== null
+  const combineLossRaw = combineLossProvided ? Number(input.combineGrainLossPct) : 0
+  const yieldRaw = input.expectedYieldTonnesHa !== undefined ? Number(input.expectedYieldTonnesHa) : 8.2
+  const priceRaw = input.grainPriceEurPerTonne !== undefined ? Number(input.grainPriceEurPerTonne) : 215
+
+  const invalid = !validKind
+    || !Number.isFinite(slipRaw) || slipRaw < 0 || slipRaw > 100
+    || !Number.isFinite(tireBarRaw) || tireBarRaw <= 0 || tireBarRaw > 12
+    || !Number.isFinite(fuelRaw) || fuelRaw < 0
+    || !Number.isFinite(idleRaw) || idleRaw < 0 || idleRaw > 100
+    || (combineLossProvided && (!Number.isFinite(combineLossRaw) || combineLossRaw < 0 || combineLossRaw > 100))
+    || !Number.isFinite(yieldRaw) || yieldRaw <= 0
+    || !Number.isFinite(priceRaw) || priceRaw < 0
+
+  if (invalid) {
+    return {
+      machineName,
+      efficiencyScore: 0,
+      wheelSlipStatus: 'high_slip_adjust_tires',
+      recommendedFieldTireBar: 0,
+      combineLossEurPerHa: 0,
+      alerts: ['Fail-closed machinery telemetry alert: unrecognized machineKind or non-finite/out-of-range slip, tire pressure, fuel, idle, or grain-loss reading.'],
+      recommendations: ['Inspect ISOBUS CAN gateway and wheel-radar/sieve-loss sensors before relying on efficiency telemetry.'],
+    }
+  }
+
+  let score = 100
+  const slip = slipRaw
+  const tireBar = tireBarRaw
+  const idle = idleRaw
 
   const wheelSlipStatus: MachineryEfficiencyVerdict['wheelSlipStatus'] = slip > 15 ? 'high_slip_adjust_tires' : 'optimal'
   const recommendedFieldTireBar = tireBar > 1.2 && slip > 12 ? Number(Math.max(0.8, tireBar - 0.4).toFixed(1)) : tireBar
@@ -56,11 +90,9 @@ export function evaluateMachineryEfficiency(input: MachineryTelemetryInput): Mac
   }
 
   let combineLossEurPerHa = 0
-  if (input.machineKind === 'combine_harvester' && input.combineGrainLossPct !== undefined) {
-    const lossPct = Math.max(0, Number(input.combineGrainLossPct))
-    const yieldT = Math.max(1, Number(input.expectedYieldTonnesHa ?? 8.2))
-    const price = Math.max(50, Number(input.grainPriceEurPerTonne ?? 215))
-    combineLossEurPerHa = Number((yieldT * (lossPct / 100) * price).toFixed(2))
+  if (input.machineKind === 'combine_harvester' && combineLossProvided) {
+    const lossPct = combineLossRaw
+    combineLossEurPerHa = Number((yieldRaw * (lossPct / 100) * priceRaw).toFixed(2))
     if (lossPct > 1.5) {
       score -= Math.min(35, Math.round((lossPct - 1.0) * 15))
       alerts.push(`Combine grain loss ${lossPct}% (> 1.5% threshold) costing EUR ${combineLossEurPerHa}/ha.`)
@@ -69,10 +101,10 @@ export function evaluateMachineryEfficiency(input: MachineryTelemetryInput): Mac
   }
 
   if (alerts.length === 0 && recs.length === 0)
-    recs.push(`Telemetry optimal (${input.fuelLitersPerHa} L/ha, ${slip}% slip, ${idle}% idle).`)
+    recs.push(`Telemetry optimal (${fuelRaw} L/ha, ${slip}% slip, ${idle}% idle).`)
 
   return {
-    machineName: input.machineName.trim().slice(0, 120),
+    machineName,
     efficiencyScore: Math.max(0, Math.min(100, score)),
     wheelSlipStatus,
     recommendedFieldTireBar,

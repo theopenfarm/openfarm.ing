@@ -3210,6 +3210,19 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     },
   )
 
+  const speakerSurfaceOffsetDb = view.surface === 'concrete' ? 1.0 : view.surface === 'soil' ? 0.25 : 0
+  let speakerWindOffsetDb = 0
+  if (view.windMs && nearestAnimalPos) {
+    const dx = nearestAnimalPos.x - moveTo.x
+    const dy = nearestAnimalPos.y - moveTo.y
+    const gLen = Math.hypot(dx, dy)
+    if (gLen > 1e-6) {
+      const towardMs = (view.windMs.x * dx + view.windMs.y * dy) / gLen
+      speakerWindOffsetDb = clamp(towardMs * 0.75, -3.5, 5.5) * 0.8
+    }
+  }
+  const speakerPropOffsetDb = speakerWindOffsetDb + speakerSurfaceOffsetDb
+
   const quietSpeakerMaxDb = envelope.maxReceivedSplDb - 6.3
   if (!speakerPermitted) {
     memory.speakerActiveSeconds = 0
@@ -3222,6 +3235,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       rotorOnlySplDb,
       quietSpeakerMaxDb,
       40,
+      speakerPropOffsetDb,
     )
     if (compensatedSpl > 0)
       speaker = { active: true, spl1mDb: compensatedSpl, cue: 'soft_call' }
@@ -3250,6 +3264,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
         rotorOnlySplDb,
         quietSpeakerMaxDb,
         40,
+        speakerPropOffsetDb,
       )
       if (compensatedSpl > 0) {
         memory.speakerActiveSeconds = 2.0

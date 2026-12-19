@@ -77,10 +77,11 @@ export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtect
     recommendations.push('Switch to a B4 selective product or remove flowering weeds before spraying; split pyrethroid and azole passes.')
   }
   else if (effectiveBeeClass === 'B2' && beesForagingSite) {
-    // B2 may only be applied after daily bee flight ends (after sunset) until 23:00 local time
+    // B2 may only be applied after daily bee flight ends (after local sunset) until 23:00 local time.
+    // Never downgrade sunset to 18:00 when omitted; default conservatively to 21:00 if sunsetHourLocal24 is absent.
     const sunsetHour = typeof input.sunsetHourLocal24 === 'number' && Number.isFinite(input.sunsetHourLocal24)
-      ? Math.max(18, input.sunsetHourLocal24)
-      : input.isAfterEveningBeeFlight === true ? 18 : 21
+      ? input.sunsetHourLocal24
+      : 21
     const inEveningWindow = input.isAfterEveningBeeFlight !== false && input.applicationHourLocal24 >= sunsetHour && input.applicationHourLocal24 < 23
     allowedWindow = `After daily bee flight ends (>= ${sunsetHour}:00 sunset) until 23:00 local time only`
     if (!inEveningWindow) {
@@ -88,6 +89,12 @@ export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtect
       violations.push(`B2 application at ${input.applicationHourLocal24}:00 violates evening-only bee-flight window (${sunsetHour}:00 sunset to 23:00).`)
       recommendations.push(`Reschedule B2 pass after daily bee flight ends (>= ${sunsetHour}:00) and complete strictly before 23:00.`)
     }
+  }
+  else if (effectiveBeeClass === 'B3' && (input.cropFlowering || input.floweringWeedsPresent)) {
+    applicationPermitted = false
+    allowedWindow = 'LOCKED on flowering crops/weeds: B3 requires non-exposure application mode per BVL approval (NB663)'
+    violations.push('B3 product is non-bee-hazardous only under approved non-exposure application modes; foliar exposure on flowering crops or weeds is prohibited.')
+    recommendations.push('Verify BVL NB663 label restrictions, eliminate flowering weeds, or switch to a B4 product for foliar application.')
   }
 
   if (applicationPermitted && violations.length === 0) {

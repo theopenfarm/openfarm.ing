@@ -157,11 +157,21 @@ export async function fetchFieldWeather(
     cbFailures = 0
     cbOpenUntilMs = 0
 
+    // Estimate local solar hour from UTC observation timestamp + longitude so radiative inversions
+    // are only inferred during calm nocturnal/dawn hours (20:00-07:00), never sunny middays.
+    const observedDate = new Date(observed)
+    const utcHour = observedDate.getUTCHours() + observedDate.getUTCMinutes() / 60
+    const localSolarHour = ((utcHour + lon / 15) % 24 + 24) % 24
+    const isNightOrDawn = localSolarHour >= 20 || localSolarHour < 7
+    const estimatedInversionDeltaC = isNightOrDawn && windSpeedMs < 2.5
+      ? (cloudCoverOctas <= 2 ? 1.8 : 0.4)
+      : -0.5
+
     const deltaT = evaluateDeltaTSprayWindow(airTempC, rh)
     const snapshot: FieldWeatherSnapshot = {
       source: 'open-meteo-dwd',
       operational: true,
-      observedAt: new Date(observed).toISOString(),
+      observedAt: observedDate.toISOString(),
       latitude: lat,
       longitude: lon,
       fetchedAt: now.toISOString(),
@@ -180,11 +190,11 @@ export async function fetchFieldWeather(
         humidityPercent: rh,
         dewPointC,
         visibilityM,
-        inversionPresent: deltaT.band === 'inversion_drift_risk',
+        inversionPresent: deltaT.band === 'inversion_drift_risk' || estimatedInversionDeltaC >= 1.5,
       }),
       frostRisk: assessFrostInversionRisk({
         airTempAt1_5mC: airTempC,
-        inversionTempAt15mC: airTempC + (cloudCoverOctas <= 2 ? 1.8 : 0.2),
+        inversionTempAt15mC: Number((airTempC + estimatedInversionDeltaC).toFixed(2)),
         dewPointC,
         windSpeedMs,
         cloudCoverOctas,

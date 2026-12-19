@@ -56,27 +56,30 @@ export function evaluateOrchardFrostPlan(input: OrchardFrostInput): OrchardFrost
     input.inversionTempAt15mC,
     input.frostDurationHours,
   ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && input.hectares > 0
+    && input.accumulatedChillHoursBelow7C >= 0
+    && input.frostDurationHours > 0
 
   if (!validCrop || !validStage || !numericsOk) {
     return {
       crop: validCrop ? input.crop : 'apple',
       chillTargetHours: validCrop ? CHILL_TARGETS[input.crop] : 900,
       chillFulfilledPct: 0,
-      criticalDamageTempC: -1.5,
+      criticalDamageTempC: validStage ? CRITICAL_TEMP[input.bloomStage] : -1.5,
       frostRisk: 'critical_protect_now',
       recommendedMethod: input.overheadSprinklerAvailable ? 'overhead_frost_sprinklers' : 'frost_candles_and_wind',
       sprinklerWaterRateMmHr: input.overheadSprinklerAvailable ? 4.0 : 0,
       totalWaterRequiredM3: 0,
       frostCandlesRequired: 0,
-      advisory: 'Invalid crop, bloomStage, or non-finite temperature forecast: verify orchard frost sensors immediately.',
+      advisory: 'Invalid crop, bloomStage, or non-finite/non-positive orchard frost parameters: verify frost sensors immediately.',
     }
   }
-  const ha = Math.max(0.1, Number(input.hectares))
+  const ha = Number(input.hectares)
   const chillTarget = CHILL_TARGETS[input.crop]
-  const chillFulfilledPct = Number(Math.min(100, (Math.max(0, input.accumulatedChillHoursBelow7C) / chillTarget) * 100).toFixed(1))
+  const chillFulfilledPct = Number(Math.min(100, (input.accumulatedChillHoursBelow7C / chillTarget) * 100).toFixed(1))
   const critTemp = CRITICAL_TEMP[input.bloomStage]
   const inversionDelta = Number((input.inversionTempAt15mC - input.forecastMinTempC).toFixed(1))
-  const durationH = Math.max(1, Math.min(14, Number(input.frostDurationHours)))
+  const durationH = Math.min(24, Number(input.frostDurationHours))
 
   let frostRisk: OrchardFrostPlan['frostRisk'] = 'none'
   if (input.forecastMinTempC <= critTemp)
@@ -89,10 +92,18 @@ export function evaluateOrchardFrostPlan(input: OrchardFrostInput): OrchardFrost
   let candles = 0
   let advisory = `Forecast min ${input.forecastMinTempC} C stays safely above ${input.bloomStage} threshold (${critTemp} C).`
 
+  // Rotor downwash mixes ~45% of the 15 m inversion delta into the canopy; standalone mixing is only
+  // safe when the 15 m layer is genuinely above critical damage temp AND mixed canopy temp stays safe.
+  const mixedCanopyTempC = input.forecastMinTempC + 0.45 * inversionDelta
+  const droneMixingSafe = inversionDelta >= 2.5
+    && input.forecastMinTempC >= -3.5
+    && input.inversionTempAt15mC > critTemp + 1.0
+    && mixedCanopyTempC > critTemp + 0.5
+
   if (frostRisk !== 'none') {
-    if (inversionDelta >= 2.5 && input.forecastMinTempC >= -3.5) {
+    if (droneMixingSafe) {
       recommendedMethod = 'drone_inversion_mixing'
-      advisory = `Strong +${inversionDelta} C warm inversion layer at 15 m: launch autonomous drone thermal-mixing sorties to lift canopy temp without waterlogging.`
+      advisory = `Strong +${inversionDelta} C warm inversion layer at 15 m (${input.inversionTempAt15mC} C aloft, estimated mixed canopy ${mixedCanopyTempC.toFixed(1)} C): launch autonomous drone thermal-mixing sorties.`
     }
     else if (input.overheadSprinklerAvailable) {
       recommendedMethod = 'overhead_frost_sprinklers'
@@ -103,7 +114,7 @@ export function evaluateOrchardFrostPlan(input: OrchardFrostInput): OrchardFrost
       recommendedMethod = 'frost_candles_and_wind'
       const candlesPerHa = input.forecastMinTempC <= -4 ? 350 : 220
       candles = Math.ceil(ha * candlesPerHa)
-      advisory = `No strong inversion or overhead sprinklers: stage ${candles} paraffin frost candles (${candlesPerHa}/ha) before 02:00.`
+      advisory = `Inversion mixing insufficient (${input.inversionTempAt15mC} C at 15 m vs ${critTemp} C threshold) and no overhead sprinklers: stage ${candles} paraffin frost candles (${candlesPerHa}/ha) before 02:00.`
     }
   }
 

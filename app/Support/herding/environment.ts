@@ -104,7 +104,10 @@ export function computeRthReservePct(
   const toHome = normalise(sub(home, position))
   // Wind component helping (+tailwind) or opposing (-headwind) the return leg.
   const alongWindMs = windMs ? dot(windMs, toHome) : 0
-  const effectiveGroundMs = Math.max(2.2, returnCruiseMs + alongWindMs)
+  // If headwind reduces return ground speed to <= 1.0 m/s, require 100% reserve (immediate abort/RTH).
+  if (returnCruiseMs + alongWindMs <= 1.0)
+    return 100
+  const effectiveGroundMs = returnCruiseMs + alongWindMs
   const returnSeconds = distM / effectiveGroundMs
   // Airspeed during return cruise is ground speed minus wind vector.
   const returnGroundVel = { x: toHome.x * effectiveGroundMs, y: toHome.y * effectiveGroundMs }
@@ -167,7 +170,7 @@ export function terrainDownhillGradeAt(
 
   if (uniformSlopeDeg && Math.abs(uniformSlopeDeg) > 0.1 && fromBlock && toBlock) {
     const axis = normalise(sub(ringCentroid(toBlock), ringCentroid(fromBlock)))
-    const grade = Math.sin((clamp(uniformSlopeDeg, -25, 25) * Math.PI) / 180)
+    const grade = Math.tan((clamp(uniformSlopeDeg, -25, 25) * Math.PI) / 180)
     // Positive uniformSlopeDeg = uphill along axis -> downhill points along -axis.
     gx -= axis.x * grade
     gy -= axis.y * grade

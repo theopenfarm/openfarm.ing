@@ -190,7 +190,7 @@ export interface WeatherWindowVerdict {
 
 export function evaluateWeatherWindow(input: WeatherWindowInput): WeatherWindowVerdict {
   const reasons: string[] = []
-  const allFinite = [
+  const allValid = [
     input.windSpeedMs,
     input.gustSpeedMs,
     input.rainMmH,
@@ -199,33 +199,62 @@ export function evaluateWeatherWindow(input: WeatherWindowInput): WeatherWindowV
     input.dewPointC,
     input.visibilityM,
   ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && input.windSpeedMs >= 0
+    && input.gustSpeedMs >= 0
+    && input.rainMmH >= 0
+    && input.visibilityM >= 0
+    && input.humidityPercent >= 0 && input.humidityPercent <= 100
+    && input.dewPointC <= input.temperatureC + 0.5
 
-  if (!allFinite) {
+  if (!allValid) {
     return {
       scoutingPermitted: false,
       herdingPermitted: false,
       sprayingPermitted: false,
       ofr1GroundPermitted: false,
       thiHeatIndex: 100,
-      reasons: ['Non-finite weather sensor telemetry received: all field dispatches locked out.'],
+      reasons: ['Invalid or out-of-range weather sensor telemetry received: all field dispatches locked out.'],
     }
   }
 
-  const rh = Math.max(0, Math.min(100, input.humidityPercent))
+  const rh = input.humidityPercent
+  // Stull (2011) wet-bulb temperature for Delta-T spray window check (ideal 2..8 C; < 2 C risks inversion/runoff).
+  const t = input.temperatureC
+  const wetBulbC = t * Math.atan(0.151977 * Math.sqrt(rh + 8.313659))
+    + Math.atan(t + rh)
+    - Math.atan(rh - 1.676331)
+    + 0.00391838 * (rh ** 1.5) * Math.atan(0.023101 * rh)
+    - 4.686035
+  const deltaTC = Number((t - wetBulbC).toFixed(2))
+
   // NRC (1971) standard dairy/livestock THI scale (thresholds: >= 72 mild stress, >= 79 moderate, >= 89 emergency)
   const thi = Math.round((0.8 * input.temperatureC + (rh / 100) * (input.temperatureC - 14.4) + 46.4) * 10) / 10
 
   const scoutingPermitted = input.windSpeedMs <= 11 && input.gustSpeedMs <= 14 && input.rainMmH <= 2 && input.visibilityM >= 500
   const herdingPermitted = scoutingPermitted && thi < 72 && input.temperatureC >= -5
-  const sprayingPermitted = input.windSpeedMs <= 5 && input.gustSpeedMs <= 7 && input.rainMmH === 0 && !input.inversionPresent && rh >= 35 && input.temperatureC <= 25
+  const sprayingPermitted = input.windSpeedMs <= 5
+    && input.gustSpeedMs <= 7
+    && input.rainMmH === 0
+    && !input.inversionPresent
+    && rh >= 35
+    && rh <= 90
+    && deltaTC >= 2.0
+    && input.temperatureC <= 25
   const ofr1GroundPermitted = input.rainMmH <= 15 && input.temperatureC >= -5 && input.temperatureC <= 40
 
   if (!scoutingPermitted)
     reasons.push(`Aerial scouting gated by wind (${input.windSpeedMs} m/s), rain (${input.rainMmH} mm/h), or visibility (${input.visibilityM} m).`)
   if (!herdingPermitted && thi >= 72)
     reasons.push(`Livestock heat stress THI ${thi} >= 72: postpone automated herding.`)
-  if (!sprayingPermitted)
-    reasons.push(input.inversionPresent ? 'Thermal inversion detected: spray drift hazard.' : `Spray window closed (wind ${input.windSpeedMs} m/s, RH ${rh}%, temp ${input.temperatureC} C).`)
+  if (!sprayingPermitted) {
+    reasons.push(
+      input.inversionPresent
+        ? 'Thermal inversion detected: spray drift hazard.'
+        : (deltaTC < 2.0 || rh > 90)
+            ? `Saturated air / low Delta-T (${deltaTC} C, RH ${rh}%): inversion drift and leaf runoff hazard.`
+            : `Spray window closed (wind ${input.windSpeedMs} m/s, RH ${rh}%, temp ${input.temperatureC} C).`,
+    )
+  }
 
   return {
     scoutingPermitted,

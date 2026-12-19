@@ -83,7 +83,12 @@ export function recordVeterinaryTreatment(input: {
   if (![milkDays, meatDays].every(v => Number.isFinite(v) && v >= 0))
     throw new RangeError('Withdrawal periods must be finite and non-negative.')
   const endTreatmentMs = adminMs + treatmentDays * 86_400_000
-  const substances = input.activeSubstances ?? [input.activeSubstance ?? 'Unspecified']
+  const rawSubstances = input.activeSubstances
+    ?? String(input.activeSubstance ?? 'Unspecified')
+      .split(/[,+/;]/)
+      .map(s => s.trim())
+      .filter(Boolean)
+  const substances = rawSubstances.length > 0 ? rawSubstances : ['Unspecified']
   if (!Array.isArray(substances) || !substances.length || substances.some(v => typeof v !== 'string' || !v.trim())
     || new Set(substances.map(v => v.trim().toLowerCase())).size !== substances.length)
     throw new RangeError('Supply distinct, named active substances.')
@@ -128,9 +133,17 @@ export function listVeterinaryTreatments(farmId: number, herdId?: number): Veter
   return out.sort((a, b) => b.administeredAt.localeCompare(a.administeredAt))
 }
 
+// German TAMG Section 58(2) reserve-antibiotic classes carrying Wirkungsfaktor 3:
+// 3rd/4th-generation cephalosporins, fluoroquinolones, and colistin (polymyxin E).
+const RESERVE_ANTIBIOTIC_RE = /\b(?:ceftiofur|cefquinome|cefoperazone|cefovecin|cefotaxime|ceftriaxone|enrofloxacin|marbofloxacin|danofloxacin|flumequine|ciprofloxacin|pradofloxacin|orbifloxacin|difloxacin|colistin)\b/i
+
+function substanceWeight(substance: string): number {
+  return RESERVE_ANTIBIOTIC_RE.test(substance) ? 3 : 1
+}
+
 /**
- * TAMG 6-month antibiotic therapy frequency:
- * sum(treatedHead * treatmentDays * activeSubstancesCount) / averageHerdHeadCount
+ * TAMG Section 58(2) 6-month antibiotic therapy frequency:
+ * sum(treatedHead * treatmentDays * sum(substanceWeight)) / sum(uniqueHerdAverageHeadCount)
  */
 export function computeHalfYearTherapyFrequency(
   records: VeterinaryTreatmentRecord[],
@@ -143,9 +156,35 @@ export function computeHalfYearTherapyFrequency(
   })
   if (recent.length === 0)
     return 0
-  const totalAnimalDays = recent.reduce((sum, r) => sum + r.treatedHeadCount * r.treatmentDays * (r.activeSubstances?.length ?? 1), 0)
-  const avgHerdSize = recent.reduce((sum, r) => sum + r.totalHerdHeadCount, 0) / recent.length
-  return Number((totalAnimalDays / Math.max(1, avgHerdSize)).toFixed(2))
+
+  let totalAnimalDays = 0
+  const herdHeadSamples = new Map<number, number[]>()
+
+  for (const r of recent) {
+    const subs = Array.isArray(r.activeSubstances) && r.activeSubstances.length > 0
+      ? r.activeSubstances
+      : String(r.activeSubstance ?? '')
+          .split(/[,+/;]/)
+          .map(s => s.trim())
+          .filter(Boolean)
+    const weightedSubstanceFactor = subs.length > 0
+      ? subs.reduce((acc, s) => acc + substanceWeight(s), 0)
+      : 1
+    totalAnimalDays += r.treatedHeadCount * r.treatmentDays * weightedSubstanceFactor
+
+    const herdKey = Number.isSafeInteger(r.herdId) ? r.herdId : 0
+    const samples = herdHeadSamples.get(herdKey) ?? []
+    samples.push(r.totalHerdHeadCount)
+    herdHeadSamples.set(herdKey, samples)
+  }
+
+  // Deduplicate head counts per herd so heavily treated herds do not skew the denominator.
+  let totalDeduplicatedHead = 0
+  for (const samples of herdHeadSamples.values()) {
+    totalDeduplicatedHead += samples.reduce((s, n) => s + n, 0) / samples.length
+  }
+
+  return Number((totalAnimalDays / Math.max(1, totalDeduplicatedHead)).toFixed(2))
 }
 
 export function checkVeterinaryDispatchClearance(

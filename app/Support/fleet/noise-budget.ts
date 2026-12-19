@@ -16,6 +16,7 @@ export interface NoiseBudgetInput {
 
 export interface NoiseBudgetVerdict {
   estimatedDwellingSplDbA: number
+  peakDwellingSplDbA: number
   taLaermLimitDbA: number
   isNightQuietHours: boolean
   permitted: boolean
@@ -25,8 +26,13 @@ export interface NoiseBudgetVerdict {
 
 export function evaluateDroneNoiseBudget(input: NoiseBudgetInput): NoiseBudgetVerdict {
   const validZone = input.villageZone === undefined || input.villageZone === 'pure_residential' || input.villageZone === 'mixed_rural_dorfgebiet'
+  const flightMinsProvided = input.flightMinutesPerDay !== undefined && input.flightMinutesPerDay !== null
+  const flightMinsValid = !flightMinsProvided
+    || (typeof input.flightMinutesPerDay === 'number' && Number.isFinite(input.flightMinutesPerDay) && input.flightMinutesPerDay >= 0 && input.flightMinutesPerDay <= 1440)
+
   if (
     !validZone
+    || !flightMinsValid
     || !Number.isFinite(input.aircraftSourceLwaDb)
     || !Number.isFinite(input.distanceToNearestDwellingM)
     || !Number.isFinite(input.localHour24)
@@ -36,16 +42,17 @@ export function evaluateDroneNoiseBudget(input: NoiseBudgetInput): NoiseBudgetVe
   ) {
     return {
       estimatedDwellingSplDbA: 99,
+      peakDwellingSplDbA: 99,
       taLaermLimitDbA: 35,
       isNightQuietHours: true,
       permitted: false,
       minCompliantStandoffM: 500,
-      advisory: 'Invalid non-finite acoustic, hour, villageZone, or standoff parameters: flight blocked fail-closed under TA Laerm.',
+      advisory: 'Invalid non-finite or out-of-range acoustic, hour, flightMinutesPerDay, villageZone, or standoff parameters: flight blocked fail-closed under TA Laerm.',
     }
   }
 
   const lwa = Math.max(50, Number(input.aircraftSourceLwaDb))
-  const distM = Math.max(1, Number(input.distanceToNearestDwellingM))
+  const distM = Number(input.distanceToNearestDwellingM)
   const hour = ((Math.floor(Number(input.localHour24)) % 24) + 24) % 24
   const isNightQuietHours = hour >= 22 || hour < 6
 
@@ -53,20 +60,37 @@ export function evaluateDroneNoiseBudget(input: NoiseBudgetInput): NoiseBudgetVe
   const isPureRes = (input.villageZone ?? 'mixed_rural_dorfgebiet') === 'pure_residential'
   const taLaermLimitDbA = isNightQuietHours ? (isPureRes ? 35 : 45) : (isPureRes ? 50 : 60)
 
-  // Hemispherical spreading: Lp = LwA - 20*log10(r) - 8 - 0.005*r
-  const spl = lwa - 20 * Math.log10(distM) - 8 - 0.005 * distM
-  const estimatedDwellingSplDbA = Number(Math.max(20, spl).toFixed(1))
-  const permitted = estimatedDwellingSplDbA <= taLaermLimitDbA
+  // Hemispherical spreading without clamping sub-1m distances upward: Lp = LwA - 20*log10(r) - 8 - 0.005*r
+  const rawPeakSpl = lwa - 20 * Math.log10(distM) - 8 - 0.005 * distM
+  const peakDwellingSplDbA = Number(Math.max(20, rawPeakSpl).toFixed(1))
+
+  // TA Laerm 6.5: +6 dB resting-time penalty in WR (pure residential) during 06:00-07:00 & 20:00-22:00
+  const wrRestingPenaltyDb = isPureRes && !isNightQuietHours && (hour === 6 || (hour >= 20 && hour < 22)) ? 6 : 0
+  // TA Laerm 6.6 time-averaging over reference period (16h = 960 min day, 1h = 60 min loudest night hour)
+  let ratingSpl = rawPeakSpl + wrRestingPenaltyDb
+  if (flightMinsProvided) {
+    const refMinutes = isNightQuietHours ? 60 : 960
+    const activeMinutes = Math.min(refMinutes, Number(input.flightMinutesPerDay))
+    ratingSpl = activeMinutes <= 0
+      ? 20
+      : rawPeakSpl + wrRestingPenaltyDb + 10 * Math.log10(activeMinutes / refMinutes)
+  }
+
+  const estimatedDwellingSplDbA = Number(Math.max(20, ratingSpl).toFixed(1))
+  // TA Laerm 6.1 short-term peak cap: Lmax <= limit + 30 dB (day) / +20 dB (night)
+  const peakLimitDbA = taLaermLimitDbA + (isNightQuietHours ? 20 : 30)
+  const permitted = estimatedDwellingSplDbA <= taLaermLimitDbA && peakDwellingSplDbA <= peakLimitDbA
 
   // Solve minimum compliant standoff ignoring small absorption term
-  const minCompliantStandoffM = Math.max(10, Math.ceil(10 ** ((lwa - 8 - taLaermLimitDbA) / 20)))
+  const minCompliantStandoffM = Math.max(10, Math.ceil(10 ** ((lwa + wrRestingPenaltyDb - 8 - taLaermLimitDbA) / 20)))
 
   const advisory = permitted
-    ? `Estimated ${estimatedDwellingSplDbA} dB(A) at ${distM} m complies with TA Laerm (${taLaermLimitDbA} dB(A)).`
-    : `Estimated ${estimatedDwellingSplDbA} dB(A) exceeds TA Laerm limit (${taLaermLimitDbA} dB(A)): widen village standoff to >= ${minCompliantStandoffM} m or shift outside 22:00-06:00 quiet hours.`
+    ? `Estimated rating ${estimatedDwellingSplDbA} dB(A) (peak ${peakDwellingSplDbA} dB(A)) at ${distM} m complies with TA Laerm (${taLaermLimitDbA} dB(A)).`
+    : `Estimated rating ${estimatedDwellingSplDbA} dB(A) (peak ${peakDwellingSplDbA} dB(A)) exceeds TA Laerm limit (${taLaermLimitDbA} dB(A)): widen village standoff to >= ${minCompliantStandoffM} m or shift outside quiet/resting hours.`
 
   return {
     estimatedDwellingSplDbA,
+    peakDwellingSplDbA,
     taLaermLimitDbA,
     isNightQuietHours,
     permitted,

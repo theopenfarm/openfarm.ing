@@ -33,8 +33,20 @@ export interface FlightBlackboxRecord extends FlightBlackboxInput {
 const NS_BLACKBOX = 'fleet:blackbox'
 export const FLEET_BLACKBOX_NS = NS_BLACKBOX
 
+export class DuplicateFlightError extends RangeError {
+  constructor(message = 'Flight identity already recorded for this aircraft.') {
+    super(message)
+    this.name = 'DuplicateFlightError'
+  }
+}
+
 export function analyzeAndRecordFlightBlackbox(input: FlightBlackboxInput, now = new Date()): FlightBlackboxRecord {
   const anomalies: string[] = []
+  const safeSerial = typeof input.assetSerial === 'string' ? input.assetSerial.trim().slice(0, 64) : ''
+  const safePurpose = typeof input.missionPurpose === 'string' ? input.missionPurpose.trim().slice(0, 80) : ''
+  const safeFlightId = typeof input.flightId === 'string' ? input.flightId.trim().slice(0, 80) : undefined
+  const safeFlownAt = typeof input.flownAt === 'string' ? input.flownAt.trim() : ''
+  const flownAtMs = Date.parse(safeFlownAt)
   const telemetryFinite = [
     input.durationMinutes,
     input.maxCellVoltageSagV,
@@ -44,8 +56,8 @@ export function analyzeAndRecordFlightBlackbox(input: FlightBlackboxInput, now =
     input.minBatteryReservePercent,
   ].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
     && input.durationMinutes > 0 && input.rtkFixLossPercent <= 100 && input.minBatteryReservePercent <= 100
-    && Boolean(input.flightId?.trim() && input.missionPurpose?.trim() && input.assetSerial?.trim())
-    && Date.parse(input.flownAt ?? '') <= now.getTime()
+    && Boolean(safeFlightId && safePurpose && safeSerial)
+    && Number.isFinite(flownAtMs) && flownAtMs <= now.getTime()
 
   if (!telemetryFinite)
     anomalies.push('Missing identity, time or complete telemetry: grounding aircraft fail-closed pending manual inspection.')
@@ -62,18 +74,18 @@ export function analyzeAndRecordFlightBlackbox(input: FlightBlackboxInput, now =
     anomalies.push(`Landed below 20% safety reserve (${input.minBatteryReservePercent}%): review wind/mission-split sizing.`)
 
   const groundingRequired = !telemetryFinite || input.maxCellVoltageSagV > 0.35 || input.maxMotorTempDeltaC > 14 || input.rmsVibrationMs2 > 35
-  const flownAt = input.flownAt ?? ''
+  const flownAt = safeFlownAt
   const logId = `BBX-${randomBytes(5).toString('hex').toUpperCase()}`
 
   const core = {
     standard: 'EASA-AMC1-UAS.SPEC.050',
     logId,
-    flightId: input.flightId,
+    flightId: safeFlightId,
     complete: telemetryFinite,
     recordedAt: now.toISOString(),
     farmId: input.farmId,
-    assetSerial: input.assetSerial.trim().slice(0, 64),
-    missionPurpose: input.missionPurpose.trim().slice(0, 80),
+    assetSerial: safeSerial,
+    missionPurpose: safePurpose,
     durationMinutes: input.durationMinutes,
     maxCellVoltageSagV: input.maxCellVoltageSagV,
     maxMotorTempDeltaC: input.maxMotorTempDeltaC,
@@ -90,16 +102,27 @@ export function analyzeAndRecordFlightBlackbox(input: FlightBlackboxInput, now =
     logEntrySha256: sha256Hex(canonicalJson(core)),
   }
 
+  const MAX_BLACKBOX_RECORDS = 500
   return opsKvTransaction(() => {
     const existing = listFlightBlackboxRecords(input.farmId)
-    if (input.flightId && existing.some(e => e.assetSerial === core.assetSerial && e.flightId === input.flightId))
-      throw new RangeError('Flight identity already recorded for this aircraft.')
-    opsKvSet(NS_BLACKBOX, String(input.farmId), [record, ...existing])
+    if (safeFlightId && existing.some(e => e.assetSerial === core.assetSerial && e.flightId === safeFlightId))
+      throw new DuplicateFlightError('Flight identity already recorded for this aircraft.')
+    // Retain all uninspected grounded records plus the newest non-grounded records up to MAX_BLACKBOX_RECORDS.
+    const combined = [record, ...existing]
+    let bounded = combined
+    if (combined.length > MAX_BLACKBOX_RECORDS) {
+      const groundedOpen = combined.filter(r => r.groundingRequired && !opsKvGet(INSPECTIONS, `${input.farmId}:${r.logId}`, Date.now(), true))
+      const others = combined.filter(r => !groundedOpen.includes(r))
+      const keepOthers = Math.max(0, MAX_BLACKBOX_RECORDS - groundedOpen.length)
+      bounded = [...groundedOpen, ...(keepOthers > 0 ? others.slice(0, keepOthers) : [])]
+    }
+    opsKvSet(NS_BLACKBOX, String(input.farmId), bounded)
     return record
   })
 }
 
 const INSPECTIONS = 'fleet:blackbox-inspections'
+const MAX_INSPECTION_EVIDENCE_CHARS = 1000
 
 export function aircraftGrounded(farmId: number, serial: string): boolean {
   return listFlightBlackboxRecords(farmId).some(record => record.assetSerial === serial && record.groundingRequired
@@ -107,12 +130,13 @@ export function aircraftGrounded(farmId: number, serial: string): boolean {
 }
 
 export function releaseGrounding(farmId: number, serial: string, logId: string, inspectorId: number, evidence: string) {
+  const cleanEvidence = String(evidence ?? '').trim().slice(0, MAX_INSPECTION_EVIDENCE_CHARS)
   return opsKvTransaction(() => {
     const record = listFlightBlackboxRecords(farmId).find(r => r.assetSerial === serial && r.logId === logId && r.groundingRequired)
     const key = `${farmId}:${logId}`
-    if (!record || !Number.isSafeInteger(inspectorId) || inspectorId <= 0 || !evidence.trim() || opsKvGet(INSPECTIONS, key, Date.now(), true))
+    if (!record || !Number.isSafeInteger(inspectorId) || inspectorId <= 0 || !cleanEvidence || opsKvGet(INSPECTIONS, key, Date.now(), true))
       return false
-    opsKvSet(INSPECTIONS, key, { inspectorId, evidence, logId, serial, inspectedAt: new Date().toISOString(), digest: record.logEntrySha256 })
+    opsKvSet(INSPECTIONS, key, { inspectorId, evidence: cleanEvidence, logId, serial, inspectedAt: new Date().toISOString(), digest: record.logEntrySha256 })
     return true
   })
 }

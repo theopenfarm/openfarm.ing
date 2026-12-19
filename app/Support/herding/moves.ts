@@ -1494,6 +1494,16 @@ export async function auditMoveRecord(
   const fromField = await Field.where('id', Number(move.from_field_id)).first() as any
   const toField = await Field.where('id', Number(move.to_field_id)).first() as any
 
+  const fieldCoords = [fromField, toField]
+    .map(f => ({ lat: Number(f?.latitude), lon: Number(f?.longitude) }))
+    .filter(c => Number.isFinite(c.lat) && Number.isFinite(c.lon) && (c.lat !== 0 || c.lon !== 0) && Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180)
+  const routeOrigin = fieldCoords.length > 0
+    ? {
+        lat: Number((fieldCoords.reduce((s, c) => s + c.lat, 0) / fieldCoords.length).toFixed(6)),
+        lon: Number((fieldCoords.reduce((s, c) => s + c.lon, 0) / fieldCoords.length).toFixed(6)),
+      }
+    : undefined
+
   const envelope = {
     minStandoffM: Number(move.min_standoff_m ?? 25),
     maxMobSpeedMs: Number(move.max_mob_speed_ms ?? 1.6),
@@ -1556,6 +1566,7 @@ export async function auditMoveRecord(
         to: String(toField?.name ?? ''),
         corridorPoints,
         exclusions: exclusionRings,
+        ...(routeOrigin ? { origin: routeOrigin } : {}),
       },
       authorisation: {
         authorisedBy: move.authorised_by ? Number(move.authorised_by) : null,

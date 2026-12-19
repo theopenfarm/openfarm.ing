@@ -10,8 +10,12 @@ import { signIsoxmlPrescription, validateAgronomicSafetyClamps } from './prescri
  * generator with non-bypassable agronomic safety clamps and Ed25519 signing.
  */
 
-function escapeXml(value: string): string {
-  return value
+function escapeXml(value: unknown, maxLen?: number): string {
+  // Strip XML 1.0 illegal control characters (keeping tab, LF, CR) before escaping.
+  // eslint-disable-next-line no-control-regex
+  const cleaned = String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim()
+  const bounded = maxLen && maxLen > 0 ? cleaned.slice(0, maxLen) : cleaned
+  return bounded
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -101,10 +105,11 @@ export function generateSignedIsoxmlBundle(
   if (input.zones.some(z => z.ratePerHa * scale > 2147483647 || (z.ratePerHa > 0 && z.ratePerHa * scale < 1)))
     return refuse('A rate falls outside controller resolution or range.')
 
-  const pfdName = escapeXml(input.fieldName)
-  const frmName = escapeXml(input.farmName)
-  const pdtName = escapeXml(input.productName)
-  const cropName = escapeXml(input.crop || 'Arable')
+  const pfdName = escapeXml(input.fieldName, 32)
+  const frmName = escapeXml(input.farmName, 32)
+  const pdtName = escapeXml(input.productName, 32)
+  const cropName = escapeXml(input.crop || 'Arable', 32)
+  const tskDesignator = escapeXml(`OpenFarming ${String(input.productName ?? '')}`, 32)
 
   const closeRing = (pts: [number, number][]): [number, number][] => {
     const first = pts[0]!
@@ -114,23 +119,52 @@ export function generateSignedIsoxmlBundle(
     return [...pts, [first[0], first[1]]]
   }
 
-  const treatmentLines = input.zones.map((zone, idx) => {
-    const rateInt = Math.floor(zone.ratePerHa * scale)
-    const closedPoly = closeRing(zone.polygon!)
-    const polyPoints = closedPoly
-      .map(([lon, lat]) => `        <PNT A="2" C="${lat.toFixed(7)}" D="${lon.toFixed(7)}" />`)
-      .join('\n')
-    return [
-      `    <TZN A="${idx + 1}" B="${escapeXml(zone.zoneId)}">`,
-      `      <PLN A="1">`,
-      `        <LSG A="1">`,
-      polyPoints,
-      `        </LSG>`,
-      `      </PLN>`,
-      `      <PDV A="${ddi}" B="${rateInt}" C="PDT1" />`,
-      `    </TZN>`,
-    ].join('\n')
-  }).join('\n')
+  const defaultZeroZone = [
+    `    <TZN A="0" B="DefaultZero">`,
+    `      <PDV A="${ddi}" B="0" C="PDT1" />`,
+    `    </TZN>`,
+  ].join('\n')
+
+  const treatmentLines = [
+    defaultZeroZone,
+    ...input.zones.map((zone, idx) => {
+      const rateInt = Math.floor(zone.ratePerHa * scale)
+      const closedPoly = closeRing(zone.polygon!)
+      const polyPoints = closedPoly
+        .map(([lon, lat]) => `        <PNT A="2" C="${lat.toFixed(7)}" D="${lon.toFixed(7)}" />`)
+        .join('\n')
+      return [
+        `    <TZN A="${idx + 1}" B="${escapeXml(zone.zoneId, 32)}">`,
+        `      <PLN A="1">`,
+        `        <LSG A="1">`,
+        polyPoints,
+        `        </LSG>`,
+        `      </PLN>`,
+        `      <PDV A="${ddi}" B="${rateInt}" C="PDT1" />`,
+        `    </TZN>`,
+      ].join('\n')
+    }),
+  ].join('\n')
+
+  const zonesAreaHa = input.zones.reduce((sum, z) => sum + (Number.isFinite(z.areaHa) && (z.areaHa ?? 0) > 0 ? z.areaHa! : 0), 0)
+  const resolvedHa = Number.isFinite(input.fieldHectares) && (input.fieldHectares ?? 0) > 0
+    ? input.fieldHectares!
+    : (zonesAreaHa > 0 ? zonesAreaHa : 1)
+  const fieldAreaM2 = Math.max(1, Math.round(resolvedHa * 10_000))
+
+  const pfdBoundaryXml = Array.isArray(input.fieldBoundary) && input.fieldBoundary.length >= 3
+    ? [
+        `  <PFD A="PFD${input.fieldId}" C="${pfdName}" D="${fieldAreaM2}" E="FRM${input.farmId}" F="CTP1">`,
+        `    <PLN A="1">`,
+        `      <LSG A="1">`,
+        closeRing(input.fieldBoundary)
+          .map(([lon, lat]) => `        <PNT A="2" C="${lat.toFixed(7)}" D="${lon.toFixed(7)}" />`)
+          .join('\n'),
+        `      </LSG>`,
+        `    </PLN>`,
+        `  </PFD>`,
+      ].join('\n')
+    : `  <PFD A="PFD${input.fieldId}" C="${pfdName}" D="${fieldAreaM2}" E="FRM${input.farmId}" F="CTP1" />`
 
   const taskDataXml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -138,8 +172,8 @@ export function generateSignedIsoxmlBundle(
     `  <FRM A="FRM${input.farmId}" B="${frmName}" />`,
     `  <CTP A="CTP1" B="${cropName}" />`,
     `  <PDT A="PDT1" B="${pdtName}" />`,
-    `  <PFD A="PFD${input.fieldId}" C="${pfdName}" E="FRM${input.farmId}" F="CTP1" />`,
-    `  <TSK A="TSK${input.fieldId}" B="OpenFarming ${pdtName}" E="FRM${input.farmId}" F="PFD${input.fieldId}" G="1">`,
+    pfdBoundaryXml,
+    `  <TSK A="TSK${input.fieldId}" B="${tskDesignator}" E="FRM${input.farmId}" F="PFD${input.fieldId}" G="1" H="0">`,
     treatmentLines,
     `  </TSK>`,
     `</ISO11783_TaskFile>`,

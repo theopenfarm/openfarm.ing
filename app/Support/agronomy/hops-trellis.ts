@@ -34,6 +34,12 @@ export function evaluateHopsTrellis(input: HopsTrellisInput): HopsTrellisEvaluat
     input.sprayerWindSpeedMs,
     input.distanceToWaterOrDwellingM,
   ].every(v => typeof v === 'number' && Number.isFinite(v))
+    && input.trellisHeightM > 0
+    && input.forecastGustKmh >= 0
+    && input.anchorCableAgeYears >= 0
+    && input.leafWetnessHours24h >= 0 && input.leafWetnessHours24h <= 24
+    && input.sprayerWindSpeedMs >= 0
+    && input.distanceToWaterOrDwellingM >= 0
 
   if (!numericsOk) {
     return {
@@ -42,7 +48,7 @@ export function evaluateHopsTrellis(input: HopsTrellisInput): HopsTrellisEvaluat
       downyMildewRisk: 'high',
       requiredDriftBufferM: 30,
       sprayCleared: false,
-      advisories: ['Non-finite wind/weather/buffer sensor telemetry: hop-yard entry and vertical spraying blocked fail-closed.'],
+      advisories: ['Non-finite or negative wind/weather/trellis/buffer sensor telemetry: hop-yard entry and vertical spraying blocked fail-closed.'],
     }
   }
   const height = Math.max(4, Math.min(9, input.trellisHeightM))

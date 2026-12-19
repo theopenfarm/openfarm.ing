@@ -14,6 +14,8 @@ export interface LivestockTransportInput {
   ambientTempC: number
   type2VentilatedVehicle?: boolean
   fitToTravelVetChecked?: boolean
+  /** Unshorn wool or heavy-pregnant ewes require higher EU Reg. 1/2005 floor area. */
+  unshornOrPregnant?: boolean
 }
 
 export interface LivestockTransportVerdict {
@@ -25,14 +27,24 @@ export interface LivestockTransportVerdict {
   advisory: string
 }
 
-function minSpaceM2PerHead(species: LivestockTransportInput['species'], weightKg: number): number {
-  if (species === 'cattle')
+function minSpaceM2PerHead(
+  species: LivestockTransportInput['species'],
+  weightKg: number,
+  unshornOrPregnant = false,
+): number {
+  if (species === 'cattle') {
+    // EU Reg. 1/2005 Annex I Ch. VII: very heavy cattle > 700 kg require > 1.60 m^2/head
+    if (weightKg > 700)
+      return Number((1.6 + ((weightKg - 700) / 100) * 0.25 + 0.2).toFixed(2))
     return weightKg >= 550 ? 1.6 : weightKg >= 325 ? 1.3 : 0.95
+  }
   if (species === 'pigs')
     return Math.max(0.42, Number((weightKg / 235).toFixed(2)))
   if (species === 'horses')
     return 1.75
-  // sheep
+  // sheep (shorn vs unshorn / heavily pregnant ewes per EU Reg. 1/2005 Annex I Ch. VII)
+  if (unshornOrPregnant)
+    return weightKg >= 55 ? 0.5 : 0.4
   return weightKg >= 55 ? 0.35 : 0.25
 }
 
@@ -64,7 +76,7 @@ export function evaluateLivestockTransport(input: LivestockTransportInput): Live
   }
   const head = Math.max(1, Math.floor(Number(input.headCount)))
   const area = Number(input.trailerFloorAreaM2)
-  const minPerHead = minSpaceM2PerHead(input.species, input.averageLiveweightKg)
+  const minPerHead = minSpaceM2PerHead(input.species, input.averageLiveweightKg, Boolean(input.unshornOrPregnant))
   const requiredFloorAreaM2 = Number((head * minPerHead).toFixed(2))
   const actualAreaPerHeadM2 = Number((area / head).toFixed(2))
   const blocks: string[] = []
@@ -77,9 +89,15 @@ export function evaluateLivestockTransport(input: LivestockTransportInput): Live
   else if (input.ambientTempC > 35)
     blocks.push(`Extreme heat (${input.ambientTempC} C > 35 C): postpone livestock transport to cool pre-dawn hours.`)
 
-  const maxHours = input.type2VentilatedVehicle ? 14 : 8
+  if (input.ambientTempC < -5)
+    blocks.push(`Extreme cold (${input.ambientTempC} C < -5 C): postpone livestock transport per EU Reg. 1/2005 Annex I thermal safety floor.`)
+  else if (input.ambientTempC < 0 && !input.type2VentilatedVehicle)
+    blocks.push(`Cold transport ban: ambient ${input.ambientTempC} C is below 0 C without insulated Type-2 climate-controlled transport.`)
+
+  // EU Reg. 1/2005 Annex I Ch. V: domestic equidae (horses) require watering/rest at least every 8 hours.
+  const maxHours = input.species === 'horses' ? 8 : (input.type2VentilatedVehicle ? 14 : 8)
   if (input.plannedJourneyHours > maxHours)
-    blocks.push(`Planned journey (${input.plannedJourneyHours}h) exceeds ${maxHours}h limit without mandatory rest/watering stop.`)
+    blocks.push(`Planned journey (${input.plannedJourneyHours}h) exceeds ${maxHours}h limit for ${input.species} without mandatory rest/watering stop.`)
 
   if (input.fitToTravelVetChecked !== true)
     blocks.push('EU Reg. 1/2005 Annex I: Animals must pass explicit fitness-for-transport inspection (fitToTravelVetChecked=true) before loading.')

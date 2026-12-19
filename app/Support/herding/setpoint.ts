@@ -108,11 +108,12 @@ export function toFlightSetpoint(
     OPEN_CATEGORY_MAX_AGL_M,
   )
   const minAllowedAgl = Number.isFinite(envelope.minAltitudeM) ? Math.min(envelope.minAltitudeM, maxAllowedAgl) : 15
-  const currentAlt = Number.isFinite(frame.currentAltitudeM)
-    ? clamp(frame.currentAltitudeM, minAllowedAgl, maxAllowedAgl)
+  // Rate-limit vertical transitions against raw finite currentAltitudeM before clamping so takeoff/descent never commands an unthrottled vertical jump.
+  const rawCurrentAlt = Number.isFinite(frame.currentAltitudeM)
+    ? Math.max(0, frame.currentAltitudeM)
     : minAllowedAgl
 
-  let altAgl = Number.isFinite(cmd.altitudeM) ? cmd.altitudeM : currentAlt
+  let altAgl = Number.isFinite(cmd.altitudeM) ? cmd.altitudeM : clamp(rawCurrentAlt, minAllowedAgl, maxAllowedAgl)
   if (!Number.isFinite(cmd.altitudeM)) {
     clampedBy.push('non_finite_altitude')
   }
@@ -125,10 +126,13 @@ export function toFlightSetpoint(
     clampedBy.push('min_altitude_floor')
   }
 
-  const rawVz = (altAgl - currentAlt) / dt
+  const rawVz = (altAgl - rawCurrentAlt) / dt
   let vz = clamp(rawVz, -envelope.maxDescentRateMs, envelope.maxClimbRateMs)
   if (Math.abs(rawVz - vz) > 1e-3) {
-    altAgl = clamp(currentAlt + vz * dt, minAllowedAgl, maxAllowedAgl)
+    const stepAlt = rawCurrentAlt + vz * dt
+    const lowerBound = Math.min(rawCurrentAlt, minAllowedAgl)
+    const upperBound = Math.max(rawCurrentAlt, maxAllowedAgl)
+    altAgl = clamp(stepAlt, lowerBound, Math.min(upperBound, OPEN_CATEGORY_MAX_AGL_M))
     clampedBy.push('vertical_rate')
   }
 
@@ -173,9 +177,10 @@ export function toFlightSetpoint(
           const reqM = obs.clearanceM ?? 14
           if (altAgl < obs.maxHeightM + 10 && distanceToNearestRing(p, [obs.ring]) * metresPerUnit < reqM) {
             const climbTarget = Math.min(maxAllowedAgl, obs.maxHeightM + 10)
-            const escapeVz = clamp((climbTarget - currentAlt) / dt, 0, envelope.maxClimbRateMs)
-            altAgl = clamp(currentAlt + escapeVz * dt, minAllowedAgl, maxAllowedAgl)
-            vz = (altAgl - currentAlt) / dt
+            const escapeVz = clamp((climbTarget - rawCurrentAlt) / dt, 0, envelope.maxClimbRateMs)
+            const lowerBound = Math.min(rawCurrentAlt, minAllowedAgl)
+            altAgl = clamp(rawCurrentAlt + escapeVz * dt, lowerBound, maxAllowedAgl)
+            vz = (altAgl - rawCurrentAlt) / dt
             if (!clampedBy.includes('airspace_climb_escape'))
               clampedBy.push('airspace_climb_escape')
           }
@@ -225,7 +230,8 @@ export function toFlightSetpoint(
   //    so the airframe never drops through its own rotor wash and slaps the herd.
   if (vz < -MAX_HOVER_DESCENT_MS - 1e-3 && length(rawVelMs) < 0.6) {
     vz = -MAX_HOVER_DESCENT_MS
-    altAgl = clamp(currentAlt + vz * dt, minAllowedAgl, maxAllowedAgl)
+    const lowerBound = Math.min(rawCurrentAlt, minAllowedAgl)
+    altAgl = clamp(rawCurrentAlt + vz * dt, lowerBound, maxAllowedAgl)
     clampedBy.push('bvi_descent_cap')
   }
 
