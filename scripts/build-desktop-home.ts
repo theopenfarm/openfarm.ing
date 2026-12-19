@@ -69,12 +69,20 @@ function formatKB(bytes: number): string {
 function resolveCraftMacosEntry(): string {
   if (process.env.CRAFT_MACOS_SRC)
     return pathToFileURL(resolve(root, process.env.CRAFT_MACOS_SRC)).href
+  const localCraft = join(homedir(), 'Code/Tools/craft-settlers-pantry-receipt-bootstrap/packages/macos/src/index.ts')
+  if (existsSync(localCraft) && process.env.OPENFARM_USE_PUBLISHED_CRAFT !== '1')
+    return pathToFileURL(localCraft).href
   try {
-    const desktop = Bun.resolveSync('@stacksjs/desktop-build/package.json', root)
-    return pathToFileURL(Bun.resolveSync('craft-native/macos', dirname(desktop))).href
+    return pathToFileURL(Bun.resolveSync('craft-native/macos', root)).href
   }
   catch {
-    return 'craft-native/macos'
+    try {
+      const desktop = Bun.resolveSync('@stacksjs/desktop-build/package.json', root)
+      return pathToFileURL(Bun.resolveSync('craft-native/macos', dirname(desktop))).href
+    }
+    catch {
+      return 'craft-native/macos'
+    }
   }
 }
 

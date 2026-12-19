@@ -251,6 +251,9 @@ function firstValue(envMap: Record<string, string>, keys?: string[]): string {
 }
 
 function configDir(): string {
+  const fromAgent = (process.env.STACKS_DESKTOP_DATA_DIR || '').trim()
+  if (fromAgent)
+    return fromAgent
   return join(homedir(), '.config', 'openfarming')
 }
 

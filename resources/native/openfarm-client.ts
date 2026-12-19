@@ -293,8 +293,12 @@ export async function syncLocalFarmProjects(forceRescan = false): Promise<{ stor
       if (local.source === 'saved' || local.token)
         byId.set(local.id, local)
     }
+    const prevActive = store.profiles.find(p => p.id === store.activeId)
     store.profiles = [...byId.values()]
-    if (!store.profiles.some(p => p.id === store.activeId))
+    if (
+      !store.profiles.some(p => p.id === store.activeId)
+      || (prevActive?.source === 'default' && snapshot.activeProfileId && byId.has(snapshot.activeProfileId))
+    )
       store.activeId = snapshot.activeProfileId || store.profiles[0]!.id
     saveStore(store)
   }
