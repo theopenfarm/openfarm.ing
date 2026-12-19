@@ -81,7 +81,7 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
             <a href="/api/account/gdpr-export" data-stx-no-router download class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
               {t:account.gdprExportBtn}
             </a>
-            <form method="post" action="/api/account/gdpr-erasure">
+            <form method="post" action="/api/account/gdpr-erasure" data-confirm="{t:account.gdprErasureConfirm}">
               <button type="submit" class="px-4 py-2.5 font-semibold text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px] cursor-pointer">{t:account.gdprErasureBtn}</button>
             </form>
             <form method="post" action="/api/auth/sign-out">
@@ -182,21 +182,21 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
           </div>
           <dl class="grid gap-4 sm:grid-cols-3 mt-4">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
-              <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Key Transparency Log</dt>
+              <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.keyTransparencyLabel}</dt>
               <dd class="ml-0 mt-1 font-semibold text-[0.98rem]">
-                {{ keyTransparency.epochCount }} epoch(s) · @if (keyTransparency.valid) Verified @else Equivocation Alert @endif
+                {{ keyTransparency.epochCount }} {t:account.keyTransparencyEpochs} · @if (keyTransparency.valid) {t:account.keyTransparencyVerified} @else {t:account.keyTransparencyAlert} @endif
               </dd>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
-              <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Merkle Audit Root</dt>
+              <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.merkleAuditLabel}</dt>
               <dd class="ml-0 mt-1 font-mono font-semibold text-[0.9rem]">
-                @if (accountMerkle) {{ accountMerkle.root.slice(0, 16) }} ({{ accountMerkle.leafCount }} leaves) @else Pending holding @endif
+                @if (accountMerkle) {{ accountMerkle.root.slice(0, 16) }} ({{ accountMerkle.leafCount }} {t:account.merkleAuditLeaves}) @else {t:account.merkleAuditPending} @endif
               </dd>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
-              <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">GDPR Consent &amp; Audit Integrity</dt>
+              <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.gdprIntegrityLabel}</dt>
               <dd class="ml-0 mt-1 font-semibold text-[0.98rem]">
-                @if (securityAuditChain.valid) Art. 7/15/17 Active &amp; Chain Valid @else Review Audit Chain @endif
+                @if (securityAuditChain.valid) {t:account.gdprIntegrityValid} @else {t:account.gdprIntegrityReview} @endif
               </dd>
             </div>
           </dl>
@@ -207,7 +207,7 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
             <div>
               <h2 class="m-0 text-[1.1rem]">{t:account.sessionTitle}</h2>
               <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
-                Hash chain: @if (securityAuditChain.valid) VERIFIED ({{ securityAuditChain.count }} entries) @else CHECK REQUIRED @endif
+                {t:account.hashChainLabel}: @if (securityAuditChain.valid) {t:account.hashChainVerified} ({{ securityAuditChain.count }} {t:account.hashChainEntries}) @else {t:account.hashChainCheckRequired} @endif
               </p>
             </div>
             <div class="flex flex-wrap gap-2">

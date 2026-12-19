@@ -165,6 +165,10 @@ onMount(() => {
 
 @layout('layouts/site')
 
+@push('head')
+  <link rel="preload" as="image" imagesrcset="/images/photos/orchard-frost-dawn-720.webp 720w, /images/photos/orchard-frost-dawn.webp 1344w" imagesizes="(min-width: 1024px) 520px, 100vw" type="image/webp" fetchpriority="high">
+@endpush
+
 @section('content')
 <section class="mx-auto pb-16 pt-7 px-5 sm:pt-12 md:pt-16 max-w-[1240px]" data-agronomy-lab="1" data-signed-in="{{ agroSignedIn ? '1' : '0' }}">
   <div class="grid gap-8 sm:gap-10 lg:gap-14 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
@@ -210,7 +214,7 @@ onMount(() => {
         <div class="grid gap-3.5 mt-4 text-[0.86rem]">
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.airTemp}</span>
-            <input type="number" inputmode="decimal" min="-30" max="55" :value="airTemp()" @input="setFinite(airTemp, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" min="-30" max="55" :value="airTemp()" @input="setFinite(airTemp, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.humidity}</span>

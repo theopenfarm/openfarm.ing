@@ -91,7 +91,7 @@ export function mountApiExplorer(): () => void {
     if (ke.key !== '/' || ke.ctrlKey || ke.metaKey || ke.altKey || !searchInput)
       return
     const active = document.activeElement
-    if (active && /^(?:INPUT|TEXTAREA|SELECT)$/.test(active.tagName))
+    if (active && (/^(?:INPUT|TEXTAREA|SELECT)$/.test(active.tagName) || (active as HTMLElement).isContentEditable))
       return
     ke.preventDefault()
     searchInput.focus()
@@ -110,6 +110,8 @@ export function mountApiExplorer(): () => void {
     })
   }
 
+  const copyTimers = new Map<HTMLButtonElement, ReturnType<typeof setTimeout>>()
+
   for (const btn of copyBtns) {
     on(btn, 'click', async () => {
       const method = btn.dataset.method ?? 'GET'
@@ -120,17 +122,25 @@ export function mountApiExplorer(): () => void {
         if (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function')
           return
         await navigator.clipboard.writeText(snippet)
+        const prev = copyTimers.get(btn)
+        if (prev !== undefined)
+          clearTimeout(prev)
         const original = btn.dataset.labelCopy ?? btn.textContent ?? 'Copy curl'
         btn.textContent = btn.dataset.labelCopied ?? 'Copied'
-        setTimeout(() => {
+        const timer = setTimeout(() => {
           btn.textContent = original
+          copyTimers.delete(btn)
         }, 1600)
+        copyTimers.set(btn, timer)
       }
       catch {}
     })
   }
 
   return () => {
+    for (const timer of copyTimers.values())
+      clearTimeout(timer)
+    copyTimers.clear()
     for (const fn of cleanups)
       fn()
   }

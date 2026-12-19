@@ -355,15 +355,24 @@ const billing = farmer
                 @foreach (contractorTickets as tk)
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2">
                     <span><strong>{{ tk.ticketId }}</strong> · {{ tk.contractorName }} ({{ tk.fieldName }})</span>
-                    <div class="flex gap-2 items-center telemetry">
+                    <div class="flex flex-wrap gap-2 items-center telemetry">
                       <span>{{ tk.status === 'completed' ? 'Payable' : 'Quote' }} EUR {{ tk.status === 'completed' ? tk.totalEur : tk.quotedEur }} · {{ tk.status }}</span>
                       @if (tk.status === 'dispatched')
                         <form method="POST" action="/api/fleet/contractor-tickets/complete" class="flex flex-wrap gap-2 items-end">
                           <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                           <input type="hidden" name="ticket_id" value="{{ tk.ticketId }}">
-                          <label>Measured ha <input type="number" inputmode="decimal" name="actual_hectares" min="0" step="any" required></label>
-                          <label>Geofence <select name="geofence_verified" required><option value="">Select</option><option value="yes">Verified</option><option value="no">Failed</option></select></label>
-                          <label>Wind <select name="wind_compliant" required><option value="">Select</option><option value="yes">Compliant</option><option value="no">Failed</option></select></label>
+                          <label class="grid gap-1 text-[0.76rem]">
+                            <span class="flight-label">Measured ha</span>
+                            <input type="number" inputmode="decimal" name="actual_hectares" min="0" step="any" required class="flight-input">
+                          </label>
+                          <label class="grid gap-1 text-[0.76rem]">
+                            <span class="flight-label">Geofence</span>
+                            <select name="geofence_verified" required class="flight-input"><option value="">Select</option><option value="yes">Verified</option><option value="no">Failed</option></select>
+                          </label>
+                          <label class="grid gap-1 text-[0.76rem]">
+                            <span class="flight-label">Wind</span>
+                            <select name="wind_compliant" required class="flight-input"><option value="">Select</option><option value="yes">Compliant</option><option value="no">Failed</option></select>
+                          </label>
                           <button type="submit" class="capability-button">Record outcome</button>
                         </form>
                       @endif

@@ -1011,6 +1011,11 @@ footer {
     break-inside: auto;
   }
 
+  .console-table-wrap {
+    overflow: visible !important;
+    background: none !important;
+  }
+
   @page {
     size: A4 portrait;
     margin: 14mm;
@@ -1410,13 +1415,15 @@ html.dark .tech-diagram .td-label-muted {
   box-shadow: var(--shadow);
   cursor: pointer;
   opacity: 0;
+  visibility: hidden;
   transform: translateY(10px);
   pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.2s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
 .scroll-top-btn.is-visible {
   opacity: 1;
+  visibility: visible;
   transform: translateY(0);
   pointer-events: auto;
 }

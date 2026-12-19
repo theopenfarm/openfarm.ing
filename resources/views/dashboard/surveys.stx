@@ -198,7 +198,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
           <p :if="selection() && !listBusy() && !listError() && !receipts().length" role="status" class="mt-4 text-sm">{t:surveysConsole.emptyList}</p>
           <div :if="receipts().length" class="mt-5">
             <h2 class="console-panel-title">{t:surveysConsole.receiptsTitle}</h2>
-            <div class="overflow-x-auto">
+            <div class="console-table-wrap">
               <table class="mt-2 w-full text-sm console-table">
                 <thead><tr><th scope="col" class="text-left">{t:surveysConsole.colImported}</th><th scope="col" class="text-left">{t:surveysConsole.colOutcome}</th><th scope="col" class="text-right">{t:surveysConsole.colEvidence}</th></tr></thead>
                 <tbody>
@@ -221,17 +221,17 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
           <h2 id="survey-review-title" class="console-panel-title">{t:surveysConsole.reviewTitle}</h2>
           <p class="mt-2 text-sm">{{ statusLabel(evidence()?.status) }} · {{ surveyImportDate(evidence()?.createdAt ?? '') }}</p>
           <dl class="grid gap-4 grid-cols-2 lg:grid-cols-4 mt-5 text-sm">
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Declared area</dt><dd class="mt-1 font-semibold telemetry">{{ area(evidence()?.summary.fieldAreaM2) }} m²</dd></div>
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Observed area</dt><dd class="mt-1 font-semibold telemetry" data-survey-observed>{{ area(evidence()?.summary.observedAreaM2) }} m²</dd></div>
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Unobserved area</dt><dd class="mt-1 font-semibold telemetry" data-survey-unobserved>{{ area((evidence()?.summary.fieldAreaM2 ?? 0) - (evidence()?.summary.observedAreaM2 ?? 0)) }} m²</dd></div>
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Captures</dt><dd class="mt-1 font-semibold telemetry">{{ evidence()?.summary.captures }}</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.declaredArea}</dt><dd class="mt-1 font-semibold telemetry">{{ area(evidence()?.summary.fieldAreaM2) }} m²</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.observedArea}</dt><dd class="mt-1 font-semibold telemetry" data-survey-observed>{{ area(evidence()?.summary.observedAreaM2) }} m²</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.unobservedArea}</dt><dd class="mt-1 font-semibold telemetry" data-survey-unobserved>{{ area((evidence()?.summary.fieldAreaM2 ?? 0) - (evidence()?.summary.observedAreaM2 ?? 0)) }} m²</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.captures}</dt><dd class="mt-1 font-semibold telemetry">{{ evidence()?.summary.captures }}</dd></div>
           </dl>
           <details class="mt-5 text-sm">
-            <summary class="font-medium">Source identities</summary>
+            <summary class="font-medium">{t:surveysConsole.sourceIdentities}</summary>
             <dl class="grid gap-2 mt-3 break-all">
-              <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Attempt SHA-256</dt><dd class="telemetry" data-survey-digest>{{ evidence()?.attemptSha256 }}</dd></div>
-              <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Declaration SHA-256</dt><dd class="telemetry">{{ evidence()?.sourceSha256 }}</dd></div>
-              <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">Verifier SHA-256</dt><dd class="telemetry">{{ evidence()?.verifierSha256 }}</dd></div>
+              <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.attemptSha256}</dt><dd class="telemetry" data-survey-digest>{{ evidence()?.attemptSha256 }}</dd></div>
+              <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.declarationSha256}</dt><dd class="telemetry">{{ evidence()?.sourceSha256 }}</dd></div>
+              <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.verifierSha256}</dt><dd class="telemetry">{{ evidence()?.verifierSha256 }}</dd></div>
             </dl>
           </details>
           <h3 class="mt-6 font-semibold text-sm">{t:surveysConsole.originalFiles}</h3>
@@ -240,7 +240,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
             <input name="survey_file_filter" type="search" :value="fileSearch()" class="flight-input" @input="fileSearch.set(surveyControlValue($event))">
           </label>
           <p class="mt-2 text-sm telemetry" aria-live="polite">{{ visibleFiles().length }} / {{ evidence()?.files.length }}</p>
-          <div :if="visibleFiles().length" class="overflow-x-auto">
+          <div :if="visibleFiles().length" class="console-table-wrap">
             <table class="mt-2 w-full text-sm table-fixed console-table">
               <thead><tr><th scope="col" class="w-3/4 text-left">{t:surveysConsole.colDownload}</th><th scope="col" class="w-1/4 text-right">{t:surveysConsole.colSize}</th></tr></thead>
               <tbody>

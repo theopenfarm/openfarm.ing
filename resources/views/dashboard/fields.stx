@@ -143,11 +143,11 @@ const bannerErr = reqUrl.includes('e=geo')
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>Latitude (WGS84)</span>
-                  <input type="number" inputmode="decimal" step="0.0001" min="-90" max="90" name="latitude" placeholder="48.6210" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                  <input type="number" step="0.0001" min="-90" max="90" name="latitude" placeholder="48.6210" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>Longitude (WGS84)</span>
-                  <input type="number" inputmode="decimal" step="0.0001" min="-180" max="180" name="longitude" placeholder="12.1840" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                  <input type="number" step="0.0001" min="-180" max="180" name="longitude" placeholder="12.1840" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                 </label>
               </div>
               <button type="submit" class="w-fit btn btn-primary">Create field</button>
@@ -329,15 +329,21 @@ const bannerErr = reqUrl.includes('e=geo')
   </section>
 @elseif (farmer)
   <section class="mx-auto px-4 py-12 max-w-[700px]">
-    <h1>Register your holding first</h1>
-    <p class="mt-2 text-[var(--text-2)]">Complete holding onboarding on your dashboard before adding fields, GeoJSON parcels, or herds.</p>
-    <a href="/dashboard" class="inline-block mt-4 btn btn-primary">Go to dashboard</a>
+    <h1>{t:dashboard.registerHoldingFirstTitle}</h1>
+    <p class="mt-2 text-[var(--text-2)]">{t:fieldsConsole.noHoldingBody}</p>
+    <a href="/dashboard" class="inline-block mt-4 btn btn-primary">{t:dashboard.goToDashboard}</a>
   </section>
 @else
-  <section class="mx-auto px-4 py-12 max-w-[700px]">
-    <h1>Sign in required</h1>
-    <p class="mt-2 text-[var(--text-2)]">Sign in to manage fields, parcel imports, and herds for your holding.</p>
-    <a href="/login" class="inline-block mt-4 btn btn-primary">Sign in</a>
+  <section class="mx-auto pb-24 pt-14 px-5 md:pt-20 max-w-[1240px]">
+    <div class="max-w-[46ch]">
+      <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:dashboard.eyebrow}</p>
+      <h1 class="mt-4 leading-[1.07] text-[2.1rem] sm:text-[2.5rem]">{t:account.signedOutTitle}</h1>
+      <p class="mt-5 leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:account.signedOutBody}</p>
+      <div class="flex flex-wrap gap-3 mt-8">
+        <a href="/login" class="btn btn-primary">{t:auth.signIn}</a>
+        <a href="/register" class="btn btn-ghost">{t:auth.signUp}</a>
+      </div>
+    </div>
   </section>
 @endif
 

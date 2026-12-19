@@ -183,7 +183,7 @@ onDestroy(() => {
   {{-- Comparison Delta Table --}}
   <section class="mt-6 p-4 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
     <h2 class="text-[1.05rem]">{t:herdingPlayground.compareDeltaTitle}</h2>
-    <div class="overflow-x-auto mt-3">
+    <div class="mt-3 console-table-wrap">
       <table class="w-full text-[0.86rem] text-left border-collapse telemetry">
         <thead>
           <tr class="text-[var(--text-3)] border-[var(--line)] border-b">

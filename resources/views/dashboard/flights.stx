@@ -150,7 +150,7 @@ const flErr = flUrl.includes('e=approval')
                   <li class="console-task">
                     <div class="flex gap-3 items-baseline justify-between">
                       <p class="console-row-title">{{ flight.field }}</p>
-                      <form method="POST" action="/api/dashboard/flight-cancel" data-confirm="Cancel this scheduled flight over {{ flight.field }}?">
+                      <form method="POST" action="/api/dashboard/flight-cancel" data-confirm="{t:flights.confirmCancel} ({{ flight.field }})">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="flight_id" value="{{ flight.id }}">
                         <button type="submit" class="capability-button capability-button-off">{t:flights.cancel}</button>

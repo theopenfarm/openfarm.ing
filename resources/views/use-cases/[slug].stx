@@ -46,11 +46,11 @@ const slugPhotos = {
 }
 
 const segmentPhotos = {
-  arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial.webp', srcset: '/images/photos/field-aerial-720.webp 720w, /images/photos/field-aerial.webp 1600w', alt: '{t:photos.arableAlt}', width: 1600, height: 1200 },
-  permanent: { src: '/images/photos/vineyard-aerial.jpg', webp: '/images/photos/vineyard-aerial.webp', srcset: '/images/photos/vineyard-aerial-720.webp 720w, /images/photos/vineyard-aerial.webp 1600w', alt: '{t:photos.permanentAlt}', width: 1600, height: 611 },
-  protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', srcset: '/images/photos/farm-patchwork-720.webp 720w, /images/photos/farm-patchwork.webp 1600w', alt: '{t:photos.protectedAlt}', width: 1600, height: 1199 },
-  livestock: { src: '/images/photos/grassland-aerial.jpg', webp: '/images/photos/grassland-aerial.webp', srcset: '/images/photos/grassland-aerial-720.webp 720w, /images/photos/grassland-aerial.webp 1600w', alt: '{t:photos.livestockAlt}', width: 1600, height: 1066 },
-  operator: { src: '/images/photos/drone-over-wheat.jpg', webp: '/images/photos/drone-over-wheat.webp', srcset: '/images/photos/drone-over-wheat-720.webp 720w, /images/photos/drone-over-wheat.webp 1600w', alt: '{t:photos.operatorAlt}', width: 1600, height: 1066 },
+  arable: { src: '/images/photos/field-aerial.jpg', webp: '/images/photos/field-aerial.webp', srcset: '/images/photos/field-aerial-720.webp 720w, /images/photos/field-aerial.webp 800w', alt: '{t:photos.arableAlt}', width: 800, height: 600 },
+  permanent: { src: '/images/photos/vineyard-aerial.jpg', webp: '/images/photos/vineyard-aerial.webp', srcset: '/images/photos/vineyard-aerial-720.webp 720w, /images/photos/vineyard-aerial.webp 800w', alt: '{t:photos.permanentAlt}', width: 800, height: 306 },
+  protected: { src: '/images/photos/farm-patchwork.jpg', webp: '/images/photos/farm-patchwork.webp', srcset: '/images/photos/farm-patchwork-720.webp 720w, /images/photos/farm-patchwork.webp 800w', alt: '{t:photos.protectedAlt}', width: 800, height: 600 },
+  livestock: { src: '/images/photos/grassland-aerial.jpg', webp: '/images/photos/grassland-aerial.webp', srcset: '/images/photos/grassland-aerial-720.webp 720w, /images/photos/grassland-aerial.webp 800w', alt: '{t:photos.livestockAlt}', width: 800, height: 533 },
+  operator: { src: '/images/photos/drone-over-wheat.jpg', webp: '/images/photos/drone-over-wheat.webp', srcset: '/images/photos/drone-over-wheat-720.webp 720w, /images/photos/drone-over-wheat.webp 800w', alt: '{t:photos.operatorAlt}', width: 800, height: 533 },
 }
 const photo = useCase ? (slugPhotos[useCase.slug] || segmentPhotos[useCase.segment]) : null
 
@@ -72,7 +72,7 @@ const breadcrumbJson = useCase
 @push('head')
   @if (photo)
     @if (photo.webp)
-      <link rel="preload" as="image" href="{{ photo.webp }}" type="image/webp" fetchpriority="high">
+      <link rel="preload" as="image" imagesrcset="{{ photo.srcset }}" imagesizes="(min-width: 1024px) 580px, 100vw" type="image/webp" fetchpriority="high">
     @else
       <link rel="preload" as="image" href="{{ photo.src }}" fetchpriority="high">
     @endif

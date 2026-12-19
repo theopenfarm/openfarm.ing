@@ -175,6 +175,8 @@ const secErr = errParam === 'mode'
 </script>
 
 <script client>
+import { readSecurityStreamFarmId } from '../../functions/console-helpers'
+
 const liveStreamStatus = state('Connecting live SSE...')
 const liveStreamAlert = state('')
 const bootstrapBusy = state(false)
@@ -277,13 +279,14 @@ async function copyBootstrapToken() {
 }
 
 onMount(() => {
+  const streamFarmId = readSecurityStreamFarmId()
+  if (!streamFarmId)
+    return
   if (typeof EventSource === 'undefined') {
     liveStreamStatus.set('Live stream unavailable in this browser')
     return
   }
-  const params = new URLSearchParams(typeof location !== 'undefined' ? location.search : '')
-  const farmParam = params.get('farm')
-  const streamUrl = farmParam ? `/api/stream/holding?farm=${encodeURIComponent(farmParam)}` : '/api/stream/holding'
+  const streamUrl = `/api/stream/holding?farm=${encodeURIComponent(streamFarmId)}`
   const source = new EventSource(streamUrl)
   source.onopen = () => {
     liveStreamStatus.set('Live SSE connected')
@@ -309,7 +312,7 @@ onMount(() => {
 @section('content')
 
 @if (farmer && farm && overview)
-  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+  <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console" data-security-stream-farm="{{ farm.id }}">
     <div class="console-shell">
       @include('dashboard-rail.stx')
 
@@ -332,7 +335,7 @@ onMount(() => {
                 4h Feuerwehr pass
               </button>
             </form>
-            <form method="POST" action="/api/emergency/halt" class="flex gap-2 items-center" data-confirm="Confirm Emergency Fleet Halt? This immediately aborts all active herding moves, cancels scheduled flights, and pauses automated capabilities.">
+            <form method="POST" action="/api/emergency/halt" class="flex gap-2 items-center" data-confirm="{t:securityConsole.confirmEmergencyHalt}">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="reason" value="Farmer issued Fleet Emergency Halt from Security Console.">
               <button type="submit" class="px-3.5 py-2 font-semibold text-[0.82rem] text-white bg-[#991b1b] hover:bg-[#7f1d1d] border-0 btn">
@@ -451,7 +454,7 @@ onMount(() => {
                   <form method="POST" action="/api/security/incidents/{{ incident.id }}/legal-hold" class="flex flex-wrap gap-2 items-center">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="legal_hold" value="{{ incident.legalHold ? 'false' : 'true' }}">
-                    <input type="text" name="case_ref" value="{{ incident.legalHoldCaseRef }}" placeholder="Police / insurer ref" aria-label="Police or insurer case reference for incident {{ incident.id }}" class="text-[0.8rem] flight-input">
+                    <input type="text" name="case_ref" value="{{ incident.legalHoldCaseRef }}" placeholder="Police / insurer ref" aria-label="{t:securityConsole.caseRefAriaPrefix} #{{ incident.id }}" class="text-[0.8rem] flight-input">
                     <button type="submit" class="capability-button">
                       {{ incident.legalHold ? 'Release legal hold' : 'Freeze evidence (Legal Hold)' }}
                     </button>
@@ -584,7 +587,7 @@ onMount(() => {
                       <td>{{ pass.gateScope }}</td>
                       <td class="telemetry">{{ pass.validUntil }}</td>
                       <td>
-                        <form method="POST" action="/api/security/passes/{{ pass.id }}/revoke">
+                        <form method="POST" action="/api/security/passes/{{ pass.id }}/revoke" data-confirm="{t:securityConsole.confirmRevokePass}">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <button type="submit" class="capability-button capability-button-off">Revoke</button>
                         </form>
@@ -643,7 +646,7 @@ onMount(() => {
             </label>
             <label class="flight-field">
               <span class="flight-label">Control-room HTTPS webhook</span>
-              <input type="url" name="control_room_webhook_url" class="flight-input" value="{{ overview.permit.controlRoomWebhookUrl }}" placeholder="https://nsl.example.de/alerts">
+              <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="control_room_webhook_url" class="flight-input" value="{{ overview.permit.controlRoomWebhookUrl }}" placeholder="https://nsl.example.de/alerts">
             </label>
             <button type="submit" class="flight-submit">Save compliance</button>
           </form>
@@ -759,7 +762,7 @@ onMount(() => {
                   <p class="m-0 font-semibold text-[0.88rem]">{{ ks.label }}</p>
                   <p class="m-0 text-[0.78rem] text-[var(--text-3)] telemetry">{{ ks.key }} · @if (ks.state.enabled) ENABLED @else PAUSED ({{ ks.state.reason }}) @endif</p>
                 </div>
-                <form method="POST" action="/api/security/kill-switches">
+                <form method="POST" action="/api/security/kill-switches" data-confirm="{t:securityConsole.confirmToggleKillSwitch}">
                   <input type="hidden" name="farm_id" value="{{ farm.id }}">
                   <input type="hidden" name="feature_key" value="{{ ks.key }}">
                   <input type="hidden" name="enabled" value="{{ ks.state.enabled ? 'false' : 'true' }}">
@@ -925,7 +928,7 @@ onMount(() => {
               class="capability-button"
               @click="runWaveSecurityOp('/api/security/chaos-drill?farm={{ farm.id }}', { scenario: 'gnss_spoofing_failover', dryRun: true }, 'Deterministic chaos readiness drill completed.')"
             >
-              Run Wave 18 chaos drill
+              {t:securityConsole.runGnssFailoverDrill}
             </button>
           </div>
           <p :if="opsActionMsg()" role="status" class="mt-3 console-banner">{{ opsActionMsg() }}</p>

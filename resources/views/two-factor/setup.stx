@@ -8,11 +8,16 @@ if (typeof setResponseHeader === 'function') {
   setResponseHeader('Pragma', 'no-cache')
 }
 
+const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const localePrefixMatch = /^\/(de|nl)(?:\/|$)/.exec((() => {
+  try { return new URL(reqUrl || '/two-factor/setup', 'https://openfarm.ing').pathname }
+  catch { return '/two-factor/setup' }
+})())
+const localePrefix = localePrefixMatch ? `/${localePrefixMatch[1]}` : ''
+
 const farmer = await session.currentUser()
 if (!farmer?.id && typeof redirect === 'function')
-  redirect('/login?next=/two-factor/setup')
-
-const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+  redirect(`${localePrefix}/login?next=${encodeURIComponent(`${localePrefix}/two-factor/setup`)}`)
 const query = (() => {
   try {
     return new URL(reqUrl || '/two-factor/setup', 'https://openfarm.ing').searchParams
@@ -96,7 +101,12 @@ const pageNoIndex = true
     </p>
   @endif
 
-  @if (tfaEnabled)
+  @if (!farmer?.id)
+    <div class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+      <p class="text-[0.92rem] text-[var(--text-2)]">{t:auth.signInLede}</p>
+      <a href="{{ localePrefix }}/login?next={{ encodeURIComponent(localePrefix + '/two-factor/setup') }}" class="mt-4 btn btn-primary">{t:auth.signIn}</a>
+    </div>
+  @elseif (tfaEnabled)
     <div class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       <span class="chip">{t:twoFactorSetup.activeChip}</span>
       <h2 class="mt-3 text-[1.2rem]">{t:twoFactorSetup.enabledHeading}</h2>
@@ -143,7 +153,7 @@ const pageNoIndex = true
         @if (setupQrDataUri)
           <img src="{{ setupQrDataUri }}" alt="{t:twoFactorSetup.qrAlt}" width="200" height="200" decoding="async" class="h-[200px] w-[200px]">
         @else
-          <p class="text-[0.82rem] text-[var(--text-3)] text-center">{t:twoFactorSetup.qrUnavailable}</p>
+          <p class="text-[#3b4436] text-[0.82rem] text-center">{t:twoFactorSetup.qrUnavailable}</p>
         @endif
       </div>
 

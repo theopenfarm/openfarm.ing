@@ -260,6 +260,14 @@ export function mountHerdingPlayground(): () => void {
     scoreQuietness: i18nDs.scoreQuietness || 'Quietness',
     scoreCalmness: i18nDs.scoreCalmness || 'Calmness',
     scoreWalkPace: i18nDs.scoreWalkPace || 'Walk pace',
+    robustnessArrived: i18nDs.robustnessArrived || 'arrived',
+    robustnessAvg: i18nDs.robustnessAvg || 'avg',
+    robustnessMin: i18nDs.robustnessMin || 'min',
+    robustnessWorstStandoff: i18nDs.robustnessWorstStandoff || 'worst standoff',
+    robustnessWorstSpl: i18nDs.robustnessWorstSpl || 'worst SPL',
+    robustnessRoadTrespasses: i18nDs.robustnessRoadTrespasses || 'road trespasses',
+    robustnessUnavailable: i18nDs.robustnessUnavailable || 'Unavailable right now.',
+    certPopupBlocked: i18nDs.certPopupBlocked || 'Allow pop-ups in your browser to open the printable TierSchG compliance certificate.',
   }
 
   const duration = Number(svg.dataset.duration) || decoded.durationSeconds || 24
@@ -958,13 +966,13 @@ export function mountHerdingPlayground(): () => void {
       .then((data) => {
         if (controller.signal.aborted || !robustnessOut)
           return
-        robustnessOut.textContent = `${data.arrivedCount ?? 0} / ${data.trials ?? 6} arrived · avg ${data.avgStockmanshipScore ?? 0}/100 (min ${data.minStockmanshipScore ?? 0}) · worst standoff ${data.worstClosestM ?? 0} m · worst SPL ${data.worstPeakSplDb ?? 0} dB(A) · road trespasses ${data.roadTrespasses ?? 0}`
+        robustnessOut.textContent = `${data.arrivedCount ?? 0} / ${data.trials ?? 6} ${L.robustnessArrived} · ${L.robustnessAvg} ${data.avgStockmanshipScore ?? 0}/100 (${L.robustnessMin} ${data.minStockmanshipScore ?? 0}) · ${L.robustnessWorstStandoff} ${data.worstClosestM ?? 0} m · ${L.robustnessWorstSpl} ${data.worstPeakSplDb ?? 0} dB(A) · ${L.robustnessRoadTrespasses} ${data.roadTrespasses ?? 0}`
       })
       .catch((err) => {
         if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError')
           return
         if (robustnessOut)
-          robustnessOut.textContent = 'Unavailable right now.'
+          robustnessOut.textContent = L.robustnessUnavailable
       })
       .finally(() => {
         if (robustnessController === controller) {
@@ -1009,7 +1017,7 @@ export function mountHerdingPlayground(): () => void {
         win.print()
       }
       else if (inspectorEl) {
-        inspectorEl.textContent = 'Allow pop-ups in your browser to open the printable TierSchG compliance certificate.'
+        inspectorEl.textContent = L.certPopupBlocked
       }
     }
     catch {}
@@ -1101,6 +1109,14 @@ export function mountHerdingPlayground(): () => void {
 
   // One-click high-res PNG snapshot of the current map frame.
   on(pngBtn, 'click', () => {
+    if (!pngBtn || pngBtn.disabled)
+      return
+    pngBtn.disabled = true
+    pngBtn.setAttribute('aria-busy', 'true')
+    const finishPng = () => {
+      pngBtn.disabled = false
+      pngBtn.removeAttribute('aria-busy')
+    }
     try {
       const slug = deck.dataset.herdSlug || 'scenario'
       const seed = deck.dataset.herdSeed || 'default'
@@ -1109,7 +1125,10 @@ export function mountHerdingPlayground(): () => void {
       clone.setAttribute('height', '1200')
       const srcEls = svg.querySelectorAll('*')
       const dstEls = clone.querySelectorAll('*')
+      const skipTags = new Set(['defs', 'clipPath', 'linearGradient', 'radialGradient', 'stop', 'title', 'desc'])
       for (let i = 0; i < srcEls.length && i < dstEls.length; i++) {
+        if (skipTags.has(srcEls[i]!.tagName))
+          continue
         const cs = window.getComputedStyle(srcEls[i]!)
         const dst = dstEls[i] as SVGElement
         if (cs.fill)
@@ -1129,7 +1148,12 @@ export function mountHerdingPlayground(): () => void {
         if (cs.fontWeight)
           dst.style.fontWeight = cs.fontWeight
       }
-      const bg = window.getComputedStyle(deck).backgroundColor || '#f5f6f1'
+      const rootStyle = window.getComputedStyle(document.documentElement)
+      const mapBg = rootStyle.getPropertyValue('--map-bg').trim()
+      const isDark = document.documentElement.classList.contains('dark')
+      const fallbackBg = mapBg || (isDark ? '#101610' : '#f5f6f1')
+      const deckBg = window.getComputedStyle(deck).backgroundColor
+      const bg = deckBg && deckBg !== 'rgba(0, 0, 0, 0)' && deckBg !== 'transparent' ? deckBg : fallbackBg
       const serialized = new XMLSerializer().serializeToString(clone)
       const svgBlob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' })
       const svgUrl = URL.createObjectURL(svgBlob)
@@ -1140,28 +1164,37 @@ export function mountHerdingPlayground(): () => void {
         canvas.height = 1200
         const ctx2d = canvas.getContext('2d')
         if (ctx2d) {
-          ctx2d.fillStyle = bg === 'rgba(0, 0, 0, 0)' ? '#f5f6f1' : bg
+          ctx2d.fillStyle = bg
           ctx2d.fillRect(0, 0, 1200, 1200)
           ctx2d.drawImage(img, 0, 0, 1200, 1200)
           canvas.toBlob((blob) => {
-            if (!blob)
-              return
-            const pngUrl = URL.createObjectURL(blob)
-            const a = document.createElement('a')
-            a.href = pngUrl
-            a.download = `openfarming-herding-${slug}-seed-${seed}.png`
-            document.body.appendChild(a)
-            a.click()
-            a.remove()
-            window.setTimeout(() => URL.revokeObjectURL(pngUrl), 1000)
+            if (blob) {
+              const pngUrl = URL.createObjectURL(blob)
+              const a = document.createElement('a')
+              a.href = pngUrl
+              a.download = `openfarming-herding-${slug}-seed-${seed}.png`
+              document.body.appendChild(a)
+              a.click()
+              a.remove()
+              window.setTimeout(() => URL.revokeObjectURL(pngUrl), 1000)
+            }
+            finishPng()
           }, 'image/png')
+        }
+        else {
+          finishPng()
         }
         URL.revokeObjectURL(svgUrl)
       }
-      img.onerror = () => URL.revokeObjectURL(svgUrl)
+      img.onerror = () => {
+        URL.revokeObjectURL(svgUrl)
+        finishPng()
+      }
       img.src = svgUrl
     }
-    catch {}
+    catch {
+      finishPng()
+    }
   })
 
   // Interactive Animal Inspector: click any animal circle on the SVG map

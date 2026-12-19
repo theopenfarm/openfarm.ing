@@ -79,6 +79,10 @@
   white-space: nowrap;
 }
 
+button.console-chip {
+  cursor: pointer;
+}
+
 .console-chip-link { color: var(--accent); }
 .console-dot { width: 0.5rem; height: 0.5rem; background: var(--accent); border-radius: 50%; }
 
@@ -145,6 +149,17 @@
     linear-gradient(to left, var(--panel) 30%, transparent) right center,
     radial-gradient(farthest-side at 0 50%, rgb(16 22 13 / 0.14), transparent) left center,
     radial-gradient(farthest-side at 100% 50%, rgb(16 22 13 / 0.14), transparent) right center;
+  background-repeat: no-repeat;
+  background-size: 28px 100%, 28px 100%, 10px 100%, 10px 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+
+.dark .console-table-wrap {
+  background:
+    linear-gradient(to right, var(--panel) 30%, transparent) left center,
+    linear-gradient(to left, var(--panel) 30%, transparent) right center,
+    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 0.65), transparent) left center,
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 0.65), transparent) right center;
   background-repeat: no-repeat;
   background-size: 28px 100%, 28px 100%, 10px 100%, 10px 100%;
   background-attachment: local, local, scroll, scroll;
@@ -388,6 +403,10 @@
 }
 
 .capability-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
   padding: 0.4rem 0.7rem;
   font-size: 0.82rem;
   font-weight: 600;
@@ -396,6 +415,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-sm);
   cursor: pointer;
+  text-decoration: none;
 }
 
 .capability-button:hover { color: var(--text); border-color: var(--text-3); }
@@ -420,6 +440,10 @@
 }
 
 .flight-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   padding: 0.55rem 1rem;
   font-size: 0.88rem;
   font-weight: 600;
@@ -428,6 +452,7 @@
   border: 0;
   border-radius: var(--r-sm);
   cursor: pointer;
+  text-decoration: none;
 }
 
 .flight-submit:hover { background: var(--accent-2); }

@@ -30,12 +30,12 @@ else if (typeof setResponseHeader === 'function') {
 
 const pageMeta = run
   ? herdingI18n.localizedPageMeta(activeLocale, run.world.name, run.world.brief)
-  : { title: 'Scenario not found - Open Farming', description: 'That herding scenario does not exist.' }
+  : { title: '{t:herdingPlayground.scenarioNotFoundTitle} - Open Farming', description: '{t:herdingPlayground.scenarioNotFoundDesc}' }
 const title = pageMeta.title
 const description = pageMeta.description
 const activeNav = 'playground'
 const pagePath = `/playground/herding/${slug}`
-const pageNoIndex = !run || Boolean(run.randomized)
+const pageNoIndex = !run || Boolean(run.randomized || run.lab.customized)
 // The playground has no card of its own, so it borrows the capability's: same
 // subject, and `buddy og:generate` walks the catalog rather than every route,
 // so an invented slug here would unfurl as a broken image everywhere the link

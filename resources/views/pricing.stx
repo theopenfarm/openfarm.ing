@@ -105,7 +105,7 @@ const pricingSchemaJson = JSON.stringify([
 @layout('layouts/site')
 
 @push('head')
-  <link rel="preload" as="image" href="/images/photos/dock-field-sunrise.webp" type="image/webp" fetchpriority="high">
+  <link rel="preload" as="image" imagesrcset="/images/photos/dock-field-sunrise-720.webp 720w, /images/photos/dock-field-sunrise.webp 1344w" imagesizes="(min-width: 1024px) 580px, 100vw" type="image/webp" fetchpriority="high">
   <script type="application/ld+json">{!! pricingSchemaJson !!}</script>
 @endpush
 

@@ -99,12 +99,12 @@ const treatedShare = data?.totals?.hectares
           <div class="flex flex-wrap gap-2 items-center">
             @if (holdings.length > 1)
               <form method="GET" action="/{t:og.localePrefix}dashboard" class="flex gap-1.5 items-center">
-                <select name="farm" aria-label="Select holding" class="text-[0.8rem] flight-input">
+                <select name="farm" aria-label="{t:dashboard.selectHoldingAria}" class="text-[0.8rem] flight-input">
                   @foreach (holdings as h)
                     <option value="{{ h.id }}" @if (selectedFarm && h.id === selectedFarm.id) selected @endif>{{ h.name }}</option>
                   @endforeach
                 </select>
-                <button type="submit" class="console-chip console-chip-link">Switch</button>
+                <button type="submit" class="console-chip console-chip-link">{t:dashboard.switchHoldingBtn}</button>
               </form>
             @endif
             @if (securityOverview && selectedFarm)

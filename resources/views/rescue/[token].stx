@@ -2,6 +2,11 @@
 const nodePath = require('node:path')
 const kitz = await import(nodePath.join(process.cwd(), 'app/Support/wildlife/kitzrettung.ts'))
 
+if (typeof setResponseHeader === 'function') {
+  setResponseHeader('Cache-Control', 'private, no-store')
+  setResponseHeader('Referrer-Policy', 'no-referrer')
+}
+
 const rawToken = String((typeof params === 'object' && params && params.token) || '').trim()
 const verified = kitz.verifyKitzrettungToken(rawToken)
 const sessionData = verified.valid ? verified.session : null

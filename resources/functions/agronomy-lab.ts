@@ -362,7 +362,7 @@ const COPY: Record<AgronomyLocale, CardCopy> = {
     compactionPressurePrefix: 'Max. CTIS-bandenspanning',
     flood: 'SCS-CN overstromingshydrologie',
     floodRunoffPrefix: 'Afvoervolume',
-    floodEvacPrefix: 'uiterwaard-veeevakuatie:',
+    floodEvacPrefix: 'uiterwaard-vee-evacuatie:',
     required: 'Vereist',
     clear: 'Vrij',
     agriPv: 'Agri-PV & EEG §51 sturing',
@@ -791,7 +791,7 @@ export function downloadAgronomyJson(payload: Record<string, unknown> | null): v
   document.body.appendChild(link)
   link.click()
   link.remove()
-  URL.revokeObjectURL(href)
+  setTimeout(() => URL.revokeObjectURL(href), 1000)
 }
 
 export async function copyAgronomyShareUrl(inputs: Omit<AgronomyInputs, 'includeBriefing'>): Promise<boolean> {

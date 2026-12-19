@@ -11,10 +11,10 @@ const pagePath = '/how-it-works'
 
 const report = await catalog.fieldReport()
 
-const stageScan = report ? fieldmap.renderFieldMap(report, { title: 'The field boundary and the tramline corridors the sprayer runs on', showDetections: false, showZones: false }) : ''
-const stageDetect = report ? fieldmap.renderFieldMap(report, { title: 'Every weed detection from the flight, sized by mapped area', showZones: false }) : ''
-const stageZones = report ? fieldmap.renderFieldMap(report, { title: 'Detections clustered into the treatment zones a boom can resolve', showDetections: false }) : ''
-const stageTreat = report ? fieldmap.renderFieldMap(report, { title: 'The finished prescription: zones over detections' }) : ''
+const stageScan = report ? fieldmap.renderFieldMap(report, { title: '{t:fieldMap.stageScanTitle}', showDetections: false, showZones: false }) : ''
+const stageDetect = report ? fieldmap.renderFieldMap(report, { title: '{t:fieldMap.stageDetectTitle}', showZones: false }) : ''
+const stageZones = report ? fieldmap.renderFieldMap(report, { title: '{t:fieldMap.stageZonesTitle}', showDetections: false }) : ''
+const stageTreat = report ? fieldmap.renderFieldMap(report, { title: '{t:fieldMap.stageTreatTitle}' }) : ''
 const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pipeline: sensor flight, model confidence score, human review or authorisation gate, and logged action')
 
 const stepZoneCount = report ? report.zones.length : 12
@@ -38,7 +38,7 @@ const howToJson = JSON.stringify({
 @layout('layouts/site')
 
 @push('head')
-  <link rel="preload" as="image" href="/images/photos/tractor-prescription-cab.webp" type="image/webp" fetchpriority="high">
+  <link rel="preload" as="image" imagesrcset="/images/photos/tractor-prescription-cab-720.webp 720w, /images/photos/tractor-prescription-cab.webp 1344w" imagesizes="(min-width: 1024px) 580px, 100vw" type="image/webp" fetchpriority="high">
   <script type="application/ld+json">{!! howToJson !!}</script>
 @endpush
 

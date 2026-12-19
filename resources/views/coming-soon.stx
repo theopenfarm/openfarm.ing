@@ -12,7 +12,7 @@ const pageNoIndex = true
 
 const report = await catalog.fieldReport()
 const heroMap = report
-  ? fieldmap.renderFieldMapSwitch(report, { title: `Weed map of ${report.field}: ${report.detections.length} detections and ${report.zones.length} treatment zones` })
+  ? fieldmap.renderFieldMapSwitch(report, { title: `{t:fieldMap.fullMapTitlePrefix} ${report.field}: ${report.detections.length} {t:fieldMap.fullMapDetections}, ${report.zones.length} {t:fieldMap.fullMapZones}` })
   : ''
 const untreatedHectares = report ? Number((report.hectares - report.treatedHectares).toFixed(2)) : 0
 </script>

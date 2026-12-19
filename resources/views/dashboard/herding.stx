@@ -339,13 +339,13 @@ const herdErr = herdUrl.includes('e=birthing')
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <button type="submit" class="flight-submit">Authorise</button>
                       </form>
-                      <form method="POST" action="/api/herding/{{ move.id }}/reject">
+                      <form method="POST" action="/api/herding/{{ move.id }}/reject" data-confirm="{t:herdingConsole.confirmDeclineMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="reason" value="Declined from the dashboard.">
                         <button type="submit" class="capability-button capability-button-off">Decline</button>
                       </form>
                     @else
-                      <form method="POST" action="/api/herding/{{ move.id }}/abort">
+                      <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="reason" value="Stopped from the dashboard.">
                         <button type="submit" class="flight-submit">Stop it</button>
@@ -395,7 +395,7 @@ const herdErr = herdUrl.includes('e=birthing')
                     <p class="m-0 font-semibold text-[0.95rem]">{{ move.herd }}: {{ move.from }} to {{ move.to }}</p>
                     <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">Started {{ move.startedAt }}</p>
                   </div>
-                  <form method="POST" action="/api/herding/{{ move.id }}/abort">
+                  <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="reason" value="Stopped from the dashboard.">
                     <button type="submit" class="flight-submit">Stop it</button>

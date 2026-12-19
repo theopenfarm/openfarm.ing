@@ -64,7 +64,7 @@ const detErr = detUrl.includes('e=notfound')
           </div>
           <div class="flex flex-wrap gap-2 items-center">
             @if (openIdsCsv)
-              <form method="POST" action="/api/dashboard/detections/bulk" data-confirm="Mark all open detections on this holding as treated?">
+              <form method="POST" action="/api/dashboard/detections/bulk" data-confirm="{t:detections.confirmBulkTreated}">
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
                 <input type="hidden" name="detection_ids" value="{{ openIdsCsv }}">
                 <button type="submit" name="intent" value="treated" class="flight-submit">Mark all open treated</button>

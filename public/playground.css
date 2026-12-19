@@ -527,6 +527,17 @@
   border-color: var(--accent-2);
 }
 
+.herd-mini-btn:disabled,
+.herd-mini-btn[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.herd-mini-btn[aria-busy='true'] {
+  cursor: progress;
+}
+
 .herd-tour-stop {
   display: block;
   padding: 0.5rem 0.72rem;

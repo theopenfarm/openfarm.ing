@@ -36,13 +36,13 @@ const reason = requestUrl.includes('e=exists')
         <a href="/dashboard" class="mt-6 w-full btn btn-primary">{t:auth.toAccount}</a>
       @else
         @if (reason === 'exists')
-          <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.exists}</p>
+          <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.exists}</p>
         @endif
         @if (reason === 'weak')
-          <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.weak}</p>
+          <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.weak}</p>
         @endif
         @if (reason === 'invalid')
-          <p role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.invalid}</p>
+          <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.invalid}</p>
         @endif
 
         <form method="post" action="/api/auth/sign-up">
@@ -50,18 +50,21 @@ const reason = requestUrl.includes('e=exists')
             <div class="grid gap-2">
               <label for="name" class="font-semibold text-[0.88rem]">{t:auth.name}</label>
               <input id="name" name="name" type="text" required autocomplete="name"
+                @if (reason === 'invalid') aria-invalid="true" aria-describedby="auth-error" @endif
                 class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
             </div>
 
             <div class="grid gap-2">
               <label for="email" class="font-semibold text-[0.88rem]">{t:auth.email}</label>
               <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required autocomplete="email"
+                @if (reason === 'exists' || reason === 'invalid') aria-invalid="true" aria-describedby="auth-error" @endif
                 class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
             </div>
 
             <div class="grid gap-2">
               <label for="password" class="font-semibold text-[0.88rem]">{t:auth.password}</label>
-              <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password" aria-describedby="password-help"
+              <input id="password" name="password" type="password" required minlength="8" autocomplete="new-password"
+                @if (reason === 'weak') aria-invalid="true" aria-describedby="auth-error password-help" @else aria-describedby="password-help" @endif
                 class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
               <p id="password-help" class="text-[0.78rem] text-[var(--text-3)]">{t:auth.passwordHelp}</p>
             </div>

@@ -81,7 +81,12 @@ export function mountSecurityPlayground(): () => void {
         if (cs.fontWeight)
           dst.style.fontWeight = cs.fontWeight
       }
-      const bg = window.getComputedStyle(deck).backgroundColor || '#0f172a'
+      const rootStyle = window.getComputedStyle(document.documentElement)
+      const mapBg = rootStyle.getPropertyValue('--map-bg').trim()
+      const isDark = document.documentElement.classList.contains('dark')
+      const fallbackBg = mapBg || (isDark ? '#101610' : '#eef2e7')
+      const deckBg = window.getComputedStyle(deck).backgroundColor
+      const bg = deckBg && deckBg !== 'rgba(0, 0, 0, 0)' && deckBg !== 'transparent' ? deckBg : fallbackBg
       const serialized = new XMLSerializer().serializeToString(clone)
       const svgBlob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' })
       const svgUrl = URL.createObjectURL(svgBlob)
@@ -92,7 +97,7 @@ export function mountSecurityPlayground(): () => void {
         canvas.height = 800
         const ctx = canvas.getContext('2d')
         if (ctx) {
-          ctx.fillStyle = bg === 'rgba(0, 0, 0, 0)' ? '#0f172a' : bg
+          ctx.fillStyle = bg
           ctx.fillRect(0, 0, 1280, 800)
           ctx.drawImage(img, 0, 0, 1280, 800)
           canvas.toBlob((blob) => {

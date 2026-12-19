@@ -11,7 +11,7 @@ const pagePath = '/field-report'
 const report = await catalog.fieldReport()
 const subscribeSource = 'field-report'
 
-const fullMap = report ? fieldmap.renderFieldMapSwitch(report, { title: `Weed map of ${report.field} with detections and treatment zones` }) : ''
+const fullMap = report ? fieldmap.renderFieldMapSwitch(report, { title: `{t:fieldMap.fullMapTitlePrefix} ${report.field}: ${report.detections.length} {t:fieldMap.fullMapDetections}, ${report.zones.length} {t:fieldMap.fullMapZones}` }) : ''
 const treatedBar = report ? fieldmap.renderTreatedBar(report) : ''
 const confidenceChart = report ? fieldmap.renderConfidenceHistogram(report) : ''
 const severityBar = report ? fieldmap.renderSeverityBar(report) : ''

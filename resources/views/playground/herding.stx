@@ -27,7 +27,7 @@ const title = pageMeta.title
 const description = pageMeta.description
 const activeNav = 'playground'
 const pagePath = '/playground/herding'
-const pageNoIndex = Boolean(run && run.randomized)
+const pageNoIndex = Boolean(run && (run.randomized || run.lab.customized))
 // The playground has no card of its own, so it borrows the capability's: same
 // subject, and `buddy og:generate` walks the catalog rather than every route,
 // so an invented slug here would unfurl as a broken image everywhere the link

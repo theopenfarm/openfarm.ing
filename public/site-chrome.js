@@ -11,9 +11,32 @@
   let swRegistered = false
   let scrollBound = false
 
+  const desktopMegaQuery = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 1120px)') : null
+
+  function isDesktopMegaMode() {
+    return !desktopMegaQuery || desktopMegaQuery.matches
+  }
+
   function setMegaExpanded(panel, expanded) {
     const trigger = panel.querySelector('.nav-link')
-    if (trigger) trigger.setAttribute('aria-expanded', expanded ? 'true' : 'false')
+    if (!trigger) return
+    if (!isDesktopMegaMode()) {
+      trigger.removeAttribute('aria-haspopup')
+      trigger.removeAttribute('aria-expanded')
+      return
+    }
+    trigger.setAttribute('aria-haspopup', 'true')
+    trigger.setAttribute('aria-expanded', expanded ? 'true' : 'false')
+  }
+
+  function syncAllMegaAria() {
+    document.querySelectorAll('.has-mega').forEach((panel) => {
+      setMegaExpanded(panel, false)
+    })
+  }
+
+  if (desktopMegaQuery && typeof desktopMegaQuery.addEventListener === 'function') {
+    desktopMegaQuery.addEventListener('change', syncAllMegaAria)
   }
 
   function bindMegaMenus() {
@@ -174,7 +197,7 @@
 
     document.querySelectorAll('svg.herd-map').forEach((svg) => {
       if (svg.dataset.herdBound === '1') return
-      if (svg.closest('[data-herd-deck="1"]')) return
+      if (svg.closest('[data-herd-deck="1"]') || svg.closest('[data-herd-compare="1"]')) return
       svg.dataset.herdBound = '1'
       if (typeof svg.pauseAnimations !== 'function' || typeof svg.unpauseAnimations !== 'function') return
       if (typeof svg.setCurrentTime === 'function') {
@@ -236,6 +259,10 @@
     btn.addEventListener('click', () => {
       const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
       window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+      const main = document.getElementById('main')
+      if (main && typeof main.focus === 'function') {
+        main.focus({ preventScroll: true })
+      }
     })
   }
 
@@ -247,7 +274,10 @@
     }
     const topBtn = document.getElementById('of-scroll-top')
     if (topBtn) {
-      topBtn.classList.toggle('is-visible', y > 900)
+      const visible = y > 900
+      topBtn.classList.toggle('is-visible', visible)
+      topBtn.setAttribute('aria-hidden', visible ? 'false' : 'true')
+      topBtn.tabIndex = visible ? 0 : -1
     }
   }
 

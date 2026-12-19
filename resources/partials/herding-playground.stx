@@ -58,6 +58,14 @@
     data-score-arrival="{t:herdingPlayground.scoreArrival}"
     data-score-standoff="{t:herdingPlayground.scoreStandoff}"
     data-score-quietness="{t:herdingPlayground.scoreQuietness}"
+    data-robustness-arrived="{t:herdingPlayground.robustnessArrived}"
+    data-robustness-avg="{t:herdingPlayground.robustnessAvg}"
+    data-robustness-min="{t:herdingPlayground.robustnessMin}"
+    data-robustness-worst-standoff="{t:herdingPlayground.robustnessWorstStandoff}"
+    data-robustness-worst-spl="{t:herdingPlayground.robustnessWorstSpl}"
+    data-robustness-road-trespasses="{t:herdingPlayground.robustnessRoadTrespasses}"
+    data-robustness-unavailable="{t:herdingPlayground.robustnessUnavailable}"
+    data-cert-popup-blocked="{t:herdingPlayground.certPopupBlocked}"
     data-score-calmness="{t:herdingPlayground.scoreCalmness}"
     data-score-walk-pace="{t:herdingPlayground.scoreWalkPace}"
   ></div>
@@ -135,7 +143,7 @@
           aria-label="{t:herdingPlayground.filterSearchPlaceholder}"
           class="px-3 py-1.5 w-full sm:min-w-[220px] sm:w-auto text-[1rem] sm:text-[0.82rem] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
         >
-        <div class="flex flex-wrap gap-1.5 mobile-chip-rail" role="group" aria-label="Scenario category filter">
+        <div class="flex flex-wrap gap-1.5 mobile-chip-rail" role="group" aria-label="{t:herdingPlayground.categoryFilterAria}">
           <button type="button" class="herd-seg-btn is-active" data-herd-cat="all" aria-pressed="true">{t:herdingPlayground.filterAll}</button>
           <button type="button" class="herd-seg-btn" data-herd-cat="sheep" aria-pressed="false">{t:herdingPlayground.filterSheep}</button>
           <button type="button" class="herd-seg-btn" data-herd-cat="cattle" aria-pressed="false">{t:herdingPlayground.filterCattle}</button>
@@ -389,7 +397,7 @@
 
             <label class="herd-lab-field">
               <span>{t:herdingPlayground.labSlopeField}</span>
-              <input type="number" inputmode="numeric" name="slope" min="-10" max="10" step="1" value="{{ run.lab.slopeDeg }}" class="flight-input telemetry">
+              <input type="number" name="slope" min="-10" max="10" step="1" value="{{ run.lab.slopeDeg }}" class="flight-input telemetry">
             </label>
 
             <label class="herd-lab-field">
@@ -683,7 +691,7 @@
             {t:herdingPlayground.complianceIntro}
           </p>
 
-          <div class="overflow-x-auto mt-4">
+          <div class="mt-4 console-table-wrap">
             <table class="console-table herd-compliance-table">
               <thead>
                 <tr>

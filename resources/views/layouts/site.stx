@@ -32,11 +32,13 @@ const layoutFarmer = await layoutSession.currentUser()
 const layoutNeedsConsoleCss = /^\/(?:dashboard|account|two-factor|rescue|playground|pricing|api-docs)(?:\/|$)/.test(layoutPagePath)
 const layoutNeedsPlaygroundCss = layoutPagePath === '/' || /^\/(?:playground|features\/automated-herding|dashboard\/herding|dashboard\/security|pricing|api-docs)(?:\/|$)/.test(layoutPagePath)
 const layoutIsPrivateOrManaged = /^\/(?:dashboard|account|login|register|two-factor|booked|subscribed|rescue|playground)(?:\/|$)/.test(layoutPagePath)
+const layoutIsSensitivePrivate = /^\/(?:dashboard|account|login|register|two-factor|booked|subscribed|rescue)(?:\/|$)/.test(layoutPagePath)
 if (typeof setResponseHeader === 'function') {
-  // Always prevent CDN/SW caching whenever a signed-in session is present (including /playground/*),
-  // so authenticated navigation state can never leak into shared caches.
-  if (layoutFarmer) {
+  // Always prevent CDN/SW caching whenever a signed-in session or sensitive/tokenized route is served,
+  // and emit Referrer-Policy: no-referrer on tokenized/private routes so secrets never leak via Referer.
+  if (layoutFarmer || layoutIsSensitivePrivate) {
     setResponseHeader('Cache-Control', 'private, no-store')
+    setResponseHeader('Referrer-Policy', 'no-referrer')
   }
   else if (!layoutIsPrivateOrManaged && !layoutPageNoIndex) {
     setResponseHeader('Cache-Control', 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400')
@@ -109,6 +111,23 @@ const structuredDataNodes: Record<string, unknown>[] = [
   },
 ]
 const layoutHasCustomBreadcrumb = typeof hasCustomBreadcrumb !== 'undefined' && hasCustomBreadcrumb === true
+const localizedSegmentNames: Record<string, string> = {
+  'features': '{t:nav.capabilities}',
+  'use-cases': '{t:nav.useCases}',
+  'how-it-works': '{t:nav.howItWorks}',
+  'field-report': '{t:nav.fieldReport}',
+  'pricing': '{t:nav.pricing}',
+  'api-docs': '{t:nav.apiDocs}',
+  'playground': '{t:nav.playground}',
+  'herding': '{t:nav.herding}',
+  'agronomy': '{t:nav.agronomyLab}',
+  'compare': '{t:nav.compare}',
+  'security': '{t:nav.security}',
+  'dashboard': '{t:nav.dashboard}',
+  'account': '{t:nav.account}',
+  'privacy': '{t:footer.privacy}',
+  'terms': '{t:footer.terms}',
+}
 const pathSegments = layoutPagePath.split('/').filter(Boolean)
 if (pathSegments.length > 0 && !layoutPageNoIndex && !layoutHasCustomBreadcrumb) {
   const crumbItems = [
@@ -116,7 +135,7 @@ if (pathSegments.length > 0 && !layoutPageNoIndex && !layoutHasCustomBreadcrumb)
     ...pathSegments.map((seg, idx) => ({
       '@type': 'ListItem',
       'position': idx + 2,
-      'name': seg.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
+      'name': localizedSegmentNames[seg] ?? seg.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()),
       'item': `${siteUrl}/{t:og.localePrefix}${pathSegments.slice(0, idx + 1).join('/')}`,
     })),
   ]
@@ -178,12 +197,11 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
     @endforeach
   @endif
 
-  {{-- Theme-aware SVG favicons for Safari/Chrome/Firefox plus opaque Apple touch icon. --}}
+  {{-- Fallback ICO first, then theme-aware SVG favicons last so dark-mode SVG is never overridden (512px PNG stays in manifest.webmanifest). --}}
+  <link rel="icon" href="/favicon.ico" sizes="any">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" media="(prefers-color-scheme: light)">
   <link rel="icon" href="/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
-  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <meta name="robots" content="{{ layoutRobots }}">
   <meta name="author" content="Open Farming">
@@ -201,17 +219,17 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
   @stack('head')
 </head>
 <body data-pause-animation="{t:media.pauseAnimation}" data-play-animation="{t:media.playAnimation}">
-  <a href="#main" class="focus:absolute focus:z-[60] focus:m-3 focus:px-4 focus:py-2 focus:bg-[var(--panel)] focus:rounded-[10px] sr-only focus:not-sr-only">{t:nav.skip}</a>
+  <a href="#main" class="focus:fixed focus:left-0 focus:top-0 focus:z-[70] focus:m-3 focus:px-4 focus:py-2 focus:bg-[var(--panel)] focus:border focus:border-[var(--accent)] focus:rounded-[10px] focus:shadow-lg sr-only focus:not-sr-only">{t:nav.skip}</a>
 
   @include('nav.stx', { activeNav: layoutActiveNav })
 
-  <main id="main">
+  <main id="main" tabindex="-1">
     @yield('content')
   </main>
 
   @include('footer.stx')
 
-  <button id="of-scroll-top" type="button" class="scroll-top-btn" aria-label="{t:nav.backToTop}" title="{t:nav.backToTop}">
+  <button id="of-scroll-top" type="button" class="scroll-top-btn" aria-label="{t:nav.backToTop}" title="{t:nav.backToTop}" aria-hidden="true" tabindex="-1">
     <i class="text-[1.1rem] i-hugeicons-arrow-up-01" aria-hidden="true"></i>
   </button>
 
