@@ -33,10 +33,10 @@ jobs:
           fetch-depth: 0
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@91ded221f8de3badd9fc5ab1d4072d561c1eb1d4 # v0.11.126
+        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
-          install: 'false'
+          bun-version: '${{ env.BUN_VERSION }}'
           packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
 
       # Rebuild the installed tree from the lockfile. Restoring node_modules
@@ -105,10 +105,10 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@91ded221f8de3badd9fc5ab1d4072d561c1eb1d4 # v0.11.126
+        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
-          install: 'false'
+          bun-version: '${{ env.BUN_VERSION }}'
           packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
 
       - name: Install dependencies
@@ -130,10 +130,10 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@91ded221f8de3badd9fc5ab1d4072d561c1eb1d4 # v0.11.126
+        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
-          install: 'false'
+          bun-version: '${{ env.BUN_VERSION }}'
           packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
 
       - name: Install Dependencies
@@ -211,10 +211,10 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@91ded221f8de3badd9fc5ab1d4072d561c1eb1d4 # v0.11.126
+        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
-          install: 'false'
+          bun-version: '${{ env.BUN_VERSION }}'
           packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
 
       - name: Resolve provisioned deployment target
@@ -243,10 +243,10 @@ jobs:
         uses: actions/checkout@v6
 
       - name: Setup Pantry
-        uses: pantry-pm/pantry/packages/action@91ded221f8de3badd9fc5ab1d4072d561c1eb1d4 # v0.11.126
+        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
-          install: 'false'
+          bun-version: '${{ env.BUN_VERSION }}'
           packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0 curl.se@8.22.0 sqlite.org@3.53.4'
 
       - name: Install Dependencies
