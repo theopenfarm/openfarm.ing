@@ -174,7 +174,7 @@ onMount(() => {
     <view class="flex-row items-center justify-between">
       <view class="flex-1 pr-3">
         <text class="font-bold text-2xl text-white">Property Security</text>
-        <text class="text-white/80 text-xs" :text="security() ? ('Mode: ' + security()!.mode + ' · ' + security()!.metrics.sensorsOnline + '/' + security()!.metrics.sensorsTotal + ' sensors online') : 'Perimeter fusion & fleet kill switch'"></text>
+        <text class="text-white/80 text-xs" :text="security() ? ('Mode: ' + security()?.mode + ' · ' + security()?.metrics?.sensorsOnline + '/' + security()?.metrics?.sensorsTotal + ' sensors online') : 'Perimeter fusion & fleet kill switch'"></text>
       </view>
       <a class="px-3.5 py-2 bg-[#dc2626] rounded-full" @click="emergencyHalt">
         <text class="font-bold text-white text-xs" :text="confirmHaltArmed() ? 'Confirm Halt' : 'Emergency Halt'"></text>

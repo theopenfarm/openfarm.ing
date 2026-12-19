@@ -43,7 +43,7 @@ onMount(() => {
     <view class="flex-row items-center justify-between">
       <view>
         <text class="font-bold text-2xl text-white">Fleet &amp; Airworthiness</text>
-        <text class="text-white/80 text-xs" :text="summary() ? (summary()!.airworthyCount + ' airworthy · ' + summary()!.groundedCount + ' grounded') : 'Airframe hours & OFR-1 E-Stop readiness'"></text>
+        <text class="text-white/80 text-xs" :text="summary() ? (summary()?.airworthyCount + ' airworthy · ' + summary()?.groundedCount + ' grounded') : 'Airframe hours & OFR-1 E-Stop readiness'"></text>
       </view>
       <a class="px-3.5 py-2 bg-white/20 rounded-full" @click="refreshFleet">
         <text class="font-semibold text-white text-xs" :text="loading() ? 'Syncing...' : 'Sync'"></text>

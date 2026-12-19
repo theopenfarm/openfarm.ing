@@ -553,6 +553,44 @@ async function submitQuickSignIn(): Promise<void> {
   }
 }
 
+const securitySummarySubtitle = derived(() => {
+  const sec = securityOverview()
+  if (!sec)
+    return 'Perimeter fusion, non-lethal verification, and fleet kill switch.'
+  return `Mode: ${sec.mode} · ${sec.metrics.sensorsOnline}/${sec.metrics.sensorsTotal} sensors online · ${sec.metrics.openIncidents} open`
+})
+
+const fleetSummarySubtitle = derived(() => {
+  const flt = fleetSummary()
+  if (!flt)
+    return 'Airframe inspection hours, battery cycles, EASA ID, and OFR-1 E-Stop status.'
+  return `${flt.airworthyCount} airworthy · ${flt.groundedCount} grounded`
+})
+
+function applySelectedDetectionIntent(intent: 'treated' | 'dismiss' | 'reopen'): void {
+  const det = selectedDetection()
+  if (det)
+    void handleDetectionIntent(det, intent)
+}
+
+function cancelSelectedFlight(): void {
+  const fl = selectedFlight()
+  if (fl)
+    void handleCancelFlight(fl)
+}
+
+function scheduleSelectedFieldFlight(): void {
+  const fld = selectedField()
+  if (fld)
+    void handleScheduleFlight(fld)
+}
+
+function applySelectedCapabilityIntent(intent: 'enable' | 'pause' | 'disable'): void {
+  const cap = selectedCapability()
+  if (cap)
+    void handleCapabilityIntent(cap, intent)
+}
+
 async function handleDetectionIntent(item: FarmDetection, intent: 'treated' | 'dismiss' | 'reopen'): Promise<void> {
   if (actionBusy())
     return
@@ -1427,7 +1465,7 @@ onMount(() => {
                   :if="selectedDetection()?.status === 'open'"
                   class="flex-1 flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]"
                   style="background-color: #b34614"
-                  @click="selectedDetection() && handleDetectionIntent(selectedDetection()!, 'treated')"
+                  @click="applySelectedDetectionIntent('treated')"
                 >
                   <Icon symbol="checkmark.circle.fill" class="h-[13px] w-[13px]" style="color: #ffffff" />
                   <Text class="h-[15px] font-semibold text-[12px] text-center" style="color: #ffffff" :text="actionBusy() ? 'Saving...' : 'Mark Treated'" />
@@ -1437,7 +1475,7 @@ onMount(() => {
                   :if="selectedDetection()?.status === 'open'"
                   class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]"
                   style="border-color: separator; background-color: windowBackground"
-                  @click="selectedDetection() && handleDetectionIntent(selectedDetection()!, 'dismiss')"
+                  @click="applySelectedDetectionIntent('dismiss')"
                 >
                   <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Dismiss'" />
                 </Pressable>
@@ -1446,7 +1484,7 @@ onMount(() => {
                   :if="selectedDetection()?.status !== 'open'"
                   class="flex-1 items-center justify-center px-[14px] h-[32px] border rounded-[8px]"
                   style="border-color: separator; background-color: windowBackground"
-                  @click="selectedDetection() && handleDetectionIntent(selectedDetection()!, 'reopen')"
+                  @click="applySelectedDetectionIntent('reopen')"
                 >
                   <Text class="h-[15px] font-medium text-[12px] text-center" style="color: label" :text="'Reopen Detection'" />
                 </Pressable>
@@ -1518,7 +1556,7 @@ onMount(() => {
                 <OpenFarmMetricTile label="Detections" :value="formatCount(selectedFlight()?.detections || 0)" accent="#f0762f" />
               </View>
               <View :if="selectedFlight()?.status === 'scheduled'" class="flex-row gap-[8px]">
-                <Pressable class="items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b34614" @click="selectedFlight() && handleCancelFlight(selectedFlight()!)">
+                <Pressable class="items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b34614" @click="cancelSelectedFlight()">
                   <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Cancel Scheduled Flight'" />
                 </Pressable>
               </View>
@@ -1599,7 +1637,7 @@ onMount(() => {
               <OpenFarmMetricTile label="Detections" :value="formatCount(selectedField()?.detections || 0)" accent="#f0762f" />
             </View>
             <View class="flex-row gap-[8px]">
-              <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b34614" @click="selectedField() && handleScheduleFlight(selectedField()!)">
+              <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b34614" @click="scheduleSelectedFieldFlight()">
                 <Icon symbol="airplane" class="h-[12px] w-[12px]" style="color: #ffffff" />
                 <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Schedule Scout Flight'" />
               </Pressable>
@@ -1634,7 +1672,7 @@ onMount(() => {
             <View class="flex-col gap-[4px] p-[10px]">
               <Pressable
                 :for="cap in filteredCapabilities()"
-                :key="'cap-' + ((cap as any).id ?? cap.slug)"
+                :key="'cap-' + cap.slug"
                 class="flex-col gap-[4px] p-[10px] border rounded-[10px]"
                 :style="selectedCapability()?.slug === cap.slug ? 'background-color: #f0762f18; border-color: #f0762f66' : 'background-color: controlBackground; border-color: separator'"
                 @click="selectedCapSlug.set(cap.slug)"
@@ -1665,7 +1703,7 @@ onMount(() => {
                 :if="selectedCapability()?.status !== 'active'"
                 class="items-center justify-center px-[14px] h-[32px] rounded-[8px]"
                 style="background-color: #4a6b3f"
-                @click="selectedCapability() && handleCapabilityIntent(selectedCapability()!, 'enable')"
+                @click="applySelectedCapabilityIntent('enable')"
               >
                 <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Enable Capability'" />
               </Pressable>
@@ -1673,7 +1711,7 @@ onMount(() => {
                 :if="selectedCapability()?.status === 'active'"
                 class="items-center justify-center px-[14px] h-[32px] border rounded-[8px]"
                 style="border-color: separator; background-color: controlBackground"
-                @click="selectedCapability() && handleCapabilityIntent(selectedCapability()!, 'pause')"
+                @click="applySelectedCapabilityIntent('pause')"
               >
                 <Text class="font-medium text-[12px]" style="color: label" :text="'Pause'" />
               </Pressable>
@@ -1681,7 +1719,7 @@ onMount(() => {
                 :if="selectedCapability()?.status !== 'off'"
                 class="items-center justify-center px-[14px] h-[32px] border rounded-[8px]"
                 style="border-color: separator; background-color: controlBackground"
-                @click="selectedCapability() && handleCapabilityIntent(selectedCapability()!, 'disable')"
+                @click="applySelectedCapabilityIntent('disable')"
               >
                 <Text class="font-medium text-[12px]" style="color: #e2571e" :text="'Turn Off'" />
               </Pressable>
@@ -1745,7 +1783,7 @@ onMount(() => {
           <View class="flex-row items-center justify-between">
             <View class="flex-col gap-[2px]">
               <Text class="font-bold text-[18px]" style="color: label" :text="'Property Security Console'" />
-              <Text class="text-[12px]" style="color: secondaryLabel" :text="securityOverview() ? ('Mode: ' + securityOverview()!.mode + ' · ' + securityOverview()!.metrics.sensorsOnline + '/' + securityOverview()!.metrics.sensorsTotal + ' sensors online · ' + securityOverview()!.metrics.openIncidents + ' open') : 'Perimeter fusion, non-lethal verification, and fleet kill switch.'" />
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="securitySummarySubtitle()" />
             </View>
             <Pressable testID="btn-emergency-halt" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #991b1b" @click="void runNativeEmergencyHalt()">
               <Icon symbol="exclamationmark.octagon.fill" class="h-[12px] w-[12px]" style="color: #ffffff" />
@@ -1780,7 +1818,7 @@ onMount(() => {
           <View class="flex-row items-center justify-between">
             <View class="flex-col gap-[2px]">
               <Text class="font-bold text-[18px]" style="color: label" :text="'Fleet & Airworthiness'" />
-              <Text class="text-[12px]" style="color: secondaryLabel" :text="fleetSummary() ? (fleetSummary()!.airworthyCount + ' airworthy · ' + fleetSummary()!.groundedCount + ' grounded') : 'Airframe inspection hours, battery cycles, EASA ID, and OFR-1 E-Stop status.'" />
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="fleetSummarySubtitle()" />
             </View>
             <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #4a6b3f" @click="void refreshSecurityAndFleet()">
               <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Refresh Fleet'" />
