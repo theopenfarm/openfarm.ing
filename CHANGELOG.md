@@ -4,6 +4,215 @@
 
 ## ✨ Features
 
+- **native**: align desktop and mobile screens with BugHQ layout and STX components ([03aa6c0](https://github.com/theopenfarm/openfarm.ing/commit/03aa6c0)) _(by Chris)_
+- **stx**: add universal OpenFarm status, metric, empty-state, and detection-meta components ([25bed28](https://github.com/theopenfarm/openfarm.ing/commit/25bed28)) _(by Chris)_
+- **ux**: add API explorer keyboard shortcuts and security map PNG export feedback ([b8c7061](https://github.com/theopenfarm/openfarm.ing/commit/b8c7061)) _(by Chris)_
+- **mobile**: add glove-friendly rescue layout, mobile inputmodes, and responsive error and 2FA views ([7dd2a7f](https://github.com/theopenfarm/openfarm.ing/commit/7dd2a7f)) _(by Chris)_
+- **ui**: add localized back-to-top button and horizontal table scroll cues ([686b0af](https://github.com/theopenfarm/openfarm.ing/commit/686b0af)) _(by Chris)_
+- **pwa**: add branded offline field page and bounded cache eviction to service worker ([0768558](https://github.com/theopenfarm/openfarm.ing/commit/0768558)) _(by Chris)_
+- **i18n**: localize account and two-factor setup flows ([9457757](https://github.com/theopenfarm/openfarm.ing/commit/9457757)) _(by Chris)_
+- **agronomy**: bind application evidence to approved prescriptions ([b2650d5](https://github.com/theopenfarm/openfarm.ing/commit/b2650d5)) _(by Chris)_
+- **db**: distinguish planned flight area and operator cancellation ([e8a7c58](https://github.com/theopenfarm/openfarm.ing/commit/e8a7c58)) _(by Chris)_
+- **db**: store surveyed geometry and confirmed applications ([ad07ab7](https://github.com/theopenfarm/openfarm.ing/commit/ad07ab7)) _(by Chris)_
+- **ui**: comprehensive mobile optimization across all marketing, auth, and lab pages ([b9e3461](https://github.com/theopenfarm/openfarm.ing/commit/b9e3461)) _(by Chris)_
+- **ui**: streamline mobile top nav, utility drawer, and responsive marketing spacing ([fa1b74c](https://github.com/theopenfarm/openfarm.ing/commit/fa1b74c)) _(by Chris)_
+- **auth**: ship 2FA TOTP setup view and enable/disable API endpoints ([3e5c57d](https://github.com/theopenfarm/openfarm.ing/commit/3e5c57d)) _(by Chris)_
+- **platform**: ship Round 4 Waves 1-5 herding robustness, DE/NL Agronomy & Security humanization, searchable API explorer, dashboard exports/previews, llms.txt, JSON-LD, and edge caching ([fdabc18](https://github.com/theopenfarm/openfarm.ing/commit/fdabc18)) _(by Chris)_
+- **api**: wire Wave 20 Actions, routes, OpenAPI 3.1 spec, and TypeScript SDK parity ([c16b754](https://github.com/theopenfarm/openfarm.ing/commit/c16b754)) _(by Chris)_
+- **ui**: upgrade Detections and Capabilities consoles with live PHI/REI, BienenschutzV, and statutory clamp summaries ([a8fd0ba](https://github.com/theopenfarm/openfarm.ing/commit/a8fd0ba)) _(by Chris)_
+- **agronomy,herding,fleet**: add copper 7-yr cap, silo CO2 aeration, Phytobac wash-pad, silage fermentation, liver-fluke, and StVZO engines ([56eda87](https://github.com/theopenfarm/openfarm.ing/commit/56eda87)) _(by Chris)_
+- **security,ops**: add AES-256-GCM Envelope KMS, Ed25519 signed receipts, clock/X.509 cert guard, and docs:audit CLI ([2bd4ea9](https://github.com/theopenfarm/openfarm.ing/commit/2bd4ea9)) _(by Chris)_
+- **api**: wire Wave 19 Actions, routes, OpenAPI 3.1 spec, and TypeScript SDK parity ([8669ae3](https://github.com/theopenfarm/openfarm.ing/commit/8669ae3)) _(by Chris)_
+- **ui**: upgrade Herding, Flights, and Team consoles with live biosecurity, pre-flight, and zero-trust posture ([b979fb2](https://github.com/theopenfarm/openfarm.ing/commit/b979fb2)) _(by Chris)_
+- **agronomy,herding,fleet**: add thermal inversion, tile drainage, asparagus, oilseed rape, BienenschutzV B1-B4, DueV storage, DCAD, and AwSV engines ([8e8b303](https://github.com/theopenfarm/openfarm.ing/commit/8e8b303)) _(by Chris)_
+- **security,ops**: add detached JWS chunked manifests, FPE pseudonymization, device attestation, and ops:sunset-audit CLI ([3f89249](https://github.com/theopenfarm/openfarm.ing/commit/3f89249)) _(by Chris)_
+- **api**: wire Wave 18 Actions, routes, OpenAPI 3.1 spec, and TypeScript SDK parity ([9ad7057](https://github.com/theopenfarm/openfarm.ing/commit/9ad7057)) _(by Chris)_
+- **ui**: upgrade Overview Dashboard and Account Console with live cyber-physical posture and native 2FA controls ([a5c914f](https://github.com/theopenfarm/openfarm.ing/commit/a5c914f)) _(by Chris)_
+- **agronomy,fleet**: add TDR soil probe, Streif orchard index, seed potato PVY, grain quality, and JKI nozzle calibration ([4f3aaea](https://github.com/theopenfarm/openfarm.ing/commit/4f3aaea)) _(by Chris)_
+- **security,ops**: add Macaroons, Signed Tree Heads, chaos drills, fence, barn fire, seasonal crew, and ops:deps-audit CLI ([03f50e2](https://github.com/theopenfarm/openfarm.ing/commit/03f50e2)) _(by Chris)_
+- **api**: wire Wave 17 endpoints, OpenAPI 3.1 parity, and auto-generated TypeScript SDK support ([e48f802](https://github.com/theopenfarm/openfarm.ing/commit/e48f802)) _(by Chris)_
+- **ui**: upgrade Integrations, Fields, and Portfolio dashboards with CRA SBOM/SDK, CTF/BNatSchG §39, and k-anonymized benchmarks ([07d2e15](https://github.com/theopenfarm/openfarm.ing/commit/07d2e15)) _(by Chris)_
+- **agronomy,fleet**: add gypsum/lime, polytunnel, manure separator, BNatSchG biodiversity, succession DSCR, calf colostrum, battery-swap, and EU F-Gas engines ([74e0fcb](https://github.com/theopenfarm/openfarm.ing/commit/74e0fcb)) _(by Chris)_
+- **security,ops**: add EU CRA CycloneDX 1.5 SBOM, SLSA v1.0 provenance, k-anonymity benchmarks, secret leases, SSRF redirect guard, and ops:sbom CLI ([59ffb02](https://github.com/theopenfarm/openfarm.ing/commit/59ffb02)) _(by Chris)_
+- **platform**: ship Waves 1-5 wildlife yield, terrain profile, CSV/robustness API, full DE/NL playgrounds & diagrams, dashboard previews, and public CDN caching ([2ff5ec2](https://github.com/theopenfarm/openfarm.ing/commit/2ff5ec2)) _(by Chris)_
+- **api**: wire Wave 16 endpoints, OpenAPI 3.1 parity, and auto-generated TypeScript SDK support ([d78bfcf](https://github.com/theopenfarm/openfarm.ing/commit/d78bfcf)) _(by Chris)_
+- **ui**: surface Agri-PV, TA Laerm, RTK-GNSS, axle ballast, Scope 3, biochar, rainwater, and EU CRCF MRV in Fleet and Sustainability consoles ([e856987](https://github.com/theopenfarm/openfarm.ing/commit/e856987)) _(by Chris)_
+- **agronomy,herding**: add CTF tramlines, biogas FOS/TAC, wood-chip biomass, Regiomat vending, ERDE plastics, EU CRCF MRV, and small-ruminant welfare ([86eab9c](https://github.com/theopenfarm/openfarm.ing/commit/86eab9c)) _(by Chris)_
+- **security,fleet**: add RFC 9449 DPoP, Island Bloom revocation, FIM CLI, EASA Remote ID, LoRaWAN duty cycle, and RTK-GNSS guard ([cda3126](https://github.com/theopenfarm/openfarm.ing/commit/cda3126)) _(by Chris)_
+- **api**: wire Wave 15 endpoints, OpenAPI 3.1 parity, and auto-generated TypeScript SDK support ([3880a03](https://github.com/theopenfarm/openfarm.ing/commit/3880a03)) _(by Chris)_
+- **ui**: surface actuarial resilience, Merkle root, AI Act, SIEM/SDK exports in Security Console and Wave 13-14 cards in Agronomy Playground ([0c6db80](https://github.com/theopenfarm/openfarm.ing/commit/0c6db80)) _(by Chris)_
+- **herding,fleet**: add BMEL equine welfare, AMS milking robot mastitis/queue, and tractor axle ballast engines ([253b614](https://github.com/theopenfarm/openfarm.ing/commit/253b614)) _(by Chris)_
+- **agronomy**: add hops trellis, sugar-beet clamp, rainwater harvesting, SoLaWi CSA, and Bodenpunkte land valuation engines ([0190f50](https://github.com/theopenfarm/openfarm.ing/commit/0190f50)) _(by Chris)_
+- **security,ops**: add GF(256) Shamir escrow, Key Transparency log, ABAC policy, bulkhead telemetry, and ops:readiness CLI ([e2626df](https://github.com/theopenfarm/openfarm.ing/commit/e2626df)) _(by Chris)_
+- **i18n**: localize page metadata, homepage herding preview, and security playground chrome ([005dd91](https://github.com/theopenfarm/openfarm.ing/commit/005dd91)) _(by Chris)_
+- **dashboard**: add farmer UIs for parcel edits, tickets, lots, PHI/REI, edge tokens, and kill-switches ([ec6e58d](https://github.com/theopenfarm/openfarm.ing/commit/ec6e58d)) _(by Chris)_
+- **api,ops**: wire Wave 14 endpoints, OpenAPI 3.1 parity, TypeScript SDK support, and ops:resilience CLI ([bcfa30a](https://github.com/theopenfarm/openfarm.ing/commit/bcfa30a)) _(by Chris)_
+- **herding,fleet**: add EU 2008/120 swine welfare, winter forage reserve, and Hazen-Williams pump hydraulics engines ([917fea2](https://github.com/theopenfarm/openfarm.ing/commit/917fea2)) _(by Chris)_
+- **agronomy**: add Scope 3 decarbonization, cold-chain MKT, EU 2023/915 mycotoxins, IPM weed threshold, GAEC 6 cover crops, and MATIF hedging ([57d904c](https://github.com/theopenfarm/openfarm.ing/commit/57d904c)) _(by Chris)_
+- **security**: add Merkle audit proofs, CIDR/XFF threat guard, offline Ed25519 entitlements, commit-reveal, insurance score, and RFC 9116 security.txt ([29ed316](https://github.com/theopenfarm/openfarm.ing/commit/29ed316)) _(by Chris)_
+- **api,ops**: wire Wave 13 endpoints, OpenAPI 3.1 parity, retention sweep job, OpenMetrics SLO telemetry, and ops:slo-siem CLI ([eae3281](https://github.com/theopenfarm/openfarm.ing/commit/eae3281)) _(by Chris)_
+- **herding,fleet**: add EU 2007/43 poultry welfare, DIN SPEC 91434 Agri-PV microgrid, and Maschinenring settlement engines ([009f32c](https://github.com/theopenfarm/openfarm.ing/commit/009f32c)) _(by Chris)_
+- **agronomy**: add soil compaction, compost/biochar, cold storage, seed passport, flood hydrology, and salinity engines ([1021a04](https://github.com/theopenfarm/openfarm.ing/commit/1021a04)) _(by Chris)_
+- **security**: harden webhook SSRF/RFC 9421 signing and add break-glass, DLP, AI Act, consent, SIEM, and SLO engines ([39fafde](https://github.com/theopenfarm/openfarm.ing/commit/39fafde)) _(by Chris)_
+
+## 🐛 Bug Fixes
+
+- **native**: remove TypeScript assertions from STX template directives ([7f27fd0](https://github.com/theopenfarm/openfarm.ing/commit/7f27fd0)) _(by Chris)_
+- **desktop**: honor STACKS_DESKTOP_DATA_DIR, active profile sync, and Craft host resolution ([ebba4a2](https://github.com/theopenfarm/openfarm.ing/commit/ebba4a2)) _(by Chris)_
+- **i18n,seo**: localize console copy, fix DE/NL register, and sync discovery docs ([e4dd23e](https://github.com/theopenfarm/openfarm.ing/commit/e4dd23e)) _(by Chris)_
+- **security,ops**: bound herd and dossier inputs and commit FIM baseline ([3929baa](https://github.com/theopenfarm/openfarm.ing/commit/3929baa)) _(by Chris)_
+- **discovery**: tighten site discovery helper ([ace16ef](https://github.com/theopenfarm/openfarm.ing/commit/ace16ef)) _(by Chris)_
+- **native**: sync desktop and mobile native screens with holding scope ([ba3e80f](https://github.com/theopenfarm/openfarm.ing/commit/ba3e80f)) _(by Chris)_
+- **ui**: harden console helpers, styles, and views ([10f31fa](https://github.com/theopenfarm/openfarm.ing/commit/10f31fa)) _(by Chris)_
+- **team**: harden team access checks ([5df3f05](https://github.com/theopenfarm/openfarm.ing/commit/5df3f05)) _(by Chris)_
+- **actions**: enforce holding scope and update unit test fixtures ([eab6a6f](https://github.com/theopenfarm/openfarm.ing/commit/eab6a6f)) _(by Chris)_
+- **domain**: tighten agronomy, fleet, herding, and geospatial safety checks ([97c02f7](https://github.com/theopenfarm/openfarm.ing/commit/97c02f7)) _(by Chris)_
+- **security**: harden farm scope, local discovery, and security engines ([c7d4e59](https://github.com/theopenfarm/openfarm.ing/commit/c7d4e59)) _(by Chris)_
+- **runtime**: add shared production bootstrap and harden jobs and commands ([263a738](https://github.com/theopenfarm/openfarm.ing/commit/263a738)) _(by Chris)_
+- **ci**: harden release workflows, cloud config, and service worker ([bad4d69](https://github.com/theopenfarm/openfarm.ing/commit/bad4d69)) _(by Chris)_
+- **ci**: move artifact transfers and release caching off Node 20 ([9278341](https://github.com/theopenfarm/openfarm.ing/commit/9278341)) _(by Chris)_
+- **queue**: import the counter signal before worker auto-imports initialize ([0e53f23](https://github.com/theopenfarm/openfarm.ing/commit/0e53f23)) _(by Chris)_
+- **queue**: provision SQLite queue tables and run a shared production worker ([815c114](https://github.com/theopenfarm/openfarm.ing/commit/815c114)) _(by Chris)_
+- **ci**: prepare a private SQLite directory for route discovery ([7b3d676](https://github.com/theopenfarm/openfarm.ing/commit/7b3d676)) _(by Chris)_
+- **dashboard**: refine planning, survey and team forms ([3b43386](https://github.com/theopenfarm/openfarm.ing/commit/3b43386)) _(by Chris)_
+- **ui**: improve navigation, previews and responsive page layouts ([df5b615](https://github.com/theopenfarm/openfarm.ing/commit/df5b615)) _(by Chris)_
+- **playground**: synchronize agronomy, security and herding controls ([92bf20f](https://github.com/theopenfarm/openfarm.ing/commit/92bf20f)) _(by Chris)_
+- **api**: align SDK generation and explorer with authenticated routes ([3b24609](https://github.com/theopenfarm/openfarm.ing/commit/3b24609)) _(by Chris)_
+- **native**: align client requests and mobile controls with farm scope ([d2e809a](https://github.com/theopenfarm/openfarm.ing/commit/d2e809a)) _(by Chris)_
+- **desktop**: restrict discovery hosts and write local profiles atomically ([c3b12e7](https://github.com/theopenfarm/openfarm.ing/commit/c3b12e7)) _(by Chris)_
+- **catalog**: isolate cached results and retry failed queries ([3d9a3d9](https://github.com/theopenfarm/openfarm.ing/commit/3d9a3d9)) _(by Chris)_
+- **account**: preserve holding selection across account and security actions ([dea786f](https://github.com/theopenfarm/openfarm.ing/commit/dea786f)) _(by Chris)_
+- **ops**: check database readiness and report failed holding jobs ([67df116](https://github.com/theopenfarm/openfarm.ing/commit/67df116)) _(by Chris)_
+- **reports**: reconcile signed exports and digests with measured activity ([3a94974](https://github.com/theopenfarm/openfarm.ing/commit/3a94974)) _(by Chris)_
+- **security**: require named asset measurements for readiness scores ([754831b](https://github.com/theopenfarm/openfarm.ing/commit/754831b)) _(by Chris)_
+- **safety**: retain aircraft holds and pending human reviews ([5d565f6](https://github.com/theopenfarm/openfarm.ing/commit/5d565f6)) _(by Chris)_
+- **fleet**: verify contractor work before approving payment ([8b911b1](https://github.com/theopenfarm/openfarm.ing/commit/8b911b1)) _(by Chris)_
+- **herding**: scope native audit and archive exports to owned farms ([75c462f](https://github.com/theopenfarm/openfarm.ing/commit/75c462f)) _(by Chris)_
+- **herding**: reserve routes and reconcile interrupted drives ([38f45fc](https://github.com/theopenfarm/openfarm.ing/commit/38f45fc)) _(by Chris)_
+- **dashboard**: count scoped detections and confirmed application passes ([3e37617](https://github.com/theopenfarm/openfarm.ing/commit/3e37617)) _(by Chris)_
+- **flights**: share per-field cadence and check scope at scheduling time ([2dd67c1](https://github.com/theopenfarm/openfarm.ing/commit/2dd67c1)) _(by Chris)_
+- **finance**: preserve downside and compare unrounded inventory limits ([0edefb3](https://github.com/theopenfarm/openfarm.ing/commit/0edefb3)) _(by Chris)_
+- **water**: separate permit registration from atomic metered use ([ccb2415](https://github.com/theopenfarm/openfarm.ing/commit/ccb2415)) _(by Chris)_
+- **food**: validate allergens, recall recipients and vending stock ([bf8a95d](https://github.com/theopenfarm/openfarm.ing/commit/bf8a95d)) _(by Chris)_
+- **agronomy**: enforce treatment restrictions and trace harvest releases ([e2c928c](https://github.com/theopenfarm/openfarm.ing/commit/e2c928c)) _(by Chris)_
+- **livestock**: verify withdrawal periods and tank evidence ([5d104bc](https://github.com/theopenfarm/openfarm.ing/commit/5d104bc)) _(by Chris)_
+- **agronomy**: require usable weather, bee and battery conditions ([71568d3](https://github.com/theopenfarm/openfarm.ing/commit/71568d3)) _(by Chris)_
+- **agronomy**: validate zone coverage, rates and controller units ([97094b3](https://github.com/theopenfarm/openfarm.ing/commit/97094b3)) _(by Chris)_
+- **fields**: preserve surveyed parcel geometry and guard archival ([4bb88ba](https://github.com/theopenfarm/openfarm.ing/commit/4bb88ba)) _(by Chris)_
+- **operations**: commit replay receipts alongside business mutations ([3df6a57](https://github.com/theopenfarm/openfarm.ing/commit/3df6a57)) _(by Chris)_
+- **db**: allow independent field and holding capability grants ([73b7c97](https://github.com/theopenfarm/openfarm.ing/commit/73b7c97)) _(by Chris)_
+- **security**: preserve every perimeter and permit version during upgrades ([8bceafb](https://github.com/theopenfarm/openfarm.ing/commit/8bceafb)) _(by Chris)_
+- **auth**: keep role lookups indexed across scoped upgrades ([908aa4a](https://github.com/theopenfarm/openfarm.ing/commit/908aa4a)) _(by Chris)_
+- **db**: preserve legacy work when uniqueness checks fail ([a2c4514](https://github.com/theopenfarm/openfarm.ing/commit/a2c4514)) _(by Chris)_
+- **frontend**: restore schematic and herding CSS bundles and add mobile CSS ergonomics ([ba4dfc4](https://github.com/theopenfarm/openfarm.ing/commit/ba4dfc4)) _(by Chris)_
+- **domain**: tighten agronomy, fleet, geospatial, and herding safety bounds ([ae96b57](https://github.com/theopenfarm/openfarm.ing/commit/ae96b57)) _(by Chris)_
+- **security,auth**: harden auth, SSRF, DLP, break-glass, and operational persistence ([0380826](https://github.com/theopenfarm/openfarm.ing/commit/0380826)) _(by Chris)_
+
+## ⚡ Performance Improvements
+
+- **images**: add 720w mobile WebP variants and responsive srcset across marketing views ([f93ee87](https://github.com/theopenfarm/openfarm.ing/commit/f93ee87)) _(by Chris)_
+- **team**: index delegated grants by email ([1bfb020](https://github.com/theopenfarm/openfarm.ing/commit/1bfb020)) _(by Chris)_
+- **frontend**: split console and playground CSS bundles and harden cache and SW headers ([4be07cb](https://github.com/theopenfarm/openfarm.ing/commit/4be07cb)) _(by Chris)_
+- **images,i18n**: add WebP siblings with <picture> fallbacks and localized metadata on marketing views ([5c9b1d5](https://github.com/theopenfarm/openfarm.ing/commit/5c9b1d5)) _(by Chris)_
+- **herding**: optimize SpatialGrid, acoustics, distress, CBF, and sim hot loops (~1.8x faster cold runs, 40% lower RSS) ([f618dc3](https://github.com/theopenfarm/openfarm.ing/commit/f618dc3)) _(by Chris)_
+- **site**: optimize Lighthouse performance, contrast, a11y and favicon ([e870b89](https://github.com/theopenfarm/openfarm.ing/commit/e870b89)) _(by Chris)_
+
+## ♻️ Code Refactoring
+
+- **native**: drop redundant fieldsFor query in NativeDashboardAction ([9973b98](https://github.com/theopenfarm/openfarm.ing/commit/9973b98)) _(by Chris)_
+
+## 📝 Documentation
+
+- **db**: link the migration rehearsal from the guide sidebar ([42e0657](https://github.com/theopenfarm/openfarm.ing/commit/42e0657)) _(by Chris)_
+- **audit**: record business rules, regression coverage and rollout checks ([1e45fe1](https://github.com/theopenfarm/openfarm.ing/commit/1e45fe1)) _(by Chris)_
+- **api**: describe evidence workflows and refresh operation counts ([74889ed](https://github.com/theopenfarm/openfarm.ing/commit/74889ed)) _(by Chris)_
+- fix local file link, misplaced command prose, and align runbooks and test coverage ([147c928](https://github.com/theopenfarm/openfarm.ing/commit/147c928)) _(by Chris)_
+- document cyber-physical security, agronomy compliance, integrations, operations, and API surface ([b7fab1b](https://github.com/theopenfarm/openfarm.ing/commit/b7fab1b)) _(by Chris)_
+- **robotics**: add OFR-1 modular ground robotics blueprint and bring-up configs ([f9223ab](https://github.com/theopenfarm/openfarm.ing/commit/f9223ab)) _(by Chris)_
+- **repo**: refine docs fonts and guides, clean GitHub metadata, and add action regression tests ([9b1e647](https://github.com/theopenfarm/openfarm.ing/commit/9b1e647)) _(by Chris)_
+- reconcile capability counts, API/console guides, and regulatory coverage ([5827603](https://github.com/theopenfarm/openfarm.ing/commit/5827603)) _(by Chris)_
+- clarify demonstration and drone integration status ([e39c5d9](https://github.com/theopenfarm/openfarm.ing/commit/e39c5d9)) _(by Chris Breuer)_
+- correct airframe survey and licence reference claims ([a66b642](https://github.com/theopenfarm/openfarm.ing/commit/a66b642)) _(by Chris Breuer)_
+- correct survey hardware and software licence guidance ([c326c95](https://github.com/theopenfarm/openfarm.ing/commit/c326c95)) _(by Chris Breuer)_
+- describe implemented farming collection previews ([f54d835](https://github.com/theopenfarm/openfarm.ing/commit/f54d835)) _(by Chris Breuer)_
+- correct capability count in project overview ([c618262](https://github.com/theopenfarm/openfarm.ing/commit/c618262)) _(by Chris Breuer)_
+
+## 💄 Styles
+
+- **views**: fix remaining Pickier Tailwind class-order warnings ([6253246](https://github.com/theopenfarm/openfarm.ing/commit/6253246)) _(by Chris)_
+
+## ✅ Tests
+
+- **e2e**: add live native macOS E2E suite powered by besting ([5baffb0](https://github.com/theopenfarm/openfarm.ing/commit/5baffb0)) _(by Chris)_
+- add Round 5 audit regression suite and update sitemap lastmod check ([8a15351](https://github.com/theopenfarm/openfarm.ing/commit/8a15351)) _(by Chris)_
+- **db**: verify newsletter index normalization on fresh installs ([49a7df8](https://github.com/theopenfarm/openfarm.ing/commit/49a7df8)) _(by Chris)_
+- **audit**: cover holding isolation, domain safety and client contracts ([973e182](https://github.com/theopenfarm/openfarm.ing/commit/973e182)) _(by Chris)_
+- **db**: rehearse upgrades on disposable SQLite backups ([6130b76](https://github.com/theopenfarm/openfarm.ing/commit/6130b76)) _(by Chris)_
+- **audit**: add Round 3 regression suite and sync OpenAPI, Agronomy Lab, and Wave 7-20 tests ([859636d](https://github.com/theopenfarm/openfarm.ing/commit/859636d)) _(by Chris)_
+- **audit**: add Round 2 regression suite, fix dairy 8C and poultry mortality gates, and align docs/i18n parity ([e7dfd56](https://github.com/theopenfarm/openfarm.ing/commit/e7dfd56)) _(by Chris)_
+- **audit**: add comprehensive regression suite across security, ops, domain safety, native, OpenAPI, and frontend ([68d28e9](https://github.com/theopenfarm/openfarm.ing/commit/68d28e9)) _(by Chris)_
+- **herding**: update herding-sim expectations for 23 finishing scenarios, 7 compliance checks, and selected-halo class ([fa307df](https://github.com/theopenfarm/openfarm.ing/commit/fa307df)) _(by Chris)_
+- **herding**: account for cross-arch FP tolerance on scattered:20260713 arrival count ([db69361](https://github.com/theopenfarm/openfarm.ing/commit/db69361)) _(by Chris)_
+- add comprehensive unit, contract, tenant-isolation, and E2E suites (Waves 1-11) ([ad0af84](https://github.com/theopenfarm/openfarm.ing/commit/ad0af84)) _(by Chris)_
+- **herding**: raise multi-scenario simulation loop timeout to 30s for CI runners ([3d93a9e](https://github.com/theopenfarm/openfarm.ing/commit/3d93a9e)) _(by Chris)_
+- **api**: align catalog cache-control expectation with private browser caching ([2eae96c](https://github.com/theopenfarm/openfarm.ing/commit/2eae96c)) _(by Chris)_
+- add security, wire, herding, and symmetry regression tests ([5761e93](https://github.com/theopenfarm/openfarm.ing/commit/5761e93)) _(by Chris)_
+
+## 💚 Continuous Integration
+
+- **release**: add Pantry desktop publisher script and guard App Store delivery check ([d2358f8](https://github.com/theopenfarm/openfarm.ing/commit/d2358f8)) _(by Chris)_
+- **buddy-bot**: use Bun for setup and CLI execution ([edb82c1](https://github.com/theopenfarm/openfarm.ing/commit/edb82c1)) _(by Chris)_
+- run Pantry tool setup under checksum-pinned Bun ([f1439f2](https://github.com/theopenfarm/openfarm.ing/commit/f1439f2)) _(by Chris)_
+- **release**: provision Bun with Pantry for macOS and iOS ([e65f787](https://github.com/theopenfarm/openfarm.ing/commit/e65f787)) _(by Chris)_
+- **release**: add Pantry registry, TestFlight, and v1.0.0-rc.1 native release pipeline ([e7b281a](https://github.com/theopenfarm/openfarm.ing/commit/e7b281a)) _(by Chris)_
+
+## 🔧 Chores
+
+- **env**: encrypt App Store Connect, Apple signing, and Pantry release keys ([d8e1f4b](https://github.com/theopenfarm/openfarm.ing/commit/d8e1f4b)) _(by Chris)_
+- **debugbar**: exclude local request traces ([c3ff35f](https://github.com/theopenfarm/openfarm.ing/commit/c3ff35f)) _(by Chris)_
+- **db**: refresh the model snapshot and generated database types ([87c0ccc](https://github.com/theopenfarm/openfarm.ing/commit/87c0ccc)) _(by Chris)_
+- **security**: provision encrypted Ed25519 firmware, audit, entitlement, and ISOXML keys in .env.production ([18fafb6](https://github.com/theopenfarm/openfarm.ing/commit/18fafb6)) _(by Chris)_
+- **types**: regenerate Wave 14 auto-import and database type declarations ([2dec1f7](https://github.com/theopenfarm/openfarm.ing/commit/2dec1f7)) _(by Chris)_
+- **db**: add migration 0000000168 restoring dropped indexes and purge_receipt_sha256 column ([3f21dcf](https://github.com/theopenfarm/openfarm.ing/commit/3f21dcf)) _(by Chris)_
+- **types**: regenerate auto-import manifests and align GateUser casts ([afeb535](https://github.com/theopenfarm/openfarm.ing/commit/afeb535)) _(by Chris)_
+- **types**: regenerate route and auto-import declarations for Wave 12 ([627d3f5](https://github.com/theopenfarm/openfarm.ing/commit/627d3f5)) _(by Chris)_
+- **herding**: isolate moves.ts to prior-knowledge helper only ([1e94530](https://github.com/theopenfarm/openfarm.ing/commit/1e94530)) _(by Chris)_
+- **deploy**: store encrypted Cloudflare credentials in .env.production decrypted via DOTENV_PRIVATE_KEY_PRODUCTION ([bffd81d](https://github.com/theopenfarm/openfarm.ing/commit/bffd81d)) _(by Chris)_
+- **assets**: compress OG cards under 300 KB, move fonts, add 192px icon, and clean unused starter assets ([6d2e615](https://github.com/theopenfarm/openfarm.ing/commit/6d2e615)) _(by Chris)_
+- **og**: refresh localized features index share cards for 21 capabilities ([62e4c3c](https://github.com/theopenfarm/openfarm.ing/commit/62e4c3c)) _(by Chris)_
+- prune unused Stacks starter boilerplate, workflows, and demo assets ([4f21dda](https://github.com/theopenfarm/openfarm.ing/commit/4f21dda)) _(by Chris)_
+- **deps**: upgrade stacks to 0.75.852, migrate to ts-css, and align Bun 1.4.5 ([ba7ce70](https://github.com/theopenfarm/openfarm.ing/commit/ba7ce70)) _(by Chris)_
+- **runtime**: bump Bun pin from 1.4.4 to 1.4.5 ([8b28e9e](https://github.com/theopenfarm/openfarm.ing/commit/8b28e9e)) _(by Chris)_
+- **deps**: stacks 0.75.628 ([6620762](https://github.com/theopenfarm/openfarm.ing/commit/6620762)) _(by Chris Breuer)_
+- **deps**: adopt released native process cancellation ([3e82158](https://github.com/theopenfarm/openfarm.ing/commit/3e82158)) _(by Chris Breuer)_ ([#3](https://github.com/theopenfarm/openfarm.ing/issues/3), [stacksjs/stacks#2988](https://github.com/stacksjs/stacks/issues/2988))
+- **deps**: upgrade stacks to 0.74.66 and let the release start in time ([a2739fe](https://github.com/theopenfarm/openfarm.ing/commit/a2739fe)) _(by Chris)_
+- **deps**: upgrade stacks to 0.74.64 ([7aac040](https://github.com/theopenfarm/openfarm.ing/commit/7aac040)) _(by Chris)_
+- **deps**: stacks 0.72.70, so the deploy log finally says what the box did ([ee269cf](https://github.com/theopenfarm/openfarm.ing/commit/ee269cf)) _(by Chris)_
+- **deps**: stacks 0.72.69 and ts-cloud 0.12.3, so deploys report the box ([94019fc](https://github.com/theopenfarm/openfarm.ing/commit/94019fc)) _(by Chris)_
+- sync pantry.lock with the stacks floor ([4d2bb25](https://github.com/theopenfarm/openfarm.ing/commit/4d2bb25)) _(by Chris)_
+
+## 🎉 Miscellaneous
+
+- chore(deps),fix(csp,herding): upgrade stx family to 0.2.1050 (ETag 304, gated HTML CORS, routerConfig dedupe), allow Cloudflare beacon in CSP, and interpolate compare frames JSON ([f50cbee](https://github.com/theopenfarm/openfarm.ing/commit/f50cbee)) _(by Chris)_
+- docs,test: make all Open Farming guides whole and accurate and enforce 1:1 parity via docs-completeness test ([ade9788](https://github.com/theopenfarm/openfarm.ing/commit/ade9788)) _(by Chris)_
+- docs,test: document Wave 19 endpoints and CLI and add unit test suite ([cbd7043](https://github.com/theopenfarm/openfarm.ing/commit/cbd7043)) _(by Chris)_
+- docs,test: document Wave 18 endpoints and CLI and add unit test suite ([c8ae434](https://github.com/theopenfarm/openfarm.ing/commit/c8ae434)) _(by Chris)_
+- docs,test: document Wave 17 capabilities, regenerate auto-imports, and add Wave 17 test suite ([4befc37](https://github.com/theopenfarm/openfarm.ing/commit/4befc37)) _(by Chris)_
+- docs,test: document Wave 16 capabilities, regenerate auto-imports, and add Wave 16 test suite ([be61cae](https://github.com/theopenfarm/openfarm.ing/commit/be61cae)) _(by Chris)_
+- docs,test: document Wave 15 capabilities, regenerate auto-imports, and add Wave 15 test suite ([d88065c](https://github.com/theopenfarm/openfarm.ing/commit/d88065c)) _(by Chris)_
+- docs,test: document Wave 14 capabilities, enforce RFC 9116 security.txt CI gate, and add Wave 14 test suite ([63eb816](https://github.com/theopenfarm/openfarm.ing/commit/63eb816)) _(by Chris)_
+- docs,test: document Wave 13 capabilities and add resilience, governance, and agronomy test suite ([a2439fc](https://github.com/theopenfarm/openfarm.ing/commit/a2439fc)) _(by Chris)_
+- docs,test: document Wave 12 capabilities and add unit and E2E test suite ([52bc092](https://github.com/theopenfarm/openfarm.ing/commit/52bc092)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+- _Chris Breuer_
+
+[Compare changes](https://github.com/theopenfarm/openfarm.ing/compare/v0.0.1...v1.0.0-rc.1)
+
+## ✨ Features
+
 - **native**: adopt BugHQ native macOS and iOS shell reusing STX components ([f802090](https://github.com/theopenfarm/openfarm.ing/commit/f802090)) _(by Chris)_
 - **native**: add native JSON endpoints and local workspace discovery agent ([a55ec93](https://github.com/theopenfarm/openfarm.ing/commit/a55ec93)) _(by Chris)_
 - **herding**: add native Cloudflare deploy auto-purge and random-formation playground restart ([6d7e12f](https://github.com/theopenfarm/openfarm.ing/commit/6d7e12f)) _(by Chris)_
