@@ -78,6 +78,26 @@ export function mountApiExplorer(): () => void {
 
   on(searchInput, 'input', applyFilter)
 
+  on(searchInput, 'keydown', (ev) => {
+    const ke = ev as KeyboardEvent
+    if (ke.key === 'Escape' && searchInput && searchInput.value) {
+      searchInput.value = ''
+      applyFilter()
+    }
+  })
+
+  on(document, 'keydown', (ev) => {
+    const ke = ev as KeyboardEvent
+    if (ke.key !== '/' || ke.ctrlKey || ke.metaKey || ke.altKey || !searchInput)
+      return
+    const active = document.activeElement
+    if (active && /^(?:INPUT|TEXTAREA|SELECT)$/.test(active.tagName))
+      return
+    ke.preventDefault()
+    searchInput.focus()
+    searchInput.select()
+  })
+
   for (const btn of methodBtns) {
     on(btn, 'click', () => {
       activeMethod = (btn.dataset.apiMethodFilter ?? 'ALL').toUpperCase()

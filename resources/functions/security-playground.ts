@@ -44,15 +44,24 @@ export function mountSecurityPlayground(): () => void {
 
   on(pngBtn, 'click', () => {
     const svg = deck.querySelector<SVGSVGElement>('svg')
-    if (!svg)
+    if (!svg || !pngBtn || pngBtn.disabled)
       return
+    pngBtn.disabled = true
+    pngBtn.setAttribute('aria-busy', 'true')
+    const finishPng = () => {
+      pngBtn.disabled = false
+      pngBtn.removeAttribute('aria-busy')
+    }
     try {
       const clone = svg.cloneNode(true) as SVGSVGElement
       clone.setAttribute('width', '1280')
       clone.setAttribute('height', '800')
       const srcEls = svg.querySelectorAll('*')
       const dstEls = clone.querySelectorAll('*')
+      const skipTags = new Set(['defs', 'clipPath', 'linearGradient', 'radialGradient', 'stop', 'title', 'desc'])
       for (let i = 0; i < srcEls.length && i < dstEls.length; i++) {
+        if (skipTags.has(srcEls[i]!.tagName))
+          continue
         const cs = window.getComputedStyle(srcEls[i]!)
         const dst = dstEls[i] as SVGElement
         if (cs.fill)
@@ -87,24 +96,33 @@ export function mountSecurityPlayground(): () => void {
           ctx.fillRect(0, 0, 1280, 800)
           ctx.drawImage(img, 0, 0, 1280, 800)
           canvas.toBlob((blob) => {
-            if (!blob)
-              return
-            const url = URL.createObjectURL(blob)
-            const a = document.createElement('a')
-            a.href = url
-            a.download = `openfarming-security-${slug}.png`
-            document.body.appendChild(a)
-            a.click()
-            a.remove()
-            window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+            if (blob) {
+              const url = URL.createObjectURL(blob)
+              const a = document.createElement('a')
+              a.href = url
+              a.download = `openfarming-security-${slug}.png`
+              document.body.appendChild(a)
+              a.click()
+              a.remove()
+              window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+            }
+            finishPng()
           }, 'image/png')
+        }
+        else {
+          finishPng()
         }
         URL.revokeObjectURL(svgUrl)
       }
-      img.onerror = () => URL.revokeObjectURL(svgUrl)
+      img.onerror = () => {
+        URL.revokeObjectURL(svgUrl)
+        finishPng()
+      }
       img.src = svgUrl
     }
-    catch {}
+    catch {
+      finishPng()
+    }
   })
 
   return () => {
