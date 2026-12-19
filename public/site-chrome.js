@@ -229,11 +229,26 @@
     }
   }
 
+  function bindScrollTopButton() {
+    const btn = document.getElementById('of-scroll-top')
+    if (!btn || btn.dataset.scrollTopBound === '1') return
+    btn.dataset.scrollTopBound = '1'
+    btn.addEventListener('click', () => {
+      const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' })
+    })
+  }
+
   function syncHeaderScrolled() {
+    const y = window.scrollY || window.pageYOffset || 0
     const header = document.querySelector('.site-nav')
-    if (!header) return
-    const scrolled = (window.scrollY || window.pageYOffset || 0) > 8
-    header.setAttribute('data-scrolled', scrolled ? 'true' : 'false')
+    if (header) {
+      header.setAttribute('data-scrolled', y > 8 ? 'true' : 'false')
+    }
+    const topBtn = document.getElementById('of-scroll-top')
+    if (topBtn) {
+      topBtn.classList.toggle('is-visible', y > 900)
+    }
   }
 
   function bindHeaderScroll() {
@@ -268,6 +283,7 @@
     bindMobileMenu()
     bindMegaMenus()
     labelThemeToggle()
+    bindScrollTopButton()
     bindHeaderScroll()
     centerActiveMobileNav()
     bindHerdMaps()

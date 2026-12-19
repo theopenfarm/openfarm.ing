@@ -139,6 +139,15 @@
 .console-table-wrap {
   margin-top: 0.9rem;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  background:
+    linear-gradient(to right, var(--panel) 30%, transparent) left center,
+    linear-gradient(to left, var(--panel) 30%, transparent) right center,
+    radial-gradient(farthest-side at 0 50%, rgb(16 22 13 / 0.14), transparent) left center,
+    radial-gradient(farthest-side at 100% 50%, rgb(16 22 13 / 0.14), transparent) right center;
+  background-repeat: no-repeat;
+  background-size: 28px 100%, 28px 100%, 10px 100%, 10px 100%;
+  background-attachment: local, local, scroll, scroll;
 }
 
 .console-table {

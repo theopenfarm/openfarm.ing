@@ -963,6 +963,7 @@ footer {
 
   .site-nav,
   footer,
+  .scroll-top-btn,
   .console-rail,
   .console-panel-link,
   .mapswitch-tabs,
@@ -1389,6 +1390,42 @@ html.dark .tech-diagram .td-label-muted {
   fill-opacity: 0.85;
 }
 
+/* Subtle back-to-top button for long marketing, directory, and API pages. */
+.scroll-top-btn {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right, 0px));
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  color: var(--text);
+  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.scroll-top-btn.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.scroll-top-btn:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .btn,
   .btn:active,
@@ -1396,7 +1433,8 @@ html.dark .tech-diagram .td-label-muted {
   .nav-link,
   .rail-item,
   .herd-pick,
-  .herd-play-toggle {
+  .herd-play-toggle,
+  .scroll-top-btn {
     transition: none !important;
     transform: none !important;
   }

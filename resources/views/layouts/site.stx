@@ -211,6 +211,10 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
 
   @include('footer.stx')
 
+  <button id="of-scroll-top" type="button" class="scroll-top-btn" aria-label="{t:nav.backToTop}" title="{t:nav.backToTop}">
+    <i class="text-[1.1rem] i-hugeicons-arrow-up-01" aria-hidden="true"></i>
+  </button>
+
   @stack('scripts')
 </body>
 </html>
