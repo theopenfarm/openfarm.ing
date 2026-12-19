@@ -1,0 +1,124 @@
+<script server>
+export const detection = $props.detection ?? null
+export const hostUrl = $props.hostUrl ?? 'https://openfarm.ing'
+defineClientPayload({ detection, hostUrl })
+</script>
+
+<script client>
+import { detectionSeverityTone, formatConfidencePct } from '../functions/openfarm-tones'
+import { copyToClipboard } from '../native/desktop-sync'
+import { formatHectares, openExternalUrl } from '../native/openfarm-client'
+
+const propDetection = useReactiveProp('detection', {{ detection }})
+const propHostUrl = useReactiveProp('hostUrl', {{ hostUrl }})
+
+const copiedField = state('')
+const resetCopied = useTimeout(() => copiedField.set(''), 1800)
+resetCopied.stop()
+
+const severityTone = derived(() => detectionSeverityTone(String(propDetection()?.severity || 'medium')))
+const confidenceLabel = derived(() => formatConfidencePct(propDetection()?.confidence))
+const areaLabel = derived(() => {
+  const ha = Number(propDetection()?.hectares ?? 0)
+  return ha > 0 ? formatHectares(ha) : 'Spot zone'
+})
+const summaryLine = derived(() => {
+  const d = propDetection()
+  if (!d)
+    return ''
+  return `[${String(d.severity || 'medium').toUpperCase()}] ${d.label} (${d.kind}) in ${d.field} (${d.status}, confidence ${confidenceLabel()})`
+})
+
+async function copyField(key: string, value: string): Promise<void> {
+  if (!value)
+    return
+  if (await copyToClipboard(value)) {
+    copiedField.set(key)
+    resetCopied.start()
+  }
+}
+
+function openConsolePath(path: string): void {
+  const base = String(propHostUrl() || 'https://openfarm.ing').replace(/\/+$/, '')
+  openExternalUrl(`${base}${path}`)
+}
+</script>
+
+@if($native)
+<View :if="propDetection()" class="flex-col gap-[12px]">
+  <View class="flex-row gap-[8px]">
+    <View class="flex-1 p-[10px] border rounded-[10px]" style="background-color: windowBackground; border-color: separator">
+      <Text class="text-[10px]" style="color: secondaryLabel" :text="'SEVERITY'" />
+      <Text class="pt-[2px] font-bold text-[15px]" :style="'color: ' + severityTone().color" :text="severityTone().label" />
+    </View>
+    <View class="flex-1 p-[10px] border rounded-[10px]" style="background-color: windowBackground; border-color: separator">
+      <Text class="text-[10px]" style="color: secondaryLabel" :text="'CONFIDENCE'" />
+      <Text class="pt-[2px] font-bold text-[15px]" style="color: label" :text="confidenceLabel()" />
+    </View>
+    <View class="flex-1 p-[10px] border rounded-[10px]" style="background-color: windowBackground; border-color: separator">
+      <Text class="text-[10px]" style="color: secondaryLabel" :text="'AFFECTED AREA'" />
+      <Text class="pt-[2px] font-bold text-[15px]" style="color: #4a6b3f" :text="areaLabel()" />
+    </View>
+  </View>
+
+  <View class="flex-row flex-wrap gap-[6px]">
+    <Pressable testID="copy-detection-id" class="flex-row gap-[4px] items-center px-[8px] h-[22px] border rounded-full" style="background-color: windowBackground; border-color: separator" @click="copyField('id', 'DET-' + String(propDetection()?.id || ''))">
+      <Text class="text-[10px]" style="color: secondaryLabel" :text="'ID:'" />
+      <Text class="font-mono font-semibold text-[10px]" :style="copiedField() === 'id' ? 'color: #4a6b3f' : 'color: label'" :text="copiedField() === 'id' ? 'Copied' : ('DET-' + String(propDetection()?.id || ''))" />
+    </Pressable>
+    <Pressable testID="copy-detection-summary" class="flex-row gap-[4px] items-center px-[8px] h-[22px] border rounded-full" style="background-color: windowBackground; border-color: separator" @click="copyField('summary', summaryLine())">
+      <Icon :if="copiedField() === 'summary'" symbol="checkmark" class="h-[9px] w-[9px]" style="color: #4a6b3f" />
+      <Icon :if="copiedField() !== 'summary'" symbol="doc.on.clipboard" class="h-[9px] w-[9px]" style="color: #f0762f" />
+      <Text class="font-semibold text-[10px]" :style="copiedField() === 'summary' ? 'color: #4a6b3f' : 'color: label'" :text="copiedField() === 'summary' ? 'Summary Copied' : 'Copy Summary'" />
+    </Pressable>
+  </View>
+
+  <View class="flex-col gap-[6px]">
+    <Text class="font-semibold text-[11px]" style="color: secondaryLabel" :text="'DETECTION CONTEXT'" />
+    <View class="overflow-hidden flex-col border rounded-[10px]" style="background-color: windowBackground; border-color: separator">
+      <View class="flex-row gap-[8px] items-center justify-between px-[10px] py-[7px] border-b" style="border-color: separator">
+        <Text class="text-[11px]" style="color: secondaryLabel" :text="'Field Parcel'" />
+        <Text class="flex-1 font-medium text-[11px] text-right" style="color: label" :numberOfLines="1" :text="propDetection()?.field || 'Unknown'" />
+      </View>
+      <View class="flex-row gap-[8px] items-center justify-between px-[10px] py-[7px] border-b" style="border-color: separator">
+        <Text class="text-[11px]" style="color: secondaryLabel" :text="'Category'" />
+        <Text class="flex-1 font-medium text-[11px] text-right" style="color: label" :numberOfLines="1" :text="propDetection()?.kind || 'Scouting'" />
+      </View>
+      <View class="flex-row gap-[8px] items-center justify-between px-[10px] py-[7px]" style="border-color: separator">
+        <Text class="text-[11px]" style="color: secondaryLabel" :text="'Observed'" />
+        <Text class="flex-1 font-medium font-mono text-[11px] text-right" style="color: label" :numberOfLines="1" :text="propDetection()?.foundOn || 'Latest flight'" />
+      </View>
+    </View>
+  </View>
+
+  <View class="flex-col gap-[6px] p-[12px] border rounded-[10px]" style="background-color: windowBackground; border-color: separator">
+    <Text class="font-semibold text-[12px]" style="color: label" :text="'Targeted Prescription Guidance'" />
+    <Text class="text-[11px]" style="color: secondaryLabel" :text="'Open Farming restricts spray and mechanical passes to affected square metres so healthy crop stays untouched. Export ISOXML prescriptions or verify treatment evidence in the web console.'" />
+    <View class="flex-row gap-[8px] pt-[6px]">
+      <Pressable class="items-center justify-center px-[10px] h-[26px] border rounded-[7px]" style="border-color: separator; background-color: controlBackground" @click="openConsolePath('/dashboard/detections')">
+        <Text class="h-[14px] font-medium text-[11px] text-center" style="color: label" :text="'Open in Web Console'" />
+      </Pressable>
+      <Pressable class="items-center justify-center px-[10px] h-[26px] border rounded-[7px]" style="border-color: separator; background-color: controlBackground" @click="openConsolePath('/field-report')">
+        <Text class="h-[14px] font-medium text-[11px] text-center" style="color: label" :text="'View Field Report'" />
+      </Pressable>
+    </View>
+  </View>
+</View>
+@else
+<div :if="propDetection()" class="space-y-3">
+  <div class="grid gap-2 grid-cols-3">
+    <div class="p-2.5 bg-white dark:bg-neutral-900 border border-stone-200 rounded-lg dark:border-neutral-800">
+      <div class="text-[10px] text-stone-500 uppercase">Severity</div>
+      <div class="mt-0.5 font-bold text-sm" :style="'color: ' + severityTone().color" :text="severityTone().label"></div>
+    </div>
+    <div class="p-2.5 bg-white dark:bg-neutral-900 border border-stone-200 rounded-lg dark:border-neutral-800">
+      <div class="text-[10px] text-stone-500 uppercase">Confidence</div>
+      <div class="mt-0.5 font-bold text-sm" :text="confidenceLabel()"></div>
+    </div>
+    <div class="p-2.5 bg-white dark:bg-neutral-900 border border-stone-200 rounded-lg dark:border-neutral-800">
+      <div class="text-[10px] text-stone-500 uppercase">Area</div>
+      <div class="mt-0.5 font-bold text-[#4a6b3f] text-sm" :text="areaLabel()"></div>
+    </div>
+  </div>
+</div>
+@endif

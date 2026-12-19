@@ -1,0 +1,33 @@
+<script server>
+export const label = $props.label ?? ''
+export const value = $props.value ?? ''
+export const accent = $props.accent ?? ''
+export const sublabel = $props.sublabel ?? ''
+defineClientPayload({ accent, label, sublabel, value })
+</script>
+
+<script client>
+const propLabel = useReactiveProp('label', {{ label }})
+const propValue = useReactiveProp('value', {{ value }})
+const propAccent = useReactiveProp('accent', {{ accent }})
+const propSublabel = useReactiveProp('sublabel', {{ sublabel }})
+
+const valueStyle = derived(() => {
+  const c = String(propAccent() || '').trim()
+  return c ? `color: ${c}` : 'color: label'
+})
+</script>
+
+@if($native)
+<View class="flex-1 flex-col gap-[3px] p-[11px] border rounded-[10px]" style="background-color: windowBackground; border-color: separator">
+  <Text class="font-semibold text-[10px]" style="color: secondaryLabel" :numberOfLines="1" :text="String(propLabel() || '').toUpperCase()" />
+  <Text class="font-bold text-[15px]" :style="valueStyle()" :numberOfLines="1" :text="String(propValue() ?? '')" />
+  <Text :if="propSublabel()" class="text-[10px]" style="color: secondaryLabel" :numberOfLines="1" :text="String(propSublabel() || '')" />
+</View>
+@else
+<div class="p-3 bg-white dark:bg-neutral-900/70 border border-stone-200 rounded-xl dark:border-neutral-800">
+  <div class="font-semibold text-[10px] text-stone-500 tracking-wide uppercase" :text="String(propLabel() || '')"></div>
+  <div class="mt-1 font-bold text-base" :style="propAccent() ? ('color: ' + propAccent()) : ''" :text="String(propValue() ?? '')"></div>
+  <div :if="propSublabel()" class="mt-0.5 text-[11px] text-stone-500" :text="String(propSublabel() || '')"></div>
+</div>
+@endif

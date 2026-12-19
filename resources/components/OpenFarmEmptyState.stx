@@ -1,0 +1,27 @@
+<script server>
+export const symbol = $props.symbol ?? 'checkmark.seal.fill'
+export const title = $props.title ?? 'Nothing to show'
+export const description = $props.description ?? ''
+export const accent = $props.accent ?? '#4a6b3f'
+defineClientPayload({ accent, description, symbol, title })
+</script>
+
+<script client>
+const propSymbol = useReactiveProp('symbol', {{ symbol }})
+const propTitle = useReactiveProp('title', {{ title }})
+const propDescription = useReactiveProp('description', {{ description }})
+const propAccent = useReactiveProp('accent', {{ accent }})
+</script>
+
+@if($native)
+<View class="flex-col gap-[8px] items-center justify-center px-[24px] py-[40px]">
+  <Icon :symbol="String(propSymbol() || 'checkmark.seal.fill')" class="h-[28px] w-[28px]" :style="'color: ' + String(propAccent() || '#4a6b3f')" />
+  <Text class="font-semibold text-[14px] text-center" style="color: label" :text="String(propTitle() || '')" />
+  <Text :if="propDescription()" class="max-w-[360px] text-[12px] text-center" style="color: secondaryLabel" :text="String(propDescription() || '')" />
+</View>
+@else
+<div class="flex flex-col gap-2 items-center justify-center px-6 py-10 text-center">
+  <div class="font-semibold text-sm text-stone-900 dark:text-stone-100" :text="String(propTitle() || '')"></div>
+  <div :if="propDescription()" class="max-w-sm text-stone-500 text-xs dark:text-stone-400" :text="String(propDescription() || '')"></div>
+</div>
+@endif
