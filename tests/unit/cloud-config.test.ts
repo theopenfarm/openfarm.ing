@@ -5,6 +5,19 @@ import { purgeCloudflareDnsCache, resolveCloudflareDnsPurgeTarget } from '@stack
 import { tsCloud } from '../../config/cloud'
 
 describe('native Stacks Cloudflare deploy & cache purge config', () => {
+  it('prepares the shared database before starting one worker for both job queues', () => {
+    const main = tsCloud.sites?.main
+    const api = tsCloud.sites?.api
+    expect(main?.queues).toEqual([{ connection: 'database', queue: 'emails,default' }])
+    expect(api?.queues ?? []).toHaveLength(0)
+    expect(main?.env?.DB_DATABASE_PATH).toBe('/var/lib/openfarming/stacks.sqlite')
+    expect(api?.env?.DB_DATABASE_PATH).toBe(main?.env?.DB_DATABASE_PATH)
+    const commands = main?.preStart ?? []
+    const migrate = commands.findIndex(command => command.endsWith(' migrate'))
+    expect(migrate).toBeGreaterThanOrEqual(0)
+    expect(commands.findIndex(command => command.endsWith(' queue:table'))).toBeGreaterThan(migrate)
+  })
+
   it('declares Cloudflare as the authoritative DNS provider with Porkbun registrar and strict TLS', () => {
     expect(tsCloud.infrastructure?.dns?.provider).toBe('cloudflare')
     expect(tsCloud.infrastructure?.dns?.domain).toBe('openfarm.ing')

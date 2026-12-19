@@ -749,6 +749,8 @@ export const tsCloud: TsCloudConfig = {
       start: `${appRuntime} storage/framework/runtime/production/serve.js`,
       // One scheduler owns app/Scheduler.ts for both main and API.
       scheduler: true,
+      // One worker drains both sites' shared SQLite queues.
+      queues: [{ connection: 'database', queue: 'emails,default' }],
       backgroundBun: 'pantry/.bin/bun',
       port: 3060,
       /*
@@ -810,6 +812,7 @@ export const tsCloud: TsCloudConfig = {
         'mkdir -p storage/framework/runtime/production',
         `${appRuntime} build --production --target=bun --packages=external app/ProductionServer.ts --outdir storage/framework/runtime/production --entry-naming serve.js`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js migrate`,
+        `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js queue:table`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js catalog:sync`,
       ],
       env: {
