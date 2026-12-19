@@ -173,6 +173,7 @@ jobs:
           DESKTOP_SIGNING_IDENTITY: ${{ steps.pantry_dev.outputs.apple-signing-identity || '' }}
           CRAFT_MACOS_SRC: ${{ github.workspace }}/node_modules/craft-native/dist/macos/src/index.js
           CRAFT_ZIG_JS_SOURCE: ${{ runner.temp }}/zig-js-slim
+          OPENFARM_DESKTOP_ALLOW_THIN_LAUNCHER: '1'
         run: bun scripts/build-desktop-home.ts
 
       - name: Package, notarize, and staple macOS DMG and ZIP
@@ -278,8 +279,28 @@ jobs:
           pkg=$(find storage/framework/desktop/macos/apple -maxdepth 1 -name '*.pkg' | head -n 1)
           echo "pkg=$pkg" >> "$GITHUB_OUTPUT"
 
+      - name: Check App Store Connect app record
+        id: asc_app
+        if: steps.flags.outputs.has_asc == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          exists=$(bun -e '
+            import { createSign } from "node:crypto";
+            const now = Math.floor(Date.now() / 1000);
+            const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
+            const h = b64({ alg: "ES256", kid: process.env.ASC_KEY_ID, typ: "JWT" });
+            const p = b64({ iss: process.env.ASC_ISSUER_ID, iat: now, exp: now + 600, aud: "appstoreconnect-v1" });
+            const sig = createSign("SHA256").update(h + "." + p).sign({ key: process.env.ASC_PRIVATE_KEY, dsaEncoding: "ieee-p1363" }).toString("base64url");
+            const res = await fetch("https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=ing.openfarm.app", { headers: { Authorization: "Bearer " + h + "." + p + "." + sig } }).then(r => r.json()).catch(() => ({ data: [] }));
+            console.log(Array.isArray(res.data) && res.data.length > 0 ? "true" : "false");
+          ' 2>/dev/null || echo "false")
+          echo "exists=$exists" >> "$GITHUB_OUTPUT"
+
       - name: Deliver macOS .pkg to App Store Connect & TestFlight via Pantry
-        if: steps.mas_pkg.outputs.pkg != '' && steps.flags.outputs.has_asc == 'true' && needs.meta.outputs.upload_stores == 'true'
+        if: steps.mas_pkg.outputs.pkg != '' && steps.asc_app.outputs.exists == 'true' && needs.meta.outputs.upload_stores == 'true'
         uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
         with:
           install: 'false'
@@ -410,8 +431,28 @@ jobs:
           cp "$ipa" "$dest"
           echo "ipa=$dest" >> "$GITHUB_OUTPUT"
 
+      - name: Check App Store Connect app record
+        id: asc_app
+        if: steps.flags.outputs.has_asc == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
+        run: |
+          exists=$(bun -e '
+            import { createSign } from "node:crypto";
+            const now = Math.floor(Date.now() / 1000);
+            const b64 = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
+            const h = b64({ alg: "ES256", kid: process.env.ASC_KEY_ID, typ: "JWT" });
+            const p = b64({ iss: process.env.ASC_ISSUER_ID, iat: now, exp: now + 600, aud: "appstoreconnect-v1" });
+            const sig = createSign("SHA256").update(h + "." + p).sign({ key: process.env.ASC_PRIVATE_KEY, dsaEncoding: "ieee-p1363" }).toString("base64url");
+            const res = await fetch("https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=ing.openfarm.app", { headers: { Authorization: "Bearer " + h + "." + p + "." + sig } }).then(r => r.json()).catch(() => ({ data: [] }));
+            console.log(Array.isArray(res.data) && res.data.length > 0 ? "true" : "false");
+          ' 2>/dev/null || echo "false")
+          echo "exists=$exists" >> "$GITHUB_OUTPUT"
+
       - name: Deliver iOS IPA to App Store Connect & TestFlight via Pantry
-        if: steps.archive.outputs.ipa != '' && steps.flags.outputs.has_asc == 'true' && needs.meta.outputs.upload_stores == 'true'
+        if: steps.archive.outputs.ipa != '' && steps.asc_app.outputs.exists == 'true' && needs.meta.outputs.upload_stores == 'true'
         uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
         with:
           install: 'false'

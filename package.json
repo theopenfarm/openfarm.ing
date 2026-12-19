@@ -30,6 +30,7 @@
     "development": "./buddy dev",
     "desktop:build": "bun scripts/build-desktop-home.ts",
     "desktop:dev": "bun scripts/build-desktop-home.ts --distribution development --launch",
+    "desktop:publish": "bun scripts/publish-desktop-pantry.ts",
     "build": "./buddy build",
     "prod": "./buddy build",
     "deploy": "./buddy deploy",
