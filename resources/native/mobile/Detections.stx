@@ -1,7 +1,9 @@
 <script client>
-import type { FarmDetection, FarmProfile } from '../openfarm-client'
+import type { DetectionSortMode, FarmDetection, FarmProfile } from '../openfarm-client'
+import { copyToClipboard } from '../desktop-sync'
 import {
   activeProfile,
+  buildFieldDigestMarkdown,
   DEFAULT_OPENFARM_URL,
   fetchFarmDashboard,
   formatCount,
@@ -22,6 +24,11 @@ const fetchedAt = state('')
 const detections = state<FarmDetection[]>([])
 const farmName = state('Open Farming')
 const statusFilter = state<'open' | 'treated' | 'dismissed' | 'all'>('open')
+const severityFilter = state<'all' | 'high' | 'medium' | 'low'>('all')
+const sortBy = state<DetectionSortMode>('severity')
+const digestCopied = state(false)
+const resetDigest = useTimeout(() => digestCopied.set(false), 1800)
+resetDigest.stop()
 const searchQuery = state('')
 const selectedId = state<number>(0)
 const actionBusy = state(false)
@@ -33,9 +40,16 @@ const treatedCount = derived(() => detections().filter(d => d.status === 'treate
 
 const filteredDetections = derived(() => {
   const st = statusFilter()
+  const sev = severityFilter()
   const q = searchQuery().trim().toLowerCase()
   const list = detections().filter((item) => {
     if (st !== 'all' && item.status !== st)
+      return false
+    if (sev === 'high' && item.severity !== 'high' && item.severity !== 'critical')
+      return false
+    if (sev === 'medium' && item.severity !== 'medium')
+      return false
+    if (sev === 'low' && (item.severity === 'high' || item.severity === 'critical' || item.severity === 'medium'))
       return false
     if (q) {
       const hay = `${item.label} ${item.kind} ${item.field} ${item.severity}`.toLowerCase()
@@ -44,8 +58,36 @@ const filteredDetections = derived(() => {
     }
     return true
   })
-  return sortDetections(list, 'severity')
+  return sortDetections(list, sortBy())
 })
+
+function cycleMobileSort(): void {
+  triggerHaptic('selection')
+  const cur = sortBy()
+  sortBy.set(cur === 'severity' ? 'recent' : (cur === 'recent' ? 'field' : 'severity'))
+}
+
+const mobileSortLabel = derived(() => {
+  const cur = sortBy()
+  if (cur === 'recent')
+    return 'Sort: Recent'
+  if (cur === 'field')
+    return 'Sort: Field'
+  return 'Sort: Severity'
+})
+
+async function copyMobileDigest(): Promise<void> {
+  const md = buildFieldDigestMarkdown(filteredDetections(), {
+    farmName: farmName(),
+    hostUrl: profile().url || DEFAULT_OPENFARM_URL,
+    filterLabel: statusFilter(),
+  })
+  if (await copyToClipboard(md)) {
+    triggerHaptic('success')
+    digestCopied.set(true)
+    resetDigest.start()
+  }
+}
 
 let refreshSeq = 0
 
@@ -184,6 +226,26 @@ onMount(() => {
       </a>
     </view>
 
+    <view class="flex-row flex-wrap gap-1.5 mb-3">
+      <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'high' ? 'bg-[#e2571e]' : 'bg-white dark:bg-[#151a13]'" @click="severityFilter.set(severityFilter() === 'high' ? 'all' : 'high')">
+        <text class="font-medium text-[11px]" :class="severityFilter() === 'high' ? 'text-white' : 'text-neutral-600 dark:text-neutral-300'">High</text>
+      </a>
+      <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'medium' ? 'bg-[#d97706]' : 'bg-white dark:bg-[#151a13]'" @click="severityFilter.set(severityFilter() === 'medium' ? 'all' : 'medium')">
+        <text class="font-medium text-[11px]" :class="severityFilter() === 'medium' ? 'text-white' : 'text-neutral-600 dark:text-neutral-300'">Medium</text>
+      </a>
+      <a class="px-3 py-1.5 rounded-lg" :class="severityFilter() === 'low' ? 'bg-[#4a6b3f]' : 'bg-white dark:bg-[#151a13]'" @click="severityFilter.set(severityFilter() === 'low' ? 'all' : 'low')">
+        <text class="font-medium text-[11px]" :class="severityFilter() === 'low' ? 'text-white' : 'text-neutral-600 dark:text-neutral-300'">Low</text>
+      </a>
+      <a class="px-3 py-1.5 bg-white dark:bg-[#151a13] rounded-lg" @click="cycleMobileSort()">
+        <text class="font-medium text-[11px] text-neutral-700 dark:text-neutral-200" :text="mobileSortLabel()"></text>
+      </a>
+      @if(filteredDetections().length > 0)
+        <a class="px-3 py-1.5 bg-white dark:bg-[#151a13] rounded-lg" @click="copyMobileDigest()">
+          <text class="font-medium text-[11px]" :class="digestCopied() ? 'text-[#4a6b3f]' : 'text-neutral-700 dark:text-neutral-200'" :text="digestCopied() ? 'Digest Copied' : 'Copy Digest'"></text>
+        </a>
+      @endif
+    </view>
+
     <text-input class="mb-3 px-3.5 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-white dark:bg-[#151a13] rounded-xl" placeholder="Search field or detection..." :value="searchQuery()" @input="searchQuery.set(readEventText($event))"></text-input>
 
     <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
@@ -204,17 +266,32 @@ onMount(() => {
 
             @if(selectedId() === det.id)
               <view class="gap-3 mt-3 pt-3 border-neutral-100 border-t dark:border-neutral-800">
+                <view class="flex-row gap-2 items-center justify-between">
+                  <view class="flex-row gap-1.5 items-center">
+                    <OpenFarmStatusBadge kind="severity" :value="det.severity" />
+                    <OpenFarmStatusBadge kind="status" :value="det.status" />
+                  </view>
+                  <a class="px-2.5 py-1 bg-stone-100 dark:bg-neutral-800 rounded-lg" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/detections')">
+                    <text class="font-medium text-neutral-800 text-xs dark:text-neutral-200">Open Web</text>
+                  </a>
+                </view>
                 <view class="flex-row gap-2">
                   <a class="flex-1 items-center py-2 bg-[#b34614] rounded-xl" @click="applyIntent(det, det.status === 'open' ? 'treated' : 'reopen')">
                     <text class="font-semibold text-white text-xs" :text="actionBusy() ? 'Saving...' : (det.status === 'open' ? 'Mark Treated' : 'Reopen')"></text>
                   </a>
-                  <a class="items-center justify-center px-3.5 py-2 bg-stone-100 dark:bg-neutral-800 rounded-xl" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard/detections')">
-                    <text class="font-semibold text-neutral-800 text-xs dark:text-neutral-200">Open Web</text>
-                  </a>
+                  @if(det.status === 'open')
+                    <a class="items-center justify-center px-3.5 py-2 bg-stone-100 dark:bg-neutral-800 rounded-xl" @click="applyIntent(det, 'dismiss')">
+                      <text class="font-semibold text-neutral-800 text-xs dark:text-neutral-200">Dismiss</text>
+                    </a>
+                  @endif
                 </view>
                 @if(actionNotice())
                   <text class="font-medium text-[#f0762f] text-xs" :text="actionNotice()"></text>
                 @endif
+                <OpenFarmDetectionMeta
+                  :detection="det"
+                  :hostUrl="profile().url || DEFAULT_OPENFARM_URL"
+                />
               </view>
             @endif
           </view>

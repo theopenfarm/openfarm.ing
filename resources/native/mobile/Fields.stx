@@ -97,7 +97,7 @@ onMount(() => {
               <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="fl.field + ' · ' + fl.purpose"></text>
               <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="formatHectares(fl.hectares) + ' · ' + (fl.flownOn || fl.status)"></text>
             </view>
-            <text class="font-semibold text-[#f0762f] text-xs" :text="fl.status"></text>
+            <OpenFarmStatusBadge kind="status" :value="fl.status" />
           </view>
         @endforeach
       @endif
