@@ -40,6 +40,7 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     ? new RegExp(`^/(?:${nonDefaultLocales.map(locale => locale.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=/|$)`)
     : null
   const origin = site.url.replace(/\/$/, '')
+  const lastmod = new Date().toISOString().slice(0, 10)
   const entries = publicDiscoveryPaths().map((loc) => {
     const basePath = (localePrefixPattern ? loc.replace(localePrefixPattern, '') : loc) || '/'
     const alternates = [
@@ -51,6 +52,7 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     ]
     return {
       loc,
+      lastmod,
       priority: priorityFor(basePath),
       changefreq: 'weekly' as const,
       alternates,
@@ -73,6 +75,8 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     })),
   )
 
+  const agronomyEndpointCount = apiEntries.filter(ep => ep.path.startsWith('/api/agronomy/')).length
+
   const llmsTxt = [
     '# Open Farming',
     '',
@@ -90,7 +94,7 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     `- [Herding Playground](${origin}/playground/herding): ${scenarios.length} deterministic TierSchG sec. 3 herding scenarios with 100-point Stockmanship scoring, MAVLink .plan / GPX / CSV export, and 6-seed Monte Carlo robustness proof`,
     `- [Herding Scenario Comparator](${origin}/playground/herding/compare): Synchronized side-by-side SMIL playback and welfare delta table`,
     `- [Security Playground](${origin}/playground/security): ${SECURITY_SCENARIOS.length} multi-sensor perimeter fusion, GDPR privacy-mask, and GewO sec. 34a standoff scenarios`,
-    `- [Precision Agronomy Lab](${origin}/playground/agronomy): Live 15-endpoint Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch simulator`,
+    `- [Precision Agronomy Lab](${origin}/playground/agronomy): Live ${agronomyEndpointCount}-endpoint Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch simulator`,
     '',
     '## Machine-Readable APIs',
     `- [OpenAPI 3.1 Spec](${origin}/api/openapi.json): ${apiEntries.length} documented HTTP operations`,
@@ -115,7 +119,7 @@ export function siteDiscoveryDocuments(): Record<string, string> {
   ].join('\n')
 
   return {
-    'sitemap-pages.xml': generateSitemap(entries, { baseUrl: site.url, includeLastmod: false }),
+    'sitemap-pages.xml': generateSitemap(entries, { baseUrl: site.url, includeLastmod: true }),
     'sitemap.xml': generateSitemapIndex(['/sitemap-pages.xml', '/docs/sitemap.xml'], site.url),
     'robots.txt': generateRobotsTxt({
       rules: [{
