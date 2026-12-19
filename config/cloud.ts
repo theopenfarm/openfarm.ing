@@ -836,7 +836,7 @@ export const tsCloud: TsCloudConfig = {
     // exclusively through the app's same-origin /api proxy.
     api: {
       root: '.',
-      start: `${appRuntime} node_modules/@stacksjs/actions/dist/serve/api.js`,
+      start: `${appRuntime} storage/framework/runtime/production/api.js`,
       port: 3068,
       // The API is the same runtime serving JSON, planning previews and
       // survey downloads, so it carries the same headroom as `main`.
@@ -851,6 +851,8 @@ export const tsCloud: TsCloudConfig = {
         installAppRuntime,
         activateAppRuntime,
         checkAppRuntime,
+        'mkdir -p storage/framework/runtime/production',
+        `${appRuntime} build --production --target=bun --packages=external app/ProductionApiServer.ts --outdir storage/framework/runtime/production --entry-naming api.js`,
         `${appRuntime} cloud/qualify-planning-worker.ts`,
       ],
       env: {

@@ -1,19 +1,24 @@
 /**
  * Open Farming Offline-First Field Service Worker.
  *
- * Caches static assets (versioned CSS, variable fonts, icons, manifest) and
- * anonymous public pages for reliable field viewing on patchy rural LTE/3G.
+ * Separates immutable precached shell assets (`PRECACHE_NAME`) from bounded
+ * runtime caches (`RUNTIME_CACHE`) so LRU trimming never evicts precached
+ * fonts, manifest, or icons.
  *
  * Security & privacy guarantee:
  * - Strictly NEVER caches /api/* endpoints.
  * - Strictly NEVER caches authenticated, auth-flow, or tokenized routes
- *   (/dashboard, /account, /login, /register, /booked, /subscribed, /rescue).
- * - Strictly NEVER caches responses with Set-Cookie or Cache-Control: private/no-store.
+ *   (/dashboard, /account, /login, /register, /two-factor, /booked, /subscribed, /rescue),
+ *   normalizing repeated slashes and mixed casing before checking.
+ * - Strictly NEVER caches requests with Authorization headers or responses carrying
+ *   Cache-Control: private/no-store/no-cache or Vary: Cookie/Authorization.
  * - Only intercepts GET requests on the same origin.
  */
 
-const CACHE_NAME = 'openfarming-static-v4'
-const MAX_CACHE_ENTRIES = 64
+const PRECACHE_NAME = 'openfarming-precache-v5'
+const RUNTIME_CACHE = 'openfarming-runtime-v5'
+const ACTIVE_CACHES = new Set([PRECACHE_NAME, RUNTIME_CACHE])
+const MAX_RUNTIME_ENTRIES = 64
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/favicon.svg',
@@ -21,13 +26,57 @@ const PRECACHE_URLS = [
   '/fonts/satoshi/Satoshi-Variable.woff2',
 ]
 
-const OFFLINE_HTML = `<!DOCTYPE html>
-<html lang="en">
+const OFFLINE_COPY = {
+  en: {
+    lang: 'en',
+    title: 'Offline - Open Farming',
+    kicker: 'Field offline',
+    heading: 'No signal right now',
+    body: 'This page has not been saved on this device yet. Reconnect to load it, or open a page you visited earlier.',
+    retry: 'Try again',
+    home: 'Return home',
+    homeHref: '/',
+  },
+  de: {
+    lang: 'de',
+    title: 'Offline - Open Farming',
+    kicker: 'Feld offline',
+    heading: 'Gerade kein Empfang',
+    body: 'Diese Seite wurde noch nicht auf diesem Gerät gespeichert. Stellen Sie die Verbindung wieder her oder öffnen Sie eine zuvor besuchte Seite.',
+    retry: 'Erneut versuchen',
+    home: 'Zur Startseite',
+    homeHref: '/de',
+  },
+  nl: {
+    lang: 'nl',
+    title: 'Offline - Open Farming',
+    kicker: 'Veld offline',
+    heading: 'Geen bereik op dit moment',
+    body: 'Deze pagina is nog niet op dit apparaat opgeslagen. Maak opnieuw verbinding of open een pagina die u eerder heeft bezocht.',
+    retry: 'Opnieuw proberen',
+    home: 'Naar startpagina',
+    homeHref: '/nl',
+  },
+}
+
+function detectLocale(pathname) {
+  const norm = pathname.replace(/\/{2,}/g, '/').toLowerCase()
+  if (norm === '/de' || norm.startsWith('/de/'))
+    return 'de'
+  if (norm === '/nl' || norm.startsWith('/nl/'))
+    return 'nl'
+  return 'en'
+}
+
+function renderOfflineHtml(locale) {
+  const c = OFFLINE_COPY[locale] || OFFLINE_COPY.en
+  return `<!DOCTYPE html>
+<html lang="${c.lang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <title>Offline - Open Farming</title>
+  <title>${c.title}</title>
   <style>
     :root { --bg: #f3f5ef; --panel: #fff; --line: #d5ddc9; --text: #10160d; --muted: #4c5745; --accent: #a84011; --ink: #fff; }
     @media (prefers-color-scheme: dark) { :root { --bg: #0c0f0b; --panel: #151a13; --line: #29321f; --text: #e9eee4; --muted: #a3b09a; --accent: #f0762f; --ink: #180a03; } }
@@ -45,23 +94,24 @@ const OFFLINE_HTML = `<!DOCTYPE html>
 </head>
 <body>
   <main>
-    <p class="kicker">Field offline</p>
-    <h1>No signal right now</h1>
-    <p>This page has not been saved on this device yet. Reconnect to load it, or open a page you visited earlier.</p>
+    <p class="kicker">${c.kicker}</p>
+    <h1>${c.heading}</h1>
+    <p>${c.body}</p>
     <div class="actions">
-      <a class="primary" href="">Try again</a>
-      <a class="ghost" href="/">Return home</a>
+      <a class="primary" href="">${c.retry}</a>
+      <a class="ghost" href="${c.homeHref}">${c.home}</a>
     </div>
   </main>
 </body>
 </html>`
+}
 
-async function trimCache(cache) {
+async function trimRuntimeCache(cache) {
   try {
     const keys = await cache.keys()
-    if (keys.length <= MAX_CACHE_ENTRIES)
+    if (keys.length <= MAX_RUNTIME_ENTRIES)
       return
-    const excess = keys.slice(0, keys.length - MAX_CACHE_ENTRIES)
+    const excess = keys.slice(0, keys.length - MAX_RUNTIME_ENTRIES)
     await Promise.all(excess.map(key => cache.delete(key)))
   }
   catch {}
@@ -81,7 +131,8 @@ const NEVER_CACHE_PREFIXES = [
 ]
 
 function isPrivatePath(pathname) {
-  const clean = pathname.replace(/^\/(de|nl)(?=\/|$)/, '') || '/'
+  const normalized = pathname.replace(/\/{2,}/g, '/').toLowerCase()
+  const clean = normalized.replace(/^\/(de|nl)(?=\/|$)/, '') || '/'
   return NEVER_CACHE_PREFIXES.some(prefix => clean.startsWith(prefix))
 }
 
@@ -89,20 +140,25 @@ function isStaticAsset(pathname) {
   return /\.(?:css|js|woff2?|png|jpe?g|svg|webp|ico|webmanifest)$/i.test(pathname)
 }
 
-function isCacheablePublicResponse(response) {
+function isCacheablePublicResponse(req, response) {
   if (!response || !response.ok || response.type !== 'basic')
+    return false
+  if (req && req.headers && req.headers.has('authorization'))
     return false
   if (response.headers.has('set-cookie'))
     return false
   const cc = (response.headers.get('cache-control') || '').toLowerCase()
-  if (cc.includes('private') || cc.includes('no-store'))
+  if (cc.includes('private') || cc.includes('no-store') || cc.includes('no-cache'))
+    return false
+  const vary = (response.headers.get('vary') || '').toLowerCase()
+  if (vary.includes('cookie') || vary.includes('authorization') || vary.trim() === '*')
     return false
   return true
 }
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
+    caches.open(PRECACHE_NAME)
       .then(cache => cache.addAll(PRECACHE_URLS).catch(() => {}))
       .then(() => self.skipWaiting()),
   )
@@ -111,20 +167,23 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))))
+      .then(keys => Promise.all(keys.filter(key => !ACTIVE_CACHES.has(key)).map(key => caches.delete(key))))
       .then(() => self.clients.claim()),
   )
 })
 
 self.addEventListener('message', (event) => {
   if (event.data && event.data.type === 'CLEAR_AUTH_CACHE') {
-    event.waitUntil(caches.delete(CACHE_NAME).catch(() => {}))
+    event.waitUntil(caches.delete(RUNTIME_CACHE).catch(() => {}))
   }
 })
 
 self.addEventListener('fetch', (event) => {
   const req = event.request
   if (req.method !== 'GET')
+    return
+
+  if (req.headers && req.headers.has('authorization'))
     return
 
   const url = new URL(req.url)
@@ -136,13 +195,16 @@ self.addEventListener('fetch', (event) => {
     return
 
   if (isStaticAsset(url.pathname)) {
-    // Stale-while-revalidate for static assets and fonts with safe offline fallback.
-    const revalidate = caches.open(CACHE_NAME).then(async (cache) => {
+    // Serve immutable precached assets first, then stale-while-revalidate in RUNTIME_CACHE.
+    const revalidate = caches.match(req, { cacheName: PRECACHE_NAME }).then(async (precached) => {
+      if (precached)
+        return precached
+      const cache = await caches.open(RUNTIME_CACHE)
       const cached = await cache.match(req)
       const networkPromise = fetch(req).then((response) => {
-        if (isCacheablePublicResponse(response)) {
+        if (isCacheablePublicResponse(req, response)) {
           return cache.put(req, response.clone())
-            .then(() => trimCache(cache))
+            .then(() => trimRuntimeCache(cache))
             .then(() => response)
         }
         return response
@@ -164,21 +226,22 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     fetch(req)
       .then((response) => {
-        if (isCacheablePublicResponse(response)) {
+        if (isCacheablePublicResponse(req, response)) {
           const copy = response.clone()
-          caches.open(CACHE_NAME)
-            .then(cache => cache.put(req, copy).then(() => trimCache(cache)))
+          caches.open(RUNTIME_CACHE)
+            .then(cache => cache.put(req, copy).then(() => trimRuntimeCache(cache)))
             .catch(() => {})
         }
         return response
       })
       .catch(async () => {
-        const cached = await caches.match(req)
+        const cached = await caches.match(req, { cacheName: RUNTIME_CACHE })
         if (cached)
           return cached
         const wantsHtml = (req.headers.get('accept') || '').includes('text/html')
         if (wantsHtml) {
-          return new Response(OFFLINE_HTML, {
+          const locale = detectLocale(url.pathname)
+          return new Response(renderOfflineHtml(locale), {
             status: 503,
             headers: { 'Content-Type': 'text/html; charset=utf-8' },
           })

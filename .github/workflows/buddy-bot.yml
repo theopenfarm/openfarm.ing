@@ -180,41 +180,45 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
 
       - name: Check token permissions
+        env:
+          HAS_BUDDY_BOT_TOKEN: ${{ secrets.BUDDY_BOT_TOKEN != '' }}
         run: |
-          if [ -z "${{ secrets.BUDDY_BOT_TOKEN }}" ]; then
-            echo "⚠️ Using GITHUB_TOKEN (limited permissions)"
-            echo "💡 For full workflow file update support:"
+          if [ "$HAS_BUDDY_BOT_TOKEN" != "true" ]; then
+            echo "Using GITHUB_TOKEN (limited permissions)"
+            echo "For full workflow file update support:"
             echo "   1. Create a Personal Access Token with 'repo' and 'workflow' scopes"
             echo "   2. Add it as repository secret 'BUDDY_BOT_TOKEN'"
             echo "   3. Re-run this workflow"
           else
-            echo "✅ Using BUDDY_BOT_TOKEN (full permissions)"
+            echo "Using BUDDY_BOT_TOKEN (full permissions)"
           fi
 
       - name: Check for PRs that need attention
-        run: |
-          echo "🔍 Checking for PRs that need attention (rebase requests or auto-closing)..."
-          echo "🔧 Environment info:"
-          echo "Current directory: $(pwd)"
-          echo "GITHUB_TOKEN set: $([[ -n "$GITHUB_TOKEN" ]] && echo "Yes" || echo "No")"
-          echo "Repository: ${{ github.repository }}"
-          echo "Event: ${{ github.event_name }}"
-          echo ""
-
-          echo "🚀 Running update-check command..."
-          set -e  # Exit on any error
-
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            echo "📋 Running in DRY RUN mode..."
-            bunx --bun buddy-bot update-check --dry-run --verbose
-          else
-            echo "🔄 Running in LIVE mode..."
-            bunx --bun buddy-bot update-check --verbose
-          fi
-
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BUDDY_BOT_TOKEN: ${{ secrets.BUDDY_BOT_TOKEN }}
+          REPO_NAME: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+        run: |
+          echo "Checking for PRs that need attention (rebase requests or auto-closing)..."
+          echo "Environment info:"
+          echo "Current directory: $(pwd)"
+          echo "GITHUB_TOKEN set: $([[ -n "$GITHUB_TOKEN" ]] && echo "Yes" || echo "No")"
+          echo "Repository: $REPO_NAME"
+          echo "Event: $EVENT_NAME"
+          echo ""
+
+          echo "Running update-check command..."
+          set -e
+
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Running in DRY RUN mode..."
+            bunx --bun buddy-bot update-check --dry-run --verbose
+          else
+            echo "Running in LIVE mode..."
+            bunx --bun buddy-bot update-check --verbose
+          fi
 
       - name: Create check summary
         if: always()

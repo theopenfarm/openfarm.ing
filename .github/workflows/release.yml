@@ -30,7 +30,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.event.inputs.tag || github.ref_name }}
@@ -62,14 +62,24 @@ jobs:
           INPUT_UPLOAD_STORES: ${{ github.event.inputs.upload-stores }}
           INPUT_PUBLISH_PANTRY: ${{ github.event.inputs.publish-pantry }}
         run: |
-          case "$RAW_TAG" in
-            v*[!a-zA-Z0-9.+-]*|'') echo "Invalid release tag: $RAW_TAG" >&2; exit 1 ;;
-          esac
+          set -euo pipefail
+          if ! printf '%s' "$RAW_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.+-]+)?$'; then
+            echo "Invalid release tag: $RAW_TAG" >&2
+            exit 1
+          fi
+          if [ -n "$INPUT_BUILD_NUMBER" ] && ! printf '%s' "$INPUT_BUILD_NUMBER" | grep -Eq '^[0-9]+$'; then
+            echo "Invalid build-number (digits only): $INPUT_BUILD_NUMBER" >&2
+            exit 1
+          fi
           version="${RAW_TAG#v}"
           build_number="${INPUT_BUILD_NUMBER:-$((GITHUB_RUN_NUMBER + 10))}"
           if printf '%s' "$version" | grep -q -- '-build\.'; then
             build_number="${version##*-build.}"
             version="${version%%-build.*}"
+            if ! printf '%s' "$build_number" | grep -Eq '^[0-9]+$'; then
+              echo "Invalid build suffix in tag: $RAW_TAG" >&2
+              exit 1
+            fi
           fi
           # Apple CFBundleShortVersionString / MARKETING_VERSION requires strict X.Y.Z
           bundle_version="${version%%-*}"
@@ -188,10 +198,12 @@ jobs:
           dmg_out="release-macos/OpenFarming-${VERSION}-darwin-${arch}.dmg"
 
           ditto -c -k --keepParent "$app_path" "$zip_out"
+          key_file=""
+          cleanup_key() { [ -n "${key_file:-}" ] && rm -f "$key_file"; }
+          trap cleanup_key EXIT
           if [ "$HAS_DEV_ID" = "true" ] && [ "$HAS_ASC" = "true" ]; then
             key_file="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
-            printf '%s\n' "$ASC_PRIVATE_KEY" > "$key_file"
-            chmod 600 "$key_file"
+            (umask 077 && printf '%s\n' "$ASC_PRIVATE_KEY" > "$key_file")
             xcrun notarytool submit "$zip_out" --key "$key_file" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --wait
             xcrun stapler staple "$app_path"
             rm -f "$zip_out"
@@ -211,7 +223,6 @@ jobs:
           if [ "$HAS_DEV_ID" = "true" ] && [ "$HAS_ASC" = "true" ]; then
             xcrun notarytool submit "$dmg_out" --key "$key_file" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID" --wait
             xcrun stapler staple "$dmg_out"
-            rm -f "$key_file"
           fi
 
           echo "dmg=$dmg_out" >> "$GITHUB_OUTPUT"
@@ -247,6 +258,7 @@ jobs:
         env:
           DESKTOP_DISTRIBUTION: app-store
           CRAFT_MACOS_SRC: ${{ github.workspace }}/node_modules/craft-native/dist/macos/src/index.js
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID || '3JJRNQW6B7' }}
           BUNDLE_VERSION: ${{ needs.meta.outputs.bundle_version }}
           BUILD_NUM: ${{ needs.meta.outputs.build_number }}
           APP_SIGN_ID: ${{ steps.pantry_mas.outputs.apple-signing-identity }}
@@ -330,7 +342,7 @@ jobs:
         run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Install XcodeGen via Pantry
-        run: pantry install --user --no-save "github.com/yonaskolb/XcodeGen@^2.46.0"
+        run: pantry install --user --no-save "github.com/yonaskolb/XcodeGen@2.46.0"
 
       - name: Build Craft native iOS project
         env:
@@ -378,22 +390,15 @@ jobs:
             MARKETING_VERSION="$BUNDLE_VERSION" \
             CURRENT_PROJECT_VERSION="$BUILD_NUM"
 
-          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key><string>app-store-connect</string>
-            <key>teamID</key><string>${TEAM_ID}</string>
-            <key>signingStyle</key><string>manual</string>
-            <key>signingCertificate</key><string>${SIGN_ID}</string>
-            <key>provisioningProfiles</key>
-            <dict>
-              <key>ing.openfarm.app</key><string>${PROFILE_NAME}</string>
-            </dict>
-          </dict>
-          </plist>
-          EOF
+          export_plist="$RUNNER_TEMP/ExportOptions.plist"
+          rm -f "$export_plist"
+          /usr/libexec/PlistBuddy -c 'Add :method string app-store-connect' "$export_plist"
+          /usr/libexec/PlistBuddy -c "Add :teamID string ${TEAM_ID}" "$export_plist"
+          /usr/libexec/PlistBuddy -c 'Add :signingStyle string manual' "$export_plist"
+          /usr/libexec/PlistBuddy -c "Add :signingCertificate string ${SIGN_ID}" "$export_plist"
+          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles dict' "$export_plist"
+          /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:ing.openfarm.app string ${PROFILE_NAME}" "$export_plist"
+          plutil -lint "$export_plist"
 
           xcodebuild -exportArchive \
             -archivePath "$archive_path" \
@@ -435,7 +440,9 @@ jobs:
   publish:
     name: Publish GitHub Release & Trigger Pantry
     needs: [meta, macos, ios]
-    if: always() && needs.meta.result == 'success' && (needs.macos.result == 'success' || needs.ios.result == 'success')
+    if: needs.meta.result == 'success' && needs.macos.result == 'success' && needs.ios.result == 'success'
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
