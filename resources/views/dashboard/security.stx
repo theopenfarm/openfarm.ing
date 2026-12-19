@@ -557,7 +557,7 @@ onMount(() => {
             </label>
             <label class="flight-field">
               <span class="flight-label">Valid hours</span>
-              <input type="number" name="valid_hours" class="flight-input" value="12" min="1" max="8760">
+              <input type="number" inputmode="numeric" name="valid_hours" class="flight-input" value="12" min="1" max="8760">
             </label>
             <button type="submit" class="flight-submit">Add pass</button>
           </form>
@@ -618,7 +618,7 @@ onMount(() => {
             </label>
             <label class="flight-field">
               <span class="flight-label">Auto-escalate (seconds)</span>
-              <input type="number" name="auto_escalate_seconds" class="flight-input" value="{{ overview.permit.autoEscalateSeconds }}" min="15" max="600">
+              <input type="number" inputmode="numeric" name="auto_escalate_seconds" class="flight-input" value="{{ overview.permit.autoEscalateSeconds }}" min="15" max="600">
             </label>
             <label class="flight-field">
               <span class="flight-label">Night strobe verified</span>

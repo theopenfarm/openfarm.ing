@@ -70,7 +70,7 @@ const bannerErr = reqUrl.includes('e=grant')
             </label>
             <label class="grid gap-1 text-[0.82rem]">
               <span>Email</span>
-              <input type="email" name="email" required placeholder="lukas@lohnunternehmen.de" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              <input type="email" inputmode="email" autocapitalize="off" autocorrect="off" name="email" required placeholder="lukas@lohnunternehmen.de" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
             </label>
             <label class="grid gap-1 text-[0.82rem]">
               <span>Role</span>
@@ -83,7 +83,7 @@ const bannerErr = reqUrl.includes('e=grant')
             </label>
             <label class="grid gap-1 text-[0.82rem]">
               <span>Valid days (0 = ongoing)</span>
-              <input type="number" min="0" max="365" name="valid_days" value="14" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+              <input type="number" inputmode="numeric" min="0" max="365" name="valid_days" value="14" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
             </label>
             <button type="submit" class="btn btn-primary">Grant access</button>
           </form>

@@ -139,14 +139,14 @@ const capErr = capUrl.includes('e=field')
                     @if (capability.status === 'off')
                       <label class="capability-cadence">
                         <span class="sr-only">{t:capabilities.cadence}</span>
-                        <input type="number" name="cadence_days" value="{{ capability.cadenceDays }}" min="3" max="180" class="capability-input">
+                        <input type="number" inputmode="numeric" name="cadence_days" value="{{ capability.cadenceDays }}" min="3" max="180" class="capability-input">
                         <span class="text-[0.76rem] text-[var(--text-3)]">{t:capabilities.days}</span>
                       </label>
                       <button type="submit" name="intent" value="enable" class="capability-button capability-button-on">{t:capabilities.enable}</button>
                     @else
                       <label class="capability-cadence">
                         <span class="sr-only">{t:capabilities.cadence}</span>
-                        <input type="number" name="cadence_days" value="{{ capability.cadenceDays }}" min="3" max="180" class="capability-input">
+                        <input type="number" inputmode="numeric" name="cadence_days" value="{{ capability.cadenceDays }}" min="3" max="180" class="capability-input">
                         <span class="text-[0.76rem] text-[var(--text-3)]">{t:capabilities.days}</span>
                       </label>
 

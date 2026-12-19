@@ -27,7 +27,7 @@ const ogCard = 'features/wildlife-rescue'
 
 @section('content')
 
-<section class="mx-auto px-5 py-12 max-w-[820px]">
+<section class="mx-auto pb-14 pt-7 px-5 sm:py-12 max-w-[820px]">
   @if (sessionData)
     <div class="flex flex-wrap gap-2 items-center">
       <span class="chip">{t:rescuePage.guestPass}</span>
@@ -55,22 +55,22 @@ const ogCard = 'features/wildlife-rescue'
                 GPS {{ pin.lat.toFixed(5) }}, {{ pin.lon.toFixed(5) }} · +{{ pin.thermalDeltaC }} °C · {{ Math.round(pin.confidence * 100) }}%
               </p>
             </div>
-            <div class="flex flex-wrap gap-2 items-center">
+            <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center w-full sm:w-auto">
               <a
                 href="https://maps.google.com/?q={{ pin.lat }},{{ pin.lon }}"
                 target="_blank"
                 rel="noopener noreferrer"
-                class="capability-button"
+                class="inline-flex items-center justify-center px-4 py-2 min-h-[2.75rem] w-full sm:w-auto text-center capability-button"
               >
                 {t:rescuePage.walkToMap}
               </a>
               @if (pin.rescued)
-                <span class="chip herd-chip-ok">{t:rescuePage.rescuedLabel} ({{ pin.rescuedBy }})</span>
+                <span class="justify-center min-h-[2.4rem] chip herd-chip-ok">{t:rescuePage.rescuedLabel} ({{ pin.rescuedBy }})</span>
               @else
-                <form method="POST" action="/api/wildlife/rescue/{{ encodedToken }}/confirm" class="flex flex-wrap gap-2 items-center w-full sm:w-auto">
+                <form method="POST" action="/api/wildlife/rescue/{{ encodedToken }}/confirm" class="flex flex-col gap-2 sm:flex-row sm:items-center w-full sm:w-auto">
                   <input type="hidden" name="pin_id" value="{{ pin.id }}">
-                  <input type="text" name="volunteer" aria-label="{t:rescuePage.volunteerAria} {{ pin.label }}" placeholder="{t:rescuePage.yourName}" class="flex-1 min-w-0 text-[0.8rem] flight-input">
-                  <button type="submit" class="flight-submit">{t:rescuePage.markRescued}</button>
+                  <input type="text" name="volunteer" autocomplete="name" aria-label="{t:rescuePage.volunteerAria} {{ pin.label }}" placeholder="{t:rescuePage.yourName}" class="flex-1 min-h-[2.75rem] min-w-0 text-[1rem] sm:text-[0.85rem] flight-input">
+                  <button type="submit" class="min-h-[2.75rem] w-full sm:w-auto flight-submit">{t:rescuePage.markRescued}</button>
                 </form>
               @endif
             </div>

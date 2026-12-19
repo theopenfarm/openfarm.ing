@@ -56,7 +56,7 @@ const pageNoIndex = true
 @layout('layouts/site')
 
 @section('content')
-<section class="mx-auto px-5 py-12 md:py-16 max-w-[820px]">
+<section class="mx-auto pb-14 pt-7 px-5 sm:py-12 md:py-16 max-w-[820px]">
   <nav aria-label="{t:nav.breadcrumb}" class="flex gap-2 items-center text-[0.85rem] text-[var(--text-2)]">
     <a href="/account" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.account}</a>
     <span aria-hidden="true">/</span>
@@ -131,17 +131,17 @@ const pageNoIndex = true
             class="px-3 py-2.5 font-mono tracking-[0.2em] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
           >
         </label>
-        <div class="flex flex-wrap gap-3">
+        <div class="mobile-cta-group">
           <button type="submit" class="btn btn-ghost">{t:twoFactorSetup.disableBtn}</button>
           <a href="/account" class="btn btn-primary">{t:twoFactorSetup.backToAccount}</a>
         </div>
       </form>
     </div>
   @else
-    <div class="grid gap-8 md:grid-cols-[240px_1fr] mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+    <div class="grid gap-6 sm:gap-8 md:grid-cols-[240px_1fr] mt-6 p-5 sm:mt-8 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       <div class="flex flex-col items-center justify-center p-4 bg-white border border-[var(--line)] rounded-[8px]">
         @if (setupQrDataUri)
-          <img src="{{ setupQrDataUri }}" alt="{t:twoFactorSetup.qrAlt}" width="200" height="200" class="h-[200px] w-[200px]">
+          <img src="{{ setupQrDataUri }}" alt="{t:twoFactorSetup.qrAlt}" width="200" height="200" decoding="async" class="h-[200px] w-[200px]">
         @else
           <p class="text-[0.82rem] text-[var(--text-3)] text-center">{t:twoFactorSetup.qrUnavailable}</p>
         @endif
@@ -175,7 +175,7 @@ const pageNoIndex = true
               class="px-3 py-2.5 font-mono tracking-[0.2em] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
             >
           </label>
-          <div class="flex flex-wrap gap-3">
+          <div class="mobile-cta-group">
             <button type="submit" class="btn btn-primary">{t:twoFactorSetup.enableBtn}</button>
             <a href="/account" class="btn btn-ghost">{t:twoFactorSetup.backToAccount}</a>
           </div>

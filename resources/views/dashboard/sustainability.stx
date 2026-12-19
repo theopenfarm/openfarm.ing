@@ -269,7 +269,7 @@ const crcfSnap = farm
                 </label>
                 <label class="grid gap-1 min-w-0 text-[0.78rem]">
                   <span>Tonnes for harvest or delivery</span>
-                  <input type="number" min="0.000001" step="0.000001" name="tonnes" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                  <input type="number" inputmode="decimal" min="0.000001" step="0.000001" name="tonnes" class="px-2.5 py-1.5 min-w-0 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 min-w-0 text-[0.78rem]">
                   <span>Event time in UTC, blank for now</span>
@@ -328,21 +328,21 @@ const crcfSnap = farm
                   <span>Product name</span>
                   <input type="text" name="product_name" required placeholder="Prothioconazole EC" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                 </label>
-                <div class="grid gap-2 grid-cols-3 sm:col-span-2">
+                <div class="grid gap-2 grid-cols-1 sm:col-span-2 sm:grid-cols-3">
                   <label class="grid gap-1 min-w-0 text-[0.78rem]">
                     <span>REI (h)</span>
-                    <input type="number" min="0" name="rei_hours" value="24" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    <input type="number" inputmode="numeric" min="0" name="rei_hours" value="24" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                   </label>
                   <label class="grid gap-1 min-w-0 text-[0.78rem]">
                     <span>Graze ban (d)</span>
-                    <input type="number" min="0" name="grazing_ban_days" value="14" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    <input type="number" inputmode="numeric" min="0" name="grazing_ban_days" value="14" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                   </label>
                   <label class="grid gap-1 min-w-0 text-[0.78rem]">
                     <span>PHI (d)</span>
-                    <input type="number" min="0" name="phi_days" value="21" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    <input type="number" inputmode="numeric" min="0" name="phi_days" value="21" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
                   </label>
                 </div>
-                <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-fit flight-submit">Record spray lockout</button>
+                <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-full sm:w-fit flight-submit">Record spray lockout</button>
               </form>
               @if (activeLockouts.length > 0)
                 <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">

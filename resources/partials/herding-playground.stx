@@ -360,7 +360,7 @@
 
             <label class="herd-lab-field">
               <span>{t:herdingPlayground.labHeadcount}</span>
-              <input type="number" name="head" min="15" max="130" step="1" value="{{ run.lab.head }}" class="flight-input telemetry">
+              <input type="number" inputmode="numeric" name="head" min="15" max="130" step="1" value="{{ run.lab.head }}" class="flight-input telemetry">
             </label>
 
             <label class="herd-lab-field">
@@ -384,17 +384,17 @@
 
             <label class="herd-lab-field">
               <span>{t:herdingPlayground.labUpwind}</span>
-              <input type="number" name="wind" min="0" max="8" step="0.5" value="{{ run.lab.windMs }}" class="flight-input telemetry">
+              <input type="number" inputmode="decimal" name="wind" min="0" max="8" step="0.5" value="{{ run.lab.windMs }}" class="flight-input telemetry">
             </label>
 
             <label class="herd-lab-field">
               <span>{t:herdingPlayground.labSlopeField}</span>
-              <input type="number" name="slope" min="-10" max="10" step="1" value="{{ run.lab.slopeDeg }}" class="flight-input telemetry">
+              <input type="number" inputmode="numeric" name="slope" min="-10" max="10" step="1" value="{{ run.lab.slopeDeg }}" class="flight-input telemetry">
             </label>
 
             <label class="herd-lab-field">
               <span>{t:herdingPlayground.labFlighty}</span>
-              <input type="number" name="skittish" min="0" max="35" step="1" value="{{ run.lab.skittishPct }}" class="flight-input telemetry">
+              <input type="number" inputmode="numeric" name="skittish" min="0" max="35" step="1" value="{{ run.lab.skittishPct }}" class="flight-input telemetry">
             </label>
 
             <label class="herd-lab-field">
@@ -416,17 +416,17 @@
 
             <label class="herd-lab-field">
               <span>{t:herdingPlayground.labSeed}</span>
-              <input type="number" name="seed" min="1" max="999999999" step="1" value="{{ run.lab.seed }}" class="flight-input telemetry">
+              <input type="number" inputmode="numeric" name="seed" min="1" max="999999999" step="1" value="{{ run.lab.seed }}" class="flight-input telemetry">
             </label>
 
             <label class="herd-lab-field">
               <span>{t:herdingPlayground.labGateX}</span>
-              <input type="number" name="gateX" min="0.2" max="0.8" step="0.02" value="{{ run.lab.gateX }}" class="flight-input telemetry">
+              <input type="number" inputmode="decimal" name="gateX" min="0.2" max="0.8" step="0.02" value="{{ run.lab.gateX }}" class="flight-input telemetry">
             </label>
 
             <label class="herd-lab-field">
               <span>{t:herdingPlayground.labGateY}</span>
-              <input type="number" name="gateY" min="0.18" max="0.82" step="0.02" value="{{ run.lab.gateY }}" class="flight-input telemetry">
+              <input type="number" inputmode="decimal" name="gateY" min="0.18" max="0.82" step="0.02" value="{{ run.lab.gateY }}" class="flight-input telemetry">
             </label>
 
             <div class="herd-lab-actions">

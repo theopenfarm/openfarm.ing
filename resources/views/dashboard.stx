@@ -317,7 +317,7 @@ const treatedShare = data?.totals?.hectares
                   <div class="grid gap-3 sm:grid-cols-3">
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>Hectares</span>
-                      <input type="number" step="1" min="1" name="hectares" value="120" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      <input type="number" inputmode="numeric" step="1" min="1" name="hectares" value="120" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
                     </label>
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>First parcel (optional)</span>
