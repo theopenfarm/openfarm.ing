@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { database } from '@stacksjs/config'
 
 /**
- * Every index on an app model's table must be declared by that model.
+ * Every index on an app model's table must be declared by that model, and
+ * every declared index must exist after a full migrate.
  *
  * `buddy generate:migrations` rebuilds a SQLite table to change a column, and
  * the rebuild recreates only the indexes the model declares. An index made by
@@ -40,6 +41,11 @@ for (const file of readdirSync(modelsDir).filter(name => name.endsWith('.ts')).s
     declared.set(`${table}_uuid_unique`, { columns: ['uuid'], unique: true })
 
   const actual = db.query(`SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL`).all(table) as { name: string, sql: string }[]
+  const present = new Set(actual.map(row => row.name))
+  for (const name of declared.keys()) {
+    if (!present.has(name))
+      problems.push(`${table}: ${name} is declared in app/Models/${file} but missing after migrate`)
+  }
   for (const { name, sql } of actual) {
     checked++
     const spec = declared.get(name)
