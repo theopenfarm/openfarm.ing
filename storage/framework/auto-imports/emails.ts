@@ -5,8 +5,8 @@
 // resolves. Values are paths rather than import thunks on purpose: thunks
 // would make every compilation that touches a name resolve every module.
 export const emails = {
+  'email-verification': '../../../resources/emails/email-verification.stx',
   'subscription-confirmation': '../../../resources/emails/subscription-confirmation.stx',
-  'email-verification': '@stacksjs/defaults/resources/emails/email-verification.stx',
   'license': '@stacksjs/defaults/resources/emails/license.stx',
   'notification': '@stacksjs/defaults/resources/emails/notification.stx',
   'order-confirmation': '@stacksjs/defaults/resources/emails/order-confirmation.stx',

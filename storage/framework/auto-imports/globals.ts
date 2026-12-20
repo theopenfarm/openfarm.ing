@@ -11,6 +11,20 @@ Object.assign(globalThis, autoImports)
 // TypeScript declarations
 declare global {
   const runAgronomyAssessment: typeof autoImports.runAgronomyAssessment
+  const copyAgronomyShareUrl: typeof autoImports.copyAgronomyShareUrl
+  const normalizeAgronomyLocale: typeof autoImports.normalizeAgronomyLocale
+  const humanizeAgronomyToken: typeof autoImports.humanizeAgronomyToken
+  const buildAgronomyShareQuery: typeof autoImports.buildAgronomyShareQuery
+  const parseAgronomyShareQuery: typeof autoImports.parseAgronomyShareQuery
+  const readAgronomyClientContext: typeof autoImports.readAgronomyClientContext
+  const syncAgronomyUrl: typeof autoImports.syncAgronomyUrl
+  const downloadAgronomyJson: typeof autoImports.downloadAgronomyJson
+  const AGRONOMY_PRESETS: typeof autoImports.AGRONOMY_PRESETS
+  const classifyApiDomain: typeof autoImports.classifyApiDomain
+  const buildCurlSnippet: typeof autoImports.buildCurlSnippet
+  const mountApiExplorer: typeof autoImports.mountApiExplorer
+  const readSecurityStreamFarmId: typeof autoImports.readSecurityStreamFarmId
+  const confirmFormSubmission: typeof autoImports.confirmFormSubmission
   const increment: typeof autoImports.increment
   const decrement: typeof autoImports.decrement
   const reset: typeof autoImports.reset
@@ -21,6 +35,12 @@ declare global {
   const DronePreviewError: typeof autoImports.DronePreviewError
   const mountHerdingPlayground: typeof autoImports.mountHerdingPlayground
   const mountHerdingCompare: typeof autoImports.mountHerdingCompare
+  const detectionSeverityTone: typeof autoImports.detectionSeverityTone
+  const farmStatusTone: typeof autoImports.farmStatusTone
+  const securityModeLabel: typeof autoImports.securityModeLabel
+  const securityModeTone: typeof autoImports.securityModeTone
+  const airworthinessTone: typeof autoImports.airworthinessTone
+  const formatConfidencePct: typeof autoImports.formatConfidencePct
   const mountSecurityPlayground: typeof autoImports.mountSecurityPlayground
   const requestSurveyReceipts: typeof autoImports.requestSurveyReceipts
   const requestSurveyEvidence: typeof autoImports.requestSurveyEvidence
