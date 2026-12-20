@@ -7,6 +7,9 @@ import { ExitCode } from '@stacksjs/types'
 import { createImageData, drawLine, encode, fillCircle, fillRoundedRect, generateSocialCard, loadFont, strokeRoundedRect } from 'ts-images'
 import site from '../../site.config'
 import { allFeatures, allUseCases, fieldReport, localiseFeatures, localiseUseCases } from '../Support/catalog'
+import { fieldFigures } from '../Support/fieldmap'
+import type { SiteLocale } from '../Support/translations'
+import { fillPlaceholders } from '../Support/translations'
 
 /**
  * `buddy og:generate` - build a share card for every page.
@@ -202,13 +205,16 @@ export default function (cli: CLI) {
     })
 }
 
-function collectCards(
+/** Every card for one locale. Exported so the copy on the cards can be tested without drawing them. */
+export function collectCards(
   locale: string,
   report: Awaited<ReturnType<typeof fieldReport>>,
   baseFeatures: Awaited<ReturnType<typeof allFeatures>>,
   baseUseCases: Awaited<ReturnType<typeof allUseCases>>,
 ): Card[] {
   const t = translations(locale)
+  // Written the reader's way: 4,34 in German and Dutch, 4.34 in English.
+  const figures = report ? fieldFigures(report, locale as SiteLocale) : null
 
   const cards: Card[] = [
     {
@@ -220,7 +226,8 @@ function collectCards(
     {
       slug: 'features',
       eyebrow: t.nav!.capabilities,
-      title: t.home!.bentoTitle!,
+      // The count comes from the catalog, as it does on the page.
+      title: fillPlaceholders(t.home!.bentoTitle!, { count: baseFeatures.length }),
       subtitle: t.home!.loopTitle!,
       photo: PHOTOS.capabilities!,
     },
@@ -266,10 +273,8 @@ function collectCards(
       // The real figures from the seeded flight, interpolated into the
       // locale's sentence, so the card cannot drift from the page it
       // advertises and still reads naturally in each language.
-      subtitle: report
-        ? t.fieldReport!.cardSubtitle!
-            .replace('{treated}', String(report.treatedHectares))
-            .replace('{total}', String(report.hectares))
+      subtitle: figures
+        ? fillPlaceholders(t.fieldReport!.cardSubtitle!, { treated: figures.treated, total: figures.hectares })
         : t.nav!.fieldReport!,
       photo: PHOTOS.report!,
     },
