@@ -84,7 +84,11 @@ const subscribeSource = 'footer'
     </div>
 
     <div class="flex flex-wrap gap-x-6 gap-y-2 items-baseline justify-between mt-12 pt-6 border-[var(--line)] border-t">
-      <p class="text-[0.8rem] text-[var(--text-3)]">Open Farming, {{ footYear }}. openfarm.ing</p>
+      <p class="flex flex-wrap gap-x-4 gap-y-1 text-[0.8rem] text-[var(--text-3)]">
+        <span>Open Farming, {{ footYear }}. openfarm.ing</span>
+        <a href="/impressum" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:legal.impressumTitle}</a>
+        <a href="/privacy" class="no-underline text-[var(--text-2)] hover:text-[var(--text)]">{t:footer.privacy}</a>
+      </p>
       <p class="max-w-[62ch] text-[0.8rem] text-[var(--text-3)]">
         {t:footer.disclaimer}
       </p>

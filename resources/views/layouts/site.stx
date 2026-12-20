@@ -126,6 +126,7 @@ const localizedSegmentNames: Record<string, string> = {
   'dashboard': '{t:nav.dashboard}',
   'account': '{t:nav.account}',
   'privacy': '{t:footer.privacy}',
+  'impressum': '{t:legal.impressumTitle}',
   'terms': '{t:footer.terms}',
 }
 const pathSegments = layoutPagePath.split('/').filter(Boolean)

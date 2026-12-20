@@ -13,7 +13,7 @@ import { SECURITY_SCENARIOS } from './security/playground'
 export function publicDiscoveryPaths(): string[] {
   const { locales, defaultLocale } = site.i18n ?? { locales: ['en'], defaultLocale: 'en' }
   const pages = [
-    '/', '/features', '/use-cases', '/how-it-works', '/pricing', '/contact', '/field-report', '/playground/herding', '/playground/herding/compare', '/playground/security', '/playground/agronomy', '/api-docs',
+    '/', '/features', '/use-cases', '/how-it-works', '/pricing', '/contact', '/field-report', '/playground/herding', '/playground/herding/compare', '/playground/security', '/playground/agronomy', '/api-docs', '/impressum', '/privacy',
     ...features.map(feature => `/features/${feature.slug}`),
     ...useCases.map(useCase => `/use-cases/${useCase.slug}`),
     ...scenarios.map(scenario => `/playground/herding/${scenario.slug}`),
