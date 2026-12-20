@@ -8,6 +8,9 @@ const installAppRuntime = 'bun node_modules/ts-pantry/dist/bin/cli.js install bu
 const activateAppRuntime = 'export PATH="$PWD/pantry/.bin:/usr/local/bin:/usr/bin:/bin"'
 const checkAppRuntime = `${appRuntime} --eval 'if (Bun.version !== "1.4.5") throw new Error("Application requires Bun 1.4.5"); const child = Bun.spawnSync(["bun", "--version"], { stdout: "pipe", stderr: "pipe", timeout: 10000 }); if (child.exitCode !== 0 || child.stdout.toString().trim() !== "1.4.5") throw new Error("Application child commands require Bun 1.4.5"); console.log("Application Bun " + Bun.version + " including child commands")'`
 const appRuntimePath = './pantry/.bin:/usr/local/bin:/usr/bin:/bin'
+// Inside the release, relative to it as every path here is, so the herding
+// runs the deploy stores are always the ones this release's code computed.
+const herdingRunsDir = 'storage/framework/runtime/herding-runs'
 
 /**
  * Stacks Cloud Configuration
@@ -327,6 +330,11 @@ export const tsCloud: TsCloudConfig = {
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js migrate`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js queue:table`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js catalog:sync`,
+        // Simulates the herding playground's built-in scenarios in this
+        // process, before the server starts, into the release itself; the
+        // server reads them through OPENFARM_HERDING_RUNS_DIR below. Doing the
+        // same inside the running server is what wedged it in 26883d6.
+        `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js herding:precompute --dir ${herdingRunsDir}`,
       ],
       env: {
         PATH: appRuntimePath,
@@ -338,6 +346,7 @@ export const tsCloud: TsCloudConfig = {
         APP_KEY: env.APP_KEY || '',
         QUEUE_DRIVER: 'database',
         PORT_API: '3068',
+        OPENFARM_HERDING_RUNS_DIR: herdingRunsDir,
         DB_CONNECTION: 'sqlite',
         DB_DATABASE_PATH: '/var/lib/openfarming/stacks.sqlite',
         DB_QUERY_LOGGING_ENABLED: 'false',

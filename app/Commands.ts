@@ -46,6 +46,10 @@ export default {
   // Runs the herding controller against the modelled paddocks and prints what
   // it did. The same worlds the playground draws and the tests assert on.
   'herding:sim': 'HerdingSim',
+  // Simulates the playground's built-in scenarios into the release, so the
+  // server reads each run instead of computing it on a visitor's request.
+  // Runs on every deploy (config/cloud.ts preStart).
+  'herding:precompute': 'HerdingPrecompute',
   // Imports a verified survey evidence package for an owned farm field.
   'surveys:import': 'SurveyEvidenceImport',
   // Runs farm security drills, GDPR purge, heartbeat watch, and demo baseline seeding.

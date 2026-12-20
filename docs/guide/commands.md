@@ -124,6 +124,23 @@ runs all of them.
 Every mode exits non-zero when any run breaches the welfare checks (or, under
 `--fuzz`, any limit), so the command can gate a script or a CI step.
 
+## herding:precompute
+
+```bash
+./buddy herding:precompute --dir <dir>
+```
+
+Simulates each of the herding playground's built-in scenarios once and stores
+the runs in `<dir>` (or `$OPENFARM_HERDING_RUNS_DIR`). A server started with
+`OPENFARM_HERDING_RUNS_DIR` pointing there reads a scenario's run from disk the
+first time it is asked for, instead of simulating it on that visitor's
+request; anywhere the variable is unset, the server simulates as before.
+
+The deploy runs it before the site starts and points the service at a folder
+inside the release, so the runs on disk always come from the code serving
+them. It runs in its own process on purpose: simulating every scenario inside
+the running server once took the site down under its memory ceiling.
+
 ## security:ops
 
 ```bash
