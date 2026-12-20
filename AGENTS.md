@@ -35,7 +35,7 @@ relevant `SKILL.md` before doing non-trivial work in that area rather than guess
 - Only commit or push when asked. If on the default branch, branch first.
 
 ### Requirements
-- Bun >= 1.3.0, SQLite >= 3.47.2. TypeScript throughout.
+- Bun 1.4.5 (CI and production pin it; `engines` asks for `^1.4.5`), SQLite >= 3.47.2. TypeScript throughout.
 
 ---
 

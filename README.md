@@ -52,7 +52,8 @@ rather than a customer's field, and the site says so wherever it appears.
 
 ## Running it
 
-Requires Bun >= 1.3.0.
+Requires Bun 1.4.5, the version CI and production run (`engines` in `package.json`
+asks for `^1.4.5`), and SQLite 3.47.2 or newer.
 
 ```bash
 bun install
