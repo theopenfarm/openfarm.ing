@@ -206,7 +206,7 @@
     "errorName": "Please enter a name of at least two characters so we know who we are calling.",
     "errorEmail": "That email address does not look right. Please check it and try again.",
     "errorHectares": "Hectares must be a number from 0 to 1,000,000. Leave it empty if you are not sure.",
-    "errorSegment": "Please pick your operation from the list, or choose \"Something else\".",
+    "errorSegment": "Please pick your operation from the list, or choose “Something else”.",
     "errorGeneral": "We could not record that right now. Try again, or email hello@openfarm.ing.",
     "requiredLabel": "Required"
   },
@@ -1725,7 +1725,7 @@
     "hudSpeaker": "SPEAKER",
     "hudMuted": "Muted",
     "hudBrace": "COOPERATIVE BRACE",
-    "hudBraceLimits": "Anti-pincer <= 120 deg · Air sep >= 16 m",
+    "hudBraceLimits": "Anti-pincer ≤ 120 deg · Air sep ≥ 16 m",
     "inspectorHint": "Click any animal dot on the map to inspect individual gait speed, peak stress, and veterinary flags.",
     "inspectorKeys": "Keys: Space play/pause · Left/Right step · 1-4 speed",
     "controlsAria": "Playback controls",

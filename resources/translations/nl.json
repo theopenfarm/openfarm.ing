@@ -206,7 +206,7 @@
     "errorName": "Vul een naam van minstens twee tekens in zodat wij weten wie wij bellen.",
     "errorEmail": "Dat e-mailadres ziet er niet juist uit. Controleer het en probeer opnieuw.",
     "errorHectares": "Hectare moet een getal van 0 tot 1.000.000 zijn. Laat het leeg als u het niet zeker weet.",
-    "errorSegment": "Kies uw bedrijf uit de lijst, of kies \"Iets anders\".",
+    "errorSegment": "Kies uw bedrijf uit de lijst, of kies ‘Iets anders’.",
     "errorGeneral": "Dat kon nu niet worden opgeslagen. Probeer opnieuw of mail hello@openfarm.ing.",
     "requiredLabel": "Verplicht"
   },
@@ -1725,7 +1725,7 @@
     "hudSpeaker": "LUIDSPREKER",
     "hudMuted": "Gedempt",
     "hudBrace": "TWEE-DRONE-KOPPEL",
-    "hudBraceLimits": "Tanghoek <= 120 graden · Afstand >= 16 m",
+    "hudBraceLimits": "Tanghoek ≤ 120 graden · Afstand ≥ 16 m",
     "inspectorHint": "Klik op een dier op de kaart om individueel looptempo, piekstress en veterinaire meldingen te bekijken.",
     "inspectorKeys": "Toetsen: Spatie start/pauze · Links/Rechts stap · 1-4 snelheid",
     "controlsAria": "Afspeelbediening",

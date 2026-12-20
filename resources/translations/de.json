@@ -1725,7 +1725,7 @@
     "hudSpeaker": "LAUTSPRECHER",
     "hudMuted": "Stumm",
     "hudBrace": "ZWEI-DROHNEN-GESPANN",
-    "hudBraceLimits": "Zangenwinkel <= 120 Grad · Abstand >= 16 m",
+    "hudBraceLimits": "Zangenwinkel ≤ 120 Grad · Abstand ≥ 16 m",
     "inspectorHint": "Klicken Sie auf ein Tier in der Karte, um Gangtempo, Stressspitze und Veterinärhinweise zu prüfen.",
     "inspectorKeys": "Tasten: Leertaste Start/Pause · Links/Rechts Schritt · 1-4 Tempo",
     "controlsAria": "Wiedergabesteuerung",
