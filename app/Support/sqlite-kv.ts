@@ -333,6 +333,42 @@ export function opsKvList<T = unknown>(
   return out
 }
 
+/**
+ * Every row of a namespace, expired or not, as stored. For erasure, which has
+ * to reach a row the sweep has not purged yet as surely as a live one.
+ * Throws when the store is unavailable rather than answering "nothing".
+ */
+export function opsKvRows(namespace: string): Array<{ key: string, valueJson: string, expiresAtMs: number | null }> {
+  const db = getDb()
+  if (!db)
+    throw new Error(`Operational SQLite store unavailable for ${namespace}`)
+  const rows = db.query('SELECT item_key, value_json, expires_at_ms FROM operational_kv_store WHERE namespace = ? ORDER BY item_key')
+    .all(namespace) as Array<{ item_key: string, value_json: string, expires_at_ms: number | null }>
+  return rows.map(row => ({ key: row.item_key, valueJson: row.value_json, expiresAtMs: row.expires_at_ms ?? null }))
+}
+
+/** Delete these keys from a namespace; answers how many rows went. */
+export function opsKvDeleteKeys(namespace: string, keys: readonly string[]): number {
+  const db = getDb()
+  if (!db)
+    throw new Error(`Operational SQLite store unavailable for delete (${namespace})`)
+  const statement = db.query('DELETE FROM operational_kv_store WHERE namespace = ? AND item_key = ?')
+  let deleted = 0
+  for (const key of keys)
+    deleted += Number((statement.run(namespace, key) as { changes?: number })?.changes ?? 0)
+  return deleted
+}
+
+/** Overwrite a row's value and keep its expiry, for erasure that edits a shared row. */
+export function opsKvReplaceValue(namespace: string, key: string, value: unknown, nowMs = Date.now()): boolean {
+  const db = getDb()
+  if (!db)
+    throw new Error(`Operational SQLite store unavailable for update (${namespace}:${key})`)
+  const res = db.query('UPDATE operational_kv_store SET value_json = ?, updated_at = ? WHERE namespace = ? AND item_key = ?')
+    .run(JSON.stringify(value), new Date(nowMs).toISOString(), namespace, key) as { changes?: number }
+  return Number(res?.changes ?? 0) > 0
+}
+
 export function opsKvCount(namespace?: string, nowMs = Date.now()): number {
   const db = getDb()
   if (!db)
