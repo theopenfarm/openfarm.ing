@@ -37,6 +37,18 @@ relevant `SKILL.md` before doing non-trivial work in that area rather than guess
 ### Requirements
 - Bun 1.4.5 (CI and production pin it; `engines` asks for `^1.4.5`), SQLite >= 3.47.2. TypeScript throughout.
 
+### Open Farming rules
+- **Catalog**: capability and use-case copy is authored in `app/Support/content/`. After an edit,
+  run `buddy catalog:sync` (the deploy runs it too). A new capability needs its page at
+  `docs/features/<slug>.md` and a sidebar link in `config/docs.ts`; `docs:audit` (part of the test
+  suite) fails without them.
+- **Demonstration field**: `app/Support/content/demo-field.ts` is deterministic (fixed-seed PRNG,
+  no `Date`, no `Math.random`) because the copy quotes its numbers. Keep it that way.
+- **Tenancy**: farm data belongs to one holding. Routes that touch a farm go through the
+  `FarmScope` middleware and `app/Support/farmer-ownership.ts`; never query farm rows unscoped.
+- **Translations**: every visible string is a `{t:key}` present in `en.json`, `de.json` and
+  `nl.json`. `buddy i18n:audit` fails on a missing key or one nothing reads.
+
 ---
 
 ## Repository map
@@ -51,7 +63,7 @@ relevant `SKILL.md` before doing non-trivial work in that area rather than guess
 | `storage/framework/` | Framework internals + **defaults** (`defaults/app/` including the 60+ built-in `Models/`, `defaults/ai/` with the agent skills, `core/` packages, `server/`, dashboard, and the auto-import manifests); read-only reference, do not edit unless working on the framework |
 | `storage/` | Also holds all machine-local runtime state: `framework/stx/` (stx build cache), `framework/runtime/` (migration lock, temp bundles), `cloud/` (cloud driver state). All gitignored, all safe to delete |
 | `tests/` | Test suites (Bun test) |
-| `cloud/` | AWS infrastructure (CDK / CloudFormation) for deploys |
+| `cloud/` | The drone planning worker's deploy-time qualification script. The deploy itself is a Hetzner tenant configured in `config/cloud.ts` |
 | `content/`, `docs/`, `locales/`, `public/` | CMS/markdown content, docs site, i18n strings, static assets |
 
 ### The `app/` override model
