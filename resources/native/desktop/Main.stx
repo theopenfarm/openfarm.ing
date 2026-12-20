@@ -2167,11 +2167,9 @@ onMount(() => {
                 accent="#4a6b3f"
               />
             </View>
-            <OpenFarmIncidentCard
-              :for="inc in (securityOverview()?.incidents ?? [])"
-              :key="'sec-inc-' + inc.id"
-              :incident="inc"
-            />
+            <View :for="inc in (securityOverview()?.incidents ?? [])" :key="'sec-inc-' + inc.id">
+              <OpenFarmIncidentCard :incident="inc" />
+            </View>
           </View>
         </View>
       </ScrollView>

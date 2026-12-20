@@ -284,9 +284,9 @@ onMount(() => {
           />
         </view>
       @endif
-      @foreach(incidents() as inc)
+      <view :for="inc in incidents()" :key="'sec-inc-' + inc.id">
         <OpenFarmIncidentCard :incident="inc" />
-      @endforeach
+      </view>
     </view>
   </view>
 </scroll-view>
