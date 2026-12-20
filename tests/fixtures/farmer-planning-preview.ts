@@ -138,7 +138,7 @@ try {
     stagingDeadline.addEventListener('abort', () => reject(new Error('Private staging did not start')), { once: true })
     attempts.on('error', reject)
     attempts.on('change', (event, filename) => {
-      if (event === 'rename' && filename?.startsWith('open-farming-drone-'))
+      if (event === 'rename' && typeof filename === 'string' && filename.startsWith('open-farming-drone-'))
         resolve()
     })
   })

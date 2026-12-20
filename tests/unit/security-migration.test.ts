@@ -35,12 +35,12 @@ test('preserve every original security value, select the same current rows and e
   const db = fixture()
   try {
     const tables = ['perimeter_zones', 'security_permits']
-    const snapshots = tables.map(table => db.query(`SELECT * FROM ${table} ORDER BY id`).values())
+    const snapshots = tables.map(table => ({ table, values: db.query(`SELECT * FROM ${table} ORDER BY id`).values() }))
     for (const n of [171, 182, 183, 184, 184])
       db.transaction(() => db.exec(migration(n)))()
-    for (const [i, table] of tables.entries()) {
+    for (const [i, { table, values }] of snapshots.entries()) {
       const rows = db.query(`SELECT * FROM ${table} ORDER BY id`).values()
-      expect(rows.map(row => row.slice(0, -1))).toEqual(snapshots[i])
+      expect(rows.map(row => row.slice(0, -1))).toEqual(values)
       expect(rows.map(row => row.at(-1))).toEqual(i === 0 ? [null, 10, null, null, 30] : [null, 41, 41, null])
       expect(() => db.exec(`UPDATE ${table} SET superseded_by_id=NULL WHERE farm_id=1`)).toThrow(/UNIQUE/)
       expect(() => db.exec(`UPDATE ${table} SET farm_id=1 WHERE farm_id=2`)).toThrow(/UNIQUE/)

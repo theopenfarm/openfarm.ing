@@ -165,7 +165,7 @@ describe('Wave 20 Envelope KMS, Signed Receipts, Clock/Cert Guard, Silage, Coppe
     expect(capView).toContain('Holding Capability &amp; Statutory Clamp Summary')
     expect(capView).toContain('Active / Offered')
 
-    const spec = buildOpenApi31Spec('https://openfarm.ing')
+    const spec = buildOpenApi31Spec('https://openfarm.ing') as { paths: Record<string, unknown> }
     expect(spec.paths['/api/agronomy/copper-cap']).toBeDefined()
     expect(spec.paths['/api/agronomy/silo-co2']).toBeDefined()
     expect(spec.paths['/api/security/envelope-kms']).toBeDefined()

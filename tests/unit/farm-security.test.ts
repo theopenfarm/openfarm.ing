@@ -254,8 +254,8 @@ describe('GDPR privacy, chain-of-custody & edge ingest HMAC', () => {
   })
 
   test('computes deterministic zone digest and strips PII in Rural Watch advisory', () => {
-    const d1 = computeZoneDigest({ propertyBoundary: [[0, 0], [1, 1]], privacyMasks: [{ label: 'Road', kind: 'public_road', ring: [[0, 0]] }] })
-    const d2 = computeZoneDigest({ propertyBoundary: [[0, 0], [1, 1]], privacyMasks: [{ label: 'Road', kind: 'public_road', ring: [[0, 0]] }] })
+    const d1 = computeZoneDigest({ propertyBoundary: [[0, 0], [1, 1]], privacyMasks: [{ label: 'Road', kind: 'public_road', ring: [[0, 0]] }], quietZones: [] })
+    const d2 = computeZoneDigest({ propertyBoundary: [[0, 0], [1, 1]], privacyMasks: [{ label: 'Road', kind: 'public_road', ring: [[0, 0]] }], quietZones: [] })
     expect(d1).toBe(d2)
 
     const advisory = buildCooperativeAdvisory({
@@ -325,9 +325,10 @@ describe('application security regression checks', () => {
   test('desktop local-discovery rejects Origin: null, foreign Host, and out-of-home scanRoots', async () => {
     const handler = createNativeDesktopAgentHandler({
       service: 'openfarming',
-      defaultHost: 'https://openfarm.ing',
+      defaultUrl: 'https://openfarm.ing',
       defaultName: 'Open Farming',
-      settingsFile: `/tmp/openfarming-test-settings-${Date.now()}.json`,
+      urlKeys: ['OPENFARM_URL'],
+      tokenKeys: ['OPENFARM_API_TOKEN'],
     })
 
     const nullOrigin = await handler(new Request('http://127.0.0.1:4318/__desktop/health', {

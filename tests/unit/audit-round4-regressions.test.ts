@@ -39,7 +39,7 @@ describe('Round 4 Audit Regressions: Security, Auth, Crypto & RBAC', () => {
 
   it('prevents mixed-grant privilege escalation in hasHoldingScopePermission (#41)', () => {
     const mixedHolding = {
-      accessVia: 'team_grant' as const,
+      accessVia: 'delegated' as const,
       role: 'co_manager' as const,
       allowedFieldIds: null,
       grants: [
@@ -75,6 +75,7 @@ describe('Round 4 Audit Regressions: Security, Auth, Crypto & RBAC', () => {
       artifactSha256: 'a'.repeat(64),
       sbomSha256: 'c'.repeat(64),
       releasedAt: new Date().toISOString(),
+      keyId: 'ofa-6-release-key',
     }, privPem)
     const stable = signEdgeFirmwareManifest({
       deviceClass: 'OFA-6',
@@ -82,6 +83,7 @@ describe('Round 4 Audit Regressions: Security, Auth, Crypto & RBAC', () => {
       artifactSha256: 'b'.repeat(64),
       sbomSha256: 'd'.repeat(64),
       releasedAt: new Date().toISOString(),
+      keyId: 'ofa-6-release-key',
     }, privPem)
 
     // Prerelease 3.0.0-alpha.1 is strictly less than minVersion 3.0.0.
@@ -94,7 +96,8 @@ describe('Round 4 Audit Regressions: Security, Auth, Crypto & RBAC', () => {
   })
 
   it('refuses creating a scoped API key with an empty scopes list (#66)', () => {
-    expect(() => createFarmApiKey(9405, 'Empty Scope Key', [] as any)).toThrow()
+    expect(() => createFarmApiKey({ farmId: 9405, userId: 1, label: 'Empty Scope Key', scopes: [] }))
+      .toThrow(/At least one valid API key scope is required/)
   })
 })
 
@@ -162,16 +165,16 @@ describe('Round 4 Audit Regressions: Domain Safety & Physics Engines', () => {
 
   it('flags oversized StVZO agricultural road transport combinations (#84)', () => {
     const res = evaluateRoadTransportStvzo({
-      vehicleKind: 'tractor_implement',
-      widthM: 3.45,
-      heightM: 3.9,
-      lengthM: 15.5,
+      combinationLabel: 'Tractor with mounted implement',
+      widthMeters: 3.45,
+      heightMeters: 3.9,
+      lengthMeters: 15.5,
       grossWeightTonnes: 42,
-      frontOverhangM: 3.2,
-      rearOverhangM: 2.1,
-      axleCount: 4,
-      maxSpeedKmh: 40,
-      brakedTrailer: true,
+      heaviestSingleAxleTonnes: 10.5,
+      axleIsDriven: true,
+      maxDesignSpeedKmh: 40,
+      hasSection70ExemptionPermit: false,
+      warningBoardsAndBeaconActive: true,
     })
     expect(res.roadLegal).toBe(false)
     expect(res.violations.length).toBeGreaterThan(0)

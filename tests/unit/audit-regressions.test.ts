@@ -336,6 +336,7 @@ describe('Audit Regression Suite: SQLite Ops & Domain Safety', () => {
       airTempC: Number.NaN,
       relativeHumidityPct: 75,
       co2Ppm: 800,
+      roofVentOpenPct: 10,
     })
     expect(badGh.botrytisRisk).toBe('high_heat_and_vent')
 

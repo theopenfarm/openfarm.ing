@@ -4,7 +4,7 @@ import { runWithIdempotency } from '../../app/Support/notifications/dispatcher'
 import { recordWaterAbstraction } from '../../app/Support/agronomy/water-permit'
 
 const path = process.env.DB_DATABASE_PATH!
-if (!path.startsWith('/tmp/openfarm-audit.') || database.connections.sqlite.database !== path)
+if (!path.startsWith('/tmp/openfarm-audit.') || database.connections?.sqlite.database !== path)
   throw new Error('Wrong path')
 const [key, mode] = process.argv.slice(2)
 if (mode === 'draw') {

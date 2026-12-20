@@ -87,7 +87,7 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
     const locked = lockHoldingCommitment({
       farmId,
       label: 'Dock rotation',
-      category: 'security_config',
+      category: 'mission_plan',
       payload: { dock: 'dock-1', nonce: 1 },
       actor: 'tester',
     })
@@ -111,9 +111,13 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
 
     expect(checkIslandBloomRevoked('key-1', Buffer.from([0]).toString('base64'), 2048, 4)).toBe(true)
 
-    const mac = mintHoldingMacaroon({ farmId: 42, scopes: ['fmis:read'], ttlSeconds: 300 })
+    const rootKey = Buffer.alloc(32, 7)
+    const mac = mintHoldingMacaroon({ farmId: 42, subject: 'fmis-reader', caveats: ['action=read'], expiresInMs: 300_000, rootKey })
+    expect(verifyHoldingMacaroon(mac, { farmId: 42, action: 'read' }, rootKey).valid).toBe(true)
     const wrongLocation = { ...mac, location: 'evil.example' }
-    expect(verifyHoldingMacaroon(wrongLocation, { expectedFarmId: 42 }).valid).toBe(false)
+    const relocated = verifyHoldingMacaroon(wrongLocation, { farmId: 42, action: 'read' }, rootKey)
+    expect(relocated.valid).toBe(false)
+    expect(relocated.reason).toMatch(/location/i)
   })
 
   it('blocks SSRF IANA reserved ranges 192.0.0.0/24 and 192.88.99.0/24 and emits RFC 9421 sig1_prev on rotation (#53, #139)', () => {
@@ -122,10 +126,9 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
 
     const signed = buildSignedHoldingWebhook({
       url: 'https://hooks.example.com/events',
-      body: JSON.stringify({ ok: true }),
       secret: 'current-secret-32-chars-minimum-0001',
       previousSecret: 'previous-secret-32-chars-minimum-000',
-    })
+    }, 'holding.test', { ok: true })
     expect(signed.headers['Signature-Input']).toContain('sig1=')
     expect(signed.headers['Signature-Input']).toContain('sig1_prev=')
     expect(signed.headers.Signature).toContain('sig1=:')
@@ -169,8 +172,6 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
         tickSeconds: 1,
         metresPerUnit: 100,
         origin: { x: 0.5, y: 0.5 },
-        originLatDeg: 48.62,
-        originLonDeg: 12.18,
         currentDrone: { x: 0.5, y: 0.5 },
         currentAltitudeM: 35,
       },
@@ -341,6 +342,7 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
         milkClearedAt: '2026-06-01T08:00:00Z',
         meatWithdrawalDays: 8,
         meatClearedAt: '2026-06-09T08:00:00Z',
+        vetPrescriptionRef: 'AuA-2026-0601',
       },
       {
         id: 't2',
@@ -358,6 +360,7 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
         milkClearedAt: '2026-06-15T08:00:00Z',
         meatWithdrawalDays: 8,
         meatClearedAt: '2026-06-23T08:00:00Z',
+        vetPrescriptionRef: 'AuA-2026-0615',
       },
     ], Date.parse('2026-07-01T00:00:00Z'))
     expect(freq).toBeCloseTo(1.2, 2)

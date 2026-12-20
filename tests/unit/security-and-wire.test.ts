@@ -1,3 +1,4 @@
+import type { AuthenticatedUser } from '@stacksjs/types'
 import { describe, expect, it } from 'bun:test'
 import { gates } from '../../app/Gates'
 import { visitsFor } from '../../app/Support/account'
@@ -5,10 +6,27 @@ import { parsePlanningDeclaration, parsePlanningPreview } from '../../app/Suppor
 import { isSameOriginRequest } from '../../app/Support/sameOrigin'
 import { clearPkceCookie, clearStateCookie, pkceCookie, pkceFromRequest, stateCookie, stateFromRequest } from '../../app/Support/social'
 
+// A signed-in user with every column the User model requires; the gates may
+// read only the id, but they receive the whole row in production.
+function signedInUser(id: number, email: string): AuthenticatedUser {
+  return {
+    id,
+    email,
+    name: 'Gate Test User',
+    password: '',
+    avatar: '',
+    uuid: `gate-test-${id}`,
+    public_key: null,
+    two_factor_secret: '',
+    created_at: '2026-01-01T00:00:00.000Z',
+    updated_at: '2026-01-01T00:00:00.000Z',
+  }
+}
+
 describe('authorization gates', () => {
   it('require explicit RBAC roles and never grant access by email domain', async () => {
-    const spoofedEmail = { id: 999_999_001, email: 'attacker@stacksjs.org' }
-    const invalidId = { id: 0, email: 'admin@stacksjs.org' }
+    const spoofedEmail = signedInUser(999_999_001, 'attacker@stacksjs.org')
+    const invalidId = signedInUser(0, 'admin@stacksjs.org')
 
     expect(await gates['access-admin'](null)).toBe(false)
     expect(await gates['edit-settings'](null)).toBe(false)

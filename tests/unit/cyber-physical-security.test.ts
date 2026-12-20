@@ -47,6 +47,7 @@ import {
   verifyIslandModeSnapshot,
   verifySignedOtaRelease,
 } from '../../app/Support/security/resilience'
+import type { FarmEscalationState } from '../../app/Support/security/resilience'
 import { checkAirGroundDeconfliction, evaluateRoverSafety } from '../../app/Support/security/rover-safety'
 
 describe('GNSS, RTK, NTRIP, datum & challenge-response landing integrity', () => {
@@ -317,7 +318,7 @@ describe('Airspace NOTAM/ADS-B/lightning, passive counter-UAS & resilience stack
     expect(canRolePerformSecurityAction({ role: 'farm_manager', action: 'security.acknowledge', accessExpiresAt: '2026-12-01T00:00:00.000Z', now }).allowed).toBe(false)
 
     const rungs = createFarmEscalationLadder({ farmerPushId: 'f1', farmerPhone: '+491700001', backupPhone: '+491700002', controlRoomProvider: 'VdS-NSL' })
-    let esc = { incidentId: 10, createdAt: now.toISOString(), dispatchedIds: [] as string[] }
+    let esc: FarmEscalationState = { incidentId: 10, createdAt: now.toISOString(), dispatchedIds: [] }
     const step1 = advanceFarmEscalation(rungs, esc, now)
     expect(step1.due.map(r => r.channel)).toEqual(['critical_push'])
     esc = step1.nextState

@@ -231,8 +231,8 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
       { zoneId: 'Z-DROP', fieldName: 'Lodged Strip', areaHectares: 4, green: 0.11, red: 0.14, redEdge: 0.22, nir: 0.28, swir: 0.25, previousNdvi: 0.72 },
     ])
     expect(spectral.urgentCount).toBe(1)
-    expect(spectral.priorityQueue[0].zoneId).toBe('Z-DROP')
-    expect(spectral.priorityQueue[0].scoutingPriority).toBe('urgent_drone_dispatch')
+    expect(spectral.priorityQueue[0]?.zoneId).toBe('Z-DROP')
+    expect(spectral.priorityQueue[0]?.scoutingPriority).toBe('urgent_drone_dispatch')
 
     const claim = buildAgriculturalDamageClaim({
       farmName: 'Hofgut Lindenbach',
@@ -341,7 +341,7 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
         'effective-directive': 'script-src',
       },
     })
-    expect(ingested[0].documentUri).toBe('https://openfarm.ing/rescue/xyz')
+    expect(ingested[0]?.documentUri).toBe('https://openfarm.ing/rescue/xyz')
     expect(listCspViolationSummary().length).toBeGreaterThanOrEqual(1)
   })
 

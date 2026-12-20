@@ -10,7 +10,7 @@ import { computeGeodesicHectares } from '../../app/Support/geospatial/parcel-imp
 import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
 
 const path = process.env.DB_DATABASE_PATH!
-if (!path.startsWith('/tmp/openfarm-audit.') || database.connections.sqlite.database !== path)
+if (!path.startsWith('/tmp/openfarm-audit.') || database.connections?.sqlite.database !== path)
   throw new Error('Wrong path')
 const s = new Database(path, { create: true })
 for (const file of Array.from(new Bun.Glob('database/migrations/*.sql').scanSync('.')).sort()) {
@@ -21,7 +21,7 @@ for (const file of Array.from(new Bun.Glob('database/migrations/*.sql').scanSync
   if (/00000001(22|24|26|27|29|30|32|33|47|48|53|56|72|73|74|75|78|79|81)/.test(file))
     s.exec(await Bun.file(file).text())
 }
-assert.equal(s.query("SELECT COUNT(*) AS n FROM farm_capabilities WHERE farm_id=9").get().n, 1)
+assert.equal(s.query<{ n: number }, []>("SELECT COUNT(*) AS n FROM farm_capabilities WHERE farm_id=9").get()?.n, 1)
 assert.equal(s.query("SELECT name FROM sqlite_master WHERE name='farm_capabilities_farm_slug_unique'").get(), null)
 const polygon: [number, number][] = [[12, 48], [12.004, 48], [12.004, 48.005], [12, 48.005]]
 const area = computeGeodesicHectares(polygon)

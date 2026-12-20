@@ -63,7 +63,8 @@ test('field activity deadlines use the latest relevant product and one parcel pe
 
 test('empty live weather cannot clear any flight or poison the live cache', async () => {
   const now = new Date('2026-05-08T12:00:00Z')
-  const load = (data: unknown) => fetchFieldWeather(12, 13, { now, live: true, fetchImpl: (async () => Response.json(data)) as typeof fetch })
+  const fetchJson = (data: unknown): typeof fetch => Object.assign(async () => Response.json(data), { preconnect: fetch.preconnect })
+  const load = (data: unknown) => fetchFieldWeather(12, 13, { now, live: true, fetchImpl: fetchJson(data) })
   const empty = await load({})
   expect(empty.operational).toBe(false)
   expect(Object.values(empty.flightWindow)).not.toContain(true)

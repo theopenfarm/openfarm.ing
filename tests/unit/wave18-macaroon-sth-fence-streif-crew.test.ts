@@ -208,7 +208,7 @@ describe('Wave 18 Macaroons, Signed Tree Heads, Chaos Drills, Agronomy, Safety &
     expect(accountView).toContain('{t:account.cryptoTitle}')
     expect(accountView).toContain('/two-factor/setup')
 
-    const spec = buildOpenApi31Spec('https://openfarm.ing')
+    const spec = buildOpenApi31Spec('https://openfarm.ing') as { paths: Record<string, unknown> }
     expect(spec.paths['/api/security/macaroon']).toBeDefined()
     expect(spec.paths['/api/security/signed-tree-head']).toBeDefined()
     expect(spec.paths['/api/security/chaos-drill']).toBeDefined()

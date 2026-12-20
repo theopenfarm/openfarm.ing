@@ -93,6 +93,7 @@ describe('marketing technical schematics', () => {
       crop: DEMO_FIELD.crop,
       hectares: DEMO_FIELD.hectares,
       boundary: DEMO_BOUNDARY,
+      imagery: null,
       flownAt: '2026-04-14T06:40:00Z',
       durationMinutes: 28,
       resolutionCm: 1.0,

@@ -5,8 +5,8 @@ import { database } from '@stacksjs/config'
 import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
 import { setHoldingFeaturePolicy } from '../../app/Support/security/feature-killswitch'
 import { startMove,completeMove,abortMove,reconcileMove,planMove,authoriseMove } from '../../app/Support/herding/moves'
-const path = process.env.DB_DATABASE_PATH
-if(!path.startsWith('/tmp/openfarm-audit.') || database.connections.sqlite.database!==path) throw new Error('Wrong path')
+const path = process.env.DB_DATABASE_PATH ?? ''
+if(!path.startsWith('/tmp/openfarm-audit.') || database.connections?.sqlite.database!==path) throw new Error('Wrong path')
 const s=new Database(path,{create:true})
 for(const file of Array.from(new Bun.Glob("database/migrations/*.sql").scanSync('.')).sort()) if(/00000001(24|27|30|32|47|48|53|54|55|56|58|59-alter|61|73|74|79)/.test(file)) s.exec(await Bun.file(file).text())
 s.exec(`INSERT INTO farms(id,name,slug) VALUES (1,'farm','farm');
@@ -69,14 +69,14 @@ const race = await Promise.all([planMove(request),planMove({...request,herdId:2}
 assert.equal(race.filter(r=>r.ok).length,1,JSON.stringify(race.map(r=>r.error)))
 const id = Number(race.find(r=>r.ok)!.move!.id)
 const auth = await authoriseMove(1,id,1)
-assert.ok(auth.ok,auth.error)
-const oldGates = s.query('select gates from fields where id=3').get().gates
+assert.ok(auth.ok,auth.error ?? 'authorise refused')
+const oldGates = s.query<{ gates: string | null }, []>('select gates from fields where id=3').get()?.gates ?? null
 s.exec(`UPDATE fields SET gates='[{"toFieldId":1,"x":0.5,"y":0.8}]' WHERE id=3`)
 assert.match((await startMove(1,id)).error!, /survey changed/)
 s.query('update fields set gates=? where id=3').run(oldGates)
 const start = await startMove(1,id)
-assert.ok(start.ok,start.error)
+assert.ok(start.ok,start.error ?? 'start refused')
 const finish = await completeMove(1,id,valid)
-assert.ok(finish.ok,finish.error)
-assert.equal(s.query('select count(*) as n from herds where field_id=3').get().n,1)
+assert.ok(finish.ok,finish.error ?? 'complete refused')
+assert.equal(s.query<{ n: number }, []>('select count(*) as n from herds where field_id=3').get()?.n,1)
 s.close()

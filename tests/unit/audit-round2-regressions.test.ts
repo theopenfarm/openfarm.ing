@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import type { Job } from '@stacksjs/queue'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { verifyLatestSqliteBackup } from '../../app/Commands/DbVerifyBackup'
 import MonitorLoneWorkerCheckIns from '../../app/Jobs/MonitorLoneWorkerCheckIns'
@@ -34,6 +35,15 @@ import { HttpRejectionError, normalizeHerdingMove } from '../../resources/native
 
 const root = resolve(import.meta.dir, '../..')
 
+// Runs a job's inline handler the way the worker does, failing loudly if the job
+// only names an action instead of carrying a handler function.
+async function runJobHandler(job: Job): Promise<unknown> {
+  const handle = job.handle
+  if (typeof handle !== 'function')
+    throw new Error(`Job ${job.name ?? 'unknown'} has no inline handler`)
+  return await handle.call(job, undefined)
+}
+
 describe('Round 2 Audit Regressions: Crypto, Auth, SSRF & Team Security', () => {
   beforeEach(() => {
     configureOperationalStorePath(':memory:')
@@ -64,10 +74,10 @@ describe('Round 2 Audit Regressions: Crypto, Auth, SSRF & Team Security', () => 
     if (!req.ok)
       return
 
-    const selfApprove = approveHoldingBreakGlass(101, req.grant.id, 'owner@farm.test', true)
+    const selfApprove = approveHoldingBreakGlass(101, req.grant.id, 'owner@farm.test')
     expect(selfApprove.ok).toBe(false)
 
-    const peerApprove = approveHoldingBreakGlass(101, req.grant.id, 'deputy@farm.test', true)
+    const peerApprove = approveHoldingBreakGlass(101, req.grant.id, 'deputy@farm.test')
     expect(peerApprove.ok).toBe(true)
   })
 
@@ -103,7 +113,7 @@ describe('Round 2 Audit Regressions: Crypto, Auth, SSRF & Team Security', () => 
     const locked = lockHoldingCommitment({
       farmId: 401,
       label: 'Grain forward sale bid',
-      category: 'grain_sale_bid',
+      category: 'sealed_tender',
       payload: { b: 2, a: 1 },
       actor: 'farmer@farm.test',
     })
@@ -141,8 +151,8 @@ describe('Round 2 Audit Regressions: Crypto, Auth, SSRF & Team Security', () => 
       farmId: 501,
       email: 'guest@example.com',
       displayName: 'Guest',
-      role: 'owner' as any,
-      grantedByUserId: 1,
+      role: 'owner',
+      invitedByUserId: 1,
     })
     expect(badRole.ok).toBe(false)
   })
@@ -163,7 +173,7 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
     expect(hotThi.herdingPermitted).toBe(false)
 
     const badReefer = evaluateColdChainReefer({
-      product: 'fresh_berries',
+      product: 'soft_fruit_asparagus',
       tempSamplesC: [Number.NaN],
       sampleIntervalMinutes: 15,
     })
@@ -194,6 +204,7 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
     const b2Evening = evaluateBeeProtectionGate({
       beeClass: 'B2',
       cropFloweringOrHoneydew: true,
+      floweringWeedsInField: false,
       localHour24: 21,
     })
     expect(b2Evening.allowed).toBe(true)
@@ -218,23 +229,29 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
       leveeCrestCm: 500,
       riverRiseCmPerHour: 0,
       livestockPresentInFloodplain: true,
+      polderPumpsOnline: 2,
+      polderPumpsRequired: 2,
     })
     expect(overtopped.breachEtaHours).toBe(0)
     expect(overtopped.evacuateLivestock).toBe(true)
 
     const edgeBuffer = evaluateDriftBufferZones(
       [
-        { lon: 12.0, lat: 48.0 },
-        { lon: 12.01, lat: 48.0 },
-        { lon: 12.01, lat: 48.01 },
-        { lon: 12.0, lat: 48.01 },
-        { lon: 12.0, lat: 48.0 },
+        [12.0, 48.0],
+        [12.01, 48.0],
+        [12.01, 48.01],
+        [12.0, 48.01],
+        [12.0, 48.0],
       ],
       [
-        { name: 'Mid-edge stream', kind: 'surface_water', lon: 12.005, lat: 48.00001 },
+        // About 5.6 m south of the midpoint of the southern edge, so outside the parcel and
+        // far from every vertex: only a point-to-edge distance catches it.
+        { id: 'stream-mid-edge', label: 'Mid-edge stream', kind: 'waterway', coordinates: [12.005, 47.99995] },
       ],
     )
     expect(edgeBuffer.compliant).toBe(false)
+    expect(edgeBuffer.minimumDistanceMeters).toBeGreaterThan(0)
+    expect(edgeBuffer.minimumDistanceMeters).toBeLessThan(10)
 
     const wrNoise = evaluateDroneNoiseBudget({
       aircraftSourceLwaDb: 82,
@@ -275,9 +292,13 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
     if (withHole.ok && noHole.ok)
       expect(withHole.parcels[0]!.hectares).toBeLessThan(noHole.parcels[0]!.hectares)
 
+    const warmMilkCheckedAt = Date.now()
     const warmMilk = evaluateDairyTankPickup({
       farmId: 1,
       herdId: 1,
+      tankId: 'tank-1',
+      sampledAtIso: new Date(warmMilkCheckedAt - 10 * 60_000).toISOString(),
+      checkedAtIso: new Date(warmMilkCheckedAt).toISOString(),
       volumeLiters: 4000,
       tankTempC: 32,
       minutesSinceMilkingEnd: 20,
@@ -287,16 +308,16 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
     expect(warmMilk.clearedForDairyTanker).toBe(false)
 
     const badSwine = evaluateSwineWelfare({
-      stage: 'finishing',
-      animalCount: 40,
-      avgWeightKg: 95,
-      penFloorAreaM2: 60,
+      pigCount: 40,
+      avgLiveWeightKg: 95,
+      usablePenAreaM2: 60,
       nh3Ppm: 45,
       co2Ppm: 4500,
-      enrichmentMaterialPresent: false,
-      outdoorRunOrStrawBedding: true,
-      asfBiosecurityZoneClear: false,
-      tailBitingEventsLast7d: 3,
+      h2sPpm: 2,
+      organicEnrichmentProvided: false,
+      strawOrRootingAccess: true,
+      schwarzWeissLockVerified: false,
+      visitorHoursSinceLastPigContact: 72,
     })
     expect(badSwine.haltungsformTier).toBe(1)
 
@@ -310,8 +331,9 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
       litterMoisturePct: 22,
       cumulativeMortalityPct: 18,
       flockAgeDays: 28,
-      hpaiRegionalRestrictionActive: false,
-      freeRangePopHolesOpen: false,
+      automatedClimateControl: true,
+      hpaiHousingOrderActive: false,
+      popHolesOpen: false,
     })
     expect(hpaiPoultry.compliant).toBe(false)
   })
@@ -341,7 +363,7 @@ describe('Round 2 Audit Regressions: Jobs, CLI Backups, Migrations, Native Contr
       { id: 'fresh-1', deliveredAt: new Date().toISOString() },
     ], null)
 
-    const res = await RunRetentionSweep.handle() as { purged: number }
+    const res = await runJobHandler(RunRetentionSweep) as { purged: number }
     expect(res.purged).toBeGreaterThanOrEqual(1)
     const remaining = opsKvGet<Array<{ id: string }>>('webhooks:receipts', '999') ?? []
     expect(remaining.map(r => r.id)).toEqual(['fresh-1'])
@@ -362,7 +384,7 @@ describe('Round 2 Audit Regressions: Jobs, CLI Backups, Migrations, Native Contr
     if (!started.ok)
       return
 
-    const watchdog = await MonitorLoneWorkerCheckIns.handle() as { newlyOverdueTotal: number }
+    const watchdog = await runJobHandler(MonitorLoneWorkerCheckIns) as { newlyOverdueTotal: number }
     expect(watchdog.newlyOverdueTotal).toBe(1)
 
     const checked = checkInLoneWorkerSession(777, started.session.id, 'worker@farm.test')

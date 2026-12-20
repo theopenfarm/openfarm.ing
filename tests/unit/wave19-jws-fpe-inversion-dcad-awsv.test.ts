@@ -207,7 +207,7 @@ describe('Wave 19 Detached JWS, FPE Attestation, Policy Sunsets, Agronomy, Trans
     const teamView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/team.stx'), 'utf8')
     expect(teamView).toContain('Zero-Trust Contractor Capabilities &amp; Seasonal Crew Compliance')
 
-    const spec = buildOpenApi31Spec('https://openfarm.ing')
+    const spec = buildOpenApi31Spec('https://openfarm.ing') as { paths: Record<string, unknown> }
     expect(spec.paths['/api/agronomy/thermal-inversion']).toBeDefined()
     expect(spec.paths['/api/agronomy/bee-protection']).toBeDefined()
     expect(spec.paths['/api/security/detached-jws']).toBeDefined()

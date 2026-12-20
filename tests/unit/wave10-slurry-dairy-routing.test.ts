@@ -118,6 +118,9 @@ describe('Wave 10: Persistent API Key Quotas, DueV §6 Slurry, Dairy Tank, Rotat
       minutesSinceMilkingEnd: 130,
       somaticCellCountPerMl: 110_000,
       totalBacterialCountPerMl: 15_000,
+      tankId: 'T1',
+      sampledAtIso: '2026-07-06T05:50:00Z',
+      freezingPointC: -0.522,
       checkedAtIso: '2026-07-06T06:00:00Z',
     })
     expect(blockedMilk.clearedForDairyTanker).toBe(false)
