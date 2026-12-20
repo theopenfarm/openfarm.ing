@@ -29,7 +29,7 @@ import { ExitCode } from '@stacksjs/types'
  * throwaway account on a development database, never at production: the
  * dashboard shots contain whatever that account can see.
  *
- *   buddy serve --port 3311            # in one terminal, with the API running
+ *   APP_DEBUG=false buddy serve --port 3311   # in one terminal, with the API running
  *   DOCS_SCREENSHOT_PASSWORD='…' buddy docs:shots --email demo@openfarm.ing
  *
  * The password is read from the environment, not a flag, so it stays out of
@@ -277,9 +277,16 @@ async function settled(devtools: Devtools, sessionId: string): Promise<boolean> 
  * bounds the damage to the frame that went wrong.
  */
 async function photograph(devtools: Devtools, shot: Shot, context: { base: string, host: string, width: number, height: number, cookies: { name: string, value: string }[] }): Promise<string> {
-  const { targetId } = await devtools.send('Target.createTarget', { url: 'about:blank' })
-  if (!targetId)
+  // A context of its own is a cookie jar of its own: a public page is
+  // photographed as a visitor sees it, even after a signed-in shot.
+  const { browserContextId } = await devtools.send('Target.createBrowserContext', {})
+  if (!browserContextId)
+    throw new Error('The browser would not open a private context')
+  const { targetId } = await devtools.send('Target.createTarget', { url: 'about:blank', browserContextId })
+  if (!targetId) {
+    await devtools.send('Target.disposeBrowserContext', { browserContextId }, undefined, 5000).catch(() => {})
     throw new Error('The browser would not open a tab')
+  }
 
   try {
     const { sessionId } = await devtools.send('Target.attachToTarget', { targetId, flatten: true })
@@ -289,7 +296,7 @@ async function photograph(devtools: Devtools, shot: Shot, context: { base: strin
     await devtools.send('Page.enable', {}, sessionId)
     await devtools.send('Network.enable', {}, sessionId)
 
-    for (const cookie of context.cookies)
+    for (const cookie of shot.auth ? context.cookies : [])
       await devtools.send('Network.setCookie', { name: cookie.name, value: cookie.value, domain: context.host, path: '/' }, sessionId)
 
     await devtools.send('Emulation.setDeviceMetricsOverride', {
@@ -318,6 +325,7 @@ async function photograph(devtools: Devtools, shot: Shot, context: { base: strin
   }
   finally {
     await devtools.send('Target.closeTarget', { targetId }, undefined, 5000).catch(() => {})
+    await devtools.send('Target.disposeBrowserContext', { browserContextId }, undefined, 5000).catch(() => {})
   }
 }
 

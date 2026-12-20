@@ -228,8 +228,12 @@ the worked example until their own first flight lands.
 ## Regenerating these
 
 ```bash
-./buddy serve --port 3311
+APP_DEBUG=false ./buddy serve --port 3311
 ```
+
+`APP_DEBUG=false` keeps the debug bar, which a development environment shows
+by default, out of the pictures. The API must be running too: the signed-in
+pages sign in through it.
 
 ```bash
 DOCS_SCREENSHOT_PASSWORD='…' ./buddy docs:shots --email demo@openfarm.ing
