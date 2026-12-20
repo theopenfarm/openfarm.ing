@@ -432,7 +432,7 @@ export async function fetchFarmDashboard(profile: FarmProfile, signal?: AbortSig
     ? [{
         id: 1,
         field: fieldName,
-        purpose: String(report.mission?.purpose ?? 'weed-mapping'),
+        purpose: String(report.mission?.purpose ?? 'targeted-weed-control'),
         status: String(report.mission?.status ?? 'complete'),
         flownOn: flownAt,
         hectares: Number(report.mission?.hectaresCovered ?? hectares),

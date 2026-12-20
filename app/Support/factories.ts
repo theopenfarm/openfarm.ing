@@ -55,11 +55,11 @@ const SEGMENTS = ['arable', 'arable', 'arable', 'mixed', 'orchard']
 /** The capabilities a flight is actually booked for. */
 const CAPABILITIES = [
   'plant-disease-detection',
-  'weed-mapping',
-  'nutrient-status',
-  'crop-scouting',
+  'targeted-weed-control',
+  'precision-fertilisation',
+  'pest-monitoring',
   'yield-forecasting',
-  'irrigation-planning',
+  'irrigation-analysis',
 ]
 
 const MISSION_NOTES = [

@@ -129,7 +129,7 @@ export default new Action({
           {
             id: 1,
             field: report.field,
-            purpose: 'weed-mapping',
+            purpose: 'targeted-weed-control',
             status: 'complete',
             flownOn: report.flownAt,
             hectares: report.hectares,

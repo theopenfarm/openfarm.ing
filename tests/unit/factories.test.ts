@@ -1,6 +1,7 @@
 import { faker } from '@stacksjs/faker'
 import { beforeEach, describe, expect, it } from 'bun:test'
 import * as seed from '../../app/Support/factories'
+import { features } from '../../app/Support/content/features'
 
 /**
  * The seeded database is what the demo account shows a prospect, so these are
@@ -109,5 +110,12 @@ describe('seed factories', () => {
 
     const months = new Set(dates.map(date => date.getUTCMonth()))
     expect(months.size).toBeGreaterThan(1)
+  })
+
+  it('books flights only for capabilities the catalog offers', () => {
+    // The flight list shows a purpose by its capability's translated name.
+    const offered = new Set(features.map(feature => feature.slug))
+    for (let i = 0; i < 60; i++)
+      expect(offered.has(seed.capability(faker))).toBe(true)
   })
 })
