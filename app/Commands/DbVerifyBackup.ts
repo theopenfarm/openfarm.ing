@@ -1,4 +1,4 @@
-import { Database } from 'bun:sqlite'
+import { Database, constants as sqliteConstants } from 'bun:sqlite'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
@@ -94,8 +94,10 @@ export function verifyLatestSqliteBackup(backupDir = resolveBackupPaths().backup
   let foreignKeyViolations = 0
   try {
     // Open with immutable=1 URI so WAL-mode snapshots verify cleanly on read-only media without creating -shm/-wal files.
+    // SQLITE_OPEN_URI is passed explicitly: the SQLite Bun bundles on Linux does not parse URI filenames by default and
+    // would otherwise look for a file literally named `file:...?immutable=1`.
     const uriPath = `file:${encodeURI(fullPath).replace(/#/g, '%23').replace(/\?/g, '%3F')}?immutable=1`
-    const db = new Database(uriPath, { readonly: true })
+    const db = new Database(uriPath, sqliteConstants.SQLITE_OPEN_READONLY | sqliteConstants.SQLITE_OPEN_URI)
     try {
       const rows = db.query('PRAGMA integrity_check;').all() as Array<Record<string, string>>
       const values = rows.map(r => Object.values(r)[0] ?? 'unknown')
