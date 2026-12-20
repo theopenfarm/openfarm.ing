@@ -93,9 +93,7 @@
     "bun-plugin-stx": "0.2.1050"
   },
   "workspaces": [
-    "storage/framework",
-    "storage/framework/libs/*",
-    "storage/framework/views/*"
+    "storage/framework"
   ],
   "git-hooks": {
     "pre-commit": {
