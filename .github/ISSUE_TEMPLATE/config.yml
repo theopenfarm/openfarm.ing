@@ -2,6 +2,6 @@ contact_links:
   - name: Documentation & Build Guides
     url: https://openfarm.ing/docs/
     about: Open hardware, software, and regulatory documentation for Open Farming.
-  - name: Why & how to create a reproduction
-    url: https://antfu.me/posts/why-reproductions-are-required
-    about: A minimal reproduction helps maintainers resolve issues quickly.
+  - name: Report a security vulnerability
+    url: https://github.com/theopenfarm/openfarm.ing/blob/main/.github/SECURITY.md
+    about: Please report vulnerabilities privately by email, not in a public issue.
