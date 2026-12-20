@@ -22,8 +22,16 @@ release directories, so the catalog and any enquiries survive a deploy.
 
 ## Pushing to main deploys production
 
-The CI workflow gates the deploy on lint, typecheck and tests. A red build
-means no deploy.
+The CI workflow gates the deploy on lint, typecheck, tests and a cold boot. A
+red build means no deploy.
+
+The boot job builds `serve.js` and `api.js` exactly as `preStart` does, runs
+`migrate` and `catalog:sync` against a throwaway SQLite file, starts both
+processes with production posture, and fails unless both listen within 30
+seconds and `.github/scripts/smoke.ts` passes: the home page renders, every
+capability is published at `/api/features`, and `/api/health/ready` answers.
+After a production deploy the same smoke test runs against
+`https://openfarm.ing`, with `/docs/` added.
 
 The credentials it needs are repository secrets:
 
@@ -32,7 +40,7 @@ The credentials it needs are repository secrets:
 | `DEPLOY_SSH_KEY` | SSH to the box |
 | `HCLOUD_TOKEN` | Hetzner API |
 | `PORKBUN_API_KEY`, `PORKBUN_SECRET_KEY` | DNS |
-| `APP_KEY` | Application key |
+| `APP_KEY` | Application key, at least 32 characters (the server refuses to boot with less) |
 | `DOTENV_PRIVATE_KEY_PRODUCTION` | Decrypting `.env.production` |
 
 ## Deploying by hand
