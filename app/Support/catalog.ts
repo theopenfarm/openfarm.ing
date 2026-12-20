@@ -410,12 +410,11 @@ function toImagery(mission: { orthomosaic_url?: unknown, orthomosaic_bounds?: un
  * detection it produced and the prescription that came out. `sample: true`
  * travels with it so a caller cannot render these numbers without knowing
  * they are modelled rather than a customer's.
- */
-/**
- * The published demonstration field's flight record. It changes only when
- * `catalog:sync` or `imagery:attach` runs, so a process keeps it as long as
- * the catalog lists rather than reading five tables on every page view. A
- * failed read is answered with null and not kept.
+ *
+ * The published record changes only when `catalog:sync` or `imagery:attach`
+ * runs, so a process keeps it as long as the catalog lists rather than
+ * reading five tables on every page view. A failed read is answered with null
+ * and not kept.
  */
 export async function fieldReport(): Promise<FieldReport | null> {
   const now = Date.now()
