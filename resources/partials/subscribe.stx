@@ -9,8 +9,10 @@ const subParams = (() => {
     return new URLSearchParams()
   }
 })()
-const sourceParam = subParams.get('s')
-const matchesSource = !sourceParam || sourceParam === subSource
+// SubscriberEmailAction names the form it is answering with `s=`. Other forms
+// use the same bare codes (`e=error` on contact, `e=invalid` on register and
+// fields), so without a matching source the code belongs to someone else.
+const matchesSource = subParams.get('s') === subSource
 const subErrParam = subParams.get('e')
 const subError = matchesSource && subErrParam === 'invalid'
   ? '{t:subscribe.invalidError}'
