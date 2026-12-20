@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { features } from '../../app/Support/content/features'
-import { capabilityCadence, capabilityStatus, NEEDS_A_VISIT, nextDue, offeredCount, requiresVisit } from '../../app/Support/capabilities'
+import { activeCount, capabilityCadence, capabilityStatus, NEEDS_A_VISIT, nextDue, offeredCount, requiresVisit } from '../../app/Support/capabilities'
 
 /**
  * The promise this file exists to keep: everything the marketing pages sell is
@@ -11,17 +11,18 @@ import { capabilityCadence, capabilityStatus, NEEDS_A_VISIT, nextDue, offeredCou
  * cannot switch on, and nobody notices until one of them asks where it is.
  */
 describe('every marketed capability is manageable', () => {
-  it('offers the whole catalog, not a subset', () => {
-    // The grouping the dashboard renders is built from the catalog itself, so
-    // the count it offers has to equal the count the site sells.
+  // That the dashboard lists the whole catalog for a real holding is checked
+  // against managedCapabilities in tests/fixtures/capability-scopes.ts. This
+  // is what the "x of y" count does with what it is given.
+  it('counts a capability once, however many field scopes it is listed with', () => {
+    const listed = (slug: string, status: string) => ({ slug, status })
     const groups = [
-      { key: 'detect', capabilities: features.filter(f => f.category === 'detect') },
-      { key: 'act', capabilities: features.filter(f => f.category === 'act') },
-      { key: 'operate', capabilities: features.filter(f => f.category === 'operate') },
+      { key: 'detect', capabilities: [listed('a', 'active'), listed('a', 'active'), listed('b', 'off')] },
+      { key: 'act', capabilities: [listed('c', 'paused'), listed('c', 'active')] },
     ] as any
 
-    expect(offeredCount(groups)).toBe(features.length)
-    expect(features.length).toBeGreaterThanOrEqual(19)
+    expect(offeredCount(groups)).toBe(3)
+    expect(activeCount(groups)).toBe(2)
   })
 
   it('puts every capability in a category the dashboard renders', () => {

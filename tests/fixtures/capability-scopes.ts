@@ -9,7 +9,8 @@ import { injectGlobalAutoImports } from '@stacksjs/server'
 import Farm from '../../app/Models/Farm'
 import FarmCapability from '../../app/Models/FarmCapability'
 import Field from '../../app/Models/Field'
-import { managedCapabilities, requiresVisit } from '../../app/Support/capabilities'
+import { managedCapabilities, offeredCount, requiresVisit } from '../../app/Support/capabilities'
+import { features } from '../../app/Support/content/features'
 import Mission from '../../app/Models/Mission'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -146,5 +147,11 @@ assert.equal(withdrawnRow.approved_at ?? null, null, 'no approval is invented fo
 const reRequested = await post('/api/dashboard/capability', { farm_id: farmId, slug: pending, intent: 'enable', field_id: 'all' })
 assert.match(String(reRequested.headers.get('Location')), /ok=requested/, 'it goes back to waiting for its visit')
 
-console.log(JSON.stringify({ oracle: 'capability-scopes', cancellationDefers: true, archivedFieldRefused: true, webOverrideActive: true, nativeOverrideActive: true, unapprovedStaysRequested: true, pauseKeepsCadence: true, switchingOffKeepsTheScope: true }))
+// 10. The console offers the whole catalog, scoped, switched off or never touched.
+const listing = await managedCapabilities(farmId)
+const listedSlugs = new Set(listing.flatMap(group => group.capabilities).map(c => c.slug))
+assert.deepEqual([...listedSlugs].sort(), features.map(f => f.slug).sort(), 'every marketed capability is listed')
+assert.equal(offeredCount(listing), features.length, 'the console counts the catalog the site sells')
+
+console.log(JSON.stringify({ oracle: 'capability-scopes', wholeCatalogListed: true, cancellationDefers: true, archivedFieldRefused: true, webOverrideActive: true, nativeOverrideActive: true, unapprovedStaysRequested: true, pauseKeepsCadence: true, switchingOffKeepsTheScope: true }))
 await log.flush()
