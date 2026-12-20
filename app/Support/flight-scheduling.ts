@@ -4,7 +4,7 @@ import { liveScopes, requiresVisit } from './capabilities'
 import { fieldSchedule } from './flight-cadence'
 
 /** Serialize field archival and flight creation on the same holding row. */
-export async function scheduleFlight(farmId: number, fieldId: number, purpose: string, summary: string, capabilityId?: number) {
+export async function scheduleFlight(farmId: number, fieldId: number, purpose: string, summary: string, capabilityId?: number, now: Date = new Date()) {
   return db.transaction(async () => {
     const holding = await db.updateTable('farms').set({ id: farmId }).where('id', '=', farmId)
       .where('deleted_at', 'is', null).returning(['id']).executeTakeFirst()
@@ -21,7 +21,7 @@ export async function scheduleFlight(farmId: number, fieldId: number, purpose: s
       return null
     const history = await db.selectFrom('missions').select(['field_id', 'purpose', 'status', 'flown_at', 'updated_at'])
       .where('farm_id', '=', farmId).where('field_id', '=', fieldId).where('purpose', '=', purpose).execute()
-    const schedule = fieldSchedule(purpose, fieldId, Number(scope?.cadence_days ?? 14), history as any[])
+    const schedule = fieldSchedule(purpose, fieldId, Number(scope?.cadence_days ?? 14), history as any[], now)
     if (schedule.pending || (capabilityId != null && (scope.id !== capabilityId || !schedule.dueNow)))
       return null
     return Mission.create({

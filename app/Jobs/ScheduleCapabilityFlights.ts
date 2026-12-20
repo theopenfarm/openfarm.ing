@@ -14,6 +14,146 @@ import { fieldSchedule, isCapabilityInSeason, NON_SCHEDULED_CAPABILITIES } from 
 
 export { isCapabilityInSeason }
 
+export interface CapabilityFlightRun {
+  created: number
+  errors: number
+  /** Why nothing was looked at, when the run stopped before the capabilities. */
+  idle?: string
+}
+
+/**
+ * Plan the flights each holding's active capabilities are due on `now`'s
+ * day: in season, past their cadence and not already booked. The clock is a
+ * parameter so a test can run the schedule on any day.
+ */
+export async function planCapabilityFlights(now: Date = new Date()): Promise<CapabilityFlightRun> {
+  // Switched-off scopes are left out, so a disabled field override hands
+  // its field back to the holding-wide scope, as if it had never been set.
+  const scopes = await FarmCapability.whereIn('status', ['active', 'paused', 'requested']).get() as any[]
+  const active = scopes.filter(c => c.status === 'active')
+  if (active.length === 0)
+    return { created: 0, errors: 0, idle: '0 active capabilities' }
+
+  // Only schedule for live (non-soft-deleted) holdings.
+  const candidateFarmIds = [...new Set(active.map(row => Number(row.farm_id)).filter(id => id > 0))]
+  if (candidateFarmIds.length === 0)
+    return { created: 0, errors: 0, idle: '0 candidate holdings' }
+
+  const liveFarms: any[] = []
+  for (let i = 0; i < candidateFarmIds.length; i += 500) {
+    const chunk = candidateFarmIds.slice(i, i + 500)
+    liveFarms.push(...(await Farm.whereIn('id', chunk).get() as any[]))
+  }
+  const liveFarmIds = new Set(liveFarms.filter(f => !f?.deleted_at).map(farm => Number(farm.id)))
+  if (liveFarmIds.size === 0)
+    return { created: 0, errors: 0, idle: '0 live holdings' }
+
+  const liveIdList = [...liveFarmIds]
+  const plannedByFarm = new Map<number, any[]>()
+  const alreadyPlanned = new Set<string>()
+  for (let i = 0; i < liveIdList.length; i += 500) {
+    const chunk = liveIdList.slice(i, i + 500)
+    // Aggregate latest flown_at per (farm_id, field_id, purpose, status) in SQL instead of loading unbounded history.
+    const rows: any[] = await db.unsafe(
+      `SELECT farm_id, field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, MAX(updated_at) AS updated_at
+       FROM missions
+       WHERE farm_id IN (${chunk.map(() => '?').join(', ')}) AND status IN ('scheduled', 'flying', 'processing', 'complete', 'cancelled')
+       GROUP BY farm_id, field_id, purpose, status`,
+      chunk,
+    )
+    for (const flight of rows) {
+      const fid = Number(flight.farm_id)
+      const bucket = plannedByFarm.get(fid)
+      if (bucket)
+        bucket.push(flight)
+      else
+        plannedByFarm.set(fid, [flight])
+      if (['scheduled', 'flying', 'processing'].includes(String(flight.status)))
+        alreadyPlanned.add(`${fid}:${flight.field_id}:${flight.purpose}`)
+    }
+  }
+
+  // Pre-index field-level capability overrides for O(1) lookup (eliminates O(C * F * S) scan).
+  const fieldOverrides = new Set<string>()
+  for (const row of scopes) {
+    if (row.field_id != null)
+      fieldOverrides.add(`${Number(row.farm_id)}:${String(row.feature_slug ?? '')}:${Number(row.field_id)}`)
+  }
+
+  const fieldsByFarm = new Map<number, any[]>()
+  let created = 0
+  let errors = 0
+
+  for (const capability of active) {
+    const farmId = Number(capability.farm_id)
+    const slug = String(capability.feature_slug ?? '')
+    if (!farmId || !liveFarmIds.has(farmId) || !slug || NON_SCHEDULED_CAPABILITIES.has(slug))
+      continue
+
+    if (!isHoldingFeatureEnabled('automated_flight_dispatch', farmId).enabled)
+      continue
+
+    if (!isCapabilityInSeason(slug, now))
+      continue
+
+    try {
+      let farmFields = fieldsByFarm.get(farmId)
+      if (!farmFields) {
+        farmFields = await Field.where('farm_id', farmId).where('status', 'active').get() as any[]
+        fieldsByFarm.set(farmId, farmFields)
+      }
+
+      const fields = capability.field_id
+        ? farmFields.filter(field => Number(field.id) === Number(capability.field_id))
+        : farmFields
+
+      const farmPlanned = plannedByFarm.get(farmId) ?? []
+      let scheduledForCapability = 0
+      for (const field of fields) {
+        const key = `${farmId}:${field.id}:${slug}`
+        if (capability.field_id == null && fieldOverrides.has(key))
+          continue
+        if (!fieldSchedule(slug, Number(field.id), Number(capability.cadence_days ?? 14), farmPlanned, now).dueNow)
+          continue
+        if (alreadyPlanned.has(key))
+          continue
+
+        try {
+          const scheduled = await scheduleFlight(farmId, Number(field.id), slug,
+            `Planned from the ${slug} schedule (every ${capability.cadence_days} days).`, Number(capability.id), now)
+          if (!scheduled)
+            continue
+        }
+        catch (error) {
+          if (isUniqueViolation(error)) {
+            alreadyPlanned.add(key)
+            continue
+          }
+          throw error
+        }
+
+        alreadyPlanned.add(key)
+        scheduledForCapability++
+        created++
+      }
+
+      if (scheduledForCapability > 0) {
+        await FarmCapability
+          .where('id', Number(capability.id))
+          .update({ last_scheduled_at: now.toISOString() } as any)
+      }
+    }
+    catch (error) {
+      errors++
+      log.error(`[capabilities] failed to schedule capability ${capability.id} for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+
+  if (created > 0)
+    log.info(`[capabilities] planned ${created} flight(s) from ${active.length} active capability record(s)`)
+  return { created, errors }
+}
+
 export default new Job({
   name: 'ScheduleCapabilityFlights',
   description: 'Plan the flights that each holding’s active capabilities are due',
@@ -24,140 +164,11 @@ export default new Job({
 
   async handle() {
     try {
-      // Switched-off scopes are left out, so a disabled field override hands
-      // its field back to the holding-wide scope, as if it had never been set.
-      const scopes = await FarmCapability.whereIn('status', ['active', 'paused', 'requested']).get() as any[]
-      const active = scopes.filter(c => c.status === 'active')
-      if (active.length === 0) {
-        recordScheduledJobHeartbeat('ScheduleCapabilityFlights', 'ok', '0 active capabilities')
-        return
-      }
-
-      // Only schedule for live (non-soft-deleted) holdings.
-      const candidateFarmIds = [...new Set(active.map(row => Number(row.farm_id)).filter(id => id > 0))]
-      if (candidateFarmIds.length === 0) {
-        recordScheduledJobHeartbeat('ScheduleCapabilityFlights', 'ok', '0 candidate holdings')
-        return
-      }
-
-      const liveFarms: any[] = []
-      for (let i = 0; i < candidateFarmIds.length; i += 500) {
-        const chunk = candidateFarmIds.slice(i, i + 500)
-        liveFarms.push(...(await Farm.whereIn('id', chunk).get() as any[]))
-      }
-      const liveFarmIds = new Set(liveFarms.filter(f => !f?.deleted_at).map(farm => Number(farm.id)))
-      if (liveFarmIds.size === 0) {
-        recordScheduledJobHeartbeat('ScheduleCapabilityFlights', 'ok', '0 live holdings')
-        return
-      }
-
-      const liveIdList = [...liveFarmIds]
-      const plannedByFarm = new Map<number, any[]>()
-      const alreadyPlanned = new Set<string>()
-      for (let i = 0; i < liveIdList.length; i += 500) {
-        const chunk = liveIdList.slice(i, i + 500)
-        // Aggregate latest flown_at per (farm_id, field_id, purpose, status) in SQL instead of loading unbounded history.
-        const rows: any[] = await db.unsafe(
-          `SELECT farm_id, field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, MAX(updated_at) AS updated_at
-           FROM missions
-           WHERE farm_id IN (${chunk.map(() => '?').join(', ')}) AND status IN ('scheduled', 'flying', 'processing', 'complete', 'cancelled')
-           GROUP BY farm_id, field_id, purpose, status`,
-          chunk,
-        )
-        for (const flight of rows) {
-          const fid = Number(flight.farm_id)
-          const bucket = plannedByFarm.get(fid)
-          if (bucket)
-            bucket.push(flight)
-          else
-            plannedByFarm.set(fid, [flight])
-          if (['scheduled', 'flying', 'processing'].includes(String(flight.status)))
-            alreadyPlanned.add(`${fid}:${flight.field_id}:${flight.purpose}`)
-        }
-      }
-
-      // Pre-index field-level capability overrides for O(1) lookup (eliminates O(C * F * S) scan).
-      const fieldOverrides = new Set<string>()
-      for (const row of scopes) {
-        if (row.field_id != null)
-          fieldOverrides.add(`${Number(row.farm_id)}:${String(row.feature_slug ?? '')}:${Number(row.field_id)}`)
-      }
-
-      const fieldsByFarm = new Map<number, any[]>()
-      let created = 0
-      let errors = 0
-
-      for (const capability of active) {
-        const farmId = Number(capability.farm_id)
-        const slug = String(capability.feature_slug ?? '')
-        if (!farmId || !liveFarmIds.has(farmId) || !slug || NON_SCHEDULED_CAPABILITIES.has(slug))
-          continue
-
-        if (!isHoldingFeatureEnabled('automated_flight_dispatch', farmId).enabled)
-          continue
-
-        if (!isCapabilityInSeason(slug))
-          continue
-
-        try {
-          let farmFields = fieldsByFarm.get(farmId)
-          if (!farmFields) {
-            farmFields = await Field.where('farm_id', farmId).where('status', 'active').get() as any[]
-            fieldsByFarm.set(farmId, farmFields)
-          }
-
-          const fields = capability.field_id
-            ? farmFields.filter(field => Number(field.id) === Number(capability.field_id))
-            : farmFields
-
-          const farmPlanned = plannedByFarm.get(farmId) ?? []
-          let scheduledForCapability = 0
-          for (const field of fields) {
-            const key = `${farmId}:${field.id}:${slug}`
-            if (capability.field_id == null && fieldOverrides.has(key))
-              continue
-            if (!fieldSchedule(slug, Number(field.id), Number(capability.cadence_days ?? 14), farmPlanned).dueNow)
-              continue
-            if (alreadyPlanned.has(key))
-              continue
-
-            try {
-              const scheduled = await scheduleFlight(farmId, Number(field.id), slug,
-                `Planned from the ${slug} schedule (every ${capability.cadence_days} days).`, Number(capability.id))
-              if (!scheduled)
-                continue
-            }
-            catch (error) {
-              if (isUniqueViolation(error)) {
-                alreadyPlanned.add(key)
-                continue
-              }
-              throw error
-            }
-
-            alreadyPlanned.add(key)
-            scheduledForCapability++
-            created++
-          }
-
-          if (scheduledForCapability > 0) {
-            await FarmCapability
-              .where('id', Number(capability.id))
-              .update({ last_scheduled_at: new Date().toISOString() } as any)
-          }
-        }
-        catch (error) {
-          errors++
-          log.error(`[capabilities] failed to schedule capability ${capability.id} for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
-        }
-      }
-
-      if (created > 0)
-        log.info(`[capabilities] planned ${created} flight(s) from ${active.length} active capability record(s)`)
+      const run = await planCapabilityFlights(new Date())
       recordScheduledJobHeartbeat(
         'ScheduleCapabilityFlights',
-        errors > 0 ? 'failed' : 'ok',
-        `${created} flights planned${errors > 0 ? `, ${errors} error(s)` : ''}`,
+        run.errors > 0 ? 'failed' : 'ok',
+        run.idle ?? `${run.created} flights planned${run.errors > 0 ? `, ${run.errors} error(s)` : ''}`,
       )
     }
     catch (error) {
