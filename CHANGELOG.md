@@ -1,5 +1,31 @@
 # Stacks Changelog
 
+[Compare changes](https://github.com/theopenfarm/openfarm.ing/compare/v1.0.0-rc.1...v1.0.0-rc.2)
+
+## ✨ Features
+
+- **release**: add automated preflight-gated bun run release pipeline ([407d34f](https://github.com/theopenfarm/openfarm.ing/commit/407d34f)) _(by Chris)_
+- **mobile**: add field flight scheduling, security incidents, fleet filters, and connection test ([ef2e6cc](https://github.com/theopenfarm/openfarm.ing/commit/ef2e6cc)) _(by Chris)_
+- **desktop**: add Briefing console, Herding SplitView safety interlock, and rich Security/Fleet ([ebb67ac](https://github.com/theopenfarm/openfarm.ing/commit/ebb67ac)) _(by Chris)_
+- **native**: harden client timeouts and add universal incident/briefing STX components ([02fa154](https://github.com/theopenfarm/openfarm.ing/commit/02fa154)) _(by Chris)_
+
+## 🐛 Bug Fixes
+
+- **native**: bind :for on wrapper view around OpenFarmIncidentCard ([8364fa5](https://github.com/theopenfarm/openfarm.ing/commit/8364fa5)) _(by Chris)_
+- **ci**: select Xcode 26+ SDK for iOS App Store delivery ([2d86743](https://github.com/theopenfarm/openfarm.ing/commit/2d86743)) _(by Chris)_
+
+## ✅ Tests
+
+- **e2e**: cover Briefing, Herding 2-step abort, Security lone-worker, and Fleet filters ([20693f5](https://github.com/theopenfarm/openfarm.ing/commit/20693f5)) _(by Chris)_
+
+## 🔧 Chores
+
+- **env**: store encrypted App Store Connect APPLE_APP_ID ([4a1cd2b](https://github.com/theopenfarm/openfarm.ing/commit/4a1cd2b)) _(by Chris)_
+
+## Contributors
+
+- _Chris_
+
 [Compare changes](https://github.com/theopenfarm/openfarm.ing/compare/v0.0.1...v1.0.0-rc.1)
 
 ## ✨ Features
