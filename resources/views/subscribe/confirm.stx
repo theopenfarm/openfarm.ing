@@ -22,7 +22,10 @@ const params = (() => {
 })()
 // The link in the email carries the token. Opening it only shows this page:
 // confirming takes the button, because mail scanners open links too.
-const token = params.get('token') ?? ''
+// SubscriberConfirmAction answers a link it refused with `e=invalid`, and
+// one it could not save with `e=error` (keeping the token for another try).
+const refused = params.get('e') === 'invalid'
+const token = refused ? '' : (params.get('token') ?? '')
 const email = newsletter.emailFromConfirmToken(token)
 const failed = params.get('e') === 'error'
 const ledeText = email ? strings.fillPlaceholders(copy.subscribeConfirm.lede, { email }) : ''

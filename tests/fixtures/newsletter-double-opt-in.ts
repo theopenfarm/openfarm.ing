@@ -101,6 +101,9 @@ assert.equal((await subscriber(ana))?.status, 'pending', 'opening the page confi
 const badPage = await render('subscribe/confirm', `/subscribe/confirm?token=${encodeURIComponent(newsletterUnsubscribeToken(ana))}`)
 assert(badPage.includes('{t:subscribeConfirm.invalidTitle}') && !badPage.includes('<form method="post"'), 'a wrong token gets no button')
 
+const refusedCode = await render('subscribe/confirm', `/subscribe/confirm?token=${encodeURIComponent(anaToken)}&e=invalid`)
+assert(refusedCode.includes('{t:subscribeConfirm.invalidTitle}') && !refusedCode.includes(`value="${anaToken}"`), 'e=invalid shows the refusal')
+
 // --- Confirming ------------------------------------------------------------
 for (const wrong of [newsletterUnsubscribeToken(ana), forged, 'nonsense']) {
   const refused = await confirm(wrong)

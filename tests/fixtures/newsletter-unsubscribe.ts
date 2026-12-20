@@ -68,6 +68,10 @@ assert(page.includes(cara), 'and names the address')
 const refusedPage = await render(`/unsubscribe?token=${encodeURIComponent(unscoped)}`, 'nl')
 assert(refusedPage.includes('{t:unsubscribePage.invalidTitle}') && !refusedPage.includes('<form method="post" action="/api/email/unsubscribe"'), 'a wrong token gets no button')
 
+// The action's refusal code is shown as such, whatever else the address holds.
+const refusedCode = await render(`/unsubscribe?token=${encodeURIComponent(token)}&e=invalid`)
+assert(refusedCode.includes('{t:unsubscribePage.invalidTitle}') && !refusedCode.includes(`value="${token}"`), 'e=invalid shows the refusal')
+
 // A wrong token is refused and changes nothing.
 for (const wrong of [unscoped, otherScope, forged])
   assert.equal((await unsubscribeForm(wrong)).headers.get('location'), '/unsubscribe?e=invalid')

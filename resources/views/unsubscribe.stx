@@ -22,9 +22,12 @@ const params = (() => {
 })()
 // Opening the link in an email shows this page and changes nothing: mail
 // scanners open links too. The button posts to /api/email/unsubscribe.
+// UnsubscribeAction answers with `done=1`, with `e=invalid` for a link it
+// refused, or with `e=error` (keeping the token for another try).
 const done = params.get('done') === '1'
-const token = params.get('token') ?? ''
-const email = done ? null : newsletter.emailFromUnsubscribeToken(token)
+const refused = params.get('e') === 'invalid'
+const token = done || refused ? '' : (params.get('token') ?? '')
+const email = newsletter.emailFromUnsubscribeToken(token)
 const failed = params.get('e') === 'error'
 const ledeText = email ? strings.fillPlaceholders(copy.unsubscribePage.lede, { email }) : ''
 </script>
