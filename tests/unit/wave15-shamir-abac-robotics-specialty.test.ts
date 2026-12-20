@@ -182,7 +182,7 @@ describe('Wave 15 Shamir Escrow, Key Transparency, ABAC, Bulkhead, Robotics, Spe
     const secView = readFileSync(join(process.cwd(), 'resources/views/dashboard/security.stx'), 'utf8')
     expect(secView).toContain('/api/security/siem/export?format=ocsf')
     expect(secView).toContain('/api/sdk/typescript')
-    expect(secView).toContain('Key Transparency')
+    expect(secView).toContain('{t:securityConsole.governanceTitle}')
 
     const playView = readFileSync(join(process.cwd(), 'resources/views/playground/agronomy.stx'), 'utf8')
     const playFn = readFileSync(join(process.cwd(), 'resources/functions/agronomy-lab.ts'), 'utf8')

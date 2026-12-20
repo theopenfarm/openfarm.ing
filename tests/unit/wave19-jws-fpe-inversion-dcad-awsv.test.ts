@@ -199,13 +199,13 @@ describe('Wave 19 Detached JWS, FPE Attestation, Policy Sunsets, Agronomy, Trans
     expect(sunsets.enforcedOrSunsetCount).toBeGreaterThanOrEqual(2)
 
     const herdingView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/herding.stx'), 'utf8')
-    expect(herdingView).toContain('Livestock Biosecurity, Fence &amp; Welfare Readiness')
+    expect(herdingView).toContain('{t:herdingConsole.readinessTitle}')
 
     const flightsView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/flights.stx'), 'utf8')
-    expect(flightsView).toContain('Pre-Flight Airspace, RTK-GNSS &amp; EASA Remote ID Readiness')
+    expect(flightsView).toContain('{t:flights.readinessTitle}')
 
     const teamView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/team.stx'), 'utf8')
-    expect(teamView).toContain('Zero-Trust Contractor Capabilities &amp; Seasonal Crew Compliance')
+    expect(teamView).toContain('{t:teamConsole.zeroTrustTitle}')
 
     const spec = buildOpenApi31Spec('https://openfarm.ing') as { paths: Record<string, unknown> }
     expect(spec.paths['/api/agronomy/thermal-inversion']).toBeDefined()
