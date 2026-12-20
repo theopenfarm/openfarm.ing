@@ -1,0 +1,66 @@
+<script server>
+const legalPath = require('node:path')
+const legal = await import(legalPath.join(process.cwd(), 'app/Support/legal.ts'))
+const strings = await import(legalPath.join(process.cwd(), 'app/Support/translations.ts'))
+
+const title = '{t:pageMeta.impressumTitle}'
+const description = '{t:pageMeta.impressumDesc}'
+const activeNav = ''
+const ogCard = 'home'
+const pagePath = '/impressum'
+
+const operator = legal.operatorForPage(strings.pageLocale())
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+<section class="mx-auto pb-16 pt-8 px-5 sm:pb-20 sm:pt-16 max-w-[1240px]">
+  <div class="max-w-[62ch]">
+    <h1 class="leading-[1.08] text-[2.1rem] sm:text-[2.6rem]">{t:legal.impressumTitle}</h1>
+    <p class="mt-4 leading-relaxed text-[var(--text-2)]">{t:legal.impressumIntro}</p>
+
+    <h2 class="mt-10 text-[1.25rem]">{t:legal.operatorHeading}</h2>
+    <address class="mt-3 leading-relaxed not-italic">
+      {{ operator.name }}<br>
+      @foreach (operator.addressLines as line)
+        {{ line }}<br>
+      @endforeach
+    </address>
+    @if (operator.representedBy)
+      <p class="mt-3 leading-relaxed">{t:legal.representedBy}: {{ operator.representedBy }}</p>
+    @endif
+
+    <h2 class="mt-10 text-[1.25rem]">{t:legal.contactHeading}</h2>
+    <dl class="grid gap-x-6 gap-y-1.5 grid-cols-[auto_1fr] mt-3 leading-relaxed">
+      <dt class="text-[var(--text-2)]">{t:legal.email}</dt>
+      <dd class="m-0"><a href="mailto:{{ operator.email }}">{{ operator.email }}</a></dd>
+      @if (operator.phone)
+        <dt class="text-[var(--text-2)]">{t:legal.phone}</dt>
+        <dd class="m-0"><a href="tel:{{ operator.phoneHref }}">{{ operator.phone }}</a></dd>
+      @endif
+    </dl>
+
+    @if (operator.register)
+      <h2 class="mt-10 text-[1.25rem]">{t:legal.registerHeading}</h2>
+      <dl class="grid gap-x-6 gap-y-1.5 grid-cols-[auto_1fr] mt-3 leading-relaxed">
+        <dt class="text-[var(--text-2)]">{t:legal.registerCourt}</dt>
+        <dd class="m-0">{{ operator.register.court }}</dd>
+        <dt class="text-[var(--text-2)]">{t:legal.registerNumber}</dt>
+        <dd class="m-0">{{ operator.register.number }}</dd>
+      </dl>
+    @endif
+
+    @if (operator.vatId)
+      <h2 class="mt-10 text-[1.25rem]">{t:legal.vatHeading}</h2>
+      <p class="mt-3 leading-relaxed">{t:legal.vatBody} {{ operator.vatId }}</p>
+    @endif
+
+    <p class="mt-10 leading-relaxed text-[0.9rem] text-[var(--text-2)]">
+      {t:legal.privacyPointer} <a href="/privacy">{t:footer.privacy}</a>
+    </p>
+  </div>
+</section>
+
+@endsection

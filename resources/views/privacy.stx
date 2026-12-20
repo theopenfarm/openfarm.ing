@@ -1,0 +1,146 @@
+<script server>
+const privacyPath = require('node:path')
+const legal = await import(privacyPath.join(process.cwd(), 'app/Support/legal.ts'))
+const strings = await import(privacyPath.join(process.cwd(), 'app/Support/translations.ts'))
+
+const title = '{t:pageMeta.privacyTitle}'
+const description = '{t:pageMeta.privacyDesc}'
+const activeNav = ''
+const ogCard = 'home'
+const pagePath = '/privacy'
+
+const locale = strings.pageLocale()
+const operator = legal.operatorForPage(locale)
+const providers = legal.activeProviders()
+const anyProvider = providers.mailingList || providers.logs || providers.errors
+// The European Data Protection Board's list of every authority a complaint can go to.
+const authoritiesUrl = 'https://www.edpb.europa.eu/about-edpb/our-members_en'
+const updated = strings.fillPlaceholders(strings.pageTranslations().legal.updated, { date: legal.privacyNoticeDate(locale) })
+
+// Every cookie the site sets, with how long it lives. The names are the
+// cookies' real names; the lifetimes are the ones config/auth.ts, the CSRF
+// middleware, app/Support/social.ts and the locale route give them.
+const cookies = [
+  { name: 'auth-token', purpose: '{t:legal.cookieAuth}', lifetime: '{t:legal.lifetimeHour}' },
+  { name: 'X-CSRF-Token', purpose: '{t:legal.cookieCsrf}', lifetime: '{t:legal.lifetimeTwoHours}' },
+  { name: 'of_2fa_challenge', purpose: '{t:legal.cookie2fa}', lifetime: '{t:legal.lifetimeFiveMinutes}' },
+  { name: 'of_oauth_*', purpose: '{t:legal.cookieOauth}', lifetime: '{t:legal.lifetimeTenMinutes}' },
+  { name: 'locale', purpose: '{t:legal.cookieLocale}', lifetime: '{t:legal.lifetimeYear}' },
+]
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+
+<section class="mx-auto pb-16 pt-8 px-5 sm:pb-20 sm:pt-16 max-w-[1240px]">
+  <div class="max-w-[68ch]">
+    <h1 class="leading-[1.08] text-[2.1rem] sm:text-[2.6rem]">{t:legal.privacyTitle}</h1>
+    <p class="mt-4 leading-relaxed text-[var(--text-2)]">{t:legal.privacyIntro}</p>
+    <p class="mt-2 text-[0.85rem] text-[var(--text-3)]">{{ updated }}</p>
+
+    <h2 class="mt-10 text-[1.25rem]">{t:legal.controllerHeading}</h2>
+    <p class="mt-3 leading-relaxed">{t:legal.controllerBody}</p>
+    <address class="mt-2 leading-relaxed not-italic">
+      {{ operator.name }}<br>
+      @foreach (operator.addressLines as line)
+        {{ line }}<br>
+      @endforeach
+      <a href="mailto:{{ operator.email }}">{{ operator.email }}</a>
+    </address>
+    <p class="mt-3 leading-relaxed">
+      {t:legal.dataProtectionBody}
+      @if (operator.dataProtection.name)
+        {{ operator.dataProtection.name }},
+      @endif
+      <a href="mailto:{{ operator.dataProtection.email }}">{{ operator.dataProtection.email }}</a>.
+    </p>
+    @if (operator.euRepresentative)
+      <p class="mt-3 leading-relaxed">{t:legal.euRepresentativeBody}</p>
+      <address class="mt-2 leading-relaxed not-italic">
+        {{ operator.euRepresentative.name }}<br>
+        @foreach (operator.euRepresentative.addressLines as line)
+          {{ line }}<br>
+        @endforeach
+        <a href="mailto:{{ operator.euRepresentative.email }}">{{ operator.euRepresentative.email }}</a>
+      </address>
+    @endif
+
+    <h2 class="mt-10 text-[1.25rem]">{t:legal.hostingHeading}</h2>
+    <p class="mt-3 leading-relaxed">{t:legal.hostingBody}</p>
+    <p class="mt-3 leading-relaxed">{t:legal.transferBody}</p>
+
+    <h2 class="mt-10 text-[1.25rem]">{t:legal.cookiesHeading}</h2>
+    <p class="mt-3 leading-relaxed">{t:legal.cookiesBody}</p>
+    <div class="overflow-x-auto mt-4">
+      <table class="w-full text-[0.9rem] border-collapse">
+        <thead>
+          <tr class="text-[var(--text-2)] text-left">
+            <th scope="col" class="pr-4 py-2 font-semibold border-[var(--line)] border-b">{t:legal.cookieName}</th>
+            <th scope="col" class="pr-4 py-2 font-semibold border-[var(--line)] border-b">{t:legal.cookiePurpose}</th>
+            <th scope="col" class="py-2 font-semibold border-[var(--line)] border-b">{t:legal.cookieLifetime}</th>
+          </tr>
+        </thead>
+        <tbody>
+          @foreach (cookies as cookie)
+            <tr>
+              <td class="pr-4 py-2 whitespace-nowrap border-[var(--line)] border-b align-top"><code>{{ cookie.name }}</code></td>
+              <td class="pr-4 py-2 border-[var(--line)] border-b align-top">{{ cookie.purpose }}</td>
+              <td class="py-2 whitespace-nowrap border-[var(--line)] border-b align-top">{{ cookie.lifetime }}</td>
+            </tr>
+          @endforeach
+        </tbody>
+      </table>
+    </div>
+    <p class="mt-4 leading-relaxed">{t:legal.storageTheme}</p>
+
+    @if (providers.analytics)
+      <h2 class="mt-10 text-[1.25rem]">{t:legal.analyticsHeading}</h2>
+      <p class="mt-3 leading-relaxed">{t:legal.analyticsBody}</p>
+    @endif
+
+    <h2 class="mt-10 text-[1.25rem]">{t:legal.newsletterHeading}</h2>
+    <p class="mt-3 leading-relaxed">{t:legal.newsletterBody}</p>
+
+    <h2 class="mt-10 text-[1.25rem]">{t:legal.visitHeading}</h2>
+    <p class="mt-3 leading-relaxed">{t:legal.visitBody}</p>
+
+    <h2 class="mt-10 text-[1.25rem]">{t:legal.accountsHeading}</h2>
+    <p class="mt-3 leading-relaxed">{t:legal.accountsBody}</p>
+    <p class="mt-3 leading-relaxed">{t:legal.accountsDeletion}</p>
+
+    <h2 class="mt-10 text-[1.25rem]">{t:legal.holdingsHeading}</h2>
+    <p class="mt-3 leading-relaxed">{t:legal.holdingsBody}</p>
+
+    @if (anyProvider)
+      <h2 class="mt-10 text-[1.25rem]">{t:legal.providersHeading}</h2>
+      <p class="mt-3 leading-relaxed">{t:legal.providersBody}</p>
+      <ul class="mt-3 pl-5 leading-relaxed list-disc">
+        @if (providers.mailingList)
+          <li>{t:legal.providerComms}</li>
+        @endif
+        @if (providers.logs)
+          <li>{t:legal.providerLogs}</li>
+        @endif
+        @if (providers.errors)
+          <li>{t:legal.providerErrors}</li>
+        @endif
+      </ul>
+    @endif
+
+    <h2 class="mt-10 text-[1.25rem]">{t:legal.rightsHeading}</h2>
+    <p class="mt-3 leading-relaxed">{t:legal.rightsBody}</p>
+    <p class="mt-3 leading-relaxed">
+      {t:legal.complaintLead}
+      @if (operator.supervisoryAuthority)
+        {t:legal.complaintAuthority}
+        <a href="{{ operator.supervisoryAuthority.url }}" rel="noopener">{{ operator.supervisoryAuthority.name }}</a>.
+      @else
+        {t:legal.complaintAnywhere}
+        <a href="{{ authoritiesUrl }}" rel="noopener">{t:legal.complaintList}</a>.
+      @endif
+    </p>
+  </div>
+</section>
+
+@endsection
