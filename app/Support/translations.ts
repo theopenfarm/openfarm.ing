@@ -54,14 +54,37 @@ export function formatNumber(value: number, locale: SiteLocale = pageLocale(), m
 /**
  * A recorded time as the language writes a date and time, in the app's
  * zone (`config/app.ts`) whatever zone the server runs in. A stored value
- * without a zone (`2026-04-18 06:40:00`) is UTC, as SQLite writes it.
+ * without a zone (`2026-04-18 06:40:00`) is UTC, as SQLite writes it. A
+ * missing value is empty, and an unreadable one comes back as it was.
  */
-export function formatDateTime(value: string, locale: SiteLocale = pageLocale()): string {
-  const text = value.trim().replace(' ', 'T')
-  const parsed = new Date(/(?:z|[+-]\d\d:?\d\d)$/i.test(text) ? text : `${text}Z`)
+export function formatDateTime(value: string | null | undefined, locale: SiteLocale = pageLocale()): string {
+  const text = String(value ?? '').trim()
+  if (!text)
+    return ''
+  const stamp = text.replace(' ', 'T')
+  const parsed = new Date(/(?:z|[+-]\d\d:?\d\d)$/i.test(stamp) ? stamp : `${stamp}Z`)
   if (Number.isNaN(parsed.getTime()))
-    return value
+    return text
   return new Intl.DateTimeFormat(FORMAT_LOCALES[locale], { dateStyle: 'long', timeStyle: 'short', timeZone: config.app.timezone || 'UTC' }).format(parsed)
+}
+
+/**
+ * A recorded day as the language writes it: "15 Apr 2026", "15.04.2026",
+ * "15 apr 2026". A bare `2026-04-15` is a calendar day and is not shifted; a
+ * timestamp is read as `formatDateTime` reads it and given its day in the
+ * app's zone. A missing value is empty, and an unreadable one comes back as
+ * it was.
+ */
+export function formatDay(value: string | null | undefined, locale: SiteLocale = pageLocale()): string {
+  const text = String(value ?? '').trim()
+  if (!text)
+    return ''
+  const calendarDay = /^\d{4}-\d{2}-\d{2}$/.test(text)
+  const stamp = calendarDay ? `${text}T00:00:00Z` : text.replace(' ', 'T')
+  const parsed = new Date(calendarDay || /(?:z|[+-]\d\d:?\d\d)$/i.test(stamp) ? stamp : `${stamp}Z`)
+  if (Number.isNaN(parsed.getTime()))
+    return text
+  return new Intl.DateTimeFormat(FORMAT_LOCALES[locale], { dateStyle: 'medium', timeZone: calendarDay ? 'UTC' : (config.app.timezone || 'UTC') }).format(parsed)
 }
 
 /** Replace `{name}` placeholders in a translated string. */
