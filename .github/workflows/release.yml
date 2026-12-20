@@ -139,6 +139,9 @@ jobs:
       - name: Install Dependencies
         run: bun install --frozen-lockfile --ignore-scripts
 
+      - name: Pre-flight typecheck and STX native verification
+        run: bun run typecheck:app && bun test tests/unit/native-desktop.test.ts
+
       - name: Checkout slim zig-js (v0.2.5) for compact Craft AppKit host
         run: |
           set -euo pipefail
@@ -361,6 +364,9 @@ jobs:
 
       - name: Install Dependencies
         run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Pre-flight typecheck and STX native verification
+        run: bun run typecheck:app && bun test tests/unit/native-desktop.test.ts
 
       - name: Select Xcode 26+ (iOS 26 SDK)
         run: |
