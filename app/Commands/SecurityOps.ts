@@ -8,9 +8,12 @@ import { seedSecurityBaselineForFarm } from '../Support/security/seed'
 export default defineCommand({
   name: 'security:ops',
   description: 'Run property security drills, GDPR retention purge, heartbeat check, or explicit --seed demo baseline',
-  async handle() {
+  options: {
+    '--seed': { description: 'Seed the demonstration sensors, perimeter and passes on every holding (refused in production)', default: false },
+  },
+  async handle(options) {
     try {
-      const allowSeed = process.argv.includes('--seed')
+      const allowSeed = options.seed === true
       const isProd = process.env.APP_ENV === 'production' || process.env.NODE_ENV === 'production'
       if (allowSeed && isProd) {
         log.error('[security:ops] Refusing --seed in production environment.')
