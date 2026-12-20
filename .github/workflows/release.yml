@@ -46,6 +46,7 @@ jobs:
   meta:
     name: Resolve release metadata
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
@@ -130,6 +131,7 @@ jobs:
         id: pantry_dev
         uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
         with:
+          version: '0.11.126'
           install: 'false'
           packages: 'bun.com@${{ env.BUN_VERSION }}'
           apple-signing: ${{ steps.flags.outputs.has_dev_id }}
@@ -146,14 +148,18 @@ jobs:
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/zig-js-slim"
-          git clone --depth 1 --branch v0.2.5 https://github.com/zig-utils/zig-js.git "$RUNNER_TEMP/zig-js-slim"
+          # The commit v0.2.5 points at, so a moved tag cannot change what is built.
+          ZIG_JS_COMMIT=8bb5132e2531378c02bc440b08415b9389cc156c
+          git init --quiet "$RUNNER_TEMP/zig-js-slim"
+          git -C "$RUNNER_TEMP/zig-js-slim" fetch --quiet --depth 1 https://github.com/zig-utils/zig-js.git "$ZIG_JS_COMMIT"
+          git -C "$RUNNER_TEMP/zig-js-slim" checkout --quiet --detach "$ZIG_JS_COMMIT"
 
       - name: Cache slim zig-js static library
         id: slim_zigjs_cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/craft/toolchain/zig-js-slim-aarch64-macos.13.0
-          key: openfarm-zig-js-slim-v0.2.5-macos13-arm64
+          key: openfarm-zig-js-slim-8bb5132e-macos13-arm64
 
       - name: Build slim zig-js static library (ReleaseSmall + slim)
         if: steps.slim_zigjs_cache.outputs.cache-hit != 'true'
@@ -236,6 +242,7 @@ jobs:
         if: steps.flags.outputs.has_dev_id == 'true' && steps.flags.outputs.has_asc == 'true' && steps.flags.outputs.has_pantry_token == 'true' && needs.meta.outputs.publish_pantry == 'true'
         uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
         with:
+          version: '0.11.126'
           install: 'false'
           token: ${{ secrets.PANTRY_TOKEN }}
           release-pantry: 'true'
@@ -249,6 +256,7 @@ jobs:
         if: steps.flags.outputs.has_store_signing == 'true'
         uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
         with:
+          version: '0.11.126'
           install: 'false'
           apple-signing: 'true'
           apple-signing-application-certificate: ${{ secrets.APPLE_APP_CERTIFICATE_BASE64 || secrets.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 }}
@@ -306,6 +314,7 @@ jobs:
         if: steps.mas_pkg.outputs.pkg != '' && steps.asc_app.outputs.exists == 'true' && needs.meta.outputs.upload_stores == 'true'
         uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
         with:
+          version: '0.11.126'
           install: 'false'
           release-app-store: 'true'
           release-app-store-platform: macos
@@ -354,6 +363,7 @@ jobs:
         id: pantry
         uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
         with:
+          version: '0.11.126'
           install: 'false'
           packages: 'bun.com@${{ env.BUN_VERSION }}'
           apple-signing: ${{ steps.flags.outputs.has_signing }}
@@ -476,6 +486,7 @@ jobs:
         if: steps.archive.outputs.ipa != '' && steps.asc_app.outputs.exists == 'true' && needs.meta.outputs.upload_stores == 'true'
         uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
         with:
+          version: '0.11.126'
           install: 'false'
           release-app-store: 'true'
           release-app-store-platform: ios
@@ -506,6 +517,7 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -531,6 +543,7 @@ jobs:
       - name: Publish GitHub Release via Pantry
         uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
         with:
+          version: '0.11.126'
           install: 'false'
           release: 'true'
           release-tag: ${{ needs.meta.outputs.tag }}
