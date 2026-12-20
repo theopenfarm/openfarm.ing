@@ -4,7 +4,7 @@ Twenty-one capabilities in three groups describe the intended jobs: what a route
 would collect, how often, the expected outputs and the readings to retain.
 These are development workflows, not a list of field-qualified services.
 
-![Historical capabilities index, grouped into Detect, Act and Operate, showing the earlier 18-capability copy](/screenshots/features.webp)
+![The capabilities index: every capability as the same loop pointed at a different problem, 21 of them grouped into Detect, Act and Operate](/screenshots/features.webp)
 
 This screenshot predates the nineteenth, twentieth, and twenty-first capabilities and the implementation-status
 notice. It records an earlier interface, not the current catalog or evidence of

@@ -9,7 +9,7 @@ from the running application by `buddy docs:shots`, not drawn, so it
 shows the real interface with real records behind it.
 
 The public pages render the demonstration field. The console pages render a
-development holding, Domäne Erlensee, with seeded flights.
+development holding, Landgut Ellwangen, with seeded flights.
 
 ## The public site
 
@@ -102,7 +102,7 @@ position are in [Costs](/build/costs#cost-per-hectare).
 
 ### Booking a visit
 
-![The contact page: a three-step explanation beside the field-visit form](/screenshots/contact.webp)
+![The contact page: "Register your farm for early access" and a three-step explanation beside the registration form](/screenshots/contact.webp)
 
 A server-rendered HTML form that works with no client bundle, which is the
 point on a phone in a farmyard. With JavaScript it posts with `fetch` instead,
@@ -114,9 +114,12 @@ email, holding, segment (unchosen until the farmer picks one), hectares
 
 ### Herding playground
 
+![The herding playground: "Watch the herding controller work", a four-stop briefing tour, and the scenario library grouped into core pasture moves and weather, terrain and fleet](/screenshots/playground-herding.webp)
+
 `/playground/herding` and `/playground/herding/<scenario>` run the deterministic
-herding controller (`app/Support/herding/pilot.ts`) across six modelled
-scenarios, including one that cannot finish within welfare limits and aborts.
+herding controller (`app/Support/herding/pilot.ts`) across 27 modelled
+scenarios, including ones that cannot finish within welfare limits and abort
+cleanly.
 
 ## The field report
 
@@ -134,7 +137,7 @@ the records beside it. The paragraph underneath is the honest caveat: the
 total mapped weed area was 38,500 m², and the prescription covers more ground
 than that because a boom cannot switch at the square metre.
 
-![The species and severity breakdowns, and a "Read it yourself" panel listing the public API endpoints](/screenshots/field-report-findings.webp)
+![The "Read it yourself" section: the note that every record is served by the public API, beside a panel listing /api/field-report, /api/features, /api/use-cases and the signed ISOXML export](/screenshots/field-report-findings.webp)
 
 Species and severity, then the part that matters most for anyone integrating:
 every record on the page is served by the [public API](/guide/api), no key
@@ -151,27 +154,29 @@ that govern it.
 
 ### The holding
 
-![The dashboard: Domäne Erlensee with hectares treated, fields, hectares and detections, the latest treatment map, the field list and recent flights](/screenshots/dashboard.webp)
+![The dashboard: Landgut Ellwangen with hectares treated, fields, hectares and detections, the latest treatment map, the field list and recent flights](/screenshots/dashboard.webp)
 
-Four figures across the top, all derived from the holding's own records:
-23.55 hectares treated, 8% of the hectares flown, 4 fields, 287 hectares, 51
-detections. The map panel beside them is the **demonstration** field, not
+Four figures across the top, all derived from the holding's own records: 0
+hectares treated (0% of the hectares in its blocks), 5 fields, 316 hectares,
+89 detections. Nothing has been treated because none of its twelve flights
+was a treatment pass; the hectares are the area of its blocks, not the ground
+flown, which is larger whenever a block is flown twice. The map panel beside them is the **demonstration** field, not
 theirs, so it carries the line "Demonstration field, modelled data" under the
 legend. Every read on this page re-derives the holding from the signed-in
 farmer, which is what keeps one customer's console off another's data.
 
 ### Capabilities, per holding
 
-![Historical capabilities screenshot: 4 of 18 active, with cadence inputs, Pause, Resume, Remove and Turn on controls](/screenshots/dashboard-capabilities.webp)
+![The capabilities page: 0 of 21 active, the holding's summary cards, and the Detect group with a cadence in days and a Turn on button beside each capability](/screenshots/dashboard-capabilities.webp)
 
 This is [`app/Support/capabilities.ts`](/guide/dashboard#capabilities) made
 visible, and the single best illustration of how the catalog and the console
 relate. **All 21 marketed capabilities appear**, whether or not the farm has
 switched them on, so the console can never quietly offer less than the site
-advertises. The older screenshot reads "4 of 18"; the current total is derived
-from the 21-entry catalog.
+advertises. The total is derived from the catalog, so the picture reads "0 of
+21" on a holding that has switched nothing on yet.
 
-Four states are visible at once:
+A capability is in one of four states:
 
 | What you see | State |
 |---|---|
@@ -187,7 +192,7 @@ records a request rather than promising a flight the schedule cannot keep.
 
 ### Flights
 
-![The flights page: a Book one flight form, one flight coming up with a Call off button, and seven already flown](/screenshots/dashboard-flights.webp)
+![The flights page: twelve completed flights over 505 hectares, a Book one flight form with a field and a capability picker, nothing coming up, and the flights already flown](/screenshots/dashboard-flights.webp)
 
 The cadence puts most flights on the calendar by itself, overnight. This page
 is for the one that is out of cycle: pick a field, pick what to look for, and
@@ -198,7 +203,7 @@ because a missed flight with a reason is a better record than a gap.
 
 ### Detections
 
-![The detections page: 51 open findings with Treated and Not a problem buttons, beside a Resolved column](/screenshots/dashboard-detections.webp)
+![The detections page: 89 open findings, worst first, each with Treated and Not a problem buttons, beside an empty Resolved column](/screenshots/dashboard-detections.webp)
 
 Every finding, with the field, the kind, the severity and the date, and two
 ways to close it. "Not a problem" matters as much as "Treated": a finding the
@@ -217,9 +222,20 @@ Beyond the original four console views, the dashboard rail links to:
 - `/dashboard/herding` for proposing, authorising, declining, and aborting
   livestock moves with frozen welfare limits.
 
+![The field planner: a field picker, a file input for the metric field declaration, and a Preview survey button](/screenshots/dashboard-planning.webp)
+
+![Saved surveys: a field picker, before a field with saved coverage is chosen](/screenshots/dashboard-surveys.webp)
+
+![The herding console before its first route survey: no mobs, a readiness summary at zero, and a note that planning a move needs a mob on record and two blocks to move between](/screenshots/dashboard-herding.webp)
+
+The herding console is shown as a holding first sees it. A move needs a mob on
+record and two blocks to move between, and the route survey on the first field
+visit sets up both, so until then it says so rather than offering a form that
+cannot be completed.
+
 ### Account
 
-![The account page: field visits and the demonstration flight's figures](/screenshots/account.webp)
+![The account page: the holding profile, field visits, and the demonstration flight's figures](/screenshots/account.webp)
 
 The visits a farmer has booked, joined by email so an enquiry made before
 signing up still belongs to them afterwards, and the demonstration flight as

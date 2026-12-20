@@ -3,7 +3,7 @@
 Public and unauthenticated. It serves exactly what the pages render, so the two
 cannot drift apart.
 
-![The "Read it yourself" panel on the field report page, listing /api/field-report, /api/features and /api/use-cases](/screenshots/field-report-findings.webp)
+![The "Read it yourself" section of the field report page, with a panel listing /api/field-report, /api/features, /api/use-cases and the signed ISOXML export](/screenshots/field-report-findings.webp)
 
 The site advertises this itself, at the foot of `/field-report`: every record
 on that page is served by these endpoints, no key required, and because the
@@ -295,7 +295,7 @@ An instance with no seeded flight record answers
 
 One of the two unauthenticated public write endpoints (alongside `POST /api/email/subscribe`), so everything about it is deliberately narrow.
 
-![The contact page's booking form: name, email, holding, a segment picker, hectares and a message field](/screenshots/contact.webp)
+![The contact page's early access form: name, email, holding, a segment picker, hectares and a message field](/screenshots/contact.webp)
 
 The form on `/contact` posts to this endpoint. Its fields are the table below,
 one for one.

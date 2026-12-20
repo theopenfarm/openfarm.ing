@@ -16,6 +16,8 @@ line.
 | Payload | Radiometric thermal camera, low-light zoom RGB camera, fixed perimeter thermal triggers, RTK geofencing |
 | Needs a visit first | Yes. A property-line boundary and GDPR privacy-masking survey, signage check and night aviation clearance come first |
 
+![The perimeter and intruder detection page on openfarm.ing, with the Detect badge and a panel headed "What this costs today"](/screenshots/feature-intruder-detection.webp)
+
 ## The problem
 
 GPS receivers, diesel, copper cable, livestock and stored harvests sit on open

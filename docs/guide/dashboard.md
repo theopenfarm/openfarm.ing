@@ -43,13 +43,12 @@ console whether or not the farm has turned it on, so the dashboard can never
 quietly offer less than the site advertises. That is also why the header can
 derive its active count and current total of 21 without a second source of truth.
 
-![Historical screenshot showing 4 of 18 active: an active capability with its cadence and last flight, an unused one with a Turn on button, a paused one with Resume, and a requested one explaining that it needs a visit](/screenshots/dashboard-capabilities.webp)
+![The capabilities page: 0 of 21 active, the holding's summary cards, and the Detect group with a cadence in days and a Turn on button beside each capability](/screenshots/dashboard-capabilities.webp)
 
-This older screenshot predates the twentieth and twenty-first capabilities. The current list is derived from the catalog.
-
-All four states in one view. An active capability shows its cadence, its last
-flight and its flight count; an unused one shows a cadence box and Turn on; a
-paused one shows Resume; and a requested one explains itself.
+The picture is of a holding that has switched nothing on yet, so every row is
+in the default state. In the others, an active capability shows its cadence,
+its last flight and its flight count; an unused one shows a cadence box and
+Turn on; a paused one shows Resume; and a requested one explains itself.
 
 | Status | Meaning |
 |---|---|
@@ -101,9 +100,9 @@ data.
 | `POST /api/dashboard/flight-cancel` | Cancel a scheduled flight, which sets `weather_cancelled` | 30/min |
 | `POST /api/dashboard/detection` | Mark a detection treated, dismissed, or reopen it | 120/min |
 
-![The flights page: a Book one flight form with a field and a capability picker, one flight coming up with a Call off button, and seven already flown](/screenshots/dashboard-flights.webp)
+![The flights page: twelve completed flights, a Book one flight form with a field and a capability picker, nothing coming up, and the flights already flown](/screenshots/dashboard-flights.webp)
 
-![The detections page: 51 findings needing a decision, each with Treated and Not a problem, beside the resolved column](/screenshots/dashboard-detections.webp)
+![The detections page: 89 findings needing a decision, worst first, each with Treated and Not a problem, beside the resolved column](/screenshots/dashboard-detections.webp)
 
 Each one validates against the catalog rather than the database: a flight can
 only be booked for a `purpose` that exists in `features.ts`, and a capability
