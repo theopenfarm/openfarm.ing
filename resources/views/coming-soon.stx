@@ -16,7 +16,8 @@ const report = await catalog.fieldReport()
 const heroMap = report
   ? fieldmap.renderFieldMapSwitch(report, { title: strings.fillPlaceholders(copy.fieldMap.fullMapTitle, { field: report.field, detections: report.detections.length, zones: report.zones.length }) })
   : ''
-const untreatedHectares = report ? Number((report.hectares - report.treatedHectares).toFixed(2)) : 0
+// The field's figures as the reader's language writes numbers.
+const figures = report ? fieldmap.fieldFigures(report, strings.pageLocale()) : null
 </script>
 
 @layout('layouts/site')
@@ -48,14 +49,14 @@ const untreatedHectares = report ? Number((report.hectares - report.treatedHecta
         <figure class="m-0 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
           <div class="flex flex-wrap gap-x-4 gap-y-1 items-baseline justify-between mb-3">
             <figcaption class="text-[0.82rem] text-[var(--text-2)]">
-              <span class="font-semibold text-[var(--text)]">{{ report.field }}</span>, {{ report.crop }}, {{ report.hectares }} ha
+              <span class="font-semibold text-[var(--text)]">{{ report.field }}</span>, {t:fieldReport.demoCrop}, {{ figures.hectares }} ha
             </figcaption>
             <span class="shrink-0 text-[0.74rem] text-[var(--text-3)] whitespace-nowrap telemetry">{t:home.demoField}</span>
           </div>
           {!! heroMap !!}
           <div class="flex flex-wrap gap-x-5 gap-y-2 mt-3.5 text-[0.78rem] text-[var(--text-2)]">
-            <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--accent)"></span>{t:home.treated}: {{ report.treatedHectares }} ha</span>
-            <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--crop-soft);border:1px solid var(--crop)"></span>{t:home.leftAlone}: {{ untreatedHectares }} ha</span>
+            <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--accent)"></span>{t:home.treated}: {{ figures.treated }} ha</span>
+            <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--crop-soft);border:1px solid var(--crop)"></span>{t:home.leftAlone}: {{ figures.untreated }} ha</span>
             <span class="sm:ml-auto telemetry">{{ report.detections.length }} {t:home.detections}</span>
           </div>
         </figure>

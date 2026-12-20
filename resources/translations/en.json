@@ -1205,7 +1205,8 @@
     "getNextBody": "We publish what flights find as each seasonal window opens. A few times a year.",
     "noRecordBody": "The demonstration dataset has not been seeded on this instance. Run",
     "severityRowOne": "{count} detection, {area} m²",
-    "severityRowOther": "{count} detections, {area} m²"
+    "severityRowOther": "{count} detections, {area} m²",
+    "demoCrop": "winter wheat"
   },
   "groups": {
     "features": {
@@ -2091,7 +2092,8 @@
     "contactTitle": "Early access - Open Farming",
     "contactDesc": "Open Farming is coming soon. Register your holding, crop and hectares to join the first rollout regions and seasonal pilot flights.",
     "fieldReportTitle": "Field report - Open Farming",
-    "fieldReportDesc": "The full flight record for a demonstration field: 98 weed detections, 62 treatment zones, and 4.34 of 24.6 hectares flagged for treatment.",
+    "fieldReportDesc": "The full flight record for a demonstration field: {detections} weed detections, {zones} treatment zones, and {treated} of {hectares} hectares flagged for treatment.",
+    "fieldReportDescEmpty": "The full flight record for a demonstration field, from detection to the prescription the sprayer runs.",
     "loginTitle": "Sign in - Open Farming",
     "loginDesc": "Sign in to see your flights, your detections and the treatment maps that came out of them.",
     "registerTitle": "Create an account - Open Farming",

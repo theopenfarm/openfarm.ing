@@ -1205,7 +1205,8 @@
     "getNextBody": "Wir veröffentlichen Feldberichte, sobald sich die jeweiligen Saisonfenster öffnen. Wenige Male im Jahr.",
     "noRecordBody": "Der Demonstrationsdatensatz wurde auf dieser Instanz noch nicht geladen. Führen Sie",
     "severityRowOne": "{count} Fund, {area} m²",
-    "severityRowOther": "{count} Funde, {area} m²"
+    "severityRowOther": "{count} Funde, {area} m²",
+    "demoCrop": "Winterweizen"
   },
   "groups": {
     "features": {
@@ -2091,7 +2092,8 @@
     "contactTitle": "Früher Zugang - Open Farming",
     "contactDesc": "Open Farming startet bald. Registrieren Sie Ihren Betrieb, Ihre Kultur und Ihre Hektarzahl für die ersten Rollout-Regionen und saisonalen Pilotflüge.",
     "fieldReportTitle": "Schlagbericht - Open Farming",
-    "fieldReportDesc": "Das vollständige Flugprotokoll eines Demonstrationsfelds: 98 Unkrautfunde, 62 Behandlungszonen und 4,34 von 24,6 Hektar für die Behandlung markiert.",
+    "fieldReportDesc": "Das vollständige Flugprotokoll eines Demonstrationsfelds: {detections} Unkrautfunde, {zones} Behandlungszonen und {treated} von {hectares} Hektar für die Behandlung markiert.",
+    "fieldReportDescEmpty": "Das vollständige Flugprotokoll eines Demonstrationsfelds, von der Erkennung bis zur Applikationskarte für die Spritze.",
     "loginTitle": "Anmelden - Open Farming",
     "loginDesc": "Melden Sie sich an, um Ihre Flüge, Funde und die daraus erzeugten Applikationskarten einzusehen.",
     "registerTitle": "Konto erstellen - Open Farming",

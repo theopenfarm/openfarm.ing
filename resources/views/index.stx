@@ -29,9 +29,10 @@ const heroMap = report
 const zonesOnlyMap = report
   ? fieldmap.renderFieldMap(report, { title: '{t:fieldMap.zonesOnlyTitle}', showDetections: false })
   : ''
-const treatedBar = report ? fieldmap.renderTreatedBar(report) : ''
-const untreatedHectares = report ? Number((report.hectares - report.treatedHectares).toFixed(2)) : 0
-const untreatedPercent = report ? Number((100 - report.treatedPercent).toFixed(1)) : 0
+const pageLocale = strings.pageLocale()
+const treatedBar = report ? fieldmap.renderTreatedBar(report, pageLocale) : ''
+// The field's figures as the reader's language writes numbers.
+const figures = report ? fieldmap.fieldFigures(report, pageLocale) : null
 
 const scanDiagram = diagrams.renderLoopDiagram('scan', activeLocale === 'de' ? 'RTK-Flugnetz scannt die Schlagfläche' : activeLocale === 'nl' ? 'RTK-vluchtraster scant het perceel' : 'Fixed RTK flight grid scanning a field boundary', activeLocale)
 const markDiagram = diagrams.renderLoopDiagram('mark', activeLocale === 'de' ? 'Erkannte Problemnester mit Koordinaten markiert' : activeLocale === 'nl' ? 'Gedetecteerde probleemzones met coördinaten gemarkeerd' : 'Detected problem clusters marked with coordinates and confidence rings', activeLocale)
@@ -40,9 +41,9 @@ const thermalDiagram = diagrams.renderThermalSearchDiagram(activeLocale === 'de'
 const protectionDiagram = diagrams.renderProtectionDiagram(activeLocale === 'de' ? 'Nicht-letaler Perimeterschutz mit Mindestabstand' : activeLocale === 'nl' ? 'Niet-dodende erfbeveiliging met minimumafstand' : 'Non-lethal perimeter protection holding a hard minimum standoff with directional sound and spotlight cues', activeLocale)
 const payloadDiagram = diagrams.renderPayloadMatrixDiagram(activeLocale === 'de' ? 'Gemeinsame RTK-Plattform mit vier Schnellwechsel-Nutzlasten' : activeLocale === 'nl' ? 'Gedeeld RTK-platform met vier snelwissel-sensoren' : 'One shared RTK airframe swapping between RGB, 5-band multispectral, radiometric thermal and directional audio plus spotlight payloads', activeLocale)
 const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.useCases.${u.segment}.label}` }))
-const statTreatedText = strings.fillPlaceholders(copy.home.statTreated, { untreated: untreatedPercent })
-const statFlightText = report ? strings.fillPlaceholders(copy.home.statFlight, { hectares: report.hectares, resolution: report.resolutionCm }) : ''
-const bentoWeedText = report ? strings.fillPlaceholders(copy.home.bentoWeed, { treated: report.treatedHectares, total: report.hectares }) : ''
+const statTreatedText = figures ? strings.fillPlaceholders(copy.home.statTreated, { untreated: figures.untreatedPercent }) : ''
+const statFlightText = report ? strings.fillPlaceholders(copy.home.statFlight, { hectares: figures!.hectares, resolution: strings.formatNumber(report.resolutionCm, pageLocale) }) : ''
+const bentoWeedText = report ? strings.fillPlaceholders(copy.home.bentoWeed, { treated: figures!.treated, total: figures!.hectares }) : ''
 </script>
 
 <script client>
@@ -97,14 +98,14 @@ function moveRail(event: Event, direction: -1 | 1) {
         <figure class="m-0 p-4 sm:p-5 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
           <div class="flex flex-wrap gap-x-4 gap-y-1 items-baseline justify-between mb-3">
             <figcaption class="text-[0.82rem] text-[var(--text-2)]">
-              <span class="font-semibold text-[var(--text)]">{{ report.field }}</span>, {{ report.crop }}, {{ report.hectares }} ha
+              <span class="font-semibold text-[var(--text)]">{{ report.field }}</span>, {t:fieldReport.demoCrop}, {{ figures.hectares }} ha
             </figcaption>
             <span class="shrink-0 text-[0.74rem] text-[var(--text-3)] whitespace-nowrap telemetry">{t:home.demoField}</span>
           </div>
           {!! heroMap !!}
           <div class="flex flex-wrap gap-x-4 gap-y-1.5 sm:gap-x-5 mt-3.5 text-[0.78rem] text-[var(--text-2)]">
-            <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--accent)"></span>{t:home.treated}: {{ report.treatedHectares }} ha</span>
-            <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--crop-soft);border:1px solid var(--crop)"></span>{t:home.leftAlone}: {{ untreatedHectares }} ha</span>
+            <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--accent)"></span>{t:home.treated}: {{ figures.treated }} ha</span>
+            <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--crop-soft);border:1px solid var(--crop)"></span>{t:home.leftAlone}: {{ figures.untreated }} ha</span>
             <span class="sm:ml-auto telemetry">{{ report.detections.length }} {t:home.detections}</span>
           </div>
         </figure>
@@ -119,7 +120,7 @@ function moveRail(event: Event, direction: -1 | 1) {
   <div class="mx-auto px-5 py-7 sm:py-9 max-w-[1240px]">
     <div class="grid gap-x-5 gap-y-5 grid-cols-2 sm:gap-x-8 sm:gap-y-7 lg:grid-cols-4">
       <div>
-        <p class="font-bold leading-none text-[1.6rem] text-[var(--accent)] sm:text-[2rem] telemetry">{{ report.treatedPercent }}%</p>
+        <p class="font-bold leading-none text-[1.6rem] text-[var(--accent)] sm:text-[2rem] telemetry">{{ figures.treatedPercent }}%</p>
         <p class="mt-1.5 max-w-[26ch] leading-snug text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{{ statTreatedText }}</p>
       </div>
       <div>
@@ -139,8 +140,8 @@ function moveRail(event: Event, direction: -1 | 1) {
     <div class="mt-6 pt-5 sm:mt-7 sm:pt-6 border-[var(--line-soft)] border-t">
       {!! treatedBar !!}
       <div class="flex flex-wrap gap-x-6 gap-y-1 justify-between mt-2 text-[0.76rem] text-[var(--text-3)] sm:text-[0.78rem] telemetry">
-        <span class="font-semibold text-[var(--accent)]">{t:home.treated}: {{ report.treatedHectares }} ha ({{ report.treatedPercent }}%)</span>
-        <span>{t:home.leftAlone}: {{ untreatedHectares }} ha ({{ untreatedPercent }}%)</span>
+        <span class="font-semibold text-[var(--accent)]">{t:home.treated}: {{ figures.treated }} ha ({{ figures.treatedPercent }}%)</span>
+        <span>{t:home.leftAlone}: {{ figures.untreated }} ha ({{ figures.untreatedPercent }}%)</span>
       </div>
     </div>
   </div>

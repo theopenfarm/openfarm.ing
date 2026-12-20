@@ -25,7 +25,7 @@ const activeLocale = strings.siteLocale((globalThis as { __stxServeContext?: { l
 const gateDiagram = diagrams.renderSafetyGateDiagram(copy.diagrams.gateTitle, activeLocale)
 const stepFindText = strings.fillPlaceholders(copy.howItWorks.stepFindBody, { count: report ? report.detections.length : 0 })
 const stepZoneText = strings.fillPlaceholders(copy.howItWorks.stepZoneBody, { zones: stepZoneCount })
-const stepTreatText = strings.fillPlaceholders(copy.howItWorks.stepTreatBody, { treated: stepTreatedHa, total: stepTotalHa })
+const stepTreatText = strings.fillPlaceholders(copy.howItWorks.stepTreatBody, { treated: strings.formatNumber(stepTreatedHa, activeLocale), total: strings.formatNumber(stepTotalHa, activeLocale) })
 
 const howToJson = JSON.stringify({
   '@context': 'https://schema.org',

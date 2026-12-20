@@ -6,7 +6,6 @@ const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.t
 const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
 
 const title = '{t:pageMeta.fieldReportTitle}'
-const description = '{t:pageMeta.fieldReportDesc}'
 const activeNav = 'field-report'
 const pagePath = '/field-report'
 
@@ -14,7 +13,15 @@ const report = await catalog.fieldReport()
 const subscribeSource = 'field-report'
 
 const fullMap = report ? fieldmap.renderFieldMapSwitch(report, { title: strings.fillPlaceholders(copy.fieldMap.fullMapTitle, { field: report.field, detections: report.detections.length, zones: report.zones.length }) }) : ''
-const treatedBar = report ? fieldmap.renderTreatedBar(report) : ''
+const pageLocale = strings.pageLocale()
+const treatedBar = report ? fieldmap.renderTreatedBar(report, pageLocale) : ''
+// The field's figures as the reader's language writes numbers.
+const figures = report ? fieldmap.fieldFigures(report, pageLocale) : null
+const flownAtText = report ? strings.formatDateTime(report.flownAt, pageLocale) : ''
+const resolutionText = report ? strings.formatNumber(report.resolutionCm, pageLocale) : ''
+const description = report
+  ? strings.fillPlaceholders(copy.pageMeta.fieldReportDesc, { detections: report.detections.length, zones: report.zones.length, treated: figures!.treated, hectares: figures!.hectares })
+  : copy.pageMeta.fieldReportDescEmpty
 const confidenceChart = report ? fieldmap.renderConfidenceHistogram(report) : ''
 const severityBar = report ? fieldmap.renderSeverityBar(report) : ''
 const lowConfidenceCount = report ? report.detections.filter(d => d.confidence < 0.75).length : 0
@@ -33,7 +40,6 @@ const totalWeedArea = report ? Math.round(report.detections.reduce((sum, d) => s
 const meanConfidence = report && report.detections.length > 0
   ? Number((report.detections.reduce((sum, d) => sum + d.confidence, 0) / report.detections.length * 100).toFixed(1))
   : 0
-const untreatedHectares = report ? Number((report.hectares - report.treatedHectares).toFixed(2)) : 0
 const topSpecies = report ? report.speciesBreakdown : []
 const maxSpeciesCount = topSpecies.length > 0 ? topSpecies[0].count : 1
 const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / maxSpeciesCount) * 100) }))
@@ -68,16 +74,16 @@ const apiP1Text = strings.fillPlaceholders(copy.fieldReport.apiP1, { count: repo
     <div>
       <p class="text-[0.76rem] text-[var(--text-3)]">{t:dashboard.field}</p>
       <p class="mt-1 font-semibold text-[0.96rem] sm:text-[1.05rem]">{{ report.field }}</p>
-      <p class="text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{{ report.crop }}, {{ report.hectares }} ha</p>
+      <p class="text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{t:fieldReport.demoCrop}, {{ figures.hectares }} ha</p>
     </div>
     <div>
       <p class="text-[0.76rem] text-[var(--text-3)]">{t:fieldReport.flownLabel}</p>
-      <p class="mt-1 break-words font-semibold text-[0.92rem] sm:text-[1.05rem] telemetry">{{ report.flownAt }}</p>
+      <p class="mt-1 break-words font-semibold text-[0.92rem] sm:text-[1.05rem] telemetry">{{ flownAtText }}</p>
       <p class="text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{{ report.durationMinutes }} {t:fieldReport.minutesAirborne}</p>
     </div>
     <div>
       <p class="text-[0.76rem] text-[var(--text-3)]">{t:fieldReport.resolution}</p>
-      <p class="mt-1 font-semibold text-[0.96rem] sm:text-[1.05rem] telemetry">{{ report.resolutionCm }} cm/px</p>
+      <p class="mt-1 font-semibold text-[0.96rem] sm:text-[1.05rem] telemetry">{{ resolutionText }} cm/px</p>
       <p class="text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{t:fieldReport.purpose}</p>
     </div>
   </div>
@@ -100,15 +106,15 @@ const apiP1Text = strings.fillPlaceholders(copy.fieldReport.apiP1, { count: repo
       <div class="mt-5">
         {!! treatedBar !!}
         <div class="flex justify-between mt-2 text-[0.82rem]">
-          <span class="font-semibold text-[var(--accent)]">{{ report.treatedHectares }} ha {t:home.treated}</span>
-          <span class="text-[var(--text-2)]">{{ untreatedHectares }} ha {t:home.leftAlone}</span>
+          <span class="font-semibold text-[var(--accent)]">{{ figures.treated }} ha {t:home.treated}</span>
+          <span class="text-[var(--text-2)]">{{ figures.untreated }} ha {t:home.leftAlone}</span>
         </div>
       </div>
 
       <dl class="grid gap-x-8 gap-y-6 grid-cols-2 m-0 mt-8">
         <div>
           <dt class="text-[0.8rem] text-[var(--text-3)]">{t:fieldReport.treatedShare}</dt>
-          <dd class="m-0 font-bold text-[1.7rem] text-[var(--accent)] telemetry">{{ report.treatedPercent }}%</dd>
+          <dd class="m-0 font-bold text-[1.7rem] text-[var(--accent)] telemetry">{{ figures.treatedPercent }}%</dd>
         </div>
         <div>
           <dt class="text-[0.8rem] text-[var(--text-3)]">{t:fieldReport.zones}</dt>

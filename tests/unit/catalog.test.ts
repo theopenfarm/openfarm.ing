@@ -8,6 +8,7 @@ import {
 import { featureCategories, features } from '../../app/Support/content/features'
 import { useCaseSegments, useCases } from '../../app/Support/content/use-cases'
 import { wantsHtml } from '../../app/Support/formResponse'
+import englishStrings from '../../resources/translations/en.json'
 
 describe('capability catalog', () => {
   test('every feature references use cases that exist', () => {
@@ -86,6 +87,12 @@ describe('demonstration field', () => {
     expect(zones.length).toBe(62)
     expect(demoTreatedHectares(zones)).toBe(4.34)
     expect(DEMO_FIELD.hectares).toBe(24.6)
+  })
+
+  test('names its crop in every language', () => {
+    // The public pages show the crop through a translation, since the field
+    // record holds the English name; the English entry is that name.
+    expect(englishStrings.fieldReport.demoCrop).toBe(DEMO_FIELD.crop)
   })
 
   test('treats a minority of the field, which is the whole argument', () => {

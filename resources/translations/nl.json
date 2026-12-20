@@ -1205,7 +1205,8 @@
     "getNextBody": "Wij publiceren veldrapporten zodra elk seizoensvenster opent. Enkele keren per jaar.",
     "noRecordBody": "De demonstratiedataset is nog niet geladen op deze instantie. Voer",
     "severityRowOne": "{count} vondst, {area} m²",
-    "severityRowOther": "{count} vondsten, {area} m²"
+    "severityRowOther": "{count} vondsten, {area} m²",
+    "demoCrop": "wintertarwe"
   },
   "groups": {
     "features": {
@@ -2091,7 +2092,8 @@
     "contactTitle": "Vroege toegang - Open Farming",
     "contactDesc": "Open Farming gaat binnenkort van start. Meld uw bedrijf, gewas en hectares aan voor de eerste uitrolregio's en seizoenspilots.",
     "fieldReportTitle": "Veldverslag - Open Farming",
-    "fieldReportDesc": "Het volledige vluchtverslag van een demonstratieperceel: 98 onkruiddetecties, 62 behandelzones en 4,34 van de 24,6 hectare gemarkeerd voor behandeling.",
+    "fieldReportDesc": "Het volledige vluchtverslag van een demonstratieperceel: {detections} onkruiddetecties, {zones} behandelzones en {treated} van de {hectares} hectare gemarkeerd voor behandeling.",
+    "fieldReportDescEmpty": "Het volledige vluchtverslag van een demonstratieperceel, van detectie tot de taakkaart voor de spuit.",
     "loginTitle": "Inloggen - Open Farming",
     "loginDesc": "Log in om uw vluchten, detecties en de daaruit gegenereerde taakkaarten te bekijken.",
     "registerTitle": "Account aanmaken - Open Farming",

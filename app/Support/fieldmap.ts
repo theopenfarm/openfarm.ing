@@ -1,4 +1,6 @@
 import type { FieldImagery, FieldReport } from './catalog'
+import type { SiteLocale } from './translations'
+import { formatNumber } from './translations'
 
 /**
  * Renders the demonstration field as SVG, server side, from the flight record.
@@ -173,11 +175,33 @@ function hash(value: string): number {
   return h | 0
 }
 
-/** A compact bar showing treated ground against the rest of the field. */
-export function renderTreatedBar(report: FieldReport): string {
+/** A field's area figures, written as the reader's language writes numbers. */
+export interface FieldFigures {
+  hectares: string
+  treated: string
+  untreated: string
+  treatedPercent: string
+  untreatedPercent: string
+}
+
+export function fieldFigures(report: FieldReport, locale: SiteLocale): FieldFigures {
   const rawPct = Number(report.treatedPercent)
   const pct = Number.isFinite(rawPct) ? Math.max(0, Math.min(100, rawPct)) : 0
-  const label = `${report.treatedHectares} / ${report.hectares} ha (${pct.toFixed(1)}%)`
+  return {
+    hectares: formatNumber(report.hectares, locale),
+    treated: formatNumber(report.treatedHectares, locale),
+    untreated: formatNumber(Math.max(0, report.hectares - report.treatedHectares), locale),
+    treatedPercent: formatNumber(pct, locale, 1),
+    untreatedPercent: formatNumber(100 - pct, locale, 1),
+  }
+}
+
+/** A compact bar showing treated ground against the rest of the field. */
+export function renderTreatedBar(report: FieldReport, locale: SiteLocale = 'en'): string {
+  const rawPct = Number(report.treatedPercent)
+  const pct = Number.isFinite(rawPct) ? Math.max(0, Math.min(100, rawPct)) : 0
+  const figures = fieldFigures(report, locale)
+  const label = `${figures.treated} / ${figures.hectares} ha (${figures.treatedPercent}%)`
   return [
     '<svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img"',
     ` aria-label="${esc(label)}"`,

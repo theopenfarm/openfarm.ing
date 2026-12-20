@@ -1,3 +1,4 @@
+import { config } from '@stacksjs/config'
 import de from '../../resources/translations/de.json'
 import en from '../../resources/translations/en.json'
 import nl from '../../resources/translations/nl.json'
@@ -31,8 +32,36 @@ export function translationsFor(locale: SiteLocale): Translations {
  * and take no values, so such a sentence is filled in the page script.
  */
 export function pageTranslations(): Translations {
+  return translationsFor(pageLocale())
+}
+
+/** The language the current page renders in. */
+export function pageLocale(): SiteLocale {
   const context = (globalThis as { __stxServeContext?: { locale?: string } }).__stxServeContext
-  return translationsFor(siteLocale(context?.locale))
+  return siteLocale(context?.locale)
+}
+
+const FORMAT_LOCALES: Record<SiteLocale, string> = { en: 'en-GB', de: 'de-DE', nl: 'nl-NL' }
+
+/**
+ * A number as the language writes it: a decimal comma in German and Dutch.
+ * Digits stay ungrouped, as in the site's readouts.
+ */
+export function formatNumber(value: number, locale: SiteLocale = pageLocale(), maximumFractionDigits = 2): string {
+  return new Intl.NumberFormat(FORMAT_LOCALES[locale], { maximumFractionDigits, useGrouping: false }).format(value)
+}
+
+/**
+ * A recorded time as the language writes a date and time, in the app's
+ * zone (`config/app.ts`) whatever zone the server runs in. A stored value
+ * without a zone (`2026-04-18 06:40:00`) is UTC, as SQLite writes it.
+ */
+export function formatDateTime(value: string, locale: SiteLocale = pageLocale()): string {
+  const text = value.trim().replace(' ', 'T')
+  const parsed = new Date(/(?:z|[+-]\d\d:?\d\d)$/i.test(text) ? text : `${text}Z`)
+  if (Number.isNaN(parsed.getTime()))
+    return value
+  return new Intl.DateTimeFormat(FORMAT_LOCALES[locale], { dateStyle: 'long', timeStyle: 'short', timeZone: config.app.timezone || 'UTC' }).format(parsed)
 }
 
 /** Replace `{name}` placeholders in a translated string. */
