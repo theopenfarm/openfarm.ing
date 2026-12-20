@@ -35,7 +35,7 @@ ever disagree, that is a bug rather than a stale copy.
 | `app/Support/capabilities.ts` | The bridge from the marketed catalog to what one holding has switched on |
 | `app/Support/dashboard.ts` | The farmer's own holdings, scoped by `farms.user_id` |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
-| `app/Models/` | Twenty-three models: `Feature`, `UseCase`, `DemoRequest`, `EmailSuppression`, `NewsletterConsent`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
+| `app/Models/` | Twenty-four models: `Feature`, `UseCase`, `DemoRequest`, `EmailSuppression`, `NewsletterConsent`, `GdprRequest`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
 | `app/Actions/` | Domain action namespaces: `Catalog/`, `Dashboard/`, `Drone/`, `Herding/`, `Agronomy/`, `Fleet/`, `Security/`, `Integrations/`, `Team/`, `Account/`, `Auth/`, `Health/`, `Native/`, and `Leads/` |
 | `app/Commands/` | 23 registered CLI commands including `catalog:sync`, `imagery:attach`, `demo:account`, `og:generate`, `site:discovery`, `docs:shots`, `docs:audit`, `herding:sim`, `surveys:import`, `security:ops`, `security:verify-chain`, `db:backup`, `db:verify-backup`, `db:stats`, `i18n:audit`, `ops:audit`, `ops:slo-siem`, `ops:resilience`, `ops:readiness`, `ops:fim-audit`, `ops:sbom`, `ops:deps-audit`, and `ops:sunset-audit` |
 | `app/Jobs/` | Thirteen background jobs: `ScheduleCapabilityFlights`, `PlanHerdMoves`, `PurgeExpiredSecurityClips`, `MonitorSecurityHeartbeats`, `MonitorLoneWorkerCheckIns`, `CheckSecurityExpiries`, `RunSecurityReadinessDrill`, `RunRetentionSweep`, `RunWave9ComplianceWatchdog`, `AuditIntegrityAndEnergy`, `SendWeeklyHoldingDigest`, `PurgeUnconfirmedSignups`, and `SendWelcomeEmail` |
@@ -47,7 +47,7 @@ ever disagree, that is a bug rather than a stale copy.
 
 ## The domain model
 
-Twenty-three models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; thirteen describe farm operations and survey evidence; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; and `NewsletterConsent` records when each waitlist subscriber confirmed their address.
+Twenty-four models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; thirteen describe farm operations and survey evidence; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; `NewsletterConsent` records when each waitlist subscriber confirmed their address; and `GdprRequest`, the framework's model re-exported, records each account erasure.
 
 ```
 Farm ──┬── Field ──┬── Mission ──┬── Detection
@@ -66,6 +66,7 @@ Farm ──┬── Field ──┬── Mission ──┬── Detection
 | `UseCase` | Seasonal crop/livestock workflow synced from `app/Support/content/use-cases.ts` | Cross-referenced with `Feature` |
 | `DemoRequest` | Inbound farm field-visit request | Only unauthenticated public write (rate-limited); each one mails the team |
 | `EmailSuppression` | An address mail must not go to, and why: `bounce`, `complaint`, `unsubscribe` or `manual` | Checked by the mailer before every send; no API routes |
+| `GdprRequest` | One row per data-subject request acted on: the type (`erasure` here), the account id, who asked and per-table counts, never values | The framework's ledger, written by `eraseSubject` inside the account deletion's transaction; no API routes |
 | `Farm` | The holding: name, region, hectares, segment, `user_id` | The demonstration farm's `user_id` is null on purpose, so it appears on no dashboard |
 | `Field` | The parcel: crop, hectares, boundary ring, latitude and longitude | `boundary` is a normalised 0..1 ring, not a projected polygon |
 | `Drone` | The aircraft in the fleet | Which drone flies is decided at dispatch, not at planning |

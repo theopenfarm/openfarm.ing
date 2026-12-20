@@ -26,7 +26,7 @@ locally with `./buddy build:docs`.
 | `app/Support/content/` | The source of truth for all site content: 21 capabilities, 16 use cases, and the demonstration field's generator |
 | `app/Support/catalog.ts` | The shared read layer. Every page and every endpoint goes through it |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
-| `app/Models/` | Twenty-three models: the public catalog (`Feature`, `UseCase`), lead intake and mail (`DemoRequest`, `EmailSuppression`, `NewsletterConsent`), farm operations, and farm security. [Architecture](docs/guide/architecture.md) explains each one |
+| `app/Models/` | Twenty-four models: the public catalog (`Feature`, `UseCase`), lead intake and mail (`DemoRequest`, `EmailSuppression`, `NewsletterConsent`), the GDPR request ledger (`GdprRequest`), farm operations, and farm security. [Architecture](docs/guide/architecture.md) explains each one |
 | `app/Actions/Catalog/` | The public read API |
 | `app/Actions/Leads/` | The field-visit booking endpoint, the only public write of its own |
 | `app/Actions/SubscriberEmailAction.ts` | The framework's subscribe handler, published into userland |
