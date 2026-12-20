@@ -1940,6 +1940,7 @@
     "certVetHeading": "Veterinary Gait & Health Screening",
     "certVetNone": "No lameness, immobility, or severe stress outliers flagged.",
     "certDeterministicUrl": "Deterministic URL",
+    "compareMetaTitle": "{a} vs {b} - Open Farming",
     "compareMetaDesc": "Side-by-side synchronized herding scenario comparator showing live standoff, acoustic headroom, and TierSchG welfare deltas.",
     "compareSwap": "Swap A / B",
     "compareLiveDelta": "Live tick delta",

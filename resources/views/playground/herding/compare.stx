@@ -45,7 +45,8 @@ const scenarioOptions = scenariosMod.scenarios.map((w: { slug: string, name: str
   }
 })
 
-const title = `${runA.world.name} vs ${runB.world.name} - Open Farming`
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const title = strings.fillPlaceholders(strings.translationsFor(activeLocale).herdingPlayground.compareMetaTitle, { a: runA.world.name, b: runB.world.name })
 const description = '{t:herdingPlayground.compareMetaDesc}'
 const activeNav = 'playground'
 const pagePath = '/playground/herding/compare'

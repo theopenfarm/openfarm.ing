@@ -1940,6 +1940,7 @@
     "certVetHeading": "Veterinäre Gang- und Gesundheitsprüfung",
     "certVetNone": "Keine Lahmheit, Immobilität oder starken Stress-Ausreißer erkannt.",
     "certDeterministicUrl": "Deterministische Adresse",
+    "compareMetaTitle": "{a} im Vergleich mit {b} - Open Farming",
     "compareMetaDesc": "Synchronisierter Szenario-Vergleich für autonomes Hüten mit Live-Abstand, Schallreserve und TierSchG-Deltas.",
     "compareSwap": "A / B tauschen",
     "compareLiveDelta": "Live-Tick-Delta",

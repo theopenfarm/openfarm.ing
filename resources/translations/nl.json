@@ -1940,6 +1940,7 @@
     "certVetHeading": "Veterinaire gangbeeld- en gezondheidsscreening",
     "certVetNone": "Geen kreupelheid, immobiliteit of zware stress-uitschieters gemeld.",
     "certDeterministicUrl": "Deterministische koppeling",
+    "compareMetaTitle": "{a} vergeleken met {b} - Open Farming",
     "compareMetaDesc": "Gesynchroniseerde vergelijking van hoedscenario's met live afstand, geluidsmarge en TierSchG-verschillen.",
     "compareSwap": "A / B wisselen",
     "compareLiveDelta": "Live tick-delta",
