@@ -5,8 +5,8 @@ const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.t
 const team = await import(nodePath.join(process.cwd(), 'app/Support/team/access.ts'))
 const bgMod = await import(nodePath.join(process.cwd(), 'app/Support/security/breakglass-dlp.ts'))
 
-const title = 'Team & Delegation - Open Farming'
-const description = 'Manage family co-managers, crop agronomists, seasonal contractors, and night-watch operators with time-bounded role access.'
+const title = '{t:pageMeta.dashTeamTitle}'
+const description = '{t:pageMeta.dashTeamDesc}'
 const activeNav = 'account'
 const pagePath = '/dashboard/team'
 const ogCard = 'account'

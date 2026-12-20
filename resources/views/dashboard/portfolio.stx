@@ -5,8 +5,8 @@ const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.t
 const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
 const coopPriv = await import(nodePath.join(process.cwd(), 'app/Support/security/coop-privacy.ts'))
 
-const title = 'Cooperative Portfolio - Open Farming'
-const description = 'Multi-holding operational rollup across all owned and delegated holdings.'
+const title = '{t:pageMeta.dashPortfolioTitle}'
+const description = '{t:pageMeta.dashPortfolioDesc}'
 const activeNav = 'account'
 const pagePath = '/dashboard/portfolio'
 const ogCard = 'account'

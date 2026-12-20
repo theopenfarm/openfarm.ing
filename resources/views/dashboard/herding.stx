@@ -7,8 +7,8 @@ const phiRei = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/p
 const vetMod = await import(nodePath.join(process.cwd(), 'app/Support/herding/veterinary-withdrawal.ts'))
 const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
 
-const title = 'Herding - Open Farming'
-const description = 'Moves waiting on your say-so, and the record of every one that has been flown.'
+const title = '{t:pageMeta.dashHerdingTitle}'
+const description = '{t:pageMeta.dashHerdingDesc}'
 const activeNav = 'account'
 const pagePath = '/dashboard/herding'
 const ogCard = 'account'

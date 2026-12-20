@@ -5,8 +5,8 @@ const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.t
 const wh = await import(nodePath.join(process.cwd(), 'app/Support/integrations/webhooks.ts'))
 const keys = await import(nodePath.join(process.cwd(), 'app/Support/integrations/scoped-keys.ts'))
 
-const title = 'Integrations & API Keys - Open Farming'
-const description = 'Manage signed outbound webhooks, scoped machine API keys, live SSE streams, and quiet-hours alert routing.'
+const title = '{t:pageMeta.dashIntegrationsTitle}'
+const description = '{t:pageMeta.dashIntegrationsDesc}'
 const activeNav = 'account'
 const pagePath = '/dashboard/integrations'
 const ogCard = 'account'

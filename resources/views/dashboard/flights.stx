@@ -4,8 +4,8 @@ const session = await import(nodePath.join(process.cwd(), 'app/Support/session.t
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 
-const title = 'Flights - Open Farming'
-const description = 'What has been flown over your fields, and what is scheduled next.'
+const title = '{t:pageMeta.dashFlightsTitle}'
+const description = '{t:pageMeta.dashFlightsDesc}'
 const activeNav = 'account'
 const pagePath = '/dashboard/flights'
 const ogCard = 'account'

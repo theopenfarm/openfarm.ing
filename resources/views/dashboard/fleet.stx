@@ -12,8 +12,8 @@ const rtkMod = await import(nodePath.join(process.cwd(), 'app/Support/fleet/rtk-
 const ballastMod = await import(nodePath.join(process.cwd(), 'app/Support/fleet/tractor-ballast.ts'))
 const Drone = (await import(nodePath.join(process.cwd(), 'app/Models/Drone.ts'))).default
 
-const title = 'Fleet & Maintenance - Open Farming'
-const description = 'Airframe flight hours, battery cycle ceilings, EASA operator registration, liability insurance status, OFR-1 daily E-stop sign-offs, and multi-farm contractor billing.'
+const title = '{t:pageMeta.dashFleetTitle}'
+const description = '{t:pageMeta.dashFleetDesc}'
 const activeNav = 'account'
 const pagePath = '/dashboard/fleet'
 const ogCard = 'account'

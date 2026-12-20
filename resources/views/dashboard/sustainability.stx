@@ -14,8 +14,8 @@ const crcfMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/
 const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
 const ins = await import(nodePath.join(process.cwd(), 'app/Support/security/measured-readiness.ts'))
 
-const title = 'Sustainability & Compliance - Open Farming'
-const description = 'Herbicide and nitrogen input savings, Düngeverordnung headroom, EU GAP eco-scheme audit export, and agricultural insurer risk certificate.'
+const title = '{t:pageMeta.dashSustainabilityTitle}'
+const description = '{t:pageMeta.dashSustainabilityDesc}'
 const activeNav = 'account'
 const pagePath = '/dashboard/sustainability'
 const ogCard = 'account'

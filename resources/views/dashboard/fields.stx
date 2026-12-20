@@ -7,8 +7,8 @@ const compMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/
 const bioMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/biodiversity-hedgerow.ts'))
 const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
 
-const title = 'Fields & Herds - Open Farming'
-const description = 'Manage field parcels, import IACS/InVeKoS GeoJSON or KML boundaries, and configure livestock herds.'
+const title = '{t:pageMeta.dashFieldsTitle}'
+const description = '{t:pageMeta.dashFieldsDesc}'
 const activeNav = 'account'
 const pagePath = '/dashboard/fields'
 const ogCard = 'account'

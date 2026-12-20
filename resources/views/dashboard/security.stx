@@ -16,8 +16,8 @@ const actuarialMod = await import(nodePath.join(process.cwd(), 'app/Support/secu
 const ktMod = await import(nodePath.join(process.cwd(), 'app/Support/security/shamir-key-transparency.ts'))
 const Field = (await import(nodePath.join(process.cwd(), 'app/Models/Field.ts'))).default
 
-const title = 'Property security - Open Farming'
-const description = 'Multi-sensor perimeter fusion, non-lethal predator and intrusion verification, authorized delivery passes, and GDPR evidence governance.'
+const title = '{t:pageMeta.dashSecurityTitle}'
+const description = '{t:pageMeta.dashSecurityDesc}'
 const activeNav = 'account'
 const pagePath = '/dashboard/security'
 const ogCard = 'account'
