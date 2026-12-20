@@ -233,6 +233,12 @@ describe('translations', () => {
         'securityConsole.platformLabel',
         // A product name, not a word.
         'enums.edgeDeviceClass.dock_v2',
+        // Diagram labels that are technical terms in all three: "Dock" is the
+        // word German and Dutch drone makers use, red-edge and NIR are band
+        // names, and "Export" with its file formats reads the same.
+        'diagrams.intruderDock',
+        'diagrams.spectralBands',
+        'diagrams.sustainabilityExport',
         // German writes "Name" as English does, and the example holding,
         // region and parcel names are German on the English page too.
         'fieldsConsole.nameLabel',
