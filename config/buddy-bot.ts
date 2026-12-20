@@ -23,15 +23,14 @@ export default {
     custom: [],
   },
   packages: {
-    strategy: 'all',
-    ignore: [
-      // Add packages to ignore here
-      // Example: '@types/node', 'eslint'
-    ],
-    ignorePaths: [
-      // Add file/directory paths to ignore using glob patterns
-      // Example: 'packages/test-*/**', '**/*test-envs/**', 'apps/legacy/**'
-    ],
+    // The workflow passes --strategy itself (patch unless a manual run picks
+    // another), so this only applies to a local `buddy-bot update`; keep the
+    // two the same.
+    strategy: 'patch',
+    ignore: [],
+    // The workspace manifests under storage/framework/ belong to the framework
+    // scaffold and move with `stacks`, not one package at a time.
+    ignorePaths: ['storage/framework/**'],
   },
   verbose: false,
 } satisfies BuddyConfig
