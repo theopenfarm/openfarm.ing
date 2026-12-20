@@ -195,8 +195,8 @@ describe('Wave 16 DPoP, Bloom Revocation, FIM, Remote ID, LoRaWAN, RTK, Biogas, 
     expect(fleetView).toContain('{t:fleetConsole.rtkTitle}')
 
     const susView = readFileSync(join(process.cwd(), 'resources/views/dashboard/sustainability.stx'), 'utf8')
-    expect(susView).toContain('EU CRCF (2024/3012) MRV')
-    expect(susView).toContain('GHG Scope 1/2/3 Intensity')
+    expect(susView).toContain('{t:sustainabilityConsole.carbonTitle}')
+    expect(susView).toContain('{t:sustainabilityConsole.ghgIntensity}')
 
     const sdk = generateTypeScriptSdkSource()
     expect(sdk).toContain('/api/fleet/remote-id')

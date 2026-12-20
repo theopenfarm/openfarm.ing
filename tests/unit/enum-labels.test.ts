@@ -107,3 +107,38 @@ describe('enum labels', () => {
     })
   }
 })
+
+// A page can translate rows by an id from code outside `enums`, as the
+// insurer certificate's controls are. The same rule holds there: one label
+// per id, in every language.
+const translations = Object.fromEntries(LOCALES.map(locale => [
+  locale,
+  JSON.parse(readFileSync(`resources/translations/${locale}.json`, 'utf8')) as Record<string, Record<string, Record<string, unknown>>>,
+])) as Record<(typeof LOCALES)[number], Record<string, Record<string, Record<string, unknown>>>>
+
+/** The `id: '...'` values of the object literals in a source file. */
+function sourceIds(file: string): string[] {
+  return [...readFileSync(file, 'utf8').matchAll(/\bid: '([\w-]+)'/g)].map(m => m[1]!)
+}
+
+const KEYED_BY_ID: Record<string, { ids: () => string[], labels: (locale: (typeof LOCALES)[number]) => Record<string, unknown> | undefined }> = {
+  'sustainabilityConsole.control': {
+    ids: () => sourceIds('app/Support/security/insurance.ts'),
+    labels: locale => translations[locale].sustainabilityConsole?.control,
+  },
+}
+
+describe('labels keyed by id', () => {
+  for (const [group, { ids, labels }] of Object.entries(KEYED_BY_ID)) {
+    it(`labels every ${group} id in en, de and nl`, () => {
+      const expected = [...new Set(ids())].sort()
+      expect(expected.length).toBeGreaterThan(0)
+      for (const locale of LOCALES) {
+        const found = labels(locale) ?? {}
+        expect(Object.keys(found).sort(), `${locale}.${group}`).toEqual(expected)
+        for (const id of expected)
+          expect(String(found[id] ?? '').trim().length > 0, `${locale}.${group}.${id}`).toBe(true)
+      }
+    })
+  }
+})

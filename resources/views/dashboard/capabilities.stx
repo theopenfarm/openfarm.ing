@@ -42,6 +42,11 @@ const capErr = capUrl.includes('e=field')
   : capUrl.includes('e=unknown')
     ? '{t:capabilities.errUnknown}'
     : ''
+
+// A count inside a sentence is filled here, in the request's locale.
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+const runningOverLine = strings.fillPlaceholders(fields.length === 1 ? copy.capabilities.runningOverParcelsOne : copy.capabilities.runningOverParcelsOther, { count: fields.length })
 </script>
 
 @layout('layouts/site')
@@ -75,31 +80,31 @@ const capErr = capUrl.includes('e=field')
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <div>
-              <h2 class="console-panel-title">Holding Capability &amp; Statutory Clamp Summary</h2>
-              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">Every marketed capability is synchronized from one catalog and gated by PflSchG §18, DueV nitrogen ceilings, and signed ISOXML exports.</p>
+              <h2 class="console-panel-title">{t:capabilities.summaryTitle}</h2>
+              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{t:capabilities.summaryBody}</p>
             </div>
-            <a href="/docs/guide/dashboard" data-stx-no-router class="console-chip console-chip-link">Capability Guide</a>
+            <a href="/docs/guide/dashboard" data-stx-no-router class="console-chip console-chip-link">{t:capabilities.guideLink}</a>
           </div>
           <div class="mt-3 console-grid">
             <article class="console-card">
-              <p class="console-card-label">Active / Offered</p>
+              <p class="console-card-label">{t:capabilities.activeOffered}</p>
               <p class="console-metric">{{ running }}<span class="console-unit">/ {{ offered }}</span></p>
-              <p class="console-note">Running over {{ fields.length }} mapped parcel(s)</p>
+              <p class="console-note">{{ runningOverLine }}</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Visit-Gated Requests</p>
+              <p class="console-card-label">{t:capabilities.visitGatedTitle}</p>
               <p class="console-metric">{{ requestedCount }}</p>
-              <p class="console-note">Awaiting route survey or license verification</p>
+              <p class="console-note">{t:capabilities.visitGatedNote}</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Paused Capabilities</p>
+              <p class="console-card-label">{t:capabilities.pausedTitle}</p>
               <p class="console-metric">{{ pausedCount }}</p>
-              <p class="console-note">Retain prior ops approval when resumed on same scope</p>
+              <p class="console-note">{t:capabilities.pausedNote}</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Completed Flights</p>
+              <p class="console-card-label">{t:capabilities.completedFlightsTitle}</p>
               <p class="console-metric">{{ completedCapabilityFlights }}</p>
-              <p class="console-note">Recorded missions linked to holding capabilities</p>
+              <p class="console-note">{t:capabilities.completedFlightsNote}</p>
             </article>
           </div>
         </section>
@@ -119,7 +124,7 @@ const capErr = capUrl.includes('e=field')
                     <p class="console-row-meta">{t:features.{{ capability.slug }}.tagline}</p>
                     <p class="console-row-meta">@if (capability.fieldNames[0]){{ capability.fieldNames[0] }}@else{t:capabilities.wholeHolding}@endif · {t:enums.capabilityStatus.{{ capability.status }}}</p>
                     @foreach (capability.dueByField as dueField)
-                      <p class="console-row-meta">{{ dueField.name }} · {{ dueField.pending ? 'Flight pending' : 'Due ' + dueField.due }}</p>
+                      <p class="console-row-meta">{{ dueField.name }} · {{ dueField.pending ? '{t:capabilities.flightPending}' : '{t:capabilities.dueLabel} ' + dueField.due }}</p>
                     @endforeach
 
                     @if (capability.status === 'active')
