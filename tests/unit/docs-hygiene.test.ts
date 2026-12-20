@@ -4,35 +4,33 @@ import { join } from 'node:path'
 
 const ROOT = process.cwd()
 
-const HYGIENE_FILES = [
-  'docs/guide/farm-security.md',
-  'docs/guide/cyber-physical-security.md',
-  'docs/guide/agronomy-compliance.md',
-  'docs/guide/integrations.md',
-  'docs/guide/operations.md',
-  'docs/guide/api.md',
-  'docs/guide/dashboard.md',
-  'resources/views/dashboard/security.stx',
-  'resources/views/dashboard/sustainability.stx',
-  'resources/views/dashboard/fleet.stx',
-  'resources/views/dashboard/fields.stx',
-  'resources/views/dashboard/team.stx',
-  'resources/views/dashboard/integrations.stx',
-  'resources/views/dashboard/portfolio.stx',
-  'resources/views/dashboard/detections.stx',
-  'resources/views/dashboard/flights.stx',
-  'resources/views/account.stx',
-  'resources/views/playground/security.stx',
-  'resources/views/playground/agronomy.stx',
-  'resources/views/api-docs.stx',
-  'resources/views/rescue/[token].stx',
-  'resources/native/mobile/Herding.stx',
-  'resources/native/mobile/Fleet.stx',
+// Everything a visitor, farmer or reader of the docs can see: every template,
+// every translation, the emails, the docs site, the authored catalog and the
+// README. Globbed rather than listed, so a new page is covered the day it lands.
+const USER_FACING = [
+  'resources/**/*.stx',
+  'resources/translations/*.json',
+  'resources/emails/**/*',
+  'app/Mail/*.ts',
+  'app/Support/content/*.ts',
+  'docs/**/*.md',
+  'README.md',
 ]
 
+function userFacingFiles(): string[] {
+  const files = new Set<string>()
+  for (const pattern of USER_FACING) {
+    for (const file of new Bun.Glob(pattern).scanSync(ROOT))
+      files.add(file)
+  }
+  return [...files].sort()
+}
+
 describe('Docs, UI copy hygiene, and PWA offline safety', () => {
-  it('contains zero em-dashes or separator en-dashes in user-facing security, agronomy, and fleet views/docs', () => {
-    for (const rel of HYGIENE_FILES) {
+  it('contains zero em-dashes or separator en-dashes in any user-facing view, string, email or doc', () => {
+    const files = userFacingFiles()
+    expect(files.length).toBeGreaterThan(100)
+    for (const rel of files) {
       const content = readFileSync(join(ROOT, rel), 'utf8')
       expect(content.includes('\u2014'), `${rel} must not contain an em-dash`).toBe(false)
       expect(content.includes('\u2013'), `${rel} must not contain a separator en-dash`).toBe(false)
