@@ -13,13 +13,16 @@
  * carry the crop in map fills and in the tinted section surfaces.
  *
  * Theming is CSS custom properties, switched by `.dark` on <html> (set before
- * first paint by the inline script in the layout) and defaulting to the
- * operating system preference. Utilities read the tokens through
+ * first paint by the theme bootstrap stx injects into <head>, and toggled by
+ * its click handler on #theme-toggle) and defaulting to the operating system
+ * preference. Utilities read the tokens through
  * `bg-[var(--panel)]`-style arbitrary values, so no utility needs a `dark:`
  * twin and the two modes can never drift apart.
  *
- * ONE radius scale: 10px for panels, cards, inputs, buttons and images; 6px
- * for chips and the small map legend swatches. Nothing is a pill.
+ * ONE radius scale on the public site: 10px for panels, cards, inputs,
+ * buttons and images; 6px for chips and the small map legend swatches.
+ * Nothing here is a pill. The console (console.css) is deliberately a
+ * different surface, with larger card corners and pill status chips.
  */
 
 @font-face {
@@ -294,7 +297,7 @@ a, button, summary, label, input, select, textarea {
  * `:hover` is still true, and stx's client-side router swaps the content
  * without a document load to clear it.
  *
- * `.mega-dismissed` is set by the layout's inline script the moment a link
+ * `.mega-dismissed` is set by site-chrome.js the moment a link
  * inside the panel is activated, and cleared when the pointer next leaves the
  * trigger. `:active` covers the mouse-down frame before that runs, so the
  * panel starts disappearing on press rather than after navigation.
