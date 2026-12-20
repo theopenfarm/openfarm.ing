@@ -3,7 +3,7 @@ import { isUniqueViolation } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
-import { capabilityStatus } from '../../Support/capabilities'
+import { capabilityCadence, capabilityStatus } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
@@ -45,8 +45,6 @@ export default new Action({
     if (!ALLOWED_INTENTS.has(intent))
       return Response.json({ ok: false, message: 'Invalid intent.' }, { status: 422, headers: PRIVATE_JSON })
 
-    const rawCadence = Number(request.get('cadence_days'))
-    const cadence = Number.isFinite(rawCadence) ? Math.min(180, Math.max(3, Math.round(rawCadence))) : 14
     const targetFarmId = Number(primaryFarm.id)
     const rawFieldId = request.get('field_id')
     const fieldId = rawFieldId !== undefined && rawFieldId !== null && String(rawFieldId).trim() !== ''
@@ -82,6 +80,7 @@ export default new Action({
 
     const nextIntent = intent === 'pause' ? 'pause' : 'enable'
     const status = capabilityStatus(slug, nextIntent, existing, holdingWide)
+    const cadence = capabilityCadence(request.get('cadence_days'), nextIntent, existing)
 
     const payload = {
       farm_id: targetFarmId,
@@ -111,7 +110,7 @@ export default new Action({
           field_id: fieldId,
           feature_slug: slug,
           status: racedStatus,
-          cadence_days: cadence,
+          cadence_days: capabilityCadence(request.get('cadence_days'), nextIntent, raced),
         } as any
         const racedUpdQ = FarmCapability.where('id', Number(raced.id)).where('farm_id', targetFarmId)
         await (fieldId === null ? racedUpdQ.whereNull('field_id') : racedUpdQ.where('field_id', fieldId)).update(racedPayload)

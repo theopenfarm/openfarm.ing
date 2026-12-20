@@ -69,5 +69,16 @@ const waiting = await post('/api/dashboard/capability', { farm_id: farmId, slug:
 assert.match(String(waiting.headers.get('Location')), /ok=requested/)
 assert.equal((await scope(pending, fields[2]!)).status, 'requested', 'an unapproved holding grants no field approval')
 
-console.log(JSON.stringify({ oracle: 'capability-scopes', webOverrideActive: true, nativeOverrideActive: true, unapprovedStaysRequested: true }))
+// 4. Pausing from either client, which sends no cadence, keeps the farmer's cadence.
+const nativePause = await post('/api/native/capabilities', { farm_id: farmId, slug: gated, intent: 'pause', field_id: fields[1]! })
+assert.equal(nativePause.status, 200)
+assert.deepEqual(await scope(gated, fields[1]!), { status: 'paused', cadence: 10 }, 'a native pause keeps the cadence')
+const nativeResume = await post('/api/native/capabilities', { farm_id: farmId, slug: gated, intent: 'enable', field_id: fields[1]! })
+assert.equal(nativeResume.status, 200)
+assert.deepEqual(await scope(gated, fields[1]!), { status: 'active', cadence: 10 }, 'a native resume without a cadence keeps it too')
+const webPause = await post('/api/dashboard/capability', { farm_id: farmId, slug: gated, intent: 'pause', field_id: fields[0]! })
+assert.match(String(webPause.headers.get('Location')), /ok=paused/)
+assert.deepEqual(await scope(gated, fields[0]!), { status: 'paused', cadence: 7 }, 'a web pause keeps the cadence')
+
+console.log(JSON.stringify({ oracle: 'capability-scopes', webOverrideActive: true, nativeOverrideActive: true, unapprovedStaysRequested: true, pauseKeepsCadence: true }))
 await log.flush()

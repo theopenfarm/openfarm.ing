@@ -104,6 +104,22 @@ export function capabilityStatus(slug: string, intent: CapabilityIntent, scopeRo
   return approved(scopeRow) || approved(holdingRow) ? 'active' : 'requested'
 }
 
+/**
+ * How often a capability scope flies after an enable or pause, in days.
+ *
+ * Pausing, or an update that sends no cadence, keeps what the farmer chose
+ * before; a new scope with no cadence gets the fortnightly default. A sent
+ * value is clamped to the 3 to 180 days the dashboard offers.
+ */
+export function capabilityCadence(raw: unknown, intent: CapabilityIntent, existing: { cadence_days?: unknown } | null | undefined): number {
+  const kept = Number(existing?.cadence_days)
+  const omitted = raw === undefined || raw === null || String(raw).trim() === ''
+  if (existing && (intent === 'pause' || omitted) && Number.isFinite(kept))
+    return kept
+  const days = omitted ? Number.NaN : Number(raw)
+  return Number.isFinite(days) ? Math.min(180, Math.max(3, Math.round(days))) : 14
+}
+
 function day(value: unknown): string {
   if (!value)
     return ''

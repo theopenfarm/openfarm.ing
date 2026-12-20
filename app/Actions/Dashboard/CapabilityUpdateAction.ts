@@ -3,7 +3,7 @@ import { isUniqueViolation } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
-import { capabilityStatus } from '../../Support/capabilities'
+import { capabilityCadence, capabilityStatus } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
@@ -55,7 +55,6 @@ export default new Action({
     if (!ALLOWED_INTENTS.has(intent))
       return seeOther(withFarmQuery('/dashboard/capabilities?e=unknown', targetFarmId), request)
 
-    const cadence = clampCadence(request.get('cadence_days'))
     const rawField = request.get('field_id')
     const hasFieldParam = rawField !== undefined && rawField !== null
     const rawFieldStr = hasFieldParam ? String(rawField).trim() : ''
@@ -107,7 +106,7 @@ export default new Action({
       field_id: fieldId,
       feature_slug: slug,
       status,
-      cadence_days: existing && (intent === 'pause' || request.get('cadence_days') == null) ? existing.cadence_days : cadence,
+      cadence_days: capabilityCadence(request.get('cadence_days'), nextIntent, existing),
     } as any
 
     try {
@@ -124,17 +123,13 @@ export default new Action({
         throw error
       // Re-evaluate approval against the winning row so a race never downgrades an already-approved capability.
       status = capabilityStatus(slug, nextIntent, raced, holdingWide)
-      await FarmCapability.where('id', Number(raced.id)).where('farm_id', targetFarmId).update({ ...payload, status } as any)
+      await FarmCapability.where('id', Number(raced.id)).where('farm_id', targetFarmId).update({
+        ...payload,
+        status,
+        cadence_days: capabilityCadence(request.get('cadence_days'), nextIntent, raced),
+      } as any)
     }
 
     return seeOther(withFarmQuery(`/dashboard/capabilities?ok=${status}`, targetFarmId), request)
   },
 })
-
-function clampCadence(raw: unknown): number {
-  const days = Number(raw)
-  if (!Number.isFinite(days))
-    return 14
-
-  return Math.min(180, Math.max(3, Math.round(days)))
-}

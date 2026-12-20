@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { features } from '../../app/Support/content/features'
-import { capabilityStatus, nextDue, offeredCount, requiresVisit } from '../../app/Support/capabilities'
+import { capabilityCadence, capabilityStatus, nextDue, offeredCount, requiresVisit } from '../../app/Support/capabilities'
 
 /**
  * The promise this file exists to keep: everything the marketing pages sell is
@@ -91,5 +91,25 @@ describe('capabilityStatus', () => {
     expect(capabilityStatus(gated, 'enable', null, { status: 'active' })).toBe('active')
     expect(capabilityStatus(gated, 'enable', null, { status: 'paused' })).toBe('active')
     expect(capabilityStatus(gated, 'enable', null, { status: 'requested' })).toBe('requested')
+  })
+})
+
+describe('capabilityCadence', () => {
+  it('keeps the chosen cadence through a pause or an update that sends none', () => {
+    expect(capabilityCadence(undefined, 'pause', { cadence_days: 10 })).toBe(10)
+    expect(capabilityCadence(30, 'pause', { cadence_days: 10 })).toBe(10)
+    expect(capabilityCadence(undefined, 'enable', { cadence_days: 10 })).toBe(10)
+    expect(capabilityCadence('', 'enable', { cadence_days: 10 })).toBe(10)
+  })
+
+  it('takes a sent cadence, clamped to what the dashboard offers', () => {
+    expect(capabilityCadence('21', 'enable', { cadence_days: 10 })).toBe(21)
+    expect(capabilityCadence(1, 'enable', null)).toBe(3)
+    expect(capabilityCadence(900, 'enable', null)).toBe(180)
+  })
+
+  it('starts a new scope fortnightly', () => {
+    expect(capabilityCadence(undefined, 'enable', null)).toBe(14)
+    expect(capabilityCadence('soon', 'enable', null)).toBe(14)
   })
 })
