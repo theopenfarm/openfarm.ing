@@ -12,7 +12,7 @@ This repository is the marketing site and the public API behind it, built on
 [Stacks](https://github.com/stacksjs/stacks).
 
 The documentation lives in `docs/` and is published at
-[openfarm.ing/docs](https://openfarm.ing/docs): how the platform works, all 19
+[openfarm.ing/docs](https://openfarm.ing/docs): how the platform works, all 21
 capabilities and 16 use cases, and a build guide covering the hardware, the
 suppliers, the in-house software stack, the costs and the regulation. Build it
 locally with `./buddy build:docs`.
@@ -23,10 +23,10 @@ locally with `./buddy build:docs`.
 
 | Path | What lives there |
 |---|---|
-| `app/Support/content/` | The source of truth for all site content: 19 capabilities, 16 use cases, and the demonstration field's generator |
+| `app/Support/content/` | The source of truth for all site content: 21 capabilities, 16 use cases, and the demonstration field's generator |
 | `app/Support/catalog.ts` | The shared read layer. Every page and every endpoint goes through it |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
-| `app/Models/` | Twelve models: `Feature`, `UseCase`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `FarmCapability`, `Herd`, `HerdMove`) and `DemoRequest` |
+| `app/Models/` | Twenty-two models: the public catalog (`Feature`, `UseCase`), lead intake and mail (`DemoRequest`, `EmailSuppression`), farm operations, and farm security. [Architecture](docs/guide/architecture.md) explains each one |
 | `app/Actions/Catalog/` | The public read API |
 | `app/Actions/Leads/` | The field-visit booking endpoint, the only public write of its own |
 | `app/Actions/SubscriberEmailAction.ts` | The framework's subscribe handler, published into userland |
