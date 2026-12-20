@@ -18,11 +18,31 @@ const contactErr = (() => {
     return ''
   }
 })()
-// The codes DemoRequestAction redirects with when it refuses an enquiry.
+// The codes DemoRequestAction redirects with when the form posts without
+// JavaScript. With JavaScript the same codes come back as JSON and the client
+// script below shows the matching message without leaving the page.
 const reason = ['name', 'email', 'hectares', 'segment', 'error'].includes(contactErr) ? contactErr : ''
 const banner = 'mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]'
 </script>
 
+<script client>
+import { submitEnquiryForm } from '../functions/enquiry-form'
+
+const enquiryRefusal = state('')
+const enquiryBusy = state(false)
+
+async function sendEnquiry(event: Event) {
+  event.preventDefault()
+  if (enquiryBusy())
+    return
+  enquiryBusy.set(true)
+  enquiryRefusal.set('')
+  const refusal = await submitEnquiryForm(event.currentTarget as HTMLFormElement | null)
+  enquiryRefusal.set(refusal ?? '')
+  if (refusal)
+    enquiryBusy.set(false)
+}
+</script>
 
 @layout('layouts/site')
 
@@ -40,21 +60,36 @@ const banner = 'mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wa
     <!-- Form sits right below headline on mobile for fast conversion, and right column on desktop. -->
     <div class="lg:col-start-2 lg:row-span-2 lg:row-start-1 p-5 sm:p-7 md:p-9 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
       @if (reason === 'name')
-        <p id="contact-error-name" class="{{ banner }}" role="alert">{t:contact.errorName}</p>
+        <p id="contact-error-name" data-enquiry-server-notice class="{{ banner }}" role="alert">{t:contact.errorName}</p>
       @endif
       @if (reason === 'email')
-        <p id="contact-error-email" class="{{ banner }}" role="alert">{t:contact.errorEmail}</p>
+        <p id="contact-error-email" data-enquiry-server-notice class="{{ banner }}" role="alert">{t:contact.errorEmail}</p>
       @endif
       @if (reason === 'hectares')
-        <p id="contact-error-hectares" class="{{ banner }}" role="alert">{t:contact.errorHectares}</p>
+        <p id="contact-error-hectares" data-enquiry-server-notice class="{{ banner }}" role="alert">{t:contact.errorHectares}</p>
       @endif
       @if (reason === 'segment')
-        <p id="contact-error-segment" class="{{ banner }}" role="alert">{t:contact.errorSegment}</p>
+        <p id="contact-error-segment" data-enquiry-server-notice class="{{ banner }}" role="alert">{t:contact.errorSegment}</p>
       @endif
       @if (reason === 'error')
+        <p data-enquiry-server-notice class="{{ banner }}" role="alert">{t:contact.errorGeneral}</p>
+      @endif
+      @if (enquiryRefusal() === 'name')
+        <p class="{{ banner }}" role="alert">{t:contact.errorName}</p>
+      @endif
+      @if (enquiryRefusal() === 'email')
+        <p class="{{ banner }}" role="alert">{t:contact.errorEmail}</p>
+      @endif
+      @if (enquiryRefusal() === 'hectares')
+        <p class="{{ banner }}" role="alert">{t:contact.errorHectares}</p>
+      @endif
+      @if (enquiryRefusal() === 'segment')
+        <p class="{{ banner }}" role="alert">{t:contact.errorSegment}</p>
+      @endif
+      @if (enquiryRefusal() === 'error')
         <p class="{{ banner }}" role="alert">{t:contact.errorGeneral}</p>
       @endif
-      <form id="book" method="post" action="/api/demo-requests">
+      <form id="book" method="post" action="/api/demo-requests" @submit="sendEnquiry($event)">
         <div class="sr-only" aria-hidden="true">
           <label for="contact-website">Website</label>
           <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off">
@@ -62,14 +97,14 @@ const banner = 'mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wa
         <div class="grid gap-4 sm:gap-5">
           <div class="grid gap-1.5 sm:gap-2">
             <label for="name" class="font-semibold text-[0.88rem]">{t:contact.name} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
-            <input id="name" name="name" type="text" required minlength="2" maxlength="160" autocomplete="name" aria-describedby="{{ reason === 'name' ? 'contact-error-name name-help' : 'name-help' }}" @if (reason === 'name') aria-invalid="true" @endif
+            <input id="name" name="name" type="text" required minlength="2" maxlength="160" autocomplete="name" data-enquiry-field aria-describedby="{{ reason === 'name' ? 'contact-error-name name-help' : 'name-help' }}" @if (reason === 'name') aria-invalid="true" @endif
               class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
             <p id="name-help" class="text-[0.78rem] text-[var(--text-3)]">{t:contact.nameHelp}</p>
           </div>
 
           <div class="grid gap-1.5 sm:gap-2">
             <label for="email" class="font-semibold text-[0.88rem]">{t:contact.email} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
-            <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required maxlength="254" autocomplete="email" @if (reason === 'email') aria-invalid="true" aria-describedby="contact-error-email" @endif
+            <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required maxlength="254" autocomplete="email" data-enquiry-field @if (reason === 'email') aria-invalid="true" aria-describedby="contact-error-email" @endif
               class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
           </div>
 
@@ -82,7 +117,7 @@ const banner = 'mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wa
           <div class="grid gap-4 sm:gap-5 sm:grid-cols-2">
             <div class="grid gap-1.5 sm:gap-2">
               <label for="segment" class="font-semibold text-[0.88rem]">{t:contact.operation}</label>
-              <select id="segment" name="segment" @if (reason === 'segment') aria-invalid="true" aria-describedby="contact-error-segment" @endif
+              <select id="segment" name="segment" data-enquiry-field @if (reason === 'segment') aria-invalid="true" aria-describedby="contact-error-segment" @endif
                 class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
                 <option value="" selected>{t:contact.chooseOperation}</option>
                 @foreach (useCases as u)
@@ -94,7 +129,7 @@ const banner = 'mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wa
 
             <div class="grid gap-1.5 sm:gap-2">
               <label for="hectares" class="font-semibold text-[0.88rem]">{t:contact.hectares}</label>
-              <input id="hectares" name="hectares" type="number" min="0" max="1000000" step="any" inputmode="decimal" aria-describedby="{{ reason === 'hectares' ? 'contact-error-hectares hectares-help' : 'hectares-help' }}" @if (reason === 'hectares') aria-invalid="true" @endif
+              <input id="hectares" name="hectares" type="number" min="0" max="1000000" step="any" inputmode="decimal" data-enquiry-field aria-describedby="{{ reason === 'hectares' ? 'contact-error-hectares hectares-help' : 'hectares-help' }}" @if (reason === 'hectares') aria-invalid="true" @endif
                 class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
               <p id="hectares-help" class="text-[0.78rem] text-[var(--text-3)]">{t:contact.hectaresHelp}</p>
             </div>
@@ -108,7 +143,7 @@ const banner = 'mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wa
 
           <input type="hidden" name="source" value="contact">
 
-          <button type="submit" class="w-full btn btn-primary" data-analyticshq-event="early_access_register">{t:cta.book}</button>
+          <button type="submit" class="w-full btn btn-primary" data-analyticshq-event="early_access_register" :disabled="enquiryBusy()">{t:cta.book}</button>
 
           <p class="leading-relaxed text-[0.78rem] text-[var(--text-3)]">
             {t:contact.privacy}

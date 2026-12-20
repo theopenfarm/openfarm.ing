@@ -104,8 +104,10 @@ position are in [Costs](/build/costs#cost-per-hectare).
 
 ![The contact page: a three-step explanation beside the field-visit form](/screenshots/contact.webp)
 
-A plain server-rendered HTML form with no client bundle required, which is the
-point on a phone in a farmyard. Its fields map one to one onto the
+A server-rendered HTML form that works with no client bundle, which is the
+point on a phone in a farmyard. With JavaScript it posts with `fetch` instead,
+so a refusal is explained beside the form without losing what was typed. Its
+fields map one to one onto the
 [`POST /api/demo-requests`](/guide/api#post-api-demo-requests) contract: name,
 email, holding, segment (unchosen until the farmer picks one), hectares
 (decimals allowed), message.

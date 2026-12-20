@@ -6,6 +6,8 @@ export { classifyApiDomain, buildCurlSnippet, mountApiExplorer } from '../../../
 export { readSecurityStreamFarmId, confirmFormSubmission } from '../../../resources/functions/console-helpers'
 export { increment, decrement, reset, count } from '../../../resources/functions/counter'
 export { requestDronePlanningFields, requestDronePreview, planningFormData, DronePreviewError } from '../../../resources/functions/drone-preview'
+export { submitEnquiryForm } from '../../../resources/functions/enquiry-form'
+export type { EnquiryOutcome } from '../../../resources/functions/enquiry-form'
 export { mountHerdingPlayground, mountHerdingCompare } from '../../../resources/functions/herding-playground'
 export { detectionSeverityTone, farmStatusTone, securityModeLabel, securityModeTone, airworthinessTone, formatConfidencePct } from '../../../resources/functions/openfarm-tones'
 export type { OpenFarmTone } from '../../../resources/functions/openfarm-tones'

@@ -323,9 +323,10 @@ with code `error`.
 
 A browser form post is answered with a `303` redirect to `/booked` instead, and
 a refusal redirects to `/contact?e=<code>#book`, where the page explains that
-code beside the field it concerns. A `fetch` caller gets the JSON contract
-unchanged. The forms are plain server-rendered HTML and work with no client
-bundle at all, which is the point on a phone in a farmyard.
+code beside the field it concerns. With JavaScript the contact page sends the
+form with `fetch` and shows the same message without reloading, so nothing the
+farmer typed is lost. Without it the form is plain server-rendered HTML and
+still works, which is the point on a phone in a farmyard.
 
 ## POST /api/email/subscribe
 

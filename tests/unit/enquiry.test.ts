@@ -66,7 +66,7 @@ async function renderContact(query: string) {
   }
 }
 
-/** The alerts a visitor sees when the page loads. */
+/** Alerts a visitor sees on load; the script's own wait under `x-cloak` until it mounts. */
 function visibleAlerts(html: string): string[] {
   return [...html.matchAll(/<p\b[^>]*role="alert"[^>]*>([^<]*)<\/p>/g)]
     .filter(match => !match[0].includes('x-cloak'))
@@ -80,6 +80,12 @@ describe('contact form', () => {
     expect(html).toMatch(/<input id="hectares"[^>]*step="any"/)
     expect(html).toMatch(/<input id="hectares"[^>]*max="1000000"/)
     expect(visibleAlerts(html)).toEqual([])
+  })
+
+  test('keeps the script\'s messages hidden until it mounts, one per refusal', async () => {
+    const html = await renderContact('')
+    const cloaked = [...html.matchAll(/<p\b[^>]*role="alert"[^>]*@if="enquiryRefusal\(\) === '([a-z]+)'"[^>]*x-cloak[^>]*>/g)].map(match => match[1])
+    expect(cloaked.sort()).toEqual(['email', 'error', 'hectares', 'name', 'segment'])
   })
 
   test('explains each refusal beside the field it concerns', async () => {
