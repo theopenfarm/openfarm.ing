@@ -2404,12 +2404,16 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     // open-pasture herd (`>= 80` head) before mob-wide agitation ever occurs:
     // climb smoothly above the flighty visual-intrusion threshold (~82 m slant)
     // and hold that floor so we never dive back into their flight zone mid-drive.
+    // Not at the gate: a peak there is the squeeze of the gate mouth on the
+    // animals in it, whether pacing them through or sweeping a balk, and
+    // lifting away for good would leave the mob standing in the gateway.
     if (
       distress.peak >= 0.49
       && tracks.length >= 80
       && !isBreakawayOnlyNotDronePanic
       && memory.phase !== 'gather_subgroup'
       && memory.phase !== 'gate_pace'
+      && memory.phase !== 'gate_balk_sweep'
     ) {
       memory.flightyMobDetected = true
       const flightyReliefAltM = Math.min(shearMaxAltM * 0.78, Math.max(envelope.minAltitudeM + 38, 58))
@@ -2611,7 +2615,17 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
           ? (view.altitudeM / dmath.sin(MAX_ELEVATION_RAD)) / Math.max(memory.sessionMinStandoffM + windBonusM, 1)
           : 0
         const baseMult = Math.max(memory.standoffMultiple, Math.min(MAX_STANDOFF_MULTIPLE, minGeomMult))
-        memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, baseMult + BACK_OFF_PER_SEC * excessGain * dt)
+        // A calm mob at the gate is funnelled along the fence into the opening
+        // and quickens for that whatever the aircraft does. Once the aircraft
+        // is past the flight zone it has measured, it presses on nobody, so
+        // backing further off cannot slow the mob and only loses contact.
+        const gateRetreatCapMult = memory.phase === 'gate_pace' && distress.peak < 0.45 && (memory.observedFlightZoneM ?? 0) > 0
+          ? (memory.observedFlightZoneM! * 1.15) / Math.max(memory.sessionMinStandoffM + windBonusM, 1)
+          : MAX_STANDOFF_MULTIPLE
+        memory.standoffMultiple = Math.max(
+          memory.standoffMultiple,
+          Math.min(MAX_STANDOFF_MULTIPLE, gateRetreatCapMult, baseMult + BACK_OFF_PER_SEC * excessGain * dt),
+        )
       }
     }
   }
