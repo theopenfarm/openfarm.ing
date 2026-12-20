@@ -41,6 +41,14 @@ export function fillPlaceholders(text: string, values: Record<string, string | n
 }
 
 /**
+ * Pick the singular or plural form of a counted phrase and fill `{count}`
+ * and any other placeholders it carries.
+ */
+export function countText(count: number, one: string, other: string, values: Record<string, string | number> = {}): string {
+  return fillPlaceholders(Number(count) === 1 ? one : other, { ...values, count })
+}
+
+/**
  * Split a translated sentence at its one `{name}` placeholder and fill the
  * others, so markup (a link, an emphasised figure) sits wherever each
  * language puts it: the page renders `before`, the markup, then `after`.

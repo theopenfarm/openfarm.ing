@@ -47,6 +47,9 @@ const capErr = capUrl.includes('e=field')
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
 const runningOverLine = strings.fillPlaceholders(fields.length === 1 ? copy.capabilities.runningOverParcelsOne : copy.capabilities.runningOverParcelsOther, { count: fields.length })
+const runningOfOfferedText = strings.fillPlaceholders(copy.capabilities.runningOfOffered, { running, offered })
+const cadenceText = (days: number): string => strings.countText(days, copy.capabilities.cadenceOne, copy.capabilities.cadenceOther)
+const flightsText = (count: number): string => strings.countText(count, copy.capabilities.flightsOne, copy.capabilities.flightsOther)
 </script>
 
 @layout('layouts/site')
@@ -62,7 +65,7 @@ const runningOverLine = strings.fillPlaceholders(fields.length === 1 ? copy.capa
         <header class="console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:capabilities.title}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ running }}{t:capabilities.ofOffered}{{ offered }}</p>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ runningOfOfferedText }}</p>
           </div>
 
           <div class="flex flex-wrap gap-2 items-center">
@@ -128,7 +131,7 @@ const runningOverLine = strings.fillPlaceholders(fields.length === 1 ? copy.capa
                     @endforeach
 
                     @if (capability.status === 'active')
-                      <p class="mt-1 console-row-meta">{t:capabilities.every} {{ capability.cadenceDays }} {t:capabilities.days}@if (capability.lastFlown) · {t:capabilities.lastFlown} {{ capability.lastFlown }}@endif@if (capability.flights) · {{ capability.flights }} {t:capabilities.flights}@endif</p>
+                      <p class="mt-1 console-row-meta">{{ cadenceText(capability.cadenceDays) }}@if (capability.lastFlown) · {t:capabilities.lastFlown} {{ capability.lastFlown }}@endif@if (capability.flights) · {{ flightsText(capability.flights) }}@endif</p>
                     @endif
 
                     @if (capability.status === 'requested')

@@ -4,6 +4,8 @@ const session = await import(nodePath.join(process.cwd(), 'app/Support/session.t
 const account = await import(nodePath.join(process.cwd(), 'app/Support/account.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
 const auditFeed = await import(nodePath.join(process.cwd(), 'app/Support/security/holding-audit.ts'))
 const ktMod = await import(nodePath.join(process.cwd(), 'app/Support/security/shamir-key-transparency.ts'))
 const merkleMod = await import(nodePath.join(process.cwd(), 'app/Support/security/merkle-audit.ts'))
@@ -200,13 +202,13 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
               <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.keyTransparencyLabel}</dt>
               <dd class="ml-0 mt-1 font-semibold text-[0.98rem]">
-                {{ keyTransparency.epochCount }} {t:account.keyTransparencyEpochs} · @if (keyTransparency.valid) {t:account.keyTransparencyVerified} @else {t:account.keyTransparencyAlert} @endif
+                {{ strings.countText(keyTransparency.epochCount, copy.account.keyTransparencyEpochsOne, copy.account.keyTransparencyEpochsOther) }} · @if (keyTransparency.valid) {t:account.keyTransparencyVerified} @else {t:account.keyTransparencyAlert} @endif
               </dd>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
               <dt class="text-[0.74rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:account.merkleAuditLabel}</dt>
               <dd class="ml-0 mt-1 font-mono font-semibold text-[0.9rem]">
-                @if (accountMerkle) {{ accountMerkle.root.slice(0, 16) }} ({{ accountMerkle.leafCount }} {t:account.merkleAuditLeaves}) @else {t:account.merkleAuditPending} @endif
+                @if (accountMerkle) {{ accountMerkle.root.slice(0, 16) }} ({{ strings.countText(accountMerkle.leafCount, copy.account.merkleAuditLeavesOne, copy.account.merkleAuditLeavesOther) }}) @else {t:account.merkleAuditPending} @endif
               </dd>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
@@ -223,7 +225,7 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
             <div>
               <h2 class="m-0 text-[1.1rem]">{t:account.sessionTitle}</h2>
               <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
-                {t:account.hashChainLabel}: @if (securityAuditChain.valid) {t:account.hashChainVerified} ({{ securityAuditChain.count }} {t:account.hashChainEntries}) @else {t:account.hashChainCheckRequired} @endif
+                {t:account.hashChainLabel}: @if (securityAuditChain.valid) {t:account.hashChainVerified} ({{ strings.countText(securityAuditChain.count, copy.account.hashChainEntriesOne, copy.account.hashChainEntriesOther) }}) @else {t:account.hashChainCheckRequired} @endif
               </p>
             </div>
             <div class="flex flex-wrap gap-2">

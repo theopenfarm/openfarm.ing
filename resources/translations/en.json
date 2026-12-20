@@ -1203,7 +1203,9 @@
     "apiP1": "Every record on this page is served by the public API: the flight, all {count} detections with their coordinates and confidence scores, and the prescription zone geometry. No key required.",
     "apiP2": "The dataset is generated deterministically, so the figures here, in the database, and in the API always match.",
     "getNextBody": "We publish what flights find as each seasonal window opens. A few times a year.",
-    "noRecordBody": "The demonstration dataset has not been seeded on this instance. Run"
+    "noRecordBody": "The demonstration dataset has not been seeded on this instance. Run",
+    "severityRowOne": "{count} detection, {area} m²",
+    "severityRowOther": "{count} detections, {area} m²"
   },
   "groups": {
     "features": {
@@ -1355,22 +1357,25 @@
     "errGeneric": "Could not complete your account request. Please check your input and try again.",
     "gdprErasureConfirm": "Run GDPR Article 17 erasure check for this account? Statutory retention locks will be checked before any personal data is erased.",
     "keyTransparencyLabel": "Key Transparency Log",
-    "keyTransparencyEpochs": "epoch(s)",
     "keyTransparencyVerified": "Verified",
     "keyTransparencyAlert": "Equivocation Alert",
     "merkleAuditLabel": "Merkle Audit Root",
-    "merkleAuditLeaves": "leaves",
     "merkleAuditPending": "Pending holding",
     "gdprIntegrityLabel": "GDPR Consent & Audit Integrity",
     "gdprIntegrityValid": "Art. 7/15/17 Active & Chain Valid",
     "gdprIntegrityReview": "Review Audit Chain",
     "hashChainLabel": "Hash chain",
     "hashChainVerified": "VERIFIED",
-    "hashChainEntries": "entries",
     "hashChainCheckRequired": "CHECK REQUIRED",
     "verifyTitle": "Confirm your email address",
     "verifyBody": "Until you follow the link we emailed you, this account cannot show your field visits, accept a holding someone shares with you, or link a Google or Apple sign-in.",
-    "verifyResend": "Send a new link"
+    "verifyResend": "Send a new link",
+    "keyTransparencyEpochsOne": "{count} epoch",
+    "keyTransparencyEpochsOther": "{count} epochs",
+    "merkleAuditLeavesOne": "{count} leaf",
+    "merkleAuditLeavesOther": "{count} leaves",
+    "hashChainEntriesOne": "{count} entry",
+    "hashChainEntriesOther": "{count} entries"
   },
   "dashboard": {
     "eyebrow": "Your farm",
@@ -1443,7 +1448,9 @@
     "firstParcelPlaceholder": "Schlag Nord 1",
     "primaryCrop": "Primary crop",
     "seedSecurity": "Pre-configure demo perimeter security sensors and modes",
-    "createHolding": "Create holding"
+    "createHolding": "Create holding",
+    "detectionsCountOne": "{count} detection",
+    "detectionsCountOther": "{count} detections"
   },
   "detail": {
     "moreIn": "More in"
@@ -1469,7 +1476,7 @@
     "stepFly": "Fly",
     "stepFlyBody": "The boundary and the tramlines your sprayer already runs on. The aircraft flies the same grid every time so flights compare cleanly.",
     "stepFind": "Find",
-    "stepFindBody": "weeds located and sized by mapped area. Notice where they sit: headland, tramlines, and two patches building across seasons.",
+    "stepFindBody": "{count} weeds located and sized by mapped area. Notice where they sit: headland, tramlines, and two patches building across seasons.",
     "stepZone": "Zone",
     "stepZoneBody": "Detections clustered onto a grid a boom section control can actually resolve. {zones} zones, with cells under 150 m² of weed left out.",
     "stepTreat": "Treat",
@@ -1561,8 +1568,9 @@
     "unsureBody": "The flight calendar is built around your crop, not around a package. Start from your operation instead.",
     "browseByOp": "Browse by operation",
     "lede": "Fly a fixed route, find what is wrong, produce something a machine can act on. What changes between the {count} capabilities below is the sensor on the aircraft and what the model is looking for.",
-    "countUnit": "capabilities",
-    "title": "Every capability is the same loop, pointed at a different problem"
+    "title": "Every capability is the same loop, pointed at a different problem",
+    "countOne": "{count} capability",
+    "countOther": "{count} capabilities"
   },
   "useCasesPage": {
     "notListed": "Your rotation is not on this list",
@@ -1582,13 +1590,11 @@
     "allUseCases": "All use cases",
     "notFound": "That capability does not exist",
     "seeAll": "See all capabilities",
-    "oneFlight": "One flight,",
-    "weeds": "weeds,",
-    "zones": "zones",
     "buildGuide": "Read parts list and build guide",
     "measuresNote": "Readings this capability produces on your fields. Measurements, not promises.",
     "demoPrescriptionBody": "This prescription comes directly from the demonstration flight record. Orange marks ground where the boom opens; clean crop stays dry.",
-    "notFoundBody": "The link may be out of date. All {count} capabilities are listed on one page."
+    "notFoundBody": "The link may be out of date. All {count} capabilities are listed on one page.",
+    "flightHeadline": "One flight, {weeds} weeds, {zones} zones"
   },
   "useCaseDetail": {
     "wrong": "What actually goes wrong",
@@ -1603,12 +1609,9 @@
   },
   "capabilities": {
     "title": "Capabilities",
-    "ofOffered": " of ",
     "readMore": "What each one does",
-    "every": "Every",
     "days": "days",
     "lastFlown": "last flown",
-    "flights": "flights",
     "cadence": "Days between flights",
     "enable": "Turn on",
     "pause": "Pause",
@@ -1637,7 +1640,12 @@
     "completedFlightsTitle": "Completed Flights",
     "completedFlightsNote": "Recorded missions linked to holding capabilities",
     "flightPending": "Flight pending",
-    "dueLabel": "Due"
+    "dueLabel": "Due",
+    "runningOfOffered": "{running} of {offered}",
+    "cadenceOne": "Every day",
+    "cadenceOther": "Every {count} days",
+    "flightsOne": "{count} flight",
+    "flightsOther": "{count} flights"
   },
   "flights": {
     "scheduled": "scheduled",
@@ -1673,7 +1681,6 @@
     "noteDetections": "Findings produced across flown sorties"
   },
   "detections": {
-    "open": "open",
     "resolved": "Resolved",
     "needsAction": "Needs a decision",
     "reopen": "Reopen",
@@ -1703,7 +1710,9 @@
     "totalOpen": "Total Open Findings",
     "totalOpenNote": "Across {farm} scouting flights",
     "resolvedDismissed": "Resolved / Dismissed",
-    "resolvedNote": "Closed findings logged for spray & IPM audit"
+    "resolvedNote": "Closed findings logged for spray & IPM audit",
+    "openCount": "{count} open",
+    "resolvedCount": "{count} resolved"
   },
   "herdingDemo": {
     "label": "Modelled ground, modelled animals",
@@ -2220,8 +2229,9 @@
     "readingTriggered": "triggered",
     "zoneDigestLabel": "Zone digest",
     "manifestShaLabel": "Manifest SHA-256",
-    "sensorsUnit": "sensor(s)",
-    "tier": "Tier {tier}"
+    "tier": "Tier {tier}",
+    "sensorsOne": "{count} sensor",
+    "sensorsOther": "{count} sensors"
   },
   "agronomyLab": {
     "chip": "Deterministic field science engine",
@@ -2264,7 +2274,6 @@
     "expiredTitle": "Rescue link expired",
     "metaDesc": "Expiring pre-mowing thermal fawn rescue coordinates for ground volunteers.",
     "guestPass": "Kitzrettung guest pass",
-    "thermalPins": "thermal pin(s)",
     "mowingStarts": "Mowing window starts:",
     "instructions": "Tap a pin to open walking directions on your phone, then mark each fawn cleared once safely moved.",
     "walkToMap": "Walk-To Map",
@@ -2275,7 +2284,9 @@
     "unavailableHeading": "Kitzrettung rescue link unavailable",
     "unavailableFallback": "This expiring volunteer link is no longer active. Ask the farm operator for a fresh link before mowing.",
     "reasonExpired": "This rescue link has expired after the mowing window. Ask the farm operator for a fresh link.",
-    "reasonInvalid": "This rescue link could not be verified. Check the full URL or ask the farm operator for a fresh link."
+    "reasonInvalid": "This rescue link could not be verified. Check the full URL or ask the farm operator for a fresh link.",
+    "thermalPinsOne": "{count} thermal pin",
+    "thermalPinsOther": "{count} thermal pins"
   },
   "twoFactorSetup": {
     "breadcrumb": "Two-factor authentication",

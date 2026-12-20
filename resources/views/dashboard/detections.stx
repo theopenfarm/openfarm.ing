@@ -70,6 +70,8 @@ const detErr = detUrl.includes('e=notfound')
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
 const totalOpenNoteText = farm ? strings.fillPlaceholders(copy.detections.totalOpenNote, { farm: farm.name }) : ''
+const openCountText = strings.fillPlaceholders(copy.detections.openCount, { count: open.length })
+const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount, { count: resolved.length })
 </script>
 
 @layout('layouts/site')
@@ -85,7 +87,7 @@ const totalOpenNoteText = farm ? strings.fillPlaceholders(copy.detections.totalO
         <header class="flex flex-wrap gap-3 items-start justify-between console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.detections}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ open.length }} {t:detections.open} · {{ resolved.length }} {t:detections.resolved}</p>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ openCountText }} · {{ resolvedCountText }}</p>
           </div>
           <div class="flex flex-wrap gap-2 items-center">
             @if (openIdsCsv)

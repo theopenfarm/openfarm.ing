@@ -1203,7 +1203,9 @@
     "apiP1": "Elk record op deze pagina komt uit de publieke API: de vlucht, alle {count} vondsten met coördinaten en zekerheidsscores en de geometrie van de behandelzones. Zonder sleutel toegankelijk.",
     "apiP2": "De dataset wordt deterministisch gegenereerd, zodat de cijfers hier, in de database en in de API altijd gelijk blijven.",
     "getNextBody": "Wij publiceren veldrapporten zodra elk seizoensvenster opent. Enkele keren per jaar.",
-    "noRecordBody": "De demonstratiedataset is nog niet geladen op deze instantie. Voer"
+    "noRecordBody": "De demonstratiedataset is nog niet geladen op deze instantie. Voer",
+    "severityRowOne": "{count} vondst, {area} m²",
+    "severityRowOther": "{count} vondsten, {area} m²"
   },
   "groups": {
     "features": {
@@ -1355,22 +1357,25 @@
     "errGeneric": "Uw accountverzoek kon niet worden voltooid. Controleer uw invoer en probeer opnieuw.",
     "gdprErasureConfirm": "AVG-artikel 17-verwijderingscontrole voor dit account uitvoeren? Wettelijke bewaarplichten worden gecontroleerd voordat persoonsgegevens worden gewist.",
     "keyTransparencyLabel": "Key-Transparency-logboek",
-    "keyTransparencyEpochs": "tijdvak(ken)",
     "keyTransparencyVerified": "Geverifieerd",
     "keyTransparencyAlert": "Afwijkingsmelding",
     "merkleAuditLabel": "Merkle-auditwortel",
-    "merkleAuditLeaves": "bladeren",
     "merkleAuditPending": "Bedrijf in afwachting",
     "gdprIntegrityLabel": "AVG-toestemming & auditintegriteit",
     "gdprIntegrityValid": "Art. 7/15/17 actief & keten geldig",
     "gdprIntegrityReview": "Auditketen controleren",
     "hashChainLabel": "Hashketen",
     "hashChainVerified": "GEVERIFIEERD",
-    "hashChainEntries": "vermeldingen",
     "hashChainCheckRequired": "CONTROLE VEREIST",
     "verifyTitle": "Bevestig uw e-mailadres",
     "verifyBody": "Zolang u de link in onze e-mail niet volgt, kan dit account uw veldbezoeken niet tonen, geen bedrijf accepteren dat met u wordt gedeeld en geen Google- of Apple-aanmelding koppelen.",
-    "verifyResend": "Nieuwe link sturen"
+    "verifyResend": "Nieuwe link sturen",
+    "keyTransparencyEpochsOne": "{count} tijdvak",
+    "keyTransparencyEpochsOther": "{count} tijdvakken",
+    "merkleAuditLeavesOne": "{count} blad",
+    "merkleAuditLeavesOther": "{count} bladeren",
+    "hashChainEntriesOne": "{count} vermelding",
+    "hashChainEntriesOther": "{count} vermeldingen"
   },
   "dashboard": {
     "eyebrow": "Uw bedrijf",
@@ -1443,7 +1448,9 @@
     "firstParcelPlaceholder": "Perceel Noord 1",
     "primaryCrop": "Hoofdgewas",
     "seedSecurity": "Demosensoren en -modi voor terreinbeveiliging vooraf instellen",
-    "createHolding": "Bedrijf aanmaken"
+    "createHolding": "Bedrijf aanmaken",
+    "detectionsCountOne": "{count} detectie",
+    "detectionsCountOther": "{count} detecties"
   },
   "detail": {
     "moreIn": "Meer in"
@@ -1469,7 +1476,7 @@
     "stepFly": "Vliegen",
     "stepFlyBody": "De perceelgrens en de rijpaden waarop uw spuit al rijdt. Het toestel vliegt telkens hetzelfde raster zodat vluchten zuiver vergelijkbaar blijven.",
     "stepFind": "Vinden",
-    "stepFindBody": "onkruiden gelokaliseerd en ingemeten op oppervlak. Duidelijk zichtbaar langs kopakkers, rijpaden en twee plekken die al seizoenen opbouwen.",
+    "stepFindBody": "{count} onkruiden gelokaliseerd en ingemeten op oppervlak. Duidelijk zichtbaar langs kopakkers, rijpaden en twee plekken die al seizoenen opbouwen.",
     "stepZone": "Zoneren",
     "stepZoneBody": "Vondsten geclusterd op een raster dat sectieafsluiting op een spuitboom echt kan schakelen. {zones} zones, waarbij cellen onder 150 m² onkruid buiten beeld blijven.",
     "stepTreat": "Behandelen",
@@ -1561,8 +1568,9 @@
     "unsureBody": "De vluchtkalender wordt opgebouwd rond uw gewas, niet rond een pakket. Begin liever bij uw bedrijfstype.",
     "browseByOp": "Blader op werkgang",
     "lede": "Een vaste route vliegen, vinden wat er mis is, iets opleveren waarmee een machine kan werken. Wat er tussen de {count} diensten hieronder verandert, is de sensor aan het toestel en waar het model naar zoekt.",
-    "countUnit": "diensten",
-    "title": "Elke dienst is dezelfde lus, gericht op een ander probleem"
+    "title": "Elke dienst is dezelfde lus, gericht op een ander probleem",
+    "countOne": "{count} dienst",
+    "countOther": "{count} diensten"
   },
   "useCasesPage": {
     "notListed": "Uw bouwplan staat niet in deze lijst",
@@ -1582,13 +1590,11 @@
     "allUseCases": "Alle toepassingen",
     "notFound": "Die dienst bestaat niet",
     "seeAll": "Bekijk alle diensten",
-    "oneFlight": "Eén vlucht,",
-    "weeds": "onkruiden,",
-    "zones": "zones",
     "buildGuide": "Lees onderdelenlijst en bouwgids",
     "measuresNote": "Metingen die deze toepassing op uw percelen oplevert. Metingen, geen beloftes.",
     "demoPrescriptionBody": "Deze taakkaart komt rechtstreeks uit de demonstratievlucht. Oranje markeert grond waar de spuitboom opent; schoon gewas blijft droog.",
-    "notFoundBody": "De link is mogelijk verouderd. Alle {count} toepassingen staan overzichtelijk op één pagina."
+    "notFoundBody": "De link is mogelijk verouderd. Alle {count} toepassingen staan overzichtelijk op één pagina.",
+    "flightHeadline": "Eén vlucht, {weeds} onkruiden, {zones} zones"
   },
   "useCaseDetail": {
     "wrong": "Wat er werkelijk misgaat",
@@ -1603,12 +1609,9 @@
   },
   "capabilities": {
     "title": "Mogelijkheden",
-    "ofOffered": " van ",
     "readMore": "Wat elke dienst doet",
-    "every": "Elke",
     "days": "dagen",
     "lastFlown": "laatst gevlogen",
-    "flights": "vluchten",
     "cadence": "Dagen tussen vluchten",
     "enable": "Inschakelen",
     "pause": "Pauzeren",
@@ -1637,7 +1640,12 @@
     "completedFlightsTitle": "Voltooide vluchten",
     "completedFlightsNote": "Vastgelegde vluchten, gekoppeld aan de diensten van het bedrijf",
     "flightPending": "Vlucht in afwachting",
-    "dueLabel": "Gepland op"
+    "dueLabel": "Gepland op",
+    "runningOfOffered": "{running} van {offered}",
+    "cadenceOne": "Elke dag",
+    "cadenceOther": "Elke {count} dagen",
+    "flightsOne": "{count} vlucht",
+    "flightsOther": "{count} vluchten"
   },
   "flights": {
     "scheduled": "gepland",
@@ -1673,7 +1681,6 @@
     "noteDetections": "Bevindingen uit alle gevlogen vluchten"
   },
   "detections": {
-    "open": "open",
     "resolved": "Afgehandeld",
     "needsAction": "Vraagt een besluit",
     "reopen": "Heropenen",
@@ -1703,7 +1710,9 @@
     "totalOpen": "Open bevindingen totaal",
     "totalOpenNote": "Uit alle verkenningsvluchten op {farm}",
     "resolvedDismissed": "Afgehandeld / Afgewezen",
-    "resolvedNote": "Afgesloten bevindingen, vastgelegd voor spuit- en IPM-audits"
+    "resolvedNote": "Afgesloten bevindingen, vastgelegd voor spuit- en IPM-audits",
+    "openCount": "{count} open",
+    "resolvedCount": "{count} afgehandeld"
   },
   "herdingDemo": {
     "label": "Gemodelleerd terrein, gemodelleerde dieren",
@@ -2220,8 +2229,9 @@
     "readingTriggered": "geactiveerd",
     "zoneDigestLabel": "Zone-hash",
     "manifestShaLabel": "SHA-256-manifest",
-    "sensorsUnit": "sensor(en)",
-    "tier": "Niveau {tier}"
+    "tier": "Niveau {tier}",
+    "sensorsOne": "{count} sensor",
+    "sensorsOther": "{count} sensoren"
   },
   "agronomyLab": {
     "chip": "Deterministische gewaswetenschap-engine",
@@ -2264,7 +2274,6 @@
     "expiredTitle": "Reddingslink verlopen",
     "metaDesc": "Tijdelijke warmtebeeld-coördinaten voor vrijwilligers bij weidevogel- en reekalfredding vóór het maaien.",
     "guestPass": "Vrijwilligerspas kitzrettung",
-    "thermalPins": "warmtebeeld-pin(s)",
     "mowingStarts": "Maaivenster start:",
     "instructions": "Tik op een pin voor loopnavigatie op uw telefoon en meld elk veilig verplaatst dier af.",
     "walkToMap": "Loopkaart",
@@ -2275,7 +2284,9 @@
     "unavailableHeading": "Reddingslink niet beschikbaar",
     "unavailableFallback": "Deze tijdelijke vrijwilligerslink is niet meer actief. Vraag het bedrijf om een nieuwe link vóór het maaien.",
     "reasonExpired": "Deze reddingslink is verlopen na het maaivenster. Vraag het bedrijf om een nieuwe link.",
-    "reasonInvalid": "Deze reddingslink kon niet worden geverifieerd. Controleer de volledige URL of vraag het bedrijf om een nieuwe link."
+    "reasonInvalid": "Deze reddingslink kon niet worden geverifieerd. Controleer de volledige URL of vraag het bedrijf om een nieuwe link.",
+    "thermalPinsOne": "{count} warmtebeeld-pin",
+    "thermalPinsOther": "{count} warmtebeeld-pins"
   },
   "twoFactorSetup": {
     "breadcrumb": "Tweestapsverificatie",

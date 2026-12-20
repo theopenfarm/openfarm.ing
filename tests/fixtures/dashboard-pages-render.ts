@@ -50,6 +50,7 @@ function lookup(tree: Tree, key: string): string | undefined {
 }
 
 const PAGES = [
+  'account',
   'dashboard',
   'dashboard/capabilities',
   'dashboard/detections',

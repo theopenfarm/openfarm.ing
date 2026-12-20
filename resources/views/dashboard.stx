@@ -92,6 +92,8 @@ const aiActDecisionsText = aiActSummary
 const anchoredLeavesText = merkleAnchor
   ? strings.fillPlaceholders(merkleAnchor.leafCount === 1 ? copy.dashboard.anchoredLeavesOne : copy.dashboard.anchoredLeavesOther, { count: merkleAnchor.leafCount })
   : ''
+const openIncidentsText = securityOverview ? strings.fillPlaceholders(copy.detections.openCount, { count: securityOverview.metrics.openIncidents }) : ''
+const detectionsCountText = data ? strings.countText(data.totals.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther) : ''
 </script>
 
 @layout('layouts/site')
@@ -127,7 +129,7 @@ const anchoredLeavesText = merkleAnchor
             @if (securityOverview && selectedFarm)
               <a href="/dashboard/security?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">
                 <i class="i-hugeicons-shield-01" aria-hidden="true"></i>
-                {t:enums.securityMode.{{ securityOverview.mode }}} · {{ securityOverview.metrics.openIncidents }} {t:detections.open}
+                {t:enums.securityMode.{{ securityOverview.mode }}} · {{ openIncidentsText }}
               </a>
             @endif
             @if (herdingWaiting > 0 && selectedFarm)
@@ -143,7 +145,7 @@ const anchoredLeavesText = merkleAnchor
             @if (data.totals.detections)
               <span class="console-chip">
                 <span class="console-dot" aria-hidden="true"></span>
-                {{ data.totals.detections }} {t:dashboard.detections}
+                {{ detectionsCountText }}
               </span>
             @endif
             <a href="/contact" class="console-chip console-chip-link">{t:cta.book}</a>

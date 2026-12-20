@@ -1203,7 +1203,9 @@
     "apiP1": "Jeder Datensatz auf dieser Seite kommt aus der öffentlichen API: der Flug, alle {count} Funde mit Koordinaten und Konfidenzwerten sowie die Zonengeometrie der Karte. Ohne API-Schlüssel.",
     "apiP2": "Der Datensatz entsteht deterministisch, sodass die Zahlen hier, in der Datenbank und in der API immer exakt übereinstimmen.",
     "getNextBody": "Wir veröffentlichen Feldberichte, sobald sich die jeweiligen Saisonfenster öffnen. Wenige Male im Jahr.",
-    "noRecordBody": "Der Demonstrationsdatensatz wurde auf dieser Instanz noch nicht geladen. Führen Sie"
+    "noRecordBody": "Der Demonstrationsdatensatz wurde auf dieser Instanz noch nicht geladen. Führen Sie",
+    "severityRowOne": "{count} Fund, {area} m²",
+    "severityRowOther": "{count} Funde, {area} m²"
   },
   "groups": {
     "features": {
@@ -1355,22 +1357,25 @@
     "errGeneric": "Ihre Kontoanfrage konnte nicht abgeschlossen werden. Bitte Eingaben prüfen und erneut versuchen.",
     "gdprErasureConfirm": "DSGVO-Art.-17-Löschprüfung für dieses Konto ausführen? Gesetzliche Aufbewahrungspflichten werden vor einer Löschung geprüft.",
     "keyTransparencyLabel": "Key-Transparency-Protokoll",
-    "keyTransparencyEpochs": "Epoche(n)",
     "keyTransparencyVerified": "Verifiziert",
     "keyTransparencyAlert": "Abweichungswarnung",
     "merkleAuditLabel": "Merkle-Audit-Wurzel",
-    "merkleAuditLeaves": "Einträge",
     "merkleAuditPending": "Betrieb ausstehend",
     "gdprIntegrityLabel": "DSGVO-Einwilligung & Audit-Integrität",
     "gdprIntegrityValid": "Art. 7/15/17 aktiv & Kette gültig",
     "gdprIntegrityReview": "Audit-Kette prüfen",
     "hashChainLabel": "Hash-Kette",
     "hashChainVerified": "VERIFIZIERT",
-    "hashChainEntries": "Einträge",
     "hashChainCheckRequired": "PRÜFUNG ERFORDERLICH",
     "verifyTitle": "Bestätigen Sie Ihre E-Mail-Adresse",
     "verifyBody": "Bis Sie dem Link in unserer E-Mail folgen, kann dieses Konto weder Ihre Feldbesuche anzeigen noch einen mit Ihnen geteilten Betrieb annehmen oder eine Google- oder Apple-Anmeldung verknüpfen.",
-    "verifyResend": "Neuen Link senden"
+    "verifyResend": "Neuen Link senden",
+    "keyTransparencyEpochsOne": "{count} Epoche",
+    "keyTransparencyEpochsOther": "{count} Epochen",
+    "merkleAuditLeavesOne": "{count} Eintrag",
+    "merkleAuditLeavesOther": "{count} Einträge",
+    "hashChainEntriesOne": "{count} Eintrag",
+    "hashChainEntriesOther": "{count} Einträge"
   },
   "dashboard": {
     "eyebrow": "Ihr Betrieb",
@@ -1443,7 +1448,9 @@
     "firstParcelPlaceholder": "Schlag Nord 1",
     "primaryCrop": "Hauptkultur",
     "seedSecurity": "Demo-Sensoren und -Modi für die Geländesicherung vorab einrichten",
-    "createHolding": "Betrieb anlegen"
+    "createHolding": "Betrieb anlegen",
+    "detectionsCountOne": "{count} Erkennung",
+    "detectionsCountOther": "{count} Erkennungen"
   },
   "detail": {
     "moreIn": "Mehr in"
@@ -1469,7 +1476,7 @@
     "stepFly": "Fliegen",
     "stepFlyBody": "Schlaggrenze und Fahrgassen, auf denen Ihre Spritze ohnehin fährt. Das Fluggerät fliegt jedes Mal dasselbe Raster, damit Flüge sauber vergleichbar bleiben.",
     "stepFind": "Finden",
-    "stepFindBody": "Unkräuter verortet und nach Fläche vermessen. Deutlich sichtbar am Vorgewende, entlang der Fahrgassen und in zwei langjährigen Nestern.",
+    "stepFindBody": "{count} Unkräuter verortet und nach Fläche vermessen. Deutlich sichtbar am Vorgewende, entlang der Fahrgassen und in zwei langjährigen Nestern.",
     "stepZone": "Zonieren",
     "stepZoneBody": "Funde zusammengefasst auf ein Raster, das Ihre Teilbreitenschaltung real schalten kann. {zones} Zonen, Zellen unter 150 m² Unkrautfläche bleiben ausgespart.",
     "stepTreat": "Behandeln",
@@ -1561,8 +1568,9 @@
     "unsureBody": "Der Flugkalender richtet sich nach Ihrer Kultur, nicht nach einem Paket. Starten Sie stattdessen bei Ihrem Betriebstyp.",
     "browseByOp": "Nach Arbeitsgang blättern",
     "lede": "Eine feste Route fliegen, finden was nicht stimmt, etwas erzeugen, mit dem eine Maschine arbeiten kann. Was sich zwischen den {count} Leistungen unten ändert, ist der Sensor am Fluggerät und wonach das Modell sucht.",
-    "countUnit": "Leistungen",
-    "title": "Jede Leistung ist dieselbe Schleife, auf ein anderes Problem gerichtet"
+    "title": "Jede Leistung ist dieselbe Schleife, auf ein anderes Problem gerichtet",
+    "countOne": "{count} Leistung",
+    "countOther": "{count} Leistungen"
   },
   "useCasesPage": {
     "notListed": "Ihre Fruchtfolge steht nicht auf der Liste",
@@ -1582,13 +1590,11 @@
     "allUseCases": "Alle Anwendungen",
     "notFound": "Diese Leistung gibt es nicht",
     "seeAll": "Alle Leistungen ansehen",
-    "oneFlight": "Ein Flug,",
-    "weeds": "Unkräuter,",
-    "zones": "Zonen",
     "buildGuide": "Stückliste und Bauanleitung lesen",
     "measuresNote": "Messwerte, die diese Leistung auf Ihren Schlägen erzeugt. Messungen, keine Versprechen.",
     "demoPrescriptionBody": "Diese Applikationskarte stammt direkt aus dem Demonstrationsflug. Orange markiert die Flächen, über denen das Gestänge öffnet; sauberer Bestand bleibt trocken.",
-    "notFoundBody": "Der Link ist möglicherweise veraltet. Alle {count} Leistungen stehen gesammelt auf einer Seite."
+    "notFoundBody": "Der Link ist möglicherweise veraltet. Alle {count} Leistungen stehen gesammelt auf einer Seite.",
+    "flightHeadline": "Ein Flug, {weeds} Unkräuter, {zones} Zonen"
   },
   "useCaseDetail": {
     "wrong": "Was tatsächlich schiefgeht",
@@ -1603,12 +1609,9 @@
   },
   "capabilities": {
     "title": "Leistungen",
-    "ofOffered": " von ",
     "readMore": "Was jede Leistung tut",
-    "every": "Alle",
     "days": "Tage",
     "lastFlown": "zuletzt geflogen",
-    "flights": "Flüge",
     "cadence": "Tage zwischen den Flügen",
     "enable": "Aktivieren",
     "pause": "Pausieren",
@@ -1637,7 +1640,12 @@
     "completedFlightsTitle": "Abgeschlossene Flüge",
     "completedFlightsNote": "Erfasste Einsätze, verknüpft mit den Leistungen des Betriebs",
     "flightPending": "Flug ausstehend",
-    "dueLabel": "Fällig am"
+    "dueLabel": "Fällig am",
+    "runningOfOffered": "{running} von {offered}",
+    "cadenceOne": "Täglich",
+    "cadenceOther": "Alle {count} Tage",
+    "flightsOne": "{count} Flug",
+    "flightsOther": "{count} Flüge"
   },
   "flights": {
     "scheduled": "geplant",
@@ -1673,7 +1681,6 @@
     "noteDetections": "Befunde aus allen geflogenen Einsätzen"
   },
   "detections": {
-    "open": "offen",
     "resolved": "Erledigt",
     "needsAction": "Braucht eine Entscheidung",
     "reopen": "Wieder öffnen",
@@ -1703,7 +1710,9 @@
     "totalOpen": "Offene Befunde gesamt",
     "totalOpenNote": "Aus allen Erkundungsflügen auf {farm}",
     "resolvedDismissed": "Erledigt / Verworfen",
-    "resolvedNote": "Abgeschlossene Befunde, dokumentiert für Pflanzenschutz- und IPS-Prüfungen"
+    "resolvedNote": "Abgeschlossene Befunde, dokumentiert für Pflanzenschutz- und IPS-Prüfungen",
+    "openCount": "{count} offen",
+    "resolvedCount": "{count} erledigt"
   },
   "herdingDemo": {
     "label": "Modelliertes Gelände, modellierte Tiere",
@@ -2220,8 +2229,9 @@
     "readingTriggered": "ausgelöst",
     "zoneDigestLabel": "Zonen-Hash",
     "manifestShaLabel": "SHA-256-Manifest",
-    "sensorsUnit": "Sensor(en)",
-    "tier": "Stufe {tier}"
+    "tier": "Stufe {tier}",
+    "sensorsOne": "{count} Sensor",
+    "sensorsOther": "{count} Sensoren"
   },
   "agronomyLab": {
     "chip": "Deterministische Pflanzenbau-Engine",
@@ -2264,7 +2274,6 @@
     "expiredTitle": "Rettungslink abgelaufen",
     "metaDesc": "Zeitlich begrenzte Wärmebild-Koordinaten zur Kitzrettung vor dem Mähen für Helfer am Boden.",
     "guestPass": "Kitzrettung-Helferpass",
-    "thermalPins": "Wärmebild-Markierung(en)",
     "mowingStarts": "Mahd-Zeitfenster startet:",
     "instructions": "Tippen Sie auf eine Markierung für die Fußgänger-Navigation und melden Sie jedes gerettete Kitz ab.",
     "walkToMap": "Fußweg-Karte",
@@ -2275,7 +2284,9 @@
     "unavailableHeading": "Kitzrettungs-Link nicht mehr verfügbar",
     "unavailableFallback": "Dieser zeitlich begrenzte Helfer-Link ist abgelaufen. Bitten Sie den Betrieb vor dem Mähen um einen neuen Link.",
     "reasonExpired": "Dieser Rettungslink ist nach dem Mahd-Zeitfenster abgelaufen. Bitten Sie den Betrieb um einen neuen Link.",
-    "reasonInvalid": "Dieser Rettungslink konnte nicht verifiziert werden. Prüfen Sie die vollständige URL oder bitten Sie den Betrieb um einen neuen Link."
+    "reasonInvalid": "Dieser Rettungslink konnte nicht verifiziert werden. Prüfen Sie die vollständige URL oder bitten Sie den Betrieb um einen neuen Link.",
+    "thermalPinsOne": "{count} Wärmebild-Markierung",
+    "thermalPinsOther": "{count} Wärmebild-Markierungen"
   },
   "twoFactorSetup": {
     "breadcrumb": "Zwei-Faktor-Authentifizierung",

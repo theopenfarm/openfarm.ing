@@ -26,7 +26,7 @@ const bySeverity = report
       label: `{t:fieldReport.sev_${level}}`,
       count: report.detections.filter(d => d.severity === level).length,
       area: Math.round(report.detections.filter(d => d.severity === level).reduce((sum, d) => sum + d.area_m2, 0)),
-    }))
+    })).map(row => ({ ...row, countText: strings.countText(row.count, copy.fieldReport.severityRowOne, copy.fieldReport.severityRowOther, { area: row.area }) }))
   : []
 
 const totalWeedArea = report ? Math.round(report.detections.reduce((sum, d) => sum + d.area_m2, 0)) : 0
@@ -161,7 +161,7 @@ const apiP1Text = strings.fillPlaceholders(copy.fieldReport.apiP1, { count: repo
         @foreach (bySeverity as row)
           <li class="flex gap-4 items-baseline justify-between px-4 py-3 bg-[var(--panel)] border border-[var(--line-soft)] rounded-[10px]">
             <span class="font-semibold text-[0.95rem]">{{ row.label }}</span>
-            <span class="text-[0.88rem] text-[var(--text-2)] telemetry">{{ row.count }} {t:home.detections}, {{ row.area }} m²</span>
+            <span class="text-[0.88rem] text-[var(--text-2)] telemetry">{{ row.countText }}</span>
           </li>
         @endforeach
       </ul>

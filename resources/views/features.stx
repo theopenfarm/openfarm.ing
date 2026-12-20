@@ -24,6 +24,7 @@ const groupsWithPhoto = groups.map((g, index) => ({
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
 const ledeText = strings.fillPlaceholders(copy.featuresPage.lede, { count: total })
+const capabilityCountText = (count: number): string => strings.countText(count, copy.featuresPage.countOne, copy.featuresPage.countOther)
 </script>
 
 @layout('layouts/site')
@@ -69,7 +70,7 @@ const ledeText = strings.fillPlaceholders(copy.featuresPage.lede, { count: total
           </div>
           <h2 class="mt-5 text-[1.6rem]">{{ group.label }}</h2>
           <p class="mt-2 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{{ group.blurb }}</p>
-          <p class="mt-4 text-[0.78rem] text-[var(--text-3)] telemetry">{{ group.items.length }} {t:featuresPage.countUnit}</p>
+          <p class="mt-4 text-[0.78rem] text-[var(--text-3)] telemetry">{{ capabilityCountText(group.items.length) }}</p>
         </div>
 
         <ul class="grid gap-4 sm:grid-cols-2 m-0 p-0 list-none">

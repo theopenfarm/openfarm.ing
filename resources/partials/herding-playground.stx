@@ -8,11 +8,11 @@
 // language the page renders in.
 const herdDeckPath = require('node:path')
 const herdDeckStrings = await import(herdDeckPath.join(process.cwd(), 'app/Support/translations.ts'))
-const herdDeckCopy = herdDeckStrings.pageTranslations().herdingPlayground
-const herdSentence = (key: string, name: string, value: string | number): string => herdDeckStrings.fillPlaceholders(herdDeckCopy[key], { [name]: value })
-const herdHeadroom = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.acousticHeadroom, 'headroom', { ceiling: run ? run.envelope.maxReceivedSplDb : '' })
-const herdRepro1 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.reproPara1, 'command')
-const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.reproPara2, 'link')
+const herdDeckCopy = herdDeckStrings.pageTranslations()
+const herdSentence = (text: string, name: string, value: string | number): string => herdDeckStrings.fillPlaceholders(text, { [name]: value })
+const herdHeadroom = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlayground.acousticHeadroom, 'headroom', { ceiling: run ? run.envelope.maxReceivedSplDb : '' })
+const herdRepro1 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlayground.reproPara1, 'command')
+const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlayground.reproPara2, 'link')
 </script>
 
 <div
@@ -90,7 +90,7 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.reproPara2, '
   <section class="mx-auto pb-6 pt-7 px-5 sm:pt-12 md:pt-16 max-w-[1280px]">
     <div class="flex flex-wrap gap-3 items-center">
       <span class="chip">{t:herdingPlayground.chipController}</span>
-      <span class="chip telemetry">{{ herdSentence('chipVerified', 'count', run.others.length) }}</span>
+      <span class="chip telemetry">{{ herdSentence(herdDeckCopy.herdingPlayground.chipVerified, 'count', run.others.length) }}</span>
       @if (run.tierSchGCompliant)
         <span class="chip herd-chip-ok">{t:herdingPlayground.chipCompliant}</span>
       @else
@@ -148,7 +148,7 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.reproPara2, '
   <nav class="mx-auto px-5 max-w-[1280px]" aria-label="{t:herdingPlayground.catalogAria}">
     <details class="herd-catalog" open>
       <summary class="herd-catalog-summary">
-        <span>{{ herdSentence('catalogTitle', 'count', run.others.length) }}</span>
+        <span>{{ herdSentence(herdDeckCopy.herdingPlayground.catalogTitle, 'count', run.others.length) }}</span>
         <span class="text-[0.78rem] text-[var(--text-3)] telemetry">{t:herdingPlayground.catalogActive} {{ run.world.name }}</span>
       </summary>
       <div class="flex flex-wrap gap-2 items-center justify-between mt-3">
@@ -570,9 +570,9 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.reproPara2, '
           @if (run.stragglers > 0)
             <p class="m-0 mt-1.5 text-[0.86rem]">
               @if (run.world.immobileCount && run.stragglers <= run.world.immobileCount)
-                {{ herdSentence('immobileNote', 'count', run.stragglers) }}
+                {{ herdSentence(herdDeckCopy.herdingPlayground.immobileNote, 'count', run.stragglers) }}
               @else
-                {{ herdSentence('stragglerNote', 'count', run.stragglers) }}
+                {{ herdSentence(herdDeckCopy.herdingPlayground.stragglerNote, 'count', run.stragglers) }}
               @endif
             </p>
           @endif
@@ -656,7 +656,7 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.reproPara2, '
         @if (run.timelineEntries && run.timelineEntries.length > 0)
           <details class="herd-timeline" open>
             <summary>
-              <span>{{ herdSentence('timelineTitle', 'count', run.timelineEntries.length) }}</span>
+              <span>{{ herdSentence(herdDeckCopy.herdingPlayground.timelineTitle, 'count', run.timelineEntries.length) }}</span>
               <span class="font-normal text-[0.74rem] text-[var(--text-3)]">{t:herdingPlayground.timelineHint}</span>
             </summary>
             <ul class="herd-timeline-events">
@@ -738,11 +738,11 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.reproPara2, '
 
           @if (run.healthFlags && run.healthFlags.length > 0)
             <div class="mt-5 pt-4 border-[var(--line-soft)] border-t">
-              <p class="mega-col-title">{{ herdSentence('vetScreeningTitle', 'count', run.healthFlags.length) }}</p>
+              <p class="mega-col-title">{{ herdSentence(herdDeckCopy.herdingPlayground.vetScreeningTitle, 'count', run.healthFlags.length) }}</p>
               <ul class="m-0 mt-2.5 p-0 space-y-2 list-none">
                 @foreach (run.healthFlags as flag)
                   <li class="p-3 text-[0.84rem] text-[var(--text-2)] bg-[var(--bg-2)] border border-[var(--line-soft)] rounded-[8px]">
-                    <strong class="text-[var(--text)]">{{ herdSentence('vetAnimal', 'id', flag.animalId) }}</strong> ({t:enums.healthFlagKind.{{ flag.kind }}}): {{ flag.note }}
+                    <strong class="text-[var(--text)]">{{ herdSentence(herdDeckCopy.herdingPlayground.vetAnimal, 'id', flag.animalId) }}</strong> ({t:enums.healthFlagKind.{{ flag.kind }}}): {{ flag.note }}
                   </li>
                 @endforeach
               </ul>
@@ -764,7 +764,7 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.reproPara2, '
                 <dt>
                   {{ reading.label }}
                   @if (reading.limit)
-                    <span class="herd-limit">{{ herdSentence('readingsLimit', 'limit', reading.limit) }}</span>
+                    <span class="herd-limit">{{ herdSentence(herdDeckCopy.herdingPlayground.readingsLimit, 'limit', reading.limit) }}</span>
                   @endif
                 </dt>
                 <dd class="telemetry @if (reading.breached) herd-breached @endif">{{ reading.value }}</dd>

@@ -1,6 +1,8 @@
 <script server>
 const nodePath = require('node:path')
 const kitz = await import(nodePath.join(process.cwd(), 'app/Support/wildlife/kitzrettung.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
 
 if (typeof setResponseHeader === 'function') {
   setResponseHeader('Cache-Control', 'private, no-store')
@@ -36,7 +38,7 @@ const ogCard = 'features/wildlife-rescue'
   @if (sessionData)
     <div class="flex flex-wrap gap-2 items-center">
       <span class="chip">{t:rescuePage.guestPass}</span>
-      <span class="chip telemetry">{{ sessionData.pins.length }} {t:rescuePage.thermalPins}</span>
+      <span class="chip telemetry">{{ strings.countText(sessionData.pins.length, copy.rescuePage.thermalPinsOne, copy.rescuePage.thermalPinsOther) }}</span>
     </div>
     <h1 class="mt-3 text-[1.9rem] sm:text-[2.3rem]">{{ sessionData.fieldName }}</h1>
     <p class="mt-2 text-[0.92rem] text-[var(--text-2)]">

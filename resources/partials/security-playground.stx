@@ -6,8 +6,8 @@
 // language the page renders in.
 const securityDeckPath = require('node:path')
 const securityDeckStrings = await import(securityDeckPath.join(process.cwd(), 'app/Support/translations.ts'))
-const securityDeckCopy = securityDeckStrings.pageTranslations().securityPlayground
-const securitySentence = (key: string, name: string, value: string | number): string => securityDeckStrings.fillPlaceholders(securityDeckCopy[key], { [name]: value })
+const securityDeckCopy = securityDeckStrings.pageTranslations()
+const securitySentence = (text: string, name: string, value: string | number): string => securityDeckStrings.fillPlaceholders(text, { [name]: value })
 </script>
 
 @if (run)
@@ -17,15 +17,15 @@ const securitySentence = (key: string, name: string, value: string | number): st
   <section class="mx-auto pb-6 pt-7 px-5 sm:pt-12 md:pt-16 max-w-[1280px]">
     <div class="flex flex-wrap gap-3 items-center">
       <span class="chip">{t:securityPlayground.chipEngine}</span>
-      <span class="chip telemetry">{{ securitySentence('chipScenarios', 'count', run.others.length) }}</span>
-      <span class="chip telemetry">{{ securitySentence('chipMode', 'mode', run.displayMode) }}</span>
+      <span class="chip telemetry">{{ securitySentence(securityDeckCopy.securityPlayground.chipScenarios, 'count', run.others.length) }}</span>
+      <span class="chip telemetry">{{ securitySentence(securityDeckCopy.securityPlayground.chipMode, 'mode', run.displayMode) }}</span>
       @if (run.customized)
         <span class="chip">{t:securityPlayground.chipOverride}</span>
       @endif
       @if (run.decision.suppressed)
         <span class="chip herd-chip-ok">{t:securityPlayground.chipSuppressed}</span>
       @else
-        <span class="chip herd-chip-warn">{{ securitySentence('tier', 'tier', run.decision.escalationTier) }} · {{ run.displayPlatform }}</span>
+        <span class="chip herd-chip-warn">{{ securitySentence(securityDeckCopy.securityPlayground.tier, 'tier', run.decision.escalationTier) }} · {{ run.displayPlatform }}</span>
       @endif
     </div>
 
@@ -158,10 +158,10 @@ const securitySentence = (key: string, name: string, value: string | number): st
           <dl class="mt-3 herd-envelope">
             <div><dt>{t:securityPlayground.dtThreat}</dt><dd class="telemetry">{{ run.displayThreat }}</dd></div>
             <div><dt>{t:securityPlayground.dtSeverity}</dt><dd class="telemetry">{{ run.displaySeverity }}</dd></div>
-            <div><dt>{t:securityPlayground.dtEscalation}</dt><dd class="telemetry">{{ securitySentence('tier', 'tier', run.decision.escalationTier) }}</dd></div>
+            <div><dt>{t:securityPlayground.dtEscalation}</dt><dd class="telemetry">{{ securitySentence(securityDeckCopy.securityPlayground.tier, 'tier', run.decision.escalationTier) }}</dd></div>
             <div><dt>{t:securityPlayground.dtConfidence}</dt><dd class="telemetry">{{ Math.round(run.decision.fusedConfidence * 100) }}%</dd></div>
             <div><dt>{t:securityPlayground.dtPlatform}</dt><dd class="telemetry">{{ run.displayPlatform }}</dd></div>
-            <div><dt>{t:securityPlayground.dtCorroborated}</dt><dd class="telemetry">{{ run.decision.corroboratingSensors }} {t:securityPlayground.sensorsUnit}</dd></div>
+            <div><dt>{t:securityPlayground.dtCorroborated}</dt><dd class="telemetry">{{ securityDeckStrings.countText(run.decision.corroboratingSensors, securityDeckCopy.securityPlayground.sensorsOne, securityDeckCopy.securityPlayground.sensorsOther) }}</dd></div>
           </dl>
           <p class="m-0 mt-3 text-[0.86rem] text-[var(--text-2)]">{{ run.decision.summary }}</p>
           <p class="m-0 mt-2 text-[0.8rem] text-[var(--text-3)]">{{ run.decision.platformReason }}</p>

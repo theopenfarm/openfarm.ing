@@ -205,10 +205,10 @@ describe('translations', () => {
         'dashboard.hectares',
         // "Endpoints" is the word Dutch uses for these too.
         'fieldReport.endpoints',
-        'featureDetail.zones',
-        // Dutch spells "open" exactly as English does; German has "offen" and
-        // is translated.
-        'detections.open',
+        // Dutch spells "open" and "sensor" exactly as English does; German
+        // has "offen" and "Sensor" and is translated.
+        'detections.openCount',
+        'securityPlayground.sensorsOne',
         // Alternate Open Graph locale codes naturally overlap across two of the three locales.
         'og.alt1',
         'og.alt2',

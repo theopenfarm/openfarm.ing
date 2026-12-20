@@ -75,6 +75,7 @@ const thermalVisual = feature && feature.slug === 'wildlife-rescue'
 const capabilitySchematic = feature && !report && !hasPlayground && !protectionVisual && !intruderVisual && !thermalVisual
   ? diagrams.renderCapabilityDiagram(feature.slug, strings.fillPlaceholders(copy.diagrams.schematicFor, { name: feature.name }), activeLocale)
   : ''
+const flightHeadlineText = report ? strings.fillPlaceholders(copy.featureDetail.flightHeadline, { weeds: report.detections.length, zones: report.zones.length }) : ''
 const detailMap = report
   ? fieldmap.renderFieldMap(report, { title: strings.fillPlaceholders(copy.fieldMap.fullMapTitle, { field: report.field, detections: report.detections.length, zones: report.zones.length }) })
   : ''
@@ -169,7 +170,7 @@ const detailSchemaJson = feature ? structuredData.capabilityStructuredData(featu
       <section class="py-14 bg-[var(--bg-2)] border-[var(--line)] border-y reveal">
         <div class="grid gap-10 lg:grid-cols-[1fr_1.1fr] lg:items-center mx-auto px-5 max-w-[1240px]">
           <div>
-            <h2 class="max-w-[20ch] text-[1.7rem] md:text-[2rem]">{t:featureDetail.oneFlight} {{ report.detections.length }} {t:featureDetail.weeds} {{ report.zones.length }} {t:featureDetail.zones}</h2>
+            <h2 class="max-w-[20ch] text-[1.7rem] md:text-[2rem]">{{ flightHeadlineText }}</h2>
             <p class="mt-4 max-w-[48ch] leading-relaxed text-[1rem] text-[var(--text-2)]">
               {t:featureDetail.demoPrescriptionBody}
             </p>
