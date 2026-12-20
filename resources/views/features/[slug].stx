@@ -4,6 +4,7 @@ const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.t
 const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
 const diagrams = await import(nodePath.join(process.cwd(), 'app/Support/diagrams.ts'))
 const herding = await import(nodePath.join(process.cwd(), 'app/Support/herding/playground.ts'))
+const structuredData = await import(nodePath.join(process.cwd(), 'app/Support/structured-data.ts'))
 
 // /features/<slug>. Strip anything outside [a-z0-9-] before lookup.
 const slug = String((typeof params === 'object' && params && params.slug) || '').replace(/[^a-z0-9-]/gi, '')
@@ -91,17 +92,7 @@ const siblings = feature
   ? (await catalog.displayFeatures()).filter(f => f.category === feature.category && f.slug !== feature.slug).slice(0, 4)
   : []
 
-const breadcrumbJson = feature
-  ? JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'BreadcrumbList',
-      'itemListElement': [
-        { '@type': 'ListItem', 'position': 1, 'name': 'Open Farming', 'item': 'https://openfarm.ing/{t:og.localePrefix}' },
-        { '@type': 'ListItem', 'position': 2, 'name': '{t:nav.capabilities}', 'item': 'https://openfarm.ing/{t:og.localePrefix}features' },
-        { '@type': 'ListItem', 'position': 3, 'name': feature.name, 'item': `https://openfarm.ing/{t:og.localePrefix}features/${feature.slug}` },
-      ],
-    }).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
-  : ''
+const detailSchemaJson = feature ? structuredData.capabilityStructuredData(feature, categoryLabel) : ''
 </script>
 
 @layout('layouts/site')
@@ -116,8 +107,8 @@ const breadcrumbJson = feature
   @elseif (intruderVisual)
     <link rel="preload" as="image" imagesrcset="/images/photos/perimeter-yard-dusk-720.webp 720w, /images/photos/perimeter-yard-dusk.webp 1344w" imagesizes="(min-width: 1280px) 1200px, 100vw" type="image/webp" fetchpriority="high">
   @endif
-  @if (breadcrumbJson)
-    <script type="application/ld+json">{!! breadcrumbJson !!}</script>
+  @if (detailSchemaJson)
+    <script type="application/ld+json">{!! detailSchemaJson !!}</script>
   @endif
 @endpush
 
