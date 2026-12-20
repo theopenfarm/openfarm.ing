@@ -12,9 +12,12 @@ import { openPrivateKeyPem, sealPrivateKeyPem } from './key-material'
 
 export interface CycloneDxComponent {
   type: 'library'
+  'bom-ref': string
   name: string
   version: string
   purl: string
+  /** The registry's integrity hash, as the lockfile pins it. */
+  hashes?: Array<{ alg: 'SHA-1' | 'SHA-256' | 'SHA-384' | 'SHA-512', content: string }>
 }
 
 export interface HoldingSbomDocument {
@@ -28,6 +31,106 @@ export interface HoldingSbomDocument {
   }
   components: CycloneDxComponent[]
   digestSha256: string
+}
+
+/** One `packages` entry of `bun.lock`: `[name@version, registry, metadata, integrity]`. */
+type LockedPackage = [string, string, { dependencies?: Record<string, string>, optionalDependencies?: Record<string, string>, peerDependencies?: Record<string, string> }?, string?]
+
+interface BunLockfile {
+  workspaces?: Record<string, { dependencies?: Record<string, string>, optionalDependencies?: Record<string, string> }>
+  packages?: Record<string, LockedPackage>
+}
+
+const INTEGRITY_ALGORITHMS = { sha1: 'SHA-1', sha256: 'SHA-256', sha384: 'SHA-384', sha512: 'SHA-512' } as const
+
+function purlFor(name: string, version: string): string {
+  // A scope is the purl namespace, its @ percent-encoded.
+  const path = name.startsWith('@') ? `%40${name.slice(1)}` : name
+  return `pkg:npm/${path}@${encodeURIComponent(version)}`
+}
+
+function componentFor(name: string, version: string, integrity?: string): CycloneDxComponent {
+  const purl = purlFor(name, version)
+  const component: CycloneDxComponent = { 'type': 'library', 'bom-ref': purl, name, version, purl }
+  const match = /^(sha1|sha256|sha384|sha512)-(.+)$/.exec(integrity ?? '')
+  if (match)
+    component.hashes = [{ alg: INTEGRITY_ALGORITHMS[match[1] as keyof typeof INTEGRITY_ALGORITHMS], content: Buffer.from(match[2]!, 'base64').toString('hex') }]
+  return component
+}
+
+/** The package names a lockfile key is made of: `a/@scope/b` is `a` then `@scope/b`. */
+function keySegments(key: string): string[] {
+  const parts = key.split('/')
+  const segments: string[] = []
+  for (let i = 0; i < parts.length; i++)
+    segments.push(parts[i]!.startsWith('@') ? `${parts[i]}/${parts[++i]}` : parts[i]!)
+  return segments
+}
+
+/**
+ * Where `dependency`, required by the package at `fromKey`, was installed.
+ *
+ * Bun hoists a package to its own name and nests a second version under the
+ * path of the package that needed it (`parent/dependency`), so the nearest
+ * nesting wins, as it does for Node's resolution through node_modules.
+ */
+function resolveLockKey(packages: Record<string, LockedPackage>, fromKey: string, dependency: string): string | null {
+  const segments = fromKey ? keySegments(fromKey) : []
+  for (let depth = segments.length; depth > 0; depth--) {
+    const nested = `${segments.slice(0, depth).join('/')}/${dependency}`
+    if (packages[nested])
+      return nested
+  }
+  return packages[dependency] ? dependency : null
+}
+
+/**
+ * Every package the application runs on, at the version installed.
+ *
+ * Read from `bun.lock`: the root's runtime dependencies and everything they
+ * pull in, with the registry's integrity hash. Development tooling is left
+ * out, since it does not ship. Null when there is no lockfile to read.
+ */
+function lockedRuntimeComponents(rootDir: string): CycloneDxComponent[] | null {
+  let lock: BunLockfile
+  try {
+    lock = Bun.JSONC.parse(readFileSync(join(rootDir, 'bun.lock'), 'utf8')) as BunLockfile
+  }
+  catch {
+    return null
+  }
+  const packages = lock.packages ?? {}
+  const root = lock.workspaces?.[''] ?? {}
+  const queue: Array<[string, string]> = Object.keys({ ...root.dependencies, ...root.optionalDependencies }).map(name => ['', name])
+  const visited = new Set<string>()
+  const components = new Map<string, CycloneDxComponent>()
+
+  while (queue.length > 0) {
+    const [fromKey, dependency] = queue.shift()!
+    const key = resolveLockKey(packages, fromKey, dependency)
+    if (!key || visited.has(key))
+      continue
+    visited.add(key)
+    const [spec, , meta, integrity] = packages[key]!
+    // `name@version`, where a scoped name has its own leading @.
+    const at = spec.lastIndexOf('@')
+    const name = spec.slice(0, at)
+    const version = spec.slice(at + 1)
+    const component = componentFor(name, version, integrity)
+    components.set(component['bom-ref'], component)
+    // Peers are installed alongside, so they ship too; an absent optional one simply does not resolve.
+    for (const next of Object.keys({ ...meta?.dependencies, ...meta?.optionalDependencies, ...meta?.peerDependencies }))
+      queue.push([key, next])
+  }
+
+  return [...components.values()].sort((a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version))
+}
+
+/** Without a lockfile: the declared runtime dependencies, at the version each range names. */
+function declaredComponents(dependencies: Record<string, string>): CycloneDxComponent[] {
+  return Object.keys(dependencies)
+    .sort()
+    .map(name => componentFor(name, String(dependencies[name] ?? '0.0.0').replace(/^[\^~>=<\s]+/, '') || '0.0.0'))
 }
 
 const MAX_SLSA_ARTIFACT_BYTES = 2 * 1024 * 1024 // 2 MiB
@@ -48,14 +151,7 @@ export function buildProjectCycloneDxSbom(rootDir = process.cwd()): HoldingSbomD
   }
   catch {}
 
-  const deps = pkg.dependencies ?? {}
-  const components: CycloneDxComponent[] = Object.keys(deps)
-    .sort()
-    .map((name) => {
-      const ver = String(deps[name] ?? '0.0.0').replace(/^[\^~>=<=\s]+/, '') || '0.0.0'
-      const purlName = name.startsWith('@') ? name.replace('@', '%40') : name
-      return { type: 'library', name, version: ver, purl: `pkg:npm/${purlName}@${encodeURIComponent(ver)}` }
-    })
+  const components = lockedRuntimeComponents(rootDir) ?? declaredComponents(pkg.dependencies ?? {})
 
   const digestSha256 = createHash('sha256').update(JSON.stringify(components)).digest('hex')
   const doc: HoldingSbomDocument = {
