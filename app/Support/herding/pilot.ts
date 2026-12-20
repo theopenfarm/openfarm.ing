@@ -78,6 +78,7 @@ import {
   sub,
   vec,
 } from './geometry'
+import * as dmath from './detmath'
 
 export type PilotPhase
   = | 'acclimate'
@@ -1021,7 +1022,7 @@ function mobRearAngularSpanRad(
     if (acrossM > maxHalfWidthM)
       maxHalfWidthM = acrossM
   }
-  return clamp(Math.atan2(maxHalfWidthM * 0.85, Math.max(standoffM, 20)), 0.14, 0.48)
+  return clamp(dmath.atan2(maxHalfWidthM * 0.85, Math.max(standoffM, 20)), 0.14, 0.48)
 }
 
 /**
@@ -1288,7 +1289,7 @@ function slantRangeM(tracks: Track[], drone: Vec, altitudeM: number, metresPerUn
   }
 
   return {
-    slantM: Math.hypot(bestGround * metresPerUnit, altitudeM),
+    slantM: dmath.hypot(bestGround * metresPerUnit, altitudeM),
     nearestIndex,
   }
 }
@@ -1304,7 +1305,7 @@ export function minObservationAltitudeM(
   maxAltitudeM: number,
 ): number {
   const halfFovRad = (clamp(horizontalFovDeg, 35, 110) * Math.PI) / 360
-  const reqSlant = (mobSpanM * 0.55) / Math.max(Math.tan(halfFovRad), 0.25)
+  const reqSlant = (mobSpanM * 0.55) / Math.max(dmath.tan(halfFovRad), 0.25)
   const reqAlt = Math.sqrt(Math.max(reqSlant * reqSlant - groundOffsetM * groundOffsetM, 0))
   return Number(clamp(reqAlt, 0, maxAltitudeM * 0.75).toFixed(1))
 }
@@ -1502,7 +1503,7 @@ export function upcomingCorridorBendDeg(corridor: Corridor, pos: Vec): number {
   if (length(v1) < 1e-6 || length(v2) < 1e-6)
     return 0
   const cos = clamp(dot(v1, v2), -1, 1)
-  const deg = (Math.acos(cos) * 180) / Math.PI
+  const deg = (dmath.acos(cos) * 180) / Math.PI
   return deg > 135 ? 0 : deg
 }
 
@@ -2607,7 +2608,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
         // of wasting seconds unwinding deadband.
         const useAntiWindup = smoothPaceEase && !tightClock && view.altitudeM <= envelope.minAltitudeM + 14 && tracks.length <= 80
         const minGeomMult = useAntiWindup
-          ? (view.altitudeM / Math.sin(MAX_ELEVATION_RAD)) / Math.max(memory.sessionMinStandoffM + windBonusM, 1)
+          ? (view.altitudeM / dmath.sin(MAX_ELEVATION_RAD)) / Math.max(memory.sessionMinStandoffM + windBonusM, 1)
           : 0
         const baseMult = Math.max(memory.standoffMultiple, Math.min(MAX_STANDOFF_MULTIPLE, minGeomMult))
         memory.standoffMultiple = Math.min(MAX_STANDOFF_MULTIPLE, baseMult + BACK_OFF_PER_SEC * excessGain * dt)
@@ -2647,13 +2648,13 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
     : windBonusM
   const effectiveBaseStandoffM = memory.sessionMinStandoffM + effectiveWindBonusM
   const targetSlantM = effectiveBaseStandoffM * memory.standoffMultiple
-  const minGroundForElevation = nextAltitudeM / Math.tan(MAX_ELEVATION_RAD)
+  const minGroundForElevation = nextAltitudeM / dmath.tan(MAX_ELEVATION_RAD)
   const groundM = Math.max(
     targetSlantM * MIN_GROUND_FRACTION,
     minGroundForElevation,
     Math.sqrt(Math.max(targetSlantM * targetSlantM - nextAltitudeM * nextAltitudeM, 0)),
   )
-  const trueSlantStandoffM = Math.hypot(groundM, nextAltitudeM)
+  const trueSlantStandoffM = dmath.hypot(groundM, nextAltitudeM)
   const standoffUnits = groundM / metresPerUnit
 
   // Compute nominal horizontal target and recognizable sheepdog maneuver.
@@ -2921,7 +2922,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
       ? detectGatePostLeak(animals, view.gate, view.gateWidthM ?? 20, heading, view.origin, confirmedImmobileSet, metresPerUnit)
       : 0
 
-    let quarterAngle = clamp(Math.sin(memory.pendulumPhase) * sweepAmp + wearBias + leadBalanceBias, -0.54, 0.54)
+    let quarterAngle = clamp(dmath.sin(memory.pendulumPhase) * sweepAmp + wearBias + leadBalanceBias, -0.54, 0.54)
 
     if (gatePostLeak !== 0) {
       // Step onto the leaking gate-post shoulder to funnel wings cleanly into the mouth.
@@ -3108,7 +3109,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   ) {
     const prevDir = normalise(memory.velocityMs)
     const desDir = normalise(desiredVelMs)
-    const angle = Math.acos(clamp(dot(prevDir, desDir), -1, 1))
+    const angle = dmath.acos(clamp(dot(prevDir, desDir), -1, 1))
     const maxTurn = 1.15 * dt
     if (angle > maxTurn) {
       const sign = cross(prevDir, desDir) >= 0 ? 1 : -1
@@ -3215,7 +3216,7 @@ export function command(view: PilotView, envelope: Envelope, memory: PilotMemory
   if (view.windMs && nearestAnimalPos) {
     const dx = nearestAnimalPos.x - moveTo.x
     const dy = nearestAnimalPos.y - moveTo.y
-    const gLen = Math.hypot(dx, dy)
+    const gLen = dmath.hypot(dx, dy)
     if (gLen > 1e-6) {
       const towardMs = (view.windMs.x * dx + view.windMs.y * dy) / gLen
       speakerWindOffsetDb = clamp(towardMs * 0.75, -3.5, 5.5) * 0.8

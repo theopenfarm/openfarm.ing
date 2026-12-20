@@ -22,6 +22,7 @@
 
 import type { Vec } from './geometry'
 import { clamp, cross, distance, dot, length, normalise, SpatialGrid, sub } from './geometry'
+import * as dmath from './detmath'
 
 export interface Track {
   /** Optional persistent track ID for per-animal stress memory. */
@@ -399,7 +400,7 @@ export function assessDistress(
 
     if (context.persistentStress && track.id != null) {
       const prev = context.persistentStress.get(track.id) ?? 0
-      const alpha = 1 - Math.exp(-dt / 12)
+      const alpha = 1 - dmath.exp(-dt / 12)
       context.persistentStress.set(track.id, prev * (1 - alpha) + score * alpha)
     }
 
@@ -491,7 +492,7 @@ export function smoothTurn(
   // Equivalent continuous-time decay when dt != 1.
   const effectiveAlpha = Math.abs(dt - 1) < 1e-6
     ? alpha
-    : 1 - (1 - clamp(alpha, 0.01, 0.99)) ** dt
+    : 1 - dmath.pow(1 - clamp(alpha, 0.01, 0.99), dt)
 
   if (length(from) < 1e-9 || length(to) < 1e-9)
     return previous * (1 - effectiveAlpha)
@@ -499,7 +500,7 @@ export function smoothTurn(
   const a = normalise(from)
   const b = normalise(to)
   const cos = clamp(dot(a, b), -1, 1)
-  const rateRadPerSec = Math.acos(cos) / dt
+  const rateRadPerSec = dmath.acos(cos) / dt
 
   return previous * (1 - effectiveAlpha) + rateRadPerSec * effectiveAlpha
 }
@@ -518,7 +519,7 @@ export function gateCrowdDensityPerM2(
 ): number {
   if (animals.length === 0 || metresPerUnit <= 0 || radiusM <= 0)
     return 0
-  const rUnitsSq = (radiusM / metresPerUnit) ** 2
+  const rUnitsSq = dmath.pow(radiusM / metresPerUnit, 2)
   let inside = 0
   for (let i = 0; i < animals.length; i++) {
     const a = animals[i]!

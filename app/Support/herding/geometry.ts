@@ -16,6 +16,8 @@
  * this feature cannot afford.
  */
 
+import * as dmath from './detmath'
+
 export interface Vec {
   x: number
   y: number
@@ -67,8 +69,8 @@ export function normalise(a: Vec): Vec {
 
 /** Rotate about the origin. Used to steer a mob around a hazard. */
 export function rotate(a: Vec, radians: number): Vec {
-  const cos = Math.cos(radians)
-  const sin = Math.sin(radians)
+  const cos = dmath.cos(radians)
+  const sin = dmath.sin(radians)
   return { x: a.x * cos - a.y * sin, y: a.x * sin + a.y * cos }
 }
 
@@ -342,8 +344,8 @@ export function groundShadowPosition(
   metresPerUnit: number,
 ): Vec {
   const safeElevation = clamp(sunElevationRad, 0.14, Math.PI / 2 - 0.01)
-  const shadowLengthM = Math.min(altitudeM / Math.tan(safeElevation), 220)
-  const shadowDir = vec(-Math.sin(sunAzimuthRad), Math.cos(sunAzimuthRad))
+  const shadowLengthM = Math.min(altitudeM / dmath.tan(safeElevation), 220)
+  const shadowDir = vec(-dmath.sin(sunAzimuthRad), dmath.cos(sunAzimuthRad))
   return add(drone, scale(shadowDir, shadowLengthM / Math.max(metresPerUnit, 1)))
 }
 

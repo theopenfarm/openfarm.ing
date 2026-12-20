@@ -41,6 +41,7 @@ import {
   vec,
 } from './geometry'
 import { command, freshMemory } from './pilot'
+import * as dmath from './detmath'
 
 export interface FleetMemory {
   driver: PilotMemory
@@ -369,7 +370,7 @@ export function commandFleet(
     }
     if (!relaxPincerForStray) {
       const toW = normalise(sub(safe, middle))
-      const ang = Math.acos(clamp(dot(driverDir, toW), -1, 1))
+      const ang = dmath.acos(clamp(dot(driverDir, toW), -1, 1))
       if (ang > MAX_PINCER_ANGLE_RAD) {
         const sign = cross(driverDir, toW) >= 0 ? 1 : -1
         const distUnits = Math.max(distance(safe, middle), (envelope.minStandoffM * memory.wingmanStandoffMultiple) / view.metresPerUnit)
@@ -509,8 +510,8 @@ export function commandFleet(
   }
 
   const finalWingDir = normalise(sub(wingmanPos, middle))
-  const finalAngleDeg = Number(((Math.acos(clamp(dot(driverDir, finalWingDir), -1, 1)) * 180) / Math.PI).toFixed(1))
-  const sep3dM = Number(Math.hypot(
+  const finalAngleDeg = Number(((dmath.acos(clamp(dot(driverDir, finalWingDir), -1, 1)) * 180) / Math.PI).toFixed(1))
+  const sep3dM = Number(dmath.hypot(
     distance(driverCmd.moveTo, wingmanPos) * view.metresPerUnit,
     driverCmd.altitudeM - nextWingmanAltM,
   ).toFixed(1))

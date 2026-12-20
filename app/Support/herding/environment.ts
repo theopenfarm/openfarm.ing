@@ -20,6 +20,7 @@
 
 import type { Ring, Vec } from './geometry'
 import { clamp, distance, dot, length, normalise, ringCentroid, sub, vec } from './geometry'
+import * as dmath from './detmath'
 
 /** A smooth 2D topographic feature (positive = hill/ridge, negative = gully/creek). */
 export interface TerrainFeature {
@@ -135,7 +136,7 @@ export function elevationAtM(
     const origin = ringCentroid(fromBlock)
     const axis = normalise(sub(ringCentroid(toBlock), origin))
     const alongM = dot(sub(pos, origin), axis) * metresPerUnit
-    elev += alongM * Math.tan((clamp(uniformSlopeDeg, -25, 25) * Math.PI) / 180)
+    elev += alongM * dmath.tan((clamp(uniformSlopeDeg, -25, 25) * Math.PI) / 180)
   }
 
   if (features && features.length > 0) {
@@ -144,7 +145,7 @@ export function elevationAtM(
       const dM = distance(pos, f.center) * metresPerUnit
       const u = dM / rM
       if (u < 4.5)
-        elev += f.heightM * Math.exp(-0.5 * u * u)
+        elev += f.heightM * dmath.exp(-0.5 * u * u)
     }
   }
 
@@ -170,7 +171,7 @@ export function terrainDownhillGradeAt(
 
   if (uniformSlopeDeg && Math.abs(uniformSlopeDeg) > 0.1 && fromBlock && toBlock) {
     const axis = normalise(sub(ringCentroid(toBlock), ringCentroid(fromBlock)))
-    const grade = Math.tan((clamp(uniformSlopeDeg, -25, 25) * Math.PI) / 180)
+    const grade = dmath.tan((clamp(uniformSlopeDeg, -25, 25) * Math.PI) / 180)
     // Positive uniformSlopeDeg = uphill along axis -> downhill points along -axis.
     gx -= axis.x * grade
     gy -= axis.y * grade
@@ -184,7 +185,7 @@ export function terrainDownhillGradeAt(
       const d2 = dxM * dxM + dyM * dyM
       const invR2 = 1 / (rM * rM)
       if (d2 * invR2 < 20) {
-        const expTerm = Math.exp(-0.5 * d2 * invR2)
+        const expTerm = dmath.exp(-0.5 * d2 * invR2)
         // d(elev)/dx = -heightM * (dxM / rM^2) * exp(...)
         // downhill = -grad(elev) = +heightM * (dxM / rM^2) * exp(...)
         const coeff = f.heightM * invR2 * expTerm
@@ -195,7 +196,7 @@ export function terrainDownhillGradeAt(
   }
 
   // Cap extreme synthetic grades at +-0.45 (~24 deg) for numerical stability.
-  const mag = Math.hypot(gx, gy)
+  const mag = dmath.hypot(gx, gy)
   if (mag > 0.45) {
     const s = 0.45 / mag
     return vec(gx * s, gy * s)

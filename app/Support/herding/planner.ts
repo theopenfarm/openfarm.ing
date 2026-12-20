@@ -37,6 +37,7 @@ import {
   sub,
   vec,
 } from './geometry'
+import * as dmath from './detmath'
 
 export interface Corridor {
   /** The route, in normalised field space. */
@@ -401,7 +402,7 @@ export function corridorMetrics(
       const d1 = normalise(sub(a, prev))
       const d2 = normalise(sub(b, a))
       if ((d1.x !== 0 || d1.y !== 0) && (d2.x !== 0 || d2.y !== 0)) {
-        const turnDeg = (Math.acos(clamp(dot(d1, d2), -1, 1)) * 180) / Math.PI
+        const turnDeg = (dmath.acos(clamp(dot(d1, d2), -1, 1)) * 180) / Math.PI
         if (turnDeg > maxTurnDeg)
           maxTurnDeg = turnDeg
       }
@@ -576,7 +577,7 @@ export function planChainedCorridor(
     const fromC = ringCentroid(blocks[i]!)
     const toC = ringCentroid(blocks[i + 1]!)
     const legVec = sub(toC, fromC)
-    const legLen = Math.hypot(legVec.x, legVec.y)
+    const legLen = dmath.hypot(legVec.x, legVec.y)
     if (legLen > 0.05) {
       const gate = gates[i]!
       const proj = ((gate.x - fromC.x) * legVec.x + (gate.y - fromC.y) * legVec.y) / (legLen * legLen)

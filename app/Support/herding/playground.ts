@@ -56,6 +56,7 @@ import { createSim, formationLabel, pickRandomFormation, RANDOM_FORMATIONS, step
 import { buildWelfareReport, createTelemetry, updateTelemetry } from './welfare-report'
 import { precomputedRunsDir, readPrecomputedRun, writePrecomputedRun } from './precomputed-runs'
 import { formatFixed, formatNumber } from '../translations'
+import * as dmath from './detmath'
 
 export interface Reading {
   label: string
@@ -822,7 +823,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     ?? (customSeed != null ? pickRandomFormation(customSeed) : defaultFormation)
 
   const baseSpecies: LivestockSpecies = baseWorld.species ?? 'cattle'
-  const baseWindMag = baseWorld.windMs ? Number(Math.hypot(baseWorld.windMs.x, baseWorld.windMs.y).toFixed(1)) : 0
+  const baseWindMag = baseWorld.windMs ? Number(dmath.hypot(baseWorld.windMs.x, baseWorld.windMs.y).toFixed(1)) : 0
   const baseSlope = Number((baseWorld.terrainSlopeDeg ?? 0).toFixed(1))
   const baseSkittishPct = Math.round((baseWorld.skittish ?? 0) * 100)
   const baseFleet = Boolean(baseWorld.fleet)
@@ -1093,7 +1094,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   const frameSnapshots: PlaygroundFrame[] = sampled.map((frame) => {
     const frameArrived = frame.animals.filter(a => pointInRing(vec(a.x, a.y), world.toBlock)).length
     const sepM = frame.wingman
-      ? Math.hypot(
+      ? dmath.hypot(
           (frame.drone.x - frame.wingman.x) * world.metresPerUnit,
           (frame.drone.y - frame.wingman.y) * world.metresPerUnit,
           frame.altitudeM - (frame.wingmanAltitudeM ?? frame.altitudeM),

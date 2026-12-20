@@ -32,6 +32,7 @@ import type { HerdingLocale } from './i18n'
 import { clamp, ringCentroid } from './geometry'
 import { formatFixed } from '../translations'
 import { localizedHazardLabel, localizedMapStrings, localizedTraceStrings } from './i18n'
+import * as dmath from './detmath'
 
 export const DEFAULT_MAP_DURATION_S = 24
 export const MAP_HOLD_FRAMES = 2
@@ -344,12 +345,12 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
       const d = frame.drone
       const w = frame.wingman ?? d
       const rCone = Math.min(0.16, Math.max(0.08, (frame.standoffM * 1.15) / scaleM))
-      const a1 = Math.atan2(d.y - m.y, d.x - m.x)
-      const a2 = Math.atan2(w.y - m.y, w.x - m.x)
-      const x1 = m.x + Math.cos(a1) * rCone
-      const y1 = m.y + Math.sin(a1) * rCone
-      const x2 = m.x + Math.cos(a2) * rCone
-      const y2 = m.y + Math.sin(a2) * rCone
+      const a1 = dmath.atan2(d.y - m.y, d.x - m.x)
+      const a2 = dmath.atan2(w.y - m.y, w.x - m.x)
+      const x1 = m.x + dmath.cos(a1) * rCone
+      const y1 = m.y + dmath.sin(a1) * rCone
+      const x2 = m.x + dmath.cos(a2) * rCone
+      const y2 = m.y + dmath.sin(a2) * rCone
       const crossZ = (d.x - m.x) * (w.y - m.y) - (d.y - m.y) * (w.x - m.x)
       const sweep = crossZ >= 0 ? 1 : 0
       return `M${n(m.x)} ${n(m.y)}L${n(x1)} ${n(y1)}A${n(rCone)} ${n(rCone)} 0 0 ${sweep} ${n(x2)} ${n(y2)}Z`
@@ -449,8 +450,8 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   )
 
   // Optional wind vector indicator in the upper-right corner.
-  if (world.windMs && Math.hypot(world.windMs.x, world.windMs.y) > 0.5) {
-    const mag = Math.hypot(world.windMs.x, world.windMs.y)
+  if (world.windMs && dmath.hypot(world.windMs.x, world.windMs.y) > 0.5) {
+    const mag = dmath.hypot(world.windMs.x, world.windMs.y)
     const dx = (world.windMs.x / mag) * 0.045
     const dy = (world.windMs.y / mag) * 0.045
     parts.push(

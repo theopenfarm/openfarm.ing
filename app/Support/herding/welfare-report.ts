@@ -11,6 +11,7 @@
 import type { Vec } from './geometry'
 import type { SimOutcome, SimState } from './sim'
 import { clamp, pointInRing } from './geometry'
+import * as dmath from './detmath'
 
 export interface HealthFlag {
   animalId: number
@@ -109,7 +110,7 @@ export function updateTelemetry(
     const entry = map.get(a.id)
     if (!entry)
       continue
-    const spd = Math.hypot(a.vx, a.vy) * toMs
+    const spd = dmath.hypot(a.vx, a.vy) * toMs
     entry.speedSum += spd
     entry.samples++
     if (spd < 0.15)
@@ -243,7 +244,7 @@ export function buildWelfareReport(
   // downwind acoustic carry + airspeed drag impose an irreducible physical noise
   // floor. Credit that floor only when the flight stayed strictly within the
   // acoustic ceiling with zero ease-offs.
-  const windSpeedMs = state.world.windMs ? Math.hypot(state.world.windMs.x, state.world.windMs.y) : 0
+  const windSpeedMs = state.world.windMs ? dmath.hypot(state.world.windMs.x, state.world.windMs.y) : 0
   const windQuietCreditDb = (windSpeedMs > 2 && outcome.peakReceivedSplDb <= env.maxReceivedSplDb && outcome.easeOffs === 0)
     ? clamp((windSpeedMs - 2.0) * 0.35, 0, 2.5) + clamp(windSpeedMs * 0.45, 0, 3.0)
     : 0

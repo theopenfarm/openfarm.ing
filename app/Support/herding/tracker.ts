@@ -20,6 +20,7 @@ import type { Track } from './distress'
 import type { Vec } from './geometry'
 import { smoothTurn } from './distress'
 import { add, clamp, distance, scale, sub } from './geometry'
+import * as dmath from './detmath'
 
 export interface TrackFilterConfig {
   /** Alpha-beta position gain (0..1). Lower = smoother against detector jitter. */
@@ -96,15 +97,15 @@ export class TrackFilter {
     // detectors match the exact physical smoothing time constant of 1 Hz.
     const effAlpha = Math.abs(dt - 1) < 1e-6
       ? this.alpha
-      : clamp(1 - (1 - this.alpha) ** dt, 0.04, 1.0)
+      : clamp(1 - dmath.pow(1 - this.alpha, dt), 0.04, 1.0)
     const effBeta = Math.abs(dt - 1) < 1e-6
       ? this.beta
-      : clamp(1 - (1 - this.beta) ** dt, 0.015, 0.9)
+      : clamp(1 - dmath.pow(1 - this.beta, dt), 0.015, 0.9)
 
-    const coastDecay = 0.80 ** dt
-    const jumpDecay = 0.82 ** dt
-    const idleTurnDecay = 0.75 ** dt
-    const sigmaAlpha = 1 - Math.exp(-dt / 4.5)
+    const coastDecay = dmath.pow(0.80, dt)
+    const jumpDecay = dmath.pow(0.82, dt)
+    const idleTurnDecay = dmath.pow(0.75, dt)
+    const sigmaAlpha = 1 - dmath.exp(-dt / 4.5)
 
     for (let i = 0; i < rawTracks.length; i++) {
       const raw = rawTracks[i]!
@@ -171,7 +172,7 @@ export class TrackFilter {
       existing.velocity = nextVel
       // Only update turn-rate when smoothed speed is well above noise floor
       // (~0.48 m/s); below that, heading vectors are dominated by detector jitter.
-      const smoothedSpeedMs = (Math.hypot(nextVel.x, nextVel.y) * metresPerUnit) / dt
+      const smoothedSpeedMs = (dmath.hypot(nextVel.x, nextVel.y) * metresPerUnit) / dt
       existing.turnRate = smoothedSpeedMs >= 0.48
         ? smoothTurn(existing.turnRate, prevVel, nextVel, 0.20, dt)
         : existing.turnRate * idleTurnDecay

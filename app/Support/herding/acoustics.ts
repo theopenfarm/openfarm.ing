@@ -21,6 +21,7 @@
 import type { LivestockSpecies } from './envelope'
 import type { Vec } from './geometry'
 import { clamp, dot, length, normalise, sub } from './geometry'
+import * as dmath from './detmath'
 
 export type GroundSurface = 'grass' | 'soil' | 'concrete'
 
@@ -87,7 +88,7 @@ export function sourceRotorSplDb(
   const airspeedMs = length(airVel)
 
   const climbPenalty = state.verticalVelMs > 0
-    ? airframe.climbGainDb * Math.log(1 + state.verticalVelMs / 0.85)
+    ? airframe.climbGainDb * dmath.log(1 + state.verticalVelMs / 0.85)
     : 0
 
   const descentRate = Math.max(0, -state.verticalVelMs)
@@ -119,9 +120,9 @@ export function receivedSplFromSourceDb(
   const dy = animal.y - drone.y
   const groundUnits = Math.sqrt(dx * dx + dy * dy)
   const groundM = groundUnits * metresPerUnit
-  const slantM = Math.max(Math.hypot(groundM, altitudeM), 1)
+  const slantM = Math.max(dmath.hypot(groundM, altitudeM), 1)
 
-  const spreadingLoss = 20 * Math.log10(slantM) + 0.012 * slantM
+  const spreadingLoss = 20 * dmath.log10(slantM) + 0.012 * slantM
   const surfaceOffsetDb = surface === 'concrete' ? 2.0 : surface === 'soil' ? 0.5 : 0
 
   let windPropagationDb = 0
@@ -137,7 +138,7 @@ export function receivedSplFromSourceDb(
     return rotorRx > 20 ? rotorRx : 20
 
   const speakerRx = speakerSpl1mDb - spreadingLoss + windPropagationDb * 0.8 + surfaceOffsetDb * 0.5
-  const combined = 10 * Math.log10(10 ** (rotorRx / 10) + 10 ** (speakerRx / 10))
+  const combined = 10 * dmath.log10(dmath.pow(10, rotorRx / 10) + dmath.pow(10, speakerRx / 10))
   return combined > 20 ? combined : 20
 }
 
@@ -167,7 +168,7 @@ export function receivedSplDb(
 
 /** Zero-allocation energetic decibel sum of two simultaneous acoustic sources. */
 export function combineTwoSplDb(aDb: number, bDb: number): number {
-  const sum = 10 * Math.log10(10 ** (aDb / 10) + 10 ** (bDb / 10))
+  const sum = 10 * dmath.log10(dmath.pow(10, aDb / 10) + dmath.pow(10, bDb / 10))
   return Number((sum > 20 ? sum : 20).toFixed(1))
 }
 
@@ -181,7 +182,7 @@ export function combineTwoSplDb(aDb: number, bDb: number): number {
 export function directivityAdjustmentDb(groundDistM: number, altitudeM: number): number {
   const safeGround = Math.max(groundDistM, 0.5)
   const safeAlt = Math.max(altitudeM, 0)
-  const elevDeg = (Math.atan2(safeAlt, safeGround) * 180) / Math.PI
+  const elevDeg = (dmath.atan2(safeAlt, safeGround) * 180) / Math.PI
   if (elevDeg <= 55)
     return 0
   return Number(clamp(((elevDeg - 55) / 35) * 3.5, 0, 3.5).toFixed(2))
@@ -219,8 +220,8 @@ export function combineSplDb(levelsDb: number[]): number {
     return 20
   let linear = 0
   for (const db of levelsDb)
-    linear += 10 ** (db / 10)
-  return Number((10 * Math.log10(Math.max(linear, 1e-6))).toFixed(1))
+    linear += dmath.pow(10, db / 10)
+  return Number((10 * dmath.log10(Math.max(linear, 1e-6))).toFixed(1))
 }
 
 /**
@@ -241,13 +242,13 @@ export function distanceCompensatedSpeakerSplDb(
     return 0
 
   // Maximum speaker contribution that keeps energetic sum <= safeCeiling.
-  const maxSpeakerLinear = Math.max(0, 10 ** (safeCeiling / 10) - 10 ** (currentRotorRxDb / 10))
+  const maxSpeakerLinear = Math.max(0, dmath.pow(10, safeCeiling / 10) - dmath.pow(10, currentRotorRxDb / 10))
   if (maxSpeakerLinear <= 0)
     return 0
 
-  const maxSpeakerRxDb = 10 * Math.log10(maxSpeakerLinear)
+  const maxSpeakerRxDb = 10 * dmath.log10(maxSpeakerLinear)
   const desiredRxDb = Math.min(targetReceivedDb, maxSpeakerRxDb)
-  const spreadingLoss = 20 * Math.log10(safeSlant) + 0.012 * safeSlant
+  const spreadingLoss = 20 * dmath.log10(safeSlant) + 0.012 * safeSlant
   const safeProp = Number.isFinite(propagationOffsetDb) ? propagationOffsetDb : 0
   const required1mDb = desiredRxDb + spreadingLoss - safeProp
   // Mute (0) rather than clamping upward to 62 dB(A) whenever required speaker drive falls below hardware minimum.
@@ -272,7 +273,7 @@ export function maxQuietClimbRateMs(
   windMs?: Vec,
 ): number {
   const safeSlant = Math.max(slantM, 1)
-  const spreadingLoss = 20 * Math.log10(safeSlant) + 0.012 * safeSlant
+  const spreadingLoss = 20 * dmath.log10(safeSlant) + 0.012 * safeSlant
   const windProp = clamp(windTowardAnimalMs * 0.75, -3.5, 5.5)
   const hoverRx = sourceRotorSplDb(
     { horizontalVelMs, verticalVelMs: 0, accelMs2, windMs },
@@ -284,7 +285,7 @@ export function maxQuietClimbRateMs(
   if (headroomDb <= 0.4)
     return floorClimb
 
-  const allowedVz = 0.85 * (Math.exp(headroomDb / airframe.climbGainDb) - 1)
+  const allowedVz = 0.85 * (dmath.exp(headroomDb / airframe.climbGainDb) - 1)
   return clamp(allowedVz, floorClimb, ceilingClimbMs)
 }
 
@@ -314,7 +315,7 @@ export function windAcousticStandoffBonusM(drone: Vec, mob: Vec, windMs?: Vec): 
 export function windAtAltitudeMs(wind10mMs: Vec | undefined, altitudeM: number): Vec {
   if (!wind10mMs)
     return { x: 0, y: 0 }
-  const factor = (Math.max(altitudeM, 3) / 10) ** 0.18
+  const factor = dmath.pow(Math.max(altitudeM, 3) / 10, 0.18)
   return {
     x: wind10mMs.x * factor,
     y: wind10mMs.y * factor,
@@ -340,7 +341,7 @@ export function maxShearSafeAltitudeM(
     return minAltitudeM
 
   // Solve baseSpeed * (z / 10)^0.18 = maxWindMs -> z = 10 * (maxWindMs / baseSpeed)^(1 / 0.18).
-  const limitZ = 10 * (maxWindMs / baseSpeed) ** (1 / 0.18)
+  const limitZ = 10 * dmath.pow(maxWindMs / baseSpeed, 1 / 0.18)
   return Number(clamp(limitZ, minAltitudeM, maxAltitudeM).toFixed(1))
 }
 

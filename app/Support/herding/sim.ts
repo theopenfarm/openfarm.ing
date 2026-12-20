@@ -68,6 +68,7 @@ import { LAUNCH_STANDOFF_MULTIPLE, launchPosition, planChainedCorridor, planCorr
 import { FlightRecorder } from './recorder'
 import { TrackFilter } from './tracker'
 import { buildWelfareReport, createTelemetry, updateTelemetry } from './welfare-report'
+import * as dmath from './detmath'
 
 export interface Hazard {
   ring: Ring
@@ -442,7 +443,7 @@ function placeFormationPositions(world: World, formation: AnimalFormation, count
       out.push(sampleSafe(() => {
         const angle = random() * Math.PI * 2
         const r = Math.sqrt(random()) * knotRadius
-        return vec(center.x + Math.cos(angle) * r, center.y + Math.sin(angle) * r)
+        return vec(center.x + dmath.cos(angle) * r, center.y + dmath.sin(angle) * r)
       }))
     }
     return out
@@ -470,7 +471,7 @@ function placeFormationPositions(world: World, formation: AnimalFormation, count
       out.push(sampleSafe(() => {
         const angle = random() * Math.PI * 2
         const r = Math.sqrt(random()) * pocketRadius
-        return vec(center.x + Math.cos(angle) * r, center.y + Math.sin(angle) * r)
+        return vec(center.x + dmath.cos(angle) * r, center.y + dmath.sin(angle) * r)
       }))
     }
     return out
@@ -517,7 +518,7 @@ function placeFormationPositions(world: World, formation: AnimalFormation, count
       out.push(sampleSafe(() => {
         const angle = random() * Math.PI * 2
         const r = Math.sqrt(random()) * rMax
-        return vec(center.x + Math.cos(angle) * r, center.y + Math.sin(angle) * r)
+        return vec(center.x + dmath.cos(angle) * r, center.y + dmath.sin(angle) * r)
       }))
     }
     return out
@@ -569,7 +570,7 @@ function scatter(world: World): Animal[] {
       for (let attempt = 0; attempt < 60 && !placed; attempt++) {
         const angle = random() * Math.PI * 2
         const spreadR = Math.sqrt(random()) * radius
-        const candidate = vec(middle.x + Math.cos(angle) * spreadR, middle.y + Math.sin(angle) * spreadR)
+        const candidate = vec(middle.x + dmath.cos(angle) * spreadR, middle.y + dmath.sin(angle) * spreadR)
 
         if (pointInRing(candidate, world.fromBlock))
           placed = candidate
@@ -618,8 +619,8 @@ function scatter(world: World): Animal[] {
       for (let i = 0; i < pocket.count && cursor < animals.length - juvenileCount; i++, cursor++) {
         const angle = (i / Math.max(pocket.count, 1)) * Math.PI * 2
         const r = (i === 0 ? 0 : 4 + (i % 3) * 2.5) / world.metresPerUnit
-        const px = pocket.center.x + Math.cos(angle) * r
-        const py = pocket.center.y + Math.sin(angle) * r
+        const px = pocket.center.x + dmath.cos(angle) * r
+        const py = pocket.center.y + dmath.sin(angle) * r
         if (pointInRing(vec(px, py), world.fromBlock)) {
           animals[cursor]!.x = px
           animals[cursor]!.y = py
@@ -712,7 +713,7 @@ export function createSim(world: World): SimState {
         nearest = Math.min(nearest, distance(toVec(a), pos) * world.metresPerUnit)
       return nearest
     }
-    if (Math.hypot(minGroundM(drone), memory.altitudeM) < envelope.minStandoffM + 8) {
+    if (dmath.hypot(minGroundM(drone), memory.altitudeM) < envelope.minStandoffM + 8) {
       const candidates = [
         drone,
         clampToField(vec(0.04, 0.06)),
@@ -731,9 +732,9 @@ export function createSim(world: World): SimState {
         }
       }
       drone = best
-      const slantNow = Math.hypot(bestGap, memory.altitudeM)
+      const slantNow = dmath.hypot(bestGap, memory.altitudeM)
       if (slantNow < envelope.minStandoffM + 8) {
-        const neededAlt = Math.sqrt(Math.max(0, (envelope.minStandoffM + 10) ** 2 - bestGap ** 2))
+        const neededAlt = Math.sqrt(Math.max(0, dmath.pow(envelope.minStandoffM + 10, 2) - dmath.pow(bestGap, 2)))
         memory.altitudeM = clamp(Math.max(memory.altitudeM, neededAlt), envelope.minAltitudeM, Math.min(shearCap, envelope.maxAltitudeM))
       }
     }
@@ -763,7 +764,7 @@ export function createSim(world: World): SimState {
   const nearestGroundM = animals.length === 0
     ? 0
     : Math.min(...animals.map(a => distance(toVec(a), drone))) * world.metresPerUnit
-  const initialClosestM = Math.hypot(nearestGroundM, launchAltitudeM)
+  const initialClosestM = dmath.hypot(nearestGroundM, launchAltitudeM)
   const initialSplDb = receivedSplDb(
     drone,
     launchAltitudeM,
@@ -994,7 +995,7 @@ function accelerate(
     const distSq = dx * dx + dy * dy
     if (distSq >= companyUnitsSq)
       return
-    const distUnits = Math.hypot(dx, dy)
+    const distUnits = dmath.hypot(dx, dy)
     const gap = distUnits * scale2
 
     if (gap < PERSONAL_SPACE_M && distUnits > 1e-6) {
@@ -1034,7 +1035,7 @@ function accelerate(
 
   // Aircraft geometric, acoustic, looming, and shadow pressure.
   const groundGap = distance(here, drone) * scale2
-  const droneGap = Math.hypot(groundGap, altitudeM)
+  const droneGap = dmath.hypot(groundGap, altitudeM)
 
   const windNow = ctx.activeWindMs ?? world.windMs
   const driverSplDb = receivedSplFromSourceDb(
@@ -1087,7 +1088,7 @@ function accelerate(
   const intrusion = clamp(1 - droneGap / effectiveZone, 0, 1)
 
   // Footing slip-stress: pushing animals quickly on muddy or icy footing raises anxiety.
-  const animalSpeedNowMs = Math.hypot(animal.vx, animal.vy) * (scale2 / TICK_SECONDS)
+  const animalSpeedNowMs = dmath.hypot(animal.vx, animal.vy) * (scale2 / TICK_SECONDS)
   const slipArousal = (world.footing === 'muddy' || world.footing === 'icy') && animalSpeedNowMs > (world.footing === 'icy' ? 0.7 : 0.95)
     ? clamp((animalSpeedNowMs - 0.7) * 0.12, 0, 0.16)
     : 0
@@ -1170,7 +1171,7 @@ function accelerate(
   // External startle (e.g. tractor backfire / gate bang) causes sudden scatter burst.
   if (externalStartle) {
     const burstAngle = random() * Math.PI * 2
-    steer = add(steer, scale(vec(Math.cos(burstAngle), Math.sin(burstAngle)), 0.90))
+    steer = add(steer, scale(vec(dmath.cos(burstAngle), dmath.sin(burstAngle)), 0.90))
   }
 
   // Flocking cohesion (species-modulated: goats bunch less, sheep bunch strongly).
@@ -1452,7 +1453,7 @@ export function step(state: SimState): SimState {
   const verticalVelMs = (altitudeM - prevDriverAlt) / TICK_SECONDS
   const droneAccelMs2 = swapped
     ? 0
-    : Math.hypot(
+    : dmath.hypot(
         length(sub(droneVelMs, state.droneVelMs)) / TICK_SECONDS,
         (verticalVelMs - state.verticalVelMs) / TICK_SECONDS,
       )
@@ -1509,7 +1510,7 @@ export function step(state: SimState): SimState {
     speakerSpl1mDb: speaker.active ? speaker.spl1mDb : 0,
     speakerCueCount: state.memory.speakerCueCount,
     slopeAxis: hasUniformSlope ? normalise(sub(ringCentroid(world.toBlock), ringCentroid(world.fromBlock))) : vec(0, 0),
-    slopeForceScale: hasUniformSlope ? -Math.sin((clamp(world.terrainSlopeDeg!, -20, 20) * Math.PI) / 180) * 0.22 : 0,
+    slopeForceScale: hasUniformSlope ? -dmath.sin((clamp(world.terrainSlopeDeg!, -20, 20) * Math.PI) / 180) * 0.22 : 0,
     activeWindMs: tickWindMs,
   }
   const effectiveDamping = world.footing === 'muddy' || world.footing === 'icy'
