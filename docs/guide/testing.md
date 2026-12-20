@@ -10,11 +10,18 @@
 |---|---|
 | `tests/unit/catalog.test.ts` | Content modules, bidirectional cross-references, translation parity, and the demonstration field figures |
 | `tests/unit/catalog-persistence.test.ts` | `catalog:sync` idempotency, ownership guards, and orthomosaic preservation |
+| `tests/unit/catalog-sync.test.ts` | `catalog:sync --dry-run` writes nothing, and a rerun replaces the demo flight's children with foreign keys intact |
+| `tests/unit/capability-scopes.test.ts` | Field overrides inheriting holding approval, kept cadence on pause, archived fields refused, and cancellation deferral |
+| `tests/unit/declared-indexes.test.ts` | Every index on an app table is declared by its model, so a generated table rebuild keeps it |
+| `tests/unit/demo-request-emails.test.ts` | Migration 187 normalising legacy mixed-case visit booking addresses |
+| `tests/unit/email-verification.test.ts` | The mailed single-use email confirmation link, resend spacing, and session and same-origin checks |
 | `tests/unit/capabilities.test.ts` | The catalog-to-holding bridge: statuses, cadence, `nextDue`, `requiresVisit` |
 | `tests/unit/diagrams.test.ts` | Technical SVG schematics for every capability, loop stage, and safety boundary |
 | `tests/unit/docs-search.test.ts` | BunPress `/docs` search index and navigation regressions |
 | `tests/unit/factories.test.ts` | Model factories used by `buddy seed` |
 | `tests/unit/farmer-access.test.ts` | End-to-end native cookie auth, multi-holding row ownership, and generic write refusal |
+| `tests/unit/mail-suppression.test.ts` | The mailer refusing unsubscribed and bounced addresses from `email_suppressions` |
+| `tests/unit/mission-flown-at.test.ts` | `flown_at` accepting only a UTC instant |
 | `tests/unit/fieldmap.test.ts` | SVG field map renderer, imagery bounds validation, histogram, and switcher |
 | `tests/unit/framework-functions.test.ts` | Event listeners, client functions, and Stacks runtime contracts |
 | `tests/unit/herding.test.ts` | Herding move state machine, welfare envelope, distress scoring, corridor planner |
@@ -31,9 +38,11 @@
 | `tests/unit/security-and-wire.test.ts` | RBAC gates, same-origin CSRF guards, OAuth state/PKCE cookies, verified visit gating, and drone wire validation |
 | `tests/unit/share-cards.test.ts` | Open Graph share card presence, <= 300 KB size budget, and PWA icons across `en`, `de`, `nl` |
 | `tests/unit/site-discovery.test.ts` | `robots.txt` and `sitemap*.xml` generation and static serving |
+| `tests/unit/smoke-gate.test.ts` | The deploy smoke checks in `.github/scripts/smoke.ts` |
+| `tests/unit/visit-booking-notice.test.ts` | The team notice mailed for each visit booking, reply-to the farmer |
 | `tests/unit/site-layout.test.ts` | Server-rendered layout, locale canonicals, and header/nav markup |
 | `tests/dependency-commits.test.ts` | Dependency commit and lockfile hygiene |
-| `tests/fixtures/` | Live qualification harnesses (`farmer-access`, `farmer-planning-preview`, `farmer-survey-evidence`, `farmer-planning-browser`) |
+| `tests/fixtures/` | Live qualification harnesses (`farmer-access`, `farmer-planning-preview`, `farmer-survey-evidence`, `farmer-planning-browser`) and the private-database fixtures the tests above run through `tests/support/private-database.ts` |
 
 ## What is worth testing here
 
