@@ -100,6 +100,24 @@ export default {
     '/nl/register': {
       'Cache-Control': 'private, no-store',
     },
+    '/forgot-password': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/de/forgot-password': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/nl/forgot-password': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/reset-password': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/de/reset-password': {
+      'Cache-Control': 'private, no-store',
+    },
+    '/nl/reset-password': {
+      'Cache-Control': 'private, no-store',
+    },
     '/two-factor': {
       'Cache-Control': 'private, no-store',
     },

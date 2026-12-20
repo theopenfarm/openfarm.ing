@@ -59,7 +59,7 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     }
   })
 
-  const privatePrefixes = ['/dashboard', '/account', '/login', '/register', '/booked', '/subscribed', '/rescue']
+  const privatePrefixes = ['/dashboard', '/account', '/login', '/register', '/forgot-password', '/reset-password', '/booked', '/subscribed', '/rescue']
   const disallow = [
     '/api/',
     ...privatePrefixes,

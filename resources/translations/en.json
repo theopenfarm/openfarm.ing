@@ -1254,7 +1254,25 @@
     "passkeyRequired": "This account requires passkey sign-in instead of a password.",
     "totpCodeLabel": "6-digit authenticator code",
     "verify2fa": "Verify 2FA and sign in",
-    "passwordRecovery": "Need a password reset or account recovery?"
+    "passwordRecovery": "Forgot your password?",
+    "forgotTitle": "Reset your password",
+    "forgotLede": "Enter the address you signed up with and we will email you a link to choose a new password.",
+    "forgotSubmit": "Email me a reset link",
+    "forgotSent": "If an account exists for that address, a reset link is on its way. It works once and expires in an hour.",
+    "forgotInvalid": "Enter the email address you signed up with.",
+    "backToSignIn": "Back to sign in",
+    "resetTitle": "Choose a new password",
+    "resetLede": "Pick a password you do not use anywhere else. Saving it signs you out on every device, and we email you to say it changed.",
+    "newPassword": "New password",
+    "confirmPassword": "Repeat the new password",
+    "resetSubmit": "Save new password",
+    "resetErrLink": "This reset link is not valid or has expired. Ask for a new one.",
+    "resetErrLength": "Choose a password of 8 to 128 characters.",
+    "resetErrMismatch": "The two passwords do not match.",
+    "resetErrLocked": "Too many attempts. Wait a few minutes and try again.",
+    "resetErrPolicy": "That password is too easy to guess. Choose another.",
+    "resetDone": "Your password has been changed. Sign in with the new one.",
+    "requestNewLink": "Ask for a new link"
   },
   "account": {
     "visitsTitle": "Your field visits",
@@ -1975,7 +1993,11 @@
     "planningTitle": "Field planner - Open Farming",
     "planningDesc": "Review a declared survey for one of your fields.",
     "surveysTitle": "Saved surveys - Open Farming",
-    "surveysDesc": "Review saved survey evidence for your fields."
+    "surveysDesc": "Review saved survey evidence for your fields.",
+    "forgotTitle": "Reset your password - Open Farming",
+    "forgotDesc": "Get a link to choose a new password for your Open Farming account.",
+    "resetTitle": "Choose a new password - Open Farming",
+    "resetDesc": "Set a new password for your Open Farming account."
   },
   "apiDocs": {
     "eyebrow": "OpenAPI 3.1 Reference",

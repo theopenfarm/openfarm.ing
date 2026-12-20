@@ -28,6 +28,7 @@ const challengeToken = loginParams.get('challenge') ?? ''
 const validReasons = new Set(['locked', 'unavailable', 'unverified_local', 'unverified', 'noemail', '2fa', 'passkey', 'failed'])
 const rawReason = loginParams.get('e') ?? ''
 const reason = validReasons.has(rawReason) ? rawReason : ''
+const passwordWasReset = loginParams.get('reset') === '1'
 </script>
 
 @layout('layouts/site')
@@ -48,6 +49,9 @@ const reason = validReasons.has(rawReason) ? rawReason : ''
         <p class="mt-3 leading-relaxed text-[0.95rem] text-[var(--text-2)]">{{ farmer.email }}</p>
         <a href="/dashboard" class="mt-6 w-full btn btn-primary">{t:auth.toAccount}</a>
       @else
+        @if (passwordWasReset)
+          <p role="status" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">{t:auth.resetDone}</p>
+        @endif
         @if (reason === 'locked')
           <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.locked}</p>
         @endif
@@ -101,7 +105,7 @@ const reason = validReasons.has(rawReason) ? rawReason : ''
 
             <button type="submit" class="w-full btn btn-primary">{t:auth.signIn}</button>
             <p class="m-0 text-[0.8rem] text-[var(--text-3)] text-right">
-              <a href="/contact" class="text-[var(--text-2)] underline hover:text-[var(--text)]">{t:auth.passwordRecovery}</a>
+              <a href="/forgot-password" class="text-[var(--text-2)] underline hover:text-[var(--text)]">{t:auth.passwordRecovery}</a>
             </p>
           </div>
         </form>

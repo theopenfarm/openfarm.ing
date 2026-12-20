@@ -44,6 +44,7 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 | `POST /api/demo-requests` | Records a field-visit enquiry. Rate limited |
 | `POST /api/email/subscribe` | Records a subscriber. Rate limited, deduplicated |
 | `POST /api/auth/sign-in`, `/two-factor`, `/sign-up`, `/sign-out` | Cookie-backed farmer session endpoints with TOTP 2FA challenge completion |
+| `POST /api/auth/password/forgot`, `/password/reset` | Password reset: mails a single-use link to `/reset-password` (the same answer whether or not the account exists), then sets the new password and signs out every session |
 | `GET /api/auth/verify-email/{id}/{token}` | The single-use link the sign-up mail carries; confirms the address and lands on `/account` |
 | `POST /api/auth/verification-notification` | Mails the signed-in farmer a new confirmation link (same-origin, one link a minute) |
 | `GET/POST /api/auth/{provider}/redirect`, `/callback` | Google (with PKCE) and Apple OAuth sign-in |

@@ -431,6 +431,8 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/auth/two-factor/disable': { post: { summary: 'Verify current TOTP code and disable native 2FA for the signed-in farmer' } },
       '/api/auth/sign-up': { post: { summary: 'Register a farmer account' } },
       '/api/auth/sign-out': { post: { summary: 'Sign out and revoke session cookies/tokens' } },
+      '/api/auth/password/forgot': { post: { summary: 'Email a single-use password reset link; answers the same whether or not the account exists' } },
+      '/api/auth/password/reset': { post: { summary: 'Set a new password with the token from the reset link, signing out every session' } },
       '/api/auth/verify-email/{id}/{token}': { get: { summary: 'Confirm a farmer email address from the single-use link in the sign-up mail' } },
       '/api/auth/verification-notification': { post: { summary: 'Mail the signed-in farmer a new email confirmation link' } },
       '/api/auth/{provider}/redirect': { get: { summary: 'Start Google or Apple OAuth sign-in' } },

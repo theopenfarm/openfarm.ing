@@ -1254,7 +1254,25 @@
     "passkeyRequired": "Dit account vereist aanmelden met een passkey in plaats van een wachtwoord.",
     "totpCodeLabel": "6-cijferige authenticatorcode",
     "verify2fa": "2FA verifiëren en inloggen",
-    "passwordRecovery": "Wachtwoord resetten of accountherstel nodig?"
+    "passwordRecovery": "Wachtwoord vergeten?",
+    "forgotTitle": "Wachtwoord opnieuw instellen",
+    "forgotLede": "Vul het adres in waarmee u zich heeft aangemeld. We mailen u een link om een nieuw wachtwoord te kiezen.",
+    "forgotSubmit": "Stuur mij een link",
+    "forgotSent": "Als er voor dit adres een account bestaat, is er een link onderweg. Die werkt één keer en verloopt na een uur.",
+    "forgotInvalid": "Vul het e-mailadres in waarmee u zich heeft aangemeld.",
+    "backToSignIn": "Terug naar aanmelden",
+    "resetTitle": "Kies een nieuw wachtwoord",
+    "resetLede": "Kies een wachtwoord dat u nergens anders gebruikt. Bij opslaan wordt u op alle apparaten afgemeld en sturen we u een bevestiging per e-mail.",
+    "newPassword": "Nieuw wachtwoord",
+    "confirmPassword": "Herhaal het nieuwe wachtwoord",
+    "resetSubmit": "Nieuw wachtwoord opslaan",
+    "resetErrLink": "Deze link is ongeldig of verlopen. Vraag een nieuwe aan.",
+    "resetErrLength": "Kies een wachtwoord van 8 tot 128 tekens.",
+    "resetErrMismatch": "De twee wachtwoorden komen niet overeen.",
+    "resetErrLocked": "Te veel pogingen. Wacht een paar minuten en probeer het opnieuw.",
+    "resetErrPolicy": "Dat wachtwoord is te makkelijk te raden. Kies een ander.",
+    "resetDone": "Uw wachtwoord is gewijzigd. Meld u aan met het nieuwe.",
+    "requestNewLink": "Vraag een nieuwe link aan"
   },
   "account": {
     "visitsTitle": "Uw veldbezoeken",
@@ -1975,7 +1993,11 @@
     "planningTitle": "Perceelplanner - Open Farming",
     "planningDesc": "Bekijk een voorgestelde verkenningsvlucht voor een van uw percelen.",
     "surveysTitle": "Opgeslagen verkenningen - Open Farming",
-    "surveysDesc": "Bekijk opgeslagen verkenningsbewijzen voor uw percelen."
+    "surveysDesc": "Bekijk opgeslagen verkenningsbewijzen voor uw percelen.",
+    "forgotTitle": "Wachtwoord opnieuw instellen - Open Farming",
+    "forgotDesc": "Ontvang een link om een nieuw wachtwoord voor uw Open Farming-account te kiezen.",
+    "resetTitle": "Kies een nieuw wachtwoord - Open Farming",
+    "resetDesc": "Stel een nieuw wachtwoord in voor uw Open Farming-account."
   },
   "apiDocs": {
     "eyebrow": "OpenAPI 3.1 Referentie",

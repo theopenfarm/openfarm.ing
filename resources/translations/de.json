@@ -1254,7 +1254,25 @@
     "passkeyRequired": "Dieses Konto erfordert eine Passkey-Anmeldung statt eines Passworts.",
     "totpCodeLabel": "6-stelliger Authenticator-Code",
     "verify2fa": "2FA prüfen und anmelden",
-    "passwordRecovery": "Passwort zurücksetzen oder Konto wiederherstellen?"
+    "passwordRecovery": "Passwort vergessen?",
+    "forgotTitle": "Passwort zurücksetzen",
+    "forgotLede": "Geben Sie die Adresse ein, mit der Sie sich registriert haben. Wir schicken Ihnen einen Link, mit dem Sie ein neues Passwort wählen.",
+    "forgotSubmit": "Link zum Zurücksetzen senden",
+    "forgotSent": "Wenn es für diese Adresse ein Konto gibt, ist ein Link unterwegs. Er funktioniert einmal und läuft nach einer Stunde ab.",
+    "forgotInvalid": "Geben Sie die E-Mail-Adresse ein, mit der Sie sich registriert haben.",
+    "backToSignIn": "Zurück zur Anmeldung",
+    "resetTitle": "Neues Passwort wählen",
+    "resetLede": "Wählen Sie ein Passwort, das Sie nirgendwo sonst verwenden. Beim Speichern werden Sie auf allen Geräten abgemeldet, und wir bestätigen die Änderung per E-Mail.",
+    "newPassword": "Neues Passwort",
+    "confirmPassword": "Neues Passwort wiederholen",
+    "resetSubmit": "Neues Passwort speichern",
+    "resetErrLink": "Dieser Link ist ungültig oder abgelaufen. Fordern Sie einen neuen an.",
+    "resetErrLength": "Wählen Sie ein Passwort mit 8 bis 128 Zeichen.",
+    "resetErrMismatch": "Die beiden Passwörter stimmen nicht überein.",
+    "resetErrLocked": "Zu viele Versuche. Warten Sie ein paar Minuten und versuchen Sie es erneut.",
+    "resetErrPolicy": "Dieses Passwort ist zu leicht zu erraten. Wählen Sie ein anderes.",
+    "resetDone": "Ihr Passwort wurde geändert. Melden Sie sich mit dem neuen an.",
+    "requestNewLink": "Neuen Link anfordern"
   },
   "account": {
     "visitsTitle": "Ihre Feldtermine",
@@ -1975,7 +1993,11 @@
     "planningTitle": "Schlagplaner - Open Farming",
     "planningDesc": "Prüfen Sie einen deklarierten Erkundungsflug für einen Ihrer Schläge.",
     "surveysTitle": "Gespeicherte Erkundungen - Open Farming",
-    "surveysDesc": "Prüfen Sie gespeicherte Erkundungsnachweise für Ihre Schläge."
+    "surveysDesc": "Prüfen Sie gespeicherte Erkundungsnachweise für Ihre Schläge.",
+    "forgotTitle": "Passwort zurücksetzen - Open Farming",
+    "forgotDesc": "Erhalten Sie einen Link, um ein neues Passwort für Ihr Open-Farming-Konto zu wählen.",
+    "resetTitle": "Neues Passwort wählen - Open Farming",
+    "resetDesc": "Legen Sie ein neues Passwort für Ihr Open-Farming-Konto fest."
   },
   "apiDocs": {
     "eyebrow": "OpenAPI-3.1-Referenz",

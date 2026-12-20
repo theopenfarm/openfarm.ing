@@ -96,6 +96,13 @@ export default {
      * @default 60
      */
     throttle: env.AUTH_PASSWORD_RESET_THROTTLE || 60,
+
+    /**
+     * Where the emailed link lands: the site's own reset page, which posts
+     * to `/api/auth/password/reset`. The framework's default page is not
+     * mounted here.
+     */
+    url: '/reset-password?token={token}&email={email}',
   },
 
   /**

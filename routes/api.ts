@@ -734,6 +734,15 @@ route.post('/auth/sign-up', 'Actions/Auth/SignUpAction').skipCsrf()
 route.post('/auth/sign-out', 'Actions/Auth/SignOutAction').skipCsrf()
 
 /**
+ * Password reset from the site's own forms. Neither carries a session: asking
+ * for a link answers the same whether or not the address has an account, and
+ * a reset needs the single-use token from the email. Both check the origin of
+ * a browser form post and are rate limited per IP and per address.
+ */
+route.post('/auth/password/forgot', 'Actions/Auth/ForgotPasswordAction').skipCsrf()
+route.post('/auth/password/reset', 'Actions/Auth/ResetPasswordAction').skipCsrf()
+
+/**
  * Email verification for password accounts (`config.auth.emailVerification`).
  *
  * The link is a GET because a mail client opens it; the single-use token in
