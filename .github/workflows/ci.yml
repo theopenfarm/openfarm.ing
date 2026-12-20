@@ -114,8 +114,10 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      # The application, then the test suite and repo scripts against it, so a
+      # test calling a function with a shape it no longer takes fails here.
       - name: Typecheck
-        run: bun run typecheck:app
+        run: bun run typecheck
 
   # Cold-boots the two production bundles exactly as the deploy builds them and
   # smoke-tests the result, so a change that stops the site from starting fails

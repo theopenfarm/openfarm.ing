@@ -94,8 +94,12 @@ bunx --bun pickier .
 ```
 
 ```bash
-bun run typecheck:app
+bun run typecheck
 ```
+
+`typecheck` runs `typecheck:app` (the application) and then `typecheck:tests`
+(the suite in `tests/` and the scripts in `scripts/` and `.github/scripts/`,
+checked against the application), which is what CI runs.
 
 ```bash
 ./buddy test

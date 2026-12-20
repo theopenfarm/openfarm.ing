@@ -150,7 +150,7 @@ ssh root@<server-host> 'sh /etc/rpx/renew-certs-openfarming.sh'
 ## Conventions
 
 - Lint with `bunx --bun pickier .`, never eslint. `--fix` handles class ordering.
-- Typecheck the application with `bun run typecheck:app`.
+- Typecheck the application and the test suite with `bun run typecheck`.
 - This project runs on the **published** `@stacksjs/*` packages rather than a
   vendored `storage/framework/core`. `buddy unpublish:core --all` is what moved
   it there; `buddy publish:core <pkg>` brings one package back when you need to

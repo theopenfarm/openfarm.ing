@@ -341,8 +341,8 @@ sentences. This is the single most common AI design tell and it is a pre-flight 
 ## Before finishing
 
 - Lint: `bunx --bun pickier .` (fix with `--fix`). Run relevant tests with `buddy test`.
-- Type check what you touched: `bun run typecheck:app` for `app/`, `config/`, `resources/` and
-  `routes/`; `bun run typecheck` for framework internals. Both run on TypeScript 7 (`tsc`, the
-  native Go compiler) and finish in a couple of seconds.
+- Type check with `bun run typecheck`, which CI runs: `typecheck:app` covers `app/`, `config/`,
+  `resources/` and `routes/`, and `typecheck:tests` covers `tests/` and the repo scripts against
+  them. Both run on TypeScript 7 (`tsc`, the native Go compiler) and finish in a couple of seconds.
 - For UI work, run the pre-flight check in `stacks-design-taste` (Section 14). If a box cannot be
   honestly ticked, the work is not done.
