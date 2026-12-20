@@ -533,6 +533,9 @@ export const tsCloud: TsCloudConfig = {
         installAppRuntime,
         activateAppRuntime,
         checkAppRuntime,
+        // Refuse a release the service would refuse to boot (a missing or
+        // short APP_KEY, a missing signing key) before it touches the database.
+        `${appRuntime} cloud/check-production-posture.ts`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js site:discovery`,
         'mkdir -p /var/lib/openfarming /var/lib/openfarming/backups',
         'if [ -f /var/lib/openfarming/stacks.sqlite ]; then if command -v sqlite3 >/dev/null 2>&1; then BACKUP="/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite"; sqlite3 -cmd ".timeout 5000" /var/lib/openfarming/stacks.sqlite ".backup \'$BACKUP\'" && (sha256sum "$BACKUP" > "$BACKUP.sha256" 2>/dev/null || shasum -a 256 "$BACKUP" > "$BACKUP.sha256") && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | while read -r stale; do rm -f "$stale" "$stale.sha256"; done; else echo "sqlite3 binary missing; aborting pre-deploy backup" >&2; exit 1; fi; fi',
@@ -578,6 +581,7 @@ export const tsCloud: TsCloudConfig = {
         installAppRuntime,
         activateAppRuntime,
         checkAppRuntime,
+        `${appRuntime} cloud/check-production-posture.ts`,
         'mkdir -p storage/framework/runtime/production',
         `${appRuntime} build --production --target=bun --packages=external app/ProductionApiServer.ts --outdir storage/framework/runtime/production --entry-naming api.js`,
         `${appRuntime} cloud/qualify-planning-worker.ts`,

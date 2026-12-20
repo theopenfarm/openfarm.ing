@@ -18,6 +18,43 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
     expect(commands.findIndex(command => command.endsWith(' queue:table'))).toBeGreaterThan(migrate)
   })
 
+  it('checks the production posture before a release touches the database', () => {
+    for (const site of [tsCloud.sites?.main, tsCloud.sites?.api]) {
+      const commands = site?.preStart ?? []
+      const posture = commands.findIndex(command => command.endsWith(' cloud/check-production-posture.ts'))
+      expect(posture).toBeGreaterThanOrEqual(0)
+      const firstWrite = commands.findIndex(command => /\b(?:migrate|catalog:sync|build)\b/.test(command))
+      expect(posture).toBeLessThan(firstWrite)
+    }
+  })
+
+  it('refuses a release with a short APP_KEY and passes a complete one', () => {
+    const complete: Record<string, string> = {
+      PATH: process.env.PATH ?? '',
+      HOME: process.env.HOME ?? '',
+      APP_ENV: 'production',
+      NODE_ENV: 'production',
+      APP_KEY: 'k'.repeat(48),
+      // Set explicitly: the env preload would otherwise fill them from a local .env.
+      APP_DEBUG: 'false',
+      DEBUG: 'false',
+      OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM: 'test-firmware-key',
+      OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM: 'test-audit-key',
+      OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM: 'test-entitlement-key',
+      OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM: 'test-isoxml-key',
+    }
+    const gate = (env: Record<string, string>) => Bun.spawnSync(['bun', 'cloud/check-production-posture.ts'], { env, stdout: 'pipe', stderr: 'pipe', timeout: 30_000 })
+
+    const refused = gate({ ...complete, APP_KEY: 'short' })
+    expect(refused.exitCode).toBe(1)
+    expect(refused.stderr.toString()).toContain('short_app_key')
+
+    const passed = gate(complete)
+    expect(passed.stderr.toString()).not.toContain('[posture:')
+    expect(passed.exitCode).toBe(0)
+    expect(passed.stdout.toString()).toContain('"oracle":"production-posture"')
+  })
+
   it('declares Cloudflare as the authoritative DNS provider with Porkbun registrar and strict TLS', () => {
     expect(tsCloud.infrastructure?.dns?.provider).toBe('cloudflare')
     expect(tsCloud.infrastructure?.dns?.domain).toBe('openfarm.ing')
