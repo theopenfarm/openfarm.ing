@@ -2,12 +2,12 @@ import type { DeterrenceSpecies, ProtectedSpeciesRule, QuietZoneSector } from '.
 import type { AuthorizedPresenceRecord, SensorTriggerSignal, SiteWeatherSnapshot } from './fusion'
 import type { SecurityMode } from './modes'
 import { randomUUID } from 'node:crypto'
+import type { WriteOf } from '@stacksjs/database'
 import { db } from '@stacksjs/database'
 import { dispatch } from '@stacksjs/events'
 import { validateOutboundWebhookDns, validateOutboundWebhookUrl } from '../integrations/webhooks'
 import { log } from '@stacksjs/logging'
 import AuthorizedPresence from '../../Models/AuthorizedPresence'
-import FarmCapability from '../../Models/FarmCapability'
 import PerimeterZone from '../../Models/PerimeterZone'
 import SecurityIncident from '../../Models/SecurityIncident'
 import SecurityPermit from '../../Models/SecurityPermit'
@@ -29,6 +29,8 @@ import {
   sha256Hex,
 } from './privacy'
 import { queryFallback } from '../query-fallback'
+import { inTransaction } from '../transaction'
+import type { TransactionDb } from '../transaction'
 
 const safely = queryFallback('security')
 
@@ -378,20 +380,17 @@ export async function ingestSecurityTriggers(
     deterrence: deterrence ? { cue: deterrence.selectedCue, standoffM: deterrence.minHorizontalStandoffM, observationOnly: deterrence.observationOnly } : null,
   }
 
-  const writeChainedIncident = async (trx?: any) => {
-    const canUseTrx = Boolean(trx && typeof trx.selectFrom === 'function' && typeof trx.insertInto === 'function')
-    const latestIncident = canUseTrx
-      ? await trx.selectFrom('security_incidents')
-          .select(['evidence_sha256'])
-          .where('farm_id', '=', farmId)
-          .orderBy('id', 'desc')
-          .limit(1)
-          .executeTakeFirst()
-      : await SecurityIncident.where('farm_id', farmId).orderByDesc('id').first() as any
+  const writeChainedIncident = async (trx: TransactionDb) => {
+    const latestIncident = await trx.selectFrom('security_incidents')
+      .select(['evidence_sha256'])
+      .where('farm_id', '=', farmId)
+      .orderBy('id', 'desc')
+      .limit(1)
+      .executeTakeFirst()
     const prevHash = String(latestIncident?.evidence_sha256 || SECURITY_GENESIS_HASH)
     const evidenceSha256 = computeIncidentChainHash(prevHash, recordPayload, now.toISOString())
 
-    const values = {
+    const values: WriteOf<'security_incidents'> = {
       uuid: randomUUID(),
       farm_id: farmId,
       field_id: input.fieldId ?? null,
@@ -430,27 +429,26 @@ export async function ingestSecurityTriggers(
       evidence_sha256: evidenceSha256,
     }
 
-    if (canUseTrx) {
-      const inserted = await trx.insertInto('security_incidents')
-        .values({ ...values, created_at: now.toISOString(), updated_at: now.toISOString() })
-        .returningAll()
-        .executeTakeFirst()
-      if (inserted)
-        return { row: inserted, viaTrx: true }
-    }
-    const created = await SecurityIncident.create(values as any)
-    return { row: created, viaTrx: false }
+    const inserted = await trx.insertInto('security_incidents')
+      .values({ ...values, created_at: now.toISOString(), updated_at: now.toISOString() })
+      .returningAll()
+      .executeTakeFirst()
+    // Rolls the transaction back: an incident must never be written outside it.
+    if (!inserted)
+      throw new Error('security incident insert returned no row')
+    return inserted
   }
 
-  // Wrap prev_hash read + insert inside a transaction passing `trx` so concurrent ingests cannot fork the hash chain.
-  const writeResult = typeof (db as any).transaction === 'function'
-    ? await (db as any).transaction(async (trx: any) => writeChainedIncident(trx))
-    : await writeChainedIncident()
-  const incident = writeResult.row
-
-  if (writeResult.viaTrx && incident) {
-    void Promise.resolve(dispatch('securityincident:created', incident)).catch(() => {})
-  }
+  // The prev_hash read and the insert share one transaction so concurrent
+  // ingests cannot fork the hash chain.
+  const inserted = await inTransaction(writeChainedIncident)
+  // Announce and return the model row, the payload the model's own observer
+  // sends for every other incident write, rather than the query builder's
+  // row: listeners forward it to holding streams and signed webhooks.
+  const incident = await SecurityIncident.find(Number(inserted.id))
+  if (!incident)
+    throw new Error(`security incident ${String(inserted.id)} was committed but cannot be read back`)
+  void Promise.resolve(dispatch('securityincident:created', incident)).catch(() => {})
 
   return {
     ok: true as const,
@@ -566,26 +564,19 @@ export async function setIncidentLegalHold(
     caseRef: cleanRef,
   })
 
-  const updatedRow = typeof (db as any).updateTable === 'function'
-    ? await (db as any).updateTable('security_incidents')
-        .set({
-          legal_hold: legalHold,
-          legal_hold_case_ref: legalHold ? cleanRef : '',
-          legal_hold_by: legalHold ? actorId : null,
-          response_log: JSON.stringify(logEntries.slice(-100)),
-          updated_at: now.toISOString(),
-        })
-        .where('id', '=', Number(row.id))
-        .where('farm_id', '=', Number(row.farm_id))
-        .where('purged_at', 'is', null)
-        .returning(['id'])
-        .executeTakeFirst()
-    : (await SecurityIncident.where('id', Number(row.id)).where('farm_id', Number(row.farm_id)).whereNull('purged_at').update({
-        legal_hold: legalHold,
-        legal_hold_case_ref: legalHold ? cleanRef : '',
-        legal_hold_by: legalHold ? actorId : null,
-        response_log: JSON.stringify(logEntries.slice(-100)),
-      } as any), { id: Number(row.id) })
+  const updatedRow = await db.updateTable('security_incidents')
+    .set({
+      legal_hold: legalHold,
+      legal_hold_case_ref: legalHold ? cleanRef : '',
+      legal_hold_by: legalHold ? actorId : null,
+      response_log: JSON.stringify(logEntries.slice(-100)),
+      updated_at: now.toISOString(),
+    })
+    .where('id', '=', Number(row.id))
+    .where('farm_id', '=', Number(row.farm_id))
+    .where('purged_at', 'is', null)
+    .returning(['id'])
+    .executeTakeFirst()
 
   if (!updatedRow)
     return { ok: false as const, status: 409, error: 'Cannot update legal hold because incident media was concurrently purged.' }
@@ -793,34 +784,23 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
 
     // Preserve `evidence_sha256` intact so the next incident's `prev_hash` chain remains valid.
     // Atomic WHERE legal_hold = false AND purged_at IS NULL prevents TOCTOU race with concurrent setIncidentLegalHold.
-    if (typeof (db as any).updateTable === 'function') {
-      const claimed = await (db as any).updateTable('security_incidents')
-        .set({
-          fused_triggers: '[]',
-          summary: 'Retention window elapsed; media and raw trigger data purged under GDPR Art. 6(1)(f).',
-          purged_at: nowIso,
-          purge_receipt_sha256: deletionReceiptHash,
-          updated_at: nowIso,
-        })
-        .where('id', '=', Number(row.id))
-        .where('farm_id', '=', Number(row.farm_id))
-        .where('legal_hold', '=', false)
-        .where('purged_at', 'is', null)
-        .returning(['id'])
-        .executeTakeFirst()
-      if (claimed) {
-        purged++
-        void Promise.resolve(dispatch('securityincident:updated', { ...row, purged_at: nowIso, updated_at: nowIso })).catch(() => {})
-      }
-    }
-    else {
-      await SecurityIncident.where('id', Number(row.id)).where('farm_id', Number(row.farm_id)).where('legal_hold', false).whereNull('purged_at').update({
+    const claimed = await db.updateTable('security_incidents')
+      .set({
         fused_triggers: '[]',
         summary: 'Retention window elapsed; media and raw trigger data purged under GDPR Art. 6(1)(f).',
         purged_at: nowIso,
         purge_receipt_sha256: deletionReceiptHash,
-      } as any)
+        updated_at: nowIso,
+      })
+      .where('id', '=', Number(row.id))
+      .where('farm_id', '=', Number(row.farm_id))
+      .where('legal_hold', '=', false)
+      .where('purged_at', 'is', null)
+      .returning(['id'])
+      .executeTakeFirst()
+    if (claimed) {
       purged++
+      void Promise.resolve(dispatch('securityincident:updated', { ...row, purged_at: nowIso, updated_at: nowIso })).catch(() => {})
     }
   }
 
@@ -944,7 +924,7 @@ export async function emergencyHaltHolding(
   const cleanReason = reason.trim().slice(0, 300) || 'Emergency fleet halt triggered by farmer.'
   const haltedAt = now.toISOString()
 
-  const runHalt = async (runner: typeof db) => {
+  const runHalt = async (runner: TransactionDb) => {
     const abortedMoves = await runner.updateTable('herd_moves')
       .set({
         status: 'aborted',
@@ -982,12 +962,7 @@ export async function emergencyHaltHolding(
     return { abortedMoves, cancelledFlights, pausedCapabilities }
   }
 
-  const { abortedMoves, cancelledFlights, pausedCapabilities } = typeof (db as any).transaction === 'function'
-    ? await (db as any).transaction(async (trx: typeof db) => runHalt(trx))
-    : await runHalt(db)
-
-  // Keep FarmCapability import referenced for model metadata registration
-  void FarmCapability
+  const { abortedMoves, cancelledFlights, pausedCapabilities } = await inTransaction(runHalt)
 
   log.warn(`[security:emergency-halt] user=${actorId} farms=${farmIds.join(',')} abortedMoves=${abortedMoves.length} cancelledFlights=${cancelledFlights.length} pausedCapabilities=${pausedCapabilities.length}`)
 
