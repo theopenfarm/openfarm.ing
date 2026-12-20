@@ -83,6 +83,8 @@ const config: PickierOptions = {
     '**/storage/framework/auto-imports/**',
     '**/storage/framework/frontend-dist/**',
     '**/storage/framework/server/storage/**',
+    // Entry points buddy generates on build (gitignored), not source
+    '**/storage/framework/libs/entries/**',
     '**/.bunpress/**',
     '**/docs/deps/**',
     // Generated scaffolds copied into pantry — out of project control
