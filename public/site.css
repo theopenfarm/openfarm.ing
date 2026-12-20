@@ -1188,7 +1188,16 @@ dd {
   margin-left: 0;
 }
 
+/*
+ * The first card lines up with the 1240px content column above it, and the
+ * last one ends the same distance from the right; under that width both sit
+ * 1.25rem from the edge. The inset is padding on the track rather than on the
+ * scroller, because browsers do not all count a scroller's own end padding as
+ * scrollable. In both places 100% is the rail's width, without a scrollbar.
+ */
 .rail {
+  --rail-inset: max(1.25rem, calc((100% - 1240px) / 2 + 1.25rem));
+  scroll-padding-inline: var(--rail-inset);
   scrollbar-width: none;
   -ms-overflow-style: none;
   -webkit-overflow-scrolling: touch;
@@ -1203,6 +1212,21 @@ dd {
 
 .rail::-webkit-scrollbar {
   display: none;
+}
+
+.rail-track {
+  padding-inline: var(--rail-inset);
+}
+
+.rail-step {
+  padding: 0.7rem;
+  line-height: 1;
+}
+
+.rail-step:disabled {
+  opacity: 0.4;
+  cursor: default;
+  transform: none;
 }
 
 /* -------------------------------------------------------------------------

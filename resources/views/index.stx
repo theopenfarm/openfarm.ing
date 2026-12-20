@@ -45,6 +45,24 @@ const statFlightText = report ? strings.fillPlaceholders(copy.home.statFlight, {
 const bentoWeedText = report ? strings.fillPlaceholders(copy.home.bentoWeed, { treated: report.treatedHectares, total: report.hectares }) : ''
 </script>
 
+<script client>
+import { railEdges, railFor, stepRail } from '../functions/use-case-rail'
+
+const reducedMotion = usePreferredReducedMotion()
+const railAtStart = state(true)
+const railAtEnd = state(false)
+
+function syncRail(rail: HTMLElement | null) {
+  const edges = railEdges(rail)
+  railAtStart.set(edges.atStart)
+  railAtEnd.set(edges.atEnd)
+}
+
+function moveRail(event: Event, direction: -1 | 1) {
+  stepRail(railFor(event.currentTarget as Element | null), direction, reducedMotion.matches)
+}
+</script>
+
 @layout('layouts/site')
 
 @section('content')
@@ -496,12 +514,20 @@ const bentoWeedText = report ? strings.fillPlaceholders(copy.home.bentoWeed, { t
   <div class="mx-auto px-5 max-w-[1240px]">
     <div class="flex flex-wrap gap-4 items-end justify-between">
       <h2 class="max-w-[22ch] text-[1.9rem] md:text-[2.4rem]">{t:home.railTitle}</h2>
-      <a href="/use-cases" class="btn btn-ghost">{t:cta.allUseCases}</a>
+      <div class="flex gap-2 items-center">
+        <button type="button" class="hidden sm:inline-flex btn btn-ghost rail-step" aria-label="{t:home.railPrevious}" :disabled="railAtStart()" @click="moveRail($event, -1)">
+          <i class="i-hugeicons-arrow-left-01" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="hidden sm:inline-flex btn btn-ghost rail-step" aria-label="{t:home.railNext}" :disabled="railAtEnd()" @click="moveRail($event, 1)">
+          <i class="i-hugeicons-arrow-right-01" aria-hidden="true"></i>
+        </button>
+        <a href="/use-cases" class="btn btn-ghost">{t:cta.allUseCases}</a>
+      </div>
     </div>
   </div>
 
-  <div class="overflow-x-auto mt-7 sm:mt-8 scroll-pl-5 snap-mandatory snap-x rail" role="region" tabindex="0" aria-label="{t:nav.useCases}">
-    <div class="flex gap-3.5 sm:gap-4 pb-2 px-5 w-max">
+  <div class="overflow-x-auto mt-7 sm:mt-8 snap-mandatory snap-x rail" data-rail role="region" tabindex="0" aria-label="{t:nav.useCases}" @scroll="syncRail($event.currentTarget)">
+    <div class="flex gap-3.5 sm:gap-4 pb-2 w-max rail-track">
       @foreach (useCasesWithSegment as u)
         <a href="/use-cases/{{ u.slug }}" class="shrink-0 p-5 sm:p-6 w-[min(82vw,19rem)] no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] snap-start marketing-card">
           <p class="mega-col-title">{{ u.segmentLabel }}</p>
