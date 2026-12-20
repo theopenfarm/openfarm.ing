@@ -106,8 +106,9 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
    * that farmers have accounts: the deploy runs this on every release, and a
    * truncate would take a customer's fields and flights with it. The catalog
    * tables are wholly derived from the content modules and can be replaced;
-   * the reserved demonstration identities are kept. Their derived mission
-   * observations are replaced, children first so nothing is orphaned.
+   * the reserved demonstration identities are kept, and everything else on the
+   * ownerless demonstration farm is replaced, children first so nothing is
+   * orphaned.
    */
 
   /*
@@ -160,17 +161,43 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
           }
         }
 
+        // The demonstration farm is this command's alone: it has no owner, so
+        // nobody can add to it through the app, but `buddy seed` attaches its
+        // random herds, sensors and fields to whichever farm it draws, this
+        // one included. Everything on it apart from the farm, its field and
+        // its drone (kept and rewritten below) is therefore cleared, children
+        // first so no foreign key is left pointing at a deleted row. SQLite
+        // enforces none of them, and none cascades.
+        const keptFieldId = demoField ? Number(demoField.id) : null
+        const keptDroneId = demoDrone ? Number(demoDrone.id) : null
+        const fieldIds = (await trx.selectFrom('fields').select('id').where('farm_id', '=', farmId).execute())
+          .map((row: any) => Number(row.id))
+        const evidenceIds = (await trx.selectFrom('survey_evidence').select('id').where('farm_id', '=', farmId).execute())
+          .map((row: any) => Number(row.id))
+
+        await trx.deleteFrom('confirmed_applications').where('farm_id', '=', farmId).execute()
+        await trx.deleteFrom('herd_moves').where('farm_id', '=', farmId).execute()
+        await trx.deleteFrom('herds').where('farm_id', '=', farmId).execute()
+        await trx.deleteFrom('farm_capabilities').where('farm_id', '=', farmId).execute()
         if (missionIds.length > 0) {
-          // Children first, so no foreign key is left pointing at a deleted row:
-          // confirmed applications reference treatment maps; herd moves,
-          // treatment maps and detections reference the missions.
-          await trx.deleteFrom('confirmed_applications').where('farm_id', '=', farmId).execute()
-          await trx.deleteFrom('herd_moves').where('farm_id', '=', farmId).execute()
           await trx.deleteFrom('treatment_maps').where('mission_id', 'in', missionIds).execute()
           await trx.deleteFrom('detections').where('mission_id', 'in', missionIds).execute()
         }
-
+        if (fieldIds.length > 0) {
+          await trx.deleteFrom('treatment_maps').where('field_id', 'in', fieldIds).execute()
+          await trx.deleteFrom('detections').where('field_id', 'in', fieldIds).execute()
+        }
         await trx.deleteFrom('missions').where('farm_id', '=', farmId).execute()
+        if (evidenceIds.length > 0)
+          await trx.deleteFrom('survey_evidence_files').where('evidence_id', 'in', evidenceIds).execute()
+        await trx.deleteFrom('survey_evidence').where('farm_id', '=', farmId).execute()
+        for (const table of ['security_incidents', 'security_sensors', 'perimeter_zones', 'security_permits', 'authorized_presences'])
+          await trx.deleteFrom(table).where('farm_id', '=', farmId).execute()
+
+        const strayFields = trx.deleteFrom('fields').where('farm_id', '=', farmId)
+        await (keptFieldId == null ? strayFields : strayFields.where('id', '!=', keptFieldId)).execute()
+        const strayDrones = trx.deleteFrom('drones').where('farm_id', '=', farmId)
+        await (keptDroneId == null ? strayDrones : strayDrones.where('id', '!=', keptDroneId)).execute()
       }
 
       const featureRows = features.map(f => ({

@@ -27,9 +27,15 @@ machine. Publishing it is a deploy step, not a seed.
 
 Re-running is safe. The command runs inside a database transaction, refreshes
 only the catalog tables (`features` and `use_cases`) and the demonstration
-farm's derived mission, detections, and treatment map, and leaves customer
-holdings untouched while preserving attached orthomosaic metadata. `preStart`
-runs it on every deploy.
+farm, and leaves customer holdings untouched while preserving attached
+orthomosaic metadata. `preStart` runs it on every deploy.
+
+The demonstration farm has no owner, so the app cannot add to it, but `buddy
+seed` attaches its random rows to whichever farm it draws, that one included.
+A sync therefore keeps the farm, its field and its drone, rewrites them, and
+clears everything else on the farm (herds and moves, capabilities, flights,
+survey evidence, security sensors, zones and permits, and any other fields or
+drones) before republishing the flight.
 
 It validates every cross-reference between a feature and a use case before
 writing anything, so a rename that was mirrored in only one file fails the sync
