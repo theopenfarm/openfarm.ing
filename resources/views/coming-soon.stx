@@ -25,7 +25,7 @@ const untreatedHectares = report ? Number((report.hectares - report.treatedHecta
   <div class="grid gap-8 sm:gap-10 lg:gap-14 lg:grid-cols-[1.05fr_1fr] lg:items-center">
     <div>
       <span class="chip enter" style="--i:0">{t:home.comingSoonChip}</span>
-      <h1 class="mt-4 leading-[1.08] text-[2rem] sm:text-[2.6rem] lg:text-[3rem] enter" style="--i:1">
+      <h1 class="mt-4 leading-[1.08] text-[2rem] sm:text-[2.6rem] lg:text-[3rem] enter enter-settle" style="--i:1">
         {t:home.headlineOne}<br class="hidden sm:inline">
         {t:home.headlineTwo}
       </h1>

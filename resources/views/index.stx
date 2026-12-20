@@ -50,7 +50,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
     <div id="waitlist">
       <span class="chip enter" style="--i:0">{t:home.comingSoonChip}</span>
       <!-- Two sentences kept on two lines from sm up so the contrast reads at a glance. -->
-      <h1 class="mt-3.5 sm:mt-4 leading-[1.07] text-[1.85rem] sm:text-[2.5rem] lg:text-[2.95rem] enter" style="--i:1">
+      <h1 class="mt-3.5 sm:mt-4 leading-[1.07] text-[1.85rem] sm:text-[2.5rem] lg:text-[2.95rem] enter enter-settle" style="--i:1">
         {t:home.headlineOne}<br class="hidden sm:inline">
         {t:home.headlineTwo}
       </h1>

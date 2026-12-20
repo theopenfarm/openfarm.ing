@@ -824,6 +824,21 @@ a, button, summary, label, input, select, textarea {
     to { opacity: 1; transform: none; }
   }
 
+  /*
+   * The headline is the page's largest paint, and an element still at
+   * opacity 0 has not painted, so a fade there pushes Largest Contentful
+   * Paint back by the fade. It settles by position alone and is fully
+   * opaque from the first frame.
+   */
+  .enter.enter-settle {
+    animation-name: enter-settle;
+  }
+
+  @keyframes enter-settle {
+    from { transform: translateY(14px); }
+    to { transform: none; }
+  }
+
   @supports (animation-timeline: view()) {
     .reveal {
       animation: enter-up 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
