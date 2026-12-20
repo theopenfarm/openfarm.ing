@@ -202,7 +202,7 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                       <span class="console-status" aria-hidden="true"></span>
                       <div class="min-w-0">
                         <p class="console-row-title">{{ field.name }}</p>
-                        <p class="console-row-meta">{{ field.crop }} · {{ field.hectares }} ha · {{ field.lastFlown }}</p>
+                        <p class="console-row-meta">{{ field.crop }} · {{ field.hectares }} ha · {{ strings.formatDay(field.lastFlown) }}</p>
                       </div>
                       <span class="console-count">{{ field.detections }}</span>
                     </li>
@@ -225,7 +225,7 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                     <li class="console-task">
                       <div class="flex gap-3 items-baseline justify-between">
                         <p class="console-row-title">{{ flight.field }}</p>
-                        <p class="console-row-meta">{{ flight.flownOn }}</p>
+                        <p class="console-row-meta">{{ strings.formatDay(flight.flownOn) }}</p>
                       </div>
                       <p class="mt-1 console-row-meta">{{ flight.hectares }} ha · {{ flight.detections }} · {t:enums.missionStatus.{{ flight.status }}}</p>
                     </li>
@@ -291,7 +291,7 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                     <li class="console-task">
                       <div class="flex gap-3 items-baseline justify-between">
                         <p class="console-row-title">{{ visit.farmName }}</p>
-                        <p class="console-row-meta">{{ visit.requestedOn }}</p>
+                        <p class="console-row-meta">{{ strings.formatDay(visit.requestedOn) }}</p>
                       </div>
                       <p class="mt-1 console-row-meta">{{ visit.summary }}</p>
                       <span class="console-badge">{t:enums.visitStatus.{{ visit.status }}}</span>

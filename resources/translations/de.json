@@ -2466,6 +2466,7 @@
     "colEvidenceSha": "Beweis-SHA-256",
     "legalHoldLabel": "Aufbewahrungssperre",
     "purgedLabel": "Gelöscht am",
+    "retainedUntilLabel": "Aufbewahrt bis",
     "notAvailable": "k. A.",
     "historyEmpty": "Noch keine abgeschlossenen Sicherheitsvorfälle. Hier werden jeder zusammengeführte Alarm, jede freigegebene Unterdrückung, jede Aufbewahrungssperre und jeder DSGVO-Löschnachweis erfasst.",
     "regionalBody": "Nachbarschaftswarnungen ohne personenbezogene Daten, vergröbert auf Geohash-Zellen von ca. 5 km (7 Tage gültig). Namen, E-Mail-Adressen, Telefonnummern und Kennzeichen werden automatisch geschwärzt.",

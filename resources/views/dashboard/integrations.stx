@@ -308,7 +308,7 @@ async function copyRevealedSecret() {
               @foreach (receipts as rec)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
                   <span><strong>{{ rec.event }}</strong> ({{ rec.subscriptionId }})</span>
-                  <span class="text-[var(--text-3)]">{{ rec.outcome }} · {{ rec.deliveredAt }}</span>
+                  <span class="text-[var(--text-3)]">{{ rec.outcome }} · {{ strings.formatDateTime(rec.deliveredAt) }}</span>
                 </li>
               @endforeach
             </ul>

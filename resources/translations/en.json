@@ -2466,6 +2466,7 @@
     "colEvidenceSha": "Evidence SHA-256",
     "legalHoldLabel": "Legal Hold",
     "purgedLabel": "Purged",
+    "retainedUntilLabel": "Kept until",
     "notAvailable": "n/a",
     "historyEmpty": "No closed security incidents yet. Every fused alert, authorized suppression, Legal Hold, and GDPR purge receipt is recorded here.",
     "regionalBody": "Zero-PII neighborhood warnings coarsened to ~5 km Geohash cells (7-day TTL). Names, emails, phone numbers, and plates are automatically redacted.",

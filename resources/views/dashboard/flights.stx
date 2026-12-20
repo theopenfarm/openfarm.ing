@@ -198,7 +198,7 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
                   <li class="console-task">
                     <div class="flex gap-3 items-baseline justify-between">
                       <p class="console-row-title">{{ flight.field }}</p>
-                      <p class="console-row-meta">{{ flight.flownOn }}</p>
+                      <p class="console-row-meta">{{ strings.formatDay(flight.flownOn) }}</p>
                     </div>
                     <p class="mt-1 console-row-meta">{{ flight.purposeName }} · {{ flight.hectares }} ha · {{ flight.detectionsText }} · {t:enums.missionStatus.{{ flight.status }}}</p>
                   </li>

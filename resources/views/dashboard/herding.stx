@@ -49,8 +49,8 @@ const all = (farm ? await moves.movesFor(farm.id) : []).map(move => ({
   routeSummaryText: routeSummary(move.route as Parameters<typeof routeSummary>[0]),
   abortCode: moves.systemAbortReason(move.abortReason),
   routeText: strings.fillPlaceholders(copy.herdingConsole.moveRoute, { from: String(move.from ?? ''), to: String(move.to ?? '') }),
-  lapseText: strings.fillPlaceholders(copy.herdingConsole.authorisationLapses, { time: String(move.expiresAt ?? '') }),
-  startedText: strings.fillPlaceholders(copy.herdingConsole.startedAt, { time: String(move.startedAt ?? '') }),
+  lapseText: strings.fillPlaceholders(copy.herdingConsole.authorisationLapses, { time: strings.formatDateTime(String(move.expiresAt ?? '')) }),
+  startedText: strings.fillPlaceholders(copy.herdingConsole.startedAt, { time: strings.formatDateTime(String(move.startedAt ?? '')) }),
 }))
 const fields = farm ? await board.fieldsFor(farm.id) : []
 const nowMs = Date.now()

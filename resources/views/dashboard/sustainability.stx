@@ -124,7 +124,7 @@ const co2eAvoidedLine = ledger ? strings.fillPlaceholders(copy.sustainabilityCon
 const treatmentLine = summary && report
   ? strings.fillPlaceholders(copy.sustainabilityConsole.treatmentLine, {
       prescribed: summary.totals.prescribedHectares,
-      from: String(report.activity?.from ?? '').slice(0, 10),
+      from: strings.formatDay(String(report.activity?.from ?? '').slice(0, 10)),
       applied: summary.totals.treatedHectares,
       unique: summary.totals.uniqueCoveredHectares ?? copy.sustainabilityConsole.unknownLower,
     })

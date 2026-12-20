@@ -688,9 +688,9 @@ onMount(() => {
                         @if (item.legalHold)
                           {t:securityConsole.legalHoldLabel} ({{ item.legalHoldCaseRef }})
                         @elseif (item.purgedAt)
-                          {t:securityConsole.purgedLabel} {{ item.purgedAt }}
+                          {t:securityConsole.purgedLabel} {{ strings.formatDateTime(item.purgedAt) }}
                         @else
-                          TTL {{ item.retentionExpiresAt }}
+                          {t:securityConsole.retainedUntilLabel} {{ strings.formatDateTime(item.retentionExpiresAt) }}
                         @endif
                       </td>
                       <td class="telemetry">

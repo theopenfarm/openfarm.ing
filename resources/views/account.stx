@@ -151,7 +151,7 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
                   <li class="py-4 border-[var(--line-soft)] border-b last:border-b-0">
                     <div class="flex flex-wrap gap-3 items-baseline justify-between">
                       <p class="font-semibold text-[0.98rem]">{{ visit.farmName }}</p>
-                      <p class="text-[0.82rem] text-[var(--text-3)]">{{ visit.requestedOn }}</p>
+                      <p class="text-[0.82rem] text-[var(--text-3)]">{{ strings.formatDay(visit.requestedOn) }}</p>
                     </div>
                     <p class="mt-1 text-[0.88rem] text-[var(--text-2)]">{{ visit.summary }}</p>
                     <p class="inline-block mt-2 px-2.5 py-1 font-semibold text-[0.74rem] text-[var(--accent)] tracking-[0.1em] uppercase bg-[var(--accent-wash)] rounded-[6px]">{t:enums.visitStatus.{{ visit.status }}}</p>

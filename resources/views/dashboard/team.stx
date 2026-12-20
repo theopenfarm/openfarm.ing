@@ -21,7 +21,7 @@ const farmer = await session.currentUser()
 const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 const grants = (farm ? team.listTeamGrants(farm.id) : []).map(grant => ({
   ...grant,
-  expiresText: grant.expiresAt ? strings.fillPlaceholders(copy.teamConsole.expiresOn, { date: grant.expiresAt }) : '',
+  expiresText: grant.expiresAt ? strings.fillPlaceholders(copy.teamConsole.expiresOn, { date: strings.formatDay(grant.expiresAt) }) : '',
 }))
 const activeGrantsCount = grants.filter(g => !g.revokedAt).length
 const revokedGrantsCount = grants.filter(g => Boolean(g.revokedAt)).length
