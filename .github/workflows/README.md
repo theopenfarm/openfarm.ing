@@ -1,16 +1,32 @@
 # GitHub Actions
 
-This folder contains the following GitHub Actions:
+## [CI](./ci.yml)
 
-- [CI][CI] - all CI jobs for the project
-  - lints the code
-  - `typecheck`s the code
-  - automatically fixes & applies code style updates
-  - runs tests (unit, end-to-end)
-  - runs on `ubuntu-latest` with `bun-versions` set to `[x]`
-- [Release][Release] - automates the release process & changelog generation
-- [Lock Closed Issues][Lock Closed Issues] - Locks all closed issues after 14 days of being closed
+Runs on every push to `main`, every pull request against it, and by hand.
 
-[CI]: ./workflows/ci.yml
-[Release]: ./workflows/release.yml
-[Lock Closed Issues]: ./workflows/lock-closed-issues.yml
+- **lint**: lockfile and dependency checks, pickier, the EN/DE/NL translation
+  audit, migration prefix uniqueness, the file-integrity audit of the security
+  config, the public discovery files, and a docs build.
+- **typecheck**: `bun run typecheck`, which checks the application and the test
+  suite.
+- **boot**: builds the production bundles, boots the server, and smoke-tests it.
+- **test**: the Bun test suite, then qualifies the native drone planning worker
+  against the farmer planning and survey evidence.
+- **deploy**: on a push to `main` (or a manual run) and only when every job
+  above passed, deploys with `buddy deploy`, checks the readiness probe,
+  smoke-tests the live site and warms its caches. A red build means no deploy.
+
+## [Release](./release.yml)
+
+Runs on a `v*` tag, which `bun run release` pushes, or by hand. Builds and signs
+the macOS desktop app and the iOS app, uploads them to TestFlight and the
+Pantry registry, and publishes the GitHub Release once both builds succeed.
+
+## [Buddy Bot](./buddy-bot.yml)
+
+Opens dependency update pull requests at 06:00 and 18:00 UTC and refreshes the
+dependency dashboard issue a quarter of an hour later. At 04:00 UTC, and when
+someone ticks the rebase box on one of its pull requests, it rebases the ones
+that asked. Any of these can also be run by hand.
+
+The scripts these workflows call live in [`../scripts/`](../scripts/).
