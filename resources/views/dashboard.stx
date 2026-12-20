@@ -11,8 +11,6 @@ const actuarialMod = await import(nodePath.join(process.cwd(), 'app/Support/secu
 const aiActMod = await import(nodePath.join(process.cwd(), 'app/Support/security/ai-act-ledger.ts'))
 const sloMod = await import(nodePath.join(process.cwd(), 'app/Support/security/slo-quota.ts'))
 const merkleMod = await import(nodePath.join(process.cwd(), 'app/Support/security/merkle-audit.ts'))
-const auditFeed = await import(nodePath.join(process.cwd(), 'app/Support/security/holding-audit.ts'))
-const edgeEnroll = await import(nodePath.join(process.cwd(), 'app/Support/security/edge-enrollment.ts'))
 
 const title = '{t:pageMeta.dashboardTitle}'
 const description = '{t:pageMeta.dashboardDesc}'
@@ -33,24 +31,8 @@ const herdingWaiting = selectedFarm
   ? (await herding.movesFor([selectedFarm.id])).filter(m => m.status === 'planned' || m.status === 'authorised').length
   : 0
 const holdingFields = selectedFarm ? await board.fieldsFor(selectedFarm.id) : []
-const onlineSensors = securityOverview ? securityOverview.sensors.filter(s => s.status === 'online') : []
-const dashAuditChain = selectedFarm ? auditFeed.verifyHoldingAuditChain(selectedFarm.id) : { valid: false, count: 0 }
-const dashEnrolledDevices = selectedFarm ? edgeEnroll.listEdgeDevices(selectedFarm.id) : []
-const actuarialPosture = selectedFarm
-  ? actuarialMod.evaluateInsuranceActuarialPosture({
-      farmId: selectedFarm.id,
-      annualPremiumEur: 14_500,
-      perimeterFusionActive: onlineSensors.length > 0,
-      hashChainedAuditVerified: dashAuditChain.valid,
-      mtlsDockPinningEnabled: dashEnrolledDevices.length > 0,
-      canBusReadOnlyDiode: onlineSensors.some(s => s.kind === 'gate_contact' || s.kind === 'fence_energiser'),
-      loneWorkerDeadManEnabled: false,
-      wildfireMonitoringActive: onlineSensors.some(s => s.kind === 'thermal_camera' || s.kind === 'smoke_flame'),
-      biosecurityLockActive: Boolean(securityOverview && ['night_armed', 'away_holiday', 'lambing_calving'].includes(securityOverview.mode)),
-      coldStorageTelemetryActive: onlineSensors.some(s => s.kind === 'ups_power'),
-      floodPumpsRedundant: onlineSensors.some(s => s.kind === 'ups_power' && s.batteryPercent >= 50),
-      offlineIslandBackupReady: Boolean(securityOverview && securityOverview.zone.zoneDigestSha256.length === 64),
-    })
+const actuarialPosture = selectedFarm && securityOverview
+  ? actuarialMod.evaluateInsuranceActuarialPosture(actuarialMod.holdingActuarialInput(selectedFarm.id, securityOverview))
   : null
 const aiActSummary = selectedFarm ? aiActMod.summarizeAiActGovernance(selectedFarm.id) : null
 const platformSlo = sloMod.evaluatePlatformSlo()

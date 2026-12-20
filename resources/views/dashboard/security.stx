@@ -95,23 +95,8 @@ const breakGlassGrants = farm ? bgMod.listHoldingBreakGlass(farm.id).filter(g =>
 const aiActSummary = farm ? aiActMod.summarizeAiActGovernance(farm.id) : null
 const sloStatus = sloMod.evaluatePlatformSlo()
 const ktStatus = farm ? ktMod.verifyHoldingKeyTransparency(farm.id) : null
-const secAuditChain = farm ? auditFeed.verifyHoldingAuditChain(farm.id) : { valid: false, count: 0 }
-const onlineSensors = overview ? overview.sensors.filter(s => s.status === 'online') : []
-const insuranceReport = farm
-  ? actuarialMod.evaluateInsuranceActuarialPosture({
-      farmId: farm.id,
-      annualPremiumEur: 14_500,
-      perimeterFusionActive: onlineSensors.length > 0,
-      hashChainedAuditVerified: secAuditChain.valid,
-      mtlsDockPinningEnabled: enrolledDevices.length > 0,
-      canBusReadOnlyDiode: onlineSensors.some(s => s.kind === 'gate_contact' || s.kind === 'fence_energiser'),
-      loneWorkerDeadManEnabled: false,
-      wildfireMonitoringActive: onlineSensors.some(s => s.kind === 'thermal_camera' || s.kind === 'smoke_flame'),
-      biosecurityLockActive: Boolean(overview && ['night_armed', 'away_holiday', 'lambing_calving'].includes(overview.mode)),
-      coldStorageTelemetryActive: onlineSensors.some(s => s.kind === 'ups_power'),
-      floodPumpsRedundant: onlineSensors.some(s => s.kind === 'ups_power' && s.batteryPercent >= 50),
-      offlineIslandBackupReady: Boolean(overview && overview.zone.zoneDigestSha256.length === 64),
-    })
+const insuranceReport = farm && overview
+  ? actuarialMod.evaluateInsuranceActuarialPosture(actuarialMod.holdingActuarialInput(farm.id, overview))
   : null
 
 const secParams = (() => {

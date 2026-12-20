@@ -1,3 +1,7 @@
+import type { SecurityOverview } from './incidents'
+import { listEdgeDevices } from './edge-enrollment'
+import { verifyHoldingAuditChain } from './holding-audit'
+import { listLoneWorkerSessions } from './lone-worker-safety'
 import { buildHoldingAuditMerkleAnchor } from './merkle-audit'
 
 /**
@@ -82,5 +86,47 @@ export function evaluateInsuranceActuarialPosture(input: InsuranceActuarialInput
     missingControls,
     merkleAuditRoot: anchor.root,
     auditLeafCount: anchor.leafCount,
+  }
+}
+
+/**
+ * The premium the savings estimate is worked out on. No holding records its
+ * own premium, so every page and the ops audit quote the same assumption.
+ */
+export const ASSUMED_ANNUAL_PREMIUM_EUR = 14_500
+
+/**
+ * Sensor kinds that see a fire: the radiometric hay-barn and silo cameras,
+ * and the perimeter's thermal cameras, which pick up a field fire as readily
+ * as an intruder.
+ */
+const FIRE_WATCH_KINDS = ['fire_thermal', 'silo_thermal', 'thermal_camera']
+/** Modes that keep the holding's biosecurity lock on. */
+const BIOSECURITY_MODES = new Set(['night_armed', 'away_holiday', 'lambing_calving'])
+
+/**
+ * What a holding actually has in place, as the actuarial score reads it.
+ *
+ * The dashboard, the security console and `buddy ops:resilience` all grade a
+ * holding, so they share this one reading of its sensors, devices and logs
+ * rather than each keeping a copy that can drift.
+ */
+export function holdingActuarialInput(farmId: number, overview: Pick<SecurityOverview, 'sensors' | 'mode' | 'zone'>): InsuranceActuarialInput {
+  const online = overview.sensors.filter(sensor => sensor.status === 'online')
+  const kinds = new Set(online.map(sensor => sensor.kind))
+  return {
+    farmId,
+    annualPremiumEur: ASSUMED_ANNUAL_PREMIUM_EUR,
+    perimeterFusionActive: online.length > 0,
+    hashChainedAuditVerified: verifyHoldingAuditChain(farmId).valid,
+    // A revoked dock no longer presents a pinned certificate.
+    mtlsDockPinningEnabled: listEdgeDevices(farmId).some(device => device.status === 'active'),
+    canBusReadOnlyDiode: kinds.has('gate_contact') || kinds.has('fence_energiser'),
+    loneWorkerDeadManEnabled: listLoneWorkerSessions(farmId).length > 0,
+    wildfireMonitoringActive: FIRE_WATCH_KINDS.some(kind => kinds.has(kind)),
+    biosecurityLockActive: BIOSECURITY_MODES.has(overview.mode),
+    coldStorageTelemetryActive: kinds.has('ups_power'),
+    floodPumpsRedundant: online.some(sensor => sensor.kind === 'ups_power' && sensor.batteryPercent >= 50),
+    offlineIslandBackupReady: overview.zone.zoneDigestSha256.length === 64,
   }
 }
