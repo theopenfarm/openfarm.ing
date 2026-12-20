@@ -9,6 +9,8 @@ const copy = strings.pageTranslations()
 const auditFeed = await import(nodePath.join(process.cwd(), 'app/Support/security/holding-audit.ts'))
 const ktMod = await import(nodePath.join(process.cwd(), 'app/Support/security/shamir-key-transparency.ts'))
 const merkleMod = await import(nodePath.join(process.cwd(), 'app/Support/security/merkle-audit.ts'))
+const erasurePlan = await import(nodePath.join(process.cwd(), 'app/Support/account-erasure/plan.ts'))
+const authPkg = await import('@stacksjs/auth')
 
 const title = '{t:pageMeta.accountTitle}'
 const description = '{t:pageMeta.accountDesc}'
@@ -48,10 +50,17 @@ const acctErrMessages = {
   erasure_unavailable: '{t:account.errErasureUnavailable}',
   noholding: '{t:account.errNoHolding}',
 }
+// Shown inside the delete section, next to the form they are about.
+const deleteErrMessages = {
+  delete_confirm: '{t:account.errDeleteConfirm}',
+  delete_reauth: '{t:account.errDeleteReauth}',
+  delete_unavailable: '{t:account.errDeleteUnavailable}',
+}
+const deleteErr = Object.hasOwn(deleteErrMessages, errKey) ? deleteErrMessages[errKey] : ''
 const acctOk = Object.hasOwn(acctOkMessages, okKey) ? acctOkMessages[okKey] : ''
 const acctErr = Object.hasOwn(acctErrMessages, errKey)
   ? acctErrMessages[errKey]
-  : errKey
+  : errKey && !deleteErr
     ? '{t:account.errGeneric}'
     : ''
 
@@ -64,6 +73,37 @@ const securityAuditEntries = farm ? auditFeed.listHoldingAudit(farm.id, 6) : []
 const securityAuditChain = farm ? auditFeed.verifyHoldingAuditChain(farm.id) : { valid: true, count: 0 }
 const keyTransparency = farm ? ktMod.verifyHoldingKeyTransparency(farm.id) : { valid: true, epochCount: 0, latestEpoch: 0, equivocationDetected: false }
 const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 100) : null
+
+// Account deletion: the records a law keeps, read from the same plan the
+// deletion runs, and which factor re-authenticates the account holder.
+const keptWhy = {
+  plant_protection_records: copy.account.deleteKeptPlantWhy,
+  fertiliser_records: copy.account.deleteKeptFertiliserWhy,
+  legal_hold_incidents: copy.account.deleteKeptHoldWhy,
+}
+const keptCount = {
+  plant_protection_records: [copy.account.deleteKeptPlantOne, copy.account.deleteKeptPlantOther],
+  fertiliser_records: [copy.account.deleteKeptFertiliserOne, copy.account.deleteKeptFertiliserOther],
+  legal_hold_incidents: [copy.account.deleteKeptHoldOne, copy.account.deleteKeptHoldOther],
+}
+let deleteKept = []
+let deletePreviewFailed = false
+let deleteNeedsCode = false
+if (farmer) {
+  try {
+    deleteKept = erasurePlan.summarizeKept(await erasurePlan.planAccountErasure(Number(farmer.id))).map(kept => ({
+      count: strings.countText(kept.count, keptCount[kept.category][0], keptCount[kept.category][1]),
+      why: strings.fillPlaceholders(keptWhy[kept.category], { date: kept.retainUntil ? strings.formatDay(kept.retainUntil) : copy.account.deleteKeptOpenEnded }),
+    }))
+    deleteNeedsCode = Boolean((await authPkg.getTwoFactorState(Number(farmer.id)))?.enabled)
+  }
+  catch {
+    deletePreviewFailed = true
+  }
+}
+// The router mints the double-submit CSRF token for every page it renders
+// and puts it in the request's cookies; the delete form echoes it back.
+const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
 </script>
 
 @layout('layouts/site')
@@ -89,9 +129,9 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
             <a href="/api/account/gdpr-export" data-stx-no-router download class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
               {t:account.gdprExportBtn}
             </a>
-            <form method="post" action="/api/account/gdpr-erasure" data-confirm="{t:account.gdprErasureConfirm}">
-              <button type="submit" class="px-4 py-2.5 font-semibold text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px] cursor-pointer">{t:account.gdprErasureBtn}</button>
-            </form>
+            <a href="#delete-account" class="px-4 py-2.5 font-semibold no-underline text-[0.9rem] text-[var(--text)] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
+              {t:account.deleteNavBtn}
+            </a>
             <form method="post" action="/api/auth/sign-out">
               <button type="submit" class="px-4 py-2.5 font-semibold text-[0.9rem] text-[var(--text)] bg-transparent border border-[var(--line)] rounded-[10px] cursor-pointer">{t:auth.signOut}</button>
             </form>
@@ -243,6 +283,60 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
                 </li>
               @endforeach
             </ul>
+          @endif
+        </section>
+
+        <section id="delete-account" class="mt-8 p-6 bg-[var(--panel)] border border-[var(--danger)] rounded-[10px]" aria-labelledby="delete-account-title">
+          <h2 id="delete-account-title" class="m-0 text-[1.1rem]">{t:account.deleteTitle}</h2>
+          <p class="mt-2 max-w-[68ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">{t:account.deleteLede}</p>
+
+          <h3 class="mb-0 mt-5 text-[0.95rem]">{t:account.deleteKeptTitle}</h3>
+          @if (deletePreviewFailed)
+            <p role="alert" class="mt-2 console-banner console-banner-error">{t:account.deletePreviewUnavailable}</p>
+          @elseif (deleteKept.length === 0)
+            <p class="mt-2 text-[0.92rem] text-[var(--text-2)]">{t:account.deleteKeptNone}</p>
+          @else
+            <ul class="mt-2 pl-5 space-y-1 max-w-[68ch] text-[0.92rem] text-[var(--text-2)]">
+              @foreach (deleteKept as kept)
+                <li><strong class="text-[var(--text)]">{{ kept.count }}</strong>. {{ kept.why }}</li>
+              @endforeach
+            </ul>
+            <p class="mt-2 max-w-[68ch] text-[0.92rem] text-[var(--text-2)]">{t:account.deleteKeptDetached}</p>
+          @endif
+          <p class="mt-3 max-w-[68ch] text-[0.92rem] text-[var(--text-2)]">{t:account.deleteDelegated}</p>
+
+          @if (deleteErr)
+            <p id="delete-account-error" role="alert" class="mt-4 console-banner console-banner-error">{{ deleteErr }}</p>
+          @endif
+
+          @if (!deletePreviewFailed)
+            <form method="POST" action="/api/account/delete" data-confirm="{t:account.deleteConfirmDialog}" class="grid gap-4 mt-5 max-w-[420px]">
+              <input type="hidden" name="_token" value="{{ csrfToken }}">
+              @if (deleteNeedsCode)
+                <label class="grid gap-1.5 text-[0.88rem]">
+                  <span class="font-semibold">{t:account.deleteCodeLabel}</span>
+                  <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,8}" required
+                    @if (errKey === 'delete_reauth') aria-invalid="true" aria-describedby="delete-account-error" @endif
+                    class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]">
+                </label>
+              @else
+                <label class="grid gap-1.5 text-[0.88rem]">
+                  <span class="font-semibold">{t:account.deletePasswordLabel}</span>
+                  <input type="password" name="password" autocomplete="current-password" required
+                    @if (errKey === 'delete_reauth') aria-invalid="true" aria-describedby="delete-account-error" @endif
+                    class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]">
+                  <span class="text-[0.82rem] text-[var(--text-3)]">{t:account.deletePasswordHint}</span>
+                </label>
+              @endif
+              <label class="flex gap-2.5 items-start text-[0.88rem]">
+                <input type="checkbox" name="confirm" value="delete" required class="mt-1"
+                  @if (errKey === 'delete_confirm') aria-invalid="true" aria-describedby="delete-account-error" @endif>
+                <span>{t:account.deleteConfirmLabel}</span>
+              </label>
+              <div>
+                <button type="submit" class="px-4 py-2.5 font-semibold text-[0.9rem] text-[var(--danger-ink)] bg-[var(--danger)] border border-[var(--danger)] rounded-[10px] cursor-pointer">{t:account.deleteSubmit}</button>
+              </div>
+            </form>
           @endif
         </section>
       </div>

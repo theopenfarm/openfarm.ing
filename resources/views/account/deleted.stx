@@ -1,0 +1,74 @@
+<script server>
+const nodePath = require('node:path')
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+
+const title = '{t:pageMeta.accountDeletedTitle}'
+const description = '{t:pageMeta.accountDeletedDesc}'
+const activeNav = 'account'
+const pagePath = '/account/deleted'
+const ogCard = 'account'
+const pageNoIndex = true
+
+// The deletion redirects here with its receipt: counts, dates and a digest
+// prefix, nothing that names anyone. Anything malformed is left out.
+const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const query = (() => {
+  try {
+    return new URL(reqUrl || '/account/deleted', 'https://openfarm.ing').searchParams
+  }
+  catch {
+    return new URLSearchParams()
+  }
+})()
+const day = value => /^\d{4}-\d{2}-\d{2}$/.test(value ?? '') ? value : ''
+const count = value => /^[1-9]\d{0,6}$/.test(value ?? '') ? Number(value) : 0
+const ref = /^[0-9a-f]{16}$/.test(query.get('ref') ?? '') ? query.get('ref') : ''
+
+const categories = [
+  { key: 'plant_protection_records', one: copy.account.deleteKeptPlantOne, other: copy.account.deleteKeptPlantOther, why: copy.account.deleteKeptPlantWhy },
+  { key: 'fertiliser_records', one: copy.account.deleteKeptFertiliserOne, other: copy.account.deleteKeptFertiliserOther, why: copy.account.deleteKeptFertiliserWhy },
+  { key: 'legal_hold_incidents', one: copy.account.deleteKeptHoldOne, other: copy.account.deleteKeptHoldOther, why: copy.account.deleteKeptHoldWhy },
+]
+const kept = categories
+  .map(c => ({ ...c, n: count(query.get(c.key)), until: day(query.get(`${c.key}_until`)) }))
+  .filter(c => c.n > 0)
+  .map(c => ({
+    count: strings.countText(c.n, c.one, c.other),
+    why: strings.fillPlaceholders(c.why, { date: c.until ? strings.formatDay(c.until) : copy.account.deleteKeptOpenEnded }),
+  }))
+const refLine = ref ? strings.fillPlaceholders(copy.accountDeleted.reference, { ref }) : ''
+</script>
+
+@layout('layouts/site')
+
+@section('content')
+<section class="mx-auto pb-24 pt-14 px-5 md:pt-20 max-w-[1240px]">
+  <div class="max-w-[60ch]">
+    <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
+    <h1 class="mt-4 leading-[1.07] text-[2.1rem] sm:text-[2.5rem]">{t:accountDeleted.heading}</h1>
+    <p role="status" class="mt-5 leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:accountDeleted.lede}</p>
+
+    <h2 class="mt-8 text-[1.1rem]">{t:account.deleteKeptTitle}</h2>
+    @if (kept.length === 0)
+      <p class="mt-2 text-[0.95rem] text-[var(--text-2)]">{t:accountDeleted.nothingKept}</p>
+    @else
+      <ul class="mt-2 pl-5 space-y-1 text-[0.95rem] text-[var(--text-2)]">
+        @foreach (kept as item)
+          <li><strong class="text-[var(--text)]">{{ item.count }}</strong>. {{ item.why }}</li>
+        @endforeach
+      </ul>
+      <p class="mt-3 text-[0.95rem] text-[var(--text-2)]">{t:account.deleteKeptDetached}</p>
+    @endif
+
+    <p class="mt-6 text-[0.95rem] text-[var(--text-2)]">{t:accountDeleted.mailing}</p>
+    @if (refLine)
+      <p class="mt-3 font-mono text-[0.85rem] text-[var(--text-3)]">{{ refLine }}</p>
+    @endif
+
+    <div class="flex flex-wrap gap-3 mt-8">
+      <a href="/" class="btn btn-primary">{t:accountDeleted.home}</a>
+    </div>
+  </div>
+</section>
+@endsection
