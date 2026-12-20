@@ -43,6 +43,7 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 | `GET /api/openapi.json` | Machine-readable OpenAPI 3.1 specification covering public, agronomy, fleet, security, and GDPR endpoints (`ETag` cached) |
 | `POST /api/demo-requests` | Records a field-visit enquiry. Rate limited |
 | `POST /api/email/subscribe` | Records a subscriber. Rate limited, deduplicated |
+| `GET/POST /api/email/unsubscribe` | Signed unsubscribe link: a GET shows `/unsubscribe`, a POST (the page's button, or a mail client's RFC 8058 one-click) unsubscribes |
 | `POST /api/auth/sign-in`, `/two-factor`, `/sign-up`, `/sign-out` | Cookie-backed farmer session endpoints with TOTP 2FA challenge completion |
 | `POST /api/auth/password/forgot`, `/password/reset` | Password reset: mails a single-use link to `/reset-password` (the same answer whether or not the account exists), then sets the new password and signs out every session |
 | `GET /api/auth/verify-email/{id}/{token}` | The single-use link the sign-up mail carries; confirms the address and lands on `/account` |
@@ -334,6 +335,11 @@ still works, which is the point on a phone in a farmyard.
 The framework's subscribe handler, published into userland at
 `app/Actions/SubscriberEmailAction.ts`. Rate limited and deduplicated.
 Redirects a browser to `/subscribed`.
+
+The welcome email's unsubscribe links carry a token signed with `APP_KEY` for
+the address, under its own scope. Unsubscribing sets the subscriber's status
+to `unsubscribed` rather than adding the address to the mail suppression list,
+which is strict and would also stop the farmer's account mail.
 
 ## CSRF protection
 

@@ -62,12 +62,10 @@ export default new Action({
       return Response.json({ success: true, status: 'subscribed' }, { status: 200 })
     }
 
-    let subscriber: any
     try {
-      subscriber = await transaction(async () => {
-        const created = await Subscriber.create({ email, status: 'subscribed', source })
+      await transaction(async () => {
+        await Subscriber.create({ email, status: 'subscribed', source })
         await SubscriberEmail.create({ email, source })
-        return created
       })
     }
     catch (err) {
@@ -90,16 +88,12 @@ export default new Action({
       log.warn(`[SubscriberEmailAction] CommsHQ contact sync failed: ${err instanceof Error ? err.message : String(err)}`)
     })
 
-    const uuid = String(subscriber?.uuid ?? '').trim()
-    if (uuid) {
-      sendSubscriptionConfirmation({
-        to: email,
-        subscriberUuid: uuid,
-        locale: siteLocale(localePrefixFromRequest(request).slice(1)),
-      }).catch((err: unknown) => {
-        log.error(`[SubscriberEmailAction] confirmation mail failed: ${err instanceof Error ? err.message : String(err)}`)
-      })
-    }
+    sendSubscriptionConfirmation({
+      to: email,
+      locale: siteLocale(localePrefixFromRequest(request).slice(1)),
+    }).catch((err: unknown) => {
+      log.error(`[SubscriberEmailAction] confirmation mail failed: ${err instanceof Error ? err.message : String(err)}`)
+    })
 
     if (wantsHtml(request))
       return backTo(request, 'ok')

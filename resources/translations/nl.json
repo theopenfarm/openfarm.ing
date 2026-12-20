@@ -217,6 +217,17 @@
     "title": "U staat op de wachtlijst.",
     "body": "Wij schrijven zodra de uitrol in uw regio opengaat, samen met veldnotities en updates van onze open bouwhandleidingen. Geen spam, en elke mail heeft een afmeldlink."
   },
+  "unsubscribePage": {
+    "eyebrow": "E-mail",
+    "title": "Afmelden",
+    "lede": "Geen e-mails over de wachtlijst en geen veldnotities meer naar {email}.",
+    "submit": "Afmelden",
+    "doneTitle": "U bent afgemeld",
+    "doneBody": "We mailen dit adres niet meer. Bedenkt u zich, meld u dan op een willekeurige pagina opnieuw aan.",
+    "invalidTitle": "Deze link werkt niet meer",
+    "invalidBody": "Afmeldlinks werken iets langer dan een jaar. Beantwoord een van onze e-mails en we halen u met de hand van de lijst.",
+    "failed": "We konden u nu niet afmelden. Probeer het zo nog eens."
+  },
   "subscriptionEmail": {
     "subject": "U staat op de wachtlijst van {appName}",
     "title": "Veldnotities van {appName}",
@@ -2105,7 +2116,9 @@
     "dashSustainabilityTitle": "Duurzaamheid & GLB - Open Farming",
     "dashSustainabilityDesc": "Besparing op herbiciden en stikstof, ruimte binnen de Düngeverordnung, auditexport voor GLB-ecoregelingen en risicocertificaat voor de landbouwverzekeraar.",
     "dashTeamTitle": "Team & delegatie - Open Farming",
-    "dashTeamDesc": "Meebeherende familieleden, gewasadviseurs, seizoenskrachten en nachtwachten beheren met rollen die in de tijd begrensd zijn."
+    "dashTeamDesc": "Meebeherende familieleden, gewasadviseurs, seizoenskrachten en nachtwachten beheren met rollen die in de tijd begrensd zijn.",
+    "unsubscribeTitle": "Afmelden - Open Farming",
+    "unsubscribeDesc": "E-mails over de wachtlijst en veldnotities van Open Farming opzeggen."
   },
   "apiDocs": {
     "eyebrow": "OpenAPI 3.1 Referentie",

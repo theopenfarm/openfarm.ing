@@ -148,6 +148,23 @@ export default {
     '/nl/subscribed': {
       'Cache-Control': 'private, no-store',
     },
+    // The unsubscribe page carries a signed token in the address: never
+    // cached, never sent on as a referrer, never indexed.
+    '/unsubscribe': {
+      'Cache-Control': 'private, no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+    },
+    '/de/unsubscribe': {
+      'Cache-Control': 'private, no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+    },
+    '/nl/unsubscribe': {
+      'Cache-Control': 'private, no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+    },
     '/api/**': {
       'Cache-Control': 'private, no-store',
       'Cross-Origin-Resource-Policy': 'same-origin',

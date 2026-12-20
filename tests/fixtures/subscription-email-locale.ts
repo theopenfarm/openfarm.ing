@@ -10,10 +10,10 @@ assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private da
 mail.fake()
 await injectGlobalAutoImports()
 
-const sent = new Map<string, { subject: string, text: string, html: string }>()
+const sent = new Map<string, { subject: string, text: string, html: string, headers: Record<string, string> }>()
 onMailSent(({ message }) => {
   for (const recipient of Array.isArray(message.to) ? message.to : [message.to])
-    sent.set(typeof recipient === 'string' ? recipient : String(recipient?.address ?? ''), { subject: String(message.subject ?? ''), text: String(message.text ?? ''), html: String(message.html ?? '') })
+    sent.set(typeof recipient === 'string' ? recipient : String(recipient?.address ?? ''), { subject: String(message.subject ?? ''), text: String(message.text ?? ''), html: String(message.html ?? ''), headers: { ...(message as { headers?: Record<string, string> }).headers } })
 })
 
 const origin = 'http://localhost'
@@ -46,10 +46,12 @@ for (const signup of signups) {
   assert(message.html.includes(signup.heading) && message.text.includes(signup.heading), `${signup.email}: heading in html and text`)
   assert(message.html.includes(signup.unsubscribe), `${signup.email}: unsubscribe label`)
   assert(message.html.includes(signup.email), `${signup.email}: names the address it was sent for`)
-  // Pages link to the visitor's language; the English-only build guides do not.
-  for (const path of ['/field-report', '/features', '/contact'])
-    assert.match(message.html, new RegExp(`href="[^"]*[a-z]${signup.pages}${path}"`), `${signup.email}: ${path} in its language`)
+  // Pages link to the visitor's language, the unsubscribe page included; the
+  // English-only build guides do not.
+  for (const path of ['/field-report', '/features', '/contact', '/unsubscribe'])
+    assert.match(message.html, new RegExp(`href="[^"]*[a-z]${signup.pages}${path}["?]`), `${signup.email}: ${path} in its language`)
   assert.match(message.html, /href="[^"]*[a-z]\/docs\/"/, `${signup.email}: build guides`)
+  assert.match(message.headers['List-Unsubscribe'] ?? '', /^<https?:\/\/[^>]+\/api\/email\/unsubscribe\?token=[^>]+>$/, `${signup.email}: one-click unsubscribe header`)
   if (signup.pages)
     assert(!message.html.includes(signups[0]!.heading), `${signup.email}: no English heading left`)
 }

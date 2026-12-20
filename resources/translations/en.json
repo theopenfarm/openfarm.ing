@@ -217,6 +217,17 @@
     "title": "You are on the waitlist.",
     "body": "We will write when rollout opens, along with seasonal field notes and updates to our open build guides. No spam, and every email carries an unsubscribe link."
   },
+  "unsubscribePage": {
+    "eyebrow": "Email",
+    "title": "Unsubscribe",
+    "lede": "Stop all waitlist and field note emails to {email}.",
+    "submit": "Unsubscribe",
+    "doneTitle": "You are unsubscribed",
+    "doneBody": "We will not email this address again. If you change your mind, sign up again on any page.",
+    "invalidTitle": "This link no longer works",
+    "invalidBody": "Unsubscribe links work for a little over a year. Reply to any of our emails and we will take you off the list by hand.",
+    "failed": "We could not unsubscribe you just now. Please try again in a moment."
+  },
   "subscriptionEmail": {
     "subject": "You are on the {appName} waitlist",
     "title": "Field notes from {appName}",
@@ -2105,7 +2116,9 @@
     "dashSustainabilityTitle": "Sustainability & CAP - Open Farming",
     "dashSustainabilityDesc": "Herbicide and nitrogen input savings, Düngeverordnung headroom, EU CAP eco-scheme audit export, and agricultural insurer risk certificate.",
     "dashTeamTitle": "Team & delegation - Open Farming",
-    "dashTeamDesc": "Manage family co-managers, crop agronomists, seasonal contractors, and night-watch operators with time-bounded role access."
+    "dashTeamDesc": "Manage family co-managers, crop agronomists, seasonal contractors, and night-watch operators with time-bounded role access.",
+    "unsubscribeTitle": "Unsubscribe - Open Farming",
+    "unsubscribeDesc": "Stop Open Farming waitlist and field note emails."
   },
   "apiDocs": {
     "eyebrow": "OpenAPI 3.1 Reference",

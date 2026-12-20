@@ -1,13 +1,12 @@
 import { config } from '@stacksjs/config'
 import { mail, template } from '@stacksjs/email'
-import { url } from '@stacksjs/router'
 import { features } from '../Support/content/features'
+import { newsletterUnsubscribeLinks } from '../Support/newsletter'
 import type { SiteLocale } from '../Support/translations'
 import { fillPlaceholders, translationsFor } from '../Support/translations'
 
 export interface SubscriptionConfirmationOptions {
   to: string
-  subscriberUuid: string
   /** The language of the page the visitor signed up on. */
   locale: SiteLocale
 }
@@ -16,16 +15,21 @@ export interface SubscriptionConfirmationOptions {
  * Send a subscription confirmation email with an unsubscribe link, in the
  * language the visitor signed up in, linking to that language's pages.
  *
+ * The unsubscribe link and the one-click List-Unsubscribe header carry a
+ * token signed for the address. They used to carry the subscriber's uuid,
+ * which was never stored (the subscribers table has no uuid column), so the
+ * unsubscribe route found nobody and neither link worked.
+ *
  * Uses the `resources/emails/subscription-confirmation.stx` template.
  */
 export async function sendSubscriptionConfirmation(options: SubscriptionConfirmationOptions): Promise<void> {
-  const { to, subscriberUuid, locale } = options
+  const { to, locale } = options
   const copy = translationsFor(locale).subscriptionEmail
 
   const appName = config.app.name || 'Open Farming'
   const rawUrl = String(config.app.url || 'https://openfarm.ing').replace(/\/$/, '')
   const appUrl = /^https?:\/\//.test(rawUrl) ? rawUrl : `https://${rawUrl}`
-  const unsubscribeUrl = url('email.unsubscribe', { token: subscriberUuid })
+  const unsubscribe = newsletterUnsubscribeLinks(to, appUrl, locale)
   const pagesUrl = locale === 'en' ? appUrl : `${appUrl}/${locale}`
   const subject = fillPlaceholders(copy.subject, { appName })
 
@@ -35,7 +39,7 @@ export async function sendSubscriptionConfirmation(options: SubscriptionConfirma
       appName,
       pagesUrl,
       docsUrl: `${appUrl}/docs/`,
-      unsubscribeUrl,
+      unsubscribeUrl: unsubscribe.page,
       title: fillPlaceholders(copy.title, { appName }),
       heading: copy.heading,
       intro: copy.intro,
@@ -60,7 +64,7 @@ export async function sendSubscriptionConfirmation(options: SubscriptionConfirma
     html,
     text,
     headers: {
-      'List-Unsubscribe': `<${unsubscribeUrl}>`,
+      'List-Unsubscribe': `<${unsubscribe.oneClick}>`,
       'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
     },
   } as any)

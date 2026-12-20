@@ -217,6 +217,17 @@
     "title": "Sie stehen auf der Warteliste.",
     "body": "Wir melden uns, sobald der Start in Ihrer Region näher rückt, zusammen mit saisonalen Feldnotizen und Updates zu den Bauanleitungen. Kein Spam, jederzeit abmeldbar."
   },
+  "unsubscribePage": {
+    "eyebrow": "E-Mail",
+    "title": "Abmelden",
+    "lede": "Keine E-Mails zur Warteliste und keine Feldnotizen mehr an {email}.",
+    "submit": "Abmelden",
+    "doneTitle": "Sie sind abgemeldet",
+    "doneBody": "Wir schreiben dieser Adresse nicht mehr. Wenn Sie es sich anders überlegen, melden Sie sich auf einer beliebigen Seite wieder an.",
+    "invalidTitle": "Dieser Link funktioniert nicht mehr",
+    "invalidBody": "Abmeldelinks gelten etwas mehr als ein Jahr. Antworten Sie auf eine unserer E-Mails, dann tragen wir Sie von Hand aus.",
+    "failed": "Wir konnten Sie gerade nicht abmelden. Bitte versuchen Sie es gleich noch einmal."
+  },
   "subscriptionEmail": {
     "subject": "Sie stehen auf der Warteliste von {appName}",
     "title": "Feldnotizen von {appName}",
@@ -2105,7 +2116,9 @@
     "dashSustainabilityTitle": "Nachhaltigkeit & GAP - Open Farming",
     "dashSustainabilityDesc": "Eingesparte Herbizide und Stickstoff, Spielraum nach Düngeverordnung, Prüfexport für GAP-Ökoregelungen und Risikozertifikat für den Agrarversicherer.",
     "dashTeamTitle": "Team & Freigaben - Open Farming",
-    "dashTeamDesc": "Mitbewirtschaftende aus der Familie, Pflanzenbauberater, Saisonkräfte und Nachtwachen mit zeitlich begrenzten Rollen verwalten."
+    "dashTeamDesc": "Mitbewirtschaftende aus der Familie, Pflanzenbauberater, Saisonkräfte und Nachtwachen mit zeitlich begrenzten Rollen verwalten.",
+    "unsubscribeTitle": "Abmelden - Open Farming",
+    "unsubscribeDesc": "E-Mails zur Warteliste und Feldnotizen von Open Farming abbestellen."
   },
   "apiDocs": {
     "eyebrow": "OpenAPI-3.1-Referenz",
