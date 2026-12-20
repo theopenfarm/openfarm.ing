@@ -219,6 +219,19 @@
     "title": "You are on the waitlist.",
     "body": "We will write when rollout opens, along with seasonal field notes and updates to our open build guides. No spam, and every email carries an unsubscribe link."
   },
+  "subscriptionEmail": {
+    "subject": "You are on the {appName} waitlist",
+    "title": "Field notes from {appName}",
+    "heading": "You are on the early access waitlist",
+    "intro": "We will write as Open Farming opens its first launch regions, along with seasonal field notes and updates to the open hardware and software build guides.",
+    "browse": "While you wait, you can read the full demonstration field report or browse all {count} capabilities and build guides.",
+    "readReport": "Read the field report",
+    "capabilities": "Capabilities",
+    "buildGuides": "Build guides",
+    "registerFarm": "Register your farm",
+    "reason": "You received this email because {email} joined the waitlist at {site}.",
+    "unsubscribe": "Unsubscribe"
+  },
   "features": {
     "targeted-weed-control": {
       "name": "Targeted weed control",

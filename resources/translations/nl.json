@@ -219,6 +219,19 @@
     "title": "U staat op de wachtlijst.",
     "body": "Wij schrijven zodra de uitrol in uw regio opengaat, samen met veldnotities en updates van onze open bouwhandleidingen. Geen spam, en elke mail heeft een afmeldlink."
   },
+  "subscriptionEmail": {
+    "subject": "U staat op de wachtlijst van {appName}",
+    "title": "Veldnotities van {appName}",
+    "heading": "U staat op de wachtlijst voor vroege toegang",
+    "intro": "Wij schrijven zodra Open Farming in de eerste regio’s van start gaat, samen met veldnotities per seizoen en updates van de open bouwhandleidingen voor hardware en software.",
+    "browse": "Intussen kunt u het volledige veldrapport van het demonstratieveld lezen of alle {count} toepassingen en bouwhandleidingen bekijken.",
+    "readReport": "Lees het veldrapport",
+    "capabilities": "Toepassingen",
+    "buildGuides": "Bouwhandleidingen",
+    "registerFarm": "Bedrijf aanmelden",
+    "reason": "U ontvangt deze e-mail omdat {email} zich op {site} heeft aangemeld voor de wachtlijst.",
+    "unsubscribe": "Afmelden"
+  },
   "features": {
     "targeted-weed-control": {
       "name": "Gerichte onkruidbestrijding",

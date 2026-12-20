@@ -1,22 +1,22 @@
 <script server>
-const nodePath = require('node:path')
-const { features } = await import(nodePath.join(process.cwd(), 'app/Support/content/features.ts'))
-const email = props.email || ''
+// Every visible string arrives translated from app/Mail/SubscriptionConfirmation.ts.
+const lang = props.lang || 'en'
 const appName = props.appName || 'Open Farming'
-const appUrl = (props.appUrl || 'https://openfarm.ing').replace(/\/$/, '')
-const unsubscribeUrl = props.unsubscribeUrl || `${appUrl}/contact`
+const pagesUrl = (props.pagesUrl || 'https://openfarm.ing').replace(/\/$/, '')
+// The build guides are written in English only.
+const docsUrl = (props.docsUrl || 'https://openfarm.ing/docs/')
+const unsubscribeUrl = props.unsubscribeUrl || `${pagesUrl}/contact`
 const primaryColor = props.primaryColor || '#b34614'
 const year = props.year || new Date().getFullYear()
-const capabilityCount = features.length
 </script>
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <title>Field notes from {{ appName }}</title>
+  <title>{{ title }}</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f3f5ef; line-height: 1.6; color: #10160d;">
   <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;">
@@ -30,18 +30,18 @@ const capabilityCount = features.length
           </tr>
           <tr>
             <td style="background-color: #ffffff; border: 1px solid #d5ddc9; border-radius: 10px; padding: 36px;">
-              <h2 style="color: #10160d; font-size: 20px; font-weight: 700; margin: 0 0 14px;">You are on the early access waitlist</h2>
+              <h2 style="color: #10160d; font-size: 20px; font-weight: 700; margin: 0 0 14px;">{{ heading }}</h2>
               <p style="color: #4c5745; font-size: 15px; line-height: 1.6; margin: 0 0 14px;">
-                We will write as Open Farming opens its first launch regions, along with seasonal field notes and updates to the open hardware and software build guides.
+                {{ intro }}
               </p>
               <p style="color: #4c5745; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
-                While you wait, you can inspect the full demonstration field report or browse all {{ capabilityCount }} capabilities and build guides.
+                {{ browse }}
               </p>
               <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 0 24px;">
                 <tr>
                   <td>
-                    <a href="{{ appUrl }}/field-report" style="display: inline-block; background-color: {{ primaryColor }}; color: #ffffff; text-decoration: none; padding: 11px 22px; border-radius: 8px; font-size: 14px; font-weight: 600;">
-                      Read the field report
+                    <a href="{{ pagesUrl }}/field-report" style="display: inline-block; background-color: {{ primaryColor }}; color: #ffffff; text-decoration: none; padding: 11px 22px; border-radius: 8px; font-size: 14px; font-weight: 600;">
+                      {{ readReport }}
                     </a>
                   </td>
                 </tr>
@@ -54,11 +54,11 @@ const capabilityCount = features.length
               <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%;">
                 <tr>
                   <td style="color: #525d4a; font-size: 13px;">
-                    <a href="{{ appUrl }}/features" style="color: #4c5745; text-decoration: none;">Capabilities</a>
+                    <a href="{{ pagesUrl }}/features" style="color: #4c5745; text-decoration: none;">{{ capabilities }}</a>
                     &nbsp;&middot;&nbsp;
-                    <a href="{{ appUrl }}/docs/" style="color: #4c5745; text-decoration: none;">Build guides</a>
+                    <a href="{{ docsUrl }}" style="color: #4c5745; text-decoration: none;">{{ buildGuides }}</a>
                     &nbsp;&middot;&nbsp;
-                    <a href="{{ appUrl }}/contact" style="color: #4c5745; text-decoration: none;">Register your farm</a>
+                    <a href="{{ pagesUrl }}/contact" style="color: #4c5745; text-decoration: none;">{{ registerFarm }}</a>
                   </td>
                 </tr>
               </table>
@@ -67,10 +67,10 @@ const capabilityCount = features.length
           <tr>
             <td style="text-align: left; padding-top: 24px;">
               <p style="color: #525d4a; font-size: 12px; margin: 0 0 6px;">
-                You received this email because {{ email }} joined the waitlist at {{ appUrl }}.
+                {{ reason }}
               </p>
               <p style="margin: 0;">
-                <a href="{{ unsubscribeUrl }}" style="color: #4c5745; font-size: 12px; text-decoration: underline;">Unsubscribe</a>
+                <a href="{{ unsubscribeUrl }}" style="color: #4c5745; font-size: 12px; text-decoration: underline;">{{ unsubscribe }}</a>
               </p>
               <p style="color: #525d4a; font-size: 11px; margin: 10px 0 0;">
                 &copy; {{ year }} {{ appName }}. openfarm.ing

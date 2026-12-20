@@ -219,6 +219,19 @@
     "title": "Sie stehen auf der Warteliste.",
     "body": "Wir melden uns, sobald der Start in Ihrer Region näher rückt, zusammen mit saisonalen Feldnotizen und Updates zu den Bauanleitungen. Kein Spam, jederzeit abmeldbar."
   },
+  "subscriptionEmail": {
+    "subject": "Sie stehen auf der Warteliste von {appName}",
+    "title": "Feldnotizen von {appName}",
+    "heading": "Sie stehen auf der Warteliste für den frühen Zugang",
+    "intro": "Wir melden uns, sobald Open Farming in den ersten Regionen startet, zusammen mit saisonalen Feldnotizen und Neuigkeiten zu den offenen Bauanleitungen für Hardware und Software.",
+    "browse": "Bis dahin können Sie den vollständigen Feldbericht vom Demonstrationsfeld lesen oder alle {count} Leistungen und Bauanleitungen ansehen.",
+    "readReport": "Feldbericht lesen",
+    "capabilities": "Leistungen",
+    "buildGuides": "Bauanleitungen",
+    "registerFarm": "Betrieb vormerken",
+    "reason": "Sie erhalten diese E-Mail, weil sich {email} auf {site} in die Warteliste eingetragen hat.",
+    "unsubscribe": "Abmelden"
+  },
   "features": {
     "targeted-weed-control": {
       "name": "Gezielte Unkrautbekämpfung",

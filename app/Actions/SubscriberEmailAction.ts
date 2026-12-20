@@ -6,7 +6,8 @@ import { isUniqueViolation, transaction } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import { sendSubscriptionConfirmation } from '../Mail/SubscriptionConfirmation'
 import { syncCommsHqContact } from '../Support/commshq'
-import { seeOther, wantsHtml } from '../Support/formResponse'
+import { localePrefixFromRequest, seeOther, wantsHtml } from '../Support/formResponse'
+import { siteLocale } from '../Support/translations'
 
 const PLAIN_PATH = /^\/[\w\-/]*$/
 const SOURCE_NAME = /^[a-z][a-z-]{0,39}$/
@@ -94,6 +95,7 @@ export default new Action({
       sendSubscriptionConfirmation({
         to: email,
         subscriberUuid: uuid,
+        locale: siteLocale(localePrefixFromRequest(request).slice(1)),
       }).catch((err: unknown) => {
         log.error(`[SubscriberEmailAction] confirmation mail failed: ${err instanceof Error ? err.message : String(err)}`)
       })
