@@ -4,6 +4,8 @@ const session = await import(nodePath.join(process.cwd(), 'app/Support/session.t
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const team = await import(nodePath.join(process.cwd(), 'app/Support/team/access.ts'))
 const bgMod = await import(nodePath.join(process.cwd(), 'app/Support/security/breakglass-dlp.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
 
 const title = '{t:pageMeta.dashTeamTitle}'
 const description = '{t:pageMeta.dashTeamDesc}'
@@ -17,20 +19,23 @@ const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
 const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
-const grants = farm ? team.listTeamGrants(farm.id) : []
+const grants = (farm ? team.listTeamGrants(farm.id) : []).map(grant => ({
+  ...grant,
+  expiresText: grant.expiresAt ? strings.fillPlaceholders(copy.teamConsole.expiresOn, { date: grant.expiresAt }) : '',
+}))
 const activeGrantsCount = grants.filter(g => !g.revokedAt).length
 const revokedGrantsCount = grants.filter(g => Boolean(g.revokedAt)).length
 const activeBreakGlass = farm ? bgMod.listHoldingBreakGlass(farm.id).filter(g => g.status === 'active') : []
 
 const bannerOk = reqUrl.includes('ok=granted')
-  ? 'Team role grant issued.'
+  ? '{t:teamConsole.bannerGranted}'
   : reqUrl.includes('ok=revoked')
-    ? 'Team member access revoked.'
+    ? '{t:teamConsole.bannerRevoked}'
     : ''
 const bannerErr = reqUrl.includes('e=grant')
-  ? 'Provide a valid email address, role, and duration.'
+  ? '{t:teamConsole.errGrant}'
   : reqUrl.includes('e=notfound')
-    ? 'That team grant was not found or was already revoked.'
+    ? '{t:teamConsole.errNotFound}'
     : ''
 </script>
 
@@ -46,9 +51,9 @@ const bannerErr = reqUrl.includes('e=grant')
       <div class="console-body">
         <header class="console-head">
           <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Team &amp; delegation</h1>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.team}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
-              {{ farm.name }} · Least-privilege roles for co-managers, agronomists, Maschinenring contractors, and night watch
+              {{ farm.name }} · {t:teamConsole.lede}
             </p>
           </div>
         </header>
@@ -61,37 +66,37 @@ const bannerErr = reqUrl.includes('e=grant')
         @endif
 
         <section class="mt-4 p-4 console-panel">
-          <h2 class="m-0 font-semibold text-[1rem]">Grant scoped access</h2>
+          <h2 class="m-0 font-semibold text-[1rem]">{t:teamConsole.grantTitle}</h2>
           <form method="POST" action="/api/team/grants" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-5 mt-3">
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 text-[0.82rem]">
-              <span>Name</span>
+              <span>{t:teamConsole.nameLabel}</span>
               <input type="text" name="display_name" required placeholder="Lukas Weber" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
             <label class="grid gap-1 text-[0.82rem]">
-              <span>Email</span>
+              <span>{t:contact.email}</span>
               <input type="email" inputmode="email" autocapitalize="off" autocorrect="off" name="email" required placeholder="lukas@lohnunternehmen.de" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
             <label class="grid gap-1 text-[0.82rem]">
-              <span>Role</span>
+              <span>{t:teamConsole.roleLabel}</span>
               <select name="role" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                <option value="co_manager">Co-manager (full ops)</option>
-                <option value="agronomist">Agronomist (prescriptions &amp; triage)</option>
-                <option value="contractor">Contractor (flights &amp; ISOXML)</option>
-                <option value="night_watch">Night watch (security &amp; halt)</option>
+                <option value="co_manager">{t:teamConsole.roleOptionCoManager}</option>
+                <option value="agronomist">{t:teamConsole.roleOptionAgronomist}</option>
+                <option value="contractor">{t:teamConsole.roleOptionContractor}</option>
+                <option value="night_watch">{t:teamConsole.roleOptionNightWatch}</option>
               </select>
             </label>
             <label class="grid gap-1 text-[0.82rem]">
-              <span>Valid days (0 = ongoing)</span>
+              <span>{t:teamConsole.validDays}</span>
               <input type="number" inputmode="numeric" min="0" max="365" name="valid_days" value="14" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
-            <button type="submit" class="btn btn-primary">Grant access</button>
+            <button type="submit" class="btn btn-primary">{t:teamConsole.grantAccess}</button>
           </form>
         </section>
 
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Active &amp; historical grants</h2>
+            <h2 class="console-panel-title">{t:teamConsole.grantsTitle}</h2>
             <span class="console-panel-meta">{{ grants.length }}</span>
           </div>
           @if (grants.length > 0)
@@ -102,47 +107,47 @@ const bannerErr = reqUrl.includes('e=grant')
                     <p class="m-0 font-semibold text-[0.92rem]">{{ grant.displayName }} ({{ grant.email }})</p>
                     <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
                       {t:teamConsole.roleLabel}: {t:enums.teamRole.{{ grant.role }}}
-                      @if (grant.expiresAt) · Expires {{ grant.expiresAt }} @endif
-                      @if (grant.revokedAt) · Revoked @endif
+                      @if (grant.expiresAt) · {{ grant.expiresText }} @endif
+                      @if (grant.revokedAt) · {t:teamConsole.grantRevoked} @endif
                     </p>
                   </div>
                   @if (!grant.revokedAt)
                     <form method="POST" action="/api/team/grants/{{ grant.id }}/revoke" data-confirm="{t:teamConsole.confirmRevokeGrant}">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                      <button type="submit" class="console-chip console-chip-link">Revoke</button>
+                      <button type="submit" class="console-chip console-chip-link">{t:teamConsole.revoke}</button>
                     </form>
                   @endif
                 </li>
               @endforeach
             </ul>
           @else
-            <p class="mt-2 text-[0.85rem] text-[var(--text-3)]">Only the holding owner currently has access. Add a co-manager, crop advisor, or seasonal contractor above.</p>
+            <p class="mt-2 text-[0.85rem] text-[var(--text-3)]">{t:teamConsole.emptyGrants}</p>
           @endif
         </section>
 
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
             <div>
-              <h2 class="console-panel-title">Zero-Trust Contractor Capabilities &amp; Seasonal Crew Compliance</h2>
-              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">Offline-attenuable Macaroon capabilities, dual-approved JIT break-glass elevation, and German MiLoG/ArbStV seasonal crew compliance.</p>
+              <h2 class="console-panel-title">{t:teamConsole.zeroTrustTitle}</h2>
+              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{t:teamConsole.zeroTrustBody}</p>
             </div>
-            <a href="/api-docs" class="console-chip console-chip-link">Macaroon &amp; Crew API</a>
+            <a href="/api-docs" class="console-chip console-chip-link">{t:teamConsole.macaroonApi}</a>
           </div>
           <div class="grid gap-4 md:grid-cols-3 mt-3">
             <article class="console-card">
-              <p class="console-card-label">Active JIT Break-Glass</p>
+              <p class="console-card-label">{t:teamConsole.breakGlassLabel}</p>
               <p class="console-metric">{{ activeBreakGlass.length }}</p>
-              <p class="console-note">Time-boxed dual-approval elevations</p>
+              <p class="console-note">{t:teamConsole.breakGlassNote}</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Active Team Grants</p>
+              <p class="console-card-label">{t:teamConsole.activeGrantsLabel}</p>
               <p class="console-metric">{{ activeGrantsCount }}</p>
-              <p class="console-note">Scoped co-managers, agronomists, and contractors</p>
+              <p class="console-note">{t:teamConsole.activeGrantsNote}</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Revoked Grants</p>
+              <p class="console-card-label">{t:teamConsole.revokedGrantsLabel}</p>
               <p class="console-metric">{{ revokedGrantsCount }}</p>
-              <p class="console-note">Historical access records retained for holding audit</p>
+              <p class="console-note">{t:teamConsole.revokedGrantsNote}</p>
             </article>
           </div>
         </section>

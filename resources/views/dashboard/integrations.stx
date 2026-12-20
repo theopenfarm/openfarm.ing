@@ -4,6 +4,8 @@ const session = await import(nodePath.join(process.cwd(), 'app/Support/session.t
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const wh = await import(nodePath.join(process.cwd(), 'app/Support/integrations/webhooks.ts'))
 const keys = await import(nodePath.join(process.cwd(), 'app/Support/integrations/scoped-keys.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
 
 const title = '{t:pageMeta.dashIntegrationsTitle}'
 const description = '{t:pageMeta.dashIntegrationsDesc}'
@@ -19,35 +21,45 @@ const farmer = await session.currentUser()
 const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 
 const webhooks = farm ? wh.listWebhooksForFarm(farm.id) : []
-const receipts = farm ? wh.listWebhookReceiptsForFarm(farm.id) : []
+const receipts = (farm ? wh.listWebhookReceiptsForFarm(farm.id) : []).map(rec => ({
+  ...rec,
+  outcome: rec.ok
+    ? `HTTP ${rec.status} OK`
+    : strings.fillPlaceholders(copy.integrationsConsole.deliveryFailed, { error: rec.error || copy.integrationsConsole.deliveryErrorUnknown }),
+}))
 const routing = farm ? wh.getAlertRoutingRule(farm.id) : null
 const apiKeys = farm ? keys.listFarmApiKeys(farm.id) : []
 
+// The key-format note carries a <code> element inside a translated sentence,
+// so the sentence is escaped here and the element put in its placeholder.
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+const keysBodyHtml = strings.fillPlaceholders(escapeHtml(copy.integrationsConsole.keysBody), { prefix: '<code>of_live_...</code>' })
+
 const bannerOk = reqUrl.includes('ok=webhook_created')
-  ? 'Signed HTTPS webhook registered.'
+  ? '{t:integrationsConsole.bannerWebhookCreated}'
   : reqUrl.includes('ok=webhook_tested')
-    ? 'Signed test ping recorded.'
+    ? '{t:integrationsConsole.bannerWebhookTested}'
     : reqUrl.includes('ok=webhook_rotated')
-      ? 'Webhook signing secret rotated with dual-signature header.'
+      ? '{t:integrationsConsole.bannerWebhookRotated}'
       : reqUrl.includes('ok=webhook_deleted')
-        ? 'Webhook removed.'
+        ? '{t:integrationsConsole.bannerWebhookDeleted}'
         : reqUrl.includes('ok=key_created')
-          ? 'Scoped machine API key minted.'
+          ? '{t:integrationsConsole.bannerKeyCreated}'
           : reqUrl.includes('ok=key_rotated')
-            ? 'API key rotated with 60-minute overlap grace window.'
+            ? '{t:integrationsConsole.bannerKeyRotated}'
             : reqUrl.includes('ok=key_revoked')
-              ? 'API key revoked.'
+              ? '{t:integrationsConsole.bannerKeyRevoked}'
               : reqUrl.includes('ok=routing_saved')
-                ? 'Quiet hours and deputy escalation routing saved.'
+                ? '{t:integrationsConsole.bannerRoutingSaved}'
                 : ''
 const bannerErr = reqUrl.includes('e=webhook')
-  ? 'Webhook URL rejected. Only public HTTPS destinations are permitted.'
+  ? '{t:integrationsConsole.errWebhook}'
   : reqUrl.includes('e=key')
-    ? 'Could not create or update API key. Check the key label, scopes, and key cap.'
+    ? '{t:integrationsConsole.errKey}'
     : reqUrl.includes('e=noholding')
-      ? 'No active holding is linked to this account.'
+      ? '{t:integrationsConsole.errNoHolding}'
       : reqUrl.includes('e=routing')
-        ? 'Routing not saved. Quiet hours need HH:MM times and the escalation window must be 1 to 60 minutes.'
+        ? '{t:integrationsConsole.errRouting}'
         : ''
 </script>
 
@@ -79,7 +91,7 @@ async function submitSecretForm(event: Event, label: string) {
     })
     const json = await res.json().catch(() => null) as Record<string, any> | null
     if (!res.ok) {
-      clientError.set(String(json?.detail ?? json?.message ?? json?.error ?? `Request failed (HTTP ${res.status}).`))
+      clientError.set(String(json?.detail ?? json?.message ?? json?.error ?? '{t:integrationsConsole.requestFailed}'.replace('{status}', String(res.status))))
       return
     }
     const secretVal = String(json?.plaintext ?? json?.secret ?? '')
@@ -92,7 +104,7 @@ async function submitSecretForm(event: Event, label: string) {
     }
   }
   catch {
-    clientError.set('Network error submitting request.')
+    clientError.set('{t:integrationsConsole.networkError}')
   }
   finally {
     secretBusy.set(false)
@@ -104,7 +116,7 @@ async function copyRevealedSecret() {
   if (!val)
     return
   if (typeof navigator === 'undefined' || !navigator.clipboard) {
-    clientError.set('Clipboard access is unavailable in this browser. Copy the secret manually from the box above.')
+    clientError.set('{t:integrationsConsole.clipboardUnavailable}')
     return
   }
   try {
@@ -112,7 +124,7 @@ async function copyRevealedSecret() {
     secretCopied.set(true)
   }
   catch {
-    clientError.set('Could not copy automatically. Select and copy the secret manually from the box above.')
+    clientError.set('{t:integrationsConsole.copyFailed}')
   }
 }
 </script>
@@ -129,14 +141,14 @@ async function copyRevealedSecret() {
       <div class="console-body">
         <header class="flex flex-wrap gap-3 items-start justify-between console-head">
           <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Integrations &amp; API keys</h1>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.integrations}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
-              {{ farm.name }} · Signed outbound webhooks, scoped edge/FMIS tokens, and live SSE operations stream
+              {{ farm.name }} · {t:integrationsConsole.lede}
             </p>
           </div>
           <div class="flex flex-wrap gap-2 items-center">
-            <a href="/api-docs" class="console-chip console-chip-link">OpenAPI 3.1 explorer</a>
-            <a href="/api/stream/holding?farm={{ farm.id }}" data-stx-no-router class="console-chip console-chip-link">Live SSE endpoint</a>
+            <a href="/api-docs" class="console-chip console-chip-link">{t:integrationsConsole.openApiExplorer}</a>
+            <a href="/api/stream/holding?farm={{ farm.id }}" data-stx-no-router class="console-chip console-chip-link">{t:integrationsConsole.liveSseEndpoint}</a>
           </div>
         </header>
 
@@ -151,36 +163,36 @@ async function copyRevealedSecret() {
         @endif
         @if (revealedSecret())
           <div role="status" aria-live="polite" class="mt-3 p-4 bg-[var(--panel-2)] border border-[var(--accent)] rounded-[var(--r-sm)]">
-            <p class="m-0 font-semibold text-[0.88rem]">{{ revealedLabel() }} - copy now (shown once)</p>
+            <p class="m-0 font-semibold text-[0.88rem]">{{ revealedLabel() }} - {t:integrationsConsole.copyNowShownOnce}</p>
             <p class="m-0 mt-1.5 break-all font-mono text-[0.82rem] select-all">{{ revealedSecret() }}</p>
             <div class="flex flex-wrap gap-2 mt-2.5">
-              <button type="button" class="btn btn-primary" @click="copyRevealedSecret()">{{ secretCopied() ? 'Copied' : 'Copy secret' }}</button>
-              <button type="button" class="btn btn-ghost" @click="location.reload()">Done, refresh list</button>
+              <button type="button" class="btn btn-primary" @click="copyRevealedSecret()">{{ secretCopied() ? '{t:apiDocs.copied}' : '{t:integrationsConsole.copySecret}' }}</button>
+              <button type="button" class="btn btn-ghost" @click="location.reload()">{t:integrationsConsole.doneRefresh}</button>
             </div>
           </div>
         @endif
 
         <div class="grid gap-4 lg:grid-cols-2 mt-4">
           <section class="p-4 console-panel">
-            <h2 class="m-0 font-semibold text-[1rem]">Register outbound webhook (HTTPS + HMAC)</h2>
+            <h2 class="m-0 font-semibold text-[1rem]">{t:integrationsConsole.webhookTitle}</h2>
             <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
-              Connect a VdS control room, Agrirouter bridge, or FMIS endpoint. Private/loopback IPs are blocked by SSRF policy.
+              {t:integrationsConsole.webhookBody}
             </p>
-            <form method="POST" action="/api/integrations/webhooks" class="grid gap-3 mt-3" @submit="submitSecretForm($event, 'Webhook HMAC signing secret')">
+            <form method="POST" action="/api/integrations/webhooks" class="grid gap-3 mt-3" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelWebhook}')">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
-                <span>Label</span>
-                <input type="text" name="label" required placeholder="VdS Control Room" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <span>{t:integrationsConsole.labelField}</span>
+                <input type="text" name="label" required placeholder="{t:integrationsConsole.labelPlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
-                <span>HTTPS URL</span>
+                <span>{t:integrationsConsole.httpsUrl}</span>
                 <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="url" required placeholder="https://alerts.example.de/openfarming" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
-                <span>Events (comma-separated)</span>
+                <span>{t:integrationsConsole.eventsLabel}</span>
                 <input type="text" name="events" value="incident.escalated,emergency.halt,prescription.ready" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
-              <button type="submit" class="w-fit btn btn-primary">Add webhook</button>
+              <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.addWebhook}</button>
             </form>
 
             @if (webhooks.length > 0)
@@ -188,24 +200,24 @@ async function copyRevealedSecret() {
                 @foreach (webhooks as hook)
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
                     <div class="min-w-0">
-                      <p class="m-0 font-semibold text-[0.88rem]">{{ hook.label }} ({{ hook.active ? 'active' : 'paused' }})</p>
+                      <p class="m-0 font-semibold text-[0.88rem]">{{ hook.label }} ({{ hook.active ? '{t:integrationsConsole.hookActive}' : '{t:integrationsConsole.hookPaused}' }})</p>
                       <p class="m-0 break-all font-mono text-[0.76rem] text-[var(--text-3)]">{{ hook.url }}</p>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
                       <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="op" value="ping">
-                        <button type="submit" class="console-chip console-chip-link">Test</button>
+                        <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.test}</button>
                       </form>
-                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action" data-confirm="{t:integrationsConsole.confirmRotateWebhook}" @submit="submitSecretForm($event, 'Rotated webhook HMAC signing secret')">
+                      <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action" data-confirm="{t:integrationsConsole.confirmRotateWebhook}" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelWebhookRotated}')">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="op" value="rotate">
-                        <button type="submit" class="console-chip console-chip-link">Rotate secret</button>
+                        <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.rotateSecret}</button>
                       </form>
                       <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action" data-confirm="{t:integrationsConsole.confirmDeleteWebhook}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="op" value="delete">
-                        <button type="submit" class="console-chip console-chip-link">Delete</button>
+                        <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.delete}</button>
                       </form>
                     </div>
                   </li>
@@ -215,22 +227,22 @@ async function copyRevealedSecret() {
           </section>
 
           <section class="p-4 console-panel">
-            <h2 class="m-0 font-semibold text-[1rem]">Scoped edge &amp; FMIS API keys</h2>
+            <h2 class="m-0 font-semibold text-[1rem]">{t:integrationsConsole.keysTitle}</h2>
             <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
-              Prefixed SHA-256 hashed keys (<code>of_live_...</code>) with least-privilege scopes and 60-minute rotation grace windows.
+              {!! keysBodyHtml !!}
             </p>
-            <form method="POST" action="/api/account/api-keys" class="grid gap-3 mt-3" @submit="submitSecretForm($event, 'New machine API key')">
+            <form method="POST" action="/api/account/api-keys" class="grid gap-3 mt-3" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelNewKey}')">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="op" value="create">
               <label class="grid gap-1 text-[0.82rem]">
-                <span>Key label</span>
-                <input type="text" name="label" required placeholder="North Barn Solar Dock" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <span>{t:integrationsConsole.keyLabel}</span>
+                <input type="text" name="label" required placeholder="{t:integrationsConsole.keyLabelPlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
-                <span>Scopes</span>
+                <span>{t:integrationsConsole.scopesLabel}</span>
                 <input type="text" name="scopes" value="edge:ingest,security:read,fmis:read" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
-              <button type="submit" class="w-fit btn btn-primary">Mint scoped key</button>
+              <button type="submit" class="w-fit btn btn-primary">{t:integrationsConsole.mintKey}</button>
             </form>
 
             @if (apiKeys.length > 0)
@@ -239,21 +251,21 @@ async function copyRevealedSecret() {
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
                     <div>
                       <p class="m-0 font-semibold text-[0.88rem]">{{ k.label }} <code class="text-[0.78rem]">{{ k.prefix }}...</code></p>
-                      <p class="m-0 text-[0.76rem] text-[var(--text-3)]">{{ k.scopes.join(', ') }} @if (k.revokedAt) · Revoked @endif</p>
+                      <p class="m-0 text-[0.76rem] text-[var(--text-3)]">{{ k.scopes.join(', ') }} @if (k.revokedAt) · {t:integrationsConsole.keyRevoked} @endif</p>
                     </div>
                     @if (!k.revokedAt)
                       <div class="flex gap-1.5">
-                        <form method="POST" action="/api/account/api-keys" data-confirm="{t:integrationsConsole.confirmRotateApiKey}" @submit="submitSecretForm($event, 'Rotated machine API key')">
+                        <form method="POST" action="/api/account/api-keys" data-confirm="{t:integrationsConsole.confirmRotateApiKey}" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelRotatedKey}')">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="op" value="rotate">
                           <input type="hidden" name="key_id" value="{{ k.id }}">
-                          <button type="submit" class="console-chip console-chip-link">Rotate</button>
+                          <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.rotate}</button>
                         </form>
                         <form method="POST" action="/api/account/api-keys" data-confirm="{t:integrationsConsole.confirmRevokeApiKey}">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="op" value="revoke">
                           <input type="hidden" name="key_id" value="{{ k.id }}">
-                          <button type="submit" class="console-chip console-chip-link">Revoke</button>
+                          <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.revoke}</button>
                         </form>
                       </div>
                     @endif
@@ -266,37 +278,37 @@ async function copyRevealedSecret() {
 
         @if (routing)
           <section class="mt-4 p-4 console-panel">
-            <h2 class="m-0 font-semibold text-[1rem]">Alert routing &amp; quiet hours</h2>
+            <h2 class="m-0 font-semibold text-[1rem]">{t:integrationsConsole.routingTitle}</h2>
             <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
-              Tier 3 critical alerts (fire, intrusion, duress, barn life-support) always bypass quiet hours.
+              {t:integrationsConsole.routingBody}
             </p>
             <form method="POST" action="/api/integrations/alert-routing" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 mt-3">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
-                <span>Quiet hours start</span>
+                <span>{t:integrationsConsole.quietStart}</span>
                 <input type="time" name="quiet_start" value="{{ routing.quietHoursStart }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
-                <span>Quiet hours end</span>
+                <span>{t:integrationsConsole.quietEnd}</span>
                 <input type="time" name="quiet_end" value="{{ routing.quietHoursEnd }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
-                <span>Deputy escalation contact</span>
-                <input type="text" name="deputy" value="{{ routing.deputyPhoneOrEmail }}" placeholder="+49 170 ... or email" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <span>{t:integrationsConsole.deputyContact}</span>
+                <input type="text" name="deputy" value="{{ routing.deputyPhoneOrEmail }}" placeholder="{t:integrationsConsole.deputyPlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
-              <button type="submit" class="btn btn-primary">Save routing</button>
+              <button type="submit" class="btn btn-primary">{t:integrationsConsole.saveRouting}</button>
             </form>
           </section>
         @endif
 
         @if (receipts.length > 0)
           <section class="mt-4 p-4 console-panel">
-            <h2 class="m-0 font-semibold text-[1rem]">Recent webhook delivery ledger</h2>
+            <h2 class="m-0 font-semibold text-[1rem]">{t:integrationsConsole.ledgerTitle}</h2>
             <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
               @foreach (receipts as rec)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
                   <span><strong>{{ rec.event }}</strong> ({{ rec.subscriptionId }})</span>
-                  <span class="text-[var(--text-3)]">{{ rec.ok ? `HTTP ${rec.status} OK` : `Failed (${rec.error || 'error'})` }} · {{ rec.deliveredAt }}</span>
+                  <span class="text-[var(--text-3)]">{{ rec.outcome }} · {{ rec.deliveredAt }}</span>
                 </li>
               @endforeach
             </ul>
@@ -305,33 +317,33 @@ async function copyRevealedSecret() {
 
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Protocol Security, EU CRA SBOM &amp; Auto-Generated SDK</h2>
+            <h2 class="console-panel-title">{t:integrationsConsole.protocolTitle}</h2>
             <span class="console-panel-meta">RFC 9421 · RFC 9449 · CycloneDX 1.5</span>
           </div>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">Outbound Webhooks</p>
+              <p class="text-[var(--text-3)]">{t:integrationsConsole.outboundWebhooks}</p>
               <p class="mt-1 font-semibold telemetry">RFC 9421 + Content-Digest</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">DNS-rebinding &amp; redirect SSRF guarded</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:integrationsConsole.ssrfGuarded}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">Sender-Constrained Tokens</p>
+              <p class="text-[var(--text-3)]">{t:integrationsConsole.senderTokens}</p>
               <p class="mt-1 font-semibold telemetry">RFC 9449 Ed25519 DPoP</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">SQLite jti replay guard + Bloom revocation</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:integrationsConsole.replayGuard}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">Supply Chain &amp; CRA</p>
+              <p class="text-[var(--text-3)]">{t:integrationsConsole.supplyChain}</p>
               <p class="mt-1 font-semibold telemetry">CycloneDX 1.5 + SLSA v1.0</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Ed25519 build provenance &amp; FIM baseline</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:integrationsConsole.provenance}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">Typed Client SDK</p>
-              <p class="mt-1 font-semibold telemetry">OpenAPI 3.1 Parity</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Zero-dependency TypeScript client</p>
+              <p class="text-[var(--text-3)]">{t:integrationsConsole.typedSdk}</p>
+              <p class="mt-1 font-semibold telemetry">{t:integrationsConsole.sdkParity}</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:integrationsConsole.zeroDepClient}</p>
             </div>
           </div>
           <div class="flex flex-wrap gap-2 mt-3">
-            <a href="/api/sdk/typescript" data-stx-no-router download class="capability-button">Download TypeScript SDK</a>
+            <a href="/api/sdk/typescript" data-stx-no-router download class="capability-button">{t:integrationsConsole.downloadSdk}</a>
             <a href="/api/openapi.json" data-stx-no-router class="capability-button">OpenAPI 3.1 JSON</a>
             <a href="/api/security/sbom" data-stx-no-router class="capability-button">CycloneDX 1.5 SBOM</a>
           </div>
