@@ -177,7 +177,7 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
                         <button type="submit" class="capability-button capability-button-off">{t:flights.cancel}</button>
                       </form>
                     </div>
-                    <p class="mt-1 console-row-meta">{{ flight.purposeName }} · {{ flight.hectares }} ha</p>
+                    <p class="mt-1 console-row-meta">{{ flight.purposeName }} · {{ strings.formatFigure(flight.hectares) }} ha</p>
                   </li>
                 @endforeach
               </ul>
@@ -200,7 +200,7 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
                       <p class="console-row-title">{{ flight.field }}</p>
                       <p class="console-row-meta">{{ strings.formatDay(flight.flownOn) }}</p>
                     </div>
-                    <p class="mt-1 console-row-meta">{{ flight.purposeName }} · {{ flight.hectares }} ha · {{ flight.detectionsText }} · {t:enums.missionStatus.{{ flight.status }}}</p>
+                    <p class="mt-1 console-row-meta">{{ flight.purposeName }} · {{ strings.formatFigure(flight.hectares) }} ha · {{ flight.detectionsText }} · {t:enums.missionStatus.{{ flight.status }}}</p>
                   </li>
                 @endforeach
               </ul>

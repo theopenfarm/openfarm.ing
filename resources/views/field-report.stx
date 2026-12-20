@@ -126,7 +126,7 @@ const apiP1Text = strings.fillPlaceholders(copy.fieldReport.apiP1, { count: repo
         </div>
         <div>
           <dt class="text-[0.8rem] text-[var(--text-3)]">{t:fieldReport.confidence}</dt>
-          <dd class="m-0 font-bold text-[1.7rem] telemetry">{{ meanConfidence }}%</dd>
+          <dd class="m-0 font-bold text-[1.7rem] telemetry">{{ strings.formatFigure(meanConfidence) }}%</dd>
         </div>
       </dl>
 

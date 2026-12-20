@@ -111,7 +111,7 @@ const benchmarkBodyText = strings.fillPlaceholders(copy.portfolioConsole.benchma
                         <span class="block text-[0.76rem] text-[var(--text-3)]">{{ row.region }}</span>
                       </td>
                       <td>{t:enums.teamRole.{{ row.role }}} ({t:enums.accessVia.{{ row.accessVia }}})</td>
-                      <td class="telemetry">{{ row.fieldCount }} / {{ row.hectares }} ha</td>
+                      <td class="telemetry">{{ row.fieldCount }} / {{ strings.formatFigure(row.hectares) }} ha</td>
                       <td class="telemetry">{{ row.openDetections }}</td>
                       <td>{t:enums.securityMode.{{ row.securityMode }}}</td>
                       <td class="telemetry">{{ row.sensorsOnline }}/{{ row.sensorsTotal }} · {{ row.openIncidentsText }}</td>

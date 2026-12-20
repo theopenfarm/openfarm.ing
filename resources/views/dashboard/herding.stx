@@ -290,7 +290,7 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
                 <span class="flight-label">{t:herdingConsole.ontoLabel}</span>
                 <select name="to_field_id" class="flight-input" required>
                   @foreach (planFields as field)
-                    <option value="{{ field.id }}" @if (field.lockedUntil) disabled @endif>{{ field.name }} · {{ field.hectares }} ha@if (field.lockedUntil) ({{ field.lockedText }})@endif</option>
+                    <option value="{{ field.id }}" @if (field.lockedUntil) disabled @endif>{{ field.name }} · {{ strings.formatFigure(field.hectares) }} ha@if (field.lockedUntil) ({{ field.lockedText }})@endif</option>
                   @endforeach
                 </select>
               </label>
@@ -406,14 +406,14 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
                     is on the screen where the decision is made rather than
                     somewhere a farmer has to go and look for it. -->
                 <dl class="herd-envelope">
-                  <div><dt>{t:herdingPlayground.scoreStandoff}</dt><dd class="telemetry">{{ move.envelope.minStandoffM }} m</dd></div>
-                  <div><dt>{t:herdingConsole.envTopSpeed}</dt><dd class="telemetry">{{ move.envelope.maxMobSpeedMs }} m/s</dd></div>
-                  <div><dt>{t:herdingConsole.envAltitudeBand}</dt><dd class="telemetry">{{ move.envelope.minAltitudeM }}-{{ move.envelope.maxAltitudeM }} m</dd></div>
-                  <div><dt>{t:herdingConsole.envNoiseCap}</dt><dd class="telemetry">{{ move.envelope.maxReceivedSplDb }} dB(A)</dd></div>
-                  <div><dt>{t:herdingConsole.envDroneSpeed}</dt><dd class="telemetry">{{ move.envelope.maxDroneSpeedMs }} m/s</dd></div>
-                  <div><dt>{t:herdingConsole.envLongestDrive}</dt><dd class="telemetry">{{ move.envelope.maxDriveMinutes }} min</dd></div>
+                  <div><dt>{t:herdingPlayground.scoreStandoff}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.minStandoffM) }} m</dd></div>
+                  <div><dt>{t:herdingConsole.envTopSpeed}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.maxMobSpeedMs) }} m/s</dd></div>
+                  <div><dt>{t:herdingConsole.envAltitudeBand}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.minAltitudeM) }}-{{ strings.formatFigure(move.envelope.maxAltitudeM) }} m</dd></div>
+                  <div><dt>{t:herdingConsole.envNoiseCap}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.maxReceivedSplDb) }} dB(A)</dd></div>
+                  <div><dt>{t:herdingConsole.envDroneSpeed}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.maxDroneSpeedMs) }} m/s</dd></div>
+                  <div><dt>{t:herdingConsole.envLongestDrive}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.maxDriveMinutes) }} min</dd></div>
                   <div><dt>{t:herdingConsole.envMaxEaseOffs}</dt><dd class="telemetry">{{ move.envelope.maxEaseOffs }}</dd></div>
-                  <div><dt>{t:herdingConsole.envRestAfter}</dt><dd class="telemetry">{{ move.envelope.restAfterMinutes }} min</dd></div>
+                  <div><dt>{t:herdingConsole.envRestAfter}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.restAfterMinutes) }} min</dd></div>
                 </dl>
 
                 @if (move.expiresAt)
@@ -445,11 +445,11 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
                 </div>
 
                 <dl class="herd-envelope">
-                  <div><dt>{t:herdingPlayground.scoreStandoff}</dt><dd class="telemetry">{{ move.envelope.minStandoffM }} m</dd></div>
-                  <div><dt>{t:herdingConsole.envTopSpeed}</dt><dd class="telemetry">{{ move.envelope.maxMobSpeedMs }} m/s</dd></div>
-                  <div><dt>{t:herdingConsole.envAltitudeBand}</dt><dd class="telemetry">{{ move.envelope.minAltitudeM }}-{{ move.envelope.maxAltitudeM }} m</dd></div>
-                  <div><dt>{t:herdingConsole.envNoiseCap}</dt><dd class="telemetry">{{ move.envelope.maxReceivedSplDb }} dB(A)</dd></div>
-                  <div><dt>{t:herdingConsole.envLongestDrive}</dt><dd class="telemetry">{{ move.envelope.maxDriveMinutes }} min</dd></div>
+                  <div><dt>{t:herdingPlayground.scoreStandoff}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.minStandoffM) }} m</dd></div>
+                  <div><dt>{t:herdingConsole.envTopSpeed}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.maxMobSpeedMs) }} m/s</dd></div>
+                  <div><dt>{t:herdingConsole.envAltitudeBand}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.minAltitudeM) }}-{{ strings.formatFigure(move.envelope.maxAltitudeM) }} m</dd></div>
+                  <div><dt>{t:herdingConsole.envNoiseCap}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.maxReceivedSplDb) }} dB(A)</dd></div>
+                  <div><dt>{t:herdingConsole.envLongestDrive}</dt><dd class="telemetry">{{ strings.formatFigure(move.envelope.maxDriveMinutes) }} min</dd></div>
                 </dl>
               </div>
             @endforeach
@@ -490,10 +490,10 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
                       </td>
                       <td class="telemetry"><strong>{{ move.stockmanshipScore }} / 100</strong></td>
                       <td class="telemetry">{t:enums.fleetMode.{{ move.fleetMode }}}</td>
-                      <td class="telemetry">{{ move.outcome.closestApproachM }} m</td>
-                      <td class="telemetry">{{ move.outcome.peakMobSpeedMs }} m/s</td>
-                      <td class="telemetry">{{ move.outcome.peakReceivedSplDb }} dB</td>
-                      <td class="telemetry">{{ move.outcome.peakAltitudeM }} m</td>
+                      <td class="telemetry">{{ strings.formatFigure(move.outcome.closestApproachM) }} m</td>
+                      <td class="telemetry">{{ strings.formatFigure(move.outcome.peakMobSpeedMs) }} m/s</td>
+                      <td class="telemetry">{{ strings.formatFigure(move.outcome.peakReceivedSplDb) }} dB</td>
+                      <td class="telemetry">{{ strings.formatFigure(move.outcome.peakAltitudeM) }} m</td>
                       <td class="telemetry">{{ move.outcome.easeOffs }}</td>
                       <td class="telemetry">{{ move.outcome.stragglers }}</td>
                       <td class="whitespace-nowrap">

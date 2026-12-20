@@ -182,12 +182,12 @@ const rainSavingsLine = rainwaterSnap ? strings.fillPlaceholders(copy.sustainabi
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4">
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.herbicideSavings}</p>
-            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ ledger.herbicideSavedLitres }} L</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ strings.formatFigure(ledger.herbicideSavedLitres) }} L</p>
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ scoutedLine }}</p>
           </div>
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.inputSavings}</p>
-            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">EUR {{ ledger.inputCostSavedEur }}</p>
+            <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">EUR {{ strings.formatFigure(ledger.inputCostSavedEur) }}</p>
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ co2eAvoidedLine }}</p>
           </div>
           <div class="p-4 console-panel">
@@ -240,13 +240,13 @@ const rainSavingsLine = rainwaterSnap ? strings.fillPlaceholders(copy.sustainabi
           <div class="grid gap-3 sm:grid-cols-2 mt-4">
             <section class="p-4 console-panel">
               <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.ecoSchemeEstimate}</p>
-              <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">EUR {{ gapEstimate.totalEstimatedAnnualEur }} {t:sustainabilityConsole.perYear}</p>
+              <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">EUR {{ strings.formatFigure(gapEstimate.totalEstimatedAnnualEur) }} {t:sustainabilityConsole.perYear}</p>
               <p class="m-0 mt-1 text-[0.8rem] text-[var(--text-3)]">{t:sustainabilityConsole.ecoSchemeNote}</p>
             </section>
             <section class="p-4 console-panel">
               <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.grossMarginLift}</p>
-              <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">+EUR {{ grossMargin.marginGainEurHa }} / ha (+EUR {{ grossMargin.totalHoldingGainEur }})</p>
-              <p class="m-0 mt-1 text-[0.8rem] text-[var(--text-3)]">{t:sustainabilityConsole.spotVsBlanket} · {t:sustainabilityConsole.breakEvenDock} {{ grossMargin.breakEvenHectaresForOwnDock }} ha</p>
+              <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">+EUR {{ strings.formatFigure(grossMargin.marginGainEurHa) }} / ha (+EUR {{ strings.formatFigure(grossMargin.totalHoldingGainEur) }})</p>
+              <p class="m-0 mt-1 text-[0.8rem] text-[var(--text-3)]">{t:sustainabilityConsole.spotVsBlanket} · {t:sustainabilityConsole.breakEvenDock} {{ strings.formatFigure(grossMargin.breakEvenHectaresForOwnDock) }} ha</p>
             </section>
           </div>
 
@@ -374,7 +374,7 @@ const rainSavingsLine = rainwaterSnap ? strings.fillPlaceholders(copy.sustainabi
                   @foreach (activeLockouts as lk)
                     <li class="flex justify-between py-1.5">
                       <span><strong>{{ lk.fieldName }}</strong> · {{ lk.productName }}</span>
-                      <span class="telemetry">{t:sustainabilityConsole.phi} {{ lk.phiDays }}d · {t:sustainabilityConsole.rei} {{ lk.reiHours }}h</span>
+                      <span class="telemetry">{t:sustainabilityConsole.phi} {{ strings.formatFigure(lk.phiDays) }}d · {t:sustainabilityConsole.rei} {{ strings.formatFigure(lk.reiHours) }}h</span>
                     </li>
                   @endforeach
                 </ul>
@@ -395,8 +395,8 @@ const rainSavingsLine = rainwaterSnap ? strings.fillPlaceholders(copy.sustainabi
               @if (scope3Snap)
                 <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                   <p class="text-[var(--text-3)]">{t:sustainabilityConsole.ghgIntensity}</p>
-                  <p class="mt-1 font-semibold telemetry">{{ scope3Snap.carbonIntensityKgCo2ePerTonne }} kg CO2e/t</p>
-                  <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:sustainabilityConsole.hvoSaved} {{ scope3Snap.hvo100SavingsTonnesCo2e }} t CO2e</p>
+                  <p class="mt-1 font-semibold telemetry">{{ strings.formatFigure(scope3Snap.carbonIntensityKgCo2ePerTonne) }} kg CO2e/t</p>
+                  <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:sustainabilityConsole.hvoSaved} {{ strings.formatFigure(scope3Snap.hvo100SavingsTonnesCo2e) }} t CO2e</p>
                 </div>
               @endif
               @if (biocharSnap)
@@ -417,7 +417,7 @@ const rainSavingsLine = rainwaterSnap ? strings.fillPlaceholders(copy.sustainabi
                 <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                   <p class="text-[var(--text-3)]">{t:sustainabilityConsole.crcfUnits}</p>
                   <p class="mt-1 font-semibold telemetry">{{ crcfSnap.netIssuableTonnesCo2e }} t CO2e</p>
-                  <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:sustainabilityConsole.bufferWithheld} {{ crcfSnap.bufferPoolWithholdingPct }}%</p>
+                  <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:sustainabilityConsole.bufferWithheld} {{ strings.formatFigure(crcfSnap.bufferPoolWithholdingPct) }}%</p>
                 </div>
               @endif
             </div>

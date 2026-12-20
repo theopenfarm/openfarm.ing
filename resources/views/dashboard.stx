@@ -202,7 +202,7 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                       <span class="console-status" aria-hidden="true"></span>
                       <div class="min-w-0">
                         <p class="console-row-title">{{ field.name }}</p>
-                        <p class="console-row-meta">{{ field.crop }} · {{ field.hectares }} ha · {{ strings.formatDay(field.lastFlown) }}</p>
+                        <p class="console-row-meta">{{ field.crop }} · {{ strings.formatFigure(field.hectares) }} ha · {{ strings.formatDay(field.lastFlown) }}</p>
                       </div>
                       <span class="console-count">{{ field.detections }}</span>
                     </li>
@@ -227,7 +227,7 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                         <p class="console-row-title">{{ flight.field }}</p>
                         <p class="console-row-meta">{{ strings.formatDay(flight.flownOn) }}</p>
                       </div>
-                      <p class="mt-1 console-row-meta">{{ flight.hectares }} ha · {{ flight.detections }} · {t:enums.missionStatus.{{ flight.status }}}</p>
+                      <p class="mt-1 console-row-meta">{{ strings.formatFigure(flight.hectares) }} ha · {{ flight.detections }} · {t:enums.missionStatus.{{ flight.status }}}</p>
                     </li>
                   @endforeach
                 </ul>
@@ -266,7 +266,7 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                 <article class="console-card">
                   <p class="console-card-label"><i class="console-card-icon i-hugeicons-activity-01" aria-hidden="true"></i>{t:dashboard.sloTitle}</p>
                   <p class="console-metric">{{ platformSlo.errorBudgetRemainingPct }}<span class="console-unit">%</span></p>
-                  <p class="console-note">{t:dashboard.sloAvailability} {{ platformSlo.observedAvailabilityPct }}% · {t:dashboard.sloState} {t:enums.sloAlertState.{{ platformSlo.alertState }}}</p>
+                  <p class="console-note">{t:dashboard.sloAvailability} {{ strings.formatFigure(platformSlo.observedAvailabilityPct) }}% · {t:dashboard.sloState} {t:enums.sloAlertState.{{ platformSlo.alertState }}}</p>
                 </article>
                 <article class="console-card">
                   <p class="console-card-label"><i class="console-card-icon i-hugeicons-lock-key" aria-hidden="true"></i>{t:account.merkleAuditLabel}</p>

@@ -172,11 +172,11 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
               <dl class="grid gap-4 grid-cols-2 mt-6">
                 <div>
                   <dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.1em] uppercase">{t:account.hectares}</dt>
-                  <dd class="ml-0 mt-1 font-semibold text-[1.4rem] telemetry">{{ report.hectares }} ha</dd>
+                  <dd class="ml-0 mt-1 font-semibold text-[1.4rem] telemetry">{{ strings.formatFigure(report.hectares) }} ha</dd>
                 </div>
                 <div>
                   <dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.1em] uppercase">{t:account.treated}</dt>
-                  <dd class="ml-0 mt-1 font-semibold text-[1.4rem] text-[var(--accent)] telemetry">{{ report.treatedHectares }} ha</dd>
+                  <dd class="ml-0 mt-1 font-semibold text-[1.4rem] text-[var(--accent)] telemetry">{{ strings.formatFigure(report.treatedHectares) }} ha</dd>
                 </div>
               </dl>
             @endif

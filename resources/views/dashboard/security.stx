@@ -369,7 +369,7 @@ onMount(() => {
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardActiveMode}</p>
             <p class="m-0 mt-1 font-semibold text-[1.15rem]">{t:enums.securityMode.{{ overview.mode }}}</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:securityConsole.standoffLabel} {{ overview.zone.humanStandoffM }} m / {{ overview.zone.humanStandoffAglM }} m AGL</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{t:securityConsole.standoffLabel} {{ strings.formatFigure(overview.zone.humanStandoffM) }} m / {{ strings.formatFigure(overview.zone.humanStandoffAglM) }} m AGL</p>
           </div>
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardSensorHealth}</p>
@@ -379,7 +379,7 @@ onMount(() => {
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardNightGdpr}</p>
             <p class="m-0 mt-1 font-semibold text-[1.15rem]">@if (overview.metrics.complianceReady) {t:securityConsole.complianceVerified} @else {t:securityConsole.complianceActionNeeded} @endif</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ privacyMasksText }} · {{ overview.zone.retentionHours }} h TTL</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ privacyMasksText }} · {{ strings.formatFigure(overview.zone.retentionHours) }} h TTL</p>
           </div>
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:securityConsole.cardEvidenceVault}</p>
@@ -503,7 +503,7 @@ onMount(() => {
                       <td>{t:enums.sensorStatus.{{ sensor.status }}}</td>
                       <td class="telemetry">{{ sensor.transport }}</td>
                       <td class="telemetry">{{ sensor.lastReading }}</td>
-                      <td class="telemetry">{{ sensor.batteryPercent }}%@if (sensor.upsOnBattery) · {t:securityConsole.upsOnBattery} @endif</td>
+                      <td class="telemetry">{{ strings.formatFigure(sensor.batteryPercent) }}%@if (sensor.upsOnBattery) · {t:securityConsole.upsOnBattery} @endif</td>
                     </tr>
                   @endforeach
                 </tbody>
@@ -871,7 +871,7 @@ onMount(() => {
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">{t:securityConsole.sloKtTitle}</p>
-              <p class="mt-1 font-semibold telemetry">{{ sloStatus.errorBudgetRemainingPct }}% {t:dashboard.sloBudget} ({t:enums.sloAlertState.{{ sloStatus.alertState }}})</p>
+              <p class="mt-1 font-semibold telemetry">{{ strings.formatFigure(sloStatus.errorBudgetRemainingPct) }}% {t:dashboard.sloBudget} ({t:enums.sloAlertState.{{ sloStatus.alertState }}})</p>
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:securityConsole.ktEpochsLabel}: {{ ktStatus ? ktStatus.epochCount : 0 }} · {{ ktStatus && ktStatus.valid ? '{t:account.keyTransparencyVerified}' : '{t:securityConsole.ktCheckLog}' }}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">

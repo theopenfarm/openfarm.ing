@@ -205,7 +205,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
                   <div class="flex flex-wrap gap-3 items-center justify-between">
                     <div>
                       <p class="m-0 font-semibold text-[0.92rem]">{{ field.name }}</p>
-                      <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ field.hectares }} ha · {t:enums.fieldStatus.{{ field.status }}}</p>
+                      <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ strings.formatFigure(field.hectares) }} ha · {t:enums.fieldStatus.{{ field.status }}}</p>
                     </div>
                     <div class="flex flex-wrap gap-2">
                       <form method="POST" action="/api/wildlife/rescue-links">

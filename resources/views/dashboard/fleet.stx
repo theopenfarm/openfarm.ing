@@ -247,8 +247,8 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
                     <td class="telemetry">{{ item.serial }}</td>
                     <td>{{ item.name }}</td>
                     <td class="telemetry">{t:enums.airworthiness.{{ item.verdict.status }}}</td>
-                    <td class="telemetry">{{ item.flightOrDriveHours }} h</td>
-                    <td class="telemetry">{{ item.hoursSinceLastInspection }} / {{ item.inspectionIntervalHours }} h</td>
+                    <td class="telemetry">{{ strings.formatFigure(item.flightOrDriveHours) }} h</td>
+                    <td class="telemetry">{{ strings.formatFigure(item.hoursSinceLastInspection) }} / {{ strings.formatFigure(item.inspectionIntervalHours) }} h</td>
                     <td class="telemetry">{{ item.batteryCycles }} / {{ item.maxBatteryCycles }}</td>
                   </tr>
                 @endforeach
@@ -278,9 +278,9 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
                     <tr>
                       <td><a href="/dashboard?farm={{ row.farmId }}" class="underline">{{ row.farmName }}</a></td>
                       <td class="telemetry">{{ row.flightsCompleted }}</td>
-                      <td class="telemetry">{{ row.billableHectares }} ha</td>
-                      <td class="telemetry">EUR {{ row.rateEurPerHa }}/ha</td>
-                      <td class="telemetry">EUR {{ row.totalEur }}</td>
+                      <td class="telemetry">{{ strings.formatFigure(row.billableHectares) }} ha</td>
+                      <td class="telemetry">EUR {{ strings.formatFigure(row.rateEurPerHa) }}/ha</td>
+                      <td class="telemetry">EUR {{ strings.formatFigure(row.totalEur) }}</td>
                     </tr>
                   @endforeach
                 </tbody>
@@ -314,7 +314,7 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
                       <td class="telemetry">{{ logItem.logId }}</td>
                       <td>{{ logItem.assetSerial }} ({{ logItem.missionPurpose }})</td>
                       <td class="telemetry">{{ logItem.maxCellVoltageSagV }} V / {{ logItem.maxMotorTempDeltaC }} °C</td>
-                      <td class="telemetry">{{ logItem.rmsVibrationMs2 }} m/s² / {{ logItem.rtkFixLossPercent }}%</td>
+                      <td class="telemetry">{{ logItem.rmsVibrationMs2 }} m/s² / {{ strings.formatFigure(logItem.rtkFixLossPercent) }}%</td>
                       <td class="telemetry">@if (logItem.groundingRequired) {t:fleetConsole.verdictGrounded} @else {t:fleetConsole.verdictAirworthy} @endif</td>
                     </tr>
                   @endforeach
@@ -383,7 +383,7 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2">
                     <span><strong>{{ tk.ticketId }}</strong> · {{ tk.contractorName }} ({{ tk.fieldName }})</span>
                     <div class="flex flex-wrap gap-2 items-center telemetry">
-                      <span>@if (tk.status === 'completed'){t:dashboard.ticketPayable}@else{t:dashboard.ticketQuote}@endif EUR {{ tk.status === 'completed' ? tk.totalEur : tk.quotedEur }} · {t:enums.contractorTicketStatus.{{ tk.status }}}</span>
+                      <span>@if (tk.status === 'completed'){t:dashboard.ticketPayable}@else{t:dashboard.ticketQuote}@endif EUR {{ strings.formatFigure(tk.status === 'completed' ? tk.totalEur : tk.quotedEur) }} · {t:enums.contractorTicketStatus.{{ tk.status }}}</span>
                       @if (tk.status === 'dispatched')
                         <form method="POST" action="/api/fleet/contractor-tickets/complete" class="flex flex-wrap gap-2 items-end">
                           <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
@@ -422,11 +422,11 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">DIN SPEC 91434 Agri-PV</p>
               <p class="mt-1 font-semibold telemetry">{t:enums.agriPvDispatch.{{ agriPvSnap.dispatchAction }}} · {{ agriPvSelf }}</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:fleetConsole.netGrid}: {{ agriPvSnap.netGridKw }} kW</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:fleetConsole.netGrid}: {{ strings.formatFigure(agriPvSnap.netGridKw) }} kW</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">{t:fleetConsole.noiseTitle}</p>
-              <p class="mt-1 font-semibold telemetry">{{ noiseSnap.receivedDbA }} dB(A) / {{ noiseSnap.limitDbA }} dB(A)</p>
+              <p class="mt-1 font-semibold telemetry">{{ strings.formatFigure(noiseSnap.receivedDbA) }} dB(A) / {{ strings.formatFigure(noiseSnap.limitDbA) }} dB(A)</p>
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ noiseNote }}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
@@ -436,7 +436,7 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">{t:fleetConsole.ballastTitle}</p>
-              <p class="mt-1 font-semibold telemetry">{{ ballastFront }} · {{ ballastSnap.kgPerKw }} kg/kW</p>
+              <p class="mt-1 font-semibold telemetry">{{ ballastFront }} · {{ strings.formatFigure(ballastSnap.kgPerKw) }} kg/kW</p>
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:dashboard.statusLabel}: {t:enums.ballastStatus.{{ ballastSnap.status }}}</p>
             </div>
           </div>
