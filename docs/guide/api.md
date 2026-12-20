@@ -15,7 +15,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **285 documented HTTP operations across 269 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **286 documented HTTP operations across 270 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -77,7 +77,8 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `POST /api/dashboard/fields`, `/{id}`, `/import-geo` | Create/update owned field parcels or import IACS/InVeKoS GeoJSON/KML boundaries |
 | `POST /api/dashboard/herds`, `/{id}` | Register livestock herds and toggle calving/lambing or breeding-male guards |
 | `GET /api/herding/register-export` | Export `HI-Tier` / `VVVO` livestock pasture movement register (`?format=csv\|json`) |
-| `POST /api/account/onboarding`, `/farm`, `/api-keys`, `/gdpr-erasure` | 30-second self-service holding onboarding, profile editor, scoped `of_live_...` API keys, or GDPR Art. 17 erasure |
+| `POST /api/account/onboarding`, `/farm`, `/api-keys`, `/gdpr-erasure` | 30-second self-service holding onboarding, profile editor, scoped `of_live_...` API keys, or a preview of what GDPR Art. 17 erasure would keep |
+| `POST /api/account/delete` | GDPR Art. 17 account deletion. Needs the framework CSRF token (`_token` or `X-CSRF-Token`), `confirm=delete`, and the password, or the authenticator `code` when two-factor sign-in is on. Answers the erasure receipt |
 | `GET /api/portfolio/summary` | Cooperative multi-holding operational rollup across owned and delegated holdings |
 | `GET /api/herding/{id}/welfare-report` | Signed animal-welfare audit report for a completed or aborted herding move |
 | `GET /api/account/gdpr-export` | GDPR Art. 15/20 farmer personal data export (JSON with recursive secret redaction and SHA-256 integrity digest) |

@@ -1,10 +1,9 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import Farm from '../../Models/Farm'
-import Mission from '../../Models/Mission'
-import SecurityIncident from '../../Models/SecurityIncident'
+import { planAccountErasure, summarizeKept } from '../../Support/account-erasure/plan'
 import { evaluateFarmerGdprErasure } from '../../Support/account-gdpr'
-import { farmFor, farmIdsFor } from '../../Support/dashboard'
+import { farmFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { createFarmApiKey, listFarmApiKeys, revokeFarmApiKey, rotateFarmApiKey } from '../../Support/integrations/scoped-keys'
@@ -189,38 +188,30 @@ export const GdprErasureAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedFarmIds = await farmIdsFor(Number(farmer.id))
-    let legalHoldCount = 0
-    let sprayRecordsCount = 0
-    if (ownedFarmIds.length > 0) {
-      try {
-        const [{ db }, holdRows, missionRows] = await Promise.all([
-          import('@stacksjs/database'),
-          SecurityIncident.whereIn('farm_id', ownedFarmIds).where('legal_hold', true).count(),
-          Mission.whereIn('farm_id', ownedFarmIds).where('status', 'complete').count(),
-        ])
-        void db
-        legalHoldCount = Number(holdRows ?? 0)
-        sprayRecordsCount = Number(missionRows ?? 0)
-      }
-      catch {
-        // Fail closed: never claim an account can be immediately erased if statutory holds cannot be verified.
-        return wantsHtml(request)
-          ? seeOther('/account?e=erasure_unavailable', request)
-          : Response.json({ ok: false, message: 'Unable to verify statutory retention and legal holds. Please retry.' }, { status: 503, headers: PRIVATE_JSON })
-      }
+    // The same plan account deletion runs, so this preview says exactly what
+    // deleting the account would keep.
+    let kept: ReturnType<typeof summarizeKept>
+    try {
+      kept = summarizeKept(await planAccountErasure(Number(farmer.id)))
+    }
+    catch {
+      // Fail closed: never claim an account can be immediately erased if statutory holds cannot be verified.
+      return wantsHtml(request)
+        ? seeOther('/account?e=erasure_unavailable', request)
+        : Response.json({ ok: false, message: 'Unable to verify statutory retention and legal holds. Please retry.' }, { status: 503, headers: PRIVATE_JSON })
     }
 
-    const threeYearsAhead = new Date(Date.now() + 3 * 365 * 86_400_000).toISOString()
+    const basis: Record<typeof kept[number]['category'], string> = {
+      plant_protection_records: 'PflSchG sec. 11 / EU 1107/2009 Art. 67: plant protection records are kept for 3 years',
+      fertiliser_records: 'DüV sec. 10(4): fertiliser records are kept for 7 years after the fertilising year',
+      legal_hold_incidents: 'GDPR Art. 17(3)(e): evidence under an active legal hold for a police or insurance claim',
+    }
     const receipt = evaluateFarmerGdprErasure(Number(farmer.id), [
       { category: 'account_profile', recordCount: 1 },
       { category: 'flight_and_detection_preferences', recordCount: 1 },
-      ...(sprayRecordsCount > 0
-        ? [{ category: 'pflschg_spray_journal', recordCount: sprayRecordsCount, statutoryRetainUntil: threeYearsAhead, legalBasis: 'PflSchG §11 / EU 1107/2009 3-year statutory plant-protection record retention' }]
-        : []),
-      ...(legalHoldCount > 0
-        ? [{ category: 'security_evidence_legal_hold', recordCount: legalHoldCount, legalHoldActive: true, legalBasis: 'GDPR Art. 17(3)(e) active Legal Hold for police or insurance claim' }]
-        : []),
+      ...kept.map(k => k.category === 'legal_hold_incidents'
+        ? { category: k.category, recordCount: k.count, legalHoldActive: true, statutoryRetainUntil: k.retainUntil, legalBasis: basis[k.category] }
+        : { category: k.category, recordCount: k.count, statutoryRetainUntil: k.retainUntil, legalBasis: basis[k.category] }),
     ])
 
     if (wantsHtml(request))

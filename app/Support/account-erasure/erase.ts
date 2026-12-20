@@ -1,0 +1,281 @@
+import type { HoldingKvErasure } from './holding-kv'
+import type { AccountErasurePlan, KeptCategory } from './plan'
+import { disableTwoFactor, disableUser, revokeTwoFactorRecoveryCodes } from '@stacksjs/auth'
+import { db } from '@stacksjs/database'
+import { eraseSubject } from '@stacksjs/orm'
+import { closeHoldingStreamsForUser } from '../realtime/stream-hub'
+import { canonicalJson, sha256Hex } from '../security/privacy'
+import { requireOperationalStore } from '../sqlite-kv'
+import { eraseHoldingKv } from './holding-kv'
+import { planAccountErasure, summarizeKept } from './plan'
+
+/**
+ * GDPR Art. 17 erasure of the signed-in account, end to end.
+ *
+ * Order matters, and each step is safe to repeat:
+ *
+ * 1. Operational records of the account's own holdings (API keys, webhooks,
+ *    team grants, audit feed, device enrolments...), in one transaction on
+ *    the operational store. A failure here leaves the account intact, and a
+ *    retry starts over.
+ * 2. One database transaction for the rest: sign-in is disabled and every
+ *    credential revoked, the holdings' rows are deleted or, where a law keeps
+ *    a record, detached from the person, the visit requests made with the
+ *    verified address go, and the framework's `eraseSubject` anonymizes the
+ *    user row and writes the `gdpr_requests` ledger row. Either all of it is
+ *    committed or none of it is.
+ *
+ * Only holdings the account owns outright are touched. A holding the person
+ * manages through another farmer's grant is that farmer's.
+ */
+
+export interface ErasureSubject {
+  id: number
+  email: string
+  emailVerified: boolean
+}
+
+export interface AccountErasureReceipt {
+  version: 1
+  regulation: 'GDPR Art. 17'
+  erasedAt: string
+  holdingsDeleted: number
+  holdingsDetached: number
+  /** Rows deleted, per table. */
+  erased: Record<string, number>
+  /** Records kept because a law requires it, detached from the account. */
+  kept: Array<{ category: KeptCategory, count: number, retainUntil: string | null }>
+  /** Operational records kept for the same reason, per store. */
+  keptOperational: Record<string, number>
+  accountAnonymized: boolean
+  credentialsRevoked: boolean
+  receiptSha256: string
+}
+
+/** Thrown when a step fails; nothing in the database step has been written. */
+export class AccountErasureError extends Error {
+  constructor(message: string, readonly step: 'operational' | 'database') {
+    super(message)
+    this.name = 'AccountErasureError'
+  }
+}
+
+type Tally = Record<string, number>
+
+function add(tally: Tally, table: string, n: number): void {
+  if (n > 0)
+    tally[table] = (tally[table] ?? 0) + n
+}
+
+async function ids(query: { execute: () => Promise<unknown[]> }): Promise<number[]> {
+  return (await query.execute() as Array<{ id: unknown }>).map(row => Number(row.id))
+}
+
+async function deleteIds(table: string, rowIds: number[], tally: Tally): Promise<void> {
+  for (let i = 0; i < rowIds.length; i += 500) {
+    const chunk = rowIds.slice(i, i + 500)
+    await db.deleteFrom(table).where('id', 'in', chunk).execute()
+    add(tally, table, chunk.length)
+  }
+}
+
+/** Rows of `table` that hang off any of these flights or fields. */
+async function idsOn(table: 'detections' | 'treatment_maps', missionIds: number[], fieldIds: number[]): Promise<number[]> {
+  const found = new Set<number>()
+  for (const [column, values] of [['mission_id', missionIds], ['field_id', fieldIds]] as const) {
+    for (let i = 0; i < values.length; i += 500) {
+      for (const id of await ids(db.selectFrom(table).select(['id']).where(column, 'in', values.slice(i, i + 500))))
+        found.add(id)
+    }
+  }
+  return [...found].sort((a, b) => a - b)
+}
+
+function inList(values: Set<number>): number[] {
+  return values.size > 0 ? [...values] : [-1]
+}
+
+/**
+ * Delete one holding's rows, keeping the records the plan keeps and the rows
+ * they point at. Runs inside the caller's transaction.
+ */
+async function eraseHolding(farmId: number, keptApplications: Set<number>, keptIncidents: Set<number>, now: string, tally: Tally): Promise<'deleted' | 'detached'> {
+  const missionIds = await ids(db.selectFrom('missions').select(['id']).where('farm_id', '=', farmId))
+  const fieldIds = await ids(db.selectFrom('fields').select(['id']).where('farm_id', '=', farmId))
+
+  // What the kept records stand on: their maps, the flights behind the maps,
+  // and the fields all of them name.
+  const keptMaps = new Set<number>()
+  const keptMissions = new Set<number>()
+  const keptFields = new Set<number>()
+  if (keptApplications.size > 0) {
+    const applications = await db.selectFrom('confirmed_applications').select(['treatment_map_id', 'field_id'])
+      .where('farm_id', '=', farmId).where('id', 'in', [...keptApplications]).execute()
+    for (const row of applications) {
+      keptMaps.add(Number(row.treatment_map_id))
+      keptFields.add(Number(row.field_id))
+    }
+    const maps = await db.selectFrom('treatment_maps').select(['mission_id', 'field_id']).where('id', 'in', [...keptMaps]).execute()
+    for (const row of maps) {
+      keptMissions.add(Number(row.mission_id))
+      if (row.field_id != null)
+        keptFields.add(Number(row.field_id))
+    }
+    const missions = await db.selectFrom('missions').select(['field_id']).where('id', 'in', [...keptMissions]).execute()
+    for (const row of missions)
+      keptFields.add(Number(row.field_id))
+  }
+  if (keptIncidents.size > 0) {
+    const incidents = await db.selectFrom('security_incidents').select(['field_id']).where('id', 'in', [...keptIncidents]).execute()
+    for (const row of incidents) {
+      if (row.field_id != null)
+        keptFields.add(Number(row.field_id))
+    }
+  }
+
+  // Children before parents, so no foreign key is left pointing at a deleted row.
+  await deleteIds('detections', await idsOn('detections', missionIds, fieldIds), tally)
+  await deleteIds('herd_moves', await ids(db.selectFrom('herd_moves').select(['id']).where('farm_id', '=', farmId)), tally)
+  await deleteIds('herds', await ids(db.selectFrom('herds').select(['id']).where('farm_id', '=', farmId)), tally)
+  const evidenceIds = await ids(db.selectFrom('survey_evidence').select(['id']).where('farm_id', '=', farmId))
+  if (evidenceIds.length > 0)
+    await deleteIds('survey_evidence_files', await ids(db.selectFrom('survey_evidence_files').select(['id']).where('evidence_id', 'in', evidenceIds)), tally)
+  await deleteIds('survey_evidence', evidenceIds, tally)
+  await deleteIds('confirmed_applications', await ids(db.selectFrom('confirmed_applications').select(['id'])
+    .where('farm_id', '=', farmId).where('id', 'not in', inList(keptApplications))), tally)
+  await deleteIds('treatment_maps', (await idsOn('treatment_maps', missionIds, fieldIds)).filter(id => !keptMaps.has(id)), tally)
+  if (keptMissions.size > 0)
+    await db.updateTable('missions').set({ drone_id: null, updated_at: now }).where('id', 'in', [...keptMissions]).execute()
+  await deleteIds('missions', missionIds.filter(id => !keptMissions.has(id)), tally)
+  for (const table of ['farm_capabilities', 'authorized_presences', 'perimeter_zones', 'security_permits', 'security_sensors'])
+    await deleteIds(table, await ids(db.selectFrom(table).select(['id']).where('farm_id', '=', farmId)), tally)
+  await deleteIds('security_incidents', await ids(db.selectFrom('security_incidents').select(['id'])
+    .where('farm_id', '=', farmId).where('id', 'not in', inList(keptIncidents))), tally)
+  await deleteIds('drones', await ids(db.selectFrom('drones').select(['id']).where('farm_id', '=', farmId)), tally)
+  await deleteIds('fields', fieldIds.filter(id => !keptFields.has(id)), tally)
+
+  if (keptApplications.size === 0 && keptIncidents.size === 0) {
+    await deleteIds('farms', [farmId], tally)
+    return 'deleted'
+  }
+
+  // Detached: no owner, no name or place, hidden everywhere. The kept records
+  // and the fields they name stay as the law requires them.
+  if (keptFields.size > 0)
+    await db.updateTable('fields').set({ deleted_at: now, updated_at: now }).where('id', 'in', [...keptFields]).execute()
+  await db.updateTable('farms').set({
+    user_id: null,
+    name: '[erased]',
+    slug: `erased-${farmId}`,
+    region: null,
+    segment: null,
+    deleted_at: now,
+    updated_at: now,
+  }).where('id', '=', farmId).execute()
+  return 'detached'
+}
+
+/** Rows of the account's own sign-in that `disableUser` and `eraseSubject` leave behind. */
+async function eraseSignInRecords(userId: number, tally: Tally): Promise<void> {
+  const tokenIds = [...new Set([
+    ...await ids(db.selectFrom('oauth_access_tokens').select(['id']).where('user_id', '=', userId)),
+    ...await ids(db.selectFrom('oauth_access_tokens').select(['id']).where('tokenable_id', '=', userId).where('tokenable_type', '=', 'users')),
+  ])]
+  for (let i = 0; i < tokenIds.length; i += 500)
+    await db.deleteFrom('oauth_refresh_tokens').where('access_token_id', 'in', tokenIds.slice(i, i + 500)).execute()
+  await deleteIds('oauth_access_tokens', tokenIds, tally)
+  for (const table of ['auth_browser_sessions', 'remember_tokens', 'two_factor_challenges', 'two_factor_pending_secrets', 'two_factor_recovery_codes', 'passkeys', 'passkey_ceremonies', 'webauthn_challenges', 'email_verifications', 'oauth_flows', 'notification_preferences', 'user_roles', 'user_permissions']) {
+    const present = await db.selectFrom(table).select(['user_id']).where('user_id', '=', userId).execute()
+    if (present.length === 0)
+      continue
+    await db.deleteFrom(table).where('user_id', '=', userId).execute()
+    add(tally, table, present.length)
+  }
+}
+
+export function receiptDigest(receipt: Omit<AccountErasureReceipt, 'receiptSha256'>): string {
+  return sha256Hex(canonicalJson(receipt))
+}
+
+export async function eraseAccount(subject: ErasureSubject, options: { now?: Date } = {}): Promise<AccountErasureReceipt> {
+  const now = options.now ?? new Date()
+  const nowIso = now.toISOString()
+  const userId = subject.id
+  const address = subject.email.trim().toLowerCase()
+
+  // The plan is read first so the operational step knows which holdings are
+  // the account's; the database step reads it again inside its transaction.
+  let kv: HoldingKvErasure
+  try {
+    requireOperationalStore()
+    const { holdings } = await planAccountErasure(userId, now)
+    kv = eraseHoldingKv(holdings.map(h => h.farmId), userId, address)
+  }
+  catch (err) {
+    throw new AccountErasureError(err instanceof Error ? err.message : String(err), 'operational')
+  }
+
+  const erased: Tally = {}
+  let plan: AccountErasurePlan
+  let holdingsDeleted = 0
+  let holdingsDetached = 0
+  let accountAnonymized = false
+  let credentialsRevoked = false
+  try {
+    await db.transaction(async () => {
+      // Sign-in goes first: from here on no session, token, remember cookie,
+      // reset link or two-factor challenge of this account works.
+      await disableUser(userId)
+      await disableTwoFactor(userId)
+      await revokeTwoFactorRecoveryCodes(userId)
+      await eraseSignInRecords(userId, erased)
+
+      plan = await planAccountErasure(userId, now)
+      for (const holding of plan.holdings) {
+        const keptApplications = new Set(holding.kept.filter(k => k.category !== 'legal_hold_incidents').map(k => k.id))
+        const keptIncidents = new Set(holding.kept.filter(k => k.category === 'legal_hold_incidents').map(k => k.id))
+        const outcome = await eraseHolding(holding.farmId, keptApplications, keptIncidents, nowIso, erased)
+        if (outcome === 'deleted')
+          holdingsDeleted++
+        else
+          holdingsDetached++
+      }
+
+      // Visit requests are matched by address, so only a verified address
+      // proves they are this person's.
+      if (subject.emailVerified && address) {
+        const visits = await ids(db.selectFrom('demo_requests').select(['id']).where('email', '=', address))
+        await deleteIds('demo_requests', visits, erased)
+      }
+
+      const result = await eraseSubject(userId, { actor: 'self-service:account-page' })
+      accountAnonymized = result.changes.some(change => change.model === 'User' && change.matched > 0)
+      credentialsRevoked = result.credentialsRevoked
+      for (const change of result.changes) {
+        if (change.action === 'delete')
+          add(erased, change.table, change.changed)
+      }
+    })
+  }
+  catch (err) {
+    throw new AccountErasureError(err instanceof Error ? err.message : String(err), 'database')
+  }
+
+  closeHoldingStreamsForUser(userId)
+
+  for (const [namespace, n] of Object.entries(kv.deleted))
+    add(erased, `operational:${namespace}`, n)
+  const body: Omit<AccountErasureReceipt, 'receiptSha256'> = {
+    version: 1,
+    regulation: 'GDPR Art. 17',
+    erasedAt: nowIso,
+    holdingsDeleted,
+    holdingsDetached,
+    erased: Object.fromEntries(Object.entries(erased).sort(([a], [b]) => a.localeCompare(b))),
+    kept: summarizeKept(plan!),
+    keptOperational: kv.retained,
+    accountAnonymized,
+    credentialsRevoked,
+  }
+  return { ...body, receiptSha256: receiptDigest(body) }
+}

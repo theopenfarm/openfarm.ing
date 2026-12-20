@@ -1,5 +1,6 @@
 import { route } from '@stacksjs/router'
 import { ApiKeyManageAction, FarmProfileUpdateAction, GdprErasureAction } from '../app/Actions/Account/FarmProfileAction'
+import AccountDeleteAction from '../app/Actions/Account/AccountDeleteAction'
 import GdprExportAction from '../app/Actions/Account/GdprExportAction'
 import OnboardingHoldingAction from '../app/Actions/Account/OnboardingHoldingAction'
 import { HoldingAuditListAction, RevokeOtherSessionsAction } from '../app/Actions/Account/SecurityConsoleAction'
@@ -404,6 +405,10 @@ route.post('/account/farm', FarmProfileUpdateAction).skipCsrf()
 route.post('/account/api-keys', ApiKeyManageAction).skipCsrf()
 route.get('/account/gdpr-export', GdprExportAction).rateLimit(10, 'hour')
 route.post('/account/gdpr-erasure', GdprErasureAction).skipCsrf()
+// Deleting an account is the one form post here that also carries the
+// framework's double-submit CSRF token, on top of the same-origin check and
+// re-authentication: it cannot be undone.
+route.post('/account/delete', AccountDeleteAction)
 route.get('/team', TeamIndexAction).rateLimit(60, 'minute')
 route.post('/team/grants', TeamGrantAction).skipCsrf()
 route.post('/team/grants/{id}/revoke', TeamRevokeAction).skipCsrf()

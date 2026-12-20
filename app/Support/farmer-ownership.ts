@@ -54,6 +54,23 @@ export async function ownedFarmIds(user: unknown): Promise<number[]> {
   return [...ids]
 }
 
+/**
+ * The holdings `userId` owns outright: `farms.user_id` is theirs. Delegated
+ * grants are left out on purpose, because a co-manager acts on another
+ * farmer's holding and deleting their own account must never reach it.
+ * Soft-deleted holdings count, since their rows are still this person's.
+ *
+ * Fails closed: an unreadable table throws instead of answering "none", so a
+ * caller deleting data never mistakes an outage for an empty account.
+ */
+export async function holdingsOwnedOutright(userId: number): Promise<number[]> {
+  const id = holdingId(userId)
+  if (id === null)
+    return []
+  const rows = await db.selectFrom('farms').select(['id']).where('user_id', '=', id).orderBy('id', 'asc').execute()
+  return rows.map(row => Number(row.id)).filter(farmId => Number.isSafeInteger(farmId) && farmId > 0)
+}
+
 /** Resolve owned mission IDs lightweightly without loading full Mission rows. */
 export async function ownedMissionIds(user: unknown): Promise<number[]> {
   const farms = await ownedFarmIds(user)
