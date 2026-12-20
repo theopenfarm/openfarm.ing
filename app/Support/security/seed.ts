@@ -52,8 +52,8 @@ export async function seedSecurityBaselineForFarm(farmId: number, now = new Date
       { name: 'Fuel bay ultrasonic monitor', kind: 'fuel_ultrasonic', zone_label: 'Diesel tank bay', transport: 'lte', last_reading: '4200 L (steady)', battery_percent: 100 },
       { name: 'South paddock fence energiser', kind: 'fence_energiser', zone_label: 'South pasture', transport: 'lorawan', last_reading: '6.8 kV', battery_percent: 94 },
       { name: 'Machinery shed RTK tamper tag', kind: 'rtk_tamper', zone_label: 'Machinery shed', transport: 'lorawan', last_reading: 'locked', battery_percent: 91 },
-      { name: 'Hay barn radiometric thermal', kind: 'fire_thermal', zone_label: 'East hay barn', transport: 'ethernet', last_reading: '22 C', battery_percent: 100 },
-      { name: 'Dock LiFePO4 UPS monitor', kind: 'ups_power', zone_label: 'Main dock', transport: 'ethernet', last_reading: 'mains AC (98%)', battery_percent: 98 },
+      { name: 'Hay barn radiometric thermal', kind: 'fire_thermal', zone_label: 'East hay barn', transport: 'poe', last_reading: '22 C', battery_percent: 100 },
+      { name: 'Dock LiFePO4 UPS monitor', kind: 'ups_power', zone_label: 'Main dock', transport: 'poe', last_reading: 'mains AC (98%)', battery_percent: 98 },
       { name: 'Boz (Kangal HSH collar)', kind: 'guardian_collar', zone_label: 'Lambing paddock', transport: 'lorawan', last_reading: 'resting', battery_percent: 88 },
     ]
     for (const s of defaults) {
