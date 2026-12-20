@@ -1,16 +1,19 @@
 <script client>
 import type { FarmProfile } from '../openfarm-client'
+import { getAppVersionLabel } from '../desktop-sync'
 import {
   activeProfile,
   DEFAULT_OPENFARM_URL,
   loadProfiles,
   maskToken,
   openExternalUrl,
+  pendingOfflineMutationCount,
   readEventText,
   removeProfile,
   saveFarmProfile,
   selectProfile,
   signInToOpenFarming,
+  testFarmConnection,
   triggerHaptic,
 } from '../openfarm-client'
 
@@ -22,7 +25,33 @@ const password = state('')
 const manualLabel = state('')
 const manualToken = state('')
 const busy = state(false)
+const pingBusy = state(false)
+const pingResult = state('')
 const notice = state('')
+const appVersion = getAppVersionLabel()
+const offlineCount = derived(() => pendingOfflineMutationCount(profile()))
+
+async function runTestConnection(): Promise<void> {
+  if (pingBusy())
+    return
+  triggerHaptic('selection')
+  pingBusy.set(true)
+  pingResult.set('')
+  try {
+    const res = await testFarmConnection(profile())
+    if (res.ok) {
+      pingResult.set(`Connected (${res.latencyMs}ms · ${res.mode || 'live'} · ${res.detectionCount ?? 0} detections)`)
+      triggerHaptic('success')
+    }
+    else {
+      pingResult.set(`Failed (${res.latencyMs}ms): ${res.error || 'Error'}`)
+      triggerHaptic('error')
+    }
+  }
+  finally {
+    pingBusy.set(false)
+  }
+}
 
 async function signIn(): Promise<void> {
   if (!email().trim() || !password()) {
@@ -151,6 +180,18 @@ function signOutOrRemove(id: string): void {
       <a class="flex-1 items-center py-3 bg-white dark:bg-[#151a13] rounded-xl" href="/briefing">
         <text class="font-semibold text-neutral-900 text-sm dark:text-white">Daily Briefing</text>
       </a>
+    </view>
+
+    <view class="gap-2.5 p-4 bg-white dark:bg-[#151a13] rounded-2xl">
+      <view class="flex-row items-center justify-between">
+        <view class="flex-1 pr-2">
+          <text class="font-semibold text-neutral-900 text-sm dark:text-white">Connection Diagnostics</text>
+          <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="pingResult() || ('Version ' + appVersion + (offlineCount() > 0 ? (' · ' + offlineCount() + ' queued offline') : ''))"></text>
+        </view>
+        <a class="px-3 py-1.5 bg-[#4a6b3f] rounded-lg" @click="runTestConnection">
+          <text class="font-semibold text-white text-xs" :text="pingBusy() ? 'Testing...' : 'Test'"></text>
+        </a>
+      </view>
     </view>
 
     <a class="items-center py-3 bg-white dark:bg-[#151a13] rounded-xl" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/dashboard')">

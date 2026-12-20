@@ -2,19 +2,26 @@
 import type { FarmField, FarmFlight } from '../openfarm-client'
 import {
   activeProfile,
+  cancelFarmFlight,
   DEFAULT_OPENFARM_URL,
   fetchFarmDashboard,
   formatCount,
   formatHectares,
   openExternalUrl,
+  scheduleFarmFlight,
   triggerHaptic,
 } from '../openfarm-client'
 
 const loading = state(false)
+const actionBusy = state(false)
 const fields = state<FarmField[]>([])
 const flights = state<FarmFlight[]>([])
 const totals = state({ fields: 0, hectares: 0, detections: 0, treatedHectares: 0 })
+const schedulePurpose = state('targeted-weed-control')
+const actionNotice = state('')
 const errorText = state('')
+
+const scheduledCount = derived(() => flights().filter(f => f.status === 'scheduled').length)
 
 async function refresh(): Promise<void> {
   triggerHaptic('selection')
@@ -36,6 +43,48 @@ async function refresh(): Promise<void> {
   }
 }
 
+async function scheduleFlightForField(field: FarmField): Promise<void> {
+  if (actionBusy())
+    return
+  triggerHaptic('selection')
+  actionBusy.set(true)
+  actionNotice.set('')
+  try {
+    const res = await scheduleFarmFlight(activeProfile(), field.id, schedulePurpose())
+    actionNotice.set(res.status === 'already' ? `Flight already scheduled for ${field.name}.` : `Scheduled ${schedulePurpose()} over ${field.name}.`)
+    triggerHaptic('success')
+    await refresh()
+  }
+  catch (err) {
+    actionNotice.set(err instanceof Error ? err.message : 'Sign in under Settings to schedule flights.')
+    triggerHaptic('error')
+  }
+  finally {
+    actionBusy.set(false)
+  }
+}
+
+async function cancelFlight(flight: FarmFlight): Promise<void> {
+  if (actionBusy())
+    return
+  triggerHaptic('selection')
+  actionBusy.set(true)
+  actionNotice.set('')
+  try {
+    await cancelFarmFlight(activeProfile(), flight.id)
+    flights.set(flights().map(f => f.id === flight.id ? { ...f, status: 'cancelled' } : f))
+    actionNotice.set(`Cancelled flight for ${flight.field}.`)
+    triggerHaptic('success')
+  }
+  catch (err) {
+    actionNotice.set(err instanceof Error ? err.message : 'Could not cancel scheduled flight.')
+    triggerHaptic('error')
+  }
+  finally {
+    actionBusy.set(false)
+  }
+}
+
 onMount(() => {
   void refresh()
 })
@@ -45,12 +94,27 @@ onMount(() => {
   <view class="pb-5 pt-5 px-4 bg-gradient-to-br from-[#0c0f0b] to-[#354f2a] via-[#1a2815]">
     <view class="flex-row items-center justify-between">
       <view>
-        <text class="font-bold text-2xl text-white">Fields & Flights</text>
+        <text class="font-bold text-2xl text-white">Fields &amp; Flights</text>
         <text class="text-white/80 text-xs" :text="formatCount(totals().fields) + ' parcels · ' + formatHectares(totals().hectares)"></text>
       </view>
       <a class="px-3.5 py-2 bg-white/20 rounded-full" @click="refresh">
         <text class="font-semibold text-white text-xs" :text="loading() ? 'Syncing...' : 'Refresh'"></text>
       </a>
+    </view>
+
+    <view class="flex-row gap-2.5 mt-4">
+      <view class="flex-1 p-3 bg-white/15 rounded-2xl">
+        <text class="text-white/75 text-xs">Treated</text>
+        <text class="mt-0.5 font-bold text-lg text-white" :text="formatHectares(totals().treatedHectares)"></text>
+      </view>
+      <view class="flex-1 p-3 bg-white/15 rounded-2xl">
+        <text class="text-white/75 text-xs">Scheduled</text>
+        <text class="mt-0.5 font-bold text-lg text-white" :text="formatCount(scheduledCount())"></text>
+      </view>
+      <view class="flex-1 p-3 bg-white/15 rounded-2xl">
+        <text class="text-white/75 text-xs">Flights</text>
+        <text class="mt-0.5 font-bold text-lg text-white" :text="formatCount(flights().length)"></text>
+      </view>
     </view>
   </view>
 
@@ -61,22 +125,50 @@ onMount(() => {
       </view>
     @endif
 
+    @if(actionNotice())
+      <view class="p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10">
+        <text class="font-medium text-[#f0762f] text-xs" :text="actionNotice()"></text>
+      </view>
+    @endif
+
+    <view class="gap-2.5 p-3.5 bg-white dark:bg-[#151a13] rounded-2xl">
+      <text class="font-semibold text-neutral-900 text-xs dark:text-white">Quick Scout Purpose</text>
+      <view class="flex-row flex-wrap gap-1.5">
+        <a class="px-3 py-1.5 rounded-lg" :class="schedulePurpose() === 'targeted-weed-control' ? 'bg-[#b34614]' : 'bg-stone-100 dark:bg-neutral-800'" @click="schedulePurpose.set('targeted-weed-control')">
+          <text class="font-medium text-[11px]" :class="schedulePurpose() === 'targeted-weed-control' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'">Weed Control</text>
+        </a>
+        <a class="px-3 py-1.5 rounded-lg" :class="schedulePurpose() === 'plant-disease-detection' ? 'bg-[#b34614]' : 'bg-stone-100 dark:bg-neutral-800'" @click="schedulePurpose.set('plant-disease-detection')">
+          <text class="font-medium text-[11px]" :class="schedulePurpose() === 'plant-disease-detection' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'">Disease Scouting</text>
+        </a>
+        <a class="px-3 py-1.5 rounded-lg" :class="schedulePurpose() === 'field-mapping' ? 'bg-[#b34614]' : 'bg-stone-100 dark:bg-neutral-800'" @click="schedulePurpose.set('field-mapping')">
+          <text class="font-medium text-[11px]" :class="schedulePurpose() === 'field-mapping' ? 'text-white' : 'text-neutral-700 dark:text-neutral-200'">Field Mapping</text>
+        </a>
+      </view>
+    </view>
+
     <view class="overflow-hidden bg-white dark:bg-[#151a13] rounded-2xl">
       <view class="px-4 py-3 border-b border-neutral-100 dark:border-neutral-800">
         <text class="font-semibold text-neutral-900 text-sm dark:text-white">Monitored Fields</text>
       </view>
       @if(fields().length === 0)
-        <view class="items-center p-5">
-          <text class="text-neutral-500 text-sm dark:text-neutral-400">No fields loaded yet.</text>
+        <view class="p-4">
+          <OpenFarmEmptyState
+            symbol="map.fill"
+            title="No fields loaded yet"
+            description="Sign in to sync your monitored parcels and trigger ad-hoc scout flights."
+            accent="#4a6b3f"
+          />
         </view>
       @else
         @foreach(fields() as field)
-          <view class="flex-row items-center justify-between px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
-            <view class="flex-1 pr-3">
+          <view class="flex-row gap-2 items-center justify-between px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
+            <view class="flex-1 pr-2">
               <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="field.name"></text>
-              <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="field.crop + ' · ' + formatCount(field.detections) + ' detections · ' + (field.lastFlown || 'Not flown')"></text>
+              <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="field.crop + ' · ' + formatHectares(field.hectares) + ' · ' + formatCount(field.detections) + ' detections'"></text>
             </view>
-            <text class="font-bold text-[#4a6b3f] text-xs" :text="formatHectares(field.hectares)"></text>
+            <a class="px-3 py-1.5 bg-[#b34614] rounded-lg" @click="scheduleFlightForField(field)">
+              <text class="font-semibold text-[11px] text-white" :text="actionBusy() ? '...' : 'Fly'"></text>
+            </a>
           </view>
         @endforeach
       @endif
@@ -87,17 +179,29 @@ onMount(() => {
         <text class="font-semibold text-neutral-900 text-sm dark:text-white">Recent Flights</text>
       </view>
       @if(flights().length === 0)
-        <view class="items-center p-5">
-          <text class="text-neutral-500 text-sm dark:text-neutral-400">No flights recorded.</text>
+        <view class="p-4">
+          <OpenFarmEmptyState
+            symbol="airplane"
+            title="No flights recorded"
+            description="Tap Fly on any field above to queue an autonomous scouting mission."
+            accent="#f0762f"
+          />
         </view>
       @else
         @foreach(flights() as fl)
-          <view class="flex-row items-center justify-between px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
-            <view class="flex-1 pr-3">
+          <view class="flex-row gap-2 items-center justify-between px-4 py-3.5 border-b border-neutral-100 dark:border-neutral-800">
+            <view class="flex-1 pr-2">
               <text class="font-semibold text-neutral-900 text-sm dark:text-white" :text="fl.field + ' · ' + fl.purpose"></text>
               <text class="text-neutral-500 text-xs dark:text-neutral-400" :text="formatHectares(fl.hectares) + ' · ' + (fl.flownOn || fl.status)"></text>
             </view>
-            <OpenFarmStatusBadge kind="status" :value="fl.status" />
+            <view class="flex-row gap-1.5 items-center">
+              <OpenFarmStatusBadge kind="status" :value="fl.status" />
+              @if(fl.status === 'scheduled')
+                <a class="px-2 py-1 bg-red-500/15 rounded-lg" @click="cancelFlight(fl)">
+                  <text class="font-semibold text-[#991b1b] text-[10px] dark:text-red-400">Cancel</text>
+                </a>
+              @endif
+            </view>
           </view>
         @endforeach
       @endif
