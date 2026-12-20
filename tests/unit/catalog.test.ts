@@ -240,6 +240,10 @@ describe('translations', () => {
         'dashboard.regionPlaceholder',
         'dashboard.firstParcelPlaceholder',
         'fieldsConsole.parcelNamePlaceholder',
+        // "Audit" is the same word in German and Dutch, and Dutch counts open
+        // incidents as "{count} open".
+        'herdingConsole.colAudit',
+        'portfolioConsole.openIncidentsCount',
       ])
       const readKey = (root: Record<string, unknown>, path: string): unknown => {
         let cur: unknown = root

@@ -6,6 +6,9 @@ const moves = await import(nodePath.join(process.cwd(), 'app/Support/herding/mov
 const phiRei = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/phi-rei-lockout.ts'))
 const vetMod = await import(nodePath.join(process.cwd(), 'app/Support/herding/veterinary-withdrawal.ts'))
 const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+const countText = (count: number, one: string, other: string) => strings.fillPlaceholders(count === 1 ? one : other, { count })
 
 const title = '{t:pageMeta.dashHerdingTitle}'
 const description = '{t:pageMeta.dashHerdingDesc}'
@@ -22,7 +25,12 @@ const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.em
 
 // `movesFor` lapses any authorisation whose window has closed before it reads,
 // so this page can never show a move as authorised hours after the fact.
-const all = farm ? await moves.movesFor(farm.id) : []
+const all = (farm ? await moves.movesFor(farm.id) : []).map(move => ({
+  ...move,
+  routeText: strings.fillPlaceholders(copy.herdingConsole.moveRoute, { from: String(move.from ?? ''), to: String(move.to ?? '') }),
+  lapseText: strings.fillPlaceholders(copy.herdingConsole.authorisationLapses, { time: String(move.expiresAt ?? '') }),
+  startedText: strings.fillPlaceholders(copy.herdingConsole.startedAt, { time: String(move.startedAt ?? '') }),
+}))
 const fields = farm ? await board.fieldsFor(farm.id) : []
 const nowMs = Date.now()
 const activeGrazingLocks = farm
@@ -41,6 +49,7 @@ for (const lock of activeGrazingLocks) {
 const planFields = fields.map(field => ({
   ...field,
   lockedUntil: lockUntilByFieldId.get(Number(field.id)) ?? '',
+  lockedText: strings.fillPlaceholders(copy.herdingConsole.sprayLockedUntil, { time: lockUntilByFieldId.get(Number(field.id)) ?? '' }),
 }))
 const activeVetWithdrawals = farm
   ? vetMod.listVeterinaryTreatments(farm.id).filter(v => Date.parse(v.milkClearedAt) > nowMs || Date.parse(v.meatClearedAt) > nowMs)
@@ -69,6 +78,7 @@ if (farm) {
           restMinutesLeft = Math.ceil(restReqMin - elapsedMin)
       }
       const candidateField = fields.find(f => Number(f.id) !== currentFieldId && !lockedFieldIds.has(Number(f.id)))
+      const observedFlightZoneM = Number(row.observed_flight_zone_m ?? 0)
       return {
         id,
         name: String(row.name ?? ''),
@@ -76,11 +86,16 @@ if (farm) {
         profile: String(row.pressure_profile ?? 'standard'),
         species: String(row.species ?? 'cattle'),
         birthing: Boolean(row.birthing_active),
-        observedFlightZoneM: Number(row.observed_flight_zone_m ?? 0),
+        observedFlightZoneM,
+        flightZoneText: observedFlightZoneM > 0
+          ? strings.fillPlaceholders(copy.herdingConsole.flightZoneLearned, { metres: observedFlightZoneM })
+          : copy.herdingConsole.flightZoneCalibrating,
         calmMovesCompleted: Number(row.calm_moves_completed ?? 0),
         habituated: Boolean(row.drone_habituated),
         avgScore,
         restMinutesLeft,
+        restText: strings.fillPlaceholders(copy.herdingConsole.restWindowRemaining, { minutes: restMinutesLeft }),
+        planRotationText: strings.fillPlaceholders(copy.herdingConsole.planRotationTo, { field: candidateField ? String(candidateField.name ?? '') : '' }),
         suggestedFieldId: candidateField ? Number(candidateField.id) : 0,
         suggestedFieldName: candidateField ? String(candidateField.name ?? '') : '',
       }
@@ -117,29 +132,37 @@ const waiting = all.filter(move => move.status === 'planned' || move.status === 
 const flying = all.filter(move => move.status === 'flying')
 const history = all.filter(move => !['planned', 'authorised', 'flying'].includes(move.status))
 const herdOk = herdUrl.includes('ok=planned')
-  ? 'Move proposed. Review the corridor and limits below before authorising.'
+  ? '{t:herdingConsole.bannerPlanned}'
   : herdUrl.includes('ok=authorised')
-    ? 'Move authorised within its welfare window.'
+    ? '{t:herdingConsole.bannerAuthorised}'
     : herdUrl.includes('ok=rejected')
-      ? 'Proposed move declined.'
+      ? '{t:herdingConsole.bannerRejected}'
       : herdUrl.includes('ok=aborted')
-        ? 'Move stopped.'
+        ? '{t:herdingConsole.bannerAborted}'
         : ''
 const herdErr = herdUrl.includes('e=birthing')
-  ? 'Active calving or lambing is flagged on that mob. Automated drone drives are blocked until newborns are clear.'
+  ? '{t:herdingConsole.errBirthing}'
   : herdUrl.includes('e=rest')
-    ? 'That mob is still inside its mandatory post-move rest window.'
+    ? '{t:herdingConsole.errRest}'
     : herdUrl.includes('e=welfare')
-      ? 'Pre-flight welfare check blocked that move (heat stress, wind, footing, light, or habituation requirement).'
+      ? '{t:herdingConsole.errWelfare}'
       : herdUrl.includes('e=plan')
-        ? 'Could not plan that move. Check that the mob is on another block and has no active move.'
+        ? '{t:herdingConsole.errPlan}'
         : herdUrl.includes('e=authorise')
-          ? 'That move could not be authorised in its current state.'
+          ? '{t:herdingConsole.errAuthorise}'
           : herdUrl.includes('e=reject')
-            ? 'That move could not be declined in its current state.'
+            ? '{t:herdingConsole.errReject}'
             : herdUrl.includes('e=abort')
-              ? 'That move could not be stopped in its current state.'
+              ? '{t:herdingConsole.errAbort}'
               : ''
+
+const mobsText = countText(mobs.length, copy.herdingConsole.mobsOne, copy.herdingConsole.mobsOther)
+const waitingText = countText(waiting.length, copy.herdingConsole.waitingOne, copy.herdingConsole.waitingOther)
+const flownText = strings.fillPlaceholders(copy.herdingConsole.flown, { count: history.length })
+const grazingLockText = countText(activeGrazingLocks.length, copy.herdingConsole.grazingLockOne, copy.herdingConsole.grazingLockOther)
+const vetWithdrawalText = countText(activeVetWithdrawals.length, copy.herdingConsole.vetWithdrawalOne, copy.herdingConsole.vetWithdrawalOther)
+const completedNoteText = strings.fillPlaceholders(copy.herdingConsole.cardCompletedNote, { farm: farm ? String(farm.name ?? '') : '' })
+const awaitingSignOffText = countText(waiting.length, copy.herdingConsole.awaitingSignOffOne, copy.herdingConsole.awaitingSignOffOther)
 </script>
 
 @layout('layouts/site')
@@ -154,9 +177,9 @@ const herdErr = herdUrl.includes('e=birthing')
       <div class="console-body">
         <header class="console-head">
           <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Herding</h1>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.herding}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
-              {{ farm.name }} · {{ mobs.length }} mob(s) · {{ waiting.length }} waiting on you · {{ history.length }} flown
+              {{ farm.name }} · {{ mobsText }} · {{ waitingText }} · {{ flownText }}
             </p>
           </div>
         </header>
@@ -169,12 +192,12 @@ const herdErr = herdUrl.includes('e=birthing')
         @endif
         @if (activeGrazingLocks.length > 0)
           <p role="alert" class="console-banner console-banner-error">
-            Active spray REI/grazing lockout on {{ activeGrazingLocks.length }} parcel(s). Preflight automatically blocks herding onto locked paddocks.
+            {{ grazingLockText }}
           </p>
         @endif
         @if (activeVetWithdrawals.length > 0)
           <p role="status" class="console-banner">
-            Active TAMG veterinary withdrawal lock on {{ activeVetWithdrawals.length }} herd treatment(s). Dairy bulk-tank pickup and slaughter dispatch stay gated until clearance.
+            {{ vetWithdrawalText }}
           </p>
         @endif
 
@@ -189,34 +212,34 @@ const herdErr = herdUrl.includes('e=birthing')
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <div>
-              <h2 class="console-panel-title">Livestock Biosecurity, Fence &amp; Welfare Readiness</h2>
-              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">Grazing PHI lockouts, TAMG veterinary withdrawals, Wolfschutz electric-fence floor, and transition-cow DCAD monitoring.</p>
+              <h2 class="console-panel-title">{t:herdingConsole.readinessTitle}</h2>
+              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{t:herdingConsole.readinessLede}</p>
             </div>
             <div class="flex flex-wrap gap-1.5">
-              <a href="/api-docs" class="console-chip console-chip-link">Transition DCAD &amp; Colostrum API</a>
-              <a href="/dashboard/security?farm={{ farm.id }}" class="console-chip console-chip-link">Fence &amp; Predator Guard</a>
+              <a href="/api-docs" class="console-chip console-chip-link">{t:herdingConsole.chipDcadApi}</a>
+              <a href="/dashboard/security?farm={{ farm.id }}" class="console-chip console-chip-link">{t:herdingConsole.chipFenceGuard}</a>
             </div>
           </div>
           <div class="mt-3 console-grid">
             <article class="console-card">
-              <p class="console-card-label">Grazing PHI Locks</p>
+              <p class="console-card-label">{t:herdingConsole.cardPhiLocks}</p>
               <p class="console-metric">{{ activeGrazingLocks.length }}</p>
-              <p class="console-note">Paddocks gated by PflSchG spray intervals</p>
+              <p class="console-note">{t:herdingConsole.cardPhiNote}</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">TAMG Withdrawals</p>
+              <p class="console-card-label">{t:herdingConsole.cardTamg}</p>
               <p class="console-metric">{{ activeVetWithdrawals.length }}</p>
-              <p class="console-note">Active milk or meat clearance holds</p>
+              <p class="console-note">{t:herdingConsole.cardTamgNote}</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Completed Moves</p>
+              <p class="console-card-label">{t:herdingConsole.cardCompleted}</p>
               <p class="console-metric">{{ history.length }}</p>
-              <p class="console-note">Logged TierSchG rotational drives on {{ farm.name }}</p>
+              <p class="console-note">{{ completedNoteText }}</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Active Mobs</p>
+              <p class="console-card-label">{t:herdingConsole.cardActiveMobs}</p>
               <p class="console-metric">{{ mobs.length }}</p>
-              <p class="console-note">{{ waiting.length }} move(s) awaiting human sign-off</p>
+              <p class="console-note">{{ awaitingSignOffText }}</p>
             </article>
           </div>
         </section>
@@ -225,14 +248,14 @@ const herdErr = herdUrl.includes('e=birthing')
             when somebody authorises it, which is what the panel below is. -->
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Plan a move</h2>
+            <h2 class="console-panel-title">{t:herdingConsole.planTitle}</h2>
           </div>
 
           @if (mobs.length > 0 && fields.length > 1)
             <form method="POST" action="/api/herding/plan" class="flight-form">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="flight-field">
-                <span class="flight-label">Mob</span>
+                <span class="flight-label">{t:herdingConsole.mobLabel}</span>
                 <select name="herd_id" class="flight-input" required>
                   @foreach (mobs as mob)
                     <option value="{{ mob.id }}" @if (mob.birthing || mob.restMinutesLeft > 0) disabled @endif>{{ mob.name }} · {t:enums.herdSpecies.{{ mob.species }}} · {{ mob.head }} {t:herdingConsole.head} · {t:enums.pressureProfile.{{ mob.profile }}}@if (mob.birthing) · {t:herdingConsole.birthingBlocked}@elseif (mob.restMinutesLeft > 0) · {t:herdingConsole.restingLabel}: {{ mob.restMinutesLeft }} {t:herdingConsole.minutesLeft}@endif</option>
@@ -241,39 +264,38 @@ const herdErr = herdUrl.includes('e=birthing')
               </label>
 
               <label class="flight-field">
-                <span class="flight-label">Onto</span>
+                <span class="flight-label">{t:herdingConsole.ontoLabel}</span>
                 <select name="to_field_id" class="flight-input" required>
                   @foreach (planFields as field)
-                    <option value="{{ field.id }}" @if (field.lockedUntil) disabled @endif>{{ field.name }} · {{ field.hectares }} ha@if (field.lockedUntil) (spray REI locked until {{ field.lockedUntil }})@endif</option>
+                    <option value="{{ field.id }}" @if (field.lockedUntil) disabled @endif>{{ field.name }} · {{ field.hectares }} ha@if (field.lockedUntil) ({{ field.lockedText }})@endif</option>
                   @endforeach
                 </select>
               </label>
 
               <label class="flight-field">
-                <span class="flight-label">Reason</span>
+                <span class="flight-label">{t:herdingConsole.reasonLabel}</span>
                 <select name="reason" class="flight-input">
-                  <option value="rotation">Rotation</option>
-                  <option value="gather">Gather</option>
-                  <option value="fence_breach">Fence down</option>
-                  <option value="weather">Weather</option>
-                  <option value="manual">Something else</option>
+                  <option value="rotation">{t:herdingConsole.optionRotation}</option>
+                  <option value="gather">{t:enums.herdMoveReason.gather}</option>
+                  <option value="fence_breach">{t:herdingConsole.optionFenceDown}</option>
+                  <option value="weather">{t:enums.herdMoveReason.weather}</option>
+                  <option value="manual">{t:contact.somethingElse}</option>
                 </select>
               </label>
 
               <label class="flight-field">
-                <span class="flight-label">Fleet</span>
+                <span class="flight-label">{t:herdingConsole.fleetLabel}</span>
                 <select name="fleet_mode" class="flight-input">
-                  <option value="single">Single aircraft</option>
-                  <option value="brace">Two-drone Brace</option>
+                  <option value="single">{t:herdingConsole.fleetSingle}</option>
+                  <option value="brace">{t:herdingConsole.fleetBrace}</option>
                 </select>
               </label>
 
-              <button type="submit" class="flight-submit">Plan it</button>
+              <button type="submit" class="flight-submit">{t:herdingConsole.planSubmit}</button>
             </form>
           @else
             <p class="p-4 text-[0.9rem] text-[var(--text-2)]">
-              Herding needs at least one mob on record and two blocks to move between. Book a field
-              visit and the route survey sets both up.
+              {t:herdingConsole.planEmpty}
             </p>
           @endif
         </section>
@@ -281,7 +303,7 @@ const herdErr = herdUrl.includes('e=birthing')
         @if (mobs.length > 0)
           <section class="mt-4 console-panel">
             <div class="console-panel-head">
-              <h2 class="console-panel-title">Herd calibration &amp; learned flight zones</h2>
+              <h2 class="console-panel-title">{t:herdingConsole.calibrationTitle}</h2>
             </div>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 p-4">
               @foreach (mobs as mob)
@@ -289,16 +311,16 @@ const herdErr = herdUrl.includes('e=birthing')
                   <p class="m-0 font-semibold text-[0.92rem]">{{ mob.name }}</p>
                   <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)] telemetry">
                     {{ mob.head }} {t:enums.herdSpecies.{{ mob.species }}} · {t:enums.pressureProfile.{{ mob.profile }}}
-                    @if (mob.habituated) · habituated@endif
+                    @if (mob.habituated) · {t:herdingConsole.habituated}@endif
                   </p>
                   <p class="m-0 mt-2 text-[0.8rem] text-[var(--text-2)] telemetry">
-                    Flight zone: @if (mob.observedFlightZoneM > 0){{ mob.observedFlightZoneM }} m learned@else calibrating on first move@endif · Calm streak: {{ mob.calmMovesCompleted }}@if (mob.avgScore > 0) · Avg score: {{ mob.avgScore }}/100@endif
+                    {t:herdingConsole.flightZoneLabel}: {{ mob.flightZoneText }} · {t:herdingConsole.calmStreakLabel}: {{ mob.calmMovesCompleted }}@if (mob.avgScore > 0) · {t:herdingConsole.avgScoreLabel}: {{ mob.avgScore }}/100@endif
                   </p>
                   <p class="m-0 mt-1.5 text-[0.78rem] text-[var(--text-3)] telemetry">
                     @if (mob.restMinutesLeft > 0)
-                      Rest window: {{ mob.restMinutesLeft }} min remaining
+                      {{ mob.restText }}
                     @else
-                      Preflight rest: clear
+                      {t:herdingConsole.preflightRestClear}
                     @endif
                   </p>
                   @if (mob.suggestedFieldId > 0 && !mob.birthing && mob.restMinutesLeft === 0)
@@ -308,7 +330,7 @@ const herdErr = herdUrl.includes('e=birthing')
                       <input type="hidden" name="to_field_id" value="{{ mob.suggestedFieldId }}">
                       <input type="hidden" name="reason" value="rotation">
                       <input type="hidden" name="fleet_mode" value="single">
-                      <button type="submit" class="herd-mini-btn">Plan rotation to {{ mob.suggestedFieldName }}</button>
+                      <button type="submit" class="herd-mini-btn">{{ mob.planRotationText }}</button>
                     </form>
                   @endif
                 </div>
@@ -320,35 +342,35 @@ const herdErr = herdUrl.includes('e=birthing')
         @if (waiting.length > 0)
           <section class="mt-4 console-panel">
             <div class="console-panel-head">
-              <h2 class="console-panel-title">Waiting on you</h2>
+              <h2 class="console-panel-title">{t:herdingConsole.waitingTitle}</h2>
             </div>
 
             @foreach (waiting as move)
               <div class="herd-move">
                 <div class="herd-move-head">
                   <div>
-                    <p class="m-0 font-semibold text-[0.95rem]">{{ move.herd }}: {{ move.from }} to {{ move.to }}</p>
+                    <p class="m-0 font-semibold text-[0.95rem]">{{ move.herd }}: {{ move.routeText }}</p>
                     <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
                       {t:enums.herdMoveReason.{{ move.reason }}} · {t:enums.herdMoveStatus.{{ move.status }}} · {t:enums.fleetMode.{{ move.fleetMode }}}
-                      · <a href="/playground/herding/rotation?head={{ move.head }}&amp;species={{ move.species }}&amp;profile={{ move.profile }}@if (move.fleetMode === 'brace')&amp;fleet=1@endif">Preview in simulator</a>
+                      · <a href="/playground/herding/rotation?head={{ move.head }}&amp;species={{ move.species }}&amp;profile={{ move.profile }}@if (move.fleetMode === 'brace')&amp;fleet=1@endif">{t:herdingConsole.previewInSimulator}</a>
                     </p>
                   </div>
                   <div class="flex gap-2">
                     @if (move.status === 'planned')
                       <form method="POST" action="/api/herding/{{ move.id }}/authorise" data-confirm="{t:herdingConsole.confirmAuthoriseMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <button type="submit" class="flight-submit">Authorise</button>
+                        <button type="submit" class="flight-submit">{t:herdingConsole.authoriseButton}</button>
                       </form>
                       <form method="POST" action="/api/herding/{{ move.id }}/reject" data-confirm="{t:herdingConsole.confirmDeclineMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="reason" value="Declined from the dashboard.">
-                        <button type="submit" class="capability-button capability-button-off">Decline</button>
+                        <button type="submit" class="capability-button capability-button-off">{t:herdingConsole.declineButton}</button>
                       </form>
                     @else
                       <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="reason" value="Stopped from the dashboard.">
-                        <button type="submit" class="flight-submit flight-submit-danger">Stop it</button>
+                        <button type="submit" class="flight-submit flight-submit-danger">{t:herdingConsole.stopButton}</button>
                       </form>
                     @endif
                   </div>
@@ -363,19 +385,19 @@ const herdErr = herdUrl.includes('e=birthing')
                     is on the screen where the decision is made rather than
                     somewhere a farmer has to go and look for it. -->
                 <dl class="herd-envelope">
-                  <div><dt>Standoff</dt><dd class="telemetry">{{ move.envelope.minStandoffM }} m</dd></div>
-                  <div><dt>Top speed</dt><dd class="telemetry">{{ move.envelope.maxMobSpeedMs }} m/s</dd></div>
-                  <div><dt>Altitude band</dt><dd class="telemetry">{{ move.envelope.minAltitudeM }}-{{ move.envelope.maxAltitudeM }} m</dd></div>
-                  <div><dt>Noise cap</dt><dd class="telemetry">{{ move.envelope.maxReceivedSplDb }} dB(A)</dd></div>
-                  <div><dt>Drone speed</dt><dd class="telemetry">{{ move.envelope.maxDroneSpeedMs }} m/s</dd></div>
-                  <div><dt>Longest drive</dt><dd class="telemetry">{{ move.envelope.maxDriveMinutes }} min</dd></div>
-                  <div><dt>Max ease-offs</dt><dd class="telemetry">{{ move.envelope.maxEaseOffs }}</dd></div>
-                  <div><dt>Rest after</dt><dd class="telemetry">{{ move.envelope.restAfterMinutes }} min</dd></div>
+                  <div><dt>{t:herdingPlayground.scoreStandoff}</dt><dd class="telemetry">{{ move.envelope.minStandoffM }} m</dd></div>
+                  <div><dt>{t:herdingConsole.envTopSpeed}</dt><dd class="telemetry">{{ move.envelope.maxMobSpeedMs }} m/s</dd></div>
+                  <div><dt>{t:herdingConsole.envAltitudeBand}</dt><dd class="telemetry">{{ move.envelope.minAltitudeM }}-{{ move.envelope.maxAltitudeM }} m</dd></div>
+                  <div><dt>{t:herdingConsole.envNoiseCap}</dt><dd class="telemetry">{{ move.envelope.maxReceivedSplDb }} dB(A)</dd></div>
+                  <div><dt>{t:herdingConsole.envDroneSpeed}</dt><dd class="telemetry">{{ move.envelope.maxDroneSpeedMs }} m/s</dd></div>
+                  <div><dt>{t:herdingConsole.envLongestDrive}</dt><dd class="telemetry">{{ move.envelope.maxDriveMinutes }} min</dd></div>
+                  <div><dt>{t:herdingConsole.envMaxEaseOffs}</dt><dd class="telemetry">{{ move.envelope.maxEaseOffs }}</dd></div>
+                  <div><dt>{t:herdingConsole.envRestAfter}</dt><dd class="telemetry">{{ move.envelope.restAfterMinutes }} min</dd></div>
                 </dl>
 
                 @if (move.expiresAt)
                   <p class="m-0 mt-2 text-[0.78rem] text-[var(--text-3)]">
-                    Authorisation lapses at {{ move.expiresAt }} if nothing has flown by then.
+                    {{ move.lapseText }}
                   </p>
                 @endif
               </div>
@@ -386,28 +408,28 @@ const herdErr = herdUrl.includes('e=birthing')
         @if (flying.length > 0)
           <section class="mt-4 console-panel">
             <div class="console-panel-head">
-              <h2 class="console-panel-title">In the air</h2>
+              <h2 class="console-panel-title">{t:herdingConsole.inAirTitle}</h2>
             </div>
             @foreach (flying as move)
               <div class="herd-move">
                 <div class="herd-move-head">
                   <div>
-                    <p class="m-0 font-semibold text-[0.95rem]">{{ move.herd }}: {{ move.from }} to {{ move.to }}</p>
-                    <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">Started {{ move.startedAt }}</p>
+                    <p class="m-0 font-semibold text-[0.95rem]">{{ move.herd }}: {{ move.routeText }}</p>
+                    <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">{{ move.startedText }}</p>
                   </div>
                   <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="reason" value="Stopped from the dashboard.">
-                    <button type="submit" class="flight-submit flight-submit-danger">Stop it</button>
+                    <button type="submit" class="flight-submit flight-submit-danger">{t:herdingConsole.stopButton}</button>
                   </form>
                 </div>
 
                 <dl class="herd-envelope">
-                  <div><dt>Standoff</dt><dd class="telemetry">{{ move.envelope.minStandoffM }} m</dd></div>
-                  <div><dt>Top speed</dt><dd class="telemetry">{{ move.envelope.maxMobSpeedMs }} m/s</dd></div>
-                  <div><dt>Altitude band</dt><dd class="telemetry">{{ move.envelope.minAltitudeM }}-{{ move.envelope.maxAltitudeM }} m</dd></div>
-                  <div><dt>Noise cap</dt><dd class="telemetry">{{ move.envelope.maxReceivedSplDb }} dB(A)</dd></div>
-                  <div><dt>Longest drive</dt><dd class="telemetry">{{ move.envelope.maxDriveMinutes }} min</dd></div>
+                  <div><dt>{t:herdingPlayground.scoreStandoff}</dt><dd class="telemetry">{{ move.envelope.minStandoffM }} m</dd></div>
+                  <div><dt>{t:herdingConsole.envTopSpeed}</dt><dd class="telemetry">{{ move.envelope.maxMobSpeedMs }} m/s</dd></div>
+                  <div><dt>{t:herdingConsole.envAltitudeBand}</dt><dd class="telemetry">{{ move.envelope.minAltitudeM }}-{{ move.envelope.maxAltitudeM }} m</dd></div>
+                  <div><dt>{t:herdingConsole.envNoiseCap}</dt><dd class="telemetry">{{ move.envelope.maxReceivedSplDb }} dB(A)</dd></div>
+                  <div><dt>{t:herdingConsole.envLongestDrive}</dt><dd class="telemetry">{{ move.envelope.maxDriveMinutes }} min</dd></div>
                 </dl>
               </div>
             @endforeach
@@ -416,11 +438,11 @@ const herdErr = herdUrl.includes('e=birthing')
 
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">The record</h2>
+            <h2 class="console-panel-title">{t:herdingConsole.recordTitle}</h2>
             @if (history.length > 0)
               <div class="flex flex-wrap gap-2">
-                <a href="/api/herding/export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="console-chip console-chip-link">Export TierSchG CSV</a>
-                <a href="/api/herding/export?farm={{ farm.id }}&amp;format=json" data-stx-no-router download class="console-chip console-chip-link">Export Audit JSON</a>
+                <a href="/api/herding/export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="console-chip console-chip-link">{t:herdingConsole.exportCsv}</a>
+                <a href="/api/herding/export?farm={{ farm.id }}&amp;format=json" data-stx-no-router download class="console-chip console-chip-link">{t:herdingConsole.exportJson}</a>
               </div>
             @endif
           </div>
@@ -430,14 +452,14 @@ const herdErr = herdUrl.includes('e=birthing')
               <table class="console-table">
                 <thead>
                   <tr>
-                    <th scope="col">Mob</th><th scope="col">Move</th><th scope="col">Result</th><th scope="col">Score</th><th scope="col">Fleet</th><th scope="col">Closest</th><th scope="col">Fastest</th><th scope="col">Peak noise</th><th scope="col">Peak height</th><th scope="col">Ease-offs</th><th scope="col">Left behind</th><th scope="col">Audit</th>
+                    <th scope="col">{t:herdingConsole.mobLabel}</th><th scope="col">{t:herdingConsole.colMove}</th><th scope="col">{t:herdingConsole.colResult}</th><th scope="col">{t:herdingPlayground.deltaScore}</th><th scope="col">{t:herdingConsole.fleetLabel}</th><th scope="col">{t:herdingConsole.colClosest}</th><th scope="col">{t:herdingConsole.colFastest}</th><th scope="col">{t:herdingConsole.colPeakNoise}</th><th scope="col">{t:herdingConsole.colPeakHeight}</th><th scope="col">{t:herdingConsole.colEaseOffs}</th><th scope="col">{t:herdingConsole.colLeftBehind}</th><th scope="col">{t:herdingConsole.colAudit}</th>
                   </tr>
                 </thead>
                 <tbody>
                   @foreach (history as move)
                     <tr>
                       <td>{{ move.herd }}</td>
-                      <td>{{ move.from }} to {{ move.to }}</td>
+                      <td>{{ move.routeText }}</td>
                       <td>
                         {t:enums.herdMoveStatus.{{ move.status }}}
                         @if (move.abortReason)
@@ -464,15 +486,14 @@ const herdErr = herdUrl.includes('e=birthing')
             </div>
           @else
             <p class="p-4 text-[0.9rem] text-[var(--text-2)]">
-              Nothing has been flown yet. Every move that is will be listed here with the limits it
-              was authorised under and what it actually did against them.
+              {t:herdingConsole.recordEmpty}
             </p>
           @endif
         </section>
 
         <p class="mt-4 text-[0.82rem] text-[var(--text-3)]">
-          Curious how the aircraft decides where to sit? The controller runs in the open at
-          <a href="/playground/herding">the playground</a>.
+          {t:herdingConsole.playgroundLead}
+          <a href="/playground/herding">{t:herdingConsole.playgroundLink}</a>.
         </p>
       </div>
     </div>
