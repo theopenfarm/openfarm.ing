@@ -249,6 +249,11 @@ describe('translations', () => {
         'teamConsole.nameLabel',
         'integrationsConsole.scopesLabel',
         'integrationsConsole.labelField',
+        // Dutch spells "drone" as English does and keeps the loanwords
+        // "canary" and "break-glass" lower case like English.
+        'securityConsole.mapDroneLabel',
+        'securityConsole.canaryUnit',
+        'securityConsole.breakGlassUnit',
       ])
       const readKey = (root: Record<string, unknown>, path: string): unknown => {
         let cur: unknown = root

@@ -108,9 +108,9 @@ describe('enum labels', () => {
   }
 })
 
-// A page can translate rows by an id from code outside `enums`, as the
-// insurer certificate's controls are. The same rule holds there: one label
-// per id, in every language.
+// Two pages translate rows by an id from code outside `enums`: the security
+// console's mode summaries and the insurer certificate's controls. The same
+// rule holds there: one label per id, in every language.
 const translations = Object.fromEntries(LOCALES.map(locale => [
   locale,
   JSON.parse(readFileSync(`resources/translations/${locale}.json`, 'utf8')) as Record<string, Record<string, Record<string, unknown>>>,
@@ -122,6 +122,10 @@ function sourceIds(file: string): string[] {
 }
 
 const KEYED_BY_ID: Record<string, { ids: () => string[], labels: (locale: (typeof LOCALES)[number]) => Record<string, unknown> | undefined }> = {
+  'securityConsole.modeSummaries': {
+    ids: () => Object.keys(SECURITY_MODES),
+    labels: locale => translations[locale].securityConsole?.modeSummaries,
+  },
   'sustainabilityConsole.control': {
     ids: () => sourceIds('app/Support/security/insurance.ts'),
     labels: locale => translations[locale].sustainabilityConsole?.control,
