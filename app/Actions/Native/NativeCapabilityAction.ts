@@ -53,9 +53,10 @@ export default new Action({
     if (rawFieldId !== undefined && rawFieldId !== null && String(rawFieldId).trim() !== '' && fieldId === null)
       return Response.json({ ok: false, message: 'Invalid field_id.' }, { status: 422, headers: PRIVATE_JSON })
     if (fieldId !== null) {
-      const field = await Field.where('id', fieldId).where('farm_id', targetFarmId).first()
+      // An archived field takes no new work, as on the dashboard.
+      const field = await Field.where('id', fieldId).where('farm_id', targetFarmId).where('status', 'active').first()
       if (!field?.id)
-        return Response.json({ ok: false, message: 'Field does not belong to this holding.' }, { status: 403, headers: PRIVATE_JSON })
+        return Response.json({ ok: false, message: 'Field is not an active field of this holding.' }, { status: 403, headers: PRIVATE_JSON })
     }
 
     const scopeQuery = (scopeFieldId: number | null = fieldId) => {

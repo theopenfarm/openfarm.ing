@@ -80,5 +80,13 @@ const webPause = await post('/api/dashboard/capability', { farm_id: farmId, slug
 assert.match(String(webPause.headers.get('Location')), /ok=paused/)
 assert.deepEqual(await scope(gated, fields[0]!), { status: 'paused', cadence: 7 }, 'a web pause keeps the cadence')
 
-console.log(JSON.stringify({ oracle: 'capability-scopes', webOverrideActive: true, nativeOverrideActive: true, unapprovedStaysRequested: true, pauseKeepsCadence: true }))
+// 5. An archived field takes no new capability from either client.
+const archived = await Field.create({ farm_id: farmId, name: 'Scope field archived', slug: 'scope-field-archived', crop: 'Grass', hectares: 2, status: 'archived' })
+const archivedNative = await post('/api/native/capabilities', { farm_id: farmId, slug: gated, intent: 'enable', field_id: Number(archived.id), cadence_days: 7 })
+assert.equal(archivedNative.status, 403, 'native refuses an archived field')
+const archivedWeb = await post('/api/dashboard/capability', { farm_id: farmId, slug: gated, intent: 'enable', field_id: Number(archived.id), cadence_days: 7 })
+assert.match(String(archivedWeb.headers.get('Location')), /e=field/, 'web refuses an archived field')
+assert.equal(await FarmCapability.where('field_id', Number(archived.id)).first(), undefined)
+
+console.log(JSON.stringify({ oracle: 'capability-scopes', archivedFieldRefused: true, webOverrideActive: true, nativeOverrideActive: true, unapprovedStaysRequested: true, pauseKeepsCadence: true }))
 await log.flush()
