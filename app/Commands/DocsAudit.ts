@@ -166,7 +166,7 @@ export function runDocsCompletenessAudit(rootDir = process.cwd()): DocsAuditRepo
   const useCaseCount = useCases.length
   const segmentCount = Object.keys(useCaseSegments).length
   const modelCount = modelFiles.length
-  const englishHome = (JSON.parse(readFileSync(resolve(rootDir, 'resources/translations/en.json'), 'utf8')) as { home: Record<string, string> }).home
+  const english = JSON.parse(readFileSync(resolve(rootDir, 'resources/translations/en.json'), 'utf8')) as { home: Record<string, string | undefined> }
   const countStatements: Array<[string, string, string]> = [
     ['README.md', flat(readFileSync(resolve(rootDir, 'README.md'), 'utf8')), `all ${capabilityCount} capabilities and ${useCaseCount} use cases`],
     ['README.md', flat(readFileSync(resolve(rootDir, 'README.md'), 'utf8')), `${capabilityCount} capabilities, ${useCaseCount} use cases`],
@@ -178,8 +178,8 @@ export function runDocsCompletenessAudit(rootDir = process.cwd()): DocsAuditRepo
     ['docs/guide/architecture.md', archDoc, `${capitalise(countWord(modelCount))} models`],
     ['docs/features/index.md', flat(readFileSync(join(docsDir, 'features/index.md'), 'utf8')), `${capitalise(countWord(capabilityCount))} capabilities`],
     ['docs/use-cases/index.md', flat(readFileSync(join(docsDir, 'use-cases/index.md'), 'utf8')), `${capitalise(countWord(useCaseCount))} operations in ${countWord(segmentCount)} segments`],
-    ['resources/translations/en.json home.bentoTitle', englishHome.bentoTitle ?? '', `${capitalise(countWord(capabilityCount))} jobs`],
-    ['resources/translations/en.json home.payloadCaption', englishHome.payloadCaption ?? '', `all ${countWord(capabilityCount)} capabilities`],
+    ['resources/translations/en.json home.bentoTitle', english.home.bentoTitle ?? '', `${capitalise(countWord(capabilityCount))} jobs`],
+    ['resources/translations/en.json home.payloadCaption', english.home.payloadCaption ?? '', `all ${countWord(capabilityCount)} capabilities`],
   ]
   for (const [where, text, phrase] of countStatements) {
     if (!text.includes(phrase))

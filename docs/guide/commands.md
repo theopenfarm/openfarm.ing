@@ -165,7 +165,11 @@ when WAL exceeds 64 MiB or freelist fragmentation exceeds 20%.
 ```
 
 Verifies EN/DE/NL translation key parity and `{placeholder}` consistency across
-`resources/translations/{en,de,nl}.json`.
+`resources/translations/{en,de,nl}.json`, and fails on English keys nothing
+reads. A key counts as read when a template or script names it as a `{t:key}`
+token, builds it from a literal prefix (`{t:features.{{ slug }}.name}`), reads
+its whole namespace (`localisedCopy(locale).features`) or reads it as a
+property (`t.home!.bentoTitle`).
 
 ## ops:slo-siem
 
