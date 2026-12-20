@@ -1286,34 +1286,18 @@ export async function expireStaleMoves(farmScope: FarmScope, now = new Date()): 
 
   for (let i = 0; i < farmIds.length; i += CHUNK_SIZE) {
     const chunk = farmIds.slice(i, i + CHUNK_SIZE)
-    if (typeof (db as any).updateTable === 'function') {
-      const updatedRows = await (db as any).updateTable('herd_moves')
-        .set({ status: 'expired', updated_at: nowIso })
-        .where('farm_id', 'in', chunk)
-        .where('status', '=', 'authorised')
-        .where('expires_at', 'is not', null)
-        .where('expires_at', '>', '')
-        .where('expires_at', '<=', nowIso)
-        .returning(['id', 'farm_id', 'herd_id', 'status'])
-        .execute() as any[]
-      totalExpired += updatedRows.length
-      for (const row of updatedRows)
-        emitMoveUpdated(row)
-    }
-    else {
-      const authorised = await HerdMove
-        .whereIn('farm_id', chunk)
-        .where('status', 'authorised')
-        .get() as any[]
-      const expiredIds = authorised
-        .filter(move => hasExpired(move, now))
-        .map(move => Number(move.id))
-        .filter(id => Number.isInteger(id) && id > 0)
-      if (expiredIds.length > 0) {
-        await HerdMove.whereIn('id', expiredIds).whereIn('farm_id', chunk).where('status', 'authorised').update({ status: 'expired' } as any)
-        totalExpired += expiredIds.length
-      }
-    }
+    const updatedRows = await db.updateTable('herd_moves')
+      .set({ status: 'expired', updated_at: nowIso })
+      .where('farm_id', 'in', chunk)
+      .where('status', '=', 'authorised')
+      .where('expires_at', 'is not', null)
+      .where('expires_at', '>', '')
+      .where('expires_at', '<=', nowIso)
+      .returning(['id', 'farm_id', 'herd_id', 'status'])
+      .execute()
+    totalExpired += updatedRows.length
+    for (const row of updatedRows)
+      emitMoveUpdated(row)
   }
 
   return totalExpired

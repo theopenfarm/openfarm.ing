@@ -53,13 +53,12 @@ export async function holdingReport(farmId: number, farmName: string, now = new 
         areas.set(Number(r.id), Number(r.hectares))
     }
     const totalHectares = [...areas.values()].reduce((a, b) => a + b, 0)
-    const result = await (db as any).unsafe(`SELECT m.field_id, m.purpose, m.hectares_covered,
+    const missions = await db.unsafe<{ field_id: number, purpose: string, hectares_covered: number | null, findings: number, treated: number | null, unresolved: number | null }>(`SELECT m.field_id, m.purpose, m.hectares_covered,
       COUNT(d.id) AS findings, SUM(CASE WHEN d.status = 'treated' THEN 1 ELSE 0 END) AS treated,
       SUM(CASE WHEN d.status = 'open' THEN 1 ELSE 0 END) AS unresolved
       FROM missions m LEFT JOIN detections d ON d.mission_id = m.id AND d.field_id = m.field_id
       WHERE m.farm_id = ? AND m.status = 'complete' AND m.flown_at >= ? AND m.flown_at <= ?
-      GROUP BY m.id, m.field_id, m.purpose, m.hectares_covered`, [farmId, from, until]).execute()
-    const missions = Array.isArray(result) ? result : result.rows
+      GROUP BY m.id, m.field_id, m.purpose, m.hectares_covered`, [farmId, from, until])
     const surveyed = new Map<number, number>()
     let detectionsTotal = 0
     let detectionsTreated = 0
@@ -72,9 +71,10 @@ export async function holdingReport(farmId: number, farmName: string, now = new 
       detectionsTotal += Number(m.findings)
       detectionsTreated += Number(m.treated)
       openDetections += Number(m.unresolved)
+      const covered = Number(m.hectares_covered ?? 0)
       if (['scouting', 'plant-disease-detection', 'targeted-weed-control', 'field-mapping', 'pest-monitoring'].includes(m.purpose)
-        && areas.has(id) && m.hectares_covered > 0 && m.hectares_covered <= areas.get(id)!)
-        surveyed.set(id, Math.max(surveyed.get(id) ?? 0, Number(m.hectares_covered)))
+        && areas.has(id) && covered > 0 && covered <= areas.get(id)!)
+        surveyed.set(id, Math.max(surveyed.get(id) ?? 0, covered))
     }
     const scoped = passes.filter(p => allowed(p.fieldId))
     const sprays = passSummary(scoped.filter(p => p.nitrogenKg === null), areas)
