@@ -47,7 +47,8 @@ export default new Action({
         : Response.json({ success: false, message: 'Invalid move ID.' }, { status: 422, headers: PRIVATE_JSON })
     }
 
-    const reason = String(request.get('reason') ?? 'Declined from the dashboard.').trim().slice(0, 300)
+    // An empty reason leaves the planner's summary in place; the status says it was declined.
+    const reason = String(request.get('reason') ?? '').trim().slice(0, 300)
     const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
 
     return await runWithIdempotency({

@@ -253,6 +253,27 @@ export interface PlanRequest {
   fleetMode?: 'single' | 'brace'
 }
 
+/**
+ * The abort reasons the system writes itself, stored as codes so each page
+ * can say them in its own language. A reason a person or a device sends is
+ * their own text and is stored and shown as it was written.
+ */
+export const SYSTEM_ABORT_REASONS = ['stopped_manually', 'animals_missing'] as const
+export type SystemAbortReason = typeof SYSTEM_ABORT_REASONS[number]
+
+export function systemAbortReason(value: unknown): SystemAbortReason | null {
+  return (SYSTEM_ABORT_REASONS as readonly unknown[]).includes(value) ? value as SystemAbortReason : null
+}
+
+/** What the planner chose for a move's route, for the page to describe. */
+export interface MoveRoute {
+  hops: number
+  blocks: number
+  gateAssumed: boolean
+  /** Metres to the nearest hazard; null when none lies along the corridor; undefined when the plan predates recording it. */
+  clearanceM?: number | null
+}
+
 export interface CompleteMoveOutcome {
   peakMobSpeedMs: number
   driveMinutes: number
@@ -756,6 +777,7 @@ function isUniqueViolation(err: unknown): boolean {
         metresPerUnit,
         fieldPath: hopFieldIds,
         surveyRevision: surveyRevision(routeFields),
+        clearanceM: Number.isFinite(planned.clearanceM) ? planned.clearanceM : null,
       }),
       exclusions: JSON.stringify(persistedExclusions),
       min_standoff_m: envelope.minStandoffM,
@@ -1027,7 +1049,7 @@ export async function completeMove(
     const completedRow = await runner.updateTable('herd_moves')
       .set({
         status: pending ? 'aborted' : step.status,
-        abort_reason: pending ? 'Missing animals. Location reconciliation required.' : null,
+        abort_reason: pending ? 'animals_missing' satisfies SystemAbortReason : null,
         peak_mob_speed_ms: peakMobSpeedMs,
         drive_minutes: driveMinutes,
         closest_approach_m: closestApproachM,
@@ -1129,7 +1151,7 @@ export async function abortMove(
 
   const patch: Record<string, unknown> = {
     status: step.status,
-    abort_reason: reason.slice(0, 300) || 'Stopped from the dashboard.',
+    abort_reason: reason.slice(0, 300) || 'stopped_manually' satisfies SystemAbortReason,
     completed_at: now.toISOString(),
   }
 
@@ -1365,6 +1387,27 @@ export function renderMovePreviewSvg(
   ].join('')
 }
 
+function moveRoute(raw: unknown): MoveRoute | null {
+  let corridor: Record<string, unknown> | null = null
+  try {
+    corridor = typeof raw === 'string' && raw ? JSON.parse(raw) : null
+  }
+  catch {
+    return null
+  }
+  if (!corridor || typeof corridor !== 'object')
+    return null
+  const fieldPath = Array.isArray(corridor.fieldPath) ? corridor.fieldPath : []
+  return {
+    hops: Math.max(1, Number(corridor.hops) || 1),
+    blocks: Math.max(2, fieldPath.length),
+    gateAssumed: corridor.assumed === true,
+    ...('clearanceM' in corridor
+      ? { clearanceM: typeof corridor.clearanceM === 'number' && Number.isFinite(corridor.clearanceM) ? corridor.clearanceM : null }
+      : {}),
+  }
+}
+
 export async function movesFor(farmScope: FarmScope, now = new Date(), limit = 200): Promise<Record<string, unknown>[]> {
   const farmIds = normaliseFarmIds(farmScope)
   if (farmIds.length === 0)
@@ -1422,6 +1465,7 @@ export async function movesFor(farmScope: FarmScope, now = new Date(), limit = 2
       reason: String(move.reason ?? ''),
       status: String(move.status ?? ''),
       summary: String(move.summary ?? ''),
+      route: moveRoute(move.corridor),
       abortReason: String(move.abort_reason ?? ''),
       stockmanshipScore: move.status === 'complete' && move.score_breakdown ? move.stockmanship_score : null,
       scoreBreakdown: parseBreakdown(move.score_breakdown) ?? null,

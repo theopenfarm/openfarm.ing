@@ -1,8 +1,10 @@
 import type { Job } from '@stacksjs/queue'
 import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
+import { readFileSync } from 'node:fs'
 import { database } from '@stacksjs/config'
 import PlanHerdMoves from '../../app/Jobs/PlanHerdMoves'
+import { abortMove, movesFor, systemAbortReason } from '../../app/Support/herding/moves'
 import { setHoldingFeaturePolicy } from '../../app/Support/security/feature-killswitch'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -49,5 +51,41 @@ assert.deepEqual(stamped(), [1], 'only the row that planned is stamped')
 await run(PlanHerdMoves)
 assert.deepEqual(moves(), first)
 
+// The dashboard describes each route from what the planner recorded, not from
+// the stored English summary: one recorded gate, two blocks, and whether a
+// hazard lies along the corridor.
+const listed = await movesFor(1)
+assert.equal(listed.length, 2)
+for (const move of listed) {
+  const route = move.route as { hops: number, blocks: number, gateAssumed: boolean, clearanceM?: number | null }
+  assert.equal(route.hops, 1)
+  assert.equal(route.blocks, 2)
+  assert.equal(route.gateAssumed, false, 'planned through the surveyed gate')
+  assert.ok(route.clearanceM !== undefined, 'a new plan records its clearance')
+  assert.ok(route.clearanceM === null || route.clearanceM > 0)
+}
+
+// Stopping a move with no reason stores the code the page translates.
+const ewesMove = db.query('SELECT id FROM herd_moves WHERE herd_id = 1').get() as { id: number }
+db.query('UPDATE herd_moves SET status = \'authorised\' WHERE id = ?').run(ewesMove.id)
+const stopped = await abortMove(1, ewesMove.id, '')
+assert.equal(stopped.ok, true)
+const stoppedListed = (await movesFor(1)).find(move => move.id === ewesMove.id)!
+assert.equal(stoppedListed.abortReason, 'stopped_manually')
+assert.equal(systemAbortReason(stoppedListed.abortReason), 'stopped_manually')
+assert.equal(systemAbortReason('The gate was chained shut.'), null, 'a typed reason is shown as written')
+
+// Moves stopped before the codes carry the English sentence; the migration
+// rewrites those and leaves a typed reason alone.
+const hoggsMove = db.query('SELECT id FROM herd_moves WHERE herd_id = 2').get() as { id: number }
+db.query('UPDATE herd_moves SET status = \'aborted\', abort_reason = ? WHERE id = ?').run('Missing animals. Location reconciliation required.', hoggsMove.id)
+db.query('UPDATE herd_moves SET abort_reason = ? WHERE id = ?').run('Stopped from the dashboard.', ewesMove.id)
+db.exec(readFileSync('database/migrations/0000000206-code-system-herd-move-abort-reasons.sql', 'utf8'))
+const reasons = () => db.query('SELECT abort_reason FROM herd_moves ORDER BY herd_id').all().map((row: any) => row.abort_reason)
+assert.deepEqual(reasons(), ['stopped_manually', 'animals_missing'])
+db.query('UPDATE herd_moves SET abort_reason = ? WHERE id = ?').run('The gate was chained shut.', ewesMove.id)
+db.exec(readFileSync('database/migrations/0000000206-code-system-herd-move-abort-reasons.sql', 'utf8'))
+assert.deepEqual(reasons(), ['The gate was chained shut.', 'animals_missing'])
+
 db.close()
-console.log(JSON.stringify({ oracle: 'plan-herd-moves', planned: first.length, oneMovePerMob: true, throughSurveyedGates: true, rerunPlansNothing: true }))
+console.log(JSON.stringify({ oracle: 'plan-herd-moves', planned: first.length, oneMovePerMob: true, throughSurveyedGates: true, rerunPlansNothing: true, routeIsData: true, abortReasonsAreCodes: true }))

@@ -25,8 +25,30 @@ const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.em
 
 // `movesFor` lapses any authorisation whose window has closed before it reads,
 // so this page can never show a move as authorised hours after the fact.
+// The route in the reader's language, built from what the planner recorded:
+// the stored summary is the move's English audit record.
+const routeSummary = (route: { hops: number, blocks: number, gateAssumed: boolean, clearanceM?: number | null } | null) => {
+  if (!route)
+    return ''
+  const sentences = [
+    route.hops > 1
+      ? strings.fillPlaceholders(copy.herdingConsole.routeChained, { hops: route.hops, blocks: route.blocks })
+      : route.gateAssumed ? copy.herdingConsole.routeAssumedGate : copy.herdingConsole.routeRecordedGate,
+  ]
+  if (route.clearanceM !== undefined) {
+    sentences.push(route.clearanceM === null
+      ? copy.herdingConsole.routeNoHazards
+      : strings.fillPlaceholders(copy.herdingConsole.routeClearance, { metres: route.clearanceM }))
+  }
+  if (route.gateAssumed)
+    sentences.push(copy.herdingConsole.routeCheckGate)
+  return sentences.join(' ')
+}
+
 const all = (farm ? await moves.movesFor(farm.id) : []).map(move => ({
   ...move,
+  routeSummaryText: routeSummary(move.route as Parameters<typeof routeSummary>[0]),
+  abortCode: moves.systemAbortReason(move.abortReason),
   routeText: strings.fillPlaceholders(copy.herdingConsole.moveRoute, { from: String(move.from ?? ''), to: String(move.to ?? '') }),
   lapseText: strings.fillPlaceholders(copy.herdingConsole.authorisationLapses, { time: String(move.expiresAt ?? '') }),
   startedText: strings.fillPlaceholders(copy.herdingConsole.startedAt, { time: String(move.startedAt ?? '') }),
@@ -363,20 +385,18 @@ const awaitingSignOffText = countText(waiting.length, copy.herdingConsole.awaiti
                       </form>
                       <form method="POST" action="/api/herding/{{ move.id }}/reject" data-confirm="{t:herdingConsole.confirmDeclineMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <input type="hidden" name="reason" value="Declined from the dashboard.">
                         <button type="submit" class="capability-button capability-button-off">{t:herdingConsole.declineButton}</button>
                       </form>
                     @else
                       <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <input type="hidden" name="reason" value="Stopped from the dashboard.">
                         <button type="submit" class="flight-submit flight-submit-danger">{t:herdingConsole.stopButton}</button>
                       </form>
                     @endif
                   </div>
                 </div>
 
-                <p class="m-0 mt-2 text-[0.85rem] text-[var(--text-2)]">{{ move.summary }}</p>
+                <p class="m-0 mt-2 text-[0.85rem] text-[var(--text-2)]">{{ move.routeSummaryText }}</p>
                 @if (move.previewSvg)
                   {!! move.previewSvg !!}
                 @endif
@@ -419,7 +439,6 @@ const awaitingSignOffText = countText(waiting.length, copy.herdingConsole.awaiti
                   </div>
                   <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                    <input type="hidden" name="reason" value="Stopped from the dashboard.">
                     <button type="submit" class="flight-submit flight-submit-danger">{t:herdingConsole.stopButton}</button>
                   </form>
                 </div>
@@ -462,7 +481,9 @@ const awaitingSignOffText = countText(waiting.length, copy.herdingConsole.awaiti
                       <td>{{ move.routeText }}</td>
                       <td>
                         {t:enums.herdMoveStatus.{{ move.status }}}
-                        @if (move.abortReason)
+                        @if (move.abortCode)
+                          <span class="block text-[0.78rem] text-[var(--text-3)]">{t:enums.herdAbortReason.{{ move.abortCode }}}</span>
+                        @elseif (move.abortReason)
                           <span class="block text-[0.78rem] text-[var(--text-3)]">{{ move.abortReason }}</span>
                         @endif
                       </td>

@@ -70,7 +70,8 @@ export default new Action({
     }
     const hasTelemetry = Object.values(telemetry).some(v => v !== undefined)
 
-    const reason = String(request.get('reason') ?? 'Stopped from the dashboard.').trim().slice(0, 300)
+    // An empty reason is stored as the `stopped_manually` code.
+    const reason = String(request.get('reason') ?? '').trim().slice(0, 300)
     const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
 
     return await runWithIdempotency({

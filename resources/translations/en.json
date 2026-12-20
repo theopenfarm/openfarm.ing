@@ -2602,7 +2602,13 @@
     "colAudit": "Audit",
     "recordEmpty": "Nothing has been flown yet. Every move that is will be listed here with the limits it was authorised under and what it actually did against them.",
     "playgroundLead": "Curious how the aircraft decides where to sit? The controller runs in the open at",
-    "playgroundLink": "the playground"
+    "playgroundLink": "the playground",
+    "routeChained": "Chained {hops}-gate route across {blocks} blocks.",
+    "routeRecordedGate": "Route planned through the recorded gate.",
+    "routeAssumedGate": "Route assumes the gate is midway between the two blocks.",
+    "routeClearance": "{metres} m clear of the nearest hazard.",
+    "routeNoHazards": "No recorded hazards along the corridor.",
+    "routeCheckGate": "Check the gate before authorising."
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Rotate this webhook HMAC signing secret? The previous secret stays valid during the 24-hour grace window.",
@@ -3241,6 +3247,10 @@
       "discharge_battery_peak_shave": "Discharge battery to shave the peak",
       "curtail_or_divert_eeg51": "Curtail or divert (EEG §51)",
       "balanced": "Balanced"
+    },
+    "herdAbortReason": {
+      "stopped_manually": "Stopped by hand.",
+      "animals_missing": "Animals missing. The herd's location needs reconciling."
     }
   },
   "diagrams": {

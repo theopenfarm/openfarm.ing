@@ -2602,7 +2602,13 @@
     "colAudit": "Audit",
     "recordEmpty": "Bisher wurde noch nichts geflogen. Jeder geflogene Umtrieb erscheint hier mit den Grenzwerten, unter denen er freigegeben wurde, und den Werten, die er tatsächlich erreicht hat.",
     "playgroundLead": "Neugierig, wie die Drohne ihre Position bestimmt? Der Regler läuft offen einsehbar in der",
-    "playgroundLink": "Simulation"
+    "playgroundLink": "Simulation",
+    "routeChained": "Verkettete Route über {hops} Tore und {blocks} Schläge.",
+    "routeRecordedGate": "Route durch das erfasste Tor geplant.",
+    "routeAssumedGate": "Die Route nimmt das Tor mittig zwischen den beiden Schlägen an.",
+    "routeClearance": "{metres} m Abstand zur nächsten Gefahrenstelle.",
+    "routeNoHazards": "Keine erfassten Gefahren entlang des Korridors.",
+    "routeCheckGate": "Bitte das Tor vor der Freigabe prüfen."
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Dieses Webhook-HMAC-Signaturgeheimnis rotieren? Das bisherige Geheimnis bleibt 24 Stunden lang gültig.",
@@ -3241,6 +3247,10 @@
       "discharge_battery_peak_shave": "Speicher entladen, Lastspitze kappen",
       "curtail_or_divert_eeg51": "Abregeln oder umleiten (EEG §51)",
       "balanced": "Ausgeglichen"
+    },
+    "herdAbortReason": {
+      "stopped_manually": "Von Hand gestoppt.",
+      "animals_missing": "Tiere fehlen. Der Standort der Herde muss abgeglichen werden."
     }
   },
   "diagrams": {

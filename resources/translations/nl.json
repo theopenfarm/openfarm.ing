@@ -2602,7 +2602,13 @@
     "colAudit": "Audit",
     "recordEmpty": "Er is nog niets gevlogen. Elke gevlogen verplaatsing verschijnt hier met de grenzen waaronder ze is goedgekeurd en hoe ze zich daadwerkelijk tot die grenzen verhield.",
     "playgroundLead": "Benieuwd hoe het toestel bepaalt waar het zich ophoudt? De regelaar draait openbaar in",
-    "playgroundLink": "de simulatie"
+    "playgroundLink": "de simulatie",
+    "routeChained": "Gekoppelde route via {hops} hekken over {blocks} percelen.",
+    "routeRecordedGate": "Route gepland door het vastgelegde hek.",
+    "routeAssumedGate": "De route gaat uit van een hek halverwege beide percelen.",
+    "routeClearance": "{metres} m vrij van het dichtstbijzijnde gevaar.",
+    "routeNoHazards": "Geen vastgelegde gevaren langs de corridor.",
+    "routeCheckGate": "Controleer het hek voordat je goedkeurt."
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Dit webhook-HMAC-ondertekeningsgeheim roteren? Het vorige geheim blijft 24 uur geldig.",
@@ -3241,6 +3247,10 @@
       "discharge_battery_peak_shave": "Batterij ontladen om de piek af te vlakken",
       "curtail_or_divert_eeg51": "Afregelen of omleiden (EEG §51)",
       "balanced": "In balans"
+    },
+    "herdAbortReason": {
+      "stopped_manually": "Handmatig gestopt.",
+      "animals_missing": "Er ontbreken dieren. De locatie van de kudde moet worden afgestemd."
     }
   },
   "diagrams": {
