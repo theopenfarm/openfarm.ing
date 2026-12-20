@@ -3,7 +3,7 @@ import { isUniqueViolation } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
-import { requiresVisit } from '../../Support/capabilities'
+import { capabilityStatus } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
@@ -85,6 +85,8 @@ export default new Action({
     }
 
     const existing = await findScopedCapability(requestedFieldId)
+    // A field override inherits the on-site approval of its holding-wide row.
+    const holdingWide = requestedFieldId === null ? null : await findScopedCapability(null)
 
     if (intent === 'disable') {
       if (existing?.id)
@@ -96,17 +98,9 @@ export default new Action({
     if (intent === 'pause' && existing?.status !== 'active')
       return seeOther(withFarmQuery('/dashboard/capabilities?e=unknown', targetFarmId), request)
 
-    const resolveStatus = (row: any, nextFieldId: number | null): string => {
-      const rowFieldId: number | null = row?.field_id != null ? Number(row.field_id) : null
-      const scopeWithinApproval = rowFieldId === null || (nextFieldId !== null && nextFieldId === rowFieldId)
-      const alreadyApproved = (row?.status === 'active' || row?.status === 'paused') && scopeWithinApproval
-      return intent === 'pause'
-        ? 'paused'
-        : requiresVisit(slug) && !alreadyApproved ? 'requested' : 'active'
-    }
-
+    const nextIntent = intent === 'pause' ? 'pause' : 'enable'
     const fieldId = requestedFieldId
-    let status = resolveStatus(existing, fieldId)
+    let status = capabilityStatus(slug, nextIntent, existing, holdingWide)
 
     const payload = {
       farm_id: targetFarmId,
@@ -128,16 +122,9 @@ export default new Action({
       const raced = await findScopedCapability(fieldId)
       if (!raced?.id)
         throw error
-      if (raced?.id) {
-        // Re-evaluate approval against the winning row so a race never downgrades an already-approved capability.
-        const racedFieldId = requestedFieldId
-        status = resolveStatus(raced, racedFieldId)
-        await FarmCapability.where('id', Number(raced.id)).where('farm_id', targetFarmId).update({
-          ...payload,
-          field_id: racedFieldId,
-          status,
-        } as any)
-      }
+      // Re-evaluate approval against the winning row so a race never downgrades an already-approved capability.
+      status = capabilityStatus(slug, nextIntent, raced, holdingWide)
+      await FarmCapability.where('id', Number(raced.id)).where('farm_id', targetFarmId).update({ ...payload, status } as any)
     }
 
     return seeOther(withFarmQuery(`/dashboard/capabilities?ok=${status}`, targetFarmId), request)

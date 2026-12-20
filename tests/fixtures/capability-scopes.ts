@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import { Auth, authCookieName } from '@stacksjs/auth'
+import { database } from '@stacksjs/config'
+import { db } from '@stacksjs/database'
+import { mail } from '@stacksjs/email'
+import { log } from '@stacksjs/logging'
+import { serverResponse } from '@stacksjs/router'
+import { injectGlobalAutoImports } from '@stacksjs/server'
+import Farm from '../../app/Models/Farm'
+import FarmCapability from '../../app/Models/FarmCapability'
+import Field from '../../app/Models/Field'
+import { requiresVisit } from '../../app/Support/capabilities'
+
+const privateDatabase = process.env.DB_DATABASE_PATH
+assert(privateDatabase, 'Private database path is required')
+assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
+mail.fake()
+await injectGlobalAutoImports()
+
+const gated = 'intruder-detection'
+const pending = 'non-lethal-protection'
+assert(requiresVisit(gated) && requiresVisit(pending), 'both fixture capabilities need an on-site visit')
+
+const user = await db.insertInto('users').values({ name: 'Scope farmer', email: 'scope-farmer@example.test', password: 'not-a-production-password-1234' }).returningAll().executeTakeFirst()
+assert(user)
+const session = await Auth.loginUsingId(Number(user.id))
+assert(session)
+const cookie = `${authCookieName()}=${session.token}`
+const farm = await Farm.create({ name: 'Scope farm', slug: 'scope-farm', user_id: Number(user.id) })
+const farmId = Number(farm.id)
+const fields: number[] = []
+for (const index of [1, 2, 3]) {
+  const field = await Field.create({ farm_id: farmId, name: `Scope field ${index}`, slug: `scope-field-${index}`, crop: 'Grass', hectares: 4, status: 'active' })
+  fields.push(Number(field.id))
+}
+// Ops approved the holding-wide scope after the site visit; the other is still waiting for one.
+await FarmCapability.create({ farm_id: farmId, field_id: null, feature_slug: gated, status: 'active', cadence_days: 14 } as any)
+await FarmCapability.create({ farm_id: farmId, field_id: null, feature_slug: pending, status: 'requested', cadence_days: 14 } as any)
+
+async function post(path: string, body: Record<string, string | number>): Promise<Response> {
+  const json = path.startsWith('/api/native/')
+  const headers = new Headers({ Cookie: cookie, Origin: 'http://localhost', Accept: json ? 'application/json' : 'text/html' })
+  headers.set('Content-Type', json ? 'application/json' : 'application/x-www-form-urlencoded')
+  const payload = json ? JSON.stringify(body) : new URLSearchParams(Object.entries(body).map(([k, v]) => [k, String(v)])).toString()
+  const response = await serverResponse(new Request(`http://localhost${path}`, { method: 'POST', headers, body: payload }))
+  assert(response instanceof Response)
+  return response
+}
+async function scope(slug: string, fieldId: number) {
+  const row = await FarmCapability.where('farm_id', farmId).where('feature_slug', slug).where('field_id', fieldId).first() as any
+  assert(row?.id, `${slug} has a row for field ${fieldId}`)
+  return { status: String(row.status), cadence: Number(row.cadence_days) }
+}
+
+// 1. Giving one field of an approved holding its own cadence keeps it flying.
+const web = await post('/api/dashboard/capability', { farm_id: farmId, slug: gated, intent: 'enable', field_id: fields[0]!, cadence_days: 7 })
+assert.equal(web.status, 303)
+assert.match(String(web.headers.get('Location')), /ok=active/)
+assert.deepEqual(await scope(gated, fields[0]!), { status: 'active', cadence: 7 }, 'web field override inherits the holding approval')
+
+// 2. The native app follows the same rule.
+const native = await post('/api/native/capabilities', { farm_id: farmId, slug: gated, intent: 'enable', field_id: fields[1]!, cadence_days: 10 })
+assert.equal(native.status, 200)
+assert.equal((await native.json() as { status: string }).status, 'active')
+assert.deepEqual(await scope(gated, fields[1]!), { status: 'active', cadence: 10 }, 'native field override inherits the holding approval')
+
+// 3. A holding still waiting for its visit does not approve its fields either.
+const waiting = await post('/api/dashboard/capability', { farm_id: farmId, slug: pending, intent: 'enable', field_id: fields[2]!, cadence_days: 7 })
+assert.match(String(waiting.headers.get('Location')), /ok=requested/)
+assert.equal((await scope(pending, fields[2]!)).status, 'requested', 'an unapproved holding grants no field approval')
+
+console.log(JSON.stringify({ oracle: 'capability-scopes', webOverrideActive: true, nativeOverrideActive: true, unapprovedStaysRequested: true }))
+await log.flush()

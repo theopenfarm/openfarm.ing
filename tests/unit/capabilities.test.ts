@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { features } from '../../app/Support/content/features'
-import { nextDue, offeredCount, requiresVisit } from '../../app/Support/capabilities'
+import { capabilityStatus, nextDue, offeredCount, requiresVisit } from '../../app/Support/capabilities'
 
 /**
  * The promise this file exists to keep: everything the marketing pages sell is
@@ -65,5 +65,31 @@ describe('nextDue', () => {
     // The first flight comes from the visit, not the cadence, so promising a
     // date here would be inventing one.
     expect(nextDue({ ...base, status: 'active', cadenceDays: 10, lastFlown: '' } as any)).toBe('')
+  })
+})
+
+describe('capabilityStatus', () => {
+  const gated = 'intruder-detection'
+  const open = 'field-mapping'
+
+  it('switches a capability without a visit straight on', () => {
+    expect(requiresVisit(open)).toBe(false)
+    expect(capabilityStatus(open, 'enable', null, null)).toBe('active')
+  })
+
+  it('asks for a visit before a gated capability first flies', () => {
+    expect(capabilityStatus(gated, 'enable', null, null)).toBe('requested')
+    expect(capabilityStatus(gated, 'enable', { status: 'requested' }, null)).toBe('requested')
+  })
+
+  it('keeps an approval through pause and resume', () => {
+    expect(capabilityStatus(gated, 'pause', { status: 'active' }, null)).toBe('paused')
+    expect(capabilityStatus(gated, 'enable', { status: 'paused' }, null)).toBe('active')
+  })
+
+  it('lets a field override inherit the approval of its holding-wide row', () => {
+    expect(capabilityStatus(gated, 'enable', null, { status: 'active' })).toBe('active')
+    expect(capabilityStatus(gated, 'enable', null, { status: 'paused' })).toBe('active')
+    expect(capabilityStatus(gated, 'enable', null, { status: 'requested' })).toBe('requested')
   })
 })

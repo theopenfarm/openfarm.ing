@@ -79,6 +79,31 @@ export function requiresVisit(slug: string): boolean {
   return NEEDS_A_VISIT.has(slug)
 }
 
+export type CapabilityIntent = 'enable' | 'pause'
+
+interface CapabilityRow { status?: unknown, field_id?: unknown }
+
+function approved(row: CapabilityRow | null | undefined): boolean {
+  return row?.status === 'active' || row?.status === 'paused'
+}
+
+/**
+ * The status a capability scope takes when the farmer enables or pauses it.
+ *
+ * Pausing keeps the row and its approval. Enabling a visit-gated capability
+ * needs the on-site approval first, and that approval is already given when
+ * either the scope itself was approved, or the scope is one field of a holding
+ * whose holding-wide row was approved: the visit covered the whole holding, so
+ * giving one field its own cadence must not stop that field's flights.
+ */
+export function capabilityStatus(slug: string, intent: CapabilityIntent, scopeRow: CapabilityRow | null | undefined, holdingRow: CapabilityRow | null | undefined): 'active' | 'paused' | 'requested' {
+  if (intent === 'pause')
+    return 'paused'
+  if (!requiresVisit(slug))
+    return 'active'
+  return approved(scopeRow) || approved(holdingRow) ? 'active' : 'requested'
+}
+
 function day(value: unknown): string {
   if (!value)
     return ''

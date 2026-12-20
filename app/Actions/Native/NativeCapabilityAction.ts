@@ -3,7 +3,7 @@ import { isUniqueViolation } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
-import { requiresVisit } from '../../Support/capabilities'
+import { capabilityStatus } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
@@ -60,12 +60,14 @@ export default new Action({
         return Response.json({ ok: false, message: 'Field does not belong to this holding.' }, { status: 403, headers: PRIVATE_JSON })
     }
 
-    const scopeQuery = () => {
+    const scopeQuery = (scopeFieldId: number | null = fieldId) => {
       const q = FarmCapability.where('farm_id', targetFarmId).where('feature_slug', slug)
-      return fieldId === null ? q.whereNull('field_id') : q.where('field_id', fieldId)
+      return scopeFieldId === null ? q.whereNull('field_id') : q.where('field_id', scopeFieldId)
     }
 
     const existing = await scopeQuery().first()
+    // A field override inherits the on-site approval of its holding-wide row.
+    const holdingWide = fieldId === null ? null : await scopeQuery(null).first()
 
     if (intent === 'disable') {
       if (existing?.id) {
@@ -78,10 +80,8 @@ export default new Action({
     if (intent === 'pause' && existing?.status !== 'active')
       return Response.json({ ok: false, message: 'Only active capabilities can be paused.' }, { status: 422, headers: PRIVATE_JSON })
 
-    const alreadyApproved = existing?.status === 'active' || existing?.status === 'paused'
-    const status = intent === 'pause'
-      ? 'paused'
-      : requiresVisit(slug) && !alreadyApproved ? 'requested' : 'active'
+    const nextIntent = intent === 'pause' ? 'pause' : 'enable'
+    const status = capabilityStatus(slug, nextIntent, existing, holdingWide)
 
     const payload = {
       farm_id: targetFarmId,
@@ -105,10 +105,7 @@ export default new Action({
         throw error
       const raced = await scopeQuery().first()
       if (raced?.id) {
-        const racedApproved = raced.status === 'active' || raced.status === 'paused'
-        const racedStatus = intent === 'pause'
-          ? 'paused'
-          : requiresVisit(slug) && !racedApproved ? 'requested' : 'active'
+        const racedStatus = capabilityStatus(slug, nextIntent, raced, holdingWide)
         const racedPayload = {
           farm_id: targetFarmId,
           field_id: fieldId,
