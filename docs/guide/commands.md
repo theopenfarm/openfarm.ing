@@ -92,10 +92,26 @@ Generates `public/robots.txt`, `public/sitemap.xml`, and `public/sitemap-pages.x
 
 ```bash
 ./buddy herding:sim [--scenario <slug>] [--ticks <n>] [--json]
+                    [--report] [--timeline] [--fuzz <n>]
+                    [--head <n>] [--profile calm|standard|shy]
+                    [--species cattle|sheep|goats|horses] [--wind <m/s>]
+                    [--slope <deg>] [--skittish <0..1>] [--fleet] [--seed <n>]
+                    [--formation cluster|scattered|split_pockets|fence_drift|corner_grazing|wide_band]
 ```
 
 Runs the deterministic herding controller against the modelled paddock
-scenarios and prints welfare and completion metrics.
+scenarios and prints welfare and completion metrics. With no `--scenario` it
+runs all of them.
+
+- `--report` adds the TierSchG compliance checks, the Stockmanship breakdown
+  and health flags for each run; `--timeline` adds the black-box narrative.
+- `--fuzz <n>` reruns each scenario across up to 50 seeds with jittered wind
+  and slope and reports breaches of road, standoff, noise and obstacle limits.
+- The world overrides (`--head` to `--formation`) change the modelled mob,
+  weather, ground or aircraft for a what-if run.
+
+Every mode exits non-zero when any run breaches the welfare checks (or, under
+`--fuzz`, any limit), so the command can gate a script or a CI step.
 
 ## security:ops
 
