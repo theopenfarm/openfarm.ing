@@ -152,7 +152,7 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
     safely(async () => {
       if (typeof (db as any).unsafe === 'function') {
         const res = await (db as any).unsafe(
-          `SELECT field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, COUNT(*) AS total
+          `SELECT field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, MAX(updated_at) AS updated_at, COUNT(*) AS total
            FROM missions
            WHERE farm_id = ?
            GROUP BY field_id, purpose, status`,

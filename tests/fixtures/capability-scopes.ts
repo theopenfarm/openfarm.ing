@@ -9,7 +9,8 @@ import { injectGlobalAutoImports } from '@stacksjs/server'
 import Farm from '../../app/Models/Farm'
 import FarmCapability from '../../app/Models/FarmCapability'
 import Field from '../../app/Models/Field'
-import { requiresVisit } from '../../app/Support/capabilities'
+import { managedCapabilities, requiresVisit } from '../../app/Support/capabilities'
+import Mission from '../../app/Models/Mission'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -88,5 +89,17 @@ const archivedWeb = await post('/api/dashboard/capability', { farm_id: farmId, s
 assert.match(String(archivedWeb.headers.get('Location')), /e=field/, 'web refuses an archived field')
 assert.equal(await FarmCapability.where('field_id', Number(archived.id)).first(), undefined)
 
-console.log(JSON.stringify({ oracle: 'capability-scopes', archivedFieldRefused: true, webOverrideActive: true, nativeOverrideActive: true, unapprovedStaysRequested: true, pauseKeepsCadence: true }))
+// 6. An operator cancellation defers the field one cadence, on the dashboard as in the scheduler.
+const cancelledAt = new Date()
+await Mission.create({ farm_id: farmId, field_id: fields[2]!, purpose: gated, status: 'cancelled', planned_hectares: 4, hectares_covered: 0, summary: 'Cancelled by the operator' } as any)
+await db.updateTable('missions').set({ updated_at: cancelledAt.toISOString() }).where('field_id', '=', fields[2]!).where('status', '=', 'cancelled').execute()
+const expectedDue = new Date(cancelledAt)
+expectedDue.setUTCDate(expectedDue.getUTCDate() + 14)
+const managed = (await managedCapabilities(farmId)).flatMap(group => group.capabilities)
+const holdingWide = managed.find(c => c.slug === gated && c.fieldIds.length === 0)
+const cancelledField = holdingWide?.dueByField.find(f => f.name === 'Scope field 3')
+assert(cancelledField, 'the holding-wide scope schedules the field without an override')
+assert.equal(cancelledField.due, expectedDue.toISOString().slice(0, 10), 'the cancellation defers the next flight one cadence')
+
+console.log(JSON.stringify({ oracle: 'capability-scopes', cancellationDefers: true, archivedFieldRefused: true, webOverrideActive: true, nativeOverrideActive: true, unapprovedStaysRequested: true, pauseKeepsCadence: true }))
 await log.flush()

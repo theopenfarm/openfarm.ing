@@ -60,7 +60,7 @@ export default new Job({
         if (typeof (db as any).unsafe === 'function') {
           const placeholders = chunk.map(() => '?').join(', ')
           const res = await (db as any).unsafe(
-            `SELECT farm_id, field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at
+            `SELECT farm_id, field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, MAX(updated_at) AS updated_at
              FROM missions
              WHERE farm_id IN (${placeholders}) AND status IN ('scheduled', 'flying', 'processing', 'complete', 'cancelled')
              GROUP BY farm_id, field_id, purpose, status`,
