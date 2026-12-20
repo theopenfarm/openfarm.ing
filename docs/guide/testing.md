@@ -11,6 +11,7 @@
 | `tests/unit/catalog.test.ts` | Content modules, bidirectional cross-references, translation parity, and the demonstration field figures |
 | `tests/unit/catalog-persistence.test.ts` | `catalog:sync` idempotency, ownership guards, and orthomosaic preservation |
 | `tests/unit/catalog-sync.test.ts` | `catalog:sync --dry-run` writes nothing, and a rerun replaces the demo flight's children with foreign keys intact |
+| `tests/unit/catalog-lookup.test.ts` | `findFeature` and `findUseCase` read the cached catalog and fall back to the authored content |
 | `tests/unit/capability-scopes.test.ts` | Field overrides inheriting holding approval, kept cadence on pause, archived fields refused, and cancellation deferral |
 | `tests/unit/declared-indexes.test.ts` | Every index on an app table is declared by its model, so a generated table rebuild keeps it |
 | `tests/unit/demo-request-emails.test.ts` | Migration 187 normalising legacy mixed-case visit booking addresses |
@@ -25,7 +26,11 @@
 | `tests/unit/fieldmap.test.ts` | SVG field map renderer, imagery bounds validation, histogram, and switcher |
 | `tests/unit/framework-functions.test.ts` | Event listeners, client functions, and Stacks runtime contracts |
 | `tests/unit/herding.test.ts` | Herding move state machine, welfare envelope, distress scoring, corridor planner |
-| `tests/unit/herding-sim.test.ts` | Deterministic herding simulation across all six scenarios and frame decimation |
+| `tests/unit/herding-sim.test.ts` | Deterministic herding simulation across all 27 scenarios, Stockmanship scoring, and frame decimation |
+| `tests/unit/herding-sim-cli.test.ts` | `herding:sim` exits non-zero when a run breaches the TierSchG checks |
+| `tests/unit/plan-herd-moves.test.ts` | The `PlanHerdMoves` job plans one move per due herd, stamps only the capabilities it acted on, and adds nothing on a rerun |
+| `tests/unit/demo-account.test.ts` | `demo:account` attaches the busiest farm, detaches, and `--dry-run` changes nothing |
+| `tests/unit/i18n-unused.test.ts` | `i18n:audit` finds no translation key that nothing reads |
 | `tests/unit/actions-and-middleware.test.ts` | Locale-preserving redirects, CSRF fail-closed rules, welcome event action, and strict catalog slugs |
 | `tests/unit/openapi-contract.test.ts` | OpenAPI 3.1 parity against `routes/api.ts`, CORS headers, and `/rescue/**` hardening |
 | `tests/unit/docs-hygiene.test.ts` | Zero em-dash copy gate, PWA manifest & Service Worker safety, and RFC 9116 `security.txt` freshness |

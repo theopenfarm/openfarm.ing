@@ -89,8 +89,11 @@ the code.
 
 ## The API
 
-Public and unauthenticated. It serves exactly what the pages render, so the two
-cannot drift apart.
+The catalog endpoints below are public and unauthenticated. They serve exactly
+what the pages render, so the two cannot drift apart. Everything a signed-in
+farmer does (the dashboard, herding, fleet, security and field planning) has
+its own endpoints behind the session; the [API guide](docs/guide/api.md) lists
+them, and `GET /api/openapi.json` describes the whole surface.
 
 | Endpoint | Returns |
 |---|---|
