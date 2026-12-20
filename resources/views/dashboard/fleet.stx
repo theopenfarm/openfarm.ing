@@ -162,8 +162,8 @@ const billing = farmer
 
 // Sentences with a value inside, filled for the locale this page renders in.
 const fleetLede = [
-  strings.fillPlaceholders(assets.length === 1 ? copy.fleetConsole.assetsOne : copy.fleetConsole.assetsOther, { count: assets.length }),
-  strings.fillPlaceholders(holdings.length === 1 ? copy.fleetConsole.holdingsOne : copy.fleetConsole.holdingsOther, { count: holdings.length }),
+  strings.countText(assets.length, copy.fleetConsole.assetsOne, copy.fleetConsole.assetsOther),
+  strings.countText(holdings.length, copy.fleetConsole.holdingsOne, copy.fleetConsole.holdingsOther),
 ].join(' · ')
 const adrCases = adrManifest.fireproofContainmentCasesRequired
 const adrSummary = strings.fillPlaceholders(adrCases === 1 ? copy.fleetConsole.adrSummaryOne : copy.fleetConsole.adrSummaryOther, {
@@ -175,7 +175,7 @@ const adrSummary = strings.fillPlaceholders(adrCases === 1 ? copy.fleetConsole.a
 // in this page's language: the case count while a damaged pack is blocked (that
 // warning is prepended), otherwise the ADR Special Provision 188 line.
 const adrNote = adrManifest.blockedDamagedPacks.length > 0
-  ? strings.fillPlaceholders(adrCases === 1 ? copy.fleetConsole.adrPackCasesOne : copy.fleetConsole.adrPackCasesOther, { count: adrCases })
+  ? strings.countText(adrCases, copy.fleetConsole.adrPackCasesOne, copy.fleetConsole.adrPackCasesOther)
   : adrManifest.exceedsSp188CellLimit
     ? copy.fleetConsole.adrSp188Exceeds
     : copy.fleetConsole.adrSp188Exempt

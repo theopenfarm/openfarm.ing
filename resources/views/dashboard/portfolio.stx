@@ -6,7 +6,6 @@ const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/inci
 const coopPriv = await import(nodePath.join(process.cwd(), 'app/Support/security/coop-privacy.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
-const countText = (count: number, one: string, other: string) => strings.fillPlaceholders(count === 1 ? one : other, { count })
 
 const title = '{t:pageMeta.dashPortfolioTitle}'
 const description = '{t:pageMeta.dashPortfolioDesc}'
@@ -51,10 +50,10 @@ const totalHa = Math.round(portfolioRows.reduce((a, r) => a + Number(r.hectares 
 const totalOpenIncidents = portfolioRows.reduce((a, r) => a + r.openIncidents, 0)
 const totalOpenDetections = portfolioRows.reduce((a, r) => a + r.openDetections, 0)
 
-const holdingsText = countText(portfolioRows.length, copy.portfolioConsole.holdingsOne, copy.portfolioConsole.holdingsOther)
+const holdingsText = strings.countText(portfolioRows.length, copy.portfolioConsole.holdingsOne, copy.portfolioConsole.holdingsOther)
 const totalHaText = strings.fillPlaceholders(copy.portfolioConsole.haTotal, { hectares: totalHa })
-const detectionsText = countText(totalOpenDetections, copy.portfolioConsole.detectionsOne, copy.portfolioConsole.detectionsOther)
-const incidentsText = countText(totalOpenIncidents, copy.portfolioConsole.incidentsOne, copy.portfolioConsole.incidentsOther)
+const detectionsText = strings.countText(totalOpenDetections, copy.portfolioConsole.detectionsOne, copy.portfolioConsole.detectionsOther)
+const incidentsText = strings.countText(totalOpenIncidents, copy.portfolioConsole.incidentsOne, copy.portfolioConsole.incidentsOther)
 const benchmarkTitleText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkTitle, { minK: coopBenchmarkSnap.minK })
 const benchmarkMetaText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkMeta, { published: coopBenchmarkSnap.publishedCount, suppressed: coopBenchmarkSnap.suppressedCount })
 const benchmarkBodyText = strings.fillPlaceholders(copy.portfolioConsole.benchmarkBody, { minK: coopBenchmarkSnap.minK, epsilon: coopBenchmarkSnap.epsilon })

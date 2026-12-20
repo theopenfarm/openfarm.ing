@@ -8,7 +8,6 @@ const vetMod = await import(nodePath.join(process.cwd(), 'app/Support/herding/ve
 const Herd = (await import(nodePath.join(process.cwd(), 'app/Models/Herd.ts'))).default
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
-const countText = (count: number, one: string, other: string) => strings.fillPlaceholders(count === 1 ? one : other, { count })
 
 const title = '{t:pageMeta.dashHerdingTitle}'
 const description = '{t:pageMeta.dashHerdingDesc}'
@@ -178,13 +177,13 @@ const herdErr = herdUrl.includes('e=birthing')
               ? '{t:herdingConsole.errAbort}'
               : ''
 
-const mobsText = countText(mobs.length, copy.herdingConsole.mobsOne, copy.herdingConsole.mobsOther)
-const waitingText = countText(waiting.length, copy.herdingConsole.waitingOne, copy.herdingConsole.waitingOther)
+const mobsText = strings.countText(mobs.length, copy.herdingConsole.mobsOne, copy.herdingConsole.mobsOther)
+const waitingText = strings.countText(waiting.length, copy.herdingConsole.waitingOne, copy.herdingConsole.waitingOther)
 const flownText = strings.fillPlaceholders(copy.herdingConsole.flown, { count: history.length })
-const grazingLockText = countText(activeGrazingLocks.length, copy.herdingConsole.grazingLockOne, copy.herdingConsole.grazingLockOther)
-const vetWithdrawalText = countText(activeVetWithdrawals.length, copy.herdingConsole.vetWithdrawalOne, copy.herdingConsole.vetWithdrawalOther)
+const grazingLockText = strings.countText(activeGrazingLocks.length, copy.herdingConsole.grazingLockOne, copy.herdingConsole.grazingLockOther)
+const vetWithdrawalText = strings.countText(activeVetWithdrawals.length, copy.herdingConsole.vetWithdrawalOne, copy.herdingConsole.vetWithdrawalOther)
 const completedNoteText = strings.fillPlaceholders(copy.herdingConsole.cardCompletedNote, { farm: farm ? String(farm.name ?? '') : '' })
-const awaitingSignOffText = countText(waiting.length, copy.herdingConsole.awaitingSignOffOne, copy.herdingConsole.awaitingSignOffOther)
+const awaitingSignOffText = strings.countText(waiting.length, copy.herdingConsole.awaitingSignOffOne, copy.herdingConsole.awaitingSignOffOther)
 // The playground link sits where each language puts it in the sentence.
 const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgroundSentence, 'link')
 </script>

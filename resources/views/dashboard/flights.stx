@@ -46,7 +46,7 @@ const flErr = flUrl.includes('e=approval')
         : ''
 
 // Sentences with a value inside, filled for the locale this page renders in.
-const scheduledNote = strings.fillPlaceholders(fields.length === 1 ? copy.flights.pendingParcelsOne : copy.flights.pendingParcelsOther, { count: fields.length })
+const scheduledNote = strings.countText(fields.length, copy.flights.pendingParcelsOne, copy.flights.pendingParcelsOther)
 const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties, { farm: farm.name }) : ''
 </script>
 

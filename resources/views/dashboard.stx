@@ -82,15 +82,15 @@ const treatedShare = data?.totals?.hectares
 // each language can put the number where its grammar wants it.
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
-const herdingWaitingText = strings.fillPlaceholders(herdingWaiting === 1 ? copy.dashboard.movesAwaitingOne : copy.dashboard.movesAwaitingOther, { count: herdingWaiting })
+const herdingWaitingText = strings.countText(herdingWaiting, copy.dashboard.movesAwaitingOne, copy.dashboard.movesAwaitingOther)
 const actuarialNoteText = actuarialPosture
   ? strings.fillPlaceholders(copy.dashboard.actuarialNote, { score: actuarialPosture.resilienceScore, discount: actuarialPosture.estimatedDiscountPct })
   : ''
 const aiActDecisionsText = aiActSummary
-  ? strings.fillPlaceholders(aiActSummary.totalDecisions === 1 ? copy.dashboard.aiActDecisionsOne : copy.dashboard.aiActDecisionsOther, { count: aiActSummary.totalDecisions })
+  ? strings.countText(aiActSummary.totalDecisions, copy.dashboard.aiActDecisionsOne, copy.dashboard.aiActDecisionsOther)
   : ''
 const anchoredLeavesText = merkleAnchor
-  ? strings.fillPlaceholders(merkleAnchor.leafCount === 1 ? copy.dashboard.anchoredLeavesOne : copy.dashboard.anchoredLeavesOther, { count: merkleAnchor.leafCount })
+  ? strings.countText(merkleAnchor.leafCount, copy.dashboard.anchoredLeavesOne, copy.dashboard.anchoredLeavesOther)
   : ''
 const openIncidentsText = securityOverview ? strings.fillPlaceholders(copy.detections.openCount, { count: securityOverview.metrics.openIncidents }) : ''
 const detectionsCountText = data ? strings.countText(data.totals.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther) : ''

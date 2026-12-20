@@ -46,7 +46,7 @@ const capErr = capUrl.includes('e=field')
 // A count inside a sentence is filled here, in the request's locale.
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
-const runningOverLine = strings.fillPlaceholders(fields.length === 1 ? copy.capabilities.runningOverParcelsOne : copy.capabilities.runningOverParcelsOther, { count: fields.length })
+const runningOverLine = strings.countText(fields.length, copy.capabilities.runningOverParcelsOne, copy.capabilities.runningOverParcelsOther)
 const runningOfOfferedText = strings.fillPlaceholders(copy.capabilities.runningOfOffered, { running, offered })
 const cadenceText = (days: number): string => strings.countText(days, copy.capabilities.cadenceOne, copy.capabilities.cadenceOther)
 const flightsText = (count: number): string => strings.countText(count, copy.capabilities.flightsOne, copy.capabilities.flightsOther)

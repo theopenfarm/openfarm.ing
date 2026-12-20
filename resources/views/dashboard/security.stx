@@ -178,10 +178,10 @@ const secErr = errParam === 'mode'
                       : ''
 
 const privacyMaskCount = overview ? Number(overview.zone.privacyMaskCount) : 0
-const privacyMasksText = strings.fillPlaceholders(privacyMaskCount === 1 ? copy.securityConsole.privacyMasksOne : copy.securityConsole.privacyMasksOther, { count: privacyMaskCount })
+const privacyMasksText = strings.countText(privacyMaskCount, copy.securityConsole.privacyMasksOne, copy.securityConsole.privacyMasksOther)
 const legalHoldCount = overview ? Number(overview.metrics.legalHolds) : 0
 const evidenceVaultText = overview
-  ? `${strings.fillPlaceholders(legalHoldCount === 1 ? copy.securityConsole.legalHoldsOne : copy.securityConsole.legalHoldsOther, { count: legalHoldCount })} · ${strings.fillPlaceholders(copy.securityConsole.purgedCount, { count: overview.metrics.purgedCount })}`
+  ? `${strings.countText(legalHoldCount, copy.securityConsole.legalHoldsOne, copy.securityConsole.legalHoldsOther)} · ${strings.fillPlaceholders(copy.securityConsole.purgedCount, { count: overview.metrics.purgedCount })}`
   : ''
 const regionalTitle = strings.fillPlaceholders(copy.securityConsole.regionalTitle, { geohash: regionalFeed.centerGeohash5 })
 const killSwitchIntro = farm ? strings.fillPlaceholders(copy.securityConsole.killSwitchIntro, { farm: String(farm.name ?? '') }) : ''
