@@ -303,22 +303,21 @@ export async function allUseCases(): Promise<UseCaseContent[]> {
   return data.map(item => ({ ...item }))
 }
 
+/*
+ * A single capability or use case comes from the same cached list the index
+ * pages use, so a detail page costs no query once the list is warm and always
+ * agrees with the index about what exists. A slug the database has not caught
+ * up with yet (a capability added in code before `catalog:sync` runs) still
+ * resolves from the authored catalog.
+ */
 export async function findFeature(slug: string): Promise<FeatureContent | undefined> {
-  const row = await query(() => Feature.where('slug', slug).first(), undefined)
-
-  if (row)
-    return toFeature(row)
-
-  return authoredFeatures.find(f => f.slug === slug)
+  return (await allFeatures()).find(f => f.slug === slug)
+    ?? authoredFeatures.find(f => f.slug === slug)
 }
 
 export async function findUseCase(slug: string): Promise<UseCaseContent | undefined> {
-  const row = await query(() => UseCase.where('slug', slug).first(), undefined)
-
-  if (row)
-    return toUseCase(row)
-
-  return authoredUseCases.find(u => u.slug === slug)
+  return (await allUseCases()).find(u => u.slug === slug)
+    ?? authoredUseCases.find(u => u.slug === slug)
 }
 
 export interface Group<T> {
