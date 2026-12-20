@@ -22,7 +22,7 @@ export default defineCommand({
     try {
       const rootDir = process.cwd()
       const baselinePath = join(rootDir, FIM_BASELINE_RELATIVE_PATH)
-      const updateRequested = Boolean(options?.updateBaseline) || process.argv.includes('--update-baseline')
+      const updateRequested = options.updateBaseline === true
       const snap = snapshotCriticalConfigFim(rootDir)
 
       for (const [path, digest] of Object.entries(snap.files)) {
