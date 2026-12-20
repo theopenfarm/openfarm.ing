@@ -10,7 +10,7 @@ property of the design.
 ```
 app/Support/content/*.ts        authored content, the source of truth
         │
-        │  buddy catalog:sync   truncates and rewrites
+        │  buddy catalog:sync   replaces the catalog and the demo flight, in one transaction
         ▼
 database (features, use_cases, farms, fields, missions,
           detections, treatment_maps)

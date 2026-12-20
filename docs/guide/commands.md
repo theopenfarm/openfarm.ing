@@ -8,6 +8,7 @@ plus the framework commands you will actually use here.
 
 ```bash
 ./buddy catalog:sync
+./buddy catalog:sync --dry-run   # do the whole publication, then roll it back
 ```
 
 Publishes everything the site and the public API serve:
@@ -33,6 +34,10 @@ runs it on every deploy.
 It validates every cross-reference between a feature and a use case before
 writing anything, so a rename that was mirrored in only one file fails the sync
 instead of producing a dead link.
+
+`--dry-run` runs every check and every write inside the transaction and then
+rolls it back, so it fails exactly where a real run would and leaves the
+database as it was.
 
 ## imagery:attach
 
