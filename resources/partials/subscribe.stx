@@ -1,14 +1,18 @@
 <script server>
 const subSource = typeof subscribeSource === 'string' && subscribeSource ? subscribeSource : 'footer'
 const subUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
-const subParams = (() => {
+const subRequestUrl = (() => {
   try {
-    return new URL(subUrl || '/', 'https://openfarm.ing').searchParams
+    return new URL(subUrl || '/', 'https://openfarm.ing')
   }
   catch {
-    return new URLSearchParams()
+    return new URL('https://openfarm.ing/')
   }
 })()
+const subParams = subRequestUrl.searchParams
+// The page this form sits on, so a refusal is shown there rather than on the
+// homepage. The action only follows it when it is a plain same-site path.
+const subReturn = subRequestUrl.pathname
 // SubscriberEmailAction names the form it is answering with `s=`. Other forms
 // use the same bare codes (`e=error` on contact, `e=invalid` on register and
 // fields), so without a matching source the code belongs to someone else.
@@ -27,7 +31,7 @@ const subError = matchesSource && subErrParam === 'invalid'
   synced to CommsHQ contacts, and sends a confirmation email via CommsHQ.
 -->
 @if (subError)
-  <p role="alert" class="mt-3 p-3 text-[0.84rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{{ subError }}</p>
+  <p id="subscribe-error-{{ subSource }}" role="alert" class="mt-3 p-3 text-[0.84rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{{ subError }}</p>
 @endif
 <form id="subscribe-{{ subSource }}" class="subscribe-form" method="post" action="/api/email/subscribe">
   <label for="subscribe-email-{{ subSource }}" class="sr-only">{t:subscribe.emailLabel}</label>
@@ -40,6 +44,7 @@ const subError = matchesSource && subErrParam === 'invalid'
     autocorrect="off"
     required
     autocomplete="email"
+    @if (subError) aria-invalid="true" aria-describedby="subscribe-error-{{ subSource }}" @endif
     placeholder="{t:subscribe.placeholder}"
     class="px-3.5 py-2.5 min-w-0 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--panel)] border border-[var(--line-strong)] rounded-[10px]"
   >
@@ -48,5 +53,6 @@ const subError = matchesSource && subErrParam === 'invalid'
     <input id="subscribe-website-{{ subSource }}" name="website" type="text" tabindex="-1" autocomplete="off">
   </div>
   <input type="hidden" name="source" value="{{ subSource }}">
+  <input type="hidden" name="return" value="{{ subReturn }}">
   <button type="submit" class="btn btn-primary" data-analyticshq-event="waitlist_signup" data-analyticshq-source="{{ subSource }}">{t:subscribe.submit}</button>
 </form>

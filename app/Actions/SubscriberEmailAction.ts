@@ -8,24 +8,23 @@ import { sendSubscriptionConfirmation } from '../Mail/SubscriptionConfirmation'
 import { syncCommsHqContact } from '../Support/commshq'
 import { seeOther, wantsHtml } from '../Support/formResponse'
 
-function backTo(request: RequestInstance, outcome: 'invalid' | 'error' | 'ok'): Response {
-  const source = String(request.get('source') || 'footer').trim()
-  if (outcome === 'invalid' || outcome === 'error') {
-    const code = outcome === 'invalid' ? 'invalid' : 'error'
-    if (source === 'hero')
-      return seeOther(`/?e=${code}&s=hero#subscribe-hero`, request)
-    if (source === 'closing')
-      return seeOther(`/?e=${code}&s=closing#subscribe-closing`, request)
-    if (source === 'coming-soon')
-      return seeOther(`/coming-soon?e=${code}&s=coming-soon#subscribe-coming-soon`, request)
-    if (source === 'field-report')
-      return seeOther(`/field-report?e=${code}&s=field-report#subscribe-field-report`, request)
-    if (source === 'booked')
-      return seeOther(`/booked?e=${code}&s=booked#subscribe-booked`, request)
-    return seeOther(`/?e=${code}&s=footer#subscribe-footer`, request)
-  }
+const PLAIN_PATH = /^\/[\w\-/]*$/
+const SOURCE_NAME = /^[a-z][a-z-]{0,39}$/
 
-  return seeOther('/subscribed', request)
+/**
+ * Send a refused signup back to the form that made it: the page it was on
+ * (posted as `return`, followed only when it is a plain same-site path), with
+ * `s=` naming the form so only that one shows the error, and its anchor.
+ */
+function backTo(request: RequestInstance, outcome: 'invalid' | 'error' | 'ok'): Response {
+  if (outcome === 'ok')
+    return seeOther('/subscribed', request)
+
+  const posted = String(request.get('source') || 'footer').trim()
+  const source = SOURCE_NAME.test(posted) ? posted : 'footer'
+  const returnPath = String(request.get('return') || '').trim()
+  const page = PLAIN_PATH.test(returnPath) && !returnPath.startsWith('//') && !returnPath.startsWith('/api/') ? returnPath : '/'
+  return seeOther(`${page}?e=${outcome}&s=${source}#subscribe-${source}`, request)
 }
 
 export default new Action({

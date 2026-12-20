@@ -35,3 +35,12 @@ test('the signup form ignores the same codes from other forms, which carry no so
   for (const query of ['?e=error', '?e=invalid', '?e=error#book'])
     expect(await renderSubscribe(query)).not.toContain('role="alert"')
 })
+
+test('the signup form posts the page it is on and ties its refusal to the field', async () => {
+  const html = await renderSubscribe('?e=invalid&s=footer')
+  expect(html).toContain('name="return" value="/contact"')
+  expect(html).toContain('id="subscribe-error-footer"')
+  expect(html).toContain('aria-describedby="subscribe-error-footer"')
+  expect(html).toContain('aria-invalid="true"')
+  expect(await renderSubscribe('')).not.toContain('aria-invalid')
+})
