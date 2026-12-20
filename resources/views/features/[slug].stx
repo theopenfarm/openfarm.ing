@@ -76,7 +76,7 @@ const capabilitySchematic = feature && !report && !hasPlayground && !protectionV
   ? diagrams.renderCapabilityDiagram(feature.slug, strings.fillPlaceholders(copy.diagrams.schematicFor, { name: feature.name }), activeLocale)
   : ''
 const detailMap = report
-  ? fieldmap.renderFieldMap(report, { title: `{t:fieldMap.fullMapTitlePrefix} ${report.field}: ${report.detections.length} {t:fieldMap.fullMapDetections}, ${report.zones.length} {t:fieldMap.fullMapZones}` })
+  ? fieldmap.renderFieldMap(report, { title: strings.fillPlaceholders(copy.fieldMap.fullMapTitle, { field: report.field, detections: report.detections.length, zones: report.zones.length }) })
   : ''
 
 const featureHeroPhotos = {

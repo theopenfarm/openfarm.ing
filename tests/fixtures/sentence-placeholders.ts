@@ -35,7 +35,7 @@ async function render(view: string, locale: string): Promise<string> {
   }
 }
 
-const PLACEHOLDER = /\{(?:untreated|hectares|resolution|treated|total|zones|area|count|email)\}/
+const PLACEHOLDER = /\{(?:untreated|hectares|resolution|treated|total|zones|area|count|email|field|detections|headroom|ceiling|command|link|visible|mode|tier|limit)\}/
 
 const EXPECTED: Record<string, Record<'en' | 'de' | 'nl', RegExp[]>> = {
   'features': {
@@ -49,14 +49,29 @@ const EXPECTED: Record<string, Record<'en' | 'de' | 'nl', RegExp[]>> = {
     nl: [/op \d+ manieren ingericht/],
   },
   'field-report': {
-    en: [/weed area was \d+ m²\. The prescription/, /below 75% \(\d+ on this flight\)/, /all \d+ detections with their coordinates/],
-    de: [/Unkrautfläche betrug \d+ m²\. Die/, /unter 75% \(\d+ bei diesem Flug\)/, /alle \d+ Funde mit Koordinaten/],
-    nl: [/onkruidoppervlak was \d+ m²\. De/, /onder 75% \(\d+ bij deze vlucht\)/, /alle \d+ vondsten met coördinaten/],
+    en: [/<title>Weed map of [^<:]+: \d+ detections, \d+ treatment zones<\/title>/, /weed area was \d+ m²\. The prescription/, /below 75% \(\d+ on this flight\)/, /all \d+ detections with their coordinates/],
+    de: [/<title>Unkrautkarte für [^<:]+: \d+ Erkennungen, \d+ Behandlungszonen<\/title>/, /Unkrautfläche betrug \d+ m²\. Die/, /unter 75% \(\d+ bei diesem Flug\)/, /alle \d+ Funde mit Koordinaten/],
+    nl: [/<title>Onkruidkaart van [^<:]+: \d+ detecties, \d+ behandelzones<\/title>/, /onkruidoppervlak was \d+ m²\. De/, /onder 75% \(\d+ bij deze vlucht\)/, /alle \d+ vondsten met coördinaten/],
   },
   'how-it-works': {
     en: [/resolve\. \d+ zones, with cells/, /prescription: [\d.]+ of [\d.]+ hectares, exported/],
     de: [/schalten kann\. \d+ Zonen, Zellen/, /Applikationskarte: [\d.]+ von [\d.]+ Hektar, exportiert/],
     nl: [/kan schakelen\. \d+ zones, waarbij/, /taakkaart: [\d.]+ van [\d.]+ hectare, geëxporteerd/],
+  },
+  'playground/herding': {
+    en: [/\d+ verified scenarios/, /Scenario library \(\d+ deterministic test worlds\)/, /Acoustic headroom: <strong[^>]*>[\d.]+ dB<\/strong> below the \d+ dB\(A\) ceiling\./, /in your terminal with <code[^>]*>buddy herding:sim --scenario [\w-]+<\/code>\./, /Read <a href="\/\{t:og\.localePrefix\}features\/automated-herding">[^<]+<\/a> for how a real farm move/],
+    de: [/\d+ geprüfte Szenarien/, /Szenariobibliothek \(\d+ deterministische Testwelten\)/, /Akustikreserve: <strong[^>]*>[\d.]+ dB<\/strong> unter dem Grenzwert von \d+ dB\(A\)\./, /im Terminal mit <code[^>]*>buddy herding:sim --scenario [\w-]+<\/code>\./, /Lesen Sie <a href="\/\{t:og\.localePrefix\}features\/automated-herding">[^<]+<\/a> für Planung/],
+    nl: [/\d+ geverifieerde scenario(?:'|&#39;|&#x27;)s/, /Scenariobibliotheek \(\d+ deterministische testwerelden\)/, /Geluidsmarge: <strong[^>]*>[\d.]+ dB<\/strong> onder de grens van \d+ dB\(A\)\./, /terminal met <code[^>]*>buddy herding:sim --scenario [\w-]+<\/code>\./, /Lees <a href="\/\{t:og\.localePrefix\}features\/automated-herding">[^<]+<\/a> over hoe/],
+  },
+  'playground/security': {
+    en: [/\d+ verified scenarios/, /Mode: \S/, /Tier \d/],
+    de: [/\d+ geprüfte Szenarien/, /Modus: \S/, /Stufe \d/],
+    nl: [/\d+ geverifieerde scenario(?:'|&#39;|&#x27;)s/, /Stand: \S/, /Niveau \d/],
+  },
+  'api-docs': {
+    en: [/data-api-visible-count="1">\d+<\/span> \/ \d+ documented HTTP operations/],
+    de: [/data-api-visible-count="1">\d+<\/span> \/ \d+ dokumentierte HTTP-Operationen/],
+    nl: [/data-api-visible-count="1">\d+<\/span> \/ \d+ gedocumenteerde HTTP-operaties/],
   },
   'errors/500': {
     en: [/or email <a href="mailto:hello@openfarm\.ing"[^>]*>hello@openfarm\.ing<\/a> if the problem stays\./],
@@ -70,7 +85,7 @@ for (const [view, byLocale] of Object.entries(EXPECTED)) {
   for (const locale of ['en', 'de', 'nl'] as const) {
     const html = await render(view, locale)
     assert.doesNotMatch(html, PLACEHOLDER, `${view} ${locale}: an unfilled placeholder`)
-    assert.doesNotMatch(html, /\{t:[\w.]+(?:Before|Middle|After)\}/, `${view} ${locale}: a sentence fragment`)
+    assert.doesNotMatch(html, /\{t:(?!og\.localePrefix\})[\w.]+(?:Before|Middle|After|Prefix|Suffix|Mid)\}/, `${view} ${locale}: a sentence fragment`)
     for (const sentence of byLocale[locale]) {
       assert.match(html, sentence, `${view} ${locale}`)
       checked++

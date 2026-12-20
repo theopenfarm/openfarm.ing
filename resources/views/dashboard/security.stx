@@ -192,6 +192,9 @@ const aiActLine = strings.fillPlaceholders(copy.securityConsole.aiActLine, {
   logged: aiActSummary ? aiActSummary.totalDecisions : 0,
   pending: aiActSummary ? aiActSummary.pendingHumanReview : 0,
 })
+const caseRefAria = (id: number | string): string => strings.fillPlaceholders(copy.securityConsole.caseRefAria, { id })
+// The playground link sits where each language puts it in the sentence.
+const playgroundSentence = strings.splitAtPlaceholder(copy.securityConsole.playgroundSentence, 'link')
 </script>
 
 <script client>
@@ -474,7 +477,7 @@ onMount(() => {
                   <form method="POST" action="/api/security/incidents/{{ incident.id }}/legal-hold" class="flex flex-wrap gap-2 items-center">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="legal_hold" value="{{ incident.legalHold ? 'false' : 'true' }}">
-                    <input type="text" name="case_ref" value="{{ incident.legalHoldCaseRef }}" placeholder="{t:securityConsole.caseRefPlaceholder}" aria-label="{t:securityConsole.caseRefAriaPrefix} #{{ incident.id }}" class="text-[0.8rem] flight-input">
+                    <input type="text" name="case_ref" value="{{ incident.legalHoldCaseRef }}" placeholder="{t:securityConsole.caseRefPlaceholder}" aria-label="{{ caseRefAria(incident.id) }}" class="text-[0.8rem] flight-input">
                     <button type="submit" class="capability-button">
                       {{ incident.legalHold ? '{t:securityConsole.releaseLegalHold}' : '{t:securityConsole.freezeEvidence}' }}
                     </button>
@@ -954,8 +957,7 @@ onMount(() => {
         </section>
 
         <p class="mt-4 text-[0.82rem] text-[var(--text-3)]">
-          {t:securityConsole.playgroundLead}
-          <a href="/playground/security" class="underline">{t:securityConsole.playgroundLink}</a>.
+          {{ playgroundSentence.before }}<a href="/playground/security" class="underline">{t:securityConsole.playgroundLink}</a>{{ playgroundSentence.after }}
         </p>
       </div>
     </div>

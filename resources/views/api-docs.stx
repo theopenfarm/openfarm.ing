@@ -2,6 +2,7 @@
 const nodePath = require('node:path')
 const interop = await import(nodePath.join(process.cwd(), 'app/Support/interoperability.ts'))
 const explorer = await import(nodePath.join(process.cwd(), 'resources/functions/api-explorer.ts'))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 
 const title = '{t:pageMeta.apiDocsTitle}'
 const description = '{t:pageMeta.apiDocsDesc}'
@@ -35,6 +36,9 @@ const endpointGroups = Array.from(groupMap.entries()).map(([domain, items]) => (
   domain,
   items,
 }))
+// The visible count is a live span the filter updates, so the sentence is
+// split where each language places it.
+const lede = strings.splitAtPlaceholder(strings.pageTranslations().apiDocs.lede, 'visible', { total: endpoints.length })
 </script>
 
 <script client>
@@ -61,7 +65,7 @@ onDestroy(() => {
       <p class="m-0 font-semibold text-[0.78rem] text-[var(--accent)] tracking-wider uppercase">{t:apiDocs.eyebrow}</p>
       <h1 class="mt-1 text-[1.85rem] sm:text-[2.3rem]">{t:apiDocs.title}</h1>
       <p class="mt-2 max-w-[66ch] text-[var(--text-2)]" aria-live="polite">
-        <span class="font-semibold telemetry" data-api-visible-count="1">{{ endpoints.length }}</span> / {{ endpoints.length }} {t:apiDocs.ledeSuffix}
+        {{ lede.before }}<span class="font-semibold telemetry" data-api-visible-count="1">{{ endpoints.length }}</span>{{ lede.after }}
       </p>
     </div>
     <div class="flex flex-wrap gap-2 items-center w-full sm:w-auto">

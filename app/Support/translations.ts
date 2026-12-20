@@ -39,3 +39,15 @@ export function pageTranslations(): Translations {
 export function fillPlaceholders(text: string, values: Record<string, string | number>): string {
   return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole))
 }
+
+/**
+ * Split a translated sentence at its one `{name}` placeholder and fill the
+ * others, so markup (a link, an emphasised figure) sits wherever each
+ * language puts it: the page renders `before`, the markup, then `after`.
+ */
+export function splitAtPlaceholder(text: string, name: string, values: Record<string, string | number> = {}): { before: string, after: string } {
+  const parts = text.split(`{${name}}`)
+  if (parts.length !== 2)
+    throw new Error(`Expected exactly one {${name}} in "${text}"`)
+  return { before: fillPlaceholders(parts[0]!, values), after: fillPlaceholders(parts[1]!, values) }
+}

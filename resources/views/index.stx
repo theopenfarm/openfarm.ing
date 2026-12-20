@@ -1,5 +1,7 @@
 <script server>
 const nodePath = require('node:path')
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
 const fieldmap = await import(nodePath.join(process.cwd(), 'app/Support/fieldmap.ts'))
 const diagrams = await import(nodePath.join(process.cwd(), 'app/Support/diagrams.ts'))
@@ -22,7 +24,7 @@ const herdingSummaryReadings = herdingRun ? herdingRun.readings.slice(0, 3) : []
 // The hero map is the real prescription: boundary, tramlines, every detection
 // and every treatment zone from the seeded flight.
 const heroMap = report
-  ? fieldmap.renderFieldMapSwitch(report, { title: `{t:fieldMap.fullMapTitlePrefix} ${report.field}: ${report.detections.length} {t:fieldMap.fullMapDetections}, ${report.zones.length} {t:fieldMap.fullMapZones}` })
+  ? fieldmap.renderFieldMapSwitch(report, { title: strings.fillPlaceholders(copy.fieldMap.fullMapTitle, { field: report.field, detections: report.detections.length, zones: report.zones.length }) })
   : ''
 const zonesOnlyMap = report
   ? fieldmap.renderFieldMap(report, { title: '{t:fieldMap.zonesOnlyTitle}', showDetections: false })
@@ -38,8 +40,6 @@ const thermalDiagram = diagrams.renderThermalSearchDiagram(activeLocale === 'de'
 const protectionDiagram = diagrams.renderProtectionDiagram(activeLocale === 'de' ? 'Nicht-letaler Perimeterschutz mit Mindestabstand' : activeLocale === 'nl' ? 'Niet-dodende erfbeveiliging met minimumafstand' : 'Non-lethal perimeter protection holding a hard minimum standoff with directional sound and spotlight cues', activeLocale)
 const payloadDiagram = diagrams.renderPayloadMatrixDiagram(activeLocale === 'de' ? 'Gemeinsame RTK-Plattform mit vier Schnellwechsel-Nutzlasten' : activeLocale === 'nl' ? 'Gedeeld RTK-platform met vier snelwissel-sensoren' : 'One shared RTK airframe swapping between RGB, 5-band multispectral, radiometric thermal and directional audio plus spotlight payloads', activeLocale)
 const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.useCases.${u.segment}.label}` }))
-const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
-const copy = strings.pageTranslations()
 const statTreatedText = strings.fillPlaceholders(copy.home.statTreated, { untreated: untreatedPercent })
 const statFlightText = report ? strings.fillPlaceholders(copy.home.statFlight, { hectares: report.hectares, resolution: report.resolutionCm }) : ''
 const bentoWeedText = report ? strings.fillPlaceholders(copy.home.bentoWeed, { treated: report.treatedHectares, total: report.hectares }) : ''

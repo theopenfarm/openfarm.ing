@@ -185,6 +185,8 @@ const grazingLockText = countText(activeGrazingLocks.length, copy.herdingConsole
 const vetWithdrawalText = countText(activeVetWithdrawals.length, copy.herdingConsole.vetWithdrawalOne, copy.herdingConsole.vetWithdrawalOther)
 const completedNoteText = strings.fillPlaceholders(copy.herdingConsole.cardCompletedNote, { farm: farm ? String(farm.name ?? '') : '' })
 const awaitingSignOffText = countText(waiting.length, copy.herdingConsole.awaitingSignOffOne, copy.herdingConsole.awaitingSignOffOther)
+// The playground link sits where each language puts it in the sentence.
+const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgroundSentence, 'link')
 </script>
 
 @layout('layouts/site')
@@ -513,8 +515,7 @@ const awaitingSignOffText = countText(waiting.length, copy.herdingConsole.awaiti
         </section>
 
         <p class="mt-4 text-[0.82rem] text-[var(--text-3)]">
-          {t:herdingConsole.playgroundLead}
-          <a href="/playground/herding">{t:herdingConsole.playgroundLink}</a>.
+          {{ playgroundSentence.before }}<a href="/playground/herding">{t:herdingConsole.playgroundLink}</a>{{ playgroundSentence.after }}
         </p>
       </div>
     </div>
