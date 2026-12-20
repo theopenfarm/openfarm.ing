@@ -104,7 +104,30 @@ function isNonNegativeFinite(value: unknown): boolean {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
 }
 
-function isSurvey(value: unknown): boolean {
+/** A planned survey, in the shape `isSurvey` checks. */
+export interface PlanningSurvey {
+  version: 1
+  config: Record<string, unknown>
+  areaM2: number
+  lanes: Record<string, unknown>[]
+  footprintM: Record<string, unknown> | number
+  gsdM: number
+  captureSpacingM: number
+  triggerIntervalMs: number
+  estimatedPhotos: number
+  distanceM: number
+  estimatedSeconds: number
+  requiredWh: number
+  assumptions: string[]
+}
+
+/** A planning preview, in the shape `parsePlanningPreview` checks. */
+export interface PlanningPreview extends Record<string, unknown> {
+  status: 'planned'
+  plan: { version: 1, config: Record<string, unknown>, survey: PlanningSurvey, assumptions: string[] }
+}
+
+function isSurvey(value: unknown): value is PlanningSurvey {
   if (!record(value, ['version', 'config', 'areaM2', 'lanes', 'footprintM', 'gsdM', 'captureSpacingM', 'triggerIntervalMs',
     'estimatedPhotos', 'distanceM', 'estimatedSeconds', 'requiredWh', 'assumptions']) || value.version !== 1
     || !isPlainObject(value.config)
@@ -125,7 +148,7 @@ function isSurvey(value: unknown): boolean {
 }
 
 /** Check the v1 envelope, independently measured source digest and the read-only result flags. */
-export function parsePlanningPreview(stdout: string, declaration: PlanningDeclaration, source: { sha256: string, byteLength: number }): Record<string, unknown> {
+export function parsePlanningPreview(stdout: string, declaration: PlanningDeclaration, source: { sha256: string, byteLength: number }): PlanningPreview {
   if (!stdout.endsWith('\n') || stdout.indexOf('\n') !== stdout.length - 1)
     throw new TypeError('invalid-preview-wire')
   const value = parseJsonText(stdout.slice(0, -1), { rejectDuplicateKeys: true })
@@ -141,5 +164,6 @@ export function parsePlanningPreview(stdout: string, declaration: PlanningDeclar
     || !boundedJson(value) || JSON.stringify(value) + '\n' !== stdout)
     throw new TypeError('invalid-preview')
 
-  return value
+  // Every field PlanningPreview names was checked above.
+  return value as PlanningPreview
 }
