@@ -52,6 +52,32 @@ export function formatNumber(value: number, locale: SiteLocale = pageLocale(), m
 }
 
 /**
+ * A figure a template prints, as the language writes it. A number, or a
+ * numeric string as SQLite hands some columns back, gets the language's
+ * decimal separator and at most two decimals; anything else is printed as it
+ * is, and a missing value as nothing.
+ */
+export function formatFigure(value: unknown, locale: SiteLocale = pageLocale()): string {
+  if (value === null || value === undefined)
+    return ''
+  const numeric = typeof value === 'number' ? value : typeof value === 'string' && /^-?\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value) : Number.NaN
+  return Number.isFinite(numeric) ? formatNumber(numeric, locale) : String(value)
+}
+
+/**
+ * A reading to a fixed number of decimals, as the language writes it: what
+ * `toFixed` gives, with a decimal comma in German and Dutch.
+ */
+export function formatFixed(value: number, digits: number, locale: SiteLocale = pageLocale()): string {
+  return new Intl.NumberFormat(FORMAT_LOCALES[locale], { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(value)
+}
+
+/** The BCP 47 tag a page's numbers and dates are written in. */
+export function numberLocale(locale: SiteLocale = pageLocale()): string {
+  return FORMAT_LOCALES[locale]
+}
+
+/**
  * A recorded time as the language writes a date and time, in the app's
  * zone (`config/app.ts`) whatever zone the server runs in. A stored value
  * without a zone (`2026-04-18 06:40:00`) is UTC, as SQLite writes it. A
@@ -87,9 +113,18 @@ export function formatDay(value: string | null | undefined, locale: SiteLocale =
   return new Intl.DateTimeFormat(FORMAT_LOCALES[locale], { dateStyle: 'medium', timeZone: calendarDay ? 'UTC' : (config.app.timezone || 'UTC') }).format(parsed)
 }
 
-/** Replace `{name}` placeholders in a translated string. */
-export function fillPlaceholders(text: string, values: Record<string, string | number>): string {
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole))
+/**
+ * Replace `{name}` placeholders in a translated string. A number is written
+ * as the language writes it (`1,6` in German and Dutch); a string is put in
+ * as it is, so a figure already formatted for display stays as it was.
+ */
+export function fillPlaceholders(text: string, values: Record<string, string | number>, locale: SiteLocale = pageLocale()): string {
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) => {
+    if (!(name in values))
+      return whole
+    const value = values[name]
+    return typeof value === 'number' && Number.isFinite(value) ? formatNumber(value, locale, 6) : String(value)
+  })
 }
 
 /**

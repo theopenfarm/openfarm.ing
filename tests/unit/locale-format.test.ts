@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { config } from '@stacksjs/config'
-import { countText, formatDateTime, formatDay, formatNumber } from '../../app/Support/translations'
+import { countText, fillPlaceholders, formatDateTime, formatDay, formatFixed, formatNumber } from '../../app/Support/translations'
 
 /**
  * Figures and dates on a German or Dutch page are written the way that
@@ -43,6 +43,22 @@ describe('locale formatting', () => {
     expect(formatNumber(59.55, 'de')).toBe('59,55')
     expect(formatNumber(59.55, 'nl')).toBe('59,55')
     expect(formatNumber(80_220, 'de')).toBe('80220')
+  })
+
+  it('keeps a fixed number of decimals as toFixed does, with the language\'s separator', () => {
+    expect(formatFixed(0.2, 2, 'de')).toBe('0,20')
+    expect(formatFixed(33.64, 1, 'nl')).toBe('33,6')
+    expect(formatFixed(47, 1, 'en')).toBe('47.0')
+    expect(formatFixed(25.6, 0, 'de')).toBe('26')
+  })
+
+  it('fills a number placeholder the way the language writes it, and text as it is', () => {
+    expect(fillPlaceholders('{v} m/s', { v: 1.6 }, 'de')).toBe('1,6 m/s')
+    expect(fillPlaceholders('{v} m/s', { v: 1.6 }, 'en')).toBe('1.6 m/s')
+    expect(fillPlaceholders('{n} of {total}', { n: 12, total: 2026 }, 'nl')).toBe('12 of 2026')
+    expect(fillPlaceholders('{v} ha', { v: '4.34' }, 'de')).toBe('4.34 ha')
+    expect(fillPlaceholders('{missing}', {}, 'de')).toBe('{missing}')
+    expect(fillPlaceholders('{v}', { v: 0.1 + 0.2 }, 'en')).toBe('0.3')
   })
 
   it('picks the singular for one and the plural otherwise', () => {
