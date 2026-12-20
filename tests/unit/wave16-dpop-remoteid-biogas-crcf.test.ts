@@ -192,7 +192,7 @@ describe('Wave 16 DPoP, Bloom Revocation, FIM, Remote ID, LoRaWAN, RTK, Biogas, 
 
     const fleetView = readFileSync(join(process.cwd(), 'resources/views/dashboard/fleet.stx'), 'utf8')
     expect(fleetView).toContain('DIN SPEC 91434 Agri-PV')
-    expect(fleetView).toContain('RTK-GNSS / SAPOS Precision')
+    expect(fleetView).toContain('{t:fleetConsole.rtkTitle}')
 
     const susView = readFileSync(join(process.cwd(), 'resources/views/dashboard/sustainability.stx'), 'utf8')
     expect(susView).toContain('EU CRCF (2024/3012) MRV')

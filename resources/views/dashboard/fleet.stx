@@ -11,6 +11,8 @@ const noiseMod = await import(nodePath.join(process.cwd(), 'app/Support/fleet/no
 const rtkMod = await import(nodePath.join(process.cwd(), 'app/Support/fleet/rtk-gnss.ts'))
 const ballastMod = await import(nodePath.join(process.cwd(), 'app/Support/fleet/tractor-ballast.ts'))
 const Drone = (await import(nodePath.join(process.cwd(), 'app/Models/Drone.ts'))).default
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
 
 const title = '{t:pageMeta.dashFleetTitle}'
 const description = '{t:pageMeta.dashFleetDesc}'
@@ -49,7 +51,7 @@ if (primaryFarmId) {
 const rawAssets = dbDrones.length > 0
   ? dbDrones.map((d, idx) => ({
       serial: String(d.serial_number ?? d.serial ?? `OF-ASSET-${idx + 1}`),
-      name: String(d.name ?? d.model ?? 'Registered Drone'),
+      name: String(d.name ?? d.model ?? '{t:fleetConsole.assetRegisteredDrone}'),
       platform: String(d.platform ?? 'drone_class_b'),
       flightOrDriveHours: Number(d.flight_hours ?? 0),
       hoursSinceLastInspection: Number(d.hours_since_inspection ?? 0),
@@ -62,7 +64,7 @@ const rawAssets = dbDrones.length > 0
   : [
       {
         serial: 'OF-CLASSB-01',
-        name: 'Workhorse Survey Class B (reference)',
+        name: '{t:fleetConsole.assetReferenceClassB}',
         platform: 'drone_class_b',
         flightOrDriveHours: 64.5,
         hoursSinceLastInspection: 14.5,
@@ -74,7 +76,7 @@ const rawAssets = dbDrones.length > 0
       },
       {
         serial: 'OFR1-ROVER-01',
-        name: 'OFR-1 Modular Ground Rover (reference)',
+        name: '{t:fleetConsole.assetReferenceRover}',
         platform: 'ofr1_rover',
         flightOrDriveHours: 112.0,
         hoursSinceLastInspection: 18.0,
@@ -130,16 +132,16 @@ const ballastSnap = ballastMod.evaluateTractorBallast({
 })
 
 const fleetOk = reqUrl.includes('ok=ticket_created')
-  ? 'Maschinenring contractor ticket dispatched.'
+  ? '{t:fleetConsole.okTicketCreated}'
   : reqUrl.includes('ok=ticket_completed')
-    ? 'Contractor ticket verified and SHA-256 proof-of-work receipt sealed.'
+    ? '{t:fleetConsole.okTicketCompleted}'
     : reqUrl.includes('ok=ticket_review')
-      ? 'Contractor work needs review. No payment approved.'
+      ? '{t:fleetConsole.okTicketReview}'
       : reqUrl.includes('ok=ticket_cancelled')
-        ? 'Ticket cancelled. No work was recorded.'
+        ? '{t:fleetConsole.okTicketCancelled}'
         : ''
 const fleetErr = reqUrl.includes('e=ticket')
-  ? 'Could not process contractor ticket. Check contractor name and ticket status.'
+  ? '{t:fleetConsole.errTicket}'
   : ''
 
 const billing = farmer
@@ -157,6 +159,31 @@ const billing = farmer
       }
     }))
   : []
+
+// Sentences with a value inside, filled for the locale this page renders in.
+const fleetLede = [
+  strings.fillPlaceholders(assets.length === 1 ? copy.fleetConsole.assetsOne : copy.fleetConsole.assetsOther, { count: assets.length }),
+  strings.fillPlaceholders(holdings.length === 1 ? copy.fleetConsole.holdingsOne : copy.fleetConsole.holdingsOther, { count: holdings.length }),
+].join(' · ')
+const adrCases = adrManifest.fireproofContainmentCasesRequired
+const adrSummary = strings.fillPlaceholders(adrCases === 1 ? copy.fleetConsole.adrSummaryOne : copy.fleetConsole.adrSummaryOther, {
+  approved: adrManifest.approvedPacks,
+  total: adrManifest.totalPacks,
+  cases: adrCases,
+})
+// The third line of the manifest checklist (app/Support/fleet/battery-lifecycle.ts),
+// in this page's language: the case count while a damaged pack is blocked (that
+// warning is prepended), otherwise the ADR Special Provision 188 line.
+const adrNote = adrManifest.blockedDamagedPacks.length > 0
+  ? strings.fillPlaceholders(adrCases === 1 ? copy.fleetConsole.adrPackCasesOne : copy.fleetConsole.adrPackCasesOther, { count: adrCases })
+  : adrManifest.exceedsSp188CellLimit
+    ? copy.fleetConsole.adrSp188Exceeds
+    : copy.fleetConsole.adrSp188Exempt
+const agriPvSelf = strings.fillPlaceholders(copy.fleetConsole.selfConsumption, { pct: agriPvSnap.selfConsumptionPct })
+const noiseNote = noiseSnap.permitted ? copy.fleetConsole.noiseCleared : copy.fleetConsole.noiseQuietHold
+const rtkError = strings.fillPlaceholders(copy.fleetConsole.rtkError, { error: rtkSnap.estimatedHorizontalErrorCm, max: rtkSnap.maxAllowedErrorCm })
+const autoSteerState = rtkSnap.autoSteerCleared ? copy.fleetConsole.autoSteerCleared : copy.fleetConsole.autoSteerLocked
+const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pct: ballastSnap.currentFrontSharePct })
 </script>
 
 @layout('layouts/site')
@@ -171,19 +198,19 @@ const billing = farmer
       <div class="console-body">
         <header class="flex flex-wrap gap-4 items-start justify-between console-head">
           <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Fleet, Maintenance &amp; Multi-Farm Operations</h1>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:fleetConsole.title}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
-              {{ assets.length }} fleet asset(s) · {{ holdings.length }} holding(s) managed
+              {{ fleetLede }}
             </p>
           </div>
           @if (primaryFarmId > 0)
             <div class="flex flex-wrap gap-2">
-              <a href="/api/fleet/summary?farm={{ primaryFarmId }}&amp;format=csv" data-stx-no-router download class="flight-submit">Export billing CSV</a>
-              <a href="/api/calendar/holding.ics?farm={{ primaryFarmId }}" data-stx-no-router download class="capability-button">Download .ics calendar</a>
+              <a href="/api/fleet/summary?farm={{ primaryFarmId }}&amp;format=csv" data-stx-no-router download class="flight-submit">{t:fleetConsole.exportBillingCsv}</a>
+              <a href="/api/calendar/holding.ics?farm={{ primaryFarmId }}" data-stx-no-router download class="capability-button">{t:fleetConsole.downloadIcs}</a>
             </div>
           @else
             <div class="flex flex-wrap gap-2">
-              <a href="/dashboard" class="flight-submit">Create a holding first</a>
+              <a href="/dashboard" class="flight-submit">{t:fleetConsole.createHoldingFirst}</a>
             </div>
           @endif
         </header>
@@ -197,21 +224,21 @@ const billing = farmer
 
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Airframe, Battery &amp; OFR-1 Airworthiness Logbook</h2>
+            <h2 class="console-panel-title">{t:fleetConsole.logbookTitle}</h2>
             @if (dbDrones.length === 0)
-              <span class="chip">Reference baseline (no registered drones)</span>
+              <span class="chip">{t:fleetConsole.referenceBaseline}</span>
             @endif
           </div>
           <div class="console-table-wrap">
             <table class="console-table">
               <thead>
                 <tr>
-                  <th scope="col">Serial</th>
-                  <th scope="col">Asset</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Hours</th>
-                  <th scope="col">Inspection</th>
-                  <th scope="col">Battery cycles</th>
+                  <th scope="col">{t:fleetConsole.colSerial}</th>
+                  <th scope="col">{t:fleetConsole.colAsset}</th>
+                  <th scope="col">{t:dashboard.statusLabel}</th>
+                  <th scope="col">{t:fleetConsole.colHours}</th>
+                  <th scope="col">{t:fleetConsole.colInspection}</th>
+                  <th scope="col">{t:fleetConsole.colBatteryCycles}</th>
                 </tr>
               </thead>
               <tbody>
@@ -232,18 +259,18 @@ const billing = farmer
 
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Cooperative &amp; Contractor Multi-Farm Billing</h2>
+            <h2 class="console-panel-title">{t:fleetConsole.billingTitle}</h2>
           </div>
           @if (billing.length > 0)
             <div class="console-table-wrap">
               <table class="console-table">
                 <thead>
                   <tr>
-                    <th scope="col">Holding</th>
-                    <th scope="col">Flights completed</th>
-                    <th scope="col">Billable hectares</th>
-                    <th scope="col">Rate</th>
-                    <th scope="col">Estimated total</th>
+                    <th scope="col">{t:fleetConsole.colHolding}</th>
+                    <th scope="col">{t:fleetConsole.colFlightsCompleted}</th>
+                    <th scope="col">{t:fleetConsole.colBillableHectares}</th>
+                    <th scope="col">{t:fleetConsole.colRate}</th>
+                    <th scope="col">{t:fleetConsole.colEstimatedTotal}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -260,13 +287,13 @@ const billing = farmer
               </table>
             </div>
           @else
-            <p class="p-4 text-[0.9rem] text-[var(--text-2)]">No holdings linked to this account yet.</p>
+            <p class="p-4 text-[0.9rem] text-[var(--text-2)]">{t:fleetConsole.noHoldings}</p>
           @endif
         </section>
 
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">EASA AMC1 UAS.SPEC.050 Black-Box Telemetry Logbook</h2>
+            <h2 class="console-panel-title">{t:fleetConsole.blackboxTitle}</h2>
             <span class="console-panel-meta">{{ blackboxLogs.length }}</span>
           </div>
           @if (blackboxLogs.length > 0)
@@ -274,11 +301,11 @@ const billing = farmer
               <table class="console-table">
                 <thead>
                   <tr>
-                    <th scope="col">Log ID</th>
-                    <th scope="col">Asset</th>
-                    <th scope="col">Cell sag / Motor delta</th>
-                    <th scope="col">Vibration / RTK loss</th>
-                    <th scope="col">Verdict</th>
+                    <th scope="col">{t:fleetConsole.colLogId}</th>
+                    <th scope="col">{t:fleetConsole.colAsset}</th>
+                    <th scope="col">{t:fleetConsole.colCellSagMotor}</th>
+                    <th scope="col">{t:fleetConsole.colVibrationRtk}</th>
+                    <th scope="col">{t:fleetConsole.colVerdict}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -288,58 +315,58 @@ const billing = farmer
                       <td>{{ logItem.assetSerial }} ({{ logItem.missionPurpose }})</td>
                       <td class="telemetry">{{ logItem.maxCellVoltageSagV }} V / {{ logItem.maxMotorTempDeltaC }} °C</td>
                       <td class="telemetry">{{ logItem.rmsVibrationMs2 }} m/s² / {{ logItem.rtkFixLossPercent }}%</td>
-                      <td class="telemetry">@if (logItem.groundingRequired) GROUNDED @else AIRWORTHY @endif</td>
+                      <td class="telemetry">@if (logItem.groundingRequired) {t:fleetConsole.verdictGrounded} @else {t:fleetConsole.verdictAirworthy} @endif</td>
                     </tr>
                   @endforeach
                 </tbody>
               </table>
             </div>
           @else
-            <p class="p-4 text-[0.86rem] text-[var(--text-3)]">No black-box summaries ingested yet. Post telemetry via POST /api/fleet/blackbox with an edge:ingest API key.</p>
+            <p class="p-4 text-[0.86rem] text-[var(--text-3)]">{t:fleetConsole.noBlackbox}</p>
           @endif
         </section>
 
         <div class="grid gap-4 md:grid-cols-2 mt-4">
           <section class="p-4 console-panel">
             <div class="console-panel-head">
-              <h2 class="console-panel-title">LiPo Battery SoH &amp; ADR UN3481 Transport</h2>
+              <h2 class="console-panel-title">{t:fleetConsole.batteryTitle}</h2>
               <span class="console-panel-meta">{{ adrManifest.totalEnergyWh }} Wh</span>
             </div>
             <p class="mt-2 text-[0.82rem] text-[var(--text-2)]">
-              {{ adrManifest.approvedPacks }}/{{ adrManifest.totalPacks }} packs cleared for road transport · {{ adrManifest.fireproofContainmentCasesRequired }} fireproof case(s) required.
+              {{ adrSummary }}
             </p>
-            <p class="mt-1 text-[0.78rem] text-[var(--text-3)]">{{ adrManifest.checklist[2] }}</p>
+            <p class="mt-1 text-[0.78rem] text-[var(--text-3)]">{{ adrNote }}</p>
           </section>
 
           <section class="p-4 console-panel">
             <div class="console-panel-head">
-              <h2 class="console-panel-title">Maschinenring Contractor Tickets</h2>
+              <h2 class="console-panel-title">{t:fleetConsole.ticketsTitle}</h2>
               <span class="console-panel-meta">{{ contractorTickets.length }}</span>
             </div>
             @if (primaryFarmId > 0)
               <form method="POST" action="/api/fleet/contractor-tickets" class="grid gap-2 items-end sm:grid-cols-2 mt-3 pb-3 border-[var(--line-soft)] border-b">
                 <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                 <label class="grid gap-1 text-[0.78rem]">
-                  <span>Contractor</span>
+                  <span>{t:fleetConsole.labelContractor}</span>
                   <input type="text" name="contractor_name" required placeholder="MR Bayern Nord" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
-                  <span>Field</span>
+                  <span>{t:dashboard.field}</span>
                   <input type="text" name="field_name" value="{{ holdingFields[0]?.name || '' }}" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
-                  <span>Task</span>
+                  <span>{t:fleetConsole.labelTask}</span>
                   <select name="task_kind" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                    <option value="spot_spraying">Spot spraying</option>
-                    <option value="slurry_spreading">Slurry spreading</option>
-                    <option value="fertilizing">Fertilizing</option>
-                    <option value="harvesting">Harvesting</option>
-                    <option value="drone_scouting">Drone scouting</option>
+                    <option value="spot_spraying">{t:fleetConsole.taskSpotSpraying}</option>
+                    <option value="slurry_spreading">{t:fleetConsole.taskSlurrySpreading}</option>
+                    <option value="fertilizing">{t:fleetConsole.taskFertilizing}</option>
+                    <option value="harvesting">{t:fleetConsole.taskHarvesting}</option>
+                    <option value="drone_scouting">{t:fleetConsole.taskDroneScouting}</option>
                   </select>
                 </label>
                 <div class="grid gap-2 grid-cols-2">
                   <label class="grid gap-1 min-w-0 text-[0.78rem]">
-                    <span>Hectares</span>
+                    <span>{t:dashboard.hectares}</span>
                     <input type="number" inputmode="decimal" step="0.5" min="0.5" name="planned_hectares" value="24" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                   </label>
                   <label class="grid gap-1 min-w-0 text-[0.78rem]">
@@ -347,7 +374,7 @@ const billing = farmer
                     <input type="number" inputmode="numeric" step="1" min="1" name="rate_eur_per_ha" value="28" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                   </label>
                 </div>
-                <button type="submit" class="sm:col-span-2 w-fit flight-submit">Dispatch contractor ticket</button>
+                <button type="submit" class="sm:col-span-2 w-fit flight-submit">{t:fleetConsole.dispatchTicket}</button>
               </form>
             @endif
             @if (contractorTickets.length > 0)
@@ -362,18 +389,18 @@ const billing = farmer
                           <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                           <input type="hidden" name="ticket_id" value="{{ tk.ticketId }}">
                           <label class="grid gap-1 text-[0.76rem]">
-                            <span class="flight-label">Measured ha</span>
+                            <span class="flight-label">{t:fleetConsole.measuredHa}</span>
                             <input type="number" inputmode="decimal" name="actual_hectares" min="0" step="any" required class="flight-input">
                           </label>
                           <label class="grid gap-1 text-[0.76rem]">
                             <span class="flight-label">Geofence</span>
-                            <select name="geofence_verified" required class="flight-input"><option value="">Select</option><option value="yes">Verified</option><option value="no">Failed</option></select>
+                            <select name="geofence_verified" required class="flight-input"><option value="">{t:fleetConsole.select}</option><option value="yes">{t:fleetConsole.verified}</option><option value="no">{t:fleetConsole.failed}</option></select>
                           </label>
                           <label class="grid gap-1 text-[0.76rem]">
                             <span class="flight-label">Wind</span>
-                            <select name="wind_compliant" required class="flight-input"><option value="">Select</option><option value="yes">Compliant</option><option value="no">Failed</option></select>
+                            <select name="wind_compliant" required class="flight-input"><option value="">{t:fleetConsole.select}</option><option value="yes">{t:fleetConsole.compliant}</option><option value="no">{t:fleetConsole.failed}</option></select>
                           </label>
-                          <button type="submit" class="capability-button">Record outcome</button>
+                          <button type="submit" class="capability-button">{t:fleetConsole.recordOutcome}</button>
                         </form>
                       @endif
                     </div>
@@ -381,35 +408,35 @@ const billing = farmer
                 @endforeach
               </ul>
             @else
-              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">No contractor proof-of-work tickets yet. Dispatch one above.</p>
+              <p class="mt-2 text-[0.82rem] text-[var(--text-3)]">{t:fleetConsole.noTickets}</p>
             @endif
           </section>
         </div>
 
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Agri-PV Microgrid, TA Laerm Noise, RTK-GNSS &amp; Axle Ballast Posture</h2>
+            <h2 class="console-panel-title">{t:fleetConsole.energyTitle}</h2>
             <span class="console-panel-meta">{t:enums.rtkStatus.{{ rtkSnap.status }}}</span>
           </div>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">DIN SPEC 91434 Agri-PV</p>
-              <p class="mt-1 font-semibold telemetry">{{ agriPvSnap.dispatchAction }} · {{ agriPvSnap.selfConsumptionPct }}% self</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Net grid: {{ agriPvSnap.netGridKw }} kW</p>
+              <p class="mt-1 font-semibold telemetry">{t:enums.agriPvDispatch.{{ agriPvSnap.dispatchAction }}} · {{ agriPvSelf }}</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:fleetConsole.netGrid}: {{ agriPvSnap.netGridKw }} kW</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">TA Laerm Acoustic Budget</p>
+              <p class="text-[var(--text-3)]">{t:fleetConsole.noiseTitle}</p>
               <p class="mt-1 font-semibold telemetry">{{ noiseSnap.receivedDbA }} dB(A) / {{ noiseSnap.limitDbA }} dB(A)</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ noiseSnap.permitted ? 'Flight noise cleared' : 'Quiet-hour hold' }}</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ noiseNote }}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">RTK-GNSS / SAPOS Precision</p>
-              <p class="mt-1 font-semibold telemetry">{{ rtkSnap.estimatedHorizontalErrorCm }} cm (max {{ rtkSnap.maxAllowedErrorCm }} cm)</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Auto-steer: {{ rtkSnap.autoSteerCleared ? 'Cleared' : 'Locked' }}</p>
+              <p class="text-[var(--text-3)]">{t:fleetConsole.rtkTitle}</p>
+              <p class="mt-1 font-semibold telemetry">{{ rtkError }}</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:fleetConsole.autoSteer}: {{ autoSteerState }}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">4WD Tractor Axle Ballast</p>
-              <p class="mt-1 font-semibold telemetry">{{ ballastSnap.currentFrontSharePct }}% front · {{ ballastSnap.kgPerKw }} kg/kW</p>
+              <p class="text-[var(--text-3)]">{t:fleetConsole.ballastTitle}</p>
+              <p class="mt-1 font-semibold telemetry">{{ ballastFront }} · {{ ballastSnap.kgPerKw }} kg/kW</p>
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:dashboard.statusLabel}: {t:enums.ballastStatus.{{ ballastSnap.status }}}</p>
             </div>
           </div>

@@ -77,6 +77,7 @@ const DOMAINS: Record<string, () => string[]> = {
   sloAlertState: () => sourceUnion('app/Support/security/slo-quota.ts', 'alertState: '),
   surveyStatus: () => modelEnum(SurveyEvidence, 'status'),
   healthFlagKind: () => sourceUnion('app/Support/herding/welfare-report.ts', 'kind: '),
+  agriPvDispatch: () => sourceUnion('app/Support/fleet/microgrid-agripv.ts', 'dispatchAction: '),
 }
 
 const LOCALES = ['en', 'de', 'nl'] as const
