@@ -9,6 +9,11 @@ const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
 assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
 mail.fake()
+
+// The contact form offers the catalog's use cases as segments, and the action
+// refuses any other value, so the catalog is synced first.
+const synced = Bun.spawnSync([process.execPath, '--no-install', '--no-env-file', 'node_modules/@stacksjs/buddy/dist/cli.js', 'catalog:sync'], { env: process.env, stdout: 'pipe', stderr: 'pipe' })
+assert.equal(synced.exitCode, 0, (synced.stdout.toString() + synced.stderr.toString()).slice(-2000))
 await injectGlobalAutoImports()
 
 const sent: { to: string[], replyTo: unknown, subject: string, text: string, html: string }[] = []
@@ -27,7 +32,7 @@ async function book(body: Record<string, string>): Promise<Response> {
   return response
 }
 
-const booked = await book({ name: 'Anna Bauer', email: 'Anna.Bauer@Example.de', farm_name: 'Hof <Bauer>', segment: 'arable', hectares: '120', message: 'Rapeseed, 3 blocks.' })
+const booked = await book({ name: 'Anna Bauer', email: 'Anna.Bauer@Example.de', farm_name: 'Hof <Bauer>', segment: 'winter-wheat', hectares: '120', message: 'Rapeseed, 3 blocks.' })
 assert.equal(booked.status, 201)
 for (let i = 0; i < 50 && sent.length === 0; i++)
   await Bun.sleep(20)
@@ -39,6 +44,7 @@ assert.deepEqual(notice.to, [team])
 assert.equal(JSON.stringify(notice.replyTo).includes('anna.bauer@example.de'), true, 'replying reaches the farmer')
 assert.equal(notice.subject, 'Visit booked: Anna Bauer (Hof <Bauer>)')
 assert.match(notice.text, /Hectares: 120/)
+assert.match(notice.text, /Segment: winter-wheat/)
 assert.match(notice.html, /Hof &lt;Bauer&gt;/, 'visitor input is escaped in the HTML part')
 assert.doesNotMatch(notice.html, /<Bauer>/)
 
