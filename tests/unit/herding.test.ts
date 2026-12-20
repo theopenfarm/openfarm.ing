@@ -370,6 +370,24 @@ describe('the corridor planner', () => {
     expect(trace).toContain('herd-trace-badkey')
   })
 
+  it('names map obstacles, attractors and visitors in the reader\'s language', () => {
+    const titles = (slug: string, locale: 'en' | 'de' | 'nl') => {
+      const world = scenario(slug)!
+      const svg = renderHerdMap([createSim(world)], world, { title: 'Map', locale })
+      return [...svg.matchAll(/<title>([^<]*)<\/title>/g)].map(match => match[1])
+    }
+
+    const powerline = titles('powerline-canopy', 'de')
+    expect(powerline.some(title => title?.startsWith('Stromleitung (') && title.endsWith(' m über Grund)'))).toBe(true)
+    expect(powerline.join(' ')).not.toMatch(/powerline|no_fly|AGL/)
+
+    // Visitors are drawn only while they are on screen, so the scenario's
+    // first frame still names the one it schedules.
+    expect(titles('human-and-dog', 'nl')).toContain('Persoon aanwezig')
+    expect(titles('human-and-dog', 'en')).toContain('Person present')
+    expect(titles('breakaway-sprinters', 'de')).toContain('Futterstelle')
+  })
+
   it('widens the corridor for a bigger mob, but sub-linearly', () => {
     const small = planCorridor({ fromBlock: west, toBlock: east, gate: { x: 0.5, y: 0.5 }, metresPerUnit: METRES_PER_UNIT, head: 40 })
     const large = planCorridor({ fromBlock: west, toBlock: east, gate: { x: 0.5, y: 0.5 }, metresPerUnit: METRES_PER_UNIT, head: 160 })

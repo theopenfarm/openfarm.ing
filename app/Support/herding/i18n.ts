@@ -5,11 +5,16 @@
  */
 
 import type { LivestockSpecies, PressureProfile } from './envelope'
+import type { AirspaceObstacle, ObstacleTrack, PastureAttractor } from './pilot'
 import type { FlightLogEntry } from './recorder'
 import type { AnimalFormation } from './sim'
 import type { HealthFlag } from './welfare-report'
 
 export type HerdingLocale = 'en' | 'de' | 'nl'
+
+type AirspaceObstacleKind = AirspaceObstacle['kind']
+type PastureAttractorKind = PastureAttractor['kind']
+type VisitorKind = ObstacleTrack['kind']
 
 export function normalizeHerdingLocale(raw: unknown): HerdingLocale {
   const s = String(raw ?? '').trim().toLowerCase()
@@ -664,6 +669,11 @@ export function localizedMapStrings(locale: HerdingLocale): {
   vis: string
   wind: string
   present: string
+  /** Height above ground, after a number of metres. */
+  agl: string
+  airspace: Record<AirspaceObstacleKind, string>
+  attractor: Record<PastureAttractorKind, string>
+  visitor: Record<VisitorKind, string>
 } {
   if (locale === 'de') {
     return {
@@ -677,6 +687,10 @@ export function localizedMapStrings(locale: HerdingLocale): {
       vis: 'SICHT',
       wind: 'WIND',
       present: 'anwesend',
+      agl: 'über Grund',
+      airspace: { tree: 'Baumkrone', powerline: 'Stromleitung', building: 'Gebäude', no_fly: 'Flugverbotszone' },
+      attractor: { water: 'Tränke', shade: 'Schattenbaum', feed: 'Futterstelle' },
+      visitor: { human: 'Person', dog: 'Hund', vehicle: 'Fahrzeug', wildlife: 'Wildtier', fawn: 'Rehkitz' },
     }
   }
   if (locale === 'nl') {
@@ -691,6 +705,10 @@ export function localizedMapStrings(locale: HerdingLocale): {
       vis: 'ZICHT',
       wind: 'WIND',
       present: 'aanwezig',
+      agl: 'boven grond',
+      airspace: { tree: 'Boomkruin', powerline: 'Hoogspanningslijn', building: 'Gebouw', no_fly: 'Verboden vlieggebied' },
+      attractor: { water: 'Drinkbak', shade: 'Schaduwboom', feed: 'Voerplaats' },
+      visitor: { human: 'Persoon', dog: 'Hond', vehicle: 'Voertuig', wildlife: 'Wild dier', fawn: 'Reekalf' },
     }
   }
   return {
@@ -704,6 +722,10 @@ export function localizedMapStrings(locale: HerdingLocale): {
     vis: 'VIS',
     wind: 'WIND',
     present: 'present',
+    agl: 'above ground',
+    airspace: { tree: 'Tree canopy', powerline: 'Power line', building: 'Building', no_fly: 'No-fly zone' },
+    attractor: { water: 'Water trough', shade: 'Shade tree', feed: 'Feeder' },
+    visitor: { human: 'Person', dog: 'Dog', vehicle: 'Vehicle', wildlife: 'Wildlife', fawn: 'Fawn' },
   }
 }
 

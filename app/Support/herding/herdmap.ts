@@ -222,7 +222,7 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   for (const obs of world.airspaceObstacles ?? []) {
     parts.push(
       `<path class="herd-airspace herd-airspace-${safeId(obs.kind, 'obs')}" d="${ringPath(obs.ring)}">`,
-      `<title>${esc(`${obs.kind} (${obs.maxHeightM} m AGL)`)}</title>`,
+      `<title>${esc(`${mapStrings.airspace[obs.kind]} (${obs.maxHeightM} m ${mapStrings.agl})`)}</title>`,
       '</path>',
     )
   }
@@ -231,7 +231,7 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   for (const attractor of world.attractors ?? []) {
     parts.push(
       `<circle class="herd-attractor" cx="${n(attractor.position.x)}" cy="${n(attractor.position.y)}" r="0.011">`,
-      `<title>${esc(attractor.kind)}</title>`,
+      `<title>${esc(mapStrings.attractor[attractor.kind])}</title>`,
       '</circle>',
     )
   }
@@ -261,7 +261,7 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     const opacities = animFrames.map(f => (f.tick >= hv.startTick && f.tick <= hv.endTick ? 1 : 0))
     parts.push(
       `<circle class="herd-human" cx="${n(hv.position.x)}" cy="${n(hv.position.y)}" r="0.013" opacity="${opacities[0]}">`,
-      `<title>${esc(`${hv.kind} ${mapStrings.present}`)}</title>`,
+      `<title>${esc(`${mapStrings.visitor[hv.kind]} ${mapStrings.present}`)}</title>`,
       track('opacity', opacities, durationSeconds),
       '</circle>',
     )
