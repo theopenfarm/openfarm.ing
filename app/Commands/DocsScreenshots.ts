@@ -8,7 +8,13 @@ import { log } from '@stacksjs/cli'
 import { ExitCode } from '@stacksjs/types'
 
 /**
- * `buddy docs:screenshots` - photograph the running site for the documentation.
+ * `buddy docs:shots` - photograph the running site for the documentation.
+ *
+ * Not `docs:screenshots`: that name belongs to the framework's config-driven
+ * capture, which writes PNG into a folder per screen, and buddy runs its
+ * built-in over an app command of the same name. These pictures are WebP
+ * frames chosen and framed by hand for the guide, so they keep their own
+ * command.
  *
  * The docs describe an interface, and prose alone makes a reader guess at what
  * they will actually see. These are the pictures, and they are captured rather
@@ -24,7 +30,7 @@ import { ExitCode } from '@stacksjs/types'
  * dashboard shots contain whatever that account can see.
  *
  *   buddy serve --port 3311            # in one terminal, with the API running
- *   DOCS_SCREENSHOT_PASSWORD='…' buddy docs:screenshots --email demo@openfarm.ing
+ *   DOCS_SCREENSHOT_PASSWORD='…' buddy docs:shots --email demo@openfarm.ing
  *
  * The password is read from the environment, not a flag, so it stays out of
  * the process list and the shell history.
@@ -101,14 +107,14 @@ interface Options {
 
 export default function (cli: CLI) {
   cli
-    .command('docs:screenshots', 'Photograph the running site for the documentation')
+    .command('docs:shots', 'Photograph the running site for the documentation')
     .option('--base <url>', 'Where the site is serving', { default: 'http://localhost:3311' })
     .option('--out <dir>', 'Where the images land', { default: 'docs/public/screenshots' })
     .option('--email <address>', 'Account for the signed-in pages', { default: 'demo@openfarm.ing' })
     .option('--chrome <path>', 'Chrome binary, when it is not where it usually is')
     .option('--width <px>', 'Viewport width', { default: 1280 })
     .option('--height <px>', 'Viewport height', { default: 800 })
-    .example('DOCS_SCREENSHOT_PASSWORD="…" buddy docs:screenshots')
+    .example('DOCS_SCREENSHOT_PASSWORD="…" buddy docs:shots')
     .action(async (options?: Options) => {
       try {
         const { written, skipped } = await capture(options ?? {})

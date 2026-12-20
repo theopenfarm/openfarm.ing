@@ -5,7 +5,7 @@ not evidence of customer flights. See [implementation status](/features/#impleme
 for current software and the remaining operation gates.
 
 What the product actually looks like. Every image on this page is captured
-from the running application by `buddy docs:screenshots`, not drawn, so it
+from the running application by `buddy docs:shots`, not drawn, so it
 shows the real interface with real records behind it.
 
 The public pages render the demonstration field. The console pages render a
@@ -232,7 +232,7 @@ the worked example until their own first flight lands.
 ```
 
 ```bash
-DOCS_SCREENSHOT_PASSWORD='…' ./buddy docs:screenshots --email demo@openfarm.ing
+DOCS_SCREENSHOT_PASSWORD='…' ./buddy docs:shots --email demo@openfarm.ing
 ```
 
 `app/Commands/DocsScreenshots.ts` drives headless Chrome over the DevTools

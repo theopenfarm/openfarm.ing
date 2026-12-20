@@ -308,10 +308,10 @@ Verifies a retained synthetic survey collection with the digest-pinned Drone
 worker and imports its receipt and original files privately for an owned field
 revision.
 
-## docs:screenshots
+## docs:shots
 
 ```bash
-DOCS_SCREENSHOT_PASSWORD='...' ./buddy docs:screenshots --base http://localhost:3311 --email demo@openfarm.ing
+DOCS_SCREENSHOT_PASSWORD='...' ./buddy docs:shots --base http://localhost:3311 --email demo@openfarm.ing
 ```
 
 Captures 2x WebP documentation screenshots into `docs/public/screenshots/` using
@@ -321,6 +321,11 @@ stays out of the process list and shell history, and without it those pages
 are skipped. A page that does not finish loading within six seconds is not
 photographed, and any shot that could not be taken makes the command exit
 non-zero once the rest are written.
+
+`buddy docs:screenshots` is a different command: the framework's capture of
+every view, driven by `config/screenshots.ts`. This app does not use it, and
+buddy runs a built-in in preference to an app command of the same name, which
+is why this one has a name of its own.
 
 ## The usual sequence on a fresh machine
 
