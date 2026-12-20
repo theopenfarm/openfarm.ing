@@ -148,7 +148,5 @@ storage/framework/core/defaults/app/
 # Local TypeScript incremental state
 *.tsbuildinfo
 
-# Model-generated operational evidence and capability scope migrations
-!database/migrations/000000017[234589]-*.sql
-!database/migrations/0000000180-*.sql
-!database/migrations/0000000181-*.sql
+# Every migration is part of the schema, whatever a global `*.sql` ignore says.
+!database/migrations/*.sql
