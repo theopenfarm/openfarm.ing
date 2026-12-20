@@ -220,6 +220,21 @@ describe('translations', () => {
         'useCases.cooperatives.season.0.window',
         // International table header cognate spelled identically in EN, DE, and NL.
         'herdingPlayground.colStatus',
+        'dashboard.statusLabel',
+        // Status labels that are the same word: German "Standard", "Online"
+        // and "Offline" in both languages, Dutch "Open" and "Drone".
+        'enums.pressureProfile.standard',
+        'enums.certificateTier.standard',
+        'enums.sensorStatus.online',
+        'enums.sensorStatus.offline',
+        'enums.incidentStatus.open',
+        'enums.verificationPlatform.drone',
+        // Dutch spells "budget", "score" and "platform" as English does.
+        'dashboard.sloBudget',
+        'dashboard.scoreLabel',
+        'securityConsole.platformLabel',
+        // A product name, not a word.
+        'enums.edgeDeviceClass.dock_v2',
       ])
       const readKey = (root: Record<string, unknown>, path: string): unknown => {
         let cur: unknown = root
