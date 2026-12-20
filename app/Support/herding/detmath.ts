@@ -2,22 +2,25 @@
  * Platform-independent elementary functions for the herding simulation.
  *
  * Bun's JavaScriptCore takes Math.sin, cos, tan, acos, atan2, exp, log, log10,
- * hypot and pow from the operating system's maths library, and glibc and
- * macOS round some results differently in the last bit. The simulation is
- * chaotic enough that one bit grows into a different trajectory, so the same
- * scenario scored differently on Linux and macOS.
+ * hypot and non-integer pow from the operating system's maths library, and
+ * glibc and macOS round some results differently in the last bit. The
+ * simulation is chaotic enough that one bit grows into a different trajectory,
+ * so the same scenario scored differently on Linux and macOS.
  *
  * Everything here is built only from operations IEEE 754 defines exactly
  * (+, -, *, /, Math.sqrt, Math.floor, Math.round, Math.abs) and from reading or
- * writing a double's bits, so every platform computes the same result. The
- * algorithms and coefficients are those of fdlibm (Sun Microsystems, 1993),
- * the reference libm also behind V8 and Java's StrictMath. Measured against
- * 70- and 80-digit references: sin, cos, tan, atan, atan2, exp and log within
- * one unit in the last place, acos, log10 and hypot within two, pow within one
- * while |exponent * ln(base)| <= 100 and two up to the overflow limit, and
- * integer powers correctly rounded in every sampled case. (macOS's own tan is three
- * ulps out near -839.58, and Bun's Math.pow multiplies integer powers out and
- * drifts by a hundred ulps at x^233, so neither platform is the reference.)
+ * writing a double's bits, so every platform computes the same result.
+ *
+ * The functions are correctly rounded: each is evaluated in double-double
+ * arithmetic (about 106 bits) and rounded once, so it returns the double
+ * nearest the true value, the one answer that does not depend on whose
+ * algorithm computed it. fdlibm (Sun Microsystems, 1993) supplies the first
+ * guess that log and atan refine. hypot alone is the plain square root of the
+ * summed squares, within two ulps, which is how close the system libraries
+ * themselves keep it. Integer powers are multiplied out in double-double and
+ * rounded once too. (Neither platform is the reference: macOS's own sin, tan
+ * and acos are one ulp out on a few per cent of inputs, and Bun's Math.pow
+ * multiplies integer powers out in plain doubles, a hundred ulps out at x^233.)
  */
 
 const view = new DataView(new ArrayBuffer(8))
@@ -54,6 +57,154 @@ function scale(x: number, k: number): number {
   return result * twoPow(n)
 }
 
+function exponentOf(x: number): number {
+  return (highWord(x) >>> 20) & 0x7FF
+}
+
+// Double-double arithmetic (Dekker 1971, Knuth's two-sum, Bailey's QD
+// library): a value hi + lo carries about 106 bits, and each operation below
+// is within a few units of 2^-104 relative. The simulation calls these
+// hundreds of thousands of times a run, so instead of allocating a pair per
+// result every operation leaves its result in the two registers H and L.
+
+let H = 0
+let L = 0
+
+/** H + L = a + b exactly. */
+function twoSum(a: number, b: number): void {
+  const s = a + b
+  const bb = s - a
+  L = (a - (s - bb)) + (b - bb)
+  H = s
+}
+
+/** H + L = a + b exactly, for |a| >= |b|. */
+function quickTwoSum(a: number, b: number): void {
+  const s = a + b
+  L = b - (s - a)
+  H = s
+}
+
+const SPLITTER = 134217729 // 2^27 + 1
+
+/** H + L = a * b exactly, for |a|, |b| < 2^996. */
+function twoProduct(a: number, b: number): void {
+  const p = a * b
+  let c = SPLITTER * a
+  const aHi = c - (c - a)
+  const aLo = a - aHi
+  c = SPLITTER * b
+  const bHi = c - (c - b)
+  const bLo = b - bHi
+  L = ((aHi * bHi - p) + aHi * bLo + aLo * bHi) + aLo * bLo
+  H = p
+}
+
+/** (ah + al) + (bh + bl). */
+function add(ah: number, al: number, bh: number, bl: number): void {
+  const s = ah + bh
+  let bb = s - ah
+  let e1 = (ah - (s - bb)) + (bh - bb)
+  const t = al + bl
+  bb = t - al
+  const e2 = (al - (t - bb)) + (bl - bb)
+  e1 += t
+  const u = s + e1
+  let e3 = e1 - (u - s)
+  e3 += e2
+  const v = u + e3
+  L = e3 - (v - u)
+  H = v
+}
+
+/** (ah + al) * (bh + bl). */
+function multiply(ah: number, al: number, bh: number, bl: number): void {
+  const p = ah * bh
+  let c = SPLITTER * ah
+  const aHi = c - (c - ah)
+  const aLo = ah - aHi
+  c = SPLITTER * bh
+  const bHi = c - (c - bh)
+  const bLo = bh - bHi
+  let e = ((aHi * bHi - p) + aHi * bLo + aLo * bHi) + aLo * bLo
+  e += ah * bl + al * bh
+  const s = p + e
+  L = e - (s - p)
+  H = s
+}
+
+/** (ah + al) * b. */
+function multiplyBy(ah: number, al: number, b: number): void {
+  const p = ah * b
+  let c = SPLITTER * ah
+  const aHi = c - (c - ah)
+  const aLo = ah - aHi
+  c = SPLITTER * b
+  const bHi = c - (c - b)
+  const bLo = b - bHi
+  let e = ((aHi * bHi - p) + aHi * bLo + aLo * bHi) + aLo * bLo
+  e += al * b
+  const s = p + e
+  L = e - (s - p)
+  H = s
+}
+
+/** (ah + al) / (bh + bl): three quotient digits, each from the remainder. */
+function divide(ah: number, al: number, bh: number, bl: number): void {
+  const q1 = ah / bh
+  multiplyBy(bh, bl, -q1)
+  add(ah, al, H, L)
+  const rh = H
+  const rl = L
+  const q2 = rh / bh
+  multiplyBy(bh, bl, -q2)
+  add(rh, rl, H, L)
+  const q3 = H / bh
+  quickTwoSum(q1, q2)
+  add(H, L, q3, 0)
+}
+
+/** The square root of a positive (ah + al): one Newton step from the double root. */
+function squareRoot(ah: number, al: number): void {
+  const q = Math.sqrt(ah)
+  twoProduct(q, q)
+  add(ah, al, -H, -L)
+  quickTwoSum(q, H / (2 * q))
+}
+
+// ln 2, ln 10, pi and pi/2 as pairs, and ln 2's next 53 bits (Bailey's QD constants).
+const LN2_HI = 6.931471805599452862e-01
+const LN2_LO = 2.319046813846299558e-17
+const LN2_TAIL = 5.707708438416212066e-34
+const PI_HI = 3.141592653589793116e+00
+const PI_LO = 1.224646799147353207e-16
+const PI_O_2_HI = 1.570796326794896558e+00
+const PI_O_2_LO = 6.123233995736766036e-17
+const INV_LN2 = 1.4426950408889634
+
+divide(1, 0, 2.302585092994045901e+00, -2.170756223382249351e-16)
+const INV_LN10_HI = H
+const INV_LN10_LO = L
+
+/** 1/n! as pairs, n = 0..31. */
+const INV_FACTORIAL_HI = new Float64Array(32)
+const INV_FACTORIAL_LO = new Float64Array(32)
+INV_FACTORIAL_HI[0] = 1
+for (let n = 1; n < 32; n++) {
+  divide(INV_FACTORIAL_HI[n - 1]!, INV_FACTORIAL_LO[n - 1]!, n, 0)
+  INV_FACTORIAL_HI[n] = H
+  INV_FACTORIAL_LO[n] = L
+}
+
+/** 1/(2n + 1) as pairs, n = 0..6: the atanh series. */
+const INV_ODD_HI = new Float64Array(7)
+const INV_ODD_LO = new Float64Array(7)
+for (let n = 0; n < 7; n++) {
+  divide(1, 0, 2 * n + 1, 0)
+  INV_ODD_HI[n] = H
+  INV_ODD_LO[n] = L
+}
+
 // Argument reduction by pi/2 (fdlibm __ieee754_rem_pio2, medium range).
 const INV_PIO2 = 6.36619772367581382433e-01
 const PIO2_1 = 1.57079632673412561417e+00
@@ -65,10 +216,6 @@ const PIO2_3T = 8.47842766036889956997e-32
 
 /** The largest |x| the medium-range reduction below keeps exact (2^20 * pi/2). */
 const REDUCIBLE = 1.6470993291652855e6
-
-function exponentOf(x: number): number {
-  return (highWord(x) >>> 20) & 0x7FF
-}
 
 /**
  * [quadrant, head, tail] with x = quadrant * pi/2 + head + tail: fdlibm's
@@ -105,33 +252,74 @@ function reducePio2(x: number): [number, number, number] {
   return [n, head, tail]
 }
 
-const S1 = -1.66666666666666324348e-01
-const S2 = 8.33333333332248946124e-03
-const S3 = -1.98412698298579493134e-04
-const S4 = 2.75573137070700676789e-06
-const S5 = -2.50507602534068634195e-08
-const S6 = 1.58969099521155010221e-10
+/** Taylor coefficients of sin r / r and cos r in r^2, to 2^-110 for |r| <= pi/4. */
+const SIN_TERMS = 15
+const COS_TERMS = 16
 
-function kernelSin(x: number, y: number): number {
-  const z = x * x
-  const v = z * x
-  const r = S2 + z * (S3 + z * (S4 + z * (S5 + z * S6)))
-  return x - ((z * (0.5 * y - v * r) - y) - v * S1)
-}
+// sinCos leaves sin x in SH + SL and cos x in CH + CL.
+let SH = 0
+let SL = 0
+let CH = 0
+let CL = 0
 
-const C1 = 4.16666666666666019037e-02
-const C2 = -1.38888888888741095749e-03
-const C3 = 2.48015872894767294178e-05
-const C4 = -2.75573143513906633035e-07
-const C5 = 2.08757232129817482790e-09
-const C6 = -1.13596475577881948265e-11
-
-function kernelCos(x: number, y: number): number {
-  const z = x * x
-  const r = z * (C1 + z * (C2 + z * (C3 + z * (C4 + z * (C5 + z * C6)))))
-  const hz = 0.5 * z
-  const w = 1 - hz
-  return w + (((1 - w) - hz) + (z * r - x * y))
+function sinCos(x: number): void {
+  const [n, head, tail] = reducePio2(x)
+  quickTwoSum(head, tail)
+  const rh = H
+  const rl = L
+  multiply(rh, rl, rh, rl)
+  const r2h = H
+  const r2l = L
+  // sin r = r (1 - r^2/3! + r^4/5! - ...), Horner in r^2.
+  let ph = INV_FACTORIAL_HI[2 * SIN_TERMS - 1]! * (SIN_TERMS % 2 ? 1 : -1)
+  let pl = INV_FACTORIAL_LO[2 * SIN_TERMS - 1]! * (SIN_TERMS % 2 ? 1 : -1)
+  for (let i = SIN_TERMS - 2; i >= 0; i--) {
+    const sign = i % 2 ? -1 : 1
+    multiply(ph, pl, r2h, r2l)
+    add(H, L, sign * INV_FACTORIAL_HI[2 * i + 1]!, sign * INV_FACTORIAL_LO[2 * i + 1]!)
+    ph = H
+    pl = L
+  }
+  multiply(ph, pl, rh, rl)
+  const sh = H
+  const sl = L
+  // cos r = 1 - r^2/2! + r^4/4! - ...
+  ph = INV_FACTORIAL_HI[2 * COS_TERMS - 2]! * (COS_TERMS % 2 ? 1 : -1)
+  pl = INV_FACTORIAL_LO[2 * COS_TERMS - 2]! * (COS_TERMS % 2 ? 1 : -1)
+  for (let i = COS_TERMS - 2; i >= 0; i--) {
+    const sign = i % 2 ? -1 : 1
+    multiply(ph, pl, r2h, r2l)
+    add(H, L, sign * INV_FACTORIAL_HI[2 * i]!, sign * INV_FACTORIAL_LO[2 * i]!)
+    ph = H
+    pl = L
+  }
+  const ch = ph
+  const cl = pl
+  switch (((n % 4) + 4) % 4) {
+    case 0:
+      SH = sh
+      SL = sl
+      CH = ch
+      CL = cl
+      return
+    case 1:
+      SH = ch
+      SL = cl
+      CH = -sh
+      CL = -sl
+      return
+    case 2:
+      SH = -sh
+      SL = -sl
+      CH = -ch
+      CL = -cl
+      return
+    default:
+      SH = -ch
+      SL = -cl
+      CH = sh
+      CL = sl
+  }
 }
 
 export function sin(x: number): number {
@@ -139,87 +327,15 @@ export function sin(x: number): number {
     return Number.NaN
   if (x === 0)
     return x
-  const [n, a, b] = reducePio2(x)
-  switch (((n % 4) + 4) % 4) {
-    case 0: return kernelSin(a, b)
-    case 1: return kernelCos(a, b)
-    case 2: return -kernelSin(a, b)
-    default: return -kernelCos(a, b)
-  }
+  sinCos(x)
+  return SH + SL
 }
 
 export function cos(x: number): number {
   if (!Number.isFinite(x))
     return Number.NaN
-  const [n, a, b] = reducePio2(x)
-  switch (((n % 4) + 4) % 4) {
-    case 0: return kernelCos(a, b)
-    case 1: return -kernelSin(a, b)
-    case 2: return -kernelCos(a, b)
-    default: return kernelSin(a, b)
-  }
-}
-
-/** x with its low 32 bits cleared, exactly. */
-function clearLow(x: number): number {
-  view.setFloat64(0, x)
-  view.setUint32(4, 0)
-  return view.getFloat64(0)
-}
-
-// fdlibm k_tan.c
-const T = [
-  3.33333333333334091986e-01,
-  1.33333333333201242699e-01,
-  5.39682539762260521377e-02,
-  2.18694882948595424599e-02,
-  8.86323982359930005737e-03,
-  3.59207910759131235356e-03,
-  1.45620945432529025516e-03,
-  5.88041240820264096874e-04,
-  2.46463134818469906812e-04,
-  7.81794442939557092300e-05,
-  7.14072491382608190305e-05,
-  -1.85586374855275456654e-05,
-  2.59073051863633712884e-05,
-] as const
-const PIO4_HI = 7.85398163397448278999e-01
-const PIO4_LO = 3.06161699786838301793e-17
-
-/** tan(x + y) when odd is false, -1/tan(x + y) when it is true, for |x + y| <= pi/4. */
-function kernelTan(xIn: number, yIn: number, odd: boolean): number {
-  let x = xIn
-  let y = yIn
-  const negative = x < 0
-  const big = Math.abs(x) >= 0.6744
-  if (big) {
-    if (negative) {
-      x = -x
-      y = -y
-    }
-    x = (PIO4_HI - x) + (PIO4_LO - y)
-    y = 0
-  }
-  let z = x * x
-  let w = z * z
-  let r = T[1] + w * (T[3] + w * (T[5] + w * (T[7] + w * (T[9] + w * T[11]))))
-  let v = z * (T[2] + w * (T[4] + w * (T[6] + w * (T[8] + w * (T[10] + w * T[12])))))
-  const s = z * x
-  r = y + z * (s * (r + v) + y)
-  r += T[0] * s
-  w = x + r
-  if (big) {
-    v = odd ? -1 : 1
-    return (negative ? -1 : 1) * (v - 2 * (x - (w * w / (w + v) - r)))
-  }
-  if (!odd)
-    return w
-  // -1 / (x + r), with the quotient's error compensated.
-  z = clearLow(w)
-  v = r - (z - x)
-  const a = -1 / w
-  const t = clearLow(a)
-  return t + a * ((1 + t * z) + t * v)
+  sinCos(x)
+  return CH + CL
 }
 
 export function tan(x: number): number {
@@ -227,11 +343,12 @@ export function tan(x: number): number {
     return Number.NaN
   if (x === 0)
     return x
-  const [n, a, b] = reducePio2(x)
-  return kernelTan(a, b, n % 2 !== 0)
+  sinCos(x)
+  divide(SH, SL, CH, CL)
+  return H + L
 }
 
-// fdlibm s_atan.c
+// fdlibm s_atan.c: the first guess atanPair refines.
 const ATAN_HI = [4.63647609000806093515e-01, 7.85398163397448278999e-01, 9.82793723247329054082e-01, 1.57079632679489655800e+00]
 const ATAN_LO = [2.26987774529616870924e-17, 3.06161699786838301793e-17, 1.39033110312309984516e-17, 6.12323399573676603587e-17]
 const AT = [
@@ -248,7 +365,8 @@ const AT = [
   1.62858201153657823623e-02,
 ] as const
 
-export function atan(x: number): number {
+/** fdlibm's atan, within one ulp. */
+function atanGuess(x: number): number {
   if (Number.isNaN(x))
     return Number.NaN
   const negative = x < 0 || Object.is(x, -0)
@@ -291,10 +409,49 @@ export function atan(x: number): number {
   return negative ? -r : r
 }
 
-const PI = 3.1415926535897931160e+00
-const PI_LO = 1.2246467991473531772e-16
-const PI_O_2 = 1.5707963267948965580e+00
-const PI_O_4 = 7.8539816339744827900e-01
+/**
+ * atan(qh + ql), for |q| <= 1. From the guess y0 = atan(q) + d,
+ * atan(q) = y0 + atan((q cos y0 - sin y0) / (cos y0 + q sin y0)), and the
+ * argument of that atan is d's own size, about 2^-53, so it equals its atan
+ * to far below the pair's precision.
+ */
+function atanPair(qh: number, ql: number): void {
+  const y0 = atanGuess(qh)
+  sinCos(y0)
+  const sh = SH
+  const sl = SL
+  const ch = CH
+  const cl = CL
+  multiply(qh, ql, ch, cl)
+  add(H, L, -sh, -sl)
+  const nh = H
+  const nl = L
+  multiply(qh, ql, sh, sl)
+  add(ch, cl, H, L)
+  divide(nh, nl, H, L)
+  add(y0, 0, H, L)
+}
+
+export function atan(x: number): number {
+  if (Number.isNaN(x))
+    return Number.NaN
+  if (x === 0)
+    return x
+  if (Math.abs(x) <= 1) {
+    atanPair(x, 0)
+    return H + L
+  }
+  if (!Number.isFinite(x))
+    return x > 0 ? PI_O_2_HI : -PI_O_2_HI
+  // atan(x) = +-pi/2 - atan(1/x)
+  divide(1, 0, x, 0)
+  atanPair(H, L)
+  if (x > 0)
+    add(PI_O_2_HI, PI_O_2_LO, -H, -L)
+  else
+    add(-PI_O_2_HI, -PI_O_2_LO, -H, -L)
+  return H + L
+}
 
 /** atan2 with the special cases ECMAScript and C99 give it. */
 export function atan2(y: number, x: number): number {
@@ -304,20 +461,35 @@ export function atan2(y: number, x: number): number {
   const signed = (v: number) => (yNegative ? -v : v)
   const xNegative = x < 0 || Object.is(x, -0)
   if (y === 0)
-    return xNegative ? signed(PI) : y
+    return xNegative ? signed(PI_HI) : y
   if (x === 0)
-    return signed(PI_O_2)
+    return signed(PI_O_2_HI)
   if (!Number.isFinite(x)) {
-    if (!Number.isFinite(y))
-      return signed(xNegative ? 3 * PI_O_4 : PI_O_4)
-    return xNegative ? signed(PI) : signed(0)
+    if (!Number.isFinite(y)) {
+      multiplyBy(PI_HI, PI_LO, xNegative ? 0.75 : 0.25)
+      return signed(H + L)
+    }
+    return xNegative ? signed(PI_HI) : signed(0)
   }
   if (!Number.isFinite(y))
-    return signed(PI_O_2)
-  const z = atan(Math.abs(y / x))
-  if (!xNegative)
-    return signed(z)
-  return signed(PI - (z - PI_LO))
+    return signed(PI_O_2_HI)
+  // Scale both by one power of two so the pair arithmetic stays in range;
+  // the angle does not change.
+  const shift = 1023 - exponentOf(Math.max(Math.abs(y), Math.abs(x)))
+  const ay = scale(Math.abs(y), shift)
+  const ax = scale(Math.abs(x), shift)
+  if (ay <= ax) {
+    divide(ay, 0, ax, 0)
+    atanPair(H, L)
+  }
+  else {
+    divide(ax, 0, ay, 0)
+    atanPair(H, L)
+    add(PI_O_2_HI, PI_O_2_LO, -H, -L)
+  }
+  if (xNegative)
+    add(PI_HI, PI_LO, -H, -L)
+  return signed(H + L)
 }
 
 export function acos(x: number): number {
@@ -326,19 +498,130 @@ export function acos(x: number): number {
   if (x === 1)
     return 0
   if (x === -1)
-    return PI
-  return atan2(Math.sqrt((1 - x) * (1 + x)), x)
+    return PI_HI
+  // acos x = atan2(sqrt(1 - x^2), x), with 1 - x^2 exact as a pair.
+  twoProduct(x, x)
+  add(1, 0, -H, -L)
+  squareRoot(H, L)
+  const sideH = H
+  const sideL = L
+  const ax = Math.abs(x)
+  if (sideH >= ax) {
+    divide(ax, 0, sideH, sideL)
+    atanPair(H, L)
+    add(PI_O_2_HI, PI_O_2_LO, -H, -L)
+  }
+  else {
+    divide(sideH, sideL, ax, 0)
+    atanPair(H, L)
+  }
+  if (x < 0)
+    add(PI_HI, PI_LO, -H, -L)
+  return H + L
 }
 
-// fdlibm e_exp.c
-const LN2_HI = 6.93147180369123816490e-01
-const LN2_LO = 1.90821492927058770002e-10
-const INV_LN2 = 1.44269504088896338700e+00
-const P1 = 1.66666666666666019037e-01
-const P2 = -2.77777777770155933842e-03
-const P3 = 6.61375632143793436117e-05
-const P4 = -1.65339022054652515390e-06
-const P5 = 4.13813679705723846039e-08
+/**
+ * exp(xh + xl), the slow way that needs no table. With x = k ln 2 + r and
+ * |r| <= ln 2 / 2, exp(x) = 2^k exp(r) and exp(r) = (exp(r / 512))^512: a
+ * Taylor series to the tenth power gives expm1(r / 512) to 2^-116, and nine
+ * squarings, expm1(2u) = 2 expm1(u) + expm1(u)^2, cost nine of those bits.
+ * It only builds the table expPair reads.
+ */
+function expBySquaring(xh: number, xl: number): void {
+  const k = Math.round(xh * INV_LN2)
+  multiplyBy(LN2_HI, LN2_LO, k)
+  add(xh, xl, -H, -L)
+  add(H, L, -k * LN2_TAIL, 0)
+  const uh = H / 512
+  const ul = L / 512
+  let ph = INV_FACTORIAL_HI[10]!
+  let pl = INV_FACTORIAL_LO[10]!
+  for (let i = 9; i >= 1; i--) {
+    multiply(ph, pl, uh, ul)
+    add(H, L, INV_FACTORIAL_HI[i]!, INV_FACTORIAL_LO[i]!)
+    ph = H
+    pl = L
+  }
+  multiply(ph, pl, uh, ul)
+  let th = H
+  let tl = L
+  for (let i = 0; i < 9; i++) {
+    multiply(th, tl, th, tl)
+    add(2 * th, 2 * tl, H, L)
+    th = H
+    tl = L
+  }
+  add(1, 0, th, tl)
+  const mh = H
+  const ml = L
+  H = scale(mh, k)
+  L = scale(ml, k)
+}
+
+/** 2^(j/64) as pairs, j = 0..63. */
+const EXP_TABLE_HI = new Float64Array(64)
+const EXP_TABLE_LO = new Float64Array(64)
+for (let j = 0; j < 64; j++) {
+  // j/64 is exact, so j ln 2 / 64 keeps the pair's precision.
+  multiplyBy(LN2_HI, LN2_LO, j / 64)
+  add(H, L, LN2_TAIL * (j / 64), 0)
+  expBySquaring(H, L)
+  EXP_TABLE_HI[j] = H
+  EXP_TABLE_LO[j] = L
+}
+
+/**
+ * exp(xh + xl). With x = (64k + j) ln 2 / 64 + r and |r| <= ln 2 / 128,
+ * exp(x) = 2^k 2^(j/64) exp(r): the power of two is exact, 2^(j/64) comes
+ * from the table, and a Taylor series to r^11 gives expm1(r) to 2^-110.
+ */
+function expPair(xh: number, xl: number): void {
+  const n = Math.round(xh * INV_LN2 * 64)
+  // ln 2 / 64 as a pair, exactly: dividing by a power of two.
+  multiplyBy(LN2_HI / 64, LN2_LO / 64, n)
+  add(xh, xl, -H, -L)
+  add(H, L, -n * (LN2_TAIL / 64), 0)
+  const rh = H
+  const rl = L
+  let ph = INV_FACTORIAL_HI[11]!
+  let pl = INV_FACTORIAL_LO[11]!
+  for (let i = 10; i >= 1; i--) {
+    multiply(ph, pl, rh, rl)
+    add(H, L, INV_FACTORIAL_HI[i]!, INV_FACTORIAL_LO[i]!)
+    ph = H
+    pl = L
+  }
+  multiply(ph, pl, rh, rl)
+  const j = ((n % 64) + 64) % 64
+  const k = (n - j) / 64
+  const th = EXP_TABLE_HI[j]!
+  const tl = EXP_TABLE_LO[j]!
+  // 2^(j/64) (1 + expm1 r) = 2^(j/64) + 2^(j/64) expm1 r
+  multiply(th, tl, H, L)
+  add(th, tl, H, L)
+  const mh = H
+  const ml = L
+  if (k > -969) {
+    // Both scale exactly, or the low part so far below the high one that
+    // its own rounding cannot reach the result's last bit.
+    H = scale(mh, k)
+    L = scale(ml, k)
+    return
+  }
+  // So small a result is only ever rounded, so round it once, here. For a
+  // normal result, scaling by 2^k is exact and commutes with the rounding.
+  L = 0
+  if (k >= -1021) {
+    H = scale(mh + ml, k)
+    return
+  }
+  // A subnormal result has a coarser grid than mh: round mh to that grid,
+  // then round what remains of mh + ml on the same grid. The remainder is
+  // lifted by 2^64 first so only the last multiplication rounds.
+  const s = scale(mh, k)
+  const remainder = (mh - scale(s, -k)) + ml
+  H = s + scale(scale(remainder, 64), k - 64)
+}
 
 export function exp(x: number): number {
   if (Number.isNaN(x))
@@ -347,19 +630,11 @@ export function exp(x: number): number {
     return Number.POSITIVE_INFINITY
   if (x < -7.45133219101941108420e+02)
     return 0
-  if (Math.abs(x) < 3.725290298461914e-9)
-    return 1 + x
-  const k = Math.round(x * INV_LN2)
-  const hi = x - k * LN2_HI
-  const lo = k * LN2_LO
-  const r = hi - lo
-  const t = r * r
-  const c = r - t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))))
-  const y = 1 - ((lo - (r * c) / (2 - c)) - hi)
-  return k === 0 ? y : scale(y, k)
+  expPair(x, 0)
+  return H + L
 }
 
-// fdlibm e_log.c
+// fdlibm e_log.c: the first guess logMantissa refines.
 const LG1 = 6.666666666666735130e-01
 const LG2 = 3.999999999940941908e-01
 const LG3 = 2.857142874366239149e-01
@@ -386,18 +661,104 @@ function splitLog(x: number): [number, number] {
     m *= 0.5
     k += 1
   }
+  // Exact: m is within a factor of two of 1.
   return [k, m - 1]
 }
 
-/** [s * (hfsq + R), hfsq] for f, so that log(1 + f) = f - (hfsq - s * (hfsq + R)). */
-function logKernel(f: number): [number, number] {
+/** fdlibm's log(1 + f), within one ulp, for 1 + f in [sqrt(2)/2, sqrt(2)). */
+function logGuess(f: number): number {
   const s = f / (2 + f)
   const z = s * s
   const w = z * z
   const t1 = w * (LG2 + w * (LG4 + w * LG6))
   const t2 = z * (LG1 + w * (LG3 + w * (LG5 + w * LG7)))
   const hfsq = 0.5 * f * f
-  return [s * (hfsq + (t2 + t1)), hfsq]
+  return f - (hfsq - s * (hfsq + (t2 + t1)))
+}
+
+/**
+ * 2 atanh((m - c) / (m + c)) = log(m / c), for m and c within a factor of two
+ * of each other and |m - c| / (m + c) < 2^-8: the series 2(u + u^3/3 + ...)
+ * carried to u^13, 2^-110 past its first term.
+ */
+function logRatio(m: number, c: number): void {
+  // Exact: m and c are within a factor of two.
+  const d = m - c
+  twoSum(m, c)
+  divide(d, 0, H, L)
+  const uh = H
+  const ul = L
+  multiply(uh, ul, uh, ul)
+  const u2h = H
+  const u2l = L
+  let ph = INV_ODD_HI[6]!
+  let pl = INV_ODD_LO[6]!
+  for (let i = 5; i >= 0; i--) {
+    multiply(ph, pl, u2h, u2l)
+    add(H, L, INV_ODD_HI[i]!, INV_ODD_LO[i]!)
+    ph = H
+    pl = L
+  }
+  multiply(ph, pl, uh, ul)
+  H *= 2
+  L *= 2
+}
+
+/**
+ * log(1 + f) by one Newton step from fdlibm's guess y0:
+ * log(1 + f) = y0 + log(1 + t) with t = (1 + f) exp(-y0) - 1, which is y0's
+ * own error, about 2^-53, so t - t^2/2 is exact to the pair. Exact but slow,
+ * so it only builds the table logMantissa reads.
+ */
+function logByNewton(f: number): void {
+  const y0 = logGuess(f)
+  expPair(-y0, 0)
+  multiplyBy(H, L, 1 + f)
+  add(H, L, -1, 0)
+  const th = H
+  const tl = L
+  multiply(th, tl, th, tl)
+  multiplyBy(H, L, -0.5)
+  add(th, tl, H, L)
+  add(y0, 0, H, L)
+}
+
+/** log(1 + j/128) as pairs, for the j logMantissa can need, -37..53. */
+const LOG_TABLE_FIRST = -37
+const LOG_TABLE_HI = new Float64Array(91)
+const LOG_TABLE_LO = new Float64Array(91)
+for (let i = 0; i < 91; i++) {
+  const j = i + LOG_TABLE_FIRST
+  if (j !== 0)
+    logByNewton(j / 128)
+  else
+    H = L = 0
+  LOG_TABLE_HI[i] = H
+  LOG_TABLE_LO[i] = L
+}
+
+/**
+ * log(1 + f), for 1 + f in [sqrt(2)/2, sqrt(2)): log c from the table for
+ * the nearest c = 1 + j/128, plus log((1 + f) / c), whose atanh series
+ * argument is under 2^-8.
+ */
+function logMantissa(f: number): void {
+  const j = Math.round(f * 128)
+  logRatio(1 + f, 1 + j / 128)
+  add(LOG_TABLE_HI[j - LOG_TABLE_FIRST]!, LOG_TABLE_LO[j - LOG_TABLE_FIRST]!, H, L)
+}
+
+/** log(x), for a finite x > 0. */
+function logPair(x: number): void {
+  const [k, f] = splitLog(x)
+  logMantissa(f)
+  if (k === 0)
+    return
+  const mh = H
+  const ml = L
+  multiplyBy(LN2_HI, LN2_LO, k)
+  add(H, L, k * LN2_TAIL, 0)
+  add(H, L, mh, ml)
 }
 
 export function log(x: number): number {
@@ -407,14 +768,9 @@ export function log(x: number): number {
     return Number.NEGATIVE_INFINITY
   if (x === Number.POSITIVE_INFINITY)
     return x
-  const [k, f] = splitLog(x)
-  const [sR, hfsq] = logKernel(f)
-  return k * LN2_HI - ((hfsq - (sR + k * LN2_LO)) - f)
+  logPair(x)
+  return H + L
 }
-
-const IV_LN10 = 4.34294481903251816668e-01
-const LOG10_2HI = 3.01029995663611771306e-01
-const LOG10_2LO = 3.69423907715893078616e-13
 
 export function log10(x: number): number {
   if (Number.isNaN(x) || x < 0)
@@ -423,11 +779,9 @@ export function log10(x: number): number {
     return Number.NEGATIVE_INFINITY
   if (x === Number.POSITIVE_INFINITY)
     return x
-  const [k, f] = splitLog(x)
-  const [sR, hfsq] = logKernel(f)
-  const lnMantissa = f - (hfsq - sR)
-  // k * LOG10_2HI is exact: its low 32 bits are zero.
-  return k * LOG10_2HI + (k * LOG10_2LO + IV_LN10 * lnMantissa)
+  logPair(x)
+  multiply(H, L, INV_LN10_HI, INV_LN10_LO)
+  return H + L
 }
 
 /**
@@ -456,74 +810,6 @@ export function hypot(x: number, y: number, z = 0): number {
   return largest * Math.sqrt(ra * ra + rb * rb + rc * rc)
 }
 
-// Exact arithmetic on pairs (Dekker 1971, Knuth's two-sum): a value hi + lo
-// carries about 106 bits, enough that y * log(x) keeps its last bits.
-
-/** [s, e] with s + e = a + b exactly. */
-function twoSum(a: number, b: number): [number, number] {
-  const s = a + b
-  const bb = s - a
-  return [s, (a - (s - bb)) + (b - bb)]
-}
-
-const SPLITTER = 134217729 // 2^27 + 1
-
-/** [p, e] with p + e = a * b exactly, for |a|, |b| < 2^996. */
-function twoProduct(a: number, b: number): [number, number] {
-  const p = a * b
-  let c = SPLITTER * a
-  const aHi = c - (c - a)
-  const aLo = a - aHi
-  c = SPLITTER * b
-  const bHi = c - (c - b)
-  const bLo = b - bHi
-  return [p, ((aHi * bHi - p) + aHi * bLo + aLo * bHi) + aLo * bLo]
-}
-
-/** 1/5, 1/7, ... 1/29: the atanh series past its first term, to 2^-70 for |s| <= 3 - 2 sqrt(2). */
-const ATANH_TERMS = Array.from({ length: 13 }, (_, i) => 1 / (2 * i + 5))
-const TWO_THIRDS = 2 / 3
-/** 2/3 - TWO_THIRDS, from the exact residual 2 - 3 * TWO_THIRDS. */
-const TWO_THIRDS_LO = (() => {
-  const [p, pe] = twoProduct(3, TWO_THIRDS)
-  return ((2 - p) - pe) / 3
-})()
-
-/**
- * log(x) as hi + lo, about 2^-64 relative, for a finite x > 0. With
- * x = 2^k (1 + f), log(1 + f) = 2 atanh(s) = 2s + 2s^3/3 + 2s^5 (1/5 + ...)
- * for s = f / (2 + f). s and 2s^3/3 are carried as exact pairs, so only the
- * last part, under 0.02% of the total, is rounded as a plain double. pow
- * multiplies this by its exponent, which can be in the thousands.
- */
-function logPair(x: number): [number, number] {
-  const [k, f] = splitLog(x)
-  const [dh, dl] = twoSum(2, f)
-  const sh = f / dh
-  const [p, pe] = twoProduct(sh, dh)
-  const sl = (((f - p) - pe) - sh * dl) / dh
-  const [sq, sqErr] = twoProduct(sh, sh)
-  const [cube, cubeErr] = twoProduct(sq, sh)
-  const cubeLo = cubeErr + sqErr * sh + 3 * sq * sl
-  const [third, thirdErr] = twoProduct(cube, TWO_THIRDS)
-  const thirdLo = thirdErr + cubeLo * TWO_THIRDS + cube * TWO_THIRDS_LO
-  let series = 0
-  for (let i = ATANH_TERMS.length - 1; i >= 0; i--)
-    series = ATANH_TERMS[i]! + sq * series
-  const rest = 2 * (cube * sq) * series
-  const [a, aErr] = twoSum(k * LN2_HI, 2 * sh)
-  const [b, bErr] = twoSum(a, third)
-  return twoSum(b, (aErr + bErr) + (2 * sl + thirdLo + rest + k * LN2_LO))
-}
-
-/** (ah + al) * (bh + bl) as a normalised pair. */
-function pairProduct(ah: number, al: number, bh: number, bl: number): [number, number] {
-  const [p, e] = twoProduct(ah, bh)
-  const err = e + (ah * bl + al * bh)
-  const hi = p + err
-  return [hi, err - (hi - p)]
-}
-
 /**
  * base^n for an integer n, squared and multiplied in double-double and
  * rounded once: exact powers stay exact (10^3 is 1000) and the rest come out
@@ -540,24 +826,28 @@ function integerPower(base: number, n: number): number | null {
   const magnitudeBits = Math.abs(n * log(base) * INV_LN2)
   if (!(magnitudeBits < 990))
     return null
-  let result: [number, number] = [1, 0]
-  let factor: [number, number] = [base, 0]
+  let rh = 1
+  let rl = 0
+  let fh = base
+  let fl = 0
   let m = Math.abs(n)
   while (m > 0) {
-    if (m % 2 === 1)
-      result = pairProduct(result[0], result[1], factor[0], factor[1])
+    if (m % 2 === 1) {
+      multiply(rh, rl, fh, fl)
+      rh = H
+      rl = L
+    }
     m = Math.floor(m / 2)
-    if (m > 0)
-      factor = pairProduct(factor[0], factor[1], factor[0], factor[1])
+    if (m > 0) {
+      multiply(fh, fl, fh, fl)
+      fh = H
+      fl = L
+    }
   }
-  const [rh, rl] = result
   if (n > 0)
     return rh + rl
-  // 1 / (rh + rl): one Newton step from the double quotient.
-  const q = 1 / rh
-  const [p, pe] = twoProduct(q, rh)
-  const remainder = ((1 - p) - pe) - q * rl
-  return q + q * remainder
+  divide(1, 0, rh, rl)
+  return H + L
 }
 
 function isOddInteger(x: number): boolean {
@@ -605,15 +895,13 @@ export function pow(base: number, exponent: number): number {
     if (exact !== null)
       return sign * exact
   }
-  const [lHi, lLo] = logPair(magnitude)
-  const guess = exponent * lHi
+  logPair(magnitude)
+  const guess = exponent * H
   if (guess > 709.8)
     return sign * Number.POSITIVE_INFINITY
   if (guess < -745.2)
     return sign * 0
-  const [p, pErr] = twoProduct(exponent, lHi)
-  const [zHi, zLo] = twoSum(p, pErr + exponent * lLo)
-  // exp(zHi + zLo) = exp(zHi) * (1 + zLo) to within zLo^2, far below an ulp.
-  const head = exp(zHi)
-  return sign * (head + head * zLo)
+  multiplyBy(H, L, exponent)
+  expPair(H, L)
+  return sign * (H + L)
 }

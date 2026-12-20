@@ -6,8 +6,8 @@ import * as dmath from '../../app/Support/herding/detmath'
 /**
  * The herding simulation's maths, held to two standards.
  *
- * Correct: each function lands within its documented bound of the correctly
- * rounded result, checked against values computed to 80 digits (not against
+ * Correct: each function returns the correctly rounded result (hypot within
+ * two ulps of it), checked against values computed to 80 digits (not against
  * Math, whose own results differ between macOS and Linux).
  *
  * Identical everywhere: the golden table pins exact bits. It was recorded on
@@ -79,6 +79,9 @@ const EXACT: [Fn, number[], string][] = [
   ['exp', [526.638931035995], '6f6b76514c726d37'],
   ['exp', [-700.5], '00c4ff475c68ca02'],
   ['exp', [1e-10], '3ff000000006df38'],
+  ['exp', [-708.3], '00119e98b83de7a3'],
+  ['exp', [-710.7488913536072], '000185aad5612761'],
+  ['exp', [-744.4], '0000000000000001'],
   ['log', [2.0], '3fe62e42fefa39ef'],
   ['log', [0.5687216225038981], 'bfe20f4585261801'],
   ['log', [1e+300], '4085963447f87fb5'],
@@ -113,40 +116,40 @@ const EXACT: [Fn, number[], string][] = [
 ]
 
 /** The documented bounds, in ulps, from the module's header. */
-const BOUND: Record<Fn, number> = { sin: 1, cos: 1, tan: 1, atan2: 1, exp: 1, log: 1, acos: 2, log10: 2, hypot: 2, pow: 2 }
+const BOUND: Record<Fn, number> = { sin: 0, cos: 0, tan: 0, atan2: 0, exp: 0, log: 0, acos: 0, log10: 0, hypot: 2, pow: 0 }
 
 /** Bit patterns this implementation produces, recorded on macOS arm64. */
 const GOLDEN: [Fn, number[], string][] = [
   ['sin', [0.5], '3fdeaee8744b05f0'],
   ['sin', [-2.75], 'bfd86d2239c183fb'],
-  ['sin', [1309.2079162597656], '3fe7bf67ef0373b9'],
+  ['sin', [1309.2079162597656], '3fe7bf67ef0373ba'],
   ['sin', [1e-9], '3e112e0be826d695'],
   ['sin', [100000], '3fa24daa9c527e96'],
   ['cos', [0.5], '3fec1528065b7d50'],
   ['cos', [3.141592653589793], 'bff0000000000000'],
-  ['cos', [-877.7122497558594], 'bfd6b80eb171b89a'],
+  ['cos', [-877.7122497558594], 'bfd6b80eb171b89b'],
   ['cos', [100000], 'bfeffac3841b3da7'],
   ['tan', [0.7], '3feaf406c2fc78ae'],
   ['tan', [-1.5], 'c02c33ed50b88777'],
   ['tan', [-839.5838737487793], 'bfef91f05d5dfa24'],
-  ['tan', [798.6416816711426], '3fe9b9ff13a19fec'],
-  ['acos', [0.3], '3ff441f5ecbeef58'],
-  ['acos', [-0.8922271728515625], '40056267d42ca54c'],
-  ['acos', [0.999999], '3f572ba46065af15'],
+  ['tan', [798.6416816711426], '3fe9b9ff13a19fed'],
+  ['acos', [0.3], '3ff441f5ecbeef59'],
+  ['acos', [-0.8922271728515625], '40056267d42ca54b'],
+  ['acos', [0.999999], '3f572ba46065af16'],
   ['atan2', [1, 1], '3fe921fb54442d18'],
   ['atan2', [-3, -4], 'c003fc176b7a8560'],
-  ['atan2', [429.87632751464844, -122.96676635742188], '3ffd972c8c1c2c5c'],
+  ['atan2', [429.87632751464844, -122.96676635742188], '3ffd972c8c1c2c5b'],
   ['atan2', [1e-12, 5], '3d4c25c268497682'],
-  ['exp', [1], '4005bf0a8b14576a'],
+  ['exp', [1], '4005bf0a8b145769'],
   ['exp', [-0.25], '3fe8ebef9eac820b'],
-  ['exp', [526.6389310359955], '6f6b76514c727af2'],
+  ['exp', [526.6389310359955], '6f6b76514c727af3'],
   ['exp', [-700.5], '00c4ff475c68ca02'],
   ['log', [2], '3fe62e42fefa39ef'],
-  ['log', [0.5687216225038981], 'bfe20f4585261800'],
+  ['log', [0.5687216225038981], 'bfe20f4585261801'],
   ['log', [1e+300], '4085963447f87fb5'],
-  ['log', [1.3527071118354796], '3fd355bc2cb4e81e'],
+  ['log', [1.3527071118354796], '3fd355bc2cb4e81f'],
   ['log10', [2], '3fd34413509f79ff'],
-  ['log10', [1.2927785038948059], '3fbc8cd8493247c2'],
+  ['log10', [1.2927785038948059], '3fbc8cd8493247c4'],
   ['log10', [3.7e-200], 'c068edd14a9e333f'],
   ['log10', [6.02e+23], '4037c793a2ba0759'],
   ['hypot', [3.1, 4.7], '40168566e3aa6849'],
@@ -158,16 +161,14 @@ const GOLDEN: [Fn, number[], string][] = [
   ['pow', [10, 6.25], '413b226768f84f94'],
   ['pow', [2.2, 0.18], '3ff27096570f1f94'],
   ['pow', [1.4502380101906023, 233], '47bf072a2fa58498'],
-  ['pow', [0.12086516237529364, -3.433208465576172], '40961aa1e93b613b'],
+  ['pow', [0.12086516237529364, -3.433208465576172], '40961aa1e93b613a'],
   ['pow', [1.4917067592383093, 950.5906169704124], '6235f4a96b7b7c4c'],
 ]
 
 describe('deterministic maths for the herding simulation', () => {
-  it('stays within its documented bound of the correctly rounded result', () => {
-    for (const [fn, args, hex] of EXACT) {
-      const bound = fn === 'pow' && Number.isInteger(args[1]) ? 0 : BOUND[fn]
-      expect({ fn, args, ulps: ulps(call(fn, args), fromBits(hex)) <= bound }).toEqual({ fn, args, ulps: true })
-    }
+  it('returns the correctly rounded result, hypot within its documented bound', () => {
+    for (const [fn, args, hex] of EXACT)
+      expect({ fn, args, ulps: ulps(call(fn, args), fromBits(hex)) <= BOUND[fn] }).toEqual({ fn, args, ulps: true })
   })
 
   it('produces the same bits on every platform', () => {
