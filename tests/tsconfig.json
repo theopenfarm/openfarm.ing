@@ -1,8 +1,9 @@
 {
-  // Typechecks the test suite and the repository's own scripts against the
-  // application's settings. `bun run typecheck` runs this project after the
-  // root one, so a test that calls a function with a shape it no longer takes
-  // fails here instead of passing while testing nothing.
+  // Typechecks the test suite, the repository's own scripts and the release
+  // scripts in cloud/ against the application's settings. `bun run typecheck`
+  // runs this project after the root one, so a test that calls a function with
+  // a shape it no longer takes fails here instead of passing while testing
+  // nothing.
   "extends": "../tsconfig.json",
   "include": [
     "../storage/framework/types/**/*.d.ts",
@@ -15,6 +16,15 @@
     "../site.config.ts",
     "./**/*.ts",
     "../.github/scripts/**/*.ts",
-    "../scripts/**/*.ts"
+    "../scripts/**/*.ts",
+    "../cloud/**/*.ts"
+  ],
+  // The framework's app config excludes cloud/ and an inherited `exclude`
+  // applies even to an overriding `include`, so restate it without cloud/.
+  "exclude": [
+    "../dist/**",
+    "../node_modules/**",
+    "../pantry/**",
+    "../resources/assets/**"
   ]
 }
