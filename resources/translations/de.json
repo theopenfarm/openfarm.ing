@@ -2049,7 +2049,7 @@
     "compareMetaTitle": "{a} im Vergleich mit {b} - Open Farming",
     "compareMetaDesc": "Synchronisierter Szenario-Vergleich für autonomes Hüten mit Live-Abstand, Schallreserve und TierSchG-Deltas.",
     "compareSwap": "A / B tauschen",
-    "compareLiveDelta": "Live-Tick-Delta",
+    "compareLiveLine": "Live-Abweichung ({pct} %): A {standoffA} m / {splA} dB(A) gegenüber B {standoffB} m / {splB} dB(A) · Differenz {standoffDelta} m, {splDelta} dB",
     "shortcutsBtn": "Tasten",
     "shortcutsTitle": "Tastaturkürzel",
     "shortcutsClose": "Schließen",

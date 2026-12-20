@@ -2049,7 +2049,7 @@
     "compareMetaTitle": "{a} vs {b} - Open Farming",
     "compareMetaDesc": "Side-by-side synchronized herding scenario comparator showing live standoff, acoustic headroom, and TierSchG welfare deltas.",
     "compareSwap": "Swap A / B",
-    "compareLiveDelta": "Live tick delta",
+    "compareLiveLine": "Live tick delta ({pct}%): A {standoffA} m / {splA} dB(A) vs B {standoffB} m / {splB} dB(A) · difference {standoffDelta} m, {splDelta} dB",
     "shortcutsBtn": "Keys",
     "shortcutsTitle": "Keyboard shortcuts",
     "shortcutsClose": "Close",

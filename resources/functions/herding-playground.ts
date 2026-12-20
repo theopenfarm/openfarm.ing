@@ -1563,8 +1563,19 @@ export function mountHerdingCompare(): () => void {
       const fb = framesB[Math.min(framesB.length - 1, Math.round(frac * (framesB.length - 1)))]!
       const dSpl = Number((fb.receivedSplDb - fa.receivedSplDb).toFixed(1))
       const dStd = Number((fb.standoffM - fa.standoffM).toFixed(1))
-      const label = liveEl.dataset.label || 'Live tick delta'
-      liveEl.textContent = `${label} (${Math.round(frac * 100)}%): A ${fa.standoffM} m / ${fa.receivedSplDb} dB(A) vs B ${fb.standoffM} m / ${fb.receivedSplDb} dB(A) · delta ${dStd >= 0 ? '+' : ''}${dStd} m, ${dSpl >= 0 ? '+' : ''}${dSpl} dB`
+      // One translated sentence with its numbers in it, so each language
+      // keeps its own word order.
+      const template = liveEl.dataset.template || 'Live tick delta ({pct}%): A {standoffA} m / {splA} dB(A) vs B {standoffB} m / {splB} dB(A) · difference {standoffDelta} m, {splDelta} dB'
+      const values: Record<string, string> = {
+        pct: String(Math.round(frac * 100)),
+        standoffA: String(fa.standoffM),
+        splA: String(fa.receivedSplDb),
+        standoffB: String(fb.standoffM),
+        splB: String(fb.receivedSplDb),
+        standoffDelta: `${dStd >= 0 ? '+' : ''}${dStd}`,
+        splDelta: `${dSpl >= 0 ? '+' : ''}${dSpl}`,
+      }
+      liveEl.textContent = template.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole)
     }
   }
 

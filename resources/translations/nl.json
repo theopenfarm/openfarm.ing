@@ -2049,7 +2049,7 @@
     "compareMetaTitle": "{a} vergeleken met {b} - Open Farming",
     "compareMetaDesc": "Gesynchroniseerde vergelijking van hoedscenario's met live afstand, geluidsmarge en TierSchG-verschillen.",
     "compareSwap": "A / B wisselen",
-    "compareLiveDelta": "Live tick-delta",
+    "compareLiveLine": "Live verschil ({pct}%): A {standoffA} m / {splA} dB(A) tegenover B {standoffB} m / {splB} dB(A) · verschil {standoffDelta} m, {splDelta} dB",
     "shortcutsBtn": "Toetsen",
     "shortcutsTitle": "Sneltoetsen",
     "shortcutsClose": "Sluiten",

@@ -148,7 +148,7 @@ onDestroy(() => {
     </div>
   </div>
 
-  <p class="m-0 mt-2.5 px-3.5 py-2 text-[0.8rem] text-[var(--text-2)] bg-[var(--panel)] border border-[var(--line-soft)] rounded-[8px] telemetry" data-compare-live="1" data-label="{t:herdingPlayground.compareLiveDelta}" aria-live="off">
+  <p class="m-0 mt-2.5 px-3.5 py-2 text-[0.8rem] text-[var(--text-2)] bg-[var(--panel)] border border-[var(--line-soft)] rounded-[8px] telemetry" data-compare-live="1" data-template="{t:herdingPlayground.compareLiveLine}" aria-live="off">
     {t:herdingPlayground.compareLiveDelta}: 0%
   </p>
 
