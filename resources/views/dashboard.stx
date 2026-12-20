@@ -62,11 +62,11 @@ const merkleAnchor = selectedFarm ? merkleMod.buildHoldingAuditMerkleAnchor(sele
 const visits = farmer ? await account.visitsFor(farmer.email, { verified: farmer.emailVerified }) : []
 const report = farmer ? await catalog.fieldReport() : null
 const dashNotice = dashUrl.includes('e=noholding')
-  ? 'Your account does not have an active holding yet. Create your holding below or book a field visit to link your fields.'
+  ? '{t:dashboard.noticeNoHolding}'
   : dashUrl.includes('e=onboarding')
-    ? 'Could not create holding. Enter a valid holding name (at least 2 characters) and positive hectares.'
+    ? '{t:dashboard.noticeOnboarding}'
     : dashUrl.includes('e=limit')
-      ? 'This account already manages 25 holdings, the most one account can hold. Contact us if your operation needs more.'
+      ? '{t:dashboard.noticeLimit}'
       : ''
 
 // The imagery panel. The same renderer the field report uses, so the picture
@@ -77,6 +77,21 @@ const mapSvg = report ? fieldmap.renderFieldMapSwitch(report, { title: report.fi
 const treatedShare = data?.totals?.hectares
   ? Math.round((data.totals.treatedHectares / data.totals.hectares) * 100)
   : 0
+
+// Sentences with a number inside are translated whole and filled here, so
+// each language can put the number where its grammar wants it.
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+const herdingWaitingText = strings.fillPlaceholders(herdingWaiting === 1 ? copy.dashboard.movesAwaitingOne : copy.dashboard.movesAwaitingOther, { count: herdingWaiting })
+const actuarialNoteText = actuarialPosture
+  ? strings.fillPlaceholders(copy.dashboard.actuarialNote, { score: actuarialPosture.resilienceScore, discount: actuarialPosture.estimatedDiscountPct })
+  : ''
+const aiActDecisionsText = aiActSummary
+  ? strings.fillPlaceholders(aiActSummary.totalDecisions === 1 ? copy.dashboard.aiActDecisionsOne : copy.dashboard.aiActDecisionsOther, { count: aiActSummary.totalDecisions })
+  : ''
+const anchoredLeavesText = merkleAnchor
+  ? strings.fillPlaceholders(merkleAnchor.leafCount === 1 ? copy.dashboard.anchoredLeavesOne : copy.dashboard.anchoredLeavesOther, { count: merkleAnchor.leafCount })
+  : ''
 </script>
 
 @layout('layouts/site')
@@ -117,12 +132,12 @@ const treatedShare = data?.totals?.hectares
             @endif
             @if (herdingWaiting > 0 && selectedFarm)
               <a href="/dashboard/herding?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">
-                {{ herdingWaiting }} move(s) awaiting approval
+                {{ herdingWaitingText }}
               </a>
             @endif
             @if (holdingFields.length > 0)
               <a href="/dashboard/fields?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">
-                Field prescriptions
+                {t:dashboard.fieldPrescriptions}
               </a>
             @endif
             @if (data.totals.detections)
@@ -242,37 +257,37 @@ const treatedShare = data?.totals?.hectares
             <section class="mt-6 console-panel">
               <div class="console-panel-head">
                 <div>
-                  <h2 class="console-panel-title">Executive Cyber-Physical &amp; Compliance Posture</h2>
-                  <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">Live holding resilience grade, EU AI Act HITL ledger, rolling SLO error budget, and tamper-evident Merkle audit root.</p>
+                  <h2 class="console-panel-title">{t:dashboard.postureTitle}</h2>
+                  <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{t:dashboard.postureBody}</p>
                 </div>
                 <div class="flex flex-wrap gap-1.5">
-                  <a href="/dashboard/security?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">Security</a>
-                  <a href="/dashboard/fleet?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">Fleet</a>
-                  <a href="/dashboard/sustainability?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">Sustainability</a>
-                  <a href="/dashboard/fields?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">Fields</a>
-                  <a href="/dashboard/integrations?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">Integrations</a>
+                  <a href="/dashboard/security?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">{t:nav.security}</a>
+                  <a href="/dashboard/fleet?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">{t:dashboard.chipFleet}</a>
+                  <a href="/dashboard/sustainability?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">{t:dashboard.chipSustainability}</a>
+                  <a href="/dashboard/fields?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">{t:dashboard.fields}</a>
+                  <a href="/dashboard/integrations?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">{t:dashboard.chipIntegrations}</a>
                 </div>
               </div>
               <div class="mt-3 console-grid">
                 <article class="console-card">
-                  <p class="console-card-label"><i class="console-card-icon i-hugeicons-shield-01" aria-hidden="true"></i>Actuarial Resilience</p>
+                  <p class="console-card-label"><i class="console-card-icon i-hugeicons-shield-01" aria-hidden="true"></i>{t:dashboard.actuarialTitle}</p>
                   <p class="console-metric">{{ actuarialPosture.grade }}</p>
-                  <p class="console-note">Score {{ actuarialPosture.resilienceScore }}/100 · est. {{ actuarialPosture.estimatedDiscountPct }}% insurer discount</p>
+                  <p class="console-note">{{ actuarialNoteText }}</p>
                 </article>
                 <article class="console-card">
-                  <p class="console-card-label"><i class="console-card-icon i-hugeicons-ai-brain-01" aria-hidden="true"></i>EU AI Act HITL</p>
-                  <p class="console-metric">{{ aiActSummary.pendingHumanReview }}<span class="console-unit">pending</span></p>
-                  <p class="console-note">{{ aiActSummary.totalDecisions }} logged decisions · @if (aiActSummary.compliant) Compliant @else Review required @endif</p>
+                  <p class="console-card-label"><i class="console-card-icon i-hugeicons-ai-brain-01" aria-hidden="true"></i>{t:dashboard.aiActTitle}</p>
+                  <p class="console-metric">{{ aiActSummary.pendingHumanReview }}<span class="console-unit">{t:dashboard.aiActPending}</span></p>
+                  <p class="console-note">{{ aiActDecisionsText }} · @if (aiActSummary.compliant) {t:dashboard.aiActCompliant} @else {t:dashboard.aiActReviewRequired} @endif</p>
                 </article>
                 <article class="console-card">
-                  <p class="console-card-label"><i class="console-card-icon i-hugeicons-activity-01" aria-hidden="true"></i>SLO Error Budget</p>
+                  <p class="console-card-label"><i class="console-card-icon i-hugeicons-activity-01" aria-hidden="true"></i>{t:dashboard.sloTitle}</p>
                   <p class="console-metric">{{ platformSlo.errorBudgetRemainingPct }}<span class="console-unit">%</span></p>
                   <p class="console-note">{t:dashboard.sloAvailability} {{ platformSlo.observedAvailabilityPct }}% · {t:dashboard.sloState} {t:enums.sloAlertState.{{ platformSlo.alertState }}}</p>
                 </article>
                 <article class="console-card">
-                  <p class="console-card-label"><i class="console-card-icon i-hugeicons-lock-key" aria-hidden="true"></i>Merkle Audit Root</p>
+                  <p class="console-card-label"><i class="console-card-icon i-hugeicons-lock-key" aria-hidden="true"></i>{t:account.merkleAuditLabel}</p>
                   <p class="font-mono text-[1.05rem] console-metric">{{ merkleAnchor.root.slice(0, 12) }}</p>
-                  <p class="console-note">{{ merkleAnchor.leafCount }} anchored audit leaves</p>
+                  <p class="console-note">{{ anchoredLeavesText }}</p>
                 </article>
               </div>
             </section>
@@ -303,39 +318,39 @@ const treatedShare = data?.totals?.hectares
                 <p class="console-empty">{t:account.noVisits}</p>
               @endif
               <div class="mt-5 p-4 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r)]">
-                <h3 class="m-0 font-semibold text-[1rem]">Create your holding in 30 seconds</h3>
-                <p class="mt-1 text-[0.82rem] text-[var(--text-3)]">Set up your farm profile, starter parcel, and perimeter security baseline right away.</p>
+                <h3 class="m-0 font-semibold text-[1rem]">{t:dashboard.createHoldingTitle}</h3>
+                <p class="mt-1 text-[0.82rem] text-[var(--text-3)]">{t:dashboard.createHoldingBody}</p>
                 <form method="POST" action="/api/account/onboarding" class="grid gap-3 mt-3">
                   <div class="grid gap-3 sm:grid-cols-2">
                     <label class="grid gap-1 text-[0.8rem]">
-                      <span>Holding name</span>
-                      <input type="text" name="name" required placeholder="Hofgut Sonnental" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                      <span>{t:account.holdingName}</span>
+                      <input type="text" name="name" required placeholder="{t:dashboard.holdingNamePlaceholder}" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                     <label class="grid gap-1 text-[0.8rem]">
-                      <span>Region</span>
-                      <input type="text" name="region" placeholder="Niederbayern" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                      <span>{t:account.region}</span>
+                      <input type="text" name="region" placeholder="{t:dashboard.regionPlaceholder}" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                   </div>
                   <div class="grid gap-3 sm:grid-cols-3">
                     <label class="grid gap-1 text-[0.8rem]">
-                      <span>Hectares</span>
+                      <span>{t:dashboard.hectares}</span>
                       <input type="number" inputmode="numeric" step="1" min="1" name="hectares" value="120" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                     <label class="grid gap-1 text-[0.8rem]">
-                      <span>First parcel (optional)</span>
-                      <input type="text" name="first_field_name" placeholder="Schlag Nord 1" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                      <span>{t:dashboard.firstParcel}</span>
+                      <input type="text" name="first_field_name" placeholder="{t:dashboard.firstParcelPlaceholder}" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                     <label class="grid gap-1 text-[0.8rem]">
-                      <span>Primary crop</span>
-                      <input type="text" name="first_field_crop" value="Winter wheat" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                      <span>{t:dashboard.primaryCrop}</span>
+                      <input type="text" name="first_field_crop" value="{t:fieldsConsole.cropDefault}" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                   </div>
                   <label class="flex gap-2 items-center text-[0.8rem]">
                     <input type="checkbox" name="seed_security" value="1" checked>
-                    <span>Pre-configure demo perimeter security sensors and modes</span>
+                    <span>{t:dashboard.seedSecurity}</span>
                   </label>
                   <div class="flex flex-wrap gap-2">
-                    <button type="submit" class="btn btn-primary">Create holding</button>
+                    <button type="submit" class="btn btn-primary">{t:dashboard.createHolding}</button>
                     <a href="/contact" class="btn btn-ghost">{t:cta.book}</a>
                   </div>
                 </form>

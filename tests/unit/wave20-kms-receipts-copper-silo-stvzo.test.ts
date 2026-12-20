@@ -158,8 +158,8 @@ describe('Wave 20 Envelope KMS, Signed Receipts, Clock/Cert Guard, Silage, Coppe
 
   it('verifies Detections and Capabilities live UI upgrades and OpenAPI/SDK sync', () => {
     const detView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/detections.stx'), 'utf8')
-    expect(detView).toContain('Precision Treatment &amp; Regulatory Compliance')
-    expect(detView).toContain('Active PHI / REI Locks')
+    expect(detView).toContain('{t:detections.complianceTitle}')
+    expect(detView).toContain('{t:detections.activeLocks}')
 
     const capView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/capabilities.stx'), 'utf8')
     expect(capView).toContain('Holding Capability &amp; Statutory Clamp Summary')

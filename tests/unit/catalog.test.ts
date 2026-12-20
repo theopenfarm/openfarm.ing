@@ -233,6 +233,13 @@ describe('translations', () => {
         'securityConsole.platformLabel',
         // A product name, not a word.
         'enums.edgeDeviceClass.dock_v2',
+        // German writes "Name" as English does, and the example holding,
+        // region and parcel names are German on the English page too.
+        'fieldsConsole.nameLabel',
+        'dashboard.holdingNamePlaceholder',
+        'dashboard.regionPlaceholder',
+        'dashboard.firstParcelPlaceholder',
+        'fieldsConsole.parcelNamePlaceholder',
       ])
       const readKey = (root: Record<string, unknown>, path: string): unknown => {
         let cur: unknown = root

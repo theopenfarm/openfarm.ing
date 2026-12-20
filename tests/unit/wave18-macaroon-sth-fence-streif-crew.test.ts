@@ -201,8 +201,8 @@ describe('Wave 18 Macaroons, Signed Tree Heads, Chaos Drills, Agronomy, Safety &
     expect(depReport.checkedCount).toBeGreaterThan(0)
 
     const dashboardView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard.stx'), 'utf8')
-    expect(dashboardView).toContain('Executive Cyber-Physical &amp; Compliance Posture')
-    expect(dashboardView).toContain('Merkle Audit Root')
+    expect(dashboardView).toContain('{t:dashboard.postureTitle}')
+    expect(dashboardView).toContain('{t:account.merkleAuditLabel}')
 
     const accountView = readFileSync(resolve(process.cwd(), 'resources/views/account.stx'), 'utf8')
     expect(accountView).toContain('{t:account.cryptoTitle}')

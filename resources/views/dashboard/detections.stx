@@ -65,6 +65,11 @@ const detErr = detUrl.includes('e=notfound')
   : detUrl.includes('e=unknown')
     ? '{t:detections.errUnknown}'
     : ''
+
+// A sentence with the holding's name inside is translated whole and filled here.
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+const totalOpenNoteText = farm ? strings.fillPlaceholders(copy.detections.totalOpenNote, { farm: farm.name }) : ''
 </script>
 
 @layout('layouts/site')
@@ -87,11 +92,11 @@ const detErr = detUrl.includes('e=notfound')
               <form method="POST" action="/api/dashboard/detections/bulk" data-confirm="{t:detections.confirmBulkTreated}">
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
                 <input type="hidden" name="detection_ids" value="{{ openIdsCsv }}">
-                <button type="submit" name="intent" value="treated" class="flight-submit">Mark all open treated</button>
+                <button type="submit" name="intent" value="treated" class="flight-submit">{t:detections.markAllTreated}</button>
               </form>
             @endif
-            <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="capability-button">Export CSV</a>
-            <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=geojson" data-stx-no-router download class="capability-button">Export GeoJSON</a>
+            <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="capability-button">{t:detections.exportCsv}</a>
+            <a href="/api/dashboard/detections/export?farm={{ farm.id }}&amp;format=geojson" data-stx-no-router download class="capability-button">{t:detections.exportGeojson}</a>
           </div>
         </header>
 
@@ -110,34 +115,34 @@ const detErr = detUrl.includes('e=notfound')
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <div>
-              <h2 class="console-panel-title">Precision Treatment &amp; Regulatory Compliance</h2>
-              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">Live spray PHI/REI lockouts, German BienenschutzV B1-B4 bee rules, radiation inversion drift gates, and Phytobac wash-pad checks.</p>
+              <h2 class="console-panel-title">{t:detections.complianceTitle}</h2>
+              <p class="m-0 mt-0.5 text-[0.78rem] text-[var(--text-3)]">{t:detections.complianceBody}</p>
             </div>
             <div class="flex flex-wrap gap-1.5">
-              <a href="/playground/agronomy" class="console-chip console-chip-link">Agronomy Lab</a>
-              <a href="/api-docs" class="console-chip console-chip-link">Bee &amp; Copper Cap API</a>
+              <a href="/playground/agronomy" class="console-chip console-chip-link">{t:nav.agronomyLab}</a>
+              <a href="/api-docs" class="console-chip console-chip-link">{t:detections.beeCopperApi}</a>
             </div>
           </div>
           <div class="mt-3 console-grid">
             <article class="console-card">
-              <p class="console-card-label">Active PHI / REI Locks</p>
+              <p class="console-card-label">{t:detections.activeLocks}</p>
               <p class="console-metric">{{ activeSprayLocks.length }}</p>
-              <p class="console-note">Parcels under statutory re-entry or harvest wait</p>
+              <p class="console-note">{t:detections.activeLocksNote}</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">High-Severity Open</p>
+              <p class="console-card-label">{t:detections.highSeverity}</p>
               <p class="console-metric">{{ highSeverityOpen }}</p>
-              <p class="console-note">Priority findings sorted to the top of your queue</p>
+              <p class="console-note">{t:detections.highSeverityNote}</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Total Open Findings</p>
+              <p class="console-card-label">{t:detections.totalOpen}</p>
               <p class="console-metric">{{ open.length }}</p>
-              <p class="console-note">Across {{ farm.name }} scouting flights</p>
+              <p class="console-note">{{ totalOpenNoteText }}</p>
             </article>
             <article class="console-card">
-              <p class="console-card-label">Resolved / Dismissed</p>
+              <p class="console-card-label">{t:detections.resolvedDismissed}</p>
               <p class="console-metric">{{ resolved.length }}</p>
-              <p class="console-note">Closed findings logged for spray &amp; IPM audit</p>
+              <p class="console-note">{t:detections.resolvedNote}</p>
             </article>
           </div>
         </section>

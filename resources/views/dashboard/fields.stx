@@ -67,28 +67,39 @@ if (farm) {
 }
 
 const bannerOk = reqUrl.includes('ok=field_created')
-  ? 'Field parcel created.'
+  ? '{t:fieldsConsole.bannerFieldCreated}'
   : reqUrl.includes('ok=field_updated')
-    ? 'Field parcel updated.'
+    ? '{t:fieldsConsole.bannerFieldUpdated}'
     : reqUrl.includes('ok=geo_imported')
-      ? 'Parcel polygon(s) imported with geodesic hectares and normalized map bounds.'
+      ? '{t:fieldsConsole.bannerGeoImported}'
       : reqUrl.includes('ok=herd_created')
-        ? 'Livestock herd registered.'
+        ? '{t:fieldsConsole.bannerHerdCreated}'
         : reqUrl.includes('ok=herd_updated')
-          ? 'Herd welfare settings updated.'
+          ? '{t:fieldsConsole.bannerHerdUpdated}'
           : ''
 
 const bannerErr = reqUrl.includes('e=geo')
-  ? 'Could not import boundary. Check that your GeoJSON or KML polygon is valid and non-self-intersecting.'
+  ? '{t:fieldsConsole.errGeo}'
   : reqUrl.includes('e=invalid')
-    ? 'Provide a field name and positive hectares.'
+    ? '{t:fieldsConsole.errInvalid}'
     : reqUrl.includes('e=herd')
-      ? 'Provide a herd name and positive head count.'
+      ? '{t:fieldsConsole.errHerd}'
       : reqUrl.includes('e=notfound')
-        ? 'The requested parcel or herd was not found on this holding.'
+        ? '{t:fieldsConsole.errNotFound}'
         : reqUrl.includes('e=field')
-          ? 'That field is not part of this holding. Pick one of its own fields for the herd.'
+          ? '{t:fieldsConsole.errField}'
           : ''
+
+// Sentences with a number inside are translated whole and filled here, so
+// each language can put the number where its grammar wants it.
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+const parcelCountText = strings.fillPlaceholders(fields.length === 1 ? copy.fieldsConsole.parcelsOne : copy.fieldsConsole.parcelsOther, { count: fields.length })
+const herdCountText = strings.fillPlaceholders(herds.length === 1 ? copy.fieldsConsole.herdsOne : copy.fieldsConsole.herdsOther, { count: herds.length })
+const ctfSoilText = strings.fillPlaceholders(copy.fieldsConsole.ctfUncompacted, { percent: ctfSnap.untrackedSoilPct })
+const ctfDieselText = strings.fillPlaceholders(copy.fieldsConsole.ctfDieselSavings, { litres: ctfSnap.estimatedDieselSavingsLitersPerYear })
+const compPressureText = strings.fillPlaceholders(copy.fieldsConsole.compactionMaxPressure, { bar: compSnap.recommendedMaxTirePressureBar })
+const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy.fieldsConsole.hedgeShareEligible : copy.fieldsConsole.hedgeShareReview, { percent: hedgeSnap.nonProductiveSharePct })
 </script>
 
 @layout('layouts/site')
@@ -103,15 +114,15 @@ const bannerErr = reqUrl.includes('e=geo')
       <div class="console-body">
         <header class="flex flex-wrap gap-3 items-start justify-between console-head">
           <div>
-            <h1 class="text-[1.5rem] sm:text-[1.75rem]">Fields &amp; herds</h1>
+            <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:fieldsConsole.heading}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
-              {{ farm.name }} · {{ fields.length }} parcel(s) · {{ herds.length }} herd(s)
+              {{ farm.name }} · {{ parcelCountText }} · {{ herdCountText }}
             </p>
           </div>
           <div class="flex flex-wrap gap-2 items-center">
             <a href="/api/herding/register-export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="console-chip console-chip-link">
               <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>
-              HI-Tier / VVVO pasture CSV
+              {t:fieldsConsole.pastureCsv}
             </a>
           </div>
         </header>
@@ -125,66 +136,66 @@ const bannerErr = reqUrl.includes('e=geo')
 
         <div class="grid gap-4 lg:grid-cols-2 mt-4">
           <section class="p-4 console-panel">
-            <h2 class="m-0 font-semibold text-[1rem]">Add field parcel</h2>
+            <h2 class="m-0 font-semibold text-[1rem]">{t:fieldsConsole.addFieldTitle}</h2>
             <form method="POST" action="/api/dashboard/fields" class="grid gap-3 mt-3">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1 text-[0.82rem]">
-                  <span>Parcel name</span>
-                  <input type="text" name="name" required placeholder="Schlag Nord 4" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <span>{t:fieldsConsole.parcelName}</span>
+                  <input type="text" name="name" required placeholder="{t:fieldsConsole.parcelNamePlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
-                  <span>Crop</span>
-                  <input type="text" name="crop" value="Winter wheat" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <span>{t:fieldsConsole.cropLabel}</span>
+                  <input type="text" name="crop" value="{t:fieldsConsole.cropDefault}" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
               </div>
               <div class="grid gap-3 sm:grid-cols-3">
                 <label class="grid gap-1 text-[0.82rem]">
-                  <span>Hectares</span>
+                  <span>{t:dashboard.hectares}</span>
                   <input type="number" inputmode="decimal" step="0.1" min="0.1" name="hectares" required value="18.5" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
-                  <span>Latitude (WGS84)</span>
+                  <span>{t:fieldsConsole.latitude}</span>
                   <input type="number" step="0.0001" min="-90" max="90" name="latitude" placeholder="48.6210" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
-                  <span>Longitude (WGS84)</span>
+                  <span>{t:fieldsConsole.longitude}</span>
                   <input type="number" step="0.0001" min="-180" max="180" name="longitude" placeholder="12.1840" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
               </div>
-              <button type="submit" class="w-fit btn btn-primary">Create field</button>
+              <button type="submit" class="w-fit btn btn-primary">{t:fieldsConsole.createField}</button>
             </form>
           </section>
 
           <section class="p-4 console-panel">
-            <h2 class="m-0 font-semibold text-[1rem]">Import IACS / InVeKoS GeoJSON or KML</h2>
+            <h2 class="m-0 font-semibold text-[1rem]">{t:fieldsConsole.importTitle}</h2>
             <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
-              Paste a polygon exported from FIONA, ELAN, iBALIS, or QGIS. Open Farming validates non-self-intersection and computes geodesic hectares automatically.
+              {t:fieldsConsole.importBody}
             </p>
             <form method="POST" action="/api/dashboard/fields/import-geo" class="grid gap-3 mt-2">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <div class="grid gap-3 sm:grid-cols-2">
                 <label class="grid gap-1 text-[0.82rem]">
-                  <span>Default parcel name</span>
-                  <input type="text" name="name" value="InVeKoS Parcel" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <span>{t:fieldsConsole.defaultParcelName}</span>
+                  <input type="text" name="name" value="{t:fieldsConsole.defaultParcelValue}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
-                  <span>Crop</span>
-                  <input type="text" name="crop" value="Winter wheat" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <span>{t:fieldsConsole.cropLabel}</span>
+                  <input type="text" name="crop" value="{t:fieldsConsole.cropDefault}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
               </div>
               <label class="grid gap-1 text-[0.82rem]">
-                <span>GeoJSON or KML</span>
+                <span>{t:fieldsConsole.geometryLabel}</span>
                 <textarea name="geometry" rows="3" required placeholder='{"type":"Polygon","coordinates":[[[10.0,52.6],[10.004,52.6],[10.004,52.603],[10.0,52.603],[10.0,52.6]]]}' class="px-3 py-2 font-mono text-[0.78rem] bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]"></textarea>
               </label>
-              <button type="submit" class="w-fit btn btn-primary">Import boundary</button>
+              <button type="submit" class="w-fit btn btn-primary">{t:fieldsConsole.importBoundary}</button>
             </form>
           </section>
         </div>
 
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Active parcels</h2>
+            <h2 class="console-panel-title">{t:fieldsConsole.activeParcels}</h2>
             <span class="console-panel-meta">{{ fields.length }}</span>
           </div>
           @if (fields.length > 0)
@@ -202,7 +213,7 @@ const bannerErr = reqUrl.includes('e=geo')
                         <input type="hidden" name="field_id" value="{{ field.id }}">
                         <button type="submit" class="console-chip console-chip-link">
                           <i class="mr-1 i-hugeicons-share-08" aria-hidden="true"></i>
-                          Kitzrettung rescue link
+                          {t:fieldsConsole.rescueLink}
                         </button>
                       </form>
                       @foreach (field.prescriptions as prescription)
@@ -212,71 +223,71 @@ const bannerErr = reqUrl.includes('e=geo')
                         </a>
                       @endforeach
                       @if (choices === null)
-                        <span role="alert" class="console-row-meta">Prescription history unavailable</span>
+                        <span role="alert" class="console-row-meta">{t:fieldsConsole.prescriptionsUnavailable}</span>
                       @endif
                     </div>
                   </div>
                   <details class="mt-2">
-                    <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">Edit parcel details</summary>
+                    <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.editParcel}</summary>
                     <form method="POST" action="/api/dashboard/fields/{{ field.id }}" class="grid gap-2 items-end sm:grid-cols-5 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <label class="grid gap-1 text-[0.76rem]">
-                        <span>Name</span>
+                        <span>{t:fieldsConsole.nameLabel}</span>
                         <input type="text" name="name" value="{{ field.name }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                       </label>
                       <label class="grid gap-1 text-[0.76rem]">
-                        <span>Crop</span>
+                        <span>{t:fieldsConsole.cropLabel}</span>
                         <input type="text" name="crop" value="{{ field.crop }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                       </label>
                       <label class="grid gap-1 text-[0.76rem]">
-                        <span>Hectares</span>
+                        <span>{t:dashboard.hectares}</span>
                         <input type="number" inputmode="decimal" step="0.1" min="0.1" name="hectares" value="{{ field.hectares }}" required class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                       </label>
                       <label class="grid gap-1 text-[0.76rem]">
-                        <span>Status</span>
+                        <span>{t:dashboard.statusLabel}</span>
                         <select name="status" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                          <option value="active" @if (field.status === 'active') selected @endif>Active</option>
-                          <option value="fallow" @if (field.status === 'fallow') selected @endif>Fallow</option>
-                          <option value="archived" @if (field.status === 'archived') selected @endif>Archived</option>
+                          <option value="active" @if (field.status === 'active') selected @endif>{t:enums.fieldStatus.active}</option>
+                          <option value="fallow" @if (field.status === 'fallow') selected @endif>{t:enums.fieldStatus.fallow}</option>
+                          <option value="archived" @if (field.status === 'archived') selected @endif>{t:enums.fieldStatus.archived}</option>
                         </select>
                       </label>
-                      <button type="submit" class="py-1.5 text-[0.8rem] flight-submit">Save parcel</button>
+                      <button type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.saveParcel}</button>
                     </form>
                   </details>
                 </li>
               @endforeach
             </ul>
           @else
-            <p class="mt-2 text-[0.85rem] text-[var(--text-3)]">No parcels recorded yet. Add one above or paste an InVeKoS GeoJSON polygon.</p>
+            <p class="mt-2 text-[0.85rem] text-[var(--text-3)]">{t:fieldsConsole.noParcels}</p>
           @endif
         </section>
 
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Livestock herds &amp; calving/lambing guard</h2>
+            <h2 class="console-panel-title">{t:fieldsConsole.herdsTitle}</h2>
             <span class="console-panel-meta">{{ herds.length }}</span>
           </div>
 
           <form method="POST" action="/api/dashboard/herds" class="grid gap-3 items-end sm:grid-cols-4 mt-3 pb-3 border-[var(--line-soft)] border-b">
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 text-[0.82rem]">
-              <span>Herd name</span>
-              <input type="text" name="name" required placeholder="West Flock" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <span>{t:fieldsConsole.herdName}</span>
+              <input type="text" name="name" required placeholder="{t:fieldsConsole.herdNamePlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
             <label class="grid gap-1 text-[0.82rem]">
-              <span>Species</span>
+              <span>{t:fieldsConsole.speciesLabel}</span>
               <select name="species" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
-                <option value="cattle">Cattle</option>
-                <option value="sheep">Sheep</option>
-                <option value="goats">Goats</option>
-                <option value="horses">Horses</option>
+                <option value="cattle">{t:enums.herdSpecies.cattle}</option>
+                <option value="sheep">{t:enums.herdSpecies.sheep}</option>
+                <option value="goats">{t:enums.herdSpecies.goats}</option>
+                <option value="horses">{t:enums.herdSpecies.horses}</option>
               </select>
             </label>
             <label class="grid gap-1 text-[0.82rem]">
-              <span>Head count</span>
+              <span>{t:fieldsConsole.headCount}</span>
               <input type="number" inputmode="numeric" min="1" name="head_count" required value="40" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
-            <button type="submit" class="btn btn-primary">Register herd</button>
+            <button type="submit" class="btn btn-primary">{t:fieldsConsole.registerHerd}</button>
           </form>
 
           @if (herds.length > 0)
@@ -287,14 +298,14 @@ const bannerErr = reqUrl.includes('e=geo')
                     <p class="m-0 font-semibold text-[0.92rem]">{{ herd.name }}</p>
                     <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
                       {t:enums.herdSpecies.{{ herd.species }}} · {{ herd.headCount }} {t:herdingConsole.head} · {t:herdingConsole.profileLabel}: {t:enums.pressureProfile.{{ herd.profile }}}
-                      @if (herd.birthing) · Birthing protection ON @endif
+                      @if (herd.birthing) · {t:fieldsConsole.birthingOn} @endif
                     </p>
                   </div>
                   <form method="POST" action="/api/dashboard/herds/{{ herd.id }}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="birthing_active" value="{{ herd.birthing ? '0' : '1' }}">
                     <button type="submit" class="console-chip console-chip-link">
-                      {{ herd.birthing ? 'Clear birthing lock' : 'Enable birthing lock' }}
+                      {{ herd.birthing ? '{t:fieldsConsole.clearBirthingLock}' : '{t:fieldsConsole.enableBirthingLock}' }}
                     </button>
                   </form>
                 </li>
@@ -305,24 +316,24 @@ const bannerErr = reqUrl.includes('e=geo')
 
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
-            <h2 class="console-panel-title">Field Engineering: CTF Tramlines, Subsoil Compaction &amp; BNatSchG §39</h2>
-            <span class="console-panel-meta">{{ ctfSnap.aligned ? 'CTF Aligned' : 'Check Widths' }}</span>
+            <h2 class="console-panel-title">{t:fieldsConsole.engineeringTitle}</h2>
+            <span class="console-panel-meta">{{ ctfSnap.aligned ? '{t:fieldsConsole.ctfAligned}' : '{t:fieldsConsole.ctfCheckWidths}' }}</span>
           </div>
           <div class="grid gap-3 sm:grid-cols-3 mt-3 text-[0.82rem]">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">Controlled-Traffic Farming</p>
-              <p class="mt-1 font-semibold telemetry">{{ ctfSnap.untrackedSoilPct }}% uncompacted soil</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Saves ~{{ ctfSnap.estimatedDieselSavingsLitersPerYear }} L diesel/yr</p>
+              <p class="text-[var(--text-3)]">{t:fieldsConsole.ctfTitle}</p>
+              <p class="mt-1 font-semibold telemetry">{{ ctfSoilText }}</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ ctfDieselText }}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">35 cm Subsoil Trafficability</p>
+              <p class="text-[var(--text-3)]">{t:fieldsConsole.subsoilTitle}</p>
               <p class="mt-1 font-semibold telemetry">{t:enums.compactionStatus.{{ compSnap.status }}} (SF {{ compSnap.safetyFactor }})</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Max CTIS tire pressure: {{ compSnap.recommendedMaxTirePressureBar }} bar</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ compPressureText }}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <p class="text-[var(--text-3)]">Biodiversity &amp; Hedgerow Window</p>
-              <p class="mt-1 font-semibold telemetry">{{ hedgeSnap.bnatschg39PruningPermitted ? 'Winter pruning open' : 'BNatSchG §39 ban active' }}</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Ecological share: {{ hedgeSnap.nonProductiveSharePct }}% (CAP OZ 1a {{ hedgeSnap.capOz1aEligible ? 'eligible' : 'review' }})</p>
+              <p class="text-[var(--text-3)]">{t:fieldsConsole.hedgeTitle}</p>
+              <p class="mt-1 font-semibold telemetry">{{ hedgeSnap.bnatschg39PruningPermitted ? '{t:fieldsConsole.pruningOpen}' : '{t:fieldsConsole.pruningBan}' }}</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{{ hedgeShareText }}</p>
             </div>
           </div>
         </section>
