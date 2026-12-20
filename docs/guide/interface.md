@@ -107,7 +107,8 @@ position are in [Costs](/build/costs#cost-per-hectare).
 A plain server-rendered HTML form with no client bundle required, which is the
 point on a phone in a farmyard. Its fields map one to one onto the
 [`POST /api/demo-requests`](/guide/api#post-api-demo-requests) contract: name,
-email, holding, segment, hectares, message.
+email, holding, segment (unchosen until the farmer picks one), hectares
+(decimals allowed), message.
 
 ### Herding playground
 

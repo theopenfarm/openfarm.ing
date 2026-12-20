@@ -205,6 +205,7 @@
     "email": "E-Mail",
     "holding": "Betrieb",
     "operation": "Passt am ehesten zu Ihrem Betrieb",
+    "chooseOperation": "Bitte wählen (optional)",
     "somethingElse": "Etwas anderes",
     "hectares": "Hektar",
     "hectaresHelp": "Ungefähr genügt.",
@@ -212,6 +213,8 @@
     "privacy": "Wir nutzen diese Angaben nur für Informationen zum Start und Frühzugang. Sonst nichts, und niemand sonst.",
     "errorName": "Bitte geben Sie einen Namen mit mindestens zwei Zeichen an, damit wir wissen, wen wir anrufen.",
     "errorEmail": "Diese E-Mail-Adresse sieht nicht richtig aus. Bitte prüfen Sie sie und versuchen Sie es erneut.",
+    "errorHectares": "Hektar müssen eine Zahl zwischen 0 und 1.000.000 sein. Lassen Sie das Feld leer, wenn Sie unsicher sind.",
+    "errorSegment": "Bitte wählen Sie Ihren Betrieb aus der Liste oder „Etwas anderes“.",
     "errorGeneral": "Das konnte gerade nicht gespeichert werden. Bitte versuchen Sie es erneut oder schreiben Sie an hello@openfarm.ing.",
     "requiredLabel": "Pflichtfeld",
     "optionalLabel": "Freiwillig"

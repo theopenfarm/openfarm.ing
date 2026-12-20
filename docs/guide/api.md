@@ -299,10 +299,10 @@ one for one.
 | Field | Required | Limit |
 |---|---|---|
 | `name` | yes, min 2 characters | 160 |
-| `email` | yes, must match a basic address shape | 255 |
+| `email` | yes, must match a basic address shape | 254 |
 | `farm_name` | no | 200 |
-| `segment` | no | 80 |
-| `hectares` | no, must be a finite number >= 0 | |
+| `segment` | no; a use-case slug from the catalog, or `other` | |
+| `hectares` | no; a number from 0 to 1,000,000, decimals allowed and rounded to 0.01 | |
 | `message` | no | 2000 |
 
 ```bash
@@ -313,12 +313,19 @@ curl -X POST https://openfarm.ing/api/demo-requests \
 
 Rate limited to 5 per minute per IP. The response says whether it worked and
 nothing else: no record id, no echo of the stored row, nothing an enumeration
-attempt could learn from.
+attempt could learn from. Success is a `201` with
+`{ "success": true, "message": "...", "redirect": "/booked" }`, where
+`redirect` is the confirmation page in the caller's language (`/de/booked`
+from a German page). A refusal is a `422` with
+`{ "success": false, "code": "...", "message": "..." }`; `code` is one of
+`name`, `email`, `hectares` or `segment`, and a storage failure is a `500`
+with code `error`.
 
 A browser form post is answered with a `303` redirect to `/booked` instead, and
-a validation failure redirects to `/contact#book`. A `fetch` caller gets the
-JSON contract unchanged. The forms are plain server-rendered HTML and work with
-no client bundle at all, which is the point on a phone in a farmyard.
+a refusal redirects to `/contact?e=<code>#book`, where the page explains that
+code beside the field it concerns. A `fetch` caller gets the JSON contract
+unchanged. The forms are plain server-rendered HTML and work with no client
+bundle at all, which is the point on a phone in a farmyard.
 
 ## POST /api/email/subscribe
 

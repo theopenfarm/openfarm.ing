@@ -205,6 +205,7 @@
     "email": "Email",
     "holding": "Holding",
     "operation": "Closest to your operation",
+    "chooseOperation": "Choose one (optional)",
     "somethingElse": "Something else",
     "hectares": "Hectares",
     "hectaresHelp": "Roughly is fine.",
@@ -212,6 +213,8 @@
     "privacy": "We use this only to keep you updated on launch rollout and early access. Nothing else, and nobody else.",
     "errorName": "Please enter a name of at least two characters so we know who we are calling.",
     "errorEmail": "That email address does not look right. Please check it and try again.",
+    "errorHectares": "Hectares must be a number from 0 to 1,000,000. Leave it empty if you are not sure.",
+    "errorSegment": "Please pick your operation from the list, or choose \"Something else\".",
     "errorGeneral": "We could not record that right now. Try again, or email hello@openfarm.ing.",
     "requiredLabel": "Required",
     "optionalLabel": "Optional"

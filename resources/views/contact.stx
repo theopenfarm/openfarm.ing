@@ -18,8 +18,11 @@ const contactErr = (() => {
     return ''
   }
 })()
-const reason = contactErr === 'name' || contactErr === 'email' || contactErr === 'error' ? contactErr : ''
+// The codes DemoRequestAction redirects with when it refuses an enquiry.
+const reason = ['name', 'email', 'hectares', 'segment', 'error'].includes(contactErr) ? contactErr : ''
+const banner = 'mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]'
 </script>
+
 
 @layout('layouts/site')
 
@@ -37,13 +40,19 @@ const reason = contactErr === 'name' || contactErr === 'email' || contactErr ===
     <!-- Form sits right below headline on mobile for fast conversion, and right column on desktop. -->
     <div class="lg:col-start-2 lg:row-span-2 lg:row-start-1 p-5 sm:p-7 md:p-9 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
       @if (reason === 'name')
-        <p id="contact-error-name" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorName}</p>
+        <p id="contact-error-name" class="{{ banner }}" role="alert">{t:contact.errorName}</p>
       @endif
       @if (reason === 'email')
-        <p id="contact-error-email" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorEmail}</p>
+        <p id="contact-error-email" class="{{ banner }}" role="alert">{t:contact.errorEmail}</p>
+      @endif
+      @if (reason === 'hectares')
+        <p id="contact-error-hectares" class="{{ banner }}" role="alert">{t:contact.errorHectares}</p>
+      @endif
+      @if (reason === 'segment')
+        <p id="contact-error-segment" class="{{ banner }}" role="alert">{t:contact.errorSegment}</p>
       @endif
       @if (reason === 'error')
-        <p class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]" role="alert">{t:contact.errorGeneral}</p>
+        <p class="{{ banner }}" role="alert">{t:contact.errorGeneral}</p>
       @endif
       <form id="book" method="post" action="/api/demo-requests">
         <div class="sr-only" aria-hidden="true">
@@ -53,28 +62,29 @@ const reason = contactErr === 'name' || contactErr === 'email' || contactErr ===
         <div class="grid gap-4 sm:gap-5">
           <div class="grid gap-1.5 sm:gap-2">
             <label for="name" class="font-semibold text-[0.88rem]">{t:contact.name} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
-            <input id="name" name="name" type="text" required minlength="2" autocomplete="name" aria-describedby="{{ reason === 'name' ? 'contact-error-name name-help' : 'name-help' }}" @if (reason === 'name') aria-invalid="true" @endif
+            <input id="name" name="name" type="text" required minlength="2" maxlength="160" autocomplete="name" aria-describedby="{{ reason === 'name' ? 'contact-error-name name-help' : 'name-help' }}" @if (reason === 'name') aria-invalid="true" @endif
               class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
             <p id="name-help" class="text-[0.78rem] text-[var(--text-3)]">{t:contact.nameHelp}</p>
           </div>
 
           <div class="grid gap-1.5 sm:gap-2">
             <label for="email" class="font-semibold text-[0.88rem]">{t:contact.email} <span class="font-normal text-[0.76rem] text-[var(--accent)]">({t:contact.requiredLabel})</span></label>
-            <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required autocomplete="email" @if (reason === 'email') aria-invalid="true" aria-describedby="contact-error-email" @endif
+            <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required maxlength="254" autocomplete="email" @if (reason === 'email') aria-invalid="true" aria-describedby="contact-error-email" @endif
               class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
           </div>
 
           <div class="grid gap-1.5 sm:gap-2">
             <label for="farm_name" class="font-semibold text-[0.88rem]">{t:contact.holding}</label>
-            <input id="farm_name" name="farm_name" type="text" autocomplete="organization"
+            <input id="farm_name" name="farm_name" type="text" maxlength="200" autocomplete="organization"
               class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
           </div>
 
           <div class="grid gap-4 sm:gap-5 sm:grid-cols-2">
             <div class="grid gap-1.5 sm:gap-2">
               <label for="segment" class="font-semibold text-[0.88rem]">{t:contact.operation}</label>
-              <select id="segment" name="segment"
+              <select id="segment" name="segment" @if (reason === 'segment') aria-invalid="true" aria-describedby="contact-error-segment" @endif
                 class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+                <option value="" selected>{t:contact.chooseOperation}</option>
                 @foreach (useCases as u)
                   <option value="{{ u.slug }}">{{ u.name }}</option>
                 @endforeach
@@ -84,7 +94,7 @@ const reason = contactErr === 'name' || contactErr === 'email' || contactErr ===
 
             <div class="grid gap-1.5 sm:gap-2">
               <label for="hectares" class="font-semibold text-[0.88rem]">{t:contact.hectares}</label>
-              <input id="hectares" name="hectares" type="number" min="0" step="1" inputmode="numeric" aria-describedby="hectares-help"
+              <input id="hectares" name="hectares" type="number" min="0" max="1000000" step="any" inputmode="decimal" aria-describedby="{{ reason === 'hectares' ? 'contact-error-hectares hectares-help' : 'hectares-help' }}" @if (reason === 'hectares') aria-invalid="true" @endif
                 class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
               <p id="hectares-help" class="text-[0.78rem] text-[var(--text-3)]">{t:contact.hectaresHelp}</p>
             </div>
@@ -92,7 +102,7 @@ const reason = contactErr === 'name' || contactErr === 'email' || contactErr ===
 
           <div class="grid gap-1.5 sm:gap-2">
             <label for="message" class="font-semibold text-[0.88rem]">{t:contact.message}</label>
-            <textarea id="message" name="message" rows="4"
+            <textarea id="message" name="message" rows="4" maxlength="2000"
               class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px] resize-y"></textarea>
           </div>
 

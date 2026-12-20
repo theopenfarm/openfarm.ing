@@ -3,9 +3,18 @@ import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import DemoRequest from '../../Models/DemoRequest'
 import { syncCommsHqContact } from '../../Support/commshq'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { allUseCases } from '../../Support/catalog'
+import type { EnquiryRefusal } from '../../Support/enquiry'
+import { validateEnquiry } from '../../Support/enquiry'
+import { localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
 
-const MAX_HECTARES = 1_000_000
+/** The JSON caller's explanation; the contact page shows its own, translated. */
+const REFUSALS: Record<EnquiryRefusal, string> = {
+  name: 'Please give us a name we can use.',
+  email: 'That email address does not look right.',
+  hectares: 'Hectares must be a number from 0 to 1,000,000.',
+  segment: 'Pick your operation from the list, or choose "Something else".',
+}
 
 /**
  * `POST /api/demo-requests`
@@ -27,44 +36,25 @@ export default new Action({
     if (String(request.get('website') || '').trim()) {
       return html
         ? seeOther('/booked', request)
-        : Response.json({ success: true, message: 'Registered. We will reach out as early access opens in your region.' }, { status: 201 })
+        : Response.json({ success: true, message: 'Registered. We will reach out as early access opens in your region.', redirect: localizedLocation('/booked', request) }, { status: 201 })
     }
 
-    const name = String(request.get('name') || '').trim()
-    const email = String(request.get('email') || '').trim().toLowerCase()
-
-    if (name.length < 2) {
+    const checked = validateEnquiry(key => request.get(key), (await allUseCases()).map(useCase => useCase.slug))
+    if (!checked.ok) {
       return html
-        ? seeOther('/contact?e=name#book', request)
-        : Response.json({ success: false, message: 'Please give us a name we can use.' }, { status: 422 })
+        ? seeOther(`/contact?e=${checked.code}#book`, request)
+        : Response.json({ success: false, code: checked.code, message: REFUSALS[checked.code] }, { status: 422 })
     }
-
-    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return html
-        ? seeOther('/contact?e=email#book', request)
-        : Response.json({ success: false, message: 'That email address does not look right.' }, { status: 422 })
-    }
-
-    const rawHectares = String(request.get('hectares') || '').trim()
-    const hectares = rawHectares === '' ? null : Number(rawHectares)
-    if (hectares !== null && (!Number.isFinite(hectares) || hectares < 0 || hectares > MAX_HECTARES)) {
-      return html
-        ? seeOther('/contact?e=error#book', request)
-        : Response.json({ success: false, message: 'Hectares must be a valid non-negative number.' }, { status: 422 })
-    }
-
-    const farmName = String(request.get('farm_name') || '').trim().slice(0, 200)
-    const segment = String(request.get('segment') || '').trim().slice(0, 80)
-    const source = String(request.get('source') || 'contact').trim().slice(0, 160)
+    const { name, email, farmName, segment, hectares, message, source } = checked.value
 
     try {
       await DemoRequest.create({
-        name: name.slice(0, 160),
+        name,
         email,
         farm_name: farmName,
         segment,
         ...(hectares !== null ? { hectares } : {}),
-        message: String(request.get('message') || '').trim().slice(0, 2000),
+        message,
         status: 'new',
         source,
       })
@@ -73,10 +63,10 @@ export default new Action({
       log.error(`[DemoRequestAction] could not record enquiry: ${error instanceof Error ? error.message : String(error)}`)
       return html
         ? seeOther('/contact?e=error#book', request)
-        : Response.json({ success: false, message: 'We could not record that. Try again, or email hello@openfarm.ing.' }, { status: 500 })
+        : Response.json({ success: false, code: 'error', message: 'We could not record that. Try again, or email hello@openfarm.ing.' }, { status: 500 })
     }
 
-    const [firstName, ...restName] = name.slice(0, 160).split(/\s+/)
+    const [firstName, ...restName] = name.split(/\s+/)
     syncCommsHqContact({
       email,
       ...(firstName ? { firstName } : {}),
@@ -94,6 +84,6 @@ export default new Action({
 
     return html
       ? seeOther('/booked', request)
-      : Response.json({ success: true, message: 'Registered. We will reach out as early access opens in your region.' }, { status: 201 })
+      : Response.json({ success: true, message: 'Registered. We will reach out as early access opens in your region.', redirect: localizedLocation('/booked', request) }, { status: 201 })
   },
 })
