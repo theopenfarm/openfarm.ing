@@ -235,7 +235,7 @@ const herdErr = herdUrl.includes('e=birthing')
                 <span class="flight-label">Mob</span>
                 <select name="herd_id" class="flight-input" required>
                   @foreach (mobs as mob)
-                    <option value="{{ mob.id }}" @if (mob.birthing || mob.restMinutesLeft > 0) disabled @endif>{{ mob.name }} · {{ mob.species }} · {{ mob.head }} head · {{ mob.profile }}@if (mob.birthing) · birthing (blocked)@elseif (mob.restMinutesLeft > 0) · resting: {{ mob.restMinutesLeft }} min left@endif</option>
+                    <option value="{{ mob.id }}" @if (mob.birthing || mob.restMinutesLeft > 0) disabled @endif>{{ mob.name }} · {t:enums.herdSpecies.{{ mob.species }}} · {{ mob.head }} {t:herdingConsole.head} · {t:enums.pressureProfile.{{ mob.profile }}}@if (mob.birthing) · {t:herdingConsole.birthingBlocked}@elseif (mob.restMinutesLeft > 0) · {t:herdingConsole.restingLabel}: {{ mob.restMinutesLeft }} {t:herdingConsole.minutesLeft}@endif</option>
                   @endforeach
                 </select>
               </label>
@@ -288,7 +288,7 @@ const herdErr = herdUrl.includes('e=birthing')
                 <div class="p-3.5 bg-[var(--bg)] border border-[var(--line-soft)] rounded-[8px]">
                   <p class="m-0 font-semibold text-[0.92rem]">{{ mob.name }}</p>
                   <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)] telemetry">
-                    {{ mob.head }} {{ mob.species }} · {{ mob.profile }}
+                    {{ mob.head }} {t:enums.herdSpecies.{{ mob.species }}} · {t:enums.pressureProfile.{{ mob.profile }}}
                     @if (mob.habituated) · habituated@endif
                   </p>
                   <p class="m-0 mt-2 text-[0.8rem] text-[var(--text-2)] telemetry">
@@ -329,7 +329,7 @@ const herdErr = herdUrl.includes('e=birthing')
                   <div>
                     <p class="m-0 font-semibold text-[0.95rem]">{{ move.herd }}: {{ move.from }} to {{ move.to }}</p>
                     <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
-                      {{ move.reason }} · {{ move.status }} · {{ move.fleetMode }}
+                      {t:enums.herdMoveReason.{{ move.reason }}} · {t:enums.herdMoveStatus.{{ move.status }}} · {t:enums.fleetMode.{{ move.fleetMode }}}
                       · <a href="/playground/herding/rotation?head={{ move.head }}&amp;species={{ move.species }}&amp;profile={{ move.profile }}@if (move.fleetMode === 'brace')&amp;fleet=1@endif">Preview in simulator</a>
                     </p>
                   </div>
@@ -439,13 +439,13 @@ const herdErr = herdUrl.includes('e=birthing')
                       <td>{{ move.herd }}</td>
                       <td>{{ move.from }} to {{ move.to }}</td>
                       <td>
-                        {{ move.status }}
+                        {t:enums.herdMoveStatus.{{ move.status }}}
                         @if (move.abortReason)
                           <span class="block text-[0.78rem] text-[var(--text-3)]">{{ move.abortReason }}</span>
                         @endif
                       </td>
                       <td class="telemetry"><strong>{{ move.stockmanshipScore }} / 100</strong></td>
-                      <td class="telemetry">{{ move.fleetMode }}</td>
+                      <td class="telemetry">{t:enums.fleetMode.{{ move.fleetMode }}}</td>
                       <td class="telemetry">{{ move.outcome.closestApproachM }} m</td>
                       <td class="telemetry">{{ move.outcome.peakMobSpeedMs }} m/s</td>
                       <td class="telemetry">{{ move.outcome.peakReceivedSplDb }} dB</td>

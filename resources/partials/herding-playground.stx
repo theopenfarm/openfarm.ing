@@ -68,6 +68,9 @@
     data-cert-popup-blocked="{t:herdingPlayground.certPopupBlocked}"
     data-score-calmness="{t:herdingPlayground.scoreCalmness}"
     data-score-walk-pace="{t:herdingPlayground.scoreWalkPace}"
+    data-flag-immobile-or-lame="{t:enums.healthFlagKind.immobile_or_lame}"
+    data-flag-chronic-lagger="{t:enums.healthFlagKind.chronic_lagger}"
+    data-flag-flighty-outlier="{t:enums.healthFlagKind.flighty_outlier}"
   ></div>
 
   {{-- Hero header + 4-stop Shareholder Guided Tour --}}
@@ -726,7 +729,7 @@
               <ul class="m-0 mt-2.5 p-0 space-y-2 list-none">
                 @foreach (run.healthFlags as flag)
                   <li class="p-3 text-[0.84rem] text-[var(--text-2)] bg-[var(--bg-2)] border border-[var(--line-soft)] rounded-[8px]">
-                    <strong class="text-[var(--text)]">{t:herdingPlayground.vetAnimalPrefix}{{ flag.animalId }}</strong> ({{ flag.kind }}): {{ flag.note }}
+                    <strong class="text-[var(--text)]">{t:herdingPlayground.vetAnimalPrefix}{{ flag.animalId }}</strong> ({t:enums.healthFlagKind.{{ flag.kind }}}): {{ flag.note }}
                   </li>
                 @endforeach
               </ul>

@@ -1364,7 +1364,16 @@
     "selectHoldingAria": "Betrieb auswählen",
     "switchHoldingBtn": "Wechseln",
     "registerHoldingFirstTitle": "Zuerst Ihren Betrieb anlegen",
-    "goToDashboard": "Zur Übersicht"
+    "goToDashboard": "Zur Übersicht",
+    "statusLabel": "Status",
+    "ticketPayable": "Zahlbar",
+    "ticketQuote": "Angebot",
+    "sloAvailability": "Verfügbarkeit",
+    "sloState": "Status",
+    "sloBudget": "Budget",
+    "certificateLabel": "Zertifikat",
+    "scoreLabel": "Punktzahl",
+    "missingControlEvidence": "Nachweise der Schutzmaßnahmen fehlen"
   },
   "detail": {
     "moreIn": "Mehr in"
@@ -1550,7 +1559,8 @@
     "okPaused": "Funktion pausiert.",
     "okOff": "Funktion abgeschaltet.",
     "errUnknown": "Unbekannte Funktion oder ungültige Aktion.",
-    "errField": "Dieser Schlag wurde in Ihrem Betrieb nicht gefunden."
+    "errField": "Dieser Schlag wurde in Ihrem Betrieb nicht gefunden.",
+    "wholeHolding": "Gesamter Betrieb"
   },
   "flights": {
     "scheduled": "geplant",
@@ -2171,12 +2181,23 @@
     "confirmRevokePass": "Diesen aktiven Zugangs-Pass sofort widerrufen?",
     "confirmToggleKillSwitch": "Den Schaltzustand dieses autonomen Subsystems jetzt ändern?",
     "caseRefAriaPrefix": "Polizei- oder Versicherungs-Aktenzeichen für Vorfall",
-    "runGnssFailoverDrill": "GNSS-Ausfallübung starten"
+    "runGnssFailoverDrill": "GNSS-Ausfallübung starten",
+    "modeLabel": "Modus",
+    "sensorsOnline": "Sensoren online",
+    "openIncidents": "offene Vorfälle",
+    "tierLabel": "Stufe",
+    "platformLabel": "Plattform",
+    "confidenceLabel": "Konfidenz"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diese Herdenbewegung freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
     "confirmDeclineMove": "Diese geplante Herdenbewegung ablehnen?",
-    "confirmAbortMove": "Diese Herdenbewegung sofort stoppen? Die Drohnen nehmen den Druck weg und kehren zur Station zurück."
+    "confirmAbortMove": "Diese Herdenbewegung sofort stoppen? Die Drohnen nehmen den Druck weg und kehren zur Station zurück.",
+    "head": "Tiere",
+    "profileLabel": "Profil",
+    "birthingBlocked": "Geburtszeit (gesperrt)",
+    "restingLabel": "Ruhezeit",
+    "minutesLeft": "Min. übrig"
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Dieses Webhook-HMAC-Signaturgeheimnis rotieren? Das bisherige Geheimnis bleibt 24 Stunden lang gültig.",
@@ -2187,7 +2208,8 @@
   },
   "teamConsole": {
     "confirmRevokeGrant": "Teamzugriff für dieses Mitglied widerrufen?",
-    "noHoldingBody": "Schließen Sie die Betriebseinrichtung auf Ihrer Übersicht ab, bevor Sie Teammitglieder einladen."
+    "noHoldingBody": "Schließen Sie die Betriebseinrichtung auf Ihrer Übersicht ab, bevor Sie Teammitglieder einladen.",
+    "roleLabel": "Rolle"
   },
   "fieldsConsole": {
     "noHoldingBody": "Schließen Sie die Betriebseinrichtung auf Ihrer Übersicht ab, bevor Sie Schläge, GeoJSON-Flächen oder Herden anlegen."
@@ -2201,5 +2223,272 @@
     "fullMapTitlePrefix": "Unkrautkarte für",
     "fullMapDetections": "Erkennungen",
     "fullMapZones": "Behandlungszonen"
+  },
+  "enums": {
+    "missionStatus": {
+      "scheduled": "Geplant",
+      "flying": "Im Flug",
+      "processing": "In Verarbeitung",
+      "complete": "Abgeschlossen",
+      "weather_cancelled": "Wetterbedingt abgesagt",
+      "cancelled": "Abgesagt",
+      "failed": "Fehlgeschlagen"
+    },
+    "visitStatus": {
+      "new": "Angefragt",
+      "contacted": "Kontakt aufgenommen",
+      "scheduled": "Terminiert",
+      "closed": "Abgeschlossen"
+    },
+    "fieldStatus": {
+      "active": "Aktiv",
+      "fallow": "Brache",
+      "archived": "Archiviert"
+    },
+    "capabilityStatus": {
+      "active": "Aktiv",
+      "paused": "Pausiert",
+      "requested": "Angefragt",
+      "off": "Aus"
+    },
+    "detectionKind": {
+      "weed": "Unkraut",
+      "disease": "Krankheit",
+      "pest": "Schädlinge",
+      "nutrient": "Nährstoffmangel",
+      "moisture": "Wasserstress",
+      "compaction": "Bodenverdichtung",
+      "wildlife": "Wildtiere",
+      "gap": "Fehlstelle im Bestand",
+      "livestock": "Nutztiere",
+      "fence": "Zaun",
+      "intruder": "Eindringling",
+      "perimeter": "Grundstücksgrenze"
+    },
+    "detectionSeverity": {
+      "low": "Niedrig",
+      "medium": "Mittel",
+      "high": "Hoch"
+    },
+    "herdMoveStatus": {
+      "planned": "Geplant",
+      "authorised": "Freigegeben",
+      "flying": "Im Flug",
+      "complete": "Abgeschlossen",
+      "aborted": "Abgebrochen",
+      "expired": "Abgelaufen",
+      "rejected": "Abgelehnt"
+    },
+    "herdMoveReason": {
+      "rotation": "Weidewechsel",
+      "gather": "Zusammentreiben",
+      "hazard": "Gefahr",
+      "fence_breach": "Zaundurchbruch",
+      "weather": "Wetter",
+      "manual": "Manuell"
+    },
+    "fleetMode": {
+      "single": "Einzelne Drohne",
+      "brace": "Drohnenpaar"
+    },
+    "herdSpecies": {
+      "cattle": "Rinder",
+      "sheep": "Schafe",
+      "goats": "Ziegen",
+      "horses": "Pferde"
+    },
+    "pressureProfile": {
+      "calm": "Ruhig",
+      "standard": "Standard",
+      "shy": "Scheu"
+    },
+    "incidentSeverity": {
+      "low": "Niedrig",
+      "medium": "Mittel",
+      "high": "Hoch",
+      "critical": "Kritisch"
+    },
+    "incidentStatus": {
+      "open": "Offen",
+      "verifying": "Wird geprüft",
+      "escalated": "Eskaliert",
+      "resolved": "Erledigt",
+      "dismissed": "Verworfen",
+      "suppressed": "Unterdrückt"
+    },
+    "threatKind": {
+      "intruder": "Eindringling",
+      "predator": "Raubtier",
+      "theft_fuel": "Dieseldiebstahl",
+      "theft_machinery": "Maschinendiebstahl",
+      "theft_rtk": "Diebstahl eines RTK-Empfängers",
+      "theft_livestock": "Viehdiebstahl",
+      "fence_fault": "Zaunstörung",
+      "fire_hotspot": "Brandherd",
+      "biosecurity": "Verstoß gegen die Biosicherheit",
+      "jamming": "Funkstörung",
+      "power_cut": "Stromausfall",
+      "vandalism": "Vandalismus",
+      "barn_life_support": "Störung der Stallversorgung",
+      "battery_thermal_runaway": "Akku-Überhitzung",
+      "rogue_drone": "Fremde Drohne",
+      "gnss_spoof": "GNSS-Spoofing",
+      "duress_coercion": "Bedrohungsalarm",
+      "gate_stuck_open": "Tor bleibt offen",
+      "irrigation_sabotage": "Sabotage an der Bewässerung",
+      "chemical_breach": "Einbruch ins Pflanzenschutzlager"
+    },
+    "verificationPlatform": {
+      "none": "Kein Ausrücken",
+      "fixed_only": "Nur feste Sensoren",
+      "drone": "Drohne",
+      "ofr1_rover": "OFR-1-Bodenrover",
+      "dual_air_ground": "Drohne und OFR-1-Rover"
+    },
+    "sensorKind": {
+      "thermal_camera": "Wärmebildkamera",
+      "gate_contact": "Torkontakt",
+      "fence_energiser": "Weidezaungerät",
+      "fuel_ultrasonic": "Tankfüllstandsensor",
+      "rtk_tamper": "RTK-Manipulationssensor",
+      "copper_loop": "Kupferkabel-Schleife",
+      "machinery_tracker": "Maschinen-Tracker",
+      "chemical_store": "Tür des Pflanzenschutzlagers",
+      "fire_thermal": "Brand- und Hitzesensor",
+      "seismic_radar": "Seismisches Radar",
+      "acoustic_node": "Akustik-Knoten",
+      "dock_tamper": "Dock-Manipulationssensor",
+      "ups_power": "USV-Stromversorgung",
+      "guardian_collar": "Herdenschutzhund-Sender",
+      "barn_life_support": "Stallklima-Sensor",
+      "battery_bms": "Akku-Managementsystem",
+      "wash_bay": "Waschplatz",
+      "water_trough": "Tränke",
+      "slurry_gas": "Güllegas-Sensor",
+      "silo_thermal": "Silo-Temperatursensor",
+      "irrigation_valve": "Bewässerungsventil",
+      "adsb_flarm": "ADS-B- und FLARM-Empfänger",
+      "rf_spectrum": "Funk-Spektrumwächter",
+      "camera_tamper": "Kamera-Manipulationssensor"
+    },
+    "sensorStatus": {
+      "online": "Online",
+      "degraded": "Eingeschränkt",
+      "offline": "Offline",
+      "tampered": "Manipuliert",
+      "maintenance": "Wartung"
+    },
+    "presenceKind": {
+      "staff_fob": "Mitarbeiter-Transponder",
+      "farm_vehicle": "Betriebsfahrzeug",
+      "guardian_dog": "Herdenschutzhund",
+      "delivery_pass": "Lieferpass",
+      "contractor_pass": "Lohnunternehmer-Pass"
+    },
+    "securityMode": {
+      "working_day": "Arbeitstag",
+      "night_armed": "Nachtscharfschaltung",
+      "harvest_rush": "Erntebetrieb",
+      "lambing_calving": "Lamm- und Kalbezeit",
+      "away_holiday": "Abwesenheit oder Urlaub"
+    },
+    "airworthiness": {
+      "airworthy": "Lufttüchtig",
+      "inspection_due": "Inspektion fällig",
+      "grounded": "Flugverbot"
+    },
+    "contractorTicketStatus": {
+      "dispatched": "Beauftragt",
+      "completed": "Abgeschlossen",
+      "review": "In Prüfung",
+      "cancelled": "Storniert"
+    },
+    "rtkStatus": {
+      "rtk_locked": "RTK-Fix gehalten",
+      "degraded_warning": "Genauigkeit eingeschränkt",
+      "lockout_manual_control": "Gesperrt, manuell lenken"
+    },
+    "ballastStatus": {
+      "balanced": "Ausgeglichen",
+      "add_front_ballast": "Frontballast ergänzen",
+      "reduce_excess_ballast": "Überschüssigen Ballast entfernen",
+      "rebalance_rear": "Hinterachse neu austarieren"
+    },
+    "compactionStatus": {
+      "safe": "Befahrbar",
+      "reduce_tire_pressure": "Reifendruck senken",
+      "block_heavy_machinery": "Keine schweren Maschinen"
+    },
+    "edgeDeviceStatus": {
+      "active": "Aktiv",
+      "revoked": "Widerrufen"
+    },
+    "edgeDeviceClass": {
+      "dock_v2": "Dock v2",
+      "ofr1_rover": "OFR-1-Rover",
+      "thermal_cam": "Wärmebildkamera",
+      "weather_station": "Wetterstation",
+      "silo_sensor": "Silosensor"
+    },
+    "auditOutcome": {
+      "allow": "Erlaubt",
+      "deny": "Abgelehnt",
+      "warn": "Warnung"
+    },
+    "advisoryCategory": {
+      "predator_sighting": "Raubtiersichtung",
+      "rural_theft_pattern": "Diebstahlserie in der Region",
+      "blight_outbreak": "Ausbruch von Krautfäule",
+      "herbicide_resistance": "Herbizidresistenz",
+      "biosecurity_zone": "Biosicherheitszone"
+    },
+    "teamRole": {
+      "owner": "Inhaber",
+      "co_manager": "Mitbetriebsleitung",
+      "agronomist": "Agronomische Beratung",
+      "contractor": "Lohnunternehmer",
+      "night_watch": "Nachtwache"
+    },
+    "accessVia": {
+      "owner": "Inhaber",
+      "delegated": "Delegiert"
+    },
+    "certificateTier": {
+      "platinum_protected": "Platin geschützt",
+      "gold_verified": "Gold verifiziert",
+      "standard": "Standard"
+    },
+    "lotSaleStatus": {
+      "cleared_for_sale": "Zum Verkauf freigegeben",
+      "quarantined_phi_active": "Gesperrt, Wartezeit läuft",
+      "in_progress": "In Bearbeitung"
+    },
+    "lotStage": {
+      "seeding": "Aussaat",
+      "harvest": "Ernte",
+      "silo_intake": "Siloannahme",
+      "quality_lab": "Qualitätslabor",
+      "buyer_delivery": "Lieferung an den Abnehmer",
+      "transfer_out": "Auslagerung",
+      "blend": "Mischung",
+      "harvest_review": "Ernteprüfung"
+    },
+    "sloAlertState": {
+      "healthy": "Stabil",
+      "slow_burn": "Langsamer Verbrauch",
+      "fast_burn": "Schneller Verbrauch",
+      "exhausted": "Aufgebraucht"
+    },
+    "surveyStatus": {
+      "completed": "Vollständig",
+      "incomplete": "Unvollständig",
+      "aborted": "Abgebrochen",
+      "blocked": "Blockiert"
+    },
+    "healthFlagKind": {
+      "immobile_or_lame": "Bewegungsunfähig oder lahm",
+      "chronic_lagger": "Ständiger Nachzügler",
+      "flighty_outlier": "Schreckhafter Ausreißer"
+    }
   }
 }

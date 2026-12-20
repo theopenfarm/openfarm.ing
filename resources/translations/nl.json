@@ -1364,7 +1364,16 @@
     "selectHoldingAria": "Bedrijf selecteren",
     "switchHoldingBtn": "Wisselen",
     "registerHoldingFirstTitle": "Registreer eerst uw bedrijf",
-    "goToDashboard": "Naar overzicht"
+    "goToDashboard": "Naar overzicht",
+    "statusLabel": "Status",
+    "ticketPayable": "Te betalen",
+    "ticketQuote": "Offerte",
+    "sloAvailability": "Beschikbaarheid",
+    "sloState": "status",
+    "sloBudget": "budget",
+    "certificateLabel": "Certificaat",
+    "scoreLabel": "Score",
+    "missingControlEvidence": "Bewijs van beveiligingsmaatregelen ontbreekt"
   },
   "detail": {
     "moreIn": "Meer in"
@@ -1550,7 +1559,8 @@
     "okPaused": "Functie gepauzeerd.",
     "okOff": "Functie uitgeschakeld.",
     "errUnknown": "Onbekende functie of ongeldige actie.",
-    "errField": "Dat perceel is niet gevonden op uw bedrijf."
+    "errField": "Dat perceel is niet gevonden op uw bedrijf.",
+    "wholeHolding": "Hele bedrijf"
   },
   "flights": {
     "scheduled": "gepland",
@@ -2171,12 +2181,23 @@
     "confirmRevokePass": "Deze actieve toegangspas direct intrekken?",
     "confirmToggleKillSwitch": "De status van deze autonome noodschakelaar nu wijzigen?",
     "caseRefAriaPrefix": "Politie- of verzekeringsreferentie voor incident",
-    "runGnssFailoverDrill": "GNSS-failoveroefening starten"
+    "runGnssFailoverDrill": "GNSS-failoveroefening starten",
+    "modeLabel": "Modus",
+    "sensorsOnline": "sensoren online",
+    "openIncidents": "open incidenten",
+    "tierLabel": "Niveau",
+    "platformLabel": "platform",
+    "confidenceLabel": "betrouwbaarheid"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",
     "confirmDeclineMove": "Deze geplande kuddeverplaatsing weigeren?",
-    "confirmAbortMove": "Deze kuddeverplaatsing direct stoppen? Drones verlagen de druk en keren terug naar het station."
+    "confirmAbortMove": "Deze kuddeverplaatsing direct stoppen? Drones verlagen de druk en keren terug naar het station.",
+    "head": "dieren",
+    "profileLabel": "Profiel",
+    "birthingBlocked": "geboorteperiode (geblokkeerd)",
+    "restingLabel": "rustperiode",
+    "minutesLeft": "min resterend"
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Dit webhook-HMAC-ondertekeningsgeheim roteren? Het vorige geheim blijft 24 uur geldig.",
@@ -2187,7 +2208,8 @@
   },
   "teamConsole": {
     "confirmRevokeGrant": "Teamtoegang voor dit lid intrekken?",
-    "noHoldingBody": "Voltooi de bedrijfsinstelling op uw overzicht voordat u teamleden uitnodigt."
+    "noHoldingBody": "Voltooi de bedrijfsinstelling op uw overzicht voordat u teamleden uitnodigt.",
+    "roleLabel": "Rol"
   },
   "fieldsConsole": {
     "noHoldingBody": "Voltooi de bedrijfsinstelling op uw overzicht voordat u percelen, GeoJSON-grenzen of kuddes toevoegt."
@@ -2201,5 +2223,272 @@
     "fullMapTitlePrefix": "Onkruidkaart van",
     "fullMapDetections": "detecties",
     "fullMapZones": "behandelzones"
+  },
+  "enums": {
+    "missionStatus": {
+      "scheduled": "Gepland",
+      "flying": "In de lucht",
+      "processing": "Wordt verwerkt",
+      "complete": "Voltooid",
+      "weather_cancelled": "Geannuleerd wegens weer",
+      "cancelled": "Geannuleerd",
+      "failed": "Mislukt"
+    },
+    "visitStatus": {
+      "new": "Aangevraagd",
+      "contacted": "Contact opgenomen",
+      "scheduled": "Ingepland",
+      "closed": "Afgesloten"
+    },
+    "fieldStatus": {
+      "active": "Actief",
+      "fallow": "Braak",
+      "archived": "Gearchiveerd"
+    },
+    "capabilityStatus": {
+      "active": "Actief",
+      "paused": "Gepauzeerd",
+      "requested": "Aangevraagd",
+      "off": "Uit"
+    },
+    "detectionKind": {
+      "weed": "Onkruid",
+      "disease": "Ziekte",
+      "pest": "Plagen",
+      "nutrient": "Voedingstekort",
+      "moisture": "Vochtstress",
+      "compaction": "Bodemverdichting",
+      "wildlife": "Wild",
+      "gap": "Open plek in het gewas",
+      "livestock": "Vee",
+      "fence": "Afrastering",
+      "intruder": "Indringer",
+      "perimeter": "Erfgrens"
+    },
+    "detectionSeverity": {
+      "low": "Laag",
+      "medium": "Gemiddeld",
+      "high": "Hoog"
+    },
+    "herdMoveStatus": {
+      "planned": "Gepland",
+      "authorised": "Goedgekeurd",
+      "flying": "In de lucht",
+      "complete": "Voltooid",
+      "aborted": "Afgebroken",
+      "expired": "Verlopen",
+      "rejected": "Geweigerd"
+    },
+    "herdMoveReason": {
+      "rotation": "Weiderotatie",
+      "gather": "Bijeendrijven",
+      "hazard": "Gevaar",
+      "fence_breach": "Uitbraak door afrastering",
+      "weather": "Weer",
+      "manual": "Handmatig"
+    },
+    "fleetMode": {
+      "single": "Enkele drone",
+      "brace": "Dronepaar"
+    },
+    "herdSpecies": {
+      "cattle": "Runderen",
+      "sheep": "Schapen",
+      "goats": "Geiten",
+      "horses": "Paarden"
+    },
+    "pressureProfile": {
+      "calm": "Rustig",
+      "standard": "Standaard",
+      "shy": "Schuw"
+    },
+    "incidentSeverity": {
+      "low": "Laag",
+      "medium": "Gemiddeld",
+      "high": "Hoog",
+      "critical": "Kritiek"
+    },
+    "incidentStatus": {
+      "open": "Open",
+      "verifying": "Wordt geverifieerd",
+      "escalated": "Geëscaleerd",
+      "resolved": "Afgehandeld",
+      "dismissed": "Afgewezen",
+      "suppressed": "Onderdrukt"
+    },
+    "threatKind": {
+      "intruder": "Indringer",
+      "predator": "Roofdier",
+      "theft_fuel": "Dieseldiefstal",
+      "theft_machinery": "Machinediefstal",
+      "theft_rtk": "Diefstal van RTK-ontvanger",
+      "theft_livestock": "Veediefstal",
+      "fence_fault": "Storing in de afrastering",
+      "fire_hotspot": "Brandhaard",
+      "biosecurity": "Inbreuk op de bioveiligheid",
+      "jamming": "Signaalverstoring",
+      "power_cut": "Stroomuitval",
+      "vandalism": "Vandalisme",
+      "barn_life_support": "Storing in de stalvoorzieningen",
+      "battery_thermal_runaway": "Accu-oververhitting",
+      "rogue_drone": "Onbekende drone",
+      "gnss_spoof": "GNSS-spoofing",
+      "duress_coercion": "Dwangalarm",
+      "gate_stuck_open": "Hek blijft open staan",
+      "irrigation_sabotage": "Sabotage van de beregening",
+      "chemical_breach": "Inbraak in de middelenopslag"
+    },
+    "verificationPlatform": {
+      "none": "Geen inzet",
+      "fixed_only": "Alleen vaste sensoren",
+      "drone": "Drone",
+      "ofr1_rover": "OFR-1-grondrover",
+      "dual_air_ground": "Drone en OFR-1-rover"
+    },
+    "sensorKind": {
+      "thermal_camera": "Warmtebeeldcamera",
+      "gate_contact": "Poortcontact",
+      "fence_energiser": "Schrikdraadapparaat",
+      "fuel_ultrasonic": "Tankniveausensor",
+      "rtk_tamper": "RTK-sabotagesensor",
+      "copper_loop": "Koperkabellus",
+      "machinery_tracker": "Machinetracker",
+      "chemical_store": "Deur van de middelenopslag",
+      "fire_thermal": "Brand- en hittesensor",
+      "seismic_radar": "Seismische radar",
+      "acoustic_node": "Akoestische sensor",
+      "dock_tamper": "Dock-sabotagesensor",
+      "ups_power": "UPS-noodstroom",
+      "guardian_collar": "Waakhond-halsband",
+      "barn_life_support": "Stalklimaatsensor",
+      "battery_bms": "Accubeheersysteem",
+      "wash_bay": "Wasplaats",
+      "water_trough": "Drinkbak",
+      "slurry_gas": "Mestgassensor",
+      "silo_thermal": "Silotemperatuursensor",
+      "irrigation_valve": "Beregeningsklep",
+      "adsb_flarm": "ADS-B- en FLARM-ontvanger",
+      "rf_spectrum": "RF-spectrumbewaking",
+      "camera_tamper": "Camera-sabotagesensor"
+    },
+    "sensorStatus": {
+      "online": "Online",
+      "degraded": "Verminderd",
+      "offline": "Offline",
+      "tampered": "Gesaboteerd",
+      "maintenance": "Onderhoud"
+    },
+    "presenceKind": {
+      "staff_fob": "Sleutelhanger van medewerker",
+      "farm_vehicle": "Bedrijfsvoertuig",
+      "guardian_dog": "Waakhond",
+      "delivery_pass": "Leveringspas",
+      "contractor_pass": "Loonwerkerspas"
+    },
+    "securityMode": {
+      "working_day": "Werkdag",
+      "night_armed": "Nachtbewaking",
+      "harvest_rush": "Oogstdrukte",
+      "lambing_calving": "Lammertijd en afkalven",
+      "away_holiday": "Afwezig of op vakantie"
+    },
+    "airworthiness": {
+      "airworthy": "Luchtwaardig",
+      "inspection_due": "Inspectie nodig",
+      "grounded": "Vliegverbod"
+    },
+    "contractorTicketStatus": {
+      "dispatched": "Uitbesteed",
+      "completed": "Afgerond",
+      "review": "In beoordeling",
+      "cancelled": "Geannuleerd"
+    },
+    "rtkStatus": {
+      "rtk_locked": "RTK-fix vastgehouden",
+      "degraded_warning": "Nauwkeurigheid verminderd",
+      "lockout_manual_control": "Vergrendeld, handmatig sturen"
+    },
+    "ballastStatus": {
+      "balanced": "In balans",
+      "add_front_ballast": "Frontballast toevoegen",
+      "reduce_excess_ballast": "Overtollige ballast verwijderen",
+      "rebalance_rear": "Achteras opnieuw uitbalanceren"
+    },
+    "compactionStatus": {
+      "safe": "Berijdbaar",
+      "reduce_tire_pressure": "Bandenspanning verlagen",
+      "block_heavy_machinery": "Geen zware machines"
+    },
+    "edgeDeviceStatus": {
+      "active": "Actief",
+      "revoked": "Ingetrokken"
+    },
+    "edgeDeviceClass": {
+      "dock_v2": "Dock v2",
+      "ofr1_rover": "OFR-1-rover",
+      "thermal_cam": "Warmtebeeldcamera",
+      "weather_station": "Weerstation",
+      "silo_sensor": "Silosensor"
+    },
+    "auditOutcome": {
+      "allow": "Toegestaan",
+      "deny": "Geweigerd",
+      "warn": "Waarschuwing"
+    },
+    "advisoryCategory": {
+      "predator_sighting": "Roofdierwaarneming",
+      "rural_theft_pattern": "Diefstalpatroon in de regio",
+      "blight_outbreak": "Uitbraak van phytophthora",
+      "herbicide_resistance": "Herbicideresistentie",
+      "biosecurity_zone": "Bioveiligheidszone"
+    },
+    "teamRole": {
+      "owner": "Eigenaar",
+      "co_manager": "Mede-bedrijfsleider",
+      "agronomist": "Agronoom",
+      "contractor": "Loonwerker",
+      "night_watch": "Nachtwacht"
+    },
+    "accessVia": {
+      "owner": "Eigenaar",
+      "delegated": "Gedelegeerd"
+    },
+    "certificateTier": {
+      "platinum_protected": "Platina beschermd",
+      "gold_verified": "Goud geverifieerd",
+      "standard": "Standaard"
+    },
+    "lotSaleStatus": {
+      "cleared_for_sale": "Vrijgegeven voor verkoop",
+      "quarantined_phi_active": "Geblokkeerd, veiligheidstermijn loopt",
+      "in_progress": "In behandeling"
+    },
+    "lotStage": {
+      "seeding": "Zaai",
+      "harvest": "Oogst",
+      "silo_intake": "Silo-inname",
+      "quality_lab": "Kwaliteitslab",
+      "buyer_delivery": "Levering aan de afnemer",
+      "transfer_out": "Uitgaande overdracht",
+      "blend": "Menging",
+      "harvest_review": "Oogstbeoordeling"
+    },
+    "sloAlertState": {
+      "healthy": "Gezond",
+      "slow_burn": "Langzaam verbruik",
+      "fast_burn": "Snel verbruik",
+      "exhausted": "Uitgeput"
+    },
+    "surveyStatus": {
+      "completed": "Volledig",
+      "incomplete": "Onvolledig",
+      "aborted": "Afgebroken",
+      "blocked": "Geblokkeerd"
+    },
+    "healthFlagKind": {
+      "immobile_or_lame": "Onbeweeglijk of kreupel",
+      "chronic_lagger": "Vaste achterblijver",
+      "flighty_outlier": "Schrikachtige uitschieter"
+    }
   }
 }

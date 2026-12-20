@@ -1364,7 +1364,16 @@
     "selectHoldingAria": "Select holding",
     "switchHoldingBtn": "Switch",
     "registerHoldingFirstTitle": "Register your holding first",
-    "goToDashboard": "Go to dashboard"
+    "goToDashboard": "Go to dashboard",
+    "statusLabel": "Status",
+    "ticketPayable": "Payable",
+    "ticketQuote": "Quote",
+    "sloAvailability": "Availability",
+    "sloState": "state",
+    "sloBudget": "budget",
+    "certificateLabel": "Certificate",
+    "scoreLabel": "Score",
+    "missingControlEvidence": "Missing control evidence"
   },
   "detail": {
     "moreIn": "More in"
@@ -1550,7 +1559,8 @@
     "okPaused": "Capability paused.",
     "okOff": "Capability turned off.",
     "errUnknown": "Unknown capability or invalid action.",
-    "errField": "That field could not be found on your holding."
+    "errField": "That field could not be found on your holding.",
+    "wholeHolding": "Whole holding"
   },
   "flights": {
     "scheduled": "scheduled",
@@ -2171,12 +2181,23 @@
     "confirmRevokePass": "Revoke this active gate pass immediately?",
     "confirmToggleKillSwitch": "Change this autonomous subsystem kill-switch state now?",
     "caseRefAriaPrefix": "Police or insurer case reference for incident",
-    "runGnssFailoverDrill": "Run GNSS failover drill"
+    "runGnssFailoverDrill": "Run GNSS failover drill",
+    "modeLabel": "Mode",
+    "sensorsOnline": "sensors online",
+    "openIncidents": "open incidents",
+    "tierLabel": "Tier",
+    "platformLabel": "platform",
+    "confidenceLabel": "confidence"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",
     "confirmDeclineMove": "Decline this planned herd move?",
-    "confirmAbortMove": "Stop this herd move immediately? Drones will ease off and return to dock."
+    "confirmAbortMove": "Stop this herd move immediately? Drones will ease off and return to dock.",
+    "head": "head",
+    "profileLabel": "Profile",
+    "birthingBlocked": "birthing (blocked)",
+    "restingLabel": "resting",
+    "minutesLeft": "min left"
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Rotate this webhook HMAC signing secret? The previous secret stays valid during the 24-hour grace window.",
@@ -2187,7 +2208,8 @@
   },
   "teamConsole": {
     "confirmRevokeGrant": "Revoke team access for this member?",
-    "noHoldingBody": "Complete holding onboarding on your dashboard before inviting team members."
+    "noHoldingBody": "Complete holding onboarding on your dashboard before inviting team members.",
+    "roleLabel": "Role"
   },
   "fieldsConsole": {
     "noHoldingBody": "Complete holding onboarding on your dashboard before adding fields, GeoJSON parcels, or herds."
@@ -2201,5 +2223,272 @@
     "fullMapTitlePrefix": "Weed map of",
     "fullMapDetections": "detections",
     "fullMapZones": "treatment zones"
+  },
+  "enums": {
+    "missionStatus": {
+      "scheduled": "Scheduled",
+      "flying": "Flying",
+      "processing": "Processing",
+      "complete": "Complete",
+      "weather_cancelled": "Cancelled for weather",
+      "cancelled": "Cancelled",
+      "failed": "Failed"
+    },
+    "visitStatus": {
+      "new": "Requested",
+      "contacted": "Contacted",
+      "scheduled": "Scheduled",
+      "closed": "Closed"
+    },
+    "fieldStatus": {
+      "active": "Active",
+      "fallow": "Fallow",
+      "archived": "Archived"
+    },
+    "capabilityStatus": {
+      "active": "Active",
+      "paused": "Paused",
+      "requested": "Requested",
+      "off": "Off"
+    },
+    "detectionKind": {
+      "weed": "Weeds",
+      "disease": "Disease",
+      "pest": "Pests",
+      "nutrient": "Nutrient deficiency",
+      "moisture": "Moisture stress",
+      "compaction": "Soil compaction",
+      "wildlife": "Wildlife",
+      "gap": "Gap in the stand",
+      "livestock": "Livestock",
+      "fence": "Fence",
+      "intruder": "Intruder",
+      "perimeter": "Perimeter"
+    },
+    "detectionSeverity": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High"
+    },
+    "herdMoveStatus": {
+      "planned": "Planned",
+      "authorised": "Authorised",
+      "flying": "In flight",
+      "complete": "Complete",
+      "aborted": "Aborted",
+      "expired": "Expired",
+      "rejected": "Declined"
+    },
+    "herdMoveReason": {
+      "rotation": "Grazing rotation",
+      "gather": "Gather",
+      "hazard": "Hazard",
+      "fence_breach": "Fence breach",
+      "weather": "Weather",
+      "manual": "Manual"
+    },
+    "fleetMode": {
+      "single": "Single drone",
+      "brace": "Two-drone brace"
+    },
+    "herdSpecies": {
+      "cattle": "Cattle",
+      "sheep": "Sheep",
+      "goats": "Goats",
+      "horses": "Horses"
+    },
+    "pressureProfile": {
+      "calm": "Calm",
+      "standard": "Standard",
+      "shy": "Shy"
+    },
+    "incidentSeverity": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "critical": "Critical"
+    },
+    "incidentStatus": {
+      "open": "Open",
+      "verifying": "Verifying",
+      "escalated": "Escalated",
+      "resolved": "Resolved",
+      "dismissed": "Dismissed",
+      "suppressed": "Suppressed"
+    },
+    "threatKind": {
+      "intruder": "Intruder",
+      "predator": "Predator",
+      "theft_fuel": "Fuel theft",
+      "theft_machinery": "Machinery theft",
+      "theft_rtk": "RTK receiver theft",
+      "theft_livestock": "Livestock theft",
+      "fence_fault": "Fence fault",
+      "fire_hotspot": "Fire hotspot",
+      "biosecurity": "Biosecurity breach",
+      "jamming": "Signal jamming",
+      "power_cut": "Power cut",
+      "vandalism": "Vandalism",
+      "barn_life_support": "Barn life-support fault",
+      "battery_thermal_runaway": "Battery overheating",
+      "rogue_drone": "Unknown drone",
+      "gnss_spoof": "GNSS spoofing",
+      "duress_coercion": "Duress alarm",
+      "gate_stuck_open": "Gate stuck open",
+      "irrigation_sabotage": "Irrigation sabotage",
+      "chemical_breach": "Chemical store breach"
+    },
+    "verificationPlatform": {
+      "none": "No dispatch",
+      "fixed_only": "Fixed sensors only",
+      "drone": "Drone",
+      "ofr1_rover": "OFR-1 ground rover",
+      "dual_air_ground": "Drone and OFR-1 rover"
+    },
+    "sensorKind": {
+      "thermal_camera": "Thermal camera",
+      "gate_contact": "Gate contact",
+      "fence_energiser": "Fence energiser",
+      "fuel_ultrasonic": "Fuel tank level sensor",
+      "rtk_tamper": "RTK tamper sensor",
+      "copper_loop": "Copper cable loop",
+      "machinery_tracker": "Machinery tracker",
+      "chemical_store": "Chemical store door",
+      "fire_thermal": "Fire and heat sensor",
+      "seismic_radar": "Seismic radar",
+      "acoustic_node": "Acoustic node",
+      "dock_tamper": "Dock tamper sensor",
+      "ups_power": "UPS power supply",
+      "guardian_collar": "Guardian dog collar",
+      "barn_life_support": "Barn life-support sensor",
+      "battery_bms": "Battery management system",
+      "wash_bay": "Wash bay",
+      "water_trough": "Water trough",
+      "slurry_gas": "Slurry gas sensor",
+      "silo_thermal": "Silo temperature sensor",
+      "irrigation_valve": "Irrigation valve",
+      "adsb_flarm": "ADS-B and FLARM receiver",
+      "rf_spectrum": "RF spectrum guard",
+      "camera_tamper": "Camera tamper sensor"
+    },
+    "sensorStatus": {
+      "online": "Online",
+      "degraded": "Degraded",
+      "offline": "Offline",
+      "tampered": "Tampered with",
+      "maintenance": "Maintenance"
+    },
+    "presenceKind": {
+      "staff_fob": "Staff key fob",
+      "farm_vehicle": "Farm vehicle",
+      "guardian_dog": "Guardian dog",
+      "delivery_pass": "Delivery pass",
+      "contractor_pass": "Contractor pass"
+    },
+    "securityMode": {
+      "working_day": "Working day",
+      "night_armed": "Night armed",
+      "harvest_rush": "Harvest rush",
+      "lambing_calving": "Lambing and calving",
+      "away_holiday": "Away or on holiday"
+    },
+    "airworthiness": {
+      "airworthy": "Airworthy",
+      "inspection_due": "Inspection due",
+      "grounded": "Grounded"
+    },
+    "contractorTicketStatus": {
+      "dispatched": "Dispatched",
+      "completed": "Completed",
+      "review": "Under review",
+      "cancelled": "Cancelled"
+    },
+    "rtkStatus": {
+      "rtk_locked": "RTK fix locked",
+      "degraded_warning": "Accuracy degraded",
+      "lockout_manual_control": "Locked out, steer manually"
+    },
+    "ballastStatus": {
+      "balanced": "Balanced",
+      "add_front_ballast": "Add front ballast",
+      "reduce_excess_ballast": "Remove excess ballast",
+      "rebalance_rear": "Rebalance the rear axle"
+    },
+    "compactionStatus": {
+      "safe": "Safe to drive",
+      "reduce_tire_pressure": "Reduce tire pressure",
+      "block_heavy_machinery": "No heavy machinery"
+    },
+    "edgeDeviceStatus": {
+      "active": "Active",
+      "revoked": "Revoked"
+    },
+    "edgeDeviceClass": {
+      "dock_v2": "Dock v2",
+      "ofr1_rover": "OFR-1 rover",
+      "thermal_cam": "Thermal camera",
+      "weather_station": "Weather station",
+      "silo_sensor": "Silo sensor"
+    },
+    "auditOutcome": {
+      "allow": "Allowed",
+      "deny": "Denied",
+      "warn": "Warning"
+    },
+    "advisoryCategory": {
+      "predator_sighting": "Predator sighting",
+      "rural_theft_pattern": "Rural theft pattern",
+      "blight_outbreak": "Blight outbreak",
+      "herbicide_resistance": "Herbicide resistance",
+      "biosecurity_zone": "Biosecurity zone"
+    },
+    "teamRole": {
+      "owner": "Owner",
+      "co_manager": "Co-manager",
+      "agronomist": "Agronomist",
+      "contractor": "Contractor",
+      "night_watch": "Night watch"
+    },
+    "accessVia": {
+      "owner": "Owner",
+      "delegated": "Delegated"
+    },
+    "certificateTier": {
+      "platinum_protected": "Platinum protected",
+      "gold_verified": "Gold verified",
+      "standard": "Standard"
+    },
+    "lotSaleStatus": {
+      "cleared_for_sale": "Cleared for sale",
+      "quarantined_phi_active": "Held, pre-harvest interval running",
+      "in_progress": "In progress"
+    },
+    "lotStage": {
+      "seeding": "Seeding",
+      "harvest": "Harvest",
+      "silo_intake": "Silo intake",
+      "quality_lab": "Quality lab",
+      "buyer_delivery": "Buyer delivery",
+      "transfer_out": "Transfer out",
+      "blend": "Blend",
+      "harvest_review": "Harvest review"
+    },
+    "sloAlertState": {
+      "healthy": "Healthy",
+      "slow_burn": "Slow burn",
+      "fast_burn": "Fast burn",
+      "exhausted": "Exhausted"
+    },
+    "surveyStatus": {
+      "completed": "Complete",
+      "incomplete": "Incomplete",
+      "aborted": "Aborted",
+      "blocked": "Blocked"
+    },
+    "healthFlagKind": {
+      "immobile_or_lame": "Immobile or lame",
+      "chronic_lagger": "Persistent straggler",
+      "flighty_outlier": "Flighty outlier"
+    }
   }
 }

@@ -101,7 +101,7 @@ const bannerErr = reqUrl.includes('e=grant')
                   <div>
                     <p class="m-0 font-semibold text-[0.92rem]">{{ grant.displayName }} ({{ grant.email }})</p>
                     <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
-                      Role: {{ grant.role }}
+                      {t:teamConsole.roleLabel}: {t:enums.teamRole.{{ grant.role }}}
                       @if (grant.expiresAt) · Expires {{ grant.expiresAt }} @endif
                       @if (grant.revokedAt) · Revoked @endif
                     </p>

@@ -219,7 +219,7 @@ const billing = farmer
                   <tr>
                     <td class="telemetry">{{ item.serial }}</td>
                     <td>{{ item.name }}</td>
-                    <td class="telemetry">{{ item.verdict.status }}</td>
+                    <td class="telemetry">{t:enums.airworthiness.{{ item.verdict.status }}}</td>
                     <td class="telemetry">{{ item.flightOrDriveHours }} h</td>
                     <td class="telemetry">{{ item.hoursSinceLastInspection }} / {{ item.inspectionIntervalHours }} h</td>
                     <td class="telemetry">{{ item.batteryCycles }} / {{ item.maxBatteryCycles }}</td>
@@ -356,7 +356,7 @@ const billing = farmer
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2">
                     <span><strong>{{ tk.ticketId }}</strong> · {{ tk.contractorName }} ({{ tk.fieldName }})</span>
                     <div class="flex flex-wrap gap-2 items-center telemetry">
-                      <span>{{ tk.status === 'completed' ? 'Payable' : 'Quote' }} EUR {{ tk.status === 'completed' ? tk.totalEur : tk.quotedEur }} · {{ tk.status }}</span>
+                      <span>@if (tk.status === 'completed'){t:dashboard.ticketPayable}@else{t:dashboard.ticketQuote}@endif EUR {{ tk.status === 'completed' ? tk.totalEur : tk.quotedEur }} · {t:enums.contractorTicketStatus.{{ tk.status }}}</span>
                       @if (tk.status === 'dispatched')
                         <form method="POST" action="/api/fleet/contractor-tickets/complete" class="flex flex-wrap gap-2 items-end">
                           <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
@@ -389,7 +389,7 @@ const billing = farmer
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">Agri-PV Microgrid, TA Laerm Noise, RTK-GNSS &amp; Axle Ballast Posture</h2>
-            <span class="console-panel-meta">{{ rtkSnap.status }}</span>
+            <span class="console-panel-meta">{t:enums.rtkStatus.{{ rtkSnap.status }}}</span>
           </div>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
@@ -410,7 +410,7 @@ const billing = farmer
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">4WD Tractor Axle Ballast</p>
               <p class="mt-1 font-semibold telemetry">{{ ballastSnap.currentFrontSharePct }}% front · {{ ballastSnap.kgPerKw }} kg/kW</p>
-              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Status: {{ ballastSnap.status }}</p>
+              <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:dashboard.statusLabel}: {t:enums.ballastStatus.{{ ballastSnap.status }}}</p>
             </div>
           </div>
         </section>

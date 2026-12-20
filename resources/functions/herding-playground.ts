@@ -269,6 +269,11 @@ export function mountHerdingPlayground(): () => void {
     robustnessUnavailable: i18nDs.robustnessUnavailable || 'Unavailable right now.',
     certPopupBlocked: i18nDs.certPopupBlocked || 'Allow pop-ups in your browser to open the printable TierSchG compliance certificate.',
   }
+  const flagKindLabels: Record<string, string> = {
+    immobile_or_lame: i18nDs.flagImmobileOrLame || 'Immobile or lame',
+    chronic_lagger: i18nDs.flagChronicLagger || 'Persistent straggler',
+    flighty_outlier: i18nDs.flagFlightyOutlier || 'Flighty outlier',
+  }
 
   const duration = Number(svg.dataset.duration) || decoded.durationSeconds || 24
   const holdFrames = Number(svg.dataset.hold) || 0
@@ -1005,7 +1010,7 @@ export function mountHerdingPlayground(): () => void {
         `<tr><td>${escHtml(c.metric)}</td><td>${escHtml(c.measured)}</td><td>${escHtml(c.limit)}</td><td>${c.compliant ? escHtml(L.statusPass) : escHtml(L.statusFlagged)}</td></tr>`,
       ).join('')
       const flags = (audit.healthFlags ?? []).length > 0
-        ? `<ul>${(audit.healthFlags ?? []).map(f => `<li><strong>${escHtml(L.inspectorAnimal)} #${f.animalId} (${escHtml(f.kind)}):</strong> ${escHtml(f.note)}</li>`).join('')}</ul>`
+        ? `<ul>${(audit.healthFlags ?? []).map(f => `<li><strong>${escHtml(L.inspectorAnimal)} #${f.animalId} (${escHtml(flagKindLabels[f.kind] ?? f.kind)}):</strong> ${escHtml(f.note)}</li>`).join('')}</ul>`
         : `<p>${escHtml(L.certVetNone)}</p>`
       const b = audit.scoreBreakdown
       const html = `<!doctype html><html><head><meta charset="utf-8"><title>${escHtml(L.certHeading)} - ${escHtml(audit.name ?? '')}</title><style>body{font-family:-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;color:#1b1f1a;max-width:760px;margin:32px auto;padding:0 20px;line-height:1.5}h1{font-size:22px;margin:0 0 6px}h2{font-size:15px;margin:22px 0 8px;border-bottom:1px solid #d5ddd2;padding-bottom:4px}.meta{color:#4d574a;font-size:13px;margin:0 0 18px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid #e2e8df}th{font-weight:600;background:#f5f7f3}.score{font-size:16px;font-weight:700;padding:10px 14px;background:#eef4ec;border:1px solid #c4d6be;border-radius:6px;margin:14px 0}</style></head><body><h1>${escHtml(L.certHeading)}</h1><p class="meta">${escHtml(L.certScenario)}: ${escHtml(audit.name ?? '')} (${escHtml(audit.scenario ?? '')}) · ${escHtml(L.certSeed)}: ${audit.seed ?? ''} · ${audit.head ?? ''} ${escHtml(audit.species ?? '')} (${escHtml(audit.profile ?? '')}) · ${escHtml(L.certStatus)}: ${escHtml(audit.status ?? '')}</p><div class="score">${escHtml(L.certScore)}: ${audit.stockmanshipScore ?? 0} / 100 · TierSchG §3: ${audit.tierSchGCompliant ? escHtml(L.certCompliant) : escHtml(L.certLimitEngaged)}</div>${b ? `<p class="meta">${escHtml(L.certBreakdown)}: ${escHtml(L.scoreArrival)} ${b.completeness}/25 · ${escHtml(L.scoreStandoff)} ${b.standoffMargin}/20 · ${escHtml(L.scoreQuietness)} ${b.quietness}/20 · ${escHtml(L.scoreCalmness)} ${b.calmness}/20 · ${escHtml(L.scoreWalkPace)} ${b.paceSmoothness}/15 · ${escHtml(L.certDuration)} ${audit.driveMinutes ?? 0} min · ${escHtml(L.certArrived)} ${audit.arrived ?? 0}/${audit.mobileHead ?? audit.head ?? 0}</p>` : ''}<h2>${escHtml(L.certChecksHeading)}</h2><table><thead><tr><th>${escHtml(L.colBoundary)}</th><th>${escHtml(L.colMeasured)}</th><th>${escHtml(L.colLimit)}</th><th>${escHtml(L.colStatus)}</th></tr></thead><tbody>${rows}</tbody></table><h2>${escHtml(L.certVetHeading)}</h2>${flags}<p class="meta" style="margin-top:24px">${escHtml(L.certUrl)}: ${escHtml(window.location.href)}</p></body></html>`

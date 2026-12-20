@@ -152,7 +152,7 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
                       <p class="text-[0.82rem] text-[var(--text-3)]">{{ visit.requestedOn }}</p>
                     </div>
                     <p class="mt-1 text-[0.88rem] text-[var(--text-2)]">{{ visit.summary }}</p>
-                    <p class="inline-block mt-2 px-2.5 py-1 font-semibold text-[0.74rem] text-[var(--accent)] tracking-[0.1em] uppercase bg-[var(--accent-wash)] rounded-[6px]">{{ visit.status }}</p>
+                    <p class="inline-block mt-2 px-2.5 py-1 font-semibold text-[0.74rem] text-[var(--accent)] tracking-[0.1em] uppercase bg-[var(--accent-wash)] rounded-[6px]">{t:enums.visitStatus.{{ visit.status }}}</p>
                   </li>
                 @endforeach
               </ul>
@@ -237,7 +237,7 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
               @foreach (securityAuditEntries as aRow)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
                   <span><strong>{{ aRow.action }}</strong> · {{ aRow.target }}</span>
-                  <span class="font-mono text-[var(--text-3)]">{{ aRow.outcome }} · {{ aRow.ipMasked }}</span>
+                  <span class="font-mono text-[var(--text-3)]">{t:enums.auditOutcome.{{ aRow.outcome }}} · {{ aRow.ipMasked }}</span>
                 </li>
               @endforeach
             </ul>

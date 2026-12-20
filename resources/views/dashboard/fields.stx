@@ -194,7 +194,7 @@ const bannerErr = reqUrl.includes('e=geo')
                   <div class="flex flex-wrap gap-3 items-center justify-between">
                     <div>
                       <p class="m-0 font-semibold text-[0.92rem]">{{ field.name }}</p>
-                      <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ field.hectares }} ha · {{ field.status }}</p>
+                      <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ field.hectares }} ha · {t:enums.fieldStatus.{{ field.status }}}</p>
                     </div>
                     <div class="flex flex-wrap gap-2">
                       <form method="POST" action="/api/wildlife/rescue-links">
@@ -286,7 +286,7 @@ const bannerErr = reqUrl.includes('e=geo')
                   <div>
                     <p class="m-0 font-semibold text-[0.92rem]">{{ herd.name }}</p>
                     <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
-                      {{ herd.species }} · {{ herd.headCount }} head · Profile: {{ herd.profile }}
+                      {t:enums.herdSpecies.{{ herd.species }}} · {{ herd.headCount }} {t:herdingConsole.head} · {t:herdingConsole.profileLabel}: {t:enums.pressureProfile.{{ herd.profile }}}
                       @if (herd.birthing) · Birthing protection ON @endif
                     </p>
                   </div>
@@ -316,7 +316,7 @@ const bannerErr = reqUrl.includes('e=geo')
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">35 cm Subsoil Trafficability</p>
-              <p class="mt-1 font-semibold telemetry">{{ compSnap.status }} (SF {{ compSnap.safetyFactor }})</p>
+              <p class="mt-1 font-semibold telemetry">{t:enums.compactionStatus.{{ compSnap.status }}} (SF {{ compSnap.safetyFactor }})</p>
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">Max CTIS tire pressure: {{ compSnap.recommendedMaxTirePressureBar }} bar</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">

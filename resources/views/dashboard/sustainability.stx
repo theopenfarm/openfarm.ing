@@ -129,7 +129,7 @@ const crcfSnap = farm
         @if (cert)
         <div class="mb-4 pb-3 border-[#d5ddc9] border-b print-only">
           <p class="m-0 text-[0.75rem] tracking-wider uppercase">Open Farming Official Compliance &amp; Risk Certificate</p>
-          <p class="m-0 mt-1 font-bold text-[1.1rem]">{{ farm.name }} · Certificate {{ cert.certificateId }} · Score {{ cert.riskMitigationScore }}/100 ({{ cert.tier }})</p>
+          <p class="m-0 mt-1 font-bold text-[1.1rem]">{{ farm.name }} · {t:dashboard.certificateLabel} {{ cert.certificateId }} · {t:dashboard.scoreLabel} {{ cert.riskMitigationScore }}/100 ({t:enums.certificateTier.{{ cert.tier }}})</p>
         </div>
 
         @endif
@@ -173,7 +173,7 @@ const crcfSnap = farm
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Insurer risk score</p>
             <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">{{ cert ? cert.riskMitigationScore + ' / 100' : 'Unknown' }}</p>
-            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">{{ cert ? cert.tier : 'Missing control evidence' }}</p>
+            <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">@if (cert){t:enums.certificateTier.{{ cert.tier }}}@else{t:dashboard.missingControlEvidence}@endif</p>
           </div>
         </div>
 
@@ -293,8 +293,8 @@ const crcfSnap = farm
                 <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                   @foreach (harvestLots as lot)
                     <li class="flex justify-between py-1.5">
-                      <span><strong>{{ lot.lotCode }}</strong> · {{ lot.crop }} ({{ lot.latestStage }})</span>
-                      <span class="telemetry">{{ lot.saleStatus }}</span>
+                      <span><strong>{{ lot.lotCode }}</strong> · {{ lot.crop }} ({t:enums.lotStage.{{ lot.latestStage }}})</span>
+                      <span class="telemetry">{t:enums.lotSaleStatus.{{ lot.saleStatus }}}</span>
                     </li>
                   @endforeach
                 </ul>

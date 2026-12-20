@@ -99,10 +99,10 @@ const totalOpenDetections = portfolioRows.reduce((a, r) => a + r.openDetections,
                         <strong>{{ row.name }}</strong>
                         <span class="block text-[0.76rem] text-[var(--text-3)]">{{ row.region }}</span>
                       </td>
-                      <td>{{ row.role }} ({{ row.accessVia }})</td>
+                      <td>{t:enums.teamRole.{{ row.role }}} ({t:enums.accessVia.{{ row.accessVia }}})</td>
                       <td class="telemetry">{{ row.fieldCount }} / {{ row.hectares }} ha</td>
                       <td class="telemetry">{{ row.openDetections }}</td>
-                      <td>{{ row.securityMode }}</td>
+                      <td>{t:enums.securityMode.{{ row.securityMode }}}</td>
                       <td class="telemetry">{{ row.sensorsOnline }}/{{ row.sensorsTotal }} · {{ row.openIncidents }} open</td>
                       <td>
                         <div class="flex gap-1.5">

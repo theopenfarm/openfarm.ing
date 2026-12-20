@@ -117,7 +117,7 @@ const capErr = capUrl.includes('e=field')
                   <div class="min-w-0">
                     <p id="capability-{{ capability.slug }}-name" class="console-row-title">{t:features.{{ capability.slug }}.name}</p>
                     <p class="console-row-meta">{t:features.{{ capability.slug }}.tagline}</p>
-                    <p class="console-row-meta">{{ capability.fieldNames[0] || 'Whole holding' }} · {{ capability.status }}</p>
+                    <p class="console-row-meta">@if (capability.fieldNames[0]){{ capability.fieldNames[0] }}@else{t:capabilities.wholeHolding}@endif · {t:enums.capabilityStatus.{{ capability.status }}}</p>
                     @foreach (capability.dueByField as dueField)
                       <p class="console-row-meta">{{ dueField.name }} · {{ dueField.pending ? 'Flight pending' : 'Due ' + dueField.due }}</p>
                     @endforeach

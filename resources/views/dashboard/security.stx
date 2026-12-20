@@ -323,7 +323,7 @@ onMount(() => {
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">Property security</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
-              {{ farm.name }} · Mode: {{ overview.mode }} · {{ overview.metrics.sensorsOnline }}/{{ overview.metrics.sensorsTotal }} sensors online · {{ overview.metrics.openIncidents }} open incident(s)
+              {{ farm.name }} · {t:securityConsole.modeLabel}: {t:enums.securityMode.{{ overview.mode }}} · {{ overview.metrics.sensorsOnline }}/{{ overview.metrics.sensorsTotal }} {t:securityConsole.sensorsOnline} · {{ overview.metrics.openIncidents }} {t:securityConsole.openIncidents}
             </p>
           </div>
 
@@ -362,7 +362,7 @@ onMount(() => {
         <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-4">
           <div class="p-4 console-panel">
             <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">Active mode</p>
-            <p class="m-0 mt-1 font-semibold text-[1.15rem]">{{ overview.mode }}</p>
+            <p class="m-0 mt-1 font-semibold text-[1.15rem]">{t:enums.securityMode.{{ overview.mode }}}</p>
             <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)]">Standoff {{ overview.zone.humanStandoffM }} m / {{ overview.zone.humanStandoffAglM }} m AGL</p>
           </div>
           <div class="p-4 console-panel">
@@ -413,10 +413,10 @@ onMount(() => {
                 <div class="herd-move-head">
                   <div>
                     <p class="m-0 font-semibold text-[0.95rem]">
-                      #{{ incident.id }} · {{ incident.threatKind }} ({{ incident.subject }}) · Tier {{ incident.escalationTier }}
+                      #{{ incident.id }} · {t:enums.threatKind.{{ incident.threatKind }}} ({{ incident.subject }}) · {t:securityConsole.tierLabel} {{ incident.escalationTier }}
                     </p>
                     <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
-                      {{ incident.zoneLabel }} · {{ incident.severity }} · {{ incident.status }} · platform: {{ incident.verificationPlatform }} · confidence {{ Math.round(incident.confidence * 100) }}%
+                      {{ incident.zoneLabel }} · {t:enums.incidentSeverity.{{ incident.severity }}} · {t:enums.incidentStatus.{{ incident.status }}} · {t:securityConsole.platformLabel}: {t:enums.verificationPlatform.{{ incident.verificationPlatform }}} · {t:securityConsole.confidenceLabel} {{ Math.round(incident.confidence * 100) }}%
                     </p>
                   </div>
                   <div class="flex flex-wrap gap-2">
@@ -492,9 +492,9 @@ onMount(() => {
                   @foreach (overview.sensors as sensor)
                     <tr>
                       <td>{{ sensor.name }}</td>
-                      <td>{{ sensor.kind }}</td>
+                      <td>{t:enums.sensorKind.{{ sensor.kind }}}</td>
                       <td>{{ sensor.zoneLabel }}</td>
-                      <td>{{ sensor.status }}</td>
+                      <td>{t:enums.sensorStatus.{{ sensor.status }}}</td>
                       <td class="telemetry">{{ sensor.transport }}</td>
                       <td class="telemetry">{{ sensor.lastReading }}</td>
                       <td class="telemetry">{{ sensor.batteryPercent }}%@if (sensor.upsOnBattery) · UPS battery @endif</td>
@@ -584,7 +584,7 @@ onMount(() => {
                   @foreach (activePresences as pass)
                     <tr>
                       <td>{{ pass.label }}</td>
-                      <td>{{ pass.kind }}</td>
+                      <td>{t:enums.presenceKind.{{ pass.kind }}}</td>
                       <td class="telemetry">{{ pass.identifier }}</td>
                       <td>{{ pass.gateScope }}</td>
                       <td class="telemetry">{{ pass.validUntil }}</td>
@@ -677,10 +677,10 @@ onMount(() => {
                   @foreach (historyIncidents as item)
                     <tr>
                       <td class="telemetry">#{{ item.id }}</td>
-                      <td>{{ item.threatKind }} · {{ item.subject }}</td>
+                      <td>{t:enums.threatKind.{{ item.threatKind }}} · {{ item.subject }}</td>
                       <td>{{ item.zoneLabel }}</td>
-                      <td>{{ item.status }}</td>
-                      <td>{{ item.verificationPlatform }}</td>
+                      <td>{t:enums.incidentStatus.{{ item.status }}}</td>
+                      <td>{t:enums.verificationPlatform.{{ item.verificationPlatform }}}</td>
                       <td class="telemetry">
                         @if (item.legalHold)
                           Legal Hold ({{ item.legalHoldCaseRef }})
@@ -741,7 +741,7 @@ onMount(() => {
             <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
               @foreach (regionalFeed.advisories as adv)
                 <li class="flex flex-wrap gap-2 justify-between py-2">
-                  <span><strong>[{{ adv.category }}]</strong> {{ adv.summary }}</span>
+                  <span><strong>[{t:enums.advisoryCategory.{{ adv.category }}}]</strong> {{ adv.summary }}</span>
                   <span class="font-mono text-[var(--text-3)]">{{ adv.geohash5 }} · {{ adv.publishedAt.slice(0, 10) }}</span>
                 </li>
               @endforeach
@@ -815,8 +815,8 @@ onMount(() => {
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                 @foreach (enrolledDevices as dev)
                   <li class="flex flex-wrap gap-1.5 justify-between py-1.5">
-                    <span class="min-w-0 break-words"><strong>{{ dev.deviceId }}</strong> ({{ dev.deviceClass }})</span>
-                    <span class="break-all font-mono text-[var(--text-3)]">{{ dev.status }} · {{ dev.fingerprintSha256.slice(0, 12) }}</span>
+                    <span class="min-w-0 break-words"><strong>{{ dev.deviceId }}</strong> ({t:enums.edgeDeviceClass.{{ dev.deviceClass }}})</span>
+                    <span class="break-all font-mono text-[var(--text-3)]">{t:enums.edgeDeviceStatus.{{ dev.status }}} · {{ dev.fingerprintSha256.slice(0, 12) }}</span>
                   </li>
                 @endforeach
               </ul>
@@ -835,7 +835,7 @@ onMount(() => {
                 @foreach (holdingAuditEntries as aEntry)
                   <li class="flex flex-wrap gap-1.5 justify-between py-1.5">
                     <span class="min-w-0 break-words"><strong>{{ aEntry.action }}</strong> · {{ aEntry.target }}</span>
-                    <span class="font-mono text-[var(--text-3)]">{{ aEntry.outcome }} · {{ aEntry.ipMasked }}</span>
+                    <span class="font-mono text-[var(--text-3)]">{t:enums.auditOutcome.{{ aEntry.outcome }}} · {{ aEntry.ipMasked }}</span>
                   </li>
                 @endforeach
               </ul>
@@ -867,7 +867,7 @@ onMount(() => {
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">SLO Budget &amp; Key Transparency</p>
-              <p class="mt-1 font-semibold telemetry">{{ sloStatus.errorBudgetRemainingPct }}% budget ({{ sloStatus.alertState }})</p>
+              <p class="mt-1 font-semibold telemetry">{{ sloStatus.errorBudgetRemainingPct }}% {t:dashboard.sloBudget} ({t:enums.sloAlertState.{{ sloStatus.alertState }}})</p>
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">KT epochs: {{ ktStatus ? ktStatus.epochCount : 0 }} · {{ ktStatus && ktStatus.valid ? 'Verified' : 'Check log' }}</p>
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">

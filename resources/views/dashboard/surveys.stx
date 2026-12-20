@@ -33,7 +33,13 @@ let listRequest: AbortController | null = null
 let detailRequest: AbortController | null = null
 
 const units = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 })
-const labels: Record<SurveyStatus, string> = { completed: 'Complete', incomplete: 'Incomplete', aborted: 'Aborted', blocked: 'Blocked' }
+// The translation pass fills these in when the page renders, as it does for the template text.
+const labels: Record<SurveyStatus, string> = {
+  completed: '{t:enums.surveyStatus.completed}',
+  incomplete: '{t:enums.surveyStatus.incomplete}',
+  aborted: '{t:enums.surveyStatus.aborted}',
+  blocked: '{t:enums.surveyStatus.blocked}',
+}
 
 function statusLabel(status?: SurveyStatus) {
   return status ? labels[status] : ''

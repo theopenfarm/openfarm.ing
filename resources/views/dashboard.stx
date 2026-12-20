@@ -112,7 +112,7 @@ const treatedShare = data?.totals?.hectares
             @if (securityOverview && selectedFarm)
               <a href="/dashboard/security?farm={{ selectedFarm.id }}" class="console-chip console-chip-link">
                 <i class="i-hugeicons-shield-01" aria-hidden="true"></i>
-                {{ securityOverview.mode }} · {{ securityOverview.metrics.openIncidents }} open
+                {t:enums.securityMode.{{ securityOverview.mode }}} · {{ securityOverview.metrics.openIncidents }} {t:detections.open}
               </a>
             @endif
             @if (herdingWaiting > 0 && selectedFarm)
@@ -228,7 +228,7 @@ const treatedShare = data?.totals?.hectares
                         <p class="console-row-title">{{ flight.field }}</p>
                         <p class="console-row-meta">{{ flight.flownOn }}</p>
                       </div>
-                      <p class="mt-1 console-row-meta">{{ flight.hectares }} ha · {{ flight.detections }} · {{ flight.status }}</p>
+                      <p class="mt-1 console-row-meta">{{ flight.hectares }} ha · {{ flight.detections }} · {t:enums.missionStatus.{{ flight.status }}}</p>
                     </li>
                   @endforeach
                 </ul>
@@ -267,7 +267,7 @@ const treatedShare = data?.totals?.hectares
                 <article class="console-card">
                   <p class="console-card-label"><i class="console-card-icon i-hugeicons-activity-01" aria-hidden="true"></i>SLO Error Budget</p>
                   <p class="console-metric">{{ platformSlo.errorBudgetRemainingPct }}<span class="console-unit">%</span></p>
-                  <p class="console-note">Availability {{ platformSlo.observedAvailabilityPct }}% · state {{ platformSlo.alertState }}</p>
+                  <p class="console-note">{t:dashboard.sloAvailability} {{ platformSlo.observedAvailabilityPct }}% · {t:dashboard.sloState} {t:enums.sloAlertState.{{ platformSlo.alertState }}}</p>
                 </article>
                 <article class="console-card">
                   <p class="console-card-label"><i class="console-card-icon i-hugeicons-lock-key" aria-hidden="true"></i>Merkle Audit Root</p>
@@ -295,7 +295,7 @@ const treatedShare = data?.totals?.hectares
                         <p class="console-row-meta">{{ visit.requestedOn }}</p>
                       </div>
                       <p class="mt-1 console-row-meta">{{ visit.summary }}</p>
-                      <span class="console-badge">{{ visit.status }}</span>
+                      <span class="console-badge">{t:enums.visitStatus.{{ visit.status }}}</span>
                     </li>
                   @endforeach
                 </ul>

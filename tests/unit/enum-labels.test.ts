@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import AuthorizedPresence from '../../app/Models/AuthorizedPresence'
+import DemoRequest from '../../app/Models/DemoRequest'
+import Detection from '../../app/Models/Detection'
+import Field from '../../app/Models/Field'
+import Herd from '../../app/Models/Herd'
+import HerdMove from '../../app/Models/HerdMove'
+import Mission from '../../app/Models/Mission'
+import SecurityIncident from '../../app/Models/SecurityIncident'
+import SecuritySensor from '../../app/Models/SecuritySensor'
+import SurveyEvidence from '../../app/Models/SurveyEvidence'
+import { SECURITY_MODES } from '../../app/Support/security/modes'
+
+// Every raw database or computed enum value a page shows goes through
+// `{t:enums.<domain>.<value>}`, so each domain must label exactly the values
+// its source allows: a value without a label would print its translation key,
+// and a label without a value is copy nobody reads.
+
+/** The values a model attribute's `schema.enum([...])` rule allows. */
+function modelEnum(model: unknown, attribute: string): string[] {
+  const rule = (model as any).getDefinition().attributes[attribute]?.validation?.rule
+  const values = rule?.allowedValues
+  if (!Array.isArray(values) || values.length === 0)
+    throw new Error(`${attribute} has no enum rule`)
+  return values.map(String)
+}
+
+/**
+ * The string literals of a TypeScript union, read from source where the values
+ * exist only as a type. `anchor` is the text in front of the union, such as
+ * `status: ` or `type LotStage = `; the first occurrence in the file is used.
+ */
+function sourceUnion(file: string, anchor: string): string[] {
+  const text = readFileSync(file, 'utf8')
+  const escaped = anchor.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = new RegExp(`${escaped}('[\\w-]+'(?:\\s*\\|\\s*'[\\w-]+')*)`).exec(text)
+  if (!match)
+    throw new Error(`no union after "${anchor}" in ${file}`)
+  return [...match[1]!.matchAll(/'([\w-]+)'/g)].map(m => m[1]!)
+}
+
+const DOMAINS: Record<string, () => string[]> = {
+  missionStatus: () => modelEnum(Mission, 'status'),
+  visitStatus: () => modelEnum(DemoRequest, 'status'),
+  fieldStatus: () => modelEnum(Field, 'status'),
+  capabilityStatus: () => sourceUnion('app/Support/capabilities.ts', 'type CapabilityStatus = '),
+  detectionKind: () => modelEnum(Detection, 'kind'),
+  detectionSeverity: () => modelEnum(Detection, 'severity'),
+  herdMoveStatus: () => modelEnum(HerdMove, 'status'),
+  herdMoveReason: () => modelEnum(HerdMove, 'reason'),
+  fleetMode: () => modelEnum(HerdMove, 'fleet_mode'),
+  herdSpecies: () => modelEnum(Herd, 'species'),
+  pressureProfile: () => modelEnum(Herd, 'pressure_profile'),
+  incidentSeverity: () => modelEnum(SecurityIncident, 'severity'),
+  incidentStatus: () => modelEnum(SecurityIncident, 'status'),
+  threatKind: () => modelEnum(SecurityIncident, 'threat_kind'),
+  verificationPlatform: () => modelEnum(SecurityIncident, 'verification_platform'),
+  sensorKind: () => modelEnum(SecuritySensor, 'kind'),
+  sensorStatus: () => modelEnum(SecuritySensor, 'status'),
+  presenceKind: () => modelEnum(AuthorizedPresence, 'kind'),
+  securityMode: () => Object.keys(SECURITY_MODES),
+  airworthiness: () => sourceUnion('app/Support/fleet/maintenance.ts', 'status: '),
+  contractorTicketStatus: () => sourceUnion('app/Support/fleet/contractor-tickets.ts', 'status: '),
+  rtkStatus: () => sourceUnion('app/Support/fleet/rtk-gnss.ts', 'status: '),
+  ballastStatus: () => sourceUnion('app/Support/fleet/tractor-ballast.ts', 'status: '),
+  compactionStatus: () => sourceUnion('app/Support/agronomy/soil-compaction.ts', 'status: '),
+  edgeDeviceStatus: () => sourceUnion('app/Support/security/edge-enrollment.ts', 'status: '),
+  edgeDeviceClass: () => sourceUnion('app/Support/security/edge-enrollment.ts', 'type EdgeDeviceClass = '),
+  auditOutcome: () => sourceUnion('app/Support/security/holding-audit.ts', 'outcome: '),
+  advisoryCategory: () => sourceUnion('app/Support/security/regional-watch.ts', 'type RegionalAdvisoryCategory = '),
+  teamRole: () => sourceUnion('app/Support/team/access.ts', 'type FarmTeamRole = '),
+  accessVia: () => sourceUnion('app/Support/dashboard.ts', 'accessVia: '),
+  certificateTier: () => sourceUnion('app/Support/security/insurance.ts', 'tier: '),
+  lotSaleStatus: () => sourceUnion('app/Support/agronomy/lot-traceability.ts', 'saleStatus: '),
+  lotStage: () => sourceUnion('app/Support/agronomy/lot-traceability.ts', 'type LotStage = '),
+  sloAlertState: () => sourceUnion('app/Support/security/slo-quota.ts', 'alertState: '),
+  surveyStatus: () => modelEnum(SurveyEvidence, 'status'),
+  healthFlagKind: () => sourceUnion('app/Support/herding/welfare-report.ts', 'kind: '),
+}
+
+const LOCALES = ['en', 'de', 'nl'] as const
+const enums = Object.fromEntries(LOCALES.map(locale => [
+  locale,
+  (JSON.parse(readFileSync(`resources/translations/${locale}.json`, 'utf8')) as { enums?: Record<string, Record<string, unknown>> }).enums ?? {},
+])) as Record<(typeof LOCALES)[number], Record<string, Record<string, unknown>>>
+
+describe('enum labels', () => {
+  it('has a domain for every enum the pages translate, and no others', () => {
+    for (const locale of LOCALES)
+      expect(Object.keys(enums[locale]).sort(), locale).toEqual(Object.keys(DOMAINS).sort())
+  })
+
+  for (const [domain, values] of Object.entries(DOMAINS)) {
+    it(`labels every ${domain} value in en, de and nl`, () => {
+      const allowed = values()
+      expect(allowed.length).toBeGreaterThan(0)
+      for (const locale of LOCALES) {
+        const labels = enums[locale][domain] ?? {}
+        expect(Object.keys(labels).sort(), `${locale}.${domain}`).toEqual([...allowed].sort())
+        for (const value of allowed) {
+          const label = labels[value]
+          expect(typeof label === 'string' && label.trim().length > 0, `${locale}.enums.${domain}.${value}`).toBe(true)
+        }
+      }
+    })
+  }
+})

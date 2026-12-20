@@ -156,7 +156,7 @@ const flErr = flUrl.includes('e=approval')
                         <button type="submit" class="capability-button capability-button-off">{t:flights.cancel}</button>
                       </form>
                     </div>
-                    <p class="mt-1 console-row-meta">{{ flight.purpose }} · {{ flight.hectares }} ha</p>
+                    <p class="mt-1 console-row-meta">{t:features.{{ flight.purpose }}.name} · {{ flight.hectares }} ha</p>
                   </li>
                 @endforeach
               </ul>
@@ -179,7 +179,7 @@ const flErr = flUrl.includes('e=approval')
                       <p class="console-row-title">{{ flight.field }}</p>
                       <p class="console-row-meta">{{ flight.flownOn }}</p>
                     </div>
-                    <p class="mt-1 console-row-meta">{{ flight.purpose }} · {{ flight.hectares }} ha · {{ flight.detections }} {t:dashboard.detections} · {{ flight.status }}</p>
+                    <p class="mt-1 console-row-meta">{t:features.{{ flight.purpose }}.name} · {{ flight.hectares }} ha · {{ flight.detections }} {t:dashboard.detections} · {t:enums.missionStatus.{{ flight.status }}}</p>
                   </li>
                 @endforeach
               </ul>

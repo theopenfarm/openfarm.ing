@@ -156,7 +156,7 @@ const detErr = detUrl.includes('e=notfound')
                     <span class="console-status severity-{{ detection.severity }}" aria-hidden="true"></span>
                     <div class="min-w-0">
                       <p class="console-row-title">{{ detection.label }}</p>
-                      <p class="console-row-meta">{{ detection.field }} · {{ detection.kind }} · {{ detection.severity }}@if (detection.foundOn) · {{ detection.foundOn }}@endif</p>
+                      <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}} · {t:enums.detectionSeverity.{{ detection.severity }}}@if (detection.foundOn) · {{ detection.foundOn }}@endif</p>
                     </div>
                     <form method="POST" action="/api/dashboard/detection" class="capability-controls">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -184,7 +184,7 @@ const detErr = detUrl.includes('e=notfound')
                   <li class="console-row">
                     <div class="min-w-0">
                       <p class="console-row-title">{{ detection.label }}</p>
-                      <p class="console-row-meta">{{ detection.field }} · {{ detection.kind }}@if (detection.foundOn) · {{ detection.foundOn }}@endif</p>
+                      <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}}@if (detection.foundOn) · {{ detection.foundOn }}@endif</p>
                     </div>
                     <form method="POST" action="/api/dashboard/detection" class="capability-controls">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
