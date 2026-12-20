@@ -81,10 +81,10 @@
     "@stacksjs/components": "0.2.1050",
     "@stacksjs/stx": "0.2.1050",
     "bun-plugin-stx": "0.2.1050",
-    "craft-native": "^0.0.594",
-    "stacks": "^0.75.852",
+    "craft-native": "0.0.594",
+    "stacks": "0.75.852",
     "ts-pantry": "0.11.126",
-    "ts-images": "^0.2.36"
+    "ts-images": "0.2.41"
   },
   "overrides": {
     "@stacksjs/stx": "0.2.1050",
