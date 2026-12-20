@@ -145,7 +145,7 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
             <article class="console-card console-card-accent">
               <p class="console-card-label"><i class="console-card-icon i-hugeicons-plant-01" aria-hidden="true"></i>{t:dashboard.treated}</p>
               <p class="console-metric">{{ data.totals.treatedHectares }}<span class="console-unit">ha</span></p>
-              <p class="console-note">{{ treatedShare }}{t:dashboard.ofHectaresFlown}</p>
+              <p class="console-note">{{ treatedShare }}{t:dashboard.ofBlockHectares}</p>
             </article>
 
             <article class="console-card">
