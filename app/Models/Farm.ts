@@ -7,6 +7,11 @@ import { ownedFarmIds } from '../Support/farmer-ownership'
 export default defineModel({
   name: 'Farm',
   table: 'farms',
+  // Every index on this table is declared here, so a generated table rebuild
+  // recreates it (tests/unit/declared-indexes.test.ts holds this).
+  indexes: [
+    { name: 'user_id_index', columns: ['user_id'] },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
   ownership: { field: 'id', resolve: ownedFarmIds },

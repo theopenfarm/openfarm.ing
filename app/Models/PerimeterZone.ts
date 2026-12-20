@@ -11,6 +11,7 @@ export default defineModel({
   table: 'perimeter_zones',
   indexes: [
     { name: 'current_farm_unique', columns: ['farm_id'], unique: true, where: 'superseded_by_id IS NULL' },
+    { name: 'farm_id_index', columns: ['farm_id'] },
   ],
   primaryKey: 'id',
   autoIncrement: true,

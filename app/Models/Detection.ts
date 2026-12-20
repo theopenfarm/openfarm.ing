@@ -13,6 +13,14 @@ import { schema } from '@stacksjs/validation'
 export default defineModel({
   name: 'Detection',
   table: 'detections',
+  // Declared here, not only in hand-written migrations, so a table rebuild
+  // recreates them: the flight report reads by mission, the review queue by
+  // status, and the field map by field and status.
+  indexes: [
+    { name: 'mission_id_index', columns: ['mission_id'] },
+    { name: 'status_index', columns: ['status'] },
+    { name: 'field_status_idx', columns: ['field_id', 'status'] },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
   ownership: { field: 'mission_id', resolve: ownedMissionIds },

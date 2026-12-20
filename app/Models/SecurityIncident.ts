@@ -9,6 +9,14 @@ import { ownedFarmIds } from '../Support/farmer-ownership'
 export default defineModel({
   name: 'SecurityIncident',
   table: 'security_incidents',
+  // Every index on this table is declared here, so a generated table rebuild
+  // recreates it (tests/unit/declared-indexes.test.ts holds this).
+  indexes: [
+    { name: 'farm_status_id_idx', columns: ['farm_id', 'status', 'id'] },
+    { name: 'farm_id_desc_idx', columns: ['farm_id', 'id'] },
+    { name: 'purge_scan_idx', columns: ['purged_at', 'legal_hold', 'retention_expires_at'] },
+    { name: 'farm_field_threat_idx', columns: ['farm_id', 'field_id', 'threat_kind', 'status'] },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
   ownership: { field: 'farm_id', resolve: ownedFarmIds },

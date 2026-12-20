@@ -10,6 +10,12 @@ import { schema } from '@stacksjs/validation'
 export default defineModel({
   name: 'DemoRequest',
   table: 'demo_requests',
+  // Every index on this table is declared here, so a generated table rebuild
+  // recreates it (tests/unit/declared-indexes.test.ts holds this).
+  indexes: [
+    { name: 'email_index', columns: ['email'] },
+    { name: 'status_index', columns: ['status'] },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
 

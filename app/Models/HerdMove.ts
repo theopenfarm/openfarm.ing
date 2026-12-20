@@ -36,6 +36,18 @@ import { schema } from '@stacksjs/validation'
 export default defineModel({
   name: 'HerdMove',
   table: 'herd_moves',
+  // Every index on this table is declared here, so a generated table rebuild
+  // recreates it (tests/unit/declared-indexes.test.ts holds this).
+  indexes: [
+    { name: 'farm_id_index', columns: ['farm_id'] },
+    { name: 'herd_status_index', columns: ['herd_id', 'status'] },
+    { name: 'mission_id_index', columns: ['mission_id'] },
+    { name: 'from_field_id_index', columns: ['from_field_id'] },
+    { name: 'to_field_id_index', columns: ['to_field_id'] },
+    { name: 'farm_status_id_idx', columns: ['farm_id', 'status', 'id'] },
+    // One planned, authorised or flying move per mob: two at once would drive it two ways.
+    { name: 'herd_live_unique', columns: ['herd_id'], unique: true, where: "status IN ('planned', 'authorised', 'flying')" },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
   ownership: { field: 'farm_id', resolve: ownedFarmIds },

@@ -9,6 +9,11 @@ import { ownedFarmIds } from '../Support/farmer-ownership'
 export default defineModel({
   name: 'AuthorizedPresence',
   table: 'authorized_presences',
+  // Every index on this table is declared here, so a generated table rebuild
+  // recreates it (tests/unit/declared-indexes.test.ts holds this).
+  indexes: [
+    { name: 'lookup_index', columns: ['farm_id', 'identifier', 'revoked_at'] },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
   ownership: { field: 'farm_id', resolve: ownedFarmIds },

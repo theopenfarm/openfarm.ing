@@ -122,6 +122,20 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "email_index",
+            "columns": [
+              "email"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "status_index",
+            "columns": [
+              "status"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -304,6 +318,28 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "mission_id_index",
+            "columns": [
+              "mission_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "status_index",
+            "columns": [
+              "status"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "field_status_idx",
+            "columns": [
+              "field_id",
+              "status"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -447,6 +483,21 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "farm_id_index",
+            "columns": [
+              "farm_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "farm_status_index",
+            "columns": [
+              "farm_id",
+              "status"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -561,6 +612,13 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "user_id_index",
+            "columns": [
+              "user_id"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -700,6 +758,28 @@
               "field_id"
             ],
             "type": "unique"
+          },
+          {
+            "name": "farm_id_index",
+            "columns": [
+              "farm_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "field_id_index",
+            "columns": [
+              "field_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "slug_status_index",
+            "columns": [
+              "feature_slug",
+              "status"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -1042,6 +1122,21 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "farm_id_index",
+            "columns": [
+              "farm_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "farm_status_index",
+            "columns": [
+              "farm_id",
+              "status"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -1298,6 +1393,28 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "farm_id_index",
+            "columns": [
+              "farm_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "field_id_index",
+            "columns": [
+              "field_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "farm_status_index",
+            "columns": [
+              "farm_id",
+              "status"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -1783,6 +1900,59 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "farm_id_index",
+            "columns": [
+              "farm_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "herd_status_index",
+            "columns": [
+              "herd_id",
+              "status"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "mission_id_index",
+            "columns": [
+              "mission_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "from_field_id_index",
+            "columns": [
+              "from_field_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "to_field_id_index",
+            "columns": [
+              "to_field_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "farm_status_id_idx",
+            "columns": [
+              "farm_id",
+              "status",
+              "id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "herd_live_unique",
+            "columns": [
+              "herd_id"
+            ],
+            "type": "unique",
+            "where": "status IN ('planned', 'authorised', 'flying')"
           }
         ]
       },
@@ -2152,6 +2322,17 @@
               "attempt_sha256"
             ],
             "type": "unique"
+          },
+          {
+            "name": "lookup_index",
+            "columns": [
+              "principal_id",
+              "farm_id",
+              "field_id",
+              "field_revision",
+              "id"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -2384,6 +2565,28 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "mission_id_index",
+            "columns": [
+              "mission_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "field_id_index",
+            "columns": [
+              "field_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "field_status_idx",
+            "columns": [
+              "field_id",
+              "status"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -2676,6 +2879,15 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "lookup_index",
+            "columns": [
+              "farm_id",
+              "identifier",
+              "revoked_at"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -2849,6 +3061,13 @@
             ],
             "type": "unique",
             "where": "superseded_by_id IS NULL"
+          },
+          {
+            "name": "farm_id_index",
+            "columns": [
+              "farm_id"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -3176,6 +3395,42 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "farm_status_id_idx",
+            "columns": [
+              "farm_id",
+              "status",
+              "id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "farm_id_desc_idx",
+            "columns": [
+              "farm_id",
+              "id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "purge_scan_idx",
+            "columns": [
+              "purged_at",
+              "legal_hold",
+              "retention_expires_at"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "farm_field_threat_idx",
+            "columns": [
+              "farm_id",
+              "field_id",
+              "threat_kind",
+              "status"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -3335,6 +3590,13 @@
             ],
             "type": "unique",
             "where": "superseded_by_id IS NULL"
+          },
+          {
+            "name": "farm_id_index",
+            "columns": [
+              "farm_id"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -3545,6 +3807,23 @@
               "uuid"
             ],
             "type": "unique"
+          },
+          {
+            "name": "farm_status_heartbeat_idx",
+            "columns": [
+              "farm_id",
+              "status",
+              "last_heartbeat_at"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "status_heartbeat_idx",
+            "columns": [
+              "status",
+              "last_heartbeat_at"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -3789,7 +4068,7 @@
       }
     ]
   },
-  "hash": "795b368bbc406bcf37d3073fe4be9043fe6cff8ef2679610ae218d7d0db77c1c",
+  "hash": "7c4d6bf913345536200bd8fef8310ee6b8ad9d882a79e39f210b34304acecf16",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-20T08:38:17.391Z"
+  "updatedAt": "2026-12-20T08:52:20.219Z"
 }

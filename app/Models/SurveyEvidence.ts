@@ -10,6 +10,7 @@ export default defineModel({
   traits: { useTimestamps: true },
   indexes: [
     { name: 'survey_evidence_scope_attempt_unique', columns: ['principal_id', 'farm_id', 'field_id', 'attempt_sha256'], unique: true },
+    { name: 'lookup_index', columns: ['principal_id', 'farm_id', 'field_id', 'field_revision', 'id'] },
   ],
   attributes: {
     principal_id: { required: true, foreignKey: false, validation: { rule: schema.number() } },

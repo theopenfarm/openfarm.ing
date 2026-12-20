@@ -13,6 +13,13 @@ import { schema } from '@stacksjs/validation'
 export default defineModel({
   name: 'TreatmentMap',
   table: 'treatment_maps',
+  // Every index on this table is declared here, so a generated table rebuild
+  // recreates it (tests/unit/declared-indexes.test.ts holds this).
+  indexes: [
+    { name: 'mission_id_index', columns: ['mission_id'] },
+    { name: 'field_id_index', columns: ['field_id'] },
+    { name: 'field_status_idx', columns: ['field_id', 'status'] },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
   ownership: { field: 'mission_id', resolve: ownedMissionIds },

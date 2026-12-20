@@ -9,6 +9,12 @@ import { ownedFarmIds } from '../Support/farmer-ownership'
 export default defineModel({
   name: 'SecuritySensor',
   table: 'security_sensors',
+  // Every index on this table is declared here, so a generated table rebuild
+  // recreates it (tests/unit/declared-indexes.test.ts holds this).
+  indexes: [
+    { name: 'farm_status_heartbeat_idx', columns: ['farm_id', 'status', 'last_heartbeat_at'] },
+    { name: 'status_heartbeat_idx', columns: ['status', 'last_heartbeat_at'] },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
   ownership: { field: 'farm_id', resolve: ownedFarmIds },
