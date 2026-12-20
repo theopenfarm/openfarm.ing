@@ -732,10 +732,11 @@ route.post('/security/clock-cert-guard', ClockCertGuardAction).skipCsrf()
  * note at the top of this file), so these are the only auth endpoints.
  *
  * `skipCsrf()` for the same reason the other public forms do: the pages are
- * server-rendered HTML with no token round-trip. Sign-in and sign-up carry no
- * authority to borrow — a forged cross-site post can only sign someone in as
- * themselves — and both are rate limited per IP and per email. Sign-out is
- * POST-only so a prefetched link cannot trigger it.
+ * server-rendered HTML with no token round-trip. A forged cross-site post
+ * could still sign a victim into the attacker's account (login CSRF), so both
+ * actions refuse a cross-origin form post and set a session cookie only for a
+ * same-origin request, and both are rate limited per IP and per email.
+ * Sign-out is POST-only so a prefetched link cannot trigger it.
  */
 route.post('/auth/sign-in', 'Actions/Auth/SignInAction').skipCsrf()
 route.post('/auth/two-factor', TwoFactorVerifyAction).skipCsrf()
