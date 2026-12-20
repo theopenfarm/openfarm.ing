@@ -7,7 +7,7 @@ it('answers the read, or its fallback with the failure logged under the scope', 
   expect(await safely(async () => [1, 2], [])).toEqual([1, 2])
   expect(await safely(() => 'sync', 'fallback')).toBe('sync')
 
-  const warn = spyOn(log, 'warn').mockImplementation(() => {})
+  const warn = spyOn(log, 'warn').mockImplementation(async () => {})
   try {
     expect(await safely(async () => { throw new Error('no such table: fields') }, [])).toEqual([])
     expect(warn).toHaveBeenCalledWith('[dashboard] query fallback: no such table: fields')
