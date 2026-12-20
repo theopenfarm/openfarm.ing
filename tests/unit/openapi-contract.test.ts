@@ -46,6 +46,19 @@ describe('API Contract, OpenAPI 3.1 Parity & Security Header Regression Checks',
     expect(spec.paths['/api/security/triggers']?.post?.security).toEqual([{ hmacEdgeAuth: [] }, { bearerAuth: [] }, { cookieAuth: [] }])
   })
 
+  it('states the live operation and path counts wherever the docs quote them', () => {
+    const spec = buildOpenApi31Spec('https://openfarm.ing') as { paths: Record<string, Record<string, unknown>> }
+    const paths = Object.keys(spec.paths).length
+    const operations = Object.values(spec.paths).reduce((total, methods) => total + Object.keys(methods).length, 0)
+    for (const doc of ['docs/guide/api.md', 'docs/guide/dashboard.md']) {
+      const text = readFileSync(join(ROOT, doc), 'utf8')
+      const quoted = [...text.matchAll(/(\d+) documented (?:HTTP )?operations across (\d+) paths/g)]
+      expect(quoted.length, `${doc} quotes the API size`).toBeGreaterThan(0)
+      for (const [, ops, quotedPaths] of quoted)
+        expect([Number(ops), Number(quotedPaths)], doc).toEqual([operations, paths])
+    }
+  })
+
   it('allows Idempotency-Key and Last-Event-ID headers in CORS config', () => {
     expect(corsConfig.allowedHeaders).toContain('Idempotency-Key')
     expect(corsConfig.allowedHeaders).toContain('X-Idempotency-Key')
