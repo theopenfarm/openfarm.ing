@@ -171,7 +171,6 @@ export function runDocsCompletenessAudit(rootDir = process.cwd()): DocsAuditRepo
   const useCaseCount = useCases.length
   const segmentCount = Object.keys(useCaseSegments).length
   const modelCount = modelFiles.length
-  const english = JSON.parse(readFileSync(resolve(rootDir, 'resources/translations/en.json'), 'utf8')) as { home: Record<string, string | undefined> }
   const countStatements: Array<[string, string, string]> = [
     ['README.md', flat(readFileSync(resolve(rootDir, 'README.md'), 'utf8')), `all ${capabilityCount} capabilities and ${useCaseCount} use cases`],
     ['README.md', flat(readFileSync(resolve(rootDir, 'README.md'), 'utf8')), `${capabilityCount} capabilities, ${useCaseCount} use cases`],
@@ -183,12 +182,19 @@ export function runDocsCompletenessAudit(rootDir = process.cwd()): DocsAuditRepo
     ['docs/guide/architecture.md', archDoc, `${capitalise(countWord(modelCount))} models`],
     ['docs/features/index.md', flat(readFileSync(join(docsDir, 'features/index.md'), 'utf8')), `${capitalise(countWord(capabilityCount))} capabilities`],
     ['docs/use-cases/index.md', flat(readFileSync(join(docsDir, 'use-cases/index.md'), 'utf8')), `${capitalise(countWord(useCaseCount))} operations in ${countWord(segmentCount)} segments`],
-    ['resources/translations/en.json home.bentoTitle', english.home.bentoTitle ?? '', `${capitalise(countWord(capabilityCount))} jobs`],
-    ['resources/translations/en.json home.payloadCaption', english.home.payloadCaption ?? '', `all ${countWord(capabilityCount)} capabilities`],
   ]
   for (const [where, text, phrase] of countStatements) {
     if (!text.includes(phrase))
       accuracyMismatches.push(`${where} does not say "${phrase}"`)
+  }
+  // The home page's counts are filled from the catalog when it renders, so a
+  // translation must keep the placeholder rather than write the number out.
+  for (const locale of ['en', 'de', 'nl']) {
+    const home = (JSON.parse(readFileSync(resolve(rootDir, `resources/translations/${locale}.json`), 'utf8')) as { home: Record<string, string | undefined> }).home
+    for (const key of ['bentoTitle', 'payloadCaption']) {
+      if (!(home[key] ?? '').includes('{count}'))
+        accuracyMismatches.push(`resources/translations/${locale}.json home.${key} does not take its count from the catalog ({count})`)
+    }
   }
 
   // One page per capability, one section per use case on its segment's page,
