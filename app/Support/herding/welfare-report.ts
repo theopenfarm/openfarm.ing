@@ -19,11 +19,36 @@ export interface HealthFlag {
   note: string
 }
 
+/** A figure in a compliance check: its value, how many decimals it is read to, and its unit. */
+export interface CheckFigure {
+  value: number
+  /** Decimals the reading is written to; a limit is written as configured. */
+  decimals?: number
+  unit: string
+}
+
 export interface ComplianceCheck {
   metric: string
+  /** The reading as the English audit record writes it. */
   measured: string
+  /** The limit as the English audit record writes it. */
   limit: string
   compliant: boolean
+  /** The same reading and limit as numbers, for a page to write in its own language. Absent for a check that is not a measurement. */
+  reading?: CheckFigure
+  bound?: CheckFigure & { comparator: '>=' | '<=' }
+}
+
+/** One check, its English record text written from the figures it carries. */
+function complianceCheck(metric: string, reading: CheckFigure, comparator: '>=' | '<=', bound: CheckFigure, compliant: boolean): ComplianceCheck {
+  return {
+    metric,
+    measured: `${reading.value.toFixed(reading.decimals ?? 0)} ${reading.unit}`,
+    limit: `${comparator} ${bound.value} ${bound.unit}`,
+    compliant,
+    reading,
+    bound: { ...bound, comparator },
+  }
 }
 
 export interface StockmanshipBreakdown {
@@ -108,49 +133,56 @@ export function buildWelfareReport(
   const env = state.envelope
 
   const checks: ComplianceCheck[] = [
-    {
-      metric: 'Minimum slant standoff',
-      measured: `${outcome.closestApproachM.toFixed(1)} m`,
-      limit: `>= ${env.minStandoffM} m`,
-      compliant: outcome.closestApproachM >= env.minStandoffM - 0.1,
-    },
-    {
-      metric: 'Peak mob speed',
-      measured: `${outcome.peakMobSpeedMs.toFixed(2)} m/s`,
-      limit: `<= ${env.maxMobSpeedMs} m/s`,
-      compliant: outcome.peakMobSpeedMs <= env.maxMobSpeedMs + 0.05,
-    },
-    {
-      metric: 'Peak received sound (nearest animal)',
-      measured: `${outcome.peakReceivedSplDb.toFixed(1)} dB(A)`,
-      limit: `<= ${env.maxReceivedSplDb} dB(A)`,
-      compliant: outcome.peakReceivedSplDb <= env.maxReceivedSplDb + 0.5,
-    },
-    {
-      metric: 'Maximum altitude AGL (Open category)',
-      measured: `${outcome.peakAltitudeM.toFixed(1)} m`,
-      limit: `<= ${env.maxAltitudeM} m`,
-      compliant: outcome.peakAltitudeM <= Math.min(env.maxAltitudeM, 120),
-    },
-    {
-      metric: 'Drive duration',
-      measured: `${outcome.driveMinutes.toFixed(2)} min`,
-      limit: `<= ${env.maxDriveMinutes} min`,
-      compliant: outcome.driveMinutes <= env.maxDriveMinutes + 0.1,
-    },
-    {
-      metric: 'Aircraft speed cap',
-      measured: `${outcome.peakDroneSpeedMs.toFixed(2)} m/s`,
-      limit: `<= ${env.maxRetreatSpeedMs} m/s`,
-      compliant: outcome.peakDroneSpeedMs <= env.maxRetreatSpeedMs + 0.15,
-    },
+    complianceCheck(
+      'Minimum slant standoff',
+      { value: outcome.closestApproachM, decimals: 1, unit: 'm' },
+      '>=',
+      { value: env.minStandoffM, unit: 'm' },
+      outcome.closestApproachM >= env.minStandoffM - 0.1,
+    ),
+    complianceCheck(
+      'Peak mob speed',
+      { value: outcome.peakMobSpeedMs, decimals: 2, unit: 'm/s' },
+      '<=',
+      { value: env.maxMobSpeedMs, unit: 'm/s' },
+      outcome.peakMobSpeedMs <= env.maxMobSpeedMs + 0.05,
+    ),
+    complianceCheck(
+      'Peak received sound (nearest animal)',
+      { value: outcome.peakReceivedSplDb, decimals: 1, unit: 'dB(A)' },
+      '<=',
+      { value: env.maxReceivedSplDb, unit: 'dB(A)' },
+      outcome.peakReceivedSplDb <= env.maxReceivedSplDb + 0.5,
+    ),
+    complianceCheck(
+      'Maximum altitude AGL (Open category)',
+      { value: outcome.peakAltitudeM, decimals: 1, unit: 'm' },
+      '<=',
+      { value: env.maxAltitudeM, unit: 'm' },
+      outcome.peakAltitudeM <= Math.min(env.maxAltitudeM, 120),
+    ),
+    complianceCheck(
+      'Drive duration',
+      { value: outcome.driveMinutes, decimals: 2, unit: 'min' },
+      '<=',
+      { value: env.maxDriveMinutes, unit: 'min' },
+      outcome.driveMinutes <= env.maxDriveMinutes + 0.1,
+    ),
+    complianceCheck(
+      'Aircraft speed cap',
+      { value: outcome.peakDroneSpeedMs, decimals: 2, unit: 'm/s' },
+      '<=',
+      { value: env.maxRetreatSpeedMs, unit: 'm/s' },
+      outcome.peakDroneSpeedMs <= env.maxRetreatSpeedMs + 0.15,
+    ),
     ...(outcome.peakGateDensityPerM2 != null
-      ? [{
-          metric: 'Gate-post crowd density',
-          measured: `${outcome.peakGateDensityPerM2.toFixed(2)} head/m2`,
-          limit: '<= 0.45 head/m2',
-          compliant: outcome.peakGateDensityPerM2 <= 0.45,
-        }]
+      ? [complianceCheck(
+          'Gate-post crowd density',
+          { value: outcome.peakGateDensityPerM2, decimals: 2, unit: 'head/m2' },
+          '<=',
+          { value: 0.45, unit: 'head/m2' },
+          outcome.peakGateDensityPerM2 <= 0.45,
+        )]
       : []),
   ]
 
@@ -300,36 +332,41 @@ export interface PersistedMoveScoreResult {
 export function scoreMoveOutcome(input: PersistedMoveScoreInput): PersistedMoveScoreResult {
   const env = input.envelope
   const checks: ComplianceCheck[] = [
-    {
-      metric: 'Minimum slant standoff',
-      measured: `${input.closestApproachM.toFixed(1)} m`,
-      limit: `>= ${env.minStandoffM} m`,
-      compliant: input.closestApproachM >= env.minStandoffM - 0.1,
-    },
-    {
-      metric: 'Peak mob speed',
-      measured: `${input.peakMobSpeedMs.toFixed(2)} m/s`,
-      limit: `<= ${env.maxMobSpeedMs} m/s`,
-      compliant: input.peakMobSpeedMs <= env.maxMobSpeedMs + 0.05,
-    },
-    {
-      metric: 'Peak received sound (nearest animal)',
-      measured: `${input.peakReceivedSplDb.toFixed(1)} dB(A)`,
-      limit: `<= ${env.maxReceivedSplDb} dB(A)`,
-      compliant: input.peakReceivedSplDb <= env.maxReceivedSplDb + 0.5,
-    },
-    {
-      metric: 'Maximum altitude AGL (Open category)',
-      measured: `${input.peakAltitudeM.toFixed(1)} m`,
-      limit: `<= ${env.maxAltitudeM} m`,
-      compliant: input.peakAltitudeM <= Math.min(env.maxAltitudeM || 120, 120),
-    },
-    {
-      metric: 'Drive duration',
-      measured: `${input.driveMinutes.toFixed(2)} min`,
-      limit: `<= ${env.maxDriveMinutes} min`,
-      compliant: input.driveMinutes <= env.maxDriveMinutes + 0.1,
-    },
+    complianceCheck(
+      'Minimum slant standoff',
+      { value: input.closestApproachM, decimals: 1, unit: 'm' },
+      '>=',
+      { value: env.minStandoffM, unit: 'm' },
+      input.closestApproachM >= env.minStandoffM - 0.1,
+    ),
+    complianceCheck(
+      'Peak mob speed',
+      { value: input.peakMobSpeedMs, decimals: 2, unit: 'm/s' },
+      '<=',
+      { value: env.maxMobSpeedMs, unit: 'm/s' },
+      input.peakMobSpeedMs <= env.maxMobSpeedMs + 0.05,
+    ),
+    complianceCheck(
+      'Peak received sound (nearest animal)',
+      { value: input.peakReceivedSplDb, decimals: 1, unit: 'dB(A)' },
+      '<=',
+      { value: env.maxReceivedSplDb, unit: 'dB(A)' },
+      input.peakReceivedSplDb <= env.maxReceivedSplDb + 0.5,
+    ),
+    complianceCheck(
+      'Maximum altitude AGL (Open category)',
+      { value: input.peakAltitudeM, decimals: 1, unit: 'm' },
+      '<=',
+      { value: env.maxAltitudeM, unit: 'm' },
+      input.peakAltitudeM <= Math.min(env.maxAltitudeM || 120, 120),
+    ),
+    complianceCheck(
+      'Drive duration',
+      { value: input.driveMinutes, decimals: 2, unit: 'min' },
+      '<=',
+      { value: env.maxDriveMinutes, unit: 'min' },
+      input.driveMinutes <= env.maxDriveMinutes + 0.1,
+    ),
   ]
 
   checks.push({

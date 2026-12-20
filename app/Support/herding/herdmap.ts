@@ -30,6 +30,7 @@ import type { Envelope } from './envelope'
 import type { Ring } from './geometry'
 import type { HerdingLocale } from './i18n'
 import { clamp, ringCentroid } from './geometry'
+import { formatFixed } from '../translations'
 import { localizedHazardLabel, localizedMapStrings, localizedTraceStrings } from './i18n'
 
 export const DEFAULT_MAP_DURATION_S = 24
@@ -428,7 +429,7 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
   if (world.perceptionWeather && ((world.perceptionWeather.rainMmHr ?? 0) > 0 || (world.perceptionWeather.visibilityM ?? 2000) < 1000)) {
     const wParts: string[] = []
     if ((world.perceptionWeather.rainMmHr ?? 0) > 0)
-      wParts.push(`${mapStrings.rain} ${world.perceptionWeather.rainMmHr!.toFixed(1)} MM/H`)
+      wParts.push(`${mapStrings.rain} ${formatFixed(world.perceptionWeather.rainMmHr!, 1, locale)} MM/H`)
     if ((world.perceptionWeather.visibilityM ?? 2000) < 1000)
       wParts.push(`${mapStrings.vis} ${Math.round(world.perceptionWeather.visibilityM!)}M`)
     parts.push(
@@ -453,10 +454,10 @@ export function renderHerdMap(frames: SimState[], world: World, options: HerdMap
     const dx = (world.windMs.x / mag) * 0.045
     const dy = (world.windMs.y / mag) * 0.045
     parts.push(
-      `<g class="herd-wind" aria-label="${esc(mapStrings.wind)} ${mag.toFixed(1)} m/s">`,
+      `<g class="herd-wind" aria-label="${esc(mapStrings.wind)} ${formatFixed(mag, 1, locale)} m/s">`,
       `<line x1="0.86" y1="0.075" x2="${n(0.86 + dx)}" y2="${n(0.075 + dy)}" stroke="currentColor" stroke-width="0.004"/>`,
       `<circle cx="${n(0.86 + dx)}" cy="${n(0.075 + dy)}" r="0.005" fill="currentColor"/>`,
-      `<text class="herd-map-label" x="0.86" y="0.052" text-anchor="middle">${esc(mapStrings.wind)} ${mag.toFixed(1)} M/S</text>`,
+      `<text class="herd-map-label" x="0.86" y="0.052" text-anchor="middle">${esc(mapStrings.wind)} ${formatFixed(mag, 1, locale)} M/S</text>`,
       '</g>',
     )
   }
@@ -625,7 +626,8 @@ export function renderInstrumentTraces(
     locale?: HerdingLocale
   },
 ): string {
-  const traceStrings = localizedTraceStrings(options.locale ?? 'en')
+  const traceLocale = options.locale ?? 'en'
+  const traceStrings = localizedTraceStrings(traceLocale)
   const width = 600
   const leftPad = 14
   const rightPad = 14
@@ -669,9 +671,9 @@ export function renderInstrumentTraces(
       `<text class="herd-lane-title" x="${plotX + 8}" y="${y0 + 12}">${esc(lane.label.toUpperCase())}</text>`,
     )
 
-    const peakText = `${traceStrings.peak} ${lane.peakValue.toFixed(dec)} ${lane.unit}`
+    const peakText = `${traceStrings.peak} ${formatFixed(lane.peakValue, dec, traceLocale)} ${lane.unit}`
     const limitText = lane.limit != null
-      ? `  |  ${lane.limitLabel ?? traceStrings.limit} ${lane.limit.toFixed(dec)} ${lane.unit}`
+      ? `  |  ${lane.limitLabel ?? traceStrings.limit} ${formatFixed(lane.limit, dec, traceLocale)} ${lane.unit}`
       : ''
     parts.push(
       `<text class="herd-lane-stat" x="${plotX + plotW - 8}" y="${y0 + 12}" text-anchor="end">${esc(peakText + limitText)}</text>`,

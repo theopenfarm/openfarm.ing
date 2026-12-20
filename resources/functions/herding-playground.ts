@@ -185,6 +185,15 @@ function triggerDownload(filename: string, content: string, mime: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+/**
+ * A reading to a fixed number of decimals in the page's language, which the
+ * server hands over as a BCP 47 tag (`de-DE`): a decimal comma in German and
+ * Dutch, as the server-rendered figures beside it have.
+ */
+function fixedIn(locale: string, value: number, digits: number): string {
+  return new Intl.NumberFormat(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(value)
+}
+
 export function mountHerdingPlayground(): () => void {
   if (typeof document === 'undefined' || typeof window === 'undefined')
     return () => {}
@@ -212,6 +221,8 @@ export function mountHerdingPlayground(): () => void {
 
   // Read localized client labels from the hidden SSR-translated element.
   const i18nDs = deck.querySelector<HTMLElement>('[data-herd-i18n="1"]')?.dataset ?? {}
+  const numberLocale = i18nDs.numberLocale || 'en-GB'
+  const fixed = (value: number, digits: number): string => fixedIn(numberLocale, value, digits)
   const L = {
     play: i18nDs.play || 'Play',
     pause: i18nDs.pause || 'Pause',
@@ -451,19 +462,19 @@ export function mountHerdingPlayground(): () => void {
         : `${frame.arrived} / ${denom}`
     }
     if (hud.altitude)
-      hud.altitude.textContent = `${frame.altitudeM.toFixed(0)} m`
+      hud.altitude.textContent = `${fixed(frame.altitudeM, 0)} m`
     if (hud.standoff)
-      hud.standoff.textContent = `${frame.standoffM.toFixed(0)} m`
+      hud.standoff.textContent = `${fixed(frame.standoffM, 0)} m`
     if (hud.noise)
-      hud.noise.textContent = `${frame.receivedSplDb.toFixed(1)} dB(A)`
+      hud.noise.textContent = `${fixed(frame.receivedSplDb, 1)} dB(A)`
     if (hud.speed)
-      hud.speed.textContent = `${frame.mobSpeedMs.toFixed(2)} m/s`
+      hud.speed.textContent = `${fixed(frame.mobSpeedMs, 2)} m/s`
     if (hud.distress)
-      hud.distress.textContent = frame.peakDistress.toFixed(2)
+      hud.distress.textContent = fixed(frame.peakDistress, 2)
     if (hud.speaker)
       hud.speaker.textContent = frame.speakerActive ? L.hudSoftCall : L.hudMuted
     if (hud.fleet && frame.pincerAngleDeg != null && frame.aircraftSeparationM != null)
-      hud.fleet.textContent = `${L.hudPincer} ${frame.pincerAngleDeg} deg · ${L.hudSep} ${frame.aircraftSeparationM.toFixed(0)} m`
+      hud.fleet.textContent = `${L.hudPincer} ${frame.pincerAngleDeg} deg · ${L.hudSep} ${fixed(frame.aircraftSeparationM, 0)} m`
 
     updateAudioPreview(frame)
     syncSelectedHalo()
@@ -1253,7 +1264,7 @@ export function mountHerdingPlayground(): () => void {
     syncSelectedHalo()
     const statusText = entry.onNewBlock ? L.inspectorArrived : L.inspectorOrigin
     const flagPart = entry.flag ? ` · ${L.inspectorFlag}: ${entry.flag}` : ''
-    inspectorEl.textContent = `${L.inspectorAnimal} #${entry.id} (${entry.role}) · ${L.inspectorMeanWalk} ${entry.meanSpeedMs.toFixed(2)} m/s · ${L.inspectorPeakStress} ${entry.peakStress.toFixed(2)} · ${statusText}${flagPart}`
+    inspectorEl.textContent = `${L.inspectorAnimal} #${entry.id} (${entry.role}) · ${L.inspectorMeanWalk} ${fixed(entry.meanSpeedMs, 2)} m/s · ${L.inspectorPeakStress} ${fixed(entry.peakStress, 2)} · ${statusText}${flagPart}`
   }
 
   on(svg, 'click', (event) => {
@@ -1566,14 +1577,15 @@ export function mountHerdingCompare(): () => void {
       // One translated sentence with its numbers in it, so each language
       // keeps its own word order.
       const template = liveEl.dataset.template || 'Live tick delta ({pct}%): A {standoffA} m / {splA} dB(A) vs B {standoffB} m / {splB} dB(A) · difference {standoffDelta} m, {splDelta} dB'
+      const locale = liveEl.dataset.numberLocale || 'en-GB'
       const values: Record<string, string> = {
         pct: String(Math.round(frac * 100)),
-        standoffA: String(fa.standoffM),
-        splA: String(fa.receivedSplDb),
-        standoffB: String(fb.standoffM),
-        splB: String(fb.receivedSplDb),
-        standoffDelta: `${dStd >= 0 ? '+' : ''}${dStd}`,
-        splDelta: `${dSpl >= 0 ? '+' : ''}${dSpl}`,
+        standoffA: fixedIn(locale, fa.standoffM, 1),
+        splA: fixedIn(locale, fa.receivedSplDb, 1),
+        standoffB: fixedIn(locale, fb.standoffM, 1),
+        splB: fixedIn(locale, fb.receivedSplDb, 1),
+        standoffDelta: `${dStd >= 0 ? '+' : ''}${fixedIn(locale, dStd, 1)}`,
+        splDelta: `${dSpl >= 0 ? '+' : ''}${fixedIn(locale, dSpl, 1)}`,
       }
       liveEl.textContent = template.replace(/\{(\w+)\}/g, (whole, name: string) => values[name] ?? whole)
     }

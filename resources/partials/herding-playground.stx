@@ -10,7 +10,7 @@ const herdDeckPath = require('node:path')
 const herdDeckStrings = await import(herdDeckPath.join(process.cwd(), 'app/Support/translations.ts'))
 const herdDeckCopy = herdDeckStrings.pageTranslations()
 const herdSentence = (text: string, name: string, value: string | number): string => herdDeckStrings.fillPlaceholders(text, { [name]: value })
-const herdHeadroom = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlayground.acousticHeadroom, 'headroom', { ceiling: run ? run.envelope.maxReceivedSplDb : '' })
+const herdHeadroom = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlayground.acousticHeadroom, 'headroom', { ceiling: run ? herdDeckStrings.formatNumber(run.envelope.maxReceivedSplDb) : '' })
 const herdRepro1 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlayground.reproPara1, 'command')
 const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlayground.reproPara2, 'link')
 </script>
@@ -26,6 +26,7 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlaygr
   <div
     hidden
     data-herd-i18n="1"
+    data-number-locale="{{ herdDeckStrings.numberLocale() }}"
     data-play="{t:herdingPlayground.play}"
     data-pause="{t:herdingPlayground.pause}"
     data-focus-view="{t:herdingPlayground.focusView}"
@@ -226,7 +227,7 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlaygr
             </div>
             <div class="herd-hud-cell">
               <span>{t:herdingPlayground.hudSound}</span>
-              <strong data-hud="noise">{{ run.initialFrame.receivedSplDb }} dB(A)</strong>
+              <strong data-hud="noise">{{ herdDeckStrings.formatFixed(run.initialFrame.receivedSplDb, 1) }} dB(A)</strong>
             </div>
             <div class="herd-hud-cell">
               <span>{t:herdingPlayground.hudMobPace}</span>
@@ -368,7 +369,7 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlaygr
               <span>{t:herdingPlayground.labTitle}</span>
             </span>
             <span class="text-[0.76rem] text-[var(--text-3)] telemetry">
-              {{ run.lab.head }} {{ run.lab.speciesLabel }} · {{ run.lab.profileLabel }} · {t:herdingPlayground.labWind} {{ run.lab.windMs }} m/s · {t:herdingPlayground.labSlope} {{ run.lab.slopeDeg }} {t:herdingPlayground.labDeg}
+              {{ run.lab.head }} {{ run.lab.speciesLabel }} · {{ run.lab.profileLabel }} · {t:herdingPlayground.labWind} {{ herdDeckStrings.formatFigure(run.lab.windMs) }} m/s · {t:herdingPlayground.labSlope} {{ herdDeckStrings.formatFigure(run.lab.slopeDeg) }} {t:herdingPlayground.labDeg}
             </span>
           </summary>
 
@@ -595,7 +596,7 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlaygr
             <div class="flex-1 min-w-0">
               <p class="mega-col-title">{t:herdingPlayground.scorecardTitle}</p>
               <p class="mt-1 text-[0.82rem] text-[var(--text-2)]">
-                {{ herdHeadroom.before }}<strong class="text-[var(--text)] telemetry">{{ run.acousticHeadroomDb }} dB</strong>{{ herdHeadroom.after }}
+                {{ herdHeadroom.before }}<strong class="text-[var(--text)] telemetry">{{ herdDeckStrings.formatFixed(run.acousticHeadroomDb, 1) }} dB</strong>{{ herdHeadroom.after }}
               </p>
               <dl class="grid gap-x-4 gap-y-1.5 grid-cols-2 sm:grid-cols-3 m-0 mt-3 herd-subscores telemetry">
                 <div>
@@ -671,7 +672,7 @@ const herdRepro2 = herdDeckStrings.splitAtPlaceholder(herdDeckCopy.herdingPlaygr
                     <span class="herd-timeline-body">
                       <span class="herd-timeline-head">
                         <strong>{{ entry.maneuverLabel }}</strong>
-                        <span class="text-[var(--text-3)] telemetry">{{ entry.altitudeM }} m · {{ entry.receivedSplDb }} dB</span>
+                        <span class="text-[var(--text-3)] telemetry">{{ herdDeckStrings.formatNumber(entry.altitudeM) }} m · {{ herdDeckStrings.formatNumber(entry.receivedSplDb) }} dB</span>
                       </span>
                       <span class="herd-timeline-msg">{{ entry.message }}</span>
                     </span>

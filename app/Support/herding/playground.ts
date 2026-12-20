@@ -54,6 +54,7 @@ import { FlightRecorder, MANEUVER_LABELS } from './recorder'
 import { scenario, scenarios } from './scenarios'
 import { createSim, formationLabel, pickRandomFormation, RANDOM_FORMATIONS, step, TICK_SECONDS, worldEnvelope } from './sim'
 import { buildWelfareReport, createTelemetry, updateTelemetry } from './welfare-report'
+import { formatFixed, formatNumber } from '../translations'
 
 export interface Reading {
   label: string
@@ -903,7 +904,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   const readings: Reading[] = [
     {
       label: rc.closestApproach,
-      value: `${closest.toFixed(0)} m`,
+      value: `${formatFixed(closest, 0, locale)} m`,
       limit: rc.standoffLimit(envelope.minStandoffM),
       breached: stoppedBy === 'standoff',
       note: closest < envelope.minStandoffM && stoppedBy !== 'standoff'
@@ -912,13 +913,13 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     },
     {
       label: rc.fastestMob,
-      value: `${peakSpeed.toFixed(2)} m/s`,
-      limit: `${envelope.maxMobSpeedMs} m/s`,
+      value: `${formatFixed(peakSpeed, 2, locale)} m/s`,
+      limit: `${formatNumber(envelope.maxMobSpeedMs, locale, 6)} m/s`,
       breached: stoppedBy === 'speed',
     },
     {
       label: rc.highestAircraft,
-      value: `${peakAltitude.toFixed(0)} m`,
+      value: `${formatFixed(peakAltitude, 0, locale)} m`,
       limit: rc.ceilingLimit(envelope.maxAltitudeM),
       note: peakAltitude > envelope.minAltitudeM * 1.5
         ? rc.altitudeNote(envelope.minAltitudeM)
@@ -935,19 +936,19 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     },
     {
       label: rc.worstAnimal,
-      value: peakDistress.toFixed(2),
+      value: formatFixed(peakDistress, 2, locale),
       note: rc.worstAnimalNote,
     },
     {
       label: rc.loudestAnimal,
-      value: `${peakSplDb.toFixed(1)} dB(A)`,
-      limit: `${envelope.maxReceivedSplDb} dB(A)`,
+      value: `${formatFixed(peakSplDb, 1, locale)} dB(A)`,
+      limit: `${formatNumber(envelope.maxReceivedSplDb, locale, 6)} dB(A)`,
       breached: stoppedBy === 'acoustic',
-      note: rc.loudestNote(Math.max(0, envelope.maxReceivedSplDb - peakSplDb).toFixed(1)),
+      note: rc.loudestNote(formatFixed(Math.max(0, envelope.maxReceivedSplDb - peakSplDb), 1, locale)),
     },
     {
       label: rc.fastestDrone,
-      value: `${peakDroneSpeedMs.toFixed(1)} m/s`,
+      value: `${formatFixed(peakDroneSpeedMs, 1, locale)} m/s`,
       limit: rc.capLimit(envelope.maxRetreatSpeedMs),
     },
     {
@@ -959,7 +960,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     {
       label: rc.timeUnderPressure,
       value: minutes(last.driveMinutes),
-      limit: `${envelope.maxDriveMinutes} min`,
+      limit: `${formatNumber(envelope.maxDriveMinutes, locale, 6)} min`,
       breached: stoppedBy === 'duration',
     },
   ]
@@ -967,7 +968,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   if (world.hazards.length > 0) {
     readings.push({
       label: rc.routeClearance,
-      value: Number.isFinite(clearance) ? `${clearance.toFixed(0)} m` : rc.noHazard,
+      value: Number.isFinite(clearance) ? `${formatFixed(clearance, 0, locale)} m` : rc.noHazard,
     })
   }
 
@@ -1001,11 +1002,16 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
   )
 
   const densityUnit = locale === 'de' ? 'Tiere/m2' : locale === 'nl' ? 'dieren/m2' : 'head/m2'
+  const unitText = (unit: string) => unit === 'head/m2' ? densityUnit : unit
   const localizedChecks: ComplianceCheck[] = report.checks.map(check => ({
     ...check,
     metric: localizedComplianceMetric(check.metric, locale),
-    measured: check.measured.replace(/\bhead\/m2\b/g, densityUnit),
-    limit: check.limit.replace(/\bhead\/m2\b/g, densityUnit),
+    measured: check.reading
+      ? `${formatFixed(check.reading.value, check.reading.decimals ?? 0, locale)} ${unitText(check.reading.unit)}`
+      : check.measured,
+    limit: check.bound
+      ? `${check.bound.comparator} ${formatNumber(check.bound.value, locale, 6)} ${unitText(check.bound.unit)}`
+      : check.limit,
   }))
   const localizedFlags: HealthFlag[] = report.healthFlags.map(flag => ({
     ...flag,
@@ -1310,10 +1316,10 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
         scoreDeltaText: scoreDelta === 0 ? '0' : `${scoreDelta > 0 ? '+' : ''}${scoreDelta}`,
         baseSplDb: baseSpl,
         splDeltaDb,
-        splDeltaText: `${splDeltaDb > 0 ? '+' : ''}${splDeltaDb.toFixed(1)} dB`,
+        splDeltaText: `${splDeltaDb > 0 ? '+' : ''}${formatFixed(splDeltaDb, 1, locale)} dB`,
         baseDriveMinutes: baseRun.driveMinutes,
         durationDeltaMin,
-        durationDeltaText: `${durationDeltaMin > 0 ? '+' : ''}${durationDeltaMin.toFixed(1)} min`,
+        durationDeltaText: `${durationDeltaMin > 0 ? '+' : ''}${formatFixed(durationDeltaMin, 1, locale)} min`,
       }
     }
   }
@@ -1352,7 +1358,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
         },
       ],
       {
-        title: `${traceStrings.speedLabel} (${envelope.maxMobSpeedMs} m/s), ${traceStrings.altitudeLabel} (${envelope.maxAltitudeM} m), ${traceStrings.noiseLabel} (${envelope.maxReceivedSplDb} dB)`,
+        title: `${traceStrings.speedLabel} (${formatNumber(envelope.maxMobSpeedMs, locale, 6)} m/s), ${traceStrings.altitudeLabel} (${formatNumber(envelope.maxAltitudeM, locale, 6)} m), ${traceStrings.noiseLabel} (${formatNumber(envelope.maxReceivedSplDb, locale, 6)} dB)`,
         ticks: last.tick,
       },
     ),

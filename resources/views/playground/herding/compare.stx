@@ -33,7 +33,10 @@ const peakSplA = Number((runA.envelope.maxReceivedSplDb - runA.acousticHeadroomD
 const peakSplB = Number((runB.envelope.maxReceivedSplDb - runB.acousticHeadroomDb).toFixed(1))
 const splDelta = Number((peakSplB - peakSplA).toFixed(1))
 const durationDelta = Number((runB.driveMinutes - runA.driveMinutes).toFixed(2))
-const signed = (v: number, suffix = '') => `${v > 0 ? '+' : ''}${v}${suffix}`
+// Figures in the reader's language: a decimal comma in German and Dutch.
+const compareStrings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const num = (v: number): string => compareStrings.formatNumber(v)
+const signed = (v: number, suffix = '') => `${v > 0 ? '+' : ''}${num(v)}${suffix}`
 
 const scenarioOptions = scenariosMod.scenarios.map((w: { slug: string, name: string, brief: string }) => {
   const c = herdingI18n.localizedScenario(w.slug, w.name, w.brief, activeLocale)
@@ -148,7 +151,7 @@ onDestroy(() => {
     </div>
   </div>
 
-  <p class="m-0 mt-2.5 px-3.5 py-2 text-[0.8rem] text-[var(--text-2)] bg-[var(--panel)] border border-[var(--line-soft)] rounded-[8px] telemetry" data-compare-live="1" data-template="{t:herdingPlayground.compareLiveLine}" aria-live="off">
+  <p class="m-0 mt-2.5 px-3.5 py-2 text-[0.8rem] text-[var(--text-2)] bg-[var(--panel)] border border-[var(--line-soft)] rounded-[8px] telemetry" data-compare-live="1" data-number-locale="{{ compareStrings.numberLocale() }}" data-template="{t:herdingPlayground.compareLiveLine}" aria-live="off">
     {t:herdingPlayground.compareLiveDelta}: 0%
   </p>
 
@@ -162,7 +165,7 @@ onDestroy(() => {
       <p class="mt-1 text-[0.84rem] text-[var(--text-2)]">{{ runA.verdict }}</p>
       <div class="mt-3 herd-map-stage">{!! mapA !!}</div>
       <div class="mt-3 text-[0.8rem] text-[var(--text-3)] telemetry">
-        {{ runA.arrived }} / {{ runA.mobileHead }} · {{ peakSplA }} dB(A) · {{ runA.driveMinutes }} min ·
+        {{ runA.arrived }} / {{ runA.mobileHead }} · {{ num(peakSplA) }} dB(A) · {{ num(runA.driveMinutes) }} min ·
         <a href="/{t:og.localePrefix}playground/herding/{{ runA.world.slug }}">{{ runA.world.slug }}</a>
       </div>
     </article>
@@ -175,7 +178,7 @@ onDestroy(() => {
       <p class="mt-1 text-[0.84rem] text-[var(--text-2)]">{{ runB.verdict }}</p>
       <div class="mt-3 herd-map-stage">{!! mapB !!}</div>
       <div class="mt-3 text-[0.8rem] text-[var(--text-3)] telemetry">
-        {{ runB.arrived }} / {{ runB.mobileHead }} · {{ peakSplB }} dB(A) · {{ runB.driveMinutes }} min ·
+        {{ runB.arrived }} / {{ runB.mobileHead }} · {{ num(peakSplB) }} dB(A) · {{ num(runB.driveMinutes) }} min ·
         <a href="/{t:og.localePrefix}playground/herding/{{ runB.world.slug }}">{{ runB.world.slug }}</a>
       </div>
     </article>
@@ -209,14 +212,14 @@ onDestroy(() => {
           </tr>
           <tr class="border-[var(--line-soft)] border-b">
             <td class="pr-4 py-2">{t:herdingPlayground.deltaSound}</td>
-            <td class="pr-4 py-2">{{ peakSplA }} dB(A) (max {{ runA.envelope.maxReceivedSplDb }})</td>
-            <td class="pr-4 py-2">{{ peakSplB }} dB(A) (max {{ runB.envelope.maxReceivedSplDb }})</td>
+            <td class="pr-4 py-2">{{ num(peakSplA) }} dB(A) (max {{ num(runA.envelope.maxReceivedSplDb) }})</td>
+            <td class="pr-4 py-2">{{ num(peakSplB) }} dB(A) (max {{ num(runB.envelope.maxReceivedSplDb) }})</td>
             <td class="py-2 font-semibold">{{ signed(splDelta, ' dB') }}</td>
           </tr>
           <tr class="border-[var(--line-soft)] border-b">
             <td class="pr-4 py-2">{t:herdingPlayground.deltaDuration}</td>
-            <td class="pr-4 py-2">{{ runA.driveMinutes }} min</td>
-            <td class="pr-4 py-2">{{ runB.driveMinutes }} min</td>
+            <td class="pr-4 py-2">{{ num(runA.driveMinutes) }} min</td>
+            <td class="pr-4 py-2">{{ num(runB.driveMinutes) }} min</td>
             <td class="py-2 font-semibold">{{ signed(durationDelta, ' min') }}</td>
           </tr>
         </tbody>

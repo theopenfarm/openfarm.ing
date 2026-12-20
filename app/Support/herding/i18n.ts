@@ -9,6 +9,7 @@ import type { AirspaceObstacle, ObstacleTrack, PastureAttractor } from './pilot'
 import type { FlightLogEntry } from './recorder'
 import type { AnimalFormation } from './sim'
 import type { HealthFlag } from './welfare-report'
+import { formatFixed, formatNumber } from '../translations'
 
 export type HerdingLocale = 'en' | 'de' | 'nl'
 
@@ -530,40 +531,40 @@ export function localizedTimelineMessage(entry: FlightLogEntry, locale: HerdingL
   const mLabel = localizedManeuver(entry.maneuver, entry.maneuver, locale)
   if (locale === 'de') {
     if (entry.kind === 'arrived')
-      return `Umtrieb ruhig abgeschlossen: Spitze ${entry.receivedSplDb.toFixed(1)} dB(A), ${entry.altitudeM.toFixed(0)} m AGL.`
+      return `Umtrieb ruhig abgeschlossen: Spitze ${formatFixed(entry.receivedSplDb, 1, locale)} dB(A), ${formatFixed(entry.altitudeM, 0, locale)} m AGL.`
     if (entry.kind === 'abort')
-      return `Sicherer Abbruch (${entry.altitudeM.toFixed(0)} m AGL, ${entry.receivedSplDb.toFixed(1)} dB(A)): leiser Rückzug eingeleitet.`
+      return `Sicherer Abbruch (${formatFixed(entry.altitudeM, 0, locale)} m AGL, ${formatFixed(entry.receivedSplDb, 1, locale)} dB(A)): leiser Rückzug eingeleitet.`
     if (entry.kind === 'ease_off')
-      return `Druckentlastung: Steigflug auf ${entry.altitudeM.toFixed(0)} m AGL, Abstand ${entry.closestApproachM.toFixed(0)} m (Tempo ${entry.mobSpeedMs.toFixed(2)} m/s).`
+      return `Druckentlastung: Steigflug auf ${formatFixed(entry.altitudeM, 0, locale)} m AGL, Abstand ${formatFixed(entry.closestApproachM, 0, locale)} m (Tempo ${formatFixed(entry.mobSpeedMs, 2, locale)} m/s).`
     if (entry.kind === 'speaker') {
       const m = /#(\d+) at (\d+) dB\(1m\)/.exec(entry.message)
       return m
-        ? `Sanfter Richtruf #${m[1]} mit ${m[2]} dB(1m) (${entry.receivedSplDb.toFixed(1)} dB(A) am Tier).`
-        : `Sanfter Richtruf (${entry.receivedSplDb.toFixed(1)} dB(A) am Tier).`
+        ? `Sanfter Richtruf #${m[1]} mit ${m[2]} dB(1m) (${formatFixed(entry.receivedSplDb, 1, locale)} dB(A) am Tier).`
+        : `Sanfter Richtruf (${formatFixed(entry.receivedSplDb, 1, locale)} dB(A) am Tier).`
     }
     if (entry.kind === 'human_yield')
-      return `Mensch, Hund oder Fahrzeug erkannt; Lautsprecher stumm, ruhige Warteposition auf ${entry.altitudeM.toFixed(0)} m AGL.`
+      return `Mensch, Hund oder Fahrzeug erkannt; Lautsprecher stumm, ruhige Warteposition auf ${formatFixed(entry.altitudeM, 0, locale)} m AGL.`
     if (entry.message.includes('Brace battery relief swap'))
       return `Brace-Akkuwechsel im Flug: frischer Wingman übernimmt Heckposition, Vorgänger steigt in Reserve.`
-    return `${mLabel} (${entry.altitudeM.toFixed(0)} m AGL, ${entry.receivedSplDb.toFixed(1)} dB(A), Herde ${entry.mobSpeedMs.toFixed(2)} m/s).`
+    return `${mLabel} (${formatFixed(entry.altitudeM, 0, locale)} m AGL, ${formatFixed(entry.receivedSplDb, 1, locale)} dB(A), Herde ${formatFixed(entry.mobSpeedMs, 2, locale)} m/s).`
   }
   if (entry.kind === 'arrived')
-    return `Verplaatsing kalm afgerond: piek ${entry.receivedSplDb.toFixed(1)} dB(A), ${entry.altitudeM.toFixed(0)} m AGL.`
+    return `Verplaatsing kalm afgerond: piek ${formatFixed(entry.receivedSplDb, 1, locale)} dB(A), ${formatFixed(entry.altitudeM, 0, locale)} m AGL.`
   if (entry.kind === 'abort')
-    return `Veilige stop (${entry.altitudeM.toFixed(0)} m AGL, ${entry.receivedSplDb.toFixed(1)} dB(A)): stille terugtrekking gestart.`
+    return `Veilige stop (${formatFixed(entry.altitudeM, 0, locale)} m AGL, ${formatFixed(entry.receivedSplDb, 1, locale)} dB(A)): stille terugtrekking gestart.`
   if (entry.kind === 'ease_off')
-    return `Druk verlaagd: gestegen naar ${entry.altitudeM.toFixed(0)} m AGL, afstand ${entry.closestApproachM.toFixed(0)} m (tempo ${entry.mobSpeedMs.toFixed(2)} m/s).`
+    return `Druk verlaagd: gestegen naar ${formatFixed(entry.altitudeM, 0, locale)} m AGL, afstand ${formatFixed(entry.closestApproachM, 0, locale)} m (tempo ${formatFixed(entry.mobSpeedMs, 2, locale)} m/s).`
   if (entry.kind === 'speaker') {
     const m = /#(\d+) at (\d+) dB\(1m\)/.exec(entry.message)
     return m
-      ? `Zachte gerichte roep #${m[1]} op ${m[2]} dB(1m) (${entry.receivedSplDb.toFixed(1)} dB(A) ontvangen).`
-      : `Zachte gerichte roep (${entry.receivedSplDb.toFixed(1)} dB(A) ontvangen).`
+      ? `Zachte gerichte roep #${m[1]} op ${m[2]} dB(1m) (${formatFixed(entry.receivedSplDb, 1, locale)} dB(A) ontvangen).`
+      : `Zachte gerichte roep (${formatFixed(entry.receivedSplDb, 1, locale)} dB(A) ontvangen).`
   }
   if (entry.kind === 'human_yield')
-    return `Mens, hond of voertuig gedetecteerd; speaker gedempt, rustige wachthoogte op ${entry.altitudeM.toFixed(0)} m AGL.`
+    return `Mens, hond of voertuig gedetecteerd; speaker gedempt, rustige wachthoogte op ${formatFixed(entry.altitudeM, 0, locale)} m AGL.`
   if (entry.message.includes('Brace battery relief swap'))
     return `Brace-accuwissel in de vlucht: volle wingman neemt achterpositie over, lege unit naar reserve.`
-  return `${mLabel} (${entry.altitudeM.toFixed(0)} m AGL, ${entry.receivedSplDb.toFixed(1)} dB(A), koppel ${entry.mobSpeedMs.toFixed(2)} m/s).`
+  return `${mLabel} (${formatFixed(entry.altitudeM, 0, locale)} m AGL, ${formatFixed(entry.receivedSplDb, 1, locale)} dB(A), koppel ${formatFixed(entry.mobSpeedMs, 2, locale)} m/s).`
 }
 
 export function localizedPickerTokens(locale: HerdingLocale): {
@@ -851,17 +852,19 @@ export function localizedReadingCopy(locale: HerdingLocale): {
   batteryReliefNote: (swaps: number) => string
   batteryFloorNote: string
 } {
+  // Limits are configured figures such as 1.6 m/s, written as the language writes them.
+  const num = (value: number) => formatNumber(value, locale, 6)
   if (locale === 'de') {
     return {
       stockmanshipScore: 'Tierwohl- und Hütewert',
       scoreBreakdown: b => `Ankunft ${b.completeness}/25, Abstand ${b.standoffMargin}/20, Ruhe ${b.quietness}/20, Gelassenheit ${b.calmness}/20, Schritttempo ${b.paceSmoothness}/15.`,
       closestApproach: 'Kürzester Abstand der Drohne',
-      standoffLimit: m => `${m} m Mindestabstand`,
+      standoffLimit: m => `${num(m)} m Mindestabstand`,
       closestNote: 'Kurzzeitig näher als der Mindestabstand, weil ein Tier auf die Drohne zuging und das Ausweichen einen Moment dauerte. Innerhalb der Toleranz.',
       fastestMob: 'Höchstes Herdentempo',
       highestAircraft: 'Höchste Flughöhe',
-      ceilingLimit: m => `${m} m Obergrenze`,
-      altitudeNote: minAlt => `Gestartet auf ${minAlt} m. Jeder Meter darüber ist aktiver Druckabbau ohne die Position aufzugeben.`,
+      ceilingLimit: m => `${num(m)} m Obergrenze`,
+      altitudeNote: minAlt => `Gestartet auf ${num(minAlt)} m. Jeder Meter darüber ist aktiver Druckabbau ohne die Position aufzugeben.`,
       mostAgitated: 'Höchster Anteil unruhiger Tiere',
       percent: n => `${n} Prozent`,
       agitatedNote: 'Kurz über der Schwelle, was den Steigflug auslöste. Ein Abbruch erfolgt erst, wenn die Unruhe nach einer Minute anhält.',
@@ -870,7 +873,7 @@ export function localizedReadingCopy(locale: HerdingLocale): {
       loudestAnimal: 'Lautester Pegel am nächsten Tier',
       loudestNote: marginDb => `${marginDb} dB leiser als die Obergrenze. Geschätzter A-bewerteter Rotor- und Lautsprecherpegel samt Steigschub und Wind.`,
       fastestDrone: 'Höchste Fluggeschwindigkeit',
-      capLimit: ms => `${ms} m/s Grenze`,
+      capLimit: ms => `${num(ms)} m/s Grenze`,
       easeOffs: 'Anzahl Druckentlastungen',
       maxLimit: n => `max. ${n}`,
       timeUnderPressure: 'Zeit unter Führung',
@@ -891,12 +894,12 @@ export function localizedReadingCopy(locale: HerdingLocale): {
       stockmanshipScore: 'Veehouderschapscore',
       scoreBreakdown: b => `Aankomst ${b.completeness}/25, afstand ${b.standoffMargin}/20, stilte ${b.quietness}/20, kalmte ${b.calmness}/20, looptempo ${b.paceSmoothness}/15.`,
       closestApproach: 'Dichtste nadering van de drone',
-      standoffLimit: m => `${m} m minimumafstand`,
+      standoffLimit: m => `${num(m)} m minimumafstand`,
       closestNote: 'Kortstondig dichterbij dan de grens omdat een dier naar de drone toeliep en uitwijken even tijd vroeg. Binnen de tolerantie.',
       fastestMob: 'Hoogste koppelsnelheid',
       highestAircraft: 'Hoogste vlieghoogte',
-      ceilingLimit: m => `${m} m plafond`,
-      altitudeNote: minAlt => `Gestart op ${minAlt} m. Elke meter erboven is drukverlaging zonder positie op te geven.`,
+      ceilingLimit: m => `${num(m)} m plafond`,
+      altitudeNote: minAlt => `Gestart op ${num(minAlt)} m. Elke meter erboven is drukverlaging zonder positie op te geven.`,
       mostAgitated: 'Grootste onrustige aandeel tegelijk',
       percent: n => `${n} procent`,
       agitatedNote: 'Even boven de drempel, wat het stijgen startte. Een stop volgt pas als de onrust na een minuut nog aanhoudt.',
@@ -905,7 +908,7 @@ export function localizedReadingCopy(locale: HerdingLocale): {
       loudestAnimal: 'Luidste niveau bij dichtstbijzijnde dier',
       loudestNote: marginDb => `${marginDb} dB stiller dan het plafond. Berekend A-gewogen rotor- en speakergeluid inclusief stijgvermogen en wind.`,
       fastestDrone: 'Hoogste dronesnelheid',
-      capLimit: ms => `${ms} m/s limiet`,
+      capLimit: ms => `${num(ms)} m/s limiet`,
       easeOffs: 'Aantal keren druk verlaagd',
       maxLimit: n => `max ${n}`,
       timeUnderPressure: 'Tijd onder begeleiding',
@@ -925,12 +928,12 @@ export function localizedReadingCopy(locale: HerdingLocale): {
     stockmanshipScore: 'Stockmanship score',
     scoreBreakdown: b => `Arrival ${b.completeness}/25, standoff ${b.standoffMargin}/20, quietness ${b.quietness}/20, calmness ${b.calmness}/20, walk pace ${b.paceSmoothness}/15.`,
     closestApproach: 'Closest the aircraft came',
-    standoffLimit: m => `${m} m standoff`,
+    standoffLimit: m => `${num(m)} m standoff`,
     closestNote: 'Briefly closer than the standoff, because an animal walked toward it and the aircraft took a moment to yield. Inside the tolerance, and the move would have stopped had it persisted.',
     fastestMob: 'Fastest the mob moved',
     highestAircraft: 'Highest the aircraft worked',
-    ceilingLimit: m => `${m} m ceiling`,
-    altitudeNote: minAlt => `It started at ${minAlt} m. Every metre above that is pressure it chose to take off the mob without giving up its position.`,
+    ceilingLimit: m => `${num(m)} m ceiling`,
+    altitudeNote: minAlt => `It started at ${num(minAlt)} m. Every metre above that is pressure it chose to take off the mob without giving up its position.`,
     mostAgitated: 'Most of the mob agitated at once',
     percent: n => `${n} per cent`,
     agitatedNote: 'Over the line for a stretch, which is what sent the aircraft up. The limit stops a move only if it is still over it a minute later, because climbing is the remedy and climbing takes time.',
@@ -939,7 +942,7 @@ export function localizedReadingCopy(locale: HerdingLocale): {
     loudestAnimal: 'Loudest at the nearest animal',
     loudestNote: marginDb => `${marginDb} dB quieter than ceiling. Estimated A-weighted rotor and speaker sound level at the nearest animal, including climb thrust, acceleration, and wind.`,
     fastestDrone: 'Fastest the aircraft flew',
-    capLimit: ms => `${ms} m/s cap`,
+    capLimit: ms => `${num(ms)} m/s cap`,
     easeOffs: 'Times it eased off',
     maxLimit: n => `${n} max`,
     timeUnderPressure: 'Time under pressure',

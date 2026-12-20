@@ -11,6 +11,7 @@ import type { SimState, World } from './sim'
 import { DEFAULT_AIRFRAME_ACOUSTICS, SPECIES_AUDIOMETRIC_OFFSET_DB } from './acoustics'
 import { elevationAtM } from './environment'
 import { clamp, vec } from './geometry'
+import { formatFixed, formatNumber } from '../translations'
 
 function esc(value: string): string {
   return value
@@ -156,7 +157,7 @@ export function renderVerticalPressureDiagram(
         peak: `SPITZE ${peakAlt} M`,
         climbs: 'STEIGT ZUERST',
         slant: `SCHRÄG >= ${standoff} M`,
-        noise: `SPITZE ${peakSplDb.toFixed(1)} DB(A)`,
+        noise: `SPITZE ${formatFixed(peakSplDb, 1, 'de')} DB(A)`,
         held: 'POSITION BLEIBT HINTER HERDE',
         foot: 'STEIGEN SENKT ROTORSCHALL & DRUCK OHNE BALANCEVERLUST',
       }
@@ -173,7 +174,7 @@ export function renderVerticalPressureDiagram(
           peak: `PIEK ${peakAlt} M`,
           climbs: 'STIJGT EERST',
           slant: `SCHUIN >= ${standoff} M`,
-          noise: `PIEK ${peakSplDb.toFixed(1)} DB(A)`,
+          noise: `PIEK ${formatFixed(peakSplDb, 1, 'nl')} DB(A)`,
           held: 'POSITIE BLIJFT ACHTER KOPPEL',
           foot: 'STIJGEN VERLAAGT ROTORGELUID & DRUK ZONDER BALANSVERLIES',
         }
@@ -269,11 +270,11 @@ export function renderAcousticBudgetDiagram(
     ? {
         title: title ?? 'Aeroakustik- und Tierarten-Hörbudget',
         source: `QUELLE ${hoverBase} DB(1M) + STEIGEN / SCHUB / RUCK / WIND`,
-        formula: `- 20 LOG10(SCHRÄG M) - GRASDÄMPFUNG + ${spNames.de[species]} (+${speciesOffset.toFixed(1)} DB)`,
+        formula: `- 20 LOG10(SCHRÄG M) - GRASDÄMPFUNG + ${spNames.de[species]} (+${formatFixed(speciesOffset, 1, 'de')} DB)`,
         received: 'SCHALLPEGEL AM NÄCHSTEN TIER: DB(A)',
-        peak: `SPITZE ${peakSplDb.toFixed(1)} DB`,
+        peak: `SPITZE ${formatFixed(peakSplDb, 1, 'de')} DB`,
         limit: `GRENZE ${ceiling} DB`,
-        headroom: `SCHALLRESERVE: ${headroom.toFixed(1)} DB UNTER DER OBERGRENZE`,
+        headroom: `SCHALLRESERVE: ${formatFixed(headroom, 1, 'de')} DB UNTER DER OBERGRENZE`,
         weighting: 'HOCHTON-GEHÖRGEWICHTUNG NACH TIERART (4 BIS 16 KHZ)',
         foot: 'STEIGRATE WIRD LIVE BEGRENZT, DAMIT KEIN ROTOR-TON AUSREISST',
       }
@@ -281,18 +282,18 @@ export function renderAcousticBudgetDiagram(
       ? {
           title: title ?? 'Aeroakoestisch en soortspecifiek geluidsbudget',
           source: `BRON ${hoverBase} DB(1M) + STIJGEN / VERSNELLING / WIND`,
-          formula: `- 20 LOG10(SCHUIN M) - GRASDEMPING + ${spNames.nl[species]} (+${speciesOffset.toFixed(1)} DB)`,
+          formula: `- 20 LOG10(SCHUIN M) - GRASDEMPING + ${spNames.nl[species]} (+${formatFixed(speciesOffset, 1, 'nl')} DB)`,
           received: 'ONTVANGEN BIJ DICHTSTBIJZIJNDE DIER: DB(A)',
-          peak: `PIEK ${peakSplDb.toFixed(1)} DB`,
+          peak: `PIEK ${formatFixed(peakSplDb, 1, 'nl')} DB`,
           limit: `LIMIET ${ceiling} DB`,
-          headroom: `STILTERUIMTE: ${headroom.toFixed(1)} DB ONDER HET PLAFOND`,
+          headroom: `STILTERUIMTE: ${formatFixed(headroom, 1, 'nl')} DB ONDER HET PLAFOND`,
           weighting: 'HOOGFREQUENTIE-GEHOORWEGING PER DIERSOORT (4 TOT 16 KHZ)',
           foot: 'STIJGSNELHEID WORDT LIVE BEGRENSD ZODAT GELUID ONDER LIMIET BLIJFT',
         }
       : {
           title: title ?? 'Aeroacoustic and species audiogram sound budget',
           source: `SOURCE ${hoverBase} DB(1M) + CLIMB / ACCEL / JERK / WIND`,
-          formula: `- 20 LOG10(SLANT M) - GRASS ABSORPTION + ${spNames.en[species]} (+${speciesOffset.toFixed(1)} DB)`,
+          formula: `- 20 LOG10(SLANT M) - GRASS ABSORPTION + ${spNames.en[species]} (+${formatFixed(speciesOffset, 1, 'en')} DB)`,
           received: 'RECEIVED AT NEAREST ANIMAL: DB(A)',
           peak: `PEAK ${peakSplDb.toFixed(1)} DB`,
           limit: `LIMIT ${ceiling} DB`,
@@ -301,12 +302,10 @@ export function renderAcousticBudgetDiagram(
           foot: 'CLIMB RATE IS CAPPED LIVE SO ROTOR PITCH NEVER SPIKES ABOVE CEILING',
         }
 
-  const speciesRows: { key: LivestockSpecies, label: string }[] = [
-    { key: 'cattle', label: `${spNames[locale].cattle} (+1.5 DB)` },
-    { key: 'goats', label: `${spNames[locale].goats} (+2.0 DB)` },
-    { key: 'sheep', label: `${spNames[locale].sheep} (+3.0 DB)` },
-    { key: 'horses', label: `${spNames[locale].horses} (+4.0 DB)` },
-  ]
+  const speciesRows: { key: LivestockSpecies, label: string }[] = (['cattle', 'goats', 'sheep', 'horses'] as const).map(key => ({
+    key,
+    label: `${spNames[locale][key]} (+${formatFixed(SPECIES_AUDIOMETRIC_OFFSET_DB[key], 1, locale)} DB)`,
+  }))
 
   const parts: string[] = [
     `<svg class="herd-schematic tech-diagram" viewBox="0 0 420 232" role="img" aria-label="${esc(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
@@ -455,9 +454,9 @@ export function renderSafetyLadderDiagram(
         standby: 'BEREIT',
         rungs: [
           { tag: '01', name: 'EINGEWÖHNUNG', desc1: 'Fluchtdistanz sanft', desc2: 'live ermitteln', active: true },
-          { tag: '02', name: 'RUHIGER SCHRITT', desc1: `Tempo <= ${envelope.maxMobSpeedMs} m/s`, desc2: `Abstand >= ${envelope.minStandoffM} m`, active: !stopped || easeOffs > 0 },
+          { tag: '02', name: 'RUHIGER SCHRITT', desc1: `Tempo <= ${formatNumber(envelope.maxMobSpeedMs, 'de', 6)} m/s`, desc2: `Abstand >= ${formatNumber(envelope.minStandoffM, 'de', 6)} m`, active: !stopped || easeOffs > 0 },
           { tag: '03', name: 'ZUERST STEIGEN', desc1: 'Druck nach oben abbauen', desc2: `Bis ${Math.round(envelope.maxAltitudeM)} m AGL`, active: climbed },
-          { tag: '04', name: 'ENTLASTEN & RUHEN', desc1: `Beruhigen ${envelope.settleSeconds} s`, desc2: `Budget ${easeOffs} / ${envelope.maxEaseOffs}`, active: eased },
+          { tag: '04', name: 'ENTLASTEN & RUHEN', desc1: `Beruhigen ${formatNumber(envelope.settleSeconds, 'de', 6)} s`, desc2: `Budget ${easeOffs} / ${envelope.maxEaseOffs}`, active: eased },
           { tag: '05', name: 'LEISES RTH + MENSCH', desc1: 'Weiträumiger Rückflug', desc2: '+ Übergabe an Person', active: stopped },
         ],
         footer: stopped
@@ -475,9 +474,9 @@ export function renderSafetyLadderDiagram(
           standby: 'GEREED',
           rungs: [
             { tag: '01', name: 'GEWENNING', desc1: 'Vluchtzone zacht', desc2: 'live verkennen', active: true },
-            { tag: '02', name: 'RUSTIGE STAP', desc1: `Tempo <= ${envelope.maxMobSpeedMs} m/s`, desc2: `Afstand >= ${envelope.minStandoffM} m`, active: !stopped || easeOffs > 0 },
+            { tag: '02', name: 'RUSTIGE STAP', desc1: `Tempo <= ${formatNumber(envelope.maxMobSpeedMs, 'nl', 6)} m/s`, desc2: `Afstand >= ${formatNumber(envelope.minStandoffM, 'nl', 6)} m`, active: !stopped || easeOffs > 0 },
             { tag: '03', name: 'EERST STIJGEN', desc1: 'Druk omhoog verlagen', desc2: `Tot ${Math.round(envelope.maxAltitudeM)} m AGL`, active: climbed },
-            { tag: '04', name: 'ONTLASTEN & RUST', desc1: `Kalmte ${envelope.settleSeconds} s`, desc2: `Budget ${easeOffs} / ${envelope.maxEaseOffs}`, active: eased },
+            { tag: '04', name: 'ONTLASTEN & RUST', desc1: `Kalmte ${formatNumber(envelope.settleSeconds, 'nl', 6)} s`, desc2: `Budget ${easeOffs} / ${envelope.maxEaseOffs}`, active: eased },
             { tag: '05', name: 'STILLE RTH + MENS', desc1: 'Ruime omweg om vee', desc2: '+ menselijke overdracht', active: stopped },
           ],
           footer: stopped
