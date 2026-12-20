@@ -1682,7 +1682,8 @@
     "noteDetections": "Befunde aus allen geflogenen Einsätzen",
     "historyPages": "Seiten des Flugverlaufs",
     "olderFlights": "Ältere Flüge",
-    "newestFlights": "Neueste Flüge"
+    "newestFlights": "Neueste Flüge",
+    "retiredCapability": "Eine nicht mehr angebotene Leistung"
   },
   "detections": {
     "resolved": "Erledigt",

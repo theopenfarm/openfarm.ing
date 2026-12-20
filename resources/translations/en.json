@@ -1682,7 +1682,8 @@
     "noteDetections": "Findings produced across flown sorties",
     "historyPages": "Flight history pages",
     "olderFlights": "Older flights",
-    "newestFlights": "Newest flights"
+    "newestFlights": "Newest flights",
+    "retiredCapability": "A capability no longer offered"
   },
   "detections": {
     "resolved": "Resolved",

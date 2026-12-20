@@ -27,10 +27,15 @@ const capabilities = catalog.capabilityOptions()
 // count every flight, not the page.
 const FLOWN_PAGE = 100
 const beforeId = board.beforeIdFromUrl(flUrl)
-const upcoming = farm ? await board.flightsFor(farm.id, undefined, farm.allowedFieldIds, { status: 'scheduled' }) : []
+// A flight keeps the capability it was booked for; one the catalog has since
+// retired has no name to show, so it says so rather than printing a key.
+const purposeName = (slug: string) => copy.features?.[slug]?.name ? `{t:features.${slug}.name}` : '{t:flights.retiredCapability}'
+const upcoming = (farm ? await board.flightsFor(farm.id, undefined, farm.allowedFieldIds, { status: 'scheduled' }) : [])
+  .map(flight => ({ ...flight, purposeName: purposeName(flight.purpose) }))
 const flownPage = farm ? await board.flightsFor(farm.id, FLOWN_PAGE + 1, farm.allowedFieldIds, { status: 'flown', beforeId }) : []
 const flown = flownPage.slice(0, FLOWN_PAGE).map(flight => ({
   ...flight,
+  purposeName: purposeName(flight.purpose),
   detectionsText: strings.countText(flight.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther),
 }))
 const totals = farm ? await board.flightTotals(farm.id, farm.allowedFieldIds) : { scheduled: 0, flown: 0, completed: 0, completedHectares: 0, flownHectares: 0, flownDetections: 0 }
@@ -172,7 +177,7 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
                         <button type="submit" class="capability-button capability-button-off">{t:flights.cancel}</button>
                       </form>
                     </div>
-                    <p class="mt-1 console-row-meta">{t:features.{{ flight.purpose }}.name} · {{ flight.hectares }} ha</p>
+                    <p class="mt-1 console-row-meta">{{ flight.purposeName }} · {{ flight.hectares }} ha</p>
                   </li>
                 @endforeach
               </ul>
@@ -195,7 +200,7 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
                       <p class="console-row-title">{{ flight.field }}</p>
                       <p class="console-row-meta">{{ flight.flownOn }}</p>
                     </div>
-                    <p class="mt-1 console-row-meta">{t:features.{{ flight.purpose }}.name} · {{ flight.hectares }} ha · {{ flight.detectionsText }} · {t:enums.missionStatus.{{ flight.status }}}</p>
+                    <p class="mt-1 console-row-meta">{{ flight.purposeName }} · {{ flight.hectares }} ha · {{ flight.detectionsText }} · {t:enums.missionStatus.{{ flight.status }}}</p>
                   </li>
                 @endforeach
               </ul>

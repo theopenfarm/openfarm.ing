@@ -1682,7 +1682,8 @@
     "noteDetections": "Bevindingen uit alle gevlogen vluchten",
     "historyPages": "Pagina's van de vluchtgeschiedenis",
     "olderFlights": "Oudere vluchten",
-    "newestFlights": "Nieuwste vluchten"
+    "newestFlights": "Nieuwste vluchten",
+    "retiredCapability": "Een dienst die niet meer wordt aangeboden"
   },
   "detections": {
     "resolved": "Afgehandeld",
