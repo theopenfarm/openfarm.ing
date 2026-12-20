@@ -68,9 +68,9 @@ const EXPECTED: Record<string, Record<'en' | 'de' | 'nl', RegExp[]>> = {
     nl: [/kan schakelen\. \d+ zones, waarbij/, /taakkaart: \d+,\d+ van \d+,\d+ hectare, geëxporteerd/],
   },
   'playground/herding': {
-    en: [/\d+ verified scenarios/, /Scenario library \(\d+ deterministic test worlds\)/, /Acoustic headroom: <strong[^>]*>[\d.]+ dB<\/strong> below the \d+ dB\(A\) ceiling\./, /in your terminal with <code[^>]*>buddy herding:sim --scenario [\w-]+<\/code>\./, /Read <a href="\/\{t:og\.localePrefix\}features\/automated-herding">[^<]+<\/a> for how a real farm move/],
-    de: [/\d+ geprüfte Szenarien/, /Szenariobibliothek \(\d+ deterministische Testwelten\)/, /Akustikreserve: <strong[^>]*>[\d.]+ dB<\/strong> unter dem Grenzwert von \d+ dB\(A\)\./, /im Terminal mit <code[^>]*>buddy herding:sim --scenario [\w-]+<\/code>\./, /Lesen Sie <a href="\/\{t:og\.localePrefix\}features\/automated-herding">[^<]+<\/a> für Planung/],
-    nl: [/\d+ geverifieerde scenario(?:'|&#39;|&#x27;)s/, /Scenariobibliotheek \(\d+ deterministische testwerelden\)/, /Geluidsmarge: <strong[^>]*>[\d.]+ dB<\/strong> onder de grens van \d+ dB\(A\)\./, /terminal met <code[^>]*>buddy herding:sim --scenario [\w-]+<\/code>\./, /Lees <a href="\/\{t:og\.localePrefix\}features\/automated-herding">[^<]+<\/a> over hoe/],
+    en: [/\d+ verified scenarios/, /Scenario library \(\d+ deterministic test worlds\)/, /Acoustic headroom: <strong[^>]*>\d+(?:\.\d+)? dB<\/strong> below the \d+ dB\(A\) ceiling\./, /in your terminal with <code[^>]*>buddy herding:sim --scenario [\w-]+<\/code>\./, /Read <a href="\/\{t:og\.localePrefix\}features\/automated-herding">[^<]+<\/a> for how a real farm move/],
+    de: [/\d+ geprüfte Szenarien/, /Szenariobibliothek \(\d+ deterministische Testwelten\)/, /Akustikreserve: <strong[^>]*>\d+(?:,\d+)? dB<\/strong> unter dem Grenzwert von \d+ dB\(A\)\./, /im Terminal mit <code[^>]*>buddy herding:sim --scenario [\w-]+<\/code>\./, /Lesen Sie <a href="\/\{t:og\.localePrefix\}features\/automated-herding">[^<]+<\/a> für Planung/],
+    nl: [/\d+ geverifieerde scenario(?:'|&#39;|&#x27;)s/, /Scenariobibliotheek \(\d+ deterministische testwerelden\)/, /Geluidsmarge: <strong[^>]*>\d+(?:,\d+)? dB<\/strong> onder de grens van \d+ dB\(A\)\./, /terminal met <code[^>]*>buddy herding:sim --scenario [\w-]+<\/code>\./, /Lees <a href="\/\{t:og\.localePrefix\}features\/automated-herding">[^<]+<\/a> over hoe/],
   },
   'playground/security': {
     en: [/\d+ verified scenarios/, /Mode: \S/, /Tier \d/],
