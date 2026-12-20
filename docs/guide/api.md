@@ -196,8 +196,9 @@ empty `data` array with `count: 0`, not an error.
 
 ## GET /api/features/{slug}
 
-Adds a resolved `useCases` array so a consumer does not have to make sixteen
-follow-up calls to render a page.
+Adds a resolved `useCases` array (between three and twelve of them, depending
+on the capability) so a consumer does not have to make a follow-up call for
+each one to render a page.
 
 ```bash
 curl https://openfarm.ing/api/features/plant-disease-detection
