@@ -5,7 +5,7 @@ import process from 'node:process'
 import { ExitCode } from '@stacksjs/types'
 import { verifyAcrossSeeds } from '../Support/herding/monte-carlo'
 import { scenario, scenarios } from '../Support/herding/scenarios'
-import { RANDOM_FORMATIONS, run, runWithReport, worldEnvelope } from '../Support/herding/sim'
+import { RANDOM_FORMATIONS, runWithReport, worldEnvelope } from '../Support/herding/sim'
 
 /**
  * `buddy herding:sim`
@@ -63,11 +63,11 @@ function applyOverrides(world: World, options: HerdingSimOptions): World {
   return next
 }
 
-function summaryRow(world: World, maxTicks: number): string {
+function summaryRow(world: World, maxTicks: number): { line: string, compliant: boolean } {
   const envelope = worldEnvelope(world)
   const { outcome, report } = runWithReport(world, maxTicks)
 
-  return [
+  const line = [
     world.slug.padEnd(19),
     pad(`${report.stockmanshipScore}`, 5),
     outcome.status.padEnd(8),
@@ -83,6 +83,7 @@ function summaryRow(world: World, maxTicks: number): string {
     pad(outcome.easeOffs, 5),
     `  ${outcome.abortKind}`,
   ].join(' ')
+  return { line, compliant: report.tierSchGCompliant }
 }
 
 const HEAD = [
@@ -187,30 +188,40 @@ export default function (cli: CLI) {
         process.exit(hasNonCompliant ? ExitCode.FatalError : ExitCode.Success)
       }
 
+      // Every mode exits non-zero when any run breaches the TierSchG welfare
+      // checks, so the command can gate a script or a CI step as it stands.
       if (options.json) {
+        let allCompliant = true
         const rows = worlds.map((world) => {
-          const outcome = run(world, maxTicks)
+          const { outcome, report } = runWithReport(world, maxTicks)
+          allCompliant &&= report.tierSchGCompliant
           // eslint-disable-next-line pickier/no-unused-vars
           const { state, ...rest } = outcome
-          return { slug: world.slug, head: world.head, profile: world.profile, ...rest }
+          return { slug: world.slug, head: world.head, profile: world.profile, tierSchGCompliant: report.tierSchGCompliant, ...rest }
         })
 
         console.log(JSON.stringify(rows, null, 2))
-        process.exit(ExitCode.Success)
+        process.exit(allCompliant ? ExitCode.Success : ExitCode.FatalError)
       }
 
       console.log('')
       console.log(HEAD)
       console.log('-'.repeat(HEAD.length))
 
-      for (const world of worlds)
-        console.log(summaryRow(world, maxTicks))
+      let allCompliant = true
+      for (const world of worlds) {
+        const row = summaryRow(world, maxTicks)
+        allCompliant &&= row.compliant
+        console.log(row.line)
+      }
 
       console.log('')
       console.log('Modelled animals on modelled ground. The controller is the real one.')
       console.log('Every run is deterministic: the same seeds give the same numbers each time.')
+      if (!allCompliant)
+        console.log('At least one run breached the TierSchG checks: rerun with --report to see which.')
       console.log('')
 
-      process.exit(ExitCode.Success)
+      process.exit(allCompliant ? ExitCode.Success : ExitCode.FatalError)
     })
 }
