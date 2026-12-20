@@ -20,9 +20,9 @@ development holding, Domäne Erlensee, with seeded flights.
 The argument and the evidence, side by side. The map on the right is not an
 illustration: it is [`renderFieldMap`](/guide/field-map) drawing the stored
 flight record, so the orange cells are the 62 rows of the prescription and the
-dots are the 98 detections. The footer reads **Treated: 4.34 ha, Left alone:
-20.26 ha**, and the chip in the corner says **Demonstration field**, because
-every surface that shows these numbers has to say where they came from.
+dots are the 98 detections. The footer reads
+**Treated: 4.34 ha, Left alone: 20.26 ha**, and the chip in the corner says
+**Demonstration field**, because every surface that shows these numbers has to say where they came from.
 
 ### The loop, in three steps
 

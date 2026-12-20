@@ -100,8 +100,8 @@ hectare** for seasonal hand hoeing:
 - **Total annual cost**: `~€21,300/yr`.
 
 At 60 to 120 treated hectares per season (which, paired with Open Farming's
-aerial maps isolating weeds to ~20% of total farm area, services **300 to 600
-gross farm hectares**), direct weeding cost lands at **€180 to €355 per treated
-hectare** (or **€35 to €70 per gross farmed hectare**), paying back the
-hardware in one to two seasons while eliminating herbicide and manual labour
+aerial maps isolating weeds to ~20% of total farm area, services
+**300 to 600 gross farm hectares**), direct weeding cost lands at
+**€180 to €355 per treated hectare** (or **€35 to €70 per gross farmed hectare**),
+paying back the hardware in one to two seasons while eliminating herbicide and manual labour
 bottlenecks.

@@ -71,8 +71,8 @@ farm records.**
 
 `OFR-1` runs a **dual-EKF architecture** via `robot_localization`:
 
-1. **Local EKF (`odom -> base_link`)**: Runs at 50 Hz fusing **4-wheel encoder
-   odometry** and the **calibrated IMU** (angular velocity and linear
+1. **Local EKF (`odom -> base_link`)**: Runs at 50 Hz fusing
+   **4-wheel encoder odometry** and the **calibrated IMU** (angular velocity and linear
    acceleration). It is strictly continuous (never jumps when satellites drop)
    and feeds Nav2's local obstacle controller.
 2. **Global EKF (`map -> odom`)**: Runs at 20 Hz fusing local odometry with
