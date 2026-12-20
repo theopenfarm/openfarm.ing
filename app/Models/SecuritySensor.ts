@@ -148,14 +148,14 @@ export default defineModel({
       required: false,
       order: 10,
       fillable: true,
-      validation: { rule: schema.number().min(0).max(1) },
+      validation: { rule: schema.float().min(0).max(1) },
     },
 
     y: {
       required: false,
       order: 11,
       fillable: true,
-      validation: { rule: schema.number().min(0).max(1) },
+      validation: { rule: schema.float().min(0).max(1) },
     },
   },
 })

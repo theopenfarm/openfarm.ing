@@ -70,7 +70,7 @@ export default defineModel({
       required: false,
       order: 5,
       fillable: true,
-      validation: { rule: schema.number().min(0).max(1_000_000) },
+      validation: { rule: schema.float().min(0).max(1_000_000) },
       factory: faker => faker.number.int({ min: 10, max: 2000 }),
     },
 

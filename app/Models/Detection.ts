@@ -101,7 +101,7 @@ export default defineModel({
       order: 3,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0).max(1) },
+      validation: { rule: schema.float().min(0).max(1) },
       factory: faker => faker.number.float({ min: 0.5, max: 1 }),
     },
 
@@ -119,7 +119,7 @@ export default defineModel({
       order: 5,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: faker => faker.number.int({ min: 4, max: 4000 }),
     },
 
@@ -128,7 +128,7 @@ export default defineModel({
       required: false,
       order: 6,
       fillable: true,
-      validation: { rule: schema.number().min(0).max(1) },
+      validation: { rule: schema.float().min(0).max(1) },
       factory: faker => faker.number.float({ min: 0, max: 1 }),
     },
 
@@ -136,7 +136,7 @@ export default defineModel({
       required: false,
       order: 7,
       fillable: true,
-      validation: { rule: schema.number().min(0).max(1) },
+      validation: { rule: schema.float().min(0).max(1) },
       factory: faker => faker.number.float({ min: 0, max: 1 }),
     },
 
@@ -144,7 +144,7 @@ export default defineModel({
       required: false,
       order: 8,
       fillable: true,
-      validation: { rule: schema.number().min(-90).max(90) },
+      validation: { rule: schema.float().min(-90).max(90) },
       factory: faker => seed.latitude(faker),
     },
 
@@ -152,7 +152,7 @@ export default defineModel({
       required: false,
       order: 9,
       fillable: true,
-      validation: { rule: schema.number().min(-180).max(180) },
+      validation: { rule: schema.float().min(-180).max(180) },
       factory: faker => seed.longitude(faker),
     },
 

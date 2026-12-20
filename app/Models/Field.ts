@@ -90,7 +90,7 @@ export default defineModel({
       required: true,
       order: 4,
       fillable: true,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: faker => faker.number.int({ min: 2, max: 120 }),
     },
 
@@ -108,7 +108,7 @@ export default defineModel({
       required: false,
       order: 6,
       fillable: true,
-      validation: { rule: schema.number() },
+      validation: { rule: schema.float() },
       factory: faker => seed.latitude(faker),
     },
 
@@ -116,7 +116,7 @@ export default defineModel({
       required: false,
       order: 7,
       fillable: true,
-      validation: { rule: schema.number() },
+      validation: { rule: schema.float() },
       factory: faker => seed.longitude(faker),
     },
 

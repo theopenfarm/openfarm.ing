@@ -112,7 +112,7 @@ export default defineModel({
       order: 5,
       fillable: true,
       default: 0.85,
-      validation: { rule: schema.number().min(0).max(1) },
+      validation: { rule: schema.float().min(0).max(1) },
     },
 
     status: {
@@ -164,7 +164,7 @@ export default defineModel({
       order: 11,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
     },
 
     /** True when hardware privacy masks clipped public roads/neighbours at ingest. */

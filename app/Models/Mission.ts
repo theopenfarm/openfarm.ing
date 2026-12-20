@@ -126,14 +126,14 @@ export default defineModel({
     planned_hectares: {
       required: false,
       fillable: true,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
     },
     hectares_covered: {
       required: false,
       order: 4,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: faker => faker.number.int({ min: 1, max: 90 }),
     },
 
@@ -142,7 +142,7 @@ export default defineModel({
       order: 5,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: faker => faker.number.int({ min: 6, max: 45 }),
     },
 
@@ -151,7 +151,7 @@ export default defineModel({
       required: false,
       order: 6,
       fillable: true,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: () => 1,
     },
 
@@ -201,7 +201,7 @@ export default defineModel({
       required: false,
       order: 11,
       fillable: true,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: () => null,
     },
 

@@ -51,7 +51,7 @@
           },
           {
             "name": "hectares",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -207,7 +207,7 @@
           },
           {
             "name": "confidence",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -230,7 +230,7 @@
           },
           {
             "name": "area_m2",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -239,7 +239,7 @@
           },
           {
             "name": "x",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -247,7 +247,7 @@
           },
           {
             "name": "y",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -255,7 +255,7 @@
           },
           {
             "name": "latitude",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -263,7 +263,7 @@
           },
           {
             "name": "longitude",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -436,7 +436,7 @@
           },
           {
             "name": "flight_hours",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -550,7 +550,7 @@
           },
           {
             "name": "hectares",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1004,7 +1004,7 @@
           },
           {
             "name": "hectares",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": false,
@@ -1026,7 +1026,7 @@
           },
           {
             "name": "latitude",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1034,7 +1034,7 @@
           },
           {
             "name": "longitude",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1344,7 +1344,7 @@
           },
           {
             "name": "observed_flight_zone_m",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1542,7 +1542,7 @@
           },
           {
             "name": "min_standoff_m",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1551,7 +1551,7 @@
           },
           {
             "name": "max_mob_speed_ms",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1578,7 +1578,7 @@
           },
           {
             "name": "peak_mob_speed_ms",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1587,7 +1587,7 @@
           },
           {
             "name": "drive_minutes",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1596,7 +1596,7 @@
           },
           {
             "name": "closest_approach_m",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1719,7 +1719,7 @@
           },
           {
             "name": "min_altitude_m",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1728,7 +1728,7 @@
           },
           {
             "name": "max_altitude_m",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1737,7 +1737,7 @@
           },
           {
             "name": "max_distress_ratio",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1746,7 +1746,7 @@
           },
           {
             "name": "max_received_spl_db",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1755,7 +1755,7 @@
           },
           {
             "name": "max_drone_speed_ms",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1782,7 +1782,7 @@
           },
           {
             "name": "peak_altitude_m",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1791,7 +1791,7 @@
           },
           {
             "name": "peak_distress",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1800,7 +1800,7 @@
           },
           {
             "name": "peak_received_spl_db",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -1827,7 +1827,7 @@
           },
           {
             "name": "observed_flight_zone_m",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -2041,7 +2041,7 @@
           },
           {
             "name": "hectares_covered",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -2050,7 +2050,7 @@
           },
           {
             "name": "duration_minutes",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -2059,7 +2059,7 @@
           },
           {
             "name": "resolution_cm",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -2094,7 +2094,7 @@
           },
           {
             "name": "orthomosaic_resolution_cm",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -2136,7 +2136,7 @@
           },
           {
             "name": "planned_hectares",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -2460,7 +2460,7 @@
           },
           {
             "name": "treated_hectares",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -2469,7 +2469,7 @@
           },
           {
             "name": "field_hectares",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -2478,7 +2478,7 @@
           },
           {
             "name": "rate_per_hectare",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -2968,7 +2968,7 @@
           },
           {
             "name": "human_standoff_m",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -2977,7 +2977,7 @@
           },
           {
             "name": "human_standoff_agl_m",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -3172,7 +3172,7 @@
           },
           {
             "name": "confidence",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -3242,7 +3242,7 @@
           },
           {
             "name": "min_standoff_m",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -3760,7 +3760,7 @@
           },
           {
             "name": "x",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -3768,7 +3768,7 @@
           },
           {
             "name": "y",
-            "type": "integer",
+            "type": "float",
             "isPrimaryKey": false,
             "isUnique": false,
             "isNullable": true,
@@ -4068,7 +4068,7 @@
       }
     ]
   },
-  "hash": "7c4d6bf913345536200bd8fef8310ee6b8ad9d882a79e39f210b34304acecf16",
+  "hash": "062b68622050d96169662ab1e434e8c40f6039c414ca7ded85e2d1afb7749ac0",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-20T08:52:20.219Z"
+  "updatedAt": "2026-12-20T08:54:31.092Z"
 }

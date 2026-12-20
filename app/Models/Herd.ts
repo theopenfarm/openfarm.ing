@@ -242,7 +242,7 @@ export default defineModel({
       order: 14,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: () => 0,
     },
 

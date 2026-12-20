@@ -221,7 +221,7 @@ export default defineModel({
       order: 5,
       fillable: true,
       default: 25,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: () => 25,
     },
 
@@ -231,7 +231,7 @@ export default defineModel({
       order: 6,
       fillable: true,
       default: 1.6,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: () => 1.6,
     },
 
@@ -261,7 +261,7 @@ export default defineModel({
       order: 9,
       fillable: true,
       default: 20,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: () => 20,
     },
 
@@ -271,7 +271,7 @@ export default defineModel({
       order: 10,
       fillable: true,
       default: 110,
-      validation: { rule: schema.number().min(0).max(120) },
+      validation: { rule: schema.float().min(0).max(120) },
       factory: () => 110,
     },
 
@@ -281,7 +281,7 @@ export default defineModel({
       order: 11,
       fillable: true,
       default: 0.08,
-      validation: { rule: schema.number().min(0).max(1) },
+      validation: { rule: schema.float().min(0).max(1) },
       factory: () => 0.08,
     },
 
@@ -291,7 +291,7 @@ export default defineModel({
       order: 12,
       fillable: true,
       default: 52,
-      validation: { rule: schema.number().min(20).max(95) },
+      validation: { rule: schema.float().min(20).max(95) },
       factory: () => 52,
     },
 
@@ -301,7 +301,7 @@ export default defineModel({
       order: 13,
       fillable: true,
       default: 1.6,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: () => 1.6,
     },
 
@@ -338,7 +338,7 @@ export default defineModel({
       order: 16,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: faker => faker.number.float({ min: 0.4, max: 1.5 }),
     },
 
@@ -347,7 +347,7 @@ export default defineModel({
       order: 17,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: faker => faker.number.int({ min: 4, max: 18 }),
     },
 
@@ -357,7 +357,7 @@ export default defineModel({
       order: 18,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: faker => faker.number.int({ min: 26, max: 60 }),
     },
 
@@ -367,7 +367,7 @@ export default defineModel({
       order: 19,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: faker => faker.number.int({ min: 22, max: 65 }),
     },
 
@@ -377,7 +377,7 @@ export default defineModel({
       order: 20,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0).max(1) },
+      validation: { rule: schema.float().min(0).max(1) },
       factory: faker => faker.number.float({ min: 0.05, max: 0.55 }),
     },
 
@@ -387,7 +387,7 @@ export default defineModel({
       order: 21,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0).max(120) },
+      validation: { rule: schema.float().min(0).max(120) },
       factory: faker => faker.number.float({ min: 38, max: 50 }),
     },
 
@@ -417,7 +417,7 @@ export default defineModel({
       order: 24,
       fillable: true,
       default: 0,
-      validation: { rule: schema.number().min(0) },
+      validation: { rule: schema.float().min(0) },
       factory: () => 0,
     },
 

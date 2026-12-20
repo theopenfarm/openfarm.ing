@@ -96,7 +96,7 @@ export default defineModel({
       order: 6,
       fillable: true,
       default: 30,
-      validation: { rule: schema.number().min(20).max(150) },
+      validation: { rule: schema.float().min(20).max(150) },
     },
 
     /** Minimum altitude AGL for human observation standoff, in metres. */
@@ -105,7 +105,7 @@ export default defineModel({
       order: 7,
       fillable: true,
       default: 35,
-      validation: { rule: schema.number().min(25).max(120) },
+      validation: { rule: schema.float().min(25).max(120) },
     },
 
     /** Default GDPR retention window for unconfirmed incident clips, in hours. */
