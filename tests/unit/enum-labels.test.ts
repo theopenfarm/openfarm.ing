@@ -10,6 +10,7 @@ import Mission from '../../app/Models/Mission'
 import SecurityIncident from '../../app/Models/SecurityIncident'
 import SecuritySensor from '../../app/Models/SecuritySensor'
 import SurveyEvidence from '../../app/Models/SurveyEvidence'
+import { SYSTEM_ABORT_REASONS } from '../../app/Support/herding/moves'
 import { SECURITY_MODES } from '../../app/Support/security/modes'
 
 // Every raw database or computed enum value a page shows goes through
@@ -49,6 +50,7 @@ const DOMAINS: Record<string, () => string[]> = {
   detectionSeverity: () => modelEnum(Detection, 'severity'),
   herdMoveStatus: () => modelEnum(HerdMove, 'status'),
   herdMoveReason: () => modelEnum(HerdMove, 'reason'),
+  herdAbortReason: () => [...SYSTEM_ABORT_REASONS],
   fleetMode: () => modelEnum(HerdMove, 'fleet_mode'),
   herdSpecies: () => modelEnum(Herd, 'species'),
   pressureProfile: () => modelEnum(Herd, 'pressure_profile'),
