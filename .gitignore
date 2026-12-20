@@ -15,8 +15,9 @@
 # Dependencies
 node_modules
 /pantry
-# Commit both lockfiles. Pantry owns the complete machine and project graph;
-# Bun's lock remains the runtime package-manager lock used by Bun commands.
+# bun.lock is committed and every install is frozen to it. Pantry's system
+# tools are declared in config/deps.ts and pinned in the CI workflows'
+# `packages:` lists; no pantry.lock is committed.
 
 # QA
 test-results
