@@ -336,6 +336,8 @@ a, button, summary, label, input, select, textarea {
 .mega-col-title {
   font-size: 0.7rem;
   font-weight: 700;
+  /* Also the footer's column headings, which are h2s: undo the heading rhythm. */
+  line-height: inherit;
   letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--text-3);

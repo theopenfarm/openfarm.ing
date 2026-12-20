@@ -35,7 +35,7 @@ const subscribeSource = 'footer'
       </div>
 
       <div>
-        <p class="mega-col-title">{t:footer.capabilities}</p>
+        <h2 class="mega-col-title">{t:footer.capabilities}</h2>
         <ul class="mt-2 p-0 space-y-1 list-none mobile-touch-list">
           @foreach (footFeatures as f)
             <li><a href="/features/{{ f.slug }}" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{{ f.name }}</a></li>
@@ -45,7 +45,7 @@ const subscribeSource = 'footer'
       </div>
 
       <div>
-        <p class="mega-col-title">{t:footer.useCases}</p>
+        <h2 class="mega-col-title">{t:footer.useCases}</h2>
         <ul class="mt-2 p-0 space-y-1 list-none mobile-touch-list">
           @foreach (footUseCases as u)
             <li><a href="/use-cases/{{ u.slug }}" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{{ u.name }}</a></li>
@@ -55,7 +55,7 @@ const subscribeSource = 'footer'
       </div>
 
       <div class="col-span-2 md:col-span-1">
-        <p class="mega-col-title">{t:subscribe.title}</p>
+        <h2 class="mega-col-title">{t:subscribe.title}</h2>
         <p class="mt-2 max-w-[30ch] leading-relaxed text-[0.875rem] text-[var(--text-2)]">
           {t:subscribe.body}
         </p>
@@ -63,7 +63,7 @@ const subscribeSource = 'footer'
       </div>
 
       <div class="col-span-2 md:col-span-1">
-        <p class="mega-col-title">{t:footer.company}</p>
+        <h2 class="mega-col-title">{t:footer.company}</h2>
         <ul class="grid sm:block gap-x-5 grid-cols-2 mt-2 p-0 sm:space-y-1 list-none mobile-touch-list">
           <li><a href="/how-it-works" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.howItWorks}</a></li>
           <li><a href="/field-report" class="no-underline text-[0.875rem] text-[var(--text-2)] hover:text-[var(--text)]">{t:nav.fieldReport}</a></li>
