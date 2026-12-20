@@ -676,6 +676,25 @@ export function randomPlaygroundSeed(excludeSeed?: number): number {
   return ((excludeSeed ?? 100_000) + 7919) % 899_900_000 + 100_000
 }
 
+/**
+ * The Stockmanship score each finishing scenario earns, shown on its picker
+ * badge. Drawing the picker must not simulate every scenario, so the scores
+ * are written down here, and the herding-sim test runs each scenario and fails
+ * when one earns anything other than what this says.
+ *
+ * shy-mob gives up a point of quietness and three of pace: the shy envelope
+ * caps the drive at twelve minutes, and ninety ewes and lambs walking at foot
+ * need nearly all of it, so the aircraft cannot also keep the gentlest pace.
+ */
+const SCORES_BELOW_FULL: Readonly<Record<string, number>> = {
+  'shy-mob': 96,
+}
+
+/** The Stockmanship score a finishing scenario earns. */
+export function publishedStockmanshipScore(slug: string): number {
+  return SCORES_BELOW_FULL[slug] ?? 100
+}
+
 function buildScenarioGroups(activeSlug: string, locale: HerdingLocale): ScenarioGroup[] {
   const bySlug = new Map(scenarios.map(w => [w.slug, w]))
   const assigned = new Set<string>()
@@ -702,7 +721,7 @@ function buildScenarioGroups(activeSlug: string, locale: HerdingLocale): Scenari
       profile: w.profile,
       fleet: Boolean(w.fleet),
       expectedStop,
-      badge: expectedStop ? tokens.safeStopBadge : '100',
+      badge: expectedStop ? tokens.safeStopBadge : formatNumber(publishedStockmanshipScore(w.slug), locale),
       meta: bits.join(' · '),
     }
   }

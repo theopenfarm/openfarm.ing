@@ -4,7 +4,7 @@ import { describe, expect, it } from 'bun:test'
 import { pointInRing, vec } from '../../app/Support/herding/geometry'
 import { scenario, scenarios } from '../../app/Support/herding/scenarios'
 import { createSim, RANDOM_FORMATIONS, run, step, worldEnvelope } from '../../app/Support/herding/sim'
-import { parsePlaygroundFormation, parsePlaygroundOverrides, parsePlaygroundSeed, playgroundRun, randomPlaygroundSeed, runScenario } from '../../app/Support/herding/playground'
+import { parsePlaygroundFormation, parsePlaygroundOverrides, parsePlaygroundSeed, playgroundRun, publishedStockmanshipScore, randomPlaygroundSeed, runScenario } from '../../app/Support/herding/playground'
 import { buildWelfareReport } from '../../app/Support/herding/welfare-report'
 
 /**
@@ -606,21 +606,31 @@ describe('shareholder playground payload, custom mission lab, and telemetry', ()
     expect(custom.map).toContain('WIND 3.5 M/S')
   })
 
-  it('earns 100/100 Stockmanship across all 24 finishing scenarios and reports 100% mobile arrival on lame-straggler', () => {
+  it('earns its published Stockmanship score in all 24 finishing scenarios and reports 100% mobile arrival on lame-straggler', () => {
     const finishing = scenarios.filter(w => w.slug !== 'must-abort' && w.slug !== 'closed-gate' && w.slug !== 'quiet-rth-failsafe')
     expect(finishing.length).toBe(24)
 
+    const full = { completeness: 25, standoffMargin: 20, quietness: 20, calmness: 20, paceSmoothness: 15 }
+    // shy-mob walks ninety ewes and lambs at foot inside the shy envelope's
+    // twelve-minute cap, which costs a point of quietness and three of pace.
+    const belowFull: Record<string, typeof full> = {
+      'shy-mob': { completeness: 25, standoffMargin: 20, quietness: 19, calmness: 20, paceSmoothness: 12 },
+    }
+
     for (const world of finishing) {
       const page = playgroundRun(world.slug)!
+      const breakdown = belowFull[world.slug] ?? full
       expect(page.status).toBe('arrived')
       expect(page.tierSchGCompliant).toBe(true)
       expect({ slug: world.slug, score: page.stockmanshipScore, breakdown: page.scoreBreakdown }).toEqual({
         slug: world.slug,
-        score: 100,
-        breakdown: { completeness: 25, standoffMargin: 20, quietness: 20, calmness: 20, paceSmoothness: 15 },
+        score: publishedStockmanshipScore(world.slug),
+        breakdown,
       })
+      expect(Object.values(breakdown).reduce((sum, points) => sum + points, 0)).toBe(publishedStockmanshipScore(world.slug))
       expect(page.arrived).toBe(page.mobileHead)
     }
+    expect(finishing.filter(w => publishedStockmanshipScore(w.slug) !== 100).map(w => w.slug)).toEqual(Object.keys(belowFull))
 
     const lame = playgroundRun('lame-straggler')!
     expect(lame.head).toBe(42)
@@ -633,7 +643,8 @@ describe('shareholder playground payload, custom mission lab, and telemetry', ()
     expect(lame.map).toContain('data-animal-id="1"')
     expect(lame.map).toContain('data-animal-role="immobile"')
     expect(lame.readings.some(r => r.label === 'Aircraft battery remaining')).toBe(true)
-    expect(lame.scenarioGroups.every(g => g.items.every(i => i.badge === (i.expectedStop ? 'Safe stop' : '100')))).toBe(true)
+    expect(lame.scenarioGroups.every(g => g.items.every(i => i.badge === (i.expectedStop ? 'Safe stop' : String(publishedStockmanshipScore(i.slug)))))).toBe(true)
+    expect(lame.scenarioGroups.flatMap(g => g.items).find(i => i.slug === 'shy-mob')!.badge).toBe('96')
   }, 30_000)
 
   it('supports battery RTH safety, 2-drone Brace relief swap, herd prior memory, 2D terrain, weather coupling, and multi-gate chaining', () => {
