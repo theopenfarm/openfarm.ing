@@ -59,8 +59,8 @@ export const tsCloud: TsCloudConfig = {
   /**
    * Deployment Mode
    *
-   * - 'server': Traditional EC2-based deployment (Forge-style)
-   * - 'serverless': Container + static site deployment (Vapor-style)
+   * - 'server': a long-running Bun process on a server (used here)
+   * - 'serverless': containers plus static sites on AWS (not used here)
    */
   mode: 'server',
 
@@ -118,37 +118,11 @@ export const tsCloud: TsCloudConfig = {
     /**
      * Compute Configuration
      *
-     * For mode: 'server'
-     * Defines the EC2 instances running your Stacks/Bun application.
-     * When instances > 1, load balancer is automatically enabled.
-     *
-     * For mode: 'serverless'
-     * These settings are not used. See 'containers' configuration instead.
-     *
-     * @example Single instance (development/staging)
-     * compute: { instances: 1, size: 'micro' }
-     *
-     * @example Multiple instances with auto-scaling (production)
-     * compute: {
-     *   instances: 3,
-     *   size: 'small',
-     *   autoScaling: { min: 2, max: 10, scaleUpThreshold: 70 },
-     * }
-     *
-     * @example Mixed instance fleet for cost optimization
-     * compute: {
-     *   instances: 3,
-     *   fleet: [
-     *     { size: 'small', weight: 1 },
-     *     { size: 'medium', weight: 2 },
-     *     { size: 'small', weight: 1, spot: true },
-     *   ],
-     *   spotConfig: {
-     *     baseCapacity: 1,           // Always keep 1 on-demand
-     *     onDemandPercentage: 50,    // 50% on-demand, 50% spot
-     *     strategy: 'capacity-optimized',
-     *   },
-     * }
+     * This project attaches to the shared Hetzner box (`cloud.attachTo`), so
+     * these settings describe that box: its size, disk, firewall ports, swap
+     * and the rpx reverse proxy, which issues TLS certificates on demand.
+     * There is no load balancer, container fleet, S3 bucket or SQS queue:
+     * TLS ends at rpx behind Cloudflare, and jobs run on the database queue.
      */
     compute: {
       instances: 1,
@@ -183,114 +157,9 @@ export const tsCloud: TsCloudConfig = {
 
     /**
      * Server Definitions
-     * EC2 instances for server mode deployment
+     * Empty: the box comes from `cloud.attachTo`, not from this project.
      */
     servers: {} as NonNullable<TsCloudConfig['infrastructure']>['servers'],
-
-    /**
-     * Container Configuration (for serverless mode only)
-     *
-     * Defines ECS Fargate containers running your Bun API.
-     * Only used when mode: 'serverless'.
-     *
-     * @example Basic API container
-     * containers: {
-     *   api: {
-     *     cpu: 256,    // 0.25 vCPU
-     *     memory: 512, // 512 MB
-     *     port: 3000,
-     *     healthCheck: '/health',
-     *   }
-     * }
-     *
-     * @example Production API with auto-scaling
-     * containers: {
-     *   api: {
-     *     cpu: 512,
-     *     memory: 1024,
-     *     port: 3000,
-     *     desiredCount: 2,
-     *     autoScaling: {
-     *       min: 2,
-     *       max: 10,
-     *       targetCpuUtilization: 70,
-     *     },
-     *   }
-     * }
-     */
-    containers: {
-      api: {
-        cpu: 512, // 256, 512, 1024, 2048, 4096
-        memory: 1024, // Must be compatible with CPU (512 MB - 16 GB)
-        port: 3068,
-        healthCheck: '/api/health/ready',
-        desiredCount: 2,
-        autoScaling: {
-          min: 1,
-          max: 10,
-          targetCpuUtilization: 70,
-          targetMemoryUtilization: 80,
-        },
-      },
-    },
-
-    /**
-     * Load Balancer Configuration
-     *
-     * Controls whether to use an Application Load Balancer (ALB) for traffic distribution.
-     * Automatically enabled when compute.instances > 1.
-     *
-     * Benefits of ALB:
-     * - SSL termination with ACM certificates (free)
-     * - Health checks and automatic failover
-     * - HTTP to HTTPS redirect
-     * - Multiple target support
-     *
-     * When to disable:
-     * - Cost optimization (ALB costs ~$16/month minimum)
-     * - Simple single-instance deployments
-     * - Using Let's Encrypt for SSL instead of ACM
-     */
-    loadBalancer: {
-      enabled: true,
-      type: 'application',
-      healthCheck: {
-        path: '/api/health/ready',
-        interval: 30,
-        healthyThreshold: 2,
-        unhealthyThreshold: 5,
-      },
-    },
-
-    /**
-     * SSL/TLS Configuration
-     *
-     * Supports two providers:
-     * - 'acm': AWS Certificate Manager (free, requires ALB or CloudFront)
-     * - 'letsencrypt': Free certificates (works without ALB, runs on EC2)
-     *
-     * When loadBalancer.enabled = true:
-     *   - Uses ACM by default (recommended)
-     *   - Certificates are automatically requested and validated via DNS
-     *   - HTTP to HTTPS redirect handled by ALB
-     *
-     * When loadBalancer.enabled = false:
-     *   - Uses Let's Encrypt by default
-     *   - Certificates are obtained and renewed automatically on EC2
-     *   - Requires port 80 for HTTP-01 challenge or DNS for DNS-01
-     */
-    ssl: {
-      enabled: true,
-      provider: 'acm', // 'acm' | 'letsencrypt'
-      domains: env.SSL_DOMAINS?.split(',') || ['openfarm.ing', 'www.openfarm.ing'],
-      redirectHttp: true,
-      // Let's Encrypt configuration (used when provider: 'letsencrypt' or loadBalancer.enabled: false)
-      letsEncrypt: {
-        email: env.LETSENCRYPT_EMAIL || 'hello@openfarm.ing',
-        staging: false, // Set to true for testing
-        autoRenew: true,
-      },
-    },
 
     /**
      * DNS Configuration
@@ -305,83 +174,12 @@ export const tsCloud: TsCloudConfig = {
     dns: {
       provider: 'cloudflare',
       domain: env.APP_DOMAIN || 'openfarm.ing',
-      hostedZoneId: env.AWS_HOSTED_ZONE_ID || '',
       registrar: {
         provider: 'porkbun',
         proxied: ['openfarm.ing', 'www.openfarm.ing'],
       },
       zone: {
         ssl: 'strict',
-      },
-    },
-
-    /**
-     * Storage Configuration
-     * S3 buckets for frontend, assets, uploads, etc.
-     *
-     * Mirrors the old CDK StorageStack defaults:
-     * - public: website-hosting bucket for frontend (index.html)
-     * - private: locked-down bucket for uploads, secrets, etc.
-     * - docs: website-hosting bucket for documentation (conditional)
-     * - logs: access-log bucket (retained on delete for audit)
-     *
-     * NOTE: The `public`, `docs`, and `blog` website-hosting buckets below are
-     * being SUPERSEDED by the server-static `sites` entries (see `sites` at the
-     * bottom of this file), which build each static site locally and ship it to
-     * `/var/www/<site>` on the Hetzner box (served by the reverse proxy's
-     * `file_server`). They are intentionally LEFT IN PLACE as the rollback path
-     * and to keep their existing CloudFront distributions alive during the
-     * migration. Once the Hetzner server-static sites are verified in
-     * production, these three website-hosting buckets (and their CloudFront)
-     * can be decommissioned.
-     */
-    storage: {
-      'public': {
-        public: true,
-        encryption: true,
-        versioning: true,
-        website: {
-          indexDocument: 'index.html',
-          errorDocument: 'index.html',
-        },
-      },
-      'private': {
-        encryption: true,
-        versioning: true,
-      },
-      'docs': {
-        public: true,
-        encryption: true,
-        versioning: true,
-        path: '/docs',
-        pathRewriteStyle: 'flat',
-        website: {
-          indexDocument: 'index.html',
-          errorDocument: '404.html',
-        },
-      },
-      'blog': {
-        public: true,
-        encryption: true,
-        versioning: true,
-        path: '/blog',
-        website: {
-          indexDocument: 'index.html',
-          errorDocument: '404.html',
-        },
-      },
-      'logs': {
-        encryption: true,
-        versioning: false,
-      },
-      'backups': {
-        encryption: true,
-        versioning: true,
-      },
-      'email': {
-        public: false,
-        encryption: true,
-        versioning: false,
       },
     },
 
@@ -397,21 +195,6 @@ export const tsCloud: TsCloudConfig = {
      * - Scheduled tasks
      */
     functions: {},
-
-    /**
-     * Queue Configuration (SQS)
-     * Background job processing, event-driven tasks, and scheduled work.
-     *
-     * Jobs defined in app/Jobs/*.ts are auto-discovered at deploy time
-     * and scheduled via EventBridge rules targeting these queues.
-     */
-    queues: {
-      jobs: {
-        visibilityTimeout: 120,
-        deadLetterQueue: true,
-        maxReceiveCount: 3,
-      },
-    },
 
     /**
      * Database Configuration (optional)
