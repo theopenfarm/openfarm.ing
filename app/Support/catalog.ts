@@ -11,10 +11,6 @@ import UseCase from '../Models/UseCase'
 import { DEMO_FIELD } from './content/demo-field'
 import { featureCategories, features as authoredFeatures } from './content/features'
 import { useCaseSegments, useCases as authoredUseCases } from './content/use-cases'
-import { queryFallback } from './query-fallback'
-
-/** Run an ORM query, falling back when the table is missing or unmigrated. */
-const query = queryFallback('catalog')
 
 /**
  * The read layer the marketing views and the API actions share.
@@ -250,10 +246,12 @@ function toUseCase(row: NonNullable<UseCaseRow>): UseCaseContent {
 const CATALOG_CACHE_TTL_MS = 30_000
 let featuresCache: { expiresAt: number, data: FeatureContent[] } | null = null
 let useCasesCache: { expiresAt: number, data: UseCaseContent[] } | null = null
+let fieldReportCache: { expiresAt: number, data: FieldReport | null } | null = null
 
 export function clearCatalogCache(): void {
   featuresCache = null
   useCasesCache = null
+  fieldReportCache = null
 }
 
 export async function allFeatures(): Promise<FeatureContent[]> {
@@ -413,72 +411,93 @@ function toImagery(mission: { orthomosaic_url?: unknown, orthomosaic_bounds?: un
  * travels with it so a caller cannot render these numbers without knowing
  * they are modelled rather than a customer's.
  */
+/**
+ * The published demonstration field's flight record. It changes only when
+ * `catalog:sync` or `imagery:attach` runs, so a process keeps it as long as
+ * the catalog lists rather than reading five tables on every page view. A
+ * failed read is answered with null and not kept.
+ */
 export async function fieldReport(): Promise<FieldReport | null> {
-  return query(async () => {
-    // Pinned to the published demonstration field by slug, not to whichever
-    // row comes back first. On a fresh instance those are the same field. On
-    // production, where farmers' own holdings sit in the same table, `first()`
-    // returned somebody else's parcel and the public report served a real
-    // holding's numbers under `sample: true`.
-    //
-    // Null rather than a substitute when it has not been published: an
-    // instance that has never run `catalog:sync` should say so, not answer
-    // with a field none of the copy describes.
-    const field = await Field.where('slug', DEMO_FIELD.slug).first()
-    if (!field)
-      return null
+  const now = Date.now()
+  if (fieldReportCache && fieldReportCache.expiresAt > now)
+    return structuredClone(fieldReportCache.data)
 
-    const [farm, mission] = await Promise.all([
-      Farm.where('id', Number(field.farm_id)).first(),
-      Mission
-        .where('field_id', field.id)
-        .where('status', 'complete')
-        .orderBy('flown_at', 'desc')
-        .first(),
-    ])
-    if (!mission)
-      return null
+  let data: FieldReport | null
+  try {
+    data = await loadFieldReport()
+  }
+  catch (error) {
+    log.warn(`[catalog] query fallback: ${error instanceof Error ? error.message : String(error)}`)
+    return null
+  }
+  fieldReportCache = { expiresAt: now + CATALOG_CACHE_TTL_MS, data }
+  return structuredClone(data)
+}
 
-    const [detections, map] = await Promise.all([
-      Detection.where('mission_id', mission.id).get(),
-      TreatmentMap.where('mission_id', mission.id).first(),
-    ])
+async function loadFieldReport(): Promise<FieldReport | null> {
+  // Pinned to the published demonstration field by slug, not to whichever
+  // row comes back first. On a fresh instance those are the same field. On
+  // production, where farmers' own holdings sit in the same table, `first()`
+  // returned somebody else's parcel and the public report served a real
+  // holding's numbers under `sample: true`.
+  //
+  // Null rather than a substitute when it has not been published: an
+  // instance that has never run `catalog:sync` should say so, not answer
+  // with a field none of the copy describes.
+  const field = await Field.where('slug', DEMO_FIELD.slug).first()
+  if (!field)
+    return null
 
-    const counts = new Map<string, number>()
-    for (const d of detections) counts.set(String(d.label), (counts.get(String(d.label)) ?? 0) + 1)
+  const [farm, mission] = await Promise.all([
+    Farm.where('id', Number(field.farm_id)).first(),
+    Mission
+      .where('field_id', field.id)
+      .where('status', 'complete')
+      .orderBy('flown_at', 'desc')
+      .first(),
+  ])
+  if (!mission)
+    return null
 
-    const hectares = Number(field.hectares ?? 0)
-    const treated = Number(map?.treated_hectares ?? 0)
+  const [detections, map] = await Promise.all([
+    Detection.where('mission_id', mission.id).get(),
+    TreatmentMap.where('mission_id', mission.id).first(),
+  ])
 
-    return {
-      sample: true,
-      farm: String(farm?.name ?? ''),
-      region: String(farm?.region ?? ''),
-      field: String(field.name),
-      crop: String(field.crop),
-      hectares,
-      flownAt: String(mission.flown_at ?? ''),
-      resolutionCm: Number(mission.resolution_cm ?? 0),
-      durationMinutes: Number(mission.duration_minutes ?? 0),
-      detections: detections.map(d => ({
-        kind: String(d.kind),
-        label: String(d.label),
-        x: Number(d.x),
-        y: Number(d.y),
-        area_m2: Number(d.area_m2),
-        severity: String(d.severity),
-        confidence: Number(d.confidence),
-      })),
-      zones: parseJson<FieldReport['zones']>(map?.zones, []),
-      boundary: parseJson<[number, number][]>(field.boundary, []),
-      imagery: toImagery(mission),
-      treatedHectares: treated,
-      treatedPercent: hectares > 0 ? Number(((treated / hectares) * 100).toFixed(1)) : 0,
-      speciesBreakdown: [...counts.entries()]
-        .map(([label, count]) => ({ label, count }))
-        .sort((a, b) => b.count - a.count),
-    } satisfies FieldReport
-  }, null)
+  const counts = new Map<string, number>()
+  for (const d of detections) counts.set(String(d.label), (counts.get(String(d.label)) ?? 0) + 1)
+
+  const hectares = Number(field.hectares ?? 0)
+  const treated = Number(map?.treated_hectares ?? 0)
+
+  return {
+    sample: true,
+    farm: String(farm?.name ?? ''),
+    region: String(farm?.region ?? ''),
+    field: String(field.name),
+    crop: String(field.crop),
+    hectares,
+    flownAt: String(mission.flown_at ?? ''),
+    resolutionCm: Number(mission.resolution_cm ?? 0),
+    durationMinutes: Number(mission.duration_minutes ?? 0),
+    detections: detections.map(d => ({
+      kind: String(d.kind),
+      label: String(d.label),
+      x: Number(d.x),
+      y: Number(d.y),
+      area_m2: Number(d.area_m2),
+      severity: String(d.severity),
+      confidence: Number(d.confidence),
+    })),
+    zones: parseJson<FieldReport['zones']>(map?.zones, []),
+    boundary: parseJson<[number, number][]>(field.boundary, []),
+    imagery: toImagery(mission),
+    treatedHectares: treated,
+    treatedPercent: hectares > 0 ? Number(((treated / hectares) * 100).toFixed(1)) : 0,
+    speciesBreakdown: [...counts.entries()]
+      .map(([label, count]) => ({ label, count }))
+      .sort((a, b) => b.count - a.count),
+  } satisfies FieldReport
 }
 
 /**

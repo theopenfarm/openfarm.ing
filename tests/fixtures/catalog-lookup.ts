@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
 import { database } from '@stacksjs/config'
-import { clearCatalogCache, findFeature, findUseCase } from '../../app/Support/catalog'
+import { clearCatalogCache, fieldReport, findFeature, findUseCase } from '../../app/Support/catalog'
 import { features } from '../../app/Support/content/features'
 import { useCases } from '../../app/Support/content/use-cases'
 
@@ -41,5 +41,19 @@ assert.equal((await findUseCase(useCase.slug))?.name, 'Renamed in the database')
 db.run('DELETE FROM features WHERE slug = ?', [features[2]!.slug])
 clearCatalogCache()
 assert.equal((await findFeature(features[2]!.slug))?.name, features[2]!.name)
+// The demonstration field's report is kept the same way: five tables are
+// read once, not on every page view, and a caller cannot change the copy
+// the next caller gets.
+clearCatalogCache()
+const report = await fieldReport()
+assert(report, 'the published demonstration field has a report')
+db.run('UPDATE treatment_maps SET treated_hectares = 9.99')
+report.detections.length = 0
+const warm = await fieldReport()
+assert.equal(warm?.treatedHectares, report.treatedHectares, 'a warm report must not query the tables')
+assert.notEqual(warm?.detections.length, 0, 'a caller mutating its copy does not change the cached report')
+clearCatalogCache()
+assert.equal((await fieldReport())?.treatedHectares, 9.99, 'once cleared, the report reads the tables again')
+
 db.close()
-console.log(JSON.stringify({ oracle: 'catalog-lookup', warmLookupsSkipTheTable: true, clearedLookupsReadTheTable: true, authoredFallback: true }))
+console.log(JSON.stringify({ oracle: 'catalog-lookup', warmLookupsSkipTheTable: true, clearedLookupsReadTheTable: true, authoredFallback: true, fieldReportKept: true }))
