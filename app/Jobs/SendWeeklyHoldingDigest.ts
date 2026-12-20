@@ -115,30 +115,24 @@ export default new Job({
         })
         composedCount += 1
 
-        if (process.env.NODE_ENV !== 'test' && process.env.BUN_ENV !== 'test') {
-          if (!recipientEmail) {
-            failedCount += 1
-            log.warn(`[digest] missing recipient email for farm ${farmId}; skipping digest:sent marker`)
-            continue
-          }
-          try {
-            await mail.send({
-              to: recipientEmail,
-              subject: digest.subject,
-              text: digest.text,
-              html: digest.html,
-            })
-            sentCount += 1
-            opsKvSet('digest:sent', idempotencyKey, { sentAt: new Date().toISOString() }, 6 * 86_400)
-          }
-          catch (err) {
-            failedCount += 1
-            log.warn(`[digest] failed sending digest to farm ${farmId}: ${err instanceof Error ? err.message : String(err)}`)
-          }
+        if (!recipientEmail) {
+          failedCount += 1
+          log.warn(`[digest] missing recipient email for farm ${farmId}; skipping digest:sent marker`)
+          continue
         }
-        else {
+        try {
+          await mail.send({
+            to: recipientEmail,
+            subject: digest.subject,
+            text: digest.text,
+            html: digest.html,
+          })
+          sentCount += 1
           opsKvSet('digest:sent', idempotencyKey, { sentAt: new Date().toISOString() }, 6 * 86_400)
-          log.info(`[digest] composed weekly digest "${digest.subject}"`)
+        }
+        catch (err) {
+          failedCount += 1
+          log.warn(`[digest] failed sending digest to farm ${farmId}: ${err instanceof Error ? err.message : String(err)}`)
         }
       }
       catch (err) {

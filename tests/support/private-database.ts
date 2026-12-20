@@ -12,11 +12,15 @@ import { runBoundedProcess } from '@stacksjs/cli/process'
  * first, then the fixture, which must exit 0 and print a JSON line starting
  * with `{"oracle":"<oracle>"`. On failure the directory, with both processes'
  * output, is kept for inspection.
+ *
+ * `env` adds variables to both processes, for a fixture that needs config the
+ * suite's own environment does not give (the bunfig preloader reads config
+ * before the fixture's first line runs, so setting it there is too late).
  */
-export async function runPrivateDatabaseFixture(label: string, fixture: string, oracle: string): Promise<string> {
+export async function runPrivateDatabaseFixture(label: string, fixture: string, oracle: string, extraEnv: Record<string, string> = {}): Promise<string> {
   const directory = await mkdtemp(join(tmpdir(), `open-farming-${oracle}-`))
   const database = join(directory, 'fixture.sqlite')
-  const env = { ...process.env, APP_ENV: 'test', NODE_ENV: 'test', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: database }
+  const env = { ...process.env, ...extraEnv, APP_ENV: 'test', NODE_ENV: 'test', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: database }
   const cwd = resolve(import.meta.dir, '../..')
   let complete = false
   let oracleLine = ''
