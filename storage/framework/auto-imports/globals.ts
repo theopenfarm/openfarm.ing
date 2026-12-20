@@ -51,6 +51,9 @@ declare global {
   const surveyImportDate: typeof autoImports.surveyImportDate
   const surveySize: typeof autoImports.surveySize
   const SurveyEvidenceError: typeof autoImports.SurveyEvidenceError
+  const railEdges: typeof autoImports.railEdges
+  const railFor: typeof autoImports.railFor
+  const stepRail: typeof autoImports.stepRail
 }
 
 export {}
