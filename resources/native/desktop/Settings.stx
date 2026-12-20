@@ -521,8 +521,8 @@ onMount(() => {
     </SettingsGroup>
 
     <SettingsGroup header="Keyboard Shortcuts">
-      <SettingsRow label="Switch sections" description="Jump between Overview, Detections, Flights, Fields, Capabilities, Herding, Security, and Fleet." setting="shortcut-sections" keywords="keyboard shortcut cmd">
-        <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="'⌘1 to ⌘8'" />
+      <SettingsRow label="Switch sections" description="Jump between Overview, Detections, Flights, Fields, Capabilities, Herding, Security, Fleet, and Morning Briefing." setting="shortcut-sections" keywords="keyboard shortcut cmd">
+        <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="'⌘1 to ⌘9'" />
       </SettingsRow>
       <SettingsRow label="Fleet emergency halt" description="Immediately abort active herding moves and pause autonomous flights." setting="shortcut-emergency-halt" keywords="keyboard shortcut halt emergency">
         <Text class="font-semibold text-[12px]" style="color: secondaryLabel" :text="'⌘⇧H'" />

@@ -11,6 +11,7 @@ import type {
   HerdingMoveItem,
   ManagedCapability,
   NativeFleetSummary,
+  NativeMorningBriefing,
 } from '../openfarm-client'
 import {
   activeProfile,
@@ -18,27 +19,36 @@ import {
   cancelFarmFlight,
   computeReadinessScore,
   DEFAULT_OPENFARM_URL,
+  enqueueOfflineMutation,
   fetchFarmDashboard,
   fetchFarmFleetSummary,
   fetchFarmSecurity,
+  fetchGroundedMorningBriefing,
   flushOfflineMutations,
   formatCount,
   formatHectares,
+  HttpRejectionError,
+  loadLoneWorkerSessionId,
   loadProfiles,
   openExternalUrl,
   openOpenFarmSettings,
+  pendingOfflineMutationCount,
   readEventText,
+  requestFeuerwehrEmergencyPass,
   runHerdingAction,
+  saveLoneWorkerSessionId,
   scheduleFarmFlight,
   selectProfile,
   setFarmSecurityMode,
   signInToOpenFarming,
   sortDetections,
+  submitNativeLoneWorkerOp,
   syncLocalFarmProjects,
   triggerFleetEmergencyHaltDetailed,
   updateDetectionStatus,
   updateFarmCapability,
 } from '../openfarm-client'
+import { securityModeLabel } from '../../functions/openfarm-tones'
 import {
   copyToClipboard,
   getDesktopUpdateStatus,
@@ -50,7 +60,7 @@ import {
   sourceLabel,
 } from '../desktop-sync'
 
-type Section = 'overview' | 'detections' | 'flights' | 'fields' | 'capabilities' | 'herding' | 'security' | 'fleet'
+type Section = 'overview' | 'detections' | 'flights' | 'fields' | 'capabilities' | 'herding' | 'security' | 'fleet' | 'briefing'
 
 interface SectionTheme {
   canvasFrom: string
@@ -126,11 +136,31 @@ const SECTION_THEMES: Record<Section, SectionTheme> = {
     accentSoft: '#7ba36e28',
     badgeText: '#15211b',
   },
+  briefing: {
+    canvasFrom: '#0c0f0b',
+    canvasVia: '#1f2114',
+    canvasTo: '#3d391e',
+    accent: '#f0762f',
+    accentSoft: '#f0762f26',
+    badgeText: '#78350f',
+  },
 }
 
 const securityOverview = state<FarmSecurityOverview | null>(null)
 const fleetSummary = state<NativeFleetSummary | null>(null)
 const securityActionMsg = state('')
+const fleetFilter = state<'all' | 'airworthy' | 'grounded'>('all')
+const pendingOfflineCount = state(pendingOfflineMutationCount(activeProfile()))
+const loneWorkerSessionId = state(loadLoneWorkerSessionId(activeProfile()))
+const loneWorkerBusy = state(false)
+
+const briefingData = state<NativeMorningBriefing | null>(null)
+const briefingLoading = state(false)
+const briefingNotice = state('')
+const emergencyPassUrl = state('')
+const passCopied = state(false)
+const resetPassCopied = useTimeout(() => passCopied.set(false), 1800)
+resetPassCopied.stop()
 
 let secRefreshSeq = 0
 let secAbortController: AbortController | null = null
@@ -143,7 +173,12 @@ async function refreshSecurityAndFleet(): Promise<void> {
   secAbortController?.abort()
   secAbortController = new AbortController()
   const { signal } = secAbortController
-  void flushOfflineMutations(cur)
+  loneWorkerSessionId.set(loadLoneWorkerSessionId(cur))
+  const flushed = await flushOfflineMutations(cur).catch(() => null)
+  if (flushed)
+    pendingOfflineCount.set(flushed.remaining)
+  else
+    pendingOfflineCount.set(pendingOfflineMutationCount(cur))
   const [sec, flt] = await Promise.all([
     fetchFarmSecurity(cur, signal).catch(() => null),
     fetchFarmFleetSummary(cur, signal).catch(() => null),
@@ -152,6 +187,142 @@ async function refreshSecurityAndFleet(): Promise<void> {
     return
   securityOverview.set(sec)
   fleetSummary.set(flt)
+}
+
+let briefingRefreshSeq = 0
+
+async function refreshBriefing(): Promise<void> {
+  const cur = profile()
+  if (!cur)
+    return
+  const seq = ++briefingRefreshSeq
+  briefingLoading.set(true)
+  briefingNotice.set('')
+  try {
+    const data = await fetchGroundedMorningBriefing(cur)
+    if (seq !== briefingRefreshSeq)
+      return
+    briefingData.set(data)
+    if (!data)
+      briefingNotice.set('Sign in to a live holding to load grounded agronomy safety gates.')
+  }
+  catch {
+    if (seq !== briefingRefreshSeq)
+      return
+    briefingNotice.set('Unable to reach holding server for Morning Briefing.')
+  }
+  finally {
+    if (seq === briefingRefreshSeq)
+      briefingLoading.set(false)
+  }
+}
+
+async function issueDesktopFeuerwehrPass(): Promise<void> {
+  const cur = profile()
+  if (!cur)
+    return
+  briefingNotice.set('')
+  try {
+    const pass = await requestFeuerwehrEmergencyPass(cur, { gateLabel: 'Main Yard Entrance' })
+    if (pass?.url) {
+      emergencyPassUrl.set(pass.url)
+      const copied = await copyToClipboard(pass.url)
+      if (copied) {
+        passCopied.set(true)
+        resetPassCopied.start()
+      }
+      briefingNotice.set(`Feuerwehr 4h gate pass issued${copied ? ' and copied to clipboard' : ''}.`)
+    }
+    else {
+      briefingNotice.set('Could not generate Feuerwehr emergency pass.')
+    }
+  }
+  catch {
+    briefingNotice.set('Network error generating Feuerwehr emergency pass.')
+  }
+}
+
+async function copyEmergencyPassUrl(): Promise<void> {
+  const url = emergencyPassUrl()
+  if (!url)
+    return
+  if (await copyToClipboard(url)) {
+    passCopied.set(true)
+    resetPassCopied.start()
+  }
+}
+
+async function startOrCheckInDesktopLoneWorker(): Promise<void> {
+  const cur = profile()
+  if (!cur || loneWorkerBusy())
+    return
+  loneWorkerBusy.set(true)
+  try {
+    if (loneWorkerSessionId()) {
+      const res = await submitNativeLoneWorkerOp(cur, {
+        operation: 'check_in',
+        sessionId: loneWorkerSessionId(),
+      })
+      if (!res.ok && (res.status === 404 || res.status === 410 || /ended|closed|expired|not found/i.test(res.error ?? ''))) {
+        loneWorkerSessionId.set('')
+        saveLoneWorkerSessionId(cur, '')
+        securityActionMsg.set('Previous lone-worker shift expired. Click again to start a new shift.')
+        return
+      }
+      securityActionMsg.set(res.ok ? 'Lone-worker check-in recorded.' : (res.error || 'Check-in failed.'))
+      return
+    }
+    const res = await submitNativeLoneWorkerOp(cur, {
+      operation: 'start',
+      taskType: 'remote_pasture_fencing',
+      locationLabel: 'Holding Yard Shift',
+      checkInIntervalMinutes: 30,
+      ropsAndPtoChecked: true,
+    })
+    if (res.ok && res.data?.id) {
+      const nextId = String(res.data.id)
+      loneWorkerSessionId.set(nextId)
+      saveLoneWorkerSessionId(cur, nextId)
+      securityActionMsg.set('Lone-worker dead-man switch active (30 min check-in interval).')
+    }
+    else {
+      securityActionMsg.set(res.error || 'Could not start lone-worker shift.')
+    }
+  }
+  catch {
+    securityActionMsg.set('Network error updating lone-worker status.')
+  }
+  finally {
+    loneWorkerBusy.set(false)
+  }
+}
+
+async function endDesktopLoneWorkerShift(): Promise<void> {
+  const cur = profile()
+  const activeId = loneWorkerSessionId()
+  if (!cur || !activeId || loneWorkerBusy())
+    return
+  loneWorkerBusy.set(true)
+  try {
+    const res = await submitNativeLoneWorkerOp(cur, {
+      operation: 'end',
+      sessionId: activeId,
+    })
+    if (res.ok || res.status === 404 || res.status === 410 || /ended|closed|expired|not found/i.test(res.error ?? '')) {
+      loneWorkerSessionId.set('')
+      saveLoneWorkerSessionId(cur, '')
+      securityActionMsg.set('Lone-worker shift ended safely.')
+    }
+    else {
+      securityActionMsg.set(res.error || 'Could not end lone-worker shift.')
+    }
+  }
+  catch {
+    securityActionMsg.set('Network error ending lone-worker shift.')
+  }
+  finally {
+    loneWorkerBusy.set(false)
+  }
 }
 
 async function switchNativeSecurityMode(mode: string): Promise<void> {
@@ -246,8 +417,17 @@ const selectedFieldId = state<number>(0)
 const capCategoryFilter = state<'all' | 'detect' | 'act' | 'operate'>('all')
 const selectedCapSlug = state('')
 
-// Herding inspector
+// Herding inspector & 2-step abort interlock
 const selectedHerdingId = state<number>(0)
+const herdingAbortConfirmId = state<number>(0)
+let herdingAbortTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearHerdingAbortTimer(): void {
+  if (herdingAbortTimer !== null) {
+    clearTimeout(herdingAbortTimer)
+    herdingAbortTimer = null
+  }
+}
 
 // Inline quick sign-in form
 const showQuickSignIn = state(false)
@@ -411,6 +591,20 @@ const selectedHerding = derived(() => {
   return list.find(m => m.id === selectedHerdingId()) ?? list[0] ?? null
 })
 
+const filteredFleetAssets = derived(() => {
+  const assets = fleetSummary()?.assets ?? []
+  const flt = fleetFilter()
+  if (flt === 'airworthy')
+    return assets.filter(a => a.dispatchPermitted)
+  if (flt === 'grounded')
+    return assets.filter(a => !a.dispatchPermitted)
+  return assets
+})
+
+const openSecurityIncidentsCount = derived(() => securityOverview()?.metrics?.openIncidents ?? 0)
+const activeSecurityMode = derived(() => securityOverview()?.mode || 'working_day')
+const briefingItems = derived(() => briefingData()?.items ?? [])
+
 const sectionTitle = derived(() => {
   const map: Record<Section, string> = {
     overview: 'Overview',
@@ -421,6 +615,7 @@ const sectionTitle = derived(() => {
     herding: 'Herding Operations',
     security: 'Property Security',
     fleet: 'Fleet & Maintenance',
+    briefing: 'Morning Briefing',
   }
   return map[activeSection()]
 })
@@ -458,11 +653,17 @@ function chooseProfile(id: string): void {
   profiles.set(loadProfiles().profiles)
   securityOverview.set(null)
   fleetSummary.set(null)
+  briefingData.set(null)
+  emergencyPassUrl.set('')
+  loneWorkerSessionId.set(loadLoneWorkerSessionId(picked))
+  pendingOfflineCount.set(pendingOfflineMutationCount(picked))
   switcherOpen.set(false)
   workspaceSearch.set('')
   void refresh()
   if (activeSection() === 'security' || activeSection() === 'fleet')
     void refreshSecurityAndFleet()
+  if (activeSection() === 'briefing')
+    void refreshBriefing()
 }
 
 function openDetection(item: FarmDetection): void {
@@ -496,16 +697,25 @@ async function copyFilteredDigest(): Promise<void> {
 }
 
 let dashboardRefreshSeq = 0
+let dashboardAbortController: AbortController | null = null
 
 async function refresh(): Promise<void> {
   const seq = ++dashboardRefreshSeq
+  dashboardAbortController?.abort()
+  dashboardAbortController = new AbortController()
+  const { signal } = dashboardAbortController
   const current = activeProfile()
   profile.set(current)
   profiles.set(loadProfiles().profiles)
   loading.set(true)
   errorText.set('')
   try {
-    const data = await fetchFarmDashboard(current)
+    const flushed = await flushOfflineMutations(current).catch(() => null)
+    if (flushed)
+      pendingOfflineCount.set(flushed.remaining)
+    else
+      pendingOfflineCount.set(pendingOfflineMutationCount(current))
+    const data = await fetchFarmDashboard(current, signal)
     if (seq !== dashboardRefreshSeq)
       return
     authMode.set(data.mode)
@@ -557,7 +767,7 @@ const securitySummarySubtitle = derived(() => {
   const sec = securityOverview()
   if (!sec)
     return 'Perimeter fusion, non-lethal verification, and fleet kill switch.'
-  return `Mode: ${sec.mode} · ${sec.metrics.sensorsOnline}/${sec.metrics.sensorsTotal} sensors online · ${sec.metrics.openIncidents} open`
+  return `Mode: ${securityModeLabel(sec.mode)} · ${sec.metrics.sensorsOnline}/${sec.metrics.sensorsTotal} sensors online · ${sec.metrics.openIncidents} open`
 })
 
 const fleetSummarySubtitle = derived(() => {
@@ -662,9 +872,28 @@ async function handleCapabilityIntent(cap: ManagedCapability, intent: 'enable' |
   }
 }
 
+function applySelectedHerdingAction(action: 'authorise' | 'start' | 'abort'): void {
+  const mv = selectedHerding()
+  if (mv)
+    void handleHerdingAction(mv, action)
+}
+
 async function handleHerdingAction(move: HerdingMoveItem, action: 'authorise' | 'start' | 'complete' | 'abort'): Promise<void> {
   if (actionBusy())
     return
+  if (action === 'abort' && herdingAbortConfirmId() !== move.id) {
+    herdingAbortConfirmId.set(move.id)
+    clearHerdingAbortTimer()
+    herdingAbortTimer = setTimeout(() => {
+      herdingAbortConfirmId.set(0)
+      herdingAbortTimer = null
+      notifyAction(`Herding abort confirmation for move #${move.id} expired.`)
+    }, 10_000)
+    notifyAction(`Click Confirm Abort on move #${move.id} within 10s to stop the herding flight.`)
+    return
+  }
+  clearHerdingAbortTimer()
+  herdingAbortConfirmId.set(0)
   actionBusy.set(true)
   try {
     await runHerdingAction(profile(), move.id, action)
@@ -672,7 +901,18 @@ async function handleHerdingAction(move: HerdingMoveItem, action: 'authorise' | 
     await refresh()
   }
   catch (err) {
-    notifyAction(err instanceof Error ? err.message : `Could not ${action} move.`)
+    if (err instanceof HttpRejectionError && err.status >= 400 && err.status < 500) {
+      notifyAction(err.message)
+      return
+    }
+    if (action === 'abort') {
+      enqueueOfflineMutation(`/api/herding/${move.id}/abort`, {}, profile())
+      pendingOfflineCount.set(pendingOfflineMutationCount(profile()))
+      notifyAction(`Offline: queued abort for move #${move.id} with Idempotency-Key.`)
+    }
+    else {
+      notifyAction(err instanceof Error ? err.message : `Could not ${action} move.`)
+    }
   }
   finally {
     actionBusy.set(false)
@@ -686,24 +926,6 @@ function severityDotColor(sev: string): string {
   if (s === 'medium')
     return '#f0762f'
   return '#7ba36e'
-}
-
-function statusPillStyle(status: string): string {
-  const s = (status || '').toLowerCase()
-  if (s === 'active' || s === 'complete' || s === 'treated' || s === 'completed')
-    return 'background-color: #4a6b3f30'
-  if (s === 'scheduled' || s === 'requested' || s === 'authorised' || s === 'open')
-    return 'background-color: #f0762f2b'
-  return 'background-color: #80808024'
-}
-
-function statusPillText(status: string): string {
-  const s = (status || '').toLowerCase()
-  if (s === 'active' || s === 'complete' || s === 'treated' || s === 'completed')
-    return 'color: #4a6b3f'
-  if (s === 'scheduled' || s === 'requested' || s === 'authorised' || s === 'open')
-    return 'color: #f0762f'
-  return 'color: secondaryLabel'
 }
 
 let lastAutoRefreshMs = Date.now()
@@ -731,6 +953,7 @@ function registerMenus(): void {
         { id: 'nav:herding', label: 'Herding Operations', shortcut: 'cmd+6' },
         { id: 'nav:security', label: 'Property Security', shortcut: 'cmd+7' },
         { id: 'nav:fleet', label: 'Fleet & Maintenance', shortcut: 'cmd+8' },
+        { id: 'nav:briefing', label: 'Morning Briefing', shortcut: 'cmd+9' },
         { separator: true },
         { id: 'action:emergency-halt', label: 'Fleet Emergency Halt', shortcut: 'cmd+shift+h' },
         { separator: true },
@@ -770,6 +993,7 @@ onMount(() => {
     else if (id === 'nav:herding') activeSection.set('herding')
     else if (id === 'nav:security') { activeSection.set('security'); void refreshSecurityAndFleet() }
     else if (id === 'nav:fleet') { activeSection.set('fleet'); void refreshSecurityAndFleet() }
+    else if (id === 'nav:briefing') { activeSection.set('briefing'); void refreshBriefing() }
     else if (id === 'action:emergency-halt') {
       void runNativeEmergencyHalt().then(() => refresh())
     }
@@ -785,14 +1009,20 @@ onMount(() => {
       profile.set(activeProfile())
       securityOverview.set(null)
       fleetSummary.set(null)
+      briefingData.set(null)
       void refresh()
       if (activeSection() === 'security' || activeSection() === 'fleet')
         void refreshSecurityAndFleet()
+      if (activeSection() === 'briefing')
+        void refreshBriefing()
     }
   })
 
   return () => {
     clearHaltDisarmTimer()
+    clearHerdingAbortTimer()
+    dashboardAbortController?.abort()
+    secAbortController?.abort()
     autoPoller.pause()
     stopUpdates()
     stopCommands()
@@ -919,7 +1149,10 @@ onMount(() => {
             <Icon symbol="airplane" class="h-[14px] w-[14px]" style="color: #ffffff" />
           </View>
           <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Flights'" />
-          <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘3'" />
+          <View :if="scheduledFlightsCount() > 0" class="items-center justify-center px-[6px] h-[20px] min-w-[20px] rounded-full" style="background-color: #ffffff26">
+            <Text class="font-bold text-[11px] text-center" style="color: #ffffff" :text="formatCount(scheduledFlightsCount())" />
+          </View>
+          <Text :if="scheduledFlightsCount() === 0" class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘3'" />
         </Pressable>
 
         <Pressable
@@ -971,7 +1204,10 @@ onMount(() => {
             <Icon symbol="shield.fill" class="h-[14px] w-[14px]" style="color: #ffffff" />
           </View>
           <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Security'" />
-          <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘7'" />
+          <View :if="openSecurityIncidentsCount() > 0" class="items-center justify-center px-[6px] h-[20px] min-w-[20px] rounded-full" style="background-color: #dc2626">
+            <Text class="font-bold text-[11px] text-center" style="color: #ffffff" :text="formatCount(openSecurityIncidentsCount())" />
+          </View>
+          <Text :if="openSecurityIncidentsCount() === 0" class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘7'" />
         </Pressable>
 
         <Pressable
@@ -985,6 +1221,19 @@ onMount(() => {
           </View>
           <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Fleet'" />
           <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘8'" />
+        </Pressable>
+
+        <Pressable
+          testID="nav-briefing"
+          class="flex-row gap-[10px] items-center px-[10px] h-[40px] hover:bg-[#ffffff1c] rounded-[10px]"
+          :style="activeSection() === 'briefing' ? 'background-color: #ffffff2e' : 'background-color: transparent'"
+          @click="switcherOpen.set(false); activeSection.set('briefing'); void refreshBriefing()"
+        >
+          <View class="items-center justify-center h-[28px] w-[28px] bg-gradient-to-br from-[#b45309] to-[#f0762f] rounded-[8px] shadow-sm">
+            <Icon symbol="sunrise.fill" class="h-[14px] w-[14px]" style="color: #ffffff" />
+          </View>
+          <Text class="flex-1 font-medium text-[13px]" style="color: #ffffff" :text="'Briefing'" />
+          <Text class="font-medium text-[10px]" style="color: #ffffff66" :text="'⌘9'" />
         </Pressable>
       </View>
     </View>
@@ -1018,6 +1267,18 @@ onMount(() => {
         <View class="overflow-hidden h-[4px] rounded-full" style="background-color: #ffffff26">
           <View class="h-[4px] rounded-full" :style="'background-color: #f0762f; width: ' + Math.max(10, coveragePct()) + '%'" />
         </View>
+      </Pressable>
+
+      <Pressable
+        :if="pendingOfflineCount() > 0"
+        testID="offline-queue-pill"
+        class="flex-row gap-[6px] items-center justify-between px-[10px] py-[6px] border rounded-[9px]"
+        style="background-color: #f0762f26; border-color: #f0762f66"
+        @click="refresh()"
+      >
+        <Icon symbol="arrow.triangle.2.circlepath" class="h-[11px] w-[11px]" style="color: #f0762f" />
+        <Text class="flex-1 font-semibold text-[11px]" style="color: #ffffff" :text="pendingOfflineCount() + ' queued offline'" />
+        <Text class="font-bold text-[10px]" style="color: #f0762f" :text="'Flush'" />
       </Pressable>
 
       <View class="flex-row gap-[6px] items-center pt-[2px] px-[8px]">
@@ -1729,60 +1990,119 @@ onMount(() => {
       </SplitView>
     </View>
 
-    <!-- SECTION 5: HERDING OPERATIONS -->
+    <!-- SECTION 5: HERDING OPERATIONS (Draggable SplitView + 2-Step Abort Interlock) -->
     <View :if="activeSection() === 'herding'" class="flex-1 flex-col min-h-0">
-      <ScrollView class="flex-1">
-        <View class="flex-col gap-[16px] p-[20px]">
-          <View class="flex-row items-center justify-between">
-            <View class="flex-col gap-[2px]">
-              <Text class="font-bold text-[18px]" style="color: label" :text="'Autonomous Herding Operations'" />
-              <Text class="text-[12px]" style="color: secondaryLabel" :text="'Low-stress livestock moves with frozen welfare envelopes and immediate farmer abort.'" />
-            </View>
-            <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b34614" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/playground/herding')">
-              <Icon symbol="play.fill" class="h-[11px] w-[11px]" style="color: #ffffff" />
-              <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Open Herding Simulator'" />
+      <SplitView testID="herding-split" orientation="horizontal" dividerStyle="thin" autosaveName="openfarm-herding-split-v1" class="flex-1 min-h-0">
+        <View minSize="320" initialSize="420" class="flex-1 flex-col min-w-0">
+          <View class="flex-row items-center justify-between shrink-0 px-[12px] py-[10px] border-b" style="border-color: separator">
+            <Text class="font-semibold text-[12px]" style="color: label" :text="herdingMoves().length + ' Herding Move' + (herdingMoves().length === 1 ? '' : 's')" />
+            <Pressable class="flex-row gap-[5px] items-center justify-center px-[10px] h-[24px] rounded-[6px]" style="background-color: #b34614" @click="openExternalUrl((profile().url || DEFAULT_OPENFARM_URL) + '/playground/herding')">
+              <Icon symbol="play.fill" class="h-[9px] w-[9px]" style="color: #ffffff" />
+              <Text class="h-[13px] font-semibold text-[10px] text-center" style="color: #ffffff" :text="'Simulator'" />
             </Pressable>
           </View>
-
-          <View :if="herdingMoves().length === 0" class="flex-col gap-[8px] items-center justify-center p-[36px] border rounded-[14px]" style="border-color: separator; background-color: controlBackground">
-            <Icon symbol="point.topleft.down.curvedto.point.bottomright.up" class="h-[28px] w-[28px]" style="color: #f0762f" />
-            <Text class="font-semibold text-[14px]" style="color: label" :text="'No active herding moves'" />
-            <Text class="max-w-[440px] text-[12px] text-center" style="color: secondaryLabel" :text="'Sign in to a livestock holding or open the web herding console to plan, authorise, and monitor automated stockdog moves.'" />
-          </View>
-
-          <View
-            :for="move in herdingMoves()"
-            :key="'hm-' + move.id"
-            class="flex-row items-center justify-between p-[14px] border rounded-[12px]"
-            style="border-color: separator; background-color: controlBackground"
-          >
-            <View class="flex-col gap-[2px]">
-              <Text class="font-semibold text-[13px]" style="color: label" :text="(move.herdName || ('Move #' + move.id)) + ' (' + move.fromField + ' -> ' + move.toField + ')'" />
-              <Text class="text-[11px]" style="color: secondaryLabel" :text="'Status: ' + move.status + (move.scheduledFor ? (' · ' + move.scheduledFor) : '')" />
-            </View>
-            <View class="flex-row gap-[6px]">
-              <Pressable :if="move.status === 'planned'" class="items-center justify-center px-[10px] h-[28px] rounded-[7px]" style="background-color: #4a6b3f" @click="handleHerdingAction(move, 'authorise')">
-                <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="'Authorise'" />
-              </Pressable>
-              <Pressable :if="move.status === 'authorised'" class="items-center justify-center px-[10px] h-[28px] rounded-[7px]" style="background-color: #b34614" @click="handleHerdingAction(move, 'start')">
-                <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="'Start'" />
-              </Pressable>
-              <Pressable :if="move.status === 'flying' || move.status === 'active' || move.status === 'authorised'" class="items-center justify-center px-[10px] h-[28px] rounded-[7px]" style="background-color: #e2571e" @click="handleHerdingAction(move, 'abort')">
-                <Text class="font-bold text-[11px]" style="color: #ffffff" :text="'Abort'" />
+          <ScrollView class="flex-1">
+            <View class="flex-col gap-[6px] p-[10px]">
+              <OpenFarmEmptyState
+                :if="herdingMoves().length === 0"
+                symbol="point.topleft.down.curvedto.point.bottomright.up"
+                title="No active herding moves"
+                description="Sign in to a livestock holding or open the web herding console to plan and authorise stockdog moves."
+                accent="#f0762f"
+              />
+              <Pressable
+                :for="move in herdingMoves()"
+                :key="'hm-' + move.id"
+                :testID="'herding-row-' + move.id"
+                class="flex-col gap-[4px] p-[10px] border rounded-[10px]"
+                :style="selectedHerding()?.id === move.id ? 'background-color: #f0762f18; border-color: #f0762f66' : 'background-color: controlBackground; border-color: separator'"
+                @click="selectedHerdingId.set(move.id)"
+              >
+                <View class="flex-row gap-[8px] items-center justify-between">
+                  <Text class="flex-1 font-semibold text-[13px]" style="color: label" :numberOfLines="1" :text="move.herdName || ('Move #' + move.id)" />
+                  <OpenFarmStatusBadge kind="status" :value="move.status" />
+                </View>
+                <Text class="text-[11px]" style="color: secondaryLabel" :numberOfLines="1" :text="move.fromField + ' -> ' + move.toField + (move.scheduledFor ? (' · ' + move.scheduledFor) : '')" />
               </Pressable>
             </View>
-          </View>
+          </ScrollView>
         </View>
-      </ScrollView>
+
+        <View minSize="360" initialSize="500" collapsible class="flex-col min-w-0" style="background-color: controlBackground">
+          <View :if="!selectedHerding()" class="flex-1 items-center justify-center">
+            <OpenFarmEmptyState
+              symbol="point.topleft.down.curvedto.point.bottomright.up"
+              title="Select a herding move"
+              description="Inspect welfare envelopes, route checkpoints, and 2-step abort controls."
+              accent="#f0762f"
+            />
+          </View>
+          <ScrollView :if="selectedHerding()" class="flex-1">
+            <View class="flex-col gap-[16px] p-[20px]">
+              <View class="flex-row items-center justify-between">
+                <View class="flex-col gap-[3px]">
+                  <Text class="font-bold text-[18px]" style="color: label" :text="selectedHerding()?.herdName || ('Move #' + (selectedHerding()?.id || ''))" />
+                  <Text class="text-[12px]" style="color: secondaryLabel" :text="(selectedHerding()?.fromField || 'Origin') + ' -> ' + (selectedHerding()?.toField || 'Destination')" />
+                </View>
+                <OpenFarmStatusBadge kind="status" :value="selectedHerding()?.status || 'planned'" />
+              </View>
+
+              <View class="flex-row gap-[10px]">
+                <OpenFarmMetricTile label="Welfare Score" :value="selectedHerding()?.welfareScore ? (selectedHerding()?.welfareScore + '/100') : 'N/A'" accent="#4a6b3f" />
+                <OpenFarmMetricTile label="Route" :value="(selectedHerding()?.fromField || '') + ' -> ' + (selectedHerding()?.toField || '')" />
+                <OpenFarmMetricTile label="Schedule" :value="selectedHerding()?.scheduledFor || 'Queued'" />
+              </View>
+
+              <View :if="selectedHerding()?.notes" class="flex-col gap-[4px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: windowBackground">
+                <Text class="font-semibold text-[10px]" style="color: secondaryLabel" :text="'WELFARE & ROUTE NOTES'" />
+                <Text class="text-[12px]" style="color: label" :text="selectedHerding()?.notes || ''" />
+              </View>
+
+              <View class="flex-row flex-wrap gap-[8px]">
+                <Pressable
+                  testID="btn-herding-authorise"
+                  :if="selectedHerding()?.status === 'planned'"
+                  class="items-center justify-center px-[14px] h-[32px] rounded-[8px]"
+                  style="background-color: #4a6b3f"
+                  @click="applySelectedHerdingAction('authorise')"
+                >
+                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Authorise Move'" />
+                </Pressable>
+                <Pressable
+                  testID="btn-herding-start"
+                  :if="selectedHerding()?.status === 'authorised'"
+                  class="items-center justify-center px-[14px] h-[32px] rounded-[8px]"
+                  style="background-color: #b34614"
+                  @click="applySelectedHerdingAction('start')"
+                >
+                  <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Start Herding'" />
+                </Pressable>
+                <Pressable
+                  testID="btn-herding-abort"
+                  :if="selectedHerding()?.status === 'flying' || selectedHerding()?.status === 'active' || selectedHerding()?.status === 'authorised' || selectedHerding()?.status === 'planned'"
+                  class="items-center justify-center px-[14px] h-[32px] rounded-[8px]"
+                  style="background-color: #991b1b"
+                  @click="applySelectedHerdingAction('abort')"
+                >
+                  <Text class="font-bold text-[12px]" style="color: #ffffff" :text="herdingAbortConfirmId() === selectedHerding()?.id ? 'Confirm Abort' : 'Abort Move'" />
+                </Pressable>
+              </View>
+            </View>
+          </ScrollView>
+        </View>
+      </SplitView>
     </View>
 
-    <!-- SECTION 6: PROPERTY SECURITY -->
+    <!-- SECTION 6: PROPERTY SECURITY (Modes, KPIs, Lone-Worker Switch, Live Incidents) -->
     <View :if="activeSection() === 'security'" class="flex-1 flex-col min-h-0">
       <ScrollView class="flex-1">
         <View class="flex-col gap-[16px] p-[20px]">
           <View class="flex-row items-center justify-between">
-            <View class="flex-col gap-[2px]">
-              <Text class="font-bold text-[18px]" style="color: label" :text="'Property Security Console'" />
+            <View class="flex-col gap-[3px]">
+              <View class="flex-row gap-[8px] items-center">
+                <Text class="font-bold text-[18px]" style="color: label" :text="'Property Security Console'" />
+                <OpenFarmStatusBadge kind="security" :value="activeSecurityMode()" />
+              </View>
               <Text class="text-[12px]" style="color: secondaryLabel" :text="securitySummarySubtitle()" />
             </View>
             <Pressable testID="btn-emergency-halt" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #991b1b" @click="void runNativeEmergencyHalt()">
@@ -1791,27 +2111,73 @@ onMount(() => {
             </Pressable>
           </View>
 
-          <Text :if="securityActionMsg()" class="text-[12px]" style="color: #f0762f" :text="securityActionMsg()" />
+          <View :if="securityActionMsg()" class="px-[12px] py-[8px] border rounded-[10px]" style="background-color: #f0762f18; border-color: #f0762f44">
+            <Text class="font-medium text-[12px]" style="color: #f0762f" :text="securityActionMsg()" />
+          </View>
 
-          <View class="flex-row flex-wrap gap-[8px]">
-            <Pressable testID="sec-mode-night" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground" @click="void switchNativeSecurityMode('night_armed')">
-              <Text class="font-medium text-[12px]" style="color: label" :text="'Night Armed'" />
-            </Pressable>
-            <Pressable testID="sec-mode-day" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground" @click="void switchNativeSecurityMode('working_day')">
-              <Text class="font-medium text-[12px]" style="color: label" :text="'Working Day'" />
-            </Pressable>
-            <Pressable testID="sec-mode-lambing" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground" @click="void switchNativeSecurityMode('lambing_calving')">
-              <Text class="font-medium text-[12px]" style="color: label" :text="'Lambing Quiet'" />
-            </Pressable>
-            <Pressable testID="sec-mode-away" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground" @click="void switchNativeSecurityMode('away_holiday')">
-              <Text class="font-medium text-[12px]" style="color: label" :text="'Away Holiday'" />
-            </Pressable>
+          <View class="flex-row gap-[10px]">
+            <OpenFarmMetricTile label="Sensors Online" :value="securityOverview() ? (securityOverview()?.metrics?.sensorsOnline + '/' + securityOverview()?.metrics?.sensorsTotal) : '0/0'" accent="#4a6b3f" />
+            <OpenFarmMetricTile label="Open Incidents" :value="formatCount(openSecurityIncidentsCount())" :accent="openSecurityIncidentsCount() > 0 ? '#dc2626' : '#4a6b3f'" />
+            <OpenFarmMetricTile label="Legal Holds" :value="formatCount(securityOverview()?.metrics?.legalHolds || 0)" />
+            <OpenFarmMetricTile label="Compliance" :value="securityOverview()?.metrics?.complianceReady ? 'READY' : 'REVIEW'" :accent="securityOverview()?.metrics?.complianceReady ? '#4a6b3f' : '#d97706'" />
+          </View>
+
+          <View class="flex-col gap-[8px] p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
+            <Text class="font-semibold text-[12px]" style="color: label" :text="'Perimeter Operating Mode'" />
+            <View class="flex-row flex-wrap gap-[8px]">
+              <Pressable testID="sec-mode-night" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" :style="activeSecurityMode() === 'night_armed' ? 'background-color: #991b1b; border-color: #991b1b' : 'border-color: separator; background-color: windowBackground'" @click="void switchNativeSecurityMode('night_armed')">
+                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'night_armed' ? 'color: #ffffff' : 'color: label'" :text="'Night Armed'" />
+              </Pressable>
+              <Pressable testID="sec-mode-day" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" :style="activeSecurityMode() === 'working_day' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'" @click="void switchNativeSecurityMode('working_day')">
+                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'working_day' ? 'color: #ffffff' : 'color: label'" :text="'Working Day'" />
+              </Pressable>
+              <Pressable testID="sec-mode-lambing" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" :style="activeSecurityMode() === 'lambing_calving' ? 'background-color: #d97706; border-color: #d97706' : 'border-color: separator; background-color: windowBackground'" @click="void switchNativeSecurityMode('lambing_calving')">
+                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'lambing_calving' ? 'color: #ffffff' : 'color: label'" :text="'Lambing Quiet'" />
+              </Pressable>
+              <Pressable testID="sec-mode-away" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" :style="activeSecurityMode() === 'away_holiday' ? 'background-color: #991b1b; border-color: #991b1b' : 'border-color: separator; background-color: windowBackground'" @click="void switchNativeSecurityMode('away_holiday')">
+                <Text class="font-semibold text-[12px]" :style="activeSecurityMode() === 'away_holiday' ? 'color: #ffffff' : 'color: label'" :text="'Away Holiday'" />
+              </Pressable>
+            </View>
+          </View>
+
+          <!-- Lone-Worker Dead-Man Switch -->
+          <View class="flex-row gap-[12px] items-center justify-between p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
+            <View class="flex-1 flex-col gap-[2px]">
+              <Text class="font-semibold text-[13px]" style="color: label" :text="'Lone-Worker Dead-Man Switch'" />
+              <Text class="text-[11px]" style="color: secondaryLabel" :text="loneWorkerSessionId() ? ('Active shift #' + loneWorkerSessionId() + ' · 30 min check-in heartbeat') : 'Start a 30-minute check-in timer for remote yard or pasture shifts.'" />
+            </View>
+            <View class="flex-row gap-[8px] items-center">
+              <Pressable testID="btn-lone-worker-primary" class="items-center justify-center px-[14px] h-[30px] rounded-[8px]" style="background-color: #4a6b3f" @click="void startOrCheckInDesktopLoneWorker()">
+                <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="loneWorkerSessionId() ? 'Record Check-In' : 'Start Lone-Worker Shift'" />
+              </Pressable>
+              <Pressable testID="btn-lone-worker-end" :if="loneWorkerSessionId()" class="items-center justify-center px-[12px] h-[30px] border rounded-[8px]" style="border-color: separator; background-color: windowBackground" @click="void endDesktopLoneWorkerShift()">
+                <Text class="font-semibold text-[11px]" style="color: #dc2626" :text="'End Shift'" />
+              </Pressable>
+            </View>
+          </View>
+
+          <!-- Live Perimeter Incidents -->
+          <View class="flex-col gap-[8px]">
+            <Text class="font-semibold text-[13px]" style="color: label" :text="'Live Perimeter Incidents'" />
+            <View :if="(securityOverview()?.incidents ?? []).length === 0" class="border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
+              <OpenFarmEmptyState
+                symbol="checkmark.shield.fill"
+                title="Perimeter clear"
+                description="No active perimeter incidents reported for this holding."
+                accent="#4a6b3f"
+              />
+            </View>
+            <OpenFarmIncidentCard
+              :for="inc in (securityOverview()?.incidents ?? [])"
+              :key="'sec-inc-' + inc.id"
+              :incident="inc"
+            />
           </View>
         </View>
       </ScrollView>
     </View>
 
-    <!-- SECTION 7: FLEET & MAINTENANCE -->
+    <!-- SECTION 7: FLEET & MAINTENANCE (KPIs, Airworthiness Filters, Blocking Reasons) -->
     <View :if="activeSection() === 'fleet'" class="flex-1 flex-col min-h-0">
       <ScrollView class="flex-1">
         <View class="flex-col gap-[16px] p-[20px]">
@@ -1820,22 +2186,117 @@ onMount(() => {
               <Text class="font-bold text-[18px]" style="color: label" :text="'Fleet & Airworthiness'" />
               <Text class="text-[12px]" style="color: secondaryLabel" :text="fleetSummarySubtitle()" />
             </View>
-            <Pressable class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #4a6b3f" @click="void refreshSecurityAndFleet()">
+            <Pressable testID="btn-refresh-fleet" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #4a6b3f" @click="void refreshSecurityAndFleet()">
               <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Refresh Fleet'" />
             </Pressable>
           </View>
 
+          <View class="flex-row gap-[10px]">
+            <OpenFarmMetricTile label="Total Assets" :value="formatCount((fleetSummary()?.assets ?? []).length)" />
+            <OpenFarmMetricTile label="Airworthy" :value="formatCount(fleetSummary()?.airworthyCount || 0)" accent="#4a6b3f" />
+            <OpenFarmMetricTile label="Grounded" :value="formatCount(fleetSummary()?.groundedCount || 0)" :accent="(fleetSummary()?.groundedCount || 0) > 0 ? '#dc2626' : '#4a6b3f'" />
+            <OpenFarmMetricTile label="Offline Queue" :value="formatCount(pendingOfflineCount())" :accent="pendingOfflineCount() > 0 ? '#f0762f' : ''" />
+          </View>
+
+          <View class="flex-row gap-[6px]">
+            <Pressable testID="fleet-filter-all" class="items-center justify-center px-[10px] h-[26px] border rounded-full" :style="fleetFilter() === 'all' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator'" @click="fleetFilter.set('all')">
+              <Text class="font-semibold text-[11px]" :style="fleetFilter() === 'all' ? 'color: #ffffff' : 'color: label'" :text="'All (' + (fleetSummary()?.assets ?? []).length + ')'" />
+            </Pressable>
+            <Pressable testID="fleet-filter-airworthy" class="items-center justify-center px-[10px] h-[26px] border rounded-full" :style="fleetFilter() === 'airworthy' ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator'" @click="fleetFilter.set('airworthy')">
+              <Text class="font-semibold text-[11px]" :style="fleetFilter() === 'airworthy' ? 'color: #ffffff' : 'color: label'" :text="'Airworthy (' + (fleetSummary()?.airworthyCount || 0) + ')'" />
+            </Pressable>
+            <Pressable testID="fleet-filter-grounded" class="items-center justify-center px-[10px] h-[26px] border rounded-full" :style="fleetFilter() === 'grounded' ? 'background-color: #dc2626; border-color: #dc2626' : 'border-color: separator'" @click="fleetFilter.set('grounded')">
+              <Text class="font-semibold text-[11px]" :style="fleetFilter() === 'grounded' ? 'color: #ffffff' : 'color: label'" :text="'Grounded (' + (fleetSummary()?.groundedCount || 0) + ')'" />
+            </Pressable>
+          </View>
+
+          <View :if="filteredFleetAssets().length === 0" class="border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
+            <OpenFarmEmptyState
+              symbol="wrench.and.screwdriver.fill"
+              title="No matching fleet assets"
+              description="Switch filters or refresh fleet telemetry to inspect airframe readiness."
+              accent="#4a6b3f"
+            />
+          </View>
+
           <View
-            :for="asset in (fleetSummary()?.assets ?? [])"
+            :for="asset in filteredFleetAssets()"
             :key="'fl-' + asset.serial"
-            class="flex-row items-center justify-between p-[14px] border rounded-[12px]"
+            :testID="'fleet-asset-' + asset.serial"
+            class="flex-col gap-[6px] p-[14px] border rounded-[12px]"
             style="border-color: separator; background-color: controlBackground"
           >
-            <View class="flex-col gap-[2px]">
-              <Text class="font-semibold text-[13px]" style="color: label" :text="asset.name + ' (' + asset.serial + ')'" />
-              <Text class="text-[11px]" style="color: secondaryLabel" :text="'Status: ' + asset.status + (asset.blockingReasons.length ? (' · ' + asset.blockingReasons[0]) : '')" />
+            <View class="flex-row gap-[8px] items-center justify-between">
+              <View class="flex-1 flex-col gap-[2px]">
+                <Text class="font-semibold text-[13px]" style="color: label" :text="asset.name + ' (' + asset.serial + ')'" />
+                <Text class="text-[11px]" style="color: secondaryLabel" :text="'Status: ' + asset.status" />
+              </View>
+              <OpenFarmStatusBadge kind="airworthiness" :value="asset.dispatchPermitted" />
             </View>
-            <OpenFarmStatusBadge kind="airworthiness" :value="asset.dispatchPermitted" />
+            <Text :if="asset.blockingReasons.length > 0" class="font-medium text-[11px]" style="color: #dc2626" :text="'Blocking: ' + asset.blockingReasons.join(' · ')" />
+            <Text :if="asset.warnings.length > 0" class="text-[11px]" style="color: #d97706" :text="'Notice: ' + asset.warnings.join(' · ')" />
+          </View>
+        </View>
+      </ScrollView>
+    </View>
+
+    <!-- SECTION 8: MORNING BRIEFING & FEUERWEHR EMERGENCY PASS -->
+    <View :if="activeSection() === 'briefing'" class="flex-1 flex-col min-h-0">
+      <ScrollView class="flex-1">
+        <View class="flex-col gap-[16px] p-[20px]">
+          <View class="flex-row items-center justify-between">
+            <View class="flex-col gap-[3px]">
+              <View class="flex-row gap-[8px] items-center">
+                <Text class="font-bold text-[18px]" style="color: label" :text="'Grounded Morning Briefing'" />
+                <OpenFarmStatusBadge :if="briefingData()" kind="status" :value="briefingData()?.overallStatus || 'all_clear'" />
+              </View>
+              <Text class="text-[12px]" style="color: secondaryLabel" :text="briefingData()?.summary || 'PHI/REI safety gates, veterinary clearance, regional advisories, and Feuerwehr access.'" />
+            </View>
+            <View class="flex-row gap-[8px] items-center">
+              <Pressable testID="btn-refresh-briefing" class="items-center justify-center px-[12px] h-[32px] border rounded-[8px]" style="border-color: separator; background-color: controlBackground" @click="void refreshBriefing()">
+                <Text class="font-medium text-[12px]" style="color: label" :text="briefingLoading() ? 'Loading...' : 'Refresh'" />
+              </Pressable>
+              <Pressable testID="btn-feuerwehr-pass" class="flex-row gap-[6px] items-center justify-center px-[14px] h-[32px] rounded-[8px]" style="background-color: #b45309" @click="void issueDesktopFeuerwehrPass()">
+                <Icon symbol="flame.fill" class="h-[12px] w-[12px]" style="color: #ffffff" />
+                <Text class="font-semibold text-[12px]" style="color: #ffffff" :text="'Issue Feuerwehr 4h Pass'" />
+              </Pressable>
+            </View>
+          </View>
+
+          <View :if="briefingNotice()" class="flex-row gap-[10px] items-center justify-between px-[12px] py-[9px] border rounded-[10px]" style="background-color: #f0762f18; border-color: #f0762f44">
+            <Text class="flex-1 font-medium text-[12px]" style="color: #f0762f" :text="briefingNotice()" />
+            <Pressable testID="btn-copy-pass" :if="emergencyPassUrl()" class="flex-row gap-[4px] items-center justify-center px-[10px] h-[24px] rounded-[6px]" style="background-color: #b45309" @click="void copyEmergencyPassUrl()">
+              <Icon symbol="doc.on.clipboard" class="h-[10px] w-[10px]" style="color: #ffffff" />
+              <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="passCopied() ? 'Copied' : 'Copy Pass URL'" />
+            </Pressable>
+          </View>
+
+          <View :if="emergencyPassUrl()" class="flex-col gap-[3px] p-[12px] border rounded-[10px]" style="border-color: separator; background-color: controlBackground">
+            <Text class="font-semibold text-[10px]" style="color: secondaryLabel" :text="'ACTIVE FEUERWEHR 4H GATE PASS'" />
+            <Text class="font-mono text-[11px]" style="color: label" :text="emergencyPassUrl()" />
+          </View>
+
+          <View :if="briefingItems().length === 0" class="border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
+            <OpenFarmEmptyState
+              symbol="sunrise.fill"
+              title="No briefing advisories loaded"
+              description="Click Refresh to fetch grounded PHI/REI, veterinary, and regional weather safety gates."
+              accent="#f0762f"
+            />
+          </View>
+
+          <View
+            :for="item in briefingItems()"
+            :key="'br-' + item.category + '-' + item.headline"
+            class="flex-col gap-[6px] p-[14px] border rounded-[12px]"
+            style="border-color: separator; background-color: controlBackground"
+          >
+            <View class="flex-row gap-[8px] items-center justify-between">
+              <Text class="flex-1 font-semibold text-[13px]" style="color: label" :text="item.headline" />
+              <OpenFarmStatusBadge kind="severity" :value="item.severity" />
+            </View>
+            <Text class="text-[12px]" style="color: label" :text="item.recommendation" />
+            <Text class="font-mono text-[10px]" style="color: secondaryLabel" :text="item.category.toUpperCase() + ' · ' + item.citation" />
           </View>
         </View>
       </ScrollView>
