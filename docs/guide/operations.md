@@ -8,11 +8,17 @@ This runbook covers day-two operational commands, SQLite WAL backups, cryptograp
 # Run security readiness drills, GDPR retention purge, and heartbeat check
 ./buddy security:ops
 
-# Checkpoint SQLite WAL and create a SHA-256 verified hot backup in storage/backups/
+# Dump the database with a checksummed manifest, keeping the newest DB_BACKUP_RETAIN
 ./buddy db:backup
 
-# Dry-run verify latest backup SHA-256 checksum and read-only PRAGMA integrity_check
+# Restore the newest dump into a scratch database and compare it with its manifest
+./buddy db:restore-test
+
+# Verify the deploy's newest pre-deploy snapshot: SHA-256 sidecar, integrity and foreign keys
 ./buddy db:verify-backup
+
+# Fold an oversized SQLite write-ahead log back into the database
+./buddy db:checkpoint
 
 # Walk every holding's SecurityIncident SHA-256 hash chain for tamper-evidence
 ./buddy security:verify-chain
@@ -50,7 +56,7 @@ Sanitized metrics exported without PII or tenant identifiers:
 - `openfarming_sse_subscribers` (active authenticated SSE streams)
 - `openfarming_circuit_breaker_open{dependency="weather"}` (`1` when upstream weather tripped)
 - `openfarming_webhook_failures_total` (cumulative outbound webhook delivery failures)
-- `openfarming_sqlite_wal_bytes` (alert if `> 67108864` / 64 MiB and run `./buddy db:backup`)
+- `openfarming_sqlite_wal_bytes` (alert if `> 67108864` / 64 MiB and run `./buddy db:checkpoint`)
 - `openfarming_job_heartbeat_ok{job="..."}` (`1` healthy, `0` failed)
 
 ## GDPR Art. 15/20 Export & Art. 17 Erasure

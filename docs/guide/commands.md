@@ -145,15 +145,19 @@ Walks every holding's `SecurityIncident` SHA-256 hash chain against
 `SECURITY_GENESIS_HASH` and exits non-zero if any tampering or chain break is
 detected.
 
-## db:backup
+## db:backup and db:restore-test
 
 ```bash
 ./buddy db:backup
+./buddy db:restore-test
 ```
 
-Checkpoints the SQLite WAL (`PRAGMA wal_checkpoint(TRUNCATE)`), writes a hot
-backup copy with a streaming SHA-256 checksum to `storage/backups/`, and prunes
-old backups beyond the retention count.
+Both are the framework's. `db:backup` dumps the database with a manifest
+holding its SHA-256 and per-table row counts into `DB_BACKUP_DIR`, keeps the
+newest `DB_BACKUP_RETAIN`, and can copy offsite with `--destination`.
+`db:restore-test` restores the newest dump into a scratch database and fails
+if the checksum or any table's row count differs from the manifest. On a
+deployed host the compliance profile schedules both nightly.
 
 ## db:verify-backup
 
@@ -161,8 +165,19 @@ old backups beyond the retention count.
 ./buddy db:verify-backup
 ```
 
-Verifies the latest SQLite backup's SHA-256 checksum and runs read-only
-`PRAGMA integrity_check` to confirm recoverability.
+Verifies the newest pre-deploy snapshot, which the deploy writes to a
+`backups` folder beside the database before it migrates: its SHA-256 sidecar,
+then read-only `PRAGMA integrity_check` and `foreign_key_check`.
+
+## db:checkpoint
+
+```bash
+./buddy db:checkpoint
+```
+
+Runs `PRAGMA wal_checkpoint(TRUNCATE)` and reports the write-ahead log's size
+before and after. It fails if another connection kept the checkpoint from
+finishing, which is what a WAL that keeps growing points to.
 
 ## ops:audit
 
@@ -182,8 +197,9 @@ integrity, and aggregated CSP violation buckets.
 ```
 
 Inspects SQLite database file size, WAL size, page/freelist counts, and
-`operational_kv_store` row counts per namespace, recommending `./buddy db:backup`
-when WAL exceeds 64 MiB or freelist fragmentation exceeds 20%.
+`operational_kv_store` row counts per namespace. It recommends
+`./buddy db:checkpoint` when the WAL exceeds 64 MiB, and a `VACUUM` when free
+pages pass a fifth of the file.
 
 ## i18n:audit
 
