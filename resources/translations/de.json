@@ -1292,10 +1292,16 @@
     "revokeOthersBtn": "Alle anderen Geräte abmelden",
     "revokeOthersConfirm": "Alle anderen aktiven Geräte für dieses Konto abmelden? Ihre aktuelle Sitzung bleibt angemeldet.",
     "okFarmSaved": "Betriebsprofil aktualisiert.",
+    "okEmailVerified": "Ihre E-Mail-Adresse ist bestätigt.",
+    "okVerificationSent": "Ein neuer Bestätigungslink ist unterwegs. Bitte prüfen Sie Ihr Postfach und, falls er nach einigen Minuten nicht angekommen ist, den Spam-Ordner.",
     "okSessionsRevoked": "Alle anderen aktiven Gerätesitzungen wurden beendet.",
     "okErasureReady": "DSGVO-Art.-17-Prüfung abgeschlossen: Keine aktive Aufbewahrungssperre blockiert die Kontolöschung.",
     "okErasureHeld": "DSGVO-Art.-17-Prüfung: Aktive gesetzliche Aufbewahrungs- oder Pflanzenschutzpflichten sichern Pflichtdaten; nicht gesperrte personenbezogene Daten können gelöscht werden.",
     "errSessions": "Andere Gerätesitzungen konnten nicht abgemeldet werden. Bitte erneut versuchen.",
+    "errVerifyLink": "Dieser Bestätigungslink ist abgelaufen oder wurde bereits verwendet. Fordern Sie unten einen neuen an.",
+    "errVerifyLinkSignedOut": "Dieser Bestätigungslink ist abgelaufen oder wurde bereits verwendet. Melden Sie sich an, um einen neuen anzufordern.",
+    "errVerifyWait": "Vor weniger als einer Minute wurde bereits ein Link verschickt. Bitte kurz warten und erneut versuchen.",
+    "errVerifySend": "Die Bestätigungs-E-Mail konnte gerade nicht gesendet werden. Bitte versuchen Sie es in Kürze erneut.",
     "errErasureUnavailable": "Gesetzliche Aufbewahrungssperren konnten derzeit nicht geprüft werden. Bitte erneut versuchen.",
     "errGeneric": "Ihre Kontoanfrage konnte nicht abgeschlossen werden. Bitte Eingaben prüfen und erneut versuchen.",
     "gdprErasureConfirm": "DSGVO-Art.-17-Löschprüfung für dieses Konto ausführen? Gesetzliche Aufbewahrungspflichten werden vor einer Löschung geprüft.",
@@ -1312,7 +1318,10 @@
     "hashChainLabel": "Hash-Kette",
     "hashChainVerified": "VERIFIZIERT",
     "hashChainEntries": "Einträge",
-    "hashChainCheckRequired": "PRÜFUNG ERFORDERLICH"
+    "hashChainCheckRequired": "PRÜFUNG ERFORDERLICH",
+    "verifyTitle": "Bestätigen Sie Ihre E-Mail-Adresse",
+    "verifyBody": "Bis Sie dem Link in unserer E-Mail folgen, kann dieses Konto weder Ihre Feldbesuche anzeigen noch einen mit Ihnen geteilten Betrieb annehmen oder eine Google- oder Apple-Anmeldung verknüpfen.",
+    "verifyResend": "Neuen Link senden"
   },
   "dashboard": {
     "eyebrow": "Ihr Betrieb",

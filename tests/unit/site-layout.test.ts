@@ -73,3 +73,22 @@ test('the herding playground view renders with zero warnings, zero em-dashes, an
   }
   finally { warnings.mockRestore() }
 })
+
+test('the account page tells a signed-out visitor how an email confirmation link went', async () => {
+  const context = globalThis as { requestContext?: unknown }
+  const previous = context.requestContext
+  const warnings = spyOn(console, 'warn')
+  try {
+    for (const [query, token] of [['ok=email_verified', '{t:account.okEmailVerified}'], ['e=verify_link', '{t:account.errVerifyLinkSignedOut}']] as const) {
+      context.requestContext = { url: () => `https://openfarm.ing/account?${query}`, cookie: () => null }
+      const html = await renderTemplate(resolve('resources/views/account.stx'), { context: {}, options, processClientScripts: false, templateOnly: true })
+      expect(html).toContain('{t:account.signedOutTitle}')
+      expect(html).toContain(token)
+    }
+    expect(warnings.mock.calls.flat().filter(value => String(value).includes('[stx] server <script>'))).toEqual([])
+  }
+  finally {
+    warnings.mockRestore()
+    context.requestContext = previous
+  }
+})

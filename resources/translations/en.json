@@ -1292,10 +1292,16 @@
     "revokeOthersBtn": "Sign out all other devices",
     "revokeOthersConfirm": "Sign out all other active devices on this account? Your current session will stay signed in.",
     "okFarmSaved": "Holding profile updated.",
+    "okEmailVerified": "Your email address is confirmed.",
+    "okVerificationSent": "A new confirmation link is on its way. Check your inbox, and your spam folder if it has not arrived in a few minutes.",
     "okSessionsRevoked": "Other active device sessions have been invalidated.",
     "okErasureReady": "GDPR Art. 17 erasure check complete: no active Legal Hold blocks account deletion.",
     "okErasureHeld": "GDPR Art. 17 check: active Legal Hold or statutory spray retention preserves required records; non-held personal data can be erased.",
     "errSessions": "Could not revoke other device sessions. Please try again.",
+    "errVerifyLink": "That confirmation link has expired or was already used. Send yourself a new one below.",
+    "errVerifyLinkSignedOut": "That confirmation link has expired or was already used. Sign in to send yourself a new one.",
+    "errVerifyWait": "A link went out less than a minute ago. Give it a moment, then try again.",
+    "errVerifySend": "The confirmation email could not be sent just now. Please try again shortly.",
     "errErasureUnavailable": "Could not verify statutory retention locks right now. Please retry.",
     "errGeneric": "Could not complete your account request. Please check your input and try again.",
     "gdprErasureConfirm": "Run GDPR Article 17 erasure check for this account? Statutory retention locks will be checked before any personal data is erased.",
@@ -1312,7 +1318,10 @@
     "hashChainLabel": "Hash chain",
     "hashChainVerified": "VERIFIED",
     "hashChainEntries": "entries",
-    "hashChainCheckRequired": "CHECK REQUIRED"
+    "hashChainCheckRequired": "CHECK REQUIRED",
+    "verifyTitle": "Confirm your email address",
+    "verifyBody": "Until you follow the link we emailed you, this account cannot show your field visits, accept a holding someone shares with you, or link a Google or Apple sign-in.",
+    "verifyResend": "Send a new link"
   },
   "dashboard": {
     "eyebrow": "Your farm",

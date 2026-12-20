@@ -15,7 +15,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **280 documented HTTP operations across 264 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **282 documented HTTP operations across 266 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -44,6 +44,8 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 | `POST /api/demo-requests` | Records a field-visit enquiry. Rate limited |
 | `POST /api/email/subscribe` | Records a subscriber. Rate limited, deduplicated |
 | `POST /api/auth/sign-in`, `/two-factor`, `/sign-up`, `/sign-out` | Cookie-backed farmer session endpoints with TOTP 2FA challenge completion |
+| `GET /api/auth/verify-email/{id}/{token}` | The single-use link the sign-up mail carries; confirms the address and lands on `/account` |
+| `POST /api/auth/verification-notification` | Mails the signed-in farmer a new confirmation link (same-origin, one link a minute) |
 | `GET/POST /api/auth/{provider}/redirect`, `/callback` | Google (with PKCE) and Apple OAuth sign-in |
 
 ### Field planning & survey evidence

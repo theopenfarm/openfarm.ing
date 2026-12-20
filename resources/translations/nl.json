@@ -1292,10 +1292,16 @@
     "revokeOthersBtn": "Alle andere apparaten uitloggen",
     "revokeOthersConfirm": "Alle andere actieve apparaten van dit account uitloggen? Uw huidige sessie blijft ingelogd.",
     "okFarmSaved": "Bedrijfsprofiel bijgewerkt.",
+    "okEmailVerified": "Uw e-mailadres is bevestigd.",
+    "okVerificationSent": "Er is een nieuwe bevestigingslink onderweg. Kijk in uw inbox en, als hij na een paar minuten nog niet binnen is, in uw spammap.",
     "okSessionsRevoked": "Alle andere actieve apparaatsessies zijn beëindigd.",
     "okErasureReady": "AVG art. 17-controle voltooid: geen actieve wettelijke bewaarplicht blokkeert accountverwijdering.",
     "okErasureHeld": "AVG art. 17-controle: een actieve wettelijke bewaarplicht of spuitregistratie bewaart verplichte gegevens; niet-geblokkeerde persoonsgegevens kunnen worden gewist.",
     "errSessions": "Kon andere apparaatsessies niet uitloggen. Probeer het opnieuw.",
+    "errVerifyLink": "Deze bevestigingslink is verlopen of al gebruikt. Vraag hieronder een nieuwe aan.",
+    "errVerifyLinkSignedOut": "Deze bevestigingslink is verlopen of al gebruikt. Meld u aan om een nieuwe aan te vragen.",
+    "errVerifyWait": "Minder dan een minuut geleden is er al een link verstuurd. Wacht even en probeer het dan opnieuw.",
+    "errVerifySend": "De bevestigingsmail kon nu niet worden verstuurd. Probeer het zo meteen opnieuw.",
     "errErasureUnavailable": "Kon wettelijke bewaarplichten nu niet controleren. Probeer het opnieuw.",
     "errGeneric": "Uw accountverzoek kon niet worden voltooid. Controleer uw invoer en probeer opnieuw.",
     "gdprErasureConfirm": "AVG-artikel 17-verwijderingscontrole voor dit account uitvoeren? Wettelijke bewaarplichten worden gecontroleerd voordat persoonsgegevens worden gewist.",
@@ -1312,7 +1318,10 @@
     "hashChainLabel": "Hashketen",
     "hashChainVerified": "GEVERIFIEERD",
     "hashChainEntries": "vermeldingen",
-    "hashChainCheckRequired": "CONTROLE VEREIST"
+    "hashChainCheckRequired": "CONTROLE VEREIST",
+    "verifyTitle": "Bevestig uw e-mailadres",
+    "verifyBody": "Zolang u de link in onze e-mail niet volgt, kan dit account uw veldbezoeken niet tonen, geen bedrijf accepteren dat met u wordt gedeeld en geen Google- of Apple-aanmelding koppelen.",
+    "verifyResend": "Nieuwe link sturen"
   },
   "dashboard": {
     "eyebrow": "Uw bedrijf",

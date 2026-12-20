@@ -431,6 +431,8 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/auth/two-factor/disable': { post: { summary: 'Verify current TOTP code and disable native 2FA for the signed-in farmer' } },
       '/api/auth/sign-up': { post: { summary: 'Register a farmer account' } },
       '/api/auth/sign-out': { post: { summary: 'Sign out and revoke session cookies/tokens' } },
+      '/api/auth/verify-email/{id}/{token}': { get: { summary: 'Confirm a farmer email address from the single-use link in the sign-up mail' } },
+      '/api/auth/verification-notification': { post: { summary: 'Mail the signed-in farmer a new email confirmation link' } },
       '/api/auth/{provider}/redirect': { get: { summary: 'Start Google or Apple OAuth sign-in' } },
       '/api/auth/{provider}/callback': { get: { summary: 'Complete OAuth callback' }, post: { summary: 'Complete Apple form_post callback' } },
     }
@@ -502,6 +504,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
   ])
 
   const sessionOnlyOps = new Set<string>([
+    'POST /api/auth/verification-notification',
     'GET /api/herding',
     'POST /api/herding/preflight',
     'POST /api/herding/plan',

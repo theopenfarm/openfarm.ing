@@ -292,9 +292,10 @@ route.use(async (req, next) => {
  * The routes defined here are automatically registered. Last but
  * not least, you may also create any other `routes/*.ts` files.
  *
- * Framework routes (auth, dashboard, commerce, CMS, etc.) are loaded
- * automatically from storage/framework/defaults/routes/dashboard.ts.
- * You do NOT need to define them here — only add your own custom routes.
+ * The framework's own auth and dashboard route bundles are not mounted:
+ * `config/dashboard.ts` turns the dashboard feature off. The app's routes are
+ * the ones declared here plus the read-only REST routes the models declare
+ * through their `useApi` trait.
  *
  * @see https://docs.stacksjs.com/routing
  */
@@ -715,8 +716,9 @@ route.post('/security/clock-cert-guard', ClockCertGuardAction).skipCsrf()
  * The farmer's own session.
  *
  * These are the site's forms, not the API: they answer a browser post with a
- * cookie and a redirect. The framework's own token endpoints (`/login`,
- * `/register`, `/auth/*`) stay registered and unchanged for API clients.
+ * cookie and a redirect, and a JSON client with a token. The framework's own
+ * `/login`, `/register` and `/verify-email` routes are not mounted (see the
+ * note at the top of this file), so these are the only auth endpoints.
  *
  * `skipCsrf()` for the same reason the other public forms do: the pages are
  * server-rendered HTML with no token round-trip. Sign-in and sign-up carry no
@@ -730,6 +732,16 @@ route.post('/auth/two-factor/enable', TwoFactorEnableAction).skipCsrf()
 route.post('/auth/two-factor/disable', TwoFactorDisableAction).skipCsrf()
 route.post('/auth/sign-up', 'Actions/Auth/SignUpAction').skipCsrf()
 route.post('/auth/sign-out', 'Actions/Auth/SignOutAction').skipCsrf()
+
+/**
+ * Email verification for password accounts (`config.auth.emailVerification`).
+ *
+ * The link is a GET because a mail client opens it; the single-use token in
+ * the path is its credential. Resending sends mail, so it is a same-origin
+ * POST from the account page, limited per caller.
+ */
+route.get('/auth/verify-email/{id}/{token}', 'Actions/Auth/VerifyEmailAction')
+route.post('/auth/verification-notification', 'Actions/Auth/ResendVerificationAction').skipCsrf()
 
 /**
  * Google and Apple sign-in.

@@ -30,22 +30,27 @@ const acctParams = (() => {
 })()
 const okKey = acctParams.get('ok') ?? ''
 const errKey = acctParams.get('e') ?? ''
-const acctOk = okKey === 'farm_saved'
-  ? '{t:account.okFarmSaved}'
-  : okKey === 'sessions_revoked'
-    ? '{t:account.okSessionsRevoked}'
-    : okKey === 'erasure_ready'
-      ? '{t:account.okErasureReady}'
-      : okKey === 'erasure_held'
-        ? '{t:account.okErasureHeld}'
-        : ''
-const acctErr = errKey === 'sessions'
-  ? '{t:account.errSessions}'
-  : errKey === 'erasure_unavailable'
-    ? '{t:account.errErasureUnavailable}'
-    : errKey
-      ? '{t:account.errGeneric}'
-      : ''
+const acctOkMessages = {
+  farm_saved: '{t:account.okFarmSaved}',
+  email_verified: '{t:account.okEmailVerified}',
+  verification_sent: '{t:account.okVerificationSent}',
+  sessions_revoked: '{t:account.okSessionsRevoked}',
+  erasure_ready: '{t:account.okErasureReady}',
+  erasure_held: '{t:account.okErasureHeld}',
+}
+const acctErrMessages = {
+  sessions: '{t:account.errSessions}',
+  verify_link: '{t:account.errVerifyLink}',
+  verify_wait: '{t:account.errVerifyWait}',
+  verify_send: '{t:account.errVerifySend}',
+  erasure_unavailable: '{t:account.errErasureUnavailable}',
+}
+const acctOk = Object.hasOwn(acctOkMessages, okKey) ? acctOkMessages[okKey] : ''
+const acctErr = Object.hasOwn(acctErrMessages, errKey)
+  ? acctErrMessages[errKey]
+  : errKey
+    ? '{t:account.errGeneric}'
+    : ''
 
 // Everything below is scoped to the signed-in address. A page rendered for a
 // signed-out visitor asks them to sign in rather than 302ing: stx renders the
@@ -95,6 +100,16 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
         @endif
         @if (acctErr)
           <p role="alert" class="mt-4 console-banner console-banner-error">{{ acctErr }}</p>
+        @endif
+
+        @if (!farmer.emailVerified)
+          <section class="mt-6 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" aria-labelledby="verify-email-title">
+            <h2 id="verify-email-title" class="m-0 text-[1.1rem]">{t:account.verifyTitle}</h2>
+            <p class="mt-2 text-[0.95rem] text-[var(--text-2)]">{t:account.verifyBody}</p>
+            <form method="post" action="/api/auth/verification-notification" class="mt-4">
+              <button type="submit" class="btn btn-primary">{t:account.verifyResend}</button>
+            </form>
+          </section>
         @endif
 
         @if (farm)
@@ -236,6 +251,13 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
       <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:auth.eyebrow}</p>
       <h1 class="mt-4 leading-[1.07] text-[2.1rem] sm:text-[2.5rem]">{t:account.signedOutTitle}</h1>
       <p class="mt-5 leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:account.signedOutBody}</p>
+
+      @if (okKey === 'email_verified')
+        <p role="status" class="mt-5 console-banner">{t:account.okEmailVerified}</p>
+      @endif
+      @if (errKey === 'verify_link')
+        <p role="alert" class="mt-5 console-banner console-banner-error">{t:account.errVerifyLinkSignedOut}</p>
+      @endif
 
       <div class="flex flex-wrap gap-3 mt-8">
         <a href="/login" class="btn btn-primary">{t:auth.signIn}</a>

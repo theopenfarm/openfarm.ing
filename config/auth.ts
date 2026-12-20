@@ -97,4 +97,25 @@ export default {
      */
     throttle: env.AUTH_PASSWORD_RESET_THROTTLE || 60,
   },
+
+  /**
+   * Email verification for password accounts.
+   *
+   * A password sign-up proves nothing about the address it names, and three
+   * things on this site lean on that address: the farmer's field-visit history
+   * (`visitsFor`), delegated holding grants (`ownedFarmIds`) and linking a
+   * Google or Apple sign-in onto the account. All three wait for a verified
+   * address, so `register()` mails the link straight away and the account page
+   * offers a resend until it is followed.
+   *
+   * The link is served by `Actions/Auth/VerifyEmailAction` under the API
+   * prefix, and lands on the account page with the outcome in the query.
+   */
+  emailVerification: {
+    /** Minutes a link stays valid: a farmer may only open the mail at night. */
+    expire: 24 * 60,
+    url: '/api/auth/verify-email/{id}/{token}',
+    redirectTo: '/account',
+    sendOnRegister: true,
+  },
 } satisfies AuthConfig
