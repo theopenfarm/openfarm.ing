@@ -254,6 +254,9 @@ describe('the herding simulation uses only deterministic maths', () => {
       const source = readFileSync(join(root, file), 'utf8')
       for (const match of source.matchAll(/from\s+'(\.[^']+)'/g)) {
         const target = normalize(join(dirname(file), match[1]!))
+        // Data such as the translation catalogues holds no code to check.
+        if (/\.json$/.test(target))
+          continue
         entries.push(target.endsWith('.ts') ? target : `${target}.ts`)
       }
       if (file.endsWith('/detmath.ts'))
