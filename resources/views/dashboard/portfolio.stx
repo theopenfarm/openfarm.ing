@@ -26,7 +26,7 @@ const portfolioRows = []
 for (const h of holdings) {
   const [fields, detections, overview] = await Promise.all([
     board.fieldsFor(h.id),
-    board.detectionsFor(h.id),
+    board.detectionTotals(h.id),
     sec.securityOverviewFor(h.id),
   ])
   portfolioRows.push({
@@ -37,7 +37,7 @@ for (const h of holdings) {
     accessVia: h.accessVia,
     hectares: h.hectares || fields.reduce((a, f) => a + Number(f.hectares ?? 0), 0),
     fieldCount: fields.length,
-    openDetections: detections.filter(d => d.status === 'open').length,
+    openDetections: detections.open,
     securityMode: overview.mode,
     openIncidents: overview.metrics.openIncidents,
     sensorsOnline: overview.metrics.sensorsOnline,

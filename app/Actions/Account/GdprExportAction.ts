@@ -2,8 +2,8 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { visitsFor } from '../../Support/account'
 import { buildFarmerGdprExport } from '../../Support/account-gdpr'
-import { detectionsFor, farmsFor, fieldsFor, flightsFor } from '../../Support/dashboard'
-import { movesFor } from '../../Support/herding/moves'
+import { everyDetectionFor, everyFlightFor, farmsFor, fieldsFor } from '../../Support/dashboard'
+import { everyMoveFor } from '../../Support/herding/moves'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -32,11 +32,13 @@ export default new Action({
     const visits = await visitsFor(farmer.email, { verified: farmer.emailVerified })
 
     const holdingBundles = await Promise.all(holdings.map(async (h) => {
+      // An access request covers all of the farmer's data, so these read every
+      // row rather than the newest page the dashboard shows.
       const [fields, flights, detections, herdingMoves, security] = await Promise.all([
         fieldsFor(h.id),
-        flightsFor(h.id),
-        detectionsFor(h.id),
-        movesFor([h.id]),
+        everyFlightFor(h.id),
+        everyDetectionFor(h.id),
+        everyMoveFor([h.id]),
         securityOverviewFor(h.id),
       ])
       return { holding: h, fields, flights, detections, herdingMoves, security }

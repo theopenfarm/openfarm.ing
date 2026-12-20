@@ -1408,7 +1408,26 @@ function moveRoute(raw: unknown): MoveRoute | null {
   }
 }
 
-export async function movesFor(farmScope: FarmScope, now = new Date(), limit = 200): Promise<Record<string, unknown>[]> {
+const EXPORT_PAGE = 500
+
+/** Every move on the holding, newest first, read a page at a time: for exports, which must be complete. */
+export async function everyMoveFor(farmScope: FarmScope, now = new Date()): Promise<Record<string, unknown>[]> {
+  const rows: Record<string, unknown>[] = []
+  let beforeId: number | undefined
+  for (;;) {
+    const page = await movesFor(farmScope, now, EXPORT_PAGE, beforeId)
+    rows.push(...page)
+    if (page.length < EXPORT_PAGE)
+      return rows
+    beforeId = Number(page[page.length - 1]!.id)
+  }
+}
+
+/**
+ * The holding's moves, newest first and bounded; `beforeId` reads the page
+ * after one that ended at that id.
+ */
+export async function movesFor(farmScope: FarmScope, now = new Date(), limit = 200, beforeId?: number): Promise<Record<string, unknown>[]> {
   const farmIds = normaliseFarmIds(farmScope)
   if (farmIds.length === 0)
     return []
@@ -1416,7 +1435,10 @@ export async function movesFor(farmScope: FarmScope, now = new Date(), limit = 2
   await expireStaleMoves(farmIds, now)
 
   const cappedLimit = Math.min(10_000, Math.max(1, Math.floor(Number(limit) || 200)))
-  const moves = await HerdMove.whereIn('farm_id', farmIds).orderByDesc('id').limit(cappedLimit).get() as any[]
+  let query = HerdMove.whereIn('farm_id', farmIds)
+  if (beforeId !== undefined)
+    query = query.where('id', '<', beforeId)
+  const moves = await query.orderByDesc('id').limit(cappedLimit).get() as any[]
   if (moves.length === 0)
     return []
 

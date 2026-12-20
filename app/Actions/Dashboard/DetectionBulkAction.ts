@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { coordinates, detectionIds, detectionStatus, updateDetections } from '../../Support/detection-workflow'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
-import { detectionsFor, farmIdsFor } from '../../Support/dashboard'
+import { everyDetectionFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { toSafeCsv } from '../../Support/interoperability'
@@ -91,7 +91,7 @@ export const DetectionExportAction = new Action({
     if (!selectedFarmId)
       return Response.json({ ok: false, message: 'No holding found.' }, { status: 403, headers: PRIVATE_JSON })
 
-    const rows = await detectionsFor(selectedFarmId, 10_000)
+    const rows = await everyDetectionFor(selectedFarmId)
     const format = String(request.get('format') ?? 'csv').toLowerCase()
 
     if (format === 'geojson') {

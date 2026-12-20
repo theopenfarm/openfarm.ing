@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { movesFor } from '../../Support/herding/moves'
+import { everyMoveFor } from '../../Support/herding/moves'
 import { sanitizeCsvCell } from '../../Support/interoperability'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -38,8 +38,8 @@ export default new Action({
     if (!farm)
       return Response.json({ success: false, message: 'No holding found for this account.' }, { status: 403, headers: PRIVATE_HEADERS })
 
-    // Export full history up to 10,000 rows for regulator TierSchG archive compliance.
-    const all = await movesFor(farm.id, new Date(), 10_000)
+    // The archive a TierSchG inspection reads is the whole history.
+    const all = await everyMoveFor(farm.id, new Date())
     const history = all.filter(move => !['planned', 'authorised', 'flying'].includes(String(move.status ?? '')))
     const format = String(request.get('format') ?? 'csv').trim().toLowerCase()
 

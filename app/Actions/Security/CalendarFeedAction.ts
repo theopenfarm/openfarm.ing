@@ -37,7 +37,7 @@ export default new Action({
       return Response.json({ ok: false, message: 'No holding found.' }, { status: 403, headers: PRIVATE_ICS })
 
     const [flights, sec] = await Promise.all([
-      flightsFor(farm.id),
+      flightsFor(farm.id, undefined, null, { status: 'scheduled' }),
       securityOverviewFor(farm.id),
     ])
 

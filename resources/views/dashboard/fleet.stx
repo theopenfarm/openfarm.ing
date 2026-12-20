@@ -146,13 +146,13 @@ const fleetErr = reqUrl.includes('e=ticket')
 
 const billing = farmer
   ? await Promise.all(holdings.map(async (h) => {
-      const flights = await board.flightsFor(h.id)
-      const completed = flights.filter(f => f.status === 'complete')
-      const billableHectares = Math.round(completed.reduce((sum, f) => sum + Number(f.hectares ?? 0), 0) * 10) / 10
+      // Billed on every completed flight, not the newest page of them.
+      const totals = await board.flightTotals(h.id)
+      const billableHectares = Math.round(totals.completedHectares * 10) / 10
       return {
         farmId: h.id,
         farmName: h.name,
-        flightsCompleted: completed.length,
+        flightsCompleted: totals.completed,
         billableHectares,
         rateEurPerHa: 18,
         totalEur: Math.round(billableHectares * 18),

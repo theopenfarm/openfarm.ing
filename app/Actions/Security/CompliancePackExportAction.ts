@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { holdingReport } from '../../Support/agronomy/holding-report'
 import { dashboardFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { movesFor } from '../../Support/herding/moves'
+import { everyMoveFor } from '../../Support/herding/moves'
 import { securityOverviewFor } from '../../Support/security/incidents'
 import { measuredCertificate } from '../../Support/security/measured-readiness'
 import { canonicalJson, sha256Hex } from '../../Support/security/privacy'
@@ -36,7 +36,7 @@ export default new Action({
     const [board, overview, herdingMoves] = await Promise.all([
       dashboardFor(Number(farmer.id), selectedFarmId),
       securityOverviewFor(selectedFarmId),
-      movesFor([selectedFarmId]),
+      everyMoveFor([selectedFarmId]),
     ])
 
     const report = await holdingReport(selectedFarmId, board.farm!.name).catch(() => null)

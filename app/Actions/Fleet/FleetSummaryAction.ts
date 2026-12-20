@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import Drone from '../../Models/Drone'
-import { farmsFor, flightsFor } from '../../Support/dashboard'
+import { farmsFor, flightTotals } from '../../Support/dashboard'
 import type { ContractorBillingRow, FleetAssetRecord, FleetBookingSlot } from '../../Support/fleet/maintenance'
 import { buildContractorBillingCsv, detectFleetConflicts, evaluateAssetAirworthiness } from '../../Support/fleet/maintenance'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -66,14 +66,14 @@ export const FleetSummaryAction = new Action({
       holdings = await farmsFor(Number(farmer.id))
     }
     const billing: ContractorBillingRow[] = await Promise.all(holdings.map(async (h) => {
-      const flights = await flightsFor(h.id)
-      const completed = flights.filter(f => f.status === 'complete')
-      const billableHectares = Math.round(completed.reduce((sum, f) => sum + Number(f.hectares ?? 0), 0) * 10) / 10
+      // Billed on every completed flight, not the newest page of them.
+      const totals = await flightTotals(h.id)
+      const billableHectares = Math.round(totals.completedHectares * 10) / 10
       const rateEurPerHa = 18
       return {
         farmId: h.id,
         farmName: h.name,
-        flightsCompleted: completed.length,
+        flightsCompleted: totals.completed,
         billableHectares,
         rateEurPerHa,
         totalEur: Math.round(billableHectares * rateEurPerHa),

@@ -1,6 +1,6 @@
 import { passSummary, periodFor } from './agronomy/holding-report'
 import { coordinates } from './detection-workflow'
-import { db } from '@stacksjs/database'
+import { db, sql } from '@stacksjs/database'
 import Farm from '../Models/Farm'
 import Field from '../Models/Field'
 import Mission from '../Models/Mission'
@@ -46,6 +46,38 @@ export interface Dashboard {
 const MAX_FLIGHTS_LIST = 200
 const MAX_DETECTIONS_LIST = 250
 const SQLITE_IN_CHUNK = 400
+/** Rows per query when a reader needs every row, such as a data export. */
+const EXPORT_PAGE = 500
+
+/** A detection in one of these states needs no more work. */
+export const RESOLVED_DETECTION_STATES = ['treated', 'dismissed']
+
+export interface DashboardFlightRow { id: number, field: string, purpose: string, status: string, flownOn: string, hectares: number, detections: number }
+export interface DashboardDetectionRow { id: number, fieldId: number, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string }
+
+export interface FlightListOptions {
+  /** `scheduled` for flights still to fly, `flown` for every other state. */
+  status?: 'scheduled' | 'flown'
+  /** Only flights older than this id: the next page after a page ending at it. */
+  beforeId?: number
+}
+
+export interface DetectionListOptions {
+  /** `open` for detections that still need work, `resolved` for treated or dismissed ones. */
+  state?: 'open' | 'resolved'
+  /** Only detections older than this id: the next page after a page ending at it. */
+  beforeId?: number
+  /** High severity first, then newest; page with `offset` rather than `beforeId`. */
+  worstFirst?: boolean
+  offset?: number
+}
+
+/** A team member's field scope, or null for the whole holding. */
+function fieldScope(allowedFieldIds?: number[] | null): number[] | null {
+  return Array.isArray(allowedFieldIds) && allowedFieldIds.length > 0
+    ? allowedFieldIds.filter(id => Number.isSafeInteger(id) && id > 0)
+    : null
+}
 
 /** ISO day, the one date format every locale on this site reads the same way. */
 function round(value: number): number {
@@ -115,6 +147,29 @@ export function requestedFarmIdFromUrl(rawUrl: string | undefined): number | nul
   catch {
     return null
   }
+}
+
+/** A positive whole number from the page's query string, or undefined. */
+function positiveParam(rawUrl: string | undefined, name: string): number | undefined {
+  if (!rawUrl)
+    return undefined
+  try {
+    const value = Number(new URL(rawUrl, 'https://openfarm.ing').searchParams.get(name) ?? '')
+    return Number.isSafeInteger(value) && value > 0 ? value : undefined
+  }
+  catch {
+    return undefined
+  }
+}
+
+/** `?before=` on a paged list: show the rows older than this id. */
+export function beforeIdFromUrl(rawUrl: string | undefined, name = 'before'): number | undefined {
+  return positiveParam(rawUrl, name)
+}
+
+/** `?page=` on a list paged by position, counted from 1. */
+export function pageFromUrl(rawUrl: string | undefined, name = 'page'): number {
+  return positiveParam(rawUrl, name) ?? 1
 }
 
 export async function farmFor(userId: number, requestedFarmId?: number | null): Promise<{ id: number, name: string } | null> {
@@ -374,15 +429,23 @@ export async function flightsFor(
   farmId: number,
   limit = MAX_FLIGHTS_LIST,
   allowedFieldIds?: number[] | null,
-): Promise<{ id: number, field: string, purpose: string, status: string, flownOn: string, hectares: number, detections: number }[]> {
-  const scopeIds = Array.isArray(allowedFieldIds) && allowedFieldIds.length > 0
-    ? allowedFieldIds.filter(id => Number.isSafeInteger(id) && id > 0)
-    : null
+  options: FlightListOptions = {},
+): Promise<DashboardFlightRow[]> {
+  const scopeIds = fieldScope(allowedFieldIds)
   const rows = await safely(
-    () => (scopeIds
-      ? Mission.where('farm_id', farmId).whereIn('field_id', scopeIds).orderByDesc('id').limit(limit).get()
-      : Mission.where('farm_id', farmId).orderByDesc('id').limit(limit).get()),
-    [],
+    () => {
+      let query = db.selectFrom('missions').selectAll().where('farm_id', '=', farmId)
+      if (scopeIds)
+        query = query.where('field_id', 'in', scopeIds)
+      if (options.status === 'scheduled')
+        query = query.where('status', '=', 'scheduled')
+      else if (options.status === 'flown')
+        query = query.where('status', '!=', 'scheduled')
+      if (options.beforeId !== undefined)
+        query = query.where('id', '<', options.beforeId)
+      return query.orderBy('id', 'desc').limit(limit).execute()
+    },
+    [] as Record<string, unknown>[],
   )
   const fields = await safely(
     () => (scopeIds
@@ -421,6 +484,97 @@ export async function flightsFor(
   }))
 }
 
+/** Counts over every flight on the holding, not the page a list shows. */
+export interface FlightTotals {
+  scheduled: number
+  flown: number
+  completed: number
+  /** Hectares covered by completed flights, the figure billing is based on. */
+  completedHectares: number
+  /** Hectares and detections over every flight that has left the schedule. */
+  flownHectares: number
+  flownDetections: number
+}
+
+export async function flightTotals(farmId: number, allowedFieldIds?: number[] | null): Promise<FlightTotals> {
+  const scopeIds = fieldScope(allowedFieldIds)
+  const rows = await safely(
+    () => db.unsafe<Record<string, unknown>>(
+      `SELECT
+        COALESCE(SUM(CASE WHEN status = 'scheduled' THEN 1 ELSE 0 END), 0) AS scheduled,
+        COALESCE(SUM(CASE WHEN status = 'scheduled' THEN 0 ELSE 1 END), 0) AS flown,
+        COALESCE(SUM(CASE WHEN status = 'complete' THEN 1 ELSE 0 END), 0) AS completed,
+        COALESCE(SUM(CASE WHEN status = 'complete' THEN hectares_covered ELSE 0 END), 0) AS completed_hectares,
+        COALESCE(SUM(CASE WHEN status = 'scheduled' THEN 0 ELSE hectares_covered END), 0) AS flown_hectares,
+        COALESCE(SUM(CASE WHEN status = 'scheduled' THEN 0 ELSE (SELECT COUNT(*) FROM detections WHERE detections.mission_id = missions.id) END), 0) AS flown_detections
+      FROM missions WHERE farm_id = ?${scopeIds ? ` AND field_id IN (${scopeIds.map(() => '?').join(', ')})` : ''}`,
+      [farmId, ...(scopeIds ?? [])],
+    ),
+    [] as Record<string, unknown>[],
+  )
+  const row = rows[0] ?? {}
+  return {
+    scheduled: Number(row.scheduled ?? 0),
+    flown: Number(row.flown ?? 0),
+    completed: Number(row.completed ?? 0),
+    completedHectares: round(Number(row.completed_hectares ?? 0)),
+    flownHectares: round(Number(row.flown_hectares ?? 0)),
+    flownDetections: Number(row.flown_detections ?? 0),
+  }
+}
+
+/** Every flight on the holding, newest first, read a page at a time: for exports, which must be complete. */
+export async function everyFlightFor(farmId: number): Promise<DashboardFlightRow[]> {
+  const rows: DashboardFlightRow[] = []
+  let beforeId: number | undefined
+  for (;;) {
+    const page = await flightsFor(farmId, EXPORT_PAGE, null, { beforeId })
+    rows.push(...page)
+    if (page.length < EXPORT_PAGE)
+      return rows
+    beforeId = page[page.length - 1]!.id
+  }
+}
+
+/** Counts over every detection on the holding, not the page a list shows. */
+export interface DetectionTotals {
+  open: number
+  resolved: number
+  highOpen: number
+}
+
+export async function detectionTotals(farmId: number, allowedFieldIds?: number[] | null): Promise<DetectionTotals> {
+  const scopeIds = fieldScope(allowedFieldIds)
+  const resolved = RESOLVED_DETECTION_STATES.map(() => '?').join(', ')
+  const rows = await safely(
+    () => db.unsafe<Record<string, unknown>>(
+      `SELECT
+        COALESCE(SUM(CASE WHEN detections.status IN (${resolved}) THEN 0 ELSE 1 END), 0) AS open,
+        COALESCE(SUM(CASE WHEN detections.status IN (${resolved}) THEN 1 ELSE 0 END), 0) AS resolved,
+        COALESCE(SUM(CASE WHEN detections.status NOT IN (${resolved}) AND detections.severity = 'high' THEN 1 ELSE 0 END), 0) AS high_open
+      FROM detections INNER JOIN missions ON missions.id = detections.mission_id
+      WHERE missions.farm_id = ?${scopeIds ? ` AND detections.field_id IN (${scopeIds.map(() => '?').join(', ')})` : ''}`,
+      [...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, ...RESOLVED_DETECTION_STATES, farmId, ...(scopeIds ?? [])],
+    ),
+    [] as Record<string, unknown>[],
+  )
+  const row = rows[0] ?? {}
+  return { open: Number(row.open ?? 0), resolved: Number(row.resolved ?? 0), highOpen: Number(row.high_open ?? 0) }
+}
+
+/** Every detection on the holding, newest first, read a page at a time: for exports, which must be complete. */
+export async function everyDetectionFor(farmId: number): Promise<DashboardDetectionRow[]> {
+  const rows: DashboardDetectionRow[] = []
+  let beforeId: number | undefined
+  for (;;) {
+    const page = await detectionsFor(farmId, EXPORT_PAGE, null, { beforeId })
+    rows.push(...page)
+    if (page.length < EXPORT_PAGE)
+      return rows
+    beforeId = page[page.length - 1]!.id
+  }
+}
+
 /**
  * Recent findings across the holding's flights, newest first and bounded.
  */
@@ -428,10 +582,9 @@ export async function detectionsFor(
   farmId: number,
   limit = MAX_DETECTIONS_LIST,
   allowedFieldIds?: number[] | null,
-): Promise<{ id: number, fieldId: number, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string }[]> {
-  const scopeIds = Array.isArray(allowedFieldIds) && allowedFieldIds.length > 0
-    ? allowedFieldIds.filter(id => Number.isSafeInteger(id) && id > 0)
-    : null
+  options: DetectionListOptions = {},
+): Promise<DashboardDetectionRow[]> {
+  const scopeIds = fieldScope(allowedFieldIds)
   const fields = await safely(
     () => (scopeIds
       ? Field.where('farm_id', farmId).whereIn('id', scopeIds).get()
@@ -458,9 +611,20 @@ export async function detectionsFor(
         .where('missions.farm_id', '=', farmId)
       if (scopeIds)
         query = query.where('detections.field_id', 'in', scopeIds)
+      if (options.state === 'open')
+        query = query.where('detections.status', 'not in', RESOLVED_DETECTION_STATES)
+      else if (options.state === 'resolved')
+        query = query.where('detections.status', 'in', RESOLVED_DETECTION_STATES)
+      if (options.beforeId !== undefined)
+        query = query.where('detections.id', '<', options.beforeId)
+      // The work queue puts the worst first, so the patch that needed spraying
+      // yesterday is not buried under newer, milder ones.
+      if (options.worstFirst)
+        query = query.orderByRaw(sql.raw(`CASE detections.severity WHEN 'high' THEN 0 WHEN 'medium' THEN 1 WHEN 'low' THEN 2 ELSE 3 END`))
       return query
         .orderBy('detections.id', 'desc')
         .limit(limit)
+        .offset(Math.max(0, Math.floor(options.offset ?? 0)))
         .execute()
     },
     [] as Record<string, unknown>[],
