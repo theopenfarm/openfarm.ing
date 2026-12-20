@@ -1,10 +1,12 @@
 import { db } from '@stacksjs/database'
 import { fieldSchedule, NON_SCHEDULED_CAPABILITIES } from './flight-cadence'
-import { log } from '@stacksjs/logging'
 import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
 import Mission from '../Models/Mission'
 import { features } from './content/features'
+import { queryFallback } from './query-fallback'
+
+const safely = queryFallback('capabilities')
 
 /**
  * The bridge between what the site sells and what a farmer can switch on.
@@ -118,25 +120,6 @@ export function capabilityCadence(raw: unknown, intent: CapabilityIntent, existi
     return kept
   const days = omitted ? Number.NaN : Number(raw)
   return Number.isFinite(days) ? Math.min(180, Math.max(3, Math.round(days))) : 14
-}
-
-function day(value: unknown): string {
-  if (!value)
-    return ''
-
-  const date = new Date(String(value))
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
-}
-
-async function safely<T, F>(run: () => T, fallback: F): Promise<Awaited<T> | F> {
-  try {
-    return await run()
-  }
-  catch (error) {
-    // One unmigrated table must not take the whole page down.
-    log.warn(`[capabilities] query fallback: ${error instanceof Error ? error.message : String(error)}`)
-    return fallback
-  }
 }
 
 /**

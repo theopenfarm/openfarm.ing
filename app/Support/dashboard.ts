@@ -1,13 +1,15 @@
 import { passSummary, periodFor } from './agronomy/holding-report'
 import { coordinates } from './detection-workflow'
 import { db } from '@stacksjs/database'
-import { log } from '@stacksjs/logging'
 import Detection from '../Models/Detection'
 import Farm from '../Models/Farm'
 import Field from '../Models/Field'
 import Mission from '../Models/Mission'
 import TreatmentMap from '../Models/TreatmentMap'
 import { FARM_ROLE_PERMISSIONS, hasFarmPermission, listDelegatedGrantsForEmail } from './team/access'
+import { isoDay, queryFallback } from './query-fallback'
+
+const safely = queryFallback('dashboard')
 
 /**
  * The farmer's own holdings, as the dashboard shows them.
@@ -48,26 +50,8 @@ const MAX_DETECTIONS_LIST = 250
 const SQLITE_IN_CHUNK = 400
 
 /** ISO day, the one date format every locale on this site reads the same way. */
-function day(value: unknown): string {
-  if (!value)
-    return ''
-
-  const date = new Date(String(value))
-  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10)
-}
-
 function round(value: number): number {
   return Math.round(value * 100) / 100
-}
-
-async function safely<T, F>(run: () => T, fallback: F): Promise<Awaited<T> | F> {
-  try {
-    return await run()
-  }
-  catch (error) {
-    log.warn(`[dashboard] query fallback: ${error instanceof Error ? error.message : String(error)}`)
-    return fallback
-  }
 }
 
 function chunkIds(ids: number[], size = SQLITE_IN_CHUNK): number[][] {
@@ -433,7 +417,7 @@ export async function flightsFor(
     field: names.get(Number(row.field_id)) ?? '',
     purpose: String(row.purpose ?? ''),
     status: String(row.status ?? ''),
-    flownOn: day(row.flown_at),
+    flownOn: isoDay(row.flown_at),
     hectares: Number(row.hectares_covered ?? 0),
     detections: found.get(Number(row.id)) ?? 0,
   }))
@@ -493,7 +477,7 @@ export async function detectionsFor(
     severity: String(row.severity ?? ''),
     status: String(row.status ?? ''),
     field: names.get(Number(row.field_id)) ?? '',
-    foundOn: day(row.flown_at),
+    foundOn: isoDay(row.flown_at),
   }))
 }
 
@@ -673,7 +657,7 @@ export async function dashboardFor(
     const fieldId = Number(mission.field_id)
     if (scopeSet && !scopeSet.has(fieldId))
       continue
-    const flown = day(mission.last_flown ?? mission.flown_at)
+    const flown = isoDay(mission.last_flown ?? mission.flown_at)
     if (!flown)
       continue
     const prev = lastFlownByField.get(fieldId) ?? ''
@@ -700,7 +684,7 @@ export async function dashboardFor(
 
   const flights: DashboardFlight[] = recentMissions.map(row => ({
     field: fieldNames.get(Number(row.field_id)) ?? '',
-    flownOn: day(row.flown_at),
+    flownOn: isoDay(row.flown_at),
     status: String(row.status ?? ''),
     detections: detectionsByMission.get(Number(row.id)) ?? 0,
     hectares: Number(row.hectares_covered ?? 0),

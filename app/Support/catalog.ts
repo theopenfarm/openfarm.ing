@@ -11,6 +11,10 @@ import UseCase from '../Models/UseCase'
 import { DEMO_FIELD } from './content/demo-field'
 import { featureCategories, features as authoredFeatures } from './content/features'
 import { useCaseSegments, useCases as authoredUseCases } from './content/use-cases'
+import { queryFallback } from './query-fallback'
+
+/** Run an ORM query, falling back when the table is missing or unmigrated. */
+const query = queryFallback('catalog')
 
 /**
  * The read layer the marketing views and the API actions share.
@@ -201,17 +205,6 @@ function parseJson<T>(value: unknown, fallback: T): T {
     return JSON.parse(value) as T
   }
   catch {
-    return fallback
-  }
-}
-
-/** Run an ORM query, falling back when the table is missing or unmigrated. */
-async function query<T, F>(run: () => T, fallback: F): Promise<Awaited<T> | F> {
-  try {
-    return await run()
-  }
-  catch (error) {
-    log.warn(`[catalog] query fallback: ${error instanceof Error ? error.message : String(error)}`)
     return fallback
   }
 }

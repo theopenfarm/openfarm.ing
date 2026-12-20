@@ -28,18 +28,11 @@ import {
   SECURITY_GENESIS_HASH,
   sha256Hex,
 } from './privacy'
+import { queryFallback } from '../query-fallback'
+
+const safely = queryFallback('security')
 
 const MAX_INCIDENTS = 120
-
-async function safely<T, F>(run: () => T, fallback: F): Promise<Awaited<T> | F> {
-  try {
-    return await run()
-  }
-  catch (error) {
-    log.warn(`[security] query fallback: ${error instanceof Error ? error.message : String(error)}`)
-    return fallback
-  }
-}
 
 function safeJsonArray<T = Record<string, unknown>>(raw: unknown): T[] {
   if (!raw)
