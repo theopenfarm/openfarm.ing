@@ -55,10 +55,7 @@ export const HealthReadyAction = new Action({
     }
 
     try {
-      if (typeof (db as any).unsafe === 'function')
-        await (db as any).unsafe('SELECT 1 AS ok').execute()
-      else if (typeof (db as any).selectFrom === 'function')
-        await (db as any).selectFrom('farms').select(['id']).limit(1).execute()
+      await db.unsafe('SELECT 1 AS ok')
       checks.push({ name: 'primary_database', status: 'ok', critical: true })
     }
     catch {

@@ -1,11 +1,9 @@
 import { passSummary, periodFor } from './agronomy/holding-report'
 import { coordinates } from './detection-workflow'
 import { db } from '@stacksjs/database'
-import Detection from '../Models/Detection'
 import Farm from '../Models/Farm'
 import Field from '../Models/Field'
 import Mission from '../Models/Mission'
-import TreatmentMap from '../Models/TreatmentMap'
 import { FARM_ROLE_PERMISSIONS, hasFarmPermission, listDelegatedGrantsForEmail } from './team/access'
 import { isoDay, queryFallback } from './query-fallback'
 
@@ -388,27 +386,16 @@ export async function flightsFor(
 
   for (const chunk of chunkIds(missionIds)) {
     const counts = await safely(
-      async () => {
-        if (typeof (db as any).unsafe === 'function') {
-          const placeholders = chunk.map(() => '?').join(', ')
-          const res = await (db as any).unsafe(
-            `SELECT mission_id, COUNT(*) AS total FROM detections WHERE mission_id IN (${placeholders}) GROUP BY mission_id`,
-            chunk,
-          ).execute()
-          return Array.isArray(res) ? res : (res?.rows ?? [])
-        }
-        return await db.selectFrom('detections')
-          .select(['mission_id'])
-          .where('mission_id', 'in', chunk)
-          .execute()
-      },
-      [] as { mission_id?: unknown, total?: unknown }[],
+      () => db.unsafe<{ mission_id: unknown, total: unknown }>(
+        `SELECT mission_id, COUNT(*) AS total FROM detections WHERE mission_id IN (${chunk.map(() => '?').join(', ')}) GROUP BY mission_id`,
+        chunk,
+      ),
+      [] as { mission_id: unknown, total: unknown }[],
     )
     for (const row of counts) {
-      const id = Number(row.mission_id)
-      const inc = row.total !== undefined ? Number(row.total) : 1
-      if (Number.isFinite(inc) && inc > 0)
-        found.set(id, (found.get(id) ?? 0) + inc)
+      const total = Number(row.total)
+      if (Number.isFinite(total) && total > 0)
+        found.set(Number(row.mission_id), total)
     }
   }
 
@@ -557,60 +544,38 @@ export async function dashboardFor(
   const completedSummary = flightsScope !== null && flightsScope.length === 0
     ? []
     : await safely(
-        async () => {
-          if (typeof (db as any).unsafe === 'function') {
-            const res = await (db as any).unsafe(
-              `SELECT field_id, MAX(flown_at) AS last_flown
-               FROM missions
-               WHERE farm_id = ? AND status = 'complete'
-               GROUP BY field_id`,
-              [farmId],
-            ).execute()
-            return Array.isArray(res) ? res : (res?.rows ?? [])
-          }
-          return await db.selectFrom('missions')
-            .select(['field_id', 'flown_at'])
-            .where('farm_id', '=', farmId)
-            .where('status', '=', 'complete')
-            .orderBy('flown_at', 'desc')
-            .execute()
-        },
-        [] as { field_id?: unknown, last_flown?: unknown, flown_at?: unknown }[],
+        () => db.unsafe<{ field_id: unknown, last_flown: unknown }>(
+          `SELECT field_id, MAX(flown_at) AS last_flown
+           FROM missions
+           WHERE farm_id = ? AND status = 'complete'
+           GROUP BY field_id`,
+          [farmId],
+        ),
+        [] as { field_id: unknown, last_flown: unknown }[],
       )
 
   // Aggregate detection counts in SQL (`GROUP BY`) instead of loading every detection row into JS memory.
   const detectionSummary = detectionsScope !== null && detectionsScope.length === 0
     ? []
     : await safely(
-    async () => {
-      if (typeof (db as any).unsafe === 'function') {
-        const res = await (db as any).unsafe(
-          `SELECT detections.field_id AS field_id, detections.mission_id AS mission_id, COUNT(*) AS total
-           FROM detections
-           INNER JOIN missions ON missions.id = detections.mission_id
-           WHERE missions.farm_id = ?
-           GROUP BY detections.field_id, detections.mission_id`,
-          [farmId],
-        ).execute()
-        return Array.isArray(res) ? res : (res?.rows ?? [])
-      }
-      return await db.selectFrom('detections')
-        .innerJoin('missions', 'missions.id', '=', 'detections.mission_id')
-        .select(['detections.field_id as field_id', 'detections.mission_id as mission_id'])
-        .where('missions.farm_id', '=', farmId)
-        .execute()
-    },
-    [] as { field_id?: unknown, mission_id?: unknown, total?: unknown }[],
+    () => db.unsafe<{ field_id: unknown, mission_id: unknown, total: unknown }>(
+      `SELECT detections.field_id AS field_id, detections.mission_id AS mission_id, COUNT(*) AS total
+       FROM detections
+       INNER JOIN missions ON missions.id = detections.mission_id
+       WHERE missions.farm_id = ?
+       GROUP BY detections.field_id, detections.mission_id`,
+      [farmId],
+    ),
+    [] as { field_id: unknown, mission_id: unknown, total: unknown }[],
   )
 
   const period = periodFor(new Date())
   const mapSummary = await safely(async () => {
-    const result = await (db as any).unsafe(`SELECT t.field_id, t.status, t.treated_hectares, a.evidence
+    const rows = await db.unsafe<{ field_id: unknown, status: unknown, treated_hectares: unknown, evidence: unknown }>(`SELECT t.field_id, t.status, t.treated_hectares, a.evidence
       FROM treatment_maps t JOIN missions m ON m.id = t.mission_id AND m.field_id = t.field_id
       LEFT JOIN confirmed_applications a ON a.treatment_map_id = t.id AND a.farm_id = m.farm_id AND a.field_id = m.field_id
       WHERE m.farm_id = ? AND ((t.status = 'ready' AND a.id IS NULL)
-      OR (a.applied_at >= ? AND a.applied_at <= ?))`, [farmId, period.from, period.until]).execute()
-    const rows = Array.isArray(result) ? result : result.rows
+      OR (a.applied_at >= ? AND a.applied_at <= ?))`, [farmId, period.from, period.until])
     const passes = []
     let prescribed = 0
     for (const row of rows) {
@@ -642,7 +607,7 @@ export async function dashboardFor(
     if (scopeSet && !scopeSet.has(fieldId))
       continue
     const missionId = Number(row.mission_id)
-    const inc = row.total !== undefined ? Number(row.total) : 1
+    const inc = Number(row.total)
     if (!Number.isFinite(inc) || inc <= 0)
       continue
     totalDetectionsCount += inc
@@ -657,7 +622,7 @@ export async function dashboardFor(
     const fieldId = Number(mission.field_id)
     if (scopeSet && !scopeSet.has(fieldId))
       continue
-    const flown = isoDay(mission.last_flown ?? mission.flown_at)
+    const flown = isoDay(mission.last_flown)
     if (!flown)
       continue
     const prev = lastFlownByField.get(fieldId) ?? ''
@@ -689,10 +654,6 @@ export async function dashboardFor(
     detections: detectionsByMission.get(Number(row.id)) ?? 0,
     hectares: Number(row.hectares_covered ?? 0),
   }))
-
-  // Keep Detection & TreatmentMap imports used by ORM metadata registration if needed
-  void Detection
-  void TreatmentMap
 
   return {
     farm: {

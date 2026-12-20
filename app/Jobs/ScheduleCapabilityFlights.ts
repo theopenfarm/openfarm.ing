@@ -7,7 +7,6 @@ import { Every } from '@stacksjs/types'
 import Farm from '../Models/Farm'
 import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
-import Mission from '../Models/Mission'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
 
@@ -56,21 +55,13 @@ export default new Job({
       for (let i = 0; i < liveIdList.length; i += 500) {
         const chunk = liveIdList.slice(i, i + 500)
         // Aggregate latest flown_at per (farm_id, field_id, purpose, status) in SQL instead of loading unbounded history.
-        let rows: any[] = []
-        if (typeof (db as any).unsafe === 'function') {
-          const placeholders = chunk.map(() => '?').join(', ')
-          const res = await (db as any).unsafe(
-            `SELECT farm_id, field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, MAX(updated_at) AS updated_at
-             FROM missions
-             WHERE farm_id IN (${placeholders}) AND status IN ('scheduled', 'flying', 'processing', 'complete', 'cancelled')
-             GROUP BY farm_id, field_id, purpose, status`,
-            chunk,
-          ).execute()
-          rows = Array.isArray(res) ? res : (res?.rows ?? [])
-        }
-        else {
-          rows = await Mission.whereIn('farm_id', chunk).whereIn('status', ['scheduled', 'flying', 'processing', 'complete', 'cancelled']).get() as any[]
-        }
+        const rows: any[] = await db.unsafe(
+          `SELECT farm_id, field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, MAX(updated_at) AS updated_at
+           FROM missions
+           WHERE farm_id IN (${chunk.map(() => '?').join(', ')}) AND status IN ('scheduled', 'flying', 'processing', 'complete', 'cancelled')
+           GROUP BY farm_id, field_id, purpose, status`,
+          chunk,
+        )
         for (const flight of rows) {
           const fid = Number(flight.farm_id)
           const bucket = plannedByFarm.get(fid)

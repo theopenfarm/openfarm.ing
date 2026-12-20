@@ -2,7 +2,6 @@ import { db } from '@stacksjs/database'
 import { fieldSchedule, NON_SCHEDULED_CAPABILITIES } from './flight-cadence'
 import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
-import Mission from '../Models/Mission'
 import { features } from './content/features'
 import { queryFallback } from './query-fallback'
 
@@ -132,19 +131,13 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
   const [rows, fields, flights] = await Promise.all([
     safely(() => FarmCapability.where('farm_id', farmId).get(), []),
     safely(() => Field.where('farm_id', farmId).get(), []),
-    safely(async () => {
-      if (typeof (db as any).unsafe === 'function') {
-        const res = await (db as any).unsafe(
-          `SELECT field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, MAX(updated_at) AS updated_at, COUNT(*) AS total
-           FROM missions
-           WHERE farm_id = ?
-           GROUP BY field_id, purpose, status`,
-          [farmId],
-        ).execute()
-        return Array.isArray(res) ? res : (res?.rows ?? [])
-      }
-      return await Mission.where('farm_id', farmId).get()
-    }, [] as any[]),
+    safely(() => db.unsafe(
+      `SELECT field_id, purpose, status, MAX(flown_at) AS flown_at, MAX(created_at) AS created_at, MAX(updated_at) AS updated_at, COUNT(*) AS total
+       FROM missions
+       WHERE farm_id = ?
+       GROUP BY field_id, purpose, status`,
+      [farmId],
+    ), [] as Record<string, unknown>[]),
   ])
 
   const fieldNames = new Map<number, string>()

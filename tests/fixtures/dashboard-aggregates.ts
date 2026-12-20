@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict'
+import { Database } from 'bun:sqlite'
+import { database } from '@stacksjs/config'
+import { managedCapabilities } from '../../app/Support/capabilities'
+import { dashboardFor, flightsFor } from '../../app/Support/dashboard'
+
+const privateDatabase = process.env.DB_DATABASE_PATH
+assert(privateDatabase, 'Private database path is required')
+assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
+
+// A holding with two fields and a known flight and finding history, next to a
+// neighbour whose rows must never be counted.
+const seed = new Database(privateDatabase, { readwrite: true })
+seed.exec(`
+  INSERT INTO users(id, name, email, password) VALUES (1, 'Owner', 'owner@farm.test', 'x'), (2, 'Neighbour', 'neighbour@farm.test', 'x');
+  INSERT INTO farms(id, user_id, name, slug) VALUES (1, 1, 'Home farm', 'home'), (2, 2, 'Next door', 'next-door');
+  INSERT INTO fields(id, farm_id, name, slug, crop, hectares) VALUES (1, 1, 'Long acre', 'long-acre', 'wheat', 12), (2, 1, 'Brook meadow', 'brook', 'grass', 4), (3, 2, 'Their field', 'theirs', 'maize', 30);
+  INSERT INTO drones(id, farm_id, callsign, model, payload) VALUES (1, 1, 'OF-1', 'M3', 'rgb'), (2, 2, 'OF-2', 'M3', 'rgb');
+  INSERT INTO missions(id, farm_id, field_id, drone_id, purpose, status, flown_at, hectares_covered) VALUES
+    (1, 1, 1, 1, 'scouting', 'complete', '2026-05-01 06:00:00', 12),
+    (2, 1, 1, 1, 'scouting', 'complete', '2026-06-10 06:00:00', 12),
+    (3, 1, 2, 1, 'scouting', 'complete', '2026-04-02 06:00:00', 4),
+    (4, 1, 1, 1, 'scouting', 'scheduled', NULL, 0),
+    (5, 2, 3, 2, 'scouting', 'complete', '2026-07-01 06:00:00', 30);
+`)
+const detect = seed.query(`INSERT INTO detections (mission_id, field_id, kind, label) VALUES (?, ?, 'weed', 'Thistle')`)
+for (const [mission, field, count] of [[1, 1, 3], [2, 1, 2], [3, 2, 1], [5, 3, 7]] as const) {
+  for (let i = 0; i < count; i++)
+    detect.run(mission, field)
+}
+seed.close()
+
+const board = await dashboardFor(1)
+assert.equal(board.farm?.name, 'Home farm')
+assert.equal(board.totals.detections, 6, 'findings are counted across the holding only')
+const byName = new Map(board.fields.map(field => [field.name, field]))
+assert.equal(byName.get('Long acre')?.detections, 5)
+assert.equal(byName.get('Long acre')?.lastFlown, '2026-06-10', 'last flown is the newest completed flight')
+assert.equal(byName.get('Brook meadow')?.detections, 1)
+assert.equal(byName.get('Brook meadow')?.lastFlown, '2026-04-02')
+assert.deepEqual(board.flights.map(flight => flight.detections), [0, 1, 2, 3], 'each recent flight carries its own findings, newest first')
+
+const flights = await flightsFor(1)
+assert.deepEqual(flights.map(flight => [flight.id, flight.detections]), [[4, 0], [3, 1], [2, 2], [1, 3]])
+
+const groups = await managedCapabilities(1)
+assert(groups.length > 0, 'the capability list is built for the holding')
+
+console.log(JSON.stringify({ oracle: 'dashboard-aggregates', totals: board.totals.detections, flights: flights.length }))
