@@ -62,7 +62,11 @@ Sanitized metrics exported without PII or tenant identifiers:
 ## GDPR Art. 15/20 Export & Art. 17 Erasure
 
 - **Data Access & Portability (`GET /api/account/gdpr-export`):** Recursively strips all password, token, secret, TOTP, and hash keys before issuing a SHA-256 sealed JSON archive.
-- **Right to Erasure (`POST /api/account/gdpr-erasure`):** Evaluates active Legal Hold locks (GDPR Art. 17(3)(e)) and 3-year statutory `PflSchG §11` spray-journal retention (GDPR Art. 17(3)(b)), returning a deterministic category-by-category erasure plan and SHA-256 receipt.
+- **Erasure preview (`POST /api/account/gdpr-erasure`):** Runs the same plan as deletion without changing anything: active Legal Hold locks (GDPR Art. 17(3)(e)), 3-year `PflSchG §11` plant protection records and 7-year `DüV §10` fertiliser records (GDPR Art. 17(3)(b)), returned as a category-by-category plan and SHA-256 receipt.
+- **Account deletion (`POST /api/account/delete`, the Delete account section of `/account`):** Same origin, the framework's double-submit CSRF token, an explicit confirmation and re-authentication (the password, or the authenticator code when two-factor sign-in is on). Then, in `app/Support/account-erasure/`:
+  - the operational KV records of every holding the account owns outright are deleted in one transaction (`HOLDING_KV_POLICY` classifies every namespace, and a test fails on an unclassified one); statutory logs stay with the person's address replaced;
+  - in one database transaction, `disableUser` revokes every session, token, remember cookie, reset link and two-factor challenge, the holdings' rows are deleted, holdings with kept records are detached (no owner, name or region, soft-deleted) and keep only those records and the flights, maps and fields they name, visit requests made with the verified address go, and the framework's `eraseSubject` anonymizes the user row and writes the `gdpr_requests` ledger row.
+  Holdings the person reaches through another farmer's grant are never touched. The answer is a receipt of what went and what was kept, why and until when.
 
 ## Persistent Replay Safety, Storage Gas Hazards, CSP Telemetry & Audit Trail
 
