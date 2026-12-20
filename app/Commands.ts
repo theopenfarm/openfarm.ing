@@ -53,6 +53,8 @@ export default {
   // framework's db:backup and db:restore-test; an app command named db:backup
   // would never run, because buddy prefers its built-in of the same name.
   'db:verify-backup': 'DbVerifyBackup',
+  // Folds the SQLite write-ahead log back into the database when it has grown.
+  'db:checkpoint': 'DbCheckpoint',
   // Walks every holding's SecurityIncident SHA-256 hash chain for tamper-evidence.
   'security:verify-chain': 'SecurityVerifyChain',
   // Audits PHI/REI, TAMG withdrawals, edge key age, water quotas, and CSP telemetry.

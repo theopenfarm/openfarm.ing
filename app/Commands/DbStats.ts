@@ -52,8 +52,10 @@ export default defineCommand({
     log.info(`[db:stats] ${stats.dbPath}: DB ${(stats.dbBytes / 1024).toFixed(1)} KiB, WAL ${(stats.walBytes / 1024).toFixed(1)} KiB, pages=${stats.pageCount}, freelist=${stats.freelistCount}`)
     for (const ns of stats.kvNamespaces)
       log.info(`[db:stats]   namespace=${ns.namespace} rows=${ns.rows}`)
-    if (stats.vacuumRecommended)
-      log.warn('[db:stats] Recommendation: run ./buddy db:backup (WAL checkpoint + compaction).')
+    if (stats.walBytes > 64 * 1024 * 1024)
+      log.warn('[db:stats] The WAL is over 64 MiB: run ./buddy db:checkpoint.')
+    if (stats.pageCount > 0 && stats.freelistCount / stats.pageCount > 0.2)
+      log.warn('[db:stats] Over a fifth of the database is free pages: run VACUUM in a maintenance window to reclaim them.')
     await log.flush()
   },
 })

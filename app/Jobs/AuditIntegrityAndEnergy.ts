@@ -73,7 +73,7 @@ export default new Job({
     if (chain.brokenLinks > 0)
       log.error(`[integrity] detected ${chain.brokenLinks} broken security chain link(s)`)
     if (walBytes > 64 * 1024 * 1024)
-      log.warn(`[integrity] SQLite WAL exceeds 64 MiB (${Math.round(walBytes / 1024 / 1024)} MiB); run ./buddy db:backup`)
+      log.warn(`[integrity] SQLite WAL exceeds 64 MiB (${Math.round(walBytes / 1024 / 1024)} MiB); run ./buddy db:checkpoint`)
     if (dockForecast.throttleNonCriticalFlights)
       log.warn(`[dock-energy] ${dockForecast.advisory}`)
 
