@@ -1,28 +1,10 @@
-# The Routes Folder
+# routes/
 
-You may use routes to create API endpoints.
+`api.ts` declares the application's HTTP routes: the public catalog API, the
+signed-in dashboard API, and the form endpoints. Models with the `useApi` trait
+add their generated REST routes on top. Each route here points at a handler in
+`app/Actions/` by its path, such as `'Actions/Catalog/FeatureIndexAction'`.
 
-To learn more about Stacks Routes, check out the [documentation](https://stacksjs.com).
-
-> **Note**
-> If your project does not require any routes, you can remove this folder._
-
-## 🚜 Contributing
-
-Please review the [Contributing Guide](https://github.com/stacksjs/contributing) for details.
-
-## 🏝 Community
-
-For help, discussion about best practices, or any other conversation that would benefit from being searchable:
-
-[Discussions on GitHub](https://github.com/stacksjs/stacks/discussions)
-
-For casual chit-chat with others using this package:
-
-[Join the Stacks Discord Server](https://stacksjs.com/discord)
-
-## 📄 License
-
-The MIT License (MIT). Please see [LICENSE](../LICENSE.md) for more information.
-
-Made with 💙
+The pages themselves are not declared here: each `.stx` file under
+`resources/views/` is served at its own path. The
+[API guide](../docs/guide/api.md) documents the public endpoints.
