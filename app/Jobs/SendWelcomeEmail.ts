@@ -19,7 +19,6 @@ export default new Job({
       return
     }
 
-    log.debug(`[job] Sending welcome email to ${name} <${email}>`)
 
     const { html, text } = await template('welcome', {
       subject: 'Welcome to Open Farming',
@@ -33,6 +32,7 @@ export default new Job({
       text,
     })
 
-    log.info(`[job] Welcome email sent to ${email}`)
+    // The address is personal data, and the mail log already has it.
+    log.info('[job] Welcome email sent')
   },
 })
