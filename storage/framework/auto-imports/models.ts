@@ -4,6 +4,7 @@ export { default as ConfirmedApplication } from '../../../app/Models/ConfirmedAp
 export { default as DemoRequest } from '../../../app/Models/DemoRequest'
 export { default as Detection } from '../../../app/Models/Detection'
 export { default as Drone } from '../../../app/Models/Drone'
+export { default as EmailSuppression } from '../../../app/Models/EmailSuppression'
 export { default as Farm } from '../../../app/Models/Farm'
 export { default as FarmCapability } from '../../../app/Models/FarmCapability'
 export { default as Feature } from '../../../app/Models/Feature'
@@ -42,7 +43,6 @@ export { default as Deployment } from '@stacksjs/defaults/app/Models/Deployment.
 export { default as EmailIdempotency } from '@stacksjs/defaults/app/Models/EmailIdempotency.ts'
 export { default as EmailList } from '@stacksjs/defaults/app/Models/EmailList.ts'
 export { default as EmailListSubscriber } from '@stacksjs/defaults/app/Models/EmailListSubscriber.ts'
-export { default as EmailSuppression } from '@stacksjs/defaults/app/Models/EmailSuppression.ts'
 export { default as EmailWebhookEvent } from '@stacksjs/defaults/app/Models/EmailWebhookEvent.ts'
 // Skipped 'Error' - would shadow a built-in global. Import directly if needed.
 // export { default as Error } from '@stacksjs/defaults/app/Models/Error.ts'
