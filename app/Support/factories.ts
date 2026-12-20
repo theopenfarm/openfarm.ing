@@ -292,6 +292,23 @@ let mobDrawnForRow = false
 let lastHerdName = ''
 
 /**
+ * Forget every rotation cursor and every row-in-progress the factories hold.
+ *
+ * The seeder runs once per process, so production never needs this. Tests
+ * that seed faker do, or the second test inherits the first one's place in
+ * each name pool and the same seed stops giving the same rows.
+ */
+export function resetFactoryState(): void {
+  cursors.clear()
+  lastFarmName = ''
+  lastFieldName = ''
+  current = FINDINGS[0]!
+  currentMob = MOBS[0]!
+  mobDrawnForRow = false
+  lastHerdName = ''
+}
+
+/**
  * Draws the mob template first when `name` is built (attribute order 1 in
  * `Herd.ts`), so `species` (order 3), `mob_class` (order 4) and the welfare
  * flags always agree with the name on the same row rather than lagging by one

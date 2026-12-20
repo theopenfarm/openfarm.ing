@@ -1,5 +1,5 @@
 import { faker } from '@stacksjs/faker'
-import { describe, expect, it } from 'bun:test'
+import { beforeEach, describe, expect, it } from 'bun:test'
 import * as seed from '../../app/Support/factories'
 
 /**
@@ -9,6 +9,21 @@ import * as seed from '../../app/Support/factories'
  * called "Yellow rust" all pass a schema and fail a reader.
  */
 describe('seed factories', () => {
+  // A fixed seed and fresh rotation cursors for every test, so each one sees
+  // the same rows whatever ran before it and a failure reproduces.
+  beforeEach(() => {
+    faker.seed(20_260_601)
+    seed.resetFactoryState()
+  })
+
+  it('gives the same rows for the same seed', () => {
+    const draw = () => Array.from({ length: 12 }, () => [seed.farmName(faker), seed.fieldName(faker), seed.fieldSlug(faker), seed.findingKind(faker)])
+    const first = draw()
+    faker.seed(20_260_601)
+    seed.resetFactoryState()
+    expect(draw()).toEqual(first)
+  })
+
   it('names farms and fields the way a land register does', () => {
     for (let i = 0; i < 20; i++) {
       expect(seed.farmName(faker)).toMatch(/^(?:Hofgut|Gut|Landgut|Hof|Domäne) \S+/)
