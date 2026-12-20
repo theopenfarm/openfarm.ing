@@ -82,10 +82,36 @@ export function requiresVisit(slug: string): boolean {
 
 export type CapabilityIntent = 'enable' | 'pause'
 
-interface CapabilityRow { status?: unknown, field_id?: unknown }
+interface CapabilityRow { status?: unknown, field_id?: unknown, approved_at?: unknown }
 
+/**
+ * Whether a scope carries its on-site approval: an active or paused scope
+ * by its status, a switched-off one by the approval it kept.
+ */
 function approved(row: CapabilityRow | null | undefined): boolean {
   return row?.status === 'active' || row?.status === 'paused'
+    || (row?.status === 'disabled' && typeof row.approved_at === 'string' && row.approved_at !== '')
+}
+
+/**
+ * The fields to write when the farmer switches a scope off.
+ *
+ * The row stays, as `disabled`, so its cadence and last scheduled flight
+ * survive; an approved scope also keeps when it was approved, so switching it
+ * back on resumes flying instead of waiting for another visit.
+ */
+export function disabledScope(existing: CapabilityRow | null | undefined, now: Date): { status: 'disabled', approved_at: string | null } {
+  const kept = typeof existing?.approved_at === 'string' && existing.approved_at !== '' ? existing.approved_at : null
+  return { status: 'disabled', approved_at: kept ?? (approved(existing) ? now.toISOString() : null) }
+}
+
+/**
+ * The scopes that are switched on in some form, for resolving which scope
+ * governs a field: a disabled field override hands its field back to the
+ * holding-wide scope, exactly as if it had never been set.
+ */
+export function liveScopes<T extends CapabilityRow>(rows: T[]): T[] {
+  return rows.filter(row => row.status !== 'disabled')
 }
 
 /**
@@ -144,8 +170,12 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
   for (const field of fields)
     fieldNames.set(Number(field.id), String(field.name ?? ''))
 
+  // A switched-off holding-wide scope is listed as off, with the cadence it
+  // remembers; a switched-off field override is not listed at all, because
+  // its field is governed by the holding-wide scope again.
+  const listed = rows.filter(row => row.status !== 'disabled' || row.field_id == null)
   const bySlug = new Map<string, (typeof rows)[number][]>()
-  for (const row of rows) {
+  for (const row of listed) {
     const slug = String(row.feature_slug ?? '')
     bySlug.set(slug, [...(bySlug.get(slug) ?? []), row])
   }
@@ -167,7 +197,7 @@ export async function managedCapabilities(farmId: number): Promise<CapabilityGro
         name: feature.name,
         category: feature.category,
         tagline: feature.tagline,
-        status: (row?.status as CapabilityStatus) ?? 'off',
+        status: row == null || row.status === 'disabled' ? 'off' : row.status as CapabilityStatus,
         cadenceDays,
         fieldIds: scoped,
         fieldNames: scoped.map(id => fieldNames.get(id) ?? String(id)),

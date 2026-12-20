@@ -56,7 +56,14 @@ paused one shows Resume; and a requested one explains itself.
 | `active` | Configured for cadence scheduling. The scheduler creates records, not aircraft dispatch |
 | `paused` | Configured but not being scheduled |
 | `requested` | Asked for, waiting on a visit. Never scheduled |
-| `off` | No row exists. The default for everything |
+| `off` | Never configured (no row), or switched off by the farmer |
+
+Switching a capability off keeps its row as `disabled`, with its cadence, its
+last scheduled flight and, for a visit-gated capability, when it was approved
+(`approved_at`). Switching it back on resumes the schedule instead of flying at
+once, and an approved capability flies again without another visit; a request
+that was never approved goes back to waiting for one. A switched-off field
+override hands its field back to the holding-wide setting.
 
 `nextDue()` returns `lastFlown + cadenceDays`, and returns empty when the
 capability is not active or nothing has been flown yet. The first flight is

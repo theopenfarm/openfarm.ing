@@ -3,7 +3,7 @@ import { isUniqueViolation } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
-import { capabilityCadence, capabilityStatus } from '../../Support/capabilities'
+import { capabilityCadence, capabilityStatus, disabledScope } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
@@ -69,9 +69,10 @@ export default new Action({
     const holdingWide = fieldId === null ? null : await scopeQuery(null).first()
 
     if (intent === 'disable') {
-      if (existing?.id) {
-        const delQ = FarmCapability.where('id', Number(existing.id)).where('farm_id', targetFarmId)
-        await (fieldId === null ? delQ.whereNull('field_id') : delQ.where('field_id', fieldId)).delete()
+      // Kept as `disabled`, so its cadence, schedule and approval survive.
+      if (existing?.id && existing.status !== 'disabled') {
+        const offQ = FarmCapability.where('id', Number(existing.id)).where('farm_id', targetFarmId)
+        await (fieldId === null ? offQ.whereNull('field_id') : offQ.where('field_id', fieldId)).update(disabledScope(existing, new Date()) as any)
       }
       return Response.json({ ok: true, slug, fieldId, status: 'off' }, { headers: PRIVATE_JSON })
     }

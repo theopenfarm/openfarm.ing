@@ -16,6 +16,7 @@ import type { Ring, Vec } from './geometry'
 import type { Corridor, GateLink } from './planner'
 import type { MoveAction } from './state'
 import { db } from '@stacksjs/database'
+import { liveScopes } from '../capabilities'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 import { requireOperationalStore } from '../sqlite-kv'
 import { dispatch } from '@stacksjs/events'
@@ -48,9 +49,11 @@ function normaliseFarmIds(scope: FarmScope): number[] {
  * approvals covering EVERY traversed block in `blockIds`.
  */
 function approvalsCoverAllBlocks(approvals: any[], blockIds: number[]): boolean {
-  const holding = approvals.find(row => row.field_id == null)
+  // A switched-off field override hands its block back to the holding scope.
+  const live = liveScopes(approvals)
+  const holding = live.find(row => row.field_id == null)
   return blockIds.length > 0 && blockIds.every(id =>
-    (approvals.find(row => Number(row.field_id) === id) ?? holding)?.status === 'active')
+    (live.find(row => Number(row.field_id) === id) ?? holding)?.status === 'active')
 }
 
 function checkGrazingLockoutsForBlocks(farmId: number, blockIds: number[], now: Date): string | null {

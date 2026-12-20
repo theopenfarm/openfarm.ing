@@ -1,6 +1,6 @@
 import { db } from '@stacksjs/database'
 import Mission from '../Models/Mission'
-import { requiresVisit } from './capabilities'
+import { liveScopes, requiresVisit } from './capabilities'
 import { fieldSchedule } from './flight-cadence'
 
 /** Serialize field archival and flight creation on the same holding row. */
@@ -14,7 +14,8 @@ export async function scheduleFlight(farmId: number, fieldId: number, purpose: s
       .where('farm_id', '=', farmId).where('status', '=', 'active').where('deleted_at', 'is', null).executeTakeFirst()
     if (!field)
       return null
-    const scopes = await db.selectFrom('farm_capabilities').selectAll().where('farm_id', '=', farmId).where('feature_slug', '=', purpose).execute() as any[]
+    // A switched-off field override hands its field back to the holding scope.
+    const scopes = liveScopes(await db.selectFrom('farm_capabilities').selectAll().where('farm_id', '=', farmId).where('feature_slug', '=', purpose).execute() as any[])
     const scope = scopes.find(r => r.field_id === fieldId) ?? scopes.find(r => r.field_id == null)
     if ((requiresVisit(purpose) || capabilityId != null) && scope?.status !== 'active')
       return null

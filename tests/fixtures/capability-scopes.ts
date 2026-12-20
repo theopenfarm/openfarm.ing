@@ -101,5 +101,50 @@ const cancelledField = holdingWide?.dueByField.find(f => f.name === 'Scope field
 assert(cancelledField, 'the holding-wide scope schedules the field without an override')
 assert.equal(cancelledField.due, expectedDue.toISOString().slice(0, 10), 'the cancellation defers the next flight one cadence')
 
-console.log(JSON.stringify({ oracle: 'capability-scopes', cancellationDefers: true, archivedFieldRefused: true, webOverrideActive: true, nativeOverrideActive: true, unapprovedStaysRequested: true, pauseKeepsCadence: true }))
+// 7. Switching an approved scope off keeps its row, cadence, schedule and approval.
+async function holdingRow(slug: string) {
+  const row = await FarmCapability.where('farm_id', farmId).where('feature_slug', slug).whereNull('field_id').first() as any
+  assert(row?.id, `${slug} has a holding-wide row`)
+  return row
+}
+const lastScheduled = '2026-12-01T06:00:00.000Z'
+await db.updateTable('farm_capabilities').set({ last_scheduled_at: lastScheduled, cadence_days: 21 }).where('id', '=', Number((await holdingRow(gated)).id)).execute()
+const holdingOff = await post('/api/dashboard/capability', { farm_id: farmId, slug: gated, intent: 'disable', field_id: 'all' })
+assert.match(String(holdingOff.headers.get('Location')), /ok=off/)
+const switchedOff = await holdingRow(gated)
+assert.equal(switchedOff.status, 'disabled', 'switching off keeps the row')
+assert.equal(Number(switchedOff.cadence_days), 21, 'switching off keeps the cadence')
+assert.equal(switchedOff.last_scheduled_at, lastScheduled, 'switching off keeps the last scheduled flight')
+assert.match(String(switchedOff.approved_at), /^\d{4}-\d{2}-\d{2}T/, 'switching off an approved scope records its approval')
+const offListing = (await managedCapabilities(farmId)).flatMap(group => group.capabilities).find(c => c.slug === gated && c.fieldIds.length === 0)
+assert.equal(offListing?.status, 'off', 'a switched-off scope is listed as off')
+assert.equal(offListing?.cadenceDays, 21, 'and offers its remembered cadence')
+const holdingBack = await post('/api/dashboard/capability', { farm_id: farmId, slug: gated, intent: 'enable', field_id: 'all' })
+assert.match(String(holdingBack.headers.get('Location')), /ok=active/, 'an approved scope switched back on flies again without another visit')
+const resumed = await holdingRow(gated)
+assert.equal(Number(resumed.cadence_days), 21, 'switching back on without a cadence keeps it')
+assert.equal(resumed.last_scheduled_at, lastScheduled, 'switching back on resumes the schedule rather than starting it over')
+
+// 8. A switched-off field override hands its field back to the holding scope, from either client.
+const fieldOff = await post('/api/native/capabilities', { farm_id: farmId, slug: gated, intent: 'disable', field_id: fields[0]! })
+assert.equal(fieldOff.status, 200)
+assert.equal((await fieldOff.json() as { status: string }).status, 'off')
+assert.equal((await scope(gated, fields[0]!)).status, 'disabled', 'the field override row is kept')
+const afterFieldOff = (await managedCapabilities(farmId)).flatMap(group => group.capabilities).filter(c => c.slug === gated)
+assert(!afterFieldOff.some(c => c.fieldIds.includes(fields[0]!)), 'a switched-off field override is not listed')
+assert(afterFieldOff.find(c => c.fieldIds.length === 0)?.dueByField.some(f => f.name === 'Scope field 1'), 'its field is scheduled by the holding scope again')
+const fieldBack = await post('/api/dashboard/capability', { farm_id: farmId, slug: gated, intent: 'enable', field_id: fields[0]! })
+assert.match(String(fieldBack.headers.get('Location')), /ok=active/)
+assert.deepEqual(await scope(gated, fields[0]!), { status: 'active', cadence: 7 }, 'the field override comes back with its own cadence')
+
+// 9. Withdrawing a request that was never approved leaves it unapproved.
+const withdrawn = await post('/api/dashboard/capability', { farm_id: farmId, slug: pending, intent: 'disable', field_id: 'all' })
+assert.match(String(withdrawn.headers.get('Location')), /ok=off/)
+const withdrawnRow = await holdingRow(pending)
+assert.equal(withdrawnRow.status, 'disabled')
+assert.equal(withdrawnRow.approved_at ?? null, null, 'no approval is invented for a request')
+const reRequested = await post('/api/dashboard/capability', { farm_id: farmId, slug: pending, intent: 'enable', field_id: 'all' })
+assert.match(String(reRequested.headers.get('Location')), /ok=requested/, 'it goes back to waiting for its visit')
+
+console.log(JSON.stringify({ oracle: 'capability-scopes', cancellationDefers: true, archivedFieldRefused: true, webOverrideActive: true, nativeOverrideActive: true, unapprovedStaysRequested: true, pauseKeepsCadence: true, switchingOffKeepsTheScope: true }))
 await log.flush()

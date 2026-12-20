@@ -3,7 +3,7 @@ import { isUniqueViolation } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
 import FarmCapability from '../../Models/FarmCapability'
 import Field from '../../Models/Field'
-import { capabilityCadence, capabilityStatus } from '../../Support/capabilities'
+import { capabilityCadence, capabilityStatus, disabledScope } from '../../Support/capabilities'
 import { features } from '../../Support/content/features'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
@@ -14,7 +14,7 @@ import { userFromRequest } from '../../Support/session'
 const ALLOWED_INTENTS = new Set(['enable', 'pause', 'disable'])
 
 /**
- * Switch a capability on, pause it, or change how often it is flown.
+ * Switch a capability on, pause it, switch it off, or change how often it is flown.
  *
  * Preserves ops approval across pause/resume, distinguishes omitted `field_id`
  * from an explicit clear back to the whole holding, rejects invalid non-empty
@@ -88,8 +88,9 @@ export default new Action({
     const holdingWide = requestedFieldId === null ? null : await findScopedCapability(null)
 
     if (intent === 'disable') {
-      if (existing?.id)
-        await FarmCapability.where('id', Number(existing.id)).where('farm_id', targetFarmId).delete()
+      // Kept as `disabled`, so its cadence, schedule and approval survive.
+      if (existing?.id && existing.status !== 'disabled')
+        await FarmCapability.where('id', Number(existing.id)).where('farm_id', targetFarmId).update(disabledScope(existing, new Date()) as any)
 
       return seeOther(withFarmQuery('/dashboard/capabilities?ok=off', targetFarmId), request)
     }

@@ -24,6 +24,8 @@ export default new Job({
 
   async handle() {
     try {
+      // Switched-off scopes are left out, so a disabled field override hands
+      // its field back to the holding-wide scope, as if it had never been set.
       const scopes = await FarmCapability.whereIn('status', ['active', 'paused', 'requested']).get() as any[]
       const active = scopes.filter(c => c.status === 'active')
       if (active.length === 0) {
