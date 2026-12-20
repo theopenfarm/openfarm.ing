@@ -5,5 +5,8 @@ process.env.APP_ENV ||= 'production'
 process.env.NODE_ENV ||= 'production'
 
 await bootOpenFarmRuntime({ enforceProductionPosture: true })
-const apiEntry = '@stacksjs/actions/dist/serve/api.js'
+// The package's exports map serves `./*` from `./dist/*.js`, so the public
+// subpath is `serve/api`; `dist/serve/api.js` does not resolve. A variable,
+// so the bundler leaves the import to run time with --packages=external.
+const apiEntry = '@stacksjs/actions/serve/api'
 await import(apiEntry)
