@@ -72,6 +72,31 @@ describe('marketing technical schematics', () => {
     expect(gate).not.toContain('—')
   })
 
+  test('the safety gate, intruder and capability schematics speak the page\'s language', () => {
+    // Every English label the three renderers draw, so a German or Dutch
+    // diagram that still shows one of them is caught.
+    const english = new Set<string>()
+    const labels = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]+)<\/text>/g)].map(match => match[1]!)
+    const render = (locale: 'en' | 'de' | 'nl') => [
+      renderSafetyGateDiagram('Gate', locale),
+      renderIntruderDetectionDiagram('Intruder', locale),
+      ...features.map(feature => renderCapabilityDiagram(feature.slug, feature.name, locale)),
+    ]
+    for (const svg of render('en')) {
+      for (const label of labels(svg)) {
+        // Codes, band names and file formats read the same in every language.
+        if (/[a-z]/i.test(label) && !/^(?:\d+|DOCK|RED-EDGE \/ NIR|EXPORT: PDF \/ CSV \/ CAP|ALARM \+ CLIP)$/.test(label))
+          english.add(label)
+      }
+    }
+    expect(english.size).toBeGreaterThan(40)
+
+    for (const locale of ['de', 'nl'] as const) {
+      const leaked = render(locale).flatMap(labels).filter(label => english.has(label))
+      expect({ locale, leaked }).toEqual({ locale, leaked: [] })
+    }
+  })
+
   test('every capability in the catalog gets a valid accessible technical schematic', () => {
     for (const feature of features) {
       const svg = renderCapabilityDiagram(feature.slug, feature.name)

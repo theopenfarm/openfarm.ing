@@ -60,7 +60,7 @@ const protectionVisual = feature && feature.slug === 'non-lethal-protection'
     )
   : ''
 const intruderVisual = feature && feature.slug === 'intruder-detection'
-  ? diagrams.renderIntruderDetectionDiagram('Geofenced yard and perimeter intruder detection with privacy-masked boundaries and docked thermal verification')
+  ? diagrams.renderIntruderDetectionDiagram(copy.diagrams.intruderTitle, activeLocale)
   : ''
 const thermalVisual = feature && feature.slug === 'wildlife-rescue'
   ? diagrams.renderThermalSearchDiagram(
@@ -73,7 +73,7 @@ const thermalVisual = feature && feature.slug === 'wildlife-rescue'
     )
   : ''
 const capabilitySchematic = feature && !report && !hasPlayground && !protectionVisual && !intruderVisual && !thermalVisual
-  ? diagrams.renderCapabilityDiagram(feature.slug, `Technical schematic for ${feature.name}`)
+  ? diagrams.renderCapabilityDiagram(feature.slug, strings.fillPlaceholders(copy.diagrams.schematicFor, { name: feature.name }), activeLocale)
   : ''
 const detailMap = report
   ? fieldmap.renderFieldMap(report, { title: `{t:fieldMap.fullMapTitlePrefix} ${report.field}: ${report.detections.length} {t:fieldMap.fullMapDetections}, ${report.zones.length} {t:fieldMap.fullMapZones}` })

@@ -15,13 +15,14 @@ const stageScan = report ? fieldmap.renderFieldMap(report, { title: '{t:fieldMap
 const stageDetect = report ? fieldmap.renderFieldMap(report, { title: '{t:fieldMap.stageDetectTitle}', showZones: false }) : ''
 const stageZones = report ? fieldmap.renderFieldMap(report, { title: '{t:fieldMap.stageZonesTitle}', showDetections: false }) : ''
 const stageTreat = report ? fieldmap.renderFieldMap(report, { title: '{t:fieldMap.stageTreatTitle}' }) : ''
-const gateDiagram = diagrams.renderSafetyGateDiagram('Four-stage verification pipeline: sensor flight, model confidence score, human review or authorisation gate, and logged action')
 
 const stepZoneCount = report ? report.zones.length : 12
 const stepTreatedHa = report ? report.treatedHectares : 6.4
 const stepTotalHa = report ? report.hectares : 42
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
+const activeLocale = strings.siteLocale((globalThis as { __stxServeContext?: { locale?: string } }).__stxServeContext?.locale)
+const gateDiagram = diagrams.renderSafetyGateDiagram(copy.diagrams.gateTitle, activeLocale)
 const stepZoneText = strings.fillPlaceholders(copy.howItWorks.stepZoneBody, { zones: stepZoneCount })
 const stepTreatText = strings.fillPlaceholders(copy.howItWorks.stepTreatBody, { treated: stepTreatedHa, total: stepTotalHa })
 
