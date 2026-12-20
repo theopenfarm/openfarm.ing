@@ -250,7 +250,9 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
-      actions: write
+      # Read only: buddy-bot reads run logs, and no GITHUB_TOKEN scope lets it
+      # push workflow files (that needs BUDDY_BOT_TOKEN with the workflow scope).
+      actions: read
       checks: read
       statuses: read
     needs: [determine-jobs]
