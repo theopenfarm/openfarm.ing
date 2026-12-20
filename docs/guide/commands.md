@@ -263,7 +263,10 @@ and enforced cutover phases.
 Programmatically audits documentation wholeness and accuracy across the repository:
 verifies every CLI command in `app/Commands.ts`, every model in `app/Models/`, every
 background job in `app/Jobs/`, capability counts in `docs/guide/introduction.md`,
-all sidebar and internal markdown links, zero orphan guides, and zero em-dashes.
+every other stated count of capabilities, use cases, segments and models, a page
+and sidebar link for every capability, a section for every use case on its
+segment's page, all sidebar and internal markdown links, zero orphan guides, and
+zero em-dashes.
 
 ## surveys:import
 

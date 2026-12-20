@@ -18,6 +18,9 @@ import { useCaseSegments, useCases } from '../Support/content/use-cases'
  * - Every other place that states how many capabilities, use cases, segments
  *   or models there are (README, docs home, architecture, sidebar comment,
  *   the home page copy) states the current number
+ * - Every capability has its page at `docs/features/<slug>.md` and a sidebar
+ *   link, every use case has its `## <name>` section on its segment's page,
+ *   and no capability page exists for a slug the catalog no longer has
  * - Zero em-dashes or separator en-dashes across all `docs/**\/*.md`
  */
 
@@ -34,6 +37,8 @@ export interface DocsAuditReport {
   brokenLinks: string[]
   emDashFiles: string[]
   accuracyMismatches: string[]
+  /** Capabilities and use cases without their page, section or sidebar link, and pages with no catalog entry. */
+  catalogPageGaps: string[]
 }
 
 const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
@@ -186,6 +191,35 @@ export function runDocsCompletenessAudit(rootDir = process.cwd()): DocsAuditRepo
       accuracyMismatches.push(`${where} does not say "${phrase}"`)
   }
 
+  // One page per capability, one section per use case on its segment's page,
+  // each reachable from the sidebar, and no page left behind by a removed slug.
+  const catalogPageGaps: string[] = []
+  const slugs = new Set(features.map(f => f.slug))
+  for (const feature of features) {
+    if (!existsSync(join(docsDir, 'features', `${feature.slug}.md`)))
+      catalogPageGaps.push(`docs/features/${feature.slug}.md is missing`)
+    if (!docsConfig.includes(`link: '/features/${feature.slug}'`))
+      catalogPageGaps.push(`config/docs.ts has no sidebar link to /features/${feature.slug}`)
+  }
+  for (const page of readdirSync(join(docsDir, 'features'))) {
+    const slug = page.replace(/\.md$/, '')
+    if (page.endsWith('.md') && slug !== 'index' && !slugs.has(slug))
+      catalogPageGaps.push(`docs/features/${page} documents "${slug}", which is not in the catalog`)
+  }
+  for (const [segment, { label }] of Object.entries(useCaseSegments)) {
+    const link = docsConfig.match(new RegExp(`text: '${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}', link: '(/use-cases/[^']+)'`))?.[1]
+    const page = link ? join(docsDir, `${link}.md`) : ''
+    if (!link || !existsSync(page)) {
+      catalogPageGaps.push(`config/docs.ts has no sidebar page for the ${label} segment`)
+      continue
+    }
+    const text = readFileSync(page, 'utf8')
+    for (const useCase of useCases.filter(u => u.segment === segment)) {
+      if (!text.includes(`\n## ${useCase.name}\n`))
+        catalogPageGaps.push(`docs${link}.md has no "## ${useCase.name}" section for ${useCase.slug}`)
+    }
+  }
+
   const passed = missingCommands.length === 0
     && missingModels.length === 0
     && missingJobs.length === 0
@@ -193,6 +227,7 @@ export function runDocsCompletenessAudit(rootDir = process.cwd()): DocsAuditRepo
     && brokenLinks.length === 0
     && emDashFiles.length === 0
     && accuracyMismatches.length === 0
+    && catalogPageGaps.length === 0
 
   return {
     passed,
@@ -207,6 +242,7 @@ export function runDocsCompletenessAudit(rootDir = process.cwd()): DocsAuditRepo
     brokenLinks,
     emDashFiles,
     accuracyMismatches,
+    catalogPageGaps,
   }
 }
 
@@ -225,6 +261,7 @@ export default defineCommand({
       if (report.brokenLinks.length) log.warn(`  brokenLinks: ${report.brokenLinks.join(', ')}`)
       if (report.emDashFiles.length) log.warn(`  emDashFiles: ${report.emDashFiles.join(', ')}`)
       if (report.accuracyMismatches.length) log.warn(`  accuracyMismatches: ${report.accuracyMismatches.join('; ')}`)
+      if (report.catalogPageGaps.length) log.warn(`  catalogPageGaps: ${report.catalogPageGaps.join('; ')}`)
     }
   },
 })
