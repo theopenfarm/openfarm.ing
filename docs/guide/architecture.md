@@ -35,7 +35,7 @@ ever disagree, that is a bug rather than a stale copy.
 | `app/Support/capabilities.ts` | The bridge from the marketed catalog to what one holding has switched on |
 | `app/Support/dashboard.ts` | The farmer's own holdings, scoped by `farms.user_id` |
 | `app/Support/fieldmap.ts` | Renders a field to SVG, server side, from the flight record |
-| `app/Models/` | Twenty-two models: `Feature`, `UseCase`, `DemoRequest`, `EmailSuppression`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
+| `app/Models/` | Twenty-three models: `Feature`, `UseCase`, `DemoRequest`, `EmailSuppression`, `NewsletterConsent`, the operational domain (`Farm`, `Field`, `Drone`, `Mission`, `Detection`, `TreatmentMap`, `ConfirmedApplication`, `OperationReceipt`, `FarmCapability`, `Herd`, `HerdMove`, `SurveyEvidence`, `SurveyEvidenceFile`), and the farm security domain (`SecuritySensor`, `SecurityIncident`, `SecurityPermit`, `PerimeterZone`, `AuthorizedPresence`) |
 | `app/Actions/` | Domain action namespaces: `Catalog/`, `Dashboard/`, `Drone/`, `Herding/`, `Agronomy/`, `Fleet/`, `Security/`, `Integrations/`, `Team/`, `Account/`, `Auth/`, `Health/`, `Native/`, and `Leads/` |
 | `app/Commands/` | 23 registered CLI commands including `catalog:sync`, `imagery:attach`, `demo:account`, `og:generate`, `site:discovery`, `docs:screenshots`, `docs:audit`, `herding:sim`, `surveys:import`, `security:ops`, `security:verify-chain`, `db:backup`, `db:verify-backup`, `db:stats`, `i18n:audit`, `ops:audit`, `ops:slo-siem`, `ops:resilience`, `ops:readiness`, `ops:fim-audit`, `ops:sbom`, `ops:deps-audit`, and `ops:sunset-audit` |
 | `app/Jobs/` | Twelve background jobs: `ScheduleCapabilityFlights`, `PlanHerdMoves`, `PurgeExpiredSecurityClips`, `MonitorSecurityHeartbeats`, `MonitorLoneWorkerCheckIns`, `CheckSecurityExpiries`, `RunSecurityReadinessDrill`, `RunRetentionSweep`, `RunWave9ComplianceWatchdog`, `AuditIntegrityAndEnergy`, `SendWeeklyHoldingDigest`, and `SendWelcomeEmail` |
@@ -47,7 +47,7 @@ ever disagree, that is a bug rather than a stale copy.
 
 ## The domain model
 
-Twenty-two models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; thirteen describe farm operations and survey evidence; five describe farm and property security; and `EmailSuppression` keeps mail away from addresses that bounced or unsubscribed.
+Twenty-three models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; thirteen describe farm operations and survey evidence; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; and `NewsletterConsent` records when each waitlist subscriber confirmed their address.
 
 ```
 Farm ──┬── Field ──┬── Mission ──┬── Detection

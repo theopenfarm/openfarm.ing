@@ -104,6 +104,7 @@
     "Mission": true,
     "MonitorLoneWorkerCheckIns": true,
     "MonitorSecurityHeartbeats": true,
+    "NewsletterConsent": true,
     "Notification": true,
     "NotificationDelivery": true,
     "Num": true,

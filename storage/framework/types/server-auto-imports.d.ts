@@ -104,6 +104,7 @@ declare global {
   const Herd: typeof import('../../../app/Models/Herd')['default']
   const HerdMove: typeof import('../../../app/Models/HerdMove')['default']
   const Mission: typeof import('../../../app/Models/Mission')['default']
+  const NewsletterConsent: typeof import('../../../app/Models/NewsletterConsent')['default']
   const OperationReceipt: typeof import('../../../app/Models/OperationReceipt')['default']
   const PerimeterZone: typeof import('../../../app/Models/PerimeterZone')['default']
   const SecurityIncident: typeof import('../../../app/Models/SecurityIncident')['default']
