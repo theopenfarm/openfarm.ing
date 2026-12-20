@@ -17,22 +17,36 @@ const detUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis
 const requestedFarmId = board.requestedFarmIdFromUrl(detUrl)
 const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 
-const all = farm ? await board.detectionsFor(farm.id) : []
 const nowMs = Date.now()
 const activeSprayLocks = farm
   ? phiRei.listFieldSprayLockouts(farm.id).filter(l => Date.parse(l.phiExpiresAt) > nowMs || Date.parse(l.reiExpiresAt) > nowMs)
   : []
 
 // Open work first, and the worst of it at the top: a dashboard that sorts by
-// date buries the one patch that needed spraying yesterday.
-const rank = { high: 0, medium: 1, low: 2 }
-const closedStates = new Set(['treated', 'dismissed'])
-const open = all
-  .filter(detection => !closedStates.has(detection.status))
-  .sort((a, b) => (rank[a.severity] ?? 3) - (rank[b.severity] ?? 3))
+// date buries the one patch that needed spraying yesterday. Both lists are
+// read a page at a time, so an old untreated patch is never cut off the
+// queue by newer ones; the counts cover every detection, not the page.
+const OPEN_PAGE = 250
+const RESOLVED_PAGE = 100
+const totals = farm ? await board.detectionTotals(farm.id, farm.allowedFieldIds) : { open: 0, resolved: 0, highOpen: 0 }
+// A page past the end (the queue shrank since the link was made) shows the last one.
+const lastOpenPage = Math.max(1, Math.ceil(totals.open / OPEN_PAGE))
+const openPageNumber = Math.min(board.pageFromUrl(detUrl, 'open_page'), lastOpenPage)
+const resolvedBefore = board.beforeIdFromUrl(detUrl, 'resolved_before')
+const openRows = farm ? await board.detectionsFor(farm.id, OPEN_PAGE + 1, farm.allowedFieldIds, { state: 'open', worstFirst: true, offset: (openPageNumber - 1) * OPEN_PAGE }) : []
+const open = openRows.slice(0, OPEN_PAGE)
+const resolvedRows = farm ? await board.detectionsFor(farm.id, RESOLVED_PAGE + 1, farm.allowedFieldIds, { state: 'resolved', beforeId: resolvedBefore }) : []
+const resolved = resolvedRows.slice(0, RESOLVED_PAGE)
 const openIdsCsv = open.slice(0, 100).map(d => d.id).join(',')
-const resolved = all.filter(detection => closedStates.has(detection.status))
-const highSeverityOpen = open.filter(d => d.severity === 'high').length
+const highSeverityOpen = totals.highOpen
+// Each list's links keep the other list where it is.
+const detPage = (openPage: number, before: number | undefined) => farm
+  ? `/dashboard/detections?farm=${farm.id}${openPage > 1 ? `&open_page=${openPage}` : ''}${before !== undefined ? `&resolved_before=${before}` : ''}`
+  : ''
+const nextOpenHref = openRows.length > OPEN_PAGE ? detPage(openPageNumber + 1, resolvedBefore) : ''
+const previousOpenHref = openPageNumber > 1 ? detPage(openPageNumber - 1, resolvedBefore) : ''
+const olderResolvedHref = resolvedRows.length > RESOLVED_PAGE ? detPage(openPageNumber, resolved[resolved.length - 1]!.id) : ''
+const newestResolvedHref = resolvedBefore !== undefined ? detPage(openPageNumber, undefined) : ''
 const detOk = detUrl.includes('ok=treated')
   ? '{t:detections.okTreated}'
   : detUrl.includes('ok=dismissed')
@@ -70,8 +84,8 @@ const detErr = detUrl.includes('e=notfound')
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
 const totalOpenNoteText = farm ? strings.fillPlaceholders(copy.detections.totalOpenNote, { farm: farm.name }) : ''
-const openCountText = strings.fillPlaceholders(copy.detections.openCount, { count: open.length })
-const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount, { count: resolved.length })
+const openCountText = strings.fillPlaceholders(copy.detections.openCount, { count: totals.open })
+const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount, { count: totals.resolved })
 </script>
 
 @layout('layouts/site')
@@ -138,12 +152,12 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
             </article>
             <article class="console-card">
               <p class="console-card-label">{t:detections.totalOpen}</p>
-              <p class="console-metric">{{ open.length }}</p>
+              <p class="console-metric">{{ totals.open }}</p>
               <p class="console-note">{{ totalOpenNoteText }}</p>
             </article>
             <article class="console-card">
               <p class="console-card-label">{t:detections.resolvedDismissed}</p>
-              <p class="console-metric">{{ resolved.length }}</p>
+              <p class="console-metric">{{ totals.resolved }}</p>
               <p class="console-note">{t:detections.resolvedNote}</p>
             </article>
           </div>
@@ -153,7 +167,7 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
           <section class="console-panel">
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:detections.needsAction}</h2>
-              <span class="console-panel-meta">{{ open.length }}</span>
+              <span class="console-panel-meta">{{ totals.open }}</span>
             </div>
 
             @if (open.length)
@@ -177,12 +191,22 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
             @else
               <p class="console-empty">{t:detections.noneOpen}</p>
             @endif
+            @if (nextOpenHref || previousOpenHref)
+              <nav class="flex flex-wrap gap-3 mt-4" aria-label="{t:detections.openPages}">
+                @if (previousOpenHref)
+                  <a href="{{ previousOpenHref }}" class="console-chip console-chip-link">{t:detections.previousOpen}</a>
+                @endif
+                @if (nextOpenHref)
+                  <a href="{{ nextOpenHref }}" class="console-chip console-chip-link">{t:detections.nextOpen}</a>
+                @endif
+              </nav>
+            @endif
           </section>
 
           <section class="console-panel">
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:detections.resolved}</h2>
-              <span class="console-panel-meta">{{ resolved.length }}</span>
+              <span class="console-panel-meta">{{ totals.resolved }}</span>
             </div>
 
             @if (resolved.length)
@@ -203,6 +227,16 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
               </ul>
             @else
               <p class="console-empty">{t:detections.noneResolved}</p>
+            @endif
+            @if (olderResolvedHref || newestResolvedHref)
+              <nav class="flex flex-wrap gap-3 mt-4" aria-label="{t:detections.resolvedPages}">
+                @if (newestResolvedHref)
+                  <a href="{{ newestResolvedHref }}" class="console-chip console-chip-link">{t:detections.newestResolved}</a>
+                @endif
+                @if (olderResolvedHref)
+                  <a href="{{ olderResolvedHref }}" class="console-chip console-chip-link">{t:detections.olderResolved}</a>
+                @endif
+              </nav>
             @endif
           </section>
         </div>

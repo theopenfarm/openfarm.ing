@@ -1679,7 +1679,10 @@
     "cardArea": "Bestreken oppervlakte",
     "noteArea": "Totaal verkende en behandelde oppervlakte",
     "cardDetections": "Geregistreerde detecties",
-    "noteDetections": "Bevindingen uit alle gevlogen vluchten"
+    "noteDetections": "Bevindingen uit alle gevlogen vluchten",
+    "historyPages": "Pagina's van de vluchtgeschiedenis",
+    "olderFlights": "Oudere vluchten",
+    "newestFlights": "Nieuwste vluchten"
   },
   "detections": {
     "resolved": "Afgehandeld",
@@ -1713,7 +1716,13 @@
     "resolvedDismissed": "Afgehandeld / Afgewezen",
     "resolvedNote": "Afgesloten bevindingen, vastgelegd voor spuit- en IPM-audits",
     "openCount": "{count} open",
-    "resolvedCount": "{count} afgehandeld"
+    "resolvedCount": "{count} afgehandeld",
+    "openPages": "Pagina's van de werklijst",
+    "previousOpen": "Vorige pagina",
+    "nextOpen": "Volgende pagina",
+    "resolvedPages": "Pagina's met afgehandelde detecties",
+    "newestResolved": "Laatst afgehandeld",
+    "olderResolved": "Eerder afgehandeld"
   },
   "herdingDemo": {
     "label": "Gemodelleerd terrein, gemodelleerde dieren",

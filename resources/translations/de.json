@@ -1679,7 +1679,10 @@
     "cardArea": "Abgedeckte Fläche",
     "noteArea": "Insgesamt erkundete und behandelte Fläche",
     "cardDetections": "Erfasste Erkennungen",
-    "noteDetections": "Befunde aus allen geflogenen Einsätzen"
+    "noteDetections": "Befunde aus allen geflogenen Einsätzen",
+    "historyPages": "Seiten des Flugverlaufs",
+    "olderFlights": "Ältere Flüge",
+    "newestFlights": "Neueste Flüge"
   },
   "detections": {
     "resolved": "Erledigt",
@@ -1713,7 +1716,13 @@
     "resolvedDismissed": "Erledigt / Verworfen",
     "resolvedNote": "Abgeschlossene Befunde, dokumentiert für Pflanzenschutz- und IPS-Prüfungen",
     "openCount": "{count} offen",
-    "resolvedCount": "{count} erledigt"
+    "resolvedCount": "{count} erledigt",
+    "openPages": "Seiten der Arbeitsliste",
+    "previousOpen": "Vorherige Seite",
+    "nextOpen": "Nächste Seite",
+    "resolvedPages": "Seiten der erledigten Funde",
+    "newestResolved": "Zuletzt erledigt",
+    "olderResolved": "Früher erledigt"
   },
   "herdingDemo": {
     "label": "Modelliertes Gelände, modellierte Tiere",

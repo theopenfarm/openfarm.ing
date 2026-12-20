@@ -1679,7 +1679,10 @@
     "cardArea": "Area Covered",
     "noteArea": "Cumulative scouted and treated area",
     "cardDetections": "Detections Logged",
-    "noteDetections": "Findings produced across flown sorties"
+    "noteDetections": "Findings produced across flown sorties",
+    "historyPages": "Flight history pages",
+    "olderFlights": "Older flights",
+    "newestFlights": "Newest flights"
   },
   "detections": {
     "resolved": "Resolved",
@@ -1713,7 +1716,13 @@
     "resolvedDismissed": "Resolved / Dismissed",
     "resolvedNote": "Closed findings logged for spray & IPM audit",
     "openCount": "{count} open",
-    "resolvedCount": "{count} resolved"
+    "resolvedCount": "{count} resolved",
+    "openPages": "Pages of the work queue",
+    "previousOpen": "Previous page",
+    "nextOpen": "Next page",
+    "resolvedPages": "Pages of resolved detections",
+    "newestResolved": "Newest resolved",
+    "olderResolved": "Older resolved"
   },
   "herdingDemo": {
     "label": "Modelled ground, modelled animals",

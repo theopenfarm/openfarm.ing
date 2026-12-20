@@ -19,15 +19,25 @@ const flUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.
 const requestedFarmId = board.requestedFarmIdFromUrl(flUrl)
 const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 
-const flights = farm ? await board.flightsFor(farm.id) : []
 const fields = farm ? await board.fieldsFor(farm.id) : []
 const capabilities = catalog.capabilityOptions()
 
 // Scheduled first: what is coming is the part a farmer can still change.
-const upcoming = flights.filter(flight => flight.status === 'scheduled')
-const flown = flights.filter(flight => flight.status !== 'scheduled')
-const totalFlownHectares = Math.round(flown.reduce((sum, f) => sum + Number(f.hectares || 0), 0) * 10) / 10
-const totalFlightDetections = flown.reduce((sum, f) => sum + Number(f.detections || 0), 0)
+// The history is read a page at a time, newest first; the figures above it
+// count every flight, not the page.
+const FLOWN_PAGE = 100
+const beforeId = board.beforeIdFromUrl(flUrl)
+const upcoming = farm ? await board.flightsFor(farm.id, undefined, farm.allowedFieldIds, { status: 'scheduled' }) : []
+const flownPage = farm ? await board.flightsFor(farm.id, FLOWN_PAGE + 1, farm.allowedFieldIds, { status: 'flown', beforeId }) : []
+const flown = flownPage.slice(0, FLOWN_PAGE).map(flight => ({
+  ...flight,
+  detectionsText: strings.countText(flight.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther),
+}))
+const totals = farm ? await board.flightTotals(farm.id, farm.allowedFieldIds) : { scheduled: 0, flown: 0, completed: 0, completedHectares: 0, flownHectares: 0, flownDetections: 0 }
+const olderFlightsHref = farm && flownPage.length > FLOWN_PAGE ? `/dashboard/flights?farm=${farm.id}&before=${flown[flown.length - 1]!.id}` : ''
+const newestFlightsHref = farm && beforeId !== undefined ? `/dashboard/flights?farm=${farm.id}` : ''
+const totalFlownHectares = Math.round(totals.flownHectares * 10) / 10
+const totalFlightDetections = totals.flownDetections
 const flOk = flUrl.includes('ok=scheduled')
   ? '{t:flights.okScheduled}'
   : flUrl.includes('ok=already')
@@ -63,7 +73,7 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
         <header class="flex flex-wrap gap-3 items-start justify-between console-head">
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.flightsTitle}</h1>
-            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ upcoming.length }} {t:flights.scheduled} · {{ flown.length }} {t:flights.flown}</p>
+            <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">{{ farm.name }} · {{ totals.scheduled }} {t:flights.scheduled} · {{ totals.flown }} {t:flights.flown}</p>
           </div>
           <a href="/api/calendar/holding.ics?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:flights.subscribeIcs}</a>
         </header>
@@ -89,12 +99,12 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
           <div class="mt-3 console-grid">
             <article class="console-card">
               <p class="console-card-label">{t:flights.cardScheduled}</p>
-              <p class="console-metric">{{ upcoming.length }}</p>
+              <p class="console-metric">{{ totals.scheduled }}</p>
               <p class="console-note">{{ scheduledNote }}</p>
             </article>
             <article class="console-card">
               <p class="console-card-label">{t:flights.cardCompleted}</p>
-              <p class="console-metric">{{ flown.length }}</p>
+              <p class="console-metric">{{ totals.flown }}</p>
               <p class="console-note">{{ completedNote }}</p>
             </article>
             <article class="console-card">
@@ -174,7 +184,7 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
           <section class="console-panel">
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:flights.history}</h2>
-              <span class="console-panel-meta">{{ flown.length }}</span>
+              <span class="console-panel-meta">{{ totals.flown }}</span>
             </div>
 
             @if (flown.length)
@@ -185,12 +195,22 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
                       <p class="console-row-title">{{ flight.field }}</p>
                       <p class="console-row-meta">{{ flight.flownOn }}</p>
                     </div>
-                    <p class="mt-1 console-row-meta">{t:features.{{ flight.purpose }}.name} · {{ flight.hectares }} ha · {{ flight.detections }} {t:dashboard.detections} · {t:enums.missionStatus.{{ flight.status }}}</p>
+                    <p class="mt-1 console-row-meta">{t:features.{{ flight.purpose }}.name} · {{ flight.hectares }} ha · {{ flight.detectionsText }} · {t:enums.missionStatus.{{ flight.status }}}</p>
                   </li>
                 @endforeach
               </ul>
             @else
               <p class="console-empty">{t:dashboard.noFlights}</p>
+            @endif
+            @if (olderFlightsHref || newestFlightsHref)
+              <nav class="flex flex-wrap gap-3 mt-4" aria-label="{t:flights.historyPages}">
+                @if (newestFlightsHref)
+                  <a href="{{ newestFlightsHref }}" class="console-chip console-chip-link">{t:flights.newestFlights}</a>
+                @endif
+                @if (olderFlightsHref)
+                  <a href="{{ olderFlightsHref }}" class="console-chip console-chip-link">{t:flights.olderFlights}</a>
+                @endif
+              </nav>
             @endif
           </section>
         </div>
