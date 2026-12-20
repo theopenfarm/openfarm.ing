@@ -28,7 +28,7 @@ function challengeKey(token: string): string {
 
 async function peekTwoFactorChallenge(challengeToken: string): Promise<number | null> {
   try {
-    const row = await (db as any).primary
+    const row = await db.primary
       .selectFrom('two_factor_challenges')
       .where('id', '=', challengeToken)
       .select(['user_id', 'expires_at'])
