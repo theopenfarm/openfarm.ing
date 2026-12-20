@@ -1,6 +1,7 @@
 import { defineModel } from '@stacksjs/orm'
 import { ownedFarmIds } from '../Support/farmer-ownership'
 import * as seed from '../Support/factories'
+import { isUtcInstant } from '../Support/validation-guards'
 import { schema } from '@stacksjs/validation'
 
 /**
@@ -108,9 +109,16 @@ export default defineModel({
        * timestamp and the demonstration flight is a dawn one. `schema.date()`
        * takes a `Date` or a date-only `YYYY-MM-DD` string and rejects every
        * datetime string, and a `Date` cannot be bound to SQLite, so there is
-       * no value that satisfies both it and the driver.
+       * no value that satisfies both it and the driver. The string must still
+       * be a full UTC instant, which is what every writer stores and what the
+       * schedule sorts on.
        */
-      validation: { rule: schema.string().max(40) },
+      validation: {
+        rule: schema.string().max(40).custom(
+          value => value == null || value === '' || isUtcInstant(value),
+          'flown_at must be an ISO 8601 UTC date and time, e.g. 2026-04-18T06:40:00.000Z',
+        ),
+      },
       factory: faker => seed.flownOn(faker),
     },
 

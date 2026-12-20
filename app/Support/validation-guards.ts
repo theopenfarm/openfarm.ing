@@ -123,3 +123,14 @@ export function isValidIsoTimestamp(raw: unknown): boolean {
   d.setUTCFullYear(year, month - 1, day)
   return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day
 }
+
+/**
+ * A full UTC instant as `Date#toISOString()` writes it, with or without the
+ * milliseconds, naming a real calendar moment (no 2026-02-30T...).
+ */
+export function isUtcInstant(value: unknown): boolean {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value))
+    return false
+  const parsed = new Date(value)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 19) === value.slice(0, 19)
+}
