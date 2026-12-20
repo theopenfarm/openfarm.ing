@@ -431,7 +431,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
         </div>
         <div class="mt-auto p-6 pt-5">
           {!! zonesOnlyMap !!}
-          <a href="/features/targeted-weed-control" class="mt-5 btn btn-ghost">{t:home.mapTitle}</a>
+          <a href="/features/targeted-weed-control" class="mt-5 btn btn-ghost">{t:home.weedCardCta}</a>
         </div>
       </article>
     @endif
