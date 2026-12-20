@@ -221,6 +221,9 @@ describe.skipIf(process.platform !== 'darwin')('Open Farming Native macOS E2E (C
 
     let securityMode = 'working_day'
     let haltCount = 0
+    let loneWorkerActive = false
+    let loneWorkerCheckIns = 0
+    let herdingAborts = 0
 
     await stacks.withServer({
       fetch: async (req) => {
@@ -283,14 +286,91 @@ describe.skipIf(process.platform !== 'darwin')('Open Farming Native macOS E2E (C
           return Response.json({ ok: true, status: nextStatus })
         }
 
+        const herdAbortMatch = url.pathname.match(/^\/api\/herding\/(\d+)\/(authorise|start|abort)$/)
+        if (herdAbortMatch && req.method === 'POST') {
+          const moveId = Number(herdAbortMatch[1])
+          const act = herdAbortMatch[2]
+          const mv = herdingState.find(m => m.id === moveId)
+          if (!mv)
+            return Response.json({ ok: false, message: 'Move not found' }, { status: 404 })
+          if (act === 'abort') {
+            herdingAborts += 1
+            mv.status = 'aborted'
+          }
+          else if (act === 'authorise') {
+            mv.status = 'authorised'
+          }
+          else if (act === 'start') {
+            mv.status = 'flying'
+          }
+          return Response.json({ ok: true, status: mv.status })
+        }
+
         if (url.pathname === '/api/security') {
           return Response.json({
             data: {
               mode: securityMode,
               modeLabel: securityMode,
-              metrics: { sensorsOnline: 6, sensorsTotal: 6, openIncidents: 0, activePasses: 1 },
-              incidents: [],
+              metrics: { sensorsOnline: 6, sensorsTotal: 6, openIncidents: 1, legalHolds: 0, purgedCount: 0, complianceReady: true },
+              incidents: [
+                {
+                  id: 901,
+                  threatKind: 'perimeter_gate',
+                  subject: 'East Barn Gate Opened',
+                  severity: 'high',
+                  escalationTier: 2,
+                  status: 'open',
+                  zoneLabel: 'East Machinery Yard',
+                  summary: 'Unscheduled gate contact trigger verified by thermal perimeter camera.',
+                },
+              ],
               zones: [],
+            },
+          })
+        }
+
+        if (url.pathname === '/api/security/lone-worker' && req.method === 'POST') {
+          const body = await req.json().catch(() => ({})) as { operation?: string }
+          if (body.operation === 'start') {
+            loneWorkerActive = true
+            return Response.json({ ok: true, data: { id: 'lw-e2e-42', active: true } })
+          }
+          if (body.operation === 'check_in') {
+            loneWorkerCheckIns += 1
+            return Response.json({ ok: true, data: { id: 'lw-e2e-42', checkIns: loneWorkerCheckIns } })
+          }
+          if (body.operation === 'end') {
+            loneWorkerActive = false
+            return Response.json({ ok: true, data: { ended: true } })
+          }
+          return Response.json({ ok: false, message: 'Unknown lone-worker op' }, { status: 400 })
+        }
+
+        if (url.pathname === '/api/agronomy/briefing' && req.method === 'POST') {
+          return Response.json({
+            data: {
+              farmName: 'Gut Hof E2E',
+              overallStatus: 'advisories_present',
+              summary: '1 PHI/REI advisory on North Parcel; all other safety gates clear.',
+              generatedAt: nowIso,
+              items: [
+                {
+                  category: 'phi_rei',
+                  severity: 'advisory',
+                  headline: 'North Parcel 24h REI window active',
+                  recommendation: 'Delay livestock entry until 18:00 local time.',
+                  citation: 'BVL-REI-2026-041',
+                },
+              ],
+            },
+          })
+        }
+
+        if (url.pathname === '/api/security/emergency-pass' && req.method === 'POST') {
+          return Response.json({
+            data: {
+              url: `${url.origin}/emergency/pass/feuerwehr-e2e-4h`,
+              expiresAt: nowIso,
             },
           })
         }
@@ -468,12 +548,28 @@ describe.skipIf(process.platform !== 'darwin')('Open Farming Native macOS E2E (C
           await app.waitForText('Weed Mapping')
 
           await app.press('nav-herding')
+          await app.waitForNode('herding-split')
           await app.waitForText('Alpine Herd North')
+          await app.press('btn-herding-abort')
+          await app.waitForText('Confirm Abort')
+          await app.press('btn-herding-abort')
+          await app.waitForText('Herding move #301: abort confirmed.')
+          expect(herdingAborts).toBe(1)
 
           await app.press('nav-security')
           await app.waitForText('Property Security Console')
+          await app.waitForText('East Barn Gate Opened')
           await app.press('sec-mode-night')
           await app.waitForText('Security mode updated to night_armed.')
+          await app.press('btn-lone-worker-primary')
+          await app.waitForText('Lone-worker dead-man switch active')
+          expect(loneWorkerActive).toBe(true)
+          await app.press('btn-lone-worker-primary')
+          await app.waitForText('Lone-worker check-in recorded.')
+          expect(loneWorkerCheckIns).toBe(1)
+          await app.press('btn-lone-worker-end')
+          await app.waitForText('Lone-worker shift ended safely.')
+          expect(loneWorkerActive).toBe(false)
           await app.press('btn-emergency-halt')
           await app.waitForText('Confirm Fleet Halt')
           await app.press('btn-emergency-halt')
@@ -483,6 +579,26 @@ describe.skipIf(process.platform !== 'darwin')('Open Farming Native macOS E2E (C
           await app.waitForText('Scout Hex-01 (OF-HEX-001)')
           await app.waitForText('AIRWORTHY')
           await app.waitForText('GROUNDED')
+          await app.waitForText('Battery cycle check due')
+          await app.press('fleet-filter-grounded')
+          await app.waitForNode('fleet-asset-OF-OFR-002')
+          await app.press('fleet-filter-all')
+          await app.waitForNode('fleet-asset-OF-HEX-001')
+
+          await app.press('nav-briefing')
+          await app.waitForText('Grounded Morning Briefing')
+          await app.waitForText('North Parcel 24h REI window active')
+          await app.waitForText('BVL-REI-2026-041')
+          const prevPassClip = Bun.spawnSync(['pbpaste']).stdout.toString()
+          try {
+            await app.press('btn-feuerwehr-pass')
+            await app.waitForText('Feuerwehr 4h gate pass issued')
+            const passClip = Bun.spawnSync(['pbpaste']).stdout.toString()
+            expect(passClip).toContain('/emergency/pass/feuerwehr-e2e-4h')
+          }
+          finally {
+            Bun.spawnSync(['pbcopy'], { stdin: new TextEncoder().encode(prevPassClip) })
+          }
 
           // 7. Dark appearance + real window screenshot capture
           await app.setAppearance('dark')
