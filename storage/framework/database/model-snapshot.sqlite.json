@@ -677,7 +677,8 @@
             "enumValues": [
               "active",
               "paused",
-              "requested"
+              "requested",
+              "disabled"
             ]
           },
           {
@@ -731,6 +732,15 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "approved_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false,
+            "maxLength": 40
           }
         ],
         "indexes": [
@@ -4146,7 +4156,7 @@
       }
     ]
   },
-  "hash": "ac5f0df697c2fca6c75ef1e26d84b86d1c8824b5aa63571da70c119376b225c0",
+  "hash": "8f87f91a45144b1c7b5c1a9b6ff6ac851d3334b7ca2f6b62f2ff4fe26b5dbf65",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-20T14:52:10.162Z"
+  "updatedAt": "2026-12-20T16:09:32.636Z"
 }

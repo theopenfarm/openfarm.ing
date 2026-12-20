@@ -7,7 +7,7 @@ import * as seed from '../Support/factories'
  * A capability, switched on for a holding.
  *
  * The catalog (`app/Support/content/features.ts`) is what the marketing pages
- * sell: nineteen capabilities, each a flight with a particular sensor and a
+ * sell: the capabilities, each a flight with a particular sensor and a
  * particular thing the model is looking for. This is the other half of that —
  * the record of which of them a given farm has actually turned on, how often
  * it wants them flown, and over what.
@@ -19,9 +19,13 @@ import * as seed from '../Support/factories'
  * would only produce noise.
  *
  * A capability that is merely `requested` has been asked for and not yet
- * scheduled: several of the nineteen need equipment on site (seeding, frost
+ * scheduled: several of them need equipment on site (seeding, frost
  * protection) or a licence check before the first flight, and the dashboard
  * should say so rather than promise a flight that will not happen.
+ *
+ * Switching a capability off keeps its row as `disabled`, with its cadence,
+ * its last scheduled flight and its on-site approval (`approved_at`), so
+ * turning it back on resumes the schedule rather than starting it over.
  */
 export default defineModel({
   name: 'FarmCapability',
@@ -85,7 +89,7 @@ export default defineModel({
       order: 2,
       fillable: true,
       default: 'active',
-      validation: { rule: schema.enum(['active', 'paused', 'requested']) },
+      validation: { rule: schema.enum(['active', 'paused', 'requested', 'disabled']) },
       factory: () => 'active',
     },
 
@@ -128,6 +132,22 @@ export default defineModel({
       // A string for the same reason as `missions.flown_at`: the scheduler
       // writes `new Date().toISOString()` here, and `schema.date()` rejects
       // every datetime string, so this job failed on each nightly run.
+      validation: { rule: schema.string().max(40) },
+      factory: () => null,
+    },
+
+    /**
+     * When the on-site approval of a visit-gated capability was recorded.
+     *
+     * An `active` or `paused` row is approved by its status alone. This keeps
+     * the approval of a row the farmer switched off, so switching it back on
+     * does not send it back to the visit queue. An ISO instant, like
+     * `last_scheduled_at`.
+     */
+    approved_at: {
+      required: false,
+      order: 6,
+      fillable: true,
       validation: { rule: schema.string().max(40) },
       factory: () => null,
     },
