@@ -2427,8 +2427,6 @@
     "edgeTitle": "Zero-trust edge-hardwareknooppunten",
     "nodeLabel": "Naam van het knooppunt",
     "hardwareClass": "Hardwareklasse",
-    "optPerimeterSensor": "Erfgrenssensor",
-    "optDroneRelay": "Dronerelais",
     "issueToken": "Token voor 15 min uitgeven",
     "bootstrapTokenTitle": "Eenmalig bootstraptoken",
     "bootstrapExpiresLabel": "geldig tot",

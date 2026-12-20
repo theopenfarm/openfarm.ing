@@ -2427,8 +2427,6 @@
     "edgeTitle": "Zero-Trust-Edge-Hardwareknoten",
     "nodeLabel": "Knotenbezeichnung",
     "hardwareClass": "Hardwareklasse",
-    "optPerimeterSensor": "Perimetersensor",
-    "optDroneRelay": "Drohnen-Relais",
     "issueToken": "15-Minuten-Token ausstellen",
     "bootstrapTokenTitle": "Einmaliges Bootstrap-Token",
     "bootstrapExpiresLabel": "gültig bis",

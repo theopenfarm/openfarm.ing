@@ -809,8 +809,9 @@ onMount(() => {
                 <select name="device_class" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                   <option value="dock_v2">{t:enums.edgeDeviceClass.dock_v2}</option>
                   <option value="ofr1_rover">{t:enums.edgeDeviceClass.ofr1_rover}</option>
-                  <option value="perimeter_sensor">{t:securityConsole.optPerimeterSensor}</option>
-                  <option value="drone_relay">{t:securityConsole.optDroneRelay}</option>
+                  <option value="thermal_cam">{t:enums.edgeDeviceClass.thermal_cam}</option>
+                  <option value="weather_station">{t:enums.edgeDeviceClass.weather_station}</option>
+                  <option value="silo_sensor">{t:enums.edgeDeviceClass.silo_sensor}</option>
                 </select>
               </label>
               <button type="submit" :disabled="bootstrapBusy()" class="flight-submit">{t:securityConsole.issueToken}</button>

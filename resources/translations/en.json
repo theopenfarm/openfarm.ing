@@ -2427,8 +2427,6 @@
     "edgeTitle": "Zero-Trust Edge Hardware Nodes",
     "nodeLabel": "Node label",
     "hardwareClass": "Hardware class",
-    "optPerimeterSensor": "Perimeter Sensor",
-    "optDroneRelay": "Drone Relay",
     "issueToken": "Issue 15m token",
     "bootstrapTokenTitle": "One-time bootstrap token",
     "bootstrapExpiresLabel": "expires",

@@ -146,3 +146,16 @@ describe('labels keyed by id', () => {
     })
   }
 })
+
+// A form that offers a value its action refuses fails only when a farmer
+// picks it: the edge enrolment form offered two device classes the enrolment
+// code rejects, and missed three it accepts.
+describe('form options', () => {
+  it('offers exactly the device classes edge enrolment accepts', () => {
+    const page = readFileSync('resources/views/dashboard/security.stx', 'utf8')
+    const select = /<select name="device_class"[^>]*>([\s\S]*?)<\/select>/.exec(page)?.[1]
+    expect(select).toBeDefined()
+    const offered = [...select!.matchAll(/<option value="([\w-]+)"/g)].map(m => m[1]!)
+    expect(offered.sort()).toEqual(sourceUnion('app/Support/security/edge-enrollment.ts', 'type EdgeDeviceClass = ').sort())
+  })
+})
