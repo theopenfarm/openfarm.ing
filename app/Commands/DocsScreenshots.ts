@@ -53,8 +53,13 @@ interface Shot {
   /** File name, without the extension. */
   name: string
   path: string
-  /** Pixels down the page before the shutter. Framing, not scrolling for its own sake. */
-  scroll?: number
+  /**
+   * Frame the page on a section: the heading, or the figure whose caption,
+   * starts with this text, brought up under the fixed header. A heading
+   * rather than a pixel offset, because an offset silently frames the wrong
+   * thing once the page above it changes, and a missing heading fails loudly.
+   */
+  anchor?: string
   /** Taller frame for a page whose point needs the room. */
   height?: number
   /** Needs a signed-in session. */
@@ -70,19 +75,19 @@ interface Shot {
  */
 const SHOTS: Shot[] = [
   { name: 'home', path: '/' },
-  { name: 'home-proof', path: '/', scroll: 900 },
+  { name: 'home-proof', path: '/', anchor: 'Scan the block. Mark the problem. Treat the marks.' },
   { name: 'features', path: '/features' },
   { name: 'feature-detail', path: '/features/targeted-weed-control' },
-  { name: 'feature-detail-steps', path: '/features/targeted-weed-control', scroll: 850 },
+  { name: 'feature-detail-steps', path: '/features/targeted-weed-control', anchor: 'How the flight runs' },
   { name: 'feature-intruder-detection', path: '/features/intruder-detection' },
   { name: 'playground-herding', path: '/playground/herding' },
   { name: 'use-cases', path: '/use-cases' },
   { name: 'use-case-detail', path: '/use-cases/vineyards' },
-  { name: 'use-case-season', path: '/use-cases/vineyards', scroll: 850 },
+  { name: 'use-case-season', path: '/use-cases/vineyards', anchor: 'The flight calendar across a season' },
   { name: 'field-report', path: '/field-report' },
-  { name: 'field-report-map', path: '/field-report', scroll: 620 },
-  { name: 'field-report-findings', path: '/field-report', scroll: 1750 },
-  { name: 'how-it-works', path: '/how-it-works' },
+  { name: 'field-report-map', path: '/field-report', anchor: 'What the prescription asks for' },
+  { name: 'field-report-findings', path: '/field-report', anchor: 'Read it yourself' },
+  { name: 'how-it-works', path: '/how-it-works', anchor: 'Fly' },
   { name: 'pricing', path: '/pricing' },
   { name: 'contact', path: '/contact' },
   { name: 'login', path: '/login' },
@@ -276,6 +281,22 @@ async function settled(devtools: Devtools, sessionId: string): Promise<boolean> 
  * every command on it timed out. A fresh target costs a few milliseconds and
  * bounds the damage to the frame that went wrong.
  */
+/** Scroll the section starting with `anchor` up under the fixed header. True when it was found. */
+function anchorScript(anchor: string): string {
+  return `(() => {
+    const want = ${JSON.stringify(anchor)}
+    const text = element => element.textContent.replace(/\\s+/g, ' ').trim()
+    const found = [...document.querySelectorAll('main h1, main h2, main h3, main figcaption')].find(element => text(element).startsWith(want))
+    if (!found)
+      return false
+    const target = found.tagName === 'FIGCAPTION' ? (found.closest('figure') ?? found) : found
+    const header = document.querySelector('body > header, header')
+    const clearance = (header ? header.getBoundingClientRect().height : 0) + 32
+    window.scrollTo({ top: Math.max(0, target.getBoundingClientRect().top + window.scrollY - clearance), behavior: 'instant' })
+    return true
+  })()`
+}
+
 async function photograph(devtools: Devtools, shot: Shot, context: { base: string, host: string, width: number, height: number, cookies: { name: string, value: string }[] }): Promise<string> {
   // A context of its own is a cookie jar of its own: a public page is
   // photographed as a visitor sees it, even after a signed-in shot.
@@ -313,8 +334,13 @@ async function photograph(devtools: Devtools, shot: Shot, context: { base: strin
       return ''
     }
 
-    if (shot.scroll)
-      await devtools.send('Runtime.evaluate', { expression: `window.scrollTo(0, ${shot.scroll})` }, sessionId, 5000)
+    if (shot.anchor) {
+      const { result } = await devtools.send('Runtime.evaluate', { expression: anchorScript(shot.anchor), returnByValue: true }, sessionId, 5000)
+      if (result?.value !== true) {
+        log.warn(`${shot.path} has no heading or figure starting "${shot.anchor}" to frame.`)
+        return ''
+      }
+    }
 
     // Fonts, images and the theme's first paint. Short, and the difference
     // between a finished page and one caught mid-swap.
