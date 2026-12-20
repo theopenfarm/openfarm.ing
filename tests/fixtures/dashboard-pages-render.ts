@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict'
+import { resolve } from 'node:path'
+import process from 'node:process'
+import { Auth, authCookieName } from '@stacksjs/auth'
+import { database } from '@stacksjs/config'
+import { db } from '@stacksjs/database'
+import { mail } from '@stacksjs/email'
+import { serverResponse } from '@stacksjs/router'
+import { injectGlobalAutoImports } from '@stacksjs/server'
+import { renderTemplate } from '@stacksjs/stx/render'
+import de from '../../resources/translations/de.json'
+import en from '../../resources/translations/en.json'
+import nl from '../../resources/translations/nl.json'
+
+const privateDatabase = process.env.DB_DATABASE_PATH
+assert(privateDatabase, 'Private database path is required')
+assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
+mail.fake()
+
+const sync = Bun.spawnSync([process.execPath, '--no-install', '--no-env-file', 'node_modules/@stacksjs/buddy/dist/cli.js', 'catalog:sync'], { env: process.env, stdout: 'pipe', stderr: 'pipe' })
+assert.equal(sync.exitCode, 0, `catalog:sync failed: ${sync.stderr.toString().slice(-600)}`)
+await injectGlobalAutoImports()
+
+// A signed-in farmer with a holding, so every console renders its signed-in branch.
+const origin = 'http://localhost'
+const user = await db.insertInto('users').values({ name: 'Console farmer', email: 'console-farmer@example.test', password: 'not-a-production-password-1234' }).returningAll().executeTakeFirst()
+assert(user?.id)
+const session = await Auth.loginUsingId(Number(user.id))
+assert(session)
+const token = String(session.token)
+const onboarded = await serverResponse(new Request(`${origin}/api/account/onboarding`, {
+  method: 'POST',
+  headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Origin': origin, 'Sec-Fetch-Site': 'same-origin', 'Cookie': `${authCookieName()}=${token}` },
+  body: JSON.stringify({ name: 'Hillside', region: 'Bavaria', segment: 'arable', hectares: 42, first_field_name: 'Top Ten', first_field_crop: 'Spring barley' }),
+}))
+assert(onboarded instanceof Response)
+assert.equal(onboarded.status, 201)
+
+type Tree = { [key: string]: string | Tree }
+const LOCALES = { en: en as Tree, de: de as Tree, nl: nl as Tree }
+
+function lookup(tree: Tree, key: string): string | undefined {
+  let node: string | Tree | undefined = tree
+  for (const part of key.split('.')) {
+    if (!node || typeof node !== 'object')
+      return undefined
+    node = node[part]
+  }
+  return typeof node === 'string' ? node : undefined
+}
+
+const PAGES = [
+  'dashboard',
+  'dashboard/capabilities',
+  'dashboard/detections',
+  'dashboard/fields',
+  'dashboard/fleet',
+  'dashboard/flights',
+  'dashboard/herding',
+  'dashboard/integrations',
+  'dashboard/planning',
+  'dashboard/portfolio',
+  'dashboard/security',
+  'dashboard/surveys',
+  'dashboard/sustainability',
+  'dashboard/team',
+]
+
+async function render(page: string, locale: keyof typeof LOCALES): Promise<string> {
+  const scope = globalThis as { requestContext?: unknown, __stxServeContext?: unknown }
+  const prefix = locale === 'en' ? '' : `/${locale}`
+  scope.requestContext = {
+    url: () => `${origin}${prefix}/${page}`,
+    cookie: (name: string) => name === authCookieName() ? token : null,
+  }
+  scope.__stxServeContext = { locale }
+  return await renderTemplate(resolve(`resources/views/${page}.stx`), {
+    options: { partialsDir: resolve('resources/partials'), layoutsDir: resolve('resources/views/layouts') },
+    processClientScripts: false,
+    templateOnly: true,
+  })
+}
+
+/** The page's text as a visitor sees it: markup, scripts and styles removed. */
+function visibleText(html: string): string {
+  return html
+    .replace(/<script\b[\s\S]*?<\/script>/g, ' ')
+    .replace(/<style\b[\s\S]*?<\/style>/g, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<[^>]+>/g, ' ')
+}
+
+let rendered = 0
+for (const page of PAGES) {
+  const texts: Record<string, string> = {}
+  for (const locale of Object.keys(LOCALES) as (keyof typeof LOCALES)[]) {
+    const html = await render(page, locale)
+    const where = `${locale} /${page}`
+    assert(html.includes('console-shell'), `${where}: the signed-in console rendered`)
+
+    // Every marker names a string this language has, as the server would substitute it.
+    const missing = [...html.matchAll(/\{t!?:([a-z][\w.-]*)\}/gi)].map(m => m[1]!).filter(key => lookup(LOCALES[locale], key) === undefined)
+    assert.deepEqual([...new Set(missing)], [], `${where}: markers without a translation`)
+    const translated = html.replace(/\{t!?:([a-z][\w.-]*)\}/gi, (_m, key: string) => lookup(LOCALES[locale], key)!)
+
+    const text = visibleText(translated)
+    const unfilled = text.match(/\{[a-z][a-zA-Z]*\}/g)
+    assert.equal(unfilled, null, `${where}: placeholders left unfilled: ${unfilled?.join(', ')}`)
+    for (const broken of ['undefined', 'NaN', '[object Object]'])
+      assert(!new RegExp(`(^|[^\\w])${broken.replace(/[[\]]/g, '\\$&')}([^\\w]|$)`).test(text), `${where}: shows "${broken}"`)
+    texts[locale] = text
+    rendered++
+  }
+  assert.notEqual(texts.de, texts.en, `/${page}: German differs from English`)
+  assert.notEqual(texts.nl, texts.en, `/${page}: Dutch differs from English`)
+}
+
+// A parcel's edit form offers its own status. It used to offer "active" for
+// every parcel, so saving a fallow one reactivated it.
+await db.updateTable('fields').set({ status: 'fallow' }).where('name', '=', 'Top Ten').execute()
+const fieldsPage = await render('dashboard/fields', 'en')
+assert.match(fieldsPage, /<option value="fallow"\s+selected/, 'the fallow parcel\'s form has fallow selected')
+assert.doesNotMatch(fieldsPage, /<option value="active"\s+selected/, 'and not active')
+assert(fieldsPage.includes('{t:enums.fieldStatus.fallow}</p>'), 'its row shows the fallow status')
+
+console.log(JSON.stringify({ oracle: 'dashboard-pages-render', rendered }))
