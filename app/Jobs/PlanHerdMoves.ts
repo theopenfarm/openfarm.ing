@@ -8,6 +8,7 @@ import Herd from '../Models/Herd'
 import HerdMove from '../Models/HerdMove'
 import SecurityIncident from '../Models/SecurityIncident'
 import { checkFieldEntryClearance } from '../Support/agronomy/phi-rei-lockout'
+import { isMoveDue } from '../Support/herding/move-due'
 import { expireStaleMoves, parseGates, planMove } from '../Support/herding/moves'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
@@ -50,6 +51,9 @@ export default new Job({
   rate: Every.Day,
 
   async handle() {
+    // One clock reading per run, so every herd on every farm is judged
+    // against the same instant.
+    const now = Date.now()
     try {
       const active = await FarmCapability
         .where('feature_slug', 'automated-herding')
@@ -207,10 +211,11 @@ export default new Job({
             if (Boolean(herd.birthing_active))
               continue
             const herdInThreatenedBlock = threatenedFieldIds.has(Number(herd.field_id))
-            if (!herdInThreatenedBlock && !isDueFromHistory(
+            if (!herdInThreatenedBlock && !isMoveDue(
               latestFinishedByHerd.get(Number(herd.id)),
               latestCompleteByHerd.get(Number(herd.id)),
               capability,
+              now,
             ))
               continue
 
@@ -290,42 +295,3 @@ export default new Job({
     }
   },
 })
-
-/**
- * Has this mob been on its block long enough to move, and rested after any abort?
- *
- * Measured from the last move that actually completed, not from the last one
- * proposed: a proposal a farmer declined should not count as having moved
- * them, and a mob whose move was aborted must rest for `rest_after_minutes`
- * before another proposal is raised.
- */
-function isDueFromHistory(
-  recentFinished: any,
-  completed: any,
-  capability: { cadence_days?: unknown },
-): boolean {
-  const days = Number(capability.cadence_days ?? 14)
-  const cadence = Number.isFinite(days) && days > 0 ? days : 14
-  const now = Date.now()
-
-  if (recentFinished?.completed_at) {
-    const finishedAt = new Date(String(recentFinished.completed_at)).getTime()
-    const restMinutes = Number(recentFinished.rest_after_minutes ?? 120)
-    const restMs = (Number.isFinite(restMinutes) && restMinutes > 0 ? restMinutes : 120) * 60_000
-    if (Number.isFinite(finishedAt) && finishedAt + restMs > now)
-      return false
-  }
-
-  if (!completed?.completed_at)
-    return true
-
-  const last = new Date(String(completed.completed_at))
-  if (Number.isNaN(last.getTime()))
-    return true
-
-  const due = new Date(last)
-  due.setUTCDate(due.getUTCDate() + cadence)
-
-  // One-hour tolerance so small nightly cron jitter does not slip a day.
-  return due.getTime() - 3_600_000 <= now
-}
