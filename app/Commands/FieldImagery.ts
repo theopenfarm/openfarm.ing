@@ -102,19 +102,21 @@ function parseBounds(raw: string | undefined): [number, number, number, number] 
   return [minX, minY, maxX, maxY]
 }
 
+const ALLOWED_IMAGERY_EXTS = new Set(['.webp', '.jpg', '.jpeg', '.png', '.avif'])
+const SAFE_IMAGERY_PATH = /^\/imagery\/[a-z0-9][a-z0-9-]*\.(?:webp|jpe?g|png|avif)$/
+// Named rather than written inline: pickier's tokenizer reads the trailing
+// `//` of this pattern as a line comment and loses the block that follows it.
+const REMOTE_IMAGERY = /^https?:\/\//i
+
 /**
  * Get the image to somewhere the site can serve it, and return that address.
  *
- * A URL is taken at its word — the stitch may well live in a bucket. A local
- * file is copied into `public/imagery/` under the field's slug, so the
+ * A URL is taken at its word, since the stitch may well live in a bucket. A
+ * local file is copied into `public/imagery/` under the field's slug, so the
  * attachment survives the working copy the file happened to be sitting in.
  */
-const ALLOWED_IMAGERY_EXTS = new Set(['.webp', '.jpg', '.jpeg', '.png', '.avif'])
-const SAFE_IMAGERY_PATH = /^\/imagery\/[a-z0-9][a-z0-9-]*\.(?:webp|jpe?g|png|avif)$/
-
-// eslint-disable-next-line pickier/no-unused-vars
 async function publish(source: string, fieldSlug: string): Promise<string> {
-  if (/^https?:\/\//i.test(source)) {
+  if (REMOTE_IMAGERY.test(source)) {
     let parsed: URL
     try {
       parsed = new URL(source)
