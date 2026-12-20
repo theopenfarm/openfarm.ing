@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
+import type { WriteOf } from '@stacksjs/database'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
@@ -9,6 +10,7 @@ import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { hasSelfIntersection, parseParcelBoundary } from '../../Support/geospatial/parcel-import'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
+import { inTransaction } from '../../Support/transaction'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -274,12 +276,12 @@ export const FieldGeoImportAction = new Action({
     if (!parsed.ok)
       return wantsHtml(request) ? seeOther(`/dashboard/fields?farm=${farm.id}&e=geo`, request) : Response.json({ ok: false, message: parsed.error }, { status: 422, headers: PRIVATE_JSON })
 
-    const runImport = async (trx?: any) => {
-      const canUseTrx = Boolean(trx && typeof trx.insertInto === 'function')
+    // Every parcel or none: the batch is written in one transaction.
+    const imported = await inTransaction(async (trx) => {
       const nowIso = new Date().toISOString()
       const rows: Array<{ id: number, name: string, hectares: number, centroidLat: number, centroidLon: number }> = []
       for (const parcel of parsed.parcels) {
-        const values = {
+        const values: WriteOf<'fields'> = {
           uuid: randomUUID(),
           farm_id: farm.id,
           name: parcel.name,
@@ -297,11 +299,11 @@ export const FieldGeoImportAction = new Action({
           ]))),
           gates: '[]',
         }
-        const created = canUseTrx
-          ? await trx.insertInto('fields').values({ ...values, created_at: nowIso, updated_at: nowIso }).returning(['id']).executeTakeFirst()
-          : await Field.create(values as any) as any
+        const created = await trx.insertInto('fields').values({ ...values, created_at: nowIso, updated_at: nowIso }).returning(['id']).executeTakeFirst()
+        if (!created?.id)
+          throw new Error('The parcel insert returned no row')
         rows.push({
-          id: Number(created?.id ?? 0),
+          id: Number(created.id),
           name: parcel.name,
           hectares: parcel.hectares,
           centroidLat: parcel.centroidLat,
@@ -309,11 +311,7 @@ export const FieldGeoImportAction = new Action({
         })
       }
       return rows
-    }
-
-    const imported = typeof (db as any).transaction === 'function'
-      ? await (db as any).transaction(async (trx: any) => runImport(trx))
-      : await runImport()
+    })
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/fields?farm=${farm.id}&ok=geo_imported`, request)

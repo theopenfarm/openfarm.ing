@@ -1,13 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto'
+import type { WriteOf } from '@stacksjs/database'
 import { Action } from '@stacksjs/actions'
-import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import Farm from '../../Models/Farm'
-import Field from '../../Models/Field'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { seedSecurityBaselineForFarm } from '../../Support/security/seed'
 import { userFromNativeRequest } from '../../Support/session'
+import { inTransaction } from '../../Support/transaction'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -58,8 +58,8 @@ export default new Action({
     const starterFieldName = String(request.get('first_field_name') ?? '').trim().slice(0, 140)
     const starterFieldCrop = String(request.get('first_field_crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'
 
-    const createHoldingAndStarter = async (trx?: any): Promise<number> => {
-      const canUseTrx = Boolean(trx && typeof trx.insertInto === 'function')
+    // The holding and its first field are created together or not at all.
+    const farmId = await inTransaction(async (trx): Promise<number> => {
       const nowIso = new Date().toISOString()
       const farmValues = {
         uuid: randomUUID(),
@@ -70,12 +70,12 @@ export default new Action({
         segment,
         hectares: Math.round(hectares * 10) / 10,
       }
-      const created = canUseTrx
-        ? await trx.insertInto('farms').values({ ...farmValues, created_at: nowIso, updated_at: nowIso }).returning(['id']).executeTakeFirst()
-        : await Farm.create(farmValues as any) as any
-      const id = Number(created?.id ?? 0)
-      if (id > 0 && starterFieldName.length >= 2) {
-        const fieldValues = {
+      const created = await trx.insertInto('farms').values({ ...farmValues, created_at: nowIso, updated_at: nowIso }).returning(['id']).executeTakeFirst()
+      if (!created?.id)
+        throw new Error('The holding insert returned no row')
+      const id = Number(created.id)
+      if (starterFieldName.length >= 2) {
+        const fieldValues: WriteOf<'fields'> = {
           uuid: randomUUID(),
           farm_id: id,
           name: starterFieldName,
@@ -87,17 +87,10 @@ export default new Action({
           exclusions: '[]',
           gates: '[]',
         }
-        if (canUseTrx)
-          await trx.insertInto('fields').values({ ...fieldValues, created_at: nowIso, updated_at: nowIso }).execute()
-        else
-          await Field.create(fieldValues as any)
+        await trx.insertInto('fields').values({ ...fieldValues, created_at: nowIso, updated_at: nowIso }).execute()
       }
       return id
-    }
-
-    const farmId = typeof (db as any).transaction === 'function'
-      ? await (db as any).transaction(async (trx: any) => createHoldingAndStarter(trx))
-      : await createHoldingAndStarter()
+    })
 
     if (farmId > 0 && (request.get('seed_security') === '1' || request.get('seed_security') === true)) {
       await seedSecurityBaselineForFarm(farmId).catch(() => {})

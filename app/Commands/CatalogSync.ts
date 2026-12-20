@@ -2,7 +2,7 @@ import type { CLI } from '@stacksjs/types'
 import { randomUUID } from 'node:crypto'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
-import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { sqliteWriteOptions } from '@stacksjs/database'
 import { bootAppListeners } from '@stacksjs/events'
 import { ExitCode } from '@stacksjs/types'
 import {
@@ -15,6 +15,7 @@ import {
 } from '../Support/content/demo-field'
 import { features } from '../Support/content/features'
 import { useCases } from '../Support/content/use-cases'
+import { inTransaction } from '../Support/transaction'
 
 /**
  * `buddy catalog:sync`, publish the catalog and the demonstration field.
@@ -130,9 +131,7 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
   // through `trx`: a write through the global ORM here would sit outside the
   // transaction, survive a rollback, and could wait on SQLite's write lock.
   try {
-    await (db as any).transaction(async (trx: any) => {
-      if (!trx || typeof trx.deleteFrom !== 'function' || typeof trx.insertInto !== 'function' || typeof trx.selectFrom !== 'function' || typeof trx.updateTable !== 'function')
-        throw new Error('The database transaction handle cannot write; refusing to publish outside a transaction')
+    await inTransaction(async (trx) => {
       const nowIso = new Date().toISOString()
 
       const demoFarm = await trx.selectFrom('farms').selectAll().where('slug', '=', DEMO_FARM.slug).executeTakeFirst()
