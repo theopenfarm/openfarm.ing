@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type { Job } from '@stacksjs/queue'
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { verifyLatestSqliteBackup } from '../../app/Commands/DbVerifyBackup'
+import { verifyLatestPreDeployBackup } from '../../app/Commands/DbVerifyBackup'
 import MonitorLoneWorkerCheckIns from '../../app/Jobs/MonitorLoneWorkerCheckIns'
 import RunRetentionSweep, { evaluateRetentionSweep } from '../../app/Jobs/RunRetentionSweep'
 import { evaluateColdChainReefer } from '../../app/Support/agronomy/cold-chain-reefer'
@@ -398,23 +398,23 @@ describe('Round 2 Audit Regressions: Jobs, CLI Backups, Migrations, Native Contr
       expect(closed.session.status).toBe('closed')
   })
 
-  it('prefers checksummed backups over un-checksummed pre-deploy snapshots in verifyLatestSqliteBackup', () => {
+  it('verifies the newest pre-deploy snapshot and ignores the framework\'s own dumps beside it', () => {
     const dir = mkdtempSync(join(tmpdir(), 'of-backup-test-'))
     try {
-      const goodFile = join(dir, 'openfarming-2026-12-17.sqlite')
+      const goodFile = join(dir, 'pre-deploy-20261217T235959Z.sqlite')
       const db1 = new Database(goodFile)
       db1.run('CREATE TABLE t (id INTEGER PRIMARY KEY);')
       db1.close()
       const sha = createHash('sha256').update(readFileSync(goodFile)).digest('hex')
-      writeFileSync(`${goodFile}.sha256`, `${sha}  openfarming-2026-12-17.sqlite\n`, 'utf8')
+      writeFileSync(`${goodFile}.sha256`, `${sha}  pre-deploy-20261217T235959Z.sqlite\n`, 'utf8')
 
-      // Lexicographically greater pre-deploy file without sidecar
-      const preDeploy = join(dir, 'pre-deploy-20261217T235959Z.sqlite')
-      const db2 = new Database(preDeploy)
+      // A newer `db:backup` dump, which carries a manifest rather than a sidecar.
+      const dump = join(dir, '2026-12-18T02-00-00-000.sqlite.sqlite')
+      const db2 = new Database(dump)
       db2.run('CREATE TABLE t (id INTEGER PRIMARY KEY);')
       db2.close()
 
-      const receipt = verifyLatestSqliteBackup(dir)
+      const receipt = verifyLatestPreDeployBackup(dir)
       expect(receipt.ok).toBe(true)
       expect(receipt.backupFile).toBe(goodFile)
     }

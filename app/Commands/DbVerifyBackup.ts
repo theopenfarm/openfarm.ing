@@ -2,10 +2,18 @@ import { Database, constants as sqliteConstants } from 'bun:sqlite'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
-import { resolveBackupPaths } from './DbBackup'
+
+/**
+ * Where the deploy writes its pre-deploy snapshots: a `backups` folder beside
+ * the database (config/cloud.ts, before migrations run). Routine backups are
+ * the framework's own `db:backup`, checked with `db:restore-test`.
+ */
+export function preDeployBackupDir(): string {
+  return join(dirname(resolve(process.env.DB_DATABASE_PATH || 'database/stacks.sqlite')), 'backups')
+}
 
 export interface BackupVerificationReceipt {
   ok: boolean
@@ -35,15 +43,14 @@ function sha256FileChunkedSync(filePath: string): string {
   return hash.digest('hex')
 }
 
-export function verifyLatestSqliteBackup(backupDir = resolveBackupPaths().backupDir): BackupVerificationReceipt {
+/** Verify the newest `pre-deploy-*.sqlite` snapshot against its `.sha256` sidecar and SQLite's own checks. */
+export function verifyLatestPreDeployBackup(backupDir = preDeployBackupDir()): BackupVerificationReceipt {
   const verifiedAt = new Date().toISOString()
   if (!existsSync(backupDir)) {
     return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'Backup directory does not exist.' }
   }
 
-  const allSqlite = readdirSync(backupDir).filter(name => name.endsWith('.sqlite'))
-  const managedBackups = allSqlite.filter(name => !name.startsWith('pre-deploy-'))
-  const candidates = managedBackups.length > 0 ? managedBackups : allSqlite
+  const candidates = readdirSync(backupDir).filter(name => name.startsWith('pre-deploy-') && name.endsWith('.sqlite'))
 
   const entries = candidates
     .map((name) => {
@@ -69,7 +76,7 @@ export function verifyLatestSqliteBackup(backupDir = resolveBackupPaths().backup
 
   const latest = entries[0]
   if (!latest) {
-    return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'No .sqlite backups found.' }
+    return { ok: false, backupFile: null, sha256Match: false, sqliteIntegrity: 'missing', verifiedAt, error: 'No pre-deploy snapshots found.' }
   }
 
   const fullPath = latest.fullPath
@@ -135,14 +142,14 @@ export function verifyLatestSqliteBackup(backupDir = resolveBackupPaths().backup
 /**
  * `./buddy db:verify-backup`
  *
- * Verifies the latest SQLite backup's SHA-256 sidecar checksum and runs
- * read-only `PRAGMA integrity_check;` as a non-destructive restore dry-run.
+ * Verifies the newest pre-deploy snapshot's SHA-256 sidecar checksum and runs
+ * read-only `PRAGMA integrity_check` and `foreign_key_check` on it.
  */
 export default defineCommand({
   name: 'db:verify-backup',
-  description: 'Verify latest SQLite backup SHA-256 checksum and PRAGMA integrity_check',
+  description: 'Verify the newest pre-deploy SQLite snapshot: SHA-256 checksum, integrity and foreign keys',
   async handle() {
-    const receipt = verifyLatestSqliteBackup()
+    const receipt = verifyLatestPreDeployBackup()
     if (receipt.ok) {
       log.success(`Backup verified OK: ${receipt.backupFile} (SHA-256 matched, PRAGMA integrity_check=ok)`)
     }

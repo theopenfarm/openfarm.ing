@@ -49,9 +49,9 @@ export default {
   'surveys:import': 'SurveyEvidenceImport',
   // Runs farm security drills, GDPR purge, heartbeat watch, and demo baseline seeding.
   'security:ops': 'SecurityOps',
-  // Performs online SQLite WAL checkpoint + VACUUM INTO backup with SHA-256 checksum.
-  'db:backup': 'DbBackup',
-  // Dry-run verifies latest SQLite backup SHA-256 checksum and PRAGMA integrity_check.
+  // Verifies the deploy's newest pre-deploy snapshot. Routine backups are the
+  // framework's db:backup and db:restore-test; an app command named db:backup
+  // would never run, because buddy prefers its built-in of the same name.
   'db:verify-backup': 'DbVerifyBackup',
   // Walks every holding's SecurityIncident SHA-256 hash chain for tamper-evidence.
   'security:verify-chain': 'SecurityVerifyChain',

@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { existsSync, statSync } from 'node:fs'
-import { resolveBackupPaths } from './DbBackup'
 import { defineCommand, log } from '@stacksjs/cli'
+import { resolveSqliteDbPath } from '../Support/sqlite-kv'
 
 export interface SqliteDbStatsSummary {
   dbPath: string
@@ -13,7 +13,7 @@ export interface SqliteDbStatsSummary {
   vacuumRecommended: boolean
 }
 
-export function inspectSqliteDbStats(dbPath = resolveBackupPaths().dbPath): SqliteDbStatsSummary {
+export function inspectSqliteDbStats(dbPath = resolveSqliteDbPath()): SqliteDbStatsSummary {
   const exists = existsSync(dbPath)
   const dbBytes = exists ? statSync(dbPath).size : 0
   const walPath = `${dbPath}-wal`

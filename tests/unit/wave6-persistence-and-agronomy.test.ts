@@ -13,7 +13,7 @@ import {
 import { FleetSummaryAction } from '../../app/Actions/Fleet/FleetSummaryAction'
 import HealthMetricsAction from '../../app/Actions/Security/HealthMetricsAction'
 import { EmergencyPassShowAction, UspaceCheckAction } from '../../app/Actions/Security/Wave6SecurityAction'
-import { verifyLatestSqliteBackup } from '../../app/Commands/DbVerifyBackup'
+import { verifyLatestPreDeployBackup } from '../../app/Commands/DbVerifyBackup'
 import { forecastBbchStage } from '../../app/Support/agronomy/bbch-gdd'
 import { computeNutrientBalance } from '../../app/Support/agronomy/nutrient-balance'
 import { evaluateHerbicideResistanceRisk } from '../../app/Support/agronomy/resistance-guard'
@@ -256,13 +256,13 @@ describe('Wave 6: EU U-Space ED-269, Feuerwehr Pass, Signed Bundle, Scrubber & B
 
     const backupDir = mkdtempSync(join(tmpdir(), 'of-backup-verify-'))
     try {
-      const file = join(backupDir, 'openfarming-2026-01-01.sqlite')
+      const file = join(backupDir, 'pre-deploy-20260101T000000Z.sqlite')
       const db = new Database(file, { create: true })
       db.run('CREATE TABLE t (id INTEGER PRIMARY KEY); INSERT INTO t VALUES (1);')
       db.close()
       const sha = createHash('sha256').update(readFileSync(file)).digest('hex')
-      writeFileSync(`${file}.sha256`, `${sha}  openfarming-2026-01-01.sqlite\n`, 'utf8')
-      const receipt = verifyLatestSqliteBackup(backupDir)
+      writeFileSync(`${file}.sha256`, `${sha}  pre-deploy-20260101T000000Z.sqlite\n`, 'utf8')
+      const receipt = verifyLatestPreDeployBackup(backupDir)
       expect(receipt.ok).toBe(true)
       expect(receipt.sqliteIntegrity).toBe('ok')
     }
