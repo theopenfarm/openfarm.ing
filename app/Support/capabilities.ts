@@ -54,7 +54,7 @@ const GROUP_ORDER = ['detect', 'act', 'operate'] as const
  * the gates and the hazards walked as well. Turning one of these on records a
  * request rather than promising a flight the schedule cannot keep.
  */
-const NEEDS_A_VISIT = new Set([
+export const NEEDS_A_VISIT: ReadonlySet<string> = new Set([
   'drone-seeding',
   'frost-protection',
   'pollination-support',

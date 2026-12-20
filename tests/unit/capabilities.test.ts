@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { features } from '../../app/Support/content/features'
-import { capabilityCadence, capabilityStatus, nextDue, offeredCount, requiresVisit } from '../../app/Support/capabilities'
+import { capabilityCadence, capabilityStatus, NEEDS_A_VISIT, nextDue, offeredCount, requiresVisit } from '../../app/Support/capabilities'
 
 /**
  * The promise this file exists to keep: everything the marketing pages sell is
@@ -40,8 +40,11 @@ describe('every marketed capability is manageable', () => {
     expect(needsVisit.length).toBeGreaterThan(0)
     expect(needsVisit.length).toBeLessThan(features.length / 2)
 
-    for (const feature of needsVisit)
-      expect(features.some(f => f.slug === feature.slug)).toBe(true)
+    // Every listed slug is a real capability, so a typo or a rename cannot
+    // quietly let a capability that needs a visit be scheduled as a flight.
+    const catalog = new Set(features.map(f => f.slug))
+    expect([...NEEDS_A_VISIT].filter(slug => !catalog.has(slug))).toEqual([])
+    expect(needsVisit.length).toBe(NEEDS_A_VISIT.size)
   })
 })
 
