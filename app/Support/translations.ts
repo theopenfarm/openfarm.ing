@@ -10,9 +10,10 @@ export type Translations = typeof en
 
 const TRANSLATIONS: Record<SiteLocale, Translations> = { en, de, nl }
 
-/** A locale code from a request or record, falling back to English. */
+/** A locale code (`de`, `nl-NL`) from a request or record, falling back to English. */
 export function siteLocale(value: unknown): SiteLocale {
-  return value === 'de' || value === 'nl' ? value : 'en'
+  const code = String(value ?? '').trim().toLowerCase().split('-')[0]
+  return code === 'de' || code === 'nl' ? code : 'en'
 }
 
 /**
@@ -22,6 +23,16 @@ export function siteLocale(value: unknown): SiteLocale {
  */
 export function translationsFor(locale: SiteLocale): Translations {
   return TRANSLATIONS[locale]
+}
+
+/**
+ * The strings for the locale the current page renders in, for a sentence
+ * with a value inside it: `{t:key}` markers are substituted after rendering
+ * and take no values, so such a sentence is filled in the page script.
+ */
+export function pageTranslations(): Translations {
+  const context = (globalThis as { __stxServeContext?: { locale?: string } }).__stxServeContext
+  return translationsFor(siteLocale(context?.locale))
 }
 
 /** Replace `{name}` placeholders in a translated string. */

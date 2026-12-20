@@ -20,6 +20,9 @@ const segmentPhotos = {
 }
 const groupsWithPhoto = groups.map((g, index) => ({ ...g, photo: segmentPhotos[g.key], eager: index === 0 }))
 const firstPhotoSrcset = groupsWithPhoto[0]?.photo?.srcset || ''
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+const titleText = strings.fillPlaceholders(copy.useCasesPage.title, { count: total })
 </script>
 
 @layout('layouts/site')
@@ -34,7 +37,7 @@ const firstPhotoSrcset = groupsWithPhoto[0]?.photo?.srcset || ''
 
 <section class="mx-auto pb-10 pt-8 px-5 sm:pt-14 md:pt-20 max-w-[1240px]">
   <h1 class="max-w-[20ch] leading-[1.07] text-[2.1rem] sm:text-[2.6rem] lg:text-[3rem]">
-    {t:useCasesPage.titleBefore} {{ total }} {t:useCasesPage.titleAfter}
+    {{ titleText }}
   </h1>
   <p class="mt-5 max-w-[62ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">
     {t:useCasesPage.lede}

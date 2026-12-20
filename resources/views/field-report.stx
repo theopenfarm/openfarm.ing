@@ -35,6 +35,11 @@ const untreatedHectares = report ? Number((report.hectares - report.treatedHecta
 const topSpecies = report ? report.speciesBreakdown : []
 const maxSpeciesCount = topSpecies.length > 0 ? topSpecies[0].count : 1
 const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / maxSpeciesCount) * 100) }))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+const boomExplainText = strings.fillPlaceholders(copy.fieldReport.boomExplain, { area: totalWeedArea })
+const confidenceDistText = strings.fillPlaceholders(copy.fieldReport.confidenceDistBody, { count: lowConfidenceCount })
+const apiP1Text = strings.fillPlaceholders(copy.fieldReport.apiP1, { count: report ? report.detections.length : 0 })
 </script>
 
 @layout('layouts/site')
@@ -120,7 +125,7 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
       </dl>
 
       <p class="mt-7 max-w-[46ch] leading-relaxed text-[0.9rem] text-[var(--text-2)]">
-        {t:fieldReport.boomExplainBefore} {{ totalWeedArea }} m²{t:fieldReport.boomExplainAfter}
+        {{ boomExplainText }}
       </p>
     </div>
   </div>
@@ -164,7 +169,7 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
       <div class="mt-8 pt-7 border-[var(--line)] border-t">
         <h3 class="text-[1.15rem]">{t:fieldReport.confidenceDist}</h3>
         <p class="mt-1.5 max-w-[46ch] leading-relaxed text-[0.85rem] text-[var(--text-2)]">
-          {t:fieldReport.confidenceDistBodyBefore} {{ lowConfidenceCount }} {t:fieldReport.confidenceDistBodyAfter}
+          {{ confidenceDistText }}
         </p>
         <div class="mt-4">
           {!! confidenceChart !!}
@@ -181,7 +186,7 @@ const speciesRows = topSpecies.map(s => ({ ...s, width: Math.round((s.count / ma
       <div class="prose">
         <h2 class="mb-4 text-[1.6rem]">{t:fieldReport.readYourself}</h2>
         <p>
-          {t:fieldReport.apiP1Before} {{ report.detections.length }} {t:fieldReport.apiP1After}
+          {{ apiP1Text }}
         </p>
         <p>
           {t:fieldReport.apiP2}

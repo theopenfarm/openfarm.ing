@@ -21,6 +21,9 @@ const groupsWithPhoto = groups.map((g, index) => ({
   photo: groupPhotos[g.key] || groupPhotos.detect,
   eager: index === 0,
 }))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+const ledeText = strings.fillPlaceholders(copy.featuresPage.lede, { count: total })
 </script>
 
 @layout('layouts/site')
@@ -36,7 +39,7 @@ const groupsWithPhoto = groups.map((g, index) => ({
     {t:featuresPage.title}
   </h1>
   <p class="mt-5 max-w-[62ch] leading-relaxed text-[1.075rem] text-[var(--text-2)]">
-    {t:featuresPage.ledeBefore} {{ total }} {t:featuresPage.ledeAfter}
+    {{ ledeText }}
   </p>
 
   <nav aria-label="{t:nav.capabilities}" class="mt-6 sm:mt-7 mobile-chip-rail">

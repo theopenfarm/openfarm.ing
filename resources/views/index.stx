@@ -38,6 +38,11 @@ const thermalDiagram = diagrams.renderThermalSearchDiagram(activeLocale === 'de'
 const protectionDiagram = diagrams.renderProtectionDiagram(activeLocale === 'de' ? 'Nicht-letaler Perimeterschutz mit Mindestabstand' : activeLocale === 'nl' ? 'Niet-dodende erfbeveiliging met minimumafstand' : 'Non-lethal perimeter protection holding a hard minimum standoff with directional sound and spotlight cues', activeLocale)
 const payloadDiagram = diagrams.renderPayloadMatrixDiagram(activeLocale === 'de' ? 'Gemeinsame RTK-Plattform mit vier Schnellwechsel-Nutzlasten' : activeLocale === 'nl' ? 'Gedeeld RTK-platform met vier snelwissel-sensoren' : 'One shared RTK airframe swapping between RGB, 5-band multispectral, radiometric thermal and directional audio plus spotlight payloads', activeLocale)
 const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.useCases.${u.segment}.label}` }))
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+const statTreatedText = strings.fillPlaceholders(copy.home.statTreated, { untreated: untreatedPercent })
+const statFlightText = report ? strings.fillPlaceholders(copy.home.statFlight, { hectares: report.hectares, resolution: report.resolutionCm }) : ''
+const bentoWeedText = report ? strings.fillPlaceholders(copy.home.bentoWeed, { treated: report.treatedHectares, total: report.hectares }) : ''
 </script>
 
 @layout('layouts/site')
@@ -97,7 +102,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
     <div class="grid gap-x-5 gap-y-5 grid-cols-2 sm:gap-x-8 sm:gap-y-7 lg:grid-cols-4">
       <div>
         <p class="font-bold leading-none text-[1.6rem] text-[var(--accent)] sm:text-[2rem] telemetry">{{ report.treatedPercent }}%</p>
-        <p class="mt-1.5 max-w-[26ch] leading-snug text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{t:home.statTreatedBefore} {{ untreatedPercent }}{t:home.statTreatedAfter}</p>
+        <p class="mt-1.5 max-w-[26ch] leading-snug text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{{ statTreatedText }}</p>
       </div>
       <div>
         <p class="font-bold leading-none text-[1.6rem] sm:text-[2rem] telemetry">{{ report.detections.length }}</p>
@@ -105,7 +110,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
       </div>
       <div>
         <p class="font-bold leading-none text-[1.6rem] sm:text-[2rem] telemetry">{{ report.durationMinutes }} min</p>
-        <p class="mt-1.5 max-w-[26ch] leading-snug text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{t:home.statFlightBefore} {{ report.hectares }} {t:home.statFlightMiddle} {{ report.resolutionCm }} {t:home.statFlightAfter}</p>
+        <p class="mt-1.5 max-w-[26ch] leading-snug text-[0.82rem] text-[var(--text-2)] sm:text-[0.85rem]">{{ statFlightText }}</p>
       </div>
       <div>
         <p class="font-bold leading-none text-[1.6rem] sm:text-[2rem] telemetry">{{ report.zones.length }}</p>
@@ -426,7 +431,7 @@ const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.
           <p class="mega-col-title">{t:groups.features.act.label}</p>
           <h3 class="mt-2 text-[1.35rem]">{t:features.targeted-weed-control.name}</h3>
           <p class="mt-2 max-w-[52ch] leading-relaxed text-[0.95rem] text-[var(--text-2)]">
-            {t:home.bentoWeedBefore} {{ report.treatedHectares }} {t:home.bentoWeedMiddle} {{ report.hectares }}.
+            {{ bentoWeedText }}
           </p>
         </div>
         <div class="mt-auto p-6 pt-5">

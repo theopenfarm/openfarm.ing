@@ -5,6 +5,11 @@ const pagePath = '/500'
 const ogCard = 'home'
 const pageNoIndex = true
 const hideStatusBanner = true
+const nodePath = require('node:path')
+const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
+const copy = strings.pageTranslations()
+// The address is a link, so the sentence is split where the translation places it.
+const [bodyBeforeEmail, bodyAfterEmail] = copy.errors.body500.split('{email}')
 </script>
 
 @layout('layouts/site')
@@ -14,7 +19,7 @@ const hideStatusBanner = true
   <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase telemetry">500</p>
   <h1 class="mt-3 max-w-[18ch] leading-[1.08] text-[1.95rem] sm:text-[2.6rem]">{t:errors.title500}</h1>
   <p class="mt-4 max-w-[52ch] leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.02rem]">
-    {t:errors.body500Before} <a href="mailto:hello@openfarm.ing" class="text-[var(--accent)] underline underline-offset-2">hello@openfarm.ing</a> {t:errors.body500After}
+    {{ bodyBeforeEmail }}<a href="mailto:hello@openfarm.ing" class="text-[var(--accent)] underline underline-offset-2">hello@openfarm.ing</a>{{ bodyAfterEmail }}
   </p>
   <div class="mt-7 sm:mt-8 mobile-cta-group">
     <a href="/" class="btn btn-primary">{t:errors.returnHome}</a>
