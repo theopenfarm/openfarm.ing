@@ -83,90 +83,6 @@ export const tsCloud: TsCloudConfig = {
         NODE_ENV: 'production',
         LOG_LEVEL: 'info',
       },
-
-      /**
-       * Serverless Application (Vapor-style) — optional
-       *
-       * Deploy one codebase as three AWS Lambda functions sharing one artifact:
-       * HTTP (API Gateway v2), a queue worker (SQS, one job per invocation), and
-       * a CLI function (EventBridge scheduler + on-demand commands / migrations).
-       *
-       * Defining `app` opts this environment into the serverless deploy pipeline
-       * (`buddy deploy --serverless`). Leave it commented to keep the default
-       * server/container deployment. Every option is shown below.
-       *
-       * @see https://ts-cloud.stacksjs.com/features/serverless
-       */
-      // app: {
-      //   // Runtime + application kind. Common Node versions use the AWS managed
-      //   // runtime; Bun and newer Node (e.g. 24) run on a ts-cloud-built
-      //   // provided.al2023 custom layer (built once via `buddy cloud` / the
-      //   // `serverless:build-{node,bun,php}-layer` ts-cloud CLI commands).
-      //   kind: 'node', // 'node' | 'bun' | 'php'
-      //   runtimeVersion: '22', // node: 18/20/22 (managed) or 24+ (custom layer); bun: a release
-      //   // runtime: 'provided.al2023', // override (usually derived from kind + runtimeVersion)
-      //   entry: 'server.ts', // entry exporting { fetch, queue, cli } (node/bun)
-      //
-      //   // HTTP function.
-      //   memory: 1024, // MB
-      //   timeout: 28, // seconds (API Gateway v2 caps at 29)
-      //   concurrency: undefined, // reserved concurrency, optional
-      //   gatewayVersion: 2, // 2 = HTTP API (default), 1 = REST API
-      //   warm: 2, // keep N containers warm via scheduled pings
-      //
-      //   // CLI function (scheduler + commands/migrations).
-      //   cliMemory: 1024,
-      //   cliTimeout: 900,
-      //
-      //   // Queue worker.
-      //   queues: true, // true = single default queue; or ['emails', { invoices: 10 }]; false = disabled
-      //   queueConcurrency: 1000,
-      //   queueTimeout: 120,
-      //   queueMemory: 1024,
-      //   queueTries: 3, // max receives before DLQ
-      //
-      //   // Scheduler: 'on' | 'off' | 'sub-minute'.
-      //   scheduler: 'on',
-      //
-      //   // Build hooks (local, before packaging) + deploy hooks (remote, via CLI fn).
-      //   build: ['bun install', 'bun run build'],
-      //   deploy: ['migrate'],
-      //
-      //   // Persistent mode (Laravel Octane / long-lived server). Lower latency.
-      //   octane: false,
-      //
-      //   // Packaging: 'zip' (default) or 'image' (ECR container, for >250MB apps).
-      //   packaging: 'zip',
-      //
-      //   // Static assets → S3 + CloudFront, exposed as ASSET_URL.
-      //   assets: 'public',
-      //
-      //   // Custom domain + ACM certificate.
-      //   domain: 'app.stacksjs.com',
-      //   // certificateArn: 'arn:aws:acm:us-east-1:...:certificate/...',
-      //
-      //   // Managed data (require vpc.subnets — private subnets):
-      //   // vpc: { subnets: ['subnet-aaa', 'subnet-bbb'], securityGroups: [] },
-      //   // database: { connection: 'aurora-serverless' },
-      //   // rdsProxy: true,
-      //   cache: { driver: 'dynamodb' }, // 'dynamodb' (zero-NAT default) | 'elasticache'
-      //   // storage: { bucket: 'stacks-production-app' },
-      //
-      //   // Managed WAF in front of the HTTP API.
-      //   // firewall: { enabled: true, rateLimit: 2000, rules: ['common', 'sqlInjection'] },
-      //
-      //   // Env vars + secrets (secrets resolved from Secrets Manager / SSM at deploy).
-      //   env: { APP_ENV: 'production' },
-      //   // secrets: ['APP_KEY', 'DB_PASSWORD'],
-      //
-      //   // Ephemeral /tmp size in MB (512–10240).
-      //   tmpStorage: 512,
-      //
-      //   // PHP-only (kind: 'php'):
-      //   // phpVersion: '8.3',
-      //   // architecture: 'x86_64', // or 'arm64'
-      //   // layers: ['arn:aws:lambda:us-east-1:...:layer:tscloud-php-83-x86_64:1'],
-      // },
     },
     staging: {
       type: 'staging',
@@ -263,24 +179,6 @@ export const tsCloud: TsCloudConfig = {
         memoryHigh: '512M',
         memoryMax: '768M',
       },
-      // Uncomment for auto-scaling:
-      // autoScaling: {
-      //   min: 1,
-      //   max: 5,
-      //   scaleUpThreshold: 70,
-      //   scaleDownThreshold: 30,
-      // },
-      // Uncomment for mixed instance fleet:
-      // fleet: [
-      //   { size: 'micro', weight: 1 },
-      //   { size: 'small', weight: 2 },
-      //   { size: 'micro', weight: 1, spot: true },
-      // ],
-      // spotConfig: {
-      //   baseCapacity: 1,
-      //   onDemandPercentage: 50,
-      //   strategy: 'capacity-optimized',
-      // },
     },
 
     /**
@@ -288,25 +186,6 @@ export const tsCloud: TsCloudConfig = {
      * EC2 instances for server mode deployment
      */
     servers: {} as NonNullable<TsCloudConfig['infrastructure']>['servers'],
-
-    /**
-     * Jump Box / Bastion Host
-     *
-     * Provides SSH access to your private cloud resources.
-     * Set to `true` for a default t3.micro jump box, or configure options.
-     *
-     * Connect via: buddy cloud:ssh
-     * Or via SSM: aws ssm start-session --target <instance-id>
-     */
-    // jumpBox: true,
-    // jumpBox: {
-    //   enabled: true,
-    //   size: 'micro',
-    //   keyName: 'stacks-production',
-    //   allowedCidrs: ['0.0.0.0/0'],
-    //   databaseTools: true,
-    //   mountEfs: true,
-    // },
 
     /**
      * Container Configuration (for serverless mode only)
@@ -517,15 +396,7 @@ export const tsCloud: TsCloudConfig = {
      * - Image processing
      * - Scheduled tasks
      */
-    functions: {
-      // Example background worker (optional)
-      // 'background-worker': {
-      //   handler: 'worker.handler',
-      //   runtime: 'nodejs20.x',
-      //   timeout: 300,
-      //   memorySize: 1024,
-      // },
-    },
+    functions: {},
 
     /**
      * Queue Configuration (SQS)
@@ -540,162 +411,23 @@ export const tsCloud: TsCloudConfig = {
         deadLetterQueue: true,
         maxReceiveCount: 3,
       },
-      // Uncomment for ordered processing:
-      // orders: {
-      //   fifo: true,
-      //   contentBasedDeduplication: true,
-      // },
     },
 
     /**
      * Database Configuration (optional)
      */
-    databases: {
-      // Uncomment to add a database
-      // 'main': {
-      //   engine: 'postgres',
-      //   instanceClass: 'db.t3.micro',
-      //   storage: 20,
-      //   username: 'admin',
-      //   password: 'changeme123', // Use AWS Secrets Manager in production
-      // },
-    },
+    databases: {},
 
     /**
      * CDN Configuration
      * CloudFront distribution for global content delivery
      */
-    cdn: {
-      // Uncomment to enable CloudFront CDN
-      // 'frontend': {
-      //   origin: 'stacks-production-frontend.s3.us-east-1.amazonaws.com',
-      //   customDomain: 'cdn.stacks-js.org',
-      // },
-    },
-
-    /**
-     * Redirects Configuration
-     * Domain-level and path-level URL redirects.
-     *
-     * Domain redirects create S3 redirect buckets.
-     * Path redirects create CloudFront Functions.
-     */
-    // redirects: {
-    //   // Redirect these domains to your primary domain
-    //   // domains: ['www.stacksjs.com', 'stacks.dev'],
-    //   // target: 'stacksjs.com',
-    //
-    //   // Path-level redirects (source -> target)
-    //   // paths: {
-    //   //   '/old-page': '/new-page',
-    //   //   '/blog/old-post': '/blog/new-post',
-    //   // },
-    // },
-
-    /**
-     * Cache Configuration (ElastiCache)
-     * Redis or Memcached for in-memory caching
-     */
-    // Cache temporarily disabled for initial deployment - enable after stack is stable
-    // cache: {
-    //   type: 'redis',
-    //   nodeType: 'cache.t3.micro',
-    //   redis: {
-    //     engineVersion: '7.1',
-    //     numCacheNodes: 2,
-    //     automaticFailoverEnabled: true,
-    //     snapshotRetentionLimit: 7,
-    //   },
-    // },
-
-    /**
-     * Email Configuration (SES)
-     * Amazon SES for transactional email sending
-     *
-     * Domain is auto-detected from dns.domain if not specified.
-     * DNS records (SPF, DKIM, DMARC) are auto-created when hostedZoneId is available.
-     *
-     * Note: 'email' is not a valid property on InfrastructureConfig.
-     * Uncomment and move to a supported config section when the type supports it.
-     */
-    // email: {
-    //   domain: 'stacksjs.com',
-    //   configurationSet: true,
-    //   enableDkim: true,
-    //   server: {
-    //     enabled: true,
-    //   },
-    // },
-
-    /**
-     * Search Configuration (OpenSearch)
-     * Full-text search engine powered by OpenSearch
-     */
-    // search: {
-    //   instanceType: 't3.small.search',
-    //   instanceCount: 1,
-    //   volumeSize: 10,
-    //   volumeType: 'gp3',
-    //   encryption: {
-    //     atRest: true,
-    //     nodeToNode: true,
-    //   },
-    //   autoTune: true,
-    // },
-
-    /**
-     * File System Configuration (EFS)
-     * Elastic File System for shared storage across instances
-     */
-    // fileSystem: {
-    //   shared: {
-    //     encrypted: true,
-    //     performanceMode: 'generalPurpose',
-    //     throughputMode: 'bursting',
-    //   },
-    // },
-
-    /**
-     * AI Configuration (Bedrock)
-     * Amazon Bedrock for AI/ML model access
-     */
-    // ai: {
-    //   models: ['anthropic.claude-3-5-sonnet-20241022-v2:0'],
-    //   allowStreaming: true,
-    //   service: 'ecs', // 'ecs' | 'ec2' | 'lambda'
-    // },
-
-    /**
-     * Tunnel Configuration
-     *
-     * Deploy a custom tunnel server for `buddy share`.
-     * Only needed if you want your own tunnel domain — localtunnel.dev
-     * is the shared Stacks default and requires no deployment.
-     *
-     * Set enabled: true and provide a custom domain to deploy a
-     * dedicated tunnel server via `buddy deploy:tunnel`.
-     */
-    // tunnel: {
-    //   enabled: false,
-    //   // domain: 'tunnel.mycompany.com',  // must NOT be localtunnel.dev
-    //   // region: 'us-east-1',
-    //   // ssl: { enabled: true },
-    // },
+    cdn: {},
 
     /**
      * Monitoring Configuration (optional)
      */
-    monitoring: {
-      // Uncomment to add alarms
-      // alarms: {
-      //   'high-cpu': {
-      //     metricName: 'CPUUtilization',
-      //     namespace: 'AWS/EC2',
-      //     threshold: 80,
-      //     comparisonOperator: 'GreaterThanThreshold',
-      //   },
-      // },
-    },
+    monitoring: {},
   },
 
   /**
@@ -708,17 +440,12 @@ export const tsCloud: TsCloudConfig = {
    *    to `/var/www/<siteName>`, served by the reverse proxy's `file_server`)
    *  - `bucket`            → upload built `root` to object storage + CDN
    *
-   * The static sites below (`docs`, `blog`, and external marketing sites) are the Hetzner
-   * server-static replacement for the AWS website-hosting buckets in
-   * `infrastructure.storage` (see the supersede note there). `buddy deploy`'s
-   * Hetzner path (`deployAllComputeSites`) builds each site's `root`, tars it,
-   * and ships it to `/var/www/<siteName>` on the box. No new Hetzner buckets are
-   * created. Each site's key maps 1:1 to `/var/www/<key>`:
-   *   - `docs`   → /var/www/docs   → served at /docs   on stacksjs.com
-   *   - `blog`   → /var/www/blog   → served at /blog   on stacksjs.com
-   *
-   * The Stacks root is served by the `main` server app; do not add a second
-   * static `/` site for stacksjs.com or it will compete with the app route.
+   * This project defines four: `main` (the stx app server at `/`), `api` (the
+   * loopback API it proxies to), `docs` (server-static, the bunpress build
+   * served at `/docs`) and `www` (a redirect to the apex). `buddy deploy`'s
+   * Hetzner path (`deployAllComputeSites`) builds each static site's `root`,
+   * tars it and ships it to the box. The root is served by `main`; do not add
+   * a second static `/` site for openfarm.ing or it will compete with the app.
    */
   /**
    * ts-cloud prefixes each site directory with the project slug on a shared
