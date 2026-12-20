@@ -1,11 +1,11 @@
 <script server>
-export const kind = $props.kind === 'severity' || $props.kind === 'airworthiness' ? $props.kind : 'status'
+export const kind = $props.kind === 'severity' || $props.kind === 'airworthiness' || $props.kind === 'security' ? $props.kind : 'status'
 export const value = $props.value ?? (kind === 'severity' ? 'medium' : 'open')
 defineClientPayload({ kind, value })
 </script>
 
 <script client>
-import { airworthinessTone, detectionSeverityTone, farmStatusTone } from '../functions/openfarm-tones'
+import { airworthinessTone, detectionSeverityTone, farmStatusTone, securityModeTone } from '../functions/openfarm-tones'
 
 const propKind = useReactiveProp('kind', {{ kind }})
 const propValue = useReactiveProp('value', {{ value }})
@@ -17,6 +17,8 @@ const tone = derived(() => {
     return detectionSeverityTone(String(v ?? 'medium'))
   if (k === 'airworthiness')
     return airworthinessTone(v as boolean | string)
+  if (k === 'security')
+    return securityModeTone(String(v ?? 'working_day'))
   return farmStatusTone(String(v ?? 'open'))
 })
 </script>

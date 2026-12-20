@@ -83,7 +83,7 @@ export function getAppVersionLabel(): string {
   const build = String(bridge?.appBuild ?? '').trim()
   if (ver && build)
     return `${ver} (${build})`
-  return ver || '1.0.0-rc.1'
+  return ver || '1.0.0'
 }
 
 export function getInitialWindowParam(key: string): string {

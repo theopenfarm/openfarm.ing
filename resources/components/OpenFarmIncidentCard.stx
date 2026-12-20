@@ -1,0 +1,61 @@
+<script server>
+export const incident = $props.incident ?? null
+defineClientPayload({ incident })
+</script>
+
+<script client>
+import { detectionSeverityTone, farmStatusTone } from '../functions/openfarm-tones'
+
+const propIncident = useReactiveProp('incident', {{ incident }})
+
+const sevTone = derived(() => detectionSeverityTone(String(propIncident()?.severity ?? 'medium')))
+const statusTone = derived(() => farmStatusTone(String(propIncident()?.status ?? 'open')))
+const titleText = derived(() => {
+  const inc = propIncident()
+  if (!inc)
+    return ''
+  return `${inc.subject || inc.threatKind || 'Perimeter Event'}`
+})
+const metaText = derived(() => {
+  const inc = propIncident()
+  if (!inc)
+    return ''
+  const parts = [
+    inc.zoneLabel || 'Perimeter',
+    inc.threatKind ? String(inc.threatKind).replace(/_/g, ' ') : '',
+    typeof inc.escalationTier === 'number' ? `Tier ${inc.escalationTier}` : '',
+  ].filter(Boolean)
+  return parts.join(' · ')
+})
+const summaryText = derived(() => String(propIncident()?.summary ?? ''))
+</script>
+
+@if($native)
+<View class="flex-col gap-[6px] p-[12px] border rounded-[12px]" style="border-color: separator; background-color: windowBackground">
+  <View class="flex-row gap-[8px] items-center justify-between">
+    <Text class="flex-1 font-semibold text-[13px]" style="color: label" :numberOfLines="1" :text="titleText()" />
+    <View class="flex-row gap-[5px] items-center shrink-0">
+      <View class="items-center justify-center px-[8px] h-[20px] rounded-full" :style="'background-color: ' + sevTone().softBg">
+        <Text class="h-[13px] font-bold text-[9px] text-center" :style="'color: ' + sevTone().color" :text="sevTone().label" />
+      </View>
+      <View class="items-center justify-center px-[8px] h-[20px] rounded-full" :style="'background-color: ' + statusTone().softBg">
+        <Text class="h-[13px] font-bold text-[9px] text-center" :style="'color: ' + statusTone().color" :text="statusTone().label" />
+      </View>
+    </View>
+  </View>
+  <Text class="text-[11px]" style="color: secondaryLabel" :numberOfLines="1" :text="metaText()" />
+  <Text :if="summaryText()" class="text-[11px]" style="color: label" :numberOfLines="3" :text="summaryText()" />
+</View>
+@else
+<div class="flex flex-col gap-1.5 p-3.5 bg-white dark:bg-neutral-900/70 border border-stone-200 rounded-xl dark:border-neutral-800">
+  <div class="flex gap-2 items-center justify-between">
+    <span class="font-semibold text-sm text-stone-900 dark:text-stone-100" :text="titleText()"></span>
+    <div class="flex gap-1.5 items-center shrink-0">
+      <span class="px-2 py-0.5 font-bold text-[10px] rounded-full" :style="'background-color: ' + sevTone().softBg + '; color: ' + sevTone().color" :text="sevTone().label"></span>
+      <span class="px-2 py-0.5 font-bold text-[10px] rounded-full" :style="'background-color: ' + statusTone().softBg + '; color: ' + statusTone().color" :text="statusTone().label"></span>
+    </div>
+  </div>
+  <div class="text-stone-500 text-xs dark:text-stone-400" :text="metaText()"></div>
+  <p :if="summaryText()" class="text-stone-700 text-xs dark:text-stone-300" :text="summaryText()"></p>
+</div>
+@endif

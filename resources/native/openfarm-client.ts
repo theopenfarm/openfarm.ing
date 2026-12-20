@@ -360,12 +360,12 @@ export function normalizeHerdingMove(raw: Record<string, any>): HerdingMoveItem 
   }
 }
 
-export async function fetchFarmDashboard(profile: FarmProfile): Promise<FarmDashboardData> {
+export async function fetchFarmDashboard(profile: FarmProfile, signal?: AbortSignal): Promise<FarmDashboardData> {
   const baseUrl = normalizeFarmUrl(profile.url)
   const headers = authHeaders(profile)
   const qs = farmQuerySuffix(profile)
 
-  const nativeRes = await fetch(`${baseUrl}/api/native/dashboard${qs}`, { headers }).catch(() => null)
+  const nativeRes = await fetchWithTimeout(`${baseUrl}/api/native/dashboard${qs}`, { headers, signal }).catch(() => null)
   if (nativeRes && nativeRes.ok) {
     const data = await nativeRes.json() as Partial<FarmDashboardData>
     return {
@@ -395,8 +395,8 @@ export async function fetchFarmDashboard(profile: FarmProfile): Promise<FarmDash
 
   // Graceful fallback to public endpoints (/api/field-report + /api/features)
   const [reportRes, featuresRes] = await Promise.all([
-    fetch(`${baseUrl}/api/field-report`, { headers }).catch(() => null),
-    fetch(`${baseUrl}/api/features`, { headers }).catch(() => null),
+    fetchWithTimeout(`${baseUrl}/api/field-report`, { headers, signal }).catch(() => null),
+    fetchWithTimeout(`${baseUrl}/api/features`, { headers, signal }).catch(() => null),
   ])
 
   const reportPayload = reportRes && reportRes.ok ? await reportRes.json().catch(() => null) as any : null
@@ -592,7 +592,7 @@ export async function updateDetectionStatus(
   intent: 'treated' | 'dismiss' | 'reopen',
 ): Promise<{ ok: boolean, status: string }> {
   const baseUrl = normalizeFarmUrl(profile.url)
-  const res = await fetch(`${baseUrl}/api/native/detections/${encodeURIComponent(String(detectionId))}`, {
+  const res = await fetchWithTimeout(`${baseUrl}/api/native/detections/${encodeURIComponent(String(detectionId))}`, {
     method: 'POST',
     headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
     body: JSON.stringify({ intent }),
@@ -609,7 +609,7 @@ export async function scheduleFarmFlight(
   purpose: string,
 ): Promise<{ ok: boolean, status: string }> {
   const baseUrl = normalizeFarmUrl(profile.url)
-  const res = await fetch(`${baseUrl}/api/native/flights`, {
+  const res = await fetchWithTimeout(`${baseUrl}/api/native/flights`, {
     method: 'POST',
     headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
     body: JSON.stringify({ field_id: fieldId, purpose }),
@@ -625,7 +625,7 @@ export async function cancelFarmFlight(
   flightId: number,
 ): Promise<{ ok: boolean }> {
   const baseUrl = normalizeFarmUrl(profile.url)
-  const res = await fetch(`${baseUrl}/api/native/flights/${encodeURIComponent(String(flightId))}/cancel`, {
+  const res = await fetchWithTimeout(`${baseUrl}/api/native/flights/${encodeURIComponent(String(flightId))}/cancel`, {
     method: 'POST',
     headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
   })
@@ -642,7 +642,7 @@ export async function updateFarmCapability(
   cadenceDays = 14,
 ): Promise<{ ok: boolean, status: string }> {
   const baseUrl = normalizeFarmUrl(profile.url)
-  const res = await fetch(`${baseUrl}/api/native/capabilities`, {
+  const res = await fetchWithTimeout(`${baseUrl}/api/native/capabilities`, {
     method: 'POST',
     headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
     body: JSON.stringify({ slug, intent, cadence_days: cadenceDays, ...profileFarmBody(profile) }),
@@ -681,7 +681,7 @@ export async function runHerdingAction(
       throw new HttpRejectionError(422, 'Completing a herding move requires explicit head_after and positive drive_minutes telemetry.')
   }
   const baseUrl = normalizeFarmUrl(profile.url)
-  const res = await fetch(`${baseUrl}/api/herding/${encodeURIComponent(String(moveId))}/${action}`, {
+  const res = await fetchWithTimeout(`${baseUrl}/api/herding/${encodeURIComponent(String(moveId))}/${action}`, {
     method: 'POST',
     headers: { ...authHeaders(profile), 'Content-Type': 'application/json' },
     ...(telemetry ? { body: JSON.stringify(telemetry) } : {}),
