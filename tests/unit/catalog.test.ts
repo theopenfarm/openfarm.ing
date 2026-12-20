@@ -267,6 +267,12 @@ describe('translations', () => {
         'securityConsole.mapDroneLabel',
         'securityConsole.canaryUnit',
         'securityConsole.breakGlassUnit',
+        // German and Dutch both call a cookie "Cookie", the privacy notice's
+        // column heading included, and Dutch heads its contact and accounts
+        // sections "Contact" and "Accounts" as English does.
+        'legal.cookieName',
+        'legal.contactHeading',
+        'legal.accountsHeading',
       ])
       const readKey = (root: Record<string, unknown>, path: string): unknown => {
         let cur: unknown = root
