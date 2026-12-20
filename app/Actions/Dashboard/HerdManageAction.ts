@@ -4,9 +4,9 @@ import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import Herd from '../../Models/Herd'
-import HerdMove from '../../Models/HerdMove'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
+import { everyMoveRowFor } from '../../Support/herding/moves'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { buildLivestockPastureRegisterCsv } from '../../Support/security/predator-dossier'
@@ -209,7 +209,7 @@ export const HerdRegisterExportAction = new Action({
       const [h, f, m] = await Promise.all([
         Herd.where('farm_id', farm.id).get(),
         Field.where('farm_id', farm.id).get(),
-        HerdMove.where('farm_id', farm.id).orderByDesc('id').limit(200).get(),
+        everyMoveRowFor(Number(farm.id)),
       ])
       herds = h as any[]
       fields = f as any[]

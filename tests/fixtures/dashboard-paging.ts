@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
 import { database } from '@stacksjs/config'
 import { beforeIdFromUrl, detectionsFor, detectionTotals, everyDetectionFor, everyFlightFor, flightsFor, flightTotals, pageFromUrl } from '../../app/Support/dashboard'
-import { everyMoveFor, movesFor } from '../../app/Support/herding/moves'
+import { everyMoveFor, everyMoveRowFor, movesFor } from '../../app/Support/herding/moves'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -103,6 +103,7 @@ assert.equal((await everyFlightFor(1)).length, FLIGHTS)
 assert.equal((await everyDetectionFor(1)).length, DETECTIONS)
 assert.equal((await movesFor([1])).length, 200, 'the dashboard list stays bounded')
 assert.deepEqual(ids((await everyMoveFor([1])) as { id: number }[]), Array.from({ length: MOVES }, (_, i) => MOVES - i), 'every move, newest first, once')
+assert.deepEqual(ids((await everyMoveRowFor(1)) as unknown as { id: number }[]).map(Number), Array.from({ length: MOVES }, (_, i) => MOVES - i), 'the pasture register lists every move, once')
 
 // The page reads its paging position from the URL, ignoring junk.
 assert.equal(beforeIdFromUrl('/dashboard/flights?farm=1&before=42'), 42)

@@ -1424,6 +1424,27 @@ export async function everyMoveFor(farmScope: FarmScope, now = new Date()): Prom
 }
 
 /**
+ * Every move row on one holding, newest first, read a page at a time and left
+ * as stored. The pasture register reads this: it needs the dates and field ids
+ * as recorded, not the dashboard's rendering of them, and it must list every
+ * move the holding has made, however many.
+ */
+export async function everyMoveRowFor(farmId: number): Promise<Record<string, unknown>[]> {
+  const rows: Record<string, unknown>[] = []
+  let beforeId: number | undefined
+  for (;;) {
+    let query = HerdMove.where('farm_id', farmId)
+    if (beforeId !== undefined)
+      query = query.where('id', '<', beforeId)
+    const page = await query.orderByDesc('id').limit(EXPORT_PAGE).get() as any[]
+    rows.push(...page)
+    if (page.length < EXPORT_PAGE)
+      return rows
+    beforeId = Number(page[page.length - 1]!.id)
+  }
+}
+
+/**
  * The holding's moves, newest first and bounded; `beforeId` reads the page
  * after one that ended at that id.
  */
