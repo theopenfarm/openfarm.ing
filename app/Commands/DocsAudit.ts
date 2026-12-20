@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import { defineCommand, log } from '@stacksjs/cli'
 import commands from '../Commands'
 import { features } from '../Support/content/features'
+import { useCaseSegments, useCases } from '../Support/content/use-cases'
 
 /**
  * Programmatic Documentation Wholeness & Accuracy Auditor (`buddy docs:audit`).
@@ -14,6 +15,9 @@ import { features } from '../Support/content/features'
  * - Every sidebar/nav link in `config/docs.ts` and internal link in `docs/**\/*.md` resolves
  * - Zero orphan `.md` guides under `docs/guide/`
  * - Capability counts in `docs/guide/introduction.md` match `app/Support/content/features.ts`
+ * - Every other place that states how many capabilities, use cases, segments
+ *   or models there are (README, docs home, architecture, sidebar comment,
+ *   the home page copy) states the current number
  * - Zero em-dashes or separator en-dashes across all `docs/**\/*.md`
  */
 
@@ -31,6 +35,24 @@ export interface DocsAuditReport {
   emDashFiles: string[]
   accuracyMismatches: string[]
 }
+
+const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen']
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety']
+
+/** English words for 0..99, as prose writes counts: `twenty-one`. */
+export function countWord(n: number): string {
+  if (!Number.isInteger(n) || n < 0 || n > 99)
+    throw new RangeError(`countWord takes 0..99, got ${n}`)
+  if (n < 20)
+    return ONES[n]!
+  const tens = TENS[Math.floor(n / 10)]!
+  return n % 10 === 0 ? tens : `${tens}-${ONES[n % 10]}`
+}
+
+const capitalise = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1)
+
+/** Text with line breaks, comment gutters and runs of spaces folded to one space. */
+const flat = (text: string): string => text.replace(/\s*\n\s*(?:\*\s+)?/g, ' ').replace(/[ \t]+/g, ' ')
 
 const APP_ROUTE_PREFIXES = [
   '/screenshots/',
@@ -135,6 +157,33 @@ export function runDocsCompletenessAudit(rootDir = process.cwd()): DocsAuditRepo
   }
   if (!introDoc.includes(`[${counts.operate} capabilities](/features/#operate)`)) {
     accuracyMismatches.push(`docs/guide/introduction.md Operate count does not match features.ts (${counts.operate})`)
+  }
+
+  // Every other statement of how big the catalog is. Each phrase is what the
+  // file says today with the live number in it, so a capability added to
+  // features.ts fails here until the copy that counts them is updated too.
+  const capabilityCount = features.length
+  const useCaseCount = useCases.length
+  const segmentCount = Object.keys(useCaseSegments).length
+  const modelCount = modelFiles.length
+  const englishHome = (JSON.parse(readFileSync(resolve(rootDir, 'resources/translations/en.json'), 'utf8')) as { home: Record<string, string> }).home
+  const countStatements: Array<[string, string, string]> = [
+    ['README.md', flat(readFileSync(resolve(rootDir, 'README.md'), 'utf8')), `all ${capabilityCount} capabilities and ${useCaseCount} use cases`],
+    ['README.md', flat(readFileSync(resolve(rootDir, 'README.md'), 'utf8')), `${capabilityCount} capabilities, ${useCaseCount} use cases`],
+    ['README.md', flat(readFileSync(resolve(rootDir, 'README.md'), 'utf8')), `${capitalise(countWord(modelCount))} models`],
+    ['config/docs.ts', flat(docsConfig), `${capabilityCount} capabilities, ${useCaseCount} use cases across ${segmentCount} segments`],
+    ['docs/index.md', readFileSync(join(docsDir, 'index.md'), 'utf8'), `title: ${capabilityCount} capabilities`],
+    ['docs/index.md', readFileSync(join(docsDir, 'index.md'), 'utf8'), `title: ${useCaseCount} use cases`],
+    ['docs/guide/architecture.md', archDoc, `${capabilityCount} capabilities, ${useCaseCount} use cases`],
+    ['docs/guide/architecture.md', archDoc, `${capitalise(countWord(modelCount))} models`],
+    ['docs/features/index.md', flat(readFileSync(join(docsDir, 'features/index.md'), 'utf8')), `${capitalise(countWord(capabilityCount))} capabilities`],
+    ['docs/use-cases/index.md', flat(readFileSync(join(docsDir, 'use-cases/index.md'), 'utf8')), `${capitalise(countWord(useCaseCount))} operations in ${countWord(segmentCount)} segments`],
+    ['resources/translations/en.json home.bentoTitle', englishHome.bentoTitle ?? '', `${capitalise(countWord(capabilityCount))} jobs`],
+    ['resources/translations/en.json home.payloadCaption', englishHome.payloadCaption ?? '', `all ${countWord(capabilityCount)} capabilities`],
+  ]
+  for (const [where, text, phrase] of countStatements) {
+    if (!text.includes(phrase))
+      accuracyMismatches.push(`${where} does not say "${phrase}"`)
   }
 
   const passed = missingCommands.length === 0
