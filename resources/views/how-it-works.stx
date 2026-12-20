@@ -23,6 +23,7 @@ const strings = await import(nodePath.join(process.cwd(), 'app/Support/translati
 const copy = strings.pageTranslations()
 const activeLocale = strings.siteLocale((globalThis as { __stxServeContext?: { locale?: string } }).__stxServeContext?.locale)
 const gateDiagram = diagrams.renderSafetyGateDiagram(copy.diagrams.gateTitle, activeLocale)
+const payloadCaptionText = strings.fillPlaceholders(copy.home.payloadCaption, { count: (await catalog.displayFeatures()).length })
 const stepFindText = strings.fillPlaceholders(copy.howItWorks.stepFindBody, { count: report ? report.detections.length : 0 })
 const stepZoneText = strings.fillPlaceholders(copy.howItWorks.stepZoneBody, { zones: stepZoneCount })
 const stepTreatText = strings.fillPlaceholders(copy.howItWorks.stepTreatBody, { treated: strings.formatNumber(stepTreatedHa, activeLocale), total: strings.formatNumber(stepTotalHa, activeLocale) })
@@ -164,7 +165,7 @@ const howToJson = JSON.stringify({
         </picture>
       </div>
       <figcaption class="p-5 leading-relaxed text-[0.84rem] text-[var(--text-2)] border-[var(--line-soft)] border-t">
-        {t:home.payloadCaption}
+        {{ payloadCaptionText }}
       </figcaption>
     </figure>
   </div>

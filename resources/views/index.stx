@@ -43,6 +43,10 @@ const payloadDiagram = diagrams.renderPayloadMatrixDiagram(activeLocale === 'de'
 const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.useCases.${u.segment}.label}` }))
 const statTreatedText = figures ? strings.fillPlaceholders(copy.home.statTreated, { untreated: figures.untreatedPercent }) : ''
 const statFlightText = report ? strings.fillPlaceholders(copy.home.statFlight, { hectares: figures!.hectares, resolution: strings.formatNumber(report.resolutionCm, pageLocale) }) : ''
+// The catalog decides how many capabilities there are, not the copy.
+const capabilityCount = groups.reduce((n, group) => n + group.items.length, 0)
+const bentoTitleText = strings.fillPlaceholders(copy.home.bentoTitle, { count: capabilityCount })
+const payloadCaptionText = strings.fillPlaceholders(copy.home.payloadCaption, { count: capabilityCount })
 const bentoWeedText = report ? strings.fillPlaceholders(copy.home.bentoWeed, { treated: figures!.treated, total: figures!.hectares }) : ''
 </script>
 
@@ -424,7 +428,7 @@ function moveRail(event: Event, direction: -1 | 1) {
         <div>
           {!! payloadDiagram !!}
           <figcaption class="mt-3 text-[0.8rem] text-[var(--text-2)]">
-            {t:home.payloadCaption}
+            {{ payloadCaptionText }}
           </figcaption>
         </div>
         <div class="mt-6 pt-5 border-[var(--line-soft)] border-t mobile-cta-group">
@@ -439,7 +443,7 @@ function moveRail(event: Event, direction: -1 | 1) {
 <!-- Capability bento: mixed tile sizes, four visual treatments (map, photo, dawn wildlife, directory). -->
 <section class="mx-auto px-5 py-14 sm:py-20 md:py-28 max-w-[1240px] reveal">
   <div class="flex flex-wrap gap-4 items-end justify-between mb-8">
-    <h2 class="max-w-[20ch] text-[1.9rem] md:text-[2.4rem]">{t:home.bentoTitle}</h2>
+    <h2 class="max-w-[20ch] text-[1.9rem] md:text-[2.4rem]">{{ bentoTitleText }}</h2>
     <a href="/features" class="btn btn-ghost">{t:cta.allCapabilities}</a>
   </div>
 

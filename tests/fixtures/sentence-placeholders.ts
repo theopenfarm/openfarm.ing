@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import process from 'node:process'
 import { database } from '@stacksjs/config'
 import { renderTemplate } from '@stacksjs/stx/render'
+import { features } from '../../app/Support/content/features'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -37,7 +38,15 @@ async function render(view: string, locale: string): Promise<string> {
 
 const PLACEHOLDER = /\{(?:untreated|hectares|resolution|treated|total|zones|area|count|email|field|detections|headroom|ceiling|command|link|visible|mode|tier|limit)\}/
 
+// The home page states how many capabilities there are; the catalog decides.
+const capabilities = features.length
+
 const EXPECTED: Record<string, Record<'en' | 'de' | 'nl', RegExp[]>> = {
+  'index': {
+    en: [new RegExp(`>\\s*${capabilities} jobs a drone does better than a walk`), new RegExp(`shared across all ${capabilities} capabilities\\.`)],
+    de: [new RegExp(`>\\s*${capabilities} Aufgaben, die eine Drohne`), new RegExp(`für alle ${capabilities} Leistungen\\.`)],
+    nl: [new RegExp(`>\\s*${capabilities} taken die een drone`), new RegExp(`gedeeld over alle ${capabilities} toepassingen\\.`)],
+  },
   'features': {
     en: [/between the \d+ capabilities below/],
     de: [/zwischen den \d+ Leistungen unten/],
