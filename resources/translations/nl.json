@@ -1578,8 +1578,11 @@
     "okTreated": "Waarneming gemarkeerd als behandeld.",
     "okDismissed": "Waarneming afgewezen.",
     "okOpen": "Waarneming heropend.",
+    "okBulk": "Selectie bijgewerkt.",
     "errNotFound": "Waarneming niet gevonden op uw bedrijf.",
     "errUnknown": "Ongeldige waarneming geselecteerd.",
+    "bulkChanged": "Gewijzigd",
+    "bulkUnchanged": "Ongewijzigd, al in die status of niet op dit bedrijf",
     "confirmBulkTreated": "Alle open waarnemingen op dit bedrijf als behandeld markeren?"
   },
   "herdingDemo": {

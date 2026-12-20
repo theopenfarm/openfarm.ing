@@ -40,6 +40,26 @@ const detOk = detUrl.includes('ok=treated')
     : detUrl.includes('ok=open')
       ? '{t:detections.okOpen}'
       : ''
+// A bulk action reports how many rows it changed. Detections already in the
+// chosen state, or no longer on this holding, are left alone and counted as
+// unchanged, so "3 selected, 1 changed" never reads as "3 changed".
+const detParams = (() => {
+  try {
+    return new URL(detUrl || '/', 'https://openfarm.ing').searchParams
+  }
+  catch {
+    return new URLSearchParams()
+  }
+})()
+const countParam = (name) => {
+  const raw = detParams.get(name)
+  const value = raw === null ? Number.NaN : Number(raw)
+  return Number.isInteger(value) && value >= 0 ? value : null
+}
+const bulkChanged = countParam('updated')
+const bulkUnchanged = countParam('skipped')
+const bulkCounts = detOk !== '' && bulkChanged !== null && bulkUnchanged !== null
+const detOkHeadline = bulkCounts ? '{t:detections.okBulk}' : detOk
 const detErr = detUrl.includes('e=notfound')
   ? '{t:detections.errNotFound}'
   : detUrl.includes('e=unknown')
@@ -76,7 +96,12 @@ const detErr = detUrl.includes('e=notfound')
         </header>
 
         @if (detOk)
-          <p role="status" class="console-banner">{{ detOk }}</p>
+          <p role="status" class="console-banner">
+            {{ detOkHeadline }}
+            @if (bulkCounts)
+              <span class="block mt-1 text-[0.85rem]">{t:detections.bulkChanged}: {{ bulkChanged }} · {t:detections.bulkUnchanged}: {{ bulkUnchanged }}</span>
+            @endif
+          </p>
         @endif
         @if (detErr)
           <p role="alert" class="console-banner console-banner-error">{{ detErr }}</p>

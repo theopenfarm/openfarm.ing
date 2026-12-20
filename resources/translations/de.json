@@ -1578,8 +1578,11 @@
     "okTreated": "Befund als behandelt markiert.",
     "okDismissed": "Befund verworfen.",
     "okOpen": "Befund wieder geöffnet.",
+    "okBulk": "Auswahl aktualisiert.",
     "errNotFound": "Befund wurde in Ihrem Betrieb nicht gefunden.",
     "errUnknown": "Ungültiger Befund ausgewählt.",
+    "bulkChanged": "Geändert",
+    "bulkUnchanged": "Unverändert, bereits in diesem Zustand oder nicht auf diesem Betrieb",
     "confirmBulkTreated": "Alle offenen Befunde auf diesem Betrieb als behandelt markieren?"
   },
   "herdingDemo": {

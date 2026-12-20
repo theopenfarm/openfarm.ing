@@ -1578,8 +1578,11 @@
     "okTreated": "Detection marked as treated.",
     "okDismissed": "Detection dismissed.",
     "okOpen": "Detection reopened.",
+    "okBulk": "Selection updated.",
     "errNotFound": "Detection not found on your holding.",
     "errUnknown": "Invalid detection selected.",
+    "bulkChanged": "Changed",
+    "bulkUnchanged": "Unchanged, already in that state or not on this holding",
     "confirmBulkTreated": "Mark all open detections on this holding as treated?"
   },
   "herdingDemo": {
