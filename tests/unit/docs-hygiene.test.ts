@@ -37,6 +37,26 @@ describe('Docs, UI copy hygiene, and PWA offline safety', () => {
     }
   })
 
+  // Copy is also built in code: herding summaries, incident and webhook
+  // messages, the site chrome script. The check reads what the transpiler
+  // emits, which keeps every string and drops the comments nobody sees.
+  it('puts no em-dash or separator en-dash in a string built in code', () => {
+    const transpilers = { ts: new Bun.Transpiler({ loader: 'ts' }), js: new Bun.Transpiler({ loader: 'js' }) }
+    const files = new Set<string>()
+    for (const pattern of ['app/**/*.ts', 'routes/**/*.ts', 'resources/**/*.ts', 'public/*.js']) {
+      for (const file of new Bun.Glob(pattern).scanSync(ROOT))
+        files.add(file)
+    }
+    expect(files.size).toBeGreaterThan(200)
+    for (const rel of files) {
+      const source = readFileSync(join(ROOT, rel), 'utf8')
+      if (!/[\u2013\u2014]/.test(source))
+        continue
+      const emitted = transpilers[rel.endsWith('.js') ? 'js' : 'ts'].transformSync(source)
+      expect(/[\u2013\u2014]/.test(emitted), `${rel} builds a string with an em-dash or en-dash`).toBe(false)
+    }
+  })
+
   it('ships a valid PWA webmanifest with field shortcuts', () => {
     const raw = readFileSync(join(ROOT, 'public/manifest.webmanifest'), 'utf8')
     const manifest = JSON.parse(raw) as {
