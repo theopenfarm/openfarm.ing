@@ -27,6 +27,7 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `AuditIntegrityAndEnergy` | Daily `02:30` | Verifies incident hash chains, audits SQLite WAL size, checks off-grid solar dock autonomy |
 | `RunSecurityReadinessDrill` | Weekly `03:00` | Silent UPS, failover, fence, privacy mask, SORA, and TPM/OTA readiness audit |
 | `RunRetentionSweep` | Daily `03:30` | Legal-hold-aware GDPR retention sweep across holding security and operational records |
+| `PurgeUnconfirmedSignups` | Daily `03:45` | Deletes waitlist signups whose confirmation link expired unconfirmed (after 7 days) |
 | `ScheduleCapabilityFlights` | Daily `05:30` | Plans due seasonal capability flights for live holdings |
 | `PlanHerdMoves` | Daily `06:00` | Proposes rotational grazing moves (avoiding threatened blocks and rival males) |
 | `SendWeeklyHoldingDigest` | Weekly `06:30` | Composes Monday executive operations, savings, security, and expiry digests |

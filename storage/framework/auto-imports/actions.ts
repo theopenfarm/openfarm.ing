@@ -90,6 +90,7 @@ export const actions = {
   'Actions/Native/NativeDashboardAction': '../../../app/Actions/Native/NativeDashboardAction.ts',
   'Actions/Native/NativeDetectionAction': '../../../app/Actions/Native/NativeDetectionAction.ts',
   'Actions/Native/NativeFlightAction': '../../../app/Actions/Native/NativeFlightAction.ts',
+  'Actions/Newsletter/SubscriberConfirmAction': '../../../app/Actions/Newsletter/SubscriberConfirmAction.ts',
   'Actions/NotifyTeamOfVisitBooking': '../../../app/Actions/NotifyTeamOfVisitBooking.ts',
   'Actions/Security/CalendarFeedAction': '../../../app/Actions/Security/CalendarFeedAction.ts',
   'Actions/Security/CompliancePackExportAction': '../../../app/Actions/Security/CompliancePackExportAction.ts',

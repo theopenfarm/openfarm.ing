@@ -84,4 +84,11 @@ export default function () {
     .at('03:30')
     .setTimeZone('Europe/Berlin')
     .withoutOverlapping()
+
+  schedule
+    .job('PurgeUnconfirmedSignups')
+    .daily()
+    .at('03:45')
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping()
 }

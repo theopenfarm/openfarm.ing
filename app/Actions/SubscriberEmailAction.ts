@@ -1,12 +1,11 @@
+import type { SignupOutcome } from '../Support/newsletter'
 import { Action } from '@stacksjs/actions'
-import Subscriber from '@stacksjs/defaults/app/Models/Subscriber.ts'
-import SubscriberEmail from '@stacksjs/defaults/app/Models/SubscriberEmail.ts'
 import { log } from '@stacksjs/logging'
-import { isUniqueViolation, transaction } from '@stacksjs/orm'
+import { isUniqueViolation } from '@stacksjs/orm'
 import { rateLimit } from '@stacksjs/router'
-import { sendSubscriptionConfirmation } from '../Mail/SubscriptionConfirmation'
-import { syncCommsHqContact } from '../Support/commshq'
+import { sendSubscriptionConfirmRequest } from '../Mail/SubscriptionConfirmRequest'
 import { localePrefixFromRequest, seeOther, wantsHtml } from '../Support/formResponse'
+import { recordNewsletterSignup } from '../Support/newsletter'
 import { siteLocale } from '../Support/translations'
 
 const PLAIN_PATH = /^\/[\w\-/]*$/
@@ -28,9 +27,16 @@ function backTo(request: RequestInstance, outcome: 'invalid' | 'error' | 'ok'): 
   return seeOther(`${page}?e=${outcome}&s=${source}#subscribe-${source}`, request)
 }
 
+/**
+ * The waitlist form. A signup is confirmed (double opt-in): this stores it as
+ * pending and emails a confirmation link; SubscriberConfirmAction makes it a
+ * subscription, syncs CommsHQ and sends the welcome email. Every accepted
+ * address gets the same answer, so the form does not reveal who is on the
+ * list.
+ */
 export default new Action({
   name: 'SubscriberEmailAction',
-  description: 'Save waitlist emails, sync CommsHQ audience contacts, and send confirmation email',
+  description: 'Record a waitlist signup as pending and email a link to confirm it',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -41,7 +47,7 @@ export default new Action({
       if (wantsHtml(request))
         return backTo(request, 'ok')
 
-      return Response.json({ success: true, status: 'subscribed' }, { status: 200 })
+      return Response.json({ success: true, status: 'pending' }, { status: 200 })
     }
 
     const email = String(request.get('email') || '').trim().toLowerCase()
@@ -54,50 +60,35 @@ export default new Action({
       return Response.json({ success: false, message: 'A valid email is required' }, { status: 422 })
     }
 
-    const existingSubscriber = await Subscriber.where('email', email).first()
-    if (existingSubscriber) {
-      if (wantsHtml(request))
-        return backTo(request, 'ok')
-
-      return Response.json({ success: true, status: 'subscribed' }, { status: 200 })
-    }
-
+    let outcome: SignupOutcome
     try {
-      await transaction(async () => {
-        await Subscriber.create({ email, status: 'subscribed', source })
-        await SubscriberEmail.create({ email, source })
-      })
+      outcome = await recordNewsletterSignup(email, source)
     }
     catch (err) {
+      // Two signups for one address at once: the other one is sending the request.
       if (isUniqueViolation(err)) {
-        if (wantsHtml(request))
-          return backTo(request, 'ok')
-
-        return Response.json({ success: true, status: 'subscribed' }, { status: 200 })
+        outcome = 'quiet'
       }
-      log.error(`[SubscriberEmailAction] failed to record subscription: ${err instanceof Error ? err.message : String(err)}`)
-      if (wantsHtml(request))
-        return backTo(request, 'error')
-      return Response.json({ success: false, message: 'Could not save subscription' }, { status: 500 })
+      else {
+        log.error(`[SubscriberEmailAction] failed to record subscription: ${err instanceof Error ? err.message : String(err)}`)
+        if (wantsHtml(request))
+          return backTo(request, 'error')
+        return Response.json({ success: false, message: 'Could not save subscription' }, { status: 500 })
+      }
     }
 
-    syncCommsHqContact({
-      email,
-      properties: { source, list: 'waitlist' },
-    }).catch((err: unknown) => {
-      log.warn(`[SubscriberEmailAction] CommsHQ contact sync failed: ${err instanceof Error ? err.message : String(err)}`)
-    })
-
-    sendSubscriptionConfirmation({
-      to: email,
-      locale: siteLocale(localePrefixFromRequest(request).slice(1)),
-    }).catch((err: unknown) => {
-      log.error(`[SubscriberEmailAction] confirmation mail failed: ${err instanceof Error ? err.message : String(err)}`)
-    })
+    if (outcome === 'request') {
+      sendSubscriptionConfirmRequest({
+        to: email,
+        locale: siteLocale(localePrefixFromRequest(request).slice(1)),
+      }).catch((err: unknown) => {
+        log.error(`[SubscriberEmailAction] confirmation request failed: ${err instanceof Error ? err.message : String(err)}`)
+      })
+    }
 
     if (wantsHtml(request))
       return backTo(request, 'ok')
 
-    return Response.json({ success: true, status: 'subscribed' }, { status: 200 })
+    return Response.json({ success: true, status: 'pending' }, { status: 200 })
   },
 })

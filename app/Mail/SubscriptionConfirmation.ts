@@ -4,6 +4,7 @@ import { features } from '../Support/content/features'
 import { newsletterUnsubscribeLinks } from '../Support/newsletter'
 import type { SiteLocale } from '../Support/translations'
 import { fillPlaceholders, translationsFor } from '../Support/translations'
+import { publicAppUrl } from './SubscriptionConfirmRequest'
 
 export interface SubscriptionConfirmationOptions {
   to: string
@@ -12,8 +13,8 @@ export interface SubscriptionConfirmationOptions {
 }
 
 /**
- * Send a subscription confirmation email with an unsubscribe link, in the
- * language the visitor signed up in, linking to that language's pages.
+ * Welcome a subscriber once they have confirmed their address, in the
+ * language they signed up in, linking to that language's pages.
  *
  * The unsubscribe link and the one-click List-Unsubscribe header carry a
  * token signed for the address. They used to carry the subscriber's uuid,
@@ -27,8 +28,7 @@ export async function sendSubscriptionConfirmation(options: SubscriptionConfirma
   const copy = translationsFor(locale).subscriptionEmail
 
   const appName = config.app.name || 'Open Farming'
-  const rawUrl = String(config.app.url || 'https://openfarm.ing').replace(/\/$/, '')
-  const appUrl = /^https?:\/\//.test(rawUrl) ? rawUrl : `https://${rawUrl}`
+  const appUrl = publicAppUrl()
   const unsubscribe = newsletterUnsubscribeLinks(to, appUrl, locale)
   const pagesUrl = locale === 'en' ? appUrl : `${appUrl}/${locale}`
   const subject = fillPlaceholders(copy.subject, { appName })

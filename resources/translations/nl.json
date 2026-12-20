@@ -215,7 +215,9 @@
   },
   "subscribed": {
     "title": "U staat op de wachtlijst.",
-    "body": "Wij schrijven zodra de uitrol in uw regio opengaat, samen met veldnotities en updates van onze open bouwhandleidingen. Geen spam, en elke mail heeft een afmeldlink."
+    "body": "Wij schrijven zodra de uitrol in uw regio opengaat, samen met veldnotities en updates van onze open bouwhandleidingen. Geen spam, en elke mail heeft een afmeldlink.",
+    "pendingTitle": "Kijk in uw inbox.",
+    "pendingBody": "We hebben u een e-mail met een link gestuurd. Open die en bevestig uw adres om op de wachtlijst te komen. Tot u bevestigt, schrijven we u niet, en na een week wordt de aanmelding verwijderd."
   },
   "unsubscribePage": {
     "eyebrow": "E-mail",
@@ -227,6 +229,16 @@
     "invalidTitle": "Deze link werkt niet meer",
     "invalidBody": "Afmeldlinks werken iets langer dan een jaar. Beantwoord een van onze e-mails en we halen u met de hand van de lijst.",
     "failed": "We konden u nu niet afmelden. Probeer het zo nog eens."
+  },
+  "subscribeConfirm": {
+    "eyebrow": "Wachtlijst",
+    "title": "Bevestig uw adres",
+    "lede": "Eén klik en {email} staat op de wachtlijst. We schrijven zodra de uitrol begint, samen met seizoensnotities van het veld, en elke e-mail bevat een afmeldlink.",
+    "submit": "Bevestigen en aanmelden",
+    "invalidTitle": "Deze link werkt niet meer",
+    "invalidBody": "Bevestigingslinks werken een week en alleen voor het adres waarnaar ze zijn gestuurd. Meld u opnieuw aan en we sturen u een nieuwe.",
+    "signUpAgain": "Opnieuw aanmelden",
+    "failed": "We konden uw adres nu niet bevestigen. Probeer het zo nog eens."
   },
   "subscriptionEmail": {
     "subject": "U staat op de wachtlijst van {appName}",
@@ -240,6 +252,14 @@
     "registerFarm": "Bedrijf aanmelden",
     "reason": "U ontvangt deze e-mail omdat {email} zich op {site} heeft aangemeld voor de wachtlijst.",
     "unsubscribe": "Afmelden"
+  },
+  "subscriptionConfirmEmail": {
+    "subject": "Bevestig uw aanmelding voor de wachtlijst van {appName}",
+    "heading": "Bevestig uw e-mailadres",
+    "intro": "Iemand, hopelijk u, wil met {email} op de wachtlijst van {appName}. Bevestig het adres en we schrijven zodra de uitrol begint, samen met seizoensnotities van het veld.",
+    "button": "Mijn adres bevestigen",
+    "expiry": "De link werkt {days} dagen.",
+    "ignore": "Was u dit niet, negeer deze e-mail dan. Naar dit adres gaat niets zolang het niet is bevestigd."
   },
   "features": {
     "targeted-weed-control": {
@@ -2077,6 +2097,7 @@
     "bookedTitle": "Vroege toegang geregistreerd - Open Farming",
     "bookedDesc": "Uw bedrijf staat op de lijst voor vroege toegang. We nemen contact op zodra de uitrol in uw regio start.",
     "subscribedTitle": "U staat op de wachtlijst - Open Farming",
+    "subscribedPendingTitle": "Kijk in uw inbox - Open Farming",
     "subscribedDesc": "U hoort van ons bij de lancering van Open Farming, samen met seizoensnotities en open bouwupdates.",
     "apiDocsTitle": "OpenAPI 3.1 Overzicht - Open Farming",
     "apiDocsDesc": "Interactieve referentie voor Open Farming HTTP-eindpunten voor catalogus, gesigneerde ISOXML-taakkaarten, agronomie, vloot, drijven, beveiliging, webhooks en AVG.",
@@ -2117,6 +2138,8 @@
     "dashSustainabilityDesc": "Besparing op herbiciden en stikstof, ruimte binnen de Düngeverordnung, auditexport voor GLB-ecoregelingen en risicocertificaat voor de landbouwverzekeraar.",
     "dashTeamTitle": "Team & delegatie - Open Farming",
     "dashTeamDesc": "Meebeherende familieleden, gewasadviseurs, seizoenskrachten en nachtwachten beheren met rollen die in de tijd begrensd zijn.",
+    "subscribeConfirmTitle": "Bevestig uw adres - Open Farming",
+    "subscribeConfirmDesc": "Bevestig uw e-mailadres voor de wachtlijst van Open Farming.",
     "unsubscribeTitle": "Afmelden - Open Farming",
     "unsubscribeDesc": "E-mails over de wachtlijst en veldnotities van Open Farming opzeggen."
   },

@@ -173,6 +173,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/field-report': { get: { summary: 'Deterministic demonstration field report (ETag cached)' } },
       '/api/openapi.json': { get: { summary: 'Live OpenAPI 3.1 HTTP specification (ETag cached)' } },
       '/api/demo-requests': { post: { summary: 'Submit field-visit enquiry' } },
+      '/api/email/subscribe/confirm': { post: { summary: 'Confirm a pending waitlist signup with the signed token from its confirmation email' } },
       '/api/agriculture/planning-fields': { get: { summary: 'List owned fields eligible for survey planning' } },
       '/api/agriculture/planning-preview': { post: { summary: 'Generate CSRF-protected metric survey preview' } },
       '/api/agriculture/survey-evidence/fields/{farmId}/{fieldId}': { get: { summary: 'List verified survey receipts for a field' } },

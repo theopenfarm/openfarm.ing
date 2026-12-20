@@ -27,8 +27,9 @@ const subError = matchesSource && subErrParam === 'invalid'
 
 <!--
   Waitlist and launch-update email capture. Posts to app/Actions/SubscriberEmailAction.ts:
-  rate limited per IP, honeypot-guarded, deduplicated against the subscribers table,
-  synced to CommsHQ contacts, and sends a confirmation email via CommsHQ.
+  rate limited per IP, honeypot-guarded and deduplicated against the subscribers table.
+  The signup is confirmed (double opt-in): it is stored as pending and emailed a link to
+  /subscribe/confirm, and only once confirmed is it synced to CommsHQ and welcomed.
 -->
 @if (subError)
   <p id="subscribe-error-{{ subSource }}" role="alert" class="mt-3 p-3 text-[0.84rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{{ subError }}</p>

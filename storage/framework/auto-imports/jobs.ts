@@ -5,6 +5,7 @@ export { default as MonitorLoneWorkerCheckIns } from '../../../app/Jobs/MonitorL
 export { default as MonitorSecurityHeartbeats } from '../../../app/Jobs/MonitorSecurityHeartbeats'
 export { default as PlanHerdMoves } from '../../../app/Jobs/PlanHerdMoves'
 export { default as PurgeExpiredSecurityClips } from '../../../app/Jobs/PurgeExpiredSecurityClips'
+export { default as PurgeUnconfirmedSignups } from '../../../app/Jobs/PurgeUnconfirmedSignups'
 export { default as RunRetentionSweep } from '../../../app/Jobs/RunRetentionSweep'
 export { default as RunSecurityReadinessDrill } from '../../../app/Jobs/RunSecurityReadinessDrill'
 export { default as RunWave9ComplianceWatchdog } from '../../../app/Jobs/RunWave9ComplianceWatchdog'

@@ -215,7 +215,9 @@
   },
   "subscribed": {
     "title": "You are on the waitlist.",
-    "body": "We will write when rollout opens, along with seasonal field notes and updates to our open build guides. No spam, and every email carries an unsubscribe link."
+    "body": "We will write when rollout opens, along with seasonal field notes and updates to our open build guides. No spam, and every email carries an unsubscribe link.",
+    "pendingTitle": "Check your inbox.",
+    "pendingBody": "We sent you an email with a link. Open it and confirm your address to join the waitlist. Until you confirm, we will not write to you, and the signup is deleted after a week."
   },
   "unsubscribePage": {
     "eyebrow": "Email",
@@ -227,6 +229,16 @@
     "invalidTitle": "This link no longer works",
     "invalidBody": "Unsubscribe links work for a little over a year. Reply to any of our emails and we will take you off the list by hand.",
     "failed": "We could not unsubscribe you just now. Please try again in a moment."
+  },
+  "subscribeConfirm": {
+    "eyebrow": "Waitlist",
+    "title": "Confirm your address",
+    "lede": "One click and {email} is on the waitlist. We write when rollout opens, along with seasonal field notes, and every email carries an unsubscribe link.",
+    "submit": "Confirm and join",
+    "invalidTitle": "This link no longer works",
+    "invalidBody": "Confirmation links work for a week and only for the address they were sent to. Sign up again and we will send you a new one.",
+    "signUpAgain": "Sign up again",
+    "failed": "We could not confirm your address just now. Please try again in a moment."
   },
   "subscriptionEmail": {
     "subject": "You are on the {appName} waitlist",
@@ -240,6 +252,14 @@
     "registerFarm": "Register your farm",
     "reason": "You received this email because {email} joined the waitlist at {site}.",
     "unsubscribe": "Unsubscribe"
+  },
+  "subscriptionConfirmEmail": {
+    "subject": "Confirm your {appName} waitlist signup",
+    "heading": "Confirm your email address",
+    "intro": "Somebody, hopefully you, asked to join the {appName} waitlist with {email}. Confirm the address and we will write when rollout opens, along with seasonal field notes.",
+    "button": "Confirm my address",
+    "expiry": "The link works for {days} days.",
+    "ignore": "If this was not you, ignore this email. Nothing is sent to this address unless it is confirmed."
   },
   "features": {
     "targeted-weed-control": {
@@ -2077,6 +2097,7 @@
     "bookedTitle": "Early access registered - Open Farming",
     "bookedDesc": "Your holding is on the early access list. We will reach out as rollout opens in your region.",
     "subscribedTitle": "You are on the waitlist - Open Farming",
+    "subscribedPendingTitle": "Check your inbox - Open Farming",
     "subscribedDesc": "You will hear from us as Open Farming launches, along with seasonal field notes and open build updates.",
     "apiDocsTitle": "OpenAPI 3.1 Explorer - Open Farming",
     "apiDocsDesc": "Interactive reference for Open Farming HTTP endpoints covering catalog, signed ISOXML prescriptions, agronomy science, fleet, herding, security, webhooks, and GDPR.",
@@ -2117,6 +2138,8 @@
     "dashSustainabilityDesc": "Herbicide and nitrogen input savings, Düngeverordnung headroom, EU CAP eco-scheme audit export, and agricultural insurer risk certificate.",
     "dashTeamTitle": "Team & delegation - Open Farming",
     "dashTeamDesc": "Manage family co-managers, crop agronomists, seasonal contractors, and night-watch operators with time-bounded role access.",
+    "subscribeConfirmTitle": "Confirm your address - Open Farming",
+    "subscribeConfirmDesc": "Confirm your email address to join the Open Farming waitlist.",
     "unsubscribeTitle": "Unsubscribe - Open Farming",
     "unsubscribeDesc": "Stop Open Farming waitlist and field note emails."
   },

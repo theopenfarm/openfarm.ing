@@ -145,6 +145,7 @@
     "Pulse": true,
     "PurgeCdnJob": true,
     "PurgeExpiredSecurityClips": true,
+    "PurgeUnconfirmedSignups": true,
     "QuarantinedFile": true,
     "QueryController": true,
     "QueryLog": true,

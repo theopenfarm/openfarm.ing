@@ -1,5 +1,16 @@
 <script server>
-const title = '{t:pageMeta.subscribedTitle}'
+// A signup lands here before it is confirmed, and comes back with
+// `confirmed=1` from the button on /subscribe/confirm.
+const requestUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
+const confirmed = (() => {
+  try {
+    return new URL(requestUrl || '/', 'https://openfarm.ing').searchParams.get('confirmed') === '1'
+  }
+  catch {
+    return false
+  }
+})()
+const title = confirmed ? '{t:pageMeta.subscribedTitle}' : '{t:pageMeta.subscribedPendingTitle}'
 const description = '{t:pageMeta.subscribedDesc}'
 const activeNav = ''
 const ogCard = 'home'
@@ -17,10 +28,17 @@ const pageNoIndex = true
       <i class="text-[1.2rem] i-hugeicons-checkmark-circle-02" aria-hidden="true"></i>
       <span>{t:home.comingSoonChip}</span>
     </div>
-    <h1 class="mt-3 leading-[1.08] text-[2.1rem] sm:text-[2.6rem]">{t:subscribed.title}</h1>
-    <p class="mt-5 leading-relaxed text-[1.075rem] text-[var(--text-2)]">
-      {t:subscribed.body}
-    </p>
+    @if (confirmed)
+      <h1 class="mt-3 leading-[1.08] text-[2.1rem] sm:text-[2.6rem]">{t:subscribed.title}</h1>
+      <p class="mt-5 leading-relaxed text-[1.075rem] text-[var(--text-2)]">
+        {t:subscribed.body}
+      </p>
+    @else
+      <h1 class="mt-3 leading-[1.08] text-[2.1rem] sm:text-[2.6rem]">{t:subscribed.pendingTitle}</h1>
+      <p role="status" class="mt-5 leading-relaxed text-[1.075rem] text-[var(--text-2)]">
+        {t:subscribed.pendingBody}
+      </p>
+    @endif
 
     <div class="mt-6 sm:mt-7 mobile-cta-group">
       <a href="/contact" class="btn btn-primary">{t:cta.registerFarm}</a>

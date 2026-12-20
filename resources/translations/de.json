@@ -215,7 +215,9 @@
   },
   "subscribed": {
     "title": "Sie stehen auf der Warteliste.",
-    "body": "Wir melden uns, sobald der Start in Ihrer Region näher rückt, zusammen mit saisonalen Feldnotizen und Updates zu den Bauanleitungen. Kein Spam, jederzeit abmeldbar."
+    "body": "Wir melden uns, sobald der Start in Ihrer Region näher rückt, zusammen mit saisonalen Feldnotizen und Updates zu den Bauanleitungen. Kein Spam, jederzeit abmeldbar.",
+    "pendingTitle": "Bitte prüfen Sie Ihr Postfach.",
+    "pendingBody": "Wir haben Ihnen eine E-Mail mit einem Link geschickt. Öffnen Sie ihn und bestätigen Sie Ihre Adresse, um auf die Warteliste zu kommen. Bis dahin schreiben wir Ihnen nicht, und nach einer Woche wird die Anmeldung gelöscht."
   },
   "unsubscribePage": {
     "eyebrow": "E-Mail",
@@ -227,6 +229,16 @@
     "invalidTitle": "Dieser Link funktioniert nicht mehr",
     "invalidBody": "Abmeldelinks gelten etwas mehr als ein Jahr. Antworten Sie auf eine unserer E-Mails, dann tragen wir Sie von Hand aus.",
     "failed": "Wir konnten Sie gerade nicht abmelden. Bitte versuchen Sie es gleich noch einmal."
+  },
+  "subscribeConfirm": {
+    "eyebrow": "Warteliste",
+    "title": "Adresse bestätigen",
+    "lede": "Ein Klick, und {email} steht auf der Warteliste. Wir schreiben, sobald der Start beginnt, dazu saisonale Notizen vom Feld, und jede E-Mail enthält einen Abmeldelink.",
+    "submit": "Bestätigen und eintragen",
+    "invalidTitle": "Dieser Link funktioniert nicht mehr",
+    "invalidBody": "Bestätigungslinks gelten eine Woche und nur für die Adresse, an die sie geschickt wurden. Melden Sie sich erneut an, dann senden wir Ihnen einen neuen.",
+    "signUpAgain": "Erneut anmelden",
+    "failed": "Wir konnten Ihre Adresse gerade nicht bestätigen. Bitte versuchen Sie es gleich noch einmal."
   },
   "subscriptionEmail": {
     "subject": "Sie stehen auf der Warteliste von {appName}",
@@ -240,6 +252,14 @@
     "registerFarm": "Betrieb vormerken",
     "reason": "Sie erhalten diese E-Mail, weil sich {email} auf {site} in die Warteliste eingetragen hat.",
     "unsubscribe": "Abmelden"
+  },
+  "subscriptionConfirmEmail": {
+    "subject": "Bestätigen Sie Ihre Anmeldung zur Warteliste von {appName}",
+    "heading": "Bestätigen Sie Ihre E-Mail-Adresse",
+    "intro": "Jemand, hoffentlich Sie, möchte sich mit {email} auf die Warteliste von {appName} setzen. Bestätigen Sie die Adresse, dann schreiben wir, sobald der Start beginnt, dazu saisonale Notizen vom Feld.",
+    "button": "Adresse bestätigen",
+    "expiry": "Der Link ist {days} Tage gültig.",
+    "ignore": "Falls Sie das nicht waren, ignorieren Sie diese E-Mail. An diese Adresse geht nichts, solange sie nicht bestätigt ist."
   },
   "features": {
     "targeted-weed-control": {
@@ -2077,6 +2097,7 @@
     "bookedTitle": "Früher Zugang vorgemerkt - Open Farming",
     "bookedDesc": "Ihr Betrieb steht auf der Liste für den frühen Zugang. Wir melden uns, sobald der Rollout in Ihrer Region startet.",
     "subscribedTitle": "Sie stehen auf der Warteliste - Open Farming",
+    "subscribedPendingTitle": "Bitte prüfen Sie Ihr Postfach - Open Farming",
     "subscribedDesc": "Sie hören von uns zum Start von Open Farming sowie mit saisonalen Feldnotizen und offenen Bau-Updates.",
     "apiDocsTitle": "OpenAPI-3.1-Referenz - Open Farming",
     "apiDocsDesc": "Interaktive Übersicht der Open-Farming-HTTP-Endpunkte für Katalog, signierte ISOXML-Applikationskarten, Agrarwissenschaft, Flotte, Hüten, Sicherheit, Webhooks und DSGVO.",
@@ -2117,6 +2138,8 @@
     "dashSustainabilityDesc": "Eingesparte Herbizide und Stickstoff, Spielraum nach Düngeverordnung, Prüfexport für GAP-Ökoregelungen und Risikozertifikat für den Agrarversicherer.",
     "dashTeamTitle": "Team & Freigaben - Open Farming",
     "dashTeamDesc": "Mitbewirtschaftende aus der Familie, Pflanzenbauberater, Saisonkräfte und Nachtwachen mit zeitlich begrenzten Rollen verwalten.",
+    "subscribeConfirmTitle": "Adresse bestätigen - Open Farming",
+    "subscribeConfirmDesc": "Bestätigen Sie Ihre E-Mail-Adresse für die Warteliste von Open Farming.",
     "unsubscribeTitle": "Abmelden - Open Farming",
     "unsubscribeDesc": "E-Mails zur Warteliste und Feldnotizen von Open Farming abbestellen."
   },

@@ -15,7 +15,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **284 documented HTTP operations across 268 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **285 documented HTTP operations across 269 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -42,7 +42,8 @@ The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript 
 | `GET /api/field-report` | The whole flight record: every detection and the prescription geometry |
 | `GET /api/openapi.json` | Machine-readable OpenAPI 3.1 specification covering public, agronomy, fleet, security, and GDPR endpoints (`ETag` cached) |
 | `POST /api/demo-requests` | Records a field-visit enquiry. Rate limited |
-| `POST /api/email/subscribe` | Records a subscriber. Rate limited, deduplicated |
+| `POST /api/email/subscribe` | Records a waitlist signup as pending and mails a link to confirm it. Rate limited, deduplicated |
+| `POST /api/email/subscribe/confirm` | The confirm button on `/subscribe/confirm`: turns a pending signup into a subscription with a consent record |
 | `GET/POST /api/email/unsubscribe` | Signed unsubscribe link: a GET shows `/unsubscribe`, a POST (the page's button, or a mail client's RFC 8058 one-click) unsubscribes |
 | `POST /api/auth/sign-in`, `/two-factor`, `/sign-up`, `/sign-out` | Cookie-backed farmer session endpoints with TOTP 2FA challenge completion |
 | `POST /api/auth/password/forgot`, `/password/reset` | Password reset: mails a single-use link to `/reset-password` (the same answer whether or not the account exists), then sets the new password and signs out every session |
@@ -332,14 +333,26 @@ still works, which is the point on a phone in a farmyard.
 
 ## POST /api/email/subscribe
 
-The framework's subscribe handler, published into userland at
-`app/Actions/SubscriberEmailAction.ts`. Rate limited and deduplicated.
-Redirects a browser to `/subscribed`.
+The waitlist signup, at `app/Actions/SubscriberEmailAction.ts`. Rate limited
+and deduplicated. Signups are confirmed (double opt-in): the address is stored
+as `pending` and gets one email, in the language of the page, with a link to
+`/subscribe/confirm`. Nothing else is sent to it and it is not passed to
+CommsHQ until the owner presses the confirm button there, which posts to
+`POST /api/email/subscribe/confirm`, records the consent in
+`newsletter_consents` and sends the welcome email. Opening the link changes
+nothing, because mail scanners open links too. Unconfirmed signups are deleted
+by the `PurgeUnconfirmedSignups` job once the link expires after seven days.
 
-The welcome email's unsubscribe links carry a token signed with `APP_KEY` for
-the address, under its own scope. Unsubscribing sets the subscriber's status
-to `unsubscribed` rather than adding the address to the mail suppression list,
-which is strict and would also stop the farmer's account mail.
+Every accepted address gets the same answer (`{ "status": "pending" }`, or a
+redirect to `/subscribed`), whether it is new, pending or already subscribed,
+so the form does not reveal who is on the list. A pending address gets the
+confirmation again at most every 15 minutes.
+
+The confirmation and unsubscribe links carry tokens signed with `APP_KEY`, each
+under its own scope, so one cannot stand in for the other. Unsubscribing sets
+the subscriber's status to `unsubscribed` rather than adding the address to
+the mail suppression list, which is strict and would also stop the farmer's
+account mail.
 
 ## CSRF protection
 

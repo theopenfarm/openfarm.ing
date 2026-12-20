@@ -365,6 +365,17 @@ route.get('/herding/playground/robustness', PlaygroundRobustnessAction).rateLimi
  */
 route.post('/demo-requests', 'Actions/Leads/DemoRequestAction').skipCsrf()
 
+/**
+ * The confirm button on `/subscribe/confirm`, the page the double opt-in email
+ * links to. The waitlist signup itself (`/api/email/subscribe`) and the
+ * unsubscribe links (`/api/email/unsubscribe`, overridden in
+ * app/Actions/UnsubscribeAction.ts) are the framework's routes.
+ *
+ * `skipCsrf()` for the reason the demo request gives: there is no session to
+ * protect, and the signed token in the body is what authorises the change.
+ */
+route.post('/email/subscribe/confirm', 'Actions/Newsletter/SubscriberConfirmAction').skipCsrf()
+
 /*
  * Dashboard mutations.
  *
