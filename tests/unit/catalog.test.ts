@@ -203,10 +203,8 @@ describe('translations', () => {
         // spells hectares exactly as English does.
         'dashboard.ha',
         'dashboard.hectares',
-        // "Endpoints" is the word Dutch uses for these too, and "cm per
-        // pixel" is written the same way in all three.
+        // "Endpoints" is the word Dutch uses for these too.
         'fieldReport.endpoints',
-        'home.statFlightAfter',
         'featureDetail.zones',
         // Dutch spells "open" exactly as English does; German has "offen" and
         // is translated.
