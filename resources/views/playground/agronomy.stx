@@ -214,15 +214,15 @@ onMount(() => {
         <div class="grid gap-3.5 mt-4 text-[0.86rem]">
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.airTemp}</span>
-            <input type="number" min="-30" max="55" :value="airTemp()" @input="setFinite(airTemp, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" min="-30" max="55" :value="airTemp()" @input="setFinite(airTemp, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.humidity}</span>
-            <input type="number" inputmode="numeric" min="10" max="100" :value="humidity()" @input="setFinite(humidity, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="numeric" min="10" max="100" :value="humidity()" @input="setFinite(humidity, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.beeClass}</span>
-            <select :value="beeClass()" @change="beeClass.set($event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+            <select :value="beeClass()" @change="beeClass.set($event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
               <option value="B1">{t:agronomyLab.beeB1}</option>
               <option value="B2">{t:agronomyLab.beeB2}</option>
               <option value="B4">{t:agronomyLab.beeB4}</option>
@@ -234,7 +234,7 @@ onMount(() => {
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.localHour}</span>
-            <input type="number" inputmode="numeric" min="0" max="23" :value="localHour()" @input="setFinite(localHour, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="numeric" min="0" max="23" :value="localHour()" @input="setFinite(localHour, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
         </div>
       </div>
@@ -244,19 +244,19 @@ onMount(() => {
         <div class="grid gap-3.5 mt-4 text-[0.86rem]">
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.rain72h}</span>
-            <input type="number" inputmode="decimal" min="0" :value="rain72hMm()" @input="setFinite(rain72hMm, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="decimal" min="0" :value="rain72hMm()" @input="setFinite(rain72hMm, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.axleLoad}</span>
-            <input type="number" inputmode="decimal" min="1" max="20" :value="axleLoadT()" @input="setFinite(axleLoadT, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="decimal" min="1" max="20" :value="axleLoadT()" @input="setFinite(axleLoadT, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.dockSoc}</span>
-            <input type="number" inputmode="numeric" min="5" max="100" :value="dockSoc()" @input="setFinite(dockSoc, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="numeric" min="5" max="100" :value="dockSoc()" @input="setFinite(dockSoc, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
           <label class="grid gap-1.5">
             <span class="font-semibold">{t:agronomyLab.sunHours48h}</span>
-            <input type="number" inputmode="decimal" min="0" max="32" :value="sunHours48h()" @input="setFinite(sunHours48h, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line)] rounded-[10px] telemetry">
+            <input type="number" inputmode="decimal" min="0" max="32" :value="sunHours48h()" @input="setFinite(sunHours48h, $event.target.value)" class="px-3 py-2 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px] telemetry">
           </label>
           <button type="submit" class="mt-2 w-full btn btn-primary" :disabled="busy()">
             @if (busy()) {t:agronomyLab.runningBtn} @else {t:agronomyLab.runBtn} @endif

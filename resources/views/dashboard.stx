@@ -309,25 +309,25 @@ const treatedShare = data?.totals?.hectares
                   <div class="grid gap-3 sm:grid-cols-2">
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>Holding name</span>
-                      <input type="text" name="name" required placeholder="Hofgut Sonnental" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      <input type="text" name="name" required placeholder="Hofgut Sonnental" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>Region</span>
-                      <input type="text" name="region" placeholder="Niederbayern" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      <input type="text" name="region" placeholder="Niederbayern" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                   </div>
                   <div class="grid gap-3 sm:grid-cols-3">
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>Hectares</span>
-                      <input type="number" inputmode="numeric" step="1" min="1" name="hectares" value="120" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      <input type="number" inputmode="numeric" step="1" min="1" name="hectares" value="120" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>First parcel (optional)</span>
-                      <input type="text" name="first_field_name" placeholder="Schlag Nord 1" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      <input type="text" name="first_field_name" placeholder="Schlag Nord 1" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>Primary crop</span>
-                      <input type="text" name="first_field_crop" value="Winter wheat" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                      <input type="text" name="first_field_crop" value="Winter wheat" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                   </div>
                   <label class="flex gap-2 items-center text-[0.8rem]">

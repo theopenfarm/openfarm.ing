@@ -120,19 +120,19 @@ const accountMerkle = farm ? merkleMod.buildHoldingAuditMerkleAnchor(farm.id, 10
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.holdingName}</span>
-                <input type="text" name="name" value="{{ farm.name }}" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <input type="text" name="name" value="{{ farm.name }}" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.region}</span>
-                <input type="text" name="region" value="{{ farm.region }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <input type="text" name="region" value="{{ farm.region }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.segment}</span>
-                <input type="text" name="segment" value="{{ farm.segment }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <input type="text" name="segment" value="{{ farm.segment }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.totalHectares}</span>
-                <input type="number" inputmode="decimal" step="0.1" min="0" name="hectares" value="{{ farm.hectares }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <input type="number" inputmode="decimal" step="0.1" min="0" name="hectares" value="{{ farm.hectares }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <button type="submit" class="btn btn-primary">{t:account.saveHolding}</button>
             </form>

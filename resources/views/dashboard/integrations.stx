@@ -170,15 +170,15 @@ async function copyRevealedSecret() {
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
                 <span>Label</span>
-                <input type="text" name="label" required placeholder="VdS Control Room" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <input type="text" name="label" required placeholder="VdS Control Room" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>HTTPS URL</span>
-                <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="url" required placeholder="https://alerts.example.de/openfarming" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <input type="url" inputmode="url" autocapitalize="off" autocorrect="off" name="url" required placeholder="https://alerts.example.de/openfarming" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>Events (comma-separated)</span>
-                <input type="text" name="events" value="incident.escalated,emergency.halt,prescription.ready" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <input type="text" name="events" value="incident.escalated,emergency.halt,prescription.ready" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <button type="submit" class="w-fit btn btn-primary">Add webhook</button>
             </form>
@@ -224,11 +224,11 @@ async function copyRevealedSecret() {
               <input type="hidden" name="op" value="create">
               <label class="grid gap-1 text-[0.82rem]">
                 <span>Key label</span>
-                <input type="text" name="label" required placeholder="North Barn Solar Dock" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <input type="text" name="label" required placeholder="North Barn Solar Dock" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>Scopes</span>
-                <input type="text" name="scopes" value="edge:ingest,security:read,fmis:read" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <input type="text" name="scopes" value="edge:ingest,security:read,fmis:read" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <button type="submit" class="w-fit btn btn-primary">Mint scoped key</button>
             </form>
@@ -274,15 +274,15 @@ async function copyRevealedSecret() {
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.82rem]">
                 <span>Quiet hours start</span>
-                <input type="time" name="quiet_start" value="{{ routing.quietHoursStart }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <input type="time" name="quiet_start" value="{{ routing.quietHoursStart }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>Quiet hours end</span>
-                <input type="time" name="quiet_end" value="{{ routing.quietHoursEnd }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <input type="time" name="quiet_end" value="{{ routing.quietHoursEnd }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>Deputy escalation contact</span>
-                <input type="text" name="deputy" value="{{ routing.deputyPhoneOrEmail }}" placeholder="+49 170 ... or email" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                <input type="text" name="deputy" value="{{ routing.deputyPhoneOrEmail }}" placeholder="+49 170 ... or email" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <button type="submit" class="btn btn-primary">Save routing</button>
             </form>

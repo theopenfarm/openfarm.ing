@@ -46,6 +46,8 @@
   --panel: #ffffff;
   --panel-2: #fbfcf9;
   --line: #d5ddc9;
+  /* Form control borders: at least 3:1 on every surface a control sits on. */
+  --line-strong: #7d8874;
   --line-soft: #e4e9db;
   --text: #10160d;
   --text-2: #4c5745;
@@ -74,6 +76,7 @@
   --panel: #151a13;
   --panel-2: #1a2018;
   --line: #29321f;
+  --line-strong: #636f59;
   --line-soft: #1f2619;
   --text: #e9eee4;
   --text-2: #a3b09a;

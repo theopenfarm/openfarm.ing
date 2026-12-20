@@ -321,15 +321,15 @@ const billing = farmer
                 <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>Contractor</span>
-                  <input type="text" name="contractor_name" required placeholder="MR Bayern Nord" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                  <input type="text" name="contractor_name" required placeholder="MR Bayern Nord" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>Field</span>
-                  <input type="text" name="field_name" value="{{ holdingFields[0]?.name || '' }}" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                  <input type="text" name="field_name" value="{{ holdingFields[0]?.name || '' }}" required class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.78rem]">
                   <span>Task</span>
-                  <select name="task_kind" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                  <select name="task_kind" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     <option value="spot_spraying">Spot spraying</option>
                     <option value="slurry_spreading">Slurry spreading</option>
                     <option value="fertilizing">Fertilizing</option>
@@ -340,11 +340,11 @@ const billing = farmer
                 <div class="grid gap-2 grid-cols-2">
                   <label class="grid gap-1 min-w-0 text-[0.78rem]">
                     <span>Hectares</span>
-                    <input type="number" inputmode="decimal" step="0.5" min="0.5" name="planned_hectares" value="24" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    <input type="number" inputmode="decimal" step="0.5" min="0.5" name="planned_hectares" value="24" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                   </label>
                   <label class="grid gap-1 min-w-0 text-[0.78rem]">
                     <span>EUR / ha</span>
-                    <input type="number" inputmode="numeric" step="1" min="1" name="rate_eur_per_ha" value="28" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line)] rounded-[var(--r-sm)]">
+                    <input type="number" inputmode="numeric" step="1" min="1" name="rate_eur_per_ha" value="28" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                   </label>
                 </div>
                 <button type="submit" class="sm:col-span-2 w-fit flight-submit">Dispatch contractor ticket</button>

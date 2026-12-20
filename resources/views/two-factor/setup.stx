@@ -127,7 +127,7 @@ const pageNoIndex = true
             autocomplete="current-password"
             required
             @if (errCode === 'password') aria-invalid="true" aria-describedby="tfa-error" @endif
-            class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
+            class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]"
           >
         </label>
         <label class="grid gap-1.5 text-[0.88rem]">
@@ -142,7 +142,7 @@ const pageNoIndex = true
             required
             placeholder="123456"
             @if (errCode && errCode !== 'password') aria-invalid="true" aria-describedby="tfa-error" @endif
-            class="px-3 py-2.5 font-mono tracking-[0.2em] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
+            class="px-3 py-2.5 font-mono tracking-[0.2em] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]"
           >
         </label>
         <div class="mobile-cta-group">
@@ -186,7 +186,7 @@ const pageNoIndex = true
               required
               placeholder="123456"
               @if (errCode) aria-invalid="true" aria-describedby="tfa-error" @endif
-              class="px-3 py-2.5 font-mono tracking-[0.2em] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
+              class="px-3 py-2.5 font-mono tracking-[0.2em] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]"
             >
           </label>
           <div class="mobile-cta-group">

@@ -72,7 +72,7 @@ const reason = validReasons.has(rawReason) ? rawReason : ''
             <input type="hidden" name="challenge_token" value="{{ challengeToken }}">
             <label for="totp_code" class="font-semibold text-[0.86rem]">{t:auth.totpCodeLabel}</label>
             <input id="totp_code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6,8}" required autocomplete="one-time-code" placeholder="123456" aria-describedby="auth-error"
-              class="px-3.5 py-2.5 w-full font-mono text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+              class="px-3.5 py-2.5 w-full font-mono text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
             <button type="submit" class="w-full btn btn-primary">{t:auth.verify2fa}</button>
           </form>
         @endif
@@ -89,14 +89,14 @@ const reason = validReasons.has(rawReason) ? rawReason : ''
               <label for="email" class="font-semibold text-[0.88rem]">{t:auth.email}</label>
               <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required autocomplete="email"
                 @if (reason && reason !== '2fa') aria-invalid="true" aria-describedby="auth-error" @endif
-                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
             </div>
 
             <div class="grid gap-2">
               <label for="password" class="font-semibold text-[0.88rem]">{t:auth.password}</label>
               <input id="password" name="password" type="password" required autocomplete="current-password"
                 @if (reason === 'failed' || reason === 'locked') aria-invalid="true" aria-describedby="auth-error" @endif
-                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line)] rounded-[10px]">
+                class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
             </div>
 
             <button type="submit" class="w-full btn btn-primary">{t:auth.signIn}</button>

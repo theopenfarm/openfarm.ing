@@ -398,7 +398,7 @@ button.console-chip {
   color: var(--text);
   text-align: center;
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
 }
 
@@ -435,7 +435,7 @@ button.console-chip {
   font-size: 0.88rem;
   color: var(--text);
   background: var(--panel-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-sm);
 }
 

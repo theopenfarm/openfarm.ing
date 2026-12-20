@@ -141,7 +141,7 @@
           data-herd-catalog-search="1"
           placeholder="{t:herdingPlayground.filterSearchPlaceholder}"
           aria-label="{t:herdingPlayground.filterSearchPlaceholder}"
-          class="px-3 py-1.5 w-full sm:min-w-[220px] sm:w-auto text-[1rem] sm:text-[0.82rem] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
+          class="px-3 py-1.5 w-full sm:min-w-[220px] sm:w-auto text-[1rem] sm:text-[0.82rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]"
         >
         <div class="flex flex-wrap gap-1.5 mobile-chip-rail" role="group" aria-label="{t:herdingPlayground.categoryFilterAria}">
           <button type="button" class="herd-seg-btn is-active" data-herd-cat="all" aria-pressed="true">{t:herdingPlayground.filterAll}</button>

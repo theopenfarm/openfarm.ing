@@ -78,7 +78,7 @@ onDestroy(() => {
       aria-keyshortcuts="/"
       placeholder="{t:apiDocs.searchPlaceholder}"
       aria-label="{t:apiDocs.searchPlaceholder}"
-      class="sm:flex-1 px-3 py-2 w-full sm:min-w-[240px] text-[1rem] sm:text-[0.88rem] bg-[var(--bg)] border border-[var(--line)] rounded-[8px]"
+      class="sm:flex-1 px-3 py-2 w-full sm:min-w-[240px] text-[1rem] sm:text-[0.88rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]"
     >
     <div class="flex flex-wrap gap-1.5 mobile-chip-rail" role="group" aria-label="{t:apiDocs.methodFilterAria}">
       <button type="button" class="herd-seg-btn is-active telemetry" data-api-method-filter="ALL" aria-pressed="true">{t:apiDocs.allMethods}</button>
