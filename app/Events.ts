@@ -11,6 +11,9 @@ export default defineEvents({
   // eventName: ['Listener1', 'Listener2'] -> listeners default to ./app/actions/*
   'user:registered': ['SendWelcomeEmail'],
 
+  // `DemoRequest` is observed: a visit booking mails the team, reply-to the farmer.
+  'demorequest:created': ['NotifyTeamOfVisitBooking'],
+
   /*
    * Herding moves.
    *
