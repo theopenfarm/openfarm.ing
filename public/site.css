@@ -55,6 +55,8 @@
   --accent-ink: #ffffff;
   --accent-wash: rgb(168 64 17 / 0.09);
   --danger: #991b1b;
+  --danger-2: #7f1d1d;
+  --danger-ink: #ffffff;
   /* Map only: the crop, the untreated ground, the boundary. */
   --crop: #4a6b3f;
   --crop-soft: #dbe4d0;
@@ -81,6 +83,8 @@
   --accent-ink: #180a03;
   --accent-wash: rgb(240 118 47 / 0.14);
   --danger: #fca5a5;
+  --danger-2: #fecaca;
+  --danger-ink: #1f0606;
   --crop: #7ba36e;
   --crop-soft: #23301d;
   --map-bg: #101610;

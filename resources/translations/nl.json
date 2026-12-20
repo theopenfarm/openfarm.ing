@@ -2170,6 +2170,7 @@
     "runGnssFailoverDrill": "GNSS-failoveroefening starten"
   },
   "herdingConsole": {
+    "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",
     "confirmDeclineMove": "Deze geplande kuddeverplaatsing weigeren?",
     "confirmAbortMove": "Deze kuddeverplaatsing direct stoppen? Drones verlagen de druk en keren terug naar het station."
   },

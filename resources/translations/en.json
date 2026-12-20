@@ -2170,6 +2170,7 @@
     "runGnssFailoverDrill": "Run GNSS failover drill"
   },
   "herdingConsole": {
+    "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",
     "confirmDeclineMove": "Decline this planned herd move?",
     "confirmAbortMove": "Stop this herd move immediately? Drones will ease off and return to dock."
   },

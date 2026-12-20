@@ -335,7 +335,7 @@ const herdErr = herdUrl.includes('e=birthing')
                   </div>
                   <div class="flex gap-2">
                     @if (move.status === 'planned')
-                      <form method="POST" action="/api/herding/{{ move.id }}/authorise">
+                      <form method="POST" action="/api/herding/{{ move.id }}/authorise" data-confirm="{t:herdingConsole.confirmAuthoriseMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <button type="submit" class="flight-submit">Authorise</button>
                       </form>
@@ -348,7 +348,7 @@ const herdErr = herdUrl.includes('e=birthing')
                       <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="reason" value="Stopped from the dashboard.">
-                        <button type="submit" class="flight-submit">Stop it</button>
+                        <button type="submit" class="flight-submit flight-submit-danger">Stop it</button>
                       </form>
                     @endif
                   </div>
@@ -398,7 +398,7 @@ const herdErr = herdUrl.includes('e=birthing')
                   <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="reason" value="Stopped from the dashboard.">
-                    <button type="submit" class="flight-submit">Stop it</button>
+                    <button type="submit" class="flight-submit flight-submit-danger">Stop it</button>
                   </form>
                 </div>
 

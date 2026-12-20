@@ -457,6 +457,11 @@ button.console-chip {
 
 .flight-submit:hover { background: var(--accent-2); }
 
+/* Actions that stop aircraft or animals mid-task. Never the same colour as
+   the button that starts them, so the two cannot be mistaken at a glance. */
+.flight-submit-danger { color: var(--danger-ink); background: var(--danger); }
+.flight-submit-danger:hover { background: var(--danger-2); }
+
 /* Severity, so the eye finds the high ones before reading a word. */
 .severity-high { background: var(--accent); }
 .severity-medium { background: var(--crop); }

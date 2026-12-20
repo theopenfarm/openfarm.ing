@@ -340,7 +340,7 @@ onMount(() => {
             <form method="POST" action="/api/emergency/halt" class="flex gap-2 items-center" data-confirm="{t:securityConsole.confirmEmergencyHalt}">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="reason" value="Farmer issued Fleet Emergency Halt from Security Console.">
-              <button type="submit" class="px-3.5 py-2 font-semibold text-[0.82rem] text-white bg-[#991b1b] hover:bg-[#7f1d1d] border-0 btn">
+              <button type="submit" class="flight-submit flight-submit-danger">
                 <i class="mr-1.5 i-hugeicons-alert-02" aria-hidden="true"></i>
                 Emergency fleet halt
               </button>

@@ -2170,6 +2170,7 @@
     "runGnssFailoverDrill": "GNSS-Ausfallübung starten"
   },
   "herdingConsole": {
+    "confirmAuthoriseMove": "Diese Herdenbewegung freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
     "confirmDeclineMove": "Diese geplante Herdenbewegung ablehnen?",
     "confirmAbortMove": "Diese Herdenbewegung sofort stoppen? Die Drohnen nehmen den Druck weg und kehren zur Station zurück."
   },
