@@ -59,6 +59,7 @@ Full options and the reason `--bounds` needs an equals sign are in
 ./buddy demo:account demo@openfarm.ing
 ./buddy demo:account demo@openfarm.ing --all
 ./buddy demo:account demo@openfarm.ing --detach
+./buddy demo:account demo@openfarm.ing --all --dry-run
 ```
 
 Gives the demo login a farm to look at. The seeded holdings come out of
@@ -69,6 +70,10 @@ a real database, hand a farmer somebody else's invented fields.
 
 The demonstration farm published by `catalog:sync` is left alone. It has no
 owner so that it shows up on no dashboard.
+
+`--dry-run` names the holdings that would be attached (or, with `--detach`,
+released) and changes nothing. In production the command refuses to run
+without `--force`.
 
 ## og:generate
 
