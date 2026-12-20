@@ -232,7 +232,7 @@ the worked example until their own first flight lands.
 ```
 
 ```bash
-./buddy docs:screenshots --email demo@openfarm.ing --password '…'
+DOCS_SCREENSHOT_PASSWORD='…' ./buddy docs:screenshots --email demo@openfarm.ing
 ```
 
 `app/Commands/DocsScreenshots.ts` drives headless Chrome over the DevTools

@@ -24,7 +24,10 @@ import { ExitCode } from '@stacksjs/types'
  * dashboard shots contain whatever that account can see.
  *
  *   buddy serve --port 3311            # in one terminal, with the API running
- *   buddy docs:screenshots --email demo@openfarm.ing --password '…'
+ *   DOCS_SCREENSHOT_PASSWORD='…' buddy docs:screenshots --email demo@openfarm.ing
+ *
+ * The password is read from the environment, not a flag, so it stays out of
+ * the process list and the shell history.
  *
  * Output is WebP at 2x, which is sharp on a retina display and about 100 kB a
  * frame. They live in `docs/public/`, which bunpress copies to the site root,
@@ -91,7 +94,6 @@ interface Options {
   base?: string
   out?: string
   email?: string
-  password?: string
   chrome?: string
   width?: number
   height?: number
@@ -103,14 +105,20 @@ export default function (cli: CLI) {
     .option('--base <url>', 'Where the site is serving', { default: 'http://localhost:3311' })
     .option('--out <dir>', 'Where the images land', { default: 'docs/public/screenshots' })
     .option('--email <address>', 'Account for the signed-in pages', { default: 'demo@openfarm.ing' })
-    .option('--password <password>', 'Its password')
     .option('--chrome <path>', 'Chrome binary, when it is not where it usually is')
     .option('--width <px>', 'Viewport width', { default: 1280 })
     .option('--height <px>', 'Viewport height', { default: 800 })
-    .example('buddy docs:screenshots --password "…"')
+    .example('DOCS_SCREENSHOT_PASSWORD="…" buddy docs:screenshots')
     .action(async (options?: Options) => {
       try {
-        const written = await capture(options ?? {})
+        const { written, skipped } = await capture(options ?? {})
+        if (skipped.length > 0) {
+          // A partial set is not a set: the docs would mix new frames with
+          // stale ones, so a skipped shot fails the run after the rest land.
+          log.error(`Captured ${written} screenshots; ${skipped.length} could not be taken: ${skipped.join(', ')}.`)
+          await log.flush()
+          process.exit(ExitCode.FatalError)
+        }
         log.success(`Captured ${written} screenshots.`)
       }
       catch (error) {
@@ -238,8 +246,8 @@ async function signIn(base: string, email: string, password: string): Promise<{ 
   }).filter(cookie => cookie.name.length > 0)
 }
 
-/** Wait for the document to finish, but never forever. */
-async function settled(devtools: Devtools, sessionId: string): Promise<void> {
+/** Wait up to six seconds for the document to finish; says whether it did. */
+async function settled(devtools: Devtools, sessionId: string): Promise<boolean> {
   for (let attempt = 0; attempt < 24; attempt++) {
     const { result } = await devtools.send('Runtime.evaluate', {
       expression: 'document.readyState',
@@ -247,10 +255,11 @@ async function settled(devtools: Devtools, sessionId: string): Promise<void> {
     }, sessionId, 5000)
 
     if (result?.value === 'complete')
-      return
+      return true
 
     await sleep(250)
   }
+  return false
 }
 
 /**
@@ -285,7 +294,11 @@ async function photograph(devtools: Devtools, shot: Shot, context: { base: strin
     }, sessionId)
 
     await devtools.send('Page.navigate', { url: `${context.base}${shot.path}` }, sessionId)
-    await settled(devtools, sessionId)
+    // A page still loading would be photographed half-drawn; no frame is better.
+    if (!await settled(devtools, sessionId)) {
+      log.warn(`${shot.path} did not finish loading within six seconds.`)
+      return ''
+    }
 
     if (shot.scroll)
       await devtools.send('Runtime.evaluate', { expression: `window.scrollTo(0, ${shot.scroll})` }, sessionId, 5000)
@@ -302,7 +315,7 @@ async function photograph(devtools: Devtools, shot: Shot, context: { base: strin
   }
 }
 
-async function capture(options: Options): Promise<number> {
+async function capture(options: Options): Promise<{ written: number, skipped: string[] }> {
   const base = String(options.base ?? 'http://localhost:3311').replace(/\/+$/, '')
   const out = String(options.out ?? 'docs/public/screenshots')
   const width = Number(options.width ?? 1280)
@@ -318,13 +331,13 @@ async function capture(options: Options): Promise<number> {
   if (!reachable)
     throw new Error(`Nothing is serving at ${base}. Start it first: buddy serve --port ${new URL(base).port || 80}`)
 
-  const password = options.password
+  const password = process.env.DOCS_SCREENSHOT_PASSWORD
   const cookies = password
     ? await signIn(base, String(options.email ?? 'demo@openfarm.ing'), String(password))
     : []
 
   if (cookies.length === 0)
-    log.info('No --password given, so the signed-in pages are skipped.')
+    log.info('DOCS_SCREENSHOT_PASSWORD is not set, so the signed-in pages are skipped.')
 
   const reservation = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() })
   const port = reservation.port
@@ -380,6 +393,7 @@ async function capture(options: Options): Promise<number> {
     await mkdir(out, { recursive: true })
 
     let written = 0
+    const skipped: string[] = []
     for (const shot of SHOTS) {
       if (shot.auth && cookies.length === 0)
         continue
@@ -387,6 +401,7 @@ async function capture(options: Options): Promise<number> {
       const data = await photograph(devtools, shot, context)
       if (!data) {
         log.warn(`No frame came back for ${shot.name}; skipped.`)
+        skipped.push(shot.name)
         continue
       }
 
@@ -395,7 +410,7 @@ async function capture(options: Options): Promise<number> {
       written++
     }
 
-    return written
+    return { written, skipped }
   }
   finally {
     process.off('SIGINT', onSignal)

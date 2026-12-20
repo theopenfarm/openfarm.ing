@@ -281,11 +281,16 @@ revision.
 ## docs:screenshots
 
 ```bash
-./buddy docs:screenshots --base http://localhost:3311 --email demo@openfarm.ing --password '...'
+DOCS_SCREENSHOT_PASSWORD='...' ./buddy docs:screenshots --base http://localhost:3311 --email demo@openfarm.ing
 ```
 
 Captures 2x WebP documentation screenshots into `docs/public/screenshots/` using
-headless Chrome over DevTools Protocol.
+headless Chrome over DevTools Protocol. The signed-in pages need the account's
+password in `DOCS_SCREENSHOT_PASSWORD`; it is read from the environment so it
+stays out of the process list and shell history, and without it those pages
+are skipped. A page that does not finish loading within six seconds is not
+photographed, and any shot that could not be taken makes the command exit
+non-zero once the rest are written.
 
 ## The usual sequence on a fresh machine
 
