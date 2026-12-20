@@ -270,8 +270,8 @@ jobs:
       name: ${{ needs.deployment-target.outputs.environment }}
     permissions:
       contents: read
+      # buddy deploy records each deploy as a GitHub deployment with its status.
       deployments: write
-      id-token: write
     env:
       DEPLOY_ENVIRONMENT: ${{ needs.deployment-target.outputs.environment }}
       DEPLOY_FLAG: ${{ needs.deployment-target.outputs.flag }}
