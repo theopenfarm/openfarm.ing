@@ -92,9 +92,15 @@ jobs:
 
       # The deploy builds the docs site as part of shipping openfarm.ing/docs
       # (see the `docs` site in config/cloud.ts). Building it here too means a
-      # broken page fails the pull request rather than the deploy.
+      # broken page fails the pull request rather than the deploy. `bun run`
+      # puts bunpress on PATH; without it the build logs "Executable not found"
+      # and still exits 0, so the checks below prove pages were written.
       - name: Build docs
-        run: bun buddy build:docs
+        run: |
+          bun run buddy build:docs
+          test -s dist/docs/.bunpress/index.html
+          test -s dist/docs/.bunpress/guide/api/index.html
+          test -s dist/docs/.bunpress/features/automated-herding/index.html
 
   typecheck:
     runs-on: ubuntu-latest
