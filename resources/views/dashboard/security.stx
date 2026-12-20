@@ -171,7 +171,9 @@ const secErr = errParam === 'mode'
                   ? 'Could not update the feature kill-switch.'
                   : errParam === 'trigger'
                     ? 'Could not ingest sensor trigger. Verify holding scope and signal payload.'
-                    : ''
+                    : errParam === 'coords'
+                      ? 'Emergency pass not issued. The gate coordinates must be a latitude from -90 to 90 and a longitude from -180 to 180.'
+                      : ''
 </script>
 
 <script client>

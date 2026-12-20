@@ -65,7 +65,9 @@ const dashNotice = dashUrl.includes('e=noholding')
   ? 'Your account does not have an active holding yet. Create your holding below or book a field visit to link your fields.'
   : dashUrl.includes('e=onboarding')
     ? 'Could not create holding. Enter a valid holding name (at least 2 characters) and positive hectares.'
-    : ''
+    : dashUrl.includes('e=limit')
+      ? 'This account already manages 25 holdings, the most one account can hold. Contact us if your operation needs more.'
+      : ''
 
 // The imagery panel. The same renderer the field report uses, so the picture
 // on the dashboard is the picture behind the numbers rather than a stock

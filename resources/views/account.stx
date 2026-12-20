@@ -44,6 +44,7 @@ const acctErrMessages = {
   verify_wait: '{t:account.errVerifyWait}',
   verify_send: '{t:account.errVerifySend}',
   erasure_unavailable: '{t:account.errErasureUnavailable}',
+  noholding: '{t:account.errNoHolding}',
 }
 const acctOk = Object.hasOwn(acctOkMessages, okKey) ? acctOkMessages[okKey] : ''
 const acctErr = Object.hasOwn(acctErrMessages, errKey)

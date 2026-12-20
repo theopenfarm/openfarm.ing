@@ -46,7 +46,9 @@ const bannerErr = reqUrl.includes('e=webhook')
     ? 'Could not create or update API key. Check the key label, scopes, and key cap.'
     : reqUrl.includes('e=noholding')
       ? 'No active holding is linked to this account.'
-      : ''
+      : reqUrl.includes('e=routing')
+        ? 'Routing not saved. Quiet hours need HH:MM times and the escalation window must be 1 to 60 minutes.'
+        : ''
 </script>
 
 <script client>

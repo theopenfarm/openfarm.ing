@@ -95,6 +95,10 @@ const pageNoIndex = true
         {t:twoFactorSetup.errMismatch}
       @elseif (errCode === 'password')
         {t:twoFactorSetup.errPassword}
+      @elseif (errCode === 'unavailable')
+        {t:twoFactorSetup.errUnavailable}
+      @elseif (errCode === 'invalid_code')
+        {t:twoFactorSetup.errInvalid}
       @else
         {t:twoFactorSetup.errInvalid}
       @endif

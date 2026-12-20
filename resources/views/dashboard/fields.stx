@@ -86,7 +86,9 @@ const bannerErr = reqUrl.includes('e=geo')
       ? 'Provide a herd name and positive head count.'
       : reqUrl.includes('e=notfound')
         ? 'The requested parcel or herd was not found on this holding.'
-        : ''
+        : reqUrl.includes('e=field')
+          ? 'That field is not part of this holding. Pick one of its own fields for the herd.'
+          : ''
 </script>
 
 @layout('layouts/site')
