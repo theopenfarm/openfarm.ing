@@ -54,6 +54,7 @@ import { FlightRecorder, MANEUVER_LABELS } from './recorder'
 import { scenario, scenarios } from './scenarios'
 import { createSim, formationLabel, pickRandomFormation, RANDOM_FORMATIONS, step, TICK_SECONDS, worldEnvelope } from './sim'
 import { buildWelfareReport, createTelemetry, updateTelemetry } from './welfare-report'
+import { precomputedRunsDir, readPrecomputedRun, writePrecomputedRun } from './precomputed-runs'
 import { formatFixed, formatNumber } from '../translations'
 
 export interface Reading {
@@ -511,11 +512,13 @@ const MAX_CUSTOM_COMPUTES_PER_WINDOW = 12
 let customWindowStart = Date.now()
 let customWindowCount = 0
 
-function getOrRunSim(simKey: string, world: World): ScenarioRun {
+function getOrRunSim(simKey: string, world: World, builtIn: boolean): ScenarioRun {
   const hit = simCache.get(simKey)
   if (hit)
     return hit
-  const computed = runScenario(world)
+  // A built-in scenario was simulated at deploy (see precomputed-runs.ts).
+  const storedIn = builtIn ? precomputedRunsDir() : null
+  const computed = (storedIn ? readPrecomputedRun(storedIn, world) : null) ?? runScenario(world)
   if (simCache.size >= MAX_SIM_CACHE) {
     const oldest = simCache.keys().next().value
     if (oldest !== undefined)
@@ -784,6 +787,29 @@ function buildGuidedTour(activeSlug: string, locale: HerdingLocale): GuidedTourS
  * the warm was buying, without a burst that can wedge the process.
  */
 
+/** A built-in scenario's world as `playgroundRun` simulates it. */
+function builtInWorld(baseWorld: World, locale: HerdingLocale): World {
+  const localizedBase = localizedScenario(baseWorld.slug, baseWorld.name, baseWorld.brief, locale)
+  return { ...baseWorld, name: localizedBase.name, brief: localizedBase.brief }
+}
+
+/**
+ * Simulate every built-in scenario and store each run in `dir`, one at a time
+ * so only one run is ever held. `buddy herding:precompute` calls this during
+ * the deploy; see precomputed-runs.ts.
+ */
+export function precomputeBuiltInRuns(dir: string, onStored?: (slug: string, bytes: number, ms: number) => void): number {
+  let stored = 0
+  for (const baseWorld of scenarios) {
+    const world = builtInWorld(baseWorld, 'en')
+    const started = performance.now()
+    const bytes = writePrecomputedRun(dir, world, runScenario(world))
+    onStored?.(world.slug, bytes, performance.now() - started)
+    stored++
+  }
+  return stored
+}
+
 export function playgroundRun(slug: string, options?: PlaygroundRunOptions, locale: HerdingLocale = 'en'): PlaygroundRun | null {
   const baseWorld = scenario(slug)
   if (!baseWorld)
@@ -876,14 +902,10 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
           ? vec(activeGateX, activeGateY)
           : baseWorld.gate,
       }
-    : {
-        ...baseWorld,
-        name: localizedBase.name,
-        brief: localizedBase.brief,
-      }
+    : builtInWorld(baseWorld, locale)
 
   const envelope = worldEnvelope(world)
-  const { frames, last, aggregates, timeline, entries, telemetry } = getOrRunSim(simKey, world)
+  const { frames, last, aggregates, timeline, entries, telemetry } = getOrRunSim(simKey, world, !isCustom)
   const sampled = sampleFrames(frames, FRAME_TARGET)
 
   const { peakSpeed, sustainedPeakSpeed, peakAltitude, peakDistress, sustainedPeakDistress, peakAgitated, peakSplDb, peakDroneSpeedMs, peakGateDensityPerM2, closest } = aggregates
