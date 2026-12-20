@@ -303,7 +303,18 @@ describe('Round 4 Audit Regressions: Frontend CSS, STX, WCAG & i18n', () => {
 
   it('dismisses hover-opened mega-menus on Escape in site-chrome.js (#143)', () => {
     const chromeJs = readFileSync(join(ROOT, 'public/site-chrome.js'), 'utf8')
-    expect(chromeJs).toContain('.has-mega:focus-within, .has-mega:hover')
+    expect(chromeJs).toContain('.has-mega.mega-open, .has-mega:hover')
+  })
+
+  it('opens a mega-menu from the keyboard only on purpose, never on focus alone', () => {
+    const chromeJs = readFileSync(join(ROOT, 'public/site-chrome.js'), 'utf8')
+    const siteCss = readFileSync(join(ROOT, 'public/site.css'), 'utf8')
+    expect(siteCss).toContain('.has-mega.mega-open > .mega')
+    expect(siteCss).not.toMatch(/\.has-mega:focus-within\s*>\s*\.mega/)
+    expect(chromeJs).toContain("trigger.setAttribute('aria-keyshortcuts', 'ArrowDown')")
+    // A transitioned visibility would still be hidden when focus() runs.
+    const openRule = siteCss.slice(siteCss.indexOf('.has-mega.mega-open > .mega {'))
+    expect(openRule.slice(0, openRule.indexOf('}'))).toContain('visibility 0s')
   })
 
   it('aligns agronomy share query temperature clamp to [-30, 55] (#158)', () => {

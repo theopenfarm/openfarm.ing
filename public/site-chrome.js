@@ -29,6 +29,17 @@
     trigger.setAttribute('aria-expanded', expanded ? 'true' : 'false')
   }
 
+  function openMega(panel) {
+    panel.classList.remove('mega-dismissed')
+    panel.classList.add('mega-open')
+    setMegaExpanded(panel, true)
+  }
+
+  function closeMega(panel) {
+    panel.classList.remove('mega-open')
+    setMegaExpanded(panel, false)
+  }
+
   function syncAllMegaAria() {
     document.querySelectorAll('.has-mega').forEach((panel) => {
       setMegaExpanded(panel, false)
@@ -49,26 +60,43 @@
         if (!panel.classList.contains('mega-dismissed')) setMegaExpanded(panel, true)
       })
 
-      panel.addEventListener('focusin', () => {
-        if (!panel.classList.contains('mega-dismissed')) setMegaExpanded(panel, true)
-      })
+      // The keyboard way in: ArrowDown on the trigger opens the panel and
+      // moves to its first link; ArrowUp or Escape closes it again. Enter
+      // still follows the trigger's own link.
+      const trigger = panel.querySelector('.nav-link')
+      if (trigger) {
+        trigger.setAttribute('aria-keyshortcuts', 'ArrowDown')
+        trigger.addEventListener('keydown', (event) => {
+          if (!isDesktopMegaMode()) return
+          if (event.key === 'ArrowDown') {
+            event.preventDefault()
+            openMega(panel)
+            const first = panel.querySelector('.mega a')
+            if (first && typeof first.focus === 'function') first.focus()
+          }
+          else if (event.key === 'ArrowUp') {
+            event.preventDefault()
+            closeMega(panel)
+          }
+        })
+      }
 
       panel.addEventListener('click', (event) => {
         if (event.target instanceof Element && event.target.closest('.mega a')) {
           panel.classList.add('mega-dismissed')
-          setMegaExpanded(panel, false)
+          closeMega(panel)
         }
       })
 
       panel.addEventListener('pointerleave', () => {
         panel.classList.remove('mega-dismissed')
-        setMegaExpanded(panel, false)
+        if (!panel.classList.contains('mega-open')) setMegaExpanded(panel, false)
       })
 
       panel.addEventListener('focusout', (event) => {
         if (!event.relatedTarget || !panel.contains(event.relatedTarget)) {
           panel.classList.remove('mega-dismissed')
-          setMegaExpanded(panel, false)
+          closeMega(panel)
         }
       })
     })
@@ -130,11 +158,11 @@
       if (toggle && typeof toggle.focus === 'function') toggle.focus()
       return
     }
-    const open = document.querySelector('.has-mega:focus-within, .has-mega:hover')
+    const open = document.querySelector('.has-mega.mega-open, .has-mega:hover')
     if (!open) return
     const hadFocusInside = Boolean(document.activeElement && open.contains(document.activeElement))
     open.classList.add('mega-dismissed')
-    setMegaExpanded(open, false)
+    closeMega(open)
     if (hadFocusInside) {
       const trigger = open.querySelector('.nav-link')
       if (trigger && typeof trigger.focus === 'function') trigger.focus()

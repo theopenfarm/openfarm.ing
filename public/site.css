@@ -203,9 +203,11 @@ a, button, summary, label, input, select, textarea {
 /* -------------------------------------------------------------------------
  * Navigation and the mega menu
  *
- * Opens on hover AND on focus-within, so it is reachable from the keyboard
- * without any script. A `<details>` element would collapse on every link
- * activation and fight the SPA router, so the panel is plain CSS state.
+ * Opens on hover, and from the keyboard with ArrowDown on its trigger (see
+ * `.mega-open` below). Each trigger is itself a link to the full index of
+ * what its panel lists, so nothing in a panel is out of reach without script.
+ * A `<details>` element would collapse on every link activation and fight
+ * the SPA router, so the panel is plain CSS state.
  * ---------------------------------------------------------------------- */
 
 .site-nav {
@@ -268,11 +270,20 @@ a, button, summary, label, input, select, textarea {
   box-shadow: var(--shadow);
 }
 
+/*
+ * A pointer opens the panel by hovering. A keyboard opens it on purpose:
+ * ArrowDown on the trigger adds `.mega-open` (site-chrome.js) and moves focus
+ * into the panel. Focus alone does not open it, so tabbing along the nav
+ * passes each trigger instead of walking through every link in its panel.
+ */
 .has-mega:hover > .mega,
-.has-mega:focus-within > .mega {
+.has-mega.mega-open > .mega {
   opacity: 1;
   visibility: visible;
   transform: none;
+  /* Visible at once on the way in, so the first link can take focus in the
+     same task that opened the panel; only closing waits out the fade. */
+  transition: opacity 0.16s ease, transform 0.16s cubic-bezier(0.16, 1, 0.3, 1), visibility 0s;
 }
 
 /*
