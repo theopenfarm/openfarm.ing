@@ -80,9 +80,12 @@ Capability and use-case copy lives in `app/Support/content/`. After an edit:
 ./buddy catalog:sync
 ```
 
-The command truncates and rewrites, so it is safe to re-run, and it validates
-that every cross-reference between a feature and a use case resolves before
-writing anything. A deploy runs it automatically, so content edits ship with
+The command replaces only what it owns: the catalog tables, which are derived
+from the content modules, and the ownerless demonstration farm, whose reserved
+identities it keeps. Customer data is never touched. It runs in one
+transaction, so it is safe to re-run, and it validates that every
+cross-reference between a feature and a use case resolves before writing
+anything. A deploy runs it automatically, so content edits ship with
 the code.
 
 ---
