@@ -336,7 +336,7 @@ export async function evaluateFarmRoleAccess(
 export async function fieldsFor(
   farmId: number,
   allowedFieldIds?: number[] | null,
-): Promise<{ id: number, name: string, crop: string, hectares: number }[]> {
+): Promise<{ id: number, name: string, crop: string, hectares: number, status: FieldStatus }[]> {
   const scopeIds = Array.isArray(allowedFieldIds) && allowedFieldIds.length > 0
     ? allowedFieldIds.filter(id => Number.isSafeInteger(id) && id > 0)
     : null
@@ -352,7 +352,18 @@ export async function fieldsFor(
     name: String(row.name ?? ''),
     crop: String(row.crop ?? ''),
     hectares: Number(row.hectares ?? 0),
+    // The fields console shows it and preselects it in each parcel's edit
+    // form; without it every parcel's form offered "active", so saving a
+    // fallow or archived parcel quietly reactivated it.
+    status: fieldStatus(row.status),
   }))
+}
+
+export type FieldStatus = 'active' | 'fallow' | 'archived'
+
+/** A stored field status; anything unrecognised reads as active, the column's default. */
+export function fieldStatus(value: unknown): FieldStatus {
+  return value === 'fallow' || value === 'archived' ? value : 'active'
 }
 
 /**
