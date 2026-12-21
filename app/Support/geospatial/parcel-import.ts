@@ -419,35 +419,6 @@ export function parseParcelBoundary(rawText: string, fallbackName = 'Imported Pa
     }
   }
 
-function extractXmlTagBodies(source: string, tagName: string, maxItems = 50): string[] {
-  const lower = source.toLowerCase()
-  const openPrefix = `<${tagName.toLowerCase()}`
-  const closeTag = `</${tagName.toLowerCase()}>`
-  const out: string[] = []
-  let pos = 0
-  while (out.length < maxItems) {
-    const startIdx = lower.indexOf(openPrefix, pos)
-    if (startIdx === -1) break
-    const afterName = lower[startIdx + openPrefix.length]
-    if (afterName !== '>' && afterName !== ' ' && afterName !== '\t' && afterName !== '\n' && afterName !== '\r' && afterName !== '/') {
-      pos = startIdx + openPrefix.length
-      continue
-    }
-    const gtIdx = source.indexOf('>', startIdx)
-    if (gtIdx === -1) break
-    // Skip self-closing XML tags (e.g. <Polygon/> or <coordinates />) so we don't swallow subsequent elements.
-    if (source[gtIdx - 1] === '/') {
-      pos = gtIdx + 1
-      continue
-    }
-    const closeIdx = lower.indexOf(closeTag, gtIdx + 1)
-    if (closeIdx === -1) break
-    out.push(source.slice(gtIdx + 1, closeIdx))
-    pos = closeIdx + closeTag.length
-  }
-  return out
-}
-
 function decodeXmlEntities(text: string): string {
   return text
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
