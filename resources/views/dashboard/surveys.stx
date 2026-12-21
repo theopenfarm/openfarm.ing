@@ -16,7 +16,16 @@ const railActive = 'surveys'
 import type { SurveyEvidence, SurveyReceipt, SurveyStatus } from '../../functions/survey-evidence'
 import { readPageFarmId } from '../../functions/console-helpers'
 import { requestDronePlanningFields } from '../../functions/drone-preview'
+import type { SurveyEvidenceFailure } from '../../functions/survey-evidence'
 import { SurveyEvidenceError, requestSurveyEvidence, requestSurveyReceipts, surveyControlValue, surveyFieldScope, surveyFileUrl, surveyImportDate, surveySize } from '../../functions/survey-evidence'
+
+const evidenceFailures: Record<SurveyEvidenceFailure, string> = {
+  'session-expired': '{t:surveysConsole.errSessionExpired}',
+  'not-found': '{t:surveysConsole.errNotFound}',
+  'load-failed': '{t:surveysConsole.errLoadFailed}',
+  'list-invalid': '{t:surveysConsole.errListInvalid}',
+  'evidence-invalid': '{t:surveysConsole.errEvidenceInvalid}',
+}
 
 const fields = state<NonNullable<Awaited<ReturnType<typeof requestDronePlanningFields>>>>([])
 const fieldState = state<'loading' | 'sign-in' | 'ready' | 'failed'>('loading')
@@ -118,7 +127,7 @@ async function loadReceipts(value: string) {
         fields.set([])
         return
       }
-      listError.set(failure instanceof SurveyEvidenceError ? failure.message : 'Survey evidence could not be loaded. Try again.')
+      listError.set(evidenceFailures[failure instanceof SurveyEvidenceError ? failure.code : 'load-failed'])
     }
   }
   finally {
@@ -148,7 +157,7 @@ async function openReceipt(id: number) {
         fields.set([])
         return
       }
-      detailError.set(failure instanceof SurveyEvidenceError ? failure.message : 'Survey evidence could not be loaded. Try again.')
+      detailError.set(evidenceFailures[failure instanceof SurveyEvidenceError ? failure.code : 'load-failed'])
     }
   }
   finally {

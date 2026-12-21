@@ -1839,7 +1839,23 @@
     "sourceAndAssumptions": "Source and assumptions",
     "declaration": "Declaration",
     "sourceReference": "Source reference",
-    "fileSha256": "File SHA-256"
+    "fileSha256": "File SHA-256",
+    "errFieldsFailed": "Fields could not be loaded. Try again.",
+    "errFieldsInvalid": "The planning service returned an invalid field list.",
+    "errChooseField": "Choose a field to preview.",
+    "errFileSize": "Choose a field declaration file within 256 KB.",
+    "errSessionReload": "Reload this page to start a new planning session.",
+    "errFileEncoding": "Choose a valid UTF-8 field declaration file.",
+    "errDeclarationMismatch": "The declaration names a different farm or field. Check the file or change your selection.",
+    "errPreviewFailed": "The preview could not be loaded. Try again.",
+    "errPreviewInvalid": "The planning service returned an invalid preview.",
+    "errSessionExpired": "Your session expired. Sign in and try again.",
+    "errFieldUnavailable": "This field is no longer available for planning. Reload to update your field list.",
+    "errInvalidDeclaration": "Choose a valid version 1 field declaration within 256 KB.",
+    "errPlannerRefused": "The planner refused this declaration. Ask the person who prepared it to review the geometry and equipment settings.",
+    "errPlannerUnavailable": "The planning service is unavailable. Try again later.",
+    "errPreviewBusy": "A preview is already running. Wait a moment and try again.",
+    "errPreviewTimedOut": "The preview timed out. Try again."
   },
   "surveysConsole": {
     "title": "Saved surveys",
@@ -1872,7 +1888,12 @@
     "attemptSha256": "Attempt SHA-256",
     "declarationSha256": "Declaration SHA-256",
     "verifierSha256": "Verifier SHA-256",
-    "reviewLabel": "Review the survey imported {date}"
+    "reviewLabel": "Review the survey imported {date}",
+    "errSessionExpired": "Your session expired. Sign in to continue.",
+    "errNotFound": "This survey or field is no longer available.",
+    "errLoadFailed": "Survey evidence could not be loaded. Try again.",
+    "errListInvalid": "The service returned an invalid survey list.",
+    "errEvidenceInvalid": "The service returned invalid survey evidence."
   },
   "herdingPlayground": {
     "chipController": "Deterministic flight controller",

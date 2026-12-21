@@ -21,12 +21,35 @@ interface PlanningField {
   fieldName: string
 }
 
+/** Why a planning request failed. The page shows each in its own language; the codes the service sends are listed too. */
+export type DronePreviewFailure
+  = | 'fields-failed'
+    | 'fields-invalid'
+    | 'choose-field'
+    | 'file-too-large'
+    | 'session-reload'
+    | 'file-not-utf8'
+    | 'declaration-mismatch'
+    | 'preview-failed'
+    | 'preview-invalid'
+    | 'farmer-session-required'
+    | 'field-unavailable'
+    | 'invalid-declaration'
+    | 'planner-refused-declaration'
+    | 'planner-unavailable'
+    | 'preview-busy'
+    | 'preview-cancelled'
+
+const SERVICE_FAILURES = new Set<DronePreviewFailure>(['farmer-session-required', 'field-unavailable', 'invalid-declaration', 'planner-refused-declaration', 'planner-unavailable', 'preview-busy', 'preview-cancelled'])
+
 export class DronePreviewError extends Error {
+  readonly code: DronePreviewFailure
   readonly status?: number
 
-  constructor(message: string, status?: number) {
-    super(message)
+  constructor(code: DronePreviewFailure, status?: number) {
+    super(code)
     this.name = 'DronePreviewError'
+    this.code = code
     this.status = status
   }
 }
@@ -59,12 +82,12 @@ export async function requestDronePlanningFields(signal: AbortSignal): Promise<P
   if (response.status === 401)
     return null
   if (!response.ok)
-    throw new DronePreviewError('Fields could not be loaded. Try again.', response.status)
+    throw new DronePreviewError('fields-failed', response.status)
   const result = await response.json()
   if (!Array.isArray(result?.data) || result.data.some((field: PlanningField) =>
     !field || !Number.isSafeInteger(field.farmId) || !Number.isSafeInteger(field.fieldId) || typeof field.farmName !== 'string' || typeof field.fieldName !== 'string',
   ))
-    throw new DronePreviewError('The planning service returned an invalid field list.')
+    throw new DronePreviewError('fields-invalid')
   const requestedFarmId = requestedFarmIdFromLocation()
   const rows = result.data as PlanningField[]
   if (requestedFarmId !== null) {
@@ -73,16 +96,6 @@ export async function requestDronePlanningFields(signal: AbortSignal): Promise<P
       return scoped
   }
   return rows
-}
-
-const failureMessages: Record<string, string> = {
-  'farmer-session-required': 'Your session expired. Sign in and try again.',
-  'field-unavailable': 'This field is no longer available for planning. Reload to update your field list.',
-  'invalid-declaration': 'Choose a valid version 1 field declaration within 256 KB.',
-  'planner-refused-declaration': 'The planner refused this declaration. Ask the person who prepared it to review the geometry and equipment settings.',
-  'planner-unavailable': 'The planning service is unavailable. Try again later.',
-  'preview-busy': 'A preview is already running. Wait a moment and try again.',
-  'preview-cancelled': 'The preview timed out. Try again.',
 }
 
 export function planningFormData(event: SubmitEvent): FormData | null {
@@ -95,11 +108,11 @@ export async function requestDronePreview(form: FormData, signal: AbortSignal) {
   const csrfPairs = document.cookie.split(';').map(pair => pair.trim()).filter(pair => pair.startsWith('X-CSRF-Token='))
   const token = csrfPairs.length > 0 ? csrfPairs[csrfPairs.length - 1]!.slice('X-CSRF-Token='.length) : undefined
   if (typeof scope !== 'string' || !/^\d+:\d+$/.test(scope))
-    throw new DronePreviewError('Choose a field to preview.')
+    throw new DronePreviewError('choose-field')
   if (!(file instanceof File) || file.size < 1 || file.size > 262_144)
-    throw new DronePreviewError('Choose a field declaration file within 256 KB.')
+    throw new DronePreviewError('file-too-large')
   if (!token || !/^[0-9a-f]{64}$/i.test(token))
-    throw new DronePreviewError('Reload this page to start a new planning session.')
+    throw new DronePreviewError('session-reload')
 
   const [farmId, fieldId] = scope.split(':').map(Number)
   const bytes = await file.arrayBuffer()
@@ -109,10 +122,10 @@ export async function requestDronePreview(form: FormData, signal: AbortSignal) {
     context = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes))
   }
   catch {
-    throw new DronePreviewError('Choose a valid UTF-8 field declaration file.')
+    throw new DronePreviewError('file-not-utf8')
   }
   if (context?.context?.farmId !== farmId || context?.context?.fieldId !== fieldId)
-    throw new DronePreviewError('The declaration names a different farm or field. Check the file or change your selection.')
+    throw new DronePreviewError('declaration-mismatch')
 
   const response = await fetch('/api/agriculture/planning-preview', {
     method: 'POST',
@@ -124,8 +137,9 @@ export async function requestDronePreview(form: FormData, signal: AbortSignal) {
   })
   const result = await response.json().catch(() => ({})) as PreviewEnvelope
   if (!response.ok) {
-    const message = result?.error && Object.hasOwn(failureMessages, result.error) ? failureMessages[result.error] : undefined
-    throw new DronePreviewError(message ?? (response.status === 403 ? 'Reload this page to start a new planning session.' : 'The preview could not be loaded. Try again.'), response.status)
+    const reported = result?.error as DronePreviewFailure | undefined
+    const code = reported && SERVICE_FAILURES.has(reported) ? reported : response.status === 403 ? 'session-reload' : 'preview-failed'
+    throw new DronePreviewError(code, response.status)
   }
   const data = result?.data, plan = data?.plan, survey = plan?.survey, selected = data?.context
   if (!data || !plan || !survey || !selected || selected.farmId !== farmId || selected.fieldId !== fieldId
@@ -135,6 +149,6 @@ export async function requestDronePreview(form: FormData, signal: AbortSignal) {
     || ![survey.areaM2, survey.distanceM, survey.estimatedPhotos, survey.estimatedSeconds, survey.gsdM, survey.requiredWh].every(Number.isFinite)
     || !Array.isArray(survey.lanes) || !survey.lanes.length || survey.lanes.some(lane => typeof lane?.id !== 'string' || !Number.isFinite(lane.headingDeg) || !Number.isFinite(lane.lengthM))
     || !Array.isArray(plan.assumptions) || plan.assumptions.some(item => typeof item !== 'string'))
-    throw new DronePreviewError('The planning service returned an invalid preview.')
+    throw new DronePreviewError('preview-invalid')
   return { declarationId: selected.declarationId, sourceReference: data.geometry.sourceReference, sha256: data.source.sha256, survey, assumptions: plan.assumptions }
 }

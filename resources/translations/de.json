@@ -1839,7 +1839,23 @@
     "sourceAndAssumptions": "Quelle und Annahmen",
     "declaration": "Deklaration",
     "sourceReference": "Quellreferenz",
-    "fileSha256": "Datei-SHA-256"
+    "fileSha256": "Datei-SHA-256",
+    "errFieldsFailed": "Schläge konnten nicht geladen werden. Bitte erneut versuchen.",
+    "errFieldsInvalid": "Der Planungsdienst hat eine ungültige Schlagliste geliefert.",
+    "errChooseField": "Wählen Sie einen Schlag für die Vorschau.",
+    "errFileSize": "Wählen Sie eine Schlagdeklaration von höchstens 256 KB.",
+    "errSessionReload": "Laden Sie die Seite neu, um eine neue Planungssitzung zu starten.",
+    "errFileEncoding": "Wählen Sie eine gültige Schlagdeklaration in UTF-8.",
+    "errDeclarationMismatch": "Die Deklaration nennt einen anderen Betrieb oder Schlag. Prüfen Sie die Datei oder ändern Sie die Auswahl.",
+    "errPreviewFailed": "Die Vorschau konnte nicht geladen werden. Bitte erneut versuchen.",
+    "errPreviewInvalid": "Der Planungsdienst hat eine ungültige Vorschau geliefert.",
+    "errSessionExpired": "Ihre Sitzung ist abgelaufen. Melden Sie sich an und versuchen Sie es erneut.",
+    "errFieldUnavailable": "Dieser Schlag steht nicht mehr zur Planung bereit. Laden Sie neu, um die Schlagliste zu aktualisieren.",
+    "errInvalidDeclaration": "Wählen Sie eine gültige Schlagdeklaration der Version 1 von höchstens 256 KB.",
+    "errPlannerRefused": "Der Planer hat diese Deklaration abgelehnt. Bitten Sie die Person, die sie erstellt hat, Geometrie und Geräteeinstellungen zu prüfen.",
+    "errPlannerUnavailable": "Der Planungsdienst ist nicht erreichbar. Bitte später erneut versuchen.",
+    "errPreviewBusy": "Eine Vorschau läuft bereits. Warten Sie einen Moment und versuchen Sie es erneut.",
+    "errPreviewTimedOut": "Die Vorschau hat zu lange gedauert. Bitte erneut versuchen."
   },
   "surveysConsole": {
     "title": "Gespeicherte Befliegungen",
@@ -1872,7 +1888,12 @@
     "attemptSha256": "Versuch SHA-256",
     "declarationSha256": "Deklaration SHA-256",
     "verifierSha256": "Prüfprogramm SHA-256",
-    "reviewLabel": "Befliegung vom {date} prüfen"
+    "reviewLabel": "Befliegung vom {date} prüfen",
+    "errSessionExpired": "Ihre Sitzung ist abgelaufen. Melden Sie sich an, um fortzufahren.",
+    "errNotFound": "Diese Befliegung oder dieser Schlag ist nicht mehr verfügbar.",
+    "errLoadFailed": "Die Nachweisdaten konnten nicht geladen werden. Bitte erneut versuchen.",
+    "errListInvalid": "Der Dienst hat eine ungültige Befliegungsliste geliefert.",
+    "errEvidenceInvalid": "Der Dienst hat ungültige Nachweisdaten geliefert."
   },
   "herdingPlayground": {
     "chipController": "Deterministischer Flugregler",

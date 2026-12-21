@@ -1839,7 +1839,23 @@
     "sourceAndAssumptions": "Bron en aannames",
     "declaration": "Declaratie",
     "sourceReference": "Bronreferentie",
-    "fileSha256": "Bestand SHA-256"
+    "fileSha256": "Bestand SHA-256",
+    "errFieldsFailed": "Percelen konden niet worden geladen. Probeer het opnieuw.",
+    "errFieldsInvalid": "De planningsdienst gaf een ongeldige perceellijst terug.",
+    "errChooseField": "Kies een perceel voor de voorvertoning.",
+    "errFileSize": "Kies een perceelverklaring van maximaal 256 KB.",
+    "errSessionReload": "Laad de pagina opnieuw om een nieuwe planningssessie te starten.",
+    "errFileEncoding": "Kies een geldige perceelverklaring in UTF-8.",
+    "errDeclarationMismatch": "De verklaring noemt een ander bedrijf of perceel. Controleer het bestand of wijzig uw keuze.",
+    "errPreviewFailed": "De voorvertoning kon niet worden geladen. Probeer het opnieuw.",
+    "errPreviewInvalid": "De planningsdienst gaf een ongeldige voorvertoning terug.",
+    "errSessionExpired": "Uw sessie is verlopen. Meld u aan en probeer het opnieuw.",
+    "errFieldUnavailable": "Dit perceel is niet meer beschikbaar voor planning. Laad opnieuw om uw perceellijst bij te werken.",
+    "errInvalidDeclaration": "Kies een geldige perceelverklaring van versie 1 van maximaal 256 KB.",
+    "errPlannerRefused": "De planner heeft deze verklaring geweigerd. Vraag degene die haar heeft opgesteld de geometrie en apparatuurinstellingen te controleren.",
+    "errPlannerUnavailable": "De planningsdienst is niet beschikbaar. Probeer het later opnieuw.",
+    "errPreviewBusy": "Er loopt al een voorvertoning. Wacht even en probeer het opnieuw.",
+    "errPreviewTimedOut": "De voorvertoning duurde te lang. Probeer het opnieuw."
   },
   "surveysConsole": {
     "title": "Opgeslagen vluchten",
@@ -1872,7 +1888,12 @@
     "attemptSha256": "Poging SHA-256",
     "declarationSha256": "Declaratie SHA-256",
     "verifierSha256": "Verificatie SHA-256",
-    "reviewLabel": "Vlucht van {date} bekijken"
+    "reviewLabel": "Vlucht van {date} bekijken",
+    "errSessionExpired": "Uw sessie is verlopen. Meld u aan om verder te gaan.",
+    "errNotFound": "Deze vlucht of dit perceel is niet meer beschikbaar.",
+    "errLoadFailed": "Het vluchtbewijs kon niet worden geladen. Probeer het opnieuw.",
+    "errListInvalid": "De dienst gaf een ongeldige vluchtenlijst terug.",
+    "errEvidenceInvalid": "De dienst gaf ongeldig vluchtbewijs terug."
   },
   "herdingPlayground": {
     "chipController": "Deterministische vluchtregelaar",

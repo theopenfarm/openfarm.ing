@@ -56,12 +56,17 @@ export function surveyFieldScope(scope: string) {
   return /^\d+:\d+$/.test(scope) && farmId && fieldId && isId(farmId) && isId(fieldId) ? { farmId, fieldId } : null
 }
 
+/** Why loading survey evidence failed; the page shows each in its own language. */
+export type SurveyEvidenceFailure = 'session-expired' | 'not-found' | 'load-failed' | 'list-invalid' | 'evidence-invalid'
+
 export class SurveyEvidenceError extends Error {
+  readonly code: SurveyEvidenceFailure
   readonly status?: number
 
-  constructor(message: string, status?: number) {
-    super(message)
+  constructor(code: SurveyEvidenceFailure, status?: number) {
+    super(code)
     this.name = 'SurveyEvidenceError'
+    this.code = code
     this.status = status
   }
 }
@@ -77,18 +82,18 @@ async function privateData(path: string, signal: AbortSignal) {
     credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal: combinedSignal(signal),
   })
   if (response.status === 401)
-    throw new SurveyEvidenceError('Your session expired. Sign in to continue.', 401)
+    throw new SurveyEvidenceError('session-expired', 401)
   if (response.status === 404)
-    throw new SurveyEvidenceError('This survey or field is no longer available.', 404)
+    throw new SurveyEvidenceError('not-found', 404)
   if (!response.ok)
-    throw new SurveyEvidenceError('Survey evidence could not be loaded. Try again.', response.status)
+    throw new SurveyEvidenceError('load-failed', response.status)
   return (await response.json())?.data
 }
 
 export async function requestSurveyReceipts(farmId: number, fieldId: number, signal: AbortSignal): Promise<SurveyReceipt[]> {
   const data = await privateData(`${base}/fields/${farmId}/${fieldId}`, signal)
   if (!Array.isArray(data) || !data.every(isReceipt))
-    throw new SurveyEvidenceError('The service returned an invalid survey list.')
+    throw new SurveyEvidenceError('list-invalid')
   return data
 }
 
@@ -96,7 +101,7 @@ export async function requestSurveyEvidence(id: number, farmId: number, fieldId:
   const data: SurveyEvidence = await privateData(`${base}/${id}`, signal)
   if (!isReceipt(data) || data.id !== id || data.farmId !== farmId || data.fieldId !== fieldId
     || !Array.isArray(data.files) || !data.files.every(file => file && isId(file.id) && typeof file.path === 'string' && isCount(file.byteLength) && isDigest(file.sha256)))
-    throw new SurveyEvidenceError('The service returned invalid survey evidence.')
+    throw new SurveyEvidenceError('evidence-invalid')
   return data
 }
 

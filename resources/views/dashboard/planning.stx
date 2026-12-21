@@ -14,7 +14,27 @@ const railActive = 'planning'
 </script>
 
 <script client>
+import type { DronePreviewFailure } from '../../functions/drone-preview'
 import { DronePreviewError, planningFormData, requestDronePlanningFields, requestDronePreview } from '../../functions/drone-preview'
+
+const previewFailures: Record<DronePreviewFailure, string> = {
+  'fields-failed': '{t:planningConsole.errFieldsFailed}',
+  'fields-invalid': '{t:planningConsole.errFieldsInvalid}',
+  'choose-field': '{t:planningConsole.errChooseField}',
+  'file-too-large': '{t:planningConsole.errFileSize}',
+  'session-reload': '{t:planningConsole.errSessionReload}',
+  'file-not-utf8': '{t:planningConsole.errFileEncoding}',
+  'declaration-mismatch': '{t:planningConsole.errDeclarationMismatch}',
+  'preview-failed': '{t:planningConsole.errPreviewFailed}',
+  'preview-invalid': '{t:planningConsole.errPreviewInvalid}',
+  'farmer-session-required': '{t:planningConsole.errSessionExpired}',
+  'field-unavailable': '{t:planningConsole.errFieldUnavailable}',
+  'invalid-declaration': '{t:planningConsole.errInvalidDeclaration}',
+  'planner-refused-declaration': '{t:planningConsole.errPlannerRefused}',
+  'planner-unavailable': '{t:planningConsole.errPlannerUnavailable}',
+  'preview-busy': '{t:planningConsole.errPreviewBusy}',
+  'preview-cancelled': '{t:planningConsole.errPreviewTimedOut}',
+}
 
 const preview = state<Awaited<ReturnType<typeof requestDronePreview>> | null>(null)
 const busy = state(false)
@@ -50,7 +70,7 @@ async function showPreview(event: SubmitEvent) {
         planningFields.set([])
         return
       }
-      error.set(failure instanceof DronePreviewError ? failure.message : 'The preview could not be loaded. Try again.')
+      error.set(previewFailures[failure instanceof DronePreviewError ? failure.code : 'preview-failed'])
     }
   }
   finally {
