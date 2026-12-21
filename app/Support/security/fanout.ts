@@ -1,12 +1,16 @@
 import { log } from '@stacksjs/logging'
-import { dispatchHoldingWebhookEvent } from '../Support/integrations/webhooks'
-import { publishHoldingEvent } from '../Support/realtime/stream-hub'
+import { dispatchHoldingWebhookEvent } from '../integrations/webhooks'
+import { publishHoldingEvent } from '../realtime/stream-hub'
 
 /**
- * Fans out security incident, mode-switch, and emergency-halt events to:
- * 1. Live holding-scoped SSE console subscribers
- * 2. Signed, SSRF-guarded outbound webhooks (VdS control room / FMIS)
- * 3. Structured audit logging
+ * Fans a holding's security events (incidents, mode switches, emergency
+ * halts, overdue lone workers, aborted herd moves) out to:
+ * 1. the holding's live console stream, every event;
+ * 2. its signed, SSRF-guarded webhooks (control room, FMIS), only for the
+ *    events that need someone to act: a halt, a mode switch, an overdue
+ *    worker, an aborted move, or a high, critical or escalated incident.
+ *
+ * Called by the `FanOut*` actions that app/Events.ts names.
  */
 export async function fanOutSecurityEvent(
   eventName: string,
@@ -35,20 +39,4 @@ export async function fanOutSecurityEvent(
       log.warn(`[security-fanout] webhook dispatch failed for farm ${farmId}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
-}
-
-export default async function handle(payload: Record<string, unknown>): Promise<void> {
-  const status = String(payload?.status ?? '')
-  const eventName = payload?.security_mode
-    ? 'security.mode_changed'
-    : status === 'escalated'
-      ? 'incident.escalated'
-      : status === 'resolved'
-        ? 'incident.resolved'
-        : status === 'dismissed'
-          ? 'incident.dismissed'
-          : status === 'verifying'
-            ? 'incident.updated'
-            : 'incident.created'
-  await fanOutSecurityEvent(eventName, payload ?? {})
 }

@@ -1,5 +1,5 @@
 import { Action } from '@stacksjs/actions'
-import { fanOutSecurityEvent } from '../Listeners/FanOutSecurityIncident'
+import { fanOutSecurityEvent } from '../Support/security/fanout'
 
 /**
  * Operational event listener for `perimeterzone:updated`.

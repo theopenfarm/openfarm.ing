@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { log } from '@stacksjs/logging'
-import { fanOutSecurityEvent } from '../Listeners/FanOutSecurityIncident'
+import { fanOutSecurityEvent } from '../Support/security/fanout'
 
 interface HerdMoveEventPayload {
   id?: unknown

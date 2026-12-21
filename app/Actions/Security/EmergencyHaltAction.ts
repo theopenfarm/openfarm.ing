@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { fanOutSecurityEvent } from '../../Listeners/FanOutSecurityIncident'
+import { fanOutSecurityEvent } from '../../Support/security/fanout'
 import { accessibleFarmsFor, hasHoldingScopePermission } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
