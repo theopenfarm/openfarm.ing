@@ -345,6 +345,7 @@ jobs:
         run: sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" /var/lib/openfarming
 
       - name: Deploy ${{ env.DEPLOY_ENVIRONMENT }}
+        id: deploy
         run: ./buddy deploy "$DEPLOY_FLAG" --yes
         env:
           APP_ENV: ${{ env.DEPLOY_ENVIRONMENT }}
@@ -436,3 +437,21 @@ jobs:
             fi
             sleep 0.25
           done
+
+      # A release that fails its readiness probe, smoke test or cache warmer
+      # must not stay live. Put every site back on the release it replaced,
+      # but only where this commit is what is live, so a rerun or a newer
+      # deploy is never undone. This rolls back code only: the database keeps
+      # its migrations (they are additive), and restoring the pre-deploy
+      # snapshot is a deliberate step in docs/guide/operations.md, because it
+      # would discard everything farms wrote since.
+      - name: Roll back a release that failed its checks
+        if: failure() && steps.deploy.outcome == 'success' && env.DEPLOY_ENVIRONMENT == 'production'
+        run: ./buddy deploy:rollback --all --env production --only-if-live "$GITHUB_SHA"
+        env:
+          APP_ENV: ${{ env.DEPLOY_ENVIRONMENT }}
+          APP_URL: openfarm.ing
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          APP_KEY: ${{ secrets.APP_KEY }}
+          DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

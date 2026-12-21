@@ -323,18 +323,30 @@ export const tsCloud: TsCloudConfig = {
         // short APP_KEY, a missing signing key) before it touches the database.
         `${appRuntime} cloud/check-production-posture.ts`,
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js site:discovery`,
-        'mkdir -p /var/lib/openfarming /var/lib/openfarming/backups',
-        'if [ -f /var/lib/openfarming/stacks.sqlite ]; then if command -v sqlite3 >/dev/null 2>&1; then BACKUP="/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite"; sqlite3 -cmd ".timeout 5000" /var/lib/openfarming/stacks.sqlite ".backup \'$BACKUP\'" && (sha256sum "$BACKUP" > "$BACKUP.sha256" 2>/dev/null || shasum -a 256 "$BACKUP" > "$BACKUP.sha256") && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | while read -r stale; do rm -f "$stale" "$stale.sha256"; done; else echo "sqlite3 binary missing; aborting pre-deploy backup" >&2; exit 1; fi; fi',
+        // Everything that can fail without touching the database runs first:
+        // both server bundles and the herding runs. Only then the snapshot,
+        // its verification and the steps that change the live database, so a
+        // release that breaks while building never leaves it migrated.
         'mkdir -p storage/framework/runtime/production',
         `${appRuntime} build --production --target=bun --packages=external app/ProductionServer.ts --outdir storage/framework/runtime/production --entry-naming serve.js`,
-        `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js migrate`,
-        `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js queue:table`,
-        `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js catalog:sync`,
+        // The api site builds this bundle again in its own release; compiling
+        // it here as well means a source that cannot build stops the deploy
+        // before the migration rather than after it.
+        `${appRuntime} build --production --target=bun --packages=external app/ProductionApiServer.ts --outdir storage/framework/runtime/api-preflight --entry-naming api.js`,
+        'rm -rf storage/framework/runtime/api-preflight',
         // Simulates the herding playground's built-in scenarios in this
         // process, before the server starts, into the release itself; the
         // server reads them through OPENFARM_HERDING_RUNS_DIR below. Doing the
         // same inside the running server is what wedged it in 26883d6.
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js herding:precompute --dir ${herdingRunsDir}`,
+        'mkdir -p /var/lib/openfarming /var/lib/openfarming/backups',
+        'if [ -f /var/lib/openfarming/stacks.sqlite ]; then if command -v sqlite3 >/dev/null 2>&1; then BACKUP="/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite"; sqlite3 -cmd ".timeout 5000" /var/lib/openfarming/stacks.sqlite ".backup \'$BACKUP\'" && (sha256sum "$BACKUP" > "$BACKUP.sha256" 2>/dev/null || shasum -a 256 "$BACKUP" > "$BACKUP.sha256") && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | while read -r stale; do rm -f "$stale" "$stale.sha256"; done; else echo "sqlite3 binary missing; aborting pre-deploy backup" >&2; exit 1; fi; fi',
+        // Prove the snapshot restores (checksum, integrity, foreign keys)
+        // before anything is changed that it would have to undo.
+        `if [ -f /var/lib/openfarming/stacks.sqlite ]; then ${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js db:verify-backup; fi`,
+        `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js migrate`,
+        `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js queue:table`,
+        `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js catalog:sync`,
       ],
       env: {
         PATH: appRuntimePath,

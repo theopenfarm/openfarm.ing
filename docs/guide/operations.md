@@ -24,6 +24,45 @@ This runbook covers day-two operational commands, SQLite WAL backups, cryptograp
 ./buddy security:verify-chain
 ```
 
+## Deploys, rollback and restoring a snapshot
+
+A release runs its steps in this order (`config/cloud.ts`): the posture
+check, both server bundles, the herding runs, then a `pre-deploy-*.sqlite`
+snapshot of the database, `db:verify-backup` on that snapshot, and only then
+`migrate`, `queue:table` and `catalog:sync`. A release that cannot build
+stops before the database changes.
+
+If the release then fails its readiness probe, smoke test or cache warmer, CI
+runs `buddy deploy:rollback --all --only-if-live <commit>`, which puts every
+site this commit made live back on the release it replaced. It rolls back
+code only. Migrations are additive, so the previous release runs against the
+migrated database.
+
+Restoring the snapshot is a separate, deliberate step, because it discards
+everything written since the deploy. Only when a migration or `catalog:sync`
+damaged data:
+
+```bash
+# On the server, with the app stopped
+systemctl stop 'openfarming-*'
+cd /var/lib/openfarming
+ls -1t backups/pre-deploy-*.sqlite | head -1            # the snapshot to restore
+sha256sum -c "$(ls -1t backups/pre-deploy-*.sqlite | head -1).sha256"
+mv stacks.sqlite "stacks.sqlite.damaged-$(date -u +%Y%m%dT%H%M%SZ)"
+rm -f stacks.sqlite-wal stacks.sqlite-shm
+cp "$(ls -1t backups/pre-deploy-*.sqlite | head -1)" stacks.sqlite
+```
+
+Then, from a checkout with the deploy credentials, put the code back on the
+release that matches the snapshot. This also starts the services again:
+
+```bash
+./buddy deploy:rollback --all --env production
+```
+
+Check `/api/health/ready`, and keep the damaged file until the cause is
+understood.
+
 ## Scheduled jobs (`app/Scheduler.ts`)
 
 Every critical background job records a live heartbeat visible on `GET /api/health/metrics`:

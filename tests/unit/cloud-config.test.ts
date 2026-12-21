@@ -28,6 +28,33 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
     }
   })
 
+  it('builds everything that can fail before it snapshots, verifies the snapshot, then changes the database', () => {
+    const commands = tsCloud.sites?.main?.preStart ?? []
+    const at = (pattern: RegExp) => {
+      const index = commands.findIndex(command => pattern.test(command))
+      expect(index, String(pattern)).toBeGreaterThanOrEqual(0)
+      return index
+    }
+    const snapshot = at(/pre-deploy-\$\(date/)
+    const verify = at(/db:verify-backup/)
+    const migrate = at(/ migrate$/)
+    const catalog = at(/ catalog:sync$/)
+    for (const fallible of [/ProductionServer\.ts/, /ProductionApiServer\.ts/, /herding:precompute/])
+      expect(at(fallible)).toBeLessThan(snapshot)
+    expect(snapshot).toBeLessThan(verify)
+    expect(verify).toBeLessThan(migrate)
+    expect(migrate).toBeLessThan(catalog)
+    expect(commands.slice(migrate).some(command => /\bbuild\b|herding:precompute/.test(command))).toBe(false)
+  })
+
+  it('rolls back only a release this commit put live when its checks fail', () => {
+    const workflow = readFileSync(resolve(process.cwd(), '.github/workflows/ci.yml'), 'utf8')
+    const rollback = workflow.slice(workflow.indexOf('- name: Roll back a release that failed its checks'))
+    expect(rollback).toContain("if: failure() && steps.deploy.outcome == 'success'")
+    expect(rollback).toContain('./buddy deploy:rollback --all --env production --only-if-live "$GITHUB_SHA"')
+    expect(workflow.indexOf('- name: Smoke-test production')).toBeLessThan(workflow.indexOf('- name: Roll back a release that failed its checks'))
+  })
+
   it('refuses a release with a short APP_KEY and passes a complete one', () => {
     const complete: Record<string, string> = {
       PATH: process.env.PATH ?? '',
@@ -42,6 +69,8 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
       OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM: 'test-audit-key',
       OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM: 'test-entitlement-key',
       OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM: 'test-isoxml-key',
+      DB_BACKUP_DESTINATION: 's3://test-backups/db',
+      DB_BACKUP_KEY: 'test-backup-key',
     }
     const gate = (env: Record<string, string>) => Bun.spawnSync(['bun', 'cloud/check-production-posture.ts'], { env, stdout: 'pipe', stderr: 'pipe', timeout: 30_000 })
 
