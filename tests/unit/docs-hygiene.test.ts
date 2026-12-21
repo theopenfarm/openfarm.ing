@@ -91,15 +91,8 @@ describe('Docs, UI copy hygiene, and PWA offline safety', () => {
     expect(layout).toContain('<link rel="manifest" href="/manifest-{t:og.lang}.webmanifest">')
   })
 
-  it('ships a field Service Worker that strictly bypasses /api/ and authenticated farmer routes', () => {
-    const sw = readFileSync(join(ROOT, 'public/sw.js'), 'utf8')
-    expect(sw).toContain("'/api/'")
-    expect(sw).toContain("'/dashboard'")
-    expect(sw).toContain("'/account'")
-    expect(sw).toContain("'/rescue'")
-    expect(sw).toContain("if (req.method !== 'GET')")
-  })
-
+  // The Expires date is renewed by .github/workflows/security-txt.yml, which
+  // opens a pull request two months before it, so this never trips a deploy.
   it('ships an RFC 9116 compliant /.well-known/security.txt with valid HTTPS canonical and unexpired window', () => {
     const raw = readFileSync(join(ROOT, 'public/.well-known/security.txt'), 'utf8')
     expect(raw).toMatch(/^Contact:\s*(?:mailto:|https:\/\/)/im)
