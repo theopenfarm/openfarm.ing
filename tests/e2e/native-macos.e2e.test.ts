@@ -21,7 +21,9 @@ function totalDirBytes(dir: string): number {
   return sum
 }
 
-describe.skipIf(process.platform !== 'darwin')('Open Farming Native macOS E2E (Craft AppKit + Home runtime)', () => {
+// Builds and launches the real app, so it runs only when asked for
+// (`bun run test:e2e`), never as part of `buddy test` on a Mac.
+describe.skipIf(process.platform !== 'darwin' || process.env.OPENFARM_E2E !== '1')('Open Farming Native macOS E2E (Craft AppKit + Home runtime)', () => {
   beforeAll(async () => {
     const needsBuild = process.env.OPENFARM_E2E_REBUILD === '1'
       || !existsSync(join(E2E_APP_PATH, 'Contents/MacOS/Open Farming'))

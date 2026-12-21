@@ -65,7 +65,7 @@
     "types:check": "bun run typecheck",
     "types:fix": "./buddy types:fix",
     "test": "./buddy test",
-    "test:e2e": "bun test tests/e2e/native-macos.e2e.test.ts",
+    "test:e2e": "OPENFARM_E2E=1 bun test tests/e2e/native-macos.e2e.test.ts",
     "test:ui": "./buddy test:ui",
     "test:coverage": "./buddy test --coverage",
     "test:types": "./buddy test:types",
