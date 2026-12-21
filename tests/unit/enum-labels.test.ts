@@ -68,7 +68,6 @@ const DOMAINS: Record<string, () => string[]> = {
   securityMode: () => Object.keys(SECURITY_MODES),
   airworthiness: () => sourceUnion('app/Support/fleet/maintenance.ts', 'status: '),
   contractorTicketStatus: () => sourceUnion('app/Support/fleet/contractor-tickets.ts', 'status: '),
-  rtkStatus: () => sourceUnion('app/Support/fleet/rtk-gnss.ts', 'status: '),
   ballastStatus: () => sourceUnion('app/Support/fleet/tractor-ballast.ts', 'status: '),
   compactionStatus: () => sourceUnion('app/Support/agronomy/soil-compaction.ts', 'status: '),
   edgeDeviceStatus: () => sourceUnion('app/Support/security/edge-enrollment.ts', 'status: '),
