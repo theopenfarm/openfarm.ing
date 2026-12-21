@@ -54,6 +54,9 @@ export const PoultryWelfareAction = new Action({
       automatedClimateControl: body.automatedClimateControl === true,
       hpaiHousingOrderActive: Boolean(body.hpaiHousingOrderActive),
       popHolesOpen: Boolean(body.popHolesOpen),
+      densityNotified: body.densityNotified === true,
+      previousCycleDensitiesKgPerM2: Array.isArray(body.previousCycleDensitiesKgPerM2) ? body.previousCycleDensitiesKgPerM2.map(Number) : undefined,
+      extensiveOrOrganic: body.extensiveOrOrganic === true,
     })
     return Response.json({ ok: true, data })
   },

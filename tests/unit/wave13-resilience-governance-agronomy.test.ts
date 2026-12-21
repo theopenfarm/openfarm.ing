@@ -163,6 +163,24 @@ describe('Wave 13 Resilience, Governance, Agronomy & Security Suite', () => {
     expect(poultry.hpaiOrderBreach).toBe(true)
     expect(poultry.footpadDermatitisRisk).toBe('high')
 
+    // TierSchNutztV §19: 33 kg/m^2, up to 39 only when notified 15 days ahead, never above 39.
+    const barn = { productionType: 'broiler' as const, birdCount: 18_000, usableFloorAreaM2: 1000, nh3Ppm: 10, co2Ppm: 1800, litterMoisturePct: 20, cumulativeMortalityPct: 1.5, flockAgeDays: 35, automatedClimateControl: true, hpaiHousingOrderActive: false, popHolesOpen: false }
+    const unnotified = evaluatePoultryWelfare({ ...barn, avgLiveWeightKg: 2.0 })
+    expect(unnotified.stockingDensityKgPerM2).toBe(36)
+    expect(unnotified.maxAllowedDensityKgPerM2).toBe(33)
+    expect(unnotified.compliant).toBe(false)
+    expect(evaluatePoultryWelfare({ ...barn, avgLiveWeightKg: 2.0, densityNotified: true }).compliant).toBe(true)
+    const overCeiling = evaluatePoultryWelfare({ ...barn, avgLiveWeightKg: 2.25, densityNotified: true, cumulativeMortalityPct: 0.5 })
+    expect(overCeiling.maxAllowedDensityKgPerM2).toBe(39)
+    expect(overCeiling.compliant).toBe(false)
+    // Under 1600 g, the three-cycle average may not exceed 35 kg/m^2.
+    const light = { ...barn, birdCount: 24_000, avgLiveWeightKg: 1.5, densityNotified: true }
+    expect(evaluatePoultryWelfare({ ...light, previousCycleDensitiesKgPerM2: [36, 36] }).compliant).toBe(false)
+    expect(evaluatePoultryWelfare({ ...light, previousCycleDensitiesKgPerM2: [33, 34] }).compliant).toBe(true)
+    // Fewer than 500 broilers, or an organic flock, is outside §19.
+    expect(evaluatePoultryWelfare({ ...barn, birdCount: 400, usableFloorAreaM2: 20, avgLiveWeightKg: 2.0 }).compliant).toBe(true)
+    expect(evaluatePoultryWelfare({ ...barn, avgLiveWeightKg: 2.0, extensiveOrOrganic: true }).compliant).toBe(true)
+
     const gridNeg = evaluateMicrogridAgriPv({
       agriPvCategory: 'cat1_elevated',
       totalParcelHa: 10,
