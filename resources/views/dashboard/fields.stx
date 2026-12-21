@@ -1,5 +1,6 @@
 <script server>
 const nodePath = require('node:path')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const ctfMod = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/ctf-tramline.ts'))
@@ -72,35 +73,35 @@ if (farm) {
   }
 }
 
-const bannerOk = reqUrl.includes('ok=field_created')
+const bannerOk = qs.queryParam(reqUrl, 'ok') === 'field_created'
   ? '{t:fieldsConsole.bannerFieldCreated}'
-  : reqUrl.includes('ok=field_updated')
+  : qs.queryParam(reqUrl, 'ok') === 'field_updated'
     ? '{t:fieldsConsole.bannerFieldUpdated}'
-    : reqUrl.includes('ok=geo_imported')
+    : qs.queryParam(reqUrl, 'ok') === 'geo_imported'
       ? '{t:fieldsConsole.bannerGeoImported}'
-      : reqUrl.includes('ok=herd_created')
+      : qs.queryParam(reqUrl, 'ok') === 'herd_created'
         ? '{t:fieldsConsole.bannerHerdCreated}'
-        : reqUrl.includes('ok=herd_updated')
+        : qs.queryParam(reqUrl, 'ok') === 'herd_updated'
           ? '{t:fieldsConsole.bannerHerdUpdated}'
-          : reqUrl.includes('ok=rescue_revoked')
+          : qs.queryParam(reqUrl, 'ok') === 'rescue_revoked'
             ? '{t:fieldsConsole.bannerRescueRevoked}'
             : ''
 
-const bannerErr = reqUrl.includes('e=rescue_nofinds')
+const bannerErr = qs.queryParam(reqUrl, 'e') === 'rescue_nofinds'
   ? '{t:fieldsConsole.errRescueNoFinds}'
-  : reqUrl.includes('e=rescue_revoked')
+  : qs.queryParam(reqUrl, 'e') === 'rescue_revoked'
     ? '{t:fieldsConsole.errRescueRevoked}'
-    : reqUrl.includes('e=rescue')
+    : qs.queryParam(reqUrl, 'e') === 'rescue'
       ? '{t:fieldsConsole.errRescue}'
-      : reqUrl.includes('e=geo')
+      : qs.queryParam(reqUrl, 'e') === 'geo'
   ? '{t:fieldsConsole.errGeo}'
-  : reqUrl.includes('e=invalid')
+  : qs.queryParam(reqUrl, 'e') === 'invalid'
     ? '{t:fieldsConsole.errInvalid}'
-    : reqUrl.includes('e=herd')
+    : qs.queryParam(reqUrl, 'e') === 'herd'
       ? '{t:fieldsConsole.errHerd}'
-      : reqUrl.includes('e=notfound')
+      : qs.queryParam(reqUrl, 'e') === 'notfound'
         ? '{t:fieldsConsole.errNotFound}'
-        : reqUrl.includes('e=field')
+        : qs.queryParam(reqUrl, 'e') === 'field'
           ? '{t:fieldsConsole.errField}'
           : ''
 

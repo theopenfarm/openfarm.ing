@@ -1,5 +1,6 @@
 <script server>
 const nodePath = require('node:path')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const caps = await import(nodePath.join(process.cwd(), 'app/Support/capabilities.ts'))
@@ -28,18 +29,18 @@ const pausedCount = groups.reduce((acc, g) => acc + g.capabilities.filter(c => c
 const completedCapabilityFlights = groups.reduce((acc, g) => acc + g.capabilities.reduce((s, c) => s + Number(c.flights || 0), 0), 0)
 
 const fields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
-const capOk = capUrl.includes('ok=active')
+const capOk = qs.queryParam(capUrl, 'ok') === 'active'
   ? '{t:capabilities.okActive}'
-  : capUrl.includes('ok=requested')
+  : qs.queryParam(capUrl, 'ok') === 'requested'
     ? '{t:capabilities.okRequested}'
-    : capUrl.includes('ok=paused')
+    : qs.queryParam(capUrl, 'ok') === 'paused'
       ? '{t:capabilities.okPaused}'
-      : capUrl.includes('ok=off')
+      : qs.queryParam(capUrl, 'ok') === 'off'
         ? '{t:capabilities.okOff}'
         : ''
-const capErr = capUrl.includes('e=field')
+const capErr = qs.queryParam(capUrl, 'e') === 'field'
   ? '{t:capabilities.errField}'
-  : capUrl.includes('e=unknown')
+  : qs.queryParam(capUrl, 'e') === 'unknown'
     ? '{t:capabilities.errUnknown}'
     : ''
 

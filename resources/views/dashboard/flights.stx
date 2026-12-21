@@ -1,5 +1,6 @@
 <script server>
 const nodePath = require('node:path')
+const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts'))
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
@@ -44,20 +45,20 @@ const olderFlightsHref = farm && flownPage.length > FLOWN_PAGE ? `/dashboard/fli
 const newestFlightsHref = farm && beforeId !== undefined ? `/dashboard/flights?farm=${farm.id}` : ''
 const totalFlownHectares = Math.round(totals.flownHectares * 10) / 10
 const totalFlightDetections = totals.flownDetections
-const flOk = flUrl.includes('ok=scheduled')
+const flOk = qs.queryParam(flUrl, 'ok') === 'scheduled'
   ? '{t:flights.okScheduled}'
-  : flUrl.includes('ok=already')
+  : qs.queryParam(flUrl, 'ok') === 'already'
     ? '{t:flights.okAlready}'
-    : flUrl.includes('ok=cancelled')
+    : qs.queryParam(flUrl, 'ok') === 'cancelled'
       ? '{t:flights.okCancelled}'
       : ''
-const flErr = flUrl.includes('e=approval')
+const flErr = qs.queryParam(flUrl, 'e') === 'approval'
   ? '{t:flights.errApproval}'
-  : flUrl.includes('e=field')
+  : qs.queryParam(flUrl, 'e') === 'field'
     ? '{t:flights.errField}'
-    : flUrl.includes('e=notfound')
+    : qs.queryParam(flUrl, 'e') === 'notfound'
       ? '{t:flights.errNotFound}'
-      : flUrl.includes('e=unknown')
+      : qs.queryParam(flUrl, 'e') === 'unknown'
         ? '{t:flights.errUnknown}'
         : ''
 
