@@ -30,6 +30,21 @@ await run(SendWelcomeEmail, { email: '   ', name: 'Nobody' })
 assert.equal(CaptureEmailDriver.count(), 1)
 CaptureEmailDriver.clear()
 
+/** Have the mail provider refuse every delivery while `work` runs. */
+async function refusingDelivery<T>(work: () => Promise<T>): Promise<T> {
+  const send = CaptureEmailDriver.prototype.send
+  CaptureEmailDriver.prototype.send = async () => ({ success: false, message: 'Mailbox unavailable', provider: 'capture' })
+  try {
+    return await work()
+  }
+  finally {
+    CaptureEmailDriver.prototype.send = send
+  }
+}
+
+// A refused welcome fails the job, so the queue retries it.
+await assert.rejects(refusingDelivery(() => run(SendWelcomeEmail, { email: 'ana@farm.test', name: 'Ana' })), 'a refused welcome email fails the job')
+
 // 2. The weekly digest goes to each holding's owner once a week, skips
 //    unowned farms, and retries a holding whose owner has no address.
 const db = new Database(privateDatabase, { readwrite: true })
@@ -39,8 +54,12 @@ db.exec(`
 `)
 db.close()
 
+// A refused delivery is a failure, and leaves the digest unmarked for the retry.
+assert.deepEqual(await refusingDelivery(() => run(SendWeeklyHoldingDigest)), { composedCount: 2, sentCount: 0, failedCount: 2 })
+assert.equal(CaptureEmailDriver.count(), 0)
+
 const first = await run(SendWeeklyHoldingDigest)
-assert.deepEqual(first, { composedCount: 2, sentCount: 2, failedCount: 0 })
+assert.deepEqual(first, { composedCount: 2, sentCount: 2, failedCount: 0 }, 'the retry sends what the refused run did not')
 assert.deepEqual(CaptureEmailDriver.all().map(m => String(m.to)).sort(), ['bea@farm.test', 'cas@farm.test'])
 assert(CaptureEmailDriver.all().every(m => String(m.html).length > 0 && String(m.subject).length > 0), 'every digest has a subject and a body')
 

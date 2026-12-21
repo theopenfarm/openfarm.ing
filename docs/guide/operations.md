@@ -77,7 +77,7 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `PurgeUnconfirmedSignups` | Daily `03:45` | Deletes waitlist signups whose confirmation link expired unconfirmed (after 7 days) |
 | `ScheduleCapabilityFlights` | Daily `05:30` | Plans due seasonal capability flights for live holdings |
 | `PlanHerdMoves` | Daily `06:00` | Proposes rotational grazing moves (avoiding threatened blocks and rival males) |
-| `SendWeeklyHoldingDigest` | Weekly `06:30` | Composes Monday executive operations, savings, security, and expiry digests |
+| `SendWeeklyHoldingDigest` | Mondays `06:30` | Composes Monday executive operations, savings, security, and expiry digests |
 | `RunWave9ComplianceWatchdog` | Daily `06:45` | Audits active PHI/REI & TAMG locks, edge key rotation age, water quotas, and CSP spikes |
 | `CheckSecurityExpiries` | Daily `07:00` | Flags SORA permit expiries and low sensor/UPS batteries |
 | `PurgeExpiredSecurityClips` | Hourly | Purges GDPR-expired incident payloads while preserving Legal Hold rows |

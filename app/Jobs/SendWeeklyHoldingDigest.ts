@@ -17,6 +17,11 @@ function resolveDashboardBaseUrl(): string {
   return `https://${raw}`
 }
 
+/**
+ * The ISO week (Monday to Sunday, UTC) a run belongs to. The digest goes out
+ * on Monday, so a retry later that week keeps the same key and sends nothing
+ * twice.
+ */
 function isoWeekKey(date: Date): string {
   const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()))
   const dayNum = d.getUTCDay() || 7
@@ -121,7 +126,9 @@ export default new Job({
           continue
         }
         try {
-          await mail.send({
+          // sendOrFail throws when the provider refuses or cannot be reached,
+          // so a digest that did not go out is never marked sent.
+          await mail.sendOrFail({
             to: recipientEmail,
             subject: digest.subject,
             text: digest.text,

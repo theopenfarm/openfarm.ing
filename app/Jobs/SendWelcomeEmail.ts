@@ -25,7 +25,9 @@ export default new Job({
       variables: { name, email },
     })
 
-    await mail.send({
+    // Throws when the provider refuses or cannot be reached, so the queue
+    // retries the job instead of logging a welcome that never went out.
+    await mail.sendOrFail({
       to: email,
       subject: 'Welcome to Open Farming',
       html,

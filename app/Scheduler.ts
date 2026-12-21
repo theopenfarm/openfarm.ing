@@ -66,7 +66,8 @@ export default function () {
 
   schedule
     .job('SendWeeklyHoldingDigest')
-    .weekly()
+    // Monday morning: weekly() runs on Sunday.
+    .onDays([1])
     .at('06:30')
     .setTimeZone('Europe/Berlin')
     .withoutOverlapping()
