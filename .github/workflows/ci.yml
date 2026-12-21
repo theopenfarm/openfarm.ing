@@ -90,10 +90,17 @@ jobs:
           bun buddy ops:deps-audit
           bun buddy ops:sunset-audit
 
+      # The deploy regenerates these, so the live site is always current; the
+      # committed copies must match too, or they drift unseen (a new route
+      # left llms.txt one operation short).
       - name: Generate and verify public discovery files
         run: |
           bun buddy site:discovery
           test -s public/robots.txt && test -s public/sitemap.xml && test -s public/sitemap-pages.xml
+          if ! git diff --exit-code --stat -- public; then
+            echo "::error::The public discovery files are stale. Run bun buddy site:discovery and commit the result."
+            exit 1
+          fi
 
       # The deploy builds the docs site as part of shipping openfarm.ing/docs
       # (see the `docs` site in config/cloud.ts). Building it here too means a
