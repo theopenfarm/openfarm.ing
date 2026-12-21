@@ -36,7 +36,10 @@ const report = summary && farm ? await sus.holdingReport(farm.id, farm.name, new
 const ledger = report?.ledger
 const overview = farm && board.hasHoldingScopePermission(farm, 'security:read') ? await sec.securityOverviewFor(farm.id) : null
 const cert = farm && overview ? ins.measuredCertificate(farm.name, overview).certificate : null
-const totalHaForCalc = summary ? Math.max(1, Number(summary.farm?.hectares ?? summary.totals.hectares ?? 50)) : 50
+// Estimates scale with the holding's recorded area; with none recorded there is
+// nothing to scale, so they are left out rather than worked out for 50 ha.
+const recordedHa = Number(summary?.farm?.hectares ?? summary?.totals.hectares)
+const totalHaForCalc = Number.isFinite(recordedHa) && recordedHa > 0 ? recordedHa : 0
 const holdingFields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
 const harvestLots = farm ? lotsMod.listHarvestLots(farm.id).slice(0, 8) : []
 const activeLockouts = farm ? phiMod.listFieldSprayLockouts(farm.id).slice(0, 6) : []
@@ -50,7 +53,7 @@ const susErr = qs.queryParam(reqUrl, 'e') === 'lot'
   : qs.queryParam(reqUrl, 'e') === 'lockout'
     ? '{t:sustainabilityConsole.errLockout}'
     : ''
-const gapEstimate = farm
+const gapEstimate = farm && totalHaForCalc > 0
   ? gapSub.estimateGapEcoSchemeSubsidies({
       farmName: farm.name,
       arableHectares: totalHaForCalc,
@@ -59,7 +62,7 @@ const gapEstimate = farm
       chemicalFreeArableHectares: Math.round(totalHaForCalc * 0.2 * 10) / 10,
     })
   : null
-const grossMargin = farm
+const grossMargin = farm && totalHaForCalc > 0
   ? gmCalc.computeFieldGrossMargin({
       crop: 'Arable blend',
       hectares: totalHaForCalc,
@@ -71,7 +74,7 @@ const grossMargin = farm
       blanketMachineryFuelEurHa: 140,
     })
   : null
-const scope3Snap = farm
+const scope3Snap = farm && totalHaForCalc > 0
   ? decarbMod.evaluateDecarbonizationScope3({
       commodity: 'wheat_tonnes',
       annualOutputTonnes: Math.max(50, Math.round(totalHaForCalc * 8.2)),
@@ -85,7 +88,7 @@ const scope3Snap = farm
       processorBonusEurPerTonne: 14,
     })
   : null
-const biocharSnap = farm
+const biocharSnap = farm && totalHaForCalc > 0
   ? biocharMod.evaluateCompostAndBiochar({
       carbonPct: 36,
       nitrogenPct: 1.3,
@@ -98,7 +101,7 @@ const biocharSnap = farm
       biocharHToCorgMolarRatio: 0.48,
     })
   : null
-const rainwaterSnap = farm
+const rainwaterSnap = farm && totalHaForCalc > 0
   ? rainMod.evaluateRainwaterHarvest({
       roofAreaM2: 1800,
       roofMaterial: 'metal_or_glass',
@@ -108,7 +111,7 @@ const rainwaterSnap = farm
       dailyWaterDemandM3: 4.5,
     })
   : null
-const crcfSnap = farm
+const crcfSnap = farm && totalHaForCalc > 0
   ? crcfMod.evaluateCrcfMrv({
       practiceType: 'soil_carbon_farming',
       grossRemovedTonnesCo2e: Math.round(totalHaForCalc * 1.4),
@@ -242,7 +245,8 @@ const rainSavingsLine = rainwaterSnap ? strings.fillPlaceholders(copy.sustainabi
 
         @endif
         @if (gapEstimate && grossMargin)
-          <div class="grid gap-3 sm:grid-cols-2 mt-4">
+          <p class="mt-4 text-[0.78rem] text-[var(--text-3)]"><span class="chip">{t:dashboard.workedExample}</span> {t:sustainabilityConsole.estimateNote}</p>
+          <div class="grid gap-3 sm:grid-cols-2 mt-2">
             <section class="p-4 console-panel">
               <p class="m-0 text-[0.75rem] text-[var(--text-3)] tracking-wider uppercase">{t:sustainabilityConsole.ecoSchemeEstimate}</p>
               <p class="m-0 mt-1 font-semibold text-[1.25rem] telemetry">EUR {{ strings.formatFigure(gapEstimate.totalEstimatedAnnualEur) }} {t:sustainabilityConsole.perYear}</p>

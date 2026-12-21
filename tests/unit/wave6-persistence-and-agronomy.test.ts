@@ -1,3 +1,4 @@
+import { db } from '@stacksjs/database'
 import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -116,11 +117,29 @@ describe('Wave 6: SQLite Crash-Safe Persistence & Restart Survival', () => {
     expect(wrongScope.valid).toBe(false)
     expect(wrongScope.status).toBe(403)
 
-    const fleetRes = await FleetSummaryAction.handle(makeMockRequest({
-      headers: { Authorization: `Bearer ${created.plaintext}` },
-    }))
-    expect(fleetRes.status).toBe(200)
-    expect(fleetRes.headers.get('x-ratelimit-remaining')).toBeTruthy()
+    // The summary reads the holding's registered drones; it no longer invents
+    // reference ones, so a holding with none reports an empty fleet.
+    await db.unsafe('CREATE TEMP TABLE drones (id INTEGER, farm_id INTEGER, callsign TEXT, model TEXT, flight_hours REAL)').execute()
+    try {
+      const fleetRes = await FleetSummaryAction.handle(makeMockRequest({
+        headers: { Authorization: `Bearer ${created.plaintext}` },
+      }))
+      expect(fleetRes.status).toBe(200)
+      expect(fleetRes.headers.get('x-ratelimit-remaining')).toBeTruthy()
+      expect(((await fleetRes.json()) as { data: { assets: unknown[] } }).data.assets).toEqual([])
+
+      await db.unsafe('INSERT INTO temp.drones VALUES (1, 402, \'HS-01\', \'Survey Class B\', 12)').execute()
+      const withDrone = await (await FleetSummaryAction.handle(makeMockRequest({
+        headers: { Authorization: `Bearer ${created.plaintext}` },
+      }))).json() as { data: { assets: { serial: string, dispatchPermitted: boolean, unrecorded: string[] }[] } }
+      expect(withDrone.data.assets.map(a => a.serial)).toEqual(['HS-01'])
+      // No insurance, registration or battery count on record: not cleared to fly.
+      expect(withDrone.data.assets[0]!.dispatchPermitted).toBe(false)
+      expect(withDrone.data.assets[0]!.unrecorded).toEqual(['insurance', 'operator_registration', 'battery_cycles', 'inspection'])
+    }
+    finally {
+      await db.unsafe('DROP TABLE temp.drones').execute()
+    }
   })
 })
 

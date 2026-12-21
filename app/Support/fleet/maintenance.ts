@@ -30,6 +30,59 @@ export interface AssetMaintenanceVerdict {
   warnings: string[]
 }
 
+/** A logbook record the holding has not entered, so dispatch cannot be cleared on it. */
+export type UnrecordedLogbookEntry = 'insurance' | 'operator_registration' | 'battery_cycles' | 'inspection' | 'estop_test'
+
+/**
+ * A registered drone or rover as the maintenance logbook sees it. Only what
+ * the record holds is used: a missing insurance date, operator registration or
+ * battery count stays missing (and grounds the asset) instead of being filled
+ * with a value that would clear it. `unrecorded` names what is missing, so a
+ * console can say why rather than show a verdict built on assumptions.
+ */
+export function fleetAssetFromDrone(d: Record<string, unknown>): FleetAssetRecord & { unrecorded: UnrecordedLogbookEntry[] } {
+  const num = (v: unknown): number | null => v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v)
+  const text = (v: unknown): string | null => typeof v === 'string' && v.trim() ? v.trim() : null
+  const totalHours = Math.max(0, num(d.flight_hours) ?? 0)
+  const modelStr = String(d.model ?? '').toLowerCase()
+  const platform: FleetAssetRecord['platform'] = modelStr.includes('rover') || modelStr.includes('ofr1')
+    ? 'ofr1_rover'
+    : modelStr.includes('class a')
+      ? 'drone_class_a'
+      : 'drone_class_b'
+  const sinceInspection = num(d.hours_since_inspection)
+  const cycles = num(d.battery_cycles)
+  const registration = text(d.operator_registration_id) ?? text(d.operator_reg_id)
+  const insurance = text(d.insurance_expires_at)
+  const estop = text(d.last_estop_test_at)
+  const unrecorded: UnrecordedLogbookEntry[] = []
+  if (!insurance)
+    unrecorded.push('insurance')
+  if (platform !== 'ofr1_rover' && !registration)
+    unrecorded.push('operator_registration')
+  if (cycles === null)
+    unrecorded.push('battery_cycles')
+  if (sinceInspection === null)
+    unrecorded.push('inspection')
+  if (platform === 'ofr1_rover' && !estop)
+    unrecorded.push('estop_test')
+  return {
+    serial: text(d.serial_number) ?? text(d.callsign) ?? `DRONE-${String(d.id ?? '')}`,
+    name: text(d.model) ?? text(d.callsign) ?? `Drone #${String(d.id ?? '')}`,
+    platform,
+    flightOrDriveHours: totalHours,
+    // With no inspection recorded, every hour flown counts since the last one.
+    hoursSinceLastInspection: Math.round((sinceInspection ?? totalHours) * 10) / 10,
+    inspectionIntervalHours: platform === 'ofr1_rover' ? 50 : 25,
+    batteryCycles: cycles === null ? Number.NaN : Math.max(0, cycles),
+    maxBatteryCycles: platform === 'ofr1_rover' ? 1500 : 250,
+    operatorRegistrationId: registration,
+    insuranceExpiresAt: insurance,
+    ...(platform === 'ofr1_rover' ? { lastEstopTestAt: estop } : {}),
+    unrecorded,
+  }
+}
+
 export function evaluateAssetAirworthiness(asset: FleetAssetRecord, now = new Date()): AssetMaintenanceVerdict {
   const blockingReasons: string[] = []
   const warnings: string[] = []

@@ -42,62 +42,19 @@ const adrManifest = batteryAdr.buildAdrUn3481Manifest('Open Farming Service Van 
 ])
 const contractorTickets = primaryFarmId ? contractor.listContractorTickets(primaryFarmId).slice(0, 8) : []
 const now = new Date()
-const in120Days = new Date(now.getTime() + 120 * 86_400_000).toISOString()
 
-let dbDrones = []
-if (primaryFarmId) {
-  try {
-    dbDrones = await Drone.where('farm_id', primaryFarmId).get()
+const dbDrones = primaryFarmId ? await Drone.where('farm_id', primaryFarmId).get() : []
+
+// The logbook shows what each drone's record holds. What it does not hold
+// (insurance, operator registration, battery cycles) is named as missing and
+// grounds the drone, never filled in with a value that would clear it.
+const assets = dbDrones.map((d) => {
+  const asset = maint.fleetAssetFromDrone(d)
+  return {
+    ...asset,
+    verdict: maint.evaluateAssetAirworthiness(asset, now),
   }
-  catch {
-    dbDrones = []
-  }
-}
-
-const rawAssets = dbDrones.length > 0
-  ? dbDrones.map((d, idx) => ({
-      serial: String(d.serial_number ?? d.serial ?? `OF-ASSET-${idx + 1}`),
-      name: String(d.name ?? d.model ?? '{t:fleetConsole.assetRegisteredDrone}'),
-      platform: String(d.platform ?? 'drone_class_b'),
-      flightOrDriveHours: Number(d.flight_hours ?? 0),
-      hoursSinceLastInspection: Number(d.hours_since_inspection ?? 0),
-      inspectionIntervalHours: Number(d.inspection_interval_hours ?? 25),
-      batteryCycles: Number(d.battery_cycles ?? 0),
-      maxBatteryCycles: Number(d.max_battery_cycles ?? 250),
-      operatorRegistrationId: String(d.operator_registration_id ?? 'DE-OP-OPENFARM-01'),
-      insuranceExpiresAt: d.insurance_expires_at ? String(d.insurance_expires_at) : in120Days,
-    }))
-  : [
-      {
-        serial: 'OF-CLASSB-01',
-        name: '{t:fleetConsole.assetReferenceClassB}',
-        platform: 'drone_class_b',
-        flightOrDriveHours: 64.5,
-        hoursSinceLastInspection: 14.5,
-        inspectionIntervalHours: 25,
-        batteryCycles: 72,
-        maxBatteryCycles: 250,
-        operatorRegistrationId: 'DE-OP-OPENFARM-01',
-        insuranceExpiresAt: in120Days,
-      },
-      {
-        serial: 'OFR1-ROVER-01',
-        name: '{t:fleetConsole.assetReferenceRover}',
-        platform: 'ofr1_rover',
-        flightOrDriveHours: 112.0,
-        hoursSinceLastInspection: 18.0,
-        inspectionIntervalHours: 50,
-        batteryCycles: 94,
-        maxBatteryCycles: 1500,
-        insuranceExpiresAt: in120Days,
-        lastEstopTestAt: now.toISOString(),
-      },
-    ]
-
-const assets = rawAssets.map(asset => ({
-  ...asset,
-  verdict: maint.evaluateAssetAirworthiness(asset, now),
-}))
+})
 
 const agriPvSnap = microgrid.evaluateMicrogridAgriPv({
   agriPvCategory: 'cat1_elevated',
@@ -231,10 +188,10 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:fleetConsole.logbookTitle}</h2>
-            @if (dbDrones.length === 0)
-              <span class="chip">{t:fleetConsole.referenceBaseline}</span>
-            @endif
           </div>
+          @if (assets.length === 0)
+            <p class="mt-3 text-[0.82rem] text-[var(--text-2)]">{t:fleetConsole.noDronesYet}</p>
+          @else
           <div class="console-table-wrap">
             <table class="console-table">
               <thead>
@@ -252,15 +209,25 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
                   <tr>
                     <td class="telemetry">{{ item.serial }}</td>
                     <td>{{ item.name }}</td>
-                    <td class="telemetry">{t:enums.airworthiness.{{ item.verdict.status }}}</td>
+                    <td class="telemetry">
+                      {t:enums.airworthiness.{{ item.verdict.status }}}
+                      @if (item.unrecorded.length > 0)
+                        <span class="block text-[0.72rem] text-[var(--text-3)]">{t:fleetConsole.notRecorded}:
+                          @foreach (item.unrecorded as entry)
+                            <span class="inline-block mr-2">{t:fleetConsole.unrecorded.{{ entry }}}</span>
+                          @endforeach
+                        </span>
+                      @endif
+                    </td>
                     <td class="telemetry">{{ strings.formatFigure(item.flightOrDriveHours) }} h</td>
                     <td class="telemetry">{{ strings.formatFigure(item.hoursSinceLastInspection) }} / {{ strings.formatFigure(item.inspectionIntervalHours) }} h</td>
-                    <td class="telemetry">{{ item.batteryCycles }} / {{ item.maxBatteryCycles }}</td>
+                    <td class="telemetry">{{ Number.isFinite(item.batteryCycles) ? item.batteryCycles : '-' }} / {{ item.maxBatteryCycles }}</td>
                   </tr>
                 @endforeach
               </tbody>
             </table>
           </div>
+          @endif
         </section>
 
         <section class="mt-4 console-panel">
@@ -336,8 +303,9 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
           <section class="p-4 console-panel">
             <div class="console-panel-head">
               <h2 class="console-panel-title">{t:fleetConsole.batteryTitle}</h2>
-              <span class="console-panel-meta">{{ adrManifest.totalEnergyWh }} Wh</span>
+              <span class="chip">{t:dashboard.workedExample}</span>
             </div>
+            <p class="mt-2 text-[0.78rem] text-[var(--text-3)]">{t:fleetConsole.batteryExampleNote}</p>
             <p class="mt-2 text-[0.82rem] text-[var(--text-2)]">
               {{ adrSummary }}
             </p>
@@ -426,8 +394,9 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:fleetConsole.energyTitle}</h2>
-            <span class="console-panel-meta">{t:enums.rtkStatus.{{ rtkSnap.status }}}</span>
+            <span class="chip">{t:dashboard.workedExample}</span>
           </div>
+          <p class="mt-2 text-[0.78rem] text-[var(--text-3)]">{t:fleetConsole.energyExampleNote}</p>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 mt-3 text-[0.82rem]">
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">DIN SPEC 91434 Agri-PV</p>

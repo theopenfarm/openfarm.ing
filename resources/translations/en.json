@@ -1488,7 +1488,8 @@
     "detectionsCountOne": "{count} detection",
     "detectionsCountOther": "{count} detections",
     "noAccessTitle": "Your role does not include this page",
-    "noAccessBody": "The holding's owner decides what each team member can see. Ask them to change your role if you need this page."
+    "noAccessBody": "The holding's owner decides what each team member can see. Ask them to change your role if you need this page.",
+    "workedExample": "Worked example"
   },
   "detail": {
     "moreIn": "More in"
@@ -2977,7 +2978,8 @@
       "gdpr_privacy_chain": "Hardware GDPR privacy masks & SHA-256 evidence chain",
       "sora_night_ready": "Verified EASA SORA night aviation permit & strobe",
       "readiness_drill": "Weekly silent cyber-physical readiness drill >= 80%"
-    }
+    },
+    "estimateNote": "The figures below scale your recorded area by typical regional rates. They are not taken from your farm's accounts or records."
   },
   "fleetConsole": {
     "title": "Fleet, Maintenance & Multi-Farm Operations",
@@ -2994,10 +2996,6 @@
     "okTicketCancelled": "Ticket cancelled. No work was recorded.",
     "errTicket": "Could not process contractor ticket. Check contractor name and ticket status.",
     "logbookTitle": "Airframe, Battery & OFR-1 Airworthiness Logbook",
-    "referenceBaseline": "Reference baseline (no registered drones)",
-    "assetRegisteredDrone": "Registered Drone",
-    "assetReferenceClassB": "Workhorse Survey Class B (reference)",
-    "assetReferenceRover": "OFR-1 Modular Ground Rover (reference)",
     "colSerial": "Serial",
     "colAsset": "Asset",
     "colHours": "Hours",
@@ -3056,7 +3054,18 @@
     "declaredYes": "Yes, declared",
     "declaredNo": "No",
     "declarationNote": "The contractor's own statements: their machine sends no data that could check them. They are recorded with your name.",
-    "declaredByLine": "Declared, recorded by {who}"
+    "declaredByLine": "Declared, recorded by {who}",
+    "noDronesYet": "No drones are registered on this holding yet. Once you register one, its logbook appears here.",
+    "notRecorded": "Not recorded",
+    "unrecorded": {
+      "insurance": "insurance expiry",
+      "operator_registration": "operator registration",
+      "battery_cycles": "battery cycles",
+      "inspection": "last inspection",
+      "estop_test": "daily E-Stop test"
+    },
+    "batteryExampleNote": "Two sample packs, not your batteries: Open Farming does not record battery packs yet.",
+    "energyExampleNote": "Calculated from sample inputs, not from your farm's meters, receivers or tractors."
   },
   "portfolioConsole": {
     "title": "Cooperative & multi-holding portfolio",
@@ -3079,8 +3088,8 @@
     "openIncidentsCount": "{count} open",
     "emptyHoldings": "No holdings linked yet. Create your first holding from the Overview dashboard.",
     "benchmarkTitle": "K-Anonymized Cooperative Benchmarking (k >= {minK} · Differential Privacy)",
-    "benchmarkMeta": "{published} published · {suppressed} suppressed",
-    "benchmarkBody": "Cooperative yield and input-reduction benchmarks require at least {minK} distinct holdings per 5 km cell and apply calibrated Laplace noise (epsilon={epsilon}) so no single farm can be reverse-engineered."
+    "benchmarkBody": "Cooperative yield and input-reduction benchmarks require at least {minK} distinct holdings per 5 km cell and apply calibrated Laplace noise (epsilon={epsilon}) so no single farm can be reverse-engineered.",
+    "benchmarkNone": "No cooperative benchmark is published yet. One appears once at least {minK} holdings in the same 5 km cell share their figures."
   },
   "fieldMap": {
     "stageScanTitle": "The field boundary and the tramline corridors the sprayer runs on",
@@ -3268,11 +3277,6 @@
       "completed": "Completed",
       "review": "Under review",
       "cancelled": "Cancelled"
-    },
-    "rtkStatus": {
-      "rtk_locked": "RTK fix locked",
-      "degraded_warning": "Accuracy degraded",
-      "lockout_manual_control": "Locked out, steer manually"
     },
     "ballastStatus": {
       "balanced": "Balanced",

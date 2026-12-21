@@ -117,6 +117,29 @@ for (const page of PAGES) {
   assert.notEqual(texts.nl, texts.en, `/${page}: Dutch differs from English`)
 }
 
+// The consoles show the holding's own records, and label anything worked out
+// from sample inputs. With no drone registered the logbook says so; a drone
+// whose record lacks insurance, registration and battery cycles is grounded
+// and named as missing them, never cleared on invented values.
+const ownHolding = await db.selectFrom('farms').select(['id']).where('user_id', '=', Number(user.id)).executeTakeFirst()
+assert(ownHolding?.id)
+await db.deleteFrom('drones').where('farm_id', '=', Number(ownHolding.id)).execute()
+const fleetEmpty = await render('dashboard/fleet', 'en')
+assert(fleetEmpty.includes('{t:fleetConsole.noDronesYet}'), 'fleet: no drone, so the logbook says none is registered')
+assert(!fleetEmpty.includes('OF-CLASSB-01') && !fleetEmpty.includes('OFR1-ROVER-01'), 'fleet: no reference drones are listed')
+assert(fleetEmpty.includes('{t:dashboard.workedExample}'), 'fleet: sample-input panels are labelled')
+await db.insertInto('drones').values({ farm_id: Number(ownHolding.id), callsign: 'HS-01', model: 'Survey Class B', payload: 'rgb', status: 'docked', station: 'Barn', battery_percent: 80, flight_hours: 12 }).execute()
+const fleetOne = await render('dashboard/fleet', 'en')
+assert(fleetOne.includes('HS-01'), 'fleet: the registered drone is listed')
+assert(fleetOne.includes('{t:enums.airworthiness.grounded}'), 'fleet: a drone without its logbook records is grounded')
+for (const entry of ['insurance', 'operator_registration', 'battery_cycles', 'inspection'])
+  assert(fleetOne.includes(`{t:fleetConsole.unrecorded.${entry}}`), `fleet: names the missing ${entry}`)
+const portfolioPage = await render('dashboard/portfolio', 'en')
+assert(portfolioPage.includes('No cooperative benchmark is published yet'), 'portfolio: no benchmark is claimed before one is pooled')
+assert(!/\d+ published · \d+ suppressed/.test(portfolioPage), 'portfolio: no counts from sample figures')
+const sustainabilityPage = await render('dashboard/sustainability', 'en')
+assert(sustainabilityPage.includes('{t:sustainabilityConsole.estimateNote}'), 'sustainability: estimates from typical rates are labelled')
+
 // A parcel's edit form offers its own status. It used to offer "active" for
 // every parcel, so saving a fallow one reactivated it.
 await db.updateTable('fields').set({ status: 'fallow' }).where('name', '=', 'Top Ten').execute()

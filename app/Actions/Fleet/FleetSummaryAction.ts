@@ -1,43 +1,13 @@
 import { Action } from '@stacksjs/actions'
+import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
-import Drone from '../../Models/Drone'
 import { farmsFor, flightTotals } from '../../Support/dashboard'
 import type { ContractorBillingRow, FleetAssetRecord, FleetBookingSlot } from '../../Support/fleet/maintenance'
-import { buildContractorBillingCsv, detectFleetConflicts, evaluateAssetAirworthiness } from '../../Support/fleet/maintenance'
+import { buildContractorBillingCsv, detectFleetConflicts, evaluateAssetAirworthiness, fleetAssetFromDrone } from '../../Support/fleet/maintenance'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
-
-function defaultFleetAssets(now = new Date()): FleetAssetRecord[] {
-  const in120Days = new Date(now.getTime() + 120 * 86_400_000).toISOString()
-  return [
-    {
-      serial: 'OF-CLASSB-01',
-      name: 'Workhorse Survey Class B',
-      platform: 'drone_class_b',
-      flightOrDriveHours: 64.5,
-      hoursSinceLastInspection: 14.5,
-      inspectionIntervalHours: 25,
-      batteryCycles: 72,
-      maxBatteryCycles: 250,
-      operatorRegistrationId: 'DE-OP-OPENFARM-01',
-      insuranceExpiresAt: in120Days,
-    },
-    {
-      serial: 'OFR1-ROVER-01',
-      name: 'OFR-1 Modular Ground Rover',
-      platform: 'ofr1_rover',
-      flightOrDriveHours: 112.0,
-      hoursSinceLastInspection: 18.0,
-      inspectionIntervalHours: 50,
-      batteryCycles: 94,
-      maxBatteryCycles: 1500,
-      insuranceExpiresAt: in120Days,
-      lastEstopTestAt: now.toISOString(),
-    },
-  ]
-}
 
 /**
  * `GET /api/fleet/summary`
@@ -95,41 +65,11 @@ export const FleetSummaryAction = new Action({
     let rawAssets: FleetAssetRecord[] = []
     const holdingIds = holdings.map(h => h.id).filter(id => Number.isSafeInteger(id) && id > 0)
     if (holdingIds.length > 0) {
-      try {
-        const drones = await Drone.whereIn('farm_id', holdingIds).orderBy('id', 'asc').get() as any[]
-        rawAssets = drones.map((d) => {
-          const totalHours = Number.isFinite(Number(d.flight_hours)) ? Math.max(0, Number(d.flight_hours)) : 0
-          const recordedSinceInspection = d.hours_since_inspection !== undefined && d.hours_since_inspection !== null && Number.isFinite(Number(d.hours_since_inspection))
-            ? Math.max(0, Number(d.hours_since_inspection))
-            : totalHours
-          const modelStr = String(d.model ?? '').toLowerCase()
-          const platform: FleetAssetRecord['platform'] = modelStr.includes('rover') || modelStr.includes('ofr1')
-            ? 'ofr1_rover'
-            : modelStr.includes('class a')
-              ? 'drone_class_a'
-              : 'drone_class_b'
-          return {
-            serial: String(d.callsign ?? `DRONE-${d.id}`),
-            name: String(d.model ?? d.callsign ?? `Drone #${d.id}`),
-            platform,
-            flightOrDriveHours: totalHours,
-            hoursSinceLastInspection: Math.round(recordedSinceInspection * 10) / 10,
-            inspectionIntervalHours: platform === 'ofr1_rover' ? 50 : 25,
-            batteryCycles: Number.isFinite(Number(d.battery_cycles)) ? Math.max(0, Number(d.battery_cycles)) : 0,
-            maxBatteryCycles: platform === 'ofr1_rover' ? 1500 : 250,
-            operatorRegistrationId: d.operator_reg_id ? String(d.operator_reg_id) : undefined,
-            insuranceExpiresAt: d.insurance_expires_at ? String(d.insurance_expires_at) : undefined,
-            ...(platform === 'ofr1_rover' && d.last_estop_test_at ? { lastEstopTestAt: String(d.last_estop_test_at) } : {}),
-          }
-        })
-      }
-      catch {}
+      const drones = await db.selectFrom('drones').selectAll().where('farm_id', 'in', holdingIds).orderBy('id', 'asc').execute() as Record<string, unknown>[]
+      rawAssets = drones.map(d => fleetAssetFromDrone(d))
     }
-    if (rawAssets.length === 0)
-      rawAssets = defaultFleetAssets(now)
-
     const assets = rawAssets.map((asset) => {
-      const airworthiness = evaluateAssetAirworthiness(asset)
+      const airworthiness = evaluateAssetAirworthiness(asset, now)
       return {
         ...asset,
         status: airworthiness.status,

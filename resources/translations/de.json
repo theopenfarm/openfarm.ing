@@ -1488,7 +1488,8 @@
     "detectionsCountOne": "{count} Erkennung",
     "detectionsCountOther": "{count} Erkennungen",
     "noAccessTitle": "Ihre Rolle umfasst diese Seite nicht",
-    "noAccessBody": "Die Betriebsleitung legt fest, was jedes Teammitglied sieht. Bitten Sie sie, Ihre Rolle zu ändern, wenn Sie diese Seite brauchen."
+    "noAccessBody": "Die Betriebsleitung legt fest, was jedes Teammitglied sieht. Bitten Sie sie, Ihre Rolle zu ändern, wenn Sie diese Seite brauchen.",
+    "workedExample": "Rechenbeispiel"
   },
   "detail": {
     "moreIn": "Mehr in"
@@ -2977,7 +2978,8 @@
       "gdpr_privacy_chain": "DSGVO-Privatsphärenmasken in der Hardware und SHA-256-Beweiskette",
       "sora_night_ready": "Geprüfte EASA-SORA-Genehmigung für Nachtflüge und Blitzleuchte",
       "readiness_drill": "Wöchentliche stille cyber-physische Bereitschaftsübung mit mindestens 80 %"
-    }
+    },
+    "estimateNote": "Die folgenden Zahlen rechnen Ihre erfasste Fläche mit regional üblichen Sätzen hoch. Sie stammen nicht aus der Buchhaltung oder den Aufzeichnungen Ihres Betriebs."
   },
   "fleetConsole": {
     "title": "Flotte, Wartung & Einsatz über mehrere Betriebe",
@@ -2994,10 +2996,6 @@
     "okTicketCancelled": "Auftrag storniert. Es wurde keine Arbeit erfasst.",
     "errTicket": "Der Auftrag konnte nicht verarbeitet werden. Prüfen Sie den Namen des Lohnunternehmers und den Status des Auftrags.",
     "logbookTitle": "Lufttüchtigkeitslogbuch für Flugzeugzelle, Akku & OFR-1",
-    "referenceBaseline": "Referenzbestand (keine registrierten Drohnen)",
-    "assetRegisteredDrone": "Registrierte Drohne",
-    "assetReferenceClassB": "Robuste Befliegungsdrohne Klasse B (Referenz)",
-    "assetReferenceRover": "OFR-1 modularer Bodenrover (Referenz)",
     "colSerial": "Seriennummer",
     "colAsset": "Gerät",
     "colHours": "Stunden",
@@ -3056,7 +3054,18 @@
     "declaredYes": "Ja, erklärt",
     "declaredNo": "Nein",
     "declarationNote": "Angaben des Lohnunternehmers: Seine Maschine sendet keine Daten, mit denen sie sich prüfen ließen. Sie werden mit Ihrem Namen gespeichert.",
-    "declaredByLine": "Erklärt, erfasst von {who}"
+    "declaredByLine": "Erklärt, erfasst von {who}",
+    "noDronesYet": "Für diesen Betrieb ist noch keine Drohne registriert. Sobald Sie eine registrieren, erscheint hier ihr Bordbuch.",
+    "notRecorded": "Nicht erfasst",
+    "unrecorded": {
+      "insurance": "Ablauf der Haftpflichtversicherung",
+      "operator_registration": "Betreiberregistrierung",
+      "battery_cycles": "Akkuzyklen",
+      "inspection": "letzte Inspektion",
+      "estop_test": "täglicher Not-Halt-Test"
+    },
+    "batteryExampleNote": "Zwei Beispielakkus, nicht Ihre: Open Farming erfasst noch keine Akkupacks.",
+    "energyExampleNote": "Aus Beispielwerten berechnet, nicht aus den Zählern, Empfängern oder Traktoren Ihres Betriebs."
   },
   "portfolioConsole": {
     "title": "Genossenschafts- und Mehrbetriebsportfolio",
@@ -3079,8 +3088,8 @@
     "openIncidentsCount": "{count} offen",
     "emptyHoldings": "Noch keine Betriebe verknüpft. Legen Sie Ihren ersten Betrieb in der Übersicht an.",
     "benchmarkTitle": "K-anonymisiertes Genossenschafts-Benchmarking (k >= {minK} · Differential Privacy)",
-    "benchmarkMeta": "{published} veröffentlicht · {suppressed} unterdrückt",
-    "benchmarkBody": "Genossenschaftliche Vergleichswerte zu Ertrag und Betriebsmitteleinsparung setzen mindestens {minK} verschiedene Betriebe je 5-km-Zelle voraus und werden mit kalibriertem Laplace-Rauschen (epsilon={epsilon}) versehen, sodass sich kein einzelner Betrieb zurückrechnen lässt."
+    "benchmarkBody": "Genossenschaftliche Vergleichswerte zu Ertrag und Betriebsmitteleinsparung setzen mindestens {minK} verschiedene Betriebe je 5-km-Zelle voraus und werden mit kalibriertem Laplace-Rauschen (epsilon={epsilon}) versehen, sodass sich kein einzelner Betrieb zurückrechnen lässt.",
+    "benchmarkNone": "Noch ist kein genossenschaftlicher Vergleich veröffentlicht. Er erscheint, sobald mindestens {minK} Betriebe in derselben 5-km-Zelle ihre Zahlen teilen."
   },
   "fieldMap": {
     "stageScanTitle": "Schlaggrenze und Fahrgassenkorridore der Feldspritze",
@@ -3268,11 +3277,6 @@
       "completed": "Abgeschlossen",
       "review": "In Prüfung",
       "cancelled": "Storniert"
-    },
-    "rtkStatus": {
-      "rtk_locked": "RTK-Fix gehalten",
-      "degraded_warning": "Genauigkeit eingeschränkt",
-      "lockout_manual_control": "Gesperrt, manuell lenken"
     },
     "ballastStatus": {
       "balanced": "Ausgeglichen",
