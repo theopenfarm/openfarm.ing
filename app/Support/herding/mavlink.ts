@@ -262,29 +262,32 @@ export function buildGpxTrack(
 export interface MoveExportInput {
   name: string
   description?: string
-  corridorPoints: [number, number][]
-  exclusions?: Ring[]
-  metresPerUnit?: number
+  /** The corridor on the ground, latitude then longitude, from the holding's survey. */
+  corridor: [number, number][]
+  /** No-fly rings on the ground, latitude then longitude. */
+  exclusions?: [number, number][][]
   altitudeM: number
   maxSpeedMs: number
-  origin?: GeoOrigin
-  startIso?: string
+}
+
+function requireCorridor(corridor: [number, number][]): [number, number][] {
+  const valid = corridor.filter(([lat, lon]) => Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180)
+  if (valid.length < 2 || valid.length !== corridor.length)
+    throw new RangeError('A flight plan needs the corridor\'s surveyed positions.')
+  return valid
 }
 
 /**
  * Build a QGroundControl `.plan` mission directly from a farm `HerdMove` corridor
  * and welfare envelope caps (for `GET /api/herding/{id}/audit?format=plan`).
+ * The positions are the surveyed corridor's own; altitudes are relative to the
+ * launch point, whose ground elevation is not known and is left at zero.
  */
 export function buildMoveQgcPlan(input: MoveExportInput): QGroundControlPlan {
-  const origin = safeOrigin(input.origin)
-  const elev = origin.elevationM ?? 12
-  const scaleM = Number.isFinite(input.metresPerUnit) && (input.metresPerUnit ?? 0) > 0 ? input.metresPerUnit! : 450
-  const pts: [number, number][] = input.corridorPoints.length > 0
-    ? input.corridorPoints
-    : [[0.25, 0.5], [0.5, 0.5], [0.75, 0.5]]
+  const pts = requireCorridor(input.corridor)
   const alt = safeAltM(input.altitudeM)
   const maxSpeed = Number.isFinite(input.maxSpeedMs) ? Number(Math.max(0.5, Math.min(15, input.maxSpeedMs)).toFixed(2)) : 1.6
-  const home = fieldToLatLon(pts[0]![0], pts[0]![1], scaleM, origin)
+  const home = pts[0]!
 
   const items: Record<string, unknown>[] = [
     {
@@ -309,8 +312,7 @@ export function buildMoveQgcPlan(input: MoveExportInput): QGroundControlPlan {
   ]
 
   let seq = 3
-  for (const [x, y] of pts) {
-    const [lat, lon] = fieldToLatLon(x, y, scaleM, origin)
+  for (const [lat, lon] of pts) {
     items.push({
       AMSLAltAboveTerrain: null,
       Altitude: alt,
@@ -337,7 +339,7 @@ export function buildMoveQgcPlan(input: MoveExportInput): QGroundControlPlan {
     .filter(ring => ring.length >= 3)
     .map(ring => ({
       inclusion: false,
-      polygon: ringToPolygon(ring, scaleM, origin),
+      polygon: ring.map(([lat, lon]) => [lat, lon] as [number, number]),
       version: 1 as const,
     }))
 
@@ -352,7 +354,7 @@ export function buildMoveQgcPlan(input: MoveExportInput): QGroundControlPlan {
       globalPlanAltitudeMode: 1,
       hoverSpeed: Number(Math.min(maxSpeed, 1.5).toFixed(2)),
       items,
-      plannedHomePosition: [home[0], home[1], elev],
+      plannedHomePosition: [home[0], home[1], 0],
       vehicleType: 2,
       version: 2,
     },
@@ -361,23 +363,13 @@ export function buildMoveQgcPlan(input: MoveExportInput): QGroundControlPlan {
 }
 
 /**
- * Build a GPX 1.1 flight track directly from a farm `HerdMove` corridor
- * (for `GET /api/herding/{id}/audit?format=gpx`).
+ * Build a GPX 1.1 route from a farm `HerdMove` corridor (for
+ * `GET /api/herding/{id}/audit?format=gpx`). It is the planned path, so its
+ * points carry no times, and no elevation, which is not known.
  */
 export function buildMoveGpxTrack(input: MoveExportInput): string {
-  const origin = safeOrigin(input.origin)
-  const elev = origin.elevationM ?? 12
-  const scaleM = Number.isFinite(input.metresPerUnit) && (input.metresPerUnit ?? 0) > 0 ? input.metresPerUnit! : 450
-  const alt = safeAltM(input.altitudeM)
-  const pts: [number, number][] = input.corridorPoints.length > 0
-    ? input.corridorPoints
-    : [[0.25, 0.5], [0.5, 0.5], [0.75, 0.5]]
-  const startMs = Date.parse(input.startIso ?? '') || Date.UTC(2026, 5, 1, 6, 0, 0)
-  const trkpts = pts.map(([x, y], i) => {
-    const [lat, lon] = fieldToLatLon(x, y, scaleM, origin)
-    const timeIso = new Date(startMs + i * 30_000).toISOString()
-    return `      <trkpt lat="${lat}" lon="${lon}"><ele>${(elev + alt).toFixed(1)}</ele><time>${timeIso}</time></trkpt>`
-  }).join('\n')
+  const pts = requireCorridor(input.corridor)
+  const trkpts = pts.map(([lat, lon]) => `      <trkpt lat="${lat}" lon="${lon}"></trkpt>`).join('\n')
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',

@@ -81,6 +81,7 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `POST /api/account/delete` | GDPR Art. 17 account deletion. Needs the framework CSRF token (`_token` or `X-CSRF-Token`), `confirm=delete`, and the password, or the authenticator `code` when two-factor sign-in is on. Answers the erasure receipt |
 | `GET /api/portfolio/summary` | Cooperative multi-holding operational rollup across owned and delegated holdings |
 | `GET /api/herding/{id}/welfare-report` | Signed animal-welfare audit report for a completed or aborted herding move |
+| `GET /api/herding/{id}/audit` | A move's audit bundle (`?format=json`, default), or its corridor as a QGroundControl mission (`?format=plan`) or GPX route (`?format=gpx`). The two flight formats need a move planned over surveyed blocks that have not been resurveyed since; the positions are the survey's own. Any other move answers 422 |
 | `GET /api/account/gdpr-export` | GDPR Art. 15/20 farmer personal data export (JSON with recursive secret redaction and SHA-256 integrity digest) |
 | `GET /api/team`, `POST /api/team/grants`, `/{id}/revoke` | Multi-user farm team role delegation (`co_manager`, `agronomist`, `contractor`, `night_watch`) |
 | `GET /api/stream/holding` | Authenticated holding-scoped Server-Sent Events (SSE) live operations stream (`Last-Event-ID` replay) |

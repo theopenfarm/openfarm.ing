@@ -244,27 +244,33 @@ describe('Round 2 Waves B, C & E: acoustics, LOS, gate density, new canonical sc
     expect(overrides?.gateY).toBe(0.44)
   })
 
-  test('builds QGroundControl .plan and GPX 1.1 exports directly from farm HerdMove corridors', () => {
+  test('builds QGroundControl .plan and GPX 1.1 exports from a move\'s surveyed positions only', () => {
+    const corridor: [number, number][] = [[48.6201, 12.1801], [48.6205, 12.1809], [48.6209, 12.1817]]
     const plan = buildMoveQgcPlan({
       name: 'South Herd: West to East',
-      corridorPoints: [[0.25, 0.5], [0.5, 0.5], [0.75, 0.5]],
-      exclusions: [[[0.4, 0.1], [0.6, 0.1], [0.6, 0.2], [0.4, 0.2]]],
+      corridor,
+      exclusions: [[[48.6203, 12.1803], [48.6204, 12.1803], [48.6204, 12.1805], [48.6203, 12.1805]]],
       altitudeM: 28,
       maxSpeedMs: 1.5,
     })
     expect(plan.fileType).toBe('Plan')
     expect(plan.mission.items.length).toBe(6)
     expect(plan.geoFence.polygons.length).toBe(1)
+    // The waypoints are the surveyed positions, unchanged.
+    const waypoints = plan.mission.items.filter((item: any) => item.command === 16).map((item: any) => [item.params[4], item.params[5]])
+    expect(waypoints).toEqual(corridor)
+    expect(plan.mission.plannedHomePosition).toEqual([48.6201, 12.1801, 0])
 
-    const gpx = buildMoveGpxTrack({
-      name: 'South Herd: West to East',
-      corridorPoints: [[0.25, 0.5], [0.5, 0.5], [0.75, 0.5]],
-      altitudeM: 28,
-      maxSpeedMs: 1.5,
-    })
+    const gpx = buildMoveGpxTrack({ name: 'South Herd: West to East', corridor, altitudeM: 28, maxSpeedMs: 1.5 })
     expect(gpx).toContain('<gpx version="1.1"')
-    expect(gpx).toContain('<trkpt lat="')
+    expect(gpx).toContain('<trkpt lat="48.6205" lon="12.1809">')
+    expect(gpx).not.toContain('<time>')
+
+    // No positions, no plan: nothing is placed at a made-up origin.
+    expect(() => buildMoveQgcPlan({ name: 'x', corridor: [], altitudeM: 28, maxSpeedMs: 1.5 })).toThrow(RangeError)
+    expect(() => buildMoveGpxTrack({ name: 'x', corridor: [[Number.NaN, 12]], altitudeM: 28, maxSpeedMs: 1.5 })).toThrow(RangeError)
   })
+
 })
 
 describe('Round 3 Waves 1-5: wildlife scenario, terrain profile, localized security/diagrams, dashboard preview & sitemap', () => {

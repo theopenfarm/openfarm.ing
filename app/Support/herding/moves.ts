@@ -138,6 +138,77 @@ function routeFrame(fields: any[]) {
   }
 }
 
+/**
+ * The survey frame a stored corridor was planned in, when every block on its
+ * path is still surveyed as it was then; otherwise null.
+ */
+function surveyedRouteFrame(stored: { fieldPath?: unknown, surveyRevision?: unknown } | null, fieldsById: Map<number, any>) {
+  const fieldPath = Array.isArray(stored?.fieldPath) ? (stored.fieldPath as unknown[]).map(Number) : []
+  if (fieldPath.length < 2 || typeof stored?.surveyRevision !== 'string')
+    return null
+  const routeFields = fieldPath.map(id => fieldsById.get(id))
+  if (routeFields.some(field => !field?.world_geometry) || surveyRevision(routeFields) !== stored.surveyRevision)
+    return null
+  return projectHolding(routeFields.map(field => typeof field.world_geometry === 'string' ? JSON.parse(field.world_geometry) : field.world_geometry))
+}
+
+/** Whether a move can be exported as a flight plan: planned over blocks still surveyed as they were. */
+function geoExportable(corridor: unknown, fieldsById: Map<number, any>): boolean {
+  try {
+    const stored = typeof corridor === 'string' && corridor ? JSON.parse(corridor) : null
+    return Array.isArray(stored?.points) && stored.points.length >= 2 && surveyedRouteFrame(stored, fieldsById) !== null
+  }
+  catch {
+    return false
+  }
+}
+
+/** A latitude and longitude pair, in that order, as flight-plan formats take them. */
+export type LatLon = [number, number]
+
+/**
+ * A move's corridor and no-fly rings in latitude and longitude, for the
+ * flight-plan exports. Only a route planned over surveyed blocks has a real
+ * position: their survey geometry fixes where each point of the plan lies on
+ * the ground. A route drawn on blocks with no survey, or one whose blocks were
+ * resurveyed since it was planned, has none, and null is returned rather than
+ * a position made up for it.
+ */
+export async function moveGeoPath(move: { farm_id?: unknown, corridor?: unknown, exclusions?: unknown }): Promise<{ corridor: LatLon[], exclusions: LatLon[][] } | null> {
+  let stored: { points?: unknown, fieldPath?: unknown, surveyRevision?: unknown } | null = null
+  try {
+    stored = typeof move.corridor === 'string' && move.corridor ? JSON.parse(move.corridor) : null
+  }
+  catch {
+    return null
+  }
+  const points = Array.isArray(stored?.points) ? stored.points as [number, number][] : []
+  const fieldPath = Array.isArray(stored?.fieldPath) ? (stored.fieldPath as unknown[]).map(Number) : []
+  if (points.length < 2 || fieldPath.length < 2 || typeof stored?.surveyRevision !== 'string')
+    return null
+
+  const rows = await Field.whereIn('id', fieldPath).where('farm_id', Number(move.farm_id)).get() as any[]
+  const frame = surveyedRouteFrame(stored, new Map(rows.map(row => [Number(row.id), row])))
+  if (!frame)
+    return null
+  const toLatLon = ([x, y]: [number, number]): LatLon => {
+    const [lon, lat] = frame.unproject([Number(x), Number(y)])
+    return [Number(lat.toFixed(7)), Number(lon.toFixed(7))]
+  }
+  let exclusions: [number, number][][] = []
+  try {
+    const parsed = typeof move.exclusions === 'string' && move.exclusions ? JSON.parse(move.exclusions) : []
+    exclusions = Array.isArray(parsed) ? parsed : []
+  }
+  catch {}
+  if (points.some(p => !Number.isFinite(Number(p?.[0])) || !Number.isFinite(Number(p?.[1]))))
+    return null
+  return {
+    corridor: points.map(toLatLon),
+    exclusions: exclusions.filter(r => Array.isArray(r) && r.length >= 3).map(r => r.map(toLatLon)),
+  }
+}
+
 function surveyRevision(fields: any[]) {
   return sha256Hex(canonicalJson(fields.map(f => ({
     id: Number(f.id), gates: f.gates ?? null, hectares: f.hectares, boundary: f.boundary ?? null,
@@ -1479,6 +1550,7 @@ export async function movesFor(farmScope: FarmScope, now = new Date(), limit = 2
 
   const fields = await Field.whereIn('farm_id', farmIds).get() as any[]
   const names = new Map(fields.map(field => [Number(field.id), String(field.name ?? '')]))
+  const fieldsById = new Map(fields.map(field => [Number(field.id), field]))
 
   const herds = await Herd.whereIn('farm_id', farmIds).get() as any[]
   const mobs = new Map(herds.map(herd => [Number(herd.id), String(herd.name ?? '')]))
@@ -1523,6 +1595,7 @@ export async function movesFor(farmScope: FarmScope, now = new Date(), limit = 2
       status: String(move.status ?? ''),
       summary: String(move.summary ?? ''),
       route: moveRoute(move.corridor),
+      geoExportable: geoExportable(move.corridor, fieldsById),
       abortReason: String(move.abort_reason ?? ''),
       stockmanshipScore: move.status === 'complete' && move.score_breakdown ? move.stockmanship_score : null,
       scoreBreakdown: parseBreakdown(move.score_breakdown) ?? null,
@@ -1582,15 +1655,8 @@ export async function auditMoveRecord(
   const fromField = await Field.where('id', Number(move.from_field_id)).first() as any
   const toField = await Field.where('id', Number(move.to_field_id)).first() as any
 
-  const fieldCoords = [fromField, toField]
-    .map(f => ({ lat: Number(f?.latitude), lon: Number(f?.longitude) }))
-    .filter(c => Number.isFinite(c.lat) && Number.isFinite(c.lon) && (c.lat !== 0 || c.lon !== 0) && Math.abs(c.lat) <= 90 && Math.abs(c.lon) <= 180)
-  const routeOrigin = fieldCoords.length > 0
-    ? {
-        lat: Number((fieldCoords.reduce((s, c) => s + c.lat, 0) / fieldCoords.length).toFixed(6)),
-        lon: Number((fieldCoords.reduce((s, c) => s + c.lon, 0) / fieldCoords.length).toFixed(6)),
-      }
-    : undefined
+  // Where the route lies on the ground, when its blocks were surveyed.
+  const geo = await moveGeoPath(move)
 
   const envelope = {
     minStandoffM: Number(move.min_standoff_m ?? 25),
@@ -1654,7 +1720,7 @@ export async function auditMoveRecord(
         to: String(toField?.name ?? ''),
         corridorPoints,
         exclusions: exclusionRings,
-        ...(routeOrigin ? { origin: routeOrigin } : {}),
+        geo,
       },
       authorisation: {
         authorisedBy: move.authorised_by ? Number(move.authorised_by) : null,

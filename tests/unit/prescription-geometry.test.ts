@@ -45,3 +45,12 @@ test('world geometry, holes, complete import limits and invalid KML vertices', (
   expect(parseParcelBoundary(JSON.stringify({ type: 'MultiPolygon', coordinates: Array(26).fill([polygon]) })).ok).toBe(false)
   expect(parseParcelBoundary('<coordinates>12,48 13,48 invalid 13,49 12,49</coordinates>').ok).toBe(false)
 })
+
+test('a point of the holding plan maps back to where it was surveyed', () => {
+  const frame = projectHolding([{ ring: box(12.18, 0.004, 48.62, 0.003), holes: [] }, { ring: box(12.185, 0.002, 48.62, 0.002), holes: [] }])
+  for (const [lon, lat] of [[12.18, 48.62], [12.187, 48.623], [12.1825, 48.6214]] as [number, number][]) {
+    const [backLon, backLat] = frame.unproject(frame.project([lon, lat]))
+    expect(backLon).toBeCloseTo(lon, 9)
+    expect(backLat).toBeCloseTo(lat, 9)
+  }
+})

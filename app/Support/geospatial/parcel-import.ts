@@ -195,7 +195,11 @@ export function projectHolding(parcels: Array<{ ring: LonLat[], holes: LonLat[][
   function project([lon, lat]: LonLat): LonLat {
     return [(lon - west) * xScale / metresPerUnit, (north - lat) * yScale / metresPerUnit]
   }
-  return { metresPerUnit, parcels: parcels.map(p => ({ ring: p.ring.map(project), holes: p.holes.map(h => h.map(project)) })), project }
+  /** The inverse of `project`: a point of the holding's plan back to longitude and latitude. */
+  function unproject([x, y]: LonLat): LonLat {
+    return [west + x * metresPerUnit / xScale, north - y * metresPerUnit / yScale]
+  }
+  return { metresPerUnit, parcels: parcels.map(p => ({ ring: p.ring.map(project), holes: p.holes.map(h => h.map(project)) })), project, unproject }
 }
 
 function finalizeRing(

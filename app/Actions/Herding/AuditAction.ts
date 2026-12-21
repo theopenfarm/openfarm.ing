@@ -2,7 +2,6 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import type { Ring } from '../../Support/herding/geometry'
 import { buildMoveGpxTrack, buildMoveQgcPlan } from '../../Support/herding/mavlink'
 import { auditMoveRecord } from '../../Support/herding/moves'
 import { userFromNativeRequest } from '../../Support/session'
@@ -46,21 +45,29 @@ export default new Action({
     const download = String(request.get('download') ?? '').trim() === '1'
     const audit = result.audit as {
       herd?: { name?: string }
-      route?: { from?: string, to?: string, corridorPoints?: [number, number][], exclusions?: Ring[], origin?: { lat: number, lon: number, elevationM?: number } }
+      route?: { from?: string, to?: string, geo?: { corridor: [number, number][], exclusions: [number, number][][] } | null }
       envelope?: { minAltitudeM?: number, maxDroneSpeedMs?: number }
       outcome?: { peakAltitudeM?: number }
-      authorisation?: { startedAt?: string }
       summary?: string
     }
 
-    if (format === 'plan') {
+    // A flight plan needs the route's positions on the ground, which only a
+    // route over surveyed blocks has. None is made up for the others.
+    const geo = audit.route?.geo
+    if ((format === 'plan' || format === 'gpx') && !geo) {
+      return Response.json({
+        success: false,
+        message: 'This move was not planned over surveyed blocks (or they were resurveyed since), so it has no positions to export. Import the blocks\' survey geometry and plan the move again.',
+      }, { status: 422, headers: PRIVATE_JSON })
+    }
+
+    if (format === 'plan' && geo) {
       const plan = buildMoveQgcPlan({
         name: `${audit.herd?.name ?? 'Herd'}: ${audit.route?.from ?? ''} to ${audit.route?.to ?? ''}`,
-        corridorPoints: audit.route?.corridorPoints ?? [],
-        exclusions: audit.route?.exclusions ?? [],
+        corridor: geo.corridor,
+        exclusions: geo.exclusions,
         altitudeM: Math.max(audit.envelope?.minAltitudeM ?? 24, audit.outcome?.peakAltitudeM ?? 0),
         maxSpeedMs: audit.envelope?.maxDroneSpeedMs ?? 1.6,
-        origin: audit.route?.origin,
       })
       const headers: Record<string, string> = {
         ...PRIVATE_JSON,
@@ -70,15 +77,13 @@ export default new Action({
       return new Response(`${JSON.stringify(plan, null, 2)}\n`, { status: 200, headers })
     }
 
-    if (format === 'gpx') {
+    if (format === 'gpx' && geo) {
       const gpx = buildMoveGpxTrack({
         name: `${audit.herd?.name ?? 'Herd'}: ${audit.route?.from ?? ''} to ${audit.route?.to ?? ''}`,
         description: audit.summary ?? '',
-        corridorPoints: audit.route?.corridorPoints ?? [],
+        corridor: geo.corridor,
         altitudeM: Math.max(audit.envelope?.minAltitudeM ?? 24, audit.outcome?.peakAltitudeM ?? 0),
         maxSpeedMs: audit.envelope?.maxDroneSpeedMs ?? 1.6,
-        origin: audit.route?.origin,
-        startIso: audit.authorisation?.startedAt || undefined,
       })
       const headers: Record<string, string> = {
         ...PRIVATE_JSON,
