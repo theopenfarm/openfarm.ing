@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict'
+import { Database } from 'bun:sqlite'
+import { Auth, authCookieName } from '@stacksjs/auth'
+import { database } from '@stacksjs/config'
+import { mail } from '@stacksjs/email'
+import { serverResponse } from '@stacksjs/router'
+import { injectGlobalAutoImports } from '@stacksjs/server'
+
+const privateDatabase = process.env.DB_DATABASE_PATH
+assert(privateDatabase, 'Private database path is required')
+assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
+mail.fake()
+await injectGlobalAutoImports()
+
+const seed = new Database(privateDatabase, { readwrite: true })
+seed.exec(`
+  INSERT INTO users(id, name, email, password, email_verified_at) VALUES
+    (1, 'Owner', 'owner@farm.test', 'x', '2026-01-01 00:00:00'),
+    (2, 'Neighbour', 'neighbour@farm.test', 'x', '2026-01-01 00:00:00');
+  INSERT INTO farms(id, user_id, name, slug) VALUES (1, 1, 'Home farm', 'home'), (2, 2, 'Next door', 'next-door');
+  INSERT INTO fields(id, farm_id, name, slug, crop, hectares) VALUES (1, 1, 'Meadow', 'meadow', 'grass', 8), (2, 2, 'Theirs', 'theirs', 'grass', 8);
+`)
+
+const cookieFor = async (userId: number) => `${authCookieName()}=${String((await Auth.loginUsingId(userId))!.token)}`
+const owner = await cookieFor(1)
+const neighbour = await cookieFor(2)
+
+async function call(path: string, options: { cookie?: string, body?: Record<string, unknown>, origin?: string } = {}) {
+  const headers: Record<string, string> = { Accept: 'application/json', Origin: options.origin ?? 'http://localhost' }
+  if (options.cookie)
+    headers.Cookie = options.cookie
+  if (options.body)
+    headers['Content-Type'] = 'application/json'
+  const response = await serverResponse(new Request(`http://localhost${path}`, { method: options.body ? 'POST' : 'GET', headers, body: options.body ? JSON.stringify(options.body) : undefined }))
+  assert(response instanceof Response)
+  return { status: response.status, body: await response.json().catch(() => null) as any, headers: response.headers }
+}
+
+const pins = [{ id: 'fawn-1', label: 'Fawn 1', lat: 52.61, lon: 10.07, confidence: 0.9 }, { id: 'fawn-2', label: 'Fawn 2', lat: 52.62, lon: 10.08, confidence: 0.8 }]
+
+// 1. Only someone who may write a holding's fields can share its finds.
+assert.equal((await call('/api/wildlife/rescue-links', { body: { field_id: 1, pins } })).status, 401, 'signed out')
+assert.equal((await call('/api/wildlife/rescue-links', { cookie: neighbour, body: { field_id: 1, pins } })).status, 404, 'another holding\'s field')
+assert.equal((await call('/api/wildlife/rescue-links', { cookie: owner, body: { field_id: 1 } })).status, 422, 'no recent finds to share')
+const created = await call('/api/wildlife/rescue-links', { cookie: owner, body: { field_id: 1, pins } })
+assert.equal(created.status, 201)
+const { token, id } = created.body.data as { token: string, id: string }
+
+// 2. A volunteer with the link, and no account, reads the finds; nothing is
+// cached or indexed, and a token one character off reads nothing.
+const shown = await call(`/api/wildlife/rescue/${token}`)
+assert.equal(shown.status, 200)
+assert.deepEqual(shown.body.data.pins.map((p: { id: string }) => p.id), ['fawn-1', 'fawn-2'])
+assert.equal(shown.headers.get('cache-control'), 'private, no-store')
+assert.match(shown.headers.get('x-robots-tag') ?? '', /noindex/)
+const forged = `${token.slice(0, -1)}${token.endsWith('A') ? 'B' : 'A'}`
+assert.equal((await call(`/api/wildlife/rescue/${forged}`)).status, 403, 'a forged token is refused')
+
+// 3. The volunteer marks a fawn safe once; a second confirmation, an unknown
+// fawn and a cross-site post are refused.
+const confirmed = await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_id: 'fawn-1', volunteer: 'Max' } })
+assert.equal(confirmed.status, 200)
+assert.deepEqual(confirmed.body.data.pins.map((p: { rescued: boolean }) => p.rescued), [true, false])
+assert.equal((await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_id: 'fawn-1', volunteer: 'Max' } })).status, 409, 'already marked safe')
+assert.equal((await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_id: 'fawn-9', volunteer: 'Max' } })).status, 400, 'no such fawn')
+assert.equal((await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_id: 'fawn-2', volunteer: 'Max' }, origin: 'https://evil.example' })).status, 403, 'a cross-site confirmation is refused')
+
+// 4. Only the holding that shared the link can end it; then it reads nothing.
+assert.equal((await call(`/api/wildlife/rescue-links/${id}/revoke`, { cookie: neighbour, body: { farm_id: 1 } })).status, 403, 'not the neighbour\'s holding')
+assert.equal((await call(`/api/wildlife/rescue-links/${id}/revoke`, { cookie: neighbour, body: { farm_id: 2 } })).status, 404, 'nor through their own')
+assert.equal((await call(`/api/wildlife/rescue/${token}`)).status, 200, 'still open')
+assert.equal((await call(`/api/wildlife/rescue-links/${id}/revoke`, { cookie: owner, body: { farm_id: 1 } })).status, 200)
+assert.equal((await call(`/api/wildlife/rescue/${token}`)).status, 403, 'an ended link reads nothing')
+assert.equal((await call(`/api/wildlife/rescue/${token}/confirm`, { body: { pin_id: 'fawn-2', volunteer: 'Max' } })).status, 400, 'and confirms nothing')
+
+console.log(JSON.stringify({ oracle: 'rescue-links', create: true, show: true, confirm: true, revoke: true }))
