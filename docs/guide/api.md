@@ -134,7 +134,7 @@ triggers for another holding. An `edge:ingest` API key is the simpler choice.
 | `POST /api/security/readiness-drill` | Run a silent cyber-physical readiness and failover drill across the holding |
 | `POST /api/security/duress-check` | Verify primary vs. silent duress disarm PIN (indistinguishable response on coercion; silently raises Tier 3 + Legal Hold) |
 | `GET /api/security/island-snapshot` | Export signed offline "Island Mode" edge snapshot for severed fiber/LTE survival |
-| `POST /api/emergency/halt` | Fleet-wide zero-friction Emergency Halt: aborts active moves, cancels flights, and pauses active capabilities across owned holdings |
+| `POST /api/emergency/halt` | Fleet-wide zero-friction Emergency Halt: aborts active moves as a stop does (a drive in the air holds its herd for a recount and its flight is marked failed), fails flights in the air, cancels scheduled ones, and pauses active capabilities across owned holdings. Each stopped move sends `herd_move.aborted`; with no `reason` the stop is recorded as `emergency_halt` |
 
 ### Prescriptions, sustainability, wildlife rescue & observability
 

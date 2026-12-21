@@ -40,7 +40,9 @@ export default new Action({
     const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
     const redirectFarmId = requestedFarmId && haltable.includes(requestedFarmId) ? requestedFarmId : null
     const farmIds = requestedFarmId ? (redirectFarmId ? [redirectFarmId] : []) : haltable
-    const reason = String(request.get('reason') ?? '').trim().slice(0, 300) || 'Emergency fleet halt triggered by farmer.'
+    // With no reason typed, the stop is recorded as the halt's own code, which
+    // the console says in the reader's language.
+    const reason = String(request.get('reason') ?? '').trim().slice(0, 300) || 'emergency_halt'
     const result = await emergencyHaltHolding(farmIds, Number(farmer.id), reason)
 
     if (!result.ok)

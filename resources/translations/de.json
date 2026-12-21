@@ -3375,7 +3375,8 @@
     },
     "herdAbortReason": {
       "stopped_manually": "Von Hand gestoppt.",
-      "animals_missing": "Tiere fehlen. Der Standort der Herde muss abgeglichen werden."
+      "animals_missing": "Tiere fehlen. Der Standort der Herde muss abgeglichen werden.",
+      "emergency_halt": "Durch den Not-Halt gestoppt."
     },
     "responderKind": {
       "fire_brigade": "Feuerwehr",

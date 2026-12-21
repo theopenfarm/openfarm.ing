@@ -3375,7 +3375,8 @@
     },
     "herdAbortReason": {
       "stopped_manually": "Stopped by hand.",
-      "animals_missing": "Animals missing. The herd's location needs reconciling."
+      "animals_missing": "Animals missing. The herd's location needs reconciling.",
+      "emergency_halt": "Stopped by the emergency halt."
     },
     "responderKind": {
       "fire_brigade": "Fire brigade",

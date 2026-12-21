@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
 import { database } from '@stacksjs/config'
+import { listen } from '@stacksjs/events'
 import { expireStaleMoves } from '../../app/Support/herding/moves'
 import { emergencyHaltHolding, ingestSecurityTriggers, purgeExpiredIncidents, setIncidentLegalHold } from '../../app/Support/security/incidents'
 import { SECURITY_GENESIS_HASH } from '../../app/Support/security/privacy'
@@ -51,15 +52,24 @@ assert.equal(afterPurge[1]!.evidence_sha256, chain[1]!.evidence_sha256, 'purging
 // 3. The emergency halt stops everything live on the holding in one transaction, and nothing next door.
 seed.exec(`
   INSERT INTO herds(id, farm_id, field_id, name, slug, species, status) VALUES (1, 1, 1, 'Mob', 'mob', 'cattle', 'moving'), (2, 2, 2, 'Their mob', 'their-mob', 'cattle', 'moving');
-  INSERT INTO missions(id, farm_id, field_id, drone_id, purpose, status) VALUES (1, 1, 1, 1, 'scouting', 'scheduled'), (2, 2, 2, 2, 'scouting', 'scheduled');
-  INSERT INTO herd_moves(id, farm_id, herd_id, from_field_id, to_field_id, reason, status) VALUES (1, 1, 1, 1, 1, 'manual', 'flying'), (2, 2, 2, 2, 2, 'manual', 'flying');
+  INSERT INTO missions(id, farm_id, field_id, drone_id, purpose, status) VALUES (1, 1, 1, 1, 'scouting', 'scheduled'), (2, 2, 2, 2, 'scouting', 'scheduled'), (6, 1, 1, 1, 'automated-herding', 'flying');
+  INSERT INTO herd_moves(id, farm_id, herd_id, from_field_id, to_field_id, reason, status, mission_id, started_at, drive_minutes) VALUES
+    (1, 1, 1, 1, 1, 'manual', 'flying', 6, '2026-06-01T01:30:00.000Z', 12), (2, 2, 2, 2, 2, 'manual', 'flying', NULL, NULL, NULL);
   INSERT INTO farm_capabilities(farm_id, feature_slug, status) VALUES (1, 'automated-herding', 'active'), (2, 'automated-herding', 'active');
 `)
-const halt = await emergencyHaltHolding([1], 1, 'Fence down', now)
+const announced: Array<{ id: number, status: string, abort_reason: string }> = []
+listen('herdmove:updated' as never, ((move: any) => { announced.push({ id: Number(move.id), status: String(move.status), abort_reason: String(move.abort_reason) }) }) as never)
+const halt = await emergencyHaltHolding([1], 1, undefined, now)
 assert(halt.ok)
-assert.deepEqual([halt.abortedMoves, halt.cancelledFlights, halt.pausedCapabilities], [1, 1, 1])
+assert.deepEqual([halt.abortedMoves, halt.cancelledFlights, halt.pausedCapabilities], [1, 2, 1])
 assert.deepEqual(rows('SELECT status FROM herd_moves ORDER BY id').map(r => r.status), ['aborted', 'flying'])
-assert.deepEqual(rows('SELECT status FROM missions ORDER BY id').map(r => r.status), ['cancelled', 'scheduled'])
+// Stopped as a stop from the console is: its own code, outcome unknown, stamped.
+const haltedMove = rows('SELECT abort_reason, drive_minutes, updated_at FROM herd_moves WHERE id = 1')[0]!
+assert.deepEqual(haltedMove, { abort_reason: 'emergency_halt', drive_minutes: null, updated_at: now.toISOString() })
+// The drive's own flight was in the air, so it failed; the scheduled one is cancelled.
+assert.deepEqual(rows('SELECT id, status FROM missions ORDER BY id').map(r => [r.id, r.status]), [[1, 'cancelled'], [2, 'scheduled'], [6, 'failed']])
+await new Promise(resolve => setTimeout(resolve, 0))
+assert.deepEqual(announced, [{ id: 1, status: 'aborted', abort_reason: 'emergency_halt' }], 'the stopped move is announced, so its alert and webhooks fire')
 assert.deepEqual(rows('SELECT status FROM farm_capabilities ORDER BY farm_id').map(r => r.status), ['paused', 'active'])
 assert.deepEqual(rows('SELECT field_id FROM herds ORDER BY id').map(r => r.field_id), [null, 2], 'only this holding\'s moving herd is released from its field')
 

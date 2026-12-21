@@ -3375,7 +3375,8 @@
     },
     "herdAbortReason": {
       "stopped_manually": "Handmatig gestopt.",
-      "animals_missing": "Er ontbreken dieren. De locatie van de kudde moet worden afgestemd."
+      "animals_missing": "Er ontbreken dieren. De locatie van de kudde moet worden afgestemd.",
+      "emergency_halt": "Gestopt door de noodstop."
     },
     "responderKind": {
       "fire_brigade": "Brandweer",

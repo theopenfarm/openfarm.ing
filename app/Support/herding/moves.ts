@@ -191,7 +191,7 @@ async function checkRoute(farmId: number, herd: any, ids: number[], corridor: Co
   return checkGrazingLockoutsForBlocks(farmId, ids, now)
 }
 
-function emitMoveUpdated(move: any): void {
+export function emitMoveUpdated(move: any): void {
   if (move)
     void Promise.resolve(dispatch('herdmove:updated', move)).catch(() => {})
 }
@@ -259,8 +259,13 @@ export interface PlanRequest {
  * can say them in its own language. A reason a person or a device sends is
  * their own text and is stored and shown as it was written.
  */
-export const SYSTEM_ABORT_REASONS = ['stopped_manually', 'animals_missing'] as const
+export const SYSTEM_ABORT_REASONS = ['stopped_manually', 'animals_missing', 'emergency_halt'] as const
 export type SystemAbortReason = typeof SYSTEM_ABORT_REASONS[number]
+
+/** The outcome columns a stopped move leaves unknown: a stop is never a scored completion. */
+export const STOP_CLEARS = ['peak_mob_speed_ms', 'drive_minutes', 'closest_approach_m', 'peak_altitude_m',
+  'peak_distress', 'peak_received_spl_db', 'ease_offs', 'head_stragglers', 'head_after',
+  'stockmanship_score', 'score_breakdown', 'battery_end_pct', 'relief_swaps', 'speaker_cues', 'observed_flight_zone_m'] as const
 
 export function systemAbortReason(value: unknown): SystemAbortReason | null {
   return (SYSTEM_ABORT_REASONS as readonly unknown[]).includes(value) ? value as SystemAbortReason : null
@@ -1191,10 +1196,9 @@ export async function abortMove(
 
   }
   // Unknown readings remain unknown. A stop is never a scored completion.
-  for (const key of ['peak_mob_speed_ms', 'drive_minutes', 'closest_approach_m', 'peak_altitude_m',
-    'peak_distress', 'peak_received_spl_db', 'ease_offs', 'head_stragglers', 'head_after',
-    'stockmanship_score', 'score_breakdown', 'battery_end_pct', 'relief_swaps', 'speaker_cues', 'observed_flight_zone_m'])
+  for (const key of STOP_CLEARS)
     patch[key] ??= null
+  patch.updated_at = now.toISOString()
 
   const runAbort = async (trx: any) => {
     const updater = trx && typeof trx.updateTable === 'function' ? trx : db
@@ -1234,7 +1238,7 @@ async function finishMission(runner: typeof db, move: any, failed: boolean) {
   if (!move.mission_id)
     return
   const mission = await runner.updateTable('missions')
-    .set({ status: failed ? 'failed' : 'complete', flown_at: move.started_at })
+    .set({ status: failed ? 'failed' : 'complete', flown_at: move.started_at, updated_at: new Date().toISOString() })
     .where('id', '=', Number(move.mission_id)).where('farm_id', '=', Number(move.farm_id))
     .where('status', '=', 'flying').returning(['id']).executeTakeFirst()
   if (!mission)
