@@ -8,6 +8,11 @@ import { securityOverviewFor, securityPostures, securitySummaryFor } from '../..
 import { auditSecurityExpiries } from '../../app/Support/security/insurance'
 import { measuredReadiness } from '../../app/Support/security/measured-readiness'
 
+async function run<T>(job: { handle?: unknown }): Promise<T> {
+  assert.equal(typeof job.handle, 'function')
+  return await (job.handle as () => Promise<T>).call(job)
+}
+
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
 assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
@@ -59,9 +64,9 @@ assert.deepEqual([summary.sensorsOnline, summary.sensorsTotal], [1, 3], 'a senso
 // expiring in five days, the offline lane camera and the flat gate battery (all
 // critical), and next door a permit with twenty days left; and no holding can
 // be scored, so none is reported degraded.
-const expiries = await CheckSecurityExpiries.handle() as { totalWarnings: number, criticalCount: number, holdingsAudited: number }
+const expiries = await run<{ totalWarnings: number, criticalCount: number, holdingsAudited: number }>(CheckSecurityExpiries)
 assert.deepEqual(expiries, { totalWarnings: 4, criticalCount: 3, holdingsAudited: 2 })
-const drill = await RunSecurityReadinessDrill.handle() as { readyCount: number, degradedCount: number, unmeasuredCount: number }
+const drill = await run<{ readyCount: number, degradedCount: number, unmeasuredCount: number }>(RunSecurityReadinessDrill)
 assert.deepEqual(drill, { readyCount: 0, degradedCount: 0, unmeasuredCount: 2 })
 
 console.log(JSON.stringify({ oracle: 'security-postures', holdings: postures.size, expiries: expiries.totalWarnings }))
