@@ -48,7 +48,7 @@ export function evaluateDecarbonizationScope3(input: DecarbonizationScope3Input)
     input.purchasedFeedScope3TonnesCo2e,
   ].every(v => typeof v === 'number' && Number.isFinite(v) && v >= 0)
 
-  if (!validCommodity || !numericsOk || input.annualOutputTonnes <= 0) {
+  if (!validCommodity || !numericsOk || input.annualOutputTonnes <= 0 || input.hvo100SharePct > 100) {
     return {
       scope1TonnesCo2e: 0,
       scope2TonnesCo2e: 0,
@@ -61,7 +61,7 @@ export function evaluateDecarbonizationScope3(input: DecarbonizationScope3Input)
       benchmarkCeilingKgPerTonne,
     }
   }
-  const hvoShare = Math.max(0, Math.min(100, input.hvo100SharePct)) / 100
+  const hvoShare = input.hvo100SharePct / 100
   const fossilDieselL = input.dieselLitersPerYear * (1 - hvoShare)
   const hvoL = input.dieselLitersPerYear * hvoShare
   // Standard diesel 2.68 kg CO2e/L; HVO100 ~0.32 kg CO2e/L (~88% reduction)
@@ -80,7 +80,8 @@ export function evaluateDecarbonizationScope3(input: DecarbonizationScope3Input)
   const scope3TonnesCo2e = Number((fertMfgT + Math.max(0, input.purchasedFeedScope3TonnesCo2e)).toFixed(2))
 
   const totalTonnesCo2e = Number((scope1TonnesCo2e + scope2TonnesCo2e + scope3TonnesCo2e).toFixed(2))
-  const outputT = Math.max(0.1, input.annualOutputTonnes)
+  // The intensity and any bonus are per tonne actually produced.
+  const outputT = input.annualOutputTonnes
   const carbonIntensityKgCo2ePerTonne = Number(((totalTonnesCo2e * 1000) / outputT).toFixed(1))
   const eligibleForLowCarbonBonus = carbonIntensityKgCo2ePerTonne <= benchmarkCeilingKgPerTonne
   const estimatedProcessorBonusEur = eligibleForLowCarbonBonus

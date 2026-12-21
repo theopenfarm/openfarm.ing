@@ -37,7 +37,7 @@ export function evaluateSugarBeetClamp(input: SugarBeetClampInput): SugarBeetCla
 
   if (
     !Number.isFinite(gross) || gross < 0
-    || !Number.isFinite(rawTare) || rawTare < 0
+    || !Number.isFinite(rawTare) || rawTare < 0 || rawTare >= 100
     || !Number.isFinite(rawSugar) || rawSugar < 0 || rawSugar > 30
     || !Number.isFinite(coreTemp) || !Number.isFinite(minAir)
     || !Number.isFinite(days) || days < 0
@@ -55,7 +55,7 @@ export function evaluateSugarBeetClamp(input: SugarBeetClampInput): SugarBeetCla
     }
   }
 
-  const tare = Math.max(0, Math.min(35, rawTare))
+  const tare = rawTare
   const cleanBeetTonnes = Number((gross * (1 - tare / 100)).toFixed(1))
 
   // Respiration sucrose loss climbs sharply above 8 C (~0.012% abs sugar/day at 5 C, ~0.035%/day at 12 C)
@@ -80,8 +80,7 @@ export function evaluateSugarBeetClamp(input: SugarBeetClampInput): SugarBeetCla
     alerts.push(`Cercospora beticola incidence (${cerc}%) >= 5% threshold: trigger curative fungicide check.`)
   }
 
-  const truckCap = Math.max(15, rawTruck)
-  const requiredTruckloads = Math.ceil(gross / truckCap)
+  const requiredTruckloads = Math.ceil(gross / rawTruck)
 
   return {
     cleanBeetTonnes,

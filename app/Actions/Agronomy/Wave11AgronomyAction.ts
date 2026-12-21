@@ -7,6 +7,7 @@ import { evaluateGreenhouseClimate } from '../../Support/agronomy/greenhouse-vpd
 import { buildHofladenLmivLabel, buildLotRecallManifest } from '../../Support/agronomy/hofladen-recall'
 import { evaluateOrganicCertificationAudit } from '../../Support/agronomy/organic-audit'
 import { evaluateParametricInsurance } from '../../Support/agronomy/parametric-insurance'
+import { parseStrictFiniteNumber } from '../../Support/validation-guards'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -142,14 +143,22 @@ export const ParametricInsuranceAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-parametric-insurance', 60).per('minute')
     const body = getBody(request)
+    // A trigger certificate is only ever written for the policy and weather it is given.
+    const fields = ['policyNumber', 'insuredHectares', 'sumInsuredEurPerHa', 'seasonalRainMm', 'baseline30YrRainMm', 'floweringHeatDaysAbove32C']
+    const missing = fields.filter(key => body[key] === undefined || body[key] === null || String(body[key]).trim() === '')
+    if (missing.length > 0)
+      return Response.json({ ok: false, error: `Required: ${missing.join(', ')}.` }, { status: 422 })
+    const number = (key: string): number => parseStrictFiniteNumber(body[key]) ?? Number.NaN
     const data = evaluateParametricInsurance({
-      policyNumber: String(body.policyNumber ?? 'WIX-2026-001'),
-      insuredHectares: Number(body.insuredHectares ?? 120),
-      sumInsuredEurPerHa: Number(body.sumInsuredEurPerHa ?? 900),
-      seasonalRainMm: Number(body.seasonalRainMm ?? 130),
-      baseline30YrRainMm: Number(body.baseline30YrRainMm ?? 240),
-      floweringHeatDaysAbove32C: Number(body.floweringHeatDaysAbove32C ?? 4),
+      policyNumber: String(body.policyNumber),
+      insuredHectares: number('insuredHectares'),
+      sumInsuredEurPerHa: number('sumInsuredEurPerHa'),
+      seasonalRainMm: number('seasonalRainMm'),
+      baseline30YrRainMm: number('baseline30YrRainMm'),
+      floweringHeatDaysAbove32C: number('floweringHeatDaysAbove32C'),
     })
+    if (!data.valid)
+      return Response.json({ ok: false, error: data.summary }, { status: 422 })
     return Response.json({ ok: true, data })
   },
 })

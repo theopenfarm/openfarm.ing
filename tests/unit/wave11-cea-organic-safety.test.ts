@@ -146,6 +146,17 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
     expect(ins.droughtTriggered).toBe(true)
     expect(ins.heatwaveTriggered).toBe(true)
     expect(ins.estimatedPayoutEur).toBeGreaterThan(20_000)
+    // Half a hectare is paid as half a hectare, not rounded up to one.
+    const half = evaluateParametricInsurance({ policyNumber: 'WIX-99', insuredHectares: 0.5, sumInsuredEurPerHa: 120, seasonalRainMm: 110, baseline30YrRainMm: 220, floweringHeatDaysAbove32C: 0 })
+    expect(half.valid).toBe(true)
+    expect(half.payoutRatePct).toBe(30)
+    expect(half.estimatedPayoutEur).toBe(18)
+    // No policy number, or a fractional count of heat days: nothing is certified.
+    for (const bad of [{ policyNumber: '' }, { floweringHeatDaysAbove32C: 6.5 }]) {
+      const refused = evaluateParametricInsurance({ policyNumber: 'WIX-99', insuredHectares: 1, sumInsuredEurPerHa: 800, seasonalRainMm: 110, baseline30YrRainMm: 220, floweringHeatDaysAbove32C: 8, ...bad })
+      expect(refused.valid).toBe(false)
+      expect(refused.triggerCertificateSha256).toBe('')
+    }
 
     const power = evaluateObstacleClearance({
       assetKind: 'sprayer_boom',
@@ -187,7 +198,9 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
     expect((await HofladenRecallAction.handle(makeMockRequest({ jsonBody: { mode: 'label', lotCode: 'L1' } }))).status).toBe(200)
     expect((await HofladenRecallAction.handle(makeMockRequest({ jsonBody: { mode: 'recall', lotCode: 'L1', orders: [] } }))).status).toBe(200)
     expect((await DrainageNitrateAction.handle(makeMockRequest({ jsonBody: { drainageNitrateMgPerL: 28 } }))).status).toBe(200)
-    expect((await ParametricInsuranceAction.handle(makeMockRequest({ jsonBody: { seasonalRainMm: 100, baseline30YrRainMm: 240 } }))).status).toBe(200)
+    // No certificate for a policy that was not sent.
+    expect((await ParametricInsuranceAction.handle(makeMockRequest({ jsonBody: { seasonalRainMm: 100, baseline30YrRainMm: 240 } }))).status).toBe(422)
+    expect((await ParametricInsuranceAction.handle(makeMockRequest({ jsonBody: { policyNumber: 'WIX-99', insuredHectares: 12, sumInsuredEurPerHa: 900, seasonalRainMm: 100, baseline30YrRainMm: 240, floweringHeatDaysAbove32C: 2 } }))).status).toBe(200)
     expect((await FeedRationAction.handle(makeMockRequest({ jsonBody: { cowCount: 70 } }))).status).toBe(200)
     expect((await ObstacleClearanceAction.handle(makeMockRequest({ jsonBody: { lineVoltageKv: 20, lineHeightM: 12, operatingHeightM: 4, horizontalDistanceToLineM: 10 } }))).status).toBe(200)
 

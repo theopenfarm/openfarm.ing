@@ -29,6 +29,7 @@ export function evaluateLandValuation(input: LandValuationInput): LandValuationE
   const rawMargin = Number(input.expectedNetContributionMarginEurPerHa)
   const rawRent = Number(input.askingRentEurPerHa)
 
+  // The parcel is valued as described; a figure out of range is refused, not raised to a plausible one.
   if (
     !Number.isFinite(rawHa) || rawHa <= 0
     || !Number.isFinite(rawBp) || rawBp < 1 || rawBp > 100
@@ -47,14 +48,14 @@ export function evaluateLandValuation(input: LandValuationInput): LandValuationE
     }
   }
 
-  const bp = Math.max(10, Math.min(100, rawBp))
+  const bp = rawBp
   // Base land value scaled from regional Bodenrichtwert (EUR/m^2 * 10,000 = EUR/ha) adjusted for soil quality relative to 55 BP
-  const baseHa = Math.max(0.5, rawBrw) * 10_000
+  const baseHa = rawBrw * 10_000
   const qualityFactor = 0.65 + (bp / 55) * 0.35
   const irrigationPremium = input.hasIrrigationRight ? 1.15 : 1.0
   const energyPremium = input.hasAgriPvOrWindPotential ? 1.12 : 1.0
   const estimatedValueEurPerHa = Math.round(baseHa * qualityFactor * irrigationPremium * energyPremium)
-  const totalParcelValueEur = Math.round(estimatedValueEurPerHa * Math.max(0.1, rawHa))
+  const totalParcelValueEur = Math.round(estimatedValueEurPerHa * rawHa)
 
   // German agricultural economics guideline: sustainable Pachtobergrenze <= 45% of net contribution margin
   const sustainableRentCeilingEurPerHa = Math.round(Math.max(0, rawMargin) * 0.45)

@@ -14,6 +14,8 @@ export interface ParametricPolicyInput {
 }
 
 export interface ParametricPayoutVerdict {
+  /** False when the figures were refused; nothing is certified then. */
+  valid: boolean
   policyNumber: string
   rainfallDeficitPct: number
   droughtTriggered: boolean
@@ -30,16 +32,16 @@ export function evaluateParametricInsurance(input: ParametricPolicyInput): Param
   const rawBaseRain = Number(input.baseline30YrRainMm)
   const rawActualRain = Number(input.seasonalRainMm)
   const rawHeatDays = Number(input.floweringHeatDaysAbove32C)
-  const safePolicy = typeof input.policyNumber === 'string' && input.policyNumber.trim()
-    ? input.policyNumber.trim().slice(0, 64)
-    : 'POLICY'
+  const safePolicy = typeof input.policyNumber === 'string' ? input.policyNumber.trim().slice(0, 64) : ''
 
+  // Every figure is certified as given: a bad one is refused, never rounded up to a plausible one.
   if (
-    !Number.isFinite(rawHa) || rawHa <= 0
+    !safePolicy
+    || !Number.isFinite(rawHa) || rawHa <= 0
     || !Number.isFinite(rawSumHa) || rawSumHa <= 0
     || !Number.isFinite(rawBaseRain) || rawBaseRain <= 0
     || !Number.isFinite(rawActualRain) || rawActualRain < 0
-    || !Number.isFinite(rawHeatDays) || rawHeatDays < 0
+    || !Number.isInteger(rawHeatDays) || rawHeatDays < 0
   ) {
     const body = {
       policyNumber: safePolicy,
@@ -48,16 +50,16 @@ export function evaluateParametricInsurance(input: ParametricPolicyInput): Param
       heatwaveTriggered: false,
       payoutRatePct: 0,
       estimatedPayoutEur: 0,
-      summary: 'Invalid parametric weather or policy telemetry: verify station rainfall/heat-day series before certifying trigger.',
+      summary: 'Invalid policy or weather figures: a policy number, positive hectares, sum insured and baseline rain, non-negative rain and a whole number of heat days are required before a trigger is certified.',
     }
-    return { ...body, triggerCertificateSha256: createHash('sha256').update(JSON.stringify(body)).digest('hex') }
+    return { valid: false, ...body, triggerCertificateSha256: '' }
   }
 
-  const ha = Math.max(1, rawHa)
-  const sumHa = Math.max(100, rawSumHa)
-  const baseRain = Math.max(10, rawBaseRain)
-  const actualRain = Math.max(0, rawActualRain)
-  const heatDays = Math.max(0, Math.floor(rawHeatDays))
+  const ha = rawHa
+  const sumHa = rawSumHa
+  const baseRain = rawBaseRain
+  const actualRain = rawActualRain
+  const heatDays = rawHeatDays
 
   const rainfallDeficitPct = Number(Math.max(0, ((baseRain - actualRain) / baseRain) * 100).toFixed(1))
   const droughtTriggered = rainfallDeficitPct >= 35
@@ -84,5 +86,5 @@ export function evaluateParametricInsurance(input: ParametricPolicyInput): Param
     estimatedPayoutEur,
     summary,
   }
-  return { ...body, triggerCertificateSha256: createHash('sha256').update(JSON.stringify(body)).digest('hex') }
+  return { valid: true, ...body, triggerCertificateSha256: createHash('sha256').update(JSON.stringify(body)).digest('hex') }
 }

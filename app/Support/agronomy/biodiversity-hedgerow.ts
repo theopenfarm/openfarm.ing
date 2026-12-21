@@ -23,7 +23,7 @@ const VALID_SCOPES = new Set(['light_form_trim', 'heavy_coppice_or_removal'])
 
 export function evaluateBiodiversityHedgerow(input: BiodiversityHedgerowInput): BiodiversityHedgerowEvaluation {
   const advisories: string[] = []
-  const validMonth = Number.isFinite(input.plannedPruningMonth) && input.plannedPruningMonth >= 1 && input.plannedPruningMonth <= 12
+  const validMonth = Number.isInteger(input.plannedPruningMonth) && input.plannedPruningMonth >= 1 && input.plannedPruningMonth <= 12
   const validScope = VALID_SCOPES.has(input.pruningScope)
   const validArea = Number.isFinite(input.arableHectares) && input.arableHectares > 0
     && Number.isFinite(input.nonProductiveFlowerStripAndHedgeHa) && input.nonProductiveFlowerStripAndHedgeHa >= 0
@@ -39,7 +39,7 @@ export function evaluateBiodiversityHedgerow(input: BiodiversityHedgerowInput): 
     }
   }
 
-  const month = Math.round(input.plannedPruningMonth)
+  const month = input.plannedPruningMonth
   // German BNatSchG §39(5): heavy cutting/removal of hedges/bushes/reeds banned 1 March through 30 September (months 3..9)
   const inBanWindow = month >= 3 && month <= 9
   const bnatschg39PruningPermitted = !(inBanWindow && input.pruningScope === 'heavy_coppice_or_removal')
@@ -47,7 +47,7 @@ export function evaluateBiodiversityHedgerow(input: BiodiversityHedgerowInput): 
     advisories.push(`BNatSchG §39 statutory bird-nesting ban active (1 Mar - 30 Sep, month ${month}): defer heavy hedge/Knick cutting until October.`)
   }
 
-  const nonProductiveSharePct = Number(((input.nonProductiveFlowerStripAndHedgeHa / Math.max(0.5, input.arableHectares)) * 100).toFixed(2))
+  const nonProductiveSharePct = Number(((input.nonProductiveFlowerStripAndHedgeHa / input.arableHectares) * 100).toFixed(2))
   // Farms with >= 1% non-productive area qualify for CAP ÖR 1a (paid up to the 8% cap; > 8% does NOT disqualify the farm!)
   const capOz1aEligible = nonProductiveSharePct >= 1.0
   if (nonProductiveSharePct < 4.0) {
