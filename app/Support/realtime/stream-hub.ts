@@ -33,6 +33,8 @@ interface Subscriber {
 
 const MAX_BUFFER_PER_FARM = 50
 const MAX_SUBSCRIBERS_PER_FARM = 25
+/** Streams one account (or one API key) may hold open on one holding: a few tabs and devices. */
+const MAX_SUBSCRIBERS_PER_PRINCIPAL = 5
 const HEARTBEAT_MS = 25_000
 const DEFAULT_MAX_STREAM_DURATION_MS = 15 * 60_000
 const SSE_RING_NS = 'holding_sse_ring'
@@ -44,6 +46,35 @@ const subscribers = new Map<number, Set<Subscriber>>()
 
 function readPersistedBuffer(farmId: number): HoldingStreamEvent[] {
   return opsKvGet<HoldingStreamEvent[]>(SSE_RING_NS, String(farmId)) ?? []
+}
+
+/** An event's place in its holding's sequence; ids are `<ms>-<seq>`. Unknown ids sort first. */
+function sequenceOf(id: string | undefined): number {
+  const seq = Number(String(id ?? '').split('-').pop())
+  return Number.isSafeInteger(seq) && seq > 0 ? seq : 0
+}
+
+/**
+ * Send a subscriber every buffered event after the last one it got, in
+ * sequence order. Events from every worker go through the same ring, so one
+ * published here cannot overtake an earlier one published elsewhere.
+ */
+function deliverPending(sub: Subscriber, buffer: readonly HoldingStreamEvent[]): void {
+  const after = sequenceOf(sub.lastDeliveredId)
+  for (const event of buffer) {
+    if (sequenceOf(event.id) <= after)
+      continue
+    sub.send(formatHoldingSseFrame(event))
+    sub.lastDeliveredId = event.id
+  }
+}
+
+function principalOf(options: { userId?: number, apiKeyId?: string }): string | null {
+  if (options.apiKeyId)
+    return `key:${options.apiKeyId}`
+  if (options.userId !== undefined)
+    return `user:${options.userId}`
+  return null
 }
 
 export function formatHoldingSseFrame(message: HoldingStreamEvent): string {
@@ -79,13 +110,12 @@ export function publishHoldingEvent(
     return nextEntry
   })
 
-  const frame = formatHoldingSseFrame(entry)
   const subs = subscribers.get(farmId)
-  if (subs) {
+  if (subs?.size) {
+    const buffer = readPersistedBuffer(farmId)
     for (const sub of [...subs]) {
       try {
-        sub.send(frame)
-        sub.lastDeliveredId = entry.id
+        deliverPending(sub, buffer)
       }
       catch {
         sub.close()
@@ -99,8 +129,8 @@ export function recentHoldingEvents(farmId: number, afterEventId?: string | null
   const list = readPersistedBuffer(farmId)
   if (!afterEventId)
     return [...list]
-  const idx = list.findIndex(item => item.id === afterEventId)
-  return idx === -1 ? [...list] : list.slice(idx + 1)
+  const after = sequenceOf(afterEventId)
+  return list.filter(item => sequenceOf(item.id) > after)
 }
 
 export function clearHoldingEvents(farmId: number): void {
@@ -171,6 +201,14 @@ export function createHoldingSseResponse(
   if (current && current.size >= MAX_SUBSCRIBERS_PER_FARM) {
     return Response.json(
       { ok: false, error: 'too_many_streams', message: 'Maximum concurrent live streams reached for this holding.' },
+      { status: 429, headers: { 'Cache-Control': 'private, no-store' } },
+    )
+  }
+  // One account cannot take every slot of a holding its team shares.
+  const principal = principalOf(options)
+  if (current && principal !== null && [...current].filter(other => principalOf(other) === principal).length >= MAX_SUBSCRIBERS_PER_PRINCIPAL) {
+    return Response.json(
+      { ok: false, error: 'too_many_streams_for_account', message: `At most ${MAX_SUBSCRIBERS_PER_PRINCIPAL} live streams per account on one holding. Close another tab or device.` },
       { status: 429, headers: { 'Cache-Control': 'private, no-store' } },
     )
   }
@@ -285,15 +323,7 @@ export function createHoldingSseResponse(
         if (!sub || closed)
           return
         try {
-          const missed = sub.lastDeliveredId
-            ? recentHoldingEvents(farmId, sub.lastDeliveredId)
-            : readPersistedBuffer(farmId)
-          for (const ev of missed) {
-            if (ev.id === sub.lastDeliveredId)
-              continue
-            send(formatHoldingSseFrame(ev))
-            sub.lastDeliveredId = ev.id
-          }
+          deliverPending(sub, readPersistedBuffer(farmId))
         }
         catch {
           close()

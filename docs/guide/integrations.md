@@ -16,7 +16,7 @@ Authenticated holding owners can subscribe to a zero-dependency Server-Sent Even
 
 - Supports `Last-Event-ID` reconnect replay from a bounded 50-event per-holding ring buffer.
 - Emits 25-second `: keep-alive` comments for rural LTE NAT traversal.
-- Enforces a cap of 25 concurrent streams per holding (`HTTP 429` if exceeded).
+- Enforces a cap of 25 concurrent streams per holding, and 5 per account or API key on one holding (`HTTP 429` if exceeded).
 
 ## Signed outbound webhooks (`/dashboard/integrations`)
 
