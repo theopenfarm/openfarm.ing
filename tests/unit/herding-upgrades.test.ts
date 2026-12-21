@@ -346,7 +346,7 @@ describe('Round 3 Waves 1-5: wildlife scenario, terrain profile, localized secur
     expect(secDe.scenario.name).toContain('Dieseldiebstahl')
     expect(secNl.scenario.name).toContain('dieseldiefstal')
     expect(secDe.displayThreat).toBe('Dieseldiebstahl')
-    expect(secDe.displayPlatform).toBe('Drohne + OFR-1 Rover')
+    expect(secDe.displayPlatform).toBe('Drohne und OFR-1-Rover')
     expect(secDe.mapSvg).toContain('Öffentliche Straße (maskiert)')
     expect(secNl.displayThreat).toBe('Dieseldiefstal')
     expect(secNl.mapSvg).toContain('Openbare weg (gemaskeerd)')
