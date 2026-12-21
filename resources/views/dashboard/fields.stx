@@ -21,7 +21,7 @@ const farmer = await session.currentUser()
 const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 const applications = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/applications.ts'))
 const choices = farm?.accessVia === 'owner' ? await applications.prescriptionChoices(farm.id).catch(() => null) : {}
-const parcels = farm ? await board.fieldsFor(farm.id, farm.allowedFieldIds) : []
+const parcels = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
 const fields = parcels.map(field => ({ ...field, prescriptions: choices?.[field.id] ?? [] }))
 const totalFieldHa = fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0) || 45
 const ctfSnap = ctfMod.evaluateCtfTramline({

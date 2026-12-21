@@ -19,7 +19,8 @@ const flUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.
 const requestedFarmId = board.requestedFarmIdFromUrl(flUrl)
 const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 
-const fields = farm ? await board.fieldsFor(farm.id) : []
+const fields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
+const flightFieldIds = board.scopedFieldIds(farm, 'flights:read')
 const capabilities = catalog.capabilityOptions()
 
 // Scheduled first: what is coming is the part a farmer can still change.
@@ -30,15 +31,15 @@ const beforeId = board.beforeIdFromUrl(flUrl)
 // A flight keeps the capability it was booked for; one the catalog has since
 // retired has no name to show, so it says so rather than printing a key.
 const purposeName = (slug: string) => copy.features?.[slug]?.name ? `{t:features.${slug}.name}` : '{t:flights.retiredCapability}'
-const upcoming = (farm ? await board.flightsFor(farm.id, undefined, farm.allowedFieldIds, { status: 'scheduled' }) : [])
+const upcoming = (farm ? await board.flightsFor(farm.id, undefined, flightFieldIds, { status: 'scheduled' }) : [])
   .map(flight => ({ ...flight, purposeName: purposeName(flight.purpose) }))
-const flownPage = farm ? await board.flightsFor(farm.id, FLOWN_PAGE + 1, farm.allowedFieldIds, { status: 'flown', beforeId }) : []
+const flownPage = farm ? await board.flightsFor(farm.id, FLOWN_PAGE + 1, flightFieldIds, { status: 'flown', beforeId }) : []
 const flown = flownPage.slice(0, FLOWN_PAGE).map(flight => ({
   ...flight,
   purposeName: purposeName(flight.purpose),
   detectionsText: strings.countText(flight.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther),
 }))
-const totals = farm ? await board.flightTotals(farm.id, farm.allowedFieldIds) : { scheduled: 0, flown: 0, completed: 0, completedHectares: 0, flownHectares: 0, flownDetections: 0 }
+const totals = farm ? await board.flightTotals(farm.id, flightFieldIds) : { scheduled: 0, flown: 0, completed: 0, completedHectares: 0, flownHectares: 0, flownDetections: 0 }
 const olderFlightsHref = farm && flownPage.length > FLOWN_PAGE ? `/dashboard/flights?farm=${farm.id}&before=${flown[flown.length - 1]!.id}` : ''
 const newestFlightsHref = farm && beforeId !== undefined ? `/dashboard/flights?farm=${farm.id}` : ''
 const totalFlownHectares = Math.round(totals.flownHectares * 10) / 10

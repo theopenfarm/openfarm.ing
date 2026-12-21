@@ -28,14 +28,15 @@ const activeSprayLocks = farm
 // queue by newer ones; the counts cover every detection, not the page.
 const OPEN_PAGE = 250
 const RESOLVED_PAGE = 100
-const totals = farm ? await board.detectionTotals(farm.id, farm.allowedFieldIds) : { open: 0, resolved: 0, highOpen: 0 }
+const detectionFieldIds = board.scopedFieldIds(farm, 'detections:read')
+const totals = farm ? await board.detectionTotals(farm.id, detectionFieldIds) : { open: 0, resolved: 0, highOpen: 0 }
 // A page past the end (the queue shrank since the link was made) shows the last one.
 const lastOpenPage = Math.max(1, Math.ceil(totals.open / OPEN_PAGE))
 const openPageNumber = Math.min(board.pageFromUrl(detUrl, 'open_page'), lastOpenPage)
 const resolvedBefore = board.beforeIdFromUrl(detUrl, 'resolved_before')
-const openRows = farm ? await board.detectionsFor(farm.id, OPEN_PAGE + 1, farm.allowedFieldIds, { state: 'open', worstFirst: true, offset: (openPageNumber - 1) * OPEN_PAGE }) : []
+const openRows = farm ? await board.detectionsFor(farm.id, OPEN_PAGE + 1, detectionFieldIds, { state: 'open', worstFirst: true, offset: (openPageNumber - 1) * OPEN_PAGE }) : []
 const open = openRows.slice(0, OPEN_PAGE)
-const resolvedRows = farm ? await board.detectionsFor(farm.id, RESOLVED_PAGE + 1, farm.allowedFieldIds, { state: 'resolved', beforeId: resolvedBefore }) : []
+const resolvedRows = farm ? await board.detectionsFor(farm.id, RESOLVED_PAGE + 1, detectionFieldIds, { state: 'resolved', beforeId: resolvedBefore }) : []
 const resolved = resolvedRows.slice(0, RESOLVED_PAGE)
 const openIdsCsv = open.slice(0, 100).map(d => d.id).join(',')
 const highSeverityOpen = totals.highOpen

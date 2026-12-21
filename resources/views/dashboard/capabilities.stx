@@ -27,7 +27,7 @@ const requestedCount = groups.reduce((acc, g) => acc + g.capabilities.filter(c =
 const pausedCount = groups.reduce((acc, g) => acc + g.capabilities.filter(c => c.status === 'paused').length, 0)
 const completedCapabilityFlights = groups.reduce((acc, g) => acc + g.capabilities.reduce((s, c) => s + Number(c.flights || 0), 0), 0)
 
-const fields = farm ? await board.fieldsFor(farm.id) : []
+const fields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
 const capOk = capUrl.includes('ok=active')
   ? '{t:capabilities.okActive}'
   : capUrl.includes('ok=requested')

@@ -40,13 +40,17 @@ export function periodFor(now: Date) {
   return { from: new Date(Date.UTC(now.getUTCFullYear(), 0, 1)).toISOString(), until: now.toISOString() }
 }
 
-export async function holdingReport(farmId: number, farmName: string, now = new Date(), scope?: number[], from = periodFor(now).from) {
+/**
+ * `scope` limits the report to a team member's fields: undefined or null for
+ * the whole holding, an empty list for no field at all.
+ */
+export async function holdingReport(farmId: number, farmName: string, now = new Date(), scope?: number[] | null, from = periodFor(now).from) {
   const until = now.toISOString()
   return db.transaction(async () => {
     const { journal, passes } = await applicationHistory(farmId, farmName, from, until, now)
     const rows = await db.selectFrom('fields').select(['id', 'hectares']).where('farm_id', '=', farmId)
       .where('deleted_at', 'is', null).where('status', '=', 'active').execute()
-    const allowed = (id: number) => !scope?.length || scope.includes(id)
+    const allowed = (id: number) => !scope || scope.includes(id)
     const areas = new Map<number, number>()
     for (const r of rows) {
       if (allowed(Number(r.id)))
@@ -81,7 +85,7 @@ export async function holdingReport(farmId: number, farmName: string, now = new 
     const scoutedHectares = [...surveyed.values()].reduce((a, b) => a + b, 0)
     const ledger = computeSustainabilityLedger({ farmName, totalHectares, scoutedHectares, treatedHectares: sprays.unique ?? sprays.applied,
       detectionsTotal, detectionsTreated, uncertainOverlap: sprays.unique === null })
-    return { ledger, journal: scope?.length ? null : journal, nutrient: { from, until, ...nutrientTotals(scoped) },
+    return { ledger, journal: scope ? null : journal, nutrient: { from, until, ...nutrientTotals(scoped) },
       activity: { from, until, flightsCompleted, openDetections, detectionsTotal, detectionsTreated, scoutedHectares, scoutingBasis: 'largest confirmed survey per field', sprayPassHectares: sprays.applied, uniqueSprayedHectares: sprays.unique } }
   })
 }

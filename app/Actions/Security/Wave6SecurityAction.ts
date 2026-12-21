@@ -2,9 +2,8 @@ import { Action } from '@stacksjs/actions'
 import { env } from '@stacksjs/env'
 import { rateLimit } from '@stacksjs/router'
 import HerdMove from '../../Models/HerdMove'
-import Mission from '../../Models/Mission'
 import { holdingReport } from '../../Support/agronomy/holding-report'
-import { accessibleFarmsFor, detectionsFor, farmFor, farmIdsFor, fieldsFor, hasHoldingScopePermission } from '../../Support/dashboard'
+import { accessibleFarmsFor, allowedFieldIdsForScope, detectionTotals, farmFor, farmIdsFor, fieldScope, fieldsFor, flightTotals, hasHoldingScopePermission } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -237,43 +236,20 @@ export const PortfolioSummaryAction = new Action({
       const canViewFmis = hasHoldingScopePermission(h, 'fmis:read')
       const canViewFleet = hasHoldingScopePermission(h, 'fleet:read')
       const canViewSecurity = hasHoldingScopePermission(h, 'security:read')
-      const allowedFieldSet = Array.isArray(h.allowedFieldIds) && h.allowedFieldIds.length > 0
-        ? new Set(h.allowedFieldIds)
-        : null
-
-      const [rawFields, rawDetections, sec] = await Promise.all([
-        canViewFmis ? fieldsFor(h.id) : Promise.resolve([]),
-        canViewFmis ? detectionsFor(h.id) : Promise.resolve([]),
+      // Each figure is scoped by the permission it needs: an empty list means
+      // no field at all, and null the whole holding.
+      const fieldIds = fieldScope(allowedFieldIdsForScope(h, 'fields:read'))
+      const detectionIds = fieldScope(allowedFieldIdsForScope(h, 'detections:read'))
+      const flightIds = fieldScope(allowedFieldIdsForScope(h, 'flights:read'))
+      const [fields, detectionCounts, flightCounts, sec] = await Promise.all([
+        canViewFmis ? fieldsFor(h.id, fieldIds) : Promise.resolve([]),
+        canViewFmis ? detectionTotals(h.id, detectionIds) : Promise.resolve(null),
+        canViewFleet ? flightTotals(h.id, flightIds) : Promise.resolve(null),
         canViewSecurity ? securityOverviewFor(h.id) : Promise.resolve(null),
       ])
-      const fields = allowedFieldSet
-        ? rawFields.filter((f) => {
-            const fid = Number((f as unknown as { id?: number }).id)
-            return Number.isSafeInteger(fid) && allowedFieldSet.has(fid)
-          })
-        : rawFields
-      const allowedFieldNames = allowedFieldSet ? new Set(fields.map(f => f.name)) : null
-      const detections = allowedFieldSet
-        ? rawDetections.filter((d) => {
-            const dfid = Number((d as unknown as { field_id?: number, fieldId?: number }).field_id ?? (d as unknown as { fieldId?: number }).fieldId)
-            if (Number.isSafeInteger(dfid) && dfid > 0)
-              return allowedFieldSet.has(dfid)
-            return allowedFieldNames !== null && allowedFieldNames.has(d.field)
-          })
-        : rawDetections
-      const openDetections = canViewFmis ? detections.filter(d => d.status === 'open').length : null
-      let scheduledFlights: number | null = canViewFleet ? 0 : null
-      if (canViewFleet) {
-        try {
-          const ms = await Mission.where('farm_id', h.id).where('status', 'scheduled').get() as any[]
-          const scopedMs = allowedFieldSet
-            ? ms.filter(m => allowedFieldSet.has(Number(m.field_id)))
-            : ms
-          scheduledFlights = scopedMs.length
-        }
-        catch {}
-      }
-      const scopedHectares = allowedFieldSet
+      const openDetections = detectionCounts ? detectionCounts.open : null
+      const scheduledFlights = flightCounts ? flightCounts.scheduled : null
+      const scopedHectares = fieldIds
         ? fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0)
         : (canViewFmis ? (h.hectares || fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0)) : 0)
       return {

@@ -72,9 +72,13 @@ export interface DetectionListOptions {
   offset?: number
 }
 
-/** A team member's field scope, or null for the whole holding. */
-function fieldScope(allowedFieldIds?: number[] | null): number[] | null {
-  return Array.isArray(allowedFieldIds) && allowedFieldIds.length > 0
+/**
+ * A team member's field scope: null for the whole holding, otherwise the
+ * fields they may see. An empty list means no field at all, never "every
+ * field": a grant without `fields:read` must not widen to the holding.
+ */
+export function fieldScope(allowedFieldIds?: number[] | null): number[] | null {
+  return Array.isArray(allowedFieldIds)
     ? allowedFieldIds.filter(id => Number.isSafeInteger(id) && id > 0)
     : null
 }
@@ -248,6 +252,17 @@ export function allowedFieldIdsForScope(
 }
 
 /**
+ * The fields a viewer may see under `requiredScope`, ready for the list
+ * queries: null for the whole holding, an empty list for none.
+ */
+export function scopedFieldIds(
+  holding: Pick<AccessibleHolding, 'accessVia' | 'role' | 'allowedFieldIds' | 'grants'> | null | undefined,
+  requiredScope: string,
+): number[] | null {
+  return holding ? fieldScope(allowedFieldIdsForScope(holding, requiredScope)) : []
+}
+
+/**
  * Evaluates holding permissions per individual grant so combining a farm-wide
  * low-privilege grant (`contractor`) with a single-field high-privilege grant
  * (`co_manager` on field 5) can never escalate to farm-wide `co_manager`.
@@ -392,9 +407,9 @@ export async function fieldsFor(
   farmId: number,
   allowedFieldIds?: number[] | null,
 ): Promise<{ id: number, name: string, crop: string, hectares: number, status: FieldStatus }[]> {
-  const scopeIds = Array.isArray(allowedFieldIds) && allowedFieldIds.length > 0
-    ? allowedFieldIds.filter(id => Number.isSafeInteger(id) && id > 0)
-    : null
+  const scopeIds = fieldScope(allowedFieldIds)
+  if (scopeIds?.length === 0)
+    return []
   const rows = await safely(
     () => (scopeIds
       ? Field.where('farm_id', farmId).whereIn('id', scopeIds).orderBy('name').orderBy('id').get()
@@ -432,6 +447,8 @@ export async function flightsFor(
   options: FlightListOptions = {},
 ): Promise<DashboardFlightRow[]> {
   const scopeIds = fieldScope(allowedFieldIds)
+  if (scopeIds?.length === 0)
+    return []
   const rows = await safely(
     () => {
       let query = db.selectFrom('missions').selectAll().where('farm_id', '=', farmId)
@@ -498,6 +515,8 @@ export interface FlightTotals {
 
 export async function flightTotals(farmId: number, allowedFieldIds?: number[] | null): Promise<FlightTotals> {
   const scopeIds = fieldScope(allowedFieldIds)
+  if (scopeIds?.length === 0)
+    return { scheduled: 0, flown: 0, completed: 0, completedHectares: 0, flownHectares: 0, flownDetections: 0 }
   const rows = await safely(
     () => db.unsafe<Record<string, unknown>>(
       `SELECT
@@ -545,6 +564,8 @@ export interface DetectionTotals {
 
 export async function detectionTotals(farmId: number, allowedFieldIds?: number[] | null): Promise<DetectionTotals> {
   const scopeIds = fieldScope(allowedFieldIds)
+  if (scopeIds?.length === 0)
+    return { open: 0, resolved: 0, highOpen: 0 }
   const resolved = RESOLVED_DETECTION_STATES.map(() => '?').join(', ')
   const rows = await safely(
     () => db.unsafe<Record<string, unknown>>(
@@ -585,6 +606,8 @@ export async function detectionsFor(
   options: DetectionListOptions = {},
 ): Promise<DashboardDetectionRow[]> {
   const scopeIds = fieldScope(allowedFieldIds)
+  if (scopeIds?.length === 0)
+    return []
   const fields = await safely(
     () => (scopeIds
       ? Field.where('farm_id', farmId).whereIn('id', scopeIds).get()
