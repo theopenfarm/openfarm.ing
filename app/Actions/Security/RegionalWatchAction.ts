@@ -25,8 +25,10 @@ export const RegionalAdvisoryListAction = new Action({
 
   async handle(request: RequestInstance) {
     await rateLimit('regional-watch-list', 60).per('minute')
-    const lat = Number(request.get('lat') ?? request.get('latitude') ?? 48.62)
-    const lon = Number(request.get('lon') ?? request.get('longitude') ?? 12.18)
+    const latRaw = request.get('lat') ?? request.get('latitude')
+    const lonRaw = request.get('lon') ?? request.get('longitude')
+    const lat = latRaw === undefined || latRaw === null || latRaw === '' ? Number.NaN : Number(latRaw)
+    const lon = lonRaw === undefined || lonRaw === null || lonRaw === '' ? Number.NaN : Number(lonRaw)
     if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180)
       return Response.json({ ok: false, message: 'Provide valid latitude and longitude.' }, { status: 422 })
 

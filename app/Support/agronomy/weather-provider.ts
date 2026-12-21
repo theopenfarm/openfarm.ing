@@ -101,8 +101,10 @@ export async function fetchFieldWeather(
   options: { live?: boolean, fetchImpl?: typeof fetch, now?: Date } = {},
 ): Promise<FieldWeatherSnapshot> {
   const now = options.now ?? new Date()
-  const safeLat = Number.isFinite(latitude) ? Math.max(-90, Math.min(90, latitude)) : 48.62
-  const safeLon = Number.isFinite(longitude) ? Math.max(-180, Math.min(180, longitude)) : 12.18
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude))
+    throw new RangeError('Field weather needs a real latitude and longitude.')
+  const safeLat = Math.max(-90, Math.min(90, latitude))
+  const safeLon = Math.max(-180, Math.min(180, longitude))
   const lat = Math.round(safeLat * 100) / 100
   const lon = Math.round(safeLon * 100) / 100
   const key = `${options.live ? 'live' : 'offline'}:${lat},${lon}`

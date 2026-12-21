@@ -44,20 +44,22 @@ export const SwarmRouteAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('fleet-swarm-route', 60).per('minute')
     const body = getBody(request)
-    const fields = Array.isArray(body.fields) && body.fields.length > 0
-      ? body.fields.slice(0, 200)
-      : [
-          { fieldId: 1, fieldName: 'Far East', lat: 48.66, lon: 12.24, hectares: 16 },
-          { fieldId: 2, fieldName: 'Near Home', lat: 48.622, lon: 12.185, hectares: 12 },
-          { fieldId: 3, fieldName: 'Mid North', lat: 48.645, lon: 12.20, hectares: 14 },
-        ]
-    const data = planSwarmFieldRoute({
-      dockLat: Number(body.dockLat ?? 48.62),
-      dockLon: Number(body.dockLon ?? 12.18),
-      windFromDeg: body.windFromDeg !== undefined ? Number(body.windFromDeg) : 270,
-      hectaresPerBattery: body.hectaresPerBattery !== undefined ? Number(body.hectaresPerBattery) : 18,
-      fields,
-    })
+    // A route is planned for the dock and fields the caller gives, never for invented ones.
+    if (!Array.isArray(body.fields) || body.fields.length === 0 || body.dockLat === undefined || body.dockLon === undefined)
+      return Response.json({ ok: false, message: 'Provide dockLat, dockLon and at least one field with lat, lon and hectares.' }, { status: 422 })
+    let data
+    try {
+      data = planSwarmFieldRoute({
+        dockLat: Number(body.dockLat),
+        dockLon: Number(body.dockLon),
+        windFromDeg: body.windFromDeg !== undefined ? Number(body.windFromDeg) : 270,
+        hectaresPerBattery: body.hectaresPerBattery !== undefined ? Number(body.hectaresPerBattery) : 18,
+        fields: body.fields.slice(0, 200),
+      })
+    }
+    catch (error) {
+      return Response.json({ ok: false, message: error instanceof Error ? error.message : 'Invalid route request.' }, { status: 422 })
+    }
     return Response.json({ ok: true, data })
   },
 })

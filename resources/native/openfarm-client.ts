@@ -1298,8 +1298,8 @@ export async function fetchVeterinaryClearance(
 
 export async function fetchRegionalAdvisories(
   profile: FarmProfile,
-  lat = 48.62,
-  lon = 12.18,
+  lat: number,
+  lon: number,
 ): Promise<Record<string, unknown> | null> {
   const base = normalizeFarmUrl(profile.url)
   const res = await fetchWithTimeout(`${base}/api/security/regional-advisory?lat=${lat}&lon=${lon}${farmQueryAppend(profile)}`, {

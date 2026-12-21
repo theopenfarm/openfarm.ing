@@ -269,7 +269,10 @@ describe('Wave 10: ISOBUS Machinery, Swarm Routing, Firmware Attestation, Govern
       await db.unsafe('DROP TABLE temp.herds').execute()
     }
     expect((await MachineryEfficiencyAction.handle(makeMockRequest({ jsonBody: { wheelSlipPct: 12 } }))).status).toBe(200)
-    expect((await SwarmRouteAction.handle(makeMockRequest({ jsonBody: { dockLat: 48.62, dockLon: 12.18 } }))).status).toBe(200)
+    expect((await SwarmRouteAction.handle(makeMockRequest({ jsonBody: { dockLat: 48.62, dockLon: 12.18, fields: [{ fieldId: 1, fieldName: 'Near', lat: 48.622, lon: 12.182, hectares: 12 }] } }))).status).toBe(200)
+    // No fields, or no dock: no route is invented for them.
+    expect((await SwarmRouteAction.handle(makeMockRequest({ jsonBody: { dockLat: 48.62, dockLon: 12.18 } }))).status).toBe(422)
+    expect((await SwarmRouteAction.handle(makeMockRequest({ jsonBody: { fields: [{ fieldId: 1, lat: 48.622, lon: 12.182, hectares: 12 }] } }))).status).toBe(422)
     expect((await FarmGovernanceAction.handle(makeMockRequest({ jsonBody: { leases: [], harvestShifts: [] } }))).status).toBe(200)
 
     const { publicKey, privateKey } = generateKeyPairSync('ed25519')

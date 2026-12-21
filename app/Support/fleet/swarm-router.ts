@@ -61,8 +61,10 @@ export function planSwarmFieldRoute(input: {
   hectaresPerBattery?: number
   fields: FieldWaypoint[]
 }): SwarmRoutePlan {
-  const dockLat = Number.isFinite(input.dockLat) && input.dockLat >= -90 && input.dockLat <= 90 ? input.dockLat : 48.62
-  const dockLon = Number.isFinite(input.dockLon) && input.dockLon >= -180 && input.dockLon <= 180 ? input.dockLon : 12.18
+  if (!(Number.isFinite(input.dockLat) && input.dockLat >= -90 && input.dockLat <= 90 && Number.isFinite(input.dockLon) && input.dockLon >= -180 && input.dockLon <= 180))
+    throw new RangeError('Give the dock\'s latitude and longitude.')
+  const dockLat = input.dockLat
+  const dockLon = input.dockLon
   const fields = (Array.isArray(input.fields) ? input.fields : [])
     .filter(f =>
       f

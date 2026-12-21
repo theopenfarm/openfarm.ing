@@ -7,6 +7,7 @@ import {
 } from '../../app/Actions/Agronomy/Wave7AgronomyAction'
 import { FlightBlackboxIngestAction, FlightBlackboxListAction } from '../../app/Actions/Fleet/FlightBlackboxAction'
 import { HealthLiveAction, HealthReadyAction } from '../../app/Actions/Health/HealthProbesAction'
+import { WeatherWindowAction } from '../../app/Actions/Agronomy/SprayComplianceAction'
 import { RegionalAdvisoryListAction } from '../../app/Actions/Security/RegionalWatchAction'
 import { composeSecurityAlertEmail } from '../../app/Mail/SecurityAlertEmail'
 import { composeWeeklyHoldingDigest } from '../../app/Mail/WeeklyHoldingDigest'
@@ -253,6 +254,14 @@ describe('Wave 7: Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Au
     expect(listRes.status).toBe(200)
 
     expect((await RegionalAdvisoryListAction.handle(makeMockRequest({ query: { lat: 48.62, lon: 12.18 } }))).status).toBe(200)
+    // Without a position there is no neighbourhood to answer for.
+    expect((await RegionalAdvisoryListAction.handle(makeMockRequest({ query: {} }))).status).toBe(422)
+    // The spray window is judged on readings from site, or on weather at the
+    // position given, and never on another place's weather.
+    const onSite = await WeatherWindowAction.handle(makeMockRequest({ jsonBody: { airTempC: 18, relativeHumidityPercent: 60 } }))
+    expect(onSite.status).toBe(200)
+    expect(((await onSite.json()) as { data: { weather: unknown } }).data.weather).toBeNull()
+    expect((await WeatherWindowAction.handle(makeMockRequest({ jsonBody: {} }))).status).toBe(422)
 
     const liveRes = await HealthLiveAction.handle(makeMockRequest({ headers: { 'x-request-id': 'probe_12345678' } }))
     expect(liveRes.status).toBe(200)

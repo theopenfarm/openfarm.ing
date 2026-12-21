@@ -62,10 +62,18 @@ export const WeatherWindowAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('weather-window', 60).per('minute')
     const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const lat = Number(body.latitude ?? request.get('latitude') ?? 48.62)
-    const lon = Number(body.longitude ?? request.get('longitude') ?? 12.18)
-    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180)
+    // Weather is looked up only for a position the caller gives: a spray
+    // window judged on another place's weather would be worse than none.
+    const latRaw = body.latitude ?? request.get('latitude')
+    const lonRaw = body.longitude ?? request.get('longitude')
+    const hasPosition = latRaw !== undefined && latRaw !== null && latRaw !== '' && lonRaw !== undefined && lonRaw !== null && lonRaw !== ''
+    const hasReadings = body.airTempC !== undefined && body.relativeHumidityPercent !== undefined
+    const lat = Number(latRaw)
+    const lon = Number(lonRaw)
+    if (hasPosition && (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lon) || lon < -180 || lon > 180))
       return Response.json({ ok: false, message: 'Provide valid latitude (-90..90) and longitude (-180..180).' }, { status: 422 })
+    if (!hasPosition && !hasReadings)
+      return Response.json({ ok: false, message: 'Provide the field\'s latitude and longitude, or airTempC and relativeHumidityPercent measured on site.' }, { status: 422 })
 
     const requestedLive = body.live === true || request.get('live') === '1'
     let live = false
@@ -79,10 +87,10 @@ export const WeatherWindowAction = new Action({
       live = true
     }
 
-    const weather = await fetchFieldWeather(lat, lon, { live })
-    const customDeltaT = body.airTempC !== undefined && body.relativeHumidityPercent !== undefined
+    const weather = hasPosition ? await fetchFieldWeather(lat, lon, { live }) : null
+    const customDeltaT = hasReadings
       ? evaluateDeltaTSprayWindow(Number(body.airTempC), Number(body.relativeHumidityPercent))
-      : weather.deltaT
+      : weather!.deltaT
 
     const beeGate = body.beeClass
       ? evaluateBeeProtectionGate({
