@@ -4026,6 +4026,20 @@
               "operation_key"
             ],
             "type": "unique"
+          },
+          {
+            "name": "owner_user_id_index",
+            "columns": [
+              "owner_user_id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "owner_farm_id_index",
+            "columns": [
+              "owner_farm_id"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -4295,7 +4309,7 @@
       }
     ]
   },
-  "hash": "d21ec1a3c459c6e283d9b7e968429339d53a1e960293fd413dd1ab101d942da6",
+  "hash": "d863d72cc0112a2884d8075592f3dd918135a60a6371407d58d6ebb7bada07b6",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-21T04:07:52.119Z"
+  "updatedAt": "2026-12-21T04:27:06.686Z"
 }

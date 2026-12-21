@@ -5,6 +5,13 @@ import { schema } from '@stacksjs/validation'
 export default defineModel({
   name: 'OperationReceipt',
   table: 'operation_receipts',
+  // Every index on this table is declared here, so a generated table rebuild
+  // recreates it (tests/unit/declared-indexes.test.ts holds this). Deletion
+  // finds an account's or holding's receipts by these.
+  indexes: [
+    { name: 'owner_user_id_index', columns: ['owner_user_id'] },
+    { name: 'owner_farm_id_index', columns: ['owner_farm_id'] },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
   attributes: {
