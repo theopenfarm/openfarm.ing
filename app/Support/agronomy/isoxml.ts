@@ -137,7 +137,8 @@ export function generateSignedIsoxmlBundle(
         .join('\n')
       return [
         `    <TZN A="${idx + 1}" B="${escapeXml(zone.zoneId, 32)}">`,
-        `      <PLN A="1">`,
+        // PLN A: 1 is a partfield boundary, 2 a treatment zone (ISO 11783-10).
+        `      <PLN A="2">`,
         `        <LSG A="1">`,
         polyPoints,
         `        </LSG>`,
@@ -154,9 +155,10 @@ export function generateSignedIsoxmlBundle(
     : (zonesAreaHa > 0 ? zonesAreaHa : 1)
   const fieldAreaM2 = Math.max(1, Math.round(resolvedHa * 10_000))
 
+  // PFD C is the designator, D the area in m2, F the farm, G the crop type.
   const pfdBoundaryXml = Array.isArray(input.fieldBoundary) && input.fieldBoundary.length >= 3
     ? [
-        `  <PFD A="PFD${input.fieldId}" C="${pfdName}" D="${fieldAreaM2}" E="FRM${input.farmId}" F="CTP1">`,
+        `  <PFD A="PFD${input.fieldId}" C="${pfdName}" D="${fieldAreaM2}" F="FRM${input.farmId}" G="CTP1">`,
         `    <PLN A="1">`,
         `      <LSG A="1">`,
         closeRing(input.fieldBoundary)
@@ -166,7 +168,7 @@ export function generateSignedIsoxmlBundle(
         `    </PLN>`,
         `  </PFD>`,
       ].join('\n')
-    : `  <PFD A="PFD${input.fieldId}" C="${pfdName}" D="${fieldAreaM2}" E="FRM${input.farmId}" F="CTP1" />`
+    : `  <PFD A="PFD${input.fieldId}" C="${pfdName}" D="${fieldAreaM2}" F="FRM${input.farmId}" G="CTP1" />`
 
   const taskDataXml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
@@ -175,7 +177,8 @@ export function generateSignedIsoxmlBundle(
     `  <CTP A="CTP1" B="${cropName}" />`,
     `  <PDT A="PDT1" B="${pdtName}" />`,
     pfdBoundaryXml,
-    `  <TSK A="TSK${input.fieldId}" B="${tskDesignator}" E="FRM${input.farmId}" F="PFD${input.fieldId}" G="1" H="0">`,
+    // TSK D is the farm, E the partfield, G the status (1 planned), H the default zone.
+    `  <TSK A="TSK${input.fieldId}" B="${tskDesignator}" D="FRM${input.farmId}" E="PFD${input.fieldId}" G="1" H="0">`,
     treatmentLines,
     `  </TSK>`,
     `</ISO11783_TaskFile>`,

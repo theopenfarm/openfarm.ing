@@ -19,8 +19,15 @@ test('only complete distinct in-field polygons and supported units can be signed
     expect(sign(bad).ok).toBe(false)
   const result = sign([zone])
   expect(result.ok).toBe(true)
-  if (result.ok)
+  if (result.ok) {
     expect(result.taskDataXml).toContain('PDV A="0001" B="12000"')
+    // Each reference sits in the attribute ISO 11783-10 gives it.
+    expect(result.taskDataXml).toMatch(/<TSK A="TSK2" B="[^"]*" D="FRM1" E="PFD2" G="1" H="0">/)
+    expect(result.taskDataXml).toMatch(/<PFD A="PFD2" C="F" D="\d+" F="FRM1" G="CTP1">/)
+    // The field outline is a partfield boundary (1); each zone's outline a treatment zone (2).
+    expect(result.taskDataXml).toMatch(/<PFD [^>]+>\s*<PLN A="1">/)
+    expect(result.taskDataXml).toMatch(/<TZN A="1" B="z1">\s*<PLN A="2">/)
+  }
   const mass = generateSignedIsoxmlBundle({ ...base, productKind: 'nitrogen_fertiliser', nitrogenFraction: 0.25,
     seasonNitrogenAppliedKgHa: 30, zones: [{ ...zone, ratePerHa: 50, unit: 'kg_n_ha' }] })
   expect(mass.ok).toBe(true)
