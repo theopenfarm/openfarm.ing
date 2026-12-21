@@ -1198,13 +1198,17 @@ export async function completeMove(
     return completedRow
   }
 
+  // A conflict found inside the transaction says what changed; keep its reason.
+  let conflict = 'Move state changed concurrently before completion.'
   const completedRow = await db.transaction(() => doComplete(db), sqliteWriteOptions()).catch((error: unknown) => {
-    if (error instanceof MoveConflict)
+    if (error instanceof MoveConflict) {
+      conflict = error.message
       return null
+    }
     throw error
   })
   if (!completedRow)
-    return { ok: false, status: 409, error: 'Move state changed concurrently before completion.' }
+    return { ok: false, status: 409, error: conflict }
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
   emitMoveUpdated(updated)
@@ -1291,13 +1295,16 @@ export async function abortMove(
     return true
   }
 
+  let conflict = 'Move state changed concurrently before abort.'
   const abortedOk = await db.transaction(() => runAbort(db), sqliteWriteOptions()).catch((error: unknown) => {
-    if (error instanceof MoveConflict)
+    if (error instanceof MoveConflict) {
+      conflict = error.message
       return false
+    }
     throw error
   })
   if (!abortedOk)
-    return { ok: false, status: 409, error: 'Move state changed concurrently before abort.' }
+    return { ok: false, status: 409, error: conflict }
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
   emitMoveUpdated(updated)

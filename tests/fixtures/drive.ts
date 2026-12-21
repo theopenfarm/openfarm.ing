@@ -53,6 +53,17 @@ for (const bad of [{headAfter:0},{headAfter:19.5,stragglers:0.5},{peakReceivedSp
   assert.equal((await completeMove(1,1,{...valid,...bad})).ok,false)
   assert.equal(move().status,'flying')
 }
+// A conflict found while finishing says what changed, not only that something did.
+s.exec("update herds set head_count=19")
+const recounted = await completeMove(1,1,valid)
+assert.equal(recounted.status,409)
+assert.match(recounted.error!,/manual reconciliation/)
+s.exec("update herds set head_count=20,status='grazing'")
+const unheld = await abortMove(1,1,'operator stop')
+assert.equal(unheld.status,409)
+assert.match(unheld.error!,/Herd changed before the stop/)
+s.exec("update herds set status='moving'")
+assert.equal(move().status,'flying')
 assert.equal((await completeMove(1,1,{...valid,headAfter:0,stragglers:20})).ok,true)
 assert.equal(move().stockmanship_score,null)
 assert.equal(herd().field_id,null)
