@@ -18,9 +18,8 @@ const herdingRunsDir = 'storage/framework/runtime/herding-runs'
  * This file defines your cloud infrastructure configuration for Stacks.
  * Supports both server mode (Forge-style) and serverless mode (Vapor-style).
  *
- * Environment variables:
- * - CLOUD_ENV: Set the active environment (production, staging, development)
- * - NODE_ENV: Fallback for CLOUD_ENV
+ * There is one environment, production, deployed from `main` (see
+ * .github/scripts/deploy/resolve-target.ts). There is no staging box.
  *
  * @see https://github.com/stacksjs/ts-cloud
  */
@@ -85,30 +84,6 @@ export const tsCloud: TsCloudConfig = {
       variables: {
         NODE_ENV: 'production',
         LOG_LEVEL: 'info',
-      },
-    },
-    staging: {
-      type: 'staging',
-      // Push to `stage` → deploy here. Sites are served at `staging.<domain>`
-      // (own Hetzner box `stacks-staging-app`, provisioned on first deploy).
-      deployBranch: 'stage',
-      domainPrefix: 'staging',
-      region: 'eu-central-1',
-      variables: {
-        NODE_ENV: 'staging',
-        LOG_LEVEL: 'debug',
-      },
-    },
-    development: {
-      type: 'development',
-      // Push to `dev` → deploy here, served at `dev.<domain>`. Set
-      // `server: 'staging'` to share the staging box instead of a separate one.
-      deployBranch: 'dev',
-      domainPrefix: 'dev',
-      region: 'eu-central-1',
-      variables: {
-        NODE_ENV: 'development',
-        LOG_LEVEL: 'debug',
       },
     },
   },
@@ -476,8 +451,8 @@ const config: CloudConfig = {
    * them so they can be moved back to the project that owns them.
    *
    * Adding a slug is cheap and safe as long as its prefix does not collide
-   * with a real key here (this project uses APP_, DB_, MAIL_, AWS_, STRIPE_,
-   * FRONTEND_, MEILISEARCH_, SEARCH_, HCLOUD_, TS_, DOTENV_, SUDO_, GITHUB_).
+   * with a key the app reads; tests/unit/cloud-config.test.ts checks every
+   * slug against the keys in .env.example.
    */
   tenants: [
     'stacks',

@@ -3,7 +3,7 @@ import { generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { purgeCloudflareDnsCache, resolveCloudflareDnsPurgeTarget } from '@stacksjs/cloud'
-import { tsCloud } from '../../config/cloud'
+import cloudConfig, { tsCloud } from '../../config/cloud'
 
 function privatePem(): string {
   return generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
@@ -14,6 +14,23 @@ function publicPem(): string {
 }
 
 describe('native Stacks Cloudflare deploy & cache purge config', () => {
+  it('deploys one environment, production, from main', () => {
+    expect(Object.keys(tsCloud.environments ?? {})).toEqual(['production'])
+    expect(tsCloud.environments?.production?.deployBranch).toBe('main')
+  })
+
+  // A tenant's prefix is dropped from the env the deploy ships, so it must not
+  // match a key the app reads. Those are all in .env.example (docs-hygiene
+  // checks that); release-only keys such as PANTRY_TOKEN being dropped is the point.
+  it('names no tenant whose env prefix collides with a key the app reads', () => {
+    const keys = [...readFileSync(resolve(process.cwd(), '.env.example'), 'utf8').matchAll(/^#? ?([A-Z][A-Z0-9_]+)=/gm)].map(match => match[1]!)
+    const collisions = (cloudConfig.tenants ?? []).flatMap((slug) => {
+      const prefix = `${slug.toUpperCase()}_`
+      return keys.filter(key => key.startsWith(prefix)).map(key => `${slug}: ${key}`)
+    })
+    expect(collisions).toEqual([])
+  })
+
   it('prepares the shared database before starting one worker for both job queues', () => {
     const main = tsCloud.sites?.main
     const api = tsCloud.sites?.api
