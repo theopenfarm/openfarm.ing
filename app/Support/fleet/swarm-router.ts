@@ -6,6 +6,8 @@
  * flight track heading perpendicular to prevailing wind to reduce drift.
  */
 
+import { greatCircleKm } from '../geospatial/great-circle'
+
 export interface FieldWaypoint {
   fieldId: number
   fieldName: string
@@ -30,15 +32,6 @@ export interface SwarmRoutePlan {
   advisory: string
 }
 
-function haversineKm(aLat: number, aLon: number, bLat: number, bLon: number): number {
-  const R = 6371
-  const toRad = (deg: number) => (deg * Math.PI) / 180
-  const dLat = toRad(bLat - aLat)
-  const dLon = toRad(bLon - aLon)
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLon / 2) ** 2
-  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)))
-}
-
 function tourDistanceKm(dockLat: number, dockLon: number, seq: FieldWaypoint[]): number {
   if (seq.length === 0)
     return 0
@@ -46,11 +39,11 @@ function tourDistanceKm(dockLat: number, dockLon: number, seq: FieldWaypoint[]):
   let curLat = dockLat
   let curLon = dockLon
   for (const wp of seq) {
-    total += haversineKm(curLat, curLon, wp.lat, wp.lon)
+    total += greatCircleKm(curLat, curLon, wp.lat, wp.lon)
     curLat = wp.lat
     curLon = wp.lon
   }
-  total += haversineKm(curLat, curLon, dockLat, dockLon)
+  total += greatCircleKm(curLat, curLon, dockLat, dockLon)
   return total
 }
 
@@ -87,7 +80,7 @@ export function planSwarmFieldRoute(input: {
       const candidate = remaining[i]
       if (!candidate)
         continue
-      const d = haversineKm(curLat, curLon, candidate.lat, candidate.lon)
+      const d = greatCircleKm(curLat, curLon, candidate.lat, candidate.lon)
       if (d < bestDist) {
         bestDist = d
         bestIdx = i
@@ -142,7 +135,7 @@ export function planSwarmFieldRoute(input: {
   let pLat = dockLat
   let pLon = dockLon
   const orderedFields = ordered.map((f, idx) => {
-    const legDistanceKm = Number(haversineKm(pLat, pLon, f.lat, f.lon).toFixed(2))
+    const legDistanceKm = Number(greatCircleKm(pLat, pLon, f.lat, f.lon).toFixed(2))
     pLat = f.lat
     pLon = f.lon
     return {

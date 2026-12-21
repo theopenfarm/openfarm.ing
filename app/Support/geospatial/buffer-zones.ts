@@ -7,6 +7,8 @@
  * `PflSchG` / `NW605-609` buffer strips and anti-drift nozzle classes.
  */
 
+import { greatCircleMeters } from './great-circle'
+
 export type LonLat = [number, number]
 
 /** A feature's shape: a stream or ditch is a line, a pond or reserve an area. */
@@ -34,7 +36,6 @@ export interface BufferComplianceVerdict {
   violations: string[]
 }
 
-const EARTH_RADIUS_M = 6_371_008.8
 const REQUIRED_BUFFER_BY_KIND: Record<SensitiveFeaturePoint['kind'], number> = {
   waterway: 10,
   organic_neighbor: 10,
@@ -43,13 +44,7 @@ const REQUIRED_BUFFER_BY_KIND: Record<SensitiveFeaturePoint['kind'], number> = {
 }
 
 export function haversineMeters(a: LonLat, b: LonLat): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180
-  const dLat = toRad(b[1] - a[1])
-  const dLon = toRad(b[0] - a[0])
-  const lat1 = toRad(a[1])
-  const lat2 = toRad(b[1])
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2
-  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)))
+  return greatCircleMeters(a[1], a[0], b[1], b[0])
 }
 
 function isValidLonLat(pt: LonLat): boolean {

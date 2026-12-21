@@ -3,6 +3,8 @@
  * and Password-Spray / Impossible-Travel Login Threat Evaluator.
  */
 
+import { greatCircleKm } from '../geospatial/great-circle'
+
 const DEFAULT_TRUSTED_PROXIES = ['127.0.0.1/32', '::1/128', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']
 
 function normalizeIp(raw: string): string {
@@ -181,12 +183,7 @@ export function evaluateLoginAnomaly(input: {
     && input.currLat !== undefined && input.currLon !== undefined
     && input.minutesBetweenLogins !== undefined && input.minutesBetweenLogins > 0
   ) {
-    const R = 6371
-    const rad = (d: number) => (d * Math.PI) / 180
-    const dLat = rad(input.currLat - input.prevLat)
-    const dLon = rad(input.currLon - input.prevLon)
-    const s = Math.sin(dLat / 2) ** 2 + Math.cos(rad(input.prevLat)) * Math.cos(rad(input.currLat)) * Math.sin(dLon / 2) ** 2
-    const distKm = 2 * R * Math.asin(Math.min(1, Math.sqrt(s)))
+    const distKm = greatCircleKm(input.prevLat, input.prevLon, input.currLat, input.currLon)
     travelSpeedKmh = Number((distKm / (input.minutesBetweenLogins / 60)).toFixed(1))
     if (distKm >= 100 && travelSpeedKmh > 950) {
       impossibleTravelDetected = true
