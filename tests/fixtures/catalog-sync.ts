@@ -108,6 +108,14 @@ const check = new Database(privateDatabase, { readonly: true })
 assert.deepEqual(check.query('PRAGMA foreign_key_check').values(), [])
 const strays = check.query(`SELECT count(*) AS n FROM detections WHERE label = 'Seeded'`).get() as { n: number }
 assert.equal(strays.n, 1, 'the demonstration farm\'s seeded detection went with its flight')
+// A map marked applied must have its recorded application, or the spray
+// journal, holding report and digest refuse to export.
+const unrecorded = check.query(`SELECT count(*) AS n FROM treatment_maps t LEFT JOIN confirmed_applications a ON a.treatment_map_id = t.id
+  WHERE t.status = 'applied' AND a.id IS NULL`).get() as { n: number }
+assert.equal(unrecorded.n, 0, 'the demonstration farm has no applied map without a recorded application')
 check.close()
+const { applicationHistory } = await import('../../app/Support/agronomy/applications')
+const journal = await applicationHistory(Number(farm.id), 'Hofgut Lindenbach')
+assert.ok(journal, 'the demonstration farm\'s spray journal exports')
 
 console.log(JSON.stringify({ oracle: 'catalog-sync', dryRunWritesNothing: true, published: first, rerunReplacesChildren: true, demoFarmCleared: true, ordinaryFarmKept: true }))

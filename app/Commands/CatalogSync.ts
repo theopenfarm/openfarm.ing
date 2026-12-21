@@ -359,7 +359,11 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
         field_hectares: DEMO_FIELD.hectares,
         rate_per_hectare: 140,
         format: 'isoxml' as const,
-        status: 'applied' as const,
+        // Ready, not applied: an applied map needs the operator's recorded
+        // application (confirmed_applications) behind it, and the spray
+        // journal, holding report and digest refuse to export without one.
+        // The demo farm has no real application to record.
+        status: 'ready' as const,
         notes: `${zones.length} zones on a 16 by 22 grid. Cells below 150 m² of mapped weed area are left untreated.`,
         mission_id: mission.id,
         field_id: field.id,
