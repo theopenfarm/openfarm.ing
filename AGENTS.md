@@ -143,7 +143,7 @@ declarations). Full reference: `stacks-auto-imports`.
   `usePreferredReducedMotion`, plus utilities (`debounce`, `throttle`, `sleep`, `clamp`), `useAuth`,
   and the Stripe helpers (`loadCardElement`, `confirmPayment`, ...).
 - Your components under `resources/components/` (write `<Card />` directly, resolved by the stx
-  plugin) and your functions under `resources/functions/` (e.g. `increment`, `toggleDark`).
+  plugin) and your functions under `resources/functions/` (e.g. `copyText`, `railEdges`).
 
 **Server** (routes, `app/Actions/`, `app/Jobs/`, models) - injected into `globalThis`:
 - All 60+ models (`User`, `Product`, `Order`, ...) with their `Model` / `Request` / `RequestModel`

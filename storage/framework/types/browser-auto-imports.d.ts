@@ -69,7 +69,6 @@ declare module '@stacksjs/stx' {
     readonly confirmPayment: UnwrapRef<typeof import('../core/browser/src/utils/billable')['confirmPayment']>
     readonly controlledComputed: UnwrapRef<typeof import('../core/browser/src/utils/vendors')['controlledComputed']>
     readonly controlledRef: UnwrapRef<typeof import('../core/browser/src/utils/vendors')['controlledRef']>
-    readonly count: UnwrapRef<typeof import('../../../resources/functions/counter')['count']>
     readonly createApp: UnwrapRef<typeof import('@stacksjs/stx')['createApp']>
     readonly createStore: UnwrapRef<typeof import('@stacksjs/stx')['createStore']>
     readonly createControlledPromise: UnwrapRef<typeof import('../core/browser/src/utils/promise')['createControlledPromise']>
@@ -123,7 +122,6 @@ declare module '@stacksjs/stx' {
     readonly h: UnwrapRef<typeof import('@stacksjs/stx')['h']>
     readonly hasStore: UnwrapRef<typeof import('@stacksjs/stx')['hasStore']>
     readonly ignorableWatch: UnwrapRef<typeof import('../core/browser/src/utils/vendors')['ignorableWatch']>
-    readonly increment: UnwrapRef<typeof import('../../../resources/functions/counter')['increment']>
     readonly inject: UnwrapRef<typeof import('@stacksjs/stx')['inject']>
     readonly injectLocal: UnwrapRef<typeof import('../core/browser/src/utils/vendors')['injectLocal']>
     readonly isDark: UnwrapRef<typeof import('../../../resources/functions/dark')['isDark']>

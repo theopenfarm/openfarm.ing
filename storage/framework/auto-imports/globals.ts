@@ -32,10 +32,6 @@ declare global {
   const formatQuantity: typeof autoImports.formatQuantity
   const formatDurationSeconds: typeof autoImports.formatDurationSeconds
   const formatInstant: typeof autoImports.formatInstant
-  const increment: typeof autoImports.increment
-  const decrement: typeof autoImports.decrement
-  const reset: typeof autoImports.reset
-  const count: typeof autoImports.count
   const requestDronePlanningFields: typeof autoImports.requestDronePlanningFields
   const requestDronePreview: typeof autoImports.requestDronePreview
   const planningFormData: typeof autoImports.planningFormData

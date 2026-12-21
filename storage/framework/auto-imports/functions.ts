@@ -6,7 +6,6 @@ export { classifyApiDomain, buildCurlSnippet, mountApiExplorer } from '../../../
 export type { ApiDomain } from '../../../resources/functions/api-explorer'
 export { copyText, readSecurityStreamFarmId, reloadPage, readPageFarmId, confirmFormSubmission, describeLiveEvent, formatQuantity, formatDurationSeconds, formatInstant } from '../../../resources/functions/console-helpers'
 export type { CopyOutcome, LiveEventLabels } from '../../../resources/functions/console-helpers'
-export { increment, decrement, reset, count } from '../../../resources/functions/counter'
 export { requestDronePlanningFields, requestDronePreview, planningFormData, DronePreviewError } from '../../../resources/functions/drone-preview'
 export type { DronePreviewFailure } from '../../../resources/functions/drone-preview'
 export { submitEnquiryForm } from '../../../resources/functions/enquiry-form'
