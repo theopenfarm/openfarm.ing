@@ -197,7 +197,7 @@ jobs:
 
       - name: Setup Pantry and Developer ID signing
         id: pantry_dev
-        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
           install: 'false'
@@ -308,7 +308,7 @@ jobs:
 
       - name: Publish signed macOS app to Pantry binary registry
         if: steps.flags.outputs.has_dev_id == 'true' && steps.flags.outputs.has_asc == 'true' && steps.flags.outputs.has_pantry_token == 'true' && needs.meta.outputs.publish_pantry == 'true'
-        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
           install: 'false'
@@ -322,7 +322,7 @@ jobs:
       - name: Setup Mac App Store signing via Pantry
         id: pantry_mas
         if: steps.flags.outputs.has_store_signing == 'true'
-        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
           install: 'false'
@@ -380,7 +380,7 @@ jobs:
 
       - name: Deliver macOS .pkg to App Store Connect & TestFlight via Pantry
         if: steps.mas_pkg.outputs.pkg != '' && steps.asc_app.outputs.exists == 'true' && needs.meta.outputs.upload_stores == 'true'
-        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
           install: 'false'
@@ -442,7 +442,7 @@ jobs:
 
       - name: Setup Pantry and iOS signing
         id: pantry
-        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
           install: 'false'
@@ -565,7 +565,7 @@ jobs:
 
       - name: Deliver iOS IPA to App Store Connect & TestFlight via Pantry
         if: steps.archive.outputs.ipa != '' && steps.asc_app.outputs.exists == 'true' && needs.meta.outputs.upload_stores == 'true'
-        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
           install: 'false'
@@ -619,7 +619,7 @@ jobs:
         run: ls -la release-artifacts || true
 
       - name: Publish GitHub Release via Pantry
-        uses: pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818
+        uses: pantry-pm/pantry/packages/action@6862c0609d8a2e415ed900cb08c5cb80518e2914
         with:
           version: '0.11.126'
           install: 'false'

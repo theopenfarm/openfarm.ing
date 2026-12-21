@@ -49,9 +49,19 @@ describe('Open Farming native desktop and mobile configuration', () => {
     expect(settingsStx).not.toContain('—')
   })
 
+  it('pins every Pantry action in every workflow to one full commit', () => {
+    const pins = new Set<string>()
+    for (const file of new Bun.Glob('.github/**/*.yml').scanSync({ cwd: root, dot: true })) {
+      for (const match of readFileSync(resolve(root, file), 'utf8').matchAll(/uses:\s*pantry-pm\/pantry\/[\w/-]+@(\S+)/g))
+        pins.add(match[1]!)
+    }
+    expect(pins.size).toBe(1)
+    expect([...pins][0]).toMatch(/^[0-9a-f]{40}$/)
+  })
+
   it('wires Pantry registry, TestFlight, and RC prerelease support in release.yml', () => {
     const yml = readFileSync(resolve(root, '.github/workflows/release.yml'), 'utf8')
-    expect(yml).toContain('pantry-pm/pantry/packages/action@9e6a393563af8988046dba268ed1f28d36fc0818')
+    expect(yml).toMatch(/pantry-pm\/pantry\/packages\/action@[0-9a-f]{40}\b/)
     expect(yml).toContain('release-pantry-domain: openfarm.ing')
     expect(yml).toContain('release-app-store-bundle-id: ing.openfarm.app')
     expect(yml).toContain('release-app-store-testflight-group: Team')
