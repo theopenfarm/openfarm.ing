@@ -121,11 +121,30 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
           PANTRY_TOKEN: ${{ secrets.PANTRY_TOKEN }}
+          UPLOAD_STORES: ${{ needs.meta.outputs.upload_stores }}
+          PUBLISH_PANTRY: ${{ needs.meta.outputs.publish_pantry }}
         run: |
           if [ -n "$DEV_ID_CERT" ]; then echo "has_dev_id=true" >> "$GITHUB_OUTPUT"; else echo "has_dev_id=false" >> "$GITHUB_OUTPUT"; fi
           if [ -n "$APP_STORE_CERT" ] && [ -n "$INSTALLER_CERT" ] && [ -n "$MAC_PROFILE" ]; then echo "has_store_signing=true" >> "$GITHUB_OUTPUT"; else echo "has_store_signing=false" >> "$GITHUB_OUTPUT"; fi
           if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_PRIVATE_KEY" ]; then echo "has_asc=true" >> "$GITHUB_OUTPUT"; else echo "has_asc=false" >> "$GITHUB_OUTPUT"; fi
           if [ -n "$PANTRY_TOKEN" ]; then echo "has_pantry_token=true" >> "$GITHUB_OUTPUT"; else echo "has_pantry_token=false" >> "$GITHUB_OUTPUT"; fi
+
+          # A release is signed, notarized and complete, or it does not happen:
+          # a missing secret stops the build here rather than shipping a
+          # development-signed app or quietly skipping a store or registry.
+          missing=""
+          [ -n "$DEV_ID_CERT" ] || missing="$missing DEVELOPER_ID_CERTIFICATE_BASE64"
+          { [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_PRIVATE_KEY" ]; } || missing="$missing APP_STORE_CONNECT_API_KEY_ID/ISSUER_ID/PRIVATE_KEY(notarization)"
+          if [ "$UPLOAD_STORES" = "true" ]; then
+            { [ -n "$APP_STORE_CERT" ] && [ -n "$INSTALLER_CERT" ] && [ -n "$MAC_PROFILE" ]; } || missing="$missing Mac-App-Store-signing(APPLE_APP_CERTIFICATE_BASE64,APPLE_INSTALLER_CERTIFICATE_BASE64,APPLE_MACOS_PROVISIONING_PROFILE_BASE64)"
+          fi
+          if [ "$PUBLISH_PANTRY" = "true" ]; then
+            [ -n "$PANTRY_TOKEN" ] || missing="$missing PANTRY_TOKEN"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::The macOS release cannot be signed and delivered as asked. Missing secrets:$missing"
+            exit 1
+          fi
 
       - name: Setup Pantry and Developer ID signing
         id: pantry_dev
@@ -178,7 +197,7 @@ jobs:
         env:
           MACOS_APP_VERSION: ${{ needs.meta.outputs.bundle_version }}
           APPLE_BUILD_NUMBER: ${{ needs.meta.outputs.build_number }}
-          DESKTOP_DISTRIBUTION: ${{ steps.flags.outputs.has_dev_id == 'true' && 'developer-id' || 'development' }}
+          DESKTOP_DISTRIBUTION: developer-id
           DESKTOP_SIGNING_IDENTITY: ${{ steps.pantry_dev.outputs.apple-signing-identity || '' }}
           CRAFT_MACOS_SRC: ${{ github.workspace }}/node_modules/craft-native/dist/macos/src/index.js
           CRAFT_ZIG_JS_SOURCE: ${{ runner.temp }}/zig-js-slim
@@ -355,9 +374,22 @@ jobs:
           ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
+          UPLOAD_STORES: ${{ needs.meta.outputs.upload_stores }}
         run: |
           if [ -n "$CERT" ] && [ -n "$PROFILE" ]; then echo "has_signing=true" >> "$GITHUB_OUTPUT"; else echo "has_signing=false" >> "$GITHUB_OUTPUT"; fi
           if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_PRIVATE_KEY" ]; then echo "has_asc=true" >> "$GITHUB_OUTPUT"; else echo "has_asc=false" >> "$GITHUB_OUTPUT"; fi
+
+          # Every release carries a signed iOS build; without the signing
+          # secrets the build would be skipped and the release ship without it.
+          missing=""
+          { [ -n "$CERT" ] && [ -n "$PROFILE" ]; } || missing="$missing APPLE_IOS_CERTIFICATE_BASE64/APPLE_IOS_PROVISIONING_PROFILE_BASE64"
+          if [ "$UPLOAD_STORES" = "true" ]; then
+            { [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_PRIVATE_KEY" ]; } || missing="$missing APP_STORE_CONNECT_API_KEY_ID/ISSUER_ID/PRIVATE_KEY"
+          fi
+          if [ -n "$missing" ]; then
+            echo "::error::The iOS release cannot be signed and delivered as asked. Missing secrets:$missing"
+            exit 1
+          fi
 
       - name: Setup Pantry and iOS signing
         id: pantry
@@ -502,12 +534,11 @@ jobs:
           release-app-store-private-key: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY || secrets.APP_STORE_CONNECT_API_KEY }}
 
       - name: Stage iOS release artifacts
-        if: steps.archive.outputs.ipa != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-ios
           path: release-ios/*
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
 
   publish:
@@ -528,14 +559,12 @@ jobs:
         with:
           name: release-macos
           path: release-artifacts
-        continue-on-error: true
 
       - name: Download iOS artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-ios
           path: release-artifacts
-        continue-on-error: true
 
       - name: List staged release artifacts
         run: ls -la release-artifacts || true
