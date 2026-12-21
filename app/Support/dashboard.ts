@@ -1,3 +1,4 @@
+import { isNitrogenEvidence } from './agronomy/applications'
 import { passSummary, periodFor } from './agronomy/holding-report'
 import { coordinates } from './detection-workflow'
 import { db, sql } from '@stacksjs/database'
@@ -811,6 +812,9 @@ export async function dashboardFor(
       if (row.evidence) {
         try {
           const parsed = typeof row.evidence === 'string' ? JSON.parse(row.evidence) : row.evidence
+          // A nitrogen dressing is not a spray pass, as in the holding report.
+          if (isNitrogenEvidence(parsed))
+            continue
           const ha = Number(parsed?.treatedHectares)
           if (Number.isFinite(ha) && ha >= 0)
             passes.push({ fieldId, hectares: ha, nitrogenKg: null })

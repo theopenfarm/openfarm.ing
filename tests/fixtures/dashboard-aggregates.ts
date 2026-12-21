@@ -28,9 +28,21 @@ for (const [mission, field, count] of [[1, 1, 3], [2, 1, 2], [3, 2, 1], [5, 3, 7
   for (let i = 0; i < count; i++)
     detect.run(mission, field)
 }
+// This year one spray over most of Long acre and one nitrogen dressing on Brook
+// meadow, each confirmed against its map.
+const appliedAt = new Date(Date.now() - 60_000).toISOString()
+seed.exec(`
+  INSERT INTO treatment_maps(id, farm_id, mission_id, field_id, product, status, treated_hectares) VALUES
+    (1, 1, 1, 1, 'Herbicide', 'applied', 10), (2, 1, 3, 2, 'Nitrogen', 'applied', 4);
+  INSERT INTO confirmed_applications(lockout_id, farm_id, field_id, treatment_map_id, applied_at, recorded_at, operator_id, evidence) VALUES
+    ('spray-1', 1, 1, 1, '${appliedAt}', '${appliedAt}', 1, '{"treatedHectares":10,"rateLPerHa":1.2}'),
+    ('N:2', 1, 2, 2, '${appliedAt}', '${appliedAt}', 1, '{"treatedHectares":4,"rateKgNHa":50,"unit":"kg_n_ha"}');
+`)
 seed.close()
 
 const board = await dashboardFor(1)
+assert.equal(board.totals.treatedHectares, 10, 'the spray is counted and the nitrogen dressing is not, as in the holding report')
+assert.equal(board.totals.uniqueCoveredHectares, 10)
 assert.equal(board.farm?.name, 'Home farm')
 assert.equal(board.totals.detections, 6, 'findings are counted across the holding only')
 const byName = new Map(board.fields.map(field => [field.name, field]))

@@ -188,6 +188,15 @@ interface NitrogenEntry {
   unit: 'kg_n_ha'
 }
 
+/**
+ * Whether a confirmed application's evidence records a nitrogen dressing, not
+ * a spray. Every figure about spraying leaves these out, so the dashboard and
+ * the holding report count the same passes.
+ */
+export function isNitrogenEvidence(entry: unknown): boolean {
+  return typeof entry === 'object' && entry !== null && 'rateKgNHa' in entry
+}
+
 export async function confirmNitrogen(farmId: number, fieldId: number, mapId: number, operatorId: number, data: Record<string, any>) {
   return db.transaction(async () => {
     const { prescription, revision, approvedAt } = await approvedPrescription(farmId, fieldId, mapId)
@@ -245,7 +254,7 @@ export async function applicationHistory(farmId: number, name: string, from?: st
           || entry.appliedAt !== row.applied_at || entry.operatorId !== row.operator_id || row.id <= cursor)
           throw new Error('Inconsistent application history.')
         const nitrogen = row.lockout_id === `N:${map.id}`
-        if (nitrogen !== ('rateKgNHa' in entry))
+        if (nitrogen !== isNitrogenEvidence(entry))
           throw new Error('Application type mismatch.')
         if ('rateKgNHa' in entry) {
           if (entry.unit !== 'kg_n_ha' || !Number.isFinite(entry.rateKgNHa) || entry.rateKgNHa <= 0)
