@@ -90,7 +90,16 @@ async function holding(owner: number, tag: string) {
 
 /** A confirmed application, the way confirmSpray and confirmNitrogen write one. */
 async function application(farm: number, field: number, mission: number, operator: number, kind: 'spray' | 'nitrogen', appliedAt: string): Promise<number> {
-  const map = await insert('treatment_maps', { mission_id: mission, field_id: field, product: kind === 'spray' ? 'Herbicide X' : 'KAS 27', format: 'isoxml', status: 'applied', approval_snapshot: JSON.stringify({ revision: 'rev' }) })
+  const farmName = String((await db.selectFrom('farms').select(['name']).where('id', '=', farm).executeTakeFirst())?.name)
+  const map = await insert('treatment_maps', {
+    mission_id: mission,
+    field_id: field,
+    product: kind === 'spray' ? 'Herbicide X' : 'KAS 27',
+    format: 'isoxml',
+    status: 'applied',
+    notes: `Call ${farmName} before spraying`,
+    approval_snapshot: JSON.stringify({ prescription: { farmId: farm, fieldId: field, farmName, productName: 'Herbicide X' }, revision: 'rev' }),
+  })
   const lockout = kind === 'nitrogen' ? `N:${map}` : `lock-${map}`
   return insert('confirmed_applications', {
     lockout_id: lockout,
@@ -338,6 +347,15 @@ for (const row of incidents) {
   assert.equal(row.field_id, null, 'or the field they named')
 }
 assert.equal((await auditAllSecurityChains()).brokenLinks, 0, 'erasure leaves every hash chain intact')
+const keptMaps = await db.selectFrom('treatment_maps').selectAll().where('field_id', '=', aKept.field).execute() as Array<Record<string, unknown>>
+assert.equal(keptMaps.length, 2, 'the maps behind the two kept records stay')
+for (const map of keptMaps) {
+  const snapshot = JSON.parse(String(map.approval_snapshot))
+  assert.equal(snapshot.prescription.farmName, '[erased]', 'a kept map no longer names the holding')
+  assert.equal(snapshot.revision, 'rev', 'and keeps the revision the spray journal matches on')
+  assert.equal(map.notes, null, 'and the farmer\'s notes are gone')
+}
+assert(!JSON.stringify(keptMaps).includes('Holding a2'), 'the holding\'s name appears nowhere in the kept maps')
 const keptMission = await db.selectFrom('missions').selectAll().where('id', '=', aKept.flown).executeTakeFirst() as Record<string, unknown>
 assert(keptMission, 'the flight behind the kept records stays')
 assert.equal(keptMission.drone_id, null, 'its drone is gone and unlinked')

@@ -127,6 +127,31 @@ async function purgeIncidentsInPlace(incidentIds: number[], now: string): Promis
   return purged
 }
 
+/**
+ * A kept map's approval snapshot names the holding (the ISOXML task file
+ * carries it), and its notes are the farmer's own words. Neither is part of
+ * the plant protection record, so the name is replaced and the notes go,
+ * like the holding's own name. The snapshot keeps its `revision`: the spray
+ * journal matches applications to it by that stored value, and only a live
+ * holding re-derives it from the content, when it uses the map.
+ */
+async function scrubKeptMaps(mapIds: number[], now: string): Promise<void> {
+  for (let i = 0; i < mapIds.length; i += 500) {
+    const rows = await db.selectFrom('treatment_maps').select(['id', 'approval_snapshot']).where('id', 'in', mapIds.slice(i, i + 500)).execute()
+    for (const row of rows) {
+      const values: Record<string, unknown> = { notes: null, updated_at: now }
+      if (typeof row.approval_snapshot === 'string' && row.approval_snapshot) {
+        const snapshot = JSON.parse(row.approval_snapshot) as { prescription?: Record<string, unknown> }
+        if (snapshot.prescription && 'farmName' in snapshot.prescription) {
+          snapshot.prescription.farmName = '[erased]'
+          values.approval_snapshot = JSON.stringify(snapshot)
+        }
+      }
+      await db.updateTable('treatment_maps').set(values as any).where('id', '=', Number(row.id)).execute()
+    }
+  }
+}
+
 function inList(values: Set<number>): number[] {
   return values.size > 0 ? [...values] : [-1]
 }
@@ -201,6 +226,7 @@ async function eraseHolding(farmId: number, keptApplications: Set<number>, keptI
 
   // Detached: no owner, no name or place, hidden everywhere. The kept records
   // and the fields they name stay as the law requires them.
+  await scrubKeptMaps([...keptMaps], now)
   if (keptFields.size > 0)
     await db.updateTable('fields').set({ deleted_at: now, updated_at: now }).where('id', 'in', [...keptFields]).execute()
   await db.updateTable('farms').set({
