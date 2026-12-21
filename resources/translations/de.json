@@ -2293,7 +2293,19 @@
     "manifestShaLabel": "SHA-256-Manifest",
     "tier": "Stufe {tier}",
     "sensorsOne": "{count} Sensor",
-    "sensorsOther": "{count} Sensoren"
+    "sensorsOther": "{count} Sensoren",
+    "checkMasksLabel": "Grundstücks-Geofence & DSGVO-Privatsphärenmasken",
+    "checkMasksDetail": "{count} Straßen- und Nachbarmasken direkt bei Aufnahme beschnitten (Hash {digest}...).",
+    "checkHumanLabel": "Reine Beobachtung bei Personen (GewO §34a)",
+    "checkHumanLocked": "Festgelegt auf {horizontal} m horizontal / {agl} m AGL; keine Verfolgung oder Blendung.",
+    "checkHumanWildlife": "Ausschließlich nicht-letale Signale für Wildtiere; keinerlei physischer Kontakt.",
+    "checkNightLabel": "Nachtflug- & Hinweisschild-Prüfung (EASA / BDSG §4)",
+    "checkNightReady": "SORA-Nachtgenehmigung, grünes Positionslicht und DSGVO-Eingangsschild verifiziert.",
+    "checkNightBlocked": "SORA-Nachtgenehmigung im Was-wäre-wenn-Labor ausgeschaltet; Drohnenstart gesperrt und an den OFR-1 Rover übergeben.",
+    "checkManifestLabel": "Manipulationssicheres Beweisketten-Manifest",
+    "checkManifestDetail": "SHA-256-Manifest {digest}... bereit für eine Beweissicherung durch Polizei oder Versicherung.",
+    "mapTitle": "{name} (taktische Hofsicherheitskarte)",
+    "tourDefaultPitch": "Folgen Sie dem 4-Stationen-Rundgang zu Diebstahlschutz, Herdenschutzhund-Aussparung, Nebel-Rover-Fallback und Stall-Notfall."
   },
   "agronomyLab": {
     "chip": "Deterministische Pflanzenbau-Engine",
@@ -3427,6 +3439,55 @@
       "holding_override": "für diesen Betrieb pausiert",
       "policy_default": "standardmäßig aus",
       "default": "standardmäßig aus"
+    },
+    "securitySubject": {
+      "thermal_hotspot": "Wärme-Hotspot",
+      "hay_hotspot": "Hitzenest im Heu",
+      "rf_or_cellular_jamming": "Funk- oder Mobilfunkstörung",
+      "mains_power_loss": "Netzausfall",
+      "dock_battery_thermal_runaway": "Überhitzung Dock-Akku",
+      "barn_ventilation_or_cooling_fault": "Störung Stalllüftung oder Kühlung",
+      "barn_ventilation_failure": "Ausfall Stalllüftung",
+      "grain_silo_heating": "Erwärmung im Getreidesilo",
+      "slurry_h2s_spike": "H2S-Spitze in der Gülle",
+      "wash_bay_bypass": "Waschplatz umgangen",
+      "unauthorized_irrigation_valve_or_pressure_drop": "Beregnungsventil geöffnet oder Druckabfall",
+      "camera_blinding_or_occlusion": "Kamera geblendet oder verdeckt",
+      "unauthorized_third_party_uas": "Fremde Drohne ohne Freigabe",
+      "rogue_drone_overhead": "Fremde Drohne über dem Hof",
+      "gnss_spoof_or_ntrip_drift": "GNSS-Spoofing oder NTRIP-Drift",
+      "gnss_spoof_detected": "GNSS-Spoofing erkannt",
+      "silent_duress_disarm": "Unscharf geschaltet unter Zwang",
+      "gate_failed_to_close_after_passage": "Tor nach Durchfahrt nicht geschlossen",
+      "rtk_receiver_tamper": "Manipulation am RTK-Empfänger",
+      "diesel_siphon_anomaly": "Dieselstand fällt",
+      "copper_or_inverter_cut": "Kupfer- oder Wechselrichterdiebstahl",
+      "unauthorized_machinery_movement": "Unbefugte Maschinenbewegung",
+      "suspected_livestock_rustling": "Verdacht auf Viehdiebstahl",
+      "electric_fence_voltage_drop": "Spannungsabfall am Weidezaun",
+      "chemical_or_fertiliser_store_entry": "Zutritt zum Pflanzenschutz- oder Düngerlager",
+      "unauthorised_chemical_store_entry": "Unbefugter Zutritt zum Pflanzenschutzlager",
+      "dock_tamper": "Manipulation am Dock",
+      "unknown_vehicle": "Unbekanntes Fahrzeug",
+      "unidentified_person": "Unbekannte Person",
+      "vehicle": "Fahrzeug",
+      "human": "Person",
+      "guardian_dog": "Herdenschutzhund",
+      "wolf": "Wolf",
+      "wild_boar": "Wildschwein",
+      "fox": "Fuchs",
+      "stray_dog": "Streunender Hund",
+      "badger": "Dachs",
+      "corvid_flock": "Krähenschwarm",
+      "raptor": "Greifvogel",
+      "lynx": "Luchs"
+    },
+    "deterrentCue": {
+      "standoff_observation_only": "Reiner Beobachtungsabstand",
+      "varied_bearing_presence": "Wechselnde Anflugrichtung",
+      "modulated_spotlight_sweep": "Modulierter Lichtkegel",
+      "directional_bioacoustic": "Gerichtetes Bioakustiksignal",
+      "low_freq_rotor_pulse": "Tieffrequenter Rotorimpuls"
     }
   },
   "diagrams": {
@@ -3600,5 +3661,192 @@
     "herdingDescription": "Treibszenarien mit Drohnen im Browser ausprobieren",
     "securityName": "Sicherheits-Simulator",
     "securityDescription": "Sehen Sie, wie Sensoren und Drohnen einen Einbruch prüfen"
+  },
+  "securityEngine": {
+    "reasonPowerCut": "USV-Überwachung aktiv; die festen Perimeterkameras laufen auf Akku weiter, während der Betreiber den Hauptschalter prüft.",
+    "advisoryBatteryRunaway": "Vorstufe eines thermischen Durchgehens im Dock-Akku: Ladeschütz geöffnet und Drohnenstart gesperrt.",
+    "reasonBatteryRunaway": "Dock-Ladegerät getrennt und Drohnenstart gesperrt; Brandalarm sofort eskaliert.",
+    "advisoryJamming": "Verdacht auf Funk- oder GNSS-Störung oder Spoofing: autonomer Drohnenstart zurückgehalten, damit kein manipulierter Flug über die Grundstücksgrenze erfolgt; lokaler Edge-Speicher und ein LoRa- oder Cloud-Alarm außerhalb des gestörten Bands übernehmen.",
+    "reasonJamming": "Drohnenstart bei vermuteter Funk- oder GNSS-Störung zurückgehalten; lokale Edge-Kameras zeichnen in einen verschlüsselten Puffer auf.",
+    "advisoryCounterUas": "Passive, rechtskonforme Drohnenabwehr aktiv: Remote-ID- und Funkbelege werden nur protokolliert; keine aktive Störung und kein Abfangen.",
+    "reasonRogueDrone": "Eigene Drohnen bleiben am Boden, solange eine fremde Drohne über dem Hof ist, um eine Kollision in der Luft zu vermeiden.",
+    "advisoryLifeSupport": "Ein Ausfall von Stalllüftung oder Kühlkette umgeht die Ruhezeiten und eskaliert binnen einer Minute per Sprachanruf.",
+    "reasonBarnLifeSupport": "Der OFR-1 Rover fährt sofort in den Stallgang zur Sichtprüfung, während die Notfall-Eskalation läuft.",
+    "advisoryPermitGate": "Nacht- oder unbeaufsichtigter Drohnenstart gesperrt: SORA-Genehmigung, grünes Nachtlicht, DSGVO-Beschilderung und Hash der Privatsphärenmasken unter Sicherheitsgenehmigungen prüfen.",
+    "reasonPermitGate": "Drohnenstart durch eine offene Luftfahrt- oder DSGVO-Genehmigung gesperrt; OFR-1 Bodenrover oder feste Kameras übernehmen die Prüfung.",
+    "causeHighWind": "starker Wind",
+    "causeHeavyRain": "Starkregen",
+    "causeDenseFog": "dichter Nebel",
+    "advisoryWeatherGrounded": "Drohne bleibt am Boden ({cause}); der wetterfeste OFR-1 Bodenrover übernimmt die Prüfung.",
+    "reasonWeatherFallback": "OFR-1 Bodenrover als Allwetter-Ersatz entsandt ({cause}).",
+    "reasonIndoor": "Der OFR-1 Rover prüft im überdachten Schuppen oder Stall, während die Drohne außen mit großem Abstand innerhalb der Grundstücksgrenze bleibt.",
+    "reasonPriorityAsset": "Vorfall an wertvollem Gerät oder Brand: Die Drohne hält die Wärmebild-Übersicht an der Grundstücksgrenze, der OFR-1 Rover bestätigt am Boden.",
+    "reasonDefaultDrone": "Die Drohne mit Wärmebild- und RGB-Kamera steigt zur Beobachtung an der Grundstücksgrenze auf, um zu bestätigen.",
+    "reasonLowConfidence": "Ein einzelner unsicherer Auslöser wird zur Prüfung an der festen Kamera gehalten, um einen unnötigen Start zu vermeiden.",
+    "reasonGuardianDog": "Freigegebener Herdenschutzhund innerhalb der Koppel.",
+    "reasonAllowlisted": "Für eine freigegebene Anwesenheit ist kein Kontrollflug nötig.",
+    "reasonRoutineDaytime": "Gewöhnliche Hofbewegung am Tag ohne Alarm protokolliert.",
+    "collarBeacon": "Halsband-Sender",
+    "summaryGuardianDog": "Alarm für den erkannten Herdenschutzhund ({label}) unterdrückt.",
+    "suppressedGuardianDog": "Herdenschutzhund erkannt ({label}); keine Vergrämung.",
+    "summaryAuthorizedArrival": "Freigegebene Ankunft still protokolliert: {label} bei {zone}.",
+    "suppressedAuthorized": "Freigegeben ({kind}): {label}. Still im Hoftagebuch vermerkt.",
+    "summaryDaytimeMotion": "Hofbewegung am Tag bei {zone} vermerkt (im Modus {mode} unterdrückt).",
+    "suppressedWorkingDay": "Der Modus {mode} unterdrückt gewöhnliche Hofbewegung am Tag.",
+    "summaryLowConfidence": "Unsicherer Auslöser ({subject}) bei {zone} ({sensors}) zur stillen Prüfung zurückgehalten.",
+    "summaryConfirmedOne": "{severity}: {threat} ({subject}) bei {zone} durch {count} Sensorart bestätigt ({sensors}).",
+    "summaryConfirmedOther": "{severity}: {threat} ({subject}) bei {zone} durch {count} Sensorarten bestätigt ({sensors}).",
+    "noteHumanStandoff": "Reiner Beobachtungsabstand erzwungen (GewO §34a / EASA): keine Verfolgung, kein Tonsignal, kein direktes Licht, strikt auf die Grundstücksgrenze begrenzt.",
+    "notePaused": "Aktive Vergrämung ist auf diesem Betrieb pausiert; Beobachtungsmeldung protokolliert.",
+    "noteRaptor": "Geschützter Greifvogel: aktives Vergrämen verboten; nur Beobachtung wird protokolliert.",
+    "noteProtectedSpecies": "{species}: nach regionalem Naturschutzrecht streng geschützt, und es liegt keine schriftliche Vergrämungsgenehmigung vor; nur Beobachtungsmeldung.",
+    "noteBreedingSeason": "Brutzeit-Schutzfenster aktiv ({species}); aktive Vergrämung pausiert, Beobachtungsmeldung protokolliert.",
+    "noteLambingQuiet": "Ruhemodus Lamm- und Kalbezeit: akustische Vergrämung stumm, um Neugeborene nicht zu erschrecken.",
+    "noteNachtruheMuted": "Nachtruhe zum Schutz der Nachbarn: Lautsprecher nahe dem Wohnbereich stumm; Wechsel zu Licht- oder Flugsignal.",
+    "noteNachtruheCapped": "Nachtruhe: gerichteter Lautsprecher auf 58 dB(A) begrenzt und nach innen ausgerichtet.",
+    "noteStandoffFloor": "Kontaktfreier Mindestabstand auf {metres} m festgelegt; das Muster wechselt, um Gewöhnung zu vermeiden."
+  },
+  "securityScenarios": {
+    "yard-intruder-diesel": {
+      "name": "02:15 Hof-Transporter & Dieseldiebstahl",
+      "brief": "Hoftor-Radar, Wärmebild und Ultraschall-Tankabfall lösen Stufe 3 aus. Die Drohne dokumentiert im 30-m-Beobachtungsabstand nach GewO §34a ohne Verfolgung."
+    },
+    "wolf-lambing-paddock": {
+      "name": "Wolf nähert sich Lämmerweide",
+      "brief": "Registrierte Herdenschutzhunde werden per Halsband-Transponder ausgespart, während der Lammzeit-Modus laute Akustik stumm schaltet und das Tierwohl wahrt."
+    },
+    "boar-fence-breach": {
+      "name": "Wildschweinrotte & Elektrozaun-Abfall",
+      "brief": "Zaunspannung fällt ab und Wärmebild erkennt eine Rotte am Maisrand. Gerichtete nicht-letale Licht- und Schallreize lenken die Tiere vom Bestand ab."
+    },
+    "authorized-milk-tanker": {
+      "name": "04:45 Milchtankwagen (Lieferpass)",
+      "brief": "Ein gültiger digitaler Lieferpass unterdrückt den Alarm automatisch ohne Fehlalarm oder Drohnenstart, während der Hofzugang protokolliert bleibt."
+    },
+    "barn-hay-fire": {
+      "name": "Heuscheune Selbstentzündungs-Hotspot",
+      "brief": "Radiometrische Thermik meldet einen überhitzten Heuballen frühzeitig und alarmiert Hofleitung sowie Feuerwehr vor offenem Brandausbruch."
+    },
+    "fog-rover-fallback": {
+      "name": "Dichter Nebel -> OFR-1 Bodenrover-Fallback",
+      "brief": "Bei 80 m Gefriernebel bleibt die Drohne am Boden und übergibt die Hallenkontrolle automatisch an den LiDAR-gestützten OFR-1 Bodenrover."
+    },
+    "jammer-sabotage": {
+      "name": "Organisierter GSM/GNSS-Störsender & Stromausfall",
+      "brief": "Gleichzeitiger Netzausfall und Funkstörung lösen den manipulationssicheren Offline-Eskalationspfad über redundante Kanäle aus."
+    },
+    "gnss-spoof-ntrip-drift": {
+      "name": "SDR-GNSS-Spoofing & NTRIP-Basisdrift",
+      "brief": "Die Positions-Plausibilitätsprüfung erkennt verfälschte Satellitendaten sofort, sperrt autonome Flüge und schaltet auf lokale Sensorik um."
+    },
+    "dock-battery-thermal-runaway": {
+      "name": "Dock-LiPo Vorwarnung Überhitzung",
+      "brief": "Zelltemperatur-Anstieg im Dock löst sofortige Trennung des Ladestroms, Entlüftung und Service-Alarm aus."
+    },
+    "rogue-drone-adsb-yield": {
+      "name": "Fremde Spähdrohne über dem Hof (passiv)",
+      "brief": "Remote-ID und ADS-B erkennen ein fremdes Luftfahrzeug. Die eigene Drohne bleibt passiv am Boden und protokolliert nur Flugdaten."
+    },
+    "barn-ventilation-life-support": {
+      "name": "Stalllüftung & Milchtank-Stromausfall",
+      "brief": "Kritischer Lüftungsausfall im Tierstall umgeht Ruhezeiten, startet die Quittierungs-Eskalationskette und entsendet OFR-1 zur Gangprüfung."
+    },
+    "chemical-bunker-breach": {
+      "name": "Einbruch in Pflanzenschutz- und Düngerlager",
+      "brief": "Türkontakt ohne Zwei-Faktor-Freigabe plus Wärmebild löst sofort Stufe 3 nach EU-VO 2019/1148 aus bei striktem 30-m-Beobachtungsabstand."
+    }
+  },
+  "securityTour": {
+    "yard-intruder-diesel": {
+      "label": "1. Dieseldiebstahl & 30-m-Abstand",
+      "pitch": "Tor-, Thermik- und Tank-Sensoren eskalieren auf Stufe 3 bei striktem 30-m-Beobachtungsabstand nach GewO §34a."
+    },
+    "wolf-lambing-paddock": {
+      "label": "2. Wolf & Herdenschutzhund-Schutz",
+      "pitch": "Registrierte Herdenschutzhund-Halsbänder bestätigen die Lage ohne je vergrämt zu werden, während Lammzeit-Ruhe aktiv ist."
+    },
+    "fog-rover-fallback": {
+      "label": "3. Dichter Nebel -> OFR-1 Rover",
+      "pitch": "Wenn 80 m Gefriernebel den Flug sperrt, übernimmt der LiDAR-Bodenrover OFR-1 die Kontrolle an der Maschinenhalle."
+    },
+    "barn-ventilation-life-support": {
+      "label": "4. Stalllüftungs-Notfall",
+      "pitch": "Ein Lüftungsausfall um 03:20 Uhr umgeht Ruhezeiten, startet die garantierte Quittierungskette und entsendet OFR-1."
+    }
+  },
+  "securityScenarioText": {
+    "back-gate-contact": "Kontakt Hintertor",
+    "yard-thermal-mast": "Wärmebildmast Hof",
+    "diesel-tank-ultrasonic": "Ultraschall Dieseltank",
+    "west-thermal-fence-cam": "Wärmebildkamera Zaun West",
+    "kangal-collar-1": "Kangal-Halsband Nr. 1",
+    "paddock-acoustic-node": "Akustikknoten Koppel",
+    "south-fence-energiser": "Weidezaungerät Süd",
+    "south-hedge-thermal": "Wärmebild Hecke Süd",
+    "north-gate-contact": "Kontakt Nordtor",
+    "gate-anpr-thermal": "Tor-Kennzeichenerkennung + Wärmebild",
+    "hay-barn-radiometric-thermal": "Radiometrische Wärmebildkamera Heulager",
+    "starfire-rtk-tamper-tag": "StarFire-RTK-Manipulationssensor",
+    "shed-mmwave-radar": "mmWave-Radar Maschinenhalle",
+    "yard-ups-monitor": "USV-Wächter Hof",
+    "edge-heartbeat-watchdog": "Edge-Lebenszeichen-Wächter",
+    "dock-rtk-imu-watchdog": "Dock-RTK- & IMU-Wächter",
+    "dock-bms-voc-sensor": "Dock-BMS- & VOC-Sensor",
+    "dock-passive-remote-id-rf": "Dock: passive Remote-ID / Funk",
+    "barn-ventilation-co2-node": "Stalllüftungs- & CO2-Knoten",
+    "chemical-bunker-dual-custody-door": "Pflanzenschutzlager-Tür mit Vier-Augen-Freigabe",
+    "store-corridor-thermal": "Wärmebild Lagergang",
+    "north-yard-gate": "Nördliches Hoftor",
+    "fuel-bay": "Tankplatz",
+    "lambing-paddock": "Ablammkoppel",
+    "south-maize-edge": "Südlicher Maisrand",
+    "east-hay-barn": "Heulager Ost",
+    "machinery-shed": "Maschinenhalle",
+    "main-breaker-dock": "Hauptschalter + Dock",
+    "north-dock-pad": "Dock-Platz Nord",
+    "dock-cabinet-1": "Dock-Schrank Nr. 1",
+    "machinery-yard-airspace": "Luftraum über dem Maschinenhof",
+    "south-livestock-barn": "Stall Süd",
+    "locked-chemical-store": "Verschlossenes Pflanzenschutzlager",
+    "boz-kangal-hsh": "Boz (Kangal-Herdenschutzhund)",
+    "molkerei-tanker-scheduled-04-30-05-15": "Molkerei-Tankwagen (angemeldet 04:30-05:15)",
+    "public-road-masked": "Öffentliche Straße (maskiert)",
+    "neighbour-house-masked": "Nachbarhaus (maskiert)",
+    "30-m-observation-only-standoff-gewo-34a": "30 m Beobachtungsabstand (GewO §34a)",
+    "35-m-zero-contact-wolf-standoff": "35 m kontaktfreier Wolfsabstand",
+    "25-m-non-lethal-boar-standoff": "25 m Schutzabstand Wildschwein",
+    "controlled-stop-envelope-iso-18497": "Kontrollierter Haltebereich (ISO 18497)",
+    "back-gate": "Hintertor",
+    "diesel-bay-van": "Dieselplatz (Transporter)",
+    "dock-ups": "Dock + USV",
+    "drone-35-m-agl-standoff": "Drohne (35 m Abstand über Grund)",
+    "ofr-1-rover": "OFR-1 Rover",
+    "wolf-at-fence": "Wolf am Zaun",
+    "kangal-hsh-protected": "Kangal-Herdenschutzhund (geschützt)",
+    "lambing-ewes": "Ablammende Mutterschafe",
+    "dock": "Dock",
+    "drone-quiet-visual-cue": "Drohne (leises Lichtsignal)",
+    "boar-breach-0-4-kv": "Wildschwein-Durchbruch (0,4 kV)",
+    "drone-58-db-inward": "Drohne (58 dB nach innen)",
+    "north-gate-allowlisted": "Nordtor (freigegeben)",
+    "dock-stayed-idle": "Dock (blieb in Ruhe)",
+    "74-c-bale-hotspot": "Ballen-Hotspot 74 °C",
+    "ofr-1-inside-barn-aisle": "OFR-1 im Stallgang",
+    "drone-roof-thermal-watch": "Drohne: Wärmebild über dem Dach",
+    "rtk-mount-tamper": "Manipulation am RTK-Halter",
+    "dock-drone-grounded-fog": "Dock (Drohne am Boden: Nebel)",
+    "ofr-1-lidar-fallback": "OFR-1 LiDAR-Ersatz",
+    "dock-on-lifepo4-ups-held": "Dock an LiFePO4-USV (gehalten)",
+    "lorawan-out-of-band-relay": "LoRaWAN-Relais außerhalb des Bands",
+    "dock-inertial-optical-hold": "Dock (Trägheits- und Optik-Halt)",
+    "inflated-geofence-margin": "Erweiterter Geofence-Puffer",
+    "dock-bms-contactor-open": "Dock-BMS (Schütz offen)",
+    "ofr-1-exterior-thermal-check": "OFR-1 Wärmebildprüfung außen",
+    "rogue-uas-passive-log": "Fremde Drohne (passiv protokolliert)",
+    "dock-farm-aircraft-held": "Dock (eigene Drohnen gehalten)",
+    "barn-airflow-fault-2850-ppm": "Stallluft-Störung (2850 ppm)",
+    "ofr-1-barn-aisle-check": "OFR-1 prüft Stallgang",
+    "chemical-bunker-breach": "Einbruch Pflanzenschutzlager",
+    "east-neighbour": "Nachbar Ost"
   }
 }

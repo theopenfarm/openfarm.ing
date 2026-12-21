@@ -1,4 +1,6 @@
+import type { SecurityMessage } from './messages'
 import type { SecurityMode } from './modes'
+import { renderSecurityMessage, securityMessage } from './messages'
 import { resolveSecurityMode } from './modes'
 
 /**
@@ -120,6 +122,13 @@ export interface FusionDecision {
   suggestHerdContainment: boolean
   summary: string
   advisories: string[]
+  /** The same sentences as key and values, for a page to show in its own language. */
+  messages: {
+    suppressionReason?: SecurityMessage
+    platformReason: SecurityMessage
+    summary: SecurityMessage
+    advisories: SecurityMessage[]
+  }
 }
 
 const PREDATOR_SUBJECTS = new Set(['wolf', 'wild_boar', 'fox', 'stray_dog', 'badger', 'lynx', 'raptor', 'corvid_flock'])
@@ -273,8 +282,8 @@ function chooseVerificationPlatform(
   weather: SiteWeatherSnapshot | undefined,
   compliance: NightLaunchCompliance | undefined,
   isNight: boolean,
-): { platform: VerificationPlatform, reason: string, advisories: string[] } {
-  const advisories: string[] = []
+): { platform: VerificationPlatform, reason: SecurityMessage, advisories: SecurityMessage[] } {
+  const advisories: SecurityMessage[] = []
   const indoor = signals.some(s => s.indoorOrCovered)
   const highWind = (weather?.windSpeedMs ?? 0) > 12
   const heavyRain = (weather?.rainMmH ?? 0) > 10
@@ -284,40 +293,34 @@ function chooseVerificationPlatform(
   if (threatKind === 'power_cut') {
     return {
       platform: 'fixed_only',
-      reason: 'UPS backup monitoring active; fixed perimeter cameras stay live on battery while operator inspects mains breaker.',
+      reason: securityMessage('reasonPowerCut'),
       advisories,
     }
   }
 
   if (threatKind === 'jamming' || threatKind === 'gnss_spoof' || threatKind === 'battery_thermal_runaway') {
-    advisories.push(
-      threatKind === 'battery_thermal_runaway'
-        ? 'Dock battery thermal-runaway precursor: charger contactor opened and aerial launch locked.'
-        : 'Suspected RF/GNSS jamming or spoofing: autonomous aerial launch held to prevent spoofed off-boundary flight; rely on local edge vault and out-of-band LoRa/cloud alert.',
-    )
+    advisories.push(securityMessage(threatKind === 'battery_thermal_runaway' ? 'advisoryBatteryRunaway' : 'advisoryJamming'))
     return {
       platform: 'fixed_only',
-      reason: threatKind === 'battery_thermal_runaway'
-        ? 'Dock charger isolated and aerial launch locked; fire alert escalated immediately.'
-        : 'Aerial launch held during suspected RF or GNSS jamming/spoofing; local edge cameras record to encrypted buffer.',
+      reason: securityMessage(threatKind === 'battery_thermal_runaway' ? 'reasonBatteryRunaway' : 'reasonJamming'),
       advisories,
     }
   }
 
   if (threatKind === 'rogue_drone') {
-    advisories.push('Passive legal counter-UAS policy active: logging Remote ID and RF evidence only; no active RF interference or aerial interception.')
+    advisories.push(securityMessage('advisoryCounterUas'))
     return {
       platform: 'fixed_only',
-      reason: 'Keeping farm aircraft grounded while unauthorized third-party drone is overhead to avoid mid-air collision.',
+      reason: securityMessage('reasonRogueDrone'),
       advisories,
     }
   }
 
   if (threatKind === 'barn_life_support') {
-    advisories.push('Barn ventilation / cold-chain life-support failure bypasses quiet hours for sub-minute voice-call escalation.')
+    advisories.push(securityMessage('advisoryLifeSupport'))
     return {
       platform: 'ofr1_rover',
-      reason: 'Dispatching OFR-1 rover inside barn aisle for immediate visual confirmation while life-support escalation ladder fires.',
+      reason: securityMessage('reasonBarnLifeSupport'),
       advisories,
     }
   }
@@ -329,20 +332,20 @@ function chooseVerificationPlatform(
   )
 
   if (!complianceReady) {
-    advisories.push('Night/unattended aerial launch gated: verify SORA permit, green night strobe, GDPR signage, and privacy-mask digest in Security Permits.')
+    advisories.push(securityMessage('advisoryPermitGate'))
     return {
-      platform: indoor || droneWeatherBlocked ? 'ofr1_rover' : 'ofr1_rover',
-      reason: 'Aerial launch blocked by pending aviation/GDPR permit gate; OFR-1 ground rover or fixed cameras handle verification.',
+      platform: 'ofr1_rover',
+      reason: securityMessage('reasonPermitGate'),
       advisories,
     }
   }
 
   if (droneWeatherBlocked) {
-    const cause = highWind ? 'high wind' : heavyRain ? 'heavy rain' : 'dense fog'
-    advisories.push(`Aerial drone grounded due to ${cause}; falling back to weatherproof OFR-1 ground rover verification.`)
+    const cause = { phrase: highWind ? 'causeHighWind' : heavyRain ? 'causeHeavyRain' : 'causeDenseFog' } as const
+    advisories.push(securityMessage('advisoryWeatherGrounded', { cause }))
     return {
       platform: 'ofr1_rover',
-      reason: `OFR-1 ground rover dispatched as all-weather fallback (${cause} grounds aerial launch).`,
+      reason: securityMessage('reasonWeatherFallback', { cause }),
       advisories,
     }
   }
@@ -350,7 +353,7 @@ function chooseVerificationPlatform(
   if (indoor) {
     return {
       platform: 'dual_air_ground',
-      reason: 'OFR-1 rover inspects inside covered shed/barn while docked drone holds high exterior standoff inside property line.',
+      reason: securityMessage('reasonIndoor'),
       advisories,
     }
   }
@@ -358,16 +361,35 @@ function chooseVerificationPlatform(
   if (threatKind === 'fire_hotspot' || threatKind === 'theft_livestock' || threatKind === 'theft_rtk' || threatKind === 'theft_fuel') {
     return {
       platform: 'dual_air_ground',
-      reason: 'High-priority asset/fire event: drone holds property-line thermal overview while OFR-1 rover confirms ground detail.',
+      reason: securityMessage('reasonPriorityAsset'),
       advisories,
     }
   }
 
   return {
     platform: 'drone',
-    reason: 'Docked thermal/RGB airframe lifts to property-line observation standoff for confirmation.',
+    reason: securityMessage('reasonDefaultDrone'),
     advisories,
   }
+}
+
+type DecisionFigures = Omit<FusionDecision, 'suppressionReason' | 'platformReason' | 'summary' | 'advisories' | 'messages'>
+
+/** A decision whose sentences are written once, as messages, and in English from them. */
+function decision(figures: DecisionFigures, messages: FusionDecision['messages']): FusionDecision {
+  return {
+    ...figures,
+    ...(messages.suppressionReason ? { suppressionReason: renderSecurityMessage(messages.suppressionReason) } : {}),
+    platformReason: renderSecurityMessage(messages.platformReason),
+    summary: renderSecurityMessage(messages.summary),
+    advisories: messages.advisories.map(message => renderSecurityMessage(message)),
+    messages,
+  }
+}
+
+/** Zone, sensor and pass names as the farm recorded them; a page may show the demonstration scenarios' translation. */
+function farmData(...names: string[]): { data: string[] } {
+  return { data: names }
 }
 
 /**
@@ -399,21 +421,23 @@ export function fuseSecurityTriggers(input: {
   const matchedPresence = matchAuthorizedPresence(signals, presences, now)
 
   if (guardianSignalOnly || (matchedPresence?.kind === 'guardian_dog' && threatKind !== 'predator')) {
-    return {
+    const label = matchedPresence?.label ? farmData(matchedPresence.label) : { phrase: 'collarBeacon' as const }
+    return decision({
       suppressed: true,
-      suppressionReason: `Recognized Livestock Guardian Dog (${matchedPresence?.label ?? 'collar beacon'}); deterrence suppressed.`,
       threatKind: 'predator',
       subject: 'guardian_dog',
       severity: 'low',
       escalationTier: 1,
       fusedConfidence: 0.99,
       verificationPlatform: 'none',
-      platformReason: 'Authorized guardian dog inside paddock.',
       corroboratingSensors: signals.length,
       suggestHerdContainment: false,
-      summary: `Suppressed alert for recognized guardian dog (${matchedPresence?.label ?? 'collar beacon'}).`,
+    }, {
+      suppressionReason: securityMessage('suppressedGuardianDog', { label }),
+      platformReason: securityMessage('reasonGuardianDog'),
+      summary: securityMessage('summaryGuardianDog', { label }),
       advisories: [],
-    }
+    })
   }
 
   // Authorized staff fob, farm vehicle, or active time-window delivery pass.
@@ -424,41 +448,44 @@ export function fuseSecurityTriggers(input: {
       || (matchedPresence.kind === 'farm_vehicle' && (policy.allowAfterHoursHarvestTraffic || policy.id !== 'away_holiday'))
 
     if (allowedInMode) {
-      return {
+      return decision({
         suppressed: true,
-        suppressionReason: `Authorized ${matchedPresence.kind.replace('_', ' ')}: ${matchedPresence.label}. Logged silently in yard diary.`,
         threatKind,
         subject,
         severity: 'low',
         escalationTier: 1,
         fusedConfidence: 0.98,
         verificationPlatform: 'none',
-        platformReason: 'No verification flight required for allowlisted presence.',
         corroboratingSensors: signals.length,
         suggestHerdContainment: false,
-        summary: `Authorized arrival logged silently: ${matchedPresence.label} at ${signals[0]!.zoneLabel}.`,
+      }, {
+        suppressionReason: securityMessage('suppressedAuthorized', { kind: { enum: 'presenceKind', value: matchedPresence.kind }, label: farmData(matchedPresence.label) }),
+        platformReason: securityMessage('reasonAllowlisted'),
+        summary: securityMessage('summaryAuthorizedArrival', { label: farmData(matchedPresence.label), zone: farmData(signals[0]!.zoneLabel) }),
         advisories: [],
-      }
+      })
     }
   }
 
   // Working-day routine yard motion suppression.
   if (policy.suppressYardMotion && !hasCriticalAssetTrigger && threatKind === 'intruder') {
-    return {
+    const mode = { enum: 'securityMode', value: policy.id } as const
+    return decision({
       suppressed: true,
-      suppressionReason: 'Working day mode suppresses routine daytime yard motion.',
       threatKind,
       subject,
       severity: 'low',
       escalationTier: 1,
       fusedConfidence: clamp01(Math.max(...signals.map(s => s.confidence))),
       verificationPlatform: 'fixed_only',
-      platformReason: 'Routine daytime yard activity logged without alarm.',
       corroboratingSensors: signals.length,
       suggestHerdContainment: false,
-      summary: `Daytime yard movement noted at ${signals[0]!.zoneLabel} (suppressed in Working day mode).`,
+    }, {
+      suppressionReason: securityMessage('suppressedWorkingDay', { mode }),
+      platformReason: securityMessage('reasonRoutineDaytime'),
+      summary: securityMessage('summaryDaytimeMotion', { zone: farmData(signals[0]!.zoneLabel), mode }),
       advisories: [],
-    }
+    })
   }
 
   // Noisy-OR probability fusion across distinct sensors.
@@ -514,18 +541,26 @@ export function fuseSecurityTriggers(input: {
   const hour = input.weather?.localHour ?? now.getUTCHours()
   const isNight = hour >= 20 || hour < 6
   const platformPick = lowConfidenceNoise
-    ? { platform: 'fixed_only' as const, reason: 'Single-sensor low-confidence trigger held at fixed camera review to avoid false launch.', advisories: [] }
+    ? { platform: 'fixed_only' as const, reason: securityMessage('reasonLowConfidence'), advisories: [] as SecurityMessage[] }
     : chooseVerificationPlatform(signals, threatKind, input.weather, input.compliance, isNight)
 
   const suggestHerdContainment = threatKind === 'fence_fault' || threatKind === 'theft_livestock'
-  const zone = signals[0]!.zoneLabel
-  const sensorList = [...new Set(signals.map(s => s.sensorName))].slice(0, 3).join(' + ')
+  const zone = farmData(signals[0]!.zoneLabel)
+  const sensors = farmData(...[...new Set(signals.map(s => s.sensorName))].slice(0, 3))
+  const subjectLabel = { enum: 'securitySubject', value: subject } as const
 
   const summary = lowConfidenceNoise
-    ? `Low-confidence ${subject.replace(/_/g, ' ')} trigger at ${zone} (${sensorList}) held for silent review.`
-    : `${severity.toUpperCase()} ${threatKind.replace(/_/g, ' ')} (${subject.replace(/_/g, ' ')}) confirmed at ${zone} via ${distinctModalities} sensor modality/modalities (${sensorList}).`
+    ? securityMessage('summaryLowConfidence', { subject: subjectLabel, zone, sensors })
+    : securityMessage(distinctModalities === 1 ? 'summaryConfirmedOne' : 'summaryConfirmedOther', {
+        severity: { enum: 'incidentSeverity', value: severity },
+        threat: { enum: 'threatKind', value: threatKind },
+        subject: subjectLabel,
+        zone,
+        count: distinctModalities,
+        sensors,
+      })
 
-  return {
+  return decision({
     suppressed: false,
     threatKind,
     subject,
@@ -533,10 +568,11 @@ export function fuseSecurityTriggers(input: {
     escalationTier,
     fusedConfidence,
     verificationPlatform: platformPick.platform,
-    platformReason: platformPick.reason,
     corroboratingSensors: distinctSensors,
     suggestHerdContainment,
+  }, {
+    platformReason: platformPick.reason,
     summary,
     advisories: platformPick.advisories,
-  }
+  })
 }

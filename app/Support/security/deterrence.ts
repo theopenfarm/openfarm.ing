@@ -10,6 +10,8 @@
  *    Livestock Guardian Dog exclusion, regional protected-species guardrails,
  *    and wind-aware Nachtruhe neighbour acoustic shaping.
  */
+import type { SecurityMessage } from './messages'
+import { renderSecurityMessage, securityMessage } from './messages'
 
 export type DeterrenceSpecies
   = | 'wolf'
@@ -93,7 +95,14 @@ export interface DeterrencePlan {
   clipToPropertyLine: true
   habituationRisk: 'low' | 'elevated' | 'high'
   complianceNotes: string[]
+  /** The same notes as key and values, for a page to show in its own language. */
+  complianceNoteMessages: SecurityMessage[]
   blockedReason?: string
+}
+
+/** The plan's notes in English, beside the messages they are written from. */
+function withNotes(notes: SecurityMessage[]): Pick<DeterrencePlan, 'complianceNotes' | 'complianceNoteMessages'> {
+  return { complianceNotes: notes.map(note => renderSecurityMessage(note)), complianceNoteMessages: notes }
 }
 
 const SPECIES_DEFAULTS: Record<Exclude<DeterrenceSpecies, 'human'>, {
@@ -164,13 +173,13 @@ function isMonthInSeason(month: number, start?: number, end?: number): boolean {
  * human intruder (observation standoff only) or wildlife/predator approach.
  */
 export function planNonLethalResponse(request: DeterrencePlanRequest): DeterrencePlan {
-  const complianceNotes: string[] = []
+  const complianceNotes: SecurityMessage[] = []
 
   // Hard invariant: humans are NEVER deterred, pursued, or illuminated directly.
   if (request.species === 'human') {
     const minStandoff = Math.max(30, Number(request.humanStandoffM ?? 30))
     const altitudeAglM = Math.min(120, Math.max(35, Number(request.humanStandoffAglM ?? 35)))
-    complianceNotes.push('Observation-only standoff enforced (GewO §34a / EASA): no pursuit, no acoustic cue, no direct spotlight, clipped strictly to property line.')
+    complianceNotes.push(securityMessage('noteHumanStandoff'))
     return {
       allowed: true,
       observationOnly: true,
@@ -184,7 +193,7 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
       pursuitAllowed: false,
       clipToPropertyLine: true,
       habituationRisk: 'low',
-      complianceNotes,
+      ...withNotes(complianceNotes),
     }
   }
 
@@ -209,13 +218,13 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
       pursuitAllowed: false,
       clipToPropertyLine: true,
       habituationRisk: 'low',
-      complianceNotes: ['Active deterrence is paused on this holding; observation alert logged.'],
+      ...withNotes([securityMessage('notePaused')]),
       blockedReason: 'Active deterrence paused by the holding kill-switch.',
     }
   }
 
   if (request.species === 'raptor') {
-    complianceNotes.push('Protected raptor species: active scaring prohibited; observation logging only.')
+    complianceNotes.push(securityMessage('noteRaptor'))
     return {
       allowed: true,
       observationOnly: true,
@@ -229,7 +238,7 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
       pursuitAllowed: false,
       clipToPropertyLine: true,
       habituationRisk: 'low',
-      complianceNotes,
+      ...withNotes(complianceNotes),
     }
   }
 
@@ -247,7 +256,7 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
       pursuitAllowed: false,
       clipToPropertyLine: true,
       habituationRisk: 'low',
-      complianceNotes: [`${request.species} is strictly protected under regional wildlife law without a recorded written scaring permit; observation alert only.`],
+      ...withNotes([securityMessage('noteProtectedSpecies', { species: { enum: 'securitySubject', value: request.species } })]),
       blockedReason: `Active scaring of protected species (${request.species}) requires written regional permission.`,
     }
   }
@@ -266,7 +275,7 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
       pursuitAllowed: false,
       clipToPropertyLine: true,
       habituationRisk: 'low',
-      complianceNotes: [`Breeding-season protection window active for ${request.species}; active deterrence paused, observation alert logged.`],
+      ...withNotes([securityMessage('noteBreedingSeason', { species: { enum: 'securitySubject', value: request.species } })]),
       blockedReason: `Breeding-season window active for ${request.species}.`,
     }
   }
@@ -277,7 +286,7 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
     candidateCues = candidateCues.filter(c => c !== 'directional_bioacoustic' && c !== 'low_freq_rotor_pulse')
     if (candidateCues.length === 0)
       candidateCues = ['varied_bearing_presence']
-    complianceNotes.push('Lambing/calving quiet mode: acoustic deterrence muted to avoid startling newborn stock.')
+    complianceNotes.push(securityMessage('noteLambingQuiet'))
   }
 
   // Anti-habituation scoring from prior deterrence history.
@@ -340,11 +349,11 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
     if (aimsNearNeighbour) {
       maxSpeakerSplDb = 0
       selectedCue = candidateCues.find(c => c !== 'directional_bioacoustic') ?? 'modulated_spotlight_sweep'
-      complianceNotes.push('Nachtruhe neighbour protection: speaker muted near residential sector; switched to visual/flight cue.')
+      complianceNotes.push(securityMessage('noteNachtruheMuted'))
     }
     else {
       maxSpeakerSplDb = Math.min(maxSpeakerSplDb, 58)
-      complianceNotes.push('Nachtruhe quiet hours: directional speaker capped at 58 dB(A) aimed inward.')
+      complianceNotes.push(securityMessage('noteNachtruheCapped'))
     }
   }
 
@@ -352,7 +361,7 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
   const altStep = (speciesHistory.length % 3) * Math.round((maxAlt - minAlt) / 3)
   const altitudeAglM = Math.min(120, Math.min(maxAlt, minAlt + altStep))
 
-  complianceNotes.push(`Zero-contact standoff floor locked at ${profile.minStandoffM} m; pattern rotated to prevent habituation.`)
+  complianceNotes.push(securityMessage('noteStandoffFloor', { metres: profile.minStandoffM }))
 
   return {
     allowed: true,
@@ -367,6 +376,6 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
     pursuitAllowed: false,
     clipToPropertyLine: true,
     habituationRisk,
-    complianceNotes,
+    ...withNotes(complianceNotes),
   }
 }

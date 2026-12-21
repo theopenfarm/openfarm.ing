@@ -2293,7 +2293,19 @@
     "manifestShaLabel": "SHA-256-manifest",
     "tier": "Niveau {tier}",
     "sensorsOne": "{count} sensor",
-    "sensorsOther": "{count} sensoren"
+    "sensorsOther": "{count} sensoren",
+    "checkMasksLabel": "Erfgrens-geofence & AVG-privacymaskers",
+    "checkMasksDetail": "{count} weg- en buurmaskers direct bij opname gemaskeerd (hash {digest}...).",
+    "checkHumanLabel": "Alleen observatie bij personen (GewO §34a)",
+    "checkHumanLocked": "Begrensd op {horizontal} m horizontaal / {agl} m AGL; geen achtervolging of verblinding.",
+    "checkHumanWildlife": "Uitsluitend niet-dodelijke signalen voor wild; nul fysiek contact.",
+    "checkNightLabel": "Nachtvlucht- & bordjescontrole (EASA / AVG)",
+    "checkNightReady": "SORA-nachtvergunning, groen nachtlicht en AVG-toegangsbord geverifieerd.",
+    "checkNightBlocked": "SORA-nachtvergunning uitgeschakeld in het wat-als-lab; luchtstart geblokkeerd en overgedragen aan de OFR-1 rover.",
+    "checkManifestLabel": "Fraudebestendig bewijsketen-manifest",
+    "checkManifestDetail": "SHA-256-manifest {digest}... gereed voor bewaring door politie of verzekeraar.",
+    "mapTitle": "{name} (tactische erfbeveiligingskaart)",
+    "tourDefaultPitch": "Volg de 4-staps rondleiding langs diefstaldetectie, waakhondbescherming, mist-rover-terugval en stalnoodmeldingen."
   },
   "agronomyLab": {
     "chip": "Deterministische gewaswetenschap-engine",
@@ -3427,6 +3439,55 @@
       "holding_override": "voor dit bedrijf gepauzeerd",
       "policy_default": "standaard uit",
       "default": "standaard uit"
+    },
+    "securitySubject": {
+      "thermal_hotspot": "Warmtehotspot",
+      "hay_hotspot": "Broeinest in het hooi",
+      "rf_or_cellular_jamming": "Radio- of gsm-storing",
+      "mains_power_loss": "Netstroomuitval",
+      "dock_battery_thermal_runaway": "Oververhitting dockaccu",
+      "barn_ventilation_or_cooling_fault": "Storing stalventilatie of koeling",
+      "barn_ventilation_failure": "Uitval stalventilatie",
+      "grain_silo_heating": "Opwarming graansilo",
+      "slurry_h2s_spike": "H2S-piek in de mest",
+      "wash_bay_bypass": "Wasplaats overgeslagen",
+      "unauthorized_irrigation_valve_or_pressure_drop": "Beregeningsklep geopend of drukval",
+      "camera_blinding_or_occlusion": "Camera verblind of afgedekt",
+      "unauthorized_third_party_uas": "Onbevoegde drone van derden",
+      "rogue_drone_overhead": "Onbekende drone boven het erf",
+      "gnss_spoof_or_ntrip_drift": "GNSS-spoofing of NTRIP-drift",
+      "gnss_spoof_detected": "GNSS-spoofing gedetecteerd",
+      "silent_duress_disarm": "Uitgeschakeld onder dwang",
+      "gate_failed_to_close_after_passage": "Poort niet gesloten na doorgang",
+      "rtk_receiver_tamper": "Sabotage aan de RTK-ontvanger",
+      "diesel_siphon_anomaly": "Daling dieselpeil",
+      "copper_or_inverter_cut": "Koper- of omvormerdiefstal",
+      "unauthorized_machinery_movement": "Onbevoegde machinebeweging",
+      "suspected_livestock_rustling": "Vermoedelijke veediefstal",
+      "electric_fence_voltage_drop": "Spanningsval op het schrikdraad",
+      "chemical_or_fertiliser_store_entry": "Toegang tot gewasbeschermings- of mestopslag",
+      "unauthorised_chemical_store_entry": "Onbevoegde toegang tot gewasbeschermingsopslag",
+      "dock_tamper": "Sabotage aan het dock",
+      "unknown_vehicle": "Onbekend voertuig",
+      "unidentified_person": "Onbekende persoon",
+      "vehicle": "Voertuig",
+      "human": "Persoon",
+      "guardian_dog": "Kuddewaakhond",
+      "wolf": "Wolf",
+      "wild_boar": "Wild zwijn",
+      "fox": "Vos",
+      "stray_dog": "Zwerfhond",
+      "badger": "Das",
+      "corvid_flock": "Kraaienzwerm",
+      "raptor": "Roofvogel",
+      "lynx": "Lynx"
+    },
+    "deterrentCue": {
+      "standoff_observation_only": "Alleen observatieafstand",
+      "varied_bearing_presence": "Wisselende naderingsrichting",
+      "modulated_spotlight_sweep": "Gemoduleerde lichtbundel",
+      "directional_bioacoustic": "Gericht bio-akoestisch signaal",
+      "low_freq_rotor_pulse": "Laagfrequente rotorpuls"
     }
   },
   "diagrams": {
@@ -3600,5 +3661,192 @@
     "herdingDescription": "Probeer drijfscenario's met drones in de browser",
     "securityName": "Beveiligingssimulator",
     "securityDescription": "Zie hoe sensoren en drones een inbraak controleren"
+  },
+  "securityEngine": {
+    "reasonPowerCut": "UPS-bewaking actief; de vaste perimetercamera's blijven op accu werken terwijl de beheerder de hoofdschakelaar controleert.",
+    "advisoryBatteryRunaway": "Voorteken van thermal runaway in de dockaccu: laadcontactor geopend en luchtstart vergrendeld.",
+    "reasonBatteryRunaway": "Docklader losgekoppeld en luchtstart vergrendeld; brandalarm direct geëscaleerd.",
+    "advisoryJamming": "Vermoedelijke RF- of GNSS-storing of spoofing: autonome luchtstart aangehouden om een gemanipuleerde vlucht over de grens te voorkomen; lokale edge-opslag en een LoRa- of cloudmelding buiten de gestoorde band nemen het over.",
+    "reasonJamming": "Luchtstart aangehouden bij vermoedelijke RF- of GNSS-storing; lokale edge-camera's nemen op in een versleutelde buffer.",
+    "advisoryCounterUas": "Passief, wettig anti-dronebeleid actief: Remote ID- en RF-bewijs wordt alleen vastgelegd; geen actieve storing of onderschepping.",
+    "reasonRogueDrone": "Eigen drones blijven aan de grond zolang er een onbevoegde drone boven het erf hangt, om een botsing in de lucht te voorkomen.",
+    "advisoryLifeSupport": "Uitval van stalventilatie of koelketen negeert stille uren en escaleert binnen een minuut via een spraakoproep.",
+    "reasonBarnLifeSupport": "De OFR-1 rover rijdt direct de stalgang in voor een visuele controle terwijl de noodescalatie loopt.",
+    "advisoryPermitGate": "Nachtelijke of onbemande luchtstart geblokkeerd: controleer de SORA-vergunning, het groene nachtlicht, de AVG-borden en de hash van de privacymaskers bij Beveiligingsvergunningen.",
+    "reasonPermitGate": "Luchtstart geblokkeerd door een openstaande luchtvaart- of AVG-vergunning; de OFR-1 grondrover of vaste camera's verzorgen de controle.",
+    "causeHighWind": "harde wind",
+    "causeHeavyRain": "zware regen",
+    "causeDenseFog": "dichte mist",
+    "advisoryWeatherGrounded": "Drone blijft aan de grond ({cause}); de weerbestendige OFR-1 grondrover neemt de controle over.",
+    "reasonWeatherFallback": "OFR-1 grondrover ingezet als allweather-terugval ({cause}).",
+    "reasonIndoor": "De OFR-1 rover controleert binnen in de overdekte loods of stal terwijl de drone buiten op ruime afstand binnen de erfgrens blijft.",
+    "reasonPriorityAsset": "Incident met waardevol materieel of brand: de drone houdt het warmtebeeldoverzicht vanaf de erfgrens, de OFR-1 rover bevestigt op de grond.",
+    "reasonDefaultDrone": "De drone met warmtebeeld- en RGB-camera stijgt op naar de observatieafstand aan de erfgrens om te bevestigen.",
+    "reasonLowConfidence": "Eén onzekere melding wordt aangehouden voor controle via de vaste camera, om een onnodige start te voorkomen.",
+    "reasonGuardianDog": "Geregistreerde kuddewaakhond binnen de weide.",
+    "reasonAllowlisted": "Voor een toegestane aanwezigheid is geen controlevlucht nodig.",
+    "reasonRoutineDaytime": "Gewone erfactiviteit overdag zonder alarm vastgelegd.",
+    "collarBeacon": "halsbandzender",
+    "summaryGuardianDog": "Melding onderdrukt voor de herkende kuddewaakhond ({label}).",
+    "suppressedGuardianDog": "Kuddewaakhond herkend ({label}); geen afschrikking.",
+    "summaryAuthorizedArrival": "Toegestane aankomst stil vastgelegd: {label} bij {zone}.",
+    "suppressedAuthorized": "Toegestaan ({kind}): {label}. Stil vastgelegd in het erflogboek.",
+    "summaryDaytimeMotion": "Erfbeweging overdag bij {zone} genoteerd (onderdrukt in modus {mode}).",
+    "suppressedWorkingDay": "De modus {mode} onderdrukt gewone erfbeweging overdag.",
+    "summaryLowConfidence": "Onzekere melding ({subject}) bij {zone} ({sensors}) aangehouden voor stille controle.",
+    "summaryConfirmedOne": "{severity}: {threat} ({subject}) bij {zone} bevestigd door {count} sensortype ({sensors}).",
+    "summaryConfirmedOther": "{severity}: {threat} ({subject}) bij {zone} bevestigd door {count} sensortypes ({sensors}).",
+    "noteHumanStandoff": "Alleen observatieafstand afgedwongen (GewO §34a / EASA): geen achtervolging, geen geluidssignaal, geen direct licht, strikt binnen de erfgrens.",
+    "notePaused": "Actieve afschrikking is op dit bedrijf gepauzeerd; observatiemelding vastgelegd.",
+    "noteRaptor": "Beschermde roofvogel: actief verjagen verboden; alleen observatie wordt vastgelegd.",
+    "noteProtectedSpecies": "{species}: streng beschermd onder regionale natuurwetgeving en er is geen schriftelijke verjaagvergunning vastgelegd; alleen observatiemelding.",
+    "noteBreedingSeason": "Broedseizoen-beschermingsperiode actief ({species}); actieve afschrikking gepauzeerd, observatiemelding vastgelegd.",
+    "noteLambingQuiet": "Stille modus lammer- en kalftijd: akoestische afschrikking gedempt om pasgeboren dieren niet te laten schrikken.",
+    "noteNachtruheMuted": "Nachtrust voor de buren: luidspreker bij de woonsector gedempt; overgeschakeld op een licht- of vluchtsignaal.",
+    "noteNachtruheCapped": "Nachtrust: gerichte luidspreker begrensd op 58 dB(A) en naar binnen gericht.",
+    "noteStandoffFloor": "Contactloze minimumafstand vastgezet op {metres} m; het patroon wisselt om gewenning te voorkomen."
+  },
+  "securityScenarios": {
+    "yard-intruder-diesel": {
+      "name": "02:15 erfbusje & dieseldiefstal",
+      "brief": "Poortradar, warmtebeeld en ultrasone tankdaling escaleren naar niveau 3. De drone observeert op 30 m afstand zonder achtervolging."
+    },
+    "wolf-lambing-paddock": {
+      "name": "Wolf nadert lammerweide",
+      "brief": "Geregistreerde kuddewaakhonden worden via hun halsband uitgesloten terwijl de lammerstand luide akoestiek dempt voor rust in de koppel."
+    },
+    "boar-fence-breach": {
+      "name": "Wilde zwijnen & rasterspanning weggevallen",
+      "brief": "Spanningsval op het raster en warmtebeeld detecteren zwijnen aan de maïsrand. Gerichte niet-dodende signalen sturen ze weg."
+    },
+    "authorized-milk-tanker": {
+      "name": "04:45 melktankwagen (leveringspas)",
+      "brief": "Een geldige digitale leveringspas onderdrukt het alarm automatisch zonder vals alarm of dronestart, met volledige auditregistratie."
+    },
+    "barn-hay-fire": {
+      "name": "Hooischuur broeihaard-hotspot",
+      "brief": "Radiometrische thermografie signaleert een broeiende baal vroegtijdig en alarmeert bedrijf en brandweer nog voor open vuur."
+    },
+    "fog-rover-fallback": {
+      "name": "Dichte mist -> OFR-1 grondrover-terugval",
+      "brief": "Bij 80 m aanvriezende mist blijft de drone aan de grond en neemt de LiDAR OFR-1 grondrover de controle bij de loods automatisch over."
+    },
+    "jammer-sabotage": {
+      "name": "Georganiseerde GSM/GNSS-jammer & stroomuitval",
+      "brief": "Gelijktijdige stroomuitval en signaalverstoring activeren het sabotagebestendige noodpad via redundante meldingen."
+    },
+    "gnss-spoof-ntrip-drift": {
+      "name": "SDR GNSS-spoofing & NTRIP-basisdrift",
+      "brief": "Positiecontrole detecteert gemanipuleerde satellietsignalen direct, blokkeert autonome vlucht en schakelt over op lokale sensoren."
+    },
+    "dock-battery-thermal-runaway": {
+      "name": "Dock LiPo voorwaarschuwing oververhitting",
+      "brief": "Oplopende celtemperatuur in het dock schakelt het laden onmiddellijk af en stuurt direct een veiligheidsmelding."
+    },
+    "rogue-drone-adsb-yield": {
+      "name": "Onbevoegde verkenningsdrone boven erf (passief)",
+      "brief": "Remote-ID en ADS-B signaleren een vreemde drone. Het eigen toestel blijft passief aan de grond en logt alleen vluchtgegevens."
+    },
+    "barn-ventilation-life-support": {
+      "name": "Stalventilatie & melktank-stroomstoring",
+      "brief": "Kritieke ventilatiestoring in de stal omzeilt stilte-uren, start de bevestigingsladder en stuurt OFR-1 de stal in."
+    },
+    "chemical-bunker-breach": {
+      "name": "Inbraak in gewasbeschermings- en kunstmestloods",
+      "brief": "Deurcontact zonder dubbele ontgrendeling plus warmtebeeld escaleert direct naar niveau 3 onder EU-verordening 2019/1148 met 30 m observatieafstand."
+    }
+  },
+  "securityTour": {
+    "yard-intruder-diesel": {
+      "label": "1. Dieseldiefstal & 30 m afstand",
+      "pitch": "Poort-, warmte- en tanksensoren escaleren naar niveau 3 terwijl mensen op 30 m observatieafstand blijven."
+    },
+    "wolf-lambing-paddock": {
+      "label": "2. Wolf & kuddewaakhond-bescherming",
+      "pitch": "Geregistreerde waakhondhalsbanden bevestigen meldingen zonder ooit afgeschrikt te worden terwijl lammerstand actief is."
+    },
+    "fog-rover-fallback": {
+      "label": "3. Dichte mist -> OFR-1 rover",
+      "pitch": "Wanneer 80 m mist vluchten blokkeert, neemt de LiDAR OFR-1 grondrover de controle bij de loods automatisch over."
+    },
+    "barn-ventilation-life-support": {
+      "label": "4. Stalventilatie-noodmelding",
+      "pitch": "Een ventilatiestoring om 03:20 omzeilt stilte-uren, activeert de bevestigingsladder en stuurt OFR-1 de stal in."
+    }
+  },
+  "securityScenarioText": {
+    "back-gate-contact": "Contact achterpoort",
+    "yard-thermal-mast": "Warmtebeeldmast erf",
+    "diesel-tank-ultrasonic": "Ultrasoon dieseltank",
+    "west-thermal-fence-cam": "Warmtebeeldcamera hek west",
+    "kangal-collar-1": "Kangal-halsband nr. 1",
+    "paddock-acoustic-node": "Akoestisch knooppunt weide",
+    "south-fence-energiser": "Schrikdraadapparaat zuid",
+    "south-hedge-thermal": "Warmtebeeld haag zuid",
+    "north-gate-contact": "Contact noordpoort",
+    "gate-anpr-thermal": "Poort-kentekenherkenning + warmtebeeld",
+    "hay-barn-radiometric-thermal": "Radiometrische warmtebeeldcamera hooischuur",
+    "starfire-rtk-tamper-tag": "StarFire RTK-sabotagesensor",
+    "shed-mmwave-radar": "mmWave-radar loods",
+    "yard-ups-monitor": "UPS-bewaking erf",
+    "edge-heartbeat-watchdog": "Edge-hartslagbewaking",
+    "dock-rtk-imu-watchdog": "Dock-RTK- & IMU-bewaking",
+    "dock-bms-voc-sensor": "Dock-BMS- & VOC-sensor",
+    "dock-passive-remote-id-rf": "Dock: passieve Remote ID / RF",
+    "barn-ventilation-co2-node": "Stalventilatie- & CO2-knooppunt",
+    "chemical-bunker-dual-custody-door": "Deur gewasbeschermingsopslag met dubbele ontgrendeling",
+    "store-corridor-thermal": "Warmtebeeld opslaggang",
+    "north-yard-gate": "Noordelijke erfpoort",
+    "fuel-bay": "Brandstofplaats",
+    "lambing-paddock": "Lammerweide",
+    "south-maize-edge": "Zuidelijke maisrand",
+    "east-hay-barn": "Hooischuur oost",
+    "machinery-shed": "Machineloods",
+    "main-breaker-dock": "Hoofdschakelaar + dock",
+    "north-dock-pad": "Dockplaats noord",
+    "dock-cabinet-1": "Dockkast nr. 1",
+    "machinery-yard-airspace": "Luchtruim boven het machine-erf",
+    "south-livestock-barn": "Veestal zuid",
+    "locked-chemical-store": "Afgesloten gewasbeschermingsopslag",
+    "boz-kangal-hsh": "Boz (Kangal-kuddewaakhond)",
+    "molkerei-tanker-scheduled-04-30-05-15": "Melkwagen zuivelfabriek (gepland 04:30-05:15)",
+    "public-road-masked": "Openbare weg (gemaskeerd)",
+    "neighbour-house-masked": "Buurwoning (gemaskeerd)",
+    "30-m-observation-only-standoff-gewo-34a": "30 m observatieafstand (GewO §34a)",
+    "35-m-zero-contact-wolf-standoff": "35 m contactloze wolfafstand",
+    "25-m-non-lethal-boar-standoff": "25 m veilige afstand wild zwijn",
+    "controlled-stop-envelope-iso-18497": "Gecontroleerde stopzone (ISO 18497)",
+    "back-gate": "Achterpoort",
+    "diesel-bay-van": "Dieselplaats (bestelwagen)",
+    "dock-ups": "Dock + UPS",
+    "drone-35-m-agl-standoff": "Drone (35 m afstand boven grond)",
+    "ofr-1-rover": "OFR-1 rover",
+    "wolf-at-fence": "Wolf bij het hek",
+    "kangal-hsh-protected": "Kangal-kuddewaakhond (beschermd)",
+    "lambing-ewes": "Lammerende ooien",
+    "dock": "Dock",
+    "drone-quiet-visual-cue": "Drone (stil lichtsignaal)",
+    "boar-breach-0-4-kv": "Doorbraak wild zwijn (0,4 kV)",
+    "drone-58-db-inward": "Drone (58 dB naar binnen)",
+    "north-gate-allowlisted": "Noordpoort (toegestaan)",
+    "dock-stayed-idle": "Dock (bleef in rust)",
+    "74-c-bale-hotspot": "Balen-hotspot 74 °C",
+    "ofr-1-inside-barn-aisle": "OFR-1 in de stalgang",
+    "drone-roof-thermal-watch": "Drone: warmtebeeld boven het dak",
+    "rtk-mount-tamper": "Sabotage aan de RTK-houder",
+    "dock-drone-grounded-fog": "Dock (drone aan de grond: mist)",
+    "ofr-1-lidar-fallback": "OFR-1 LiDAR-terugval",
+    "dock-on-lifepo4-ups-held": "Dock op LiFePO4-UPS (aangehouden)",
+    "lorawan-out-of-band-relay": "LoRaWAN-relais buiten de band",
+    "dock-inertial-optical-hold": "Dock (inertiële en optische stop)",
+    "inflated-geofence-margin": "Vergrote geofence-marge",
+    "dock-bms-contactor-open": "Dock-BMS (contactor open)",
+    "ofr-1-exterior-thermal-check": "OFR-1 warmtebeeldcontrole buiten",
+    "rogue-uas-passive-log": "Onbekende drone (passief vastgelegd)",
+    "dock-farm-aircraft-held": "Dock (eigen drones aangehouden)",
+    "barn-airflow-fault-2850-ppm": "Storing stalventilatie (2850 ppm)",
+    "ofr-1-barn-aisle-check": "OFR-1 controleert stalgang",
+    "chemical-bunker-breach": "Inbraak gewasbeschermingsopslag",
+    "east-neighbour": "Buren oost"
   }
 }

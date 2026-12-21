@@ -2293,7 +2293,19 @@
     "manifestShaLabel": "Manifest SHA-256",
     "tier": "Tier {tier}",
     "sensorsOne": "{count} sensor",
-    "sensorsOther": "{count} sensors"
+    "sensorsOther": "{count} sensors",
+    "checkMasksLabel": "Property-line geofence & GDPR privacy masks",
+    "checkMasksDetail": "{count} road and neighbour masks clipped at ingest (digest {digest}...).",
+    "checkHumanLabel": "Observation-only human boundary (GewO §34a)",
+    "checkHumanLocked": "Locked to {horizontal} m horizontal / {agl} m AGL; no pursuit or direct spotlight.",
+    "checkHumanWildlife": "Strictly non-lethal wildlife cues only; zero physical contact.",
+    "checkNightLabel": "Night aviation & signage gate (EASA / BDSG §4)",
+    "checkNightReady": "Specific-category SORA permit, green night strobe and entrance signage verified.",
+    "checkNightBlocked": "SORA night permit switched off in the what-if lab; aerial launch blocked and handed to the OFR-1 rover.",
+    "checkManifestLabel": "Tamper-evident chain-of-custody manifest",
+    "checkManifestDetail": "SHA-256 manifest {digest}... ready for a police or insurer legal hold.",
+    "mapTitle": "{name} (tactical property security map)",
+    "tourDefaultPitch": "Walk the 4-stop briefing tour covering asset theft standoff, guardian-dog wolf protection, fog rover fallback, and barn life-support."
   },
   "agronomyLab": {
     "chip": "Deterministic field science engine",
@@ -3427,6 +3439,55 @@
       "holding_override": "paused for this holding",
       "policy_default": "off by default",
       "default": "off by default"
+    },
+    "securitySubject": {
+      "thermal_hotspot": "Thermal hotspot",
+      "hay_hotspot": "Hay hotspot",
+      "rf_or_cellular_jamming": "Radio or mobile jamming",
+      "mains_power_loss": "Mains power loss",
+      "dock_battery_thermal_runaway": "Dock battery overheating",
+      "barn_ventilation_or_cooling_fault": "Barn ventilation or cooling fault",
+      "barn_ventilation_failure": "Barn ventilation failure",
+      "grain_silo_heating": "Grain silo heating",
+      "slurry_h2s_spike": "Slurry H2S spike",
+      "wash_bay_bypass": "Wash bay bypassed",
+      "unauthorized_irrigation_valve_or_pressure_drop": "Irrigation valve opened or pressure drop",
+      "camera_blinding_or_occlusion": "Camera blinded or covered",
+      "unauthorized_third_party_uas": "Unauthorised third-party drone",
+      "rogue_drone_overhead": "Unknown drone overhead",
+      "gnss_spoof_or_ntrip_drift": "GNSS spoofing or NTRIP drift",
+      "gnss_spoof_detected": "GNSS spoofing detected",
+      "silent_duress_disarm": "Disarmed under duress",
+      "gate_failed_to_close_after_passage": "Gate did not close after passage",
+      "rtk_receiver_tamper": "RTK receiver tampering",
+      "diesel_siphon_anomaly": "Diesel level drop",
+      "copper_or_inverter_cut": "Copper or inverter theft",
+      "unauthorized_machinery_movement": "Machinery moved without authorisation",
+      "suspected_livestock_rustling": "Suspected livestock theft",
+      "electric_fence_voltage_drop": "Fence voltage drop",
+      "chemical_or_fertiliser_store_entry": "Chemical or fertiliser store entry",
+      "unauthorised_chemical_store_entry": "Unauthorised chemical store entry",
+      "dock_tamper": "Dock tampering",
+      "unknown_vehicle": "Unknown vehicle",
+      "unidentified_person": "Unidentified person",
+      "vehicle": "Vehicle",
+      "human": "Person",
+      "guardian_dog": "Guardian dog",
+      "wolf": "Wolf",
+      "wild_boar": "Wild boar",
+      "fox": "Fox",
+      "stray_dog": "Stray dog",
+      "badger": "Badger",
+      "corvid_flock": "Crow flock",
+      "raptor": "Bird of prey",
+      "lynx": "Lynx"
+    },
+    "deterrentCue": {
+      "standoff_observation_only": "Observation-only standoff",
+      "varied_bearing_presence": "Varied approach",
+      "modulated_spotlight_sweep": "Modulated spotlight sweep",
+      "directional_bioacoustic": "Directional bioacoustic cue",
+      "low_freq_rotor_pulse": "Low-frequency rotor pulse"
     }
   },
   "diagrams": {
@@ -3600,5 +3661,192 @@
     "herdingDescription": "Try drone herding scenarios in the browser",
     "securityName": "Security playground",
     "securityDescription": "See how perimeter sensors and drones verify an intrusion"
+  },
+  "securityEngine": {
+    "reasonPowerCut": "UPS backup monitoring active; fixed perimeter cameras stay live on battery while the operator inspects the mains breaker.",
+    "advisoryBatteryRunaway": "Dock battery thermal-runaway precursor: charger contactor opened and aerial launch locked.",
+    "reasonBatteryRunaway": "Dock charger isolated and aerial launch locked; fire alert escalated immediately.",
+    "advisoryJamming": "Suspected RF or GNSS jamming or spoofing: autonomous aerial launch held to prevent a spoofed flight past the boundary; the local edge vault and an out-of-band LoRa or cloud alert take over.",
+    "reasonJamming": "Aerial launch held during suspected RF or GNSS jamming or spoofing; local edge cameras record to an encrypted buffer.",
+    "advisoryCounterUas": "Passive, lawful counter-drone policy active: Remote ID and RF evidence are logged only; no active jamming or interception.",
+    "reasonRogueDrone": "Farm aircraft stay grounded while an unauthorised third-party drone is overhead, to avoid a collision in the air.",
+    "advisoryLifeSupport": "A barn ventilation or cold-chain failure bypasses quiet hours and escalates by voice call within a minute.",
+    "reasonBarnLifeSupport": "The OFR-1 rover drives into the barn aisle for an immediate visual check while the emergency escalation runs.",
+    "advisoryPermitGate": "Night or unattended aerial launch gated: check the SORA permit, green night strobe, GDPR signage and privacy-mask digest under Security Permits.",
+    "reasonPermitGate": "Aerial launch blocked by a pending aviation or GDPR permit; the OFR-1 ground rover or fixed cameras handle verification.",
+    "causeHighWind": "high wind",
+    "causeHeavyRain": "heavy rain",
+    "causeDenseFog": "dense fog",
+    "advisoryWeatherGrounded": "Aerial drone grounded ({cause}); the weatherproof OFR-1 ground rover verifies instead.",
+    "reasonWeatherFallback": "OFR-1 ground rover dispatched as the all-weather fallback ({cause}).",
+    "reasonIndoor": "The OFR-1 rover inspects inside the covered shed or barn while the docked drone holds a high exterior standoff inside the property line.",
+    "reasonPriorityAsset": "High-priority asset or fire event: the drone holds a thermal overview from the property line while the OFR-1 rover confirms on the ground.",
+    "reasonDefaultDrone": "The docked thermal and RGB drone lifts to the observation standoff at the property line to confirm.",
+    "reasonLowConfidence": "A single low-confidence trigger is held for fixed-camera review, to avoid a needless launch.",
+    "reasonGuardianDog": "Authorised guardian dog inside the paddock.",
+    "reasonAllowlisted": "No verification flight needed for an allowlisted presence.",
+    "reasonRoutineDaytime": "Routine daytime yard activity logged without an alarm.",
+    "collarBeacon": "collar beacon",
+    "summaryGuardianDog": "Alert suppressed for the recognised guardian dog ({label}).",
+    "suppressedGuardianDog": "Recognised livestock guardian dog ({label}); deterrence suppressed.",
+    "summaryAuthorizedArrival": "Authorised arrival logged silently: {label} at {zone}.",
+    "suppressedAuthorized": "Authorised ({kind}): {label}. Logged silently in the yard diary.",
+    "summaryDaytimeMotion": "Daytime yard movement noted at {zone} (suppressed in {mode} mode).",
+    "suppressedWorkingDay": "{mode} mode suppresses routine daytime yard motion.",
+    "summaryLowConfidence": "Low-confidence trigger ({subject}) at {zone} ({sensors}) held for silent review.",
+    "summaryConfirmedOne": "{severity}: {threat} ({subject}) confirmed at {zone} by {count} sensor type ({sensors}).",
+    "summaryConfirmedOther": "{severity}: {threat} ({subject}) confirmed at {zone} by {count} sensor types ({sensors}).",
+    "noteHumanStandoff": "Observation-only standoff enforced (GewO §34a / EASA): no pursuit, no acoustic cue, no direct spotlight, kept strictly to the property line.",
+    "notePaused": "Active deterrence is paused on this holding; observation alert logged.",
+    "noteRaptor": "Protected bird of prey: active scaring prohibited; observation logging only.",
+    "noteProtectedSpecies": "{species} is strictly protected under regional wildlife law and no written scaring permit is recorded; observation alert only.",
+    "noteBreedingSeason": "Breeding-season protection window active for {species}; active deterrence paused, observation alert logged.",
+    "noteLambingQuiet": "Lambing and calving quiet mode: acoustic deterrence muted to avoid startling newborn stock.",
+    "noteNachtruheMuted": "Night quiet hours for the neighbours: speaker muted near the residential sector; switched to a visual or flight cue.",
+    "noteNachtruheCapped": "Night quiet hours: directional speaker capped at 58 dB(A) and aimed inward.",
+    "noteStandoffFloor": "Zero-contact standoff floor locked at {metres} m; the pattern rotates to prevent habituation."
+  },
+  "securityScenarios": {
+    "yard-intruder-diesel": {
+      "name": "02:15 yard van & diesel siphon",
+      "brief": "An unknown van enters the back gate at 02:15 while ultrasonic fuel-tank telemetry flags a sudden 18 L/min diesel drop. Multi-sensor fusion escalates to Tier 3 while the docked drone locks onto observation-only standoff (30 m / 35 m AGL) clipped strictly inside the property line."
+    },
+    "wolf-lambing-paddock": {
+      "name": "Wolf approach near lambing ewes",
+      "brief": "A wolf tests the west paddock fence during lambing season. The farm guardian dog collar beacon corroborates the threat without being deterred, while Lambing Mode mutes loud acoustics and dispatches a quiet, varied-bearing visual cue from 35 m standoff."
+    },
+    "boar-fence-breach": {
+      "name": "Wild boar sounder & electric fence drop",
+      "brief": "Electric fence loop voltage drops from 7.2 kV to 0.4 kV as wild boar push under the south hedge. Closed-loop anti-habituation selects a fresh approach bearing and shapes the directional acoustic cue away from the east neighbour during Nachtruhe."
+    },
+    "authorized-milk-tanker": {
+      "name": "04:45 milk tanker (delivery pass)",
+      "brief": "A dairy tanker arrives at the North Gate inside its scheduled 04:30-05:15 delivery pass window. Authorized-presence matching suppresses the alarm and drone launch, logging a clean diary entry without waking the farmer."
+    },
+    "barn-hay-fire": {
+      "name": "Hay barn spontaneous-combustion hotspot",
+      "brief": "A radiometric thermal node inside the hay barn flags a 74 C internal bale hotspot at 03:10 hours before ignition. Dual air/ground response sends OFR-1 into the covered barn aisle while the drone holds exterior thermal watch."
+    },
+    "fog-rover-fallback": {
+      "name": "Dense fog RTK theft -> OFR-1 rover fallback",
+      "brief": "A tamper tag triggers on a tractor RTK dome in 80 m freezing fog. Because low visibility grounds aerial flight, OpenFarming automatically dispatches the LiDAR-equipped OFR-1 ground rover to confirm the machinery bay."
+    },
+    "jammer-sabotage": {
+      "name": "Organised GSM/GNSS jammer & mains cut",
+      "brief": "Exterior mains power drops and cellular links disappear simultaneously during night armed mode. The cloud heartbeat watchdog raises a Critical Jamming alert while aerial launch stays locked down to prevent spoofed off-boundary flight."
+    },
+    "gnss-spoof-ntrip-drift": {
+      "name": "SDR GNSS spoof & NTRIP base drift",
+      "brief": "Multi-constellation GNSS diverges 4.8 m/s from IMU and optical flow while an NTRIP caster drifts beyond 0.25 m. OpenFarming immediately holds aerial launch, inflates boundary margins, and protects the property geofence against off-farm drift."
+    },
+    "dock-battery-thermal-runaway": {
+      "name": "Dock LiPo thermal-runaway precursor",
+      "brief": "Inside the autonomous dock, a 6S flight pack shows 210 mV cell-delta drift, 2.6 C/min temperature rise, and 180 ppm VOC/H2 off-gas during night charging. The BMS opens the DC charging contactor, quarantines the battery serial, locks launch, and triggers Tier 3 fire escalation."
+    },
+    "rogue-drone-adsb-yield": {
+      "name": "Unauthorized scout drone overhead (passive)",
+      "brief": "The dock passive Remote ID and RF spectrum receiver flags an unregistered third-party drone loitering over the machinery yard at dusk. Following strict aviation law, OpenFarming logs the forensic Remote ID signature and alerts the farmer without active RF jamming or mid-air interception."
+    },
+    "barn-ventilation-life-support": {
+      "name": "Barn ventilation & milk-tank power fault",
+      "brief": "At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, fires the guaranteed-ACK escalation ladder (critical push -> SMS -> voice call -> backup), and sends OFR-1 inside the barn aisle."
+    },
+    "chemical-bunker-breach": {
+      "name": "Chemical & fertiliser store forced entry",
+      "brief": "The pesticide and ammonium-nitrate store reed contact opens at 01:40 without a dual-custody NFC/PIN unlock, corroborated by yard thermal motion. Immediate Tier 3 escalation notifies the farmer and VdS control room under EU Reg 2019/1148 precursor rules while the drone locks 30 m standoff."
+    }
+  },
+  "securityTour": {
+    "yard-intruder-diesel": {
+      "label": "1. Diesel theft & GewO standoff",
+      "pitch": "Multi-sensor gate + thermal + ultrasonic fuel drop escalates to Tier 3 while locking humans to 30 m observation-only standoff."
+    },
+    "wolf-lambing-paddock": {
+      "label": "2. Wolf & guardian dog exclusion",
+      "pitch": "Registered Kangal guardian dog collars corroborate threats without ever being deterred while Lambing Mode mutes loud acoustics."
+    },
+    "fog-rover-fallback": {
+      "label": "3. Dense fog -> OFR-1 fallback",
+      "pitch": "When 80 m freezing fog grounds aerial flight, OpenFarming automatically hands machinery-bay verification to the LiDAR OFR-1 rover."
+    },
+    "barn-ventilation-life-support": {
+      "label": "4. Barn life-support escalation",
+      "pitch": "03:20 poultry barn ventilation failure bypasses quiet hours, firing the guaranteed-ACK ladder and dispatching OFR-1 inside the aisle."
+    }
+  },
+  "securityScenarioText": {
+    "back-gate-contact": "Back gate contact",
+    "yard-thermal-mast": "Yard thermal mast",
+    "diesel-tank-ultrasonic": "Diesel tank ultrasonic",
+    "west-thermal-fence-cam": "West thermal fence cam",
+    "kangal-collar-1": "Kangal collar #1",
+    "paddock-acoustic-node": "Paddock acoustic node",
+    "south-fence-energiser": "South fence energiser",
+    "south-hedge-thermal": "South hedge thermal",
+    "north-gate-contact": "North gate contact",
+    "gate-anpr-thermal": "Gate ANPR + thermal",
+    "hay-barn-radiometric-thermal": "Hay barn radiometric thermal",
+    "starfire-rtk-tamper-tag": "StarFire RTK tamper tag",
+    "shed-mmwave-radar": "Shed mmWave radar",
+    "yard-ups-monitor": "Yard UPS monitor",
+    "edge-heartbeat-watchdog": "Edge heartbeat watchdog",
+    "dock-rtk-imu-watchdog": "Dock RTK & IMU watchdog",
+    "dock-bms-voc-sensor": "Dock BMS & VOC sensor",
+    "dock-passive-remote-id-rf": "Dock passive Remote ID / RF",
+    "barn-ventilation-co2-node": "Barn ventilation & CO2 node",
+    "chemical-bunker-dual-custody-door": "Chemical bunker dual-custody door",
+    "store-corridor-thermal": "Store corridor thermal",
+    "north-yard-gate": "North yard gate",
+    "fuel-bay": "Fuel bay",
+    "lambing-paddock": "Lambing paddock",
+    "south-maize-edge": "South maize edge",
+    "east-hay-barn": "East hay barn",
+    "machinery-shed": "Machinery shed",
+    "main-breaker-dock": "Main breaker + dock",
+    "north-dock-pad": "North dock pad",
+    "dock-cabinet-1": "Dock cabinet #1",
+    "machinery-yard-airspace": "Machinery yard airspace",
+    "south-livestock-barn": "South livestock barn",
+    "locked-chemical-store": "Locked chemical store",
+    "boz-kangal-hsh": "Boz (Kangal HSH)",
+    "molkerei-tanker-scheduled-04-30-05-15": "Molkerei tanker (scheduled 04:30-05:15)",
+    "public-road-masked": "Public road (masked)",
+    "neighbour-house-masked": "Neighbour house (masked)",
+    "30-m-observation-only-standoff-gewo-34a": "30 m observation-only standoff (GewO §34a)",
+    "35-m-zero-contact-wolf-standoff": "35 m zero-contact wolf standoff",
+    "25-m-non-lethal-boar-standoff": "25 m non-lethal boar standoff",
+    "controlled-stop-envelope-iso-18497": "Controlled stop envelope (ISO 18497)",
+    "back-gate": "Back gate",
+    "diesel-bay-van": "Diesel bay (van)",
+    "dock-ups": "Dock + UPS",
+    "drone-35-m-agl-standoff": "Drone (35 m AGL standoff)",
+    "ofr-1-rover": "OFR-1 rover",
+    "wolf-at-fence": "Wolf at fence",
+    "kangal-hsh-protected": "Kangal HSH (protected)",
+    "lambing-ewes": "Lambing ewes",
+    "dock": "Dock",
+    "drone-quiet-visual-cue": "Drone (quiet visual cue)",
+    "boar-breach-0-4-kv": "Boar breach (0.4 kV)",
+    "drone-58-db-inward": "Drone (58 dB inward)",
+    "north-gate-allowlisted": "North gate (allowlisted)",
+    "dock-stayed-idle": "Dock (stayed idle)",
+    "74-c-bale-hotspot": "74 C bale hotspot",
+    "ofr-1-inside-barn-aisle": "OFR-1 inside barn aisle",
+    "drone-roof-thermal-watch": "Drone roof thermal watch",
+    "rtk-mount-tamper": "RTK mount tamper",
+    "dock-drone-grounded-fog": "Dock (drone grounded: fog)",
+    "ofr-1-lidar-fallback": "OFR-1 LiDAR fallback",
+    "dock-on-lifepo4-ups-held": "Dock on LiFePO4 UPS (held)",
+    "lorawan-out-of-band-relay": "LoRaWAN out-of-band relay",
+    "dock-inertial-optical-hold": "Dock (inertial/optical hold)",
+    "inflated-geofence-margin": "Inflated geofence margin",
+    "dock-bms-contactor-open": "Dock BMS (contactor open)",
+    "ofr-1-exterior-thermal-check": "OFR-1 exterior thermal check",
+    "rogue-uas-passive-log": "Rogue UAS (passive log)",
+    "dock-farm-aircraft-held": "Dock (farm aircraft held)",
+    "barn-airflow-fault-2850-ppm": "Barn airflow fault (2850 ppm)",
+    "ofr-1-barn-aisle-check": "OFR-1 barn aisle check",
+    "chemical-bunker-breach": "Chemical bunker breach",
+    "east-neighbour": "East neighbour"
   }
 }
