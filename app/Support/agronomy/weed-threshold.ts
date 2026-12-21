@@ -67,10 +67,16 @@ export function evaluateWeedThreshold(input: WeedThresholdInput): WeedThresholdE
 
   const spotFraction = Math.max(0.05, Math.min(1, input.spotSprayCoveragePct / 100))
   const spotSprayCostEurPerHa = Number((input.broadcastCostEurPerHa * spotFraction + 14).toFixed(2))
-  const thresholdExceeded = d >= params.threshold || estimatedRevenueLossEurPerHa >= Math.min(input.mechanicalHoeCostEurPerHa, spotSprayCostEurPerHa, input.broadcastCostEurPerHa)
+  // Treatment pays only where weeds cost something: with no weeds, or no loss, a free
+  // treatment is still no reason to treat.
+  const cheapestTreatmentEurPerHa = Math.min(input.mechanicalHoeCostEurPerHa, spotSprayCostEurPerHa, input.broadcastCostEurPerHa)
+  const thresholdExceeded = d > 0 && (d >= params.threshold
+    || (estimatedRevenueLossEurPerHa > 0 && estimatedRevenueLossEurPerHa >= cheapestTreatmentEurPerHa))
 
   let recommendedStrategy: WeedThresholdEvaluation['recommendedStrategy'] = 'no_treatment_below_threshold'
-  let rationale = `Weed density (${d}/m^2) stays below IPM economic threshold (${params.threshold}/m^2).`
+  let rationale = d === 0
+    ? 'No weeds were found: no treatment needed.'
+    : `Weed density (${d}/m^2) stays below IPM economic threshold (${params.threshold}/m^2).`
 
   if (thresholdExceeded) {
     if (input.herbicideResistanceSuspected && input.cropBbchStage <= 31) {

@@ -158,6 +158,13 @@ describe('Wave 14 Merkle Proofs, Network Threat Guard, Swine, Cold-Chain, Hydrau
     })
     expect(weed.thresholdExceeded).toBe(true)
     expect(weed.recommendedStrategy).toBe('camera_mechanical_hoe')
+    // No weeds and a free hoe pass: still nothing to treat.
+    const clean = evaluateWeedThreshold({
+      species: 'chamomile', weedDensityPlantsPerM2: 0, cropYieldPotentialTonnesPerHa: 8.5, grainPriceEurPerTonne: 230,
+      cropBbchStage: 25, herbicideResistanceSuspected: false, broadcastCostEurPerHa: 82, mechanicalHoeCostEurPerHa: 0, spotSprayCoveragePct: 30,
+    })
+    expect(clean.thresholdExceeded).toBe(false)
+    expect(clean.recommendedStrategy).toBe('no_treatment_below_threshold')
 
     const cover = evaluateCoverCropBiology({
       legumeSharePct: 40,
