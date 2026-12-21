@@ -3558,5 +3558,16 @@
     "unavailableHeading": "Dieser Pass ist nicht verfügbar",
     "reasonExpired": "Dieser Pass ist abgelaufen oder wurde vom Betrieb beendet. Bitten Sie den Betrieb um einen neuen.",
     "reasonInvalid": "Dieser Link ist kein gültiger Pass. Prüfen Sie, ob die ganze Adresse kopiert wurde."
+  },
+  "pwa": {
+    "description": "Drohnen-Scouting, gezielte Behandlung, automatisiertes Treiben und Hofsicherheit für landwirtschaftliche Betriebe.",
+    "farmName": "Ihr Betrieb",
+    "farmDescription": "Melden Sie sich in der Konsole Ihres Betriebs an oder legen Sie ein Konto an",
+    "reportName": "Flugprotokoll",
+    "reportDescription": "Ein Beispielprotokoll eines Feldes, Flug für Flug",
+    "herdingName": "Herdenführung-Simulator",
+    "herdingDescription": "Treibszenarien mit Drohnen im Browser ausprobieren",
+    "securityName": "Sicherheits-Simulator",
+    "securityDescription": "Sehen Sie, wie Sensoren und Drohnen einen Einbruch prüfen"
   }
 }

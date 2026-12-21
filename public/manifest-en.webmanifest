@@ -1,0 +1,71 @@
+{
+  "id": "/",
+  "name": "Open Farming",
+  "short_name": "Open Farming",
+  "description": "Drone scouting, targeted treatment, automated herding and yard security for working farms.",
+  "lang": "en",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f5ef",
+  "theme_color": "#f3f5ef",
+  "user_preferences": {
+    "color_scheme_dark": {
+      "background_color": "#0c0f0b",
+      "theme_color": "#0c0f0b"
+    }
+  },
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Your farm",
+      "short_name": "Your farm",
+      "description": "Sign in to your holding's console, or create an account",
+      "url": "/dashboard"
+    },
+    {
+      "name": "Field report",
+      "short_name": "Field report",
+      "description": "A sample survey of one field, flight by flight",
+      "url": "/field-report"
+    },
+    {
+      "name": "Herding playground",
+      "short_name": "Herding playground",
+      "description": "Try drone herding scenarios in the browser",
+      "url": "/playground/herding"
+    },
+    {
+      "name": "Security playground",
+      "short_name": "Security playground",
+      "description": "See how perimeter sensors and drones verify an intrusion",
+      "url": "/playground/security"
+    }
+  ]
+}

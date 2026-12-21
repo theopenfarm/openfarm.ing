@@ -1,0 +1,71 @@
+{
+  "id": "/",
+  "name": "Open Farming",
+  "short_name": "Open Farming",
+  "description": "Dronescouting, gerichte behandeling, geautomatiseerd drijven en erfbeveiliging voor boerenbedrijven.",
+  "lang": "nl",
+  "dir": "ltr",
+  "start_url": "/nl/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f5ef",
+  "theme_color": "#f3f5ef",
+  "user_preferences": {
+    "color_scheme_dark": {
+      "background_color": "#0c0f0b",
+      "theme_color": "#0c0f0b"
+    }
+  },
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Uw bedrijf",
+      "short_name": "Uw bedrijf",
+      "description": "Meld u aan bij de console van uw bedrijf, of maak een account aan",
+      "url": "/nl/dashboard"
+    },
+    {
+      "name": "Vluchtrapport",
+      "short_name": "Vluchtrapport",
+      "description": "Een voorbeeldrapport van één perceel, vlucht voor vlucht",
+      "url": "/nl/field-report"
+    },
+    {
+      "name": "Kuddesimulator",
+      "short_name": "Kuddesimulator",
+      "description": "Probeer drijfscenario's met drones in de browser",
+      "url": "/nl/playground/herding"
+    },
+    {
+      "name": "Beveiligingssimulator",
+      "short_name": "Beveiligingssimulator",
+      "description": "Zie hoe sensoren en drones een inbraak controleren",
+      "url": "/nl/playground/security"
+    }
+  ]
+}

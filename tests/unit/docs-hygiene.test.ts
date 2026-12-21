@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { webManifestDocuments } from '../../app/Support/site-discovery'
 
 const ROOT = process.cwd()
 
@@ -57,16 +58,22 @@ describe('Docs, UI copy hygiene, and PWA offline safety', () => {
     }
   })
 
-  it('ships a valid PWA webmanifest with field shortcuts', () => {
-    const raw = readFileSync(join(ROOT, 'public/manifest.webmanifest'), 'utf8')
-    const manifest = JSON.parse(raw) as {
-      name: string
-      shortcuts?: Array<{ name: string, url: string }>
+  it('ships a manifest per language whose shortcuts a new install can open', () => {
+    const generated = webManifestDocuments()
+    expect(Object.keys(generated).sort()).toEqual(['manifest-de.webmanifest', 'manifest-en.webmanifest', 'manifest-nl.webmanifest', 'manifest.webmanifest'])
+    for (const [file, content] of Object.entries(generated))
+      expect(readFileSync(join(ROOT, 'public', file), 'utf8'), `public/${file} is stale: run buddy site:discovery`).toBe(content)
+    for (const locale of ['en', 'de', 'nl'] as const) {
+      const manifest = JSON.parse(generated[`manifest-${locale}.webmanifest`]!) as { name: string, lang: string, start_url: string, shortcuts: Array<{ name: string, url: string }> }
+      const prefix = locale === 'en' ? '' : `/${locale}`
+      expect(manifest.name).toBe('Open Farming')
+      expect(manifest.lang).toBe(locale)
+      expect(manifest.start_url).toBe(`${prefix}/`)
+      // The farm overview offers sign-in and sign-up itself; no shortcut lands on a console page that needs a holding.
+      expect(manifest.shortcuts.map(s => s.url)).toEqual([`${prefix}/dashboard`, `${prefix}/field-report`, `${prefix}/playground/herding`, `${prefix}/playground/security`])
     }
-    expect(manifest.name).toBe('Open Farming')
-    expect(Array.isArray(manifest.shortcuts)).toBe(true)
-    expect(manifest.shortcuts!.some(s => s.url === '/dashboard/security')).toBe(true)
-    expect(manifest.shortcuts!.some(s => s.url === '/dashboard/fleet')).toBe(true)
+    const layout = readFileSync(join(ROOT, 'resources/views/layouts/site.stx'), 'utf8')
+    expect(layout).toContain('<link rel="manifest" href="/manifest-{t:og.lang}.webmanifest">')
   })
 
   it('ships a field Service Worker that strictly bypasses /api/ and authenticated farmer routes', () => {

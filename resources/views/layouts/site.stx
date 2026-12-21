@@ -203,7 +203,7 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" media="(prefers-color-scheme: light)">
   <link rel="icon" href="/favicon-dark.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
-  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="manifest" href="/manifest-{t:og.lang}.webmanifest">
   <meta name="robots" content="{{ layoutRobots }}">
   <meta name="author" content="Open Farming">
   <script type="application/ld+json">{!! structuredDataJson !!}</script>

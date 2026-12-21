@@ -3558,5 +3558,16 @@
     "unavailableHeading": "Deze pas is niet beschikbaar",
     "reasonExpired": "Deze pas is verlopen of door het bedrijf beëindigd. Vraag het bedrijf om een nieuwe.",
     "reasonInvalid": "Deze link is geen geldige pas. Controleer of het hele adres is gekopieerd."
+  },
+  "pwa": {
+    "description": "Dronescouting, gerichte behandeling, geautomatiseerd drijven en erfbeveiliging voor boerenbedrijven.",
+    "farmName": "Uw bedrijf",
+    "farmDescription": "Meld u aan bij de console van uw bedrijf, of maak een account aan",
+    "reportName": "Vluchtrapport",
+    "reportDescription": "Een voorbeeldrapport van één perceel, vlucht voor vlucht",
+    "herdingName": "Kuddesimulator",
+    "herdingDescription": "Probeer drijfscenario's met drones in de browser",
+    "securityName": "Beveiligingssimulator",
+    "securityDescription": "Zie hoe sensoren en drones een inbraak controleren"
   }
 }

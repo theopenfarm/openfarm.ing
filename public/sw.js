@@ -15,12 +15,14 @@
  * - Only intercepts GET requests on the same origin.
  */
 
-const PRECACHE_NAME = 'openfarming-precache-v5'
-const RUNTIME_CACHE = 'openfarming-runtime-v5'
+const PRECACHE_NAME = 'openfarming-precache-v6'
+const RUNTIME_CACHE = 'openfarming-runtime-v6'
 const ACTIVE_CACHES = new Set([PRECACHE_NAME, RUNTIME_CACHE])
 const MAX_RUNTIME_ENTRIES = 64
 const PRECACHE_URLS = [
-  '/manifest.webmanifest',
+  '/manifest-en.webmanifest',
+  '/manifest-de.webmanifest',
+  '/manifest-nl.webmanifest',
   '/favicon.svg',
   '/icon-192.png',
   '/fonts/satoshi/Satoshi-Variable.woff2',

@@ -1,0 +1,71 @@
+{
+  "id": "/",
+  "name": "Open Farming",
+  "short_name": "Open Farming",
+  "description": "Drohnen-Scouting, gezielte Behandlung, automatisiertes Treiben und Hofsicherheit für landwirtschaftliche Betriebe.",
+  "lang": "de",
+  "dir": "ltr",
+  "start_url": "/de/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f5ef",
+  "theme_color": "#f3f5ef",
+  "user_preferences": {
+    "color_scheme_dark": {
+      "background_color": "#0c0f0b",
+      "theme_color": "#0c0f0b"
+    }
+  },
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Ihr Betrieb",
+      "short_name": "Ihr Betrieb",
+      "description": "Melden Sie sich in der Konsole Ihres Betriebs an oder legen Sie ein Konto an",
+      "url": "/de/dashboard"
+    },
+    {
+      "name": "Flugprotokoll",
+      "short_name": "Flugprotokoll",
+      "description": "Ein Beispielprotokoll eines Feldes, Flug für Flug",
+      "url": "/de/field-report"
+    },
+    {
+      "name": "Herdenführung-Simulator",
+      "short_name": "Herdenführung-Simulator",
+      "description": "Treibszenarien mit Drohnen im Browser ausprobieren",
+      "url": "/de/playground/herding"
+    },
+    {
+      "name": "Sicherheits-Simulator",
+      "short_name": "Sicherheits-Simulator",
+      "description": "Sehen Sie, wie Sensoren und Drohnen einen Einbruch prüfen",
+      "url": "/de/playground/security"
+    }
+  ]
+}

@@ -3558,5 +3558,16 @@
     "unavailableHeading": "This pass is not available",
     "reasonExpired": "This pass has expired or the farm ended it. Ask the farm for a new one.",
     "reasonInvalid": "This link is not a valid pass. Check that the whole address was copied."
+  },
+  "pwa": {
+    "description": "Drone scouting, targeted treatment, automated herding and yard security for working farms.",
+    "farmName": "Your farm",
+    "farmDescription": "Sign in to your holding's console, or create an account",
+    "reportName": "Field report",
+    "reportDescription": "A sample survey of one field, flight by flight",
+    "herdingName": "Herding playground",
+    "herdingDescription": "Try drone herding scenarios in the browser",
+    "securityName": "Security playground",
+    "securityDescription": "See how perimeter sensors and drones verify an intrusion"
   }
 }
