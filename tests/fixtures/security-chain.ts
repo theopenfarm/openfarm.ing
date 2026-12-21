@@ -63,13 +63,17 @@ function verifyChain(): { exitCode: number, output: string } {
 const rows = () => seed.query('SELECT * FROM security_incidents ORDER BY id').all() as Record<string, unknown>[]
 const pristine = rows()
 
-async function expectBroken(change: string, sql: string, broken: number): Promise<void> {
+async function expectBroken(change: string, sql: string, expected: Array<[number, string[]]>): Promise<void> {
   seed.exec(sql)
   const audit = await auditAllSecurityChains()
-  assert.equal(audit.brokenLinks, broken, `${change}: ${broken} broken link(s)`)
+  assert.equal(audit.brokenLinks, expected.length, `${change}: ${expected.length} broken link(s)`)
+  // Each broken incident is named, with what is wrong with it.
+  assert.deepEqual(audit.broken.map(row => [row.incidentId, row.reasons]), expected, change)
   const run = verifyChain()
   assert.equal(run.exitCode, 1, `${change}: security:verify-chain fails`)
   assert(run.output.includes('Chain verification FAILED'), run.output.slice(-300))
+  for (const [incident] of expected)
+    assert(run.output.includes(`holding 1, incident ${incident}:`), `${change}: the command names incident ${incident}\n${run.output.slice(-600)}`)
   // Put every row back exactly as written.
   seed.exec('DELETE FROM security_incidents')
   const columns = Object.keys(pristine[0]!)
@@ -80,7 +84,7 @@ async function expectBroken(change: string, sql: string, broken: number): Promis
 
 // Untouched, every link holds, on both holdings.
 let audit = await auditAllSecurityChains()
-assert.deepEqual(audit, { farmsChecked: 2, incidentsChecked: 4, brokenLinks: 0 })
+assert.deepEqual(audit, { farmsChecked: 2, incidentsChecked: 4, brokenLinks: 0, broken: [] })
 let run = verifyChain()
 assert.equal(run.exitCode, 0, run.output)
 assert(run.output.includes('Chain verification OK: 4 incident(s)'), run.output.slice(-300))
@@ -88,12 +92,13 @@ assert(run.output.includes('Chain verification OK: 4 incident(s)'), run.output.s
 // Each kind of tampering is caught.
 const [first, second, third] = incidents
 const playedDown = pristine[0]!.severity === 'low' ? 'medium' : 'low'
-await expectBroken('a severity changed', `UPDATE security_incidents SET severity = '${playedDown}' WHERE id = ${first}`, 1)
-await expectBroken('a trigger rewritten', `UPDATE security_incidents SET fused_triggers = REPLACE(fused_triggers, 'human', 'deer') WHERE id = ${second}`, 1)
-await expectBroken('an incident deleted from the middle', `DELETE FROM security_incidents WHERE id = ${second}`, 1)
-await expectBroken('a link pointed elsewhere', `UPDATE security_incidents SET prev_hash = '${'0'.repeat(64)}' WHERE id = ${third}`, 1)
+await expectBroken('a severity changed', `UPDATE security_incidents SET severity = '${playedDown}' WHERE id = ${first}`, [[first!, ['payload']]])
+await expectBroken('a trigger rewritten', `UPDATE security_incidents SET fused_triggers = REPLACE(fused_triggers, 'human', 'deer') WHERE id = ${second}`, [[second!, ['payload']]])
+await expectBroken('an incident deleted from the middle', `DELETE FROM security_incidents WHERE id = ${second}`, [[third!, ['link']]])
+// A forged link also breaks the hash its contents were sealed with.
+await expectBroken('a link pointed elsewhere', `UPDATE security_incidents SET prev_hash = '${'0'.repeat(64)}' WHERE id = ${third}`, [[third!, ['link', 'payload']]])
 // The row itself, and the next one, whose link no longer leads anywhere.
-await expectBroken('a hash that is not a hash', `UPDATE security_incidents SET evidence_sha256 = 'not-a-hash' WHERE id = ${first}`, 2)
+await expectBroken('a hash that is not a hash', `UPDATE security_incidents SET evidence_sha256 = 'not-a-hash' WHERE id = ${first}`, [[first!, ['malformed_hash']], [second!, ['link']]])
 
 // A retention purge keeps the chain: its receipt is checked in place of the payload.
 const purge = await purgeExpiredIncidents(new Date('2027-06-01T02:00:00Z'))

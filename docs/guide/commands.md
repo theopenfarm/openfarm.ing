@@ -160,7 +160,11 @@ perimeter sensors, delivery passes, and SORA/GDPR permits.
 
 Walks every holding's `SecurityIncident` SHA-256 hash chain against
 `SECURITY_GENESIS_HASH` and exits non-zero if any tampering or chain break is
-detected.
+detected. A failure names each broken incident by holding and id, with what is
+wrong with it: a link that does not lead to the incident before it, a stored
+hash that is not a SHA-256 digest, contents that no longer match the hash, or
+a purge receipt that does not match. A row whose own hash is malformed also
+breaks the next row's link, so it is reported as two.
 
 ## db:backup and db:restore-test
 

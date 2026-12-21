@@ -4,10 +4,29 @@ import Farm from '../Models/Farm'
 import SecurityIncident from '../Models/SecurityIncident'
 import { computeIncidentChainHash, incidentPurgeReceipt, SECURITY_GENESIS_HASH } from '../Support/security/privacy'
 
+/** Why one incident failed verification. */
+export type ChainBreak = 'link' | 'malformed_hash' | 'payload' | 'purge_receipt'
+
+export interface BrokenIncident {
+  farmId: number
+  incidentId: number
+  /** Every way this incident failed, in the order checked. */
+  reasons: ChainBreak[]
+}
+
 export interface ChainAuditResult {
   farmsChecked: number
   incidentsChecked: number
   brokenLinks: number
+  /** Each incident that failed, so an operator can find it. */
+  broken: BrokenIncident[]
+}
+
+const CHAIN_BREAK_TEXT: Record<ChainBreak, string> = {
+  link: 'its link does not lead to the incident before it',
+  malformed_hash: 'its stored hash is not a SHA-256 digest',
+  payload: 'its contents no longer match its hash',
+  purge_receipt: 'its purge receipt does not match',
 }
 
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/i
@@ -81,7 +100,7 @@ export async function auditAllSecurityChains(): Promise<ChainAuditResult> {
     ? await (Farm as any).withTrashed().get()
     : await Farm.all()) as any[]
   let incidentsChecked = 0
-  let brokenLinks = 0
+  const broken: BrokenIncident[] = []
   const PAGE_SIZE = 500
 
   for (const farm of farms) {
@@ -106,12 +125,12 @@ export async function auditAllSecurityChains(): Promise<ChainAuditResult> {
         incidentsChecked += 1
         const prevHash = String(inc.prev_hash ?? '')
         const storedHash = String(inc.evidence_sha256 ?? '')
-        let rowBroken = false
+        const reasons: ChainBreak[] = []
 
         if (prevHash !== expectedPrev)
-          rowBroken = true
+          reasons.push('link')
         if (!SHA256_HEX_RE.test(storedHash)) {
-          rowBroken = true
+          reasons.push('malformed_hash')
         }
         else {
           if (inc.purged_at) {
@@ -119,16 +138,16 @@ export async function auditAllSecurityChains(): Promise<ChainAuditResult> {
             const receipt = String(inc.purge_receipt_sha256 ?? '')
             const events = ['gdpr.retention_purged', 'gdpr.erasure_purged'] as const
             if (!events.some(event => incidentPurgeReceipt(storedHash, event, Number(inc.id), Number(inc.farm_id), String(inc.purged_at)) === receipt))
-              rowBroken = true
+              reasons.push('purge_receipt')
           }
           else if (!verifyIncidentPayloadHash(inc, prevHash, storedHash)) {
-            rowBroken = true
+            reasons.push('payload')
           }
           expectedPrev = storedHash
         }
 
-        if (rowBroken)
-          brokenLinks += 1
+        if (reasons.length > 0)
+          broken.push({ farmId: Number(farm.id), incidentId: Number(inc.id), reasons })
       }
 
       if (incidents.length < PAGE_SIZE)
@@ -139,7 +158,8 @@ export async function auditAllSecurityChains(): Promise<ChainAuditResult> {
   return {
     farmsChecked: farms.length,
     incidentsChecked,
-    brokenLinks,
+    brokenLinks: broken.length,
+    broken,
   }
 }
 
@@ -157,6 +177,11 @@ export default defineCommand({
       const result = await auditAllSecurityChains()
       if (result.brokenLinks > 0) {
         log.error(`Chain verification FAILED: ${result.brokenLinks} broken link(s) across ${result.incidentsChecked} incident(s).`)
+        const SHOWN = 50
+        for (const row of result.broken.slice(0, SHOWN))
+          log.error(`  holding ${row.farmId}, incident ${row.incidentId}: ${row.reasons.map(reason => CHAIN_BREAK_TEXT[reason]).join('; ')}`)
+        if (result.broken.length > SHOWN)
+          log.error(`  and ${result.broken.length - SHOWN} more.`)
         process.exitCode = 1
       }
       else {
