@@ -2991,7 +2991,7 @@
     "downloadIcs": "Kalender als .ics herunterladen",
     "createHoldingFirst": "Legen Sie zuerst einen Betrieb an",
     "okTicketCreated": "Auftrag an den Lohnunternehmer über den Maschinenring vergeben.",
-    "okTicketCompleted": "Auftrag des Lohnunternehmers geprüft und SHA-256-Leistungsnachweis versiegelt.",
+    "okTicketCompleted": "Auftrag des Lohnunternehmers abgeschlossen. Der Beleg hält fest, was erklärt wurde und welcher Betrag zu zahlen ist.",
     "okTicketReview": "Die Arbeit des Lohnunternehmers muss geprüft werden. Es wurde keine Zahlung freigegeben.",
     "okTicketCancelled": "Auftrag storniert. Es wurde keine Arbeit erfasst.",
     "errTicket": "Der Auftrag konnte nicht verarbeitet werden. Prüfen Sie den Namen des Lohnunternehmers und den Status des Auftrags.",
@@ -3065,7 +3065,12 @@
       "estop_test": "täglicher Not-Halt-Test"
     },
     "batteryExampleNote": "Zwei Beispielakkus, nicht Ihre: Open Farming erfasst noch keine Akkupacks.",
-    "energyExampleNote": "Aus Beispielwerten berechnet, nicht aus den Zählern, Empfängern oder Traktoren Ihres Betriebs."
+    "energyExampleNote": "Aus Beispielwerten berechnet, nicht aus den Zählern, Empfängern oder Traktoren Ihres Betriebs.",
+    "okTicketRejected": "Auftrag des Lohnunternehmers abgelehnt. Dafür wird nichts abgerechnet.",
+    "reviewNote": "Außerhalb der Auftragsbedingungen: {actual} ha erfasst gegenüber {planned} ha geplant, oder eine Erklärung lautete nein. Prüfen Sie den Auftrag und nehmen Sie ihn an, um die erfasste Fläche abzurechnen, oder lehnen Sie ihn ab.",
+    "reviewAccept": "Annehmen und abrechnen",
+    "reviewReject": "Ablehnen",
+    "reviewedByLine": "Geprüft von {who}"
   },
   "portfolioConsole": {
     "title": "Genossenschafts- und Mehrbetriebsportfolio",
@@ -3276,7 +3281,8 @@
       "dispatched": "Beauftragt",
       "completed": "Abgeschlossen",
       "review": "In Prüfung",
-      "cancelled": "Storniert"
+      "cancelled": "Storniert",
+      "rejected": "Abgelehnt"
     },
     "ballastStatus": {
       "balanced": "Ausgeglichen",

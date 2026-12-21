@@ -108,6 +108,7 @@ import {
   ContractorTicketCompleteAction,
   ContractorTicketCreateAction,
   ContractorTicketListAction,
+  ContractorTicketReviewAction,
 } from '../app/Actions/Fleet/Wave8FleetAction'
 import {
   FarmGovernanceAction,
@@ -513,6 +514,7 @@ route.post('/fleet/battery-adr', BatteryLifecycleAction).skipCsrf()
 route.get('/fleet/contractor-tickets', ContractorTicketListAction).rateLimit(60, 'minute')
 route.post('/fleet/contractor-tickets', ContractorTicketCreateAction).skipCsrf()
 route.post('/fleet/contractor-tickets/complete', ContractorTicketCompleteAction).skipCsrf()
+route.post('/fleet/contractor-tickets/review', ContractorTicketReviewAction).skipCsrf()
 route.post('/security/storage-hazard', StorageHazardEvaluateAction).skipCsrf()
 route.get('/security/devices', EdgeDevicesListAction).rateLimit(60, 'minute')
 route.post('/security/devices/bootstrap', EdgeBootstrapAction).skipCsrf()

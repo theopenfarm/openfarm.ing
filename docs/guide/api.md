@@ -15,7 +15,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **289 documented HTTP operations across 273 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **290 documented HTTP operations across 274 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -398,7 +398,7 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 
 - `POST /api/agronomy/soil-lab` (VDLUFA A-E soil lab + `CaO` liming), `POST /api/agronomy/spectral` (NDVI/NDRE/NDWI/EVI/SAVI priority queue), `POST /api/agronomy/damage-claim` (`Wildschaden` BJagdG §34 / hail SHA-256 dossier), `POST /api/agronomy/briefing` (cited deterministic farm morning briefing).
 - `GET/POST /api/agronomy/phi-rei` (statutory spray REI/PHI/grazing lockouts), `GET/POST /api/agronomy/lots` (EU EC 178/2002 seed-to-silo lot traceability ledger), `POST /api/herding/thermal-welfare` (livestock THI heat-stress & wind-chill gate).
-- `POST /api/fleet/battery-adr` (LiPo SoH predictor + ADR UN3481 manifest), `GET/POST /api/fleet/contractor-tickets` and `POST /api/fleet/contractor-tickets/complete` (Maschinenring work tickets: the area worked and the contractor's `geofenceDeclared` and `windDeclared` statements, recorded with who entered them and a SHA-256 receipt of what was declared; nothing measures them).
+- `POST /api/fleet/battery-adr` (LiPo SoH predictor + ADR UN3481 manifest), `GET/POST /api/fleet/contractor-tickets` `POST /api/fleet/contractor-tickets/complete` and `POST /api/fleet/contractor-tickets/review` (Maschinenring work tickets; an outcome more than 10 % off the planned area, or with a declaration of no, waits in review until the holding accepts it for billing or rejects it: the area worked and the contractor's `geofenceDeclared` and `windDeclared` statements, recorded with who entered them and a SHA-256 receipt of what was declared; nothing measures them).
 - `POST /api/security/storage-hazard` (slurry H2S/CH4/O2, grain silo, cold store), `GET /api/security/devices` + `POST /api/security/devices/{bootstrap,enroll,rotate}` (zero-trust Ed25519 edge hardware onboarding), `GET/POST /api/security/csp-report` (CSP telemetry), `GET /api/account/security-audit`, and `POST /api/account/sessions/revoke-others`.
 
 ## Wave 9 Veterinary, Biosecurity, Grazing, Seeding, Water & Energy Endpoints

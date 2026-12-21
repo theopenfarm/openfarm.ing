@@ -2,7 +2,7 @@ import type { ContractorWorkTicket } from '../../Support/fleet/contractor-ticket
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../Support/fleet/battery-lifecycle'
-import { completeContractorTicket, contractorTicketsToCsv, createContractorTicket, listContractorTickets } from '../../Support/fleet/contractor-tickets'
+import { completeContractorTicket, contractorTicketsToCsv, createContractorTicket, listContractorTickets, resolveContractorTicketReview } from '../../Support/fleet/contractor-tickets'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { formatActorLabel, requireScopedHolding } from '../../Support/session'
@@ -157,6 +157,44 @@ export const ContractorTicketCompleteAction = new Action({
     if (wantsHtml(request))
       return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&ok=ticket_${completed.status}`, request)
     return Response.json({ ok: true, data: completed }, { headers: scoped.headers })
+  },
+})
+
+export const ContractorTicketReviewAction = new Action({
+  name: 'ContractorTicketReviewAction',
+  description: 'Settle a contractor ticket whose outcome was outside its terms: accept it for billing or reject it',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('fleet-contractor-review', 30).per('minute')
+    const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'fleet:write')
+    if (!scoped.ok)
+      return scoped.response
+
+    const body = getBody(request)
+    const ticketId = String(body.ticketId ?? request.get('ticket_id') ?? '').trim()
+    const decision = String(body.decision ?? request.get('decision') ?? '').trim()
+    if (!ticketId || (decision !== 'accept' && decision !== 'reject')) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=ticket`, request)
+      return Response.json({ ok: false, message: 'Provide ticketId and a decision of accept or reject.' }, { status: 422, headers: scoped.headers })
+    }
+    const resolved = resolveContractorTicketReview({
+      farmId: scoped.farmId,
+      ticketId,
+      decision,
+      reviewedBy: formatActorLabel(scoped.actor),
+    })
+    if (!resolved) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=ticket`, request)
+      return Response.json({ ok: false, message: 'No ticket in review with that id for this holding.' }, { status: 404, headers: scoped.headers })
+    }
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&ok=ticket_${resolved.status}`, request)
+    return Response.json({ ok: true, data: resolved }, { headers: scoped.headers })
   },
 })
 

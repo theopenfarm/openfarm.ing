@@ -2991,7 +2991,7 @@
     "downloadIcs": "Download .ics calendar",
     "createHoldingFirst": "Create a holding first",
     "okTicketCreated": "Maschinenring contractor ticket dispatched.",
-    "okTicketCompleted": "Contractor ticket verified and SHA-256 proof-of-work receipt sealed.",
+    "okTicketCompleted": "Contractor ticket completed. Its receipt records what was declared and the amount payable.",
     "okTicketReview": "Contractor work needs review. No payment approved.",
     "okTicketCancelled": "Ticket cancelled. No work was recorded.",
     "errTicket": "Could not process contractor ticket. Check contractor name and ticket status.",
@@ -3065,7 +3065,12 @@
       "estop_test": "daily E-Stop test"
     },
     "batteryExampleNote": "Two sample packs, not your batteries: Open Farming does not record battery packs yet.",
-    "energyExampleNote": "Calculated from sample inputs, not from your farm's meters, receivers or tractors."
+    "energyExampleNote": "Calculated from sample inputs, not from your farm's meters, receivers or tractors.",
+    "okTicketRejected": "Contractor ticket rejected. Nothing is billed for it.",
+    "reviewNote": "Outside the ticket's terms: {actual} ha recorded against {planned} ha planned, or a declaration was no. Check it, then accept it to bill the recorded area, or reject it.",
+    "reviewAccept": "Accept and bill",
+    "reviewReject": "Reject",
+    "reviewedByLine": "Reviewed by {who}"
   },
   "portfolioConsole": {
     "title": "Cooperative & multi-holding portfolio",
@@ -3276,7 +3281,8 @@
       "dispatched": "Dispatched",
       "completed": "Completed",
       "review": "Under review",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "rejected": "Rejected"
     },
     "ballastStatus": {
       "balanced": "Balanced",

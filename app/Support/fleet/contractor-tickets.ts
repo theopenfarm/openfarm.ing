@@ -20,7 +20,7 @@ export interface ContractorWorkTicket {
   fieldName: string
   plannedHectares: number
   rateEurPerHa: number
-  status: 'dispatched' | 'completed' | 'review' | 'cancelled'
+  status: 'dispatched' | 'completed' | 'review' | 'rejected' | 'cancelled'
   createdAt: string
   completedAt: string | null
   actualHectares: number | null
@@ -34,6 +34,28 @@ export interface ContractorWorkTicket {
   totalEur: number | null
   /** SHA-256 of the recorded outcome, so it cannot be changed unnoticed later. */
   receiptSha256: string | null
+  /** Who settled an outcome that was outside the ticket's terms, and when. */
+  reviewedBy?: string | null
+  reviewedAt?: string | null
+}
+
+/**
+ * Whether the area worked is within 10 % of the area planned. Compared in
+ * whole hundredths of a hectare, so exactly 10 % counts as within, which
+ * floating-point arithmetic would get wrong (26.4 vs 24 * 1.1).
+ */
+export function withinAreaTolerance(plannedHectares: number, actualHectares: number): boolean {
+  const planned = Math.round(plannedHectares * 100)
+  const actual = Math.round(actualHectares * 100)
+  return Math.abs(actual - planned) * 10 <= planned
+}
+
+function receiptFor(body: Record<string, unknown>): string {
+  return createHash('sha256').update(JSON.stringify(body)).digest('hex')
+}
+
+function billFor(hectares: number, rateEurPerHa: number): number {
+  return Math.round(Math.round(hectares * 100) * Math.round(rateEurPerHa * 100) / 100) / 100
 }
 
 /** Tickets written before declarations were named as such. */
@@ -88,7 +110,7 @@ export function createContractorTicket(input: {
     windDeclared: false,
     declaredBy: null,
     totalEur: null,
-    quotedEur: Number((planned * rate).toFixed(2)),
+    quotedEur: billFor(planned, rate),
     receiptSha256: null,
   }
   opsKvSet(NS, `${input.farmId}:${ticketId}`, ticket, null)
@@ -116,10 +138,10 @@ export function completeContractorTicket(input: {
     const declaredBy = String(input.declaredBy ?? '').trim().slice(0, 160)
     if (!Number.isFinite(actualHa) || actualHa < 0 || typeof input.windDeclared !== 'boolean' || typeof input.geofenceDeclared !== 'boolean' || !declaredBy)
       return null
-    const withinTerms = input.windDeclared && input.geofenceDeclared && Math.abs(actualHa - existing.plannedHectares) <= existing.plannedHectares * 0.1
+    const withinTerms = input.windDeclared && input.geofenceDeclared && withinAreaTolerance(existing.plannedHectares, actualHa)
     const status = actualHa === 0 ? 'cancelled' : withinTerms ? 'completed' : 'review'
     const completedAt = input.completedAt ?? new Date().toISOString()
-    const totalEur = status === 'completed' ? Number((actualHa * existing.rateEurPerHa).toFixed(2)) : null
+    const totalEur = status === 'completed' ? billFor(actualHa, existing.rateEurPerHa) : null
     const receiptBody = {
       ticketId: existing.ticketId,
       farmId: existing.farmId,
@@ -142,7 +164,57 @@ export function completeContractorTicket(input: {
       windDeclared: input.windDeclared,
       declaredBy,
       totalEur,
-      receiptSha256: actualHa > 0 ? createHash('sha256').update(JSON.stringify(receiptBody)).digest('hex') : null,
+      receiptSha256: actualHa > 0 ? receiptFor(receiptBody) : null,
+    }
+    opsKvSet(NS, key, updated, null)
+    return updated
+  })
+}
+
+/**
+ * Settle an outcome that was outside the ticket's terms. The holding checks it
+ * and either accepts it, billing the area recorded, or rejects it, so nothing
+ * is billed. Either way the ticket leaves review, and the receipt covers the
+ * decision and who made it. Only a ticket in review can be settled.
+ */
+export function resolveContractorTicketReview(input: {
+  farmId: number
+  ticketId: string
+  decision: 'accept' | 'reject'
+  /** Who settled it: an account's email, or an API key. */
+  reviewedBy: string
+  reviewedAt?: string
+}): ContractorWorkTicket | null {
+  if (input.decision !== 'accept' && input.decision !== 'reject')
+    return null
+  const reviewedBy = String(input.reviewedBy ?? '').trim().slice(0, 160)
+  if (!reviewedBy)
+    return null
+  return opsKvTransaction(() => {
+    const key = `${input.farmId}:${input.ticketId}`
+    const stored = opsKvGet<ContractorWorkTicket & LegacyTicketFields>(NS, key)
+    if (!stored || stored.status !== 'review')
+      return null
+    const existing = normaliseTicket(stored)
+    const actualHa = existing.actualHectares ?? 0
+    const status = input.decision === 'accept' ? 'completed' : 'rejected'
+    const totalEur = status === 'completed' ? billFor(actualHa, existing.rateEurPerHa) : null
+    const reviewedAt = input.reviewedAt ?? new Date().toISOString()
+    const updated: ContractorWorkTicket = {
+      ...existing,
+      status,
+      totalEur,
+      reviewedBy,
+      reviewedAt,
+      receiptSha256: receiptFor({
+        ticketId: existing.ticketId,
+        farmId: existing.farmId,
+        outcomeReceiptSha256: existing.receiptSha256,
+        decision: input.decision,
+        totalEur,
+        reviewedBy,
+        reviewedAt,
+      }),
     }
     opsKvSet(NS, key, updated, null)
     return updated
@@ -159,7 +231,7 @@ export function listContractorTickets(farmId: number): ContractorWorkTicket[] {
 
 export function contractorTicketsToCsv(tickets: ContractorWorkTicket[]): string {
   return toSafeCsv(
-    ['ticket_id', 'contractor', 'task', 'field', 'status', 'planned_ha', 'quoted_eur', 'actual_ha', 'rate_eur_ha', 'total_eur', 'geofence_declared', 'wind_declared', 'declared_by', 'receipt_sha256'],
+    ['ticket_id', 'contractor', 'task', 'field', 'status', 'planned_ha', 'quoted_eur', 'actual_ha', 'rate_eur_ha', 'total_eur', 'geofence_declared', 'wind_declared', 'declared_by', 'reviewed_by', 'receipt_sha256'],
     tickets.map(t => [
       t.ticketId,
       t.contractorName,
@@ -174,6 +246,7 @@ export function contractorTicketsToCsv(tickets: ContractorWorkTicket[]): string 
       t.actualHectares == null ? '' : t.geofenceDeclared ? 'yes' : 'no',
       t.actualHectares == null ? '' : t.windDeclared ? 'yes' : 'no',
       t.declaredBy ?? '',
+      t.reviewedBy ?? '',
       t.receiptSha256 ?? '',
     ]),
   )

@@ -2991,7 +2991,7 @@
     "downloadIcs": "Agenda als .ics downloaden",
     "createHoldingFirst": "Maak eerst een bedrijf aan",
     "okTicketCreated": "Maschinenring-opdracht aan de loonwerker verstuurd.",
-    "okTicketCompleted": "Opdracht van de loonwerker gecontroleerd en SHA-256-werkbewijs verzegeld.",
+    "okTicketCompleted": "Opdracht van de loonwerker afgerond. Het bewijs legt vast wat is verklaard en welk bedrag verschuldigd is.",
     "okTicketReview": "Het werk van de loonwerker moet worden beoordeeld. Er is geen betaling goedgekeurd.",
     "okTicketCancelled": "Opdracht geannuleerd. Er is geen werk vastgelegd.",
     "errTicket": "De opdracht kon niet worden verwerkt. Controleer de naam van de loonwerker en de status van de opdracht.",
@@ -3065,7 +3065,12 @@
       "estop_test": "dagelijkse noodstoptest"
     },
     "batteryExampleNote": "Twee voorbeeldaccu's, niet de uwe: Open Farming legt nog geen accupacks vast.",
-    "energyExampleNote": "Berekend met voorbeeldwaarden, niet met de meters, ontvangers of trekkers van uw bedrijf."
+    "energyExampleNote": "Berekend met voorbeeldwaarden, niet met de meters, ontvangers of trekkers van uw bedrijf.",
+    "okTicketRejected": "Opdracht van de loonwerker afgewezen. Er wordt niets voor gefactureerd.",
+    "reviewNote": "Buiten de voorwaarden van de opdracht: {actual} ha vastgelegd tegenover {planned} ha gepland, of een verklaring was nee. Controleer de opdracht en accepteer deze om de vastgelegde oppervlakte te factureren, of wijs hem af.",
+    "reviewAccept": "Accepteren en factureren",
+    "reviewReject": "Afwijzen",
+    "reviewedByLine": "Beoordeeld door {who}"
   },
   "portfolioConsole": {
     "title": "Portfolio voor coöperatie en meerdere bedrijven",
@@ -3276,7 +3281,8 @@
       "dispatched": "Uitbesteed",
       "completed": "Afgerond",
       "review": "In beoordeling",
-      "cancelled": "Geannuleerd"
+      "cancelled": "Geannuleerd",
+      "rejected": "Afgewezen"
     },
     "ballastStatus": {
       "balanced": "In balans",

@@ -37,7 +37,7 @@ import { checkFieldEntryClearance, recordFieldSprayLockout } from '../../app/Sup
 import { evaluateSoilLabReport } from '../../app/Support/agronomy/soil-lab'
 import { evaluateSpectralPass } from '../../app/Support/agronomy/spectral-indices'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../app/Support/fleet/battery-lifecycle'
-import { completeContractorTicket, contractorTicketsToCsv, createContractorTicket } from '../../app/Support/fleet/contractor-tickets'
+import { completeContractorTicket, contractorTicketsToCsv, createContractorTicket, resolveContractorTicketReview, withinAreaTolerance } from '../../app/Support/fleet/contractor-tickets'
 import { evaluateLivestockThermalWelfare } from '../../app/Support/herding/thermal-welfare'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { publishHoldingEvent, recentHoldingEvents } from '../../app/Support/realtime/stream-hub'
@@ -340,8 +340,35 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
     expect(done?.declaredBy).toBe('owner@hof.de')
     const csv = contractorTicketsToCsv(done ? [done] : [])
     expect(csv).toContain("'=HYPERLINK")
-    expect(csv.split('\n')[0]).toContain('geofence_declared,wind_declared,declared_by,receipt_sha256')
+    expect(csv.split('\n')[0]).toContain('geofence_declared,wind_declared,declared_by,reviewed_by,receipt_sha256')
     expect(csv).not.toContain('proof')
+
+    // Exactly 10 % off the plan is within the terms, whatever floating point says.
+    expect(withinAreaTolerance(24, 26.4)).toBe(true)
+    expect(withinAreaTolerance(24, 21.6)).toBe(true)
+    expect(withinAreaTolerance(24, 26.41)).toBe(false)
+    expect(withinAreaTolerance(0.3, 0.33)).toBe(true)
+
+    // An outcome outside the terms waits in review until the holding settles it.
+    const outside = createContractorTicket({ farmId: 805, contractorName: 'MR Nord', taskKind: 'fertilizing', fieldName: 'Lower', plannedHectares: 10, rateEurPerHa: 30 })
+    const inReview = completeContractorTicket({ farmId: 805, ticketId: outside.ticketId, actualHectares: 12.5, geofenceDeclared: true, windDeclared: true, declaredBy: 'contractor key' })
+    expect(inReview?.status).toBe('review')
+    expect(inReview?.totalEur).toBeNull()
+    expect(resolveContractorTicketReview({ farmId: 805, ticketId: outside.ticketId, decision: 'accept', reviewedBy: ' ' })).toBeNull()
+    expect(resolveContractorTicketReview({ farmId: 806, ticketId: outside.ticketId, decision: 'accept', reviewedBy: 'owner@hof.de' })).toBeNull()
+    const accepted = resolveContractorTicketReview({ farmId: 805, ticketId: outside.ticketId, decision: 'accept', reviewedBy: 'owner@hof.de' })
+    expect(accepted?.status).toBe('completed')
+    expect(accepted?.totalEur).toBe(375)
+    expect(accepted?.reviewedBy).toBe('owner@hof.de')
+    expect(accepted?.receiptSha256).not.toBe(inReview?.receiptSha256)
+    // Settled once: it is no longer in review.
+    expect(resolveContractorTicketReview({ farmId: 805, ticketId: outside.ticketId, decision: 'reject', reviewedBy: 'owner@hof.de' })).toBeNull()
+
+    const declinedWind = createContractorTicket({ farmId: 805, contractorName: 'MR Nord', taskKind: 'spot_spraying', fieldName: 'Upper', plannedHectares: 8, rateEurPerHa: 40 })
+    completeContractorTicket({ farmId: 805, ticketId: declinedWind.ticketId, actualHectares: 8, geofenceDeclared: true, windDeclared: false, declaredBy: 'contractor key' })
+    const rejected = resolveContractorTicketReview({ farmId: 805, ticketId: declinedWind.ticketId, decision: 'reject', reviewedBy: 'owner@hof.de' })
+    expect(rejected?.status).toBe('rejected')
+    expect(rejected?.totalEur).toBeNull()
 
     const audit = recordHoldingAudit(805, {
       actor: 'owner@hof.de',
