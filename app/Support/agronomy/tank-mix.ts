@@ -29,11 +29,13 @@ export interface TankMixVerdict {
   recommendedPressureBar: string
 }
 
+// W: wettable powders and granules; A: agitate; L: liquid flowables (SC/SE); E: emulsifiable
+// concentrates (EC/EW); S: solutions (SL), then surfactants and oils last.
 const WALES_ORDER: Record<FormulationType, number> = {
   WP_WG_DF: 1,
   SC_SE: 2,
-  SL: 3,
-  EC_EW: 4,
+  EC_EW: 3,
+  SL: 4,
   SURFACTANT_OIL: 5,
 }
 

@@ -145,6 +145,18 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     expect(badMix.recommendedJkiNozzle).toContain('90%')
     expect(badMix.waterConditioning[0]).toContain('Ammonium Sulfate')
 
+    // WALES: a solution (SL) goes in with the S step, after the emulsifiable concentrate.
+    const order = evaluateTankMixPlan({
+      waterVolumeLHa: 200, waterPh: 6.5, waterHardnessDh: 6, requiredDriftReductionPct: 50,
+      components: [
+        { productName: 'Solo SL', formulation: 'SL', ratePerHa: 1, unit: 'L' },
+        { productName: 'Emul EC', formulation: 'EC_EW', ratePerHa: 1, unit: 'L' },
+        { productName: 'Gran WG', formulation: 'WP_WG_DF', ratePerHa: 0.2, unit: 'kg' },
+      ],
+    }).walesMixingOrder.join('\n')
+    expect(order.indexOf('Gran WG')).toBeLessThan(order.indexOf('Emul EC'))
+    expect(order.indexOf('Emul EC')).toBeLessThan(order.indexOf('Solo SL'))
+
     const seasonYear = new Date().getUTCFullYear()
     registerWaterPermit({ farmId: 905, permitId: 'WELL-A', seasonYear, annualLimitM3: 1000, sourceName: 'A' })
     const w1 = recordWaterAbstraction({ farmId: 905, permitId: 'WELL-A', seasonYear, eventId: 'a', addVolumeM3: 850 })
