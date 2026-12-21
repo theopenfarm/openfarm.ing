@@ -52,7 +52,7 @@ Models crop phenology from accumulated Growing Degree Days for winter wheat, oil
 
 ## Statutory waterway & neighbor drift buffers (`POST /api/agronomy/buffer-check`)
 
-Computes minimum Haversine distances from parcel vertices to mapped waterways (`10 m`), organic neighbors (`10 m`), residential zones (`20 m`), and nature reserves (`20 m`), returning required zero-rate buffer strips and anti-drift nozzle classes (`50%`, `75%`, `90%`).
+Computes the shortest distance from the parcel's edge to each mapped waterway (`10 m`), organic neighbor (`10 m`), residential zone (`20 m`) and nature reserve (`20 m`), returning required zero-rate buffer strips and anti-drift nozzle classes (`50%`, `75%`, `90%`). Give each feature its shape as a GeoJSON `geometry`: a `LineString` for a stream or ditch, a `Polygon` for a pond, reserve or neighbouring parcel, or a `Point`. The whole shape is measured, and a feature that crosses or overlaps the parcel is at `0 m`. A feature given only as `coordinates` is measured as that one point, which for a waterway is rarely its nearest stretch.
 
 ## Disease & pest infection models (`POST /api/agronomy/disease-risk`)
 

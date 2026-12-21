@@ -1,18 +1,28 @@
 /**
  * Statutory Waterway, Organic Neighbor & Residential Spray Drift Buffer Verifier.
  *
- * Computes exact minimum Haversine distance from field parcel vertices to
- * sensitive features (streams, ditches, organic boundaries, homes) and enforces
+ * Computes the shortest distance from a field parcel's edge to each sensitive
+ * feature, measured over the feature's whole shape (a stream or ditch as a
+ * line, a pond, reserve or neighbouring parcel as an area), and enforces
  * `PflSchG` / `NW605-609` buffer strips and anti-drift nozzle classes.
  */
 
 export type LonLat = [number, number]
 
+/** A feature's shape: a stream or ditch is a line, a pond or reserve an area. */
+export type SensitiveFeatureGeometry =
+  | { type: 'Point', coordinates: LonLat }
+  | { type: 'LineString', coordinates: LonLat[] }
+  | { type: 'Polygon', coordinates: LonLat[][] }
+
 export interface SensitiveFeaturePoint {
   id: string
   label: string
   kind: 'waterway' | 'organic_neighbor' | 'residential' | 'nature_reserve'
-  coordinates: LonLat
+  /** A single point, for a feature known only by one position. */
+  coordinates?: LonLat
+  /** The feature's shape, measured whole; preferred over `coordinates`. */
+  geometry?: SensitiveFeatureGeometry
 }
 
 export interface BufferComplianceVerdict {
@@ -88,6 +98,71 @@ function pointToSegmentMeters(p: LonLat, a: LonLat, b: LonLat): number {
   return haversineMeters(p, proj)
 }
 
+function orientation(a: LonLat, b: LonLat, c: LonLat): number {
+  return Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+}
+
+function onSegment(a: LonLat, b: LonLat, p: LonLat): boolean {
+  return Math.min(a[0], b[0]) <= p[0] && p[0] <= Math.max(a[0], b[0]) && Math.min(a[1], b[1]) <= p[1] && p[1] <= Math.max(a[1], b[1])
+}
+
+function segmentsCross(a: LonLat, b: LonLat, c: LonLat, d: LonLat): boolean {
+  const o1 = orientation(a, b, c)
+  const o2 = orientation(a, b, d)
+  const o3 = orientation(c, d, a)
+  const o4 = orientation(c, d, b)
+  if (o1 !== o2 && o3 !== o4)
+    return true
+  return (o1 === 0 && onSegment(a, b, c)) || (o2 === 0 && onSegment(a, b, d)) || (o3 === 0 && onSegment(c, d, a)) || (o4 === 0 && onSegment(c, d, b))
+}
+
+/** The segments of a path; a closed ring also joins its last point to its first. */
+function segmentsOf(points: readonly LonLat[], closed: boolean): Array<[LonLat, LonLat]> {
+  if (points.length === 1)
+    return [[points[0]!, points[0]!]]
+  const segments: Array<[LonLat, LonLat]> = []
+  for (let i = 0; i + 1 < points.length; i++)
+    segments.push([points[i]!, points[i + 1]!])
+  if (closed && points.length >= 3)
+    segments.push([points[points.length - 1]!, points[0]!])
+  return segments
+}
+
+/** The shape to measure: its points, and whether they enclose an area. */
+function featureShape(feat: SensitiveFeaturePoint): { points: LonLat[], area: boolean } | null {
+  const g = feat.geometry
+  if (g) {
+    if (g.type === 'Point' && isValidLonLat(g.coordinates))
+      return { points: [g.coordinates], area: false }
+    if (g.type === 'LineString' && Array.isArray(g.coordinates) && g.coordinates.length >= 2 && g.coordinates.every(isValidLonLat))
+      return { points: g.coordinates, area: false }
+    if (g.type === 'Polygon' && Array.isArray(g.coordinates?.[0]) && g.coordinates[0].length >= 3 && g.coordinates[0].every(isValidLonLat))
+      return { points: g.coordinates[0], area: true }
+    return null
+  }
+  return feat.coordinates && isValidLonLat(feat.coordinates) ? { points: [feat.coordinates], area: false } : null
+}
+
+/** Shortest distance between the parcel and a feature: zero where they touch, cross or overlap. */
+function parcelToFeatureMeters(parcel: readonly LonLat[], shape: { points: LonLat[], area: boolean }): number {
+  const parcelArea = parcel.length >= 3
+  if (parcelArea && shape.points.some(p => pointInRing(p, parcel)))
+    return 0
+  if (shape.area && parcel.some(p => pointInRing(p, shape.points)))
+    return 0
+  const parcelSegments = segmentsOf(parcel, parcelArea)
+  const featureSegments = segmentsOf(shape.points, shape.area)
+  let min = Number.POSITIVE_INFINITY
+  for (const [a, b] of parcelSegments) {
+    for (const [c, d] of featureSegments) {
+      if (segmentsCross(a, b, c, d))
+        return 0
+      min = Math.min(min, pointToSegmentMeters(c, a, b), pointToSegmentMeters(d, a, b), pointToSegmentMeters(a, c, d), pointToSegmentMeters(b, c, d))
+    }
+  }
+  return min
+}
+
 export function evaluateDriftBufferZones(
   parcelVertices: readonly LonLat[],
   sensitiveFeatures: readonly SensitiveFeaturePoint[],
@@ -136,29 +211,15 @@ export function evaluateDriftBufferZones(
     if (req > highestRequiredBuffer)
       highestRequiredBuffer = req
 
-    if (!isValidLonLat(feat.coordinates)) {
+    const shape = featureShape(feat)
+    if (!shape) {
       violations.push(`${feat.label} (${String(feat.kind)}) has invalid WGS84 coordinates: buffer verification failed closed.`)
       globalMin = 0
       nearestLabel = `${feat.label} (${String(feat.kind)})`
       continue
     }
 
-    let minForFeat = Number.POSITIVE_INFINITY
-    if (parcelVertices.length >= 3 && pointInRing(feat.coordinates, parcelVertices)) {
-      minForFeat = 0
-    }
-    else if (parcelVertices.length === 1) {
-      minForFeat = haversineMeters(parcelVertices[0]!, feat.coordinates)
-    }
-    else {
-      for (let i = 0; i < parcelVertices.length; i++) {
-        const a = parcelVertices[i]!
-        const b = parcelVertices[(i + 1) % parcelVertices.length]!
-        const dist = pointToSegmentMeters(feat.coordinates, a, b)
-        if (dist < minForFeat)
-          minForFeat = dist
-      }
-    }
+    const minForFeat = parcelToFeatureMeters(parcelVertices, shape)
 
     const rounded = Math.round(minForFeat * 10) / 10
     if (minForFeat < globalMin) {

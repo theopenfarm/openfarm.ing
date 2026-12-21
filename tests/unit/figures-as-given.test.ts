@@ -3,6 +3,7 @@ import { evaluateBiodiversityHedgerow } from '../../app/Support/agronomy/biodive
 import { evaluateDecarbonizationScope3 } from '../../app/Support/agronomy/decarbonization-scope3'
 import { evaluateLandValuation } from '../../app/Support/agronomy/land-valuation'
 import { evaluateSugarBeetClamp } from '../../app/Support/agronomy/sugar-beet-clamp'
+import { evaluateDriftBufferZones } from '../../app/Support/geospatial/buffer-zones'
 
 // Each evaluation works on the figures it is given. A figure out of range is
 // refused; one in range is never raised to a more convenient value first.
@@ -71,5 +72,29 @@ describe('evaluations use the figures as given', () => {
     const overHvo = evaluateDecarbonizationScope3({ ...base, annualOutputTonnes: 1000, hvo100SharePct: 120 })
     expect(overHvo.eligibleForLowCarbonBonus).toBe(false)
     expect(overHvo.totalTonnesCo2e).toBe(0)
+  })
+})
+
+describe('drift buffers measure the whole waterway', () => {
+  const field: [number, number][] = [[12.0, 48.0], [12.004, 48.0], [12.004, 48.003], [12.0, 48.003]]
+  // About 5 m north of the field's top edge, running well past both ends.
+  const stream: [number, number][] = [[11.99, 48.003045], [12.01, 48.003045]]
+
+  it('finds the stretch of a stream that runs along the field, not only its first mapped point', () => {
+    const asPoint = evaluateDriftBufferZones(field, [{ id: 's', label: 'Mühlbach', kind: 'waterway', coordinates: stream[0]! }])
+    expect(asPoint.minimumDistanceMeters).toBeGreaterThan(700)
+    const asLine = evaluateDriftBufferZones(field, [{ id: 's', label: 'Mühlbach', kind: 'waterway', geometry: { type: 'LineString', coordinates: stream } }])
+    expect(asLine.minimumDistanceMeters).toBeGreaterThan(4)
+    expect(asLine.minimumDistanceMeters).toBeLessThan(6)
+    expect(asLine.compliant).toBe(false)
+  })
+
+  it('reads a ditch across the field, or a pond over its corner, as no distance at all', () => {
+    const ditch = evaluateDriftBufferZones(field, [{ id: 'd', label: 'Graben', kind: 'waterway', geometry: { type: 'LineString', coordinates: [[12.002, 47.99], [12.002, 48.01]] } }])
+    expect(ditch.minimumDistanceMeters).toBe(0)
+    const pond = evaluateDriftBufferZones(field, [{ id: 'p', label: 'Teich', kind: 'waterway', geometry: { type: 'Polygon', coordinates: [[[12.0035, 48.0025], [12.006, 48.0025], [12.006, 48.006], [12.0035, 48.006]]] } }])
+    expect(pond.minimumDistanceMeters).toBe(0)
+    const broken = evaluateDriftBufferZones(field, [{ id: 'x', label: 'X', kind: 'waterway', geometry: { type: 'LineString', coordinates: [[12.0, 48.0]] } }])
+    expect(broken.compliant).toBe(false)
   })
 })
