@@ -4,11 +4,13 @@ import { Auth } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { planningFieldRevision } from '../../Support/drone/planning-fields'
 import { currentPlanningSession, planningResponseHeaders } from '../../Support/drone/planning-session'
+import { createPreviewSlots } from '../../Support/drone/preview-slots'
 import { declarationLimit, parsePlanningDeclaration } from '../../Support/drone/planning-wire'
 import { planWithDroneWorker } from '../../Support/drone/planning-worker'
 import { holdingId } from '../../Support/farmer-ownership'
 
-const activePrincipals = new Set<number>()
+// Four previews run at once; up to 32 accounts wait their turn behind them.
+const slots = createPreviewSlots(4, 32)
 const headers = planningResponseHeaders
 
 class DeclarationBodyError extends Error {
@@ -72,23 +74,24 @@ export default new Action({
   description: 'Preview an explicit metric field declaration for a current farmer session',
   method: 'POST',
   async handle(request) {
-    let principal: number | null = null
-    let acquired = false
+    let release: (() => void) | null = null
     try {
       const session = await currentPlanningSession(request)
       if (!session)
         return refusal(401, 'farmer-session-required')
-      const { token } = session
-      principal = session.principal
+      const { token, principal } = session
 
-      // Enforce per-principal concurrency before reading or allocating body buffers.
-      if (activePrincipals.size >= 4 || activePrincipals.has(principal))
-        return refusal(429, 'preview-busy', { 'Retry-After': '2' })
-      activePrincipals.add(principal)
-      acquired = true
-
+      // Wait for a turn at the worker before reading or allocating body buffers.
+      // The wait counts against the same 12 seconds as the preview itself.
       const timeout = AbortSignal.timeout(12_000)
       const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout
+      const turn = await slots.acquire(principal, signal)
+      if (!turn.ok) {
+        if (turn.reason === 'aborted')
+          return refusal(408, 'preview-cancelled')
+        return refusal(429, 'preview-busy', { 'Retry-After': '2' })
+      }
+      release = turn.release
 
       let text: string, declaration: ReturnType<typeof parsePlanningDeclaration>
       try {
@@ -126,8 +129,7 @@ export default new Action({
       return refusal(503, 'planner-unavailable')
     }
     finally {
-      if (acquired && principal !== null)
-        activePrincipals.delete(principal)
+      release?.()
     }
   },
 })
