@@ -1,5 +1,5 @@
 import { createUnsubscribeToken, verifyUnsubscribeToken } from '@stacksjs/email'
-import { db, sqliteWriteOptions } from '@stacksjs/database'
+import { sqliteWriteOptions } from '@stacksjs/database'
 import type { SiteLocale } from './translations'
 import { inTransaction } from './transaction'
 
