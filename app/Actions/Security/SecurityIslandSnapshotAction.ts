@@ -5,6 +5,7 @@ import { securityOverviewFor } from '../../Support/security/incidents'
 import { isProductionEnv } from '../../Support/security/key-material'
 import { buildIslandModeSnapshot } from '../../Support/security/resilience'
 import { userFromNativeRequest } from '../../Support/session'
+import { pemFromEnv } from '../../Support/security/pem-env'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 
@@ -32,7 +33,7 @@ export default new Action({
 
     const isProd = isProductionEnv()
     // Never reuse the compliance audit signing key across protocols (prevents cross-protocol Ed25519 signature confusion).
-    const islandSigningKey = String(process.env.OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM ?? '').trim()
+    const islandSigningKey = pemFromEnv('OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM')
     if (isProd && !islandSigningKey) {
       return Response.json(
         { ok: false, message: 'OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM must be configured in production to sign Island Mode snapshots.' },

@@ -43,6 +43,28 @@ The credentials it needs are repository secrets:
 | `APP_KEY` | Application key, at least 32 characters (the server refuses to boot with less) |
 | `DOTENV_PRIVATE_KEY_PRODUCTION` | Decrypting `.env.production` |
 
+## Production keys
+
+The signing keys live encrypted in `.env.production`. Store each PEM on one
+line with its line breaks written as `\n`; plain multi-line, quoted and CRLF
+values read the same. Before a release touches the database,
+`cloud/check-production-posture.ts` parses every key exactly as the code that
+uses it will, and a key that is set but does not parse counts as missing.
+
+| Key | Missing or invalid |
+|---|---|
+| `OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM` | Stops the deploy: edge firmware cannot be verified |
+| `OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM` (Ed25519) | Stops the deploy: audit bundles cannot be signed |
+| `OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM` (Ed25519) | Stops the deploy: edge entitlements cannot be signed |
+| `OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM` (Ed25519) | Warning: signed ISOXML prescriptions are refused |
+| `OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM` (Ed25519) | Warning: Island Mode snapshots answer 503 |
+| `SLSA_SIGNING_PRIVATE_KEY_PEM` (Ed25519) | Warning: platform SLSA attestations are refused; a holding's own attestations keep their per-holding key |
+| `DB_BACKUP_DESTINATION` | Warning: nightly dumps stay on the server's disk |
+| `DB_BACKUP_KEY` | Stops the deploy when `DB_BACKUP_DESTINATION` is set |
+
+Make a key with `openssl genpkey -algorithm ed25519` and add it with
+`./buddy env:set NAME --stdin --file .env.production`, which encrypts it.
+
 ## Deploying by hand
 
 ```bash

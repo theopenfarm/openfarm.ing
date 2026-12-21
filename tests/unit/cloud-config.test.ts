@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'bun:test'
+import { generateKeyPairSync } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { purgeCloudflareDnsCache, resolveCloudflareDnsPurgeTarget } from '@stacksjs/cloud'
 import { tsCloud } from '../../config/cloud'
+
+function privatePem(): string {
+  return generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+}
+
+function publicPem(): string {
+  return generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'pem' }).toString()
+}
 
 describe('native Stacks Cloudflare deploy & cache purge config', () => {
   it('prepares the shared database before starting one worker for both job queues', () => {
@@ -65,10 +74,14 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
       // Set explicitly: the env preload would otherwise fill them from a local .env.
       APP_DEBUG: 'false',
       DEBUG: 'false',
-      OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM: 'test-firmware-key',
-      OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM: 'test-audit-key',
-      OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM: 'test-entitlement-key',
-      OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM: 'test-isoxml-key',
+      // Real keys: the gate parses each one the way the app will.
+      OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM: publicPem(),
+      OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM: privatePem(),
+      OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM: privatePem(),
+      // Stored on one line with escaped breaks, as a one-line env value carries a PEM.
+      OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM: privatePem().replace(/\n/g, '\\n'),
+      OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM: privatePem(),
+      SLSA_SIGNING_PRIVATE_KEY_PEM: privatePem(),
       DB_BACKUP_DESTINATION: 's3://test-backups/db',
       DB_BACKUP_KEY: 'test-backup-key',
     }
@@ -77,6 +90,10 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
     const refused = gate({ ...complete, APP_KEY: 'short' })
     expect(refused.exitCode).toBe(1)
     expect(refused.stderr.toString()).toContain('short_app_key')
+
+    const garbled = gate({ ...complete, OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM: 'not-a-key' })
+    expect(garbled.exitCode).toBe(1)
+    expect(garbled.stderr.toString()).toContain('invalid_audit_signing_key')
 
     const passed = gate(complete)
     expect(passed.stderr.toString()).not.toContain('[posture:')

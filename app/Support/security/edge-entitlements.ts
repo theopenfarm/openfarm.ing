@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer'
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto'
 import { isProductionEnv } from './key-material'
+import { pemFromEnv } from './pem-env'
 
 /**
  * Offline Ed25519 Edge Capability Entitlements for Air-Gapped Drones, Docks & Gateways.
@@ -19,10 +20,10 @@ export interface EdgeEntitlementPayload {
 let ephemeralKeyPair: { publicKeyPem: string, privateKeyPem: string } | null = null
 
 export function getHoldingEntitlementKeyPair(): { publicKeyPem: string, privateKeyPem: string } {
-  const envPriv = String(process.env.OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM ?? '').trim()
+  const envPriv = pemFromEnv('OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM')
   if (envPriv) {
     const privObj = createPrivateKey(envPriv)
-    const envPub = String(process.env.OPENFARM_ENTITLEMENT_PUBLIC_KEY_PEM ?? '').trim()
+    const envPub = pemFromEnv('OPENFARM_ENTITLEMENT_PUBLIC_KEY_PEM')
     const publicKeyPem = envPub || createPublicKey(privObj).export({ type: 'spki', format: 'pem' }).toString()
     return { publicKeyPem, privateKeyPem: envPriv }
   }
@@ -72,7 +73,7 @@ export function verifyEdgeEntitlement(
     return { valid: false, reason: 'invalid_header' }
   }
 
-  let pub = options.publicKeyPem?.trim() || String(process.env.OPENFARM_ENTITLEMENT_PUBLIC_KEY_PEM ?? '').trim()
+  let pub = options.publicKeyPem?.trim() || pemFromEnv('OPENFARM_ENTITLEMENT_PUBLIC_KEY_PEM')
   if (!pub) {
     try {
       pub = getHoldingEntitlementKeyPair().publicKeyPem

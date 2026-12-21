@@ -13,6 +13,7 @@ import {
   verifyHoldingSignedReceipt,
 } from '../../Support/security/envelope-receipts'
 import { formatActorLabel, requireScopedHolding } from '../../Support/session'
+import { pemFromEnv } from '../../Support/security/pem-env'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -209,7 +210,7 @@ export const ClockCertGuardAction = new Action({
     const mode = String(body.mode ?? 'clock').trim()
     if (mode === 'cert') {
       // Pin to server-configured trusted CA (fail closed 503 if unconfigured; never trust caller CA PEM).
-      const serverCaPem = String(process.env.HOLDING_MTLS_CA_CERT_PEM ?? '').trim().replace(/\\n/g, '\n')
+      const serverCaPem = pemFromEnv('HOLDING_MTLS_CA_CERT_PEM')
       if (!serverCaPem) {
         if (body.caCertPem) {
           return problemResponse(422, 'Untrusted CA rejected', 'Caller-supplied CA certificates are not accepted; configure HOLDING_MTLS_CA_CERT_PEM server-side.', scoped.headers)

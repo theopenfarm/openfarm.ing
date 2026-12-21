@@ -1,9 +1,11 @@
 import type { PrescriptionProductKind, PrescriptionSafetyVerdict, PrescriptionZone, SignedIsoxmlManifest } from './prescriptions'
 import { createPrivateKey, createPublicKey } from 'node:crypto'
+import { log } from '@stacksjs/logging'
 import { generateC2KeyPair } from '../security/c2-integrity'
 import { isProductionEnv } from '../security/key-material'
 import { prescriptionGeometry } from './prescription-geometry'
 import { signIsoxmlPrescription, validateAgronomicSafetyClamps } from './prescriptions'
+import { pemFromEnv } from '../security/pem-env'
 
 /**
  * ISO 11783-10 (`TASKDATA.XML`) and GeoJSON variable-rate prescription
@@ -209,7 +211,7 @@ export function generateSignedIsoxmlBundle(
     })),
   }
 
-  let privateKeyPem = input.privateKeyPem?.trim() || String(process.env.OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM ?? '').trim()
+  let privateKeyPem = input.privateKeyPem?.trim() || pemFromEnv('OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM')
   let signingPublicKeyPem: string | undefined
   if (privateKeyPem) {
     try {
@@ -218,12 +220,15 @@ export function generateSignedIsoxmlBundle(
         .toString()
     }
     catch {
+      // The detail is for the operator's log; the farmer only learns that
+      // signing is unavailable, not how the server is configured.
+      log.error('[isoxml] the ISOXML signing key does not parse as a private key; prescriptions cannot be signed')
       return {
         ok: false,
         safety: {
           ...safety,
           allowed: false,
-          violations: [...safety.violations, 'Configured ISOXML Ed25519 signing key is invalid.'],
+          violations: [...safety.violations, 'Prescription signing is unavailable right now.'],
         },
       }
     }

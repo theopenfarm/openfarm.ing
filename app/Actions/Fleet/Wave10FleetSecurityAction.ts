@@ -7,6 +7,7 @@ import { evaluateFarmGovernance } from '../../Support/security/farm-governance'
 import { verifyEdgeFirmwarePreTakeoff } from '../../Support/security/firmware-guard'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { requireScopedHolding } from '../../Support/session'
+import { pemFromEnv } from '../../Support/security/pem-env'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -74,7 +75,7 @@ export const FirmwareAttestAction = new Action({
     if (!scoped.ok)
       return scoped.response
     const body = getBody(request)
-    const pinnedKey = String(process.env.OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM ?? '').trim()
+    const pinnedKey = pemFromEnv('OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM')
     if (!pinnedKey) {
       return openFarmProblemResponse({
         status: 503,

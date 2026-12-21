@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer'
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, timingSafeEqual, verify } from 'node:crypto'
 import { isProductionEnv } from './key-material'
 import { canonicalJson } from './privacy'
+import { pemFromEnv } from './pem-env'
 
 /**
  * Signed Multi-Artifact Regulator & Insurer Audit Bundle Packer.
@@ -45,7 +46,7 @@ function safeHexEqual(a: string, b: string): boolean {
 }
 
 function signingKeys(): { publicKey: string, privateKey: string } {
-  const envPriv = String(process.env.OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM ?? '').trim()
+  const envPriv = pemFromEnv('OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM')
   if (envPriv) {
     const privObj = createPrivateKey(envPriv)
     const pubPem = createPublicKey(privObj).export({ type: 'spki', format: 'pem' }).toString()
@@ -141,7 +142,7 @@ export function verifySignedComplianceBundle(
   if (!safeHexEqual(expectedRoot, bundle.rootSha256))
     return { valid: false, reason: 'Bundle root SHA-256 mismatch.' }
 
-  let pinnedPub = trustedPublicKeyPem?.trim() || String(process.env.OPENFARM_AUDIT_SIGNING_PUBLIC_KEY_PEM ?? '').trim()
+  let pinnedPub = trustedPublicKeyPem?.trim() || pemFromEnv('OPENFARM_AUDIT_SIGNING_PUBLIC_KEY_PEM')
   if (!pinnedPub) {
     try {
       pinnedPub = auditBundleSigningPublicKeyPem().trim()

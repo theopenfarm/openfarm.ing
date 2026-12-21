@@ -1,4 +1,6 @@
+import type { PemKind } from './pem-env'
 import { opsKvGet, opsKvSet, opsKvTransaction } from '../sqlite-kv'
+import { pemEnvState } from './pem-env'
 
 /**
  * Per-holding kill-switches for the autonomous workflows that check one, and
@@ -131,20 +133,32 @@ export function evaluateOpenFarmProdPosture(envObj: Record<string, string | unde
     findings.push({ severity: 'critical', code: 'debug_enabled_in_prod', message: 'DEBUG/APP_DEBUG=true in production.' })
   if (prod && (envObj.APP_KEY ?? '').trim().length < 32)
     findings.push({ severity: 'critical', code: 'short_app_key', message: 'APP_KEY is missing or shorter than 32 chars in production.' })
-  if (prod && !(envObj.OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM ?? '').trim())
-    findings.push({ severity: 'critical', code: 'missing_firmware_pubkey', message: 'OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM is missing in production.' })
-  if (prod && !(envObj.OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM ?? '').trim())
-    findings.push({ severity: 'critical', code: 'missing_audit_signing_key', message: 'OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM is missing in production.' })
-  if (prod && !(envObj.OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM ?? '').trim())
-    findings.push({ severity: 'critical', code: 'missing_entitlement_signing_key', message: 'OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM is missing in production.' })
+  // Each key is read exactly as the code that uses it reads it (pem-env.ts),
+  // so a key that is set but would not parse is caught here, not by the
+  // first farmer who needs it. Invalid counts the same as missing.
+  const keys: Array<{ name: string, kind: PemKind, severity: 'warning' | 'critical', code: string, effect: string }> = [
+    { name: 'OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM', kind: 'public', severity: 'critical', code: 'firmware_pubkey', effect: 'edge firmware cannot be verified' },
+    { name: 'OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM', kind: 'private', severity: 'critical', code: 'audit_signing_key', effect: 'audit bundles cannot be signed' },
+    { name: 'OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM', kind: 'private', severity: 'critical', code: 'entitlement_signing_key', effect: 'edge entitlements cannot be signed' },
+    { name: 'OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM', kind: 'private', severity: 'warning', code: 'isoxml_signing_key', effect: 'signed ISOXML prescriptions fail closed' },
+    { name: 'OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM', kind: 'private', severity: 'warning', code: 'island_signing_key', effect: 'Island Mode snapshots answer 503' },
+    { name: 'SLSA_SIGNING_PRIVATE_KEY_PEM', kind: 'private', severity: 'warning', code: 'slsa_signing_key', effect: 'platform SLSA attestations are refused' },
+  ]
+  for (const key of keys) {
+    if (!prod)
+      break
+    const state = pemEnvState(key.name, key.kind, envObj)
+    if (state === 'unset')
+      findings.push({ severity: key.severity, code: `missing_${key.code}`, message: `${key.name} is unset in production; ${key.effect}.` })
+    else if (state === 'invalid')
+      findings.push({ severity: key.severity, code: `invalid_${key.code}`, message: `${key.name} is set but is not a usable ${key.kind === 'private' ? 'Ed25519 private key' : 'public key'}; ${key.effect}.` })
+  }
   const backupDestination = (envObj.DB_BACKUP_DESTINATION ?? '').trim()
   if (prod && !backupDestination)
     findings.push({ severity: 'warning', code: 'no_offsite_backup', message: 'DB_BACKUP_DESTINATION is unset; nightly database dumps stay on the same disk as the database.' })
   if (prod && backupDestination && !(envObj.DB_BACKUP_KEY ?? '').trim())
     findings.push({ severity: 'critical', code: 'missing_backup_key', message: 'DB_BACKUP_DESTINATION is set without DB_BACKUP_KEY; offsite dumps must be encrypted, so every nightly backup would fail.' })
-  if (prod && !(envObj.OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM ?? '').trim())
-    findings.push({ severity: 'warning', code: 'missing_isoxml_signing_key', message: 'OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM is unset; signed ISOXML prescriptions will fail closed.' })
-  return {
+    return {
     passed: findings.every(f => f.severity !== 'critical'),
     findings,
   }

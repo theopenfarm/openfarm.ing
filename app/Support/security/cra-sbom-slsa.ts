@@ -3,7 +3,8 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, ran
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { opsKvGet, opsKvSetIfAbsent } from '../sqlite-kv'
-import { openPrivateKeyPem, sealPrivateKeyPem } from './key-material'
+import { isProductionEnv, openPrivateKeyPem, sealPrivateKeyPem } from './key-material'
+import { pemFromEnv } from './pem-env'
 
 /**
  * EU Cyber Resilience Act (CRA) CycloneDX v1.5 SBOM Builder &
@@ -175,15 +176,21 @@ export function buildProjectCycloneDxSbom(rootDir = process.cwd()): HoldingSbomD
 }
 
 function slsaKeys(farmId = 0): { publicKeyPem: string, privateKeyPem: string } {
-  const envPriv = String(process.env.SLSA_SIGNING_PRIVATE_KEY_PEM ?? '').trim()
+  const envPriv = pemFromEnv('SLSA_SIGNING_PRIVATE_KEY_PEM')
   if (farmId === 0 && envPriv) {
-    const privKey = createPrivateKey(envPriv.replace(/\\n/g, '\n'))
+    const privKey = createPrivateKey(envPriv)
     const pubKey = createPublicKey(privKey)
     return {
       privateKeyPem: privKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
       publicKeyPem: pubKey.export({ type: 'spki', format: 'pem' }).toString(),
     }
   }
+
+  // The platform's attestations claim to come from the release pipeline, so
+  // in production their key is the configured one, never one this server
+  // made up and kept in its own database.
+  if (farmId === 0 && isProductionEnv())
+    throw new Error('SLSA_SIGNING_PRIVATE_KEY_PEM is required in production to sign platform attestations.')
 
   const kvKey = farmId > 0 ? `farm:${farmId}` : 'platform:default'
   const stored = opsKvGet<{ publicKeyPem: string, privateKeyPem: string }>(NS_SLSA_KEY, kvKey)
