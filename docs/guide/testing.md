@@ -10,48 +10,230 @@ description: "How to run the Open Farming test suite, and what each test file ch
 
 ## What is covered
 
+Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is added without a row here.
+
+### Catalog, content and the docs site
+
 | File | Covers |
 |---|---|
 | `tests/unit/catalog.test.ts` | Content modules, bidirectional cross-references, translation parity, and the demonstration field figures |
 | `tests/unit/catalog-persistence.test.ts` | `catalog:sync` idempotency, ownership guards, and orthomosaic preservation |
 | `tests/unit/catalog-sync.test.ts` | `catalog:sync --dry-run` writes nothing, and a rerun replaces the demo flight's children with foreign keys intact |
 | `tests/unit/catalog-lookup.test.ts` | `findFeature` and `findUseCase` read the cached catalog and fall back to the authored content |
-| `tests/unit/capability-scopes.test.ts` | Field overrides inheriting holding approval, kept cadence on pause, archived fields refused, and cancellation deferral |
-| `tests/unit/declared-indexes.test.ts` | Every index on an app table is declared by its model, so a generated table rebuild keeps it |
-| `tests/unit/demo-request-emails.test.ts` | Migration 187 normalising legacy mixed-case visit booking addresses |
-| `tests/unit/email-verification.test.ts` | The mailed single-use email confirmation link, resend spacing, and session and same-origin checks |
 | `tests/unit/capabilities.test.ts` | The catalog-to-holding bridge: statuses, cadence, `nextDue`, `requiresVisit` |
+| `tests/unit/capability-scopes.test.ts` | Field overrides inheriting holding approval, kept cadence on pause, archived fields refused, and cancellation deferral |
+| `tests/unit/capability-links.test.ts` | First-responder passes and rescue links show only what was recorded and stop working once revoked |
+| `tests/unit/use-case-rail.test.ts` | The use-case rail's previous and next controls, live only where they lead somewhere |
+| `tests/unit/feature-structured-data.test.ts` | Structured data (JSON-LD) on capability pages |
 | `tests/unit/diagrams.test.ts` | Technical SVG schematics for every capability, loop stage, and safety boundary |
 | `tests/unit/docs-search.test.ts` | BunPress `/docs` search index and navigation regressions |
-| `tests/unit/factories.test.ts` | Model factories used by `buddy seed` |
-| `tests/unit/farmer-access.test.ts` | End-to-end native cookie auth, multi-holding row ownership, and generic write refusal |
+| `tests/unit/docs-completeness.test.ts` | Automated 1:1 parity across all CLI commands, models, jobs, capability counts, sidebar/internal links, and zero em-dashes |
+| `tests/unit/docs-hygiene.test.ts` | Zero em-dash copy gate, the per-language web manifests, `security.txt` freshness, and the `app/` folder lists in the architecture guide |
+| `tests/unit/docs-figures.test.ts` | The docs state the numbers the code produces |
+| `tests/unit/figures-as-given.test.ts` | Evaluations use the figures as the farmer gave them, unrounded and unclamped |
+| `tests/unit/og-cards.test.ts` | `og:generate` share card copy |
+| `tests/unit/share-cards.test.ts` | Open Graph share card presence, <= 300 KB size budget, and PWA icons across `en`, `de`, `nl` |
+| `tests/unit/site-discovery.test.ts` | `robots.txt` and `sitemap*.xml` generation and static serving |
+| `tests/unit/legal-pages.test.ts` | The Impressum and privacy pages name the operator and point complaints at the right authority, in every language |
+
+### Pages, layout, copy and translations
+
+| File | Covers |
+|---|---|
+| `tests/unit/site-layout.test.ts` | Server-rendered layout, locale canonicals, and header/nav markup |
+| `tests/unit/view-rules.test.ts` | Rules every template keeps: no inline event handlers, no unknown `@else` directive, no browser globals |
+| `tests/unit/hero-paint.test.ts` | Each hero headline paints at full opacity on its first frame |
+| `tests/unit/page-meta.test.ts` | `metaDescription` length and wording |
+| `tests/unit/page-meta-translated.test.ts` | Page titles and descriptions are translated |
+| `tests/unit/i18n-unused.test.ts` | `i18n:audit` finds no translation key that nothing reads |
+| `tests/unit/translation-safety.test.ts` | No translation needs escaping where it is substituted, and every one carries the English placeholders |
+| `tests/unit/sentence-placeholders.test.ts` | Sentences with a value inside are translated whole, in every language |
+| `tests/unit/client-script-translations.test.ts` | Translations read by client scripts survive HTML escaping |
+| `tests/unit/security-playground-i18n.test.ts` | The security playground in EN, DE and NL |
+| `tests/unit/locale-format.test.ts` | Number, date and unit formatting per locale |
+| `tests/unit/local-time.test.ts` | A date or time entered on the holding is read in the holding's time zone |
+| `tests/unit/enum-labels.test.ts` | Every enum value the pages show has a label in EN, DE and NL |
+| `tests/unit/verdict-text.test.ts` | Status text agrees with the verdict it describes |
+| `tests/unit/live-security-events.test.ts` | A live security event reads as a sentence, never as its raw body |
+| `tests/unit/redirect-notices.test.ts` | Every notice code a redirect carries lands on a page that reads it |
+| `tests/unit/query-param.test.ts` | `queryParam` reading one value from a query string |
+| `tests/unit/console-clipboard.test.ts` | The console's copy-to-clipboard helper |
+| `tests/unit/agronomy-lab.test.ts` | The agronomy lab client helper and API explorer |
+| `tests/unit/service-worker.test.ts` | The offline service worker, run in a stand-in worker scope: what it keeps, what it never keeps, and what it serves offline |
+
+### Accounts, sign-in and sign-up
+
+| File | Covers |
+|---|---|
+| `tests/unit/email-verification.test.ts` | The mailed single-use email confirmation link, resend spacing, and session and same-origin checks |
+| `tests/unit/password-reset.test.ts` | Resetting a forgotten password through the site |
+| `tests/unit/password-reset-pages.test.ts` | The forgot-password and reset pages |
+| `tests/unit/two-factor.test.ts` | Two-factor sign-in: re-authentication, a stable QR code, recovery codes and the sign-in challenge |
+| `tests/unit/social-callback.test.ts` | The Google callback checks state, PKCE, audience and verification, and never takes over an unverified account |
+| `tests/unit/account-endpoints.test.ts` | Farm profile, API keys, the erasure preview, other sessions and the disarm keypad over HTTP |
+| `tests/unit/account-erasure.test.ts` | Deleting an account and what is kept, unlinked, for the law |
+| `tests/unit/secret-reveal.test.ts` | One-time reveal of a secret minted without JavaScript |
+| `tests/unit/scoped-keys.test.ts` | Scoped API key ids |
+| `tests/unit/pem-env.test.ts` | PEM keys read from the environment |
+| `tests/unit/csrf-prime.test.ts` | The catalog stays cacheable while `GET /api/csrf` hands out the cookie unsafe requests need |
+| `tests/unit/actions-and-middleware.test.ts` | Locale-preserving redirects, CSRF fail-closed rules, welcome event action, and strict catalog slugs |
+| `tests/unit/security-and-wire.test.ts` | RBAC gates, same-origin CSRF guards, OAuth state/PKCE cookies, verified visit gating, and drone wire validation |
+
+### Leads, newsletter and mail
+
+| File | Covers |
+|---|---|
+| `tests/unit/enquiry.test.ts` | Visit booking and contact form validation |
+| `tests/unit/visit-booking-notice.test.ts` | The team notice mailed for each visit booking, reply-to the farmer |
+| `tests/unit/demo-request-emails.test.ts` | Migration 187 normalising legacy mixed-case visit booking addresses |
+| `tests/unit/newsletter-double-opt-in.test.ts` | A waitlist signup is confirmed by its owner before anything else is sent, and can always be undone |
+| `tests/unit/newsletter-unsubscribe.test.ts` | A signed unsubscribe link asks first, then takes the address off the list |
+| `tests/unit/subscribe-notice.test.ts` | The signup form answers its own refusals, and only its own |
+| `tests/unit/subscribe-return.test.ts` | A refused waitlist signup is answered on the page it came from |
+| `tests/unit/subscription-email-locale.test.ts` | Waitlist emails are written in the language the visitor signed up in |
 | `tests/unit/mail-suppression.test.ts` | The mailer refusing unsubscribed and bounced addresses from `email_suppressions` |
-| `tests/unit/mission-flown-at.test.ts` | `flown_at` accepting only a UTC instant |
-| `tests/unit/fieldmap.test.ts` | SVG field map renderer, imagery bounds validation, histogram, and switcher |
-| `tests/unit/framework-functions.test.ts` | Event listeners, client functions, and Stacks runtime contracts |
+| `tests/unit/mail-jobs.test.ts` | The welcome and weekly digest jobs send real emails, once, to the right people |
+| `tests/unit/hq-and-marketing.test.ts` | HQ services configuration |
+
+### Holdings, the console and tenancy
+
+| File | Covers |
+|---|---|
+| `tests/unit/tenant-isolation.test.ts` | Multi-tenant holding isolation across SSE buffers, webhooks, API keys, team grants, and private endpoints |
+| `tests/unit/cross-tenant-writes.test.ts` | No dashboard or herding write reaches another farmer's holding |
+| `tests/unit/farmer-access.test.ts` | End-to-end native cookie auth, multi-holding row ownership, and generic write refusal |
+| `tests/unit/field-scope.test.ts` | Each viewer gets the fields their role covers, and an empty allowlist means no field, never the whole holding |
+| `tests/unit/holding-transactions.test.ts` | A new holding and a parcel import are written whole or not at all |
+| `tests/unit/holding-reports.test.ts` | Calendar cadence and bulk report reads per field |
+| `tests/unit/dashboard-aggregates.test.ts` | The dashboard counts findings and last flights in SQL, per holding |
+| `tests/unit/dashboard-paging.test.ts` | Dashboard lists page through every row, counts cover every row, and exports are complete |
+| `tests/unit/dashboard-pages-render.test.ts` | Every console page renders signed in, in every language, with each string filled |
+| `tests/unit/detached-holdings.test.ts` | A detached holding loses each record the day its legal period ends |
+| `tests/unit/statutory-retention.test.ts` | Statutory retention periods per record type |
+| `tests/unit/kv-prefix.test.ts` | Key prefixes read one holding's keys and no other's |
+| `tests/unit/stream-hub.test.ts` | The holding live stream |
+| `tests/unit/edge-trigger-signature.test.ts` | A signed edge trigger lands only on the holding whose key signed it |
+| `tests/unit/insurance-actuarial-input.test.ts` | `holdingActuarialInput` reads sensors, cameras and docks the way the insurer score defines them |
+| `tests/unit/regional-watch.test.ts` | Regional advisories land only near the holding they concern, a few per cell |
+
+### Farm security
+
+| File | Covers |
+|---|---|
+| `tests/unit/farm-security.test.ts` | Farm and property security modes |
+| `tests/unit/security-fanout.test.ts` | Incident fan-out: every event streamed, only serious ones delivered to the webhook |
+| `tests/unit/security-chain.test.ts` | `security:verify-chain` passes intact incident chains and fails on every kind of tampering |
+| `tests/unit/security-transactions.test.ts` | Incident chains, legal hold, retention purge, emergency halt and move expiry each write as one unit |
+| `tests/unit/security-migration.test.ts` | The security tables migration keeps every original value and can be retried after an interruption |
+| `tests/unit/security-postures.test.ts` | The nightly security jobs read every live holding in one pass and match the console |
+| `tests/unit/security-versions-api.test.ts` | Zone and permit lists mark the version in force |
+| `tests/unit/sensor-heartbeats.test.ts` | Starter sensors wait for their first heartbeat, and the watchdog flags only sensors that went quiet |
+| `tests/unit/security-ops.test.ts` | `security:ops` never seeds a production holding |
+| `tests/unit/emergency-halt-access.test.ts` | Only holdings granting `emergency:halt` can be halted, and a requested holding narrows the halt |
+| `tests/unit/rescue-links.test.ts` | Fawn rescue links: shared by the holding, read and confirmed by token, ended by the holding |
+| `tests/unit/cyber-physical-security.test.ts` | GNSS, RTK, NTRIP, datum and challenge-response landing integrity |
+
+### Herding
+
+| File | Covers |
+|---|---|
 | `tests/unit/herding.test.ts` | Herding move state machine, welfare envelope, distress scoring, corridor planner |
 | `tests/unit/herding-sim.test.ts` | Deterministic herding simulation across all 27 scenarios, Stockmanship scoring, and frame decimation |
 | `tests/unit/herding-sim-cli.test.ts` | `herding:sim` exits non-zero when a run breaches the TierSchG checks |
+| `tests/unit/herding-detmath.test.ts` | Deterministic maths for the herding simulation, the same on every platform |
+| `tests/unit/herding-precomputed-runs.test.ts` | Precomputed herding runs written at deploy and read by the server |
+| `tests/unit/herding-upgrades.test.ts` | Herding playground localisation, physics and routing, exports, baseline comparison and farm-move scoring |
+| `tests/unit/herd-move-due.test.ts` | When a herd move is due |
 | `tests/unit/plan-herd-moves.test.ts` | The `PlanHerdMoves` job plans one move per due herd, stamps only the capabilities it acted on, and adds nothing on a rerun |
-| `tests/unit/demo-account.test.ts` | `demo:account` attaches the busiest farm, detaches, and `--dry-run` changes nothing |
-| `tests/unit/i18n-unused.test.ts` | `i18n:audit` finds no translation key that nothing reads |
-| `tests/unit/actions-and-middleware.test.ts` | Locale-preserving redirects, CSRF fail-closed rules, welcome event action, and strict catalog slugs |
-| `tests/unit/openapi-contract.test.ts` | OpenAPI 3.1 parity against `routes/api.ts`, CORS headers, and `/rescue/**` hardening |
-| `tests/unit/docs-hygiene.test.ts` | Zero em-dash copy gate, PWA manifest & Service Worker safety, and RFC 9116 `security.txt` freshness |
-| `tests/unit/docs-completeness.test.ts` | Automated 1:1 parity across all CLI commands, models, jobs, capability counts, sidebar/internal links, and zero em-dashes |
-| `tests/unit/tenant-isolation.test.ts` | Multi-tenant holding isolation across SSE buffers, webhooks, API keys, team grants, and private endpoints |
-| `tests/unit/native-desktop.test.ts` | Native macOS/iOS API client normalization, auth error surfacing, and offline mutation queue |
-| `tests/unit/wave3-platform.test.ts` .. `tests/unit/wave20-kms-receipts-copper-silo-stvzo.test.ts` | End-to-end agronomy, herding, fleet, compliance, live console, and cyber-physical security engines across Waves 3-20 |
-| `tests/unit/audit-regressions.test.ts` | Cross-tenant IDOR, duress/SSRF/crypto, VDE 0105, sticky PHI, and OpenAPI/SDK regressions |
+
+### Drones, imagery, planning and operations
+
+| File | Covers |
+|---|---|
+| `tests/unit/capability-flights.test.ts` | The daily schedule books due, in-season flights on the day it is given |
+| `tests/unit/mission-flown-at.test.ts` | `flown_at` accepting only a UTC instant |
+| `tests/unit/fieldmap.test.ts` | SVG field map renderer, imagery bounds validation, histogram, and switcher |
+| `tests/unit/imagery-attach.test.ts` | `imagery:attach` puts a stitched image on the newest completed flight and refuses bad input |
+| `tests/unit/prescription-geometry.test.ts` | Only complete, distinct, in-field polygons and supported units can be signed |
+| `tests/unit/preview-slots.test.ts` | Planning preview turns: one per account, a bounded waiting line, and released turns |
 | `tests/unit/planning-fields.test.ts` | `bun-query-builder` planning field scoping and canonical revision hashing |
-| `tests/unit/security-and-wire.test.ts` | RBAC gates, same-origin CSRF guards, OAuth state/PKCE cookies, verified visit gating, and drone wire validation |
-| `tests/unit/share-cards.test.ts` | Open Graph share card presence, <= 300 KB size budget, and PWA icons across `en`, `de`, `nl` |
-| `tests/unit/site-discovery.test.ts` | `robots.txt` and `sitemap*.xml` generation and static serving |
+| `tests/unit/drive-operations.test.ts` | Dispatch guards, count reconciliation, mission transitions and concurrent route reservation |
+| `tests/unit/atomic-operations.test.ts` | Process claims, rollback on worker death, replay after restart and meter draws |
+| `tests/unit/application-history.test.ts` | Approved revisions, application evidence and the complete journal |
+| `tests/unit/operational-controls.test.ts` | Permits and readings reconcile across retries and seasons |
+| `tests/unit/operational-evidence.test.ts` | Absent, corrupt and inaccessible treatment evidence are told apart |
+| `tests/unit/lot-release.test.ts` | Lot release validation before the ledger changes, and linked transfers rolling back together |
+| `tests/unit/spatial-grid.test.ts` | The spatial grid behind neighbour queries |
+
+### Agronomy, fleet and compliance engines
+
+| File | Covers |
+|---|---|
+| `tests/unit/wave3-platform.test.ts` | ISO 11783-10 TASKDATA and GeoJSON prescriptions, the sustainability ledger, weather windows, fawn rescue links and insurer risk certificates |
+| `tests/unit/wave4-fleet-agronomy-fmis.test.ts` | Fleet maintenance, conflict detection and contractor billing |
+| `tests/unit/wave5-platform-compliance.test.ts` | Spray microclimate, BienSchV pollinator gate, spray journal and weather |
+| `tests/unit/wave6-persistence-and-agronomy.test.ts` | Crash-safe SQLite persistence and restart survival |
+| `tests/unit/wave7-finance-disease-telemetry.test.ts` | Gross margin and CAP subsidies, disease risk and the FAO-56 water balance |
+| `tests/unit/wave8-safety-soil-traceability.test.ts` | Replay safety, PHI and REI, livestock THI and storage hazards |
+| `tests/unit/wave9-vet-biosecurity-energy.test.ts` | Veterinary withdrawal periods, epidemic biosecurity and rotational grazing |
+| `tests/unit/wave10-slurry-dairy-routing.test.ts` | API key quotas, DüV slurry rules, dairy tank, rotation, drying and silage |
+| `tests/unit/wave11-cea-organic-safety.test.ts` | Greenhouse, apiary, organic rules, farm-shop recall, drainage, TMR and obstacles |
+| `tests/unit/wave12-forestry-viticulture-sdk.test.ts` | Erosion, transport, noise, forestry, viticulture, aquaculture, fertigation and strip trials |
+| `tests/unit/wave13-resilience-governance-agronomy.test.ts` | Resilience, governance and agronomy |
+| `tests/unit/wave14-merkle-swine-coldchain-hedging.test.ts` | Merkle proofs, network threat guard, swine, cold chain, hydraulics and hedging |
+| `tests/unit/wave15-shamir-abac-robotics-specialty.test.ts` | Shamir escrow, key transparency, ABAC, bulkheads, robotics and specialty crops |
+| `tests/unit/wave16-dpop-remoteid-biogas-crcf.test.ts` | DPoP, revocation, FIM, EASA Remote ID, LoRaWAN, RTK, biogas and CRCF |
+| `tests/unit/wave17-sbom-slsa-fgas-succession.test.ts` | CRA SBOM, SLSA provenance, k-anonymity, leases, F-gas, colostrum and succession |
+| `tests/unit/wave18-macaroon-sth-fence-streif-crew.test.ts` | Macaroons, signed tree heads, chaos drills, agronomy and safety |
+| `tests/unit/wave19-jws-fpe-inversion-dcad-awsv.test.ts` | Detached JWS, FPE attestation, policy sunsets, transition cows and AwSV |
+| `tests/unit/wave20-kms-receipts-copper-silo-stvzo.test.ts` | Envelope encryption and signed receipts, clock and certificate guards, copper limits, silo CO2, liver fluke and StVZO |
+
+### Audit regressions
+
+| File | Covers |
+|---|---|
+| `tests/unit/audit-regressions.test.ts` | Cross-tenant IDOR, duress/SSRF/crypto, VDE 0105, sticky PHI, and OpenAPI/SDK regressions |
+| `tests/unit/audit-round2-regressions.test.ts` | Round 2: crypto, auth, SSRF and team security |
+| `tests/unit/audit-round3-regressions.test.ts` | Round 3: security, crypto, domain, backend and frontend |
+| `tests/unit/audit-round4-regressions.test.ts` | Round 4: security, auth, crypto and RBAC |
+| `tests/unit/audit-round5-regressions.test.ts` | Round 5 |
+
+### Data layer, framework and operations
+
+| File | Covers |
+|---|---|
+| `tests/unit/declared-indexes.test.ts` | Every index on an app table is declared by its model, so a generated table rebuild keeps it |
+| `tests/unit/factories.test.ts` | Model factories used by `buddy seed` |
+| `tests/unit/framework-functions.test.ts` | Event listeners, client functions, and Stacks runtime contracts |
+| `tests/unit/query-fallback.test.ts` | A failed read answers with its fallback and logs the failure under its scope |
+| `tests/unit/db-backup.test.ts` | `db:backup`, `db:restore-test` and `db:verify-backup` |
+| `tests/unit/ops-commands.test.ts` | The ops reports run through buddy, and the readiness gate refuses production without its keys |
+| `tests/unit/demo-account.test.ts` | `demo:account` attaches the busiest farm, detaches, and `--dry-run` changes nothing |
+| `tests/unit/app-command-names.test.ts` | No app command registers or declares a name a built-in command already has |
+| `tests/unit/sbom-lockfile.test.ts` | The CycloneDX SBOM built from `bun.lock` |
+| `tests/unit/openapi-contract.test.ts` | OpenAPI 3.1 parity against `routes/api.ts`, CORS headers, and `/rescue/**` hardening |
+| `tests/unit/server-header-rules.test.ts` | Path header rules in `config/server.ts` match, keep private pages out of caches, and leave API caching to each action |
+
+### CI, deploy and the native apps
+
+| File | Covers |
+|---|---|
+| `tests/unit/cloud-config.test.ts` | The deploy and cache purge configuration |
 | `tests/unit/smoke-gate.test.ts` | The deploy smoke checks in `.github/scripts/smoke.ts` |
-| `tests/unit/visit-booking-notice.test.ts` | The team notice mailed for each visit booking, reply-to the farmer |
-| `tests/unit/site-layout.test.ts` | Server-rendered layout, locale canonicals, and header/nav markup |
+| `tests/unit/ci-deploy-target.test.ts` | Push-to-deploy target resolution |
+| `tests/unit/ci-lockfile-version.test.ts` | The `bun.lock` format guard |
+| `tests/unit/ci-security-txt.test.ts` | The monthly `security.txt` renewal |
+| `tests/unit/ci-fim-review.test.ts` | Flagging integrity-watched files a pull request changes |
+| `tests/unit/native-desktop.test.ts` | Native macOS/iOS API client normalization, auth error surfacing, and offline mutation queue |
+
+### Outside `tests/unit/`
+
+| File | Covers |
+|---|---|
 | `tests/dependency-commits.test.ts` | Dependency commit and lockfile hygiene |
-| `tests/fixtures/` | Live qualification harnesses (`farmer-access`, `farmer-planning-preview`, `farmer-survey-evidence`, `farmer-planning-browser`) and the private-database fixtures the tests above run through `tests/support/private-database.ts` |
+| `tests/e2e/native-macos.e2e.test.ts` | Drives the built macOS app end to end. It runs only on macOS with `OPENFARM_E2E=1`, which `bun run test:e2e` sets, so `./buddy test` and CI skip it |
+| `tests/fixtures/` | The programs the database tests run, each against its own migrated SQLite file through `tests/support/private-database.ts`, plus the live qualification harnesses (`farmer-access`, `farmer-planning-preview`, `farmer-survey-evidence`, `farmer-planning-browser`) |
+| `tests/support/` | Shared helpers: `private-database.ts` (a fresh migrated database per fixture, copied from a cached schema) and `processes.ts` (every child process in its own group, killed whatever happens) |
 
 ## What is worth testing here
 

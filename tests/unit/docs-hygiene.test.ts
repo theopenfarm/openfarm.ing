@@ -90,6 +90,14 @@ describe('Docs, UI copy hygiene, and PWA offline safety', () => {
     expect(named(row('Actions')).sort()).toEqual(actionFolders)
   })
 
+  it('names every test file in the testing guide, and only files that exist', () => {
+    const guide = readFileSync(join(ROOT, 'docs/guide/testing.md'), 'utf8')
+    const testFiles = [...new Bun.Glob('tests/**/*.test.ts').scanSync(ROOT)].sort()
+    expect(testFiles.filter(file => !guide.includes(`\`${file}\``))).toEqual([])
+    const named = [...guide.matchAll(/`(tests\/[^`]+\.test\.ts)`/g)].map(match => match[1]!)
+    expect(named.filter(file => !testFiles.includes(file))).toEqual([])
+  })
+
   it('ships a manifest per language whose shortcuts a new install can open', () => {
     const generated = webManifestDocuments()
     expect(Object.keys(generated).sort()).toEqual(['manifest-de.webmanifest', 'manifest-en.webmanifest', 'manifest-nl.webmanifest', 'manifest.webmanifest'])
