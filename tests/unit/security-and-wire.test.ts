@@ -4,7 +4,8 @@ import { gates } from '../../app/Gates'
 import { visitsFor } from '../../app/Support/account'
 import { parsePlanningDeclaration, parsePlanningPreview } from '../../app/Support/drone/planning-wire'
 import { isSameOriginRequest } from '../../app/Support/sameOrigin'
-import { clearPkceCookie, clearStateCookie, pkceCookie, pkceFromRequest, stateCookie, stateFromRequest } from '../../app/Support/social'
+import { clearLocaleCookie, clearPkceCookie, clearStateCookie, localeCookie, localeFromRequest, pkceCookie, pkceFromRequest, stateCookie, stateFromRequest } from '../../app/Support/social'
+import { withLocalePrefix } from '../../app/Support/formResponse'
 
 // A signed-in user with every column the User model requires; the gates may
 // read only the id, but they receive the whole row in production.
@@ -100,6 +101,27 @@ describe('OAuth state and PKCE cookies', () => {
       headers: { cookie: 'of_oauth_google=%E0%A4%A' },
     })
     expect(stateFromRequest(malformed, 'google')).toBeNull()
+  })
+})
+
+describe('OAuth sign-in language', () => {
+  it('carries the starting page\'s language to the callback in its own cookie', () => {
+    expect(localeCookie('google', 'de')).toBe(`of_oauth_locale_google=de; Path=/; Max-Age=600; HttpOnly; SameSite=Lax${localeCookie('google', 'de').endsWith('; Secure') ? '; Secure' : ''}`)
+    expect(localeCookie('apple', 'nl')).toContain('SameSite=None; Secure')
+    expect(clearLocaleCookie('google')).toContain('Max-Age=0')
+    const callback = (cookie: string) => new Request('https://openfarm.ing/api/auth/google/callback', { headers: { cookie } })
+    expect(localeFromRequest(callback('of_oauth_google=state; of_oauth_locale_google=de'), 'google')).toBe('de')
+    expect(localeFromRequest(callback('of_oauth_locale_google=fr'), 'google')).toBe('en')
+    expect(localeFromRequest(callback('of_oauth_google=de'), 'google')).toBe('en')
+    expect(localeFromRequest(callback('of_oauth_locale_apple=nl'), 'google')).toBe('en')
+  })
+
+  it('lands the callback\'s redirects in that language', () => {
+    expect(withLocalePrefix('/dashboard', '/de')).toBe('/de/dashboard')
+    expect(withLocalePrefix('/login?e=2fa', '/nl')).toBe('/nl/login?e=2fa')
+    expect(withLocalePrefix('/de/dashboard', '/de')).toBe('/de/dashboard')
+    expect(withLocalePrefix('/dashboard', '')).toBe('/dashboard')
+    expect(withLocalePrefix('//evil.example', '/de')).toBe('/')
   })
 })
 

@@ -142,8 +142,14 @@ export function localizedLocation(location: string, request?: unknown): string {
   if (!request || location.startsWith('/api/'))
     return location
 
-  const prefix = localePrefixFromRequest(request)
-  if (!prefix)
+  return withLocalePrefix(location, localePrefixFromRequest(request))
+}
+
+/** A safe relative location under a locale prefix (`''`, `'/de'`, `'/nl'`), unless it already has one. */
+export function withLocalePrefix(location: string, prefix: string): string {
+  if (!isSafeRelativeRedirectPath(location))
+    return '/'
+  if (!prefix || location.startsWith('/api/'))
     return location
 
   if (location === prefix || location.startsWith(`${prefix}/`) || location.startsWith(`${prefix}?`) || location.startsWith(`${prefix}#`))

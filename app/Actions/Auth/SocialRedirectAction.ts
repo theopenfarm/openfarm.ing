@@ -1,7 +1,8 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { seeOther } from '../../Support/formResponse'
-import { nonceCookie, pkceCookie, providerFor, stateCookie, supportedProvider } from '../../Support/social'
+import { localePrefixFromRequest, seeOther } from '../../Support/formResponse'
+import { localeCookie, nonceCookie, pkceCookie, providerFor, stateCookie, supportedProvider } from '../../Support/social'
+import { siteLocale } from '../../Support/translations'
 
 /**
  * Start a Google or Apple sign-in.
@@ -51,6 +52,7 @@ export default new Action({
 
     headers.set('Location', url)
     headers.append('Set-Cookie', stateCookie(name, state))
+    headers.append('Set-Cookie', localeCookie(name, siteLocale(localePrefixFromRequest(request).slice(1))))
 
     return new Response(null, {
       status: 303,

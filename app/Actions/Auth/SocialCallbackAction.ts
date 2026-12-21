@@ -13,14 +13,16 @@ import { dispatch } from '@stacksjs/events'
 import { log } from '@stacksjs/logging'
 import { isUniqueViolation } from '@stacksjs/orm'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
-import { localizedLocation, seeOther } from '../../Support/formResponse'
+import { seeOther, withLocalePrefix } from '../../Support/formResponse'
 import {
+  clearLocaleCookie,
   clearNonceCookie,
   clearPkceCookie,
   clearStateCookie,
   nonceFromRequest,
   pkceFromRequest,
   providerFor,
+  localeFromRequest,
   stateFromRequest,
   supportedProvider,
 } from '../../Support/social'
@@ -88,15 +90,20 @@ export default new Action({
     if (!name)
       return seeOther('/login?e=failed', request)
 
+
+    // The sign-in started on a page in this language; the callback lands in it too.
+    const reqWithHeaders = request as unknown as { headers: Headers }
+    const locale = localeFromRequest(reqWithHeaders, name)
+    const localized = (location: string) => withLocalePrefix(location, locale === 'en' ? '' : `/${locale}`)
+
     const method = String(request.method || 'GET').toUpperCase()
     if ((name === 'apple' && method !== 'POST') || (name === 'google' && method !== 'GET'))
-      return seeOther('/login?e=failed', request)
+      return seeOther(localized('/login?e=failed'))
 
     const provider = providerFor(name)
     if (!provider)
-      return seeOther('/login?e=unavailable', request)
+      return seeOther(localized('/login?e=unavailable'))
 
-    const reqWithHeaders = request as unknown as { headers: Headers }
     const expected = stateFromRequest(reqWithHeaders, name)
     const verifier = name === 'google' ? pkceFromRequest(reqWithHeaders, name) : null
     const expectedNonce = name === 'apple' ? nonceFromRequest(reqWithHeaders, name) : null
@@ -106,7 +113,7 @@ export default new Action({
 
     const failed = (reason: string): Response => {
       const headers = new Headers({
-        'Location': localizedLocation(`/login?e=${reason}`, request),
+        'Location': localized(`/login?e=${reason}`),
         'Cache-Control': 'private, no-store',
       })
       headers.append('Set-Cookie', clearStateCookie(name))
@@ -114,6 +121,7 @@ export default new Action({
         headers.append('Set-Cookie', clearPkceCookie(name))
       if (name === 'apple')
         headers.append('Set-Cookie', clearNonceCookie(name))
+      headers.append('Set-Cookie', clearLocaleCookie(name))
       return new Response(null, { status: 303, headers })
     }
 
@@ -197,6 +205,7 @@ export default new Action({
         email,
         to: email,
         name: displayName,
+        locale,
       })).catch((err) => {
         log.warn(`[SocialCallbackAction] welcome event dispatch failed: ${err instanceof Error ? err.message : String(err)}`)
       })
@@ -212,7 +221,7 @@ export default new Action({
       const challengeToken = await createTwoFactorChallenge(accountId)
       const secure = shouldSecureAuthCookie() ? '; Secure' : ''
       const headers = new Headers({
-        'Location': localizedLocation('/login?e=2fa', request),
+        'Location': localized('/login?e=2fa'),
         'Cache-Control': 'private, no-store',
         'Vary': 'Cookie',
       })
@@ -222,6 +231,7 @@ export default new Action({
         headers.append('Set-Cookie', clearPkceCookie(name))
       if (name === 'apple')
         headers.append('Set-Cookie', clearNonceCookie(name))
+      headers.append('Set-Cookie', clearLocaleCookie(name))
       return new Response(null, { status: 303, headers })
     }
 
@@ -230,7 +240,7 @@ export default new Action({
       return failed('failed')
 
     const headers = new Headers({
-      'Location': localizedLocation('/dashboard', request),
+      'Location': localized('/dashboard'),
       'Cache-Control': 'private, no-store',
       'Vary': 'Cookie',
     })
@@ -241,6 +251,7 @@ export default new Action({
       headers.append('Set-Cookie', clearPkceCookie(name))
     if (name === 'apple')
       headers.append('Set-Cookie', clearNonceCookie(name))
+    headers.append('Set-Cookie', clearLocaleCookie(name))
 
     return new Response(null, { status: 303, headers })
   },

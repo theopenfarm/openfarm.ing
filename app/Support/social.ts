@@ -1,6 +1,8 @@
 import { shouldSecureAuthCookie } from '@stacksjs/auth'
 import { config } from '@stacksjs/config'
 import { AppleProvider, GoogleProvider } from '@stacksjs/socials'
+import type { SiteLocale } from './translations'
+import { siteLocale } from './translations'
 
 /**
  * Google and Apple sign-in, wired to this site.
@@ -16,10 +18,11 @@ export type ProviderName = 'google' | 'apple'
 
 const PROVIDERS: ProviderName[] = ['google', 'apple']
 
-/** The `state`, PKCE, and OIDC `nonce` cookies: short-lived, httpOnly, and per provider. */
+/** The `state`, PKCE, OIDC `nonce` and language cookies: short-lived, httpOnly, and per provider. */
 const STATE_PREFIX = 'of_oauth_'
 const PKCE_PREFIX = 'of_oauth_pkce_'
 const NONCE_PREFIX = 'of_oauth_nonce_'
+const LOCALE_PREFIX = 'of_oauth_locale_'
 
 export function supportedProvider(value: string): ProviderName | null {
   return PROVIDERS.includes(value as ProviderName) ? (value as ProviderName) : null
@@ -149,6 +152,25 @@ export function clearNonceCookie(name: ProviderName): string {
   return `${NONCE_PREFIX}${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=${sameSite}${secure}`
 }
 
+/**
+ * The language of the page the sign-in started on. The callback arrives from
+ * the provider, so its referrer says nothing about it; this cookie carries it
+ * across, for the pages the callback lands on and the welcome email.
+ */
+export function localeCookie(name: ProviderName, locale: SiteLocale): string {
+  const needsNone = name === 'apple'
+  const secure = needsNone || shouldSecureAuthCookie() ? '; Secure' : ''
+  const sameSite = needsNone ? 'None' : 'Lax'
+  return `${LOCALE_PREFIX}${name}=${locale}; Path=/; Max-Age=600; HttpOnly; SameSite=${sameSite}${secure}`
+}
+
+export function clearLocaleCookie(name: ProviderName): string {
+  const needsNone = name === 'apple'
+  const secure = needsNone || shouldSecureAuthCookie() ? '; Secure' : ''
+  const sameSite = needsNone ? 'None' : 'Lax'
+  return `${LOCALE_PREFIX}${name}=; Path=/; Max-Age=0; HttpOnly; SameSite=${sameSite}${secure}`
+}
+
 function readCookieValue(header: string | null, cookieName: string): string | null {
   if (!header)
     return null
@@ -176,6 +198,11 @@ function readCookieValue(header: string | null, cookieName: string): string | nu
 }
 
 /** The state this browser was given when it left for the provider. */
+/** The language the sign-in started in; English when the cookie is missing. */
+export function localeFromRequest(request: { headers: Headers }, name: ProviderName): SiteLocale {
+  return siteLocale(readCookieValue(request.headers.get('cookie'), `${LOCALE_PREFIX}${name}`))
+}
+
 export function stateFromRequest(request: { headers: Headers }, name: ProviderName): string | null {
   return readCookieValue(request.headers.get('cookie'), `${STATE_PREFIX}${name}`)
 }
