@@ -25,13 +25,15 @@ export interface MycotoxinGuardEvaluation {
   findings: string[]
 }
 
-// EU Reg. 2023/915 as amended by EU Reg. 2024/1022 (effective Jul 2024: durum wheat lowered to 1500 ug/kg; oats remain 1750 ug/kg)
+// EU Reg. 2023/915 Annex I 1.6 as amended by EU Reg. 2024/1022 (applies from 1 July 2024), unprocessed
+// cereals: 1000 ug/kg for cereals other than durum wheat, oats and maize; 1500 for durum wheat and for
+// maize not intended for wet milling (both lowered from 1750); 1750 for oats with husk.
 const EU_2023_915_DON: Record<GrainCommodity, number> = {
   milling_wheat: 1000,
   durum_wheat: 1500,
   oats: 1750,
   durum_oats: 1500,
-  maize: 1250,
+  maize: 1500,
   rye: 1000,
 }
 

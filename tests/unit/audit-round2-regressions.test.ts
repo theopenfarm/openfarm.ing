@@ -190,6 +190,11 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
     expect(durum.donLimitUgPerKg).toBe(1500)
     expect(durum.eu2023915Compliant).toBe(false)
 
+    // Reg. 2024/1022 lowered maize not for wet milling to 1500 ug/kg, the same as durum wheat.
+    const maize = evaluateMycotoxinGuard({ commodity: 'maize', precedingCropIsMaize: true, noTillResidueOnSurface: false, floweringRainfallMm: 10, measuredDonUgPerKg: 1400 })
+    expect(maize.donLimitUgPerKg).toBe(1500)
+    expect(maize.eu2023915Compliant).toBe(true)
+
     const gaec6 = evaluateCoverCropBiology({
       legumeSharePct: 30,
       biomassDryMatterTonnesPerHa: 3.5,
