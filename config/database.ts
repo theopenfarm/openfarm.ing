@@ -11,6 +11,27 @@ import { env } from '@stacksjs/env'
 export default {
   default: env.DB_CONNECTION as SupportedDialect || 'sqlite',
 
+  /**
+   * Nightly backups, run by the scheduler: `db:backup` at 02:30 and
+   * `db:restore-test` at 05:00, which restores the newest dump into a scratch
+   * database and fails (and alerts) if its checksum or any table's row count
+   * differs from the dump's manifest.
+   *
+   * The deploy points `DB_BACKUP_DIR` beside the live database, outside the
+   * release folders it rotates. A copy on the same disk is not a backup of the
+   * box: set `DB_BACKUP_DESTINATION` (s3://bucket/prefix) to copy each dump
+   * offsite. An offsite copy must be encrypted, so with a destination set the
+   * backup refuses to run without `DB_BACKUP_KEY` (`buddy db:backup-key`).
+   */
+  backups: {
+    schedule: true,
+    restoreTest: true,
+    retain: 14,
+    ...(env.DB_BACKUP_DIR ? { dir: env.DB_BACKUP_DIR } : {}),
+    ...(env.DB_BACKUP_DESTINATION ? { destination: env.DB_BACKUP_DESTINATION } : {}),
+    encrypt: Boolean(env.DB_BACKUP_DESTINATION),
+  },
+
   connections: {
     sqlite: {
       // SQLite requires a file path, not a database name

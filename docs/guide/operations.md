@@ -31,6 +31,8 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | Job | Schedule (`Europe/Berlin`) | Purpose |
 |---|---|---|
 | `AuditIntegrityAndEnergy` | Daily `02:30` | Verifies incident hash chains, audits SQLite WAL size, checks off-grid solar dock autonomy |
+| `db:backup` (framework) | Daily `02:30`, server time | Dumps the database to `/var/lib/openfarming/backups/nightly` (newest 14 kept) and, when `DB_BACKUP_DESTINATION` is set, copies it offsite encrypted with `DB_BACKUP_KEY` |
+| `db:restore-test` (framework) | Daily `05:00`, server time | Restores the newest dump into a scratch database and fails if its checksum or any row count differs from the manifest |
 | `RunSecurityReadinessDrill` | Weekly `03:00` | Silent UPS, failover, fence, privacy mask, SORA, and TPM/OTA readiness audit |
 | `RunRetentionSweep` | Daily `03:30` | Legal-hold-aware GDPR retention sweep across holding security and operational records |
 | `PurgeUnconfirmedSignups` | Daily `03:45` | Deletes waitlist signups whose confirmation link expired unconfirmed (after 7 days) |

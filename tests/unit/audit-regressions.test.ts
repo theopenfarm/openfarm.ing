@@ -155,6 +155,30 @@ describe('Audit Regression Suite: Tenant Isolation, RBAC, and Auth', () => {
     expect(posture2.passed).toBe(false)
     expect(posture2.findings.some(f => f.code === 'debug_enabled_in_prod')).toBe(true)
   })
+
+  it('warns while production backups stay on one disk, and stops an offsite copy that could not be encrypted', () => {
+    const base = { APP_ENV: 'production', APP_KEY: 'a'.repeat(40) }
+    const onDisk = evaluateOpenFarmProdPosture(base)
+    expect(onDisk.findings.find(f => f.code === 'no_offsite_backup')?.severity).toBe('warning')
+
+    const unkeyed = evaluateOpenFarmProdPosture({ ...base, DB_BACKUP_DESTINATION: 's3://farm-backups/db' })
+    expect(unkeyed.findings.some(f => f.code === 'no_offsite_backup')).toBe(false)
+    expect(unkeyed.findings.find(f => f.code === 'missing_backup_key')?.severity).toBe('critical')
+    expect(unkeyed.passed).toBe(false)
+
+    const keyed = evaluateOpenFarmProdPosture({ ...base, DB_BACKUP_DESTINATION: 's3://farm-backups/db', DB_BACKUP_KEY: 'k'.repeat(44) })
+    expect(keyed.findings.some(f => f.code === 'missing_backup_key' || f.code === 'no_offsite_backup')).toBe(false)
+  })
+
+  it('schedules the nightly backup and restore test, keeping production dumps outside the release folders', async () => {
+    const { default: database } = await import('../../config/database')
+    expect(database.backups?.schedule).toBe(true)
+    expect(database.backups?.restoreTest).toBe(true)
+    const { tsCloud } = await import('../../config/cloud')
+    const mainEnv = (tsCloud.sites as Record<string, { env?: Record<string, string> }>).main?.env ?? {}
+    expect(mainEnv.DB_BACKUP_DIR).toBe('/var/lib/openfarming/backups/nightly')
+    expect(mainEnv.DB_DATABASE_PATH?.startsWith('/var/lib/openfarming/')).toBe(true)
+  })
 })
 
 describe('Audit Regression Suite: Crypto, Duress, SSRF & Evidence Sanitizers', () => {

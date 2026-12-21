@@ -137,6 +137,11 @@ export function evaluateOpenFarmProdPosture(envObj: Record<string, string | unde
     findings.push({ severity: 'critical', code: 'missing_audit_signing_key', message: 'OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM is missing in production.' })
   if (prod && !(envObj.OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM ?? '').trim())
     findings.push({ severity: 'critical', code: 'missing_entitlement_signing_key', message: 'OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM is missing in production.' })
+  const backupDestination = (envObj.DB_BACKUP_DESTINATION ?? '').trim()
+  if (prod && !backupDestination)
+    findings.push({ severity: 'warning', code: 'no_offsite_backup', message: 'DB_BACKUP_DESTINATION is unset; nightly database dumps stay on the same disk as the database.' })
+  if (prod && backupDestination && !(envObj.DB_BACKUP_KEY ?? '').trim())
+    findings.push({ severity: 'critical', code: 'missing_backup_key', message: 'DB_BACKUP_DESTINATION is set without DB_BACKUP_KEY; offsite dumps must be encrypted, so every nightly backup would fail.' })
   if (prod && !(envObj.OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM ?? '').trim())
     findings.push({ severity: 'warning', code: 'missing_isoxml_signing_key', message: 'OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM is unset; signed ISOXML prescriptions will fail closed.' })
   return {

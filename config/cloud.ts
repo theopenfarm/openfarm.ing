@@ -349,6 +349,9 @@ export const tsCloud: TsCloudConfig = {
         OPENFARM_HERDING_RUNS_DIR: herdingRunsDir,
         DB_CONNECTION: 'sqlite',
         DB_DATABASE_PATH: '/var/lib/openfarming/stacks.sqlite',
+        // The scheduler's nightly dumps: beside the database, never inside a
+        // release folder the deploy rotates away.
+        DB_BACKUP_DIR: '/var/lib/openfarming/backups/nightly',
         DB_QUERY_LOGGING_ENABLED: 'false',
       },
     },

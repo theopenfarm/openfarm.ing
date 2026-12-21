@@ -223,6 +223,22 @@ export default {
     default: 'database/stacks.sqlite',
   },
 
+  // Nightly database backups (config/database.ts `backups`).
+  DB_BACKUP_DIR: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  DB_BACKUP_DESTINATION: {
+    validation: schema.string(),
+    default: '',
+  },
+
+  DB_BACKUP_KEY: {
+    validation: schema.string(),
+    default: '',
+  },
+
   DB_QUERY_LOGGING_ENABLED: {
     validation: schema.boolean(),
     default: false,

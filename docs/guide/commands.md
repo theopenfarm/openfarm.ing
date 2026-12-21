@@ -173,8 +173,15 @@ Both are the framework's. `db:backup` dumps the database with a manifest
 holding its SHA-256 and per-table row counts into `DB_BACKUP_DIR`, keeps the
 newest `DB_BACKUP_RETAIN`, and can copy offsite with `--destination`.
 `db:restore-test` restores the newest dump into a scratch database and fails
-if the checksum or any table's row count differs from the manifest. On a
-deployed host the compliance profile schedules both nightly.
+if the checksum or any table's row count differs from the manifest. The
+scheduler runs `db:backup` at 02:30 and `db:restore-test` at 05:00 (server
+time) every night
+(`backups` in `config/database.ts`) and alerts when either fails. In
+production the dumps go to `/var/lib/openfarming/backups/nightly`, the newest
+14 kept. Set `DB_BACKUP_DESTINATION` to `s3://bucket/prefix` to copy each one
+offsite, together with `DB_BACKUP_KEY` (from `buddy db:backup-key`, stored
+somewhere other than the backups): an offsite copy is always encrypted, and
+the production posture check stops a deploy that sets one without the other.
 
 ## db:verify-backup
 

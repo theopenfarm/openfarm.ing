@@ -69,6 +69,8 @@ storage/framework/runtime/
 storage/framework/database/*
 !storage/framework/database/model-snapshot.sqlite.json
 storage/cloud/
+#   storage/backups            local `db:backup` dumps
+storage/backups/
 /cloud/drone-worker/
 
 # Pre-relocation names of the three directories above. stx and ts-cloud each
