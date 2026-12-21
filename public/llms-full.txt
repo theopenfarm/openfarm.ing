@@ -17,7 +17,7 @@
 - [Precision Agronomy Lab](https://openfarm.ing/playground/agronomy): Live 18-endpoint interactive simulator (81 total agronomy API endpoints) for Delta-T spray drift, BienSchV bee protection, VDLUFA soil lab, FAO-56 water balance, THI welfare, and Agri-PV dispatch
 
 ## Machine-Readable APIs
-- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 285 documented HTTP operations
+- [OpenAPI 3.1 Spec](https://openfarm.ing/api/openapi.json): 290 documented HTTP operations
 - [Interactive API Explorer](https://openfarm.ing/api-docs): Searchable tag-grouped HTTP endpoint explorer
 - [Herding Robustness Proof API](https://openfarm.ing/api/herding/playground/robustness?scenario=rotation): Cached 6-seed Monte Carlo safety summary
 - [Full Index](https://openfarm.ing/llms-full.txt): Complete scenario and API reference
@@ -65,7 +65,7 @@
 - [Barn ventilation & milk-tank power fault](https://openfarm.ing/playground/security/barn-ventilation-life-support): At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, fires the guaranteed-ACK escalation ladder (critical push -> SMS -> voice call -> backup), and sends OFR-1 inside the barn aisle.
 - [Chemical & fertiliser store forced entry](https://openfarm.ing/playground/security/chemical-bunker-breach): The pesticide and ammonium-nitrate store reed contact opens at 01:40 without a dual-custody NFC/PIN unlock, corroborated by yard thermal motion. Immediate Tier 3 escalation notifies the farmer and VdS control room under EU Reg 2019/1148 precursor rules while the drone locks 30 m standoff.
 
-## HTTP API Operations (285)
+## HTTP API Operations (290)
 - `GET /api/features`: List all 21 capabilities (ETag cached)
 - `GET /api/features/{slug}`: Get one capability with related use cases
 - `GET /api/use-cases`: List all 16 agricultural use cases
@@ -107,7 +107,8 @@
 - `POST /api/account/farm`: Update holding profile metadata
 - `POST /api/account/api-keys`: Create, rotate, or revoke scoped machine API keys
 - `GET /api/account/gdpr-export`: GDPR Art. 15/20 self-service personal data export (secret-redacted + SHA-256)
-- `POST /api/account/gdpr-erasure`: GDPR Art. 17 erasure evaluation respecting Legal Hold and PflSchG retention
+- `POST /api/account/gdpr-erasure`: GDPR Art. 17 erasure preview: what deleting the account would keep under Legal Hold and statutory retention
+- `POST /api/account/delete`: GDPR Art. 17 account deletion (CSRF token, confirmation and password or authenticator code required); returns the erasure receipt
 - `GET /api/team`: List farm team role grants and permission matrix
 - `POST /api/team/grants`: Grant scoped role access to a team member or contractor
 - `POST /api/team/grants/{id}/revoke`: Revoke a farm team access grant
@@ -147,7 +148,8 @@
 - `POST /api/fleet/battery-adr`: Predict LiPo battery SoH degradation and build ADR UN3481 road-transport manifest
 - `GET /api/fleet/contractor-tickets`: List Maschinenring contractor tickets (JSON or formula-safe CSV)
 - `POST /api/fleet/contractor-tickets`: Dispatch a scoped Machinery Ring / contractor work ticket
-- `POST /api/fleet/contractor-tickets/complete`: Verify geotagged completion and seal SHA-256 contractor work receipt
+- `POST /api/fleet/contractor-tickets/complete`: Record the area worked and the contractor's declarations, with a SHA-256 receipt of what was declared
+- `POST /api/fleet/contractor-tickets/review`: Settle a ticket outside its terms: accept it for billing or reject it
 - `POST /api/security/storage-hazard`: Evaluate slurry-pit H2S/CH4/O2, grain-silo mycotoxin/fire, and cold-store drift hazards
 - `GET /api/security/devices`: List enrolled zero-trust edge hardware nodes and pinned Ed25519 fingerprints
 - `POST /api/security/devices/bootstrap`: Issue 15-minute single-use bootstrap token for edge hardware onboarding
@@ -308,8 +310,9 @@
 - `GET /api/portfolio/summary`: Cooperative multi-holding rollup across owned and delegated holdings
 - `GET /api/compliance/signed-bundle`: Export Ed25519-signed multi-artifact regulator & insurer audit bundle
 - `POST /api/security/uspace-check`: Check flight points against EUROCAE ED-269 European U-Space airspace zones
-- `POST /api/security/emergency-pass`: Generate 4-hour signed Feuerwehr / first-responder gate and hazard pass
-- `GET /api/security/emergency-pass/{token}`: Read signed first-responder site hazard and gate pass
+- `POST /api/security/emergency-pass`: Issue a revocable first-responder pass with the gate and the site notes the farmer recorded
+- `POST /api/security/emergency-pass/{passId}/revoke`: End a first-responder pass before it expires
+- `GET /api/security/emergency-pass/{token}`: Read a first-responder pass
 - `GET /api/fleet/summary`: Airframe/battery/OFR-1 maintenance status and multi-farm contractor billing
 - `POST /api/fleet/conflicts`: Detect equipment double-booking conflicts across holdings
 - `POST /api/fleet/dock-energy`: Forecast 48-hour off-grid solar and LiFePO4 dock autonomy
@@ -318,6 +321,7 @@
 - `GET /api/compliance/export`: Annual Regulator & Insurer Compliance Archive with Risk Certificate
 - `GET /api/security`: Holding property security overview
 - `POST /api/security/triggers`: Ingest and fuse multi-sensor perimeter triggers (HMAC webhook or session)
+- `POST /api/security/heartbeats`: Record perimeter sensor heartbeats from the holding's edge dock (HMAC webhook or edge:ingest API key)
 - `POST /api/security/mode`: Switch holding security operating mode
 - `POST /api/security/incidents/{id}/respond`: Execute operator response on a security incident
 - `POST /api/security/incidents/{id}/legal-hold`: Freeze or release GDPR Legal Hold on an incident
@@ -332,7 +336,8 @@
 - `POST /api/security/duress-check`: Verify primary vs. silent duress disarm code
 - `GET /api/security/island-snapshot`: Export signed offline Island Mode edge snapshot
 - `POST /api/emergency/halt`: Fleet-wide zero-friction Emergency Halt
-- `POST /api/wildlife/rescue-links`: Create expiring signed Kitzrettung volunteer rescue link
+- `POST /api/wildlife/rescue-links`: Share a field's recent wildlife finds as an expiring, revocable rescue link
+- `POST /api/wildlife/rescue-links/{sessionId}/revoke`: End a rescue link before it expires
 - `GET /api/wildlife/rescue/{token}`: Read Kitzrettung fawn pins (JSON, GPX, or KML)
 - `POST /api/wildlife/rescue/{token}/confirm`: Confirm a fawn pin has been safely rescued
 - `GET /api/health/live`: Fast process liveness probe
