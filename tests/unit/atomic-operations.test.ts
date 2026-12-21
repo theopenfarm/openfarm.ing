@@ -48,5 +48,5 @@ test('two process claims, rollback on worker death, replay after restart and las
 test('tests that build the receipts table apply every migration of it, in order', () => {
   const touching = readdirSync('database/migrations').filter(name => name.endsWith('.sql')).sort()
     .filter(name => /\boperation_receipts\b/.test(readFileSync(`database/migrations/${name}`, 'utf8').replace(/--[^\n]*/g, '')))
-  expect([...RECEIPT_MIGRATIONS]).toEqual(touching)
+  expect<string[]>([...RECEIPT_MIGRATIONS]).toEqual(touching)
 })
