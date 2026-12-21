@@ -45,7 +45,9 @@ const first = moves()
 assert.deepEqual(first.map(m => [m.herd_id, m.from_field_id, m.status]), [[1, 1, 'planned'], [2, 2, 'planned']])
 // Each block's surveyed gate leads to a free block: Top to Bottom, Middle to Burn.
 assert.deepEqual(first.map(m => m.to_field_id), [3, 4], 'each mob goes through its own gate to a free block')
-assert.deepEqual(stamped(), [1], 'only the row that planned is stamped')
+// The Ewes' block has its own row, which governs them; the Hoggs fall under
+// the holding-wide row. Each row that planned a move is stamped.
+assert.deepEqual(stamped(), [1, 2], 'each governing row that planned is stamped')
 
 // A second run finds both mobs with a move in hand and plans nothing more.
 await run(PlanHerdMoves)
@@ -87,5 +89,28 @@ db.query('UPDATE herd_moves SET abort_reason = ? WHERE id = ?').run('The gate wa
 db.exec(readFileSync('database/migrations/0000000206-code-system-herd-move-abort-reasons.sql', 'utf8'))
 assert.deepEqual(reasons(), ['The gate was chained shut.', 'animals_missing'])
 
+// A second holding. The Rams' block has its own paused row, which governs it
+// over the holding-wide active one, so they get no move. The Wethers' first
+// gate leads to a block with no boundary, which planMove refuses; the planner
+// goes on to the next gate rather than leaving them unplanned.
+db.exec(`
+  INSERT INTO farms(id, name, slug) VALUES (2, 'Dale farm', 'dale-farm');
+  INSERT INTO fields(id, farm_id, name, slug, crop, hectares, boundary, gates) VALUES
+    (11, 2, 'Fold', 'fold', 'grass', 4, '[[0,0],[0.5,0],[0.5,0.5],[0,0.5]]', '[{"toFieldId":12,"x":0.5,"y":0.25},{"toFieldId":13,"x":0.25,"y":0.5}]'),
+    (12, 2, 'Unmapped', 'unmapped', 'grass', 4, NULL, '[]'),
+    (13, 2, 'Lea', 'lea', 'grass', 4, '[[0,0.5],[0.5,0.5],[0.5,1],[0,1]]', '[{"toFieldId":11,"x":0.25,"y":0.5}]'),
+    (14, 2, 'Ram park', 'ram-park', 'grass', 4, '[[0.5,0.5],[1,0.5],[1,1],[0.5,1]]', '[{"toFieldId":15,"x":1,"y":0.75}]'),
+    (15, 2, 'Outbye', 'outbye', 'grass', 4, '[[1,0.5],[1.5,0.5],[1.5,1],[1,1]]', '[{"toFieldId":14,"x":1,"y":0.75}]');
+  INSERT INTO herds(id, farm_id, field_id, name, slug, head_count) VALUES
+    (11, 2, 11, 'Wethers', 'wethers', 25), (12, 2, 14, 'Rams', 'rams', 6);
+  INSERT INTO farm_capabilities(id, farm_id, feature_slug, status, field_id) VALUES
+    (11, 2, 'automated-herding', 'active', NULL),
+    (12, 2, 'automated-herding', 'paused', 14);
+`)
+setHoldingFeaturePolicy('autonomous_herding', { holdingId: 2, enabled: true })
+await run(PlanHerdMoves)
+const dale = db.query('SELECT herd_id, to_field_id FROM herd_moves WHERE farm_id = 2 ORDER BY herd_id').all() as Array<{ herd_id: number, to_field_id: number }>
+assert.deepEqual(dale, [{ herd_id: 11, to_field_id: 13 }], 'the Wethers go to the next block when the first is refused, and the paused Ram park plans nothing')
+
 db.close()
-console.log(JSON.stringify({ oracle: 'plan-herd-moves', planned: first.length, oneMovePerMob: true, throughSurveyedGates: true, rerunPlansNothing: true, routeIsData: true, abortReasonsAreCodes: true }))
+console.log(JSON.stringify({ oracle: 'plan-herd-moves', planned: first.length, oneMovePerMob: true, throughSurveyedGates: true, rerunPlansNothing: true, routeIsData: true, abortReasonsAreCodes: true, fieldScopeGoverns: true, triesNextBlock: true }))

@@ -55,10 +55,14 @@ export default new Job({
     // against the same instant.
     const now = Date.now()
     try {
-      const active = await FarmCapability
+      // Every standing herding scope that still counts. A field's own row
+      // (active, paused or requested) decides for that field; a disabled one
+      // hands the field back to the holding-wide row, as flight scheduling does.
+      const scopes = await FarmCapability
         .where('feature_slug', 'automated-herding')
-        .where('status', 'active')
+        .whereIn('status', ['active', 'paused', 'requested'])
         .get() as any[]
+      const active = scopes.filter(c => String(c.status) === 'active')
 
       if (active.length === 0) {
         recordScheduledJobHeartbeat('PlanHerdMoves', 'ok', '0 active capabilities')
@@ -91,7 +95,7 @@ export default new Job({
       // Capability rows grouped by holding: a farm-wide row and field-scoped
       // rows on the same farm plan against one shared picture of that farm.
       const capabilitiesByFarm = new Map<number, any[]>()
-      for (const capability of active) {
+      for (const capability of scopes) {
         const farmId = Number(capability.farm_id)
         if (!farmId || !activeFarmIds.has(farmId))
           continue
@@ -208,55 +212,58 @@ export default new Job({
           const isGrazingCleared = (fieldId: number): boolean =>
             checkFieldEntryClearance(farmId, fieldId, 'livestock_graze').cleared
 
+          // The scope that governs a mob is its block's own row when the block
+          // has one, otherwise the holding-wide row. Only an active one plans.
+          const fieldScopes = new Map<number, any>()
+          let holdingScope: any = null
           for (const capability of capabilities) {
             const scopeFieldId = Number(capability.field_id ?? 0)
-            const herds = grazing.filter(herd => !scopeFieldId || Number(herd.field_id) === scopeFieldId)
+            if (scopeFieldId > 0)
+              fieldScopes.set(scopeFieldId, capability)
+            else if (!holdingScope || String(capability.status) === 'active')
+              holdingScope = capability
+          }
+          const scheduledCapabilityIds = new Set<number>()
 
-            let capabilityPlanned = 0
-            for (const herd of herds) {
-              if (Boolean(herd.birthing_active) || herdsWithAMove.has(Number(herd.id)))
-                continue
-              const herdInThreatenedBlock = threatenedFieldIds.has(Number(herd.field_id))
-              if (!herdInThreatenedBlock && !isMoveDue(
-                latestFinishedByHerd.get(Number(herd.id)),
-                latestCompleteByHerd.get(Number(herd.id)),
-                capability,
-                now,
-              ))
-                continue
+          for (const herd of grazing) {
+            const capability = fieldScopes.get(Number(herd.field_id)) ?? holdingScope
+            if (!capability || String(capability.status) !== 'active')
+              continue
+            if (Boolean(herd.birthing_active) || herdsWithAMove.has(Number(herd.id)))
+              continue
+            const herdInThreatenedBlock = threatenedFieldIds.has(Number(herd.field_id))
+            if (!herdInThreatenedBlock && !isMoveDue(
+              latestFinishedByHerd.get(Number(herd.id)),
+              latestCompleteByHerd.get(Number(herd.id)),
+              capability,
+              now,
+            ))
+              continue
 
-              const currentField = fieldsById.get(Number(herd.field_id))
-              const surveyedGates = currentField ? parseGates(currentField.gates) : []
+            const currentField = fieldsById.get(Number(herd.field_id))
+            const surveyedGates = currentField ? parseGates(currentField.gates) : []
+            const fit = (field: any): boolean =>
+              Boolean(field)
+              && Number(field.id) !== Number(herd.field_id)
+              && !occupied.has(Number(field.id))
+              && !threatenedFieldIds.has(Number(field.id))
+              && !bordersRivalMale(field, herd)
+              && isGrazingCleared(Number(field.id))
+            // Every block the mob could go to, in order: through a surveyed gate
+            // when the block has any, otherwise any free block on the holding.
+            const candidates = surveyedGates.length > 0
+              ? [...new Set(surveyedGates.map(gate => gate.toFieldId))].map(id => fieldsById.get(id)).filter(fit)
+              : fields.filter(fit)
 
-              let destination = surveyedGates
-                .map(gate => fieldsById.get(gate.toFieldId))
-                .find(field =>
-                  field
-                  && Number(field.id) !== Number(herd.field_id)
-                  && !occupied.has(Number(field.id))
-                  && !threatenedFieldIds.has(Number(field.id))
-                  && !bordersRivalMale(field, herd)
-                  && isGrazingCleared(Number(field.id)))
-
-              if (!destination && surveyedGates.length === 0) {
-                destination = fields.find(field =>
-                  Number(field.id) !== Number(herd.field_id)
-                  && !occupied.has(Number(field.id))
-                  && !threatenedFieldIds.has(Number(field.id))
-                  && !bordersRivalMale(field, herd)
-                  && isGrazingCleared(Number(field.id)))
-              }
-
-              if (!destination)
-                continue
-
+            // A block the move cannot be planned to (planMove refuses it) is
+            // passed over for the next, rather than leaving the mob unplanned.
+            for (const destination of candidates) {
               const result = await planMove({
                 farmId,
                 herdId: Number(herd.id),
                 toFieldId: Number(destination.id),
                 reason: herdInThreatenedBlock ? 'hazard' : 'rotation',
               })
-
               if (!result.ok)
                 continue
 
@@ -264,15 +271,16 @@ export default new Job({
               occupied.add(destId)
               herdsByField.set(destId, [...(herdsByField.get(destId) ?? []), herd])
               herdsWithAMove.add(Number(herd.id))
+              scheduledCapabilityIds.add(Number(capability.id))
               planned++
-              capabilityPlanned++
+              break
             }
+          }
 
-            if (capabilityPlanned > 0) {
-              await FarmCapability
-                .where('id', Number(capability.id))
-                .update({ last_scheduled_at: new Date(now).toISOString() } as any)
-            }
+          for (const capabilityId of scheduledCapabilityIds) {
+            await FarmCapability
+              .where('id', capabilityId)
+              .update({ last_scheduled_at: new Date(now).toISOString() } as any)
           }
         }
         catch (error) {
