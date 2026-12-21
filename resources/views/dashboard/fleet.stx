@@ -440,17 +440,9 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
 @elseif (farmer && roleBlocked)
   @include('console-no-access.stx')
 @elseif (farmer)
-  <section class="mx-auto px-4 py-12 max-w-[700px]">
-    <h1>{t:dashboard.registerHoldingFirstTitle}</h1>
-    <p class="mt-2 text-[var(--text-2)]">{t:fleetConsole.noHoldings}</p>
-    <a href="/dashboard" class="inline-block mt-4 btn btn-primary">{t:dashboard.goToDashboard}</a>
-  </section>
+  @include('console-no-holding.stx')
 @else
-  <section class="mx-auto pb-24 pt-14 px-5 max-w-[1240px]">
-    <h1 class="text-[2rem]">{t:account.signedOutTitle}</h1>
-    <p class="mt-4 text-[var(--text-2)]">{t:account.signedOutBody}</p>
-    <p class="mt-6"><a href="/login" class="btn btn-primary">{t:auth.signIn}</a></p>
-  </section>
+  @include('console-signed-out.stx')
 @endif
 
 @endsection

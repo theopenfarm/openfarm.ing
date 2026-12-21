@@ -378,23 +378,9 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
     </div>
   </section>
 @elseif (farmer)
-  <section class="mx-auto px-4 py-12 max-w-[700px]">
-    <h1>{t:dashboard.registerHoldingFirstTitle}</h1>
-    <p class="mt-2 text-[var(--text-2)]">{t:fieldsConsole.noHoldingBody}</p>
-    <a href="/dashboard" class="inline-block mt-4 btn btn-primary">{t:dashboard.goToDashboard}</a>
-  </section>
+  @include('console-no-holding.stx')
 @else
-  <section class="mx-auto pb-24 pt-14 px-5 md:pt-20 max-w-[1240px]">
-    <div class="max-w-[46ch]">
-      <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:dashboard.eyebrow}</p>
-      <h1 class="mt-4 leading-[1.07] text-[2.1rem] sm:text-[2.5rem]">{t:account.signedOutTitle}</h1>
-      <p class="mt-5 leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:account.signedOutBody}</p>
-      <div class="flex flex-wrap gap-3 mt-8">
-        <a href="/login" class="btn btn-primary">{t:auth.signIn}</a>
-        <a href="/register" class="btn btn-ghost">{t:auth.signUp}</a>
-      </div>
-    </div>
-  </section>
+  @include('console-signed-out.stx')
 @endif
 
 @endsection

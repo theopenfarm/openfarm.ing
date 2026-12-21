@@ -1490,7 +1490,8 @@
     "detectionsCountOther": "{count} detections",
     "noAccessTitle": "Your role does not include this page",
     "noAccessBody": "The holding's owner decides what each team member can see. Ask them to change your role if you need this page.",
-    "workedExample": "Worked example"
+    "workedExample": "Worked example",
+    "noHoldingBody": "This account has no holding yet. Set one up on the dashboard: it takes about a minute, and every console page works from it."
   },
   "detail": {
     "moreIn": "More in"
@@ -2730,7 +2731,6 @@
     "confirmDeleteWebhook": "Delete this webhook subscription?",
     "confirmRotateApiKey": "Rotate this machine API key? The previous key stays valid during the 60-minute grace window.",
     "confirmRevokeApiKey": "Revoke this API key immediately?",
-    "noHoldingBody": "Complete the 30-second holding setup on your dashboard before configuring webhooks or API keys.",
     "lede": "Signed outbound webhooks, scoped edge/FMIS tokens, and live SSE operations stream",
     "openApiExplorer": "OpenAPI 3.1 explorer",
     "liveSseEndpoint": "Live SSE endpoint",
@@ -2802,7 +2802,6 @@
   },
   "teamConsole": {
     "confirmRevokeGrant": "Revoke team access for this member?",
-    "noHoldingBody": "Complete holding onboarding on your dashboard before inviting team members.",
     "roleLabel": "Role",
     "lede": "Least-privilege roles for co-managers, agronomists, Maschinenring contractors, and night watch",
     "bannerGranted": "Team role grant issued.",
@@ -2833,7 +2832,6 @@
     "revokedGrantsNote": "Historical access records retained for holding audit"
   },
   "fieldsConsole": {
-    "noHoldingBody": "Complete holding onboarding on your dashboard before adding fields, GeoJSON parcels, or herds.",
     "bannerFieldCreated": "Field parcel created.",
     "bannerFieldUpdated": "Field parcel updated.",
     "bannerGeoImported": "Parcel polygons imported with geodesic hectares and normalized map bounds.",
@@ -2979,7 +2977,6 @@
     "bufferWithheld": "Buffer withheld:",
     "historyUnavailableTitle": "Application history unavailable",
     "historyUnavailableBody": "Check the reporting sources and reconcile applied maps with missing evidence before exporting.",
-    "registerHoldingBody": "Set up your holding on the dashboard to view CAP compliance, herbicide savings, and lot traceability.",
     "control": {
       "ups_backup": "Dock LiFePO4 UPS power-cut ride-through",
       "rtk_diesel_guard": "RTK receiver tamper & ultrasonic diesel protection",
