@@ -181,7 +181,9 @@ export function revokeFarmApiKey(farmId: number, keyId: string): boolean {
   return opsKvTransaction(() => {
     const list = loadFarmKeys(farmId)
     const key = list.find(k => k.id === keyId)
-    if (!key)
+    // A key already revoked keeps the time it was revoked, and the caller
+    // learns nothing was revoked now, so it logs no second revocation.
+    if (!key || key.revokedAt)
       return false
     key.revokedAt = new Date().toISOString()
     saveFarmKeys(farmId, list)
