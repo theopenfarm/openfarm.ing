@@ -38,11 +38,17 @@ function escapeXml(value: unknown): string {
     .replace(/'/g, '&apos;')
 }
 
+/** What the camera saw at a find, leaving out a temperature it did not record. */
+function pinSummary(pin: FawnPin): string {
+  const confidence = `${Math.round(pin.confidence * 100)}%`
+  return pin.thermalDeltaC === null ? `Confidence ${confidence}` : `Thermal +${pin.thermalDeltaC} C (${confidence})`
+}
+
 export function buildKitzrettungGpx(fieldName: string, pins: readonly FawnPin[]): string {
   const waypoints = pins.map(pin => [
     `  <wpt lat="${pin.lat.toFixed(6)}" lon="${pin.lon.toFixed(6)}">`,
     `    <name>${escapeXml(pin.label)}</name>`,
-    `    <desc>${escapeXml(`Thermal +${pin.thermalDeltaC} C (${Math.round(pin.confidence * 100)}%) - ${pin.rescued ? 'RESCUED' : 'OPEN'}`)}</desc>`,
+    `    <desc>${escapeXml(`${pinSummary(pin)} - ${pin.rescued ? 'RESCUED' : 'OPEN'}`)}</desc>`,
     `  </wpt>`,
   ].join('\n')).join('\n')
 
@@ -59,7 +65,7 @@ export function buildKitzrettungKml(fieldName: string, pins: readonly FawnPin[])
   const placemarks = pins.map(pin => [
     '    <Placemark>',
     `      <name>${escapeXml(pin.label)}</name>`,
-    `      <description>${escapeXml(`Thermal +${pin.thermalDeltaC} C (${Math.round(pin.confidence * 100)}%)`)}</description>`,
+    `      <description>${escapeXml(pinSummary(pin))}</description>`,
     `      <Point><coordinates>${pin.lon.toFixed(6)},${pin.lat.toFixed(6)},0</coordinates></Point>`,
     '    </Placemark>',
   ].join('\n')).join('\n')
@@ -397,8 +403,9 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/portfolio/summary': { get: { summary: 'Cooperative multi-holding rollup across owned and delegated holdings' } },
       '/api/compliance/signed-bundle': { get: { summary: 'Export Ed25519-signed multi-artifact regulator & insurer audit bundle' } },
       '/api/security/uspace-check': { post: { summary: 'Check flight points against EUROCAE ED-269 European U-Space airspace zones' } },
-      '/api/security/emergency-pass': { post: { summary: 'Generate 4-hour signed Feuerwehr / first-responder gate and hazard pass' } },
-      '/api/security/emergency-pass/{token}': { get: { summary: 'Read signed first-responder site hazard and gate pass' } },
+      '/api/security/emergency-pass': { post: { summary: 'Issue a revocable first-responder pass with the gate and the site notes the farmer recorded' } },
+      '/api/security/emergency-pass/{passId}/revoke': { post: { summary: 'End a first-responder pass before it expires' } },
+      '/api/security/emergency-pass/{token}': { get: { summary: 'Read a first-responder pass' } },
       '/api/fleet/summary': { get: { summary: 'Airframe/battery/OFR-1 maintenance status and multi-farm contractor billing' } },
       '/api/fleet/conflicts': { post: { summary: 'Detect equipment double-booking conflicts across holdings' } },
       '/api/fleet/dock-energy': { post: { summary: 'Forecast 48-hour off-grid solar and LiFePO4 dock autonomy' } },
@@ -421,7 +428,8 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/security/duress-check': { post: { summary: 'Verify primary vs. silent duress disarm code' } },
       '/api/security/island-snapshot': { get: { summary: 'Export signed offline Island Mode edge snapshot' } },
       '/api/emergency/halt': { post: { summary: 'Fleet-wide zero-friction Emergency Halt' } },
-      '/api/wildlife/rescue-links': { post: { summary: 'Create expiring signed Kitzrettung volunteer rescue link' } },
+      '/api/wildlife/rescue-links': { post: { summary: 'Share a field\'s recent wildlife finds as an expiring, revocable rescue link' } },
+      '/api/wildlife/rescue-links/{sessionId}/revoke': { post: { summary: 'End a rescue link before it expires' } },
       '/api/wildlife/rescue/{token}': { get: { summary: 'Read Kitzrettung fawn pins (JSON, GPX, or KML)' } },
       '/api/wildlife/rescue/{token}/confirm': { post: { summary: 'Confirm a fawn pin has been safely rescued' } },
       '/api/health/live': { get: { summary: 'Fast process liveness probe' } },
@@ -555,6 +563,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'GET /api/compliance/signed-bundle',
     'GET /api/portfolio/summary',
     'POST /api/security/emergency-pass',
+    'POST /api/security/emergency-pass/{passId}/revoke',
     'POST /api/security/regional-advisory',
     'GET /api/security/predator-dossier/{incidentId}',
     'GET /api/native/dashboard',
@@ -577,6 +586,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'GET /api/prescriptions/{fieldId}/isoxml',
     'GET /api/sustainability',
     'POST /api/wildlife/rescue-links',
+    'POST /api/wildlife/rescue-links/{sessionId}/revoke',
     'GET /api/compliance/export',
     'GET /api/health/metrics',
     'POST /api/emergency/halt',

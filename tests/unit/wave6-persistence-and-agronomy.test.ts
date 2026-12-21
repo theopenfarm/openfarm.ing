@@ -26,7 +26,7 @@ import {
 } from '../../app/Support/integrations/webhooks'
 import { getScheduledJobHeartbeats, recordScheduledJobHeartbeat } from '../../app/Support/notifications/dispatcher'
 import { buildSignedComplianceBundle, verifySignedComplianceBundle } from '../../app/Support/security/audit-bundle'
-import { createEmergencyResponderPass, verifyEmergencyResponderPass } from '../../app/Support/security/emergency-pass'
+import { createEmergencyResponderPass, listEmergencyResponderPasses, revokeEmergencyResponderPass, verifyEmergencyResponderPass } from '../../app/Support/security/emergency-pass'
 import { containsRawSecret, scrubSecretsFromObject } from '../../app/Support/security/secret-scrubber'
 import { evaluateUspaceZones, parseEd269Zones } from '../../app/Support/security/uspace-ed269'
 import { resolveApiKeyAccess } from '../../app/Support/session'
@@ -77,8 +77,7 @@ describe('Wave 6: SQLite Crash-Safe Persistence & Restart Survival', () => {
       })
       expect(grant.ok).toBe(true)
 
-      const rescue = createKitzrettungLink({
-        baseUrl: 'https://openfarm.ing',
+      const rescue = createKitzrettungLink('https://openfarm.ing', {
         farmId: 401,
         fieldId: 7,
         fieldName: 'Wiese Nord',
@@ -95,8 +94,7 @@ describe('Wave 6: SQLite Crash-Safe Persistence & Restart Survival', () => {
       expect(verifyFarmApiKey(apiKey.plaintext, 'fleet:read').valid).toBe(true)
       expect(listDelegatedGrantsForEmail('collab@hof.de').some(g => g.farmId === 401)).toBe(true)
       const verifiedRescue = verifyKitzrettungToken(rescue.token)
-      expect(verifiedRescue.valid).toBe(true)
-      expect(verifiedRescue.session?.pins[0]?.rescued).toBe(true)
+      expect(verifiedRescue.valid && verifiedRescue.session.pins[0]?.rescued).toBe(true)
       expect(getScheduledJobHeartbeats().some(h => h.jobName === 'AuditIntegrityAndEnergy')).toBe(true)
     }
     finally {
@@ -214,17 +212,28 @@ describe('Wave 6: EU U-Space ED-269, Feuerwehr Pass, Signed Bundle, Scrubber & B
   })
 
   it('issues & verifies 4h Feuerwehr emergency passes with no-referrer capability headers', async () => {
-    const pass = createEmergencyResponderPass({
-      baseUrl: 'https://openfarm.ing',
+    const pass = createEmergencyResponderPass('https://openfarm.ing', {
       farmId: 1,
       farmName: 'Hofgut Lindenbach',
       responderKind: 'fire_brigade',
       gateLabel: 'East Barn Entrance',
       gateLat: 48.621,
       gateLon: 12.184,
+      waterSourceNote: '',
     })
-    expect(verifyEmergencyResponderPass(pass.token).valid).toBe(true)
+    expect(pass.url).toStartWith('https://openfarm.ing/emergency/1.')
+    const verified = verifyEmergencyResponderPass(pass.token)
+    expect(verified.valid).toBe(true)
+    // A note the farmer left empty is not recorded, never an example.
+    expect(verified.valid && verified.pass.payload.waterSourceNote).toBeNull()
     expect(verifyEmergencyResponderPass(`${pass.token}tamper`).valid).toBe(false)
+    // No gate, no pass.
+    expect(() => createEmergencyResponderPass('https://openfarm.ing', { farmId: 1, farmName: 'Hof', responderKind: 'police', gateLabel: 'Gate', gateLat: Number.NaN, gateLon: 12 })).toThrow(RangeError)
+    // The farmer can end a pass early.
+    const ended = createEmergencyResponderPass('https://openfarm.ing', { farmId: 1, farmName: 'Hof', responderKind: 'police', gateLabel: 'Gate', gateLat: 48.6, gateLon: 12.1 })
+    expect(listEmergencyResponderPasses(1).some(p => p.id === ended.pass.id)).toBe(true)
+    expect(revokeEmergencyResponderPass(1, ended.pass.id)).toBe(true)
+    expect(verifyEmergencyResponderPass(ended.token).valid).toBe(false)
 
     const res = await EmergencyPassShowAction.handle(makeMockRequest({ params: { token: pass.token } }))
     expect(res.status).toBe(200)

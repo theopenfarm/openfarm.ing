@@ -19,7 +19,7 @@ import { auditSecurityExpiries, buildInsurerRiskCertificate } from '../../app/Su
 import { parseSecurityPlaygroundOverrides, securityPlaygroundRun } from '../../app/Support/security/playground'
 import { computeSecurityRetentionExpiry, isIncidentEligibleForPurge, sha256Hex } from '../../app/Support/security/privacy'
 import { runSecurityReadinessDrill } from '../../app/Support/security/resilience'
-import { confirmFawnRescued, createKitzrettungLink, verifyKitzrettungToken } from '../../app/Support/wildlife/kitzrettung'
+import { confirmFawnRescued, createKitzrettungLink, revokeKitzrettungLink, verifyKitzrettungToken } from '../../app/Support/wildlife/kitzrettung'
 
 describe('ISO 11783-10 TASKDATA.XML & GeoJSON signed prescription generator', () => {
   test('generates valid XML, GeoJSON, and verifiable Ed25519 manifest while blocking illegal rates', () => {
@@ -119,11 +119,9 @@ describe('Sustainability ledger, Agronomic ROI & weather window planner', () => 
 })
 
 describe('Kitzrettung expiring volunteer rescue links', () => {
-  test('creates signed link, confirms rescue without full account, and rejects tampered/expired tokens', () => {
+  test('shares finds, takes the first rescue mark, and ends on expiry or revocation', () => {
     const now = new Date('2026-05-20T04:00:00.000Z')
-    const secret = 'test-kitzrettung-signing-secret-key'
-    const created = createKitzrettungLink({
-      baseUrl: 'https://openfarm.ing',
+    const created = createKitzrettungLink('https://openfarm.ing', {
       farmId: 1,
       fieldId: 4,
       fieldName: 'Wiese Ost',
@@ -133,21 +131,29 @@ describe('Kitzrettung expiring volunteer rescue links', () => {
       ],
       ttlSeconds: 7200,
       now,
-      secret,
     })
 
-    expect(created.url).toStartWith('https://openfarm.ing/rescue/')
-    const valid = verifyKitzrettungToken(created.token, { secret, now: new Date('2026-05-20T05:00:00.000Z') })
-    expect(valid.valid).toBe(true)
-    expect(valid.session?.pins[0]?.rescued).toBe(false)
+    expect(created.url).toStartWith('https://openfarm.ing/rescue/1.')
+    const valid = verifyKitzrettungToken(created.token, new Date('2026-05-20T05:00:00.000Z'))
+    expect(valid.valid && valid.session.pins[0]?.rescued).toBe(false)
 
-    const confirmed = confirmFawnRescued(created.token, 'fawn-1', 'Lukas (Jäger)', { secret, now: new Date('2026-05-20T05:15:00.000Z') })
-    expect(confirmed.ok).toBe(true)
-    expect(confirmed.session?.pins[0]?.rescued).toBe(true)
-    expect(confirmed.session?.pins[0]?.rescuedBy).toBe('Lukas (Jäger)')
+    const confirmed = confirmFawnRescued(created.token, 'fawn-1', 'Lukas (Jäger)', new Date('2026-05-20T05:15:00.000Z'))
+    expect(confirmed.ok && confirmed.session.pins[0]?.rescuedBy).toBe('Lukas (Jäger)')
+    // A second volunteer's mark does not overwrite the first.
+    const second = confirmFawnRescued(created.token, 'fawn-1', 'Anna', new Date('2026-05-20T05:16:00.000Z'))
+    expect(second).toEqual({ ok: false, reason: 'already_rescued' })
 
-    expect(verifyKitzrettungToken(`${created.token}x`, { secret, now }).valid).toBe(false)
-    expect(verifyKitzrettungToken(created.token, { secret, now: new Date('2026-05-20T09:00:00.000Z') }).valid).toBe(false)
+    expect(verifyKitzrettungToken(`${created.token}x`, now).valid).toBe(false)
+    expect(verifyKitzrettungToken(created.token, new Date('2026-05-20T09:00:00.000Z')).valid).toBe(false)
+
+    // No finds, no link: a rescue page never shows an example position.
+    expect(() => createKitzrettungLink('https://openfarm.ing', { farmId: 1, fieldId: 4, fieldName: 'Wiese Ost', pins: [] })).toThrow(RangeError)
+    expect(() => createKitzrettungLink('https://openfarm.ing', { farmId: 1, fieldId: 4, fieldName: 'Wiese Ost', pins: [{ lat: Number.NaN, lon: 10 }] })).toThrow(RangeError)
+
+    const revocable = createKitzrettungLink('https://openfarm.ing', { farmId: 1, fieldId: 4, fieldName: 'Wiese Ost', pins: [{ lat: 52.6, lon: 10.1 }] })
+    expect(verifyKitzrettungToken(revocable.token).valid).toBe(true)
+    expect(revokeKitzrettungLink(1, revocable.session.id)).toBe(true)
+    expect(verifyKitzrettungToken(revocable.token).valid).toBe(false)
   })
 })
 

@@ -2,94 +2,150 @@ import { Action } from '@stacksjs/actions'
 import { env } from '@stacksjs/env'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
-import { farmIdsFor } from '../../Support/dashboard'
+import Detection from '../../Models/Detection'
+import { farmIdsWithScope, farmWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
 import { buildKitzrettungGpx, buildKitzrettungKml } from '../../Support/interoperability'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { userFromNativeRequest } from '../../Support/session'
-import { confirmFawnRescued, createKitzrettungLink, verifyKitzrettungToken } from '../../Support/wildlife/kitzrettung'
+import type { FawnPinInput } from '../../Support/wildlife/kitzrettung'
+import { confirmFawnRescued, createKitzrettungLink, RESCUE_LINK_MAX_PINS, revokeKitzrettungLink, verifyKitzrettungToken } from '../../Support/wildlife/kitzrettung'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+/** How recent a wildlife find must be to go on a rescue link: fawns do not stay put for long. */
+const FIND_WINDOW_MS = 48 * 3_600_000
+
+function finiteOrUndefined(value: unknown): number | undefined {
+  const n = Number(value)
+  return value === undefined || value === null || value === '' || !Number.isFinite(n) ? undefined : n
+}
 
 /**
  * `POST /api/wildlife/rescue-links`
- * Creates an expiring HMAC-signed volunteer rescue pin URL for pre-mowing Kitzrettung.
+ * Shares a field's recent wildlife finds with the people who walk it before mowing.
  */
 export const KitzrettungCreateLinkAction = new Action({
   name: 'KitzrettungCreateLinkAction',
-  description: 'Generate an expiring signed volunteer link for thermal fawn rescue pins',
+  description: 'Share a field\'s recent wildlife finds as an expiring rescue link',
   method: 'POST',
 
   async handle(request: RequestInstance) {
     if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
       return sameOriginRejection()
 
-    await rateLimit('kitzrettung-create', 30).per('minute')
+    await rateLimit('kitzrettung-create', 30).per('hour')
 
     const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
     if (!farmer?.id)
-      return new Response(null, { status: 401, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
     const fieldId = holdingId(request.get('field_id'))
-    if (!fieldId || ownedIds.length === 0)
-      return Response.json({ ok: false, message: 'Valid owned field_id is required.' }, { status: 422, headers: PRIVATE_JSON })
-
-    const field = await Field.where('id', fieldId).whereIn('farm_id', ownedIds).first() as any
+    const farmIds = await farmIdsWithScope(farmer, 'fields:write', 'detections:write')
+    const field = fieldId && farmIds.length > 0 ? await Field.where('id', fieldId).whereIn('farm_id', farmIds).first() as { id: number, farm_id: number, name?: string } | undefined : undefined
     if (!field?.id)
-      return Response.json({ ok: false, message: 'Field not found on this holding.' }, { status: 404, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? seeOther('/dashboard/fields?e=rescue', request) : Response.json({ ok: false, message: 'Field not found on a holding you may share finds for.' }, { status: 404, headers: PRIVATE_JSON })
+    const farmId = Number(field.farm_id)
+    const back = (code: string) => seeOther(`/dashboard/fields?farm=${farmId}&e=${code}`, request)
 
+    // Finds sent with the request, or the field's own recent wildlife detections.
     const rawPins = request.get('pins')
-    if (Array.isArray(rawPins) && rawPins.length > 50)
-      return Response.json({ ok: false, message: 'At most 50 fawn pins are allowed per rescue link.' }, { status: 422, headers: PRIVATE_JSON })
-    const pins = Array.isArray(rawPins) && rawPins.length > 0
-      ? rawPins.map((p: any, idx: number) => {
-          const lat = Number(p?.lat ?? 52.62)
-          const lon = Number(p?.lon ?? 10.08)
-          const confidence = Number(p?.confidence ?? 0.92)
-          const thermalDeltaC = Number(p?.thermalDeltaC ?? 11.5)
-          if (
-            !Number.isFinite(lat) || lat < -90 || lat > 90
-            || !Number.isFinite(lon) || lon < -180 || lon > 180
-          ) {
-            return null
-          }
-          return {
-            id: String(p?.id || `fawn-${idx + 1}`).replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 32) || `fawn-${idx + 1}`,
-            label: String(p?.label || `Thermal fawn #${idx + 1}`).slice(0, 80),
-            lat,
-            lon,
-            confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0.92,
-            thermalDeltaC: Number.isFinite(thermalDeltaC) ? Math.max(0, Math.min(60, thermalDeltaC)) : 11.5,
-          }
-        }).filter((p): p is NonNullable<typeof p> => p !== null)
-      : [{ id: 'fawn-1', label: 'Thermal fawn #1 (meadow edge)', lat: 52.6214, lon: 10.0812, confidence: 0.94, thermalDeltaC: 12.1 }]
+    let pins: FawnPinInput[]
+    if (Array.isArray(rawPins) && rawPins.length > 0) {
+      pins = rawPins.map((p: Record<string, unknown>) => ({
+        id: p?.id === undefined ? undefined : String(p.id),
+        label: p?.label === undefined ? undefined : String(p.label),
+        lat: Number(p?.lat ?? Number.NaN),
+        lon: Number(p?.lon ?? Number.NaN),
+        confidence: finiteOrUndefined(p?.confidence),
+        thermalDeltaC: finiteOrUndefined(p?.thermalDeltaC) ?? null,
+      }))
+    }
+    else {
+      const since = new Date(Date.now() - FIND_WINDOW_MS).toISOString().replace('T', ' ').slice(0, 19)
+      const finds = await Detection.where('field_id', field.id)
+        .where('kind', 'wildlife')
+        .whereIn('status', ['open', 'review'])
+        .where('created_at', '>=', since)
+        .orderBy('created_at', 'desc')
+        .limit(RESCUE_LINK_MAX_PINS)
+        .get() as Array<{ id: number, label?: string, latitude?: number | null, longitude?: number | null, confidence?: number | null }>
+      pins = finds
+        .filter(d => Number.isFinite(Number(d.latitude)) && Number.isFinite(Number(d.longitude)) && (Number(d.latitude) !== 0 || Number(d.longitude) !== 0))
+        .map(d => ({ id: `d${d.id}`, label: String(d.label ?? ''), lat: Number(d.latitude), lon: Number(d.longitude), confidence: Number(d.confidence ?? 0), thermalDeltaC: null }))
+    }
     if (pins.length === 0)
-      return Response.json({ ok: false, message: 'At least one pin with valid WGS84 coordinates is required.' }, { status: 422, headers: PRIVATE_JSON })
+      return wantsHtml(request) ? back('rescue_nofinds') : Response.json({ ok: false, message: 'No wildlife finds with a position on this field in the last 48 hours.' }, { status: 422, headers: PRIVATE_JSON })
 
-    const rawMow = String(request.get('mow_starts_at') ?? new Date(Date.now() + 2 * 3_600_000).toISOString()).trim()
-    if (!Number.isFinite(Date.parse(rawMow)))
-      return Response.json({ ok: false, message: 'Provide a valid ISO-8601 mow_starts_at timestamp.' }, { status: 422, headers: PRIVATE_JSON })
+    const rawMow = String(request.get('mow_starts_at') ?? '').trim()
+    const ttlRaw = finiteOrUndefined(request.get('ttl_seconds'))
+    let created: ReturnType<typeof createKitzrettungLink>
+    try {
+      created = createKitzrettungLink(normalizedAppUrl(env.APP_URL), {
+        farmId,
+        fieldId: Number(field.id),
+        fieldName: String(field.name ?? ''),
+        mowStartsAt: rawMow || null,
+        pins,
+        ttlSeconds: ttlRaw,
+      })
+    }
+    catch (error) {
+      return wantsHtml(request) ? back('rescue') : Response.json({ ok: false, message: error instanceof Error ? error.message : 'Could not create the rescue link.' }, { status: 422, headers: PRIVATE_JSON })
+    }
 
-    const rawTtl = Number(request.get('ttl_seconds') ?? 8 * 3600)
-    const ttlSeconds = Number.isFinite(rawTtl) ? Math.max(300, Math.min(48 * 3600, Math.floor(rawTtl))) : 8 * 3600
-
-    const baseUrl = normalizedAppUrl(env.APP_URL)
-    const created = createKitzrettungLink({
-      baseUrl,
-      farmId: Number(field.farm_id),
-      fieldId: Number(field.id),
-      fieldName: String(field.name ?? `Field ${field.id}`),
-      mowStartsAt: rawMow,
-      pins,
-      ttlSeconds,
+    recordHoldingAudit(farmId, {
+      actor: String(farmer.email ?? farmer.id),
+      action: 'wildlife.rescue_link.create',
+      target: `field:${field.id}:${created.session.id}`,
+      outcome: 'allow',
+      metadata: { finds: pins.length, expiresAt: created.session.expiresAt },
     })
 
+    // The farmer lands on the rescue page, whose address is the link to share.
     if (wantsHtml(request))
-      return seeOther(`/rescue/${encodeURIComponent(created.token)}`, request)
+      return seeOther(`/rescue/${created.token}`, request)
 
-    return Response.json({ ok: true, data: created }, { status: 201, headers: PRIVATE_JSON })
+    return Response.json({ ok: true, data: { url: created.url, token: created.token, id: created.session.id, expiresAt: created.session.expiresAt } }, { status: 201, headers: PRIVATE_JSON })
+  },
+})
+
+/**
+ * `POST /api/wildlife/rescue-links/{sessionId}/revoke`
+ * Ends a rescue link before it expires.
+ */
+export const KitzrettungRevokeLinkAction = new Action({
+  name: 'KitzrettungRevokeLinkAction',
+  description: 'End a fawn rescue link before it expires',
+  method: 'POST',
+
+  async handle(request: RequestInstance) {
+    if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))
+      return sameOriginRejection()
+    await rateLimit('kitzrettung-revoke', 60).per('hour')
+
+    const farmer = await userFromNativeRequest(request as unknown as { headers: Headers })
+    if (!farmer?.id)
+      return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
+
+    const farm = await farmWithScope(farmer, holdingId(request.get('farm_id')), 'fields:write', 'detections:write')
+    if (!farm)
+      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
+
+    const sessionId = String(request.getParam('sessionId') ?? '').trim()
+    const revoked = revokeKitzrettungLink(farm.id, sessionId)
+    if (revoked) {
+      recordHoldingAudit(farm.id, {
+        actor: String(farmer.email ?? farmer.id),
+        action: 'wildlife.rescue_link.revoke',
+        target: sessionId,
+        outcome: 'allow',
+      })
+    }
+    if (wantsHtml(request))
+      return seeOther(`/dashboard/fields?farm=${farm.id}&${revoked ? 'ok' : 'e'}=rescue_revoked`, request)
+    return Response.json({ ok: revoked }, { status: revoked ? 200 : 404, headers: PRIVATE_JSON })
   },
 })
 
@@ -113,8 +169,8 @@ export const KitzrettungShowAction = new Action({
   async handle(request: RequestInstance) {
     const token = String(request.getParam('token') ?? '').trim()
     const check = verifyKitzrettungToken(token)
-    if (!check.valid || !check.session)
-      return Response.json({ ok: false, message: check.reason ?? 'Invalid or expired rescue link.' }, { status: 403, headers: CAPABILITY_HEADERS })
+    if (!check.valid)
+      return Response.json({ ok: false, message: check.reason === 'expired' ? 'This rescue link has expired or was ended.' : 'Invalid rescue link.' }, { status: 403, headers: CAPABILITY_HEADERS })
 
     const format = String(request.get('format') ?? 'json').toLowerCase()
     if (format === 'gpx') {
@@ -158,18 +214,19 @@ export const KitzrettungConfirmAction = new Action({
 
     const token = String(request.getParam('token') ?? '').trim()
     const pinId = String(request.get('pin_id') ?? '').trim()
-    const volunteer = String(request.get('volunteer') ?? 'Field volunteer').trim()
+    const volunteer = String(request.get('volunteer') ?? '').trim()
 
     const result = confirmFawnRescued(token, pinId, volunteer)
     if (wantsHtml(request)) {
-      const redirect = seeOther(`/rescue/${encodeURIComponent(token)}${result.ok ? '?ok=rescued' : '?e=invalid'}`, request)
+      const outcome = result.ok ? '?ok=rescued' : result.reason === 'already_rescued' ? '?e=already' : '?e=invalid'
+      const redirect = seeOther(`/rescue/${encodeURIComponent(token)}${outcome}`, request)
       for (const [k, v] of Object.entries(CAPABILITY_HEADERS))
         redirect.headers.set(k, v)
       return redirect
     }
 
     if (!result.ok)
-      return Response.json({ ok: false, message: result.reason }, { status: 400, headers: CAPABILITY_HEADERS })
+      return Response.json({ ok: false, message: result.reason }, { status: result.reason === 'already_rescued' ? 409 : 400, headers: CAPABILITY_HEADERS })
 
     return Response.json({ ok: true, data: result.session }, { headers: CAPABILITY_HEADERS })
   },

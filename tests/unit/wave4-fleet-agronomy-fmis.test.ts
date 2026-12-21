@@ -353,8 +353,7 @@ describe('Wave 4: E2E Action handler verification', () => {
   })
 
   it('serves Kitzrettung rescue pins in JSON, GPX, and KML formats via KitzrettungShowAction', async () => {
-    const created = createKitzrettungLink({
-      baseUrl: 'https://openfarm.ing',
+    const created = createKitzrettungLink('https://openfarm.ing', {
       farmId: 1,
       fieldId: 9,
       fieldName: 'Wiese Ost',

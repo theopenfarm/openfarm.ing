@@ -14,12 +14,20 @@ const verified = kitz.verifyKitzrettungToken(rawToken)
 const sessionData = verified.valid ? verified.session : null
 const unavailableReason = verified.valid
   ? ''
-  : (String(verified.reason || '').toLowerCase().includes('expired')
-      ? '{t:rescuePage.reasonExpired}'
-      : '{t:rescuePage.reasonInvalid}')
+  : verified.reason === 'expired'
+    ? '{t:rescuePage.reasonExpired}'
+    : '{t:rescuePage.reasonInvalid}'
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
-const okMsg = reqUrl.includes('ok=rescued') ? '{t:rescuePage.okRescued}' : ''
-const errMsg = reqUrl.includes('e=') ? '{t:rescuePage.errConfirm}' : ''
+const reqParams = (() => {
+  try {
+    return new URL(reqUrl, 'http://localhost').searchParams
+  }
+  catch {
+    return new URLSearchParams()
+  }
+})()
+const okMsg = reqParams.get('ok') === 'rescued' ? '{t:rescuePage.okRescued}' : ''
+const errMsg = reqParams.get('e') === 'already' ? '{t:rescuePage.errAlready}' : reqParams.get('e') ? '{t:rescuePage.errConfirm}' : ''
 const encodedToken = encodeURIComponent(rawToken)
 
 const title = sessionData ? `Kitzrettung: ${sessionData.fieldName} - Open Farming` : '{t:rescuePage.expiredTitle} - Open Farming'
@@ -38,12 +46,16 @@ const ogCard = 'features/wildlife-rescue'
   @if (sessionData)
     <div class="flex flex-wrap gap-2 items-center">
       <span class="chip">{t:rescuePage.guestPass}</span>
-      <span class="chip telemetry">{{ strings.countText(sessionData.pins.length, copy.rescuePage.thermalPinsOne, copy.rescuePage.thermalPinsOther) }}</span>
+      <span class="chip telemetry">{{ strings.countText(sessionData.pins.length, copy.rescuePage.findsOne, copy.rescuePage.findsOther) }}</span>
     </div>
     <h1 class="mt-3 text-[1.9rem] sm:text-[2.3rem]">{{ sessionData.fieldName }}</h1>
     <p class="mt-2 text-[0.92rem] text-[var(--text-2)]">
-      {t:rescuePage.mowingStarts} <strong class="telemetry">{{ strings.formatDateTime(sessionData.mowStartsAt) }}</strong>. {t:rescuePage.instructions}
+      @if (sessionData.mowStartsAt)
+        {t:rescuePage.mowingStarts} <strong class="telemetry">{{ strings.formatDateTime(sessionData.mowStartsAt) }}</strong>.
+      @endif
+      {t:rescuePage.instructions}
     </p>
+    <p class="mt-1 text-[0.82rem] text-[var(--text-3)]">{t:rescuePage.linkEnds} <span class="telemetry">{{ strings.formatDateTime(sessionData.expiresAt) }}</span></p>
 
     @if (okMsg)
       <p role="status" class="mt-4 console-banner">{{ okMsg }}</p>
@@ -59,7 +71,7 @@ const ogCard = 'features/wildlife-rescue'
             <div>
               <strong class="block text-[1rem]">{{ pin.label }}</strong>
               <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)] telemetry">
-                GPS {{ pin.lat.toFixed(5) }}, {{ pin.lon.toFixed(5) }} · +{{ pin.thermalDeltaC }} °C · {{ Math.round(pin.confidence * 100) }}%
+                GPS {{ pin.lat.toFixed(5) }}, {{ pin.lon.toFixed(5) }}{{ pin.thermalDeltaC === null ? '' : ` · +${pin.thermalDeltaC} °C` }} · {{ Math.round(pin.confidence * 100) }}%
               </p>
             </div>
             <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center w-full sm:w-auto">
@@ -72,7 +84,7 @@ const ogCard = 'features/wildlife-rescue'
                 {t:rescuePage.walkToMap}
               </a>
               @if (pin.rescued)
-                <span class="justify-center min-h-[2.4rem] chip herd-chip-ok">{t:rescuePage.rescuedLabel} ({{ pin.rescuedBy }})</span>
+                <span class="justify-center min-h-[2.4rem] chip herd-chip-ok">{t:rescuePage.rescuedLabel}{{ pin.rescuedBy ? ` (${pin.rescuedBy})` : '' }}</span>
               @else
                 <form method="POST" action="/api/wildlife/rescue/{{ encodedToken }}/confirm" class="flex flex-col gap-2 sm:flex-row sm:items-center w-full sm:w-auto">
                   <input type="hidden" name="pin_id" value="{{ pin.id }}">

@@ -55,7 +55,7 @@ Machine clients authenticate directly with `Authorization: Bearer of_live_...` o
 ## EU U-Space (ED-269) & First-Responder (`Feuerwehr`) emergency passes
 
 - **`POST /api/security/uspace-check`:** Evaluates EUROCAE ED-269 European U-Space geographical zone JSON (`PROHIBITED`, `REQ_AUTHORISATION`, `CONDITIONAL`) against flight coordinates and reports maximum AGL ceilings.
-- **`POST /api/security/emergency-pass` & `GET /api/security/emergency-pass/{token}`:** Issues a 4-hour HMAC-signed pass for fire brigades (`Feuerwehr`), emergency vets, or police displaying gate GPS coordinates, fire-cistern/hydrant locations, `ADR`/`GHS` chemical-store hazards, and LiFePO4 dock electrical isolation switch placement.
+- **`POST /api/security/emergency-pass` & `GET /api/security/emergency-pass/{token}`:** Issues a pass (4 hours by default, up to 12) for the fire brigade (`Feuerwehr`), an emergency vet or the police, opened at `/emergency/{token}`. It shows the gate the farmer named with its coordinates, and the farmer's own notes on water, the chemical store and battery isolation; a note left empty shows as not recorded. The pass is stored, so `POST /api/security/emergency-pass/{passId}/revoke` ends it early and erasing the holding removes it.
 
 ## Flight black-box logbook & Regional Rural-Watch advisories
 

@@ -1,16 +1,15 @@
-import { Buffer } from 'node:buffer'
-import { createHmac, timingSafeEqual } from 'node:crypto'
-import { requireAppKeyMaterial } from '../security/key-material'
-import { canonicalJson } from '../security/privacy'
-import { opsKvGet, opsKvSet } from '../sqlite-kv'
+import type { StoredCapability } from '../security/capability-links'
+import { createStoredCapability, listStoredCapabilities, resolveStoredCapability, revokeStoredCapability } from '../security/capability-links'
+import { opsKvList, opsKvSetIfAbsent } from '../sqlite-kv'
 
 /**
- * Kitzrettung (pre-mowing thermal fawn rescue) live ground-crew pin sharing.
+ * Kitzrettung: the fawn finds of a thermal search before mowing, shared with
+ * the hunters and volunteers who walk the field, at `/rescue/<token>`.
  *
- * Generates expiring, HMAC-SHA256 signed read-only capability URLs
- * (`/rescue/<token>`) so local Jäger and wildlife volunteers can open thermal
- * fawn coordinates on their phones and tap "Fawn rescued / clear" without ever
- * receiving full farm account access.
+ * The pins are the finds the farmer shares, never an example: a link with no
+ * find is refused. Each pin is marked rescued once, by the first volunteer to
+ * do so. The session is stored, so the farmer can end it early and erasing the
+ * holding removes it and its rescue marks.
  */
 
 export interface FawnPin {
@@ -19,185 +18,148 @@ export interface FawnPin {
   lat: number
   lon: number
   confidence: number
-  thermalDeltaC: number
+  thermalDeltaC: number | null
   rescued: boolean
   rescuedAt?: string
   rescuedBy?: string
 }
 
-export interface KitzrettungSessionClaims {
-  v: 1
-  scope: 'kitzrettung:rescue'
-  farmId: number
+export interface KitzrettungDetails {
   fieldId: number
   fieldName: string
-  mowStartsAt: string
-  issuedAt: number
-  expiresAt: number
+  /** When mowing starts, if the farmer said; the page leaves it out otherwise. */
+  mowStartsAt: string | null
+  pins: Array<Omit<FawnPin, 'rescued' | 'rescuedAt' | 'rescuedBy'>>
+}
+
+export interface KitzrettungSession extends KitzrettungDetails {
+  sessionId: string
+  farmId: number
+  expiresAt: string
   pins: FawnPin[]
 }
 
-const NS_KITZRETTUNG = 'wildlife:kitzrettung'
-const SAFE_PIN_ID_RE = /^[a-zA-Z0-9._-]{1,32}$/
+export const NS_RESCUE_SESSIONS = 'wildlife:kitzrettung_sessions'
+export const NS_RESCUE_MARKS = 'wildlife:kitzrettung_rescues'
+export const RESCUE_LINK_MIN_SECONDS = 5 * 60
+export const RESCUE_LINK_MAX_SECONDS = 24 * 3600
+export const RESCUE_LINK_DEFAULT_SECONDS = 8 * 3600
+export const RESCUE_LINK_MAX_PINS = 50
+
+const SAFE_PIN_ID_RE = /^[\w.-]{1,32}$/
 const FORBIDDEN_PIN_IDS = new Set(['__proto__', 'constructor', 'prototype'])
 
 function isValidPinId(id: string): boolean {
   return SAFE_PIN_ID_RE.test(id) && !FORBIDDEN_PIN_IDS.has(id)
 }
 
-function pinConfirmationKey(sig: string, pinId: string): string {
-  return `${sig}:pin:${pinId}`
+/** A find to share: where it is, and what the camera saw. */
+export interface FawnPinInput {
+  id?: string
+  label?: string
+  lat: number
+  lon: number
+  confidence?: number
+  thermalDeltaC?: number | null
 }
 
-function loadConfirmationForPin(
-  sig: string,
-  pinId: string,
-  legacyMap: Record<string, { rescuedAt: string, rescuedBy: string }> | null,
-): { rescuedAt: string, rescuedBy: string } | undefined {
-  const perPin = opsKvGet<{ rescuedAt: string, rescuedBy: string }>(NS_KITZRETTUNG, pinConfirmationKey(sig, pinId))
-  if (perPin)
-    return perPin
-  if (legacyMap && Object.prototype.hasOwnProperty.call(legacyMap, pinId))
-    return legacyMap[pinId]
-  return undefined
-}
-
-function capabilitySecret(): string {
-  return requireAppKeyMaterial('openfarming:kitzrettung:v1').toString('hex')
-}
-
-export function createKitzrettungLink(input: {
-  baseUrl: string
+export function createKitzrettungLink(baseUrl: string, input: {
   farmId: number
   fieldId: number
   fieldName: string
-  mowStartsAt: string
-  pins: Array<Omit<FawnPin, 'rescued'>>
+  mowStartsAt?: string | null
+  pins: readonly FawnPinInput[]
   ttlSeconds?: number
   now?: Date
-  secret?: string
-}): { url: string, token: string, expiresAt: string } {
-  const now = input.now ?? new Date()
-  const nowSec = Math.floor(now.getTime() / 1000)
-  const rawTtl = input.ttlSeconds
-  const ttl = typeof rawTtl === 'number' && Number.isFinite(rawTtl)
-    ? Math.max(300, Math.min(24 * 3600, Math.floor(rawTtl)))
-    : 8 * 3600
-  if (input.pins.length > 50) {
-    throw new RangeError('Kitzrettung rescue link supports at most 50 fawn pins per session.')
-  }
-  const seenIds = new Set<string>()
-  const validatedPins: FawnPin[] = input.pins.map((p, idx) => {
-    const cleanId = String(p.id ?? `fawn-${idx + 1}`).trim()
-    if (!isValidPinId(cleanId)) {
-      throw new RangeError(`Invalid fawn pin ID "${cleanId}".`)
-    }
-    if (seenIds.has(cleanId)) {
-      throw new RangeError(`Duplicate fawn pin ID "${cleanId}".`)
-    }
-    if (!Number.isFinite(p.lat) || p.lat < -90 || p.lat > 90 || !Number.isFinite(p.lon) || p.lon < -180 || p.lon > 180) {
-      throw new RangeError(`Invalid WGS-84 coordinates for fawn pin "${cleanId}".`)
-    }
-    seenIds.add(cleanId)
+}): { url: string, token: string, session: StoredCapability<KitzrettungDetails> } {
+  if (input.pins.length === 0)
+    throw new RangeError('A rescue link needs at least one find.')
+  if (input.pins.length > RESCUE_LINK_MAX_PINS)
+    throw new RangeError(`A rescue link holds at most ${RESCUE_LINK_MAX_PINS} finds.`)
+  const mowStartsAt = input.mowStartsAt ? Date.parse(input.mowStartsAt) : null
+  if (mowStartsAt !== null && !Number.isFinite(mowStartsAt))
+    throw new RangeError('The mowing start is not a valid time.')
+  const seen = new Set<string>()
+  const pins = input.pins.map((pin, index) => {
+    const id = String(pin.id ?? `fawn-${index + 1}`).trim()
+    if (!isValidPinId(id))
+      throw new RangeError(`Invalid find id "${id}".`)
+    if (seen.has(id))
+      throw new RangeError(`Duplicate find id "${id}".`)
+    if (!Number.isFinite(pin.lat) || Math.abs(pin.lat) > 90 || !Number.isFinite(pin.lon) || Math.abs(pin.lon) > 180 || (pin.lat === 0 && pin.lon === 0))
+      throw new RangeError(`Find "${id}" has no valid position.`)
+    seen.add(id)
+    const confidence = Number(pin.confidence)
+    const delta = pin.thermalDeltaC === null || pin.thermalDeltaC === undefined ? null : Number(pin.thermalDeltaC)
     return {
-      ...p,
-      id: cleanId,
-      label: String(p.label ?? `Thermal fawn #${idx + 1}`).slice(0, 80),
-      confidence: Number.isFinite(p.confidence) ? Math.max(0, Math.min(1, p.confidence)) : 0.9,
-      thermalDeltaC: Number.isFinite(p.thermalDeltaC) ? p.thermalDeltaC : 10,
-      rescued: false,
+      id,
+      label: String(pin.label ?? '').trim().slice(0, 80) || `#${index + 1}`,
+      lat: pin.lat,
+      lon: pin.lon,
+      confidence: Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0,
+      thermalDeltaC: delta !== null && Number.isFinite(delta) ? Math.max(0, Math.min(60, delta)) : null,
     }
   })
-
-  const claims: KitzrettungSessionClaims = {
-    v: 1,
-    scope: 'kitzrettung:rescue',
-    farmId: input.farmId,
+  const ttl = Math.max(RESCUE_LINK_MIN_SECONDS, Math.min(RESCUE_LINK_MAX_SECONDS, Math.floor(input.ttlSeconds ?? RESCUE_LINK_DEFAULT_SECONDS)))
+  const details: KitzrettungDetails = {
     fieldId: input.fieldId,
-    fieldName: input.fieldName.slice(0, 120),
-    mowStartsAt: input.mowStartsAt,
-    issuedAt: nowSec,
-    expiresAt: nowSec + ttl,
-    pins: validatedPins,
+    fieldName: String(input.fieldName ?? '').slice(0, 120),
+    mowStartsAt: mowStartsAt === null ? null : new Date(mowStartsAt).toISOString(),
+    pins,
   }
+  const { token, capability } = createStoredCapability(NS_RESCUE_SESSIONS, input.farmId, details, ttl, input.now)
+  return { url: `${baseUrl.replace(/\/$/, '')}/rescue/${token}`, token, session: capability }
+}
 
-  const encoded = Buffer.from(canonicalJson(claims), 'utf8').toString('base64url')
-  const sig = createHmac('sha256', input.secret ?? capabilitySecret()).update(encoded, 'utf8').digest('base64url')
-  const token = `${encoded}.${sig}`
-  const origin = input.baseUrl.replace(/\/$/, '')
+function withMarks(capability: StoredCapability<KitzrettungDetails>, now: Date): KitzrettungSession {
+  const prefix = `${capability.farmId}:${capability.id}:`
+  const marks = new Map<string, { rescuedAt: string, rescuedBy: string }>()
+  for (const row of opsKvList<{ rescuedAt: string, rescuedBy: string }>(NS_RESCUE_MARKS, now.getTime(), false, prefix))
+    marks.set(row.key.slice(prefix.length), row.value)
   return {
-    url: `${origin}/rescue/${token}`,
-    token,
-    expiresAt: new Date(claims.expiresAt * 1000).toISOString(),
+    ...capability.payload,
+    sessionId: capability.id,
+    farmId: capability.farmId,
+    expiresAt: capability.expiresAt,
+    pins: capability.payload.pins.map((pin) => {
+      const mark = marks.get(pin.id)
+      return mark ? { ...pin, rescued: true, rescuedAt: mark.rescuedAt, rescuedBy: mark.rescuedBy } : { ...pin, rescued: false }
+    }),
   }
 }
 
-export function verifyKitzrettungToken(
-  token: string,
-  options: { secret?: string, now?: Date } = {},
-): { valid: boolean, reason?: string, session?: KitzrettungSessionClaims } {
-  const dot = token.indexOf('.')
-  if (!token || dot <= 0 || dot !== token.lastIndexOf('.'))
-    return { valid: false, reason: 'Invalid rescue link format.' }
-
-  const encoded = token.slice(0, dot)
-  const sig = token.slice(dot + 1)
-  const expected = createHmac('sha256', options.secret ?? capabilitySecret()).update(encoded, 'utf8').digest('base64url')
-  const a = Buffer.from(sig, 'utf8')
-  const b = Buffer.from(expected, 'utf8')
-  if (a.length !== b.length || !timingSafeEqual(a, b))
-    return { valid: false, reason: 'Rescue link signature invalid.' }
-
-  let parsed: KitzrettungSessionClaims
-  try {
-    parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as KitzrettungSessionClaims
-  }
-  catch {
-    return { valid: false, reason: 'Corrupted rescue link payload.' }
-  }
-
-  if (!parsed || parsed.v !== 1 || parsed.scope !== 'kitzrettung:rescue')
-    return { valid: false, reason: 'Unexpected rescue token scope.' }
-
-  const nowSec = Math.floor((options.now ?? new Date()).getTime() / 1000)
-  if (nowSec > parsed.expiresAt)
-    return { valid: false, reason: 'Rescue link has expired after the mowing window.' }
-
-  const legacyRaw = opsKvGet<Record<string, { rescuedAt: string, rescuedBy: string }>>(NS_KITZRETTUNG, sig)
-  const legacyMap = legacyRaw && typeof legacyRaw === 'object' ? Object.assign(Object.create(null), legacyRaw) : null
-  const pins = parsed.pins.map((pin) => {
-    if (!isValidPinId(pin.id))
-      return pin
-    const mark = loadConfirmationForPin(sig, pin.id, legacyMap)
-    return mark ? { ...pin, rescued: true, rescuedAt: mark.rescuedAt, rescuedBy: mark.rescuedBy } : pin
-  })
-
-  return { valid: true, session: { ...parsed, pins } }
+export function verifyKitzrettungToken(token: string, now = new Date()): { valid: true, session: KitzrettungSession } | { valid: false, reason: 'invalid' | 'expired' } {
+  const resolved = resolveStoredCapability<KitzrettungDetails>(NS_RESCUE_SESSIONS, token, now)
+  return resolved.valid ? { valid: true, session: withMarks(resolved.capability, now) } : resolved
 }
 
-export function confirmFawnRescued(
-  token: string,
-  pinId: string,
-  volunteerName: string,
-  options: { secret?: string, now?: Date } = {},
-): { ok: boolean, reason?: string, session?: KitzrettungSessionClaims } {
+/**
+ * Mark one find rescued. The first volunteer's mark stands: a second one
+ * for the same find is refused rather than overwriting it.
+ */
+export function confirmFawnRescued(token: string, pinId: string, volunteerName: string, now = new Date()): { ok: true, session: KitzrettungSession } | { ok: false, reason: 'invalid' | 'expired' | 'unknown_pin' | 'already_rescued' } {
   if (!isValidPinId(pinId))
-    return { ok: false, reason: 'Invalid pin ID.' }
-  const check = verifyKitzrettungToken(token, options)
-  if (!check.valid || !check.session)
+    return { ok: false, reason: 'unknown_pin' }
+  const check = verifyKitzrettungToken(token, now)
+  if (!check.valid)
     return { ok: false, reason: check.reason }
+  if (!check.session.pins.some(pin => pin.id === pinId))
+    return { ok: false, reason: 'unknown_pin' }
+  const ttl = Math.max(60, Math.ceil((Date.parse(check.session.expiresAt) - now.getTime()) / 1000))
+  const stored = opsKvSetIfAbsent(NS_RESCUE_MARKS, `${check.session.farmId}:${check.session.sessionId}:${pinId}`, {
+    rescuedAt: now.toISOString(),
+    rescuedBy: volunteerName.trim().slice(0, 80),
+  }, ttl, now.getTime())
+  if (!stored)
+    return { ok: false, reason: 'already_rescued' }
+  const refreshed = verifyKitzrettungToken(token, now)
+  return refreshed.valid ? { ok: true, session: refreshed.session } : { ok: false, reason: refreshed.reason }
+}
 
-  if (!check.session.pins.some(p => p.id === pinId))
-    return { ok: false, reason: 'Pin ID not found in this rescue session.' }
+export function listKitzrettungLinks(farmId: number, now = new Date()): KitzrettungSession[] {
+  return listStoredCapabilities<KitzrettungDetails>(NS_RESCUE_SESSIONS, farmId, now).map(item => withMarks(item, now))
+}
 
-  const sig = token.slice(token.indexOf('.') + 1)
-  const ttlSec = Math.max(300, check.session.expiresAt - Math.floor((options.now ?? new Date()).getTime() / 1000) + 3600)
-  // Store per-pin confirmation key atomically so concurrent volunteer confirmations never overwrite each other.
-  opsKvSet(NS_KITZRETTUNG, pinConfirmationKey(sig, pinId), {
-    rescuedAt: (options.now ?? new Date()).toISOString(),
-    rescuedBy: volunteerName.trim().slice(0, 80) || 'Field volunteer',
-  }, ttlSec)
-
-  const refreshed = verifyKitzrettungToken(token, options)
-  return { ok: true, session: refreshed.session }
+export function revokeKitzrettungLink(farmId: number, sessionId: string): boolean {
+  return revokeStoredCapability(NS_RESCUE_SESSIONS, farmId, sessionId)
 }

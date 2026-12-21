@@ -1,114 +1,87 @@
-import { Buffer } from 'node:buffer'
-import { createHmac, timingSafeEqual } from 'node:crypto'
-import { requireAppKeyMaterial } from './key-material'
-import { canonicalJson } from './privacy'
+import type { StoredCapability } from './capability-links'
+import { createStoredCapability, listStoredCapabilities, resolveStoredCapability, revokeStoredCapability } from './capability-links'
 
 /**
- * 1-Click First-Responder / Fire Brigade (`Feuerwehr`) & Emergency Vet Pass.
+ * First-responder pass: a link a farmer hands the fire brigade, an emergency
+ * vet or the police, showing the gate to use and what the farmer recorded
+ * about water, the chemical store and battery isolation.
  *
- * Generates a 4-hour HMAC-signed capability link that suppresses perimeter
- * alarms at the designated entrance gate and displays critical site safety
- * information: GPS gate coordinates, water hydrant / cistern location,
- * `ADR`/`GHS` chemical-store hazard placards, and LiFePO4 dock electrical
- * isolation switch location.
+ * It shows only what the farmer entered: a note left empty is shown as not
+ * recorded, never filled with an example. The pass is stored, so the farmer
+ * can end it early and erasing the holding removes it.
  */
 
-export interface EmergencyResponderPassClaims {
-  v: 1
-  scope: 'security:emergency_responder'
-  farmId: number
+export const NS_EMERGENCY_PASSES = 'security_emergency_passes'
+export const EMERGENCY_PASS_MIN_SECONDS = 15 * 60
+export const EMERGENCY_PASS_MAX_SECONDS = 12 * 3600
+export const EMERGENCY_PASS_DEFAULT_SECONDS = 4 * 3600
+
+export type EmergencyResponderKind = 'fire_brigade' | 'emergency_vet' | 'police'
+export const EMERGENCY_RESPONDER_KINDS: readonly EmergencyResponderKind[] = ['fire_brigade', 'emergency_vet', 'police']
+
+export interface EmergencyPassDetails {
   farmName: string
-  responderKind: 'fire_brigade' | 'emergency_vet' | 'police'
+  responderKind: EmergencyResponderKind
   gateLabel: string
   gateLat: number
   gateLon: number
-  waterSourceNote: string
-  chemicalHazardNote: string
-  dockBatteryIsolationNote: string
-  issuedAt: number
-  expiresAt: number
+  waterSourceNote: string | null
+  chemicalHazardNote: string | null
+  dockBatteryIsolationNote: string | null
 }
 
-function emergencySecret(): string {
-  return requireAppKeyMaterial('openfarming:emergency_pass:v1').toString('hex')
-}
-
-export function createEmergencyResponderPass(input: {
-  baseUrl: string
+export interface EmergencyPassInput {
   farmId: number
   farmName: string
-  responderKind: EmergencyResponderPassClaims['responderKind']
+  responderKind: EmergencyResponderKind
   gateLabel: string
   gateLat: number
   gateLon: number
-  waterSourceNote?: string
-  chemicalHazardNote?: string
-  dockBatteryIsolationNote?: string
+  waterSourceNote?: string | null
+  chemicalHazardNote?: string | null
+  dockBatteryIsolationNote?: string | null
   ttlSeconds?: number
   now?: Date
-  secret?: string
-}): { url: string, token: string, expiresAt: string, claims: EmergencyResponderPassClaims } {
-  const now = input.now ?? new Date()
-  const nowSec = Math.floor(now.getTime() / 1000)
-  const ttl = Math.max(900, Math.min(12 * 3600, Math.floor(input.ttlSeconds ?? 4 * 3600)))
-
-  const claims: EmergencyResponderPassClaims = {
-    v: 1,
-    scope: 'security:emergency_responder',
-    farmId: input.farmId,
-    farmName: input.farmName.slice(0, 140),
-    responderKind: input.responderKind,
-    gateLabel: input.gateLabel.slice(0, 120) || 'Main Yard Entrance',
-    gateLat: input.gateLat,
-    gateLon: input.gateLon,
-    waterSourceNote: (input.waterSourceNote || 'Underground fire cistern 40m east of main barn (100 m3, Storz A coupling).').slice(0, 280),
-    chemicalHazardNote: (input.chemicalHazardNote || 'Locked Pflanzenschutz store in North Shed Bay 2 (ADR Class 9 / GHS07/09).').slice(0, 280),
-    dockBatteryIsolationNote: (input.dockBatteryIsolationNote || 'Red rotary DC isolator on exterior south wall of Edge Dock #1 (LiFePO4 48V / 5.1 kWh).').slice(0, 280),
-    issuedAt: nowSec,
-    expiresAt: nowSec + ttl,
-  }
-
-  const encoded = Buffer.from(canonicalJson(claims), 'utf8').toString('base64url')
-  const sig = createHmac('sha256', input.secret ?? emergencySecret()).update(encoded, 'utf8').digest('base64url')
-  const token = `${encoded}.${sig}`
-  return {
-    url: `${input.baseUrl.replace(/\/$/, '')}/api/security/emergency-pass/${token}`,
-    token,
-    expiresAt: new Date(claims.expiresAt * 1000).toISOString(),
-    claims,
-  }
 }
 
-export function verifyEmergencyResponderPass(
-  token: string,
-  options: { secret?: string, now?: Date } = {},
-): { valid: boolean, reason?: string, claims?: EmergencyResponderPassClaims } {
-  const dot = token.indexOf('.')
-  if (!token || dot <= 0 || dot !== token.lastIndexOf('.'))
-    return { valid: false, reason: 'Invalid emergency pass token format.' }
+function note(value: string | null | undefined, max: number): string | null {
+  const text = String(value ?? '').trim().slice(0, max)
+  return text || null
+}
 
-  const encoded = token.slice(0, dot)
-  const sig = token.slice(dot + 1)
-  const expected = createHmac('sha256', options.secret ?? emergencySecret()).update(encoded, 'utf8').digest('base64url')
-  const a = Buffer.from(sig, 'utf8')
-  const b = Buffer.from(expected, 'utf8')
-  if (a.length !== b.length || !timingSafeEqual(a, b))
-    return { valid: false, reason: 'Emergency pass signature invalid.' }
-
-  let parsed: EmergencyResponderPassClaims
-  try {
-    parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as EmergencyResponderPassClaims
+/** Store a pass and answer its link. Refuses a pass with no gate to send people to. */
+export function createEmergencyResponderPass(baseUrl: string, input: EmergencyPassInput): { url: string, token: string, pass: StoredCapability<EmergencyPassDetails> } {
+  if (!EMERGENCY_RESPONDER_KINDS.includes(input.responderKind))
+    throw new RangeError('Unknown responder kind.')
+  if (!Number.isFinite(input.gateLat) || Math.abs(input.gateLat) > 90 || !Number.isFinite(input.gateLon) || Math.abs(input.gateLon) > 180 || (input.gateLat === 0 && input.gateLon === 0))
+    throw new RangeError('Gate coordinates are required.')
+  const gateLabel = String(input.gateLabel ?? '').trim().slice(0, 120)
+  if (!gateLabel)
+    throw new RangeError('A gate name is required.')
+  const ttl = Math.max(EMERGENCY_PASS_MIN_SECONDS, Math.min(EMERGENCY_PASS_MAX_SECONDS, Math.floor(input.ttlSeconds ?? EMERGENCY_PASS_DEFAULT_SECONDS)))
+  const details: EmergencyPassDetails = {
+    farmName: String(input.farmName ?? '').slice(0, 140),
+    responderKind: input.responderKind,
+    gateLabel,
+    gateLat: input.gateLat,
+    gateLon: input.gateLon,
+    waterSourceNote: note(input.waterSourceNote, 280),
+    chemicalHazardNote: note(input.chemicalHazardNote, 280),
+    dockBatteryIsolationNote: note(input.dockBatteryIsolationNote, 280),
   }
-  catch {
-    return { valid: false, reason: 'Corrupted emergency pass payload.' }
-  }
+  const { token, capability } = createStoredCapability(NS_EMERGENCY_PASSES, input.farmId, details, ttl, input.now)
+  return { url: `${baseUrl.replace(/\/$/, '')}/emergency/${token}`, token, pass: capability }
+}
 
-  if (parsed.v !== 1 || parsed.scope !== 'security:emergency_responder')
-    return { valid: false, reason: 'Unexpected emergency pass scope.' }
+export function verifyEmergencyResponderPass(token: string, now = new Date()): { valid: true, pass: StoredCapability<EmergencyPassDetails> } | { valid: false, reason: 'invalid' | 'expired' } {
+  const resolved = resolveStoredCapability<EmergencyPassDetails>(NS_EMERGENCY_PASSES, token, now)
+  return resolved.valid ? { valid: true, pass: resolved.capability } : resolved
+}
 
-  const nowSec = Math.floor((options.now ?? new Date()).getTime() / 1000)
-  if (nowSec > parsed.expiresAt)
-    return { valid: false, reason: 'Emergency responder pass has expired.' }
+export function listEmergencyResponderPasses(farmId: number, now = new Date()): StoredCapability<EmergencyPassDetails>[] {
+  return listStoredCapabilities<EmergencyPassDetails>(NS_EMERGENCY_PASSES, farmId, now)
+}
 
-  return { valid: true, claims: parsed }
+export function revokeEmergencyResponderPass(farmId: number, passId: string): boolean {
+  return revokeStoredCapability(NS_EMERGENCY_PASSES, farmId, passId)
 }

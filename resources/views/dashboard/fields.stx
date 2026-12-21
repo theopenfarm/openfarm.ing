@@ -22,6 +22,12 @@ const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.em
 const applications = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/applications.ts'))
 const choices = farm?.accessVia === 'owner' ? await applications.prescriptionChoices(farm.id).catch(() => null) : {}
 const parcels = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
+// Sharing finds with volunteers, and ending a shared link, is for roles that may change fields or finds.
+const canShareFinds = Boolean(farm) && (board.hasHoldingScopePermission(farm, 'fields:write') || board.hasHoldingScopePermission(farm, 'detections:write'))
+const kitz = await import(nodePath.join(process.cwd(), 'app/Support/wildlife/kitzrettung.ts'))
+const rescueLinks = farm && canShareFinds
+  ? kitz.listKitzrettungLinks(farm.id).map(link => ({ ...link, rescuedCount: link.pins.filter(pin => pin.rescued).length }))
+  : []
 const fields = parcels.map(field => ({ ...field, prescriptions: choices?.[field.id] ?? [] }))
 const totalFieldHa = fields.reduce((acc, f) => acc + Number(f.hectares ?? 0), 0) || 45
 const ctfSnap = ctfMod.evaluateCtfTramline({
@@ -76,9 +82,17 @@ const bannerOk = reqUrl.includes('ok=field_created')
         ? '{t:fieldsConsole.bannerHerdCreated}'
         : reqUrl.includes('ok=herd_updated')
           ? '{t:fieldsConsole.bannerHerdUpdated}'
-          : ''
+          : reqUrl.includes('ok=rescue_revoked')
+            ? '{t:fieldsConsole.bannerRescueRevoked}'
+            : ''
 
-const bannerErr = reqUrl.includes('e=geo')
+const bannerErr = reqUrl.includes('e=rescue_nofinds')
+  ? '{t:fieldsConsole.errRescueNoFinds}'
+  : reqUrl.includes('e=rescue_revoked')
+    ? '{t:fieldsConsole.errRescueRevoked}'
+    : reqUrl.includes('e=rescue')
+      ? '{t:fieldsConsole.errRescue}'
+      : reqUrl.includes('e=geo')
   ? '{t:fieldsConsole.errGeo}'
   : reqUrl.includes('e=invalid')
     ? '{t:fieldsConsole.errInvalid}'
@@ -193,6 +207,26 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
           </section>
         </div>
 
+        @if (rescueLinks.length > 0)
+          <section class="mt-4 p-4 console-panel" aria-labelledby="rescue-links-title">
+            <div class="console-panel-head">
+              <h2 id="rescue-links-title" class="console-panel-title">{t:fieldsConsole.rescueLinksTitle}</h2>
+              <span class="console-panel-meta">{{ rescueLinks.length }}</span>
+            </div>
+            <ul class="m-0 mt-2 p-0 list-none text-[0.84rem] divide-[var(--line-soft)] divide-y">
+              @foreach (rescueLinks as link)
+                <li class="flex flex-wrap gap-2 items-center justify-between py-2">
+                  <span>{{ link.fieldName }} · {{ strings.fillPlaceholders(copy.fieldsConsole.rescueLinkProgress, { rescued: link.rescuedCount, total: link.pins.length }) }} · {t:fieldsConsole.rescueLinkUntil} <span class="telemetry">{{ strings.formatDateTime(link.expiresAt) }}</span></span>
+                  <form method="POST" action="/api/wildlife/rescue-links/{{ link.sessionId }}/revoke">
+                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                    <button type="submit" class="console-chip console-chip-link">{t:fieldsConsole.rescueLinkEnd}</button>
+                  </form>
+                </li>
+              @endforeach
+            </ul>
+          </section>
+        @endif
+
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:fieldsConsole.activeParcels}</h2>
@@ -208,14 +242,16 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
                       <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ strings.formatFigure(field.hectares) }} ha · {t:enums.fieldStatus.{{ field.status }}}</p>
                     </div>
                     <div class="flex flex-wrap gap-2">
-                      <form method="POST" action="/api/wildlife/rescue-links">
-                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <input type="hidden" name="field_id" value="{{ field.id }}">
-                        <button type="submit" class="console-chip console-chip-link">
-                          <i class="mr-1 i-hugeicons-share-08" aria-hidden="true"></i>
-                          {t:fieldsConsole.rescueLink}
-                        </button>
-                      </form>
+                      @if (canShareFinds)
+                        <form method="POST" action="/api/wildlife/rescue-links">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="field_id" value="{{ field.id }}">
+                          <button type="submit" class="console-chip console-chip-link" title="{t:fieldsConsole.rescueLinkHint}">
+                            <i class="mr-1 i-hugeicons-share-08" aria-hidden="true"></i>
+                            {t:fieldsConsole.rescueLink}
+                          </button>
+                        </form>
+                      @endif
                       @foreach (field.prescriptions as prescription)
                         <a href="/api/prescriptions/{{ field.id }}/isoxml?format=xml&amp;map_id={{ prescription.id }}" data-stx-no-router download class="console-chip console-chip-link">
                           <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>

@@ -66,12 +66,16 @@ describe('API Contract, OpenAPI 3.1 Parity & Security Header Regression Checks',
     expect(corsConfig.origin).not.toContain('*')
   })
 
-  it('hardens /rescue/** capability URLs with no-store, Referrer-Policy: no-referrer, and noindex', () => {
-    const rescueHeaders = (serverConfig.headers as Record<string, Record<string, string>>)['/rescue/**']
-    expect(rescueHeaders).toBeDefined()
-    expect(rescueHeaders?.['Cache-Control']).toContain('no-store')
-    expect(rescueHeaders?.['Referrer-Policy']).toBe('no-referrer')
-    expect(rescueHeaders?.['X-Robots-Tag']).toContain('noindex')
-    expect(rescueHeaders?.['Cross-Origin-Resource-Policy']).toBe('same-origin')
+  it('hardens the capability pages (/rescue, /emergency) with no-store, Referrer-Policy: no-referrer, and noindex', () => {
+    for (const page of ['rescue', 'emergency']) {
+      for (const prefix of ['', '/de', '/nl']) {
+        const headers = (serverConfig.headers as Record<string, Record<string, string>>)[`${prefix}/${page}/**`]
+        expect(headers, `${prefix}/${page}/**`).toBeDefined()
+        expect(headers?.['Cache-Control']).toContain('no-store')
+        expect(headers?.['Referrer-Policy']).toBe('no-referrer')
+        expect(headers?.['X-Robots-Tag']).toContain('noindex')
+        expect(headers?.['Cross-Origin-Resource-Policy']).toBe('same-origin')
+      }
+    }
   })
 })

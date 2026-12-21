@@ -5,6 +5,7 @@ const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.t
 const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/incidents.ts'))
 const secMap = await import(nodePath.join(process.cwd(), 'app/Support/security/securitymap.ts'))
 const regWatch = await import(nodePath.join(process.cwd(), 'app/Support/security/regional-watch.ts'))
+const passMod = await import(nodePath.join(process.cwd(), 'app/Support/security/emergency-pass.ts'))
 const edgeEnroll = await import(nodePath.join(process.cwd(), 'app/Support/security/edge-enrollment.ts'))
 const auditFeed = await import(nodePath.join(process.cwd(), 'app/Support/security/holding-audit.ts'))
 const killSwitches = await import(nodePath.join(process.cwd(), 'app/Support/security/feature-killswitch.ts'))
@@ -34,6 +35,7 @@ const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id),
 // of this page's data is loaded for them.
 const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'security:read')
 const farm = roleBlocked ? null : accessibleFarm
+const canWriteSecurity = Boolean(farm) && board.hasHoldingScopePermission(farm, 'security:write')
 const overview = farm ? await sec.securityOverviewFor(farm.id) : null
 
 const openIncidents = overview
@@ -85,6 +87,7 @@ if (farm) {
 }
 // The watch covers the cells around the holding's own mapped fields; a
 // holding with none mapped has no neighbourhood to show yet.
+const emergencyPasses = farm && canWriteSecurity ? passMod.listEmergencyResponderPasses(farm.id) : []
 const regionalFeed = watchLocated
   ? regWatch.queryRegionalAdvisories(watchLat, watchLon)
   : { centerGeohash5: '', cellsQueried: [], advisories: [] }
@@ -139,8 +142,8 @@ const secOk = okParam === 'mode'
                 ? '{t:securityConsole.okPermit}'
                 : okParam === 'halt'
                   ? '{t:securityConsole.okHalt}'
-                  : okParam === 'emergency_pass'
-                    ? '{t:securityConsole.okEmergencyPass}'
+                  : okParam === 'emergency_pass_revoked'
+                    ? '{t:securityConsole.okEmergencyPassRevoked}'
                     : okParam === 'regional'
                       ? '{t:securityConsole.okRegional}'
                       : okParam === 'drill'
@@ -170,9 +173,11 @@ const secErr = errParam === 'mode'
                   ? '{t:securityConsole.errKillSwitch}'
                   : errParam === 'trigger'
                     ? '{t:securityConsole.errTrigger}'
-                    : errParam === 'coords'
-                      ? '{t:securityConsole.errCoords}'
-                      : ''
+                    : errParam === 'emergency_pass'
+                      ? '{t:securityConsole.errEmergencyPass}'
+                      : errParam === 'emergency_pass_revoked'
+                        ? '{t:securityConsole.errEmergencyPassRevoked}'
+                        : ''
 
 const privacyMaskCount = overview ? Number(overview.zone.privacyMaskCount) : 0
 const privacyMasksText = strings.countText(privacyMaskCount, copy.securityConsole.privacyMasksOne, copy.securityConsole.privacyMasksOther)
@@ -349,14 +354,12 @@ onMount(() => {
 
           <div class="flex flex-wrap gap-2 items-center">
             <span role="status" aria-live="polite" class="console-chip">{{ liveStreamStatus() }}</span>
-            <form method="POST" action="/api/security/emergency-pass" class="inline">
-              <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <input type="hidden" name="responder_kind" value="fire_brigade">
-              <button type="submit" class="console-chip console-chip-link">
+            @if (canWriteSecurity)
+              <a href="#emergency-pass" class="console-chip console-chip-link">
                 <i class="mr-1 i-hugeicons-fire" aria-hidden="true"></i>
                 {t:securityConsole.emergencyPassButton}
-              </button>
-            </form>
+              </a>
+            @endif
             <form method="POST" action="/api/emergency/halt" class="flex gap-2 items-center" data-confirm="{t:securityConsole.confirmEmergencyHalt}">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <input type="hidden" name="reason" value="Farmer issued Fleet Emergency Halt from Security Console.">
@@ -725,6 +728,74 @@ onMount(() => {
             </p>
           @endif
         </section>
+
+        @if (canWriteSecurity)
+        <section id="emergency-pass" class="mt-4 p-4 console-panel" aria-labelledby="emergency-pass-title">
+          <div class="console-panel-head">
+            <h2 id="emergency-pass-title" class="console-panel-title">{t:securityConsole.emergencyPassTitle}</h2>
+            <span class="console-panel-meta">{{ emergencyPasses.length }}</span>
+          </div>
+          <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">{t:securityConsole.emergencyPassIntro}</p>
+          <form method="POST" action="/api/security/emergency-pass" class="grid gap-3 items-end sm:grid-cols-2 lg:grid-cols-4 mt-3">
+            <input type="hidden" name="farm_id" value="{{ farm.id }}">
+            <label class="grid gap-1 text-[0.8rem]">
+              <span>{t:securityConsole.emergencyPassFor}</span>
+              <select name="responder_kind" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <option value="fire_brigade">{t:enums.responderKind.fire_brigade}</option>
+                <option value="emergency_vet">{t:enums.responderKind.emergency_vet}</option>
+                <option value="police">{t:enums.responderKind.police}</option>
+              </select>
+            </label>
+            <label class="grid gap-1 text-[0.8rem]">
+              <span>{t:securityConsole.emergencyPassGate}</span>
+              <input type="text" name="gate_label" required maxlength="120" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+            </label>
+            <label class="grid gap-1 text-[0.8rem]">
+              <span>{t:securityConsole.emergencyPassGateLat}</span>
+              <input type="text" name="gate_lat" required inputmode="decimal" pattern="-?[0-9]{1,2}([.,][0-9]+)?" placeholder="52.12345" class="px-3 py-2 font-mono bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+            </label>
+            <label class="grid gap-1 text-[0.8rem]">
+              <span>{t:securityConsole.emergencyPassGateLon}</span>
+              <input type="text" name="gate_lon" required inputmode="decimal" pattern="-?[0-9]{1,3}([.,][0-9]+)?" placeholder="5.12345" class="px-3 py-2 font-mono bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+            </label>
+            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+              <span>{t:securityConsole.emergencyPassWater}</span>
+              <input type="text" name="water_source_note" maxlength="280" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+            </label>
+            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+              <span>{t:securityConsole.emergencyPassChemical}</span>
+              <input type="text" name="chemical_hazard_note" maxlength="280" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+            </label>
+            <label class="grid gap-1 sm:col-span-2 text-[0.8rem]">
+              <span>{t:securityConsole.emergencyPassBattery}</span>
+              <input type="text" name="dock_isolation_note" maxlength="280" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+            </label>
+            <label class="grid gap-1 text-[0.8rem]">
+              <span>{t:securityConsole.emergencyPassHours}</span>
+              <select name="valid_hours" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <option value="1">1 h</option>
+                <option value="4" selected>4 h</option>
+                <option value="8">8 h</option>
+                <option value="12">12 h</option>
+              </select>
+            </label>
+            <button type="submit" class="btn btn-primary">{t:securityConsole.emergencyPassIssue}</button>
+          </form>
+          @if (emergencyPasses.length > 0)
+            <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
+              @foreach (emergencyPasses as activePass)
+                <li class="flex flex-wrap gap-2 items-center justify-between py-2">
+                  <span>{t:enums.responderKind.{{ activePass.payload.responderKind }}} · {{ activePass.payload.gateLabel }} · {t:securityConsole.emergencyPassUntil} <span class="telemetry">{{ strings.formatDateTime(activePass.expiresAt) }}</span></span>
+                  <form method="POST" action="/api/security/emergency-pass/{{ activePass.id }}/revoke">
+                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                    <button type="submit" class="console-chip console-chip-link">{t:securityConsole.emergencyPassEnd}</button>
+                  </form>
+                </li>
+              @endforeach
+            </ul>
+          @endif
+        </section>
+        @endif
 
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">

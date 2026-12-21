@@ -15,7 +15,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **286 documented HTTP operations across 270 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **288 documented HTTP operations across 272 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -145,7 +145,8 @@ weak SHA-256 `ETag` headers and return `304 Not Modified` on matching
 | `POST /api/compliance/prescription-evidence` | Approve a surveyed revision or confirm actual application evidence using a signed-in owner session |
 | `GET /api/prescriptions/{fieldId}/isoxml?map_id={mapId}` | Export safety-clamped, Ed25519-signed ISO 11783-10 (`TASKDATA.XML`) and GeoJSON prescription (`fieldId=demo` serves the sample field; `?format=xml` downloads XML directly) |
 | `GET /api/sustainability` | Holding herbicide/nitrogen/CO2e savings and `Düngeverordnung` / EU GAP ledger (`?format=csv` downloads CSV) |
-| `POST /api/wildlife/rescue-links` | Create an expiring HMAC-signed volunteer Kitzrettung rescue link (`/rescue/{token}`) |
+| `POST /api/wildlife/rescue-links` | Share a field's wildlife finds from the last 48 hours (or the `pins` sent) as an expiring Kitzrettung rescue link (`/rescue/{token}`, at most 24 hours). Refused when there is no find with a position |
+| `POST /api/wildlife/rescue-links/{sessionId}/revoke` | End a rescue link before it expires |
 | `GET /api/wildlife/rescue/{token}`, `POST .../confirm` | Read thermal fawn coordinates (`?format=gpx` or `?format=kml` for handheld GPS/QGIS downloads) and record volunteer rescue confirmations without full farm account access |
 | `GET /api/fleet/summary` | Holding fleet airworthiness, battery cycle health, recurring weed/disease hotspots, and contractor billing CSV (`?format=csv`) |
 | `POST /api/fleet/conflicts`, `POST /api/fleet/dock-energy` | Asset double-booking conflict detector and 48-hour off-grid solar/LiFePO4 dock autonomy forecaster |
@@ -153,7 +154,8 @@ weak SHA-256 `ETag` headers and return `304 Not Modified` on matching
 | `GET/POST /api/fleet/blackbox` | Post-flight `EASA AMC1 UAS.SPEC.050` telemetry anomaly analyzer and SHA-256 logbook |
 | `GET/POST /api/security/regional-advisory` | Regional watch and biosecurity advisories in ~5 km Geohash cells, 7 days; posted near the holding's own mapped fields, at most 3 per holding per cell |
 | `GET /api/compliance/spray-journal`, `/signed-bundle` | Statutory 3-year `PflSchG §11` Spray Journal and Ed25519-signed multi-artifact regulator & insurer audit bundle |
-| `POST /api/security/uspace-check`, `/emergency-pass`, `GET /emergency-pass/{token}` | EUROCAE ED-269 U-Space airspace zone check and 4-hour signed `Feuerwehr` / first-responder hazard pass |
+| `POST /api/security/uspace-check` | EUROCAE ED-269 U-Space airspace zone check |
+| `POST /api/security/emergency-pass`, `POST /emergency-pass/{passId}/revoke`, `GET /emergency-pass/{token}` | First-responder pass (`/emergency/{token}`, 15 minutes to 12 hours) showing the gate and the notes the farmer recorded; a note left empty shows as not recorded. Revocable, and removed when the holding is erased |
 | `GET /api/security/predator-dossier/{incidentId}` | Signed `Wolfsriss` predator-loss state compensation dossier with fence voltage and hash-chain proof |
 | `GET /api/compliance/export` | Export unified Annual Regulator & Insurer Compliance Archive with SHA-256 hash and 0-100 Insurer Risk Certificate |
 | `GET /api/health/live`, `/ready`, `/metrics` | Fast liveness probe, SQLite/WAL readiness probe (`200`/`503`), and sanitized OpenMetrics telemetry |

@@ -2338,10 +2338,12 @@
     "markRescued": "Markeer als gered",
     "unavailableHeading": "Reddingslink niet beschikbaar",
     "unavailableFallback": "Deze tijdelijke vrijwilligerslink is niet meer actief. Vraag het bedrijf om een nieuwe link vóór het maaien.",
-    "reasonExpired": "Deze reddingslink is verlopen na het maaivenster. Vraag het bedrijf om een nieuwe link.",
+    "reasonExpired": "Deze reddingslink is verlopen of door het bedrijf beëindigd. Vraag het bedrijf om een nieuwe.",
     "reasonInvalid": "Deze reddingslink kon niet worden geverifieerd. Controleer de volledige URL of vraag het bedrijf om een nieuwe link.",
-    "thermalPinsOne": "{count} warmtebeeld-pin",
-    "thermalPinsOther": "{count} warmtebeeld-pins"
+    "findsOne": "{count} vondst",
+    "findsOther": "{count} vondsten",
+    "linkEnds": "Deze link werkt tot",
+    "errAlready": "Deze vondst is al als gered gemarkeerd."
   },
   "twoFactorSetup": {
     "breadcrumb": "Tweestapsverificatie",
@@ -2400,7 +2402,6 @@
     "okPassRevoked": "Toegangspas ingetrokken.",
     "okPermit": "Instellingen voor SORA-nachtvluchten, AVG-bebording, DPIA en meldkamer opgeslagen.",
     "okHalt": "Noodstop van de vloot uitgevoerd. Actieve toestellen, rovers en kuddeverplaatsingen zijn gestopt.",
-    "okEmergencyPass": "Noodpas van 4 uur voor brandweer en hulpdiensten uitgegeven, met onderdrukte poortalarmen en informatie over gevaren.",
     "okRegional": "Privacyvriendelijke regionale melding gepubliceerd in de buurtwacht binnen de 5 km-geohash.",
     "okDrill": "Stille cyberfysieke paraatheidsoefening voltooid voor UPS, uitwijkverbindingen, afrasteringsbasislijn, maskers, SORA-vergunning en TPM/OTA.",
     "okDrillScore": "Stille cyberfysieke paraatheidsoefening voltooid (score {score}/100) voor UPS, uitwijkverbindingen, afrasteringsbasislijn, maskers, SORA-vergunning en TPM/OTA.",
@@ -2415,7 +2416,6 @@
     "errHalt": "De noodstop kon niet worden voltooid.",
     "errKillSwitch": "De noodschakelaar van de functie kon niet worden bijgewerkt.",
     "errTrigger": "De sensormelding kon niet worden verwerkt. Controleer de bedrijfskoppeling en de signaalgegevens.",
-    "errCoords": "Noodpas niet uitgegeven. De poortcoördinaten moeten een breedtegraad van -90 tot 90 en een lengtegraad van -180 tot 180 hebben.",
     "privacyMasksOne": "{count} privacymasker",
     "privacyMasksOther": "{count} privacymaskers",
     "legalHoldsOne": "{count} vastgezet",
@@ -2438,7 +2438,7 @@
     "opsNetworkError": "Netwerkfout bij het uitvoeren van de beveiligingshandeling.",
     "clipboardUnavailable": "Geen toegang tot het klembord. Kopieer het token handmatig uit het vak hierboven.",
     "copyFailed": "Automatisch kopiëren is mislukt. Selecteer en kopieer het token handmatig.",
-    "emergencyPassButton": "Brandweerpas 4 uur",
+    "emergencyPassButton": "Pas voor hulpdiensten",
     "emergencyHaltButton": "Noodstop van de vloot",
     "cardActiveMode": "Actieve modus",
     "standoffLabel": "Afstand",
@@ -2574,7 +2574,23 @@
     "regionalNeedsField": "Teken ten minste één perceel in om meldingen voor uw omgeving te zien en te delen.",
     "errRegionalPlace": "Meldingen kunnen alleen binnen 10 km van een ingetekend perceel van dit bedrijf worden geplaatst.",
     "ksActiveDeterrence": "Actieve afschrikking langs de erfgrens (gepauzeerd: alleen observeren en melden)",
-    "ksAutomatedFlightDispatch": "Automatisch ingeplande inzetvluchten"
+    "ksAutomatedFlightDispatch": "Automatisch ingeplande inzetvluchten",
+    "emergencyPassTitle": "Pas voor hulpdiensten",
+    "emergencyPassIntro": "Een link voor de brandweer, een spoeddierenarts of de politie die zonder account laat zien welk hek te gebruiken en uw aantekeningen. Hij toont alleen wat u hier invult, en u kunt hem altijd beëindigen.",
+    "emergencyPassFor": "Pas voor",
+    "emergencyPassGate": "Toegangshek",
+    "emergencyPassGateLat": "Breedtegraad van het hek",
+    "emergencyPassGateLon": "Lengtegraad van het hek",
+    "emergencyPassWater": "Bluswater (optioneel)",
+    "emergencyPassChemical": "Opslag van gewasbescherming en chemicaliën (optioneel)",
+    "emergencyPassBattery": "Scheidingsschakelaar van de accu's (optioneel)",
+    "emergencyPassHours": "Geldig voor",
+    "emergencyPassIssue": "Pas aanmaken",
+    "emergencyPassUntil": "tot",
+    "emergencyPassEnd": "Pas beëindigen",
+    "okEmergencyPassRevoked": "De pas is beëindigd. De link opent niet meer.",
+    "errEmergencyPass": "De pas kon niet worden aangemaakt. Noem het hek en geef de breedte- en lengtegraad op, bijvoorbeeld 52.12345 en 5.12345.",
+    "errEmergencyPassRevoked": "Die pas was al beëindigd."
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",
@@ -2845,7 +2861,16 @@
     "pruningOpen": "Wintersnoei toegestaan",
     "pruningBan": "Snoeiverbod volgens BNatSchG §39 actief",
     "hedgeShareEligible": "Ecologisch aandeel: {percent}% (GLB-ÖR 1a: komt in aanmerking)",
-    "hedgeShareReview": "Ecologisch aandeel: {percent}% (GLB-ÖR 1a: controleren)"
+    "hedgeShareReview": "Ecologisch aandeel: {percent}% (GLB-ÖR 1a: controleren)",
+    "rescueLinkHint": "Deelt de wildvondsten van dit perceel uit de laatste 48 uur",
+    "rescueLinksTitle": "Gedeelde reddingslinks",
+    "rescueLinkProgress": "{rescued} van {total} gered",
+    "rescueLinkUntil": "tot",
+    "rescueLinkEnd": "Link beëindigen",
+    "bannerRescueRevoked": "De reddingslink is beëindigd. Hij opent niet meer.",
+    "errRescueNoFinds": "Dit perceel heeft geen wildvondsten met positie uit de laatste 48 uur, dus er is niets te delen. Vlieg eerst een warmtebeeldzoektocht.",
+    "errRescue": "De reddingslink kon niet worden aangemaakt.",
+    "errRescueRevoked": "Die reddingslink was al beëindigd."
   },
   "sustainabilityConsole": {
     "bannerLotRecorded": "Traceerbaarheidsgebeurtenis voor de oogst- of silopartij vastgelegd in de SHA-256-keten.",
@@ -3317,6 +3342,11 @@
     "herdAbortReason": {
       "stopped_manually": "Handmatig gestopt.",
       "animals_missing": "Er ontbreken dieren. De locatie van de kudde moet worden afgestemd."
+    },
+    "responderKind": {
+      "fire_brigade": "Brandweer",
+      "emergency_vet": "Spoeddierenarts",
+      "police": "Politie"
     }
   },
   "diagrams": {
@@ -3442,5 +3472,20 @@
     "complaintAuthority": "Voor ons bevoegd is",
     "complaintAnywhere": "U kunt zich wenden tot de autoriteit in het EU-land waar u woont of werkt, of waar de vermoedelijke inbreuk plaatsvond (art. 77 AVG).",
     "complaintList": "Het Europees Comité voor gegevensbescherming somt ze allemaal op"
+  },
+  "emergencyPage": {
+    "title": "Pas voor hulpdiensten",
+    "metaDesc": "Toegang en aantekeningen die een bedrijf met hulpdiensten heeft gedeeld.",
+    "lede": "Het bedrijf heeft dit voor uw inzet gedeeld. Alles hieronder is door het bedrijf ingevuld.",
+    "validUntil": "Geldig tot",
+    "gateHeading": "Toegangshek",
+    "openMap": "Openen in kaart",
+    "waterLabel": "Bluswater",
+    "chemicalLabel": "Opslag van gewasbescherming en chemicaliën",
+    "batteryLabel": "Scheidingsschakelaar van de accu's",
+    "notRecorded": "Niet door het bedrijf opgegeven.",
+    "unavailableHeading": "Deze pas is niet beschikbaar",
+    "reasonExpired": "Deze pas is verlopen of door het bedrijf beëindigd. Vraag het bedrijf om een nieuwe.",
+    "reasonInvalid": "Deze link is geen geldige pas. Controleer of het hele adres is gekopieerd."
   }
 }

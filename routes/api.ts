@@ -235,7 +235,7 @@ import CompliancePackExportAction from '../app/Actions/Security/CompliancePackEx
 import CyberPhysicalPreflightAction from '../app/Actions/Security/CyberPhysicalPreflightAction'
 import EmergencyHaltAction from '../app/Actions/Security/EmergencyHaltAction'
 import HealthMetricsAction from '../app/Actions/Security/HealthMetricsAction'
-import { KitzrettungConfirmAction, KitzrettungCreateLinkAction, KitzrettungShowAction } from '../app/Actions/Security/KitzrettungRescueAction'
+import { KitzrettungConfirmAction, KitzrettungCreateLinkAction, KitzrettungRevokeLinkAction, KitzrettungShowAction } from '../app/Actions/Security/KitzrettungRescueAction'
 import PredatorDossierAction from '../app/Actions/Security/PredatorDossierAction'
 import PrescriptionIsoxmlAction from '../app/Actions/Security/PrescriptionIsoxmlAction'
 import PrescriptionVerifyAction from '../app/Actions/Security/PrescriptionVerifyAction'
@@ -254,6 +254,7 @@ import SecurityTriggerIngestAction from '../app/Actions/Security/SecurityTrigger
 import SustainabilityOverviewAction from '../app/Actions/Security/SustainabilityOverviewAction'
 import {
   EmergencyPassCreateAction,
+  EmergencyPassRevokeAction,
   EmergencyPassShowAction,
   HerdingWelfareReportAction,
   PortfolioSummaryAction,
@@ -439,6 +440,7 @@ route.get('/compliance/signed-bundle', SignedAuditBundleAction).rateLimit(30, 'm
 route.get('/portfolio/summary', PortfolioSummaryAction).rateLimit(60, 'minute')
 route.post('/security/uspace-check', UspaceCheckAction).skipCsrf()
 route.post('/security/emergency-pass', EmergencyPassCreateAction).skipCsrf()
+route.post('/security/emergency-pass/{passId}/revoke', EmergencyPassRevokeAction).skipCsrf()
 route.get('/security/emergency-pass/{token}', EmergencyPassShowAction).rateLimit(120, 'minute')
 route.get('/security/regional-advisory', RegionalAdvisoryListAction).rateLimit(60, 'minute')
 route.post('/security/regional-advisory', RegionalAdvisoryCreateAction).skipCsrf()
@@ -484,6 +486,7 @@ route.get('/security/island-snapshot', SecurityIslandSnapshotAction).rateLimit(6
 route.get('/prescriptions/{fieldId}/isoxml', PrescriptionIsoxmlAction).rateLimit(60, 'minute')
 route.get('/sustainability', SustainabilityOverviewAction).rateLimit(60, 'minute')
 route.post('/wildlife/rescue-links', KitzrettungCreateLinkAction).skipCsrf()
+route.post('/wildlife/rescue-links/{sessionId}/revoke', KitzrettungRevokeLinkAction).skipCsrf()
 route.get('/wildlife/rescue/{token}', KitzrettungShowAction).rateLimit(120, 'minute')
 route.post('/wildlife/rescue/{token}/confirm', KitzrettungConfirmAction).skipCsrf()
 route.get('/compliance/export', CompliancePackExportAction).rateLimit(30, 'minute')

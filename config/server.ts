@@ -202,6 +202,24 @@ export default {
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
+    '/emergency/**': {
+      'Cache-Control': 'private, no-store, max-age=0',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    },
+    '/de/emergency/**': {
+      'Cache-Control': 'private, no-store, max-age=0',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    },
+    '/nl/emergency/**': {
+      'Cache-Control': 'private, no-store, max-age=0',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+    },
     '/site.css': {
       'Cache-Control': 'public, max-age=31536000, immutable',
     },

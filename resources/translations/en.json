@@ -2338,10 +2338,12 @@
     "markRescued": "Mark rescued",
     "unavailableHeading": "Kitzrettung rescue link unavailable",
     "unavailableFallback": "This expiring volunteer link is no longer active. Ask the farm operator for a fresh link before mowing.",
-    "reasonExpired": "This rescue link has expired after the mowing window. Ask the farm operator for a fresh link.",
+    "reasonExpired": "This rescue link has expired or the farm ended it. Ask the farm for a new one.",
     "reasonInvalid": "This rescue link could not be verified. Check the full URL or ask the farm operator for a fresh link.",
-    "thermalPinsOne": "{count} thermal pin",
-    "thermalPinsOther": "{count} thermal pins"
+    "findsOne": "{count} find",
+    "findsOther": "{count} finds",
+    "linkEnds": "This link works until",
+    "errAlready": "Someone has already marked this find rescued."
   },
   "twoFactorSetup": {
     "breadcrumb": "Two-factor authentication",
@@ -2400,7 +2402,6 @@
     "okPassRevoked": "Authorized pass revoked.",
     "okPermit": "SORA night aviation, GDPR signage, DPIA, and control-room settings saved.",
     "okHalt": "Emergency Fleet Halt issued. Active aircraft, rovers, and moves have been halted.",
-    "okEmergencyPass": "4-hour Feuerwehr / First-Responder emergency pass issued with gate suppression and hazard briefing.",
     "okRegional": "Privacy-preserving regional advisory published to the 5 km geohash watch.",
     "okDrill": "Silent cyber-physical readiness drill completed across UPS, failover links, fence baseline, masks, SORA permit, and TPM/OTA.",
     "okDrillScore": "Silent cyber-physical readiness drill completed (score {score}/100) across UPS, failover links, fence baseline, masks, SORA permit, and TPM/OTA.",
@@ -2415,7 +2416,6 @@
     "errHalt": "Emergency halt could not be completed.",
     "errKillSwitch": "Could not update the feature kill-switch.",
     "errTrigger": "Could not ingest sensor trigger. Verify holding scope and signal payload.",
-    "errCoords": "Emergency pass not issued. The gate coordinates must be a latitude from -90 to 90 and a longitude from -180 to 180.",
     "privacyMasksOne": "{count} privacy mask",
     "privacyMasksOther": "{count} privacy masks",
     "legalHoldsOne": "{count} hold",
@@ -2438,7 +2438,7 @@
     "opsNetworkError": "Network error running security operation.",
     "clipboardUnavailable": "Clipboard access is unavailable. Copy the token manually from the box above.",
     "copyFailed": "Could not copy automatically. Select and copy the token manually.",
-    "emergencyPassButton": "4h Feuerwehr pass",
+    "emergencyPassButton": "First-responder pass",
     "emergencyHaltButton": "Emergency fleet halt",
     "cardActiveMode": "Active mode",
     "standoffLabel": "Standoff",
@@ -2574,7 +2574,23 @@
     "regionalNeedsField": "Map at least one field to see and share advisories for your area.",
     "errRegionalPlace": "Advisories can only be placed within 10 km of one of this holding's mapped fields.",
     "ksActiveDeterrence": "Active perimeter deterrence (paused: observe and alert only)",
-    "ksAutomatedFlightDispatch": "Automatically scheduled capability flights"
+    "ksAutomatedFlightDispatch": "Automatically scheduled capability flights",
+    "emergencyPassTitle": "First-responder pass",
+    "emergencyPassIntro": "A link for the fire brigade, an emergency vet or the police that shows the gate to use and your notes, without an account. It shows only what you enter here, and you can end it at any time.",
+    "emergencyPassFor": "Pass for",
+    "emergencyPassGate": "Gate to use",
+    "emergencyPassGateLat": "Gate latitude",
+    "emergencyPassGateLon": "Gate longitude",
+    "emergencyPassWater": "Water for firefighting (optional)",
+    "emergencyPassChemical": "Chemical store (optional)",
+    "emergencyPassBattery": "Battery isolation switch (optional)",
+    "emergencyPassHours": "Valid for",
+    "emergencyPassIssue": "Create pass",
+    "emergencyPassUntil": "until",
+    "emergencyPassEnd": "End pass",
+    "okEmergencyPassRevoked": "The pass has ended. Its link no longer opens.",
+    "errEmergencyPass": "Could not create the pass. Name the gate and give its latitude and longitude, for example 52.12345 and 5.12345.",
+    "errEmergencyPassRevoked": "That pass had already ended."
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",
@@ -2845,7 +2861,16 @@
     "pruningOpen": "Winter pruning open",
     "pruningBan": "BNatSchG §39 ban active",
     "hedgeShareEligible": "Ecological share: {percent}% (CAP OZ 1a eligible)",
-    "hedgeShareReview": "Ecological share: {percent}% (CAP OZ 1a review)"
+    "hedgeShareReview": "Ecological share: {percent}% (CAP OZ 1a review)",
+    "rescueLinkHint": "Shares this field's wildlife finds from the last 48 hours",
+    "rescueLinksTitle": "Shared rescue links",
+    "rescueLinkProgress": "{rescued} of {total} rescued",
+    "rescueLinkUntil": "until",
+    "rescueLinkEnd": "End link",
+    "bannerRescueRevoked": "The rescue link has ended. It no longer opens.",
+    "errRescueNoFinds": "This field has no wildlife finds with a position from the last 48 hours, so there is nothing to share. Fly a thermal search first.",
+    "errRescue": "Could not create the rescue link.",
+    "errRescueRevoked": "That rescue link had already ended."
   },
   "sustainabilityConsole": {
     "bannerLotRecorded": "Harvest / silo traceability lot event sealed to the SHA-256 chain.",
@@ -3317,6 +3342,11 @@
     "herdAbortReason": {
       "stopped_manually": "Stopped by hand.",
       "animals_missing": "Animals missing. The herd's location needs reconciling."
+    },
+    "responderKind": {
+      "fire_brigade": "Fire brigade",
+      "emergency_vet": "Emergency vet",
+      "police": "Police"
     }
   },
   "diagrams": {
@@ -3442,5 +3472,20 @@
     "complaintAuthority": "The authority responsible for us is",
     "complaintAnywhere": "You can turn to the authority in the EU country where you live or work, or where you believe the infringement took place (Art. 77 GDPR).",
     "complaintList": "The European Data Protection Board lists them all"
+  },
+  "emergencyPage": {
+    "title": "First-responder pass",
+    "metaDesc": "Gate and site notes a farm shared with first responders.",
+    "lede": "The farm shared this for your call-out. Everything below was entered by the farm.",
+    "validUntil": "Valid until",
+    "gateHeading": "Gate to use",
+    "openMap": "Open in map",
+    "waterLabel": "Water for firefighting",
+    "chemicalLabel": "Chemical store",
+    "batteryLabel": "Battery isolation switch",
+    "notRecorded": "Not recorded by the farm.",
+    "unavailableHeading": "This pass is not available",
+    "reasonExpired": "This pass has expired or the farm ended it. Ask the farm for a new one.",
+    "reasonInvalid": "This link is not a valid pass. Check that the whole address was copied."
   }
 }

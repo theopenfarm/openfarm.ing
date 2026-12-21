@@ -2338,10 +2338,12 @@
     "markRescued": "Als gerettet markieren",
     "unavailableHeading": "Kitzrettungs-Link nicht mehr verfügbar",
     "unavailableFallback": "Dieser zeitlich begrenzte Helfer-Link ist abgelaufen. Bitten Sie den Betrieb vor dem Mähen um einen neuen Link.",
-    "reasonExpired": "Dieser Rettungslink ist nach dem Mahd-Zeitfenster abgelaufen. Bitten Sie den Betrieb um einen neuen Link.",
+    "reasonExpired": "Dieser Rettungslink ist abgelaufen oder wurde vom Betrieb beendet. Bitten Sie den Betrieb um einen neuen.",
     "reasonInvalid": "Dieser Rettungslink konnte nicht verifiziert werden. Prüfen Sie die vollständige URL oder bitten Sie den Betrieb um einen neuen Link.",
-    "thermalPinsOne": "{count} Wärmebild-Markierung",
-    "thermalPinsOther": "{count} Wärmebild-Markierungen"
+    "findsOne": "{count} Fund",
+    "findsOther": "{count} Funde",
+    "linkEnds": "Dieser Link gilt bis",
+    "errAlready": "Dieser Fund wurde bereits als gerettet markiert."
   },
   "twoFactorSetup": {
     "breadcrumb": "Zwei-Faktor-Authentifizierung",
@@ -2400,7 +2402,6 @@
     "okPassRevoked": "Zugangspass widerrufen.",
     "okPermit": "Einstellungen für SORA-Nachtflug, DSGVO-Beschilderung, DSFA und Leitstelle gespeichert.",
     "okHalt": "Not-Halt der Flotte ausgelöst. Aktive Fluggeräte, Rover und Herdenbewegungen wurden gestoppt.",
-    "okEmergencyPass": "4-Stunden-Notfallpass für Feuerwehr und Rettungskräfte ausgestellt, mit unterdrückten Toralarmen und Gefahrenhinweisen.",
     "okRegional": "Datenschutzfreundlicher regionaler Hinweis an die Nachbarschaftswache im 5-km-Geohash veröffentlicht.",
     "okDrill": "Stille cyber-physische Bereitschaftsübung abgeschlossen: USV, Ausweichverbindungen, Zaun-Referenzwerte, Masken, SORA-Genehmigung und TPM/OTA geprüft.",
     "okDrillScore": "Stille cyber-physische Bereitschaftsübung abgeschlossen (Ergebnis {score}/100): USV, Ausweichverbindungen, Zaun-Referenzwerte, Masken, SORA-Genehmigung und TPM/OTA geprüft.",
@@ -2415,7 +2416,6 @@
     "errHalt": "Der Not-Halt konnte nicht abgeschlossen werden.",
     "errKillSwitch": "Der Not-Aus der Funktion konnte nicht aktualisiert werden.",
     "errTrigger": "Die Sensorauslösung konnte nicht übernommen werden. Prüfen Sie die Betriebszuordnung und die Signaldaten.",
-    "errCoords": "Notfallpass nicht ausgestellt. Die Torkoordinaten brauchen eine Breite von -90 bis 90 und eine Länge von -180 bis 180.",
     "privacyMasksOne": "{count} Datenschutzmaske",
     "privacyMasksOther": "{count} Datenschutzmasken",
     "legalHoldsOne": "{count} gesperrt",
@@ -2438,7 +2438,7 @@
     "opsNetworkError": "Netzwerkfehler bei der Sicherheitsoperation.",
     "clipboardUnavailable": "Kein Zugriff auf die Zwischenablage. Kopieren Sie das Token manuell aus dem Feld oben.",
     "copyFailed": "Automatisches Kopieren nicht möglich. Markieren und kopieren Sie das Token manuell.",
-    "emergencyPassButton": "4-h-Feuerwehrpass",
+    "emergencyPassButton": "Pass für Einsatzkräfte",
     "emergencyHaltButton": "Not-Halt der Flotte",
     "cardActiveMode": "Aktiver Modus",
     "standoffLabel": "Abstand",
@@ -2574,7 +2574,23 @@
     "regionalNeedsField": "Kartieren Sie mindestens einen Schlag, um Hinweise für Ihre Gegend zu sehen und zu teilen.",
     "errRegionalPlace": "Hinweise lassen sich nur im Umkreis von 10 km um einen kartierten Schlag dieses Betriebs setzen.",
     "ksActiveDeterrence": "Aktive Abschreckung an der Grundstücksgrenze (pausiert: nur beobachten und melden)",
-    "ksAutomatedFlightDispatch": "Automatisch geplante Einsatzflüge"
+    "ksAutomatedFlightDispatch": "Automatisch geplante Einsatzflüge",
+    "emergencyPassTitle": "Pass für Einsatzkräfte",
+    "emergencyPassIntro": "Ein Link für Feuerwehr, Notfalltierarzt oder Polizei, der ohne Konto zeigt, welches Tor zu nutzen ist, und Ihre Hinweise. Er zeigt nur, was Sie hier eintragen, und Sie können ihn jederzeit beenden.",
+    "emergencyPassFor": "Pass für",
+    "emergencyPassGate": "Zufahrt",
+    "emergencyPassGateLat": "Breitengrad der Zufahrt",
+    "emergencyPassGateLon": "Längengrad der Zufahrt",
+    "emergencyPassWater": "Löschwasser (optional)",
+    "emergencyPassChemical": "Pflanzenschutz- und Chemikalienlager (optional)",
+    "emergencyPassBattery": "Trennschalter der Batterien (optional)",
+    "emergencyPassHours": "Gültig für",
+    "emergencyPassIssue": "Pass erstellen",
+    "emergencyPassUntil": "bis",
+    "emergencyPassEnd": "Pass beenden",
+    "okEmergencyPassRevoked": "Der Pass ist beendet. Sein Link öffnet sich nicht mehr.",
+    "errEmergencyPass": "Der Pass konnte nicht erstellt werden. Nennen Sie die Zufahrt und geben Sie Breiten- und Längengrad an, zum Beispiel 52.12345 und 5.12345.",
+    "errEmergencyPassRevoked": "Dieser Pass war bereits beendet."
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
@@ -2845,7 +2861,16 @@
     "pruningOpen": "Winterschnitt erlaubt",
     "pruningBan": "Schnittverbot nach BNatSchG §39 aktiv",
     "hedgeShareEligible": "Ökologischer Anteil: {percent}% (GAP-ÖR 1a förderfähig)",
-    "hedgeShareReview": "Ökologischer Anteil: {percent}% (GAP-ÖR 1a prüfen)"
+    "hedgeShareReview": "Ökologischer Anteil: {percent}% (GAP-ÖR 1a prüfen)",
+    "rescueLinkHint": "Teilt die Wildtierfunde dieses Schlags aus den letzten 48 Stunden",
+    "rescueLinksTitle": "Geteilte Rettungslinks",
+    "rescueLinkProgress": "{rescued} von {total} gerettet",
+    "rescueLinkUntil": "bis",
+    "rescueLinkEnd": "Link beenden",
+    "bannerRescueRevoked": "Der Rettungslink ist beendet. Er öffnet sich nicht mehr.",
+    "errRescueNoFinds": "Dieser Schlag hat keine Wildtierfunde mit Position aus den letzten 48 Stunden, es gibt also nichts zu teilen. Fliegen Sie zuerst eine Wärmebildsuche.",
+    "errRescue": "Der Rettungslink konnte nicht erstellt werden.",
+    "errRescueRevoked": "Dieser Rettungslink war bereits beendet."
   },
   "sustainabilityConsole": {
     "bannerLotRecorded": "Rückverfolgungsereignis für die Ernte- oder Silopartie in der SHA-256-Kette versiegelt.",
@@ -3317,6 +3342,11 @@
     "herdAbortReason": {
       "stopped_manually": "Von Hand gestoppt.",
       "animals_missing": "Tiere fehlen. Der Standort der Herde muss abgeglichen werden."
+    },
+    "responderKind": {
+      "fire_brigade": "Feuerwehr",
+      "emergency_vet": "Notfalltierarzt",
+      "police": "Polizei"
     }
   },
   "diagrams": {
@@ -3442,5 +3472,20 @@
     "complaintAuthority": "Für uns zuständig ist",
     "complaintAnywhere": "Sie können sich an die Behörde in dem EU-Staat wenden, in dem Sie leben oder arbeiten oder in dem der mutmaßliche Verstoß stattfand (Art. 77 DSGVO).",
     "complaintList": "Der Europäische Datenschutzausschuss führt alle Behörden auf"
+  },
+  "emergencyPage": {
+    "title": "Pass für Einsatzkräfte",
+    "metaDesc": "Zufahrt und Hinweise, die ein Betrieb mit Einsatzkräften geteilt hat.",
+    "lede": "Der Betrieb hat dies für Ihren Einsatz geteilt. Alle Angaben unten stammen vom Betrieb.",
+    "validUntil": "Gültig bis",
+    "gateHeading": "Zufahrt",
+    "openMap": "In Karte öffnen",
+    "waterLabel": "Löschwasser",
+    "chemicalLabel": "Pflanzenschutz- und Chemikalienlager",
+    "batteryLabel": "Trennschalter der Batterien",
+    "notRecorded": "Vom Betrieb nicht angegeben.",
+    "unavailableHeading": "Dieser Pass ist nicht verfügbar",
+    "reasonExpired": "Dieser Pass ist abgelaufen oder wurde vom Betrieb beendet. Bitten Sie den Betrieb um einen neuen.",
+    "reasonInvalid": "Dieser Link ist kein gültiger Pass. Prüfen Sie, ob die ganze Adresse kopiert wurde."
   }
 }
