@@ -52,8 +52,8 @@ for (let index = 0; index < 3; index++) {
   const herd = await Herd.create(await attributes('Herd', { farm_id: farmId, field_id: fieldId, name: `Private herd ${index}`, slug: `private-herd-${index}`, species: 'cattle' }))
   const mission = await Mission.create(await attributes('Mission', { farm_id: farmId, field_id: fieldId, drone_id: id(drone.id), purpose: 'field-mapping', status: 'scheduled', flown_at: null }))
   const move = await HerdMove.create(await attributes('HerdMove', { farm_id: farmId, herd_id: id(herd.id), mission_id: id(mission.id), from_field_id: fieldId, to_field_id: fieldId, reason: 'manual', status: 'planned' }))
-  const detection = await Detection.create(await attributes('Detection', { mission_id: id(mission.id), field_id: fieldId, kind: 'weed', label: 'Private finding' }))
-  const treatment = await TreatmentMap.create(await attributes('TreatmentMap', { mission_id: id(mission.id), field_id: fieldId, product: 'Private declared treatment' }))
+  const detection = await Detection.create(await attributes('Detection', { farm_id: farmId, mission_id: id(mission.id), field_id: fieldId, kind: 'weed', label: 'Private finding' }))
+  const treatment = await TreatmentMap.create(await attributes('TreatmentMap', { farm_id: farmId, mission_id: id(mission.id), field_id: fieldId, product: 'Private declared treatment' }))
   holdings.push({ farm: farmId, fields: fieldId, drones: id(drone.id), 'farm-capabilities': id(capability.id), herds: id(herd.id), missions: id(mission.id), 'herd-moves': id(move.id), detections: id(detection.id), 'treatment-maps': id(treatment.id) })
 }
 const own = [holdings[0]!, holdings[2]!], foreign = holdings[1]!

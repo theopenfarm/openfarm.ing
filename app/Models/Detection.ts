@@ -1,5 +1,5 @@
 import { defineModel } from '@stacksjs/orm'
-import { ownedMissionIds } from '../Support/farmer-ownership'
+import { ownedFarmIds } from '../Support/farmer-ownership'
 import * as seed from '../Support/factories'
 import { schema } from '@stacksjs/validation'
 
@@ -17,13 +17,16 @@ export default defineModel({
   // recreates them: the flight report reads by mission, the review queue by
   // status, and the field map by field and status.
   indexes: [
+    { name: 'farm_id_desc_idx', columns: ['farm_id', 'id'] },
     { name: 'mission_id_index', columns: ['mission_id'] },
     { name: 'status_index', columns: ['status'] },
     { name: 'field_status_idx', columns: ['field_id', 'status'] },
   ],
   primaryKey: 'id',
   autoIncrement: true,
-  ownership: { field: 'mission_id', resolve: ownedMissionIds },
+  // Scoped by holding, like every other farm table: the caller's farm ids are
+  // a short list, where the flights a holding has flown grow without bound.
+  ownership: { field: 'farm_id', resolve: ownedFarmIds },
 
   traits: {
     useSeeder: { count: 180 },
@@ -37,7 +40,7 @@ export default defineModel({
     },
   },
 
-  belongsTo: ['Mission', 'Field'],
+  belongsTo: ['Farm', 'Mission', 'Field'],
 
   attributes: {
     /*
@@ -49,6 +52,15 @@ export default defineModel({
      * them: a declared key that comes out empty is filled from the parent it
      * points at.
      */
+    /** The holding it belongs to, copied from the flight so reads scope by farm. */
+    farm_id: {
+      required: true,
+      order: 0,
+      fillable: true,
+      validation: { rule: schema.number() },
+      factory: () => null,
+    },
+
     /** The flight that found it. */
     mission_id: {
       required: true,

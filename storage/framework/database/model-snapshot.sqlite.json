@@ -309,6 +309,18 @@
             "isUnique": true,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "farm_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "farms",
+              "column": "id"
+            }
           }
         ],
         "indexes": [
@@ -338,6 +350,14 @@
             "columns": [
               "field_id",
               "status"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "farm_id_desc_idx",
+            "columns": [
+              "farm_id",
+              "id"
             ],
             "type": "index"
           }
@@ -2574,6 +2594,18 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "farm_id",
+            "type": "bigint",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": false,
+            "hasDefault": false,
+            "references": {
+              "table": "farms",
+              "column": "id"
+            }
           }
         ],
         "indexes": [
@@ -2603,6 +2635,14 @@
             "columns": [
               "field_id",
               "status"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "farm_id_desc_idx",
+            "columns": [
+              "farm_id",
+              "id"
             ],
             "type": "index"
           }
@@ -4309,7 +4349,7 @@
       }
     ]
   },
-  "hash": "d863d72cc0112a2884d8075592f3dd918135a60a6371407d58d6ebb7bada07b6",
+  "hash": "84e30b8ea102edfb387d7da6dcdfec6b69fd48b7a0aeedfedf6fafdc9fcd9fc4",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-21T04:27:06.686Z"
+  "updatedAt": "2026-12-21T06:03:46.761Z"
 }

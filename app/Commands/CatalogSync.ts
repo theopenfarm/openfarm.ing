@@ -344,6 +344,7 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
         latitude: Number((DEMO_FIELD.latitude + (d.y - 0.5) * 0.0045).toFixed(6)),
         longitude: Number((DEMO_FIELD.longitude + (d.x - 0.5) * 0.0068).toFixed(6)),
         status: 'confirmed' as const,
+        farm_id: farm.id,
         mission_id: mission.id,
         field_id: field.id,
         created_at: nowIso,
@@ -365,6 +366,7 @@ async function syncCatalog({ dryRun }: { dryRun: boolean }): Promise<Published> 
         // The demo farm has no real application to record.
         status: 'ready' as const,
         notes: `${zones.length} zones on a 16 by 22 grid. Cells below 150 m² of mapped weed area are left untreated.`,
+        farm_id: farm.id,
         mission_id: mission.id,
         field_id: field.id,
       }

@@ -71,19 +71,6 @@ export async function holdingsOwnedOutright(userId: number): Promise<number[]> {
   return rows.map(row => Number(row.id)).filter(farmId => Number.isSafeInteger(farmId) && farmId > 0)
 }
 
-/** Resolve owned mission IDs lightweightly without loading full Mission rows. */
-export async function ownedMissionIds(user: unknown): Promise<number[]> {
-  const farms = await ownedFarmIds(user)
-  if (farms.length === 0)
-    return []
-
-  const rows = await db.selectFrom('missions')
-    .select(['id'])
-    .where('farm_id', 'in', farms)
-    .execute()
-  return rows.map(row => Number(row.id)).filter(id => Number.isSafeInteger(id) && id > 0)
-}
-
 /** Reject coercible, ambiguous, fractional and unsafe selector values. */
 export function holdingId(value: unknown): number | null {
   if (typeof value !== 'number' && (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)))
