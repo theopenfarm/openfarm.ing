@@ -378,12 +378,15 @@ export function spread(points: Vec[]): number {
  *
  * Uses a flat power-of-2 open-addressed `Int32Array` hash table plus an
  * intrusive linked list built in reverse so construction and `forEachNearby`
- * allocate zero JS Maps or per-cell arrays while visiting indices in exact
- * ascending order (`0..N-1`).
+ * allocate zero JS Maps or per-cell arrays. A query visits the nine cells in a
+ * fixed order, and each cell's indices in ascending order, so results are
+ * deterministic.
  */
 export class SpatialGrid {
   private readonly invCellSize: number
   private readonly mask: number
+  /** 32 minus the table's bit width: a slot is the top bits of the key's Fibonacci product. */
+  private readonly shift: number
   private readonly keys: Int32Array
   private readonly heads: Int32Array
   private readonly next: Int32Array
@@ -396,6 +399,7 @@ export class SpatialGrid {
     while (cap < target)
       cap <<= 1
     const mask = cap - 1
+    const shift = 32 - Math.log2(cap)
     const keys = new Int32Array(cap)
     keys.fill(-1)
     const heads = new Int32Array(cap)
@@ -408,7 +412,9 @@ export class SpatialGrid {
       const cx = (Math.floor(p.x * inv) + 16384) & 0x7FFF
       const cy = (Math.floor(p.y * inv) + 16384) & 0x7FFF
       const key = (cx << 15) | cy
-      let slot = ((key * 2654435761) >>> 0) & mask
+      // Math.imul keeps the exact 32-bit product (a float multiply rounds away the low bits) and the
+      // top bits mix both coordinates; the low bits alone would depend on cy only.
+      let slot = Math.imul(key, 0x9E3779B1) >>> shift
       while (keys[slot] !== -1 && keys[slot] !== key)
         slot = (slot + 1) & mask
       keys[slot] = key
@@ -417,6 +423,7 @@ export class SpatialGrid {
     }
 
     this.mask = mask
+    this.shift = shift
     this.keys = keys
     this.heads = heads
     this.next = next
@@ -435,7 +442,7 @@ export class SpatialGrid {
       const cxShift = ((cx0 + dx) & 0x7FFF) << 15
       for (let dy = -1; dy <= 1; dy++) {
         const key = cxShift | ((cy0 + dy) & 0x7FFF)
-        let slot = ((key * 2654435761) >>> 0) & mask
+        let slot = Math.imul(key, 0x9E3779B1) >>> this.shift
         while (true) {
           const k = keys[slot]!
           if (k === -1)
