@@ -98,7 +98,9 @@ Sanitized metrics exported without PII or tenant identifiers:
 - `openfarming_circuit_breaker_open{dependency="weather"}` (`1` when upstream weather tripped)
 - `openfarming_webhook_failures_total` (cumulative outbound webhook delivery failures)
 - `openfarming_sqlite_wal_bytes` (alert if `> 67108864` / 64 MiB and run `./buddy db:checkpoint`)
-- `openfarming_job_heartbeat_ok{job="..."}` (`1` healthy, `0` failed)
+- `openfarming_job_heartbeat_ok{job="..."}` (`1` healthy, `0` failed or never run)
+- `openfarming_job_heartbeat_last_run_timestamp_seconds{job="..."}` (when the job last reported)
+- `openfarming_job_heartbeat_stale{job="..."}` (`1` once a job has not reported for twice its schedule, or never has; a stopped scheduler leaves the last status at `1` forever, so alert on this one)
 
 ## GDPR Art. 15/20 Export & Art. 17 Erasure
 

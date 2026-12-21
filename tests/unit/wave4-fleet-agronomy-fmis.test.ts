@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'bun:test'
+import { readFileSync } from 'node:fs'
 import FieldScienceAction from '../../app/Actions/Agronomy/FieldScienceAction'
 import OpenApiAction from '../../app/Actions/Catalog/OpenApiAction'
 import HealthMetricsAction from '../../app/Actions/Security/HealthMetricsAction'
@@ -25,7 +26,7 @@ import {
   sanitizeCsvCell,
   toSafeCsv,
 } from '../../app/Support/interoperability'
-import { recordScheduledJobHeartbeat } from '../../app/Support/notifications/dispatcher'
+import { recordScheduledJobHeartbeat, SCHEDULED_JOB_CADENCE_MS, scheduledJobHealth } from '../../app/Support/notifications/dispatcher'
 import { createKitzrettungLink } from '../../app/Support/wildlife/kitzrettung'
 
 function makeMockRequest(options: {
@@ -336,6 +337,26 @@ describe('Wave 4: E2E Action handler verification', () => {
     const json = await jsonRes.json() as { ok: boolean, jobHeartbeats: Array<{ jobName: string }> }
     expect(json.ok).toBe(true)
     expect(json.jobHeartbeats.some(j => j.jobName === 'PurgeExpiredSecurityClips')).toBe(true)
+  })
+
+  it('marks a job stale once it misses twice its schedule, which the last status alone never shows', () => {
+    const now = new Date('2026-07-01T12:00:00Z')
+    recordScheduledJobHeartbeat('MonitorSecurityHeartbeats', 'ok', 'fine', new Date(now.getTime() - 9 * 60_000))
+    recordScheduledJobHeartbeat('PlanHerdMoves', 'ok', 'fine', new Date(now.getTime() - 11 * 60_000))
+    const health = new Map(scheduledJobHealth(now).map(job => [job.jobName, job]))
+    expect(health.get('MonitorSecurityHeartbeats')).toMatchObject({ status: 'ok', stale: false, ageSeconds: 540 })
+    recordScheduledJobHeartbeat('MonitorSecurityHeartbeats', 'ok', 'fine', new Date(now.getTime() - 11 * 60_000))
+    expect(scheduledJobHealth(now).find(job => job.jobName === 'MonitorSecurityHeartbeats')).toMatchObject({ status: 'ok', stale: true })
+    expect(health.get('PlanHerdMoves')?.stale).toBe(false)
+    // Every scheduled job is listed, reported or not.
+    for (const name of Object.keys(SCHEDULED_JOB_CADENCE_MS))
+      expect(health.has(name), name).toBe(true)
+  })
+
+  it('knows the schedule of every job in app/Scheduler.ts', () => {
+    const scheduler = readFileSync('app/Scheduler.ts', 'utf8')
+    const scheduled = [...scheduler.matchAll(/\.job\('(\w+)'\)/g)].map(match => match[1]!).sort()
+    expect(Object.keys(SCHEDULED_JOB_CADENCE_MS).sort()).toEqual(scheduled)
   })
 
   it('serves signed demo ISOXML prescription in JSON and raw TASKDATA.XML formats', async () => {

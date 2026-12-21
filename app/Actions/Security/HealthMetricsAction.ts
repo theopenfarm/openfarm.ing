@@ -7,7 +7,7 @@ import { gates } from '../../Gates'
 import { weatherCircuitState } from '../../Support/agronomy/weather-provider'
 import { activeApiKeyCount } from '../../Support/integrations/scoped-keys'
 import { activeWebhookCount, webhookFailureCounter } from '../../Support/integrations/webhooks'
-import { getScheduledJobHeartbeats } from '../../Support/notifications/dispatcher'
+import { scheduledJobHealth } from '../../Support/notifications/dispatcher'
 import { holdingSseSubscriberCount } from '../../Support/realtime/stream-hub'
 import { bulkheadRejectedTotal } from '../../Support/security/abac-bulkhead'
 import { activeBreakGlassCount } from '../../Support/security/breakglass-dlp'
@@ -70,7 +70,7 @@ export default new Action({
       }
     }
 
-    const heartbeats = getScheduledJobHeartbeats()
+    const heartbeats = scheduledJobHealth()
     const mem = process.memoryUsage()
     const uptimeSec = Math.round(process.uptime())
     const sseSubs = holdingSseSubscriberCount()
@@ -159,9 +159,15 @@ export default new Action({
       '# HELP openfarming_key_transparency_epochs Total append-only Key Transparency epochs recorded',
       '# TYPE openfarming_key_transparency_epochs gauge',
       `openfarming_key_transparency_epochs ${ktEpochs}`,
-      '# HELP openfarming_job_heartbeat_ok Latest scheduled job status (1=ok, 0=failed)',
+      '# HELP openfarming_job_heartbeat_ok Latest scheduled job status (1=ok, 0=failed or never run)',
       '# TYPE openfarming_job_heartbeat_ok gauge',
-      ...heartbeats.map(h => `openfarming_job_heartbeat_ok{job="${h.jobName.replace(/[^a-zA-Z0-9_-]/g, '')}"} ${h.status === 'ok' ? 1 : 0}`),
+      ...heartbeats.map(h => `openfarming_job_heartbeat_ok{job="${metricLabel(h.jobName)}"} ${h.status === 'ok' ? 1 : 0}`),
+      '# HELP openfarming_job_heartbeat_last_run_timestamp_seconds When each scheduled job last reported, as a Unix time',
+      '# TYPE openfarming_job_heartbeat_last_run_timestamp_seconds gauge',
+      ...heartbeats.filter(h => h.lastRunAt && Number.isFinite(Date.parse(h.lastRunAt))).map(h => `openfarming_job_heartbeat_last_run_timestamp_seconds{job="${metricLabel(h.jobName)}"} ${Math.floor(Date.parse(h.lastRunAt!) / 1000)}`),
+      '# HELP openfarming_job_heartbeat_stale 1 when a job has not reported for twice its schedule, or never has',
+      '# TYPE openfarming_job_heartbeat_stale gauge',
+      ...heartbeats.map(h => `openfarming_job_heartbeat_stale{job="${metricLabel(h.jobName)}"} ${h.stale ? 1 : 0}`),
       '',
     ]
 
@@ -174,3 +180,7 @@ export default new Action({
     })
   },
 })
+
+function metricLabel(jobName: string): string {
+  return jobName.replace(/[^\w-]/g, '')
+}

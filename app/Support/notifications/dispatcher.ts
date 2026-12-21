@@ -146,6 +146,68 @@ export function getScheduledJobHeartbeats(): JobHeartbeatEntry[] {
   return opsKvList<JobHeartbeatEntry>(NS_HEARTBEAT).map(row => row.value)
 }
 
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+const DAY_MS = 24 * HOUR_MS
+
+/**
+ * How often each job in app/Scheduler.ts runs. A job's last heartbeat is
+ * stale once it is older than twice this, which is what a stopped scheduler
+ * looks like: its last status stays 'ok' forever, so the status alone cannot
+ * tell a healthy job from a dead one.
+ */
+export const SCHEDULED_JOB_CADENCE_MS: Readonly<Record<string, number>> = {
+  ScheduleCapabilityFlights: DAY_MS,
+  PlanHerdMoves: DAY_MS,
+  PurgeExpiredSecurityClips: HOUR_MS,
+  MonitorSecurityHeartbeats: 5 * MINUTE_MS,
+  MonitorLoneWorkerCheckIns: 5 * MINUTE_MS,
+  RunSecurityReadinessDrill: 7 * DAY_MS,
+  CheckSecurityExpiries: DAY_MS,
+  AuditIntegrityAndEnergy: DAY_MS,
+  SendWeeklyHoldingDigest: 7 * DAY_MS,
+  RunWave9ComplianceWatchdog: DAY_MS,
+  RunRetentionSweep: DAY_MS,
+  PurgeUnconfirmedSignups: DAY_MS,
+}
+
+export interface ScheduledJobHealth {
+  jobName: string
+  status: 'ok' | 'failed' | 'never_run'
+  lastRunAt: string | null
+  ageSeconds: number | null
+  stale: boolean
+  detail?: string
+}
+
+/**
+ * Every scheduled job with its last heartbeat and whether that heartbeat is
+ * stale. A job that has never reported counts as stale too: on a database
+ * that has been live for a week, a job with no heartbeat is a job that does
+ * not run.
+ */
+export function scheduledJobHealth(now = new Date()): ScheduledJobHealth[] {
+  const recorded = new Map(getScheduledJobHeartbeats().map(entry => [entry.jobName, entry]))
+  const names = [...new Set([...Object.keys(SCHEDULED_JOB_CADENCE_MS), ...recorded.keys()])].sort()
+  return names.map((jobName) => {
+    const entry = recorded.get(jobName)
+    if (!entry)
+      return { jobName, status: 'never_run', lastRunAt: null, ageSeconds: null, stale: true }
+    const lastRunMs = Date.parse(entry.lastRunAt)
+    const ageMs = Number.isFinite(lastRunMs) ? Math.max(0, now.getTime() - lastRunMs) : Number.POSITIVE_INFINITY
+    const cadence = SCHEDULED_JOB_CADENCE_MS[jobName]
+    return {
+      jobName,
+      status: entry.status,
+      lastRunAt: entry.lastRunAt,
+      ageSeconds: Number.isFinite(ageMs) ? Math.round(ageMs / 1000) : null,
+      // A heartbeat from a job no longer scheduled is history, not an alarm.
+      stale: cadence !== undefined && ageMs > 2 * cadence,
+      ...(entry.detail ? { detail: entry.detail } : {}),
+    }
+  })
+}
+
 export function signOutboundAlertWebhook(url: string, secret: string, payload: unknown, now = new Date()): {
   safe: boolean
   reason?: string
