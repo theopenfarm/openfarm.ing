@@ -1,8 +1,12 @@
 /**
- * Externalized client logic for `/playground/agronomy`, keeping the SSR HTML
- * lean, sharing the compiled bundle across requests, and localizing all 18
- * deterministic agronomy and fleet cards in EN, DE, and NL.
+ * Client logic for `/playground/agronomy`: it calls the public agronomy and
+ * fleet models and turns their answers into cards. Every word on a card comes
+ * from the page's translations (`agronomyCards`, `agronomyLabels`), and each
+ * sentence is built from the model's structured fields and the inputs the lab
+ * sent, so the cards read the same in English, German and Dutch. The models'
+ * own English prose stays in the raw JSON export.
  */
+import type { Translations } from '../../app/Support/translations'
 
 export type AgronomyLocale = 'en' | 'de' | 'nl'
 
@@ -66,316 +70,110 @@ export function normalizeAgronomyLocale(raw: string | null | undefined): Agronom
   return 'en'
 }
 
-const ENUM_LABELS: Record<AgronomyLocale, Record<string, string>> = {
-  en: {
-    optimal: 'Optimal',
-    ideal: 'Optimal',
-    marginal: 'Marginal',
-    avoid: 'Avoid',
-    inversion: 'Inversion risk',
-    evaporation: 'Evaporation risk',
-    healthy: 'Healthy',
-    low: 'Low',
-    moderate: 'Moderate',
-    elevated: 'Elevated',
-    high: 'High',
-    high_scout_now: 'Scout now',
-    critical: 'Critical',
-    comfortable: 'Comfortable',
-    comfort: 'Comfortable',
-    mild_stress: 'Mild stress',
-    moderate_stress: 'Moderate stress',
-    heat_alert: 'Heat alert',
-    heat_danger: 'Heat danger',
-    emergency: 'Emergency',
-    cold_stress: 'Cold stress',
-    safe: 'Safe',
-    caution: 'Caution',
-    block_heavy_machinery: 'Defer heavy axle',
-    normal: 'Normal',
-    watch: 'Watch',
-    warning: 'Warning',
-    evacuate: 'Evacuate',
-    charge_battery_and_precool: 'Charge & pre-cool',
-    discharge_peak_shave: 'Peak-shave discharge',
-    export_surplus: 'Export surplus',
-    curtail_pv: 'Curtail negative price',
-    hold_battery: 'Hold reserve',
-    lock_profitable_tranche: 'Lock profitable tranche',
-    wait_for_rally: 'Wait for rally',
-    hold_below_breakeven: 'Hold (below break-even)',
-    over_hedged_washout_risk: 'Washout risk',
-    degraded: 'Degraded',
-    throttle: 'Throttle flights',
-  },
-  de: {
-    optimal: 'Optimal',
-    ideal: 'Optimal',
-    marginal: 'Grenzwertig',
-    avoid: 'Meiden',
-    inversion: 'Inversionsrisiko',
-    evaporation: 'Verdunstungsrisiko',
-    healthy: 'Stabil',
-    low: 'Niedrig',
-    moderate: 'Mittel',
-    elevated: 'Erhöht',
-    high: 'Hoch',
-    high_scout_now: 'Sofort prüfen',
-    critical: 'Kritisch',
-    comfortable: 'Komfortzone',
-    comfort: 'Komfortzone',
-    mild_stress: 'Leichter Stress',
-    moderate_stress: 'Mäßiger Stress',
-    heat_alert: 'Hitzewarnung',
-    heat_danger: 'Hitzegefahr',
-    emergency: 'Notfall',
-    cold_stress: 'Kältestress',
-    safe: 'Freigegeben',
-    caution: 'Vorsicht',
-    block_heavy_machinery: 'Schwere Achsen sperren',
-    normal: 'Normal',
-    watch: 'Beobachten',
-    warning: 'Warnung',
-    evacuate: 'Evakuieren',
-    charge_battery_and_precool: 'Laden & vorkühlen',
-    discharge_peak_shave: 'Lastspitze kappen',
-    export_surplus: 'Überschuss einspeisen',
-    curtail_pv: 'Bei Negativpreis drosseln',
-    hold_battery: 'Reserve halten',
-    lock_profitable_tranche: 'Gewinn-Tranche sichern',
-    wait_for_rally: 'Auf Rally warten',
-    hold_below_breakeven: 'Halten (unter Kostendeckung)',
-    over_hedged_washout_risk: 'Überabsicherungs-Risiko',
-    degraded: 'Reduziert',
-    throttle: 'Flüge drosseln',
-  },
-  nl: {
-    optimal: 'Optimaal',
-    ideal: 'Optimaal',
-    marginal: 'Randgeval',
-    avoid: 'Vermijden',
-    inversion: 'Inversierisico',
-    evaporation: 'Verdampingsrisico',
-    healthy: 'Gezond',
-    low: 'Laag',
-    moderate: 'Matig',
-    elevated: 'Verhoogd',
-    high: 'Hoog',
-    high_scout_now: 'Direct inspecteren',
-    critical: 'Kritiek',
-    comfortable: 'Comfortabel',
-    comfort: 'Comfortabel',
-    mild_stress: 'Lichte stress',
-    moderate_stress: 'Matige stress',
-    heat_alert: 'Hittewaarschuwing',
-    heat_danger: 'Hittegevaar',
-    emergency: 'Noodgeval',
-    cold_stress: 'Koudestress',
-    safe: 'Veilig',
-    caution: 'Voorzichtig',
-    block_heavy_machinery: 'Zware assen uitstellen',
-    normal: 'Normaal',
-    watch: 'Waakzaam',
-    warning: 'Waarschuwing',
-    evacuate: 'Evacueren',
-    charge_battery_and_precool: 'Laden & voorkoelen',
-    discharge_peak_shave: 'Piekafvlakking',
-    export_surplus: 'Overschot terugleveren',
-    curtail_pv: 'Begrenzen bij negatieve prijs',
-    hold_battery: 'Reserve aanhouden',
-    lock_profitable_tranche: 'Winstgevende tranche vastzetten',
-    wait_for_rally: 'Wachten op stijging',
-    hold_below_breakeven: 'Aanhouden (onder kostprijs)',
-    over_hedged_washout_risk: 'Over-hedge risico',
-    degraded: 'Beperkt',
-    throttle: 'Vluchten beperken',
-  },
+export type AgronomyCardText = Translations['agronomyCards']
+export type AgronomyLabelText = Translations['agronomyLabels']
+
+/** The page's strings for the cards, in its language. */
+export interface AgronomyText {
+  locale: AgronomyLocale
+  cards: AgronomyCardText
+  labels: AgronomyLabelText
 }
 
-export function humanizeAgronomyToken(token: unknown, locale: AgronomyLocale): string {
+const FORMAT_LOCALES: Record<AgronomyLocale, string> = { en: 'en-GB', de: 'de-DE', nl: 'nl-NL' }
+
+/**
+ * A model's enum value in words. Labels are keyed by model, because two models
+ * can return the same token with different meanings (`healthy`).
+ */
+export function humanizeAgronomyToken(model: string, token: unknown, labels: AgronomyLabelText): string {
   const raw = String(token ?? '').trim()
   if (!raw || raw === '-')
     return '-'
-  const mapped = ENUM_LABELS[locale][raw.toLowerCase()]
+  const mapped = (labels as Record<string, string>)[`${model}_${raw}`]
   if (mapped)
     return mapped
-  return raw.replace(/_/g, ' ').replace(/\b\w/g, ch => ch.toUpperCase())
+  return raw.replace(/_/g, ' ')
 }
 
-interface CardCopy {
-  unavailable: string
-  permitted: string
-  blocked: string
-  partialErrorPrefix: string
-  partialErrorSuffix: string
-  deltaT: string
-  soilTraf: string
-  dockSoc: string
-  dockDetail: string
-  disease: string
-  diseaseDetailPrefix: string
-  thi: string
-  water: string
-  soilLab: string
-  soilLimePrefix: string
-  spectral: string
-  spectralDetailPrefix: string
-  grossMargin: string
-  holdingGainSuffix: string
-  capSuffix: string
-  briefing: string
-  briefingLive: string
-  briefingSignIn: string
-  briefingSignInDetail: string
-  compaction: string
-  compactionPressurePrefix: string
-  flood: string
-  floodRunoffPrefix: string
-  floodEvacPrefix: string
-  required: string
-  clear: string
-  agriPv: string
-  selfLabel: string
-  compliant: string
-  breach: string
-  batterySetpoint: string
-  matif: string
-  inversion: string
-  copperCap: string
-  siloCo2: string
-  roadStvzo: string
+/** Fills `{name}` placeholders; values are formatted by the caller. */
+function fill(template: string, values: Record<string, string>): string {
+  return template.replace(/\{(\w+)\}/g, (whole, name: string) => name in values ? values[name]! : whole)
 }
 
-const COPY: Record<AgronomyLocale, CardCopy> = {
-  en: {
-    unavailable: 'Unavailable',
-    permitted: 'Permitted',
-    blocked: 'Blocked',
-    partialErrorPrefix: 'Some agronomy models returned an error (',
-    partialErrorSuffix: '). Showing available results.',
-    deltaT: 'Delta-T spray drift',
-    soilTraf: 'Soil trafficability',
-    dockSoc: 'Solar dock 48h SoC',
-    dockDetail: 'Projected battery reserve across the next two days of flight windows.',
-    disease: 'Disease pressure',
-    diseaseDetailPrefix: 'Primary pathogen model:',
-    thi: 'Livestock THI welfare',
-    water: 'FAO-56 water balance',
-    soilLab: 'VDLUFA soil lab',
-    soilLimePrefix: 'Recommended maintenance lime:',
-    spectral: 'Spectral pass (NDVI / NDRE)',
-    spectralDetailPrefix: 'Scouting priority:',
-    grossMargin: 'Gross margin (120 ha)',
-    holdingGainSuffix: 'holding gain plus',
-    capSuffix: '/yr CAP eco-schemes.',
-    briefing: 'Morning field briefing',
-    briefingLive: 'Live synthesis',
-    briefingSignIn: 'Sign in for holding briefing',
-    briefingSignInDetail: 'Sign in to combine your private PHI/REI spray lockouts with live weather and THI checks.',
-    compaction: 'Subsoil 35 cm compaction',
-    compactionPressurePrefix: 'Max CTIS tire pressure',
-    flood: 'SCS-CN flood hydrology',
-    floodRunoffPrefix: 'Catchment runoff',
-    floodEvacPrefix: 'floodplain livestock evacuation:',
-    required: 'Required',
-    clear: 'Clear',
-    agriPv: 'Agri-PV & EEG §51 dispatch',
-    selfLabel: 'self',
-    compliant: 'compliant',
-    breach: 'breach',
-    batterySetpoint: 'battery setpoint',
-    matif: 'MATIF forward hedge',
-    inversion: 'Thermal inversion & Delta-T',
-    copperCap: 'EU Copper 7-yr cap (2018/1981)',
-    siloCo2: 'Grain silo CO2 & dew-point',
-    roadStvzo: 'StVZO §32/§34 road transport',
-  },
-  de: {
-    unavailable: 'Nicht verfügbar',
-    permitted: 'Freigegeben',
-    blocked: 'Gesperrt',
-    partialErrorPrefix: 'Einige Agronomie-Modelle meldeten einen Fehler (',
-    partialErrorSuffix: '). Verfügbare Ergebnisse werden angezeigt.',
-    deltaT: 'Delta-T Spritzabdrift',
-    soilTraf: 'Bodenbefahrbarkeit',
-    dockSoc: 'Solar-Dock 48h Ladezustand',
-    dockDetail: 'Prognostizierte Batteriereserve für die Flugfenster der nächsten zwei Tage.',
-    disease: 'Krankheitsdruck',
-    diseaseDetailPrefix: 'Leit-Erregermodell:',
-    thi: 'Tierwohl THI-Wärmestress',
-    water: 'FAO-56 Wasserbilanz',
-    soilLab: 'VDLUFA Bodenlabor',
-    soilLimePrefix: 'Empfohlene Erhaltungskalkung:',
-    spectral: 'Spektralflug (NDVI / NDRE)',
-    spectralDetailPrefix: 'Kontrollpriorität:',
-    grossMargin: 'Deckungsbeitrag (120 ha)',
-    holdingGainSuffix: 'Betriebsplus zuzüglich',
-    capSuffix: '/Jahr GAP-Öko-Regelungen.',
-    briefing: 'Morgen-Feldbriefing',
-    briefingLive: 'Live-Synthese',
-    briefingSignIn: 'Für Betriebsbriefing anmelden',
-    briefingSignInDetail: 'Melden Sie sich an, um private Wartezeiten (PHI/REI) mit Live-Wetter und THI zu verbinden.',
-    compaction: 'Unterboden-Verdichtung (35 cm)',
-    compactionPressurePrefix: 'Max. CTIS-Reifendruck',
-    flood: 'SCS-CN Hochwasser-Hydrologie',
-    floodRunoffPrefix: 'Gebietsabfluss',
-    floodEvacPrefix: 'Auen-Vieh-Evakuierung:',
-    required: 'Erforderlich',
-    clear: 'Entwarnung',
-    agriPv: 'Agri-PV & EEG §51 Steuerung',
-    selfLabel: 'Eigenverbrauch',
-    compliant: 'konform',
-    breach: 'Verstoß',
-    batterySetpoint: 'Batterie-Sollwert',
-    matif: 'MATIF-Terminabsicherung',
-    inversion: 'Temperaturinversion & Delta-T',
-    copperCap: 'EU-Kupfer 7-Jahres-Limit',
-    siloCo2: 'Getreidesilo CO2 & Taupunkt',
-    roadStvzo: 'StVZO §32/§34 Straßentransport',
-  },
-  nl: {
-    unavailable: 'Niet beschikbaar',
-    permitted: 'Toegestaan',
-    blocked: 'Geblokkeerd',
-    partialErrorPrefix: 'Enkele agronomiemodellen gaven een fout (',
-    partialErrorSuffix: '). Beschikbare resultaten worden getoond.',
-    deltaT: 'Delta-T spuitdrift',
-    soilTraf: 'Bodem-berijdbaarheid',
-    dockSoc: 'Zonne-dock 48u laadstatus',
-    dockDetail: 'Verwachte accureserve voor de vluchtvensters van de komende twee dagen.',
-    disease: 'Ziektedruk',
-    diseaseDetailPrefix: 'Primair ziektemodel:',
-    thi: 'Dierwelzijn THI-hittestress',
-    water: 'FAO-56 waterbalans',
-    soilLab: 'VDLUFA bodemlab',
-    soilLimePrefix: 'Aanbevolen onderhoudsbekalking:',
-    spectral: 'Spectraalvlucht (NDVI / NDRE)',
-    spectralDetailPrefix: 'Inspectieprioriteit:',
-    grossMargin: 'Brutomarge (120 ha)',
-    holdingGainSuffix: 'bedrijfswinst plus',
-    capSuffix: '/jr GLB-ecoregelingen.',
-    briefing: 'Ochtend-veldbriefing',
-    briefingLive: 'Live synthese',
-    briefingSignIn: 'Log in voor bedrijfsbriefing',
-    briefingSignInDetail: 'Log in om uw private spuitwachttijden (PHI/REI) met live weer en THI te combineren.',
-    compaction: 'Ondergrondverdichting (35 cm)',
-    compactionPressurePrefix: 'Max. CTIS-bandenspanning',
-    flood: 'SCS-CN overstromingshydrologie',
-    floodRunoffPrefix: 'Afvoervolume',
-    floodEvacPrefix: 'uiterwaard-vee-evacuatie:',
-    required: 'Vereist',
-    clear: 'Vrij',
-    agriPv: 'Agri-PV & EEG §51 sturing',
-    selfLabel: 'eigen verbruik',
-    compliant: 'conform',
-    breach: 'afwijking',
-    batterySetpoint: 'accu-instelpunt',
-    matif: 'MATIF-termijnhedge',
-    inversion: 'Temperatuurinversie & Delta-T',
-    copperCap: 'EU-koper 7-jaarsplafond',
-    siloCo2: 'Graansilo CO2 & dauwpunt',
-    roadStvzo: 'StVZO §32/§34 wegtransport',
-  },
+function formatters(locale: AgronomyLocale) {
+  const tag = FORMAT_LOCALES[locale]
+  const num = (value: unknown, digits = 1): string => {
+    const n = Number(value)
+    return value != null && value !== '' && Number.isFinite(n) ? new Intl.NumberFormat(tag, { maximumFractionDigits: digits }).format(n) : '-'
+  }
+  const eur = (value: unknown, digits = 0): string => {
+    const n = Number(value)
+    return value != null && value !== '' && Number.isFinite(n)
+      ? new Intl.NumberFormat(tag, { style: 'currency', currency: 'EUR', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n)
+      : '-'
+  }
+  return { num, eur }
+}
+
+/** Highest-scoring pathogen, named in the page's language where the lab knows it. */
+function pathogenName(raw: unknown, cards: AgronomyCardText): string {
+  const name = String(raw ?? '')
+  if (name.startsWith('Septoria tritici'))
+    return cards.pathogenSeptoria
+  if (name.startsWith('Fusarium graminearum'))
+    return cards.pathogenFusarium
+  return name.replace(/\s*\(.*\)\s*$/, '') || '-'
+}
+
+const THI_WINDOWS: Record<string, keyof AgronomyCardText> = {
+  comfortable: 'thiWindowComfortable',
+  heat_alert: 'thiWindowHeatAlert',
+  heat_danger: 'thiWindowHeatDanger',
+  heat_emergency: 'thiWindowHeatEmergency',
+  cold_alert: 'thiWindowColdAlert',
+  cold_danger: 'thiWindowColdDanger',
+}
+
+/** The local hour the bee rules take as sunset; the lab sends it so the card can name it. */
+const LAB_SUNSET_HOUR = 21
+
+/** What the lab sends to the inversion, silo and road models, so their cards can quote it. */
+function inversionInputs(inputs: AgronomyInputs) {
+  return {
+    parcelName: 'Schlag-West-2',
+    tempAt2mC: inputs.airTemp,
+    tempAt10mC: inputs.localHour <= 7 || inputs.localHour >= 20 ? inputs.airTemp + 1.1 : inputs.airTemp - 0.6,
+    windSpeedMs: inputs.localHour <= 7 ? 0.6 : 2.8,
+    relativeHumidityPct: inputs.humidity,
+    dropletSpectrum: 'coarse',
+  }
+}
+
+function siloInputs(inputs: AgronomyInputs) {
+  return {
+    siloId: 'SILO-WHEAT-02',
+    grainMoisturePct: 14.5,
+    grainTempC: Math.max(8, inputs.airTemp - 2),
+    headspaceCo2Ppm: 580,
+    ambientTempC: inputs.airTemp,
+    ambientRelativeHumidityPct: inputs.humidity,
+  }
+}
+
+function roadInputs(inputs: AgronomyInputs) {
+  return {
+    combinationLabel: 'Fendt-724 + Tandem-Tipper',
+    grossWeightTonnes: Math.round(inputs.axleLoadT * 3.6),
+    heaviestSingleAxleTonnes: inputs.axleLoadT,
+    axleIsDriven: true,
+    widthMeters: 2.95,
+    heightMeters: 3.9,
+    lengthMeters: 17.5,
+    maxDesignSpeedKmh: 40,
+    hasSection70ExemptionPermit: false,
+    warningBoardsAndBeaconActive: true,
+  }
 }
 
 async function postJson(url: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<PostResult> {
@@ -403,12 +201,26 @@ async function postJson(url: string, body: Record<string, unknown>, signal?: Abo
 
 export async function runAgronomyAssessment(
   inputs: AgronomyInputs,
-  rawLocale: AgronomyLocale | string = 'en',
+  text: AgronomyText,
   signal?: AbortSignal,
 ): Promise<{ cards: AgronomyCard[], error: string, raw: Record<string, unknown> }> {
-  const locale = normalizeAgronomyLocale(rawLocale)
-  const copy = COPY[locale]
+  const { cards: copy, labels } = text
+  const locale = normalizeAgronomyLocale(text.locale)
+  const { num, eur } = formatters(locale)
+  const label = (model: string, token: unknown) => humanizeAgronomyToken(model, token, labels)
   const shouldFetchBriefing = inputs.includeBriefing !== false
+  const inversionSent = inversionInputs(inputs)
+  const siloSent = siloInputs(inputs)
+  const roadSent = roadInputs(inputs)
+  const copperSent = {
+    parcelName: 'Schlag-West-2',
+    crop: 'potato',
+    scheme: 'eu_organic',
+    priorSixYearsAppliedKgCuHa: 15.5,
+    currentYearAppliedKgCuHa: 1.5,
+    plannedNextPassKgCuHa: 0.8,
+    topsoilCopperMgPerKg: 28,
+  }
 
   const [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes, briefRes, compRes, floodRes, pvRes, hedgeRes, invRes, cuRes, siloRes, roadRes] = await Promise.all([
     postJson('/api/agronomy/weather-window', {
@@ -417,6 +229,7 @@ export async function runAgronomyAssessment(
       beeClass: inputs.beeClass,
       cropFloweringOrHoneydew: inputs.flowering,
       localHour24: inputs.localHour,
+      sunsetHourLocal24: LAB_SUNSET_HOUR,
     }, signal),
     postJson('/api/agronomy/assess', {
       compaction: {
@@ -507,171 +320,324 @@ export async function runAgronomyAssessment(
       breakEvenCostEurPerTonne: 198,
       isPreHarvest: true,
     }, signal),
-    postJson('/api/agronomy/thermal-inversion', {
-      parcelName: 'Schlag-West-2',
-      tempAt2mC: inputs.airTemp,
-      tempAt10mC: inputs.localHour <= 7 || inputs.localHour >= 20 ? inputs.airTemp + 1.1 : inputs.airTemp - 0.6,
-      windSpeedMs: inputs.localHour <= 7 ? 0.6 : 2.8,
-      relativeHumidityPct: inputs.humidity,
-      dropletSpectrum: 'coarse',
-    }, signal),
-    postJson('/api/agronomy/copper-cap', {
-      parcelName: 'Schlag-West-2',
-      crop: 'potato',
-      scheme: 'eu_organic',
-      priorSixYearsAppliedKgCuHa: 15.5,
-      currentYearAppliedKgCuHa: 1.5,
-      plannedNextPassKgCuHa: 0.8,
-      topsoilCopperMgPerKg: 28,
-    }, signal),
-    postJson('/api/agronomy/silo-co2', {
-      siloId: 'SILO-WHEAT-02',
-      grainMoisturePct: 14.5,
-      grainTempC: Math.max(8, inputs.airTemp - 2),
-      headspaceCo2Ppm: 580,
-      ambientTempC: inputs.airTemp,
-      ambientRelativeHumidityPct: inputs.humidity,
-    }, signal),
-    postJson('/api/fleet/road-transport', {
-      combinationLabel: 'Fendt-724 + Tandem-Tipper',
-      grossWeightTonnes: Math.round(inputs.axleLoadT * 3.6),
-      heaviestSingleAxleTonnes: inputs.axleLoadT,
-      axleIsDriven: true,
-      widthMeters: 2.95,
-      heightMeters: 3.9,
-      lengthMeters: 17.5,
-      maxDesignSpeedKmh: 40,
-      hasSection70ExemptionPermit: false,
-      warningBoardsAndBeaconActive: true,
-    }, signal),
+    postJson('/api/agronomy/thermal-inversion', inversionSent, signal),
+    postJson('/api/agronomy/copper-cap', copperSent, signal),
+    postJson('/api/agronomy/silo-co2', siloSent, signal),
+    postJson('/api/fleet/road-transport', roadSent, signal),
   ])
 
-  const failedModels = [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes, compRes, floodRes, pvRes, hedgeRes, invRes, cuRes, siloRes, roadRes].filter(r => !r.ok)
-  const error = failedModels.length > 0
-    ? `${copy.partialErrorPrefix}${failedModels[0]?.message ?? 'unavailable'}${copy.partialErrorSuffix}`
+  const models = [wRes, aRes, dRes, disRes, gmRes, gapRes, wbRes, soilRes, specRes, thiRes, compRes, floodRes, pvRes, hedgeRes, invRes, cuRes, siloRes, roadRes]
+  const failedCount = models.filter(r => !r.ok).length
+  const error = failedCount > 0
+    ? fill(copy.partialError, { count: num(failedCount, 0), total: num(models.length, 0) })
     : ''
+  const unavailable = (detail = copy.modelError): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => ({ value: copy.unavailable, detail, tone: 'neutral' })
 
-  const beeAllowed = wRes.ok && Boolean(wRes.data?.beeProtection?.allowed)
-  const trafScore = aRes.ok ? Number(aRes.data?.compaction?.trafficabilityScore ?? 0) : null
-  const dock48 = dRes.ok ? Number(dRes.data?.projected48hSocPercent ?? 0) : null
+  // Delta-T and the bee rules come from one model.
+  const deltaT = wRes.data?.deltaT
+  const deltaTCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!wRes.ok || !deltaT)
+      return unavailable()
+    const value = num(deltaT.deltaTC)
+    const band = String(deltaT.band ?? '')
+    const detail = !Number.isFinite(Number(deltaT.deltaTC)) || deltaT.deltaTC === null
+      ? copy.deltaTInvalid
+      : fill(band === 'optimal' ? copy.deltaTOptimal : band === 'marginal_evaporation' ? copy.deltaTMarginal : band === 'prohibited_evaporation' ? copy.deltaTEvaporation : copy.deltaTInversion, { value })
+    return { value: fill(copy.deltaTValue, { value, band: label('deltaT', band) }), detail, tone: band === 'optimal' ? 'ok' : 'warn' }
+  }
+
+  const bee = wRes.data?.beeProtection
+  const beeCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!wRes.ok || !bee)
+      return unavailable()
+    const beeClass = String(bee.beeClass ?? inputs.beeClass)
+    const hour = num(inputs.localHour, 0)
+    if (bee.allowed)
+      return { value: copy.permitted, detail: fill(copy.beeAllowed, { class: beeClass, hour }), tone: 'ok' }
+    const detail = beeClass === 'B1' && inputs.flowering
+      ? fill(copy.beeB1Forage, { class: beeClass })
+      : beeClass === 'B2' && inputs.flowering
+        ? fill(copy.beeB2Window, { class: beeClass, sunset: num(LAB_SUNSET_HOUR, 0), hour })
+        : copy.beeBlocked
+    return { value: copy.blocked, detail, tone: 'warn' }
+  }
+
+  const traf = aRes.data?.compaction
+  const trafCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!aRes.ok || !traf)
+      return unavailable()
+    const values = { score: num(traf.trafficabilityScore, 0), axle: num(inputs.axleLoadT) }
+    return {
+      value: `${values.score} / 100`,
+      detail: fill(traf.heavyTractorSafe ? copy.trafSafe : copy.trafRisk, values),
+      tone: traf.heavyTractorSafe ? 'ok' : 'warn',
+    }
+  }
+
+  const dock = dRes.data
+  const dockCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!dRes.ok || !dock)
+      return unavailable()
+    const status = String(dock.status ?? '')
+    const values = { dark: num(dock.autonomyHoursRemaining), solar: num(dock.solarAssistedEnduranceHours) }
+    return {
+      value: fill(copy.dockValue, { soc: num(dock.projected48hSocPercent, 0), status: label('dock', status) }),
+      detail: fill(status === 'healthy' ? copy.dockHealthy : status === 'conserve_scouting' ? copy.dockConserve : copy.dockCritical, values),
+      tone: status === 'healthy' ? 'ok' : 'warn',
+    }
+  }
+
+  const disease = disRes.data
+  const diseaseCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!disRes.ok || !disease)
+      return unavailable()
+    const pathogens = Array.isArray(disease.pathogens) ? disease.pathogens as Array<Record<string, any>> : []
+    const top = pathogens.reduce<Record<string, any> | null>((best, p) => !best || Number(p.score0To100) > Number(best.score0To100) ? p : best, null)
+    const score = num(top?.score0To100, 0)
+    return {
+      value: fill(copy.diseaseValue, { risk: label('disease', disease.overallRisk), score }),
+      detail: top ? fill(copy.diseaseDetail, { pathogen: pathogenName(top.pathogen, copy), score }) : copy.modelError,
+      tone: disease.overallRisk === 'low' ? 'ok' : 'warn',
+    }
+  }
+
+  const thi = thiRes.data
+  const thiCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!thiRes.ok || !thi)
+      return unavailable()
+    const band = String(thi.band ?? '')
+    const window = THI_WINDOWS[band]
+    return {
+      value: fill(copy.thiValue, { thi: num(thi.thi), band: label('thi', band) }),
+      detail: window ? copy[window] : copy.modelError,
+      tone: band === 'comfortable' ? 'ok' : 'warn',
+    }
+  }
+
+  const water = wbRes.data
+  const waterCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!wbRes.ok || !water)
+      return unavailable()
+    const irrigate = Number(water.recommendedIrrigationMm) > 0
+    return {
+      value: fill(copy.waterValue, { et0: num(water.et0MmPerDay) }),
+      detail: irrigate
+        ? fill(copy.waterIrrigate, { nfk: num(water.projectedNfkPercent, 0), etc: num(water.cropEtcMmPerDay), mm: num(water.recommendedIrrigationMm, 0) })
+        : fill(copy.waterHealthy, { nfk: num(water.projectedNfkPercent, 0), days: num(water.daysUntilStressThreshold) }),
+      tone: irrigate ? 'warn' : 'ok',
+    }
+  }
+
+  const soil = soilRes.data
+  const soilCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => soilRes.ok && soil
+    ? {
+        value: `P ${soil.classes?.p2o5 ?? '-'} / K ${soil.classes?.k2o ?? '-'} / Mg ${soil.classes?.mg ?? '-'}`,
+        detail: fill(copy.soilLabDetail, { kg: num(soil.caoLimeKgHa, 0) }),
+        tone: 'neutral',
+      }
+    : unavailable()
+
+  const zone = specRes.data?.zones?.[0]
+  const spectralCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => specRes.ok && zone
+    ? {
+        value: `${num(zone.ndvi, 2)} / ${num(zone.ndre, 3)}`,
+        detail: fill(copy.spectralDetail, { priority: label('spectral', zone.scoutingPriority) }),
+        tone: zone.scoutingPriority === 'healthy' ? 'ok' : 'warn',
+      }
+    : unavailable()
+
+  const margin = gmRes.data
+  const marginCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => gmRes.ok && margin
+    ? {
+        value: `+${eur(margin.marginGainEurHa)}/ha`,
+        detail: fill(copy.grossMarginDetail, { total: `+${eur(margin.totalHoldingGainEur)}`, cap: gapRes.ok ? eur(gapRes.data?.totalEstimatedAnnualEur) : '-' }),
+        tone: 'ok',
+      }
+    : unavailable()
+
+  const compaction = compRes.data
+  const compactionCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!compRes.ok || !compaction)
+      return unavailable()
+    const status = String(compaction.status ?? '')
+    const bar = num(compaction.recommendedMaxTirePressureBar, 2)
+    return {
+      value: fill(copy.compactionValue, { status: label('compaction', status), sf: num(compaction.safetyFactor, 2) }),
+      detail: fill(status === 'safe' ? copy.compactionSafe : status === 'reduce_tire_pressure' ? copy.compactionReduce : copy.compactionBlock, { bar }),
+      tone: status === 'safe' ? 'ok' : 'warn',
+    }
+  }
+
+  const flood = floodRes.data
+  const floodCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => floodRes.ok && flood
+    ? {
+        value: fill(copy.floodValue, { level: label('flood', flood.alertLevel), runoff: num(flood.runoffDepthMm) }),
+        detail: fill(flood.evacuateLivestock ? copy.floodEvacuate : copy.floodClear, { volume: num(flood.runoffVolumeM3, 0) }),
+        tone: flood.alertLevel === 'normal' ? 'ok' : 'warn',
+      }
+    : unavailable()
+
+  const pv = pvRes.data
+  const pvCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => pvRes.ok && pv
+    ? {
+        value: fill(copy.pvValue, { action: label('pv', pv.dispatchAction), pct: num(pv.selfConsumptionPct) }),
+        detail: pv.dinSpec91434Compliant
+          ? fill(copy.pvCompliant, { kw: num(pv.batterySetPointKw) })
+          : fill(copy.pvBreach, { loss: num(pv.landLossPct), max: num(pv.maxAllowedLandLossPct), kw: num(pv.batterySetPointKw) }),
+        tone: pv.dinSpec91434Compliant ? 'ok' : 'warn',
+      }
+    : unavailable()
+
+  const hedge = hedgeRes.data
+  const hedgeCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!hedgeRes.ok || !hedge)
+      return unavailable()
+    const ratio = num(hedge.projectedHedgeRatioPct)
+    const price = eur(hedge.effectiveFarmGateEurPerTonne, 2)
+    const detail = hedge.verdict === 'block_over_hedged'
+      // The lab always asks about a pre-harvest sale.
+      ? fill(copy.matifOverPre, { ratio, cap: num(hedge.maxRecommendedPreHarvestPct) })
+      : hedge.verdict === 'hold_below_breakeven'
+        ? fill(copy.matifBelow, { price, gap: eur(Math.abs(Number(hedge.netMarginEurPerTonne)), 2) })
+        : fill(copy.matifLock, { margin: eur(hedge.netMarginEurPerTonne, 2), ratio })
+    return {
+      value: fill(copy.matifValue, { price, ratio }),
+      detail,
+      tone: hedge.verdict === 'lock_profitable_tranche' ? 'ok' : 'warn',
+    }
+  }
+
+  // The first reason the inversion model gives, in the order it checks them.
+  const inversion = invRes.data
+  const inversionCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!invRes.ok || !inversion)
+      return unavailable()
+    const gradientC = Number(inversion.verticalGradientC)
+    const deltaTC = Number(inversion.deltaTC)
+    const windMs = inversionSent.windSpeedMs
+    const values = { gradient: num(gradientC, 2), deltaT: num(deltaTC, 2), wind: num(windMs) }
+    const deadCalm = windMs < 0.8 && gradientC >= 0
+    const detail = inversion.inversionDetected
+      ? fill(deadCalm ? copy.invDeadCalm : copy.invSurface, values)
+      : deltaTC > 10
+        ? fill(copy.invDeltaHigh, values)
+        : deltaTC > 8
+          ? fill(copy.invDeltaElevated, values)
+          : deltaTC < 2
+            ? fill(copy.invDeltaLow, values)
+            : windMs > 5
+              ? fill(copy.invWind, values)
+              : fill(copy.invStable, values)
+    return {
+      value: inversion.sprayAllowed ? copy.permitted : copy.blocked,
+      detail,
+      tone: inversion.riskLevel === 'safe' ? 'ok' : 'warn',
+    }
+  }
+
+  const copper = cuRes.data
+  const copperCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!cuRes.ok || !copper)
+      return unavailable()
+    const seven = Number(copper.projectedSevenYearKgCuHa)
+    const annual = Number(copper.projectedAnnualKgCuHa)
+    const sevenCap = Number(copper.sevenYearCapKgCuHa)
+    const annualCap = Number(copper.annualCapKgCuHa)
+    const detail = seven > sevenCap
+      ? fill(copy.cuSevenYear, { used: num(seven, 2), cap: num(sevenCap) })
+      : annual > annualCap
+        ? fill(copy.cuAnnual, { used: num(annual, 2), cap: num(annualCap) })
+        : copper.soilAccumulationWarning
+          ? fill(copy.cuTopsoil, { mg: num(copperSent.topsoilCopperMgPerKg, 0) })
+          : fill(copy.cuWithin, { annual: num(annual, 2), annualCap: num(annualCap), seven: num(seven, 2), sevenCap: num(sevenCap) })
+    return {
+      value: `${num(seven, 2)} / ${num(sevenCap)} kg Cu/ha`,
+      detail,
+      tone: copper.passPermitted && !copper.soilAccumulationWarning ? 'ok' : 'warn',
+    }
+  }
+
+  // The silo model's first finding, else its recommendation, in its own order.
+  const silo = siloRes.data
+  const siloCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!siloRes.ok || !silo)
+      return unavailable()
+    const ppm = num(siloSent.headspaceCo2Ppm, 0)
+    const grain = num(siloSent.grainTempC)
+    const dew = num(silo.ambientDewPointC)
+    const detail = silo.spoilageState === 'active_spoilage_outbreak'
+      ? fill(copy.siloOutbreak, { ppm })
+      : silo.spoilageState === 'early_respiration_watch'
+        ? fill(copy.siloEarly, { ppm })
+        : silo.condensationRisk
+          ? fill(copy.siloCondensation, { dew, grain })
+          : silo.rewettingRisk
+            ? fill(copy.siloRewet, { rh: num(siloSent.ambientRelativeHumidityPct, 0), moisture: num(siloSent.grainMoisturePct) })
+            : silo.aerationFanAction === 'run_cooling_fan'
+              ? fill(copy.siloRun, { temp: num(siloSent.ambientTempC), dew })
+              : fill(copy.siloStable, { grain, ppm })
+    const fine = (silo.aerationFanAction === 'run_cooling_fan' || silo.aerationFanAction === 'hold_already_cool') && silo.spoilageState === 'normal'
+    return { value: label('silo', silo.aerationFanAction), detail, tone: fine ? 'ok' : 'warn' }
+  }
+
+  // The road model's first violation, in the order it checks them.
+  const road = roadRes.data
+  const roadCard = (): Pick<AgronomyCard, 'value' | 'detail' | 'tone'> => {
+    if (!roadRes.ok || !road)
+      return unavailable()
+    const sent = roadSent
+    const axleLimit = sent.axleIsDriven ? 11.5 : 10
+    const values = {
+      weight: num(sent.grossWeightTonnes),
+      axle: num(sent.heaviestSingleAxleTonnes),
+      limit: num(axleLimit),
+      height: num(sent.heightMeters, 2),
+      width: num(sent.widthMeters, 2),
+      length: num(sent.lengthMeters),
+    }
+    const needsPermit = sent.widthMeters > 3 || sent.lengthMeters > 18 || sent.grossWeightTonnes > 40
+    const detail = road.roadLegal
+      ? fill(copy.roadCleared, values)
+      : sent.grossWeightTonnes > 40 && !sent.hasSection70ExemptionPermit
+        ? fill(copy.roadGross40, values)
+        : sent.grossWeightTonnes > 44
+          ? fill(copy.roadGross44, values)
+          : sent.heaviestSingleAxleTonnes > axleLimit
+            ? fill(copy.roadAxle, values)
+            : sent.heightMeters > 4
+              ? fill(copy.roadHeight, values)
+              : needsPermit && !sent.hasSection70ExemptionPermit
+                ? fill(copy.roadPermit, values)
+                : copy.blocked
+    return { value: road.roadLegal ? copy.permitted : copy.blocked, detail, tone: road.roadLegal ? 'ok' : 'warn' }
+  }
 
   const cards: AgronomyCard[] = [
-    {
-      label: copy.deltaT,
-      value: wRes.ok ? `${wRes.data?.deltaT?.deltaTC ?? '-'} C (${humanizeAgronomyToken(wRes.data?.deltaT?.band, locale)})` : copy.unavailable,
-      detail: wRes.ok ? String(wRes.data?.deltaT?.advisory ?? '') : String(wRes.message ?? 'Error'),
-      tone: !wRes.ok ? 'neutral' : (wRes.data?.deltaT?.band === 'optimal' || wRes.data?.deltaT?.band === 'ideal') ? 'ok' : 'warn',
-    },
-    {
-      label: `BienSchV (${inputs.beeClass})`,
-      value: !wRes.ok ? copy.unavailable : beeAllowed ? copy.permitted : copy.blocked,
-      detail: wRes.ok ? String(wRes.data?.beeProtection?.reason ?? '') : String(wRes.message ?? 'Error'),
-      tone: !wRes.ok ? 'neutral' : beeAllowed ? 'ok' : 'warn',
-    },
-    {
-      label: copy.soilTraf,
-      value: trafScore !== null ? `${trafScore} / 100` : copy.unavailable,
-      detail: aRes.ok ? String(aRes.data?.compaction?.advisory ?? '') : String(aRes.message ?? 'Error'),
-      tone: trafScore === null ? 'neutral' : trafScore >= 60 ? 'ok' : 'warn',
-    },
-    {
-      label: copy.dockSoc,
-      value: dock48 !== null ? `${dock48}% (${humanizeAgronomyToken(dRes.data?.status, locale)})` : copy.unavailable,
-      detail: dRes.ok ? copy.dockDetail : String(dRes.message ?? 'Error'),
-      tone: dock48 === null ? 'neutral' : dock48 >= 40 ? 'ok' : 'warn',
-    },
-    {
-      label: copy.disease,
-      value: disRes.ok ? `${humanizeAgronomyToken(disRes.data?.overallRisk, locale)} (${disRes.data?.pathogens?.[0]?.score0To100 ?? '-'}/100)` : copy.unavailable,
-      detail: disRes.ok ? `${copy.diseaseDetailPrefix} ${disRes.data?.pathogens?.[0]?.pathogen ?? 'winter wheat'}.` : String(disRes.message ?? 'Error'),
-      tone: !disRes.ok ? 'neutral' : disRes.data?.overallRisk === 'low' ? 'ok' : 'warn',
-    },
-    {
-      label: copy.thi,
-      value: thiRes.ok ? `${thiRes.data?.thi ?? '-'} (${humanizeAgronomyToken(thiRes.data?.band, locale)})` : copy.unavailable,
-      detail: thiRes.ok ? String(thiRes.data?.recommendedWindow ?? '') : String(thiRes.message ?? 'Error'),
-      tone: !thiRes.ok ? 'neutral' : (thiRes.data?.band === 'comfortable' || thiRes.data?.band === 'comfort') ? 'ok' : 'warn',
-    },
-    {
-      label: copy.water,
-      value: wbRes.ok ? `ET0 ${wbRes.data?.et0MmPerDay ?? '-'} mm/d` : copy.unavailable,
-      detail: wbRes.ok ? String(wbRes.data?.advisory ?? '') : String(wbRes.message ?? 'Error'),
-      tone: 'neutral',
-    },
-    {
-      label: copy.soilLab,
-      value: soilRes.ok ? `P ${soilRes.data?.classes?.p2o5 ?? '-'} / K ${soilRes.data?.classes?.k2o ?? '-'} / Mg ${soilRes.data?.classes?.mg ?? '-'}` : copy.unavailable,
-      detail: soilRes.ok ? `${copy.soilLimePrefix} ${soilRes.data?.caoLimeKgHa ?? 0} kg/ha CaO.` : String(soilRes.message ?? 'Error'),
-      tone: 'neutral',
-    },
-    {
-      label: copy.spectral,
-      value: specRes.ok ? `${specRes.data?.zones?.[0]?.ndvi ?? '-'} / ${specRes.data?.zones?.[0]?.ndre ?? '-'}` : copy.unavailable,
-      detail: specRes.ok ? `${copy.spectralDetailPrefix} ${humanizeAgronomyToken(specRes.data?.zones?.[0]?.scoutingPriority, locale)}.` : String(specRes.message ?? 'Error'),
-      tone: 'neutral',
-    },
-    {
-      label: copy.grossMargin,
-      value: gmRes.ok ? `+EUR ${gmRes.data?.marginGainEurHa ?? '-'}/ha` : copy.unavailable,
-      detail: gmRes.ok ? `+EUR ${gmRes.data?.totalHoldingGainEur ?? '-'} ${copy.holdingGainSuffix} EUR ${gapRes.data?.totalEstimatedAnnualEur ?? '-'}${copy.capSuffix}` : String(gmRes.message ?? 'Error'),
-      tone: gmRes.ok ? 'ok' : 'neutral',
-    },
+    { label: copy.deltaT, ...deltaTCard() },
+    { label: fill(copy.beeLabel, { class: inputs.beeClass }), ...beeCard() },
+    { label: copy.soilTraf, ...trafCard() },
+    { label: copy.dockSoc, ...dockCard() },
+    { label: copy.disease, ...diseaseCard() },
+    { label: copy.thi, ...thiCard() },
+    { label: copy.water, ...waterCard() },
+    { label: copy.soilLab, ...soilCard() },
+    { label: copy.spectral, ...spectralCard() },
+    { label: copy.grossMargin, ...marginCard() },
     {
       label: copy.briefing,
       value: briefRes.ok ? copy.briefingLive : copy.briefingSignIn,
       detail: briefRes.ok ? String(briefRes.data?.summary ?? '-') : copy.briefingSignInDetail,
       tone: 'neutral',
     },
-    {
-      label: copy.compaction,
-      value: compRes.ok ? `${humanizeAgronomyToken(compRes.data?.status, locale)} (SF ${compRes.data?.safetyFactor ?? '-'})` : copy.unavailable,
-      detail: compRes.ok ? `${copy.compactionPressurePrefix} ${compRes.data?.recommendedMaxTirePressureBar ?? '-'} bar. ${compRes.data?.guidance ?? ''}` : String(compRes.message ?? 'Error'),
-      tone: !compRes.ok ? 'neutral' : compRes.data?.status === 'safe' ? 'ok' : 'warn',
-    },
-    {
-      label: copy.flood,
-      value: floodRes.ok ? `${humanizeAgronomyToken(floodRes.data?.alertLevel, locale)} (${floodRes.data?.runoffDepthMm ?? 0} mm)` : copy.unavailable,
-      detail: floodRes.ok ? `${copy.floodRunoffPrefix} ${floodRes.data?.runoffVolumeM3 ?? 0} m³; ${copy.floodEvacPrefix} ${floodRes.data?.evacuateLivestock ? copy.required : copy.clear}.` : String(floodRes.message ?? 'Error'),
-      tone: !floodRes.ok ? 'neutral' : floodRes.data?.alertLevel === 'normal' ? 'ok' : 'warn',
-    },
-    {
-      label: copy.agriPv,
-      value: pvRes.ok ? `${humanizeAgronomyToken(pvRes.data?.dispatchAction, locale)} (${pvRes.data?.selfConsumptionPct ?? '-'}% ${copy.selfLabel})` : copy.unavailable,
-      detail: pvRes.ok ? `DIN SPEC 91434 ${pvRes.data?.dinSpec91434Compliant ? copy.compliant : copy.breach} · ${copy.batterySetpoint} ${pvRes.data?.batterySetPointKw ?? 0} kW.` : String(pvRes.message ?? 'Error'),
-      tone: !pvRes.ok ? 'neutral' : pvRes.data?.dinSpec91434Compliant ? 'ok' : 'warn',
-    },
-    {
-      label: copy.matif,
-      value: hedgeRes.ok ? `EUR ${hedgeRes.data?.effectiveFarmGateEurPerTonne ?? '-'}/t (${hedgeRes.data?.projectedHedgeRatioPct ?? '-'}%)` : copy.unavailable,
-      detail: hedgeRes.ok ? String(hedgeRes.data?.guidance ?? '') : String(hedgeRes.message ?? 'Error'),
-      tone: !hedgeRes.ok ? 'neutral' : hedgeRes.data?.verdict === 'lock_profitable_tranche' ? 'ok' : 'warn',
-    },
-    {
-      label: copy.inversion,
-      value: invRes.ok ? (invRes.data?.sprayAllowed ? copy.permitted : copy.blocked) : copy.unavailable,
-      detail: invRes.ok ? String(invRes.data?.reasons?.[0] ?? invRes.data?.riskLevel ?? '') : String(invRes.message ?? 'Error'),
-      tone: !invRes.ok ? 'neutral' : invRes.data?.sprayAllowed ? 'ok' : 'warn',
-    },
-    {
-      label: copy.copperCap,
-      value: cuRes.ok ? `${cuRes.data?.projectedSevenYearKgCuHa ?? '-'} / ${cuRes.data?.sevenYearCapKgCuHa ?? 28} kg Cu/ha` : copy.unavailable,
-      detail: cuRes.ok ? String(cuRes.data?.findings?.[0] ?? (cuRes.data?.passPermitted ? copy.permitted : copy.blocked)) : String(cuRes.message ?? 'Error'),
-      tone: !cuRes.ok ? 'neutral' : cuRes.data?.passPermitted ? 'ok' : 'warn',
-    },
-    {
-      label: copy.siloCo2,
-      value: siloRes.ok ? (siloRes.data?.aerationFanAction === 'run_cooling_fan' || siloRes.data?.aerationFanAction === 'hold_already_cool' ? copy.permitted : copy.blocked) : copy.unavailable,
-      detail: siloRes.ok ? String(siloRes.data?.findings?.[0] ?? siloRes.data?.recommendations?.[0] ?? siloRes.data?.spoilageState ?? '') : String(siloRes.message ?? 'Error'),
-      tone: !siloRes.ok ? 'neutral' : (siloRes.data?.aerationFanAction === 'run_cooling_fan' || siloRes.data?.aerationFanAction === 'hold_already_cool') ? 'ok' : 'warn',
-    },
-    {
-      label: copy.roadStvzo,
-      value: roadRes.ok ? (roadRes.data?.roadLegal ? copy.permitted : copy.blocked) : copy.unavailable,
-      detail: roadRes.ok ? String(roadRes.data?.violations?.[0] ?? roadRes.data?.recommendations?.[0] ?? copy.compliant) : String(roadRes.message ?? 'Error'),
-      tone: !roadRes.ok ? 'neutral' : roadRes.data?.roadLegal ? 'ok' : 'warn',
-    },
+    { label: copy.compaction, ...compactionCard() },
+    { label: copy.flood, ...floodCard() },
+    { label: copy.agriPv, ...pvCard() },
+    { label: copy.matif, ...hedgeCard() },
+    { label: copy.inversion, ...inversionCard() },
+    { label: copy.copperCap, ...copperCard() },
+    { label: copy.siloCo2, ...siloCard() },
+    { label: copy.roadStvzo, ...roadCard() },
   ]
-
   return {
     cards,
     error,
@@ -699,6 +665,7 @@ export async function runAgronomyAssessment(
     },
   }
 }
+
 
 export function buildAgronomyShareQuery(inputs: Omit<AgronomyInputs, 'includeBriefing'>): string {
   const params = new URLSearchParams({
@@ -758,7 +725,7 @@ export function parseAgronomyShareQuery(search: string): Partial<Omit<AgronomyIn
 }
 
 export function readAgronomyClientContext(): {
-  locale: AgronomyLocale
+  text: AgronomyText | null
   signedIn: boolean
   queryOverrides: Partial<Omit<AgronomyInputs, 'includeBriefing'>>
 } {
@@ -768,9 +735,21 @@ export function readAgronomyClientContext(): {
     : null
   const search = typeof location !== 'undefined' ? location.search : ''
   return {
-    locale: normalizeAgronomyLocale(lang),
+    text: readAgronomyText(root, lang),
     signedIn: root?.dataset.signedIn === '1',
     queryOverrides: search ? parseAgronomyShareQuery(search) : {},
+  }
+}
+
+/** The card strings the page renders into its root, in its language. */
+function readAgronomyText(root: HTMLElement | null, lang: string): AgronomyText | null {
+  try {
+    const cards = JSON.parse(root?.dataset.cardText ?? '') as AgronomyCardText
+    const labels = JSON.parse(root?.dataset.cardLabels ?? '') as AgronomyLabelText
+    return cards && labels ? { locale: normalizeAgronomyLocale(lang), cards, labels } : null
+  }
+  catch {
+    return null
   }
 }
 

@@ -6,6 +6,9 @@ import {
   runAgronomyAssessment,
 } from '../../resources/functions/agronomy-lab'
 import { buildCurlSnippet, classifyApiDomain } from '../../resources/functions/api-explorer'
+import { translationsFor } from '../../app/Support/translations'
+
+const textFor = (locale: 'en' | 'de' | 'nl') => ({ locale, cards: translationsFor(locale).agronomyCards, labels: translationsFor(locale).agronomyLabels })
 
 const originalFetch = globalThis.fetch
 
@@ -14,7 +17,7 @@ afterEach(() => {
 })
 
 describe('Agronomy lab client helper & API explorer', () => {
-  it('unwraps { ok: true, data } envelopes, humanizes tokens, localizes in EN/DE/NL, and skips 401 briefing when anonymous', async () => {
+  it('unwraps { ok: true, data } envelopes, builds every card sentence in the page language, and skips the briefing when anonymous', async () => {
     const calledUrls: string[] = []
     const fixtures: Record<string, { status: number, body: unknown }> = {
       '/api/agronomy/weather-window': {
@@ -37,7 +40,7 @@ describe('Agronomy lab client helper & API explorer', () => {
       },
       '/api/agronomy/disease-risk': {
         status: 200,
-        body: { ok: true, data: { overallRisk: 'high_scout_now', pathogens: [{ pathogen: 'Septoria tritici', score0To100: 59 }] } },
+        body: { ok: true, data: { overallRisk: 'high_scout_now', pathogens: [{ pathogen: 'Septoria tritici (leaf blotch)', score0To100: 59 }, { pathogen: 'Fusarium graminearum (head blight)', score0To100: 90 }] } },
       },
       '/api/agronomy/gross-margin': {
         status: 200,
@@ -81,7 +84,7 @@ describe('Agronomy lab client helper & API explorer', () => {
       },
       '/api/agronomy/grain-hedging': {
         status: 200,
-        body: { ok: true, data: { effectiveFarmGateEurPerTonne: 230, projectedHedgeRatioPct: 50, verdict: 'lock_profitable_tranche', guidance: 'Locks EUR 32/t.' } },
+        body: { ok: true, data: { effectiveFarmGateEurPerTonne: 230, netMarginEurPerTonne: 32, projectedHedgeRatioPct: 50, verdict: 'lock_profitable_tranche', guidance: 'Locks EUR 32/t.' } },
       },
       '/api/agronomy/thermal-inversion': {
         status: 200,
@@ -123,32 +126,52 @@ describe('Agronomy lab client helper & API explorer', () => {
       includeBriefing: false,
     }
 
-    const resultEn = await runAgronomyAssessment(baseInputs, 'en')
+    const resultEn = await runAgronomyAssessment(baseInputs, textFor('en'))
     expect(resultEn.error).toBe('')
     expect(resultEn.cards.length).toBe(19)
     expect(calledUrls).not.toContain('/api/agronomy/briefing')
 
     const byEn = new Map(resultEn.cards.map(card => [card.label, card]))
-    expect(byEn.get('Delta-T spray drift')?.value).toBe('5 C (Optimal)')
+    expect(byEn.get('Delta-T spray drift')?.value).toBe('5 °C (optimal)')
+    expect(byEn.get('Delta-T spray drift')?.detail).toBe('Delta-T 5 °C is inside the 2 to 8 °C spray window.')
     expect(byEn.get('Delta-T spray drift')?.tone).toBe('ok')
-    expect(byEn.get('BienSchV (B2)')?.value).toBe('Blocked')
-    expect(byEn.get('Disease pressure')?.value).toBe('Scout now (59/100)')
-    expect(byEn.get('Livestock THI welfare')?.value).toBe('63.9 (Comfortable)')
-    expect(byEn.get('Livestock THI welfare')?.tone).toBe('ok')
-    expect(byEn.get('Subsoil 35 cm compaction')?.value).toBe('Defer heavy axle (SF 0.46)')
-    expect(byEn.get('Agri-PV & EEG §51 dispatch')?.value).toBe('Charge & pre-cool (81.5% self)')
-    expect(byEn.get('Morning field briefing')?.value).toBe('Sign in for holding briefing')
+    expect(byEn.get('Bee protection (B2)')?.value).toBe('Blocked')
+    expect(byEn.get('Bee protection (B2)')?.detail).toBe('Where bees forage, B2 products may only be sprayed after bee flight, from 21:00 until 23:00. 14:00 is outside that window.')
+    // The card names the highest-scoring pathogen, not the first one listed.
+    expect(byEn.get('Disease pressure')?.value).toBe('High, scout now (90/100)')
+    expect(byEn.get('Disease pressure')?.detail).toBe('Highest risk in winter wheat: Fusarium head blight, 90/100.')
+    expect(byEn.get('Livestock heat load (THI)')?.value).toBe('63.9 (comfortable)')
+    expect(byEn.get('Livestock heat load (THI)')?.tone).toBe('ok')
+    expect(byEn.get('Subsoil compaction at 35 cm')?.value).toBe('Hold heavy axles (safety factor 0.46)')
+    expect(byEn.get('Agri-PV and EEG §51 dispatch')?.value).toBe('Charge and pre-cool (81.5% used on the farm)')
+    expect(byEn.get('MATIF forward sale')?.detail).toBe('This tranche locks in €32.00/t above break-even, with 50% of the harvest sold.')
+    expect(byEn.get('Gross margin (120 ha)')?.value).toBe('+€208/ha')
+    expect(byEn.get('Morning field briefing')?.value).toBe('Sign in for your holding\'s briefing')
 
-    const resultDe = await runAgronomyAssessment(baseInputs, 'de')
+    const resultDe = await runAgronomyAssessment(baseInputs, textFor('de'))
     const byDe = new Map(resultDe.cards.map(card => [card.label, card]))
-    expect(byDe.get('Delta-T Spritzabdrift')?.value).toBe('5 C (Optimal)')
-    expect(byDe.get('BienSchV (B2)')?.value).toBe('Gesperrt')
-    expect(byDe.get('Krankheitsdruck')?.value).toBe('Sofort prüfen (59/100)')
-    expect(byDe.get('Tierwohl THI-Wärmestress')?.value).toBe('63.9 (Komfortzone)')
-    expect(byDe.get('Unterboden-Verdichtung (35 cm)')?.value).toBe('Schwere Achsen sperren (SF 0.46)')
-    expect(byDe.get('Morgen-Feldbriefing')?.value).toBe('Für Betriebsbriefing anmelden')
+    expect(byDe.get('Delta-T Spritzabdrift')?.value).toBe('5 °C (optimal)')
+    expect(byDe.get('Bienenschutz (B2)')?.value).toBe('Gesperrt')
+    expect(byDe.get('Krankheitsdruck')?.value).toBe('Hoch, jetzt kontrollieren (90/100)')
+    expect(byDe.get('Krankheitsdruck')?.detail).toBe('Höchstes Risiko im Winterweizen: Ährenfusariose, 90/100.')
+    expect(byDe.get('Hitzebelastung der Tiere (THI)')?.value).toBe('63,9 (Komfortbereich)')
+    expect(byDe.get('Unterbodenverdichtung in 35 cm')?.value).toBe('Schwere Achsen sperren (Sicherheitsfaktor 0,46)')
+    expect(byDe.get('Deckungsbeitrag (120 ha)')?.value).toBe(`+${new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(207.8)}/ha`)
+    expect(byDe.get('Morgen-Feldbriefing')?.value).toBe('Melden Sie sich für das Briefing Ihres Betriebs an')
+    // No card keeps the English sentence on the German page.
+    resultDe.cards.forEach((card, index) => expect(card.detail).not.toBe(resultEn.cards[index]!.detail))
 
-    expect(humanizeAgronomyToken('heat_alert', 'nl')).toBe('Hittewaarschuwing')
+    expect(humanizeAgronomyToken('thi', 'heat_alert', textFor('nl').labels)).toBe('hittewaarschuwing')
+    expect(humanizeAgronomyToken('dock', 'healthy', textFor('en').labels)).not.toBe(humanizeAgronomyToken('spectral', 'healthy', textFor('en').labels))
+
+    // A model that fails is named as failed, in the page's language, and the rest still show.
+    fixtures['/api/agronomy/silo-co2'] = { status: 500, body: { ok: false, message: 'Internal error' } }
+    const partialNl = await runAgronomyAssessment(baseInputs, textFor('nl'))
+    expect(partialNl.error).toBe('Modellen zonder antwoord: 1 van 18. De overige resultaten worden getoond.')
+    const siloNl = partialNl.cards.find(card => card.label === 'Graansilo: CO2 en dauwpunt')
+    expect(siloNl?.value).toBe('Niet beschikbaar')
+    expect(siloNl?.detail).toBe('Dit model kon niet antwoorden. Probeer het zo opnieuw.')
+    expect(partialNl.cards.filter(card => card.value !== 'Niet beschikbaar').length).toBe(18)
 
     const query = buildAgronomyShareQuery(baseInputs)
     const parsed = parseAgronomyShareQuery(query)
