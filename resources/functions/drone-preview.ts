@@ -102,16 +102,34 @@ export function planningFormData(event: SubmitEvent): FormData | null {
   return event.currentTarget instanceof HTMLFormElement ? new FormData(event.currentTarget) : null
 }
 
-export async function requestDronePreview(form: FormData, signal: AbortSignal) {
-  const scope = form.get('field_scope'), file = form.get('declaration')
+function csrfCookieToken(): string | undefined {
   // Match Csrf.ts: last duplicate X-CSRF-Token cookie wins.
   const csrfPairs = document.cookie.split(';').map(pair => pair.trim()).filter(pair => pair.startsWith('X-CSRF-Token='))
   const token = csrfPairs.length > 0 ? csrfPairs[csrfPairs.length - 1]!.slice('X-CSRF-Token='.length) : undefined
+  return token && /^[0-9a-f]{64}$/i.test(token) ? token : undefined
+}
+
+/**
+ * The CSRF token, fetching a fresh cookie from GET /api/csrf when the page's
+ * one has expired (it lives two hours; a dashboard tab can stay open longer).
+ */
+async function csrfToken(signal: AbortSignal): Promise<string | undefined> {
+  const current = csrfCookieToken()
+  if (current)
+    return current
+  await fetch('/api/csrf', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }, signal }).catch(() => null)
+  return csrfCookieToken()
+}
+
+export async function requestDronePreview(form: FormData, signal: AbortSignal) {
+  const scope = form.get('field_scope'), file = form.get('declaration')
   if (typeof scope !== 'string' || !/^\d+:\d+$/.test(scope))
     throw new DronePreviewError('choose-field')
   if (!(file instanceof File) || file.size < 1 || file.size > 262_144)
     throw new DronePreviewError('file-too-large')
-  if (!token || !/^[0-9a-f]{64}$/i.test(token))
+  const token = await csrfToken(signal)
+  signal.throwIfAborted()
+  if (!token)
     throw new DronePreviewError('session-reload')
 
   const [farmId, fieldId] = scope.split(':').map(Number)

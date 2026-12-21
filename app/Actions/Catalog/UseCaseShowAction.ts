@@ -2,7 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { allFeatures, findUseCase } from '../../Support/catalog'
 
 const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/
-const CATALOG_CACHE = { 'Cache-Control': 'private, max-age=300, stale-while-revalidate=60' }
+const CATALOG_CACHE = { 'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400' }
 
 export default new Action({
   name: 'UseCaseShowAction',

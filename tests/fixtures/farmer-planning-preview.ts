@@ -53,7 +53,7 @@ const server = Bun.serve({
   },
 })
 try {
-  const csrfSeed = await fetch(new URL('/api/features', server.url), { headers: { Accept: 'application/json' } })
+  const csrfSeed = await fetch(new URL('/api/csrf', server.url), { headers: { Accept: 'application/json' } })
   const csrf = csrfSeed.headers.getSetCookie().find(value => value.startsWith('X-CSRF-Token='))?.split(';')[0]?.slice('X-CSRF-Token='.length)
   assert(csrf, 'Native router must issue a CSRF token')
   const post = async (raw: string, token = first.token, includeCsrf = true, extra: Record<string, string> = {}) => {

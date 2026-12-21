@@ -305,6 +305,12 @@ route.use(async (req, next) => {
  */
 
 /**
+ * Sets the CSRF cookie for a client about to send an unsafe request without
+ * one. The catalog below is cached publicly and so never sets it.
+ */
+route.get('/csrf', 'Actions/Security/CsrfPrimeAction').rateLimit(120, 'minute')
+
+/**
  * The catalog, served publicly and unauthenticated.
  *
  * It is the same content the marketing pages render, so there is nothing here

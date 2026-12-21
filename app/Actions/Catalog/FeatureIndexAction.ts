@@ -2,8 +2,9 @@ import { Action } from '@stacksjs/actions'
 import { allFeatures, featureCategories } from '../../Support/catalog'
 import { jsonWithEtag } from '../../Support/notifications/dispatcher'
 
-// Browser-cacheable only: `public` suppresses router CSRF cookie seeding on GET /api/features.
-const CATALOG_CACHE_CONTROL = 'private, max-age=300, stale-while-revalidate=60'
+// The catalog is the same for everyone, so the edge may keep it. Clients that
+// need a CSRF cookie get one from GET /api/csrf.
+const CATALOG_CACHE_CONTROL = 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
 
 export default new Action({
   name: 'FeatureIndexAction',

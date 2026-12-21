@@ -95,6 +95,7 @@ export const actions = {
   'Actions/NotifyTeamOfVisitBooking': '../../../app/Actions/NotifyTeamOfVisitBooking.ts',
   'Actions/Security/CalendarFeedAction': '../../../app/Actions/Security/CalendarFeedAction.ts',
   'Actions/Security/CompliancePackExportAction': '../../../app/Actions/Security/CompliancePackExportAction.ts',
+  'Actions/Security/CsrfPrimeAction': '../../../app/Actions/Security/CsrfPrimeAction.ts',
   'Actions/Security/CyberPhysicalPreflightAction': '../../../app/Actions/Security/CyberPhysicalPreflightAction.ts',
   'Actions/Security/EmergencyHaltAction': '../../../app/Actions/Security/EmergencyHaltAction.ts',
   'Actions/Security/HealthMetricsAction': '../../../app/Actions/Security/HealthMetricsAction.ts',

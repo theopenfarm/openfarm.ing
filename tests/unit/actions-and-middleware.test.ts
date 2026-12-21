@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'bun:test'
+import FeatureIndexAction from '../../app/Actions/Catalog/FeatureIndexAction'
 import FeatureShowAction from '../../app/Actions/Catalog/FeatureShowAction'
+import UseCaseIndexAction from '../../app/Actions/Catalog/UseCaseIndexAction'
 import UseCaseShowAction from '../../app/Actions/Catalog/UseCaseShowAction'
+import CsrfPrimeAction from '../../app/Actions/Security/CsrfPrimeAction'
 import { localizedLocation, seeOther } from '../../app/Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../app/Support/sameOrigin'
 import { authCookieName } from '@stacksjs/auth'
@@ -104,6 +107,22 @@ describe('Catalog show endpoints strict slug validation and caching', () => {
       getParam: () => 'intruder-detection',
     } as any) as Response
     expect(goodFeature.status).toBe(200)
-    expect(goodFeature.headers.get('cache-control')).toContain('private, max-age=300')
+    expect(goodFeature.headers.get('cache-control')).toBe('public, max-age=300, s-maxage=3600, stale-while-revalidate=86400')
+  })
+
+  it('lets the edge keep the catalog and leaves the CSRF cookie to its own endpoint', async () => {
+    // The router seeds the CSRF cookie only on a response that is not shared,
+    // so a public catalog never carries one visitor's token to the next.
+    const request = { get: () => '', headers: new Headers() } as any
+    for (const response of [await FeatureIndexAction.handle(request), await UseCaseIndexAction.handle(request)] as Response[]) {
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toContain('s-maxage=3600')
+      expect(response.headers.get('cache-control')).toStartWith('public')
+    }
+
+    const prime = await CsrfPrimeAction.handle(request) as Response
+    expect(prime.status).toBe(204)
+    expect(prime.headers.get('cache-control')).toBe('private, no-store')
+    expect(await prime.text()).toBe('')
   })
 })

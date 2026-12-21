@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { allUseCases, useCaseSegments } from '../../Support/catalog'
 
-const CATALOG_CACHE = { 'Cache-Control': 'private, max-age=300, stale-while-revalidate=60' }
+const CATALOG_CACHE = { 'Cache-Control': 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400' }
 
 export default new Action({
   name: 'UseCaseIndexAction',

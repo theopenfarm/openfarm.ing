@@ -177,6 +177,7 @@ export function buildHoldingCalendarIcs(farmName: string, events: readonly Calen
 
 export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<string, unknown> {
   const rawPaths: Record<string, Record<string, { summary: string, public?: boolean }>> = {
+      '/api/csrf': { get: { summary: 'Set the CSRF cookie before an unsafe request (204, no body)' } },
       '/api/features': { get: { summary: 'List all 21 capabilities (ETag cached)' } },
       '/api/features/{slug}': { get: { summary: 'Get one capability with related use cases' } },
       '/api/use-cases': { get: { summary: 'List all 16 agricultural use cases' } },

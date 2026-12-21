@@ -15,7 +15,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **290 documented HTTP operations across 274 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **291 documented HTTP operations across 275 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -369,6 +369,17 @@ account mail.
 
 API endpoints with client bundles, such as `POST /api/agriculture/planning-preview`,
 enforce native Stacks double-submit CSRF tokens via `.requireCsrf()`.
+
+The token lives in the `X-CSRF-Token` cookie, which signed-in pages set. A client
+without one (an API client, or a tab open longer than the cookie's two hours)
+gets it from `GET /api/csrf`, which answers `204 No Content` with the cookie and
+`Cache-Control: private, no-store`, then echoes it in the `X-CSRF-Token` header.
+The public catalog and field report never set it: they are cached at the edge,
+and a cached cookie would hand one visitor's token to the next.
+
+```bash
+curl -c jar -s -o /dev/null https://openfarm.ing/api/csrf
+```
 
 Server-rendered HTML forms (`POST /api/demo-requests`, `POST /api/email/subscribe`,
 `/api/auth/*`, `/api/dashboard/*`, and `/api/herding/*`) use `.skipCsrf()` so
