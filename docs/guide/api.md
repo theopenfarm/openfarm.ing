@@ -151,7 +151,7 @@ weak SHA-256 `ETag` headers and return `304 Not Modified` on matching
 | `POST /api/fleet/conflicts`, `POST /api/fleet/dock-energy` | Asset double-booking conflict detector and 48-hour off-grid solar/LiFePO4 dock autonomy forecaster |
 | `POST /api/agronomy/assess`, `/weather-window`, `/mission-split`, `/resistance-check`, `/nutrient-balance`, `/bbch-forecast`, `/buffer-check`, `/gross-margin`, `/gap-subsidy`, `/disease-risk`, `/water-balance` | Full field science and finance suite: frost, CWSI, compaction, carbon MRV, Delta-T & `BienSchV`, multi-sortie splitter, HRAC resistance, `StoffBilV` nutrient balance, BBCH/GDD, drift buffers, `Deckungsbeitrag` gross margin, GAP `Öko-Regelungen` subsidies, disease risk, and FAO-56 water balance |
 | `GET/POST /api/fleet/blackbox` | Post-flight `EASA AMC1 UAS.SPEC.050` telemetry anomaly analyzer and SHA-256 logbook |
-| `GET/POST /api/security/regional-advisory` | Privacy-preserving 5 km Geohash Rural-Watch and biosecurity advisory network (zero PII, 7-day TTL) |
+| `GET/POST /api/security/regional-advisory` | Regional watch and biosecurity advisories in ~5 km Geohash cells, 7 days; posted near the holding's own mapped fields, at most 3 per holding per cell |
 | `GET /api/compliance/spray-journal`, `/signed-bundle` | Statutory 3-year `PflSchG §11` Spray Journal and Ed25519-signed multi-artifact regulator & insurer audit bundle |
 | `POST /api/security/uspace-check`, `/emergency-pass`, `GET /emergency-pass/{token}` | EUROCAE ED-269 U-Space airspace zone check and 4-hour signed `Feuerwehr` / first-responder hazard pass |
 | `GET /api/security/predator-dossier/{incidentId}` | Signed `Wolfsriss` predator-loss state compensation dossier with fence voltage and hash-chain proof |

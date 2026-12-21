@@ -60,7 +60,7 @@ Machine clients authenticate directly with `Authorization: Bearer of_live_...` o
 ## Flight black-box logbook & Regional Rural-Watch advisories
 
 - **`GET/POST /api/fleet/blackbox`:** Ingests post-flight drone/rover telemetry summaries (accepting `edge:ingest` scoped API keys), flags voltage sag (`> 0.35 V/cell`), ESC thermal delta (`> 14 C`), RMS vibration (`> 35 m/s^2`), and RTK fix loss (`> 15%`), and seals SHA-256 `EASA AMC1 UAS.SPEC.050` logbook records in SQLite.
-- **`GET/POST /api/security/regional-advisory`:** Privacy-preserving neighborhood advisory network coarsening farm coordinates into precision-5 Geohash cells (~4.9 km, querying 9-cell neighborhoods) with automatic PII redaction and 7-day SQLite TTL.
+- **`GET/POST /api/security/regional-advisory`:** Neighbourhood advisories kept for 7 days in precision-5 Geohash cells (~4.9 km, read as 9-cell neighbourhoods). Posting needs `security:write` on a holding, and an advisory is placed within 10 km of one of that holding's mapped fields, never at an arbitrary point. Emails, phone numbers and number plates are removed; the rest of the text is shared as written. Each holding keeps at most 3 live advisories per cell, so one holding cannot push out its neighbours' warnings.
 
 ## Zero-Trust Edge Hardware, Battery ADR UN3481 & Maschinenring Tickets
 

@@ -148,6 +148,7 @@ describe('Wave 7: Flight Black-Box Telemetry, Regional Rural Watch, Mailers & Au
 
   it('coarsens regional advisories to 5 km Geohash cells, queries 9-cell neighborhoods, and strips PII', () => {
     const pub = publishRegionalAdvisory({
+      farmId: 7001,
       latitude: 48.621,
       longitude: 12.184,
       category: 'predator_sighting',

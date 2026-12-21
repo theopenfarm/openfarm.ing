@@ -2515,7 +2515,7 @@
     "retainedUntilLabel": "Kept until",
     "notAvailable": "n/a",
     "historyEmpty": "No closed security incidents yet. Every fused alert, authorized suppression, Legal Hold, and GDPR purge receipt is recorded here.",
-    "regionalBody": "Zero-PII neighborhood warnings coarsened to ~5 km Geohash cells (7-day TTL). Names, emails, phone numbers, and plates are automatically redacted.",
+    "regionalBody": "Warnings shared with farms within about 5 km of your mapped fields, for 7 days. Your holding is not named. Emails, phone numbers and number plates are removed; everything else is shared as you write it, so leave out people's names.",
     "categoryLabel": "Category",
     "anonSummary": "Anonymized summary",
     "anonSummaryPlaceholder": "Confirmed wolf tracks near east creek line after dusk",
@@ -2571,7 +2571,10 @@
       "harvest_rush": "Recognized combines and grain lorries pass freely after dark while field-edge diesel bowsers, full trailers, and machinery hotspots stay watched.",
       "lambing_calving": "Elevated predator sensitivity on maternity paddocks with guardian-dog awareness and quiet high-standoff non-lethal deterrence.",
       "away_holiday": "Zero-tolerance yard monitoring with immediate standoff verification and rapid escalation to a backup contact or licensed security control room."
-    }
+    },
+    "regionalTitlePlain": "Regional watch and biosecurity advisories",
+    "regionalNeedsField": "Map at least one field to see and share advisories for your area.",
+    "errRegionalPlace": "Advisories can only be placed within 10 km of one of this holding's mapped fields."
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",

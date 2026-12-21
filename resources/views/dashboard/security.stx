@@ -68,8 +68,9 @@ const historyIncidents = overview
 const activePresences = overview
   ? overview.presences.filter(item => !item.revokedAt)
   : []
-let watchLat = 48.62
-let watchLon = 12.18
+let watchLat = 0
+let watchLon = 0
+let watchLocated = false
 if (farm) {
   try {
     const geoFields = await Field.where('farm_id', farm.id).get()
@@ -77,11 +78,16 @@ if (farm) {
     if (located) {
       watchLat = Number(located.latitude)
       watchLon = Number(located.longitude)
+      watchLocated = true
     }
   }
   catch {}
 }
-const regionalFeed = regWatch.queryRegionalAdvisories(watchLat, watchLon)
+// The watch covers the cells around the holding's own mapped fields; a
+// holding with none mapped has no neighbourhood to show yet.
+const regionalFeed = watchLocated
+  ? regWatch.queryRegionalAdvisories(watchLat, watchLon)
+  : { centerGeohash5: '', cellsQueried: [], advisories: [] }
 const enrolledDevices = farm ? edgeEnroll.listEdgeDevices(farm.id).slice(0, 8) : []
 const holdingAuditEntries = farm ? auditFeed.listHoldingAudit(farm.id, 8) : []
 const holdingKillSwitches = farm
@@ -156,6 +162,8 @@ const secErr = errParam === 'mode'
             ? '{t:securityConsole.errPermit}'
             : errParam === 'regional'
               ? '{t:securityConsole.errRegional}'
+              : errParam === 'regional_place'
+                ? '{t:securityConsole.errRegionalPlace}'
               : errParam === 'halt'
                 ? '{t:securityConsole.errHalt}'
                 : errParam === 'killswitch'
@@ -172,7 +180,9 @@ const legalHoldCount = overview ? Number(overview.metrics.legalHolds) : 0
 const evidenceVaultText = overview
   ? `${strings.countText(legalHoldCount, copy.securityConsole.legalHoldsOne, copy.securityConsole.legalHoldsOther)} · ${strings.fillPlaceholders(copy.securityConsole.purgedCount, { count: overview.metrics.purgedCount })}`
   : ''
-const regionalTitle = strings.fillPlaceholders(copy.securityConsole.regionalTitle, { geohash: regionalFeed.centerGeohash5 })
+const regionalTitle = watchLocated
+  ? strings.fillPlaceholders(copy.securityConsole.regionalTitle, { geohash: regionalFeed.centerGeohash5 })
+  : copy.securityConsole.regionalTitlePlain
 const killSwitchIntro = farm ? strings.fillPlaceholders(copy.securityConsole.killSwitchIntro, { farm: String(farm.name ?? '') }) : ''
 const insuranceLine = insuranceReport
   ? strings.fillPlaceholders(copy.securityConsole.insuranceLine, { grade: insuranceReport.grade, pct: insuranceReport.estimatedDiscountPct, eur: insuranceReport.estimatedAnnualSavingsEur })
@@ -724,10 +734,11 @@ onMount(() => {
           <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
             {t:securityConsole.regionalBody}
           </p>
+          @if (!watchLocated)
+            <p class="mt-3 text-[0.82rem] text-[var(--text-2)]">{t:securityConsole.regionalNeedsField}</p>
+          @else
           <form method="POST" action="/api/security/regional-advisory" class="grid gap-3 items-end sm:grid-cols-4 mt-3">
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
-            <input type="hidden" name="latitude" value="{{ watchLat }}">
-            <input type="hidden" name="longitude" value="{{ watchLon }}">
             <label class="grid gap-1 text-[0.8rem]">
               <span>{t:securityConsole.categoryLabel}</span>
               <select name="category" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
@@ -744,6 +755,7 @@ onMount(() => {
             </label>
             <button type="submit" class="btn btn-primary">{t:securityConsole.publishAdvisory}</button>
           </form>
+          @endif
           @if (regionalFeed.advisories.length > 0)
             <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
               @foreach (regionalFeed.advisories as adv)

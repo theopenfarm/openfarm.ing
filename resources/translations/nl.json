@@ -2515,7 +2515,7 @@
     "retainedUntilLabel": "Bewaard tot",
     "notAvailable": "n.v.t.",
     "historyEmpty": "Nog geen afgesloten beveiligingsincidenten. Elke samengevoegde melding, toegestane onderdrukking, bewaarplicht en elk AVG-verwijderingsbewijs wordt hier vastgelegd.",
-    "regionalBody": "Buurtwaarschuwingen zonder persoonsgegevens, afgerond op geohash-cellen van ca. 5 km (7 dagen geldig). Namen, e-mailadressen, telefoonnummers en kentekens worden automatisch weggelakt.",
+    "regionalBody": "Waarschuwingen voor bedrijven binnen ongeveer 5 km van uw ingetekende percelen, 7 dagen lang. Uw bedrijf wordt niet genoemd. E-mailadressen, telefoonnummers en kentekens worden verwijderd; de rest wordt gedeeld zoals u het schrijft, laat namen van personen dus weg.",
     "categoryLabel": "Categorie",
     "anonSummary": "Geanonimiseerde samenvatting",
     "anonSummaryPlaceholder": "Bevestigde wolvensporen bij de oostelijke beek na zonsondergang",
@@ -2571,7 +2571,10 @@
       "harvest_rush": "Herkende combines en graanwagens rijden na het donker vrij door, terwijl dieseltanks aan de perceelsrand, volle aanhangers en machineplekken bewaakt blijven.",
       "lambing_calving": "Verhoogde gevoeligheid voor roofdieren op de afkalf- en lammerweides, met oog voor kuddewaakhonden en stille, niet-dodelijke afschrikking op grote afstand.",
       "away_holiday": "Erfbewaking zonder tolerantie, met directe controle op veilige afstand en snelle escalatie naar een reservecontact of een erkende beveiligingsmeldkamer."
-    }
+    },
+    "regionalTitlePlain": "Regionale buurtwacht en bioveiligheidsmeldingen",
+    "regionalNeedsField": "Teken ten minste één perceel in om meldingen voor uw omgeving te zien en te delen.",
+    "errRegionalPlace": "Meldingen kunnen alleen binnen 10 km van een ingetekend perceel van dit bedrijf worden geplaatst."
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",

@@ -2515,7 +2515,7 @@
     "retainedUntilLabel": "Aufbewahrt bis",
     "notAvailable": "k. A.",
     "historyEmpty": "Noch keine abgeschlossenen Sicherheitsvorfälle. Hier werden jeder zusammengeführte Alarm, jede freigegebene Unterdrückung, jede Aufbewahrungssperre und jeder DSGVO-Löschnachweis erfasst.",
-    "regionalBody": "Nachbarschaftswarnungen ohne personenbezogene Daten, vergröbert auf Geohash-Zellen von ca. 5 km (7 Tage gültig). Namen, E-Mail-Adressen, Telefonnummern und Kennzeichen werden automatisch geschwärzt.",
+    "regionalBody": "Warnungen an Betriebe im Umkreis von etwa 5 km um Ihre kartierten Schläge, 7 Tage lang. Ihr Betrieb wird nicht genannt. E-Mail-Adressen, Telefonnummern und Kennzeichen werden entfernt; alles andere wird so geteilt, wie Sie es schreiben, lassen Sie also Namen von Personen weg.",
     "categoryLabel": "Kategorie",
     "anonSummary": "Anonymisierte Zusammenfassung",
     "anonSummaryPlaceholder": "Bestätigte Wolfsspuren am östlichen Bachlauf nach der Dämmerung",
@@ -2571,7 +2571,10 @@
       "harvest_rush": "Bekannte Mähdrescher und Getreide-Lkw fahren nach Einbruch der Dunkelheit frei durch, während Dieseltanks am Schlagrand, volle Anhänger und Maschinenstandorte überwacht bleiben.",
       "lambing_calving": "Erhöhte Raubtier-Empfindlichkeit auf den Geburtskoppeln, mit Rücksicht auf Herdenschutzhunde und leiser, nicht-tödlicher Abschreckung aus großem Abstand.",
       "away_holiday": "Hofüberwachung ohne Toleranz, mit sofortiger Prüfung aus sicherem Abstand und schneller Eskalation an eine Vertretung oder eine zugelassene Sicherheitsleitstelle."
-    }
+    },
+    "regionalTitlePlain": "Regionale Nachbarschaftswache und Biosicherheitshinweise",
+    "regionalNeedsField": "Kartieren Sie mindestens einen Schlag, um Hinweise für Ihre Gegend zu sehen und zu teilen.",
+    "errRegionalPlace": "Hinweise lassen sich nur im Umkreis von 10 km um einen kartierten Schlag dieses Betriebs setzen."
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
