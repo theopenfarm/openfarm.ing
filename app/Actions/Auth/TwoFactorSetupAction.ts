@@ -1,13 +1,10 @@
-import { createHash } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import {
   Auth,
+  confirmTwoFactorSetup,
   confirmUserPassword,
-  consumePendingTwoFactorSecret,
   disableTwoFactor,
-  enableTwoFactor,
   revokeTwoFactorRecoveryCodes,
-  stashPendingTwoFactorSecret,
   verifyTwoFactorLoginCode,
 } from '@stacksjs/auth'
 import { db } from '@stacksjs/database/runtime'
@@ -16,51 +13,22 @@ import { farmFor } from '../../Support/dashboard'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
-import { allSessionTokensFromRequest, resolveTrustedClientIp, userFromNativeRequest } from '../../Support/session'
-import { opsKvDelete, opsKvUpdate } from '../../Support/sqlite-kv'
+import { resolveTrustedClientIp, revokeOtherSessions, userFromNativeRequest } from '../../Support/session'
+import { opsKvSet } from '../../Support/sqlite-kv'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
-const NS_2FA_ENABLE_TRIES = 'two_factor_enable_tries'
-const MAX_ENABLE_ATTEMPTS = 5
-const ENABLE_SETUP_WINDOW_SEC = 900
 
-async function revokeOtherUserTokens(userId: number, request: RequestInstance): Promise<void> {
-  try {
-    const currentTokens = allSessionTokensFromRequest(request as unknown as { headers?: Headers })
-    const keepIds = new Set<number>()
-    for (const rawToken of currentTokens) {
-      const pipe = rawToken.indexOf('|')
-      if (pipe > 0) {
-        const idNum = Number.parseInt(rawToken.slice(0, pipe), 10)
-        if (Number.isSafeInteger(idNum) && idNum > 0)
-          keepIds.add(idNum)
-      }
-    }
-    const rows = await db.primary
-      .selectFrom('oauth_access_tokens')
-      .where('user_id', '=', userId)
-      .where('revoked', '=', false)
-      .select(['id'])
-      .execute() as Array<{ id: number | string }>
-    const idsToRevoke = rows
-      .map(r => Number(r.id))
-      .filter(id => Number.isSafeInteger(id) && id > 0 && !keepIds.has(id))
-    if (idsToRevoke.length > 0) {
-      await db.primary
-        .updateTable('oauth_access_tokens')
-        .set({ revoked: true, updated_at: new Date().toISOString() })
-        .where('user_id', '=', userId)
-        .where('id', 'in', idsToRevoke)
-        .execute()
-    }
-  }
-  catch {
-    // Fallback if Auth helper exists
-    try {
-      await (Auth as unknown as { revokeOtherTokens?: (uid: number) => Promise<void> }).revokeOtherTokens?.(userId)
-    }
-    catch {}
-  }
+/**
+ * Recovery codes waiting to be shown once on the setup page, keyed
+ * `<userId>:codes`. The page takes them on its first render after enabling.
+ */
+export const NS_2FA_RECOVERY_REVEAL = 'two_factor_recovery_reveal'
+const RECOVERY_REVEAL_SECONDS = 600
+
+/** Sign out every other device, keeping this one; when this one cannot be told apart, sign out every session. */
+async function endOtherSessions(userId: number, request: RequestInstance): Promise<void> {
+  if (!(await revokeOtherSessions(userId, request as unknown as { headers?: Headers })))
+    await Auth.revokeAllTokens(userId)
 }
 
 export const TwoFactorEnableAction = new Action({
@@ -84,59 +52,41 @@ export const TwoFactorEnableAction = new Action({
         : Response.json({ ok: false, message: 'Provide a valid 6-digit authenticator code.' }, { status: 422, headers: PRIVATE_JSON })
     }
 
+    // The account holder proves it is them before a second factor is bound:
+    // otherwise a stolen session could enrol its own authenticator and lock
+    // the owner out of sign-in and of deleting the account.
     const userId = Number(farmer.id)
-    const pendingSecret = await consumePendingTwoFactorSecret(userId).catch(() => null)
-    if (!pendingSecret) {
+    const password = String(request.get('password') ?? request.get('current_password') ?? '')
+    if (!password || !(await confirmUserPassword(userId, password).catch(() => false))) {
       return wantsHtml(request)
-        ? seeOther('/two-factor/setup?e=expired', request)
-        : Response.json({ ok: false, message: 'Two-factor setup expired; reload the setup page and scan the new QR code.' }, { status: 409, headers: PRIVATE_JSON })
+        ? seeOther('/two-factor/setup?e=password', request)
+        : Response.json({ ok: false, message: 'Confirm your current password to turn on two-factor sign-in.' }, { status: 401, headers: PRIVATE_JSON })
     }
 
-    const secretDigest = createHash('sha256').update(pendingSecret, 'utf8').digest('hex').slice(0, 16)
-    const tryKey = `${userId}:${secretDigest}`
-    const nowMs = Date.now()
-    const attemptState = opsKvUpdate<{ count: number, firstAttemptMs: number }, { count: number, remainingSec: number }>(
-      NS_2FA_ENABLE_TRIES,
-      tryKey,
-      (cur, currentExp) => {
-        const firstAttemptMs = cur?.firstAttemptMs ?? nowMs
-        const count = (cur?.count ?? 0) + 1
-        const expiresAtMs = currentExp ?? (firstAttemptMs + ENABLE_SETUP_WINDOW_SEC * 1000)
-        const remainingSec = Math.max(0, Math.floor((expiresAtMs - nowMs) / 1000))
-        return {
-          value: { count, firstAttemptMs },
-          ttlSeconds: cur ? undefined : ENABLE_SETUP_WINDOW_SEC,
-          preserveExpiry: Boolean(cur),
-          result: { count, remainingSec },
-        }
-      },
-      nowMs,
-    )
-
-    if (attemptState.count > MAX_ENABLE_ATTEMPTS || attemptState.remainingSec <= 0) {
-      opsKvDelete(NS_2FA_ENABLE_TRIES, tryKey)
+    // The framework keeps the scanned QR valid across mistyped codes, up to
+    // its attempt cap, and issues the recovery codes in the same commit.
+    let result: Awaited<ReturnType<typeof confirmTwoFactorSetup>>
+    try {
+      result = await confirmTwoFactorSetup(userId, code)
+    }
+    catch (error) {
+      const status = (error as { statusCode?: number, status?: number })?.statusCode ?? (error as { status?: number })?.status
+      const limited = status === 429 || /too many|rate limit/i.test(error instanceof Error ? error.message : '')
       return wantsHtml(request)
-        ? seeOther('/two-factor/setup?e=expired', request)
-        : Response.json({ ok: false, message: 'Too many invalid verification attempts; reload the setup page to generate a fresh QR code.' }, { status: 429, headers: PRIVATE_JSON })
+        ? seeOther(`/two-factor/setup?e=${limited ? 'locked' : 'unavailable'}`, request)
+        : Response.json({ ok: false, message: limited ? 'Too many attempts; wait a few minutes and retry.' : 'Two-factor setup is unavailable right now.' }, { status: limited ? 429 : 503, headers: PRIVATE_JSON })
     }
 
-    const enabled = await enableTwoFactor(userId, pendingSecret, code).catch(() => false)
-    if (!enabled) {
-      if (attemptState.count < MAX_ENABLE_ATTEMPTS && attemptState.remainingSec > 10) {
-        // Re-stash pending secret using only the remaining original setup TTL (never extending infinitely).
-        await stashPendingTwoFactorSecret(userId, pendingSecret, attemptState.remainingSec).catch(() => {})
-      }
-      else {
-        opsKvDelete(NS_2FA_ENABLE_TRIES, tryKey)
-      }
+    if (!result.enabled) {
+      if (result.reason === 'already_enabled')
+        return wantsHtml(request) ? seeOther('/two-factor/setup', request) : Response.json({ ok: true, enabled: true }, { headers: PRIVATE_JSON })
+      const expired = result.reason === 'missing'
       return wantsHtml(request)
-        ? seeOther('/two-factor/setup?e=mismatch', request)
-        : Response.json({ ok: false, message: 'Verification code did not match. Check your authenticator clock and retry.' }, { status: 422, headers: PRIVATE_JSON })
+        ? seeOther(`/two-factor/setup?e=${expired ? 'expired' : 'mismatch'}`, request)
+        : Response.json({ ok: false, message: expired ? 'Two-factor setup expired; reload the setup page and scan the new QR code.' : 'Verification code did not match. Check your authenticator clock and retry.' }, { status: expired ? 409 : 422, headers: PRIVATE_JSON })
     }
 
-    opsKvDelete(NS_2FA_ENABLE_TRIES, tryKey)
-    // Revoke all other active sessions/tokens after enabling 2FA while preserving the caller's current token.
-    await revokeOtherUserTokens(userId, request)
+    await endOtherSessions(userId, request)
     const farm = await farmFor(userId)
     if (farm?.id) {
       recordHoldingAudit(Number(farm.id), {
@@ -148,10 +98,12 @@ export const TwoFactorEnableAction = new Action({
       })
     }
 
-    if (wantsHtml(request))
+    if (wantsHtml(request)) {
+      opsKvSet(NS_2FA_RECOVERY_REVEAL, `${userId}:codes`, result.recoveryCodes, RECOVERY_REVEAL_SECONDS)
       return seeOther('/two-factor/setup?ok=enabled', request)
+    }
 
-    return Response.json({ ok: true, enabled: true }, { headers: PRIVATE_JSON })
+    return Response.json({ ok: true, enabled: true, recoveryCodes: result.recoveryCodes }, { headers: PRIVATE_JSON })
   },
 })
 
@@ -206,7 +158,7 @@ export const TwoFactorDisableAction = new Action({
 
     await disableTwoFactor(userId)
     await revokeTwoFactorRecoveryCodes(userId).catch(() => {})
-    await revokeOtherUserTokens(userId, request)
+    await endOtherSessions(userId, request)
 
     const farm = await farmFor(userId)
     if (farm?.id) {

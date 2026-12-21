@@ -1394,7 +1394,7 @@
     "deleteDelegated": "Betriebe, auf die andere Landwirte Ihnen Zugriff gegeben haben, gehören diesen und bleiben bestehen. Sie können Ihren Zugriff entfernen.",
     "deletePreviewUnavailable": "Wir konnten nicht prüfen, welche Aufzeichnungen wir gesetzlich aufbewahren müssen. Deshalb ist das Löschen gerade nicht möglich. Bitte versuchen Sie es in einigen Minuten erneut.",
     "deletePasswordLabel": "Ihr Passwort",
-    "deletePasswordHint": "Mit GitHub angemeldet und nie ein Passwort gesetzt? Legen Sie auf der Anmeldeseite über Passwort vergessen eines fest, oder schalten Sie die Zwei-Faktor-Anmeldung ein.",
+    "deletePasswordHint": "Mit Google, Apple oder GitHub registriert und nie ein Passwort gesetzt? Legen Sie auf der Anmeldeseite über Passwort vergessen eines fest.",
     "deleteCodeLabel": "Code aus Ihrer Authenticator-App",
     "deleteConfirmLabel": "Mir ist klar, dass mein Konto und meine Betriebe endgültig gelöscht werden.",
     "deleteSubmit": "Mein Konto löschen",
@@ -2367,7 +2367,10 @@
     "step1Body": "Verwenden Sie Apple Passwörter, 1Password, Bitwarden, Google Authenticator oder eine andere TOTP-App. Alternativ diesen Einrichtungsschlüssel manuell eingeben:",
     "step2Heading": "2. 6-stelligen Bestätigungscode eingeben",
     "codeLabel": "Authenticator-Code",
-    "enableBtn": "2FA aktivieren"
+    "enableBtn": "2FA aktivieren",
+    "passwordHint": "Mit Google, Apple oder GitHub registriert und nie ein Passwort gesetzt? Legen Sie zuerst auf der Anmeldeseite über Passwort vergessen eines fest.",
+    "recoveryHeading": "Speichern Sie Ihre Wiederherstellungscodes",
+    "recoveryBody": "Jeder Code meldet Sie einmal an, falls Sie Ihr Telefon verlieren. Sie werden nur jetzt angezeigt: Drucken Sie sie aus oder legen Sie sie in einem Passwortmanager ab."
   },
   "securityConsole": {
     "confirmEmergencyHalt": "Not-Halt der Flotte bestätigen? Alle aktiven Herdenbewegungen werden sofort abgebrochen, geplante Flüge abgesagt und automatisierte Funktionen pausiert.",

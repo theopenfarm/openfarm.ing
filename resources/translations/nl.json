@@ -1394,7 +1394,7 @@
     "deleteDelegated": "Bedrijven waartoe andere boeren u toegang gaven, zijn van hen en blijven bestaan. Zij kunnen uw toegang intrekken.",
     "deletePreviewUnavailable": "We konden niet nagaan welke gegevens we wettelijk moeten bewaren, dus verwijderen is even niet mogelijk. Probeer het over enkele minuten opnieuw.",
     "deletePasswordLabel": "Uw wachtwoord",
-    "deletePasswordHint": "Ingelogd met GitHub en nooit een wachtwoord ingesteld? Stel er een in via Wachtwoord vergeten op de inlogpagina, of zet inloggen in twee stappen aan.",
+    "deletePasswordHint": "Aangemeld met Google, Apple of GitHub en nooit een wachtwoord ingesteld? Stel er een in via Wachtwoord vergeten op de inlogpagina.",
     "deleteCodeLabel": "Code uit uw authenticator-app",
     "deleteConfirmLabel": "Ik begrijp dat mijn account en mijn bedrijven definitief worden verwijderd.",
     "deleteSubmit": "Mijn account verwijderen",
@@ -2367,7 +2367,10 @@
     "step1Body": "Gebruik Apple Wachtwoorden, 1Password, Bitwarden, Google Authenticator of een andere TOTP-app. Kunt u niet scannen, voer dan handmatig deze sleutel in:",
     "step2Heading": "2. Bevestig de 6-cijferige verificatiecode",
     "codeLabel": "Authenticatorcode",
-    "enableBtn": "2FA inschakelen"
+    "enableBtn": "2FA inschakelen",
+    "passwordHint": "Aangemeld met Google, Apple of GitHub en nooit een wachtwoord ingesteld? Stel er eerst een in via Wachtwoord vergeten op de inlogpagina.",
+    "recoveryHeading": "Bewaar uw herstelcodes",
+    "recoveryBody": "Met elke code meldt u zich één keer aan als u uw telefoon kwijtraakt. Ze worden alleen nu getoond: druk ze af of bewaar ze in een wachtwoordbeheerder."
   },
   "securityConsole": {
     "confirmEmergencyHalt": "Noodstop van de vloot bevestigen? Alle actieve kuddeverplaatsingen worden direct afgebroken, geplande vluchten geannuleerd en automatische functies gepauzeerd.",

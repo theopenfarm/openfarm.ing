@@ -33,16 +33,36 @@ let tfaEnabled = false
 let setupQrDataUri = ''
 let setupSecret = ''
 let setupError = ''
+let recoveryCodes = []
 
 if (farmer?.id) {
   try {
-    const state = await authPkg.getTwoFactorState(Number(farmer.id))
+    const userId = Number(farmer.id)
+    const state = await authPkg.getTwoFactorState(userId)
     tfaEnabled = Boolean(state?.enabled)
+    if (tfaEnabled && okCode === 'enabled') {
+      // Shown once: the page takes the codes the enable step left for it.
+      const kv = await import(nodePath.join(process.cwd(), 'app/Support/sqlite-kv.ts'))
+      const taken = kv.opsKvTake('two_factor_recovery_reveal', `${userId}:codes`)
+      recoveryCodes = Array.isArray(taken) ? taken.map(String) : []
+    }
     if (!tfaEnabled) {
-      const setup = authPkg.generateTwoFactorSetup(String(farmer.email || `farmer-${farmer.id}@openfarm.ing`), 'Open Farming')
-      await authPkg.stashPendingTwoFactorSecret(Number(farmer.id), setup.secret, 900)
-      setupQrDataUri = setup.qrDataUri
-      setupSecret = setup.secret
+      // Reuse a setup still waiting to be confirmed, so the QR code the farmer
+      // already scanned keeps working after a reload or a mistyped code.
+      const label = String(farmer.email || `farmer-${userId}@openfarm.ing`)
+      const { db, parseSqlDateTime } = await import('@stacksjs/database/runtime')
+      const pending = await db.selectFrom('two_factor_pending_secrets').select(['secret', 'expires_at']).where('user_id', '=', userId).executeTakeFirst()
+      const pendingUntil = pending ? (parseSqlDateTime(pending.expires_at)?.getTime() ?? 0) : 0
+      if (pending && pendingUntil - Date.now() > 60_000) {
+        setupSecret = await authPkg.openTwoFactorSecret(String(pending.secret))
+        setupQrDataUri = authPkg.twoFactorQrDataUri(authPkg.twoFactorQrCode(authPkg.generateTwoFactorUri(label, 'Open Farming', setupSecret)))
+      }
+      else {
+        const setup = authPkg.generateTwoFactorSetup(label, 'Open Farming')
+        await authPkg.stashPendingTwoFactorSecret(userId, setup.secret, 900)
+        setupQrDataUri = setup.qrDataUri
+        setupSecret = setup.secret
+      }
     }
   }
   catch {
@@ -111,6 +131,17 @@ const pageNoIndex = true
       <a href="{{ localePrefix }}/login?next={{ encodeURIComponent(localePrefix + '/two-factor/setup') }}" class="mt-4 btn btn-primary">{t:auth.signIn}</a>
     </div>
   @elseif (tfaEnabled)
+    @if (recoveryCodes.length > 0)
+      <section aria-labelledby="recovery-heading" class="mt-8 p-6 bg-[var(--panel)] border border-[var(--accent)] rounded-[10px]">
+        <h2 id="recovery-heading" class="text-[1.2rem]">{t:twoFactorSetup.recoveryHeading}</h2>
+        <p class="mt-2 text-[0.92rem] text-[var(--text-2)]">{t:twoFactorSetup.recoveryBody}</p>
+        <ul class="grid gap-2 sm:grid-cols-2 m-0 mt-4 p-0 font-mono list-none text-[0.88rem]">
+          @foreach (recoveryCodes as recoveryCode)
+            <li class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line)] rounded-[8px] select-all">{{ recoveryCode }}</li>
+          @endforeach
+        </ul>
+      </section>
+    @endif
     <div class="mt-8 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
       <span class="chip">{t:twoFactorSetup.activeChip}</span>
       <h2 class="mt-3 text-[1.2rem]">{t:twoFactorSetup.enabledHeading}</h2>
@@ -175,6 +206,19 @@ const pageNoIndex = true
         <h2 class="mt-6 text-[1.15rem]">{t:twoFactorSetup.step2Heading}</h2>
         <form method="POST" action="/api/auth/two-factor/enable" class="mt-3 space-y-4 max-w-[340px]">
           <label class="grid gap-1.5 text-[0.88rem]">
+            <span class="font-semibold">{t:twoFactorSetup.currentPasswordLabel}</span>
+            <input
+              type="password"
+              name="password"
+              autocomplete="current-password"
+              required
+              aria-describedby="tfa-password-hint"
+              @if (errCode === 'password') aria-invalid="true" @endif
+              class="px-3 py-2.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]"
+            >
+            <span id="tfa-password-hint" class="text-[0.8rem] text-[var(--text-3)]">{t:twoFactorSetup.passwordHint}</span>
+          </label>
+          <label class="grid gap-1.5 text-[0.88rem]">
             <span class="font-semibold">{t:twoFactorSetup.codeLabel}</span>
             <input
               type="text"
@@ -185,7 +229,7 @@ const pageNoIndex = true
               maxlength="8"
               required
               placeholder="123456"
-              @if (errCode) aria-invalid="true" aria-describedby="tfa-error" @endif
+              @if (errCode && errCode !== 'password') aria-invalid="true" aria-describedby="tfa-error" @endif
               class="px-3 py-2.5 font-mono tracking-[0.2em] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[8px]"
             >
           </label>

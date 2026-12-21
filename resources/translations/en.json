@@ -1394,7 +1394,7 @@
     "deleteDelegated": "Holdings other farmers gave you access to are theirs and stay. They can remove your access.",
     "deletePreviewUnavailable": "We could not check which records the law makes us keep, so deleting is paused. Try again in a few minutes.",
     "deletePasswordLabel": "Your password",
-    "deletePasswordHint": "Signed in with GitHub and never set a password? Set one with Forgot password on the sign-in page, or turn on two-factor sign-in.",
+    "deletePasswordHint": "Signed up with Google, Apple or GitHub and never set a password? Set one with Forgot password on the sign-in page.",
     "deleteCodeLabel": "Code from your authenticator app",
     "deleteConfirmLabel": "I understand that my account and my holdings are deleted for good.",
     "deleteSubmit": "Delete my account",
@@ -2367,7 +2367,10 @@
     "step1Body": "Use Apple Passwords, 1Password, Bitwarden, Google Authenticator, or any TOTP app. If you cannot scan, enter this manual setup key:",
     "step2Heading": "2. Confirm 6-digit verification code",
     "codeLabel": "Authenticator code",
-    "enableBtn": "Enable 2FA"
+    "enableBtn": "Enable 2FA",
+    "passwordHint": "Signed up with Google, Apple or GitHub and never set a password? Set one with Forgot password on the sign-in page first.",
+    "recoveryHeading": "Save your recovery codes",
+    "recoveryBody": "Each code signs you in once if you lose your phone. They are shown only now, so print them or keep them in a password manager."
   },
   "securityConsole": {
     "confirmEmergencyHalt": "Confirm Emergency Fleet Halt? This immediately aborts all active herding moves, cancels scheduled flights, and pauses automated capabilities.",
