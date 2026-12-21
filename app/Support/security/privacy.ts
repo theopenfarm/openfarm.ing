@@ -136,6 +136,17 @@ export function computeIncidentChainHash(prevHash: string, payload: unknown, cre
   return sha256Hex(`${normalizedPrev}\n${createdAt}\n${canonicalJson(payload)}`)
 }
 
+/** Why an incident's content was purged: its retention window ran out, or its holding's owner had their account erased. */
+export type IncidentPurgeEvent = 'gdpr.retention_purged' | 'gdpr.erasure_purged'
+
+/**
+ * The receipt a purged incident carries: a hash over its kept chain hash, the
+ * reason and the purge time, so the chain check can tell a purge from tampering.
+ */
+export function incidentPurgeReceipt(evidenceSha256: string, event: IncidentPurgeEvent, incidentId: number, farmId: number, purgedAt: string): string {
+  return computeIncidentChainHash(evidenceSha256 || SECURITY_GENESIS_HASH, { event, incidentId, farmId }, purgedAt)
+}
+
 /** Build a police/insurer-ready tamper-evident chain-of-custody evidence manifest. */
 export function buildSecurityEvidenceManifest(
   artifacts: readonly EvidenceArtifactDigest[],

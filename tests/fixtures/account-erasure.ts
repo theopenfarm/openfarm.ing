@@ -9,10 +9,12 @@ import { serverResponse } from '@stacksjs/router'
 import { makeHash } from '@stacksjs/security'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { renderTemplate } from '@stacksjs/stx/render'
+import { auditAllSecurityChains } from '../../app/Commands/SecurityVerifyChain'
 import { receiptDigest } from '../../app/Support/account-erasure/erase'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { registerHoldingWebhook } from '../../app/Support/integrations/webhooks'
 import { recordHoldingAudit } from '../../app/Support/security/holding-audit'
+import { ingestSecurityTriggers, setIncidentLegalHold } from '../../app/Support/security/incidents'
 import { userFromNativeRequest } from '../../app/Support/session'
 import { opsKvRows, opsKvSet } from '../../app/Support/sqlite-kv'
 import { grantFarmTeamAccess } from '../../app/Support/team/access'
@@ -59,6 +61,8 @@ async function insert(table: string, values: Record<string, unknown>): Promise<n
   return Number(row.id)
 }
 
+const gateSignal = (zoneLabel: string) => ({ signals: [{ sensorName: 'Yard gate', kind: 'gate_contact' as const, zoneLabel, subject: 'human', confidence: 0.92 }] })
+
 /** A holding with one of everything a farmer can have on it. */
 async function holding(owner: number, tag: string) {
   const farm = await insert('farms', { user_id: owner, name: `Holding ${tag}`, slug: `holding-${tag}`, region: 'Bavaria', segment: 'arable' })
@@ -75,7 +79,9 @@ async function holding(owner: number, tag: string) {
   await insert('perimeter_zones', { farm_id: farm, name: `Yard ${tag}` })
   await insert('security_permits', { farm_id: farm })
   await insert('security_sensors', { farm_id: farm, field_id: field, name: `Gate ${tag}`, kind: 'gate_contact' })
-  await insert('security_incidents', { farm_id: farm, field_id: field, threat_kind: 'intruder', legal_hold: 0 })
+  // Written by the app's own chain writer, so the chain check can run after erasure.
+  const incident = await ingestSecurityTriggers(farm, gateSignal(`Yard ${tag}`), new Date('2026-06-01T02:00:00Z'))
+  assert(incident.ok, `incident on holding ${tag}`)
   const evidence = await insert('survey_evidence', { principal_id: owner, farm_id: farm, field_id: field, field_revision: 'r1', attempt_sha256: `a-${tag}`, source_sha256: 's', verifier_sha256: 'v', status: 'completed', verification_json: '{}' })
   await insert('survey_evidence_files', { evidence_id: evidence, relative_path: 'dataset/manifest.json', sha256: 'x', byte_length: 2, content_base64: 'e30=' })
   return { farm, field, spareField, drone, flown }
@@ -107,7 +113,16 @@ const bHolding = await holding(b.id, 'b')
 const keptSpray = await application(aKept.farm, aKept.field, aKept.flown, a.id, 'spray', '2026-06-01T08:00:00.000Z')
 const expiredSpray = await application(aKept.farm, aKept.field, aKept.flown, a.id, 'spray', '2022-01-10T08:00:00.000Z')
 const keptNitrogen = await application(aKept.farm, aKept.field, aKept.flown, a.id, 'nitrogen', '2020-03-01T08:00:00.000Z')
-const heldIncident = await insert('security_incidents', { farm_id: aKept.farm, field_id: aKept.field, threat_kind: 'theft_fuel', legal_hold: 1, legal_hold_case_ref: 'POL-1', retention_expires_at: '2027-06-30T00:00:00.000Z' })
+// A's kept holding: an incident under legal hold, with one more on each side
+// of it in the holding's hash chain.
+const held = await ingestSecurityTriggers(aKept.farm, gateSignal('Fuel bay'), new Date('2026-06-01T03:00:00Z'))
+assert(held.ok)
+const heldIncident = Number(held.incident.id)
+assert((await setIncidentLegalHold([aKept.farm], heldIncident, true, 'POL-1', a.id)).ok, 'the incident is put under legal hold')
+await db.updateTable('security_incidents').set({ field_id: aKept.field, retention_expires_at: '2027-06-30T00:00:00.000Z' }).where('id', '=', heldIncident).execute()
+const later = await ingestSecurityTriggers(aKept.farm, gateSignal('Barn'), new Date('2026-06-01T04:00:00Z'))
+assert(later.ok)
+assert.equal((await auditAllSecurityChains()).brokenLinks, 0, 'every chain holds before erasure')
 await application(bHolding.farm, bHolding.field, bHolding.flown, b.id, 'spray', '2026-06-01T08:00:00.000Z')
 await insert('demo_requests', { name: 'Farmer a', email: a.email })
 const bVisit = await insert('demo_requests', { name: 'Farmer b', email: b.email })
@@ -274,8 +289,18 @@ assert(detached.deleted_at, 'the kept holding is hidden')
 const keptApps = (await db.selectFrom('confirmed_applications').select(['id']).where('farm_id', '=', aKept.farm).orderBy('id').execute()).map(r => Number(r.id))
 assert.deepEqual(keptApps, [keptSpray, keptNitrogen].sort((x, y) => x - y), 'the spray and fertiliser records inside their retention stay; the expired one goes')
 assert(!keptApps.includes(expiredSpray))
-const incidents = (await db.selectFrom('security_incidents').select(['id']).where('farm_id', '=', aKept.farm).execute()).map(r => Number(r.id))
-assert.deepEqual(incidents, [heldIncident], 'only the incident under legal hold stays')
+const incidents = await db.selectFrom('security_incidents').selectAll().where('farm_id', '=', aKept.farm).orderBy('id').execute() as Array<Record<string, unknown>>
+assert.equal(incidents.length, 3, 'the incidents around the held one stay as links of its chain')
+for (const row of incidents) {
+  if (Number(row.id) === heldIncident) {
+    assert.equal(row.purged_at, null, 'the incident under legal hold keeps its content')
+    continue
+  }
+  assert(row.purged_at, 'the others are purged')
+  assert.equal(row.fused_triggers, '[]', 'and keep none of their triggers')
+  assert.equal(row.field_id, null, 'or the field they named')
+}
+assert.equal((await auditAllSecurityChains()).brokenLinks, 0, 'erasure leaves every hash chain intact')
 const keptMission = await db.selectFrom('missions').selectAll().where('id', '=', aKept.flown).executeTakeFirst() as Record<string, unknown>
 assert(keptMission, 'the flight behind the kept records stays')
 assert.equal(keptMission.drone_id, null, 'its drone is gone and unlinked')
@@ -303,7 +328,7 @@ assert.deepEqual(receipt.kept, [
 assert.deepEqual(receipt.keptOperational, { holding_ai_act_ledger: 1 })
 assert.equal(receipt.erased.farms, 1, 'the receipt counts the deleted holding')
 assert.equal(receipt.erased.confirmed_applications, 1, 'and the expired spray record')
-assert.equal(receipt.erased.security_incidents, 2, 'and both incidents without a hold')
+assert.equal(receipt.erased.security_incidents, 3, 'and the incidents without a hold: one deleted, two purged in the kept chain')
 const { receiptSha256, ...body } = receipt
 assert.equal(receiptSha256, receiptDigest(body as Parameters<typeof receiptDigest>[0]), 'the receipt digest matches its contents')
 

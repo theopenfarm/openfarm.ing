@@ -4,7 +4,7 @@ import { disableTwoFactor, disableUser, revokeTwoFactorRecoveryCodes } from '@st
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { eraseSubject } from '@stacksjs/orm'
 import { closeHoldingStreamsForUser } from '../realtime/stream-hub'
-import { canonicalJson, sha256Hex } from '../security/privacy'
+import { canonicalJson, incidentPurgeReceipt, sha256Hex } from '../security/privacy'
 import { requireOperationalStore } from '../sqlite-kv'
 import { eraseHoldingKv } from './holding-kv'
 import { planAccountErasure, summarizeKept } from './plan'
@@ -41,7 +41,10 @@ export interface AccountErasureReceipt {
   erasedAt: string
   holdingsDeleted: number
   holdingsDetached: number
-  /** Rows deleted, per table. */
+  /**
+   * Rows erased, per table: deleted, or for a security incident that sits in
+   * the hash chain of incidents the law keeps, purged of its content in place.
+   */
   erased: Record<string, number>
   /** Records kept because a law requires it, detached from the account. */
   kept: Array<{ category: KeptCategory, count: number, retainUntil: string | null }>
@@ -89,6 +92,34 @@ async function idsOn(table: 'detections' | 'treatment_maps', missionIds: number[
     }
   }
   return [...found].sort((a, b) => a - b)
+}
+
+/**
+ * Each incident's prev_hash is the hash of the holding's incident before it,
+ * so deleting incidents between the ones the law keeps would break the chain
+ * `security:verify-chain` checks. These are purged in place instead, the way
+ * the retention purge does it: their content goes, their hash stays as the
+ * link, and a receipt over that hash records the purge. They no longer name
+ * a field, since the fields they named are deleted.
+ */
+async function purgeIncidentsInPlace(incidentIds: number[], now: string): Promise<number> {
+  let purged = 0
+  for (let i = 0; i < incidentIds.length; i += 500) {
+    const rows = await db.selectFrom('security_incidents').select(['id', 'farm_id', 'evidence_sha256', 'purged_at'])
+      .where('id', 'in', incidentIds.slice(i, i + 500)).execute()
+    for (const row of rows) {
+      const values: Record<string, unknown> = { field_id: null, updated_at: now }
+      if (!row.purged_at) {
+        values.fused_triggers = '[]'
+        values.summary = 'Erased at the account holder\'s request under GDPR Art. 17.'
+        values.purged_at = now
+        values.purge_receipt_sha256 = incidentPurgeReceipt(String(row.evidence_sha256 ?? ''), 'gdpr.erasure_purged', Number(row.id), Number(row.farm_id), now)
+      }
+      await db.updateTable('security_incidents').set(values as any).where('id', '=', Number(row.id)).execute()
+      purged++
+    }
+  }
+  return purged
 }
 
 function inList(values: Set<number>): number[] {
@@ -149,8 +180,12 @@ async function eraseHolding(farmId: number, keptApplications: Set<number>, keptI
   await deleteIds('missions', missionIds.filter(id => !keptMissions.has(id)), tally)
   for (const table of ['farm_capabilities', 'authorized_presences', 'perimeter_zones', 'security_permits', 'security_sensors'])
     await deleteIds(table, await ids(db.selectFrom(table).select(['id']).where('farm_id', '=', farmId)), tally)
-  await deleteIds('security_incidents', await ids(db.selectFrom('security_incidents').select(['id'])
-    .where('farm_id', '=', farmId).where('id', 'not in', inList(keptIncidents))), tally)
+  const otherIncidents = await ids(db.selectFrom('security_incidents').select(['id'])
+    .where('farm_id', '=', farmId).where('id', 'not in', inList(keptIncidents)))
+  if (keptIncidents.size > 0)
+    add(tally, 'security_incidents', await purgeIncidentsInPlace(otherIncidents, now))
+  else
+    await deleteIds('security_incidents', otherIncidents, tally)
   await deleteIds('drones', await ids(db.selectFrom('drones').select(['id']).where('farm_id', '=', farmId)), tally)
   await deleteIds('fields', fieldIds.filter(id => !keptFields.has(id)), tally)
 

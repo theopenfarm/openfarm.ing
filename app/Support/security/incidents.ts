@@ -24,6 +24,7 @@ import {
   computeIncidentChainHash,
   computeSecurityRetentionExpiry,
   computeZoneDigest,
+  incidentPurgeReceipt,
   isIncidentEligibleForPurge,
   parsePrivacyMasks,
   SECURITY_GENESIS_HASH,
@@ -830,11 +831,7 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
     if (Boolean(row.legal_hold) || !isIncidentEligibleForPurge(row, now))
       continue
 
-    const deletionReceiptHash = computeIncidentChainHash(
-      String(row.evidence_sha256 || SECURITY_GENESIS_HASH),
-      { event: 'gdpr.retention_purged', incidentId: Number(row.id), farmId: Number(row.farm_id) },
-      nowIso,
-    )
+    const deletionReceiptHash = incidentPurgeReceipt(String(row.evidence_sha256 ?? ''), 'gdpr.retention_purged', Number(row.id), Number(row.farm_id), nowIso)
 
     // Preserve `evidence_sha256` intact so the next incident's `prev_hash` chain remains valid.
     // Atomic WHERE legal_hold = false AND purged_at IS NULL prevents TOCTOU race with concurrent setIncidentLegalHold.
@@ -861,10 +858,6 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
   return { purged, skippedLegalHold }
 }
 
-/**
- * Heartbeat watchdog: detects stale/offline perimeter sensors, UPS mains cuts,
- * and simultaneous multi-sensor comms drops during armed windows (possible jamming).
- */
 /**
  * Record heartbeats an edge dock reported for its holding's sensors. A sensor
  * of another holding is ignored and listed as unknown. A sensor the watchdog

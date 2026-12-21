@@ -2,7 +2,7 @@ import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
 import Farm from '../Models/Farm'
 import SecurityIncident from '../Models/SecurityIncident'
-import { computeIncidentChainHash, SECURITY_GENESIS_HASH } from '../Support/security/privacy'
+import { computeIncidentChainHash, incidentPurgeReceipt, SECURITY_GENESIS_HASH } from '../Support/security/privacy'
 
 export interface ChainAuditResult {
   farmsChecked: number
@@ -115,12 +115,10 @@ export async function auditAllSecurityChains(): Promise<ChainAuditResult> {
         }
         else {
           if (inc.purged_at) {
-            const expectedReceipt = computeIncidentChainHash(
-              storedHash,
-              { event: 'gdpr.retention_purged', incidentId: Number(inc.id), farmId: Number(inc.farm_id) },
-              String(inc.purged_at),
-            )
-            if (String(inc.purge_receipt_sha256 ?? '') !== expectedReceipt)
+            // Purged when its retention ran out, or when its holding's owner was erased.
+            const receipt = String(inc.purge_receipt_sha256 ?? '')
+            const events = ['gdpr.retention_purged', 'gdpr.erasure_purged'] as const
+            if (!events.some(event => incidentPurgeReceipt(storedHash, event, Number(inc.id), Number(inc.farm_id), String(inc.purged_at)) === receipt))
               rowBroken = true
           }
           else if (!verifyIncidentPayloadHash(inc, prevHash, storedHash)) {
