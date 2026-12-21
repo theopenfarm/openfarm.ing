@@ -224,6 +224,12 @@ describe('Audit Regression Suite: Crypto, Duress, SSRF & Evidence Sanitizers', (
 
     expect(sanitizeCsvCell(' =HYPERLINK("http://evil")')).toMatch(/^"?'/)
     expect(sanitizeCsvCell('\t+1+1')).toMatch(/^"?'/)
+    // A number keeps its sign; anything more than a number after the sign is guarded.
+    expect(sanitizeCsvCell(-3.5)).toBe('-3.5')
+    expect(sanitizeCsvCell('-12')).toBe('-12')
+    expect(sanitizeCsvCell(-1e-7)).toBe('-1e-7')
+    expect(sanitizeCsvCell('-1+1')).toBe("'-1+1")
+    expect(sanitizeCsvCell('-2-cmd|calc')).toBe("'-2-cmd|calc")
 
     const pdfWithJs = new TextEncoder().encode('%PDF-1.7\n1 0 obj << /JavaScript (app.alert(1)) >> endobj\n')
     const pdfRes = sanitizeFieldEvidenceBinary(pdfWithJs)

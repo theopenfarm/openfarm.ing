@@ -9,11 +9,16 @@ import type { FawnPin } from './wildlife/kitzrettung'
  */
 
 const FORMULA_PREFIX = /^[=+\-@\t\r]/
+/** A plain decimal number, signed or not: a spreadsheet reads it as a value, never a formula. */
+const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
 
 export function sanitizeCsvCell(value: unknown): string {
   if (value === null || value === undefined)
     return ''
   let str = String(value)
+  // A number keeps its sign: prefixing -3.5 would turn it into text.
+  if (PLAIN_NUMBER.test(str))
+    return str
   if (FORMULA_PREFIX.test(str) || FORMULA_PREFIX.test(str.trimStart()))
     str = `'${str}`
   if (/[",\r\n]/.test(str))
