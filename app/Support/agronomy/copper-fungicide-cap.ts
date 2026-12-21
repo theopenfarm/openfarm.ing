@@ -66,22 +66,33 @@ export function evaluateCopperFungicideCap(input: CopperFungicideCapInput): Copp
     : 4.0
   const sevenYearCapKgCuHa = input.scheme === 'bioland_demeter' ? annualCapKgCuHa * 7 : 28.0
 
-  const projectedAnnualKgCuHa = input.currentYearAppliedKgCuHa + input.plannedNextPassKgCuHa
-  const projectedSevenYearKgCuHa = input.priorSixYearsAppliedKgCuHa + projectedAnnualKgCuHa
-  const remainingAnnualAllowanceKgCuHa = Number(Math.max(0, annualCapKgCuHa - input.currentYearAppliedKgCuHa).toFixed(2))
-  const remainingSevenYearAllowanceKgCuHa = Number(Math.max(0, sevenYearCapKgCuHa - input.priorSixYearsAppliedKgCuHa - input.currentYearAppliedKgCuHa).toFixed(2))
+  // Caps are checked on the exact sums; only the figures shown are rounded.
+  const annualSum = input.currentYearAppliedKgCuHa + input.plannedNextPassKgCuHa
+  const sevenYearSum = input.priorSixYearsAppliedKgCuHa + annualSum
+  const projectedAnnualKgCuHa = Number(annualSum.toFixed(3))
+  const projectedSevenYearKgCuHa = Number(sevenYearSum.toFixed(3))
+  // Allowances are rounded down, so following one never breaks a cap.
+  const floor2 = (value: number) => Math.max(0, Math.floor(Number((value * 100).toFixed(6))) / 100)
+  const remainingAnnualAllowanceKgCuHa = floor2(annualCapKgCuHa - input.currentYearAppliedKgCuHa)
+  const remainingSevenYearAllowanceKgCuHa = floor2(sevenYearCapKgCuHa - input.priorSixYearsAppliedKgCuHa - input.currentYearAppliedKgCuHa)
+  // The pass has to fit both caps, so the largest dose that does is the smaller allowance.
+  const largestPermittedPassKgCuHa = Math.min(remainingAnnualAllowanceKgCuHa, remainingSevenYearAllowanceKgCuHa)
 
   let passPermitted = true
-  if (projectedSevenYearKgCuHa > sevenYearCapKgCuHa) {
+  if (sevenYearSum > sevenYearCapKgCuHa) {
     passPermitted = false
     findings.push(`7-year cumulative copper (${projectedSevenYearKgCuHa} kg/ha) exceeds EU Reg. 2018/1981 limit (${sevenYearCapKgCuHa} kg/ha).`)
-    recommendations.push('Switch to copper-free alternatives (potassium bicarbonate, phosphonate where allowed, or resistant PiWi cultivars).')
   }
   // Enforce annual cap across all certification schemes (hard statutory ceiling per season)
-  if (projectedAnnualKgCuHa > annualCapKgCuHa) {
+  if (annualSum > annualCapKgCuHa) {
     passPermitted = false
     findings.push(`Annual copper (${projectedAnnualKgCuHa} kg/ha) exceeds ${input.scheme} annual ceiling (${annualCapKgCuHa} kg/ha/yr).`)
-    recommendations.push(`Reduce planned copper pass to <= ${remainingAnnualAllowanceKgCuHa} kg Cu/ha or document derogation.`)
+  }
+  if (!passPermitted) {
+    recommendations.push(largestPermittedPassKgCuHa > 0
+      ? `Reduce the planned copper pass to <= ${largestPermittedPassKgCuHa} kg Cu/ha, which keeps within both the annual and the 7-year cap.`
+      : 'No copper can be applied on this parcel this season without breaking a cap.')
+    recommendations.push('Switch to copper-free alternatives (potassium bicarbonate, phosphonate where allowed, or resistant PiWi cultivars).')
   }
 
   // German BBodSchV precaution benchmark for loam topsoil: 40-60 mg Cu/kg

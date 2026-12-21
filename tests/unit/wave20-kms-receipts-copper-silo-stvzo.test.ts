@@ -77,6 +77,19 @@ describe('Wave 20 Envelope KMS, Signed Receipts, Clock/Cert Guard, Silage, Coppe
     expect(cuOver.passPermitted).toBe(false)
     expect(cuOver.soilAccumulationWarning).toBe(true)
 
+    // 2.2 kg left this year but only 0.5 kg over 7 years: the remedy is the 0.5 kg dose that fits both.
+    const sevenYearBound = evaluateCopperFungicideCap({
+      parcelName: 'Mosel-2', crop: 'vineyard', scheme: 'eu_standard',
+      priorSixYearsAppliedKgCuHa: 25.7, currentYearAppliedKgCuHa: 1.8, plannedNextPassKgCuHa: 1.5, topsoilCopperMgPerKg: 20,
+    })
+    expect(sevenYearBound.passPermitted).toBe(false)
+    expect(sevenYearBound.recommendations[0]).toContain('<= 0.5 kg Cu/ha')
+    const followed = evaluateCopperFungicideCap({
+      parcelName: 'Mosel-2', crop: 'vineyard', scheme: 'eu_standard',
+      priorSixYearsAppliedKgCuHa: 25.7, currentYearAppliedKgCuHa: 1.8, plannedNextPassKgCuHa: 0.5, topsoilCopperMgPerKg: 20,
+    })
+    expect(followed.passPermitted).toBe(true)
+
     const siloHot = evaluateSiloCo2Aeration({
       siloId: 'BIN-1',
       headspaceCo2Ppm: 1850,
