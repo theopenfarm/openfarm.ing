@@ -998,7 +998,14 @@ export async function startMove(
     return { ok: false, status: 404, error: 'No such move on this holding.' }
 
   if (hasExpired(move, now)) {
-    await HerdMove.where('id', Number(move.id)).where('status', 'authorised').update({ status: 'expired' } as any)
+    // Expired as the sweep expires it: stamped, and announced so its alert and webhooks fire.
+    const expiredRow = await db.updateTable('herd_moves')
+      .set({ status: 'expired', updated_at: now.toISOString() })
+      .where('id', '=', Number(move.id))
+      .where('status', '=', 'authorised')
+      .returning(['id', 'farm_id', 'herd_id', 'status'])
+      .executeTakeFirst()
+    emitMoveUpdated(expiredRow)
     return { ok: false, status: 409, error: 'This authorisation window has lapsed. Plan or authorise a fresh move.' }
   }
 

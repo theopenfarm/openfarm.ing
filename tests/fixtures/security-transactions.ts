@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
 import { database } from '@stacksjs/config'
 import { listen } from '@stacksjs/events'
-import { expireStaleMoves } from '../../app/Support/herding/moves'
+import { expireStaleMoves, startMove } from '../../app/Support/herding/moves'
 import { emergencyHaltHolding, ingestSecurityTriggers, purgeExpiredIncidents, setIncidentLegalHold, setSecurityMode } from '../../app/Support/security/incidents'
 import { SECURITY_GENESIS_HASH } from '../../app/Support/security/privacy'
 
@@ -84,6 +84,13 @@ seed.exec(`
 `)
 assert.equal(await expireStaleMoves(1, now), 1)
 assert.deepEqual(rows('SELECT id, status FROM herd_moves WHERE id >= 3 ORDER BY id').map(r => r.status), ['expired', 'authorised', 'authorised'])
+// A lapsed move found when it is started expires as the sweep would: stamped and announced.
+announced.length = 0
+const lapsed = await startMove([2], 5, undefined, now)
+assert(!lapsed.ok && lapsed.status === 409)
+assert.deepEqual(rows('SELECT status, updated_at FROM herd_moves WHERE id = 5')[0], { status: 'expired', updated_at: now.toISOString() })
+await new Promise(resolve => setTimeout(resolve, 0))
+assert.deepEqual(announced.map(m => [m.id, m.status]), [[5, 'expired']], 'the lapsed move is announced')
 
 // 5. Setting the mode on a holding with no zone yet creates one. A failure to
 // store it is reported, never answered as a mode that was set.
@@ -93,6 +100,14 @@ assert.equal(rows('SELECT COUNT(*) AS n FROM perimeter_zones WHERE farm_id = 2')
 seed.exec(`DROP TRIGGER refuse_zone`)
 assert.deepEqual(await setSecurityMode(2, 'night_armed'), { ok: true, mode: 'night_armed' })
 assert.deepEqual(rows('SELECT security_mode FROM perimeter_zones WHERE farm_id = 2 AND superseded_by_id IS NULL').map(r => r.security_mode), ['night_armed'])
+
+// 6. Changing the mode of an existing zone is announced with the mode it replaced, so the
+// realtime stream and webhooks hear of it (a query-builder update skips the model observer).
+const zoneEvents: Array<{ mode: string, previous: unknown, changed: unknown }> = []
+listen('perimeterzone:updated' as never, ((zone: any) => { zoneEvents.push({ mode: String(zone.security_mode), previous: zone.previous_security_mode, changed: zone.mode_changed }) }) as never)
+assert.deepEqual(await setSecurityMode(2, 'harvest_rush'), { ok: true, mode: 'harvest_rush' })
+await new Promise(resolve => setTimeout(resolve, 0))
+assert.deepEqual(zoneEvents, [{ mode: 'harvest_rush', previous: 'night_armed', changed: true }], 'the mode change is announced')
 
 seed.close()
 console.log(JSON.stringify({ oracle: 'security-transactions', chain: true, legalHold: true, halt: true, expiry: true }))
