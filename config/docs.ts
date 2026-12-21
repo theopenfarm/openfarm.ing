@@ -82,8 +82,8 @@ const theme = `
  */
 @font-face {
   font-family: 'Satoshi';
-  src: url('/fonts/satoshi/Satoshi-Variable.woff2') format('woff2-variations'),
-       url('/fonts/satoshi/Satoshi-Variable.woff2') format('woff2');
+  src: url('/fonts/satoshi/Satoshi-Variable.e739aff9b4.woff2') format('woff2-variations'),
+       url('/fonts/satoshi/Satoshi-Variable.e739aff9b4.woff2') format('woff2');
   font-weight: 300 900;
   font-style: normal;
   font-display: swap;
@@ -91,8 +91,8 @@ const theme = `
 
 @font-face {
   font-family: 'Satoshi';
-  src: url('/fonts/satoshi/Satoshi-VariableItalic.woff2') format('woff2-variations'),
-       url('/fonts/satoshi/Satoshi-VariableItalic.woff2') format('woff2');
+  src: url('/fonts/satoshi/Satoshi-VariableItalic.e7b4e0ec5f.woff2') format('woff2-variations'),
+       url('/fonts/satoshi/Satoshi-VariableItalic.e7b4e0ec5f.woff2') format('woff2');
   font-weight: 300 900;
   font-style: italic;
   font-display: swap;

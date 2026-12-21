@@ -45,41 +45,50 @@ export default {
       'browsing-topics': '()',
     },
   },
+  /**
+   * Response headers by path. The server matches a pattern exactly, or as a
+   * prefix when it ends in `/*` (`/dashboard/*` covers every page under it).
+   * It sets the headers on every answer for the path, 404s included, so a
+   * year-long Cache-Control belongs only on the four stylesheets and scripts
+   * at the end, which always exist and are requested with `?v=<hash>`. Other
+   * assets (the fonts) carry the hash in their file name, and stx caches those
+   * for a year itself while a missing one stays `no-store`.
+   */
   headers: {
     '/dashboard': {
       'Cache-Control': 'private, no-store',
     },
-    '/dashboard/**': {
+    '/dashboard/*': {
       'Cache-Control': 'private, no-store',
     },
     '/de/dashboard': {
       'Cache-Control': 'private, no-store',
     },
-    '/de/dashboard/**': {
+    '/de/dashboard/*': {
       'Cache-Control': 'private, no-store',
     },
     '/nl/dashboard': {
       'Cache-Control': 'private, no-store',
     },
-    '/nl/dashboard/**': {
+    '/nl/dashboard/*': {
       'Cache-Control': 'private, no-store',
     },
     '/account': {
       'Cache-Control': 'private, no-store',
     },
-    '/account/**': {
+    '/account/*': {
       'Cache-Control': 'private, no-store',
     },
     '/de/account': {
       'Cache-Control': 'private, no-store',
     },
-    '/de/account/**': {
+    '/de/account/*': {
       'Cache-Control': 'private, no-store',
     },
     '/nl/account': {
       'Cache-Control': 'private, no-store',
     },
-    '/nl/account/**': {
+    '/nl/account/*': {
       'Cache-Control': 'private, no-store',
     },
     '/login': {
@@ -128,13 +137,13 @@ export default {
     '/two-factor': {
       'Cache-Control': 'private, no-store',
     },
-    '/two-factor/**': {
+    '/two-factor/*': {
       'Cache-Control': 'private, no-store',
     },
-    '/de/two-factor/**': {
+    '/de/two-factor/*': {
       'Cache-Control': 'private, no-store',
     },
-    '/nl/two-factor/**': {
+    '/nl/two-factor/*': {
       'Cache-Control': 'private, no-store',
     },
     '/booked': {
@@ -187,41 +196,42 @@ export default {
       'Referrer-Policy': 'no-referrer',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
-    '/api/**': {
-      'Cache-Control': 'private, no-store',
+    // Every action sets its own Cache-Control (the catalog is public, account
+    // data private), and a rule here would overwrite it on every response.
+    '/api/*': {
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
-    '/rescue/**': {
+    '/rescue/*': {
       'Cache-Control': 'private, no-store, max-age=0',
       'Referrer-Policy': 'no-referrer',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
-    '/de/rescue/**': {
+    '/de/rescue/*': {
       'Cache-Control': 'private, no-store, max-age=0',
       'Referrer-Policy': 'no-referrer',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
-    '/nl/rescue/**': {
+    '/nl/rescue/*': {
       'Cache-Control': 'private, no-store, max-age=0',
       'Referrer-Policy': 'no-referrer',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
-    '/emergency/**': {
+    '/emergency/*': {
       'Cache-Control': 'private, no-store, max-age=0',
       'Referrer-Policy': 'no-referrer',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
-    '/de/emergency/**': {
+    '/de/emergency/*': {
       'Cache-Control': 'private, no-store, max-age=0',
       'Referrer-Policy': 'no-referrer',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
       'Cross-Origin-Resource-Policy': 'same-origin',
     },
-    '/nl/emergency/**': {
+    '/nl/emergency/*': {
       'Cache-Control': 'private, no-store, max-age=0',
       'Referrer-Policy': 'no-referrer',
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
@@ -238,12 +248,6 @@ export default {
     },
     '/site-chrome.js': {
       'Cache-Control': 'public, max-age=31536000, immutable',
-    },
-    '/fonts/**': {
-      'Cache-Control': 'public, max-age=31536000, immutable',
-    },
-    '/images/**': {
-      'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
     },
   },
 } satisfies ServerConfig

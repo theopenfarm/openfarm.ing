@@ -208,7 +208,7 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
   <meta name="author" content="Open Farming">
   <script type="application/ld+json">{!! structuredDataJson !!}</script>
 
-  <link rel="preload" href="/fonts/satoshi/Satoshi-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/satoshi/Satoshi-Variable.e739aff9b4.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/site.css?v={{ siteCssHash }}">
   @if (layoutNeedsConsoleCss)
     <link rel="stylesheet" href="/console.css?v={{ consoleCssHash }}">

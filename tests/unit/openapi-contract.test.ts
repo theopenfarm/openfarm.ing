@@ -79,8 +79,8 @@ describe('API Contract, OpenAPI 3.1 Parity & Security Header Regression Checks',
   it('hardens the capability pages (/rescue, /emergency) with no-store, Referrer-Policy: no-referrer, and noindex', () => {
     for (const page of ['rescue', 'emergency']) {
       for (const prefix of ['', '/de', '/nl']) {
-        const headers = (serverConfig.headers as Record<string, Record<string, string>>)[`${prefix}/${page}/**`]
-        expect(headers, `${prefix}/${page}/**`).toBeDefined()
+        const headers = (serverConfig.headers as Record<string, Record<string, string>>)[`${prefix}/${page}/*`]
+        expect(headers, `${prefix}/${page}/*`).toBeDefined()
         expect(headers?.['Cache-Control']).toContain('no-store')
         expect(headers?.['Referrer-Policy']).toBe('no-referrer')
         expect(headers?.['X-Robots-Tag']).toContain('noindex')
