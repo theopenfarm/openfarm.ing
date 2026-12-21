@@ -401,6 +401,7 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
       parcelName: 'North',
       proposedHracGroup: '2',
       targetWeed: 'Alopecurus myosuroides',
+      seasonYear: 2026,
       history: [null as any, { seasonYear: 2026, hracGroup: '2', productName: 'A', targetWeed: 'Alopecurus myosuroides' }],
     })).not.toThrow()
 

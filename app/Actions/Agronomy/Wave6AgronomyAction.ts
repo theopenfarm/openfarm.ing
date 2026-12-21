@@ -17,10 +17,16 @@ export const ResistanceCheckAction = new Action({
     if (!proposedHracGroup)
       return Response.json({ ok: false, message: 'Provide proposedHracGroup (e.g. "1", "2", "15").' }, { status: 422 })
 
+    const seasonYear = Number(body.seasonYear ?? request.get('season_year'))
+    const targetWeed = String(body.targetWeed ?? request.get('target_weed') ?? '').trim()
+    if (!Number.isInteger(seasonYear) || !targetWeed)
+      return Response.json({ ok: false, message: 'Provide the seasonYear the pass is for and the targetWeed.' }, { status: 422 })
+
     const verdict = evaluateHerbicideResistanceRisk({
       parcelName: String(body.parcelName ?? request.get('parcel_name') ?? 'Field Parcel'),
       proposedHracGroup,
-      targetWeed: String(body.targetWeed ?? request.get('target_weed') ?? 'blackgrass'),
+      targetWeed,
+      seasonYear,
       history: Array.isArray(body.history) ? body.history : [],
     })
     return Response.json({ ok: true, data: verdict })

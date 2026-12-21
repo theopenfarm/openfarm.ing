@@ -149,11 +149,28 @@ describe('Wave 6: Agronomy Resistance, Stoffstrombilanz, BBCH/GDD & Waterway Buf
       parcelName: 'Schlag Ost',
       proposedHracGroup: '1',
       targetWeed: 'Blackgrass (Alopecurus myosuroides)',
+      seasonYear: 2026,
       history: [{ seasonYear: 2025, productName: 'Axial 50', hracGroup: '1', targetWeed: 'blackgrass' }],
     })
     expect(high.riskLevel).toBe('high_resistance_risk')
     expect(high.recommendedAlternativeGroups.length).toBeGreaterThanOrEqual(2)
     expect(high.recommendedAlternativeGroups).not.toContain('1')
+
+    // A run that ended years ago is no streak for this season.
+    const stale = evaluateHerbicideResistanceRisk({
+      parcelName: 'Schlag Ost', proposedHracGroup: '1', targetWeed: 'blackgrass', seasonYear: 2026,
+      history: [{ seasonYear: 2019, productName: 'Axial 50', hracGroup: '1', targetWeed: 'blackgrass' }, { seasonYear: 2018, productName: 'Axial 50', hracGroup: '1', targetWeed: 'blackgrass' }],
+    })
+    expect(stale.consecutiveSeasonsSameMoa).toBe(0)
+    expect(stale.riskLevel).toBe('low')
+    // Last season and earlier this season: one season before, plus a repeat pass now.
+    const repeat = evaluateHerbicideResistanceRisk({
+      parcelName: 'Schlag Ost', proposedHracGroup: '15', targetWeed: 'kamille', seasonYear: 2026,
+      history: [{ seasonYear: 2026, productName: 'Boxer', hracGroup: '15', targetWeed: 'kamille' }, { seasonYear: 2025, productName: 'Boxer', hracGroup: '15', targetWeed: 'kamille' }],
+    })
+    expect(repeat.consecutiveSeasonsSameMoa).toBe(1)
+    expect(repeat.alreadyUsedThisSeason).toBe(true)
+    expect(repeat.warnings.some(w => w.includes('this season'))).toBe(true)
   })
 
   it('computes Stoffstrombilanz N & P2O5 and flags >170 organic N or >175 3-year rolling surplus', () => {
@@ -300,7 +317,8 @@ describe('Wave 6: EU U-Space ED-269, Feuerwehr Pass, Signed Bundle, Scrubber & B
   })
 
   it('serves Wave 6 E2E handlers cleanly', async () => {
-    expect((await ResistanceCheckAction.handle(makeMockRequest({ jsonBody: { proposedHracGroup: '2', targetWeed: 'blackgrass' } }))).status).toBe(200)
+    expect((await ResistanceCheckAction.handle(makeMockRequest({ jsonBody: { proposedHracGroup: '2', targetWeed: 'blackgrass' } }))).status).toBe(422)
+    expect((await ResistanceCheckAction.handle(makeMockRequest({ jsonBody: { proposedHracGroup: '2', targetWeed: 'blackgrass', seasonYear: 2026 } }))).status).toBe(200)
     expect((await NutrientBalanceAction.handle(makeMockRequest({ jsonBody: { arableHectares: 80, mineralNitrogenKg: 6000 } }))).status).toBe(200)
     expect((await BbchForecastAction.handle(makeMockRequest({ jsonBody: { crop: 'orchard', accumulatedGdd: 260 } }))).status).toBe(200)
     expect((await BufferCheckAction.handle(makeMockRequest({ jsonBody: { parcelVertices: [[10, 52.6]], sensitiveFeatures: [] } }))).status).toBe(200)

@@ -40,7 +40,7 @@ Models 48-hour battery state-of-charge combining solar array Wp, expected sun ho
 
 ## HRAC herbicide resistance guard (`POST /api/agronomy/resistance-check`)
 
-Tracks historical HRAC Mode-of-Action groups (`1`, `2`, `3`, `5`, `12`, `15`, `23`) per parcel across seasons and flags consecutive single-MoA applications on high-resistance weeds (`Alopecurus myosuroides` / blackgrass, ryegrass, `Apera`), proposing safe rotation groups.
+Tracks historical HRAC Mode-of-Action groups (`1`, `2`, `3`, `5`, `12`, `15`, `23`) per parcel across seasons and flags consecutive single-MoA applications on high-resistance weeds (`Alopecurus myosuroides` / blackgrass, ryegrass, `Apera`), proposing safe rotation groups. Requires `proposedHracGroup`, `targetWeed` and the `seasonYear` the pass is for: the streak counts back from the season before it, so a run that ended years ago or a season without the group breaks it, and a second pass of the same group in one season is flagged as `alreadyUsedThisSeason`.
 
 ## Farm-gate nutrient balance (`POST /api/agronomy/nutrient-balance`)
 
