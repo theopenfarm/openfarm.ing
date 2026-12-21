@@ -16,7 +16,7 @@ import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { validateOutboundWebhookUrl } from '../../app/Support/integrations/webhooks'
 import { buildHoldingCalendarIcs, buildOpenApi31Spec, sanitizeCsvCell } from '../../app/Support/interoperability'
 import { generateTypeScriptSdkSource } from '../../app/Support/sdk-generator'
-import { enrollEdgeDevice, issueEdgeBootstrapToken } from '../../app/Support/security/edge-enrollment'
+import { enrollEdgeDevice, getEnrolledDevice, issueEdgeBootstrapToken, verifyEdgeDeviceSignature } from '../../app/Support/security/edge-enrollment'
 import { sanitizeFieldEvidenceBinary } from '../../app/Support/security/evidence-sanitizer'
 import {
   evaluateOpenFarmProdPosture,
@@ -68,7 +68,7 @@ describe('Audit Regression Suite: Tenant Isolation, RBAC, and Auth', () => {
       expect(okRead.farmId).toBe(farmId)
   })
 
-  it('prevents cross-tenant edge deviceId hijacking with device_id_already_claimed', () => {
+  it('keys edge devices by holding, so another holding cannot hijack or squat a device id', () => {
     const deviceId = `dock-hijack-${Date.now()}`
     const kp1 = generateKeyPairSync('ed25519')
     const kp2 = generateKeyPairSync('ed25519')
@@ -93,9 +93,28 @@ describe('Audit Regression Suite: Tenant Isolation, RBAC, and Auth', () => {
       publicKeyPem: pub2,
       challengeSignatureBase64Url: sig2,
     })
-    expect(enroll2.ok).toBe(false)
-    if (!enroll2.ok)
-      expect(enroll2.reason).toBe('device_id_already_claimed')
+    // Tenant B gets its own device of that name; tenant A's is untouched and still its own.
+    expect(enroll2.ok).toBe(true)
+    if (enroll2.ok)
+      expect(enroll2.device.farmId).toBe(9111)
+    const payload = 'hb:9110'
+    const signedByA = sign(null, Buffer.from(payload), kp1.privateKey).toString('base64url')
+    expect(verifyEdgeDeviceSignature(9110, deviceId, payload, signedByA).valid).toBe(true)
+    expect(verifyEdgeDeviceSignature(9111, deviceId, payload, signedByA).valid).toBe(false)
+    expect(getEnrolledDevice(9110, deviceId)?.publicKeyPem).toBe(pub1)
+
+    // Within one holding the id stays taken.
+    const kp3 = generateKeyPairSync('ed25519')
+    const boot3 = issueEdgeBootstrapToken({ farmId: 9110, deviceClass: 'dock_v2', label: 'Tenant A again' })
+    const sig3 = sign(null, Buffer.from(`openfarming-edge-enroll:v1:${boot3.token}:${deviceId}`), kp3.privateKey).toString('base64url')
+    const enroll3 = enrollEdgeDevice({ bootstrapToken: boot3.token, deviceId, publicKeyPem: kp3.publicKey.export({ type: 'spki', format: 'pem' }).toString(), challengeSignatureBase64Url: sig3 })
+    expect(enroll3.ok ? 'enrolled' : enroll3.reason).toBe('device_id_already_enrolled')
+
+    // A device's key sits in one holding at a time: tenant B's key cannot also be enrolled by tenant A.
+    const boot4 = issueEdgeBootstrapToken({ farmId: 9110, deviceClass: 'dock_v2', label: 'Copied key' })
+    const sig4 = sign(null, Buffer.from(`openfarming-edge-enroll:v1:${boot4.token}:dock-copy`), kp2.privateKey).toString('base64url')
+    const enroll4 = enrollEdgeDevice({ bootstrapToken: boot4.token, deviceId: 'dock-copy', publicKeyPem: pub2, challengeSignatureBase64Url: sig4 })
+    expect(enroll4.ok ? 'enrolled' : enroll4.reason).toBe('device_key_enrolled_elsewhere')
   })
 
   it('enforces field-scoped team permissions when fieldId is omitted and scopes kill-switch listings per farm', () => {

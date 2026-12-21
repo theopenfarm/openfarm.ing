@@ -114,7 +114,7 @@ export const EdgeEnrollAction = new Action({
       challengeSignatureBase64Url: String(body.challengeSignatureBase64Url ?? ''),
     })
     if (!res.ok) {
-      const status = res.reason === 'device_id_already_claimed' ? 409 : 403
+      const status = ['device_id_already_enrolled', 'device_id_revoked_cannot_reenroll', 'device_key_enrolled_elsewhere'].includes(res.reason) ? 409 : 403
       return Response.json({ ok: false, reason: res.reason }, { status, headers: PRIVATE_JSON })
     }
 

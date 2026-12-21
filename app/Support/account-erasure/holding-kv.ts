@@ -82,7 +82,9 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'api_keys:prefix_idx': { kind: 'value' },
   'holding_canary_index': { kind: 'value' },
   'edge_enroll_boot': { kind: 'value' },
+  // No writer remains: device ids are per holding now. Old rows still go with their holding.
   'edge_enroll_owner': { kind: 'value' },
+  'edge_enroll_key_owner': { kind: 'value' },
   'api_key_quota_hits': { kind: 'value' },
   'team:email_index': { kind: 'rewrite' },
   'holding_feature_killswitch': { kind: 'rewrite' },

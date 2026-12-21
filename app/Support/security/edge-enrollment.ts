@@ -40,7 +40,12 @@ export interface EnrolledEdgeDevice {
 
 const BOOT_NS = 'edge_enroll_boot'
 const DEV_NS = 'edge_enroll_dev'
-const DEV_OWNER_NS = 'edge_enroll_owner'
+/**
+ * Which holding each active device key belongs to, by its fingerprint. A key
+ * proves the device itself, so it can sit in one holding at a time; a device
+ * name, which proves nothing, is only unique within its holding.
+ */
+const KEY_OWNER_NS = 'edge_enroll_key_owner'
 const MAX_DEVICES_PER_FARM = 100
 const VALID_EDGE_DEVICE_CLASSES = new Set<EdgeDeviceClass>([
   'dock_v2',
@@ -61,6 +66,13 @@ export function getEnrolledDevice(farmId: number, deviceId: string, nowMs = Date
   if (scoped) return scoped
   const legacy = opsKvGet<EnrolledEdgeDevice>(DEV_NS, cleanId, nowMs)
   return legacy && legacy.farmId === farmId ? legacy : null
+}
+
+/** Free a key for enrolment elsewhere, if this device of this holding holds it. */
+function releaseKeyOwnership(fingerprint: string, farmId: number, deviceId: string, nowMs: number): void {
+  const owner = opsKvGet<{ farmId: number, deviceId: string }>(KEY_OWNER_NS, fingerprint, nowMs)
+  if (owner && owner.farmId === farmId && owner.deviceId === deviceId)
+    opsKvDelete(KEY_OWNER_NS, fingerprint)
 }
 
 export function computeEdgeKeyFingerprint(publicKeyPem: string): string {
@@ -161,9 +173,9 @@ export function enrollEdgeDevice(
     if (farmDevices.length >= MAX_DEVICES_PER_FARM)
       return { ok: false, reason: 'farm_device_limit_reached' }
 
-    const claimedOwner = opsKvGet<{ farmId: number }>(DEV_OWNER_NS, deviceId, nowMs)
-    if (claimedOwner && claimedOwner.farmId !== boot.farmId)
-      return { ok: false, reason: 'device_id_already_claimed' }
+    const keyOwner = opsKvGet<{ farmId: number, deviceId: string }>(KEY_OWNER_NS, fingerprintSha256, nowMs)
+    if (keyOwner && (keyOwner.farmId !== boot.farmId || keyOwner.deviceId !== deviceId))
+      return { ok: false, reason: 'device_key_enrolled_elsewhere' }
 
     const existing = getEnrolledDevice(boot.farmId, deviceId, nowMs)
     if (existing) {
@@ -176,8 +188,6 @@ export function enrollEdgeDevice(
     // Atomically burn the single-use bootstrap token inside the same IMMEDIATE transaction.
     if (!opsKvDelete(BOOT_NS, tokenHash))
       return { ok: false, reason: 'bootstrap_token_already_consumed' }
-
-    opsKvSet(DEV_OWNER_NS, deviceId, { farmId: boot.farmId }, null, nowMs)
 
     const record: EnrolledEdgeDevice = {
       deviceId,
@@ -194,6 +204,7 @@ export function enrollEdgeDevice(
       revokedAt: null,
     }
     opsKvSet(DEV_NS, scopedDeviceKey(boot.farmId, deviceId), record, null, nowMs)
+    opsKvSet(KEY_OWNER_NS, fingerprintSha256, { farmId: boot.farmId, deviceId }, null, nowMs)
     return { ok: true, device: record }
   })
 
@@ -243,7 +254,17 @@ export function rotateEdgeDeviceKey(
     fingerprintSha256,
     rotatedAt: new Date(nowMs).toISOString(),
   }
-  opsKvSet(DEV_NS, scopedDeviceKey(farmId, deviceId), updated, null, nowMs)
+  const claimed = opsKvTransaction(() => {
+    const keyOwner = opsKvGet<{ farmId: number, deviceId: string }>(KEY_OWNER_NS, fingerprintSha256, nowMs)
+    if (keyOwner && (keyOwner.farmId !== farmId || keyOwner.deviceId !== deviceId))
+      return false
+    opsKvSet(DEV_NS, scopedDeviceKey(farmId, deviceId), updated, null, nowMs)
+    releaseKeyOwnership(current.fingerprintSha256, farmId, deviceId, nowMs)
+    opsKvSet(KEY_OWNER_NS, fingerprintSha256, { farmId, deviceId }, null, nowMs)
+    return true
+  })
+  if (!claimed)
+    return { ok: false, reason: 'device_key_enrolled_elsewhere' }
   const legacy = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
   if (legacy && legacy.farmId === farmId) {
     opsKvDelete(DEV_NS, deviceId)
@@ -258,29 +279,22 @@ export function rotateEdgeDeviceKey(
   return { ok: true, device: updated }
 }
 
+/**
+ * Check a signature from a device of `farmId`. A device id means something
+ * only within its holding: two holdings may each have a device called
+ * `dock-1`, and neither can claim the other's.
+ */
 export function verifyEdgeDeviceSignature(
+  farmId: number,
   deviceId: string,
   payload: string,
   signatureBase64Url: string,
   nowMs = Date.now(),
-  expectedFarmId?: number,
 ): { valid: boolean, usedGraceKey?: boolean, reason?: string, device?: EnrolledEdgeDevice } {
-  let record: EnrolledEdgeDevice | null = null
-  if (expectedFarmId !== undefined) {
-    record = getEnrolledDevice(expectedFarmId, deviceId, nowMs)
-  }
-  else {
-    const owner = opsKvGet<{ farmId: number }>(DEV_OWNER_NS, deviceId, nowMs)
-    if (owner && Number.isSafeInteger(owner.farmId) && owner.farmId > 0) {
-      record = getEnrolledDevice(owner.farmId, deviceId, nowMs)
-    }
-    else {
-      record = opsKvGet<EnrolledEdgeDevice>(DEV_NS, deviceId, nowMs)
-    }
-  }
+  const record = getEnrolledDevice(farmId, deviceId, nowMs)
   if (!record)
     return { valid: false, reason: 'device_not_found' }
-  if (expectedFarmId !== undefined && record.farmId !== expectedFarmId)
+  if (record.farmId !== farmId)
     return { valid: false, reason: 'device_farm_mismatch' }
   if (record.status !== 'active')
     return { valid: false, reason: 'device_revoked' }
@@ -310,6 +324,7 @@ export function revokeEdgeDevice(farmId: number, deviceId: string, nowMs = Date.
   const current = getEnrolledDevice(farmId, deviceId, nowMs)
   if (!current || current.farmId !== farmId)
     return false
+  releaseKeyOwnership(current.fingerprintSha256, farmId, deviceId, nowMs)
   opsKvSet(DEV_NS, scopedDeviceKey(farmId, deviceId), {
     ...current,
     status: 'revoked',

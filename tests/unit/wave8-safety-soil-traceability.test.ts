@@ -282,10 +282,24 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
 
     const rotated = rotateEdgeDeviceKey(805, 'ofr1-01', pub2, 600, 12_000)
     expect(rotated.ok).toBe(true)
-    expect(verifyEdgeDeviceSignature('ofr1-01', 'hb:1', signEdgeTelemetry('hb:1', priv2), 13_000).valid).toBe(true)
-    expect(verifyEdgeDeviceSignature('ofr1-01', 'hb:1', signEdgeTelemetry('hb:1', priv1), 13_000).usedGraceKey).toBe(true)
+    expect(verifyEdgeDeviceSignature(805, 'ofr1-01', 'hb:1', signEdgeTelemetry('hb:1', priv2), 13_000).valid).toBe(true)
+    expect(verifyEdgeDeviceSignature(805, 'ofr1-01', 'hb:1', signEdgeTelemetry('hb:1', priv1), 13_000).usedGraceKey).toBe(true)
+    // Another holding's device of the same name is not this one.
+    expect(verifyEdgeDeviceSignature(806, 'ofr1-01', 'hb:1', signEdgeTelemetry('hb:1', priv2), 13_000).reason).toBe('device_not_found')
+
+    // A device id is per holding: another holding enrolls its own ofr1-01, and neither blocks the other.
+    const k3 = generateKeyPairSync('ed25519')
+    const pub3 = k3.publicKey.export({ type: 'spki', format: 'pem' }).toString()
+    const priv3 = k3.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+    const otherBoot = issueEdgeBootstrapToken({ farmId: 806, deviceClass: 'ofr1_rover', label: 'Rover 01', nowMs: 12_500 })
+    const other = enrollEdgeDevice({ bootstrapToken: otherBoot.token, deviceId: 'ofr1-01', publicKeyPem: pub3, challengeSignatureBase64Url: signEdgeEnrollmentChallenge(otherBoot.token, 'ofr1-01', priv3) }, 12_600)
+    expect(other.ok).toBe(true)
+    expect(verifyEdgeDeviceSignature(806, 'ofr1-01', 'hb:1', signEdgeTelemetry('hb:1', priv3), 13_000).valid).toBe(true)
+    expect(verifyEdgeDeviceSignature(805, 'ofr1-01', 'hb:1', signEdgeTelemetry('hb:1', priv3), 13_000).valid).toBe(false)
+
     expect(revokeEdgeDevice(805, 'ofr1-01', 14_000)).toBe(true)
-    expect(verifyEdgeDeviceSignature('ofr1-01', 'hb:1', signEdgeTelemetry('hb:1', priv2), 15_000).valid).toBe(false)
+    expect(verifyEdgeDeviceSignature(805, 'ofr1-01', 'hb:1', signEdgeTelemetry('hb:1', priv2), 15_000).valid).toBe(false)
+    expect(verifyEdgeDeviceSignature(806, 'ofr1-01', 'hb:1', signEdgeTelemetry('hb:1', priv3), 15_000).valid).toBe(true)
 
     const badPack = evaluateBatteryPackSoH({
       packSerial: 'BAT-SWOLLEN-9',
@@ -414,7 +428,7 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
         challengeSignatureBase64Url: signEdgeEnrollmentChallenge(bootJson.data.token, 'dock-e2e-1', priv),
       },
     }))).status).toBe(201)
-    // Cross-tenant hijack of an already-enrolled deviceId must fail with 409 Conflict.
+    // The same device key cannot be enrolled into a second holding: 409 Conflict.
     const otherKey = createFarmApiKey({ farmId: 810, userId: 2, label: 'Other Farm', scopes: ['security:write'] })
     const otherBootRes = await EdgeBootstrapAction.handle(makeMockRequest({ headers: { Authorization: `Bearer ${otherKey.plaintext}` }, jsonBody: { deviceClass: 'dock_v2', label: 'Hijack' } }))
     const otherBootJson = await otherBootRes.json() as { data: { token: string } }
