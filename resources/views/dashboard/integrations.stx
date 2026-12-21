@@ -90,7 +90,7 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'webhook'
 </script>
 
 <script client>
-import { confirmFormSubmission } from '../../functions/console-helpers'
+import { confirmFormSubmission, copyToClipboard, reloadPage } from '../../functions/console-helpers'
 
 const revealedSecret = state('')
 const revealedLabel = state('')
@@ -126,7 +126,7 @@ async function submitSecretForm(event: Event, label: string) {
       revealedSecret.set(secretVal)
     }
     else {
-      location.reload()
+      reloadPage()
     }
   }
   catch {
@@ -141,17 +141,11 @@ async function copyRevealedSecret() {
   const val = revealedSecret()
   if (!val)
     return
-  if (typeof navigator === 'undefined' || !navigator.clipboard) {
-    clientError.set('{t:integrationsConsole.clipboardUnavailable}')
-    return
-  }
-  try {
-    await navigator.clipboard.writeText(val)
+  const outcome = await copyToClipboard(val)
+  if (outcome === 'copied')
     secretCopied.set(true)
-  }
-  catch {
-    clientError.set('{t:integrationsConsole.copyFailed}')
-  }
+  else
+    clientError.set(outcome === 'unavailable' ? '{t:integrationsConsole.clipboardUnavailable}' : '{t:integrationsConsole.copyFailed}')
 }
 </script>
 
@@ -202,7 +196,7 @@ async function copyRevealedSecret() {
             <p class="m-0 mt-1.5 break-all font-mono text-[0.82rem] select-all">{{ revealedSecret() }}</p>
             <div class="flex flex-wrap gap-2 mt-2.5">
               <button type="button" class="btn btn-primary" @click="copyRevealedSecret()">{{ secretCopied() ? '{t:apiDocs.copied}' : '{t:integrationsConsole.copySecret}' }}</button>
-              <button type="button" class="btn btn-ghost" @click="location.reload()">{t:integrationsConsole.doneRefresh}</button>
+              <button type="button" class="btn btn-ghost" @click="reloadPage()">{t:integrationsConsole.doneRefresh}</button>
             </div>
           </div>
         @endif

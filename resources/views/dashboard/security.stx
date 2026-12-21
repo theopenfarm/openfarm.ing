@@ -219,7 +219,7 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.securityConsole.playg
 
 <script client>
 import type { LiveEventLabels } from '../../functions/console-helpers'
-import { describeLiveEvent, formatInstant, readSecurityStreamFarmId } from '../../functions/console-helpers'
+import { copyToClipboard, describeLiveEvent, formatInstant, readSecurityStreamFarmId } from '../../functions/console-helpers'
 
 const liveEventLabels: LiveEventLabels = {
   events: {
@@ -395,17 +395,11 @@ async function runWaveSecurityOp(url: string, body: Record<string, unknown>, suc
 async function copyBootstrapToken() {
   const val = bootstrapTokenValue()
   if (!val) return
-  if (typeof navigator === 'undefined' || !navigator.clipboard) {
-    bootstrapError.set('{t:securityConsole.clipboardUnavailable}')
-    return
-  }
-  try {
-    await navigator.clipboard.writeText(val)
+  const outcome = await copyToClipboard(val)
+  if (outcome === 'copied')
     bootstrapCopied.set(true)
-  }
-  catch {
-    bootstrapError.set('{t:securityConsole.copyFailed}')
-  }
+  else
+    bootstrapError.set(outcome === 'unavailable' ? '{t:securityConsole.clipboardUnavailable}' : '{t:securityConsole.copyFailed}')
 }
 
 onMount(() => {

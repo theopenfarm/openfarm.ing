@@ -10,6 +10,29 @@ export function readSecurityStreamFarmId(): string {
   return String(host?.dataset.securityStreamFarm ?? '').trim()
 }
 
+/** Why a copy did not happen: the browser offers no clipboard here, or refused the write. */
+export type CopyOutcome = 'copied' | 'unavailable' | 'failed'
+
+/** Put text on the clipboard, where the browser allows it (a secure page, with permission). */
+export async function copyToClipboard(text: string): Promise<CopyOutcome> {
+  const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard
+  if (!clipboard || typeof clipboard.writeText !== 'function')
+    return 'unavailable'
+  try {
+    await clipboard.writeText(text)
+    return 'copied'
+  }
+  catch {
+    return 'failed'
+  }
+}
+
+/** Load the page again, so it shows what the server now holds. */
+export function reloadPage(): void {
+  if (typeof location !== 'undefined')
+    location.reload()
+}
+
 /** The holding a console page was opened for (`?farm=`), as the server marked it on the page; null when none. */
 export function readPageFarmId(): number | null {
   if (typeof document === 'undefined')
