@@ -45,6 +45,8 @@ for (const h of holdings) {
     sensorsOnline: overview?.metrics.sensorsOnline ?? 0,
     sensorsTotal: overview?.metrics.sensorsTotal ?? 0,
     openIncidentsText: overview ? strings.fillPlaceholders(copy.portfolioConsole.openIncidentsCount, { count: overview.metrics.openIncidents }) : '',
+    // The signed bundle covers one holding, and only its owner can download it.
+    signedBundleLabel: h.accessVia === 'owner' ? strings.fillPlaceholders(copy.portfolioConsole.signedBundleFor, { name: h.name }) : '',
   })
 }
 
@@ -80,9 +82,6 @@ const benchmarkNoneText = strings.fillPlaceholders(copy.portfolioConsole.benchma
           </div>
           <div class="flex flex-wrap gap-2">
             <a href="/api/portfolio/summary" data-stx-no-router class="console-chip console-chip-link">{t:portfolioConsole.jsonRollup}</a>
-            @if (portfolioRows.length > 0)
-              <a href="/api/compliance/signed-bundle?farm={{ portfolioRows[0].id }}" data-stx-no-router download class="console-chip console-chip-link">{t:portfolioConsole.signedBundle}</a>
-            @endif
           </div>
         </header>
 
@@ -127,6 +126,9 @@ const benchmarkNoneText = strings.fillPlaceholders(copy.portfolioConsole.benchma
                           <a href="/dashboard?farm={{ row.id }}" class="console-chip console-chip-link">{t:dashboard.overview}</a>
                           @if (row.canSeeSecurity)
                             <a href="/dashboard/security?farm={{ row.id }}" class="console-chip console-chip-link">{t:nav.security}</a>
+                          @endif
+                          @if (row.signedBundleLabel)
+                            <a href="/api/compliance/signed-bundle?farm={{ row.id }}" data-stx-no-router download class="console-chip console-chip-link" aria-label="{{ row.signedBundleLabel }}">{t:portfolioConsole.signedBundleShort}</a>
                           @endif
                         </div>
                       </td>

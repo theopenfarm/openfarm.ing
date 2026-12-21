@@ -3087,7 +3087,6 @@
     "incidentsOne": "{count} open beveiligingsincident",
     "incidentsOther": "{count} open beveiligingsincidenten",
     "jsonRollup": "JSON-overzicht",
-    "signedBundle": "Ondertekend Ed25519-auditpakket",
     "holdingsTitle": "Overzicht van bedrijven",
     "colAccessRole": "Toegangsrol",
     "colParcelsHa": "Percelen / ha",
@@ -3099,7 +3098,9 @@
     "emptyHoldings": "Nog geen bedrijven gekoppeld. Maak uw eerste bedrijf aan via het overzicht.",
     "benchmarkTitle": "K-geanonimiseerde coöperatiebenchmarking (k >= {minK} · differentiële privacy)",
     "benchmarkBody": "Coöperatieve benchmarks voor opbrengst en inputreductie vereisen minstens {minK} verschillende bedrijven per cel van 5 km en voegen gekalibreerde Laplace-ruis toe (epsilon={epsilon}), zodat geen enkel bedrijf te herleiden is.",
-    "benchmarkNone": "Er is nog geen coöperatieve benchmark gepubliceerd. Die verschijnt zodra minstens {minK} bedrijven in dezelfde cel van 5 km hun cijfers delen."
+    "benchmarkNone": "Er is nog geen coöperatieve benchmark gepubliceerd. Die verschijnt zodra minstens {minK} bedrijven in dezelfde cel van 5 km hun cijfers delen.",
+    "signedBundleShort": "Auditbundel",
+    "signedBundleFor": "Ondertekend auditbundel voor {name}"
   },
   "fieldMap": {
     "stageScanTitle": "Perceelgrens en rijpaden waar de veldspuit overheen rijdt",
@@ -3410,7 +3411,8 @@
       "api_key_bulk_revoke": "Alle API-sleutels intrekken",
       "firmware_key_rotate": "Firmware-ondertekeningssleutel vervangen",
       "siem_unredacted_export": "Beveiligingslog onbewerkt exporteren"
-    }
+    },
+    "killSwitchReason": {}
   },
   "diagrams": {
     "gateTitle": "Controle in vier stappen: sensorvlucht, betrouwbaarheidsscore van het model, menselijke beoordeling of goedkeuring en vastgelegde actie",

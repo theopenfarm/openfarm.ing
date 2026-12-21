@@ -3087,7 +3087,6 @@
     "incidentsOne": "{count} offener Sicherheitsvorfall",
     "incidentsOther": "{count} offene Sicherheitsvorfälle",
     "jsonRollup": "JSON-Zusammenfassung",
-    "signedBundle": "Signiertes Ed25519-Auditpaket",
     "holdingsTitle": "Betriebsübersicht",
     "colAccessRole": "Zugriffsrolle",
     "colParcelsHa": "Schläge / ha",
@@ -3099,7 +3098,9 @@
     "emptyHoldings": "Noch keine Betriebe verknüpft. Legen Sie Ihren ersten Betrieb in der Übersicht an.",
     "benchmarkTitle": "K-anonymisiertes Genossenschafts-Benchmarking (k >= {minK} · Differential Privacy)",
     "benchmarkBody": "Genossenschaftliche Vergleichswerte zu Ertrag und Betriebsmitteleinsparung setzen mindestens {minK} verschiedene Betriebe je 5-km-Zelle voraus und werden mit kalibriertem Laplace-Rauschen (epsilon={epsilon}) versehen, sodass sich kein einzelner Betrieb zurückrechnen lässt.",
-    "benchmarkNone": "Noch ist kein genossenschaftlicher Vergleich veröffentlicht. Er erscheint, sobald mindestens {minK} Betriebe in derselben 5-km-Zelle ihre Zahlen teilen."
+    "benchmarkNone": "Noch ist kein genossenschaftlicher Vergleich veröffentlicht. Er erscheint, sobald mindestens {minK} Betriebe in derselben 5-km-Zelle ihre Zahlen teilen.",
+    "signedBundleShort": "Prüfpaket",
+    "signedBundleFor": "Signiertes Prüfpaket für {name}"
   },
   "fieldMap": {
     "stageScanTitle": "Schlaggrenze und Fahrgassenkorridore der Feldspritze",
@@ -3410,7 +3411,8 @@
       "api_key_bulk_revoke": "Alle API-Schlüssel widerrufen",
       "firmware_key_rotate": "Firmware-Signaturschlüssel wechseln",
       "siem_unredacted_export": "Sicherheitsprotokoll ungeschwärzt exportieren"
-    }
+    },
+    "killSwitchReason": {}
   },
   "diagrams": {
     "gateTitle": "Vierstufige Prüfkette: Sensorflug, Konfidenzbewertung des Modells, menschliche Prüfung oder Freigabe und protokollierte Aktion",

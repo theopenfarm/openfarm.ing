@@ -3087,7 +3087,6 @@
     "incidentsOne": "{count} open security incident",
     "incidentsOther": "{count} open security incidents",
     "jsonRollup": "JSON rollup",
-    "signedBundle": "Signed Ed25519 audit bundle",
     "holdingsTitle": "Holdings overview",
     "colAccessRole": "Access role",
     "colParcelsHa": "Parcels / ha",
@@ -3099,7 +3098,9 @@
     "emptyHoldings": "No holdings linked yet. Create your first holding from the Overview dashboard.",
     "benchmarkTitle": "K-Anonymized Cooperative Benchmarking (k >= {minK} · Differential Privacy)",
     "benchmarkBody": "Cooperative yield and input-reduction benchmarks require at least {minK} distinct holdings per 5 km cell and apply calibrated Laplace noise (epsilon={epsilon}) so no single farm can be reverse-engineered.",
-    "benchmarkNone": "No cooperative benchmark is published yet. One appears once at least {minK} holdings in the same 5 km cell share their figures."
+    "benchmarkNone": "No cooperative benchmark is published yet. One appears once at least {minK} holdings in the same 5 km cell share their figures.",
+    "signedBundleShort": "Audit bundle",
+    "signedBundleFor": "Signed audit bundle for {name}"
   },
   "fieldMap": {
     "stageScanTitle": "The field boundary and the tramline corridors the sprayer runs on",
@@ -3410,7 +3411,8 @@
       "api_key_bulk_revoke": "Revoke all API keys",
       "firmware_key_rotate": "Rotate the firmware signing key",
       "siem_unredacted_export": "Export the security log unredacted"
-    }
+    },
+    "killSwitchReason": {}
   },
   "diagrams": {
     "gateTitle": "Four-stage verification pipeline: sensor flight, model confidence score, human review or authorisation gate, and logged action",
