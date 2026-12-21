@@ -74,13 +74,20 @@ export function evaluateFarmSuccessionDscr(input: FarmSuccessionDscrInput): Farm
 
   let bankableStatus: FarmSuccessionDscrEvaluation['bankableStatus'] = 'strong_bankable'
   let guidance = `Succession structure clears both baseline (${baselineDscr}x) and stress (${stressedDscr}x) DSCR thresholds.`
+  // The guidance names the threshold that was actually missed.
   if (baselineDscr < 1.15 || stressedDscr < 0.9) {
     bankableStatus = 'restructure_before_handover'
-    guidance = `Stressed DSCR (${stressedDscr}x) falls below 0.90x: lengthen loan amortization or lower fixed Altenteil cash draw before Hofuebergabe.`
+    const missed = [
+      baselineDscr < 1.15 ? `baseline DSCR (${baselineDscr}x) is below 1.15x` : '',
+      stressedDscr < 0.9 ? `stressed DSCR (${stressedDscr}x) is below 0.90x` : '',
+    ].filter(Boolean).join(' and ')
+    guidance = `${missed.charAt(0).toUpperCase()}${missed.slice(1)}: lengthen loan amortization or lower fixed Altenteil cash draw before Hofuebergabe.`
   }
   else if (!altenteilSustainable) {
     bankableStatus = 'tight_covenant_watch'
-    guidance = `Baseline DSCR (${baselineDscr}x) is workable, but -20% price / +2% rate shock dips to ${stressedDscr}x; fix interest rates where possible.`
+    guidance = baselineDscr < 1.25
+      ? `Baseline DSCR (${baselineDscr}x) is under the 1.25x bank target, leaving little room${stressedDscr < 1.0 ? `, and a -20% price / +2% rate shock dips to ${stressedDscr}x` : ''}; fix interest rates where possible.`
+      : `Baseline DSCR (${baselineDscr}x) is workable, but -20% price / +2% rate shock dips to ${stressedDscr}x; fix interest rates where possible.`
   }
 
   return {

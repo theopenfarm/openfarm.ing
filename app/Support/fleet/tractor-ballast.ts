@@ -21,7 +21,7 @@ export interface TractorBallastEvaluation {
   targetKgPerKw: number
   recommendedFrontBallastDeltaKg: number
   recommendedRearBallastDeltaKg: number
-  status: 'balanced' | 'add_front_ballast' | 'reduce_excess_ballast' | 'rebalance_rear'
+  status: 'balanced' | 'add_front_ballast' | 'add_ballast' | 'reduce_excess_ballast' | 'rebalance_rear'
   estimatedAnnualDieselSavingsEur: number
   guidance: string
 }
@@ -70,29 +70,41 @@ export function evaluateTractorBallast(input: TractorBallastInput): TractorBalla
   const targetFrontKg = Math.round(targetTotalKg * (targetFrontSharePct / 100))
   const targetRearKg = targetTotalKg - targetFrontKg
 
-  const recommendedFrontBallastDeltaKg = targetFrontKg - Math.round(front)
-  const recommendedRearBallastDeltaKg = targetRearKg - Math.round(rear)
-
   const imbalancePct = Math.abs(currentFrontSharePct - targetFrontSharePct)
   const excessMassKg = Math.max(0, totalMassKg - targetTotalKg)
+  const p = targetFrontSharePct / 100
 
+  // The deltas returned are the change the guidance names, so the two always agree.
+  let recommendedFrontBallastDeltaKg = 0
+  let recommendedRearBallastDeltaKg = 0
   let status: TractorBallastEvaluation['status'] = 'balanced'
   let guidance = `Axle split (${currentFrontSharePct}% front) and power-to-weight (${kgPerKw} kg/kW) are well balanced for ${input.hitchType}.`
 
   if (currentFrontSharePct < targetFrontSharePct - 4) {
     status = 'add_front_ballast'
     // Exact incremental front ballast solving (front + dF) / (totalMassKg + dF) = p => dF = (p * totalMassKg - front) / (1 - p)
-    const p = targetFrontSharePct / 100
-    const addFrontKg = Math.max(50, Math.round((p * totalMassKg - front) / (1 - p)))
-    guidance = `Front axle under-ballasted (${currentFrontSharePct}% vs ${targetFrontSharePct}% target): add ~${addFrontKg} kg front weight to prevent power-hop and steering loss.`
+    recommendedFrontBallastDeltaKg = Math.max(50, Math.round((p * totalMassKg - front) / (1 - p)))
+    guidance = `Front axle under-ballasted (${currentFrontSharePct}% vs ${targetFrontSharePct}% target): add ~${recommendedFrontBallastDeltaKg} kg front weight to prevent power-hop and steering loss.`
   }
   else if (kgPerKw > targetKgPerKw + 10) {
     status = 'reduce_excess_ballast'
-    guidance = `Excess tractor ballast (${kgPerKw} vs ${targetKgPerKw} kg/kW): drop ~${excessMassKg} kg wheel/front weights to save fuel and curb soil compaction.`
+    recommendedFrontBallastDeltaKg = Math.min(0, targetFrontKg - Math.round(front))
+    recommendedRearBallastDeltaKg = Math.min(0, targetRearKg - Math.round(rear))
+    guidance = `Excess tractor ballast (${kgPerKw} vs ${targetKgPerKw} kg/kW): drop ~${-(recommendedFrontBallastDeltaKg + recommendedRearBallastDeltaKg)} kg wheel/front weights to save fuel and curb soil compaction.`
   }
   else if (currentFrontSharePct > targetFrontSharePct + 5) {
     status = 'rebalance_rear'
-    guidance = `Front axle over-ballasted (${currentFrontSharePct}% vs ${targetFrontSharePct}% target): remove front suitcase weight or add rear wheel ballast for optimal 8-12% wheel slip.`
+    // Removing front weight to reach the target share: (front - dF) / (total - dF) = p.
+    const removeFrontKg = Math.max(50, Math.round((front - p * totalMassKg) / (1 - p)))
+    const addRearKg = Math.max(50, Math.round(front / p - totalMassKg))
+    recommendedFrontBallastDeltaKg = -removeFrontKg
+    guidance = `Front axle over-ballasted (${currentFrontSharePct}% vs ${targetFrontSharePct}% target): remove ~${removeFrontKg} kg front suitcase weight (or add ~${addRearKg} kg rear wheel ballast) for optimal 8-12% wheel slip.`
+  }
+  else if (kgPerKw < targetKgPerKw - 10) {
+    status = 'add_ballast'
+    recommendedFrontBallastDeltaKg = Math.max(0, targetFrontKg - Math.round(front))
+    recommendedRearBallastDeltaKg = Math.max(0, targetRearKg - Math.round(rear))
+    guidance = `Axle split is right, but the tractor is light for its power (${kgPerKw} vs ${targetKgPerKw} kg/kW): add ~${recommendedFrontBallastDeltaKg} kg front and ~${recommendedRearBallastDeltaKg} kg rear ballast to cut wheel slip.`
   }
 
   const dieselPrice = input.dieselEurPerLiter !== undefined && Number.isFinite(input.dieselEurPerLiter) && input.dieselEurPerLiter >= 0

@@ -67,6 +67,10 @@ export function evaluateFertigationMix(input: FertigationInput): FertigationVerd
     phAdvisory = `Drip pH ${input.dripLinePh} (> 6.5): inject nitric/phosphoric acid to lower pH toward 5.8 and prevent carbonate emitter scaling.`
   else if (input.dripLinePh < 5.2)
     phAdvisory = `Drip pH ${input.dripLinePh} (< 5.2): too acidic; reduce acid injection to avoid root damage and Mn toxicity.`
+  else if (input.dripLinePh < 5.5)
+    phAdvisory = `Drip pH ${input.dripLinePh} is slightly below the optimal 5.5-6.2 band; ease off the acid injection a little.`
+  else if (input.dripLinePh > 6.2)
+    phAdvisory = `Drip pH ${input.dripLinePh} is slightly above the optimal 5.5-6.2 band; a little more acid brings it toward 5.8.`
 
   return {
     safeToInject: warnings.length === 0,

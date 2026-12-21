@@ -3288,7 +3288,8 @@
       "balanced": "Ausgeglichen",
       "add_front_ballast": "Frontballast ergänzen",
       "reduce_excess_ballast": "Überschüssigen Ballast entfernen",
-      "rebalance_rear": "Hinterachse neu austarieren"
+      "rebalance_rear": "Hinterachse neu austarieren",
+      "add_ballast": "Ballast ergänzen"
     },
     "compactionStatus": {
       "safe": "Befahrbar",

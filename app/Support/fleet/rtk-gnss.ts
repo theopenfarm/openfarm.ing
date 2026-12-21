@@ -69,7 +69,13 @@ export function evaluateRtkGnss(input: RtkGnssInput): RtkGnssEvaluation {
   let status: RtkGnssEvaluation['status'] = 'rtk_locked'
   if (!autoSteerCleared) {
     status = 'lockout_manual_control'
-    advisories.push(`Horizontal error (${estimatedHorizontalErrorCm} cm) exceeds ${maxAllowedErrorCm} cm tolerance for ${input.operationType}: pause auto-steer/camera-hoe.`)
+    // Name each reason for the lockout, not only the error estimate.
+    const reasons = [
+      estimatedHorizontalErrorCm > maxAllowedErrorCm ? `horizontal error (${estimatedHorizontalErrorCm} cm) exceeds the ${maxAllowedErrorCm} cm tolerance for ${input.operationType}` : '',
+      input.satellitesUsed < 6 ? `only ${input.satellitesUsed} satellites in use (6 needed)` : '',
+      input.correctionAgeSeconds > 15 ? `corrections are ${input.correctionAgeSeconds} s old (15 s at most)` : '',
+    ].filter(Boolean).join('; ')
+    advisories.push(`${reasons.charAt(0).toUpperCase()}${reasons.slice(1)}: pause auto-steer/camera-hoe.`)
   }
   else if (input.fixMode !== 'rtk_fix' || input.pdop > 3.0) {
     status = 'degraded_warning'

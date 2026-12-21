@@ -3288,7 +3288,8 @@
       "balanced": "In balans",
       "add_front_ballast": "Frontballast toevoegen",
       "reduce_excess_ballast": "Overtollige ballast verwijderen",
-      "rebalance_rear": "Achteras opnieuw uitbalanceren"
+      "rebalance_rear": "Achteras opnieuw uitbalanceren",
+      "add_ballast": "Ballast toevoegen"
     },
     "compactionStatus": {
       "safe": "Berijdbaar",

@@ -76,7 +76,14 @@ export function evaluateAsparagusRidge(input: AsparagusRidgeInput): AsparagusRid
     else {
       recommendedFoilAction = input.currentFoilSide === 'black_warming' ? 'keep_black' : 'flip_to_black'
     }
-    recommendations.push(`Ridge core ${input.ridgeCoreTempC} C is inside the ideal 18-22 C white-spear harvest window.`)
+    // 16-24 C is harvestable; only 18-22 C is called ideal, and the foil advice says which way it is drifting.
+    recommendations.push(input.ridgeCoreTempC < 18
+      ? `Ridge core ${input.ridgeCoreTempC} C is harvestable but below the ideal 18-22 C; keep the black warming side up.`
+      : input.ridgeCoreTempC > 22
+        ? `Ridge core ${input.ridgeCoreTempC} C is harvestable but above the ideal 18-22 C; turn the white cooling side up.`
+        : input.ridgeCoreTempC >= 21.5
+          ? `Ridge core ${input.ridgeCoreTempC} C is inside the ideal 18-22 C white-spear harvest window, near its top; turn the white cooling side up.`
+          : `Ridge core ${input.ridgeCoreTempC} C is inside the ideal 18-22 C white-spear harvest window.`)
   }
 
   let stemphyliumRisk: AsparagusRidgeResult['stemphyliumRisk'] = 'low'

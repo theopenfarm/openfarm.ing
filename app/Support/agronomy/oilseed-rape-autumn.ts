@@ -45,12 +45,18 @@ export function evaluateOilseedRapeAutumn(input: OilseedRapeAutumnInput): Oilsee
     winterHardiness = 'overgrown_winterkill_risk'
     recommendations.push(`Epicotyl elongation ${input.epicotylLengthCm} cm >= 2.0 cm exposes growing point to winter frost kill; apply autumn azole growth regulator immediately.`)
   }
+  else if (input.leafCount > 12) {
+    winterHardiness = 'overgrown_winterkill_risk'
+    recommendations.push(`Rosette too far advanced (${input.leafCount} leaves; target 8-12) before winter; apply an autumn azole growth regulator to hold it back.`)
+  }
   else if (input.leafCount < 8 || input.rootCollarDiameterMm < 8.0) {
     winterHardiness = 'underdeveloped'
     recommendations.push(`Rosette underdeveloped (${input.leafCount} leaves, ${input.rootCollarDiameterMm} mm root collar; target 8-12 leaves and >= 8 mm); avoid strong growth-retarding doses and verify boron/sulfur supply.`)
   }
   else {
-    recommendations.push(`Pre-winter rosette meets target (${input.leafCount} leaves, ${input.rootCollarDiameterMm} mm collar, ${input.epicotylLengthCm} cm epicotyl).`)
+    recommendations.push(input.epicotylLengthCm >= 1.5
+      ? `Pre-winter rosette meets target (${input.leafCount} leaves, ${input.rootCollarDiameterMm} mm collar), but the epicotyl (${input.epicotylLengthCm} cm) is nearing 2 cm; a growth regulator pass now keeps the growing point low.`
+      : `Pre-winter rosette meets target (${input.leafCount} leaves, ${input.rootCollarDiameterMm} mm collar, ${input.epicotylLengthCm} cm epicotyl).`)
   }
 
   // German LWK threshold: >= 50 Psylliodes chrysocephala per yellow water pan in 3 weeks
@@ -60,8 +66,10 @@ export function evaluateOilseedRapeAutumn(input: OilseedRapeAutumnInput): Oilsee
   }
 
   const phomaActionRequired = input.phomaLeafSpotIncidencePct >= 10
-  // Only recommend growth-regulating azole when epicotyl is elongating OR stand is sufficiently developed (>= 8 leaves)
-  const growthRegulatorRecommended = input.epicotylLengthCm >= 1.5 || (winterHardiness !== 'underdeveloped' && phomaActionRequired)
+  // A regulator is advised for an overgrown stand, or a developed one that is elongating or needs a Phoma pass;
+  // never for an underdeveloped rosette, which the advice tells to spare growth-retarding doses.
+  const growthRegulatorRecommended = winterHardiness === 'overgrown_winterkill_risk'
+    || (winterHardiness === 'optimal' && (input.epicotylLengthCm >= 1.5 || phomaActionRequired))
   if (phomaActionRequired) {
     recommendations.push(
       winterHardiness === 'underdeveloped'

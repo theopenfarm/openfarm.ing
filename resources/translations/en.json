@@ -3288,7 +3288,8 @@
       "balanced": "Balanced",
       "add_front_ballast": "Add front ballast",
       "reduce_excess_ballast": "Remove excess ballast",
-      "rebalance_rear": "Rebalance the rear axle"
+      "rebalance_rear": "Rebalance the rear axle",
+      "add_ballast": "Add ballast"
     },
     "compactionStatus": {
       "safe": "Safe to drive",

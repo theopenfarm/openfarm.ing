@@ -70,6 +70,9 @@ export function evaluateApiaryAndPollinators(input: ApiaryCoordinationInput): Ap
   }
   if (varroaStatus === 'treat_urgently')
     advisories.push(Number.isFinite(drop) ? `High Varroa load (${drop} mites/day): ${recommendedVarroaTreatment}` : recommendedVarroaTreatment)
+  else if (varroaStatus === 'monitor')
+    advisories.push(`Varroa load to watch (${drop} mites/day): ${recommendedVarroaTreatment}`)
+  // Only a low mite load with no spray conflict is called healthy.
   if (advisories.length === 0)
     advisories.push(`Apiary healthy (${drop} mites/day) with no conflicting nearby sprays within 48h.`)
 
