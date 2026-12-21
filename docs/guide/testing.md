@@ -41,6 +41,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | File | Covers |
 |---|---|
 | `tests/unit/site-layout.test.ts` | Server-rendered layout, locale canonicals, and header/nav markup |
+| `tests/unit/markup.test.ts` | `escapeMarkup`, the one escaper every page, email, SVG and XML export uses |
 | `tests/unit/view-rules.test.ts` | Rules every template keeps: no inline event handlers, no unknown `@else` directive, no browser globals |
 | `tests/unit/hero-paint.test.ts` | Each hero headline paints at full opacity on its first frame |
 | `tests/unit/page-meta.test.ts` | `metaDescription` length and wording |

@@ -2,6 +2,8 @@
  * Weekly Holding Executive Digest Email Composer (zero em-dashes, HTML-escaped).
  */
 
+import { escapeMarkup } from '../Support/markup'
+
 export interface WeeklyDigestInput {
   recipientName: string
   farmName: string
@@ -14,15 +16,6 @@ export interface WeeklyDigestInput {
   openSecurityIncidents: number
   expiryWarnings: readonly string[]
   dashboardUrl: string
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
 }
 
 function cleanDashes(value: string): string {
@@ -72,18 +65,18 @@ export function composeWeeklyHoldingDigest(input: WeeklyDigestInput): { subject:
 
   const html = [
     '<div style="font-family:system-ui,-apple-system,sans-serif;max-width:620px;margin:0 auto;color:#10160d;">',
-    `<h1 style="font-size:20px;margin:0 0 8px;">${escapeHtml(subject)}</h1>`,
-    `<p style="color:#4c5745;">Hello ${escapeHtml(recipient)}, here is your weekly summary for <strong>${escapeHtml(farm)}</strong>.</p>`,
+    `<h1 style="font-size:20px;margin:0 0 8px;">${escapeMarkup(subject)}</h1>`,
+    `<p style="color:#4c5745;">Hello ${escapeMarkup(recipient)}, here is your weekly summary for <strong>${escapeMarkup(farm)}</strong>.</p>`,
     '<table style="width:100%;border-collapse:collapse;margin:14px 0;">',
     `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Flights completed</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${input.flightsCompleted}</td></tr>`,
     `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Open detections</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${input.openDetections}</td></tr>`,
     `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Modelled herbicide savings</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${input.herbicideSavedLitres} L (EUR ${input.inputCostSavedEur})</td></tr>`,
-    `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Security mode</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${escapeHtml(input.securityMode)} (${input.openSecurityIncidents} open)</td></tr>`,
+    `<tr><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;"><strong>Security mode</strong></td><td style="padding:6px 8px;border-bottom:1px solid #e4e9db;">${escapeMarkup(input.securityMode)} (${input.openSecurityIncidents} open)</td></tr>`,
     '</table>',
     input.expiryWarnings.length > 0
-      ? `<h2 style="font-size:15px;">Upcoming expiries</h2><ul>${input.expiryWarnings.map(w => `<li>${escapeHtml(cleanDashes(w))}</li>`).join('')}</ul>`
+      ? `<h2 style="font-size:15px;">Upcoming expiries</h2><ul>${input.expiryWarnings.map(w => `<li>${escapeMarkup(cleanDashes(w))}</li>`).join('')}</ul>`
       : '',
-    `<p style="margin-top:16px;"><a href="${escapeHtml(dashboardUrl)}" style="color:#b34614;font-weight:600;">Open holding console</a></p>`,
+    `<p style="margin-top:16px;"><a href="${escapeMarkup(dashboardUrl)}" style="color:#b34614;font-weight:600;">Open holding console</a></p>`,
     '</div>',
   ].join('')
 

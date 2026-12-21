@@ -1,4 +1,5 @@
 import type { FawnPin } from './wildlife/kitzrettung'
+import { escapeMarkup } from './markup'
 
 /**
  * FMIS Interoperability & Safe Serialization (#17-#21, #28):
@@ -33,16 +34,6 @@ export function toSafeCsv(headers: readonly string[], rows: readonly (readonly u
   ].join('\n')
 }
 
-function escapeXml(value: unknown): string {
-  // eslint-disable-next-line no-control-regex
-  return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;')
-}
-
 /** What the camera saw at a find, leaving out a temperature it did not record. */
 function pinSummary(pin: FawnPin): string {
   const confidence = `${Math.round(pin.confidence * 100)}%`
@@ -52,15 +43,15 @@ function pinSummary(pin: FawnPin): string {
 export function buildKitzrettungGpx(fieldName: string, pins: readonly FawnPin[]): string {
   const waypoints = pins.map(pin => [
     `  <wpt lat="${pin.lat.toFixed(6)}" lon="${pin.lon.toFixed(6)}">`,
-    `    <name>${escapeXml(pin.label)}</name>`,
-    `    <desc>${escapeXml(`${pinSummary(pin)} - ${pin.rescued ? 'RESCUED' : 'OPEN'}`)}</desc>`,
+    `    <name>${escapeMarkup(pin.label)}</name>`,
+    `    <desc>${escapeMarkup(`${pinSummary(pin)} - ${pin.rescued ? 'RESCUED' : 'OPEN'}`)}</desc>`,
     `  </wpt>`,
   ].join('\n')).join('\n')
 
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<gpx version="1.1" creator="Open Farming Kitzrettung" xmlns="http://www.topografix.com/GPX/1/1">',
-    `  <metadata><name>${escapeXml(`Kitzrettung: ${fieldName}`)}</name></metadata>`,
+    `  <metadata><name>${escapeMarkup(`Kitzrettung: ${fieldName}`)}</name></metadata>`,
     waypoints,
     '</gpx>',
   ].join('\n')
@@ -69,8 +60,8 @@ export function buildKitzrettungGpx(fieldName: string, pins: readonly FawnPin[])
 export function buildKitzrettungKml(fieldName: string, pins: readonly FawnPin[]): string {
   const placemarks = pins.map(pin => [
     '    <Placemark>',
-    `      <name>${escapeXml(pin.label)}</name>`,
-    `      <description>${escapeXml(pinSummary(pin))}</description>`,
+    `      <name>${escapeMarkup(pin.label)}</name>`,
+    `      <description>${escapeMarkup(pinSummary(pin))}</description>`,
     `      <Point><coordinates>${pin.lon.toFixed(6)},${pin.lat.toFixed(6)},0</coordinates></Point>`,
     '    </Placemark>',
   ].join('\n')).join('\n')
@@ -79,7 +70,7 @@ export function buildKitzrettungKml(fieldName: string, pins: readonly FawnPin[])
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<kml xmlns="http://www.opengis.net/kml/2.2">',
     '  <Document>',
-    `    <name>${escapeXml(`Kitzrettung: ${fieldName}`)}</name>`,
+    `    <name>${escapeMarkup(`Kitzrettung: ${fieldName}`)}</name>`,
     placemarks,
     '  </Document>',
     '</kml>',

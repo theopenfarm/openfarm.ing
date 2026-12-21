@@ -16,6 +16,7 @@ import type { Envelope } from './envelope'
 import type { Ring } from './geometry'
 import type { SimState, World } from './sim'
 import { TICK_SECONDS } from './sim'
+import { escapeMarkup } from '../markup'
 
 const MIN_SAFE_ALT_M = 15
 const MAX_EASA_ALT_M = 120
@@ -222,11 +223,6 @@ export function buildQGroundControlPlan(
   }
 }
 
-function escXml(s: unknown): string {
-  // eslint-disable-next-line no-control-regex
-  return String(s ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
-}
-
 export function buildGpxTrack(
   world: World & { tickSeconds?: number },
   frames: SimState[],
@@ -247,9 +243,9 @@ export function buildGpxTrack(
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<gpx version="1.1" creator="Open Farming Herding Controller" xmlns="http://www.topografix.com/GPX/1/1">',
-    `  <metadata><name>${escXml(world.name)}</name><desc>${escXml(world.brief)}</desc></metadata>`,
+    `  <metadata><name>${escapeMarkup(world.name)}</name><desc>${escapeMarkup(world.brief)}</desc></metadata>`,
     '  <trk>',
-    `    <name>${escXml(world.slug)}</name>`,
+    `    <name>${escapeMarkup(world.slug)}</name>`,
     '    <trkseg>',
     pts,
     '    </trkseg>',
@@ -374,9 +370,9 @@ export function buildMoveGpxTrack(input: MoveExportInput): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<gpx version="1.1" creator="Open Farming Herding Controller" xmlns="http://www.topografix.com/GPX/1/1">',
-    `  <metadata><name>${escXml(input.name)}</name>${input.description ? `<desc>${escXml(input.description)}</desc>` : ''}</metadata>`,
+    `  <metadata><name>${escapeMarkup(input.name)}</name>${input.description ? `<desc>${escapeMarkup(input.description)}</desc>` : ''}</metadata>`,
     '  <trk>',
-    `    <name>${escXml(input.name)}</name>`,
+    `    <name>${escapeMarkup(input.name)}</name>`,
     '    <trkseg>',
     trkpts,
     '    </trkseg>',

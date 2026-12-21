@@ -6,6 +6,7 @@ import { isProductionEnv } from '../security/key-material'
 import { prescriptionGeometry } from './prescription-geometry'
 import { signIsoxmlPrescription, validateAgronomicSafetyClamps } from './prescriptions'
 import { pemFromEnv } from '../security/pem-env'
+import { escapeMarkup, withoutForbiddenControls } from '../markup'
 
 /**
  * ISO 11783-10 (`TASKDATA.XML`) and GeoJSON variable-rate prescription
@@ -13,16 +14,10 @@ import { pemFromEnv } from '../security/pem-env'
  */
 
 function escapeXml(value: unknown, maxLen?: number): string {
-  // Strip XML 1.0 illegal control characters (keeping tab, LF, CR) before escaping.
-  // eslint-disable-next-line no-control-regex
-  const cleaned = String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim()
-  const bounded = maxLen && maxLen > 0 ? cleaned.slice(0, maxLen) : cleaned
-  return bounded
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;')
+  // ISOXML caps attribute lengths, so the text is trimmed and cut before it is
+  // escaped: the cut never lands inside an entity.
+  const cleaned = withoutForbiddenControls(value).trim()
+  return escapeMarkup(maxLen && maxLen > 0 ? cleaned.slice(0, maxLen) : cleaned)
 }
 
 export interface IsoxmlPrescriptionRequest {

@@ -12,14 +12,7 @@ import { DEFAULT_AIRFRAME_ACOUSTICS, SPECIES_AUDIOMETRIC_OFFSET_DB } from './aco
 import { elevationAtM } from './environment'
 import { clamp, vec } from './geometry'
 import { formatFixed, formatNumber } from '../translations'
-
-function esc(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
+import { escapeMarkup } from '../markup'
 
 function compactSvg(parts: string[]): string {
   return parts
@@ -86,15 +79,15 @@ export function renderControlLoopDiagram(
 
   const boxW = 156
   const parts: string[] = [
-    `<svg class="herd-schematic tech-diagram" viewBox="0 0 880 232" role="img" aria-label="${esc(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
-    `<title>${esc(copy.title)}</title>`,
+    `<svg class="herd-schematic tech-diagram" viewBox="0 0 880 232" role="img" aria-label="${escapeMarkup(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${escapeMarkup(copy.title)}</title>`,
     '<rect class="td-map-plate" x="4" y="4" width="872" height="224" rx="8"/>',
     '<rect class="td-card" x="18" y="16" width="406" height="34" rx="5"/>',
-    `<text class="td-label" x="28" y="30">${esc(copy.authTitle)}</text>`,
-    `<text class="td-label-muted" x="28" y="43">${esc(copy.authSub)}</text>`,
+    `<text class="td-label" x="28" y="30">${escapeMarkup(copy.authTitle)}</text>`,
+    `<text class="td-label-muted" x="28" y="43">${escapeMarkup(copy.authSub)}</text>`,
     '<rect class="td-card-accent" x="456" y="16" width="406" height="34" rx="5"/>',
-    `<text class="td-label" x="466" y="30">${esc(copy.bbTitle)}</text>`,
-    `<text class="td-label-muted" x="466" y="43">${esc(copy.bbSub)}</text>`,
+    `<text class="td-label" x="466" y="30">${escapeMarkup(copy.bbTitle)}</text>`,
+    `<text class="td-label-muted" x="466" y="43">${escapeMarkup(copy.bbSub)}</text>`,
     '<line class="td-flight" x1="440" y1="50" x2="440" y2="68"/>',
     '<path class="td-retreat" d="M 436 63 L 440 68 L 444 63"/>',
     '<line class="td-flight-alt" x1="784" y1="70" x2="784" y2="50"/>',
@@ -105,10 +98,10 @@ export function renderControlLoopDiagram(
     const cls = stage.accent ? 'td-card-accent' : 'td-card'
     parts.push(
       `<rect class="${cls}" x="${stage.x}" y="70" width="${boxW}" height="86" rx="6"/>`,
-      `<text class="td-label" x="${stage.x + 10}" y="88">${esc(stage.step)}</text>`,
-      `<text class="td-label" x="${stage.x + 10}" y="106">${esc(stage.name)}</text>`,
-      `<text class="td-label-muted" x="${stage.x + 10}" y="126">${esc(stage.detail)}</text>`,
-      `<text class="td-label-muted" x="${stage.x + 10}" y="141">${esc(stage.detail2)}</text>`,
+      `<text class="td-label" x="${stage.x + 10}" y="88">${escapeMarkup(stage.step)}</text>`,
+      `<text class="td-label" x="${stage.x + 10}" y="106">${escapeMarkup(stage.name)}</text>`,
+      `<text class="td-label-muted" x="${stage.x + 10}" y="126">${escapeMarkup(stage.detail)}</text>`,
+      `<text class="td-label-muted" x="${stage.x + 10}" y="141">${escapeMarkup(stage.detail2)}</text>`,
     )
     if (index < copy.stages.length - 1) {
       const x1 = stage.x + boxW
@@ -124,8 +117,8 @@ export function renderControlLoopDiagram(
     '<path class="td-flight" d="M 784 156 L 784 188 L 96 188 L 96 156"/>',
     '<path class="td-retreat" d="M 91 162 L 96 156 L 101 162"/>',
     '<rect class="td-field" x="284" y="174" width="312" height="26" rx="5"/>',
-    `<text class="td-label" x="440" y="191" text-anchor="middle">${esc(copy.loop)}</text>`,
-    `<text class="td-label-muted" x="440" y="216" text-anchor="middle">${esc(copy.foot)}</text>`,
+    `<text class="td-label" x="440" y="191" text-anchor="middle">${escapeMarkup(copy.loop)}</text>`,
+    `<text class="td-label-muted" x="440" y="216" text-anchor="middle">${escapeMarkup(copy.foot)}</text>`,
     '</svg>',
   )
 
@@ -203,23 +196,23 @@ export function renderVerticalPressureDiagram(
   const highY = Math.max(ceilingY + 14, Math.min(lowY - 34, altY(Math.max(peakAlt, minAlt + 18))))
 
   return compactSvg([
-    `<svg class="herd-schematic tech-diagram" viewBox="0 0 420 232" role="img" aria-label="${esc(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
-    `<title>${esc(copy.title)}</title>`,
+    `<svg class="herd-schematic tech-diagram" viewBox="0 0 420 232" role="img" aria-label="${escapeMarkup(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${escapeMarkup(copy.title)}</title>`,
     '<rect class="td-map-plate" x="4" y="4" width="412" height="224" rx="8"/>',
     `<line class="td-grid" x1="20" y1="${ceilingY}" x2="400" y2="${ceilingY}"/>`,
-    `<text class="td-label-muted" x="24" y="${ceilingY - 6}">${esc(copy.ceiling)}</text>`,
+    `<text class="td-label-muted" x="24" y="${ceilingY - 6}">${escapeMarkup(copy.ceiling)}</text>`,
     `<rect class="td-field" x="20" y="${groundY}" width="380" height="16" rx="2"/>`,
-    `<text class="td-label-muted" x="28" y="196">${esc(copy.from)}</text>`,
-    `<text class="td-label-muted" x="314" y="196">${esc(copy.to)}</text>`,
+    `<text class="td-label-muted" x="28" y="196">${escapeMarkup(copy.from)}</text>`,
+    `<text class="td-label-muted" x="314" y="196">${escapeMarkup(copy.to)}</text>`,
     '<path class="td-standoff" d="M 190 184 A 74 74 0 0 1 338 184"/>',
-    `<text class="td-label-muted" x="264" y="124" text-anchor="middle">${esc(copy.zone)}</text>`,
+    `<text class="td-label-muted" x="264" y="124" text-anchor="middle">${escapeMarkup(copy.zone)}</text>`,
     '<circle class="td-stock" cx="244" cy="179" r="4"/>',
     '<circle class="td-stock" cx="256" cy="178" r="4.2"/>',
     '<circle class="td-stock" cx="269" cy="179" r="4"/>',
     '<circle class="td-stock" cx="282" cy="178" r="4"/>',
     '<circle class="td-dot" cx="262" cy="171" r="3.2"/>',
-    `<text class="td-label" x="264" y="159" text-anchor="middle">${esc(copy.herd)}</text>`,
-    `<text class="td-label-muted" x="366" y="160" text-anchor="middle">${esc(copy.walk)}</text>`,
+    `<text class="td-label" x="264" y="159" text-anchor="middle">${escapeMarkup(copy.herd)}</text>`,
+    `<text class="td-label-muted" x="366" y="160" text-anchor="middle">${escapeMarkup(copy.walk)}</text>`,
     '<path class="td-retreat" d="M 344 172 L 390 172 M 384 167 L 390 172 L 384 177"/>',
     `<line class="td-grid" x1="114" y1="${highY}" x2="114" y2="${groundY}"/>`,
     `<line class="td-flight" x1="114" y1="${lowY - 6}" x2="114" y2="${highY + 8}"/>`,
@@ -227,16 +220,16 @@ export function renderVerticalPressureDiagram(
     `<line class="td-flight-alt" x1="114" y1="${lowY}" x2="242" y2="178"/>`,
     `<line class="td-flight" x1="114" y1="${highY}" x2="242" y2="178"/>`,
     `<circle class="td-waypoint" cx="114" cy="${lowY}" r="5"/>`,
-    `<text class="td-label-muted" x="24" y="${lowY + 3}">${esc(copy.start)}</text>`,
+    `<text class="td-label-muted" x="24" y="${lowY + 3}">${escapeMarkup(copy.start)}</text>`,
     `<circle class="td-drone-ring" cx="114" cy="${highY}" r="14"/>`,
     `<circle class="td-drone" cx="114" cy="${highY}" r="5.5"/>`,
-    `<text class="td-label" x="24" y="${highY - 4}">${esc(copy.peak)}</text>`,
-    `<text class="td-label-muted" x="24" y="${highY + 9}">${esc(copy.climbs)}</text>`,
+    `<text class="td-label" x="24" y="${highY - 4}">${escapeMarkup(copy.peak)}</text>`,
+    `<text class="td-label-muted" x="24" y="${highY + 9}">${escapeMarkup(copy.climbs)}</text>`,
     '<rect class="td-card" x="228" y="42" width="168" height="58" rx="6"/>',
-    `<text class="td-label" x="238" y="60">${esc(copy.slant)}</text>`,
-    `<text class="td-label-muted" x="238" y="76">${esc(copy.noise)}</text>`,
-    `<text class="td-label-muted" x="238" y="90">${esc(copy.held)}</text>`,
-    `<text class="td-label-muted" x="210" y="218" text-anchor="middle">${esc(copy.foot)}</text>`,
+    `<text class="td-label" x="238" y="60">${escapeMarkup(copy.slant)}</text>`,
+    `<text class="td-label-muted" x="238" y="76">${escapeMarkup(copy.noise)}</text>`,
+    `<text class="td-label-muted" x="238" y="90">${escapeMarkup(copy.held)}</text>`,
+    `<text class="td-label-muted" x="210" y="218" text-anchor="middle">${escapeMarkup(copy.foot)}</text>`,
     '</svg>',
   ])
 }
@@ -308,23 +301,23 @@ export function renderAcousticBudgetDiagram(
   }))
 
   const parts: string[] = [
-    `<svg class="herd-schematic tech-diagram" viewBox="0 0 420 232" role="img" aria-label="${esc(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
-    `<title>${esc(copy.title)}</title>`,
+    `<svg class="herd-schematic tech-diagram" viewBox="0 0 420 232" role="img" aria-label="${escapeMarkup(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${escapeMarkup(copy.title)}</title>`,
     '<rect class="td-map-plate" x="4" y="4" width="412" height="224" rx="8"/>',
     '<rect class="td-card" x="18" y="16" width="384" height="44" rx="6"/>',
-    `<text class="td-label" x="28" y="34">${esc(copy.source)}</text>`,
-    `<text class="td-label-muted" x="28" y="50">${esc(copy.formula)}</text>`,
-    `<text class="td-label" x="24" y="80">${esc(copy.received)}</text>`,
+    `<text class="td-label" x="28" y="34">${escapeMarkup(copy.source)}</text>`,
+    `<text class="td-label-muted" x="28" y="50">${escapeMarkup(copy.formula)}</text>`,
+    `<text class="td-label" x="24" y="80">${escapeMarkup(copy.received)}</text>`,
     '<rect class="td-boom-off" x="24" y="92" width="368" height="16" rx="4"/>',
     `<rect class="td-field" x="24" y="92" width="${(ambientX - 24).toFixed(1)}" height="16" rx="4"/>`,
     `<rect class="td-bar-pass" x="${ambientX.toFixed(1)}" y="92" width="${Math.max(4, peakX - ambientX).toFixed(1)}" height="16" rx="2"/>`,
     `<line class="td-flight" x1="${ceilingX.toFixed(1)}" y1="84" x2="${ceilingX.toFixed(1)}" y2="118"/>`,
     `<circle class="td-drone" cx="${peakX.toFixed(1)}" cy="100" r="4.5"/>`,
     '<text class="td-label-muted" x="24" y="126">30 DB</text>',
-    `<text class="td-label" x="${Math.max(76, Math.min(peakX - 18, ceilingX - 78)).toFixed(1)}" y="138">${esc(copy.peak)}</text>`,
-    `<text class="td-label" x="${Math.min(ceilingX + 5, 314).toFixed(1)}" y="126">${esc(copy.limit)}</text>`,
-    `<text class="td-label-muted" x="24" y="152">${esc(copy.headroom)}</text>`,
-    `<text class="td-label-muted" x="24" y="172">${esc(copy.weighting)}</text>`,
+    `<text class="td-label" x="${Math.max(76, Math.min(peakX - 18, ceilingX - 78)).toFixed(1)}" y="138">${escapeMarkup(copy.peak)}</text>`,
+    `<text class="td-label" x="${Math.min(ceilingX + 5, 314).toFixed(1)}" y="126">${escapeMarkup(copy.limit)}</text>`,
+    `<text class="td-label-muted" x="24" y="152">${escapeMarkup(copy.headroom)}</text>`,
+    `<text class="td-label-muted" x="24" y="172">${escapeMarkup(copy.weighting)}</text>`,
   ]
 
   speciesRows.forEach((row, index) => {
@@ -332,12 +325,12 @@ export function renderAcousticBudgetDiagram(
     const active = row.key === species
     parts.push(
       `<rect class="${active ? 'td-card-accent' : 'td-card'}" x="${bx}" y="180" width="90" height="24" rx="4"/>`,
-      `<text class="${active ? 'td-label' : 'td-label-muted'}" x="${bx + 45}" y="195" text-anchor="middle">${esc(row.label)}</text>`,
+      `<text class="${active ? 'td-label' : 'td-label-muted'}" x="${bx + 45}" y="195" text-anchor="middle">${escapeMarkup(row.label)}</text>`,
     )
   })
 
   parts.push(
-    `<text class="td-label-muted" x="210" y="220" text-anchor="middle">${esc(copy.foot)}</text>`,
+    `<text class="td-label-muted" x="210" y="220" text-anchor="middle">${escapeMarkup(copy.foot)}</text>`,
     '</svg>',
   )
 
@@ -400,8 +393,8 @@ export function renderBraceGeometryDiagram(
         }
 
   return compactSvg([
-    `<svg class="herd-schematic tech-diagram" viewBox="0 0 420 232" role="img" aria-label="${esc(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
-    `<title>${esc(copy.title)}</title>`,
+    `<svg class="herd-schematic tech-diagram" viewBox="0 0 420 232" role="img" aria-label="${escapeMarkup(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${escapeMarkup(copy.title)}</title>`,
     '<rect class="td-map-plate" x="4" y="4" width="412" height="224" rx="8"/>',
     '<path class="td-field" d="M 218 118 L 138 64 A 96 96 0 1 1 138 172 Z"/>',
     '<path class="td-standoff" d="M 218 118 L 138 64 A 96 96 0 0 0 138 172 Z"/>',
@@ -411,26 +404,26 @@ export function renderBraceGeometryDiagram(
     '<circle class="td-stock" cx="230" cy="108" r="4"/>',
     '<circle class="td-stock" cx="206" cy="122" r="4"/>',
     '<path class="td-retreat" d="M 244 118 L 296 118 M 289 112 L 296 118 L 289 124"/>',
-    `<text class="td-label" x="272" y="102" text-anchor="middle">${esc(copy.deg)}</text>`,
-    `<text class="td-label-muted" x="272" y="138" text-anchor="middle">${esc(copy.cone1)}</text>`,
-    `<text class="td-label-muted" x="272" y="149" text-anchor="middle">${esc(copy.cone2)}</text>`,
+    `<text class="td-label" x="272" y="102" text-anchor="middle">${escapeMarkup(copy.deg)}</text>`,
+    `<text class="td-label-muted" x="272" y="138" text-anchor="middle">${escapeMarkup(copy.cone1)}</text>`,
+    `<text class="td-label-muted" x="272" y="149" text-anchor="middle">${escapeMarkup(copy.cone2)}</text>`,
     '<line class="td-flight" x1="108" y1="128" x2="218" y2="118"/>',
     '<circle class="td-drone-ring" cx="108" cy="128" r="13"/>',
     '<circle class="td-drone" cx="108" cy="128" r="5.5"/>',
-    `<text class="td-label" x="20" y="130">${esc(copy.driver)}</text>`,
-    `<text class="td-label-muted" x="20" y="143">${esc(copy.driverSub)}</text>`,
+    `<text class="td-label" x="20" y="130">${escapeMarkup(copy.driver)}</text>`,
+    `<text class="td-label-muted" x="20" y="143">${escapeMarkup(copy.driverSub)}</text>`,
     '<line class="td-flight-alt" x1="148" y1="56" x2="218" y2="118"/>',
     '<circle class="td-waypoint" cx="148" cy="56" r="6"/>',
-    `<text class="td-label" x="20" y="54">${esc(copy.wingman)}</text>`,
-    `<text class="td-label-muted" x="20" y="67">${esc(copy.wingmanSub)}</text>`,
+    `<text class="td-label" x="20" y="54">${escapeMarkup(copy.wingman)}</text>`,
+    `<text class="td-label-muted" x="20" y="67">${escapeMarkup(copy.wingmanSub)}</text>`,
     '<line class="td-fence" x1="108" y1="128" x2="148" y2="56"/>',
-    `<text class="td-label" x="20" y="96">${esc(copy.sep1)}</text>`,
-    `<text class="td-label-muted" x="20" y="108">${esc(copy.sep2)}</text>`,
-    `<text class="td-label" x="128" y="190">${esc(copy.pincer)}</text>`,
+    `<text class="td-label" x="20" y="96">${escapeMarkup(copy.sep1)}</text>`,
+    `<text class="td-label-muted" x="20" y="108">${escapeMarkup(copy.sep2)}</text>`,
+    `<text class="td-label" x="128" y="190">${escapeMarkup(copy.pincer)}</text>`,
     '<rect class="td-card" x="288" y="16" width="116" height="44" rx="5"/>',
-    `<text class="td-label" x="296" y="33">${esc(copy.budget1)}</text>`,
-    `<text class="td-label-muted" x="296" y="49">${esc(copy.budget2)}</text>`,
-    `<text class="td-label-muted" x="210" y="218" text-anchor="middle">${esc(copy.foot)}</text>`,
+    `<text class="td-label" x="296" y="33">${escapeMarkup(copy.budget1)}</text>`,
+    `<text class="td-label-muted" x="296" y="49">${escapeMarkup(copy.budget2)}</text>`,
+    `<text class="td-label-muted" x="210" y="218" text-anchor="middle">${escapeMarkup(copy.foot)}</text>`,
     '</svg>',
   ])
 }
@@ -509,8 +502,8 @@ export function renderSafetyLadderDiagram(
 
   const boxW = 156
   const parts: string[] = [
-    `<svg class="herd-schematic tech-diagram" viewBox="0 0 880 144" role="img" aria-label="${esc(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
-    `<title>${esc(copy.title)}</title>`,
+    `<svg class="herd-schematic tech-diagram" viewBox="0 0 880 144" role="img" aria-label="${escapeMarkup(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${escapeMarkup(copy.title)}</title>`,
     '<rect class="td-map-plate" x="4" y="4" width="872" height="136" rx="8"/>',
   ]
 
@@ -519,10 +512,10 @@ export function renderSafetyLadderDiagram(
     const cls = rung.active ? 'td-card-accent' : 'td-card'
     parts.push(
       `<rect class="${cls}" x="${x}" y="18" width="${boxW}" height="88" rx="6"/>`,
-      `<text class="td-label" x="${x + 10}" y="36">${esc(rung.tag)} ${rung.active ? copy.engaged : copy.standby}</text>`,
-      `<text class="td-label" x="${x + 10}" y="54">${esc(rung.name)}</text>`,
-      `<text class="td-label-muted" x="${x + 10}" y="74">${esc(rung.desc1)}</text>`,
-      `<text class="td-label-muted" x="${x + 10}" y="89">${esc(rung.desc2)}</text>`,
+      `<text class="td-label" x="${x + 10}" y="36">${escapeMarkup(rung.tag)} ${rung.active ? copy.engaged : copy.standby}</text>`,
+      `<text class="td-label" x="${x + 10}" y="54">${escapeMarkup(rung.name)}</text>`,
+      `<text class="td-label-muted" x="${x + 10}" y="74">${escapeMarkup(rung.desc1)}</text>`,
+      `<text class="td-label-muted" x="${x + 10}" y="89">${escapeMarkup(rung.desc2)}</text>`,
     )
     if (index < copy.rungs.length - 1) {
       const x1 = x + boxW
@@ -535,7 +528,7 @@ export function renderSafetyLadderDiagram(
   })
 
   parts.push(
-    `<text class="td-label-muted" x="440" y="126" text-anchor="middle">${esc(copy.footer)}</text>`,
+    `<text class="td-label-muted" x="440" y="126" text-anchor="middle">${escapeMarkup(copy.footer)}</text>`,
     '</svg>',
   )
 
@@ -556,8 +549,8 @@ export function renderScoreGauge(score: number, status: string, locale: HerdingL
       : `Stockmanship score ${safeScore} out of 100`
 
   return compactSvg([
-    `<svg class="herd-gauge" viewBox="0 0 96 96" role="img" aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg">`,
-    `<title>${esc(label)}</title>`,
+    `<svg class="herd-gauge" viewBox="0 0 96 96" role="img" aria-label="${escapeMarkup(label)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${escapeMarkup(label)}</title>`,
     `<circle class="herd-gauge-track" cx="48" cy="48" r="${radius}"/>`,
     `<circle class="herd-gauge-arc ${ringClass}" cx="48" cy="48" r="${radius}"`,
     ` stroke-dasharray="${dash.toFixed(2)} ${gap.toFixed(2)}" transform="rotate(-90 48 48)"/>`,
@@ -637,8 +630,8 @@ export function renderTerrainProfileDiagram(
       : { title: 'Longitudinal terrain and aircraft AGL profile', ground: 'Ground', aircraft: 'Aircraft AGL', gate: 'Gate' }
 
   return compactSvg([
-    `<svg class="herd-schematic tech-diagram" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
-    `<title>${esc(copy.title)}</title>`,
+    `<svg class="herd-schematic tech-diagram" viewBox="0 0 ${w} ${h}" role="img" aria-label="${escapeMarkup(copy.title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${escapeMarkup(copy.title)}</title>`,
     `<rect class="td-map-plate" x="2" y="2" width="${w - 4}" height="${h - 4}" rx="8"/>`,
     `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" class="td-axis"/>`,
     `<line x1="${padL}" y1="${padT + plotH}" x2="${padL + plotW}" y2="${padT + plotH}" class="td-axis"/>`,
@@ -648,8 +641,8 @@ export function renderTerrainProfileDiagram(
     `<polyline points="${droneLine}" fill="none" class="td-flight"/>`,
     `<text class="td-label-muted" x="${padL - 4}" y="${padT + 6}" text-anchor="end">${Math.round(maxElev)}m</text>`,
     `<text class="td-label-muted" x="${padL - 4}" y="${padT + plotH}" text-anchor="end">${Math.round(minElev)}m</text>`,
-    `<text class="td-label-muted" x="${gateX.toFixed(1)}" y="${h - 6}" text-anchor="middle">${esc(copy.gate)}</text>`,
-    `<text class="td-label" x="${padL + 6}" y="13">${esc(copy.aircraft)} / ${esc(copy.ground)}</text>`,
+    `<text class="td-label-muted" x="${gateX.toFixed(1)}" y="${h - 6}" text-anchor="middle">${escapeMarkup(copy.gate)}</text>`,
+    `<text class="td-label" x="${padL + 6}" y="13">${escapeMarkup(copy.aircraft)} / ${escapeMarkup(copy.ground)}</text>`,
     '</svg>',
   ])
 }

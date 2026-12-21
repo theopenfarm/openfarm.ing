@@ -36,6 +36,7 @@ import { ringCentroid, vec } from './geometry'
 import { corridorClearanceM, planChainedCorridor, planCorridor, shortestGatePath } from './planner'
 import { expiryFrom, hasExpired, transition } from './state'
 import { scoreMoveOutcome } from './welfare-report'
+import { escapeMarkup } from '../markup'
 
 /** Single holding ID or list of owned holding IDs for multi-holding accounts. */
 export type FarmScope = number | number[]
@@ -1441,7 +1442,6 @@ export function renderMovePreviewSvg(
   fromName: string,
   toName: string,
 ): string {
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
   let pts: [number, number][] = [[0.22, 0.5], [0.5, 0.5], [0.78, 0.5]]
   let gate: { x: number, y: number } | null = { x: 0.5, y: 0.5 }
   let excl: Ring[] = []
@@ -1472,16 +1472,16 @@ export function renderMovePreviewSvg(
   const label = `${fromName || 'Origin'} to ${toName || 'Destination'}`
 
   return [
-    `<svg class="mt-2.5 max-w-[360px] tech-diagram" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg">`,
-    `<title>${esc(label)}</title>`,
+    `<svg class="mt-2.5 max-w-[360px] tech-diagram" viewBox="0 0 ${w} ${h}" role="img" aria-label="${escapeMarkup(label)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${escapeMarkup(label)}</title>`,
     `<rect class="td-map-plate" x="2" y="2" width="${w - 4}" height="${h - 4}" rx="6"/>`,
     exclPolys,
     `<polyline points="${line}" fill="none" class="td-flight"/>`,
     `<circle class="td-waypoint" cx="${xOf(pts[0]![0])}" cy="${yOf(pts[0]![1])}" r="3.5"/>`,
     `<circle class="td-waypoint" cx="${xOf(pts[pts.length - 1]![0])}" cy="${yOf(pts[pts.length - 1]![1])}" r="3.5"/>`,
     gate ? `<circle class="td-drone" cx="${xOf(gate.x)}" cy="${yOf(gate.y)}" r="4.2"/>` : '',
-    `<text class="td-label-muted" x="14" y="${h - 6}">${esc(fromName || 'From')}</text>`,
-    `<text class="td-label-muted" x="${w - 14}" y="${h - 6}" text-anchor="end">${esc(toName || 'To')}</text>`,
+    `<text class="td-label-muted" x="14" y="${h - 6}">${escapeMarkup(fromName || 'From')}</text>`,
+    `<text class="td-label-muted" x="${w - 14}" y="${h - 6}" text-anchor="end">${escapeMarkup(toName || 'To')}</text>`,
     '</svg>',
   ].join('')
 }

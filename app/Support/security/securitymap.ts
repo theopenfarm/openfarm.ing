@@ -1,4 +1,5 @@
 import type { PrivacyMaskPolygon } from './privacy'
+import { escapeMarkup } from '../markup'
 
 /**
  * Server-side SVG renderer for the Farm & Property Security tactical map.
@@ -26,14 +27,6 @@ export interface SecurityMapInput {
   roverTrack?: [number, number][]
   standoffRing?: { cx: number, cy: number, r: number, label: string }
   acousticCone?: { origin: [number, number], bearingDeg: number, spreadDeg: number, length: number }
-}
-
-function esc(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
 }
 
 function ringPath(ring: [number, number][]): string {
@@ -66,8 +59,8 @@ function conePath(cone: NonNullable<SecurityMapInput['acousticCone']>): string {
 export function renderSecurityMap(input: SecurityMapInput): string {
   const hatchId = `sec-mask-${input.id.replace(/[^a-z0-9-]/gi, '')}`
   const parts: string[] = [
-    `<svg class="h-auto w-full tech-diagram" viewBox="0 0 640 400" role="img" aria-label="${esc(input.title)}" xmlns="http://www.w3.org/2000/svg">`,
-    `<title>${esc(input.title)}</title>`,
+    `<svg class="h-auto w-full tech-diagram" viewBox="0 0 640 400" role="img" aria-label="${escapeMarkup(input.title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${escapeMarkup(input.title)}</title>`,
     `<defs><pattern id="${hatchId}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="var(--text-3)" stroke-opacity="0.32" stroke-width="1.5"/></pattern></defs>`,
     '<rect class="td-map-plate" x="2" y="2" width="636" height="396" rx="8"/>',
   ]
@@ -82,7 +75,7 @@ export function renderSecurityMap(input: SecurityMapInput): string {
     )
     const cx = (mask.ring.reduce((s, p) => s + p[0], 0) / mask.ring.length) * 640
     const cy = (mask.ring.reduce((s, p) => s + p[1], 0) / mask.ring.length) * 400
-    parts.push(`<text class="td-label-muted" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle">${esc(mask.label)}</text>`)
+    parts.push(`<text class="td-label-muted" x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" text-anchor="middle">${escapeMarkup(mask.label)}</text>`)
   }
 
   // Registered property boundary geofence.
@@ -103,7 +96,7 @@ export function renderSecurityMap(input: SecurityMapInput): string {
     const r = input.standoffRing.r * 400
     parts.push(
       `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${r.toFixed(1)}" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="5 4"/>`,
-      `<text class="td-label-muted" x="${cx.toFixed(1)}" y="${(cy - r - 6).toFixed(1)}" text-anchor="middle">${esc(input.standoffRing.label)}</text>`,
+      `<text class="td-label-muted" x="${cx.toFixed(1)}" y="${(cy - r - 6).toFixed(1)}" text-anchor="middle">${escapeMarkup(input.standoffRing.label)}</text>`,
     )
   }
 
@@ -145,7 +138,7 @@ export function renderSecurityMap(input: SecurityMapInput): string {
     }
     parts.push(
       `<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${radius}" fill="${fill}" stroke="var(--bg)" stroke-width="1.5"/>`,
-      `<text class="td-label" x="${(cx + 8).toFixed(1)}" y="${(cy + 3.5).toFixed(1)}">${esc(pt.label)}</text>`,
+      `<text class="td-label" x="${(cx + 8).toFixed(1)}" y="${(cy + 3.5).toFixed(1)}">${escapeMarkup(pt.label)}</text>`,
     )
   }
 

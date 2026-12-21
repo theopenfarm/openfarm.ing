@@ -1,6 +1,7 @@
 import type { FieldImagery, FieldReport } from './catalog'
 import type { SiteLocale } from './translations'
 import { formatNumber } from './translations'
+import { escapeMarkup } from './markup'
 
 /**
  * Renders the demonstration field as SVG, server side, from the flight record.
@@ -34,14 +35,6 @@ function boundaryPath(boundary: [number, number][]): string {
 }
 
 /** Escape anything that reaches an attribute or a text node. */
-function esc(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
 function imageryLayer(imagery: FieldImagery, clipId: string): string {
   if (!/^(\/[^/]|https:\/\/)/.test(imagery.url) || imagery.url.includes('..'))
     return ''
@@ -55,7 +48,7 @@ function imageryLayer(imagery: FieldImagery, clipId: string): string {
 
   return [
     `<g clip-path="url(#${clipId})">`,
-    `<image class="orthomosaic" href="${esc(imagery.url)}"`,
+    `<image class="orthomosaic" href="${escapeMarkup(imagery.url)}"`,
     ` x="${minX}" y="${minY}" width="${width}" height="${height}"`,
     ' preserveAspectRatio="none"/>',
     '</g>',
@@ -115,8 +108,8 @@ export function renderFieldMap(report: FieldReport, options: FieldMapOptions): s
   const classes = imagery ? 'fieldmap fieldmap-imagery' : 'fieldmap'
 
   return [
-    `<svg class="${classes}" viewBox="0 0 1 1" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
-    `<title>${esc(title)}</title>`,
+    `<svg class="${classes}" viewBox="0 0 1 1" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${escapeMarkup(title)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${escapeMarkup(title)}</title>`,
     ...parts,
     '</svg>',
   ].join('')
@@ -153,12 +146,12 @@ export function renderFieldMapSwitch(report: FieldReport, options: MapSwitchOpti
 
   return [
     '<fieldset class="mapswitch">',
-    `<legend class="sr-only">${esc(groupLabel)}</legend>`,
+    `<legend class="sr-only">${escapeMarkup(groupLabel)}</legend>`,
     `<input type="radio" class="mapswitch-input mapswitch-input-plan" name="${id}" id="${id}-plan" checked>`,
     `<input type="radio" class="mapswitch-input mapswitch-input-imagery" name="${id}" id="${id}-imagery">`,
     '<div class="mapswitch-tabs">',
-    `<label class="mapswitch-tab mapswitch-tab-plan" for="${id}-plan">${esc(planLabel)}</label>`,
-    `<label class="mapswitch-tab mapswitch-tab-imagery" for="${id}-imagery">${esc(imageryLabel)}</label>`,
+    `<label class="mapswitch-tab mapswitch-tab-plan" for="${id}-plan">${escapeMarkup(planLabel)}</label>`,
+    `<label class="mapswitch-tab mapswitch-tab-imagery" for="${id}-imagery">${escapeMarkup(imageryLabel)}</label>`,
     '</div>',
     map,
     '</fieldset>',
@@ -204,9 +197,9 @@ export function renderTreatedBar(report: FieldReport, locale: SiteLocale = 'en')
   const label = `${figures.treated} / ${figures.hectares} ha (${figures.treatedPercent}%)`
   return [
     '<svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img"',
-    ` aria-label="${esc(label)}"`,
+    ` aria-label="${escapeMarkup(label)}"`,
     ' style="width:100%;height:0.5rem;display:block;border-radius:3px;overflow:hidden" xmlns="http://www.w3.org/2000/svg">',
-    `<title>${esc(label)}</title>`,
+    `<title>${escapeMarkup(label)}</title>`,
     '<rect x="0" y="0" width="100" height="6" fill="var(--crop-soft)"/>',
     `<rect x="0" y="0" width="${pct.toFixed(2)}" height="6" fill="var(--accent)"/>`,
     '</svg>',
@@ -242,8 +235,8 @@ export function renderConfidenceHistogram(report: FieldReport, title?: string): 
   const maxBarH = 56
 
   const parts: string[] = [
-    `<svg class="tech-diagram" viewBox="0 0 310 116" role="img" aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg">`,
-    `<title>${esc(label)}</title>`,
+    `<svg class="tech-diagram" viewBox="0 0 310 116" role="img" aria-label="${escapeMarkup(label)}" xmlns="http://www.w3.org/2000/svg">`,
+    `<title>${escapeMarkup(label)}</title>`,
     `<defs><pattern id="${hatchId}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="var(--bg)" stroke-opacity="0.38" stroke-width="1.5"/></pattern></defs>`,
     '<rect class="td-map-plate" x="2" y="2" width="306" height="112" rx="6"/>',
     `<line class="td-grid" x1="12" y1="${baseY}" x2="298" y2="${baseY}"/>`,
@@ -259,7 +252,7 @@ export function renderConfidenceHistogram(report: FieldReport, title?: string): 
       `<rect class="${barClass}" x="${x}" y="${y}" width="${barWidth}" height="${h}" rx="3"/>`,
       ...(bucket.review ? [`<rect x="${x}" y="${y}" width="${barWidth}" height="${h}" rx="3" fill="url(#${hatchId})"/>`] : []),
       `<text class="td-label" x="${x + barWidth / 2}" y="${Math.max(20, y - 4)}" text-anchor="middle">${count}</text>`,
-      `<text class="td-label-muted" x="${x + barWidth / 2}" y="${baseY + 15}" text-anchor="middle">${esc(bucket.label)}</text>`,
+      `<text class="td-label-muted" x="${x + barWidth / 2}" y="${baseY + 15}" text-anchor="middle">${escapeMarkup(bucket.label)}</text>`,
     )
   })
 
@@ -294,9 +287,9 @@ export function renderSeverityBar(report: FieldReport): string {
   const hatchId = `sev-hatch-${Math.abs(hash(`${report.field}:${rawTotal}`))}`
 
   return [
-    `<svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="${esc(label)}"`,
+    `<svg viewBox="0 0 100 6" preserveAspectRatio="none" role="img" aria-label="${escapeMarkup(label)}"`,
     ' style="width:100%;height:0.5rem;display:block;border-radius:3px;overflow:hidden" xmlns="http://www.w3.org/2000/svg">',
-    `<title>${esc(label)}</title>`,
+    `<title>${escapeMarkup(label)}</title>`,
     `<defs><pattern id="${hatchId}" width="3" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><line x1="0" y1="0" x2="0" y2="6" stroke="var(--bg)" stroke-opacity="0.45" stroke-width="1"/></pattern></defs>`,
     '<rect x="0" y="0" width="100" height="6" fill="var(--crop-soft)"/>',
     `<rect x="0" y="0" width="${highPct.toFixed(2)}" height="6" fill="var(--accent)"/>`,
