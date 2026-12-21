@@ -392,7 +392,7 @@ export const features: FeatureContent[] = [
     category: 'detect',
     order: 8,
     tagline: 'Know who is on the yard before morning',
-    summary: 'Thermal perimeter sensors and docked verification flights watch gates, machinery yards, fuel tanks and outlying sheds after dark without leaving the property line.',
+    summary: 'Thermal perimeter sensors and docked verification flights watch gates, yards, fuel tanks and outlying sheds after dark without leaving the property line.',
     problem:
       'GPS receivers, diesel, copper cable, livestock and stored harvests sit on open rural yards miles from the nearest patrol. Motion floodlights trigger on every fox and blowing branch until nobody checks the phone, while a single fixed camera misses the back gate where a van actually pulls up.',
     steps: [

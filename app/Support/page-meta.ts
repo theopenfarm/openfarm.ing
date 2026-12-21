@@ -47,13 +47,14 @@ export function metaDescription(text: string, max = META_DESCRIPTION_MAX): strin
 /**
  * Splits after a full stop, question or exclamation mark followed by a space,
  * but not after an abbreviation such as "z. B." or "ca.": the word before the
- * mark must have three or more letters, or end in a digit or a bracket.
+ * mark must have three or more letters, or end in a digit or a bracket. Nor
+ * before a number, which follows a reference such as "Art. 17" or "No. 5".
  */
 function sentences(text: string): string[] {
   const parts: string[] = []
   let start = 0
   for (let i = 0; i < text.length - 1; i++) {
-    if (!'.!?'.includes(text[i]!) || text[i + 1] !== ' ')
+    if (!'.!?'.includes(text[i]!) || text[i + 1] !== ' ' || /\d/.test(text[i + 2] ?? ''))
       continue
     const word = text.slice(text.lastIndexOf(' ', i - 1) + 1, i)
     if (!/(?:\p{L}{3,}|[\d)\]])$/u.test(word))

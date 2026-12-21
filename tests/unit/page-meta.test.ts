@@ -32,6 +32,11 @@ describe('metaDescription', () => {
     expect(result).not.toBe('Pflanzenschutz, z.')
   })
 
+  it('does not end a sentence before a numbered reference', () => {
+    const text = `Erasure under GDPR Art. 17 removes the account and its sessions. ${'More detail follows here. '.repeat(8)}`
+    expect(metaDescription(text).startsWith('Erasure under GDPR Art. 17 removes the account and its sessions.')).toBe(true)
+  })
+
   it('cuts one overlong sentence at a whole word', () => {
     const result = metaDescription(`${'word '.repeat(60)}end.`)
     expect(result.length).toBeLessThanOrEqual(META_DESCRIPTION_MAX)

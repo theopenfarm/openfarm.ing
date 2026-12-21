@@ -686,7 +686,7 @@
     "intruder-detection": {
       "name": "Terrein- en inbraakdetectie",
       "tagline": "Weet wie er op het erf is voordat de ochtend begint",
-      "summary": "Thermische randsensoren en verificatievluchten vanuit het dock bewaken poorten, machineparken, dieseltanks en afgelegen loodsen in het donker binnen de erfgrens.",
+      "summary": "Thermische randsensoren en verificatievluchten vanuit het dock bewaken 's nachts poorten, machineparken, dieseltanks en afgelegen loodsen binnen de erfgrens.",
       "problem": "GPS-ontvangers, diesel, koperkabel, vee en opgeslagen oogst staan op open erven op kilometers van de dichtstbijzijnde surveillance. Bewegingslampen springen aan op elke vos en waaiende tak totdat niemand meer kijkt, terwijl één vaste camera de achterpoort mist waar daadwerkelijk een busje stopt.",
       "cadence": "Op aanvraag via randsensoren buiten werktijd, of als geplande erf- en perceelronde tussen schemering en dageraad.",
       "sensors.0": "Radiometrische warmtebeeldcamera",

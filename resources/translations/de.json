@@ -604,7 +604,7 @@
     "automated-herding": {
       "name": "Automatisierter Viehtrieb",
       "tagline": "Die Herde umtreiben, ohne Quad und Torwache",
-      "summary": "Eine Drohne führt die Herde auf einer freigegebenen Route von einer Weide zur nächsten, hält Ihre Grenzen ein und bricht ab, wenn ein ruhiger Umtrieb nicht möglich ist.",
+      "summary": "Eine Drohne führt die Herde auf einer freigegebenen Route zur nächsten Weide, hält Ihre Grenzen ein und bricht ab, wenn der Umtrieb nicht ruhig gelingt.",
       "problem": "Bei der Umtriebsweide steht jeden Tag ein Wechsel an: frisches Gras, ein Tor und eine Herde, die lieber bleiben würde. An einem guten Tag kostet das zwei Personen zwanzig Minuten. An einem schlechten steht morgens um sechs ein Tier auf der Straße, weil ein Zaun nachgegeben hat. Die weit entfernten Koppeln werden aus demselben Grund spät umgetrieben, aus dem sie seltener kontrolliert werden.",
       "cadence": "Wenn der Weidewechsel ansteht, nachts vorgeschlagen und morgens freigegeben.",
       "sensors.0": "RGB-Kamera mit Zoom",
@@ -686,7 +686,7 @@
     "intruder-detection": {
       "name": "Gelände- und Einbruchserkennung",
       "tagline": "Wissen, wer auf dem Hof ist, bevor der Morgen kommt",
-      "summary": "Thermische Randsensoren und Kontrollflüge aus dem Dock überwachen Tore, Maschinenhöfe, Dieseltanks und abgelegene Hallen nach Einbruch der Dunkelheit innerhalb der Grundstücksgrenze.",
+      "summary": "Thermische Randsensoren und Kontrollflüge aus dem Dock überwachen nachts Tore, Maschinenhöfe, Dieseltanks und abgelegene Hallen innerhalb der Grundstücksgrenze.",
       "problem": "GPS-Empfänger, Diesel, Kupferkabel, Vieh und gelagerte Ernte stehen auf offenen ländlichen Höfen kilometerweit von der nächsten Streife entfernt. Bewegungsmelder lösen bei jedem Fuchs und Ast aus, bis niemand mehr aufs Telefon schaut, während eine einzelne feste Kamera das hintere Tor verpasst, an dem tatsächlich ein Transporter hält.",
       "cadence": "Ereignisgesteuert nach Feierabend oder als geplanter Kontrollflug von der Dämmerung bis zum Morgengrauen.",
       "sensors.0": "Radiometrische Wärmebildkamera",
