@@ -167,7 +167,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
               <div class="grid gap-3 sm:grid-cols-3">
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:dashboard.hectares}</span>
-                  <input type="number" inputmode="decimal" step="0.1" min="0.1" name="hectares" required value="18.5" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  <input type="number" inputmode="decimal" step="0.1" min="0.1" name="hectares" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                 </label>
                 <label class="grid gap-1 text-[0.82rem]">
                   <span>{t:fieldsConsole.latitude}</span>
@@ -322,7 +322,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
             </label>
             <label class="grid gap-1 text-[0.82rem]">
               <span>{t:fieldsConsole.headCount}</span>
-              <input type="number" inputmode="numeric" min="1" name="head_count" required value="40" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="number" inputmode="numeric" min="1" name="head_count" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
             <button type="submit" class="btn btn-primary">{t:fieldsConsole.registerHerd}</button>
           </form>

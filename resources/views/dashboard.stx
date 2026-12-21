@@ -324,7 +324,7 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                   <div class="grid gap-3 sm:grid-cols-3">
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>{t:dashboard.hectares}</span>
-                      <input type="number" inputmode="numeric" step="1" min="1" name="hectares" value="120" class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                      <input type="number" inputmode="decimal" step="0.1" min="0" name="hectares" required class="px-3 py-2 bg-[var(--panel)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                     </label>
                     <label class="grid gap-1 text-[0.8rem]">
                       <span>{t:dashboard.firstParcel}</span>

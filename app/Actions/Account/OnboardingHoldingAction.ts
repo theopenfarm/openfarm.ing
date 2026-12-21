@@ -40,7 +40,9 @@ export default new Action({
     const name = String(request.get('name') ?? '').trim().slice(0, 160)
     const region = String(request.get('region') ?? '').trim().slice(0, 120) || 'Germany'
     const segment = String(request.get('segment') ?? 'arable').trim().slice(0, 80) || 'arable'
-    const hectares = Number(request.get('hectares') ?? 50)
+    // The holding's area is the farmer's to state; none is assumed for them.
+    const hectaresRaw = request.get('hectares')
+    const hectares = hectaresRaw === undefined || hectaresRaw === null || String(hectaresRaw).trim() === '' ? Number.NaN : Number(hectaresRaw)
 
     if (name.length < 2 || !Number.isFinite(hectares) || hectares < 0 || hectares > 100_000)
       return wantsHtml(request) ? seeOther('/dashboard?e=onboarding', request) : Response.json({ ok: false, message: 'Provide a holding name and valid hectares (0..100000).' }, { status: 422, headers: PRIVATE_JSON })
@@ -82,7 +84,7 @@ export default new Action({
           name: starterFieldName,
           slug: makeSlug(starterFieldName),
           crop: starterFieldCrop,
-          hectares: Math.max(1, Math.round((hectares || 20) * 10) / 10),
+          hectares: Math.max(1, Math.round(hectares * 10) / 10),
           status: 'active',
           boundary: JSON.stringify([[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]),
           exclusions: '[]',

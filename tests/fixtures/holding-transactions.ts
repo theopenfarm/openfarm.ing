@@ -45,6 +45,11 @@ assert(Number.isSafeInteger(farmId) && farmId > 0)
 assert.equal(await count('SELECT COUNT(*) AS n FROM farms WHERE id = ? AND user_id = ?', farmId, Number(user.id)), 1)
 assert.equal(await count(`SELECT COUNT(*) AS n FROM fields WHERE farm_id = ? AND name = 'Top Ten' AND status = 'active'`, farmId), 1)
 
+// A holding's area is stated, never assumed: without one nothing is created.
+const noArea = await post('/api/account/onboarding', { name: 'Unmeasured', region: 'Bavaria', segment: 'arable', first_field_name: 'Somewhere' })
+assert.equal(noArea.status, 422, 'onboarding without hectares is refused')
+assert.equal(await count(`SELECT COUNT(*) AS n FROM farms WHERE name = 'Unmeasured'`), 0, 'and no holding is created')
+
 // ...and when the field cannot be stored, the holding is not left behind without it.
 const refused = await post('/api/account/onboarding', { name: 'Lowland', region: 'Bavaria', segment: 'arable', hectares: 12, first_field_name: 'Explode' })
 assert(refused.status >= 500, `a failed onboarding is reported as a failure, not ${refused.status}`)

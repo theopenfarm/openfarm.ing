@@ -405,7 +405,9 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
       expect((await check()).status).toBe(403)
       await db.unsafe('INSERT INTO temp.fields VALUES (3, 809, 40, NULL)').execute()
       expect((await PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(422)
-      expect((await PhiReiLockoutCreateAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { fieldId: 3, productName: 'Azoxystrobin', phiDays: 14 } }))).status).toBe(201)
+      // The label's intervals are required: none is filled in for the farmer.
+      expect((await PhiReiLockoutCreateAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { fieldId: 3, productName: 'Azoxystrobin', phiDays: 14 } }))).status).toBe(422)
+      expect((await PhiReiLockoutCreateAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { fieldId: 3, productName: 'Azoxystrobin', phiDays: 14, reiHours: 8, grazingBanDays: 0 } }))).status).toBe(201)
       expect((await PhiReiClearanceCheckAction.handle(makeMockRequest({ headers: authHeaders, query: { field_id: 3 } }))).status).toBe(200)
       expect((await HarvestLotRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { lotCode: 'BAR-2026-01', fieldId: 3, stage: 'harvest', tonnes: 40, crop: 'Barley' } }))).status).toBe(201)
       expect((await HarvestLotListAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(200)

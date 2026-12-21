@@ -100,6 +100,8 @@ export const ContractorTicketCreateAction = new Action({
     }
     catch (error) {
       if (!(error instanceof RangeError)) throw error
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/fleet?farm=${scoped.farmId}&e=ticket`, request)
       return Response.json({ ok: false, message: error.message }, { status: 422, headers: scoped.headers })
     }
     if (wantsHtml(request))

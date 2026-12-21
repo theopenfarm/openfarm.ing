@@ -253,9 +253,11 @@ export const PhiReiLockoutCreateAction = new Action({
       return Response.json({ ok: false, message: 'Subject lookup unavailable.' }, { status: 503, headers: scoped.headers })
     }
 
-    const parseOptionalStrict = (raw: unknown, fallback: number, label: string): number => {
-      if (raw === undefined || raw === '')
-        return fallback
+    // The intervals come from the product label. None is assumed: a default
+    // shorter than the label's would clear a field too early.
+    const parseRequiredStrict = (raw: unknown, label: string): number => {
+      if (raw === undefined || raw === null || raw === '')
+        throw new RangeError(`${label} is required: copy it from the product label.`)
       const parsed = parseStrictFiniteNumber(raw, { min: 0 })
       if (parsed === null)
         throw new RangeError(`${label} must be a non-negative finite number.`)
@@ -270,14 +272,16 @@ export const PhiReiLockoutCreateAction = new Action({
         fieldName: fieldNameRaw ? String(fieldNameRaw) : undefined,
         productName,
         activeIngredient: activeRaw ? String(activeRaw) : undefined,
-        reiHours: parseOptionalStrict(reiRaw, 24, 'reiHours'),
-        grazingBanDays: parseOptionalStrict(grazeRaw, 14, 'grazingBanDays'),
-        phiDays: parseOptionalStrict(phiRaw, 21, 'phiDays'),
+        reiHours: parseRequiredStrict(reiRaw, 'reiHours'),
+        grazingBanDays: parseRequiredStrict(grazeRaw, 'grazingBanDays'),
+        phiDays: parseRequiredStrict(phiRaw, 'phiDays'),
         sprayedAt: body.sprayedAt ? String(body.sprayedAt) : undefined,
       })
     }
     catch (error) {
       const invalid = error instanceof RangeError
+      if (invalid && wantsHtml(request))
+        return seeOther(`/dashboard/sustainability?farm=${farmId}&e=lockout`, request)
       return Response.json({ ok: false, message: invalid ? error.message : 'Treatment ledger unavailable.' }, { status: invalid ? 422 : 503, headers: scoped.headers })
     }
     recordHoldingAudit(farmId, {

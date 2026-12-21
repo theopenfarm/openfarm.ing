@@ -365,15 +365,15 @@ const rainSavingsLine = rainwaterSnap ? strings.fillPlaceholders(copy.sustainabi
                 <div class="grid gap-2 grid-cols-1 sm:col-span-2 sm:grid-cols-3">
                   <label class="grid gap-1 min-w-0 text-[0.78rem]">
                     <span>{t:sustainabilityConsole.rei} (h)</span>
-                    <input type="number" inputmode="numeric" min="0" name="rei_hours" value="24" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                    <input type="number" inputmode="numeric" min="0" name="rei_hours" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                   </label>
                   <label class="grid gap-1 min-w-0 text-[0.78rem]">
                     <span>{t:sustainabilityConsole.grazingBan} (d)</span>
-                    <input type="number" inputmode="numeric" min="0" name="grazing_ban_days" value="14" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                    <input type="number" inputmode="numeric" min="0" name="grazing_ban_days" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                   </label>
                   <label class="grid gap-1 min-w-0 text-[0.78rem]">
                     <span>{t:sustainabilityConsole.phi} (d)</span>
-                    <input type="number" inputmode="numeric" min="0" name="phi_days" value="21" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                    <input type="number" inputmode="numeric" min="0" name="phi_days" required class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                   </label>
                 </div>
                 <button type="submit" @if (holdingFields.length === 0) disabled @endif class="sm:col-span-2 w-full sm:w-fit flight-submit">{t:sustainabilityConsole.recordLockout}</button>
