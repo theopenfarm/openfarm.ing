@@ -89,6 +89,10 @@ describe('Wave 16 DPoP, Bloom Revocation, FIM, Remote ID, LoRaWAN, RTK, Biogas, 
       batteryCapacityMah: 3600,
     })
     expect(loraBreach.etsiDutyCycleCompliant).toBe(false)
+    // A 20 mAh cell lasts a fifth as long as a 100 mAh one, not the same.
+    const cell = (batteryCapacityMah: number) => evaluateLoRaWanBudget({ spreadingFactor: 7, payloadBytes: 12, uplinksPerHour: 1, distanceKm: 1, batteryCapacityMah }).estimatedBatteryYears
+    expect(cell(20)).toBeLessThan(cell(100))
+    expect(cell(20)).toBeCloseTo(cell(100) / 5, 1)
 
     const rtkDrop = evaluateRtkGnss({
       fixMode: 'rtk_float',

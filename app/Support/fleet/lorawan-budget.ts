@@ -97,7 +97,8 @@ export function evaluateLoRaWanBudget(input: LoRaWanBudgetInput): LoRaWanBudgetE
   const txMahPerHour = (40 * (hourlyAirtimeSeconds / 3600))
   const sleepMahPerHour = 0.015
   const totalMahPerHour = txMahPerHour + sleepMahPerHour
-  const estimatedBatteryYears = Number((Math.max(100, input.batteryCapacityMah) / (totalMahPerHour * 8760)).toFixed(1))
+  // The cell's own capacity: a 20 mAh coin cell is not treated as a 100 mAh one.
+  const estimatedBatteryYears = Number((input.batteryCapacityMah / (totalMahPerHour * 8760)).toFixed(1))
 
   const advisories: string[] = []
   if (payloadExceedsDr) {
