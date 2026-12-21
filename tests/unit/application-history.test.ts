@@ -1,15 +1,16 @@
-import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { runProjectProcess, testDatabaseEnv } from '../support/processes'
 
-test('approved revisions, application evidence, capability indexes and complete journal', () => {
-  const dir = mkdtempSync('/tmp/openfarm-audit.')
+test('approved revisions, application evidence, capability indexes and complete journal', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'open-farming-applications-'))
   try {
-    const run = Bun.spawnSync([process.execPath, '--no-env-file', 'tests/fixtures/applications.ts'], {
-      env: { ...process.env, NODE_ENV: 'test', APP_ENV: 'test', OPENFARM_OPS_DB_PATH: ':memory:', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: dir + '/db' },
-    })
-    expect(run.exitCode, run.stderr.toString()).toBe(0)
+    // The fixture builds its own minimal schema, and keeps the operational store in memory.
+    await runProjectProcess('Application history', ['tests/fixtures/applications.ts'], { env: testDatabaseEnv(join(dir, 'db'), { OPENFARM_OPS_DB_PATH: ':memory:' }) })
   }
   finally {
-    rmSync(dir, { recursive: true, force: true })
+    await rm(dir, { recursive: true, force: true })
   }
-})
+}, 120_000)

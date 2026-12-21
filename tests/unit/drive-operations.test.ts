@@ -1,15 +1,17 @@
-import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { test } from 'bun:test'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { runProjectProcess, testDatabaseEnv } from '../support/processes'
 
-test('dispatch guards, count reconciliation, mission transitions and concurrent route reservation', () => {
-  const dir = mkdtempSync('/tmp/openfarm-audit.')
+test('dispatch guards, count reconciliation, mission transitions and concurrent route reservation', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'open-farming-drive-'))
   try {
-    const run = Bun.spawnSync([process.execPath, '--no-env-file', 'tests/fixtures/drive.ts'], {
-      env: { ...process.env, NODE_ENV: 'test', APP_ENV: 'test', OPENFARM_OPS_DB_PATH: dir + '/db', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: dir + '/db' },
-    })
-    expect(run.exitCode, run.stderr.toString()).toBe(0)
+    // The operational store shares the fixture's database file, as in production.
+    const database = join(dir, 'db')
+    await runProjectProcess('Drive operations', ['tests/fixtures/drive.ts'], { env: testDatabaseEnv(database, { OPENFARM_OPS_DB_PATH: database }) })
   }
   finally {
-    rmSync(dir, { recursive: true, force: true })
+    await rm(dir, { recursive: true, force: true })
   }
-})
+}, 120_000)

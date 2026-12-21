@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, wr
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
+import { BUDDY, runProjectProcess } from '../support/processes'
 
 /**
  * The backup commands this app documents, run through buddy as an operator
@@ -15,16 +16,15 @@ import process from 'node:process'
 const root = mkdtempSync(join(tmpdir(), 'open-farming-db-backup-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-function buddy(args: string[], env: Record<string, string>): { exitCode: number, output: string } {
-  const result = Bun.spawnSync([process.execPath, '--no-install', '--no-env-file', 'node_modules/@stacksjs/buddy/dist/cli.js', ...args], {
+async function buddy(args: string[], env: Record<string, string>): Promise<{ exitCode: number, output: string }> {
+  const result = await runProjectProcess(`buddy ${args.join(' ')}`, [BUDDY, ...args], {
     // An operator's shell: no test runner environment, which would point the
     // ops store at memory, and no dedicated ops database.
     env: { ...process.env, APP_ENV: 'local', NODE_ENV: 'development', BUN_ENV: '', OPENFARM_OPS_DB_PATH: '', ...env },
-    stdout: 'pipe',
-    stderr: 'pipe',
-    timeout: 120_000,
+    expectExit: null,
+    timeoutMs: 120_000,
   })
-  return { exitCode: result.exitCode ?? -1, output: `${result.stdout.toString()}${result.stderr.toString()}` }
+  return { exitCode: result.exitCode, output: `${result.stdout}${result.stderr}` }
 }
 
 function liveDatabase(name: string): { path: string, db: Database } {
@@ -43,14 +43,14 @@ function flipLastByte(file: string): void {
   writeFileSync(file, bytes)
 }
 
-test('db:backup dumps the configured database, and db:restore-test catches a changed dump', () => {
+test('db:backup dumps the configured database, and db:restore-test catches a changed dump', async () => {
   const { path, db } = liveDatabase('routine')
   const backupDir = join(root, 'routine', 'dumps')
   const env = { DB_DATABASE_PATH: path, DB_BACKUP_DIR: backupDir }
   for (const crop of ['wheat', 'barley', 'oats']) {
     // Written through a connection that stays open, so the row is still in the WAL.
     db.run('INSERT INTO harvest (crop) VALUES (?)', [crop])
-    const run = buddy(['db:backup', '--retain', '2'], env)
+    const run = await buddy(['db:backup', '--retain', '2'], env)
     expect(run.exitCode, run.output).toBe(0)
     Bun.sleepSync(5)
   }
@@ -62,15 +62,15 @@ test('db:backup dumps the configured database, and db:restore-test catches a cha
   expect((newest.query('SELECT crop FROM harvest ORDER BY id').all() as { crop: string }[]).map(row => row.crop)).toEqual(['wheat', 'barley', 'oats'])
   newest.close()
 
-  const restored = buddy(['db:restore-test'], env)
+  const restored = await buddy(['db:restore-test'], env)
   expect(restored.exitCode, restored.output).toBe(0)
   flipLastByte(join(backupDir, dumps.at(-1)!))
-  const tampered = buddy(['db:restore-test'], env)
+  const tampered = await buddy(['db:restore-test'], env)
   expect(tampered.exitCode).toBe(1)
   expect(tampered.output).toContain('does not match the checksum')
 }, 240_000)
 
-test('db:verify-backup checks the deploy\'s newest pre-deploy snapshot', () => {
+test('db:verify-backup checks the deploy\'s newest pre-deploy snapshot', async () => {
   const { path, db } = liveDatabase('deploy')
   db.run('INSERT INTO harvest (crop) VALUES (\'rye\')')
   const backups = join(root, 'deploy', 'backups')
@@ -82,19 +82,19 @@ test('db:verify-backup checks the deploy\'s newest pre-deploy snapshot', () => {
   db.close()
   writeFileSync(`${snapshot}.sha256`, `${createHash('sha256').update(readFileSync(snapshot)).digest('hex')}  ${snapshot}\n`)
 
-  const verified = buddy(['db:verify-backup'], { DB_DATABASE_PATH: path })
+  const verified = await buddy(['db:verify-backup'], { DB_DATABASE_PATH: path })
   expect(verified.exitCode, verified.output).toBe(0)
   expect(verified.output).toContain('pre-deploy-20261220T020000Z.sqlite')
 
   flipLastByte(snapshot)
-  const tampered = buddy(['db:verify-backup'], { DB_DATABASE_PATH: path })
+  const tampered = await buddy(['db:verify-backup'], { DB_DATABASE_PATH: path })
   expect(tampered.exitCode).toBe(1)
 
-  const missing = buddy(['db:verify-backup'], { DB_DATABASE_PATH: join(root, 'nowhere', 'stacks.sqlite') })
+  const missing = await buddy(['db:verify-backup'], { DB_DATABASE_PATH: join(root, 'nowhere', 'stacks.sqlite') })
   expect(missing.exitCode).toBe(1)
 }, 240_000)
 
-test('db:checkpoint folds a grown write-ahead log back into the database', () => {
+test('db:checkpoint folds a grown write-ahead log back into the database', async () => {
   const { path, db } = liveDatabase('wal')
   db.transaction(() => {
     for (let i = 0; i < 2000; i++)
@@ -105,12 +105,12 @@ test('db:checkpoint folds a grown write-ahead log back into the database', () =>
   const writer = liveDatabaseWriter(path)
   expect(statSync(`${path}-wal`).size).toBeGreaterThan(0)
 
-  const run = buddy(['db:checkpoint'], { DB_DATABASE_PATH: path })
+  const run = await buddy(['db:checkpoint'], { DB_DATABASE_PATH: path })
   expect(run.exitCode, run.output).toBe(0)
   expect(statSync(`${path}-wal`).size).toBe(0)
   writer.close()
 
-  const absent = buddy(['db:checkpoint'], { DB_DATABASE_PATH: join(root, 'nowhere', 'stacks.sqlite') })
+  const absent = await buddy(['db:checkpoint'], { DB_DATABASE_PATH: join(root, 'nowhere', 'stacks.sqlite') })
   expect(absent.exitCode).toBe(1)
 }, 240_000)
 

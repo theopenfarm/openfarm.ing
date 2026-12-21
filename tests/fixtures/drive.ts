@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
+import { realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, sep } from 'node:path'
 import { canonicalJson, sha256Hex } from '../../app/Support/security/privacy'
 import { database } from '@stacksjs/config'
 import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
 import { setHoldingFeaturePolicy } from '../../app/Support/security/feature-killswitch'
 import { startMove,completeMove,abortMove,reconcileMove,planMove,authoriseMove } from '../../app/Support/herding/moves'
+// Only ever a disposable database in a fresh directory under the system temp
+// directory, and the one the app's config resolved, never a real one.
 const path = process.env.DB_DATABASE_PATH ?? ''
-if(!path.startsWith('/tmp/openfarm-audit.') || database.connections?.sqlite.database!==path) throw new Error('Wrong path')
+if (!path || !realpathSync(dirname(path)).startsWith(`${realpathSync(tmpdir())}${sep}open-farming-`) || database.connections?.sqlite.database !== path)
+  throw new Error(`Refusing database ${path}: not a fresh test directory under ${tmpdir()}`)
 const s=new Database(path,{create:true})
 for(const file of Array.from(new Bun.Glob("database/migrations/*.sql").scanSync('.')).sort()) if(/00000001(24|27|30|32|47|48|53|54|55|56|58|59-alter|61|73|74|79)/.test(file)) s.exec(await Bun.file(file).text())
 s.exec(`INSERT INTO farms(id,name,slug) VALUES (1,'farm','farm');

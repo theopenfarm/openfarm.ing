@@ -1,9 +1,10 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DEMO_FARM, DEMO_FIELD } from '../../app/Support/content/demo-field'
+import { BUDDY, runProjectProcess, testDatabaseEnv } from '../support/processes'
 
 type Row = Record<string, string | number | null>
 const tables = ['users', 'farms', 'fields', 'drones', 'missions', 'detections', 'treatment_maps', 'features', 'use_cases'] as const
@@ -13,8 +14,7 @@ test('native catalog publication restores stable demo identities and protects cu
   if (evidence) await mkdir(resolve(evidence), { recursive: true, mode: 0o700 })
   const directory = await mkdtemp(join(evidence ? resolve(evidence) : tmpdir(), 'open-farming-catalog-'))
   const databasePath = join(directory, 'fixture.sqlite')
-  const env = { ...process.env, APP_ENV: 'test', NODE_ENV: 'test', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: databasePath }
-  const cwd = resolve(import.meta.dir, '../..')
+  const env = testDatabaseEnv(databasePath)
   let sequence = 0
   let complete = false
   let database: Database | undefined
@@ -26,36 +26,15 @@ test('native catalog publication restores stable demo identities and protects cu
   }
 
   async function run(label: string, args: string[], expected = 0): Promise<string> {
-    const file = join(directory, `${sequence++}-${label}.log`)
-    const errors = `${file}.stderr`
-    const child = Bun.spawn([process.execPath, '--no-env-file', ...args], {
-      cwd, env, stdin: 'ignore', stdout: Bun.file(file), stderr: Bun.file(errors),
-      detached: process.platform !== 'win32',
-    })
-    let expired = false
-    const deadline = setTimeout(() => {
-      expired = true
-      if (process.platform !== 'win32') {
-        try { process.kill(-child.pid, 'SIGKILL') }
-        catch { child.kill('SIGKILL') }
-      }
-      else child.kill('SIGKILL')
-    }, 60_000)
-    try {
-      const code = await child.exited
-      const output = await readFile(file, 'utf8') + await readFile(errors, 'utf8')
-      expect(expired, `${label}: ${output}`).toBe(false)
-      expect(code, `${label}: ${output}`).toBe(expected)
-      return output
-    }
-    finally { clearTimeout(deadline) }
+    const result = await runProjectProcess(label, args, { env, logDirectory: directory, logName: `${sequence++}-${label}`, expectExit: expected })
+    return result.stdout + result.stderr
   }
   async function publish(label: string, expected = 0): Promise<string> {
     // Do not hold a second SQLite runtime's statements across a writer process.
     const reopen = database !== undefined
     database?.close()
     database = undefined
-    try { return await run(label, ['node_modules/@stacksjs/buddy/dist/cli.js', 'catalog:sync'], expected) }
+    try { return await run(label, [BUDDY, 'catalog:sync'], expected) }
     finally { if (reopen) db = database = openDatabase() }
   }
 
@@ -94,10 +73,10 @@ if (database.connections.sqlite.database !== process.env.DB_DATABASE_PATH)
 await (await import('@stacksjs/logging')).log.flush()
 process.exit(0)
 `])
-    await run('migrate', ['node_modules/@stacksjs/buddy/dist/cli.js', 'migrate'])
+    await run('migrate', [BUDDY, 'migrate'])
     // Reproduce the legacy shape through the installed CLI, never installed patches.
     legacyPivots()
-    await run('migrate-empty-legacy', ['node_modules/@stacksjs/buddy/dist/cli.js', 'migrate'])
+    await run('migrate-empty-legacy', [BUDDY, 'migrate'])
     const repaired = inspectPivots()
     for (const [table, column] of [['taggable_models', 'taggable_id'], ['categorizable_models', 'categorizable_id']]) {
       const owner = repaired[table!]!.columns.find(value => value.name === column)
@@ -179,7 +158,7 @@ process.exit(0)
     }
     legacyPivots(true)
     const ambiguous = inspectPivots()
-    const refusal = await run('migrate-populated-legacy', ['node_modules/@stacksjs/buddy/dist/cli.js', 'migrate'], 1)
+    const refusal = await run('migrate-populated-legacy', [BUDDY, 'migrate'], 1)
     expect(refusal).toContain('Cannot infer taggable_models.taggable_id')
     expect(inspectPivots()).toEqual(ambiguous)
     complete = true

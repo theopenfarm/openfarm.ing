@@ -1,19 +1,14 @@
 import { expect } from 'bun:test'
 import { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
-import { copyFile, mkdtemp, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readdir, readFile, rename, rm, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
-import { runBoundedProcess } from '@stacksjs/cli/process'
+import { join } from 'node:path'
+import { BUDDY, PROJECT_ROOT, runProjectProcess, testDatabaseEnv } from './processes'
 
-const ROOT = resolve(import.meta.dir, '../..')
 const TEMPLATE_PREFIX = 'open-farming-schema-'
 /** A template nobody has used for this long belongs to an old checkout. */
 const TEMPLATE_STALE_MS = 7 * 24 * 3_600_000
-
-function testEnv(database: string, extraEnv: Record<string, string> = {}): Record<string, string | undefined> {
-  return { ...process.env, ...extraEnv, APP_ENV: 'test', NODE_ENV: 'test', DB_CONNECTION: 'sqlite', DB_DATABASE_PATH: database }
-}
 
 /**
  * What the migrated schema depends on: every migration, the database config,
@@ -22,22 +17,12 @@ function testEnv(database: string, extraEnv: Record<string, string> = {}): Recor
  */
 async function schemaKey(): Promise<string> {
   const hash = createHash('sha256')
-  const migrations = (await readdir(join(ROOT, 'database/migrations'))).sort()
+  const migrations = (await readdir(join(PROJECT_ROOT, 'database/migrations'))).sort()
   for (const name of migrations)
-    hash.update(`migration:${name}\0`).update(await readFile(join(ROOT, 'database/migrations', name))).update('\0')
+    hash.update(`migration:${name}\0`).update(await readFile(join(PROJECT_ROOT, 'database/migrations', name))).update('\0')
   for (const file of ['config/database.ts', 'bun.lock'])
-    hash.update(`file:${file}\0`).update(await readFile(join(ROOT, file))).update('\0')
+    hash.update(`file:${file}\0`).update(await readFile(join(PROJECT_ROOT, file))).update('\0')
   return hash.digest('hex').slice(0, 24)
-}
-
-async function runStep(label: string, directory: string, name: string, args: readonly string[], env: Record<string, string | undefined>) {
-  const result = await runBoundedProcess([process.execPath, '--no-install', '--no-env-file', ...args], {
-    cwd: ROOT, env, timeoutMs: 60_000, stdoutBytes: 1_048_576, stderrBytes: 262_144, strictUtf8: true, label: `${label} ${name}`,
-  })
-  await writeFile(join(directory, `${name}.stdout`), result.stdout, { mode: 0o600, flag: 'wx' })
-  await writeFile(join(directory, `${name}.stderr`), result.stderr, { mode: 0o600, flag: 'wx' })
-  expect(result.exitCode, `${result.stdout}\n${result.stderr}`).toBe(0)
-  return result
 }
 
 let template: Promise<string> | null = null
@@ -65,7 +50,7 @@ function migratedTemplate(): Promise<string> {
     const building = await mkdtemp(join(tmpdir(), `${TEMPLATE_PREFIX}build-`))
     try {
       const database = join(building, 'schema.sqlite')
-      await runStep('Schema template', building, 'migrate', ['node_modules/@stacksjs/buddy/dist/cli.js', 'migrate'], testEnv(database))
+      await runProjectProcess('Schema template migrate', [BUDDY, 'migrate'], { env: testDatabaseEnv(database), logDirectory: building, logName: 'migrate' })
       // Fold the write-ahead log into the file and leave WAL mode, so the
       // file alone is the whole database: a copy is complete, and a fixture
       // can open it read-only, which a WAL file without its -shm refuses.
@@ -124,7 +109,7 @@ export async function runPrivateDatabaseFixture(label: string, fixture: string, 
   let complete = false
   try {
     await copyFile(schema, database)
-    const result = await runStep(label, directory, 'fixture', [fixture], testEnv(database, extraEnv))
+    const result = await runProjectProcess(`${label} fixture`, [fixture], { env: testDatabaseEnv(database, extraEnv), logDirectory: directory, logName: 'fixture' })
     const oracleLine = result.stdout.split('\n').find(line => line.startsWith(`{"oracle":"${oracle}"`)) ?? ''
     expect(oracleLine, `${label} printed its oracle line`).not.toBe('')
     complete = true

@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
+import { realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, sep } from 'node:path'
 import { database } from '@stacksjs/config'
 import { approvePrescription, approvedPrescription, prescriptionChoices, confirmSpray, confirmNitrogen, sprayJournal } from '../../app/Support/agronomy/applications'
 import { scheduleFlight } from '../../app/Support/flight-scheduling'
@@ -9,9 +12,11 @@ import { updateDetections } from '../../app/Support/detection-workflow'
 import { computeGeodesicHectares } from '../../app/Support/geospatial/parcel-import'
 import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
 
-const path = process.env.DB_DATABASE_PATH!
-if (!path.startsWith('/tmp/openfarm-audit.') || database.connections?.sqlite.database !== path)
-  throw new Error('Wrong path')
+// Only ever a disposable database in a fresh directory under the system temp
+// directory, and the one the app's config resolved, never a real one.
+const path = process.env.DB_DATABASE_PATH ?? ''
+if (!path || !realpathSync(dirname(path)).startsWith(`${realpathSync(tmpdir())}${sep}open-farming-`) || database.connections?.sqlite.database !== path)
+  throw new Error(`Refusing database ${path}: not a fresh test directory under ${tmpdir()}`)
 const s = new Database(path, { create: true })
 for (const file of Array.from(new Bun.Glob('database/migrations/*.sql').scanSync('.')).sort()) {
   if (file.includes('0000000172-')) {
