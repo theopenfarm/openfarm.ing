@@ -150,6 +150,12 @@ export async function confirmSpray(farmId: number, fieldId: number, mapId: numbe
       || lock.fieldId !== fieldId || lock.farmId !== farmId || Date.parse(lock.sprayedAt) < Date.parse(approvedAt)
       || !Number.isFinite(Date.parse(lock.sprayedAt)) || Date.parse(lock.sprayedAt) > Date.now())
       throw new RangeError('Link the approved spray revision and its matching application lockout.')
+    // One recorded spray is evidence for one map. Checked here, inside the
+    // write transaction, so a second map gets a plain answer, not the unique
+    // index's error.
+    const claimed = await db.selectFrom('confirmed_applications').select(['treatment_map_id']).where('lockout_id', '=', lock.id).executeTakeFirst()
+    if (claimed)
+      throw new RangeError('This application is already recorded against another map. Link the spray made for this map.')
     const treatedHectares = measure(data.treatedHectares, 'treated hectares')
     const rateLPerHa = measure(data.rateLPerHa, 'litres per hectare')
     if (!treatedHectares || treatedHectares > p.fieldHectares! || !rateLPerHa || !['B1', 'B2', 'B3', 'B4'].includes(data.beeClass))

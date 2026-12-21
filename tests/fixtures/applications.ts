@@ -62,10 +62,17 @@ assert.deepEqual(await prescriptionChoices(9), {})
 s.exec("update fields set status='archived'")
 await assert.rejects(approvedPrescription(1, 1, 1))
 s.exec("update fields set status='active'")
+// A second map of the same product, approved before the spray below.
+s.exec(`INSERT INTO treatment_maps(id,mission_id,field_id,product,field_hectares,treated_hectares) VALUES(2,1,1,'P',${area},${area})`)
+const second = await approvePrescription(1, 1, 2, 7, data)
 const lock = recordFieldSprayLockout({ farmId: 1, fieldId: 1, productName: 'P' })
 const evidence = { revision: approval.revision, lockoutId: lock.id, treatedHectares: area, rateLPerHa: 1.2, bvlRegistrationNo: 'B', operatorCertificateId: 'CERT', beeClass: 'B4', windSpeedMs: 3, deltaTC: 4, waterwayBufferM: 20 }
 await assert.rejects(confirmSpray(1, 1, 1, 8, { ...evidence, operatorCertificateId: '' }))
 const entry = await confirmSpray(1, 1, 1, 8, evidence)
+// The same recorded spray cannot also be the evidence for the second map: that
+// is a plain refusal, not the unique index's error.
+await assert.rejects(confirmSpray(1, 1, 2, 8, { ...evidence, revision: second.revision }), (error: unknown) => error instanceof RangeError && /already recorded against another map/.test(error.message))
+s.exec('DELETE FROM treatment_maps WHERE id=2')
 assert.deepEqual(await prescriptionChoices(1), {})
 await assert.rejects(confirmSpray(1, 1, 1, 8, evidence))
 s.query('UPDATE missions SET flown_at=?, hectares_covered=1').run(entry.appliedAt)
