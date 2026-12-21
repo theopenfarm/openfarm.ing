@@ -2124,7 +2124,8 @@
     "robustnessUnavailable": "Derzeit nicht verfügbar.",
     "certPopupBlocked": "Erlauben Sie Pop-ups in Ihrem Browser, um das druckbare TierSchG-Nachweiszertifikat zu öffnen.",
     "scenarioNotFoundTitle": "Szenario nicht gefunden",
-    "scenarioNotFoundDesc": "Dieses Herdenführungs-Szenario existiert nicht."
+    "scenarioNotFoundDesc": "Dieses Herdenführungs-Szenario existiert nicht.",
+    "compareBackTo": "Zurück zu {name}"
   },
   "pageMeta": {
     "homeTitle": "Open Farming - Drohnenerkundung, automatisiertes Hüten, Hofsicherheit und nicht-letaler Schutz",

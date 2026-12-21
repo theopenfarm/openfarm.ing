@@ -2124,7 +2124,8 @@
     "robustnessUnavailable": "Unavailable right now.",
     "certPopupBlocked": "Allow pop-ups in your browser to open the printable TierSchG compliance certificate.",
     "scenarioNotFoundTitle": "Scenario not found",
-    "scenarioNotFoundDesc": "That herding scenario does not exist."
+    "scenarioNotFoundDesc": "That herding scenario does not exist.",
+    "compareBackTo": "Back to {name}"
   },
   "pageMeta": {
     "homeTitle": "Open Farming - drone scouting, automated herding, perimeter security and non-lethal protection",

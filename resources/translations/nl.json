@@ -2124,7 +2124,8 @@
     "robustnessUnavailable": "Momenteel niet beschikbaar.",
     "certPopupBlocked": "Sta pop-ups in uw browser toe om het afdrukbare TierSchG-nalevingscertificaat te openen.",
     "scenarioNotFoundTitle": "Scenario niet gevonden",
-    "scenarioNotFoundDesc": "Dat kuddebeheerscenario bestaat niet."
+    "scenarioNotFoundDesc": "Dat kuddebeheerscenario bestaat niet.",
+    "compareBackTo": "Terug naar {name}"
   },
   "pageMeta": {
     "homeTitle": "Open Farming - droneverkenning, automatisch drijven, erfbeveiliging en niet-dodende bescherming",

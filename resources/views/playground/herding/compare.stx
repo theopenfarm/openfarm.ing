@@ -50,6 +50,7 @@ const scenarioOptions = scenariosMod.scenarios.map((w: { slug: string, name: str
 
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const title = strings.fillPlaceholders(strings.translationsFor(activeLocale).herdingPlayground.compareMetaTitle, { a: runA.world.name, b: runB.world.name })
+const backLabel = strings.fillPlaceholders(strings.translationsFor(activeLocale).herdingPlayground.compareBackTo, { name: runA.world.name })
 const description = '{t:herdingPlayground.compareMetaDesc}'
 const activeNav = 'playground'
 const pagePath = '/playground/herding/compare'
@@ -83,7 +84,7 @@ onDestroy(() => {
     </div>
     <a class="herd-mini-btn" href="/{t:og.localePrefix}playground/herding/{{ runA.world.slug }}">
       <i class="i-hugeicons-arrow-left-01" aria-hidden="true"></i>
-      <span>{t:herdingPlayground.notFoundLink}</span>
+      <span>{{ backLabel }}</span>
     </a>
   </div>
 
