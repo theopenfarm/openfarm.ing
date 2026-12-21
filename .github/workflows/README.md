@@ -12,7 +12,7 @@ Runs on every push to `main`, every pull request against it, and by hand.
 - **boot**: builds the production bundles, boots the server, and smoke-tests it.
 - **test**: the Bun test suite, then qualifies the native drone planning worker
   against the farmer planning and survey evidence.
-- **deploy**: on a push to `main` (or a manual run) and only when every job
+- **deploy**: on a push to `main` (or a manual run on `main`) and only when every job
   above passed, deploys with `buddy deploy`, checks the readiness probe,
   smoke-tests the live site and warms its caches. A red build means no deploy.
 
@@ -31,6 +31,12 @@ Opens dependency update pull requests at 06:00 and 18:00 UTC and refreshes the
 dependency dashboard issue a quarter of an hour later. At 04:00 UTC, and when
 someone ticks the rebase box on one of its pull requests, it rebases the ones
 that asked. Any of these can also be run by hand.
+
+GitHub starts no workflow for a pull request the built-in token opened or
+pushed, so after opening or rebasing, the bot starts CI by hand on each of its
+branches whose head commit has no run yet. A manual CI run deploys only on
+`main`, so these test without deploying. The `BUDDY_BOT_TOKEN` personal token
+reaches only the bot's own steps.
 
 ## [Renew security.txt](./security-txt.yml)
 

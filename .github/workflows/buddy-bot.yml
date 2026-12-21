@@ -64,13 +64,14 @@ on:
         default: true
         type: boolean
 
-env:
-  # Use the built-in GITHUB_TOKEN for commits and PRs — contributions are attributed
-  # to github-actions[bot] instead of a personal account.
-  # BUDDY_BOT_TOKEN (a PAT with 'repo' and 'workflow' scopes) is only used when
-  # workflow file updates are needed. Create one at: https://github.com/settings/tokens
-  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  BUDDY_BOT_TOKEN: ${{ secrets.BUDDY_BOT_TOKEN }}
+# Commits and pull requests use the built-in GITHUB_TOKEN, so they are
+# attributed to github-actions[bot]. BUDDY_BOT_TOKEN (a PAT with the repo and
+# workflow scopes) is only needed for workflow file updates. Both reach only
+# the buddy-bot steps that use them, never dependency install scripts.
+#
+# GitHub starts no workflow for a pull request a GITHUB_TOKEN opened or pushed,
+# so each job that can open or rebase one ends by starting CI on every
+# buddy-bot branch whose head commit has no CI run yet.
 
 permissions:
   contents: read
@@ -151,6 +152,8 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
+      # Write only to start CI runs on buddy-bot branches.
+      actions: write
       checks: read
       statuses: read
     needs: [determine-jobs]
@@ -220,6 +223,21 @@ jobs:
             bunx --bun buddy-bot update-check --verbose
           fi
 
+      - name: Start CI on buddy-bot pull requests
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName,headRefOid \
+            --jq '.[] | select(.headRefName | startswith("buddy-bot/")) | "\(.headRefName) \(.headRefOid)"' |
+          while read -r branch sha; do
+            if [ "$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$sha" --limit 1 --json databaseId --jq length)" -eq 0 ]; then
+              echo "Starting CI on $branch ($sha)"
+              gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+            fi
+          done
+
       - name: Create check summary
         if: always()
         env:
@@ -250,9 +268,10 @@ jobs:
       contents: write
       pull-requests: write
       issues: write
-      # Read only: buddy-bot reads run logs, and no GITHUB_TOKEN scope lets it
-      # push workflow files (that needs BUDDY_BOT_TOKEN with the workflow scope).
-      actions: read
+      # Write only to start CI runs on buddy-bot branches. No GITHUB_TOKEN
+      # scope lets it push workflow files (that needs BUDDY_BOT_TOKEN with the
+      # workflow scope).
+      actions: write
       checks: read
       statuses: read
     needs: [determine-jobs]
@@ -328,6 +347,21 @@ jobs:
               bunx --bun buddy-bot update --strategy "$STRATEGY"
             fi
           fi
+
+      - name: Start CI on buddy-bot pull requests
+        if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json headRefName,headRefOid \
+            --jq '.[] | select(.headRefName | startswith("buddy-bot/")) | "\(.headRefName) \(.headRefOid)"' |
+          while read -r branch sha; do
+            if [ "$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$sha" --limit 1 --json databaseId --jq length)" -eq 0 ]; then
+              echo "Starting CI on $branch ($sha)"
+              gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+            fi
+          done
 
       - name: Dry run notification
         if: ${{ github.event.inputs.dry_run == 'true' }}
@@ -415,6 +449,8 @@ jobs:
 
       - name: Pre-flight dashboard check
         if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "🔍 Pre-flight check: Looking for existing dashboard issues..."
 
@@ -494,6 +530,8 @@ jobs:
 
       - name: Check dashboard status
         if: ${{ github.event.inputs.dry_run != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "✅ Dashboard update completed"
           echo "🔗 Check your repository issues for the updated dependency dashboard"
