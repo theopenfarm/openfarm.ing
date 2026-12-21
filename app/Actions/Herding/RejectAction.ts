@@ -53,6 +53,7 @@ export default new Action({
 
     return await runWithIdempotency({
       scope: `herding-reject:${farmer.id}:${moveId}`,
+      owner: { userId: farmer.id },
       key: idemKey,
       payload: { moveId, reason },
       execute: async () => {

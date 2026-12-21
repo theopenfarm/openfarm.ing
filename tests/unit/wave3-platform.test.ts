@@ -214,6 +214,7 @@ describe('Operational resilience, Insurer Risk Certificate, What-If Playground &
     try {
       await runWithIdempotency({
         scope: 'test:idem-events',
+        owner: { userId: 1 },
         key: `${run}-ok`,
         payload: { a: 1 },
         execute: async () => {
@@ -223,6 +224,7 @@ describe('Operational resilience, Insurer Risk Certificate, What-If Playground &
       })
       const refused = await runWithIdempotency({
         scope: 'test:idem-events',
+        owner: { userId: 1 },
         key: `${run}-refused`,
         payload: { a: 2 },
         execute: async () => {
@@ -243,6 +245,7 @@ describe('Operational resilience, Insurer Risk Certificate, What-If Playground &
     let executions = 0
     const r1 = await runWithIdempotency({
       scope: 'test:idem',
+      owner: { userId: 1 },
       key: 'idem-key-0001',
       payload: { a: 1 },
       execute: async () => {
@@ -252,6 +255,7 @@ describe('Operational resilience, Insurer Risk Certificate, What-If Playground &
     })
     const r2 = await runWithIdempotency({
       scope: 'test:idem',
+      owner: { userId: 1 },
       key: 'idem-key-0001',
       payload: { a: 1 },
       execute: async () => {
@@ -261,6 +265,7 @@ describe('Operational resilience, Insurer Risk Certificate, What-If Playground &
     })
     const rConflict = await runWithIdempotency({
       scope: 'test:idem',
+      owner: { userId: 1 },
       key: 'idem-key-0001',
       payload: { a: 2 },
       execute: async () => Response.json({ ok: true }),

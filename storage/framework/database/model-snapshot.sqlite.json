@@ -4001,6 +4001,22 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "owner_user_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
+          },
+          {
+            "name": "owner_farm_id",
+            "type": "integer",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -4279,7 +4295,7 @@
       }
     ]
   },
-  "hash": "88d403355fcf67f57daeb25acfab7d72955d3dae60130981562bbdad5262b09c",
+  "hash": "d21ec1a3c459c6e283d9b7e968429339d53a1e960293fd413dd1ab101d942da6",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-21T02:28:36.090Z"
+  "updatedAt": "2026-12-21T04:07:52.119Z"
 }

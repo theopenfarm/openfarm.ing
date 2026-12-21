@@ -71,6 +71,7 @@ export default new Action({
 
     return await runWithIdempotency({
       scope: `herding-complete:${farmer.id}:${moveId}`,
+      owner: { userId: farmer.id },
       key: idemKey,
       payload: { moveId, ...payload },
       execute: async () => {

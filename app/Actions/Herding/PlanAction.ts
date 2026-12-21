@@ -81,6 +81,7 @@ export default new Action({
 
     return await runWithIdempotency({
       scope: `herding-plan:${farmer.id}:${herdId}:${toFieldId}`,
+      owner: { userId: farmer.id },
       key: idemKey,
       payload: { herdId, toFieldId, reason, gate, weather, fleetMode },
       execute: async () => {

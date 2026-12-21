@@ -76,6 +76,7 @@ export default new Action({
 
     return await runWithIdempotency({
       scope: `herding-authorise:${farmer.id}:${moveId}`,
+      owner: { userId: farmer.id },
       key: idemKey,
       payload: { moveId, weather },
       execute,

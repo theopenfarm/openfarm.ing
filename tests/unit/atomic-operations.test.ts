@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
 import { Database } from 'bun:sqlite'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { configureOperationalStorePath } from '../../app/Support/sqlite-kv'
 import { listWaterPermits, recordWaterAbstraction, registerWaterPermit } from '../../app/Support/agronomy/water-permit'
+import { RECEIPT_MIGRATIONS } from '../support/receipt-migrations'
 
 test('two process claims, rollback on worker death, replay after restart and last available meter draw', async () => {
   const dir = mkdtempSync('/tmp/openfarm-audit.')
@@ -19,7 +20,8 @@ test('two process claims, rollback on worker death, replay after restart and las
   }
   try {
     configureOperationalStorePath(path)
-    db.exec(await Bun.file('database/migrations/0000000180-create-operation_receipts-table.sql').text())
+    for (const migration of RECEIPT_MIGRATIONS)
+      db.exec(await Bun.file(`database/migrations/${migration}`).text())
     db.exec('CREATE TABLE effects(n INTEGER); INSERT INTO effects VALUES(0)')
     const scope = { farmId: 44, seasonYear: 2026, permitId: 'W' }
     registerWaterPermit({ ...scope, annualLimitM3: 100, sourceName: 'Well' })
@@ -42,3 +44,9 @@ test('two process claims, rollback on worker death, replay after restart and las
     rmSync(dir, { recursive: true, force: true })
   }
 }, 30000)
+
+test('tests that build the receipts table apply every migration of it, in order', () => {
+  const touching = readdirSync('database/migrations').filter(name => name.endsWith('.sql')).sort()
+    .filter(name => /\boperation_receipts\b/.test(readFileSync(`database/migrations/${name}`, 'utf8').replace(/--[^\n]*/g, '')))
+  expect([...RECEIPT_MIGRATIONS]).toEqual(touching)
+})

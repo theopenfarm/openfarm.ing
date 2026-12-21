@@ -493,6 +493,7 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
     const [r1, r2] = await Promise.all([
       runWithIdempotency({
         scope: 'test-r3',
+        owner: { userId: 1 },
         key,
         payload: { a: 1 },
         execute: async () => {
@@ -503,6 +504,7 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
       }),
       runWithIdempotency({
         scope: 'test-r3',
+        owner: { userId: 1 },
         key,
         payload: { a: 1 },
         execute: async () => {
@@ -521,6 +523,7 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
     const authKey = `idem-auth-${Date.now()}`
     const first = await runWithIdempotency({
       scope: 'test-auth',
+      owner: { userId: 1 },
       key: authKey,
       payload: { x: 1 },
       execute: async () => {
@@ -530,6 +533,7 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
     })
     const second = await runWithIdempotency({
       scope: 'test-auth',
+      owner: { userId: 1 },
       key: authKey,
       payload: { x: 1 },
       execute: async () => {

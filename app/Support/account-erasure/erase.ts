@@ -281,6 +281,12 @@ export async function eraseAccount(subject: ErasureSubject, options: { now?: Dat
           holdingsDetached++
       }
 
+      // Idempotency receipts replay a write's response for up to an hour:
+      // the account's own, and those its holdings' devices made.
+      await deleteIds('operation_receipts', await ids(db.selectFrom('operation_receipts').select(['id']).where('owner_user_id', '=', userId)), erased)
+      for (const holding of plan.holdings)
+        await deleteIds('operation_receipts', await ids(db.selectFrom('operation_receipts').select(['id']).where('owner_farm_id', '=', holding.farmId)), erased)
+
       // Visit requests are matched by address, so only a verified address
       // proves they are this person's.
       if (subject.emailVerified && address) {

@@ -140,6 +140,7 @@ export default new Action({
 
     return await runWithIdempotency({
       scope: `security-trigger:${targetFarmId}`,
+      owner: { farmId: targetFarmId },
       key: readIdempotencyKey(request as unknown as { headers?: Headers | null }),
       payload: { targetFarmId, fieldId, signals, weather },
       ttlSeconds: 300,

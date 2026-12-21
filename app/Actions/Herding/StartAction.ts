@@ -47,6 +47,7 @@ export default new Action({
     const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
     return await runWithIdempotency({
       scope: `herding-start:${farmer.id}:${moveId}`,
+      owner: { userId: farmer.id },
       key: idemKey,
       payload: { moveId, missionId: missionId ?? null, ...(weather ? { weather } : {}) },
       execute: async () => {

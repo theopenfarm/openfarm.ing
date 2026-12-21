@@ -12,6 +12,7 @@ import { renderTemplate } from '@stacksjs/stx/render'
 import { auditAllSecurityChains } from '../../app/Commands/SecurityVerifyChain'
 import { receiptDigest } from '../../app/Support/account-erasure/erase'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
+import { runWithIdempotency } from '../../app/Support/notifications/dispatcher'
 import { registerHoldingWebhook } from '../../app/Support/integrations/webhooks'
 import { recordHoldingAudit } from '../../app/Support/security/holding-audit'
 import { ingestSecurityTriggers, setIncidentLegalHold } from '../../app/Support/security/incidents'
@@ -138,6 +139,12 @@ assert(grantFarmTeamAccess({ farmId: aClean.farm, email: 'helper@example.test', 
 // rest of B's records are untouched.
 assert(grantFarmTeamAccess({ farmId: bHolding.farm, email: a.email, displayName: 'Farmer a', role: 'co_manager', invitedByUserId: b.id }).ok)
 opsKvSet('holding_ai_act_ledger', String(aKept.farm), [{ id: 'ai-1', humanReviewer: a.email, status: 'approved' }], null)
+// Idempotency receipts: one of A's own writes, one a device made for A's
+// holding, and one of B's.
+for (const [scope, owner] of [['herding-start:a', { userId: a.id }], ['security-trigger:a2', { farmId: aKept.farm }], ['herding-start:b', { userId: b.id }]] as const) {
+  const replayed = await runWithIdempotency({ scope, owner, key: 'fixture-key', payload: {}, execute: async () => Response.json({ ok: true }) })
+  assert.equal(replayed.status, 200, `receipt for ${scope}`)
+}
 
 // C turns two-factor sign-in on. The setup code's time step is then marked
 // as an earlier one, as if C had set it up a minute ago, so the code for the
@@ -283,6 +290,9 @@ assert(ended.revokedAt, 'and is revoked, so the address cannot pick it up again'
 assert(!opsKvRows('team:grants').some(row => row.valueJson.includes(a.email)), 'no grant anywhere names A\'s address')
 assert(!opsKvRows('team:email_index').some(row => row.key === a.email), 'A\'s grant index is gone')
 assert.equal(receipt.erased.team_grants_ended, 1, 'the receipt counts the ended grant')
+const receipts = await db.selectFrom('operation_receipts').select(['owner_user_id', 'owner_farm_id']).execute()
+assert.deepEqual(receipts.map(r => [r.owner_user_id, r.owner_farm_id]), [[b.id, null]], 'A\'s receipts and its holding\'s go; B\'s stays')
+assert.equal(receipt.erased.operation_receipts, 2, 'the receipt counts them')
 assert((await userRow(b.id)).name === 'Farmer b', 'B\'s account is untouched')
 assert(await userFromNativeRequest({ headers: new Headers({ cookie: `${authCookieName()}=${b.token}` }) }), 'B is still signed in')
 assert(await db.selectFrom('demo_requests').selectAll().where('id', '=', bVisit).executeTakeFirst(), 'B\'s visit request stays')

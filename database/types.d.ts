@@ -1380,6 +1380,8 @@ declare module '@stacksjs/database' {
       payload_hash: string
       expires_at: string
       response: string
+      owner_user_id: number
+      owner_farm_id: number
     }
     operational_kv_store: {
       // columns

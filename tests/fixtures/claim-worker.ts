@@ -14,6 +14,7 @@ if (mode === 'draw') {
 else {
   const response = await runWithIdempotency({
     scope: 'test', key: key!, payload: { id: 1 },
+    owner: { userId: 1 },
     execute: async () => {
       await db.transaction(async () => {
         await db.unsafe('UPDATE effects SET n = n + 1').execute()

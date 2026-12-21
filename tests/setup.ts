@@ -12,6 +12,7 @@ if (!Bun.env.STRIPE_SECRET_KEY)
 
 import { applyRuntimeDirectoryEnv } from '@stacksjs/path'
 import { bootTestEnvironment } from '@stacksjs/testing'
+import { RECEIPT_MIGRATIONS } from './support/receipt-migrations'
 
 // The suite does not go through the preloader, so point stx and ts-cloud at
 // `storage/` here too. Without it a test that renders a template or touches a
@@ -23,8 +24,11 @@ applyRuntimeDirectoryEnv()
 // exactly as it does in the running app.
 await bootTestEnvironment()
 
-// Run the same receipt schema used by the app on the disposable test connection.
+// Run the same receipt schema used by the app on the disposable test connection:
+// every migration of the table, in order.
 const { db } = await import('@stacksjs/database')
-const receiptSchema = await Bun.file(new URL('../database/migrations/0000000180-create-operation_receipts-table.sql', import.meta.url)).text()
-for (const statement of receiptSchema.split(';').filter(sql => sql.trim()))
-  await db.unsafe(statement.replace('CREATE TABLE', 'CREATE TEMP TABLE')).execute()
+for (const migration of RECEIPT_MIGRATIONS) {
+  const sql = (await Bun.file(new URL(`../database/migrations/${migration}`, import.meta.url)).text()).replace(/--[^\n]*/g, '')
+  for (const statement of sql.split(';').filter(sql => sql.trim()))
+    await db.unsafe(statement.replace('CREATE TABLE', 'CREATE TEMP TABLE')).execute()
+}

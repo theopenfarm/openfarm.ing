@@ -12,5 +12,8 @@ export default defineModel({
     payload_hash: { required: true, validation: { rule: schema.string().required() } },
     expires_at: { required: true, validation: { rule: schema.string().required() } },
     response: { required: false, validation: { rule: schema.string() } },
+    // Whose receipt it is, so deleting the account or holding deletes it too.
+    owner_user_id: { required: false, validation: { rule: schema.number() } },
+    owner_farm_id: { required: false, validation: { rule: schema.number() } },
   },
 })

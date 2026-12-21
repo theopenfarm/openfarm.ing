@@ -51,8 +51,13 @@ function buildReplayedResponse(rec: { status: number, body: string, contentType:
   return new Response([204, 205, 304].includes(rec.status) ? null : rec.body, { status: rec.status, headers })
 }
 
+/** Who a receipt answers for: the signed-in account, or the holding a device acts for. */
+export type IdempotencyOwner = { userId: number } | { farmId: number }
+
 export async function runWithIdempotency(options: {
   scope: string
+  /** Recorded on the receipt, so deleting the account or holding deletes it too. */
+  owner: IdempotencyOwner
   key: string | null
   payload: unknown
   ttlSeconds?: number
@@ -93,7 +98,13 @@ export async function runWithIdempotency(options: {
     const existing = await db.selectFrom('operation_receipts').selectAll().where('operation_key', '=', operationKey).executeTakeFirst() as any
     if (existing)
       return existing.payload_hash === payloadHash ? buildReplayedResponse(JSON.parse(existing.response)) : conflict()
-    await db.insertInto('operation_receipts').values({ operation_key: operationKey, payload_hash: payloadHash, expires_at: expiresAt }).execute()
+    await db.insertInto('operation_receipts').values({
+      operation_key: operationKey,
+      payload_hash: payloadHash,
+      expires_at: expiresAt,
+      owner_user_id: 'userId' in options.owner ? options.owner.userId : null,
+      owner_farm_id: 'farmId' in options.owner ? options.owner.farmId : null,
+    }).execute()
     const response = await options.execute()
     if (response.status >= 500 || NON_CACHEABLE_STATUSES.has(response.status)) {
       failed = response

@@ -76,6 +76,7 @@ export default new Action({
 
     return await runWithIdempotency({
       scope: `herding-abort:${farmer.id}:${moveId}`,
+      owner: { userId: farmer.id },
       key: idemKey,
       payload: { moveId, reason, telemetry: hasTelemetry ? telemetry : null },
       execute: async () => {

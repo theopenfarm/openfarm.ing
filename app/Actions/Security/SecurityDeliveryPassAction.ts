@@ -45,6 +45,7 @@ export const SecurityDeliveryPassCreateAction = new Action({
 
     return await runWithIdempotency({
       scope: `security-pass:${primary.id}`,
+      owner: { farmId: primary.id },
       key: readIdempotencyKey(request as unknown as { headers?: Headers | null }),
       payload: passInput,
       ttlSeconds: 600,
