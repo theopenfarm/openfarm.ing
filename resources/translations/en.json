@@ -1182,8 +1182,7 @@
     "readYourself": "Read it yourself",
     "endpoints": "Endpoints",
     "bookFlight": "Register your farm for early access",
-    "noRecord": "No flight record yet",
-    "loadIt": "to load it.",
+    "noRecord": "The field report is not available right now",
     "backToStart": "Back to the start",
     "getNext": "Get the next one",
     "minutesAirborne": "minutes airborne",
@@ -1203,7 +1202,7 @@
     "apiP1": "Every record on this page is served by the public API: the flight, all {count} detections with their coordinates and confidence scores, and the prescription zone geometry. No key required.",
     "apiP2": "The dataset is generated deterministically, so the figures here, in the database, and in the API always match.",
     "getNextBody": "We publish what flights find as each seasonal window opens. A few times a year.",
-    "noRecordBody": "The demonstration dataset has not been seeded on this instance. Run",
+    "noRecordBody": "Please try again in a few minutes. To see a report from your own ground, book a field visit.",
     "severityRowOne": "{count} detection, {area} m²",
     "severityRowOther": "{count} detections, {area} m²",
     "demoCrop": "winter wheat"

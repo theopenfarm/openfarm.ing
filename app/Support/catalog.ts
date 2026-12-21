@@ -429,6 +429,9 @@ export async function fieldReport(): Promise<FieldReport | null> {
     log.warn(`[catalog] query fallback: ${error instanceof Error ? error.message : String(error)}`)
     return null
   }
+  // The page tells visitors only that the report is unavailable; the fix is for the operator.
+  if (!data)
+    log.warn('[catalog] the demonstration field report is not published on this instance; run `buddy catalog:sync`')
   fieldReportCache = { expiresAt: now + CATALOG_CACHE_TTL_MS, data }
   return structuredClone(data)
 }

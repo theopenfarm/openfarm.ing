@@ -1182,8 +1182,7 @@
     "readYourself": "Lees het zelf na",
     "endpoints": "Eindpunten",
     "bookFlight": "Meld uw bedrijf aan voor vroege toegang",
-    "noRecord": "Nog geen vluchtrapport",
-    "loadIt": "om het te laden.",
+    "noRecord": "Het vluchtrapport is nu niet beschikbaar",
     "backToStart": "Terug naar het begin",
     "getNext": "Ontvang de volgende",
     "minutesAirborne": "minuten in de lucht",
@@ -1203,7 +1202,7 @@
     "apiP1": "Elk record op deze pagina komt uit de publieke API: de vlucht, alle {count} vondsten met coördinaten en zekerheidsscores en de geometrie van de behandelzones. Zonder sleutel toegankelijk.",
     "apiP2": "De dataset wordt deterministisch gegenereerd, zodat de cijfers hier, in de database en in de API altijd gelijk blijven.",
     "getNextBody": "Wij publiceren veldrapporten zodra elk seizoensvenster opent. Enkele keren per jaar.",
-    "noRecordBody": "De demonstratiedataset is nog niet geladen op deze instantie. Voer",
+    "noRecordBody": "Probeer het over een paar minuten opnieuw. Een rapport van uw eigen grond krijgt u met een veldbezoek.",
     "severityRowOne": "{count} vondst, {area} m²",
     "severityRowOther": "{count} vondsten, {area} m²",
     "demoCrop": "wintertarwe"

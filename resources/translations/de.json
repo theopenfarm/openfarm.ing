@@ -1182,8 +1182,7 @@
     "readYourself": "Selbst nachlesen",
     "endpoints": "Endpunkte",
     "bookFlight": "Betrieb für den Frühzugang vormerken",
-    "noRecord": "Noch kein Flugprotokoll",
-    "loadIt": "um ihn zu laden.",
+    "noRecord": "Das Flugprotokoll ist gerade nicht verfügbar",
     "backToStart": "Zurück zum Anfang",
     "getNext": "Den nächsten bekommen",
     "minutesAirborne": "Minuten in der Luft",
@@ -1203,7 +1202,7 @@
     "apiP1": "Jeder Datensatz auf dieser Seite kommt aus der öffentlichen API: der Flug, alle {count} Funde mit Koordinaten und Konfidenzwerten sowie die Zonengeometrie der Karte. Ohne API-Schlüssel.",
     "apiP2": "Der Datensatz entsteht deterministisch, sodass die Zahlen hier, in der Datenbank und in der API immer exakt übereinstimmen.",
     "getNextBody": "Wir veröffentlichen Feldberichte, sobald sich die jeweiligen Saisonfenster öffnen. Wenige Male im Jahr.",
-    "noRecordBody": "Der Demonstrationsdatensatz wurde auf dieser Instanz noch nicht geladen. Führen Sie",
+    "noRecordBody": "Bitte versuchen Sie es in einigen Minuten erneut. Ein Protokoll von Ihren eigenen Flächen erhalten Sie mit einem Feldbesuch.",
     "severityRowOne": "{count} Fund, {area} m²",
     "severityRowOther": "{count} Funde, {area} m²",
     "demoCrop": "Winterweizen"

@@ -241,11 +241,11 @@ const apiP1Text = strings.fillPlaceholders(copy.fieldReport.apiP1, { count: repo
 @else
 <section class="mx-auto px-5 py-24 max-w-[1240px]">
   <h1 class="text-[2rem]">{t:fieldReport.noRecord}</h1>
-  <p class="mt-3 max-w-[52ch] leading-relaxed text-[1.05rem] text-[var(--text-2)]">
-    {t:fieldReport.noRecordBody}
-    <span class="telemetry">buddy catalog:sync</span> {t:fieldReport.loadIt}
-  </p>
-  <a href="/" class="mt-6 btn btn-primary">{t:fieldReport.backToStart}</a>
+  <p class="mt-3 max-w-[52ch] leading-relaxed text-[1.05rem] text-[var(--text-2)]">{t:fieldReport.noRecordBody}</p>
+  <div class="flex flex-wrap gap-3 mt-6">
+    <a href="/contact" class="btn btn-primary">{t:cta.book}</a>
+    <a href="/" class="btn btn-ghost">{t:fieldReport.backToStart}</a>
+  </div>
 </section>
 @endif
 
