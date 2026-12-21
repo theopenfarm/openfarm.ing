@@ -75,7 +75,7 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 - **Multispectral Indices & Sentinel-2 Priority Queue (`POST /api/agronomy/spectral`):** Computes `NDVI`, `NDRE`, `NDWI`, `EVI`, and `SAVI` per parcel zone and ranks abrupt inter-pass drops for urgent drone dispatch.
 - **`Wildschaden` & Hail Claim Dossier (`POST /api/agronomy/damage-claim`):** Calculates net EUR crop loss from drone-measured damaged polygons, tracks Germany's strict 7-day statutory `BJagdG §34` reporting deadline, and seals the dossier with SHA-256.
 - **EU EC 178/2002 Seed-to-Silo Lot Traceability (`GET/POST /api/agronomy/lots`):** Hash-chained harvest, silo-intake, quality-lab, and buyer-delivery ledger with automatic PHI verification.
-- **Zero-Hallucination Morning Briefing (`POST /api/agronomy/briefing`):** Synthesizes cited operational guidance strictly from verified safety, spray, THI, disease, irrigation, and storage engines.
+- **Morning Briefing (`POST /api/agronomy/briefing`):** Synthesizes cited operational guidance from the safety, spray, THI, disease, irrigation and storage engines, each worked out only from the readings sent. A `fieldId` must belong to the holding; without one, lockouts are not checked. Disease risk needs `crop` (winter wheat, potato or winter rapeseed), `bbchStage`, temperature, humidity, `rainfall48hMm` and `leafWetnessHours48h`, and leads with the pathogen most at risk. Soil water needs `tMinC`, `tMaxC`, `effectiveRainfallMm7d`, `soilAvailableWaterCapacityMm` and `currentSoilWaterPercentNfk`. An item whose readings are missing says it was not assessed, and the briefing is then never all clear.
 
 ## Veterinary Withdrawals, Grazing, Seeding, Tank-Mix, Water Quotas & EUDR
 

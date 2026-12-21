@@ -29,6 +29,16 @@ export interface GroundedBriefingInput {
   inversionPresent?: boolean
   crop?: 'winter_wheat' | 'winter_barley' | 'winter_rapeseed' | 'potato' | 'sugar_beet' | 'maize'
   bbchStage?: number
+  /** Rain over the last 48 hours (mm), for the disease models. */
+  rainfall48hMm?: number
+  /** Hours of leaf wetness over the last 48 hours, for the disease models. */
+  leafWetnessHours48h?: number
+  /** For the water balance: the week's minimum and maximum temperatures, rain, and the soil's water. */
+  tMinC?: number
+  tMaxC?: number
+  effectiveRainfallMm7d?: number
+  soilAvailableWaterCapacityMm?: number
+  currentSoilWaterPercentNfk?: number
   slurryH2sPpm?: number
 }
 
@@ -62,110 +72,189 @@ function sanitizeQuestion(raw?: string): string | null {
   return cleaned || null
 }
 
+/** A reading the caller supplied, or null: nothing is filled in with a typical value. */
+function reading(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+/** The crops each disease model was built for; no other crop is run through them. */
+const DISEASE_MODEL_CROP: Partial<Record<NonNullable<GroundedBriefingInput['crop']>, 'winter_wheat' | 'potato' | 'oilseed_rape'>> = {
+  winter_wheat: 'winter_wheat',
+  potato: 'potato',
+  winter_rapeseed: 'oilseed_rape',
+}
+const WATER_MODEL_CROP: Partial<Record<NonNullable<GroundedBriefingInput['crop']>, 'winter_wheat' | 'maize' | 'potato'>> = {
+  winter_wheat: 'winter_wheat',
+  maize: 'maize',
+  potato: 'potato',
+}
+
+function notAssessed(category: GroundedBriefingItem['category'], headline: string, recommendation: string, citation: string): GroundedBriefingItem {
+  return { category, severity: 'advisory', headline, recommendation, citation }
+}
+
+/**
+ * Each item is worked out from what the caller supplied. An item whose
+ * readings were not supplied says it was not assessed, rather than reporting
+ * on typical weather, a typical field or a typical crop.
+ */
 export function buildGroundedFarmBriefing(input: GroundedBriefingInput): GroundedFarmBriefing {
-  const fieldId = input.fieldId ?? 1
-  const tempC = Number(input.ambientTempC ?? 19)
-  const rh = Number(input.relativeHumidityPct ?? 64)
-  const windMs = Number(input.windSpeedMs ?? 3.1)
-  const crop = input.crop ?? 'winter_wheat'
+  const fieldId = Number.isSafeInteger(input.fieldId) && input.fieldId! > 0 ? input.fieldId! : null
+  const tempC = reading(input.ambientTempC)
+  const rh = reading(input.relativeHumidityPct)
+  const windMs = reading(input.windSpeedMs)
+  const crop = input.crop
+  const bbch = reading(input.bbchStage)
   const items: GroundedBriefingItem[] = []
 
   // 1. PHI / REI lockout check (check all 3 activities: scout, graze, harvest)
-  const scoutClearance = checkFieldEntryClearance(input.farmId, fieldId, 'human_scout')
-  const grazeClearance = checkFieldEntryClearance(input.farmId, fieldId, 'livestock_graze')
-  const harvestClearance = checkFieldEntryClearance(input.farmId, fieldId, 'harvest')
-  if (!scoutClearance.cleared || !grazeClearance.cleared || !harvestClearance.cleared) {
-    const releases = [scoutClearance, grazeClearance, harvestClearance]
-      .filter(c => !c.cleared)
-      .map(c => `${c.activity} blocked until ${c.blockedUntil ?? 'ledger verification'}`)
-    items.push({
-      category: 'legal_lockout',
-      severity: 'block',
-      headline: `Field ${fieldId} has an active statutory spray lockout`,
-      recommendation: releases.join('. '),
-      citation: 'engine:phi-rei-lockout (EU 1107/2009 / PflSchG)',
-    })
+  if (fieldId === null) {
+    items.push(notAssessed('legal_lockout', 'No field selected: spray lockouts not checked',
+      'Choose a field to check its REI and PHI (Wartezeit) lockouts.', 'engine:phi-rei-lockout'))
   }
   else {
-    items.push({
-      category: 'legal_lockout',
-      severity: 'ok',
-      headline: `Field ${fieldId} cleared for scouting, grazing, and harvest`,
-      recommendation: 'No active REI or PHI (Wartezeit) lockouts recorded on this parcel.',
-      citation: 'engine:phi-rei-lockout',
-    })
+    const scoutClearance = checkFieldEntryClearance(input.farmId, fieldId, 'human_scout')
+    const grazeClearance = checkFieldEntryClearance(input.farmId, fieldId, 'livestock_graze')
+    const harvestClearance = checkFieldEntryClearance(input.farmId, fieldId, 'harvest')
+    if (!scoutClearance.cleared || !grazeClearance.cleared || !harvestClearance.cleared) {
+      const releases = [scoutClearance, grazeClearance, harvestClearance]
+        .filter(c => !c.cleared)
+        .map(c => `${c.activity} blocked until ${c.blockedUntil ?? 'ledger verification'}`)
+      items.push({
+        category: 'legal_lockout',
+        severity: 'block',
+        headline: `Field ${fieldId} has an active statutory spray lockout`,
+        recommendation: releases.join('. '),
+        citation: 'engine:phi-rei-lockout (EU 1107/2009 / PflSchG)',
+      })
+    }
+    else {
+      items.push({
+        category: 'legal_lockout',
+        severity: 'ok',
+        headline: `Field ${fieldId} cleared for scouting, grazing, and harvest`,
+        recommendation: 'No active REI or PHI (Wartezeit) lockouts recorded on this parcel.',
+        citation: 'engine:phi-rei-lockout',
+      })
+    }
   }
 
   // 2. Spray Delta-T & drift microclimate
-  const spray = evaluateDeltaTSprayWindow(tempC, rh)
   const complete = [input.ambientTempC, input.relativeHumidityPct, input.windSpeedMs, input.gustSpeedMs,
     input.rainMmH, input.visibilityM, input.dewPointC].every(Number.isFinite) && typeof input.inversionPresent === 'boolean'
-  const weather = complete && evaluateWeatherWindow({
-    windSpeedMs: windMs, gustSpeedMs: input.gustSpeedMs!, rainMmH: input.rainMmH!, temperatureC: tempC,
-    humidityPercent: rh, dewPointC: input.dewPointC!, visibilityM: input.visibilityM!, inversionPresent: input.inversionPresent!,
-  })
-  const open = weather && weather.sprayingPermitted && spray.sprayPermitted
-  items.push({
-    category: 'spray_window',
-    severity: open ? 'ok' : 'block',
-    headline: open ? `Spray window open (Delta-T ${spray.deltaTC} C)` : weather ? 'Spray window closed' : 'Incomplete weather observations',
-    recommendation: weather ? [spray.advisory, ...weather.reasons].join(' ') : 'Verify current field conditions before spraying.',
-    citation: 'engine:spray-compliance and weather window',
-  })
+  if (tempC === null || rh === null || windMs === null || !complete) {
+    items.push({
+      category: 'spray_window',
+      severity: 'block',
+      headline: 'Incomplete weather observations',
+      recommendation: 'Measure temperature, humidity, wind, gusts, rain, visibility, dew point and inversion on site before spraying.',
+      citation: 'engine:spray-compliance and weather window',
+    })
+  }
+  else {
+    const spray = evaluateDeltaTSprayWindow(tempC, rh)
+    const weather = evaluateWeatherWindow({
+      windSpeedMs: windMs, gustSpeedMs: input.gustSpeedMs!, rainMmH: input.rainMmH!, temperatureC: tempC,
+      humidityPercent: rh, dewPointC: input.dewPointC!, visibilityM: input.visibilityM!, inversionPresent: input.inversionPresent!,
+    })
+    const open = weather.sprayingPermitted && spray.sprayPermitted
+    items.push({
+      category: 'spray_window',
+      severity: open ? 'ok' : 'block',
+      headline: open ? `Spray window open (Delta-T ${spray.deltaTC} C)` : 'Spray window closed',
+      recommendation: [spray.advisory, ...weather.reasons].join(' '),
+      citation: 'engine:spray-compliance and weather window',
+    })
+  }
 
   // 3. Livestock THI thermal welfare
-  const welfare = evaluateLivestockThermalWelfare({
-    species: 'dairy_cattle',
-    ambientTempC: tempC,
-    relativeHumidityPct: rh,
-    windSpeedMs: windMs,
-    solarLoad: 'partly_cloudy',
-  })
-  items.push({
-    category: 'livestock_welfare',
-    severity: !welfare.herdingPermitted ? 'block' : welfare.band === 'comfortable' ? 'ok' : 'advisory',
-    headline: `Livestock THI ${welfare.thi} (${welfare.band.replace(/_/g, ' ')})`,
-    recommendation: welfare.recommendedWindow,
-    citation: 'engine:thermal-welfare (NRC/NOAA THI)',
-  })
+  if (tempC === null || rh === null) {
+    items.push(notAssessed('livestock_welfare', 'No temperature and humidity reading: heat stress not assessed',
+      'Supply the current temperature and humidity to assess the herd\'s heat load.', 'engine:thermal-welfare (NRC/NOAA THI)'))
+  }
+  else {
+    // Without a wind reading the air is taken as still, the harder case for heat stress.
+    const welfare = evaluateLivestockThermalWelfare({
+      species: 'dairy_cattle',
+      ambientTempC: tempC,
+      relativeHumidityPct: rh,
+      windSpeedMs: windMs ?? 0,
+      solarLoad: 'partly_cloudy',
+    })
+    items.push({
+      category: 'livestock_welfare',
+      severity: !welfare.herdingPermitted ? 'block' : welfare.band === 'comfortable' ? 'ok' : 'advisory',
+      headline: `Livestock THI ${welfare.thi} (${welfare.band.replace(/_/g, ' ')})`,
+      recommendation: windMs === null ? `${welfare.recommendedWindow} No wind reading: assessed as still air.` : welfare.recommendedWindow,
+      citation: 'engine:thermal-welfare (NRC/NOAA THI)',
+    })
+  }
 
-  // 4. Disease risk
-  const diseaseCrop = crop === 'potato' ? 'potato' : crop === 'winter_rapeseed' ? 'oilseed_rape' : 'winter_wheat'
-  const disease = evaluateCropDiseaseRisk({
-    crop: diseaseCrop,
-    bbchStage: input.bbchStage ?? 61,
-    avgTempC: tempC,
-    relativeHumidityPercent: rh,
-    rainfall48hMm: rh >= 80 ? 14 : 4,
-    leafWetnessHours48h: rh >= 80 ? 20 : 6,
-  })
-  const topDisease = disease.pathogens[0]
-  items.push({
-    category: 'disease_risk',
-    severity: topDisease?.risk === 'high_scout_now' ? 'advisory' : 'ok',
-    headline: topDisease ? `${topDisease.pathogen}: ${topDisease.risk.replace(/_/g, ' ')} (${topDisease.score0To100}/100)` : 'Low disease pressure',
-    recommendation: topDisease?.advisory ?? 'Maintain routine scouting cadence.',
-    citation: 'engine:disease-models',
-  })
+  // 4. Disease risk, for crops the models cover, on the readings they need.
+  const diseaseCrop = crop ? DISEASE_MODEL_CROP[crop] : undefined
+  const rain48 = reading(input.rainfall48hMm)
+  const wet48 = reading(input.leafWetnessHours48h)
+  if (!diseaseCrop) {
+    items.push(notAssessed('disease_risk', crop ? `No disease model for ${crop.replace(/_/g, ' ')}` : 'No crop given: disease risk not assessed',
+      'Scout the crop directly; the disease models cover winter wheat, potato and oilseed rape.', 'engine:disease-models'))
+  }
+  else if (tempC === null || rh === null || bbch === null || rain48 === null || wet48 === null) {
+    items.push(notAssessed('disease_risk', 'Disease risk not assessed: readings missing',
+      'Supply the growth stage (BBCH), temperature, humidity, 48 h rainfall and 48 h leaf wetness.', 'engine:disease-models'))
+  }
+  else {
+    const disease = evaluateCropDiseaseRisk({
+      crop: diseaseCrop,
+      bbchStage: bbch,
+      avgTempC: tempC,
+      relativeHumidityPercent: rh,
+      rainfall48hMm: rain48,
+      leafWetnessHours48h: wet48,
+    })
+    // The briefing leads with the pathogen most at risk, whichever the model lists first.
+    const topDisease = [...disease.pathogens].sort((a, b) => b.score0To100 - a.score0To100)[0]
+    const highRisk = disease.pathogens.filter(p => p.risk === 'high_scout_now')
+    items.push({
+      category: 'disease_risk',
+      severity: highRisk.length > 0 ? 'advisory' : 'ok',
+      headline: topDisease ? `${topDisease.pathogen}: ${topDisease.risk.replace(/_/g, ' ')} (${topDisease.score0To100}/100)` : 'Low disease pressure',
+      recommendation: highRisk.length > 1
+        ? highRisk.map(p => p.advisory).join(' ')
+        : topDisease?.advisory ?? 'Maintain routine scouting cadence.',
+      citation: 'engine:disease-models',
+    })
+  }
 
-  // 5. FAO-56 Soil water balance
-  const waterCrop = crop === 'potato' ? 'potato' : crop === 'maize' ? 'maize' : 'winter_wheat'
-  const water = computeSoilWaterBalance({
-    crop: waterCrop,
-    bbchStage: input.bbchStage ?? 61,
-    tMinC: Math.max(2, tempC - 8),
-    tMaxC: tempC + 4,
-    effectiveRainfallMm7d: 8,
-    soilAvailableWaterCapacityMm: 120,
-    currentSoilWaterPercentNfk: 58,
-  })
-  items.push({
-    category: 'irrigation',
-    severity: water.recommendedIrrigationMm > 0 ? 'advisory' : 'ok',
-    headline: `FAO-56 ET0 ${water.et0MmPerDay} mm/d, projected nFK ${water.projectedNfkPercent}%`,
-    recommendation: water.advisory,
-    citation: 'engine:evapotranspiration (FAO-56 Hargreaves)',
-  })
+  // 5. FAO-56 Soil water balance, only from a measured soil water state.
+  const waterCrop = crop ? WATER_MODEL_CROP[crop] : undefined
+  const tMin = reading(input.tMinC)
+  const tMax = reading(input.tMaxC)
+  const rain7 = reading(input.effectiveRainfallMm7d)
+  const awc = reading(input.soilAvailableWaterCapacityMm)
+  const nfk = reading(input.currentSoilWaterPercentNfk)
+  if (waterCrop && bbch !== null && tMin !== null && tMax !== null && rain7 !== null && awc !== null && nfk !== null) {
+    const water = computeSoilWaterBalance({
+      crop: waterCrop,
+      bbchStage: bbch,
+      tMinC: tMin,
+      tMaxC: tMax,
+      effectiveRainfallMm7d: rain7,
+      soilAvailableWaterCapacityMm: awc,
+      currentSoilWaterPercentNfk: nfk,
+    })
+    items.push({
+      category: 'irrigation',
+      severity: water.recommendedIrrigationMm > 0 ? 'advisory' : 'ok',
+      headline: `FAO-56 ET0 ${water.et0MmPerDay} mm/d, projected nFK ${water.projectedNfkPercent}%`,
+      recommendation: water.advisory,
+      citation: 'engine:evapotranspiration (FAO-56 Hargreaves)',
+    })
+  }
+  else {
+    items.push(notAssessed('irrigation', 'Soil water not assessed',
+      'Supply the crop (wheat, maize or potato), growth stage, the week\'s minimum and maximum temperatures and rain, and the soil\'s water capacity and current nFK.',
+      'engine:evapotranspiration (FAO-56 Hargreaves)'))
+  }
 
   // 6. Optional Slurry / Storage hazard check
   if (input.slurryH2sPpm !== undefined) {

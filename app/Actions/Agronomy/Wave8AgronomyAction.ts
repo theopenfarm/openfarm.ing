@@ -147,22 +147,48 @@ export const GroundedBriefingAction = new Action({
     const body = getBody(request)
     const farmName = String(scoped.farmName ?? body.farmName ?? 'Open Farming Holding')
 
+    // The briefing covers the field asked about, and only one on this holding.
+    let fieldId: number | undefined
+    if (body.fieldId !== undefined && body.fieldId !== null && String(body.fieldId).trim() !== '') {
+      const requested = holdingId(body.fieldId)
+      const field = requested
+        ? await db.selectFrom('fields').select('id').where('id', '=', requested).where('farm_id', '=', scoped.farmId).where('deleted_at', 'is', null).executeTakeFirst()
+        : undefined
+      if (!field)
+        return Response.json({ ok: false, error: 'No such field on this holding.' }, { status: 404, headers: scoped.headers })
+      fieldId = requested!
+    }
+    // Readings are passed on as sent, or not at all; a missing one is never filled in.
+    const measured = (key: string): number | undefined => {
+      const value = body[key]
+      if (value === undefined || value === null || String(value).trim() === '')
+        return undefined
+      return parseStrictFiniteNumber(value) ?? Number.NaN
+    }
+
     const data = buildGroundedFarmBriefing({
       farmId: scoped.farmId,
       farmName,
-      fieldId: Number(body.fieldId ?? 1),
+      fieldId,
       question: body.question ? String(body.question) : undefined,
-      ambientTempC: body.ambientTempC !== undefined ? Number(body.ambientTempC) : undefined,
-      relativeHumidityPct: body.relativeHumidityPct !== undefined ? Number(body.relativeHumidityPct) : undefined,
-      gustSpeedMs: body.gustSpeedMs,
-      rainMmH: body.rainMmH,
-      visibilityM: body.visibilityM,
-      dewPointC: body.dewPointC,
-      inversionPresent: body.inversionPresent,
-      windSpeedMs: body.windSpeedMs !== undefined ? Number(body.windSpeedMs) : undefined,
+      ambientTempC: measured('ambientTempC'),
+      relativeHumidityPct: measured('relativeHumidityPct'),
+      gustSpeedMs: measured('gustSpeedMs'),
+      rainMmH: measured('rainMmH'),
+      visibilityM: measured('visibilityM'),
+      dewPointC: measured('dewPointC'),
+      inversionPresent: typeof body.inversionPresent === 'boolean' ? body.inversionPresent : undefined,
+      windSpeedMs: measured('windSpeedMs'),
       crop: body.crop,
-      bbchStage: body.bbchStage !== undefined ? Number(body.bbchStage) : undefined,
-      slurryH2sPpm: body.slurryH2sPpm !== undefined ? Number(body.slurryH2sPpm) : undefined,
+      bbchStage: measured('bbchStage'),
+      rainfall48hMm: measured('rainfall48hMm'),
+      leafWetnessHours48h: measured('leafWetnessHours48h'),
+      tMinC: measured('tMinC'),
+      tMaxC: measured('tMaxC'),
+      effectiveRainfallMm7d: measured('effectiveRainfallMm7d'),
+      soilAvailableWaterCapacityMm: measured('soilAvailableWaterCapacityMm'),
+      currentSoilWaterPercentNfk: measured('currentSoilWaterPercentNfk'),
+      slurryH2sPpm: measured('slurryH2sPpm'),
     })
     return Response.json({ ok: true, data }, { headers: scoped.headers })
   },

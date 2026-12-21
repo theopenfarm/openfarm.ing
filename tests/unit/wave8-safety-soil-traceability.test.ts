@@ -261,6 +261,24 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
     expect(briefing.overallStatus).toBe('safety_blocks_active')
     expect(briefing.sanitizedQuestion).toContain('[filtered]')
     expect(briefing.items.every(i => i.citation.startsWith('engine:'))).toBe(true)
+
+    // The briefing leads with the pathogen most at risk: here head blight, not the leaf blotch listed first.
+    const flowering = buildGroundedFarmBriefing({
+      farmId: 802, farmName: 'Hofgut Lindenbach', fieldId: 14, crop: 'winter_wheat', bbchStage: 65,
+      ambientTempC: 25, relativeHumidityPct: 75, rainfall48hMm: 4, leafWetnessHours48h: 10,
+    })
+    const disease = flowering.items.find(i => i.category === 'disease_risk')!
+    expect(disease.headline).toStartWith('Fusarium graminearum')
+    expect(disease.severity).toBe('advisory')
+
+    // No model for maize, no field chosen, no weather: each says so instead of reporting on typical values.
+    const bare = buildGroundedFarmBriefing({ farmId: 802, farmName: 'Hofgut Lindenbach', crop: 'maize' })
+    expect(bare.items.find(i => i.category === 'disease_risk')!.headline).toBe('No disease model for maize')
+    expect(bare.items.find(i => i.category === 'legal_lockout')!.headline).toContain('No field selected')
+    expect(bare.items.find(i => i.category === 'livestock_welfare')!.headline).toContain('not assessed')
+    expect(bare.items.find(i => i.category === 'irrigation')!.headline).toBe('Soil water not assessed')
+    expect(JSON.stringify(bare)).not.toContain('Field 1')
+    expect(bare.overallStatus).not.toBe('all_clear')
   })
 
   it('enrolls edge devices via Ed25519 CSR, evaluates ADR UN3481 & Maschinenring CSV, and verifies audit + CSP telemetry', () => {
