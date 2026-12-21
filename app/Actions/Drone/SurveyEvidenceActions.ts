@@ -99,6 +99,8 @@ export const SurveyEvidenceListAction = new Action({
         .where('farm_id', '=', farmId)
         .where('field_id', '=', fieldId)
         .where('field_revision', '=', revision)
+        // A receipt whose files are still being stored is not a receipt yet.
+        .where('files_committed_at', 'is not', null)
 
       if (beforeId !== null)
         query = query.where('id', '<', beforeId)
@@ -126,7 +128,8 @@ export const SurveyEvidenceListAction = new Action({
 
 async function ownedReceipt(session: Session, id: number) {
   const row = await db.selectFrom('survey_evidence')
-    .selectAll().where('principal_id', '=', session.principal).where('id', '=', id).executeTakeFirst()
+    .selectAll().where('principal_id', '=', session.principal).where('id', '=', id)
+    .where('files_committed_at', 'is not', null).executeTakeFirst()
   const farmId = holdingId(row?.farm_id), fieldId = holdingId(row?.field_id)
   return row && farmId && fieldId && typeof row.field_revision === 'string' && await currentRevision(session, farmId, fieldId) === row.field_revision
     ? { row, farmId, fieldId, revision: row.field_revision }

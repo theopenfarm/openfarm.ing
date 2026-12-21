@@ -22,5 +22,8 @@ export default defineModel({
     verifier_sha256: { required: true, validation: { rule: schema.string().max(64) } },
     status: { required: true, validation: { rule: schema.enum(['completed', 'incomplete', 'aborted', 'blocked']) } },
     verification_json: { required: true, type: 'text', hidden: true, validation: { rule: schema.string() } },
+    // Set once every source file is stored. Until then the receipt is still
+    // being imported and nothing reads it; an import that fails removes it.
+    files_committed_at: { validation: { rule: schema.string() } },
   },
 })

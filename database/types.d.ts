@@ -864,10 +864,11 @@ declare module '@stacksjs/database' {
       farm_id: number
       field_id: number
       feature_slug: string
-      status: "active" | "paused" | "requested"
+      status: "active" | "paused" | "requested" | "disabled"
       cadence_days: number
       notes: string
       last_scheduled_at: string
+      approved_at: string
     }
     farms: {
       // columns
@@ -1311,6 +1312,17 @@ declare module '@stacksjs/database' {
       orthomosaic_bounds: string
       orthomosaic_resolution_cm: number
       cancellation_reason: string
+    }
+    newsletter_consents: {
+      // columns
+      id: number
+      created_at: string
+      updated_at: string | null
+      email: string
+      source: string
+      locale: "en" | "de" | "nl"
+      requested_at: string
+      confirmed_at: string
     }
     notification_deliveries: {
       // columns
@@ -2161,6 +2173,7 @@ declare module '@stacksjs/database' {
       verifier_sha256: string
       status: "completed" | "incomplete" | "aborted" | "blocked"
       verification_json: string
+      files_committed_at: string
     }
     survey_evidence_files: {
       // columns
@@ -2343,6 +2356,7 @@ declare module '@stacksjs/database' {
       // columns
       user_id: number
       role_id: number
+      scope_key: string
       created_at: string | null
     }
     users: {

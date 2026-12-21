@@ -2320,6 +2320,14 @@
             "isUnique": false,
             "isNullable": true,
             "hasDefault": false
+          },
+          {
+            "name": "files_committed_at",
+            "type": "string",
+            "isPrimaryKey": false,
+            "isUnique": false,
+            "isNullable": true,
+            "hasDefault": false
           }
         ],
         "indexes": [
@@ -4271,7 +4279,7 @@
       }
     ]
   },
-  "hash": "09d0b34b72d833cc7b4771050f6d427557fbc6c69020cd4651567d6ae11e8e1b",
+  "hash": "88d403355fcf67f57daeb25acfab7d72955d3dae60130981562bbdad5262b09c",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-20T22:07:47.626Z"
+  "updatedAt": "2026-12-21T02:28:36.090Z"
 }

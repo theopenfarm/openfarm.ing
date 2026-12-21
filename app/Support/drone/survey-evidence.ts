@@ -7,9 +7,10 @@ import { isAbsolute, join } from 'node:path'
 import { runBoundedProcess } from '@stacksjs/cli/process'
 import { sqliteWriteOptions } from '@stacksjs/database'
 import { log } from '@stacksjs/logging'
-import { transaction } from '@stacksjs/orm'
+
 import { parseJsonText } from '@stacksjs/router'
 import { holdingId } from '../farmer-ownership'
+import { inTransaction } from '../transaction'
 import { planningFieldRevision } from './planning-fields'
 import { acquireVerifiedExecutable, resolvePlanningWorker } from './planning-worker'
 
@@ -153,7 +154,26 @@ function verifyEnvelope(stdout: string, exit: number | null, scope: EvidenceScop
   return { status: status as typeof statuses[number], reason: String(record.outcome.reason), captures: Number(record.outcome.captures), fieldAreaM2: Number(record.layer.fieldAreaM2), observedAreaM2: Number(record.layer.observedAreaM2) }
 }
 
-/** Published metadata and every source file commit together under the same live field revision. */
+/** How long a receipt may sit unfinished before another import may take it over. */
+const STALE_IMPORT_MS = 15 * 60_000
+
+/** Removes a receipt whose import did not finish, and the files it stored so far. */
+async function discardEvidence(evidenceId: number): Promise<void> {
+  try {
+    await inTransaction(async (tx) => {
+      await tx.deleteFrom('survey_evidence_files').where('evidence_id', '=', evidenceId).execute()
+      await tx.deleteFrom('survey_evidence').where('id', '=', evidenceId).where('files_committed_at', 'is', null).execute()
+    }, sqliteWriteOptions())
+  }
+  catch (error) {
+    log.error(`[survey-evidence] could not remove unfinished receipt ${evidenceId}: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/**
+ * Published metadata and every source file under the same live field
+ * revision. The receipt only becomes visible once its last file is stored.
+ */
 export async function importSurveyEvidence(principal: number, directory: string, attemptSha256: string, outerSignal?: AbortSignal) {
   if (!holdingId(principal) || !isAbsolute(directory) || !digest(attemptSha256))
     return refused('invalid-arguments')
@@ -187,45 +207,81 @@ export async function importSurveyEvidence(principal: number, directory: string,
     const count = files.filter(file => file.path.startsWith('dataset/') && file.path !== 'dataset/manifest.json').length
     const summary = verifyEnvelope(result.stdout, result.exitCode, scope, attempt, request, count)
 
-    return await transaction(async (tx) => {
+    // The receipt is claimed in one short write, each file is stored in a
+    // write of its own, and a last short write marks the receipt complete.
+    // Holding one write transaction across every file stalled every other
+    // writer of the shared database for as long as up to 161 MB took to copy.
+    const fieldRevision = surveyEvidenceDigest(revision)
+    const claim = await inTransaction(async (tx) => {
       if (await planningFieldRevision(principal, scope.farmId, scope.fieldId, tx) !== revision)
         return refused('field-revision-changed')
       const existing = await tx.selectFrom('survey_evidence')
-        .select(['id', 'field_revision', 'source_sha256', 'verifier_sha256', 'status'])
+        .select(['id', 'field_revision', 'source_sha256', 'verifier_sha256', 'status', 'files_committed_at', 'created_at'])
         .where('principal_id', '=', principal).where('farm_id', '=', scope.farmId).where('field_id', '=', scope.fieldId)
         .where('attempt_sha256', '=', attemptSha256).executeTakeFirst()
-      const fieldRevision = surveyEvidenceDigest(revision)
-      if (existing) {
+      if (existing?.files_committed_at) {
         if (existing.field_revision !== fieldRevision
           || existing.source_sha256 !== request.sha256
           || existing.verifier_sha256 !== worker.sha256
           || existing.status !== summary.status)
           return refused('existing-evidence-digest-mismatch')
-        return { id: Number(existing.id), imported: false, status: summary.status }
+        return { id: Number(existing.id), imported: false as const }
+      }
+      if (existing) {
+        // Another import of this attempt is still storing its files, unless
+        // it stopped long ago without cleaning up.
+        if (Date.now() - Date.parse(String(existing.created_at).replace(' ', 'T')) < STALE_IMPORT_MS)
+          return refused('import-in-progress')
+        await tx.deleteFrom('survey_evidence_files').where('evidence_id', '=', Number(existing.id)).execute()
+        await tx.deleteFrom('survey_evidence').where('id', '=', Number(existing.id)).execute()
       }
       const row = await tx.insertInto('survey_evidence').values({
         principal_id: principal, farm_id: scope.farmId, field_id: scope.fieldId, field_revision: fieldRevision,
         attempt_sha256: attemptSha256, source_sha256: request.sha256, verifier_sha256: worker.sha256, status: summary.status,
         verification_json: JSON.stringify({ ...summary, datasetFiles: count, synthetic: true, physicalFlightEnabled: false }),
       }).returning('id').executeTakeFirstOrThrow()
-      const evidenceId = Number(row.id)
-      // Stream one file at a time from the private staged workspace instead of
-      // holding all 161 MB + base64 expansions simultaneously in heap.
+      return { id: Number(row.id), imported: true as const }
+    }, sqliteWriteOptions())
+    if (!claim.imported)
+      return { id: claim.id, imported: false, status: summary.status }
+
+    const evidenceId = claim.id
+    try {
+      // One file in memory at a time, straight from the private workspace.
       for (const file of files) {
         outerSignal?.throwIfAborted()
         const stagedBytes = await readFile(join(source, file.path))
         if (stagedBytes.length !== file.byteLength || surveyEvidenceDigest(stagedBytes) !== file.sha256)
-          return refused(`staged-file-tampered:${file.path}`)
-        await tx.insertInto('survey_evidence_files').values({
-          evidence_id: evidenceId,
-          relative_path: file.path,
-          sha256: file.sha256,
-          byte_length: file.byteLength,
-          content_base64: stagedBytes.toString('base64'),
-        }).execute()
+          refused(`staged-file-tampered:${file.path}`)
+        await inTransaction(async (tx) => {
+          await tx.insertInto('survey_evidence_files').values({
+            evidence_id: evidenceId,
+            relative_path: file.path,
+            sha256: file.sha256,
+            byte_length: file.byteLength,
+            content_base64: stagedBytes.toString('base64'),
+          }).execute()
+        }, sqliteWriteOptions())
       }
-      return { id: evidenceId, imported: true, status: summary.status }
-    }, { ...sqliteWriteOptions(), isolation: 'serializable' })
+      const committed = await inTransaction(async (tx) => {
+        if (await planningFieldRevision(principal, scope.farmId, scope.fieldId, tx) !== revision)
+          return false
+        const stored = await tx.selectFrom('survey_evidence_files').select(['id'])
+          .where('evidence_id', '=', evidenceId).execute()
+        if (stored.length !== files.length)
+          return false
+        await tx.updateTable('survey_evidence').set({ files_committed_at: new Date().toISOString() })
+          .where('id', '=', evidenceId).where('files_committed_at', 'is', null).execute()
+        return true
+      }, sqliteWriteOptions())
+      if (!committed)
+        refused('field-revision-changed')
+    }
+    catch (error) {
+      await discardEvidence(evidenceId)
+      throw error
+    }
+    return { id: evidenceId, imported: true, status: summary.status }
   }
   finally {
     workerLease?.release()
