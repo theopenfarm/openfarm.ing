@@ -1,5 +1,6 @@
+import type { OpsKvRowImage } from '../sqlite-kv'
 import { closeHoldingStreamsForApiKey } from '../realtime/stream-hub'
-import { opsKvDeleteKeys, opsKvReplaceValue, opsKvRows, opsKvTransaction } from '../sqlite-kv'
+import { opsKvDeleteKeys, opsKvReplaceValue, opsKvRestoreRows, opsKvRows, opsKvTransaction } from '../sqlite-kv'
 
 /**
  * What account erasure does to each namespace of the operational KV store.
@@ -12,7 +13,8 @@ import { opsKvDeleteKeys, opsKvReplaceValue, opsKvRows, opsKvTransaction } from 
  * - `retain`: statutory records. They stay, keyed by a holding id that no
  *   account owns any more, until the retention sweep purges them; the
  *   person's own address is replaced inside them.
- * - `rewrite`: a shared row with a per-holding entry inside; only that entry goes.
+ * - `rewrite`: a shared row with a per-holding entry inside; only that entry
+ *   goes. The person's own row of `team:email_index` goes whole.
  * - `user`: keyed by the account, not the holding.
  * - `transient`: short-lived replay and rate state that cannot be traced to a
  *   holding (a hashed or token-derived key) and expires within minutes or,
@@ -50,6 +52,8 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'webhooks:receipts': byId,
   'webhooks:routing': byId,
   'api_keys:farm': byId,
+  // A grant the person holds on someone else's holding ends with the account:
+  // it is revoked and no longer names them (see eraseHoldingKv).
   'team:grants': byId,
   'holding_sse_ring': byId,
   'holding_sse_seq': byId,
@@ -114,6 +118,13 @@ export interface HoldingKvErasure {
   rewritten: Record<string, number>
   /** Statutory rows kept, per namespace. */
   retained: Record<string, number>
+  /** Grants on other farmers' holdings that ended with the account. */
+  grantsEnded: number
+  /**
+   * Every row as it was before erasure touched it, so `restoreHoldingKv` can
+   * put the store back when the database step then fails.
+   */
+  before: { deleted: OpsKvRowImage[], rewritten: OpsKvRowImage[] }
 }
 
 function keyMatches(key: string, shapes: readonly HoldingKvKeyShape[], farm: string): boolean {
@@ -185,10 +196,47 @@ function scrubAddress(value: unknown, address: string): { value: unknown, change
 export function eraseHoldingKv(farmIds: readonly number[], userId: number, email: string): HoldingKvErasure {
   const farms = new Set(farmIds.map(String))
   const address = email.trim().toLowerCase()
-  const result: HoldingKvErasure = { deleted: {}, rewritten: {}, retained: {} }
+  const result: HoldingKvErasure = { deleted: {}, rewritten: {}, retained: {}, grantsEnded: 0, before: { deleted: [], rewritten: [] } }
   const count = (bucket: Record<string, number>, namespace: string, n: number) => {
     if (n > 0)
       bucket[namespace] = (bucket[namespace] ?? 0) + n
+  }
+  type Row = ReturnType<typeof opsKvRows>[number]
+  const image = (namespace: string, row: Row): OpsKvRowImage => ({ namespace, key: row.key, valueJson: row.valueJson, expiresAtMs: row.expiresAtMs })
+  // Every write goes through these two, so each touched row's before-image is kept.
+  const remove = (namespace: string, doomed: readonly Row[]): number => {
+    result.before.deleted.push(...doomed.map(row => image(namespace, row)))
+    return opsKvDeleteKeys(namespace, doomed.map(row => row.key))
+  }
+  const replace = (namespace: string, row: Row, value: unknown): boolean => {
+    result.before.rewritten.push(image(namespace, row))
+    return opsKvReplaceValue(namespace, row.key, value)
+  }
+
+  /**
+   * Grants other farmers gave this address. The account they were for is
+   * gone, and a live grant would attach to whoever registers the address
+   * next, so each is revoked and no longer names the person. The holding's
+   * owner still sees that a grant existed and when it ended.
+   */
+  const endGrantsToAddress = (rows: readonly Row[]): void => {
+    const nowIso = new Date().toISOString()
+    for (const row of rows) {
+      const grants = parse(row.valueJson)
+      if (!Array.isArray(grants) || !grants.some(grant => typeof grant?.email === 'string' && grant.email.trim().toLowerCase() === address))
+        continue
+      let ended = 0
+      const next = grants.map((grant) => {
+        if (typeof grant?.email !== 'string' || grant.email.trim().toLowerCase() !== address)
+          return grant
+        ended++
+        return { ...grant, email: '[erased]', displayName: '[erased]', revokedAt: grant.revokedAt ?? nowIso }
+      })
+      if (replace('team:grants', row, next)) {
+        count(result.rewritten, 'team:grants', 1)
+        result.grantsEnded += ended
+      }
+    }
   }
 
   const streamKeys: Array<{ keyId: string, farmId: number }> = []
@@ -220,28 +268,34 @@ export function eraseHoldingKv(farmIds: readonly number[], userId: number, email
           return (namespace === 'edge_enroll_dev' || namespace === 'holding_canary_tokens')
             && !row.key.startsWith('farm:') && farms.has(String(farmOf(parse(row.valueJson))))
         })
-        count(result.deleted, namespace, opsKvDeleteKeys(namespace, doomed.map(row => row.key)))
+        count(result.deleted, namespace, remove(namespace, doomed))
+        if (namespace === 'team:grants' && address)
+          endGrantsToAddress(rows.filter(row => !doomed.includes(row)))
       }
       else if (policy.kind === 'value') {
         const doomed = namespace === 'api_key_quota_hits'
           ? rows.filter(row => keyIds.has(row.key))
           : rows.filter(row => farms.has(String(farmOf(parse(row.valueJson)))))
-        count(result.deleted, namespace, opsKvDeleteKeys(namespace, doomed.map(row => row.key)))
+        count(result.deleted, namespace, remove(namespace, doomed))
       }
       else if (policy.kind === 'user') {
         const doomed = rows.filter(row => row.key.startsWith(`${userId}:`))
-        count(result.deleted, namespace, opsKvDeleteKeys(namespace, doomed.map(row => row.key)))
+        count(result.deleted, namespace, remove(namespace, doomed))
       }
       else if (policy.kind === 'rewrite') {
         for (const row of rows) {
           const value = parse(row.valueJson)
-          if (namespace === 'team:email_index' && Array.isArray(value)) {
+          if (namespace === 'team:email_index' && address && row.key === address) {
+            // The person's own index row: which holdings granted them access.
+            count(result.deleted, namespace, remove(namespace, [row]))
+          }
+          else if (namespace === 'team:email_index' && Array.isArray(value)) {
             const kept = value.filter(id => !farms.has(String(id)))
             if (kept.length === value.length)
               continue
             if (kept.length === 0)
-              count(result.deleted, namespace, opsKvDeleteKeys(namespace, [row.key]))
-            else if (opsKvReplaceValue(namespace, row.key, kept))
+              count(result.deleted, namespace, remove(namespace, [row]))
+            else if (replace(namespace, row, kept))
               count(result.rewritten, namespace, 1)
           }
           else if (namespace === 'holding_feature_killswitch' && value && typeof value === 'object') {
@@ -249,7 +303,7 @@ export function eraseHoldingKv(farmIds: readonly number[], userId: number, email
             if (!overrides || ![...farms].some(farm => Object.hasOwn(overrides, farm)))
               continue
             const next = Object.fromEntries(Object.entries(overrides).filter(([farm]) => !farms.has(farm)))
-            if (opsKvReplaceValue(namespace, row.key, { ...value, holdingOverrides: next }))
+            if (replace(namespace, row, { ...value, holdingOverrides: next }))
               count(result.rewritten, namespace, 1)
           }
         }
@@ -263,7 +317,7 @@ export function eraseHoldingKv(farmIds: readonly number[], userId: number, email
           if (!address)
             continue
           const scrubbed = scrubAddress(parse(row.valueJson), address)
-          if (scrubbed.changed && opsKvReplaceValue(namespace, row.key, scrubbed.value))
+          if (scrubbed.changed && replace(namespace, row, scrubbed.value))
             count(result.rewritten, namespace, 1)
         }
       }
@@ -275,4 +329,15 @@ export function eraseHoldingKv(farmIds: readonly number[], userId: number, email
     closeHoldingStreamsForApiKey(keyId, farmId)
 
   return result
+}
+
+/**
+ * Undo `eraseHoldingKv`: the database step that follows it failed, so the
+ * account still exists and must keep its keys, grants and records. One
+ * transaction; a row written again since the erasure is left as it is now.
+ */
+export function restoreHoldingKv(erasure: HoldingKvErasure): number {
+  // Deleted rows first, then edits newest first, so a row edited and then
+  // deleted, or edited twice, ends with the value it had before erasure.
+  return opsKvTransaction(() => opsKvRestoreRows(erasure.before.deleted, true) + opsKvRestoreRows([...erasure.before.rewritten].reverse(), false))
 }

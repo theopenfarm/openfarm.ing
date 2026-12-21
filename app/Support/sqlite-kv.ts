@@ -359,6 +359,36 @@ export function opsKvDeleteKeys(namespace: string, keys: readonly string[]): num
   return deleted
 }
 
+/** A row as it was, for putting it back. */
+export interface OpsKvRowImage {
+  namespace: string
+  key: string
+  valueJson: string
+  expiresAtMs: number | null
+}
+
+/**
+ * Put rows back as they were: a deleted row is inserted again unless the key
+ * has been written since, and an edited row gets its old value back.
+ */
+export function opsKvRestoreRows(images: readonly OpsKvRowImage[], deleted: boolean, nowMs = Date.now()): number {
+  const db = getDb()
+  if (!db)
+    throw new Error('Operational SQLite store unavailable for restore')
+  const updatedAt = new Date(nowMs).toISOString()
+  const statement = deleted
+    ? db.query('INSERT OR IGNORE INTO operational_kv_store (namespace, item_key, value_json, expires_at_ms, updated_at) VALUES (?, ?, ?, ?, ?)')
+    : db.query('UPDATE operational_kv_store SET value_json = ?, expires_at_ms = ?, updated_at = ? WHERE namespace = ? AND item_key = ?')
+  let restored = 0
+  for (const image of images) {
+    const res = (deleted
+      ? statement.run(image.namespace, image.key, image.valueJson, image.expiresAtMs, updatedAt)
+      : statement.run(image.valueJson, image.expiresAtMs, updatedAt, image.namespace, image.key)) as { changes?: number }
+    restored += Number(res?.changes ?? 0)
+  }
+  return restored
+}
+
 /** Overwrite a row's value and keep its expiry, for erasure that edits a shared row. */
 export function opsKvReplaceValue(namespace: string, key: string, value: unknown, nowMs = Date.now()): boolean {
   const db = getDb()

@@ -6,7 +6,7 @@ import { eraseSubject } from '@stacksjs/orm'
 import { closeHoldingStreamsForUser } from '../realtime/stream-hub'
 import { canonicalJson, incidentPurgeReceipt, sha256Hex } from '../security/privacy'
 import { requireOperationalStore } from '../sqlite-kv'
-import { eraseHoldingKv } from './holding-kv'
+import { eraseHoldingKv, restoreHoldingKv } from './holding-kv'
 import { planAccountErasure, summarizeKept } from './plan'
 
 /**
@@ -15,9 +15,14 @@ import { planAccountErasure, summarizeKept } from './plan'
  * Order matters, and each step is safe to repeat:
  *
  * 1. Operational records of the account's own holdings (API keys, webhooks,
- *    team grants, audit feed, device enrolments...), in one transaction on
- *    the operational store. A failure here leaves the account intact, and a
- *    retry starts over.
+ *    team grants, audit feed, device enrolments...), and the grants other
+ *    farmers gave the person, in one transaction on the operational store.
+ *    A failure here leaves the account intact, and a retry starts over. The
+ *    store shares the database file but not the connection, so this cannot
+ *    run inside step 2's transaction (it would wait on that write lock):
+ *    the rows it touched are kept as they were, and put back if step 2
+ *    fails, so a failed deletion never leaves a live account without its
+ *    keys and grants.
  * 2. One database transaction for the rest: sign-in is disabled and every
  *    credential revoked, the holdings' rows are deleted or, where a law keeps
  *    a record, detached from the person, the visit requests made with the
@@ -293,13 +298,21 @@ export async function eraseAccount(subject: ErasureSubject, options: { now?: Dat
     }, sqliteWriteOptions())
   }
   catch (err) {
-    throw new AccountErasureError(err instanceof Error ? err.message : String(err), 'database')
+    const message = err instanceof Error ? err.message : String(err)
+    try {
+      restoreHoldingKv(kv)
+    }
+    catch (restoreErr) {
+      throw new AccountErasureError(`${message}; restoring the operational records also failed: ${restoreErr instanceof Error ? restoreErr.message : String(restoreErr)}`, 'database')
+    }
+    throw new AccountErasureError(message, 'database')
   }
 
   closeHoldingStreamsForUser(userId)
 
   for (const [namespace, n] of Object.entries(kv.deleted))
     add(erased, `operational:${namespace}`, n)
+  add(erased, 'team_grants_ended', kv.grantsEnded)
   const body: Omit<AccountErasureReceipt, 'receiptSha256'> = {
     version: 1,
     regulation: 'GDPR Art. 17',

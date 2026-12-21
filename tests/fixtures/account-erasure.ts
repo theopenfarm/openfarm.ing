@@ -134,7 +134,8 @@ for (const [farm, owner] of [[aClean.farm, a.id], [aKept.farm, a.id], [bHolding.
   recordHoldingAudit(farm, { actor: owner === a.id ? a.email : b.email, action: 'farm.profile_updated', target: `farm:${farm}`, outcome: 'allow' })
 }
 assert(grantFarmTeamAccess({ farmId: aClean.farm, email: 'helper@example.test', displayName: 'Helper', role: 'agronomist', invitedByUserId: a.id }).ok)
-// B lets A co-manage B's holding. That grant is B's, and A's deletion must leave it.
+// B lets A co-manage B's holding. The grant ends with A's account, and the
+// rest of B's records are untouched.
 assert(grantFarmTeamAccess({ farmId: bHolding.farm, email: a.email, displayName: 'Farmer a', role: 'co_manager', invitedByUserId: b.id }).ok)
 opsKvSet('holding_ai_act_ledger', String(aKept.farm), [{ id: 'ai-1', humanReviewer: a.email, status: 'approved' }], null)
 
@@ -158,9 +159,9 @@ async function snapshot(farmId: number): Promise<string> {
 }
 
 /** Every operational row that names a holding by id. */
-function kvSnapshot(farmId: number): string {
+function kvSnapshot(farmId: number, namespaces = ['api_keys:farm', 'webhooks:subs', 'holding_audit_feed', 'team:grants', 'holding_ai_act_ledger']): string {
   const rows: string[] = []
-  for (const namespace of ['api_keys:farm', 'webhooks:subs', 'holding_audit_feed', 'team:grants', 'holding_ai_act_ledger'])
+  for (const namespace of namespaces)
     rows.push(...opsKvRows(namespace).filter(row => row.key === String(farmId)).map(row => `${namespace}|${row.key}|${row.valueJson}`))
   return rows.join('\n')
 }
@@ -215,7 +216,7 @@ const cPage = await render('account', '/account', { [authCookieName()]: c.token,
 assert(cPage.includes('name="code"') && !cPage.includes('name="password"'), 'with two-factor sign-in it asks for the code')
 
 // Refusals change nothing.
-const before = { a1: await snapshot(aClean.farm), a2: await snapshot(aKept.farm), b: await snapshot(bHolding.farm), kvA1: kvSnapshot(aClean.farm), kvB: kvSnapshot(bHolding.farm), userA: JSON.stringify(await userRow(a.id)) }
+const before = { a1: await snapshot(aClean.farm), a2: await snapshot(aKept.farm), b: await snapshot(bHolding.farm), kvA1: kvSnapshot(aClean.farm), kvA2: kvSnapshot(aKept.farm), kvB: kvSnapshot(bHolding.farm), userA: JSON.stringify(await userRow(a.id)) }
 async function unchanged(why: string): Promise<void> {
   assert.equal(await snapshot(aClean.farm), before.a1, `${why}: A's first holding unchanged`)
   assert.equal(await snapshot(aKept.farm), before.a2, `${why}: A's second holding unchanged`)
@@ -245,6 +246,21 @@ const cWrongCode = await deleteRequest({ farmer: c, body: { confirm: 'delete', c
 assert.equal(cWrongCode.status, 401, 'two-factor account: a wrong code is refused')
 assert.equal(JSON.stringify(await userRow(c.id)), cBefore, 'two-factor account: refused attempts change nothing')
 
+// The operational step runs first, on its own connection. When the database
+// step then fails, the account is left whole: its keys, grants and records
+// are put back, and so is the grant B gave A.
+const aIndexBefore = opsKvRows('team:email_index').find(row => row.key === a.email)?.valueJson
+assert(aIndexBefore?.includes(String(bHolding.farm)), 'A\'s grant index names B\'s holding')
+await db.unsafe(`CREATE TRIGGER refuse_farm_delete BEFORE DELETE ON farms BEGIN SELECT RAISE(ABORT, 'refused by fixture'); END`).execute()
+const failed = await deleteRequest({ farmer: a, body: { confirm: 'delete', password: PASSWORD } })
+await db.unsafe(`DROP TRIGGER refuse_farm_delete`).execute()
+assert.equal(failed.status, 503, 'a failed database step is reported as a failure')
+await unchanged('a failed database step')
+assert.equal(kvSnapshot(aKept.farm), before.kvA2, 'a failed database step: the kept holding\'s operational records are back')
+assert.equal(kvSnapshot(bHolding.farm), before.kvB, 'a failed database step: B\'s grant to A is back as it was')
+assert.equal(opsKvRows('team:email_index').find(row => row.key === a.email)?.valueJson, aIndexBefore, 'and so is A\'s grant index')
+assert(await userFromNativeRequest({ headers: new Headers({ cookie: `${authCookieName()}=${a.token}` }) }), 'A is still signed in')
+
 // A deletes the account. The holding id in the body is ignored: deletion
 // reaches only what A owns outright.
 const deleted = await deleteRequest({ farmer: a, body: { confirm: 'delete', password: PASSWORD, farm_id: bHolding.farm } })
@@ -252,10 +268,21 @@ assert.equal(deleted.status, 200, `A's deletion went through: ${await deleted.cl
 assert(deleted.headers.getSetCookie().some(cookie => cookie.startsWith(`${authCookieName()}=`)), 'the sign-in cookie is cleared')
 const { data: receipt } = await deleted.json() as { data: Record<string, any> }
 
-// Tenancy: B's holding, B's operational records and B's grant to A are untouched.
+// Tenancy: B's holding and B's operational records are untouched, but for the
+// grant B gave A, which ends with A's account.
+const kvOtherThanGrants = ['api_keys:farm', 'webhooks:subs', 'holding_audit_feed', 'holding_ai_act_ledger']
 assert.equal(await snapshot(bHolding.farm), before.b, 'B\'s holding is exactly as it was')
-assert.equal(kvSnapshot(bHolding.farm), before.kvB, 'B\'s keys, webhooks, audit feed and team grants are exactly as they were')
-assert(opsKvRows('team:grants').find(row => row.key === String(bHolding.farm))?.valueJson.includes(a.email), 'the grant B gave A is B\'s to withdraw')
+assert.equal(kvSnapshot(bHolding.farm, kvOtherThanGrants), before.kvB.split('\n').filter(line => !line.startsWith('team:grants|')).join('\n'), 'B\'s keys, webhooks and audit feed are exactly as they were')
+const bGrantsBefore = JSON.parse(before.kvB.split('\n').find(line => line.startsWith('team:grants|'))!.split('|').slice(2).join('|')) as Array<Record<string, unknown>>
+const bGrants = JSON.parse(opsKvRows('team:grants').find(row => row.key === String(bHolding.farm))!.valueJson) as Array<Record<string, unknown>>
+assert.equal(bGrants.length, bGrantsBefore.length, 'B\'s team list keeps the grant, so B sees it ended')
+const ended = bGrants.find(grant => grant.id === bGrantsBefore.find(g => g.email === a.email)!.id)!
+assert.equal(ended.email, '[erased]', 'the ended grant no longer names A\'s address')
+assert.equal(ended.displayName, '[erased]', 'or A\'s name')
+assert(ended.revokedAt, 'and is revoked, so the address cannot pick it up again')
+assert(!opsKvRows('team:grants').some(row => row.valueJson.includes(a.email)), 'no grant anywhere names A\'s address')
+assert(!opsKvRows('team:email_index').some(row => row.key === a.email), 'A\'s grant index is gone')
+assert.equal(receipt.erased.team_grants_ended, 1, 'the receipt counts the ended grant')
 assert((await userRow(b.id)).name === 'Farmer b', 'B\'s account is untouched')
 assert(await userFromNativeRequest({ headers: new Headers({ cookie: `${authCookieName()}=${b.token}` }) }), 'B is still signed in')
 assert(await db.selectFrom('demo_requests').selectAll().where('id', '=', bVisit).executeTakeFirst(), 'B\'s visit request stays')
