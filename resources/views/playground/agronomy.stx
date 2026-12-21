@@ -180,7 +180,7 @@ onMount(() => {
 @layout('layouts/site')
 
 @push('head')
-  <link rel="preload" as="image" imagesrcset="/images/photos/orchard-frost-dawn-720.webp 720w, /images/photos/orchard-frost-dawn.webp 1344w" imagesizes="(min-width: 1024px) 520px, 100vw" type="image/webp" fetchpriority="high">
+  <link rel="preload" as="image" imagesrcset="/images/photos/orchard-frost-dawn-720.webp 720w, /images/photos/orchard-frost-dawn-1080.webp 1080w, /images/photos/orchard-frost-dawn.webp 1344w" imagesizes="(min-width: 1024px) 520px, 100vw" type="image/webp" fetchpriority="high">
 @endpush
 
 @section('content')
@@ -206,7 +206,7 @@ onMount(() => {
     <figure class="m-0">
       <div class="shadow-[var(--shadow)] photo-frame">
         <picture>
-          <source srcset="/images/photos/orchard-frost-dawn-720.webp 720w, /images/photos/orchard-frost-dawn.webp 1344w" sizes="(min-width: 1024px) 520px, 100vw" type="image/webp">
+          <source srcset="/images/photos/orchard-frost-dawn-720.webp 720w, /images/photos/orchard-frost-dawn-1080.webp 1080w, /images/photos/orchard-frost-dawn.webp 1344w" sizes="(min-width: 1024px) 520px, 100vw" type="image/webp">
           <img
             src="/images/photos/orchard-frost-dawn.jpg"
             alt="{t:photos.orchardFrostAlt}"

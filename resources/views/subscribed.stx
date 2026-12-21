@@ -50,7 +50,7 @@ const pageNoIndex = true
     <a href="/field-report" class="flex overflow-hidden flex-col no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
       <div class="border-0 rounded-none photo-frame">
         <picture>
-          <source srcset="/images/photos/tractor-prescription-cab-720.webp 720w, /images/photos/tractor-prescription-cab.webp 1344w" sizes="(min-width: 768px) 380px, 100vw" type="image/webp">
+          <source srcset="/images/photos/tractor-prescription-cab-720.webp 720w, /images/photos/tractor-prescription-cab-1080.webp 1080w, /images/photos/tractor-prescription-cab.webp 1344w" sizes="(min-width: 768px) 380px, 100vw" type="image/webp">
           <img src="/images/photos/tractor-prescription-cab.jpg" alt="{t:photos.tractorCabAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
         </picture>
       </div>
@@ -63,7 +63,7 @@ const pageNoIndex = true
     <a href="/playground/herding" class="flex overflow-hidden flex-col no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
       <div class="border-0 rounded-none photo-frame">
         <picture>
-          <source srcset="/images/photos/herding-pasture-dawn-720.webp 720w, /images/photos/herding-pasture-dawn.webp 1344w" sizes="(min-width: 768px) 380px, 100vw" type="image/webp">
+          <source srcset="/images/photos/herding-pasture-dawn-720.webp 720w, /images/photos/herding-pasture-dawn-1080.webp 1080w, /images/photos/herding-pasture-dawn.webp 1344w" sizes="(min-width: 768px) 380px, 100vw" type="image/webp">
           <img src="/images/photos/herding-pasture-dawn.jpg" alt="{t:photos.herdingPastureAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
         </picture>
       </div>
@@ -76,7 +76,7 @@ const pageNoIndex = true
     <a href="/how-it-works" class="flex overflow-hidden flex-col no-underline bg-[var(--panel)] border border-[var(--line)] rounded-[10px] marketing-card">
       <div class="border-0 rounded-none photo-frame">
         <picture>
-          <source srcset="/images/photos/modular-payload-bench-720.webp 720w, /images/photos/modular-payload-bench.webp 1344w" sizes="(min-width: 768px) 380px, 100vw" type="image/webp">
+          <source srcset="/images/photos/modular-payload-bench-720.webp 720w, /images/photos/modular-payload-bench-1080.webp 1080w, /images/photos/modular-payload-bench.webp 1344w" sizes="(min-width: 768px) 380px, 100vw" type="image/webp">
           <img src="/images/photos/modular-payload-bench.jpg" alt="{t:photos.modularBenchAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
         </picture>
       </div>

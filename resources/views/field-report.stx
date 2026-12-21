@@ -202,7 +202,7 @@ const apiP1Text = strings.fillPlaceholders(copy.fieldReport.apiP1, { count: repo
       <figure class="m-0 mt-7">
         <div class="photo-frame">
           <picture>
-            <source srcset="/images/photos/tractor-prescription-cab-720.webp 720w, /images/photos/tractor-prescription-cab.webp 1344w" sizes="(min-width: 1024px) 560px, 100vw" type="image/webp">
+            <source srcset="/images/photos/tractor-prescription-cab-720.webp 720w, /images/photos/tractor-prescription-cab-1080.webp 1080w, /images/photos/tractor-prescription-cab.webp 1344w" sizes="(min-width: 1024px) 560px, 100vw" type="image/webp">
             <img
               src="/images/photos/tractor-prescription-cab.jpg"
               alt="{t:photos.tractorCabAlt}"

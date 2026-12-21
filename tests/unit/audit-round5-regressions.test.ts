@@ -532,6 +532,6 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
     const herdingPartial = readFileSync(join(root, 'resources/partials/herding-playground.stx'), 'utf8')
     expect(herdingPartial).not.toContain('inputmode="numeric" name="slope"')
     const agroView = readFileSync(join(root, 'resources/views/playground/agronomy.stx'), 'utf8')
-    expect(agroView).toContain('imagesrcset="/images/photos/orchard-frost-dawn-720.webp 720w, /images/photos/orchard-frost-dawn.webp 1344w"')
+    expect(agroView).toContain('imagesrcset="/images/photos/orchard-frost-dawn-720.webp 720w, /images/photos/orchard-frost-dawn-1080.webp 1080w, /images/photos/orchard-frost-dawn.webp 1344w"')
   })
 })

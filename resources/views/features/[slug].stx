@@ -82,13 +82,13 @@ const detailMap = report
   : ''
 
 const featureHeroPhotos = {
-  'targeted-weed-control': { src: '/images/photos/tractor-prescription-cab.jpg', webp: '/images/photos/tractor-prescription-cab.webp', srcset: '/images/photos/tractor-prescription-cab-720.webp 720w, /images/photos/tractor-prescription-cab.webp 1344w', width: 1344, height: 756, alt: '{t:photos.tractorCabAlt}', caption: '{t:home.loopPhotoCaption}' },
-  'automated-herding': { src: '/images/photos/herding-pasture-dawn.jpg', webp: '/images/photos/herding-pasture-dawn.webp', srcset: '/images/photos/herding-pasture-dawn-720.webp 720w, /images/photos/herding-pasture-dawn.webp 1344w', width: 1344, height: 756, alt: '{t:photos.herdingPastureAlt}', caption: '{t:home.herdingPhotoCaption}' },
-  'wildlife-rescue': { src: '/images/photos/wildlife-dawn-meadow.jpg', webp: '/images/photos/wildlife-dawn-meadow.webp', srcset: '/images/photos/wildlife-dawn-meadow-720.webp 720w, /images/photos/wildlife-dawn-meadow.webp 1344w', width: 1344, height: 756, alt: '{t:photos.wildlifeMeadowAlt}', caption: '{t:photos.wildlifeMeadowCaption}' },
-  'frost-protection': { src: '/images/photos/orchard-frost-dawn.jpg', webp: '/images/photos/orchard-frost-dawn.webp', srcset: '/images/photos/orchard-frost-dawn-720.webp 720w, /images/photos/orchard-frost-dawn.webp 1344w', width: 1344, height: 756, alt: '{t:photos.orchardFrostAlt}', caption: '{t:photos.orchardFrostCaption}' },
-  'autonomous-network': { src: '/images/photos/dock-field-sunrise.jpg', webp: '/images/photos/dock-field-sunrise.webp', srcset: '/images/photos/dock-field-sunrise-720.webp 720w, /images/photos/dock-field-sunrise.webp 1344w', width: 1344, height: 756, alt: '{t:photos.dockSunriseAlt}', caption: '{t:photos.dockSunriseCaption}' },
-  'drone-service': { src: '/images/photos/dock-field-sunrise.jpg', webp: '/images/photos/dock-field-sunrise.webp', srcset: '/images/photos/dock-field-sunrise-720.webp 720w, /images/photos/dock-field-sunrise.webp 1344w', width: 1344, height: 756, alt: '{t:photos.dockSunriseAlt}', caption: '{t:photos.dockSunriseCaption}' },
-  'non-lethal-protection': { src: '/images/photos/perimeter-estate-overview.jpg', webp: '/images/photos/perimeter-estate-overview.webp', srcset: '/images/photos/perimeter-estate-overview-720.webp 720w, /images/photos/perimeter-estate-overview.webp 1344w', width: 1344, height: 756, alt: '{t:intruderShowcase.card3Alt}', caption: '{t:intruderShowcase.card3Body}' },
+  'targeted-weed-control': { src: '/images/photos/tractor-prescription-cab.jpg', webp: '/images/photos/tractor-prescription-cab.webp', srcset: '/images/photos/tractor-prescription-cab-720.webp 720w, /images/photos/tractor-prescription-cab-1080.webp 1080w, /images/photos/tractor-prescription-cab.webp 1344w', width: 1344, height: 756, alt: '{t:photos.tractorCabAlt}', caption: '{t:home.loopPhotoCaption}' },
+  'automated-herding': { src: '/images/photos/herding-pasture-dawn.jpg', webp: '/images/photos/herding-pasture-dawn.webp', srcset: '/images/photos/herding-pasture-dawn-720.webp 720w, /images/photos/herding-pasture-dawn-1080.webp 1080w, /images/photos/herding-pasture-dawn.webp 1344w', width: 1344, height: 756, alt: '{t:photos.herdingPastureAlt}', caption: '{t:home.herdingPhotoCaption}' },
+  'wildlife-rescue': { src: '/images/photos/wildlife-dawn-meadow.jpg', webp: '/images/photos/wildlife-dawn-meadow.webp', srcset: '/images/photos/wildlife-dawn-meadow-720.webp 720w, /images/photos/wildlife-dawn-meadow-1080.webp 1080w, /images/photos/wildlife-dawn-meadow.webp 1344w', width: 1344, height: 756, alt: '{t:photos.wildlifeMeadowAlt}', caption: '{t:photos.wildlifeMeadowCaption}' },
+  'frost-protection': { src: '/images/photos/orchard-frost-dawn.jpg', webp: '/images/photos/orchard-frost-dawn.webp', srcset: '/images/photos/orchard-frost-dawn-720.webp 720w, /images/photos/orchard-frost-dawn-1080.webp 1080w, /images/photos/orchard-frost-dawn.webp 1344w', width: 1344, height: 756, alt: '{t:photos.orchardFrostAlt}', caption: '{t:photos.orchardFrostCaption}' },
+  'autonomous-network': { src: '/images/photos/dock-field-sunrise.jpg', webp: '/images/photos/dock-field-sunrise.webp', srcset: '/images/photos/dock-field-sunrise-720.webp 720w, /images/photos/dock-field-sunrise-1080.webp 1080w, /images/photos/dock-field-sunrise.webp 1344w', width: 1344, height: 756, alt: '{t:photos.dockSunriseAlt}', caption: '{t:photos.dockSunriseCaption}' },
+  'drone-service': { src: '/images/photos/dock-field-sunrise.jpg', webp: '/images/photos/dock-field-sunrise.webp', srcset: '/images/photos/dock-field-sunrise-720.webp 720w, /images/photos/dock-field-sunrise-1080.webp 1080w, /images/photos/dock-field-sunrise.webp 1344w', width: 1344, height: 756, alt: '{t:photos.dockSunriseAlt}', caption: '{t:photos.dockSunriseCaption}' },
+  'non-lethal-protection': { src: '/images/photos/perimeter-estate-overview.jpg', webp: '/images/photos/perimeter-estate-overview.webp', srcset: '/images/photos/perimeter-estate-overview-720.webp 720w, /images/photos/perimeter-estate-overview-1080.webp 1080w, /images/photos/perimeter-estate-overview.webp 1344w', width: 1344, height: 756, alt: '{t:intruderShowcase.card3Alt}', caption: '{t:intruderShowcase.card3Body}' },
   'plant-disease-detection': { src: '/images/photos/drone-over-wheat.jpg', webp: '/images/photos/drone-over-wheat.webp', srcset: '/images/photos/drone-over-wheat-720.webp 720w, /images/photos/drone-over-wheat.webp 800w', width: 800, height: 533, alt: '{t:photos.operatorAlt}', caption: '{t:home.bentoDiseaseBody}' },
 }
 const featurePhoto = feature && !intruderVisual ? (featureHeroPhotos[feature.slug] || null) : null
@@ -110,7 +110,7 @@ const detailSchemaJson = feature ? structuredData.capabilityStructuredData(featu
       <link rel="preload" as="image" href="{{ featurePhoto.src }}" fetchpriority="high">
     @endif
   @elseif (intruderVisual)
-    <link rel="preload" as="image" imagesrcset="/images/photos/perimeter-yard-dusk-720.webp 720w, /images/photos/perimeter-yard-dusk.webp 1344w" imagesizes="(min-width: 1280px) 1200px, 100vw" type="image/webp" fetchpriority="high">
+    <link rel="preload" as="image" imagesrcset="/images/photos/perimeter-yard-dusk-720.webp 720w, /images/photos/perimeter-yard-dusk-1080.webp 1080w, /images/photos/perimeter-yard-dusk.webp 1344w" imagesizes="(min-width: 1280px) 1200px, 100vw" type="image/webp" fetchpriority="high">
   @endif
   @if (detailSchemaJson)
     <script type="application/ld+json">{!! detailSchemaJson !!}</script>
@@ -260,7 +260,7 @@ const detailSchemaJson = feature ? structuredData.capabilityStructuredData(featu
         <figure class="overflow-hidden m-0 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
           <div class="border-0 rounded-none photo-frame">
             <picture>
-              <source srcset="/images/photos/perimeter-yard-dusk-720.webp 720w, /images/photos/perimeter-yard-dusk.webp 1344w" sizes="(min-width: 1280px) 1200px, 100vw" type="image/webp">
+              <source srcset="/images/photos/perimeter-yard-dusk-720.webp 720w, /images/photos/perimeter-yard-dusk-1080.webp 1080w, /images/photos/perimeter-yard-dusk.webp 1344w" sizes="(min-width: 1280px) 1200px, 100vw" type="image/webp">
               <img src="/images/photos/perimeter-yard-dusk.jpg" alt="{t:intruderShowcase.heroAlt}" width="1344" height="756" fetchpriority="high" decoding="async" class="aspect-[16/9] object-cover w-full">
             </picture>
           </div>
@@ -323,7 +323,7 @@ const detailSchemaJson = feature ? structuredData.capabilityStructuredData(featu
           <article class="flex overflow-hidden flex-col lg:col-span-7 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
             <div class="border-0 rounded-none photo-frame">
               <picture>
-                <source srcset="/images/photos/perimeter-thermal-night-720.webp 720w, /images/photos/perimeter-thermal-night.webp 1344w" sizes="(min-width: 1024px) 620px, 100vw" type="image/webp">
+                <source srcset="/images/photos/perimeter-thermal-night-720.webp 720w, /images/photos/perimeter-thermal-night-1080.webp 1080w, /images/photos/perimeter-thermal-night.webp 1344w" sizes="(min-width: 1024px) 620px, 100vw" type="image/webp">
                 <img src="/images/photos/perimeter-thermal-night.jpg" alt="{t:intruderShowcase.card2Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
               </picture>
             </div>
@@ -338,7 +338,7 @@ const detailSchemaJson = feature ? structuredData.capabilityStructuredData(featu
             <article class="grid overflow-hidden sm:grid-cols-[0.9fr_1.1fr] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
               <div class="border-0 rounded-none photo-frame">
                 <picture>
-                  <source srcset="/images/photos/perimeter-gate-sensor-720.webp 720w, /images/photos/perimeter-gate-sensor.webp 1344w" sizes="(min-width: 1024px) 280px, 100vw" type="image/webp">
+                  <source srcset="/images/photos/perimeter-gate-sensor-720.webp 720w, /images/photos/perimeter-gate-sensor-1080.webp 1080w, /images/photos/perimeter-gate-sensor.webp 1344w" sizes="(min-width: 1024px) 280px, 100vw" type="image/webp">
                   <img src="/images/photos/perimeter-gate-sensor.jpg" alt="{t:intruderShowcase.card1Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover sm:aspect-auto w-full sm:h-full sm:min-h-[10rem]">
                 </picture>
               </div>
@@ -352,7 +352,7 @@ const detailSchemaJson = feature ? structuredData.capabilityStructuredData(featu
             <article class="grid overflow-hidden sm:grid-cols-[0.9fr_1.1fr] bg-[var(--panel)] border border-[var(--line)] rounded-[10px]">
               <div class="border-0 rounded-none photo-frame">
                 <picture>
-                  <source srcset="/images/photos/perimeter-estate-overview-720.webp 720w, /images/photos/perimeter-estate-overview.webp 1344w" sizes="(min-width: 1024px) 280px, 100vw" type="image/webp">
+                  <source srcset="/images/photos/perimeter-estate-overview-720.webp 720w, /images/photos/perimeter-estate-overview-1080.webp 1080w, /images/photos/perimeter-estate-overview.webp 1344w" sizes="(min-width: 1024px) 280px, 100vw" type="image/webp">
                   <img src="/images/photos/perimeter-estate-overview.jpg" alt="{t:intruderShowcase.card3Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover sm:aspect-auto w-full sm:h-full sm:min-h-[10rem]">
                 </picture>
               </div>

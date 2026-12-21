@@ -165,7 +165,7 @@ function moveRail(event: Event, direction: -1 | 1) {
     <figure class="m-0">
       <div class="photo-frame">
         <picture>
-          <source srcset="/images/photos/tractor-prescription-cab-720.webp 720w, /images/photos/tractor-prescription-cab.webp 1344w" sizes="(min-width: 1024px) 560px, 100vw" type="image/webp">
+          <source srcset="/images/photos/tractor-prescription-cab-720.webp 720w, /images/photos/tractor-prescription-cab-1080.webp 1080w, /images/photos/tractor-prescription-cab.webp 1344w" sizes="(min-width: 1024px) 560px, 100vw" type="image/webp">
           <img
             src="/images/photos/tractor-prescription-cab.jpg"
             alt="{t:photos.tractorCabAlt}"
@@ -263,7 +263,7 @@ function moveRail(event: Event, direction: -1 | 1) {
       <figure class="m-0">
         <div class="shadow-[var(--shadow)] photo-frame">
           <picture>
-            <source srcset="/images/photos/herding-pasture-dawn-720.webp 720w, /images/photos/herding-pasture-dawn.webp 1344w" sizes="(min-width: 1024px) 560px, 100vw" type="image/webp">
+            <source srcset="/images/photos/herding-pasture-dawn-720.webp 720w, /images/photos/herding-pasture-dawn-1080.webp 1080w, /images/photos/herding-pasture-dawn.webp 1344w" sizes="(min-width: 1024px) 560px, 100vw" type="image/webp">
             <img
               src="/images/photos/herding-pasture-dawn.jpg"
               alt="{t:photos.herdingPastureAlt}"
@@ -370,7 +370,7 @@ function moveRail(event: Event, direction: -1 | 1) {
           <figure class="m-0">
             <div class="photo-frame">
               <picture>
-                <source srcset="/images/photos/perimeter-yard-dusk-720.webp 720w, /images/photos/perimeter-yard-dusk.webp 1344w" sizes="(min-width: 1024px) 520px, 50vw" type="image/webp">
+                <source srcset="/images/photos/perimeter-yard-dusk-720.webp 720w, /images/photos/perimeter-yard-dusk-1080.webp 1080w, /images/photos/perimeter-yard-dusk.webp 1344w" sizes="(min-width: 1024px) 520px, 50vw" type="image/webp">
                 <img src="/images/photos/perimeter-yard-dusk.jpg" alt="{t:intruderShowcase.heroAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover lg:aspect-[16/9] w-full">
               </picture>
             </div>
@@ -379,7 +379,7 @@ function moveRail(event: Event, direction: -1 | 1) {
           <figure class="m-0">
             <div class="photo-frame">
               <picture>
-                <source srcset="/images/photos/perimeter-thermal-night-720.webp 720w, /images/photos/perimeter-thermal-night.webp 1344w" sizes="(min-width: 1024px) 520px, 50vw" type="image/webp">
+                <source srcset="/images/photos/perimeter-thermal-night-720.webp 720w, /images/photos/perimeter-thermal-night-1080.webp 1080w, /images/photos/perimeter-thermal-night.webp 1344w" sizes="(min-width: 1024px) 520px, 50vw" type="image/webp">
                 <img src="/images/photos/perimeter-thermal-night.jpg" alt="{t:intruderShowcase.card2Alt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover lg:aspect-[16/9] w-full">
               </picture>
             </div>
@@ -410,7 +410,7 @@ function moveRail(event: Event, direction: -1 | 1) {
       <figure class="flex flex-col lg:col-span-7 m-0">
         <div class="flex-1 photo-frame">
           <picture>
-            <source srcset="/images/photos/modular-payload-bench-720.webp 720w, /images/photos/modular-payload-bench.webp 1344w" sizes="(min-width: 1024px) 560px, 100vw" type="image/webp">
+            <source srcset="/images/photos/modular-payload-bench-720.webp 720w, /images/photos/modular-payload-bench-1080.webp 1080w, /images/photos/modular-payload-bench.webp 1344w" sizes="(min-width: 1024px) 560px, 100vw" type="image/webp">
             <img
               src="/images/photos/modular-payload-bench.jpg"
               alt="{t:photos.modularBenchAlt}"
@@ -484,7 +484,7 @@ function moveRail(event: Event, direction: -1 | 1) {
     <article class="overflow-hidden bg-[var(--accent-wash)] border border-[var(--line)] rounded-[10px]">
       <div class="border-[var(--line)] border-0 border-b rounded-none photo-frame">
         <picture>
-          <source srcset="/images/photos/wildlife-dawn-meadow-720.webp 720w, /images/photos/wildlife-dawn-meadow.webp 1344w" sizes="(min-width: 1024px) 400px, 100vw" type="image/webp">
+          <source srcset="/images/photos/wildlife-dawn-meadow-720.webp 720w, /images/photos/wildlife-dawn-meadow-1080.webp 1080w, /images/photos/wildlife-dawn-meadow.webp 1344w" sizes="(min-width: 1024px) 400px, 100vw" type="image/webp">
           <img src="/images/photos/wildlife-dawn-meadow.jpg" alt="{t:photos.wildlifeMeadowAlt}" width="1344" height="756" loading="lazy" decoding="async" class="aspect-[16/10] object-cover w-full">
         </picture>
       </div>
@@ -566,7 +566,7 @@ function moveRail(event: Event, direction: -1 | 1) {
   <div class="grid overflow-hidden md:grid-cols-2 border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]">
     <div class="border-0 rounded-none photo-frame">
       <picture>
-        <source srcset="/images/photos/dock-field-sunrise-720.webp 720w, /images/photos/dock-field-sunrise.webp 1344w" sizes="(min-width: 768px) 540px, 100vw" type="image/webp">
+        <source srcset="/images/photos/dock-field-sunrise-720.webp 720w, /images/photos/dock-field-sunrise-1080.webp 1080w, /images/photos/dock-field-sunrise.webp 1344w" sizes="(min-width: 768px) 540px, 100vw" type="image/webp">
         <img
           src="/images/photos/dock-field-sunrise.jpg"
           alt="{t:photos.dockSunriseAlt}"
