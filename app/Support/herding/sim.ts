@@ -1694,19 +1694,13 @@ export interface SimOutcome {
 }
 
 /**
- * Run a world to a conclusion.
+ * What a finished (or stopped) move comes to: the one place a `SimOutcome` is
+ * built, so a run, a run with its report and every Monte Carlo trial are
+ * scored on the same figures. `peakDistress` is the highest single-tick
+ * distress the caller saw while stepping.
  */
-export function run(world: World, maxTicks = 1800): SimOutcome {
-  let state = createSim(world)
-  let peakDistress = 0
-
-  while (state.tick < maxTicks && state.status === 'driving') {
-    state = step(state)
-    peakDistress = Math.max(peakDistress, state.distress.peak)
-  }
-
+export function outcomeOf(state: SimState, world: World, peakDistress: number): SimOutcome {
   const arrived = state.animals.filter(a => pointInRing(toVec(a), world.toBlock)).length
-
   return {
     status: state.status,
     ticks: state.tick,
@@ -1737,6 +1731,21 @@ export function run(world: World, maxTicks = 1800): SimOutcome {
 }
 
 /**
+ * Run a world to a conclusion.
+ */
+export function run(world: World, maxTicks = 1800): SimOutcome {
+  let state = createSim(world)
+  let peakDistress = 0
+
+  while (state.tick < maxTicks && state.status === 'driving') {
+    state = step(state)
+    peakDistress = Math.max(peakDistress, state.distress.peak)
+  }
+
+  return outcomeOf(state, world, peakDistress)
+}
+
+/**
  * Run a world while recording the black-box narrative timeline and per-animal
  * veterinary health/lameness telemetry, returning both `SimOutcome` and a
  * regulator-ready `MoveWelfareReport`.
@@ -1760,34 +1769,7 @@ export function runWithReport(world: World, maxTicks = 1800): {
     recorder.record(state, TICK_SECONDS)
   }
 
-  const arrived = state.animals.filter(a => pointInRing(toVec(a), world.toBlock)).length
-  const outcome: SimOutcome = {
-    status: state.status,
-    ticks: state.tick,
-    driveMinutes: Number(state.driveMinutes.toFixed(2)),
-    peakMobSpeedMs: Number(state.peakMobSpeedMs.toFixed(2)),
-    sustainedPeakMobSpeedMs: Number(state.sustainedPeakMobSpeedMs.toFixed(2)),
-    closestApproachM: Number(state.closestApproachM.toFixed(1)),
-    peakAltitudeM: Number(state.peakAltitudeM.toFixed(1)),
-    peakReceivedSplDb: Number(state.peakReceivedSplDb.toFixed(1)),
-    peakDroneSpeedMs: Number(state.peakDroneSpeedMs.toFixed(2)),
-    easeOffs: state.memory.easeOffs,
-    speakerCues: state.memory.speakerCueCount,
-    observedFlightZoneM: state.memory.observedFlightZoneM,
-    peakDistress: Number(peakDistress.toFixed(3)),
-    sustainedPeakDistress: Number(state.sustainedPeakDistress.toFixed(3)),
-    peakGateDensityPerM2: Number(state.peakGateDensityPerM2.toFixed(3)),
-    batteryRemainingPct: Number(state.batteryPct.toFixed(1)),
-    braceReliefSwaps: state.braceReliefSwaps,
-    learnedKnowledge: extractPriorKnowledge(state.memory, state.status === 'arrived' ? (world.priorKnowledge?.calmMovesCompleted ?? 0) + 1 : (world.priorKnowledge?.calmMovesCompleted ?? 0)),
-    stragglers: state.stragglers,
-    arrived,
-    abortReason: state.abort?.reason ?? '',
-    abortKind: state.abort?.kind ?? '',
-    standoffM: state.standoffM,
-    corridor: state.corridor,
-    state,
-  }
+  const outcome = outcomeOf(state, world, peakDistress)
 
   const timeline = recorder.formatTimeline()
   const report = buildWelfareReport(outcome, telemetry, timeline ? timeline.split('\n') : [])

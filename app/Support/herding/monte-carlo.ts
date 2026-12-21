@@ -8,7 +8,7 @@
 
 import type { World } from './sim'
 import { distanceToNearestRing, pointInRing, rng, vec } from './geometry'
-import { createSim, RANDOM_FORMATIONS, step, worldEnvelope } from './sim'
+import { createSim, outcomeOf, RANDOM_FORMATIONS, step, worldEnvelope } from './sim'
 import { buildWelfareReport } from './welfare-report'
 
 export interface MonteCarloOptions {
@@ -128,30 +128,11 @@ export function verifyAcrossSeeds(
     maxPeakDistress = Math.max(maxPeakDistress, peakDistress)
     maxEaseOffs = Math.max(maxEaseOffs, state.easeOffs)
 
-    const arrived = state.animals.filter(a => pointInRing(vec(a.x, a.y), world.toBlock)).length
-    arrivedShareSum += arrived / Math.max(world.head, 1)
+    // Scored on the same outcome a single run is, sustained figures included.
+    const outcome = outcomeOf(state, world, peakDistress)
+    arrivedShareSum += outcome.arrived / Math.max(world.head, 1)
 
-    const report = buildWelfareReport({
-      status: state.status,
-      ticks: state.tick,
-      driveMinutes: Number(state.driveMinutes.toFixed(2)),
-      peakMobSpeedMs: Number(state.peakMobSpeedMs.toFixed(2)),
-      closestApproachM: Number(state.closestApproachM.toFixed(1)),
-      peakAltitudeM: Number(state.peakAltitudeM.toFixed(1)),
-      peakReceivedSplDb: Number(state.peakReceivedSplDb.toFixed(1)),
-      peakDroneSpeedMs: Number(state.peakDroneSpeedMs.toFixed(2)),
-      easeOffs: state.easeOffs,
-      speakerCues: state.memory.speakerCueCount,
-      observedFlightZoneM: state.memory.observedFlightZoneM,
-      peakDistress: Number(peakDistress.toFixed(3)),
-      stragglers: state.stragglers,
-      arrived,
-      abortReason: state.abort?.reason ?? '',
-      abortKind: state.abort?.kind ?? '',
-      standoffM: state.standoffM,
-      corridor: state.corridor,
-      state,
-    })
+    const report = buildWelfareReport(outcome)
     scoreSum += report.stockmanshipScore
     minStockmanshipScore = Math.min(minStockmanshipScore, report.stockmanshipScore)
   }
