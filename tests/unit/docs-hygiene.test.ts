@@ -98,6 +98,20 @@ describe('Docs, UI copy hygiene, and PWA offline safety', () => {
     expect(named.filter(file => !testFiles.includes(file))).toEqual([])
   })
 
+  it('lists in .env.example every variable the server code reads', () => {
+    const example = readFileSync(join(ROOT, '.env.example'), 'utf8')
+    const listed = new Set([...example.matchAll(/^#? ?([A-Z][A-Z0-9_]+)=/gm)].map(match => match[1]!))
+    // Set by the runtime or the OS, or read only by the desktop app on a farmer's machine.
+    const notConfig = new Set(['NODE_ENV', 'BUN_ENV', 'STACKS_DESKTOP_DATA_DIR'])
+    const read = new Set<string>()
+    for (const file of new Bun.Glob('{app,cloud}/**/*.ts').scanSync(ROOT)) {
+      const source = readFileSync(join(ROOT, file), 'utf8')
+      for (const match of source.matchAll(/process\.env\.([A-Z][A-Z0-9_]{2,})|process\.env\[['"]([A-Z][A-Z0-9_]{2,})['"]\]|pemFromEnv\(['"]([A-Z][A-Z0-9_]+)['"]\)|_ENV = '([A-Z][A-Z0-9_]{2,})'/g))
+        read.add((match[1] ?? match[2] ?? match[3] ?? match[4])!)
+    }
+    expect([...read].filter(name => !listed.has(name) && !notConfig.has(name)).sort()).toEqual([])
+  })
+
   it('ships a manifest per language whose shortcuts a new install can open', () => {
     const generated = webManifestDocuments()
     expect(Object.keys(generated).sort()).toEqual(['manifest-de.webmanifest', 'manifest-en.webmanifest', 'manifest-nl.webmanifest', 'manifest.webmanifest'])
