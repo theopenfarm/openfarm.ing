@@ -26,9 +26,24 @@
   border-radius: 18px;
   position: sticky;
   top: 5.5rem;
+  /* Sixteen sections at full size need about 860 px. A sticky rail taller
+    than the window never shows its foot, so it scrolls within itself
+    instead of hiding the last sections and the account link. */
+  max-height: calc(100vh - 6.5rem);
+  max-height: calc(100dvh - 6.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+/* A laptop screen of 900 px or less: tighten the rail so it fits without scrolling where it can. */
+@media (min-width: 768px) and (max-height: 900px) {
+  .console-rail { gap: 0.2rem; padding: 0.4rem; }
+  .rail-item { height: 2.45rem; }
 }
 
 .rail-item {
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -353,7 +368,9 @@ button.console-chip {
   .console-rail {
     flex-direction: row;
     position: static;
+    max-height: none;
     overflow-x: auto;
+    overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
     scroll-padding-inline: 1rem;
     padding-right: 1.75rem;
