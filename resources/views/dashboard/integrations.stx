@@ -4,6 +4,7 @@ const session = await import(nodePath.join(process.cwd(), 'app/Support/session.t
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const wh = await import(nodePath.join(process.cwd(), 'app/Support/integrations/webhooks.ts'))
 const keys = await import(nodePath.join(process.cwd(), 'app/Support/integrations/scoped-keys.ts'))
+const secretReveal = await import(nodePath.join(process.cwd(), 'app/Support/integrations/secret-reveal.ts'))
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
 
@@ -34,6 +35,23 @@ const receipts = (farm ? wh.listWebhookReceiptsForFarm(farm.id) : []).map(rec =>
 // Webhooks are shared with co-managers (`webhooks:manage`); API keys and the
 // alert routing (with the deputy's phone or email) stay with the owner.
 const isOwner = farm?.accessVia === 'owner'
+
+// A secret minted by a form posted without JavaScript arrives here once,
+// under a single-use token in the redirect.
+let revealParam = ''
+try {
+  revealParam = new URL(reqUrl, 'https://openfarm.ing').searchParams.get('reveal') ?? ''
+}
+catch {}
+const serverReveal = farm && farmer && revealParam ? secretReveal.takeSecretReveal(farm.id, Number(farmer.id), revealParam) : null
+const serverRevealLabels = {
+  webhook_created: '{t:integrationsConsole.secretLabelWebhook}',
+  webhook_rotated: '{t:integrationsConsole.secretLabelWebhookRotated}',
+  key_created: '{t:integrationsConsole.secretLabelNewKey}',
+  key_rotated: '{t:integrationsConsole.secretLabelRotatedKey}',
+}
+const serverRevealLabel = serverReveal ? serverRevealLabels[serverReveal.kind] : ''
+const serverRevealSecret = serverReveal ? serverReveal.secret : ''
 const routing = isOwner ? wh.getAlertRoutingRule(farm.id) : null
 const apiKeys = isOwner ? keys.listFarmApiKeys(farm.id) : []
 
@@ -167,6 +185,15 @@ async function copyRevealedSecret() {
         @endif
         @if (clientError())
           <p role="alert" class="console-banner console-banner-error">{{ clientError() }}</p>
+        @endif
+        @if (serverRevealSecret)
+          <div role="status" class="mt-3 p-4 bg-[var(--panel-2)] border border-[var(--accent)] rounded-[var(--r-sm)]">
+            <p class="m-0 font-semibold text-[0.88rem]">{{ serverRevealLabel }} - {t:integrationsConsole.copyNowShownOnce}</p>
+            <p class="m-0 mt-1.5 break-all font-mono text-[0.82rem] select-all">{{ serverRevealSecret }}</p>
+            <div class="flex flex-wrap gap-2 mt-2.5">
+              <a href="/dashboard/integrations?farm={{ farm.id }}" class="btn btn-ghost">{t:integrationsConsole.doneRefresh}</a>
+            </div>
+          </div>
         @endif
         @if (revealedSecret())
           <div role="status" aria-live="polite" class="mt-3 p-4 bg-[var(--panel-2)] border border-[var(--accent)] rounded-[var(--r-sm)]">

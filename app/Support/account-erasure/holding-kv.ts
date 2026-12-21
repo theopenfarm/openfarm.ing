@@ -44,6 +44,7 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'holding_commit_reveal': byId,
   'holding_jit_breakglass': byId,
   'holding_secret_leases': byId,
+  'holding_secret_reveal': byIdPrefix,
   'holding_lone_worker_sessions': byId,
   'webhooks:subs': byId,
   'webhooks:receipts': byId,

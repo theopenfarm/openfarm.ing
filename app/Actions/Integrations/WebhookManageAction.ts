@@ -16,6 +16,7 @@ import {
   saveAlertRoutingRule,
   validateOutboundWebhookDns,
 } from '../../Support/integrations/webhooks'
+import { stashSecretForReveal } from '../../Support/integrations/secret-reveal'
 import { createHoldingSseResponse } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { allSessionTokensFromRequest, userFromNativeRequest } from '../../Support/session'
@@ -133,7 +134,7 @@ export const WebhookCreateAction = new Action({
       return wantsHtml(request) ? seeOther(`/dashboard/integrations?farm=${farm.id}&e=webhook`, request) : Response.json(result, { status: 422, headers: PRIVATE_JSON })
 
     if (wantsHtml(request))
-      return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=webhook_created`, request)
+      return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=webhook_created&reveal=${stashSecretForReveal(farm.id, Number(farmer.id), 'webhook_created', result.secret)}`, request)
 
     return Response.json({ ok: true, id: result.subscription.id, secret: result.secret }, { status: 201, headers: PRIVATE_JSON })
   },
@@ -162,8 +163,13 @@ export const WebhookTestAction = new Action({
 
     if (op === 'rotate') {
       const res = rotateHoldingWebhookSecret(farm.id, subId)
-      if (wantsHtml(request))
-        return seeOther(`/dashboard/integrations?farm=${farm.id}&${res.ok ? 'ok=webhook_rotated' : 'e=webhook'}`, request)
+      if (wantsHtml(request)) {
+        // Without JavaScript the new secret is shown once on the page the
+        // redirect lands on; the receiver needs it to verify signatures.
+        return seeOther(res.ok
+          ? `/dashboard/integrations?farm=${farm.id}&ok=webhook_rotated&reveal=${stashSecretForReveal(farm.id, Number(farmer.id), 'webhook_rotated', res.secret)}`
+          : `/dashboard/integrations?farm=${farm.id}&e=webhook`, request)
+      }
       return Response.json(res, { status: res.ok ? 200 : 404, headers: PRIVATE_JSON })
     }
 

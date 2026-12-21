@@ -7,6 +7,7 @@ import { farmFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { createFarmApiKey, listFarmApiKeys, revokeFarmApiKey, rotateFarmApiKey } from '../../Support/integrations/scoped-keys'
+import { stashSecretForReveal } from '../../Support/integrations/secret-reveal'
 import { closeHoldingStreamsForApiKey } from '../../Support/realtime/stream-hub'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
@@ -114,7 +115,7 @@ export const ApiKeyManageAction = new Action({
         metadata: { prefix: rotated.prefix },
       })
       if (wantsHtml(request))
-        return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=key_rotated`, request)
+        return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=key_rotated&reveal=${stashSecretForReveal(farm.id, Number(farmer.id), 'key_rotated', rotated.plaintext)}`, request)
       return Response.json({ ok: true, plaintext: rotated.plaintext, prefix: rotated.prefix }, { headers: PRIVATE_JSON })
     }
 
@@ -163,7 +164,7 @@ export const ApiKeyManageAction = new Action({
     })
 
     if (wantsHtml(request))
-      return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=key_created`, request)
+      return seeOther(`/dashboard/integrations?farm=${farm.id}&ok=key_created&reveal=${stashSecretForReveal(farm.id, Number(farmer.id), 'key_created', created.plaintext)}`, request)
 
     return Response.json({
       ok: true,
