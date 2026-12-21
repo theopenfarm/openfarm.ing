@@ -99,7 +99,7 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 
 - **Greenhouse / CEA `VPD` & Botrytis Guard (`POST /api/agronomy/greenhouse-vpd`):** Computes leaf-to-air Vapor Pressure Deficit (`VPD kPa`), Botrytis dew-point margin (`< 1.5 C`), and `CO2` dosing vs. roof-vent efficiency.
 - **Apiary `Varroa` & Pollinator Coordination (`POST /api/agronomy/apiary`):** Evaluates daily Varroa mite drop, organic formic/oxalic acid windows, and 48-hour advance beekeeper (`Imker`) spray notices.
-- **EU Organic Certification (`EU Bio-VO 2018/848`) & `FiBL` Audit (`POST /api/agronomy/organic-audit`):** Tracks 24/36-month conversion timelines, blocks non-organic synthetic substances, and checks conventional-neighbor drift buffers.
+- **EU Organic Certification (`EU Bio-VO 2018/848`) & `FiBL` Audit (`POST /api/agronomy/organic-audit`):** Tracks 24/36-month conversion timelines in whole calendar months (a period started on 1 March 2024 completes on 1 March 2026), blocks non-organic synthetic substances, and checks conventional-neighbor drift buffers. Requires `cropKind`, `conversionStartIso` and `conventionalNeighborBufferM`.
 - **Farm-Shop (`Hofladen`) `LMIV` 14-Allergen & Lot Recall (`POST /api/agronomy/hofladen-recall`):** Builds EU Reg. 1169/2011 allergen-emphasized labels with `MHD` dates and 1-click SHA-256 recall manifests.
 - **Tile-Drainage Nitrate (`EU 50 mg/L`) & Controlled Weir (`POST /api/agronomy/drainage-nitrate`):** Evaluates subsurface nitrate leaching, autumn `Nmin` catch-crop need, and weir retention.
 - **Precision `TMR` Feed Ration & Enteric `CH4` (`POST /api/herding/feed-ration`):** Checks `SARA` acidosis (`NDF < 28%`), protein excess, `g CH4 / kg ECM`, and 3-NOP (`Bovaer`) CO2e savings.

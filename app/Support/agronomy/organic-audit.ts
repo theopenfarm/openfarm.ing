@@ -78,19 +78,45 @@ const ALLOWED_ORGANIC_SUBSTANCES = new Set([
   'diatomaceous_earth',
 ])
 
+/**
+ * Calendar months completed from `startMs` to `nowMs` (UTC). A month counts once
+ * its date comes round: 15 March to 15 April is one, to 14 April none. A start
+ * on the 31st completes on the last day of a shorter month.
+ */
+export function completedCalendarMonths(startMs: number, nowMs: number): number {
+  if (nowMs < startMs)
+    return 0
+  const start = new Date(startMs)
+  const now = new Date(nowMs)
+  let months = (now.getUTCFullYear() - start.getUTCFullYear()) * 12 + (now.getUTCMonth() - start.getUTCMonth())
+  if (months > 0 && addCalendarMonthsUtc(startMs, months) > nowMs)
+    months -= 1
+  return months
+}
+
+function addCalendarMonthsUtc(startMs: number, months: number): number {
+  const start = new Date(startMs)
+  const year = start.getUTCFullYear()
+  const month = start.getUTCMonth() + months
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate()
+  return Date.UTC(year, month, Math.min(start.getUTCDate(), lastDay), start.getUTCHours(), start.getUTCMinutes(), start.getUTCSeconds(), start.getUTCMilliseconds())
+}
+
 export function evaluateOrganicCertificationAudit(input: OrganicAuditInput): OrganicAuditVerdict {
   const validCropKind = input.cropKind === 'arable' || input.cropKind === 'perennial_orchard'
   const parsedStart = Date.parse(input.conversionStartIso)
   const parsedNow = input.checkedAtIso ? Date.parse(input.checkedAtIso) : Date.now()
-  const nowMs = Number.isFinite(parsedNow) ? parsedNow : Date.now()
+  const nowValid = Number.isFinite(parsedNow)
   const startValid = Number.isFinite(parsedStart)
-  const monthsInConversion = startValid ? Math.max(0, Number(((nowMs - parsedStart) / (30.44 * 86_400_000)).toFixed(1))) : 0
+  // Whole calendar months completed: the period ends on the same date N months on,
+  // never on an average month length that can land a day before it.
+  const monthsInConversion = startValid && nowValid ? completedCalendarMonths(parsedStart, parsedNow) : 0
   const requiredConversionMonths = input.cropKind === 'perennial_orchard' ? 36 : 24
 
   let certificationPhase: OrganicAuditVerdict['certificationPhase'] = 'in_conversion_year_1'
-  if (validCropKind && monthsInConversion >= requiredConversionMonths)
+  if (validCropKind && startValid && nowValid && monthsInConversion >= requiredConversionMonths)
     certificationPhase = 'fully_organic_certified'
-  else if (validCropKind && monthsInConversion >= 12)
+  else if (validCropKind && startValid && nowValid && monthsInConversion >= 12)
     certificationPhase = 'in_conversion_year_2_3'
 
   const prohibitedSubstances = (Array.isArray(input.proposedInputSubstances) ? input.proposedInputSubstances : [])
@@ -102,6 +128,8 @@ export function evaluateOrganicCertificationAudit(input: OrganicAuditInput): Org
     violations.push(`Unrecognized cropKind "${String(input.cropKind)}"; expected "arable" or "perennial_orchard".`)
   if (!startValid)
     violations.push('Invalid conversionStartIso date: organic conversion period cannot be verified.')
+  if (!nowValid)
+    violations.push('Invalid checkedAtIso date: organic conversion period cannot be verified.')
   if (prohibitedSubstances.length > 0)
     violations.push(`EU Bio-VO 2018/848 violation: unlisted or synthetic input(s) (${prohibitedSubstances.join(', ')}) are not on the EU 2021/1165 / FiBL organic allowlist.`)
 

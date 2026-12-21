@@ -85,6 +85,16 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
     expect(org.compliant).toBe(false)
     expect(org.prohibitedSubstances).toContain('glyphosate')
     expect(org.violations.length).toBeGreaterThanOrEqual(3)
+
+    // 24 months run to the same date two years on, not to 730.6 average days.
+    const audit = (checkedAtIso: string) => evaluateOrganicCertificationAudit({
+      farmName: 'Bio-Hof', cropKind: 'arable', conversionStartIso: '2024-03-01T00:00:00Z',
+      proposedInputSubstances: [], conventionalNeighborBufferM: 10, checkedAtIso,
+    })
+    expect(audit('2026-02-28T12:00:00Z').certificationPhase).toBe('in_conversion_year_2_3')
+    expect(audit('2026-02-28T12:00:00Z').monthsInConversion).toBe(23)
+    expect(audit('2026-03-01T00:00:00Z').certificationPhase).toBe('fully_organic_certified')
+    expect(audit('not a date').compliant).toBe(false)
   })
 
   it('builds LMIV 14-allergen labels, lot recall manifests, drainage/TMR/parametric/VDE 0105 verdicts, and i18n audit', () => {
@@ -194,7 +204,8 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
 
     expect((await GreenhouseVpdAction.handle(makeMockRequest({ jsonBody: { airTempC: 22, relativeHumidityPct: 75 } }))).status).toBe(200)
     expect((await ApiaryPollinatorAction.handle(makeMockRequest({ jsonBody: { hiveCount: 10 } }))).status).toBe(200)
-    expect((await OrganicAuditAction.handle(makeMockRequest({ jsonBody: { proposedInputSubstances: ['neem_extract'] } }))).status).toBe(200)
+    expect((await OrganicAuditAction.handle(makeMockRequest({ jsonBody: { proposedInputSubstances: ['neem_extract'] } }))).status).toBe(422)
+    expect((await OrganicAuditAction.handle(makeMockRequest({ jsonBody: { cropKind: 'arable', conversionStartIso: '2024-03-01', conventionalNeighborBufferM: 8, proposedInputSubstances: ['neem_extract'] } }))).status).toBe(200)
     expect((await HofladenRecallAction.handle(makeMockRequest({ jsonBody: { mode: 'label', lotCode: 'L1' } }))).status).toBe(200)
     expect((await HofladenRecallAction.handle(makeMockRequest({ jsonBody: { mode: 'recall', lotCode: 'L1', orders: [] } }))).status).toBe(200)
     expect((await DrainageNitrateAction.handle(makeMockRequest({ jsonBody: { drainageNitrateMgPerL: 28 } }))).status).toBe(200)

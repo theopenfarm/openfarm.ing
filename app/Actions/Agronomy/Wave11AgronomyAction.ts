@@ -63,12 +63,17 @@ export const OrganicAuditAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-organic-audit', 60).per('minute')
     const body = getBody(request)
+    // The audit is of the farm's own conversion: its start, crop and buffer are never assumed.
+    const missing = ['cropKind', 'conversionStartIso', 'conventionalNeighborBufferM']
+      .filter(key => body[key] === undefined || body[key] === null || String(body[key]).trim() === '')
+    if (missing.length > 0)
+      return Response.json({ ok: false, error: `Required: ${missing.join(', ')}.` }, { status: 422 })
     const data = evaluateOrganicCertificationAudit({
       farmName: String(body.farmName ?? 'Bio-Hofgut'),
-      cropKind: (body.cropKind ?? 'arable') as 'arable' | 'perennial_orchard',
-      conversionStartIso: String(body.conversionStartIso ?? '2024-01-01T00:00:00Z'),
-      proposedInputSubstances: Array.isArray(body.proposedInputSubstances) ? body.proposedInputSubstances.map(String) : ['neem_extract'],
-      conventionalNeighborBufferM: Number(body.conventionalNeighborBufferM ?? 8),
+      cropKind: body.cropKind as 'arable' | 'perennial_orchard',
+      conversionStartIso: String(body.conversionStartIso),
+      proposedInputSubstances: Array.isArray(body.proposedInputSubstances) ? body.proposedInputSubstances.map(String) : [],
+      conventionalNeighborBufferM: Number(body.conventionalNeighborBufferM),
       parallelConventionalSameCrop: Boolean(body.parallelConventionalSameCrop),
       checkedAtIso: body.checkedAtIso ? String(body.checkedAtIso) : undefined,
     })
