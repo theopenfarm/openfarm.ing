@@ -408,6 +408,13 @@ moves, missions, detections and treatment maps expose `index` and `show` only;
 domain Actions own mutations. See
 [Architecture](/guide/architecture#multi-tenancy).
 
+`GET /api/perimeter-zones` and `GET /api/security-permits` can list more than
+one row for a holding. A holding upgraded from a release that allowed several
+keeps its earlier versions for the operator to review (see
+[Migration rehearsal](/guide/migration-rehearsal#reviewing-conflicts)). The
+version in force has `superseded_by_id: null`; an earlier one names the id of
+the version that replaced it. Read settings only from the version in force.
+
 ## Wave 8 Agronomy, Fleet, Storage Safety & Zero-Trust Edge Endpoints
 
 All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
