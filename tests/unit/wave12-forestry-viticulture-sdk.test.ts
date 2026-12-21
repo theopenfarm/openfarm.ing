@@ -59,6 +59,23 @@ describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture
     expect(erosion.kwasserClass).toBe('KWasser2_high')
     expect(erosion.gaec5PlowingPermitted).toBe(false)
 
+    // The class belongs to the field: the tillage being weighed does not change it.
+    const site = { fieldName: 'Hang', slopePercent: 6, slopeLengthM: 120, rainfallErosivityR: 80, soilErodibilityK: 0.4 }
+    expect(evaluateSoilErosion({ ...site, tillageMode: 'no_till_direct' }).kwasserClass)
+      .toBe(evaluateSoilErosion({ ...site, tillageMode: 'moldboard_plow' }).kwasserClass)
+    // KWasser1 ploughing is barred to 15 February, not through all of February.
+    const k1 = { fieldName: 'K1', slopePercent: 5, slopeLengthM: 100, designatedErosionClass: 'KWasser1' as const, tillageMode: 'moldboard_plow' as const }
+    expect(evaluateSoilErosion({ ...k1, monthNumber: 2, dayOfMonth: 10 }).gaec5PlowingPermitted).toBe(false)
+    expect(evaluateSoilErosion({ ...k1, monthNumber: 2, dayOfMonth: 20 }).gaec5PlowingPermitted).toBe(true)
+    expect(evaluateSoilErosion({ ...k1, monthNumber: 2 }).blocks[0]).toContain('give the day')
+    expect(evaluateSoilErosion({ ...k1, monthNumber: 1, contourFarming: true }).gaec5PlowingPermitted).toBe(true)
+    // KWasser2 outside the winter: ploughing only with immediate sowing, never before a wide-row crop.
+    const k2 = { ...k1, designatedErosionClass: 'KWasser2' as const, monthNumber: 5 }
+    expect(evaluateSoilErosion(k2).gaec5PlowingPermitted).toBe(false)
+    expect(evaluateSoilErosion({ ...k2, immediateSowing: true }).gaec5PlowingPermitted).toBe(true)
+    expect(evaluateSoilErosion({ ...k2, immediateSowing: true, wideRowCrop: true }).gaec5PlowingPermitted).toBe(false)
+    expect(evaluateSoilErosion(k2).kwasserClassSource).toBe('designated')
+
     const transport = evaluateLivestockTransport({
       species: 'cattle',
       headCount: 20,
@@ -165,7 +182,8 @@ describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture
     expect(sdk).toContain('export class OpenFarmClient')
     expect(sdk).toContain('"/api/sdk/typescript"')
 
-    expect((await SoilErosionAction.handle(makeMockRequest({ jsonBody: { slopePercent: 6 } }))).status).toBe(200)
+    expect((await SoilErosionAction.handle(makeMockRequest({ jsonBody: { slopePercent: 6 } }))).status).toBe(422)
+    expect((await SoilErosionAction.handle(makeMockRequest({ jsonBody: { slopePercent: 6, slopeLengthM: 90, tillageMode: 'mulch_till' } }))).status).toBe(200)
     expect((await ForestryWildfireAction.handle(makeMockRequest({ jsonBody: { hectares: 12 } }))).status).toBe(200)
     expect((await ViticultureAction.handle(makeMockRequest({ jsonBody: { mustWeightOechsle: 82 } }))).status).toBe(200)
     expect((await StripTrialAction.handle(makeMockRequest({ jsonBody: {} }))).status).toBe(200)

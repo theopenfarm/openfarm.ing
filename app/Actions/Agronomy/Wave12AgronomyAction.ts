@@ -23,16 +23,25 @@ export const SoilErosionAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-soil-erosion', 60).per('minute')
     const body = getBody(request)
+    // The field's slope, length and the tillage planned come from the farmer; none is assumed.
+    const missing = ['slopePercent', 'slopeLengthM', 'tillageMode'].filter(key => body[key] === undefined || body[key] === null || String(body[key]).trim() === '')
+    if (missing.length > 0)
+      return Response.json({ ok: false, error: `Required: ${missing.join(', ')}.` }, { status: 422 })
+    const optional = (key: string): number | undefined => body[key] === undefined || body[key] === null || String(body[key]).trim() === '' ? undefined : Number(body[key])
     const data = evaluateSoilErosion({
-      fieldName: String(body.fieldName ?? 'Hillside Parcel'),
-      slopePercent: Number(body.slopePercent ?? 8),
-      slopeLengthM: Number(body.slopeLengthM ?? 120),
-      tillageMode: (body.tillageMode ?? 'mulch_till') as 'moldboard_plow' | 'mulch_till' | 'strip_till' | 'no_till_direct',
+      fieldName: String(body.fieldName ?? ''),
+      slopePercent: Number(body.slopePercent),
+      slopeLengthM: Number(body.slopeLengthM),
+      tillageMode: body.tillageMode as 'moldboard_plow' | 'mulch_till' | 'strip_till' | 'no_till_direct',
+      designatedErosionClass: body.designatedErosionClass,
       contourFarming: Boolean(body.contourFarming),
       winterCoverCrop: Boolean(body.winterCoverCrop),
-      rainfallErosivityR: body.rainfallErosivityR !== undefined ? Number(body.rainfallErosivityR) : undefined,
-      soilErodibilityK: body.soilErodibilityK !== undefined ? Number(body.soilErodibilityK) : undefined,
-      monthNumber: body.monthNumber !== undefined ? Number(body.monthNumber) : undefined,
+      immediateSowing: Boolean(body.immediateSowing),
+      wideRowCrop: Boolean(body.wideRowCrop),
+      rainfallErosivityR: optional('rainfallErosivityR'),
+      soilErodibilityK: optional('soilErodibilityK'),
+      monthNumber: optional('monthNumber'),
+      dayOfMonth: optional('dayOfMonth'),
     })
     return Response.json({ ok: true, data })
   },

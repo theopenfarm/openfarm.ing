@@ -107,7 +107,7 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 
 ## Soil Erosion (`ABAG`), Forestry, Viticulture, Aquaculture, Fertigation & Strip Trials
 
-- **Soil Erosion (`ABAG` / `RUSLE`) & `GAEC 5` (`POST /api/agronomy/soil-erosion`):** Computes annual soil loss (`t/ha/yr`) and enforces `KWasser1` / `KWasser2` slope plowing bans.
+- **Soil Erosion (`ABAG` / `RUSLE`) & `GAEC 5` (`POST /api/agronomy/soil-erosion`):** Computes annual soil loss (`t/ha/yr`) and enforces the `KWasser1` / `KWasser2` ploughing rules of GAPKondV sec. 16. Requires `slopePercent`, `slopeLengthM` and `tillageMode`. The field's class is the `designatedErosionClass` the state assigned when given, otherwise estimated from slope, `rainfallErosivityR` and `soilErodibilityK` for ploughed bare soil, so it does not change with the tillage weighed; without R and K a field under 9 % slope has no class, and ploughing it is held. Ploughing is barred from 1 December to 15 February (on `KWasser1` unless across the slope; send `dayOfMonth` in February), and on `KWasser2` outside that window it needs `immediateSowing` and never precedes a `wideRowCrop`.
 - **Forestry Bark-Beetle & Wildfire (`WBI 1-5`) (`POST /api/agronomy/forestry`):** Evaluates spruce `Borkenkaefer` swarming, standing timber (`Fm`) value, and halts hot machinery at `WBI >= 4`.
 - **Viticulture `°Oechsle` & `Peronospora` (`POST /api/agronomy/viticulture`):** Classifies German Prädikatswein harvest readiness and downy-mildew infection windows.
 - **Aquaculture Farm Pond Guard (`POST /api/herding/aquaculture`):** Computes dissolved oxygen survival floors and toxic unionized `NH3` from `TAN`, pH, and temperature.
