@@ -211,9 +211,9 @@ describe('Round 4 Audit Regressions: Interoperability, OpenAPI, SDK & Native Cli
     let ops = 0
     for (const p of paths)
       ops += Object.keys(spec.paths[p]).length
-    // 274 paths since contractor tickets in review can be settled.
-    expect(paths.length).toBe(274)
-    expect(ops).toBe(290)
+    // 275 paths since GET /api/csrf hands out the CSRF cookie.
+    expect(paths.length).toBe(275)
+    expect(ops).toBe(291)
     expect(spec.servers[0].url).toBe('https://farm.example.org')
 
     // /api/agriculture/planning-fields is cookie-only (not apiKeyAuth).
