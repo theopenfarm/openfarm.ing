@@ -11,6 +11,10 @@ import SecurityIncident from '../../app/Models/SecurityIncident'
 import SecuritySensor from '../../app/Models/SecuritySensor'
 import SurveyEvidence from '../../app/Models/SurveyEvidence'
 import { SYSTEM_ABORT_REASONS } from '../../app/Support/herding/moves'
+import { HIGH_IMPACT_ACTIONS } from '../../app/Support/security/breakglass-dlp'
+import { EMERGENCY_RESPONDER_KINDS } from '../../app/Support/security/emergency-pass'
+import { INCIDENT_DISMISS_REASONS } from '../../app/Support/security/incidents'
+import { SOLO_TASK_TYPES } from '../../app/Support/security/lone-worker-safety'
 import { SECURITY_MODES } from '../../app/Support/security/modes'
 
 // Every raw database or computed enum value a page shows goes through
@@ -80,6 +84,10 @@ const DOMAINS: Record<string, () => string[]> = {
   surveyStatus: () => modelEnum(SurveyEvidence, 'status'),
   healthFlagKind: () => sourceUnion('app/Support/herding/welfare-report.ts', 'kind: '),
   agriPvDispatch: () => sourceUnion('app/Support/fleet/microgrid-agripv.ts', 'dispatchAction: '),
+  incidentDismissReason: () => [...INCIDENT_DISMISS_REASONS],
+  responderKind: () => [...EMERGENCY_RESPONDER_KINDS],
+  soloTask: () => [...SOLO_TASK_TYPES],
+  breakGlassScope: () => [...HIGH_IMPACT_ACTIONS],
 }
 
 const LOCALES = ['en', 'de', 'nl'] as const
