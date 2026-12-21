@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmIdsFor } from '../../Support/dashboard'
+import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import type { Ring } from '../../Support/herding/geometry'
 import { buildMoveGpxTrack, buildMoveQgcPlan } from '../../Support/herding/mavlink'
@@ -30,7 +30,7 @@ export default new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const ownedIds = await farmIdsWithScope(farmer, 'herding:read')
     if (ownedIds.length === 0)
       return Response.json({ success: false, message: 'This account has no holding yet.' }, { status: 403, headers: PRIVATE_JSON })
 

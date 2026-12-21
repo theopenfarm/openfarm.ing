@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { Auth } from '@stacksjs/auth'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmFor } from '../../Support/dashboard'
+import { farmFor, farmWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import {
@@ -77,7 +77,7 @@ export const WebhookIndexAction = new Action({
     if (!farmer?.id)
       return Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id') ?? request.get('farm')))
+    const farm = await farmWithScope(farmer, holdingId(request.get('farm_id') ?? request.get('farm')), 'webhooks:manage')
     if (!farm?.id)
       return Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 
@@ -105,7 +105,7 @@ export const WebhookCreateAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
+    const farm = await farmWithScope(farmer, holdingId(request.get('farm_id')), 'webhooks:manage')
     if (!farm?.id)
       return wantsHtml(request) ? seeOther('/dashboard/integrations?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 
@@ -153,7 +153,7 @@ export const WebhookTestAction = new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const farm = await farmFor(Number(farmer.id), holdingId(request.get('farm_id')))
+    const farm = await farmWithScope(farmer, holdingId(request.get('farm_id')), 'webhooks:manage')
     if (!farm?.id)
       return wantsHtml(request) ? seeOther('/dashboard/integrations?e=noholding', request) : Response.json({ ok: false, message: 'No holding in scope.' }, { status: 403, headers: PRIVATE_JSON })
 

@@ -379,6 +379,35 @@ export async function accessibleFarmFor(
   return list[0] ?? null
 }
 
+export interface ScopeActor { id: unknown, email?: string | null, emailVerified?: boolean | null }
+
+/**
+ * Every holding where this person holds `scopes` (any of them) holding-wide:
+ * their own, plus those a verified team grant covers. Actions use it so the
+ * role matrix in `team/access.ts` is what decides, not ownership alone.
+ */
+export async function farmIdsWithScope(actor: ScopeActor, ...scopes: string[]): Promise<number[]> {
+  const userId = Number(actor.id)
+  if (!Number.isSafeInteger(userId) || userId <= 0)
+    return []
+  const holdings = await accessibleFarmsFor(userId, actor.email ?? null, Boolean(actor.emailVerified))
+  return holdings.filter(h => scopes.some(scope => hasHoldingScopePermission(h, scope))).map(h => h.id)
+}
+
+/** The holding to act on for `scope`: the requested one if permitted, else the first permitted. */
+export async function farmWithScope(actor: ScopeActor, requestedFarmId: number | null | undefined, ...scopes: string[]): Promise<{ id: number, name: string } | null> {
+  const userId = Number(actor.id)
+  if (!Number.isSafeInteger(userId) || userId <= 0)
+    return null
+  const holdings = (await accessibleFarmsFor(userId, actor.email ?? null, Boolean(actor.emailVerified)))
+    .filter(h => scopes.some(scope => hasHoldingScopePermission(h, scope)))
+  if (requestedFarmId !== undefined && requestedFarmId !== null) {
+    const match = holdings.find(h => h.id === requestedFarmId)
+    return match ? { id: match.id, name: match.name } : null
+  }
+  return holdings[0] ? { id: holdings[0].id, name: holdings[0].name } : null
+}
+
 export async function evaluateFarmRoleAccess(
   userId: number,
   email: string | null | undefined,

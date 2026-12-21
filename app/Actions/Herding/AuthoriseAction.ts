@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmIdsFor } from '../../Support/dashboard'
+import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { authoriseMove, parseWeatherFromRequest } from '../../Support/herding/moves'
@@ -30,7 +30,7 @@ export default new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
+    const ownedIds = await farmIdsWithScope(farmer, 'herding:authorise')
     if (ownedIds.length === 0) {
       return wantsHtml(request)
         ? seeOther('/dashboard?e=noholding', request)
