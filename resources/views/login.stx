@@ -25,7 +25,7 @@ const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNex
   ? rawNext
   : ''
 const challengeToken = loginParams.get('challenge') ?? ''
-const validReasons = new Set(['locked', 'unavailable', 'unverified_local', 'unverified', 'noemail', '2fa', 'passkey', 'failed'])
+const validReasons = new Set(['locked', 'unavailable', 'unverified_local', 'unverified', 'noemail', '2fa', '2fa_invalid', 'passkey', 'failed'])
 const rawReason = loginParams.get('e') ?? ''
 const reason = validReasons.has(rawReason) ? rawReason : ''
 const passwordWasReset = loginParams.get('reset') === '1'
@@ -70,13 +70,21 @@ const passwordWasReset = loginParams.get('reset') === '1'
         @if (reason === 'noemail')
           <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.noemail}</p>
         @endif
-        @if (reason === '2fa')
-          <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.twoFactorRequired}</p>
+        @if (reason === '2fa' || reason === '2fa_invalid')
+          @if (reason === '2fa_invalid')
+            <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.twoFactorInvalid}</p>
+          @else
+            <p id="auth-error" role="alert" class="mb-5 p-3.5 text-[0.88rem] text-[var(--text)] bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[10px]">{t:auth.twoFactorRequired}</p>
+          @endif
           <form method="post" action="/api/auth/two-factor" class="grid gap-3 mb-6 p-4 bg-[var(--panel-2)] border border-[var(--line)] rounded-[10px]">
             <input type="hidden" name="challenge_token" value="{{ challengeToken }}">
+            @if (safeNext)
+              <input type="hidden" name="next" value="{{ safeNext }}">
+            @endif
             <label for="totp_code" class="font-semibold text-[0.86rem]">{t:auth.totpCodeLabel}</label>
-            <input id="totp_code" name="code" type="text" inputmode="numeric" pattern="[0-9]{6,8}" required autocomplete="one-time-code" placeholder="123456" aria-describedby="auth-error"
+            <input id="totp_code" name="code" type="text" required autocomplete="one-time-code" placeholder="123456" aria-describedby="auth-error totp_hint" @if (reason === '2fa_invalid') aria-invalid="true" @endif
               class="px-3.5 py-2.5 w-full font-mono text-[0.95rem] text-[var(--text)] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
+            <span id="totp_hint" class="text-[0.8rem] text-[var(--text-3)]">{t:auth.totpCodeHint}</span>
             <button type="submit" class="w-full btn btn-primary">{t:auth.verify2fa}</button>
           </form>
         @endif
@@ -92,7 +100,7 @@ const passwordWasReset = loginParams.get('reset') === '1'
             <div class="grid gap-2">
               <label for="email" class="font-semibold text-[0.88rem]">{t:auth.email}</label>
               <input id="email" name="email" type="email" inputmode="email" autocapitalize="off" autocorrect="off" required autocomplete="email"
-                @if (reason && reason !== '2fa') aria-invalid="true" aria-describedby="auth-error" @endif
+                @if (reason && reason !== '2fa' && reason !== '2fa_invalid') aria-invalid="true" aria-describedby="auth-error" @endif
                 class="px-3.5 py-2.5 w-full text-[1rem] text-[var(--text)] sm:text-[0.95rem] bg-[var(--bg)] border border-[var(--line-strong)] rounded-[10px]">
             </div>
 

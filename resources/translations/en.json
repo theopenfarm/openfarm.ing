@@ -1294,7 +1294,7 @@
     "noemail": "That provider did not share an email address, so we could not match your holding. Sign in with email and password instead.",
     "twoFactorRequired": "Two-factor verification is enabled on this account. Enter the 6-digit code from your authenticator app below to complete sign-in.",
     "passkeyRequired": "This account requires passkey sign-in instead of a password.",
-    "totpCodeLabel": "6-digit authenticator code",
+    "totpCodeLabel": "Authenticator code",
     "verify2fa": "Verify 2FA and sign in",
     "passwordRecovery": "Forgot your password?",
     "forgotTitle": "Reset your password",
@@ -1314,7 +1314,9 @@
     "resetErrLocked": "Too many attempts. Wait a few minutes and try again.",
     "resetErrPolicy": "That password is too easy to guess. Choose another.",
     "resetDone": "Your password has been changed. Sign in with the new one.",
-    "requestNewLink": "Ask for a new link"
+    "requestNewLink": "Ask for a new link",
+    "twoFactorInvalid": "That code did not match. Check that your phone's clock is right and try again, or enter one of your recovery codes.",
+    "totpCodeHint": "Lost your phone? Enter one of your recovery codes instead."
   },
   "account": {
     "visitsTitle": "Your field visits",

@@ -100,10 +100,18 @@ export default new Action({
       })
     }
 
+    const rawNext = String(request.get('next') ?? '').trim()
+    const safeNext = rawNext && isSafeRelativeRedirectPath(rawNext) && !rawNext.startsWith('/api/')
+      ? rawNext
+      : '/dashboard'
+
     if (decision.kind === 'challenge') {
       if (wantsHtml(request)) {
+        // The code prompt carries the page sign-in was headed for, so the
+        // second factor ends there and not on the dashboard.
+        const prompt = safeNext === '/dashboard' ? '/login?e=2fa' : `/login?e=2fa&next=${encodeURIComponent(safeNext)}`
         const headers = new Headers({
-          'Location': localizedLocation('/login?e=2fa', request),
+          'Location': localizedLocation(prompt, request),
           'Cache-Control': 'private, no-store',
           'Vary': 'Cookie',
         })
@@ -129,11 +137,6 @@ export default new Action({
     }
 
     const csrfHeader = createCsrfCookie(request as unknown as Request)
-
-    const rawNext = String(request.get('next') ?? '').trim()
-    const safeNext = rawNext && isSafeRelativeRedirectPath(rawNext) && !rawNext.startsWith('/api/')
-      ? rawNext
-      : '/dashboard'
 
     if (wantsHtml(request)) {
       const headers = new Headers({

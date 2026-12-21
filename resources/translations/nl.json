@@ -1294,7 +1294,7 @@
     "noemail": "Deze provider deelde geen e-mailadres, waardoor wij uw bedrijf niet konden koppelen. Meld u aan met e-mail en wachtwoord.",
     "twoFactorRequired": "Tweefactorauthenticatie is ingeschakeld voor dit account. Voer hieronder de 6-cijferige code uit uw authenticator-app in om de aanmelding te voltooien.",
     "passkeyRequired": "Dit account vereist aanmelden met een passkey in plaats van een wachtwoord.",
-    "totpCodeLabel": "6-cijferige authenticatorcode",
+    "totpCodeLabel": "Authenticatorcode",
     "verify2fa": "2FA verifiëren en inloggen",
     "passwordRecovery": "Wachtwoord vergeten?",
     "forgotTitle": "Wachtwoord opnieuw instellen",
@@ -1314,7 +1314,9 @@
     "resetErrLocked": "Te veel pogingen. Wacht een paar minuten en probeer het opnieuw.",
     "resetErrPolicy": "Dat wachtwoord is te makkelijk te raden. Kies een ander.",
     "resetDone": "Uw wachtwoord is gewijzigd. Meld u aan met het nieuwe.",
-    "requestNewLink": "Vraag een nieuwe link aan"
+    "requestNewLink": "Vraag een nieuwe link aan",
+    "twoFactorInvalid": "Die code klopt niet. Controleer of de klok van uw telefoon goed staat en probeer het opnieuw, of voer een van uw herstelcodes in.",
+    "totpCodeHint": "Telefoon kwijt? Voer in plaats daarvan een van uw herstelcodes in."
   },
   "account": {
     "visitsTitle": "Uw veldbezoeken",

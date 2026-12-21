@@ -1294,7 +1294,7 @@
     "noemail": "Dieser Anbieter hat keine E-Mail-Adresse übermittelt, sodass kein Betrieb zugeordnet werden konnte. Melden Sie sich mit E-Mail und Passwort an.",
     "twoFactorRequired": "Die Zwei-Faktor-Anmeldung ist für dieses Konto aktiv. Geben Sie unten den 6-stelligen Code aus Ihrer Authenticator-App ein, um die Anmeldung abzuschließen.",
     "passkeyRequired": "Dieses Konto erfordert eine Passkey-Anmeldung statt eines Passworts.",
-    "totpCodeLabel": "6-stelliger Authenticator-Code",
+    "totpCodeLabel": "Authenticator-Code",
     "verify2fa": "2FA prüfen und anmelden",
     "passwordRecovery": "Passwort vergessen?",
     "forgotTitle": "Passwort zurücksetzen",
@@ -1314,7 +1314,9 @@
     "resetErrLocked": "Zu viele Versuche. Warten Sie ein paar Minuten und versuchen Sie es erneut.",
     "resetErrPolicy": "Dieses Passwort ist zu leicht zu erraten. Wählen Sie ein anderes.",
     "resetDone": "Ihr Passwort wurde geändert. Melden Sie sich mit dem neuen an.",
-    "requestNewLink": "Neuen Link anfordern"
+    "requestNewLink": "Neuen Link anfordern",
+    "twoFactorInvalid": "Dieser Code stimmt nicht. Prüfen Sie, ob die Uhrzeit Ihres Telefons stimmt, und versuchen Sie es erneut, oder geben Sie einen Ihrer Wiederherstellungscodes ein.",
+    "totpCodeHint": "Telefon verloren? Geben Sie stattdessen einen Ihrer Wiederherstellungscodes ein."
   },
   "account": {
     "visitsTitle": "Ihre Feldtermine",
