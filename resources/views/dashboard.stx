@@ -335,7 +335,7 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                     </label>
                   </div>
                   <label class="flex gap-2 items-center text-[0.8rem]">
-                    <input type="checkbox" name="seed_security" value="1" checked>
+                    <input type="checkbox" name="seed_security" value="1">
                     <span>{t:dashboard.seedSecurity}</span>
                   </label>
                   <div class="flex flex-wrap gap-2">
