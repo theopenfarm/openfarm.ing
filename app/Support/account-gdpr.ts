@@ -6,7 +6,22 @@ import { scrubSecretsFromString } from './security/secret-scrubber'
  * personal data export builder with recursive credential/secret redaction.
  */
 
-const SENSITIVE_KEY_PATTERN = /(password|passwd|secret|token|recovery_code|private_key|totp|otp|two_factor|api_key|salt|hash)/i
+/** Words that make a field a credential wherever they appear in its name. */
+const SENSITIVE_WORDS = new Set(['password', 'passwd', 'passphrase', 'secret', 'secrets', 'token', 'tokens', 'totp', 'otp', 'salt', 'hash', 'pin', 'pins', 'pem', 'credential', 'credentials'])
+/** Word pairs that name a credential when they end a field's name (`api_key`, `privateKey`), not when they qualify it (`apiKeyId`). */
+const SENSITIVE_ENDINGS = [['private', 'key'], ['recovery', 'code'], ['recovery', 'codes'], ['api', 'key'], ['signing', 'key']]
+
+/**
+ * Whether a field name names a credential. Matched on the name's words,
+ * camelCase or snake_case, so `privateKeyPem` and `duress_pin_hash` are
+ * caught and `footprint` or `pinned` are not.
+ */
+export function isSensitiveFieldName(name: string): boolean {
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  if (words.some(word => SENSITIVE_WORDS.has(word)))
+    return true
+  return SENSITIVE_ENDINGS.some(([a, b]) => words.at(-2) === a && words.at(-1) === b)
+}
 
 export function redactPersonalSecrets(value: unknown, depth = 0): unknown {
   if (value === null || value === undefined)
@@ -22,7 +37,7 @@ export function redactPersonalSecrets(value: unknown, depth = 0): unknown {
 
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-    if (SENSITIVE_KEY_PATTERN.test(k))
+    if (isSensitiveFieldName(k))
       continue
     out[k] = redactPersonalSecrets(v, depth + 1)
   }

@@ -161,6 +161,24 @@ function farmOf(value: unknown): number | null {
   return null
 }
 
+/**
+ * Whether an operational row is one of the holding's own, by the namespace's
+ * policy: keyed by the holding (`key`), or a statutory record keyed by it
+ * (`retain`). The account export reads the rows this accepts, and erasure
+ * deletes or keeps the same ones.
+ */
+export function kvRowBelongsToHolding(namespace: string, policy: HoldingKvPolicy, row: { key: string, valueJson: string }, farm: string): boolean {
+  if (policy.kind === 'retain')
+    return (row.key.split(':')[0] ?? '') === farm
+  if (policy.kind !== 'key')
+    return false
+  if (keyMatches(row.key, policy.shapes, farm))
+    return true
+  // Pre-scoping rows of devices and canaries carry the holding in their value.
+  return (namespace === 'edge_enroll_dev' || namespace === 'holding_canary_tokens')
+    && !row.key.startsWith('farm:') && String(farmOf(parse(row.valueJson))) === farm
+}
+
 /** Replace every string equal to `address` (any case) with a placeholder. */
 function scrubAddress(value: unknown, address: string): { value: unknown, changed: boolean } {
   if (typeof value === 'string')
@@ -260,15 +278,7 @@ export function eraseHoldingKv(farmIds: readonly number[], userId: number, email
     for (const [namespace, policy] of Object.entries(HOLDING_KV_POLICY)) {
       const rows = policy.kind === 'global' || policy.kind === 'transient' ? [] : opsKvRows(namespace)
       if (policy.kind === 'key') {
-        const doomed = rows.filter((row) => {
-          for (const farm of farms) {
-            if (keyMatches(row.key, policy.shapes, farm))
-              return true
-          }
-          // Pre-scoping rows of devices and canaries carry the holding in their value.
-          return (namespace === 'edge_enroll_dev' || namespace === 'holding_canary_tokens')
-            && !row.key.startsWith('farm:') && farms.has(String(farmOf(parse(row.valueJson))))
-        })
+        const doomed = rows.filter(row => [...farms].some(farm => kvRowBelongsToHolding(namespace, policy, row, farm)))
         count(result.deleted, namespace, remove(namespace, doomed))
         if (namespace === 'team:grants' && address)
           endGrantsToAddress(rows.filter(row => !doomed.includes(row)))
@@ -311,8 +321,7 @@ export function eraseHoldingKv(farmIds: readonly number[], userId: number, email
       }
       else if (policy.kind === 'retain') {
         for (const row of rows) {
-          const farm = row.key.split(':')[0] ?? ''
-          if (!farms.has(farm))
+          if (![...farms].some(farm => kvRowBelongsToHolding(namespace, policy, row, farm)))
             continue
           count(result.retained, namespace, 1)
           if (!address)

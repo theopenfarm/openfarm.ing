@@ -1,10 +1,8 @@
 import { Action } from '@stacksjs/actions'
+import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
-import { visitsFor } from '../../Support/account'
+import { collectAccountExport } from '../../Support/account-export'
 import { buildFarmerGdprExport } from '../../Support/account-gdpr'
-import { everyDetectionFor, everyFlightFor, farmsFor, fieldsFor } from '../../Support/dashboard'
-import { everyMoveFor } from '../../Support/herding/moves'
-import { securityOverviewFor } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -13,8 +11,8 @@ const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Au
  * `GET /api/account/gdpr-export`
  *
  * Self-service GDPR Art. 15 (Right of Access) & Art. 20 (Data Portability)
- * JSON archive for the signed-in farmer with automatic credential redaction
- * and a tamper-evident SHA-256 digest.
+ * JSON archive of everything the account holds (`collectAccountExport`),
+ * with credentials redacted and a tamper-evident SHA-256 digest.
  */
 export default new Action({
   name: 'GdprExportAction',
@@ -28,32 +26,17 @@ export default new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const holdings = await farmsFor(Number(farmer.id))
-    const visits = await visitsFor(farmer.email, { verified: farmer.emailVerified })
-
-    const holdingBundles = await Promise.all(holdings.map(async (h) => {
-      // An access request covers all of the farmer's data, so these read every
-      // row rather than the newest page the dashboard shows.
-      const [fields, flights, detections, herdingMoves, security] = await Promise.all([
-        fieldsFor(h.id),
-        everyFlightFor(h.id),
-        everyDetectionFor(h.id),
-        everyMoveFor([h.id]),
-        securityOverviewFor(h.id),
-      ])
-      return { holding: h, fields, flights, detections, herdingMoves, security }
-    }))
-
-    const pkg = buildFarmerGdprExport(Number(farmer.id), {
-      profile: {
-        id: farmer.id,
-        name: farmer.name,
-        email: farmer.email,
-        emailVerified: farmer.emailVerified,
-      },
-      visitRequests: visits,
-      holdings: holdingBundles,
-    })
+    // Every row of every category, or nothing: an export missing rows it
+    // could not read would look complete and not be.
+    let categories: Record<string, unknown>
+    try {
+      categories = await collectAccountExport({ id: Number(farmer.id), name: String(farmer.name ?? ''), email: String(farmer.email ?? ''), emailVerified: Boolean(farmer.emailVerified) })
+    }
+    catch (err) {
+      log.error(`[gdpr-export] export of user ${farmer.id} failed: ${err instanceof Error ? err.message : String(err)}`)
+      return Response.json({ ok: false, message: 'The export could not be prepared right now. Try again shortly.' }, { status: 503, headers: PRIVATE_JSON })
+    }
+    const pkg = buildFarmerGdprExport(Number(farmer.id), categories)
 
     return Response.json(pkg, {
       headers: {

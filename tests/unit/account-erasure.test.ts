@@ -3,6 +3,8 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { HOLDING_KV_POLICY } from '../../app/Support/account-erasure/holding-kv'
 import { applicationRetainUntil, summarizeKept } from '../../app/Support/account-erasure/plan'
+import { EXPORT_EXCLUDED_NAMESPACES, exportedNamespaces } from '../../app/Support/account-export'
+import { isSensitiveFieldName } from '../../app/Support/account-gdpr'
 import { runPrivateDatabaseFixture } from '../support/private-database'
 
 test('a farmer deletes their account: tenancy, re-authentication, kept records and the receipt', async () => {
@@ -63,5 +65,19 @@ describe('account erasure', () => {
       { category: 'plant_protection_records', count: 2, retainUntil: '2029-06-01' },
       { category: 'legal_hold_incidents', count: 2, retainUntil: null },
     ])
+  })
+
+  test('the export leaves out only stores the erasure policy knows, and reads every other store of a holding', () => {
+    for (const namespace of Object.keys(EXPORT_EXCLUDED_NAMESPACES))
+      expect(Object.hasOwn(HOLDING_KV_POLICY, namespace)).toBe(true)
+    const holdingStores = Object.entries(HOLDING_KV_POLICY).filter(([, policy]) => policy.kind === 'key' || policy.kind === 'retain').map(([ns]) => ns)
+    expect([...exportedNamespaces(), ...Object.keys(EXPORT_EXCLUDED_NAMESPACES)].sort()).toEqual(holdingStores.sort())
+  })
+
+  test('credential fields are known by the words of their names, in either case style', () => {
+    for (const name of ['password', 'remember_token', 'totp_secret', 'privateKeyPem', 'duress_pin_hash', 'api_key', 'apiKey', 'recovery_codes', 'tokenHash'])
+      expect(isSensitiveFieldName(name)).toBe(true)
+    for (const name of ['footprint', 'pinned', 'apiKeyId', 'evidence_sha256', 'farmName', 'keyId', 'shipping'])
+      expect(isSensitiveFieldName(name)).toBe(false)
   })
 })

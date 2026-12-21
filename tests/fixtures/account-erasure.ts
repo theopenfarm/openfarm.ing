@@ -11,6 +11,7 @@ import { injectGlobalAutoImports } from '@stacksjs/server'
 import { renderTemplate } from '@stacksjs/stx/render'
 import { auditAllSecurityChains } from '../../app/Commands/SecurityVerifyChain'
 import { receiptDigest } from '../../app/Support/account-erasure/erase'
+import { EXPORT_EXCLUDED_NAMESPACES } from '../../app/Support/account-export'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { runWithIdempotency } from '../../app/Support/notifications/dispatcher'
 import { registerHoldingWebhook } from '../../app/Support/integrations/webhooks'
@@ -161,6 +162,34 @@ for (const [scope, owner] of [['herding-start:a', { userId: a.id }], ['security-
 const cSecret = generateTwoFactorSecret()
 assert(await enableTwoFactor(c.id, cSecret, await generateTwoFactorToken(cSecret)), 'two-factor sign-in on for C')
 await db.updateTable('users').set({ two_factor_last_used_step: 1 }).where('id', '=', c.id).execute()
+
+// The access export covers what deletion covers: every row of A's holdings,
+// their operational records, A's visit request and the access B gave A,
+// with no credential in it.
+const exported = await serverResponse(new Request(`${origin}/api/account/gdpr-export`, { headers: { Cookie: `${authCookieName()}=${a.token}` } }))
+assert(exported instanceof Response)
+assert.equal(exported.status, 200, `the export is served: ${exported.status}`)
+const exportText = await exported.clone().text()
+const archive = (await exported.json() as { categories: Record<string, any> }).categories
+assert.deepEqual(archive.holdings.map((h: any) => h.holding.id), [aClean.farm, aKept.farm], 'both of A\'s holdings, and not B\'s')
+const keptExport = archive.holdings[1]
+for (const table of ['confirmed_applications', 'treatment_maps', 'security_incidents', 'farm_capabilities', 'survey_evidence', 'authorized_presences', 'herd_moves', 'detections']) {
+  const rows = table === 'treatment_maps' || table === 'detections'
+    ? (await db.selectFrom(table).select(['id']).where('field_id', 'in', [aKept.field, aKept.spareField]).execute()).length
+    : (await db.selectFrom(table).select(['id']).where('farm_id', '=', aKept.farm).execute()).length
+  assert(rows > 0, `the fixture has ${table} rows`)
+  assert.equal(keptExport[table].length, rows, `every ${table} row is exported`)
+}
+assert.equal(keptExport.survey_evidence_files.length, 1, 'the survey files are listed')
+assert(!('content_base64' in keptExport.survey_evidence_files[0]) && keptExport.survey_evidence_files[0].download.startsWith('/api/agriculture/survey-evidence/'), 'with where to download them, not their contents')
+const cleanOps = archive.holdings[0].operational
+for (const namespace of ['api_keys:farm', 'webhooks:subs', 'holding_audit_feed', 'team:grants'])
+  assert(cleanOps[namespace]?.length, `the holding's ${namespace} records are exported`)
+assert(keptExport.operational.holding_ai_act_ledger?.length, 'and the statutory ones')
+assert(!Object.keys({ ...cleanOps, ...keptExport.operational }).some(ns => Object.hasOwn(EXPORT_EXCLUDED_NAMESPACES, ns)), 'no key material is exported')
+assert(!/tokenHash|"secret"|password/i.test(exportText), 'no credential field is in the export')
+assert.equal(archive.visitRequests.length, 1, 'A\'s visit request')
+assert.deepEqual(archive.accessGrantedToYou.map((g: any) => g.farmId), [bHolding.farm], 'the access B gave A')
 
 /** Every row of a holding, in every table deletion touches. */
 async function snapshot(farmId: number): Promise<string> {
