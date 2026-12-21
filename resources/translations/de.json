@@ -3869,5 +3869,54 @@
     "ofr-1-barn-aisle-check": "OFR-1 prüft Stallgang",
     "chemical-bunker-breach": "Einbruch Pflanzenschutzlager",
     "east-neighbour": "Nachbar Ost"
+  },
+  "emailCommon": {
+    "pasteLink": "Falls die Schaltfläche nicht funktioniert, fügen Sie diese Adresse in Ihren Browser ein:",
+    "hoursOne": "{count} Stunde",
+    "hoursOther": "{count} Stunden",
+    "minutesOne": "{count} Minute",
+    "minutesOther": "{count} Minuten"
+  },
+  "welcomeEmail": {
+    "subject": "Willkommen bei {appName}",
+    "heading": "Ihr Konto ist bereit",
+    "greeting": "Hallo {name}, vielen Dank für Ihre Anmeldung. Eine eigene E-Mail bittet Sie, Ihre Adresse zu bestätigen; bitte erledigen Sie das zuerst.",
+    "greetingNoName": "Vielen Dank für Ihre Anmeldung. Eine eigene E-Mail bittet Sie, Ihre Adresse zu bestätigen; bitte erledigen Sie das zuerst.",
+    "dashboard": "Im Dashboard finden Sie künftig Ihren Betrieb, Ihre Schläge, Flüge und Herden. Bis zu Ihrem ersten Flug zeigt es das Demonstrationsfeld als Beispiel dafür, was nach einem Flug ankommt.",
+    "button": "Mein Dashboard öffnen",
+    "visitBefore": "Sollen wir uns gemeinsam mit Ihnen einen Schlag ansehen?",
+    "visitLink": "Buchen Sie einen Feldbesuch",
+    "visitAfter": "und wir melden uns bei Ihnen.",
+    "notYou": "Falls Sie kein Open Farming Konto angelegt haben, antworten Sie auf diese E-Mail und wir entfernen es."
+  },
+  "verificationEmail": {
+    "subject": "Bestätigen Sie Ihre E-Mail-Adresse für {appName}",
+    "heading": "Bestätigen Sie Ihre E-Mail-Adresse",
+    "greeting": "Hallo {name}, bitte bestätigen Sie, dass dies Ihre Adresse ist. Bis dahin kann Ihr Konto keine Feldbesuche anzeigen, keinen mit Ihnen geteilten Betrieb annehmen und keine Anmeldung mit Google oder Apple verknüpfen.",
+    "greetingNoName": "Bitte bestätigen Sie, dass dies Ihre Adresse ist. Bis dahin kann Ihr Konto keine Feldbesuche anzeigen, keinen mit Ihnen geteilten Betrieb annehmen und keine Anmeldung mit Google oder Apple verknüpfen.",
+    "button": "E-Mail-Adresse bestätigen",
+    "expiry": "Der Link funktioniert einmal und läuft in {expiry} ab. Einen neuen können Sie auf Ihrer Kontoseite anfordern.",
+    "notYou": "Falls Sie kein Open Farming Konto angelegt haben, ignorieren Sie diese E-Mail; es passiert nichts."
+  },
+  "passwordResetEmail": {
+    "subject": "Passwort für {appName} zurücksetzen",
+    "subjectSetup": "Passwort für {appName} festlegen",
+    "heading": "Passwort zurücksetzen",
+    "headingSetup": "Passwort festlegen",
+    "intro": "Jemand, hoffentlich Sie, hat das Zurücksetzen des Passworts für Ihr {appName} Konto angefordert. Wählen Sie über die Schaltfläche unten ein neues.",
+    "introSetup": "Für Sie wurde ein Konto bei {appName} angelegt. Legen Sie über die Schaltfläche unten Ihr Passwort fest.",
+    "button": "Neues Passwort wählen",
+    "buttonSetup": "Passwort festlegen",
+    "expiry": "Der Link funktioniert einmal und läuft in {expiry} ab.",
+    "ignore": "Falls Sie das nicht angefordert haben, ignorieren Sie diese E-Mail. Ihr Passwort bleibt unverändert.",
+    "ignoreSetup": "Falls Sie das nicht erwartet haben, ignorieren Sie diese E-Mail."
+  },
+  "passwordChangedEmail": {
+    "subject": "Ihr Passwort für {appName} wurde geändert",
+    "heading": "Ihr Passwort wurde geändert",
+    "body": "Das Passwort für Ihr {appName} Konto wurde am {changedAt} geändert. Alle anderen Geräte wurden abgemeldet.",
+    "notYou": "Falls Sie das nicht waren, setzen Sie Ihr Passwort jetzt zurück und schreiben Sie an {supportEmail}.",
+    "notYouNoContact": "Falls Sie das nicht waren, setzen Sie Ihr Passwort jetzt zurück.",
+    "button": "Passwort zurücksetzen"
   }
 }

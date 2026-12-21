@@ -20,14 +20,25 @@ await run(SendWelcomeEmail, { email: '  Ana@Farm.TEST ', name: ' Ana ' })
 assert.equal(CaptureEmailDriver.count(), 1)
 const welcome = CaptureEmailDriver.last()!
 assert.equal(String(welcome.to), 'ana@farm.test')
-assert.equal(welcome.subject, 'Welcome to Open Farming')
+assert.match(String(welcome.subject), /^Welcome to .+$/)
+assert.match(String(welcome.html), /<html lang="en">/)
 assert.match(String(welcome.html), /Hi Ana,/)
-assert.match(String(welcome.html), /\/dashboard"/)
+assert.match(String(welcome.html), /https?:\/\/[^"]+\/dashboard"/)
 assert(String(welcome.text).includes('Your account is ready'), 'the plain-text part is rendered too')
+
+// 2. An account made on a German page is welcomed in German, with German links; no name, no greeting by name.
+await run(SendWelcomeEmail, { email: 'bea@farm.test', name: '', locale: 'de' })
+assert.equal(CaptureEmailDriver.count(), 2)
+const german = CaptureEmailDriver.last()!
+assert.match(String(german.subject), /^Willkommen bei .+$/)
+assert.match(String(german.html), /<html lang="de">/)
+assert.match(String(german.html), /\/de\/dashboard"/)
+assert(String(german.text).includes('Ihr Konto ist bereit'), 'the German text part is rendered too')
+assert(!String(german.text).includes('Hallo ,'), 'an empty name is not greeted')
 
 // No address, no email.
 await run(SendWelcomeEmail, { email: '   ', name: 'Nobody' })
-assert.equal(CaptureEmailDriver.count(), 1)
+assert.equal(CaptureEmailDriver.count(), 2)
 CaptureEmailDriver.clear()
 
 /** Have the mail provider refuse every delivery while `work` runs. */

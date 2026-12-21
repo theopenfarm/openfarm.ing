@@ -3,7 +3,7 @@ import { authCookie, register } from '@stacksjs/auth'
 import { dispatch } from '@stacksjs/events'
 import { log } from '@stacksjs/logging'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
-import { localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
+import { localePrefixFromRequest, localizedLocation, seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
 const MAX_PASSWORD_LENGTH = 128
@@ -82,6 +82,8 @@ export default new Action({
       email,
       to: email,
       name,
+      // The welcome email goes out in the language of the sign-up page.
+      locale: localePrefixFromRequest(request).slice(1) || 'en',
     })).catch((err) => {
       log.warn(`[SignUpAction] welcome event dispatch failed: ${err instanceof Error ? err.message : String(err)}`)
     })

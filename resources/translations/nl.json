@@ -3869,5 +3869,54 @@
     "ofr-1-barn-aisle-check": "OFR-1 controleert stalgang",
     "chemical-bunker-breach": "Inbraak gewasbeschermingsopslag",
     "east-neighbour": "Buren oost"
+  },
+  "emailCommon": {
+    "pasteLink": "Werkt de knop niet? Plak dan dit adres in uw browser:",
+    "hoursOne": "{count} uur",
+    "hoursOther": "{count} uur",
+    "minutesOne": "{count} minuut",
+    "minutesOther": "{count} minuten"
+  },
+  "welcomeEmail": {
+    "subject": "Welkom bij {appName}",
+    "heading": "Uw account is klaar",
+    "greeting": "Hallo {name}, bedankt voor uw aanmelding. In een aparte e-mail vragen we u uw adres te bevestigen; doe dat alstublieft eerst.",
+    "greetingNoName": "Bedankt voor uw aanmelding. In een aparte e-mail vragen we u uw adres te bevestigen; doe dat alstublieft eerst.",
+    "dashboard": "Op uw dashboard komen uw bedrijf, percelen, vluchten en kuddes. Tot uw eerste vlucht toont het het demonstratieperceel als voorbeeld van wat er na een vlucht binnenkomt.",
+    "button": "Mijn dashboard openen",
+    "visitBefore": "Zullen we samen met u naar een perceel kijken?",
+    "visitLink": "Boek een veldbezoek",
+    "visitAfter": "en we nemen contact met u op.",
+    "notYou": "Heeft u geen Open Farming account aangemaakt? Beantwoord deze e-mail en we verwijderen het."
+  },
+  "verificationEmail": {
+    "subject": "Bevestig uw e-mailadres voor {appName}",
+    "heading": "Bevestig uw e-mailadres",
+    "greeting": "Hallo {name}, bevestig alstublieft dat dit uw adres is. Tot die tijd kan uw account geen veldbezoeken tonen, geen bedrijf accepteren dat iemand met u deelt en geen aanmelding met Google of Apple koppelen.",
+    "greetingNoName": "Bevestig alstublieft dat dit uw adres is. Tot die tijd kan uw account geen veldbezoeken tonen, geen bedrijf accepteren dat iemand met u deelt en geen aanmelding met Google of Apple koppelen.",
+    "button": "Mijn e-mailadres bevestigen",
+    "expiry": "De link werkt één keer en verloopt over {expiry}. Een nieuwe kunt u aanvragen op uw accountpagina.",
+    "notYou": "Heeft u geen Open Farming account aangemaakt? Negeer deze e-mail; er gebeurt dan niets."
+  },
+  "passwordResetEmail": {
+    "subject": "Uw wachtwoord voor {appName} opnieuw instellen",
+    "subjectSetup": "Kies uw wachtwoord voor {appName}",
+    "heading": "Wachtwoord opnieuw instellen",
+    "headingSetup": "Kies uw wachtwoord",
+    "intro": "Iemand, hopelijk u, heeft gevraagd het wachtwoord van uw {appName} account opnieuw in te stellen. Kies met de knop hieronder een nieuw wachtwoord.",
+    "introSetup": "Er is een account voor u aangemaakt bij {appName}. Kies met de knop hieronder uw wachtwoord.",
+    "button": "Nieuw wachtwoord kiezen",
+    "buttonSetup": "Mijn wachtwoord kiezen",
+    "expiry": "De link werkt één keer en verloopt over {expiry}.",
+    "ignore": "Heeft u hier niet om gevraagd? Negeer deze e-mail. Uw wachtwoord blijft ongewijzigd.",
+    "ignoreSetup": "Had u dit niet verwacht? Negeer deze e-mail."
+  },
+  "passwordChangedEmail": {
+    "subject": "Uw wachtwoord voor {appName} is gewijzigd",
+    "heading": "Uw wachtwoord is gewijzigd",
+    "body": "Het wachtwoord van uw {appName} account is gewijzigd op {changedAt}. Alle andere apparaten zijn afgemeld.",
+    "notYou": "Was u dit niet? Stel uw wachtwoord nu opnieuw in en schrijf naar {supportEmail}.",
+    "notYouNoContact": "Was u dit niet? Stel uw wachtwoord nu opnieuw in.",
+    "button": "Wachtwoord opnieuw instellen"
   }
 }

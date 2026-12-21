@@ -2,7 +2,9 @@ import { Action } from '@stacksjs/actions'
 import { normalizeAuthEmail, passwordResets, RateLimiter } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { rateLimit } from '@stacksjs/router'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { sendPasswordResetEmail } from '../../Mail/AccountEmails'
+import { localePrefixFromRequest, seeOther, wantsHtml } from '../../Support/formResponse'
+import { siteLocale } from '../../Support/translations'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 
 /**
@@ -15,9 +17,10 @@ const NEUTRAL_MESSAGE = 'If an account exists for that address, a reset link is 
 /**
  * Ask for a password reset link from the site's own form.
  *
- * The framework issues the single-use token and sends the email; the link
- * points at `/reset-password` (`config.auth.passwordReset.url`). Answers a
- * browser form post with a redirect and a `fetch` caller with JSON.
+ * The framework issues the single-use token; the app sends the email in the
+ * language of the page the request came from, and the link opens the reset
+ * page (`config.auth.passwordReset.url`) in that language. Answers a browser
+ * form post with a redirect and a `fetch` caller with JSON.
  */
 export default new Action({
   name: 'ForgotPasswordAction',
@@ -42,7 +45,8 @@ export default new Action({
       await RateLimiter.recordFailedAttempt(key)
       try {
         // Sends only when an account exists; the result is deliberately unused.
-        await passwordResets(email).sendEmail()
+        const locale = siteLocale(localePrefixFromRequest(request).slice(1))
+        await passwordResets(email).sendEmail({ deliver: delivery => sendPasswordResetEmail(delivery, locale) })
       }
       catch (error) {
         log.error('[password-reset] could not send the reset email', error)

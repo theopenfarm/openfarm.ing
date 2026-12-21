@@ -6,14 +6,14 @@
 // would make every compilation that touches a name resolve every module.
 export const emails = {
   'email-verification': '../../../resources/emails/email-verification.stx',
+  'password-changed': '../../../resources/emails/password-changed.stx',
+  'password-reset': '../../../resources/emails/password-reset.stx',
   'subscription-confirm-request': '../../../resources/emails/subscription-confirm-request.stx',
   'subscription-confirmation': '../../../resources/emails/subscription-confirmation.stx',
   'welcome': '../../../resources/emails/welcome.stx',
   'license': '@stacksjs/defaults/resources/emails/license.stx',
   'notification': '@stacksjs/defaults/resources/emails/notification.stx',
   'order-confirmation': '@stacksjs/defaults/resources/emails/order-confirmation.stx',
-  'password-changed': '@stacksjs/defaults/resources/emails/password-changed.stx',
-  'password-reset': '@stacksjs/defaults/resources/emails/password-reset.stx',
   'subscription-confirm': '@stacksjs/defaults/resources/emails/subscription-confirm.stx',
   'team-invitation': '@stacksjs/defaults/resources/emails/team-invitation.stx',
   'layouts/base': '@stacksjs/defaults/resources/emails/layouts/base.html',

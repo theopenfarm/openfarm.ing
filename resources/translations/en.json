@@ -3869,5 +3869,54 @@
     "ofr-1-barn-aisle-check": "OFR-1 barn aisle check",
     "chemical-bunker-breach": "Chemical bunker breach",
     "east-neighbour": "East neighbour"
+  },
+  "emailCommon": {
+    "pasteLink": "If the button does not work, paste this address into your browser:",
+    "hoursOne": "{count} hour",
+    "hoursOther": "{count} hours",
+    "minutesOne": "{count} minute",
+    "minutesOther": "{count} minutes"
+  },
+  "welcomeEmail": {
+    "subject": "Welcome to {appName}",
+    "heading": "Your account is ready",
+    "greeting": "Hi {name}, thank you for signing up. A separate email asks you to confirm your address; please do that first.",
+    "greetingNoName": "Thank you for signing up. A separate email asks you to confirm your address; please do that first.",
+    "dashboard": "Your dashboard is where your holding, fields, flights and herds will live. Until your first flight, it shows the demonstration field as an example of what arrives after one.",
+    "button": "Open my dashboard",
+    "visitBefore": "Want us to look at a field with you?",
+    "visitLink": "Book a field visit",
+    "visitAfter": "and we will be in touch.",
+    "notYou": "If you did not create an Open Farming account, reply to this email and we will remove it."
+  },
+  "verificationEmail": {
+    "subject": "Confirm your {appName} email address",
+    "heading": "Confirm your email address",
+    "greeting": "Hi {name}, please confirm this is your address. Until you do, your account cannot show your field visits, accept a holding someone shares with you, or link a Google or Apple sign-in.",
+    "greetingNoName": "Please confirm this is your address. Until you do, your account cannot show your field visits, accept a holding someone shares with you, or link a Google or Apple sign-in.",
+    "button": "Confirm my email",
+    "expiry": "The link works once and expires in {expiry}. You can ask for a new one on your account page.",
+    "notYou": "If you did not create an Open Farming account, ignore this email and nothing will happen."
+  },
+  "passwordResetEmail": {
+    "subject": "Reset your {appName} password",
+    "subjectSetup": "Choose your {appName} password",
+    "heading": "Reset your password",
+    "headingSetup": "Choose your password",
+    "intro": "Somebody, hopefully you, asked to reset the password for your {appName} account. Choose a new one with the button below.",
+    "introSetup": "An account was created for you on {appName}. Choose your password with the button below.",
+    "button": "Choose a new password",
+    "buttonSetup": "Choose my password",
+    "expiry": "The link works once and expires in {expiry}.",
+    "ignore": "If you did not ask for this, ignore this email. Your password stays as it is.",
+    "ignoreSetup": "If you were not expecting this, ignore this email."
+  },
+  "passwordChangedEmail": {
+    "subject": "Your {appName} password was changed",
+    "heading": "Your password was changed",
+    "body": "The password for your {appName} account was changed on {changedAt}. Every other device was signed out.",
+    "notYou": "If this was not you, reset your password now and write to {supportEmail}.",
+    "notYouNoContact": "If this was not you, reset your password now.",
+    "button": "Reset my password"
   }
 }

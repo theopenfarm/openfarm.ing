@@ -1,6 +1,7 @@
-import { mail, template } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
+import { sendWelcomeEmail } from '../Mail/AccountEmails'
+import { siteLocale } from '../Support/translations'
 
 export default new Job({
   name: 'SendWelcomeEmail',
@@ -10,29 +11,19 @@ export default new Job({
   backoff: 60,
   timeout: 30,
 
-  async handle(payload: { email: string, name: string }) {
+  /** `locale` is the language of the page the account was made on; English when it is missing. */
+  async handle(payload: { email: string, name: string, locale?: string }) {
     const email = String(payload?.email ?? '').trim().toLowerCase()
-    const name = String(payload?.name ?? '').trim() || 'there'
+    const name = String(payload?.name ?? '').trim()
 
     if (!email) {
       log.warn('[job] SendWelcomeEmail: no email provided')
       return
     }
 
-
-    const { html, text } = await template('welcome', {
-      subject: 'Welcome to Open Farming',
-      variables: { name, email },
-    })
-
     // Throws when the provider refuses or cannot be reached, so the queue
     // retries the job instead of logging a welcome that never went out.
-    await mail.sendOrFail({
-      to: email,
-      subject: 'Welcome to Open Farming',
-      html,
-      text,
-    })
+    await sendWelcomeEmail({ to: email, name, locale: siteLocale(payload?.locale) })
 
     // The address is personal data, and the mail log already has it.
     log.info('[job] Welcome email sent')

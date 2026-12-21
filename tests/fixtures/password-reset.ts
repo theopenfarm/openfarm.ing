@@ -78,4 +78,20 @@ assert.match(formBad.headers.get('location')!, /\/reset-password\?token=nope&ema
 const crossSite = await forgot(email, 'form', 'https://evil.example')
 assert(crossSite.status >= 400, 'a cross-site form post is refused')
 
-console.log(JSON.stringify({ oracle: 'password-reset', neutralAnswer: true, linkToOwnPage: true, tokenSingleUse: true, formRedirects: true }))
+// 5. A request from the German page gets the email in German, and its link opens the German reset page.
+const germanEmail = 'reset-german@example.test'
+assert.equal((await call('/api/auth/sign-up', { name: 'Bea', email: germanEmail, password: oldPassword })).status, 201)
+const germanRequest = await serverResponse(new Request(`${origin}/api/auth/password/forgot`, {
+  method: 'POST',
+  headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'Origin': origin, 'Sec-Fetch-Site': 'same-origin', 'Referer': `${origin}/de/forgot-password` },
+  body: JSON.stringify({ email: germanEmail }),
+}))
+assert(germanRequest instanceof Response)
+assert.equal(germanRequest.status, 200)
+const germanMails = sent.filter(message => message.to === germanEmail && `${message.text}${message.html}`.includes('/reset-password?token='))
+assert.equal(germanMails.length, 1, 'one reset email, to the German account holder')
+assert.match(germanMails[0]!.subject, /^Passwort für .+ zurücksetzen$/)
+assert.match(germanMails[0]!.html, /<html lang="de">/)
+assert.match(`${germanMails[0]!.text}\n${germanMails[0]!.html}`, /https?:\/\/[^\s"'<>]+\/de\/reset-password\?token=/)
+
+console.log(JSON.stringify({ oracle: 'password-reset', neutralAnswer: true, linkToOwnPage: true, tokenSingleUse: true, formRedirects: true, germanEmail: true }))

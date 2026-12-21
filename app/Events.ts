@@ -1,5 +1,12 @@
 import { defineEvents } from '@stacksjs/events'
 
+declare module '@stacksjs/events' {
+  interface UserRegisteredEvent {
+    /** The language of the page the account was made on (`en`, `de`, `nl`); the welcome email uses it. */
+    locale?: string
+  }
+}
+
 /**
  * **Events Configuration**
  *

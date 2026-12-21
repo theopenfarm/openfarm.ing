@@ -1,29 +1,43 @@
 <script server>
 // Sent by the SendWelcomeEmail job when an account is created, by password or
-// by Google or Apple. The job passes `name` and `email`; the rest falls back
-// to Open Farming's own values. The address confirmation goes out separately.
+// by Google or Apple, in the language of the page the account was made on.
+// The text comes from the translations, in the language the sender passes as
+// `lang` (English when it passes none, as the framework's own sends do).
+const mailPath = require('node:path')
+const mailStrings = await import(mailPath.join(process.cwd(), 'app/Support/translations.ts'))
+const lang = mailStrings.siteLocale(props.lang)
+const common = mailStrings.translationsFor(lang).emailCommon
+const fill = (text: string, values: Record<string, string | number>) => mailStrings.fillPlaceholders(text, values, lang)
 const appName = props.appName || 'Open Farming'
-const appUrl = (props.appUrl || 'https://openfarm.ing').replace(/\/$/, '')
-const dashboardUrl = `${appUrl}/dashboard`
-const visitUrl = `${appUrl}/contact`
-const userName = props.name || 'there'
+const rawAppUrl = String(props.appUrl || 'https://openfarm.ing').replace(/\/$/, '')
+const appUrl = /^https?:\/\//.test(rawAppUrl) ? rawAppUrl : `https://${rawAppUrl}`
+const pagesUrl = lang === 'en' ? appUrl : `${appUrl}/${lang}`
 const primaryColor = props.primaryColor || '#b34614'
 const year = props.year || new Date().getFullYear()
+const lifetime = (minutes: number) => minutes >= 120 && minutes % 60 === 0
+  ? mailStrings.countText(minutes / 60, common.hoursOne, common.hoursOther)
+  : mailStrings.countText(minutes, common.minutesOne, common.minutesOther)
+const copy = mailStrings.translationsFor(lang).welcomeEmail
+const name = String(props.name || '').trim()
+const title = fill(copy.subject, { appName })
+const greeting = name ? fill(copy.greeting, { name }) : copy.greetingNoName
+const dashboardUrl = `${pagesUrl}/dashboard`
+const visitUrl = `${pagesUrl}/contact`
 </script>
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ lang }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <title>Welcome to {{ appName }}</title>
+  <title>{{ title }}</title>
 </head>
 <body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #f3f5ef; line-height: 1.6; color: #10160d;">
-  <table role="presentation" style="width: 100%; border-collapse: collapse;">
+  <table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse;">
     <tr>
       <td style="padding: 40px 20px;">
-        <table role="presentation" style="max-width: 600px; margin: 0 auto; border-collapse: collapse;">
+        <table role="presentation" cellpadding="0" cellspacing="0" style="max-width: 600px; margin: 0 auto; border-collapse: collapse;">
           <tr>
             <td style="text-align: left; padding-bottom: 24px;">
               <h1 style="color: #10160d; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; margin: 0;">{{ appName }}</h1>
@@ -31,27 +45,27 @@ const year = props.year || new Date().getFullYear()
           </tr>
           <tr>
             <td style="background-color: #ffffff; border: 1px solid #d5ddc9; border-radius: 10px; padding: 36px;">
-              <h2 style="color: #10160d; font-size: 20px; font-weight: 700; margin: 0 0 14px;">Your account is ready</h2>
+              <h2 style="color: #10160d; font-size: 20px; font-weight: 700; margin: 0 0 14px;">{{ copy.heading }}</h2>
               <p style="color: #4c5745; font-size: 15px; line-height: 1.6; margin: 0 0 14px;">
-                Hi {{ userName }}, thank you for signing up. A separate email asks you to confirm your address; please do that first.
+                {{ greeting }}
               </p>
               <p style="color: #4c5745; font-size: 15px; line-height: 1.6; margin: 0 0 14px;">
-                Your dashboard is where your holding, fields, flights and herds will live. Until your first flight, it shows the demonstration field as an example of what arrives after one.
+                {{ copy.dashboard }}
               </p>
-              <table role="presentation" style="margin: 0 0 24px; border-collapse: collapse;">
+              <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 0 0 24px; border-collapse: collapse;">
                 <tr>
                   <td>
                     <a href="{{ dashboardUrl }}" style="display: inline-block; background-color: {{ primaryColor }}; color: #ffffff; text-decoration: none; padding: 11px 22px; border-radius: 8px; font-size: 14px; font-weight: 600;">
-                      Open my dashboard
+                      {{ copy.button }}
                     </a>
                   </td>
                 </tr>
               </table>
               <p style="color: #4c5745; font-size: 14px; line-height: 1.6; margin: 0 0 20px;">
-                Want us to look at a field with you? <a href="{{ visitUrl }}" style="color: #4c5745;">Book a field visit</a> and we will be in touch.
+                {{ copy.visitBefore }} <a href="{{ visitUrl }}" style="color: #4c5745;">{{ copy.visitLink }}</a> {{ copy.visitAfter }}
               </p>
               <p style="color: #525d4a; font-size: 12px; line-height: 1.5; margin: 0;">
-                If you did not create an Open Farming account, reply to this email and we will remove it.
+                {{ copy.notYou }}
               </p>
             </td>
           </tr>
