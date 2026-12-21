@@ -138,9 +138,14 @@ describe('translations', () => {
         ? flatten(child as Record<string, unknown>, `${prefix}${key}.`)
         : [`${prefix}${key}`])
 
-  const load = (locale: string) =>
+  const load = (locale: string): Record<string, unknown> => {
+    // Once a module of the app has imported the file as ESM, require hands
+    // back its module namespace, with the document under `default` beside the
+    // keys; read the document itself either way.
     // eslint-disable-next-line ts/no-require-imports
-    require(`../../resources/translations/${locale}.json`) as Record<string, unknown>
+    const loaded = require(`../../resources/translations/${locale}.json`) as Record<string, unknown> & { default?: Record<string, unknown> }
+    return loaded.default ?? loaded
+  }
 
   test('no locale carries a key English does not have', () => {
     // The English file is generated from the content modules, so it is the
@@ -273,6 +278,27 @@ describe('translations', () => {
         'legal.cookieName',
         'legal.contactHeading',
         'legal.accountsHeading',
+        // The agronomy lab's readings are a number and a translated band in
+        // brackets, with nothing to translate around them; German writes
+        // "optimal" and "Normal" as English does.
+        'agronomyCards.deltaTValue',
+        'agronomyCards.diseaseValue',
+        'agronomyCards.floodValue',
+        'agronomyCards.thiValue',
+        'agronomyLabels.deltaT_optimal',
+        'agronomyLabels.flood_normal',
+        // German says "Person" and "Wolf", Dutch "Wolf" too, and both call the
+        // drone's base station a "Dock".
+        'enums.securitySubject.human',
+        'enums.securitySubject.wolf',
+        'securityConsole.mapDock',
+        'securityScenarioText.dock',
+        'securityScenarioText.dock-ups',
+        'agronomyCards.dockValue',
+        // Dutch writes "incident", "lynx" and "rover" as English does.
+        'securityConsole.openIncidentsOne',
+        'enums.securitySubject.lynx',
+        'securityScenarioText.ofr-1-rover',
       ])
       const readKey = (root: Record<string, unknown>, path: string): unknown => {
         let cur: unknown = root
