@@ -1,4 +1,4 @@
-import type { SecurityOverview } from './incidents'
+import type { SecurityOverview, SecurityPosture } from './incidents'
 import { buildInsurerRiskCertificate } from './insurance'
 import { runSecurityReadinessDrill } from './resilience'
 
@@ -6,7 +6,7 @@ const keys = ['upsBatteryPercent', 'secondarySimHealthy', 'outOfBandLorawanHealt
 type Key = typeof keys[number]
 type Evidence = { assetId: number, measuredAt: string, value: boolean | number }
 
-export function measuredReadiness(overview: SecurityOverview, now = new Date()) {
+export function measuredReadiness(overview: SecurityPosture, now = new Date()) {
   const evidence: Partial<Record<Key, Evidence>> = {}
   for (const sensor of overview.sensors) {
     if (!Number.isSafeInteger(sensor.id) || sensor.id <= 0 || sensor.status !== 'online')

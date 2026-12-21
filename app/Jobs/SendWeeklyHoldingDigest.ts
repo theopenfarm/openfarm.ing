@@ -3,10 +3,12 @@ import { mail } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { composeWeeklyHoldingDigest } from '../Mail/WeeklyHoldingDigest'
-import Farm from '../Models/Farm'
 import { holdingReport } from '../Support/agronomy/holding-report'
+import type { LiveHolding } from '../Support/holdings'
+import { liveHoldings } from '../Support/holdings'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
-import { securityOverviewFor } from '../Support/security/incidents'
+import type { SecurityPosture } from '../Support/security/incidents'
+import { securityPostures, securitySummaryFor } from '../Support/security/incidents'
 import { auditSecurityExpiries } from '../Support/security/insurance'
 import { opsKvGet, opsKvSet } from '../Support/sqlite-kv'
 
@@ -46,9 +48,12 @@ export default new Job({
   backoff: 60,
 
   async handle() {
-    let farms: any[] = []
+    let farms: LiveHolding[]
+    let postures: Map<number, SecurityPosture>
     try {
-      farms = await Farm.all() as any[]
+      // Every holding's sensors and permit in one read; each digest then needs
+      // only its own counts, not the whole security console.
+      [farms, postures] = await Promise.all([liveHoldings(), securityPostures()])
     }
     catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
@@ -66,8 +71,8 @@ export default new Job({
     let failedCount = 0
 
     // Batch-load all holding owners in a single query; fail explicitly if owner batch lookup errors.
-    const activeFarms = farms.filter(f => f?.id && f?.user_id && !f?.deleted_at)
-    const ownerIds = [...new Set(activeFarms.map(f => Number(f.user_id)).filter(id => Number.isSafeInteger(id) && id > 0))]
+    const activeFarms = farms.filter(f => f.userId !== null)
+    const ownerIds = [...new Set(activeFarms.map(f => Number(f.userId)).filter(id => Number.isSafeInteger(id) && id > 0))]
     const ownersById = new Map<number, { email?: string, name?: string }>()
     let ownersLoaded = true
     if (ownerIds.length > 0) {
@@ -85,36 +90,37 @@ export default new Job({
     }
 
     for (const farm of activeFarms) {
-      const farmId = Number(farm.id)
+      const farmId = farm.id
       const idempotencyKey = `${weekKey}:${farmId}`
       if (opsKvGet<{ sentAt: string }>('digest:sent', idempotencyKey))
         continue
 
       try {
         const end = new Date()
-        const { ledger, activity } = await holdingReport(farmId, String(farm.name), end, undefined, new Date(end.getTime() - 7 * 86_400_000).toISOString())
-        const overview = await securityOverviewFor(farmId)
+        const { ledger, activity } = await holdingReport(farmId, farm.name, end, undefined, new Date(end.getTime() - 7 * 86_400_000).toISOString())
+        const security = await securitySummaryFor(farmId)
 
-        let owner = ownersById.get(Number(farm.user_id)) ?? null
+        let owner = ownersById.get(Number(farm.userId)) ?? null
         if (!owner && !ownersLoaded) {
           // Retry single lookup; on transient DB failure, do NOT mark digest:sent!
-          owner = await User.find(Number(farm.user_id)) as { email?: string, name?: string } | null
+          owner = await User.find(Number(farm.userId)) as { email?: string, name?: string } | null
         }
 
         const recipientEmail = owner?.email ? String(owner.email).trim() : ''
         const recipientName = owner?.name ? String(owner.name).trim() : 'Farm Operator'
 
-        const expiries = auditSecurityExpiries(overview).map(w => w.message)
+        const posture = postures.get(farmId)
+        const expiries = posture ? auditSecurityExpiries(posture).map(w => w.message) : []
         const digest = composeWeeklyHoldingDigest({
           recipientName,
-          farmName: String(farm.name ?? `Holding #${farmId}`),
+          farmName: farm.name || `Holding #${farmId}`,
           weekLabel,
           flightsCompleted: activity.flightsCompleted,
           openDetections: activity.openDetections,
           herbicideSavedLitres: ledger.herbicideSavedLitres,
           inputCostSavedEur: ledger.inputCostSavedEur,
-          securityMode: overview.mode,
-          openSecurityIncidents: overview.metrics.openIncidents,
+          securityMode: security.mode,
+          openSecurityIncidents: security.openIncidents,
           expiryWarnings: expiries,
           dashboardUrl: `${baseUrl}/dashboard?farm=${farmId}`,
         })

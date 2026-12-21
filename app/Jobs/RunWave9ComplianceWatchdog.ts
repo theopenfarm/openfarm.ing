@@ -1,9 +1,10 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-import Farm from '../Models/Farm'
 import { checkFieldEntryClearance, listFieldSprayLockouts } from '../Support/agronomy/phi-rei-lockout'
 import { listWaterPermits } from '../Support/agronomy/water-permit'
 import { listVeterinaryTreatments } from '../Support/herding/veterinary-withdrawal'
+import type { LiveHolding } from '../Support/holdings'
+import { liveHoldings } from '../Support/holdings'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { listEdgeDevices } from '../Support/security/edge-enrollment'
 import { listCspViolationSummary, verifyHoldingAuditChain } from '../Support/security/holding-audit'
@@ -119,9 +120,9 @@ export default new Job({
   backoff: 30,
 
   async handle() {
-    let farms: any[] = []
+    let farms: LiveHolding[]
     try {
-      farms = await Farm.all() as any[]
+      farms = await liveHoldings()
     }
     catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
@@ -133,10 +134,8 @@ export default new Job({
     const findings: HoldingWatchdogFinding[] = []
     let failedFarms = 0
     for (const farm of farms) {
-      if (!farm?.id || farm?.deleted_at)
-        continue
       try {
-        findings.push(...evaluateHoldingComplianceWatchdog(Number(farm.id)))
+        findings.push(...evaluateHoldingComplianceWatchdog(farm.id))
       }
       catch (err) {
         failedFarms += 1

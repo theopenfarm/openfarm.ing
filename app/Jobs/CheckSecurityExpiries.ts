@@ -1,8 +1,8 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-import Farm from '../Models/Farm'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
-import { securityOverviewFor } from '../Support/security/incidents'
+import type { SecurityPosture } from '../Support/security/incidents'
+import { securityPostures } from '../Support/security/incidents'
 import { auditSecurityExpiries } from '../Support/security/insurance'
 
 /**
@@ -17,9 +17,11 @@ export default new Job({
   backoff: 30,
 
   async handle() {
-    let farms: any[] = []
+    // One read for every holding's sensors and permit, instead of a full
+    // console overview (incidents, passes, zone) per holding.
+    let postures: Map<number, SecurityPosture>
     try {
-      farms = await Farm.all() as any[]
+      postures = await securityPostures()
     }
     catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
@@ -30,26 +32,15 @@ export default new Job({
 
     let totalWarnings = 0
     let criticalCount = 0
-    let failedFarms = 0
-
-    for (const farm of farms) {
-      if (!farm?.id || farm?.deleted_at)
-        continue
-      try {
-        const overview = await securityOverviewFor(Number(farm.id))
-        const warnings = auditSecurityExpiries(overview)
-        totalWarnings += warnings.length
-        criticalCount += warnings.filter(w => w.severity === 'critical').length
-        for (const w of warnings)
-          log.warn(`[security-expiry] farm ${farm.id} (${w.severity}): ${w.message}`)
-      }
-      catch (err) {
-        failedFarms += 1
-        log.warn(`[security-expiry] failed auditing farm ${farm.id}: ${err instanceof Error ? err.message : String(err)}`)
-      }
+    for (const [farmId, posture] of postures) {
+      const warnings = auditSecurityExpiries(posture)
+      totalWarnings += warnings.length
+      criticalCount += warnings.filter(w => w.severity === 'critical').length
+      for (const w of warnings)
+        log.warn(`[security-expiry] farm ${farmId} (${w.severity}): ${w.message}`)
     }
 
-    recordScheduledJobHeartbeat('CheckSecurityExpiries', failedFarms > 0 ? 'failed' : 'ok', `${totalWarnings} warning(s), ${failedFarms} failed`)
-    return { totalWarnings, criticalCount, failedFarms }
+    recordScheduledJobHeartbeat('CheckSecurityExpiries', 'ok', `${totalWarnings} warning(s) across ${postures.size} holding(s)`)
+    return { totalWarnings, criticalCount, holdingsAudited: postures.size }
   },
 })

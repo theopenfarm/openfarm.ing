@@ -1,8 +1,8 @@
 import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
-import Farm from '../Models/Farm'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
-import { securityOverviewFor } from '../Support/security/incidents'
+import type { SecurityPosture } from '../Support/security/incidents'
+import { securityPostures } from '../Support/security/incidents'
 import { measuredReadiness } from '../Support/security/measured-readiness'
 
 /**
@@ -20,9 +20,9 @@ export default new Job({
   backoff: 30,
 
   async handle() {
-    let farms: any[] = []
+    let postures: Map<number, SecurityPosture>
     try {
-      farms = await Farm.all() as any[]
+      postures = await securityPostures()
     }
     catch (error) {
       const msg = error instanceof Error ? error.message : String(error)
@@ -31,29 +31,24 @@ export default new Job({
       throw error
     }
 
+    // A holding whose sensors have not reported every control, or whose permit
+    // dates are missing, cannot be scored: it is counted as unmeasured, not as
+    // degraded, so the drill does not report a fault it never measured.
     let readyCount = 0
     let degradedCount = 0
-    let errorCount = 0
-
-    for (const farm of farms) {
-      if (!farm?.id || farm?.deleted_at)
-        continue
-      try {
-        const overview = await securityOverviewFor(Number(farm.id))
-        const report = measuredReadiness(overview)
-        if (report.status === 'ready')
-          readyCount++
-        else
-          degradedCount++
-      }
-      catch (err) {
-        errorCount++
-        log.warn(`[security] readiness drill failed for farm ${farm.id}: ${err instanceof Error ? err.message : String(err)}`)
-      }
+    let unmeasuredCount = 0
+    for (const posture of postures.values()) {
+      const report = measuredReadiness(posture)
+      if (report.status === 'unknown')
+        unmeasuredCount++
+      else if (report.status === 'ready')
+        readyCount++
+      else
+        degradedCount++
     }
 
-    log.info(`[security] weekly readiness drill complete: ${readyCount} ready, ${degradedCount} degraded/action-required, ${errorCount} error(s)`)
-    recordScheduledJobHeartbeat('RunSecurityReadinessDrill', errorCount > 0 ? 'failed' : 'ok', `${readyCount} ready, ${degradedCount} degraded, ${errorCount} errors`)
-    return { readyCount, degradedCount, errorCount }
+    log.info(`[security] weekly readiness drill complete: ${readyCount} ready, ${degradedCount} degraded/action-required, ${unmeasuredCount} unmeasured`)
+    recordScheduledJobHeartbeat('RunSecurityReadinessDrill', 'ok', `${readyCount} ready, ${degradedCount} degraded, ${unmeasuredCount} unmeasured`)
+    return { readyCount, degradedCount, unmeasuredCount }
   },
 })

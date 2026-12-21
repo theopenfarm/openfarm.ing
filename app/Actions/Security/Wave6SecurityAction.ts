@@ -11,7 +11,7 @@ import { buildSignedComplianceBundle } from '../../Support/security/audit-bundle
 import type { EmergencyResponderKind } from '../../Support/security/emergency-pass'
 import { createEmergencyResponderPass, EMERGENCY_RESPONDER_KINDS, revokeEmergencyResponderPass, verifyEmergencyResponderPass } from '../../Support/security/emergency-pass'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
-import { securityOverviewFor } from '../../Support/security/incidents'
+import { securityOverviewFor, securitySummaryFor } from '../../Support/security/incidents'
 import { measuredCertificate } from '../../Support/security/measured-readiness'
 import { canonicalJson, sha256Hex } from '../../Support/security/privacy'
 import { evaluateUspaceZones, parseEd269Zones } from '../../Support/security/uspace-ed269'
@@ -292,7 +292,7 @@ export const PortfolioSummaryAction = new Action({
         canViewFmis ? fieldsFor(h.id, fieldIds) : Promise.resolve([]),
         canViewFmis ? detectionTotals(h.id, detectionIds) : Promise.resolve(null),
         canViewFleet ? flightTotals(h.id, flightIds) : Promise.resolve(null),
-        canViewSecurity ? securityOverviewFor(h.id) : Promise.resolve(null),
+        canViewSecurity ? securitySummaryFor(h.id) : Promise.resolve(null),
       ])
       const openDetections = detectionCounts ? detectionCounts.open : null
       const scheduledFlights = flightCounts ? flightCounts.scheduled : null
@@ -310,9 +310,9 @@ export const PortfolioSummaryAction = new Action({
         openDetections,
         scheduledFlights,
         securityMode: sec ? sec.mode : null,
-        openSecurityIncidents: sec ? sec.metrics.openIncidents : 0,
-        sensorsOnline: sec ? sec.metrics.sensorsOnline : null,
-        sensorsTotal: sec ? sec.metrics.sensorsTotal : null,
+        openSecurityIncidents: sec ? sec.openIncidents : 0,
+        sensorsOnline: sec ? sec.sensorsOnline : null,
+        sensorsTotal: sec ? sec.sensorsTotal : null,
       }
     }))
 

@@ -1,4 +1,4 @@
-import type { SecurityOverview } from './incidents'
+import type { SecurityOverview, SecurityPosture } from './incidents'
 import type { ReadinessDrillReport } from './resilience'
 import { canonicalJson, sha256Hex } from './privacy'
 
@@ -57,7 +57,7 @@ export interface ExpiryWarning {
   message: string
 }
 
-export function auditSecurityExpiries(overview: SecurityOverview, now = new Date()): ExpiryWarning[] {
+export function auditSecurityExpiries(overview: SecurityPosture, now = new Date()): ExpiryWarning[] {
   const warnings: ExpiryWarning[] = []
   if (overview.permit.soraExpiresAt) {
     const daysLeft = Math.floor((new Date(overview.permit.soraExpiresAt).getTime() - now.getTime()) / 86_400_000)
