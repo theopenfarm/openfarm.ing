@@ -10,6 +10,7 @@ import { buildIslandBloomRevocationSnapshot, verifyHoldingDpopProof } from '../.
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { snapshotCriticalConfigFim } from '../../Support/security/log-fim-guard'
 import { requireScopedHolding } from '../../Support/session'
+import { parseStrictFiniteNumber } from '../../Support/validation-guards'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -46,15 +47,23 @@ export const EasaRemoteIdAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('fleet-remote-id', 60).per('minute')
     const body = getBody(request)
+    // A broadcast frame carries the operator, aircraft and position it is given;
+    // none of them is filled in with an example.
+    const missing = ['operatorRegistrationId', 'uasSerialNumber', 'latitude', 'longitude', 'altitudeAglM', 'groundSpeedMs', 'takeoffLatitude', 'takeoffLongitude']
+      .filter(key => body[key] === undefined || body[key] === null || String(body[key]).trim() === '')
+    if (missing.length > 0)
+      return Response.json({ ok: false, error: `Required: ${missing.join(', ')}.` }, { status: 422 })
+    const number = (key: string): number => parseStrictFiniteNumber(body[key]) ?? Number.NaN
     const data = evaluateEasaRemoteId({
-      operatorRegistrationId: String(body.operatorRegistrationId ?? 'DEU87awd3op2k1vq'),
-      uasSerialNumber: String(body.uasSerialNumber ?? '1581F5FHD234A0012345'),
-      latitude: Number(body.latitude ?? 48.621),
-      longitude: Number(body.longitude ?? 12.184),
-      altitudeAglM: Number(body.altitudeAglM ?? 42),
-      groundSpeedMs: Number(body.groundSpeedMs ?? 8.5),
-      takeoffLatitude: Number(body.takeoffLatitude ?? 48.62),
-      takeoffLongitude: Number(body.takeoffLongitude ?? 12.183),
+      operatorRegistrationId: String(body.operatorRegistrationId),
+      uasSerialNumber: String(body.uasSerialNumber),
+      latitude: number('latitude'),
+      longitude: number('longitude'),
+      altitudeAglM: number('altitudeAglM'),
+      groundSpeedMs: number('groundSpeedMs'),
+      takeoffLatitude: number('takeoffLatitude'),
+      takeoffLongitude: number('takeoffLongitude'),
+      // No emergency is declared unless one is sent.
       emergencyStatus: (body.emergencyStatus ?? 'none') as 'none' | 'declared' | 'c2_lost' | 'geofence_breach',
       timestampIso: body.timestampIso ? String(body.timestampIso) : undefined,
     })

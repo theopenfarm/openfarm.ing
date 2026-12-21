@@ -4,7 +4,11 @@
  */
 
 export interface EasaRemoteIdInput {
-  operatorRegistrationId: string // e.g. DEU87awd3op2k1v-a (base 15 chars + optional checksum/pin)
+  /**
+   * The operator registration number: the full number as issued (EASA's
+   * example is FIN87astrdge12k8-xyz), or only its 16-character public part.
+   */
+  operatorRegistrationId: string
   uasSerialNumber: string // ANSI/CTA-2063-A 20-char serial
   latitude: number
   longitude: number
@@ -19,6 +23,12 @@ export interface EasaRemoteIdInput {
 export interface EasaRemoteIdEvaluation {
   compliant: boolean
   operatorIdValid: boolean
+  /**
+   * Whether the check character was verified. It covers the three private
+   * characters, so only a full registration number can be checked; a public
+   * 16-character ID is accepted on its format alone.
+   */
+  checksumVerified: boolean
   serialValid: boolean
   broadcastFrame: Record<string, unknown>
   issues: string[]
@@ -26,13 +36,15 @@ export interface EasaRemoteIdEvaluation {
 
 const BASE36 = '0123456789abcdefghijklmnopqrstuvwxyz'
 const EU_OPERATOR_BROADCAST_RE = /^[A-Z]{3}[a-z0-9]{13}$/
-const EU_OPERATOR_WITH_PIN_RE = /^([A-Z]{3}[a-z0-9]{13})-[a-z0-9]{1,3}$/i
+/** The full number as issued: country, 12 characters, check character, then the 3 private characters. */
+const EU_OPERATOR_FULL_RE = /^([A-Z]{3})([a-z0-9]{12})([a-z0-9])-([a-z0-9]{3})$/
 const CTA2063_SERIAL_RE = /^[0-9A-HJ-NP-Z]{10,20}$/
 
 const VALID_EMERGENCY_STATUSES = new Set(['none', 'declared', 'c2_lost', 'geofence_breach'])
 
-export function computeEasaLuhnMod36CheckChar(base12: string): string {
-  const lower = base12.toLowerCase()
+/** Luhn mod 36 check character over `chars`, the rightmost doubled first (EN 4709-002). */
+export function computeEasaLuhnMod36CheckChar(chars: string): string {
+  const lower = chars.toLowerCase()
   let factor = 2
   let sum = 0
   for (let i = lower.length - 1; i >= 0; i--) {
@@ -49,38 +61,44 @@ export function computeEasaLuhnMod36CheckChar(base12: string): string {
   return BASE36[checkCodePoint] ?? ''
 }
 
-export function verifyEasaOperatorIdChecksum(operatorBroadcastId: string): boolean {
-  if (!EU_OPERATOR_BROADCAST_RE.test(operatorBroadcastId))
+/**
+ * Verify a full operator registration number. Its check character is computed
+ * over the 12 base characters followed by the 3 private ones, so the public
+ * 16-character ID alone cannot be verified and is refused here.
+ */
+export function verifyEasaOperatorIdChecksum(fullRegistrationNumber: string): boolean {
+  const match = EU_OPERATOR_FULL_RE.exec(fullRegistrationNumber)
+  if (!match)
     return false
-  const base12 = operatorBroadcastId.slice(3, 15)
-  const checkChar = operatorBroadcastId.slice(15, 16)
-  return computeEasaLuhnMod36CheckChar(base12) === checkChar
+  const [, , base12, checkChar, secret] = match
+  return computeEasaLuhnMod36CheckChar(`${base12}${secret}`) === checkChar
 }
 
 export function evaluateEasaRemoteId(input: EasaRemoteIdInput): EasaRemoteIdEvaluation {
   const issues: string[] = []
-  const rawOpId = typeof input.operatorRegistrationId === 'string' ? input.operatorRegistrationId.trim() : ''
+  const typedOpId = typeof input.operatorRegistrationId === 'string' ? input.operatorRegistrationId.trim() : ''
+  // The country code is upper case and the rest lower case, however it was typed.
+  const rawOpId = `${typedOpId.slice(0, 3).toUpperCase()}${typedOpId.slice(3).toLowerCase()}`
   const serial = typeof input.uasSerialNumber === 'string' ? input.uasSerialNumber.trim().toUpperCase() : ''
 
   let broadcastOpId = ''
   let operatorIdValid = false
-  const pinMatch = EU_OPERATOR_WITH_PIN_RE.exec(rawOpId)
-  if (pinMatch) {
-    // Strip the secret 3-char PIN so it is never leaked into the broadcast frame, and flag the violation.
-    broadcastOpId = pinMatch[1]!
-    issues.push('EASA Operator Registration ID contains a secret -xxx PIN suffix; strip the PIN before Remote ID broadcast.')
+  let checksumVerified = false
+  const full = EU_OPERATOR_FULL_RE.exec(rawOpId)
+  if (full) {
+    // Only the public part is ever broadcast; the private characters stay out of the frame.
+    broadcastOpId = `${full[1]}${full[2]}${full[3]}`
+    checksumVerified = verifyEasaOperatorIdChecksum(rawOpId)
+    operatorIdValid = checksumVerified
+    if (!checksumVerified)
+      issues.push('EASA operator registration number failed its Luhn mod 36 check: re-enter it as issued.')
   }
   else if (EU_OPERATOR_BROADCAST_RE.test(rawOpId)) {
     broadcastOpId = rawOpId
-    if (verifyEasaOperatorIdChecksum(broadcastOpId)) {
-      operatorIdValid = true
-    }
-    else {
-      issues.push('EASA Operator Registration ID failed Luhn-mod-36 checksum verification on the 16th character.')
-    }
+    operatorIdValid = true
   }
   else {
-    issues.push('Invalid EASA Operator Registration ID format (expected exact 16-char ^[A-Z]{3}[a-z0-9]{13}$ without secret PIN suffix).')
+    issues.push('Invalid EASA operator registration number (expected a 16-character public ID such as FIN87astrdge12k8, or the full number with its private characters, FIN87astrdge12k8-xyz).')
   }
   const serialValid = CTA2063_SERIAL_RE.test(serial)
   if (!serialValid) {
@@ -110,6 +128,7 @@ export function evaluateEasaRemoteId(input: EasaRemoteIdInput): EasaRemoteIdEval
   return {
     compliant: issues.length === 0,
     operatorIdValid,
+    checksumVerified,
     serialValid,
     broadcastFrame: {
       standard: 'ASD-STAN-prEN-4709-002',

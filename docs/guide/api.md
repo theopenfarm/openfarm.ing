@@ -444,7 +444,7 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 ## Wave 16 DPoP, Bloom Revocation, FIM, Remote ID, LoRaWAN, RTK, Biogas & CRCF Endpoints
 
 - `POST /api/agronomy/ctf-tramline` (CTF alignment), `POST /api/agronomy/biogas-fermenter` (`FOS/TAC` + H2S + flare), `POST /api/agronomy/woodchip-biomass` (`ISO 17225-4` + self-heating), `POST /api/agronomy/farm-vending` (`Regiomat` > 7 C cold-lock + `JuSchG`), `POST /api/agronomy/plastics-recycling` (`ERDE` + `EN 17033`), `POST /api/agronomy/crcf-mrv` (EU CRCF Reg. 2024/3012).
-- `POST /api/herding/small-ruminant` (lambing hypothermia + FAMACHA + shearing), `POST /api/fleet/remote-id` (EASA Direct Remote ID), `POST /api/fleet/lorawan-budget` (EU868 1% ETSI duty cycle), `POST /api/fleet/rtk-gnss` (SAPOS/NTRIP precision lockout).
+- `POST /api/herding/small-ruminant` (lambing hypothermia + FAMACHA + shearing), `POST /api/fleet/remote-id` (EASA Direct Remote ID: the operator number, serial, position, altitude and speed are required. Send the full operator number as issued, private characters included, to have its check character verified; only the 16-character public part is broadcast. A public ID alone is accepted on its format, with `checksumVerified: false`), `POST /api/fleet/lorawan-budget` (EU868 1% ETSI duty cycle), `POST /api/fleet/rtk-gnss` (SAPOS/NTRIP precision lockout).
 - `POST /api/security/dpop-verify` (RFC 9449 Ed25519 DPoP), `POST /api/security/bloom-revocation` (compact Island-Mode Bloom filter), `GET /api/security/fim-status` (SHA-256 File-Integrity Monitor).
 
 ## Wave 17 SBOM, SLSA Provenance, K-Anonymity, F-Gas, Calf Colostrum & Succession Endpoints

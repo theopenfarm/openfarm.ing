@@ -231,12 +231,33 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
     expect(limeClay.sodicityDispersionRisk).toBe(true)
     expect(limeClay.recommendedDoseKgPerHa).toBeGreaterThan(limeSand.recommendedDoseKgPerHa)
 
-    const base12 = '87awd3op2k1v'
-    const validId = `DEU${base12}${computeEasaLuhnMod36CheckChar(base12)}`
-    expect(verifyEasaOperatorIdChecksum(validId)).toBe(true)
-    expect(verifyEasaOperatorIdChecksum(`${validId}-xyz`)).toBe(false)
+    // EASA's own example: the check character covers the 12 base characters and the 3 private ones.
+    expect(computeEasaLuhnMod36CheckChar('87astrdge12kxyz')).toBe('8')
+    expect(verifyEasaOperatorIdChecksum('FIN87astrdge12k8-xyz')).toBe(true)
+    expect(verifyEasaOperatorIdChecksum('FIN87astrdge12k8-xya')).toBe(false)
+    // The public part alone cannot be checked.
+    expect(verifyEasaOperatorIdChecksum('FIN87astrdge12k8')).toBe(false)
+    const frame = (operatorRegistrationId: string) => evaluateEasaRemoteId({
+      operatorRegistrationId,
+      uasSerialNumber: '1234567890ABCDEF1234',
+      latitude: 48.62,
+      longitude: 12.18,
+      altitudeAglM: 40,
+      groundSpeedMs: 5,
+      takeoffLatitude: 48.62,
+      takeoffLongitude: 12.18,
+      emergencyStatus: 'none',
+    })
+    const issued = frame('fin87astrdge12k8-XYZ')
+    expect(issued.compliant).toBe(true)
+    expect(issued.checksumVerified).toBe(true)
+    // The private characters never reach the broadcast.
+    expect(issued.broadcastFrame.operatorId).toBe('FIN87astrdge12k8')
+    const publicOnly = frame('FIN87astrdge12k8')
+    expect(publicOnly.compliant).toBe(true)
+    expect(publicOnly.checksumVerified).toBe(false)
     const pinLeak = evaluateEasaRemoteId({
-      operatorRegistrationId: `${validId}-999`,
+      operatorRegistrationId: 'FIN87astrdge12k8-999',
       uasSerialNumber: '1234567890ABCDEF1234',
       latitude: 48.62,
       longitude: 12.18,
