@@ -43,11 +43,11 @@ describe('forgot password', () => {
 })
 
 describe('reset password', () => {
-  test('carries the token and address back in hidden fields', async () => {
+  test('carries the token back hidden, and the address as the account a password manager saves', async () => {
     const html = await render('reset-password', '?token=abc123&email=farmer%40example.test')
     expect(html).toContain('action="/api/auth/password/reset"')
     expect(html).toContain('name="token" value="abc123"')
-    expect(html).toContain('name="email" value="farmer@example.test"')
+    expect(html).toContain('name="email" type="email" value="farmer@example.test" readonly autocomplete="username"')
     expect(html).toContain('autocomplete="new-password"')
   })
 
