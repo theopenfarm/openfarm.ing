@@ -2323,7 +2323,8 @@
     "exportJson": "Export JSON",
     "copyLink": "Copy link",
     "copiedLink": "Link copied",
-    "noscriptNotice": "JavaScript is required to run the interactive calculator in your browser. You can call all 18 endpoints directly from the command line using"
+    "noscriptNotice": "JavaScript is required to run the interactive calculator in your browser. You can call all 18 endpoints directly from the command line using",
+    "statusUpdated": "Verdicts updated: {count}, needing attention: {warn}"
   },
   "rescuePage": {
     "okRescued": "Fawn rescue confirmation recorded. Thank you for helping clear the meadow.",

@@ -42,6 +42,8 @@ const errorText = state('')
 const busy = state(false)
 const copied = state(false)
 const includeBriefing = state(false)
+// One short line for screen readers after each run, instead of announcing every card.
+const runStatus = state('')
 const clientLocale = state<'en' | 'de' | 'nl'>('en')
 
 function setFinite(sig: { set: (v: number) => void }, raw: string) {
@@ -75,6 +77,7 @@ async function runAssessment(syncUrl = false) {
   activeController = controller
   busy.set(true)
   errorText.set('')
+  runStatus.set('')
   try {
     const inputs = currentInputs()
     if (syncUrl)
@@ -89,6 +92,8 @@ async function runAssessment(syncUrl = false) {
     lastRaw.set(out.raw)
     if (out.error)
       errorText.set(out.error)
+    else
+      runStatus.set('{t:agronomyLab.statusUpdated}'.replace('{count}', String(out.cards.length)).replace('{warn}', String(out.cards.filter(card => card.tone === 'warn').length)))
   }
   catch (err) {
     if (err && typeof err === 'object' && 'name' in err && (err as { name?: string }).name === 'AbortError')
@@ -265,7 +270,8 @@ onMount(() => {
       </div>
     </form>
 
-    <div class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]" aria-live="polite" :aria-busy="busy()">
+    <div class="p-5 sm:p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px] shadow-[var(--shadow)]" :aria-busy="busy()">
+      <p role="status" class="sr-only">{{ runStatus() }}</p>
       <div class="flex flex-wrap gap-3 items-center justify-between mb-5">
         <div>
           <h2 class="text-[1.2rem]">{t:agronomyLab.verdictsHeading}</h2>
@@ -294,9 +300,11 @@ onMount(() => {
       @endif
 
       @if (cards().length === 0)
-        <p class="p-5 text-[0.9rem] text-[var(--text-2)] bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[10px]">
-          {t:agronomyLab.calculating}
-        </p>
+        @if (!errorText())
+          <p class="p-5 text-[0.9rem] text-[var(--text-2)] bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[10px]">
+            {t:agronomyLab.calculating}
+          </p>
+        @endif
       @else
         <div class="verdict-grid">
           @foreach (cards() as card)

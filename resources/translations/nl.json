@@ -2323,7 +2323,8 @@
     "exportJson": "JSON exporteren",
     "copyLink": "Link kopiëren",
     "copiedLink": "Link gekopieerd",
-    "noscriptNotice": "JavaScript is vereist voor de interactieve rekenhulp in uw browser. U kunt alle 18 eindpunten ook rechtstreeks vanaf de opdrachtregel aanroepen via"
+    "noscriptNotice": "JavaScript is vereist voor de interactieve rekenhulp in uw browser. U kunt alle 18 eindpunten ook rechtstreeks vanaf de opdrachtregel aanroepen via",
+    "statusUpdated": "Uitkomsten bijgewerkt: {count}, aandacht nodig: {warn}"
   },
   "rescuePage": {
     "okRescued": "Bevestiging van reekalfredding opgeslagen. Bedankt voor het veilig vrijmaken van het perceel.",

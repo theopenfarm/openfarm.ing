@@ -2323,7 +2323,8 @@
     "exportJson": "JSON exportieren",
     "copyLink": "Link kopieren",
     "copiedLink": "Link kopiert",
-    "noscriptNotice": "Für den interaktiven Rechner im Browser ist JavaScript erforderlich. Alle 18 Endpunkte lassen sich auch direkt über die Befehlszeile abfragen via"
+    "noscriptNotice": "Für den interaktiven Rechner im Browser ist JavaScript erforderlich. Alle 18 Endpunkte lassen sich auch direkt über die Befehlszeile abfragen via",
+    "statusUpdated": "Ergebnisse aktualisiert: {count}, davon auffällig: {warn}"
   },
   "rescuePage": {
     "okRescued": "Kitzrettung bestätigt. Vielen Dank für die Mithilfe beim Sichern der Wiese.",
