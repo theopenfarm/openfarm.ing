@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { canonicalJson, sha256Hex } from '../security/privacy'
-import { opsKvGet, opsKvSet, opsKvTransaction } from '../sqlite-kv'
+import { opsKvDelete, opsKvGet, opsKvList, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 
 /**
  * Post-Flight Black-Box Telemetry Anomaly Analyzer & EASA AMC1 UAS.SPEC.050
@@ -22,7 +22,10 @@ export interface FlightBlackboxInput {
 }
 
 export interface FlightBlackboxRecord extends FlightBlackboxInput {
+  standard: string
   logId: string
+  /** When the entry was logged. */
+  recordedAt: string
   flownAt: string
   groundingRequired: boolean
   complete: boolean
@@ -30,8 +33,30 @@ export interface FlightBlackboxRecord extends FlightBlackboxInput {
   logEntrySha256: string
 }
 
+/**
+ * The operator's flight log. The law keeps each entry (see
+ * statutory-retention.ts), so every flight is its own row, keyed
+ * `<farmId>:<logId>`, and none is dropped to make room for another: the
+ * retention sweep removes an entry when its period ends. Holdings logged
+ * before this kept one row per holding (key `<farmId>`); that row is split
+ * into per-flight rows the next time the holding logs a flight.
+ */
 const NS_BLACKBOX = 'fleet:blackbox'
 export const FLEET_BLACKBOX_NS = NS_BLACKBOX
+
+function entryKey(farmId: number, logId: string): string {
+  return `${farmId}:${logId}`
+}
+
+/** Move a holding's pre-split log row into per-flight rows. Runs inside a transaction. */
+function splitLegacyLog(farmId: number): void {
+  const legacy = opsKvGet<FlightBlackboxRecord[]>(NS_BLACKBOX, String(farmId), Date.now(), true)
+  if (legacy === null)
+    return
+  for (const record of Array.isArray(legacy) ? legacy : [])
+    opsKvSet(NS_BLACKBOX, entryKey(farmId, record.logId), record, null)
+  opsKvDelete(NS_BLACKBOX, String(farmId))
+}
 
 export class DuplicateFlightError extends RangeError {
   constructor(message = 'Flight identity already recorded for this aircraft.') {
@@ -102,21 +127,11 @@ export function analyzeAndRecordFlightBlackbox(input: FlightBlackboxInput, now =
     logEntrySha256: sha256Hex(canonicalJson(core)),
   }
 
-  const MAX_BLACKBOX_RECORDS = 500
   return opsKvTransaction(() => {
-    const existing = listFlightBlackboxRecords(input.farmId)
-    if (safeFlightId && existing.some(e => e.assetSerial === core.assetSerial && e.flightId === safeFlightId))
+    splitLegacyLog(input.farmId)
+    if (safeFlightId && listFlightBlackboxRecords(input.farmId).some(e => e.assetSerial === core.assetSerial && e.flightId === safeFlightId))
       throw new DuplicateFlightError('Flight identity already recorded for this aircraft.')
-    // Retain all uninspected grounded records plus the newest non-grounded records up to MAX_BLACKBOX_RECORDS.
-    const combined = [record, ...existing]
-    let bounded = combined
-    if (combined.length > MAX_BLACKBOX_RECORDS) {
-      const groundedOpen = combined.filter(r => r.groundingRequired && !opsKvGet(INSPECTIONS, `${input.farmId}:${r.logId}`, Date.now(), true))
-      const others = combined.filter(r => !groundedOpen.includes(r))
-      const keepOthers = Math.max(0, MAX_BLACKBOX_RECORDS - groundedOpen.length)
-      bounded = [...groundedOpen, ...(keepOthers > 0 ? others.slice(0, keepOthers) : [])]
-    }
-    opsKvSet(NS_BLACKBOX, String(input.farmId), bounded)
+    opsKvSet(NS_BLACKBOX, entryKey(input.farmId, logId), record, null)
     return record
   })
 }
@@ -165,6 +180,10 @@ export function releaseGrounding(
   })
 }
 
+/** Every logged flight of a holding, newest first. */
 export function listFlightBlackboxRecords(farmId: number): FlightBlackboxRecord[] {
-  return opsKvGet<FlightBlackboxRecord[]>(NS_BLACKBOX, String(farmId), Date.now(), true) ?? []
+  const entries = opsKvList<FlightBlackboxRecord>(NS_BLACKBOX, Date.now(), true, `${farmId}:`).map(row => row.value)
+  const legacy = opsKvGet<FlightBlackboxRecord[]>(NS_BLACKBOX, String(farmId), Date.now(), true) ?? []
+  return [...entries, ...(Array.isArray(legacy) ? legacy : [])]
+    .sort((a, b) => String(b.recordedAt).localeCompare(String(a.recordedAt)) || b.logId.localeCompare(a.logId))
 }

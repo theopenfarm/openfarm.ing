@@ -4,11 +4,13 @@ import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
 import { PHI_REI_LOCKOUTS_NS } from '../Support/agronomy/phi-rei-lockout'
 import { FLEET_BLACKBOX_NS } from '../Support/fleet/flight-blackbox'
+import { VETERINARY_TREATMENTS_NS } from '../Support/herding/veterinary-withdrawal'
 import { WEBHOOK_RECEIPTS_NS } from '../Support/integrations/webhooks'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { HOLDING_SSE_RING_NS } from '../Support/realtime/stream-hub'
 import { AI_ACT_LEDGER_NS } from '../Support/security/ai-act-ledger'
 import { opsKvDelete, opsKvList, opsKvPurgeExpired, opsKvSet, opsKvTransaction } from '../Support/sqlite-kv'
+import { LIVE_HOLDING_CEILING_DAYS, STATUTORY_RETENTION } from '../Support/statutory-retention'
 
 /**
  * Declarative GDPR Art. 5(1)(e) Legal-Hold-Aware Retention Sweep Evaluator & Job.
@@ -16,7 +18,7 @@ import { opsKvDelete, opsKvList, opsKvPurgeExpired, opsKvSet, opsKvTransaction }
 
 export interface RetentionItem {
   id: string
-  category: 'security_clip' | 'webhook_receipt' | 'telemetry_snapshot' | 'ai_decision' | 'spray_record'
+  category: 'security_clip' | 'webhook_receipt' | 'telemetry_snapshot' | 'ai_decision' | 'spray_record' | 'flight_log' | 'veterinary_treatment'
   createdAt: string
   legalHold: boolean
 }
@@ -26,12 +28,17 @@ export interface RetentionRule {
   maxTtlDays: number
 }
 
+// Statutory records keep their legal minimum (statutory-retention.ts) and,
+// on a holding with an owner, stay as the farmer's history up to a ceiling.
+// Detached holdings lose them at the minimum (PurgeDetachedHoldings).
 const DEFAULT_RULES: Record<RetentionItem['category'], RetentionRule> = {
   security_clip: { minRetentionDays: 0, maxTtlDays: 3 },
   webhook_receipt: { minRetentionDays: 7, maxTtlDays: 90 },
   telemetry_snapshot: { minRetentionDays: 0, maxTtlDays: 30 },
-  ai_decision: { minRetentionDays: 180, maxTtlDays: 1825 },
-  spray_record: { minRetentionDays: 1095, maxTtlDays: 3650 },
+  ai_decision: { minRetentionDays: STATUTORY_RETENTION.automatedDecisions.minDays, maxTtlDays: 1825 },
+  spray_record: { minRetentionDays: STATUTORY_RETENTION.plantProtection.minDays, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
+  flight_log: { minRetentionDays: STATUTORY_RETENTION.flightLogs.minDays, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
+  veterinary_treatment: { minRetentionDays: STATUTORY_RETENTION.veterinaryTreatments.minDays, maxTtlDays: LIVE_HOLDING_CEILING_DAYS },
 }
 
 export function evaluateRetentionSweep(items: RetentionItem[], nowMs = Date.now()): {
@@ -101,11 +108,21 @@ const KV_SWEEP_SPECS: KvArraySweepSpec[] = [
     getCreatedAt: e => String(e.timestamp ?? e.ts ?? e.createdAt ?? ''),
   },
   {
+    // The operator's flight log, kept by law: not telemetry.
     namespace: FLEET_BLACKBOX_NS,
-    category: 'telemetry_snapshot',
+    category: 'flight_log',
     getId: (e, idx) => String(e.logId ?? e.entryId ?? e.id ?? idx),
     getCreatedAt: e => String(e.flownAt ?? e.timestampIso ?? e.createdAt ?? ''),
     isLegalHold: e => Boolean(e.legalHold) || Boolean(e.groundingRequired),
+  },
+  {
+    namespace: VETERINARY_TREATMENTS_NS,
+    category: 'veterinary_treatment',
+    getId: (e, idx) => String(e.id ?? idx),
+    getCreatedAt: e => String(e.administeredAt ?? ''),
+    // A withdrawal period still running keeps its record, however old.
+    isLegalHold: e => [e.milkClearedAt, e.meatClearedAt]
+      .some(cleared => !Number.isFinite(Date.parse(String(cleared))) || Date.parse(String(cleared)) > Date.now()),
   },
   {
     namespace: PHI_REI_LOCKOUTS_NS,
@@ -136,9 +153,12 @@ export default new Job({
         let held = 0
 
         for (const spec of KV_SWEEP_SPECS) {
-          const buckets = opsKvList<Array<Record<string, unknown>>>(spec.namespace, nowMs)
-          for (const bucket of buckets) {
-            if (!Array.isArray(bucket.value) || bucket.value.length === 0)
+          const rows = opsKvList<Array<Record<string, unknown>> | Record<string, unknown>>(spec.namespace, nowMs)
+          for (const row of rows) {
+            // A row is a list of entries, or one entry (the flight log keeps a row per flight).
+            const single = !Array.isArray(row.value)
+            const bucket = { ...row, value: single ? (row.value && typeof row.value === 'object' ? [row.value as Record<string, unknown>] : []) : row.value as Array<Record<string, unknown>> }
+            if (bucket.value.length === 0)
               continue
             const items: RetentionItem[] = bucket.value.map((entry, idx) => ({
               id: `${bucket.key}:${spec.getId(entry, idx)}:${idx}`,

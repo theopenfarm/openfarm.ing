@@ -49,6 +49,7 @@ export interface VeterinaryDispatchClearance {
 }
 
 const NS = 'tamg_vet_withdrawals'
+export const VETERINARY_TREATMENTS_NS = NS
 
 function storageKey(farmId: number, herdId: number): string {
   return `${farmId}:${herdId}`

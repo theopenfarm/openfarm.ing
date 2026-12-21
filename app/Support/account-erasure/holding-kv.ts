@@ -1,6 +1,7 @@
 import type { OpsKvRowImage } from '../sqlite-kv'
 import { closeHoldingStreamsForApiKey } from '../realtime/stream-hub'
 import { opsKvDeleteKeys, opsKvReplaceValue, opsKvRestoreRows, opsKvRows, opsKvTransaction } from '../sqlite-kv'
+import { STATUTORY_RETENTION } from '../statutory-retention'
 
 /**
  * What account erasure does to each namespace of the operational KV store.
@@ -93,10 +94,10 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'api_key_quota_hits': { kind: 'value' },
   'team:email_index': { kind: 'rewrite' },
   'holding_feature_killswitch': { kind: 'rewrite' },
-  'phi_rei_lockouts': { kind: 'retain', basis: 'plant protection pre-harvest and re-entry intervals (PflSchG sec. 11)' },
-  'tamg_vet_withdrawals': { kind: 'retain', basis: 'veterinary medicine withdrawal periods (TAMG)' },
-  'fleet:blackbox': { kind: 'retain', basis: 'flight logs of the drone operator (EU 2019/947)' },
-  'holding_ai_act_ledger': { kind: 'retain', basis: 'automated decision log (EU AI Act Art. 12 and 26)' },
+  'phi_rei_lockouts': { kind: 'retain', basis: STATUTORY_RETENTION.plantProtection.basis },
+  'tamg_vet_withdrawals': { kind: 'retain', basis: STATUTORY_RETENTION.veterinaryTreatments.basis },
+  'fleet:blackbox': { kind: 'retain', basis: STATUTORY_RETENTION.flightLogs.basis },
+  'holding_ai_act_ledger': { kind: 'retain', basis: STATUTORY_RETENTION.automatedDecisions.basis },
   'two_factor_enable_tries': { kind: 'transient', reason: 'no writer remains; rows expire after 15 minutes' },
   'two_factor_recovery_reveal': { kind: 'user' },
   'auth:2fa_attempts': { kind: 'transient', reason: 'keyed by a hashed sign-in challenge, gone after 10 minutes' },
