@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { database } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { mail, onMailSent } from '@stacksjs/email'
-import { serverResponse } from '@stacksjs/router'
+import { drainDeferredCallbacks, serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { renderTemplate } from '@stacksjs/stx/render'
 import en from '../../resources/translations/en.json'
@@ -27,9 +27,9 @@ onMailSent(({ message }) => {
   for (const recipient of Array.isArray(message.to) ? message.to : [message.to])
     mailed.push(`${typeof recipient === 'string' ? recipient : String(recipient?.address ?? '')} ${String(message.subject ?? '')}`)
 })
-/** Mail goes out after the response: give it time, then read what was sent to `address`. */
+/** Mail goes out after the response: wait for that work to finish, then read what was sent to `address`. */
 async function mailTo(address: string): Promise<string[]> {
-  await Bun.sleep(400)
+  assert(await drainDeferredCallbacks(10_000), 'the after-response work finished')
   return mailed.filter(line => line.startsWith(`${address} `))
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { database } from '@stacksjs/config'
 import { mail, onMailSent } from '@stacksjs/email'
-import { serverResponse } from '@stacksjs/router'
+import { drainDeferredCallbacks, serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -21,10 +21,9 @@ onMailSent(({ message }) => {
   }
 })
 
-/** Mail is sent after the response, so wait until `address` has `count` messages. */
+/** Mail is sent after the response: wait for that work, then `address` has exactly `count` messages. */
 async function mailFor(address: string, count: number): Promise<Sent> {
-  for (let waited = 0; (sent.get(address)?.length ?? 0) < count && waited < 15_000; waited += 50)
-    await Bun.sleep(50)
+  assert(await drainDeferredCallbacks(15_000), 'the after-response work finished')
   const list = sent.get(address) ?? []
   assert.equal(list.length, count, `${address}: ${list.length} message(s), expected ${count}`)
   return list[count - 1]!

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { config, database } from '@stacksjs/config'
+import { db } from '@stacksjs/database'
 import { mail, onMailSent } from '@stacksjs/email'
 import { log } from '@stacksjs/logging'
 import { serverResponse } from '@stacksjs/router'
@@ -34,8 +35,10 @@ async function book(body: Record<string, string>): Promise<Response> {
 
 const booked = await book({ name: 'Anna Bauer', email: 'Anna.Bauer@Example.de', farm_name: 'Hof <Bauer>', segment: 'winter-wheat', hectares: '120', message: 'Rapeseed, 3 blocks.' })
 assert.equal(booked.status, 201)
-for (let i = 0; i < 50 && sent.length === 0; i++)
-  await Bun.sleep(20)
+// The notice is a listener on the booking's create event, sent after the
+// response; wait for it, up to a deadline well past any busy runner.
+for (const deadline = Date.now() + 10_000; sent.length === 0 && Date.now() < deadline;)
+  await Bun.sleep(10)
 
 const team = String(config.email.from?.address)
 assert.equal(sent.length, 1, 'exactly one team notice per booking')
@@ -48,11 +51,13 @@ assert.match(notice.text, /Segment: winter-wheat/)
 assert.match(notice.html, /Hof &lt;Bauer&gt;/, 'visitor input is escaped in the HTML part')
 assert.doesNotMatch(notice.html, /<Bauer>/)
 
-// The honeypot path stores nothing, so it announces nothing.
+// The honeypot path stores nothing, so it announces nothing: the notice is
+// fired only by a stored booking's create event, so no new row means no
+// notice will ever follow, without guessing how long to wait for one.
 const bot = await book({ name: 'Bot', email: 'bot@example.test', website: 'http://spam.example' })
 assert.equal(bot.status, 201)
-await Bun.sleep(100)
-assert.equal(sent.length, 1, 'a honeypot hit sends no notice')
+assert.deepEqual((await db.selectFrom('demo_requests').select(['email']).execute()).map(r => String(r.email).toLowerCase()), ['anna.bauer@example.de'], 'a honeypot hit stores nothing')
+assert.equal(sent.length, 1, 'and so sends no notice')
 
 console.log(JSON.stringify({ oracle: 'visit-booking-notice', teamNotified: true, replyToFarmer: true, escaped: true, honeypotSilent: true }))
 await log.flush()
