@@ -55,15 +55,15 @@ relevant `SKILL.md` before doing non-trivial work in that area rather than guess
 
 | Path | What lives here |
 |---|---|
-| `app/` | Your application code (see the override model below): `Actions/`, `Jobs/`, `Listeners/`, `Middleware/`, `Mail/`, `Commands/`, `Models/`, `Skills/`, and top-level `Routes.ts`, `Events.ts`, `Gates.ts`, `Scheduler.ts`, `Middleware.ts`, `Commands.ts`, `Listener.ts` |
-| `routes/` | Route files (`api.ts`, `web`, `v1.ts`, `users.ts`, ...), registered via `app/Routes.ts` |
+| `app/` | Your application code (see the override model below): `Actions/` (event listeners included: `Events.ts` maps each event to them by name), `Jobs/`, `Middleware/`, `Mail/`, `Commands/`, `Models/`, `Support/` (the domain logic most actions call), `Desktop/`, the two production server entries, and top-level `Routes.ts`, `Events.ts`, `Gates.ts`, `Scheduler.ts`, `Middleware.ts`, `Commands.ts`, `Listener.ts` |
+| `routes/` | `api.ts`, every HTTP route the app declares (pages are served from `resources/views/` by path, not declared here), registered through `app/Routes.ts` |
 | `config/` | Typed config files (`app.ts`, `database.ts`, `auth.ts`, `services.ts`, `queue.ts`, `cache.ts`, `email.ts`, `security.ts`, `server.ts`, `cloud.ts`, `ui.ts`, `css.ts`, ...) |
 | `database/` | `migrations/`, seeders, and the local SQLite files |
 | `resources/` | stx frontend: `views/`, `components/`, `layouts/`, `partials/` |
 | `storage/framework/` | Framework internals + **defaults** (`defaults/app/` including the 60+ built-in `Models/`, `defaults/ai/` with the agent skills, `core/` packages, `server/`, dashboard, and the auto-import manifests); read-only reference, do not edit unless working on the framework |
 | `storage/` | Also holds all machine-local runtime state: `framework/stx/` (stx build cache), `framework/runtime/` (migration lock, temp bundles), `cloud/` (cloud driver state). All gitignored, all safe to delete |
 | `tests/` | Test suites (Bun test) |
-| `cloud/` | The drone planning worker's deploy-time qualification script. The deploy itself is a Hetzner tenant configured in `config/cloud.ts` |
+| `cloud/` | Release-time checks the deploy runs on the server: `check-production-posture.ts` (refuses a release missing APP_KEY or a signing key, before it touches the database) and `qualify-planning-worker.ts` (qualifies the drone planning worker). The deploy itself is a Hetzner tenant configured in `config/cloud.ts` |
 | `content/`, `docs/`, `locales/`, `public/` | CMS/markdown content, docs site, i18n strings, static assets |
 
 ### The `app/` override model
@@ -78,7 +78,7 @@ the app (e.g. `app/Actions/MyAction.ts` is referenced as `'Actions/MyAction'` in
 ## Building features: feature → skill index
 
 Read the skill before building. The full list lives in `storage/framework/defaults/ai/skills/`; run
-`buddy setup:ai` to expose it to your agent, and add project-specific skills in `app/Skills/`.
+`buddy setup:ai` to expose it to your agent. Project-specific skills go in `app/Skills/` (none exist yet; create the folder).
 
 ### Backend / API
 | Task | Skill |
