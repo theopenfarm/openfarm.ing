@@ -134,3 +134,15 @@ export function isUtcInstant(value: unknown): boolean {
   const parsed = new Date(value)
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 19) === value.slice(0, 19)
 }
+
+/**
+ * The keys of `body` that were not sent, or were sent empty. Endpoints that
+ * evaluate a farm's own figures use it to refuse a request missing one, rather
+ * than filling the gap with a sample value.
+ */
+export function missingFields(body: Record<string, unknown>, keys: readonly string[]): string[] {
+  return keys.filter((key) => {
+    const value = body[key]
+    return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
+  })
+}

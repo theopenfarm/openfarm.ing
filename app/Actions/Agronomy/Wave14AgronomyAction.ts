@@ -6,7 +6,7 @@ import { evaluateDecarbonizationScope3 } from '../../Support/agronomy/decarboniz
 import { evaluateGrainHedging } from '../../Support/agronomy/grain-hedging'
 import { evaluateMycotoxinGuard } from '../../Support/agronomy/mycotoxin-guard'
 import { evaluateWeedThreshold } from '../../Support/agronomy/weed-threshold'
-import { parseStrictFiniteNumber } from '../../Support/validation-guards'
+import { missingFields, parseStrictFiniteNumber } from '../../Support/validation-guards'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -145,16 +145,27 @@ export const CoverCropBiologyAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-cover-crop', 60).per('minute')
     const body = getBody(request)
-    const data = evaluateCoverCropBiology({
-      legumeSharePct: Number(body.legumeSharePct ?? 35),
-      biomassDryMatterTonnesPerHa: Number(body.biomassDryMatterTonnesPerHa ?? 3.6),
-      sowingDateIso: String(body.sowingDateIso ?? '2026-08-25'),
-      terminationDateIso: String(body.terminationDateIso ?? '2027-02-20'),
-      winterMinTempC: Number(body.winterMinTempC ?? -8),
-      frostSensitiveMix: body.frostSensitiveMix !== false,
-      earthwormsPerM2: Number(body.earthwormsPerM2 ?? 95),
-      soilOrganicMatterPct: Number(body.soilOrganicMatterPct ?? 2.8),
-    })
+    const missing = missingFields(body, ['legumeSharePct', 'biomassDryMatterTonnesPerHa', 'sowingDateIso', 'terminationDateIso', 'winterMinTempC', 'frostSensitiveMix', 'earthwormsPerM2', 'soilOrganicMatterPct'])
+    if (missing.length > 0)
+      return Response.json({ ok: false, error: `Required: ${missing.join(', ')}.` }, { status: 422 })
+    let data
+    try {
+      data = evaluateCoverCropBiology({
+        legumeSharePct: Number(body.legumeSharePct),
+        biomassDryMatterTonnesPerHa: Number(body.biomassDryMatterTonnesPerHa),
+        sowingDateIso: String(body.sowingDateIso),
+        terminationDateIso: String(body.terminationDateIso),
+        winterMinTempC: Number(body.winterMinTempC),
+        frostSensitiveMix: body.frostSensitiveMix === true || body.frostSensitiveMix === 'true',
+        earthwormsPerM2: Number(body.earthwormsPerM2),
+        soilOrganicMatterPct: Number(body.soilOrganicMatterPct),
+      })
+    }
+    catch (error) {
+      if (error instanceof RangeError)
+        return Response.json({ ok: false, error: error.message }, { status: 422 })
+      throw error
+    }
     return Response.json({ ok: true, data })
   },
 })

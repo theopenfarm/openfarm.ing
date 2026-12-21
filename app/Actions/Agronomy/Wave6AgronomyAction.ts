@@ -1,5 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import type { BbchCrop } from '../../Support/agronomy/bbch-gdd'
 import { forecastBbchStage } from '../../Support/agronomy/bbch-gdd'
 import { computeNutrientBalance } from '../../Support/agronomy/nutrient-balance'
 import { evaluateHerbicideResistanceRisk } from '../../Support/agronomy/resistance-guard'
@@ -84,11 +85,19 @@ export const BbchForecastAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-bbch', 60).per('minute')
     const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const verdict = forecastBbchStage({
-      crop: (body.crop ?? request.get('crop') ?? 'winter_wheat') as any,
-      accumulatedGdd: Number(body.accumulatedGdd ?? request.get('accumulated_gdd') ?? 450),
-    })
-    return Response.json({ ok: true, data: verdict })
+    const crop = body.crop ?? request.get('crop')
+    const gdd = body.accumulatedGdd ?? request.get('accumulated_gdd')
+    if (crop === undefined || crop === null || crop === '' || gdd === undefined || gdd === null || String(gdd).trim() === '')
+      return Response.json({ ok: false, message: 'Provide the crop and its accumulatedGdd.' }, { status: 422 })
+    try {
+      const verdict = forecastBbchStage({ crop: crop as BbchCrop, accumulatedGdd: Number(gdd) })
+      return Response.json({ ok: true, data: verdict })
+    }
+    catch (error) {
+      if (error instanceof RangeError)
+        return Response.json({ ok: false, message: error.message }, { status: 422 })
+      throw error
+    }
   },
 })
 

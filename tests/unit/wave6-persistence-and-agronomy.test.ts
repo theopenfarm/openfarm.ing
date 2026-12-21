@@ -212,6 +212,9 @@ describe('Wave 6: Agronomy Resistance, Stoffstrombilanz, BBCH/GDD & Waterway Buf
     const tillering = forecastBbchStage({ crop: 'winter_wheat', accumulatedGdd: 300 })
     expect(tillering.bbchCode).toBe(21)
     expect(tillering.floweringBeeLockActive).toBe(false)
+    // An unreadable sum or an unknown crop has no stage: it is neither NaN nor wheat at emergence.
+    expect(() => forecastBbchStage({ crop: 'winter_wheat', accumulatedGdd: Number.NaN })).toThrow(RangeError)
+    expect(() => forecastBbchStage({ crop: 'sunflower' as any, accumulatedGdd: 300 })).toThrow(RangeError)
   })
 
   it('verifies Haversine waterway & residential drift buffers and prescribes 90% anti-drift nozzles', () => {

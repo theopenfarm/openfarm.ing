@@ -48,7 +48,7 @@ Computes annual and 3-year rolling Nitrogen (kg N/ha) and Phosphate (kg P2O5/ha)
 
 ## BBCH 00-99 growth-stage & GDD forecaster (`POST /api/agronomy/bbch-forecast`)
 
-Models crop phenology from accumulated Growing Degree Days for winter wheat, oilseed rape, maize, and orchards, automatically triggering `floweringBeeLockActive: true` during BBCH 61-69 so `BienSchV` pollinator gates engage before any treatment flight.
+Models crop phenology from accumulated Growing Degree Days for winter wheat, oilseed rape, maize, and orchards, automatically triggering `floweringBeeLockActive: true` during BBCH 61-69 so `BienSchV` pollinator gates engage before any treatment flight. Requires `crop` and `accumulatedGdd`; an unknown crop or an unreadable sum returns 422.
 
 ## Statutory waterway & neighbor drift buffers (`POST /api/agronomy/buffer-check`)
 
@@ -108,7 +108,7 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 ## Soil Erosion (`ABAG`), Forestry, Viticulture, Aquaculture, Fertigation & Strip Trials
 
 - **Soil Erosion (`ABAG` / `RUSLE`) & `GAEC 5` (`POST /api/agronomy/soil-erosion`):** Computes annual soil loss (`t/ha/yr`) and enforces the `KWasser1` / `KWasser2` ploughing rules of GAPKondV sec. 16. Requires `slopePercent`, `slopeLengthM` and `tillageMode`. The field's class is the `designatedErosionClass` the state assigned when given, otherwise estimated from slope, `rainfallErosivityR` and `soilErodibilityK` for ploughed bare soil, so it does not change with the tillage weighed; without R and K a field under 9 % slope has no class, and ploughing it is held. Ploughing is barred from 1 December to 15 February (on `KWasser1` unless across the slope; send `dayOfMonth` in February), and on `KWasser2` outside that window it needs `immediateSowing` and never precedes a `wideRowCrop`.
-- **Forestry Bark-Beetle & Wildfire (`WBI 1-5`) (`POST /api/agronomy/forestry`):** Evaluates spruce `Borkenkaefer` swarming, standing timber (`Fm`) value, and halts hot machinery at `WBI >= 4`.
+- **Forestry Bark-Beetle & Wildfire (`WBI 1-5`) (`POST /api/agronomy/forestry`):** Evaluates spruce `Borkenkaefer` swarming, standing timber (`Fm`) value, and halts hot machinery at `WBI >= 4`. Requires `hectares`, `dominantSpecies`, `airTempMaxC`, `relativeHumidityPct` and `daysSinceRain`. Timber volume and value are `null` unless `standingVolumeFmPerHa` (and `timberPriceEurPerFm`) are sent; without `accumulatedThermalSumAbove8C` a warm spruce stand is treated as swarming.
 - **Viticulture `°Oechsle` & `Peronospora` (`POST /api/agronomy/viticulture`):** Classifies German Prädikatswein harvest readiness and downy-mildew infection windows.
 - **Aquaculture Farm Pond Guard (`POST /api/herding/aquaculture`):** Computes dissolved oxygen survival floors and toxic unionized `NH3` from `TAN`, pH, and temperature.
 - **Livestock Transport Welfare (`EU Reg. 1/2005`) (`POST /api/herding/transport-check`):** Enforces floor area (`m^2/head`), journey duration, and `> 30 C` heat transport bans.
@@ -129,7 +129,7 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 - **EN 12830 Reefer Cold-Chain Excursion & Arrhenius MKT (`POST /api/agronomy/cold-chain`):** Evaluates raw milk (`<= 6 C`), fresh meat (`<= 4 C`), frozen produce (`<= -18 C`), and berry/asparagus cold-chain logs for Mean Kinetic Temperature (`MKT`), degree-minute excursions, and HACCP lot quarantine.
 - **Grain Mycotoxin (DON/ZEA/OTA) & Ergot EU 2023/915 Guard (`POST /api/agronomy/mycotoxin`):** Scores Fusarium head blight risk from flowering rainfall and maize residue, checks assays against tightened EU Reg. 2023/915 ceilings, and flags optical sorting or feed diversion.
 - **IPM Economic Weed-Damage Threshold (`POST /api/agronomy/weed-threshold`):** Applies the Cousens hyperbolic yield-loss model (`Schadensschwelle`) to compare camera-guided mechanical hoeing and drone spot-spraying against broadcast herbicides and resistance pressure.
-- **Cover-Crop Biological N-Fixation & EU GAEC 6 (`POST /api/agronomy/cover-crop`):** Estimates legume N-fixation, winter nitrate catch uptake, EU GAEC 6 soil-cover duration (`15 Nov - 15 Jan`), frost-kill probability, and earthworm soil-biology health.
+- **Cover-Crop Biological N-Fixation & EU GAEC 6 (`POST /api/agronomy/cover-crop`):** Estimates legume N-fixation, winter nitrate catch uptake, EU GAEC 6 soil-cover duration (`15 Nov - 15 Jan`), frost-kill probability, and earthworm soil-biology health. Every input is required, and a figure that cannot be read returns 422 rather than a grade.
 - **MATIF/Euronext Forward-Contract & Basis Risk (`POST /api/agronomy/grain-hedging`):** Evaluates regional basis vs. break-even cost, blocks pre-harvest over-hedging above 65% to avoid drought washout penalties, and sizes margin-call liquidity buffers.
 
 ## Wave 15: Hops Trellis, Sugar-Beet Clamps, Rainwater, CSA Farm-Boxes & Land Valuation

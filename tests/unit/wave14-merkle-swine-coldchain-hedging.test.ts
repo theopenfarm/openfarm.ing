@@ -179,6 +179,8 @@ describe('Wave 14 Merkle Proofs, Network Threat Guard, Swine, Cold-Chain, Hydrau
     expect(cover.gaec6Compliant).toBe(true)
     expect(cover.winterkillLikely).toBe(true)
     expect(cover.soilBiologyGrade).toBe('excellent')
+    // A count that cannot be read is refused, never graded healthy.
+    expect(() => evaluateCoverCropBiology({ legumeSharePct: 40, biomassDryMatterTonnesPerHa: 4.0, sowingDateIso: '2026-08-20', terminationDateIso: '2027-02-15', winterMinTempC: -9, frostSensitiveMix: true, earthwormsPerM2: Number.NaN, soilOrganicMatterPct: 3.4 })).toThrow(RangeError)
 
     const hedge = evaluateGrainHedging({
       commodity: 'milling_wheat',

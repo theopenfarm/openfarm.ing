@@ -20,32 +20,35 @@ export interface ForestryWildfireVerdict {
   wildfireIndexWbi1To5: 1 | 2 | 3 | 4 | 5
   hotMachineryPermitted: boolean
   barkBeetleSwarmingRisk: 'low' | 'swarming_active_scout_now'
-  totalTimberVolumeFm: number
-  estimatedTimberValueEur: number
+  /** Standing volume, or null when the stand's volume per hectare was not given. */
+  totalTimberVolumeFm: number | null
+  /** Its value, or null without the volume and a timber price. */
+  estimatedTimberValueEur: number | null
   advisories: string[]
 }
 
 export function evaluateForestryAndWildfire(input: ForestryWildfireInput): ForestryWildfireVerdict {
+  const finite = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+  const optionalOk = (v: unknown) => v === undefined || (finite(v) && (v as number) >= 0)
   const numericsOk = [
     input.hectares,
     input.airTempMaxC,
     input.relativeHumidityPct,
     input.daysSinceRain,
-  ].every(v => typeof v === 'number' && Number.isFinite(v))
+  ].every(finite) && input.hectares > 0
+    && optionalOk(input.standingVolumeFmPerHa) && optionalOk(input.timberPriceEurPerFm) && optionalOk(input.accumulatedThermalSumAbove8C)
   if (!numericsOk) {
     return {
       parcelName: input.parcelName.trim().slice(0, 120),
       wildfireIndexWbi1To5: 5,
       hotMachineryPermitted: false,
       barkBeetleSwarmingRisk: 'swarming_active_scout_now',
-      totalTimberVolumeFm: 0,
-      estimatedTimberValueEur: 0,
-      advisories: ['Fail-closed WBI 5 wildfire lockout: non-finite forestry weather telemetry.'],
+      totalTimberVolumeFm: null,
+      estimatedTimberValueEur: null,
+      advisories: ['Fail-closed WBI 5 wildfire lockout: missing or non-finite forestry weather, area or stand figures.'],
     }
   }
-  const ha = Math.max(0.1, Number(input.hectares))
-  const fmHa = Math.max(50, Number(input.standingVolumeFmPerHa ?? 280))
-  const priceFm = Math.max(20, Number(input.timberPriceEurPerFm ?? 95))
+  const ha = input.hectares
 
   // German DWD-style WBI 1-5 heuristic from max temp, RH, and dry spell days.
   const drynessScore = (input.airTempMaxC >= 28 ? 2 : input.airTempMaxC >= 22 ? 1 : 0)
@@ -56,15 +59,19 @@ export function evaluateForestryAndWildfire(input: ForestryWildfireInput): Fores
   const hotMachineryPermitted = wbi <= 3
 
   // Ips typographus spruce bark-beetle swarms at >= 16.5 C once thermal sum > 140 dd.
+  // Without a thermal sum, a warm day in a spruce stand is treated as swarming: scouting is the safe answer.
   const spruceSwarm = input.dominantSpecies === 'spruce'
     && input.airTempMaxC >= 16.5
-    && (input.accumulatedThermalSumAbove8C ?? 180) >= 140
+    && (input.accumulatedThermalSumAbove8C === undefined || input.accumulatedThermalSumAbove8C >= 140)
   const barkBeetleSwarmingRisk: ForestryWildfireVerdict['barkBeetleSwarmingRisk'] = spruceSwarm
     ? 'swarming_active_scout_now'
     : 'low'
 
-  const totalTimberVolumeFm = Math.round(ha * fmHa)
-  const estimatedTimberValueEur = Math.round(totalTimberVolumeFm * priceFm)
+  // Volume and value come from the stand's own figures, never a typical stand.
+  const totalTimberVolumeFm = input.standingVolumeFmPerHa === undefined ? null : Math.round(ha * input.standingVolumeFmPerHa)
+  const estimatedTimberValueEur = totalTimberVolumeFm === null || input.timberPriceEurPerFm === undefined
+    ? null
+    : Math.round(totalTimberVolumeFm * input.timberPriceEurPerFm)
 
   const advisories: string[] = []
   if (!hotMachineryPermitted)
@@ -72,7 +79,9 @@ export function evaluateForestryAndWildfire(input: ForestryWildfireInput): Fores
   if (spruceSwarm)
     advisories.push('Spruce bark-beetle (Borkenkaefer) swarming active: inspect pheromone traps and dispatch RGB/multispectral crown-browning drone pass.')
   if (advisories.length === 0)
-    advisories.push(`Forestry stand stable (WBI ${wbi}/5, ~${totalTimberVolumeFm} Fm standing timber).`)
+    advisories.push(totalTimberVolumeFm === null
+      ? `Forestry stand stable (WBI ${wbi}/5).`
+      : `Forestry stand stable (WBI ${wbi}/5, ~${totalTimberVolumeFm} Fm standing timber).`)
 
   return {
     parcelName: input.parcelName.trim().slice(0, 120),

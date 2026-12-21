@@ -56,8 +56,13 @@ const CROP_STAGES: Record<BbchCrop, Array<{ minGdd: number, bbch: number, label:
 }
 
 export function forecastBbchStage(input: BbchForecastInput): BbchStageVerdict {
-  const gdd = Math.max(0, Math.round(input.accumulatedGdd))
-  const ladder = CROP_STAGES[input.crop] ?? CROP_STAGES.winter_wheat
+  // An unknown crop or an unreadable degree-day sum has no stage: neither becomes wheat at 0 GDD.
+  if (!Object.prototype.hasOwnProperty.call(CROP_STAGES, input.crop))
+    throw new RangeError(`Unknown crop "${String(input.crop)}"; expected ${Object.keys(CROP_STAGES).join(', ')}.`)
+  if (typeof input.accumulatedGdd !== 'number' || !Number.isFinite(input.accumulatedGdd) || input.accumulatedGdd < 0)
+    throw new RangeError('accumulatedGdd must be a degree-day sum of 0 or more.')
+  const gdd = Math.round(input.accumulatedGdd)
+  const ladder = CROP_STAGES[input.crop]
   let matched = ladder[0]!
   for (const step of ladder) {
     if (gdd >= step.minGdd)

@@ -184,7 +184,15 @@ describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture
 
     expect((await SoilErosionAction.handle(makeMockRequest({ jsonBody: { slopePercent: 6 } }))).status).toBe(422)
     expect((await SoilErosionAction.handle(makeMockRequest({ jsonBody: { slopePercent: 6, slopeLengthM: 90, tillageMode: 'mulch_till' } }))).status).toBe(200)
-    expect((await ForestryWildfireAction.handle(makeMockRequest({ jsonBody: { hectares: 12 } }))).status).toBe(200)
+    expect((await ForestryWildfireAction.handle(makeMockRequest({ jsonBody: { hectares: 12 } }))).status).toBe(422)
+    const stand = { hectares: 12, dominantSpecies: 'pine', airTempMaxC: 24, relativeHumidityPct: 45, daysSinceRain: 6 }
+    const forest = await (await ForestryWildfireAction.handle(makeMockRequest({ jsonBody: stand }))).json() as any
+    // Without the stand's own volume there is no timber figure, rather than a typical one.
+    expect(forest.data.totalTimberVolumeFm).toBeNull()
+    expect(forest.data.estimatedTimberValueEur).toBeNull()
+    const valued = await (await ForestryWildfireAction.handle(makeMockRequest({ jsonBody: { ...stand, standingVolumeFmPerHa: 30, timberPriceEurPerFm: 80 } }))).json() as any
+    expect(valued.data.totalTimberVolumeFm).toBe(360)
+    expect(valued.data.estimatedTimberValueEur).toBe(28_800)
     expect((await ViticultureAction.handle(makeMockRequest({ jsonBody: { mustWeightOechsle: 82 } }))).status).toBe(200)
     expect((await StripTrialAction.handle(makeMockRequest({ jsonBody: {} }))).status).toBe(200)
     expect((await FertigationAction.handle(makeMockRequest({ jsonBody: { salts: ['calcium_nitrate'] } }))).status).toBe(200)

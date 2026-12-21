@@ -9,7 +9,7 @@ import { evaluateSoilErosion } from '../../Support/agronomy/soil-erosion'
 import { analyzeStripTrial } from '../../Support/agronomy/strip-trial'
 import { evaluateViticultureStatus } from '../../Support/agronomy/viticulture'
 import { generateTypeScriptSdkSource } from '../../Support/sdk-generator'
-import { clampArray } from '../../Support/validation-guards'
+import { clampArray, missingFields } from '../../Support/validation-guards'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -55,16 +55,20 @@ export const ForestryWildfireAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-forestry', 60).per('minute')
     const body = getBody(request)
+    const missing = missingFields(body, ['hectares', 'dominantSpecies', 'airTempMaxC', 'relativeHumidityPct', 'daysSinceRain'])
+    if (missing.length > 0)
+      return Response.json({ ok: false, error: `Required: ${missing.join(', ')}.` }, { status: 422 })
+    const optional = (key: string): number | undefined => missingFields(body, [key]).length > 0 ? undefined : Number(body[key])
     const data = evaluateForestryAndWildfire({
-      parcelName: String(body.parcelName ?? 'North Spruce Stand'),
-      hectares: Number(body.hectares ?? 14),
-      dominantSpecies: (body.dominantSpecies ?? 'spruce') as 'spruce' | 'pine' | 'oak' | 'beech',
-      standingVolumeFmPerHa: body.standingVolumeFmPerHa !== undefined ? Number(body.standingVolumeFmPerHa) : undefined,
-      timberPriceEurPerFm: body.timberPriceEurPerFm !== undefined ? Number(body.timberPriceEurPerFm) : undefined,
-      airTempMaxC: Number(body.airTempMaxC ?? 25),
-      relativeHumidityPct: Number(body.relativeHumidityPct ?? 42),
-      daysSinceRain: Number(body.daysSinceRain ?? 9),
-      accumulatedThermalSumAbove8C: body.accumulatedThermalSumAbove8C !== undefined ? Number(body.accumulatedThermalSumAbove8C) : 180,
+      parcelName: String(body.parcelName ?? ''),
+      hectares: Number(body.hectares),
+      dominantSpecies: body.dominantSpecies as 'spruce' | 'pine' | 'oak' | 'beech',
+      standingVolumeFmPerHa: optional('standingVolumeFmPerHa'),
+      timberPriceEurPerFm: optional('timberPriceEurPerFm'),
+      airTempMaxC: Number(body.airTempMaxC),
+      relativeHumidityPct: Number(body.relativeHumidityPct),
+      daysSinceRain: Number(body.daysSinceRain),
+      accumulatedThermalSumAbove8C: optional('accumulatedThermalSumAbove8C'),
     })
     return Response.json({ ok: true, data })
   },
