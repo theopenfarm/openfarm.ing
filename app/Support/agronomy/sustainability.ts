@@ -16,9 +16,14 @@ export interface SustainabilityLedgerInput {
   /** Optional baseline blanket herbicide rate (L/ha) & cost (EUR/ha). */
   blanketHerbicideLHa?: number
   blanketInputCostEurHa?: number
-  /** Seasonal nitrogen applied (kg N/ha) vs. Düngeverordnung ceiling. */
+  /** Seasonal nitrogen applied (kg N/ha). */
   seasonNitrogenKgHa?: number
-  nitrateVulnerableZone?: boolean
+  /**
+   * The determined nitrogen requirement it is held to (kg N/ha, Düngeverordnung
+   * sec. 3 and 4, reduced under sec. 13a in a red area). Without it there is no
+   * ceiling to judge against.
+   */
+  nitrogenRequirementKgHa?: number
   uncertainOverlap?: boolean
 }
 
@@ -33,7 +38,7 @@ export interface SustainabilityLedgerReport {
   herbicideSavedLitres: number
   inputCostSavedEur: number
   co2eAvoidedKg: number
-  nitrogenCeilingKgHa: number
+  nitrogenCeilingKgHa: number | null
   seasonNitrogenKgHa: number | null
   nitrogenHeadroomKgHa: number | null
   duengeverordnungCompliant: boolean | null
@@ -56,10 +61,11 @@ export function computeSustainabilityLedger(input: SustainabilityLedgerInput): S
   // Embodied herbicide manufacturing + avoided tractor pass diesel (~14.5 kg CO2e/ha saved).
   const co2eAvoidedKg = Math.round(savedHa * 14.5)
 
-  const nitrogenCeilingKgHa = input.nitrateVulnerableZone ? 136 : 170
-  const seasonNitrogenKgHa = input.seasonNitrogenKgHa != null && Number.isFinite(input.seasonNitrogenKgHa) && input.seasonNitrogenKgHa >= 0 ? input.seasonNitrogenKgHa : null
-  const nitrogenHeadroomKgHa = seasonNitrogenKgHa === null ? null : Math.round((nitrogenCeilingKgHa - seasonNitrogenKgHa) * 10) / 10
-  const duengeverordnungCompliant = seasonNitrogenKgHa === null ? null : seasonNitrogenKgHa <= nitrogenCeilingKgHa
+  const known = (value: number | undefined): number | null => value != null && Number.isFinite(value) && value >= 0 ? value : null
+  const nitrogenCeilingKgHa = known(input.nitrogenRequirementKgHa)
+  const seasonNitrogenKgHa = known(input.seasonNitrogenKgHa)
+  const nitrogenHeadroomKgHa = seasonNitrogenKgHa === null || nitrogenCeilingKgHa === null ? null : Math.round((nitrogenCeilingKgHa - seasonNitrogenKgHa) * 10) / 10
+  const duengeverordnungCompliant = seasonNitrogenKgHa === null || nitrogenCeilingKgHa === null ? null : seasonNitrogenKgHa <= nitrogenCeilingKgHa
   const gapEcoSchemeEligible = baseHa > 0 && savedHa / baseHa >= 0.4 && duengeverordnungCompliant === true
 
   const csvRows = toSafeCsv(
@@ -76,7 +82,7 @@ export function computeSustainabilityLedger(input: SustainabilityLedgerInput): S
       ['input_cost_saved', inputCostSavedEur, 'EUR'],
       ['co2e_avoided', co2eAvoidedKg, 'kg_co2e'],
       ['season_nitrogen', seasonNitrogenKgHa ?? 'unknown', 'kg_n_ha'],
-      ['nitrogen_ceiling', nitrogenCeilingKgHa, 'kg_n_ha'],
+      ['nitrogen_requirement', nitrogenCeilingKgHa ?? 'unknown', 'kg_n_ha'],
       ['duengeverordnung_compliant', duengeverordnungCompliant ?? 'unknown', 'boolean'],
       ['gap_eco_scheme_eligible', gapEcoSchemeEligible, 'boolean'],
     ],

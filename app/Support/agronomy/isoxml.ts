@@ -37,6 +37,8 @@ export interface IsoxmlPrescriptionRequest {
   aerialSprayExemptionRef?: string | null
   hopperPayloadKg?: number
   seasonNitrogenAppliedKgHa?: number
+  /** The field's determined nitrogen requirement for the season (kg N/ha). */
+  nitrogenRequirementKgHa?: number
   fieldBoundary?: [number, number][]
   excludedRings?: [number, number][][]
   fieldHectares?: number
@@ -75,6 +77,7 @@ export function generateSignedIsoxmlBundle(
     aerialSprayExemptionRef: input.aerialSprayExemptionRef ?? null,
     hopperPayloadKg: input.hopperPayloadKg,
     seasonNitrogenAppliedKgHa: input.seasonNitrogenAppliedKgHa ?? 0,
+    nitrogenRequirementKgHa: input.nitrogenRequirementKgHa,
     zones: input.zones,
   }
 

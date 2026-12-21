@@ -61,6 +61,9 @@ export async function approvePrescription(farmId: number, fieldId: number, mapId
       fieldBoundary: geometry.ring, excludedRings: geometry.holes, fieldHectares: field.hectares,
       productKind: data.productKind, productName: map.product, deliveryMode: 'tractor_isobus',
       seasonNitrogenAppliedKgHa: measure(data.seasonNitrogenAppliedKgHa, 'season nitrogen'),
+      ...(data.productKind === 'nitrogen_fertiliser'
+        ? { nitrogenRequirementKgHa: measure(data.nitrogenRequirementKgHa, 'the field\'s nitrogen requirement') }
+        : {}),
       nitrogenFraction: data.nitrogenFraction,
       zones: data.zones,
     }

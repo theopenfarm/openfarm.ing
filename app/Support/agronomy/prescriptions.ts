@@ -33,6 +33,13 @@ export interface PrescriptionSafetyInput {
   zones: PrescriptionZone[]
   /** Cumulative nitrogen already applied to this field this season (kg N/ha). */
   seasonNitrogenAppliedKgHa?: number
+  /**
+   * The field's nitrogen requirement for the season (kg N/ha), as determined
+   * under Düngeverordnung sec. 4 before any nitrogen is applied, and already
+   * reduced as sec. 13a requires on land in a red area. The season's total
+   * nitrogen may not exceed it.
+   */
+  nitrogenRequirementKgHa?: number
 }
 
 export interface PrescriptionSafetyVerdict {
@@ -43,10 +50,8 @@ export interface PrescriptionSafetyVerdict {
 }
 
 const LEGAL_LIMITS = {
-  /** Düngeverordnung general organic/zone N cap reference ceiling (kg N/ha). */
+  /** A safety clamp on any one pass, not a legal limit (kg N/ha). */
   maxSingleNitrogenPassKgHa: 120,
-  maxSeasonNitrogenKgHa: 170,
-  maxNitrateZoneSeasonNitrogenKgHa: 136, // 20% reduction in Rote Gebiete
   maxPlantProtectionLHa: 8.0,
   minWaterwayBufferPlantProtectionM: 10,
   minWaterwayBufferNitrogenM: 4,
@@ -93,6 +98,12 @@ export function validateAgronomicSafetyClamps(input: PrescriptionSafetyInput): P
   if (!Number.isFinite(seasonBaseN)) {
     violations.push('Cumulative seasonal nitrogen (seasonNitrogenAppliedKgHa) must be a finite non-negative number.')
   }
+  // The season's nitrogen is capped by the field's own determined requirement.
+  // 170 kg N/ha is a different limit, on organic fertiliser nitrogen only.
+  const requirementN = input.nitrogenRequirementKgHa
+  const requirementKnown = typeof requirementN === 'number' && Number.isFinite(requirementN) && requirementN >= 0
+  if (input.productKind === 'nitrogen_fertiliser' && !requirementKnown)
+    violations.push('Record the field\'s nitrogen requirement for the season (nitrogenRequirementKgHa, Düngeverordnung sec. 4) before prescribing nitrogen.')
 
   const boundedZones = Array.isArray(input.zones) ? input.zones.slice(0, MAX_PRESCRIPTION_ZONES) : []
   const ids = new Set<string>()
@@ -130,11 +141,8 @@ export function validateAgronomicSafetyClamps(input: PrescriptionSafetyInput): P
       if (zone.ratePerHa > LEGAL_LIMITS.maxSingleNitrogenPassKgHa)
         violations.push(`Zone ${zoneLabel}: ${zone.ratePerHa} kg N/ha exceeds single-pass safety clamp (${LEGAL_LIMITS.maxSingleNitrogenPassKgHa} kg N/ha).`)
 
-      const seasonCap = zone.nitrateVulnerableZone
-        ? LEGAL_LIMITS.maxNitrateZoneSeasonNitrogenKgHa
-        : LEGAL_LIMITS.maxSeasonNitrogenKgHa
-      if (Number.isFinite(seasonBaseN) && seasonBaseN + zone.ratePerHa > seasonCap)
-        violations.push(`Zone ${zoneLabel}: seasonal total ${seasonBaseN + zone.ratePerHa} kg N/ha exceeds Düngeverordnung cap (${seasonCap} kg N/ha).`)
+      if (requirementKnown && Number.isFinite(seasonBaseN) && seasonBaseN + zone.ratePerHa > requirementN)
+        violations.push(`Zone ${zoneLabel}: seasonal total ${seasonBaseN + zone.ratePerHa} kg N/ha exceeds the field's determined nitrogen requirement (${requirementN} kg N/ha, Düngeverordnung sec. 3).`)
 
       if (zone.ratePerHa > 0 && zone.waterwayDistanceM < LEGAL_LIMITS.minWaterwayBufferNitrogenM)
         violations.push(`Zone ${zoneLabel}: ${zone.waterwayDistanceM} m waterway distance breaches ${LEGAL_LIMITS.minWaterwayBufferNitrogenM} m fertiliser setback.`)
@@ -149,8 +157,8 @@ export function validateAgronomicSafetyClamps(input: PrescriptionSafetyInput): P
     }
   }
 
-  if (hasNitrateZone)
-    warnings.push('Nitrate-designated zone (Rotes Gebiet) detected; 20% reduced Düngeverordnung cap enforced.')
+  if (hasNitrateZone && input.productKind === 'nitrogen_fertiliser')
+    warnings.push('Zone in a red area (Rotes Gebiet): the nitrogen requirement must already carry the reduction Düngeverordnung sec. 13a requires.')
 
   return {
     allowed: violations.length === 0,

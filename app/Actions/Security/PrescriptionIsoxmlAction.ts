@@ -40,6 +40,7 @@ export default new Action({
         productName: 'Variable-rate KAS 27% (Sample)',
         nitrogenFraction: 0.27,
         seasonNitrogenAppliedKgHa: 45,
+        nitrogenRequirementKgHa: 180,
         zones: [strip(12, 12.003), strip(12.003, 12.007), strip(12.007, 12.008)].map((polygon, i) => ({
           zoneId: `sample-${i + 1}`, ratePerHa: [70, 55, 0][i]!, unit: 'kg_n_ha', waterwayDistanceM: [18, 25, 3][i]!,
           areaHa: computeGeodesicHectares(polygon), polygon,

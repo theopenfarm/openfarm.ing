@@ -71,7 +71,7 @@ await assert.rejects(confirmSpray(1, 1, 1, 8, evidence))
 s.query('UPDATE missions SET flown_at=?, hectares_covered=1').run(entry.appliedAt)
 s.exec(`INSERT INTO missions(farm_id,field_id,status,purpose,planned_hectares) VALUES(1,1,'cancelled','scouting',10);
 INSERT INTO treatment_maps(id,mission_id,field_id,product,field_hectares,treated_hectares) VALUES(500,1,1,'N',${area},${area})`)
-const nitrogen = await approvePrescription(1, 1, 500, 7, { ...data, productKind: 'nitrogen_fertiliser', nitrogenFraction: 0.25,
+const nitrogen = await approvePrescription(1, 1, 500, 7, { ...data, productKind: 'nitrogen_fertiliser', nitrogenFraction: 0.25, nitrogenRequirementKgHa: 180,
   zones: [{ ...data.zones[0], unit: 'kg_n_ha', ratePerHa: 50 }] })
 const nitrogenData = { revision: nitrogen.revision, appliedAt: new Date().toISOString(), unit: 'kg_n_ha', rateKgNHa: 50, treatedHectares: 1 }
 await assert.rejects(confirmNitrogen(1, 1, 500, 8, { ...nitrogenData, unit: 'l_ha' }))

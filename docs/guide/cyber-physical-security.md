@@ -48,7 +48,7 @@ Implemented in `app/Support/agronomy/prescriptions.ts` and exposed at
 `POST /api/security/prescriptions/verify`:
 
 - **Hard Regulatory Agronomic Safety Clamps (`validateAgronomicSafetyClamps`):** Non-bypassable validation before any prescription export or heavy-lift flight:
-  - `Düngeverordnung` nitrogen ceilings (`<= 120 kg N/ha` single pass, `<= 170 kg N/ha` season, and `<= 136 kg N/ha` 20% reduced cap in nitrate-designated `Rote Gebiete`).
+  - `Düngeverordnung` nitrogen: the season's total may not exceed the field's determined nitrogen requirement (`nitrogenRequirementKgHa`, sec. 3 and 4), which in a `Rotes Gebiet` must already carry the sec. 13a reduction. A nitrogen prescription without that requirement is refused. Any single pass is also clamped to `120 kg N/ha` as a safety limit. The `170 kg N/ha` limit of sec. 6 applies to organic fertiliser nitrogen and is checked by the nutrient balance, not here.
   - `Pflanzenschutzgesetz` waterway buffer strips (`>= 10 m` plant protection, `>= 4 m` nitrogen) and strict sec. 18 prohibition on aerial plant-protection spraying without a recorded exemption reference.
   - Class C heavy-lift hopper mass cap (`<= 40 kg`).
 - **Signed `ISOXML` (`TASKDATA.XML`) Prescriptions (`signIsoxmlPrescription` / `verifyIsoxmlPrescription`):** Detached Ed25519 signature + SHA-256 digest prevents dosage tampering between cloud export, USB transfer, and tractor terminal import.

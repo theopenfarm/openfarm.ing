@@ -62,7 +62,7 @@ test('forecasts preserve downside, zero savings, small gains and precise invento
 })
 
 test('no scouting and rounded fractions cannot earn eligibility', () => {
-  const base = { farmName: 'F', totalHectares: 100, scoutedHectares: 100, treatedHectares: 60, detectionsTotal: 0, detectionsTreated: 0, seasonNitrogenKgHa: 90 }
+  const base = { farmName: 'F', totalHectares: 100, scoutedHectares: 100, treatedHectares: 60, detectionsTotal: 0, detectionsTreated: 0, seasonNitrogenKgHa: 90, nitrogenRequirementKgHa: 160 }
   expect(computeSustainabilityLedger(base).gapEcoSchemeEligible).toBe(true)
   expect(computeSustainabilityLedger({ ...base, treatedHectares: 60.4 }).gapEcoSchemeEligible).toBe(false)
   const empty = computeSustainabilityLedger({ ...base, scoutedHectares: 0, treatedHectares: 0 })

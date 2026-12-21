@@ -39,6 +39,7 @@ describe('ISO 11783-10 TASKDATA.XML & GeoJSON signed prescription generator', ()
       productKind: 'nitrogen_fertiliser',
       productName: 'KAS 27%',
       seasonNitrogenAppliedKgHa: 40,
+      nitrogenRequirementKgHa: 180,
       zones: [
         { zoneId: 'z1', ratePerHa: 75, unit: 'kg_n_ha', waterwayDistanceM: 18, polygon: strip(12, 12.003), areaHa: computeGeodesicHectares(strip(12, 12.003)) },
         { zoneId: 'z2', ratePerHa: 0, unit: 'kg_n_ha', waterwayDistanceM: 2, polygon: strip(12.003, 12.004), areaHa: computeGeodesicHectares(strip(12.003, 12.004)) },
@@ -64,6 +65,7 @@ describe('ISO 11783-10 TASKDATA.XML & GeoJSON signed prescription generator', ()
       productKind: 'nitrogen_fertiliser',
       productName: 'KAS 27%',
       seasonNitrogenAppliedKgHa: 120,
+      nitrogenRequirementKgHa: 180,
       zones: [{ zoneId: 'z1', ratePerHa: 90, unit: 'kg_n_ha', waterwayDistanceM: 1 }],
     })
     expect(blocked.ok).toBe(false)
@@ -80,7 +82,7 @@ describe('Sustainability ledger, Agronomic ROI & weather window planner', () => 
       detectionsTotal: 98,
       detectionsTreated: 98,
       seasonNitrogenKgHa: 118,
-      nitrateVulnerableZone: true,
+      nitrogenRequirementKgHa: 160,
     })
     expect(ledger.unsprayedSharePercent).toBe(78)
     expect(ledger.herbicideSavedLitres).toBeGreaterThan(180)

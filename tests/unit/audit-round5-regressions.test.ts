@@ -281,6 +281,7 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
       productName: 'Urea',
       nitrogenFraction: 0.46,
       seasonNitrogenAppliedKgHa: 30,
+      nitrogenRequirementKgHa: 180,
       fieldBoundary: fieldPoly,
       fieldHectares: fieldHa,
       zones: [{

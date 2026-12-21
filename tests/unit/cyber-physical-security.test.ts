@@ -212,10 +212,28 @@ describe('Agronomy safety clamps, signed ISOXML/models, CAN diode & vision anti-
       productName: 'KAS 27%',
       deliveryMode: 'tractor_isobus',
       seasonNitrogenAppliedKgHa: 90,
+      nitrogenRequirementKgHa: 140,
       zones: [{ zoneId: 'z1', ratePerHa: 60, unit: 'kg_n_ha', waterwayDistanceM: 2, nitrateVulnerableZone: true }],
     })
     expect(bad.allowed).toBe(false)
     expect(bad.violations.length).toBeGreaterThanOrEqual(2)
+
+    // The season is held to the field's own determined requirement, not to the
+    // 170 kg organic limit: a normal 190 kg mineral programme is allowed.
+    const programme = (requirement: number | undefined) => validateAgronomicSafetyClamps({
+      farmId: 1,
+      fieldId: 3,
+      productKind: 'nitrogen_fertiliser',
+      productName: 'KAS 27%',
+      deliveryMode: 'tractor_isobus',
+      seasonNitrogenAppliedKgHa: 120,
+      nitrogenRequirementKgHa: requirement,
+      zones: [{ zoneId: 'z1', ratePerHa: 70, unit: 'kg_n_ha', waterwayDistanceM: 12 }],
+    })
+    expect(programme(200).allowed).toBe(true)
+    expect(programme(180).violations.join(' ')).toContain('determined nitrogen requirement (180 kg N/ha')
+    // No determined requirement, no nitrogen prescription.
+    expect(programme(undefined).violations.join(' ')).toContain('nitrogenRequirementKgHa')
 
     const aerialSprayBlocked = validateAgronomicSafetyClamps({
       farmId: 1,
@@ -239,6 +257,7 @@ describe('Agronomy safety clamps, signed ISOXML/models, CAN diode & vision anti-
         productName: 'KAS 27%',
         deliveryMode: 'tractor_isobus',
         seasonNitrogenAppliedKgHa: 40,
+        nitrogenRequirementKgHa: 180,
         zones: [{ zoneId: 'z1', ratePerHa: 65, unit: 'kg_n_ha', waterwayDistanceM: 12 }],
       },
     })

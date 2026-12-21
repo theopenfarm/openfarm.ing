@@ -479,7 +479,7 @@ Send JSON to `POST /api/compliance/prescription-evidence` with `farmId`, `fieldI
 
 | Intent | Required evidence |
 |---|---|
-| `approve` | A ready map on an active surveyed field, a completed survey mission, `productKind`, `zones`, `seasonNitrogenAppliedKgHa`, `seasonHistoryRef` and `setbackSurveyRef`. Include `nitrogenFraction` for nitrogen fertiliser. Store the returned revision. |
+| `approve` | A ready map on an active surveyed field, a completed survey mission, `productKind`, `zones`, `seasonNitrogenAppliedKgHa`, `seasonHistoryRef` and `setbackSurveyRef`; for nitrogen, also `nitrogenFraction` and `nitrogenRequirementKgHa`, the field's determined requirement for the season, which the season's total may not exceed. Include `nitrogenFraction` for nitrogen fertiliser. Store the returned revision. |
 | `confirm` | `revision`, matching `lockoutId`, `treatedHectares`, `rateLPerHa`, `bvlRegistrationNo`, `operatorCertificateId`, `beeClass`, `windSpeedMs`, `deltaTC` and `waterwayBufferM`. The recorded spray time is the application time. |
 | `confirmNitrogen` | `revision`, `appliedAt` in UTC with milliseconds, `treatedHectares`, `rateKgNHa` and `unit` set to `kg_n_ha`. |
 

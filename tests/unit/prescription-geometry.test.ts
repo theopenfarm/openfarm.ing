@@ -28,7 +28,7 @@ test('only complete distinct in-field polygons and supported units can be signed
     expect(result.taskDataXml).toMatch(/<PFD [^>]+>\s*<PLN A="1">/)
     expect(result.taskDataXml).toMatch(/<TZN A="1" B="z1">\s*<PLN A="2">/)
   }
-  const mass = generateSignedIsoxmlBundle({ ...base, productKind: 'nitrogen_fertiliser', nitrogenFraction: 0.25,
+  const mass = generateSignedIsoxmlBundle({ ...base, productKind: 'nitrogen_fertiliser', nitrogenFraction: 0.25, nitrogenRequirementKgHa: 180,
     seasonNitrogenAppliedKgHa: 30, zones: [{ ...zone, ratePerHa: 50, unit: 'kg_n_ha' }] })
   expect(mass.ok).toBe(true)
   if (mass.ok)
