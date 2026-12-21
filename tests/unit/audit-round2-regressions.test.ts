@@ -22,10 +22,11 @@ import { parseParcelBoundary } from '../../app/Support/geospatial/parcel-import'
 import { evaluateDairyTankPickup } from '../../app/Support/herding/dairy-tank'
 import { evaluatePoultryWelfare } from '../../app/Support/herding/poultry-welfare'
 import { evaluateSwineWelfare } from '../../app/Support/herding/swine-welfare'
-import { validateOutboundWebhookUrl } from '../../app/Support/integrations/webhooks'
+import { deleteHoldingWebhook, registerHoldingWebhook, validateOutboundWebhookUrl } from '../../app/Support/integrations/webhooks'
 import { approveHoldingBreakGlass, requestHoldingBreakGlass } from '../../app/Support/security/breakglass-dlp'
 import { lockHoldingCommitment, revealHoldingCommitment } from '../../app/Support/security/commit-reveal-lock'
 import { signEdgeEntitlement, verifyEdgeEntitlement } from '../../app/Support/security/edge-entitlements'
+import type { LoneWorkerSession } from '../../app/Support/security/lone-worker-safety'
 import { checkInLoneWorkerSession, closeLoneWorkerSession, startLoneWorkerSession } from '../../app/Support/security/lone-worker-safety'
 import { createInclusionProof, verifyInclusionProof } from '../../app/Support/security/merkle-audit'
 import { combineHoldingRecoveryShares, splitHoldingRecoveryKey } from '../../app/Support/security/shamir-key-transparency'
@@ -396,6 +397,46 @@ describe('Round 2 Audit Regressions: Jobs, CLI Backups, Migrations, Native Contr
     expect(closed.ok).toBe(true)
     if (closed.ok)
       expect(closed.session.status).toBe('closed')
+  })
+
+  it('keeps an overdue lone-worker alarm owed until it reaches the holding', async () => {
+    const farmId = 778
+    const started = startLoneWorkerSession({
+      farmId,
+      workerId: 'solo@farm.test',
+      taskType: 'forestry_chainsaw',
+      locationLabel: 'North Timber',
+      checkInIntervalMinutes: 20,
+      ropsAndPtoChecked: true,
+      nowMs: Date.now() - 40 * 60_000,
+    })
+    expect(started.ok).toBe(true)
+    if (!started.ok)
+      return
+    const session = () => (opsKvGet<LoneWorkerSession[]>('holding_lone_worker_sessions', String(farmId)) ?? []).find(s => s.id === started.session.id)!
+
+    // The holding's only webhook cannot be reached: the alarm stays owed.
+    const hook = registerHoldingWebhook({ farmId, label: 'Control room', url: 'https://control-room.invalid/hook', events: ['lone_worker.overdue'] })
+    expect(hook.ok).toBe(true)
+    const first = await runJobHandler(MonitorLoneWorkerCheckIns) as { newlyOverdueTotal: number, undelivered: number }
+    expect(first.newlyOverdueTotal).toBeGreaterThanOrEqual(1)
+    expect(first.undelivered).toBeGreaterThanOrEqual(1)
+    expect(session().escalationDeliveredAt).toBeNull()
+    expect(session().escalationAttempts).toBe(1)
+
+    // The next run retries it, though it is no longer newly overdue.
+    await runJobHandler(MonitorLoneWorkerCheckIns)
+    expect(session().escalationDeliveredAt).toBeNull()
+    expect(session().escalationAttempts).toBe(2)
+
+    // With no webhook left to call, the live stream is the alarm: delivered, and not sent again.
+    if (hook.ok)
+      expect(deleteHoldingWebhook(farmId, hook.subscription.id)).toBe(true)
+    await runJobHandler(MonitorLoneWorkerCheckIns)
+    expect(session().escalationDeliveredAt).toBeString()
+    expect(session().escalationAttempts).toBe(3)
+    await runJobHandler(MonitorLoneWorkerCheckIns)
+    expect(session().escalationAttempts).toBe(3)
   })
 
   it('verifies the newest pre-deploy snapshot and ignores the framework\'s own dumps beside it', () => {

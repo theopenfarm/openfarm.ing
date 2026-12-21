@@ -21,6 +21,13 @@ export interface LoneWorkerSession {
   nextDueAt: string
   status: 'active' | 'overdue_escalated' | 'closed'
   safetyChecklistVerified: boolean
+  /**
+   * When the overdue alarm reached the holding: null while it is still owed,
+   * so the watchdog retries it on its next run. Absent on sessions escalated
+   * before deliveries were tracked.
+   */
+  escalationDeliveredAt?: string | null
+  escalationAttempts?: number
 }
 
 export interface LaborSafetyAssessment {
@@ -200,10 +207,12 @@ export function evaluateLoneWorkerCheckIns(farmId: number, nowMs = Date.now()): 
   activeCount: number
   overdueSessions: LoneWorkerSession[]
   newlyOverdueSessions: LoneWorkerSession[]
+  /** Overdue sessions whose alarm has not reached the holding yet, newly overdue ones included. */
+  undeliveredEscalations: LoneWorkerSession[]
 } {
-  const { activeCount, overdueSessions, newlyOverdueSessions } = opsKvUpdate<
+  const { activeCount, overdueSessions, newlyOverdueSessions, undeliveredEscalations } = opsKvUpdate<
     LoneWorkerSession[],
-    { activeCount: number, overdueSessions: LoneWorkerSession[], newlyOverdueSessions: LoneWorkerSession[] }
+    { activeCount: number, overdueSessions: LoneWorkerSession[], newlyOverdueSessions: LoneWorkerSession[], undeliveredEscalations: LoneWorkerSession[] }
   >(
     NS_LONE,
     String(farmId),
@@ -215,6 +224,8 @@ export function evaluateLoneWorkerCheckIns(farmId: number, nowMs = Date.now()): 
         const dueMs = Date.parse(s.nextDueAt)
         if (s.status === 'active' && (!Number.isFinite(dueMs) || nowMs > dueMs)) {
           s.status = 'overdue_escalated'
+          s.escalationDeliveredAt = null
+          s.escalationAttempts = 0
           overdue.push({ ...s })
           newlyOverdue.push({ ...s })
         }
@@ -229,6 +240,7 @@ export function evaluateLoneWorkerCheckIns(farmId: number, nowMs = Date.now()): 
           activeCount: list.filter(s => s.status === 'active').length,
           overdueSessions: overdue,
           newlyOverdueSessions: newlyOverdue,
+          undeliveredEscalations: overdue.filter(s => s.escalationDeliveredAt === null),
         },
       }
     },
@@ -243,7 +255,25 @@ export function evaluateLoneWorkerCheckIns(farmId: number, nowMs = Date.now()): 
       metadata: { sessionId: s.id, taskType: s.taskType, dueAt: s.nextDueAt },
     })
   }
-  return { activeCount, overdueSessions, newlyOverdueSessions }
+  return { activeCount, overdueSessions, newlyOverdueSessions, undeliveredEscalations }
+}
+
+/**
+ * Record one attempt to deliver a session's overdue alarm. Until one attempt
+ * succeeds the session stays undelivered and the watchdog tries again. A
+ * session that was closed meanwhile is left as it is.
+ */
+export function recordLoneWorkerEscalation(farmId: number, sessionId: string, delivered: boolean, nowMs = Date.now()): void {
+  opsKvUpdate<LoneWorkerSession[], void>(NS_LONE, String(farmId), (current) => {
+    const list = (current ?? []).map(s => ({ ...s }))
+    const session = list.find(s => s.id === sessionId)
+    if (session && session.status === 'overdue_escalated' && session.escalationDeliveredAt === null) {
+      session.escalationAttempts = (session.escalationAttempts ?? 0) + 1
+      if (delivered)
+        session.escalationDeliveredAt = new Date(nowMs).toISOString()
+    }
+    return { value: list, ttlSeconds: null, result: undefined }
+  }, nowMs)
 }
 
 export function evaluateAgriculturalLaborSafety(input: {
