@@ -1,3 +1,4 @@
+import { civilHour, herdWeather } from '../../app/Support/herding/weather'
 import { describe, expect, it } from 'bun:test'
 import {
   combineSplDb,
@@ -516,17 +517,41 @@ describe('species, vulnerability flags and preflight welfare gates', () => {
   })
 
   it('blocks unhabituated horses, severe heat stress, icy ground, low light and high wind', () => {
+    const mild = { temperatureC: 16, humidityPercent: 55, windSpeedMs: 3, ground: 'dry' as const }
     const horseEnv = envelopeFor('standard', { species: 'horses' })
-    expect(assessPreflightWelfare(horseEnv, { species: 'horses', droneHabituated: false }).ok).toBe(false)
-    expect(assessPreflightWelfare(horseEnv, { species: 'horses', droneHabituated: true }).ok).toBe(true)
+    expect(assessPreflightWelfare(horseEnv, { species: 'horses', droneHabituated: false, weather: mild }).ok).toBe(false)
+    expect(assessPreflightWelfare(horseEnv, { species: 'horses', droneHabituated: true, weather: mild }).ok).toBe(true)
 
     const standard = envelopeFor('standard')
     expect(temperatureHumidityIndex(30, 70)).toBeGreaterThan(78)
-    expect(assessPreflightWelfare(standard, { weather: { temperatureC: 30, humidityPercent: 70 } }).ok).toBe(false)
-    expect(assessPreflightWelfare(standard, { weather: { windGustMs: 12 } }).ok).toBe(false)
-    expect(assessPreflightWelfare(standard, { weather: { ground: 'icy' } }).ok).toBe(false)
-    expect(assessPreflightWelfare(standard, { weather: { lowLight: true } }).ok).toBe(false)
-    expect(assessPreflightWelfare(standard, { weather: { temperatureC: 16, humidityPercent: 55, windSpeedMs: 3, ground: 'dry' } }).ok).toBe(true)
+    const reasons = (weather: Record<string, unknown>) => assessPreflightWelfare(standard, { weather: { ...mild, ...weather } }).blockReasons.join(' ')
+    expect(reasons({ temperatureC: 30, humidityPercent: 70 })).toContain('Heat stress')
+    expect(reasons({ windGustMs: 12 })).toContain('quiet-flight ceiling')
+    expect(reasons({ ground: 'icy' })).toContain('Icy ground')
+    expect(reasons({ lowLight: true })).toContain('Low light')
+    expect(assessPreflightWelfare(standard, { weather: mild }).ok).toBe(true)
+  })
+
+  it('never assumes the weather: a drive with no heat or wind reading does not fly', () => {
+    const standard = envelopeFor('standard')
+    const missing = 'Current temperature, humidity and wind are needed'
+    expect(assessPreflightWelfare(standard, {}).blockReasons.join(' ')).toContain(missing)
+    expect(assessPreflightWelfare(standard, { weather: { windSpeedMs: 3 } }).blockReasons.join(' ')).toContain(missing)
+    expect(assessPreflightWelfare(standard, { weather: { temperatureC: 16, humidityPercent: 55 } }).blockReasons.join(' ')).toContain(missing)
+    // A malformed hour cannot slip past quiet hours either.
+    const mild = { temperatureC: 16, humidityPercent: 55, windSpeedMs: 3 }
+    expect(assessPreflightWelfare(standard, { weather: { ...mild, localHour: Number.NaN } }).ok).toBe(false)
+    expect(assessPreflightWelfare(standard, { weather: { ...mild, localHour: 24 } }).ok).toBe(false)
+    expect(assessPreflightWelfare(standard, { weather: { ...mild, localHour: 23 } }).warnings.join(' ')).toContain('Nachtruhe')
+  })
+
+  it('judges a drive by the holding\'s own clock, not the hour a client sends', async () => {
+    // 21:30 UTC in June is 23:30 in Berlin: quiet hours.
+    const lateJune = new Date('2026-06-15T21:30:00Z')
+    expect(civilHour(lateJune)).toBe(23)
+    const weather = await herdWeather(null, { temperatureC: 16, humidityPercent: 55, windSpeedMs: 3, localHour: 12 }, lateJune)
+    expect(weather.localHour).toBe(23)
+    expect(weather.temperatureC).toBe(16)
   })
 
   it('catches chronic on-off harassment via leaky-bucket debt and new welfare breaches', () => {

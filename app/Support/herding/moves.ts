@@ -31,6 +31,7 @@ import { projectHolding } from '../geospatial/parcel-import'
 import { isHoldingFeatureEnabled } from '../security/feature-killswitch'
 import { checkFieldEntryClearance } from '../agronomy/phi-rei-lockout'
 import { assessPreflightWelfare, envelopeFor } from './envelope'
+import { civilHour, herdWeather } from './weather'
 import { ringCentroid, vec } from './geometry'
 import { corridorClearanceM, planChainedCorridor, planCorridor, shortestGatePath } from './planner'
 import { expiryFrom, hasExpired, transition } from './state'
@@ -685,7 +686,8 @@ async function reserveMove(request: PlanRequest, now: Date): Promise<MoveResult>
     }
   }
 
-  const context = envelopeContextForHerd(herd, request.weather)
+  const weather = await herdWeather(fromFieldId, request.weather, now)
+  const context = envelopeContextForHerd(herd, weather)
   const envelope = envelopeFor(herd.pressure_profile, context)
   const preflight = assessPreflightWelfare(envelope, context)
   if (!preflight.ok)
@@ -791,7 +793,7 @@ function isUniqueViolation(err: unknown): boolean {
       max_drone_speed_ms: envelope.maxApproachSpeedMs,
       max_ease_offs: envelope.maxEaseOffs,
       envelope_snapshot: JSON.stringify(envelope),
-      weather_snapshot: JSON.stringify(request.weather ?? {}),
+      weather_snapshot: JSON.stringify(weather),
       head_before: head,
       fleet_mode: request.fleetMode === 'brace' ? 'brace' : 'single',
       summary,
@@ -855,7 +857,8 @@ export async function authoriseMove(
     }
   }
 
-  const context = envelopeContextForHerd(herd, weather)
+  const judgedWeather = await herdWeather(herd?.field_id, weather, now)
+  const context = envelopeContextForHerd(herd, judgedWeather)
   const envelope = envelopeFor(herd?.pressure_profile, context)
   const preflight = assessPreflightWelfare(envelope, context)
   if (!preflight.ok)
@@ -878,7 +881,7 @@ export async function authoriseMove(
       max_drone_speed_ms: envelope.maxApproachSpeedMs,
       max_ease_offs: envelope.maxEaseOffs,
       envelope_snapshot: JSON.stringify(envelope),
-      weather_snapshot: JSON.stringify({ ...(weather ?? {}), thi: preflight.thi }),
+      weather_snapshot: JSON.stringify({ ...judgedWeather, thi: preflight.thi }),
       head_before: Number(herd?.head_count ?? move.head_before ?? 0),
     })
     .where('id', '=', Number(move.id))
@@ -940,7 +943,7 @@ export async function startMove(
     if (Number(move.head_before) !== Number(herd.head_count))
       throw new MoveConflict('Head count changed after authorisation.')
     const weather = typeof move.weather_snapshot === 'string' ? JSON.parse(move.weather_snapshot) : move.weather_snapshot
-    const launchWeather = { ...weather, ...Object.fromEntries(Object.entries(observations ?? {}).filter(([, value]) => value !== undefined)) }
+    const launchWeather = { ...weather, ...Object.fromEntries(Object.entries(observations ?? {}).filter(([, value]) => value !== undefined)), localHour: civilHour(now) }
     const context = envelopeContextForHerd(herd, launchWeather)
     const envelope = envelopeFor(herd.pressure_profile, context)
     const welfare = assessPreflightWelfare(envelope, context)

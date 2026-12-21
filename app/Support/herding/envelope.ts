@@ -384,11 +384,19 @@ export function assessPreflightWelfare(
     warnings.push('Lame animals are flagged in this mob; pace and drive duration are tightened.')
 
   let thi: number | undefined
+  // Heat and wind are checked against readings, never assumed: a drive with
+  // no temperature, humidity or wind reading does not fly.
+  if (!weather || weather.temperatureC == null || weather.humidityPercent == null || weather.windSpeedMs == null) {
+    blockReasons.push(
+      'Current temperature, humidity and wind are needed before a drive: enter them, or place the block on the map so the forecast can be read.',
+    )
+  }
   if (weather) {
     const nonFiniteWeather = (weather.temperatureC != null && !Number.isFinite(weather.temperatureC))
       || (weather.humidityPercent != null && !Number.isFinite(weather.humidityPercent))
       || (weather.windSpeedMs != null && !Number.isFinite(weather.windSpeedMs))
       || (weather.windGustMs != null && !Number.isFinite(weather.windGustMs))
+      || (weather.localHour != null && !(Number.isInteger(weather.localHour) && weather.localHour >= 0 && weather.localHour < 24))
     if (nonFiniteWeather) {
       blockReasons.push('Non-finite weather telemetry received: automated livestock herding blocked fail-closed.')
     }

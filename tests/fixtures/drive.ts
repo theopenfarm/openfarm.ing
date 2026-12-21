@@ -15,7 +15,9 @@ INSERT INTO herds(id,farm_id,field_id,name,slug,head_count) VALUES (1,1,1,'herd'
 INSERT INTO farm_capabilities(farm_id,feature_slug,status) VALUES(1,'automated-herding','active');
 INSERT INTO herd_moves(id,farm_id,herd_id,from_field_id,to_field_id,status,head_before,authorised_at,expires_at) VALUES (1,1,1,1,2,'authorised',20,'${new Date().toISOString()}','${new Date(Date.now()+5400000).toISOString()}')`)
 const surveyRevision = sha256Hex(canonicalJson(s.query('SELECT id, gates, hectares, boundary, null as world, exclusions FROM fields ORDER BY id').all()))
-s.query("update herd_moves set corridor=?,min_standoff_m=100,max_mob_speed_ms=0.1,max_drive_minutes=2,max_received_spl_db=30").run(JSON.stringify({surveyRevision,fieldPath:[1,2],hops:1,assumed:false,points:[[0,0],[1,1]]}))
+// A mild morning, as measured on site when the move was authorised.
+const mild = { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3, ground: 'dry' as const }
+s.query("update herd_moves set corridor=?,weather_snapshot=?,min_standoff_m=100,max_mob_speed_ms=0.1,max_drive_minutes=2,max_received_spl_db=30").run(JSON.stringify({surveyRevision,fieldPath:[1,2],hops:1,assumed:false,points:[[0,0],[1,1]]}),JSON.stringify(mild))
 
 const herd = () => s.query('select status,field_id,head_count,calm_moves_completed from herds where id=1').get() as any
 const move = () => s.query('select * from herd_moves where id=1').get() as any
@@ -64,11 +66,15 @@ await refuse(/lockout/)
 assert.equal((await abortMove(1,1,'cancel')).ok,true)
 s.exec("insert into fields(id,farm_id,name,slug,crop,hectares) values(3,1,'C','C','grass',1),(4,1,'D','D','grass',1);insert into herds(id,farm_id,field_id,name,slug,head_count) values(2,1,4,'other','other',20)")
 s.exec("update fields set boundary=case when id=3 then '[[0.5,0],[1,0],[1,1],[0.5,1]]' else '[[0,0],[0.5,0],[0.5,1],[0,1]]' end")
-const request = { farmId:1,toFieldId:3,herdId:1,gate:{x:0.5,y:0.5} }
+// No weather reading and no mapped block to read a forecast for: the drive does not fly.
+const unmeasured = await planMove({ farmId:1,toFieldId:3,herdId:1,gate:{x:0.5,y:0.5} })
+assert.equal(unmeasured.ok,false)
+assert.match(unmeasured.error!,/temperature, humidity and wind/)
+const request = { farmId:1,toFieldId:3,herdId:1,gate:{x:0.5,y:0.5},weather:mild }
 const race = await Promise.all([planMove(request),planMove({...request,herdId:2})])
 assert.equal(race.filter(r=>r.ok).length,1,JSON.stringify(race.map(r=>r.error)))
 const id = Number(race.find(r=>r.ok)!.move!.id)
-const auth = await authoriseMove(1,id,1)
+const auth = await authoriseMove(1,id,1,new Date(),mild)
 assert.ok(auth.ok,auth.error ?? 'authorise refused')
 const oldGates = s.query<{ gates: string | null }, []>('select gates from fields where id=3').get()?.gates ?? null
 s.exec(`UPDATE fields SET gates='[{"toFieldId":1,"x":0.5,"y":0.8}]' WHERE id=3`)

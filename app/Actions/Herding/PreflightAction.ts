@@ -6,6 +6,7 @@ import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { assessPreflightWelfare, envelopeFor } from '../../Support/herding/envelope'
 import { envelopeContextForHerd, parseWeatherFromRequest } from '../../Support/herding/moves'
+import { herdWeather } from '../../Support/herding/weather'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
 
@@ -45,7 +46,7 @@ export default new Action({
     if (!herd?.id)
       return Response.json({ success: false, message: 'No such mob on this holding.' }, { status: 404, headers: PRIVATE_JSON })
 
-    const weather = parseWeatherFromRequest(key => request.get(key))
+    const weather = await herdWeather(herd.field_id, parseWeatherFromRequest(key => request.get(key)))
 
     const context = envelopeContextForHerd(herd, weather)
     const envelope = envelopeFor(herd.pressure_profile, context)
