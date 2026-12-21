@@ -141,6 +141,19 @@ describe('Wave 10: Persistent API Key Quotas, DueV §6 Slurry, Dairy Tank, Rotat
     })
     expect(bonusMilk.clearedForDairyTanker).toBe(true)
     expect(bonusMilk.qualityGrade).toBe('grade_s_bonus')
+
+    // Reg. 853/2004: at most 8 C when collected daily, 6 C otherwise, and no limit for milk processed within 2 h.
+    const tank = (tankTempC: number, minutesSinceMilkingEnd: number, extra: { dailyCollection?: boolean, processedWithinTwoHours?: boolean } = {}) => evaluateDairyTankPickup({
+      farmId: 1002, herdId: 5, volumeLiters: 4200, tankTempC, minutesSinceMilkingEnd, somaticCellCountPerMl: 110_000, totalBacterialCountPerMl: 15_000, tankId: 'T1',
+      sampledAtIso: '2026-07-12T05:59:00Z', freezingPointC: -0.522, checkedAtIso: '2026-07-12T06:00:00Z', ...extra,
+    }).clearedForDairyTanker
+    expect(tank(7, 30, { dailyCollection: true })).toBe(true)
+    expect(tank(7, 300, { dailyCollection: true })).toBe(true)
+    expect(tank(8.5, 300, { dailyCollection: true })).toBe(false)
+    expect(tank(7, 30, { dailyCollection: false })).toBe(false)
+    expect(tank(7, 30)).toBe(false)
+    expect(tank(30, 60, { dailyCollection: true, processedWithinTwoHours: true })).toBe(true)
+    expect(tank(30, 150, { dailyCollection: true, processedWithinTwoHours: true })).toBe(false)
   })
 
   it('audits crop rotation break intervals, grain drying EMC safety, and silage clamp stability', () => {

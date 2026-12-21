@@ -4,8 +4,10 @@ import { checkVeterinaryDispatchClearance } from './veterinary-withdrawal'
  * Cold-Chain Dairy Bulk-Tank Quality & Tanker Pickup Gate (EU Reg. 853/2004).
  *
  * Evaluates somatic cell count (SCC), total bacterial count (TBC), freezing point
- * (water adulteration check), bulk-tank cooling curve (<= 6 C within 2h), and
- * couples directly to active TAMG veterinary milk withdrawal locks.
+ * (water adulteration check), the storage temperature of Reg. 853/2004 Annex III
+ * Section IX Chapter I Part II.B (cooled immediately after milking to at most
+ * 8 C when collected daily, 6 C when not; no limit for milk processed within
+ * 2 h of milking), and active TAMG veterinary milk withdrawal locks.
  */
 
 export interface DairyBulkTankInput {
@@ -20,6 +22,10 @@ export interface DairyBulkTankInput {
   freezingPointC?: number // pure raw milk <= -0.515 C (higher signals wash water); optional advisory when omitted
   checkedAtIso?: string
   sampledAtIso: string
+  /** Milk is collected every day (8 C limit) rather than every other day or less often (6 C). Unknown is held to 6 C. */
+  dailyCollection?: boolean
+  /** The milk goes to processing within 2 h of milking, which Reg. 853/2004 exempts from the cooling requirement. */
+  processedWithinTwoHours?: boolean
 }
 
 export interface DairyPickupVerdict {
@@ -81,11 +87,15 @@ export function evaluateDairyTankPickup(input: DairyBulkTankInput): DairyPickupV
   else if (fp! > -0.515)
     blocks.push(`Freezing point ${fp} C (> -0.515 C) indicates possible CIP wash-water dilution in bulk tank.`)
 
-  if (input.tankTempC > 8.0)
-    blocks.push(`Cold-chain breach: tank temp ${input.tankTempC} C exceeds EU Reg. 853/2004 8.0 C maximum collection temperature.`)
-  else if (input.minutesSinceMilkingEnd >= 120 && input.tankTempC > 6.0)
-    blocks.push(`Cold-chain breach: tank temp ${input.tankTempC} C exceeds 6.0 C limit ${input.minutesSinceMilkingEnd} min after milking.`)
-  else if (input.tankTempC > 4.5 && input.minutesSinceMilkingEnd >= 120)
+  const storageLimitC = input.dailyCollection === true ? 8.0 : 6.0
+  const exemptForProcessing = input.processedWithinTwoHours === true && input.minutesSinceMilkingEnd < 120
+  if (input.dailyCollection === undefined)
+    advisories.push('Collection frequency not given: held to the 6.0 C limit for milk not collected daily; milk collected every day may be up to 8.0 C.')
+  if (exemptForProcessing)
+    advisories.push(`No storage temperature applies: the milk is processed within 2 h of milking (Reg. 853/2004 Annex III Section IX Chapter I Part II.B point 3).`)
+  else if (input.tankTempC > storageLimitC)
+    blocks.push(`Cold-chain breach: tank temp ${input.tankTempC} C exceeds the ${storageLimitC.toFixed(1)} C Reg. 853/2004 limit for milk collected ${input.dailyCollection === true ? 'daily' : 'less often than daily'}.`)
+  else if (input.tankTempC > 4.5)
     advisories.push(`Tank temp ${input.tankTempC} C is legal but above optimal 4.0 C dairy storage target.`)
 
   let qualityGrade: DairyPickupVerdict['qualityGrade'] = 'grade_1_standard'

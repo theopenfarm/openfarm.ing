@@ -155,6 +155,8 @@ export const DairyTankPickupAction = new Action({
       somaticCellCountPerMl: body.somaticCellCountPerMl,
       totalBacterialCountPerMl: body.totalBacterialCountPerMl,
       freezingPointC: body.freezingPointC,
+      dailyCollection: typeof body.dailyCollection === 'boolean' ? body.dailyCollection : undefined,
+      processedWithinTwoHours: body.processedWithinTwoHours === true,
       // Always pin server UTC timestamp so callers cannot spoof past/future dates to bypass active TAMG milk withdrawal locks.
       checkedAtIso: new Date().toISOString(),
     })
