@@ -3,10 +3,14 @@
  *
  * Cold-boots the production bundles the way a deploy does and smoke-tests
  * them, so a dependency bump that stops the site from starting fails CI
- * instead of taking it down. Against a throwaway SQLite file it runs migrate
- * and catalog:sync, starts the API process (api.js) and the site (serve.js,
- * which proxies /api to it) with production posture, waits up to 30 s for
- * both to listen, then runs smoke.ts against the site.
+ * instead of taking it down. It runs the release steps of `main`'s preStart
+ * in config/cloud.ts that need no live server: the production posture check,
+ * site:discovery, herding:precompute into a runs directory the servers are
+ * then pointed at, and, against a throwaway SQLite file, migrate, queue:table
+ * and catalog:sync. Then it starts the API process (api.js) and the site
+ * (serve.js, which proxies /api to it) with the production environment, waits
+ * up to 30 s for both to listen, and runs smoke.ts against the site, plus the
+ * herding playground, which reads the stored runs.
  *
  * The posture check needs signing keys and an APP_KEY; throwaway ones are
  * generated here and never leave this process. Each server runs in its own
@@ -68,14 +72,18 @@ const env: Record<string, string> = {
   DB_DATABASE_PATH: join(directory, 'stacks.sqlite'),
   APP_DEBUG: 'false',
   DEBUG: 'false',
-  QUEUE_DRIVER: 'sync',
+  APP_NAME: 'Open Farming',
+  QUEUE_DRIVER: 'database',
+  OPENFARM_HERDING_RUNS_DIR: join(directory, 'herding-runs'),
   OPENFARM_FIRMWARE_TRUSTED_PUBKEY_PEM: firmware.publicKey,
   OPENFARM_AUDIT_SIGNING_PRIVATE_KEY_PEM: pem('ed25519').privateKey,
   OPENFARM_ENTITLEMENT_PRIVATE_KEY_PEM: pem('ed25519').privateKey,
 }
 
-function run(label: string, args: string[]): void {
-  const result = Bun.spawnSync([process.execPath, '--no-env-file', ...args], { env, stdout: 'pipe', stderr: 'pipe', timeout: 120_000 })
+const BUDDY = 'node_modules/@stacksjs/buddy/dist/cli.js'
+
+function run(label: string, args: string[], timeout = 120_000): void {
+  const result = Bun.spawnSync([process.execPath, '--no-env-file', ...args], { env, stdout: 'pipe', stderr: 'pipe', timeout })
   if (result.exitCode !== 0) {
     console.error(`${label} failed (exit ${result.exitCode}):\n${(result.stdout.toString() + result.stderr.toString()).slice(-3000)}`)
     process.exit(1)
@@ -114,8 +122,13 @@ async function listening(name: string, server: ReturnType<typeof Bun.spawn>, lis
   throw new Error(`${name} did not listen within ${LISTEN_DEADLINE_MS / 1000} s`)
 }
 try {
-  run('migrate', ['node_modules/@stacksjs/buddy/dist/cli.js', 'migrate'])
-  run('catalog:sync', ['node_modules/@stacksjs/buddy/dist/cli.js', 'catalog:sync'])
+  // In the order config/cloud.ts runs them for `main`.
+  run('production posture', ['cloud/check-production-posture.ts'])
+  run('site:discovery', [BUDDY, 'site:discovery'])
+  run('herding:precompute', [BUDDY, 'herding:precompute', '--dir', env.OPENFARM_HERDING_RUNS_DIR!], 600_000)
+  run('migrate', [BUDDY, 'migrate'])
+  run('queue:table', [BUDDY, 'queue:table'])
+  run('catalog:sync', [BUDDY, 'catalog:sync'])
 
   const started = Date.now()
   const api = start('api', apiPort)
@@ -124,6 +137,12 @@ try {
   console.log(`ok   both processes listening after ${((Date.now() - started) / 1000).toFixed(1)} s`)
 
   const results = await smoke(`http://127.0.0.1:${port}`)
+  // The playground serves its built-in scenarios from the runs precomputed
+  // above; a run that fails to load is computed in the request instead.
+  const playground = await fetch(`http://127.0.0.1:${port}/playground/herding`, { headers: { Accept: 'text/html' }, signal: AbortSignal.timeout(20_000) })
+    .then(async response => response.ok && (await response.text()).includes('</html>') ? null : `answered ${response.status}`)
+    .catch((error: unknown) => error instanceof Error ? error.message : String(error))
+  results.push({ path: '/playground/herding', ok: playground === null, detail: playground ?? 'ok' })
   for (const result of results)
     console.log(`${result.ok ? 'ok  ' : 'FAIL'} ${result.path}: ${result.detail}`)
   exitCode = results.every(result => result.ok) ? 0 : 1
