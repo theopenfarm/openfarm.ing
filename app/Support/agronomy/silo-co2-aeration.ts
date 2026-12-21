@@ -3,6 +3,8 @@
  * Dew-Point + EMC Rewetting Safe Cooling Aeration Fan Controller.
  */
 
+import { dewPointC } from './psychrometrics'
+
 export interface SiloCo2AerationInput {
   siloId: string
   headspaceCo2Ppm: number
@@ -24,12 +26,7 @@ export interface SiloCo2AerationResult {
 }
 
 function calcDewPointC(tempC: number, rhPct: number): number {
-  const safeTemp = Math.max(-60, Math.min(80, tempC))
-  const rh = Math.max(5, Math.min(100, rhPct))
-  const a = 17.625
-  const b = 243.04
-  const gamma = Math.log(rh / 100) + (a * safeTemp) / (b + safeTemp)
-  return Number(((b * gamma) / (a - gamma)).toFixed(2))
+  return Number(dewPointC(Math.max(-60, Math.min(80, tempC)), Math.max(5, rhPct)).toFixed(2))
 }
 
 /**

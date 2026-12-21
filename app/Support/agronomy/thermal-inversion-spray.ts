@@ -6,6 +6,8 @@
  * suspend and drift kilometers off-target, plus wet-bulb Delta-T (2-8 C ideal).
  */
 
+import { wetBulbC } from './psychrometrics'
+
 export interface ThermalInversionSprayInput {
   parcelName: string
   tempAt2mC: number
@@ -24,16 +26,6 @@ export interface ThermalInversionSprayResult {
   riskLevel: 'safe' | 'caution' | 'lockout'
   reasons: string[]
   recommendations: string[]
-}
-
-function estimateWetBulbC(tempC: number, rhPct: number): number {
-  const rh = Math.max(5, Math.min(100, rhPct))
-  // Stull (2011) empirical wet-bulb approximation
-  return tempC * Math.atan(0.151977 * Math.sqrt(rh + 8.313659))
-    + Math.atan(tempC + rh)
-    - Math.atan(rh - 1.676331)
-    + 0.00391838 * (rh ** 1.5) * Math.atan(0.023101 * rh)
-    - 4.686035
 }
 
 export function evaluateThermalInversionSpray(input: ThermalInversionSprayInput): ThermalInversionSprayResult {
@@ -59,8 +51,8 @@ export function evaluateThermalInversionSpray(input: ThermalInversionSprayInput)
   // Dead-calm isothermal air (< 0.8 m/s with gradient >= 0.0 C) suspends fine droplets like an inversion
   const deadCalmIsothermal = input.windSpeedMs < 0.8 && verticalGradientC >= 0.0
   const inversionDetected = verticalGradientC > 0.3 || (verticalGradientC > 0.0 && input.windSpeedMs < 1.2) || deadCalmIsothermal
-  const wetBulbC = estimateWetBulbC(input.tempAt2mC, input.relativeHumidityPct)
-  const deltaTC = Number(Math.max(0, input.tempAt2mC - wetBulbC).toFixed(2))
+  const wetBulb = wetBulbC(input.tempAt2mC, input.relativeHumidityPct)
+  const deltaTC = Number(Math.max(0, input.tempAt2mC - wetBulb).toFixed(2))
 
   const reasons: string[] = []
   const recommendations: string[] = []

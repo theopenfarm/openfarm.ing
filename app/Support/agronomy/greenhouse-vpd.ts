@@ -3,6 +3,8 @@
  * Dew-Point Botrytis Condensation & CO2 Enrichment Guard.
  */
 
+import { dewPointC, saturationVapourPressureKpa } from './psychrometrics'
+
 export interface GreenhouseClimateInput {
   houseName: string
   crop: 'tomato' | 'cucumber' | 'strawberry' | 'lettuce' | 'herbs'
@@ -22,10 +24,6 @@ export interface GreenhouseClimateVerdict {
   botrytisRisk: 'low' | 'high_heat_and_vent'
   co2DosingAction: 'dose_to_target' | 'pause_vents_open' | 'hold_at_target'
   actions: string[]
-}
-
-function saturationVaporPressureKpa(tempC: number): number {
-  return 0.6108 * Math.exp((17.27 * tempC) / (tempC + 237.3))
 }
 
 export function evaluateGreenhouseClimate(input: GreenhouseClimateInput): GreenhouseClimateVerdict {
@@ -59,16 +57,13 @@ export function evaluateGreenhouseClimate(input: GreenhouseClimateInput): Greenh
   const tLeaf = Number.isFinite(rawLeaf) ? Math.max(-40, Math.min(70, rawLeaf)) : tAir - 0.8
   const rh = Math.max(5, Math.min(100, rawRh))
 
-  const svpAir = saturationVaporPressureKpa(tAir)
+  const svpAir = saturationVapourPressureKpa(tAir)
   const avpAir = svpAir * (rh / 100)
-  const svpLeaf = saturationVaporPressureKpa(tLeaf)
+  const svpLeaf = saturationVapourPressureKpa(tLeaf)
   const vpdKpa = Number(Math.max(0, svpLeaf - avpAir).toFixed(2))
 
-  // Magnus dew-point formula
-  const gamma = Math.log(rh / 100) + (17.27 * tAir) / (237.3 + tAir)
-  const denom = Math.abs(17.27 - gamma) < 1e-6 ? 1e-6 : 17.27 - gamma
-  const dewPointC = Number(((237.3 * gamma) / denom).toFixed(1))
-  const condensationMarginC = Number((tLeaf - dewPointC).toFixed(1))
+  const dewPoint = Number(dewPointC(tAir, rh).toFixed(1))
+  const condensationMarginC = Number((tLeaf - dewPoint).toFixed(1))
 
   let vpdBand: GreenhouseClimateVerdict['vpdBand'] = 'optimal_transpiration'
   if (vpdKpa < 0.45)
@@ -101,7 +96,7 @@ export function evaluateGreenhouseClimate(input: GreenhouseClimateInput): Greenh
   return {
     houseName: safeHouseName,
     vpdKpa,
-    dewPointC,
+    dewPointC: dewPoint,
     condensationMarginC,
     vpdBand,
     botrytisRisk,

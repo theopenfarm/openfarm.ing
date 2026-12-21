@@ -2,6 +2,7 @@ import type { PyrethroidAzoleMixNote } from './bee-protection-b1b4'
 import { evaluateBeeProtectionB1B4 } from './bee-protection-b1b4'
 import { toSafeCsv } from '../interoperability'
 import { canonicalJson, sha256Hex } from '../security/privacy'
+import { wetBulbC } from './psychrometrics'
 
 /**
  * European & German Precision Spraying Compliance Engines:
@@ -37,11 +38,7 @@ export function evaluateDeltaTSprayWindow(airTempC: number, relativeHumidityPerc
   }
   const rh = Math.max(5, Math.min(100, relativeHumidityPercent))
   const t = airTempC
-  const wetBulb = t * Math.atan(0.151977 * Math.sqrt(rh + 8.313659))
-    + Math.atan(t + rh)
-    - Math.atan(rh - 1.676331)
-    + 0.00391838 * (rh ** 1.5) * Math.atan(0.023101 * rh)
-    - 4.686035
+  const wetBulb = wetBulbC(t, rh)
 
   const wetBulbTempC = Math.round(wetBulb * 10) / 10
   const deltaTC = Math.round(Math.max(0, t - wetBulb) * 10) / 10

@@ -1,4 +1,5 @@
 import { toSafeCsv } from '../interoperability'
+import { wetBulbC } from './psychrometrics'
 
 /**
  * Farm Sustainability, Herbicide/Nitrogen Savings, Düngeverordnung / GAP
@@ -226,12 +227,7 @@ export function evaluateWeatherWindow(input: WeatherWindowInput): WeatherWindowV
   const rh = input.humidityPercent
   // Stull (2011) wet-bulb temperature for Delta-T spray window check (ideal 2..8 C; < 2 C risks inversion/runoff).
   const t = input.temperatureC
-  const wetBulbC = t * Math.atan(0.151977 * Math.sqrt(rh + 8.313659))
-    + Math.atan(t + rh)
-    - Math.atan(rh - 1.676331)
-    + 0.00391838 * (rh ** 1.5) * Math.atan(0.023101 * rh)
-    - 4.686035
-  const deltaTC = Number((t - wetBulbC).toFixed(2))
+  const deltaTC = Number((t - wetBulbC(t, rh)).toFixed(2))
 
   // NRC (1971) standard dairy/livestock THI scale (thresholds: >= 72 mild stress, >= 79 moderate, >= 89 emergency)
   const thi = Math.round((0.8 * input.temperatureC + (rh / 100) * (input.temperatureC - 14.4) + 46.4) * 10) / 10

@@ -5,6 +5,8 @@
  * CO2 blackheart darkening, dew-point condensation rot, and premature sprouting.
  */
 
+import { dewPointC } from './psychrometrics'
+
 export type TuberStorageStage = 'curing' | 'cooling_ramp' | 'holding' | 'reconditioning'
 export type TuberEndUse = 'table_potato' | 'processing_chips' | 'seed_potato' | 'onion_carrot'
 
@@ -31,11 +33,7 @@ export interface ColdStorageTuberEvaluation {
 }
 
 function calcDewPointC(tempC: number, rhPct: number): number {
-  const rh = Math.max(10, Math.min(100, rhPct))
-  const a = 17.27
-  const b = 237.7
-  const gamma = (a * tempC) / (b + tempC) + Math.log(rh / 100)
-  return Number(((b * gamma) / (a - gamma)).toFixed(2))
+  return Number(dewPointC(tempC, Math.max(10, rhPct)).toFixed(2))
 }
 
 const TEMP_BANDS: Record<TuberEndUse, [number, number]> = {
