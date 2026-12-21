@@ -45,43 +45,46 @@ export default new Job({
       }
     }
 
+    // The dock forecast runs on the weakest UPS reading the sensors report. With
+    // no UPS sensor reporting there is nothing to forecast, so none is made.
+    // Capacity and load are the reference dock's specification; no solar
+    // forecast is fetched, so none is counted on (the worst case).
     let liveSocPercent: number | null = null
-    let dockLabel = 'Reference Off-Grid Dock Baseline (no UPS sensor)'
-    try {
-      const upsRows = await SecuritySensor.where('kind', 'ups_power').orderBy('battery_percent', 'asc').limit(20).get() as any[]
-      const readings = upsRows
-        .map(row => Number(row.battery_percent))
-        .filter(pct => Number.isFinite(pct) && pct >= 0 && pct <= 100)
-      if (readings.length > 0) {
-        liveSocPercent = Math.min(...readings)
-        dockLabel = `Live UPS/Dock Fleet Worst-Case (${readings.length} node(s))`
-      }
+    let upsNodes = 0
+    const upsRows = await SecuritySensor.where('kind', 'ups_power').orderBy('battery_percent', 'asc').limit(20).get() as any[]
+    const readings = upsRows
+      .map(row => row.battery_percent === null || row.battery_percent === undefined ? Number.NaN : Number(row.battery_percent))
+      .filter(pct => Number.isFinite(pct) && pct >= 0 && pct <= 100)
+    if (readings.length > 0) {
+      liveSocPercent = Math.min(...readings)
+      upsNodes = readings.length
     }
-    catch {}
 
-    const dockForecast = forecastDockEnergyAutonomy({
-      dockName: dockLabel,
-      batteryCapacityWh: 5120,
-      currentSocPercent: liveSocPercent ?? 76,
-      solarArrayWattsPeak: 800,
-      expectedSunHoursNext48h: 6,
-      baseLoadWatts: 35,
-      ambientTempC: 6,
-      plannedDroneCharges48h: 6,
-    })
+    const dockForecast = liveSocPercent === null
+      ? null
+      : forecastDockEnergyAutonomy({
+          dockName: `Live UPS/Dock Fleet Worst-Case (${upsNodes} node(s))`,
+          batteryCapacityWh: 5120,
+          currentSocPercent: liveSocPercent,
+          solarArrayWattsPeak: 800,
+          expectedSunHoursNext48h: 0,
+          baseLoadWatts: 35,
+          ambientTempC: 6,
+          plannedDroneCharges48h: 6,
+        })
 
     if (chain.brokenLinks > 0)
       log.error(`[integrity] detected ${chain.brokenLinks} broken security chain link(s)`)
     if (walBytes > 64 * 1024 * 1024)
       log.warn(`[integrity] SQLite WAL exceeds 64 MiB (${Math.round(walBytes / 1024 / 1024)} MiB); run ./buddy db:checkpoint`)
-    if (dockForecast.throttleNonCriticalFlights)
+    if (dockForecast?.throttleNonCriticalFlights)
       log.warn(`[dock-energy] ${dockForecast.advisory}`)
 
     const status = chain.brokenLinks === 0 ? 'ok' : 'failed'
     recordScheduledJobHeartbeat(
       'AuditIntegrityAndEnergy',
       status,
-      `chains=${chain.incidentsChecked}, broken=${chain.brokenLinks}, walBytes=${walBytes}, purgedKv=${purgedKv}, dock=${dockForecast.status}, liveSoc=${liveSocPercent ?? 'baseline'}`,
+      `chains=${chain.incidentsChecked}, broken=${chain.brokenLinks}, walBytes=${walBytes}, purgedKv=${purgedKv}, dock=${dockForecast?.status ?? 'no_ups_sensor'}, liveSoc=${liveSocPercent ?? 'none'}`,
     )
 
     return { chain, walBytes, dockForecast, liveSocPercent }
