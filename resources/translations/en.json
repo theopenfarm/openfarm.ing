@@ -1868,7 +1868,8 @@
     "sourceIdentities": "Source identities",
     "attemptSha256": "Attempt SHA-256",
     "declarationSha256": "Declaration SHA-256",
-    "verifierSha256": "Verifier SHA-256"
+    "verifierSha256": "Verifier SHA-256",
+    "reviewLabel": "Review the survey imported {date}"
   },
   "herdingPlayground": {
     "chipController": "Deterministic flight controller",

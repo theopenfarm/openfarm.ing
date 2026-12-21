@@ -1868,7 +1868,8 @@
     "sourceIdentities": "Bronidentiteiten",
     "attemptSha256": "Poging SHA-256",
     "declarationSha256": "Declaratie SHA-256",
-    "verifierSha256": "Verificatie SHA-256"
+    "verifierSha256": "Verificatie SHA-256",
+    "reviewLabel": "Vlucht van {date} bekijken"
   },
   "herdingPlayground": {
     "chipController": "Deterministische vluchtregelaar",

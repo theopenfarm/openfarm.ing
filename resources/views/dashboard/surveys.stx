@@ -14,6 +14,7 @@ const railActive = 'surveys'
 
 <script client>
 import type { SurveyEvidence, SurveyReceipt, SurveyStatus } from '../../functions/survey-evidence'
+import { readPageFarmId } from '../../functions/console-helpers'
 import { requestDronePlanningFields } from '../../functions/drone-preview'
 import { SurveyEvidenceError, requestSurveyEvidence, requestSurveyReceipts, surveyControlValue, surveyFieldScope, surveyFileUrl, surveyImportDate, surveySize } from '../../functions/survey-evidence'
 
@@ -79,8 +80,16 @@ async function loadFields() {
   try {
     const owned = await requestDronePlanningFields(request.signal)
     if (fieldsRequest !== request) return
-    if (owned) fields.set(owned)
-    fieldState.set(owned ? 'ready' : 'sign-in')
+    // Opened for one holding (`?farm=`): list its fields only, and open the field
+    // straight away when it has just one. A holding not in the list shows them all.
+    const farmId = readPageFarmId()
+    const scoped = owned && farmId !== null && owned.some(field => field.farmId === farmId)
+      ? owned.filter(field => field.farmId === farmId)
+      : owned
+    if (scoped) fields.set(scoped)
+    fieldState.set(scoped ? 'ready' : 'sign-in')
+    if (scoped && farmId !== null && scoped.length === 1 && scoped[0]!.farmId === farmId)
+      void loadReceipts(`${scoped[0]!.farmId}:${scoped[0]!.fieldId}`)
   }
   catch {
     if (fieldsRequest === request) fieldState.set('failed')
@@ -162,7 +171,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
 @layout('layouts/site')
 
 @section('content')
-<section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
+<section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console" data-page-farm="{{ requestedFarmId ?? '' }}">
   <div class="console-shell">
     @include('dashboard-rail.stx', { railActive: 'surveys' })
     <div class="min-w-0 console-body">
@@ -210,7 +219,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
                 <tbody>
                   <tr :for="survey in receipts()">
                     <td class="py-2 telemetry">{{ surveyImportDate(survey.createdAt) }}</td><td>{{ statusLabel(survey.status) }}</td>
-                    <td class="text-right"><button type="button" class="underline underline-offset-2" :data-survey-open="survey.id" :aria-pressed="receiptId() === survey.id ? 'true' : 'false'" @click="openReceipt(survey.id)">{t:surveysConsole.reviewBtn}</button></td>
+                    <td class="text-right"><button type="button" class="underline underline-offset-2" :data-survey-open="survey.id" :aria-pressed="receiptId() === survey.id ? 'true' : 'false'" :aria-label="'{t:surveysConsole.reviewLabel}'.replace('{date}', surveyImportDate(survey.createdAt))" @click="openReceipt(survey.id)">{t:surveysConsole.reviewBtn}</button></td>
                   </tr>
                 </tbody>
               </table>

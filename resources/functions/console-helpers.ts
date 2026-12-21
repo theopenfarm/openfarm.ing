@@ -10,6 +10,15 @@ export function readSecurityStreamFarmId(): string {
   return String(host?.dataset.securityStreamFarm ?? '').trim()
 }
 
+/** The holding a console page was opened for (`?farm=`), as the server marked it on the page; null when none. */
+export function readPageFarmId(): number | null {
+  if (typeof document === 'undefined')
+    return null
+  const host = document.querySelector<HTMLElement>('[data-page-farm]')
+  const id = Number(String(host?.dataset.pageFarm ?? '').trim())
+  return Number.isSafeInteger(id) && id > 0 ? id : null
+}
+
 export function confirmFormSubmission(form: HTMLFormElement | null): boolean {
   if (!form)
     return false

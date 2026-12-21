@@ -1868,7 +1868,8 @@
     "sourceIdentities": "Quellnachweise",
     "attemptSha256": "Versuch SHA-256",
     "declarationSha256": "Deklaration SHA-256",
-    "verifierSha256": "Prüfprogramm SHA-256"
+    "verifierSha256": "Prüfprogramm SHA-256",
+    "reviewLabel": "Befliegung vom {date} prüfen"
   },
   "herdingPlayground": {
     "chipController": "Deterministischer Flugregler",
