@@ -32,7 +32,7 @@ const layoutFarmer = await layoutSession.currentUser()
 const layoutNeedsConsoleCss = /^\/(?:dashboard|account|two-factor|rescue|emergency|playground|pricing|api-docs)(?:\/|$)/.test(layoutPagePath)
 const layoutNeedsPlaygroundCss = layoutPagePath === '/' || /^\/(?:playground|features\/automated-herding|dashboard\/herding|dashboard\/security|pricing|api-docs)(?:\/|$)/.test(layoutPagePath)
 const layoutIsPrivateOrManaged = /^\/(?:dashboard|account|login|register|two-factor|booked|subscribed|rescue|emergency|playground)(?:\/|$)/.test(layoutPagePath)
-const layoutIsSensitivePrivate = /^\/(?:dashboard|account|login|register|two-factor|booked|subscribed|rescue|emergency)(?:\/|$)/.test(layoutPagePath)
+const layoutIsSensitivePrivate = /^\/(?:dashboard|account|login|register|two-factor|booked|subscribed|rescue|emergency|reset-password)(?:\/|$)/.test(layoutPagePath)
 if (typeof setResponseHeader === 'function') {
   // Always prevent CDN/SW caching whenever a signed-in session or sensitive/tokenized route is served,
   // and emit Referrer-Policy: no-referrer on tokenized/private routes so secrets never leak via Referer.

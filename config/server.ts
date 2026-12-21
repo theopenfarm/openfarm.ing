@@ -109,14 +109,21 @@ export default {
     '/nl/forgot-password': {
       'Cache-Control': 'private, no-store',
     },
+    // The reset link carries the reset token and the address in its query string.
     '/reset-password': {
       'Cache-Control': 'private, no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
     '/de/reset-password': {
       'Cache-Control': 'private, no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
     '/nl/reset-password': {
       'Cache-Control': 'private, no-store',
+      'Referrer-Policy': 'no-referrer',
+      'X-Robots-Tag': 'noindex, nofollow, noarchive',
     },
     '/two-factor': {
       'Cache-Control': 'private, no-store',

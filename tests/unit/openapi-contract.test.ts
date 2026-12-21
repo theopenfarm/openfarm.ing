@@ -66,6 +66,15 @@ describe('API Contract, OpenAPI 3.1 Parity & Security Header Regression Checks',
     expect(corsConfig.origin).not.toContain('*')
   })
 
+  it('keeps the reset-password link (token and address in its query) out of caches, referrers and indexes', () => {
+    for (const prefix of ['', '/de', '/nl']) {
+      const rule = (serverConfig.headers as Record<string, Record<string, string>>)[`${prefix}/reset-password`]
+      expect(rule?.['Cache-Control']).toBe('private, no-store')
+      expect(rule?.['Referrer-Policy']).toBe('no-referrer')
+      expect(rule?.['X-Robots-Tag']).toContain('noindex')
+    }
+  })
+
   it('hardens the capability pages (/rescue, /emergency) with no-store, Referrer-Policy: no-referrer, and noindex', () => {
     for (const page of ['rescue', 'emergency']) {
       for (const prefix of ['', '/de', '/nl']) {
