@@ -39,16 +39,32 @@ jobs:
           packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0'
 
       - name: Renew the Expires date when it is near
-        run: bun .github/scripts/renew-security-txt.ts
+        id: renew
+        run: |
+          bun .github/scripts/renew-security-txt.ts
+          if git diff --quiet -- public/.well-known/security.txt; then
+            echo "renewed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "renewed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # security.txt is integrity-watched, so its new digest goes into
+      # config/fim-baseline.json in the same commit, or CI's FIM audit fails.
+      - name: Install dependencies
+        if: steps.renew.outputs.renewed == 'true'
+        uses: ./.github/actions/bun-install
+
+      - name: Record the renewed file in the integrity baseline
+        if: steps.renew.outputs.renewed == 'true'
+        run: |
+          bun buddy ops:fim-audit --update-baseline
+          bun buddy ops:fim-audit
 
       - name: Open a pull request for the renewal
+        if: steps.renew.outputs.renewed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if git diff --quiet -- public/.well-known/security.txt; then
-            echo "Nothing to renew."
-            exit 0
-          fi
           branch="security-txt/renew-$(date -u +%Y-%m)"
           if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
             echo "The renewal for this month is already open on $branch."
@@ -58,7 +74,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git switch -c "$branch"
-          git commit -m "chore(security): renew security.txt until $expires" -- public/.well-known/security.txt
+          git commit -m "chore(security): renew security.txt until $expires" -- public/.well-known/security.txt config/fim-baseline.json
           git push origin "$branch"
           body="The Expires date in public/.well-known/security.txt is within 60 days. This moves it to $expires. Merge it before the old date: the test suite refuses an expired file, which would stop deploys.
 
