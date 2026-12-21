@@ -248,6 +248,13 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
     expect(claim.netClaimEur).toBeGreaterThan(5000)
     expect(claim.deadlineUrgent).toBe(true)
     expect(claim.dossierSha256).toHaveLength(64)
+    // An unreadable discovery date would restart the 7-day window today; it is refused instead.
+    const claimInput = { farmName: 'Hofgut Lindenbach', fieldName: 'South Maize', crop: 'Silage Maize', cause: 'deer_wildschaden' as const, expectedYieldTonnesHa: 45, marketPriceEurPerTonne: 55, polygons: [{ label: 'Edge strip', areaHectares: 3.0, severityPct: 40 }] }
+    expect(() => buildAgriculturalDamageClaim({ ...claimInput, discoveredAtIso: 'last Tuesday' }, '2026-08-15T12:00:00.000Z')).toThrow(RangeError)
+    expect(() => buildAgriculturalDamageClaim({ ...claimInput, discoveredAtIso: '2026-08-20T07:00:00.000Z' }, '2026-08-15T12:00:00.000Z')).toThrow('future')
+    expect(buildAgriculturalDamageClaim({ ...claimInput, discoveredAtIso: '2026-08-01T07:00:00.000Z' }, '2026-08-15T12:00:00.000Z').daysRemainingToReport).toBeLessThan(0)
+    // An area the claim cannot measure is refused rather than dropped from the total.
+    expect(() => buildAgriculturalDamageClaim({ ...claimInput, discoveredAtIso: '2026-08-10T07:00:00.000Z', polygons: [...claimInput.polygons, { label: 'Gap', areaHectares: Number.NaN, severityPct: 50 }] }, '2026-08-15T12:00:00.000Z')).toThrow('Gap')
 
     const briefing = buildGroundedFarmBriefing({
       farmId: 802,
@@ -413,7 +420,10 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
   it('serves all Wave 8 E2E API action handlers cleanly with scoped API key enforcement', async () => {
     expect((await SoilLabAction.handle(makeMockRequest({ jsonBody: { ph: 6.0, soilTexture: 'loam' } }))).status).toBe(200)
     expect((await SpectralPassAction.handle(makeMockRequest({ jsonBody: { red: 0.08, nir: 0.45 } }))).status).toBe(200)
-    expect((await DamageClaimAction.handle(makeMockRequest({ jsonBody: { areaHectares: 2.5, severityPct: 70 } }))).status).toBe(200)
+    expect((await DamageClaimAction.handle(makeMockRequest({ jsonBody: { areaHectares: 2.5, severityPct: 70 } }))).status).toBe(422)
+    const claimBody = { fieldName: 'South Maize', crop: 'Silage Maize', cause: 'wild_boar_wildschaden', discoveredAtIso: new Date(Date.now() - 86_400_000).toISOString(), expectedYieldTonnesHa: 42, marketPriceEurPerTonne: 55, polygons: [{ label: 'Strip', areaHectares: 2.5, severityPct: 70 }] }
+    expect((await DamageClaimAction.handle(makeMockRequest({ jsonBody: claimBody }))).status).toBe(200)
+    expect((await DamageClaimAction.handle(makeMockRequest({ jsonBody: { ...claimBody, discoveredAtIso: '31.02.2026' } }))).status).toBe(422)
     expect((await ThermalWelfareAction.handle(makeMockRequest({ jsonBody: { ambientTempC: 29, relativeHumidityPct: 68 } }))).status).toBe(200)
     // GroundedBriefingAction requires authentication (no unauthenticated body.farmId IDOR).
     expect((await GroundedBriefingAction.handle(makeMockRequest({ jsonBody: { farmId: 1, ambientTempC: 20, relativeHumidityPct: 60 } }))).status).toBe(401)

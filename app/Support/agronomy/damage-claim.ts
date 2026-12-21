@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto'
  * crop damage, and produces a SHA-256 sealed evidence dossier.
  */
 
-export type DamageCause = 'wild_boar_wildschaden' | 'deer_wildschaden' | 'hail' | 'storm_lodging' | 'flood'
+export const DAMAGE_CAUSES = ['wild_boar_wildschaden', 'deer_wildschaden', 'hail', 'storm_lodging', 'flood'] as const
+export type DamageCause = typeof DAMAGE_CAUSES[number]
 
 export interface DamagedPolygonInput {
   label: string
@@ -57,8 +58,18 @@ export function buildAgriculturalDamageClaim(
   input: DamageClaimInput,
   nowIso = new Date().toISOString(),
 ): AgriculturalDamageClaimDossier {
-  const discoveredMs = Number.isFinite(Date.parse(input.discoveredAtIso)) ? Date.parse(input.discoveredAtIso) : Date.now()
-  const nowMs = Number.isFinite(Date.parse(nowIso)) ? Date.parse(nowIso) : Date.now()
+  // The reporting deadline runs from the day the damage was found, so that day must be known:
+  // an unreadable or future date is refused, never replaced with today.
+  const discoveredMs = Date.parse(String(input.discoveredAtIso ?? ''))
+  const nowMs = Date.parse(nowIso)
+  if (!Number.isFinite(nowMs))
+    throw new RangeError('The claim time is not a valid date.')
+  if (!Number.isFinite(discoveredMs))
+    throw new RangeError('Give the date the damage was discovered as an ISO date.')
+  if (discoveredMs > nowMs)
+    throw new RangeError('The discovery date is in the future.')
+  if (!DAMAGE_CAUSES.includes(input.cause))
+    throw new RangeError(`The cause must be one of: ${DAMAGE_CAUSES.join(', ')}.`)
   const isWildschaden = input.cause === 'wild_boar_wildschaden' || input.cause === 'deer_wildschaden'
   // BJagdG §34 requires reporting within 1 week (7 days) of discovery; hail insurers typically 4 days.
   const statutoryDays = isWildschaden ? 7 : 4
@@ -74,13 +85,15 @@ export function buildAgriculturalDamageClaim(
     ? input.polygons.filter((p): p is DamagedPolygonInput => Boolean(p && typeof p === 'object'))
     : []
 
+  if (safePolygons.length === 0)
+    throw new RangeError('Give at least one damaged area.')
   for (const poly of safePolygons) {
-    const rawHa = Number(poly.areaHectares)
-    const rawSev = Number(poly.severityPct)
-    if (!Number.isFinite(rawHa) || !Number.isFinite(rawSev))
-      continue
-    const ha = Math.max(0, rawHa)
-    const sev = Math.max(0, Math.min(100, rawSev)) / 100
+    const ha = Number(poly.areaHectares)
+    const severity = Number(poly.severityPct)
+    // A damaged area the claim cannot measure is refused, not left out of the total.
+    if (!Number.isFinite(ha) || ha <= 0 || !Number.isFinite(severity) || severity < 0 || severity > 100)
+      throw new RangeError(`Damaged area "${String(poly.label ?? '').slice(0, 60)}" needs an area above 0 ha and a severity from 0 to 100 %.`)
+    const sev = severity / 100
     totalDamagedHa += ha
     effectiveLostHa += ha * sev
     // Under German agricultural loss adjustment (BJagdG §29 / Hagelversicherung),
@@ -92,11 +105,14 @@ export function buildAgriculturalDamageClaim(
       evidenceHashes.push(poly.evidencePhotoSha256.trim())
   }
 
-  const yieldT = Number.isFinite(Number(input.expectedYieldTonnesHa)) ? Math.max(0, Number(input.expectedYieldTonnesHa)) : 0
-  const priceEur = Number.isFinite(Number(input.marketPriceEurPerTonne)) ? Math.max(0, Number(input.marketPriceEurPerTonne)) : 0
-  const savedPerHa = Number.isFinite(Number(input.savedHarvestCostEurPerHa ?? 95))
-    ? Math.max(0, Number(input.savedHarvestCostEurPerHa ?? 95))
-    : 95
+  const yieldT = Number(input.expectedYieldTonnesHa)
+  const priceEur = Number(input.marketPriceEurPerTonne)
+  if (!Number.isFinite(yieldT) || yieldT < 0 || !Number.isFinite(priceEur) || priceEur < 0)
+    throw new RangeError('Give the expected yield (t/ha) and the market price (EUR/t).')
+  // The harvest cost saved is deducted only on abandoned total-loss areas, and then it must be the farm's own figure.
+  const savedPerHa = unharvestableTotalLossHa > 0 ? Number(input.savedHarvestCostEurPerHa) : 0
+  if (!Number.isFinite(savedPerHa) || savedPerHa < 0)
+    throw new RangeError('Give the harvest cost saved per hectare on the areas lost outright.')
 
   const lostTonnes = Number((effectiveLostHa * yieldT).toFixed(2))
   const grossLossEur = Number((lostTonnes * priceEur).toFixed(2))

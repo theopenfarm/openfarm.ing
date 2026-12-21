@@ -87,25 +87,34 @@ export const DamageClaimAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('agronomy-damage-claim', 40).per('minute')
     const body = getBody(request)
-    if (Array.isArray(body.polygons) && body.polygons.length === 0) {
-      return Response.json({ ok: false, message: 'Provide at least one damage polygon.' }, { status: 422 })
-    }
-    const polygons = Array.isArray(body.polygons)
-      ? body.polygons.slice(0, 200)
-      : [{ label: 'Damaged Strip A', areaHectares: Number(body.areaHectares ?? 2.4), severityPct: Number(body.severityPct ?? 75) }]
+    // A claim states the farm's own loss: every figure comes from the request.
+    const missing = ['fieldName', 'crop', 'cause', 'discoveredAtIso', 'expectedYieldTonnesHa', 'marketPriceEurPerTonne']
+      .filter(key => body[key] === undefined || body[key] === null || String(body[key]).trim() === '')
+    if (!Array.isArray(body.polygons) || body.polygons.length === 0)
+      missing.push('polygons')
+    if (missing.length > 0)
+      return Response.json({ ok: false, message: `Required: ${missing.join(', ')}.` }, { status: 422 })
 
-    const data = buildAgriculturalDamageClaim({
-      farmName: String(body.farmName ?? 'Open Farming Holding'),
-      fieldName: String(body.fieldName ?? 'South Maize'),
-      crop: String(body.crop ?? 'Silage Maize'),
-      cause: (body.cause ?? 'wild_boar_wildschaden') as DamageCause,
-      discoveredAtIso: String(body.discoveredAtIso ?? new Date().toISOString()),
-      expectedYieldTonnesHa: Number(body.expectedYieldTonnesHa ?? 42),
-      marketPriceEurPerTonne: Number(body.marketPriceEurPerTonne ?? 55),
-      savedHarvestCostEurPerHa: body.savedHarvestCostEurPerHa !== undefined ? Number(body.savedHarvestCostEurPerHa) : undefined,
-      polygons,
-      municipalityOrInsurer: body.municipalityOrInsurer ? String(body.municipalityOrInsurer) : undefined,
-    })
+    let data
+    try {
+      data = buildAgriculturalDamageClaim({
+        farmName: String(body.farmName ?? 'Open Farming Holding'),
+        fieldName: String(body.fieldName),
+        crop: String(body.crop),
+        cause: body.cause as DamageCause,
+        discoveredAtIso: String(body.discoveredAtIso),
+        expectedYieldTonnesHa: Number(body.expectedYieldTonnesHa),
+        marketPriceEurPerTonne: Number(body.marketPriceEurPerTonne),
+        savedHarvestCostEurPerHa: body.savedHarvestCostEurPerHa !== undefined ? Number(body.savedHarvestCostEurPerHa) : undefined,
+        polygons: body.polygons.slice(0, 200),
+        municipalityOrInsurer: body.municipalityOrInsurer ? String(body.municipalityOrInsurer) : undefined,
+      })
+    }
+    catch (error) {
+      if (error instanceof RangeError)
+        return Response.json({ ok: false, message: error.message }, { status: 422 })
+      throw error
+    }
     return Response.json({ ok: true, data })
   },
 })
