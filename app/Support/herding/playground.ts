@@ -1043,8 +1043,8 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     timeline,
   )
 
-  const densityUnit = locale === 'de' ? 'Tiere/m2' : locale === 'nl' ? 'dieren/m2' : 'head/m2'
-  const unitText = (unit: string) => unit === 'head/m2' ? densityUnit : unit
+  const densityUnit = locale === 'de' ? 'Tiere/m²' : locale === 'nl' ? 'dieren/m²' : 'head/m²'
+  const unitText = (unit: string) => unit === 'head/m²' ? densityUnit : unit
   const localizedChecks: ComplianceCheck[] = report.checks.map(check => ({
     ...check,
     metric: localizedComplianceMetric(check.metric, locale),

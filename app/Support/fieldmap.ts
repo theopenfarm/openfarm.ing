@@ -290,7 +290,7 @@ export function renderSeverityBar(report: FieldReport): string {
   const highPct = rawTotal > 0 ? (high / rawTotal) * 100 : 0
   const medPct = rawTotal > 0 ? (medium / rawTotal) * 100 : 0
   const lowPct = rawTotal > 0 ? Math.max(0, 100 - highPct - medPct) : 0
-  const label = `${Math.round(high)} m2 / ${Math.round(medium)} m2 / ${Math.round(low)} m2`
+  const label = `${Math.round(high)} m² / ${Math.round(medium)} m² / ${Math.round(low)} m²`
   const hatchId = `sev-hatch-${Math.abs(hash(`${report.field}:${rawTotal}`))}`
 
   return [

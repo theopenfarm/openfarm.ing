@@ -327,7 +327,7 @@ describe('Round 3 Waves 1-5: wildlife scenario, terrain profile, localized secur
     const ridgeDe = playgroundRun('rolling-ridge-chain', undefined, 'de')!
     expect(ridgeDe.terrainProfileSvg).toContain('<svg')
     expect(ridgeDe.terrainProfileSvg).toContain('Flughöhe')
-    const densityCheck = ridgeDe.complianceChecks.find(c => c.measured.includes('Tiere/m2'))
+    const densityCheck = ridgeDe.complianceChecks.find(c => c.measured.includes('Tiere/m²'))
     expect(densityCheck).toBeDefined()
 
     const ov = parsePlaygroundOverrides({ footing: 'muddy', gateX: '0.48', gateY: '0.52' })

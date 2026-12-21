@@ -194,9 +194,9 @@ export function buildWelfareReport(
     ...(outcome.peakGateDensityPerM2 != null
       ? [complianceCheck(
           'Gate-post crowd density',
-          { value: outcome.peakGateDensityPerM2, decimals: 2, unit: 'head/m2' },
+          { value: outcome.peakGateDensityPerM2, decimals: 2, unit: 'head/m²' },
           '<=',
-          { value: 0.45, unit: 'head/m2' },
+          { value: 0.45, unit: 'head/m²' },
         )]
       : []),
   ]
