@@ -490,18 +490,12 @@ describe('the playground does no work it was not asked for', () => {
    */
   it('computes only the scenario that was asked for', async () => {
     const probe = `
-      const { playgroundRun } = await import('${process.cwd()}/app/Support/herding/playground.ts')
-      const { scenarios } = await import('${process.cwd()}/app/Support/herding/scenarios.ts')
+      const { playgroundRun, simulatedPlaygroundRuns } = await import('${process.cwd()}/app/Support/herding/playground.ts')
+      const before = simulatedPlaygroundRuns()
       playgroundRun('rotation')
       // Long enough that any setTimeout-scheduled warm would have run.
       await new Promise(r => setTimeout(r, 1500))
-      const timings = {}
-      for (const w of scenarios) {
-        const t = performance.now()
-        playgroundRun(w.slug)
-        timings[w.slug] = performance.now() - t
-      }
-      console.log(JSON.stringify(timings))
+      console.log(JSON.stringify({ before, after: simulatedPlaygroundRuns() }))
     `
     const proc = Bun.spawn([process.execPath, '-e', probe], { stdout: 'pipe', stderr: 'pipe' })
     let out = ''
@@ -516,17 +510,9 @@ describe('the playground does no work it was not asked for', () => {
       catch {}
     }
 
-    const timings = JSON.parse(out.trim().split('\n').at(-1)!)
-
-    // The one that was asked for is cached and free.
-    expect(timings.rotation).toBeLessThan(5)
-
-    /*
-     * The rest must still be uncomputed, which shows as them taking real time
-     * on first call. `must-abort` is the heaviest and the least ambiguous: if
-     * a warm had run behind our back it would come back instantly.
-     */
-    expect(timings['must-abort']).toBeGreaterThan(50)
+    // Nothing was simulated on import, and after the request and a pause long
+    // enough for any deferred warm-up, only the scenario that was asked for.
+    expect(JSON.parse(out.trim().split('\n').at(-1)!)).toEqual({ before: [], after: ['rotation'] })
   }, 30_000)
 })
 

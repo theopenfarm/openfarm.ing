@@ -513,6 +513,16 @@ const MAX_CUSTOM_COMPUTES_PER_WINDOW = 12
 let customWindowStart = Date.now()
 let customWindowCount = 0
 
+/**
+ * What this process has simulated so far: the keys of the simulations held in
+ * memory, oldest first. A built-in scenario's key is its slug. Read by the
+ * test that proves a request computes only the scenario it asked for, which
+ * a stopwatch cannot prove on a busy machine.
+ */
+export function simulatedPlaygroundRuns(): string[] {
+  return [...simCache.keys()]
+}
+
 function getOrRunSim(simKey: string, world: World, builtIn: boolean): ScenarioRun {
   const hit = simCache.get(simKey)
   if (hit)
