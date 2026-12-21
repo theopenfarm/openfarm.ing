@@ -1,0 +1,68 @@
+name: Renew security.txt
+
+# public/.well-known/security.txt carries an Expires date (RFC 9116), and the
+# test suite refuses a file past it, which would stop every deploy that day.
+# Once a month this moves the date a year out when it is within 60 days, and
+# opens a pull request for the change.
+
+on:
+  schedule:
+    - cron: '0 7 1 * *'
+  workflow_dispatch:
+
+concurrency:
+  group: security-txt
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+env:
+  BUN_VERSION: '1.4.5'
+
+jobs:
+  renew:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup Pantry
+        uses: pantry-pm/pantry/packages/action/bun@6862c0609d8a2e415ed900cb08c5cb80518e2914
+        with:
+          version: '0.11.126'
+          bun-version: '${{ env.BUN_VERSION }}'
+          packages: 'bun.com@${{ env.BUN_VERSION }} git-scm.org@2.53.0'
+
+      - name: Renew the Expires date when it is near
+        run: bun .github/scripts/renew-security-txt.ts
+
+      - name: Open a pull request for the renewal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- public/.well-known/security.txt; then
+            echo "Nothing to renew."
+            exit 0
+          fi
+          branch="security-txt/renew-$(date -u +%Y-%m)"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "The renewal for this month is already open on $branch."
+            exit 0
+          fi
+          expires="$(grep -i '^Expires:' public/.well-known/security.txt | cut -d' ' -f2)"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git commit -m "chore(security): renew security.txt until $expires" -- public/.well-known/security.txt
+          git push origin "$branch"
+          body="The Expires date in public/.well-known/security.txt is within 60 days. This moves it to $expires. Merge it before the old date: the test suite refuses an expired file, which would stop deploys.
+
+          A pull request opened by a workflow does not start CI by itself; merging runs the full suite on main."
+          if ! gh pr create --base main --head "$branch" --title "chore(security): renew security.txt until $expires" --body "$body"; then
+            gh issue create --title "Renew security.txt before it expires" --body "The renewal is ready on branch $branch, but this workflow could not open a pull request (Settings, Actions, General: allow GitHub Actions to create pull requests). Open one from that branch and merge it before the current Expires date."
+          fi

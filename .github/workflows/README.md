@@ -29,4 +29,12 @@ dependency dashboard issue a quarter of an hour later. At 04:00 UTC, and when
 someone ticks the rebase box on one of its pull requests, it rebases the ones
 that asked. Any of these can also be run by hand.
 
+## [Renew security.txt](./security-txt.yml)
+
+Runs at 07:00 UTC on the first of each month, or by hand. When the `Expires`
+date in `public/.well-known/security.txt` is within 60 days, it moves it a year
+out and opens a pull request, so the date never reaches the test suite, which
+refuses an expired file. If the repository does not let Actions open pull
+requests, it pushes the branch and opens an issue instead.
+
 The scripts these workflows call live in [`../scripts/`](../scripts/).
