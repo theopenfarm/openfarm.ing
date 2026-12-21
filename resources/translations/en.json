@@ -1206,7 +1206,8 @@
     "noRecordBody": "Please try again in a few minutes. To see a report from your own ground, book a field visit.",
     "severityRowOne": "{count} detection, {area} m²",
     "severityRowOther": "{count} detections, {area} m²",
-    "demoCrop": "winter wheat"
+    "demoCrop": "winter wheat",
+    "isoxmlLink": "Signed TASKDATA.XML (ISOXML)"
   },
   "groups": {
     "features": {
@@ -2349,7 +2350,8 @@
     "findsOne": "{count} find",
     "findsOther": "{count} finds",
     "linkEnds": "This link works until",
-    "errAlready": "Someone has already marked this find rescued."
+    "errAlready": "Someone has already marked this find rescued.",
+    "sessionTitle": "Fawn rescue: {field}"
   },
   "twoFactorSetup": {
     "breadcrumb": "Two-factor authentication",
@@ -2624,7 +2626,9 @@
     "sensorsOnlineOne": "{online} of {total} sensor online",
     "sensorsOnlineOther": "{online} of {total} sensors online",
     "openIncidentsOne": "{count} open incident",
-    "openIncidentsOther": "{count} open incidents"
+    "openIncidentsOther": "{count} open incidents",
+    "mapDock": "Dock",
+    "edgeNodeDefaultLabel": "North dock node"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",

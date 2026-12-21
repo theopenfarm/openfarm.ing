@@ -30,7 +30,7 @@ const okMsg = reqParams.get('ok') === 'rescued' ? '{t:rescuePage.okRescued}' : '
 const errMsg = reqParams.get('e') === 'already' ? '{t:rescuePage.errAlready}' : reqParams.get('e') ? '{t:rescuePage.errConfirm}' : ''
 const encodedToken = encodeURIComponent(rawToken)
 
-const title = sessionData ? `Kitzrettung: ${sessionData.fieldName} - Open Farming` : '{t:rescuePage.expiredTitle} - Open Farming'
+const title = sessionData ? `${strings.fillPlaceholders(copy.rescuePage.sessionTitle, { field: sessionData.fieldName })} - Open Farming` : '{t:rescuePage.expiredTitle} - Open Farming'
 const description = '{t:rescuePage.metaDesc}'
 const activeNav = 'features'
 const pagePath = '/rescue'

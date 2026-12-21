@@ -65,7 +65,7 @@ const openIncidents = overview
             { label: copy.securityConsole.mapPublicRoadMasked, kind: 'public_road', ring: [[0.03, 0.03], [0.97, 0.03], [0.97, 0.13], [0.03, 0.13]] },
           ],
           points: [
-            { x: 0.22, y: 0.72, label: 'Dock', kind: 'dock' },
+            { x: 0.22, y: 0.72, label: copy.securityConsole.mapDock, kind: 'dock' },
             { x: 0.56, y: 0.42, label: String(item.zoneLabel || item.threatKind), kind: 'threat' },
             ...(item.verificationPlatform === 'ground_rover' || item.verificationPlatform === 'dual_air_ground'
               ? [{ x: 0.42, y: 0.58, label: 'OFR-1', kind: 'rover' as const }]
@@ -289,7 +289,7 @@ async function issueBootstrapToken(event: Event) {
       method: 'POST',
       headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        label: String(fd.get('label') || 'North Dock Node'),
+        label: String(fd.get('label') || '{t:securityConsole.edgeNodeDefaultLabel}'),
         deviceClass: String(fd.get('device_class') || 'dock_v2'),
       }),
     })
@@ -996,7 +996,7 @@ onMount(() => {
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.78rem]">
                 <span>{t:securityConsole.nodeLabel}</span>
-                <input type="text" name="label" required value="North Dock Node" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <input type="text" name="label" required value="{t:securityConsole.edgeNodeDefaultLabel}" class="px-2.5 py-1.5 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
               </label>
               <label class="grid gap-1 text-[0.78rem]">
                 <span>{t:securityConsole.hardwareClass}</span>

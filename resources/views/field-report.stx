@@ -232,7 +232,7 @@ const apiP1Text = strings.fillPlaceholders(copy.fieldReport.apiP1, { count: repo
         <li><a href="/api/field-report" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] hover:underline telemetry">/api/field-report</a></li>
         <li><a href="/api/features" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] hover:underline telemetry">/api/features</a></li>
         <li><a href="/api/use-cases" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] hover:underline telemetry">/api/use-cases</a></li>
-        <li><a href="/api/prescriptions/demo/isoxml?format=xml" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] hover:underline telemetry">Signed TASKDATA.XML (ISOXML)</a></li>
+        <li><a href="/api/prescriptions/demo/isoxml?format=xml" data-stx-no-router class="no-underline text-[0.88rem] text-[var(--accent)] hover:underline telemetry">{t:fieldReport.isoxmlLink}</a></li>
       </ul>
       <a href="/contact" class="mt-6 w-full btn btn-primary">{t:fieldReport.bookFlight}</a>
     </div>

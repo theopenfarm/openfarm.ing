@@ -1206,7 +1206,8 @@
     "noRecordBody": "Probeer het over een paar minuten opnieuw. Een rapport van uw eigen grond krijgt u met een veldbezoek.",
     "severityRowOne": "{count} vondst, {area} m²",
     "severityRowOther": "{count} vondsten, {area} m²",
-    "demoCrop": "wintertarwe"
+    "demoCrop": "wintertarwe",
+    "isoxmlLink": "Ondertekende TASKDATA.XML (ISOXML)"
   },
   "groups": {
     "features": {
@@ -2349,7 +2350,8 @@
     "findsOne": "{count} vondst",
     "findsOther": "{count} vondsten",
     "linkEnds": "Deze link werkt tot",
-    "errAlready": "Deze vondst is al als gered gemarkeerd."
+    "errAlready": "Deze vondst is al als gered gemarkeerd.",
+    "sessionTitle": "Reekalfredding: {field}"
   },
   "twoFactorSetup": {
     "breadcrumb": "Tweestapsverificatie",
@@ -2624,7 +2626,9 @@
     "sensorsOnlineOne": "{online} van {total} sensor online",
     "sensorsOnlineOther": "{online} van {total} sensoren online",
     "openIncidentsOne": "{count} open incident",
-    "openIncidentsOther": "{count} open incidenten"
+    "openIncidentsOther": "{count} open incidenten",
+    "mapDock": "Dock",
+    "edgeNodeDefaultLabel": "Dockknooppunt noord"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",

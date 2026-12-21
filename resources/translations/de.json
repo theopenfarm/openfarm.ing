@@ -1206,7 +1206,8 @@
     "noRecordBody": "Bitte versuchen Sie es in einigen Minuten erneut. Ein Protokoll von Ihren eigenen Flächen erhalten Sie mit einem Feldbesuch.",
     "severityRowOne": "{count} Fund, {area} m²",
     "severityRowOther": "{count} Funde, {area} m²",
-    "demoCrop": "Winterweizen"
+    "demoCrop": "Winterweizen",
+    "isoxmlLink": "Signierte TASKDATA.XML (ISOXML)"
   },
   "groups": {
     "features": {
@@ -2349,7 +2350,8 @@
     "findsOne": "{count} Fund",
     "findsOther": "{count} Funde",
     "linkEnds": "Dieser Link gilt bis",
-    "errAlready": "Dieser Fund wurde bereits als gerettet markiert."
+    "errAlready": "Dieser Fund wurde bereits als gerettet markiert.",
+    "sessionTitle": "Kitzrettung: {field}"
   },
   "twoFactorSetup": {
     "breadcrumb": "Zwei-Faktor-Authentifizierung",
@@ -2624,7 +2626,9 @@
     "sensorsOnlineOne": "{online} von {total} Sensor online",
     "sensorsOnlineOther": "{online} von {total} Sensoren online",
     "openIncidentsOne": "{count} offener Vorfall",
-    "openIncidentsOther": "{count} offene Vorfälle"
+    "openIncidentsOther": "{count} offene Vorfälle",
+    "mapDock": "Dock",
+    "edgeNodeDefaultLabel": "Dock-Knoten Nord"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
