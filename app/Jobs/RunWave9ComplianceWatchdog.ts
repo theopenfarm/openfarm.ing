@@ -38,11 +38,22 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
   }
 
   try {
-    const activeVet = listVeterinaryTreatments(farmId).filter(
-      v => Date.parse(v.administeredAt) <= nowMs && (Date.parse(v.milkClearedAt) > nowMs || Date.parse(v.meatClearedAt) > nowMs),
-    )
-    if (activeVet.length)
-      findings.push({ farmId, category: 'tamg_withdrawal', severity: 'warning', message: `${activeVet.length} active TAMG veterinary milk/meat withdrawal lock(s) enforced.` })
+    // A treatment whose dates cannot be read is never taken as cleared: it is reported.
+    let activeVet = 0
+    let unreadableVet = 0
+    for (const v of listVeterinaryTreatments(farmId)) {
+      const administered = Date.parse(v.administeredAt)
+      const milk = Date.parse(v.milkClearedAt)
+      const meat = Date.parse(v.meatClearedAt)
+      if (![administered, milk, meat].every(Number.isFinite))
+        unreadableVet += 1
+      else if (administered <= nowMs && (milk > nowMs || meat > nowMs))
+        activeVet += 1
+    }
+    if (unreadableVet)
+      findings.push({ farmId, category: 'tamg_withdrawal', severity: 'critical', message: `${unreadableVet} veterinary treatment(s) have unreadable dates; withdrawal cannot be confirmed as cleared.` })
+    if (activeVet)
+      findings.push({ farmId, category: 'tamg_withdrawal', severity: 'warning', message: `${activeVet} active TAMG veterinary milk/meat withdrawal lock(s) enforced.` })
   }
   catch {
     findings.push({ farmId, category: 'tamg_withdrawal', severity: 'critical', message: 'Veterinary treatment ledger unavailable.' })
@@ -53,7 +64,12 @@ export function evaluateHoldingComplianceWatchdog(farmId: number, nowMs = Date.n
     if (dev.status !== 'active')
       continue
     const refIso = dev.rotatedAt ?? dev.enrolledAt
-    const ageDays = Math.floor((nowMs - Date.parse(refIso)) / 86_400_000)
+    const refMs = Date.parse(String(refIso ?? ''))
+    if (!Number.isFinite(refMs)) {
+      findings.push({ farmId, category: 'edge_key_age', severity: 'critical', message: `Edge device ${dev.deviceId} has no readable enrolment or rotation date; its key age cannot be checked.` })
+      continue
+    }
+    const ageDays = Math.floor((nowMs - refMs) / 86_400_000)
     if (ageDays >= 180) {
       findings.push({
         farmId,

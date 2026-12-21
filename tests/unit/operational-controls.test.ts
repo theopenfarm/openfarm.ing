@@ -8,6 +8,7 @@ import { createContractorTicket, completeContractorTicket, contractorTicketsToCs
 import { aircraftGrounded, analyzeAndRecordFlightBlackbox, releaseGrounding } from '../../app/Support/fleet/flight-blackbox'
 import { recordAiActDecision, reviewAiActDecision, summarizeAiActGovernance, listHoldingAiDecisions } from '../../app/Support/security/ai-act-ledger'
 import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9ComplianceWatchdog'
+import { opsKvSet } from '../../app/Support/sqlite-kv'
 
 test('small permits and millilitre readings reconcile across retries and seasons', () => {
   const scope = { farmId: 9993, seasonYear: 2025, permitId: 'TEST' }
@@ -23,6 +24,15 @@ test('small permits and millilitre readings reconcile across retries and seasons
   const alerts = (year: number) => evaluateHoldingComplianceWatchdog(scope.farmId, Date.UTC(year, 1)).filter(f => f.category === 'water_permit')
   expect(alerts(2025)[0]?.message).toContain('2025')
   expect(alerts(2026)).toHaveLength(0)
+})
+
+test('the watchdog reports dates it cannot read instead of passing them', () => {
+  const farmId = 99_224
+  opsKvSet('tamg_vet_withdrawals', `${farmId}:1`, [{ administeredAt: '2026-05-01T08:00:00Z', milkClearedAt: 'soon', meatClearedAt: '2026-05-20T08:00:00Z' }], null)
+  opsKvSet('edge_enroll_dev', `farm:${farmId}:cam-7`, { deviceId: 'cam-7', farmId, status: 'active', enrolledAt: 'unknown' }, null)
+  const findings = evaluateHoldingComplianceWatchdog(farmId, Date.UTC(2026, 5, 1))
+  expect(findings.find(f => f.category === 'tamg_withdrawal')).toMatchObject({ severity: 'critical' })
+  expect(findings.find(f => f.category === 'edge_key_age')).toMatchObject({ severity: 'critical' })
 })
 
 test('quotes, cancellations, review and payable work stay separate', () => {
