@@ -18,7 +18,11 @@ const railActive = 'team'
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
-const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+// A team member whose role lacks `team:manage` gets the no-access panel, and none
+// of this page's data is loaded for them.
+const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'team:manage')
+const farm = roleBlocked ? null : accessibleFarm
 const grants = (farm ? team.listTeamGrants(farm.id) : []).map(grant => ({
   ...grant,
   expiresText: grant.expiresAt ? strings.fillPlaceholders(copy.teamConsole.expiresOn, { date: strings.formatDay(grant.expiresAt) }) : '',
@@ -154,6 +158,8 @@ const bannerErr = reqUrl.includes('e=grant')
       </div>
     </div>
   </section>
+@elseif (farmer && roleBlocked)
+  @include('console-no-access.stx')
 @elseif (farmer)
   <section class="mx-auto px-4 py-12 max-w-[700px]">
     <h1>{t:dashboard.registerHoldingFirstTitle}</h1>

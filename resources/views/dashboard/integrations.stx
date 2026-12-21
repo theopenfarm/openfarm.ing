@@ -18,7 +18,11 @@ const railActive = 'integrations'
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
-const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+// A team member whose role lacks `webhooks:manage` gets the no-access panel, and none
+// of this page's data is loaded for them.
+const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'webhooks:manage')
+const farm = roleBlocked ? null : accessibleFarm
 
 const webhooks = farm ? wh.listWebhooksForFarm(farm.id) : []
 const receipts = (farm ? wh.listWebhookReceiptsForFarm(farm.id) : []).map(rec => ({
@@ -27,8 +31,11 @@ const receipts = (farm ? wh.listWebhookReceiptsForFarm(farm.id) : []).map(rec =>
     ? `HTTP ${rec.status} OK`
     : strings.fillPlaceholders(copy.integrationsConsole.deliveryFailed, { error: rec.error || copy.integrationsConsole.deliveryErrorUnknown }),
 }))
-const routing = farm ? wh.getAlertRoutingRule(farm.id) : null
-const apiKeys = farm ? keys.listFarmApiKeys(farm.id) : []
+// Webhooks are shared with co-managers (`webhooks:manage`); API keys and the
+// alert routing (with the deputy's phone or email) stay with the owner.
+const isOwner = farm?.accessVia === 'owner'
+const routing = isOwner ? wh.getAlertRoutingRule(farm.id) : null
+const apiKeys = isOwner ? keys.listFarmApiKeys(farm.id) : []
 
 // The key-format note carries a <code> element inside a translated sentence,
 // so the sentence is escaped here and the element put in its placeholder.
@@ -226,6 +233,7 @@ async function copyRevealedSecret() {
             @endif
           </section>
 
+          @if (isOwner)
           <section class="p-4 console-panel">
             <h2 class="m-0 font-semibold text-[1rem]">{t:integrationsConsole.keysTitle}</h2>
             <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">
@@ -274,6 +282,7 @@ async function copyRevealedSecret() {
               </ul>
             @endif
           </section>
+          @endif
         </div>
 
         @if (routing)
@@ -351,6 +360,8 @@ async function copyRevealedSecret() {
       </div>
     </div>
   </section>
+@elseif (farmer && roleBlocked)
+  @include('console-no-access.stx')
 @elseif (farmer)
   <section class="mx-auto px-4 py-12 max-w-[700px]">
     <h1>{t:dashboard.registerHoldingFirstTitle}</h1>

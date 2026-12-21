@@ -1484,7 +1484,9 @@
     "seedSecurity": "Demo-Sensoren und -Modi für die Geländesicherung vorab einrichten",
     "createHolding": "Betrieb anlegen",
     "detectionsCountOne": "{count} Erkennung",
-    "detectionsCountOther": "{count} Erkennungen"
+    "detectionsCountOther": "{count} Erkennungen",
+    "noAccessTitle": "Ihre Rolle umfasst diese Seite nicht",
+    "noAccessBody": "Die Betriebsleitung legt fest, was jedes Teammitglied sieht. Bitten Sie sie, Ihre Rolle zu ändern, wenn Sie diese Seite brauchen."
   },
   "detail": {
     "moreIn": "Mehr in"

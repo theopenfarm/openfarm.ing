@@ -24,10 +24,13 @@ const coopBenchmarkSnap = coopPriv.protectCooperativeBenchmarks([
 
 const portfolioRows = []
 for (const h of holdings) {
+  // Each figure follows the permission it needs, so a team member sees
+  // only the fields, findings and security state their role covers.
+  const canSeeSecurity = board.hasHoldingScopePermission(h, 'security:read')
   const [fields, detections, overview] = await Promise.all([
-    board.fieldsFor(h.id),
-    board.detectionTotals(h.id),
-    sec.securityOverviewFor(h.id),
+    board.fieldsFor(h.id, board.scopedFieldIds(h, 'fields:read')),
+    board.detectionTotals(h.id, board.scopedFieldIds(h, 'detections:read')),
+    canSeeSecurity ? sec.securityOverviewFor(h.id) : Promise.resolve(null),
   ])
   portfolioRows.push({
     id: h.id,
@@ -38,11 +41,12 @@ for (const h of holdings) {
     hectares: h.hectares || fields.reduce((a, f) => a + Number(f.hectares ?? 0), 0),
     fieldCount: fields.length,
     openDetections: detections.open,
-    securityMode: overview.mode,
-    openIncidents: overview.metrics.openIncidents,
-    sensorsOnline: overview.metrics.sensorsOnline,
-    sensorsTotal: overview.metrics.sensorsTotal,
-    openIncidentsText: strings.fillPlaceholders(copy.portfolioConsole.openIncidentsCount, { count: overview.metrics.openIncidents }),
+    canSeeSecurity,
+    securityMode: overview?.mode ?? '',
+    openIncidents: overview?.metrics.openIncidents ?? 0,
+    sensorsOnline: overview?.metrics.sensorsOnline ?? 0,
+    sensorsTotal: overview?.metrics.sensorsTotal ?? 0,
+    openIncidentsText: overview ? strings.fillPlaceholders(copy.portfolioConsole.openIncidentsCount, { count: overview.metrics.openIncidents }) : '',
   })
 }
 
@@ -113,12 +117,19 @@ const benchmarkBodyText = strings.fillPlaceholders(copy.portfolioConsole.benchma
                       <td>{t:enums.teamRole.{{ row.role }}} ({t:enums.accessVia.{{ row.accessVia }}})</td>
                       <td class="telemetry">{{ row.fieldCount }} / {{ strings.formatFigure(row.hectares) }} ha</td>
                       <td class="telemetry">{{ row.openDetections }}</td>
-                      <td>{t:enums.securityMode.{{ row.securityMode }}}</td>
-                      <td class="telemetry">{{ row.sensorsOnline }}/{{ row.sensorsTotal }} · {{ row.openIncidentsText }}</td>
+                      @if (row.canSeeSecurity)
+                        <td>{t:enums.securityMode.{{ row.securityMode }}}</td>
+                        <td class="telemetry">{{ row.sensorsOnline }}/{{ row.sensorsTotal }} · {{ row.openIncidentsText }}</td>
+                      @else
+                        <td>-</td>
+                        <td class="telemetry">-</td>
+                      @endif
                       <td>
                         <div class="flex gap-1.5">
                           <a href="/dashboard?farm={{ row.id }}" class="console-chip console-chip-link">{t:dashboard.overview}</a>
-                          <a href="/dashboard/security?farm={{ row.id }}" class="console-chip console-chip-link">{t:nav.security}</a>
+                          @if (row.canSeeSecurity)
+                            <a href="/dashboard/security?farm={{ row.id }}" class="console-chip console-chip-link">{t:nav.security}</a>
+                          @endif
                         </div>
                       </td>
                     </tr>

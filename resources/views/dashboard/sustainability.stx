@@ -25,14 +25,18 @@ const railActive = 'sustainability'
 const farmer = await session.currentUser()
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
-const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+// A team member whose role lacks `sustainability:read` gets the no-access panel, and none
+// of this page's data is loaded for them.
+const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'sustainability:read')
+const farm = roleBlocked ? null : accessibleFarm
 const summary = farmer && farm ? await board.dashboardFor(Number(farmer.id), farm.id, { email: farmer.email, emailVerified: farmer.emailVerified }) : null
-const report = summary && farm ? await sus.holdingReport(farm.id, farm.name, new Date(), farm.allowedFieldIds).catch(() => null) : null
+const report = summary && farm ? await sus.holdingReport(farm.id, farm.name, new Date(), board.scopedFieldIds(farm, 'fields:read')).catch(() => null) : null
 const ledger = report?.ledger
-const overview = farm ? await sec.securityOverviewFor(farm.id) : null
+const overview = farm && board.hasHoldingScopePermission(farm, 'security:read') ? await sec.securityOverviewFor(farm.id) : null
 const cert = farm && overview ? ins.measuredCertificate(farm.name, overview).certificate : null
 const totalHaForCalc = summary ? Math.max(1, Number(summary.farm?.hectares ?? summary.totals.hectares ?? 50)) : 50
-const holdingFields = farm ? await board.fieldsFor(farm.id) : []
+const holdingFields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
 const harvestLots = farm ? lotsMod.listHarvestLots(farm.id).slice(0, 8) : []
 const activeLockouts = farm ? phiMod.listFieldSprayLockouts(farm.id).slice(0, 6) : []
 const susOk = reqUrl.includes('ok=lot_recorded')
@@ -432,6 +436,8 @@ const rainSavingsLine = rainwaterSnap ? strings.fillPlaceholders(copy.sustainabi
     <p role="alert" class="mt-4">{t:sustainabilityConsole.historyUnavailableBody}</p>
     <a class="mt-6 btn btn-primary" href="/dashboard">{t:dashboard.goToDashboard}</a>
   </section>
+@elseif (farmer && roleBlocked)
+  @include('console-no-access.stx')
 @elseif (farmer)
   <section class="mx-auto pb-24 pt-14 px-5 max-w-[1240px]">
     <h1 class="text-[2rem]">{t:dashboard.registerHoldingFirstTitle}</h1>

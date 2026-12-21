@@ -1484,7 +1484,9 @@
     "seedSecurity": "Pre-configure demo perimeter security sensors and modes",
     "createHolding": "Create holding",
     "detectionsCountOne": "{count} detection",
-    "detectionsCountOther": "{count} detections"
+    "detectionsCountOther": "{count} detections",
+    "noAccessTitle": "Your role does not include this page",
+    "noAccessBody": "The holding's owner decides what each team member can see. Ask them to change your role if you need this page."
   },
   "detail": {
     "moreIn": "More in"

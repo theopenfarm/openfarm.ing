@@ -25,10 +25,15 @@ const railActive = 'fleet'
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
-const holdings = farmer ? await board.accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified) : []
-const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
-const primaryFarmId = farm?.id ?? holdings[0]?.id ?? 0
-const holdingFields = primaryFarmId ? await board.fieldsFor(primaryFarmId) : []
+// Billing covers only the holdings whose fleet this person may see.
+const holdings = farmer ? (await board.accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified)).filter(h => board.hasHoldingScopePermission(h, 'fleet:read')) : []
+const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+// A team member whose role lacks `fleet:read` gets the no-access panel, and none
+// of this page's data is loaded for them.
+const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'fleet:read')
+const farm = roleBlocked ? null : accessibleFarm
+const primaryFarmId = farm?.id ?? 0
+const holdingFields = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
 const blackboxLogs = primaryFarmId ? blackbox.listFlightBlackboxRecords(primaryFarmId).slice(0, 10) : []
 const adrManifest = batteryAdr.buildAdrUn3481Manifest('Open Farming Service Van 1', [
   { packSerial: 'BAT-A-01', nominalWh: 222, nominalCapacityAh: 10, measuredCapacityAh: 9.3, cycleCount: 72, cellInternalResistanceMOhm: 5.1 },
@@ -147,7 +152,7 @@ const fleetErr = reqUrl.includes('e=ticket')
 const billing = farmer
   ? await Promise.all(holdings.map(async (h) => {
       // Billed on every completed flight, not the newest page of them.
-      const totals = await board.flightTotals(h.id)
+      const totals = await board.flightTotals(h.id, board.scopedFieldIds(h, 'flights:read'))
       const billableHectares = Math.round(totals.completedHectares * 10) / 10
       return {
         farmId: h.id,
@@ -190,7 +195,7 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
 
 @section('content')
 
-@if (farmer)
+@if (farmer && farm)
   <section class="mx-auto px-3 py-6 sm:px-5 max-w-[1500px] console">
     <div class="console-shell">
       @include('dashboard-rail.stx')
@@ -443,6 +448,14 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
         </section>
       </div>
     </div>
+  </section>
+@elseif (farmer && roleBlocked)
+  @include('console-no-access.stx')
+@elseif (farmer)
+  <section class="mx-auto px-4 py-12 max-w-[700px]">
+    <h1>{t:dashboard.registerHoldingFirstTitle}</h1>
+    <p class="mt-2 text-[var(--text-2)]">{t:fleetConsole.noHoldings}</p>
+    <a href="/dashboard" class="inline-block mt-4 btn btn-primary">{t:dashboard.goToDashboard}</a>
   </section>
 @else
   <section class="mx-auto pb-24 pt-14 px-5 max-w-[1240px]">

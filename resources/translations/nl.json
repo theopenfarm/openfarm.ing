@@ -1484,7 +1484,9 @@
     "seedSecurity": "Demosensoren en -modi voor terreinbeveiliging vooraf instellen",
     "createHolding": "Bedrijf aanmaken",
     "detectionsCountOne": "{count} detectie",
-    "detectionsCountOther": "{count} detecties"
+    "detectionsCountOther": "{count} detecties",
+    "noAccessTitle": "Uw rol geeft geen toegang tot deze pagina",
+    "noAccessBody": "De eigenaar van het bedrijf bepaalt wat elk teamlid ziet. Vraag hem of haar uw rol aan te passen als u deze pagina nodig hebt."
   },
   "detail": {
     "moreIn": "Meer in"

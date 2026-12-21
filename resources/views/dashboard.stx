@@ -26,17 +26,22 @@ const requestedFarmId = board.requestedFarmIdFromUrl(dashUrl)
 const holdings = farmer ? await board.accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified) : []
 const selectedFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
 const data = farmer ? await board.dashboardFor(Number(farmer.id), selectedFarm?.id ?? null, { email: farmer.email, emailVerified: farmer.emailVerified }) : null
-const securityOverview = selectedFarm ? await sec.securityOverviewFor(selectedFarm.id) : null
-const herdingWaiting = selectedFarm
+// A team member sees only the panels their role covers; the governance
+// panel (insurance posture, AI Act log, audit anchor) is the owner's.
+const canSeeSecurity = Boolean(selectedFarm) && board.hasHoldingScopePermission(selectedFarm, 'security:read')
+const canSeeHerding = Boolean(selectedFarm) && board.hasHoldingScopePermission(selectedFarm, 'herding:read')
+const isOwner = selectedFarm?.accessVia === 'owner'
+const securityOverview = canSeeSecurity ? await sec.securityOverviewFor(selectedFarm.id) : null
+const herdingWaiting = canSeeHerding
   ? (await herding.movesFor([selectedFarm.id])).filter(m => m.status === 'planned' || m.status === 'authorised').length
   : 0
-const holdingFields = selectedFarm ? await board.fieldsFor(selectedFarm.id) : []
-const actuarialPosture = selectedFarm && securityOverview
+const holdingFields = selectedFarm ? await board.fieldsFor(selectedFarm.id, board.scopedFieldIds(selectedFarm, 'fields:read')) : []
+const actuarialPosture = isOwner && securityOverview
   ? actuarialMod.evaluateInsuranceActuarialPosture(actuarialMod.holdingActuarialInput(selectedFarm.id, securityOverview))
   : null
-const aiActSummary = selectedFarm ? aiActMod.summarizeAiActGovernance(selectedFarm.id) : null
+const aiActSummary = isOwner ? aiActMod.summarizeAiActGovernance(selectedFarm.id) : null
 const platformSlo = sloMod.evaluatePlatformSlo()
-const merkleAnchor = selectedFarm ? merkleMod.buildHoldingAuditMerkleAnchor(selectedFarm.id, 100) : null
+const merkleAnchor = isOwner ? merkleMod.buildHoldingAuditMerkleAnchor(selectedFarm.id, 100) : null
 
 // A farmer whose first flight has not happened yet still gets a dashboard:
 // their booked visits, and the demonstration field as the worked example of

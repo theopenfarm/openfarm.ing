@@ -8,6 +8,7 @@ import { mail } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { renderTemplate } from '@stacksjs/stx/render'
+import { grantFarmTeamAccess } from '../../app/Support/team/access'
 import de from '../../resources/translations/de.json'
 import en from '../../resources/translations/en.json'
 import nl from '../../resources/translations/nl.json'
@@ -67,12 +68,12 @@ const PAGES = [
   'dashboard/team',
 ]
 
-async function render(page: string, locale: keyof typeof LOCALES): Promise<string> {
+async function render(page: string, locale: keyof typeof LOCALES, as = token): Promise<string> {
   const scope = globalThis as { requestContext?: unknown, __stxServeContext?: unknown }
   const prefix = locale === 'en' ? '' : `/${locale}`
   scope.requestContext = {
     url: () => `${origin}${prefix}/${page}`,
-    cookie: (name: string) => name === authCookieName() ? token : null,
+    cookie: (name: string) => name === authCookieName() ? as : null,
   }
   scope.__stxServeContext = { locale }
   return await renderTemplate(resolve(`resources/views/${page}.stx`), {
@@ -123,5 +124,26 @@ const fieldsPage = await render('dashboard/fields', 'en')
 assert.match(fieldsPage, /<option value="fallow"\s+selected/, 'the fallow parcel\'s form has fallow selected')
 assert.doesNotMatch(fieldsPage, /<option value="active"\s+selected/, 'and not active')
 assert(fieldsPage.includes('{t:enums.fieldStatus.fallow}</p>'), 'its row shows the fallow status')
+
+// A night watch sees the security console and nothing their role leaves out:
+// no team list, no integrations, no herding, and no field of the holding.
+const farm = await db.selectFrom('farms').select(['id']).where('user_id', '=', Number(user.id)).executeTakeFirst()
+assert(farm?.id)
+const watcher = await db.insertInto('users').values({ name: 'Night watch', email: 'night-watch@example.test', password: 'not-a-production-password-1234', email_verified_at: new Date().toISOString() }).returningAll().executeTakeFirst()
+assert(watcher?.id)
+const watcherSession = await Auth.loginUsingId(Number(watcher.id))
+assert(watcherSession)
+const granted = grantFarmTeamAccess({ farmId: Number(farm.id), email: 'night-watch@example.test', displayName: 'Night watch', role: 'night_watch', invitedByUserId: Number(user.id) })
+assert(granted.ok)
+const watcherToken = String(watcherSession.token)
+for (const page of ['dashboard/team', 'dashboard/integrations', 'dashboard/herding', 'dashboard/fleet', 'dashboard/sustainability']) {
+  const html = await render(page, 'en', watcherToken)
+  assert(html.includes('{t:dashboard.noAccessTitle}'), `night watch: /${page} shows the no-access panel`)
+  assert(!html.includes('console-farmer@example.test'), `night watch: /${page} shows no owner details`)
+}
+const watchSecurity = await render('dashboard/security', 'en', watcherToken)
+assert(!watchSecurity.includes('{t:dashboard.noAccessTitle}'), 'night watch: the security console opens')
+for (const page of ['dashboard/fields', 'dashboard/flights', 'dashboard/detections', 'dashboard'])
+  assert(!(await render(page, 'en', watcherToken)).includes('Top Ten'), `night watch: /${page} shows no field`)
 
 console.log(JSON.stringify({ oracle: 'dashboard-pages-render', rendered }))
