@@ -1,5 +1,8 @@
 import { computeGeodesicHectares } from '../../app/Support/geospatial/parcel-import'
 import { describe, expect, test } from 'bun:test'
+import { randomUUID } from 'node:crypto'
+import { isInTransaction } from '@stacksjs/database'
+import { dispatch, listen, off } from '@stacksjs/events'
 import { isCapabilityInSeason } from '../../app/Jobs/ScheduleCapabilityFlights'
 import { generateSignedIsoxmlBundle } from '../../app/Support/agronomy/isoxml'
 import { validateAgronomicSafetyClamps, verifyIsoxmlPrescription } from '../../app/Support/agronomy/prescriptions'
@@ -195,6 +198,43 @@ describe('Operational resilience, Insurer Risk Certificate, What-If Playground &
     const warnings = auditSecurityExpiries(overview, now)
     expect(warnings.some(w => w.kind === 'sora_permit' && w.severity === 'critical')).toBe(true)
     expect(warnings.some(w => w.kind === 'sensor_battery')).toBe(true)
+  })
+
+  test('runs event listeners after an idempotent operation commits, and never for one that rolls back', async () => {
+    const seen: string[] = []
+    // A listener that ran inside the operation would find its transaction still open.
+    const listener = (payload: unknown) => {
+      seen.push(`${String((payload as { key?: unknown })?.key)}:${isInTransaction() ? 'inside' : 'after-commit'}`)
+    }
+    // Keys of their own each run: the test database keeps receipts between runs.
+    const run = randomUUID()
+    listen('test:idem-commit' as never, listener as never)
+    try {
+      await runWithIdempotency({
+        scope: 'test:idem-events',
+        key: `${run}-ok`,
+        payload: { a: 1 },
+        execute: async () => {
+          dispatch('test:idem-commit' as never, { key: 'ok' } as never)
+          return Response.json({ created: true }, { status: 201 })
+        },
+      })
+      const refused = await runWithIdempotency({
+        scope: 'test:idem-events',
+        key: `${run}-refused`,
+        payload: { a: 2 },
+        execute: async () => {
+          dispatch('test:idem-commit' as never, { key: 'rolled-back' } as never)
+          return Response.json({ ok: false }, { status: 503 })
+        },
+      })
+      expect(refused.status).toBe(503)
+      await Bun.sleep(10)
+      expect(seen).toEqual(['ok:after-commit'])
+    }
+    finally {
+      off('test:idem-commit' as never, listener as never)
+    }
   })
 
   test('verifies Idempotency-Key replay/409, ETag 304, job heartbeats, SSRF webhook check, seasonal windows & What-If Lab', async () => {

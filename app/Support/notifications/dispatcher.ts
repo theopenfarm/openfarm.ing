@@ -1,5 +1,6 @@
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { createHmac } from 'node:crypto'
+import { deferEvents } from '@stacksjs/events'
 import { validateOutboundWebhookUrl } from '../integrations/webhooks'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 import { opsKvGet, opsKvList, opsKvSet } from '../sqlite-kv'
@@ -81,7 +82,13 @@ export async function runWithIdempotency(options: {
   // response survives even when the client never receives the original reply.
   const rollback = new Error('Retryable response')
   let failed: Response | undefined
-  return db.transaction(async () => {
+  // Events the operation dispatches (an observed model's :updated, and the
+  // listeners that publish to the live stream and the webhooks) are held
+  // until the receipt and the operation commit, and dropped if they roll
+  // back. Run inside the transaction, a listener's own write on the
+  // operational store waited on this transaction's write lock, blocked the
+  // event loop for the busy timeout, then lost the event to SQLITE_BUSY.
+  return deferEvents(() => db.transaction(async () => {
     await db.deleteFrom('operation_receipts').where('operation_key', '=', operationKey).where('expires_at', '<=', now).execute()
     const existing = await db.selectFrom('operation_receipts').selectAll().where('operation_key', '=', operationKey).executeTakeFirst() as any
     if (existing)
@@ -101,7 +108,7 @@ export async function runWithIdempotency(options: {
     }
     await db.updateTable('operation_receipts').set({ response: JSON.stringify(receipt) }).where('operation_key', '=', operationKey).execute()
     return response
-  }, sqliteWriteOptions()).catch((error) => {
+  }, sqliteWriteOptions())).catch((error) => {
     if (error === rollback && failed) return failed
     throw error
   })
