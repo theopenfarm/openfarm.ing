@@ -6,6 +6,7 @@ import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { updateSecurityPermit } from '../../Support/security/incidents'
 import { userFromNativeRequest } from '../../Support/session'
+import { wallTimeToIso } from '../../Support/local-time'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
 
@@ -40,7 +41,11 @@ export default new Action({
     const rawDpia = request.get('dpia_completed')
     const rawWebhook = request.get('control_room_webhook_url')
     const rawEscalate = Number(request.get('auto_escalate_seconds') ?? 90)
-    const rawExpires = String(request.get('sora_expires_at') ?? '').trim()
+    // The console sends a calendar day: the permit runs to the end of it on the holding's clock.
+    const enteredExpiry = String(request.get('sora_expires_at') ?? '').trim()
+    const rawExpires = /^\d{4}-\d{2}-\d{2}$/.test(enteredExpiry)
+      ? (wallTimeToIso(enteredExpiry, { hour: 23, minute: 59, second: 59 }) ?? 'invalid')
+      : enteredExpiry
     if (!Number.isFinite(rawEscalate) || rawEscalate < 15 || rawEscalate > 600) {
       return wantsHtml(request)
         ? seeOther(`/dashboard/security?farm=${primary.id}&e=permit`, request)

@@ -47,6 +47,8 @@ const incidentQuickActions = [
   { action: 'verify_rover', label: '{t:securityConsole.actVerifyRover}' },
 ]
 const overview = farm ? await sec.securityOverviewFor(farm.id) : null
+const localTime = await import(nodePath.join(process.cwd(), 'app/Support/local-time.ts'))
+const soraExpiryDay = localTime.isoToWallDay(overview?.permit.soraExpiresAt)
 
 const openIncidents = overview
   ? overview.incidents
@@ -758,7 +760,7 @@ onMount(() => {
             </label>
             <label class="flight-field">
               <span class="flight-label">{t:securityConsole.soraExpiry}</span>
-              <input type="text" name="sora_expires_at" class="flight-input" value="{{ overview.permit.soraExpiresAt }}" placeholder="2027-12-31T23:59:59Z">
+              <input type="date" name="sora_expires_at" class="flight-input" value="{{ soraExpiryDay }}">
             </label>
             <label class="flight-field">
               <span class="flight-label">{t:securityConsole.controlRoomLabel}</span>

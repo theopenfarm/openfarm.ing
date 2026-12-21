@@ -19,6 +19,7 @@ import { evaluateLivestockThermalWelfare } from '../../Support/herding/thermal-w
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { requireScopedHolding } from '../../Support/session'
+import { wallTimeToIso } from '../../Support/local-time'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -400,7 +401,11 @@ export const HarvestLotRecordAction = new Action({
     const stage = (body.stage ?? request.get('stage')) as LotStage
     if (stage === 'harvest_review' && scoped.actor.apiKeyId)
       return Response.json({ ok: false, message: 'A human reviewer must sign in.' }, { status: 403, headers: scoped.headers })
-    const occurred = body.occurredAt ?? body.timestampIso ?? request.get('occurred_at')
+    // The console's datetime-local field sends the holding's wall-clock time with no zone.
+    const enteredOccurred = body.occurredAt ?? body.timestampIso ?? request.get('occurred_at')
+    const occurred = typeof enteredOccurred === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?$/.test(enteredOccurred.trim())
+      ? (wallTimeToIso(enteredOccurred) ?? enteredOccurred)
+      : enteredOccurred
     let event
     try {
       if (occurred && (typeof occurred !== 'string' || !/T.*Z$/.test(occurred)))
