@@ -505,29 +505,20 @@ describe('Audit Regression Suite: Native Client, OpenAPI 3.1, SDK & Frontend Gua
     expect(sdk).toContain('content-type')
   })
 
-  it('preserves static frontend, service worker, and route ordering fixes', () => {
-    const sw = readFileSync(join(ROOT, 'public/sw.js'), 'utf8')
-    expect(sw).toContain("'/register'")
-    expect(sw).toContain('isCacheablePublicResponse')
-    expect(sw).toContain('CLEAR_AUTH_CACHE')
-
+  // The service worker (tests/unit/service-worker.test.ts), the view-wide
+  // template rules (view-rules.test.ts) and the import route reached ahead of
+  // /dashboard/fields/{id} (holding-transactions.ts posts to it) are tested by
+  // what they do. What is left here is markup the pages must carry.
+  it('keeps the site chrome, the legal-hold control and the not-found answers in their views', () => {
     const layout = readFileSync(join(ROOT, 'resources/views/layouts/site.stx'), 'utf8')
     expect(layout).toContain('/site-chrome.js')
-    expect(layout).not.toContain('document.querySelectorAll')
 
     const secView = readFileSync(join(ROOT, 'resources/views/dashboard/security.stx'), 'utf8')
     expect(secView).toContain('name="legal_hold"')
-
-    const intView = readFileSync(join(ROOT, 'resources/views/dashboard/integrations.stx'), 'utf8')
-    expect(intView).not.toContain('@elsepaused')
-    expect(intView).not.toContain('@elseFailed')
 
     const featSlug = readFileSync(join(ROOT, 'resources/views/features/[slug].stx'), 'utf8')
     const ucSlug = readFileSync(join(ROOT, 'resources/views/use-cases/[slug].stx'), 'utf8')
     expect(featSlug).toContain('notFound()')
     expect(ucSlug).toContain('notFound()')
-
-    const routes = readFileSync(join(ROOT, 'routes/api.ts'), 'utf8')
-    expect(routes.indexOf("'/dashboard/fields/import-geo'")).toBeLessThan(routes.indexOf("'/dashboard/fields/{id}'"))
   })
 })

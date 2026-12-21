@@ -512,17 +512,11 @@ describe('Round 2 Audit Regressions: Jobs, CLI Backups, Migrations, Native Contr
     const siteLayout = readFileSync(resolve(root, 'resources/views/layouts/site.stx'), 'utf8')
     expect(siteLayout).toContain('@if (!layoutPageNoIndex)')
 
-    const sw = readFileSync(resolve(root, 'public/sw.js'), 'utf8')
-    expect(sw).toContain('event.waitUntil(networkPromise')
-
     const chrome = readFileSync(resolve(root, 'public/site-chrome.js'), 'utf8')
     expect(chrome).toContain('CLEAR_AUTH_CACHE')
 
-    const integrations = readFileSync(resolve(root, 'resources/views/dashboard/integrations.stx'), 'utf8')
-    const team = readFileSync(resolve(root, 'resources/views/dashboard/team.stx'), 'utf8')
-    expect(integrations).not.toContain('onclick="return confirm(')
-    expect(team).not.toContain('onclick="return confirm(')
-
+    // The service worker's background refresh and the views' ban on inline
+    // handlers are tested by service-worker.test.ts and view-rules.test.ts.
     for (const locale of ['en', 'de', 'nl']) {
       const json = readFileSync(resolve(root, `resources/translations/${locale}.json`), 'utf8')
       expect(json).not.toContain('—')
