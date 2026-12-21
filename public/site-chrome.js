@@ -174,6 +174,9 @@
   document.addEventListener('submit', (event) => {
     const form = event.target
     if (!(form instanceof HTMLFormElement)) return
+    // A form with its own submit handler has asked already and sent the
+    // request itself; asking again here would be a second, inert prompt.
+    if (event.defaultPrevented) return
     const msg = form.getAttribute('data-confirm')
     if (msg && !window.confirm(msg)) {
       event.preventDefault()
