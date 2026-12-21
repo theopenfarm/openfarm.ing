@@ -102,6 +102,8 @@ export const WeatherWindowAction = new Action({
           sunsetHourLocal24: body.sunsetHourLocal24,
           tankMixContainsPyrethroid: body.tankMixContainsPyrethroid,
           tankMixContainsAzoleFungicide: body.tankMixContainsAzoleFungicide,
+          pyrethroidMixNote: ['NB6623', 'NB6612', 'NB6613'].includes(String(body.pyrethroidMixNote)) ? body.pyrethroidMixNote : undefined,
+          tankMixContainsOtherInsecticide: body.tankMixContainsOtherInsecticide === true,
         })
       : null
 

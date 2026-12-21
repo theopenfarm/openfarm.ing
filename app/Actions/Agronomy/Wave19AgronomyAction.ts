@@ -98,7 +98,7 @@ export const OilseedRapeAutumnAction = new Action({
 
 export const BeeProtectionAction = new Action({
   name: 'BeeProtectionAction',
-  description: 'Enforce German Bienenschutzverordnung (B1-B4) pollinator rules and pyrethroid + azole tank-mix B1 escalation',
+  description: 'Enforce German Bienenschutzverordnung (B1-B4) pollinator rules and tank-mix ratings (insecticide mixes, pyrethroid + azole by NB6623/NB6612/NB6613)',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -114,6 +114,8 @@ export const BeeProtectionAction = new Action({
       isAfterEveningBeeFlight: body.isAfterEveningBeeFlight,
       tankMixContainsPyrethroid: Boolean(body.tankMixContainsPyrethroid),
       tankMixContainsAzoleFungicide: Boolean(body.tankMixContainsAzoleFungicide),
+      pyrethroidMixNote: ['NB6623', 'NB6612', 'NB6613'].includes(String(body.pyrethroidMixNote)) ? body.pyrethroidMixNote : undefined,
+      tankMixContainsOtherInsecticide: body.tankMixContainsOtherInsecticide === true,
       sunsetHourLocal24: body.sunsetHourLocal24 !== undefined ? Number(body.sunsetHourLocal24) : undefined,
     })
     return Response.json({ ok: true, data })

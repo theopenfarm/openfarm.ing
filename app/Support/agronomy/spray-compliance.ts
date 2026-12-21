@@ -1,3 +1,4 @@
+import type { PyrethroidAzoleMixNote } from './bee-protection-b1b4'
 import { evaluateBeeProtectionB1B4 } from './bee-protection-b1b4'
 import { toSafeCsv } from '../interoperability'
 import { canonicalJson, sha256Hex } from '../security/privacy'
@@ -87,6 +88,8 @@ export interface BeeProtectionInput {
   sunsetHourLocal24?: number
   tankMixContainsPyrethroid?: boolean
   tankMixContainsAzoleFungicide?: boolean
+  pyrethroidMixNote?: PyrethroidAzoleMixNote
+  tankMixContainsOtherInsecticide?: boolean
 }
 
 export interface BeeProtectionVerdict {
@@ -109,6 +112,8 @@ export function evaluateBeeProtectionGate(input: BeeProtectionInput): BeeProtect
     sunsetHourLocal24: input.sunsetHourLocal24,
     tankMixContainsPyrethroid: input.tankMixContainsPyrethroid === true,
     tankMixContainsAzoleFungicide: input.tankMixContainsAzoleFungicide === true,
+    pyrethroidMixNote: input.pyrethroidMixNote,
+    tankMixContainsOtherInsecticide: input.tankMixContainsOtherInsecticide === true,
   })
   return {
     allowed: result.applicationPermitted,

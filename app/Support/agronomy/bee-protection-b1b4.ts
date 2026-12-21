@@ -5,6 +5,13 @@
 
 export type BeeHazardClass = 'B1' | 'B2' | 'B3' | 'B4'
 
+/**
+ * The note a B4 pyrethroid's approval carries for mixing it with an azole
+ * fungicide: NB6623 makes the mix B2; NB6612 and NB6613 bar the mix from
+ * flowering plants and where bees forage, which treats it as B1 there.
+ */
+export type PyrethroidAzoleMixNote = 'NB6623' | 'NB6612' | 'NB6613'
+
 export interface BeeProtectionInput {
   parcelName: string
   productBeeClass: BeeHazardClass
@@ -17,12 +24,18 @@ export interface BeeProtectionInput {
   isAfterEveningBeeFlight?: boolean
   tankMixContainsPyrethroid: boolean
   tankMixContainsAzoleFungicide: boolean
+  /** The pyrethroid's mixing note from its approval, when the mix has a pyrethroid and an azole. */
+  pyrethroidMixNote?: PyrethroidAzoleMixNote
+  /** The tank mix holds an insecticide that is not a pyrethroid. */
+  tankMixContainsOtherInsecticide?: boolean
 }
 
 export interface BeeProtectionResult {
   parcelName: string
   effectiveBeeClass: BeeHazardClass
   synergismEscalatedToB1: boolean
+  /** The class the tank mix itself has, when it is stricter than none; the product's own class may be stricter still. */
+  tankMixClass: BeeHazardClass | null
   applicationPermitted: boolean
   allowedWindow: string
   violations: string[]
@@ -30,6 +43,22 @@ export interface BeeProtectionResult {
 }
 
 const VALID_BEE_CLASSES = new Set<BeeHazardClass>(['B1', 'B2', 'B3', 'B4'])
+/** Strictest first. */
+const CLASS_ORDER: readonly BeeHazardClass[] = ['B1', 'B2', 'B3', 'B4']
+
+function tankMixRating(input: BeeProtectionInput): { beeClass: BeeHazardClass, reason: string } | null {
+  if (input.tankMixContainsPyrethroid && input.tankMixContainsOtherInsecticide)
+    return { beeClass: 'B1', reason: 'A tank mix of two insecticides is bee-hazardous (B1).' }
+  if (input.tankMixContainsOtherInsecticide && input.tankMixContainsAzoleFungicide)
+    return { beeClass: 'B1', reason: 'A non-pyrethroid insecticide mixed with an azole fungicide is bee-hazardous (B1).' }
+  if (!(input.tankMixContainsPyrethroid && input.tankMixContainsAzoleFungicide))
+    return null
+  if (input.pyrethroidMixNote === 'NB6623')
+    return { beeClass: 'B2', reason: 'The pyrethroid\'s approval (NB6623) rates its mix with an azole fungicide B2.' }
+  if (input.pyrethroidMixNote === 'NB6612' || input.pyrethroidMixNote === 'NB6613')
+    return { beeClass: 'B1', reason: `The pyrethroid's approval (${input.pyrethroidMixNote}) bars its mix with an azole fungicide from flowering plants and where bees forage.` }
+  return { beeClass: 'B1', reason: 'A pyrethroid mixed with an azole fungicide is treated as B1 unless the pyrethroid\'s approval carries NB6623, which makes the mix B2.' }
+}
 
 export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtectionResult {
   const violations: string[] = []
@@ -47,6 +76,7 @@ export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtect
       parcelName: input.parcelName,
       effectiveBeeClass: 'B1',
       synergismEscalatedToB1: false,
+      tankMixClass: null,
       applicationPermitted: false,
       allowedWindow: 'LOCKED: invalid product bee class or local application hour',
       violations: [
@@ -58,14 +88,20 @@ export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtect
     }
   }
 
-  // Statutory German BienenschutzV tank-mix rule: B4 pyrethroid + EBI/azole fungicide escalates to B1!
-  const synergismEscalatedToB1 = input.tankMixContainsPyrethroid && input.tankMixContainsAzoleFungicide && input.productBeeClass !== 'B1'
-  const effectiveBeeClass: BeeHazardClass = synergismEscalatedToB1 ? 'B1' : input.productBeeClass
+  // Tank mixes (BienSchV and the BVL approval notes): two insecticides in one mix, or a
+  // non-pyrethroid insecticide with an azole fungicide, are B1. A B4 pyrethroid with an
+  // azole is B2 where its approval carries NB6623; NB6612 and NB6613 bar the mix where
+  // bees forage, so it is B1 there. Without the note the mix is treated as B1. A mix never
+  // makes a product milder than its own class.
+  const tank = tankMixRating(input)
+  const effectiveBeeClass: BeeHazardClass = tank && CLASS_ORDER.indexOf(tank.beeClass) < CLASS_ORDER.indexOf(input.productBeeClass)
+    ? tank.beeClass
+    : input.productBeeClass
+  const synergismEscalatedToB1 = effectiveBeeClass === 'B1' && input.productBeeClass !== 'B1'
   const beesForagingSite = input.cropFlowering || input.floweringWeedsPresent || input.aphidHoneydewPresent
 
-  if (synergismEscalatedToB1) {
-    recommendations.push('Tank-mix combines pyrethroid insecticide with azole (EBI) fungicide; German BienenschutzV escalates effective rating to B1 (bee-hazardous).')
-  }
+  if (tank && effectiveBeeClass !== input.productBeeClass)
+    recommendations.push(`${tank.reason} The application is rated ${effectiveBeeClass}.`)
 
   let applicationPermitted = true
   let allowedWindow = 'Any weather-compliant daylight or evening window'
@@ -105,6 +141,7 @@ export function evaluateBeeProtectionB1B4(input: BeeProtectionInput): BeeProtect
     parcelName: input.parcelName,
     effectiveBeeClass,
     synergismEscalatedToB1,
+    tankMixClass: tank?.beeClass ?? null,
     applicationPermitted,
     allowedWindow,
     violations,

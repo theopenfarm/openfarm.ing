@@ -136,6 +136,17 @@ describe('Wave 19 Detached JWS, FPE Attestation, Policy Sunsets, Agronomy, Trans
     expect(raps.growthRegulatorRecommended).toBe(true)
   })
 
+  const beeBase = () => ({
+    parcelName: 'Raps-Bluehend',
+    productBeeClass: 'B4' as const,
+    cropFlowering: true,
+    floweringWeedsPresent: false,
+    aphidHoneydewPresent: false,
+    applicationHourLocal24: 11,
+    tankMixContainsPyrethroid: true,
+    tankMixContainsAzoleFungicide: true,
+  })
+
   it('enforces BienenschutzV B1-B4 tank-mix escalation, DueV §12 storage, transition-cow DCAD, and AwSV tank bunding', () => {
     const bee = evaluateBeeProtectionB1B4({
       parcelName: 'Raps-Bluehend',
@@ -150,6 +161,19 @@ describe('Wave 19 Detached JWS, FPE Attestation, Policy Sunsets, Agronomy, Trans
     expect(bee.synergismEscalatedToB1).toBe(true)
     expect(bee.effectiveBeeClass).toBe('B1')
     expect(bee.applicationPermitted).toBe(false)
+
+    // With NB6623 on the pyrethroid's approval the mix is B2: evening spraying after bee flight is allowed.
+    const nb6623 = { ...beeBase(), pyrethroidMixNote: 'NB6623' as const }
+    expect(evaluateBeeProtectionB1B4(nb6623).effectiveBeeClass).toBe('B2')
+    expect(evaluateBeeProtectionB1B4(nb6623).applicationPermitted).toBe(false)
+    expect(evaluateBeeProtectionB1B4({ ...nb6623, applicationHourLocal24: 21, sunsetHourLocal24: 21 }).applicationPermitted).toBe(true)
+    // NB6612/NB6613 bar the mix where bees forage, and a mix never makes a product milder than its own class.
+    expect(evaluateBeeProtectionB1B4({ ...beeBase(), pyrethroidMixNote: 'NB6613' }).effectiveBeeClass).toBe('B1')
+    expect(evaluateBeeProtectionB1B4({ ...nb6623, productBeeClass: 'B1' }).effectiveBeeClass).toBe('B1')
+    // Two insecticides, or a non-pyrethroid insecticide with an azole, are B1.
+    expect(evaluateBeeProtectionB1B4({ ...beeBase(), tankMixContainsAzoleFungicide: false, tankMixContainsOtherInsecticide: true }).effectiveBeeClass).toBe('B1')
+    expect(evaluateBeeProtectionB1B4({ ...beeBase(), tankMixContainsPyrethroid: false, tankMixContainsOtherInsecticide: true }).effectiveBeeClass).toBe('B1')
+    expect(evaluateBeeProtectionB1B4({ ...beeBase(), tankMixContainsPyrethroid: false }).effectiveBeeClass).toBe('B4')
 
     const storage = evaluateSlurryStorageCapacity({
       holdingName: 'Hof-1',
