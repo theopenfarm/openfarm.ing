@@ -223,8 +223,7 @@ export function resolveContractorTicketReview(input: {
 
 export function listContractorTickets(farmId: number): ContractorWorkTicket[] {
   const prefix = `${farmId}:`
-  return opsKvList<ContractorWorkTicket>(NS)
-    .filter(item => item.key.startsWith(prefix))
+  return opsKvList<ContractorWorkTicket>(NS, Date.now(), false, prefix)
     .map(item => normaliseTicket(item.value as ContractorWorkTicket & LegacyTicketFields))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }

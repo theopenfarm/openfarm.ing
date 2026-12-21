@@ -127,10 +127,8 @@ export function listVeterinaryTreatments(farmId: number, herdId?: number): Veter
     return opsKvGet<VeterinaryTreatmentRecord[]>(NS, storageKey(farmId, herdId), Date.now(), true) ?? []
   const prefix = `${farmId}:`
   const out: VeterinaryTreatmentRecord[] = []
-  for (const row of opsKvList<VeterinaryTreatmentRecord[]>(NS, Date.now(), true)) {
-    if (row.key.startsWith(prefix))
-      out.push(...row.value)
-  }
+  for (const row of opsKvList<VeterinaryTreatmentRecord[]>(NS, Date.now(), true, prefix))
+    out.push(...row.value)
   return out.sort((a, b) => b.administeredAt.localeCompare(a.administeredAt))
 }
 

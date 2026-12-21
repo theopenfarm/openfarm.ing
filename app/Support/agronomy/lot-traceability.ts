@@ -267,8 +267,8 @@ export function listHarvestLots(farmId: number): Array<{
     tipHash: string
     updatedAt: string
   }> = []
-  for (const item of opsKvList<HarvestLotEvent[]>(NS, Date.now(), true)) {
-    if (!item.key.startsWith(prefix) || item.value.length === 0)
+  for (const item of opsKvList<HarvestLotEvent[]>(NS, Date.now(), true, prefix)) {
+    if (item.value.length === 0)
       continue
     const last = item.value[item.value.length - 1]
     if (!last)

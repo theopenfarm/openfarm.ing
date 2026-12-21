@@ -113,7 +113,6 @@ export function recordWaterAbstraction(input: PermitScope & { eventId: string, a
 
 export function listWaterPermits(farmId: number): WaterPermitRecord[] {
   const prefix = `${farmId}:`
-  return opsKvList<WaterPermitRecord>(NS)
-    .filter(item => item.key.startsWith(prefix))
+  return opsKvList<WaterPermitRecord>(NS, Date.now(), false, prefix)
     .map(item => item.value)
 }

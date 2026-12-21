@@ -296,6 +296,21 @@ export function opsKvDelete(namespace: string, key: string): boolean {
   return Number(res?.changes ?? 0) > 0
 }
 
+/**
+ * The first key after every key that starts with `prefix`, under SQLite's
+ * binary collation: the prefix with its last character raised by one.
+ */
+export function keyPrefixUpperBound(prefix: string): string {
+  if (!prefix)
+    throw new Error('A key prefix cannot be empty.')
+  const last = prefix.codePointAt(prefix.length - 1)!
+  if (last >= 0xD800 && last <= 0xDFFF)
+    throw new Error('A key prefix must end in a whole character.')
+  if (last >= 0x10FFFF)
+    throw new Error('A key prefix cannot end in the last character.')
+  return prefix.slice(0, -1) + String.fromCodePoint(last + 1)
+}
+
 export function opsKvList<T = unknown>(
   namespace: string,
   nowMs = Date.now(),
@@ -308,10 +323,13 @@ export function opsKvList<T = unknown>(
   if (!db)
     return []
   // Read-only query: filter expired rows (and optional tenant key prefix) in SQL rather than scanning all tenants in JS.
+  // A prefix is read as the key range [prefix, prefix with its last character
+  // raised by one), which the (namespace, item_key) primary key serves, where a
+  // substr() comparison would read every row in the namespace.
   const rows = (keyPrefix
     ? db
-        .query('SELECT item_key, value_json, updated_at, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND substr(item_key, 1, length(?)) = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
-        .all(namespace, keyPrefix, keyPrefix, nowMs)
+        .query('SELECT item_key, value_json, updated_at, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND item_key >= ? AND item_key < ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
+        .all(namespace, keyPrefix, keyPrefixUpperBound(keyPrefix), nowMs)
     : db
         .query('SELECT item_key, value_json, updated_at, expires_at_ms FROM operational_kv_store WHERE namespace = ? AND (expires_at_ms IS NULL OR expires_at_ms > ?) ORDER BY updated_at DESC')
         .all(namespace, nowMs)) as Array<{ item_key: string, value_json: string, updated_at: string, expires_at_ms: number | null }>

@@ -100,10 +100,8 @@ export function listFieldSprayLockouts(farmId: number, fieldId?: number): FieldS
     return opsKvGet<FieldSprayLockout[]>(NS, storageKey(farmId, fieldId), Date.now(), true) ?? []
   const prefix = `${farmId}:`
   const out: FieldSprayLockout[] = []
-  for (const row of opsKvList<FieldSprayLockout[]>(NS, Date.now(), true)) {
-    if (row.key.startsWith(prefix))
-      out.push(...row.value)
-  }
+  for (const row of opsKvList<FieldSprayLockout[]>(NS, Date.now(), true, prefix))
+    out.push(...row.value)
   return out.sort((a, b) => b.sprayedAt.localeCompare(a.sprayedAt))
 }
 
