@@ -1,4 +1,5 @@
 import type { AppleProvider } from '@stacksjs/socials'
+import { randomBytes } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import {
   Auth,
@@ -12,7 +13,9 @@ import User from '@stacksjs/defaults/app/Models/User.ts'
 import { dispatch } from '@stacksjs/events'
 import { log } from '@stacksjs/logging'
 import { isUniqueViolation } from '@stacksjs/orm'
+import { db, sqlDateTime } from '@stacksjs/database'
 import { createCsrfCookie, rateLimit } from '@stacksjs/router'
+import { makeHash } from '@stacksjs/security'
 import { seeOther, withLocalePrefix } from '../../Support/formResponse'
 import {
   clearLocaleCookie,
@@ -175,12 +178,20 @@ export default new Action({
 
     if (!existing) {
       try {
-        await User.create({
+        // The User model neither declares nor accepts `email_verified_at`, so
+        // a model create refused it and every first sign-in failed. Written
+        // as the framework writes a provider-verified account: the address
+        // the provider vouched for, stamped verified, with a random password
+        // nobody knows (the farmer can set one through a reset).
+        const now = sqlDateTime()
+        await db.insertInto('users').values({
           email,
           name: displayName,
-          password: `${crypto.randomUUID()}${crypto.randomUUID()}`,
-          email_verified_at: new Date().toISOString(),
-        } as any)
+          password: await makeHash(randomBytes(32).toString('hex')),
+          email_verified_at: now,
+          created_at: now,
+          updated_at: now,
+        }).execute()
         createdNew = true
       }
       catch (error) {
