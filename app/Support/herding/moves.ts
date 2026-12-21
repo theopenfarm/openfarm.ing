@@ -15,7 +15,7 @@ import type { HerdPriorKnowledge } from './environment'
 import type { Ring, Vec } from './geometry'
 import type { Corridor, GateLink } from './planner'
 import type { MoveAction } from './state'
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { liveScopes } from '../capabilities'
 import { canonicalJson, sha256Hex } from '../security/privacy'
 import { requireOperationalStore } from '../sqlite-kv'
@@ -101,7 +101,7 @@ async function withHoldingLock(farmId: number, run: () => Promise<MoveResult>): 
       if (!locked)
         throw new MoveConflict('Holding unavailable.')
       return run()
-    })
+    }, sqliteWriteOptions())
   }
   catch (error) {
     if (error instanceof MoveConflict)
@@ -1122,7 +1122,7 @@ export async function completeMove(
     return completedRow
   }
 
-  const completedRow = await db.transaction(() => doComplete(db)).catch((error: unknown) => {
+  const completedRow = await db.transaction(() => doComplete(db), sqliteWriteOptions()).catch((error: unknown) => {
     if (error instanceof MoveConflict)
       return null
     throw error
@@ -1216,7 +1216,7 @@ export async function abortMove(
     return true
   }
 
-  const abortedOk = await db.transaction(() => runAbort(db)).catch((error: unknown) => {
+  const abortedOk = await db.transaction(() => runAbort(db), sqliteWriteOptions()).catch((error: unknown) => {
     if (error instanceof MoveConflict)
       return false
     throw error

@@ -1,5 +1,5 @@
 import { createUnsubscribeToken, verifyUnsubscribeToken } from '@stacksjs/email'
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import type { SiteLocale } from './translations'
 import { inTransaction } from './transaction'
 
@@ -124,7 +124,7 @@ export async function recordNewsletterSignup(email: string, source: string, now:
     }
 
     return 'quiet'
-  })
+  }, sqliteWriteOptions())
 }
 
 export type ConfirmOutcome =
@@ -183,7 +183,7 @@ export async function confirmNewsletterSignup(email: string, locale: SiteLocale,
       .execute()
 
     return { status: 'confirmed', source }
-  })
+  }, sqliteWriteOptions())
 }
 
 export type UnsubscribeOutcome = 'unsubscribed' | 'already'
@@ -206,7 +206,7 @@ export async function unsubscribeNewsletter(email: string, now: Date = new Date(
 
     await trx.updateTable('subscribers').set({ status: 'unsubscribed', updated_at: sqlTimestamp(now) }).where('id', '=', subscriber.id).execute()
     return 'unsubscribed'
-  })
+  }, sqliteWriteOptions())
 }
 
 /**
@@ -246,6 +246,6 @@ export async function purgeUnconfirmedSignups(now: Date = new Date()): Promise<n
   await inTransaction(async (trx) => {
     await trx.deleteFrom('subscriber_emails').where('email', 'in', expired.map(row => row.email)).execute()
     await trx.deleteFrom('subscribers').where('id', 'in', expired.map(row => row.id)).where('status', '=', 'pending').execute()
-  })
+  }, sqliteWriteOptions())
   return expired.length
 }

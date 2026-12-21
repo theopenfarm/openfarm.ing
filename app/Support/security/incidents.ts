@@ -3,7 +3,7 @@ import type { AuthorizedPresenceRecord, SensorTriggerSignal, SiteWeatherSnapshot
 import type { SecurityMode } from './modes'
 import { randomUUID } from 'node:crypto'
 import type { WriteOf } from '@stacksjs/database'
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { dispatch } from '@stacksjs/events'
 import { validateOutboundWebhookDns, validateOutboundWebhookUrl } from '../integrations/webhooks'
 import { log } from '@stacksjs/logging'
@@ -443,7 +443,7 @@ export async function ingestSecurityTriggers(
 
   // The prev_hash read and the insert share one transaction so concurrent
   // ingests cannot fork the hash chain.
-  const inserted = await inTransaction(writeChainedIncident)
+  const inserted = await inTransaction(writeChainedIncident, sqliteWriteOptions())
   // Announce and return the model row, the payload the model's own observer
   // sends for every other incident write, rather than the query builder's
   // row: listeners forward it to holding streams and signed webhooks.
@@ -1013,7 +1013,7 @@ export async function emergencyHaltHolding(
     return { abortedMoves, cancelledFlights, pausedCapabilities }
   }
 
-  const { abortedMoves, cancelledFlights, pausedCapabilities } = await inTransaction(runHalt)
+  const { abortedMoves, cancelledFlights, pausedCapabilities } = await inTransaction(runHalt, sqliteWriteOptions())
 
   log.warn(`[security:emergency-halt] user=${actorId} farms=${farmIds.join(',')} abortedMoves=${abortedMoves.length} cancelledFlights=${cancelledFlights.length} pausedCapabilities=${pausedCapabilities.length}`)
 

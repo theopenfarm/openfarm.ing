@@ -1,4 +1,4 @@
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { holdingId } from './farmer-ownership'
 
 export function detectionStatus(intent: string) {
@@ -31,7 +31,7 @@ export async function updateDetections(farmIds: number[], ids: number[], status:
     const changes = rows.filter(row => row.status !== status).map(row => Number(row.id))
     const updated = changes.length ? await db.updateTable('detections').set({ status }).where('id', 'in', changes).returning(['id']).execute() : []
     return { updated: updated.length, skipped: ids.length - updated.length, matched: rows.length }
-  })
+  }, sqliteWriteOptions())
 }
 
 export function coordinates(lat: unknown, lon: unknown): [number, number] | null {

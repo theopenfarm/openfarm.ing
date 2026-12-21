@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import type { WriteOf } from '@stacksjs/database'
+import { sqliteWriteOptions } from '@stacksjs/database'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import Farm from '../../Models/Farm'
@@ -90,7 +91,7 @@ export default new Action({
         await trx.insertInto('fields').values({ ...fieldValues, created_at: nowIso, updated_at: nowIso }).execute()
       }
       return id
-    })
+    }, sqliteWriteOptions())
 
     if (farmId > 0 && (request.get('seed_security') === '1' || request.get('seed_security') === true)) {
       await seedSecurityBaselineForFarm(farmId).catch(() => {})

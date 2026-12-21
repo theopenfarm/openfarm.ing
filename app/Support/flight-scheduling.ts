@@ -1,4 +1,4 @@
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import Mission from '../Models/Mission'
 import { liveScopes, requiresVisit } from './capabilities'
 import { fieldSchedule } from './flight-cadence'
@@ -28,5 +28,5 @@ export async function scheduleFlight(farmId: number, fieldId: number, purpose: s
       farm_id: farmId, field_id: fieldId, purpose, status: 'scheduled',
       planned_hectares: Number(field.hectares), hectares_covered: 0, summary,
     } as any)
-  })
+  }, sqliteWriteOptions())
 }

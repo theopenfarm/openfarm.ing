@@ -1,6 +1,6 @@
 import type { IsoxmlPrescriptionRequest } from './isoxml'
 import type { SprayJournalEntry } from './spray-compliance'
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import type { LonLat } from '../geospatial/parcel-import'
 import { ringRelation } from '../geospatial/parcel-import'
 import { canonicalJson, sha256Hex } from '../security/privacy'
@@ -99,7 +99,7 @@ export async function approvePrescription(farmId: number, fieldId: number, mapId
     if (!saved)
       throw new RangeError('Map changed while approving.')
     return approval
-  })
+  }, sqliteWriteOptions())
 }
 
 export async function approvedPrescription(farmId: number, fieldId: number, mapId: number): Promise<Approval> {
@@ -171,7 +171,7 @@ export async function confirmSpray(farmId: number, fieldId: number, mapId: numbe
       operator_id: operatorId, evidence: JSON.stringify(entry),
     }).execute()
     return entry
-  })
+  }, sqliteWriteOptions())
 }
 
 interface NitrogenEntry {
@@ -205,7 +205,7 @@ export async function confirmNitrogen(farmId: number, fieldId: number, mapId: nu
       recorded_at: new Date().toISOString(), operator_id: operatorId, evidence: JSON.stringify(entry),
     }).execute()
     return entry
-  })
+  }, sqliteWriteOptions())
 }
 
 export async function applicationHistory(farmId: number, name: string, from?: string, until?: string, now = new Date()) {
@@ -262,7 +262,7 @@ export async function applicationHistory(farmId: number, name: string, from?: st
     }
     const journal = buildSprayJournal(name, entries, now, { from: start.toISOString(), until: end.toISOString(), sourceCount: entries.length })
     return { passes, journal }
-  })
+  }, sqliteWriteOptions())
 }
 
 export async function sprayJournal(...args: Parameters<typeof applicationHistory>) {

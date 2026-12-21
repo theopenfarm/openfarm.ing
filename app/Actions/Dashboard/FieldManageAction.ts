@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { Action } from '@stacksjs/actions'
 import type { WriteOf } from '@stacksjs/database'
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
 import Field from '../../Models/Field'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
@@ -241,7 +241,7 @@ export const FieldUpdateAction = new Action({
       }
       return db.updateTable('fields').set(patch as any).where('id', '=', fieldId)
         .where('farm_id', '=', farmId).returning(['id']).executeTakeFirst()
-    })
+    }, sqliteWriteOptions())
     if (!changed)
       return Response.json({ ok: false, message: 'Resolve pending flights, herd movements and occupancy before changing the field.' }, { status: 409, headers: PRIVATE_JSON })
 
@@ -311,7 +311,7 @@ export const FieldGeoImportAction = new Action({
         })
       }
       return rows
-    })
+    }, sqliteWriteOptions())
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/fields?farm=${farm.id}&ok=geo_imported`, request)

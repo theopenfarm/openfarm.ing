@@ -1,7 +1,7 @@
 import type { HoldingKvErasure } from './holding-kv'
 import type { AccountErasurePlan, KeptCategory } from './plan'
 import { disableTwoFactor, disableUser, revokeTwoFactorRecoveryCodes } from '@stacksjs/auth'
-import { db } from '@stacksjs/database'
+import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { eraseSubject } from '@stacksjs/orm'
 import { closeHoldingStreamsForUser } from '../realtime/stream-hub'
 import { canonicalJson, sha256Hex } from '../security/privacy'
@@ -255,7 +255,7 @@ export async function eraseAccount(subject: ErasureSubject, options: { now?: Dat
         if (change.action === 'delete')
           add(erased, change.table, change.changed)
       }
-    })
+    }, sqliteWriteOptions())
   }
   catch (err) {
     throw new AccountErasureError(err instanceof Error ? err.message : String(err), 'database')

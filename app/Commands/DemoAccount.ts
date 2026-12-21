@@ -2,10 +2,11 @@ import type { CLI } from '@stacksjs/types'
 import process from 'node:process'
 import { log } from '@stacksjs/cli'
 import { env } from '@stacksjs/env'
-import { transaction } from '@stacksjs/orm'
+import { sqliteWriteOptions } from '@stacksjs/database'
 import { ExitCode } from '@stacksjs/types'
 import Farm from '../Models/Farm'
 import { DEMO_FARM } from '../Support/content/demo-field'
+import { inTransaction } from '../Support/transaction'
 
 export default function (cli: CLI) {
   cli
@@ -39,12 +40,12 @@ export default function (cli: CLI) {
         const userId = Number(account.id)
 
         if (options?.detach) {
-          const released = await transaction(async () => {
+          const released = await inTransaction(async () => {
             const held = await Farm.where('user_id', userId).get() as any[]
             if (held.length > 0 && !dryRun)
               await Farm.where('user_id', userId).update({ user_id: null } as any)
             return held.length
-          })
+          }, sqliteWriteOptions())
           log.success(dryRun
             ? `Dry run: ${address} would release ${released} holding(s); nothing changed`
             : `${address} now holds nothing (${released} released)`)
@@ -53,7 +54,7 @@ export default function (cli: CLI) {
         }
 
         const { default: Mission } = await import('../Models/Mission')
-        const result = await transaction(async () => {
+        const result = await inTransaction(async () => {
           const farms = await Farm.whereNull('user_id').orderBy('id').get() as any[]
           const existingHeld = await Farm.where('user_id', userId).get() as any[]
           const candidatePool = [...farms, ...existingHeld].filter(
@@ -84,7 +85,7 @@ export default function (cli: CLI) {
             await Farm.whereIn('id', chosenIds).update({ user_id: userId } as any)
 
           return { chosen, flightsByFarm }
-        })
+        }, sqliteWriteOptions())
 
         for (const farm of result.chosen) {
           const flights = result.flightsByFarm.get(Number((farm as any).id)) ?? 0
