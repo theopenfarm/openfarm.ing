@@ -170,9 +170,7 @@ const structuredDataJson = JSON.stringify(structuredDataNodes).replace(/</g, '\\
   @if (!layoutPageNoIndex)
     <link rel="canonical" href="{{ canonicalUrl }}">
   @endif
-  <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="#f3f5ef" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0c0f0b" media="(prefers-color-scheme: dark)">
+  {{-- color-scheme and theme-color come from stx, from the theme colours in site.config.ts. --}}
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Open Farming">
