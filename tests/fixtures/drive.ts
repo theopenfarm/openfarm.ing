@@ -66,14 +66,18 @@ await refuse(/lockout/)
 assert.equal((await abortMove(1,1,'cancel')).ok,true)
 s.exec("insert into fields(id,farm_id,name,slug,crop,hectares) values(3,1,'C','C','grass',1),(4,1,'D','D','grass',1);insert into herds(id,farm_id,field_id,name,slug,head_count) values(2,1,4,'other','other',20)")
 s.exec("update fields set boundary=case when id=3 then '[[0.5,0],[1,0],[1,1],[0.5,1]]' else '[[0,0],[0.5,0],[0.5,1],[0,1]]' end")
-// No weather reading and no mapped block to read a forecast for: the drive does not fly.
-const unmeasured = await planMove({ farmId:1,toFieldId:3,herdId:1,gate:{x:0.5,y:0.5} })
-assert.equal(unmeasured.ok,false)
-assert.match(unmeasured.error!,/temperature, humidity and wind/)
+// Weather known to be unsafe stops even a proposal.
+const scorching = await planMove({ farmId:1,toFieldId:3,herdId:1,gate:{x:0.5,y:0.5},weather:{ ...mild, temperatureC:34, humidityPercent:70 } })
+assert.equal(scorching.ok,false)
 const request = { farmId:1,toFieldId:3,herdId:1,gate:{x:0.5,y:0.5},weather:mild }
 const race = await Promise.all([planMove(request),planMove({...request,herdId:2})])
 assert.equal(race.filter(r=>r.ok).length,1,JSON.stringify(race.map(r=>r.error)))
 const id = Number(race.find(r=>r.ok)!.move!.id)
+// A proposal needs no reading, but authorising one does: with no weather and no
+// mapped block to read a forecast for, the drive does not fly.
+const unmeasured = await authoriseMove(1,id,1,new Date())
+assert.equal(unmeasured.ok,false)
+assert.match(unmeasured.error!,/temperature, humidity and wind/)
 const auth = await authoriseMove(1,id,1,new Date(),mild)
 assert.ok(auth.ok,auth.error ?? 'authorise refused')
 const oldGates = s.query<{ gates: string | null }, []>('select gates from fields where id=3').get()?.gates ?? null

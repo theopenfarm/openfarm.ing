@@ -689,7 +689,10 @@ async function reserveMove(request: PlanRequest, now: Date): Promise<MoveResult>
   const weather = await herdWeather(fromFieldId, request.weather, now)
   const context = envelopeContextForHerd(herd, weather)
   const envelope = envelopeFor(herd.pressure_profile, context)
-  const preflight = assessPreflightWelfare(envelope, context)
+  // A plan is a proposal: authorising and launching it check the weather of
+  // that moment, so a plan drawn up before dawn needs no reading yet. Weather
+  // it does know to be unsafe still stops it.
+  const preflight = assessPreflightWelfare(envelope, context, { requireReadings: false })
   if (!preflight.ok)
     return { ok: false, status: 422, error: preflight.blockReasons[0]!, warnings: preflight.warnings }
 

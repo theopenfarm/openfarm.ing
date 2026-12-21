@@ -538,6 +538,9 @@ describe('species, vulnerability flags and preflight welfare gates', () => {
     expect(assessPreflightWelfare(standard, {}).blockReasons.join(' ')).toContain(missing)
     expect(assessPreflightWelfare(standard, { weather: { windSpeedMs: 3 } }).blockReasons.join(' ')).toContain(missing)
     expect(assessPreflightWelfare(standard, { weather: { temperatureC: 16, humidityPercent: 55 } }).blockReasons.join(' ')).toContain(missing)
+    // A proposal may be drawn up before the readings exist, but not against known heat.
+    expect(assessPreflightWelfare(standard, {}, { requireReadings: false }).ok).toBe(true)
+    expect(assessPreflightWelfare(standard, { weather: { temperatureC: 34, humidityPercent: 70 } }, { requireReadings: false }).ok).toBe(false)
     // A malformed hour cannot slip past quiet hours either.
     const mild = { temperatureC: 16, humidityPercent: 55, windSpeedMs: 3 }
     expect(assessPreflightWelfare(standard, { weather: { ...mild, localHour: Number.NaN } }).ok).toBe(false)

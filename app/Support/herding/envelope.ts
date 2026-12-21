@@ -360,6 +360,7 @@ export interface PreflightWelfareResult {
 export function assessPreflightWelfare(
   envelope: Envelope,
   context: EnvelopeContext = {},
+  options: { requireReadings?: boolean } = {},
 ): PreflightWelfareResult {
   const blockReasons: string[] = []
   const warnings: string[] = []
@@ -385,8 +386,12 @@ export function assessPreflightWelfare(
 
   let thi: number | undefined
   // Heat and wind are checked against readings, never assumed: a drive with
-  // no temperature, humidity or wind reading does not fly.
-  if (!weather || weather.temperatureC == null || weather.humidityPercent == null || weather.windSpeedMs == null) {
+  // no temperature, humidity or wind reading does not fly. Only a proposal,
+  // which nothing flies until the farmer authorises it against the weather
+  // then, may be drawn up without them (`requireReadings: false`); readings
+  // it does have still block it.
+  const readingsMissing = !weather || weather.temperatureC == null || weather.humidityPercent == null || weather.windSpeedMs == null
+  if (readingsMissing && options.requireReadings !== false) {
     blockReasons.push(
       'Current temperature, humidity and wind are needed before a drive: enter them, or place the block on the map so the forecast can be read.',
     )
