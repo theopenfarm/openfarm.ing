@@ -79,7 +79,10 @@ export function setHoldingFeaturePolicy(
   })
 }
 
-export function isHoldingFeatureEnabled(featureKey: HoldingFeatureKey, holdingId: number, defaultEnabled = true): { enabled: boolean, reason: string } {
+/** Why a switch stands as it does; the console labels each (`enums.killSwitchReason`). */
+export type HoldingFeatureStateReason = 'policy_unavailable' | 'global_kill_switch' | 'holding_override' | 'policy_default' | 'default'
+
+export function isHoldingFeatureEnabled(featureKey: HoldingFeatureKey, holdingId: number, defaultEnabled = true): { enabled: boolean, reason: HoldingFeatureStateReason } {
   let policy: StoredPolicy | null
   let sharded: { enabled: boolean } | null = null
   try {
@@ -108,7 +111,7 @@ export interface ScopedHoldingFeaturePolicy {
   featureKey: HoldingFeatureKey
   globalKillSwitch: boolean
   enabled: boolean
-  reason: string
+  reason: HoldingFeatureStateReason
 }
 
 /** Every switch in HOLDING_FEATURES as it stands for one holding, and nothing about any other holding. */

@@ -87,6 +87,7 @@ const DOMAINS: Record<string, () => string[]> = {
   responderKind: () => [...EMERGENCY_RESPONDER_KINDS],
   soloTask: () => [...SOLO_TASK_TYPES],
   breakGlassScope: () => [...HIGH_IMPACT_ACTIONS],
+  killSwitchReason: () => sourceUnion('app/Support/security/feature-killswitch.ts', 'type HoldingFeatureStateReason = '),
 }
 
 const LOCALES = ['en', 'de', 'nl'] as const

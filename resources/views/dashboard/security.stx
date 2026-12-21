@@ -219,7 +219,7 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.securityConsole.playg
 
 <script client>
 import type { LiveEventLabels } from '../../functions/console-helpers'
-import { describeLiveEvent, readSecurityStreamFarmId } from '../../functions/console-helpers'
+import { describeLiveEvent, formatInstant, readSecurityStreamFarmId } from '../../functions/console-helpers'
 
 const liveEventLabels: LiveEventLabels = {
   events: {
@@ -299,7 +299,7 @@ async function issueBootstrapToken(event: Event) {
       return
     }
     bootstrapTokenValue.set(String(payload.data?.token || ''))
-    bootstrapExpiresAt.set(String(payload.data?.expiresAt || ''))
+    bootstrapExpiresAt.set(formatInstant(String(payload.data?.expiresAt || ''), '{t:og.locale}'))
   }
   catch {
     bootstrapError.set('{t:securityConsole.bootstrapNetworkError}')
@@ -977,7 +977,7 @@ onMount(() => {
               <li class="flex flex-wrap gap-3 items-center justify-between py-2.5">
                 <div>
                   <p class="m-0 font-semibold text-[0.88rem]">{{ ks.label }}</p>
-                  <p class="m-0 text-[0.78rem] text-[var(--text-3)] telemetry">{{ ks.key }} · @if (ks.state.enabled) {t:securityConsole.ksEnabled} @else {t:securityConsole.ksPaused} ({{ ks.state.reason }}) @endif</p>
+                  <p class="m-0 text-[0.78rem] text-[var(--text-3)]">@if (ks.state.enabled) {t:securityConsole.ksEnabled} @else {t:securityConsole.ksPaused} ({t:enums.killSwitchReason.{{ ks.state.reason }}}) @endif</p>
                 </div>
                 <form method="POST" action="/api/security/kill-switches" data-confirm="{t:securityConsole.confirmToggleKillSwitch}">
                   <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -1017,7 +1017,8 @@ onMount(() => {
               <button type="submit" :disabled="bootstrapBusy()" class="flight-submit">{t:securityConsole.issueToken}</button>
             </form>
             <p :if="bootstrapError()" role="alert" class="mt-2 console-banner console-banner-error">{{ bootstrapError() }}</p>
-            <div :if="bootstrapTokenValue()" role="status" class="mt-2 p-3 bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[var(--r-sm)]">
+            <p :if="bootstrapTokenValue()" role="status" class="sr-only">{t:securityConsole.bootstrapTokenIssued} {{ bootstrapExpiresAt() }}</p>
+            <div :if="bootstrapTokenValue()" class="mt-2 p-3 bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[var(--r-sm)]">
               <p class="m-0 font-semibold text-[0.8rem]">{t:securityConsole.bootstrapTokenTitle} ({t:securityConsole.bootstrapExpiresLabel} {{ bootstrapExpiresAt() }})</p>
               <div class="flex flex-wrap gap-2 items-center mt-1.5">
                 <code class="px-2 py-1 break-all text-[0.76rem] bg-[var(--bg)] border border-[var(--line)] rounded">{{ bootstrapTokenValue() }}</code>

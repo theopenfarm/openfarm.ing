@@ -62,3 +62,20 @@ export function describeLiveEvent(type: string, raw: string, labels: LiveEventLa
   }
   return parts.length > 0 ? `${title}: ${parts.join(' · ')}` : title
 }
+
+/**
+ * An instant as the page's language writes a date and time, on the
+ * viewer's own clock (`en_GB` and `de-DE` both work as the locale). An
+ * unreadable value comes back as it was.
+ */
+export function formatInstant(iso: string, locale: string): string {
+  const ms = Date.parse(iso)
+  if (!Number.isFinite(ms))
+    return iso
+  try {
+    return new Intl.DateTimeFormat(locale.replace('_', '-'), { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ms))
+  }
+  catch {
+    return new Date(ms).toISOString()
+  }
+}

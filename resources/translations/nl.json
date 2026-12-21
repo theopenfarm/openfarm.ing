@@ -2617,7 +2617,8 @@
     "liveIncidentCreated": "Nieuw incident",
     "liveIncidentEscalated": "Incident geëscaleerd",
     "liveEmergencyHalt": "Noodstop",
-    "liveModeChanged": "Beveiligingsmodus gewijzigd"
+    "liveModeChanged": "Beveiligingsmodus gewijzigd",
+    "bootstrapTokenIssued": "Eenmalig bootstrap-token uitgegeven, geldig tot"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",
@@ -3412,7 +3413,13 @@
       "firmware_key_rotate": "Firmware-ondertekeningssleutel vervangen",
       "siem_unredacted_export": "Beveiligingslog onbewerkt exporteren"
     },
-    "killSwitchReason": {}
+    "killSwitchReason": {
+      "policy_unavailable": "instellingen niet leesbaar",
+      "global_kill_switch": "door de beheerder voor alle bedrijven gepauzeerd",
+      "holding_override": "voor dit bedrijf gepauzeerd",
+      "policy_default": "standaard uit",
+      "default": "standaard uit"
+    }
   },
   "diagrams": {
     "gateTitle": "Controle in vier stappen: sensorvlucht, betrouwbaarheidsscore van het model, menselijke beoordeling of goedkeuring en vastgelegde actie",

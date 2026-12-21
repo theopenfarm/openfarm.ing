@@ -2617,7 +2617,8 @@
     "liveIncidentCreated": "Neuer Vorfall",
     "liveIncidentEscalated": "Vorfall eskaliert",
     "liveEmergencyHalt": "Notstopp",
-    "liveModeChanged": "Sicherheitsmodus geändert"
+    "liveModeChanged": "Sicherheitsmodus geändert",
+    "bootstrapTokenIssued": "Einmaliges Bootstrap-Token ausgestellt, gültig bis"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
@@ -3412,7 +3413,13 @@
       "firmware_key_rotate": "Firmware-Signaturschlüssel wechseln",
       "siem_unredacted_export": "Sicherheitsprotokoll ungeschwärzt exportieren"
     },
-    "killSwitchReason": {}
+    "killSwitchReason": {
+      "policy_unavailable": "Einstellungen nicht lesbar",
+      "global_kill_switch": "vom Betreiber für alle Betriebe pausiert",
+      "holding_override": "für diesen Betrieb pausiert",
+      "policy_default": "standardmäßig aus",
+      "default": "standardmäßig aus"
+    }
   },
   "diagrams": {
     "gateTitle": "Vierstufige Prüfkette: Sensorflug, Konfidenzbewertung des Modells, menschliche Prüfung oder Freigabe und protokollierte Aktion",
