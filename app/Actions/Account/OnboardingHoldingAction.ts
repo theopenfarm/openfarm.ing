@@ -3,7 +3,6 @@ import type { WriteOf } from '@stacksjs/database'
 import { sqliteWriteOptions } from '@stacksjs/database'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import Farm from '../../Models/Farm'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { seedSecurityBaselineForFarm } from '../../Support/security/seed'
@@ -11,6 +10,10 @@ import { userFromNativeRequest } from '../../Support/session'
 import { inTransaction } from '../../Support/transaction'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+
+const MAX_HOLDINGS_PER_ACCOUNT = 25
+
+class HoldingLimitReached extends Error {}
 
 function makeSlug(name: string): string {
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 56) || 'holding'
@@ -47,53 +50,57 @@ export default new Action({
     if (name.length < 2 || !Number.isFinite(hectares) || hectares < 0 || hectares > 100_000)
       return wantsHtml(request) ? seeOther('/dashboard?e=onboarding', request) : Response.json({ ok: false, message: 'Provide a holding name and valid hectares (0..100000).' }, { status: 422, headers: PRIVATE_JSON })
 
-    let existingFarms: unknown[] = []
-    try {
-      existingFarms = await Farm.where('user_id', Number(farmer.id)).get()
-    }
-    catch {}
-    if (Array.isArray(existingFarms) && existingFarms.length >= 25) {
-      return wantsHtml(request)
-        ? seeOther('/dashboard?e=limit', request)
-        : Response.json({ ok: false, message: 'Maximum of 25 holdings per account reached.' }, { status: 422, headers: PRIVATE_JSON })
-    }
-
     const starterFieldName = String(request.get('first_field_name') ?? '').trim().slice(0, 140)
     const starterFieldCrop = String(request.get('first_field_crop') ?? 'Winter wheat').trim().slice(0, 80) || 'Winter wheat'
 
-    // The holding and its first field are created together or not at all.
-    const farmId = await inTransaction(async (trx): Promise<number> => {
-      const nowIso = new Date().toISOString()
-      const farmValues = {
-        uuid: randomUUID(),
-        user_id: Number(farmer.id),
-        name,
-        slug: makeSlug(name),
-        region,
-        segment,
-        hectares: Math.round(hectares * 10) / 10,
-      }
-      const created = await trx.insertInto('farms').values({ ...farmValues, created_at: nowIso, updated_at: nowIso }).returning(['id']).executeTakeFirst()
-      if (!created?.id)
-        throw new Error('The holding insert returned no row')
-      const id = Number(created.id)
-      if (starterFieldName.length >= 2) {
-        const fieldValues: WriteOf<'fields'> = {
+    // The holding and its first field are created together or not at all, and
+    // the cap is counted inside the same write transaction, so two requests
+    // at once cannot both see room for one more.
+    let farmId: number
+    try {
+      farmId = await inTransaction(async (trx): Promise<number> => {
+        const held = await trx.selectFrom('farms').select(['id']).where('user_id', '=', Number(farmer.id)).where('deleted_at', 'is', null).execute()
+        if (held.length >= MAX_HOLDINGS_PER_ACCOUNT)
+          throw new HoldingLimitReached()
+        const nowIso = new Date().toISOString()
+        const farmValues = {
           uuid: randomUUID(),
-          farm_id: id,
-          name: starterFieldName,
-          slug: makeSlug(starterFieldName),
-          crop: starterFieldCrop,
-          hectares: Math.max(1, Math.round(hectares * 10) / 10),
-          status: 'active',
-          boundary: JSON.stringify([[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]),
-          exclusions: '[]',
-          gates: '[]',
+          user_id: Number(farmer.id),
+          name,
+          slug: makeSlug(name),
+          region,
+          segment,
+          hectares: Math.round(hectares * 10) / 10,
         }
-        await trx.insertInto('fields').values({ ...fieldValues, created_at: nowIso, updated_at: nowIso }).execute()
-      }
-      return id
-    }, sqliteWriteOptions())
+        const created = await trx.insertInto('farms').values({ ...farmValues, created_at: nowIso, updated_at: nowIso }).returning(['id']).executeTakeFirst()
+        if (!created?.id)
+          throw new Error('The holding insert returned no row')
+        const id = Number(created.id)
+        if (starterFieldName.length >= 2) {
+          const fieldValues: WriteOf<'fields'> = {
+            uuid: randomUUID(),
+            farm_id: id,
+            name: starterFieldName,
+            slug: makeSlug(starterFieldName),
+            crop: starterFieldCrop,
+            hectares: Math.max(1, Math.round(hectares * 10) / 10),
+            status: 'active',
+            boundary: JSON.stringify([[0.05, 0.05], [0.95, 0.05], [0.95, 0.95], [0.05, 0.95]]),
+            exclusions: '[]',
+            gates: '[]',
+          }
+          await trx.insertInto('fields').values({ ...fieldValues, created_at: nowIso, updated_at: nowIso }).execute()
+        }
+        return id
+      }, sqliteWriteOptions())
+    }
+    catch (error) {
+      if (!(error instanceof HoldingLimitReached))
+        throw error
+      return wantsHtml(request)
+        ? seeOther('/dashboard?e=limit', request)
+        : Response.json({ ok: false, message: `Maximum of ${MAX_HOLDINGS_PER_ACCOUNT} holdings per account reached.` }, { status: 422, headers: PRIVATE_JSON })
+    }
 
     if (farmId > 0 && (request.get('seed_security') === '1' || request.get('seed_security') === true)) {
       await seedSecurityBaselineForFarm(farmId).catch(() => {})

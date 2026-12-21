@@ -55,6 +55,15 @@ const refused = await post('/api/account/onboarding', { name: 'Lowland', region:
 assert(refused.status >= 500, `a failed onboarding is reported as a failure, not ${refused.status}`)
 assert.equal(await count(`SELECT COUNT(*) AS n FROM farms WHERE name = 'Lowland'`), 0, 'the holding is rolled back with its field')
 
+// The 25-holding cap is counted inside the write, so requests at once cannot
+// both take the last place. A deleted holding does not count against it.
+for (let i = 0; i < 23; i++)
+  await db.insertInto('farms').values({ user_id: Number(user.id), name: `Held ${i}`, slug: `held-${i}`, hectares: 1 }).execute()
+await db.insertInto('farms').values({ user_id: Number(user.id), name: 'Sold', slug: 'sold', hectares: 1, deleted_at: new Date().toISOString() }).execute()
+const racing = await Promise.all(['Last A', 'Last B', 'Last C'].map(name => post('/api/account/onboarding', { name, region: 'Bavaria', segment: 'arable', hectares: 5 })))
+assert.deepEqual(racing.map(response => response.status).sort(), [201, 422, 422], 'one request takes the last place and the others are refused')
+assert.equal(await count('SELECT COUNT(*) AS n FROM farms WHERE user_id = ? AND deleted_at IS NULL', Number(user.id)), 25, 'the account holds exactly the cap')
+
 // 2. A parcel import stores every parcel...
 function parcel(name: string, offset: number) {
   const x = 11 + offset * 0.01
@@ -73,4 +82,4 @@ const partial = await post('/api/dashboard/fields/import-geo', { farm_id: farmId
 assert(partial.status >= 500, `a failed import is reported as a failure, not ${partial.status}`)
 assert.equal(await count(`SELECT COUNT(*) AS n FROM fields WHERE name = 'East Strip'`), 0, 'the parcel before the failure is rolled back too')
 
-console.log(JSON.stringify({ oracle: 'holding-transactions', onboarding: true, onboardingRollback: true, parcels: true, parcelRollback: true }))
+console.log(JSON.stringify({ oracle: 'holding-transactions', onboarding: true, onboardingRollback: true, holdingCap: true, parcels: true, parcelRollback: true }))
