@@ -2241,7 +2241,14 @@
     "allMethods": "Alle",
     "copyCurl": "curl kopiëren",
     "copied": "Gekopieerd",
-    "emptyResults": "Geen API-eindpunten gevonden voor dit filter."
+    "emptyResults": "Geen API-eindpunten gevonden voor dit filter.",
+    "domainHerding": "Kuddebegeleiding en vee",
+    "domainAgronomy": "Precisielandbouw",
+    "domainSecurity": "Beveiliging van bedrijf en terrein",
+    "domainFleet": "Vloot en telemetrie",
+    "domainAccount": "Account en beheer",
+    "domainPlatform": "Platform en koppelingen",
+    "summariesInEnglish": "De korte beschrijvingen van de operaties komen uit de OpenAPI-specificatie en zijn in het Engels."
   },
   "securityPlayground": {
     "chipEngine": "Deterministische beveiligingsengine",

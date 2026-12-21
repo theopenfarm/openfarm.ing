@@ -4,18 +4,21 @@
  * `curl` snippet copy.
  */
 
-export function classifyApiDomain(path: string): string {
+export type ApiDomain = 'herding' | 'agronomy' | 'security' | 'fleet' | 'account' | 'platform'
+
+/** The section an operation is listed under; the page names it in its language. */
+export function classifyApiDomain(path: string): ApiDomain {
   if (path.startsWith('/api/herding'))
-    return 'Herding & Livestock'
+    return 'herding'
   if (path.startsWith('/api/agronomy'))
-    return 'Precision Agronomy'
+    return 'agronomy'
   if (path.startsWith('/api/security'))
-    return 'Farm & Property Security'
+    return 'security'
   if (path.startsWith('/api/fleet') || path.startsWith('/api/telemetry') || path.startsWith('/api/flights') || path.startsWith('/api/surveys'))
-    return 'Fleet & Telemetry'
+    return 'fleet'
   if (path.startsWith('/api/auth') || path.startsWith('/api/account') || path.startsWith('/api/holding') || path.startsWith('/api/onboarding') || path.startsWith('/api/gdpr'))
-    return 'Account & Governance'
-  return 'Platform & Interoperability'
+    return 'account'
+  return 'platform'
 }
 
 export function buildCurlSnippet(method: string, path: string, origin = 'https://openfarm.ing'): string {

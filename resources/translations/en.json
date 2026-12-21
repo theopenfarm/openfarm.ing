@@ -2241,7 +2241,14 @@
     "allMethods": "All",
     "copyCurl": "Copy curl",
     "copied": "Copied",
-    "emptyResults": "No API endpoints match that filter."
+    "emptyResults": "No API endpoints match that filter.",
+    "domainHerding": "Herding and livestock",
+    "domainAgronomy": "Precision agronomy",
+    "domainSecurity": "Farm and property security",
+    "domainFleet": "Fleet and telemetry",
+    "domainAccount": "Account and governance",
+    "domainPlatform": "Platform and interoperability",
+    "summariesInEnglish": "Operation summaries come from the OpenAPI specification and are in English."
   },
   "securityPlayground": {
     "chipEngine": "Deterministic security engine",

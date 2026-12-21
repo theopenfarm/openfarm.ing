@@ -180,8 +180,8 @@ describe('Agronomy lab client helper & API explorer', () => {
     expect(parsed.flowering).toBe(true)
     expect(parsed.rain72hMm).toBe(28)
 
-    expect(classifyApiDomain('/api/herding/export')).toBe('Herding & Livestock')
-    expect(classifyApiDomain('/api/agronomy/soil-lab')).toBe('Precision Agronomy')
+    expect(classifyApiDomain('/api/herding/export')).toBe('herding')
+    expect(classifyApiDomain('/api/agronomy/soil-lab')).toBe('agronomy')
     expect(buildCurlSnippet('POST', '/api/agronomy/soil-lab')).toContain('-X POST')
     expect(buildCurlSnippet('GET', '/api/field-report')).not.toContain('-X ')
   })

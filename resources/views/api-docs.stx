@@ -10,12 +10,25 @@ const activeNav = 'docs'
 const pagePath = '/api-docs'
 const ogCard = 'field-report'
 
+const docsText = strings.pageTranslations().apiDocs
+const domainNames: Record<string, string> = {
+  herding: docsText.domainHerding,
+  agronomy: docsText.domainAgronomy,
+  security: docsText.domainSecurity,
+  fleet: docsText.domainFleet,
+  account: docsText.domainAccount,
+  platform: docsText.domainPlatform,
+}
+// Operation summaries are the OpenAPI spec's own text, in English, so a
+// translated page marks them as English rather than translating the contract.
+const summariesInEnglish = strings.pageLocale() !== 'en'
+
 const spec = interop.buildOpenApi31Spec('https://openfarm.ing')
 const endpoints = Object.entries(spec.paths || {}).flatMap(([path, methods]) =>
   Object.entries(methods || {}).map(([method, meta]) => {
     const upper = method.toUpperCase()
     const summary = String(meta?.summary ?? '')
-    const domain = explorer.classifyApiDomain(path)
+    const domain = domainNames[explorer.classifyApiDomain(path)]!
     return {
       method: upper,
       path,
@@ -67,6 +80,9 @@ onDestroy(() => {
       <p class="mt-2 max-w-[66ch] text-[var(--text-2)]" aria-live="polite">
         {{ lede.before }}<span class="font-semibold telemetry" data-api-visible-count="1">{{ endpoints.length }}</span>{{ lede.after }}
       </p>
+      @if (summariesInEnglish)
+        <p class="mt-1.5 max-w-[66ch] text-[0.84rem] text-[var(--text-3)]">{t:apiDocs.summariesInEnglish}</p>
+      @endif
     </div>
     <div class="flex flex-wrap gap-2 items-center w-full sm:w-auto">
       <a href="/api/openapi.json" data-stx-no-router download="openfarming-openapi.json" class="w-full sm:w-auto btn btn-primary">{t:apiDocs.downloadJson}</a>
@@ -112,7 +128,7 @@ onDestroy(() => {
                 <code class="break-all font-mono text-[0.82rem] sm:text-[0.84rem]">{{ ep.path }}</code>
               </div>
               <div class="flex flex-wrap gap-2.5 items-center justify-between sm:justify-end">
-                <span class="text-[0.8rem] text-[var(--text-2)]">{{ ep.summary }}</span>
+                <span class="text-[0.8rem] text-[var(--text-2)]" lang="en">{{ ep.summary }}</span>
                 <button
                   type="button"
                   class="herd-mini-btn telemetry"

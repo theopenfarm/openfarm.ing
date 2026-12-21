@@ -2241,7 +2241,14 @@
     "allMethods": "Alle",
     "copyCurl": "curl kopieren",
     "copied": "Kopiert",
-    "emptyResults": "Keine API-Endpunkte passen zu diesem Filter."
+    "emptyResults": "Keine API-Endpunkte passen zu diesem Filter.",
+    "domainHerding": "Herdenführung und Tiere",
+    "domainAgronomy": "Präzisionsackerbau",
+    "domainSecurity": "Hof- und Geländesicherung",
+    "domainFleet": "Flotte und Telemetrie",
+    "domainAccount": "Konto und Verwaltung",
+    "domainPlatform": "Plattform und Schnittstellen",
+    "summariesInEnglish": "Die Kurzbeschreibungen der Operationen stammen aus der OpenAPI-Spezifikation und sind auf Englisch."
   },
   "securityPlayground": {
     "chipEngine": "Deterministische Sicherheits-Engine",
