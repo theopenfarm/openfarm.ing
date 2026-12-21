@@ -240,9 +240,11 @@ jobs:
           compression-level: 1
 
   deployment-target:
+    # Only main deploys. A manual run on another branch, such as the CI that
+    # buddy-bot starts on its pull requests, tests without deploying.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -265,9 +267,11 @@ jobs:
         run: bun .github/scripts/deploy/resolve-target.ts --ref "$GITHUB_REF" --github-output "$GITHUB_OUTPUT"
 
   deploy:
+    # Only main deploys. A manual run on another branch, such as the CI that
+    # buddy-bot starts on its pull requests, tests without deploying.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main')
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     needs: [lint, typecheck, test, boot, deployment-target]
     runs-on: ubuntu-latest
     timeout-minutes: 30
