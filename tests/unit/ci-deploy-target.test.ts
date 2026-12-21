@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { resolveDeploymentTarget } from './resolve-target'
+import { resolveDeploymentTarget } from '../../.github/scripts/deploy/resolve-target'
 
 describe('push-to-deploy target resolution', () => {
   it('maps main to the only provisioned production target', () => {

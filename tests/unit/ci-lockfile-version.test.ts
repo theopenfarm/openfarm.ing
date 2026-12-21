@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'bun:test'
-import { EXPECTED_LOCKFILE_VERSION, lockfileVersion } from './check-lockfile-version'
+import { EXPECTED_LOCKFILE_VERSION, lockfileVersion } from '../../.github/scripts/check-lockfile-version'
 
 describe('bun.lock version guard', () => {
   it('parses the lockfileVersion field', () => {
