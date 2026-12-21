@@ -229,10 +229,12 @@ self.addEventListener('fetch', (event) => {
     fetch(req)
       .then((response) => {
         if (isCacheablePublicResponse(req, response)) {
+          // Under waitUntil, or the browser may stop the worker once the page
+          // is answered, before the offline copy is written.
           const copy = response.clone()
-          caches.open(RUNTIME_CACHE)
+          event.waitUntil(caches.open(RUNTIME_CACHE)
             .then(cache => cache.put(req, copy).then(() => trimRuntimeCache(cache)))
-            .catch(() => {})
+            .catch(() => {}))
         }
         return response
       })
