@@ -414,6 +414,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/compliance/export': { get: { summary: 'Annual Regulator & Insurer Compliance Archive with Risk Certificate' } },
       '/api/security': { get: { summary: 'Holding property security overview' } },
       '/api/security/triggers': { post: { summary: 'Ingest and fuse multi-sensor perimeter triggers (HMAC webhook or session)' } },
+      '/api/security/heartbeats': { post: { summary: 'Record perimeter sensor heartbeats from the holding\'s edge dock (HMAC webhook or edge:ingest API key)' } },
       '/api/security/mode': { post: { summary: 'Switch holding security operating mode' } },
       '/api/security/incidents/{id}/respond': { post: { summary: 'Execute operator response on a security incident' } },
       '/api/security/incidents/{id}/legal-hold': { post: { summary: 'Freeze or release GDPR Legal Hold on an incident' } },
@@ -599,6 +600,10 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
   const hmacOrSessionOps = new Set<string>([
     'POST /api/security/triggers',
   ])
+  // Only an edge dock posts these: a signed body or an edge:ingest API key, never a browser session.
+  const edgeOnlyOps = new Set<string>([
+    'POST /api/security/heartbeats',
+  ])
 
   const integerPathParams = new Set(['id', 'farmId', 'fieldId', 'incidentId', 'evidenceId', 'fileId'])
   const stringIdPaths = new Set([
@@ -670,11 +675,14 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       const isCookieOnly = cookieOnlyOps.has(opKey)
       const isSessionOnly = sessionOnlyOps.has(opKey)
       const isHmacOrSession = hmacOrSessionOps.has(opKey)
-      const isAuthenticated = isScopedApiKey || isCookieOnly || isSessionOnly || isHmacOrSession
+      const isEdgeOnly = edgeOnlyOps.has(opKey)
+      const isAuthenticated = isScopedApiKey || isCookieOnly || isSessionOnly || isHmacOrSession || isEdgeOnly
 
       const security = isHmacOrSession
         ? [{ hmacEdgeAuth: [] }, { bearerAuth: [] }, { cookieAuth: [] }]
-        : isScopedApiKey
+        : isEdgeOnly
+          ? [{ hmacEdgeAuth: [] }, { bearerAuth: [] }]
+          : isScopedApiKey
           ? [{ bearerAuth: [] }, { apiKeyAuth: [] }, { cookieAuth: [] }]
           : isCookieOnly
             ? [{ cookieAuth: [] }]

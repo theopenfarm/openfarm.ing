@@ -50,7 +50,7 @@ Visit [https://openfarm.ing/api-docs](https://openfarm.ing/api-docs) or fetch `G
 
 All operational registries (webhooks, delivery receipts, alert routing, scoped `of_live_...` API keys, delegated team grants, Kitzrettung rescue confirmations, `Idempotency-Key` records, and job heartbeats) persist in `operational_kv_store` (`0000000167-create-wave6-operational-tables.sql`) so state survives deploys and restarts cleanly.
 
-Machine clients authenticate directly with `Authorization: Bearer of_live_...` or `X-API-Key: of_live_...` on `POST /api/security/triggers` (`edge:ingest`), `GET /api/security` (`security:read`), `GET /api/prescriptions/{fieldId}/isoxml` (`prescriptions:read`), `GET /api/fleet/summary` (`fleet:read`), and `GET /api/calendar/holding.ics` (`calendar:read`), receiving standard `X-RateLimit-*` quota headers.
+Machine clients authenticate directly with `Authorization: Bearer of_live_...` or `X-API-Key: of_live_...` on `POST /api/security/triggers` and `POST /api/security/heartbeats` (`edge:ingest`), `GET /api/security` (`security:read`), `GET /api/prescriptions/{fieldId}/isoxml` (`prescriptions:read`), `GET /api/fleet/summary` (`fleet:read`), and `GET /api/calendar/holding.ics` (`calendar:read`), receiving standard `X-RateLimit-*` quota headers.
 
 ## EU U-Space (ED-269) & First-Responder (`Feuerwehr`) emergency passes
 

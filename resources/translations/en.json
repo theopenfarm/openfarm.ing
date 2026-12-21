@@ -1483,7 +1483,7 @@
     "firstParcel": "First parcel (optional)",
     "firstParcelPlaceholder": "Schlag Nord 1",
     "primaryCrop": "Primary crop",
-    "seedSecurity": "Pre-configure demo perimeter security sensors and modes",
+    "seedSecurity": "Add a starter list of perimeter sensors and security modes. They show as awaiting their first heartbeat until your edge dock reports them.",
     "createHolding": "Create holding",
     "detectionsCountOne": "{count} detection",
     "detectionsCountOther": "{count} detections",
@@ -2610,7 +2610,8 @@
     "bgFor15": "15 minutes",
     "bgFor30": "30 minutes",
     "bgSecondPerson": "A second person on the holding must approve before it takes effect.",
-    "bgSubmit": "Request access"
+    "bgSubmit": "Request access",
+    "sensorAwaitingContact": "Awaiting first heartbeat"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",

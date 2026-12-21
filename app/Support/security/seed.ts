@@ -46,15 +46,14 @@ export async function seedSecurityBaselineForFarm(farmId: number, now = new Date
 
   const existingSensors = await SecuritySensor.where('farm_id', farmId).get() as any[]
   if (existingSensors.length === 0) {
-    const heartbeat = now.toISOString()
     const defaults = [
-      { name: 'North yard gate contact', kind: 'gate_contact', zone_label: 'North yard gate', transport: 'lorawan', last_reading: 'closed', battery_percent: 96 },
-      { name: 'Fuel bay ultrasonic monitor', kind: 'fuel_ultrasonic', zone_label: 'Diesel tank bay', transport: 'lte', last_reading: '4200 L (steady)', battery_percent: 100 },
-      { name: 'South paddock fence energiser', kind: 'fence_energiser', zone_label: 'South pasture', transport: 'lorawan', last_reading: '6.8 kV', battery_percent: 94 },
-      { name: 'Machinery shed RTK tamper tag', kind: 'rtk_tamper', zone_label: 'Machinery shed', transport: 'lorawan', last_reading: 'locked', battery_percent: 91 },
-      { name: 'Hay barn radiometric thermal', kind: 'fire_thermal', zone_label: 'East hay barn', transport: 'poe', last_reading: '22 C', battery_percent: 100 },
-      { name: 'Dock LiFePO4 UPS monitor', kind: 'ups_power', zone_label: 'Main dock', transport: 'poe', last_reading: 'mains AC (98%)', battery_percent: 98 },
-      { name: 'Boz (Kangal HSH collar)', kind: 'guardian_collar', zone_label: 'Lambing paddock', transport: 'lorawan', last_reading: 'resting', battery_percent: 88 },
+      { name: 'North yard gate contact', kind: 'gate_contact', zone_label: 'North yard gate', transport: 'lorawan' },
+      { name: 'Fuel bay ultrasonic monitor', kind: 'fuel_ultrasonic', zone_label: 'Diesel tank bay', transport: 'lte' },
+      { name: 'South paddock fence energiser', kind: 'fence_energiser', zone_label: 'South pasture', transport: 'lorawan' },
+      { name: 'Machinery shed RTK tamper tag', kind: 'rtk_tamper', zone_label: 'Machinery shed', transport: 'lorawan' },
+      { name: 'Hay barn radiometric thermal', kind: 'fire_thermal', zone_label: 'East hay barn', transport: 'poe' },
+      { name: 'Dock LiFePO4 UPS monitor', kind: 'ups_power', zone_label: 'Main dock', transport: 'poe' },
+      { name: 'Boz (Kangal HSH collar)', kind: 'guardian_collar', zone_label: 'Lambing paddock', transport: 'lorawan' },
     ]
     for (const s of defaults) {
       await SecuritySensor.create({
@@ -62,7 +61,8 @@ export async function seedSecurityBaselineForFarm(farmId: number, now = new Date
         ...s,
         status: 'online',
         ups_on_battery: false,
-        last_heartbeat_at: heartbeat,
+        // No heartbeat until the holding's edge dock reports one, so the
+        // watchdog never flags a seeded sensor that was never connected.
       } as any)
       sensorsCreated++
     }

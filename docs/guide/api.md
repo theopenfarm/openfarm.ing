@@ -15,7 +15,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **288 documented HTTP operations across 272 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **289 documented HTTP operations across 273 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -109,7 +109,7 @@ means, and [the playground](https://openfarm.ing/playground/herding) for the con
 ### Farm and property security
 
 Authenticated via farmer cookie session or native Bearer token (holding-scoped),
-except `POST /api/security/triggers` which also accepts replay-bounded
+except `POST /api/security/triggers` and `POST /api/security/heartbeats`, which accept replay-bounded
 HMAC-SHA256 edge-hub webhooks (`X-OpenFarming-Timestamp` +
 `X-OpenFarming-Signature: sha256=...`). The body must carry `farm_id`, and
 each holding signs with its own key: the hex HMAC-SHA256 of
@@ -121,6 +121,7 @@ triggers for another holding. An `edge:ingest` API key is the simpler choice.
 |---|---|
 | `GET /api/security` | Holding security overview: active mode, sensors, open & recent incidents, passes, permits, and metrics |
 | `POST /api/security/triggers` | Ingest and fuse multi-sensor triggers (edge HMAC webhook or authenticated operator) |
+| `POST /api/security/heartbeats` | Edge dock only (signed body or `edge:ingest` key): `{ "farm_id", "sensors": [{ "sensor_id", "reading"?, "battery_percent"?, "ups_on_battery"? }] }`, up to 200 sensors. Marks each sensor of the holding as heard from and brings one the watchdog flagged offline back online. A sensor that has never reported shows as awaiting its first heartbeat, and the watchdog only flags a sensor offline once it has reported and then gone quiet for 15 minutes |
 | `POST /api/security/mode` | Switch operating mode (`working_day`, `night_armed`, `harvest_rush`, `lambing_calving`, `away_holiday`) |
 | `POST /api/security/incidents/{id}/respond` | Operator response: `acknowledge`, `floodlights`, `siren`, `verify_drone`, `verify_rover`, `escalate_control_room`, `resolve`, or `dismiss` with a `feedback_label` of `wildlife`, `livestock`, `weather`, `known_person`, `sensor_fault` or `other`. A resolved or dismissed incident takes no further response, and an escalated one is resolved, not dismissed (409). Owners, co-managers and the night watch may respond |
 | `POST /api/security/incidents/{id}/legal-hold` | Freeze or release GDPR Legal Hold on an incident with police/insurer case reference |

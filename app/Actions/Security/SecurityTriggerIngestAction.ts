@@ -1,22 +1,15 @@
 import type { SensorKind, SensorTriggerSignal } from '../../Support/security/fusion'
-import { createHash, createHmac } from 'node:crypto'
-import process from 'node:process'
 import { Action } from '@stacksjs/actions'
-import { env } from '@stacksjs/env'
 import { rateLimit } from '@stacksjs/router'
 import { farmFor, farmIdsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { authenticateEdgeRequest } from '../../Support/security/edge-auth'
 import { ingestSecurityTriggers } from '../../Support/security/incidents'
-import { verifySensorIngestSignatureDetailed } from '../../Support/security/privacy'
-import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
-import { opsKvSetIfAbsent } from '../../Support/sqlite-kv'
+import { userFromNativeRequest } from '../../Support/session'
 import { parseStrictFiniteNumber } from '../../Support/validation-guards'
-
-const NS_EDGE_HMAC_REPLAY = 'edge_hmac_replay'
-const EDGE_HMAC_MAX_SKEW_SECONDS = 300
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Authorization, Cookie' }
 const VALID_KINDS = new Set<SensorKind>([
@@ -71,57 +64,17 @@ export default new Action({
   async handle(request: RequestInstance) {
     await rateLimit('security-trigger-ingest', 120).per('minute')
 
-    const headers = (request as unknown as { headers?: Headers }).headers
-    const sigHeader = headers?.get?.('x-openfarming-signature') ?? null
-    const tsHeader = headers?.get?.('x-openfarming-timestamp') ?? null
-    const edgeSecret = String(process.env.SECURITY_EDGE_WEBHOOK_SECRET || (env as unknown as Record<string, unknown>).SECURITY_EDGE_WEBHOOK_SECRET || '').trim()
-
     let targetFarmId: number | null = null
     let extraHeaders: Record<string, string> = {}
     let signedPayload: Record<string, unknown> | null = null
 
-    const apiKey = resolveApiKeyAccess(request as unknown as { headers?: Headers | null }, 'edge:ingest')
-    if (apiKey.matched) {
-      if (!apiKey.valid || !apiKey.farmId)
-        return Response.json({ ok: false, message: apiKey.reason ?? 'Unauthorized API key.' }, { status: apiKey.status ?? 401, headers: { ...PRIVATE_JSON, ...apiKey.quotaHeaders } })
-      targetFarmId = apiKey.farmId
-      extraHeaders = apiKey.quotaHeaders
-    }
-    else if (sigHeader && tsHeader && edgeSecret) {
-      const rawBody = typeof (request as { clone?: () => Request }).clone === 'function'
-        ? await (request as unknown as Request).clone().text().catch(() => '')
-        : JSON.stringify((request as { jsonBody?: unknown }).jsonBody ?? {})
-      let parsedSigned: Record<string, unknown> | null = null
-      let signedBodyFarmId: number | null = null
-      try {
-        const parsed = JSON.parse(rawBody)
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-          parsedSigned = parsed as Record<string, unknown>
-          signedBodyFarmId = holdingId(parsedSigned.farm_id ?? parsedSigned.farmId)
-        }
-      }
-      catch {}
-      if (!signedBodyFarmId || !parsedSigned) {
-        return Response.json({ ok: false, message: 'Signed JSON body must include a valid farm_id.' }, { status: 422, headers: PRIVATE_JSON })
-      }
-      // Each holding signs with its own key derived from the deployment secret,
-      // so a hub can only ever post triggers for the holding it was issued for.
-      // The shared secret itself is never accepted as a signing key.
-      const holdingSecret = createHmac('sha256', edgeSecret).update(`openfarm.ing:edge:farm:${signedBodyFarmId}`, 'utf8').digest('hex')
-      const verifiedSig = verifySensorIngestSignatureDetailed({ secret: holdingSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody, maxSkewSeconds: EDGE_HMAC_MAX_SKEW_SECONDS })
-      if (!verifiedSig.valid || verifiedSig.ts === undefined || !verifiedSig.sigHex)
-        return Response.json({ ok: false, message: 'Invalid sensor ingest signature.' }, { status: 401, headers: PRIVATE_JSON })
-
-      // Persist normalized signed request fingerprint for 2 * maxSkewSeconds to block casing/format replay bypasses.
-      const replayKey = createHash('sha256')
-        .update(`${signedBodyFarmId}:${verifiedSig.ts}:${verifiedSig.sigHex}:${rawBody}`, 'utf8')
-        .digest('hex')
-      const isFresh = opsKvSetIfAbsent(NS_EDGE_HMAC_REPLAY, replayKey, 1, EDGE_HMAC_MAX_SKEW_SECONDS * 2)
-      if (!isFresh)
-        return Response.json({ ok: false, message: 'Replayed sensor ingest signature rejected.' }, { status: 409, headers: PRIVATE_JSON })
-
-      targetFarmId = signedBodyFarmId
-      signedPayload = parsedSigned
+    const edge = await authenticateEdgeRequest(request)
+    if (edge.kind === 'refused')
+      return edge.response
+    if (edge.kind === 'edge') {
+      targetFarmId = edge.farmId
+      extraHeaders = edge.headers
+      signedPayload = edge.payload
     }
     else {
       if (!isSameOriginRequest(request as unknown as { headers?: Headers, url?: string }))

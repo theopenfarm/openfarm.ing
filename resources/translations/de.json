@@ -1483,7 +1483,7 @@
     "firstParcel": "Erster Schlag (optional)",
     "firstParcelPlaceholder": "Schlag Nord 1",
     "primaryCrop": "Hauptkultur",
-    "seedSecurity": "Demo-Sensoren und -Modi für die Geländesicherung vorab einrichten",
+    "seedSecurity": "Eine Startliste mit Sensoren an der Grundstücksgrenze und Sicherheitsmodi anlegen. Sie warten auf ihren ersten Heartbeat, bis Ihre Edge-Station sie meldet.",
     "createHolding": "Betrieb anlegen",
     "detectionsCountOne": "{count} Erkennung",
     "detectionsCountOther": "{count} Erkennungen",
@@ -2610,7 +2610,8 @@
     "bgFor15": "15 Minuten",
     "bgFor30": "30 Minuten",
     "bgSecondPerson": "Eine zweite Person des Betriebs muss zustimmen, bevor er wirksam wird.",
-    "bgSubmit": "Zugriff anfordern"
+    "bgSubmit": "Zugriff anfordern",
+    "sensorAwaitingContact": "Wartet auf ersten Heartbeat"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",

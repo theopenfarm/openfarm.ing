@@ -85,6 +85,7 @@ export interface SecurityOverview {
     batteryPercent: number
     upsOnBattery: boolean
     lastHeartbeatAt: string
+    heardFrom: boolean
   }>
   incidents: Array<{
     id: number
@@ -168,6 +169,8 @@ export async function securityOverviewFor(farmId: number, now = new Date()): Pro
     batteryPercent: Number(s.battery_percent ?? 100),
     upsOnBattery: Boolean(s.ups_on_battery),
     lastHeartbeatAt: String(s.last_heartbeat_at ?? ''),
+    // A sensor its edge dock has never reported for shows no status, reading or battery.
+    heardFrom: Boolean(s.last_heartbeat_at),
   }))
 
   const incidents = incidentRows.map(row => ({
@@ -241,7 +244,7 @@ export async function securityOverviewFor(farmId: number, now = new Date()): Pro
       protectedSpeciesCount: protectedRules.length,
     },
     metrics: {
-      sensorsOnline: sensors.filter(s => s.status === 'online').length,
+      sensorsOnline: sensors.filter(s => s.heardFrom && s.status === 'online').length,
       sensorsTotal: sensors.length,
       openIncidents: incidents.filter(i => i.status === 'open' || i.status === 'verifying' || i.status === 'escalated').length,
       legalHolds: incidents.filter(i => i.legalHold).length,
@@ -862,42 +865,73 @@ export async function purgeExpiredIncidents(now = new Date()): Promise<{ purged:
  * Heartbeat watchdog: detects stale/offline perimeter sensors, UPS mains cuts,
  * and simultaneous multi-sensor comms drops during armed windows (possible jamming).
  */
-export async function checkSensorHeartbeats(now = new Date(), staleMinutes = 15): Promise<{ flaggedOffline: number, jammingAlerts: number }> {
-  const cutoffMs = now.getTime() - staleMinutes * 60_000
-  const sensors = await safely(
-    () => SecuritySensor.where('status', 'online').get() as unknown as Promise<any[]>,
-    [],
-  )
-  const droppedByFarm = new Map<number, any[]>()
-  const staleSensorIds: number[] = []
-
-  for (const sensor of sensors) {
-    const rawHb = sensor.last_heartbeat_at ? String(sensor.last_heartbeat_at).trim() : ''
-    let isStale = false
-    if (rawHb) {
-      const seen = Date.parse(rawHb)
-      isStale = !Number.isFinite(seen) || seen <= cutoffMs
-    }
-    else {
-      const createdAt = sensor.created_at ? Date.parse(String(sensor.created_at)) : Number.NaN
-      isStale = Number.isFinite(createdAt) && createdAt <= cutoffMs
-    }
-    if (!isStale)
+/**
+ * Record heartbeats an edge dock reported for its holding's sensors. A sensor
+ * of another holding is ignored and listed as unknown. A sensor the watchdog
+ * flagged offline comes back online; one marked tampered or in maintenance
+ * keeps that status until someone clears it.
+ */
+export async function recordSensorHeartbeats(
+  farmId: number,
+  beats: Array<{ sensorId: number, reading?: string, batteryPercent?: number, upsOnBattery?: boolean }>,
+  now = new Date(),
+): Promise<{ recorded: number, backOnline: number, unknown: number[] }> {
+  const nowIso = now.toISOString()
+  const ids = [...new Set(beats.map(b => b.sensorId))]
+  const owned = ids.length === 0
+    ? []
+    : await db.selectFrom('security_sensors').select(['id', 'status']).where('farm_id', '=', farmId).where('id', 'in', ids).execute() as Array<{ id: number, status: string | null }>
+  const statusById = new Map(owned.map(row => [Number(row.id), String(row.status ?? 'online')]))
+  let recorded = 0
+  let backOnline = 0
+  for (const beat of beats) {
+    const status = statusById.get(beat.sensorId)
+    if (status === undefined)
       continue
+    const values: Record<string, unknown> = { last_heartbeat_at: nowIso, updated_at: nowIso }
+    if (status === 'offline')
+      values.status = 'online'
+    if (beat.reading !== undefined)
+      values.last_reading = beat.reading
+    if (beat.batteryPercent !== undefined)
+      values.battery_percent = beat.batteryPercent
+    if (beat.upsOnBattery !== undefined)
+      values.ups_on_battery = beat.upsOnBattery ? 1 : 0
+    await db.updateTable('security_sensors').set(values as any).where('id', '=', beat.sensorId).where('farm_id', '=', farmId).execute()
+    recorded++
+    if (status === 'offline') {
+      backOnline++
+      statusById.set(beat.sensorId, 'online')
+    }
+  }
+  return { recorded, backOnline, unknown: ids.filter(id => !statusById.has(id)) }
+}
 
-    staleSensorIds.push(Number(sensor.id))
+/**
+ * Flag sensors offline once their last heartbeat is older than the cutoff,
+ * and raise a possible-jamming incident when two or more sensors of a holding
+ * drop in the same run outside its working-day mode. A sensor that has never
+ * reported is awaiting its first contact, not offline: it is left alone.
+ */
+export async function checkSensorHeartbeats(now = new Date(), staleMinutes = 15): Promise<{ flaggedOffline: number, jammingAlerts: number }> {
+  const cutoff = new Date(now.getTime() - staleMinutes * 60_000).toISOString()
+  // One conditional update: a heartbeat that lands while the watchdog runs
+  // moves last_heartbeat_at past the cutoff, and that sensor stays online.
+  const droppedRows = await db.updateTable('security_sensors')
+    .set({ status: 'offline', updated_at: now.toISOString() } as any)
+    .where('status', '=', 'online')
+    .where('last_heartbeat_at', 'is not', null)
+    .where('last_heartbeat_at', '<=', cutoff)
+    .returning(['id', 'farm_id', 'name', 'kind', 'zone_label'])
+    .execute() as Array<{ id: number, farm_id: number, name: string | null, kind: string, zone_label: string | null }>
+
+  const droppedByFarm = new Map<number, any[]>()
+  for (const sensor of droppedRows) {
     const farmId = Number(sensor.farm_id)
     droppedByFarm.set(farmId, [...(droppedByFarm.get(farmId) ?? []), sensor])
   }
 
-  if (staleSensorIds.length > 0) {
-    for (let i = 0; i < staleSensorIds.length; i += 200) {
-      const chunk = staleSensorIds.slice(i, i + 200)
-      await SecuritySensor.whereIn('id', chunk).update({ status: 'offline' } as any)
-    }
-  }
-
-  const flaggedOffline = staleSensorIds.length
+  const flaggedOffline = droppedRows.length
   const jammingFarmIds = [...droppedByFarm.entries()].filter(([, list]) => list.length >= 2).map(([fid]) => fid)
   const zoneByFarm = new Map<number, any>()
   if (jammingFarmIds.length > 0) {

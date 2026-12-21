@@ -250,6 +250,7 @@ import SecurityModeAction from '../app/Actions/Security/SecurityModeAction'
 import SecurityOverviewAction from '../app/Actions/Security/SecurityOverviewAction'
 import SecurityPermitUpdateAction from '../app/Actions/Security/SecurityPermitUpdateAction'
 import SecurityReadinessDrillAction from '../app/Actions/Security/SecurityReadinessDrillAction'
+import SecurityHeartbeatIngestAction from '../app/Actions/Security/SecurityHeartbeatIngestAction'
 import SecurityTriggerIngestAction from '../app/Actions/Security/SecurityTriggerIngestAction'
 import SustainabilityOverviewAction from '../app/Actions/Security/SustainabilityOverviewAction'
 import {
@@ -471,6 +472,7 @@ route.post('/native/capabilities', NativeCapabilityAction).skipCsrf()
  */
 route.get('/security', SecurityOverviewAction).rateLimit(120, 'minute')
 route.post('/security/triggers', SecurityTriggerIngestAction).skipCsrf()
+route.post('/security/heartbeats', SecurityHeartbeatIngestAction).skipCsrf()
 route.post('/security/mode', SecurityModeAction).skipCsrf()
 route.post('/security/incidents/{id}/respond', SecurityIncidentRespondAction).skipCsrf()
 route.post('/security/incidents/{id}/legal-hold', SecurityLegalHoldAction).skipCsrf()

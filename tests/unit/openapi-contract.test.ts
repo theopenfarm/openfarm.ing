@@ -44,6 +44,7 @@ describe('API Contract, OpenAPI 3.1 Parity & Security Header Regression Checks',
     expect(spec.paths['/api/herding/plan']?.post?.security).toEqual([{ bearerAuth: [] }, { cookieAuth: [] }])
     expect(spec.paths['/api/security/macaroon']?.post?.security).toEqual([{ bearerAuth: [] }, { apiKeyAuth: [] }, { cookieAuth: [] }])
     expect(spec.paths['/api/security/triggers']?.post?.security).toEqual([{ hmacEdgeAuth: [] }, { bearerAuth: [] }, { cookieAuth: [] }])
+    expect(spec.paths['/api/security/heartbeats']?.post?.security).toEqual([{ hmacEdgeAuth: [] }, { bearerAuth: [] }])
   })
 
   it('states the live operation and path counts wherever the docs quote them', () => {

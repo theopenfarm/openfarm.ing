@@ -587,10 +587,17 @@ onMount(() => {
                       <td>{{ sensor.name }}</td>
                       <td>{t:enums.sensorKind.{{ sensor.kind }}}</td>
                       <td>{{ sensor.zoneLabel }}</td>
-                      <td>{t:enums.sensorStatus.{{ sensor.status }}}</td>
-                      <td class="telemetry">{{ sensor.transport }}</td>
-                      <td class="telemetry">{{ sensor.lastReading }}</td>
-                      <td class="telemetry">{{ strings.formatFigure(sensor.batteryPercent) }}%@if (sensor.upsOnBattery) · {t:securityConsole.upsOnBattery} @endif</td>
+                      @if (sensor.heardFrom)
+                        <td>{t:enums.sensorStatus.{{ sensor.status }}}</td>
+                        <td class="telemetry">{{ sensor.transport }}</td>
+                        <td class="telemetry">{{ sensor.lastReading }}</td>
+                        <td class="telemetry">{{ strings.formatFigure(sensor.batteryPercent) }}%@if (sensor.upsOnBattery) · {t:securityConsole.upsOnBattery} @endif</td>
+                      @else
+                        <td>{t:securityConsole.sensorAwaitingContact}</td>
+                        <td class="telemetry">{{ sensor.transport }}</td>
+                        <td class="telemetry">-</td>
+                        <td class="telemetry">-</td>
+                      @endif
                     </tr>
                   @endforeach
                 </tbody>

@@ -1483,7 +1483,7 @@
     "firstParcel": "Eerste perceel (optioneel)",
     "firstParcelPlaceholder": "Perceel Noord 1",
     "primaryCrop": "Hoofdgewas",
-    "seedSecurity": "Demosensoren en -modi voor terreinbeveiliging vooraf instellen",
+    "seedSecurity": "Een startlijst met erfgrenssensoren en beveiligingsmodi aanmaken. Ze wachten op hun eerste heartbeat totdat uw edge-station ze meldt.",
     "createHolding": "Bedrijf aanmaken",
     "detectionsCountOne": "{count} detectie",
     "detectionsCountOther": "{count} detecties",
@@ -2610,7 +2610,8 @@
     "bgFor15": "15 minuten",
     "bgFor30": "30 minuten",
     "bgSecondPerson": "Een tweede persoon van het bedrijf moet goedkeuren voordat het ingaat.",
-    "bgSubmit": "Toegang aanvragen"
+    "bgSubmit": "Toegang aanvragen",
+    "sensorAwaitingContact": "Wacht op eerste heartbeat"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",
