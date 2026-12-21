@@ -104,15 +104,11 @@ export default new Action({
       if (!signedBodyFarmId || !parsedSigned) {
         return Response.json({ ok: false, message: 'Signed JSON body must include a valid farm_id.' }, { status: 422, headers: PRIVATE_JSON })
       }
-      // Prefer per-holding derived HMAC key to prevent cross-tenant trigger injection;
-      // allow legacy shared secret only when explicitly enabled outside strict mode.
+      // Each holding signs with its own key derived from the deployment secret,
+      // so a hub can only ever post triggers for the holding it was issued for.
+      // The shared secret itself is never accepted as a signing key.
       const holdingSecret = createHmac('sha256', edgeSecret).update(`openfarm.ing:edge:farm:${signedBodyFarmId}`, 'utf8').digest('hex')
-      const holdingCheck = verifySensorIngestSignatureDetailed({ secret: holdingSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody, maxSkewSeconds: EDGE_HMAC_MAX_SKEW_SECONDS })
-      const legacyAllowed = process.env.SECURITY_EDGE_ALLOW_LEGACY_SHARED_SECRET === '1'
-      const legacyCheck = !holdingCheck.valid && legacyAllowed
-        ? verifySensorIngestSignatureDetailed({ secret: edgeSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody, maxSkewSeconds: EDGE_HMAC_MAX_SKEW_SECONDS })
-        : { valid: false }
-      const verifiedSig = holdingCheck.valid ? holdingCheck : legacyCheck
+      const verifiedSig = verifySensorIngestSignatureDetailed({ secret: holdingSecret, timestampHeader: tsHeader, signatureHeader: sigHeader, rawBody, maxSkewSeconds: EDGE_HMAC_MAX_SKEW_SECONDS })
       if (!verifiedSig.valid || verifiedSig.ts === undefined || !verifiedSig.sigHex)
         return Response.json({ ok: false, message: 'Invalid sensor ingest signature.' }, { status: 401, headers: PRIVATE_JSON })
 

@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict'
+import { createHmac } from 'node:crypto'
+import { database } from '@stacksjs/config'
+import { db } from '@stacksjs/database'
+import { mail } from '@stacksjs/email'
+import { serverResponse } from '@stacksjs/router'
+import { injectGlobalAutoImports } from '@stacksjs/server'
+
+const privateDatabase = process.env.DB_DATABASE_PATH
+assert(privateDatabase, 'Private database path is required')
+assert.equal(database.connections?.sqlite.database, privateDatabase, 'Private database admission')
+mail.fake()
+await injectGlobalAutoImports()
+
+/**
+ * An edge hub signs triggers with its own holding's key, derived from the
+ * deployment secret. The deployment secret itself, or another holding's key,
+ * must never place a trigger on a holding.
+ */
+const secret = process.env.SECURITY_EDGE_WEBHOOK_SECRET
+assert(secret, 'the fixture runs with an edge secret')
+
+const farms: number[] = []
+for (const tag of ['a', 'b']) {
+  const owner = await db.insertInto('users').values({ name: `Owner ${tag}`, email: `edge-${tag}@example.test`, password: 'not-a-production-password-1234' }).returningAll().executeTakeFirst()
+  assert(owner?.id)
+  const farm = await db.insertInto('farms').values({ user_id: owner.id, name: `Holding ${tag}`, slug: `edge-holding-${tag}` }).returningAll().executeTakeFirst()
+  assert(farm?.id)
+  farms.push(Number(farm.id))
+}
+const [a, b] = farms as [number, number]
+const holdingKey = (farmId: number) => createHmac('sha256', secret).update(`openfarm.ing:edge:farm:${farmId}`, 'utf8').digest('hex')
+
+let sequence = 0
+async function post(farmId: number, key: string): Promise<number> {
+  const body = JSON.stringify({ farm_id: farmId, signals: [{ sensor_name: `Gate camera ${++sequence}`, kind: 'thermal_camera', zone_label: 'North yard gate', subject: 'unknown_vehicle', confidence: 0.9 }] })
+  const ts = String(Math.floor(Date.now() / 1000))
+  const signature = createHmac('sha256', key).update(`${ts}.${body}`, 'utf8').digest('hex')
+  const response = await serverResponse(new Request('http://localhost/api/security/triggers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-OpenFarming-Timestamp': ts, 'X-OpenFarming-Signature': `sha256=${signature}` },
+    body,
+  }))
+  assert(response instanceof Response)
+  return response.status
+}
+const incidents = async (farmId: number) => (await db.selectFrom('security_incidents').select(['id']).where('farm_id', '=', farmId).execute()).length
+
+assert.equal(await post(a, secret), 401, 'the deployment secret is not a signing key')
+assert.equal(await post(b, holdingKey(a)), 401, 'one holding\'s key cannot sign for another')
+assert.equal(await incidents(a) + await incidents(b), 0, 'refused triggers leave nothing behind')
+
+assert.equal(await post(a, holdingKey(a)), 201, 'the holding\'s own key is accepted')
+assert.equal(await incidents(a), 1, 'the trigger lands on its own holding')
+assert.equal(await incidents(b), 0)
+
+console.log(JSON.stringify({ oracle: 'edge-trigger-signature' }))

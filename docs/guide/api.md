@@ -111,7 +111,11 @@ means, and [the playground](https://openfarm.ing/playground/herding) for the con
 Authenticated via farmer cookie session or native Bearer token (holding-scoped),
 except `POST /api/security/triggers` which also accepts replay-bounded
 HMAC-SHA256 edge-hub webhooks (`X-OpenFarming-Timestamp` +
-`X-OpenFarming-Signature: sha256=...`).
+`X-OpenFarming-Signature: sha256=...`). The body must carry `farm_id`, and
+each holding signs with its own key: the hex HMAC-SHA256 of
+`openfarm.ing:edge:farm:<farm_id>` under `SECURITY_EDGE_WEBHOOK_SECRET`.
+The deployment secret itself is never accepted, so one hub cannot post
+triggers for another holding. An `edge:ingest` API key is the simpler choice.
 
 | Endpoint | Purpose |
 |---|---|
