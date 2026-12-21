@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { IsoxmlPrescriptionRequest } from '../../app/Support/agronomy/isoxml'
 import { generateSignedIsoxmlBundle } from '../../app/Support/agronomy/isoxml'
-import { computeGeodesicHectares, parseParcelBoundary, projectHolding } from '../../app/Support/geospatial/parcel-import'
+import { computeGeodesicHectares, parcelRepresentativePoint, parseParcelBoundary, projectHolding } from '../../app/Support/geospatial/parcel-import'
 
 const box = (x: number, width = 0.002, y = 48, height = 0.002): [number, number][] => [[x, y], [x + width, y], [x + width, y + height], [x, y + height]]
 const polygon = box(12)
@@ -51,6 +51,25 @@ test('world geometry, holes, complete import limits and invalid KML vertices', (
   }
   expect(parseParcelBoundary(JSON.stringify({ type: 'MultiPolygon', coordinates: Array(26).fill([polygon]) })).ok).toBe(false)
   expect(parseParcelBoundary('<coordinates>12,48 13,48 invalid 13,49 12,49</coordinates>').ok).toBe(false)
+})
+
+test('an imported parcel is placed on its own land, not in a bend or a hole', () => {
+  // A U-shaped field: the average of its corners falls in the gap between the arms.
+  const u: Array<[number, number]> = [[10, 50], [10.03, 50], [10.03, 50.03], [10.02, 50.03], [10.02, 50.005], [10.01, 50.005], [10.01, 50.03], [10, 50.03]]
+  const imported = parseParcelBoundary(JSON.stringify({ type: 'Feature', properties: { name: 'U' }, geometry: { type: 'Polygon', coordinates: [[...u, u[0]]] } }))
+  if (!imported.ok)
+    throw new Error(imported.error)
+  const { centroidLon, centroidLat } = imported.parcels[0]!
+  const inGap = centroidLon > 10.01 && centroidLon < 10.02 && centroidLat > 50.005
+  expect(inGap).toBe(false)
+  expect(centroidLon >= 10 && centroidLon <= 10.03 && centroidLat >= 50 && centroidLat <= 50.03).toBe(true)
+  // A square around a pond: the middle is water, so the point moves onto the field.
+  const [lon, lat] = parcelRepresentativePoint([[10, 50], [10.03, 50], [10.03, 50.03], [10, 50.03]], [[[10.01, 50.01], [10.02, 50.01], [10.02, 50.02], [10.01, 50.02]]])
+  expect(lon > 10.01 && lon < 10.02 && lat > 50.01 && lat < 50.02).toBe(false)
+  // A plain square keeps its centre, whichever way it is wound.
+  const square: Array<[number, number]> = [[10, 50], [10.01, 50], [10.01, 50.01], [10, 50.01]]
+  expect(parcelRepresentativePoint(square)[0]).toBeCloseTo(10.005, 6)
+  expect(parcelRepresentativePoint([...square].reverse())[1]).toBeCloseTo(50.005, 6)
 })
 
 test('a point of the holding plan maps back to where it was surveyed', () => {

@@ -100,7 +100,89 @@ export function computeGeodesicHectares(ring: readonly LonLat[]): number {
   return Math.round((Math.abs(sum) / 2 / 10_000) * 100) / 100
 }
 
-export function projectRingToFieldSpace(ring: readonly LonLat[]): {
+/**
+ * A point that lies on the parcel: its area centroid (holes taken out) when that
+ * falls inside, else the middle of the widest stretch of field along the
+ * centroid's latitude. A vertex average, or even the centroid of an L- or
+ * U-shaped field, can sit on the neighbour's land; this point never does.
+ * Worked out in a local flat projection, which over one parcel is exact enough.
+ */
+export function parcelRepresentativePoint(ring: readonly LonLat[], holes: readonly (readonly LonLat[])[] = []): LonLat {
+  const lat0 = ring.reduce((sum, [, lat]) => sum + lat, 0) / ring.length
+  const kx = Math.cos((lat0 * Math.PI) / 180)
+  const toXY = ([lon, lat]: LonLat): LonLat => [lon * kx, lat]
+  const rings = [ring, ...holes].map(r => r.map(toXY))
+
+  // Area centroid: each ring's signed contribution, holes with the sign that removes them.
+  let area = 0
+  let cx = 0
+  let cy = 0
+  for (const [index, r] of rings.entries()) {
+    let a = 0
+    let x = 0
+    let y = 0
+    for (let i = 0; i < r.length; i++) {
+      const [x1, y1] = r[i]!
+      const [x2, y2] = r[(i + 1) % r.length]!
+      const cross = x1 * y2 - x2 * y1
+      a += cross
+      x += (x1 + x2) * cross
+      y += (y1 + y2) * cross
+    }
+    // Either winding: |a| is twice the ring's area, sign(a) * x its moment; holes subtract.
+    const keep = index === 0 ? 1 : -1
+    area += keep * Math.abs(a)
+    cx += keep * Math.sign(a) * x
+    cy += keep * Math.sign(a) * y
+  }
+  const inside = (point: LonLat) => pointInPlanarRing(point, rings[0]!) && !rings.slice(1).some(h => pointInPlanarRing(point, h))
+  if (area > 0) {
+    const centroid: LonLat = [cx / (3 * area), cy / (3 * area)]
+    if (inside(centroid))
+      return [centroid[0] / kx, centroid[1]]
+  }
+
+  // Otherwise the midpoint of the widest interior run along a horizontal line.
+  const ys = rings[0]!.map(([, y]) => y)
+  const minY = Math.min(...ys)
+  const maxY = Math.max(...ys)
+  const candidates = [area > 0 ? cy / (3 * area) : (minY + maxY) / 2, ...Array.from({ length: 15 }, (_, i) => minY + ((i + 1) / 16) * (maxY - minY))]
+  let best: { width: number, point: LonLat } | null = null
+  for (const y of candidates) {
+    const xs: number[] = []
+    for (const r of rings) {
+      for (let i = 0; i < r.length; i++) {
+        const [x1, y1] = r[i]!
+        const [x2, y2] = r[(i + 1) % r.length]!
+        if ((y1 > y) !== (y2 > y))
+          xs.push(x1 + ((y - y1) * (x2 - x1)) / (y2 - y1))
+      }
+    }
+    xs.sort((a, b) => a - b)
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const width = xs[i + 1]! - xs[i]!
+      if (!best || width > best.width)
+        best = { width, point: [(xs[i]! + xs[i + 1]!) / 2, y] }
+    }
+    if (best && y === candidates[0])
+      break
+  }
+  const point = best?.point ?? rings[0]![0]!
+  return [point[0] / kx, point[1]]
+}
+
+function pointInPlanarRing([x, y]: LonLat, ring: readonly LonLat[]): boolean {
+  let inside = false
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i]!
+    const [xj, yj] = ring[j]!
+    if ((yi > y) !== (yj > y) && x < xi + ((y - yi) * (xj - xi)) / (yj - yi))
+      inside = !inside
+  }
+  return inside
+}
+
+export function projectRingToFieldSpace(ring: readonly LonLat[], holes: readonly (readonly LonLat[])[] = []): {
   normalizedBoundary: Array<[number, number]>
   centroidLat: number
   centroidLon: number
@@ -110,16 +192,12 @@ export function projectRingToFieldSpace(ring: readonly LonLat[]): {
   let maxLon = Number.NEGATIVE_INFINITY
   let minLat = Number.POSITIVE_INFINITY
   let maxLat = Number.NEGATIVE_INFINITY
-  let sumLon = 0
-  let sumLat = 0
 
   for (const [lon, lat] of ring) {
     if (lon < minLon) minLon = lon
     if (lon > maxLon) maxLon = lon
     if (lat < minLat) minLat = lat
     if (lat > maxLat) maxLat = lat
-    sumLon += lon
-    sumLat += lat
   }
 
   const spanLon = Math.max(1e-7, maxLon - minLon)
@@ -130,10 +208,11 @@ export function projectRingToFieldSpace(ring: readonly LonLat[]): {
     Math.round(((1 - (lat - minLat) / spanLat) * 0.92 + 0.04) * 10000) / 10000,
   ])
 
+  const [centroidLon, centroidLat] = parcelRepresentativePoint(ring, holes)
   return {
     normalizedBoundary,
-    centroidLon: Math.round((sumLon / ring.length) * 1_000_000) / 1_000_000,
-    centroidLat: Math.round((sumLat / ring.length) * 1_000_000) / 1_000_000,
+    centroidLon: Math.round(centroidLon * 1_000_000) / 1_000_000,
+    centroidLat: Math.round(centroidLat * 1_000_000) / 1_000_000,
     bbox: [minLon, minLat, maxLon, maxLat],
   }
 }
@@ -252,7 +331,7 @@ function finalizeRing(
   if (hectares <= 0.01)
     return { ok: false, error: 'Polygon net area is too small (< 0.01 ha).' }
 
-  const proj = projectRingToFieldSpace(deduped)
+  const proj = projectRingToFieldSpace(deduped, holes)
   return {
     ok: true,
     parcel: {
