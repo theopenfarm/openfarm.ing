@@ -2612,7 +2612,11 @@
     "bgFor30": "30 minuten",
     "bgSecondPerson": "Een tweede persoon van het bedrijf moet goedkeuren voordat het ingaat.",
     "bgSubmit": "Toegang aanvragen",
-    "sensorAwaitingContact": "Wacht op eerste heartbeat"
+    "sensorAwaitingContact": "Wacht op eerste heartbeat",
+    "liveIncidentCreated": "Nieuw incident",
+    "liveIncidentEscalated": "Incident geëscaleerd",
+    "liveEmergencyHalt": "Noodstop",
+    "liveModeChanged": "Beveiligingsmodus gewijzigd"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",

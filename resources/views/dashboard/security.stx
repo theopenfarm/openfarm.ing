@@ -216,7 +216,53 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.securityConsole.playg
 </script>
 
 <script client>
-import { readSecurityStreamFarmId } from '../../functions/console-helpers'
+import type { LiveEventLabels } from '../../functions/console-helpers'
+import { describeLiveEvent, readSecurityStreamFarmId } from '../../functions/console-helpers'
+
+const liveEventLabels: LiveEventLabels = {
+  events: {
+    'incident.created': '{t:securityConsole.liveIncidentCreated}',
+    'incident.escalated': '{t:securityConsole.liveIncidentEscalated}',
+    'emergency.halt': '{t:securityConsole.liveEmergencyHalt}',
+    'security.mode_changed': '{t:securityConsole.liveModeChanged}',
+  },
+  threats: {
+    intruder: '{t:enums.threatKind.intruder}',
+    predator: '{t:enums.threatKind.predator}',
+    theft_fuel: '{t:enums.threatKind.theft_fuel}',
+    theft_machinery: '{t:enums.threatKind.theft_machinery}',
+    theft_rtk: '{t:enums.threatKind.theft_rtk}',
+    theft_livestock: '{t:enums.threatKind.theft_livestock}',
+    fence_fault: '{t:enums.threatKind.fence_fault}',
+    fire_hotspot: '{t:enums.threatKind.fire_hotspot}',
+    biosecurity: '{t:enums.threatKind.biosecurity}',
+    jamming: '{t:enums.threatKind.jamming}',
+    power_cut: '{t:enums.threatKind.power_cut}',
+    vandalism: '{t:enums.threatKind.vandalism}',
+    barn_life_support: '{t:enums.threatKind.barn_life_support}',
+    battery_thermal_runaway: '{t:enums.threatKind.battery_thermal_runaway}',
+    rogue_drone: '{t:enums.threatKind.rogue_drone}',
+    gnss_spoof: '{t:enums.threatKind.gnss_spoof}',
+    duress_coercion: '{t:enums.threatKind.duress_coercion}',
+    gate_stuck_open: '{t:enums.threatKind.gate_stuck_open}',
+    irrigation_sabotage: '{t:enums.threatKind.irrigation_sabotage}',
+    chemical_breach: '{t:enums.threatKind.chemical_breach}',
+  },
+  severities: {
+    low: '{t:enums.incidentSeverity.low}',
+    medium: '{t:enums.incidentSeverity.medium}',
+    high: '{t:enums.incidentSeverity.high}',
+    critical: '{t:enums.incidentSeverity.critical}',
+  },
+  modes: {
+    working_day: '{t:enums.securityMode.working_day}',
+    night_armed: '{t:enums.securityMode.night_armed}',
+    harvest_rush: '{t:enums.securityMode.harvest_rush}',
+    lambing_calving: '{t:enums.securityMode.lambing_calving}',
+    away_holiday: '{t:enums.securityMode.away_holiday}',
+  },
+  fallback: '{t:securityConsole.liveEventLabel}',
+}
 
 const liveStreamStatus = state('{t:securityConsole.streamConnecting}')
 const liveStreamAlert = state('')
@@ -377,7 +423,7 @@ onMount(() => {
     liveStreamStatus.set('{t:securityConsole.streamReconnecting}')
   }
   const onEvent = (ev: MessageEvent) => {
-    liveStreamAlert.set(`{t:securityConsole.liveEventLabel} (${ev.type}): ${String(ev.data || '').slice(0, 160)}`)
+    liveStreamAlert.set(describeLiveEvent(ev.type, String(ev.data || ''), liveEventLabels))
   }
   source.addEventListener('incident.created', onEvent)
   source.addEventListener('incident.escalated', onEvent)

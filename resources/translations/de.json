@@ -2612,7 +2612,11 @@
     "bgFor30": "30 Minuten",
     "bgSecondPerson": "Eine zweite Person des Betriebs muss zustimmen, bevor er wirksam wird.",
     "bgSubmit": "Zugriff anfordern",
-    "sensorAwaitingContact": "Wartet auf ersten Heartbeat"
+    "sensorAwaitingContact": "Wartet auf ersten Heartbeat",
+    "liveIncidentCreated": "Neuer Vorfall",
+    "liveIncidentEscalated": "Vorfall eskaliert",
+    "liveEmergencyHalt": "Notstopp",
+    "liveModeChanged": "Sicherheitsmodus geändert"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",

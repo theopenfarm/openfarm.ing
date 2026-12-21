@@ -2612,7 +2612,11 @@
     "bgFor30": "30 minutes",
     "bgSecondPerson": "A second person on the holding must approve before it takes effect.",
     "bgSubmit": "Request access",
-    "sensorAwaitingContact": "Awaiting first heartbeat"
+    "sensorAwaitingContact": "Awaiting first heartbeat",
+    "liveIncidentCreated": "New incident",
+    "liveIncidentEscalated": "Incident escalated",
+    "liveEmergencyHalt": "Emergency halt",
+    "liveModeChanged": "Security mode changed"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",
