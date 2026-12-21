@@ -17,6 +17,10 @@ import { schema } from '@stacksjs/validation'
 export default defineModel({
   name: 'NewsletterConsent',
   table: 'newsletter_consents',
+  // An access request reads a person's consents by address.
+  indexes: [
+    { name: 'email_index', columns: ['email'] },
+  ],
   primaryKey: 'id',
   autoIncrement: true,
 

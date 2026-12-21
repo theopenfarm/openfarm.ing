@@ -39,6 +39,9 @@ export default defineModel({
   // Every index on this table is declared here, so a generated table rebuild
   // recreates it (tests/unit/declared-indexes.test.ts holds this).
   indexes: [
+    // Not redundant beside the composites that start with farm_id: this one
+    // hands back a holding's rows in id order, which the paged lists read
+    // newest first, where (farm_id, status, id) would sort them all first.
     { name: 'farm_id_index', columns: ['farm_id'] },
     { name: 'herd_status_index', columns: ['herd_id', 'status'] },
     { name: 'mission_id_index', columns: ['mission_id'] },

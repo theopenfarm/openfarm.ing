@@ -11,6 +11,8 @@ export default defineModel({
   indexes: [
     { name: 'owner_user_id_index', columns: ['owner_user_id'] },
     { name: 'owner_farm_id_index', columns: ['owner_farm_id'] },
+    // The retention sweep deletes by expiry.
+    { name: 'expires_at_index', columns: ['expires_at'] },
   ],
   primaryKey: 'id',
   autoIncrement: true,

@@ -15,6 +15,9 @@ export default defineModel({
   table: 'missions',
   indexes: [
     { name: 'field_purpose_scheduled_unique', columns: ['field_id', 'purpose'], unique: true, where: "status = 'scheduled'" },
+    // Not redundant beside the composites that start with farm_id: this one
+    // hands back a holding's rows in id order, which the paged lists read
+    // newest first, where (farm_id, status, id) would sort them all first.
     { name: 'farm_id_index', columns: ['farm_id'] },
     { name: 'field_id_index', columns: ['field_id'] },
     { name: 'drone_id_index', columns: ['drone_id'] },

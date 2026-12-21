@@ -505,13 +505,6 @@
             "type": "unique"
           },
           {
-            "name": "farm_id_index",
-            "columns": [
-              "farm_id"
-            ],
-            "type": "index"
-          },
-          {
             "name": "farm_status_index",
             "columns": [
               "farm_id",
@@ -788,13 +781,6 @@
               "field_id"
             ],
             "type": "unique"
-          },
-          {
-            "name": "farm_id_index",
-            "columns": [
-              "farm_id"
-            ],
-            "type": "index"
           },
           {
             "name": "field_id_index",
@@ -1154,13 +1140,6 @@
             "type": "unique"
           },
           {
-            "name": "farm_id_index",
-            "columns": [
-              "farm_id"
-            ],
-            "type": "index"
-          },
-          {
             "name": "farm_status_index",
             "columns": [
               "farm_id",
@@ -1423,13 +1402,6 @@
               "uuid"
             ],
             "type": "unique"
-          },
-          {
-            "name": "farm_id_index",
-            "columns": [
-              "farm_id"
-            ],
-            "type": "index"
           },
           {
             "name": "field_id_index",
@@ -2369,6 +2341,13 @@
               "field_id",
               "field_revision",
               "id"
+            ],
+            "type": "index"
+          },
+          {
+            "name": "farm_id_index",
+            "columns": [
+              "farm_id"
             ],
             "type": "index"
           }
@@ -4080,6 +4059,13 @@
               "owner_farm_id"
             ],
             "type": "index"
+          },
+          {
+            "name": "expires_at_index",
+            "columns": [
+              "expires_at"
+            ],
+            "type": "index"
           }
         ]
       },
@@ -4230,7 +4216,15 @@
             "hasDefault": false
           }
         ],
-        "indexes": []
+        "indexes": [
+          {
+            "name": "email_index",
+            "columns": [
+              "email"
+            ],
+            "type": "index"
+          }
+        ]
       },
       {
         "table": "gdpr_requests",
@@ -4349,7 +4343,7 @@
       }
     ]
   },
-  "hash": "84e30b8ea102edfb387d7da6dcdfec6b69fd48b7a0aeedfedf6fafdc9fcd9fc4",
+  "hash": "71cf10f454c16cd0873ac7a3e13de43581e236ec2f359e9c93bb7928daab2016",
   "dialect": "sqlite",
-  "updatedAt": "2026-12-21T06:03:46.761Z"
+  "updatedAt": "2026-12-21T06:12:37.352Z"
 }

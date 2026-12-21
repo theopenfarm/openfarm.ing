@@ -11,6 +11,8 @@ export default defineModel({
   indexes: [
     { name: 'survey_evidence_scope_attempt_unique', columns: ['principal_id', 'farm_id', 'field_id', 'attempt_sha256'], unique: true },
     { name: 'lookup_index', columns: ['principal_id', 'farm_id', 'field_id', 'field_revision', 'id'] },
+    // Export, erasure and the demo sync read a holding's evidence by farm.
+    { name: 'farm_id_index', columns: ['farm_id'] },
   ],
   attributes: {
     principal_id: { required: true, foreignKey: false, validation: { rule: schema.number() } },

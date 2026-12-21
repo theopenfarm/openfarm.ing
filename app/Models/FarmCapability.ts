@@ -33,7 +33,6 @@ export default defineModel({
   indexes: [
     { name: 'capability_holding_unique', columns: ['farm_id', 'feature_slug'], unique: true, where: 'field_id IS NULL' },
     { name: 'capability_field_unique', columns: ['farm_id', 'feature_slug', 'field_id'], unique: true },
-    { name: 'farm_id_index', columns: ['farm_id'] },
     { name: 'field_id_index', columns: ['field_id'] },
     { name: 'slug_status_index', columns: ['feature_slug', 'status'] },
   ],

@@ -22,7 +22,6 @@ export default defineModel({
   // Every index on this table is declared here, so a generated table rebuild
   // recreates it (tests/unit/declared-indexes.test.ts holds this).
   indexes: [
-    { name: 'farm_id_index', columns: ['farm_id'] },
     { name: 'field_id_index', columns: ['field_id'] },
     { name: 'farm_status_index', columns: ['farm_id', 'status'] },
   ],
