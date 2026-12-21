@@ -95,6 +95,28 @@ export function describeLiveEvent(type: string, raw: string, labels: LiveEventLa
   return parts.length > 0 ? `${title}: ${parts.join(' · ')}` : title
 }
 
+/** A BCP 47 tag from the page's locale token (`en_GB` becomes `en-GB`). */
+function languageTag(locale: string): string {
+  return locale.replace('_', '-')
+}
+
+/** A quantity as the page's language writes it: a decimal comma in German and Dutch. */
+export function formatQuantity(value: number | undefined, locale: string, maximumFractionDigits = 3): string {
+  return value === undefined || !Number.isFinite(value) ? '' : new Intl.NumberFormat(languageTag(locale), { maximumFractionDigits }).format(value)
+}
+
+/** A length of time in minutes and seconds, as the page's language writes them ("12 min 5 s"). */
+export function formatDurationSeconds(totalSeconds: number | undefined, locale: string): string {
+  if (totalSeconds === undefined || !Number.isFinite(totalSeconds))
+    return ''
+  const rounded = Math.max(0, Math.round(totalSeconds))
+  const minutes = Math.floor(rounded / 60), seconds = rounded % 60
+  const unit = (value: number, name: 'minute' | 'second') => new Intl.NumberFormat(languageTag(locale), { style: 'unit', unit: name, unitDisplay: 'short' }).format(value)
+  if (minutes === 0)
+    return unit(seconds, 'second')
+  return seconds === 0 ? unit(minutes, 'minute') : `${unit(minutes, 'minute')} ${unit(seconds, 'second')}`
+}
+
 /**
  * An instant as the page's language writes a date and time, on the
  * viewer's own clock (`en_GB` and `de-DE` both work as the locale). An

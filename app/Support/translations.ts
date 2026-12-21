@@ -72,6 +72,11 @@ export function formatFixed(value: number, digits: number, locale: SiteLocale = 
   return new Intl.NumberFormat(FORMAT_LOCALES[locale], { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false }).format(value)
 }
 
+/** A share from 0 to 1 as a whole percentage, as the language writes it ("87%", "87 %"). */
+export function formatPercent(share: number, locale: SiteLocale = pageLocale()): string {
+  return new Intl.NumberFormat(FORMAT_LOCALES[locale], { style: 'percent', maximumFractionDigits: 0 }).format(share)
+}
+
 /** The BCP 47 tag a page's numbers and dates are written in. */
 export function numberLocale(locale: SiteLocale = pageLocale()): string {
   return FORMAT_LOCALES[locale]

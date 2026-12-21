@@ -14,7 +14,7 @@ const railActive = 'surveys'
 
 <script client>
 import type { SurveyEvidence, SurveyReceipt, SurveyStatus } from '../../functions/survey-evidence'
-import { readPageFarmId } from '../../functions/console-helpers'
+import { formatQuantity, readPageFarmId } from '../../functions/console-helpers'
 import { requestDronePlanningFields } from '../../functions/drone-preview'
 import type { SurveyEvidenceFailure } from '../../functions/survey-evidence'
 import { SurveyEvidenceError, requestSurveyEvidence, requestSurveyReceipts, surveyControlValue, surveyFieldScope, surveyFileUrl, surveyImportDate, surveySize } from '../../functions/survey-evidence'
@@ -42,7 +42,8 @@ let fieldsRequest: AbortController | null = null
 let listRequest: AbortController | null = null
 let detailRequest: AbortController | null = null
 
-const units = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 })
+// The translation pass writes the page's locale here, so dates and sizes follow the page, not the browser.
+const pageLocale = '{t:og.locale}'
 // The translation pass fills these in when the page renders, as it does for the template text.
 const labels: Record<SurveyStatus, string> = {
   completed: '{t:enums.surveyStatus.completed}',
@@ -56,7 +57,7 @@ function statusLabel(status?: SurveyStatus) {
 }
 
 function area(value?: number) {
-  return value === undefined ? '' : units.format(Math.max(0, value))
+  return value === undefined ? '' : formatQuantity(Math.max(0, value), pageLocale)
 }
 
 function resetDetail() {
@@ -227,7 +228,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
                 <thead><tr><th scope="col" class="text-left">{t:surveysConsole.colImported}</th><th scope="col" class="text-left">{t:surveysConsole.colOutcome}</th><th scope="col" class="text-right">{t:surveysConsole.colEvidence}</th></tr></thead>
                 <tbody>
                   <tr :for="survey in receipts()">
-                    <td class="py-2 telemetry">{{ surveyImportDate(survey.createdAt) }}</td><td>{{ statusLabel(survey.status) }}</td>
+                    <td class="py-2 telemetry">{{ surveyImportDate(survey.createdAt, pageLocale) }}</td><td>{{ statusLabel(survey.status) }}</td>
                     <td class="text-right"><button type="button" class="underline underline-offset-2" :data-survey-open="survey.id" :aria-pressed="receiptId() === survey.id ? 'true' : 'false'" :aria-label="'{t:surveysConsole.reviewLabel}'.replace('{date}', surveyImportDate(survey.createdAt))" @click="openReceipt(survey.id)">{t:surveysConsole.reviewBtn}</button></td>
                   </tr>
                 </tbody>
@@ -243,7 +244,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
         </div>
         <section :if="evidence()" aria-labelledby="survey-review-title" class="mt-4 p-5 console-panel">
           <h2 id="survey-review-title" class="console-panel-title">{t:surveysConsole.reviewTitle}</h2>
-          <p class="mt-2 text-sm">{{ statusLabel(evidence()?.status) }} · {{ surveyImportDate(evidence()?.createdAt ?? '') }}</p>
+          <p class="mt-2 text-sm">{{ statusLabel(evidence()?.status) }} · {{ surveyImportDate(evidence()?.createdAt ?? '', pageLocale) }}</p>
           <dl class="grid gap-4 grid-cols-2 lg:grid-cols-4 mt-5 text-sm">
             <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.declaredArea}</dt><dd class="mt-1 font-semibold telemetry">{{ area(evidence()?.summary.fieldAreaM2) }} m²</dd></div>
             <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:surveysConsole.observedArea}</dt><dd class="mt-1 font-semibold telemetry" data-survey-observed>{{ area(evidence()?.summary.observedAreaM2) }} m²</dd></div>
@@ -270,7 +271,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; resetList() })
               <tbody>
                 <tr :for="file in visibleFiles()">
                   <td class="pr-2 py-2 break-all"><a :href="surveyFileUrl(evidence()?.id ?? 0, file.id)" download data-stx-no-router class="block underline underline-offset-2">{{ file.path }}</a></td>
-                  <td class="text-right telemetry">{{ surveySize(file.byteLength) }}</td>
+                  <td class="text-right telemetry">{{ surveySize(file.byteLength, pageLocale) }}</td>
                 </tr>
               </tbody>
             </table>

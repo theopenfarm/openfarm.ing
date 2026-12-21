@@ -15,6 +15,7 @@ const railActive = 'planning'
 
 <script client>
 import type { DronePreviewFailure } from '../../functions/drone-preview'
+import { formatDurationSeconds, formatQuantity } from '../../functions/console-helpers'
 import { DronePreviewError, planningFormData, requestDronePlanningFields, requestDronePreview } from '../../functions/drone-preview'
 
 const previewFailures: Record<DronePreviewFailure, string> = {
@@ -81,9 +82,10 @@ async function showPreview(event: SubmitEvent) {
   }
 }
 
-const units = new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 })
-function formatQuantity(value?: number) {
-  return value === undefined ? '' : units.format(value)
+// The translation pass writes the page's locale here, so readouts follow the page, not the browser.
+const pageLocale = '{t:og.locale}'
+function quantity(value?: number) {
+  return formatQuantity(value, pageLocale)
 }
 
 async function loadFields() {
@@ -164,12 +166,12 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
           <h2 id="planning-result-title" class="console-panel-title">{t:planningConsole.resultTitle}</h2>
           <p class="mt-2 text-[var(--text-3)] text-sm">{t:planningConsole.resultNote}</p>
           <dl class="grid gap-4 grid-cols-2 lg:grid-cols-3 mt-5 text-sm">
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.surveyArea}</dt><dd class="mt-1 font-semibold telemetry" data-planning-area>{{ formatQuantity(preview()?.survey.areaM2) }} m²</dd></div>
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.surveyRoute}</dt><dd class="mt-1 font-semibold telemetry">{{ formatQuantity(preview()?.survey.distanceM) }} m</dd></div>
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.estimatedPhotos}</dt><dd class="mt-1 font-semibold telemetry">{{ formatQuantity(preview()?.survey.estimatedPhotos) }}</dd></div>
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.estimatedTime}</dt><dd class="mt-1 font-semibold telemetry">{{ formatQuantity(preview()?.survey.estimatedSeconds) }} s</dd></div>
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.gsd}</dt><dd class="mt-1 font-semibold telemetry">{{ formatQuantity((preview()?.survey.gsdM ?? 0) * 1000) }} mm/px</dd></div>
-            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.estimatedEnergy}</dt><dd class="mt-1 font-semibold telemetry">{{ formatQuantity(preview()?.survey.requiredWh) }} Wh</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.surveyArea}</dt><dd class="mt-1 font-semibold telemetry" data-planning-area>{{ quantity(preview()?.survey.areaM2) }} m²</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.surveyRoute}</dt><dd class="mt-1 font-semibold telemetry">{{ quantity(preview()?.survey.distanceM) }} m</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.estimatedPhotos}</dt><dd class="mt-1 font-semibold telemetry">{{ quantity(preview()?.survey.estimatedPhotos) }}</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.estimatedTime}</dt><dd class="mt-1 font-semibold telemetry">{{ formatDurationSeconds(preview()?.survey.estimatedSeconds, pageLocale) }}</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.gsd}</dt><dd class="mt-1 font-semibold telemetry">{{ quantity((preview()?.survey.gsdM ?? 0) * 1000) }} mm/px</dd></div>
+            <div><dt class="text-[0.76rem] text-[var(--text-3)] tracking-[0.08em] uppercase">{t:planningConsole.estimatedEnergy}</dt><dd class="mt-1 font-semibold telemetry">{{ quantity(preview()?.survey.requiredWh) }} Wh</dd></div>
           </dl>
           <h3 class="mt-6 font-semibold text-sm">{t:planningConsole.surveyLanes}</h3>
           <div class="console-table-wrap">
@@ -177,7 +179,7 @@ onDestroy(() => { fieldsRequest?.abort(); fieldsRequest = null; clearPreview() }
               <thead><tr><th scope="col" class="text-left">{t:planningConsole.colLane}</th><th scope="col" class="text-right">{t:planningConsole.colHeading}</th><th scope="col" class="text-right">{t:planningConsole.colLength}</th></tr></thead>
               <tbody data-planning-lanes>
                 <tr :for="lane in (preview()?.survey.lanes ?? [])">
-                  <td class="py-1">{{ lane.id }}</td><td class="py-1 text-right telemetry">{{ formatQuantity(lane.headingDeg) }}°</td><td class="py-1 text-right telemetry">{{ formatQuantity(lane.lengthM) }} m</td>
+                  <td class="py-1">{{ lane.id }}</td><td class="py-1 text-right telemetry">{{ quantity(lane.headingDeg) }}°</td><td class="py-1 text-right telemetry">{{ quantity(lane.lengthM) }} m</td>
                 </tr>
               </tbody>
             </table>

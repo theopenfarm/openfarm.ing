@@ -71,7 +71,7 @@ const ogCard = 'features/wildlife-rescue'
             <div>
               <strong class="block text-[1rem]">{{ pin.label }}</strong>
               <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)] telemetry">
-                GPS {{ pin.lat.toFixed(5) }}, {{ pin.lon.toFixed(5) }}{{ pin.thermalDeltaC === null ? '' : ` · +${pin.thermalDeltaC} °C` }} · {{ Math.round(pin.confidence * 100) }}%
+                GPS {{ pin.lat.toFixed(5) }}, {{ pin.lon.toFixed(5) }}{{ pin.thermalDeltaC === null ? '' : ` · +${strings.formatNumber(pin.thermalDeltaC, strings.pageLocale(), 1)} °C` }} · {{ strings.formatPercent(pin.confidence) }}
               </p>
             </div>
             <div class="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center w-full sm:w-auto">

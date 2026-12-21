@@ -109,13 +109,16 @@ export function surveyFileUrl(evidenceId: number, fileId: number) {
   return `${base}/${evidenceId}/files/${fileId}`
 }
 
-export function surveyImportDate(value: string) {
+/** When a survey was imported, in the page's language (`en_GB` and `de-DE` both work as the locale). */
+export function surveyImportDate(value: string, locale: string) {
   const date = new Date(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?$/.test(value) ? `${value.replace(' ', 'T')}Z` : value)
-  return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+  return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat(locale.replace('_', '-'), { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
-export function surveySize(bytes: number) {
+/** A file size in the page's language: "1,5 MiB" in German and Dutch. */
+export function surveySize(bytes: number, locale: string) {
   if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KiB`
-  return `${(bytes / 1048576).toFixed(1)} MiB`
+  const format = new Intl.NumberFormat(locale.replace('_', '-'), { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  if (bytes < 1048576) return `${format.format(bytes / 1024)} KiB`
+  return `${format.format(bytes / 1048576)} MiB`
 }
