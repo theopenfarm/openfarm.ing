@@ -4,6 +4,7 @@ export { default as CheckSecurityExpiries } from '../../../app/Jobs/CheckSecurit
 export { default as MonitorLoneWorkerCheckIns } from '../../../app/Jobs/MonitorLoneWorkerCheckIns'
 export { default as MonitorSecurityHeartbeats } from '../../../app/Jobs/MonitorSecurityHeartbeats'
 export { default as PlanHerdMoves } from '../../../app/Jobs/PlanHerdMoves'
+export { default as PurgeDetachedHoldings } from '../../../app/Jobs/PurgeDetachedHoldings'
 export { default as PurgeExpiredSecurityClips } from '../../../app/Jobs/PurgeExpiredSecurityClips'
 export { default as PurgeUnconfirmedSignups } from '../../../app/Jobs/PurgeUnconfirmedSignups'
 export { default as RunRetentionSweep } from '../../../app/Jobs/RunRetentionSweep'

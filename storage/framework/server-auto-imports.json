@@ -144,6 +144,7 @@
     "PublishScheduledPagesJob": true,
     "Pulse": true,
     "PurgeCdnJob": true,
+    "PurgeDetachedHoldings": true,
     "PurgeExpiredSecurityClips": true,
     "PurgeUnconfirmedSignups": true,
     "QuarantinedFile": true,

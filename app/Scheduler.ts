@@ -87,6 +87,13 @@ export default function () {
     .withoutOverlapping()
 
   schedule
+    .job('PurgeDetachedHoldings')
+    .daily()
+    .at('03:40')
+    .setTimeZone('Europe/Berlin')
+    .withoutOverlapping()
+
+  schedule
     .job('PurgeUnconfirmedSignups')
     .daily()
     .at('03:45')

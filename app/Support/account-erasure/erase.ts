@@ -110,9 +110,12 @@ async function idsOn(table: 'detections' | 'treatment_maps', missionIds: number[
 async function purgeIncidentsInPlace(incidentIds: number[], now: string): Promise<number> {
   let purged = 0
   for (let i = 0; i < incidentIds.length; i += 500) {
-    const rows = await db.selectFrom('security_incidents').select(['id', 'farm_id', 'evidence_sha256', 'purged_at'])
+    const rows = await db.selectFrom('security_incidents').select(['id', 'farm_id', 'evidence_sha256', 'purged_at', 'field_id'])
       .where('id', 'in', incidentIds.slice(i, i + 500)).execute()
     for (const row of rows) {
+      // Purged and unlinked by an earlier run: nothing left to change.
+      if (row.purged_at && row.field_id == null)
+        continue
       const values: Record<string, unknown> = { field_id: null, updated_at: now }
       if (!row.purged_at) {
         values.fused_triggers = '[]'
@@ -137,17 +140,21 @@ async function purgeIncidentsInPlace(incidentIds: number[], now: string): Promis
  */
 async function scrubKeptMaps(mapIds: number[], now: string): Promise<void> {
   for (let i = 0; i < mapIds.length; i += 500) {
-    const rows = await db.selectFrom('treatment_maps').select(['id', 'approval_snapshot']).where('id', 'in', mapIds.slice(i, i + 500)).execute()
+    const rows = await db.selectFrom('treatment_maps').select(['id', 'approval_snapshot', 'notes']).where('id', 'in', mapIds.slice(i, i + 500)).execute()
     for (const row of rows) {
-      const values: Record<string, unknown> = { notes: null, updated_at: now }
+      const values: Record<string, unknown> = {}
+      if (row.notes != null)
+        values.notes = null
       if (typeof row.approval_snapshot === 'string' && row.approval_snapshot) {
         const snapshot = JSON.parse(row.approval_snapshot) as { prescription?: Record<string, unknown> }
-        if (snapshot.prescription && 'farmName' in snapshot.prescription) {
+        if (snapshot.prescription && 'farmName' in snapshot.prescription && snapshot.prescription.farmName !== '[erased]') {
           snapshot.prescription.farmName = '[erased]'
           values.approval_snapshot = JSON.stringify(snapshot)
         }
       }
-      await db.updateTable('treatment_maps').set(values as any).where('id', '=', Number(row.id)).execute()
+      if (Object.keys(values).length === 0)
+        continue
+      await db.updateTable('treatment_maps').set({ ...values, updated_at: now } as any).where('id', '=', Number(row.id)).execute()
     }
   }
 }
@@ -158,9 +165,11 @@ function inList(values: Set<number>): number[] {
 
 /**
  * Delete one holding's rows, keeping the records the plan keeps and the rows
- * they point at. Runs inside the caller's transaction.
+ * they point at. Runs inside the caller's transaction. Safe to run again on a
+ * detached holding, with that day's plan: `PurgeDetachedHoldings` does, so
+ * records whose retention has ended go, and the holding once none are left.
  */
-async function eraseHolding(farmId: number, keptApplications: Set<number>, keptIncidents: Set<number>, now: string, tally: Tally): Promise<'deleted' | 'detached'> {
+export async function eraseHolding(farmId: number, keptApplications: Set<number>, keptIncidents: Set<number>, now: string, tally: Tally): Promise<'deleted' | 'detached'> {
   const missionIds = await ids(db.selectFrom('missions').select(['id']).where('farm_id', '=', farmId))
   const fieldIds = await ids(db.selectFrom('fields').select(['id']).where('farm_id', '=', farmId))
 
@@ -206,7 +215,7 @@ async function eraseHolding(farmId: number, keptApplications: Set<number>, keptI
     .where('farm_id', '=', farmId).where('id', 'not in', inList(keptApplications))), tally)
   await deleteIds('treatment_maps', (await idsOn('treatment_maps', missionIds, fieldIds)).filter(id => !keptMaps.has(id)), tally)
   if (keptMissions.size > 0)
-    await db.updateTable('missions').set({ drone_id: null, updated_at: now }).where('id', 'in', [...keptMissions]).execute()
+    await db.updateTable('missions').set({ drone_id: null, updated_at: now }).where('id', 'in', [...keptMissions]).where('drone_id', 'is not', null).execute()
   await deleteIds('missions', missionIds.filter(id => !keptMissions.has(id)), tally)
   for (const table of ['farm_capabilities', 'authorized_presences', 'perimeter_zones', 'security_permits', 'security_sensors'])
     await deleteIds(table, await ids(db.selectFrom(table).select(['id']).where('farm_id', '=', farmId)), tally)
@@ -227,17 +236,21 @@ async function eraseHolding(farmId: number, keptApplications: Set<number>, keptI
   // Detached: no owner, no name or place, hidden everywhere. The kept records
   // and the fields they name stay as the law requires them.
   await scrubKeptMaps([...keptMaps], now)
+  // A holding detached on an earlier day keeps the day it was hidden.
   if (keptFields.size > 0)
-    await db.updateTable('fields').set({ deleted_at: now, updated_at: now }).where('id', 'in', [...keptFields]).execute()
-  await db.updateTable('farms').set({
-    user_id: null,
-    name: '[erased]',
-    slug: `erased-${farmId}`,
-    region: null,
-    segment: null,
-    deleted_at: now,
-    updated_at: now,
-  }).where('id', '=', farmId).execute()
+    await db.updateTable('fields').set({ deleted_at: now, updated_at: now }).where('id', 'in', [...keptFields]).where('deleted_at', 'is', null).execute()
+  const farm = await db.selectFrom('farms').select(['user_id', 'name', 'slug', 'region', 'segment', 'deleted_at']).where('id', '=', farmId).executeTakeFirst()
+  if (farm && (farm.user_id != null || farm.name !== '[erased]' || farm.slug !== `erased-${farmId}` || farm.region != null || farm.segment != null || !farm.deleted_at)) {
+    await db.updateTable('farms').set({
+      user_id: null,
+      name: '[erased]',
+      slug: `erased-${farmId}`,
+      region: null,
+      segment: null,
+      deleted_at: farm.deleted_at || now,
+      updated_at: now,
+    }).where('id', '=', farmId).execute()
+  }
   return 'detached'
 }
 

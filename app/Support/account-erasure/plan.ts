@@ -7,7 +7,15 @@ import { holdingsOwnedOutright } from '../farmer-ownership'
  * Everything on a holding the account owns outright goes, except records a
  * law makes the holding keep. Those are detached instead: the holding loses
  * its owner, name and place, the account is anonymized, and the record stays
- * until its retention ends. The retention sweep removes it then.
+ * until its retention ends. `PurgeDetachedHoldings` removes it then, and the
+ * holding with it once nothing is left to keep.
+ *
+ * The records kept are the ones `statutory-retention.ts` names, each in one
+ * place: spray and fertiliser records and incidents under legal hold here,
+ * flight logs, veterinary treatment records and the automated-decision log
+ * in the operational store. Missions and herd moves are working records, not
+ * the statutory ones (a flight's legal record is its flight log), so they go,
+ * unless a kept record stands on them.
  */
 
 /** Plant protection records: three years from the application (PflSchG sec. 11, EU 1107/2009 Art. 67). */
@@ -56,24 +64,32 @@ function stillRetained(retainUntil: string | null, now: Date): boolean {
  */
 export async function planAccountErasure(userId: number, now = new Date()): Promise<AccountErasurePlan> {
   const holdings: HoldingErasurePlan[] = []
-  for (const farmId of await holdingsOwnedOutright(userId)) {
-    const kept: KeptRecord[] = []
-    const applications = await db.selectFrom('confirmed_applications').select(['id', 'lockout_id', 'applied_at'])
-      .where('farm_id', '=', farmId).orderBy('id', 'asc').execute()
-    for (const row of applications) {
-      const retainUntil = applicationRetainUntil({ lockout_id: String(row.lockout_id), applied_at: String(row.applied_at) })
-      if (stillRetained(retainUntil, now))
-        kept.push({ id: Number(row.id), category: String(row.lockout_id).startsWith('N:') ? 'fertiliser_records' : 'plant_protection_records', retainUntil })
-    }
-    const holds = await db.selectFrom('security_incidents').select(['id', 'retention_expires_at'])
-      .where('farm_id', '=', farmId).where('legal_hold', '=', true).where('purged_at', 'is', null).orderBy('id', 'asc').execute()
-    for (const row of holds) {
-      const expires = typeof row.retention_expires_at === 'string' && row.retention_expires_at.trim() ? row.retention_expires_at.slice(0, 10) : null
-      kept.push({ id: Number(row.id), category: 'legal_hold_incidents', retainUntil: expires })
-    }
-    holdings.push({ farmId, kept })
-  }
+  for (const farmId of await holdingsOwnedOutright(userId))
+    holdings.push({ farmId, kept: await keptRecordsOfHolding(farmId, now) })
   return { holdings }
+}
+
+/**
+ * What the law still keeps on one holding: spray and fertiliser records
+ * inside their retention, and incidents under a legal hold, which stay until
+ * somebody releases the hold. Read only.
+ */
+export async function keptRecordsOfHolding(farmId: number, now = new Date()): Promise<KeptRecord[]> {
+  const kept: KeptRecord[] = []
+  const applications = await db.selectFrom('confirmed_applications').select(['id', 'lockout_id', 'applied_at'])
+    .where('farm_id', '=', farmId).orderBy('id', 'asc').execute()
+  for (const row of applications) {
+    const retainUntil = applicationRetainUntil({ lockout_id: String(row.lockout_id), applied_at: String(row.applied_at) })
+    if (stillRetained(retainUntil, now))
+      kept.push({ id: Number(row.id), category: String(row.lockout_id).startsWith('N:') ? 'fertiliser_records' : 'plant_protection_records', retainUntil })
+  }
+  const holds = await db.selectFrom('security_incidents').select(['id', 'retention_expires_at'])
+    .where('farm_id', '=', farmId).where('legal_hold', '=', true).where('purged_at', 'is', null).orderBy('id', 'asc').execute()
+  for (const row of holds) {
+    const expires = typeof row.retention_expires_at === 'string' && row.retention_expires_at.trim() ? row.retention_expires_at.slice(0, 10) : null
+    kept.push({ id: Number(row.id), category: 'legal_hold_incidents', retainUntil: expires })
+  }
+  return kept
 }
 
 /** Kept records, summed per category, with the latest day any of them may go. */
