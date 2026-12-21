@@ -671,10 +671,10 @@ export function assess(
   }
 
   // 10. Drive duration.
-  if (reading.driveMinutes > envelope.maxDriveMinutes) {
+  if (reading.driveMinutes >= envelope.maxDriveMinutes) {
     return {
       kind: 'duration',
-      reason: `The drive passed ${envelope.maxDriveMinutes} minutes without finishing.`,
+      reason: `The drive reached ${envelope.maxDriveMinutes} minutes without finishing.`,
     }
   }
 

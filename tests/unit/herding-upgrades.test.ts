@@ -198,6 +198,41 @@ describe('Wave C, D & E: compact framesJson, baseline comparison deltas, and far
     expect(breached.tierSchGCompliant).toBe(false)
     expect(breached.stockmanshipScore).toBeLessThanOrEqual(55)
   })
+
+  test('each welfare check states the limit it enforces and judges the reading against exactly that', () => {
+    const move = (over: Record<string, number>, envelope: Record<string, number> = {}) => scoreMoveOutcome({
+      status: 'complete',
+      headBefore: 40,
+      headAfter: 40,
+      stragglers: 0,
+      closestApproachM: 44,
+      peakMobSpeedMs: 0.72,
+      peakReceivedSplDb: 42.5,
+      peakAltitudeM: 38,
+      peakDistress: 0.12,
+      easeOffs: 0,
+      driveMinutes: 9.4,
+      ...over,
+      envelope: { minStandoffM: 25, maxMobSpeedMs: 1.5, maxReceivedSplDb: 52, maxAltitudeM: 110, maxDriveMinutes: 20, ...envelope },
+    })
+    const check = (r: ReturnType<typeof move>, metric: string) => r.checks.find(c => c.metric.startsWith(metric))!
+
+    // A stored cap above the Open category ceiling is written as the 120 m actually enforced.
+    const high = check(move({ peakAltitudeM: 130 }, { maxAltitudeM: 150 }), 'Maximum altitude')
+    expect(high.limit).toBe('<= 120 m')
+    expect(high.compliant).toBe(false)
+
+    // 1.53 m/s is over a 1.5 m/s limit: no unstated allowance.
+    const fast = check(move({ peakMobSpeedMs: 1.53 }), 'Peak mob speed')
+    expect(fast.compliant).toBe(false)
+    expect(fast.measured).toBe('1.53 m/s')
+
+    // A reading just past its limit is written precisely enough to show it.
+    const hair = check(move({ peakMobSpeedMs: 1.5004 }), 'Peak mob speed')
+    expect(hair.compliant).toBe(false)
+    expect(hair.measured).toBe('1.5004 m/s')
+    expect(check(move({ peakMobSpeedMs: 1.5 }), 'Peak mob speed').compliant).toBe(true)
+  })
 })
 
 describe('Round 2 Waves B, C & E: acoustics, LOS, gate density, new canonical scenarios, map layers & farm exports', () => {

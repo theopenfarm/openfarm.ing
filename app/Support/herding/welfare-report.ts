@@ -40,14 +40,35 @@ export interface ComplianceCheck {
   bound?: CheckFigure & { comparator: '>=' | '<=' }
 }
 
-/** One check, its English record text written from the figures it carries. */
-function complianceCheck(metric: string, reading: CheckFigure, comparator: '>=' | '<=', bound: CheckFigure, compliant: boolean): ComplianceCheck {
+/** EASA Open category ceiling: a move's own altitude limit, never above 120 m. */
+const OPEN_CATEGORY_MAX_M = 120
+function openCategoryCeilingM(limitM: number): number {
+  return Number.isFinite(limitM) && limitM > 0 ? Math.min(limitM, OPEN_CATEGORY_MAX_M) : OPEN_CATEGORY_MAX_M
+}
+
+function meets(value: number, comparator: '>=' | '<=', bound: number): boolean {
+  return comparator === '<=' ? value <= bound : value >= bound
+}
+
+/**
+ * One check, its verdict and its English record text written from the same
+ * figures. The reading is judged as measured, against exactly the limit the
+ * record states, with no allowance; and it is written to as many decimals as
+ * it takes for the written figure to agree with the verdict, so a reading just
+ * past its limit is never written as one on it.
+ */
+function complianceCheck(metric: string, reading: CheckFigure, comparator: '>=' | '<=', bound: CheckFigure): ComplianceCheck {
+  const compliant = Number.isFinite(reading.value) && Number.isFinite(bound.value) && meets(reading.value, comparator, bound.value)
+  let decimals = reading.decimals ?? 0
+  while (decimals < 6 && Number.isFinite(reading.value) && meets(Number(reading.value.toFixed(decimals)), comparator, bound.value) !== compliant)
+    decimals++
+  const written = { ...reading, decimals }
   return {
     metric,
-    measured: `${reading.value.toFixed(reading.decimals ?? 0)} ${reading.unit}`,
+    measured: `${reading.value.toFixed(decimals)} ${reading.unit}`,
     limit: `${comparator} ${bound.value} ${bound.unit}`,
     compliant,
-    reading,
+    reading: written,
     bound: { ...bound, comparator },
   }
 }
@@ -139,42 +160,36 @@ export function buildWelfareReport(
       { value: outcome.closestApproachM, decimals: 1, unit: 'm' },
       '>=',
       { value: env.minStandoffM, unit: 'm' },
-      outcome.closestApproachM >= env.minStandoffM - 0.1,
     ),
     complianceCheck(
       'Peak mob speed',
       { value: outcome.peakMobSpeedMs, decimals: 2, unit: 'm/s' },
       '<=',
       { value: env.maxMobSpeedMs, unit: 'm/s' },
-      outcome.peakMobSpeedMs <= env.maxMobSpeedMs + 0.05,
     ),
     complianceCheck(
       'Peak received sound (nearest animal)',
       { value: outcome.peakReceivedSplDb, decimals: 1, unit: 'dB(A)' },
       '<=',
       { value: env.maxReceivedSplDb, unit: 'dB(A)' },
-      outcome.peakReceivedSplDb <= env.maxReceivedSplDb + 0.5,
     ),
     complianceCheck(
       'Maximum altitude AGL (Open category)',
       { value: outcome.peakAltitudeM, decimals: 1, unit: 'm' },
       '<=',
-      { value: env.maxAltitudeM, unit: 'm' },
-      outcome.peakAltitudeM <= Math.min(env.maxAltitudeM, 120),
+      { value: openCategoryCeilingM(env.maxAltitudeM), unit: 'm' },
     ),
     complianceCheck(
       'Drive duration',
       { value: outcome.driveMinutes, decimals: 2, unit: 'min' },
       '<=',
       { value: env.maxDriveMinutes, unit: 'min' },
-      outcome.driveMinutes <= env.maxDriveMinutes + 0.1,
     ),
     complianceCheck(
       'Aircraft speed cap',
       { value: outcome.peakDroneSpeedMs, decimals: 2, unit: 'm/s' },
       '<=',
       { value: env.maxRetreatSpeedMs, unit: 'm/s' },
-      outcome.peakDroneSpeedMs <= env.maxRetreatSpeedMs + 0.15,
     ),
     ...(outcome.peakGateDensityPerM2 != null
       ? [complianceCheck(
@@ -182,7 +197,6 @@ export function buildWelfareReport(
           { value: outcome.peakGateDensityPerM2, decimals: 2, unit: 'head/m2' },
           '<=',
           { value: 0.45, unit: 'head/m2' },
-          outcome.peakGateDensityPerM2 <= 0.45,
         )]
       : []),
   ]
@@ -338,35 +352,30 @@ export function scoreMoveOutcome(input: PersistedMoveScoreInput): PersistedMoveS
       { value: input.closestApproachM, decimals: 1, unit: 'm' },
       '>=',
       { value: env.minStandoffM, unit: 'm' },
-      input.closestApproachM >= env.minStandoffM - 0.1,
     ),
     complianceCheck(
       'Peak mob speed',
       { value: input.peakMobSpeedMs, decimals: 2, unit: 'm/s' },
       '<=',
       { value: env.maxMobSpeedMs, unit: 'm/s' },
-      input.peakMobSpeedMs <= env.maxMobSpeedMs + 0.05,
     ),
     complianceCheck(
       'Peak received sound (nearest animal)',
       { value: input.peakReceivedSplDb, decimals: 1, unit: 'dB(A)' },
       '<=',
       { value: env.maxReceivedSplDb, unit: 'dB(A)' },
-      input.peakReceivedSplDb <= env.maxReceivedSplDb + 0.5,
     ),
     complianceCheck(
       'Maximum altitude AGL (Open category)',
       { value: input.peakAltitudeM, decimals: 1, unit: 'm' },
       '<=',
-      { value: env.maxAltitudeM, unit: 'm' },
-      input.peakAltitudeM <= Math.min(env.maxAltitudeM || 120, 120),
+      { value: openCategoryCeilingM(env.maxAltitudeM), unit: 'm' },
     ),
     complianceCheck(
       'Drive duration',
       { value: input.driveMinutes, decimals: 2, unit: 'min' },
       '<=',
       { value: env.maxDriveMinutes, unit: 'min' },
-      input.driveMinutes <= env.maxDriveMinutes + 0.1,
     ),
   ]
 
