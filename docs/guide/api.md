@@ -91,6 +91,7 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `POST /api/herding/{id}/authorise` | The human act. Freezes the envelope onto the row and opens a window |
 | `POST /api/herding/{id}/reject` | Declines a planned proposal without authorising it |
 | `POST /api/herding/{id}/abort` | Stops a move, from either side of the launch |
+| `POST /api/herding/{id}/complete` | Records how a flown drive ended. For a drive broken off with animals unaccounted for, send `confirmed_field_id` and `confirmed_head` after a physical recount instead: the herd is placed on that field with the recounted head (1 up to the head that set out), and any shortfall is recorded on the move as missing |
 | `GET /api/herds`, `GET /api/herd-moves` | The mobs and move records on the holding |
 
 Three phases rather than one endpoint, because the thing being automated moves

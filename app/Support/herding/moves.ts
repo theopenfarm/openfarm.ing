@@ -1259,17 +1259,21 @@ export async function reconcileMove(scope: FarmScope, moveId: number, fieldId: n
   return withHoldingLock(farmId, async () => {
     const latest = await HerdMove.where('herd_id', Number(move.herd_id)).where('farm_id', farmId).orderByDesc('id').first()
     const field = await Field.where('id', fieldId).where('farm_id', farmId).where('status', 'active').first()
-    if (!field || Number(latest?.id) !== moveId || !Number.isSafeInteger(count) || count <= 0 || count !== Number(move.head_before))
-      throw new MoveConflict('Confirm the latest drive, an active field and the full head count.')
-    const herd = await db.updateTable('herds').set({ field_id: fieldId, status: 'grazing' })
+    const headBefore = Number(move.head_before)
+    // Animals can go missing in a broken-off drive: the recount may be lower
+    // than the head that set out, never higher, and the loss is recorded.
+    if (!field || Number(latest?.id) !== moveId || !Number.isSafeInteger(count) || count <= 0 || count > headBefore)
+      throw new MoveConflict(`Confirm the latest drive, an active field and a head count between 1 and ${headBefore}.`)
+    const herd = await db.updateTable('herds').set({ field_id: fieldId, status: 'grazing', head_count: count })
       .where('id', '=', Number(move.herd_id)).where('farm_id', '=', farmId).where('status', '=', 'moving')
-      .where('head_count', '=', count).where('field_id', 'is', null).returning(['id']).executeTakeFirst()
+      .where('head_count', '=', headBefore).where('field_id', 'is', null).returning(['id']).executeTakeFirst()
     if (!herd)
       throw new MoveConflict('Herd is no longer awaiting reconciliation.')
+    const missing = headBefore - count
     const summary = `${move.summary ?? ''}
-Recount by user ${userId} at ${new Date().toISOString()}: ${count} on block ${fieldId}.`
+Recount by user ${userId} at ${new Date().toISOString()}: ${count} of ${headBefore} on block ${fieldId}${missing > 0 ? `, ${missing} missing` : ''}.`
     await db.updateTable('herd_moves').set({ summary }).where('id', '=', moveId).where('farm_id', '=', farmId).execute()
-    return { ok: true, move: { id: moveId, fieldId, count, summary } }
+    return { ok: true, move: { id: moveId, fieldId, count, missing, summary } }
   })
 }
 
