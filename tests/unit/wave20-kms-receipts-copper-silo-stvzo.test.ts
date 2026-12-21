@@ -2,7 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { evaluateCopperFungicideCap } from '../../app/Support/agronomy/copper-fungicide-cap'
-import { evaluateSiloCo2Aeration } from '../../app/Support/agronomy/silo-co2-aeration'
+import { calcCerealEmcWetBasisPct, evaluateSiloCo2Aeration } from '../../app/Support/agronomy/silo-co2-aeration'
 import { evaluateSprayerWashpadPhytobac } from '../../app/Support/agronomy/sprayer-washpad-phytobac'
 import { evaluateRoadTransportStvzo } from '../../app/Support/fleet/road-transport-stvzo'
 import { evaluateLiverFlukeForecast } from '../../app/Support/herding/liver-fluke-forecast'
@@ -98,6 +98,21 @@ describe('Wave 20 Envelope KMS, Signed Receipts, Clock/Cert Guard, Silage, Coppe
     })
     expect(siloDewHold.condensationRisk).toBe(true)
     expect(siloDewHold.aerationFanAction).toBe('hold_condensation_risk')
+
+    // Wheat in 20 C air at 60 % RH settles near 13 % moisture, wet basis.
+    expect(calcCerealEmcWetBasisPct(20, 60)).toBeCloseTo(13.17, 1)
+    // Warm dry grain, cool dry night air: the fan is recommended.
+    const siloCoolNight = evaluateSiloCo2Aeration({
+      siloId: 'BIN-3',
+      headspaceCo2Ppm: 420,
+      grainTempC: 22,
+      grainMoisturePct: 14,
+      ambientTempC: 12,
+      ambientRelativeHumidityPct: 55,
+    })
+    expect(siloCoolNight.rewettingRisk).toBe(false)
+    expect(siloCoolNight.condensationRisk).toBe(false)
+    expect(siloCoolNight.aerationFanAction).toBe('run_cooling_fan')
 
     const washFail = evaluateSprayerWashpadPhytobac({
       facilityName: 'Yard-Pad',

@@ -32,15 +32,18 @@ function calcDewPointC(tempC: number, rhPct: number): number {
   return Number(((b * gamma) / (a - gamma)).toFixed(2))
 }
 
-function calcCerealEmcWetBasisPct(tempC: number, rhPct: number): number {
-  // ASAE D245.6 Modified Chung-Pfost equation for soft/hard cereal wheat.
+/**
+ * Equilibrium moisture content of wheat, per cent wet basis, from the ASAE
+ * D245.6 Modified Chung-Pfost equation. With these constants the equation
+ * gives moisture directly in per cent dry basis.
+ */
+export function calcCerealEmcWetBasisPct(tempC: number, rhPct: number): number {
   const rh = Math.min(0.995, Math.max(0.05, rhPct / 100))
   const safeT = Math.max(-20, Math.min(60, tempC))
   const A = 610.34
   const B = 0.1553
   const C = 93.213
-  const dryBasisDecimal = (-1 / B) * Math.log((-(safeT + C) / A) * Math.log(rh))
-  const dryBasisPct = Math.max(2, dryBasisDecimal * 100)
+  const dryBasisPct = Math.max(2, (-1 / B) * Math.log((-(safeT + C) / A) * Math.log(rh)))
   return Number(((dryBasisPct / (100 + dryBasisPct)) * 100).toFixed(2))
 }
 
@@ -96,7 +99,9 @@ export function evaluateSiloCo2Aeration(input: SiloCo2AerationInput): SiloCo2Aer
       findings.push(`Ambient dew point (${ambientDewPointC} C) is too close to grain temperature (${input.grainTempC} C); running fans would condense moisture onto grain.`)
     }
     if (rewettingRisk) {
-      findings.push(`High ambient relative humidity (${input.ambientRelativeHumidityPct}% >= 80%) risks EMC rewetting of stored grain (${input.grainMoisturePct}% moisture).`)
+      findings.push(input.ambientRelativeHumidityPct >= 85
+        ? `Ambient relative humidity ${input.ambientRelativeHumidityPct}% (>= 85%) would rewet stored grain at ${input.grainMoisturePct}% moisture.`
+        : `Ambient air would bring grain to ${ambientEmcPct}% moisture, above the grain's own ${input.grainMoisturePct}% less 0.5 points, so it would rewet it.`)
     }
     recommendations.push('Keep aeration fans locked off until cooler, drier air drops ambient RH < 75% and dew point >= 2 C below grain temperature.')
   }
