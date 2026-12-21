@@ -175,4 +175,14 @@ assert.equal((await subscriber(ana))?.status, 'pending', 'a fresh pending signup
 assert.equal((await subscriber(ben))?.status, 'unsubscribed', 'an opt-out stays on record')
 assert.equal((await db.selectFrom('subscriber_emails').where('email', '=', ana).selectAll().execute()).length, 1, 'signup log rows link to their subscriber')
 
+// More lapsed signups than one batch holds are all purged, and a signup whose
+// link was re-sent within the week is kept.
+const lapsedRows = Array.from({ length: 450 }, (_, i) => ({ email: `lapsed-${i}@example.test`, status: 'pending', source: 'homepage', updated_at: sqlAgo(9 * 24 * 60) }))
+for (let i = 0; i < lapsedRows.length; i += 100)
+  await db.insertInto('subscribers').values(lapsedRows.slice(i, i + 100) as any).execute()
+await db.insertInto('subscribers').values({ email: 'renewed@example.test', status: 'pending', source: 'homepage', updated_at: sqlAgo(60) } as any).execute()
+assert.equal(await purgeUnconfirmedSignups(), 450, 'every lapsed signup, across batches')
+assert.equal((await db.selectFrom('subscribers').where('email', 'like', 'lapsed-%').selectAll().execute()).length, 0)
+assert.equal((await subscriber('renewed@example.test'))?.status, 'pending', 'a renewed signup stays')
+
 console.log(JSON.stringify({ oracle: 'newsletter-double-opt-in', purged }))

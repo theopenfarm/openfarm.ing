@@ -228,24 +228,45 @@ export function parseStoredTimestamp(value: string | null | undefined): number |
  * has expired, with the signup log rows for the same addresses. Returns how
  * many were deleted.
  */
+/** Lapsed signups read and deleted per statement by the purge. */
+const PURGE_BATCH = 400
+
 export async function purgeUnconfirmedSignups(now: Date = new Date()): Promise<number> {
   const cutoff = now.getTime() - CONFIRM_TTL_DAYS * DAY_SECONDS * 1000
-  const pending = await db
-    .selectFrom('subscribers')
-    .where('status', '=', 'pending')
-    .select(['id', 'email', 'created_at', 'updated_at'])
-    .execute() as { id: number, email: string, created_at: string | null, updated_at: string | null }[]
+  // Read and delete in one write transaction, so a signup renewed meanwhile
+  // (its link re-sent, updated_at moved on) is seen as renewed and kept. The
+  // rows go in batches, keeping each statement well under SQLite's limit on
+  // bound parameters however many signups have lapsed.
+  return inTransaction(async (trx) => {
+    let purged = 0
+    let afterId = 0
+    for (;;) {
+      const pending = await trx
+        .selectFrom('subscribers')
+        .where('status', '=', 'pending')
+        .where('id', '>', afterId)
+        .select(['id', 'email', 'created_at', 'updated_at'])
+        .orderBy('id', 'asc')
+        .limit(PURGE_BATCH)
+        .execute() as { id: number, email: string, created_at: string | null, updated_at: string | null }[]
+      if (pending.length === 0)
+        break
+      afterId = Number(pending.at(-1)!.id)
 
-  const expired = pending.filter((row) => {
-    const requested = parseStoredTimestamp(row.updated_at ?? row.created_at)
-    return requested !== null && requested < cutoff
-  })
-  if (expired.length === 0)
-    return 0
-
-  await inTransaction(async (trx) => {
-    await trx.deleteFrom('subscriber_emails').where('email', 'in', expired.map(row => row.email)).execute()
-    await trx.deleteFrom('subscribers').where('id', 'in', expired.map(row => row.id)).where('status', '=', 'pending').execute()
+      const expired = pending.filter((row) => {
+        const requested = parseStoredTimestamp(row.updated_at ?? row.created_at)
+        return requested !== null && requested < cutoff
+      })
+      if (expired.length === 0)
+        continue
+      await trx.deleteFrom('subscriber_emails').where('email', 'in', expired.map(row => row.email)).execute()
+      const deleted = await trx.deleteFrom('subscribers')
+        .where('id', 'in', expired.map(row => row.id))
+        .where('status', '=', 'pending')
+        .returning(['id'])
+        .execute()
+      purged += deleted.length
+    }
+    return purged
   }, sqliteWriteOptions())
-  return expired.length
 }
