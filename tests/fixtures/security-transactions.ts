@@ -128,5 +128,24 @@ assert.equal(await purgeEndedPresences(new Date(passDay.getTime() + 4 * 3_600_00
 assert.equal(await purgeEndedPresences(new Date(passDay.getTime() + 6 * 3_600_000 + ENDED_PRESENCE_RETENTION_MS + 60_000)), 2, 'then the expired and the revoked pass are deleted')
 assert.deepEqual(rows('SELECT label FROM authorized_presences WHERE farm_id = 1').map(r => r.label), ['Next week'], 'and the pass not yet ended stays')
 
+// 8. The console's totals count every incident, not only the newest page of them: 130 newer
+// resolved incidents push the open and held ones off the list but not out of the counts.
+const backlogStart = new Date('2026-08-01T02:00:00Z')
+const lastBefore = Number(rows('SELECT MAX(id) AS id FROM security_incidents')[0]!.id)
+for (let i = 0; i < 130; i++)
+  assert((await ingestSecurityTriggers(1, signal('Backlog'), new Date(backlogStart.getTime() + i * 60_000))).ok)
+seed.exec(`UPDATE security_incidents SET status = 'resolved' WHERE id > ${lastBefore}`)
+const counted = (where: string) => Number(rows(`SELECT COUNT(*) AS n FROM security_incidents WHERE farm_id = 1 AND ${where}`)[0]!.n)
+const overview = await securityOverviewFor(1, new Date(backlogStart.getTime() + 200 * 60_000))
+assert.equal(overview.incidents.length, 120, 'the list shows a page of the newest')
+assert(overview.incidents.every(incident => incident.status === 'resolved'), 'and the page holds only the backlog')
+const expected = { open: counted(`status IN ('open', 'verifying', 'escalated')`), held: counted('legal_hold = 1'), purged: counted('purged_at IS NOT NULL') }
+assert(expected.open > 0 && expected.held > 0 && expected.purged > 0, 'the older incidents include open, held and purged ones')
+assert.deepEqual(
+  { open: overview.metrics.openIncidents, held: overview.metrics.legalHolds, purged: overview.metrics.purgedCount },
+  expected,
+  'the totals count every incident on the holding',
+)
+
 seed.close()
-console.log(JSON.stringify({ oracle: 'security-transactions', chain: true, legalHold: true, halt: true, expiry: true }))
+console.log(JSON.stringify({ oracle: 'security-transactions', chain: true, legalHold: true, halt: true, expiry: true, totals: true }))

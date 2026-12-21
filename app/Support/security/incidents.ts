@@ -41,6 +41,9 @@ const safely = queryFallback('security')
 
 const MAX_INCIDENTS = 120
 
+/** An incident still being worked: not yet resolved, dismissed or purged. */
+const OPEN_INCIDENT_STATUSES = ['open', 'verifying', 'escalated'] as const
+
 function safeJsonArray<T = Record<string, unknown>>(raw: unknown): T[] {
   if (!raw)
     return []
@@ -163,12 +166,18 @@ function presencesInForce(farmId: number, nowIso: string) {
 }
 
 export async function securityOverviewFor(farmId: number, now = new Date()): Promise<SecurityOverview> {
-  const [zoneRow, sensorRows, incidentRows, presenceRows, permitRow] = await Promise.all([
+  // The list shows the newest incidents; the metrics count all of them, so a
+  // holding with a long history does not see its open or held cases vanish
+  // from the totals once newer ones push them off the list.
+  const [zoneRow, sensorRows, incidentRows, presenceRows, permitRow, openIncidents, legalHolds, purgedCount] = await Promise.all([
     safely(() => PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>, null),
     safely(() => SecuritySensor.where('farm_id', farmId).orderBy('id', 'asc').get() as unknown as Promise<any[]>, []),
     safely(() => SecurityIncident.where('farm_id', farmId).orderByDesc('id').limit(MAX_INCIDENTS).get() as unknown as Promise<any[]>, []),
     safely(() => presencesInForce(farmId, now.toISOString()).orderBy('id', 'desc').execute() as Promise<any[]>, []),
     safely(() => SecurityPermit.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>, null),
+    safely(() => SecurityIncident.where('farm_id', farmId).whereIn('status', [...OPEN_INCIDENT_STATUSES]).count(), 0),
+    safely(() => SecurityIncident.where('farm_id', farmId).where('legal_hold', true).count(), 0),
+    safely(() => SecurityIncident.where('farm_id', farmId).whereNotNull('purged_at').count(), 0),
   ])
 
   const mode = resolveSecurityMode(zoneRow?.security_mode).id
@@ -265,9 +274,9 @@ export async function securityOverviewFor(farmId: number, now = new Date()): Pro
     metrics: {
       sensorsOnline: sensors.filter(s => s.heardFrom && s.status === 'online').length,
       sensorsTotal: sensors.length,
-      openIncidents: incidents.filter(i => i.status === 'open' || i.status === 'verifying' || i.status === 'escalated').length,
-      legalHolds: incidents.filter(i => i.legalHold).length,
-      purgedCount: incidents.filter(i => Boolean(i.purgedAt)).length,
+      openIncidents: Number(openIncidents),
+      legalHolds: Number(legalHolds),
+      purgedCount: Number(purgedCount),
       complianceReady,
     },
   }
