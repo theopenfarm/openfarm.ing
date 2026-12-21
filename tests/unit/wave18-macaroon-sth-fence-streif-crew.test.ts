@@ -131,7 +131,7 @@ describe('Wave 18 Macaroons, Signed Tree Heads, Chaos Drills, Agronomy, Safety &
     expect(frozenProbe.probeHealth).toBe('frozen_soil')
     expect(frozenProbe.irrigationAdvice).toBe('hold_invalid_probe')
 
-    const apple = evaluatePomeFruitStreif({
+    const appleBlock = {
       orchardBlock: 'Elstar-A',
       cultivar: 'Elstar',
       firmnessKgCm2: 7.4,
@@ -140,12 +140,18 @@ describe('Wave 18 Macaroons, Signed Tree Heads, Chaos Drills, Agronomy, Safety &
       fruitPotassiumMg100g: 120,
       fruitMagnesiumMg100g: 6,
       fruitCalciumMg100g: 3.8,
-      leafWetnessHours: 20,
-      meanWetTempC: 19,
-    })
+    }
+    const apple = evaluatePomeFruitStreif({ ...appleBlock, leafWetnessHours: 20, meanWetTempC: 19 })
     expect(apple.harvestWindow).toBe('optimal_ca_storage')
     expect(apple.bitterPitRisk).toBe('high')
     expect(apple.millsScabRisk).toBe('severe')
+    // Revised Mills table: 11 h at 10 C and 6 h at 20 C are light infections, which Mills' 1944 table missed.
+    const scab = (leafWetnessHours: number, meanWetTempC: number) => evaluatePomeFruitStreif({ ...appleBlock, leafWetnessHours, meanWetTempC }).millsScabRisk
+    expect(scab(11, 10)).toBe('light')
+    expect(scab(10, 10)).toBe('none')
+    expect(scab(6, 20)).toBe('light')
+    expect(scab(41, 1)).toBe('light')
+    expect(scab(48, 0.5)).toBe('none')
 
     const seedPotato = evaluateSeedPotatoVirus({
       parcelName: 'Seed-1',

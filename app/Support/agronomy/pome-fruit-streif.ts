@@ -27,20 +27,35 @@ export interface PomeFruitStreifResult {
   recommendations: string[]
 }
 
-// Revised Mills / MacHardy light-infection wetness-hour thresholds by mean wet temperature (C)
+// Revised Mills table (MacHardy and Gadoury 1989, with Stensvand et al. 1997 below 6 C, as the
+// extension services publish it): hours of leaf wetness for a light ascospore infection by the mean
+// temperature while wet, in C. It replaced Mills' 1944 table, which overstated the hours needed by
+// about three, so the old values missed infections.
 const MILLS_LIGHT_HOURS: Array<[number, number]> = [
-  [2, 44],
-  [4, 30],
-  [6, 21],
-  [8, 15],
-  [10, 12],
-  [12, 10],
-  [14, 9],
-  [16, 9],
-  [24, 9],
+  [1, 41],
+  [2, 35],
+  [3, 30],
+  [4, 28],
+  [5, 21],
+  [6, 18],
+  [7, 15],
+  [8, 13],
+  [9, 12],
+  [10, 11],
+  [11, 9],
+  [12, 8],
+  [13, 8],
+  [14, 7],
+  [15, 7],
+  [16, 6],
+  [24, 6],
+  [25, 8],
   [26, 11],
 ]
+const MILLS_MIN_C = MILLS_LIGHT_HOURS[0]![0]
+const MILLS_MAX_C = MILLS_LIGHT_HOURS.at(-1)![0]
 
+/** Light-infection hours at `tempC`, interpolated between whole degrees; `tempC` must be inside the table. */
 function interpolateLightHours(tempC: number): number {
   for (let i = 0; i < MILLS_LIGHT_HOURS.length - 1; i++) {
     const [t0, h0] = MILLS_LIGHT_HOURS[i]!
@@ -50,11 +65,13 @@ function interpolateLightHours(tempC: number): number {
       return h0 + frac * (h1 - h0)
     }
   }
-  return 44
+  throw new RangeError(`No Mills value for ${tempC} C`)
 }
 
+// The revised table gives the light-infection hours only; moderate and severe keep Mills'
+// original ratios to them (about 4/3 and 2).
 function evaluateMillsScab(hours: number, tempC: number): 'none' | 'light' | 'moderate' | 'severe' {
-  if (!Number.isFinite(hours) || !Number.isFinite(tempC) || hours <= 0 || tempC < 2 || tempC > 26) return 'none'
+  if (!Number.isFinite(hours) || !Number.isFinite(tempC) || hours <= 0 || tempC < MILLS_MIN_C || tempC > MILLS_MAX_C) return 'none'
   const light = interpolateLightHours(tempC)
   if (hours >= light * 2.0) return 'severe'
   if (hours >= light * 1.35) return 'moderate'
