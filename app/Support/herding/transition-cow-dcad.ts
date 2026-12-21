@@ -55,8 +55,8 @@ export function evaluateTransitionCowDcad(input: TransitionCowDcadInput): Transi
   let milkFeverRisk: TransitionCowDcadResult['milkFeverRisk'] = 'low'
 
   const sulfurToxicityAlert = input.rationSulfurPctDm > SULFUR_TOXICITY_CEILING_PCT_DM
+  // Sulfur toxicity is its own alert: milk fever risk follows the DCAD alone.
   if (sulfurToxicityAlert) {
-    milkFeverRisk = 'high'
     recommendations.push(`CRITICAL: Dietary sulfur (${input.rationSulfurPctDm}% DM > 0.40% DM) risks lethal H2S polioencephalomalacia (PEM) and depressed intake; shift anionic balance from sulfate to chloride salts immediately.`)
   }
 
@@ -65,14 +65,14 @@ export function evaluateTransitionCowDcad(input: TransitionCowDcadInput): Transi
     recommendations.push(`Close-up DCAD +${dcadMeqPerKgDm} mEq/kg DM is too high (target -50 to -150); lower high-K grass silage and supplement anionic salts to prevent Milchfieber.`)
   }
   else if (dcadMeqPerKgDm > -50) {
-    if (milkFeverRisk === 'low') milkFeverRisk = 'moderate'
+    milkFeverRisk = 'moderate'
     recommendations.push(`DCAD ${dcadMeqPerKgDm} mEq/kg DM is slightly above anionic target (-50 to -150); verify urine pH sits between 6.0 and 6.5.`)
   }
   else if (dcadMeqPerKgDm < -200) {
-    if (milkFeverRisk === 'low') milkFeverRisk = 'moderate'
+    milkFeverRisk = 'moderate'
     recommendations.push(`DCAD ${dcadMeqPerKgDm} mEq/kg DM risks metabolic acidosis and dry-matter intake drop; reduce anionic salt dosage.`)
   }
-  else if (!sulfurToxicityAlert) {
+  else {
     recommendations.push(`Close-up DCAD ${dcadMeqPerKgDm} mEq/kg DM is well balanced for calcium mobilization.`)
   }
 

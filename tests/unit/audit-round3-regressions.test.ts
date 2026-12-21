@@ -287,6 +287,15 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
       bodyConditionScore1To5: 3.4,
     })
     expect(dcad.sulfurToxicityAlert).toBe(true)
+    // Too much sulfur is its own alert; with the DCAD on target, milk fever risk stays low.
+    const sulfurOnTarget = evaluateTransitionCowDcad({
+      groupName: 'Trockensteher-2', rationSodiumPctDm: 0.15, rationPotassiumPctDm: 1.2, rationChloridePctDm: 0.7,
+      rationSulfurPctDm: 0.45, meanBloodBhbMmolL: 0.8, bodyConditionScore1To5: 3.4,
+    })
+    expect(sulfurOnTarget.dcadMeqPerKgDm).toBe(-105.8)
+    expect(sulfurOnTarget.sulfurToxicityAlert).toBe(true)
+    expect(sulfurOnTarget.milkFeverRisk).toBe('low')
+    expect(sulfurOnTarget.recommendations.some(r => r.includes('well balanced'))).toBe(true)
 
     // Calf colostrum enforces TierSchNutztV >= 1.6 m^2 for 2-8 week calves
     expect(evaluateCalfColostrum({
