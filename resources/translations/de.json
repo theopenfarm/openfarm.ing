@@ -2129,7 +2129,8 @@
     "certPopupBlocked": "Erlauben Sie Pop-ups in Ihrem Browser, um das druckbare TierSchG-Nachweiszertifikat zu öffnen.",
     "scenarioNotFoundTitle": "Szenario nicht gefunden",
     "scenarioNotFoundDesc": "Dieses Herdenführungs-Szenario existiert nicht.",
-    "compareBackTo": "Zurück zu {name}"
+    "compareBackTo": "Zurück zu {name}",
+    "densityUnit": "Tiere/m²"
   },
   "pageMeta": {
     "homeTitle": "Open Farming - Drohnenerkundung, automatisiertes Hüten, Hofsicherheit und nicht-letaler Schutz",
@@ -3487,7 +3488,29 @@
     "assistantNorth": "1. NORD: ROSTNEST",
     "assistantSouth": "2. SÜD: TROPFSCHLAUCH",
     "assistantEvidence": "NACHWEIS VERKNÜPFT",
-    "assistantFoot": "JEDE NOTIZ NENNT IHREN FLUG UND SCHLAG"
+    "assistantFoot": "JEDE NOTIZ NENNT IHREN FLUG UND SCHLAG",
+    "loopScanTitle": "RTK-Flugnetz scannt die Schlagfläche",
+    "loopMarkTitle": "Erkannte Problemnester mit Koordinaten markiert",
+    "loopTreatTitle": "Applikationszonen schalten Teilbreiten gezielt",
+    "thermalSearchTitle": "Morgendliche Thermiksuche markiert zwei Rehkitze",
+    "protectionTitle": "Nicht-letaler Perimeterschutz mit Mindestabstand",
+    "payloadTitle": "Gemeinsame RTK-Plattform mit vier Schnellwechsel-Nutzlasten",
+    "loopScanLabel": "RTK-RASTER 1,0 CM/PX",
+    "loopMarkLabel": "KONFIDENZ >= 0,75",
+    "loopTreatLabel": "ISOXML TEILBREITEN",
+    "thermalSearchLabel": "MORGEN-THERMIK  37,4 C  2 PINS LIVE",
+    "protectionBlock": "GESCHÜTZTER SCHLAG",
+    "protectionDetected": "ERKANNT",
+    "protectionStandoff": "MINDESTABSTAND / KEIN KONTAKT",
+    "protectionFoot": "NUR SINNESREIZE: TON + LICHT  |  KEIN KONTAKT",
+    "payloadAirframe": "GEMEINSAME RTK-PLATTFORM",
+    "payloadBay": "SCHNELLWECHSEL-NUTZLASTSCHACHT",
+    "payloadThermal": "THERMIK",
+    "payloadAudio": "TON + LICHT",
+    "payloadRgbUse": "Unkraut, Bestand",
+    "payloadMsUse": "Krankheit, N, Boden",
+    "payloadThermalUse": "Wild, Schutz",
+    "payloadAudioUse": "Hüten, Abwehr"
   },
   "legal": {
     "impressumTitle": "Impressum",

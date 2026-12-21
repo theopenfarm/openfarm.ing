@@ -2129,7 +2129,8 @@
     "certPopupBlocked": "Sta pop-ups in uw browser toe om het afdrukbare TierSchG-nalevingscertificaat te openen.",
     "scenarioNotFoundTitle": "Scenario niet gevonden",
     "scenarioNotFoundDesc": "Dat kuddebeheerscenario bestaat niet.",
-    "compareBackTo": "Terug naar {name}"
+    "compareBackTo": "Terug naar {name}",
+    "densityUnit": "dieren/m²"
   },
   "pageMeta": {
     "homeTitle": "Open Farming - droneverkenning, automatisch drijven, erfbeveiliging en niet-dodende bescherming",
@@ -3487,7 +3488,29 @@
     "assistantNorth": "1. NOORD: ROESTPLEK",
     "assistantSouth": "2. ZUID: DRUPPELSLANG",
     "assistantEvidence": "BEWIJS GEKOPPELD",
-    "assistantFoot": "ELKE NOTITIE NOEMT HAAR VLUCHT EN PERCEEL"
+    "assistantFoot": "ELKE NOTITIE NOEMT HAAR VLUCHT EN PERCEEL",
+    "loopScanTitle": "RTK-vluchtraster scant het perceel",
+    "loopMarkTitle": "Gedetecteerde probleemzones met coördinaten gemarkeerd",
+    "loopTreatTitle": "Taakkaartzones schakelen spuitsecties gericht",
+    "thermalSearchTitle": "Ochtend-thermografie markeert twee reekalveren",
+    "protectionTitle": "Niet-dodende erfbeveiliging met minimumafstand",
+    "payloadTitle": "Gedeeld RTK-platform met vier snelwissel-sensoren",
+    "loopScanLabel": "RTK-RASTER 1,0 CM/PX",
+    "loopMarkLabel": "ZEKERHEID >= 0,75",
+    "loopTreatLabel": "ISOXML SECTIEBESTURING",
+    "thermalSearchLabel": "OCHTEND-THERMIEK  37,4 C  2 PINS LIVE",
+    "protectionBlock": "BESCHERMD PERCEEL",
+    "protectionDetected": "GEDETECTEERD",
+    "protectionStandoff": "HARDE AFSTAND / GEEN CONTACT",
+    "protectionFoot": "ALLEEN ZINTUIGSIGNALEN: GELUID + LICHT  |  GEEN CONTACT",
+    "payloadAirframe": "GEDEELD RTK-PLATFORM",
+    "payloadBay": "SNELWISSEL-NUTTIGE-LAST",
+    "payloadThermal": "THERMIEK",
+    "payloadAudio": "GELUID + LICHT",
+    "payloadRgbUse": "Onkruid, opkomst",
+    "payloadMsUse": "Ziekte, N, bodem",
+    "payloadThermalUse": "Wild, bewaking",
+    "payloadAudioUse": "Drijven, afweren"
   },
   "legal": {
     "impressumTitle": "Colofon",

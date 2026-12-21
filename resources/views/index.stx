@@ -34,12 +34,12 @@ const treatedBar = report ? fieldmap.renderTreatedBar(report, pageLocale) : ''
 // The field's figures as the reader's language writes numbers.
 const figures = report ? fieldmap.fieldFigures(report, pageLocale) : null
 
-const scanDiagram = diagrams.renderLoopDiagram('scan', activeLocale === 'de' ? 'RTK-Flugnetz scannt die Schlagfläche' : activeLocale === 'nl' ? 'RTK-vluchtraster scant het perceel' : 'Fixed RTK flight grid scanning a field boundary', activeLocale)
-const markDiagram = diagrams.renderLoopDiagram('mark', activeLocale === 'de' ? 'Erkannte Problemnester mit Koordinaten markiert' : activeLocale === 'nl' ? 'Gedetecteerde probleemzones met coördinaten gemarkeerd' : 'Detected problem clusters marked with coordinates and confidence rings', activeLocale)
-const treatDiagram = diagrams.renderLoopDiagram('treat', activeLocale === 'de' ? 'Applikationszonen schalten Teilbreiten gezielt' : activeLocale === 'nl' ? 'Taakkaartzones schakelen spuitsecties gericht' : 'Prescription zones opening sprayer boom sections only over marked ground', activeLocale)
-const thermalDiagram = diagrams.renderThermalSearchDiagram(activeLocale === 'de' ? 'Morgendliche Thermiksuche markiert zwei Rehkitze' : activeLocale === 'nl' ? 'Ochtend-thermografie markeert twee reekalveren' : 'Dawn thermal search pinning two warm fawn signatures in tall grassland', activeLocale)
-const protectionDiagram = diagrams.renderProtectionDiagram(activeLocale === 'de' ? 'Nicht-letaler Perimeterschutz mit Mindestabstand' : activeLocale === 'nl' ? 'Niet-dodende erfbeveiliging met minimumafstand' : 'Non-lethal perimeter protection holding a hard minimum standoff with directional sound and spotlight cues', activeLocale)
-const payloadDiagram = diagrams.renderPayloadMatrixDiagram(activeLocale === 'de' ? 'Gemeinsame RTK-Plattform mit vier Schnellwechsel-Nutzlasten' : activeLocale === 'nl' ? 'Gedeeld RTK-platform met vier snelwissel-sensoren' : 'One shared RTK airframe swapping between RGB, 5-band multispectral, radiometric thermal and directional audio plus spotlight payloads', activeLocale)
+const scanDiagram = diagrams.renderLoopDiagram('scan', copy.diagrams.loopScanTitle, activeLocale)
+const markDiagram = diagrams.renderLoopDiagram('mark', copy.diagrams.loopMarkTitle, activeLocale)
+const treatDiagram = diagrams.renderLoopDiagram('treat', copy.diagrams.loopTreatTitle, activeLocale)
+const thermalDiagram = diagrams.renderThermalSearchDiagram(copy.diagrams.thermalSearchTitle, activeLocale)
+const protectionDiagram = diagrams.renderProtectionDiagram(copy.diagrams.protectionTitle, activeLocale)
+const payloadDiagram = diagrams.renderPayloadMatrixDiagram(copy.diagrams.payloadTitle, activeLocale)
 const useCasesWithSegment = useCases.map(u => ({ ...u, segmentLabel: `{t:groups.useCases.${u.segment}.label}` }))
 const statTreatedText = figures ? strings.fillPlaceholders(copy.home.statTreated, { untreated: figures.untreatedPercent }) : ''
 const statFlightText = report ? strings.fillPlaceholders(copy.home.statFlight, { hectares: figures!.hectares, resolution: strings.formatNumber(report.resolutionCm, pageLocale) }) : ''

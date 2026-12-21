@@ -2129,7 +2129,8 @@
     "certPopupBlocked": "Allow pop-ups in your browser to open the printable TierSchG compliance certificate.",
     "scenarioNotFoundTitle": "Scenario not found",
     "scenarioNotFoundDesc": "That herding scenario does not exist.",
-    "compareBackTo": "Back to {name}"
+    "compareBackTo": "Back to {name}",
+    "densityUnit": "head/m²"
   },
   "pageMeta": {
     "homeTitle": "Open Farming - drone scouting, automated herding, perimeter security and non-lethal protection",
@@ -3487,7 +3488,29 @@
     "assistantNorth": "1. NORTH: RUST PATCH",
     "assistantSouth": "2. SOUTH: DRIP LINE",
     "assistantEvidence": "EVIDENCE LINKED",
-    "assistantFoot": "EVERY NOTE CITES ITS FLIGHT AND PARCEL"
+    "assistantFoot": "EVERY NOTE CITES ITS FLIGHT AND PARCEL",
+    "loopScanTitle": "Fixed RTK flight grid scanning a field boundary",
+    "loopMarkTitle": "Detected problem clusters marked with coordinates and confidence rings",
+    "loopTreatTitle": "Prescription zones opening sprayer boom sections only over marked ground",
+    "thermalSearchTitle": "Dawn thermal search pinning two warm fawn signatures in tall grassland",
+    "protectionTitle": "Non-lethal perimeter protection holding a hard minimum standoff with directional sound and spotlight cues",
+    "payloadTitle": "One shared RTK airframe swapping between RGB, 5-band multispectral, radiometric thermal and directional audio plus spotlight payloads",
+    "loopScanLabel": "RTK GRID 1.0 CM/PX",
+    "loopMarkLabel": "CONFIDENCE >= 0.75",
+    "loopTreatLabel": "ISOXML SECTION CONTROL",
+    "thermalSearchLabel": "DAWN THERMAL  37.4 C  2 PINS LIVE",
+    "protectionBlock": "PROTECTED BLOCK",
+    "protectionDetected": "DETECTED",
+    "protectionStandoff": "HARD STANDOFF / NO CONTACT",
+    "protectionFoot": "SENSORY CUES ONLY: AUDIO + LIGHT  |  ZERO CONTACT",
+    "payloadAirframe": "SHARED RTK AIRFRAME",
+    "payloadBay": "QUICK-RELEASE PAYLOAD BAY",
+    "payloadThermal": "THERMAL",
+    "payloadAudio": "AUDIO + SPOT",
+    "payloadRgbUse": "Weeds, yield, map",
+    "payloadMsUse": "Disease, N, soil",
+    "payloadThermalUse": "Wildlife, security",
+    "payloadAudioUse": "Herding, deter"
   },
   "legal": {
     "impressumTitle": "Legal notice",

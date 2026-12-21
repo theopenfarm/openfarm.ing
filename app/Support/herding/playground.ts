@@ -55,7 +55,7 @@ import { scenario, scenarios } from './scenarios'
 import { createSim, formationLabel, pickRandomFormation, RANDOM_FORMATIONS, step, TICK_SECONDS, worldEnvelope } from './sim'
 import { buildWelfareReport, createTelemetry, updateTelemetry } from './welfare-report'
 import { precomputedRunsDir, readPrecomputedRun, writePrecomputedRun } from './precomputed-runs'
-import { formatFixed, formatNumber } from '../translations'
+import { formatFixed, formatNumber, translationsFor } from '../translations'
 import * as dmath from './detmath'
 
 export interface Reading {
@@ -1043,7 +1043,7 @@ export function playgroundRun(slug: string, options?: PlaygroundRunOptions, loca
     timeline,
   )
 
-  const densityUnit = locale === 'de' ? 'Tiere/m²' : locale === 'nl' ? 'dieren/m²' : 'head/m²'
+  const densityUnit = translationsFor(locale).herdingPlayground.densityUnit
   const unitText = (unit: string) => unit === 'head/m²' ? densityUnit : unit
   const localizedChecks: ComplianceCheck[] = report.checks.map(check => ({
     ...check,

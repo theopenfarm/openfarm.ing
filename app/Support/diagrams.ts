@@ -24,9 +24,10 @@ export type DiagramLocale = 'en' | 'de' | 'nl'
  */
 export function renderLoopDiagram(stage: 'scan' | 'mark' | 'treat', title: string, locale: DiagramLocale = 'en'): string {
   const fieldPoly = '18,22 214,14 226,96 28,104'
-  const scanLabel = locale === 'de' ? 'RTK-RASTER 1,0 CM/PX' : locale === 'nl' ? 'RTK-RASTER 1,0 CM/PX' : 'RTK GRID 1.0 CM/PX'
-  const markLabel = locale === 'de' ? 'KONFIDENZ >= 0,75' : locale === 'nl' ? 'ZEKERHEID >= 0,75' : 'CONFIDENCE >= 0.75'
-  const treatLabel = locale === 'de' ? 'ISOXML TEILBREITEN' : locale === 'nl' ? 'ISOXML SECTIEBESTURING' : 'ISOXML SECTION CONTROL'
+  const t = translationsFor(locale).diagrams
+  const scanLabel = t.loopScanLabel
+  const markLabel = t.loopMarkLabel
+  const treatLabel = t.loopTreatLabel
 
   if (stage === 'scan') {
     return [
@@ -102,11 +103,7 @@ export function renderLoopDiagram(stage: 'scan' | 'mark' | 'treat', title: strin
  * Thermal dawn search schematic for wildlife detection before mowing.
  */
 export function renderThermalSearchDiagram(title: string, locale: DiagramLocale = 'en'): string {
-  const thermalLabel = locale === 'de'
-    ? 'MORGEN-THERMIK  37,4 C  2 PINS LIVE'
-    : locale === 'nl'
-      ? 'OCHTEND-THERMIEK  37,4 C  2 PINS LIVE'
-      : 'DAWN THERMAL  37.4 C  2 PINS LIVE'
+  const thermalLabel = translationsFor(locale).diagrams.thermalSearchLabel
   return [
     `<svg class="tech-diagram" viewBox="0 0 240 104" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
     `<title>${esc(title)}</title>`,
@@ -136,11 +133,8 @@ export function renderThermalSearchDiagram(title: string, locale: DiagramLocale 
  * acoustic wave arcs and spotlight cone. Strictly zero contact.
  */
 export function renderProtectionDiagram(title: string, locale: DiagramLocale = 'en'): string {
-  const c = locale === 'de'
-    ? { block: 'GESCHÜTZTER SCHLAG', det: 'ERKANNT', standoff: 'MINDESTABSTAND / KEIN KONTAKT', foot: 'NUR SINNESREIZE: TON + LICHT  |  KEIN KONTAKT' }
-    : locale === 'nl'
-      ? { block: 'BESCHERMD PERCEEL', det: 'GEDETECTEERD', standoff: 'HARDE AFSTAND / GEEN CONTACT', foot: 'ALLEEN ZINTUIGSIGNALEN: GELUID + LICHT  |  GEEN CONTACT' }
-      : { block: 'PROTECTED BLOCK', det: 'DETECTED', standoff: 'HARD STANDOFF / NO CONTACT', foot: 'SENSORY CUES ONLY: AUDIO + LIGHT  |  ZERO CONTACT' }
+  const t = translationsFor(locale).diagrams
+  const c = { block: t.protectionBlock, det: t.protectionDetected, standoff: t.protectionStandoff, foot: t.protectionFoot }
   return [
     `<svg class="protection-diagram tech-diagram" viewBox="0 0 420 260" role="img" aria-label="${esc(title)}" xmlns="http://www.w3.org/2000/svg">`,
     `<title>${esc(title)}</title>`,
@@ -251,38 +245,17 @@ export function renderIntruderDetectionDiagram(title: string, locale: DiagramLoc
  * non-lethal protection share one open airframe and swap payloads per job.
  */
 export function renderPayloadMatrixDiagram(title: string, locale: DiagramLocale = 'en'): string {
-  const c = locale === 'de'
-    ? {
-        airframe: 'GEMEINSAME RTK-PLATTFORM',
-        bay: 'SCHNELLWECHSEL-NUTZLASTSCHACHT',
-        payloads: [
-          { x: 18, label: 'RGB 1 CM/PX', sub: 'Unkraut, Bestand' },
-          { x: 162, label: '5-BAND MS', sub: 'Krankheit, N, Boden' },
-          { x: 306, label: 'THERMIK', sub: 'Wild, Schutz' },
-          { x: 450, label: 'TON + LICHT', sub: 'Hüten, Abwehr' },
-        ],
-      }
-    : locale === 'nl'
-      ? {
-          airframe: 'GEDEELD RTK-PLATFORM',
-          bay: 'SNELWISSEL-NUTTIGE-LAST',
-          payloads: [
-            { x: 18, label: 'RGB 1 CM/PX', sub: 'Onkruid, opkomst' },
-            { x: 162, label: '5-BAND MS', sub: 'Ziekte, N, bodem' },
-            { x: 306, label: 'THERMIEK', sub: 'Wild, bewaking' },
-            { x: 450, label: 'GELUID + LICHT', sub: 'Drijven, afweren' },
-          ],
-        }
-      : {
-          airframe: 'SHARED RTK AIRFRAME',
-          bay: 'QUICK-RELEASE PAYLOAD BAY',
-          payloads: [
-            { x: 18, label: 'RGB 1 CM/PX', sub: 'Weeds, yield, map' },
-            { x: 162, label: '5-BAND MS', sub: 'Disease, N, soil' },
-            { x: 306, label: 'THERMAL', sub: 'Wildlife, security' },
-            { x: 450, label: 'AUDIO + SPOT', sub: 'Herding, deter' },
-          ],
-        }
+  const t = translationsFor(locale).diagrams
+  const c = {
+    airframe: t.payloadAirframe,
+    bay: t.payloadBay,
+    payloads: [
+      { x: 18, label: 'RGB 1 CM/PX', sub: t.payloadRgbUse },
+      { x: 162, label: '5-BAND MS', sub: t.payloadMsUse },
+      { x: 306, label: t.payloadThermal, sub: t.payloadThermalUse },
+      { x: 450, label: t.payloadAudio, sub: t.payloadAudioUse },
+    ],
+  }
   const payloads = c.payloads
 
   const parts: string[] = [
