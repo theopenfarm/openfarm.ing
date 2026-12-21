@@ -63,6 +63,24 @@ function saveFarmKeys(farmId: number, keys: FarmApiKeyRecord[]): void {
   opsKvSet(NS_KEYS, String(farmId), keys)
 }
 
+/**
+ * Take a fresh key id and its place in the global prefix index. Ids are 8
+ * random bytes, and an id already in the index (a live key, or one rotated out
+ * and still in its grace period) is never reused: another one is drawn. Runs
+ * inside the caller's transaction.
+ */
+function claimKeyPrefix(farmId: number, nowMs: number): { keyId: string, prefix: string } {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const keyId = randomBytes(8).toString('hex')
+    const prefix = `of_live_${keyId}`
+    if (opsKvGet<number>(NS_KEY_INDEX, prefix, nowMs) != null)
+      continue
+    opsKvSet(NS_KEY_INDEX, prefix, farmId, null, nowMs)
+    return { keyId, prefix }
+  }
+  throw new Error('Could not draw an unused API key id.')
+}
+
 export function createFarmApiKey(input: {
   farmId: number
   userId: number
@@ -72,9 +90,6 @@ export function createFarmApiKey(input: {
   now?: Date
 }): { plaintext: string, record: FarmApiKeyRecord } {
   const now = input.now ?? new Date()
-  const keyId = randomBytes(4).toString('hex')
-  const secret = randomBytes(24).toString('base64url')
-  const plaintext = `of_live_${keyId}_${secret}`
   const validScopes = [...new Set(input.scopes.filter(s => (API_KEY_SCOPES as readonly string[]).includes(s)))]
   if (validScopes.length === 0)
     throw new RangeError('At least one valid API key scope is required.')
@@ -84,28 +99,28 @@ export function createFarmApiKey(input: {
     ? 90
     : (typeof rawDays === 'number' && Number.isFinite(rawDays) && rawDays > 0 ? Math.min(365, Math.floor(rawDays)) : 90)
 
-  const record: FarmApiKeyRecord = {
-    id: `key_${keyId}`,
-    farmId: input.farmId,
-    userId: input.userId,
-    prefix: `of_live_${keyId}`,
-    tokenHash: sha256(plaintext),
-    label: input.label.trim().slice(0, 120) || 'Edge Integration Key',
-    scopes: validScopes,
-    createdAt: now.toISOString(),
-    expiresAt: new Date(now.getTime() + safeDays * 86_400_000).toISOString(),
-    lastUsedAt: null,
-    revokedAt: null,
-  }
-
   return opsKvTransaction(() => {
     const list = loadFarmKeys(input.farmId)
     const activeCount = list.filter(k => !k.revokedAt).length
     if (activeCount >= MAX_ACTIVE_KEYS_PER_FARM)
       throw new RangeError(`Maximum of ${MAX_ACTIVE_KEYS_PER_FARM} active API keys per holding reached.`)
+    const { keyId, prefix } = claimKeyPrefix(input.farmId, now.getTime())
+    const plaintext = `${prefix}_${randomBytes(24).toString('base64url')}`
+    const record: FarmApiKeyRecord = {
+      id: `key_${keyId}`,
+      farmId: input.farmId,
+      userId: input.userId,
+      prefix,
+      tokenHash: sha256(plaintext),
+      label: input.label.trim().slice(0, 120) || 'Edge Integration Key',
+      scopes: validScopes,
+      createdAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + safeDays * 86_400_000).toISOString(),
+      lastUsedAt: null,
+      revokedAt: null,
+    }
     list.unshift(record)
     saveFarmKeys(input.farmId, list)
-    opsKvSet(NS_KEY_INDEX, record.prefix, input.farmId, null, now.getTime())
     return { plaintext, record }
   })
 }
@@ -145,9 +160,8 @@ export function rotateFarmApiKey(
     if (!key)
       return { ok: false, error: 'Active API key not found on this holding.' }
 
-    const nextId = randomBytes(4).toString('hex')
-    const secret = randomBytes(24).toString('base64url')
-    const plaintext = `of_live_${nextId}_${secret}`
+    const next = claimKeyPrefix(farmId, now.getTime())
+    const plaintext = `${next.prefix}_${randomBytes(24).toString('base64url')}`
 
     const prevPrefix = key.prefix
     if (key.previousPrefix && key.previousPrefix !== prevPrefix)
@@ -155,10 +169,9 @@ export function rotateFarmApiKey(
     key.previousPrefix = prevPrefix
     key.previousTokenHash = key.tokenHash
     key.previousValidUntil = new Date(now.getTime() + Math.max(5, graceMinutes) * 60_000).toISOString()
-    key.prefix = `of_live_${nextId}`
+    key.prefix = next.prefix
     key.tokenHash = sha256(plaintext)
     saveFarmKeys(farmId, list)
-    opsKvSet(NS_KEY_INDEX, key.prefix, farmId, null, now.getTime())
     opsKvSet(NS_KEY_INDEX, prevPrefix, farmId, Math.max(5, graceMinutes) * 60 + 60, now.getTime())
     return { ok: true, plaintext, prefix: key.prefix }
   })
@@ -223,7 +236,8 @@ export function verifyFarmApiKey(
   }
 
   // Strictly O(1) prefix-indexed lookup (prevents full-table scan DoS on spoofed prefixes)
-  const prefixMatch = /^(of_live_[0-9a-f]{8})_/.exec(clean)
+  // 16 hex digits since ids became 8 bytes; keys issued before that have 8.
+  const prefixMatch = /^(of_live_(?:[0-9a-f]{16}|[0-9a-f]{8}))_/.exec(clean)
   if (!prefixMatch) {
     return { valid: false, reason: 'Invalid API key format.' }
   }
