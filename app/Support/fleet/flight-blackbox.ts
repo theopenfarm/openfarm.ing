@@ -123,21 +123,45 @@ export function analyzeAndRecordFlightBlackbox(input: FlightBlackboxInput, now =
 
 const INSPECTIONS = 'fleet:blackbox-inspections'
 const MAX_INSPECTION_EVIDENCE_CHARS = 1000
+/** Enough to say what was checked ("props replaced, motors run up"), not a bare "ok". */
+const MIN_INSPECTION_EVIDENCE_CHARS = 12
+
+export type GroundingReleaseRefusal = 'no_such_hold' | 'no_inspector' | 'evidence_too_short' | 'evidence_too_long' | 'already_released'
 
 export function aircraftGrounded(farmId: number, serial: string): boolean {
   return listFlightBlackboxRecords(farmId).some(record => record.assetSerial === serial && record.groundingRequired
     && !opsKvGet(INSPECTIONS, `${farmId}:${record.logId}`, Date.now(), true))
 }
 
-export function releaseGrounding(farmId: number, serial: string, logId: string, inspectorId: number, evidence: string) {
-  const cleanEvidence = String(evidence ?? '').trim().slice(0, MAX_INSPECTION_EVIDENCE_CHARS)
+/**
+ * Release an aircraft held after a flight, on a named inspector's written
+ * account of what they checked. Evidence that is too short is refused, and
+ * evidence too long to keep whole is refused rather than cut.
+ */
+export function releaseGrounding(
+  farmId: number,
+  serial: string,
+  logId: string,
+  inspector: { id: number, label: string },
+  evidence: string,
+): { ok: true } | { ok: false, reason: GroundingReleaseRefusal } {
+  const cleanEvidence = String(evidence ?? '').trim()
+  const label = String(inspector?.label ?? '').trim().slice(0, 160)
+  if (!Number.isSafeInteger(inspector?.id) || inspector.id <= 0 || !label)
+    return { ok: false, reason: 'no_inspector' }
+  if (cleanEvidence.length < MIN_INSPECTION_EVIDENCE_CHARS)
+    return { ok: false, reason: 'evidence_too_short' }
+  if (cleanEvidence.length > MAX_INSPECTION_EVIDENCE_CHARS)
+    return { ok: false, reason: 'evidence_too_long' }
   return opsKvTransaction(() => {
     const record = listFlightBlackboxRecords(farmId).find(r => r.assetSerial === serial && r.logId === logId && r.groundingRequired)
+    if (!record)
+      return { ok: false as const, reason: 'no_such_hold' as const }
     const key = `${farmId}:${logId}`
-    if (!record || !Number.isSafeInteger(inspectorId) || inspectorId <= 0 || !cleanEvidence || opsKvGet(INSPECTIONS, key, Date.now(), true))
-      return false
-    opsKvSet(INSPECTIONS, key, { inspectorId, evidence: cleanEvidence, logId, serial, inspectedAt: new Date().toISOString(), digest: record.logEntrySha256 })
-    return true
+    if (opsKvGet(INSPECTIONS, key, Date.now(), true))
+      return { ok: false as const, reason: 'already_released' as const }
+    opsKvSet(INSPECTIONS, key, { inspectorId: inspector.id, inspector: label, evidence: cleanEvidence, logId, serial, inspectedAt: new Date().toISOString(), digest: record.logEntrySha256 })
+    return { ok: true as const }
   })
 }
 

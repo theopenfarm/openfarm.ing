@@ -91,8 +91,16 @@ test('traffic cannot erase pending reviews, expired history or aircraft holds', 
   for (let i = 0; i < 101; i++)
     analyzeAndRecordFlightBlackbox({ ...flight, flightId: String(i) })
   expect(aircraftGrounded(farmId, 'A')).toBe(true)
-  expect(releaseGrounding(farmId, 'B', hold.logId, 1, 'inspection')).toBe(false)
-  expect(releaseGrounding(farmId, 'A', hold.logId, 1, 'inspection')).toBe(true)
+  const inspector = { id: 1, label: 'owner@farm.test' }
+  const evidence = 'Props replaced, motors run up, logs read clean.'
+  expect(releaseGrounding(farmId, 'B', hold.logId, inspector, evidence)).toEqual({ ok: false, reason: 'no_such_hold' })
+  // A word is not an inspection, an essay is refused whole rather than cut, and somebody has to sign it.
+  expect(releaseGrounding(farmId, 'A', hold.logId, inspector, 'ok')).toEqual({ ok: false, reason: 'evidence_too_short' })
+  expect(releaseGrounding(farmId, 'A', hold.logId, inspector, 'x'.repeat(1001))).toEqual({ ok: false, reason: 'evidence_too_long' })
+  expect(releaseGrounding(farmId, 'A', hold.logId, { id: 1, label: ' ' }, evidence)).toEqual({ ok: false, reason: 'no_inspector' })
+  expect(aircraftGrounded(farmId, 'A')).toBe(true)
+  expect(releaseGrounding(farmId, 'A', hold.logId, inspector, evidence)).toEqual({ ok: true })
+  expect(releaseGrounding(farmId, 'A', hold.logId, inspector, evidence)).toEqual({ ok: false, reason: 'already_released' })
   expect(aircraftGrounded(farmId, 'A')).toBe(false)
   for (let i = 0; i < 15; i++)
     recordFieldSprayLockout({ farmId, fieldId: 1, productName: String(i), sprayedAt: new Date(Date.now() - 60 * 86400000).toISOString() })

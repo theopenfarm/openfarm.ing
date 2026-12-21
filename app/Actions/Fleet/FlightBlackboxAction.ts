@@ -4,6 +4,7 @@ import { farmFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { aircraftGrounded, analyzeAndRecordFlightBlackbox, DuplicateFlightError, listFlightBlackboxRecords, releaseGrounding } from '../../Support/fleet/flight-blackbox'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -82,8 +83,19 @@ export const FlightBlackboxIngestAction = new Action({
       if (apiKey.matched)
         return new Response(null, { status: 403, headers: PRIVATE_JSON })
       const inspector = await userFromNativeRequest(request as unknown as { headers: Headers })
-      const ok = releaseGrounding(farmId, serial, String(body.logId ?? ''), Number(inspector?.id), String(body.evidence ?? ''))
-      return Response.json({ ok }, { status: ok ? 200 : 422, headers: PRIVATE_JSON })
+      const logId = String(body.logId ?? '')
+      const released = releaseGrounding(farmId, serial, logId, { id: Number(inspector?.id), label: String(inspector?.email ?? '') }, String(body.evidence ?? ''))
+      if (!released.ok) {
+        const status = released.reason === 'no_such_hold' ? 404 : released.reason === 'already_released' ? 409 : 422
+        return Response.json({ ok: false, reason: released.reason }, { status, headers: PRIVATE_JSON })
+      }
+      recordHoldingAudit(farmId, {
+        actor: String(inspector?.email ?? `user:${inspector?.id}`),
+        action: 'fleet.grounding_released',
+        target: `aircraft:${serial}`,
+        metadata: { logId },
+      })
+      return Response.json({ ok: true }, { headers: PRIVATE_JSON })
     }
     const reading = (value: unknown): number => {
       if (typeof value === 'number')
