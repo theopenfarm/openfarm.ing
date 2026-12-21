@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { fanOutSecurityEvent } from '../../Listeners/FanOutSecurityIncident'
-import { farmIdsFor } from '../../Support/dashboard'
+import { accessibleFarmsFor, hasHoldingScopePermission } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -33,16 +33,20 @@ export default new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
+    // Owners and every team role granted `emergency:halt` (the night watch,
+    // for one) may halt; a requested holding narrows the halt to that one.
+    const holdings = await accessibleFarmsFor(Number(farmer.id), farmer.email, farmer.emailVerified)
+    const haltable = holdings.filter(h => hasHoldingScopePermission(h, 'emergency:halt')).map(h => h.id)
     const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
-    const redirectFarmId = requestedFarmId && ownedIds.includes(requestedFarmId) ? requestedFarmId : null
-    const reason = String(request.get('reason') ?? 'Emergency fleet halt triggered by farmer.')
-    const result = await emergencyHaltHolding(ownedIds, Number(farmer.id), reason)
+    const redirectFarmId = requestedFarmId && haltable.includes(requestedFarmId) ? requestedFarmId : null
+    const farmIds = requestedFarmId ? (redirectFarmId ? [redirectFarmId] : []) : haltable
+    const reason = String(request.get('reason') ?? '').trim().slice(0, 300) || 'Emergency fleet halt triggered by farmer.'
+    const result = await emergencyHaltHolding(farmIds, Number(farmer.id), reason)
 
     if (!result.ok)
       return wantsHtml(request) ? seeOther(withFarmQuery('/dashboard/security?e=halt', redirectFarmId), request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
 
-    for (const farmId of ownedIds) {
+    for (const farmId of farmIds) {
       recordHoldingAudit(farmId, {
         actor: farmer.email || `user:${farmer.id}`,
         action: 'fleet.emergency_halt',
