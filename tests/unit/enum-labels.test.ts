@@ -88,6 +88,12 @@ const DOMAINS: Record<string, () => string[]> = {
   soloTask: () => [...SOLO_TASK_TYPES],
   breakGlassScope: () => [...HIGH_IMPACT_ACTIONS],
   killSwitchReason: () => sourceUnion('app/Support/security/feature-killswitch.ts', 'type HoldingFeatureStateReason = '),
+  deterrentCue: () => sourceUnion('app/Support/security/deterrence.ts', 'type DeterrentCueKind\n  = | '),
+  // A sensor may name any subject, and one without a label is shown as its
+  // token, so there is no closed list in code: English is the list, the other
+  // languages must label the same subjects, and security-playground-i18n checks
+  // that every subject a scenario reaches is on it.
+  securitySubject: () => Object.keys(enums.en.securitySubject ?? {}),
 }
 
 const LOCALES = ['en', 'de', 'nl'] as const
