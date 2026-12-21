@@ -225,7 +225,7 @@ describe('Round 2 Audit Regressions: Agronomy, Herding, Fleet & Geospatial Safet
     expect(syntheticOrganic.compliant).toBe(false)
   })
 
-  it('enforces flood hydrology breachEtaHours=0, edge spray-drift buffers, TA Laerm WR 50/35, Remote ID 120m AGL, MultiPolygon holes, and livestock welfare gates', () => {
+  it('enforces flood hydrology breachEtaHours=0, edge spray-drift buffers, TA Lärm WR 50/35, Remote ID 120m AGL, MultiPolygon holes, and livestock welfare gates', () => {
     const overtopped = evaluateFloodHydrology({
       catchmentHectares: 100,
       forecastRainfallMm24h: 80,

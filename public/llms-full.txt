@@ -198,7 +198,7 @@
 - `GET /api/sdk/typescript`: Download auto-generated zero-dependency TypeScript SDK derived from OpenAPI 3.1
 - `POST /api/herding/transport-check`: Verify EU Reg. 1/2005 livestock transport space, journey hours, and heat ban
 - `POST /api/herding/aquaculture`: Monitor farm pond dissolved oxygen and unionized toxic NH3
-- `POST /api/fleet/noise-budget`: Evaluate drone fleet TA Laerm dB(A) dwelling attenuation and quiet hours
+- `POST /api/fleet/noise-budget`: Evaluate drone fleet TA Lärm dB(A) dwelling attenuation and quiet hours
 - `GET /api/security/canaries`: List active honey-token canary tripwires
 - `POST /api/security/canaries`: Mint an inert honey-token canary credential (of_canary_...)
 - `POST /api/security/mtls-verify`: Verify a dock or rover client X.509 mTLS certificate SHA-256 pin
@@ -263,7 +263,7 @@
 - `POST /api/agronomy/soft-fruit-tunnel`: Monitor polytunnel heat sterility, Botrytis humidity pressure, and picker-crew staffing
 - `POST /api/agronomy/manure-separator`: Partition raw slurry/digestate into exportable P-rich cake and N-rich liquid fraction
 - `POST /api/agronomy/biodiversity`: Enforce German BNatSchG §39 hedgerow pruning ban and pollinator corridor connectivity
-- `POST /api/agronomy/succession-dscr`: Run Hofuebergabe generational handover DSCR stress test and Altenteil check
+- `POST /api/agronomy/succession-dscr`: Run Hofübergabe generational handover DSCR stress test and Altenteil check
 - `POST /api/herding/calf-colostrum`: Evaluate calf colostrum Brix/IgG immunity, weaning readiness, and TierSchNutztV housing
 - `POST /api/fleet/battery-swap`: Size multi-drone LiPo battery packs, charger kW capacity, cool-down, and ha/h throughput
 - `POST /api/fleet/fgas-compliance`: Audit farm chillers and cold rooms under EU F-Gas Regulation (EU 2024/573)

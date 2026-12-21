@@ -126,7 +126,7 @@ Sanitized metrics exported without PII or tenant identifiers:
 - **Overhead Power-Line (`VDE 0105`) Clearance (`POST /api/fleet/obstacle-clearance`) & Feature Kill-Switches (`GET/POST /api/security/kill-switches`):** Blocks booms and spray drones from violating `VDE 0105` high-voltage clearances (3-5 m) and lets operators pause autonomous workflows per holding, or globally (administrators only), without redeploying. The switches are a fixed set, each checked by its workflow: `autonomous_herding` (herd-move planning and the move gate), `automated_flight_dispatch` (scheduled capability flights) and `night_deterrence` (active perimeter deterrence; paused, incidents are observed and alerted only). Any other key is refused.
 - **Production Boot Posture Check:** `app/ProductionServer.ts` evaluates `DEBUG` / `APP_DEBUG` and `APP_KEY` strength at production startup and refuses to boot on critical failures.
 - **Honey-Token Canary Tripwires (`GET/POST /api/security/canaries`) & Dock mTLS Pinning (`POST /api/security/mtls-verify`):** Presenting a planted `of_canary_...` token immediately logs a critical holding intrusion audit event while returning generic HTTP 401; mTLS pins verify dock SHA-256 certificates with 21-day renewal warnings.
-- **Drone `TA Laerm` Noise Budget (`POST /api/fleet/noise-budget`) & Auto-Generated TypeScript SDK (`GET /api/sdk/typescript`):** Enforces residential daytime/nighttime `dB(A)` limits and serves a zero-dependency typed SDK directly from `buildOpenApi31Spec()`.
+- **Drone `TA Lärm` Noise Budget (`POST /api/fleet/noise-budget`) & Auto-Generated TypeScript SDK (`GET /api/sdk/typescript`):** Enforces residential daytime/nighttime `dB(A)` limits and serves a zero-dependency typed SDK directly from `buildOpenApi31Spec()`.
 
 ## Wave 13: Poultry Welfare, Agri-PV Microgrid, Maschinenring, Lone-Worker Safety, AI Act & SIEM Operations
 
@@ -153,7 +153,7 @@ Sanitized metrics exported without PII or tenant identifiers:
 
 ## Wave 16: RFC 9449 DPoP, Bloom Revocation, FIM, EASA Remote ID, LoRaWAN, RTK-GNSS & Live Dashboard Upgrades
 
-- **Live Fleet & Sustainability Dashboard Upgrades (`dashboard/fleet.stx`, `dashboard/sustainability.stx`):** Surfaces DIN SPEC 91434 Agri-PV dispatch, `TA Laerm` noise budget, RTK-GNSS accuracy, tractor axle ballast, GHG Scope 3 carbon intensity, EBC biochar, rainwater autonomy, and EU CRCF net issuable carbon units.
+- **Live Fleet & Sustainability Dashboard Upgrades (`dashboard/fleet.stx`, `dashboard/sustainability.stx`):** Surfaces DIN SPEC 91434 Agri-PV dispatch, `TA Lärm` noise budget, RTK-GNSS accuracy, tractor axle ballast, GHG Scope 3 carbon intensity, EBC biochar, rainwater autonomy, and EU CRCF net issuable carbon units.
 - **RFC 9449 DPoP, Island-Mode Bloom Revocation & FIM (`POST /api/security/dpop-verify`, `POST /api/security/bloom-revocation`, `GET /api/security/fim-status`, `buddy ops:fim-audit`):** Enforces sender-constrained Ed25519 DPoP tokens with SQLite `jti` anti-replay, packs revoked credentials into compact base64 Bloom filters for offline docks, and hashes critical config/middleware files.
 - **EU Hardware Protocols (`POST /api/fleet/remote-id`, `POST /api/fleet/lorawan-budget`, `POST /api/fleet/rtk-gnss`):** Validates EASA Direct Remote ID (`prEN 4709-002`) frames, ETSI EN 300 220 1% LoRaWAN EU868 duty cycles, and RTK-GNSS/SAPOS precision lockouts.
 - **Small-Ruminant Welfare (`POST /api/herding/small-ruminant`):** Guards sheep/goat lambing hypothermia, FAMACHA targeted deworming (`1-5`), footrot risk, and pre-summer shearing deadlines.

@@ -57,7 +57,7 @@ export const AquaculturePondAction = new Action({
 
 export const NoiseBudgetAction = new Action({
   name: 'NoiseBudgetAction',
-  description: 'Evaluate drone fleet TA Laerm dB(A) dwelling attenuation and nighttime quiet-hours limits',
+  description: 'Evaluate drone fleet TA Lärm dB(A) dwelling attenuation and nighttime quiet-hours limits',
   method: 'POST',
 
   async handle(request: RequestInstance) {

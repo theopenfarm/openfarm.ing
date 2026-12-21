@@ -92,7 +92,7 @@ export const BiodiversityHedgerowAction = new Action({
 
 export const FarmSuccessionDscrAction = new Action({
   name: 'FarmSuccessionDscrAction',
-  description: 'Run Hofuebergabe generational handover DSCR stress test (-20% EBITDA / +200 bps) and Altenteil check',
+  description: 'Run Hofübergabe generational handover DSCR stress test (-20% EBITDA / +200 bps) and Altenteil check',
   method: 'POST',
 
   async handle(request: RequestInstance) {

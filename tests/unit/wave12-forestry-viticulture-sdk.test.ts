@@ -48,7 +48,7 @@ function makeMockRequest(opts: {
 }
 
 describe('Wave 12: Erosion, Transport, Noise, Forestry, Viticulture, Aquaculture, Fertigation & Strip Trials', () => {
-  it('enforces ABAG/GAEC 5 erosion blocks, EU 1/2005 livestock transport bans, and TA Laerm quiet-hour noise limits', () => {
+  it('enforces ABAG/GAEC 5 erosion blocks, EU 1/2005 livestock transport bans, and TA Lärm quiet-hour noise limits', () => {
     const erosion = evaluateSoilErosion({
       fieldName: 'Steep Slope',
       slopePercent: 12,

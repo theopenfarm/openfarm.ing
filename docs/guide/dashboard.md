@@ -25,7 +25,7 @@ them is the demonstration field rather than theirs, which is why it carries
 | `/dashboard/fields` | Self-service parcel & herd management, IACS/InVeKoS GeoJSON/KML importer, `HI-Tier`/`VVVO` pasture export, gypsum/lime, manure separator, and `BNatSchG §39` biodiversity links |
 | `/dashboard/team` | Multi-user holding delegation (`co_manager`, `agronomist`, `contractor`, `night_watch`) plus Zero-Trust JIT Break-Glass, Macaroon capabilities, and `MiLoG`/`ArbStV` seasonal crew compliance |
 | `/dashboard/integrations` | Signed outbound webhooks, delivery ledger, scoped `of_live_...` API keys, live SSE stream, EU CRA CycloneDX 1.5 SBOM, SLSA v1.0 provenance, `k`-anonymity benchmarks, and ephemeral secret leases |
-| `/dashboard/portfolio` | Cooperative multi-holding rollup, `Hofuebergabe` succession DSCR stress-test posture, and Ed25519 signed audit bundle export |
+| `/dashboard/portfolio` | Cooperative multi-holding rollup, `Hofübergabe` succession DSCR stress-test posture, and Ed25519 signed audit bundle export |
 | `/playground/agronomy` | Public interactive Delta-T, `BienSchV` bee safety, frost inversion, soil compaction, hops/sugar-beet/CSA/land-valuation, and solar dock lab |
 | `/api-docs` | Interactive OpenAPI 3.1 API explorer with 290 documented operations across 274 paths |
 | `/account` | Email confirmation status and resend, holding profile editor, Cryptography & Native Stacks 2FA (`/two-factor/setup`), Key Transparency epochs, Merkle Audit Root, GDPR Art. 15/20 download, and GDPR Art. 17 erasure check |

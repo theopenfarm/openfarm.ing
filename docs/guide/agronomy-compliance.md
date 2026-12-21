@@ -154,7 +154,7 @@ Computes Hargreaves reference evapotranspiration (`ET0`), crop coefficient (`Kc`
 - **Soft-Fruit Polytunnel Microclimate (`POST /api/agronomy/soft-fruit-tunnel`):** Flags pollen-sterility heat spikes (`> 28 C`), overnight `Botrytis` humidity risk, and picker-crew staffing.
 - **Manure Solid-Liquid Separation (`POST /api/agronomy/manure-separator`):** Partitions slurry/digestate into exportable P-rich solid cake and N-rich liquid, cutting tanker trips and meeting German `DueV` phosphorus caps.
 - **Farmland Biodiversity & `BNatSchG §39` (`POST /api/agronomy/biodiversity`):** Enforces the 1 March - 30 September hedgerow pruning ban, CAP `OZ 1a` ecological share, and pollinator corridor connectivity.
-- **Farm Succession (`Hofuebergabe`) DSCR Stress Test (`POST /api/agronomy/succession-dscr`):** Evaluates baseline and `-20%` EBITDA / `+200 bps` rate-shock DSCR, `Altenteil` annuity affordability, and bankable capex headroom.
+- **Farm Succession (`Hofübergabe`) DSCR Stress Test (`POST /api/agronomy/succession-dscr`):** Evaluates baseline and `-20%` EBITDA / `+200 bps` rate-shock DSCR, `Altenteil` annuity affordability, and bankable capex headroom.
 
 ## Wave 18 Soil Probes, Orchard Streif Index, Seed Potato, Grain Grading & Nozzle Calibration
 

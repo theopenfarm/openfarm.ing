@@ -47,7 +47,7 @@ export function evaluateDroneNoiseBudget(input: NoiseBudgetInput): NoiseBudgetVe
       isNightQuietHours: true,
       permitted: false,
       minCompliantStandoffM: 500,
-      advisory: 'Invalid non-finite or out-of-range acoustic, hour, flightMinutesPerDay, villageZone, or standoff parameters: flight blocked fail-closed under TA Laerm.',
+      advisory: 'Invalid non-finite or out-of-range acoustic, hour, flightMinutesPerDay, villageZone, or standoff parameters: flight blocked fail-closed under TA Lärm.',
     }
   }
 
@@ -85,8 +85,8 @@ export function evaluateDroneNoiseBudget(input: NoiseBudgetInput): NoiseBudgetVe
   const minCompliantStandoffM = Math.max(10, Math.ceil(10 ** ((lwa + wrRestingPenaltyDb - 8 - taLaermLimitDbA) / 20)))
 
   const advisory = permitted
-    ? `Estimated rating ${estimatedDwellingSplDbA} dB(A) (peak ${peakDwellingSplDbA} dB(A)) at ${distM} m complies with TA Laerm (${taLaermLimitDbA} dB(A)).`
-    : `Estimated rating ${estimatedDwellingSplDbA} dB(A) (peak ${peakDwellingSplDbA} dB(A)) exceeds TA Laerm limit (${taLaermLimitDbA} dB(A)): widen village standoff to >= ${minCompliantStandoffM} m or shift outside quiet/resting hours.`
+    ? `Estimated rating ${estimatedDwellingSplDbA} dB(A) (peak ${peakDwellingSplDbA} dB(A)) at ${distM} m complies with TA Lärm (${taLaermLimitDbA} dB(A)).`
+    : `Estimated rating ${estimatedDwellingSplDbA} dB(A) (peak ${peakDwellingSplDbA} dB(A)) exceeds TA Lärm limit (${taLaermLimitDbA} dB(A)): widen village standoff to >= ${minCompliantStandoffM} m or shift outside quiet/resting hours.`
 
   return {
     estimatedDwellingSplDbA,

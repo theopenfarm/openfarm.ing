@@ -81,7 +81,7 @@ export function evaluateFarmSuccessionDscr(input: FarmSuccessionDscrInput): Farm
       baselineDscr < 1.15 ? `baseline DSCR (${baselineDscr}x) is below 1.15x` : '',
       stressedDscr < 0.9 ? `stressed DSCR (${stressedDscr}x) is below 0.90x` : '',
     ].filter(Boolean).join(' and ')
-    guidance = `${missed.charAt(0).toUpperCase()}${missed.slice(1)}: lengthen loan amortization or lower fixed Altenteil cash draw before Hofuebergabe.`
+    guidance = `${missed.charAt(0).toUpperCase()}${missed.slice(1)}: lengthen loan amortization or lower fixed Altenteil cash draw before Hofübergabe.`
   }
   else if (!altenteilSustainable) {
     bankableStatus = 'tight_covenant_watch'

@@ -421,7 +421,7 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 ## Wave 12 Forestry, Viticulture, Aquaculture, Erosion, Transport, Canary & SDK Endpoints
 
 - `POST /api/agronomy/soil-erosion` (`ABAG`/`GAEC 5`), `POST /api/agronomy/forestry` (`Borkenkaefer` + `WBI 1-5`), `POST /api/agronomy/viticulture` (`°Oechsle` + `Peronospora`), `POST /api/agronomy/strip-trial` (paired t-test ROI), `POST /api/agronomy/fertigation` (Tank A/B precipitation guard), `GET /api/sdk/typescript` (auto-generated typed SDK with ETag).
-- `POST /api/herding/transport-check` (`EU Reg. 1/2005`), `POST /api/herding/aquaculture` (DO + toxic `NH3`), `POST /api/fleet/noise-budget` (`TA Laerm` `dB(A)`), `GET/POST /api/security/canaries` (honey-token tripwires), `POST /api/security/mtls-verify` (dock X.509 SHA-256 pin verification).
+- `POST /api/herding/transport-check` (`EU Reg. 1/2005`), `POST /api/herding/aquaculture` (DO + toxic `NH3`), `POST /api/fleet/noise-budget` (`TA Lärm` `dB(A)`), `GET/POST /api/security/canaries` (honey-token tripwires), `POST /api/security/mtls-verify` (dock X.509 SHA-256 pin verification).
 
 ## Wave 13 Resilience, Governance, Poultry, Agri-PV, Hydrology & SIEM Endpoints
 
@@ -449,7 +449,7 @@ All endpoints below are documented in `GET /api/openapi.json` and `/api-docs`:
 
 ## Wave 17 SBOM, SLSA Provenance, K-Anonymity, F-Gas, Calf Colostrum & Succession Endpoints
 
-- `POST /api/agronomy/gypsum-lime` (subsoil `CaSO4` / lime), `POST /api/agronomy/soft-fruit-tunnel` (polytunnel heat + `Botrytis` + pickers), `POST /api/agronomy/manure-separator` (P/N partitioning), `POST /api/agronomy/biodiversity` (`BNatSchG §39` + pollinator corridors), `POST /api/agronomy/succession-dscr` (`Hofuebergabe` DSCR stress test).
+- `POST /api/agronomy/gypsum-lime` (subsoil `CaSO4` / lime), `POST /api/agronomy/soft-fruit-tunnel` (polytunnel heat + `Botrytis` + pickers), `POST /api/agronomy/manure-separator` (P/N partitioning), `POST /api/agronomy/biodiversity` (`BNatSchG §39` + pollinator corridors), `POST /api/agronomy/succession-dscr` (`Hofübergabe` DSCR stress test).
 - `POST /api/herding/calf-colostrum` (`Brix >= 22%` + TierSchNutztV), `POST /api/fleet/battery-swap` (multi-drone LiPo staging), `POST /api/fleet/fgas-compliance` (EU F-Gas Reg. 2024/573).
 - `GET /api/security/sbom` (EU CRA CycloneDX 1.5 JSON), `POST /api/security/slsa-attest` (Ed25519 in-toto/SLSA v1.0), `POST /api/security/coop-benchmarks` (`k >= 5` + Laplace DP), `POST /api/security/secret-leases` (ephemeral prefix-revocable leases).
 
