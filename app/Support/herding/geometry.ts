@@ -399,7 +399,8 @@ export class SpatialGrid {
     while (cap < target)
       cap <<= 1
     const mask = cap - 1
-    const shift = 32 - Math.log2(cap)
+    // cap is a power of two, so this is 32 - log2(cap) in exact integer arithmetic.
+    const shift = 1 + Math.clz32(cap)
     const keys = new Int32Array(cap)
     keys.fill(-1)
     const heads = new Int32Array(cap)
