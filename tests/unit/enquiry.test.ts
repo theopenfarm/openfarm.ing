@@ -32,6 +32,13 @@ describe('enquiry validation', () => {
     expect(submit({ ...valid, hectares: '' })).toMatchObject({ ok: true, value: { hectares: null } })
   })
 
+  test('reads grouped thousands as thousands, in any of the three languages', () => {
+    for (const [raw, ha] of [['1,234', 1234], ['1.234', 1234], ['1 234', 1234], ['12.500', 12500], ['1.234,5', 1234.5], ['1,234.5', 1234.5], ['1.000.000', 1000000], ['0,250', 0.25], ['12,5', 12.5]] as const)
+      expect(submit({ ...valid, hectares: raw })).toMatchObject({ ok: true, value: { hectares: ha } })
+    for (const hectares of ['1,23,4', '1.234.5', '1,2.3,4', '12,', '1..2'])
+      expect(submit({ ...valid, hectares })).toEqual({ ok: false, code: 'hectares' })
+  })
+
   test('refuses hectares that are not a number in range, as hectares rather than a general error', () => {
     for (const hectares of ['-1', 'lots', 'Infinity', String(ENQUIRY_MAX_HECTARES + 1)])
       expect(submit({ ...valid, hectares })).toEqual({ ok: false, code: 'hectares' })
