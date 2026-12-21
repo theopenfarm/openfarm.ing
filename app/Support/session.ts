@@ -2,6 +2,7 @@ import type { ApiKeyScope } from './integrations/scoped-keys'
 import { Auth, authCookieName } from '@stacksjs/auth'
 import { log } from '@stacksjs/logging'
 import { verifyFarmApiKey } from './integrations/scoped-keys'
+import { closeHoldingStreamsForUser } from './realtime/stream-hub'
 import { checkCanaryTripwire } from './security/canary-mtls'
 import { opsKvUpdate } from './sqlite-kv'
 
@@ -53,6 +54,52 @@ export async function userFromNativeRequest(request: { headers?: Headers } | nul
   }
 
   return userFromRequest(request)
+}
+
+/**
+ * The id of the access token this request signed in with, checked against
+ * the user's own unrevoked tokens. Undefined when it cannot be told, so a
+ * caller never mistakes another session for this one.
+ */
+export async function currentSessionTokenId(userId: number, request: { headers?: Headers } | null | undefined): Promise<number | undefined> {
+  const active = (await Auth.tokens(userId)).filter(t => !t.revoked)
+  const owned = (id: number) => Number.isSafeInteger(id) && id > 0 && active.some(t => Number(t.id) === id)
+  try {
+    const current = Number((await Auth.currentAccessToken())?.id)
+    if (owned(current))
+      return current
+  }
+  catch {}
+
+  // Outside the framework's request scope: resolve the token the request carries.
+  const internal = Auth as unknown as {
+    parseToken?: (token: string) => { plainToken: string, encryptedId: string } | null
+    decryptTokenId?: (encryptedId: string) => Promise<string | null>
+  }
+  for (const raw of allSessionTokensFromRequest(request)) {
+    try {
+      const parsed = internal.parseToken?.(raw)
+      const id = parsed?.encryptedId ? Number(await internal.decryptTokenId?.(parsed.encryptedId)) : Number.NaN
+      if (owned(id))
+        return id
+    }
+    catch {}
+  }
+  return undefined
+}
+
+/**
+ * Sign the user out everywhere but here: every other access token and its
+ * refresh token, and their open event streams. Answers false, revoking
+ * nothing, when this request's own session cannot be identified.
+ */
+export async function revokeOtherSessions(userId: number, request: { headers?: Headers } | null | undefined): Promise<boolean> {
+  const keep = await currentSessionTokenId(userId, request)
+  if (!keep)
+    return false
+  await Auth.revokeOtherTokens(userId, { exceptTokenId: keep })
+  closeHoldingStreamsForUser(userId, { exceptTokenId: keep })
+  return true
 }
 
 /**
