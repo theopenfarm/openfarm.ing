@@ -12,7 +12,8 @@ describe('psychrometrics', () => {
   })
 
   it('gives a dew point that saturates on the same curve', () => {
-    for (const [t, rh] of [[20, 50], [4, 95], [-5, 70], [35, 20]]) {
+    const airs: Array<[number, number]> = [[20, 50], [4, 95], [-5, 70], [35, 20]]
+    for (const [t, rh] of airs) {
       const td = dewPointC(t, rh)
       expect(saturationVapourPressureKpa(td)).toBeCloseTo(saturationVapourPressureKpa(t) * rh / 100, 6)
     }
