@@ -14,9 +14,11 @@ export function passSummary(passes: Pass[], areas: Map<number, number>) {
     applied += pass.hectares
   }
   // Two partial passes may overlap arbitrarily. Only a full pass resolves the union.
+  // Areas are compared within floating-point noise, not bit for bit.
+  const same = (a: number, b: number | undefined) => b !== undefined && Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b))
   let unique = 0
   for (const [id, area] of largest) {
-    if (area !== byField.get(id) && area !== areas.get(id))
+    if (!same(area, byField.get(id)) && !same(area, areas.get(id)))
       return { byField, applied, unique: null }
     unique += area
   }

@@ -38,6 +38,10 @@ test('two parcels at 50 kg add up to 100 kg and overlap stays unknown for partia
   expect(nutrientTotals([]).mineralNitrogenKg).toBeNull()
   expect(passSummary([...passes, passes[0]!], areas)).toMatchObject({ applied: 3, unique: 2 })
   expect(passSummary([...passes, passes[1]!], areas).unique).toBeNull()
+  // A full pass recorded as 0.1 + 0.2 ha still covers a 0.3 ha field.
+  const field = new Map([[3, 0.3]])
+  const full = { fieldId: 3, hectares: 0.1 + 0.2, nitrogenKg: null }
+  expect(passSummary([full, { fieldId: 3, hectares: 0.1, nitrogenKg: null }], field).unique).toBeCloseTo(0.3, 12)
   const ledger = computeSustainabilityLedger({ farmName: 'F', totalHectares: 10, scoutedHectares: 10, treatedHectares: 0, detectionsTotal: 0, detectionsTreated: 0 })
   expect(ledger.duengeverordnungCompliant).toBeNull()
   expect(ledger.gapEcoSchemeEligible).toBe(false)

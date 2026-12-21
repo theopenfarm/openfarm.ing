@@ -94,6 +94,11 @@ test('loads reconcile under small tanks, return time, high reserve and truncatio
   expect(plan.sorties.every(s => s.estimatedLandingReservePercent >= 65 && s.tankLoadL <= 2)).toBe(true)
   expect(plan.sorties.reduce((sum, s) => sum + s.tankLoadL, 0)).toBeCloseTo(10)
   expect(() => planMultiSortieMission({ ...base, returnMinutes: 4 })).toThrow()
+  // Five tank loads of exactly 1/3 ha: floating-point noise must not add a sixth of 2e-16 ha.
+  const exact = planMultiSortieMission({ fieldName: 'F', treatedHectares: 5 / 3, applicationRateLPerHa: 3, tankCapacityL: 1, batteryEnduranceMinutes: 30, coverageRateHaPerMin: 1 })
+  expect(exact.sortieCount).toBe(5)
+  expect(exact.unplannedHectares).toBe(0)
+  expect(exact.sorties.every(s => s.hectares > 0.3)).toBe(true)
   const partial = planMultiSortieMission({ ...base, treatedHectares: 4.02 })
   expect(partial.totalTankVolumeL).toBe(400)
   expect(partial.unplannedVolumeL).toBeCloseTo(2)

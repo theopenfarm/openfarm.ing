@@ -59,11 +59,13 @@ export function planMultiSortieMission(input: MissionSplitInput): MissionSplitPl
     throw new RangeError('No application time remains after return flight and battery reserve.')
 
   const sorties: MissionSortie[] = []
-  const needed = Math.ceil(treatedHectares / capacity)
-  for (let index = 0; index < Math.min(200, needed); index++) {
-    const hectares = Math.min(capacity, treatedHectares - index * capacity)
-    if (hectares <= 0)
-      break
+  // Floating-point remainders below this are rounding, not area: an exact multiple of the
+  // sortie capacity must not grow an extra sortie of 1e-15 ha.
+  const epsilon = treatedHectares * 1e-9
+  let remaining = treatedHectares
+  for (let index = 0; index < 200 && remaining > epsilon; index++) {
+    const hectares = remaining - capacity <= epsilon ? remaining : capacity
+    remaining -= hectares
     const flightMinutes = hectares / coverage + returnMinutes
     sorties.push({
       sortieNumber: index + 1,
@@ -75,7 +77,8 @@ export function planMultiSortieMission(input: MissionSplitInput): MissionSplitPl
     })
   }
   const totalFlightMinutes = sorties.reduce((sum, s) => sum + s.flightMinutes, 0)
-  const unplannedHectares = Math.max(0, treatedHectares - sorties.length * capacity)
+  // Truncated plans fly only full loads, so what is left is the request less those loads.
+  const unplannedHectares = remaining > epsilon ? treatedHectares - sorties.length * capacity : 0
   const totalTreatedHectares = treatedHectares - unplannedHectares
   return {
     fieldName: input.fieldName,
