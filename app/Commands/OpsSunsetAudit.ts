@@ -1,3 +1,4 @@
+import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
 
 export interface RegulatorySunsetRule {
@@ -103,15 +104,45 @@ export function auditRegulatoryPolicySunsets(
   }
 }
 
+/** Rules whose dates do not parse, or run backwards. */
+export function regulatorySunsetRuleProblems(rules: readonly RegulatorySunsetRule[] = OPENFARMING_REGULATORY_SUNSETS): string[] {
+  const problems: string[] = []
+  for (const rule of rules) {
+    const sunset = Date.parse(rule.sunsetAt)
+    const enforce = rule.enforceAt ? Date.parse(rule.enforceAt) : sunset
+    const deprecation = rule.deprecationAt ? Date.parse(rule.deprecationAt) : enforce
+    if (![sunset, enforce, deprecation].every(Number.isFinite))
+      problems.push(`${rule.policyId}: a date does not parse`)
+    else if (!(deprecation <= enforce && enforce <= sunset))
+      problems.push(`${rule.policyId}: deprecation, enforcement and sunset are out of order`)
+  }
+  return problems
+}
+
 export default defineCommand({
   name: 'ops:sunset-audit',
   description: 'Audit RFC 8594 API and EU regulatory policy sunset deadlines (EU CRA, EU AI Act, F-Gas, TLS)',
 
+  // A report, not a gate: a rule past its date is a regulation now in force,
+  // which the app enforces from then on. Only a rule whose dates do not parse
+  // fails, because its phase, and the Sunset headers built from it, would be
+  // wrong.
   async handle() {
+    const malformed = regulatorySunsetRuleProblems()
+    for (const problem of malformed)
+      log.error(`[ops:sunset-audit] ${problem}`)
+    if (malformed.length > 0) {
+      process.exitCode = 1
+      return
+    }
     const report = auditRegulatoryPolicySunsets()
     log.info(`[ops:sunset-audit] total=${report.total} warnings=${report.warningCount} enforced_or_sunset=${report.enforcedOrSunsetCount}`)
     for (const item of report.items) {
-      log.info(`  - [${item.phase}] ${item.policyId}: ${item.title} (daysUntilSunset=${item.daysUntilSunset})`)
+      const line = `  - [${item.phase}] ${item.policyId}: ${item.title} (daysUntilSunset=${item.daysUntilSunset})`
+      if (item.shouldWarn)
+        log.warn(line)
+      else
+        log.info(line)
     }
   },
 })

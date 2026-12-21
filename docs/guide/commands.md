@@ -265,7 +265,11 @@ SHA-256 Merkle audit root digest, and prints its Cyber-Physical Insurance Resili
 
 Runs a consolidated pre-deploy readiness check covering RFC 9116 `security.txt` expiry,
 rolling SLO availability and error budget, Key Transparency log integrity, EU AI Act
-pending human-in-the-loop reviews, and production configuration posture.
+pending human-in-the-loop reviews, and production configuration posture. Every
+release runs it on the server before the database snapshot (`config/cloud.ts`).
+It fails on a database it cannot read, a failed posture check, a broken Key
+Transparency log or an expired `security.txt`; a burnt error budget is only a
+warning, because the release may be the fix.
 
 ## ops:fim-audit
 
@@ -296,7 +300,7 @@ Without a lockfile it falls back to the ranges in `package.json`.
 
 Audits `package.json` dependency specifiers against supply-chain policy rules, flagging
 unpinned `*`/`latest` wildcards, insecure `http://` tarballs, unpinned `git+` references,
-and blocked package names.
+and blocked package names. It exits non-zero on any finding, and CI runs it on every push.
 
 ## ops:sunset-audit
 
@@ -306,7 +310,9 @@ and blocked package names.
 
 Evaluates scheduled RFC 8594 API and EU regulatory policy sunset deadlines (EU CRA,
 EU AI Act, EU F-Gas 2024/573, and legacy TLS deprecation) and reports active, deprecated,
-and enforced cutover phases.
+and enforced cutover phases. It is a report: a date that has passed is a regulation
+now in force. It fails only when a rule's dates do not parse or run out of order,
+and CI runs it on every push.
 
 ## docs:audit
 

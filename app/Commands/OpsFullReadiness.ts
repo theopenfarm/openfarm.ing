@@ -45,9 +45,13 @@ export default defineCommand({
       }
 
       log.info(`[ops:readiness] SLO=${slo.observedAvailabilityPct}% (${slo.alertState}), security.txt=${secTxtDays}d, prodPosture=${posture.passed ? 'PASS' : 'FAIL'}, ktBroken=${ktBroken}, aiPendingHitl=${pendingAi}`)
-      const failed = dbFailed || !posture.passed || ktBroken > 0 || !Number.isFinite(secTxtDays) || secTxtDays <= 0 || slo.alertState === 'exhausted' || slo.alertState === 'fast_burn'
+      // A burnt error budget is reported, never a reason to refuse a release:
+      // the release may be the fix.
+      if (slo.alertState === 'exhausted' || slo.alertState === 'fast_burn')
+        log.warn(`[ops:readiness] SLO error budget is ${slo.alertState}; the release goes ahead.`)
+      const failed = dbFailed || !posture.passed || ktBroken > 0 || !Number.isFinite(secTxtDays) || secTxtDays <= 0
       if (failed) {
-        log.error(`[ops:readiness] Readiness gate FAILED (dbFailed=${dbFailed}, prodPosture=${posture.passed}, ktBroken=${ktBroken}, secTxtDays=${secTxtDays}, slo=${slo.alertState}).`)
+        log.error(`[ops:readiness] Readiness gate FAILED (dbFailed=${dbFailed}, prodPosture=${posture.passed}, ktBroken=${ktBroken}, secTxtDays=${secTxtDays}).`)
         process.exitCode = 1
       }
     }

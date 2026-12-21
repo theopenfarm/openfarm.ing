@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer'
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { auditRegulatoryPolicySunsets } from '../../app/Commands/OpsSunsetAudit'
+import { auditRegulatoryPolicySunsets, regulatorySunsetRuleProblems } from '../../app/Commands/OpsSunsetAudit'
 import { evaluateAsparagusRidge } from '../../app/Support/agronomy/asparagus-ridge'
 import { evaluateBeeProtectionB1B4 } from '../../app/Support/agronomy/bee-protection-b1b4'
 import { evaluateOilseedRapeAutumn } from '../../app/Support/agronomy/oilseed-rape-autumn'
@@ -197,6 +197,12 @@ describe('Wave 19 Detached JWS, FPE Attestation, Policy Sunsets, Agronomy, Trans
     const sunsets = auditRegulatoryPolicySunsets(Date.parse('2026-07-01T00:00:00Z'))
     expect(sunsets.total).toBeGreaterThanOrEqual(4)
     expect(sunsets.enforcedOrSunsetCount).toBeGreaterThanOrEqual(2)
+    // The audit fails only on rules it cannot read, never on a deadline that has passed.
+    expect(regulatorySunsetRuleProblems()).toEqual([])
+    expect(regulatorySunsetRuleProblems([
+      { policyId: 'garbled', title: 'x', sunsetAt: 'soon', successorUrl: 'https://example.org' },
+      { policyId: 'backwards', title: 'x', deprecationAt: '2027-01-01T00:00:00Z', sunsetAt: '2026-01-01T00:00:00Z', successorUrl: 'https://example.org' },
+    ] as never)).toEqual(['garbled: a date does not parse', 'backwards: deprecation, enforcement and sunset are out of order'])
 
     const herdingView = readFileSync(resolve(process.cwd(), 'resources/views/dashboard/herding.stx'), 'utf8')
     expect(herdingView).toContain('{t:herdingConsole.readinessTitle}')

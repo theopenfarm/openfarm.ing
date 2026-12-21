@@ -85,6 +85,11 @@ jobs:
       - name: Verify critical security config File-Integrity Monitor (FIM)
         run: bun buddy ops:fim-audit
 
+      - name: Audit dependency specifiers and regulatory sunset rules
+        run: |
+          bun buddy ops:deps-audit
+          bun buddy ops:sunset-audit
+
       - name: Generate and verify public discovery files
         run: |
           bun buddy site:discovery

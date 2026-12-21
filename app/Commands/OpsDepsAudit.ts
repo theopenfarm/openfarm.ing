@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
 
 interface DependencyPolicyFinding {
@@ -59,5 +60,8 @@ export default defineCommand({
     for (const f of report.findings) {
       log.warn(`  - [${f.severity}] ${f.section}.${f.name}="${f.specifier}" (${f.rule})`)
     }
+    // CI runs this as a gate, so a finding has to fail the step.
+    if (!report.passed)
+      process.exitCode = 1
   },
 })

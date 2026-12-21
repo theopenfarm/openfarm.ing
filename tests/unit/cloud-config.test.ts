@@ -45,6 +45,7 @@ describe('native Stacks Cloudflare deploy & cache purge config', () => {
       return index
     }
     const snapshot = at(/pre-deploy-\$\(date/)
+    expect(at(/ops:readiness/)).toBeLessThan(snapshot)
     const verify = at(/db:verify-backup/)
     const migrate = at(/ migrate$/)
     const catalog = at(/ catalog:sync$/)

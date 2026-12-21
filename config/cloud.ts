@@ -339,6 +339,11 @@ export const tsCloud: TsCloudConfig = {
         // server reads them through OPENFARM_HERDING_RUNS_DIR below. Doing the
         // same inside the running server is what wedged it in 26883d6.
         `${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js herding:precompute --dir ${herdingRunsDir}`,
+        // The documented pre-deploy gate: production posture, the Key
+        // Transparency logs and security.txt, against the live database. It
+        // only reads, so it runs before the snapshot; a first deploy has no
+        // database to read yet.
+        `if [ -f /var/lib/openfarming/stacks.sqlite ]; then ${appRuntime} node_modules/@stacksjs/buddy/dist/cli.js ops:readiness; fi`,
         'mkdir -p /var/lib/openfarming /var/lib/openfarming/backups',
         'if [ -f /var/lib/openfarming/stacks.sqlite ]; then if command -v sqlite3 >/dev/null 2>&1; then BACKUP="/var/lib/openfarming/backups/pre-deploy-$(date -u +%Y%m%dT%H%M%SZ).sqlite"; sqlite3 -cmd ".timeout 5000" /var/lib/openfarming/stacks.sqlite ".backup \'$BACKUP\'" && (sha256sum "$BACKUP" > "$BACKUP.sha256" 2>/dev/null || shasum -a 256 "$BACKUP" > "$BACKUP.sha256") && ls -1t /var/lib/openfarming/backups/pre-deploy-*.sqlite 2>/dev/null | tail -n +15 | while read -r stale; do rm -f "$stale" "$stale.sha256"; done; else echo "sqlite3 binary missing; aborting pre-deploy backup" >&2; exit 1; fi; fi',
         // Prove the snapshot restores (checksum, integrity, foreign keys)
