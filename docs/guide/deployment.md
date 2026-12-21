@@ -176,7 +176,7 @@ startup.
 ### Scheduled work
 
 The main site explicitly owns the single scheduler for `app/Scheduler.ts`.
-The API does not start another copy. Native ts-cloud 0.16.70 runs this scheduler
+The API does not start another copy. Native ts-cloud (the version in `bun.lock`) runs this scheduler
 with `backgroundBun: 'pantry/.bin/bun'`, using the physical release directory
 for its executable, working directory and child-command `PATH`.
 

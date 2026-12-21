@@ -122,8 +122,9 @@ which is the point on a phone in a farmyard.
 
 The site runs as a tenant on the shared Stacks Hetzner box: this project does
 not own a server. `config/cloud.ts` attaches to the `stacks` project, ships
-three sites (`main` on :3060, a loopback-only `api` on :3068, and a `www`
-redirect) and adds its own rpx gateway fragment. SQLite lives at
+four sites (`main` on :3060, a loopback-only `api` on :3068, the `docs`
+site served at `/docs`, and a `www` redirect) and adds its own rpx gateway
+fragment. SQLite lives at
 `/var/lib/openfarming/stacks.sqlite`, outside the atomic release directories,
 so the catalog and any enquiries survive a deploy.
 

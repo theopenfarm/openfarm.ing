@@ -73,6 +73,23 @@ describe('Docs, UI copy hygiene, and PWA offline safety', () => {
     expect(seen.size).toBeGreaterThan(60)
   })
 
+  it('describes the app/ folders as they are: every command, model, job and action folder, with the right counts', () => {
+    const architecture = readFileSync(join(ROOT, 'docs/guide/architecture.md'), 'utf8')
+    const row = (folder: string) => architecture.split('\n').find(line => line.startsWith(`| \`app/${folder}/\` |`)) ?? ''
+    // Names in backticks in the row's description cell (the first cell is the folder).
+    const named = (line: string) => [...(line.split('|')[2] ?? '').matchAll(/`([^`]+)`/g)].map(match => match[1]!)
+    const files = (folder: string) => [...new Bun.Glob('*.ts').scanSync(join(ROOT, 'app', folder))].map(file => file.replace(/\.ts$/, '')).sort()
+
+    const commands = [...readFileSync(join(ROOT, 'app/Commands.ts'), 'utf8').matchAll(/^ {2}'([a-z0-9:-]+)'/gm)].map(match => match[1]!)
+    expect(row('Commands')).toContain(`| ${commands.length} registered CLI commands`)
+    expect(named(row('Commands')).filter(name => commands.includes(name)).sort()).toEqual([...commands].sort())
+
+    expect(named(row('Models')).filter(name => /^[A-Z]/.test(name)).sort()).toEqual(files('Models'))
+    expect(named(row('Jobs')).sort()).toEqual(files('Jobs'))
+    const actionFolders = [...new Bun.Glob('*/').scanSync({ cwd: join(ROOT, 'app/Actions'), onlyFiles: false })].map(dir => `${dir.replace(/\/$/, '')}/`).sort()
+    expect(named(row('Actions')).sort()).toEqual(actionFolders)
+  })
+
   it('ships a manifest per language whose shortcuts a new install can open', () => {
     const generated = webManifestDocuments()
     expect(Object.keys(generated).sort()).toEqual(['manifest-de.webmanifest', 'manifest-en.webmanifest', 'manifest-nl.webmanifest', 'manifest.webmanifest'])
