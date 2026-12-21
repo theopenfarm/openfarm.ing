@@ -110,7 +110,7 @@ function moveRail(event: Event, direction: -1 | 1) {
           <div class="flex flex-wrap gap-x-4 gap-y-1.5 sm:gap-x-5 mt-3.5 text-[0.78rem] text-[var(--text-2)]">
             <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--accent)"></span>{t:home.treated}: {{ figures.treated }} ha</span>
             <span class="flex gap-1.5 items-center"><span class="legend-swatch" style="background:var(--crop-soft);border:1px solid var(--crop)"></span>{t:home.leftAlone}: {{ figures.untreated }} ha</span>
-            <span class="sm:ml-auto telemetry">{{ report.detections.length }} {t:home.detections}</span>
+            <span class="sm:ml-auto telemetry">{{ strings.countText(report.detections.length, copy.home.detectionsOne, copy.home.detectionsOther) }}</span>
           </div>
         </figure>
       @endif

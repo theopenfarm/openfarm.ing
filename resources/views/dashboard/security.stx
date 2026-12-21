@@ -445,7 +445,7 @@ onMount(() => {
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:dashboard.security}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
-              {{ farm.name }} · {t:securityConsole.modeLabel}: {t:enums.securityMode.{{ overview.mode }}} · {{ overview.metrics.sensorsOnline }}/{{ overview.metrics.sensorsTotal }} {t:securityConsole.sensorsOnline} · {{ overview.metrics.openIncidents }} {t:securityConsole.openIncidents}
+              {{ farm.name }} · {t:securityConsole.modeLabel}: {t:enums.securityMode.{{ overview.mode }}} · {{ strings.countText(overview.metrics.sensorsTotal, copy.securityConsole.sensorsOnlineOne, copy.securityConsole.sensorsOnlineOther, { online: overview.metrics.sensorsOnline, total: overview.metrics.sensorsTotal }) }} · {{ strings.countText(overview.metrics.openIncidents, copy.securityConsole.openIncidentsOne, copy.securityConsole.openIncidentsOther) }}
             </p>
           </div>
 

@@ -286,7 +286,7 @@ const playgroundSentence = strings.splitAtPlaceholder(copy.herdingConsole.playgr
                 <span class="flight-label">{t:herdingConsole.mobLabel}</span>
                 <select name="herd_id" class="flight-input" required>
                   @foreach (mobs as mob)
-                    <option value="{{ mob.id }}" @if (mob.birthing || mob.restMinutesLeft > 0) disabled @endif>{{ mob.name }} · {t:enums.herdSpecies.{{ mob.species }}} · {{ mob.head }} {t:herdingConsole.head} · {t:enums.pressureProfile.{{ mob.profile }}}@if (mob.birthing) · {t:herdingConsole.birthingBlocked}@elseif (mob.restMinutesLeft > 0) · {t:herdingConsole.restingLabel}: {{ mob.restMinutesLeft }} {t:herdingConsole.minutesLeft}@endif</option>
+                    <option value="{{ mob.id }}" @if (mob.birthing || mob.restMinutesLeft > 0) disabled @endif>{{ mob.name }} · {t:enums.herdSpecies.{{ mob.species }}} · {{ strings.countText(mob.head, copy.herdingConsole.headOne, copy.herdingConsole.headOther) }} · {t:enums.pressureProfile.{{ mob.profile }}}@if (mob.birthing) · {t:herdingConsole.birthingBlocked}@elseif (mob.restMinutesLeft > 0) · {t:herdingConsole.restingLabel}: {{ mob.restMinutesLeft }} {t:herdingConsole.minutesLeft}@endif</option>
                   @endforeach
                 </select>
               </label>

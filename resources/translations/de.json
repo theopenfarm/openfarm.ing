@@ -57,7 +57,6 @@
     "demoField": "Demonstrationsfeld",
     "treated": "Behandelt",
     "leftAlone": "Unberührt",
-    "detections": "Funde",
     "statDetections": "Unkräuter auf den Quadratmeter verortet, jedes mit Art und Sicherheitswert.",
     "statZones": "Behandlungszonen, exportiert im Format, das Ihr Terminal ohnehin liest.",
     "loopTitle": "Fläche scannen. Problem markieren. Nur Markiertes behandeln.",
@@ -130,7 +129,9 @@
     "waitlistNote": "Startet bald. Hinterlassen Sie Ihre E-Mail für Starttermine und erste Pilotfenster. Kein Spam.",
     "closeFarmPrompt": "Möchten Sie Kultur und Hektar für frühe Pilotflüge angeben?",
     "loopPhotoCaption": "Applikationszonen direkt auf dem ISOBUS-Terminal in der Kabine: Orange markiert die Flächen, über denen Düsen öffnen, während sauberer Bestand unberührt bleibt.",
-    "herdingPhotoCaption": "Ruhiger Weidewechsel im Morgengrauen: Das Fluggerät hält Höhe und Abstand deutlich hinter der Herde, sodass die Tiere ruhig durch das Tor ziehen."
+    "herdingPhotoCaption": "Ruhiger Weidewechsel im Morgengrauen: Das Fluggerät hält Höhe und Abstand deutlich hinter der Herde, sodass die Tiere ruhig durch das Tor ziehen.",
+    "detectionsOne": "{count} Fund",
+    "detectionsOther": "{count} Funde"
   },
   "intruderShowcase": {
     "heroAlt": "Luftaufnahme eines europäischen landwirtschaftlichen Hofs in der Abenddämmerung mit Maschinenhallen, Dieseltank, Zufahrtstor und einer aus dem Dock startenden Drohne",
@@ -2388,8 +2389,6 @@
     "caseRefAria": "Polizei- oder Versicherungs-Aktenzeichen für Vorfall #{id}",
     "runGnssFailoverDrill": "GNSS-Ausfallübung starten",
     "modeLabel": "Modus",
-    "sensorsOnline": "Sensoren online",
-    "openIncidents": "offene Vorfälle",
     "tierLabel": "Stufe",
     "platformLabel": "Plattform",
     "confidenceLabel": "Konfidenz",
@@ -2621,13 +2620,16 @@
     "liveIncidentEscalated": "Vorfall eskaliert",
     "liveEmergencyHalt": "Notstopp",
     "liveModeChanged": "Sicherheitsmodus geändert",
-    "bootstrapTokenIssued": "Einmaliges Bootstrap-Token ausgestellt, gültig bis"
+    "bootstrapTokenIssued": "Einmaliges Bootstrap-Token ausgestellt, gültig bis",
+    "sensorsOnlineOne": "{online} von {total} Sensor online",
+    "sensorsOnlineOther": "{online} von {total} Sensoren online",
+    "openIncidentsOne": "{count} offener Vorfall",
+    "openIncidentsOther": "{count} offene Vorfälle"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
     "confirmDeclineMove": "Diesen geplanten Umtrieb ablehnen?",
     "confirmAbortMove": "Diesen Umtrieb sofort stoppen? Die Drohnen nehmen den Druck weg und kehren zur Station zurück.",
-    "head": "Tiere",
     "profileLabel": "Profil",
     "birthingBlocked": "Geburtszeit (gesperrt)",
     "restingLabel": "Ruhezeit",
@@ -2723,7 +2725,9 @@
     "routeAssumedGate": "Die Route nimmt das Tor mittig zwischen den beiden Schlägen an.",
     "routeClearance": "{metres} m Abstand zur nächsten Gefahrenstelle.",
     "routeNoHazards": "Keine erfassten Gefahren entlang des Korridors.",
-    "routeCheckGate": "Bitte das Tor vor der Freigabe prüfen."
+    "routeCheckGate": "Bitte das Tor vor der Freigabe prüfen.",
+    "headOne": "{count} Tier",
+    "headOther": "{count} Tiere"
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Dieses Webhook-HMAC-Signaturgeheimnis rotieren? Das bisherige Geheimnis bleibt 24 Stunden lang gültig.",

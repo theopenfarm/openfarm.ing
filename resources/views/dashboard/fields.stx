@@ -334,7 +334,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
                   <div>
                     <p class="m-0 font-semibold text-[0.92rem]">{{ herd.name }}</p>
                     <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
-                      {t:enums.herdSpecies.{{ herd.species }}} · {{ herd.headCount }} {t:herdingConsole.head} · {t:herdingConsole.profileLabel}: {t:enums.pressureProfile.{{ herd.profile }}}
+                      {t:enums.herdSpecies.{{ herd.species }}} · {{ strings.countText(herd.headCount, copy.herdingConsole.headOne, copy.herdingConsole.headOther) }} · {t:herdingConsole.profileLabel}: {t:enums.pressureProfile.{{ herd.profile }}}
                       @if (herd.birthing) · {t:fieldsConsole.birthingOn} @endif
                     </p>
                   </div>

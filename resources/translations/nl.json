@@ -57,7 +57,6 @@
     "demoField": "Demonstratieperceel",
     "treated": "Behandeld",
     "leftAlone": "Onbehandeld",
-    "detections": "vondsten",
     "statDetections": "onkruiden tot op de vierkante meter gelokaliseerd, elk met soort en zekerheidsscore.",
     "statZones": "behandelzones, geëxporteerd in het formaat dat uw terminal toch al leest.",
     "loopTitle": "Scan het perceel. Markeer het probleem. Behandel de markeringen.",
@@ -130,7 +129,9 @@
     "waitlistNote": "Binnenkort live. Laat uw e-mailadres achter voor lanceringsupdates en eerste pilotvensters. Geen spam.",
     "closeFarmPrompt": "Wilt u uw gewassen en hectares delen voor voorrang bij pilots?",
     "loopPhotoCaption": "Taakkaartzones direct op de ISOBUS-terminal in de cabine: oranje geeft aan waar doppen openen, terwijl schoon gewas onaangeroerd blijft.",
-    "herdingPhotoCaption": "Rustige weidewissel bij zonsopgang: het toestel houdt hoogte en afstand ruim achter de kudde zodat het vee kalm door de poort loopt."
+    "herdingPhotoCaption": "Rustige weidewissel bij zonsopgang: het toestel houdt hoogte en afstand ruim achter de kudde zodat het vee kalm door de poort loopt.",
+    "detectionsOne": "{count} vondst",
+    "detectionsOther": "{count} vondsten"
   },
   "intruderShowcase": {
     "heroAlt": "Luchtfoto in de avondschemering van een Europees agrarisch erf met werktuigloodsen, dieseltank, toegangspoort en een autonome drone die opstijgt vanaf het dock",
@@ -2388,8 +2389,6 @@
     "caseRefAria": "Politie- of verzekeringsreferentie voor incident #{id}",
     "runGnssFailoverDrill": "GNSS-failoveroefening starten",
     "modeLabel": "Modus",
-    "sensorsOnline": "sensoren online",
-    "openIncidents": "open incidenten",
     "tierLabel": "Niveau",
     "platformLabel": "platform",
     "confidenceLabel": "betrouwbaarheid",
@@ -2621,13 +2620,16 @@
     "liveIncidentEscalated": "Incident geëscaleerd",
     "liveEmergencyHalt": "Noodstop",
     "liveModeChanged": "Beveiligingsmodus gewijzigd",
-    "bootstrapTokenIssued": "Eenmalig bootstrap-token uitgegeven, geldig tot"
+    "bootstrapTokenIssued": "Eenmalig bootstrap-token uitgegeven, geldig tot",
+    "sensorsOnlineOne": "{online} van {total} sensor online",
+    "sensorsOnlineOther": "{online} van {total} sensoren online",
+    "openIncidentsOne": "{count} open incident",
+    "openIncidentsOther": "{count} open incidenten"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",
     "confirmDeclineMove": "Deze geplande kuddeverplaatsing weigeren?",
     "confirmAbortMove": "Deze kuddeverplaatsing direct stoppen? Drones verlagen de druk en keren terug naar het station.",
-    "head": "dieren",
     "profileLabel": "Profiel",
     "birthingBlocked": "geboorteperiode (geblokkeerd)",
     "restingLabel": "rustperiode",
@@ -2723,7 +2725,9 @@
     "routeAssumedGate": "De route gaat uit van een hek halverwege beide percelen.",
     "routeClearance": "{metres} m vrij van het dichtstbijzijnde gevaar.",
     "routeNoHazards": "Geen vastgelegde gevaren langs de corridor.",
-    "routeCheckGate": "Controleer het hek voordat je goedkeurt."
+    "routeCheckGate": "Controleer het hek voordat je goedkeurt.",
+    "headOne": "{count} dier",
+    "headOther": "{count} dieren"
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Dit webhook-HMAC-ondertekeningsgeheim roteren? Het vorige geheim blijft 24 uur geldig.",

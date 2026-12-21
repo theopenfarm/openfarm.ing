@@ -57,7 +57,6 @@
     "demoField": "Demonstration field",
     "treated": "Treated",
     "leftAlone": "Left alone",
-    "detections": "detections",
     "statDetections": "weeds located to the square metre, each with a species and a confidence score.",
     "statZones": "treatment zones, exported in the format your terminal already reads.",
     "loopTitle": "Scan the block. Mark the problem. Treat the marks.",
@@ -130,7 +129,9 @@
     "waitlistNote": "Launching soon. Leave your email for rollout updates and early pilot windows. No spam.",
     "closeFarmPrompt": "Want to share your crops and hectares for early pilot priority?",
     "loopPhotoCaption": "Prescription zones loaded straight onto an in-cab ISOBUS terminal: orange marks the ground where nozzles open, while clean crop stays untouched.",
-    "herdingPhotoCaption": "Calm rotational grazing transfer at dawn: the aircraft holds altitude and standoff well behind the mob so cattle walk cleanly through the gate."
+    "herdingPhotoCaption": "Calm rotational grazing transfer at dawn: the aircraft holds altitude and standoff well behind the mob so cattle walk cleanly through the gate.",
+    "detectionsOne": "{count} detection",
+    "detectionsOther": "{count} detections"
   },
   "intruderShowcase": {
     "heroAlt": "Aerial dusk photograph of a European farmyard with machinery sheds, diesel tank, entrance gate and an autonomous quadcopter lifting from its dock",
@@ -2388,8 +2389,6 @@
     "caseRefAria": "Police or insurer case reference for incident #{id}",
     "runGnssFailoverDrill": "Run GNSS failover drill",
     "modeLabel": "Mode",
-    "sensorsOnline": "sensors online",
-    "openIncidents": "open incidents",
     "tierLabel": "Tier",
     "platformLabel": "platform",
     "confidenceLabel": "confidence",
@@ -2621,13 +2620,16 @@
     "liveIncidentEscalated": "Incident escalated",
     "liveEmergencyHalt": "Emergency halt",
     "liveModeChanged": "Security mode changed",
-    "bootstrapTokenIssued": "One-time bootstrap token issued, valid until"
+    "bootstrapTokenIssued": "One-time bootstrap token issued, valid until",
+    "sensorsOnlineOne": "{online} of {total} sensor online",
+    "sensorsOnlineOther": "{online} of {total} sensors online",
+    "openIncidentsOne": "{count} open incident",
+    "openIncidentsOther": "{count} open incidents"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",
     "confirmDeclineMove": "Decline this planned herd move?",
     "confirmAbortMove": "Stop this herd move immediately? Drones will ease off and return to dock.",
-    "head": "head",
     "profileLabel": "Profile",
     "birthingBlocked": "birthing (blocked)",
     "restingLabel": "resting",
@@ -2723,7 +2725,9 @@
     "routeAssumedGate": "Route assumes the gate is midway between the two blocks.",
     "routeClearance": "{metres} m clear of the nearest hazard.",
     "routeNoHazards": "No recorded hazards along the corridor.",
-    "routeCheckGate": "Check the gate before authorising."
+    "routeCheckGate": "Check the gate before authorising.",
+    "headOne": "{count} head",
+    "headOther": "{count} head"
   },
   "integrationsConsole": {
     "confirmRotateWebhook": "Rotate this webhook HMAC signing secret? The previous secret stays valid during the 24-hour grace window.",
