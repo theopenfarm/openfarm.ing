@@ -18,9 +18,12 @@ Runs on every push to `main`, every pull request against it, and by hand.
 
 ## [Release](./release.yml)
 
-Runs on a `v*` tag, which `bun run release` pushes, or by hand. Builds and signs
-the macOS desktop app and the iOS app, uploads them to TestFlight and the
-Pantry registry, and publishes the GitHub Release once both builds succeed.
+Runs on a `v*` tag, which `bun run release` pushes, or by hand. It first
+requires the commit to be on `main` with a passing CI run, waiting for one that
+is still going. Then it builds and signs the macOS desktop app and the iOS app,
+uploads them to TestFlight and the Pantry registry, and publishes the GitHub
+Release once both builds succeed. A missing signing, notarization or store
+secret stops the run instead of shipping an unsigned or partial release.
 
 ## [Buddy Bot](./buddy-bot.yml)
 
