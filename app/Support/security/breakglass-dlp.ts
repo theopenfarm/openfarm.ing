@@ -64,8 +64,8 @@ export function requestHoldingBreakGlass(input: {
   requireDualApproval?: boolean
   nowMs?: number
 }): { ok: true, grant: HoldingBreakGlassGrant } | { ok: false, error: string } {
-  if (!input.reason || input.reason.trim().length < 6)
-    return { ok: false, error: 'Break-glass elevation requires a descriptive reason (min 6 chars).' }
+  if (!input.reason || input.reason.trim().length < 20)
+    return { ok: false, error: 'Break-glass elevation requires a reason that says what is wrong (at least 20 characters).' }
 
   const normalizedScope = typeof input.scope === 'string' ? input.scope.trim() : ''
   if (!normalizedScope || normalizedScope === '*' || !HIGH_IMPACT_ACTIONS.has(normalizedScope)) {

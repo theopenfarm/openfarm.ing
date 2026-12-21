@@ -23,6 +23,7 @@ import {
   evaluateAgriculturalLaborSafety,
   evaluateLoneWorkerCheckIns,
   listLoneWorkerSessions,
+  SOLO_TASK_TYPES,
   startLoneWorkerSession,
 } from '../../Support/security/lone-worker-safety'
 import { evaluatePlatformSlo, getHoldingQuotaSnapshot } from '../../Support/security/slo-quota'
@@ -196,14 +197,25 @@ export const LoneWorkerAction = new Action({
       return Response.json({ ok: true, data: res.session }, { headers: scoped.headers })
     }
 
+    // The worker names the task and the place, and ticks the checklist themself: nothing is assumed.
+    const taskType = String(body.taskType ?? '')
+    const locationLabel = String(body.locationLabel ?? '').trim()
+    if (!(SOLO_TASK_TYPES as readonly string[]).includes(taskType) || !locationLabel) {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'lone_worker_task_required',
+        title: 'Name the task and where it happens',
+        detail: `taskType must be one of ${SOLO_TASK_TYPES.join(', ')}, and locationLabel says where the worker will be.`,
+      })
+    }
     const started = startLoneWorkerSession({
       farmId: scoped.farmId,
       workerId: authenticatedActor,
-      taskType: (body.taskType ?? 'forestry_chainsaw') as SoloTaskType,
-      locationLabel: String(body.locationLabel ?? 'North Timber Lot'),
-      checkInIntervalMinutes: body.checkInIntervalMinutes !== undefined ? Number(body.checkInIntervalMinutes) : 20,
-      ropsAndPtoChecked: Boolean(body.ropsAndPtoChecked),
-      gasMonitorActive: Boolean(body.gasMonitorActive),
+      taskType: taskType as SoloTaskType,
+      locationLabel,
+      checkInIntervalMinutes: body.checkInIntervalMinutes !== undefined ? Number(body.checkInIntervalMinutes) : undefined,
+      ropsAndPtoChecked: body.ropsAndPtoChecked === true,
+      gasMonitorActive: body.gasMonitorActive === true,
     })
     if (!started.ok) {
       return openFarmProblemResponse({

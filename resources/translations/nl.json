@@ -2552,9 +2552,7 @@
     "downloadSdk": "TypeScript-SDK downloaden",
     "opMintCanary": "Canary-struikeldraad aanmaken",
     "opMintCanaryDone": "Canary-struikeldraad aangemaakt voor dit bedrijf.",
-    "opLoneWorker": "Timer voor alleenwerken starten",
-    "opLoneWorkerDone": "SVLFG-dodemanstimer voor alleenwerken gestart (melding elke 30 min).",
-    "opBreakGlass": "JIT-break-glass aanvragen",
+    "opLoneWorkerDone": "Alleenwerktimer gestart. Check in voordat elk interval afloopt, anders wordt het bedrijf gewaarschuwd.",
     "opBreakGlassDone": "JIT-break-glass-aanvraag wacht op goedkeuring door een tweede persoon.",
     "opSth": "Signed Tree Head vastleggen",
     "opSthDone": "Ed25519-checkpoint van de Signed Tree Head uitgegeven en opgeslagen.",
@@ -2595,7 +2593,24 @@
     "actResolve": "Afgehandeld",
     "dismissReasonLabel": "Waarom dit incident wordt afgewezen",
     "dismissReasonPick": "Reden om af te wijzen",
-    "errIncidentClosed": "Dit incident is al gesloten, of deze reactie past niet bij de status. De lijst is nu bijgewerkt."
+    "errIncidentClosed": "Dit incident is al gesloten, of deze reactie past niet bij de status. De lijst is nu bijgewerkt.",
+    "loneTitle": "Alleenwerktimer starten",
+    "loneTask": "Werkzaamheid",
+    "loneTaskPick": "Kies de werkzaamheid",
+    "loneLocation": "Waar",
+    "loneInterval": "Inchecken elke (minuten)",
+    "loneRopsPto": "Ik heb de rolbeugel en de aftakasbescherming van de trekker gecontroleerd.",
+    "loneGasMonitor": "Ik draag een gasmeter (verplicht bij werk aan mestput en silo).",
+    "loneStart": "Timer starten",
+    "bgTitle": "Noodtoegang aanvragen",
+    "bgScope": "Waarvoor",
+    "bgScopePick": "Kies wat wordt vrijgegeven",
+    "bgReason": "Waarom (minstens 20 tekens)",
+    "bgDuration": "Voor",
+    "bgFor15": "15 minuten",
+    "bgFor30": "30 minuten",
+    "bgSecondPerson": "Een tweede persoon van het bedrijf moet goedkeuren voordat het ingaat.",
+    "bgSubmit": "Toegang aanvragen"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",
@@ -3363,6 +3378,20 @@
       "known_person": "Iemand die we kennen",
       "sensor_fault": "Sensorstoring",
       "other": "Anders"
+    },
+    "soloTask": {
+      "forestry_chainsaw": "Kettingzaagwerk in het bos",
+      "slurry_pit_work": "Werk aan de mestput",
+      "silo_maintenance": "Silo-onderhoud",
+      "night_harvest": "Nachtoogst",
+      "remote_pasture_fencing": "Afrasteren op een afgelegen weide"
+    },
+    "breakGlassScope": {
+      "emergency_halt_override": "Noodstop overbruggen",
+      "legal_hold_release": "Juridische bewaring opheffen",
+      "api_key_bulk_revoke": "Alle API-sleutels intrekken",
+      "firmware_key_rotate": "Firmware-ondertekeningssleutel vervangen",
+      "siem_unredacted_export": "Beveiligingslog onbewerkt exporteren"
     }
   },
   "diagrams": {

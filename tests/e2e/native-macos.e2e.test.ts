@@ -223,6 +223,7 @@ describe.skipIf(process.platform !== 'darwin')('Open Farming Native macOS E2E (C
     let haltCount = 0
     let loneWorkerActive = false
     let loneWorkerCheckIns = 0
+    let loneWorkerStart: Record<string, unknown> = {}
     let herdingAborts = 0
 
     await stacks.withServer({
@@ -330,8 +331,9 @@ describe.skipIf(process.platform !== 'darwin')('Open Farming Native macOS E2E (C
         }
 
         if (url.pathname === '/api/security/lone-worker' && req.method === 'POST') {
-          const body = await req.json().catch(() => ({})) as { operation?: string }
+          const body = await req.json().catch(() => ({})) as { operation?: string, taskType?: string, locationLabel?: string, ropsAndPtoChecked?: boolean }
           if (body.operation === 'start') {
+            loneWorkerStart = body
             loneWorkerActive = true
             return Response.json({ ok: true, data: { id: 'lw-e2e-42', active: true } })
           }
@@ -561,9 +563,22 @@ describe.skipIf(process.platform !== 'darwin')('Open Farming Native macOS E2E (C
           await app.waitForText('East Barn Gate Opened')
           await app.press('sec-mode-night')
           await app.waitForText('Security mode updated to night_armed.')
+          // The first press opens the checklist; nothing starts until the worker fills it in.
+          await app.press('btn-lone-worker-primary')
+          await app.waitForText('Before you start')
+          await app.press('btn-lone-worker-primary')
+          await app.waitForText('Choose the task first.')
+          expect(loneWorkerActive).toBe(false)
+          await app.press('lone-task-remote_pasture_fencing')
+          await app.fill('lone-location', 'Hill paddock')
+          await app.press('btn-lone-worker-primary')
+          await app.waitForText('Check the rollover protection and PTO guard, then tick it.')
+          expect(loneWorkerActive).toBe(false)
+          await app.press('lone-rops-pto')
           await app.press('btn-lone-worker-primary')
           await app.waitForText('Lone-worker dead-man switch active')
           expect(loneWorkerActive).toBe(true)
+          expect(loneWorkerStart).toMatchObject({ taskType: 'remote_pasture_fencing', locationLabel: 'Hill paddock', ropsAndPtoChecked: true })
           await app.press('btn-lone-worker-primary')
           await app.waitForText('Lone-worker check-in recorded.')
           expect(loneWorkerCheckIns).toBe(1)

@@ -926,6 +926,38 @@ export async function triggerFleetEmergencyHalt(profile: FarmProfile, reason: st
   return result.ok
 }
 
+/** The solo tasks a lone-worker shift can be started for, as the server knows them. */
+export const NATIVE_SOLO_TASKS = [
+  { value: 'remote_pasture_fencing', label: 'Fencing' },
+  { value: 'forestry_chainsaw', label: 'Chainsaw' },
+  { value: 'night_harvest', label: 'Night harvest' },
+  { value: 'slurry_pit_work', label: 'Slurry pit' },
+  { value: 'silo_maintenance', label: 'Silo' },
+] as const
+
+export interface NativeLoneWorkerSetup {
+  taskType: string
+  locationLabel: string
+  ropsAndPtoChecked: boolean
+  gasMonitorActive: boolean
+}
+
+/**
+ * What still stops a lone-worker shift from starting, or null when the worker
+ * has named the task and place and ticked the checklist themself.
+ */
+export function nativeLoneWorkerSetupGap(setup: NativeLoneWorkerSetup): string | null {
+  if (!NATIVE_SOLO_TASKS.some(task => task.value === setup.taskType))
+    return 'Choose the task first.'
+  if (!setup.locationLabel.trim())
+    return 'Say where you will be working.'
+  if (!setup.ropsAndPtoChecked)
+    return 'Check the rollover protection and PTO guard, then tick it.'
+  if ((setup.taskType === 'slurry_pit_work' || setup.taskType === 'silo_maintenance') && !setup.gasMonitorActive)
+    return 'Slurry pit and silo work need a gas monitor.'
+  return null
+}
+
 export async function submitNativeLoneWorkerOp(
   profile: FarmProfile,
   payload: Record<string, unknown>,

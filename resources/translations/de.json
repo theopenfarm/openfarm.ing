@@ -2552,9 +2552,7 @@
     "downloadSdk": "TypeScript-SDK herunterladen",
     "opMintCanary": "Canary-Stolperdraht erzeugen",
     "opMintCanaryDone": "Canary-Stolperdraht für diesen Betrieb erzeugt.",
-    "opLoneWorker": "Alleinarbeits-Timer starten",
-    "opLoneWorkerDone": "SVLFG-Totmann-Timer für Alleinarbeit gestartet (Rückmeldung alle 30 min).",
-    "opBreakGlass": "JIT-Break-Glass anfordern",
+    "opLoneWorkerDone": "Alleinarbeits-Timer gestartet. Melden Sie sich vor Ablauf jedes Intervalls, sonst wird der Betrieb alarmiert.",
     "opBreakGlassDone": "JIT-Break-Glass-Anfrage wartet auf Freigabe durch eine zweite Person.",
     "opSth": "Signed Tree Head sichern",
     "opSthDone": "Ed25519-Checkpoint des Signed Tree Head ausgestellt und gespeichert.",
@@ -2595,7 +2593,24 @@
     "actResolve": "Erledigt",
     "dismissReasonLabel": "Warum dieser Vorfall verworfen wird",
     "dismissReasonPick": "Grund zum Verwerfen",
-    "errIncidentClosed": "Dieser Vorfall ist bereits abgeschlossen, oder diese Reaktion passt nicht zu seinem Stand. Die Liste ist jetzt aktuell."
+    "errIncidentClosed": "Dieser Vorfall ist bereits abgeschlossen, oder diese Reaktion passt nicht zu seinem Stand. Die Liste ist jetzt aktuell.",
+    "loneTitle": "Alleinarbeits-Timer starten",
+    "loneTask": "Tätigkeit",
+    "loneTaskPick": "Tätigkeit wählen",
+    "loneLocation": "Wo",
+    "loneInterval": "Melden alle (Minuten)",
+    "loneRopsPto": "Ich habe Überrollschutz und Gelenkwellenschutz des Schleppers geprüft.",
+    "loneGasMonitor": "Ich trage ein Gaswarngerät (Pflicht bei Arbeiten an Güllegrube und Silo).",
+    "loneStart": "Timer starten",
+    "bgTitle": "Notfallzugriff anfordern",
+    "bgScope": "Wofür",
+    "bgScopePick": "Wählen, was freigegeben wird",
+    "bgReason": "Warum (mindestens 20 Zeichen)",
+    "bgDuration": "Für",
+    "bgFor15": "15 Minuten",
+    "bgFor30": "30 Minuten",
+    "bgSecondPerson": "Eine zweite Person des Betriebs muss zustimmen, bevor er wirksam wird.",
+    "bgSubmit": "Zugriff anfordern"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
@@ -3363,6 +3378,20 @@
       "known_person": "Bekannte Person",
       "sensor_fault": "Sensorfehler",
       "other": "Anderes"
+    },
+    "soloTask": {
+      "forestry_chainsaw": "Motorsägenarbeit im Wald",
+      "slurry_pit_work": "Arbeit an der Güllegrube",
+      "silo_maintenance": "Siloarbeiten",
+      "night_harvest": "Nachternte",
+      "remote_pasture_fencing": "Zaunbau auf entfernter Weide"
+    },
+    "breakGlassScope": {
+      "emergency_halt_override": "Not-Halt übersteuern",
+      "legal_hold_release": "Beweissicherung aufheben",
+      "api_key_bulk_revoke": "Alle API-Schlüssel widerrufen",
+      "firmware_key_rotate": "Firmware-Signaturschlüssel wechseln",
+      "siem_unredacted_export": "Sicherheitsprotokoll ungeschwärzt exportieren"
     }
   },
   "diagrams": {

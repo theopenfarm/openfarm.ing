@@ -42,6 +42,8 @@ import {
   setFarmSecurityMode,
   signInToOpenFarming,
   sortDetections,
+  NATIVE_SOLO_TASKS,
+  nativeLoneWorkerSetupGap,
   submitNativeLoneWorkerOp,
   syncLocalFarmProjects,
   triggerFleetEmergencyHaltDetailed,
@@ -153,6 +155,12 @@ const fleetFilter = state<'all' | 'airworthy' | 'grounded'>('all')
 const pendingOfflineCount = state(pendingOfflineMutationCount(activeProfile()))
 const loneWorkerSessionId = state(loadLoneWorkerSessionId(activeProfile()))
 const loneWorkerBusy = state(false)
+// The shift starts only once the worker has filled this in themself.
+const loneSetupOpen = state(false)
+const loneTask = state('')
+const loneLocation = state('')
+const loneRopsChecked = state(false)
+const loneGasMonitor = state(false)
 
 const briefingData = state<NativeMorningBriefing | null>(null)
 const briefingLoading = state(false)
@@ -272,17 +280,27 @@ async function startOrCheckInDesktopLoneWorker(): Promise<void> {
       securityActionMsg.set(res.ok ? 'Lone-worker check-in recorded.' : (res.error || 'Check-in failed.'))
       return
     }
-    const res = await submitNativeLoneWorkerOp(cur, {
-      operation: 'start',
-      taskType: 'remote_pasture_fencing',
-      locationLabel: 'Holding Yard Shift',
-      checkInIntervalMinutes: 30,
-      ropsAndPtoChecked: true,
-    })
+    if (!loneSetupOpen()) {
+      loneSetupOpen.set(true)
+      securityActionMsg.set('')
+      return
+    }
+    const setup = { taskType: loneTask(), locationLabel: loneLocation(), ropsAndPtoChecked: loneRopsChecked(), gasMonitorActive: loneGasMonitor() }
+    const gap = nativeLoneWorkerSetupGap(setup)
+    if (gap) {
+      securityActionMsg.set(gap)
+      return
+    }
+    const res = await submitNativeLoneWorkerOp(cur, { operation: 'start', checkInIntervalMinutes: 30, ...setup })
     if (res.ok && res.data?.id) {
       const nextId = String(res.data.id)
       loneWorkerSessionId.set(nextId)
       saveLoneWorkerSessionId(cur, nextId)
+      loneSetupOpen.set(false)
+      loneTask.set('')
+      loneLocation.set('')
+      loneRopsChecked.set(false)
+      loneGasMonitor.set(false)
       securityActionMsg.set('Lone-worker dead-man switch active (30 min check-in interval).')
     }
     else {
@@ -2148,12 +2166,28 @@ onMount(() => {
             </View>
             <View class="flex-row gap-[8px] items-center">
               <Pressable testID="btn-lone-worker-primary" class="items-center justify-center px-[14px] h-[30px] rounded-[8px]" style="background-color: #4a6b3f" @click="void startOrCheckInDesktopLoneWorker()">
-                <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="loneWorkerSessionId() ? 'Record Check-In' : 'Start Lone-Worker Shift'" />
+                <Text class="font-semibold text-[11px]" style="color: #ffffff" :text="loneWorkerSessionId() ? 'Record Check-In' : (loneSetupOpen() ? 'Start Shift' : 'Start Lone-Worker Shift')" />
               </Pressable>
               <Pressable testID="btn-lone-worker-end" :if="loneWorkerSessionId()" class="items-center justify-center px-[12px] h-[30px] border rounded-[8px]" style="border-color: separator; background-color: windowBackground" @click="void endDesktopLoneWorkerShift()">
                 <Text class="font-semibold text-[11px]" style="color: #dc2626" :text="'End Shift'" />
               </Pressable>
             </View>
+          </View>
+
+          <View :if="loneSetupOpen() && !loneWorkerSessionId()" class="flex-col gap-[8px] p-[14px] border rounded-[12px]" style="border-color: separator; background-color: controlBackground">
+            <Text class="font-semibold text-[12px]" style="color: label" :text="'Before you start'" />
+            <View class="flex-row flex-wrap gap-[6px]">
+              <Pressable :for="task in NATIVE_SOLO_TASKS" :key="'lone-task-' + task.value" :testID="'lone-task-' + task.value" class="items-center justify-center px-[10px] h-[26px] border rounded-[8px]" :style="loneTask() === task.value ? 'background-color: #4a6b3f; border-color: #4a6b3f' : 'border-color: separator; background-color: windowBackground'" @click="loneTask.set(task.value)">
+                <Text class="text-[11px]" :style="loneTask() === task.value ? 'color: #ffffff' : 'color: label'" :text="task.label" />
+              </Pressable>
+            </View>
+            <TextInput testID="lone-location" class="px-[10px] h-[30px] text-[12px] rounded-[8px]" style="background-color: windowBackground" placeholder="Where you will be (e.g. Hill paddock)" :value="loneLocation()" @input="loneLocation.set(readEventText($event))" />
+            <Pressable testID="lone-rops-pto" class="flex-row gap-[6px] items-center" @click="loneRopsChecked.set(!loneRopsChecked())">
+              <Text class="text-[12px]" style="color: label" :text="(loneRopsChecked() ? '[x] ' : '[ ] ') + 'I have checked the rollover protection and PTO guard.'" />
+            </Pressable>
+            <Pressable testID="lone-gas-monitor" class="flex-row gap-[6px] items-center" @click="loneGasMonitor.set(!loneGasMonitor())">
+              <Text class="text-[12px]" style="color: label" :text="(loneGasMonitor() ? '[x] ' : '[ ] ') + 'I am wearing a gas monitor (slurry pit and silo work).'" />
+            </Pressable>
           </View>
 
           <!-- Live Perimeter Incidents -->

@@ -6,7 +6,8 @@ import { recordHoldingAudit } from './holding-audit'
  * Agricultural Lone-Worker Dead-Man Switch & Labor Safety Guard (SVLFG / ArbZG).
  */
 
-export type SoloTaskType = 'forestry_chainsaw' | 'slurry_pit_work' | 'night_harvest' | 'remote_pasture_fencing' | 'silo_maintenance'
+export const SOLO_TASK_TYPES = ['forestry_chainsaw', 'slurry_pit_work', 'night_harvest', 'remote_pasture_fencing', 'silo_maintenance'] as const
+export type SoloTaskType = typeof SOLO_TASK_TYPES[number]
 
 export interface LoneWorkerSession {
   id: string

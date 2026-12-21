@@ -6,6 +6,9 @@ import {
   fetchFarmSecurity,
   loadCachedIslandSnapshot,
   loadLoneWorkerSessionId,
+  NATIVE_SOLO_TASKS,
+  nativeLoneWorkerSetupGap,
+  readEventText,
   saveLoneWorkerSessionId,
   setFarmSecurityMode,
   submitNativeLoneWorkerOp,
@@ -20,6 +23,12 @@ const security = state<FarmSecurityOverview | null>(null)
 const offlineSnapshot = state<Record<string, unknown> | null>(null)
 const confirmHaltArmed = state(false)
 const loneWorkerSessionId = state(loadLoneWorkerSessionId(activeProfile()))
+// The shift starts only once the worker has filled this in themself.
+const loneSetupOpen = state(false)
+const loneTask = state('')
+const loneLocation = state('')
+const loneRopsChecked = state(false)
+const loneGasMonitor = state(false)
 let haltDisarmTimer: ReturnType<typeof setTimeout> | null = null
 
 const activeMode = derived(() => security()?.mode || 'working_day')
@@ -128,17 +137,28 @@ async function startOrCheckInLoneWorker() {
       triggerHaptic(res.ok ? 'success' : 'error')
       return
     }
-    const res = await submitNativeLoneWorkerOp(profile, {
-      operation: 'start',
-      taskType: 'remote_pasture_fencing',
-      locationLabel: 'Mobile Field Shift',
-      checkInIntervalMinutes: 30,
-      ropsAndPtoChecked: true,
-    })
+    if (!loneSetupOpen()) {
+      loneSetupOpen.set(true)
+      statusBanner.set('')
+      return
+    }
+    const setup = { taskType: loneTask(), locationLabel: loneLocation(), ropsAndPtoChecked: loneRopsChecked(), gasMonitorActive: loneGasMonitor() }
+    const gap = nativeLoneWorkerSetupGap(setup)
+    if (gap) {
+      statusBanner.set(gap)
+      triggerHaptic('error')
+      return
+    }
+    const res = await submitNativeLoneWorkerOp(profile, { operation: 'start', checkInIntervalMinutes: 30, ...setup })
     if (res.ok && res.data?.id) {
       const nextId = String(res.data.id)
       loneWorkerSessionId.set(nextId)
       saveLoneWorkerSessionId(profile, nextId)
+      loneSetupOpen.set(false)
+      loneTask.set('')
+      loneLocation.set('')
+      loneRopsChecked.set(false)
+      loneGasMonitor.set(false)
       statusBanner.set('Lone-worker dead-man switch active (check-in every 30 min).')
       triggerHaptic('success')
     }
@@ -254,7 +274,7 @@ onMount(() => {
       </view>
       <view class="flex-row gap-2.5">
         <a class="flex-1 items-center p-3 bg-[#4a6b3f] rounded-xl" @click="startOrCheckInLoneWorker">
-          <text class="font-semibold text-white text-xs" :text="loneWorkerSessionId() ? 'Lone-worker check-in' : 'Start lone-worker timer'"></text>
+          <text class="font-semibold text-white text-xs" :text="loneWorkerSessionId() ? 'Lone-worker check-in' : (loneSetupOpen() ? 'Start shift' : 'Start lone-worker timer')"></text>
         </a>
         @if(loneWorkerSessionId())
           <a class="items-center justify-center px-3.5 py-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" @click="endLoneWorkerShift">
@@ -262,6 +282,23 @@ onMount(() => {
           </a>
         @endif
       </view>
+      @if(loneSetupOpen() && !loneWorkerSessionId())
+        <view class="gap-2 p-3 bg-white dark:bg-[#161b14] rounded-xl">
+          <text class="font-semibold text-[#111510] text-xs dark:text-white">Before you start</text>
+          <view class="flex-row flex-wrap gap-1.5">
+            <a :for="task in NATIVE_SOLO_TASKS" :key="'lone-task-' + task.value" class="px-2.5 py-1.5 border rounded-lg" :class="loneTask() === task.value ? 'bg-[#4a6b3f] border-[#4a6b3f]' : 'border-black/10 dark:border-white/10'" @click="loneTask.set(task.value)">
+              <text class="text-xs" :class="loneTask() === task.value ? 'text-white' : 'text-[#111510] dark:text-white'" :text="task.label"></text>
+            </a>
+          </view>
+          <text-input class="px-3 py-2.5 text-neutral-900 text-sm dark:text-neutral-100 bg-[#f3f5ef] dark:bg-[#0c0f0b] rounded-xl" placeholder="Where you will be (e.g. Hill paddock)" :value="loneLocation()" @input="loneLocation.set(readEventText($event))"></text-input>
+          <a class="py-1" @click="loneRopsChecked.set(!loneRopsChecked())">
+            <text class="text-[#111510] text-xs dark:text-white" :text="(loneRopsChecked() ? '[x] ' : '[ ] ') + 'I have checked the rollover protection and PTO guard.'"></text>
+          </a>
+          <a class="py-1" @click="loneGasMonitor.set(!loneGasMonitor())">
+            <text class="text-[#111510] text-xs dark:text-white" :text="(loneGasMonitor() ? '[x] ' : '[ ] ') + 'I am wearing a gas monitor (slurry pit and silo work).'"></text>
+          </a>
+        </view>
+      @endif
       <view class="flex-row gap-2.5">
         <a class="flex-1 items-center p-3 bg-white dark:bg-[#161b14] border border-black/10 rounded-xl dark:border-white/10" href="/fleet">
           <text class="font-semibold text-[#111510] text-xs dark:text-white">Fleet Airworthiness</text>
