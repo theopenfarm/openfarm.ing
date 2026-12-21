@@ -31,6 +31,8 @@ export interface HofladenProductLabelInput {
   lotCode: string
   packedAtIso: string
   shelfLifeDays: number
+  /** The shop's time zone, which decides the packing day; Germany when not given. */
+  timeZone?: string
   storageTempNote?: string
   ingredients: string[]
   allergens: EuAllergen[]
@@ -72,7 +74,11 @@ export function buildHofladenLmivLabel(input: HofladenProductLabelInput): Hoflad
   const safeShelfDays = typeof input.shelfLifeDays === 'number' && Number.isFinite(input.shelfLifeDays)
     ? Math.max(1, Math.min(3650, Math.floor(input.shelfLifeDays)))
     : 7
-  const mhdIso = new Date(packedMs + safeShelfDays * 86_400_000).toISOString().slice(0, 10)
+  // The best-before date counts from the day the shop packed it, in its own time zone: a pack
+  // at 00:30 in Germany is that day's, not the UTC day before.
+  const [packedYear, packedMonth, packedDay] = new Intl.DateTimeFormat('en-CA', { timeZone: input.timeZone ?? 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' })
+    .format(new Date(packedMs)).split('-').map(Number) as [number, number, number]
+  const mhdIso = new Date(Date.UTC(packedYear, packedMonth - 1, packedDay + safeShelfDays)).toISOString().slice(0, 10)
   const rawAllergens = Array.isArray(input.allergens) ? input.allergens : []
   const allergenSet = new Set(rawAllergens.filter((a): a is EuAllergen => typeof a === 'string' && (EU_14_ALLERGENS as readonly string[]).includes(a)))
   const safeIngredients = Array.isArray(input.ingredients)
@@ -80,7 +86,8 @@ export function buildHofladenLmivLabel(input: HofladenProductLabelInput): Hoflad
     : []
 
   const aliases: Partial<Record<EuAllergen, RegExp>> = {
-    milk: /\b(milk|butter|whey|cheese|cream|yogh?urt|casein)\b/i,
+    // Plant butters, creams and drinks (peanut butter, cocoa butter, coconut milk) are not dairy.
+    milk: /\b(whey|cheese|yogh?urt|casein|(?<!(?:peanut|nut|shea|cocoa|cacao|apple|almond|cashew|hazelnut|coconut|soy|soya|oat|rice)\s)(?:buttermilk|milk|butter|cream))\b/i,
     gluten: /\b(gluten|spelt|barley|wheat|rye|oats?)\b/i,
     eggs: /\beggs?\b/i,
     peanuts: /\bpeanuts?\b/i,
@@ -89,7 +96,8 @@ export function buildHofladenLmivLabel(input: HofladenProductLabelInput): Hoflad
   }
   const found = new Set<EuAllergen>()
   const ingredientsFormatted = safeIngredients.map((ingredient) => {
-    const hits = EU_14_ALLERGENS.filter(a => aliases[a]?.test(ingredient) || ingredient.toLowerCase().includes(a))
+    // An allergen with its own word list is matched by that list alone, so its exceptions hold.
+    const hits = EU_14_ALLERGENS.filter(a => aliases[a] ? aliases[a]!.test(ingredient) : ingredient.toLowerCase().includes(a))
     hits.forEach(a => found.add(a))
     return hits.length ? ingredient.toUpperCase() : ingredient
   }).join(', ')

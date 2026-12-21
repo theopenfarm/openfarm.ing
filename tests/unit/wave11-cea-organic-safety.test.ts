@@ -112,6 +112,14 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
     expect(label.ingredientsFormatted).toContain('RAW COW MILK')
     expect(label.lmivCompliant).toBe(true)
 
+    // Peanut butter and coconut milk are not dairy; buttermilk and cream are.
+    const spread = (ingredients: string[]) => buildHofladenLmivLabel({ productName: 'Aufstrich', producerName: 'Hofgut', lotCode: 'AS-1', packedAtIso: '2026-06-01T08:00:00Z', shelfLifeDays: 30, ingredients, allergens: [], allergenReviewConfirmed: true, netWeightGrams: 200 })
+    expect(spread(['Peanut butter', 'Coconut milk']).ingredientsFormatted).toBe('PEANUT BUTTER, Coconut milk')
+    expect(spread(['Buttermilk', 'Cream']).ingredientsFormatted).toBe('BUTTERMILK, CREAM')
+    // Packed at 00:30 in Germany on 11 June: best before counts from 11 June, not the UTC 10 June.
+    expect(spread(['Honey']).bestBeforeMhdIso).toBe('2026-07-01')
+    expect(buildHofladenLmivLabel({ productName: 'Quark', producerName: 'Hofgut', lotCode: 'Q-1', packedAtIso: '2026-06-10T22:30:00Z', shelfLifeDays: 7, ingredients: ['Milk'], allergens: ['milk'], allergenReviewConfirmed: true, netWeightGrams: 250 }).bestBeforeMhdIso).toBe('2026-06-18')
+
     const recall = buildLotRecallManifest({
       lotCode: 'CH-2026-04',
       reason: 'Precautionary Listeria check',
