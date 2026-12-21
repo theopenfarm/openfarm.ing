@@ -147,12 +147,27 @@ export interface SecurityOverview {
   }
 }
 
+/**
+ * How long a pass is kept once it has ended (expired or revoked): as long as
+ * the longest incident window a zone can set (`retention_hours` at most 720),
+ * so a pass that explains a logged arrival is there while the log is.
+ */
+export const ENDED_PRESENCE_RETENTION_MS = 720 * 3_600_000
+
+/** Passes not revoked and not yet expired: the ones in force now or later. */
+function presencesInForce(farmId: number, nowIso: string) {
+  return db.selectFrom('authorized_presences').selectAll()
+    .where('farm_id', '=', farmId)
+    .where('revoked_at', 'is', null)
+    .where((q: any) => q.where('valid_until', 'is', null).orWhere('valid_until', '>', nowIso))
+}
+
 export async function securityOverviewFor(farmId: number, now = new Date()): Promise<SecurityOverview> {
   const [zoneRow, sensorRows, incidentRows, presenceRows, permitRow] = await Promise.all([
     safely(() => PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>, null),
     safely(() => SecuritySensor.where('farm_id', farmId).orderBy('id', 'asc').get() as unknown as Promise<any[]>, []),
     safely(() => SecurityIncident.where('farm_id', farmId).orderByDesc('id').limit(MAX_INCIDENTS).get() as unknown as Promise<any[]>, []),
-    safely(() => AuthorizedPresence.where('farm_id', farmId).orderByDesc('id').get() as unknown as Promise<any[]>, []),
+    safely(() => presencesInForce(farmId, now.toISOString()).orderBy('id', 'desc').execute() as Promise<any[]>, []),
     safely(() => SecurityPermit.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>, null),
   ])
 
@@ -334,9 +349,15 @@ export async function ingestSecurityTriggers(
   if (!Array.isArray(input.signals) || input.signals.length === 0)
     return { ok: false as const, status: 422, error: 'At least one sensor trigger signal is required.' }
 
+  // Only a signal that carries an identifier can match a pass, and only a pass
+  // in force can match: read just those, not every pass the holding ever had.
+  const nowIso = now.toISOString()
+  const carriesIdentifier = input.signals.some(signal => Boolean(signal?.matchedIdentifier?.trim()))
   const [zoneRow, presenceRows, permitRow] = await Promise.all([
     PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>,
-    AuthorizedPresence.where('farm_id', farmId).get() as unknown as Promise<any[]>,
+    carriesIdentifier
+      ? presencesInForce(farmId, nowIso).where((q: any) => q.where('valid_from', 'is', null).orWhere('valid_from', '<=', nowIso)).execute() as Promise<any[]>
+      : Promise.resolve([] as any[]),
     SecurityPermit.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as unknown as Promise<any>,
   ])
 
@@ -778,6 +799,22 @@ export async function revokeDeliveryPass(farmIds: number[], passId: number, now 
   } as any)
 
   return { ok: true as const, id: Number(row.id) }
+}
+
+/**
+ * Delete passes that ended (expired or revoked) longer ago than
+ * `ENDED_PRESENCE_RETENTION_MS`. A pass names a person, a vehicle plate or a
+ * fob, so it is not kept once nothing can need it.
+ */
+export async function purgeEndedPresences(now = new Date()): Promise<number> {
+  const cutoff = new Date(now.getTime() - ENDED_PRESENCE_RETENTION_MS).toISOString()
+  const revoked = await db.deleteFrom('authorized_presences')
+    .where('revoked_at', 'is not', null).where('revoked_at', '<=', cutoff)
+    .returning(['id']).execute()
+  const expired = await db.deleteFrom('authorized_presences')
+    .where('valid_until', 'is not', null).where('valid_until', '<=', cutoff)
+    .returning(['id']).execute()
+  return revoked.length + expired.length
 }
 
 export async function updateSecurityPermit(

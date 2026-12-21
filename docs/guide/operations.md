@@ -81,7 +81,7 @@ Every critical background job records a live heartbeat visible on `GET /api/heal
 | `SendWeeklyHoldingDigest` | Mondays `06:30` | Composes Monday executive operations, savings, security, and expiry digests |
 | `RunWave9ComplianceWatchdog` | Daily `06:45` | Audits active PHI/REI & TAMG locks, edge key rotation age, water quotas, and CSP spikes |
 | `CheckSecurityExpiries` | Daily `07:00` | Flags SORA permit expiries and low sensor/UPS batteries |
-| `PurgeExpiredSecurityClips` | Hourly | Purges GDPR-expired incident payloads while preserving Legal Hold rows |
+| `PurgeExpiredSecurityClips` | Hourly | Purges GDPR-expired incident payloads while preserving Legal Hold rows, and deletes gate passes 30 days after they expired or were revoked (the longest incident window a zone can set) |
 | `MonitorSecurityHeartbeats` | Every 5 minutes | Flags offline perimeter sensors and raises multi-sensor jamming alerts |
 | `MonitorLoneWorkerCheckIns` | Every 5 minutes | Escalates overdue SVLFG lone-worker dead-man switch check-ins to SSE streams and webhooks |
 

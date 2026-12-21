@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite'
 import { database } from '@stacksjs/config'
 import { listen } from '@stacksjs/events'
 import { expireStaleMoves, startMove } from '../../app/Support/herding/moves'
-import { emergencyHaltHolding, ingestSecurityTriggers, purgeExpiredIncidents, setIncidentLegalHold, setSecurityMode } from '../../app/Support/security/incidents'
+import { createDeliveryPass, emergencyHaltHolding, ENDED_PRESENCE_RETENTION_MS, ingestSecurityTriggers, purgeEndedPresences, purgeExpiredIncidents, revokeDeliveryPass, securityOverviewFor, setIncidentLegalHold, setSecurityMode } from '../../app/Support/security/incidents'
 import { SECURITY_GENESIS_HASH } from '../../app/Support/security/privacy'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -108,6 +108,25 @@ listen('perimeterzone:updated' as never, ((zone: any) => { zoneEvents.push({ mod
 assert.deepEqual(await setSecurityMode(2, 'harvest_rush'), { ok: true, mode: 'harvest_rush' })
 await new Promise(resolve => setTimeout(resolve, 0))
 assert.deepEqual(zoneEvents, [{ mode: 'harvest_rush', previous: 'night_armed', changed: true }], 'the mode change is announced')
+
+// 7. A pass lets its holder in only while it is in force, and a pass that ended is
+// deleted once the longest incident window that could need it has passed.
+const passDay = new Date('2026-07-01T04:00:00Z')
+const tanker = await createDeliveryPass(1, { label: 'Milk tanker', identifier: 'MILK-01', validHours: 4 }, passDay)
+const fob = await createDeliveryPass(1, { label: 'Herd fob', kind: 'staff_fob', identifier: 'FOB-7' }, passDay)
+const nextWeek = await createDeliveryPass(1, { label: 'Next week', identifier: 'NEXT-1', validHours: 4 }, new Date(passDay.getTime() + 7 * 86_400_000))
+assert(tanker.ok && fob.ok && nextWeek.ok)
+const arrival = (identifier: string, at: Date) => ingestSecurityTriggers(1, { signals: [{ sensorName: 'Yard gate', kind: 'gate_contact', zoneLabel: 'Yard', subject: 'vehicle', confidence: 0.9, matchedIdentifier: identifier }] }, at)
+const status = async (result: Awaited<ReturnType<typeof arrival>>) => { assert(result.ok); return String(result.incident.status) }
+assert.equal(await status(await arrival('milk-01', new Date(passDay.getTime() + 3_600_000))), 'suppressed', 'the tanker is let in while its pass runs')
+assert.equal(await status(await arrival('MILK-01', new Date(passDay.getTime() + 5 * 3_600_000))), 'open', 'and not once it expired')
+assert.equal(await status(await arrival('NEXT-1', new Date(passDay.getTime() + 3_600_000))), 'open', 'nor before a pass starts')
+assert.deepEqual((await securityOverviewFor(1, new Date(passDay.getTime() + 5 * 3_600_000))).presences.map(p => p.label).sort(), ['Herd fob', 'Next week'], 'the console lists only passes in force now or later')
+assert((await revokeDeliveryPass([1], Number(fob.presence.id), new Date(passDay.getTime() + 6 * 3_600_000))).ok)
+assert.equal(await status(await arrival('FOB-7', new Date(passDay.getTime() + 7 * 3_600_000))), 'open', 'a revoked pass lets nobody in')
+assert.equal(await purgeEndedPresences(new Date(passDay.getTime() + 4 * 3_600_000 + ENDED_PRESENCE_RETENTION_MS - 60_000)), 0, 'an ended pass is kept for the longest incident window')
+assert.equal(await purgeEndedPresences(new Date(passDay.getTime() + 6 * 3_600_000 + ENDED_PRESENCE_RETENTION_MS + 60_000)), 2, 'then the expired and the revoked pass are deleted')
+assert.deepEqual(rows('SELECT label FROM authorized_presences WHERE farm_id = 1').map(r => r.label), ['Next week'], 'and the pass not yet ended stays')
 
 seed.close()
 console.log(JSON.stringify({ oracle: 'security-transactions', chain: true, legalHold: true, halt: true, expiry: true }))
