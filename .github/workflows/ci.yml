@@ -342,13 +342,15 @@ jobs:
           printf '%s  %s\n' "$WORKER_SHA256" drone "$MANIFEST_SHA256" manifest.json "$DECLARATION_SHA256" planning-declaration.json | sha256sum --check --strict
           chmod 0755 drone
 
+      # ts-cloud reaches the box over SSH with ~/.ssh/id_ed25519, so a deploy
+      # without the key would fail halfway through rather than here.
       - name: Prepare Deploy SSH Key
         env:
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
         run: |
           if [ -z "$DEPLOY_SSH_KEY" ]; then
-            echo "No deploy SSH key configured; continuing without one."
-            exit 0
+            echo "::error::DEPLOY_SSH_KEY secret is required: the deploy reaches the server over SSH with it."
+            exit 1
           fi
           mkdir -p ~/.ssh
           chmod 700 ~/.ssh
@@ -361,6 +363,9 @@ jobs:
         env:
           APP_KEY: ${{ secrets.APP_KEY }}
           DOTENV_PRIVATE_KEY_PRODUCTION: ${{ secrets.DOTENV_PRIVATE_KEY_PRODUCTION }}
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
+          PORKBUN_SECRET_KEY: ${{ secrets.PORKBUN_SECRET_KEY }}
         run: |
           # The same rule the server's boot posture enforces: a shorter key
           # would deploy and then refuse to start.
@@ -370,6 +375,16 @@ jobs:
           fi
           if [ -z "$DOTENV_PRIVATE_KEY_PRODUCTION" ]; then
             echo "DOTENV_PRIVATE_KEY_PRODUCTION secret is required to decrypt .env.production during deployment." >&2
+            exit 1
+          fi
+          if [ -z "$HCLOUD_TOKEN" ]; then
+            echo "HCLOUD_TOKEN secret is required: the deploy finds the shared Hetzner box with it." >&2
+            exit 1
+          fi
+          # Porkbun is optional (wildcard certificates only, skipped without
+          # it), but half a pair skips them just as quietly.
+          if { [ -n "$PORKBUN_API_KEY" ] && [ -z "$PORKBUN_SECRET_KEY" ]; } || { [ -z "$PORKBUN_API_KEY" ] && [ -n "$PORKBUN_SECRET_KEY" ]; }; then
+            echo "Set both PORKBUN_API_KEY and PORKBUN_SECRET_KEY, or neither." >&2
             exit 1
           fi
 
