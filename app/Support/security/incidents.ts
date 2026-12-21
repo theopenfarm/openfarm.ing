@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto'
 import type { WriteOf } from '@stacksjs/database'
 import { db, sqliteWriteOptions } from '@stacksjs/database'
 import { dispatch } from '@stacksjs/events'
+import { isUniqueViolation } from '@stacksjs/orm'
 import { validateOutboundWebhookDns, validateOutboundWebhookUrl } from '../integrations/webhooks'
 import { log } from '@stacksjs/logging'
 import AuthorizedPresence from '../../Models/AuthorizedPresence'
@@ -287,14 +288,19 @@ export async function setSecurityMode(farmId: number, mode: string, ruralWatchOp
       rural_watch_opt_in: Boolean(ruralWatchOptIn),
     } as any)
   }
-  catch {
+  catch (error) {
+    // Only a zone created by a concurrent request (the one current zone per
+    // holding is unique) is settled here, by setting the mode on that zone.
+    // Any other failure is a failure, not a mode that was set.
+    if (!isUniqueViolation(error))
+      throw error
     const raced = await PerimeterZone.where('farm_id', farmId).whereNull('superseded_by_id').orderBy('id', 'asc').first() as any
-    if (raced?.id) {
-      const patch: Record<string, unknown> = { security_mode: mode }
-      if (typeof ruralWatchOptIn === 'boolean')
-        patch.rural_watch_opt_in = ruralWatchOptIn
-      await PerimeterZone.where('id', Number(raced.id)).where('farm_id', farmId).update(patch as any)
-    }
+    if (!raced?.id)
+      throw error
+    const patch: Record<string, unknown> = { security_mode: mode }
+    if (typeof ruralWatchOptIn === 'boolean')
+      patch.rural_watch_opt_in = ruralWatchOptIn
+    await PerimeterZone.where('id', Number(raced.id)).where('farm_id', farmId).update(patch as any)
   }
 
   return { ok: true as const, mode }

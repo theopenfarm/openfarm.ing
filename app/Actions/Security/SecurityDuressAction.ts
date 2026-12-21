@@ -8,6 +8,7 @@ import { ingestSecurityTriggers, setIncidentLegalHold, setSecurityMode } from '.
 import { getHoldingDuressPins, verifyArmingCodeAsync } from '../../Support/security/resilience'
 import { userFromNativeRequest } from '../../Support/session'
 import { opsKvDelete, opsKvGet, opsKvUpdate } from '../../Support/sqlite-kv'
+import type { SecurityMode } from '../../Support/security/modes'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
 const NS_DURESS_ATTEMPTS = 'security_duress_pin_attempts'
@@ -96,9 +97,13 @@ export default new Action({
 
     opsKvDelete(NS_DURESS_ATTEMPTS, attemptKey)
     const startedAt = Date.now()
-    // Both primary and silent-duress disarm update visible security_mode to day_standby so
-    // a coercer watching the console or timing the response cannot detect silent duress activation.
-    await setSecurityMode(farmId, 'day_standby')
+    // Both primary and silent-duress disarm switch the holding to its working-day
+    // mode, so a coercer watching the console or timing the response cannot tell
+    // a silent duress from a real disarm. The mode must actually change: a
+    // disarm that left the holding armed would be no disarm at all.
+    const disarmed = await setSecurityMode(farmId, 'working_day' satisfies SecurityMode)
+    if (!disarmed.ok)
+      throw new Error(`[SecurityDuressAction] could not switch farm ${farmId} to working_day: ${disarmed.error}`)
 
     if (verdict.matched === 'duress') {
       const userId = Number(farmer.id)

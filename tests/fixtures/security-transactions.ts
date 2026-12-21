@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite'
 import { database } from '@stacksjs/config'
 import { listen } from '@stacksjs/events'
 import { expireStaleMoves } from '../../app/Support/herding/moves'
-import { emergencyHaltHolding, ingestSecurityTriggers, purgeExpiredIncidents, setIncidentLegalHold } from '../../app/Support/security/incidents'
+import { emergencyHaltHolding, ingestSecurityTriggers, purgeExpiredIncidents, setIncidentLegalHold, setSecurityMode } from '../../app/Support/security/incidents'
 import { SECURITY_GENESIS_HASH } from '../../app/Support/security/privacy'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -84,6 +84,15 @@ seed.exec(`
 `)
 assert.equal(await expireStaleMoves(1, now), 1)
 assert.deepEqual(rows('SELECT id, status FROM herd_moves WHERE id >= 3 ORDER BY id').map(r => r.status), ['expired', 'authorised', 'authorised'])
+
+// 5. Setting the mode on a holding with no zone yet creates one. A failure to
+// store it is reported, never answered as a mode that was set.
+seed.exec(`CREATE TRIGGER refuse_zone BEFORE INSERT ON perimeter_zones WHEN NEW.farm_id = 2 BEGIN SELECT RAISE(ABORT, 'refused by fixture'); END`)
+await assert.rejects(setSecurityMode(2, 'night_armed'), /refused by fixture/, 'a zone that could not be stored is an error')
+assert.equal(rows('SELECT COUNT(*) AS n FROM perimeter_zones WHERE farm_id = 2')[0]!.n, 0)
+seed.exec(`DROP TRIGGER refuse_zone`)
+assert.deepEqual(await setSecurityMode(2, 'night_armed'), { ok: true, mode: 'night_armed' })
+assert.deepEqual(rows('SELECT security_mode FROM perimeter_zones WHERE farm_id = 2 AND superseded_by_id IS NULL').map(r => r.security_mode), ['night_armed'])
 
 seed.close()
 console.log(JSON.stringify({ oracle: 'security-transactions', chain: true, legalHold: true, halt: true, expiry: true }))
