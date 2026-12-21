@@ -15,6 +15,12 @@ test('calendar cadence distinguishes cancelled, postponed, pending and completed
   expect(due('complete').due).toBe('2026-01-08')
   expect(due('complete', 2).dueNow).toBe(true)
   expect(fieldSchedule('wildlife-rescue', 1, 7, [], now).due).toBe('2026-04-01')
+  // History grouped by status: one row stands for every mission it counts.
+  const grouped = fieldSchedule('scouting', 1, 7, [
+    { status: 'complete', field_id: 1, purpose: 'scouting', flown_at: '2026-01-01T23:59:00Z', total: 5 },
+    { status: 'cancelled', field_id: 1, purpose: 'scouting', updated_at: '2025-12-20T10:00:00Z', total: 2 },
+  ], now)
+  expect(grouped.flights).toBe(5)
 })
 
 test('bulk IDs are unique before applying the limit and missing coordinates stay unknown', () => {

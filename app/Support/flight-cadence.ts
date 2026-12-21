@@ -30,6 +30,8 @@ interface FlightHistory {
   status: string
   flown_at?: string
   updated_at?: string
+  /** How many missions the row stands for, when the history is grouped by status. */
+  total?: number | string
 }
 
 /** UTC calendar days. Weather retries remain due. An operator cancellation
@@ -47,6 +49,8 @@ export function fieldSchedule(slug: string, fieldId: number, cadenceDays: number
     date.setUTCDate(date.getUTCDate() + 1)
   const pending = own.some(f => ['scheduled', 'flying', 'processing'].includes(f.status))
   const due = date.toISOString().slice(0, 10)
-  return { lastFlown, flights: complete.length, due, pending,
+  // A grouped row stands for `total` missions; an ungrouped one for itself.
+  const flights = complete.reduce((n, f) => n + (f.total === undefined ? 1 : Math.max(0, Number(f.total) || 0)), 0)
+  return { lastFlown, flights, due, pending,
     dueNow: !pending && !NON_SCHEDULED_CAPABILITIES.has(slug) && isCapabilityInSeason(slug, today) && due <= today.toISOString().slice(0, 10) }
 }
