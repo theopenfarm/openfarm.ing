@@ -90,7 +90,7 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'webhook'
 </script>
 
 <script client>
-import { confirmFormSubmission, copyToClipboard, reloadPage } from '../../functions/console-helpers'
+import { confirmFormSubmission, copyText, reloadPage } from '../../functions/console-helpers'
 
 const revealedSecret = state('')
 const revealedLabel = state('')
@@ -141,7 +141,7 @@ async function copyRevealedSecret() {
   const val = revealedSecret()
   if (!val)
     return
-  const outcome = await copyToClipboard(val)
+  const outcome = await copyText(val)
   if (outcome === 'copied')
     secretCopied.set(true)
   else

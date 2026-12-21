@@ -14,7 +14,7 @@ export function readSecurityStreamFarmId(): string {
 export type CopyOutcome = 'copied' | 'unavailable' | 'failed'
 
 /** Put text on the clipboard, where the browser allows it (a secure page, with permission). */
-export async function copyToClipboard(text: string): Promise<CopyOutcome> {
+export async function copyText(text: string): Promise<CopyOutcome> {
   const clipboard = typeof navigator === 'undefined' ? undefined : navigator.clipboard
   if (!clipboard || typeof clipboard.writeText !== 'function')
     return 'unavailable'

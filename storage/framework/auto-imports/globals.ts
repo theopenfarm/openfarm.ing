@@ -23,8 +23,15 @@ declare global {
   const classifyApiDomain: typeof autoImports.classifyApiDomain
   const buildCurlSnippet: typeof autoImports.buildCurlSnippet
   const mountApiExplorer: typeof autoImports.mountApiExplorer
+  const copyText: typeof autoImports.copyText
   const readSecurityStreamFarmId: typeof autoImports.readSecurityStreamFarmId
+  const reloadPage: typeof autoImports.reloadPage
+  const readPageFarmId: typeof autoImports.readPageFarmId
   const confirmFormSubmission: typeof autoImports.confirmFormSubmission
+  const describeLiveEvent: typeof autoImports.describeLiveEvent
+  const formatQuantity: typeof autoImports.formatQuantity
+  const formatDurationSeconds: typeof autoImports.formatDurationSeconds
+  const formatInstant: typeof autoImports.formatInstant
   const increment: typeof autoImports.increment
   const decrement: typeof autoImports.decrement
   const reset: typeof autoImports.reset

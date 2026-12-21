@@ -5,6 +5,7 @@
 // resolves. Values are paths rather than import thunks on purpose: thunks
 // would make every compilation that touches a name resolve every module.
 export const actions = {
+  'Actions/Account/AccountDeleteAction': '../../../app/Actions/Account/AccountDeleteAction.ts',
   'Actions/Account/FarmProfileAction': '../../../app/Actions/Account/FarmProfileAction.ts',
   'Actions/Account/GdprExportAction': '../../../app/Actions/Account/GdprExportAction.ts',
   'Actions/Account/OnboardingHoldingAction': '../../../app/Actions/Account/OnboardingHoldingAction.ts',
@@ -105,6 +106,7 @@ export const actions = {
   'Actions/Security/SecurityDeliveryPassAction': '../../../app/Actions/Security/SecurityDeliveryPassAction.ts',
   'Actions/Security/SecurityDuressAction': '../../../app/Actions/Security/SecurityDuressAction.ts',
   'Actions/Security/SecurityEvidenceExportAction': '../../../app/Actions/Security/SecurityEvidenceExportAction.ts',
+  'Actions/Security/SecurityHeartbeatIngestAction': '../../../app/Actions/Security/SecurityHeartbeatIngestAction.ts',
   'Actions/Security/SecurityIncidentRespondAction': '../../../app/Actions/Security/SecurityIncidentRespondAction.ts',
   'Actions/Security/SecurityIslandSnapshotAction': '../../../app/Actions/Security/SecurityIslandSnapshotAction.ts',
   'Actions/Security/SecurityLegalHoldAction': '../../../app/Actions/Security/SecurityLegalHoldAction.ts',
