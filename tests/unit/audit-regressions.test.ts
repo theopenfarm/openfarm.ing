@@ -116,12 +116,13 @@ describe('Audit Regression Suite: Tenant Isolation, RBAC, and Auth', () => {
       expect(hasFarmPermission(granted.grant, 'prescriptions:read')).toBe(false)
     }
 
-    const key = `audit_ks_${Date.now()}`
+    const key = 'automated_flight_dispatch'
     setHoldingFeaturePolicy(key, { holdingId: 9120, enabled: false })
     setHoldingFeaturePolicy(key, { holdingId: 9121, enabled: true })
     const scoped = listHoldingFeaturePoliciesForFarm(9120).find(p => p.featureKey === key)
     expect(scoped).toBeDefined()
     expect(scoped?.enabled).toBe(false)
+    expect(listHoldingFeaturePoliciesForFarm(9121).find(p => p.featureKey === key)?.enabled).toBe(true)
     expect('holdingOverrides' in (scoped as unknown as Record<string, unknown>)).toBe(false)
   })
 

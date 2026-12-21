@@ -2391,8 +2391,6 @@
     "mapDroneLabel": "Drone ({agl} m AGL)",
     "mapStandoffLabel": "{m} m standoff (GewO §34a)",
     "ksAutonomousHerding": "Autonomous drone herding",
-    "ksNightDeterrence": "Night perimeter deterrence",
-    "ksAutomatedSprayDispatch": "Automated spray dispatch",
     "okMode": "Property security mode updated across the perimeter.",
     "okResponded": "Incident response logged to the tamper-evident audit trail.",
     "okHoldLocked": "Legal Hold locked. Evidence clips under hold are exempt from automatic GDPR purge.",
@@ -2574,7 +2572,9 @@
     },
     "regionalTitlePlain": "Regional watch and biosecurity advisories",
     "regionalNeedsField": "Map at least one field to see and share advisories for your area.",
-    "errRegionalPlace": "Advisories can only be placed within 10 km of one of this holding's mapped fields."
+    "errRegionalPlace": "Advisories can only be placed within 10 km of one of this holding's mapped fields.",
+    "ksActiveDeterrence": "Active perimeter deterrence (paused: observe and alert only)",
+    "ksAutomatedFlightDispatch": "Automatically scheduled capability flights"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",

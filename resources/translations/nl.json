@@ -2391,8 +2391,6 @@
     "mapDroneLabel": "Drone ({agl} m AGL)",
     "mapStandoffLabel": "{m} m afstand (GewO §34a)",
     "ksAutonomousHerding": "Kudde autonoom verplaatsen met drones",
-    "ksNightDeterrence": "Nachtelijke afschrikking langs de erfgrens",
-    "ksAutomatedSprayDispatch": "Automatische inzet van spuittaken",
     "okMode": "Beveiligingsmodus voor het hele erf bijgewerkt.",
     "okResponded": "Reactie op het incident vastgelegd in het fraudebestendige auditlogboek.",
     "okHoldLocked": "Bewaarplicht ingesteld. Bewijsclips onder bewaarplicht worden niet automatisch verwijderd volgens de AVG.",
@@ -2574,7 +2572,9 @@
     },
     "regionalTitlePlain": "Regionale buurtwacht en bioveiligheidsmeldingen",
     "regionalNeedsField": "Teken ten minste één perceel in om meldingen voor uw omgeving te zien en te delen.",
-    "errRegionalPlace": "Meldingen kunnen alleen binnen 10 km van een ingetekend perceel van dit bedrijf worden geplaatst."
+    "errRegionalPlace": "Meldingen kunnen alleen binnen 10 km van een ingetekend perceel van dit bedrijf worden geplaatst.",
+    "ksActiveDeterrence": "Actieve afschrikking langs de erfgrens (gepauzeerd: alleen observeren en melden)",
+    "ksAutomatedFlightDispatch": "Automatisch ingeplande inzetvluchten"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",

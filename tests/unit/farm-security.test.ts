@@ -194,6 +194,16 @@ describe('non-lethal deterrence & standoff safety', () => {
     expect(plan.blockedReason).toBeTruthy()
   })
 
+  test('observes only while the holding has paused active deterrence', () => {
+    const active = planNonLethalResponse({ species: 'wild_boar', localHour: 14 })
+    expect(active.observationOnly).toBe(false)
+    const paused = planNonLethalResponse({ species: 'wild_boar', localHour: 14, activeDeterrencePaused: true })
+    expect(paused.observationOnly).toBe(true)
+    expect(paused.selectedCue).toBe('standoff_observation_only')
+    expect(paused.maxSpeakerSplDb).toBe(0)
+    expect(paused.spotlightAllowed).toBe(false)
+  })
+
   test('rotates cues and bearings for anti-habituation and shapes acoustics away from neighbours at night', () => {
     const plan = planNonLethalResponse({
       species: 'wild_boar',

@@ -2391,8 +2391,6 @@
     "mapDroneLabel": "Drohne ({agl} m AGL)",
     "mapStandoffLabel": "{m} m Abstand (GewO §34a)",
     "ksAutonomousHerding": "Autonome Herdenführung per Drohne",
-    "ksNightDeterrence": "Nächtliche Abschreckung an der Grundstücksgrenze",
-    "ksAutomatedSprayDispatch": "Automatische Freigabe von Spritzeinsätzen",
     "okMode": "Sicherheitsmodus für das gesamte Grundstück aktualisiert.",
     "okResponded": "Reaktion auf den Vorfall im manipulationssicheren Prüfprotokoll erfasst.",
     "okHoldLocked": "Aufbewahrungssperre gesetzt. Gesperrte Beweisclips sind von der automatischen DSGVO-Löschung ausgenommen.",
@@ -2574,7 +2572,9 @@
     },
     "regionalTitlePlain": "Regionale Nachbarschaftswache und Biosicherheitshinweise",
     "regionalNeedsField": "Kartieren Sie mindestens einen Schlag, um Hinweise für Ihre Gegend zu sehen und zu teilen.",
-    "errRegionalPlace": "Hinweise lassen sich nur im Umkreis von 10 km um einen kartierten Schlag dieses Betriebs setzen."
+    "errRegionalPlace": "Hinweise lassen sich nur im Umkreis von 10 km um einen kartierten Schlag dieses Betriebs setzen.",
+    "ksActiveDeterrence": "Aktive Abschreckung an der Grundstücksgrenze (pausiert: nur beobachten und melden)",
+    "ksAutomatedFlightDispatch": "Automatisch geplante Einsatzflüge"
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",

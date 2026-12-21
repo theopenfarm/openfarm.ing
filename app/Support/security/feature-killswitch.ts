@@ -1,17 +1,36 @@
-import { opsKvGet, opsKvList, opsKvSet, opsKvTransaction } from '../sqlite-kv'
+import { opsKvGet, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 
 /**
- * Per-Holding Autonomous Feature Kill-Switch & Production Security Posture Guard.
+ * Per-holding kill-switches for the autonomous workflows that check one, and
+ * the production security posture guard.
  *
- * Allows disabling risky autonomous subsystems (e.g. autonomous_herding,
- * night_deterrence, automated_spray_dispatch) globally or per holding immediately
- * in SQLite without redeploying, and checks production boot configuration posture.
+ * The set of switches is fixed in code: each key here is checked by the
+ * workflow it names, so a switch the console offers always does something,
+ * and nobody can create keys that other holdings would then see.
  */
+export const HOLDING_FEATURES = {
+  /** The herd-move planner and the move gate (`herding/moves.ts`, `Jobs/PlanHerdMoves.ts`). */
+  autonomousHerding: 'autonomous_herding',
+  /** Scheduled capability flights (`Jobs/ScheduleCapabilityFlights.ts`). */
+  automatedFlightDispatch: 'automated_flight_dispatch',
+  /**
+   * Active deterrence cues at the perimeter (`security/incidents.ts`). The key
+   * keeps its first name so overrides already stored still apply.
+   */
+  activeDeterrence: 'night_deterrence',
+} as const
 
+export type HoldingFeatureKey = typeof HOLDING_FEATURES[keyof typeof HOLDING_FEATURES]
+export const HOLDING_FEATURE_KEYS: readonly HoldingFeatureKey[] = Object.values(HOLDING_FEATURES)
+
+export function isHoldingFeatureKey(value: string): value is HoldingFeatureKey {
+  return (HOLDING_FEATURE_KEYS as readonly string[]).includes(value)
+}
+
+/** The deployment-wide state of one feature. Per-holding overrides live in their own rows. */
 export interface HoldingFeaturePolicy {
-  featureKey: string
+  featureKey: HoldingFeatureKey
   globalKillSwitch: boolean
-  holdingOverrides: Record<string, boolean>
   updatedAt: string
 }
 
@@ -22,48 +41,51 @@ function overrideKey(featureKey: string, holdingId: number): string {
   return `${featureKey}:${holdingId}`
 }
 
+interface StoredPolicy {
+  featureKey: string
+  globalKillSwitch: boolean
+  /** Written by earlier versions; read so their overrides still apply. */
+  holdingOverrides?: Record<string, boolean>
+  updatedAt: string
+}
+
+/**
+ * Set a feature's global switch, or one holding's override. Refuses a key
+ * that is not in HOLDING_FEATURES.
+ */
 export function setHoldingFeaturePolicy(
-  featureKey: string,
+  featureKey: HoldingFeatureKey,
   update: { globalKillSwitch?: boolean, holdingId?: number, enabled?: boolean },
-): HoldingFeaturePolicy {
-  const key = featureKey.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '_').slice(0, 64)
+): HoldingFeaturePolicy & { enabledForHolding?: boolean } {
+  if (!isHoldingFeatureKey(featureKey))
+    throw new RangeError(`Unknown holding feature: ${featureKey}`)
   return opsKvTransaction(() => {
     const nowIso = new Date().toISOString()
-    const prev = opsKvGet<HoldingFeaturePolicy>(NS, key, Date.now(), true) ?? {
-      featureKey: key,
-      globalKillSwitch: false,
-      holdingOverrides: {},
-      updatedAt: nowIso,
-    }
+    const prev = opsKvGet<StoredPolicy>(NS, featureKey, Date.now(), true)
+    if (update.holdingId !== undefined && update.enabled !== undefined)
+      opsKvSet(NS_OVERRIDE, overrideKey(featureKey, update.holdingId), { enabled: Boolean(update.enabled), updatedAt: nowIso }, null)
 
-    const nextOverrides = { ...prev.holdingOverrides }
-    if (update.holdingId !== undefined && update.enabled !== undefined) {
-      nextOverrides[String(update.holdingId)] = update.enabled
-      // Also persist in sharded per-holding key so concurrent holding updates cannot clobber each other.
-      opsKvSet(NS_OVERRIDE, overrideKey(key, update.holdingId), { enabled: Boolean(update.enabled), updatedAt: nowIso }, null)
-    }
-
-    const next: HoldingFeaturePolicy = {
-      featureKey: key,
-      globalKillSwitch: update.globalKillSwitch ?? prev.globalKillSwitch,
-      holdingOverrides: nextOverrides,
+    const globalKillSwitch = update.globalKillSwitch ?? prev?.globalKillSwitch ?? false
+    if (update.globalKillSwitch !== undefined || prev)
+      opsKvSet(NS, featureKey, { ...prev, featureKey, globalKillSwitch, updatedAt: nowIso } satisfies StoredPolicy, null)
+    return {
+      featureKey,
+      globalKillSwitch,
       updatedAt: nowIso,
+      ...(update.holdingId !== undefined && update.enabled !== undefined ? { enabledForHolding: Boolean(update.enabled) } : {}),
     }
-    opsKvSet(NS, key, next, null)
-    return next
   })
 }
 
-export function isHoldingFeatureEnabled(featureKey: string, holdingId: number, defaultEnabled = true): { enabled: boolean, reason: string } {
-  const key = featureKey.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '_').slice(0, 64)
-  let policy: HoldingFeaturePolicy | null
+export function isHoldingFeatureEnabled(featureKey: HoldingFeatureKey, holdingId: number, defaultEnabled = true): { enabled: boolean, reason: string } {
+  let policy: StoredPolicy | null
   let sharded: { enabled: boolean } | null = null
   try {
-    policy = opsKvGet<HoldingFeaturePolicy>(NS, key, Date.now(), true)
-    if (policy && (policy.featureKey !== key || typeof policy.globalKillSwitch !== 'boolean'
-      || !policy.holdingOverrides || Object.values(policy.holdingOverrides).some(value => typeof value !== 'boolean')))
+    policy = opsKvGet<StoredPolicy>(NS, featureKey, Date.now(), true)
+    if (policy && (policy.featureKey !== featureKey || typeof policy.globalKillSwitch !== 'boolean'
+      || (policy.holdingOverrides !== undefined && (typeof policy.holdingOverrides !== 'object' || Object.values(policy.holdingOverrides).some(value => typeof value !== 'boolean')))))
       throw new Error('Invalid feature policy.')
-    sharded = opsKvGet<{ enabled: boolean }>(NS_OVERRIDE, overrideKey(key, holdingId), Date.now(), true)
+    sharded = opsKvGet<{ enabled: boolean }>(NS_OVERRIDE, overrideKey(featureKey, holdingId), Date.now(), true)
     if (sharded && typeof sharded.enabled !== 'boolean')
       throw new Error('Invalid sharded feature override.')
   }
@@ -74,46 +96,24 @@ export function isHoldingFeatureEnabled(featureKey: string, holdingId: number, d
     return { enabled: false, reason: 'global_kill_switch' }
   if (sharded !== null)
     return { enabled: Boolean(sharded.enabled), reason: 'holding_override' }
-  if (!policy)
-    return { enabled: defaultEnabled, reason: 'default' }
-  const hKey = String(holdingId)
-  if (hKey in policy.holdingOverrides)
-    return { enabled: Boolean(policy.holdingOverrides[hKey]), reason: 'holding_override' }
-  return { enabled: defaultEnabled, reason: 'policy_default' }
+  const legacy = policy?.holdingOverrides?.[String(holdingId)]
+  if (typeof legacy === 'boolean')
+    return { enabled: legacy, reason: 'holding_override' }
+  return { enabled: defaultEnabled, reason: policy ? 'policy_default' : 'default' }
 }
 
 export interface ScopedHoldingFeaturePolicy {
-  featureKey: string
+  featureKey: HoldingFeatureKey
   globalKillSwitch: boolean
   enabled: boolean
-  hasHoldingOverride: boolean
-  updatedAt: string
+  reason: string
 }
 
-export function listHoldingFeaturePolicies(): HoldingFeaturePolicy[] {
-  return opsKvList<HoldingFeaturePolicy>(NS).map(item => item.value)
-}
-
+/** Every switch in HOLDING_FEATURES as it stands for one holding, and nothing about any other holding. */
 export function listHoldingFeaturePoliciesForFarm(farmId: number): ScopedHoldingFeaturePolicy[] {
-  const hKey = String(farmId)
-  return opsKvList<HoldingFeaturePolicy>(NS).map((item) => {
-    const policy = item.value
-    const sharded = opsKvGet<{ enabled: boolean }>(NS_OVERRIDE, overrideKey(policy.featureKey, farmId))
-    const hasHoldingOverride = sharded !== null || hKey in policy.holdingOverrides
-    const enabled = policy.globalKillSwitch
-      ? false
-      : sharded !== null
-        ? Boolean(sharded.enabled)
-        : hasHoldingOverride
-          ? Boolean(policy.holdingOverrides[hKey])
-          : true
-    return {
-      featureKey: policy.featureKey,
-      globalKillSwitch: policy.globalKillSwitch,
-      enabled,
-      hasHoldingOverride,
-      updatedAt: policy.updatedAt,
-    }
+  return HOLDING_FEATURE_KEYS.map((featureKey) => {
+    const state = isHoldingFeatureEnabled(featureKey, farmId)
+    return { featureKey, globalKillSwitch: state.reason === 'global_kill_switch', enabled: state.enabled, reason: state.reason }
   })
 }
 

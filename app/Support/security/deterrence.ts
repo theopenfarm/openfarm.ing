@@ -75,6 +75,8 @@ export interface DeterrencePlanRequest {
   history?: readonly DeterrenceHistoryEntry[]
   /** Current month 1..12 for breeding-season checks. */
   month?: number
+  /** The holding has paused active deterrence with its kill-switch: observe only. */
+  activeDeterrencePaused?: boolean
 }
 
 export interface DeterrencePlan {
@@ -193,6 +195,25 @@ export function planNonLethalResponse(request: DeterrencePlanRequest): Deterrenc
   const matchedRule = (request.protectedRules ?? []).find(
     rule => rule.species.trim().toLowerCase() === request.species,
   )
+  if (request.activeDeterrencePaused) {
+    return {
+      allowed: false,
+      observationOnly: true,
+      species: request.species,
+      selectedCue: 'standoff_observation_only',
+      approachBearingDeg: 0,
+      altitudeAglM: profile.altitudeBandM[1],
+      minHorizontalStandoffM: profile.minStandoffM,
+      maxSpeakerSplDb: 0,
+      spotlightAllowed: false,
+      pursuitAllowed: false,
+      clipToPropertyLine: true,
+      habituationRisk: 'low',
+      complianceNotes: ['Active deterrence is paused on this holding; observation alert logged.'],
+      blockedReason: 'Active deterrence paused by the holding kill-switch.',
+    }
+  }
+
   if (request.species === 'raptor') {
     complianceNotes.push('Protected raptor species: active scaring prohibited; observation logging only.')
     return {

@@ -25,7 +25,9 @@ import { evaluateFeedRationAndMethane } from '../../app/Support/herding/feed-rat
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import {
   evaluateOpenFarmProdPosture,
+  HOLDING_FEATURE_KEYS,
   isHoldingFeatureEnabled,
+  listHoldingFeaturePoliciesForFarm,
   setHoldingFeaturePolicy,
 } from '../../app/Support/security/feature-killswitch'
 
@@ -169,6 +171,12 @@ describe('Wave 11: CEA Greenhouse, Apiary, Organic Bio-VO, Hofladen Recall, Drai
     setHoldingFeaturePolicy('autonomous_herding', { globalKillSwitch: true })
     expect(isHoldingFeatureEnabled('autonomous_herding', 1102).reason).toBe('global_kill_switch')
     setHoldingFeaturePolicy('autonomous_herding', { globalKillSwitch: false })
+    expect(() => setHoldingFeaturePolicy('made_up_feature' as never, { holdingId: 1101, enabled: false })).toThrow(RangeError)
+    // A holding sees every switch in the fixed set and only its own state.
+    const listed = listHoldingFeaturePoliciesForFarm(1102)
+    expect(listed.map(p => p.featureKey)).toEqual([...HOLDING_FEATURE_KEYS])
+    expect(listed.find(p => p.featureKey === 'autonomous_herding')?.enabled).toBe(true)
+    expect(listHoldingFeaturePoliciesForFarm(1101).find(p => p.featureKey === 'autonomous_herding')?.enabled).toBe(false)
 
     const badPosture = evaluateOpenFarmProdPosture({ APP_ENV: 'production', APP_DEBUG: 'true', APP_KEY: 'short' })
     expect(badPosture.passed).toBe(false)

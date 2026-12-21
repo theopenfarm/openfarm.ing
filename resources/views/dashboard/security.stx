@@ -92,9 +92,9 @@ const enrolledDevices = farm ? edgeEnroll.listEdgeDevices(farm.id).slice(0, 8) :
 const holdingAuditEntries = farm ? auditFeed.listHoldingAudit(farm.id, 8) : []
 const holdingKillSwitches = farm
   ? [
-      { key: 'autonomous_herding', label: '{t:securityConsole.ksAutonomousHerding}' },
-      { key: 'night_deterrence', label: '{t:securityConsole.ksNightDeterrence}' },
-      { key: 'automated_spray_dispatch', label: '{t:securityConsole.ksAutomatedSprayDispatch}' },
+      { key: killSwitches.HOLDING_FEATURES.autonomousHerding, label: '{t:securityConsole.ksAutonomousHerding}' },
+      { key: killSwitches.HOLDING_FEATURES.automatedFlightDispatch, label: '{t:securityConsole.ksAutomatedFlightDispatch}' },
+      { key: killSwitches.HOLDING_FEATURES.activeDeterrence, label: '{t:securityConsole.ksActiveDeterrence}' },
     ].map(item => ({
       ...item,
       state: killSwitches.isHoldingFeatureEnabled(item.key, farm.id),

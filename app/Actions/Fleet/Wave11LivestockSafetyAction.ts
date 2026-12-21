@@ -7,7 +7,9 @@ import { evaluateFeedRationAndMethane } from '../../Support/herding/feed-ration'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import {
+  HOLDING_FEATURE_KEYS,
   isHoldingFeatureEnabled,
+  isHoldingFeatureKey,
   listHoldingFeaturePoliciesForFarm,
   setHoldingFeaturePolicy,
 } from '../../Support/security/feature-killswitch'
@@ -74,8 +76,11 @@ export const FeatureKillSwitchListAction = new Action({
 
     const { farmId } = scoped
     const featureKey = String(request.get('feature') ?? '').trim()
-    if (featureKey)
+    if (featureKey) {
+      if (!isHoldingFeatureKey(featureKey))
+        return openFarmProblemResponse({ status: 404, code: 'unknown_feature_key', title: 'Unknown feature', detail: `Known features: ${HOLDING_FEATURE_KEYS.join(', ')}.` })
       return Response.json({ ok: true, data: isHoldingFeatureEnabled(featureKey, farmId) }, { headers: scoped.headers })
+    }
     return Response.json({ ok: true, data: { farmId, policies: listHoldingFeaturePoliciesForFarm(farmId) } }, { headers: scoped.headers })
   },
 })
@@ -95,10 +100,10 @@ export const FeatureKillSwitchUpdateAction = new Action({
 
     const body = getBody(request)
     const featureKey = String(body.featureKey ?? request.get('feature_key') ?? '').trim()
-    if (!featureKey) {
+    if (!isHoldingFeatureKey(featureKey)) {
       if (wantsHtml(request))
         return seeOther(`/dashboard/security?farm=${scoped.farmId}&e=killswitch`, request)
-      return openFarmProblemResponse({ status: 422, code: 'missing_feature_key', title: 'Missing featureKey', detail: 'Provide featureKey.' })
+      return openFarmProblemResponse({ status: 422, code: 'unknown_feature_key', title: 'Unknown featureKey', detail: `Provide one of: ${HOLDING_FEATURE_KEYS.join(', ')}.` })
     }
 
     const { actor, farmId } = scoped
@@ -135,10 +140,11 @@ export const FeatureKillSwitchUpdateAction = new Action({
     })
     if (wantsHtml(request))
       return seeOther(`/dashboard/security?farm=${farmId}&ok=killswitch`, request)
+    const state = isHoldingFeatureEnabled(policy.featureKey, farmId)
     const scopedView = {
       featureKey: policy.featureKey,
       globalKillSwitch: policy.globalKillSwitch,
-      enabled: policy.globalKillSwitch ? false : (policy.holdingOverrides[String(farmId)] ?? true),
+      enabled: state.enabled,
       updatedAt: policy.updatedAt,
     }
     return Response.json({ ok: true, data: scopedView }, { headers: scoped.headers })

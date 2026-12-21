@@ -13,6 +13,7 @@ import SecurityIncident from '../../Models/SecurityIncident'
 import SecurityPermit from '../../Models/SecurityPermit'
 import SecuritySensor from '../../Models/SecuritySensor'
 import { planNonLethalResponse } from './deterrence'
+import { HOLDING_FEATURES, isHoldingFeatureEnabled } from './feature-killswitch'
 import { fuseSecurityTriggers } from './fusion'
 import { isValidSecurityMode, resolveSecurityMode, SECURITY_MODE_LIST } from './modes'
 import { recordHoldingAudit } from './holding-audit'
@@ -363,6 +364,7 @@ export async function ingestSecurityTriggers(
         quietZones: safeJsonArray<QuietZoneSector>(zoneRow?.quiet_zones),
         protectedRules: safeJsonArray<ProtectedSpeciesRule>(permitRow?.protected_species_rules),
         month: now.getUTCMonth() + 1,
+        activeDeterrencePaused: !isHoldingFeatureEnabled(HOLDING_FEATURES.activeDeterrence, farmId).enabled,
       })
     : null
 
