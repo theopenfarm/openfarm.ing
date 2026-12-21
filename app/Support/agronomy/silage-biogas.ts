@@ -14,6 +14,8 @@ export interface SilageBiogasInput {
   dryMatterPct: number
   dailyFeedOutTonnes: number
   season: 'winter' | 'summer'
+  /** Organic share of the dry matter (oDM, oTS) in %, from the lab report; KTBL's typical share for the substrate when absent. */
+  organicDmPct?: number
 }
 
 export interface SilageBiogasVerdict {
@@ -24,22 +26,35 @@ export interface SilageBiogasVerdict {
   weeklyFaceAdvanceM: number
   minRequiredAdvanceM: number
   aerobicSpoilageRisk: 'low' | 'high_increase_feedout'
+  /** Organic dry matter the methane estimate is based on, and the share of the dry matter used for it. */
+  organicDryMatterTonnes: number
+  organicDmPct: number
+  organicDmPctSource: 'input' | 'ktbl_typical'
   estimatedMethaneNm3: number
   estimatedChpElectricKwh: number
   advisory: string
 }
 
-// KTBL indicative methane yields in Nm^3 CH4 per tonne Dry Matter (DM).
-const METHANE_YIELD_NM3_PER_T_DM: Record<SilageBiogasInput['substrate'], number> = {
+// KTBL indicative methane yields in Nm^3 CH4 per tonne of organic dry matter (oDM, oTS), the
+// basis KTBL publishes them on. Multiplying them by the whole dry matter, ash included,
+// overstates the methane by the ash share.
+const METHANE_YIELD_NM3_PER_T_ODM: Record<SilageBiogasInput['substrate'], number> = {
   maize_silage: 340,
   grass_silage: 306,
   whole_crop_cereal: 318,
 }
 
+// KTBL typical organic share of the dry matter, for when the lab report gives none.
+const TYPICAL_ORGANIC_DM_PCT: Record<SilageBiogasInput['substrate'], number> = {
+  maize_silage: 95,
+  grass_silage: 90,
+  whole_crop_cereal: 95,
+}
+
 const VALID_SEASONS = new Set<SilageBiogasInput['season']>(['winter', 'summer'])
 
 export function evaluateSilageAndBiogas(input: SilageBiogasInput): SilageBiogasVerdict {
-  const validSubstrate = Object.prototype.hasOwnProperty.call(METHANE_YIELD_NM3_PER_T_DM, input.substrate)
+  const validSubstrate = Object.prototype.hasOwnProperty.call(METHANE_YIELD_NM3_PER_T_ODM, input.substrate)
   const validSeason = VALID_SEASONS.has(input.season)
   const width = Number(input.clampWidthM)
   const height = Number(input.clampHeightM)
@@ -47,6 +62,8 @@ export function evaluateSilageAndBiogas(input: SilageBiogasInput): SilageBiogasV
   const fmT = Number(input.freshMassTonnes)
   const dmPct = Number(input.dryMatterPct)
   const dailyT = Number(input.dailyFeedOutTonnes)
+  const organicGiven = input.organicDmPct !== undefined && input.organicDmPct !== null
+  const organicPct = organicGiven ? Number(input.organicDmPct) : (validSubstrate ? TYPICAL_ORGANIC_DM_PCT[input.substrate] : Number.NaN)
 
   const invalid = !validSubstrate
     || !validSeason
@@ -56,6 +73,7 @@ export function evaluateSilageAndBiogas(input: SilageBiogasInput): SilageBiogasV
     || !Number.isFinite(fmT) || fmT <= 0
     || !Number.isFinite(dmPct) || dmPct <= 0 || dmPct > 100
     || !Number.isFinite(dailyT) || dailyT <= 0
+    || !Number.isFinite(organicPct) || organicPct <= 0 || organicPct > 100
 
   if (invalid) {
     return {
@@ -66,6 +84,9 @@ export function evaluateSilageAndBiogas(input: SilageBiogasInput): SilageBiogasV
       weeklyFaceAdvanceM: 0,
       minRequiredAdvanceM: input.season === 'summer' ? 2.5 : 1.5,
       aerobicSpoilageRisk: 'high_increase_feedout',
+      organicDryMatterTonnes: 0,
+      organicDmPct: 0,
+      organicDmPctSource: organicGiven ? 'input' : 'ktbl_typical',
       estimatedMethaneNm3: 0,
       estimatedChpElectricKwh: 0,
       advisory: 'Invalid or non-positive silage clamp, dry matter, substrate, or feed-out parameters: verify clamp survey before projecting biogas yield.',
@@ -87,8 +108,8 @@ export function evaluateSilageAndBiogas(input: SilageBiogasInput): SilageBiogasV
     ? 'low'
     : 'high_increase_feedout'
 
-  const yieldPerTonneDm = METHANE_YIELD_NM3_PER_T_DM[input.substrate]
-  const estimatedMethaneNm3 = Math.round(totalDmTonnes * yieldPerTonneDm)
+  const organicDryMatterTonnes = Number(((totalDmTonnes * organicPct) / 100).toFixed(2))
+  const estimatedMethaneNm3 = Math.round(organicDryMatterTonnes * METHANE_YIELD_NM3_PER_T_ODM[input.substrate])
   // 1 Nm^3 CH4 ~ 9.97 kWh thermal; 40% CHP electrical efficiency ~ 4.0 kWh_el
   const estimatedChpElectricKwh = Math.round(estimatedMethaneNm3 * 4.0)
 
@@ -108,6 +129,9 @@ export function evaluateSilageAndBiogas(input: SilageBiogasInput): SilageBiogasV
     weeklyFaceAdvanceM,
     minRequiredAdvanceM,
     aerobicSpoilageRisk,
+    organicDryMatterTonnes,
+    organicDmPct: organicPct,
+    organicDmPctSource: organicGiven ? 'input' : 'ktbl_typical',
     estimatedMethaneNm3,
     estimatedChpElectricKwh,
     advisory: notes.join(' '),

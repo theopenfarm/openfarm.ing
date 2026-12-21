@@ -103,6 +103,7 @@ export const SilageBiogasAction = new Action({
       dryMatterPct: Number(body.dryMatterPct ?? 34),
       dailyFeedOutTonnes: Number(body.dailyFeedOutTonnes ?? 9),
       season: (body.season ?? 'summer') as 'winter' | 'summer',
+      organicDmPct: body.organicDmPct !== undefined ? Number(body.organicDmPct) : undefined,
     })
     return Response.json({ ok: true, data })
   },

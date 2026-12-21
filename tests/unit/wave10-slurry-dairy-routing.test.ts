@@ -181,6 +181,13 @@ describe('Wave 10: Persistent API Key Quotas, DueV §6 Slurry, Dairy Tank, Rotat
     })
     expect(silage.aerobicSpoilageRisk).toBe('high_increase_feedout')
     expect(silage.estimatedMethaneNm3).toBeGreaterThan(100_000)
+    // KTBL yields are per tonne of organic dry matter: 1050 t x 35 % DM x 95 % organic x 340 Nm^3.
+    expect(silage.organicDryMatterTonnes).toBe(349.13)
+    expect(silage.organicDmPctSource).toBe('ktbl_typical')
+    expect(silage.estimatedMethaneNm3).toBe(Math.round(349.13 * 340))
+    const assayed = evaluateSilageAndBiogas({ substrate: 'grass_silage', clampWidthM: 12, clampHeightM: 3.5, clampLengthM: 45, freshMassTonnes: 1000, dryMatterPct: 30, dailyFeedOutTonnes: 10, season: 'summer', organicDmPct: 88 })
+    expect(assayed.organicDmPctSource).toBe('input')
+    expect(assayed.estimatedMethaneNm3).toBe(Math.round(264 * 306))
   })
 })
 
