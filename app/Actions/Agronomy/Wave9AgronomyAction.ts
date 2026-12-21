@@ -28,6 +28,7 @@ export const SeedingPlanAction = new Action({
       targetPlantsPerM2: Number(body.targetPlantsPerM2 ?? 320),
       thousandGrainWeightG: Number(body.thousandGrainWeightG ?? 46),
       germinationPercent: body.germinationPercent !== undefined ? Number(body.germinationPercent) : 94,
+      purityPercent: body.purityPercent !== undefined ? Number(body.purityPercent) : undefined,
       fieldEmergenceLossPercent: body.fieldEmergenceLossPercent !== undefined ? Number(body.fieldEmergenceLossPercent) : 10,
       seedPriceEurPerKg: body.seedPriceEurPerKg !== undefined ? Number(body.seedPriceEurPerKg) : 0.92,
       bagSizeKg: body.bagSizeKg !== undefined ? Number(body.bagSizeKg) : undefined,

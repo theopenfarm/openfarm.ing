@@ -6,6 +6,8 @@
  * pest holds (Xylella, Ralstonia, Clavibacter).
  */
 
+import { seedRate } from './seeding-rate'
+
 export interface SeedPassportInput {
   botanicalName: string // Part A
   memberStateRegistration: string // Part B (e.g. DE-BY-10428)
@@ -81,9 +83,10 @@ export function evaluateSeedPassport(input: SeedPassportInput): SeedPassportEval
   const tkwDriftPct = numericsValid
     ? Number((((input.measuredTkwGrams - input.nominalTkwGrams) / Math.max(1, input.nominalTkwGrams)) * 100).toFixed(1))
     : 0
-  // Seeding rate (kg/ha) = (targetPlantsPerM2 * TKW_g) / (PLS_pct)
+  // The pure live seed rate for this lot: the variable-rate planner's formula,
+  // with the measured TKW and no field emergence loss.
   const adjustedSeedingRateKgPerHa = numericsValid
-    ? Number(((input.targetPlantsPerM2 * input.measuredTkwGrams) / Math.max(10, pureLiveSeedPct)).toFixed(1))
+    ? Number(seedRate({ targetPlantsPerM2: input.targetPlantsPerM2, thousandGrainWeightG: input.measuredTkwGrams, germinationPct: germ, purityPct: purity }).kgPerHa.toFixed(1))
     : 0
 
   return {
