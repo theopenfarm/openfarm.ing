@@ -1,3 +1,7 @@
+---
+description: "Where to buy each part, EU and US. Links go to the vendor's own site rather than to a marketplace listing, because listings move and vendors do not."
+---
+
 # Suppliers
 
 Where to buy each part, EU and US. Links go to the vendor's own site rather

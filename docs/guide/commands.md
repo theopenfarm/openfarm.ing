@@ -1,3 +1,7 @@
+---
+description: "The buddy commands this application adds, and the framework commands you will use here, from catalog sync to herding and security drills."
+---
+
 # Commands
 
 Buddy is the CLI. `./buddy <command>`. Framework commands are documented by

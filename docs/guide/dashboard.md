@@ -1,3 +1,7 @@
+---
+description: "The farmer console: fields, flights, detections, treatment maps, herding, security and fleet records, and what each screen can and cannot do yet."
+---
+
 # The farmer console
 
 Implementation and physical-operation limits are recorded in the [capability status and roadmap](/features/#implementation-status). Scheduling and status changes do not execute a flight.

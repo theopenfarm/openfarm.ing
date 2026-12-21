@@ -1,3 +1,7 @@
+---
+description: "The public HTTP API: the catalog, the demonstration field report and the signed ISOXML export, plus the signed-in endpoints and how CSRF works."
+---
+
 # HTTP API
 
 Public and unauthenticated. It serves exactly what the pages render, so the two

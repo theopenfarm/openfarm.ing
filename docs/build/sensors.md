@@ -1,3 +1,7 @@
+---
+description: "The payload is what a flight is. This page covers the four sensor families the catalog uses, at three budgets each."
+---
+
 # Sensors
 
 The payload is what a flight is. This page covers the four sensor families the

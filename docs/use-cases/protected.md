@@ -1,3 +1,7 @@
+---
+description: "Glasshouses and polytunnels, where nothing is left to the weather: what goes wrong under cover and which flights and capabilities handle it."
+---
+
 # Protected crops
 
 Glass and plastic, where nothing is left to the weather.

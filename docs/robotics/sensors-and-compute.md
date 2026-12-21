@@ -1,3 +1,7 @@
+---
+description: "The perception, localisation, compute and radio hardware inside OFR-1, sized for dust, rain, bright sun and canopies where GNSS fails."
+---
+
 # Sensors and compute
 
 The perception, localisation, compute and communications hardware inside the

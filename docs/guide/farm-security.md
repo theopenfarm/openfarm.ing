@@ -1,3 +1,7 @@
+---
+description: "How docked drones, OFR-1 rovers and thermal perimeter sensors become a privacy-first, legally bounded farm protection layer."
+---
+
 # Farm and property security
 
 Open Farming's Property Security System turns the same docked drones, `OFR-1`

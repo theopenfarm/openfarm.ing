@@ -1,3 +1,7 @@
+---
+description: "How to build each part of this platform without renting it by the hectare."
+---
+
 # Build guide
 
 How to build each part of this platform without renting it by the hectare.

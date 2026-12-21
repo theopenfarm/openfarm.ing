@@ -1,3 +1,7 @@
+---
+description: "Firmware parameters, ROS 2 Jazzy configuration, the URDF and the six-stage commissioning checklist that takes OFR-1 from bench harness to field."
+---
+
 # Configs and physical bring-up
 
 Standalone firmware parameters, ROS 2 Jazzy configuration templates, URDF

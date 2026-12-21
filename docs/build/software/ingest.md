@@ -1,3 +1,7 @@
+---
+description: "Frames and a flight log go in. Georeferenced, calibrated raster layers come out."
+---
+
 # Ingest and photogrammetry
 
 Frames and a flight log go in. Georeferenced, calibrated raster layers come

@@ -1,3 +1,7 @@
+---
+description: "Sixteen operations in five segments: what goes wrong on each crop, what the flight calendar looks like across a season, and which capabilities carry it."
+---
+
 # Use cases
 
 A use case is deliberately not a feature list. It answers three questions a

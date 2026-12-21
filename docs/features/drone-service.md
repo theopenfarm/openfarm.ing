@@ -1,3 +1,7 @@
+---
+description: "You book a scouting schedule and get analysis and recommendations. We own the drones, the pilots and the paperwork."
+---
+
 # Flights as a service
 
 **Implementation status:** This page describes the intended workflow and build requirements, not a qualified field service. See [current software and remaining gates](/features/#implementation-status) and the [capability roadmap](https://github.com/theopenfarm/openfarm.ing/issues/7) for normal operation, failure handling and required evidence.

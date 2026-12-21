@@ -1,3 +1,7 @@
+---
+description: "Where the records live, how they are served, and how this repository fits into the wider system."
+---
+
 # Platform
 
 Where the records live, how they are served, and how this repository fits into

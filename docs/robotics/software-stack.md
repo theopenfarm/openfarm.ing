@@ -1,3 +1,7 @@
+---
+description: "How OFR-1 runs an owned, open-source autonomy stack with no per-hectare licences, and how it writes into the existing field and mission records."
+---
+
 # Robotics software stack
 
 How `OFR-1` runs an entirely owned, open-source autonomy and perception stack

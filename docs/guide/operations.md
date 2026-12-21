@@ -1,3 +1,7 @@
+---
+description: "Day-two operations: commands, SQLite backups, hash-chain verification, GDPR Art. 15 and 17 self-service, and Prometheus alerting."
+---
+
 # Production Operations, Backups & Integrity Runbook
 
 This runbook covers day-two operational commands, SQLite WAL backups, cryptographic hash-chain verification, GDPR Art. 15/17 self-service workflows, and Prometheus/OpenMetrics alerting.

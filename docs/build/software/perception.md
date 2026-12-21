@@ -1,3 +1,7 @@
+---
+description: "The models that turn pixels into detections. This is where the capability lives and where the recurring engineering cost sits."
+---
+
 # Perception models
 
 The models that turn pixels into detections. This is where the capability lives

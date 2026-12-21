@@ -1,3 +1,7 @@
+---
+description: "Itemised commercial-pilot bill of materials (€10,000 to €25,000 target envelope), EU and US suppliers, annual running costs, and unit-economics math for OFR-1."
+---
+
 # Robotics costs and BOM
 
 Itemised commercial-pilot bill of materials (`€10,000` to `€25,000` target

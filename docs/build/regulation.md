@@ -1,3 +1,7 @@
+---
+description: "Two separate bodies of law shape this platform, and confusing them is the most common mistake in drone agriculture marketing."
+---
+
 # Regulation
 
 Two separate bodies of law shape this platform, and confusing them is the most

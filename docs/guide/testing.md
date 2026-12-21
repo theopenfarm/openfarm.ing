@@ -1,3 +1,7 @@
+---
+description: "How to run the Open Farming test suite, and what each test file checks, from routes and translations to security and the simulators."
+---
+
 # Testing
 
 ```bash

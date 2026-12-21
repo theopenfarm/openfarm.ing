@@ -1,3 +1,7 @@
+---
+description: "How the site deploys: a tenant on a shared Hetzner box behind Cloudflare, built and shipped by buddy deploy, with the docs served alongside."
+---
+
 # Deployment
 
 The site runs as a tenant on the shared Stacks Hetzner box. This project does

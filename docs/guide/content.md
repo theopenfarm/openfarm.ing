@@ -1,3 +1,7 @@
+---
+description: "All authored content lives in app/Support/content/. Three modules, each with a documented shape, published into the database by buddy catalog:sync."
+---
+
 # Content model
 
 All authored content lives in `app/Support/content/`. Three modules, each with

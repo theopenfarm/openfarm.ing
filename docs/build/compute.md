@@ -1,3 +1,7 @@
+---
+description: "Compute in three tiers, on board, ground station and server, with the job each one does and what it costs."
+---
+
 # Compute
 
 Three tiers, with different jobs and very different economics.

@@ -1,3 +1,7 @@
+---
+description: "Open Farming pairs autonomous scouting and targeted treatment with deterministic compliance engines modeled on German and European agricultural law."
+---
+
 # Precision Agronomy & EU Farm Compliance
 
 Open Farming pairs autonomous scouting and targeted treatment with deterministic compliance engines modeled on German and European agricultural law. Every engine runs server-side with zero external dependencies and can be tested interactively at [/playground/agronomy](/playground/agronomy).

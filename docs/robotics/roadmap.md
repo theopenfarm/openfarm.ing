@@ -1,3 +1,7 @@
+---
+description: "A 12-month plan taking OFR-1 from digital twin and bench safety checks to CE-conformant pilot deployments, with hard exit gates between phases."
+---
+
 # Prototype roadmap
 
 A 12-month phased execution plan taking `OFR-1` from digital twin and bench

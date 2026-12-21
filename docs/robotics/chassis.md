@@ -1,3 +1,7 @@
+---
+description: "How to build one sealed rolling platform that fits both 780 mm glasshouse alleys and 1,500 mm arable rows, instead of maintaining two robots."
+---
+
 # Chassis and powertrain
 
 How to build one sealed, commercial-pilot-grade rolling platform that handles

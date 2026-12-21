@@ -1,3 +1,7 @@
+---
+description: "A dock is what turns a scouting service into an autonomous network. It is also the point where the regulatory work becomes larger than the engineering work."
+---
+
 # Docks
 
 A dock is what turns a scouting service into

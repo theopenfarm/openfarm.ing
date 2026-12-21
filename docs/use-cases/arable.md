@@ -1,3 +1,7 @@
+---
+description: "Combinable crops and root crops, flown in stages across a long season."
+---
+
 # Arable
 
 Combinable crops and root crops, flown in stages across a long season.

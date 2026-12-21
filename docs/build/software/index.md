@@ -1,3 +1,7 @@
+---
+description: "The software that decides whether the business works: ingest, perception, prescriptions and the platform, owned rather than rented per hectare."
+---
+
 # The in-house software stack
 
 This is the part that decides whether the business works. Hardware is a

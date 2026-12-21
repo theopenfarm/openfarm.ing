@@ -1,3 +1,7 @@
+---
+description: "A modular ground rover, OFR-1, that complements the aerial scouting platform and serves every farm segment from one standard core."
+---
+
 # Ground robotics (`OFR-1`)
 
 A commercial-pilot-grade modular ground rover architecture that complements Open

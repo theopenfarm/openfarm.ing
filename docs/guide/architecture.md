@@ -1,3 +1,7 @@
+---
+description: "The repository is a Stacks application. It serves three surfaces from one codebase: the marketing site, the farmer console, and the public API."
+---
+
 # Architecture
 
 The repository is a Stacks application. It serves three surfaces from one

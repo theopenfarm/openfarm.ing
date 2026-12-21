@@ -1,3 +1,7 @@
+---
+description: "Connecting Open Farming to EU farm portals (InVeKoS, FIONA, ELAN, iBALIS), alarm control rooms, Agrirouter and farm teams, without sharing database access."
+---
+
 # Integrations, Live Streams, Team Access & Parcel Imports
 
 Open Farming connects cleanly with European farm portals (`InVeKoS`, `FIONA`, `ELAN`, `iBALIS`), VdS alarm control rooms, Agrirouter / FMIS software, and multi-person farm teams without exposing raw database credentials or weakening multi-tenant isolation.

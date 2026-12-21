@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { META_DESCRIPTION_MAX } from '../../app/Support/page-meta'
 import { webManifestDocuments } from '../../app/Support/site-discovery'
 
 const ROOT = process.cwd()
@@ -56,6 +57,20 @@ describe('Docs, UI copy hygiene, and PWA offline safety', () => {
       const emitted = transpilers[rel.endsWith('.js') ? 'js' : 'ts'].transformSync(source)
       expect(/[\u2013\u2014]/.test(emitted), `${rel} builds a string with an em-dash or en-dash`).toBe(false)
     }
+  })
+
+  it('gives every docs page its own description, short enough for a search result', () => {
+    const seen = new Map<string, string>()
+    for (const file of new Bun.Glob('docs/**/*.md').scanSync({ cwd: ROOT })) {
+      const front = /^---\n([\s\S]*?)\n---\n/.exec(readFileSync(join(ROOT, file), 'utf8'))?.[1] ?? ''
+      const raw = /^description:\s*(.+)$/m.exec(front)?.[1]?.trim() ?? ''
+      const description = raw.startsWith('"') ? JSON.parse(raw) as string : raw
+      expect(description.length, `${file} has a description in its front matter`).toBeGreaterThan(30)
+      expect(description.length, file).toBeLessThanOrEqual(META_DESCRIPTION_MAX)
+      expect(seen.get(description), `${file} repeats the description of ${seen.get(description)}`).toBeUndefined()
+      seen.set(description, file)
+    }
+    expect(seen.size).toBeGreaterThan(60)
   })
 
   it('ships a manifest per language whose shortcuts a new install can open', () => {

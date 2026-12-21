@@ -1,3 +1,7 @@
+---
+description: "How the field map is drawn: an SVG rendered on the server from the flight record, where every marker and treated cell is a stored row."
+---
+
 # The field map
 
 `app/Support/fieldmap.ts` renders a field to SVG, server side, from the flight

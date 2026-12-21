@@ -1,3 +1,7 @@
+---
+description: "Vines, trees and canes, where the same plants carry every decision forward."
+---
+
 # Permanent crops
 
 Vines, trees and canes, where the same plants carry every decision forward.

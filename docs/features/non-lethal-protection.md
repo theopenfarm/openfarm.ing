@@ -1,3 +1,7 @@
+---
+description: "Thermal sensors and varied acoustic, light and flight cues deter predators, wild boar and flocks without lethal force or physical contact."
+---
+
 # Non-lethal protection
 
 **Implementation status:** This page describes the intended workflow and build requirements, not a qualified field service. See [current software and remaining gates](/features/#implementation-status) and the [capability roadmap](https://github.com/theopenfarm/openfarm.ing/issues/2) for normal operation, failure handling and required evidence.

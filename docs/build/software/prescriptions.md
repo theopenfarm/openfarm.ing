@@ -1,3 +1,7 @@
+---
+description: "Turning detections into a file a machine can load, and reading the machine's own log back afterwards."
+---
+
 # Prescriptions
 
 Turning detections into a file a machine can load, and reading the machine's

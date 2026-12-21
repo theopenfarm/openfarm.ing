@@ -1,3 +1,7 @@
+---
+description: "Moving from aerial drones to autonomous ground robots trades aviation law for industrial machinery law."
+---
+
 # Safety and regulation
 
 Moving from aerial drones to autonomous ground robots trades aviation law for

@@ -1,3 +1,7 @@
+---
+description: "The owned flight stack, from planning through mission execution and recording, and how far its simulated behaviour is from a qualified flight controller."
+---
+
 # Flight stack
 
 The owned stack is being built from planning through mission execution and

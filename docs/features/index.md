@@ -1,3 +1,7 @@
+---
+description: "Twenty-one capabilities in three groups describe the intended jobs: what a route would collect, how often, the expected outputs and the readings to retain."
+---
+
 # Capabilities
 
 Twenty-one capabilities in three groups describe the intended jobs: what a route

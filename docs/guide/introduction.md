@@ -1,3 +1,7 @@
+---
+description: "Open Farming is autonomous drone scouting and targeted treatment for farms. What the product sets out to do, and how far each part has got."
+---
+
 # Introduction
 
 The workflows below are the product direction. Current app records, modelled

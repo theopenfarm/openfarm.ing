@@ -1,3 +1,7 @@
+---
+description: "Four complete build tiers, their running costs, and the arithmetic that turns them into a price per hectare."
+---
+
 # Costs
 
 Four complete build tiers, their running costs, and the arithmetic that turns

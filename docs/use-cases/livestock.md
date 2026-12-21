@@ -1,3 +1,7 @@
+---
+description: "Silage, grazing and the wildlife obligation that comes with a mower."
+---
+
 # Grassland and livestock
 
 Silage, grazing and the wildlife obligation that comes with a mower.

@@ -1,3 +1,7 @@
+---
+description: "Power distribution, the hardwired safety-relay circuit, connector pinouts, the CANopen bus map and the Ethernet layout for assembling OFR-1."
+---
+
 # Wiring and pinouts
 
 Complete electrical power distribution, hardwired safety-relay schematic,

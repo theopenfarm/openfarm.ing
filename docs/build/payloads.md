@@ -1,3 +1,7 @@
+---
+description: "Everything that is not a camera: hoppers, spray systems, deterrents, gimbals and the mounting that holds them."
+---
+
 # Payloads
 
 Everything that is not a camera: hoppers, spray systems, deterrents, gimbals

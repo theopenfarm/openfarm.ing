@@ -1,3 +1,7 @@
+---
+description: "When software commands aircraft, ground rovers, docks and tractor prescriptions, security failures are safety failures. Every defence, and its test."
+---
+
 # Cyber-physical and hardware security
 
 When software commands multi-kilogram aircraft, autonomous ground rovers,

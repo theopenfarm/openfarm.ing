@@ -1,3 +1,7 @@
+---
+description: "This repository is the marketing site, the farmer console and the public API. It runs on Stacks and requires Bun 1.4.5."
+---
+
 # Quickstart
 
 This repository is the marketing site, the farmer console and the public API.

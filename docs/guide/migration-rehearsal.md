@@ -1,3 +1,7 @@
+---
+description: "How to rehearse the SQLite migrations against a copy of the database before a deploy, with the commands and the checks they run."
+---
+
 # Rehearsing a SQLite upgrade
 
 Run these checks from the project root with dependencies installed and the SQLite CLI available.

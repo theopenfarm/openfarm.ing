@@ -1,3 +1,7 @@
+---
+description: "Drones broadcast seed and seed pods onto ground that is too steep, too wet or too awkward for a machine."
+---
+
 # Drone seeding
 
 **Implementation status:** This page describes the intended workflow and build requirements, not a qualified field service. See [current software and remaining gates](/features/#implementation-status) and the [capability roadmap](https://github.com/theopenfarm/openfarm.ing/issues/16) for normal operation, failure handling and required evidence.

@@ -129,10 +129,21 @@ body,
  * lists every marketed capability whether or not a farm has switched it on, so
  * an undocumented one becomes visible immediately.
  */
+/** The site the docs sit under. Head links are absolute: bunpress puts `/docs` in front of every root-relative one. */
+const SITE = 'https://openfarm.ing'
+
 const config: BunPressOptions = {
   verbose: false,
   docsDir: './docs',
   outDir: './dist/docs',
+
+  // The site's own icons, as its layout declares them.
+  head: [
+    ['link', { rel: 'icon', href: `${SITE}/favicon.ico`, sizes: 'any' }],
+    ['link', { rel: 'icon', href: `${SITE}/favicon.svg`, type: 'image/svg+xml', media: '(prefers-color-scheme: light)' }],
+    ['link', { rel: 'icon', href: `${SITE}/favicon-dark.svg`, type: 'image/svg+xml', media: '(prefers-color-scheme: dark)' }],
+    ['link', { rel: 'apple-touch-icon', sizes: '180x180', href: `${SITE}/apple-touch-icon.png` }],
+  ],
 
   nav: [
     { text: 'Guide', link: '/guide/introduction' },
@@ -158,9 +169,16 @@ const config: BunPressOptions = {
 
   markdown: {
     title: 'Open Farming Documentation',
+    // Each page carries its own description in front matter; this is the
+    // fallback for one that does not, and the share card every page uses.
     meta: {
-      description: 'Autonomous drone scouting, modular ground robotics and targeted treatment for farms. How the platform works, how each capability and prototype is built, and what the hardware costs.',
-      author: 'Open Farming',
+      'description': 'How the Open Farming platform works, how each capability and prototype is built, and what the hardware costs.',
+      'author': 'Open Farming',
+      'og:image': `${SITE}/images/og/home.jpg`,
+      'og:image:width': '1200',
+      'og:image:height': '630',
+      'og:image:alt': 'Open Farming documentation',
+      'twitter:card': 'summary_large_image',
     },
     syntaxHighlightTheme: 'github-dark',
     css: theme,

@@ -1,3 +1,7 @@
+---
+description: "Screenshots of the site, the farmer console and the playgrounds, captured from the running application rather than drawn."
+---
+
 # The interface
 
 These screenshots document an earlier interface with seeded/modelled records,

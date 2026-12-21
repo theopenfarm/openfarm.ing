@@ -1,3 +1,7 @@
+---
+description: "A detection is only useful if somebody can drive to it. How to put a centimetre-class position on every frame without equipment you do not need."
+---
+
 # Positioning
 
 A detection is only useful if somebody can drive to it. This page is about

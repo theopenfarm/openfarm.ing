@@ -1,3 +1,7 @@
+---
+description: "One rover core becomes five specialised farm machines by swapping the payload module in under five minutes."
+---
+
 # Modular toolheads (`OFR-Mount`)
 
 One rover core becomes five specialised farm machines by swapping the payload
