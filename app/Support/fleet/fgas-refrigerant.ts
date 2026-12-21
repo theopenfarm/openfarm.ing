@@ -25,12 +25,19 @@ export interface FGasRefrigerantEvaluation {
   alerts: string[]
 }
 
-const GWP_AR6: Record<RefrigerantType, number> = {
+/**
+ * Global warming potentials as Regulation (EU) 2024/573 sets them for CO2e
+ * thresholds: the IPCC AR4 values of Annex I for HFCs and their blends
+ * (a blend is the weighted sum of its components), and Annex VI for
+ * hydrocarbons and other substances (propane 0.02, CO2 1, ammonia 0). They
+ * are not AR6 values, which would give other thresholds.
+ */
+const GWP_EU_2024_573: Record<RefrigerantType, number> = {
   R404A: 3922,
-  R449A: 1397,
+  R449A: 1396,
   R134a: 1430,
   R32: 675,
-  R290_propane: 3,
+  R290_propane: 0.02,
   R744_co2: 1,
   R717_ammonia: 0,
 }
@@ -39,7 +46,7 @@ const NATURAL_REFRIGERANTS = new Set<RefrigerantType>(['R290_propane', 'R744_co2
 
 export function evaluateFGasCompliance(input: FGasRefrigerantInput): FGasRefrigerantEvaluation {
   const alerts: string[] = []
-  const knownRefrigerant = typeof input.refrigerant === 'string' && Object.prototype.hasOwnProperty.call(GWP_AR6, input.refrigerant)
+  const knownRefrigerant = typeof input.refrigerant === 'string' && Object.prototype.hasOwnProperty.call(GWP_EU_2024_573, input.refrigerant)
   const validCharge = typeof input.chargeKg === 'number' && Number.isFinite(input.chargeKg) && input.chargeKg >= 0
   const validMonths = typeof input.monthsSinceLastLeakCheck === 'number' && Number.isFinite(input.monthsSinceLastLeakCheck) && input.monthsSinceLastLeakCheck >= 0
 
@@ -60,7 +67,7 @@ export function evaluateFGasCompliance(input: FGasRefrigerantInput): FGasRefrige
     }
   }
 
-  const gwpValue = GWP_AR6[input.refrigerant]
+  const gwpValue = GWP_EU_2024_573[input.refrigerant]
   const co2eTonnes = Number(((input.chargeKg * gwpValue) / 1000).toFixed(2))
   const isNatural = NATURAL_REFRIGERANTS.has(input.refrigerant)
 

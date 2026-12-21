@@ -150,7 +150,12 @@ describe('Wave 17 CRA SBOM, SLSA Provenance, K-Anonymity, Leases, F-Gas, Calf Co
       monthsSinceLastLeakCheck: 9,
       planningVirginRefill: true,
     })
-    expect(fgas.co2eTonnes).toBeGreaterThan(70)
+    expect(fgas.gwpValue).toBe(3922)
+    expect(fgas.co2eTonnes).toBe(78.44)
+    // Reg. 2024/573 values, not AR6: R449A 1396 (Annex I blend of AR4 values), propane 0.02 (Annex VI).
+    const blend = evaluateFGasCompliance({ refrigerant: 'R449A', chargeKg: 10, hermeticallySealed: false, automaticLeakDetectionInstalled: false, monthsSinceLastLeakCheck: 0, planningVirginRefill: false })
+    expect(blend.gwpValue).toBe(1396)
+    expect(evaluateFGasCompliance({ refrigerant: 'R290_propane', chargeKg: 2, hermeticallySealed: true, automaticLeakDetectionInstalled: false, monthsSinceLastLeakCheck: 0, planningVirginRefill: false }).gwpValue).toBe(0.02)
     expect(fgas.leakCheckOverdue).toBe(true)
     expect(fgas.virginRefillBannedEu2024573).toBe(true)
     expect(fgas.compliant).toBe(false)
