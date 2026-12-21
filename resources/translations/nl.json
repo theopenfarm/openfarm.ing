@@ -1403,7 +1403,8 @@
     "deleteConfirmDialog": "Uw account en uw bedrijven definitief verwijderen? Dit kan niet ongedaan worden gemaakt.",
     "errDeleteConfirm": "Vink het vakje aan om te bevestigen dat u uw account wilt verwijderen.",
     "errDeleteReauth": "Dat wachtwoord of die code klopt niet. Uw account is niet verwijderd.",
-    "errDeleteUnavailable": "Uw account kon nu niet worden verwijderd, en er is niets verwijderd. Probeer het over enkele minuten opnieuw."
+    "errDeleteUnavailable": "Uw account kon nu niet worden verwijderd, en er is niets verwijderd. Probeer het over enkele minuten opnieuw.",
+    "errSegment": "Kies het soort bedrijf uit de lijst."
   },
   "accountDeleted": {
     "heading": "Uw account is verwijderd",

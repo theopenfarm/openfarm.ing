@@ -2,6 +2,7 @@ import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import Farm from '../../Models/Farm'
 import { planAccountErasure, summarizeKept } from '../../Support/account-erasure/plan'
+import { USE_CASE_SEGMENTS } from '../../Support/content/use-cases'
 import { evaluateFarmerGdprErasure } from '../../Support/account-gdpr'
 import { farmFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
@@ -40,9 +41,13 @@ export const FarmProfileUpdateAction = new Action({
     const region = String(request.get('region') ?? '').trim()
     if (region)
       patch.region = region.slice(0, 120)
+    // One of the catalog's segments. A holding still recorded under an older
+    // value keeps it until the farmer picks one.
     const segment = String(request.get('segment') ?? '').trim()
-    if (segment)
-      patch.segment = segment.slice(0, 80)
+    if (segment && (USE_CASE_SEGMENTS as readonly string[]).includes(segment))
+      patch.segment = segment
+    else if (segment && segment !== String((await Farm.where('id', farm.id).first() as { segment?: unknown } | undefined)?.segment ?? ''))
+      return wantsHtml(request) ? seeOther(withFarmQuery('/account?e=segment', farm.id), request) : Response.json({ ok: false, message: `segment must be one of ${USE_CASE_SEGMENTS.join(', ')}.` }, { status: 422, headers: PRIVATE_JSON })
     const haRaw = request.get('hectares')
     if (haRaw !== undefined && haRaw !== '' && Number.isFinite(Number(haRaw)) && Number(haRaw) >= 0)
       patch.hectares = Math.round(Number(haRaw) * 10) / 10

@@ -10,7 +10,7 @@ import TreatmentMap from '../Models/TreatmentMap'
 import UseCase from '../Models/UseCase'
 import { DEMO_FIELD } from './content/demo-field'
 import { featureCategories, features as authoredFeatures } from './content/features'
-import { useCaseSegments, useCases as authoredUseCases } from './content/use-cases'
+import { USE_CASE_SEGMENTS, useCaseSegments, useCases as authoredUseCases } from './content/use-cases'
 
 /**
  * The read layer the marketing views and the API actions share.
@@ -331,7 +331,7 @@ export async function featureGroups(): Promise<Group<FeatureContent>[]> {
 
 export async function useCaseGroups(): Promise<Group<UseCaseContent>[]> {
   const all = await allUseCases()
-  return (['arable', 'permanent', 'protected', 'livestock', 'operator'] as UseCaseSegment[]).map(key => ({
+  return USE_CASE_SEGMENTS.map(key => ({
     key,
     label: useCaseSegments[key].label,
     blurb: useCaseSegments[key].blurb,

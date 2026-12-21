@@ -10,6 +10,9 @@
 
 export type UseCaseSegment = 'arable' | 'permanent' | 'protected' | 'livestock' | 'operator'
 
+/** Every segment, in the order the catalog lists them. A holding's profile picks one of these. */
+export const USE_CASE_SEGMENTS: readonly UseCaseSegment[] = ['arable', 'permanent', 'protected', 'livestock', 'operator']
+
 export interface SeasonStage {
   /** Growth stage or calendar window, in the grower's language. */
   window: string

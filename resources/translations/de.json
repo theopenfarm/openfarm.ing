@@ -1403,7 +1403,8 @@
     "deleteConfirmDialog": "Ihr Konto und Ihre Betriebe endgültig löschen? Das lässt sich nicht rückgängig machen.",
     "errDeleteConfirm": "Setzen Sie das Häkchen, um zu bestätigen, dass Sie Ihr Konto löschen möchten.",
     "errDeleteReauth": "Passwort oder Code stimmen nicht. Ihr Konto wurde nicht gelöscht.",
-    "errDeleteUnavailable": "Ihr Konto konnte gerade nicht gelöscht werden, und es wurde nichts entfernt. Bitte versuchen Sie es in einigen Minuten erneut."
+    "errDeleteUnavailable": "Ihr Konto konnte gerade nicht gelöscht werden, und es wurde nichts entfernt. Bitte versuchen Sie es in einigen Minuten erneut.",
+    "errSegment": "Wählen Sie die Betriebsart aus der Liste."
   },
   "accountDeleted": {
     "heading": "Ihr Konto ist gelöscht",

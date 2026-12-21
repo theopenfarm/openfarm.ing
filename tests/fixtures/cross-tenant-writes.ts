@@ -132,5 +132,16 @@ for (const attack of attacks.filter(attack => ownControls.has(attack.name))) {
 }
 assert.equal(await snapshot(b), before, 'B\'s holding is unchanged after A worked on its own')
 
+// A holding's segment is one the catalog lists. One recorded under an older value keeps it when
+// the profile is saved unchanged, and anything else is refused.
+const segmentOf = async () => String((await db.selectFrom('farms').select(['segment']).where('id', '=', a.farm).executeTakeFirst())?.segment ?? '')
+await db.updateTable('farms').set({ segment: 'mixed' }).where('id', '=', a.farm).execute()
+assert.equal((await post('/api/account/farm', { farm_id: a.farm, name: 'Holding a', segment: 'mixed' })).status, 200, 'the recorded segment can be saved unchanged')
+assert.equal(await segmentOf(), 'mixed')
+assert.equal((await post('/api/account/farm', { farm_id: a.farm, name: 'Holding a', segment: 'vineyards and more' })).status, 422, 'a segment the catalog does not list is refused')
+assert.equal(await segmentOf(), 'mixed')
+assert.equal((await post('/api/account/farm', { farm_id: a.farm, name: 'Holding a', segment: 'livestock' })).status, 200)
+assert.equal(await segmentOf(), 'livestock', 'a listed segment is saved')
+
 console.log(JSON.stringify({ oracle: 'cross-tenant-writes', attacks: attacks.length, refusals, ownControls: accepted }))
 await log.flush()

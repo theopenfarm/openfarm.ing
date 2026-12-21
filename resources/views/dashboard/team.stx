@@ -76,11 +76,11 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'grant'
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 text-[0.82rem]">
               <span>{t:teamConsole.nameLabel}</span>
-              <input type="text" name="display_name" required placeholder="Lukas Weber" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="text" name="display_name" required autocomplete="off" placeholder="Lukas Weber" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
             <label class="grid gap-1 text-[0.82rem]">
               <span>{t:contact.email}</span>
-              <input type="email" inputmode="email" autocapitalize="off" autocorrect="off" name="email" required placeholder="lukas@lohnunternehmen.de" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              <input type="email" inputmode="email" autocapitalize="off" autocorrect="off" autocomplete="off" name="email" required placeholder="lukas@lohnunternehmen.de" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
             </label>
             <label class="grid gap-1 text-[0.82rem]">
               <span>{t:teamConsole.roleLabel}</span>

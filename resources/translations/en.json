@@ -1403,7 +1403,8 @@
     "deleteConfirmDialog": "Delete your account and your holdings for good? This cannot be undone.",
     "errDeleteConfirm": "Tick the box to confirm that you want to delete your account.",
     "errDeleteReauth": "That password or code is not right. Your account was not deleted.",
-    "errDeleteUnavailable": "Your account could not be deleted right now, and nothing was removed. Try again in a few minutes."
+    "errDeleteUnavailable": "Your account could not be deleted right now, and nothing was removed. Try again in a few minutes.",
+    "errSegment": "Choose the kind of operation from the list."
   },
   "accountDeleted": {
     "heading": "Your account is deleted",

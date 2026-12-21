@@ -24,6 +24,16 @@ const farmer = await session.currentUser()
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+// A holding's segment is one of the catalog's; one recorded under an older value keeps it until changed.
+const segmentOptions = [
+  { value: 'arable', label: '{t:groups.useCases.arable.label}' },
+  { value: 'permanent', label: '{t:groups.useCases.permanent.label}' },
+  { value: 'protected', label: '{t:groups.useCases.protected.label}' },
+  { value: 'livestock', label: '{t:groups.useCases.livestock.label}' },
+  { value: 'operator', label: '{t:groups.useCases.operator.label}' },
+]
+const farmSegment = String(farm?.segment ?? '')
+const segmentRecorded = farmSegment && !segmentOptions.some(option => option.value === farmSegment) ? farmSegment : ''
 const acctParams = (() => {
   try {
     return new URL(reqUrl || '/', 'https://openfarm.ing').searchParams
@@ -49,6 +59,7 @@ const acctErrMessages = {
   verify_send: '{t:account.errVerifySend}',
   erasure_unavailable: '{t:account.errErasureUnavailable}',
   noholding: '{t:account.errNoHolding}',
+  segment: '{t:account.errSegment}',
 }
 // Shown inside the delete section, next to the form they are about.
 const deleteErrMessages = {
@@ -170,7 +181,17 @@ const csrfToken = globalThis.requestContext?.cookie?.('X-CSRF-Token') ?? ''
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.segment}</span>
-                <input type="text" name="segment" value="{{ farm.segment }}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                <select name="segment" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  @if (!farmSegment)
+                    <option value="" selected>{t:contact.chooseOperation}</option>
+                  @endif
+                  @if (segmentRecorded)
+                    <option value="{{ segmentRecorded }}" selected>{{ segmentRecorded }}</option>
+                  @endif
+                  @foreach (segmentOptions as option)
+                    <option value="{{ option.value }}" @if (option.value === farmSegment) selected @endif>{{ option.label }}</option>
+                  @endforeach
+                </select>
               </label>
               <label class="grid gap-1 text-[0.82rem]">
                 <span>{t:account.totalHectares}</span>
