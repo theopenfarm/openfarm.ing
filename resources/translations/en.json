@@ -3015,11 +3015,8 @@
     "dispatchTicket": "Dispatch contractor ticket",
     "measuredHa": "Measured ha",
     "select": "Select",
-    "verified": "Verified",
-    "compliant": "Compliant",
-    "failed": "Failed",
     "recordOutcome": "Record outcome",
-    "noTickets": "No contractor proof-of-work tickets yet. Dispatch one above.",
+    "noTickets": "No contractor tickets yet. Dispatch one above.",
     "energyTitle": "Agri-PV Microgrid, TA Laerm Noise, RTK-GNSS & Axle Ballast Posture",
     "selfConsumption": "{pct}% self",
     "netGrid": "Net grid",
@@ -3032,7 +3029,13 @@
     "autoSteerCleared": "Cleared",
     "autoSteerLocked": "Locked",
     "ballastTitle": "4WD Tractor Axle Ballast",
-    "frontShare": "{pct}% front"
+    "frontShare": "{pct}% front",
+    "geofenceDeclared": "Stayed in the field",
+    "windDeclared": "Within the wind limit",
+    "declaredYes": "Yes, declared",
+    "declaredNo": "No",
+    "declarationNote": "The contractor's own statements: their machine sends no data that could check them. They are recorded with your name.",
+    "declaredByLine": "Declared, recorded by {who}"
   },
   "portfolioConsole": {
     "title": "Cooperative & multi-holding portfolio",

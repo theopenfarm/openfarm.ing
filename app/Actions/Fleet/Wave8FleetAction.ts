@@ -5,7 +5,7 @@ import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../Support/fl
 import { completeContractorTicket, contractorTicketsToCsv, createContractorTicket, listContractorTickets } from '../../Support/fleet/contractor-tickets'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { requireScopedHolding } from '../../Support/session'
+import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
 function getBody(request: RequestInstance): Record<string, any> {
   return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
@@ -110,7 +110,7 @@ export const ContractorTicketCreateAction = new Action({
 
 export const ContractorTicketCompleteAction = new Action({
   name: 'ContractorTicketCompleteAction',
-  description: 'Verify geotagged completion and seal a SHA-256 proof-of-work receipt for a contractor ticket',
+  description: 'Record a contractor ticket\'s outcome and the contractor\'s declarations, with a SHA-256 receipt of what was declared',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -131,17 +131,20 @@ export const ContractorTicketCompleteAction = new Action({
 
     const actual = body.actualHectares ?? request.get('actual_hectares')
     const flag = (value: unknown) => value === true || value === 'yes' ? true : value === false || value === 'no' ? false : null
-    const geofenceVerified = flag(body.geofenceVerified ?? request.get('geofence_verified'))
-    const windCompliant = flag(body.windCompliant ?? request.get('wind_compliant'))
+    // The contractor's own answers: nothing here measures them. `geofenceVerified` and
+    // `windCompliant` are the names older API clients send.
+    const geofenceDeclared = flag(body.geofenceDeclared ?? body.geofenceVerified ?? request.get('geofence_declared'))
+    const windDeclared = flag(body.windDeclared ?? body.windCompliant ?? request.get('wind_declared'))
     if (actual == null || !String(actual).trim() || !Number.isFinite(Number(actual)) || Number(actual) < 0
-      || typeof actual === 'boolean' || geofenceVerified == null || windCompliant == null)
-      return Response.json({ ok: false, message: 'Provide measured area and both checks.' }, { status: 422, headers: scoped.headers })
+      || typeof actual === 'boolean' || geofenceDeclared == null || windDeclared == null)
+      return Response.json({ ok: false, message: 'Provide the area worked and both declarations.' }, { status: 422, headers: scoped.headers })
     const completed = completeContractorTicket({
       farmId: scoped.farmId,
       ticketId,
       actualHectares: Number(actual),
-      geofenceVerified,
-      windCompliant,
+      geofenceDeclared,
+      windDeclared,
+      declaredBy: formatActorLabel(scoped.actor),
     })
     if (!completed) {
       if (wantsHtml(request))

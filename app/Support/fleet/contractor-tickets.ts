@@ -3,11 +3,13 @@ import { toSafeCsv } from '../interoperability'
 import { opsKvGet, opsKvList, opsKvSet, opsKvTransaction } from '../sqlite-kv'
 
 /**
- * Machinery Ring (Maschinenring) / Contractor Geotagged Proof-of-Work Engine.
+ * Machinery ring (Maschinenring) and contractor work tickets.
  *
- * Issues scoped work tickets for custom contractors (Lohnunternehmer), validates
- * geotagged start/end proof-of-work completion, computes exact EUR billing, and
- * emits SHA-256 sealed receipts + formula-safe CSV exports.
+ * Issues work tickets for contractors (Lohnunternehmer), records the outcome
+ * they report, computes the bill, and exports formula-safe CSV. A contractor's
+ * own machine sends us no telemetry, so whether they kept to the field and
+ * worked within the wind limit is their declaration, recorded with who made
+ * it. The receipt hash fixes what was declared; it does not prove it.
  */
 
 export interface ContractorWorkTicket {
@@ -22,11 +24,34 @@ export interface ContractorWorkTicket {
   createdAt: string
   completedAt: string | null
   actualHectares: number | null
-  geofenceVerified: boolean
-  windCompliant: boolean
+  /** The contractor's declaration that the work stayed inside the field. */
+  geofenceDeclared: boolean
+  /** The contractor's declaration that the work stayed within the wind limit. */
+  windDeclared: boolean
+  /** Who recorded the outcome and its declarations. */
+  declaredBy: string | null
   quotedEur: number
   totalEur: number | null
-  proofSha256: string | null
+  /** SHA-256 of the recorded outcome, so it cannot be changed unnoticed later. */
+  receiptSha256: string | null
+}
+
+/** Tickets written before declarations were named as such. */
+interface LegacyTicketFields {
+  geofenceVerified?: boolean
+  windCompliant?: boolean
+  proofSha256?: string | null
+}
+
+function normaliseTicket(stored: ContractorWorkTicket & LegacyTicketFields): ContractorWorkTicket {
+  const { geofenceVerified, windCompliant, proofSha256, ...rest } = stored
+  return {
+    ...rest,
+    geofenceDeclared: rest.geofenceDeclared ?? geofenceVerified ?? false,
+    windDeclared: rest.windDeclared ?? windCompliant ?? false,
+    declaredBy: rest.declaredBy ?? null,
+    receiptSha256: rest.receiptSha256 ?? proofSha256 ?? null,
+  }
 }
 
 const NS = 'maschinenring_tickets'
@@ -59,11 +84,12 @@ export function createContractorTicket(input: {
     createdAt: now,
     completedAt: null,
     actualHectares: null,
-    geofenceVerified: false,
-    windCompliant: false,
+    geofenceDeclared: false,
+    windDeclared: false,
+    declaredBy: null,
     totalEur: null,
     quotedEur: Number((planned * rate).toFixed(2)),
-    proofSha256: null,
+    receiptSha256: null,
   }
   opsKvSet(NS, `${input.farmId}:${ticketId}`, ticket, null)
   return ticket
@@ -73,31 +99,37 @@ export function completeContractorTicket(input: {
   farmId: number
   ticketId: string
   actualHectares: number
-  geofenceVerified: boolean
-  windCompliant: boolean
+  geofenceDeclared: boolean
+  windDeclared: boolean
+  /** Who records the outcome: an account's email, or an API key. */
+  declaredBy: string
   completedAt?: string
 }): ContractorWorkTicket | null {
   return opsKvTransaction(() => {
     const key = `${input.farmId}:${input.ticketId}`
-    const existing = opsKvGet<ContractorWorkTicket>(NS, key)
-    if (!existing || existing.status !== 'dispatched')
+    const stored = opsKvGet<ContractorWorkTicket & LegacyTicketFields>(NS, key)
+    if (!stored || stored.status !== 'dispatched')
       return null
+    const existing = normaliseTicket(stored)
 
     const actualHa = input.actualHectares
-    if (!Number.isFinite(actualHa) || actualHa < 0 || typeof input.windCompliant !== 'boolean' || typeof input.geofenceVerified !== 'boolean')
+    const declaredBy = String(input.declaredBy ?? '').trim().slice(0, 160)
+    if (!Number.isFinite(actualHa) || actualHa < 0 || typeof input.windDeclared !== 'boolean' || typeof input.geofenceDeclared !== 'boolean' || !declaredBy)
       return null
-    const verified = input.windCompliant && input.geofenceVerified && Math.abs(actualHa - existing.plannedHectares) <= existing.plannedHectares * 0.1
-    const status = actualHa === 0 ? 'cancelled' : verified ? 'completed' : 'review'
+    const withinTerms = input.windDeclared && input.geofenceDeclared && Math.abs(actualHa - existing.plannedHectares) <= existing.plannedHectares * 0.1
+    const status = actualHa === 0 ? 'cancelled' : withinTerms ? 'completed' : 'review'
     const completedAt = input.completedAt ?? new Date().toISOString()
     const totalEur = status === 'completed' ? Number((actualHa * existing.rateEurPerHa).toFixed(2)) : null
-    const proofBody = {
+    const receiptBody = {
       ticketId: existing.ticketId,
       farmId: existing.farmId,
       contractorName: existing.contractorName,
       fieldName: existing.fieldName,
       actualHectares: actualHa,
-      geofenceVerified: input.geofenceVerified,
-      windCompliant: input.windCompliant,
+      evidence: 'self_declared',
+      geofenceDeclared: input.geofenceDeclared,
+      windDeclared: input.windDeclared,
+      declaredBy,
       totalEur,
       completedAt,
     }
@@ -106,10 +138,11 @@ export function completeContractorTicket(input: {
       status,
       completedAt,
       actualHectares: actualHa,
-      geofenceVerified: input.geofenceVerified,
-      windCompliant: input.windCompliant,
+      geofenceDeclared: input.geofenceDeclared,
+      windDeclared: input.windDeclared,
+      declaredBy,
       totalEur,
-      proofSha256: verified && actualHa > 0 ? createHash('sha256').update(JSON.stringify(proofBody)).digest('hex') : null,
+      receiptSha256: actualHa > 0 ? createHash('sha256').update(JSON.stringify(receiptBody)).digest('hex') : null,
     }
     opsKvSet(NS, key, updated, null)
     return updated
@@ -120,13 +153,13 @@ export function listContractorTickets(farmId: number): ContractorWorkTicket[] {
   const prefix = `${farmId}:`
   return opsKvList<ContractorWorkTicket>(NS)
     .filter(item => item.key.startsWith(prefix))
-    .map(item => item.value)
+    .map(item => normaliseTicket(item.value as ContractorWorkTicket & LegacyTicketFields))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
 export function contractorTicketsToCsv(tickets: ContractorWorkTicket[]): string {
   return toSafeCsv(
-    ['ticket_id', 'contractor', 'task', 'field', 'status', 'planned_ha', 'quoted_eur', 'actual_ha', 'rate_eur_ha', 'total_eur', 'geofence_ok', 'wind_ok', 'proof_sha256'],
+    ['ticket_id', 'contractor', 'task', 'field', 'status', 'planned_ha', 'quoted_eur', 'actual_ha', 'rate_eur_ha', 'total_eur', 'geofence_declared', 'wind_declared', 'declared_by', 'receipt_sha256'],
     tickets.map(t => [
       t.ticketId,
       t.contractorName,
@@ -138,9 +171,10 @@ export function contractorTicketsToCsv(tickets: ContractorWorkTicket[]): string 
       t.actualHectares ?? '',
       t.rateEurPerHa,
       t.status === 'completed' ? t.totalEur : '',
-      t.actualHectares == null ? '' : t.geofenceVerified ? 'yes' : 'no',
-      t.actualHectares == null ? '' : t.windCompliant ? 'yes' : 'no',
-      t.proofSha256 ?? '',
+      t.actualHectares == null ? '' : t.geofenceDeclared ? 'yes' : 'no',
+      t.actualHectares == null ? '' : t.windDeclared ? 'yes' : 'no',
+      t.declaredBy ?? '',
+      t.receiptSha256 ?? '',
     ]),
   )
 }

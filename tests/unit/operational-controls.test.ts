@@ -27,7 +27,7 @@ test('small permits and millilitre readings reconcile across retries and seasons
 
 test('quotes, cancellations, review and payable work stay separate', () => {
   const ticket = () => createContractorTicket({ farmId: 991, contractorName: 'C', fieldName: 'F', taskKind: 'harvesting', plannedHectares: 20, rateEurPerHa: 30 })
-  const finish = (actualHectares: number, windCompliant = true) => completeContractorTicket({ farmId: 991, ticketId: ticket().ticketId, actualHectares, geofenceVerified: true, windCompliant })!
+  const finish = (actualHectares: number, windDeclared = true) => completeContractorTicket({ farmId: 991, ticketId: ticket().ticketId, actualHectares, geofenceDeclared: true, windDeclared, declaredBy: 'owner@farm.test' })!
   const quote = ticket()
   expect(quote.totalEur).toBeNull()
   expect(finish(0).status).toBe('cancelled')
@@ -36,7 +36,7 @@ test('quotes, cancellations, review and payable work stay separate', () => {
   const done = finish(21)
   expect(done.totalEur).toBe(630)
   const csv = contractorTicketsToCsv([quote, done])
-  expect(csv).toContain('wind_ok')
+  expect(csv).toContain('wind_declared')
   expect(csv).toContain('quoted_eur')
   expect(csv).toContain('630')
 })

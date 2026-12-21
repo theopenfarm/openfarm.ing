@@ -3015,11 +3015,8 @@
     "dispatchTicket": "Opdracht aan loonwerker versturen",
     "measuredHa": "Gemeten ha",
     "select": "Kiezen",
-    "verified": "Bevestigd",
-    "compliant": "Binnen de grenzen",
-    "failed": "Niet gehaald",
     "recordOutcome": "Resultaat vastleggen",
-    "noTickets": "Nog geen opdrachten met werkbewijs. Verstuur hierboven de eerste.",
+    "noTickets": "Nog geen opdrachten aan loonwerkers. Verstuur hierboven de eerste.",
     "energyTitle": "Agri-PV-microgrid, geluid volgens TA Lärm, RTK-GNSS & asballast",
     "selfConsumption": "{pct}% eigen verbruik",
     "netGrid": "Netsaldo",
@@ -3032,7 +3029,13 @@
     "autoSteerCleared": "Vrijgegeven",
     "autoSteerLocked": "Vergrendeld",
     "ballastTitle": "Asballast van de vierwielaangedreven trekker",
-    "frontShare": "{pct}% voor"
+    "frontShare": "{pct}% voor",
+    "geofenceDeclared": "Binnen het perceel gebleven",
+    "windDeclared": "Binnen de windgrens",
+    "declaredYes": "Ja, verklaard",
+    "declaredNo": "Nee",
+    "declarationNote": "Verklaringen van de loonwerker: zijn machine stuurt geen gegevens waarmee ze te controleren zijn. Ze worden met uw naam vastgelegd.",
+    "declaredByLine": "Verklaard, vastgelegd door {who}"
   },
   "portfolioConsole": {
     "title": "Portfolio voor coöperatie en meerdere bedrijven",

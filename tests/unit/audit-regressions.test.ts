@@ -369,8 +369,8 @@ describe('Audit Regression Suite: SQLite Ops & Domain Safety', () => {
       plannedHectares: 15,
       rateEurPerHa: 25,
     })
-    expect(completeContractorTicket({ farmId: 9150, ticketId: ticket.ticketId, actualHectares: 15, geofenceVerified: true, windCompliant: true })).not.toBeNull()
-    expect(completeContractorTicket({ farmId: 9150, ticketId: ticket.ticketId, actualHectares: 15, geofenceVerified: true, windCompliant: true })).toBeNull()
+    expect(completeContractorTicket({ farmId: 9150, ticketId: ticket.ticketId, actualHectares: 15, geofenceDeclared: true, windDeclared: true, declaredBy: 'owner@farm.test' })).not.toBeNull()
+    expect(completeContractorTicket({ farmId: 9150, ticketId: ticket.ticketId, actualHectares: 15, geofenceDeclared: true, windDeclared: true, declaredBy: 'owner@farm.test' })).toBeNull()
 
     // Water permit season-year isolation
     const wpFarm = 9151

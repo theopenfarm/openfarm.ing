@@ -3015,11 +3015,8 @@
     "dispatchTicket": "Auftrag an Lohnunternehmer vergeben",
     "measuredHa": "Gemessene ha",
     "select": "Auswählen",
-    "verified": "Bestätigt",
-    "compliant": "Eingehalten",
-    "failed": "Nicht bestanden",
     "recordOutcome": "Ergebnis erfassen",
-    "noTickets": "Noch keine Aufträge mit Leistungsnachweis. Vergeben Sie oben den ersten.",
+    "noTickets": "Noch keine Aufträge an Lohnunternehmer. Vergeben Sie oben den ersten.",
     "energyTitle": "Agri-PV-Microgrid, Lärm nach TA Lärm, RTK-GNSS & Achsballast",
     "selfConsumption": "{pct}% Eigenverbrauch",
     "netGrid": "Netzsaldo",
@@ -3032,7 +3029,13 @@
     "autoSteerCleared": "Freigegeben",
     "autoSteerLocked": "Gesperrt",
     "ballastTitle": "Achsballast des Allradschleppers",
-    "frontShare": "{pct}% vorn"
+    "frontShare": "{pct}% vorn",
+    "geofenceDeclared": "Im Feld geblieben",
+    "windDeclared": "Windgrenze eingehalten",
+    "declaredYes": "Ja, erklärt",
+    "declaredNo": "Nein",
+    "declarationNote": "Angaben des Lohnunternehmers: Seine Maschine sendet keine Daten, mit denen sie sich prüfen ließen. Sie werden mit Ihrem Namen gespeichert.",
+    "declaredByLine": "Erklärt, erfasst von {who}"
   },
   "portfolioConsole": {
     "title": "Genossenschafts- und Mehrbetriebsportfolio",

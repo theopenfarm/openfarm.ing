@@ -398,15 +398,19 @@ const ballastFront = strings.fillPlaceholders(copy.fleetConsole.frontShare, { pc
                             <input type="number" inputmode="decimal" name="actual_hectares" min="0" step="any" required class="flight-input">
                           </label>
                           <label class="grid gap-1 text-[0.76rem]">
-                            <span class="flight-label">Geofence</span>
-                            <select name="geofence_verified" required class="flight-input"><option value="">{t:fleetConsole.select}</option><option value="yes">{t:fleetConsole.verified}</option><option value="no">{t:fleetConsole.failed}</option></select>
+                            <span class="flight-label">{t:fleetConsole.geofenceDeclared}</span>
+                            <select name="geofence_declared" required class="flight-input"><option value="">{t:fleetConsole.select}</option><option value="yes">{t:fleetConsole.declaredYes}</option><option value="no">{t:fleetConsole.declaredNo}</option></select>
                           </label>
                           <label class="grid gap-1 text-[0.76rem]">
-                            <span class="flight-label">Wind</span>
-                            <select name="wind_compliant" required class="flight-input"><option value="">{t:fleetConsole.select}</option><option value="yes">{t:fleetConsole.compliant}</option><option value="no">{t:fleetConsole.failed}</option></select>
+                            <span class="flight-label">{t:fleetConsole.windDeclared}</span>
+                            <select name="wind_declared" required class="flight-input"><option value="">{t:fleetConsole.select}</option><option value="yes">{t:fleetConsole.declaredYes}</option><option value="no">{t:fleetConsole.declaredNo}</option></select>
                           </label>
+                          <p class="m-0 w-full text-[0.74rem] text-[var(--text-3)]">{t:fleetConsole.declarationNote}</p>
                           <button type="submit" class="capability-button">{t:fleetConsole.recordOutcome}</button>
                         </form>
+                      @endif
+                      @if (tk.declaredBy)
+                        <span class="text-[0.74rem] text-[var(--text-3)]">{{ strings.fillPlaceholders(copy.fleetConsole.declaredByLine, { who: tk.declaredBy }) }}</span>
                       @endif
                     </div>
                   </li>

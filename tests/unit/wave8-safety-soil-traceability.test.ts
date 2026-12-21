@@ -332,10 +332,16 @@ describe('Wave 8: VDLUFA Soil Lab, Spectral Pass, Wildschaden Claims, Edge Enrol
       plannedHectares: 22,
       rateEurPerHa: 30,
     })
-    const done = completeContractorTicket({ farmId: 805, ticketId: tk.ticketId, actualHectares: 21.5, geofenceVerified: true, windCompliant: true })
-    expect(done?.proofSha256).toHaveLength(64)
+    // Nobody recorded it: no outcome.
+    expect(completeContractorTicket({ farmId: 805, ticketId: tk.ticketId, actualHectares: 21.5, geofenceDeclared: true, windDeclared: true, declaredBy: ' ' })).toBeNull()
+    const done = completeContractorTicket({ farmId: 805, ticketId: tk.ticketId, actualHectares: 21.5, geofenceDeclared: true, windDeclared: true, declaredBy: 'owner@hof.de' })
+    expect(done?.status).toBe('completed')
+    expect(done?.receiptSha256).toHaveLength(64)
+    expect(done?.declaredBy).toBe('owner@hof.de')
     const csv = contractorTicketsToCsv(done ? [done] : [])
     expect(csv).toContain("'=HYPERLINK")
+    expect(csv.split('\n')[0]).toContain('geofence_declared,wind_declared,declared_by,receipt_sha256')
+    expect(csv).not.toContain('proof')
 
     const audit = recordHoldingAudit(805, {
       actor: 'owner@hof.de',
