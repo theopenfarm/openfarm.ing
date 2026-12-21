@@ -2590,7 +2590,12 @@
     "emergencyPassEnd": "End pass",
     "okEmergencyPassRevoked": "The pass has ended. Its link no longer opens.",
     "errEmergencyPass": "Could not create the pass. Name the gate and give its latitude and longitude, for example 52.12345 and 5.12345.",
-    "errEmergencyPassRevoked": "That pass had already ended."
+    "errEmergencyPassRevoked": "That pass had already ended.",
+    "actEscalate": "Call the control room",
+    "actResolve": "Resolve",
+    "dismissReasonLabel": "Why dismiss this incident",
+    "dismissReasonPick": "Reason to dismiss",
+    "errIncidentClosed": "That incident is already closed, or that response does not fit its state. The list is up to date now."
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Authorise this herd move? The drones may start driving the mob as soon as its welfare window opens.",
@@ -3350,6 +3355,14 @@
       "fire_brigade": "Fire brigade",
       "emergency_vet": "Emergency vet",
       "police": "Police"
+    },
+    "incidentDismissReason": {
+      "wildlife": "Wildlife",
+      "livestock": "Our own livestock",
+      "weather": "Weather",
+      "known_person": "Someone we know",
+      "sensor_fault": "Sensor fault",
+      "other": "Other"
     }
   },
   "diagrams": {

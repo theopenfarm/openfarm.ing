@@ -481,6 +481,41 @@ const VALID_RESPONSE_ACTIONS = new Set<IncidentResponseActionKind>([
   'resolve',
 ])
 
+type IncidentStatus = 'open' | 'verifying' | 'escalated' | 'resolved' | 'dismissed' | 'suppressed'
+
+/**
+ * What a response may do from each status. A closed incident (resolved or
+ * dismissed) takes no further response, so nothing dispatches a drone or
+ * sounds a siren for it; an escalated one is resolved, not dismissed.
+ */
+const RESPONSES_FROM: Record<IncidentStatus, ReadonlySet<IncidentResponseActionKind>> = {
+  open: new Set(['acknowledge', 'dismiss', 'floodlights', 'siren', 'verify_drone', 'verify_rover', 'escalate_control_room', 'resolve']),
+  suppressed: new Set(['acknowledge', 'dismiss', 'floodlights', 'siren', 'verify_drone', 'verify_rover', 'escalate_control_room', 'resolve']),
+  verifying: new Set(['acknowledge', 'dismiss', 'floodlights', 'siren', 'verify_drone', 'verify_rover', 'escalate_control_room', 'resolve']),
+  escalated: new Set(['acknowledge', 'floodlights', 'siren', 'verify_drone', 'verify_rover', 'resolve']),
+  resolved: new Set(),
+  dismissed: new Set(),
+}
+
+/** Why an incident was dismissed; the night's false alarms are reviewed by these. */
+export const INCIDENT_DISMISS_REASONS = ['wildlife', 'livestock', 'weather', 'known_person', 'sensor_fault', 'other'] as const
+
+export function incidentResponseAllowed(status: string, action: string): boolean {
+  const allowed = RESPONSES_FROM[status as IncidentStatus]
+  return Boolean(allowed?.has(action as IncidentResponseActionKind))
+}
+
+function statusAfter(action: IncidentResponseActionKind, status: string, platform: string): { status: string, platform: string } {
+  switch (action) {
+    case 'dismiss': return { status: 'dismissed', platform }
+    case 'resolve': return { status: 'resolved', platform }
+    case 'escalate_control_room': return { status: 'escalated', platform }
+    case 'verify_drone': return { status: status === 'escalated' ? status : 'verifying', platform: 'drone' }
+    case 'verify_rover': return { status: status === 'escalated' ? status : 'verifying', platform: 'ofr1_rover' }
+    default: return { status, platform }
+  }
+}
+
 export async function respondToIncident(
   farmIds: number[],
   incidentId: number,
@@ -494,47 +529,61 @@ export async function respondToIncident(
   if (farmIds.length === 0)
     return { ok: false as const, status: 403, error: 'No holding in scope.' }
 
-  const row = await SecurityIncident.where('id', incidentId).whereIn('farm_id', farmIds).first() as any
-  if (!row?.id)
-    return { ok: false as const, status: 404, error: 'Security incident not found.' }
-
-  const logEntries = safeJsonArray<Record<string, unknown>>(row.response_log)
   const note = String(options.note ?? '').trim().slice(0, 240)
   const feedbackLabel = String(options.feedbackLabel ?? '').trim().slice(0, 120)
+  if (action === 'dismiss' && !(INCIDENT_DISMISS_REASONS as readonly string[]).includes(feedbackLabel))
+    return { ok: false as const, status: 422, error: `A dismissal needs a reason: ${INCIDENT_DISMISS_REASONS.join(', ')}.` }
 
-  logEntries.push({
-    at: now.toISOString(),
-    actor: `user:${actorId}`,
-    action,
-    ...(feedbackLabel ? { feedbackLabel } : {}),
-    ...(note ? { note } : {}),
-  })
+  // Read, check the transition, then write only if nobody wrote in between:
+  // a concurrent response is retried on the fresh row, so no log entry is lost.
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const row = await db.selectFrom('security_incidents')
+      .select(['id', 'farm_id', 'status', 'verification_platform', 'response_log', 'purged_at', 'updated_at'])
+      .where('id', '=', incidentId)
+      .where('farm_id', 'in', farmIds)
+      .executeTakeFirst() as { id: number, farm_id: number, status: string | null, verification_platform: string | null, response_log: string | null, purged_at: string | null, updated_at: string | null } | undefined
+    if (!row?.id)
+      return { ok: false as const, status: 404, error: 'Security incident not found.' }
+    if (row.purged_at)
+      return { ok: false as const, status: 409, error: 'This incident was purged under the retention policy.' }
+    const currentStatus = String(row.status ?? 'open')
+    if (!incidentResponseAllowed(currentStatus, action))
+      return { ok: false as const, status: 409, error: `A ${currentStatus} incident does not take the ${action} response.` }
 
-  let nextStatus = String(row.status ?? 'open')
-  let nextPlatform = String(row.verification_platform ?? 'fixed_only')
-  if (action === 'dismiss')
-    nextStatus = 'dismissed'
-  else if (action === 'resolve')
-    nextStatus = 'resolved'
-  else if (action === 'escalate_control_room')
-    nextStatus = 'escalated'
-  else if (action === 'verify_drone') {
-    nextStatus = 'verifying'
-    nextPlatform = 'drone'
+    const logEntries = safeJsonArray<Record<string, unknown>>(row.response_log)
+    logEntries.push({
+      at: now.toISOString(),
+      actor: `user:${actorId}`,
+      action,
+      ...(feedbackLabel ? { feedbackLabel } : {}),
+      ...(note ? { note } : {}),
+    })
+    const next = statusAfter(action as IncidentResponseActionKind, currentStatus, String(row.verification_platform ?? 'fixed_only'))
+    const stamp = now.getTime() > Date.parse(String(row.updated_at ?? '')) ? now.toISOString() : new Date(Date.parse(String(row.updated_at)) + 1).toISOString()
+
+    let query = db.updateTable('security_incidents')
+      .set({
+        status: next.status,
+        verification_platform: next.platform,
+        response_log: JSON.stringify(logEntries.slice(-100)),
+        updated_at: stamp,
+        ...(feedbackLabel ? { feedback_label: feedbackLabel } : {}),
+      } as never)
+      .where('id', '=', Number(row.id))
+      .where('farm_id', '=', Number(row.farm_id))
+      .where('status', '=', currentStatus)
+      .where('purged_at', 'is', null)
+    query = row.updated_at === null ? query.where('updated_at', 'is', null) : query.where('updated_at', '=', row.updated_at)
+    const written = await query.returning(['id']).executeTakeFirst()
+    if (written) {
+      // A direct update skips the model observer, so the realtime fan-out is told here.
+      const fresh = await SecurityIncident.find(Number(row.id))
+      if (fresh)
+        void Promise.resolve(dispatch('securityincident:updated', fresh)).catch(() => {})
+      return { ok: true as const, status: next.status, action, id: Number(row.id) }
+    }
   }
-  else if (action === 'verify_rover') {
-    nextStatus = 'verifying'
-    nextPlatform = 'ofr1_rover'
-  }
-
-  await SecurityIncident.where('id', Number(row.id)).where('farm_id', Number(row.farm_id)).update({
-    status: nextStatus,
-    verification_platform: nextPlatform,
-    response_log: JSON.stringify(logEntries.slice(-100)),
-    ...(feedbackLabel ? { feedback_label: feedbackLabel } : {}),
-  } as any)
-
-  return { ok: true as const, status: nextStatus, action, id: Number(row.id) }
+  return { ok: false as const, status: 409, error: 'The incident changed while responding. Reload and try again.' }
 }
 
 export async function setIncidentLegalHold(

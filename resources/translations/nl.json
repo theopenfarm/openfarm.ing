@@ -2590,7 +2590,12 @@
     "emergencyPassEnd": "Pas beëindigen",
     "okEmergencyPassRevoked": "De pas is beëindigd. De link opent niet meer.",
     "errEmergencyPass": "De pas kon niet worden aangemaakt. Noem het hek en geef de breedte- en lengtegraad op, bijvoorbeeld 52.12345 en 5.12345.",
-    "errEmergencyPassRevoked": "Die pas was al beëindigd."
+    "errEmergencyPassRevoked": "Die pas was al beëindigd.",
+    "actEscalate": "Meldkamer inschakelen",
+    "actResolve": "Afgehandeld",
+    "dismissReasonLabel": "Waarom dit incident wordt afgewezen",
+    "dismissReasonPick": "Reden om af te wijzen",
+    "errIncidentClosed": "Dit incident is al gesloten, of deze reactie past niet bij de status. De lijst is nu bijgewerkt."
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Deze kuddeverplaatsing goedkeuren? De drones mogen de kudde drijven zodra het welzijnsvenster opent.",
@@ -3350,6 +3355,14 @@
       "fire_brigade": "Brandweer",
       "emergency_vet": "Spoeddierenarts",
       "police": "Politie"
+    },
+    "incidentDismissReason": {
+      "wildlife": "Wild",
+      "livestock": "Eigen vee",
+      "weather": "Weer",
+      "known_person": "Iemand die we kennen",
+      "sensor_fault": "Sensorstoring",
+      "other": "Anders"
     }
   },
   "diagrams": {

@@ -122,7 +122,7 @@ triggers for another holding. An `edge:ingest` API key is the simpler choice.
 | `GET /api/security` | Holding security overview: active mode, sensors, open & recent incidents, passes, permits, and metrics |
 | `POST /api/security/triggers` | Ingest and fuse multi-sensor triggers (edge HMAC webhook or authenticated operator) |
 | `POST /api/security/mode` | Switch operating mode (`working_day`, `night_armed`, `harvest_rush`, `lambing_calving`, `away_holiday`) |
-| `POST /api/security/incidents/{id}/respond` | Operator response (`floodlights`, `verify_drone`, `verify_rover`, `dispatch_control_room`, `acknowledge`, `dismiss`) |
+| `POST /api/security/incidents/{id}/respond` | Operator response: `acknowledge`, `floodlights`, `siren`, `verify_drone`, `verify_rover`, `escalate_control_room`, `resolve`, or `dismiss` with a `feedback_label` of `wildlife`, `livestock`, `weather`, `known_person`, `sensor_fault` or `other`. A resolved or dismissed incident takes no further response, and an escalated one is resolved, not dismissed (409). Owners, co-managers and the night watch may respond |
 | `POST /api/security/incidents/{id}/legal-hold` | Freeze or release GDPR Legal Hold on an incident with police/insurer case reference |
 | `GET /api/security/incidents/{id}/evidence` | Export signed SHA-256 chain-of-custody evidence manifest |
 | `POST /api/security/passes`, `/{id}/revoke` | Create or revoke authorized presence, guardian-dog, and scheduled delivery passes |

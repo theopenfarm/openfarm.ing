@@ -36,6 +36,14 @@ const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id),
 const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'security:read')
 const farm = roleBlocked ? null : accessibleFarm
 const canWriteSecurity = Boolean(farm) && board.hasHoldingScopePermission(farm, 'security:write')
+// The night watch answers incidents without managing the rest of the console.
+const canRespond = canWriteSecurity || (Boolean(farm) && board.hasHoldingScopePermission(farm, 'security:respond'))
+const dismissReasons = sec.INCIDENT_DISMISS_REASONS
+const incidentQuickActions = [
+  { action: 'floodlights', label: '{t:securityConsole.actFloodlights}' },
+  { action: 'verify_drone', label: '{t:securityConsole.actVerifyDrone}' },
+  { action: 'verify_rover', label: '{t:securityConsole.actVerifyRover}' },
+]
 const overview = farm ? await sec.securityOverviewFor(farm.id) : null
 
 const openIncidents = overview
@@ -43,6 +51,8 @@ const openIncidents = overview
       .filter(item => !['resolved', 'dismissed', 'suppressed'].includes(item.status))
       .map(item => ({
         ...item,
+        canDismiss: sec.incidentResponseAllowed(item.status, 'dismiss'),
+        canEscalate: sec.incidentResponseAllowed(item.status, 'escalate_control_room'),
         previewSvg: secMap.renderSecurityMap({
           id: `dash-inc-${item.id}`,
           title: strings.fillPlaceholders(copy.securityConsole.mapPreviewTitle, { id: item.id }),
@@ -157,6 +167,8 @@ const secErr = errParam === 'mode'
   ? '{t:securityConsole.errMode}'
   : (errParam === 'respond' || errParam === 'incident')
       ? '{t:securityConsole.errRespond}'
+      : errParam === 'incident_closed'
+        ? '{t:securityConsole.errIncidentClosed}'
       : errParam === 'hold'
         ? '{t:securityConsole.errHold}'
         : errParam === 'pass'
@@ -442,28 +454,43 @@ onMount(() => {
                       {{ incident.zoneLabel }} · {t:enums.incidentSeverity.{{ incident.severity }}} · {t:enums.incidentStatus.{{ incident.status }}} · {t:securityConsole.platformLabel}: {t:enums.verificationPlatform.{{ incident.verificationPlatform }}} · {t:securityConsole.confidenceLabel} {{ Math.round(incident.confidence * 100) }}%
                     </p>
                   </div>
-                  <div class="flex flex-wrap gap-2">
+                  @if (canRespond)
+                  <div class="flex flex-wrap gap-2 items-start">
+                    @foreach (incidentQuickActions as quick)
+                      <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="action" value="{{ quick.action }}">
+                        <button type="submit" class="flight-submit">{{ quick.label }}</button>
+                      </form>
+                    @endforeach
+                    @if (incident.canEscalate)
+                      <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="action" value="escalate_control_room">
+                        <button type="submit" class="flight-submit">{t:securityConsole.actEscalate}</button>
+                      </form>
+                    @endif
                     <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                      <input type="hidden" name="action" value="floodlights">
-                      <button type="submit" class="flight-submit">{t:securityConsole.actFloodlights}</button>
+                      <input type="hidden" name="action" value="resolve">
+                      <button type="submit" class="flight-submit">{t:securityConsole.actResolve}</button>
                     </form>
-                    <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
-                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                      <input type="hidden" name="action" value="verify_drone">
-                      <button type="submit" class="flight-submit">{t:securityConsole.actVerifyDrone}</button>
-                    </form>
-                    <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
-                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                      <input type="hidden" name="action" value="verify_rover">
-                      <button type="submit" class="flight-submit">{t:securityConsole.actVerifyRover}</button>
-                    </form>
-                    <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
-                      <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                      <input type="hidden" name="action" value="dismiss">
-                      <input type="hidden" name="feedback_label" value="false_positive_other">
-                      <button type="submit" class="capability-button capability-button-off">{t:securityConsole.actDismiss}</button>
-                    </form>
+                    @if (incident.canDismiss)
+                      <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond" class="flex flex-wrap gap-2 items-center">
+                        <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                        <input type="hidden" name="action" value="dismiss">
+                        <label class="sr-only" for="dismiss-reason-{{ incident.id }}">{t:securityConsole.dismissReasonLabel}</label>
+                        <select id="dismiss-reason-{{ incident.id }}" name="feedback_label" required class="flight-input">
+                          <option value="">{t:securityConsole.dismissReasonPick}</option>
+                          @foreach (dismissReasons as reason)
+                            <option value="{{ reason }}">{t:enums.incidentDismissReason.{{ reason }}}</option>
+                          @endforeach
+                        </select>
+                        <button type="submit" class="capability-button capability-button-off">{t:securityConsole.actDismiss}</button>
+                      </form>
+                    @endif
+                  </div>
+                  @endif
                   </div>
                 </div>
 

@@ -2590,7 +2590,12 @@
     "emergencyPassEnd": "Pass beenden",
     "okEmergencyPassRevoked": "Der Pass ist beendet. Sein Link öffnet sich nicht mehr.",
     "errEmergencyPass": "Der Pass konnte nicht erstellt werden. Nennen Sie die Zufahrt und geben Sie Breiten- und Längengrad an, zum Beispiel 52.12345 und 5.12345.",
-    "errEmergencyPassRevoked": "Dieser Pass war bereits beendet."
+    "errEmergencyPassRevoked": "Dieser Pass war bereits beendet.",
+    "actEscalate": "Leitstelle rufen",
+    "actResolve": "Erledigt",
+    "dismissReasonLabel": "Warum dieser Vorfall verworfen wird",
+    "dismissReasonPick": "Grund zum Verwerfen",
+    "errIncidentClosed": "Dieser Vorfall ist bereits abgeschlossen, oder diese Reaktion passt nicht zu seinem Stand. Die Liste ist jetzt aktuell."
   },
   "herdingConsole": {
     "confirmAuthoriseMove": "Diesen Umtrieb freigeben? Die Drohnen dürfen die Herde treiben, sobald ihr Tierwohl-Zeitfenster beginnt.",
@@ -3350,6 +3355,14 @@
       "fire_brigade": "Feuerwehr",
       "emergency_vet": "Notfalltierarzt",
       "police": "Polizei"
+    },
+    "incidentDismissReason": {
+      "wildlife": "Wildtiere",
+      "livestock": "Eigenes Vieh",
+      "weather": "Wetter",
+      "known_person": "Bekannte Person",
+      "sensor_fault": "Sensorfehler",
+      "other": "Anderes"
     }
   },
   "diagrams": {

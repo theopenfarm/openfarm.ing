@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { farmIdsFor } from '../../Support/dashboard'
+import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
@@ -24,7 +24,8 @@ export default new Action({
     if (!farmer?.id)
       return wantsHtml(request) ? seeOther('/login', request) : Response.json({ ok: false, message: 'Sign in required.' }, { status: 401, headers: PRIVATE_JSON })
 
-    const ownedIds = await farmIdsFor(Number(farmer.id))
+    // Owners, co-managers (security:write) and the night watch (security:respond) answer incidents.
+    const ownedIds = await farmIdsWithScope(farmer, 'security:respond', 'security:write')
     const requestedFarmId = holdingId(request.get('farm_id') ?? request.get('farm'))
     const farmSuffix = requestedFarmId && ownedIds.includes(requestedFarmId) ? `&farm=${requestedFarmId}` : ''
     const incidentId = holdingId(request.getParam('id') ?? request.get('incident_id'))
@@ -37,8 +38,10 @@ export default new Action({
       note: String(request.get('note') ?? ''),
     })
 
-    if (!result.ok)
-      return wantsHtml(request) ? seeOther(`/dashboard/security?e=incident${farmSuffix}`, request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+    if (!result.ok) {
+      const code = result.status === 409 ? 'incident_closed' : 'incident'
+      return wantsHtml(request) ? seeOther(`/dashboard/security?e=${code}${farmSuffix}`, request) : Response.json({ ok: false, message: result.error }, { status: result.status, headers: PRIVATE_JSON })
+    }
 
     if (wantsHtml(request))
       return seeOther(`/dashboard/security?ok=responded${farmSuffix}`, request)
