@@ -91,18 +91,23 @@ export const EnergyOptimizeAction = new Action({
   async handle(request: RequestInstance) {
     await rateLimit('fleet-energy-optimize', 60).per('minute')
     const body = getBody(request)
-    const loads = Array.isArray(body.loads) && body.loads.length > 0
-      ? body.loads.slice(0, 100)
-      : [
-          { loadId: 'dock-1', name: 'Drone Dock Fast-Charge', powerKw: 6, durationHours: 2, priority: 'critical' },
-          { loadId: 'dryer-1', name: 'Grain Aeration Fan', powerKw: 14, durationHours: 4, priority: 'flexible' },
-        ]
-    const data = optimizeFarmEnergySchedule({
-      upsBatterySocPct: Number(body.upsBatterySocPct ?? 78),
-      slots: Array.isArray(body.slots) ? body.slots.slice(0, 168) : [],
-      loads,
-    })
-    return Response.json({ ok: true, data })
+    // A schedule is made for the holding's own loads, battery and prices; none is assumed.
+    if (!Array.isArray(body.loads) || body.loads.length === 0 || !Array.isArray(body.slots) || body.slots.length === 0
+      || body.upsBatterySocPct === undefined || body.upsBatterySocPct === null || String(body.upsBatterySocPct).trim() === '')
+      return Response.json({ ok: false, error: 'Required: loads, slots (hourly prices and solar surplus) and upsBatterySocPct.' }, { status: 422 })
+    try {
+      const data = optimizeFarmEnergySchedule({
+        upsBatterySocPct: Number(body.upsBatterySocPct),
+        slots: body.slots.slice(0, 168),
+        loads: body.loads.slice(0, 100),
+      })
+      return Response.json({ ok: true, data })
+    }
+    catch (error) {
+      if (error instanceof RangeError)
+        return Response.json({ ok: false, error: error.message }, { status: 422 })
+      throw error
+    }
   },
 })
 

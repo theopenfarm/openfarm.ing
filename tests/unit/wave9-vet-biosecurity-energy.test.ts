@@ -153,16 +153,29 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     const w2 = recordWaterAbstraction({ farmId: 905, permitId: 'WELL-A', seasonYear, eventId: 'b', addVolumeM3: 300 })
     expect(w2.allowed).toBe(false)
 
-    const energy = optimizeFarmEnergySchedule({
-      upsBatterySocPct: 82,
-      slots: [],
-      loads: [
-        { loadId: 'dock', name: 'Drone Dock', powerKw: 6, durationHours: 2, priority: 'critical' },
-        { loadId: 'pump', name: 'Irrigation Pump', powerKw: 15, durationHours: 4, priority: 'flexible' },
-      ],
-    })
+    // Expensive early hours, cheap sunny midday.
+    const day = Array.from({ length: 24 }, (_, hour) => ({ hour, epexEurMwh: hour >= 11 && hour <= 15 ? 20 : 120, pvSurplusKw: hour >= 10 && hour <= 16 ? 8 : 0 }))
+    const loads = [
+      { loadId: 'dock', name: 'Drone Dock', powerKw: 6, durationHours: 2, priority: 'critical' as const },
+      { loadId: 'pump', name: 'Irrigation Pump', powerKw: 15, durationHours: 4, priority: 'flexible' as const },
+    ]
+    const energy = optimizeFarmEnergySchedule({ upsBatterySocPct: 82, slots: day, loads })
     expect(energy.upsProtected).toBe(true)
     expect(energy.estimatedDailySavingsEur).toBeGreaterThan(0)
+    // No prices, no schedule: none is made up.
+    expect(() => optimizeFarmEnergySchedule({ upsBatterySocPct: 82, slots: [], loads })).toThrow(RangeError)
+
+    // The same low price every hour: moving a load saves nothing.
+    const flat = optimizeFarmEnergySchedule({ upsBatterySocPct: 82, slots: Array.from({ length: 24 }, (_, hour) => ({ hour, epexEurMwh: 10, pvSurplusKw: 0 })), loads })
+    expect(flat.estimatedDailySavingsEur).toBe(0)
+    expect(flat.baselineGridCostEur).toBe(flat.optimizedGridCostEur)
+    // Half an hour at 2 kW is 1 kWh, not a whole hour's 2 kWh.
+    const brief = optimizeFarmEnergySchedule({ upsBatterySocPct: 82, slots: [{ hour: 0, epexEurMwh: 100, pvSurplusKw: 0 }], loads: [{ loadId: 'f', name: 'Fan', powerKw: 2, durationHours: 0.5, priority: 'normal' }] })
+    expect(brief.schedule[0]!.gridKwh).toBe(1)
+    expect(brief.optimizedGridCostEur).toBe(0.1)
+    // A load longer than the price window is reported, not cut short.
+    const tooLong = optimizeFarmEnergySchedule({ upsBatterySocPct: 82, slots: day.slice(0, 3), loads: [loads[1]!] })
+    expect(tooLong.schedule[0]!.unscheduledReason).toBe('longer_than_window')
 
     const eudr = buildEudrAndCarbonDds({
       farmName: 'Hofgut Lindenbach',
@@ -222,7 +235,9 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     expect((await OrchardFrostAction.handle(makeMockRequest({ jsonBody: { crop: 'apple', forecastMinTempC: -2 } }))).status).toBe(200)
     expect((await GrazingPlanAction.handle(makeMockRequest({ jsonBody: { paddockHectares: 8 } }))).status).toBe(200)
     expect((await BiosecurityEvaluateAction.handle(makeMockRequest({ jsonBody: { disease: 'avian_influenza', distanceToOutbreakKm: 4 } }))).status).toBe(200)
-    expect((await EnergyOptimizeAction.handle(makeMockRequest({ jsonBody: { upsBatterySocPct: 80 } }))).status).toBe(200)
+    // A schedule needs the holding's own loads and prices.
+    expect((await EnergyOptimizeAction.handle(makeMockRequest({ jsonBody: { upsBatterySocPct: 80 } }))).status).toBe(422)
+    expect((await EnergyOptimizeAction.handle(makeMockRequest({ jsonBody: { upsBatterySocPct: 80, slots: [{ hour: 0, epexEurMwh: 90, pvSurplusKw: 0 }, { hour: 1, epexEurMwh: 40, pvSurplusKw: 0 }], loads: [{ loadId: 'f', name: 'Fan', powerKw: 3, durationHours: 1, priority: 'flexible' }] } }))).status).toBe(200)
     await db.unsafe('CREATE TEMP TABLE herds (id INTEGER, farm_id INTEGER, head_count INTEGER, deleted_at TEXT)').execute()
     try {
       const check = () => VeterinaryClearanceAction.handle(makeMockRequest({ headers: authHeaders, query: { herd_id: 2 } }))

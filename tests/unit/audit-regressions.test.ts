@@ -366,6 +366,7 @@ describe('Audit Regression Suite: SQLite Ops & Domain Safety', () => {
     })
     expect(energy.upsProtected).toBe(false)
     expect(energy.schedule.find(s => s.loadId === 'flex')?.scheduledHours).toEqual([])
+    expect(energy.schedule.find(s => s.loadId === 'flex')?.unscheduledReason).toBe('ups_reserve')
     expect(energy.schedule.find(s => s.loadId === 'crit')?.scheduledHours.length).toBe(2)
 
     // NaN fail-closed checks
