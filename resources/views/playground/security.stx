@@ -17,8 +17,8 @@ if (run && typeof setResponseHeader === 'function') {
   )
 }
 
-const title = '{t:securityPlayground.title} - Open Farming'
-const description = '{t:securityPlayground.lede}'
+const title = '{t:pageMeta.securityPlaygroundTitle}'
+const description = '{t:pageMeta.securityPlaygroundDesc}'
 const activeNav = 'playground'
 const pagePath = '/playground/security'
 const pageNoIndex = Boolean(run && run.customized)

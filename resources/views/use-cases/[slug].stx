@@ -1,6 +1,7 @@
 <script server>
 const nodePath = require('node:path')
 const catalog = await import(nodePath.join(process.cwd(), 'app/Support/catalog.ts'))
+const pageMeta = await import(nodePath.join(process.cwd(), 'app/Support/page-meta.ts'))
 
 const slug = String((typeof params === 'object' && params && params.slug) || '').replace(/[^a-z0-9-]/gi, '')
 const useCase = await catalog.displayUseCase(slug)
@@ -17,8 +18,8 @@ const useCaseCount = allUseCasesList.length
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
 const copy = strings.pageTranslations()
 const notFoundText = strings.fillPlaceholders(copy.useCaseDetail.notFoundBody, { count: useCaseCount })
-const title = useCase ? `${useCase.name} - Open Farming` : '{t:useCaseDetail.notFound} - Open Farming'
-const description = useCase ? useCase.summary : notFoundText
+const title = useCase ? pageMeta.metaTitle(strings.translateTokens(useCase.name)) : '{t:useCaseDetail.notFound} - Open Farming'
+const description = useCase ? pageMeta.metaDescription(strings.translateTokens(useCase.summary)) : notFoundText
 const activeNav = 'use-cases'
 const pagePath = `/use-cases/${slug}`
 const ogCard = useCase ? `use-cases/${slug}` : 'home'

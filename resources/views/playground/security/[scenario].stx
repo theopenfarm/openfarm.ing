@@ -2,6 +2,7 @@
 const nodePath = require('node:path')
 const playground = await import(nodePath.join(process.cwd(), 'app/Support/security/playground.ts'))
 const herdingI18n = await import(nodePath.join(process.cwd(), 'app/Support/herding/i18n.ts'))
+const pageMeta = await import(nodePath.join(process.cwd(), 'app/Support/page-meta.ts'))
 
 const serveCtx = typeof globalThis === 'object' ? (globalThis as { __stxServeContext?: { locale?: string } }).__stxServeContext : null
 const activeLocale = herdingI18n.normalizeHerdingLocale(serveCtx?.locale)
@@ -24,8 +25,8 @@ else if (typeof setResponseHeader === 'function') {
   )
 }
 
-const title = run ? `${run.scenario.name} - {t:securityPlayground.title} - Open Farming` : '{t:securityPlayground.notFoundTitle} - Open Farming'
-const description = run ? run.scenario.brief : '{t:securityPlayground.notFoundBody}'
+const title = run ? pageMeta.metaTitle(run.scenario.name) : '{t:securityPlayground.notFoundTitle} - Open Farming'
+const description = run ? pageMeta.metaDescription(run.scenario.brief) : '{t:securityPlayground.notFoundBody}'
 const activeNav = 'playground'
 const pagePath = `/playground/security/${slug}`
 const pageNoIndex = !run || Boolean(run.customized)

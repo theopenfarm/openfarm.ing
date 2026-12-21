@@ -49,7 +49,8 @@ const scenarioOptions = scenariosMod.scenarios.map((w: { slug: string, name: str
 })
 
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
-const title = strings.fillPlaceholders(strings.translationsFor(activeLocale).herdingPlayground.compareMetaTitle, { a: runA.world.name, b: runB.world.name })
+const pageMeta = await import(nodePath.join(process.cwd(), 'app/Support/page-meta.ts'))
+const title = pageMeta.metaTitle(strings.fillPlaceholders(strings.translationsFor(activeLocale).herdingPlayground.compareMetaTitle, { a: runA.world.name, b: runB.world.name }))
 const backLabel = strings.fillPlaceholders(strings.translationsFor(activeLocale).herdingPlayground.compareBackTo, { name: runA.world.name })
 const description = '{t:herdingPlayground.compareMetaDesc}'
 const activeNav = 'playground'

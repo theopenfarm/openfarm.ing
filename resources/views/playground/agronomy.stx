@@ -14,8 +14,8 @@ if (typeof setResponseHeader === 'function') {
     agroSignedIn ? 'private, no-store' : 'public, max-age=300, s-maxage=86400, stale-while-revalidate=86400',
   )
 }
-const title = '{t:agronomyLab.title} - Open Farming'
-const description = '{t:agronomyLab.lede}'
+const title = '{t:pageMeta.agronomyLabTitle}'
+const description = '{t:pageMeta.agronomyLabDesc}'
 const activeNav = 'playground'
 const pagePath = '/playground/agronomy'
 const ogCard = 'field-report'

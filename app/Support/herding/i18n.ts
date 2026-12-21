@@ -4,6 +4,7 @@
  * instrument traces, black-box timeline logs, abort reasons, and SVG labels.
  */
 
+import { metaDescription, metaTitle } from '../page-meta'
 import type { LivestockSpecies, PressureProfile } from './envelope'
 import type { AirspaceObstacle, ObstacleTrack, PastureAttractor } from './pilot'
 import type { FlightLogEntry } from './recorder'
@@ -963,8 +964,8 @@ export function localizedPageMeta(locale: HerdingLocale, scenarioName?: string, 
   if (locale === 'de') {
     if (scenarioName) {
       return {
-        title: `${scenarioName} - Hüten-Spielplatz - Open Farming`,
-        description: scenarioBrief ?? 'Deterministischer Hüten-Simulator von Open Farming.',
+        title: metaTitle(scenarioName),
+        description: scenarioBrief ? metaDescription(scenarioBrief) : 'Deterministischer Hüten-Simulator von Open Farming.',
       }
     }
     return {
@@ -975,8 +976,8 @@ export function localizedPageMeta(locale: HerdingLocale, scenarioName?: string, 
   if (locale === 'nl') {
     if (scenarioName) {
       return {
-        title: `${scenarioName} - Drijf-speeltuin - Open Farming`,
-        description: scenarioBrief ?? 'Deterministische drijfsimulator van Open Farming.',
+        title: metaTitle(scenarioName),
+        description: scenarioBrief ? metaDescription(scenarioBrief) : 'Deterministische drijfsimulator van Open Farming.',
       }
     }
     return {
@@ -986,12 +987,12 @@ export function localizedPageMeta(locale: HerdingLocale, scenarioName?: string, 
   }
   if (scenarioName) {
     return {
-      title: `${scenarioName} - Herding playground - Open Farming`,
-      description: scenarioBrief ?? 'Deterministic herding simulator by Open Farming.',
+      title: metaTitle(scenarioName),
+      description: scenarioBrief ? metaDescription(scenarioBrief) : 'Deterministic herding simulator by Open Farming.',
     }
   }
   return {
     title: 'Herding playground - Open Farming',
-    description: 'Interactive deterministic herding simulator and graphical engineering explainer. Scrub every tick, inspect aeroacoustics and TierSchG compliance, and test custom scenarios.',
+    description: 'Interactive, deterministic herding simulator. Scrub every tick, inspect the aeroacoustics and TierSchG limits, and test your own scenarios.',
   }
 }

@@ -133,6 +133,25 @@ export function fillPlaceholders(text: string, values: Record<string, string | n
 }
 
 /**
+ * Resolve the `{t:key}` tokens in `text` now, where the page would resolve
+ * them only after its server script ran. For a value that has to be measured
+ * or cut first, such as a catalog summary that becomes a meta description.
+ * A token naming no string is left as it is.
+ */
+export function translateTokens(text: string, locale: SiteLocale = pageLocale()): string {
+  const table = translationsFor(locale) as unknown as Record<string, unknown>
+  return text.replace(/\{t:([\w.-]+)\}/g, (whole, key: string) => {
+    let node: unknown = table
+    for (const part of key.split('.')) {
+      if (!node || typeof node !== 'object')
+        return whole
+      node = (node as Record<string, unknown>)[part]
+    }
+    return typeof node === 'string' ? node : whole
+  })
+}
+
+/**
  * Pick the singular or plural form of a counted phrase and fill `{count}`
  * and any other placeholders it carries.
  */
