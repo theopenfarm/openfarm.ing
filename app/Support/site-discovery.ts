@@ -95,7 +95,6 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     ? new RegExp(`^/(?:${nonDefaultLocales.map(locale => locale.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=/|$)`)
     : null
   const origin = site.url.replace(/\/$/, '')
-  const lastmod = new Date().toISOString().slice(0, 10)
   const entries = publicDiscoveryPaths().map((loc) => {
     const basePath = (localePrefixPattern ? loc.replace(localePrefixPattern, '') : loc) || '/'
     const alternates = [
@@ -107,7 +106,6 @@ export function siteDiscoveryDocuments(): Record<string, string> {
     ]
     return {
       loc,
-      lastmod,
       priority: priorityFor(basePath),
       changefreq: 'weekly' as const,
       alternates,
@@ -174,7 +172,10 @@ export function siteDiscoveryDocuments(): Record<string, string> {
   ].join('\n')
 
   return {
-    'sitemap-pages.xml': generateSitemap(entries, { baseUrl: site.url, includeLastmod: true }),
+    // No <lastmod>: the files are generated on the server, from a release with
+    // no git history, so the only date to hand is today's, and a sitemap that
+    // dates every page to its build tells a crawler nothing true.
+    'sitemap-pages.xml': generateSitemap(entries, { baseUrl: site.url, includeLastmod: false }),
     'sitemap.xml': generateSitemapIndex(['/sitemap-pages.xml', '/docs/sitemap.xml'], site.url),
     'robots.txt': generateRobotsTxt({
       rules: [{
