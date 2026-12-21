@@ -73,11 +73,12 @@ export async function planCapabilityFlights(now: Date = new Date()): Promise<Cap
     }
   }
 
-  // Pre-index field-level capability overrides for O(1) lookup (eliminates O(C * F * S) scan).
+  // Field-level overrides, keyed exactly as the loop below looks them up
+  // (farm:field:slug), so a field with its own row is left to that row.
   const fieldOverrides = new Set<string>()
   for (const row of scopes) {
     if (row.field_id != null)
-      fieldOverrides.add(`${Number(row.farm_id)}:${String(row.feature_slug ?? '')}:${Number(row.field_id)}`)
+      fieldOverrides.add(`${Number(row.farm_id)}:${Number(row.field_id)}:${String(row.feature_slug ?? '')}`)
   }
 
   const fieldsByFarm = new Map<number, any[]>()
