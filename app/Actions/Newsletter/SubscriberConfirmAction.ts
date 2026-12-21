@@ -1,6 +1,6 @@
 import { Action } from '@stacksjs/actions'
 import { log } from '@stacksjs/logging'
-import { rateLimit } from '@stacksjs/router'
+import { defer, rateLimit } from '@stacksjs/router'
 import { sendSubscriptionConfirmation } from '../../Mail/SubscriptionConfirmation'
 import { syncCommsHqContact } from '../../Support/commshq'
 import { localePrefixFromRequest, seeOther, wantsHtml } from '../../Support/formResponse'
@@ -53,17 +53,26 @@ export default new Action({
         : Response.json({ success: false, message: 'This confirmation link is not valid' }, { status: 422 })
     }
 
+    // Both run after the response, as work the router tracks: a shutdown
+    // waits for them rather than dropping the welcome or the sync.
     if (outcome.status === 'confirmed') {
-      syncCommsHqContact({
-        email,
-        properties: { source: outcome.source, list: 'waitlist', status: 'subscribed' },
-      }).catch((err: unknown) => {
-        log.warn(`[SubscriberConfirmAction] CommsHQ contact sync failed: ${err instanceof Error ? err.message : String(err)}`)
-      })
-
-      sendSubscriptionConfirmation({ to: email, locale }).catch((err: unknown) => {
-        log.error(`[SubscriberConfirmAction] welcome mail failed: ${err instanceof Error ? err.message : String(err)}`)
-      })
+      const source = outcome.source
+      defer(async () => {
+        try {
+          await syncCommsHqContact({ email, properties: { source, list: 'waitlist', status: 'subscribed' } })
+        }
+        catch (err) {
+          log.warn(`[SubscriberConfirmAction] CommsHQ contact sync failed: ${err instanceof Error ? err.message : String(err)}`)
+        }
+      }, 'newsletter-commshq-sync')
+      defer(async () => {
+        try {
+          await sendSubscriptionConfirmation({ to: email, locale })
+        }
+        catch (err) {
+          log.error(`[SubscriberConfirmAction] welcome mail failed: ${err instanceof Error ? err.message : String(err)}`)
+        }
+      }, 'newsletter-welcome')
     }
 
     return html

@@ -2,7 +2,7 @@ import type { SignupOutcome } from '../Support/newsletter'
 import { Action } from '@stacksjs/actions'
 import { log } from '@stacksjs/logging'
 import { isUniqueViolation } from '@stacksjs/orm'
-import { rateLimit } from '@stacksjs/router'
+import { defer, rateLimit } from '@stacksjs/router'
 import { sendSubscriptionConfirmRequest } from '../Mail/SubscriptionConfirmRequest'
 import { localePrefixFromRequest, seeOther, wantsHtml } from '../Support/formResponse'
 import { recordNewsletterSignup } from '../Support/newsletter'
@@ -77,13 +77,18 @@ export default new Action({
       }
     }
 
+    // Sent after the response, as work the router tracks: a shutdown waits
+    // for it rather than dropping the mail.
     if (outcome === 'request') {
-      sendSubscriptionConfirmRequest({
-        to: email,
-        locale: siteLocale(localePrefixFromRequest(request).slice(1)),
-      }).catch((err: unknown) => {
-        log.error(`[SubscriberEmailAction] confirmation request failed: ${err instanceof Error ? err.message : String(err)}`)
-      })
+      const locale = siteLocale(localePrefixFromRequest(request).slice(1))
+      defer(async () => {
+        try {
+          await sendSubscriptionConfirmRequest({ to: email, locale })
+        }
+        catch (err) {
+          log.error(`[SubscriberEmailAction] confirmation request failed: ${err instanceof Error ? err.message : String(err)}`)
+        }
+      }, 'newsletter-confirm-request')
     }
 
     if (wantsHtml(request))
