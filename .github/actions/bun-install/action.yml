@@ -1,0 +1,36 @@
+name: Install dependencies
+description: >-
+  Install the locked dependencies, reusing Bun's package cache between runs.
+  Only the cache of downloaded packages is kept, never node_modules: the tree
+  is rebuilt from the lockfile every time, since restoring node_modules across
+  lock changes can keep stale nested renderer versions.
+
+inputs:
+  working-directory:
+    description: Directory holding the package.json and bun.lock to install.
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    - name: Point Bun at a cache directory this action owns
+      id: lock
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        echo "BUN_INSTALL_CACHE_DIR=$HOME/.cache/bun-install" >> "$GITHUB_ENV"
+        echo "digest=$(sha256sum bun.lock | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore the Bun package cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/bun-install
+        key: bun-install-${{ runner.os }}-${{ runner.arch }}-${{ steps.lock.outputs.digest }}
+        restore-keys: |
+          bun-install-${{ runner.os }}-${{ runner.arch }}-
+
+    - name: Install from the lockfile
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: bun install --frozen-lockfile

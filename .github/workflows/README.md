@@ -46,4 +46,8 @@ out and opens a pull request, so the date never reaches the test suite, which
 refuses an expired file. If the repository does not let Actions open pull
 requests, it pushes the branch and opens an issue instead.
 
-The scripts these workflows call live in [`../scripts/`](../scripts/).
+The scripts these workflows call live in [`../scripts/`](../scripts/). CI
+installs through [`../actions/bun-install`](../actions/bun-install/action.yml),
+which keeps Bun's package cache between runs but rebuilds `node_modules` from
+the lockfile each time. The test job builds the pinned drone planning worker
+once per drone commit and Bun version and reuses it after that.
