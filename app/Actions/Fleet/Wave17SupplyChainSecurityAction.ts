@@ -9,7 +9,7 @@ import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrig
 import { MAX_BENCHMARK_BUCKETS, protectCooperativeBenchmarks } from '../../Support/security/coop-privacy'
 import { attestArtifactSlsa, buildProjectCycloneDxSbom, verifyArtifactSlsa } from '../../Support/security/cra-sbom-slsa'
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
-import { issueHoldingSecretLease, revokeHoldingLeasesByPrefix } from '../../Support/security/lease-ssrf'
+import { issueHoldingSecretLease, revokeHoldingLeasesByPrefix } from '../../Support/security/secret-leases'
 import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
 const attestFields = {

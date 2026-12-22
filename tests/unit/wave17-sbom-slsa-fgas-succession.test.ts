@@ -12,17 +12,10 @@ import { evaluateCalfColostrum } from '../../app/Support/herding/calf-colostrum'
 import { generateTypeScriptSdkSource } from '../../app/Support/sdk-generator'
 import { protectCooperativeBenchmarks } from '../../app/Support/security/coop-privacy'
 import { attestArtifactSlsa, buildProjectCycloneDxSbom, verifyArtifactSlsa } from '../../app/Support/security/cra-sbom-slsa'
-import {
-  isHoldingLeaseActive,
-  issueHoldingSecretLease,
-  openHoldingAeadToken,
-  revokeHoldingLeasesByPrefix,
-  sealHoldingAeadToken,
-  validateOutboundRedirectHop,
-} from '../../app/Support/security/lease-ssrf'
+import { issueHoldingSecretLease, revokeHoldingLeasesByPrefix } from '../../app/Support/security/secret-leases'
 
 describe('Wave 17 CRA SBOM, SLSA Provenance, K-Anonymity, Leases, F-Gas, Calf Colostrum, Succession & Dashboards', () => {
-  it('builds CycloneDX 1.5 SBOM, verifies SLSA v1.0 provenance, protects k-anonymity, manages leases, blocks SSRF redirects & seals AEAD tokens', () => {
+  it('builds CycloneDX 1.5 SBOM, verifies SLSA v1.0 provenance, protects k-anonymity, and manages leases', () => {
     const sbom = buildProjectCycloneDxSbom()
     expect(sbom.bomFormat).toBe('CycloneDX')
     expect(sbom.specVersion).toBe('1.5')
@@ -49,18 +42,10 @@ describe('Wave 17 CRA SBOM, SLSA Provenance, K-Anonymity, Leases, F-Gas, Calf Co
     const farmId = 91701
     const now = 1_800_000_000_000
     const lease = issueHoldingSecretLease({ farmId, prefix: 'contractor/harvest', subjectId: 'c1', scope: 'telemetry:write', ttlSeconds: 600, actor: 'owner', nowMs: now })
-    expect(isHoldingLeaseActive(farmId, lease.leaseId, now + 1000)).toBe(true)
+    expect(lease.revoked).toBe(false)
+    expect(lease.expiresAt).toBe(new Date(now + 600_000).toISOString())
     expect(revokeHoldingLeasesByPrefix(farmId, 'contractor/', 'owner')).toBeGreaterThanOrEqual(1)
-    expect(isHoldingLeaseActive(farmId, lease.leaseId, now + 2000)).toBe(false)
-
-    expect(validateOutboundRedirectHop('https://hooks.example.de/a', 'https://169.254.169.254/latest/meta-data').safe).toBe(false)
-    expect(validateOutboundRedirectHop('https://hooks.example.de/a', '/v2/callback').safe).toBe(true)
-
-    expect(() => sealHoldingAeadToken({ farmId, role: 'owner' }, 'short', 'farm:91701', 300, 1_800_000_000)).toThrow()
-    const aeadSecret = 'holding-aead-secret-key-32-bytes!'
-    const aead = sealHoldingAeadToken({ farmId, role: 'owner' }, aeadSecret, 'farm:91701', 300, 1_800_000_000)
-    expect(openHoldingAeadToken(aead, aeadSecret, 'farm:91701', 1_800_000_010).valid).toBe(true)
-    expect(openHoldingAeadToken(aead, aeadSecret, 'farm:wrong', 1_800_000_010).valid).toBe(false)
+    expect(revokeHoldingLeasesByPrefix(farmId, 'contractor/', 'owner')).toBe(0)
   })
 
   it('evaluates subsoil gypsum/lime, soft-fruit tunnels, manure separator, BNatSchG §39 biodiversity & farm succession DSCR', () => {

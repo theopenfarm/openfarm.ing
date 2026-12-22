@@ -29,7 +29,7 @@ describe('account erasure', () => {
     const namespaces = new Set<string>()
     for (const file of files) {
       const source = readFileSync(file, 'utf8')
-      if (!/opsKv|SqliteNonceStore/.test(source))
+      if (!/opsKv/.test(source))
         continue
       // Namespace constants, and namespaces passed inline as a string.
       for (const match of source.matchAll(/^(?:export )?const [A-Z_0-9]+ = '([a-z][a-z0-9_:-]*)'/gm))

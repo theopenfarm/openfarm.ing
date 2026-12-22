@@ -110,7 +110,7 @@ hard-locked in software:
 
 - **Property-line privacy masks:** Public roads, footpaths, and neighbouring homes are stored as `privacy_masks` polygons on `PerimeterZone`, hashed into a signed `zoneDigestSha256`, and masked out before storage.
 - **Automatic retention purge:** `PurgeExpiredSecurityClips` runs hourly (`app/Scheduler.ts`), erasing raw trigger payloads and media references past `retention_expires_at` (default 72 hours) and writing a SHA-256 deletion receipt onto the audit chain.
-- **Legal Hold & tamper-evident export:** Operators can freeze any incident under **Legal Hold** with a police or insurer case reference, exempting it from automatic purge, and export a signed SHA-256 chain-of-custody manifest (`GET /api/security/incidents/{id}/evidence`) with optional C2PA hardware origin provenance claims.
+- **Legal Hold & tamper-evident export:** Operators can freeze any incident under **Legal Hold** with a police or insurer case reference, exempting it from automatic purge, and export a signed SHA-256 chain-of-custody manifest (`GET /api/security/incidents/{id}/evidence`).
 
 ## Operational resilience and human-factor controls
 
@@ -120,7 +120,6 @@ hard-locked in software:
 - **Offline "Island Mode" Edge Sync (`GET /api/security/island-snapshot`):** Exports a signed 24-hour snapshot of the active mode, delivery passes, and privacy mask digest so the local edge hub survives severed fiber and jammed LTE.
 - **Guaranteed-ACK Escalation Ladder:** Unacknowledged critical incidents step automatically from Critical Push (0 s) -> SMS (+45 s) -> Voice Call (+90 s) -> Backup Contact (+150 s) -> LoRaWAN Neighbour Relay (+180 s) -> VdS EN 50518 Control Room (+210 s), issuing a cryptographic ACK receipt when confirmed.
 - **Weekly Silent Readiness & Chaos Drill (`RunSecurityReadinessDrill`):** Runs every Sunday at 03:00 (and on demand via `POST /api/security/readiness-drill`) to audit dock UPS reserve, dual-SIM/LoRaWAN failover, electric fence baseline voltage, privacy-mask digest, SORA permit expiry (`< 30 days` warning), and TPM2/OTA integrity without waking neighbours.
-- **Privacy-Preserving Cooperative Rural Watch:** Emits district-level pattern advisories quantized to 10-15 km grid cells and 15-minute buckets with `k >= 2` anonymity and zero farm names, coordinates, or imagery.
 
 ## Deterministic Security Playground (12 scenarios)
 

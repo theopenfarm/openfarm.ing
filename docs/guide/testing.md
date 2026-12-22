@@ -143,7 +143,7 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/security-audit-trail.test.ts` | Mode, permit, pass, incident, evidence, halt, team and API key changes each leave one audit entry with who did it and their masked address |
 | `tests/unit/emergency-halt-access.test.ts` | Only holdings granting `emergency:halt` can be halted, and a requested holding narrows the halt |
 | `tests/unit/rescue-links.test.ts` | Fawn rescue links: shared by the holding, read and confirmed by token, ended by the holding or by a team member with a grant for that field |
-| `tests/unit/cyber-physical-security.test.ts` | GNSS, RTK, NTRIP, datum and challenge-response landing integrity |
+| `tests/unit/cyber-physical-security.test.ts` | GNSS, RTK and NTRIP integrity, C2 and dock pre-flight checks, signed prescriptions, and the Island Mode snapshot |
 | `tests/unit/launch-preflight.test.ts` | A launch check blocks on every section left out, the rover position and correction source included |
 
 ### Herding

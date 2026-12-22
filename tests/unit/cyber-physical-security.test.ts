@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer'
+import { verify } from 'node:crypto'
 import { describe, expect, test } from 'bun:test'
 import {
   assessVisionCalibrationHealth,
@@ -12,12 +14,7 @@ import { classifyPassiveDroneSighting, evaluateAirspaceGate } from '../../app/Su
 import {
   assessRfLinkHealth,
   generateC2KeyPair,
-  InMemoryNonceStore,
-  signMavlinkV2Frame,
-  signMissionBundle,
   verifyDualPlaneGeofence,
-  verifyMavlinkV2Frame,
-  verifyMissionBundle,
 } from '../../app/Support/security/c2-integrity'
 import { evaluateDockPreflight } from '../../app/Support/security/dock-safety'
 import { fuseSecurityTriggers } from '../../app/Support/security/fusion'
@@ -25,31 +22,22 @@ import { SECURITY_SCENARIOS, securityPlaygroundRun } from '../../app/Support/sec
 import {
   assessGnssIntegrity,
   computeAccuracyMargins,
-  createLandingPadChallenge,
-  validateDatumConsistency,
   validateNtripAnchor,
-  verifyLandingPadResponse,
 } from '../../app/Support/security/positioning'
-import { sha256Hex } from '../../app/Support/security/privacy'
+import { canonicalJson, sha256Hex } from '../../app/Support/security/privacy'
 import {
   acknowledgeFarmEscalation,
   advanceFarmEscalation,
-  buildC2paProvenanceClaim,
   buildIslandModeSnapshot,
-  buildQuantizedRuralWatchAdvisory,
-  canRolePerformSecurityAction,
   createFarmEscalationLadder,
   hashSecurityPin,
   runSecurityReadinessDrill,
-  signOtaRelease,
   verifyArmingCode,
-  verifyIslandModeSnapshot,
-  verifySignedOtaRelease,
 } from '../../app/Support/security/resilience'
 import type { FarmEscalationState } from '../../app/Support/security/resilience'
-import { checkAirGroundDeconfliction, evaluateRoverSafety } from '../../app/Support/security/rover-safety'
+import { checkAirGroundDeconfliction } from '../../app/Support/security/rover-safety'
 
-describe('GNSS, RTK, NTRIP, datum & challenge-response landing integrity', () => {
+describe('GNSS, RTK and NTRIP integrity', () => {
   test('detects SDR GNSS spoofing via IMU/baro divergence and inflates margins on RTK Float', () => {
     const spoofed = assessGnssIntegrity({
       fixQuality: 'rtk_fixed',
@@ -82,53 +70,17 @@ describe('GNSS, RTK, NTRIP, datum & challenge-response landing integrity', () =>
     expect(margins.dockLandingPermitted).toBe(false)
   })
 
-  test('validates NTRIP TLS + base anchor drift, dynamic AprilTag challenge, and datum consistency', () => {
+  test('validates NTRIP TLS and base anchor drift', () => {
     expect(validateNtripAnchor({ casterUrl: 'http://rtk2go.com:2101', tlsVerified: false, anchorDriftM: 1.4, baselineKm: 45, correctionAgeSeconds: 18 }).valid).toBe(false)
     expect(validateNtripAnchor({ casterUrl: 'ntrips://sapos.de:2101', tlsVerified: true, anchorDriftM: 0.04, baselineKm: 12, correctionAgeSeconds: 2 }).valid).toBe(true)
-
-    const now = new Date('2026-12-17T12:00:00.000Z')
-    const challenge = createLandingPadChallenge('dock-north-1', 'dock-secret-key', { now, ttlSeconds: 60 })
-    expect(verifyLandingPadResponse({ challenge, observedTagCode: challenge.expectedTagCode, dockSharedSecret: 'dock-secret-key', now }).verified).toBe(true)
-    expect(verifyLandingPadResponse({ challenge, observedTagCode: (challenge.expectedTagCode + 1) & 0xFFFF, dockSharedSecret: 'dock-secret-key', now }).verified).toBe(false)
-
-    expect(validateDatumConsistency({ horizontalDatum: 'WGS84', verticalDatum: 'WGS84_ELLIPSOID' }, { horizontalDatum: 'ETRS89', verticalDatum: 'WGS84_ELLIPSOID' }).valid).toBe(false)
-    expect(validateDatumConsistency({ horizontalDatum: 'WGS84', verticalDatum: 'WGS84_ELLIPSOID' }, { horizontalDatum: 'WGS84', verticalDatum: 'WGS84_ELLIPSOID' }).valid).toBe(true)
   })
 })
 
-describe('C2 Ed25519 mission bundles, MAVLink v2 signing, dual-plane geofence & RF FTS', () => {
-  test('signs and verifies mission bundles with zone digest lock and anti-replay nonce store', () => {
-    const keys = generateC2KeyPair()
-    const now = new Date('2026-12-17T12:00:00.000Z')
-    const zoneDigest = sha256Hex('farm-boundary-v1')
-    const store = new InMemoryNonceStore()
-
-    const bundle = signMissionBundle({
-      missionType: 'security_verify',
-      farmId: 1,
-      referenceId: 88,
-      aircraftSerial: 'OF-CLASSB-004',
-      zoneDigestSha256: zoneDigest,
-      maxAltitudeAglM: 35,
-      minStandoffM: 30,
-      authorisedByUserId: 12,
-    }, keys.privateKeyPem, { keyId: 'c2-key-1', subject: 'incident:88', ttlSeconds: 600, now })
-
-    expect(verifyMissionBundle(bundle, keys.publicKeyPem, { expectedZoneDigest: zoneDigest, now, nonceStore: store }).valid).toBe(true)
-    expect(verifyMissionBundle(bundle, keys.publicKeyPem, { expectedZoneDigest: zoneDigest, now, nonceStore: store }).valid).toBe(false)
-    expect(verifyMissionBundle(bundle, keys.publicKeyPem, { expectedZoneDigest: sha256Hex('other-farm'), now }).valid).toBe(false)
-  })
-
-  test('enforces dual-plane geofence, MAVLink v2 signing + monotonic timestamps, and FTS watchdog', () => {
+describe('C2 dual-plane geofence & RF FTS', () => {
+  test('enforces dual-plane geofence and FTS watchdog', () => {
     const digest = sha256Hex('boundary')
     expect(verifyDualPlaneGeofence({ registeredZoneDigestSha256: digest, flightControllerDigestSha256: digest, companionDigestSha256: digest }).valid).toBe(true)
     expect(verifyDualPlaneGeofence({ registeredZoneDigestSha256: digest, flightControllerDigestSha256: sha256Hex('stale'), companionDigestSha256: digest }).valid).toBe(false)
-
-    const payload = new Uint8Array([1, 2, 3, 4])
-    const sig = signMavlinkV2Frame({ linkId: 1, timestamp10Us: 1000, payloadBytes: payload, secretKey: 'mav-secret' })
-    expect(verifyMavlinkV2Frame({ protocolVersion: 2, linkId: 1, timestamp10Us: 1000, lastAcceptedTimestamp10Us: 900, payloadBytes: payload, signatureHex: sig, secretKey: 'mav-secret' }).valid).toBe(true)
-    expect(verifyMavlinkV2Frame({ protocolVersion: 1, linkId: 1, timestamp10Us: 1001, lastAcceptedTimestamp10Us: 1000, payloadBytes: payload, signatureHex: sig, secretKey: 'mav-secret' }).valid).toBe(false)
-    expect(verifyMavlinkV2Frame({ protocolVersion: 2, linkId: 1, timestamp10Us: 1000, lastAcceptedTimestamp10Us: 1000, payloadBytes: payload, signatureHex: sig, secretKey: 'mav-secret' }).valid).toBe(false)
 
     const rfBad = assessRfLinkHealth({
       wireguardPrimaryUp: true,
@@ -145,7 +97,7 @@ describe('C2 Ed25519 mission bundles, MAVLink v2 signing, dual-plane geofence & 
   })
 })
 
-describe('Dock BMS thermal-runaway, tamper zeroization, mmWave radar & OFR-1 ISO 18497 safety', () => {
+describe('Dock BMS thermal-runaway, tamper zeroization, mmWave radar & air-ground deconfliction', () => {
   test('isolates charger and quarantines battery on thermal-runaway precursor and zeroizes on tamper', () => {
     const verdict = evaluateDockPreflight({
       dockId: 'dock-1',
@@ -172,29 +124,7 @@ describe('Dock BMS thermal-runaway, tamper zeroization, mmWave radar & OFR-1 ISO
     expect(verdict.severity).toBe('critical')
   })
 
-  test('enforces ISO 18497 rover stop, anti-theft immobilizer, gate anti-tailgating, and air-ground deconfliction', () => {
-    const roverBad = evaluateRoverSafety({
-      roverId: 'ofr1-01',
-      safetyPlcHealthy: true,
-      eStopEngaged: false,
-      tactileBumperTriggered: false,
-      lidarProtectiveFieldClear: true,
-      tiltDegrees: 22,
-      wheelSlipPercent: 20,
-      insideSlurryOrDitchNoGo: false,
-      armed: false,
-      liftOrTowDetected: true,
-      outsideFarmBoundary: false,
-      gatePassedRecently: true,
-      gateClosedLockedConfirmed: false,
-      secondsSinceGatePassage: 35,
-    })
-    expect(roverBad.drivePermitted).toBe(false)
-    expect(roverBad.engageHardwareStop).toBe(true)
-    expect(roverBad.engageAntiTheftImmobilizer).toBe(true)
-    expect(roverBad.activateRecoveryBeacon).toBe(true)
-    expect(roverBad.raiseGateStuckAlert).toBe(true)
-
+  test('keeps a drone clear of the ground rover', () => {
     const conflict = checkAirGroundDeconfliction({ xM: 10, yM: 10, altitudeAglM: 8 }, { xM: 14, yM: 12, altitudeAglM: 0 })
     expect(conflict.clear).toBe(false)
     expect(conflict.recommendedAction).toBe('climb_and_offset')
@@ -319,7 +249,7 @@ describe('Airspace NOTAM/ADS-B/lightning, passive counter-UAS & resilience stack
     expect(rogue.countermeasurePolicy).toBe('passive_log_and_alert_only')
   })
 
-  test('enforces silent duress, RBAC expiry, escalation ladder, Island Mode, readiness drill, C2PA, Rural Watch & OTA', () => {
+  test('enforces silent duress, escalation ladder, Island Mode and readiness drill', () => {
     const keys = generateC2KeyPair()
     const primaryHash = hashSecurityPin('135790')
     const duressHash = hashSecurityPin('991100')
@@ -327,10 +257,6 @@ describe('Airspace NOTAM/ADS-B/lightning, passive counter-UAS & resilience stack
     expect(verifyArmingCode('991100', { primaryHash, duressHash }).matched).toBe('duress')
 
     const now = new Date('2026-12-17T12:00:00.000Z')
-
-    expect(canRolePerformSecurityAction({ role: 'seasonal_worker', action: 'emergency.halt', now }).allowed).toBe(true)
-    expect(canRolePerformSecurityAction({ role: 'seasonal_worker', action: 'security.disarm_away', now }).allowed).toBe(false)
-    expect(canRolePerformSecurityAction({ role: 'farm_manager', action: 'security.acknowledge', accessExpiresAt: '2026-12-01T00:00:00.000Z', now }).allowed).toBe(false)
 
     const rungs = createFarmEscalationLadder({ farmerPushId: 'f1', farmerPhone: '+491700001', backupPhone: '+491700002', controlRoomProvider: 'VdS-NSL' })
     let esc: FarmEscalationState = { incidentId: 10, createdAt: now.toISOString(), dispatchedIds: [] }
@@ -349,7 +275,10 @@ describe('Airspace NOTAM/ADS-B/lightning, passive counter-UAS & resilience stack
       retentionHours: 72,
       activePresences: [],
     }, { privateKeyPem: keys.privateKeyPem, now })
-    expect(verifyIslandModeSnapshot(island, keys.publicKeyPem, now)).toBe(true)
+    // Checked as the edge hub has to: over the digest of everything but the digest and signature.
+    const { snapshotSha256, signatureBase64Url, ...body } = island
+    expect(sha256Hex(canonicalJson(body))).toBe(snapshotSha256)
+    expect(verify(null, Buffer.from(`openfarm.ing:island-snapshot:v1:${snapshotSha256}`), keys.publicKeyPem, Buffer.from(signatureBase64Url!, 'base64url'))).toBe(true)
 
     const drill = runSecurityReadinessDrill({
       upsBatteryPercent: 95,
@@ -365,31 +294,6 @@ describe('Airspace NOTAM/ADS-B/lightning, passive counter-UAS & resilience stack
     })
     expect(drill.score).toBe(100)
     expect(drill.status).toBe('ready')
-
-    const c2pa = buildC2paProvenanceClaim({
-      hardwareDeviceId: 'dock-tpm-01',
-      sensorKind: 'thermal_camera',
-      mediaSha256: sha256Hex('clip'),
-      privacyMaskDigestSha256: sha256Hex('masks'),
-      capturedAt: now.toISOString(),
-      tpmPrivateKeyPem: keys.privateKeyPem,
-    })
-    expect(c2pa.claimSha256).toHaveLength(64)
-    expect(c2pa.signatureBase64Url).toBeTruthy()
-
-    expect(buildQuantizedRuralWatchAdvisory({ districtGridCell: 'DE-NI-15KM-A4', threatClass: 'theft_rtk', occurredAt: now, distinctReportingFarms: 1 }).publishable).toBe(false)
-    expect(buildQuantizedRuralWatchAdvisory({ districtGridCell: 'DE-NI-15KM-A4', threatClass: 'theft_rtk', occurredAt: now, distinctReportingFarms: 2 }).publishable).toBe(true)
-
-    const otaImg = sha256Hex('rootfs-v2.img')
-    const ota = signOtaRelease({
-      version: '2.0.1',
-      targetBoard: 'pi5-dock',
-      imageSha256: otaImg,
-      sbomSha256: sha256Hex('sbom'),
-      rollbackWatchdogSeconds: 120,
-    }, keys.privateKeyPem)
-    expect(verifySignedOtaRelease(ota, otaImg, keys.publicKeyPem).valid).toBe(true)
-    expect(verifySignedOtaRelease(ota, sha256Hex('corrupted'), keys.publicKeyPem).valid).toBe(false)
   })
 
   test('fusion engine handles barn life-support, battery thermal runaway, chemical store, and all 12 playground scenarios', () => {

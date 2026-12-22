@@ -1,14 +1,12 @@
 import { Buffer } from 'node:buffer'
-import { createPrivateKey, createPublicKey, randomBytes, scrypt, scryptSync, sign, timingSafeEqual, verify } from 'node:crypto'
+import { createPrivateKey, randomBytes, scrypt, scryptSync, sign, timingSafeEqual } from 'node:crypto'
 import type { SecurityMode } from './modes'
 import { opsKvGet, opsKvSet } from '../sqlite-kv'
 import { canonicalJson, sha256Hex } from './privacy'
 
 /**
  * Operational resilience, Island Mode offline sync, guaranteed-ACK escalation
- * ladder, silent duress/coercion mode, holding RBAC with seasonal expiry,
- * weekly silent Readiness Drills, C2PA origin
- * provenance claims, privacy-preserving Rural Watch, and EU CRA signed OTA.
+ * ladder, silent duress/coercion mode, and weekly silent Readiness Drills.
  */
 
 // ---------------------------------------------------------------------------
@@ -127,63 +125,7 @@ export async function verifyArmingCodeAsync(
 }
 
 // ---------------------------------------------------------------------------
-// 3. Holding RBAC with Auto-Expiring Seasonal Access (#44)
-// ---------------------------------------------------------------------------
-
-export type FarmSecurityAction
-  = | 'emergency.halt'
-    | 'security.view'
-    | 'security.acknowledge'
-    | 'security.disarm_away'
-    | 'security.edit_privacy_masks'
-    | 'security.edit_geofence'
-    | 'security.release_legal_hold'
-    | 'security.export_evidence'
-    | 'security.update_permit'
-
-export type HoldingSecurityRole
-  = | 'owner'
-    | 'farm_manager'
-    | 'seasonal_worker'
-    | 'vet_contractor'
-    | 'control_room_viewer'
-
-const ROLE_CAPABILITIES: Record<HoldingSecurityRole, ReadonlySet<FarmSecurityAction>> = {
-  owner: new Set([
-    'emergency.halt', 'security.view', 'security.acknowledge', 'security.disarm_away',
-    'security.edit_privacy_masks', 'security.edit_geofence', 'security.release_legal_hold',
-    'security.export_evidence', 'security.update_permit',
-  ]),
-  farm_manager: new Set([
-    'emergency.halt', 'security.view', 'security.acknowledge', 'security.disarm_away',
-  ]),
-  seasonal_worker: new Set(['emergency.halt']),
-  vet_contractor: new Set(['emergency.halt']),
-  control_room_viewer: new Set(['emergency.halt', 'security.view', 'security.acknowledge', 'security.export_evidence']),
-}
-
-export function canRolePerformSecurityAction(input: {
-  role: HoldingSecurityRole
-  action: FarmSecurityAction
-  accessExpiresAt?: string | null
-  now?: Date
-}): { allowed: boolean, reason?: string } {
-  const now = input.now ?? new Date()
-  if (input.accessExpiresAt) {
-    const exp = new Date(input.accessExpiresAt).getTime()
-    if (!Number.isFinite(exp))
-      return { allowed: false, reason: 'Malformed access expiry timestamp.' }
-    if (now.getTime() > exp)
-      return { allowed: false, reason: 'Seasonal or contractor holding access has expired.' }
-  }
-  const permitted = ROLE_CAPABILITIES[input.role]?.has(input.action) ?? false
-  return permitted
-    ? { allowed: true }
-    : { allowed: false, reason: `Role "${input.role}" is not authorized for "${input.action}".` }
-}
-
-// ---------------------------------------------------------------------------
-// 4. Guaranteed-ACK Multi-Path Escalation Ladder (#42)
+// 2. Guaranteed-ACK Multi-Path Escalation Ladder (#42)
 // ---------------------------------------------------------------------------
 
 export interface FarmEscalationRung {
@@ -249,7 +191,7 @@ export function acknowledgeFarmEscalation(state: FarmEscalationState, actorId: s
 }
 
 // ---------------------------------------------------------------------------
-// 5. Offline "Island Mode" Signed Edge Snapshot (#41)
+// 3. Offline "Island Mode" Signed Edge Snapshot (#41)
 // ---------------------------------------------------------------------------
 
 export interface IslandModeSnapshot {
@@ -289,42 +231,8 @@ export function buildIslandModeSnapshot(
   }
 }
 
-export function verifyIslandModeSnapshot(snapshot: IslandModeSnapshot, publicKeyPem?: string, now = new Date()): boolean {
-  if (!snapshot || typeof snapshot !== 'object')
-    return false
-  const expMs = new Date(snapshot.expiresAt).getTime()
-  if (!Number.isFinite(expMs) || now.getTime() > expMs)
-    return false
-  const body = {
-    version: snapshot.version,
-    farmId: snapshot.farmId,
-    mode: snapshot.mode,
-    zoneDigestSha256: snapshot.zoneDigestSha256,
-    retentionHours: snapshot.retentionHours,
-    activePresences: snapshot.activePresences,
-    generatedAt: snapshot.generatedAt,
-    expiresAt: snapshot.expiresAt,
-  }
-  if (sha256Hex(canonicalJson(body)) !== snapshot.snapshotSha256)
-    return false
-  // Fail closed: Island Mode snapshots MUST carry a verifiable Ed25519 signature against a pinned public key.
-  if (!publicKeyPem || !snapshot.signatureBase64Url)
-    return false
-  try {
-    return verify(
-      null,
-      Buffer.from(`openfarm.ing:island-snapshot:v1:${snapshot.snapshotSha256}`, 'utf8'),
-      createPublicKey(publicKeyPem),
-      Buffer.from(snapshot.signatureBase64Url, 'base64url'),
-    )
-  }
-  catch {
-    return false
-  }
-}
-
 // ---------------------------------------------------------------------------
-// 6. Weekly Silent Readiness / Chaos Drill (#46)
+// 4. Weekly Silent Readiness / Chaos Drill (#46)
 // ---------------------------------------------------------------------------
 
 export interface ReadinessDrillInput {
@@ -413,100 +321,5 @@ export function runSecurityReadinessDrill(input: ReadinessDrillInput): Readiness
     status,
     checks,
     ranAt: now.toISOString(),
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 7. C2PA Hardware Origin Provenance, Privacy Rural Watch & EU CRA OTA (#47, #49, #50)
-// ---------------------------------------------------------------------------
-
-export function buildC2paProvenanceClaim(input: {
-  hardwareDeviceId: string
-  sensorKind: string
-  mediaSha256: string
-  privacyMaskDigestSha256: string
-  capturedAt: string
-  tpmPrivateKeyPem?: string
-}) {
-  const claim = {
-    standard: 'c2pa-openfarming-v1',
-    hardwareDeviceId: input.hardwareDeviceId,
-    sensorKind: input.sensorKind,
-    mediaSha256: input.mediaSha256,
-    ispHardwarePrivacyMaskApplied: true,
-    privacyMaskDigestSha256: input.privacyMaskDigestSha256,
-    capturedAt: input.capturedAt,
-  }
-  const claimSha256 = sha256Hex(canonicalJson(claim))
-  const signatureBase64Url = input.tpmPrivateKeyPem
-    ? sign(null, Buffer.from(claimSha256, 'utf8'), createPrivateKey(input.tpmPrivateKeyPem)).toString('base64url')
-    : undefined
-
-  return { ...claim, claimSha256, ...(signatureBase64Url ? { signatureBase64Url } : {}) }
-}
-
-/**
- * Privacy-preserving Rural Watch advisory enforcing 15 km district grid
- * quantization, 15-minute time bucketing, and k-anonymity thresholding (#49).
- */
-export function buildQuantizedRuralWatchAdvisory(input: {
-  districtGridCell: string
-  threatClass: string
-  occurredAt: Date
-  distinctReportingFarms: number
-  minKAnonymity?: number
-}) {
-  const minK = Math.max(2, input.minKAnonymity ?? 2)
-  const bucketMs = Math.floor(input.occurredAt.getTime() / (15 * 60_000)) * (15 * 60_000)
-  const publishable = input.distinctReportingFarms >= minK
-  return {
-    publishable,
-    districtGridCell: input.districtGridCell,
-    threatClass: input.threatClass,
-    timeBucket15m: new Date(bucketMs).toISOString(),
-    kAnonymitySatisfied: publishable,
-    containsCoordinatesOrPii: false as const,
-  }
-}
-
-export interface SignedOtaRelease {
-  version: string
-  targetBoard: 'pi5-dock' | 'jetson-orin-nano' | 'ofr1-rover' | 'esp32-sensor'
-  imageSha256: string
-  sbomSha256: string
-  rollbackWatchdogSeconds: number
-  signatureBase64Url: string
-}
-
-export function signOtaRelease(
-  release: Omit<SignedOtaRelease, 'signatureBase64Url'>,
-  privateKeyPem: string,
-): SignedOtaRelease {
-  const sig = sign(null, Buffer.from(canonicalJson(release), 'utf8'), createPrivateKey(privateKeyPem))
-  return { ...release, signatureBase64Url: sig.toString('base64url') }
-}
-
-export function verifySignedOtaRelease(
-  release: SignedOtaRelease,
-  actualImageSha256: string,
-  publicKeyPem: string,
-): { valid: boolean, reason?: string } {
-  if (release.rollbackWatchdogSeconds < 30 || release.rollbackWatchdogSeconds > 600)
-    return { valid: false, reason: 'A/B OTA rollback watchdog must be between 30 and 600 seconds.' }
-  if (actualImageSha256.toLowerCase() !== release.imageSha256.toLowerCase())
-    return { valid: false, reason: 'OTA image SHA-256 mismatch.' }
-  const unsigned = {
-    version: release.version,
-    targetBoard: release.targetBoard,
-    imageSha256: release.imageSha256,
-    sbomSha256: release.sbomSha256,
-    rollbackWatchdogSeconds: release.rollbackWatchdogSeconds,
-  }
-  try {
-    const ok = verify(null, Buffer.from(canonicalJson(unsigned), 'utf8'), createPublicKey(publicKeyPem), Buffer.from(release.signatureBase64Url, 'base64url'))
-    return ok ? { valid: true } : { valid: false, reason: 'EU CRA Ed25519 OTA signature invalid.' }
-  }
-  catch {
-    return { valid: false, reason: 'Malformed OTA signature or key.' }
   }
 }

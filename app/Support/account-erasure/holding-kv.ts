@@ -108,7 +108,6 @@ export const HOLDING_KV_POLICY: Readonly<Record<string, HoldingKvPolicy>> = {
   'auth:2fa_inflight': { kind: 'transient', reason: 'keyed by a hashed sign-in challenge, gone after 15 seconds' },
   'edge_hmac_replay': { kind: 'transient', reason: 'keyed by a hash of the signed request, gone after 10 minutes' },
   'wildlife:kitzrettung': { kind: 'transient', reason: 'no writer remains; rescue marks of signed links, gone an hour after the link expired' },
-  'c2_replay_nonces': { kind: 'transient', reason: 'keyed by a command nonce, gone when the command expires' },
   'ops:idempotency': { kind: 'transient', reason: 'no writer remains; rows expire' },
   'platform_slo_daily': { kind: 'global' },
   'csp_violation_reports': { kind: 'global' },

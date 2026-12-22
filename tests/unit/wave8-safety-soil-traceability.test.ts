@@ -41,7 +41,6 @@ import { completeContractorTicket, contractorTicketsToCsv, createContractorTicke
 import { evaluateLivestockThermalWelfare } from '../../app/Support/herding/thermal-welfare'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { publishHoldingEvent, recentHoldingEvents } from '../../app/Support/realtime/stream-hub'
-import { SqliteNonceStore } from '../../app/Support/security/c2-integrity'
 import {
   enrollEdgeDevice,
   issueEdgeBootstrapToken,
@@ -76,23 +75,16 @@ function makeMockRequest(opts: {
 }
 
 describe('Wave 8: Persistent Replay Safety, PHI/REI, Livestock THI & Storage Hazards', () => {
-  it('persists C2 anti-replay nonces and SSE Last-Event-ID ring buffer across SQLite reopen', () => {
+  it('persists the SSE Last-Event-ID ring buffer across SQLite reopen', () => {
     const dir = mkdtempSync(join(tmpdir(), 'openfarm-w8-'))
     const dbFile = join(dir, 'ops.sqlite')
     try {
       configureOperationalStorePath(dbFile)
-      const now = Date.now()
-      const nonces = new SqliteNonceStore()
-      expect(nonces.consume('c2-nonce-restart-1', now + 120_000, now)).toBe(true)
-
       const ev1 = publishHoldingEvent(801, 'security.alert', { tier: 3 })
       const ev2 = publishHoldingEvent(801, 'fleet.halt', { reason: 'storm' })
 
       // Simulate full server restart by reopening the same SQLite file.
       configureOperationalStorePath(dbFile)
-      const noncesAfterRestart = new SqliteNonceStore()
-      expect(noncesAfterRestart.consume('c2-nonce-restart-1', now + 120_000, now + 5000)).toBe(false)
-
       const missed = recentHoldingEvents(801, ev1.id)
       expect(missed.map(e => e.id)).toEqual([ev2.id])
     }

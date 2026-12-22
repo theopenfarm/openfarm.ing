@@ -120,9 +120,9 @@ and nothing in the reconstruction will tell you.
 Storing the checkpoint residual on every `Mission` row costs nothing and turns
 "is the map any good" into a number you can show a customer.
 
-## GNSS anti-spoofing, NTRIP integrity & datum pinning (`app/Support/security/positioning.ts`)
+## GNSS anti-spoofing and NTRIP integrity (`app/Support/security/positioning.ts`)
 
 - **Multi-constellation vs. IMU/optical-flow/baro gate (`assessGnssIntegrity`):** Flags velocity divergence (`> 2.5 m/s`), altitude divergence (`> 4.0 m`), unphysical position jumps (`> 3.0 m`), or C/N0 SDR repeater anomalies, switching immediately to inertial/optical hold instead of drifting across a property line.
 - **Authenticated NTRIP anchor guard (`validateNtripAnchor`):** Enforces TLS (`ntrips://` / `https://`) or signed local base links, rejects RTCM3 base ECEF drift `> 0.25 m`, caps baselines at 35 km, and rejects stale corrections (`> 10 s`).
 - **Accuracy-aware margin inflation (`computeAccuracyMargins`):** Automatically widens property-line setbacks and standoff floors by `3x hAcc` when RTK Fix degrades to Float or 3D GNSS, and aborts dock landing when horizontal accuracy exceeds the mechanical capture funnel.
-- **Datum pinning (`validateDatumConsistency`):** Blocks silent `WGS84` / `ETRS89` / `WGS84_ELLIPSOID` / `DHHN2016` mismatches across survey planning and perimeter boundaries.
+- **Datum pinning:** Record the horizontal and vertical datum with every survey and compare them before use. The software does not check for a mismatch such as `WGS84` against `ETRS89`.

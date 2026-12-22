@@ -1,14 +1,10 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-
 /**
- * GNSS, RTK, NTRIP, datum, and challenge-response precision-landing integrity.
+ * GNSS, RTK and NTRIP integrity.
  *
  * Defends OpenFarming airframes and rovers against:
  * 1. Cheap SDR GNSS spoofing via multi-constellation vs. IMU/optical-flow/baro innovation checks.
  * 2. Poisoned community NTRIP streams (RTK2go / MITM) shifting RTCM3 reference coordinates.
- * 3. Cardboard/printed fake AprilTags attempting to lure returning drones off the dock.
- * 4. Positioning degradation (RTK Fix -> Float -> 3D) eroding boundary or standoff margins.
- * 5. Silent WGS84 / ETRS89 / vertical-datum mismatches in survey and perimeter geometry.
+ * 3. Positioning degradation (RTK Fix -> Float -> 3D) eroding boundary or standoff margins.
  */
 
 export type PositioningFixQuality = 'rtk_fixed' | 'rtk_float' | 'dgps' | 'gnss_3d' | 'no_fix'
@@ -178,78 +174,4 @@ export function computeAccuracyMargins(input: {
       ? { reason: `Horizontal accuracy ${hAcc.toFixed(2)} m exceeds dock capture funnel (${funnelRadius} m); divert to surveyed safe area.` }
       : {}),
   }
-}
-
-export interface LandingPadChallenge {
-  dockId: string
-  sessionNonce: string
-  /** Expected 16-bit rotating AprilTag ID / IR pulse signature derived from dock key + nonce. */
-  expectedTagCode: number
-  issuedAt: string
-  expiresAt: string
-}
-
-/**
- * Generates a short-lived challenge-response code displayed on the dock's
- * dynamic e-ink AprilTag / IR-LOCK beacon so an attacker cannot lure a
- * returning aircraft with a printed static cardboard marker.
- */
-export function createLandingPadChallenge(
-  dockId: string,
-  dockSharedSecret: string,
-  options: { ttlSeconds?: number, now?: Date, nonce?: string } = {},
-): LandingPadChallenge {
-  const now = options.now ?? new Date()
-  const ttlSeconds = Math.max(15, Math.min(180, options.ttlSeconds ?? 60))
-  const sessionNonce = options.nonce ?? randomBytes(12).toString('hex')
-  const mac = createHmac('sha256', dockSharedSecret).update(`${dockId}:${sessionNonce}`).digest()
-  const expectedTagCode = ((mac[0]! << 8) | mac[1]!) & 0xFFFF
-
-  return {
-    dockId,
-    sessionNonce,
-    expectedTagCode,
-    issuedAt: now.toISOString(),
-    expiresAt: new Date(now.getTime() + ttlSeconds * 1000).toISOString(),
-  }
-}
-
-export function verifyLandingPadResponse(input: {
-  challenge: LandingPadChallenge
-  observedTagCode: number
-  dockSharedSecret: string
-  now?: Date
-}): { verified: boolean, reason?: string } {
-  const nowMs = (input.now ?? new Date()).getTime()
-  const expMs = new Date(input.challenge.expiresAt).getTime()
-  if (!Number.isFinite(expMs) || nowMs > expMs)
-    return { verified: false, reason: 'Dock landing challenge expired.' }
-
-  const mac = createHmac('sha256', input.dockSharedSecret)
-    .update(`${input.challenge.dockId}:${input.challenge.sessionNonce}`)
-    .digest()
-  const expected = ((mac[0]! << 8) | mac[1]!) & 0xFFFF
-  const a = Buffer.from(String(expected).padStart(5, '0'), 'utf8')
-  const b = Buffer.from(String(Math.floor(input.observedTagCode)).padStart(5, '0'), 'utf8')
-
-  if (a.length !== b.length || !timingSafeEqual(a, b))
-    return { verified: false, reason: 'Observed landing marker does not match dynamic dock challenge (possible spoofed pad).' }
-
-  return { verified: true }
-}
-
-const SUPPORTED_HORIZONTAL_DATUMS = new Set(['WGS84', 'ETRS89', 'LOCAL_NED'])
-const SUPPORTED_VERTICAL_DATUMS = new Set(['WGS84_ELLIPSOID', 'DHHN2016', 'EGM96', 'AGL_TERRAIN'])
-
-export function validateDatumConsistency(
-  expected: { horizontalDatum: string, verticalDatum: string },
-  actual: { horizontalDatum: string, verticalDatum: string },
-): { valid: boolean, reason?: string } {
-  if (!SUPPORTED_HORIZONTAL_DATUMS.has(actual.horizontalDatum) || !SUPPORTED_VERTICAL_DATUMS.has(actual.verticalDatum))
-    return { valid: false, reason: `Unsupported datum pair (${actual.horizontalDatum} / ${actual.verticalDatum}).` }
-  if (expected.horizontalDatum !== actual.horizontalDatum)
-    return { valid: false, reason: `Horizontal datum mismatch: expected ${expected.horizontalDatum}, got ${actual.horizontalDatum}.` }
-  if (expected.verticalDatum !== actual.verticalDatum)
-    return { valid: false, reason: `Vertical datum mismatch: expected ${expected.verticalDatum}, got ${actual.verticalDatum}.` }
-  return { valid: true }
 }

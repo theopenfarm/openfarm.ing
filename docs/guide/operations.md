@@ -199,7 +199,7 @@ Sanitized metrics exported without PII or tenant identifiers:
 
 ## Persistent Replay Safety, Storage Gas Hazards, CSP Telemetry & Audit Trail
 
-- **Crash-Safe C2 Nonces & SSE Reconnect Replay:** `SqliteNonceStore` persists consumed Ed25519 mission nonces in SQLite across restarts, and the holding SSE ring buffer (`holding_sse_ring`) persists the latest 50 events per holding so `Last-Event-ID` recovery survives deploys.
+- **SSE Reconnect Replay:** The holding SSE ring buffer (`holding_sse_ring`) persists the latest 50 events per holding so `Last-Event-ID` recovery survives deploys.
 - **Slurry-Pit (`Guellegrube`), Grain-Silo & Cold-Store Guard (`POST /api/security/storage-hazard`):** Enforces immediate human-entry lockout and forced ventilation when slurry `H2S >= 10 ppm`, `CH4 >= 10% LEL`, or `O2 < 19.5%`, and alerts on grain-silo mycotoxin/self-heating (`CO >= 25 ppm` or rapid temperature climb) or cold-store drift. A pit needs H2S and O2 readings, a silo grain moisture, temperature, weekly rise and CO, a cold store its temperature and target band; a missing or impossible reading is refused with a 422 and never counts as clean air. A silo stays locked for people until its oxygen was measured too.
 - **CSP Violation Collector (`GET/POST /api/security/csp-report`):** Reads the CSP Level 2 (`application/csp-report`) and Reporting API v1 (`application/reports+json`) bodies browsers send, up to 64 KiB, while stripping query parameters and capability tokens from URIs before aggregating buckets.
 - **Holding Security Audit Feed & Session Revocation (`GET /api/account/security-audit`, `POST /api/account/sessions/revoke-others`):** Provides a secret-scrubbed, SHA-256 hash-chained holding activity log and one-click invalidation of all other active farmer sessions.
@@ -246,7 +246,7 @@ Sanitized metrics exported without PII or tenant identifiers:
 ## Wave 17: EU CRA SBOM, SLSA Provenance, K-Anonymity, F-Gas, Calf Colostrum & Final Dashboard Upgrades
 
 - **Live Integrations, Fields & Portfolio Dashboard Upgrades (`integrations.stx`, `fields.stx`, `portfolio.stx`):** Completes the modern console rollout across all farmer dashboards with RFC 9421/DPoP/SBOM/SDK cards, CTF/compaction/BNatSchG §39 field intelligence, and `k >= 5` differentially-private cooperative portfolio benchmarks.
-- **EU CRA CycloneDX 1.5 SBOM, SLSA v1.0 Provenance & Secret Leases (`GET /api/security/sbom`, `POST /api/security/slsa-attest`, `POST /api/security/secret-leases`, `buddy ops:sbom`):** Exports CycloneDX 1.5 JSON SBOMs, signs Ed25519 in-toto/SLSA attestations, issues prefix-revocable ephemeral leases, and blocks SSRF redirect hops.
+- **EU CRA CycloneDX 1.5 SBOM, SLSA v1.0 Provenance & Secret Leases (`GET /api/security/sbom`, `POST /api/security/slsa-attest`, `POST /api/security/secret-leases`, `buddy ops:sbom`):** Exports CycloneDX 1.5 JSON SBOMs, signs Ed25519 in-toto/SLSA attestations, and issues prefix-revocable ephemeral leases.
 - **K-Anonymized Cooperative Benchmarks (`POST /api/security/coop-benchmarks`):** Suppresses regional benchmark cells under `k = 5` holdings and applies calibrated Laplace differential-privacy noise.
 - **Calf Colostrum Immunity, Drone Battery-Swap Staging & EU F-Gas 2024/573 (`POST /api/herding/calf-colostrum`, `POST /api/fleet/battery-swap`, `POST /api/fleet/fgas-compliance`):** Guards colostrum Brix/IgG transfer and week-8 TierSchNutztV grouping, sizes LiPo pools with 15 min thermal cool-down, and audits stationary refrigerant leak-checks and high-GWP refill bans.
 

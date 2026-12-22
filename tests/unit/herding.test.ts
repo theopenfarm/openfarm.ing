@@ -23,7 +23,6 @@ import {
   envelopeFor,
   temperatureHumidityIndex,
 } from '../../app/Support/herding/envelope'
-import { assessFailsafe, planQuietDetourRth } from '../../app/Support/herding/failsafe'
 import { commandFleet, freshFleetMemory, MAX_PINCER_ANGLE_RAD } from '../../app/Support/herding/fleet'
 import { distanceToNearestRing, outwardNormalFromRing, pointInRing, SpatialGrid, vec } from '../../app/Support/herding/geometry'
 import { renderHerdMap, renderTrace, sampleFrames } from '../../app/Support/herding/herdmap'
@@ -667,44 +666,6 @@ describe('Round 2: livestock audiograms, Kalman tracker, failsafe, ENU setpoint,
     expect(coast.tracks.length).toBe(1)
   })
 
-  it('plans quiet detour RTH outside the herd and triggers calm handoff before critical battery or C2 loss', () => {
-    const mob = [vec(0.5, 0.5), vec(0.51, 0.5), vec(0.5, 0.51)]
-    const rth = planQuietDetourRth(vec(0.2, 0.5), vec(0.8, 0.5), mob, [], 25, 110, 2.8, METRES_PER_UNIT)
-    expect(rth.detoured).toBe(true)
-    expect(rth.waypoints.length).toBe(3)
-
-    const linkLost = assessFailsafe({
-      drone: vec(0.2, 0.5),
-      dock: vec(0.8, 0.5),
-      altitudeM: 25,
-      animals: mob,
-      exclusions: [],
-      minStandoffM: 25,
-      maxAltitudeM: 110,
-      maxRetreatSpeedMs: 2.8,
-      metresPerUnit: METRES_PER_UNIT,
-      batteryPercent: 80,
-      heartbeatAgeSeconds: 20,
-    })
-    expect(linkLost.action).toBe('quiet_detour_rth')
-
-    const lowBatt = assessFailsafe({
-      drone: vec(0.2, 0.5),
-      dock: vec(0.8, 0.5),
-      altitudeM: 25,
-      animals: mob,
-      exclusions: [],
-      minStandoffM: 25,
-      maxAltitudeM: 110,
-      maxRetreatSpeedMs: 2.8,
-      metresPerUnit: METRES_PER_UNIT,
-      batteryPercent: 25,
-      windMs: vec(-6, 0),
-      heartbeatAgeSeconds: 0.5,
-    })
-    expect(lowBatt.action).toBe('quiet_detour_rth')
-  })
-
   it('clamps ENU flight setpoints to the 120 m Open-category ceiling and geofence', () => {
     const env = envelopeFor('standard')
     const sp = toFlightSetpoint(
@@ -929,21 +890,6 @@ describe('Round 3: wind shear, downwash, FOV, 3D obstacles, SpatialGrid, chained
     expect(sp.clampedBy).toContain('vertical_rate')
     expect(sp.clampedBy).toContain('airspace_obstacle')
 
-    // RTH climbs above tall 3D obstacle when possible and accounts for per-leg wind.
-    const rth = planQuietDetourRth(
-      vec(0.1, 0.5),
-      vec(0.9, 0.5),
-      [vec(0.5, 0.5)],
-      [],
-      25,
-      110,
-      2.8,
-      METRES_PER_UNIT,
-      [{ kind: 'powerline', ring: powerline, maxHeightM: 52, clearanceM: 16 }],
-    )
-    expect(rth.altitudeM).toBeGreaterThanOrEqual(64)
-    expect(rth.detoured).toBe(true)
-
     // Tracker rejects non-finite coordinates without poisoning output.
     const filter = new TrackFilter()
     const clean = filter.update(
@@ -1143,76 +1089,6 @@ describe('Round 3: wind shear, downwash, FOV, 3D obstacles, SpatialGrid, chained
     )
     expect(accelSp.clampedBy).toContain('horizontal_accel')
     expect(Math.hypot(accelSp.velEastMs, accelSp.velNorthMs)).toBeLessThanOrEqual(env.maxAccelMs2 + 0.05)
-
-    // 3. Failsafe 2-leg wide-mob perimeter arc, crosswind & cold LiPo derating, GNSS & motor fault.
-    const wideMob = Array.from({ length: 40 }, (_, i) => vec(0.45 + (i % 8) * 0.015, 0.45 + Math.floor(i / 8) * 0.015))
-    const wideRth = planQuietDetourRth(vec(0.28, 0.50), vec(0.74, 0.50), wideMob, [], 35, 110, 2.8, METRES_PER_UNIT)
-    expect(wideRth.detoured).toBe(true)
-    expect(wideRth.waypoints.length).toBeGreaterThanOrEqual(3)
-
-    const warmFs = assessFailsafe({
-      drone: vec(0.3, 0.5),
-      dock: vec(0.7, 0.5),
-      altitudeM: 25,
-      animals: wideMob,
-      exclusions: [],
-      minStandoffM: 25,
-      maxAltitudeM: 110,
-      maxRetreatSpeedMs: 2.8,
-      metresPerUnit: METRES_PER_UNIT,
-      batteryPercent: 80,
-      windMs: vec(0, 6),
-      ambientTempC: 18,
-      heartbeatAgeSeconds: 0.5,
-    })
-    const coldFs = assessFailsafe({
-      drone: vec(0.3, 0.5),
-      dock: vec(0.7, 0.5),
-      altitudeM: 25,
-      animals: wideMob,
-      exclusions: [],
-      minStandoffM: 25,
-      maxAltitudeM: 110,
-      maxRetreatSpeedMs: 2.8,
-      metresPerUnit: METRES_PER_UNIT,
-      batteryPercent: 80,
-      windMs: vec(0, 6),
-      ambientTempC: -2,
-      heartbeatAgeSeconds: 0.5,
-    })
-    expect(coldFs.requiredReturnPercent).toBeGreaterThan(warmFs.requiredReturnPercent + 8)
-
-    const gnssHold = assessFailsafe({
-      drone: vec(0.3, 0.5),
-      dock: vec(0.7, 0.5),
-      altitudeM: 25,
-      animals: [],
-      exclusions: [],
-      minStandoffM: 25,
-      maxAltitudeM: 110,
-      maxRetreatSpeedMs: 2.8,
-      metresPerUnit: METRES_PER_UNIT,
-      batteryPercent: 80,
-      gnssAccuracyM: 5.0,
-      heartbeatAgeSeconds: 0.5,
-    })
-    expect(gnssHold.action).toBe('hold_calm')
-
-    const motorRth = assessFailsafe({
-      drone: vec(0.3, 0.5),
-      dock: vec(0.7, 0.5),
-      altitudeM: 25,
-      animals: [],
-      exclusions: [],
-      minStandoffM: 25,
-      maxAltitudeM: 110,
-      maxRetreatSpeedMs: 2.8,
-      metresPerUnit: METRES_PER_UNIT,
-      batteryPercent: 85,
-      motorFault: true,
-      heartbeatAgeSeconds: 0.5,
-    })
-    expect(motorRth.action).toBe('quiet_detour_rth')
 
     // 4. Planner corridorMetrics and distance-weighted Dijkstra gate routing.
     const corr = planCorridor({
