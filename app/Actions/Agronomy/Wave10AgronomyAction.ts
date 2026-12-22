@@ -106,6 +106,11 @@ const DAIRY_TANK_FIELDS = {
   freezingPointC: maybe.number({ min: -2, max: 0.5 }),
   dailyCollection: maybe.boolean(),
   processedWithinTwoHours: maybe.boolean(),
+  // The legal limits hold for these rolling averages; one high sample alone does not stop the milk.
+  somaticCellAverage3MonthsPerMl: maybe.number({ min: 0 }),
+  plateCountAverage2MonthsPerMl: maybe.number({ min: 0 }),
+  // When the authority was told of a breached average: from then on there are three months to correct it.
+  limitBreachNotifiedAtIso: maybe.timestamp(),
 }
 
 export const DairyTankPickupAction = new Action({

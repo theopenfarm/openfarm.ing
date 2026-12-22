@@ -64,7 +64,8 @@ export function evaluateCopperFungicideCap(input: CopperFungicideCapInput): Copp
 
   // EU Reg. 2018/1981: 28 kg Cu/ha over 7 years, 4 kg/ha/yr on average. German product approvals, and
   // Bioland and Demeter everywhere, allow 3 kg/ha/yr, and 4 kg in hops.
-  const german = (input.country ?? 'DE').trim().toUpperCase() === 'DE'
+  const country = (input.country ?? '').trim().toUpperCase()
+  const german = country === 'DE' || !/^[A-Z]{2}$/.test(country)
   const annualCapKgCuHa = (german || input.scheme === 'bioland_demeter') && input.crop !== 'hops' ? 3.0 : 4.0
   const sevenYearCapKgCuHa = input.scheme === 'bioland_demeter' ? annualCapKgCuHa * 7 : 28.0
 

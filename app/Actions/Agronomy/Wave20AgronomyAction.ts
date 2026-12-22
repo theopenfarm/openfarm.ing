@@ -16,6 +16,8 @@ export const CopperFungicideCapAction = defineAssessment({
     currentYearAppliedKgCuHa: need.number({ min: 0 }),
     plannedNextPassKgCuHa: need.number({ min: 0 }),
     topsoilCopperMgPerKg: need.number({ min: 0 }),
+    // Two letters, such as DE. Left out, the stricter German limit applies.
+    country: maybe.string({ maxLength: 2 }),
   },
   evaluate: ({ parcelName = '', ...input }) => evaluateCopperFungicideCap({ parcelName, ...input }),
 })

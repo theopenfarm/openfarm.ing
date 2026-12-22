@@ -4,7 +4,7 @@ import { evaluateCtfTramline } from '../../Support/agronomy/ctf-tramline'
 import { evaluateFarmVending } from '../../Support/agronomy/farm-vending'
 import { evaluatePlasticsRecycling } from '../../Support/agronomy/plastics-recycling'
 import { evaluateWoodchipBiomass } from '../../Support/agronomy/woodchip-biomass'
-import { defineAssessment, need } from '../../Support/assessment'
+import { defineAssessment, maybe, need } from '../../Support/assessment'
 
 export const CtfTramlineAction = defineAssessment({
   name: 'CtfTramlineAction',
@@ -105,6 +105,8 @@ export const CrcfMrvAction = defineAssessment({
     monitoringCommitmentYears: need.number({ min: 0 }),
     coBenefitBiodiversityPositive: need.boolean(),
     tillageReversalEventDetected: need.boolean(),
+    // Biochar passes the storage criterion only with a yes.
+    centuriesOfStorageDemonstrated: maybe.boolean(),
   },
   evaluate: evaluateCrcfMrv,
 })

@@ -57,6 +57,7 @@ describe('copper per year', () => {
   it('holds German parcels to 3 kg/ha, and hops to 4', () => {
     expect(pass('vineyard', 'DE').passPermitted).toBe(false)
     expect(pass('vineyard').annualCapKgCuHa).toBe(3)
+    expect(pass('vineyard', '').annualCapKgCuHa).toBe(3)
     expect(pass('hops', 'DE').passPermitted).toBe(true)
     expect(pass('vineyard', 'FR').annualCapKgCuHa).toBe(4)
   })
