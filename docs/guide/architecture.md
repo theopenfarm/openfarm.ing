@@ -51,7 +51,7 @@ ever disagree, that is a bug rather than a stale copy.
 
 ## The domain model
 
-Twenty-six models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; fourteen describe farm operations and survey evidence; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; `AccountPreference` keeps the language and weekly digest choice of an account; `NewsletterConsent` records when each waitlist subscriber confirmed their address; and `GdprRequest`, the framework's model re-exported, records each account erasure.
+Twenty-eight models. `Feature`, `UseCase` and `DemoRequest` back the public catalog and lead intake; sixteen describe farm operations and survey evidence; five describe farm and property security; `EmailSuppression` keeps mail away from addresses that bounced or complained; `AccountPreference` keeps the language and weekly digest choice of an account; `NewsletterConsent` records when each waitlist subscriber confirmed their address; and `GdprRequest`, the framework's model re-exported, records each account erasure.
 
 ```
 Farm ──┬── Field ──┬── Mission ──┬── Detection
