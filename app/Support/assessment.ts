@@ -231,14 +231,15 @@ export function parseAssessmentInput<F extends AssessmentFields>(fields: F, body
 
 export { AssessmentRefusal }
 
-export function assessmentRefusal(problem: { error: string, missingFields?: string[], invalidFields?: Record<string, string> }): Response {
+/** `headers` carries what a signed-in endpoint adds to every answer, such as its API key quota. */
+export function assessmentRefusal(problem: { error: string, missingFields?: string[], invalidFields?: Record<string, string> }, headers: Record<string, string> = {}): Response {
   return Response.json({
     ok: false,
     error: problem.error,
     message: problem.error,
     missingFields: problem.missingFields ?? [],
     invalidFields: problem.invalidFields ?? {},
-  }, { status: 422, headers: { 'Cache-Control': 'no-store' } })
+  }, { status: 422, headers: { 'Cache-Control': 'no-store', ...headers } })
 }
 
 /**
