@@ -3,6 +3,8 @@
  * Targeted Worming & Pre-Summer Shearing Guard.
  */
 
+import { isBelow, roundDown } from '../limits'
+
 export interface SmallRuminantInput {
   species: 'sheep' | 'goat'
   eweOrDoeCount: number
@@ -21,7 +23,8 @@ export interface SmallRuminantEvaluation {
   lambHypothermiaRisk: 'low' | 'moderate' | 'critical'
   targetedDewormingRequired: boolean
   footrotRisk: 'low' | 'moderate' | 'high'
-  shearingDueBeforeHeat: boolean
+  /** `null` for sheep facing heat whose fleece was not measured. */
+  shearingDueBeforeHeat: boolean | null
   advisories: string[]
 }
 
@@ -51,17 +54,17 @@ export function evaluateSmallRuminant(input: SmallRuminantInput): SmallRuminantE
       lambHypothermiaRisk: 'critical',
       targetedDewormingRequired: false,
       footrotRisk: 'high',
-      shearingDueBeforeHeat: false,
+      shearingDueBeforeHeat: null,
       advisories: ['Fail-closed small-ruminant welfare alert: unknown species or out-of-range lambing/FAMACHA/wind/fleece telemetry.'],
     }
   }
   const mothers = Math.max(1, Math.floor(input.eweOrDoeCount))
   const rawAreaPerMotherM2 = input.lambingPenAreaM2 / mothers
-  const areaPerMotherM2 = Number(rawAreaPerMotherM2.toFixed(2))
+  const areaPerMotherM2 = roundDown(rawAreaPerMotherM2, 2)
   const minArea = input.species === 'goat' ? 2.0 : 1.5
   let compliant = true
 
-  if (rawAreaPerMotherM2 < minArea - 1e-9) {
+  if (isBelow(rawAreaPerMotherM2, minArea)) {
     compliant = false
     advisories.push(`Lambing/kidding pen space (${areaPerMotherM2} m^2/animal) below ${minArea} m^2 welfare floor.`)
   }
@@ -91,7 +94,11 @@ export function evaluateSmallRuminant(input: SmallRuminantInput): SmallRuminantE
     footrotRisk = 'moderate'
   }
 
-  const shearingDueBeforeHeat = input.species === 'sheep' && (input.fleeceLengthCm ?? 0) >= 6 && input.forecastMaxTempC >= 24
+  const heatAhead = input.species === 'sheep' && input.forecastMaxTempC >= 24
+  const shearingDueBeforeHeat = !heatAhead ? false : input.fleeceLengthCm === undefined ? null : input.fleeceLengthCm >= 6
+  if (shearingDueBeforeHeat === null) {
+    advisories.push('Fleece length not measured ahead of a >= 24 C forecast: check whether the flock is due for shearing.')
+  }
   if (shearingDueBeforeHeat) {
     advisories.push('Unshorn fleece (>= 6 cm) ahead of >= 24 C forecast: schedule pre-summer shearing to prevent heat stress and flystrike.')
   }

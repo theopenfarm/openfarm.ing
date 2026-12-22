@@ -3,12 +3,14 @@
  * & Field-Sensor Battery-Life Estimator.
  */
 
+import { isAbove, isBelow, roundDown, roundUp } from '../limits'
+
 export interface LoRaWanBudgetInput {
   spreadingFactor: 7 | 8 | 9 | 10 | 11 | 12
   payloadBytes: number
   uplinksPerHour: number
   distanceKm: number
-  txPowerDbm?: number
+  txPowerDbm: number
   batteryCapacityMah: number
 }
 
@@ -46,12 +48,11 @@ const EU868_MAX_PAYLOAD_BYTES: Record<number, number> = {
 export function evaluateLoRaWanBudget(input: LoRaWanBudgetInput): LoRaWanBudgetEvaluation {
   const sf = input.spreadingFactor
   const validSf = Object.prototype.hasOwnProperty.call(SENSITIVITY_DBM, sf)
-  const txRaw = input.txPowerDbm ?? 14
   const validInputs = validSf
     && Number.isFinite(input.payloadBytes) && input.payloadBytes >= 1
     && Number.isFinite(input.uplinksPerHour) && input.uplinksPerHour >= 0
     && Number.isFinite(input.distanceKm) && input.distanceKm > 0
-    && Number.isFinite(txRaw)
+    && Number.isFinite(input.txPowerDbm)
     && Number.isFinite(input.batteryCapacityMah) && input.batteryCapacityMah > 0
 
   if (!validInputs) {
@@ -78,33 +79,38 @@ export function evaluateLoRaWanBudget(input: LoRaWanBudgetInput): LoRaWanBudgetE
   const num = 8 * pl - 4 * sf + 28 + 16
   const den = 4 * (sf - 2 * de)
   const payloadSymbNb = 8 + Math.max(Math.ceil(num / den) * 5, 0) // CR 4/5
-  const timeOnAirMs = Number((tPreambleMs + payloadSymbNb * tSymMs).toFixed(1))
+  const airtimeMs = tPreambleMs + payloadSymbNb * tSymMs
+  const timeOnAirMs = roundUp(airtimeMs, 1)
 
-  const hourlyAirtimeSeconds = Number(((timeOnAirMs * input.uplinksPerHour) / 1000).toFixed(2))
+  const airtimeSeconds = (airtimeMs * input.uplinksPerHour) / 1000
+  const hourlyAirtimeSeconds = roundUp(airtimeSeconds, 2)
   // ETSI EN 300 220 sub-band g1: <= 1.0% duty cycle (36 s/hour)
-  const dutyCyclePct = Number(((hourlyAirtimeSeconds / 3600) * 100).toFixed(3))
-  const etsiDutyCycleCompliant = dutyCyclePct <= 1.0 && !payloadExceedsDr
+  const rawDutyPct = (airtimeSeconds / 3600) * 100
+  const dutyCyclePct = roundUp(rawDutyPct, 3)
+  const etsiDutyCycleCompliant = !isAbove(rawDutyPct, 1) && !payloadExceedsDr
 
   // Free-space path loss at 868 MHz + ~12 dB rural crop/foliage attenuation
   const distKm = Math.max(0.05, input.distanceKm)
   const fsplDb = 32.45 + 20 * Math.log10(868) + 20 * Math.log10(distKm) + 12
-  const txDbm = Math.min(14, txRaw)
-  const estimatedRssiDbm = Number((txDbm + 2.15 - fsplDb).toFixed(1))
-  const linkMarginDb = Number((estimatedRssiDbm - SENSITIVITY_DBM[sf]!).toFixed(1))
-  const linkViable = linkMarginDb >= 6 && !payloadExceedsDr
+  const txDbm = Math.min(14, input.txPowerDbm)
+  const rssiDbm = txDbm + 2.15 - fsplDb
+  const estimatedRssiDbm = roundDown(rssiDbm, 1)
+  const marginDb = rssiDbm - SENSITIVITY_DBM[sf]!
+  const linkMarginDb = roundDown(marginDb, 1)
+  const linkViable = !isBelow(marginDb, 6) && !payloadExceedsDr
 
   // Rough Li-SOCl2 budget: 15 uA sleep + 40 mA TX during ToA
-  const txMahPerHour = (40 * (hourlyAirtimeSeconds / 3600))
+  const txMahPerHour = 40 * (airtimeSeconds / 3600)
   const sleepMahPerHour = 0.015
   const totalMahPerHour = txMahPerHour + sleepMahPerHour
   // The cell's own capacity: a 20 mAh coin cell is not treated as a 100 mAh one.
-  const estimatedBatteryYears = Number((input.batteryCapacityMah / (totalMahPerHour * 8760)).toFixed(1))
+  const estimatedBatteryYears = roundDown(input.batteryCapacityMah / (totalMahPerHour * 8760), 1)
 
   const advisories: string[] = []
   if (payloadExceedsDr) {
     advisories.push(`Payload (${input.payloadBytes} bytes) exceeds EU868 SF${sf} maximum (${maxDrPayload} bytes): compress payload or lower spreading factor.`)
   }
-  if (dutyCyclePct > 1.0) {
+  if (isAbove(rawDutyPct, 1)) {
     advisories.push(`LoRaWAN EU868 duty cycle (${dutyCyclePct}%) exceeds 1.0% ETSI EN 300 220 ceiling: lower uplink frequency or use SF${Math.max(7, sf - 1)}.`)
   }
   if (!linkViable) {

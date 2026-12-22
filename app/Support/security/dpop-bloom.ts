@@ -32,7 +32,7 @@ export function verifyHoldingDpopProof(input: {
   expectedJkt?: string
   farmId?: number
   nowSec?: number
-}): { valid: boolean, jkt?: string, jti?: string, reason?: string } {
+}): { valid: boolean, jkt?: string, jti?: string, boundTo?: Array<'access_token' | 'key'>, reason?: string } {
   const parts = input.proofJwt.trim().split('.')
   if (parts.length !== 3) return { valid: false, reason: 'malformed_dpop_jwt' }
   const [hB64, pB64, sB64] = parts
@@ -118,7 +118,11 @@ export function verifyHoldingDpopProof(input: {
   if (!opsKvSetIfAbsent(NS_DPOP_JTI, jtiKey, nowSec, 300, nowSec * 1000)) {
     return { valid: false, jkt, jti: payload.jti, reason: 'dpop_jti_replay' }
   }
-  return { valid: true, jkt, jti: payload.jti }
+  // A proof is only as strong as what it was compared with, so the answer says what that was.
+  const boundTo: Array<'access_token' | 'key'> = []
+  if (input.accessToken) boundTo.push('access_token')
+  if (input.expectedJkt) boundTo.push('key')
+  return { valid: true, jkt, jti: payload.jti, boundTo }
 }
 
 const MIN_BLOOM_BITS = 64

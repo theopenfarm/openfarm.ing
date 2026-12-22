@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import { AiActDecisionRecordAction, ConsentLedgerAction, LoneWorkerAction } from '../../app/Actions/Fleet/Wave13SecurityOpsAction'
 import { CommitRevealAction, EdgeEntitlementAction, InsuranceActuarialAction } from '../../app/Actions/Fleet/Wave14SecurityOpsAction'
+import { BloomRevocationAction, DpopVerifyAction } from '../../app/Actions/Fleet/Wave16ProtocolSecurityAction'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { callAction } from '../support/call-action'
 
@@ -57,6 +58,18 @@ describe('security records are written only from what was sent', () => {
     const report = (await send(InsuranceActuarialAction, { annualPremiumEur: 9000, floodPumpsRedundant: 'false', canBusReadOnlyDiode: true })).body.data
     expect(report.missingControls).toContain('Floodplain polder pump redundancy')
     expect(report.missingControls).not.toContain('ISOBUS/CAN read-only hardware diode')
+  })
+
+  it('builds a revocation filter from the whole list or not at all', async () => {
+    expect((await send(BloomRevocationAction, {})).body.missingFields).toEqual(['revokedIds'])
+    const ids = Array.from({ length: 501 }, (_, i) => `key-${i}`)
+    expect((await send(BloomRevocationAction, { revokedIds: ids })).body.error).toContain('0 to 500')
+    expect((await send(BloomRevocationAction, { revokedIds: ids.slice(0, 500) })).body.data.revokedCount).toBe(500)
+  })
+
+  it('compares a proof only with the request it was told about', async () => {
+    expect((await send(DpopVerifyAction, { proofJwt: 'a.b.c' })).body.missingFields).toEqual(['expectedHtm', 'expectedHtu'])
+    expect((await send(DpopVerifyAction, { proofJwt: 'a.b.c', expectedHtm: 'POST', expectedHtu: 'https://openfarm.ing/api/x' })).status).toBe(401)
   })
 
   it('checks a licence only when it is given one', async () => {

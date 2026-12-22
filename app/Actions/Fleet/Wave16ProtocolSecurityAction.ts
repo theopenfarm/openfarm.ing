@@ -1,6 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { gates } from '../../Gates'
+import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { evaluateLoRaWanBudget } from '../../Support/fleet/lorawan-budget'
 import { evaluateEasaRemoteId } from '../../Support/fleet/remote-id'
 import { evaluateRtkGnss } from '../../Support/fleet/rtk-gnss'
@@ -10,105 +11,91 @@ import { buildIslandBloomRevocationSnapshot, verifyHoldingDpopProof } from '../.
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { snapshotCriticalConfigFim } from '../../Support/security/log-fim-guard'
 import { requireScopedHolding } from '../../Support/session'
-import { parseStrictFiniteNumber } from '../../Support/validation-guards'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+const dpopFields = {
+  proofJwt: need.string({ maxLength: 8192 }),
+  expectedHtm: need.string({ maxLength: 16 }),
+  expectedHtu: need.string({ maxLength: 2000 }),
+  accessToken: maybe.string({ maxLength: 8192 }),
+  expectedJkt: maybe.string(),
 }
 
-export const SmallRuminantAction = new Action({
+/** The whole list or none: a filter without one of its keys lets that key back in. */
+const bloomFields = {
+  revokedIds: need.array(need.string(), { maxItems: 500 }),
+}
+
+export const SmallRuminantAction = defineAssessment({
   name: 'SmallRuminantAction',
   description: 'Evaluate sheep and goat lambing hypothermia, FAMACHA targeted worming, footrot, and shearing welfare',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('herding-small-ruminant', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateSmallRuminant({
-      species: (body.species ?? 'sheep') as 'sheep' | 'goat',
-      eweOrDoeCount: Number(body.eweOrDoeCount ?? 80),
-      lambingPenAreaM2: Number(body.lambingPenAreaM2 ?? 150),
-      newbornAirTempC: Number(body.newbornAirTempC ?? 7),
-      newbornWindMs: Number(body.newbornWindMs ?? 2.5),
-      highestFamachaScore: Number(body.highestFamachaScore ?? 2) as 1 | 2 | 3 | 4 | 5,
-      wetPastureDays14d: Number(body.wetPastureDays14d ?? 4),
-      fleeceLengthCm: body.fleeceLengthCm !== undefined ? Number(body.fleeceLengthCm) : 5,
-      forecastMaxTempC: Number(body.forecastMaxTempC ?? 19),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/herding/small-ruminant',
+  limit: 'herding-small-ruminant',
+  fields: {
+    species: need.oneOf(['sheep', 'goat']),
+    eweOrDoeCount: need.integer({ min: 1, max: 1_000_000 }),
+    lambingPenAreaM2: need.number({ min: 0.1, max: 1_000_000 }),
+    newbornAirTempC: need.number({ min: -60, max: 60 }),
+    newbornWindMs: need.number({ min: 0, max: 100 }),
+    highestFamachaScore: need.oneOf([1, 2, 3, 4, 5]),
+    wetPastureDays14d: need.integer({ min: 0, max: 14 }),
+    fleeceLengthCm: maybe.number({ min: 0, max: 60, description: 'Sheep only. Without it shearing is reported as not assessed' }),
+    forecastMaxTempC: need.number({ min: -60, max: 60 }),
   },
+  evaluate: evaluateSmallRuminant,
 })
 
-export const EasaRemoteIdAction = new Action({
+export const EasaRemoteIdAction = defineAssessment({
   name: 'EasaRemoteIdAction',
   description: 'Validate and build EASA Direct Remote ID (ASD-STAN prEN 4709-002 / ASTM F3411) broadcast frames',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-remote-id', 60).per('minute')
-    const body = getBody(request)
-    // A broadcast frame carries the operator, aircraft and position it is given;
-    // none of them is filled in with an example.
-    const missing = ['operatorRegistrationId', 'uasSerialNumber', 'latitude', 'longitude', 'altitudeAglM', 'groundSpeedMs', 'takeoffLatitude', 'takeoffLongitude']
-      .filter(key => body[key] === undefined || body[key] === null || String(body[key]).trim() === '')
-    if (missing.length > 0)
-      return Response.json({ ok: false, error: `Required: ${missing.join(', ')}.` }, { status: 422 })
-    const number = (key: string): number => parseStrictFiniteNumber(body[key]) ?? Number.NaN
-    const data = evaluateEasaRemoteId({
-      operatorRegistrationId: String(body.operatorRegistrationId),
-      uasSerialNumber: String(body.uasSerialNumber),
-      latitude: number('latitude'),
-      longitude: number('longitude'),
-      altitudeAglM: number('altitudeAglM'),
-      groundSpeedMs: number('groundSpeedMs'),
-      takeoffLatitude: number('takeoffLatitude'),
-      takeoffLongitude: number('takeoffLongitude'),
-      // No emergency is declared unless one is sent.
-      emergencyStatus: (body.emergencyStatus ?? 'none') as 'none' | 'declared' | 'c2_lost' | 'geofence_breach',
-      timestampIso: body.timestampIso ? String(body.timestampIso) : undefined,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/fleet/remote-id',
+  limit: 'fleet-remote-id',
+  // A broadcast frame carries the operator, aircraft, position and emergency
+  // status it is given; none of them is filled in with an example.
+  fields: {
+    operatorRegistrationId: need.string(),
+    uasSerialNumber: need.string(),
+    latitude: need.number({ min: -90, max: 90 }),
+    longitude: need.number({ min: -180, max: 180 }),
+    altitudeAglM: need.number({ min: 0, max: 20_000 }),
+    groundSpeedMs: need.number({ min: 0, max: 300 }),
+    takeoffLatitude: need.number({ min: -90, max: 90 }),
+    takeoffLongitude: need.number({ min: -180, max: 180 }),
+    emergencyStatus: need.oneOf(['none', 'declared', 'c2_lost', 'geofence_breach']),
+    timestampIso: maybe.timestamp(),
   },
+  evaluate: evaluateEasaRemoteId,
 })
 
-export const LoRaWanBudgetAction = new Action({
+export const LoRaWanBudgetAction = defineAssessment({
   name: 'LoRaWanBudgetAction',
   description: 'Verify LoRaWAN EU868 ETSI EN 300 220 <= 1% duty cycle, link margin, and sensor battery years',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-lorawan-budget', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateLoRaWanBudget({
-      spreadingFactor: Number(body.spreadingFactor ?? 9) as 7 | 8 | 9 | 10 | 11 | 12,
-      payloadBytes: Number(body.payloadBytes ?? 24),
-      uplinksPerHour: Number(body.uplinksPerHour ?? 6),
-      distanceKm: Number(body.distanceKm ?? 3.5),
-      txPowerDbm: body.txPowerDbm !== undefined ? Number(body.txPowerDbm) : 14,
-      batteryCapacityMah: Number(body.batteryCapacityMah ?? 3600),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/fleet/lorawan-budget',
+  limit: 'fleet-lorawan-budget',
+  fields: {
+    spreadingFactor: need.oneOf([7, 8, 9, 10, 11, 12]),
+    payloadBytes: need.integer({ min: 1, max: 255 }),
+    uplinksPerHour: need.number({ min: 0, max: 36_000 }),
+    distanceKm: need.number({ min: 0.001, max: 1000 }),
+    txPowerDbm: need.number({ min: -30, max: 30 }),
+    batteryCapacityMah: need.number({ min: 1, max: 1_000_000 }),
   },
+  evaluate: evaluateLoRaWanBudget,
 })
 
-export const RtkGnssAction = new Action({
+export const RtkGnssAction = defineAssessment({
   name: 'RtkGnssAction',
   description: 'Evaluate RTK-GNSS/SAPOS NTRIP precision, PDOP, baseline drift, and auto-steer lockout threshold',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-rtk-gnss', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateRtkGnss({
-      fixMode: (body.fixMode ?? 'rtk_fix') as 'rtk_fix' | 'rtk_float' | 'dgps' | 'standalone',
-      satellitesUsed: Number(body.satellitesUsed ?? 15),
-      pdop: Number(body.pdop ?? 1.5),
-      baselineDistanceKm: Number(body.baselineDistanceKm ?? 4.5),
-      correctionAgeSeconds: Number(body.correctionAgeSeconds ?? 1.5),
-      operationType: (body.operationType ?? 'precision_hoe_or_seed') as 'precision_hoe_or_seed' | 'spraying_or_fertilizing' | 'tillage',
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/fleet/rtk-gnss',
+  limit: 'fleet-rtk-gnss',
+  fields: {
+    fixMode: need.oneOf(['rtk_fix', 'rtk_float', 'dgps', 'standalone']),
+    satellitesUsed: need.integer({ min: 0, max: 200 }),
+    pdop: need.number({ min: 0, max: 100 }),
+    baselineDistanceKm: need.number({ min: 0, max: 5000 }),
+    correctionAgeSeconds: need.number({ min: 0, max: 1_000_000 }),
+    operationType: need.oneOf(['precision_hoe_or_seed', 'spraying_or_fertilizing', 'tillage']),
   },
+  evaluate: evaluateRtkGnss,
 })
 
 export const DpopVerifyAction = new Action({
@@ -122,15 +109,10 @@ export const DpopVerifyAction = new Action({
     await rateLimit('security-dpop-verify', 60).per('minute')
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
-    const body = getBody(request)
-    const res = verifyHoldingDpopProof({
-      proofJwt: String(body.proofJwt ?? ''),
-      expectedHtm: String(body.expectedHtm ?? 'POST'),
-      expectedHtu: String(body.expectedHtu ?? 'https://openfarm.ing/api/emergency/halt'),
-      accessToken: body.accessToken ? String(body.accessToken) : undefined,
-      expectedJkt: body.expectedJkt ? String(body.expectedJkt) : undefined,
-      farmId: scoped.farmId,
-    })
+    const parsed = parseAssessmentInput(dpopFields, jsonBodyOf(request))
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    const res = verifyHoldingDpopProof({ ...parsed.input, farmId: scoped.farmId })
     if (!res.valid) {
       return openFarmProblemResponse({
         status: 401,
@@ -154,9 +136,10 @@ export const BloomRevocationAction = new Action({
     await rateLimit('security-bloom-revocation', 30).per('minute')
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
     if (!scoped.ok) return scoped.response
-    const body = getBody(request)
-    const ids = Array.isArray(body.revokedIds) ? body.revokedIds.slice(0, 500).map(String) : []
-    const snap = buildIslandBloomRevocationSnapshot(ids)
+    const parsed = parseAssessmentInput(bloomFields, jsonBodyOf(request))
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    const snap = buildIslandBloomRevocationSnapshot(parsed.input.revokedIds)
     return Response.json({ ok: true, data: snap }, { headers: scoped.headers })
   },
 })

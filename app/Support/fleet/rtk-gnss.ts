@@ -2,6 +2,8 @@
  * RTK-GNSS / SAPOS NTRIP Base-Station Precision, PDOP & Auto-Steer Lockout Guard.
  */
 
+import { isAbove, roundUp } from '../limits'
+
 export interface RtkGnssInput {
   fixMode: 'rtk_fix' | 'rtk_float' | 'dgps' | 'standalone'
   satellitesUsed: number
@@ -55,7 +57,8 @@ export function evaluateRtkGnss(input: RtkGnssInput): RtkGnssEvaluation {
 
   const pdopPenalty = input.pdop > 2.5 ? 1 + (input.pdop - 2.5) * 0.35 : 1.0
   const agePenalty = input.correctionAgeSeconds > 5 ? 1 + (input.correctionAgeSeconds - 5) * 0.15 : 1.0
-  const estimatedHorizontalErrorCm = Number((baseCm * pdopPenalty * agePenalty).toFixed(1))
+  const errorCm = baseCm * pdopPenalty * agePenalty
+  const estimatedHorizontalErrorCm = roundUp(errorCm, 1)
   const maxAllowedErrorCm = MAX_ERROR_CM[input.operationType]
 
   if (input.satellitesUsed < 8) {
@@ -65,13 +68,13 @@ export function evaluateRtkGnss(input: RtkGnssInput): RtkGnssEvaluation {
     advisories.push(`NTRIP RTCM3 correction stream stale (${input.correctionAgeSeconds} s): verify cellular/LoRa RTK link.`)
   }
 
-  const autoSteerCleared = estimatedHorizontalErrorCm <= maxAllowedErrorCm && input.satellitesUsed >= 6 && input.correctionAgeSeconds <= 15
+  const autoSteerCleared = !isAbove(errorCm, maxAllowedErrorCm) && input.satellitesUsed >= 6 && input.correctionAgeSeconds <= 15
   let status: RtkGnssEvaluation['status'] = 'rtk_locked'
   if (!autoSteerCleared) {
     status = 'lockout_manual_control'
     // Name each reason for the lockout, not only the error estimate.
     const reasons = [
-      estimatedHorizontalErrorCm > maxAllowedErrorCm ? `horizontal error (${estimatedHorizontalErrorCm} cm) exceeds the ${maxAllowedErrorCm} cm tolerance for ${input.operationType}` : '',
+      isAbove(errorCm, maxAllowedErrorCm) ? `horizontal error (${estimatedHorizontalErrorCm} cm) exceeds the ${maxAllowedErrorCm} cm tolerance for ${input.operationType}` : '',
       input.satellitesUsed < 6 ? `only ${input.satellitesUsed} satellites in use (6 needed)` : '',
       input.correctionAgeSeconds > 15 ? `corrections are ${input.correctionAgeSeconds} s old (15 s at most)` : '',
     ].filter(Boolean).join('; ')

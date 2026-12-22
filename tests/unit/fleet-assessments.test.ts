@@ -5,6 +5,7 @@ import { AquaculturePondAction, LivestockTransportAction, NoiseBudgetAction } fr
 import { EgressDlpCheckAction, MachineryRingAction, MicrogridAgriPvAction, PoultryWelfareAction } from '../../app/Actions/Fleet/Wave13SecurityOpsAction'
 import { ForageBalanceAction, NetworkThreatCheckAction, PumpHydraulicsAction, SwineWelfareAction } from '../../app/Actions/Fleet/Wave14SecurityOpsAction'
 import { AbacEvaluateAction, EquineWelfareAction, MilkingRobotAction, TractorBallastAction } from '../../app/Actions/Fleet/Wave15SecurityOpsAction'
+import { EasaRemoteIdAction, LoRaWanBudgetAction, RtkGnssAction, SmallRuminantAction } from '../../app/Actions/Fleet/Wave16ProtocolSecurityAction'
 import { GrazingPlanAction } from '../../app/Actions/Herding/Wave9LivestockAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../app/Support/fleet/battery-lifecycle'
@@ -14,6 +15,8 @@ import { computeMachineryRingSettlement } from '../../app/Support/fleet/machiner
 import { evaluatePumpHydraulics } from '../../app/Support/fleet/pump-hydraulics'
 import { evaluateMicrogridAgriPv } from '../../app/Support/fleet/microgrid-agripv'
 import { evaluateDroneNoiseBudget } from '../../app/Support/fleet/noise-budget'
+import { evaluateLoRaWanBudget } from '../../app/Support/fleet/lorawan-budget'
+import { evaluateRtkGnss } from '../../app/Support/fleet/rtk-gnss'
 import { evaluateTractorBallast } from '../../app/Support/fleet/tractor-ballast'
 import { evaluateAquaculturePond } from '../../app/Support/herding/aquaculture-pond'
 import { evaluateEquineWelfare } from '../../app/Support/herding/equine-welfare'
@@ -22,6 +25,7 @@ import { planRotationalGrazing } from '../../app/Support/herding/grazing-planner
 import { evaluateLivestockTransport } from '../../app/Support/herding/livestock-transport'
 import { evaluateMilkingRobot } from '../../app/Support/herding/milking-robot'
 import { evaluatePoultryWelfare } from '../../app/Support/herding/poultry-welfare'
+import { evaluateSmallRuminant } from '../../app/Support/herding/small-ruminant'
 import { evaluateSwineWelfare } from '../../app/Support/herding/swine-welfare'
 import { evaluateFarmGovernance } from '../../app/Support/security/farm-governance'
 import { evaluateHoldingAbac } from '../../app/Support/security/abac-bulkhead'
@@ -73,6 +77,15 @@ const robot = {
 }
 const tractor = { enginePowerKw: 200, currentFrontAxleKg: 2800, currentRearAxleKg: 7200, hitchType: 'three_point_mounted', annualHeavyDraftHours: 500 } as const
 const access = { role: 'contractor', subjectFarmId: 7, resourceFarmId: 7, classification: 'internal', action: 'read' } as const
+const flockOfSheep = {
+  species: 'sheep', eweOrDoeCount: 40, lambingPenAreaM2: 80, newbornAirTempC: 12, newbornWindMs: 1, highestFamachaScore: 2, wetPastureDays14d: 2, forecastMaxTempC: 26,
+} as const
+const remoteId = {
+  operatorRegistrationId: 'FIN87astrdge12k8', uasSerialNumber: '1581F5FHD234A0012345', latitude: 48.621, longitude: 12.184, altitudeAglM: 40, groundSpeedMs: 9,
+  takeoffLatitude: 48.62, takeoffLongitude: 12.183, emergencyStatus: 'none',
+}
+const radio = { spreadingFactor: 9, payloadBytes: 24, uplinksPerHour: 6, distanceKm: 3.5, txPowerDbm: 14, batteryCapacityMah: 3600 } as const
+const rtk = { fixMode: 'rtk_fix', satellitesUsed: 15, pdop: 1.5, baselineDistanceKm: 4.5, correctionAgeSeconds: 1.5, operationType: 'precision_hoe_or_seed' } as const
 const noFailures = { distinctAccountsFailedByIp15m: 0, distinctIpsFailedForAccount15m: 0 }
 
 /** Every fleet, herding and security calculator, with a request it can answer. */
@@ -97,6 +110,10 @@ const calculators: Array<[path: string, action: Calculator, complete: Record<str
   ['/api/herding/milking-robot', MilkingRobotAction, robot],
   ['/api/fleet/tractor-ballast', TractorBallastAction, tractor],
   ['/api/security/abac-evaluate', AbacEvaluateAction, access],
+  ['/api/herding/small-ruminant', SmallRuminantAction, flockOfSheep],
+  ['/api/fleet/remote-id', EasaRemoteIdAction, remoteId],
+  ['/api/fleet/lorawan-budget', LoRaWanBudgetAction, radio],
+  ['/api/fleet/rtk-gnss', RtkGnssAction, rtk],
 ]
 
 describe('every fleet, herding and security calculator', () => {
@@ -272,6 +289,28 @@ describe('what an engine does without a figure', () => {
     expect(await decide({ role: 'owner', classification: 'critical_infra', mfaVerified: 'false' })).toBe('deny-critical-without-mfa')
     expect(await decide({ role: 'owner', action: 'delete' })).toBe('deny-legal-hold-unknown')
     expect(evaluateHoldingAbac({ subject: { role: 'owner', farmId: 7, mfaVerified: true }, resource: { farmId: 7, classification: 'internal', legalHold: false }, action: 'delete' }).allowed).toBe(true)
+  })
+
+  it('says when a fleece was not measured ahead of the heat', () => {
+    expect(evaluateSmallRuminant(flockOfSheep).shearingDueBeforeHeat).toBeNull()
+    expect(evaluateSmallRuminant({ ...flockOfSheep, fleeceLengthCm: 7 }).shearingDueBeforeHeat).toBe(true)
+    expect(evaluateSmallRuminant({ ...flockOfSheep, forecastMaxTempC: 18 }).shearingDueBeforeHeat).toBe(false)
+  })
+
+  it('unlocks auto-steer on the error as calculated', () => {
+    // 15.4 km of baseline is 2.54 cm, which used to print and pass as 2.5.
+    expect(evaluateRtkGnss({ ...rtk, baselineDistanceKm: 15.4 })).toMatchObject({ autoSteerCleared: false, estimatedHorizontalErrorCm: 2.6 })
+    expect(evaluateRtkGnss({ ...rtk, baselineDistanceKm: 15 }).autoSteerCleared).toBe(true)
+  })
+
+  it('holds radio airtime and link margin to their limits as calculated', () => {
+    const perUplinkMs = evaluateLoRaWanBudget({ ...radio, uplinksPerHour: 0 }).timeOnAirMs
+    const atLimit = 36_000 / perUplinkMs
+    expect(evaluateLoRaWanBudget({ ...radio, uplinksPerHour: atLimit * 0.999 }).etsiDutyCycleCompliant).toBe(true)
+    expect(evaluateLoRaWanBudget({ ...radio, uplinksPerHour: atLimit * 1.0004 })).toMatchObject({ etsiDutyCycleCompliant: false, dutyCyclePct: 1.001 })
+    let far = 1
+    while (evaluateLoRaWanBudget({ ...radio, distanceKm: far }).linkViable) far *= 1.0005
+    expect(evaluateLoRaWanBudget({ ...radio, distanceKm: far }).linkMarginDb).toBeLessThan(6)
   })
 })
 
