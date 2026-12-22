@@ -41,7 +41,7 @@ Grant explicit, optional field-scoped and time-bounded roles to collaborators:
 | Role | Permitted operations |
 |---|---|
 | `owner` | Full holding administration |
-| `co_manager` | Fields, flights, detections, herding authorisation, security (including Fleet Emergency Halt), sustainability, fleet |
+| `co_manager` | Fields, flights, detections, herding authorisation, security (including Fleet Emergency Halt; releasing a legal hold needs the owner's break-glass approval), sustainability, fleet |
 | `agronomist` | Read fields & sustainability, triage detections, download signed prescriptions |
 | `contractor` | Field-scoped read access to flights, signed ISOXML prescriptions, and fleet summary |
 | `night_watch` | Security console read/respond and Fleet Emergency Halt |

@@ -67,7 +67,7 @@ describe('Round 2 Audit Regressions: Crypto, Auth, SSRF & Team Security', () => 
     const req = requestHoldingBreakGlass({
       farmId: 101,
       actorId: 'owner@farm.test',
-      scope: 'emergency_halt_override',
+      scope: 'legal_hold_release',
       reason: 'Emergency perimeter audit investigation',
       ttlSeconds: 1800,
     })

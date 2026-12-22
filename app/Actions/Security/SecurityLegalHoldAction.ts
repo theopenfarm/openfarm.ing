@@ -1,9 +1,12 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import SecurityIncident from '../../Models/SecurityIncident'
+import { accessibleFarmsFor } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
-import { seeOther, wantsHtml } from '../../Support/formResponse'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { holdingsForAction, refuseHolding, wholeHoldingIds } from '../../Support/holding-request'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
+import { isHoldingBreakGlassActive } from '../../Support/security/breakglass-dlp'
 import { setIncidentLegalHold } from '../../Support/security/incidents'
 import { resolveTrustedClientIp, userFromNativeRequest } from '../../Support/session'
 import { requireRecentConfirmation } from '../../Support/step-up'
@@ -39,6 +42,15 @@ export default new Action({
     const farmQuery = access.requestedFarmId ? `farm=${access.requestedFarmId}&` : ''
 
     if (!legalHold) {
+      // Letting go of evidence is the owner's call, or theirs to lend for a few minutes.
+      const incident = await SecurityIncident.where('id', incidentId).whereIn('farm_id', wholeHoldingIds(access.reach)).first() as { farm_id?: unknown } | null
+      const farmId = Number(incident?.farm_id)
+      const owned = (await accessibleFarmsFor(Number(farmer.id))).some(holding => holding.id === farmId)
+      if (incident && !owned && !isHoldingBreakGlassActive(farmId, `user:${farmer.id}`, 'legal_hold_release')) {
+        return wantsHtml(request)
+          ? seeOther(withFarmQuery('/dashboard/security?e=hold_owner', farmId), request)
+          : Response.json({ ok: false, code: 'owner_approval_required', message: 'Only the owner can release a legal hold. Ask for break-glass access first.' }, { status: 403, headers: PRIVATE_JSON })
+      }
       const confirm = requireRecentConfirmation(request, Number(farmer.id), `/dashboard/security${access.requestedFarmId ? `?farm=${access.requestedFarmId}` : ''}`, PRIVATE_JSON)
       if (confirm)
         return confirm

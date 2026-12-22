@@ -6,6 +6,7 @@ import { mail } from '@stacksjs/email'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
 import { configureOperationalStorePath } from '../../app/Support/sqlite-kv'
+import { grantFarmTeamAccess } from '../../app/Support/team/access'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -94,7 +95,37 @@ refused(await send('/api/security/incidents/1/evidence', null, bearer), 'a refre
 assert.equal((await send('/api/auth/confirm', { password }, bearer)).status, 200, 'an API client confirms with its token')
 assert.equal((await send('/api/security/incidents/1/evidence', null, bearer)).status, 200)
 
-// 6. With two-factor sign-in on, the password alone is not enough; a recovery code is.
+// 6. Releasing a hold is the owner's, unless the owner lends it to a co-manager for a few minutes.
+const helperEmail = 'helper@farm.test'
+await register({ email: helperEmail, password, name: 'Helper' })
+const helperId = Number((await db.selectFrom('users').select(['id']).where('email', '=', helperEmail).executeTakeFirst())!.id)
+await db.updateTable('users').set({ email_verified_at: '2026-01-01 00:00:00' }).where('id', '=', helperId).execute()
+assert(grantFarmTeamAccess({ farmId: 1, email: helperEmail, displayName: 'Helper', role: 'co_manager', invitedByUserId: userId }).ok)
+const helper = { Cookie: `${authCookieName()}=${String((await Auth.loginUsingId(helperId))!.token)}` }
+assert.equal((await send('/api/auth/confirm', { password }, helper)).status, 200)
+assert.equal((await send('/api/security/incidents/1/legal-hold', { legal_hold: true, case_ref: 'POL-3' }, helper)).status, 200, 'a co-manager can lock evidence')
+const release = () => send('/api/security/incidents/1/legal-hold', { legal_hold: false }, helper)
+const breakGlass = (body: Record<string, unknown>, who: Record<string, string>) => send('/api/security/break-glass', { farm_id: 1, ...body }, who)
+const refusal = await release()
+assert.deepEqual([refusal.status, refusal.body.code], [403, 'owner_approval_required'])
+const ask = { operation: 'request', scope: 'legal_hold_release', reason: 'The insurer closed the case today.', ttlSeconds: 900 }
+assert.equal((await breakGlass({ ...ask, scope: 'firmware_key_rotate' }, helper)).status, 422, 'nothing is offered that nothing checks')
+assert.equal((await breakGlass(ask, old)).status, 422, 'the owner needs no grant')
+const requested = await breakGlass(ask, helper)
+assert.equal(requested.status, 201)
+const grantId = (requested.body.data as { id: string }).id
+assert.equal((await release()).status, 403, 'asking is not enough')
+assert.equal((await breakGlass({ operation: 'approve', grantId }, helper)).status, 403, 'nor can they approve it themselves')
+assert.equal(await held(), true)
+assert.match((await breakGlass({ operation: 'approve', grantId, farm_id: '1' }, page)).location!, /^\/dashboard\/security\?ok=break_glass_approve&farm(?:_id)?=1$/)
+assert.equal((await release()).status, 200, 'the approved grant opens it')
+assert.equal(await held(), false)
+assert.equal((await send('/api/security/incidents/1/legal-hold', { legal_hold: true, case_ref: 'POL-3' }, helper)).status, 200)
+assert.equal((await breakGlass({ operation: 'revoke', grantId }, old)).status, 200)
+assert.equal((await release()).status, 403, 'a revoked grant closes it')
+assert.equal(await held(), true)
+
+// 7. With two-factor sign-in on, the password alone is not enough; a recovery code is.
 const secret = generateTwoFactorSecret()
 assert.equal(await enableTwoFactor(userId, secret, await generateTwoFactorToken(secret)), true)
 const [code] = await generateTwoFactorRecoveryCodes(userId)
@@ -104,7 +135,7 @@ assert.equal((await send('/api/auth/confirm', { code: '000000' }, elsewhere)).st
 assert.equal((await send('/api/auth/confirm', { code: code! }, elsewhere)).status, 200)
 assert.equal((await send('/api/security/incidents/1/evidence', null, elsewhere)).status, 200)
 
-// 7. Guessing locks, and says so.
+// 8. Guessing locks, and says so.
 await RateLimiter.resetAttempts(`2fa:${userId}`)
 const guesses = []
 for (let i = 0; i < 5; i++)

@@ -11,7 +11,6 @@ import SecurityIncident from '../../app/Models/SecurityIncident'
 import SecuritySensor from '../../app/Models/SecuritySensor'
 import SurveyEvidence from '../../app/Models/SurveyEvidence'
 import { SYSTEM_ABORT_REASONS } from '../../app/Support/herding/moves'
-import { HIGH_IMPACT_ACTIONS } from '../../app/Support/security/breakglass-dlp'
 import { EMERGENCY_RESPONDER_KINDS } from '../../app/Support/security/emergency-pass'
 import { INCIDENT_DISMISS_REASONS } from '../../app/Support/security/incidents'
 import { SOLO_TASK_TYPES } from '../../app/Support/security/lone-worker-safety'
@@ -86,7 +85,6 @@ const DOMAINS: Record<string, () => string[]> = {
   incidentDismissReason: () => [...INCIDENT_DISMISS_REASONS],
   responderKind: () => [...EMERGENCY_RESPONDER_KINDS],
   soloTask: () => [...SOLO_TASK_TYPES],
-  breakGlassScope: () => [...HIGH_IMPACT_ACTIONS],
   killSwitchReason: () => sourceUnion('app/Support/security/feature-killswitch.ts', 'type HoldingFeatureStateReason = '),
   deterrentCue: () => sourceUnion('app/Support/security/deterrence.ts', 'type DeterrentCueKind\n  = | '),
   // A sensor may name any subject, and one without a label is shown as its

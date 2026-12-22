@@ -40,7 +40,7 @@ const canWriteSecurity = Boolean(farm) && board.hasHoldingScopePermission(farm, 
 const canRespond = canWriteSecurity || (Boolean(farm) && board.hasHoldingScopePermission(farm, 'security:respond'))
 const dismissReasons = sec.INCIDENT_DISMISS_REASONS
 const soloTaskTypes = ['forestry_chainsaw', 'slurry_pit_work', 'silo_maintenance', 'night_harvest', 'remote_pasture_fencing']
-const breakGlassScopes = [...bgMod.HIGH_IMPACT_ACTIONS]
+const isOwner = accessibleFarm?.accessVia === 'owner'
 const incidentQuickActions = [
   { action: 'floodlights', label: '{t:securityConsole.actFloodlights}' },
   { action: 'verify_drone', label: '{t:securityConsole.actVerifyDrone}' },
@@ -140,7 +140,17 @@ const holdingKillSwitches = farm
     }))
   : []
 const activeCanaries = farm ? canaryMod.listHoldingCanaries(farm.id) : []
-const breakGlassGrants = farm ? bgMod.listHoldingBreakGlass(farm.id).filter(g => g.status === 'active' || g.status === 'pending_approval') : []
+const openBreakGlass = farm ? bgMod.listHoldingBreakGlass(farm.id).filter(g => g.status === 'active' || g.status === 'pending_approval') : []
+const breakGlassGrants = []
+for (const grant of openBreakGlass) {
+  const person = await User.find(Number(grant.actorId.replace('user:', '')))
+  const minutes = Math.round(grant.ttlSeconds / 60)
+  breakGlassGrants.push({
+    ...grant,
+    line: strings.fillPlaceholders(copy.securityConsole.bgLine, { person: String(person?.name || person?.email || grant.actorId), minutes }),
+    canEnd: isOwner || grant.actorId === `user:${farmer?.id}`,
+  })
+}
 const aiActSummary = farm ? aiActMod.summarizeAiActGovernance(farm.id) : null
 const sloStatus = sloMod.evaluatePlatformSlo()
 const ktStatus = farm ? ktMod.verifyHoldingKeyTransparency(farm.id) : null
@@ -188,7 +198,13 @@ const secOk = okParam === 'mode'
                           ? '{t:securityConsole.okKillSwitch}'
                           : okParam === 'trigger'
                             ? '{t:securityConsole.okTrigger}'
-                            : ''
+                            : okParam === 'break_glass_request'
+                              ? '{t:securityConsole.opBreakGlassDone}'
+                              : okParam === 'break_glass_approve'
+                                ? '{t:securityConsole.okBreakGlassApproved}'
+                                : okParam === 'break_glass_revoke'
+                                  ? '{t:securityConsole.okBreakGlassEnded}'
+                                  : ''
 const secErr = errParam === 'mode'
   ? '{t:securityConsole.errMode}'
   : (errParam === 'respond' || errParam === 'incident')
@@ -215,7 +231,11 @@ const secErr = errParam === 'mode'
                       ? '{t:securityConsole.errEmergencyPass}'
                       : errParam === 'emergency_pass_revoked'
                         ? '{t:securityConsole.errEmergencyPassRevoked}'
-                        : ''
+                        : errParam === 'break_glass'
+                          ? '{t:securityConsole.errBreakGlass}'
+                          : errParam === 'hold_owner'
+                            ? '{t:securityConsole.errHoldOwner}'
+                            : ''
 
 const privacyMaskCount = overview ? Number(overview.zone.privacyMaskCount) : 0
 const privacyMasksText = strings.countText(privacyMaskCount, copy.securityConsole.privacyMasksOne, copy.securityConsole.privacyMasksOther)
@@ -336,7 +356,6 @@ const opsActionBusy = state(false)
 const opsActionMsg = state('')
 const opsActionErr = state('')
 const opsCanaryDelta = state(0)
-const opsBreakGlassDelta = state(0)
 
 function opsForm(event: Event): { form: HTMLFormElement, fd: FormData, farmQuery: string } | null {
   event.preventDefault()
@@ -382,22 +401,7 @@ async function startLoneWorker(event: Event) {
   }
 }
 
-async function requestBreakGlass(event: Event) {
-  const parsed = opsForm(event)
-  if (!parsed)
-    return
-  const { form, fd, farmQuery } = parsed
-  await runWaveSecurityOp(`/api/security/break-glass?${farmQuery}`, {
-    operation: 'request',
-    scope: String(fd.get('scope') || ''),
-    reason: String(fd.get('reason') || ''),
-    ttlSeconds: Number(fd.get('ttl_minutes')) * 60,
-  }, '{t:securityConsole.opBreakGlassDone}', 'break_glass')
-  if (!opsActionErr())
-    form.reset()
-}
-
-async function runWaveSecurityOp(url: string, body: Record<string, unknown>, successText: string, counterKind?: 'canary' | 'break_glass') {
+async function runWaveSecurityOp(url: string, body: Record<string, unknown>, successText: string, counterKind?: 'canary') {
   if (opsActionBusy())
     return
   opsActionBusy.set(true)
@@ -416,8 +420,6 @@ async function runWaveSecurityOp(url: string, body: Record<string, unknown>, suc
     }
     if (counterKind === 'canary')
       opsCanaryDelta.set(opsCanaryDelta() + 1)
-    else if (counterKind === 'break_glass')
-      opsBreakGlassDelta.set(opsBreakGlassDelta() + 1)
     const extraId = payload?.data?.treeHead?.rootHashHex
       ? ` ({t:securityConsole.sthRootLabel} ${String(payload.data.treeHead.rootHashHex).slice(0, 12)}...)`
       : payload?.data?.receipt?.receiptId
@@ -1169,7 +1171,7 @@ onMount(() => {
             </div>
             <div class="p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
               <p class="text-[var(--text-3)]">{t:securityConsole.canariesTitle}</p>
-              <p class="mt-1 font-semibold telemetry"><span>{{ activeCanaries.length }}</span><span :if="opsCanaryDelta() > 0" :text="' (+' + opsCanaryDelta() + ')'"></span> {t:securityConsole.canaryUnit} · <span>{{ breakGlassGrants.length }}</span><span :if="opsBreakGlassDelta() > 0" :text="' (+' + opsBreakGlassDelta() + ')'"></span> {t:securityConsole.breakGlassUnit}</p>
+              <p class="mt-1 font-semibold telemetry"><span>{{ activeCanaries.length }}</span><span :if="opsCanaryDelta() > 0" :text="' (+' + opsCanaryDelta() + ')'"></span> {t:securityConsole.canaryUnit} · <span>{{ breakGlassGrants.length }}</span> {t:securityConsole.breakGlassUnit}</p>
               <p class="mt-1 text-[0.74rem] text-[var(--text-3)]">{t:securityConsole.killSwitchesMonitored}: {{ holdingKillSwitches.length }}</p>
             </div>
           </div>
@@ -1245,32 +1247,55 @@ onMount(() => {
               </label>
               <button type="submit" :disabled="opsActionBusy()" class="w-fit flight-submit">{t:securityConsole.loneStart}</button>
             </form>
-            <form @submit="requestBreakGlass($event)" class="grid gap-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
-              <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <p class="m-0 font-semibold text-[0.86rem]">{t:securityConsole.bgTitle}</p>
-              <label class="grid gap-1 text-[0.78rem]">
-                <span>{t:securityConsole.bgScope}</span>
-                <select name="scope" required class="flight-input">
-                  <option value="">{t:securityConsole.bgScopePick}</option>
-                  @foreach (breakGlassScopes as bgScope)
-                    <option value="{{ bgScope }}">{t:enums.breakGlassScope.{{ bgScope }}}</option>
-                  @endforeach
-                </select>
-              </label>
-              <label class="grid gap-1 text-[0.78rem]">
-                <span>{t:securityConsole.bgReason}</span>
-                <textarea name="reason" required minlength="20" maxlength="240" rows="2" class="flight-input"></textarea>
-              </label>
-              <label class="grid gap-1 text-[0.78rem]">
-                <span>{t:securityConsole.bgDuration}</span>
-                <select name="ttl_minutes" class="flight-input">
-                  <option value="15">{t:securityConsole.bgFor15}</option>
-                  <option value="30">{t:securityConsole.bgFor30}</option>
-                </select>
-              </label>
-              <p class="m-0 text-[0.74rem] text-[var(--text-3)]">{t:securityConsole.bgSecondPerson}</p>
-              <button type="submit" :disabled="opsActionBusy()" class="w-fit capability-button">{t:securityConsole.bgSubmit}</button>
-            </form>
+            @if (canWriteSecurity)
+              <div id="break-glass" class="grid gap-2 content-start p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+                <p class="m-0 font-semibold text-[0.86rem]">{t:securityConsole.bgTitle}</p>
+                <p class="m-0 text-[0.78rem] text-[var(--text-2)]">@if (isOwner) {t:securityConsole.bgOwnerNote} @else {t:securityConsole.bgSecondPerson} @endif</p>
+                @foreach (breakGlassGrants as grant)
+                  <div class="grid gap-1.5 pt-2 border-[var(--line-soft)] border-t text-[0.78rem]">
+                    <p class="m-0 font-semibold">{{ grant.line }} · @if (grant.status === 'active') {t:securityConsole.bgActive} @else {t:securityConsole.bgWaiting} @endif</p>
+                    <p class="m-0 text-[var(--text-2)]">{{ grant.reason }}</p>
+                    <div class="flex flex-wrap gap-2">
+                      @if (isOwner && grant.status === 'pending_approval')
+                        <form method="POST" action="/api/security/break-glass">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="operation" value="approve">
+                          <input type="hidden" name="grantId" value="{{ grant.id }}">
+                          <button type="submit" class="capability-button">{t:securityConsole.bgApprove}</button>
+                        </form>
+                      @endif
+                      @if (grant.canEnd)
+                        <form method="POST" action="/api/security/break-glass">
+                          <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                          <input type="hidden" name="operation" value="revoke">
+                          <input type="hidden" name="grantId" value="{{ grant.id }}">
+                          <button type="submit" class="capability-button">@if (grant.status === 'active') {t:securityConsole.bgEnd} @elseif (isOwner) {t:securityConsole.bgDecline} @else {t:securityConsole.bgWithdraw} @endif</button>
+                        </form>
+                      @endif
+                    </div>
+                  </div>
+                @endforeach
+                @if (!isOwner)
+                  <form method="POST" action="/api/security/break-glass" class="grid gap-2">
+                    <input type="hidden" name="farm_id" value="{{ farm.id }}">
+                    <input type="hidden" name="operation" value="request">
+                    <input type="hidden" name="scope" value="legal_hold_release">
+                    <label class="grid gap-1 text-[0.78rem]">
+                      <span>{t:securityConsole.bgReason}</span>
+                      <textarea name="reason" required minlength="20" maxlength="240" rows="2" class="flight-input"></textarea>
+                    </label>
+                    <label class="grid gap-1 text-[0.78rem]">
+                      <span>{t:securityConsole.bgDuration}</span>
+                      <select name="ttlSeconds" class="flight-input">
+                        <option value="900">{t:securityConsole.bgFor15}</option>
+                        <option value="1800">{t:securityConsole.bgFor30}</option>
+                      </select>
+                    </label>
+                    <button type="submit" class="w-fit capability-button">{t:securityConsole.bgSubmit}</button>
+                  </form>
+                @endif
+              </div>
+            @endif
           </div>
           <p :if="opsActionMsg()" role="status" class="mt-3 console-banner">{{ opsActionMsg() }}</p>
           <p :if="opsActionErr()" role="alert" class="mt-3 console-banner console-banner-error">{{ opsActionErr() }}</p>

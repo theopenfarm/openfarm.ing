@@ -310,7 +310,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/fleet/microgrid-agripv': { post: { summary: 'Optimize DIN SPEC 91434 Agri-PV, Leistungspreis peak-shaving, and EEG §51 negative-price dispatch' } },
       '/api/fleet/machinery-ring': { post: { summary: 'Compute Maschinenring/KTBL cooperative settlement with German §24 UStG vs. 19% VAT' } },
       '/api/security/lone-worker': { post: { summary: 'Start SVLFG lone-worker dead-man session, check overdue workers, or evaluate ArbZG/WBGT labor safety' } },
-      '/api/security/break-glass': { get: { summary: 'List JIT break-glass elevation grants for the holding' }, post: { summary: 'Request, dual-approve, or revoke a time-boxed JIT break-glass elevation grant' } },
+      '/api/security/break-glass': { get: { summary: 'List JIT break-glass elevation grants for the holding' }, post: { summary: 'Ask the owner for break-glass access to release a legal hold, or approve or revoke it' } },
       '/api/security/egress-dlp': { post: { summary: 'Classify payload sensitivity and enforce clearance-gated egress DLP policy redaction' } },
       '/api/security/ai-act': { get: { summary: 'Inspect EU AI Act (Reg. 2024/1689) decision audit ledger and HITL compliance summary' }, post: { summary: 'Log an automated AI decision or record human-in-the-loop sign-off' } },
       '/api/security/consents': { post: { summary: 'Record or verify GDPR Art. 7 hash-chained consent state for farm privacy purposes' } },

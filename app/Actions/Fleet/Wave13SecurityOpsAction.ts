@@ -4,6 +4,7 @@ import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAsse
 import { BILLING_UNITS, computeMachineryRingSettlement, VAT_REGIMES } from '../../Support/fleet/machinery-ring'
 import { AGRI_PV_CATEGORIES, evaluateMicrogridAgriPv } from '../../Support/fleet/microgrid-agripv'
 import { evaluatePoultryWelfare, POULTRY_TYPES } from '../../Support/herding/poultry-welfare'
+import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { AI_ACT_DOMAINS, AI_ACT_RISK_TIERS, listHoldingAiDecisions, recordAiActDecision, reviewAiActDecision, summarizeAiActGovernance } from '../../Support/security/ai-act-ledger'
 import {
@@ -277,7 +278,7 @@ const breakGlassFields = {
 
 export const BreakGlassManageAction = new Action({
   name: 'BreakGlassManageAction',
-  description: 'Request, dual-approve, or revoke a time-boxed JIT break-glass elevation grant',
+  description: 'Ask the holding owner for time-boxed break-glass access, or approve or revoke it',
   method: 'POST',
 
   async handle(request: RequestInstance) {
@@ -286,51 +287,38 @@ export const BreakGlassManageAction = new Action({
     await rateLimit('security-breakglass-manage', 30).per('hour')
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
     if (!scoped.ok)
-      return scoped.response
+      return wantsHtml(request) ? seeOther('/dashboard?e=noholding', request) : scoped.response
 
-    const parsed = parseAssessmentInput(breakGlassFields, jsonBodyOf(request))
-    if (!parsed.ok) {
-      return openFarmProblemResponse({
-        status: 422,
-        code: 'breakglass_rejected',
-        title: 'JIT break-glass request cannot be read',
-        detail: parsed.error,
-      })
-    }
+    const back = (outcome: string) => seeOther(withFarmQuery(`/dashboard/security?${outcome}`, scoped.farmId), request)
+    const refuse = (status: number, code: string, title: string, detail: string) => wantsHtml(request)
+      ? back('e=break_glass')
+      : openFarmProblemResponse({ status, code, title, detail })
+
+    if (scoped.actor.apiKeyId)
+      return refuse(403, 'breakglass_human_operator_required', 'Human operator session required for break-glass elevation', 'Machine API keys cannot initiate, approve, or revoke break-glass access.')
+
+    // The page posts a form and the API posts JSON: `get` reads either.
+    const sent = Object.fromEntries(Object.keys(breakGlassFields).map(key => [key, request.get(key)]))
+    const parsed = parseAssessmentInput(breakGlassFields, sent)
+    if (!parsed.ok)
+      return refuse(422, 'breakglass_rejected', 'Break-glass request cannot be read', parsed.error)
     const body = parsed.input
     const op = body.operation ?? 'request'
-    // Always bind break-glass actor to the underlying userId so a user cannot request via their own API key and self-approve via browser session
-    const actor = scoped.actor.userId > 0
-      ? `user:${scoped.actor.userId}`
-      : String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : 'unknown'))
+    const grantId = body.grantId ?? ''
+    const actor = `user:${scoped.actor.userId}`
+    const isOwner = scoped.accessVia === 'owner'
 
-    if (scoped.actor.apiKeyId) {
-      return openFarmProblemResponse({
-        status: 403,
-        code: 'breakglass_human_operator_required',
-        title: 'Human operator session required for break-glass elevation',
-        detail: 'Machine API keys cannot initiate, approve, or revoke JIT break-glass privilege elevations.',
-      })
-    }
-
-    if (op === 'approve') {
-      const grantId = body.grantId ?? ''
-      const targetGrant = listHoldingBreakGlass(scoped.farmId).find(g => g.id === grantId)
-      const ownerOnlyScopes = new Set(['legal_hold_release', 'firmware_key_rotate'])
-      if (targetGrant && ownerOnlyScopes.has(targetGrant.scope) && scoped.accessVia !== 'owner') {
-        return openFarmProblemResponse({
-          status: 403,
-          code: 'breakglass_owner_approval_required',
-          title: 'Holding owner approval required',
-          detail: `Break-glass scope "${targetGrant.scope}" requires approval from the holding owner.`,
-        })
-      }
-    }
+    if (op === 'approve' && !isOwner)
+      return refuse(403, 'breakglass_owner_approval_required', 'Holding owner approval required', 'Only the owner of the holding can approve break-glass access.')
+    if (op === 'revoke' && !isOwner && !listHoldingBreakGlass(scoped.farmId).some(grant => grant.id === grantId && grant.actorId === actor))
+      return refuse(403, 'breakglass_not_yours', 'Not your request', 'Only the owner, or the person who asked, can end break-glass access.')
+    if (op === 'request' && isOwner)
+      return refuse(422, 'breakglass_not_needed', 'Not needed', 'The owner of the holding can already do this.')
 
     const result = op === 'approve'
-      ? approveHoldingBreakGlass(scoped.farmId, body.grantId ?? '', actor)
+      ? approveHoldingBreakGlass(scoped.farmId, grantId, actor)
       : op === 'revoke'
-        ? revokeHoldingBreakGlass(scoped.farmId, body.grantId ?? '', actor)
+        ? revokeHoldingBreakGlass(scoped.farmId, grantId, actor)
         : requestHoldingBreakGlass({
             farmId: scoped.farmId,
             actorId: actor,
@@ -338,17 +326,12 @@ export const BreakGlassManageAction = new Action({
             reason: body.reason ?? '',
             ticketId: body.ticketId,
             ttlSeconds: body.ttlSeconds,
-            requireDualApproval: true,
           })
 
-    if (!result.ok) {
-      return openFarmProblemResponse({
-        status: 422,
-        code: 'breakglass_rejected',
-        title: 'JIT break-glass request rejected',
-        detail: result.error,
-      })
-    }
+    if (!result.ok)
+      return refuse(422, 'breakglass_rejected', 'Break-glass request rejected', result.error)
+    if (wantsHtml(request))
+      return back(`ok=break_glass_${op}`)
     return Response.json({ ok: true, data: result.grant }, { status: op === 'request' ? 201 : 200, headers: scoped.headers })
   },
 })

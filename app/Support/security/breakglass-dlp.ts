@@ -4,8 +4,12 @@ import { recordHoldingAudit } from './holding-audit'
 import { containsRawSecret } from './secret-scrubber'
 
 /**
- * Native `@stacksjs/auth` MFA Step-Up Policy, Holding-Scoped JIT Break-Glass
- * Privilege Elevation, and Field-Level Data Classification & Egress DLP Guard.
+ * Break-glass access, and field-level data classification for egress.
+ *
+ * Break-glass: something only the owner of a holding may do, opened to one
+ * other person for a few minutes after the owner approved their request. The
+ * action itself asks `isHoldingBreakGlassActive` (see
+ * `SecurityLegalHoldAction`), and still asks that person to confirm who they are.
  */
 
 export type BreakGlassStatus = 'pending_approval' | 'active' | 'expired' | 'revoked'
@@ -17,7 +21,8 @@ export interface HoldingBreakGlassGrant {
   scope: string
   reason: string
   ticketId: string | null
-  requireDualApproval: boolean
+  /** How long the access lasts once approved. */
+  ttlSeconds: number
   approvedBy: string | null
   status: BreakGlassStatus
   createdAt: string
@@ -37,8 +42,13 @@ const RANK: Record<DataClassificationLevel, number> = {
   critical_infra: 4,
 }
 
+/** What a grant can open. Each entry is checked by the action it names. */
+export const BREAK_GLASS_SCOPES = ['legal_hold_release'] as const
+
 const NS_JIT = 'holding_jit_breakglass'
 const MAX_TTL_SECONDS = 1800
+/** A request nobody answered lapses after a day. */
+const PENDING_SECONDS = 86_400
 
 function loadGrants(farmId: number): HoldingBreakGlassGrant[] {
   return opsKvGet<HoldingBreakGlassGrant[]>(NS_JIT, String(farmId)) ?? []
@@ -62,19 +72,14 @@ export function requestHoldingBreakGlass(input: {
   reason: string
   ticketId?: string | null
   ttlSeconds?: number
-  requireDualApproval?: boolean
   nowMs?: number
 }): { ok: true, grant: HoldingBreakGlassGrant } | { ok: false, error: string } {
   if (!input.reason || input.reason.trim().length < 20)
     return { ok: false, error: 'Break-glass elevation requires a reason that says what is wrong (at least 20 characters).' }
 
   const normalizedScope = typeof input.scope === 'string' ? input.scope.trim() : ''
-  if (!normalizedScope || normalizedScope === '*' || !HIGH_IMPACT_ACTIONS.has(normalizedScope)) {
-    return {
-      ok: false,
-      error: `Break-glass scope must be an explicit high-impact action (${[...HIGH_IMPACT_ACTIONS].join(', ')}); wildcard "*" is forbidden.`,
-    }
-  }
+  if (!BREAK_GLASS_SCOPES.some(scope => scope === normalizedScope))
+    return { ok: false, error: `Break-glass scope must be one of: ${BREAK_GLASS_SCOPES.join(', ')}.` }
 
   if (input.ttlSeconds !== undefined && (!Number.isFinite(input.ttlSeconds) || input.ttlSeconds <= 0)) {
     return { ok: false, error: 'Break-glass ttlSeconds must be a positive finite number.' }
@@ -82,7 +87,6 @@ export function requestHoldingBreakGlass(input: {
 
   const nowMs = input.nowMs !== undefined && Number.isFinite(input.nowMs) ? input.nowMs : Date.now()
   const ttl = Math.max(60, Math.min(MAX_TTL_SECONDS, Math.floor(input.ttlSeconds ?? 900)))
-  const requireDualApproval = input.requireDualApproval ?? true
   const grant: HoldingBreakGlassGrant = {
     id: `jit_${randomUUID().slice(0, 12)}`,
     farmId: input.farmId,
@@ -90,11 +94,11 @@ export function requestHoldingBreakGlass(input: {
     scope: normalizedScope,
     reason: input.reason.trim().slice(0, 240),
     ticketId: input.ticketId ? input.ticketId.trim().slice(0, 64) : null,
-    requireDualApproval,
-    approvedBy: requireDualApproval ? null : input.actorId.trim(),
-    status: requireDualApproval ? 'pending_approval' : 'active',
+    ttlSeconds: ttl,
+    approvedBy: null,
+    status: 'pending_approval',
     createdAt: new Date(nowMs).toISOString(),
-    expiresAt: new Date(nowMs + ttl * 1000).toISOString(),
+    expiresAt: new Date(nowMs + PENDING_SECONDS * 1000).toISOString(),
     revokedAt: null,
     revokedBy: null,
   }
@@ -108,7 +112,7 @@ export function requestHoldingBreakGlass(input: {
     action: 'security.breakglass_requested',
     target: grant.scope,
     outcome: 'warn',
-    metadata: { grantId: grant.id, requireDualApproval, ttlSeconds: ttl, ticketId: grant.ticketId },
+    metadata: { grantId: grant.id, ttlSeconds: ttl, ticketId: grant.ticketId },
   })
   return { ok: true, grant }
 }
@@ -130,6 +134,8 @@ export function approveHoldingBreakGlass(
 
   grant.approvedBy = approverId.trim()
   grant.status = 'active'
+  // The minutes asked for start now, not when the request was made.
+  grant.expiresAt = new Date(nowMs + grant.ttlSeconds * 1000).toISOString()
   saveGrants(farmId, list)
 
   recordHoldingAudit(farmId, {
@@ -148,10 +154,12 @@ export function revokeHoldingBreakGlass(
   revokedBy: string,
   nowMs = Date.now(),
 ): { ok: true, grant: HoldingBreakGlassGrant } | { ok: false, error: string } {
-  const list = loadGrants(farmId)
+  const list = loadGrants(farmId).map(g => refreshGrant(g, nowMs))
   const grant = list.find(g => g.id === grantId)
   if (!grant)
     return { ok: false, error: 'Break-glass grant not found on this holding.' }
+  if (grant.status !== 'active' && grant.status !== 'pending_approval')
+    return { ok: false, error: `Cannot revoke grant in status ${grant.status}.` }
   grant.status = 'revoked'
   grant.revokedAt = new Date(nowMs).toISOString()
   grant.revokedBy = revokedBy.trim()
@@ -172,8 +180,6 @@ export function listHoldingBreakGlass(farmId: number, nowMs = Date.now()): Holdi
 }
 
 export function isHoldingBreakGlassActive(farmId: number, actorId: string, scope: string, nowMs = Date.now()): boolean {
-  if (!scope || scope === '*')
-    return false
   return listHoldingBreakGlass(farmId, nowMs).some(
     g => g.status === 'active' && g.actorId === actorId && g.scope === scope,
   )
@@ -185,77 +191,6 @@ export function activeBreakGlassCount(nowMs = Date.now()): number {
     count += row.value.filter(g => refreshGrant({ ...g }, nowMs).status === 'active').length
   }
   return count
-}
-
-export interface MfaStepUpPosture {
-  action: string
-  stepUpRequired: boolean
-  satisfied: boolean
-  satisfiedBy: 'totp' | 'passkey' | 'break_glass' | 'none'
-  guidance: string
-}
-
-export const HIGH_IMPACT_ACTIONS = new Set([
-  'emergency_halt_override',
-  'legal_hold_release',
-  'api_key_bulk_revoke',
-  'firmware_key_rotate',
-  'siem_unredacted_export',
-])
-
-export function evaluateMfaStepUpPosture(input: {
-  farmId: number
-  actorId: string
-  action: string
-  hasTotpEnrolled: boolean
-  hasPasskeyEnrolled: boolean
-  recentStepUpVerified: boolean
-  nowMs?: number
-}): MfaStepUpPosture {
-  const stepUpRequired = HIGH_IMPACT_ACTIONS.has(input.action)
-  if (!stepUpRequired) {
-    return {
-      action: input.action,
-      stepUpRequired: false,
-      satisfied: true,
-      satisfiedBy: 'none',
-      guidance: 'Standard authenticated session is sufficient for this operation.',
-    }
-  }
-  if (input.recentStepUpVerified && input.hasPasskeyEnrolled) {
-    return {
-      action: input.action,
-      stepUpRequired: true,
-      satisfied: true,
-      satisfiedBy: 'passkey',
-      guidance: 'Verified via native @stacksjs/auth passkey step-up.',
-    }
-  }
-  if (input.recentStepUpVerified && input.hasTotpEnrolled) {
-    return {
-      action: input.action,
-      stepUpRequired: true,
-      satisfied: true,
-      satisfiedBy: 'totp',
-      guidance: 'Verified via native @stacksjs/auth TOTP two-factor step-up.',
-    }
-  }
-  if (isHoldingBreakGlassActive(input.farmId, input.actorId, input.action, input.nowMs)) {
-    return {
-      action: input.action,
-      stepUpRequired: true,
-      satisfied: true,
-      satisfiedBy: 'break_glass',
-      guidance: 'Authorized via active dual-approved JIT break-glass elevation.',
-    }
-  }
-  return {
-    action: input.action,
-    stepUpRequired: true,
-    satisfied: false,
-    satisfiedBy: 'none',
-    guidance: 'Enroll TOTP or Passkey via @stacksjs/auth (/two-factor/setup) or obtain dual-approved JIT break-glass.',
-  }
 }
 
 const DLP_RULES: Array<{ pattern: RegExp, level: DataClassificationLevel, reason: string }> = [

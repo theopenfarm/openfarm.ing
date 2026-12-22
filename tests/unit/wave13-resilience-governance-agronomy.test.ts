@@ -15,7 +15,6 @@ import { listHoldingAiDecisions, recordAiActDecision, reviewAiActDecision, summa
 import {
   approveHoldingBreakGlass,
   evaluateHoldingEgressDlp,
-  evaluateMfaStepUpPosture,
   isHoldingBreakGlassActive,
   requestHoldingBreakGlass,
   revokeHoldingBreakGlass,
@@ -221,17 +220,16 @@ describe('Wave 13 Resilience, Governance, Agronomy & Security Suite', () => {
     expect(billing.receiptDigestSha256.length).toBe(64)
   })
 
-  it('enforces JIT break-glass dual-approval, MFA step-up, egress DLP, AI Act HITL, GDPR consent, SIEM, lone worker, retention & SDK', () => {
+  it('enforces JIT break-glass dual-approval, egress DLP, AI Act HITL, GDPR consent, SIEM, lone worker, retention & SDK', () => {
     const farmId = 91301
     const now = 1_780_000_000_000
     const req = requestHoldingBreakGlass({
       farmId,
       actorId: 'farmer-anna',
-      scope: 'emergency_halt_override',
+      scope: 'legal_hold_release',
       reason: 'Storm power recovery at north dock',
       ticketId: 'INC-913',
       ttlSeconds: 600,
-      requireDualApproval: true,
       nowMs: now,
     })
     expect(req.ok).toBe(true)
@@ -242,22 +240,15 @@ describe('Wave 13 Resilience, Governance, Agronomy & Security Suite', () => {
 
     const peerApp = approveHoldingBreakGlass(farmId, req.grant.id, 'deputy-max', now + 2000)
     expect(peerApp.ok).toBe(true)
-    expect(isHoldingBreakGlassActive(farmId, 'farmer-anna', 'emergency_halt_override', now + 3000)).toBe(true)
+    expect(isHoldingBreakGlassActive(farmId, 'farmer-anna', 'legal_hold_release', now + 3000)).toBe(true)
 
-    const posture = evaluateMfaStepUpPosture({
-      farmId,
-      actorId: 'farmer-anna',
-      action: 'emergency_halt_override',
-      hasTotpEnrolled: false,
-      hasPasskeyEnrolled: false,
-      recentStepUpVerified: false,
-      nowMs: now + 3000,
-    })
-    expect(posture.satisfied).toBe(true)
-    expect(posture.satisfiedBy).toBe('break_glass')
+    // The minutes start with the approval, and end on time.
+    expect(isHoldingBreakGlassActive(farmId, 'farmer-anna', 'legal_hold_release', now + 2000 + 599_000)).toBe(true)
+    expect(isHoldingBreakGlassActive(farmId, 'farmer-anna', 'legal_hold_release', now + 2000 + 600_000)).toBe(false)
+    expect(isHoldingBreakGlassActive(farmId, 'deputy-max', 'legal_hold_release', now + 3000)).toBe(false)
 
     revokeHoldingBreakGlass(farmId, req.grant.id, 'admin-root', now + 4000)
-    expect(isHoldingBreakGlassActive(farmId, 'farmer-anna', 'emergency_halt_override', now + 5000)).toBe(false)
+    expect(isHoldingBreakGlassActive(farmId, 'farmer-anna', 'legal_hold_release', now + 5000)).toBe(false)
 
     const dlp = evaluateHoldingEgressDlp({
       destination: 'insurer_api',
