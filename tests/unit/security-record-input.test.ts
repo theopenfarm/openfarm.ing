@@ -4,7 +4,10 @@ import { CommitRevealAction, EdgeEntitlementAction, InsuranceActuarialAction } f
 import { BloomRevocationAction, DpopVerifyAction } from '../../app/Actions/Fleet/Wave16ProtocolSecurityAction'
 import { CoopPrivacyBenchmarkAction, SecretLeaseAction, SlsaAttestAction } from '../../app/Actions/Fleet/Wave17SupplyChainSecurityAction'
 import { ChaosDrillAction, MacaroonCapabilityAction } from '../../app/Actions/Fleet/Wave18SafetySecurityAction'
+import { DetachedJwsManifestAction, FpeAttestationAction } from '../../app/Actions/Fleet/Wave19SafetySecurityAction'
+import { ClockCertGuardAction, EnvelopeKmsAction, SignedReceiptAction } from '../../app/Actions/Fleet/Wave20SafetySecurityAction'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
+import { setHoldingAttestationPolicy } from '../../app/Support/security/fpe-attestation'
 import { callAction } from '../support/call-action'
 
 const key = createFarmApiKey({ farmId: 8810, userId: 1, label: 'Record input', scopes: ['security:read', 'security:write'] })
@@ -116,6 +119,41 @@ describe('security records are written only from what was sent', () => {
     expect((await mint(['action=read', { parcel: 'North' }])).status).toBe(422)
     expect((await mint(['action=read', 'expires_before=friday'])).status).toBe(422)
     expect((await mint([...Array.from({ length: 30 }, () => 'action=read'), 'parcel=North'])).status).toBe(422)
+  })
+
+  it('signs, seals and masks nothing it was not given', async () => {
+    expect((await send(DetachedJwsManifestAction, {})).body.missingFields).toEqual(['filename', 'data'])
+    expect((await send(DetachedJwsManifestAction, { operation: 'sign' })).body.missingFields).toEqual(['payload'])
+    const signed = (await send(DetachedJwsManifestAction, { operation: 'sign', payload: ' a ' })).body.data
+    expect((await send(DetachedJwsManifestAction, { operation: 'verify', payload: ' a ', detachedJws: signed.detachedJws })).body.data.valid).toBe(true)
+    expect((await send(DetachedJwsManifestAction, { operation: 'verify', payload: 'a', detachedJws: signed.detachedJws })).body.data.valid).toBe(false)
+
+    expect((await send(EnvelopeKmsAction, {})).body.missingFields).toEqual(['plaintext'])
+    const envelope = (await send(EnvelopeKmsAction, { plaintext: 'Zeile\n' })).body.data
+    expect((await send(EnvelopeKmsAction, { operation: 'open', envelope })).body.data.plaintext).toBe('Zeile\n')
+
+    expect((await send(FpeAttestationAction, {})).body.missingFields).toEqual(['identifier'])
+    expect((await send(FpeAttestationAction, { operation: 'attest', deviceId: 'dock-1' })).body.missingFields).toContain('signatureBase64')
+    expect(() => setHoldingAttestationPolicy(8810, { minFirmwareVersion: '2.4.0', allowedMeasurementsSha256: ['abc'] })).toThrow('is not a SHA-256')
+  })
+
+  it('issues a receipt for a named action, over the exact text', async () => {
+    expect((await send(SignedReceiptAction, {})).body.missingFields).toEqual(['action', 'target'])
+    // An object used to be signed as the words "[object Object]".
+    expect((await send(SignedReceiptAction, { action: 'a', target: 't', payload: { bid: 1 } })).status).toBe(422)
+    const receipt = (await send(SignedReceiptAction, { action: 'a', target: 't', payload: 'text' })).body.data
+    const verify = async (rest = {}) => (await send(SignedReceiptAction, { operation: 'verify', receipt, ...rest })).body.data
+    expect(await verify({ expectedPayload: 'text' })).toEqual({ valid: true, payloadChecked: true })
+    expect(await verify()).toEqual({ valid: true, payloadChecked: false })
+    expect((await verify({ expectedPayload: 'other' })).valid).toBe(false)
+    // What the security console sends.
+    expect((await send(SignedReceiptAction, { operation: 'issue', action: 'security.console_attestation', target: 'farm:8810' })).status).toBe(201)
+  })
+
+  it('accepts no device clock it was not told', async () => {
+    expect((await send(ClockCertGuardAction, {})).body.missingFields).toEqual(['deviceId', 'deviceTimestampMs'])
+    expect((await send(ClockCertGuardAction, { deviceId: 'dock-1', deviceTimestampMs: Date.now() })).body.data.accepted).toBe(true)
+    expect((await send(ClockCertGuardAction, { deviceId: 'dock-1', deviceTimestampMs: Date.now() - 60_000 })).body.data.direction).toBe('too_old')
   })
 
   it('checks a licence only when it is given one', async () => {

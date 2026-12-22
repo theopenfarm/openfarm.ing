@@ -6,6 +6,10 @@
  * Both sheep and goats face acute fatal fasciolosis risk.
  */
 
+import { isBelow, roundDown } from '../limits'
+
+export const LIVER_FLUKE_SPECIES = ['sheep', 'cattle', 'goats'] as const
+
 export interface LiverFlukeForecastInput {
   pastureName: string
   monthlyRainfallMm: number
@@ -13,7 +17,7 @@ export interface LiverFlukeForecastInput {
   rainDaysPerMonth: number
   meanTempC: number
   standingWaterOrDitchMarginPresent: boolean
-  species: 'sheep' | 'cattle' | 'goats'
+  species: typeof LIVER_FLUKE_SPECIES[number]
 }
 
 export interface LiverFlukeForecastResult {
@@ -30,14 +34,16 @@ export function evaluateLiverFlukeForecast(input: LiverFlukeForecastInput): Live
     || !Number.isFinite(input.monthlyEvapotranspirationMm) || input.monthlyEvapotranspirationMm < 0
     || !Number.isFinite(input.rainDaysPerMonth) || input.rainDaysPerMonth < 0 || input.rainDaysPerMonth > 31
     || !Number.isFinite(input.meanTempC)
+    || typeof input.standingWaterOrDitchMarginPresent !== 'boolean'
+    || !LIVER_FLUKE_SPECIES.includes(input.species)
 
   if (invalid) {
     return {
       pastureName: input.pastureName,
       ollerenshawMt: 100,
       flukeRiskLevel: 'acute_outbreak_risk',
-      grazingAdvice: 'Weather telemetry invalid; hold grazing on wet margins fail-closed until verified.',
-      recommendations: ['Verify rainfall, evapotranspiration, rain-day count, and temperature sensor data.'],
+      grazingAdvice: 'Weather or pasture data missing or invalid; hold grazing on wet margins fail-closed until verified.',
+      recommendations: ['Verify rainfall, evapotranspiration, rain-day count, temperature, species, and whether the pasture has standing water.'],
     }
   }
 
@@ -45,14 +51,14 @@ export function evaluateLiverFlukeForecast(input: LiverFlukeForecastInput): Live
   const rawMt = input.meanTempC < 10
     ? 0
     : Math.max(0, ((input.monthlyRainfallMm - input.monthlyEvapotranspirationMm + 125) * input.rainDaysPerMonth) / 25)
-  const ollerenshawMt = Number(Math.min(100, rawMt).toFixed(1))
+  const ollerenshawMt = roundDown(Math.min(100, rawMt), 1)
 
   const acuteSpecies = input.species === 'sheep' || input.species === 'goats'
   let flukeRiskLevel: LiverFlukeForecastResult['flukeRiskLevel'] = 'low'
-  if (ollerenshawMt >= 75 || (ollerenshawMt >= 55 && input.standingWaterOrDitchMarginPresent)) {
+  if (!isBelow(rawMt, 75) || (!isBelow(rawMt, 55) && input.standingWaterOrDitchMarginPresent)) {
     flukeRiskLevel = acuteSpecies ? 'acute_outbreak_risk' : 'high'
   }
-  else if (ollerenshawMt >= 45 || (ollerenshawMt >= 30 && input.standingWaterOrDitchMarginPresent)) {
+  else if (!isBelow(rawMt, 45) || (!isBelow(rawMt, 30) && input.standingWaterOrDitchMarginPresent)) {
     flukeRiskLevel = 'moderate'
   }
 

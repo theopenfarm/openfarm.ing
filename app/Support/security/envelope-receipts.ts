@@ -46,9 +46,9 @@ const NS_RECEIPT_LAST = 'holding_receipt_last_hash'
 const GCM_AUTH_TAG_LEN = 16
 const GCM_IV_LEN = 12
 const DEK_LEN = 32
-const MAX_PLAINTEXT_BYTES = 256 * 1024 // 256 KiB
+export const MAX_PLAINTEXT_BYTES = 256 * 1024 // 256 KiB
 const MAX_CIPHERTEXT_B64_CHARS = Math.ceil((MAX_PLAINTEXT_BYTES / 3) * 4) + 64
-const MAX_RECEIPT_PAYLOAD_BYTES = 256 * 1024
+export const MAX_RECEIPT_PAYLOAD_BYTES = 256 * 1024
 const KEK_ID_RE = /^[a-zA-Z0-9._:-]{1,64}$/
 const CANONICAL_B64_RE = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/i
@@ -307,7 +307,7 @@ export function verifyHoldingSignedReceipt(
   receipt: HoldingSignedReceipt,
   expectedPayload?: string,
   options?: { expectedFarmId?: number, trustedPublicKeyPem?: string },
-): { valid: boolean, reason?: string } {
+): { valid: boolean, payloadChecked?: boolean, reason?: string } {
   if (!receipt || typeof receipt !== 'object') {
     return { valid: false, reason: 'Malformed receipt object' }
   }
@@ -344,7 +344,8 @@ export function verifyHoldingSignedReceipt(
   try {
     const { signatureHex, publicKeyPem: _ignoredCallerKey, ...base } = receipt
     const ok = verify(null, canonicalReceipt(base), trustedPub, Buffer.from(signatureHex, 'hex'))
-    return ok ? { valid: true } : { valid: false, reason: 'Ed25519 receipt signature invalid' }
+    // Without the payload the signature is checked, but not what was signed for.
+    return ok ? { valid: true, payloadChecked: expectedPayload !== undefined } : { valid: false, reason: 'Ed25519 receipt signature invalid' }
   }
   catch {
     return { valid: false, reason: 'Malformed receipt public key or signature' }

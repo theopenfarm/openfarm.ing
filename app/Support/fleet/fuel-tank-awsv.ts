@@ -9,8 +9,10 @@ export interface FuelTankAwsvInput {
   doubleWalledWithLeakDetector: boolean
   retentionBundVolumeLiters: number
   inWaterProtectionZoneWsg: boolean
-  monthsSinceExpertInspection: number
-  adBlueStorageTempC: number
+  /** Left out when no inspection is on record. */
+  monthsSinceExpertInspection?: number
+  /** Left out when AdBlue is not stored or its temperature is not measured. */
+  adBlueStorageTempC?: number
 }
 
 export interface FuelTankAwsvResult {
@@ -19,8 +21,9 @@ export interface FuelTankAwsvResult {
   hazardTier: 'A' | 'B' | 'C' | 'D'
   inspectionIntervalMonths: number
   inspectionOverdue: boolean
-  adBlueFrostRisk: boolean
-  adBlueHeatDegradationRisk: boolean
+  /** `null` when the AdBlue temperature was not measured. */
+  adBlueFrostRisk: boolean | null
+  adBlueHeatDegradationRisk: boolean | null
   violations: string[]
   recommendations: string[]
 }
@@ -31,8 +34,9 @@ export function evaluateFuelTankAwsv(input: FuelTankAwsvInput): FuelTankAwsvResu
 
   const invalid = !Number.isFinite(input.dieselVolumeLiters) || input.dieselVolumeLiters < 0
     || !Number.isFinite(input.retentionBundVolumeLiters) || input.retentionBundVolumeLiters < 0
-    || !Number.isFinite(input.monthsSinceExpertInspection) || input.monthsSinceExpertInspection < 0
-    || !Number.isFinite(input.adBlueStorageTempC)
+    || (input.monthsSinceExpertInspection !== undefined && !(input.monthsSinceExpertInspection >= 0))
+    || (input.adBlueStorageTempC !== undefined && !Number.isFinite(input.adBlueStorageTempC))
+    || typeof input.doubleWalledWithLeakDetector !== 'boolean' || typeof input.inWaterProtectionZoneWsg !== 'boolean'
 
   if (invalid) {
     return {
@@ -41,9 +45,9 @@ export function evaluateFuelTankAwsv(input: FuelTankAwsvInput): FuelTankAwsvResu
       hazardTier: 'D',
       inspectionIntervalMonths: 30,
       inspectionOverdue: true,
-      adBlueFrostRisk: false,
-      adBlueHeatDegradationRisk: false,
-      violations: ['Non-finite or negative fuel tank / bund telemetry; AwSV compliance check failed closed.'],
+      adBlueFrostRisk: null,
+      adBlueHeatDegradationRisk: null,
+      violations: ['Missing, non-finite or negative fuel tank / bund telemetry; AwSV compliance check failed closed.'],
       recommendations: ['Verify tank volume, retention bund capacity, and inspection log before fueling operations.'],
     }
   }
@@ -72,15 +76,17 @@ export function evaluateFuelTankAwsv(input: FuelTankAwsvInput): FuelTankAwsvResu
     ? (hazardTier !== 'A')
     : (hazardTier === 'C' || hazardTier === 'D')
   const inspectionIntervalMonths = !inspectionRequired ? 0 : (input.inWaterProtectionZoneWsg ? 30 : 60)
-  const inspectionOverdue = inspectionRequired && input.monthsSinceExpertInspection > inspectionIntervalMonths
+  const inspectionOverdue = inspectionRequired && (input.monthsSinceExpertInspection === undefined || input.monthsSinceExpertInspection > inspectionIntervalMonths)
   if (inspectionOverdue) {
-    violations.push(`AwSV Sachverstaendiger inspection overdue (${input.monthsSinceExpertInspection} months vs. ${inspectionIntervalMonths}-month limit).`)
+    violations.push(input.monthsSinceExpertInspection === undefined
+      ? `No AwSV Sachverstaendiger inspection is on record (one is due every ${inspectionIntervalMonths} months).`
+      : `AwSV Sachverstaendiger inspection overdue (${input.monthsSinceExpertInspection} months vs. ${inspectionIntervalMonths}-month limit).`)
     recommendations.push('Book certified AwSV expert inspection immediately and log inspection certificate.')
   }
 
   // ISO 22241 AdBlue (32.5% urea): freezes at -11 C; rapidly hydrolyzes above 30 C
-  const adBlueFrostRisk = input.adBlueStorageTempC <= -10
-  const adBlueHeatDegradationRisk = input.adBlueStorageTempC > 30
+  const adBlueFrostRisk = input.adBlueStorageTempC === undefined ? null : input.adBlueStorageTempC <= -10
+  const adBlueHeatDegradationRisk = input.adBlueStorageTempC === undefined ? null : input.adBlueStorageTempC > 30
   if (adBlueFrostRisk) {
     recommendations.push(`AdBlue storage temperature ${input.adBlueStorageTempC} C approaches -11 C freezing point; enable heated cabinet to protect SCR injectors.`)
   }

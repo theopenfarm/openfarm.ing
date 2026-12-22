@@ -8,11 +8,14 @@ import { AbacEvaluateAction, EquineWelfareAction, MilkingRobotAction, TractorBal
 import { EasaRemoteIdAction, LoRaWanBudgetAction, RtkGnssAction, SmallRuminantAction } from '../../app/Actions/Fleet/Wave16ProtocolSecurityAction'
 import { BatterySwapPlannerAction, CalfColostrumAction, FGasComplianceAction } from '../../app/Actions/Fleet/Wave17SupplyChainSecurityAction'
 import { BarnFireLightningAction, FenceEnergizerAction, NozzleCalibrationAction, SeasonalCrewAction } from '../../app/Actions/Fleet/Wave18SafetySecurityAction'
+import { FuelTankAwsvAction, TransitionCowDcadAction } from '../../app/Actions/Fleet/Wave19SafetySecurityAction'
+import { LiverFlukeForecastAction, RoadTransportStvzoAction, SilageFermentationAction } from '../../app/Actions/Fleet/Wave20SafetySecurityAction'
 import { GrazingPlanAction } from '../../app/Actions/Herding/Wave9LivestockAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../app/Support/fleet/battery-lifecycle'
 import { evaluateBatterySwapPlan } from '../../app/Support/fleet/battery-swap-planner'
 import { evaluateFGasCompliance } from '../../app/Support/fleet/fgas-refrigerant'
+import { evaluateFuelTankAwsv } from '../../app/Support/fleet/fuel-tank-awsv'
 import { evaluateMachineryEfficiency } from '../../app/Support/fleet/machinery-efficiency'
 import { planSwarmFieldRoute } from '../../app/Support/fleet/swarm-router'
 import { computeMachineryRingSettlement } from '../../app/Support/fleet/machinery-ring'
@@ -28,6 +31,7 @@ import { evaluateCalfColostrum } from '../../app/Support/herding/calf-colostrum'
 import { evaluateEquineWelfare } from '../../app/Support/herding/equine-welfare'
 import { evaluateForageBalance } from '../../app/Support/herding/forage-balance'
 import { planRotationalGrazing } from '../../app/Support/herding/grazing-planner'
+import { evaluateLiverFlukeForecast } from '../../app/Support/herding/liver-fluke-forecast'
 import { evaluateLivestockTransport } from '../../app/Support/herding/livestock-transport'
 import { evaluateMilkingRobot } from '../../app/Support/herding/milking-robot'
 import { evaluatePoultryWelfare } from '../../app/Support/herding/poultry-welfare'
@@ -36,6 +40,7 @@ import { evaluateSwineWelfare } from '../../app/Support/herding/swine-welfare'
 import { evaluateFarmGovernance } from '../../app/Support/security/farm-governance'
 import { evaluateBarnFireAndLightning } from '../../app/Support/security/barn-fire-lightning'
 import { evaluateSeasonalCrewCompliance } from '../../app/Support/security/seasonal-crew-compliance'
+import { evaluateTransitionCowDcad } from '../../app/Support/herding/transition-cow-dcad'
 import { evaluateHoldingAbac } from '../../app/Support/security/abac-bulkhead'
 import { evaluateHoldingIpAccess, evaluateLoginAnomaly } from '../../app/Support/security/network-threat-guard'
 import { callAction } from '../support/call-action'
@@ -109,6 +114,13 @@ const nozzles = { nominalFlowAt3BarLMin: 1.2, operatingPressureBar: 3, measuredN
 const fence = { fenceVoltageV: 5200, earthRodVoltageV: 140, leakageCurrentMa: 12, outputEnergyJoules: 4.5, fenceLengthKm: 3.2 }
 const barn = { baleCoreTempC: 38, baleMoisturePct: 15, hasPvArray: false, daysSinceLightningInspection: 1000, lightningClass: 'LPS-III' } as const
 const crew = { workerCount: 12, hoursWorkedPerWorker: 160, grossPayPerWorkerEur: 2350, monthlyHousingDeductionEur: 110, bunkroomTotalSqm: 84, toiletCount: 2 }
+const dryCows = { rationSodiumPctDm: 0.14, rationPotassiumPctDm: 1.15, rationChloridePctDm: 0.78, rationSulfurPctDm: 0.36, meanBloodBhbMmolL: 0.8, bodyConditionScore1To5: 3.3 }
+const tank = { dieselVolumeLiters: 9500, doubleWalledWithLeakDetector: false, retentionBundVolumeLiters: 10_000, inWaterProtectionZoneWsg: false }
+const silage = {
+  forageType: 'grass_silage', dryMatterPct: 36, ph: 4.2, nh3NPercentOfTotalN: 7.5, butyricAcidGPerKgDm: 1.2, lacticToAceticRatio: 2.8, yeastLog10CfuPerG: 3.5, clampFaceTempDeltaC: 2,
+}
+const pasture = { monthlyRainfallMm: 95, monthlyEvapotranspirationMm: 60, rainDaysPerMonth: 14, meanTempC: 15.5, standingWaterOrDitchMarginPresent: true, species: 'sheep' } as const
+const trailer = { grossWeightTonnes: 36, heaviestSingleAxleTonnes: 10, widthMeters: 2.5, heightMeters: 3.8, lengthMeters: 15.5, maxDesignSpeedKmh: 40 }
 const noFailures = { distinctAccountsFailedByIp15m: 0, distinctIpsFailedForAccount15m: 0 }
 
 /** Every fleet, herding and security calculator, with a request it can answer. */
@@ -144,6 +156,11 @@ const calculators: Array<[path: string, action: Calculator, complete: Record<str
   ['/api/security/fence-energizer', FenceEnergizerAction, fence],
   ['/api/security/barn-fire', BarnFireLightningAction, barn],
   ['/api/security/seasonal-crew', SeasonalCrewAction, crew],
+  ['/api/herding/transition-cow', TransitionCowDcadAction, dryCows],
+  ['/api/fleet/fuel-tank-awsv', FuelTankAwsvAction, tank],
+  ['/api/herding/silage-fermentation', SilageFermentationAction, silage],
+  ['/api/herding/liver-fluke', LiverFlukeForecastAction, pasture],
+  ['/api/fleet/road-transport', RoadTransportStvzoAction, trailer],
 ]
 
 describe('every fleet, herding and security calculator', () => {
@@ -386,6 +403,30 @@ describe('what an engine does without a figure', () => {
   it('never prints a wage as the minimum it misses', () => {
     // 13.896 EUR an hour is under the 13.90 floor.
     expect(evaluateSeasonalCrewCompliance({ ...crew, crewLabel: '', grossPayPerWorkerEur: 2223.36 })).toMatchObject({ wageCompliant: false, effectiveHourlyWageEur: 13.89 })
+  })
+
+  it('does not assume a fuel tank was inspected or lies outside a protection zone', () => {
+    const at = (rest = {}) => evaluateFuelTankAwsv({ ...tank, tankId: '', ...rest })
+    expect(at()).toMatchObject({ awsvCompliant: true, inspectionOverdue: false, adBlueFrostRisk: null })
+    expect(at({ inWaterProtectionZoneWsg: undefined }).awsvCompliant).toBe(false)
+    expect(at({ inWaterProtectionZoneWsg: true })).toMatchObject({ inspectionOverdue: true, awsvCompliant: false })
+    expect(at({ inWaterProtectionZoneWsg: true, monthsSinceExpertInspection: 12, adBlueStorageTempC: 35 })).toMatchObject({ awsvCompliant: true, adBlueHeatDegradationRisk: true })
+  })
+
+  it('compares ration balance and pasture wetness before rounding them', () => {
+    // 0.115 % sodium alone is 50.025 mEq/kg, which prints as 50 and is over it.
+    const ration = { ...dryCows, groupName: '', rationSodiumPctDm: 0.115, rationPotassiumPctDm: 0, rationChloridePctDm: 0, rationSulfurPctDm: 0 }
+    expect(evaluateTransitionCowDcad(ration)).toMatchObject({ milkFeverRisk: 'high', dcadMeqPerKgDm: 50 })
+    // (33.2 - 60 + 125) * 14 / 25 is 54.99, just under the 55 that makes a wet pasture an outbreak risk.
+    expect(evaluateLiverFlukeForecast({ ...pasture, pastureName: '', monthlyRainfallMm: 33.2 })).toMatchObject({ flukeRiskLevel: 'moderate', ollerenshawMt: 54.9 })
+    expect(evaluateLiverFlukeForecast({ ...pasture, pastureName: '', monthlyRainfallMm: 10, standingWaterOrDitchMarginPresent: undefined } as never).flukeRiskLevel).toBe('acute_outbreak_risk')
+  })
+
+  it('takes the word "false" for a no when a wide load asks for the road', async () => {
+    const wide = { ...trailer, widthMeters: 3.2, warningBoardsAndBeaconActive: true }
+    expect((await callAction(RoadTransportStvzoAction, { ...wide, hasSection70ExemptionPermit: 'false' })).body.data.roadLegal).toBe(false)
+    expect((await callAction(RoadTransportStvzoAction, { ...wide, hasSection70ExemptionPermit: true })).body.data.roadLegal).toBe(true)
+    expect((await callAction(RoadTransportStvzoAction, { ...trailer, heaviestSingleAxleTonnes: 11 })).body.data.roadLegal).toBe(false)
   })
 })
 

@@ -11,8 +11,9 @@ export interface RoadTransportStvzoInput {
   heightMeters: number
   lengthMeters: number
   maxDesignSpeedKmh: number
-  hasSection70ExemptionPermit: boolean
-  warningBoardsAndBeaconActive: boolean
+  /** This and the three below count as a no when unknown, which is the stricter reading. */
+  hasSection70ExemptionPermit?: boolean
+  warningBoardsAndBeaconActive?: boolean
   axleIsDriven?: boolean
   escortVehicleAssigned?: boolean
 }

@@ -1,13 +1,16 @@
 import type { HoldingEnvelopeCiphertext, HoldingSignedReceipt } from '../../Support/security/envelope-receipts'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
+import { assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { evaluateRoadTransportStvzo } from '../../Support/fleet/road-transport-stvzo'
-import { evaluateLiverFlukeForecast } from '../../Support/herding/liver-fluke-forecast'
+import { evaluateLiverFlukeForecast, LIVER_FLUKE_SPECIES } from '../../Support/herding/liver-fluke-forecast'
 import { evaluateSilageFermentation } from '../../Support/herding/silage-fermentation-quality'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { evaluateDockCertificateChain, evaluateEdgeClockSkew } from '../../Support/security/clock-cert-guard'
 import {
   issueHoldingSignedReceipt,
+  MAX_PLAINTEXT_BYTES,
+  MAX_RECEIPT_PAYLOAD_BYTES,
   openHoldingEvidenceEnvelope,
   sealHoldingEvidenceEnvelope,
   verifyHoldingSignedReceipt,
@@ -15,8 +18,29 @@ import {
 import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 import { pemFromEnv } from '../../Support/security/pem-env'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+const sealFields = {
+  plaintext: need.string({ maxLength: MAX_PLAINTEXT_BYTES }),
+  kekId: maybe.string({ maxLength: 64 }),
+  resourceLabel: maybe.string({ maxLength: 120 }),
+}
+
+const receiptFields = {
+  action: need.string({ maxLength: 80 }),
+  target: need.string({ maxLength: 120 }),
+  payload: maybe.string({ maxLength: MAX_RECEIPT_PAYLOAD_BYTES }),
+}
+
+const certificateFields = {
+  leafCertPem: need.string({ maxLength: 16_384 }),
+  expectedHost: maybe.string({ maxLength: 253 }),
+  minRemainingDays: maybe.number({ min: 0, max: 3650, description: '30 when left out' }),
+}
+
+const clockFields = {
+  deviceId: need.string(),
+  deviceTimestampMs: need.number(),
+  maxPastSkewMs: maybe.number({ min: 0, max: 86_400_000, description: '5000 when left out' }),
+  maxFutureSkewMs: maybe.number({ min: 0, max: 86_400_000, description: '2000 when left out' }),
 }
 
 function problemResponse(status: number, title: string, detail: string, headers: Record<string, string>): Response {
@@ -31,73 +55,62 @@ function problemResponse(status: number, title: string, detail: string, headers:
   })
 }
 
-export const SilageFermentationAction = new Action({
+export const SilageFermentationAction = defineAssessment({
   name: 'SilageFermentationAction',
   description: 'Audit silage/haylage fermentation pH, butyric acid, NH3-N, Listeria risk, and aerobic clamp stability',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('herding-silage-fermentation', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateSilageFermentation({
-      clampOrLotId: String(body.clampOrLotId ?? 'CLAMP-GRASS-1'),
-      forageType: (body.forageType ?? 'grass_silage') as 'grass_silage' | 'maize_silage' | 'baled_haylage',
-      dryMatterPct: Number(body.dryMatterPct ?? 36),
-      ph: Number(body.ph ?? 4.2),
-      nh3NPercentOfTotalN: Number(body.nh3NPercentOfTotalN ?? 7.5),
-      butyricAcidGPerKgDm: Number(body.butyricAcidGPerKgDm ?? 1.2),
-      lacticToAceticRatio: Number(body.lacticToAceticRatio ?? 2.8),
-      yeastLog10CfuPerG: Number(body.yeastLog10CfuPerG ?? 3.5),
-      clampFaceTempDeltaC: Number(body.clampFaceTempDeltaC ?? 2.0),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/herding/silage-fermentation',
+  limit: 'herding-silage-fermentation',
+  fields: {
+    clampOrLotId: maybe.string({ maxLength: 80 }),
+    forageType: need.oneOf(['grass_silage', 'maize_silage', 'baled_haylage']),
+    dryMatterPct: need.number({ min: 1, max: 100 }),
+    ph: need.number({ min: 1, max: 14 }),
+    nh3NPercentOfTotalN: need.number({ min: 0, max: 100 }),
+    butyricAcidGPerKgDm: need.number({ min: 0, max: 1000 }),
+    lacticToAceticRatio: need.number({ min: 0, max: 1000 }),
+    yeastLog10CfuPerG: need.number({ min: 0, max: 15 }),
+    clampFaceTempDeltaC: need.number({ min: -50, max: 100 }),
   },
+  evaluate: input => evaluateSilageFermentation({ ...input, clampOrLotId: input.clampOrLotId ?? '' }),
 })
 
-export const LiverFlukeForecastAction = new Action({
+export const LiverFlukeForecastAction = defineAssessment({
   name: 'LiverFlukeForecastAction',
   description: 'Compute Ollerenshaw monthly wetness index (Mt) for pasture liver-fluke (Fasciola hepatica) grazing risk',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('herding-liver-fluke', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateLiverFlukeForecast({
-      pastureName: String(body.pastureName ?? 'River-Meadow-South'),
-      monthlyRainfallMm: Number(body.monthlyRainfallMm ?? 95),
-      monthlyEvapotranspirationMm: Number(body.monthlyEvapotranspirationMm ?? 60),
-      rainDaysPerMonth: Number(body.rainDaysPerMonth ?? 14),
-      meanTempC: Number(body.meanTempC ?? 15.5),
-      standingWaterOrDitchMarginPresent: Boolean(body.standingWaterOrDitchMarginPresent),
-      species: (body.species ?? 'sheep') as 'sheep' | 'cattle' | 'goats',
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/herding/liver-fluke',
+  limit: 'herding-liver-fluke',
+  fields: {
+    pastureName: maybe.string(),
+    monthlyRainfallMm: need.number({ min: 0, max: 5000 }),
+    monthlyEvapotranspirationMm: need.number({ min: 0, max: 1000 }),
+    rainDaysPerMonth: need.integer({ min: 0, max: 31 }),
+    meanTempC: need.number({ min: -60, max: 60 }),
+    standingWaterOrDitchMarginPresent: need.boolean(),
+    species: need.oneOf(LIVER_FLUKE_SPECIES),
   },
+  evaluate: input => evaluateLiverFlukeForecast({ ...input, pastureName: input.pastureName ?? '' }),
 })
 
-export const RoadTransportStvzoAction = new Action({
+export const RoadTransportStvzoAction = defineAssessment({
   name: 'RoadTransportStvzoAction',
   description: 'Check tractor-trailer gross weight, axle load, width/height, and §70 StVZO escort requirements',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-road-transport', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateRoadTransportStvzo({
-      combinationLabel: String(body.combinationLabel ?? 'Fendt-724 + Tandem-Tipper'),
-      grossWeightTonnes: Number(body.grossWeightTonnes ?? 36),
-      heaviestSingleAxleTonnes: Number(body.heaviestSingleAxleTonnes ?? 10.0),
-      widthMeters: Number(body.widthMeters ?? 2.85),
-      heightMeters: Number(body.heightMeters ?? 3.8),
-      lengthMeters: Number(body.lengthMeters ?? 15.5),
-      maxDesignSpeedKmh: Number(body.maxDesignSpeedKmh ?? 40),
-      hasSection70ExemptionPermit: Boolean(body.hasSection70ExemptionPermit),
-      warningBoardsAndBeaconActive: body.warningBoardsAndBeaconActive === true,
-      axleIsDriven: body.axleIsDriven !== undefined ? Boolean(body.axleIsDriven) : false,
-      escortVehicleAssigned: body.escortVehicleAssigned === true,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/fleet/road-transport',
+  limit: 'fleet-road-transport',
+  fields: {
+    combinationLabel: maybe.string(),
+    grossWeightTonnes: need.number({ min: 0.1, max: 1000 }),
+    heaviestSingleAxleTonnes: need.number({ min: 0.1, max: 200 }),
+    widthMeters: need.number({ min: 0.1, max: 30 }),
+    heightMeters: need.number({ min: 0.1, max: 30 }),
+    lengthMeters: need.number({ min: 0.1, max: 200 }),
+    maxDesignSpeedKmh: need.number({ min: 1, max: 200 }),
+    // Each counts as a no until confirmed, which is the stricter reading.
+    axleIsDriven: maybe.boolean(),
+    hasSection70ExemptionPermit: maybe.boolean(),
+    warningBoardsAndBeaconActive: maybe.boolean(),
+    escortVehicleAssigned: maybe.boolean(),
   },
+  evaluate: input => evaluateRoadTransportStvzo({ ...input, combinationLabel: input.combinationLabel ?? '' }),
 })
 
 export const EnvelopeKmsAction = new Action({
@@ -112,7 +125,7 @@ export const EnvelopeKmsAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
     const op = String(body.operation ?? 'seal').trim()
     const actor = formatActorLabel(scoped.actor)
 
@@ -137,14 +150,12 @@ export const EnvelopeKmsAction = new Action({
       return problemResponse(422, 'Invalid operation', 'Operation must be "seal" or "open".', scoped.headers)
     }
 
+    const parsed = parseAssessmentInput(sealFields, body)
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
     try {
-      const envelope = sealHoldingEvidenceEnvelope({
-        farmId: scoped.farmId,
-        plaintext: String(body.plaintext ?? ''),
-        kekId: body.kekId ? String(body.kekId) : 'kek-v1',
-        resourceLabel: body.resourceLabel ? String(body.resourceLabel) : 'evidence',
-        actor,
-      })
+      // Sealed exactly as sent, spaces and line ends included.
+      const envelope = sealHoldingEvidenceEnvelope({ ...parsed.input, plaintext: String(body.plaintext), farmId: scoped.farmId, actor })
       return Response.json({ ok: true, data: envelope }, { status: 201, headers: scoped.headers })
     }
     catch (err) {
@@ -165,15 +176,17 @@ export const SignedReceiptAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
     const op = String(body.operation ?? 'issue').trim()
     if (op === 'verify') {
       if (!body.receipt || typeof body.receipt !== 'object') {
         return problemResponse(422, 'Missing receipt', 'Operation "verify" requires a "receipt" object.', scoped.headers)
       }
+      if (body.expectedPayload !== undefined && typeof body.expectedPayload !== 'string')
+        return problemResponse(422, 'Invalid expectedPayload', 'expectedPayload must be the text the receipt was issued for.', scoped.headers)
       const res = verifyHoldingSignedReceipt(
         body.receipt as HoldingSignedReceipt,
-        body.expectedPayload !== undefined ? String(body.expectedPayload) : undefined,
+        typeof body.expectedPayload === 'string' ? body.expectedPayload : undefined,
         { expectedFarmId: scoped.farmId },
       )
       return Response.json({ ok: true, data: res }, { headers: scoped.headers })
@@ -183,14 +196,23 @@ export const SignedReceiptAction = new Action({
       return problemResponse(422, 'Invalid operation', 'Operation must be "issue" or "verify".', scoped.headers)
     }
 
-    const receipt = issueHoldingSignedReceipt({
-      farmId: scoped.farmId,
-      actor: formatActorLabel(scoped.actor),
-      action: String(body.action ?? 'approval.sign'),
-      target: String(body.target ?? 'record'),
-      payload: String(body.payload ?? '{}'),
-    })
-    return Response.json({ ok: true, data: receipt }, { status: 201, headers: scoped.headers })
+    const parsed = parseAssessmentInput(receiptFields, body)
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    try {
+      const receipt = issueHoldingSignedReceipt({
+        farmId: scoped.farmId,
+        actor: formatActorLabel(scoped.actor),
+        action: parsed.input.action,
+        target: parsed.input.target,
+        // Without a payload the receipt covers the action and target alone.
+        payload: typeof body.payload === 'string' ? body.payload : '',
+      })
+      return Response.json({ ok: true, data: receipt }, { status: 201, headers: scoped.headers })
+    }
+    catch (err) {
+      return problemResponse(422, 'Receipt not issued', err instanceof Error ? err.message : 'Unable to issue the receipt.', scoped.headers)
+    }
   },
 })
 
@@ -206,7 +228,7 @@ export const ClockCertGuardAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers, url?: string }, 'security:read', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
     const mode = String(body.mode ?? 'clock').trim()
     if (mode === 'cert') {
       // Pin to server-configured trusted CA (fail closed 503 if unconfigured; never trust caller CA PEM).
@@ -217,12 +239,10 @@ export const ClockCertGuardAction = new Action({
         }
         return problemResponse(503, 'Holding CA not configured', 'HOLDING_MTLS_CA_CERT_PEM must be configured server-side to validate dock mTLS certificates.', scoped.headers)
       }
-      const data = evaluateDockCertificateChain({
-        leafCertPem: String(body.leafCertPem ?? ''),
-        caCertPem: serverCaPem,
-        expectedHost: body.expectedHost ? String(body.expectedHost) : undefined,
-        minRemainingDays: body.minRemainingDays !== undefined ? Number(body.minRemainingDays) : 30,
-      })
+      const parsed = parseAssessmentInput(certificateFields, body)
+      if (!parsed.ok)
+        return assessmentRefusal(parsed)
+      const data = evaluateDockCertificateChain({ ...parsed.input, caCertPem: serverCaPem })
       return Response.json({ ok: true, data }, { headers: scoped.headers })
     }
 
@@ -230,12 +250,10 @@ export const ClockCertGuardAction = new Action({
       return problemResponse(422, 'Invalid mode', 'Mode must be "clock" or "cert".', scoped.headers)
     }
 
-    const data = evaluateEdgeClockSkew({
-      deviceId: String(body.deviceId ?? 'dock-01'),
-      deviceTimestampMs: Number(body.deviceTimestampMs ?? Date.now()),
-      maxPastSkewMs: body.maxPastSkewMs !== undefined ? Number(body.maxPastSkewMs) : 5_000,
-      maxFutureSkewMs: body.maxFutureSkewMs !== undefined ? Number(body.maxFutureSkewMs) : 2_000,
-    })
+    const parsed = parseAssessmentInput(clockFields, body)
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    const data = evaluateEdgeClockSkew(parsed.input)
     return Response.json({ ok: true, data }, { headers: scoped.headers })
   },
 })

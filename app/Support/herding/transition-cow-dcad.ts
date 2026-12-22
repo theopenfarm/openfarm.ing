@@ -3,6 +3,8 @@
  * Dietary Sulfur Toxicity Ceiling (H2S PEM), Hypocalcemia (Milchfieber) & Post-Calving Ketosis (BHB) Guard.
  */
 
+import { isAbove, isBelow } from '../limits'
+
 export interface TransitionCowDcadInput {
   groupName: string
   rationSodiumPctDm: number
@@ -49,7 +51,8 @@ export function evaluateTransitionCowDcad(input: TransitionCowDcadInput): Transi
   // Na: * 435, K: * 256, Cl: * 282, S: * 624
   const cations = input.rationSodiumPctDm * 435 + input.rationPotassiumPctDm * 256
   const anions = input.rationChloridePctDm * 282 + input.rationSulfurPctDm * 624
-  const dcadMeqPerKgDm = Number((cations - anions).toFixed(1))
+  const dcad = cations - anions
+  const dcadMeqPerKgDm = Number(dcad.toFixed(1))
 
   const recommendations: string[] = []
   let milkFeverRisk: TransitionCowDcadResult['milkFeverRisk'] = 'low'
@@ -60,15 +63,15 @@ export function evaluateTransitionCowDcad(input: TransitionCowDcadInput): Transi
     recommendations.push(`CRITICAL: Dietary sulfur (${input.rationSulfurPctDm}% DM > 0.40% DM) risks lethal H2S polioencephalomalacia (PEM) and depressed intake; shift anionic balance from sulfate to chloride salts immediately.`)
   }
 
-  if (dcadMeqPerKgDm > 50) {
+  if (isAbove(dcad, 50)) {
     milkFeverRisk = 'high'
     recommendations.push(`Close-up DCAD +${dcadMeqPerKgDm} mEq/kg DM is too high (target -50 to -150); lower high-K grass silage and supplement anionic salts to prevent Milchfieber.`)
   }
-  else if (dcadMeqPerKgDm > -50) {
+  else if (isAbove(dcad, -50)) {
     milkFeverRisk = 'moderate'
     recommendations.push(`DCAD ${dcadMeqPerKgDm} mEq/kg DM is slightly above anionic target (-50 to -150); verify urine pH sits between 6.0 and 6.5.`)
   }
-  else if (dcadMeqPerKgDm < -200) {
+  else if (isBelow(dcad, -200)) {
     milkFeverRisk = 'moderate'
     recommendations.push(`DCAD ${dcadMeqPerKgDm} mEq/kg DM risks metabolic acidosis and dry-matter intake drop; reduce anionic salt dosage.`)
   }

@@ -37,8 +37,8 @@ interface StoredJwsKeyPair {
 
 const NS_JWS_KEY = 'holding_detached_jws_key'
 const BASE64URL_RE = /^[A-Za-z0-9_-]+$/
-const MAX_ARTIFACT_BYTES = 8 * 1024 * 1024 // 8 MiB
-const MAX_CHUNK_SIZE_BYTES = 4 * 1024 * 1024 // 4 MiB
+export const MAX_ARTIFACT_BYTES = 8 * 1024 * 1024 // 8 MiB
+export const MAX_CHUNK_SIZE_BYTES = 4 * 1024 * 1024 // 4 MiB
 
 function toB64Url(buf: Buffer): string {
   return buf.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')

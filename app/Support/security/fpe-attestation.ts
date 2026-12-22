@@ -182,13 +182,17 @@ export function setHoldingAttestationPolicy(farmId: number, policy: HoldingAttes
   if (!parsedMin) {
     throw new RangeError(`Invalid minFirmwareVersion "${minVerRaw}"; expected strict SemVer (e.g. 2.4.0).`)
   }
+  // Dropping a digest that cannot be read would lock out the devices the owner meant to allow.
+  const measurements = policy.allowedMeasurementsSha256.map(s => String(s).trim().toLowerCase())
+  if (measurements.length > MAX_ALLOWED_MEASUREMENTS)
+    throw new RangeError(`A policy holds at most ${MAX_ALLOWED_MEASUREMENTS} measurements and ${measurements.length} were given.`)
+  const unreadable = measurements.find(s => !MEASUREMENT_HEX_RE.test(s))
+  if (unreadable !== undefined)
+    throw new RangeError(`Measurement "${unreadable.slice(0, 80)}" is not a SHA-256, SHA-384 or SHA-512 digest in hex.`)
   const previous = getHoldingAttestationPolicy(farmId)
   const sanitized: HoldingAttestationPolicy = {
     minFirmwareVersion: minVerRaw,
-    allowedMeasurementsSha256: (Array.isArray(policy.allowedMeasurementsSha256) ? policy.allowedMeasurementsSha256 : [])
-      .map(s => String(s).trim().toLowerCase())
-      .filter(s => MEASUREMENT_HEX_RE.test(s))
-      .slice(0, MAX_ALLOWED_MEASUREMENTS),
+    allowedMeasurementsSha256: measurements,
     requireSecureBoot: policy.requireSecureBoot !== false,
     requireDebugPortLocked: policy.requireDebugPortLocked !== false,
     maxAttestationAgeMs: policy.maxAttestationAgeMs !== undefined && Number.isFinite(policy.maxAttestationAgeMs)
