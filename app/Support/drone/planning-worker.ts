@@ -124,7 +124,9 @@ function removeWorkerDirectorySync(directory: string): void {
   try {
     rmSync(directory, { recursive: true, force: true })
   }
-  catch {}
+  catch (error) {
+    log.warn(`[planning-worker] could not remove ${directory}: ${error instanceof Error ? error.message : String(error)}`)
+  }
   trackedDirectories.delete(directory)
 }
 

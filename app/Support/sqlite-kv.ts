@@ -39,6 +39,28 @@ export function resolveSqliteWalPath(): string | null {
 // deployments that still have expiring buckets from an older writer.
 const retained = new Set(['holding_ai_act_ledger', 'fleet:blackbox', 'phi_rei_lockouts', 'tamg_vet_withdrawals'])
 
+/** Closing is tidying up: a failure is logged and never replaces the error being handled. */
+function closeQuietly(db: Database): void {
+  try {
+    db.close()
+  }
+  catch (err) {
+    log.warn(`[sqlite-kv] could not close the store: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+/** Rolls back after a failed write. SQLite has already done so for some errors, and then refuses. */
+function rollbackQuietly(db: Database): void {
+  if (!db.inTransaction)
+    return
+  try {
+    db.run('ROLLBACK')
+  }
+  catch (err) {
+    log.warn(`[sqlite-kv] could not roll back: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
 function getDb(): Database | null {
   if (activeDb && initialized)
     return activeDb
@@ -75,7 +97,7 @@ function getDb(): Database | null {
   }
   catch (err) {
     if (conn) {
-      try { conn.close() } catch {}
+      closeQuietly(conn)
     }
     log.warn(`[sqlite-kv] initialization failed: ${err instanceof Error ? err.message : String(err)}`)
     return null
@@ -89,12 +111,8 @@ export function requireOperationalStore(): void {
 }
 
 export function configureOperationalStorePath(dbPath: string | null): void {
-  if (activeDb) {
-    try {
-      activeDb.close()
-    }
-    catch {}
-  }
+  if (activeDb)
+    closeQuietly(activeDb)
   activeDb = null
   initialized = false
   configuredPath = dbPath
@@ -179,7 +197,7 @@ export function opsKvSetIfAbsent<T = unknown>(
     return Number(res?.changes ?? 0) > 0
   }
   catch (err) {
-    try { db.run('ROLLBACK') } catch {}
+    rollbackQuietly(db)
     throw err
   }
 }
@@ -207,7 +225,7 @@ export function opsKvTake<T = unknown>(namespace: string, key: string, nowMs = D
     }
   }
   catch (err) {
-    try { db.run('ROLLBACK') } catch {}
+    rollbackQuietly(db)
     throw err
   }
 }
@@ -260,7 +278,7 @@ export function opsKvUpdate<T = unknown, R = T>(
     return next.result
   }
   catch (err) {
-    try { db.run('ROLLBACK') } catch {}
+    rollbackQuietly(db)
     throw err
   }
 }

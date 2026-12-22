@@ -403,7 +403,9 @@ async function capture(options: Options): Promise<{ written: number, skipped: st
       else
         chrome.kill(signal)
     }
-    catch {}
+    catch {
+      // Already gone, which is what was asked for.
+    }
   }
   const onSignal = () => {
     killChrome()

@@ -55,7 +55,9 @@ export class OpenFarmApiError extends Error {
       if (parsed && typeof parsed === 'object')
         problem = parsed as Record<string, unknown>
     }
-    catch {}
+    catch {
+      // Not JSON: the message below quotes the body as it came.
+    }
     super(\`Open Farming API \${status}: \${String(problem?.detail ?? problem?.message ?? body.slice(0, 240))}\`)
     this.name = 'OpenFarmApiError'
     this.status = status

@@ -59,7 +59,9 @@ export function verifyLatestPreDeployBackup(backupDir = preDeployBackupDir()): B
       try {
         mtimeMs = statSync(fullPath).mtimeMs
       }
-      catch {}
+      catch {
+        // Pruned since the listing: it sorts last, and is refused if it is all there is.
+      }
       return {
         name,
         fullPath,

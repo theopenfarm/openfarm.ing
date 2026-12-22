@@ -71,7 +71,9 @@ function allowedOrigins(request: { headers?: Headers, url?: string }): Set<strin
       if (!parsed.hostname.startsWith('www.') && labels.length === 2 && !/^\d+$/.test(labels[1]!))
         origins.add(`${parsed.protocol}//www.${parsed.host}`.toLowerCase())
     }
-    catch {}
+    catch {
+      // Not a URL: nothing to derive a www address from.
+    }
   }
 
   const prod = isProduction()
@@ -80,7 +82,9 @@ function allowedOrigins(request: { headers?: Headers, url?: string }): Set<strin
       const parsed = new URL(request.url)
       origins.add(parsed.origin.toLowerCase())
     }
-    catch {}
+    catch {
+      // An unreadable address allows no origin.
+    }
   }
 
   // Never trust incoming Host headers in production: pin strictly to config.app.url.

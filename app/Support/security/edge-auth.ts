@@ -49,7 +49,9 @@ export async function authenticateEdgeRequest(request: RequestInstance): Promise
       farmId = holdingId(payload.farm_id ?? payload.farmId)
     }
   }
-  catch {}
+  catch {
+    // Not JSON: refused just below, because no payload was read.
+  }
   if (!farmId || !payload)
     return { kind: 'refused', response: Response.json({ ok: false, message: 'Signed JSON body must include a valid farm_id.' }, { status: 422, headers: PRIVATE_JSON }) }
 

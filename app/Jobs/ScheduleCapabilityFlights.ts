@@ -8,6 +8,7 @@ import Farm from '../Models/Farm'
 import FarmCapability from '../Models/FarmCapability'
 import Field from '../Models/Field'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
 
 import { fieldSchedule, isCapabilityInSeason, NON_SCHEDULED_CAPABILITIES } from '../Support/flight-cadence'
@@ -173,12 +174,7 @@ export default new Job({
       )
     }
     catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      log.error(`[capabilities] ScheduleCapabilityFlights fatal error: ${msg}`)
-      try {
-        recordScheduledJobHeartbeat('ScheduleCapabilityFlights', 'failed', msg.slice(0, 200))
-      }
-      catch {}
+      recordScheduledJobFailure('ScheduleCapabilityFlights', 'capabilities', error)
       throw error
     }
   },

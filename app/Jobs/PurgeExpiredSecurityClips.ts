@@ -2,6 +2,7 @@ import { log } from '@stacksjs/logging'
 import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 import { purgeEndedPresences, purgeExpiredIncidents } from '../Support/security/incidents'
 
 /**
@@ -28,12 +29,7 @@ export default new Job({
       recordScheduledJobHeartbeat('PurgeExpiredSecurityClips', 'ok', `${result.purged} purged, ${result.skippedLegalHold} held, ${passes} passes`)
     }
     catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      log.error(`[security:gdpr] PurgeExpiredSecurityClips failed: ${msg}`)
-      try {
-        recordScheduledJobHeartbeat('PurgeExpiredSecurityClips', 'failed', msg.slice(0, 200))
-      }
-      catch {}
+      recordScheduledJobFailure('PurgeExpiredSecurityClips', 'security:gdpr', error)
       throw error
     }
   },

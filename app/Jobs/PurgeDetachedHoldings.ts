@@ -3,6 +3,7 @@ import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
 import { ownedHoldingIds, purgeDetachedHoldings } from '../Support/account-erasure/detached'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 import { sweepUnownedStatutoryRecords } from './RunRetentionSweep'
 
 /**
@@ -32,12 +33,7 @@ export default new Job({
       return { ...holdings, operational }
     }
     catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      log.error(`[retention:detached] failed: ${message}`)
-      try {
-        recordScheduledJobHeartbeat('PurgeDetachedHoldings', 'failed', message.slice(0, 200))
-      }
-      catch {}
+      recordScheduledJobFailure('PurgeDetachedHoldings', 'retention:detached', err)
       throw err
     }
   },

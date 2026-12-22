@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { recordFieldSprayLockout, listFieldSprayLockouts } from '../../app/Support/agronomy/phi-rei-lockout'
 import { registerWaterPermit, recordWaterAbstraction } from '../../app/Support/agronomy/water-permit'
 import { computeFieldGrossMargin } from '../../app/Support/agronomy/gross-margin'
@@ -6,9 +9,11 @@ import { evaluateGrainHedging } from '../../app/Support/agronomy/grain-hedging'
 import { calculateAgronomicRoi, computeSustainabilityLedger } from '../../app/Support/agronomy/sustainability'
 import { createContractorTicket, completeContractorTicket, contractorTicketsToCsv } from '../../app/Support/fleet/contractor-tickets'
 import { aircraftGrounded, analyzeAndRecordFlightBlackbox, launchHold, releaseGrounding } from '../../app/Support/fleet/flight-blackbox'
+import { getScheduledJobHeartbeats } from '../../app/Support/notifications/dispatcher'
+import { recordScheduledJobFailure } from '../../app/Support/notifications/job-failure'
 import { recordAiActDecision, reviewAiActDecision, summarizeAiActGovernance, listHoldingAiDecisions } from '../../app/Support/security/ai-act-ledger'
 import { evaluateHoldingComplianceWatchdog } from '../../app/Jobs/RunWave9ComplianceWatchdog'
-import { opsKvSet } from '../../app/Support/sqlite-kv'
+import { configureOperationalStorePath, opsKvSet } from '../../app/Support/sqlite-kv'
 
 test('small permits and millilitre readings reconcile across retries and seasons', () => {
   const scope = { farmId: 9993, seasonYear: 2025, permitId: 'TEST' }
@@ -121,4 +126,20 @@ test('traffic cannot erase pending reviews, expired history or aircraft holds', 
   for (let i = 0; i < 15; i++)
     recordFieldSprayLockout({ farmId, fieldId: 1, productName: String(i), sprayedAt: new Date(Date.now() - 60 * 86400000).toISOString() })
   expect(listFieldSprayLockouts(farmId, 1)).toHaveLength(15)
+})
+
+test('a failed job marks its heartbeat, and a broken store never replaces the job\'s own error', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'job-failure-'))
+  try {
+    configureOperationalStorePath(join(dir, 'test.db'))
+    recordScheduledJobFailure('RunRetentionSweep', 'retention:sweep', new Error('disk full'))
+    expect(getScheduledJobHeartbeats()).toMatchObject([{ jobName: 'RunRetentionSweep', status: 'failed', detail: 'disk full' }])
+    // A directory cannot be opened as a database, so the heartbeat cannot be written.
+    configureOperationalStorePath(dir)
+    expect(() => recordScheduledJobFailure('RunRetentionSweep', 'retention:sweep', new Error('disk full'))).not.toThrow()
+  }
+  finally {
+    configureOperationalStorePath(null)
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

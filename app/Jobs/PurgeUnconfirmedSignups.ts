@@ -3,6 +3,7 @@ import { Job } from '@stacksjs/queue'
 import { Every } from '@stacksjs/types'
 import { purgeUnconfirmedSignups } from '../Support/newsletter'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 
 /**
  * Delete waitlist signups that were never confirmed once their confirmation
@@ -26,12 +27,7 @@ export default new Job({
       recordScheduledJobHeartbeat('PurgeUnconfirmedSignups', 'ok', `${purged} deleted`)
     }
     catch (error) {
-      const msg = error instanceof Error ? error.message : String(error)
-      log.error(`[newsletter] PurgeUnconfirmedSignups failed: ${msg}`)
-      try {
-        recordScheduledJobHeartbeat('PurgeUnconfirmedSignups', 'failed', msg.slice(0, 200))
-      }
-      catch {}
+      recordScheduledJobFailure('PurgeUnconfirmedSignups', 'newsletter', error)
       throw error
     }
   },

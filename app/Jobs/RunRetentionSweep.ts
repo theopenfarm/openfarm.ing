@@ -7,6 +7,7 @@ import { FLEET_BLACKBOX_NS } from '../Support/fleet/flight-blackbox'
 import { VETERINARY_TREATMENTS_NS } from '../Support/herding/veterinary-withdrawal'
 import { WEBHOOK_RECEIPTS_NS } from '../Support/integrations/webhooks'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
+import { recordScheduledJobFailure } from '../Support/notifications/job-failure'
 import { HOLDING_SSE_RING_NS } from '../Support/realtime/stream-hub'
 import { AI_ACT_LEDGER_NS } from '../Support/security/ai-act-ledger'
 import { opsKvDelete, opsKvList, opsKvPurgeExpired, opsKvSet, opsKvTransaction, requireOperationalStore } from '../Support/sqlite-kv'
@@ -270,12 +271,7 @@ export default new Job({
       return { scanned, purged, expiredKvRows, held, diagnostics }
     }
     catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
-      log.error(`[retention:sweep] failed: ${message}`)
-      try {
-        recordScheduledJobHeartbeat('RunRetentionSweep', 'failed', message.slice(0, 200))
-      }
-      catch {}
+      recordScheduledJobFailure('RunRetentionSweep', 'retention:sweep', err)
       throw err
     }
   },

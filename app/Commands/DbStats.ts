@@ -29,10 +29,9 @@ export function inspectSqliteDbStats(dbPath = resolveSqliteDbPath()): SqliteDbSt
       db.run('PRAGMA busy_timeout = 5000;')
       pageCount = Number((db.query('PRAGMA page_count;').get() as { page_count?: number } | null)?.page_count ?? 0)
       freelistCount = Number((db.query('PRAGMA freelist_count;').get() as { freelist_count?: number } | null)?.freelist_count ?? 0)
-      try {
+      // A database that has never stored an operational record has no such table.
+      if (db.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'operational_kv_store'").get())
         kvNamespaces = db.query('SELECT namespace, COUNT(*) as rows FROM operational_kv_store GROUP BY namespace ORDER BY rows DESC').all() as Array<{ namespace: string, rows: number }>
-      }
-      catch {}
     }
     finally {
       db.close()
