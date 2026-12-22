@@ -222,7 +222,7 @@ const pricingSchemaJson = JSON.stringify([
     <p class="mt-2 max-w-[64ch] text-[0.92rem] text-[var(--text-2)] sm:text-[0.94rem]">
       {t:pricing.roiLede}
     </p>
-    <form method="GET" action="/{t:og.localePrefix}pricing#roi-calculator" class="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] sm:items-end mt-5">
+    <form method="GET" action="/{t:og.localePrefix}pricing#roi-calculator" class="grid gap-3.5 sm:grid-cols-2 sm:items-end lg:grid-cols-[1fr_1fr_1fr_1fr_auto] mt-5">
       <label class="grid gap-1.5">
         <span class="flight-label">{t:pricing.roiHaLabel}</span>
         <input type="number" name="ha" value="{{ roiHa }}" min="1" max="20000" step="any" inputmode="decimal" class="w-full flight-input telemetry">
@@ -249,7 +249,7 @@ const pricingSchemaJson = JSON.stringify([
       <div><dt>{t:pricing.roiRecommended}</dt><dd class="telemetry">{{ roiRecommendedLabel }}</dd></div>
     </dl>
     <h3 class="mt-6 text-[0.95rem]">{t:pricing.roiAssumeTitle}</h3>
-    <ul class="grid gap-1.5 sm:grid-cols-2 sm:gap-x-8 m-0 mt-2 pl-4 max-w-[96ch] leading-relaxed text-[0.86rem] text-[var(--text-2)]">
+    <ul class="grid gap-1.5 sm:gap-x-8 sm:grid-cols-2 m-0 mt-2 pl-4 max-w-[96ch] leading-relaxed text-[0.86rem] text-[var(--text-2)]">
       @foreach (roiAssumptions as assumption)
         <li>{{ assumption }}</li>
       @endforeach

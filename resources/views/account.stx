@@ -223,7 +223,7 @@ onDestroy(() => {
         <section id="your-details" class="mt-6 p-6 bg-[var(--panel)] border border-[var(--line)] rounded-[10px]" aria-labelledby="your-details-title">
           <h2 id="your-details-title" class="m-0 text-[1.1rem]">{t:account.detailsTitle}</h2>
           <div class="grid gap-x-10 gap-y-8 lg:grid-cols-2 mt-5">
-            <form method="POST" action="/api/account/name" class="grid gap-3 content-start">
+            <form method="POST" action="/api/account/name" class="grid content-start gap-3">
               <h3 class="m-0 text-[0.95rem]">{t:auth.name}</h3>
               @include('form-refusal.stx')
               <label class="grid gap-1 text-[0.82rem]">
@@ -235,7 +235,7 @@ onDestroy(() => {
               <button type="submit" class="w-fit btn btn-primary">{t:account.saveName}</button>
             </form>
 
-            <form method="POST" action="/api/account/preferences" class="grid gap-3 content-start">
+            <form method="POST" action="/api/account/preferences" class="grid content-start gap-3">
               <h3 class="m-0 text-[0.95rem]">{t:account.mailTitle}</h3>
               @include('form-refusal.stx')
               @if (preferences)
@@ -257,7 +257,7 @@ onDestroy(() => {
               @endif
             </form>
 
-            <form method="POST" action="/api/account/email" class="grid gap-3 content-start">
+            <form method="POST" action="/api/account/email" class="grid content-start gap-3">
               <h3 class="m-0 text-[0.95rem]">{t:auth.email}</h3>
               <p class="m-0 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">
                 {t:account.emailChangeBody} {t:account.noPasswordYet}
@@ -279,7 +279,7 @@ onDestroy(() => {
               <button type="submit" class="w-fit btn btn-primary">{t:account.sendEmailLink}</button>
             </form>
 
-            <form method="POST" action="/api/account/password" class="grid gap-3 content-start">
+            <form method="POST" action="/api/account/password" class="grid content-start gap-3">
               <h3 class="m-0 text-[0.95rem]">{t:auth.password}</h3>
               <p class="m-0 max-w-[52ch] text-[0.85rem] text-[var(--text-2)]">
                 {t:account.passwordChangeBody} {t:account.noPasswordYet}

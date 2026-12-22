@@ -38,10 +38,9 @@ const later = (minutes: number, from = now) => new Date(from.getTime() + minutes
 
 interface Post { url: string, body: any, raw: string, headers: Headers }
 const posts: Post[] = []
-let receiverStatus = 200
 const fetchImpl = (async (url: string, init: RequestInit) => {
   posts.push({ url: String(url), raw: String(init.body), body: JSON.parse(String(init.body)), headers: new Headers(init.headers) })
-  return new Response('', { status: receiverStatus })
+  return new Response('', { status: 200 })
 }) as unknown as typeof fetch
 
 const mails = () => CaptureEmailDriver.all().map(message => ({ to: String(message.to), subject: String(message.subject), text: String(message.text), html: String(message.html) }))

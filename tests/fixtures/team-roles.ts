@@ -113,7 +113,8 @@ assert.equal(await formTo('co_manager', '/api/dashboard/capability', { farm_id: 
 assert.equal(await formTo('agronomist', '/api/dashboard/capability', { farm_id: 1, slug: 'field-mapping', intent: 'enable' }), '/dashboard?e=noholding')
 
 // The native app shows a shared holding, and only the parts the role reads.
-const native = async (who: Person) => await (await send(who, '/api/native/dashboard?farm_id=1')).json() as Record<string, any>
+type NativeBody = Record<string, any>
+const native = async (who: Person) => await (await send(who, '/api/native/dashboard?farm_id=1')).json() as NativeBody
 const coManager = await native('co_manager')
 assert.equal(coManager.farm.name, 'Home farm')
 assert(coManager.security && coManager.fields.length >= 2)

@@ -25,7 +25,8 @@ const book = async (field: number, days: Record<string, string>, purpose = 'targ
   assert.equal(response.status, 303)
   return String(response.headers.get('location'))
 }
-const missions = async () => await db.selectFrom('missions').select(['id', 'field_id', 'status', 'flown_at', 'planned_from', 'planned_until']).where('farm_id', '=', farm.id).orderBy('id', 'asc').execute() as Record<string, unknown>[]
+type MissionRow = Record<string, unknown>
+const missions = async () => await db.selectFrom('missions').select(['id', 'field_id', 'status', 'flown_at', 'planned_from', 'planned_until']).where('farm_id', '=', farm.id).orderBy('id', 'asc').execute() as MissionRow[]
 
 // A day that cannot be flown is refused, not dropped: nothing is booked.
 for (const days of <Record<string, string>[]>[

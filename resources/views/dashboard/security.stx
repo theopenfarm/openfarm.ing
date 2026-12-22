@@ -1337,11 +1337,11 @@ onMount(() => {
               <button type="submit" :disabled="opsActionBusy()" class="w-fit flight-submit">{t:securityConsole.loneStart}</button>
             </form>
             @if (canWriteSecurity)
-              <div id="break-glass" class="grid gap-2 content-start p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
+              <div id="break-glass" class="grid content-start gap-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                 <p class="m-0 font-semibold text-[0.86rem]">{t:securityConsole.bgTitle}</p>
                 <p class="m-0 text-[0.78rem] text-[var(--text-2)]">@if (isOwner) {t:securityConsole.bgOwnerNote} @else {t:securityConsole.bgSecondPerson} @endif</p>
                 @foreach (breakGlassGrants as grant)
-                  <div class="grid gap-1.5 pt-2 border-[var(--line-soft)] border-t text-[0.78rem]">
+                  <div class="grid gap-1.5 pt-2 text-[0.78rem] border-[var(--line-soft)] border-t">
                     <p class="m-0 font-semibold">{{ grant.line }} · @if (grant.status === 'active') {t:securityConsole.bgActive} @else {t:securityConsole.bgWaiting} @endif</p>
                     <p class="m-0 text-[var(--text-2)]">{{ grant.reason }}</p>
                     <div class="flex flex-wrap gap-2">
