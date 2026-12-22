@@ -179,6 +179,14 @@ export const HerdUpdateAction = new Action({
       patch.pressure_profile = profileRaw
     }
 
+    // While a drive is out, and until a broken-off one is recounted, the head
+    // that set out is what the drive is closed against. The recount corrects it.
+    if (patch.head_count !== undefined && existing.status === 'moving' && patch.head_count !== Number(existing.head_count)) {
+      return wantsHtml(request)
+        ? seeOther(`/dashboard/fields?farm=${existing.farm_id}&e=herd`, request)
+        : Response.json({ ok: false, message: 'This herd is on a drive. Finish or reconcile the drive to change its head count.' }, { status: 409, headers: PRIVATE_JSON })
+    }
+
     if (Object.keys(patch).length > 0)
       await Herd.where('id', herdId).where('farm_id', Number(existing.farm_id)).update(patch as any)
 

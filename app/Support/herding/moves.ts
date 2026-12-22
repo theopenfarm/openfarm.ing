@@ -1450,12 +1450,14 @@ export async function reconcileMove(scope: FarmScope, moveId: number, fieldId: n
     const field = await Field.where('id', fieldId).where('farm_id', farmId).where('status', 'active').first()
     const headBefore = Number(move.head_before)
     // Animals can go missing in a broken-off drive: the recount may be lower
-    // than the head that set out, never higher, and the loss is recorded.
+    // than the head that set out, never higher, and the loss is recorded. It
+    // is measured against that head alone: somebody may already have corrected
+    // the herd's own count, and the count just made replaces it.
     if (!field || Number(latest?.id) !== moveId || !Number.isSafeInteger(count) || count <= 0 || count > headBefore)
       throw new MoveConflict(`Confirm the latest drive, an active field and a head count between 1 and ${headBefore}.`)
     const herd = await db.updateTable('herds').set({ field_id: fieldId, status: 'grazing', head_count: count })
       .where('id', '=', Number(move.herd_id)).where('farm_id', '=', farmId).where('status', '=', 'moving')
-      .where('head_count', '=', headBefore).where('field_id', 'is', null).returning(['id']).executeTakeFirst()
+      .where('field_id', 'is', null).returning(['id']).executeTakeFirst()
     if (!herd)
       throw new MoveConflict('Herd is no longer awaiting reconciliation.')
     const missing = headBefore - count

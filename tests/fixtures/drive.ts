@@ -75,6 +75,7 @@ assert.equal(move().stockmanship_score,null)
 assert.equal(herd().field_id,null)
 assert.equal(herd().calm_moves_completed,0)
 assert.equal((await reconcileMove(1,1,2,0,1)).ok,false)
+s.exec('update herds set head_count=17') // corrected by hand before the recount
 assert.equal((await reconcileMove(1,1,2,21,1)).ok,false,'a recount above the head that set out is refused')
 // Two animals did not turn up: the herd is placed with the head that did, and the loss is recorded.
 const recount = await reconcileMove(1,1,2,18,1) as any
