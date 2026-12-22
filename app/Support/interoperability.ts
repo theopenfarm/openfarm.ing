@@ -396,6 +396,8 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/security/envelope-kms': { post: { summary: 'Seal or open AES-256-GCM holding evidence payloads with KEK/DEK envelope encryption' } },
       '/api/security/signed-receipt': { post: { summary: 'Issue or verify Ed25519 non-repudiation action receipts chained per holding' } },
       '/api/security/clock-cert-guard': { post: { summary: 'Validate edge device RTC clock skew or X.509 mTLS certificate chain and renewal headroom' } },
+      '/api/operator/flights': { get: { summary: 'List a holding\'s open flights and their fields (flights:write API key)' } },
+      '/api/operator/flights/{id}/results': { post: { summary: 'Close an open flight with its outcome, findings and treatment map (flights:write API key)' } },
       '/api/fleet/blackbox': { get: { summary: 'List EASA AMC1 UAS.SPEC.050 flight black-box records' }, post: { summary: 'Ingest post-flight black-box telemetry and detect hardware anomalies' } },
       '/api/security/regional-advisory': { get: { summary: 'Query anonymized 5 km geohashed regional predator, theft, and blight advisories' }, post: { summary: 'Publish an anonymized 5 km geohashed Rural Watch advisory (zero PII)' } },
       '/api/portfolio/summary': { get: { summary: 'Cooperative multi-holding rollup across owned and delegated holdings' } },
@@ -604,6 +606,12 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'POST /api/security/heartbeats',
   ])
 
+  // The operator's own system, with a key the holding issued: never a session.
+  const apiKeyOnlyOps = new Set<string>([
+    'GET /api/operator/flights',
+    'POST /api/operator/flights/{id}/results',
+  ])
+
   const integerPathParams = new Set(['id', 'farmId', 'fieldId', 'incidentId', 'evidenceId', 'fileId'])
   const stringIdPaths = new Set([
     '/api/team/grants/{id}/revoke',
@@ -675,12 +683,15 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       const isSessionOnly = sessionOnlyOps.has(opKey)
       const isHmacOrSession = hmacOrSessionOps.has(opKey)
       const isEdgeOnly = edgeOnlyOps.has(opKey)
-      const isAuthenticated = isScopedApiKey || isCookieOnly || isSessionOnly || isHmacOrSession || isEdgeOnly
+      const isApiKeyOnly = apiKeyOnlyOps.has(opKey)
+      const isAuthenticated = isScopedApiKey || isCookieOnly || isSessionOnly || isHmacOrSession || isEdgeOnly || isApiKeyOnly
 
       const security = isHmacOrSession
         ? [{ hmacEdgeAuth: [] }, { bearerAuth: [] }, { cookieAuth: [] }]
         : isEdgeOnly
           ? [{ hmacEdgeAuth: [] }, { bearerAuth: [] }]
+          : isApiKeyOnly
+          ? [{ bearerAuth: [] }, { apiKeyAuth: [] }]
           : isScopedApiKey
           ? [{ bearerAuth: [] }, { apiKeyAuth: [] }, { cookieAuth: [] }]
           : isCookieOnly

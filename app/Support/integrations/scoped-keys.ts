@@ -16,6 +16,7 @@ export const API_KEY_SCOPES = [
   'calendar:read',
   'fleet:read',
   'fleet:write',
+  'flights:write',
 ] as const
 
 export type ApiKeyScope = typeof API_KEY_SCOPES[number]

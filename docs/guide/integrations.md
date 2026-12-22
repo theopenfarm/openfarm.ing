@@ -32,7 +32,7 @@ Register HTTPS webhooks via `POST /api/integrations/webhooks` for events includi
 
 ## Scoped machine API keys (`of_live_...`)
 
-Mint least-privilege machine tokens from `/dashboard/integrations` or `POST /api/account/api-keys` scoped to `edge:ingest`, `fmis:read`, `prescriptions:read`, `security:read`, `calendar:read`, or `fleet:read`. Only the display prefix and SHA-256 hash are stored; rotation preserves a 60-minute overlap grace window for unattended edge docks.
+Mint least-privilege machine tokens from `/dashboard/integrations` or `POST /api/account/api-keys` scoped to `edge:ingest`, `fmis:read`, `prescriptions:read`, `security:read`, `calendar:read`, `fleet:read`, or `flights:write`. Only the display prefix and SHA-256 hash are stored; rotation preserves a 60-minute overlap grace window for unattended edge docks.
 
 ## Multi-user farm team delegation (`/dashboard/team`)
 
@@ -60,6 +60,35 @@ Machine clients authenticate directly with `Authorization: Bearer of_live_...` o
 
 - **`POST /api/security/uspace-check`:** Evaluates EUROCAE ED-269 European U-Space geographical zone JSON (`PROHIBITED`, `REQ_AUTHORISATION`, `CONDITIONAL`) against flight coordinates and reports maximum AGL ceilings.
 - **`POST /api/security/emergency-pass` & `GET /api/security/emergency-pass/{token}`:** Issues a pass (4 hours by default, up to 12) for the fire brigade (`Feuerwehr`), an emergency vet or the police, opened at `/emergency/{token}`. It shows the gate the farmer named with its coordinates, and the farmer's own notes on water, the chemical store and battery isolation; a note left empty shows as not recorded. The pass is stored, so `POST /api/security/emergency-pass/{passId}/revoke` ends it early and erasing the holding removes it.
+
+## Reporting a flight's results
+
+Whoever flies for a holding reports each flight with an API key that has the `flights:write` scope. The holding's owner creates that key and can revoke it at any time.
+
+1. `GET /api/operator/flights` lists the open flights, each with its field's name, area, position and boundary.
+2. `POST /api/operator/flights/{id}/results` closes one flight. The flight, its findings and its treatment map are saved together, or not at all.
+
+```json
+{
+  "outcome": "complete",
+  "flown_at": "2026-04-18T06:40:00.000Z",
+  "hectares_covered": 12.4,
+  "duration_minutes": 21,
+  "findings": [
+    { "kind": "weed", "label": "Creeping thistle", "confidence": 0.91, "severity": "medium", "area_m2": 38, "x": 0.42, "y": 0.17 }
+  ],
+  "treatment_map": {
+    "product": "Herbicide", "rate_per_hectare": 140, "treated_hectares": 1.2,
+    "zones": [{ "x": 0.4, "y": 0.1, "w": 0.1, "h": 0.1, "rate": 140 }]
+  }
+}
+```
+
+- `outcome` is `complete`, `weather_cancelled` or `failed`. Only a completed flight can have findings or a map; send `"findings": []` when it found nothing.
+- `x` and `y` are positions on the field from 0 to 1. `latitude`, `longitude`, `resolution_cm` and `summary` are optional.
+- A finding with a confidence below 0.6 is saved as `review` until a person confirms or dismisses it.
+- A treatment map waits for the farmer's approval. Nothing is applied from here.
+- A flight can be closed once; a second report answers `409`. Send an `Idempotency-Key` header to retry safely.
 
 ## Flight black-box logbook & Regional Rural-Watch advisories
 

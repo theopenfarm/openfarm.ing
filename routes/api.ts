@@ -252,6 +252,7 @@ import SecurityOverviewAction from '../app/Actions/Security/SecurityOverviewActi
 import SecurityPermitUpdateAction from '../app/Actions/Security/SecurityPermitUpdateAction'
 import SecurityReadinessDrillAction from '../app/Actions/Security/SecurityReadinessDrillAction'
 import SecurityHeartbeatIngestAction from '../app/Actions/Security/SecurityHeartbeatIngestAction'
+import { OperatorFlightListAction, OperatorFlightResultsAction } from '../app/Actions/Fleet/OperatorFlightAction'
 import SecurityTriggerIngestAction from '../app/Actions/Security/SecurityTriggerIngestAction'
 import SustainabilityOverviewAction from '../app/Actions/Security/SustainabilityOverviewAction'
 import {
@@ -440,6 +441,9 @@ route.post('/fleet/conflicts', FleetConflictsAction).skipCsrf()
 route.post('/fleet/dock-energy', DockEnergyAction).skipCsrf()
 route.get('/fleet/blackbox', FlightBlackboxListAction).rateLimit(60, 'minute')
 route.post('/fleet/blackbox', FlightBlackboxIngestAction).skipCsrf()
+// The operator's own system reports flights here, with a key the holding issued.
+route.get('/operator/flights', OperatorFlightListAction).rateLimit(60, 'minute')
+route.post('/operator/flights/{id}/results', OperatorFlightResultsAction).skipCsrf()
 route.post('/agronomy/assess', FieldScienceAction).skipCsrf()
 route.post('/agronomy/weather-window', WeatherWindowAction).skipCsrf()
 route.post('/agronomy/mission-split', MissionSplitAction).skipCsrf()
