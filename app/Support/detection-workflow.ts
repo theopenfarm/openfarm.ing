@@ -40,9 +40,8 @@ export async function updateDetections(reach: readonly HoldingReach[], ids: numb
   if (!reach.length || !ids.length)
     return { updated: 0, skipped: ids.length, matched: 0 }
   return db.transaction(async () => {
-    const found = await db.selectFrom('detections').innerJoin('missions', 'missions.id', '=', 'detections.mission_id')
-      .select(['detections.id as id', 'detections.status as status', 'detections.field_id as field_id', 'missions.farm_id as farm_id'])
-      .where('missions.farm_id', 'in', reach.map(holding => holding.id)).where('detections.id', 'in', ids).execute()
+    const found = await db.selectFrom('detections').select(['id', 'status', 'field_id', 'farm_id'])
+      .where('farm_id', 'in', reach.map(holding => holding.id)).where('id', 'in', ids).execute()
     const rows = found.filter(row => reachCovers(reach, Number(row.farm_id), row.field_id === null ? null : Number(row.field_id)))
     const changes = rows.filter(row => row.status !== status).map(row => Number(row.id))
     const updated = changes.length ? await db.updateTable('detections').set({ status }).where('id', 'in', changes).returning(['id']).execute() : []
@@ -61,10 +60,9 @@ const UPDATE_CHUNK = 400
  */
 export async function closeOpenDetections(holding: HoldingReach, throughId: number, status: 'treated' | 'dismissed') {
   return db.transaction(async () => {
-    const rows = await db.selectFrom('detections').innerJoin('missions', 'missions.id', '=', 'detections.mission_id')
-      .select(['detections.id as id', 'detections.field_id as field_id'])
-      .where('missions.farm_id', '=', holding.id).where('detections.id', '<=', throughId)
-      .where('detections.status', 'not in', ['treated', 'dismissed']).execute()
+    const rows = await db.selectFrom('detections').select(['id', 'field_id'])
+      .where('farm_id', '=', holding.id).where('id', '<=', throughId)
+      .where('status', 'not in', ['treated', 'dismissed']).execute()
     const ids = rows
       .filter(row => reachCovers([holding], holding.id, row.field_id === null ? null : Number(row.field_id)))
       .map(row => Number(row.id))

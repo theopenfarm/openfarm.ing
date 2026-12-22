@@ -58,7 +58,7 @@ const EXPORT_PAGE = 500
 export const RESOLVED_DETECTION_STATES: Array<'treated' | 'dismissed'> = ['treated', 'dismissed']
 
 export interface DashboardFlightRow { id: number, field: string, purpose: string, status: string, flownOn: string, plannedFrom: string, plannedUntil: string, hectares: number, detections: number }
-export interface DashboardDetectionRow { id: number, fieldId: number, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string, /** From 0 to 1; null when the finding came without one. */ confidence: number | null }
+export interface DashboardDetectionRow { id: number, fieldId: number, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string, /** Added by a person, not by a flight. */ byHand: boolean, /** From 0 to 1; null when the finding came without one. */ confidence: number | null }
 
 export interface FlightListOptions {
   /** `scheduled` for flights still to fly, `flown` for those that took off, `not_flown` for the rest. */
@@ -642,7 +642,8 @@ export async function everyDetectionFor(farmId: number, allowedFieldIds: number[
 }
 
 /**
- * Recent findings across the holding's flights, newest first and bounded.
+ * Recent findings on the holding, from its flights and added by hand, newest
+ * first and bounded.
  */
 export async function detectionsFor(
   farmId: number,
@@ -664,7 +665,8 @@ export async function detectionsFor(
   const rows = await safely(
     () => {
       let query = db.selectFrom('detections')
-        .innerJoin('missions', 'missions.id', '=', 'detections.mission_id')
+        // A finding somebody added by hand has no flight.
+        .leftJoin('missions', 'missions.id', '=', 'detections.mission_id')
         .select([
           'detections.id as id',
           'detections.kind as kind',
@@ -675,6 +677,8 @@ export async function detectionsFor(
           'detections.status as status',
           'detections.confidence as confidence',
           'detections.field_id as field_id',
+          'detections.mission_id as mission_id',
+          'detections.created_at as created_at',
           'missions.flown_at as flown_at',
         ])
         // The detection's own farm, not its flight's: the index on (farm_id, id)
@@ -710,7 +714,8 @@ export async function detectionsFor(
     severity: String(row.severity ?? ''),
     status: String(row.status ?? ''),
     field: names.get(Number(row.field_id)) ?? '',
-    foundOn: isoDay(row.flown_at),
+    foundOn: isoDay(row.mission_id === null ? row.created_at : row.flown_at),
+    byHand: row.mission_id === null,
     // The column defaults to 0, which means nothing was recorded.
     confidence: Number(row.confidence) > 0 ? Number(row.confidence) : null,
   }))

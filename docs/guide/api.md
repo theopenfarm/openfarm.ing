@@ -19,7 +19,7 @@ in development.
 
 ## Domain-grouped directory & conventions
 
-The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **313 documented HTTP operations across 296 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
+The live specification (`GET /api/openapi.json`) and zero-dependency TypeScript Client SDK (`GET /api/sdk/typescript`) cover **317 documented HTTP operations across 300 paths** verified on every CI run by `tests/unit/openapi-contract.test.ts`:
 
 | Domain | Prefix / Entry Points | Auth |
 |---|---|---|
@@ -82,6 +82,8 @@ Authenticated and scoped to the caller's own holding, unlike the public catalog 
 | `POST /api/dashboard/capability` | Enable, pause, reschedule, or disable a capability |
 | `POST /api/dashboard/flight`, `/flight-cancel` | Schedule or cancel an ad-hoc flight |
 | `POST /api/dashboard/detection` | Mark a detection treated, dismissed, or reopen it |
+| `POST /api/dashboard/detections` | Add a finding by hand: `farm_id`, `field_id`, `kind`, `severity`, `label` (2 to 160 characters) and optional `latitude` with `longitude` and `photo` (a base64url JPEG of at most 750 KB; its EXIF data is removed). Needs `detections:write` on the field |
+| `GET /api/dashboard/detections/{id}/photo`, `POST .../photo/remove` | Show the photo of a finding to someone who may see its field, or delete it and keep the finding |
 | `POST /api/dashboard/detections/bulk` | Bulk update up to 100 detections on the caller's holding (`treated`, `dismissed`, `open`), or, with `farm_id` and `all_open_through` (a detection id), close every open one up to that id |
 | `GET /api/dashboard/detections/export` | Export holding detections as formula-safe CSV (`?format=csv`) or WGS84 GeoJSON (`?format=geojson`) |
 | `POST /api/dashboard/seasons`, `/{id}`, `/{id}/delete` | Add, change or delete a field's crop season: `farm_id`, `field_id`, `year`, `crop` and optional `yield_t_ha`, `price_eur_t`, `seed_eur_ha`, `fertiliser_eur_ha`, `protection_eur_ha`, `machinery_eur_ha`, `other_eur_ha`. Needs `fields:write` on the field; a figure left out is stored as not entered |

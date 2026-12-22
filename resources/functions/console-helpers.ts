@@ -182,3 +182,90 @@ export function formatInstant(iso: string, locale: string): string {
     return new Date(ms).toISOString()
   }
 }
+
+/** Longest side of a photo that is sent: enough to tell a leaf spot, small enough for a field with one bar of signal. */
+const PHOTO_MAX_SIDE = 1600
+/** Under the 750 KB the server takes. */
+const PHOTO_MAX_BYTES = 600_000
+
+function toJpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  return new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality))
+}
+
+/** The picture scaled down as a JPEG in base64url. Drawing it anew leaves the camera's notes, the place among them, behind. */
+async function smallPhoto(file: File): Promise<string> {
+  const picture = await createImageBitmap(file)
+  try {
+    const canvas = document.createElement('canvas')
+    const pen = canvas.getContext('2d')
+    if (!pen)
+      throw new Error('No canvas')
+    for (let side = PHOTO_MAX_SIDE, quality = 0.82; side >= 400; side *= 0.8, quality = Math.max(0.6, quality - 0.08)) {
+      const scale = Math.min(1, side / Math.max(picture.width, picture.height))
+      canvas.width = Math.max(1, Math.round(picture.width * scale))
+      canvas.height = Math.max(1, Math.round(picture.height * scale))
+      pen.drawImage(picture, 0, 0, canvas.width, canvas.height)
+      const blob = await toJpeg(canvas, quality)
+      if (!blob || blob.type !== 'image/jpeg' || blob.size > PHOTO_MAX_BYTES)
+        continue
+      let binary = ''
+      for (const byte of new Uint8Array(await blob.arrayBuffer()))
+        binary += String.fromCharCode(byte)
+      return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+    }
+    throw new Error('Too large')
+  }
+  finally {
+    picture.close()
+  }
+}
+
+/**
+ * Photo pickers: `<div data-photo-picker hidden>` around a file input, a
+ * hidden field to fill and a `[data-photo-status]` line that carries its
+ * messages. The form waits while a photo is scaled down. Without JavaScript
+ * the picker stays hidden and the form is sent without a photo. Returns how
+ * to let go of them.
+ */
+export function mountPhotoPickers(): () => void {
+  const cleanups: (() => void)[] = []
+  for (const box of Array.from(document.querySelectorAll<HTMLElement>('[data-photo-picker]'))) {
+    const picker = box.querySelector<HTMLInputElement>('input[type="file"]')
+    const target = box.querySelector<HTMLInputElement>('input[type="hidden"]')
+    const status = box.querySelector<HTMLElement>('[data-photo-status]')
+    if (!picker || !target || !status)
+      continue
+    box.hidden = false
+    let latest = 0
+    const read = async (): Promise<void> => {
+      const turn = ++latest
+      const buttons = Array.from(picker.form?.querySelectorAll<HTMLButtonElement>('button[type="submit"]') ?? [])
+      const file = picker.files?.[0]
+      target.value = ''
+      status.textContent = file ? status.dataset.reading ?? '' : ''
+      for (const button of buttons)
+        button.disabled = Boolean(file)
+      if (!file)
+        return
+      let photo = ''
+      try {
+        photo = await smallPhoto(file)
+      }
+      catch {
+        // Not a picture this browser can open; the message below says so.
+      }
+      // Another file was picked meanwhile, and its own turn finishes the form.
+      if (turn !== latest)
+        return
+      target.value = photo
+      if (!photo)
+        picker.value = ''
+      status.textContent = (photo ? status.dataset.ready : status.dataset.failed) ?? ''
+      for (const button of buttons)
+        button.disabled = false
+    }
+    picker.addEventListener('change', read)
+    cleanups.push(() => picker.removeEventListener('change', read))
+  }
+  return () => cleanups.forEach(cleanup => cleanup())
+}

@@ -208,6 +208,9 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/dashboard/flight': { post: { summary: 'Schedule an ad-hoc flight' } },
       '/api/dashboard/flight-cancel': { post: { summary: 'Cancel a scheduled flight' } },
       '/api/dashboard/detection': { post: { summary: 'Resolve, dismiss, or reopen a single detection' } },
+      '/api/dashboard/detections': { post: { summary: 'Add a finding by hand, with an optional position and photo' } },
+      '/api/dashboard/detections/{id}/photo': { get: { summary: 'Show the photo of a finding' } },
+      '/api/dashboard/detections/{id}/photo/remove': { post: { summary: 'Delete the photo of a finding' } },
       '/api/dashboard/detections/bulk': { post: { summary: 'Bulk mark up to 100 listed detections, or every open one of a holding, treated or dismissed' } },
       '/api/dashboard/detections/export': { get: { summary: 'Export holding detections as safe CSV or GeoJSON' } },
       '/api/dashboard/fields': { post: { summary: 'Create a field parcel on an owned holding' } },
@@ -562,6 +565,9 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     'POST /api/dashboard/flight',
     'POST /api/dashboard/flight-cancel',
     'POST /api/dashboard/detection',
+    'POST /api/dashboard/detections',
+    'GET /api/dashboard/detections/{id}/photo',
+    'POST /api/dashboard/detections/{id}/photo/remove',
     'POST /api/dashboard/detections/bulk',
     'GET /api/dashboard/detections/export',
     'POST /api/dashboard/fields',
@@ -679,6 +685,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
     '/api/security/signed-tree-head',
     '/api/wildlife/rescue-links',
     '/api/calendar/links',
+    '/api/dashboard/detections',
   ])
   const exportFormatPaths = new Set([
     '/api/herding/export',
@@ -755,13 +762,15 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
                 ? 'application/xml'
                 : pathKey === '/api/agriculture/survey-evidence/{evidenceId}/files/{fileId}'
                   ? 'application/octet-stream'
+                  : pathKey === '/api/dashboard/detections/{id}/photo'
+                    ? 'image/jpeg'
                   : (pathKey === '/api/herding/export' || pathKey === '/api/dashboard/detections/export' || pathKey === '/api/herding/register-export')
                       ? 'text/csv'
                       : 'application/json'
 
       const successSchema = successMediaType === 'application/json'
         ? { type: 'object', additionalProperties: true }
-        : successMediaType === 'application/octet-stream'
+        : successMediaType === 'application/octet-stream' || successMediaType === 'image/jpeg'
           ? { type: 'string', format: 'binary' }
           : { type: 'string' }
 

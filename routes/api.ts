@@ -94,6 +94,7 @@ import RefreshSessionAction from '../app/Actions/Auth/RefreshSessionAction'
 import { TwoFactorDisableAction, TwoFactorEnableAction, TwoFactorRecoveryCodesAction } from '../app/Actions/Auth/TwoFactorSetupAction'
 import TwoFactorVerifyAction from '../app/Actions/Auth/TwoFactorVerifyAction'
 import OpenApiAction from '../app/Actions/Catalog/OpenApiAction'
+import { DetectionAddAction, DetectionPhotoAction, DetectionPhotoRemoveAction } from '../app/Actions/Dashboard/DetectionAddAction'
 import { DetectionBulkAction, DetectionExportAction } from '../app/Actions/Dashboard/DetectionBulkAction'
 import FieldGateAction from '../app/Actions/Dashboard/FieldGateAction'
 import { FieldCreateAction, FieldGeoImportAction, FieldUpdateAction } from '../app/Actions/Dashboard/FieldManageAction'
@@ -416,8 +417,11 @@ route.post('/dashboard/capability', 'Actions/Dashboard/CapabilityUpdateAction').
 route.post('/dashboard/flight', 'Actions/Dashboard/FlightScheduleAction').skipCsrf()
 route.post('/dashboard/flight-cancel', 'Actions/Dashboard/FlightCancelAction').skipCsrf()
 route.post('/dashboard/detection', 'Actions/Dashboard/DetectionResolveAction').skipCsrf()
+route.post('/dashboard/detections', DetectionAddAction).skipCsrf()
 route.post('/dashboard/detections/bulk', DetectionBulkAction).skipCsrf()
 route.get('/dashboard/detections/export', DetectionExportAction).rateLimit(60, 'minute')
+route.get('/dashboard/detections/{id}/photo', DetectionPhotoAction).rateLimit(300, 'minute')
+route.post('/dashboard/detections/{id}/photo/remove', DetectionPhotoRemoveAction).skipCsrf()
 route.post('/dashboard/fields', FieldCreateAction).skipCsrf()
 route.post('/dashboard/fields/import-geo', FieldGeoImportAction).skipCsrf()
 route.post('/dashboard/fields/{id}', FieldUpdateAction).skipCsrf()

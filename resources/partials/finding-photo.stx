@@ -1,0 +1,10 @@
+<details class="mt-1">
+  <summary aria-describedby="detection-{{ detection.id }}-name" class="text-[0.8rem] cursor-pointer">{t:detections.showPhoto}</summary>
+  <img src="/api/dashboard/detections/{{ detection.id }}/photo" alt="{t:detections.photoOf}: {{ detection.name }}" loading="lazy" class="mt-2 h-auto max-h-[480px] max-w-full rounded-[var(--r-sm)]">
+  @if (detection.canChange)
+    <form method="POST" action="/api/dashboard/detections/{{ detection.id }}/photo/remove" class="mt-2" data-confirm="{t:detections.removePhotoConfirm}">
+      <input type="hidden" name="farm_id" value="{{ farm.id }}">
+      <button type="submit" aria-describedby="detection-{{ detection.id }}-name" class="capability-button">{t:detections.removePhoto}</button>
+    </form>
+  @endif
+</details>

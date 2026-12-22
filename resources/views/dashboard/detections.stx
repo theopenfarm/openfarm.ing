@@ -4,6 +4,7 @@ const qs = await import(nodePath.join(process.cwd(), 'app/Support/query-param.ts
 const session = await import(nodePath.join(process.cwd(), 'app/Support/session.ts'))
 const board = await import(nodePath.join(process.cwd(), 'app/Support/dashboard.ts'))
 const walking = await import(nodePath.join(process.cwd(), 'app/Support/walking-directions.ts'))
+const photos = await import(nodePath.join(process.cwd(), 'app/Support/finding-photos.ts'))
 const phiRei = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/phi-rei-lockout.ts'))
 
 const title = '{t:pageMeta.dashDetectionsTitle}'
@@ -24,6 +25,13 @@ const detectionFieldIds = board.scopedFieldIds(accessibleFarm, 'detections:read'
 const roleBlocked = Boolean(accessibleFarm) && detectionFieldIds?.length === 0
 const farm = roleBlocked ? null : accessibleFarm
 const canChangeAll = Boolean(farm) && board.hasHoldingScopePermission(farm, 'detections:write')
+// Adding one by hand needs a field this person may change findings on.
+const addableIds = board.scopedFieldIds(farm, 'detections:write')
+const addableFields = farm && addableIds?.length !== 0
+  ? (await board.fieldsFor(farm.id, addableIds)).filter(field => field.status === 'active').map(field => ({ id: field.id, name: field.name }))
+  : []
+const findingKinds = photos.HAND_FINDING_KINDS
+const findingSeverities = photos.FINDING_SEVERITIES
 const canExport = Boolean(farm) && board.hasHoldingScopePermission(farm, 'detections:read')
 
 const nowMs = Date.now()
@@ -46,12 +54,14 @@ const resolvedBefore = board.beforeIdFromUrl(detUrl, 'resolved_before')
 // which of 250 "Treated" buttons it is on.
 const withControls = detection => ({
   ...detection,
+  hasPhoto: photographed.has(detection.id),
   canChange: board.hasHoldingScopePermission(farm, 'detections:write', detection.fieldId),
   name: [detection.label, detection.field].filter(Boolean).join(', '),
 })
 const openRows = farm ? await board.detectionsFor(farm.id, OPEN_PAGE + 1, detectionFieldIds, { state: 'open', worstFirst: true, offset: (openPageNumber - 1) * OPEN_PAGE }) : []
-const open = openRows.slice(0, OPEN_PAGE).map(withControls)
 const resolvedRows = farm ? await board.detectionsFor(farm.id, RESOLVED_PAGE + 1, detectionFieldIds, { state: 'resolved', beforeId: resolvedBefore }) : []
+const photographed = farm ? await photos.findingsWithPhoto(farm.id, [...openRows, ...resolvedRows].map(detection => detection.id)) : new Set()
+const open = openRows.slice(0, OPEN_PAGE).map(withControls)
 const resolved = resolvedRows.slice(0, RESOLVED_PAGE).map(withControls)
 const highSeverityOpen = totals.highOpen
 // Each list's links keep the other list where it is.
@@ -70,7 +80,11 @@ const detOk = qs.queryParam(detUrl, 'ok') === 'treated'
       ? '{t:detections.okOpen}'
       : qs.queryParam(detUrl, 'ok') === 'confirmed'
         ? '{t:detections.okConfirmed}'
-        : ''
+        : qs.queryParam(detUrl, 'ok') === 'added'
+          ? '{t:detections.okAdded}'
+          : qs.queryParam(detUrl, 'ok') === 'photo_removed'
+            ? '{t:detections.okPhotoRemoved}'
+            : ''
 // A bulk action reports how many rows it changed. Detections already in the
 // chosen state, or no longer on this holding, are left alone and counted as
 // unchanged, so "3 selected, 1 changed" never reads as "3 changed".
@@ -91,11 +105,15 @@ const bulkChanged = countParam('updated')
 const bulkUnchanged = countParam('skipped')
 const bulkCounts = detOk !== '' && bulkChanged !== null && bulkUnchanged !== null
 const detOkHeadline = bulkCounts ? '{t:detections.okBulk}' : detOk
-const detErr = qs.queryParam(detUrl, 'e') === 'notfound'
-  ? '{t:detections.errNotFound}'
-  : qs.queryParam(detUrl, 'e') === 'unknown'
-    ? '{t:detections.errUnknown}'
-    : ''
+const detErr = {
+  notfound: '{t:detections.errNotFound}',
+  unknown: '{t:detections.errUnknown}',
+  invalid: '{t:detections.errInvalid}',
+  position: '{t:detections.errPosition}',
+  photo: '{t:detections.errPhoto}',
+  field: '{t:detections.errField}',
+  photo_full: '{t:detections.errPhotoFull}',
+}[qs.queryParam(detUrl, 'e') ?? ''] ?? ''
 
 // A sentence with the holding's name inside is translated whole and filled here.
 const strings = await import(nodePath.join(process.cwd(), 'app/Support/translations.ts'))
@@ -104,6 +122,27 @@ const totalOpenNoteText = farm ? strings.fillPlaceholders(copy.detections.totalO
 const openCountText = strings.fillPlaceholders(copy.detections.openCount, { count: totals.open })
 const confirmAllText = strings.countText(totals.open, copy.detections.confirmAllTreatedOne, copy.detections.confirmAllTreatedOther)
 const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount, { count: totals.resolved })
+</script>
+
+<script client>
+import { mountPhotoPickers } from '../../functions/console-helpers'
+import { mountKeptForms } from '../../functions/keep-form'
+
+let letGo: (() => void) | null = null
+
+onMount(() => {
+  const letGoOfForms = mountKeptForms()
+  const letGoOfPhotos = mountPhotoPickers()
+  letGo = () => {
+    letGoOfForms()
+    letGoOfPhotos()
+  }
+})
+
+onDestroy(() => {
+  letGo?.()
+  letGo = null
+})
 </script>
 
 @layout('layouts/site')
@@ -145,7 +184,64 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
           </p>
         @endif
         @if (detErr)
-          <p role="alert" class="console-banner console-banner-error">{{ detErr }}</p>
+          <p role="alert" data-form-notice class="console-banner console-banner-error">{{ detErr }}</p>
+        @endif
+
+        @if (addableFields.length > 0)
+          <details class="mt-4 console-panel">
+            <summary class="cursor-pointer console-panel-title">{t:detections.addTitle}</summary>
+            <form method="POST" action="/api/dashboard/detections" class="grid gap-3 items-end sm:grid-cols-3 mt-3">
+              @include('form-refusal.stx')
+              <input type="hidden" name="farm_id" value="{{ farm.id }}">
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:detections.addField}</span>
+                <select name="field_id" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  @foreach (addableFields as field)
+                    <option value="{{ field.id }}">{{ field.name }}</option>
+                  @endforeach
+                </select>
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:detections.addKind}</span>
+                <select name="kind" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  @foreach (findingKinds as kind)
+                    <option value="{{ kind }}">{t:enums.detectionKind.{{ kind }}}</option>
+                  @endforeach
+                </select>
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:detections.addSeverity}</span>
+                <select name="severity" required class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+                  @foreach (findingSeverities as severity)
+                    <option value="{{ severity }}">{t:enums.detectionSeverity.{{ severity }}}</option>
+                  @endforeach
+                </select>
+              </label>
+              <label class="grid gap-1 sm:col-span-3 text-[0.82rem]">
+                <span>{t:detections.addLabel}</span>
+                <input type="text" name="label" minlength="2" maxlength="160" required placeholder="{t:detections.addLabelPlaceholder}" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:detections.addLatitude}</span>
+                <input type="text" inputmode="decimal" name="latitude" autocomplete="off" aria-describedby="add-position-note" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <label class="grid gap-1 text-[0.82rem]">
+                <span>{t:detections.addLongitude}</span>
+                <input type="text" inputmode="decimal" name="longitude" autocomplete="off" aria-describedby="add-position-note" class="px-3 py-2 bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
+              </label>
+              <p id="add-position-note" class="m-0 text-[0.78rem] text-[var(--text-3)]">{t:detections.addPositionNote}</p>
+              <div data-photo-picker hidden class="grid gap-1 sm:col-span-3">
+                <label class="grid gap-1 text-[0.82rem]">
+                  <span>{t:detections.addPhoto}</span>
+                  <input type="file" accept="image/*" class="max-w-full min-w-0 w-full flight-input" aria-describedby="add-photo-note">
+                </label>
+                <input type="hidden" name="photo" value="">
+                <p data-photo-status role="status" class="m-0 text-[0.78rem]" data-reading="{t:detections.photoReading}" data-ready="{t:detections.photoReady}" data-failed="{t:detections.photoFailed}"></p>
+                <p id="add-photo-note" class="m-0 text-[0.78rem] text-[var(--text-3)]">{t:detections.addPhotoNote}</p>
+              </div>
+              <div class="sm:col-span-3"><button type="submit" class="btn btn-primary">{t:detections.addSubmit}</button></div>
+            </form>
+          </details>
         @endif
 
         <section class="mt-4 console-panel">
@@ -197,7 +293,10 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
                     <span class="console-status severity-{{ detection.severity }}" aria-hidden="true"></span>
                     <div class="min-w-0">
                       <p id="detection-{{ detection.id }}-name" class="console-row-title">{{ detection.label }}</p>
-                      <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}} · {t:enums.detectionSeverity.{{ detection.severity }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif</p>
+                      <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}} · {t:enums.detectionSeverity.{{ detection.severity }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif@if (detection.byHand) · {t:detections.byHand}@endif</p>
+                      @if (detection.hasPhoto)
+                        @include('finding-photo.stx', { detection: detection, farm: farm })
+                      @endif
                       @if (walking.walkingDirectionsUrl(detection.coordinates))
                         <p class="mt-1 text-[0.8rem]"><a href="{{ walking.walkingDirectionsUrl(detection.coordinates) }}" target="_blank" rel="noopener noreferrer" class="underline" aria-label="{t:detections.walkThere}: {{ detection.label }}, {{ detection.field }}">{t:detections.walkThere}</a></p>
                       @endif
@@ -247,8 +346,11 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
                 @foreach (resolved as detection)
                   <li class="console-row">
                     <div class="min-w-0">
-                      <p class="console-row-title">{{ detection.label }}</p>
-                      <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif</p>
+                      <p id="detection-{{ detection.id }}-name" class="console-row-title">{{ detection.label }}</p>
+                      <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif@if (detection.byHand) · {t:detections.byHand}@endif</p>
+                      @if (detection.hasPhoto)
+                        @include('finding-photo.stx', { detection: detection, farm: farm })
+                      @endif
                     </div>
                     @if (detection.canChange)
                       <form method="POST" action="/api/dashboard/detection" class="capability-controls">
