@@ -260,7 +260,7 @@ export function buildOpenApi31Spec(baseUrl = 'https://openfarm.ing'): Record<str
       '/api/agronomy/phi-rei/{id}/void': { post: { summary: 'Void a spray lockout entered by mistake, with a reason; it stays on record. One cited by the spray journal cannot be voided' } },
       '/api/agronomy/lots': { get: { summary: 'List or verify EU EC 178/2002 seed-to-silo traceability lots' }, post: { summary: 'Record a SHA-256 chained harvest, silo, or buyer delivery lot event with PHI check' } },
       '/api/herding/thermal-welfare': { post: { summary: 'Evaluate livestock THI heat-stress and wind-chill grazing/herding welfare gate' } },
-      '/api/fleet/battery-adr': { post: { summary: 'Predict LiPo battery SoH degradation and build ADR UN3481 road-transport manifest' } },
+      '/api/fleet/battery-adr': { post: { summary: 'Predict LiPo battery SoH degradation and build an ADR road-transport manifest, UN3480 for packs on their own and UN3481 with equipment' } },
       '/api/fleet/contractor-tickets': { get: { summary: 'List Maschinenring contractor tickets (JSON or formula-safe CSV)' }, post: { summary: 'Dispatch a scoped Machinery Ring / contractor work ticket' } },
       '/api/fleet/contractor-tickets/complete': { post: { summary: 'Record the area worked and the contractor\'s declarations, with a SHA-256 receipt of what was declared' } },
       '/api/fleet/contractor-tickets/review': { post: { summary: 'Settle a ticket outside its terms: accept it for billing or reject it' } },
