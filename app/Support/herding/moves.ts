@@ -31,7 +31,8 @@ import { projectHolding } from '../geospatial/parcel-import'
 import { isHoldingFeatureEnabled } from '../security/feature-killswitch'
 import { checkFieldEntryClearance } from '../agronomy/phi-rei-lockout'
 import { assessPreflightWelfare, envelopeFor } from './envelope'
-import { civilHour, herdWeather } from './weather'
+import type { DriveReading } from './weather'
+import { civilHour, readDriveWeather } from './weather'
 import { ringCentroid, vec } from './geometry'
 import { corridorClearanceM, planChainedCorridor, planCorridor, shortestGatePath } from './planner'
 import { expiryFrom, hasExpired, transition } from './state'
@@ -358,6 +359,8 @@ export interface PlanRequest {
   gate?: Vec
   /** Optional weather conditions to evaluate pre-flight welfare against. */
   weather?: WeatherConditions
+  /** Weather already read for the mob's block. A caller inside a transaction must pass it: planning would fetch it there. */
+  reading?: DriveReading
   /** Aircraft coordination mode (`single` or cooperative 2-drone `brace`). */
   fleetMode?: 'single' | 'brace'
 }
@@ -742,10 +745,17 @@ export function corridorFor(
  * Propose a move. Writes a row in `planned` and nothing else happens.
  */
 export async function planMove(request: PlanRequest, now = new Date()): Promise<MoveResult> {
-  return withHoldingLock(request.farmId, () => reserveMove(request, now))
+  const reading = request.reading ?? await (async () => {
+    const herd = await Herd.where('id', Number(request.herdId)).where('farm_id', request.farmId).first() as any
+    return readDriveWeather(herd?.field_id, request.weather, now)
+  })()
+  return withHoldingLock(request.farmId, () => reserveMove(request, reading, now))
 }
 
-async function reserveMove(request: PlanRequest, now: Date): Promise<MoveResult> {
+/** The weather was read for one block and the mob now stands on another. */
+const MOB_LEFT_THE_READING = 'The mob changed block while its weather was being read. Try again.'
+
+async function reserveMove(request: PlanRequest, reading: DriveReading, now: Date): Promise<MoveResult> {
   const { farmId, herdId, toFieldId } = request
   const reason = String(request.reason ?? 'rotation')
 
@@ -799,11 +809,13 @@ async function reserveMove(request: PlanRequest, now: Date): Promise<MoveResult>
     }
   }
 
-  const weather = await herdWeather(fromFieldId, request.weather, now)
+  if (reading.fieldId !== fromFieldId)
+    return { ok: false, status: 409, error: MOB_LEFT_THE_READING }
+  const weather = reading.weather
   const context = envelopeContextForHerd(herd, weather)
   const envelope = envelopeFor(herd.pressure_profile, context)
-  // A plan is a proposal: authorising and launching it check the weather of
-  // that moment, so a plan drawn up before dawn needs no reading yet. Weather
+  // A plan is a proposal: authorising it reads the weather of that moment,
+  // so a plan drawn up before dawn needs no reading yet. Weather
   // it does know to be unsafe still stops it.
   const preflight = assessPreflightWelfare(envelope, context, { requireReadings: false })
   if (!preflight.ok)
@@ -934,12 +946,33 @@ export async function authoriseMove(
   userId: number,
   now = new Date(),
   weather?: WeatherConditions,
+  /** As on `PlanRequest`: required from a caller that is already in a transaction. */
+  reading?: DriveReading,
 ): Promise<MoveResult> {
   const farmIds = normaliseFarmIds(farmScope)
   if (farmIds.length === 0)
     return { ok: false, status: 403, error: 'No holding in scope.' }
 
-  const move = await HerdMove.where('id', Number(moveId)).whereIn('farm_id', farmIds).first() as any
+  const found = await HerdMove.where('id', Number(moveId)).whereIn('farm_id', farmIds).first() as any
+  if (!found?.id)
+    return { ok: false, status: 404, error: 'No such move on this holding.' }
+
+  const judged = reading ?? await moveWeather(farmIds, moveId, weather, now)
+  const result = await withHoldingLock(Number(found.farm_id), () => grantAuthorisation(Number(found.farm_id), moveId, userId, judged, now))
+  if (result.ok)
+    emitMoveUpdated(result.move)
+  return result
+}
+
+/** The weather at the block a move's mob stands on, read before the write lock is taken. */
+export async function moveWeather(farmScope: FarmScope, moveId: number, supplied?: WeatherConditions, now = new Date()): Promise<DriveReading> {
+  const move = await HerdMove.where('id', Number(moveId)).whereIn('farm_id', normaliseFarmIds(farmScope)).first() as any
+  const herd = move?.id ? await Herd.where('id', Number(move.herd_id)).where('farm_id', Number(move.farm_id)).first() as any : null
+  return readDriveWeather(herd?.field_id, supplied, now)
+}
+
+async function grantAuthorisation(farmId: number, moveId: number, userId: number, reading: DriveReading, now: Date): Promise<MoveResult> {
+  const move = await HerdMove.where('id', Number(moveId)).where('farm_id', farmId).first() as any
   if (!move?.id)
     return { ok: false, status: 404, error: 'No such move on this holding.' }
 
@@ -973,7 +1006,9 @@ export async function authoriseMove(
     }
   }
 
-  const judgedWeather = await herdWeather(herd?.field_id, weather, now)
+  if (reading.fieldId !== Number(herd?.field_id))
+    return { ok: false, status: 409, error: MOB_LEFT_THE_READING }
+  const judgedWeather = reading.weather
   const context = envelopeContextForHerd(herd, judgedWeather)
   const envelope = envelopeFor(herd?.pressure_profile, context)
   const preflight = assessPreflightWelfare(envelope, context)
@@ -1010,7 +1045,6 @@ export async function authoriseMove(
     return { ok: false, status: 409, error: 'Move state changed concurrently before authorisation completed.' }
 
   const updated = await HerdMove.where('id', Number(move.id)).first()
-  emitMoveUpdated(updated)
   return { ok: true, move: updated as any, warnings: [...preflight.warnings, ...await emergencyWarnings(Number(move.farm_id), String(move.reason ?? ''))] }
 }
 

@@ -6,6 +6,7 @@ import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
 import { planMove, parseWeatherFromRequest } from '../../Support/herding/moves'
 import { vec } from '../../Support/herding/geometry'
+import { readDriveWeather } from '../../Support/herding/weather'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
@@ -78,6 +79,8 @@ export default new Action({
     const fleetMode: 'single' | 'brace' = rawFleetMode === 'brace' ? 'brace' : 'single'
     const reason = String(request.get('reason') ?? 'rotation').trim()
     const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
+    // Read here because an idempotency key runs the plan inside a transaction.
+    const reading = await readDriveWeather(ownedHerd.field_id, weather)
 
     return await runWithIdempotency({
       scope: `herding-plan:${farmer.id}:${herdId}:${toFieldId}`,
@@ -92,6 +95,7 @@ export default new Action({
           reason,
           gate,
           weather,
+          reading,
           fleetMode,
         })
 

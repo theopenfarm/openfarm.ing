@@ -3,7 +3,7 @@ import { rateLimit } from '@stacksjs/router'
 import { farmIdsWithScope } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { seeOther, wantsHtml, withFarmQuery } from '../../Support/formResponse'
-import { authoriseMove, parseWeatherFromRequest } from '../../Support/herding/moves'
+import { authoriseMove, moveWeather, parseWeatherFromRequest } from '../../Support/herding/moves'
 import { readIdempotencyKey, runWithIdempotency } from '../../Support/notifications/dispatcher'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { userFromNativeRequest } from '../../Support/session'
@@ -49,9 +49,11 @@ export default new Action({
 
     const weather = parseWeatherFromRequest(key => request.get(key))
     const idemKey = readIdempotencyKey(request as unknown as { headers?: Headers | null })
+    // Read here because an idempotency key runs the authorisation inside a transaction.
+    const reading = await moveWeather(ownedIds, moveId, weather)
 
     const execute = async (): Promise<Response> => {
-      const result = await authoriseMove(ownedIds, moveId, Number(farmer.id), new Date(), weather)
+      const result = await authoriseMove(ownedIds, moveId, Number(farmer.id), new Date(), weather, reading)
 
       if (wantsHtml(request)) {
         const targetFarm = Number((result.move as { farm_id?: unknown } | undefined)?.farm_id ?? 0) || redirectFarmId

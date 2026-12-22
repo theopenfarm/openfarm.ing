@@ -10,6 +10,7 @@ import SecurityIncident from '../Models/SecurityIncident'
 import { checkFieldEntryClearance } from '../Support/agronomy/phi-rei-lockout'
 import { isMoveDue } from '../Support/herding/move-due'
 import { expireStaleMoves, parseGates, planMove } from '../Support/herding/moves'
+import { readDriveWeather } from '../Support/herding/weather'
 import { recordScheduledJobHeartbeat } from '../Support/notifications/dispatcher'
 import { isHoldingFeatureEnabled } from '../Support/security/feature-killswitch'
 
@@ -257,12 +258,14 @@ export default new Job({
 
             // A block the move cannot be planned to (planMove refuses it) is
             // passed over for the next, rather than leaving the mob unplanned.
+            const reading = candidates.length > 0 ? await readDriveWeather(herd.field_id, undefined) : undefined
             for (const destination of candidates) {
               const result = await planMove({
                 farmId,
                 herdId: Number(herd.id),
                 toFieldId: Number(destination.id),
                 reason: herdInThreatenedBlock ? 'hazard' : 'rotation',
+                reading,
               })
               if (!result.ok)
                 continue

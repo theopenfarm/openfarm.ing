@@ -38,6 +38,25 @@ export async function herdWeather(
   return weather
 }
 
+/** The weather a drive is judged on, and the block it was read for. */
+export interface DriveReading {
+  fieldId: number
+  weather: WeatherConditions
+}
+
+/**
+ * Read the weather for a drive before anything takes the write lock.
+ *
+ * A forecast can take seconds, and SQLite has one writer: fetched inside the
+ * transaction, it held up every other write in the app, the emergency halt
+ * included. The block comes back with the weather so that the locked check can
+ * refuse a reading taken for a block the mob has since left.
+ */
+export async function readDriveWeather(fieldId: unknown, supplied: WeatherConditions | undefined, now = new Date()): Promise<DriveReading> {
+  const id = Number(fieldId) || 0
+  return { fieldId: id, weather: await herdWeather(id, supplied, now) }
+}
+
 /** The hour on the holding's clock (the app's configured time zone). */
 export function civilHour(now: Date): number {
   const hour = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', hourCycle: 'h23', timeZone: config.app?.timezone || 'Europe/Berlin' }).format(now)
