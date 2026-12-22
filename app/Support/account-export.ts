@@ -15,6 +15,9 @@ import { listDelegatedGrantsForEmail } from './team/access'
  * the export fail rather than come back looking complete without the rows
  * it could not read.
  *
+ * One thing is held back for a time: an alarm raised with the duress PIN in
+ * the last three days (`isConcealedDuress`), with the records that name it.
+ *
  * Secrets are left out twice over: namespaces that are key material by
  * design are not read at all (`EXPORT_EXCLUDED_NAMESPACES`), and
  * `redactPersonalSecrets` drops credential fields from everything else.
