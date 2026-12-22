@@ -172,6 +172,13 @@ export default new Job({
         }
         if (!digestHasNews(news))
           continue
+        composedCount += 1
+
+        if (!recipientEmail) {
+          failedCount += 1
+          log.warn(`[digest] missing recipient email for farm ${farmId}; not marked as sent`)
+          continue
+        }
         const pagesUrl = locale === 'en' ? baseUrl : `${baseUrl}/${locale}`
         const unsubscribe = digestUnsubscribeLinks(recipientEmail, baseUrl, locale)
         const digest = composeWeeklyHoldingDigest({
@@ -185,13 +192,6 @@ export default new Job({
           accountUrl: `${pagesUrl}/account#your-details`,
           unsubscribeUrl: unsubscribe.page,
         })
-        composedCount += 1
-
-        if (!recipientEmail) {
-          failedCount += 1
-          log.warn(`[digest] missing recipient email for farm ${farmId}; not marked as sent`)
-          continue
-        }
         if (!opsKvSetIfAbsent<DigestMark>(MARKS, idempotencyKey, { claimedAt: new Date().toISOString() }, CLAIM_SECONDS)) {
           // Another run took it since the look above, and may yet fail.
           failedCount += 1
