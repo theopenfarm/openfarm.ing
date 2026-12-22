@@ -131,7 +131,7 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'grant'
               @foreach (grants as grant)
                 <li class="flex flex-wrap gap-3 items-center justify-between py-3">
                   <div>
-                    <p class="m-0 font-semibold text-[0.92rem]">{{ grant.displayName }} ({{ grant.email }})</p>
+                    <p id="grant-{{ grant.id }}-name" class="m-0 font-semibold text-[0.92rem]">{{ grant.displayName }} ({{ grant.email }})</p>
                     <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
                       {t:teamConsole.roleLabel}: {t:enums.teamRole.{{ grant.role }}} · {{ grant.fieldsText }}
                       @if (grant.revokedAt) · {t:teamConsole.grantRevoked} @elseif (grant.expiresAt) · {{ grant.expiresText }} @endif
@@ -141,13 +141,13 @@ const bannerErr = qs.queryParam(reqUrl, 'e') === 'grant'
                     <div class="flex flex-wrap gap-1.5">
                       <form method="POST" action="/api/team/grants/{{ grant.id }}/revoke" data-confirm="{t:teamConsole.confirmRevokeGrant}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <button type="submit" class="console-chip console-chip-link">{t:teamConsole.revoke}</button>
+                        <button aria-describedby="grant-{{ grant.id }}-name" type="submit" class="console-chip console-chip-link">{t:teamConsole.revoke}</button>
                       </form>
                       @if (grant.holdsSeveral)
                         <form method="POST" action="/api/team/grants/{{ grant.id }}/revoke" data-confirm="{t:teamConsole.confirmRevokeAll}">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="all" value="1">
-                          <button type="submit" class="console-chip console-chip-link">{t:teamConsole.revokeAll}</button>
+                          <button aria-describedby="grant-{{ grant.id }}-name" type="submit" class="console-chip console-chip-link">{t:teamConsole.revokeAll}</button>
                         </form>
                       @endif
                     </div>

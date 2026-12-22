@@ -52,4 +52,19 @@ describe('view rules', () => {
       unbalancedTags(source.replace(/\{\{[\s\S]*?\}\}|\{!![\s\S]*?!!\}/g, '')).map(problem => `${path} ${problem}`))
     expect(problems).toEqual([])
   })
+
+  it('tells a screen reader which row a repeated console button belongs to', () => {
+    // Ten buttons that all say "Cancel" cannot be told apart in a list of buttons.
+    const unnamed: string[] = []
+    for (const { path, source } of views.filter(view => /views\/dashboard(?:\/|\.stx)/.test(view.path))) {
+      let depth = 0
+      source.split('\n').forEach((line, index, lines) => {
+        depth += (line.match(/@foreach\b/g)?.length ?? 0) - (line.match(/@endforeach\b/g)?.length ?? 0)
+        const opened = depth > 0 && /<(?:button|summary)\b/.test(line) ? lines.slice(index, index + 3).join(' ') : ''
+        if (opened && !/aria-(?:label|labelledby|describedby)=/.test(opened.slice(opened.search(/<(?:button|summary)\b/))))
+          unnamed.push(`${path}:${index + 1}  ${line.trim().slice(0, 120)}`)
+      })
+    }
+    expect(unnamed).toEqual([])
+  })
 })

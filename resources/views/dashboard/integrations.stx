@@ -278,7 +278,7 @@ async function copyRevealedSecret() {
                 @foreach (webhooks as hook)
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
                     <div class="min-w-0">
-                      <p class="m-0 font-semibold text-[0.88rem]">{{ hook.label }} ({{ hook.active ? '{t:integrationsConsole.hookActive}' : '{t:integrationsConsole.hookPaused}' }})</p>
+                      <p id="hook-{{ hook.id }}-name" class="m-0 font-semibold text-[0.88rem]">{{ hook.label }} ({{ hook.active ? '{t:integrationsConsole.hookActive}' : '{t:integrationsConsole.hookPaused}' }})</p>
                       <p class="m-0 break-all font-mono text-[0.76rem] text-[var(--text-3)]">{{ hook.url }}</p>
                       <p class="m-0 break-words text-[0.76rem] text-[var(--text-3)]">{{ hook.events.join(', ') }}</p>
                       @if (!hook.active)
@@ -293,24 +293,24 @@ async function copyRevealedSecret() {
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="op" value="ping">
                         <input type="hidden" name="live" value="1">
-                        <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.test}</button>
+                        <button aria-describedby="hook-{{ hook.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.test}</button>
                       </form>
                       @if (!hook.active)
                         <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="op" value="resume">
-                          <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.resume}</button>
+                          <button aria-describedby="hook-{{ hook.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.resume}</button>
                         </form>
                       @endif
                       <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action" data-confirm="{t:integrationsConsole.confirmRotateWebhook}" @submit="submitSecretForm($event, '{t:integrationsConsole.secretLabelWebhookRotated}')">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="op" value="rotate">
-                        <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.rotateSecret}</button>
+                        <button aria-describedby="hook-{{ hook.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.rotateSecret}</button>
                       </form>
                       <form method="POST" action="/api/integrations/webhooks/{{ hook.id }}/action" data-confirm="{t:integrationsConsole.confirmDeleteWebhook}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="op" value="delete">
-                        <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.delete}</button>
+                        <button aria-describedby="hook-{{ hook.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.delete}</button>
                       </form>
                     </div>
                   </li>
@@ -357,7 +357,7 @@ async function copyRevealedSecret() {
                 @foreach (apiKeys as k)
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2.5">
                     <div>
-                      <p class="m-0 font-semibold text-[0.88rem]">{{ k.label }} <code class="text-[0.78rem]">{{ k.prefix }}...</code></p>
+                      <p id="key-{{ k.id }}-name" class="m-0 font-semibold text-[0.88rem]">{{ k.label }} <code class="text-[0.78rem]">{{ k.prefix }}...</code></p>
                       <p class="m-0 text-[0.76rem] text-[var(--text-3)]">{{ k.scopesText }} · @if (k.revokedAt){t:integrationsConsole.keyRevoked}@else{{ k.endsText }}@endif</p>
                     </div>
                     @if (!k.revokedAt)
@@ -367,14 +367,14 @@ async function copyRevealedSecret() {
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="op" value="rotate">
                           <input type="hidden" name="key_id" value="{{ k.id }}">
-                          <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.rotate}</button>
+                          <button aria-describedby="key-{{ k.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.rotate}</button>
                         </form>
                         @endif
                         <form method="POST" action="/api/account/api-keys" data-confirm="{t:integrationsConsole.confirmRevokeApiKey}">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="op" value="revoke">
                           <input type="hidden" name="key_id" value="{{ k.id }}">
-                          <button type="submit" class="console-chip console-chip-link">{t:integrationsConsole.revoke}</button>
+                          <button aria-describedby="key-{{ k.id }}-name" type="submit" class="console-chip console-chip-link">{t:integrationsConsole.revoke}</button>
                         </form>
                       </div>
                     @endif

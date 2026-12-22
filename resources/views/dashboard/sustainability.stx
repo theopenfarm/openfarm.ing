@@ -388,18 +388,18 @@ onDestroy(() => {
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                 @foreach (activeLockouts as lk)
                   <li class="flex flex-wrap gap-x-3 justify-between py-1.5">
-                    <span><strong>{{ lk.fieldName }}</strong> · {{ lk.productName }}</span>
+                    <span id="lockout-{{ lk.id }}-name"><strong>{{ lk.fieldName }}</strong> · {{ lk.productName }}</span>
                     <span class="telemetry">{{ lk.ends }}</span>
                     @if (canRecord)
                       <details class="basis-full mt-1 no-print">
-                        <summary class="text-[0.78rem] text-[var(--text-3)] cursor-pointer">{t:enteredWrong.title}</summary>
+                        <summary aria-describedby="lockout-{{ lk.id }}-name" class="text-[0.78rem] text-[var(--text-3)] cursor-pointer">{t:enteredWrong.title}</summary>
                         <form method="POST" action="/api/agronomy/phi-rei/{{ lk.id }}/void" data-confirm="{t:enteredWrong.confirm}" class="flex flex-wrap gap-2 items-end mt-1.5">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <label class="grid gap-1 min-w-0 text-[0.78rem]">
                             <span>{t:enteredWrong.reason}</span>
                             <input type="text" name="reason" required maxlength="200" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                           </label>
-                          <button type="submit" class="console-chip console-chip-link">{t:enteredWrong.button}</button>
+                          <button aria-describedby="lockout-{{ lk.id }}-name" type="submit" class="console-chip console-chip-link">{t:enteredWrong.button}</button>
                         </form>
                       </details>
                     @endif
@@ -415,7 +415,7 @@ onDestroy(() => {
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                 @foreach (sprayBacklog as spray)
                   <li class="py-1.5">
-                    <span><strong>{{ spray.fieldName }}</strong> · {{ spray.productName }} · {{ spray.when }}</span>
+                    <span id="spray-{{ spray.lockoutId }}-name"><strong>{{ spray.fieldName }}</strong> · {{ spray.productName }} · {{ spray.when }}</span>
                     @if (canRecord)
                       <details class="mt-1 no-print">
                         <summary class="text-[0.78rem] cursor-pointer" aria-label="{{ spray.label }}">{t:sprayRecord.open}</summary>
@@ -489,7 +489,7 @@ onDestroy(() => {
                             <input type="number" inputmode="decimal" step="any" min="0" max="10000" name="waterway_buffer_m" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                           </label>
                           <p class="sm:col-span-2 m-0 text-[0.75rem] text-[var(--text-3)]">{t:sprayRecord.help} <a href="https://gd.eppo.int/" rel="noopener noreferrer" class="underline">gd.eppo.int</a></p>
-                          <button type="submit" class="sm:col-span-2 w-full sm:w-fit flight-submit">{t:sprayRecord.save}</button>
+                          <button aria-describedby="spray-{{ spray.lockoutId }}-name" type="submit" class="sm:col-span-2 w-full sm:w-fit flight-submit">{t:sprayRecord.save}</button>
                         </form>
                       </details>
                     @endif

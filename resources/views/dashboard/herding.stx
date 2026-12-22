@@ -347,7 +347,7 @@ onDestroy(() => {
               <form method="POST" action="/api/herding/{{ herd.moveId }}/complete" class="flight-form">
                 @include('form-refusal.stx')
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                <p class="basis-full m-0 text-[0.85rem] text-[var(--text-2)]">{{ herd.headText }}</p>
+                <p id="recount-{{ herd.moveId }}-name" class="basis-full m-0 text-[0.85rem] text-[var(--text-2)]">{{ herd.headText }}</p>
                 <label class="flight-field">
                   <span class="flight-label">{t:herdingConsole.recountField}</span>
                   <select name="confirmed_field_id" class="flight-input" required>
@@ -361,13 +361,13 @@ onDestroy(() => {
                   <span class="flight-label">{t:herdingConsole.recountHead}</span>
                   <input type="number" inputmode="numeric" name="confirmed_head" min="1" max="{{ herd.head }}" step="1" required class="flight-input">
                 </label>
-                <button type="submit" class="flight-submit">{t:herdingConsole.recountButton}</button>
+                <button aria-describedby="recount-{{ herd.moveId }}-name" type="submit" class="flight-submit">{t:herdingConsole.recountButton}</button>
               </form>
               <form method="POST" action="/api/herding/{{ herd.moveId }}/complete" class="pb-3 px-3.5" data-confirm="{t:herdingConsole.recountNoneConfirm}">
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
                 <input type="hidden" name="confirmed_head" value="0">
                 <input type="hidden" name="confirmed_none" value="1">
-                <button type="submit" class="console-chip console-chip-link">{t:herdingConsole.recountNone}</button>
+                <button aria-describedby="recount-{{ herd.moveId }}-name" type="submit" class="console-chip console-chip-link">{t:herdingConsole.recountNone}</button>
               </form>
             @endforeach
           </section>
@@ -495,18 +495,18 @@ onDestroy(() => {
             <ul class="m-0 pb-3 px-4 list-none text-[0.85rem] divide-[var(--line-soft)] divide-y">
               @foreach (activeVetWithdrawals as treatment)
                 <li class="flex flex-wrap gap-x-3 justify-between py-2">
-                  <span><strong>{{ treatment.herdName }}</strong> · {{ treatment.productName }}</span>
+                  <span id="treatment-{{ treatment.id }}-name"><strong>{{ treatment.herdName }}</strong> · {{ treatment.productName }}</span>
                   <span class="telemetry">{{ treatment.ends }}</span>
                   @if (canTreat)
                     <details class="basis-full mt-1 no-print">
-                      <summary class="text-[0.78rem] text-[var(--text-3)] cursor-pointer">{t:enteredWrong.title}</summary>
+                      <summary aria-describedby="treatment-{{ treatment.id }}-name" class="text-[0.78rem] text-[var(--text-3)] cursor-pointer">{t:enteredWrong.title}</summary>
                       <form method="POST" action="/api/herding/veterinary/{{ treatment.id }}/void" data-confirm="{t:enteredWrong.confirm}" class="flex flex-wrap gap-2 items-end mt-1.5">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <label class="grid gap-1 min-w-0 text-[0.78rem]">
                           <span>{t:enteredWrong.reason}</span>
                           <input type="text" name="reason" required maxlength="200" class="px-2.5 py-1.5 min-w-0 w-full bg-[var(--panel-2)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                         </label>
-                        <button type="submit" class="console-chip console-chip-link">{t:enteredWrong.button}</button>
+                        <button aria-describedby="treatment-{{ treatment.id }}-name" type="submit" class="console-chip console-chip-link">{t:enteredWrong.button}</button>
                       </form>
                     </details>
                   @endif
@@ -525,7 +525,7 @@ onDestroy(() => {
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 p-4">
               @foreach (mobs as mob)
                 <div class="p-3.5 bg-[var(--bg)] border border-[var(--line-soft)] rounded-[8px]">
-                  <p class="m-0 font-semibold text-[0.92rem]">{{ mob.name }}</p>
+                  <p id="mob-{{ mob.id }}-name" class="m-0 font-semibold text-[0.92rem]">{{ mob.name }}</p>
                   <p class="m-0 mt-1 text-[0.78rem] text-[var(--text-3)] telemetry">
                     {{ mob.head }} {t:enums.herdSpecies.{{ mob.species }}} · {t:enums.pressureProfile.{{ mob.profile }}}
                     @if (mob.habituated) · {t:herdingConsole.habituated}@endif
@@ -547,7 +547,7 @@ onDestroy(() => {
                       <input type="hidden" name="to_field_id" value="{{ mob.suggestedFieldId }}">
                       <input type="hidden" name="reason" value="rotation">
                       <input type="hidden" name="fleet_mode" value="single">
-                      <button type="submit" class="herd-mini-btn">{{ mob.planRotationText }}</button>
+                      <button aria-describedby="mob-{{ mob.id }}-name" type="submit" class="herd-mini-btn">{{ mob.planRotationText }}</button>
                     </form>
                   @endif
                 </div>
@@ -569,7 +569,7 @@ onDestroy(() => {
               <div class="herd-move">
                 <div class="herd-move-head">
                   <div>
-                    <p class="m-0 font-semibold text-[0.95rem]">{{ move.herd }}: {{ move.routeText }}</p>
+                    <p id="move-{{ move.id }}-name" class="m-0 font-semibold text-[0.95rem]">{{ move.herd }}: {{ move.routeText }}</p>
                     <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
                       {t:enums.herdMoveReason.{{ move.reason }}} · {t:enums.herdMoveStatus.{{ move.status }}} · {t:enums.fleetMode.{{ move.fleetMode }}}
                       · <a href="/playground/herding/rotation?head={{ move.head }}&amp;species={{ move.species }}&amp;profile={{ move.profile }}@if (move.fleetMode === 'brace')&amp;fleet=1@endif">{t:herdingConsole.previewInSimulator}</a>
@@ -579,16 +579,16 @@ onDestroy(() => {
                     @if (canAuthorise && move.status === 'planned')
                       <form method="POST" action="/api/herding/{{ move.id }}/authorise" data-confirm="{t:herdingConsole.confirmAuthoriseMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <button type="submit" class="flight-submit">{t:herdingConsole.authoriseButton}</button>
+                        <button aria-describedby="move-{{ move.id }}-name" type="submit" class="flight-submit">{t:herdingConsole.authoriseButton}</button>
                       </form>
                       <form method="POST" action="/api/herding/{{ move.id }}/reject" data-confirm="{t:herdingConsole.confirmDeclineMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <button type="submit" class="capability-button capability-button-off">{t:herdingConsole.declineButton}</button>
+                        <button aria-describedby="move-{{ move.id }}-name" type="submit" class="capability-button capability-button-off">{t:herdingConsole.declineButton}</button>
                       </form>
                     @elseif (move.status !== 'planned')
                       <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                        <button type="submit" class="flight-submit flight-submit-danger">{t:herdingConsole.stopButton}</button>
+                        <button aria-describedby="move-{{ move.id }}-name" type="submit" class="flight-submit flight-submit-danger">{t:herdingConsole.stopButton}</button>
                       </form>
                     @endif
                   </div>
@@ -621,7 +621,7 @@ onDestroy(() => {
                       <input type="text" name="aircraft_serial" maxlength="64" autocomplete="off" spellcheck="false" class="flight-input" aria-describedby="start-serial-{{ move.id }}">
                       <span id="start-serial-{{ move.id }}" class="console-note">{t:herdingConsole.startSerialHint}</span>
                     </label>
-                    <button type="submit" class="flight-submit">{t:herdingConsole.startButton}</button>
+                    <button aria-describedby="move-{{ move.id }}-name" type="submit" class="flight-submit">{t:herdingConsole.startButton}</button>
                   </form>
                 @endif
 
@@ -644,12 +644,12 @@ onDestroy(() => {
               <div class="herd-move">
                 <div class="herd-move-head">
                   <div>
-                    <p class="m-0 font-semibold text-[0.95rem]">{{ move.herd }}: {{ move.routeText }}</p>
+                    <p id="flying-{{ move.id }}-name" class="m-0 font-semibold text-[0.95rem]">{{ move.herd }}: {{ move.routeText }}</p>
                     <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">{{ move.startedText }}</p>
                   </div>
                   <form method="POST" action="/api/herding/{{ move.id }}/abort" data-confirm="{t:herdingConsole.confirmAbortMove}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                    <button type="submit" class="flight-submit flight-submit-danger">{t:herdingConsole.stopButton}</button>
+                    <button aria-describedby="flying-{{ move.id }}-name" type="submit" class="flight-submit flight-submit-danger">{t:herdingConsole.stopButton}</button>
                   </form>
                 </div>
 
@@ -662,7 +662,7 @@ onDestroy(() => {
                 </dl>
                 @if (canAuthorise)
                   <details class="mt-3">
-                    <summary class="text-[0.85rem] cursor-pointer">{t:herdingConsole.finishTitle}</summary>
+                    <summary aria-describedby="flying-{{ move.id }}-name" class="text-[0.85rem] cursor-pointer">{t:herdingConsole.finishTitle}</summary>
                     <form method="POST" action="/api/herding/{{ move.id }}/complete" class="flight-form">
                       @include('form-refusal.stx')
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -703,7 +703,7 @@ onDestroy(() => {
                         <span class="flight-label">{t:herdingConsole.finishEaseOffs}</span>
                         <input type="number" name="ease_offs" inputmode="numeric" min="0" step="1" required class="flight-input">
                       </label>
-                      <button type="submit" class="flight-submit">{t:herdingConsole.finishButton}</button>
+                      <button aria-describedby="flying-{{ move.id }}-name" type="submit" class="flight-submit">{t:herdingConsole.finishButton}</button>
                     </form>
                   </details>
                 @endif

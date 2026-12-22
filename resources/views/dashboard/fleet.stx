@@ -378,7 +378,7 @@ onDestroy(() => {
               <ul class="m-0 mt-2 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
                 @foreach (contractorTickets as tk)
                   <li class="flex flex-wrap gap-2 items-center justify-between py-2">
-                    <span><strong>{{ tk.ticketId }}</strong> · {{ tk.contractorName }} ({{ tk.fieldName }})</span>
+                    <span id="ticket-{{ tk.ticketId }}"><strong>{{ tk.ticketId }}</strong> · {{ tk.contractorName }} ({{ tk.fieldName }})</span>
                     <div class="flex flex-wrap gap-2 items-center telemetry">
                       <span>@if (tk.status === 'completed'){t:dashboard.ticketPayable}@else{t:dashboard.ticketQuote}@endif EUR {{ strings.formatFigure(tk.status === 'completed' ? tk.totalEur : tk.quotedEur) }} · {t:enums.contractorTicketStatus.{{ tk.status }}}</span>
                       @if (canWriteFleet && tk.status === 'dispatched')
@@ -399,7 +399,7 @@ onDestroy(() => {
                             <select name="wind_declared" required class="flight-input"><option value="">{t:fleetConsole.select}</option><option value="yes">{t:fleetConsole.declaredYes}</option><option value="no">{t:fleetConsole.declaredNo}</option></select>
                           </label>
                           <p class="m-0 w-full text-[0.74rem] text-[var(--text-3)]">{t:fleetConsole.declarationNote}</p>
-                          <button type="submit" class="capability-button">{t:fleetConsole.recordOutcome}</button>
+                          <button aria-describedby="ticket-{{ tk.ticketId }}" type="submit" class="capability-button">{t:fleetConsole.recordOutcome}</button>
                         </form>
                       @endif
                       @if (canWriteFleet && tk.status === 'review')
@@ -407,8 +407,8 @@ onDestroy(() => {
                           <input type="hidden" name="farm_id" value="{{ primaryFarmId }}">
                           <input type="hidden" name="ticket_id" value="{{ tk.ticketId }}">
                           <p class="m-0 w-full text-[0.74rem] text-[var(--text-3)]">{{ strings.fillPlaceholders(copy.fleetConsole.reviewNote, { actual: strings.formatFigure(tk.actualHectares ?? 0), planned: strings.formatFigure(tk.plannedHectares) }) }}</p>
-                          <button type="submit" name="decision" value="accept" class="capability-button">{t:fleetConsole.reviewAccept}</button>
-                          <button type="submit" name="decision" value="reject" class="capability-button">{t:fleetConsole.reviewReject}</button>
+                          <button aria-describedby="ticket-{{ tk.ticketId }}" type="submit" name="decision" value="accept" class="capability-button">{t:fleetConsole.reviewAccept}</button>
+                          <button aria-describedby="ticket-{{ tk.ticketId }}" type="submit" name="decision" value="reject" class="capability-button">{t:fleetConsole.reviewReject}</button>
                         </form>
                       @endif
                       @if (tk.declaredBy)

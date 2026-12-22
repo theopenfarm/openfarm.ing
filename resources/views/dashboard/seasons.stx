@@ -154,13 +154,13 @@ const error = qs.queryParam(pageUrl, 'e')
                 <tbody>
                   @foreach (rows as season)
                     <tr>
-                      <td class="telemetry">{{ season.year }}</td>
-                      <td>{{ season.field }}</td>
+                      <td id="season-{{ season.id }}-name-1" class="telemetry">{{ season.year }}</td>
+                      <td id="season-{{ season.id }}-name-2">{{ season.field }}</td>
                       <td>
                         {{ season.crop }}
                         @if (season.edit)
                           <details class="mt-1">
-                            <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:seasonsConsole.edit}</summary>
+                            <summary aria-describedby="season-{{ season.id }}-name-1 season-{{ season.id }}-name-2" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:seasonsConsole.edit}</summary>
                             <form method="POST" action="/api/dashboard/seasons/{{ season.id }}" class="grid gap-2 mt-2 min-w-[14rem]">
                               <input type="hidden" name="farm_id" value="{{ farm.id }}">
                               <label class="grid gap-1 text-[0.76rem]">
@@ -177,11 +177,11 @@ const error = qs.queryParam(pageUrl, 'e')
                                   <input type="number" inputmode="decimal" name="{{ figure.name }}" value="{{ figure.value }}" min="0" step="any" class="flight-input">
                                 </label>
                               @endforeach
-                              <button type="submit" class="flight-submit">{t:seasonsConsole.save}</button>
+                              <button aria-describedby="season-{{ season.id }}-name-1 season-{{ season.id }}-name-2" type="submit" class="flight-submit">{t:seasonsConsole.save}</button>
                             </form>
                             <form method="POST" action="/api/dashboard/seasons/{{ season.id }}/delete" class="mt-2">
                               <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                              <button type="submit" class="console-chip console-chip-link">{t:seasonsConsole.delete}</button>
+                              <button aria-describedby="season-{{ season.id }}-name-1 season-{{ season.id }}-name-2" type="submit" class="console-chip console-chip-link">{t:seasonsConsole.delete}</button>
                             </form>
                           </details>
                         @endif

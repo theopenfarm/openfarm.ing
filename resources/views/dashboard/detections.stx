@@ -196,7 +196,7 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
                   <li class="console-row">
                     <span class="console-status severity-{{ detection.severity }}" aria-hidden="true"></span>
                     <div class="min-w-0">
-                      <p class="console-row-title">{{ detection.label }}</p>
+                      <p id="detection-{{ detection.id }}-name" class="console-row-title">{{ detection.label }}</p>
                       <p class="console-row-meta">{{ detection.field }} · {t:enums.detectionKind.{{ detection.kind }}} · {t:enums.detectionSeverity.{{ detection.severity }}}@if (detection.foundOn) · {{ strings.formatDay(detection.foundOn) }}@endif</p>
                       @if (walking.walkingDirectionsUrl(detection.coordinates))
                         <p class="mt-1 text-[0.8rem]"><a href="{{ walking.walkingDirectionsUrl(detection.coordinates) }}" target="_blank" rel="noopener noreferrer" class="underline" aria-label="{t:detections.walkThere}: {{ detection.label }}, {{ detection.field }}">{t:detections.walkThere}</a></p>
@@ -206,7 +206,7 @@ const resolvedCountText = strings.fillPlaceholders(copy.detections.resolvedCount
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="detection_id" value="{{ detection.id }}">
                           <span class="console-row-meta">{t:detections.needsReview}</span>
-                          <button type="submit" name="intent" value="confirm" class="capability-button">{t:detections.confirm}</button>
+                          <button aria-describedby="detection-{{ detection.id }}-name" type="submit" name="intent" value="confirm" class="capability-button">{t:detections.confirm}</button>
                         </form>
                       @endif
                     </div>

@@ -216,7 +216,7 @@ onDestroy(() => {
             <div class="flex flex-wrap gap-3 items-center justify-between">
               <div class="text-[0.85rem]">
                 <h2 class="console-panel-title">{t:dashboard.soloOwnTitle}</h2>
-                <p class="m-0 mt-1 text-[var(--text-2)]">{t:enums.soloTask.{{ shift.task }}} · {{ shift.place }}, {t:securityConsole.soloSince} {{ shift.since }}</p>
+                <p id="shift-{{ shift.id }}-name" class="m-0 mt-1 text-[var(--text-2)]">{t:enums.soloTask.{{ shift.task }}} · {{ shift.place }}, {t:securityConsole.soloSince} {{ shift.since }}</p>
                 @if (shift.late)
                   <p role="alert" class="m-0 mt-1 font-semibold text-[var(--danger)]">{t:securityConsole.soloLate} {{ shift.due }}. {t:dashboard.soloOwnLate}</p>
                 @else
@@ -228,13 +228,13 @@ onDestroy(() => {
                   <input type="hidden" name="farm_id" value="{{ selectedFarm.id }}">
                   <input type="hidden" name="operation" value="check_in">
                   <input type="hidden" name="sessionId" value="{{ shift.id }}">
-                  <button type="submit" class="flight-submit">{t:securityConsole.soloCheckIn}</button>
+                  <button aria-describedby="shift-{{ shift.id }}-name" type="submit" class="flight-submit">{t:securityConsole.soloCheckIn}</button>
                 </form>
                 <form method="POST" action="/api/security/lone-worker">
                   <input type="hidden" name="farm_id" value="{{ selectedFarm.id }}">
                   <input type="hidden" name="operation" value="close">
                   <input type="hidden" name="sessionId" value="{{ shift.id }}">
-                  <button type="submit" class="console-chip console-chip-link">{t:securityConsole.soloEnd}</button>
+                  <button aria-describedby="shift-{{ shift.id }}-name" type="submit" class="console-chip console-chip-link">{t:securityConsole.soloEnd}</button>
                 </form>
               </div>
             </div>
@@ -244,7 +244,7 @@ onDestroy(() => {
         @foreach (ownTickets as tk)
           <section class="console-panel" aria-label="{t:dashboard.ticketOwnTitle}">
             <h2 class="console-panel-title">{t:dashboard.ticketOwnTitle}</h2>
-            <p class="m-0 mt-1 text-[0.85rem] text-[var(--text-2)]"><strong>{{ tk.ticketId }}</strong> · {t:enums.contractorTask.{{ tk.taskKind }}} · {{ tk.fieldName }} · {{ strings.formatFigure(tk.plannedHectares) }} ha · EUR {{ strings.formatFixed(tk.rateEurPerHa, 2) }}/ha</p>
+            <p id="ticket-{{ tk.ticketId }}" class="m-0 mt-1 text-[0.85rem] text-[var(--text-2)]"><strong>{{ tk.ticketId }}</strong> · {t:enums.contractorTask.{{ tk.taskKind }}} · {{ tk.fieldName }} · {{ strings.formatFigure(tk.plannedHectares) }} ha · EUR {{ strings.formatFixed(tk.rateEurPerHa, 2) }}/ha</p>
             <form method="POST" action="/api/fleet/contractor-tickets/complete" class="flex flex-wrap gap-2 items-end mt-3">
               @include('form-refusal.stx')
               <input type="hidden" name="farm_id" value="{{ selectedFarm.id }}">
@@ -262,7 +262,7 @@ onDestroy(() => {
                 <select name="wind_declared" required class="flight-input"><option value="">{t:fleetConsole.select}</option><option value="yes">{t:fleetConsole.declaredYes}</option><option value="no">{t:fleetConsole.declaredNo}</option></select>
               </label>
               <p class="m-0 w-full text-[0.74rem] text-[var(--text-3)]">{t:dashboard.ticketOwnNote}</p>
-              <button type="submit" class="flight-submit">{t:fleetConsole.recordOutcome}</button>
+              <button aria-describedby="ticket-{{ tk.ticketId }}" type="submit" class="flight-submit">{t:fleetConsole.recordOutcome}</button>
             </form>
           </section>
         @endforeach

@@ -1,4 +1,5 @@
 import { pow } from './detmath'
+
 /**
  * Livestock Thermal Welfare Engine: Temperature-Humidity Index (THI) Heat-Stress
  * & Wind-Chill Cold-Stress Gate for Automated Herding and Grazing.

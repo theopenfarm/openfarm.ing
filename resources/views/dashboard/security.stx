@@ -564,7 +564,7 @@ onMount(() => {
               @foreach (soloRows as shift)
                 <li class="flex flex-wrap gap-3 items-center justify-between p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                   <div class="text-[0.85rem]">
-                    <p class="m-0 font-semibold">{{ shift.worker }} · {{ shift.place }}</p>
+                    <p id="shift-{{ shift.id }}-name" class="m-0 font-semibold">{{ shift.worker }} · {{ shift.place }}</p>
                     <p class="m-0 mt-1 text-[var(--text-2)]">{t:enums.soloTask.{{ shift.task }}}, {t:securityConsole.soloSince} {{ shift.since }}</p>
                     @if (shift.late)
                       <p role="alert" class="m-0 mt-1 font-semibold text-[var(--danger)]">{t:securityConsole.soloLate} {{ shift.due }}. {t:securityConsole.soloLateAct}</p>
@@ -578,7 +578,7 @@ onMount(() => {
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="session_id" value="{{ shift.id }}">
                         <input type="hidden" name="operation" value="check_in">
-                        <button type="submit" :disabled="opsActionBusy()" class="flight-submit">{t:securityConsole.soloCheckIn}</button>
+                        <button aria-describedby="shift-{{ shift.id }}-name" type="submit" :disabled="opsActionBusy()" class="flight-submit">{t:securityConsole.soloCheckIn}</button>
                       </form>
                     @endif
                     @if (shift.canEnd)
@@ -587,7 +587,7 @@ onMount(() => {
                         <input type="hidden" name="session_id" value="{{ shift.id }}">
                         <input type="hidden" name="operation" value="close">
                         <input type="hidden" name="owner_override" value="{{ shift.own ? '0' : '1' }}">
-                        <button type="submit" :disabled="opsActionBusy()" class="console-chip console-chip-link">@if (shift.own){t:securityConsole.soloEnd}@else{t:securityConsole.soloEndOther}@endif</button>
+                        <button aria-describedby="shift-{{ shift.id }}-name" type="submit" :disabled="opsActionBusy()" class="console-chip console-chip-link">@if (shift.own){t:securityConsole.soloEnd}@else{t:securityConsole.soloEndOther}@endif</button>
                       </form>
                     @endif
                   </div>
@@ -663,7 +663,7 @@ onMount(() => {
               <div class="herd-move">
                 <div class="herd-move-head">
                   <div>
-                    <p class="m-0 font-semibold text-[0.95rem]">
+                    <p id="incident-{{ incident.id }}-name" class="m-0 font-semibold text-[0.95rem]">
                       #{{ incident.id }} · {t:enums.threatKind.{{ incident.threatKind }}} ({{ incident.subject }}) · {t:securityConsole.tierLabel} {{ incident.escalationTier }}
                     </p>
                     <p class="m-0 mt-1 text-[0.82rem] text-[var(--text-3)]">
@@ -676,20 +676,20 @@ onMount(() => {
                       <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="action" value="{{ quick.action }}">
-                        <button type="submit" class="flight-submit">{{ quick.label }}</button>
+                        <button aria-describedby="incident-{{ incident.id }}-name" type="submit" class="flight-submit">{{ quick.label }}</button>
                       </form>
                     @endforeach
                     @if (incident.canEscalate)
                       <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="action" value="escalate_control_room">
-                        <button type="submit" class="flight-submit">{t:securityConsole.actEscalate}</button>
+                        <button aria-describedby="incident-{{ incident.id }}-name" type="submit" class="flight-submit">{t:securityConsole.actEscalate}</button>
                       </form>
                     @endif
                     <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond">
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
                       <input type="hidden" name="action" value="resolve">
-                      <button type="submit" class="flight-submit">{t:securityConsole.actResolve}</button>
+                      <button aria-describedby="incident-{{ incident.id }}-name" type="submit" class="flight-submit">{t:securityConsole.actResolve}</button>
                     </form>
                     @if (incident.canDismiss)
                       <form method="POST" action="/api/security/incidents/{{ incident.id }}/respond" class="flex flex-wrap gap-2 items-center">
@@ -702,7 +702,7 @@ onMount(() => {
                             <option value="{{ reason }}">{t:enums.incidentDismissReason.{{ reason }}}</option>
                           @endforeach
                         </select>
-                        <button type="submit" class="capability-button capability-button-off">{t:securityConsole.actDismiss}</button>
+                        <button aria-describedby="incident-{{ incident.id }}-name" type="submit" class="capability-button capability-button-off">{t:securityConsole.actDismiss}</button>
                       </form>
                     @endif
                   </div>
@@ -721,7 +721,7 @@ onMount(() => {
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="legal_hold" value="{{ incident.legalHold ? 'false' : 'true' }}">
                     <input type="text" name="case_ref" value="{{ incident.legalHoldCaseRef }}" placeholder="{t:securityConsole.caseRefPlaceholder}" aria-label="{{ caseRefAria(incident.id) }}" class="text-[0.8rem] flight-input">
-                    <button type="submit" class="capability-button">
+                    <button aria-describedby="incident-{{ incident.id }}-name" type="submit" class="capability-button">
                       {{ incident.legalHold ? '{t:securityConsole.releaseLegalHold}' : '{t:securityConsole.freezeEvidence}' }}
                     </button>
                   </form>
@@ -858,7 +858,7 @@ onMount(() => {
                 <tbody>
                   @foreach (activePresences as pass)
                     <tr>
-                      <td>{{ pass.label }}</td>
+                      <td id="pass-{{ pass.id }}-name">{{ pass.label }}</td>
                       <td>{t:enums.presenceKind.{{ pass.kind }}}</td>
                       <td class="telemetry">{{ pass.identifier }}</td>
                       <td>{{ pass.gateScope }}</td>
@@ -867,7 +867,7 @@ onMount(() => {
                       <td>
                         <form method="POST" action="/api/security/passes/{{ pass.id }}/revoke" data-confirm="{t:securityConsole.confirmRevokePass}">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                          <button type="submit" class="capability-button capability-button-off">{t:securityConsole.revoke}</button>
+                          <button aria-describedby="pass-{{ pass.id }}-name" type="submit" class="capability-button capability-button-off">{t:securityConsole.revoke}</button>
                         </form>
                       </td>
                       @endif
@@ -1062,10 +1062,10 @@ onMount(() => {
             <ul class="m-0 mt-3 p-0 list-none text-[0.82rem] divide-[var(--line-soft)] divide-y">
               @foreach (emergencyPasses as activePass)
                 <li class="flex flex-wrap gap-2 items-center justify-between py-2">
-                  <span>{t:enums.responderKind.{{ activePass.payload.responderKind }}} · {{ activePass.payload.gateLabel }} · {t:securityConsole.emergencyPassUntil} <span class="telemetry">{{ strings.formatDateTime(activePass.expiresAt) }}</span></span>
+                  <span id="emergency-pass-{{ activePass.id }}-name">{t:enums.responderKind.{{ activePass.payload.responderKind }}} · {{ activePass.payload.gateLabel }} · {t:securityConsole.emergencyPassUntil} <span class="telemetry">{{ strings.formatDateTime(activePass.expiresAt) }}</span></span>
                   <form method="POST" action="/api/security/emergency-pass/{{ activePass.id }}/revoke">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                    <button type="submit" class="console-chip console-chip-link">{t:securityConsole.emergencyPassEnd}</button>
+                    <button aria-describedby="emergency-pass-{{ activePass.id }}-name" type="submit" class="console-chip console-chip-link">{t:securityConsole.emergencyPassEnd}</button>
                   </form>
                 </li>
               @endforeach
@@ -1128,7 +1128,7 @@ onMount(() => {
             @foreach (holdingKillSwitches as ks)
               <li class="flex flex-wrap gap-3 items-center justify-between py-2.5">
                 <div>
-                  <p class="m-0 font-semibold text-[0.88rem]">{{ ks.label }}</p>
+                  <p id="switch-{{ ks.key }}-name" class="m-0 font-semibold text-[0.88rem]">{{ ks.label }}</p>
                   <p class="m-0 text-[0.78rem] text-[var(--text-3)]">@if (ks.state.enabled) {t:securityConsole.ksEnabled} @else {t:securityConsole.ksPaused} ({t:enums.killSwitchReason.{{ ks.state.reason }}}) @endif</p>
                 </div>
                 @if (canWriteSecurity)
@@ -1136,7 +1136,7 @@ onMount(() => {
                   <input type="hidden" name="farm_id" value="{{ farm.id }}">
                   <input type="hidden" name="feature_key" value="{{ ks.key }}">
                   <input type="hidden" name="enabled" value="{{ ks.state.enabled ? 'false' : 'true' }}">
-                  <button type="submit" class="capability-button @if (ks.state.enabled) capability-button-off @else capability-button-on @endif">
+                  <button aria-describedby="switch-{{ ks.key }}-name" type="submit" class="capability-button @if (ks.state.enabled) capability-button-off @else capability-button-on @endif">
                     {{ ks.state.enabled ? '{t:securityConsole.ksPause}' : '{t:securityConsole.ksReenable}' }}
                   </button>
                 </form>
@@ -1328,7 +1328,7 @@ onMount(() => {
                 <p class="m-0 text-[0.78rem] text-[var(--text-2)]">@if (isOwner) {t:securityConsole.bgOwnerNote} @else {t:securityConsole.bgSecondPerson} @endif</p>
                 @foreach (breakGlassGrants as grant)
                   <div class="grid gap-1.5 pt-2 text-[0.78rem] border-[var(--line-soft)] border-t">
-                    <p class="m-0 font-semibold">{{ grant.line }} · @if (grant.status === 'active') {t:securityConsole.bgActive} @else {t:securityConsole.bgWaiting} @endif</p>
+                    <p id="grant-{{ grant.id }}-name" class="m-0 font-semibold">{{ grant.line }} · @if (grant.status === 'active') {t:securityConsole.bgActive} @else {t:securityConsole.bgWaiting} @endif</p>
                     <p class="m-0 text-[var(--text-2)]">{{ grant.reason }}</p>
                     <div class="flex flex-wrap gap-2">
                       @if (isOwner && grant.status === 'pending_approval')
@@ -1336,7 +1336,7 @@ onMount(() => {
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="operation" value="approve">
                           <input type="hidden" name="grantId" value="{{ grant.id }}">
-                          <button type="submit" class="capability-button">{t:securityConsole.bgApprove}</button>
+                          <button aria-describedby="grant-{{ grant.id }}-name" type="submit" class="capability-button">{t:securityConsole.bgApprove}</button>
                         </form>
                       @endif
                       @if (grant.canEnd)
@@ -1344,7 +1344,7 @@ onMount(() => {
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="operation" value="revoke">
                           <input type="hidden" name="grantId" value="{{ grant.id }}">
-                          <button type="submit" class="capability-button">@if (grant.status === 'active') {t:securityConsole.bgEnd} @elseif (isOwner) {t:securityConsole.bgDecline} @else {t:securityConsole.bgWithdraw} @endif</button>
+                          <button aria-describedby="grant-{{ grant.id }}-name" type="submit" class="capability-button">@if (grant.status === 'active') {t:securityConsole.bgEnd} @elseif (isOwner) {t:securityConsole.bgDecline} @else {t:securityConsole.bgWithdraw} @endif</button>
                         </form>
                       @endif
                     </div>

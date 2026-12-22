@@ -278,10 +278,10 @@ onDestroy(() => {
             <ul class="m-0 mt-2 p-0 list-none text-[0.84rem] divide-[var(--line-soft)] divide-y">
               @foreach (rescueLinks as link)
                 <li class="flex flex-wrap gap-2 items-center justify-between py-2">
-                  <span>{{ link.fieldName }} · {{ strings.fillPlaceholders(copy.fieldsConsole.rescueLinkProgress, { rescued: link.rescuedCount, total: link.pins.length }) }} · {t:fieldsConsole.rescueLinkUntil} <span class="telemetry">{{ strings.formatDateTime(link.expiresAt) }}</span></span>
+                  <span id="rescue-link-{{ link.sessionId }}">{{ link.fieldName }} · {{ strings.fillPlaceholders(copy.fieldsConsole.rescueLinkProgress, { rescued: link.rescuedCount, total: link.pins.length }) }} · {t:fieldsConsole.rescueLinkUntil} <span class="telemetry">{{ strings.formatDateTime(link.expiresAt) }}</span></span>
                   <form method="POST" action="/api/wildlife/rescue-links/{{ link.sessionId }}/revoke">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
-                    <button type="submit" class="console-chip console-chip-link">{t:fieldsConsole.rescueLinkEnd}</button>
+                    <button aria-describedby="rescue-link-{{ link.sessionId }}" type="submit" class="console-chip console-chip-link">{t:fieldsConsole.rescueLinkEnd}</button>
                   </form>
                 </li>
               @endforeach
@@ -300,7 +300,7 @@ onDestroy(() => {
                 <li class="py-3">
                   <div class="flex flex-wrap gap-3 items-center justify-between">
                     <div>
-                      <p class="m-0 font-semibold text-[0.92rem]">{{ field.name }}</p>
+                      <p id="parcel-{{ field.id }}-name" class="m-0 font-semibold text-[0.92rem]">{{ field.name }}</p>
                       <p class="m-0 text-[0.8rem] text-[var(--text-3)]">{{ field.crop }} · {{ strings.formatFigure(field.hectares) }} ha · {t:enums.fieldStatus.{{ field.status }}}</p>
                     </div>
                     <div class="flex flex-wrap gap-2">
@@ -308,7 +308,7 @@ onDestroy(() => {
                         <form method="POST" action="/api/wildlife/rescue-links">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <input type="hidden" name="field_id" value="{{ field.id }}">
-                          <button type="submit" class="console-chip console-chip-link" title="{t:fieldsConsole.rescueLinkHint}">
+                          <button aria-describedby="parcel-{{ field.id }}-name" type="submit" class="console-chip console-chip-link" title="{t:fieldsConsole.rescueLinkHint}">
                             <i class="mr-1 i-hugeicons-share-08" aria-hidden="true"></i>
                             {t:fieldsConsole.rescueLink}
                           </button>
@@ -331,7 +331,7 @@ onDestroy(() => {
                   </div>
                   @if (canWriteFields)
                   <details class="mt-2">
-                    <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.editParcel}</summary>
+                    <summary aria-describedby="parcel-{{ field.id }}-name" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.editParcel}</summary>
                     <form method="POST" action="/api/dashboard/fields/{{ field.id }}" class="grid gap-2 items-end sm:grid-cols-5 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                       @include('form-refusal.stx')
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -355,11 +355,11 @@ onDestroy(() => {
                           <option value="archived" @if (field.status === 'archived') selected @endif>{t:enums.fieldStatus.archived}</option>
                         </select>
                       </label>
-                      <button type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.saveParcel}</button>
+                      <button aria-describedby="parcel-{{ field.id }}-name" type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.saveParcel}</button>
                     </form>
                   </details>
                   <details class="mt-2">
-                    <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.replaceBoundary}</summary>
+                    <summary aria-describedby="parcel-{{ field.id }}-name" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.replaceBoundary}</summary>
                     <form method="POST" action="/api/dashboard/fields/{{ field.id }}" class="grid gap-2 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                       @include('form-refusal.stx')
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -372,11 +372,11 @@ onDestroy(() => {
                         <span>{t:fieldsConsole.geometryLabel}</span>
                         <textarea name="geometry" rows="3" required class="px-2.5 py-1.5 font-mono bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]"></textarea>
                       </label>
-                      <button type="submit" class="px-3 py-1.5 w-fit text-[0.8rem] flight-submit">{t:fieldsConsole.replaceBoundary}</button>
+                      <button aria-describedby="parcel-{{ field.id }}-name" type="submit" class="px-3 py-1.5 w-fit text-[0.8rem] flight-submit">{t:fieldsConsole.replaceBoundary}</button>
                     </form>
                   </details>
                   <details class="mt-2">
-                    <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.gatesTitle} ({{ field.gates.length }})</summary>
+                    <summary aria-describedby="parcel-{{ field.id }}-name" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.gatesTitle} ({{ field.gates.length }})</summary>
                     <div class="mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                       @if (field.gates.length > 0)
                         <ul class="m-0 mb-3 p-0 list-none text-[0.8rem] divide-[var(--line-soft)] divide-y">
@@ -418,7 +418,7 @@ onDestroy(() => {
                             <span>{t:fieldsConsole.gateLabel}</span>
                             <input type="text" name="label" maxlength="80" class="px-2.5 py-1.5 bg-[var(--bg)] border border-[var(--line-strong)] rounded-[var(--r-sm)]">
                           </label>
-                          <button type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.gateAdd}</button>
+                          <button aria-describedby="parcel-{{ field.id }}-name" type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.gateAdd}</button>
                         </form>
                       @else
                         <p class="m-0 text-[0.76rem] text-[var(--text-2)]">{t:fieldsConsole.gate.unsurveyed}</p>
@@ -481,7 +481,7 @@ onDestroy(() => {
                 <li class="py-3">
                   <div class="flex flex-wrap gap-3 items-center justify-between">
                   <div>
-                    <p class="m-0 font-semibold text-[0.92rem]">{{ herd.name }}</p>
+                    <p id="herd-{{ herd.id }}-name" class="m-0 font-semibold text-[0.92rem]">{{ herd.name }}</p>
                     <p class="m-0 text-[0.8rem] text-[var(--text-3)]">
                       {t:enums.herdSpecies.{{ herd.species }}} · {{ strings.countText(herd.headCount, copy.herdingConsole.headOne, copy.herdingConsole.headOther) }} · {t:enums.herdStatus.{{ herd.status }}} · {{ herd.fieldName }} · {t:herdingConsole.profileLabel}: {t:enums.pressureProfile.{{ herd.profile }}}
                       @if (herd.birthing) · {t:fieldsConsole.birthingOn} @endif
@@ -491,7 +491,7 @@ onDestroy(() => {
                   <form method="POST" action="/api/dashboard/herds/{{ herd.id }}" data-confirm="{{ herd.birthing ? '{t:fieldsConsole.clearBirthingConfirm}' : '' }}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="birthing_active" value="{{ herd.birthing ? '0' : '1' }}">
-                    <button type="submit" class="console-chip console-chip-link">
+                    <button aria-describedby="herd-{{ herd.id }}-name" type="submit" class="console-chip console-chip-link">
                       {{ herd.birthing ? '{t:fieldsConsole.clearBirthingLock}' : '{t:fieldsConsole.enableBirthingLock}' }}
                     </button>
                   </form>
@@ -499,7 +499,7 @@ onDestroy(() => {
                   </div>
                   @if (canWriteFields)
                   <details class="mt-2">
-                    <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.editHerd}</summary>
+                    <summary aria-describedby="herd-{{ herd.id }}-name" class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.editHerd}</summary>
                     <form method="POST" action="/api/dashboard/herds/{{ herd.id }}" class="grid gap-2 items-end sm:grid-cols-4 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
                       @include('form-refusal.stx')
                       <input type="hidden" name="farm_id" value="{{ farm.id }}">
@@ -546,7 +546,7 @@ onDestroy(() => {
                           <option value="1" @if (herd.breedingMale) selected @endif>{t:fieldsConsole.breedingMaleYes}</option>
                         </select>
                       </label>
-                      <button type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.saveHerd}</button>
+                      <button aria-describedby="herd-{{ herd.id }}-name" type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.saveHerd}</button>
                     </form>
                   </details>
                   @endif

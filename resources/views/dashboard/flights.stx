@@ -205,12 +205,12 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
                 @foreach (upcoming as flight)
                   <li class="console-task">
                     <div class="flex gap-3 items-baseline justify-between">
-                      <p class="console-row-title">{{ flight.field }}</p>
+                      <p id="flight-{{ flight.id }}-name" class="console-row-title">{{ flight.field }}</p>
                       @if (canBook)
                       <form method="POST" action="/api/dashboard/flight-cancel" data-confirm="{t:flights.confirmCancel} ({{ flight.field }})">
                         <input type="hidden" name="farm_id" value="{{ farm.id }}">
                         <input type="hidden" name="flight_id" value="{{ flight.id }}">
-                        <button type="submit" class="capability-button capability-button-off">{t:flights.cancel}</button>
+                        <button aria-describedby="flight-{{ flight.id }}-name" type="submit" class="capability-button capability-button-off">{t:flights.cancel}</button>
                       </form>
                       @endif
                     </div>
