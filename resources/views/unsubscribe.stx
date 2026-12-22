@@ -23,10 +23,12 @@ const params = (() => {
 })()
 // Opening the link in an email shows this page and changes nothing: mail
 // scanners open links too. The button posts to /api/email/unsubscribe.
-// UnsubscribeAction answers with `done=1` (`done=digest` for the weekly digest), with `e=invalid` for a link it
-// refused, or with `e=error` (keeping the token for another try).
+// UnsubscribeAction answers with `done=1` (`done=digest` for the weekly
+// digest), with `e=invalid` for a link it refused, or with `e=error` (keeping
+// the token for another try).
 const doneDigest = params.get('done') === 'digest'
 const done = doneDigest || params.get('done') === '1'
+const doneText = doneDigest ? '{t:unsubscribePage.digestDoneBody}' : '{t:unsubscribePage.doneBody}'
 const refused = params.get('e') === 'invalid'
 const token = done || refused ? '' : (params.get('token') ?? '')
 const digestEmail = preferences.emailFromDigestToken(token)
@@ -44,7 +46,7 @@ const ledeText = email ? strings.fillPlaceholders(digestEmail ? copy.unsubscribe
     <p class="font-semibold text-[0.78rem] text-[var(--accent)] tracking-[0.14em] uppercase">{t:unsubscribePage.eyebrow}</p>
     @if (done)
       <h1 class="mt-3.5 sm:mt-4 leading-[1.07] text-[1.95rem] sm:text-[2.5rem]">{t:unsubscribePage.doneTitle}</h1>
-      <p role="status" class="mt-4 sm:mt-5 leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem]">@if (doneDigest){t:unsubscribePage.digestDoneBody}@else{t:unsubscribePage.doneBody}@endif</p>
+      <p role="status" class="mt-4 sm:mt-5 leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem]">{{ doneText }}</p>
     @elseif (email)
       <h1 class="mt-3.5 sm:mt-4 leading-[1.07] text-[1.95rem] sm:text-[2.5rem]">{t:unsubscribePage.title}</h1>
       <p class="mt-4 sm:mt-5 leading-relaxed text-[1rem] text-[var(--text-2)] sm:text-[1.075rem]">{{ ledeText }}</p>

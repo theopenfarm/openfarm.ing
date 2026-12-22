@@ -104,6 +104,7 @@ assert.equal((await accountPreferences(owner.id)).weeklyDigest, true, 'opening t
 assert.equal((await submit(links.oneClick.replace('http://localhost', ''), { 'List-Unsubscribe': 'One-Click' }, { json: true })).status, 200)
 assert.deepEqual(await accountPreferences(owner.id), { locale: 'nl', weeklyDigest: false })
 assert.equal((await submit('/api/email/unsubscribe', { token })).headers.get('Location'), '/unsubscribe?done=digest')
+assert((await renderPage('unsubscribe', { query: 'done=digest' })).includes('{t:unsubscribePage.digestDoneBody}'))
 assert.equal((await submit('/api/email/unsubscribe', { token: `${token}x` })).headers.get('Location'), '/unsubscribe?e=invalid')
 
 // Signing up on a German page makes German the language of the account's mail; signing in on another keeps it.
