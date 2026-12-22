@@ -325,7 +325,8 @@ describe('Wave 6: EU U-Space ED-269, Feuerwehr Pass, Signed Bundle, Scrubber & B
     expect((await NutrientBalanceAction.handle(makeMockRequest({ jsonBody: { arableHectares: 80, mineralNitrogenKg: 6000 } }))).status).toBe(200)
     expect((await BbchForecastAction.handle(makeMockRequest({ jsonBody: { crop: 'orchard', accumulatedGdd: 260 } }))).status).toBe(200)
     expect((await BufferCheckAction.handle(makeMockRequest({ jsonBody: { parcelVertices: [[10, 52.6]], sensitiveFeatures: [] } }))).status).toBe(200)
-    expect((await UspaceCheckAction.handle(makeMockRequest({ jsonBody: { flightPoints: [[12.2, 48.62]], zones: [] } }))).status).toBe(200)
+    expect((await UspaceCheckAction.handle(makeMockRequest({ jsonBody: { flightPoints: [[12.2, 48.62]], zones: [] } }))).status).toBe(422)
+    expect((await UspaceCheckAction.handle(makeMockRequest({ jsonBody: { flightPoints: [[12.2, 48.62]], zones: [{ restriction: 'PROHIBITED', polygon: [[11.7, 48.3], [11.9, 48.3], [11.9, 48.4]] }] } }))).status).toBe(200)
 
     const metrics = await (await HealthMetricsAction.handle(makeMockRequest())).text()
     expect(metrics).toContain('openfarming_api_keys_active')

@@ -6,7 +6,9 @@ import { CoopPrivacyBenchmarkAction, SecretLeaseAction, SlsaAttestAction } from 
 import { ChaosDrillAction, MacaroonCapabilityAction } from '../../app/Actions/Fleet/Wave18SafetySecurityAction'
 import { DetachedJwsManifestAction, FpeAttestationAction } from '../../app/Actions/Fleet/Wave19SafetySecurityAction'
 import { ClockCertGuardAction, EnvelopeKmsAction, SignedReceiptAction } from '../../app/Actions/Fleet/Wave20SafetySecurityAction'
+import { FeatureKillSwitchUpdateAction } from '../../app/Actions/Fleet/Wave11LivestockSafetyAction'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
+import { isHoldingFeatureEnabled } from '../../app/Support/security/feature-killswitch'
 import { setHoldingAttestationPolicy } from '../../app/Support/security/fpe-attestation'
 import { callAction } from '../support/call-action'
 
@@ -154,6 +156,19 @@ describe('security records are written only from what was sent', () => {
     expect((await send(ClockCertGuardAction, {})).body.missingFields).toEqual(['deviceId', 'deviceTimestampMs'])
     expect((await send(ClockCertGuardAction, { deviceId: 'dock-1', deviceTimestampMs: Date.now() })).body.data.accepted).toBe(true)
     expect((await send(ClockCertGuardAction, { deviceId: 'dock-1', deviceTimestampMs: Date.now() - 60_000 })).body.data.direction).toBe('too_old')
+  })
+
+  it('moves a kill-switch only on a readable on or off', async () => {
+    const switchTo = (rest: Record<string, unknown>) => send(FeatureKillSwitchUpdateAction, { featureKey: 'autonomous_herding', ...rest })
+    const running = () => isHoldingFeatureEnabled('autonomous_herding', 8810).enabled
+    expect((await switchTo({ enabled: 'false' })).status).toBe(200)
+    expect(running()).toBe(false)
+    // Neither of these says on, and both used to answer 200.
+    expect((await switchTo({ enabled: 'maybe' })).status).toBe(422)
+    expect((await switchTo({})).status).toBe(422)
+    expect(running()).toBe(false)
+    expect((await switchTo({ enabled: true })).status).toBe(200)
+    expect(running()).toBe(true)
   })
 
   it('checks a licence only when it is given one', async () => {

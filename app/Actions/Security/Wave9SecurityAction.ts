@@ -1,37 +1,30 @@
-import type { EpidemicDiseaseKind, HoldingLivestockKind } from '../../Support/security/biosecurity-quarantine'
 import { Buffer } from 'node:buffer'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { optimizeFarmEnergySchedule } from '../../Support/fleet/energy-optimizer'
+import { defineAssessment, jsonBodyOf, maybe, need } from '../../Support/assessment'
+import { FARM_LOAD_PRIORITIES, optimizeFarmEnergySchedule } from '../../Support/fleet/energy-optimizer'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
-import { evaluateBiosecurityQuarantine } from '../../Support/security/biosecurity-quarantine'
+import { EPIDEMIC_DISEASE_KINDS, evaluateBiosecurityQuarantine, HOLDING_LIVESTOCK_KINDS } from '../../Support/security/biosecurity-quarantine'
 import { openFarmProblemResponse, sanitizeFieldEvidenceBinary } from '../../Support/security/evidence-sanitizer'
 import { requireScopedHolding } from '../../Support/session'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-}
-
-export const BiosecurityEvaluateAction = new Action({
+export const BiosecurityEvaluateAction = defineAssessment({
   name: 'BiosecurityEvaluateAction',
   description: 'Evaluate ASF (ASP), Avian Influenza (HPAI), and Bluetongue (BTV-3) Sperrzone biosecurity protocols',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('security-biosecurity', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateBiosecurityQuarantine({
-      holdingName: String(body.holdingName ?? 'Open Farming Holding'),
-      livestockKind: (body.livestockKind ?? 'pigs') as HoldingLivestockKind,
-      disease: (body.disease ?? 'african_swine_fever') as EpidemicDiseaseKind,
-      distanceToOutbreakKm: Number(body.distanceToOutbreakKm ?? 8),
-      wheelDisinfectionActive: Boolean(body.wheelDisinfectionActive),
-      indoorHousingActive: Boolean(body.indoorHousingActive),
-      visitorLogEnforced: body.visitorLogEnforced !== false,
-      doublePerimeterFenceIntact: Boolean(body.doublePerimeterFenceIntact),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/security/biosecurity',
+  limit: 'security-biosecurity',
+  fields: {
+    holdingName: maybe.string({ maxLength: 120 }),
+    livestockKind: need.oneOf(HOLDING_LIVESTOCK_KINDS),
+    disease: need.oneOf(EPIDEMIC_DISEASE_KINDS),
+    distanceToOutbreakKm: need.number({ min: 0, max: 20_000 }),
+    // Inside a zone, a protection nobody confirmed is a gap.
+    wheelDisinfectionActive: maybe.boolean(),
+    indoorHousingActive: maybe.boolean(),
+    visitorLogEnforced: maybe.boolean(),
+    doublePerimeterFenceIntact: maybe.boolean(),
   },
+  evaluate: input => evaluateBiosecurityQuarantine({ ...input, holdingName: input.holdingName ?? '' }),
 })
 
 export const EvidenceSanitizeAction = new Action({
@@ -47,7 +40,7 @@ export const EvidenceSanitizeAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
     const base64 = String(body.base64 ?? '').trim()
     if (!base64) {
       return openFarmProblemResponse({
@@ -83,32 +76,27 @@ export const EvidenceSanitizeAction = new Action({
   },
 })
 
-export const EnergyOptimizeAction = new Action({
+export const EnergyOptimizeAction = defineAssessment({
   name: 'EnergyOptimizeAction',
   description: 'Optimize deferrable farm electrical loads across Agri-PV surplus and EPEX SPOT hourly prices',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-energy-optimize', 60).per('minute')
-    const body = getBody(request)
-    // A schedule is made for the holding's own loads, battery and prices; none is assumed.
-    if (!Array.isArray(body.loads) || body.loads.length === 0 || !Array.isArray(body.slots) || body.slots.length === 0
-      || body.upsBatterySocPct === undefined || body.upsBatterySocPct === null || String(body.upsBatterySocPct).trim() === '')
-      return Response.json({ ok: false, error: 'Required: loads, slots (hourly prices and solar surplus) and upsBatterySocPct.' }, { status: 422 })
-    try {
-      const data = optimizeFarmEnergySchedule({
-        upsBatterySocPct: Number(body.upsBatterySocPct),
-        slots: body.slots.slice(0, 168),
-        loads: body.loads.slice(0, 100),
-      })
-      return Response.json({ ok: true, data })
-    }
-    catch (error) {
-      if (error instanceof RangeError)
-        return Response.json({ ok: false, error: error.message }, { status: 422 })
-      throw error
-    }
+  path: '/api/fleet/energy-optimize',
+  limit: 'fleet-energy-optimize',
+  fields: {
+    upsBatterySocPct: need.number({ min: 0, max: 100 }),
+    slots: need.array(need.object({
+      hour: need.integer({ min: 0, max: 23 }),
+      epexEurMwh: need.number({ min: -10_000, max: 10_000 }),
+      pvSurplusKw: need.number({ min: 0, max: 1_000_000 }),
+    }), { minItems: 1, maxItems: 168 }),
+    loads: need.array(need.object({
+      loadId: need.string(),
+      name: need.string(),
+      powerKw: need.number({ min: 0.001, max: 1_000_000 }),
+      durationHours: need.number({ min: 0.01, max: 168 }),
+      priority: need.oneOf(FARM_LOAD_PRIORITIES),
+    }), { minItems: 1, maxItems: 100 }),
   },
+  evaluate: optimizeFarmEnergySchedule,
 })
 
 export default BiosecurityEvaluateAction

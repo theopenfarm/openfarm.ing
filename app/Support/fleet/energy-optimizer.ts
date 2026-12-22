@@ -7,6 +7,10 @@
  * protecting the >= 40% emergency security UPS battery floor.
  */
 
+import { AssessmentRefusal } from '../assessment-refusal'
+
+export const FARM_LOAD_PRIORITIES = ['critical', 'normal', 'flexible'] as const
+
 export interface HourlyEnergySlot {
   hour: number // 0..23
   epexEurMwh: number // can be negative during midday solar surplus
@@ -18,7 +22,7 @@ export interface DeferrableFarmLoad {
   name: string
   powerKw: number
   durationHours: number
-  priority: 'critical' | 'normal' | 'flexible'
+  priority: typeof FARM_LOAD_PRIORITIES[number]
 }
 
 export interface EnergyOptimizationResult {
@@ -84,11 +88,15 @@ export function optimizeFarmEnergySchedule(input: {
   const upsFloor = 40
   const upsSoc = Number.isFinite(input.upsBatterySocPct) ? input.upsBatterySocPct : 0
   const upsProtected = upsSoc >= upsFloor
-  const slots: Slot[] = (Array.isArray(input.slots) ? input.slots : [])
-    .filter(s => s && Number.isFinite(s.hour) && Number.isFinite(s.epexEurMwh) && Number.isFinite(s.pvSurplusKw))
+  // One unreadable hour or load is refused, not left out: the rest would look like the whole plan.
+  if (input.slots.some(s => ![s?.hour, s?.epexEurMwh, s?.pvSurplusKw].every(Number.isFinite)))
+    throw new AssessmentRefusal('Every slot needs its hour, price and solar surplus.')
+  if (input.loads.some(l => !(l?.powerKw > 0) || !(l.durationHours > 0) || !Number.isFinite(l.powerKw * l.durationHours) || !FARM_LOAD_PRIORITIES.includes(l.priority)))
+    throw new AssessmentRefusal(`Every load needs its power, its hours and a priority of ${FARM_LOAD_PRIORITIES.join(', ')}.`)
+  const slots: Slot[] = input.slots
     .map((s, idx) => ({ idx, hour: s.hour, epexEurMwh: s.epexEurMwh, pvSurplusKw: Math.max(0, s.pvSurplusKw) }))
   if (slots.length === 0)
-    throw new RangeError('Supply the hourly prices and solar surplus to schedule against.')
+    throw new AssessmentRefusal('Supply the hourly prices and solar surplus to schedule against.')
 
   const optimisedPv = new Map<number, number>(slots.map(s => [s.idx, s.pvSurplusKw]))
   const baselinePv = new Map<number, number>(slots.map(s => [s.idx, s.pvSurplusKw]))
@@ -98,12 +106,10 @@ export function optimizeFarmEnergySchedule(input: {
   const schedule: EnergyOptimizationResult['schedule'] = []
 
   const priorityRank: Record<string, number> = { critical: 0, normal: 1, flexible: 2 }
-  const validLoads = (Array.isArray(input.loads) ? input.loads : [])
-    .filter(l => l && Number.isFinite(l.powerKw) && l.powerKw > 0 && Number.isFinite(l.durationHours) && l.durationHours > 0)
-  const sortedLoads = [...validLoads].sort((a, b) => (priorityRank[a.priority] ?? 2) - (priorityRank[b.priority] ?? 2))
+  const sortedLoads = [...input.loads].sort((a, b) => priorityRank[a.priority]! - priorityRank[b.priority]!)
 
   for (const load of sortedLoads) {
-    const kw = Number(load.powerKw)
+    const kw = load.powerKw
     const slotsNeeded = Math.ceil(load.durationHours - 1e-9)
     const unscheduled = (reason: 'ups_reserve' | 'longer_than_window') => schedule.push({
       loadId: load.loadId,

@@ -1,3 +1,4 @@
+import { AssessmentRefusal } from '../assessment-refusal'
 import { toSafeCsv } from '../interoperability'
 
 /**
@@ -179,8 +180,9 @@ export function detectFleetConflicts(slots: readonly FleetBookingSlot[]): FleetC
   for (const slot of slots) {
     const startMs = new Date(slot.startsAt).getTime()
     const endMs = new Date(slot.endsAt).getTime()
+    // A booking left out of the check would be reported as free of conflicts.
     if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs)
-      continue
+      throw new AssessmentRefusal(`Booking ${slot.bookingId} needs a start and a later end.`)
     const list = byAsset.get(slot.assetSerial) ?? []
     list.push({ ...slot, startMs, endMs })
     byAsset.set(slot.assetSerial, list)

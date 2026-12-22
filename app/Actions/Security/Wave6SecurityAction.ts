@@ -3,6 +3,7 @@ import { env } from '@stacksjs/env'
 import { rateLimit } from '@stacksjs/router'
 import HerdMove from '../../Models/HerdMove'
 import { holdingReport } from '../../Support/agronomy/holding-report'
+import { AssessmentRefusal, defineAssessment, maybe, need } from '../../Support/assessment'
 import { accessibleFarmsFor, allowedFieldIdsForScope, detectionTotals, farmFor, farmIdsFor, farmWithScope, fieldScope, fieldsFor, flightTotals, hasHoldingScopePermission } from '../../Support/dashboard'
 import { holdingId } from '../../Support/farmer-ownership'
 import { normalizedAppUrl, seeOther, wantsHtml } from '../../Support/formResponse'
@@ -14,7 +15,7 @@ import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { securityOverviewFor, securitySummaryFor } from '../../Support/security/incidents'
 import { measuredCertificate } from '../../Support/security/measured-readiness'
 import { canonicalJson, sha256Hex } from '../../Support/security/privacy'
-import { evaluateUspaceZones, parseEd269Zones } from '../../Support/security/uspace-ed269'
+import { evaluateUspaceZones, MAX_ED269_ZONES, parseEd269Zones } from '../../Support/security/uspace-ed269'
 import { userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
@@ -26,25 +27,21 @@ const CAPABILITY_HEADERS = {
   'Cross-Origin-Resource-Policy': 'same-origin',
 }
 
-export const UspaceCheckAction = new Action({
+export const UspaceCheckAction = defineAssessment({
   name: 'UspaceCheckAction',
   description: 'Evaluate EUROCAE ED-269 European U-Space geographical airspace zones against flight points',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('uspace-check', 60).per('minute')
-    const body = (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-    const rawPoints = Array.isArray(body.flightPoints) ? body.flightPoints : []
-    if (rawPoints.length === 0)
-      return Response.json({ ok: false, message: 'Provide flightPoints [[lon, lat], ...].' }, { status: 422 })
-    if (rawPoints.length > 500)
-      return Response.json({ ok: false, message: 'Maximum 500 flightPoints per request.' }, { status: 422 })
-
-    const rawZones = body.zones ?? body.ed269 ?? []
-    const boundedZones = Array.isArray(rawZones) ? rawZones.slice(0, 100) : rawZones
-    const zones = parseEd269Zones(boundedZones)
-    const verdict = evaluateUspaceZones(rawPoints, zones)
-    return Response.json({ ok: true, data: verdict })
+  path: '/api/security/uspace-check',
+  limit: 'uspace-check',
+  fields: {
+    flightPoints: need.array(need.array(need.number({ min: -180, max: 180 }), { minItems: 2, maxItems: 3 }), { minItems: 1, maxItems: 500 }),
+    zones: maybe.json(`An ED-269 document or a list of its zones, 1 to ${MAX_ED269_ZONES}. Required, here or as ed269.`),
+    ed269: maybe.json('The same as zones.'),
+  },
+  evaluate: (input) => {
+    const zones = input.zones ?? input.ed269
+    if (zones === undefined)
+      throw new AssessmentRefusal('Required: zones. Airspace is only clear of the zones it was checked against.', ['zones'])
+    return evaluateUspaceZones(input.flightPoints.map(([lon, lat]) => [lon!, lat!]), parseEd269Zones(zones))
   },
 })
 

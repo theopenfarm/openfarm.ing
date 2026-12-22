@@ -1,7 +1,7 @@
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { gates } from '../../Gates'
-import { defineAssessment, maybe, need } from '../../Support/assessment'
+import { defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { evaluateObstacleClearance } from '../../Support/fleet/obstacle-clearance'
 import { seeOther, wantsHtml } from '../../Support/formResponse'
 import { evaluateFeedRationAndMethane } from '../../Support/herding/feed-ration'
@@ -17,8 +17,9 @@ import {
 import { recordHoldingAudit } from '../../Support/security/holding-audit'
 import { requireScopedHolding } from '../../Support/session'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+const killSwitchFields = {
+  enabled: maybe.boolean(),
+  globalKillSwitch: maybe.boolean(),
 }
 
 export const FeedRationAction = defineAssessment({
@@ -97,7 +98,7 @@ export const FeatureKillSwitchUpdateAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
     const featureKey = String(body.featureKey ?? request.get('feature_key') ?? '').trim()
     if (!isHoldingFeatureKey(featureKey)) {
       if (wantsHtml(request))
@@ -106,7 +107,15 @@ export const FeatureKillSwitchUpdateAction = new Action({
     }
 
     const { actor, farmId } = scoped
-    if (body.globalKillSwitch !== undefined) {
+    // Whatever cannot be read as on or off changes nothing: a guess here starts or stops a workflow.
+    const parsed = parseAssessmentInput(killSwitchFields, { ...body, enabled: body.enabled ?? request.get('enabled') })
+    if (!parsed.ok || (parsed.input.enabled === undefined && parsed.input.globalKillSwitch === undefined)) {
+      if (wantsHtml(request))
+        return seeOther(`/dashboard/security?farm=${farmId}&e=killswitch`, request)
+      return openFarmProblemResponse({ status: 422, code: 'unreadable_switch', title: 'Switch state not given', detail: parsed.ok ? 'Provide enabled or globalKillSwitch, as true or false.' : parsed.error })
+    }
+    const { enabled, globalKillSwitch } = parsed.input
+    if (globalKillSwitch !== undefined) {
       const isAdmin = actor.userId > 0
         ? await gates['access-admin']({ id: actor.userId, email: actor.email ?? '' } as never)
         : false
@@ -120,22 +129,17 @@ export const FeatureKillSwitchUpdateAction = new Action({
       }
     }
 
-    const rawEnabled = body.enabled !== undefined ? body.enabled : request.get('enabled')
-    const parsedEnabled = rawEnabled === undefined || rawEnabled === ''
-      ? undefined
-      : (rawEnabled === true || rawEnabled === 'true' || rawEnabled === '1')
-
     const policy = setHoldingFeaturePolicy(featureKey, {
-      globalKillSwitch: body.globalKillSwitch !== undefined ? Boolean(body.globalKillSwitch) : undefined,
-      holdingId: parsedEnabled !== undefined ? farmId : undefined,
-      enabled: parsedEnabled,
+      globalKillSwitch,
+      holdingId: enabled !== undefined ? farmId : undefined,
+      enabled,
     })
     recordHoldingAudit(farmId, {
       actor: actor.email ?? `key:${actor.apiKeyId ?? 'api'}`,
       action: 'security.feature_killswitch_updated',
       target: policy.featureKey,
-      outcome: policy.globalKillSwitch || parsedEnabled === false ? 'warn' : 'allow',
-      metadata: { globalKillSwitch: policy.globalKillSwitch, enabled: parsedEnabled },
+      outcome: policy.globalKillSwitch || enabled === false ? 'warn' : 'allow',
+      metadata: { globalKillSwitch: policy.globalKillSwitch, enabled },
     })
     if (wantsHtml(request))
       return seeOther(`/dashboard/security?farm=${farmId}&ok=killswitch`, request)

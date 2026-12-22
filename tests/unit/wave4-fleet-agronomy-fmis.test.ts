@@ -126,6 +126,8 @@ describe('Wave 4: Fleet maintenance, conflict detection, and contractor billing'
     expect(conflicts[0]?.secondBookingId).toBe('b2')
     expect(conflicts[0]?.overlapStart).toBe('2026-06-16T07:30:00.000Z')
     expect(conflicts[0]?.overlapEnd).toBe('2026-06-16T08:00:00.000Z')
+    // A booking whose times cannot be read is refused, not left out of the check.
+    expect(() => detectFleetConflicts([{ bookingId: 'b5', assetSerial: 'OF-A-01', farmId: 1, farmName: 'Lindenbach', startsAt: 'tomorrow', endsAt: '2026-06-16T08:00:00Z' }])).toThrow('b5')
   })
 
   it('builds formula-safe contractor billing CSV neutralizing spreadsheet DDE payloads', () => {

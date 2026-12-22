@@ -10,11 +10,14 @@ import { BatterySwapPlannerAction, CalfColostrumAction, FGasComplianceAction } f
 import { BarnFireLightningAction, FenceEnergizerAction, NozzleCalibrationAction, SeasonalCrewAction } from '../../app/Actions/Fleet/Wave18SafetySecurityAction'
 import { FuelTankAwsvAction, TransitionCowDcadAction } from '../../app/Actions/Fleet/Wave19SafetySecurityAction'
 import { LiverFlukeForecastAction, RoadTransportStvzoAction, SilageFermentationAction } from '../../app/Actions/Fleet/Wave20SafetySecurityAction'
+import { UspaceCheckAction } from '../../app/Actions/Security/Wave6SecurityAction'
+import { BiosecurityEvaluateAction, EnergyOptimizeAction } from '../../app/Actions/Security/Wave9SecurityAction'
 import { GrazingPlanAction } from '../../app/Actions/Herding/Wave9LivestockAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../app/Support/fleet/battery-lifecycle'
 import { evaluateBatterySwapPlan } from '../../app/Support/fleet/battery-swap-planner'
 import { evaluateFGasCompliance } from '../../app/Support/fleet/fgas-refrigerant'
+import { optimizeFarmEnergySchedule } from '../../app/Support/fleet/energy-optimizer'
 import { evaluateFuelTankAwsv } from '../../app/Support/fleet/fuel-tank-awsv'
 import { evaluateMachineryEfficiency } from '../../app/Support/fleet/machinery-efficiency'
 import { planSwarmFieldRoute } from '../../app/Support/fleet/swarm-router'
@@ -41,6 +44,8 @@ import { evaluateFarmGovernance } from '../../app/Support/security/farm-governan
 import { evaluateBarnFireAndLightning } from '../../app/Support/security/barn-fire-lightning'
 import { evaluateSeasonalCrewCompliance } from '../../app/Support/security/seasonal-crew-compliance'
 import { evaluateTransitionCowDcad } from '../../app/Support/herding/transition-cow-dcad'
+import { evaluateBiosecurityQuarantine } from '../../app/Support/security/biosecurity-quarantine'
+import { evaluateUspaceZones, parseEd269Zones } from '../../app/Support/security/uspace-ed269'
 import { evaluateHoldingAbac } from '../../app/Support/security/abac-bulkhead'
 import { evaluateHoldingIpAccess, evaluateLoginAnomaly } from '../../app/Support/security/network-threat-guard'
 import { callAction } from '../support/call-action'
@@ -121,6 +126,14 @@ const silage = {
 }
 const pasture = { monthlyRainfallMm: 95, monthlyEvapotranspirationMm: 60, rainDaysPerMonth: 14, meanTempC: 15.5, standingWaterOrDitchMarginPresent: true, species: 'sheep' } as const
 const trailer = { grossWeightTonnes: 36, heaviestSingleAxleTonnes: 10, widthMeters: 2.5, heightMeters: 3.8, lengthMeters: 15.5, maxDesignSpeedKmh: 40 }
+const outbreak = { livestockKind: 'pigs', disease: 'african_swine_fever', distanceToOutbreakKm: 40 } as const
+const energy = {
+  upsBatterySocPct: 80,
+  slots: [{ hour: 0, epexEurMwh: 90, pvSurplusKw: 0 }, { hour: 1, epexEurMwh: 40, pvSurplusKw: 0 }],
+  loads: [{ loadId: 'f', name: 'Fan', powerKw: 3, durationHours: 1, priority: 'flexible' as const }],
+}
+const airport = { identifier: 'CTR', restriction: 'PROHIBITED', geometry: { coordinates: [[[11.7, 48.3], [11.9, 48.3], [11.9, 48.4], [11.7, 48.4]]] } }
+const airspace = { flightPoints: [[12.2, 48.62]], zones: [airport] }
 const noFailures = { distinctAccountsFailedByIp15m: 0, distinctIpsFailedForAccount15m: 0 }
 
 /** Every fleet, herding and security calculator, with a request it can answer. */
@@ -161,6 +174,9 @@ const calculators: Array<[path: string, action: Calculator, complete: Record<str
   ['/api/herding/silage-fermentation', SilageFermentationAction, silage],
   ['/api/herding/liver-fluke', LiverFlukeForecastAction, pasture],
   ['/api/fleet/road-transport', RoadTransportStvzoAction, trailer],
+  ['/api/security/biosecurity', BiosecurityEvaluateAction, outbreak],
+  ['/api/fleet/energy-optimize', EnergyOptimizeAction, energy],
+  ['/api/security/uspace-check', UspaceCheckAction, airspace],
 ]
 
 describe('every fleet, herding and security calculator', () => {
@@ -427,6 +443,42 @@ describe('what an engine does without a figure', () => {
     expect((await callAction(RoadTransportStvzoAction, { ...wide, hasSection70ExemptionPermit: 'false' })).body.data.roadLegal).toBe(false)
     expect((await callAction(RoadTransportStvzoAction, { ...wide, hasSection70ExemptionPermit: true })).body.data.roadLegal).toBe(true)
     expect((await callAction(RoadTransportStvzoAction, { ...trailer, heaviestSingleAxleTonnes: 11 })).body.data.roadLegal).toBe(false)
+  })
+
+  it('puts a holding outside every disease zone only on a known distance', () => {
+    const at = (rest = {}) => evaluateBiosecurityQuarantine({ ...outbreak, holdingName: '', ...rest })
+    expect(at()).toMatchObject({ zoneTier: 'none', dispatchPermitted: true })
+    expect(() => at({ distanceToOutbreakKm: Number.NaN })).toThrow('distance to the outbreak is not known')
+    expect(() => at({ disease: 'flu' })).toThrow('which disease')
+    const guarded = { distanceToOutbreakKm: 8, wheelDisinfectionActive: true, doublePerimeterFenceIntact: true }
+    expect(at({ ...guarded, visitorLogEnforced: true }).dispatchPermitted).toBe(true)
+    expect(at(guarded).complianceGaps).toEqual(['Visitor biosecurity sign-in is not confirmed.'])
+  })
+
+  it('calls airspace clear only of zones it could read', async () => {
+    expect((await callAction(UspaceCheckAction, airspace)).body.data.status).toBe('CLEAR')
+    const inside = { ...airspace, flightPoints: [[11.8, 48.35]] }
+    expect((await callAction(UspaceCheckAction, inside)).body.data.status).toBe('PROHIBITED')
+    const over = async (zones: unknown) => (await callAction(UspaceCheckAction, { ...inside, zones })).status
+    expect(await over(undefined)).toBe(422)
+    expect(await over([])).toBe(422)
+    expect(await over('{"features": [')).toBe(422)
+    expect(await over([airport, { ...airport, geometry: { type: 'Circle', center: [11.8, 48.35], radius: 5000 } }])).toBe(422)
+    expect(await over(Array.from({ length: 201 }, () => airport))).toBe(422)
+    // ED-269 itself lists a zone's volumes; the flight is inside the second one here.
+    const far = { horizontalProjection: { type: 'Polygon', coordinates: [[[1, 1], [2, 1], [2, 2]]] } }
+    const near = { upperLimit: 50, horizontalProjection: { type: 'Polygon', coordinates: airport.geometry.coordinates } }
+    const volumes = parseEd269Zones([{ ...airport, restriction: 'NO_RESTRICTION', geometry: [far, near] }])
+    expect(evaluateUspaceZones([[11.8, 48.35]], volumes)).toMatchObject({ status: 'CLEAR', maxAglMeters: 50 })
+    expect(() => evaluateUspaceZones([], volumes)).toThrow()
+    expect(() => evaluateUspaceZones([[48.35, 120]], volumes)).toThrow()
+  })
+
+  it('plans every load and hour it was given, or none', async () => {
+    const other = { ...energy.loads[0]!, loadId: 'g', powerKw: 'high' }
+    expect((await callAction(EnergyOptimizeAction, { ...energy, loads: [...energy.loads, other] })).status).toBe(422)
+    expect(() => optimizeFarmEnergySchedule({ ...energy, loads: [...energy.loads, { ...energy.loads[0]!, powerKw: Number.NaN }] })).toThrow('Every load')
+    expect(() => optimizeFarmEnergySchedule({ ...energy, slots: [...energy.slots, { hour: 2, epexEurMwh: Number.NaN, pvSurplusKw: 0 }] })).toThrow('Every slot')
   })
 })
 

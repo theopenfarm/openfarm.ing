@@ -1,13 +1,25 @@
 import { Action } from '@stacksjs/actions'
 import { db } from '@stacksjs/database'
 import { rateLimit } from '@stacksjs/router'
+import { AssessmentRefusal, assessmentRefusal, jsonBodyOf, need, parseAssessmentInput } from '../../Support/assessment'
 import { farmsFor, flightTotals } from '../../Support/dashboard'
-import type { ContractorBillingRow, FleetAssetRecord, FleetBookingSlot } from '../../Support/fleet/maintenance'
+import type { ContractorBillingRow, FleetAssetRecord } from '../../Support/fleet/maintenance'
 import { buildContractorBillingCsv, detectFleetConflicts, evaluateAssetAirworthiness, fleetAssetFromDrone } from '../../Support/fleet/maintenance'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { resolveApiKeyAccess, userFromNativeRequest } from '../../Support/session'
 
 const PRIVATE_JSON = { 'Cache-Control': 'private, no-store', 'Vary': 'Cookie, Authorization' }
+
+const conflictFields = {
+  slots: need.array(need.object({
+    bookingId: need.string(),
+    assetSerial: need.string(),
+    farmId: need.integer({ min: 1 }),
+    farmName: need.string(),
+    startsAt: need.timestamp(),
+    endsAt: need.timestamp(),
+  }), { minItems: 1, maxItems: 200 }),
+}
 
 /**
  * `GET /api/fleet/summary`
@@ -113,9 +125,18 @@ export const FleetConflictsAction = new Action({
     if (!farmer?.id)
       return new Response(null, { status: 401, headers: PRIVATE_JSON })
 
-    const rawSlots = request.get('slots')
-    const slots: FleetBookingSlot[] = Array.isArray(rawSlots) ? rawSlots.slice(0, 200) : []
-    const conflicts = detectFleetConflicts(slots)
+    const parsed = parseAssessmentInput(conflictFields, jsonBodyOf(request))
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    let conflicts: ReturnType<typeof detectFleetConflicts>
+    try {
+      conflicts = detectFleetConflicts(parsed.input.slots)
+    }
+    catch (error) {
+      if (error instanceof AssessmentRefusal)
+        return assessmentRefusal({ error: error.message })
+      throw error
+    }
     return Response.json(
       { ok: conflicts.length === 0, conflictCount: conflicts.length, conflicts },
       { status: conflicts.length === 0 ? 200 : 409, headers: PRIVATE_JSON },

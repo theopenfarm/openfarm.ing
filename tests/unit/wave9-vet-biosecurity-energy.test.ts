@@ -96,6 +96,7 @@ describe('Wave 9: TAMG Veterinary Withdrawals, Epidemic Biosecurity & Rotational
       disease: 'avian_influenza',
       distanceToOutbreakKm: 12,
       wheelDisinfectionActive: true,
+      visitorLogEnforced: true,
       indoorHousingActive: true,
     })
     expect(hpai.zoneTier).toBe('sperrzone_1_buffer')
@@ -247,7 +248,8 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     expect((await EudrCarbonAction.handle(makeMockRequest({ jsonBody: { farmName: 'Hof' } }))).status).toBe(200)
     expect((await OrchardFrostAction.handle(makeMockRequest({ jsonBody: { crop: 'apple', forecastMinTempC: -2 } }))).status).toBe(200)
     expect((await GrazingPlanAction.handle(makeMockRequest({ jsonBody: { paddockHectares: 8 } }))).status).toBe(422)
-    expect((await BiosecurityEvaluateAction.handle(makeMockRequest({ jsonBody: { disease: 'avian_influenza', distanceToOutbreakKm: 4 } }))).status).toBe(200)
+    expect((await BiosecurityEvaluateAction.handle(makeMockRequest({ jsonBody: { disease: 'avian_influenza', distanceToOutbreakKm: 4 } }))).status).toBe(422)
+    expect((await BiosecurityEvaluateAction.handle(makeMockRequest({ jsonBody: { livestockKind: 'poultry', disease: 'avian_influenza', distanceToOutbreakKm: 4 } }))).status).toBe(200)
     // A schedule needs the holding's own loads and prices.
     expect((await EnergyOptimizeAction.handle(makeMockRequest({ jsonBody: { upsBatterySocPct: 80 } }))).status).toBe(422)
     expect((await EnergyOptimizeAction.handle(makeMockRequest({ jsonBody: { upsBatterySocPct: 80, slots: [{ hour: 0, epexEurMwh: 90, pvSurplusKw: 0 }, { hour: 1, epexEurMwh: 40, pvSurplusKw: 0 }], loads: [{ loadId: 'f', name: 'Fan', powerKw: 3, durationHours: 1, priority: 'flexible' }] } }))).status).toBe(200)
