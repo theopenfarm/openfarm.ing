@@ -51,6 +51,8 @@ const flown = flownPage.slice(0, FLOWN_PAGE).map(flight => ({
   purposeName: purposeName(flight.purpose),
   detectionsText: strings.countText(flight.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther),
 }))
+const notFlown = (farm ? await board.flightsFor(farm.id, 10, flightFieldIds, { status: 'not_flown' }) : [])
+  .map(flight => ({ ...flight, purposeName: purposeName(flight.purpose) }))
 const totals = farm ? await board.flightTotals(farm.id, flightFieldIds) : { scheduled: 0, flown: 0, completed: 0, completedHectares: 0, flownHectares: 0, flownDetections: 0 }
 const olderFlightsHref = farm && flownPage.length > FLOWN_PAGE ? `/dashboard/flights?farm=${farm.id}&before=${flown[flown.length - 1]!.id}` : ''
 const newestFlightsHref = farm && beforeId !== undefined ? `/dashboard/flights?farm=${farm.id}` : ''
@@ -253,6 +255,23 @@ const completedNote = farm ? strings.fillPlaceholders(copy.flights.loggedSorties
               </nav>
             @endif
           </section>
+
+          @if (notFlown.length)
+            <section class="console-panel">
+              <div class="console-panel-head">
+                <h2 class="console-panel-title">{t:flights.notFlown}</h2>
+              </div>
+              <p class="mt-1 text-[0.8rem] text-[var(--text-3)]">{t:flights.notFlownBody}</p>
+              <ul class="console-list">
+                @foreach (notFlown as flight)
+                  <li class="console-task">
+                    <p class="console-row-title">{{ flight.field }}</p>
+                    <p class="mt-1 console-row-meta">{{ flight.purposeName }} · {t:enums.missionStatus.{{ flight.status }}}</p>
+                  </li>
+                @endforeach
+              </ul>
+            </section>
+          @endif
         </div>
       </div>
     </div>

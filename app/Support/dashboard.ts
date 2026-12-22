@@ -60,8 +60,8 @@ export interface DashboardFlightRow { id: number, field: string, purpose: string
 export interface DashboardDetectionRow { id: number, fieldId: number, coordinates: [number, number] | null, kind: string, label: string, severity: string, status: string, field: string, foundOn: string, /** From 0 to 1; null when the finding came without one. */ confidence: number | null }
 
 export interface FlightListOptions {
-  /** `scheduled` for flights still to fly, `flown` for every other state. */
-  status?: 'scheduled' | 'flown'
+  /** `scheduled` for flights still to fly, `flown` for those that took off, `not_flown` for the rest. */
+  status?: 'scheduled' | 'flown' | 'not_flown'
   /** Only flights older than this id: the next page after a page ending at it. */
   beforeId?: number
 }
@@ -469,6 +469,9 @@ export function fieldStatus(value: unknown): FieldStatus {
   return value === 'fallow' || value === 'archived' ? value : 'active'
 }
 
+/** A flight that took off: a cancelled one never did, and one that failed did only if it has a flight time. */
+const FLOWN = `(status IN ('flying', 'processing', 'complete') OR (status = 'failed' AND flown_at IS NOT NULL))`
+
 /**
  * Flights, newest first (capped to prevent unbounded memory loads), with the
  * field they cover and per-mission detection count.
@@ -490,7 +493,9 @@ export async function flightsFor(
       if (options.status === 'scheduled')
         query = query.where('status', '=', 'scheduled')
       else if (options.status === 'flown')
-        query = query.where('status', '!=', 'scheduled')
+        query = query.whereRaw(FLOWN)
+      else if (options.status === 'not_flown')
+        query = query.where('status', '!=', 'scheduled').whereRaw(`NOT ${FLOWN}`)
       if (options.beforeId !== undefined)
         query = query.where('id', '<', options.beforeId)
       return query.orderBy('id', 'desc').limit(limit).execute()
@@ -543,7 +548,7 @@ export interface FlightTotals {
   completed: number
   /** Hectares covered by completed flights, the figure billing is based on. */
   completedHectares: number
-  /** Hectares and detections over every flight that has left the schedule. */
+  /** Hectares and detections over every flight that took off. */
   flownHectares: number
   flownDetections: number
 }
@@ -556,11 +561,11 @@ export async function flightTotals(farmId: number, allowedFieldIds?: number[] | 
     () => db.unsafe<Record<string, unknown>>(
       `SELECT
         COALESCE(SUM(CASE WHEN status = 'scheduled' THEN 1 ELSE 0 END), 0) AS scheduled,
-        COALESCE(SUM(CASE WHEN status = 'scheduled' THEN 0 ELSE 1 END), 0) AS flown,
+        COALESCE(SUM(CASE WHEN ${FLOWN} THEN 1 ELSE 0 END), 0) AS flown,
         COALESCE(SUM(CASE WHEN status = 'complete' THEN 1 ELSE 0 END), 0) AS completed,
         COALESCE(SUM(CASE WHEN status = 'complete' THEN hectares_covered ELSE 0 END), 0) AS completed_hectares,
-        COALESCE(SUM(CASE WHEN status = 'scheduled' THEN 0 ELSE hectares_covered END), 0) AS flown_hectares,
-        COALESCE(SUM(CASE WHEN status = 'scheduled' THEN 0 ELSE (SELECT COUNT(*) FROM detections WHERE detections.mission_id = missions.id) END), 0) AS flown_detections
+        COALESCE(SUM(CASE WHEN ${FLOWN} THEN hectares_covered ELSE 0 END), 0) AS flown_hectares,
+        COALESCE(SUM(CASE WHEN ${FLOWN} THEN (SELECT COUNT(*) FROM detections WHERE detections.mission_id = missions.id) ELSE 0 END), 0) AS flown_detections
       FROM missions WHERE farm_id = ?${scopeIds ? ` AND field_id IN (${scopeIds.map(() => '?').join(', ')})` : ''}`,
       [farmId, ...(scopeIds ?? [])],
     ),

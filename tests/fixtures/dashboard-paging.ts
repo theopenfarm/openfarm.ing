@@ -60,15 +60,19 @@ assert.equal(detectionCounts.highOpen, rows(`SELECT d.id FROM detections d JOIN 
 const flightCounts = await flightTotals(1)
 const complete = rows<{ id: number }>(`SELECT id FROM missions WHERE farm_id = 1 AND status = 'complete'`).length
 assert.equal(flightCounts.scheduled, FLIGHTS / 10)
-assert.equal(flightCounts.flown, FLIGHTS - FLIGHTS / 10)
+// One that was cancelled, or failed before it took off, never flew.
+const tookOff = `(status IN ('flying', 'processing', 'complete') OR (status = 'failed' AND flown_at IS NOT NULL))`
+const flownCount = (where = '1 = 1') => rows(`SELECT id FROM missions WHERE farm_id = 1 AND ${tookOff} AND ${where}`).length
+assert(flownCount() < FLIGHTS - FLIGHTS / 10)
+assert.equal(flightCounts.flown, flownCount())
 assert.equal(flightCounts.completed, complete)
 assert.equal(flightCounts.completedHectares, complete * 2.5, 'billing counts every completed flight')
-assert.equal(flightCounts.flownDetections, rows(`SELECT d.id FROM detections d JOIN missions m ON m.id = d.mission_id WHERE m.farm_id = 1 AND m.status != 'scheduled'`).length)
+assert.equal(flightCounts.flownDetections, rows(`SELECT d.id FROM detections d JOIN missions m ON m.id = d.mission_id WHERE m.farm_id = 1 AND m.id IN (SELECT id FROM missions WHERE ${tookOff})`).length)
 
 // A team member scoped to one field counts that field only.
 const northOnly = await detectionTotals(1, [1])
 assert.equal(northOnly.open + northOnly.resolved, rows(`SELECT id FROM detections WHERE field_id = 1`).length)
-assert.equal((await flightTotals(1, [1])).scheduled + (await flightTotals(1, [1])).flown, FLIGHTS / 2)
+assert.equal((await flightTotals(1, [1])).flown, flownCount('field_id = 1'))
 
 // The work queue: worst first, and page after page reaches every open
 // detection exactly once, however old.
@@ -95,7 +99,10 @@ for (let before: number | undefined; ;) {
 assert.deepEqual(ids(resolved), expectedResolved)
 const flown = await flightsFor(1, 1000, null, { status: 'flown' })
 assert.equal(flown.length, flightCounts.flown)
-assert(flown.every(f => f.status !== 'scheduled'))
+assert(flown.every(f => f.status !== 'scheduled' && f.status !== 'cancelled'))
+const notFlown = await flightsFor(1, 1000, null, { status: 'not_flown' })
+assert.equal(notFlown.length + flown.length + flightCounts.scheduled, FLIGHTS, 'every flight is in exactly one list')
+assert(notFlown.length > 0 && notFlown.every(f => f.status === 'cancelled'))
 assert((await flightsFor(1, 1000, null, { status: 'scheduled' })).every(f => f.status === 'scheduled'))
 
 // The newest findings come straight off the (farm_id, id) index: nothing reads
