@@ -3,6 +3,8 @@
  * Tail-Biting Risk & ASF Biosecurity Lock Guard (German SchwHaltHygV).
  */
 
+import { isBelow, roundDown } from '../limits'
+
 export interface SwineWelfareInput {
   pigCount: number
   avgLiveWeightKg: number
@@ -63,12 +65,12 @@ export function evaluateSwineWelfare(input: SwineWelfareInput): SwineWelfareEval
   }
   const pigs = Math.max(1, Math.floor(input.pigCount))
   const rawAreaPerPigM2 = input.usablePenAreaM2 / pigs
-  const areaPerPigM2 = Number(rawAreaPerPigM2.toFixed(2))
+  const areaPerPigM2 = roundDown(rawAreaPerPigM2, 2)
   const minLegalAreaPerPigM2 = legalMinAreaM2(input.avgLiveWeightKg)
   const violations: string[] = []
   const advisories: string[] = []
 
-  if (rawAreaPerPigM2 < minLegalAreaPerPigM2 - 1e-9) {
+  if (isBelow(rawAreaPerPigM2, minLegalAreaPerPigM2)) {
     violations.push(`Pen space (${areaPerPigM2} m^2/pig) below German TierSchNutztV minimum (${minLegalAreaPerPigM2} m^2/pig for ${input.avgLiveWeightKg} kg).`)
   }
   if (input.nh3Ppm > 20) violations.push(`Barn NH3 (${input.nh3Ppm} ppm) exceeds 20 ppm TierSchNutztV cap.`)
@@ -80,7 +82,7 @@ export function evaluateSwineWelfare(input: SwineWelfareInput): SwineWelfareEval
   }
 
   let tailBitingRisk: SwineWelfareEvaluation['tailBitingRisk'] = 'low'
-  if (!input.organicEnrichmentProvided || input.nh3Ppm > 20 || rawAreaPerPigM2 < minLegalAreaPerPigM2 - 1e-9) {
+  if (!input.organicEnrichmentProvided || input.nh3Ppm > 20 || isBelow(rawAreaPerPigM2, minLegalAreaPerPigM2)) {
     tailBitingRisk = 'high'
     advisories.push('Elevated tail-biting stress risk: add fresh straw/alfalfa racks and boost pen ventilation immediately.')
   }
@@ -96,9 +98,9 @@ export function evaluateSwineWelfare(input: SwineWelfareInput): SwineWelfareEval
 
   let haltungsformTier: SwineWelfareEvaluation['haltungsformTier'] = 1
   if (violations.length === 0) {
-    if (rawAreaPerPigM2 >= minLegalAreaPerPigM2 * 2.0 - 1e-9 && input.strawOrRootingAccess) haltungsformTier = 4
-    else if (rawAreaPerPigM2 >= minLegalAreaPerPigM2 * 1.4 - 1e-9 && input.strawOrRootingAccess) haltungsformTier = 3
-    else if (rawAreaPerPigM2 >= minLegalAreaPerPigM2 * 1.1 - 1e-9 && input.organicEnrichmentProvided) haltungsformTier = 2
+    if (!isBelow(rawAreaPerPigM2, minLegalAreaPerPigM2 * 2) && input.strawOrRootingAccess) haltungsformTier = 4
+    else if (!isBelow(rawAreaPerPigM2, minLegalAreaPerPigM2 * 1.4) && input.strawOrRootingAccess) haltungsformTier = 3
+    else if (!isBelow(rawAreaPerPigM2, minLegalAreaPerPigM2 * 1.1) && input.organicEnrichmentProvided) haltungsformTier = 2
   }
 
   return {

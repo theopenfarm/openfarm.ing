@@ -2,16 +2,19 @@
  * Multi-Month Winter Forage Reserve, Dry-Matter (DM) Balance & Feed-Hedge Planner.
  */
 
+import { isBelow, roundDown, roundUp } from '../limits'
+
 export interface ForageBalanceInput {
   livestockUnitsGv: number
-  dmDemandKgPerGvPerDay?: number
+  dmDemandKgPerGvPerDay: number
   daysUntilSpringTurnout: number
   grassSilageTonnesFresh: number
-  grassSilageDmPct?: number
+  grassSilageDmPct: number
   maizeSilageTonnesFresh: number
-  maizeSilageDmPct?: number
+  maizeSilageDmPct: number
   hayTonnesFresh: number
-  storageLossPct?: number
+  storageLossPct: number
+  /** Without a price a shortfall is reported, but not what it costs to fill. */
   marketHayEurPerTonneDm?: number
 }
 
@@ -22,16 +25,13 @@ export interface ForageBalanceEvaluation {
   daysOfCover: number
   balanceTonnesDm: number
   status: 'surplus' | 'tight_buffer' | 'deficit_purchase_now'
-  estimatedPurchaseCostEur: number
+  /** `null` when there is a shortfall and no price for it. */
+  estimatedPurchaseCostEur: number | null
   guidance: string
 }
 
 export function evaluateForageBalance(input: ForageBalanceInput): ForageBalanceEvaluation {
-  const dmPerGv = input.dmDemandKgPerGvPerDay ?? 14.5
-  const grassDmPct = input.grassSilageDmPct ?? 35
-  const maizeDmPct = input.maizeSilageDmPct ?? 33
-  const storageLossPct = input.storageLossPct ?? 10
-  const marketHayEur = input.marketHayEurPerTonneDm ?? 195
+  const { dmDemandKgPerGvPerDay: dmPerGv, grassSilageDmPct: grassDmPct, maizeSilageDmPct: maizeDmPct, storageLossPct, marketHayEurPerTonneDm: marketHayEur } = input
 
   const validInputs = Number.isFinite(input.livestockUnitsGv) && input.livestockUnitsGv > 0
     && Number.isFinite(dmPerGv) && dmPerGv > 0
@@ -42,7 +42,7 @@ export function evaluateForageBalance(input: ForageBalanceInput): ForageBalanceE
     && Number.isFinite(maizeDmPct) && maizeDmPct > 0 && maizeDmPct <= 100
     && Number.isFinite(input.hayTonnesFresh) && input.hayTonnesFresh >= 0
     && Number.isFinite(storageLossPct) && storageLossPct >= 0 && storageLossPct <= 50
-    && Number.isFinite(marketHayEur) && marketHayEur >= 0
+    && (marketHayEur === undefined || (Number.isFinite(marketHayEur) && marketHayEur >= 0))
 
   if (!validInputs) {
     return {
@@ -52,44 +52,44 @@ export function evaluateForageBalance(input: ForageBalanceInput): ForageBalanceE
       daysOfCover: 0,
       balanceTonnesDm: 0,
       status: 'deficit_purchase_now',
-      estimatedPurchaseCostEur: 0,
+      estimatedPurchaseCostEur: null,
       guidance: 'Fail-closed forage balance alert: non-finite or out-of-range livestock, clamp, or dry-matter telemetry.',
     }
   }
 
-  const gv = Math.max(0.5, input.livestockUnitsGv)
-  const dailyHerdDmDemandKg = Number((gv * dmPerGv).toFixed(1))
-  const seasonDays = Math.max(1, input.daysUntilSpringTurnout)
-  const totalSeasonDmDemandTonnes = Number(((dailyHerdDmDemandKg * seasonDays) / 1000).toFixed(1))
+  const seasonDays = input.daysUntilSpringTurnout
+  const dailyDemandKg = input.livestockUnitsGv * input.dmDemandKgPerGvPerDay
+  const seasonDemandT = (dailyDemandKg * seasonDays) / 1000
 
-  const grassDm = input.grassSilageTonnesFresh * (grassDmPct / 100)
-  const maizeDm = input.maizeSilageTonnesFresh * (maizeDmPct / 100)
+  const grassDm = input.grassSilageTonnesFresh * (input.grassSilageDmPct / 100)
+  const maizeDm = input.maizeSilageTonnesFresh * (input.maizeSilageDmPct / 100)
+  // Barn-dry hay is taken as 86 % dry matter.
   const hayDm = input.hayTonnesFresh * 0.86
-  const lossFactor = 1 - storageLossPct / 100
-  const usableDmReserveTonnes = Number(((grassDm + maizeDm + hayDm) * lossFactor).toFixed(1))
+  const reserveT = (grassDm + maizeDm + hayDm) * (1 - input.storageLossPct / 100)
 
-  const daysOfCover = Math.floor((usableDmReserveTonnes * 1000) / Math.max(1, dailyHerdDmDemandKg))
-  const balanceTonnesDm = Number((usableDmReserveTonnes - totalSeasonDmDemandTonnes).toFixed(1))
+  const daysOfCover = roundDown((reserveT * 1000) / dailyDemandKg, 0)
+  const balanceT = reserveT - seasonDemandT
+  const balanceTonnesDm = roundDown(balanceT, 1)
 
   let status: ForageBalanceEvaluation['status'] = 'surplus'
   let guidance = `Forage reserve covers ${daysOfCover} days (+${balanceTonnesDm} t DM buffer past turnout).`
-  let estimatedPurchaseCostEur = 0
+  let estimatedPurchaseCostEur: number | null = 0
 
-  if (balanceTonnesDm < 0) {
+  if (isBelow(reserveT, seasonDemandT)) {
     status = 'deficit_purchase_now'
-    const deficitT = Math.abs(balanceTonnesDm)
-    estimatedPurchaseCostEur = Number((deficitT * marketHayEur).toFixed(2))
-    guidance = `Projected winter forage deficit of ${deficitT} t DM (${daysOfCover}/${seasonDays} d cover): contract hay/silage early before late-winter price spikes.`
+    const priced = marketHayEur !== undefined
+    estimatedPurchaseCostEur = priced ? Number((-balanceT * marketHayEur).toFixed(2)) : null
+    guidance = `Projected winter forage deficit of ${roundUp(-balanceT, 1)} t DM (${daysOfCover}/${seasonDays} d cover): contract hay/silage early before late-winter price spikes.${priced ? '' : ' The purchase is not priced: no hay price was given.'}`
   }
-  else if (daysOfCover < seasonDays + 21) {
+  else if (isBelow(reserveT * 1000, dailyDemandKg * (seasonDays + 21))) {
     status = 'tight_buffer'
     guidance = `Reserve buffer is below 21 safety days (${daysOfCover}/${seasonDays} d): monitor clamp aerobic losses and dry-cow rations.`
   }
 
   return {
-    dailyHerdDmDemandKg,
-    totalSeasonDmDemandTonnes,
-    usableDmReserveTonnes,
+    dailyHerdDmDemandKg: Number(dailyDemandKg.toFixed(1)),
+    totalSeasonDmDemandTonnes: Number(seasonDemandT.toFixed(1)),
+    usableDmReserveTonnes: roundDown(reserveT, 1),
     daysOfCover,
     balanceTonnesDm,
     status,

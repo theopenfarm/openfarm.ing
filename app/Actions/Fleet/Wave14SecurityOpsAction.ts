@@ -1,7 +1,7 @@
-import type { StoredCommitment } from '../../Support/security/commit-reveal-lock'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
 import { gates } from '../../Gates'
+import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { evaluatePumpHydraulics } from '../../Support/fleet/pump-hydraulics'
 import { evaluateForageBalance } from '../../Support/herding/forage-balance'
 import { evaluateSwineWelfare } from '../../Support/herding/swine-welfare'
@@ -16,79 +16,93 @@ import { buildHoldingAuditMerkleAnchor } from '../../Support/security/merkle-aud
 import { evaluateHoldingIpAccess, evaluateLoginAnomaly, resolveRightmostUntrustedIp } from '../../Support/security/network-threat-guard'
 import { formatActorLabel, requireScopedHolding } from '../../Support/session'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
+/** An offline licence is signed for what was asked, never for a stand-in tier or feature list. */
+const entitlementFields = {
+  hardwareId: need.string({ maxLength: 64 }),
+  tier: need.oneOf(['starter', 'pro', 'cooperative']),
+  features: need.array(need.oneOf(['herding', 'perimeter_patrol', 'thermal_rescue', 'fence_monitor', 'weather_telemetry', 'island_mode', 'agronomy_scouting']), { minItems: 1, maxItems: 7 }),
+  validDays: need.integer({ min: 1, max: 365 }),
 }
 
-export const SwineWelfareAction = new Action({
+const entitlementCheckFields = {
+  token: need.string({ maxLength: 8192 }),
+  expectedHardwareId: maybe.string({ maxLength: 64 }),
+  requiredFeature: maybe.string({ maxLength: 64 }),
+}
+
+const commitmentFields = {
+  label: need.string({ maxLength: 120 }),
+  category: need.oneOf(['mission_plan', 'yield_estimate', 'sealed_tender', 'inspection']),
+  payload: need.json('The document to commit to, as text or an object'),
+}
+
+const revealFields = {
+  commitmentId: need.string(),
+  saltHex: need.string(),
+  payload: need.json('The document as committed'),
+}
+
+function isCommittable(payload: unknown): payload is string | Record<string, unknown> {
+  return typeof payload === 'string' || (typeof payload === 'object' && payload !== null)
+}
+
+export const SwineWelfareAction = defineAssessment({
   name: 'SwineWelfareAction',
   description: 'Evaluate EU Dir. 2008/120, German TierSchNutztV swine space/climate, and SchwHaltHygV ASF lock',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('herding-swine-welfare', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateSwineWelfare({
-      pigCount: Number(body.pigCount ?? 240),
-      avgLiveWeightKg: Number(body.avgLiveWeightKg ?? 82),
-      usablePenAreaM2: Number(body.usablePenAreaM2 ?? 220),
-      nh3Ppm: Number(body.nh3Ppm ?? 12),
-      co2Ppm: Number(body.co2Ppm ?? 1900),
-      h2sPpm: Number(body.h2sPpm ?? 0.5),
-      organicEnrichmentProvided: body.organicEnrichmentProvided === true,
-      strawOrRootingAccess: body.strawOrRootingAccess === true,
-      schwarzWeissLockVerified: body.schwarzWeissLockVerified === true,
-      visitorHoursSinceLastPigContact: Number(body.visitorHoursSinceLastPigContact ?? 72),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/herding/swine-welfare',
+  limit: 'herding-swine-welfare',
+  fields: {
+    pigCount: need.integer({ min: 1, max: 1_000_000 }),
+    avgLiveWeightKg: need.number({ min: 1, max: 500 }),
+    usablePenAreaM2: need.number({ min: 0.1, max: 1_000_000 }),
+    nh3Ppm: need.number({ min: 0, max: 1000 }),
+    co2Ppm: need.number({ min: 0, max: 100_000 }),
+    h2sPpm: need.number({ min: 0, max: 1000 }),
+    organicEnrichmentProvided: need.boolean(),
+    strawOrRootingAccess: need.boolean(),
+    schwarzWeissLockVerified: need.boolean(),
+    visitorHoursSinceLastPigContact: need.number({ min: 0, max: 100_000 }),
   },
+  evaluate: evaluateSwineWelfare,
 })
 
-export const ForageBalanceAction = new Action({
+export const ForageBalanceAction = defineAssessment({
   name: 'ForageBalanceAction',
   description: 'Calculate multi-month winter forage dry-matter reserve, days of cover, and feed purchase hedge',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('herding-forage-balance', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateForageBalance({
-      livestockUnitsGv: Number(body.livestockUnitsGv ?? 110),
-      dmDemandKgPerGvPerDay: body.dmDemandKgPerGvPerDay !== undefined ? Number(body.dmDemandKgPerGvPerDay) : 14.5,
-      daysUntilSpringTurnout: Number(body.daysUntilSpringTurnout ?? 140),
-      grassSilageTonnesFresh: Number(body.grassSilageTonnesFresh ?? 380),
-      grassSilageDmPct: body.grassSilageDmPct !== undefined ? Number(body.grassSilageDmPct) : undefined,
-      maizeSilageTonnesFresh: Number(body.maizeSilageTonnesFresh ?? 320),
-      maizeSilageDmPct: body.maizeSilageDmPct !== undefined ? Number(body.maizeSilageDmPct) : undefined,
-      hayTonnesFresh: Number(body.hayTonnesFresh ?? 45),
-      storageLossPct: body.storageLossPct !== undefined ? Number(body.storageLossPct) : 10,
-      marketHayEurPerTonneDm: body.marketHayEurPerTonneDm !== undefined ? Number(body.marketHayEurPerTonneDm) : undefined,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/herding/forage-balance',
+  limit: 'herding-forage-balance',
+  fields: {
+    livestockUnitsGv: need.number({ min: 0.1, max: 100_000 }),
+    dmDemandKgPerGvPerDay: need.number({ min: 1, max: 40 }),
+    daysUntilSpringTurnout: need.integer({ min: 1, max: 366 }),
+    grassSilageTonnesFresh: need.number({ min: 0, max: 1_000_000 }),
+    grassSilageDmPct: need.number({ min: 1, max: 100 }),
+    maizeSilageTonnesFresh: need.number({ min: 0, max: 1_000_000 }),
+    maizeSilageDmPct: need.number({ min: 1, max: 100 }),
+    hayTonnesFresh: need.number({ min: 0, max: 1_000_000 }),
+    storageLossPct: need.number({ min: 0, max: 50 }),
+    marketHayEurPerTonneDm: maybe.number({ min: 0, max: 10_000, description: 'Without it a shortfall is not priced' }),
   },
+  evaluate: evaluateForageBalance,
 })
 
-export const PumpHydraulicsAction = new Action({
+export const PumpHydraulicsAction = defineAssessment({
   name: 'PumpHydraulicsAction',
   description: 'Compute Hazen-Williams head loss, wire-to-water pump efficiency, and mainline pipe-burst detection',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('fleet-pump-hydraulics', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluatePumpHydraulics({
-      flowRateM3PerHour: Number(body.flowRateM3PerHour ?? 58),
-      nominalFlowRateM3PerHour: Number(body.nominalFlowRateM3PerHour ?? 55),
-      dischargePressureBar: Number(body.dischargePressureBar ?? 6.2),
-      nominalPressureBar: Number(body.nominalPressureBar ?? 6.5),
-      staticElevationHeadM: Number(body.staticElevationHeadM ?? 14),
-      pipeLengthM: Number(body.pipeLengthM ?? 420),
-      pipeInternalDiameterMm: Number(body.pipeInternalDiameterMm ?? 110),
-      hazenWilliamsC: body.hazenWilliamsC !== undefined ? Number(body.hazenWilliamsC) : undefined,
-      electricalInputKw: Number(body.electricalInputKw ?? 24),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/fleet/pump-hydraulics',
+  limit: 'fleet-pump-hydraulics',
+  fields: {
+    flowRateM3PerHour: need.number({ min: 0, max: 50_000 }),
+    nominalFlowRateM3PerHour: need.number({ min: 0.1, max: 50_000 }),
+    dischargePressureBar: need.number({ min: 0, max: 100 }),
+    nominalPressureBar: need.number({ min: 0.1, max: 100 }),
+    staticElevationHeadM: need.number({ min: -1000, max: 1000 }),
+    pipeLengthM: need.number({ min: 1, max: 100_000 }),
+    pipeInternalDiameterMm: need.number({ min: 10, max: 3000 }),
+    hazenWilliamsC: maybe.number({ min: 40, max: 180, description: 'Pipe roughness, used only for the friction figures. 140 (new plastic pipe) when left out' }),
+    electricalInputKw: need.number({ min: 0.1, max: 10_000 }),
   },
+  evaluate: evaluatePumpHydraulics,
 })
 
 export const MerkleAuditAnchorAction = new Action({
@@ -106,33 +120,31 @@ export const MerkleAuditAnchorAction = new Action({
   },
 })
 
-export const NetworkThreatCheckAction = new Action({
+export const NetworkThreatCheckAction = defineAssessment({
   name: 'NetworkThreatCheckAction',
   description: 'Evaluate trusted-proxy XFF extraction, CIDR allow/deny rules, and impossible-travel login risk',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('security-network-threat', 60).per('minute')
-    const body = getBody(request)
-    const clientIp = body.xForwardedFor
-      ? resolveRightmostUntrustedIp(String(body.xForwardedFor), Array.isArray(body.trustedProxyCidrs) ? body.trustedProxyCidrs.slice(0, 100).map(String) : undefined)
-      : String(body.clientIp ?? '198.51.100.10')
-
-    const ipPolicy = evaluateHoldingIpAccess({
-      clientIp,
-      allowCidrs: Array.isArray(body.allowCidrs) ? body.allowCidrs.slice(0, 100).map(String) : undefined,
-      denyCidrs: Array.isArray(body.denyCidrs) ? body.denyCidrs.slice(0, 100).map(String) : undefined,
-    })
-    const loginThreat = evaluateLoginAnomaly({
-      distinctAccountsFailedByIp15m: Number(body.distinctAccountsFailedByIp15m ?? 0),
-      distinctIpsFailedForAccount15m: Number(body.distinctIpsFailedForAccount15m ?? 0),
-      prevLat: body.prevLat !== undefined ? Number(body.prevLat) : undefined,
-      prevLon: body.prevLon !== undefined ? Number(body.prevLon) : undefined,
-      currLat: body.currLat !== undefined ? Number(body.currLat) : undefined,
-      currLon: body.currLon !== undefined ? Number(body.currLon) : undefined,
-      minutesBetweenLogins: body.minutesBetweenLogins !== undefined ? Number(body.minutesBetweenLogins) : undefined,
-    })
-    return Response.json({ ok: true, data: { clientIp, ipPolicy, loginThreat } })
+  path: '/api/security/network-threat',
+  limit: 'security-network-threat',
+  fields: {
+    clientIp: maybe.string({ maxLength: 64 }),
+    xForwardedFor: maybe.string({ maxLength: 2000 }),
+    trustedProxyCidrs: maybe.array(need.string({ maxLength: 64 }), { maxItems: 100 }),
+    allowCidrs: maybe.array(need.string({ maxLength: 64 }), { maxItems: 100 }),
+    denyCidrs: maybe.array(need.string({ maxLength: 64 }), { maxItems: 100 }),
+    distinctAccountsFailedByIp15m: need.integer({ min: 0 }),
+    distinctIpsFailedForAccount15m: need.integer({ min: 0 }),
+    // Travel is judged from all five or reported as not assessed.
+    prevLat: maybe.number({ min: -90, max: 90 }),
+    prevLon: maybe.number({ min: -180, max: 180 }),
+    currLat: maybe.number({ min: -90, max: 90 }),
+    currLon: maybe.number({ min: -180, max: 180 }),
+    minutesBetweenLogins: maybe.number({ min: 0 }),
+  },
+  evaluate: (input) => {
+    const clientIp = input.xForwardedFor ? resolveRightmostUntrustedIp(input.xForwardedFor, input.trustedProxyCidrs) : input.clientIp
+    if (!clientIp)
+      throw new AssessmentRefusal('Required: clientIp or xForwardedFor.', ['clientIp'])
+    return { clientIp, ipPolicy: evaluateHoldingIpAccess({ ...input, clientIp }), loginThreat: evaluateLoginAnomaly(input) }
   },
 })
 
@@ -148,13 +160,16 @@ export const EdgeEntitlementAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
-    const body = getBody(request)
-    if (String(body.operation ?? 'sign') === 'verify') {
-      const res = verifyEdgeEntitlement(String(body.token ?? ''), {
-        expectedFarmId: scoped.farmId,
-        expectedHardwareId: body.expectedHardwareId ? String(body.expectedHardwareId) : undefined,
-        requiredFeature: body.requiredFeature ? String(body.requiredFeature) : undefined,
-      })
+    const body = jsonBodyOf(request)
+    const asked = parseAssessmentInput({ operation: maybe.oneOf(['sign', 'verify']) }, body)
+    if (!asked.ok)
+      return assessmentRefusal(asked)
+    if (asked.input.operation === 'verify') {
+      const check = parseAssessmentInput(entitlementCheckFields, body)
+      if (!check.ok)
+        return assessmentRefusal(check)
+      const { token, ...expected } = check.input
+      const res = verifyEdgeEntitlement(token, { ...expected, expectedFarmId: scoped.farmId })
       return Response.json({ ok: true, data: res }, { headers: scoped.headers })
     }
 
@@ -177,34 +192,11 @@ export const EdgeEntitlementAction = new Action({
       })
     }
 
-    const ALLOWED_EDGE_FEATURES = new Set([
-      'herding',
-      'perimeter_patrol',
-      'thermal_rescue',
-      'fence_monitor',
-      'weather_telemetry',
-      'island_mode',
-      'agronomy_scouting',
-    ])
-    const ALLOWED_TIERS = new Set(['starter', 'pro', 'cooperative'])
-    const requestedTier = String(body.tier ?? 'pro')
-    const tier = (ALLOWED_TIERS.has(requestedTier) ? requestedTier : 'pro') as 'starter' | 'pro' | 'cooperative' | 'enterprise'
-    const rawFeatures = Array.isArray(body.features)
-      ? body.features.map(f => String(f).trim()).filter(f => ALLOWED_EDGE_FEATURES.has(f))
-      : ['herding', 'perimeter_patrol']
-    const features = rawFeatures.length > 0 ? [...new Set(rawFeatures)].slice(0, 16) : ['herding', 'perimeter_patrol']
-
-    const rawValidDays = Number(body.validDays ?? 90)
-    const validDays = Number.isFinite(rawValidDays) ? Math.max(1, Math.min(365, Math.floor(rawValidDays))) : 90
-    const hardwareId = String(body.hardwareId ?? '').trim().slice(0, 64)
-    if (!hardwareId) {
-      return openFarmProblemResponse({
-        status: 422,
-        code: 'invalid_hardware_id',
-        title: 'Invalid hardwareId',
-        detail: 'Provide a non-empty enrolled hardwareId for edge entitlement minting.',
-      })
-    }
+    const parsed = parseAssessmentInput(entitlementFields, body)
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    const { hardwareId, tier, validDays } = parsed.input
+    const features = [...new Set(parsed.input.features)]
 
     const enrolledDevices = listEdgeDevices(scoped.farmId).filter(d => d.status === 'active')
     const matchedDevice = enrolledDevices.find(d => d.deviceId === hardwareId)
@@ -262,16 +254,19 @@ export const CommitRevealAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:write', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
-    const body = getBody(request)
+    const body = jsonBodyOf(request)
+    const asked = parseAssessmentInput({ operation: maybe.oneOf(['lock', 'reveal']) }, body)
+    if (!asked.ok)
+      return assessmentRefusal(asked)
     const actor = formatActorLabel(scoped.actor)
-    if (String(body.operation ?? 'lock') === 'reveal') {
-      const res = revealHoldingCommitment({
-        farmId: scoped.farmId,
-        commitmentId: String(body.commitmentId ?? ''),
-        saltHex: String(body.saltHex ?? ''),
-        payload: body.payload ?? {},
-        actor,
-      })
+    if (asked.input.operation === 'reveal') {
+      // Refused before it is compared, so an incomplete reveal does not count as a failed attempt.
+      const reveal = parseAssessmentInput(revealFields, body)
+      if (!reveal.ok)
+        return assessmentRefusal(reveal)
+      if (!isCommittable(reveal.input.payload))
+        return assessmentRefusal({ error: 'payload must be text or an object.', invalidFields: { payload: 'text or an object' } })
+      const res = revealHoldingCommitment({ ...reveal.input, payload: reveal.input.payload, farmId: scoped.farmId, actor })
       if (!res.ok) {
         return openFarmProblemResponse({
           status: res.alreadyRevealed ? 409 : 404,
@@ -283,16 +278,28 @@ export const CommitRevealAction = new Action({
       return Response.json({ ok: true, data: res }, { headers: scoped.headers })
     }
 
-    const locked = lockHoldingCommitment({
-      farmId: scoped.farmId,
-      label: String(body.label ?? 'Pre-flight mission commitment'),
-      category: (body.category ?? 'mission_plan') as StoredCommitment['category'],
-      payload: body.payload ?? {},
-      actor,
-    })
+    const parsed = parseAssessmentInput(commitmentFields, body)
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    if (!isCommittable(parsed.input.payload))
+      return assessmentRefusal({ error: 'payload must be text or an object.', invalidFields: { payload: 'text or an object' } })
+    const locked = lockHoldingCommitment({ ...parsed.input, payload: parsed.input.payload, farmId: scoped.farmId, actor })
     return Response.json({ ok: true, data: locked }, { status: 201, headers: scoped.headers })
   },
 })
+
+/** A control nobody confirmed counts as missing. */
+const insuranceFields = {
+  annualPremiumEur: need.number({ min: 0, max: 100_000_000 }),
+  perimeterFusionActive: maybe.boolean(),
+  canBusReadOnlyDiode: maybe.boolean(),
+  loneWorkerDeadManEnabled: maybe.boolean(),
+  wildfireMonitoringActive: maybe.boolean(),
+  biosecurityLockActive: maybe.boolean(),
+  coldStorageTelemetryActive: maybe.boolean(),
+  floodPumpsRedundant: maybe.boolean(),
+  offlineIslandBackupReady: maybe.boolean(),
+}
 
 export const InsuranceActuarialAction = new Action({
   name: 'InsuranceActuarialAction',
@@ -306,23 +313,25 @@ export const InsuranceActuarialAction = new Action({
     const scoped = await requireScopedHolding(request as unknown as { headers: Headers }, 'security:read', { problemJson: true })
     if (!scoped.ok) return scoped.response
 
-    const body = getBody(request)
+    const parsed = parseAssessmentInput(insuranceFields, jsonBodyOf(request))
+    if (!parsed.ok)
+      return assessmentRefusal(parsed)
+    const { annualPremiumEur, ...claimed } = parsed.input
     const auditChain = verifyHoldingAuditChain(scoped.farmId)
     const activeEdgeDevices = listEdgeDevices(scoped.farmId).filter(d => d.status === 'active')
-    const rawPremium = Number(body.annualPremiumEur ?? 14_500)
     const data = evaluateInsuranceActuarialPosture({
       farmId: scoped.farmId,
-      annualPremiumEur: Number.isFinite(rawPremium) && rawPremium >= 0 ? rawPremium : 0,
-      perimeterFusionActive: Boolean(body.perimeterFusionActive),
+      annualPremiumEur,
+      perimeterFusionActive: claimed.perimeterFusionActive === true,
       hashChainedAuditVerified: auditChain.valid && auditChain.count > 0,
       mtlsDockPinningEnabled: activeEdgeDevices.length > 0,
-      canBusReadOnlyDiode: Boolean(body.canBusReadOnlyDiode),
-      loneWorkerDeadManEnabled: Boolean(body.loneWorkerDeadManEnabled),
-      wildfireMonitoringActive: Boolean(body.wildfireMonitoringActive),
-      biosecurityLockActive: Boolean(body.biosecurityLockActive),
-      coldStorageTelemetryActive: Boolean(body.coldStorageTelemetryActive),
-      floodPumpsRedundant: Boolean(body.floodPumpsRedundant),
-      offlineIslandBackupReady: Boolean(body.offlineIslandBackupReady),
+      canBusReadOnlyDiode: claimed.canBusReadOnlyDiode === true,
+      loneWorkerDeadManEnabled: claimed.loneWorkerDeadManEnabled === true,
+      wildfireMonitoringActive: claimed.wildfireMonitoringActive === true,
+      biosecurityLockActive: claimed.biosecurityLockActive === true,
+      coldStorageTelemetryActive: claimed.coldStorageTelemetryActive === true,
+      floodPumpsRedundant: claimed.floodPumpsRedundant === true,
+      offlineIslandBackupReady: claimed.offlineIslandBackupReady === true,
     })
     return Response.json({ ok: true, data }, { headers: scoped.headers })
   },

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { AiActDecisionRecordAction, ConsentLedgerAction, LoneWorkerAction } from '../../app/Actions/Fleet/Wave13SecurityOpsAction'
+import { CommitRevealAction, EdgeEntitlementAction, InsuranceActuarialAction } from '../../app/Actions/Fleet/Wave14SecurityOpsAction'
 import { createFarmApiKey } from '../../app/Support/integrations/scoped-keys'
 import { callAction } from '../support/call-action'
 
@@ -39,5 +40,27 @@ describe('security records are written only from what was sent', () => {
     expect((await send(AiActDecisionRecordAction, { ...decision, inputFeatures: {} })).status).toBe(422)
     expect((await send(AiActDecisionRecordAction, { ...decision, confidence: 'high', sensorAgeMinutes: 1 })).body.data).toMatchObject({ status: 'fallback_manual', confidence: null })
     expect((await send(AiActDecisionRecordAction, { ...decision, confidence: 0.9, sensorAgeMinutes: 1 })).body.data.status).toBe('auto_logged')
+  })
+
+  it('commits to a named document, and does not burn an attempt on an incomplete reveal', async () => {
+    expect((await send(CommitRevealAction, {})).body.missingFields).toEqual(['label', 'category', 'payload'])
+    expect((await send(CommitRevealAction, { label: 'L', category: 'gossip', payload: 'x' })).status).toBe(422)
+    const locked = (await send(CommitRevealAction, { label: 'Tender', category: 'sealed_tender', payload: { bid: 100 } })).body.data
+    const reveal = { operation: 'reveal', commitmentId: locked.record.id, saltHex: locked.saltHex }
+    for (let i = 0; i < 6; i++)
+      expect((await send(CommitRevealAction, reveal)).body.missingFields).toEqual(['payload'])
+    expect((await send(CommitRevealAction, { ...reveal, payload: { bid: 100 } })).body.data.valid).toBe(true)
+  })
+
+  it('counts a control as in place only when told so, and needs the premium', async () => {
+    expect((await send(InsuranceActuarialAction, {})).body.missingFields).toEqual(['annualPremiumEur'])
+    const report = (await send(InsuranceActuarialAction, { annualPremiumEur: 9000, floodPumpsRedundant: 'false', canBusReadOnlyDiode: true })).body.data
+    expect(report.missingControls).toContain('Floodplain polder pump redundancy')
+    expect(report.missingControls).not.toContain('ISOBUS/CAN read-only hardware diode')
+  })
+
+  it('checks a licence only when it is given one', async () => {
+    expect((await send(EdgeEntitlementAction, { operation: 'verify' })).body.missingFields).toEqual(['token'])
+    expect((await send(EdgeEntitlementAction, { operation: 'verfy', token: 'a.b.c' })).status).toBe(422)
   })
 })

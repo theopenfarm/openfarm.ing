@@ -213,10 +213,15 @@ describe('Wave 14 Merkle Proofs, Network Threat Guard, Swine, Cold-Chain, Hydrau
 
     const forage = evaluateForageBalance({
       livestockUnitsGv: 150,
+      dmDemandKgPerGvPerDay: 14.5,
       daysUntilSpringTurnout: 160,
       grassSilageTonnesFresh: 300,
+      grassSilageDmPct: 35,
       maizeSilageTonnesFresh: 250,
+      maizeSilageDmPct: 33,
       hayTonnesFresh: 20,
+      storageLossPct: 10,
+      marketHayEurPerTonneDm: 195,
     })
     expect(forage.status).toBe('deficit_purchase_now')
     expect(forage.estimatedPurchaseCostEur).toBeGreaterThan(0)

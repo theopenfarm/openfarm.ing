@@ -3,6 +3,8 @@
  * & Mainline Pipe-Burst / Dry-Run Cavitation Shutoff Guard.
  */
 
+import { isBelow, roundDown } from '../limits'
+
 export interface PumpHydraulicsInput {
   flowRateM3PerHour: number
   nominalFlowRateM3PerHour: number
@@ -11,6 +13,7 @@ export interface PumpHydraulicsInput {
   staticElevationHeadM: number
   pipeLengthM: number
   pipeInternalDiameterMm: number
+  /** Pipe roughness for the friction figures only; no verdict rests on it. 140, new plastic pipe, when unknown. */
   hazenWilliamsC?: number
   electricalInputKw: number
 }
@@ -67,13 +70,15 @@ export function evaluatePumpHydraulics(input: PumpHydraulicsInput): PumpHydrauli
   // Hazen-Williams head loss (SI): hf = 10.67 * L * Q^1.852 / (C^1.852 * D^4.8704)
   const frictionHeadLossM = Number((10.67 * lenM * Math.pow(qM3s, 1.852) / (Math.pow(c, 1.852) * Math.pow(dM, 4.8704))).toFixed(2))
   // 1 bar ~= 10.197 m water column; pump outlet pressure gauge already measures total head overcoming static + friction loss.
-  const pressureHeadM = Math.max(0, input.dischargePressureBar) * 10.197
+  const pressureHeadM = input.dischargePressureBar * 10.197
   const expectedSystemHeadM = Number((Math.max(0, input.staticElevationHeadM) + frictionHeadLossM).toFixed(2))
-  const totalDynamicHeadM = Number((pressureHeadM > 0 ? pressureHeadM : expectedSystemHeadM).toFixed(2))
+  const totalDynamicHeadM = Number(pressureHeadM.toFixed(2))
 
   // Hydraulic power P_h (kW) = (rho * g * Q * H) / 1000 ~= 9.81 * Q(m3/s) * H(m)
-  const hydraulicPowerKw = Number((9.81 * qM3s * totalDynamicHeadM).toFixed(2))
-  const wireToWaterEfficiencyPct = Number(((hydraulicPowerKw / Math.max(0.1, input.electricalInputKw)) * 100).toFixed(1))
+  const hydraulicKw = 9.81 * (input.flowRateM3PerHour / 3600) * pressureHeadM
+  const hydraulicPowerKw = Number(hydraulicKw.toFixed(2))
+  const efficiencyPct = (hydraulicKw / input.electricalInputKw) * 100
+  const wireToWaterEfficiencyPct = roundDown(efficiencyPct, 1)
 
   const flowRatio = input.flowRateM3PerHour / input.nominalFlowRateM3PerHour
   const pressureRatio = input.dischargePressureBar / input.nominalPressureBar
@@ -91,7 +96,7 @@ export function evaluatePumpHydraulics(input: PumpHydraulicsInput): PumpHydrauli
     emergencyShutoffRecommended = true
     advisories.push(`Dry-run cavitation or closed-valve blockage detected (flow ${Math.round(flowRatio * 100)}% nominal): trip pump protection relay.`)
   }
-  else if (wireToWaterEfficiencyPct < 52) {
+  else if (isBelow(efficiencyPct, 52)) {
     faultDetected = 'low_pump_efficiency'
     advisories.push(`Low wire-to-water pump efficiency (${wireToWaterEfficiencyPct}%): inspect impeller wear, strainer fouling, or VFD setpoint.`)
   }

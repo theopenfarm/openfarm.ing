@@ -82,6 +82,12 @@ function parseIp(raw: string): { version: 4 | 6, value: bigint, normalized: stri
   return null
 }
 
+/** Whether a rule names a network at all. A block rule that cannot be read must not pass for one that does not match. */
+export function isReadableCidr(rawCidr: string): boolean {
+  const net = parseIp(rawCidr.split('/')[0]!)
+  return net !== null && ipMatchesCidr(net.normalized, rawCidr)
+}
+
 export function ipMatchesCidr(rawIp: string, rawCidr: string): boolean {
   const ip = parseIp(rawIp)
   if (!ip) return false
@@ -130,6 +136,8 @@ export function evaluateHoldingIpAccess(input: {
   const parsed = parseIp(input.clientIp)
   if (!parsed) return { allowed: false, clientIp: input.clientIp, matchedRule: null, reason: 'invalid_ip' }
   for (const deny of input.denyCidrs ?? []) {
+    if (!isReadableCidr(deny))
+      return { allowed: false, clientIp: parsed.normalized, matchedRule: deny, reason: 'unreadable_deny_rule' }
     if (ipMatchesCidr(parsed.normalized, deny)) {
       return { allowed: false, clientIp: parsed.normalized, matchedRule: deny, reason: 'denied_by_rule' }
     }
@@ -159,11 +167,17 @@ export function evaluateLoginAnomaly(input: {
   passwordSprayDetected: boolean
   credentialStuffingDetected: boolean
   impossibleTravelDetected: boolean
+  /** False when a position or the time between logins is missing: travel was not judged. */
+  travelAssessed: boolean
   travelSpeedKmh: number | null
   reasons: string[]
 } {
   const reasons: string[] = []
   let riskScore = 0
+  if (!(input.distinctAccountsFailedByIp15m >= 0) || !(input.distinctIpsFailedForAccount15m >= 0)) {
+    riskScore += 40
+    reasons.push('Failed-login counts are missing or unreadable, so an attack in progress cannot be ruled out.')
+  }
   const passwordSprayDetected = input.distinctAccountsFailedByIp15m >= 5
   const credentialStuffingDetected = input.distinctIpsFailedForAccount15m >= 5
 
@@ -178,17 +192,20 @@ export function evaluateLoginAnomaly(input: {
 
   let impossibleTravelDetected = false
   let travelSpeedKmh: number | null = null
-  if (
-    input.prevLat !== undefined && input.prevLon !== undefined
-    && input.currLat !== undefined && input.currLon !== undefined
-    && input.minutesBetweenLogins !== undefined && input.minutesBetweenLogins > 0
-  ) {
-    const distKm = greatCircleKm(input.prevLat, input.prevLon, input.currLat, input.currLon)
-    travelSpeedKmh = Number((distKm / (input.minutesBetweenLogins / 60)).toFixed(1))
-    if (distKm >= 100 && travelSpeedKmh > 950) {
+  const { prevLat, prevLon, currLat, currLon, minutesBetweenLogins } = input
+  const travel = [prevLat, prevLon, currLat, currLon, minutesBetweenLogins]
+  const travelAssessed = travel.every(value => Number.isFinite(value)) && minutesBetweenLogins! >= 0
+  if (travelAssessed) {
+    const distKm = greatCircleKm(prevLat!, prevLon!, currLat!, currLon!)
+    // Two places in the same minute have no finite speed; it is the distance that is impossible.
+    const speedKmh = minutesBetweenLogins! > 0 ? distKm / (minutesBetweenLogins! / 60) : null
+    travelSpeedKmh = speedKmh === null ? null : Number(speedKmh.toFixed(1))
+    if (distKm >= 100 && (speedKmh === null || speedKmh > 950)) {
       impossibleTravelDetected = true
       riskScore += 60
-      reasons.push(`Impossible travel velocity (${travelSpeedKmh} km/h over ${Math.round(distKm)} km).`)
+      reasons.push(speedKmh === null
+        ? `Impossible travel: two logins ${Math.round(distKm)} km apart at the same time.`
+        : `Impossible travel velocity (${travelSpeedKmh} km/h over ${Math.round(distKm)} km).`)
     }
   }
 
@@ -200,6 +217,7 @@ export function evaluateLoginAnomaly(input: {
     passwordSprayDetected,
     credentialStuffingDetected,
     impossibleTravelDetected,
+    travelAssessed,
     travelSpeedKmh,
     reasons,
   }

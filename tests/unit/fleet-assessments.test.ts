@@ -3,19 +3,24 @@ import { BatteryLifecycleAction } from '../../app/Actions/Fleet/Wave8FleetAction
 import { FarmGovernanceAction, MachineryEfficiencyAction, SwarmRouteAction } from '../../app/Actions/Fleet/Wave10FleetSecurityAction'
 import { AquaculturePondAction, LivestockTransportAction, NoiseBudgetAction } from '../../app/Actions/Fleet/Wave12LivestockSecurityAction'
 import { EgressDlpCheckAction, MachineryRingAction, MicrogridAgriPvAction, PoultryWelfareAction } from '../../app/Actions/Fleet/Wave13SecurityOpsAction'
+import { ForageBalanceAction, NetworkThreatCheckAction, PumpHydraulicsAction, SwineWelfareAction } from '../../app/Actions/Fleet/Wave14SecurityOpsAction'
 import { GrazingPlanAction } from '../../app/Actions/Herding/Wave9LivestockAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { buildAdrUn3481Manifest, evaluateBatteryPackSoH } from '../../app/Support/fleet/battery-lifecycle'
 import { evaluateMachineryEfficiency } from '../../app/Support/fleet/machinery-efficiency'
 import { planSwarmFieldRoute } from '../../app/Support/fleet/swarm-router'
 import { computeMachineryRingSettlement } from '../../app/Support/fleet/machinery-ring'
+import { evaluatePumpHydraulics } from '../../app/Support/fleet/pump-hydraulics'
 import { evaluateMicrogridAgriPv } from '../../app/Support/fleet/microgrid-agripv'
 import { evaluateDroneNoiseBudget } from '../../app/Support/fleet/noise-budget'
 import { evaluateAquaculturePond } from '../../app/Support/herding/aquaculture-pond'
+import { evaluateForageBalance } from '../../app/Support/herding/forage-balance'
 import { planRotationalGrazing } from '../../app/Support/herding/grazing-planner'
 import { evaluateLivestockTransport } from '../../app/Support/herding/livestock-transport'
 import { evaluatePoultryWelfare } from '../../app/Support/herding/poultry-welfare'
+import { evaluateSwineWelfare } from '../../app/Support/herding/swine-welfare'
 import { evaluateFarmGovernance } from '../../app/Support/security/farm-governance'
+import { evaluateHoldingIpAccess, evaluateLoginAnomaly } from '../../app/Support/security/network-threat-guard'
 import { callAction } from '../support/call-action'
 
 type Calculator = Parameters<typeof callAction>[0]
@@ -41,6 +46,19 @@ const settlement = {
   providerHoldingName: 'Hof Lindner', recipientHoldingName: 'Gut Bergfeld', machineLabel: 'Combine', unit: 'hectare', quantity: 28, ktblBaseRateEur: 145, operatorHours: 7.5,
   operatorRateEurPerHour: 34, dieselUsedLiters: 410, dieselEurPerLiter: 1.52, vatRegime: 'standard_19_pct', workDateIso: '2026-08-04',
 } as const
+const pigs = {
+  pigCount: 200, avgLiveWeightKg: 95, usablePenAreaM2: 160, nh3Ppm: 10, co2Ppm: 1800, h2sPpm: 0.5, organicEnrichmentProvided: true, strawOrRootingAccess: true,
+  schwarzWeissLockVerified: true, visitorHoursSinceLastPigContact: 72,
+}
+const forage = {
+  livestockUnitsGv: 100, dmDemandKgPerGvPerDay: 14.5, daysUntilSpringTurnout: 100, grassSilageTonnesFresh: 500, grassSilageDmPct: 35, maizeSilageTonnesFresh: 0,
+  maizeSilageDmPct: 33, hayTonnesFresh: 0, storageLossPct: 10,
+}
+const pump = {
+  flowRateM3PerHour: 55, nominalFlowRateM3PerHour: 55, dischargePressureBar: 6.5, nominalPressureBar: 6.5, staticElevationHeadM: 12, pipeLengthM: 400,
+  pipeInternalDiameterMm: 110, electricalInputKw: 15,
+}
+const noFailures = { distinctAccountsFailedByIp15m: 0, distinctIpsFailedForAccount15m: 0 }
 
 /** Every fleet, herding and security calculator, with a request it can answer. */
 const calculators: Array<[path: string, action: Calculator, complete: Record<string, unknown>]> = [
@@ -56,6 +74,10 @@ const calculators: Array<[path: string, action: Calculator, complete: Record<str
   ['/api/fleet/microgrid-agripv', MicrogridAgriPvAction, microgrid],
   ['/api/fleet/machinery-ring', MachineryRingAction, settlement],
   ['/api/security/egress-dlp', EgressDlpCheckAction, { destination: 'partner', maxAllowedLevel: 'public', payload: { crop: 'wheat' } }],
+  ['/api/herding/swine-welfare', SwineWelfareAction, pigs],
+  ['/api/herding/forage-balance', ForageBalanceAction, forage],
+  ['/api/fleet/pump-hydraulics', PumpHydraulicsAction, pump],
+  ['/api/security/network-threat', NetworkThreatCheckAction, { clientIp: '203.0.113.55', ...noFailures }],
 ]
 
 describe('every fleet, herding and security calculator', () => {
@@ -174,6 +196,34 @@ describe('what an engine does without a figure', () => {
   it('does not clear a payload it was not given', async () => {
     expect((await callAction(EgressDlpCheckAction, { destination: 'partner', maxAllowedLevel: 'public' })).body.missingFields).toEqual(['payload'])
     expect((await callAction(EgressDlpCheckAction, { destination: 'partner', maxAllowedLevel: 'top_secret', payload: {} })).status).toBe(422)
+  })
+
+  it('counts a pen that is one centimetre short as short', () => {
+    expect(evaluateSwineWelfare({ ...pigs, usablePenAreaM2: 150 }).compliant).toBe(true)
+    expect(evaluateSwineWelfare({ ...pigs, usablePenAreaM2: 149.9 })).toMatchObject({ compliant: false, areaPerPigM2: 0.74 })
+  })
+
+  it('reports a feed shortfall of any size, and prices it only with a price', () => {
+    // 145 t are needed; 460.3 t fresh at 35 % less 10 % leave 144.99 t.
+    const short = { ...forage, grassSilageTonnesFresh: 460.3 }
+    expect(evaluateForageBalance(short)).toMatchObject({ status: 'deficit_purchase_now', estimatedPurchaseCostEur: null, balanceTonnesDm: -0.1 })
+    expect(evaluateForageBalance({ ...forage, grassSilageTonnesFresh: 400, marketHayEurPerTonneDm: 200 }).estimatedPurchaseCostEur).toBe(3800)
+    expect(evaluateForageBalance({ ...forage, grassSilageDmPct: undefined } as never).status).toBe('deficit_purchase_now')
+  })
+
+  it('does not take a pump at zero pressure for one that runs well', () => {
+    expect(evaluatePumpHydraulics(pump).faultDetected).toBe('none')
+    expect(evaluatePumpHydraulics({ ...pump, dischargePressureBar: 0 })).toMatchObject({ faultDetected: 'low_pump_efficiency', wireToWaterEfficiencyPct: 0 })
+  })
+
+  it('blocks on a deny rule it cannot read, and says when travel was not judged', async () => {
+    expect(evaluateHoldingIpAccess({ clientIp: '203.0.113.55', denyCidrs: ['203.0.113.0/2x'] })).toMatchObject({ allowed: false, reason: 'unreadable_deny_rule' })
+    expect(evaluateHoldingIpAccess({ clientIp: '203.0.113.55', denyCidrs: ['198.51.100.0/24', '2001:db8::/32'] }).allowed).toBe(true)
+    expect(evaluateLoginAnomaly(noFailures)).toMatchObject({ action: 'allow', travelAssessed: false })
+    expect(evaluateLoginAnomaly({ distinctAccountsFailedByIp15m: Number.NaN, distinctIpsFailedForAccount15m: 0 }).action).toBe('step_up_mfa')
+    const berlinToSydney = { ...noFailures, prevLat: 52.52, prevLon: 13.4, currLat: -33.87, currLon: 151.2 }
+    expect(evaluateLoginAnomaly({ ...berlinToSydney, minutesBetweenLogins: 0 })).toMatchObject({ impossibleTravelDetected: true, travelSpeedKmh: null, action: 'step_up_mfa' })
+    expect((await callAction(NetworkThreatCheckAction, noFailures)).body.missingFields).toEqual(['clientIp'])
   })
 })
 
