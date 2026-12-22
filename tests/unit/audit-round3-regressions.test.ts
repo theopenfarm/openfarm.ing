@@ -424,9 +424,12 @@ describe('Round 3 Audit Regressions: Security, Crypto, Domain, Backend & Fronten
       fieldHectares: 20,
       targetPlantsPerM2: 320,
       thousandGrainWeightG: 46,
+      germinationPercent: 95,
+      purityPercent: 99,
+      fieldEmergenceLossPercent: 10,
       bagSizeKg: 25,
       zoneMultipliers: [{} as any],
-    })).not.toThrow()
+    })).toThrow(RangeError)
 
     const noSwir = evaluateSpectralZone({ zoneId: 'Z1', fieldName: 'North', areaHectares: 10, green: 0.08, red: 0.05, redEdge: 0.2, nir: 0.48 })
     expect(noSwir.ndwi).toBeNull()

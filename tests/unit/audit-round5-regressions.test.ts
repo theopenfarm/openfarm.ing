@@ -437,7 +437,7 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
         noTillAdopted: true,
         coverCropAdopted: true,
         strawRetained: true,
-        polygonCoordinates: [[12.1, 48.6], [12.11, 48.6], [12.11, 48.61], [12.1, 48.61]],
+        polygonCoordinates: [[12.098, 48.5982], [12.102, 48.5982], [12.102, 48.6018], [12.098, 48.6018]],
       }],
     })
     expect(eudrUnclosed.deforestationFreeVerified).toBe(false)
@@ -453,7 +453,7 @@ describe('Round 5 Audit Regressions (Sections 2-5)', () => {
         noTillAdopted: true,
         coverCropAdopted: true,
         strawRetained: true,
-        polygonCoordinates: [[12.1, 48.6], [12.11, 48.6], [12.11, 48.61], [12.1, 48.61], [12.1, 48.6]],
+        polygonCoordinates: [[12.098, 48.5982], [12.102, 48.5982], [12.102, 48.6018], [12.098, 48.6018], [12.098, 48.5982]],
       }],
     })
     expect(eudrClosed.deforestationFreeVerified).toBe(true)

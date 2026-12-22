@@ -126,7 +126,14 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
       targetPlantsPerM2: 320,
       thousandGrainWeightG: 48,
       germinationPercent: 95,
+      purityPercent: 100,
       fieldEmergenceLossPercent: 10,
+      bagSizeKg: 50,
+      zoneMultipliers: [
+        { zoneName: 'Loam', sharePct: 50, rateMultiplier: 0.95 },
+        { zoneName: 'Standard', sharePct: 30, rateMultiplier: 1 },
+        { zoneName: 'Gravel crest', sharePct: 20, rateMultiplier: 1.15 },
+      ],
     })
     expect(seeding.baseSeedRateKgHa).toBeGreaterThan(150)
     expect(seeding.zones).toHaveLength(3)
@@ -151,9 +158,9 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     const order = evaluateTankMixPlan({
       waterVolumeLHa: 200, waterPh: 6.5, waterHardnessDh: 6, requiredDriftReductionPct: 50,
       components: [
-        { productName: 'Solo SL', formulation: 'SL', ratePerHa: 1, unit: 'L' },
-        { productName: 'Emul EC', formulation: 'EC_EW', ratePerHa: 1, unit: 'L' },
-        { productName: 'Gran WG', formulation: 'WP_WG_DF', ratePerHa: 0.2, unit: 'kg' },
+        { productName: 'Solo SL', formulation: 'SL', chemicalFamily: 'other', ratePerHa: 1, unit: 'L' },
+        { productName: 'Emul EC', formulation: 'EC_EW', chemicalFamily: 'other', ratePerHa: 1, unit: 'L' },
+        { productName: 'Gran WG', formulation: 'WP_WG_DF', chemicalFamily: 'other', ratePerHa: 0.2, unit: 'kg' },
       ],
     }).walesMixingOrder.join('\n')
     expect(order.indexOf('Gran WG')).toBeLessThan(order.indexOf('Emul EC'))
@@ -243,10 +250,10 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     expect(polyRes.headers.get('content-type')).toContain('application/problem+json')
 
     expect((await EvidenceSanitizeAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { base64: jpegWithExif.toString('base64') } }))).status).toBe(200)
-    expect((await SeedingPlanAction.handle(makeMockRequest({ jsonBody: { fieldHectares: 25 } }))).status).toBe(200)
-    expect((await TankMixAction.handle(makeMockRequest({ jsonBody: { waterHardnessDh: 16 } }))).status).toBe(200)
-    expect((await EudrCarbonAction.handle(makeMockRequest({ jsonBody: { farmName: 'Hof' } }))).status).toBe(200)
-    expect((await OrchardFrostAction.handle(makeMockRequest({ jsonBody: { crop: 'apple', forecastMinTempC: -2 } }))).status).toBe(200)
+    expect((await SeedingPlanAction.handle(makeMockRequest({ jsonBody: { fieldHectares: 25 } }))).status).toBe(422)
+    expect((await TankMixAction.handle(makeMockRequest({ jsonBody: { waterHardnessDh: 16 } }))).status).toBe(422)
+    expect((await EudrCarbonAction.handle(makeMockRequest({ jsonBody: { farmName: 'Hof' } }))).status).toBe(422)
+    expect((await OrchardFrostAction.handle(makeMockRequest({ jsonBody: { crop: 'apple', forecastMinTempC: -2 } }))).status).toBe(422)
     expect((await GrazingPlanAction.handle(makeMockRequest({ jsonBody: { paddockHectares: 8 } }))).status).toBe(422)
     expect((await BiosecurityEvaluateAction.handle(makeMockRequest({ jsonBody: { disease: 'avian_influenza', distanceToOutbreakKm: 4 } }))).status).toBe(422)
     expect((await BiosecurityEvaluateAction.handle(makeMockRequest({ jsonBody: { livestockKind: 'poultry', disease: 'avian_influenza', distanceToOutbreakKm: 4 } }))).status).toBe(200)
@@ -276,6 +283,11 @@ describe('Wave 9: Seeding, Tank-Mix, Water Quotas, Agri-PV Energy, EUDR, Orchard
     registerWaterPermit({ farmId: 909, permitId: 'W-909', seasonYear, annualLimitM3: 5000, sourceName: 'B' })
     expect((await WaterPermitRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { permitId: 'W-909', seasonYear, eventId: '1', addVolumeM3: 1200 } }))).status).toBe(201)
     expect((await WaterPermitListAction.handle(makeMockRequest({ headers: authHeaders }))).status).toBe(200)
+    // A reading without its volume, or a permit without its limit, names what is missing.
+    const unread = await WaterPermitRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { permitId: 'W-909', seasonYear, eventId: '3' } }))
+    expect([unread.status, (await unread.json()).missingFields]).toEqual([422, ['addVolumeM3']])
+    const unlimited = await WaterPermitRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { intent: 'register', permitId: 'W-910', seasonYear } }))
+    expect([unlimited.status, (await unlimited.json()).missingFields]).toEqual([422, ['sourceName', 'annualLimitM3']])
     // Exceeding quota must return RFC 9457 Problem Details (422).
     const overQuota = await WaterPermitRecordAction.handle(makeMockRequest({ headers: authHeaders, jsonBody: { permitId: 'W-909', seasonYear, eventId: '2', addVolumeM3: 9000 } }))
     expect(overQuota.status).toBe(422)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import * as wave6 from '../../app/Actions/Agronomy/Wave6AgronomyAction'
 import * as wave7 from '../../app/Actions/Agronomy/Wave7AgronomyAction'
 import * as wave8 from '../../app/Actions/Agronomy/Wave8AgronomyAction'
+import * as wave9 from '../../app/Actions/Agronomy/Wave9AgronomyAction'
 import * as wave10 from '../../app/Actions/Agronomy/Wave10AgronomyAction'
 import { assessmentRequestSchema } from '../../app/Support/assessment-schemas'
 import { callAction } from '../support/call-action'
@@ -38,6 +39,19 @@ const CALCULATORS: [path: string, action: Calculator, body: Record<string, unkno
     expectedYieldTonnesHa: 42, marketPriceEurPerTonne: 55, polygons: [{ areaHectares: 2.5, severityPct: 70 }],
   }],
   ['/api/herding/thermal-welfare', wave8.ThermalWelfareAction, { species: 'sheep', ambientTempC: 4, relativeHumidityPct: 80, windSpeedMs: 9, solarLoad: 'shaded' }],
+  ['/api/agronomy/seeding-plan', wave9.SeedingPlanAction, {
+    crop: 'Winter wheat', fieldHectares: 28, targetPlantsPerM2: 320, thousandGrainWeightG: 46, germinationPercent: 94, purityPercent: 99, fieldEmergenceLossPercent: 10,
+  }],
+  ['/api/agronomy/tank-mix', wave9.TankMixAction, {
+    waterVolumeLHa: 200, waterPh: 7, waterHardnessDh: 10, requiredDriftReductionPct: 90,
+    components: [{ productName: 'Glyphosate 360', formulation: 'SL', chemicalFamily: 'glyphosate', ratePerHa: 3, unit: 'L' }],
+  }],
+  ['/api/agronomy/eudr-carbon', wave9.EudrCarbonAction, {
+    farmName: 'Hof', parcels: [{ parcelId: 'P-1', commodity: 'cattle_beef', areaHectares: 35, centroidLat: 48.6, centroidLon: 12.2, landUsePriorTo2020Dec31: 'permanent_grassland' }],
+  }],
+  ['/api/agronomy/orchard-frost', wave9.OrchardFrostAction, {
+    crop: 'apple', hectares: 8, accumulatedChillHoursBelow7C: 840, bloomStage: 'full_bloom', forecastMinTempC: -2.2, inversionTempAt15mC: 1.4, frostDurationHours: 5,
+  }],
   ['/api/agronomy/slurry-gate', wave10.SlurrySpreadingAction, {
     dateIso: '2026-04-12T08:00:00Z', landCover: 'permanent_grassland', applicationMethod: 'trailing_shoe', nRateKgHa: 60, soilFrozen: false,
     snowCovered: false, waterlogged: false, slopePercent: 2, distanceToWaterwayM: 25, nitratePollutedArea: false,

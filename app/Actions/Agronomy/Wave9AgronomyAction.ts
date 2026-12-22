@@ -1,120 +1,113 @@
-import type { PerennialCrop } from '../../Support/agronomy/orchard-frost'
 import { Action } from '@stacksjs/actions'
 import { rateLimit } from '@stacksjs/router'
-import { buildEudrAndCarbonDds } from '../../Support/agronomy/eudr-carbon'
-import { evaluateOrchardFrostPlan } from '../../Support/agronomy/orchard-frost'
+import { buildEudrAndCarbonDds, EUDR_COMMODITIES, EUDR_LAND_USES } from '../../Support/agronomy/eudr-carbon'
+import { BLOOM_STAGES, evaluateOrchardFrostPlan, PERENNIAL_CROPS } from '../../Support/agronomy/orchard-frost'
 import { computeVariableSeedingPlan } from '../../Support/agronomy/seeding-rate'
-import { evaluateTankMixPlan } from '../../Support/agronomy/tank-mix'
+import { CHEMICAL_FAMILIES, DRIFT_REDUCTION_CLASSES, evaluateTankMixPlan, FORMULATIONS, RATE_UNITS } from '../../Support/agronomy/tank-mix'
 import { listWaterPermits, recordWaterAbstraction, registerWaterPermit } from '../../Support/agronomy/water-permit'
+import { AssessmentRefusal, assessmentRefusal, defineAssessment, jsonBodyOf, maybe, need, parseAssessmentInput } from '../../Support/assessment'
 import { isSameOriginRequest, sameOriginRejection } from '../../Support/sameOrigin'
 import { openFarmProblemResponse } from '../../Support/security/evidence-sanitizer'
 import { requireScopedHolding } from '../../Support/session'
 
-function getBody(request: RequestInstance): Record<string, any> {
-  return (request as unknown as { jsonBody?: Record<string, any> }).jsonBody ?? {}
-}
-
-export const SeedingPlanAction = new Action({
+export const SeedingPlanAction = defineAssessment({
   name: 'SeedingPlanAction',
   description: 'Calculate TKG variable-rate seeding kg/ha, bags, and multi-zone seed plan',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-seeding', 60).per('minute')
-    const body = getBody(request)
-    const data = computeVariableSeedingPlan({
-      crop: String(body.crop ?? 'Winter Wheat'),
-      fieldHectares: Number(body.fieldHectares ?? 28),
-      targetPlantsPerM2: Number(body.targetPlantsPerM2 ?? 320),
-      thousandGrainWeightG: Number(body.thousandGrainWeightG ?? 46),
-      germinationPercent: body.germinationPercent !== undefined ? Number(body.germinationPercent) : 94,
-      purityPercent: body.purityPercent !== undefined ? Number(body.purityPercent) : undefined,
-      fieldEmergenceLossPercent: body.fieldEmergenceLossPercent !== undefined ? Number(body.fieldEmergenceLossPercent) : 10,
-      seedPriceEurPerKg: body.seedPriceEurPerKg !== undefined ? Number(body.seedPriceEurPerKg) : 0.92,
-      bagSizeKg: body.bagSizeKg !== undefined ? Number(body.bagSizeKg) : undefined,
-      zoneMultipliers: Array.isArray(body.zoneMultipliers) ? body.zoneMultipliers.slice(0, 100) : undefined,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/seeding-plan',
+  limit: 'agronomy-seeding',
+  fields: {
+    crop: need.string({ maxLength: 80 }),
+    fieldHectares: need.number({ min: 0.01, max: 100_000 }),
+    targetPlantsPerM2: need.number({ min: 1, max: 5000 }),
+    thousandGrainWeightG: need.number({ min: 0.05, max: 2000 }),
+    // A better lot or emergence than the real one would sow too thin.
+    germinationPercent: need.number({ min: 1, max: 100 }),
+    purityPercent: need.number({ min: 1, max: 100 }),
+    fieldEmergenceLossPercent: need.number({ min: 0, max: 99 }),
+    seedPriceEurPerKg: maybe.number({ min: 0 }),
+    bagSizeKg: maybe.number({ min: 0.1 }),
+    zoneMultipliers: maybe.array(need.object({
+      zoneName: maybe.string({ maxLength: 80 }),
+      sharePct: need.number({ min: 0, max: 100 }),
+      rateMultiplier: need.number({ min: 0.1, max: 3 }),
+    }), { minItems: 1, maxItems: 100 }),
+  },
+  evaluate: (input) => {
+    try {
+      return computeVariableSeedingPlan(input)
+    }
+    catch (error) {
+      throw error instanceof RangeError ? new AssessmentRefusal(error.message) : error
+    }
   },
 })
 
-export const TankMixAction = new Action({
+export const TankMixAction = defineAssessment({
   name: 'TankMixAction',
   description: 'Verify chemical tank-mix compatibility, WALES order, water conditioning, and JKI anti-drift nozzles',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-tank-mix', 60).per('minute')
-    const body = getBody(request)
-    if (Array.isArray(body.components) && body.components.length === 0) {
-      return openFarmProblemResponse({ status: 422, code: 'empty_components', title: 'Empty tank-mix components', detail: 'Provide at least one tank-mix component.' })
-    }
-    const components = Array.isArray(body.components)
-      ? body.components.slice(0, 64)
-      : [{ productName: 'Glyphosate 360', formulation: 'SL', chemicalFamily: 'glyphosate', ratePerHa: 3.0, unit: 'L' }]
-    const data = evaluateTankMixPlan({
-      waterVolumeLHa: Number(body.waterVolumeLHa ?? 200),
-      waterPh: Number(body.waterPh ?? 7.4),
-      waterHardnessDh: Number(body.waterHardnessDh ?? 16),
-      requiredDriftReductionPct: (Number(body.requiredDriftReductionPct ?? 90) as 0 | 50 | 75 | 90),
-      components,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/tank-mix',
+  limit: 'agronomy-tank-mix',
+  fields: {
+    waterVolumeLHa: need.number({ min: 1, max: 5000 }),
+    waterPh: need.number({ min: 0, max: 14 }),
+    waterHardnessDh: need.number({ min: 0, max: 200 }),
+    requiredDriftReductionPct: need.oneOf(DRIFT_REDUCTION_CLASSES),
+    components: need.array(need.object({
+      productName: need.string({ maxLength: 120 }),
+      formulation: need.oneOf(FORMULATIONS),
+      chemicalFamily: need.oneOf(CHEMICAL_FAMILIES),
+      ratePerHa: need.number({ min: 0 }),
+      unit: need.oneOf(RATE_UNITS),
+    }), { minItems: 1, maxItems: 64 }),
   },
+  evaluate: evaluateTankMixPlan,
 })
 
-export const EudrCarbonAction = new Action({
+export const EudrCarbonAction = defineAssessment({
   name: 'EudrCarbonAction',
   description: 'Generate SHA-256 sealed EU EUDR 2023/1115 geolocation DDS and soil carbon credit estimate',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-eudr-carbon', 40).per('minute')
-    const body = getBody(request)
-    if (Array.isArray(body.parcels) && body.parcels.length === 0) {
-      return openFarmProblemResponse({ status: 422, code: 'empty_parcels', title: 'Empty EUDR parcels list', detail: 'Provide at least one parcel for an EUDR due-diligence statement.' })
-    }
-    const parcels = Array.isArray(body.parcels)
-      ? body.parcels.slice(0, 200)
-      : [{
-          parcelId: 'P-01',
-          commodity: 'cattle_beef',
-          areaHectares: 35,
-          centroidLat: 48.621,
-          centroidLon: 12.184,
-          landUsePriorTo2020Dec31: 'permanent_grassland',
-          noTillAdopted: true,
-          coverCropAdopted: true,
-        }]
-    const data = buildEudrAndCarbonDds({
-      farmName: String(body.farmName ?? 'Open Farming Holding'),
-      carbonPriceEurPerTonne: body.carbonPriceEurPerTonne !== undefined ? Number(body.carbonPriceEurPerTonne) : 68,
-      parcels,
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/eudr-carbon',
+  limit: 'agronomy-eudr-carbon',
+  perMinute: 40,
+  fields: {
+    farmName: need.string({ maxLength: 120 }),
+    carbonPriceEurPerTonne: maybe.number({ min: 0 }),
+    parcels: need.array(need.object({
+      parcelId: need.string({ maxLength: 80 }),
+      commodity: need.oneOf(EUDR_COMMODITIES),
+      areaHectares: need.number({ min: 0.0001 }),
+      centroidLat: need.number({ min: -90, max: 90 }),
+      centroidLon: need.number({ min: -180, max: 180 }),
+      landUsePriorTo2020Dec31: need.oneOf(EUDR_LAND_USES),
+      // The engine asks for these where the regulation does, and holds the parcel back without them.
+      forestDegradedAfter2020: maybe.boolean(),
+      polygonCoordinates: maybe.array(need.position(), { minItems: 4, maxItems: 5000 }),
+      // A practice that is not named earns no credit.
+      noTillAdopted: maybe.boolean(),
+      coverCropAdopted: maybe.boolean(),
+      strawRetained: maybe.boolean(),
+    }), { minItems: 1, maxItems: 200 }),
   },
+  evaluate: buildEudrAndCarbonDds,
 })
 
-export const OrchardFrostAction = new Action({
+export const OrchardFrostAction = defineAssessment({
   name: 'OrchardFrostAction',
   description: 'Evaluate winter chill accumulation and size spring late-frost protection (drone mixing, sprinklers, candles)',
-  method: 'POST',
-
-  async handle(request: RequestInstance) {
-    await rateLimit('agronomy-orchard-frost', 60).per('minute')
-    const body = getBody(request)
-    const data = evaluateOrchardFrostPlan({
-      crop: (body.crop ?? 'apple') as PerennialCrop,
-      hectares: Number(body.hectares ?? 8),
-      accumulatedChillHoursBelow7C: Number(body.accumulatedChillHoursBelow7C ?? 840),
-      bloomStage: (body.bloomStage ?? 'full_bloom') as 'dormant' | 'green_tip' | 'full_bloom' | 'fruitlet',
-      forecastMinTempC: Number(body.forecastMinTempC ?? -2.2),
-      inversionTempAt15mC: Number(body.inversionTempAt15mC ?? 1.4),
-      frostDurationHours: Number(body.frostDurationHours ?? 5),
-      overheadSprinklerAvailable: Boolean(body.overheadSprinklerAvailable),
-    })
-    return Response.json({ ok: true, data })
+  path: '/api/agronomy/orchard-frost',
+  limit: 'agronomy-orchard-frost',
+  fields: {
+    crop: need.oneOf(PERENNIAL_CROPS),
+    hectares: need.number({ min: 0.01 }),
+    accumulatedChillHoursBelow7C: need.number({ min: 0 }),
+    bloomStage: need.oneOf(BLOOM_STAGES),
+    forecastMinTempC: need.number({ min: -60, max: 60 }),
+    inversionTempAt15mC: need.number({ min: -60, max: 60 }),
+    frostDurationHours: need.number({ min: 0.1, max: 72 }),
+    // Left out, the plan does not count on sprinklers.
+    overheadSprinklerAvailable: maybe.boolean(),
   },
+  evaluate: evaluateOrchardFrostPlan,
 })
 
 export const WaterPermitListAction = new Action({
@@ -131,6 +124,13 @@ export const WaterPermitListAction = new Action({
   },
 })
 
+const PERMIT_SCOPE = {
+  permitId: need.string({ maxLength: 48 }),
+  seasonYear: need.integer({ min: 1900, max: 9999 }),
+}
+const PERMIT_FIELDS = { ...PERMIT_SCOPE, sourceName: need.string(), annualLimitM3: need.number({ min: 0 }) }
+const METER_READING_FIELDS = { ...PERMIT_SCOPE, eventId: need.string({ maxLength: 128 }), addVolumeM3: need.number({ min: 0 }) }
+
 export const WaterPermitRecordAction = new Action({
   name: 'WaterPermitRecordAction',
   description: 'Log irrigation pump abstraction volume against Wasserrechtliche Erlaubnis permit quota',
@@ -144,17 +144,22 @@ export const WaterPermitRecordAction = new Action({
     if (!scoped.ok)
       return scoped.response
 
-    const body = getBody(request)
-    const scope = { farmId: scoped.farmId, permitId: body.permitId, seasonYear: body.seasonYear }
+    const body = jsonBodyOf(request)
     let res
     try {
       if (body.intent === 'register' || body.intent === 'amend') {
-        const data = registerWaterPermit({ ...scope, sourceName: body.sourceName, annualLimitM3: body.annualLimitM3, amend: body.intent === 'amend' })
+        const permit = parseAssessmentInput(PERMIT_FIELDS, body)
+        if (!permit.ok)
+          return assessmentRefusal(permit, scoped.headers)
+        const data = registerWaterPermit({ ...permit.input, farmId: scoped.farmId, amend: body.intent === 'amend' })
         return Response.json({ ok: true, data }, { status: 201, headers: scoped.headers })
       }
-      if (body.annualLimitM3 != null || scope.seasonYear !== new Date().getUTCFullYear())
+      const reading = parseAssessmentInput(METER_READING_FIELDS, body)
+      if (!reading.ok)
+        return assessmentRefusal(reading, scoped.headers)
+      if (body.annualLimitM3 != null || reading.input.seasonYear !== new Date().getUTCFullYear())
         throw new RangeError('Submit current-season meter readings separately from permit changes.')
-      res = recordWaterAbstraction({ ...scope, eventId: body.eventId, addVolumeM3: body.addVolumeM3 })
+      res = recordWaterAbstraction({ ...reading.input, farmId: scoped.farmId })
     }
     catch (error) {
       if (!(error instanceof RangeError))

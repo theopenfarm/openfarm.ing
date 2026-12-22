@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'bun:test'
 import { evaluateBiodiversityHedgerow } from '../../app/Support/agronomy/biodiversity-hedgerow'
 import { evaluateCropRotation } from '../../app/Support/agronomy/crop-rotation'
+import { buildEudrAndCarbonDds, type EudrParcelInput } from '../../app/Support/agronomy/eudr-carbon'
+import { evaluateOrchardFrostPlan } from '../../app/Support/agronomy/orchard-frost'
+import { computeVariableSeedingPlan } from '../../app/Support/agronomy/seeding-rate'
+import { evaluateTankMixPlan, type TankMixComponent } from '../../app/Support/agronomy/tank-mix'
 import { evaluateCropDiseaseRisk } from '../../app/Support/agronomy/disease-models'
 import { computeSoilWaterBalance } from '../../app/Support/agronomy/evapotranspiration'
 import { buildGroundedFarmBriefing } from '../../app/Support/agronomy/farm-copilot'
@@ -276,4 +280,107 @@ it('does not clear a slurry pit on hydrogen sulphide alone', () => {
   const pit = (slurryH2sPpm: number) => buildGroundedFarmBriefing({ farmId: 1, farmName: 'Hof', slurryH2sPpm }).items.find(item => item.category === 'storage_safety')!
   expect(pit(0)).toMatchObject({ severity: 'block', headline: 'Slurry pit air not measured: do not enter' })
   expect(pit(14).severity).toBe('block')
+})
+
+describe('tank mix', () => {
+  const copper: TankMixComponent = { productName: 'Copper', formulation: 'WP_WG_DF', chemicalFamily: 'copper', ratePerHa: 2.5, unit: 'kg' }
+  const oil: TankMixComponent = { productName: 'Oil', formulation: 'EC_EW', chemicalFamily: 'mineral_oil', ratePerHa: 4, unit: 'L' }
+  const triazole: TankMixComponent = { productName: 'Folicur', formulation: 'EC_EW', chemicalFamily: 'triazole', ratePerHa: 1, unit: 'L' }
+  const mix = (components: unknown[], change = {}) =>
+    evaluateTankMixPlan({ waterVolumeLHa: 200, waterPh: 7, waterHardnessDh: 10, requiredDriftReductionPct: 75, components: components as TankMixComponent[], ...change })
+
+  it('keeps the same two products incompatible however the family is written, or when it is not', () => {
+    expect(mix([copper, oil]).incompatibilityWarnings.join()).toContain('phytotoxicity')
+    expect(mix([{ ...copper, chemicalFamily: ' COPPER ' }, oil]).incompatibilityWarnings.join()).toContain('phytotoxicity')
+    for (const chemicalFamily of [undefined, '', 'cuprous']) {
+      const unknown = mix([{ ...copper, chemicalFamily }, oil])
+      expect(unknown.compatible).toBe(false)
+      expect(unknown.waterConditioning[0]).toContain('not assessed')
+    }
+    expect(mix([copper, triazole]).compatible).toBe(true)
+    // No rule covers this product, so nothing was checked about it.
+    expect(mix([copper, { ...triazole, chemicalFamily: 'other' }]).compatible).toBe(false)
+  })
+
+  it('names no nozzle for a drift class it does not know', () => {
+    expect(mix([copper]).recommendedJkiNozzle).toContain('75%')
+    for (const requiredDriftReductionPct of [60, 95, Number.NaN, undefined]) {
+      const plan = mix([copper], { requiredDriftReductionPct })
+      expect(plan.compatible).toBe(false)
+      expect(plan.recommendedJkiNozzle).toStartWith('Not assessed')
+    }
+  })
+
+  it('does not make up a rate, a unit or a place in the order', () => {
+    const plan = mix([{ ...copper, formulation: 'paste', unit: undefined }, oil])
+    expect(plan.compatible).toBe(false)
+    expect(plan.walesMixingOrder[2]).toContain('Add Copper [formulation not known] (rate not known)')
+  })
+})
+
+describe('EUDR statement', () => {
+  /** A square of about `hectares` around the point. */
+  const square = (lat: number, lon: number, hectares: number): Array<[number, number]> => {
+    const dLat = Math.sqrt(hectares * 10_000) / 2 / 111_195
+    const dLon = dLat / Math.cos(lat * Math.PI / 180)
+    return [[lon - dLon, lat - dLat], [lon + dLon, lat - dLat], [lon + dLon, lat + dLat], [lon - dLon, lat + dLat], [lon - dLon, lat - dLat]]
+  }
+  const soy: EudrParcelInput = {
+    parcelId: 'P', commodity: 'soy', areaHectares: 12, centroidLat: 48.6, centroidLon: 12.2, landUsePriorTo2020Dec31: 'cropland', polygonCoordinates: square(48.6, 12.2, 12),
+  }
+  const assess = (change: Partial<EudrParcelInput>) => buildEudrAndCarbonDds({ farmName: 'Hof', parcels: [{ ...soy, ...change }] })
+  const reasons = (change: Partial<EudrParcelInput>) => assess(change).parcelIssues[0]?.reasons.join('; ') ?? ''
+
+  it('accepts a boundary only for the parcel it belongs to', () => {
+    expect(assess({}).deforestationFreeVerified).toBe(true)
+    // A square of the right size in Brazil says nothing about a field in Bavaria.
+    expect(assess({ polygonCoordinates: square(-12, -55, 12) }).deforestationFreeVerified).toBe(false)
+    expect(reasons({ polygonCoordinates: square(-12, -55, 12) })).toMatch(/lies \d+ km away/)
+    expect(reasons({ polygonCoordinates: square(48.6, 12.2, 40) })).toMatch(/encloses 4\d\.\d+ ha|encloses 39\.\d+ ha/)
+    const [a, b, c, d] = square(48.6, 12.2, 12)
+    expect(reasons({ polygonCoordinates: [a!, c!, b!, d!, a!] })).toContain('without crossings')
+    expect(reasons({ polygonCoordinates: undefined })).toContain('needs its boundary')
+  })
+
+  it('accepts wood from a forest that the harvest did not degrade, and only when that is confirmed', () => {
+    const wood = { commodity: 'wood', landUsePriorTo2020Dec31: 'forest' } as const
+    expect(assess({ ...wood, forestDegradedAfter2020: false }).deforestationFreeVerified).toBe(true)
+    expect(reasons({ ...wood, forestDegradedAfter2020: true })).toContain('degraded the forest')
+    expect(reasons(wood)).toContain('not confirmed')
+    // Soy on former forest is never deforestation-free, whatever is said about degradation.
+    expect(reasons({ landUsePriorTo2020Dec31: 'forest', forestDegradedAfter2020: false })).toContain('was forest')
+  })
+
+  it('makes up neither a position nor a carbon price', () => {
+    const lost = assess({ centroidLat: Number.NaN, polygonCoordinates: undefined, noTillAdopted: true })
+    expect((lost.geoJsonFeatureCollection.features as Array<{ geometry: unknown }>)[0]!.geometry).toBeNull()
+    expect(assess({ noTillAdopted: true }).estimatedAnnualCarbonCreditEur).toBeNull()
+    expect(buildEudrAndCarbonDds({ farmName: 'Hof', carbonPriceEurPerTonne: 5, parcels: [{ ...soy, noTillAdopted: true }] }).estimatedAnnualCarbonCreditEur).toBe(33)
+  })
+})
+
+describe('seeding rate', () => {
+  const lot = { crop: 'Wheat', fieldHectares: 10, targetPlantsPerM2: 300, thousandGrainWeightG: 45, germinationPercent: 90, purityPercent: 100, fieldEmergenceLossPercent: 0 }
+
+  it('invents no zones, bags or price', () => {
+    expect(computeVariableSeedingPlan(lot)).toMatchObject({
+      baseSeedRateKgHa: 150, totalSeedKg: 1500, bagsRequired: null, estimatedSeedCostEur: null, zones: [{ zoneName: 'Whole field', hectares: 10 }],
+    })
+  })
+
+  it('refuses a lot or zones it cannot plan with', () => {
+    for (const change of [{ germinationPercent: undefined }, { purityPercent: Number.NaN }, { fieldEmergenceLossPercent: undefined }, { germinationPercent: 9 }])
+      expect(() => computeVariableSeedingPlan({ ...lot, ...change } as typeof lot)).toThrow(RangeError)
+    expect(() => computeVariableSeedingPlan({ ...lot, zoneMultipliers: [{ zoneName: 'A', sharePct: 60, rateMultiplier: 1 }] })).toThrow('60 %')
+  })
+})
+
+describe('orchard frost', () => {
+  const night = { crop: 'apple', hectares: 1, accumulatedChillHoursBelow7C: 840, bloomStage: 'full_bloom', forecastMinTempC: -3, inversionTempAt15mC: -3, frostDurationHours: 30, overheadSprinklerAvailable: true } as const
+
+  it('says a night without its readings was not assessed, and counts every frost hour', () => {
+    expect(evaluateOrchardFrostPlan({ ...night, forecastMinTempC: Number.NaN })).toMatchObject({ frostRisk: 'not_assessed', recommendedMethod: 'not_assessed', criticalDamageTempC: null })
+    // 3 mm/h on one hectare for 30 hours, not for 24.
+    expect(evaluateOrchardFrostPlan(night).totalWaterRequiredM3).toBe(900)
+  })
 })
