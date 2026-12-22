@@ -10,7 +10,6 @@ const sec = await import(nodePath.join(process.cwd(), 'app/Support/security/inci
 const herding = await import(nodePath.join(process.cwd(), 'app/Support/herding/moves.ts'))
 const actuarialMod = await import(nodePath.join(process.cwd(), 'app/Support/security/insurance-actuarial.ts'))
 const aiActMod = await import(nodePath.join(process.cwd(), 'app/Support/security/ai-act-ledger.ts'))
-const sloMod = await import(nodePath.join(process.cwd(), 'app/Support/security/slo-quota.ts'))
 const merkleMod = await import(nodePath.join(process.cwd(), 'app/Support/security/merkle-audit.ts'))
 
 const title = '{t:pageMeta.dashboardTitle}'
@@ -29,6 +28,9 @@ const selectedFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), f
 const data = farmer ? await board.dashboardFor(Number(farmer.id), selectedFarm?.id ?? null, { email: farmer.email, emailVerified: farmer.emailVerified }) : null
 // A team member sees only the panels their role covers; the governance
 // panel (insurance posture, AI Act log, audit anchor) is the owner's.
+const canSeeFields = Boolean(selectedFarm) && board.scopedFieldIds(selectedFarm, 'fields:read')?.length !== 0
+const canSeeFlights = Boolean(selectedFarm) && board.scopedFieldIds(selectedFarm, 'flights:read')?.length !== 0
+const canSeeDetections = Boolean(selectedFarm) && board.scopedFieldIds(selectedFarm, 'detections:read')?.length !== 0
 const canSeeSecurity = Boolean(selectedFarm) && board.hasHoldingScopePermission(selectedFarm, 'security:read')
 const canSeeHerding = Boolean(selectedFarm) && board.hasHoldingScopePermission(selectedFarm, 'herding:read')
 const isOwner = selectedFarm?.accessVia === 'owner'
@@ -41,7 +43,6 @@ const actuarialPosture = isOwner && securityOverview
   ? actuarialMod.evaluateInsuranceActuarialPosture(actuarialMod.holdingActuarialInput(selectedFarm.id, securityOverview))
   : null
 const aiActSummary = isOwner ? aiActMod.summarizeAiActGovernance(selectedFarm.id) : null
-const platformSlo = sloMod.evaluatePlatformSlo()
 const merkleAnchor = isOwner ? merkleMod.buildHoldingAuditMerkleAnchor(selectedFarm.id, 100) : null
 
 // A farmer whose first flight has not happened yet still gets a dashboard:
@@ -64,6 +65,10 @@ const dashNotice = qs.queryParam(dashUrl, 'e') === 'noholding'
 // photograph of somebody else's field.
 const mapSvg = report ? fieldmap.renderFieldMapSwitch(report, { title: report.field, markerScale: 0.8 }) : ''
 
+// It is the demonstration field, so it is an example beside a holding's own
+// numbers: shown until the first flight is in, and gone once there is one.
+const showExampleMap = canSeeFields && mapSvg !== '' && !data?.flights.some(flight => flight.status === 'complete')
+
 const treatedShare = data?.totals?.hectares
   ? Math.round((data.totals.treatedHectares / data.totals.hectares) * 100)
   : 0
@@ -74,7 +79,7 @@ const strings = await import(nodePath.join(process.cwd(), 'app/Support/translati
 const copy = strings.pageTranslations()
 const herdingWaitingText = strings.countText(herdingWaiting, copy.dashboard.movesAwaitingOne, copy.dashboard.movesAwaitingOther)
 const actuarialNoteText = actuarialPosture
-  ? strings.fillPlaceholders(copy.dashboard.actuarialNote, { score: actuarialPosture.resilienceScore, discount: actuarialPosture.estimatedDiscountPct })
+  ? strings.fillPlaceholders(copy.dashboard.actuarialNote, { score: actuarialPosture.resilienceScore })
   : ''
 const aiActDecisionsText = aiActSummary
   ? strings.countText(aiActSummary.totalDecisions, copy.dashboard.aiActDecisionsOne, copy.dashboard.aiActDecisionsOther)
@@ -83,6 +88,11 @@ const anchoredLeavesText = merkleAnchor
   ? strings.countText(merkleAnchor.leafCount, copy.dashboard.anchoredLeavesOne, copy.dashboard.anchoredLeavesOther)
   : ''
 const openIncidentsText = securityOverview ? strings.fillPlaceholders(copy.detections.openCount, { count: securityOverview.metrics.openIncidents }) : ''
+const recentFlights = (data?.flights ?? []).map(flight => ({
+  ...flight,
+  dayText: flight.status === 'scheduled' ? strings.formatDayRange(flight.plannedFrom, flight.plannedUntil) : strings.formatDay(flight.flownOn),
+  detectionsText: strings.countText(flight.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther),
+}))
 const detectionsCountText = data ? strings.countText(data.totals.detections, copy.dashboard.detectionsCountOne, copy.dashboard.detectionsCountOther) : ''
 </script>
 
@@ -147,12 +157,14 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
         @endif
 
         @if (data.farm)
+          @if (canSeeFields || canSeeDetections)
           <div class="console-grid">
+            @if (canSeeFields)
             <!-- The accent card: the one number that says whether any of this
                 paid for itself. -->
             <article class="console-card console-card-accent">
               <p class="console-card-label"><i class="console-card-icon i-hugeicons-plant-01" aria-hidden="true"></i>{t:dashboard.treated}</p>
-              <p class="console-metric">{{ data.totals.treatedHectares }}<span class="console-unit">ha</span></p>
+              <p class="console-metric">{{ strings.formatFigure(data.totals.treatedHectares) }}<span class="console-unit">ha</span></p>
               <p class="console-note">{{ treatedShare }}{t:dashboard.ofBlockHectares}</p>
             </article>
 
@@ -164,40 +176,48 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
 
             <article class="console-card">
               <p class="console-card-label"><i class="console-card-icon i-hugeicons-drone" aria-hidden="true"></i>{t:dashboard.hectares}</p>
-              <p class="console-metric">{{ data.totals.hectares }}<span class="console-unit">ha</span></p>
+              <p class="console-metric">{{ strings.formatFigure(data.totals.hectares) }}<span class="console-unit">ha</span></p>
               <p class="console-note">{t:dashboard.hectaresNote}</p>
             </article>
+            @endif
 
+            @if (canSeeDetections)
             <article class="console-card">
               <p class="console-card-label"><i class="console-card-icon i-hugeicons-search-area" aria-hidden="true"></i>{t:dashboard.detections}</p>
               <p class="console-metric">{{ data.totals.detections }}</p>
               <p class="console-note">{t:dashboard.detectionsNote}</p>
             </article>
+            @endif
           </div>
+          @else
+            <section class="console-panel">
+              <p class="console-empty">{t:dashboard.roleLimited}</p>
+            </section>
+          @endif
 
-          <div class="console-panels">
+          @if (canSeeFields || canSeeFlights)
+          <div class="console-panels @if (!showExampleMap) console-panels-two @endif">
+            @if (showExampleMap)
             <!-- Imagery, the way the reference puts a camera feed beside the
                 numbers: here it is the field itself, drawn from the flight. -->
             <section class="console-panel console-panel-map">
               <div class="console-panel-head">
-                <h2 class="console-panel-title">{t:dashboard.mapTitle}</h2>
+                <h2 class="console-panel-title">{t:dashboard.exampleMapTitle}</h2>
                 <a href="/field-report" class="console-panel-link" aria-label="{t:account.openReport}">
                   <i class="text-[0.95rem] i-hugeicons-arrow-up-right-01" aria-hidden="true"></i>
                 </a>
               </div>
+              <p class="mb-3 console-note">{t:dashboard.exampleMapNote}</p>
               <div class="console-map">{!! mapSvg !!}</div>
               <div class="console-legend">
                 <span><span class="legend-swatch" style="background:var(--accent)"></span>{t:fieldReport.legendZone}</span>
                 <span><span class="legend-swatch" style="background:var(--crop-soft);border:1px solid var(--crop)"></span>{t:fieldReport.legendCrop}</span>
-                <!-- This map is the demonstration field, not the farmer's own,
-                     and it sits beside their real totals. The panel below says
-                     so in its title; this one's title does not, so it says it
-                     here. Every other surface that shows these figures marks
-                     them as modelled, and this was the one that did not. -->
                 <span>{t:fieldReport.sample}</span>
               </div>
             </section>
+            @endif
 
+            @if (canSeeFields)
             <section class="console-panel">
               <div class="console-panel-head">
                 <h2 class="console-panel-title">{t:dashboard.fieldsTitle}</h2>
@@ -210,9 +230,9 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                       <span class="console-status" aria-hidden="true"></span>
                       <div class="min-w-0">
                         <p class="console-row-title">{{ field.name }}</p>
-                        <p class="console-row-meta">{{ field.crop }} · {{ strings.formatFigure(field.hectares) }} ha · {{ strings.formatDay(field.lastFlown) }}</p>
+                        <p class="console-row-meta">{{ field.crop }} · {{ strings.formatFigure(field.hectares) }} ha@if (field.lastFlown) · {{ strings.formatDay(field.lastFlown) }}@endif</p>
                       </div>
-                      <span class="console-count">{{ field.detections }}</span>
+                      @if (canSeeDetections)<span class="console-count">{{ field.detections }}</span>@endif
                     </li>
                   @endforeach
                 </ul>
@@ -220,7 +240,9 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                 <p class="console-empty">{t:dashboard.noFields}</p>
               @endif
             </section>
+            @endif
 
+            @if (canSeeFlights)
             <section class="console-panel">
               <div class="console-panel-head">
                 <h2 class="console-panel-title">{t:dashboard.flightsTitle}</h2>
@@ -229,13 +251,13 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
 
               @if (data.flights.length)
                 <ul class="console-list">
-                  @foreach (data.flights as flight)
+                  @foreach (recentFlights as flight)
                     <li class="console-task">
                       <div class="flex gap-3 items-baseline justify-between">
                         <p class="console-row-title">{{ flight.field }}</p>
-                        <p class="console-row-meta">{{ strings.formatDay(flight.flownOn) }}</p>
+                        <p class="console-row-meta">@if (flight.dayText){{ flight.dayText }}@else{t:flights.dateNotSet}@endif</p>
                       </div>
-                      <p class="mt-1 console-row-meta">{{ strings.formatFigure(flight.hectares) }} ha · {{ flight.detections }} · {t:enums.missionStatus.{{ flight.status }}}</p>
+                      <p class="mt-1 console-row-meta">@if (flight.status !== 'scheduled'){{ strings.formatFigure(flight.hectares) }} ha · @if (canSeeDetections){{ flight.detectionsText }} · @endif@endif{t:enums.missionStatus.{{ flight.status }}}</p>
                     </li>
                   @endforeach
                 </ul>
@@ -243,7 +265,9 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                 <p class="console-empty">{t:dashboard.noFlights}</p>
               @endif
             </section>
+            @endif
           </div>
+          @endif
 
           @if (selectedFarm && actuarialPosture && aiActSummary && merkleAnchor)
             <section class="mt-6 console-panel">
@@ -270,11 +294,6 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                   <p class="console-card-label"><i class="console-card-icon i-hugeicons-ai-brain-01" aria-hidden="true"></i>{t:dashboard.aiActTitle}</p>
                   <p class="console-metric">{{ aiActSummary.pendingHumanReview }}<span class="console-unit">{t:dashboard.aiActPending}</span></p>
                   <p class="console-note">{{ aiActDecisionsText }} · @if (aiActSummary.compliant) {t:dashboard.aiActCompliant} @else {t:dashboard.aiActReviewRequired} @endif</p>
-                </article>
-                <article class="console-card">
-                  <p class="console-card-label"><i class="console-card-icon i-hugeicons-activity-01" aria-hidden="true"></i>{t:dashboard.sloTitle}</p>
-                  <p class="console-metric">{{ platformSlo.errorBudgetRemainingPct }}<span class="console-unit">%</span></p>
-                  <p class="console-note">{t:dashboard.sloAvailability} {{ strings.formatFigure(platformSlo.observedAvailabilityPct) }}% · {t:dashboard.sloState} {t:enums.sloAlertState.{{ platformSlo.alertState }}}</p>
                 </article>
                 <article class="console-card">
                   <p class="console-card-label"><i class="console-card-icon i-hugeicons-lock-key" aria-hidden="true"></i>{t:account.merkleAuditLabel}</p>
@@ -365,11 +384,11 @@ const detectionsCountText = data ? strings.countText(data.totals.detections, cop
                 <div class="console-grid console-grid-tight">
                   <article class="console-card">
                     <p class="console-card-label">{t:account.hectares}</p>
-                    <p class="console-metric">{{ report.hectares }}<span class="console-unit">ha</span></p>
+                    <p class="console-metric">{{ strings.formatFigure(report.hectares) }}<span class="console-unit">ha</span></p>
                   </article>
                   <article class="console-card console-card-accent">
                     <p class="console-card-label">{t:account.treated}</p>
-                    <p class="console-metric">{{ report.treatedHectares }}<span class="console-unit">ha</span></p>
+                    <p class="console-metric">{{ strings.formatFigure(report.treatedHectares) }}<span class="console-unit">ha</span></p>
                   </article>
                 </div>
               @endif

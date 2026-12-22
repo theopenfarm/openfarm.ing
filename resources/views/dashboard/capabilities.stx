@@ -16,7 +16,12 @@ const railActive = 'capabilities'
 const capUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(capUrl)
 const farmer = await session.currentUser()
-const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+// The list names fields and when each was last flown, so it takes the role's
+// `flights:read`; changing what is flown takes `flights:write`.
+const roleBlocked = Boolean(accessibleFarm) && !board.hasHoldingScopePermission(accessibleFarm, 'flights:read')
+const farm = roleBlocked ? null : accessibleFarm
+const canChange = Boolean(farm) && board.hasHoldingScopePermission(farm, 'flights:write')
 
 // The catalog leads: every capability the site sells appears here, whether or
 // not this holding has taken it. A dashboard that listed only what was already
@@ -140,6 +145,7 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
                     @endif
                   </div>
 
+                  @if (canChange)
                   <form method="POST" action="/api/dashboard/capability" class="capability-controls">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="slug" value="{{ capability.slug }}">
@@ -171,6 +177,7 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
                       <button type="submit" aria-describedby="capability-{{ capability.slug }}-name" name="intent" value="disable" class="capability-button capability-button-off">{t:capabilities.turnOff}</button>
                     @endif
                   </form>
+                  @endif
                 </li>
               @endforeach
             </ul>
@@ -183,6 +190,8 @@ const flightsText = (count: number): string => strings.countText(count, copy.cap
       </div>
     </div>
   </section>
+@elseif (farmer && roleBlocked)
+  @include('console-no-access.stx')
 @elseif (farmer)
   @include('console-no-holding.stx')
 @else

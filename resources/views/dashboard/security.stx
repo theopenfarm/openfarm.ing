@@ -38,6 +38,7 @@ const farm = roleBlocked ? null : accessibleFarm
 const canWriteSecurity = Boolean(farm) && board.hasHoldingScopePermission(farm, 'security:write')
 // The night watch answers incidents without managing the rest of the console.
 const canRespond = canWriteSecurity || (Boolean(farm) && board.hasHoldingScopePermission(farm, 'security:respond'))
+const canHalt = Boolean(farm) && board.hasHoldingScopePermission(farm, 'emergency:halt')
 const dismissReasons = sec.INCIDENT_DISMISS_REASONS
 const soloTaskTypes = ['forestry_chainsaw', 'slurry_pit_work', 'silo_maintenance', 'night_harvest', 'remote_pasture_fencing']
 const isOwner = accessibleFarm?.accessVia === 'owner'
@@ -513,14 +514,15 @@ onMount(() => {
                 {t:securityConsole.emergencyPassButton}
               </a>
             @endif
+            @if (canHalt)
             <form method="POST" action="/api/emergency/halt" class="flex gap-2 items-center" data-confirm="{t:securityConsole.confirmEmergencyHalt}">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
-              <input type="hidden" name="reason" value="Farmer issued Fleet Emergency Halt from Security Console.">
               <button type="submit" class="flight-submit flight-submit-danger">
                 <i class="mr-1.5 i-hugeicons-alert-02" aria-hidden="true"></i>
                 {t:securityConsole.emergencyHaltButton}
               </button>
             </form>
+            @endif
           </div>
         </header>
 
@@ -606,6 +608,7 @@ onMount(() => {
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:securityConsole.modeSectionTitle}</h2>
           </div>
+          @if (canWriteSecurity)
           <form method="POST" action="/api/security/mode" class="flight-form">
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="flight-field">
@@ -620,7 +623,7 @@ onMount(() => {
             </label>
             <button type="submit" class="flight-submit">{t:securityConsole.applyMode}</button>
           </form>
-          @if (canWriteSecurity && hasDisarmPin)
+          @if (hasDisarmPin)
             <form method="POST" action="/api/security/duress-check" class="flight-form">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="flight-field">
@@ -647,6 +650,9 @@ onMount(() => {
                 <button type="submit" class="flight-submit">{t:securityConsole.pinsSave}</button>
               </form>
             </details>
+          @endif
+          @else
+            <p class="p-4 text-[0.9rem] text-[var(--text-2)]">{t:enums.securityMode.{{ overview.mode }}} - {t:securityConsole.modeSummaries.{{ overview.mode }}}</p>
           @endif
         </section>
 
@@ -715,6 +721,7 @@ onMount(() => {
                 @endif
 
                 <div class="flex flex-wrap gap-3 items-center mt-3">
+                  @if (canWriteSecurity)
                   <form method="POST" action="/api/security/incidents/{{ incident.id }}/legal-hold" class="flex flex-wrap gap-2 items-center">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="legal_hold" value="{{ incident.legalHold ? 'false' : 'true' }}">
@@ -723,6 +730,7 @@ onMount(() => {
                       {{ incident.legalHold ? '{t:securityConsole.releaseLegalHold}' : '{t:securityConsole.freezeEvidence}' }}
                     </button>
                   </form>
+                  @endif
                   <a href="/api/security/incidents/{{ incident.id }}/evidence?farm_id={{ farm.id }}" data-stx-no-router class="text-[0.82rem] underline">
                     {t:securityConsole.exportManifest}
                   </a>
@@ -788,10 +796,12 @@ onMount(() => {
               {t:securityConsole.readinessBody}
             </p>
             <div class="flex flex-wrap gap-2">
+              @if (canWriteSecurity)
               <form method="POST" action="/api/security/readiness-drill">
                 <input type="hidden" name="farm_id" value="{{ farm.id }}">
                 <button type="submit" class="flight-submit">{t:securityConsole.runReadinessDrill}</button>
               </form>
+              @endif
               <a href="/api/security/island-snapshot?farm={{ farm.id }}" data-stx-no-router class="capability-button">{t:securityConsole.exportIslandSnapshot}</a>
             </div>
           </div>
@@ -802,6 +812,7 @@ onMount(() => {
             <h2 class="console-panel-title">{t:securityConsole.passesTitle}</h2>
           </div>
 
+          @if (canWriteSecurity)
           <form method="POST" action="/api/security/passes" class="flight-form">
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="flight-field">
@@ -832,6 +843,7 @@ onMount(() => {
             </label>
             <button type="submit" class="flight-submit">{t:securityConsole.addPass}</button>
           </form>
+          @endif
 
           @if (activePresences.length > 0)
             <div class="mt-3 console-table-wrap">
@@ -843,7 +855,9 @@ onMount(() => {
                     <th scope="col">{t:securityConsole.colIdentifier}</th>
                     <th scope="col">{t:securityConsole.gateScope}</th>
                     <th scope="col">{t:securityConsole.colValidUntil}</th>
+                    @if (canWriteSecurity)
                     <th scope="col">{t:securityConsole.colAction}</th>
+                    @endif
                   </tr>
                 </thead>
                 <tbody>
@@ -854,12 +868,14 @@ onMount(() => {
                       <td class="telemetry">{{ pass.identifier }}</td>
                       <td>{{ pass.gateScope }}</td>
                       <td class="telemetry">{{ pass.validUntil }}</td>
+                      @if (canWriteSecurity)
                       <td>
                         <form method="POST" action="/api/security/passes/{{ pass.id }}/revoke" data-confirm="{t:securityConsole.confirmRevokePass}">
                           <input type="hidden" name="farm_id" value="{{ farm.id }}">
                           <button type="submit" class="capability-button capability-button-off">{t:securityConsole.revoke}</button>
                         </form>
                       </td>
+                      @endif
                     </tr>
                   @endforeach
                 </tbody>
@@ -868,6 +884,7 @@ onMount(() => {
           @endif
         </section>
 
+        @if (canWriteSecurity)
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:securityConsole.permitsTitle}</h2>
@@ -929,6 +946,7 @@ onMount(() => {
             <button type="submit" class="flight-submit">{t:securityConsole.saveCompliance}</button>
           </form>
         </section>
+        @endif
 
         <section class="mt-4 console-panel">
           <div class="console-panel-head">
@@ -1063,7 +1081,7 @@ onMount(() => {
           </p>
           @if (!watchLocated)
             <p class="mt-3 text-[0.82rem] text-[var(--text-2)]">{t:securityConsole.regionalNeedsField}</p>
-          @else
+          @elseif (canWriteSecurity)
           <form method="POST" action="/api/security/regional-advisory" class="grid gap-3 items-end sm:grid-cols-4 mt-3">
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 text-[0.8rem]">
@@ -1110,6 +1128,7 @@ onMount(() => {
                   <p class="m-0 font-semibold text-[0.88rem]">{{ ks.label }}</p>
                   <p class="m-0 text-[0.78rem] text-[var(--text-3)]">@if (ks.state.enabled) {t:securityConsole.ksEnabled} @else {t:securityConsole.ksPaused} ({t:enums.killSwitchReason.{{ ks.state.reason }}}) @endif</p>
                 </div>
+                @if (canWriteSecurity)
                 <form method="POST" action="/api/security/kill-switches" data-confirm="{t:securityConsole.confirmToggleKillSwitch}">
                   <input type="hidden" name="farm_id" value="{{ farm.id }}">
                   <input type="hidden" name="feature_key" value="{{ ks.key }}">
@@ -1118,6 +1137,7 @@ onMount(() => {
                     {{ ks.state.enabled ? '{t:securityConsole.ksPause}' : '{t:securityConsole.ksReenable}' }}
                   </button>
                 </form>
+                @endif
               </li>
             @endforeach
           </ul>
@@ -1129,6 +1149,7 @@ onMount(() => {
               <h2 class="console-panel-title">{t:securityConsole.edgeTitle}</h2>
               <span class="console-panel-meta">{{ enrolledDevices.length }}</span>
             </div>
+            @if (canWriteSecurity)
             <form @submit="issueBootstrapToken($event)" class="grid gap-2 items-end sm:grid-cols-3 mt-3 pb-3 border-[var(--line-soft)] border-b">
               <input type="hidden" name="farm_id" value="{{ farm.id }}">
               <label class="grid gap-1 text-[0.78rem]">
@@ -1147,6 +1168,7 @@ onMount(() => {
               </label>
               <button type="submit" :disabled="bootstrapBusy()" class="flight-submit">{t:securityConsole.issueToken}</button>
             </form>
+            @endif
             <p :if="bootstrapError()" role="alert" class="mt-2 console-banner console-banner-error">{{ bootstrapError() }}</p>
             <p :if="bootstrapTokenValue()" role="status" class="sr-only">{t:securityConsole.bootstrapTokenIssued} {{ bootstrapExpiresAt() }}</p>
             <div :if="bootstrapTokenValue()" class="mt-2 p-3 bg-[var(--accent-wash)] border border-[var(--accent)] rounded-[var(--r-sm)]">
@@ -1231,6 +1253,7 @@ onMount(() => {
             <a href="/api/security/sbom?farm={{ farm.id }}" data-stx-no-router download class="capability-button">{t:securityConsole.exportSbom}</a>
             <a href="/api/sdk/typescript" data-stx-no-router download class="capability-button">{t:securityConsole.downloadSdk}</a>
           </div>
+          @if (canWriteSecurity)
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 mt-4 pt-4 border-[var(--line-soft)] border-t no-print">
             <button
               type="button"
@@ -1346,6 +1369,7 @@ onMount(() => {
               </div>
             @endif
           </div>
+          @endif
           <p :if="opsActionMsg()" role="status" class="mt-3 console-banner">{{ opsActionMsg() }}</p>
           <p :if="opsActionErr()" role="alert" class="mt-3 console-banner console-banner-error">{{ opsActionErr() }}</p>
         </section>

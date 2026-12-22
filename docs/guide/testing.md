@@ -121,6 +121,9 @@ Every test file, by area. A test in `docs-hygiene.test.ts` fails when a file is 
 | `tests/unit/dashboard-aggregates.test.ts` | The dashboard counts findings and last flights in SQL, per holding |
 | `tests/unit/dashboard-paging.test.ts` | Dashboard lists page through every row, counts cover every row, and exports are complete |
 | `tests/unit/dashboard-pages-render.test.ts` | Every console page renders signed in, in every language, with each string filled |
+| `tests/unit/console-roles.test.ts` | Each team role sees what it may read, is offered what it may change, and is never told all is clear unread |
+| `tests/unit/detections-close-all.test.ts` | Closing every open detection reaches all of them, on the named holding only, and leaves a later find open |
+| `tests/unit/flight-days.test.ts` | A flight's preferred day or window is checked, shown everywhere the flight is, and never moves the schedule |
 | `tests/unit/detached-holdings.test.ts` | A detached holding loses each record the day its legal period ends |
 | `tests/unit/statutory-retention.test.ts` | Statutory retention periods per record type |
 | `tests/unit/kv-prefix.test.ts` | Key prefixes read one holding's keys and no other's |

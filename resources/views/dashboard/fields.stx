@@ -19,10 +19,16 @@ const railActive = 'fields'
 const reqUrl = typeof globalThis.requestContext?.url === 'function' ? globalThis.requestContext.url() : ''
 const requestedFarmId = board.requestedFarmIdFromUrl(reqUrl)
 const farmer = await session.currentUser()
-const farm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+const accessibleFarm = farmer ? await board.accessibleFarmFor(Number(farmer.id), farmer.email, farmer.emailVerified, requestedFarmId) : null
+// A role that may read no field gets the no-access panel, not an empty list.
+const readableFieldIds = board.scopedFieldIds(accessibleFarm, 'fields:read')
+const roleBlocked = Boolean(accessibleFarm) && readableFieldIds?.length === 0
+const farm = roleBlocked ? null : accessibleFarm
+const canWriteFields = Boolean(farm) && board.hasHoldingScopePermission(farm, 'fields:write')
+const canSeeHerds = Boolean(farm) && board.hasHoldingScopePermission(farm, 'herding:read')
 const applications = await import(nodePath.join(process.cwd(), 'app/Support/agronomy/applications.ts'))
 const choices = farm?.accessVia === 'owner' ? await applications.prescriptionChoices(farm.id).catch(() => null) : {}
-const parcels = farm ? await board.fieldsFor(farm.id, board.scopedFieldIds(farm, 'fields:read')) : []
+const parcels = farm ? await board.fieldsFor(farm.id, readableFieldIds) : []
 // Sharing finds with volunteers, and ending a shared link, is for whoever may change that field or its finds.
 const canShareFinds = fieldId => board.hasHoldingScopePermission(farm, 'fields:write', fieldId) || board.hasHoldingScopePermission(farm, 'detections:write', fieldId)
 const kitz = await import(nodePath.join(process.cwd(), 'app/Support/wildlife/kitzrettung.ts'))
@@ -56,7 +62,7 @@ const hedgeSnap = bioMod.evaluateBiodiversityHedgerow({
 })
 
 let herds = []
-if (farm) {
+if (farm && canSeeHerds) {
   try {
     const rows = await Herd.where('farm_id', farm.id).orderBy('name').get()
     herds = rows.map(row => ({
@@ -132,14 +138,16 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
           <div>
             <h1 class="text-[1.5rem] sm:text-[1.75rem]">{t:fieldsConsole.heading}</h1>
             <p class="mt-1 text-[0.85rem] text-[var(--text-3)]">
-              {{ farm.name }} · {{ parcelCountText }} · {{ herdCountText }}
+              {{ farm.name }} · {{ parcelCountText }}@if (canSeeHerds) · {{ herdCountText }}@endif
             </p>
           </div>
           <div class="flex flex-wrap gap-2 items-center">
+            @if (canSeeHerds)
             <a href="/api/herding/register-export?farm={{ farm.id }}&amp;format=csv" data-stx-no-router download class="console-chip console-chip-link">
               <i class="mr-1 i-hugeicons-download-01" aria-hidden="true"></i>
               {t:fieldsConsole.pastureCsv}
             </a>
+            @endif
           </div>
         </header>
 
@@ -150,6 +158,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
           <p role="alert" class="console-banner console-banner-error">{{ bannerErr }}</p>
         @endif
 
+        @if (canWriteFields)
         <div class="grid gap-4 lg:grid-cols-2 mt-4">
           <section class="p-4 console-panel">
             <h2 class="m-0 font-semibold text-[1rem]">{t:fieldsConsole.addFieldTitle}</h2>
@@ -208,6 +217,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
             </form>
           </section>
         </div>
+        @endif
 
         @if (rescueLinks.length > 0)
           <section class="mt-4 p-4 console-panel" aria-labelledby="rescue-links-title">
@@ -265,6 +275,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
                       @endif
                     </div>
                   </div>
+                  @if (canWriteFields)
                   <details class="mt-2">
                     <summary class="text-[0.78rem] text-[var(--text-2)] cursor-pointer">{t:fieldsConsole.editParcel}</summary>
                     <form method="POST" action="/api/dashboard/fields/{{ field.id }}" class="grid gap-2 items-end sm:grid-cols-5 mt-2 p-3 bg-[var(--panel-2)] border border-[var(--line-soft)] rounded-[var(--r-sm)]">
@@ -292,6 +303,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
                       <button type="submit" class="py-1.5 text-[0.8rem] flight-submit">{t:fieldsConsole.saveParcel}</button>
                     </form>
                   </details>
+                  @endif
                 </li>
               @endforeach
             </ul>
@@ -300,12 +312,14 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
           @endif
         </section>
 
+        @if (canSeeHerds)
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
             <h2 class="console-panel-title">{t:fieldsConsole.herdsTitle}</h2>
             <span class="console-panel-meta">{{ herds.length }}</span>
           </div>
 
+          @if (canWriteFields)
           <form method="POST" action="/api/dashboard/herds" class="grid gap-3 items-end sm:grid-cols-4 mt-3 pb-3 border-[var(--line-soft)] border-b">
             <input type="hidden" name="farm_id" value="{{ farm.id }}">
             <label class="grid gap-1 text-[0.82rem]">
@@ -327,6 +341,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
             </label>
             <button type="submit" class="btn btn-primary">{t:fieldsConsole.registerHerd}</button>
           </form>
+          @endif
 
           @if (herds.length > 0)
             <ul class="m-0 p-0 list-none divide-[var(--line-soft)] divide-y">
@@ -339,6 +354,7 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
                       @if (herd.birthing) · {t:fieldsConsole.birthingOn} @endif
                     </p>
                   </div>
+                  @if (canWriteFields)
                   <form method="POST" action="/api/dashboard/herds/{{ herd.id }}">
                     <input type="hidden" name="farm_id" value="{{ farm.id }}">
                     <input type="hidden" name="birthing_active" value="{{ herd.birthing ? '0' : '1' }}">
@@ -346,11 +362,13 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
                       {{ herd.birthing ? '{t:fieldsConsole.clearBirthingLock}' : '{t:fieldsConsole.enableBirthingLock}' }}
                     </button>
                   </form>
+                  @endif
                 </li>
               @endforeach
             </ul>
           @endif
         </section>
+        @endif
 
         <section class="mt-4 p-4 console-panel">
           <div class="console-panel-head">
@@ -378,6 +396,8 @@ const hedgeShareText = strings.fillPlaceholders(hedgeSnap.capOz1aEligible ? copy
       </div>
     </div>
   </section>
+@elseif (farmer && roleBlocked)
+  @include('console-no-access.stx')
 @elseif (farmer)
   @include('console-no-holding.stx')
 @else
