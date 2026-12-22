@@ -4148,6 +4148,18 @@
       "protection_eur_ha": "Gewasbescherming, €/ha",
       "machinery_eur_ha": "Machines en brandstof, €/ha",
       "other_eur_ha": "Overige kosten, €/ha"
-    }
+    },
+    "effectTitle": "Wat de bespuitingen deden",
+    "sprayed": "Gespoten",
+    "product": "Middel",
+    "before": "Vooraf",
+    "after": "Achteraf",
+    "change": "Verandering van aangetast oppervlak",
+    "look": "Vondsten: {findings}, {area} m²/ha, gevlogen op {day}",
+    "lookCount": "Vondsten: {findings}, gevlogen op {day}",
+    "waiting": "Nog geen vlucht na de bespuiting",
+    "sprayedAgain": "Opnieuw gespoten voor de volgende vlucht",
+    "noEffects": "Nog geen bevestigde bespuiting die op vondsten is gepland.",
+    "effectNote": "Vergelijkt de vlucht waarop de bespuiting is gepland met de volgende vlucht van dezelfde soort over dat perceel, voor dezelfde soorten vondsten. Weer, groei en tijd veranderen een perceel ook. Wat de bespuiting zelf deed, laat alleen een onbehandelde strook zien."
   }
 }

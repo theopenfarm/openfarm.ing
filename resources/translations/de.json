@@ -4148,6 +4148,18 @@
       "protection_eur_ha": "Pflanzenschutz, €/ha",
       "machinery_eur_ha": "Maschinen und Diesel, €/ha",
       "other_eur_ha": "Sonstige Kosten, €/ha"
-    }
+    },
+    "effectTitle": "Was die Spritzungen bewirkt haben",
+    "sprayed": "Gespritzt",
+    "product": "Mittel",
+    "before": "Vorher",
+    "after": "Nachher",
+    "change": "Änderung der befallenen Fläche",
+    "look": "Funde: {findings}, {area} m²/ha, geflogen am {day}",
+    "lookCount": "Funde: {findings}, geflogen am {day}",
+    "waiting": "Seit der Spritzung kein Flug",
+    "sprayedAgain": "Vor dem nächsten Flug erneut gespritzt",
+    "noEffects": "Noch keine bestätigte Spritzung, die aus Funden geplant wurde.",
+    "effectNote": "Verglichen wird der Flug, aus dem die Spritzung geplant wurde, mit dem nächsten Flug derselben Art über den Schlag, und zwar für dieselben Arten von Funden. Auch Wetter, Wachstum und Zeit verändern einen Bestand. Was die Spritzung selbst bewirkt hat, zeigt nur ein unbehandelter Streifen."
   }
 }

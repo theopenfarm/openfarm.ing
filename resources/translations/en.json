@@ -4148,6 +4148,18 @@
       "protection_eur_ha": "Crop protection, €/ha",
       "machinery_eur_ha": "Machinery and fuel, €/ha",
       "other_eur_ha": "Other costs, €/ha"
-    }
+    },
+    "effectTitle": "What the sprays did",
+    "sprayed": "Sprayed",
+    "product": "Product",
+    "before": "Before",
+    "after": "After",
+    "change": "Change in affected area",
+    "look": "Findings: {findings}, {area} m²/ha, flown {day}",
+    "lookCount": "Findings: {findings}, flown {day}",
+    "waiting": "No flight since the spray",
+    "sprayedAgain": "Sprayed again before the next flight",
+    "noEffects": "No confirmed spray yet that was planned from findings.",
+    "effectNote": "Compares the survey a spray was planned from with the next flight of the same kind over that field, for the same kinds of finding. Weather, growth and time change a field too, so only an untreated strip shows what the spray itself did."
   }
 }

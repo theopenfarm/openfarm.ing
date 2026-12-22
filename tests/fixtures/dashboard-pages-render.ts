@@ -236,4 +236,33 @@ const contractorSeasons = await render('dashboard/seasons', 'en', watcherToken)
 assert(contractorSeasons.includes('Rapeseed'), 'seasons: a contractor sees what grew')
 assert(!/1123|2000|877|1998|Still needed|seasonsConsole\.(?:margin|income|costs|edit|add)/.test(contractorSeasons), 'seasons: but no money and no form')
 
+// What a spray did: the survey it was planned from against the next flight of
+// the same kind, per hectare flown, and nothing claimed when that is unclear.
+const { treatmentEffects } = await import('../../app/Support/agronomy/treatment-effect')
+const sprayFarm = Number(farm.id)
+const flight = async (flownAt: string, purpose: string, hectares: number, found: ['weed' | 'disease', number, 'open' | 'treated' | 'dismissed'][]) => {
+  const mission = await db.insertInto('missions').values({ farm_id: sprayFarm, field_id: seasonField, purpose, status: 'complete', flown_at: flownAt, hectares_covered: hectares }).returning(['id']).executeTakeFirst()
+  for (const [kind, area, status] of found)
+    await db.insertInto('detections').values({ farm_id: sprayFarm, mission_id: Number(mission!.id), field_id: seasonField, kind, label: kind, area_m2: area, status, severity: 'low' }).execute()
+  return Number(mission!.id)
+}
+const spray = async (mission: number, appliedAt: string, product: string, prefix = 'lock') => {
+  const map = await db.insertInto('treatment_maps').values({ farm_id: sprayFarm, mission_id: mission, field_id: seasonField, product, format: 'isoxml', status: 'applied' }).returning(['id']).executeTakeFirst()
+  await db.insertInto('confirmed_applications').values({ lockout_id: `${prefix}:${map!.id}`, farm_id: sprayFarm, field_id: seasonField, treatment_map_id: Number(map!.id), applied_at: appliedAt, recorded_at: appliedAt, operator_id: Number(user.id), evidence: '{}' }).execute()
+}
+const purpose = 'targeted-weed-control'
+const survey1 = await flight('2025-04-01 06:00:00', purpose, 10, [['weed', 300, 'treated'], ['weed', 100, 'open'], ['weed', 500, 'dismissed']])
+await spray(survey1, '2025-04-03T08:00:00.000Z', 'Compared Mix')
+await spray(survey1, '2025-04-04T08:00:00.000Z', 'Nitrogen', 'N')
+await flight('2025-04-10 06:00:00', 'field-mapping', 10, [['weed', 9000, 'open']])
+const survey2 = await flight('2025-04-20 06:00:00', purpose, 5, [['weed', 50, 'open'], ['disease', 700, 'open']])
+await spray(survey2, '2025-04-22T08:00:00.000Z', 'Early Mix')
+await spray(survey2, '2025-04-25T08:00:00.000Z', 'Late Mix')
+const effects = await treatmentEffects(sprayFarm, null)
+assert.deepEqual(effects.map(e => [e.product, e.state, e.changePercent === null ? null : Math.round(e.changePercent)]), [['Late Mix', 'waiting', null], ['Early Mix', 'sprayed_again', null], ['Compared Mix', 'compared', -75]])
+assert.deepEqual([effects[2]!.before.findings, effects[2]!.before.areaM2PerHa, effects[2]!.after?.findings, effects[2]!.after?.areaM2PerHa], [2, 40, 1, 10], 'dismissed findings, other kinds and other flights are left out')
+assert.deepEqual(await treatmentEffects(sprayFarm, []), [])
+assert.deepEqual(await treatmentEffects(sprayFarm + 1000, [seasonField]), [], 'another holding cannot ask for the field')
+assert.match(visibleText(await render('dashboard/seasons', 'en')), /Compared Mix[\s\S]*Findings: 2, 40 m²\/ha[\s\S]*Findings: 1, 10 m²\/ha[\s\S]*-75 %/)
+
 console.log(JSON.stringify({ oracle: 'dashboard-pages-render', rendered }))
