@@ -142,11 +142,11 @@ export const LoneWorkerAction = new Action({
     if (op === 'check_overdue') {
       return Response.json({ ok: true, data: evaluateLoneWorkerCheckIns(scoped.farmId) }, { headers: scoped.headers })
     }
-    if (op === 'list') {
-      return Response.json({ ok: true, data: { sessions: listLoneWorkerSessions(scoped.farmId) } }, { headers: scoped.headers })
-    }
-
     const authenticatedActor = String(scoped.actor.email ?? (scoped.actor.apiKeyId ? `api_key:${scoped.actor.apiKeyId}` : `user:${scoped.actor.userId}`))
+    if (op === 'list') {
+      // `worker` is the caller, so a second device can find the shift they already started.
+      return Response.json({ ok: true, data: { worker: authenticatedActor, sessions: listLoneWorkerSessions(scoped.farmId) } }, { headers: scoped.headers })
+    }
     if (op === 'check_in') {
       if (scoped.actor.apiKeyId) {
         return openFarmProblemResponse({
@@ -168,7 +168,8 @@ export const LoneWorkerAction = new Action({
       }
       return Response.json({ ok: true, data: res.session }, { headers: scoped.headers })
     }
-    if (op === 'close') {
+    // Installed apps send `end`. It must close the shift, or its timer runs out as a false alarm.
+    if (op === 'close' || op === 'end') {
       if (scoped.actor.apiKeyId) {
         return openFarmProblemResponse({
           status: 403,
@@ -198,6 +199,15 @@ export const LoneWorkerAction = new Action({
         })
       }
       return Response.json({ ok: true, data: res.session }, { headers: scoped.headers })
+    }
+
+    if (op !== 'start') {
+      return openFarmProblemResponse({
+        status: 422,
+        code: 'lone_worker_unknown_operation',
+        title: 'Unknown operation',
+        detail: 'operation must be start, check_in, close, list, check_overdue or evaluate_labor.',
+      })
     }
 
     // The worker names the task and the place, and ticks the checklist themself: nothing is assumed.
