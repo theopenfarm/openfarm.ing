@@ -1440,7 +1440,7 @@
     "okEmailSent": "If no other account uses that address, a confirmation link is on its way to it. Your current address stays in use until you follow it.",
     "okEmailChanged": "Your email address is changed. Use the new one to sign in.",
     "okPasswordChanged": "Your password is changed, and every other device is signed out.",
-    "errName": "Use 2 to 80 letters, without links or symbols such as < and @.",
+    "errName": "Use 2 to 80 letters, without links or symbols such as @ and #.",
     "errCurrentPassword": "The current password is not right. After several wrong attempts, wait a few minutes before the next one.",
     "errEmailInvalid": "Enter a valid new email address.",
     "errEmailSame": "That is already the address of this account.",

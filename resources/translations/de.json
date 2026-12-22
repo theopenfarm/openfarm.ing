@@ -1440,7 +1440,7 @@
     "okEmailSent": "Wenn kein anderes Konto diese Adresse nutzt, ist ein Bestätigungslink dorthin unterwegs. Bis Sie ihm folgen, gilt Ihre bisherige Adresse.",
     "okEmailChanged": "Ihre E-Mail-Adresse ist geändert. Melden Sie sich künftig mit der neuen an.",
     "okPasswordChanged": "Ihr Passwort ist geändert, alle anderen Geräte sind abgemeldet.",
-    "errName": "Verwenden Sie 2 bis 80 Buchstaben, ohne Links oder Zeichen wie < und @.",
+    "errName": "Verwenden Sie 2 bis 80 Buchstaben, ohne Links oder Zeichen wie @ und #.",
     "errCurrentPassword": "Das aktuelle Passwort stimmt nicht. Warten Sie nach mehreren falschen Versuchen einige Minuten.",
     "errEmailInvalid": "Geben Sie eine gültige neue E-Mail-Adresse ein.",
     "errEmailSame": "Das ist bereits die Adresse dieses Kontos.",

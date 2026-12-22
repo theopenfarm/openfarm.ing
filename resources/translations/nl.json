@@ -1440,7 +1440,7 @@
     "okEmailSent": "Als geen ander account dat adres gebruikt, is er een bevestigingslink naar onderweg. Tot u die volgt, blijft uw huidige adres gelden.",
     "okEmailChanged": "Uw e-mailadres is gewijzigd. Log voortaan in met het nieuwe adres.",
     "okPasswordChanged": "Uw wachtwoord is gewijzigd en alle andere apparaten zijn uitgelogd.",
-    "errName": "Gebruik 2 tot 80 letters, zonder links of tekens als < en @.",
+    "errName": "Gebruik 2 tot 80 letters, zonder links of tekens als @ en #.",
     "errCurrentPassword": "Het huidige wachtwoord klopt niet. Wacht na meerdere verkeerde pogingen een paar minuten.",
     "errEmailInvalid": "Vul een geldig nieuw e-mailadres in.",
     "errEmailSame": "Dat is al het adres van dit account.",
