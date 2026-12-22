@@ -360,7 +360,7 @@ export interface PreflightWelfareResult {
 export function assessPreflightWelfare(
   envelope: Envelope,
   context: EnvelopeContext = {},
-  options: { requireReadings?: boolean } = {},
+  options: { requireReadings?: boolean, light?: 'block' | 'warn' | 'ignore' } = {},
 ): PreflightWelfareResult {
   const blockReasons: string[] = []
   const warnings: string[] = []
@@ -434,8 +434,12 @@ export function assessPreflightWelfare(
     else if (weather.ground === 'muddy')
       warnings.push('Muddy footing: walk speed cap tightened by 15 per cent.')
 
-    if (weather.lowLight)
-      blockReasons.push('Low light or dusk: livestock depth perception degrades and fence collision risk rises sharply.')
+    if (weather.lowLight && options.light !== 'ignore') {
+      if (options.light === 'warn')
+        warnings.push('It is dark at this block. Livestock judge depth and fences badly now: light the way and keep people at the gate.')
+      else
+        blockReasons.push('Low light or dusk: livestock depth perception degrades and fence collision risk rises sharply.')
+    }
 
     if (weather.localHour != null && (weather.localHour >= 22 || weather.localHour < 6))
       warnings.push('Night quiet hours (Nachtruhe): directional speaker cues are automatically muted.')

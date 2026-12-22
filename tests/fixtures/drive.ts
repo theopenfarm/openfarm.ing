@@ -8,6 +8,7 @@ import { database } from '@stacksjs/config'
 import { recordFieldSprayLockout } from '../../app/Support/agronomy/phi-rei-lockout'
 import { setHoldingFeaturePolicy } from '../../app/Support/security/feature-killswitch'
 import { startMove,completeMove,abortMove,reconcileMove,planMove,authoriseMove,auditMoveRecord,movesFor } from '../../app/Support/herding/moves'
+import { daylitPlace } from '../support/daylight'
 // Only ever a disposable database in a fresh directory under the system temp
 // directory, and the one the app's config resolved, never a real one.
 const path = process.env.DB_DATABASE_PATH ?? ''
@@ -20,6 +21,11 @@ INSERT INTO fields(id,farm_id,name,slug,crop,hectares) VALUES (1,1,'A','A','gras
 INSERT INTO herds(id,farm_id,field_id,name,slug,head_count) VALUES (1,1,1,'herd','herd',20);
 INSERT INTO farm_capabilities(farm_id,feature_slug,status) VALUES(1,'automated-herding','active');
 INSERT INTO herd_moves(id,farm_id,herd_id,from_field_id,to_field_id,status,head_before,authorised_at,expires_at) VALUES (1,1,1,1,2,'authorised',20,'${new Date().toISOString()}','${new Date(Date.now()+5400000).toISOString()}')`)
+// A drive waits for daylight, so the blocks lie where it is day, or night, now.
+const sun = daylitPlace()
+const putBlocks = (place: { latitude: number, longitude: number }, where = 'true') => s.query(`update fields set latitude=?,longitude=? where ${where}`).run(place.latitude, place.longitude)
+const night = { latitude: sun.latitude, longitude: sun.longitude > 0 ? sun.longitude - 180 : sun.longitude + 180 }
+putBlocks(sun)
 const surveyRevision = sha256Hex(canonicalJson(s.query('SELECT id, gates, hectares, boundary, null as world, exclusions FROM fields ORDER BY id').all()))
 // A mild morning, as measured on site when the move was authorised.
 const mild = { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3, ground: 'dry' as const }
@@ -107,15 +113,24 @@ assert.equal(race.filter(r=>r.ok).length,1,JSON.stringify(race.map(r=>r.error)))
 const id = Number(race.find(r=>r.ok)!.move!.id)
 // A proposal needs no reading, but authorising one does: with no weather and no
 // mapped block to read a forecast for, the drive does not fly.
+s.exec('update fields set latitude=null,longitude=null')
 const unmeasured = await authoriseMove(1,id,1,new Date())
 assert.equal(unmeasured.ok,false)
 assert.match(unmeasured.error!,/temperature, humidity and wind/)
+putBlocks(night)
+assert.match((await authoriseMove(1,id,1,new Date(),mild)).error!,/^Low light/,'nothing is authorised in the dark')
+// A block that is not on the map is taken to lie where the holding's others do.
+s.exec('update fields set latitude=null,longitude=null')
+putBlocks(sun,'id=2')
 const auth = await authoriseMove(1,id,1,new Date(),mild)
 assert.ok(auth.ok,auth.error ?? 'authorise refused')
 const oldGates = s.query<{ gates: string | null }, []>('select gates from fields where id=3').get()?.gates ?? null
 s.exec(`UPDATE fields SET gates='[{"toFieldId":1,"x":0.5,"y":0.8}]' WHERE id=3`)
 assert.match((await startMove(1,id)).error!, /survey changed/)
 s.query('update fields set gates=? where id=3').run(oldGates)
+putBlocks(night)
+assert.match((await startMove(1,id)).error!,/^Low light/,'night fell before the launch')
+putBlocks(sun)
 const start = await startMove(1,id)
 assert.ok(start.ok,start.error ?? 'start refused')
 const finish = await completeMove(1,id,valid)

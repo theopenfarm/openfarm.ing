@@ -52,3 +52,12 @@ export interface MoveResult {
 export const REASONS = new Set(['rotation', 'gather', 'hazard', 'fence_breach', 'weather', 'manual'])
 
 export const EMERGENCY_REASONS = new Set(['hazard', 'fence_breach'])
+
+/**
+ * What darkness means for a drive. An ordinary one waits for daylight. Leaving
+ * a fire or a broken fence cannot, so there it is a warning, and the person
+ * who authorises the move decides.
+ */
+export function lightRule(reason: unknown): 'block' | 'warn' {
+  return EMERGENCY_REASONS.has(String(reason ?? '')) ? 'warn' : 'block'
+}

@@ -8,9 +8,9 @@ import Herd from '../../../Models/Herd'
 import HerdMove from '../../../Models/HerdMove'
 import Mission from '../../../Models/Mission'
 import { assessPreflightWelfare, envelopeFor } from '../envelope'
-import { civilHour } from '../weather'
+import { civilHour, isDarkAt } from '../weather'
 import { hasExpired, transition } from '../state'
-import { MoveConflict, emitMoveUpdated, normaliseFarmIds, withHoldingLock } from './scope'
+import { MoveConflict, emitMoveUpdated, lightRule, normaliseFarmIds, withHoldingLock } from './scope'
 import { envelopeContextForHerd } from './inputs'
 import { approvalsCoverAllBlocks, checkRoute, traversedBlocksFromMove } from './route'
 import { lapseMove } from './lapse'
@@ -61,10 +61,12 @@ export async function startMove(
     if (Number(move.head_before) !== Number(herd.head_count))
       throw new MoveConflict('Head count changed after authorisation.')
     const weather = typeof move.weather_snapshot === 'string' ? JSON.parse(move.weather_snapshot) : move.weather_snapshot
-    const launchWeather = { ...weather, ...Object.fromEntries(Object.entries(observations ?? {}).filter(([, value]) => value !== undefined)), localHour: civilHour(now) }
+    const observed = Object.fromEntries(Object.entries(observations ?? {}).filter(([, value]) => value !== undefined))
+    // An authorisation can be an hour and a half old, so the light is looked at again.
+    const launchWeather = { ...weather, ...observed, localHour: civilHour(now), lowLight: observations?.lowLight === true || await isDarkAt(ids[0]!, now) }
     const context = envelopeContextForHerd(herd, launchWeather)
     const envelope = envelopeFor(herd.pressure_profile, context)
-    const welfare = assessPreflightWelfare(envelope, context)
+    const welfare = assessPreflightWelfare(envelope, context, { light: lightRule(move.reason) })
     if (!welfare.ok)
       throw new MoveConflict(welfare.blockReasons[0]!)
     if (envelope.minStandoffM > move.min_standoff_m || envelope.maxMobSpeedMs < move.max_mob_speed_ms

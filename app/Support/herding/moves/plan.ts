@@ -126,8 +126,9 @@ async function reserveMove(request: PlanRequest, reading: DriveReading, now: Dat
   const envelope = envelopeFor(herd.pressure_profile, context)
   // A plan is a proposal: authorising it reads the weather of that moment,
   // so a plan drawn up before dawn needs no reading yet. Weather
-  // it does know to be unsafe still stops it.
-  const preflight = assessPreflightWelfare(envelope, context, { requireReadings: false })
+  // it does know to be unsafe still stops it. Whether it is dark now says
+  // nothing about when the drones will fly.
+  const preflight = assessPreflightWelfare(envelope, context, { requireReadings: false, light: 'ignore' })
   if (!preflight.ok)
     return { ok: false, status: 422, error: preflight.blockReasons[0]!, warnings: preflight.warnings }
 

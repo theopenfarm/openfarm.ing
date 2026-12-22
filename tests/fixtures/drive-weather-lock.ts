@@ -5,6 +5,7 @@ import { database } from '@stacksjs/config'
 import { db } from '@stacksjs/database'
 import { serverResponse } from '@stacksjs/router'
 import { injectGlobalAutoImports } from '@stacksjs/server'
+import { daylitPlace } from '../support/daylight'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -20,12 +21,14 @@ assert(session)
 // after its wait: it can only write while nobody holds the write lock.
 const other = new Database(privateDatabase, { readwrite: true })
 other.exec('PRAGMA busy_timeout = 0')
+// Each forecast is cached by place, so the blocks and the later moves of block 1 lie apart.
+const sun = daylitPlace()
 other.exec(`
   INSERT INTO farms(id, name, slug, user_id) VALUES (1, 'Hill farm', 'hill-farm', ${Number(user.id)});
   INSERT INTO fields(id, farm_id, name, slug, crop, hectares, boundary, gates, latitude, longitude) VALUES
-    (1, 1, 'Top', 'top', 'grass', 4, '[[0,0],[1,0],[1,0.5],[0,0.5]]', '[{"toFieldId":2,"x":0.5,"y":0.5}]', 48.1, 11.5),
-    (2, 1, 'Bottom', 'bottom', 'grass', 4, '[[0,0.5],[1,0.5],[1,1],[0,1]]', '[{"toFieldId":1,"x":0.5,"y":0.5}]', 49.2, 12.6),
-    (3, 1, 'Side', 'side', 'grass', 4, '[[1,0],[2,0],[2,1],[1,1]]', '[]', 50.3, 13.7);
+    (1, 1, 'Top', 'top', 'grass', 4, '[[0,0],[1,0],[1,0.5],[0,0.5]]', '[{"toFieldId":2,"x":0.5,"y":0.5}]', ${sun.latitude}, ${sun.longitude}),
+    (2, 1, 'Bottom', 'bottom', 'grass', 4, '[[0,0.5],[1,0.5],[1,1],[0,1]]', '[{"toFieldId":1,"x":0.5,"y":0.5}]', ${sun.latitude + 1}, ${sun.longitude}),
+    (3, 1, 'Side', 'side', 'grass', 4, '[[1,0],[2,0],[2,1],[1,1]]', '[]', ${sun.latitude + 2}, ${sun.longitude});
   INSERT INTO herds(id, farm_id, field_id, name, slug, head_count) VALUES (1, 1, 1, 'Ewes', 'ewes', 40);
   INSERT INTO farm_capabilities(farm_id, feature_slug, status) VALUES (1, 'automated-herding', 'active');
 `)
@@ -67,7 +70,7 @@ const moveId = Number(planned.body.data.id)
 
 // A forecast that fails is asked for once, before the lock, and not again
 // inside it; without readings nothing is authorised.
-other.exec(`UPDATE fields SET latitude = 47.7, longitude = 10.3 WHERE id = 1`)
+other.exec(`UPDATE fields SET latitude = ${sun.latitude + 3} WHERE id = 1`)
 duringFetch = () => { throw new Error('forecast service down') }
 const unread = await post(`/api/herding/${moveId}/authorise`, {}, 'auth-key-0000')
 assert.equal(unread.status, 422, JSON.stringify(unread.body))
@@ -76,14 +79,14 @@ fetches = 1
 
 // The mob is put on another block while the forecast is read: that forecast
 // says nothing about where it now stands, so nothing is authorised on it.
-other.exec(`UPDATE fields SET latitude = 51.4, longitude = 14.8 WHERE id = 1`)
+other.exec(`UPDATE fields SET latitude = ${sun.latitude + 4} WHERE id = 1`)
 duringFetch = () => { other.exec('UPDATE herds SET field_id = 3 WHERE id = 1') }
 const moved = await post(`/api/herding/${moveId}/authorise`, {}, 'auth-key-0001')
 assert.equal(fetches, 2)
 assert.equal(moved.status, 409, JSON.stringify(moved.body))
 assert.equal((other.query('SELECT status FROM herd_moves').get() as any).status, 'planned')
 
-other.exec('UPDATE herds SET field_id = 1 WHERE id = 1; UPDATE fields SET latitude = 52.5, longitude = 15.9 WHERE id = 1')
+other.exec(`UPDATE herds SET field_id = 1 WHERE id = 1; UPDATE fields SET latitude = ${sun.latitude + 5} WHERE id = 1`)
 duringFetch = () => {}
 const authorised = await post(`/api/herding/${moveId}/authorise`, {}, 'auth-key-0002')
 assert.equal(authorised.status, 200, JSON.stringify(authorised.body))

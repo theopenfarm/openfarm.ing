@@ -1,5 +1,6 @@
 import { civilHour, herdWeather } from '../../app/Support/herding/weather'
 import { describe, expect, it } from 'bun:test'
+import { HORIZON_DEG, sunElevationDeg } from '../../app/Support/agronomy/sunset'
 import {
   combineSplDb,
   distanceCompensatedSpeakerSplDb,
@@ -554,6 +555,26 @@ describe('species, vulnerability flags and preflight welfare gates', () => {
     const weather = await herdWeather(null, { temperatureC: 16, humidityPercent: 55, windSpeedMs: 3, localHour: 12 }, lateJune)
     expect(weather.localHour).toBe(23)
     expect(weather.temperatureC).toBe(16)
+  })
+
+  it('knows when it is dark at a place from the sun, not from what a client sends', () => {
+    // Sunset in Berlin (52.52 N, 13.41 E) is 21:33 local time on 21 June and 15:54 on 21 December.
+    const berlin = (iso: string) => sunElevationDeg(new Date(iso), 52.52, 13.41)
+    expect(berlin('2026-06-21T19:29:00Z')).toBeGreaterThan(HORIZON_DEG)
+    expect(berlin('2026-06-21T19:37:00Z')).toBeLessThan(HORIZON_DEG)
+    expect(berlin('2026-12-21T14:50:00Z')).toBeGreaterThan(HORIZON_DEG)
+    expect(berlin('2026-12-21T14:58:00Z')).toBeLessThan(HORIZON_DEG)
+    // At local noon on the June solstice it stands 90 - latitude + 23.44 degrees high.
+    expect(berlin('2026-06-21T11:08:00Z')).toBeCloseTo(60.92, 1)
+  })
+
+  it('waits for daylight, except to get a mob away from danger', () => {
+    const standard = envelopeFor('standard')
+    const dark = { weather: { temperatureC: 16, humidityPercent: 55, windSpeedMs: 3, lowLight: true } }
+    expect(assessPreflightWelfare(standard, dark, { light: 'block' }).ok).toBe(false)
+    const emergency = assessPreflightWelfare(standard, dark, { light: 'warn' })
+    expect(emergency.ok).toBe(true)
+    expect(emergency.warnings.join(' ')).toContain('It is dark')
   })
 
   it('catches chronic on-off harassment via leaky-bucket debt and new welfare breaches', () => {

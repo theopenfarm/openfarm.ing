@@ -1,5 +1,6 @@
 import type { WeatherConditions } from './envelope'
 import { config } from '@stacksjs/config'
+import { HORIZON_DEG, sunElevationDeg } from '../agronomy/sunset'
 import { fetchFieldWeather } from '../agronomy/weather-provider'
 import Field from '../../Models/Field'
 
@@ -7,7 +8,8 @@ import Field from '../../Models/Field'
  * The weather a herding drive is judged against. What the farmer measured on
  * site stands; whatever they left out is filled from the live forecast at the
  * mob's block. The hour is always the server's own civil hour, so quiet hours
- * cannot be skipped by sending a different one. When a reading is still missing
+ * cannot be skipped by sending a different one, and so is whether it is dark
+ * there: a client can only add that it is. When a reading is still missing
  * the welfare check blocks the drive, so weather is never assumed to be fine.
  */
 export async function herdWeather(
@@ -18,14 +20,16 @@ export async function herdWeather(
 ): Promise<WeatherConditions> {
   const weather: WeatherConditions = { ...(supplied ?? {}), localHour: civilHour(now) }
   const missing = weather.temperatureC === undefined || weather.humidityPercent === undefined || weather.windSpeedMs === undefined
-  if (!missing || !fieldId)
+  if (!fieldId)
+    return weather
+  weather.lowLight = weather.lowLight || await isDarkAt(fieldId, now)
+  if (!missing)
     return weather
 
-  const field = await Field.find(Number(fieldId)) as { latitude?: unknown, longitude?: unknown } | undefined
-  const latitude = Number(field?.latitude)
-  const longitude = Number(field?.longitude)
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || (latitude === 0 && longitude === 0))
+  const place = placeOf(await Field.find(Number(fieldId)))
+  if (!place)
     return weather
+  const { latitude, longitude } = place
 
   const live = await fetchFieldWeather(latitude, longitude, { live: true, now, fetchImpl: options.fetchImpl })
   // Illustrative fallback weather is not an observation, so it fills nothing.
@@ -36,6 +40,32 @@ export async function herdWeather(
   weather.windSpeedMs ??= live.windSpeedMs
   weather.windGustMs ??= live.gustSpeedMs
   return weather
+}
+
+/** A field's position, or null when none is recorded. */
+function placeOf(field: unknown): { latitude: number, longitude: number } | null {
+  const { latitude, longitude } = field as { latitude?: unknown, longitude?: unknown } ?? {}
+  if (latitude == null || longitude == null)
+    return null
+  const place = { latitude: Number(latitude), longitude: Number(longitude) }
+  return Number.isFinite(place.latitude) && Number.isFinite(place.longitude) && (place.latitude !== 0 || place.longitude !== 0) ? place : null
+}
+
+/** The middle of Germany, for a holding with no field on the map. Sunset across Germany and the Netherlands is within about half an hour of it. */
+const MIDDLE_OF_GERMANY = { latitude: 51, longitude: 10 }
+
+/**
+ * Whether the sun is below the horizon at a block, which is when livestock
+ * stop judging depth and fences well. A block with no position is taken to be
+ * where the holding's other fields are.
+ */
+export async function isDarkAt(fieldId: number, now: Date): Promise<boolean> {
+  const field = await Field.find(Number(fieldId)) as { farm_id?: unknown } | undefined
+  let place = placeOf(field)
+  if (!place && field)
+    place = (await Field.where('farm_id', Number(field.farm_id)).get()).map(placeOf).find(found => found !== null) ?? null
+  const { latitude, longitude } = place ?? MIDDLE_OF_GERMANY
+  return sunElevationDeg(now, latitude, longitude) < HORIZON_DEG
 }
 
 /** The weather a drive is judged on, and the block it was read for. */

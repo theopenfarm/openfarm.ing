@@ -10,7 +10,7 @@ import HerdMove from '../../../Models/HerdMove'
 import { assessPreflightWelfare, envelopeFor } from '../envelope'
 import { readDriveWeather } from '../weather'
 import { expiryFrom, hasExpired, transition } from '../state'
-import { EMERGENCY_REASONS, emitMoveUpdated, normaliseFarmIds, withHoldingLock } from './scope'
+import { EMERGENCY_REASONS, emitMoveUpdated, lightRule, normaliseFarmIds, withHoldingLock } from './scope'
 import { envelopeContextForHerd } from './inputs'
 import { approvalsCoverAllBlocks, checkRoute, emergencyWarnings, restCooldownMinutesRemaining, traversedBlocksFromMove } from './route'
 import { MOB_LEFT_THE_READING } from './plan'
@@ -96,7 +96,7 @@ async function grantAuthorisation(farmId: number, moveId: number, userId: number
   const judgedWeather = reading.weather
   const context = envelopeContextForHerd(herd, judgedWeather)
   const envelope = envelopeFor(herd?.pressure_profile, context)
-  const preflight = assessPreflightWelfare(envelope, context)
+  const preflight = assessPreflightWelfare(envelope, context, { light: lightRule(move.reason) })
   if (!preflight.ok)
     return { ok: false, status: 422, error: preflight.blockReasons[0]!, warnings: preflight.warnings }
 

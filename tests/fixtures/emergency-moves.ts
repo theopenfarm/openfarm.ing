@@ -5,6 +5,7 @@ import { database } from '@stacksjs/config'
 import PlanHerdMoves from '../../app/Jobs/PlanHerdMoves'
 import { authoriseMove, planMove, startMove } from '../../app/Support/herding/moves'
 import { setHoldingFeaturePolicy } from '../../app/Support/security/feature-killswitch'
+import { daylitPlace } from '../support/daylight'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
 assert(privateDatabase, 'Private database path is required')
@@ -36,8 +37,12 @@ threat(1, 1)
 await (PlanHerdMoves.handle as (this: Job) => Promise<unknown>).call(PlanHerdMoves)
 const proposed = db.query('SELECT id, reason, status, to_field_id FROM herd_moves').all() as { id: number, reason: string, status: string, to_field_id: number }[]
 assert.deepEqual(proposed.map(m => [m.reason, m.status, m.to_field_id]), [['hazard', 'planned', 2]], 'the job proposes the way out of the fire')
+// It is night here: a routine drive would wait for daylight, this one is warned about it and goes.
+const sun = daylitPlace()
+db.query('UPDATE fields SET latitude = ?, longitude = ?').run(sun.latitude, sun.longitude > 0 ? sun.longitude - 180 : sun.longitude + 180)
 const authorised = await authoriseMove(1, proposed[0]!.id, 1, new Date(), mild)
 assert.ok(authorised.ok, authorised.error ?? 'refused')
+assert.match(authorised.warnings!.join(' '), /It is dark/)
 const started = await startMove(1, proposed[0]!.id)
 assert.ok(started.ok, started.error ?? 'refused')
 assert.equal((db.query('SELECT status FROM herds WHERE id = 1').get() as { status: string }).status, 'moving')
