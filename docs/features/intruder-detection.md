@@ -36,7 +36,7 @@ camera misses the back gate where a van actually pulls up.
 | Watch | Thermal perimeter sensors at gates, fuel bays and yard entries detect people or vehicles entering outside working hours |
 | Mask | Property-line geofences and hardware privacy masks clip every frame to the holding, keeping public roads and neighbouring houses out of the record |
 | Verify | On a confirmed trigger, a docked drone lifts to an observation standoff inside the boundary to check the gate, yard or outlying shed without approaching anyone |
-| Alert | An encrypted alert with timestamped thermal and optical evidence lands on your phone or with your contracted security service, with every clip retention-bounded |
+| Alert | You are emailed straight away. If nobody answers a critical alarm, your deputy and your contracted security service are told next. The time-stamped evidence waits in the console, and every clip has a deletion date |
 
 ## Non-negotiable boundaries
 
@@ -104,7 +104,7 @@ thermal triggers, hardware privacy masks and encrypted alerting.
 | Jamming, power-cut & heartbeat watchdog (`MonitorSecurityHeartbeats`) | Flags simultaneous mains-power loss and RF/cellular link loss as Critical Jamming while holding aerial launch to prevent spoofed off-boundary flight | Unmonitored single-SIM alarms |
 | Geofence, GDPR privacy mask & Legal Hold vault (`app/Support/security/privacy.ts`) | Enforces property-line polygons, computes signed zone digests, exports SHA-256 chain-of-custody manifests for police/insurers, and purges expired clips automatically (`PurgeExpiredSecurityClips`) unless placed under Legal Hold | Cloud NVR subscription and manual redaction |
 | Security Console & Deterministic Playground | Manage modes, sensors, passes, permits, Legal Holds, silent readiness drills, Island Mode snapshots, and Fleet Emergency Halt at [/dashboard/security](/dashboard/security), or inspect 12 live cyber-physical scenarios at [/playground/security](/playground/security) | Opaque vendor black-box controllers |
-| Cyber-physical safety & resilience stack | GNSS anti-spoofing, NTRIP anchor checks, dock BMS thermal-runaway checks, air-ground deconfliction, barn life-support sub-minute escalation, silent duress PIN, and a password or authenticator check before protected actions | Unverified single-layer alarms |
+| Cyber-physical safety & resilience stack | GNSS anti-spoofing, NTRIP anchor checks, dock BMS thermal-runaway checks, air-ground deconfliction, barn life-support alarms that ignore quiet hours, silent duress PIN, and a password or authenticator check before protected actions | Unverified single-layer alarms |
 
 ### Legal constraints
 

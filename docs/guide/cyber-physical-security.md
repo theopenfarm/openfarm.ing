@@ -38,7 +38,7 @@ Implemented in `app/Support/security/dock-safety.ts`:
 
 | Threat | Defense | Action on trip |
 |---|---|---|
-| Physical pry / SD-card theft | Reed switch + 3-axis shock sensor without active NFC/FIDO2 maintenance ticket | Lock launch, set `zeroizeLocalCredentials: true`, alert via out-of-band link |
+| Physical pry / SD-card theft | Reed switch + 3-axis shock sensor without active NFC/FIDO2 maintenance ticket | Lock launch, set `zeroizeLocalCredentials: true`, report the tampering |
 | LiPo / LiFePO4 charging fire | Cell voltage delta `>= 180 mV`, `dT/dt >= 2.0 C/min`, temp `>= 55 C`, or cabinet VOC/H2 `>= 150 ppm` | Open high-current DC charging contactor, quarantine battery serial, escalate Tier 3 fire alert |
 | Offline compute tampering | TPM 2.0 PCR + `dm-verity` measured boot + disabled USB/UART ports | Refuse launch when attestation fails |
 | Human/animal near opening lid | External 60 GHz mmWave radar (`< 3.0 m`) + lid motor current-limit pinch detection | Hold lid actuation and prop arming |

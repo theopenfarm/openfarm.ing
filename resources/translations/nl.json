@@ -339,7 +339,7 @@
       "steps.0.text": "Dezelfde route wordt op een vast schema gevlogen zodat elke vlucht vergelijkbaar is met de vorige.",
       "steps.1.text": "Vraatschade, legering en gaten in het gewas worden uit de beelden gehaald en tot op de vierkante meter gelokaliseerd.",
       "steps.2.text": "Elk aangetast vlak krijgt een identiteit en wordt over vluchten gevolgd, zodat groei of terugval zichtbaar is.",
-      "steps.3.text": "Zodra een vlak uw drempel passeert, komt de melding met de kaart al getekend op uw telefoon."
+      "steps.3.text": "Zodra een vlak uw drempel passeert, wordt het aan u gemeld met de kaart al getekend."
     },
     "precision-fertilisation": {
       "name": "Precisiebemesting",
@@ -708,7 +708,7 @@
       "steps.2.title": "Verifiëren",
       "steps.2.text": "Bij een bevestigde melding stijgt een drone uit het dock naar een veilige observatieafstand binnen de grens om poort, erf of loods te controleren zonder iemand te benaderen.",
       "steps.3.title": "Alarmeren",
-      "steps.3.text": "Een versleutelde melding met tijdgestempelde warmte- en zichtbeelden gaat naar uw telefoon of beveiligingsdienst, waarbij elke clip een vaste bewaartermijn heeft."
+      "steps.3.text": "U krijgt meteen een e-mail. Reageert niemand op een kritiek alarm, dan worden daarna uw vervanger en uw beveiligingsdienst gewaarschuwd. Het bewijs met tijdstempel staat in de console en elke clip heeft een verwijderdatum."
     },
     "sustainability-dashboard": {
       "name": "Duurzaamheidsrapportage",
@@ -3860,11 +3860,11 @@
     "reasonPowerCut": "UPS-bewaking actief; de vaste perimetercamera's blijven op accu werken terwijl de beheerder de hoofdschakelaar controleert.",
     "advisoryBatteryRunaway": "Voorteken van thermal runaway in de dockaccu: laadcontactor geopend en luchtstart vergrendeld.",
     "reasonBatteryRunaway": "Docklader losgekoppeld en luchtstart vergrendeld; brandalarm direct geëscaleerd.",
-    "advisoryJamming": "Vermoedelijke RF- of GNSS-storing of spoofing: autonome luchtstart aangehouden om een gemanipuleerde vlucht over de grens te voorkomen; lokale edge-opslag en een LoRa- of cloudmelding buiten de gestoorde band nemen het over.",
+    "advisoryJamming": "Vermoedelijke RF- of GNSS-storing of spoofing: autonome luchtstart aangehouden om een gemanipuleerde vlucht over de grens te voorkomen; bewijs blijft in de lokale edge-opslag bewaard.",
     "reasonJamming": "Luchtstart aangehouden bij vermoedelijke RF- of GNSS-storing; lokale edge-camera's nemen op in een versleutelde buffer.",
     "advisoryCounterUas": "Passief, wettig anti-dronebeleid actief: Remote ID- en RF-bewijs wordt alleen vastgelegd; geen actieve storing of onderschepping.",
     "reasonRogueDrone": "Eigen drones blijven aan de grond zolang er een onbevoegde drone boven het erf hangt, om een botsing in de lucht te voorkomen.",
-    "advisoryLifeSupport": "Uitval van stalventilatie of koelketen negeert stille uren en escaleert binnen een minuut via een spraakoproep.",
+    "advisoryLifeSupport": "Uitval van stalventilatie of koelketen wordt ook tijdens stille uren meteen gemaild en gaat zonder antwoord door naar de vervanger en de meldkamer.",
     "reasonBarnLifeSupport": "De OFR-1 rover rijdt direct de stalgang in voor een visuele controle terwijl de noodescalatie loopt.",
     "advisoryPermitGate": "Nachtelijke of onbemande luchtstart geblokkeerd: controleer de SORA-vergunning, het groene nachtlicht, de AVG-borden en de hash van de privacymaskers bij Beveiligingsvergunningen.",
     "reasonPermitGate": "Luchtstart geblokkeerd door een openstaande luchtvaart- of AVG-vergunning; de OFR-1 grondrover of vaste camera's verzorgen de controle.",

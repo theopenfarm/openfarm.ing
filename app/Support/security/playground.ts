@@ -341,7 +341,7 @@ export const SECURITY_SCENARIOS: readonly SecurityScenario[] = [
     slug: 'barn-ventilation-life-support',
     name: 'Barn ventilation & milk-tank power fault',
     category: 'hazard',
-    brief: 'At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, fires the guaranteed-ACK escalation ladder (critical push -> SMS -> voice call -> backup), and sends OFR-1 inside the barn aisle.',
+    brief: 'At 03:20 hours, poultry barn exhaust airflow drops to zero as CO2 climbs past 2800 ppm. Barn life-support telemetry bypasses quiet hours, emails the farmer at once, passes an unanswered alarm on to the deputy and the control room, and sends OFR-1 inside the barn aisle.',
     mode: 'working_day',
     signals: [
       { sensorName: 'Barn ventilation & CO2 node', kind: 'barn_life_support', zoneLabel: 'South livestock barn', subject: 'barn_ventilation_failure', confidence: 0.99, readingValue: 2850, readingUnit: 'ppm CO2', indoorOrCovered: true },

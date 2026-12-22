@@ -33,7 +33,7 @@ actual extent was never mapped.
 | Patrol | The same route is flown on a fixed schedule so every flight is comparable with the last |
 | Detect | Feeding damage, lodging and canopy holes are picked out of the imagery and located to the square metre |
 | Track | Each affected area gets an identity and is followed across flights, so growth or collapse is visible |
-| Alert | When an area crosses the threshold you set, the alert lands on your phone with the map already drawn |
+| Alert | When an area crosses the threshold you set, it is reported to you with the map already drawn |
 
 ## What you get
 
@@ -94,7 +94,7 @@ corner has trebled since Monday".
 | Damage segmentation | A segmentation model (U-Net class, or SAM-assisted labelling then a small supervised model) | Apache-2.0 | vendor analytics tiers |
 | Anomaly fallback | Per-field z-score on the change layer, no labels needed | own code | |
 | Tracking | IoU association plus Hungarian assignment over georeferenced polygons | scipy, BSD | |
-| Alerting | Threshold rules, then push through the notification stack | this repo | |
+| Alerting | Threshold rules, then an email through the notification stack | this repo | |
 | Route export | GPX and KML for the scout's phone | GDAL, MIT | |
 
 Start with the anomaly fallback. Species-level pest identification from 1 cm/px

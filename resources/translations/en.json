@@ -339,7 +339,7 @@
       "steps.2.title": "Track",
       "steps.2.text": "Each affected area gets an identity and is followed across flights, so growth or collapse is visible.",
       "steps.3.title": "Alert",
-      "steps.3.text": "When an area crosses the threshold you set, the alert lands on your phone with the map already drawn."
+      "steps.3.text": "When an area crosses the threshold you set, it is reported to you with the map already drawn."
     },
     "precision-fertilisation": {
       "name": "Precision fertilisation",
@@ -708,7 +708,7 @@
       "steps.2.title": "Verify",
       "steps.2.text": "On a confirmed trigger, a docked drone lifts to an observation standoff inside the boundary to check the gate, yard or outlying shed without approaching anyone.",
       "steps.3.title": "Alert",
-      "steps.3.text": "An encrypted alert with timestamped thermal and optical evidence lands on your phone or with your contracted security service, with every clip retention-bounded."
+      "steps.3.text": "You are emailed straight away. If nobody answers a critical alarm, your deputy and your contracted security service are told next. The time-stamped evidence waits in the console, and every clip has a deletion date."
     },
     "sustainability-dashboard": {
       "name": "Sustainability reporting",
@@ -3860,11 +3860,11 @@
     "reasonPowerCut": "UPS backup monitoring active; fixed perimeter cameras stay live on battery while the operator inspects the mains breaker.",
     "advisoryBatteryRunaway": "Dock battery thermal-runaway precursor: charger contactor opened and aerial launch locked.",
     "reasonBatteryRunaway": "Dock charger isolated and aerial launch locked; fire alert escalated immediately.",
-    "advisoryJamming": "Suspected RF or GNSS jamming or spoofing: autonomous aerial launch held to prevent a spoofed flight past the boundary; the local edge vault and an out-of-band LoRa or cloud alert take over.",
+    "advisoryJamming": "Suspected RF or GNSS jamming or spoofing: autonomous aerial launch held to prevent a spoofed flight past the boundary; evidence is kept on the local edge vault.",
     "reasonJamming": "Aerial launch held during suspected RF or GNSS jamming or spoofing; local edge cameras record to an encrypted buffer.",
     "advisoryCounterUas": "Passive, lawful counter-drone policy active: Remote ID and RF evidence are logged only; no active jamming or interception.",
     "reasonRogueDrone": "Farm aircraft stay grounded while an unauthorised third-party drone is overhead, to avoid a collision in the air.",
-    "advisoryLifeSupport": "A barn ventilation or cold-chain failure bypasses quiet hours and escalates by voice call within a minute.",
+    "advisoryLifeSupport": "A barn ventilation or cold-chain failure is emailed at once, quiet hours or not, and goes on to the deputy and the control room if nobody answers.",
     "reasonBarnLifeSupport": "The OFR-1 rover drives into the barn aisle for an immediate visual check while the emergency escalation runs.",
     "advisoryPermitGate": "Night or unattended aerial launch gated: check the SORA permit, green night strobe, GDPR signage and privacy-mask digest under Security Permits.",
     "reasonPermitGate": "Aerial launch blocked by a pending aviation or GDPR permit; the OFR-1 ground rover or fixed cameras handle verification.",

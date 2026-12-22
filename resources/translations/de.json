@@ -339,7 +339,7 @@
       "steps.0.text": "Dieselbe Route wird nach festem Plan geflogen, damit jeder Flug mit dem vorigen vergleichbar ist.",
       "steps.1.text": "Fraßschäden, Lager und Lücken im Bestand werden aus den Aufnahmen gelesen und auf den Quadratmeter verortet.",
       "steps.2.text": "Jede betroffene Fläche bekommt eine Identität und wird über Flüge verfolgt, sodass Wachstum oder Rückgang sichtbar wird.",
-      "steps.3.text": "Überschreitet eine Fläche Ihre Schwelle, kommt die Meldung mit der bereits gezeichneten Karte auf Ihr Telefon."
+      "steps.3.text": "Überschreitet eine Fläche Ihre Schwelle, wird sie Ihnen mit der bereits gezeichneten Karte gemeldet."
     },
     "precision-fertilisation": {
       "name": "Präzisionsdüngung",
@@ -708,7 +708,7 @@
       "steps.2.title": "Prüfen",
       "steps.2.text": "Bei bestätigtem Auslöser steigt eine Drohne aus dem Dock auf Beobachtungsabstand innerhalb der Grenze, um Tor, Hof oder Nebengebäude zu prüfen, ohne sich jemandem zu nähern.",
       "steps.3.title": "Alarmieren",
-      "steps.3.text": "Ein verschlüsselter Alarm mit zeitgestempelten Wärme- und Sichtbildern geht an Ihr Telefon oder Ihren Sicherheitsdienst, wobei jeder Clip automatisch fristgerecht gelöscht wird."
+      "steps.3.text": "Sie erhalten sofort eine E-Mail. Reagiert niemand auf einen kritischen Alarm, werden als Nächstes Ihre Vertretung und Ihr Sicherheitsdienst benachrichtigt. Die zeitgestempelten Beweise liegen in der Konsole, und jeder Clip hat ein Löschdatum."
     },
     "sustainability-dashboard": {
       "name": "Nachhaltigkeitsberichte",
@@ -3860,11 +3860,11 @@
     "reasonPowerCut": "USV-Überwachung aktiv; die festen Perimeterkameras laufen auf Akku weiter, während der Betreiber den Hauptschalter prüft.",
     "advisoryBatteryRunaway": "Vorstufe eines thermischen Durchgehens im Dock-Akku: Ladeschütz geöffnet und Drohnenstart gesperrt.",
     "reasonBatteryRunaway": "Dock-Ladegerät getrennt und Drohnenstart gesperrt; Brandalarm sofort eskaliert.",
-    "advisoryJamming": "Verdacht auf Funk- oder GNSS-Störung oder Spoofing: autonomer Drohnenstart zurückgehalten, damit kein manipulierter Flug über die Grundstücksgrenze erfolgt; lokaler Edge-Speicher und ein LoRa- oder Cloud-Alarm außerhalb des gestörten Bands übernehmen.",
+    "advisoryJamming": "Verdacht auf Funk- oder GNSS-Störung oder Spoofing: autonomer Drohnenstart zurückgehalten, damit kein manipulierter Flug über die Grundstücksgrenze erfolgt; Beweise werden im lokalen Edge-Speicher gesichert.",
     "reasonJamming": "Drohnenstart bei vermuteter Funk- oder GNSS-Störung zurückgehalten; lokale Edge-Kameras zeichnen in einen verschlüsselten Puffer auf.",
     "advisoryCounterUas": "Passive, rechtskonforme Drohnenabwehr aktiv: Remote-ID- und Funkbelege werden nur protokolliert; keine aktive Störung und kein Abfangen.",
     "reasonRogueDrone": "Eigene Drohnen bleiben am Boden, solange eine fremde Drohne über dem Hof ist, um eine Kollision in der Luft zu vermeiden.",
-    "advisoryLifeSupport": "Ein Ausfall von Stalllüftung oder Kühlkette umgeht die Ruhezeiten und eskaliert binnen einer Minute per Sprachanruf.",
+    "advisoryLifeSupport": "Ein Ausfall von Stalllüftung oder Kühlkette wird auch in den Ruhezeiten sofort per E-Mail gemeldet und geht ohne Antwort weiter an Vertretung und Leitstelle.",
     "reasonBarnLifeSupport": "Der OFR-1 Rover fährt sofort in den Stallgang zur Sichtprüfung, während die Notfall-Eskalation läuft.",
     "advisoryPermitGate": "Nacht- oder unbeaufsichtigter Drohnenstart gesperrt: SORA-Genehmigung, grünes Nachtlicht, DSGVO-Beschilderung und Hash der Privatsphärenmasken unter Sicherheitsgenehmigungen prüfen.",
     "reasonPermitGate": "Drohnenstart durch eine offene Luftfahrt- oder DSGVO-Genehmigung gesperrt; OFR-1 Bodenrover oder feste Kameras übernehmen die Prüfung.",
