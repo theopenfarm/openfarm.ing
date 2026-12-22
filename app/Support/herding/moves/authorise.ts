@@ -38,9 +38,9 @@ export async function authoriseMove(
     return { ok: false, status: 404, error: 'No such move on this holding.' }
 
   const judged = reading ?? await moveWeather(farmIds, moveId, weather, now)
-  const result = await withHoldingLock(Number(found.farm_id), () => grantAuthorisation(Number(found.farm_id), moveId, userId, judged, now))
-  if (result.ok)
-    emitMoveUpdated(result.move)
+  let lapsed: unknown
+  const result = await withHoldingLock(Number(found.farm_id), () => grantAuthorisation(Number(found.farm_id), moveId, userId, judged, now, (row) => { lapsed = row }))
+  emitMoveUpdated(result.ok ? result.move : lapsed)
   return result
 }
 
@@ -51,13 +51,13 @@ export async function moveWeather(farmScope: FarmScope, moveId: number, supplied
   return readDriveWeather(herd?.field_id, supplied, now)
 }
 
-async function grantAuthorisation(farmId: number, moveId: number, userId: number, reading: DriveReading, now: Date): Promise<MoveResult> {
+async function grantAuthorisation(farmId: number, moveId: number, userId: number, reading: DriveReading, now: Date, onLapsed: (row: unknown) => void): Promise<MoveResult> {
   const move = await HerdMove.where('id', Number(moveId)).where('farm_id', farmId).first() as any
   if (!move?.id)
     return { ok: false, status: 404, error: 'No such move on this holding.' }
 
   if (move.status === 'planned' && hasExpired(move, now)) {
-    await lapseMove(move, now)
+    onLapsed(await lapseMove(move, now))
     return { ok: false, status: 409, error: 'Nobody answered this proposal in time, so it has lapsed. Plan a fresh move.' }
   }
 

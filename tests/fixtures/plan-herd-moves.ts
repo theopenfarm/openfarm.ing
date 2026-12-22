@@ -3,8 +3,10 @@ import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
 import { readFileSync } from 'node:fs'
 import { database } from '@stacksjs/config'
+import { listen } from '@stacksjs/events'
 import PlanHerdMoves from '../../app/Jobs/PlanHerdMoves'
 import { abortMove, authoriseMove, expireStaleMoves, movesFor, planMove, systemAbortReason } from '../../app/Support/herding/moves'
+import { runWithIdempotency } from '../../app/Support/notifications/dispatcher'
 import { setHoldingFeaturePolicy } from '../../app/Support/security/feature-killswitch'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -117,10 +119,28 @@ const wethers = () => db.query('SELECT id, reason, status, to_field_id FROM herd
 const waitsUntil = Date.parse(String((db.query('SELECT expires_at FROM herd_moves WHERE herd_id = 11').get() as { expires_at: string }).expires_at))
 assert.ok(waitsUntil > Date.now() + 12 * 3_600_000, 'an evening proposal can still be answered in the morning')
 assert.ok(waitsUntil < Date.now() + 23 * 3_600_000, 'it has lapsed before the next morning\'s run, across a clock change too')
-db.query('UPDATE herd_moves SET expires_at = ? WHERE herd_id = 11').run(new Date(Date.now() - 60_000).toISOString())
-const late = await authoriseMove(2, wethers()[0]!.id, 1, new Date(), { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3 })
-assert.equal(late.status, 409, 'a lapsed proposal cannot be authorised')
-assert.equal(wethers()[0]!.status, 'expired')
+// `stored` is read on another connection, which sees only what is committed.
+const announced: Array<{ id: number, status: string, stored: string }> = []
+listen('herdmove:updated' as never, ((move: any) => {
+  announced.push({ id: Number(move.id), status: String(move.status), stored: wethers()[0]!.status })
+}) as never)
+const lateId = wethers()[0]!.id
+const authoriseLate = () => authoriseMove(2, lateId, 1, new Date(), { temperatureC: 14, humidityPercent: 60, windSpeedMs: 3 })
+const lapseIt = () => db.query(`UPDATE herd_moves SET status = 'planned', expires_at = ? WHERE id = ?`).run(new Date(Date.now() - 60_000).toISOString(), lateId)
+lapseIt()
+assert.equal((await authoriseLate()).status, 409, 'a lapsed proposal cannot be authorised')
+assert.equal((await authoriseLate()).status, 409)
+await Bun.sleep(50)
+assert.deepEqual(announced, [{ id: lateId, status: 'expired', stored: 'expired' }], 'the lapse is announced once, after it is committed')
+
+// The same under an idempotency key, whose transaction is the outer one.
+lapseIt()
+announced.length = 0
+const keyed = () => runWithIdempotency({ scope: 'late', owner: { farmId: 2 }, key: 'late-1', payload: {}, execute: async () => Response.json({}, { status: (await authoriseLate()).status }) })
+assert.equal((await keyed()).status, 409)
+assert.equal((await keyed()).status, 409, 'replayed')
+await Bun.sleep(50)
+assert.deepEqual(announced, [{ id: lateId, status: 'expired', stored: 'expired' }])
 await run(PlanHerdMoves)
 assert.deepEqual(wethers().map(m => [m.reason, m.status]), [['rotation', 'expired'], ['rotation', 'planned']], 'the next run proposes again')
 
