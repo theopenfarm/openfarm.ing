@@ -17,7 +17,7 @@ Wet-bulb depression (`Delta-T = T_dry - T_wet`, computed via Stull's empirical w
 | `8.0 - 10.0 C` | `marginal_evaporation` (permitted with caution) | Use coarse anti-drift nozzles and lower boom/flight height |
 | `> 10.0 C` | `prohibited_evaporation` (blocked) | Rapid evaporation causes poor coverage and vapor drift |
 
-Live field-centroid weather is fetched from Open-Meteo / DWD ICON-D2 behind a sliding-window circuit breaker with a 15-minute cache and a deterministic offline fallback so operations never fail during upstream outages.
+Live field-centroid weather is fetched from Open-Meteo, which picks the best model for the position (DWD ICON in Germany, with visibility from another model because ICON has none), behind a sliding-window circuit breaker with a 15-minute cache and a deterministic offline fallback so operations never fail during upstream outages.
 
 ## Pollinator protection (`Bienenschutzverordnung` `B1` / `B2` / `B4`)
 

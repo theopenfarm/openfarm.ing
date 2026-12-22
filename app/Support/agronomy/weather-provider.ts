@@ -1,15 +1,16 @@
+import { log } from '@stacksjs/logging'
 import { assessFrostInversionRisk } from './field-science'
 import { evaluateDeltaTSprayWindow } from './spray-compliance'
 import { evaluateWeatherWindow } from './sustainability'
 
 /**
- * Field-Coordinate Weather Forecast Adapter (Open-Meteo / DWD ICON-D2) with
+ * Field-Coordinate Weather Forecast Adapter (Open-Meteo, best model for the position) with
  * sliding-window circuit breaker, 15-minute TTL cache, and deterministic
  * offline fallback so rural operations never block on upstream API outages.
  */
 
 export interface FieldWeatherSnapshot {
-  source: 'open-meteo-dwd' | 'offline-fallback'
+  source: 'open-meteo' | 'offline-fallback'
   operational: boolean
   observedAt?: string
   latitude: number
@@ -127,7 +128,9 @@ export async function fetchFieldWeather(
   const timer = setTimeout(() => controller.abort(), 3_000)
 
   try {
-    const url = `https://api.open-meteo.com/v1/dwd-icon?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover,visibility,dew_point_2m&timezone=GMT&wind_speed_unit=ms`
+    // The general forecast, not the DWD ICON endpoint: ICON answers visibility
+    // with null, and no flight may be cleared without it.
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,precipitation,cloud_cover,visibility,dew_point_2m&timezone=GMT&wind_speed_unit=ms`
     const fetcher = options.fetchImpl ?? fetch
     const res = await fetcher(url, { signal: controller.signal, headers: { Accept: 'application/json' } })
     if (!res.ok)
@@ -171,7 +174,7 @@ export async function fetchFieldWeather(
 
     const deltaT = evaluateDeltaTSprayWindow(airTempC, rh)
     const snapshot: FieldWeatherSnapshot = {
-      source: 'open-meteo-dwd',
+      source: 'open-meteo',
       operational: true,
       observedAt: observedDate.toISOString(),
       latitude: lat,
@@ -205,7 +208,8 @@ export async function fetchFieldWeather(
     setWeatherCache(key, { expiresAtMs: Math.min(observed + 30 * 60000, now.getTime() + 15 * 60_000), snapshot })
     return snapshot
   }
-  catch {
+  catch (error) {
+    log.warn(`[weather] live lookup failed, answering with sample weather: ${error instanceof Error ? error.message : String(error)}`)
     cbFailures += 1
     if (cbFailures >= 3)
       cbOpenUntilMs = now.getTime() + 5 * 60_000

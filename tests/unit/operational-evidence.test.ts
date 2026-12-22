@@ -77,6 +77,15 @@ test('empty live weather cannot clear any flight or poison the live cache', asyn
   expect(live.operational).toBe(true)
   expect(live.precipitationMmH).toBe(4)
   expect(live.flightWindow.sprayingPermitted).toBe(false)
+  // The DWD ICON endpoint answers visibility with null, so asking it left every lookup on sample weather.
+  let asked = ''
+  await fetchFieldWeather(14, 15, { now, live: true, fetchImpl: Object.assign(async (url: unknown) => {
+    asked = String(url)
+    return Response.json(data)
+  }, { preconnect: fetch.preconnect }) as typeof fetch })
+  expect(new URL(asked).pathname).toBe('/v1/forecast')
+  const blind = await fetchFieldWeather(16, 17, { now, live: true, fetchImpl: fetchJson({ ...data, current: { ...data.current, visibility: null } }) })
+  expect(blind.operational).toBe(false)
 })
 
 test('bee gate uses one local evening window and honors mix escalation', () => {
