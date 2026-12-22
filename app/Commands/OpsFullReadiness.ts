@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { defineCommand, log } from '@stacksjs/cli'
+import { sendAlert } from '@stacksjs/notifications'
 import Farm from '../Models/Farm'
 import { summarizeAiActGovernance } from '../Support/security/ai-act-ledger'
 import { evaluateOpenFarmProdPosture } from '../Support/security/feature-killswitch'
@@ -36,22 +37,45 @@ export default defineCommand({
       }
 
       let pendingAi = 0
-      let ktBroken = 0
+      const ktBroken: number[] = []
       for (const farm of farms) {
         if (!farm?.id) continue
         const id = Number(farm.id)
         pendingAi += summarizeAiActGovernance(id).pendingHumanReview
-        if (!verifyHoldingKeyTransparency(id).valid) ktBroken += 1
+        try {
+          if (!verifyHoldingKeyTransparency(id).valid) ktBroken.push(id)
+        }
+        catch (err) {
+          log.error(`[ops:readiness] Key Transparency log of farm ${id} cannot be read: ${err instanceof Error ? err.message : String(err)}`)
+          ktBroken.push(id)
+        }
       }
 
-      log.info(`[ops:readiness] SLO=${slo.observedAvailabilityPct}% (${slo.alertState}), security.txt=${secTxtDays}d, prodPosture=${posture.passed ? 'PASS' : 'FAIL'}, ktBroken=${ktBroken}, aiPendingHitl=${pendingAi}`)
+      log.info(`[ops:readiness] SLO=${slo.observedAvailabilityPct}% (${slo.alertState}), security.txt=${secTxtDays}d, prodPosture=${posture.passed ? 'PASS' : 'FAIL'}, ktBroken=${ktBroken.length}, aiPendingHitl=${pendingAi}`)
+      for (const finding of posture.findings.filter(finding => finding.severity === 'warning'))
+        log.warn(`[ops:readiness] ${finding.code}: ${finding.message}`)
       // A burnt error budget is reported, never a reason to refuse a release:
       // the release may be the fix.
       if (slo.alertState === 'exhausted' || slo.alertState === 'fast_burn')
         log.warn(`[ops:readiness] SLO error budget is ${slo.alertState}; the release goes ahead.`)
-      const failed = dbFailed || !posture.passed || ktBroken > 0 || !Number.isFinite(secTxtDays) || secTxtDays <= 0
+      // The same for a broken Key Transparency log. One holding's damaged log
+      // must not stop every deploy, the one that repairs it included, but
+      // somebody has to look at it: possible tampering is told to people.
+      if (ktBroken.length > 0) {
+        log.error(`[ops:readiness] Key Transparency log BROKEN for farm(s) ${ktBroken.join(', ')}: entries were changed, removed or cannot be read. The release goes ahead; investigate before trusting those holdings' device keys.`)
+        await sendAlert({
+          title: `Key Transparency log broken for ${ktBroken.length} holding(s)`,
+          source: 'ops:readiness',
+          detail: [
+            `Farm ids: ${ktBroken.join(', ')}`,
+            'Entries of the append-only device key log were changed, removed or cannot be read. Investigate before trusting the device keys of these holdings.',
+          ],
+          url: 'https://openfarm.ing/docs/guide/operations',
+        })
+      }
+      const failed = dbFailed || !posture.passed || !Number.isFinite(secTxtDays) || secTxtDays <= 0
       if (failed) {
-        log.error(`[ops:readiness] Readiness gate FAILED (dbFailed=${dbFailed}, prodPosture=${posture.passed}, ktBroken=${ktBroken}, secTxtDays=${secTxtDays}).`)
+        log.error(`[ops:readiness] Readiness gate FAILED (dbFailed=${dbFailed}, prodPosture=${posture.passed}, secTxtDays=${secTxtDays}).`)
         process.exitCode = 1
       }
     }

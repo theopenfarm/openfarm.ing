@@ -275,9 +275,12 @@ Runs a consolidated pre-deploy readiness check covering RFC 9116 `security.txt` 
 rolling SLO availability and error budget, Key Transparency log integrity, EU AI Act
 pending human-in-the-loop reviews, and production configuration posture. Every
 release runs it on the server before the database snapshot (`config/cloud.ts`).
-It fails on a database it cannot read, a failed posture check, a broken Key
-Transparency log or an expired `security.txt`; a burnt error budget is only a
-warning, because the release may be the fix.
+It fails on a database it cannot read, a failed posture check or an expired
+`security.txt`. A burnt error budget is only a warning, because the release may
+be the fix. So is a broken Key Transparency log, which is logged as an error
+and mailed to the [alert recipients](/guide/operations#who-is-told): one
+holding's damaged log must not stop every deploy. It also repeats every posture
+warning, such as backups with no offsite copy.
 
 ## ops:fim-audit
 

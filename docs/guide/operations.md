@@ -67,6 +67,57 @@ release that matches the snapshot. This also starts the services again:
 Check `/api/health/ready`, and keep the damaged file until the cause is
 understood.
 
+## Offsite backups
+
+Until `DB_BACKUP_DESTINATION` is set, the nightly dumps and the pre-deploy
+snapshots all sit on the same disk as the database. Losing that disk or that
+server loses the database and every backup of it. Every deploy says so, on the
+CI run and in the server's readiness output, but does not stop.
+
+To copy each nightly dump to an S3 bucket:
+
+1. Create a private bucket in another location than the server, and an access
+   key that may only read, write and list that bucket.
+2. Put the credentials in `.env.production`. Each command reads the value from
+   standard input and stores it encrypted:
+
+   ```bash
+   ./buddy env:set AWS_ACCESS_KEY_ID --stdin --file .env.production
+   ./buddy env:set AWS_SECRET_ACCESS_KEY --stdin --file .env.production
+   ./buddy env:set AWS_REGION --stdin --file .env.production
+   ```
+
+3. Make the encryption key, and keep a copy somewhere other than the backups.
+   Without it an offsite dump cannot be restored:
+
+   ```bash
+   ./buddy db:backup-key | ./buddy env:set DB_BACKUP_KEY --stdin --file .env.production
+   ```
+
+4. Set the destination last, because a destination without its key stops the
+   deploy:
+
+   ```bash
+   printf 's3://<bucket>/openfarming' | ./buddy env:set DB_BACKUP_DESTINATION --stdin --file .env.production
+   ```
+
+5. Commit `.env.production` and deploy. After the next `02:30` run, prove the
+   copy restores, from a checkout with the production key:
+
+   ```bash
+   APP_ENV=production ./buddy db:restore-test --from s3://<bucket>/openfarming/latest
+   ```
+
+A provider other than AWS also needs its `endpoint` in the `s3` section of
+`config/filesystems.ts`, which the backup reads.
+
+## Who is told
+
+A failed nightly backup or restore test, and a broken Key Transparency log, is
+mailed to `OPS_ALERT_EMAIL`: one address, or several with commas, in
+`.env.production`. Without it, alerts go to `hello@openfarm.ing`, and every
+deploy warns that they do. The setting lives in `config/notification.ts`.
+
 ## Scheduled jobs (`app/Scheduler.ts`)
 
 Every critical background job records a live heartbeat visible on `GET /api/health/metrics`:

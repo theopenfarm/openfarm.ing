@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
 import { Database } from 'bun:sqlite'
 import process from 'node:process'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { database } from '@stacksjs/config'
+import { appendHoldingKeyTransparency } from '../../app/Support/security/shamir-key-transparency'
 import { buildProjectCycloneDxSbom } from '../../app/Support/security/cra-sbom-slsa'
 
 const privateDatabase = process.env.DB_DATABASE_PATH
@@ -50,5 +54,28 @@ const gate = buddy('ops:readiness', { NODE_ENV: 'production' })
 assert.equal(gate.exitCode, 1, gate.output.slice(-400))
 assert.match(gate.output, /prodPosture=FAIL/)
 assert.match(gate.output, /Readiness gate FAILED/)
+
+// A holding's damaged Key Transparency log is reported and alerted, and does
+// not stop the release that would repair it.
+process.env.OPENFARM_OPS_DB_PATH = privateDatabase
+appendHoldingKeyTransparency({ farmId: 1, deviceId: 'dock-1', publicKeyMaterial: 'a dock key', action: 'register', actor: 'fixture' })
+const damage = new Database(privateDatabase, { readwrite: true })
+assert.equal(damage.run(`UPDATE operational_kv_store SET value_json = replace(value_json, 'dock-1', 'dock-2') WHERE namespace = 'holding_key_transparency'`).changes, 1, 'one log was damaged')
+damage.close()
+const mailDir = mkdtempSync(join(tmpdir(), 'open-farming-ops-alert-'))
+try {
+  // Outside the test environment, where mail is written out as an operator's local run would.
+  const broken = buddy('ops:readiness', { APP_ENV: 'local', NODE_ENV: 'development', BUN_ENV: '', MAIL_MAILER: 'log', LOG_MAIL_DIR: mailDir, OPS_ALERT_EMAIL: 'ops@farm.test, second@farm.test' })
+  assert.equal(broken.exitCode, 0, `a broken log does not fail the gate: ${broken.output.slice(-600)}`)
+  assert.match(broken.output, /ktBroken=1/)
+  assert.match(broken.output, /Key Transparency log BROKEN for farm\(s\) 1/)
+  const mails = readdirSync(mailDir).map(name => readFileSync(join(mailDir, name), 'utf8'))
+  assert.equal(mails.length, 1, `one alert was mailed: ${broken.output.slice(-600)}`)
+  assert.match(mails[0]!, /ops@farm\.test, second@farm\.test/)
+  assert.match(mails[0]!, /Key Transparency log broken for 1 holding/)
+}
+finally {
+  rmSync(mailDir, { recursive: true, force: true })
+}
 
 console.log(JSON.stringify({ oracle: 'ops-commands', commands: Object.keys(expectations).length }))

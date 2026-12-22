@@ -63,11 +63,22 @@ uses it will, and a key that is set but does not parse counts as missing.
 | `OPENFARM_ISOXML_SIGNING_PRIVATE_KEY_PEM` (Ed25519) | Warning: signed ISOXML prescriptions are refused |
 | `OPENFARM_ISLAND_SIGNING_PRIVATE_KEY_PEM` (Ed25519) | Warning: Island Mode snapshots answer 503 |
 | `SLSA_SIGNING_PRIVATE_KEY_PEM` (Ed25519) | Warning: platform SLSA attestations are refused; a holding's own attestations keep their per-holding key |
-| `DB_BACKUP_DESTINATION` | Warning: nightly dumps stay on the server's disk |
+| `DB_BACKUP_DESTINATION` | Warning, on the CI run too: every backup is on the server's own disk. [Set it up](/guide/operations#offsite-backups) |
 | `DB_BACKUP_KEY` | Stops the deploy when `DB_BACKUP_DESTINATION` is set |
+| `OPS_ALERT_EMAIL` | Warning: [alerts](/guide/operations#who-is-told) go to `hello@openfarm.ing` only |
 
 Make a key with `openssl genpkey -algorithm ed25519` and add it with
 `./buddy env:set NAME --stdin --file .env.production`, which encrypts it.
+
+### Keys the server never gets
+
+`.env.production` also holds what a release is signed with: the App Store
+Connect key, the signing certificates and provisioning profiles, and the
+passwords of the personal mailboxes. `deployOnlyEnv` in `config/cloud.ts` names
+them, and the deploy keeps them off the server; it prints which ones it held
+back. The mailbox the app sends from is the exception, because the SMTP driver
+signs in with its password. A new release key belongs in that list, and a test
+fails until it is there.
 
 ## Deploying by hand
 
